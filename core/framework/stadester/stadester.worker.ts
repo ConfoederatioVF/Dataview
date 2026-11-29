@@ -159,6 +159,7 @@ export type WorkerInMessage =
       bubbleSize: number
       colorMode: 'growth' | 'population' | 'region' | 'continent'
       displayOptions?: StadesterDisplayOptions
+      forceEmit?: boolean
       growthPalette: string
       heuristicCulling?: boolean
       includePointsArray?: boolean
@@ -185,7 +186,8 @@ export type WorkerOutMessage =
   | {
       binaryAttributes?: WorkerBinaryAttributes
       isFromStream?: boolean
-      labels: WorkerPlacedLabel[]
+      labels?: WorkerPlacedLabel[]
+      labelsChanged: boolean
       pickTable?: WorkerPickTable
       points?: WorkerProcessedPoint[]
       pointsChanged: boolean
@@ -249,6 +251,8 @@ let current_max_cities = 4000
 let current_min_pop = 0.01
 let current_year = 1950
 let data_version = 0
+let last_emitted_labels_sig = ''
+let last_emitted_points_sig = ''
 let last_layout_msg: (WorkerInMessage & { type: 'LAYOUT_VIEWPORT' }) | null = null
 let raw_active_cities: WorkerCityInput[] = []
 let short_name_cache = new WeakMap<WorkerCityInput, string>()
@@ -1063,6 +1067,24 @@ function processViewportLayout (
       return a_pop - b_pop
     })
 
+    let force_emit = Boolean(msg.forceEmit && !is_from_stream)
+    if (force_emit) {
+      last_emitted_labels_sig = ''
+      last_emitted_points_sig = ''
+    }
+
+    //Deduplicate unchanged label emissions so UnderlinedTextLayer never rebuilds when labels are identical
+    let labels_sig_parts: string[] = [`${projection}:${placed_labels.length}`]
+    for (let i = 0; i < placed_labels.length; i++) {
+      let lbl = placed_labels[i]
+      let cap_c = lbl.capitalColor ? `${lbl.capitalColor[0]},${lbl.capitalColor[1]},${lbl.capitalColor[2]}` : ''
+      labels_sig_parts.push(`${lbl.key}|${lbl.shortName}|${lbl.isCapital ? 1 : 0}|${cap_c}|${Math.round(lbl.pixelRadius*10)}`)
+    }
+    let labels_sig = labels_sig_parts.join(';')
+    let labels_changed = force_emit || labels_sig !== last_emitted_labels_sig
+    if (labels_changed)
+      last_emitted_labels_sig = labels_sig
+
     let selected_city_point: WorkerProcessedPoint | null = null
     if (selected_city_key) {
       selected_city_point = cached_pt_by_key.get(selected_city_key) || styled_point_cache.get(selected_city_key) || null
@@ -1077,10 +1099,41 @@ function processViewportLayout (
       }
     }
 
+    let p_len = processed_points.length
+    let fill_alpha = Math.round(255*circle_opacity)
+    let stroke_alpha = Math.min(255, Math.round(255*Math.min(1.0, circle_opacity*1.25)))
+
+    //Verify whether the rendered point set actually changed before allocating TypedArrays and uploading GPU buffers
+    if (points_changed || force_emit) {
+      let h1 = 2166136261 >>> 0
+      let h2 = 0x9e3779b9 >>> 0
+      for (let i = 0; i < p_len; i++) {
+        let pt = processed_points[i]
+        let k_str = pt.key
+        for (let c_i = 0; c_i < k_str.length; c_i++) {
+          h1 = Math.imul(h1 ^ k_str.charCodeAt(c_i), 16777619) >>> 0
+        }
+        let px_i = Math.round(pt.position[0]*1000)
+        let py_i = Math.round(pt.position[1]*1000)
+        let rad_i = Math.round(pt.pixelRadius*100)
+        let col_i = ((pt.color[0] & 255) << 16) | ((pt.color[1] & 255) << 8) | (pt.color[2] & 255)
+        h1 = Math.imul(h1 ^ px_i ^ (py_i << 1), 16777619) >>> 0
+        h2 = Math.imul(h2 ^ rad_i ^ col_i ^ (pt.isCapital ? 1 : 0), 2246822519) >>> 0
+      }
+      let points_sig = `${projection}:${p_len}:${fill_alpha}:${stroke_alpha}:${Boolean(include_points_array)}:${h1}:${h2}`
+      if (!force_emit && points_sig === last_emitted_points_sig) {
+        points_changed = false
+      } else {
+        points_changed = true
+        last_emitted_points_sig = points_sig
+      }
+    }
+
     if (!points_changed) {
       self.postMessage({
         isFromStream: is_from_stream,
-        labels: placed_labels,
+        labels: labels_changed ? placed_labels : undefined,
+        labelsChanged: labels_changed,
         pointsChanged: false,
         projection,
         reconciledInWorker: true,
@@ -1090,7 +1143,7 @@ function processViewportLayout (
         streamId: stream_id,
         streamRequestedMax: stream_meta?.requestedMax,
         streamResultCount: stream_meta?.resultCount,
-        totalCount: processed_points.length,
+        totalCount: p_len,
         type: 'LAYOUT_RESULT',
         visibleCount: visible_count,
       } as WorkerOutMessage)
@@ -1098,13 +1151,10 @@ function processViewportLayout (
     }
 
     //Pack zero-copy TypedArray attributes for direct GPU upload in ScatterplotLayer
-    let p_len = processed_points.length
     let bin_positions = new Float32Array(p_len*3)
     let bin_radii = new Float32Array(p_len)
     let bin_fill_colors = new Uint8Array(p_len*4)
     let bin_line_colors = new Uint8Array(p_len*4)
-    let fill_alpha = Math.round(255*circle_opacity)
-    let stroke_alpha = Math.min(255, Math.round(255*Math.min(1.0, circle_opacity*1.25)))
     let transfers: Transferable[] = [
       bin_positions.buffer,
       bin_radii.buffer,
@@ -1207,7 +1257,8 @@ function processViewportLayout (
           radii: bin_radii,
         },
         isFromStream: is_from_stream,
-        labels: placed_labels,
+        labels: labels_changed ? placed_labels : undefined,
+        labelsChanged: labels_changed,
         pickTable: pick_table,
         points: include_points_array ? processed_points : undefined,
         pointsChanged: true,
@@ -1505,8 +1556,19 @@ self.onmessage = function (arg0_e: MessageEvent<WorkerInMessage>) {
     let dataset_changed = msg.dataset !== undefined && msg.dataset !== current_dataset
     let min_pop_changed = msg.minPop !== undefined && msg.minPop !== current_min_pop
 
+    if (msg.preserveBase && !year_changed && !dataset_changed && !min_pop_changed) {
+      if (msg.maxCities !== undefined)
+        current_max_cities = msg.maxCities
+      return
+    }
+
     if (!msg.preserveBase)
       base_cities = Array.isArray(msg.cities) ? [...msg.cities] : []
+
+    if (msg.year === 0 && base_cities.length === 0) {
+      last_emitted_labels_sig = ''
+      last_emitted_points_sig = ''
+    }
 
     current_year = msg.year
     if (msg.dataset !== undefined)

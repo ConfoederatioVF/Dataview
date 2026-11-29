@@ -86,7 +86,9 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let last_dispatched_borders_ver_ref = useRef<number>(-1)
   let last_dispatched_cities_ref = useRef<CityPoint[] | null>(null)
   let last_dispatched_opts_key_ref = useRef<string>('')
+  let last_dispatched_view_key_ref = useRef<string>('')
   let last_dispatched_year_ref = useRef<number>(Math.round(year || 1950))
+  let force_next_emit_ref = useRef<boolean>(true)
   let last_projection_ref = useRef<ProjectionType>(projection)
   let last_sent_borders_ref = useRef<any>(undefined)
   let last_sent_cities_ref = useRef<CityPoint[]>([])
@@ -152,8 +154,24 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
           set_binary_attributes(msg.binaryAttributes)
           set_pick_table(msg.pickTable)
         }
-        set_labels(msg.labels)
-        set_selected_city_point(msg.selectedCityPoint ?? null)
+        if (msg.labelsChanged !== false && msg.labels !== undefined)
+          set_labels(msg.labels)
+        let next_sel = msg.selectedCityPoint ?? null
+        set_selected_city_point((arg0_prev) => {
+          if (arg0_prev === next_sel)
+            return arg0_prev
+          if (
+            arg0_prev &&
+            next_sel &&
+            arg0_prev.key === next_sel.key &&
+            arg0_prev.pixelRadius === next_sel.pixelRadius &&
+            arg0_prev.position[0] === next_sel.position[0] &&
+            arg0_prev.position[1] === next_sel.position[1]
+          ) {
+            return arg0_prev
+          }
+          return next_sel
+        })
         set_reconciled_in_worker(Boolean(msg.reconciledInWorker))
         set_visible_count(msg.visibleCount)
         set_is_calculating(false)
@@ -201,16 +219,21 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
           if (!is_current_req && !is_current_stream)
             return
 
-          //Preserve pointsChanged if an earlier unread frame changed GPU buffers before a labels-only frame
+          //Preserve pointsChanged and labelsChanged if an earlier unread frame updated them before a no-op frame
           let prev_pending = pending_result_ref.current
-          if (prev_pending && prev_pending.pointsChanged && !msg.pointsChanged) {
-            pending_result_ref.current = {
-              ...msg,
-              binaryAttributes: prev_pending.binaryAttributes,
-              pickTable: prev_pending.pickTable,
-              points: prev_pending.points,
-              pointsChanged: true,
+          if (prev_pending) {
+            let merged_msg: WorkerOutMessage & { type: 'LAYOUT_RESULT' } = { ...msg }
+            if (prev_pending.pointsChanged && !msg.pointsChanged) {
+              merged_msg.binaryAttributes = prev_pending.binaryAttributes
+              merged_msg.pickTable = prev_pending.pickTable
+              merged_msg.points = prev_pending.points
+              merged_msg.pointsChanged = true
             }
+            if (prev_pending.labelsChanged !== false && msg.labelsChanged === false) {
+              merged_msg.labels = prev_pending.labels
+              merged_msg.labelsChanged = true
+            }
+            pending_result_ref.current = merged_msg
           } else {
             pending_result_ref.current = msg
           }
@@ -535,6 +558,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   useEffect(() => {
     if (last_projection_ref.current !== projection) {
       last_projection_ref.current = projection
+      last_dispatched_view_key_ref.current = ''
+      force_next_emit_ref.current = true
       pending_result_ref.current = null
       set_points([])
       set_labels([])
@@ -545,6 +570,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     }
 
     if (!config?.enabled) {
+      last_dispatched_view_key_ref.current = ''
+      force_next_emit_ref.current = true
       pending_result_ref.current = null
       set_points([])
       set_labels([])
@@ -567,6 +594,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     let region_palette = config.regionPalette || 'Default'
     let rounded_year = Math.round(year || 1950)
     let show_capitals = config.showCapitals !== false
+    let window_h = (typeof window !== 'undefined') ? window.innerHeight : 1080
+    let window_w = (typeof window !== 'undefined') ? window.innerWidth : 1920
+    let view_key = view_state
+      ? `${Math.round((view_state.longitude ?? 0)*10000)}:${Math.round((view_state.latitude ?? 0)*10000)}:${Math.round((view_state.zoom ?? 0)*10000)}:${Math.round((view_state.bearing ?? 0)*100)}:${Math.round((view_state.pitch ?? 0)*100)}:${Array.isArray(view_state.target) ? view_state.target.map((arg0_v: number) => Math.round((arg0_v || 0)*1000)).join(',') : ''}:${window_w}x${window_h}`
+      : `null:${window_w}x${window_h}`
     let opts_key = JSON.stringify([
       config.bubbleSize ?? 1.0,
       config.colorMode || 'growth',
@@ -589,11 +621,17 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       projection,
     ])
     let is_non_view_change = Boolean(
+      force_next_emit_ref.current ||
       last_dispatched_cities_ref.current !== cities ||
       last_dispatched_year_ref.current !== rounded_year ||
       last_dispatched_opts_key_ref.current !== opts_key ||
       last_dispatched_borders_ver_ref.current !== borders_version_ref.current
     )
+
+    //Skip redundant worker dispatches when neither style/data nor actual numeric camera coordinates changed
+    if (!is_non_view_change && view_key === last_dispatched_view_key_ref.current)
+      return
+
     let current_req_id = ++req_id_ref.current
 
     let dispatchLayout = function (): void {
@@ -612,14 +650,15 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
             zoom: view_state.zoom,
           }
         : null
-      let window_h = (typeof window !== 'undefined') ? window.innerHeight : 1080
-      let window_w = (typeof window !== 'undefined') ? window.innerWidth : 1920
+      let should_force_emit = force_next_emit_ref.current
 
+      force_next_emit_ref.current = false
       last_dispatch_ms_ref.current = performance.now()
       last_dispatched_borders_ver_ref.current = borders_version_ref.current
       last_dispatched_cities_ref.current = cities
       last_dispatched_year_ref.current = rounded_year
       last_dispatched_opts_key_ref.current = opts_key
+      last_dispatched_view_key_ref.current = view_key
       if (is_non_view_change)
         set_is_calculating(true)
 
@@ -627,6 +666,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         bubbleSize: config.bubbleSize ?? 1.0,
         colorMode: config.colorMode || 'growth',
         displayOptions: serialisable_display_options,
+        forceEmit: should_force_emit,
         growthPalette: growth_palette,
         heuristicCulling: (config.heuristicCulling !== undefined)
           ? Boolean(config.heuristicCulling)

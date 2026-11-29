@@ -442,7 +442,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     let is_drawing = Boolean(options.isDrawing)
     let is_editing_shape = Boolean(options.isEditingShape)
     let is_historical_hovered_selected: boolean
-    let is_mobile = Boolean(options.isMobile)
     let land_data: any
     let land_geo_json = options.landGeoJson
     let layers_array: any[] = []
@@ -805,7 +804,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.raster,
     options.palette,
     options.invertPalette,
-    options.isMobile,
     options.minVal,
     options.maxVal,
     options.selectedCountry,

@@ -3,6 +3,7 @@ import { AtlasBordersService } from './AtlasBordersService.ts'
 import {
   getPrimaryCityName,
   isBuggedCityName,
+  isCorruptedCityName,
 } from '../framework/stadester/city_name_framework.ts'
 import {
   computeHaversineDistanceKm,
@@ -44,6 +45,7 @@ import {
 } from './stadester_binary_format.ts'
 
 export let WIRE_MAGIC = 'STADWIRE'
+export let WIRE_V2_MAGIC = 'STADWIR2'
 
 /**
  * Binary-searches a slice of a flat Int16Array for the first index >= target_year.
@@ -803,7 +805,7 @@ function createBinaryYearQueryExecutor (
       checkNumericCandidate(idx)
   }
 
-  //1b. Scan 2-level spatial hierarchy (10-deg macro blocks -> 2-deg fine cells) or global sorted max_pop order
+  //1b. Scan 2-level spatial hierarchy sorted descending by cell peak pop so heap cutoff prunes early
   if (bbox) {
     let min_cy = Math.max(0, Math.min(FINE_GRID_ROWS - 1, Math.floor((bbox[1] + 90)/2)))
     let max_cy = Math.max(0, Math.min(FINE_GRID_ROWS - 1, Math.floor((bbox[3] + 90)/2)))
@@ -815,6 +817,7 @@ function createBinaryYearQueryExecutor (
 
     let min_my = Math.floor(min_cy/5)
     let max_my = Math.floor(max_cy/5)
+    let matching_cells: Array<{ cid: number; max_pop: number }> = []
 
     for (let my = min_my; my <= max_my; my++) {
       let cy_lo = Math.max(min_cy, my*5)
@@ -828,10 +831,7 @@ function createBinaryYearQueryExecutor (
 
         for (let mx = min_mx; mx <= max_mx; mx++) {
           let mid = my*MACRO_GRID_COLS + mx
-          if (store.macro_counts[mid] === 0)
-            continue
-          let macro_cutoff = (max_cities > 0 && heap_idxs.length >= max_cities) ? Math.max(min_pop, heap_pops[0]) : min_pop
-          if (store.macro_max_pop[mid] < macro_cutoff)
+          if (store.macro_counts[mid] === 0 || store.macro_max_pop[mid] < min_pop)
             continue
 
           let cx_lo = Math.max(range_cx0, mx*5)
@@ -840,22 +840,34 @@ function createBinaryYearQueryExecutor (
             let row_off = cy*FINE_GRID_COLS
             for (let cx = cx_lo; cx <= cx_hi; cx++) {
               let cid = row_off + cx
-              let cell_len = store.fine_lens[cid]
-              if (cell_len === 0)
+              if (store.fine_lens[cid] === 0)
                 continue
-              let cell_cutoff = (max_cities > 0 && heap_idxs.length >= max_cities) ? Math.max(min_pop, heap_pops[0]) : min_pop
-              if (store.fine_max_pop[cid] < cell_cutoff)
-                continue
-              let cell_off = store.fine_offs[cid]
-              for (let i = 0; i < cell_len; i++) {
-                let idx = store.cell_city_indices[cell_off + i]
-                if (store.max_pop[idx] < cell_cutoff)
-                  break
-                checkNumericCandidate(idx)
-              }
+              let f_max = store.fine_max_pop[cid]
+              if (f_max >= min_pop)
+                matching_cells.push({ cid, max_pop: f_max })
             }
           }
         }
+      }
+    }
+
+    //Visit highest-peak cells first so the bounded min-heap floor rises rapidly and prunes remaining cells
+    matching_cells.sort((arg0_a, arg1_b) => arg1_b.max_pop - arg0_a.max_pop)
+
+    for (let c = 0; c < matching_cells.length; c++) {
+      let cell_cutoff = (max_cities > 0 && heap_idxs.length >= max_cities) ? Math.max(min_pop, heap_pops[0]) : min_pop
+      if (matching_cells[c].max_pop < cell_cutoff)
+        break
+
+      let cid = matching_cells[c].cid
+      let cell_len = store.fine_lens[cid]
+      let cell_off = store.fine_offs[cid]
+      for (let i = 0; i < cell_len; i++) {
+        let idx = store.cell_city_indices[cell_off + i]
+        let cur_cutoff = (max_cities > 0 && heap_idxs.length >= max_cities) ? Math.max(min_pop, heap_pops[0]) : min_pop
+        if (store.max_pop[idx] < cur_cutoff)
+          break
+        checkNumericCandidate(idx)
       }
     }
   } else {
@@ -904,7 +916,13 @@ function createBinaryYearQueryExecutor (
     let c_country = readPackedString(store.country_buf, store.country_offsets, idx)
     let c_id = readPackedString(store.id_buf, store.id_offsets, idx)
     let c_name = readPackedString(store.name_buf, store.name_offsets, idx)
-    let c_other_str = readPackedString(store.other_buf, store.other_offsets, idx)
+    let need_other_names = Boolean(
+      is_capital_val ||
+      options.include_other_names ||
+      c_name.includes(';') ||
+      isCorruptedCityName(c_name)
+    )
+    let c_other_str = need_other_names ? readPackedString(store.other_buf, store.other_offsets, idx) : ''
     let r_idx = store.region_idx[idx]
     let c_region = (r_idx !== 65535 && r_idx < store.regions.length) ? store.regions[r_idx] : undefined
 
@@ -987,10 +1005,12 @@ function createBinaryYearQueryExecutor (
  * @returns {CompactCitiesPayload}
  */
 export function buildCompactPayloadFromCities (
-  arg0_cities: CityRenderPoint[]
+  arg0_cities: CityRenderPoint[],
+  arg1_include_other_names: boolean = false
 ): CompactCitiesPayload {
   //Convert from parameters
   let cities = arg0_cities
+  let include_other_names = arg1_include_other_names
 
   //Declare local instance variables
   let n = cities.length
@@ -1010,35 +1030,42 @@ export function buildCompactPayloadFromCities (
   //Function body
   for (let i = 0; i < n; i++) {
     let c = cities[i]
-    let compact_aliases: string[] = []
-    let seen_alias = new Set<string>()
+    let is_cap = Boolean(c.isCapital || c.is_capital)
+    let primary_name = getPrimaryCityName(c.name, c.population)
     keys[i] = c.key
-    names[i] = getPrimaryCityName(c.name, c.population)
-    seen_alias.add(names[i].toLowerCase().trim())
+    names[i] = primary_name
 
-    if (Array.isArray(c.other_names)) {
-      for (let x = 0; x < c.other_names.length && compact_aliases.length < 8; x++) {
-        let on = String(c.other_names[x] || '').trim()
-        let on_l = on.toLowerCase()
-        if (on && !seen_alias.has(on_l)) {
-          seen_alias.add(on_l)
-          compact_aliases.push(on)
+    if (c.other_names && (is_cap || include_other_names || isCorruptedCityName(primary_name))) {
+      let compact_aliases: string[] = []
+      let seen_alias = new Set<string>()
+      seen_alias.add(primary_name.toLowerCase().trim())
+
+      if (Array.isArray(c.other_names)) {
+        for (let x = 0; x < c.other_names.length && compact_aliases.length < 8; x++) {
+          let on = String(c.other_names[x] || '').trim()
+          let on_l = on.toLowerCase()
+          if (on && !seen_alias.has(on_l)) {
+            seen_alias.add(on_l)
+            compact_aliases.push(on)
+          }
         }
+      } else if (typeof c.other_names === 'string' && c.other_names.trim()) {
+        let on = c.other_names.trim()
+        if (!seen_alias.has(on.toLowerCase()))
+          compact_aliases.push(on)
       }
-    } else if (typeof c.other_names === 'string' && c.other_names.trim()) {
-      let on = c.other_names.trim()
-      if (!seen_alias.has(on.toLowerCase()))
-        compact_aliases.push(on)
+      other_names[i] = compact_aliases.length > 0 ? compact_aliases : null
+    } else {
+      other_names[i] = null
     }
 
     countries[i] = c.country
     coords[i*2] = c.coords[0]
     coords[i*2 + 1] = c.coords[1]
-    other_names[i] = compact_aliases.length > 0 ? compact_aliases : null
     pops[i] = c.population
     growth[i] = c.growthRate !== undefined ? Math.round(c.growthRate*10000)/10000 : 0
     regions[i] = c.region
-    capitals[i] = (c.isCapital || c.is_capital) ? 1 : 0
+    capitals[i] = is_cap ? 1 : 0
     capital_colors[i] = c.capital_color || null
     capital_names[i] = c.capitalOf || c.capital_state_name || null
     capital_state_ids[i] = (c.capital_state_id !== undefined && c.capital_state_id !== null) ? Number(c.capital_state_id) : null
@@ -1235,7 +1262,7 @@ export async function streamBinaryCitiesAtYear (
     return total_streamed
 
   if (first_batch.length > 0 || non_cap_limit === 0) {
-    let payload0 = buildCompactPayloadFromCities(first_batch)
+    let payload0 = buildCompactPayloadFromCities(first_batch, Boolean(options.include_other_names))
     let wire0 = packBinaryCitiesResponse(payload0)
     on_chunk(wire0, chunk_idx++)
     total_streamed += first_batch.length
@@ -1256,7 +1283,7 @@ export async function streamBinaryCitiesAtYear (
         batch.push(hydrated)
     }
     if (batch.length > 0) {
-      let payload_k = buildCompactPayloadFromCities(batch)
+      let payload_k = buildCompactPayloadFromCities(batch, Boolean(options.include_other_names))
       let wire_k = packBinaryCitiesResponse(payload_k)
       on_chunk(wire_k, chunk_idx++)
       total_streamed += batch.length
@@ -1638,8 +1665,8 @@ export function queryBinaryCityByKey (
 
 
 /**
- * Serialises a CompactCitiesPayload into a hybrid binary wire Buffer (`STADWIRE`)
- * with raw TypedArrays for numeric columns and a compact UTF-8 JSON tail for strings.
+ * Serialises a CompactCitiesPayload into a compact dictionary-encoded binary wire Buffer (`STADWIR2`)
+ * with 4-byte-aligned TypedArrays, country/region dictionaries, and sparse capital/alias tails.
  *
  * @param {CompactCitiesPayload} arg0_payload
  *
@@ -1650,31 +1677,97 @@ export function packBinaryCitiesResponse (arg0_payload: CompactCitiesPayload): B
   let payload = arg0_payload
 
   //Declare local instance variables
+  let cap_colors_sparse: (string | null)[] = []
+  let cap_indices: number[] = []
+  let cap_names_sparse: (string | null)[] = []
   let count = payload.count || payload.keys.length
-  let string_tail_buf = Buffer.from(
-    JSON.stringify({
-      capital_colors: payload.capital_colors,
-      capital_names: payload.capital_names,
-      countries: payload.countries,
-      keys: payload.keys,
-      names: payload.names,
-      other_names: payload.other_names,
-      regions: payload.regions,
-    }),
-    'utf8'
-  )
-
-  let header_bytes = 16
-  let coords_bytes = count*2*4
-  let pops_bytes = count*4
-  let growth_bytes = count*4
-  let caps_bytes = count
-  let state_ids_bytes = count*4
-  let total_bytes = header_bytes + coords_bytes + pops_bytes + growth_bytes + caps_bytes + state_ids_bytes + string_tail_buf.byteLength
-  let out = Buffer.allocUnsafe(total_bytes)
+  let country_dict: string[] = []
+  let country_ids = new Uint16Array(count)
+  let country_map = new Map<string, number>()
+  let other_indices: number[] = []
+  let other_vals: string[][] = []
+  let region_dict: string[] = []
+  let region_ids = new Uint8Array(count)
+  let region_map = new Map<string, number>()
 
   //Function body
-  out.write(WIRE_MAGIC, 0, 8, 'ascii')
+  for (let i = 0; i < count; i++) {
+    let c_str = payload.countries ? payload.countries[i] : undefined
+    if (c_str) {
+      let cid = country_map.get(c_str)
+      if (cid === undefined) {
+        cid = country_dict.length
+        if (cid < 65535) {
+          country_dict.push(c_str)
+          country_map.set(c_str, cid)
+        } else {
+          cid = 65535
+        }
+      }
+      country_ids[i] = cid
+    } else {
+      country_ids[i] = 65535
+    }
+
+    let r_str = payload.regions ? payload.regions[i] : undefined
+    if (r_str) {
+      let rid = region_map.get(r_str)
+      if (rid === undefined) {
+        rid = region_dict.length
+        if (rid < 255) {
+          region_dict.push(r_str)
+          region_map.set(r_str, rid)
+        } else {
+          rid = 255
+        }
+      }
+      region_ids[i] = rid
+    } else {
+      region_ids[i] = 255
+    }
+
+    let c_col = payload.capital_colors ? payload.capital_colors[i] : null
+    let c_nm = payload.capital_names ? payload.capital_names[i] : null
+    if (c_col || c_nm) {
+      cap_indices.push(i)
+      cap_colors_sparse.push(c_col || null)
+      cap_names_sparse.push(c_nm || null)
+    }
+
+    let o_arr = payload.other_names ? payload.other_names[i] : null
+    if (o_arr && o_arr.length > 0) {
+      other_indices.push(i)
+      other_vals.push(o_arr)
+    }
+  }
+
+  let tail_obj: Record<string, any> = {
+    cc: cap_colors_sparse,
+    cd: country_dict,
+    ci: cap_indices,
+    cn: cap_names_sparse,
+    k: payload.keys,
+    n: payload.names,
+    rd: region_dict,
+  }
+  if (other_indices.length > 0) {
+    tail_obj.oi = other_indices
+    tail_obj.on = other_vals
+  }
+
+  let string_tail_buf = Buffer.from(JSON.stringify(tail_obj), 'utf8')
+  let header_bytes = 16
+  let coords_bytes = count*8
+  let pops_bytes = count*4
+  let growth_bytes = count*4
+  let state_ids_bytes = count*4
+  let country_idx_bytes = count*2
+  let region_idx_bytes = count
+  let caps_bytes = count
+  let total_bytes = header_bytes + coords_bytes + pops_bytes + growth_bytes + state_ids_bytes + country_idx_bytes + region_idx_bytes + caps_bytes + string_tail_buf.byteLength
+  let out = Buffer.allocUnsafe(total_bytes)
+
+  out.write(WIRE_V2_MAGIC, 0, 8, 'ascii')
   out.writeUInt32LE(count, 8)
   out.writeUInt32LE(string_tail_buf.byteLength, 12)
 
@@ -1692,12 +1785,18 @@ export function packBinaryCitiesResponse (arg0_payload: CompactCitiesPayload): B
     offset += 4
   }
   for (let i = 0; i < count; i++) {
-    out[offset++] = payload.capitals && payload.capitals[i] ? 1 : 0
-  }
-  for (let i = 0; i < count; i++) {
     let sid = payload.capital_state_ids ? payload.capital_state_ids[i] : null
     out.writeInt32LE((sid !== null && sid !== undefined && Number.isFinite(Number(sid))) ? Number(sid) : -1, offset)
     offset += 4
+  }
+  for (let i = 0; i < count; i++) {
+    out.writeUInt16LE(country_ids[i], offset)
+    offset += 2
+  }
+  Buffer.from(region_ids.buffer, region_ids.byteOffset, region_ids.byteLength).copy(out, offset)
+  offset += count
+  for (let i = 0; i < count; i++) {
+    out[offset++] = payload.capitals && payload.capitals[i] ? 1 : 0
   }
   string_tail_buf.copy(out, offset)
 

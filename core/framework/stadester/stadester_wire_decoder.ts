@@ -275,6 +275,96 @@ export function buildBorderLookup (arg0_features?: any[]): BorderLookup {
 
 
 /**
+ * Downsamples a GeoJSON ring to at most `max_pts` vertices so border geometry transfers across Web Worker postMessage stay tiny.
+ *
+ * @param {number[][]} arg0_ring
+ * @param {number} [arg1_max_pts=48]
+ *
+ * @returns {number[][]}
+ */
+function simplifyBorderRing (arg0_ring: number[][], arg1_max_pts: number = 32): number[][] {
+  //Convert from parameters
+  let max_pts = arg1_max_pts
+  let ring = arg0_ring
+
+  //Guard clauses
+  if (!Array.isArray(ring) || ring.length === 0)
+    return ring
+
+  //Declare local instance variables
+  let out: number[][] = []
+  let step = (ring.length > max_pts) ? Math.max(1, Math.ceil((ring.length - 1)/(max_pts - 1))) : 1
+
+  //Function body
+  for (let i = 0; i < ring.length - 1; i += step)
+    out.push([Math.round(ring[i][0]*100)/100, Math.round(ring[i][1]*100)/100])
+  let last = ring[ring.length - 1]
+  out.push([Math.round(last[0]*100)/100, Math.round(last[1]*100)/100])
+
+  //Return statement
+  return out
+}
+
+
+/**
+ * Downsamples a GeoJSON Polygon or MultiPolygon for lightweight worker transfer while preserving capital containment accuracy.
+ *
+ * @param {any} arg0_geometry
+ *
+ * @returns {any}
+ */
+function simplifyBorderGeometry (arg0_geometry: any): any {
+  //Convert from parameters
+  let geom = arg0_geometry
+
+  //Guard clauses
+  if (!geom || !geom.type || !Array.isArray(geom.coordinates))
+    return undefined
+
+  //Function body
+  if (geom.type === 'Polygon') {
+    let rings = geom.coordinates.map((arg0_ring: number[][]) => simplifyBorderRing(arg0_ring, 32))
+    return { coordinates: rings, type: 'Polygon' }
+  }
+  if (geom.type === 'MultiPolygon') {
+    let polys: number[][][][] = []
+    for (let i = 0; i < geom.coordinates.length; i++) {
+      let poly = geom.coordinates[i]
+      if (!Array.isArray(poly) || poly.length === 0)
+        continue
+      //Skip tiny island slivers (< 0.15 deg span) to keep postMessage payloads tiny
+      let outer = poly[0]
+      if (Array.isArray(outer) && outer.length >= 3) {
+        let min_x = outer[0][0]
+        let max_x = outer[0][0]
+        let min_y = outer[0][1]
+        let max_y = outer[0][1]
+        for (let k = 1; k < outer.length; k++) {
+          let px = outer[k][0]
+          let py = outer[k][1]
+          if (px < min_x)
+            min_x = px
+          if (px > max_x)
+            max_x = px
+          if (py < min_y)
+            min_y = py
+          if (py > max_y)
+            max_y = py
+        }
+        if ((max_x - min_x) < 0.15 && (max_y - min_y) < 0.15 && geom.coordinates.length > 4)
+          continue
+      }
+      polys.push(poly.map((arg0_ring: number[][]) => simplifyBorderRing(arg0_ring, 24)))
+    }
+    return { coordinates: polys, type: 'MultiPolygon' }
+  }
+
+  //Return statement
+  return undefined
+}
+
+
+/**
  * Extracts minimal serialisable border feature payloads for postMessage transfer to the Stadestér Web Worker.
  *
  * @param {any} arg0_borders_data
@@ -317,7 +407,7 @@ export function extractCompactBorderFeatures (arg0_borders_data: any): CompactBo
       caplong: p.caplong !== undefined ? Number(p.caplong) : undefined,
       capname: p.capname,
       color: polity_color,
-      geometry: feat?.geometry,
+      geometry: simplifyBorderGeometry(feat?.geometry),
       id: p.id,
       is_acapital: Boolean(p.is_acapital),
       name: p.name,
@@ -332,7 +422,7 @@ export function extractCompactBorderFeatures (arg0_borders_data: any): CompactBo
 
 
 /**
- * Unpacks a `STADWIRE` binary columnar response Buffer into `CityPoint[]`.
+ * Unpacks either a `STADWIR2` (dictionary-encoded) or legacy `STADWIRE` binary columnar Buffer into `CityPoint[]`.
  *
  * @param {ArrayBuffer} arg0_buffer
  *
@@ -353,7 +443,7 @@ export function decodeBinaryCitiesWire (arg0_buffer: ArrayBuffer): CityPoint[] |
     view.getUint8(4), view.getUint8(5), view.getUint8(6), view.getUint8(7)
   )
 
-  if (magic !== 'STADWIRE')
+  if (magic !== 'STADWIR2' && magic !== 'STADWIRE')
     return null
 
   //Function body
@@ -366,6 +456,78 @@ export function decodeBinaryCitiesWire (arg0_buffer: ArrayBuffer): CityPoint[] |
   offset += count*4
   let growth = new Float32Array(buffer, offset, count)
   offset += count*4
+
+  if (magic === 'STADWIR2') {
+    let state_ids = new Int32Array(buffer, offset, count)
+    offset += count*4
+    let country_ids = new Uint16Array(buffer, offset, count)
+    offset += count*2
+    let region_ids = new Uint8Array(buffer, offset, count)
+    offset += count
+    let capitals = new Uint8Array(buffer, offset, count)
+    offset += count
+
+    let tail_bytes = new Uint8Array(buffer, offset, tail_len)
+    let tail_str = text_decoder ? text_decoder.decode(tail_bytes) : ''
+    let t = JSON.parse(tail_str)
+    let country_dict: string[] = t.cd || []
+    let region_dict: string[] = t.rd || []
+    let cap_color_by_idx = new Map<number, string>()
+    let cap_name_by_idx = new Map<number, string>()
+    let other_by_idx = new Map<number, string[]>()
+
+    if (Array.isArray(t.ci)) {
+      for (let i = 0; i < t.ci.length; i++) {
+        let ci = t.ci[i]
+        if (t.cc && t.cc[i])
+          cap_color_by_idx.set(ci, t.cc[i])
+        if (t.cn && t.cn[i])
+          cap_name_by_idx.set(ci, t.cn[i])
+      }
+    }
+    if (Array.isArray(t.oi) && Array.isArray(t.on)) {
+      for (let i = 0; i < t.oi.length; i++)
+        other_by_idx.set(t.oi[i], t.on[i])
+    }
+
+    let city_list: CityPoint[] = []
+    for (let i = 0; i < count; i++) {
+      if (pops[i] < 0.01)
+        continue
+      let is_cap = Boolean(capitals[i])
+      let raw_sid = state_ids[i]
+      let cap_state_id = raw_sid !== -1 ? raw_sid : undefined
+      let cap_color = cap_color_by_idx.get(i)
+      let cap_name = cap_name_by_idx.get(i)
+      let cid = country_ids[i]
+      let rid = region_ids[i]
+      let key_str = t.k[i]
+
+      city_list.push({
+        capitalColor: cap_color,
+        capitalOf: cap_name,
+        capitalStateId: cap_state_id,
+        capital_color: cap_color,
+        capital_state_id: cap_state_id,
+        capital_state_name: cap_name,
+        coords: [coords[i*2], coords[i*2 + 1]],
+        country: (cid !== 65535 && cid < country_dict.length) ? country_dict[cid] : undefined,
+        growthRate: growth[i],
+        id: key_str,
+        isCapital: is_cap,
+        is_capital: is_cap,
+        key: key_str,
+        name: t.n[i],
+        other_names: other_by_idx.get(i),
+        population: pops[i],
+        region: (rid !== 255 && rid < region_dict.length) ? region_dict[rid] : undefined,
+      })
+    }
+
+    //Return statement
+    return city_list
+  }
+
   let capitals = new Uint8Array(buffer, offset, count)
   offset += count
   let state_ids_offset = offset
@@ -408,6 +570,56 @@ export function decodeBinaryCitiesWire (arg0_buffer: ArrayBuffer): CityPoint[] |
 
   //Return statement
   return city_list
+}
+
+
+/**
+ * Snaps a geographic bounding box outward to a clean zoom-tier degree grid so HTTP and Cloudflare caches get high hit rates.
+ *
+ * @param {[number, number, number, number]} arg0_bbox
+ * @param {number} arg1_lon_span
+ *
+ * @returns {[number, number, number, number]}
+ */
+export function snapGeoBBoxToGrid (
+  arg0_bbox: [number, number, number, number],
+  arg1_lon_span: number
+): [number, number, number, number] {
+  //Convert from parameters
+  let bbox = arg0_bbox
+  let lon_span = arg1_lon_span
+
+  //Declare local instance variables
+  let step: number
+  let west: number
+  let south: number
+  let east: number
+  let north: number
+
+  //Function body
+  if (lon_span >= 80)
+    step = 5
+  else if (lon_span >= 30)
+    step = 2
+  else if (lon_span >= 10)
+    step = 1
+  else if (lon_span >= 3)
+    step = 0.25
+  else
+    step = 0.1
+
+  west = Math.max(-180, Math.floor(bbox[0]/step)*step)
+  south = Math.max(-90, Math.floor(bbox[1]/step)*step)
+  east = Math.min(180, Math.ceil(bbox[2]/step)*step)
+  north = Math.min(90, Math.ceil(bbox[3]/step)*step)
+
+  //Return statement
+  return [
+    Math.round(west*100)/100,
+    Math.round(south*100)/100,
+    Math.round(east*100)/100,
+    Math.round(north*100)/100,
+  ]
 }
 
 

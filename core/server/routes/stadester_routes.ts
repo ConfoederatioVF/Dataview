@@ -2,15 +2,76 @@ import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
 import { promisify } from 'node:util'
-import { gzip as gzipCallback } from 'node:zlib'
+import {
+  brotliCompress as brotliCallback,
+  constants as zlibConstants,
+  createBrotliCompress,
+  createGzip,
+  gzip as gzipCallback,
+} from 'node:zlib'
 import { DEFAULT_STADESTER_SCALING_CONFIG, getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import { getDefaultStadesterDatasetId } from '../stadester_config_loader.ts'
 import { packBinaryCitiesResponse } from '../stadester_binary_queries.ts'
 import { StadesterService } from '../stadester_service.ts'
 import { AtlasBordersService } from '../AtlasBordersService.ts'
 
+let brotliAsync = promisify(brotliCallback)
 let compressed_cities_cache = new Map<string, Buffer>()
 let gzipAsync = promisify(gzipCallback)
+let MAX_COMPRESSED_CACHE_ENTRIES = 400
+
+
+/**
+ * Compresses a response Buffer using Brotli (quality 4) or gzip (level 5) according to client Accept-Encoding.
+ *
+ * @param {Buffer} arg0_buf
+ * @param {'br' | 'gzip' | 'raw'} arg1_encoding
+ *
+ * @returns {Promise<Buffer>}
+ */
+async function compressCitiesBuffer (
+  arg0_buf: Buffer,
+  arg1_encoding: 'br' | 'gzip' | 'raw'
+): Promise<Buffer> {
+  //Convert from parameters
+  let buf = arg0_buf
+  let encoding = arg1_encoding
+
+  //Function body
+  if (encoding === 'br') {
+    return await brotliAsync(buf, {
+      params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 },
+    })
+  }
+  if (encoding === 'gzip')
+    return await gzipAsync(buf, { level: 5 })
+
+  //Return statement
+  return buf
+}
+
+
+/**
+ * Stores a compressed response Buffer in the bounded LRU cache.
+ *
+ * @param {string} arg0_key
+ * @param {Buffer} arg1_buf
+ *
+ * @returns {void}
+ */
+function putCompressedCitiesCache (arg0_key: string, arg1_buf: Buffer): void {
+  //Convert from parameters
+  let buf = arg1_buf
+  let key = arg0_key
+
+  //Function body
+  if (compressed_cities_cache.size >= MAX_COMPRESSED_CACHE_ENTRIES) {
+    let oldest_key = compressed_cities_cache.keys().next().value
+    if (oldest_key)
+      compressed_cities_cache.delete(oldest_key)
+  }
+  compressed_cities_cache.set(key, buf)
+}
 
 /**
  * Clears compressed HTTP response caches for Stadestér city endpoints, optionally scoped to one dataset stem.
@@ -166,6 +227,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     let color_mode = (query.colorMode as 'growth' | 'population' | 'region' | 'continent') || 'growth'
     let dataset = (query.dataset as string) || getDefaultStadesterDatasetId()
     let format = (query.format as string) || 'standard'
+    let include_aliases = query.includeAliases === '1' || query.includeAliases === 'true'
     let is_streaming = query.stream === '1' || query.stream === 'true'
     let parsed_max = query.maxCities !== undefined ? parseInt(query.maxCities as string, 10) : 4000
     let max_cities = Number.isNaN(parsed_max) ? 4000 : parsed_max
@@ -176,7 +238,10 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     let month = query.month !== undefined ? parseInt(query.month as string, 10) : undefined
 
     let accept_encoding = (req.headers['accept-encoding'] as string) || ''
-    let cache_key = `${dataset}:${year}:${color_mode}:${min_pop}:${max_cities}:${format}:${bbox ? bbox.join(',') : ''}`
+    let best_encoding: 'br' | 'gzip' | 'raw' = accept_encoding.includes('br')
+      ? 'br'
+      : (accept_encoding.includes('gzip') ? 'gzip' : 'raw')
+    let cache_key = `${dataset}:${year}:${color_mode}:${min_pop}:${max_cities}:${format}:${include_aliases ? '1' : '0'}:${bbox ? bbox.join(',') : ''}`
     let supports_gzip = accept_encoding.includes('gzip')
 
     StadesterService.getBinaryDatasetStoreAsync(dataset).then((arg0_load_res) => {
@@ -184,8 +249,9 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
         return
 
       let cache_control_hdr = arg0_load_res.cache_status === 'stale-revalidating'
-        ? 'no-cache'
+        ? 'public, max-age=30'
         : 'public, max-age=86400, stale-while-revalidate=604800'
+      res.setHeader('Vary', 'Accept-Encoding')
       res.setHeader('X-Stadester-Cache', arg0_load_res.cache_status)
 
       if (format === 'bin') {
@@ -193,11 +259,11 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
         res.setHeader('Cache-Control', cache_control_hdr)
         res.setHeader('Content-Type', 'application/octet-stream')
 
-        let bin_cache_key = `${cache_key}:${supports_gzip ? 'gz' : 'raw'}`
+        let bin_cache_key = `${cache_key}:${best_encoding}`
         if (compressed_cities_cache.has(bin_cache_key)) {
           let cached_buf = compressed_cities_cache.get(bin_cache_key)!
-          if (supports_gzip)
-            res.setHeader('Content-Encoding', 'gzip')
+          if (best_encoding !== 'raw')
+            res.setHeader('Content-Encoding', best_encoding)
           res.setHeader('Content-Length', cached_buf.length)
           res.end(cached_buf)
           return
@@ -218,10 +284,22 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
           res.setHeader('Transfer-Encoding', 'chunked')
           res.setHeader('X-Stadwire-Stream', '1')
 
+          //Stream compressed chunks over the wire (Brotli/gzip with per-frame flush) so large streams never travel uncompressed
+          let compressor: any = null
+          if (best_encoding === 'br') {
+            res.setHeader('Content-Encoding', 'br')
+            compressor = createBrotliCompress({ params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 3 } })
+            compressor.pipe(res)
+          } else if (best_encoding === 'gzip') {
+            res.setHeader('Content-Encoding', 'gzip')
+            compressor = createGzip({ level: 4 })
+            compressor.pipe(res)
+          }
+
           StadesterService.streamCompactBinaryCitiesAtYear(
             dataset,
             year,
-            { bbox, color_mode, day, max_cities, min_pop, month },
+            { bbox, color_mode, day, include_other_names: include_aliases, max_cities, min_pop, month },
             initial_chunk_sz,
             chunk_sz,
             (arg0_wire_buf) => {
@@ -229,16 +307,28 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
                 return
               let len_hdr = Buffer.allocUnsafe(4)
               len_hdr.writeUInt32LE(arg0_wire_buf.length, 0)
-              res.write(len_hdr)
-              res.write(arg0_wire_buf)
+              if (compressor) {
+                compressor.write(len_hdr)
+                compressor.write(arg0_wire_buf)
+                compressor.flush(best_encoding === 'br' ? zlibConstants.BROTLI_OPERATION_FLUSH : zlibConstants.Z_SYNC_FLUSH)
+              } else {
+                res.write(len_hdr)
+                res.write(arg0_wire_buf)
+              }
             },
             () => aborted || res.destroyed || res.writableEnded
           ).then(() => {
-            if (!res.destroyed && !res.writableEnded)
+            if (compressor) {
+              if (!compressor.destroyed && !compressor.writableEnded)
+                compressor.end()
+            } else if (!res.destroyed && !res.writableEnded) {
               res.end()
+            }
           }).catch((arg0_err) => {
             console.error('[ApiMiddleware] Binary stream error:', arg0_err)
-            if (!res.destroyed && !res.writableEnded)
+            if (compressor && !compressor.destroyed)
+              compressor.end()
+            else if (!res.destroyed && !res.writableEnded)
               res.end()
           })
           return
@@ -248,24 +338,18 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
           bbox,
           color_mode,
           day,
+          include_other_names: include_aliases,
           max_cities,
           min_pop,
           month,
         })
         let bin_buf = packBinaryCitiesResponse(compact_payload)
 
-        if (supports_gzip) {
-          gzipAsync(bin_buf, { level: 5 }).then((arg0_compressed) => {
-            if (arg0_load_res.cache_status !== 'stale-revalidating') {
-              if (compressed_cities_cache.size >= 150) {
-                let oldest_key = compressed_cities_cache.keys().next().value
-                if (oldest_key)
-                  compressed_cities_cache.delete(oldest_key)
-              }
-              compressed_cities_cache.set(bin_cache_key, arg0_compressed)
-            }
+        if (best_encoding !== 'raw') {
+          compressCitiesBuffer(bin_buf, best_encoding).then((arg0_compressed) => {
+            putCompressedCitiesCache(bin_cache_key, arg0_compressed)
             if (!res.destroyed && !res.writableEnded) {
-              res.setHeader('Content-Encoding', 'gzip')
+              res.setHeader('Content-Encoding', best_encoding)
               res.setHeader('Content-Length', arg0_compressed.length)
               res.end(arg0_compressed)
             }
@@ -276,14 +360,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
             }
           })
         } else {
-          if (arg0_load_res.cache_status !== 'stale-revalidating') {
-            if (compressed_cities_cache.size >= 150) {
-              let oldest_key = compressed_cities_cache.keys().next().value
-              if (oldest_key)
-                compressed_cities_cache.delete(oldest_key)
-            }
-            compressed_cities_cache.set(bin_cache_key, bin_buf)
-          }
+          putCompressedCitiesCache(bin_cache_key, bin_buf)
           res.setHeader('Content-Length', bin_buf.length)
           res.end(bin_buf)
         }

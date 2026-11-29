@@ -1,4 +1,8 @@
-@import "tailwindcss";
+@import "tailwindcss" source(none);
+@source "./ui";
+@source "./main.tsx";
+@source "../common/panes";
+@source "../index.html";
 @import "maplibre-gl/dist/maplibre-gl.css";
 
 /* -- Vercengen themes & shadcn adaptation -- */

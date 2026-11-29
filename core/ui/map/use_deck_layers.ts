@@ -54,6 +54,8 @@ import {
   buildElevationSpikesLayer,
 } from './deck_vector_and_draw_layers.ts'
 
+let EMPTY_BORDER_LOOKUP: BorderLookup = buildBorderLookup()
+let EMPTY_CAPITALS_MAP = new Map<string, any>()
 let EMPTY_STADESTER_ARRAY: any[] = []
 
 //Basemaps driven by MAP_CONFIG (config/map.json5)
@@ -160,12 +162,14 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   let is_mobile = Boolean(options.isMobile)
   let projection = options.projection
   let stadester_cities = options.stadesterCities
+  let is_reconciled_in_worker = Boolean(options.stadesterReconciledInWorker)
   let is_worker_binary_ready = Boolean(
     options.stadesterBinaryAttributes &&
     options.stadesterBinaryAttributes.length > 0 &&
     !hovered_city_region
   )
   let is_worker_points_matching_proj = Boolean(
+    is_reconciled_in_worker ||
     (options.stadesterPoints &&
       options.stadesterPoints.length > 0 &&
       (!options.stadesterPoints[0]?.projection || options.stadesterPoints[0]?.projection === projection)) ||
@@ -175,6 +179,10 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   let stadester_points_data = useMemo(() => {
     if (is_worker_points_matching_proj)
       return []
+    let max_cities = (options.stadesterConfig?.maxCities !== undefined) ? options.stadesterConfig.maxCities : 4000
+    let fallback_cities = (max_cities > 0 && stadester_cities && stadester_cities.length > max_cities)
+      ? stadester_cities.slice(0, max_cities)
+      : stadester_cities
     return buildStadesterCityPoints({
       b_scale,
       color_mode,
@@ -184,12 +192,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       population_palette,
       projection,
       region_palette,
-      stadester_cities,
+      stadester_cities: fallback_cities,
     })
   }, [
     is_worker_points_matching_proj,
     is_cities_enabled,
     stadester_cities,
+    options.stadesterConfig?.maxCities,
     b_scale,
     color_mode,
     growth_palette,
@@ -203,11 +212,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     ? (options.stadesterPoints || EMPTY_STADESTER_ARRAY)
     : stadester_points_data
 
-  let is_reconciled_in_worker = Boolean(options.stadesterReconciledInWorker)
-
   let border_lookup = useMemo((): BorderLookup => {
     if (is_reconciled_in_worker)
-      return buildBorderLookup()
+      return EMPTY_BORDER_LOOKUP
     return buildBorderLookup(options.historicalBordersData?.features)
   }, [is_reconciled_in_worker, options.historicalBordersData])
 
@@ -215,7 +222,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
   let authoritative_capitals_by_city = useMemo(() => {
     if (is_reconciled_in_worker)
-      return new Map<string, any>()
+      return EMPTY_CAPITALS_MAP
     return buildAuthoritativeCapitalsByCity(
       border_lookup.active_capitals_list,
       capital_source_points,
@@ -359,6 +366,55 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     border_lookup,
     authoritative_capitals_by_city,
     reconciled_capital_patch_map,
+  ])
+
+  let is_cartesian_proj = projection === 'Equirectangular' || projection === 'EqualEarth'
+  let is_drawing_active = Boolean(options.isDrawing)
+  let stadester_city_layers = useMemo(() => {
+    return buildStadesterCityLayers({
+      acapital_state_ids: border_lookup.acapital_state_ids,
+      active_capitals_by_key: border_lookup.active_capitals_by_key,
+      active_capitals_by_name: border_lookup.active_capitals_by_name,
+      active_capitals_list: border_lookup.active_capitals_list,
+      active_polity_names: border_lookup.active_polity_names,
+      active_state_capitals_by_sid: border_lookup.active_state_capitals_by_sid,
+      active_state_ids: border_lookup.active_state_ids,
+      authoritative_capitals_by_city,
+      binary_attributes: options.stadesterBinaryAttributes,
+      effective_points,
+      hovered_region: hovered_city_region,
+      is_cartesian: is_cartesian_proj,
+      is_drawing: is_drawing_active,
+      is_mobile,
+      onHoverCity: options.onHoverCity,
+      onSelectCity: options.onSelectCity,
+      pick_table: options.stadesterPickTable,
+      polity_features: border_lookup.polity_features,
+      projection,
+      reconciled_labels: reconciled_stadester_labels,
+      selectedCityKey: options.selectedCityKey,
+      selected_city_point: options.stadesterSelectedCityPoint,
+      stadesterConfig: options.stadesterConfig,
+      stadesterLabels: options.stadesterLabels,
+    })
+  }, [
+    authoritative_capitals_by_city,
+    border_lookup,
+    effective_points,
+    hovered_city_region,
+    is_cartesian_proj,
+    is_drawing_active,
+    is_mobile,
+    options.onHoverCity,
+    options.onSelectCity,
+    options.selectedCityKey,
+    options.stadesterBinaryAttributes,
+    options.stadesterConfig,
+    options.stadesterLabels,
+    options.stadesterPickTable,
+    options.stadesterSelectedCityPoint,
+    projection,
+    reconciled_stadester_labels,
   ])
 
   //Return statement
@@ -726,35 +782,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     for (let i = 0; i < draw_tool_layers.length; i++)
       layers_array.push(draw_tool_layers[i])
 
-    //9. Stadestér Historical Cities
-    let city_layers = buildStadesterCityLayers({
-      acapital_state_ids: border_lookup.acapital_state_ids,
-      active_capitals_by_key: border_lookup.active_capitals_by_key,
-      active_capitals_by_name: border_lookup.active_capitals_by_name,
-      active_capitals_list: border_lookup.active_capitals_list,
-      active_polity_names: border_lookup.active_polity_names,
-      active_state_capitals_by_sid: border_lookup.active_state_capitals_by_sid,
-      active_state_ids: border_lookup.active_state_ids,
-      authoritative_capitals_by_city,
-      binary_attributes: options.stadesterBinaryAttributes,
-      effective_points,
-      hovered_region: hovered_city_region,
-      is_cartesian,
-      is_drawing,
-      is_mobile,
-      onHoverCity: options.onHoverCity,
-      onSelectCity: options.onSelectCity,
-      pick_table: options.stadesterPickTable,
-      polity_features: border_lookup.polity_features,
-      projection,
-      reconciled_labels: reconciled_stadester_labels,
-      selectedCityKey: options.selectedCityKey,
-      selected_city_point: options.stadesterSelectedCityPoint,
-      stadesterConfig: options.stadesterConfig,
-      stadesterLabels: options.stadesterLabels,
-    })
-    for (let i = 0; i < city_layers.length; i++)
-      layers_array.push(city_layers[i])
+    //9. Stadestér Historical Cities (independently memoised so mouse moves & border hovers never rebuild city GPU buffers)
+    for (let i = 0; i < stadester_city_layers.length; i++)
+      layers_array.push(stadester_city_layers[i])
 
     //Return statement
     return layers_array
@@ -782,18 +812,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.selectedCountries,
     options.countriesMode,
     options.hoveredCountry,
-    effective_points,
-    options.stadesterBinaryAttributes,
-    options.stadesterPickTable,
-    options.stadesterSelectedCityPoint,
-    reconciled_stadester_labels,
-    border_lookup,
-    authoritative_capitals_by_city,
-    options.stadesterConfig,
-    options.selectedCityKey,
-    options.onSelectCity,
-    options.onHoverCity,
-    hovered_city_region,
+    stadester_city_layers,
     options.historicalBordersData,
     options.historicalBordersConfig,
     options.selectedHistoricalFeature,

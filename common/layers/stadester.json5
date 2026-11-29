@@ -72,7 +72,7 @@
             min_pop: 1000,
             mobile_heuristic_culling: true,
             opacity: 0.7,
-            prefer_least_diacritics: true,
+            prefer_least_diacritics: false,
             show_capitals: true,
             show_capital_underlines: false,
             show_labels: true,

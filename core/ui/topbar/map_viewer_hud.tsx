@@ -96,6 +96,7 @@ export interface MapViewerHUDProps {
   showGraticule: boolean
   showTooltips?: boolean
   stadesterCities?: CityPoint[]
+  stadesterCityCount?: number
   stadesterConfig?: StadesterConfig
   timelineBounds?: { left: number; right: number; top: number } | null
   timelineClearance?: number
@@ -183,6 +184,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let show_graticule = props.showGraticule
   let show_tooltips = props.showTooltips ?? true
   let stadester_cities = props.stadesterCities
+  let stadester_city_count = props.stadesterCityCount
   let stadester_config = props.stadesterConfig
   let timeline_bounds = props.timelineBounds
   let timeline_clearance = props.timelineClearance ?? 128
@@ -441,7 +443,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                 config={stadester_config}
                 hoveredCity={hovered_city}
                 isMobile={is_mobile}
-                settlementCount={stadester_cities?.length ?? 0}
+                settlementCount={stadester_city_count !== undefined ? stadester_city_count : (stadester_cities?.length ?? 0)}
                 width={is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width}
               />
             </div>

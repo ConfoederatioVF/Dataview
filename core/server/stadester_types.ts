@@ -113,6 +113,7 @@ export interface StadesterQueryOptions {
   color_mode?: 'growth' | 'population' | 'region' | 'continent'
   dataset?: string
   day?: number
+  include_other_names?: boolean
   max_cities?: number
   min_pop?: number
   month?: number

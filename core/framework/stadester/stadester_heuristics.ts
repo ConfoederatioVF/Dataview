@@ -200,12 +200,13 @@ export function getZoomPopulationThreshold (
 }
 
 /**
- * Computes the visible geographic bounding box [west, south, east, north] with margin.
+ * Computes the visible geographic bounding box [west, south, east, north] with configurable margin.
  *
  * @param {any} arg0_view_state
  * @param {string} arg1_projection
  * @param {number} arg2_window_w
  * @param {number} arg3_window_h
+ * @param {number} [arg4_margin]
  *
  * @returns {[number, number, number, number]} - [west, south, east, north]
  */
@@ -213,13 +214,15 @@ export function computeViewportBoundingBox (
   arg0_view_state: any,
   arg1_projection: string,
   arg2_window_w: number,
-  arg3_window_h: number
+  arg3_window_h: number,
+  arg4_margin?: number
 ): [number, number, number, number] {
   //Convert from parameters
-  let projection = arg1_projection
   let view_state = arg0_view_state
-  let window_h = arg3_window_h
+  let projection = arg1_projection
   let window_w = arg2_window_w
+  let window_h = arg3_window_h
+  let custom_margin = arg4_margin
 
   //Declare local instance variables
   let east: number
@@ -234,6 +237,7 @@ export function computeViewportBoundingBox (
     return [-180, -90, 180, 90]
 
   if (is_cartesian) {
+    let cart_margin = (custom_margin !== undefined) ? custom_margin : 1.3
     let half_h: number
     let half_w: number
     let max_x: number
@@ -245,10 +249,10 @@ export function computeViewportBoundingBox (
 
     half_w = (window_w/2)/scale
     half_h = (window_h/2)/scale
-    min_x = target[0] - half_w*1.3
-    max_x = target[0] + half_w*1.3
-    min_y = target[1] - half_h*1.3
-    max_y = target[1] + half_h*1.3
+    min_x = target[0] - half_w*cart_margin
+    max_x = target[0] + half_w*cart_margin
+    min_y = target[1] - half_h*cart_margin
+    max_y = target[1] + half_h*cart_margin
 
     if (projection === 'EqualEarth') {
       let ne = invertEqualEarth(max_x, max_y)
@@ -271,6 +275,7 @@ export function computeViewportBoundingBox (
     let center_lng = view_state.longitude ?? 0
     let cos_max_lat: number
     let effective_zoom: number
+    let globe_margin = (custom_margin !== undefined) ? custom_margin : 1.35
     let globe_radius: number
     let lat_adjust: number
     let lat_clamp = Math.max(-89.9, Math.min(89.9, center_lat))
@@ -287,7 +292,7 @@ export function computeViewportBoundingBox (
     effective_zoom = (view_state.zoom ?? 3) + lat_adjust
     globe_radius = (512/(2*Math.PI))*Math.pow(2, effective_zoom)
 
-    screen_r = Math.sqrt((window_w/2)*(window_w/2) + (window_h/2)*(window_h/2))*1.35
+    screen_r = Math.sqrt((window_w/2)*(window_w/2) + (window_h/2)*(window_h/2))*globe_margin
     theta_max_deg = (globe_radius > 0) ? (screen_r/globe_radius)*(180/Math.PI) : 90
 
     //Expand for perspective viewing frustum under 3D camera pitch and bearing
@@ -336,7 +341,7 @@ export function computeViewportBoundingBox (
     let half_w: number
     let lat_clamped: number
     let lat_rad: number
-    let margin = 1.35
+    let margin = (custom_margin !== undefined) ? custom_margin : 1.35
     let north_rad: number
     let pitch = view_state.pitch ?? 0
     let rot_h: number

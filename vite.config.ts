@@ -76,6 +76,7 @@ function dataviewBackendPlugin (): Plugin {
         createApiMiddleware({
           configDir: path.resolve(import.meta.dirname, './common'),
           exportsDir: path.resolve(import.meta.dirname, './exports'),
+          isPreview: true,
         })
       )
     },
@@ -139,6 +140,7 @@ function dataviewBackendPlugin (): Plugin {
         createApiMiddleware({
           configDir: path.resolve(import.meta.dirname, './common'),
           exportsDir: path.resolve(import.meta.dirname, './exports'),
+          isPreview: false,
         })
       )
     },
@@ -465,6 +467,9 @@ function patchHotChannelSend (arg0_channel: any): void {
 
 // https://vite.dev/config/
 export default defineConfig({
+  optimizeDeps: {
+    entries: ['index.html'],
+  },
   server: {
     port: 15000,
     strictPort: true,
@@ -480,8 +485,10 @@ export default defineConfig({
         '**/exports/**',
         '**/.agents/**',
         '**/docs/**',
+        '**/scripts/**',
         '**/tests/**',
         '**/*.log',
+        '**/*.local',
       ],
     },
   },

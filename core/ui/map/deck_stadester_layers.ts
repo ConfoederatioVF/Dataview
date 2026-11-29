@@ -20,6 +20,46 @@ import {
 
 export { getGrowthRgb, getPopRgb }
 
+let binary_scatterplot_data_cache = new WeakMap<WorkerBinaryAttributes, any>()
+let EMPTY_EXTENSIONS: any[] = []
+let GLOBE_ANTIPODE_EXTENSIONS: any[] = [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })]
+
+
+/**
+ * Returns a stable Deck.gl binary `data` wrapper for a `WorkerBinaryAttributes` buffer set
+ * so unchanged frames preserve object identity and avoid GPU buffer re-uploads.
+ *
+ * @param {WorkerBinaryAttributes} arg0_attrs
+ *
+ * @returns {any}
+ */
+function getStableBinaryScatterplotData (arg0_attrs: WorkerBinaryAttributes): any {
+  //Convert from parameters
+  let attrs = arg0_attrs
+
+  //Declare local instance variables
+  let cached = binary_scatterplot_data_cache.get(attrs)
+
+  //Guard clauses
+  if (cached)
+    return cached
+
+  //Function body
+  cached = {
+    attributes: {
+      getFillColor: { size: 4, value: attrs.fillColors },
+      getLineColor: { size: 4, value: attrs.lineColors },
+      getPosition: { size: 3, value: attrs.positions },
+      getRadius: { size: 1, value: attrs.radii },
+    },
+    length: attrs.length,
+  }
+  binary_scatterplot_data_cache.set(attrs, cached)
+
+  //Return statement
+  return cached
+}
+
 /**
  * Checks whether a city region matches the currently hovered region string.
  *
@@ -338,26 +378,22 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           depthMask: false,
           depthTest: false,
         },
-        extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+        extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
       })
     )
   } else {
+    let has_matching_object_points = Boolean(
+      sorted_city_points.length > 0 &&
+      (!options.binary_attributes || options.binary_attributes.length === sorted_city_points.length)
+    )
     let use_binary_attrs = Boolean(
       options.binary_attributes &&
-      !hovered_region &&
       options.binary_attributes.length > 0 &&
+      (!hovered_region || !has_matching_object_points) &&
       (sorted_city_points.length === 0 || options.binary_attributes.length === sorted_city_points.length)
     )
     let scatterplot_data: any = use_binary_attrs
-      ? {
-          attributes: {
-            getFillColor: { size: 4, value: options.binary_attributes!.fillColors },
-            getLineColor: { size: 4, value: options.binary_attributes!.lineColors },
-            getPosition: { size: 3, value: options.binary_attributes!.positions },
-            getRadius: { size: 1, value: options.binary_attributes!.radii },
-          },
-          length: options.binary_attributes!.length,
-        }
+      ? getStableBinaryScatterplotData(options.binary_attributes!)
       : sorted_city_points
 
     layers_array.push(
@@ -430,7 +466,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           depthMask: false,
           depthTest: false,
         },
-        extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+        extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
       })
     )
   }

@@ -858,6 +858,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
             showGraticule={show_graticule}
             showTooltips={show_tooltips}
             stadesterCities={stadester_cities}
+            stadesterCityCount={worker_result.visibleCount !== undefined ? worker_result.visibleCount : (stadester_cities?.length || 0)}
             stadesterConfig={stadester_config}
             timelineBounds={timeline_bounds}
             timelineClearance={timeline_clearance}
@@ -913,7 +914,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           setStadesterConfig={set_stadester_config}
           settingsOpen={flyout_open}
           stadesterCities={stadester_cities}
-          stadesterCityCount={stadester_cities?.length || 0}
+          stadesterCityCount={worker_result.visibleCount !== undefined ? worker_result.visibleCount : (stadester_cities?.length || 0)}
           stadesterConfig={stadester_config}
           timelineYear={timeline_year || 1950}
           userRole={props.userRole}

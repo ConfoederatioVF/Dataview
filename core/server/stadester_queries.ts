@@ -537,7 +537,7 @@ export function getCitiesAtYear (
   let all_city_keys: string[]
   let binary_store = getBinaryDatasetStore(dataset_name)
   let bugged_set: Set<string>
-  let cache_key = `${dataset_name}:${target_year}:${options.month !== undefined ? options.month : 1}:${options.day !== undefined ? options.day : 1}:${options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01}:${options.max_cities !== undefined ? options.max_cities : 4000}:${options.bbox ? options.bbox.join(',') : ''}:${options.color_mode || 'growth'}:${options.preserve_capitals !== false}`
+  let cache_key = `${dataset_name}:${target_year}:${options.month !== undefined ? options.month : 1}:${options.day !== undefined ? options.day : 1}:${options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01}:${options.max_cities !== undefined ? options.max_cities : 4000}:${options.bbox ? options.bbox.join(',') : ''}:${options.color_mode || 'growth'}:${options.preserve_capitals !== false}:${Boolean(options.include_other_names)}`
   let cshapes_capitals_by_city_key = new Map<string, { area?: number; city_idx?: number; color?: string; name?: string; state_id?: number | string }>()
   let indexed: Record<string, CityIndexEntry>
   let max_cities = options.max_cities !== undefined ? options.max_cities : 4000
@@ -909,7 +909,7 @@ export function getCompactCitiesAtYear (
   let year = arg1_year !== undefined ? arg1_year : 1950
 
   //Declare local instance variables
-  let cache_key = `${dataset_name}:${year}:${options.month !== undefined ? options.month : 1}:${options.day !== undefined ? options.day : 1}:${options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01}:${options.max_cities !== undefined ? options.max_cities : 4000}:${options.bbox ? options.bbox.join(',') : ''}:${options.color_mode || 'growth'}`
+  let cache_key = `${dataset_name}:${year}:${options.month !== undefined ? options.month : 1}:${options.day !== undefined ? options.day : 1}:${options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01}:${options.max_cities !== undefined ? options.max_cities : 4000}:${options.bbox ? options.bbox.join(',') : ''}:${options.color_mode || 'growth'}:${Boolean(options.include_other_names)}`
   let cities: CityRenderPoint[]
   let payload: CompactCitiesPayload
 
@@ -919,7 +919,7 @@ export function getCompactCitiesAtYear (
 
   //Function body
   cities = getCitiesAtYear(dataset_name, year, options)
-  payload = buildCompactPayloadFromCities(cities)
+  payload = buildCompactPayloadFromCities(cities, Boolean(options.include_other_names))
 
   if (_cache_compact_cities.size >= 100) {
     let oldest_key = _cache_compact_cities.keys().next().value

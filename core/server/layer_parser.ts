@@ -161,6 +161,7 @@ export let generateSelectorCombinations = function (
  * @param {string} arg1_layer_id
  * @param {Map<string, string>} arg2_file_cache
  * @param {Record<string, LayerVariableSelector>} [arg3_selectors]
+ * @param {Map<string, string[] | null>} [arg4_dir_cache]
  *
  * @returns {number[]} - List of unique sorted available years
  */
@@ -168,9 +169,11 @@ export let scanLayerTemplate = function (
   arg0_template: string,
   arg1_layer_id: string,
   arg2_file_cache: Map<string, string>,
-  arg3_selectors?: Record<string, LayerVariableSelector>
+  arg3_selectors?: Record<string, LayerVariableSelector>,
+  arg4_dir_cache?: Map<string, string[] | null>
 ): number[] {
   //Convert from parameters
+  let dir_cache = arg4_dir_cache
   let file_cache = arg2_file_cache
   let layer_id = arg1_layer_id
   let selectors = arg3_selectors
@@ -179,6 +182,28 @@ export let scanLayerTemplate = function (
   //Declare local instance variables
   let all_combos: Array<Record<string, string>> = []
   let available_years_set = new Set<number>()
+
+  let readDirCached = function (arg0_dir: string): string[] | null {
+    let target_dir = arg0_dir
+    if (dir_cache && dir_cache.has(target_dir))
+      return dir_cache.get(target_dir)!
+    if (!fs.existsSync(target_dir)) {
+      if (dir_cache)
+        dir_cache.set(target_dir, null)
+      return null
+    }
+    try {
+      let entries = fs.readdirSync(target_dir)
+      if (dir_cache)
+        dir_cache.set(target_dir, entries)
+      return entries
+    } catch (arg0_err) {
+      console.error(`[LayerParser] Error reading directory ${target_dir}:`, arg0_err)
+      if (dir_cache)
+        dir_cache.set(target_dir, null)
+      return null
+    }
+  }
 
   //Function body
   all_combos = generateSelectorCombinations(selectors)
@@ -196,33 +221,28 @@ export let scanLayerTemplate = function (
 
     let dir_path = path.dirname(concrete_template)
     let file_pattern = path.basename(concrete_template)
+    let dir_files = readDirCached(dir_path)
 
-    if (!fs.existsSync(dir_path)) {
+    if (dir_files === null) {
       //Attempt fallback: look for similarly named directory in parent folder
       let parent_dir = path.dirname(dir_path)
       let target_dir_name = path.basename(dir_path)
-      if (fs.existsSync(parent_dir)) {
-        let sub_dirs = fs.readdirSync(parent_dir)
-        let matched_dir = sub_dirs.find((arg0_d) =>
-          arg0_d.toLowerCase().includes(target_dir_name.toLowerCase()) ||
-          target_dir_name.toLowerCase().includes(arg0_d.toLowerCase())
-        )
+      let sub_dirs = readDirCached(parent_dir)
+      if (sub_dirs) {
+        let lower_target = target_dir_name.toLowerCase()
+        let matched_dir = sub_dirs.find((arg0_d) => {
+          let lower_d = arg0_d.toLowerCase()
+          return lower_d.includes(lower_target) || lower_target.includes(lower_d)
+        })
         if (matched_dir) {
           dir_path = path.join(parent_dir, matched_dir)
+          dir_files = readDirCached(dir_path)
         }
       }
     }
 
-    if (!fs.existsSync(dir_path)) {
+    if (dir_files === null) {
       console.warn(`[LayerParser] Directory does not exist on disk: ${dir_path}`)
-      continue
-    }
-
-    let dir_files: string[] = []
-    try {
-      dir_files = fs.readdirSync(dir_path)
-    } catch (arg0_err) {
-      console.error(`[LayerParser] Error reading directory ${dir_path}:`, arg0_err)
       continue
     }
 
@@ -245,6 +265,11 @@ export let scanLayerTemplate = function (
 
     let is_first_combo = i === 0
     let scan_regex = new RegExp(`^${regex_str}$`, 'i')
+    let sorted_keys = keys.length > 0 ? keys.slice().sort() : []
+    let sorted_pairs = sorted_keys.length > 0 ? sorted_keys.map((arg0_k) => `${arg0_k}=${combo[arg0_k]}`).join(':') : ''
+    let sorted_values = sorted_keys.length > 0 ? sorted_keys.map((arg0_k) => combo[arg0_k]).join(':') : ''
+    let single_val = keys.length === 1 ? combo[keys[0]] : ''
+    let has_prof_gender = Boolean(combo.profession && combo.gender)
 
     for (let x = 0; x < dir_files.length; x++) {
       let filename = dir_files[x]
@@ -273,28 +298,22 @@ export let scanLayerTemplate = function (
             //Cache mapping strategies
             if (keys.length > 0) {
               //Strategy 1: Canonical sorted key (e.g. layer:indicator=net_wealth:1950)
-              let sorted_pairs = Object.keys(combo).sort().map((arg0_k) => `${arg0_k}=${combo[arg0_k]}`).join(':')
               file_cache.set(`${layer_id}:${sorted_pairs}:${target_yr}`, full_path)
 
               //Strategy 2: Sorted values key (e.g. layer:net_wealth:1950)
-              let sorted_values = Object.keys(combo).sort().map((arg0_k) => combo[arg0_k]).join(':')
               file_cache.set(`${layer_id}:${sorted_values}:${target_yr}`, full_path)
 
               //Strategy 3: Legacy positional (e.g. layer:profession:gender:1950)
-              if (combo.profession && combo.gender) {
+              if (has_prof_gender)
                 file_cache.set(`${layer_id}:${combo.profession}:${combo.gender}:${target_yr}`, full_path)
-              }
-              if (keys.length === 1) {
-                let single_val = combo[keys[0]]
+              if (keys.length === 1)
                 file_cache.set(`${layer_id}:${single_val}:${target_yr}`, full_path)
-              }
 
               //Strategy 4: Default fallback key (first combo)
               if (is_first_combo) {
                 file_cache.set(`${layer_id}:${target_yr}`, full_path)
-                if (combo.profession && combo.gender) {
+                if (has_prof_gender)
                   file_cache.set(`${layer_id}:agriculture:t:${target_yr}`, full_path)
-                }
               }
             } else {
               file_cache.set(`${layer_id}:${target_yr}`, full_path)
@@ -405,6 +424,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
 
   //Declare local instance variables
   let all_layer_files: string[] = []
+  let dir_cache = new Map<string, string[] | null>()
   let file_cache = new Map<string, string>()
   let layers_dir = path.join(config_dir, 'layers')
   let parsed_layers: Record<string, ParsedDataLayer> = {}
@@ -646,7 +666,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           if (resolved_template)
             file_cache.set(k, resolved_template)
         } else if (has_filepath) {
-          years = scanLayerTemplate(resolved_template, k, file_cache, selectors)
+          years = scanLayerTemplate(resolved_template, k, file_cache, selectors, dir_cache)
         }
 
         //Determine description
@@ -672,7 +692,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           sub_template = normaliseLayerPath(sub_template)
 
           let sub_full_id = `${k}.${sub_k}`
-          let sub_years = scanLayerTemplate(sub_template, sub_full_id, file_cache, sub_item.variable_selectors || selectors)
+          let sub_years = scanLayerTemplate(sub_template, sub_full_id, file_cache, sub_item.variable_selectors || selectors, dir_cache)
 
           let sub_desc_text: string | undefined = undefined
           if (Array.isArray(sub_item.description)) {

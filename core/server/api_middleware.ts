@@ -9,11 +9,56 @@ import { handleAtlasRoute } from './routes/atlas_routes.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
 import { handleRasterBounding, handleRasterBreakdown, handleRasterFile } from './routes/raster_routes.ts'
 import { handleStadesterRoute } from './routes/stadester_routes.ts'
+import { isBinaryDatasetFresh } from './stadester_compiler.ts'
+import { StadesterService } from './stadester_service.ts'
+
+let has_scheduled_stadester_prewarm = false
 
 export interface ApiMiddlewareOptions {
   configDir: string
   exportsDir: string
+  isPreview?: boolean
 }
+
+
+/**
+ * Computes a fast mtime+size signature over `common/layers/*.json5` so `GET /api/layers`
+ * avoids re-scanning tens of thousands of raster files on every HTTP request.
+ *
+ * @param {string} arg0_config_dir
+ *
+ * @returns {string}
+ */
+function computeLayersConfigSignature (arg0_config_dir: string): string {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+
+  //Declare local instance variables
+  let layers_dir = path.join(config_dir, 'layers')
+  let parts: string[] = []
+
+  //Guard clauses
+  if (!fs.existsSync(layers_dir))
+    return 'missing'
+
+  //Function body
+  try {
+    let entries = fs.readdirSync(layers_dir).filter((arg0_f) => arg0_f.endsWith('.json5')).sort()
+    for (let i = 0; i < entries.length; i++) {
+      let full_p = path.join(layers_dir, entries[i])
+      try {
+        let st = fs.statSync(full_p)
+        parts.push(`${entries[i]}:${st.size}:${Math.round(st.mtimeMs)}`)
+      } catch {}
+    }
+  } catch {
+    return 'error'
+  }
+
+  //Return statement
+  return parts.join('|')
+}
+
 
 /**
  * Creates Connect/Express compatible HTTP middleware for Vite backend routes.
@@ -28,40 +73,48 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
   //Declare local instance variables
   let breakdown_cache = new Map<string, { mtime: number; payload: any }>()
+  let cached_layers_json = ''
+  let cached_layers_sig = ''
+  let cached_permissions_json = JSON.stringify({ default_role: 'default', roles: {} })
+  let cached_permissions_mtime = -1
+  let cached_permissions_public = process.env.VITE_PUBLIC_BUILD === 'true'
   let config_dir = path.resolve(options.configDir)
   let exports_dir = path.resolve(options.exportsDir)
+  let is_preview = Boolean(options.isPreview)
   let is_public_instance: () => boolean
   let permissions_path = fs.existsSync(path.join(config_dir, 'permissions', 'permissions.json5'))
     ? path.join(config_dir, 'permissions', 'permissions.json5')
     : path.join(config_dir, 'permissions.json5')
+  let refresh_permissions_cache: () => void
   let registry: LayerRegistryCache
 
   //Function body
-  is_public_instance = function () {
-    //Convert from parameters
-
-    //Declare local instance variables
-    let is_public = process.env.VITE_PUBLIC_BUILD === 'true'
-    let parsed: any
-    let raw: string
-
-    //Function body
-    if (fs.existsSync(permissions_path)) {
-      try {
-        raw = fs.readFileSync(permissions_path, 'utf-8')
-        parsed = JSON5.parse(raw)
-        if (parsed.is_public_build)
-          is_public = true
-      } catch {
-        //Ignore
-      }
+  refresh_permissions_cache = function () {
+    let env_public = process.env.VITE_PUBLIC_BUILD === 'true'
+    try {
+      let st = fs.statSync(permissions_path)
+      let mtime_ms = Math.round(st.mtimeMs)
+      if (mtime_ms === cached_permissions_mtime)
+        return
+      let raw = fs.readFileSync(permissions_path, 'utf-8')
+      let parsed = JSON5.parse(raw)
+      cached_permissions_mtime = mtime_ms
+      cached_permissions_json = JSON.stringify(parsed)
+      cached_permissions_public = Boolean(env_public || parsed?.is_public_build)
+    } catch {
+      cached_permissions_mtime = 0
+      cached_permissions_json = JSON.stringify({ default_role: 'default', roles: {} })
+      cached_permissions_public = env_public
     }
-
-    //Return statement
-    return is_public
   }
 
-  //Check fallback for config_dir
+  is_public_instance = function () {
+    refresh_permissions_cache()
+    //Return statement
+    return cached_permissions_public
+  }
+
+  //Check fallback for config_dir once at startup
   if (!fs.existsSync(path.join(config_dir, 'layers')) && fs.existsSync(path.resolve(process.cwd(), 'common/layers'))) {
     config_dir = path.resolve(process.cwd(), 'common')
     permissions_path = fs.existsSync(path.join(config_dir, 'permissions', 'permissions.json5'))
@@ -70,64 +123,83 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   }
 
   //Initialise registry
-  try {
-    registry = loadAndParseLayers(config_dir)
-  } catch (arg0_err) {
-    console.error('[ApiMiddleware] Error initialising layer registry:', arg0_err)
-    registry = {
-      file_cache: new Map(),
-      layers: {},
-      resolved_roots: {},
+  let reloadRegistry = function () {
+    try {
+      registry = loadAndParseLayers(config_dir)
+    } catch (arg0_err) {
+      console.error('[ApiMiddleware] Error initialising layer registry:', arg0_err)
+      registry = {
+        file_cache: new Map(),
+        layers: {},
+        resolved_roots: {},
+      }
     }
+    cached_layers_sig = computeLayersConfigSignature(config_dir)
+    cached_layers_json = JSON.stringify({ layers: registry.layers, total: Object.keys(registry.layers).length })
   }
+  reloadRegistry()
+  refresh_permissions_cache()
 
   //Ensure exports directory exists
   if (!fs.existsSync(exports_dir))
     fs.mkdirSync(exports_dir, { recursive: true })
 
+  //In production preview mode only, asynchronously load already-fresh binary stores after startup settles (never block dev startup or spawn compilers)
+  if (is_preview && !has_scheduled_stadester_prewarm) {
+    has_scheduled_stadester_prewarm = true
+    let prewarm_timer = setTimeout(() => {
+      ;(async () => {
+        for (let ds of ['stadester_1.1', 'stadester_2.0']) {
+          try {
+            if (isBinaryDatasetFresh(ds))
+              await StadesterService.getBinaryDatasetStoreAsync(ds)
+          } catch {}
+        }
+      })()
+    }, 3000)
+    if (typeof prewarm_timer.unref === 'function')
+      prewarm_timer.unref()
+  }
+
   //Return statement
   return function (req: IncomingMessage, res: ServerResponse, next: () => void) {
-    let parsed_url = url.parse(req.url || '', true)
+    let raw_url = req.url || ''
+    if (
+      !raw_url.startsWith('/api/') &&
+      !raw_url.startsWith('/layers') &&
+      !raw_url.startsWith('/permissions') &&
+      !raw_url.startsWith('/optimisation') &&
+      !raw_url.startsWith('/raster/') &&
+      !raw_url.startsWith('/export/') &&
+      !raw_url.startsWith('/stadester/') &&
+      !raw_url.startsWith('/atlas/') &&
+      !raw_url.startsWith('/gis/')
+    ) {
+      next()
+      return
+    }
+
+    let parsed_url = url.parse(raw_url, true)
     let pathname = parsed_url.pathname || ''
     let query = parsed_url.query
 
-    //Ensure config_dir fallback in request lifecycle
-    if (!fs.existsSync(path.join(config_dir, 'layers')) && fs.existsSync(path.resolve(process.cwd(), 'common/layers'))) {
-      config_dir = path.resolve(process.cwd(), 'common')
-      permissions_path = fs.existsSync(path.join(config_dir, 'permissions', 'permissions.json5'))
-        ? path.join(config_dir, 'permissions', 'permissions.json5')
-        : path.join(config_dir, 'permissions.json5')
-    }
-
     //Route 1: GET /api/layers
     if (pathname === '/layers' || pathname === '/api/layers') {
-      try {
-        registry = loadAndParseLayers(config_dir)
-      } catch (arg0_err) {
-        console.error('[ApiMiddleware] Error reloading layer registry:', arg0_err)
-      }
+      let current_sig = computeLayersConfigSignature(config_dir)
+      if (query.refresh === '1' || current_sig !== cached_layers_sig)
+        reloadRegistry()
       res.setHeader('Content-Type', 'application/json')
       res.statusCode = 200
-      res.end(JSON.stringify({ layers: registry.layers, total: Object.keys(registry.layers).length }))
+      res.end(cached_layers_json)
       return
     }
 
     //Route 2: GET /api/permissions
     if (pathname === '/permissions' || pathname === '/api/permissions') {
+      refresh_permissions_cache()
       res.setHeader('Content-Type', 'application/json')
-      if (fs.existsSync(permissions_path)) {
-        try {
-          let raw = fs.readFileSync(permissions_path, 'utf-8')
-          let parsed = JSON5.parse(raw)
-          res.statusCode = 200
-          res.end(JSON.stringify(parsed))
-          return
-        } catch (arg0_e) {
-          console.error('[ApiMiddleware] Failed to parse permissions.json5:', arg0_e)
-        }
-      }
       res.statusCode = 200
-      res.end(JSON.stringify({ roles: {}, default_role: 'default' }))
+      res.end(cached_permissions_json)
       return
     }
 

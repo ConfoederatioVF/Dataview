@@ -601,7 +601,13 @@ export function thinTimeSeries (
     if (i > 0 && i < pairs.length - 1) {
       let prev_val = pairs[i - 1][1]
       let next_val = pairs[i + 1][1]
-      if (prev_val === cur_val && cur_val === next_val)
+      let last_kept_yr = out_years[out_years.length - 1]
+      let next_yr = pairs[i + 1][0]
+      if (
+        prev_val === cur_val &&
+        cur_val === next_val &&
+        (next_yr - last_kept_yr) <= getBinaryMaxTemporalGap(last_kept_yr, next_yr)
+      )
         continue
     }
     out_years.push(cur_yr)

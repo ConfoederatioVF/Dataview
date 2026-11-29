@@ -173,7 +173,7 @@ export let pickBestCityDisplayName = function (
     return strip_parentheses ? stripBracketedPostfixes(name) : name
 
   //3. Select candidate: if prefer_least_diacritics is explicitly enabled, sort by fewest diacritics
-  // while preserving original order on ties; otherwise keep authentic accented equivalent matching base_norm.
+  // while preserving original order on ties; otherwise keep the authoritative first candidate.
   if (candidates.length > 1) {
     for (let i = 0; i < candidates.length; i++) {
       if (!candidate_index.has(candidates[i]))
@@ -188,30 +188,6 @@ export let pickBestCityDisplayName = function (
           return count_a - count_b
         return (candidate_index.get(arg0_a) ?? 0) - (candidate_index.get(arg0_b) ?? 0)
       })
-    } else {
-      let base_norm = normalizeForComparison(candidates[0])
-      let best_candidate = candidates[0]
-      let best_score = countDiacritics(best_candidate)
-
-      for (let i = 1; i < candidates.length; i++) {
-        let cand = candidates[i]
-        let cand_norm = normalizeForComparison(cand)
-        if (cand_norm === base_norm) {
-          let score = countDiacritics(cand)
-          if (score > best_score) {
-            best_score = score
-            best_candidate = cand
-          }
-        }
-      }
-
-      if (best_candidate !== candidates[0]) {
-        let idx = candidates.indexOf(best_candidate)
-        if (idx > 0) {
-          candidates.splice(idx, 1)
-          candidates.unshift(best_candidate)
-        }
-      }
     }
   }
 

@@ -14,11 +14,15 @@ import {
 } from './stadester_heuristics.ts'
 import { pickBestCityDisplayName } from './stadester_utils.ts'
 import {
+  isZoomedViewportBBox,
+  selectScreenspaceCities,
+} from './stadester_screenspace_cull.ts'
+import {
   buildBorderLookup,
   buildCappedViewportCities,
   decodeBinaryCitiesWire,
+  getBBoxLonSpan,
   isGeoBBoxContained,
-  scaleGeoBBox,
   type BorderLookup,
   type CompactBorderFeature,
 } from './stadester_wire_decoder.ts'
@@ -125,15 +129,22 @@ export type WorkerInMessage =
     }
   | {
       cities: WorkerCityInput[]
+      dataset?: string
+      maxCities?: number
+      minPop?: number
+      preserveBase?: boolean
       type: 'SET_DATA'
       year: number
     }
   | {
-      bbox: [number, number, number, number]
+      bbox?: [number, number, number, number]
       coalesceMs?: number
       colorMode: string
       dataset: string
       day?: number
+      exactArea?: number
+      exactBbox?: [number, number, number, number]
+      includeAliases?: boolean
       maxCities: number
       minPop: number
       month?: number
@@ -141,6 +152,7 @@ export type WorkerInMessage =
       streamId: number
       streamMinCitiesThreshold?: number
       type: 'STREAM_VIEWPORT'
+      viewportMaxCities?: number
       year: number
     }
   | {
@@ -154,12 +166,14 @@ export type WorkerInMessage =
       isMobile?: boolean
       labelCollision: boolean
       largeCityContrast?: number
+      maxCities?: number
       opacity?: number
       populationPalette?: string
       projection: string
       regionPalette?: string
       reqId: number
       selectedCityKey?: string | null
+      showCapitals?: boolean
       showLabels: boolean
       type: 'LAYOUT_VIEWPORT'
       viewState: any
@@ -179,9 +193,13 @@ export type WorkerOutMessage =
       reconciledInWorker: boolean
       reqId: number
       selectedCityPoint?: WorkerProcessedPoint | null
+      streamComplete?: boolean
       streamId?: number
+      streamRequestedMax?: number
+      streamResultCount?: number
       totalCount: number
       type: 'LAYOUT_RESULT'
+      visibleCount: number
     }
   | {
       error: string
@@ -190,10 +208,16 @@ export type WorkerOutMessage =
     }
 
 interface WorkerViewportCacheEntry {
-  bbox: [number, number, number, number]
+  bbox: [number, number, number, number] | null
   cities: WorkerCityInput[]
+  dataset: string
+  exact_area: number
+  exhausted: boolean
   meta_key: string
-  zoom: number
+  min_pop: number
+  requested_max: number
+  viewport_max_cities: number
+  year: number
 }
 
 let FINE_CELLS = 16200
@@ -206,7 +230,6 @@ let active_stream_abort: AbortController | null = null
 let active_stream_id = 0
 let active_stream_timer: ReturnType<typeof setTimeout> | null = null
 let active_viewport_entry: WorkerViewportCacheEntry | null = null
-let active_viewport_max_cities = 4000
 let base_cities: WorkerCityInput[] = []
 let borders_version = 0
 let cached_data_version = -1
@@ -218,8 +241,12 @@ let cached_pt_by_key = new Map<string, WorkerProcessedPoint>()
 let cached_sorted_label_candidates: WorkerProcessedPoint[] = []
 let cached_sorted_labels_ready = false
 let cached_style_cache_key = ''
+let cached_visible_count = 0
 let cap_rgba_cache = new Map<string, [number, number, number, number] | undefined>()
 let current_cities: WorkerCityInput[] = []
+let current_dataset = ''
+let current_max_cities = 4000
+let current_min_pop = 0.01
 let current_year = 1950
 let data_version = 0
 let last_layout_msg: (WorkerInMessage & { type: 'LAYOUT_VIEWPORT' }) | null = null
@@ -520,24 +547,65 @@ function rebuildWorkerSpatialGrid (): void {
 
 
 /**
- * Computes point projection/styling, label placement with 2-level spatial pruning,
+ * Merges active viewport cities with global base cities without truncating area-compensated viewport results.
+ *
+ * @param {WorkerCityInput[]} arg0_viewport_cities
+ * @param {WorkerCityInput[]} arg1_base_cities
+ * @param {number} arg2_requested_max
+ * @param {boolean} arg3_is_world_fetch
+ *
+ * @returns {WorkerCityInput[]}
+ */
+function mergeActiveWithBase (
+  arg0_viewport_cities: WorkerCityInput[],
+  arg1_base_cities: WorkerCityInput[],
+  arg2_requested_max: number,
+  arg3_is_world_fetch: boolean
+): WorkerCityInput[] {
+  //Convert from parameters
+  let base_list = arg1_base_cities
+  let is_world_fetch = arg3_is_world_fetch
+  let requested_max = arg2_requested_max
+  let viewport_list = arg0_viewport_cities
+
+  //Declare local instance variables
+  let merge_cap: number
+
+  //Function body
+  if (requested_max <= 0)
+    merge_cap = 0
+  else if (is_world_fetch)
+    merge_cap = requested_max
+  else
+    merge_cap = Math.max(requested_max, viewport_list.length) + Math.min(2000, base_list.length)
+
+  //Return statement
+  return buildCappedViewportCities(viewport_list, base_list, merge_cap)
+}
+
+
+/**
+ * Computes point projection/styling, screenspace settlement capping, label placement with 2-level spatial pruning,
  * and posts zero-copy binary GPU attributes (plus compact pick table or points array).
  *
  * @param {WorkerInMessage & { type: 'LAYOUT_VIEWPORT' }} arg0_msg
  * @param {boolean} [arg1_is_from_stream=false]
  * @param {number} [arg2_stream_id]
+ * @param {{ complete: boolean; requestedMax: number; resultCount: number }} [arg3_stream_meta]
  *
  * @returns {void}
  */
 function processViewportLayout (
   arg0_msg: WorkerInMessage & { type: 'LAYOUT_VIEWPORT' },
   arg1_is_from_stream: boolean = false,
-  arg2_stream_id?: number
+  arg2_stream_id?: number,
+  arg3_stream_meta?: { complete: boolean; requestedMax: number; resultCount: number }
 ): void {
   //Convert from parameters
   let is_from_stream = arg1_is_from_stream
   let msg = arg0_msg
   let stream_id = arg2_stream_id
+  let stream_meta = arg3_stream_meta
   let {
     bubbleSize: b_scale,
     colorMode: color_mode,
@@ -582,15 +650,28 @@ function processViewportLayout (
     let thresholds = getZoomPopulationThreshold(zoom, projection, window_w, window_h, current_year)
     let bbox = computeViewportBoundingBox(view_state, projection, window_w, window_h)
     let [w, s, east_bound, n] = bbox
+    let exact_bbox = computeViewportBoundingBox(view_state, projection, window_w, window_h, 1.0)
+    let is_zoomed_viewport = Boolean(view_state && isZoomedViewportBBox(exact_bbox))
+    let use_screenspace_filter = Boolean(view_state && (is_zoomed_viewport || is_globe))
+    let max_cities_cap = (msg.maxCities !== undefined) ? msg.maxCities : current_max_cities
+    let preserve_capitals = msg.showCapitals !== false
 
     let contrast = (large_city_contrast !== undefined) ? large_city_contrast : 1.0
     let population_palette = msg.populationPalette || 'Plasma'
     let region_palette = msg.regionPalette || 'Default'
     let zoom_bucket = Math.round(zoom*4)
     let style_cache_key = `${current_year}:${borders_version}:${color_mode}:${msg.growthPalette}:${population_palette}:${region_palette}:${b_scale}:${contrast}:${circle_opacity}:${Boolean(is_mobile)}:${projection}:${zoom_bucket}:${opts_key}`
-    let static_point_key = `${data_version}:${style_cache_key}:${Boolean(include_points_array)}`
+    let viewport_point_key = 'world'
+    if (use_screenspace_filter) {
+      if (is_globe)
+        viewport_point_key = `g:${Math.round((view_state?.longitude ?? 0)*100)}:${Math.round((view_state?.latitude ?? 0)*100)}:${Math.round((view_state?.zoom ?? 3)*50)}:${Math.round((view_state?.bearing ?? 0)*10)}:${Math.round((view_state?.pitch ?? 0)*10)}:${window_w}x${window_h}`
+      else
+        viewport_point_key = `v:${Math.round(exact_bbox[0]*200)}:${Math.round(exact_bbox[1]*200)}:${Math.round(exact_bbox[2]*200)}:${Math.round(exact_bbox[3]*200)}:${Math.round((view_state?.bearing ?? 0)*10)}:${Math.round((view_state?.pitch ?? 0)*10)}:${window_w}x${window_h}`
+    }
+    let static_point_key = `${data_version}:${style_cache_key}:${max_cities_cap}:${preserve_capitals}:${viewport_point_key}:${Boolean(include_points_array)}`
     let points_changed = true
     let processed_points: WorkerProcessedPoint[] = []
+    let visible_count = 0
     let zoom_factor = Math.max(1.0, Math.min(1.8, 1.0 + (is_cartesian ? (zoom - 2.8)*0.12 : (is_globe ? (zoom - 3.0)*0.08 : (zoom - 1.2)*0.08))))
 
     if (style_cache_key !== cached_style_cache_key) {
@@ -598,98 +679,112 @@ function processViewportLayout (
       styled_point_cache.clear()
     }
 
+    let mobile_scale = is_mobile ? 0.70 : 1.0
+    let min_radius = (is_mobile ? 2.0 : 3.25)*b_scale*Math.min(1.4, zoom_factor)
+    let max_radius = is_mobile ? 32.0 : 65.0
+
+    let styleCityPoint = function (arg0_city: WorkerCityInput): WorkerProcessedPoint | null {
+      let c = arg0_city
+      let is_cap = Boolean(c.isCapital || c.is_capital)
+      let raw_cap_hex = toHexColorString(c.capitalColor || c.capital_color) || undefined
+      let cap_of_str = c.capitalOf || c.capital_state_name
+      let cap_sid = c.capitalStateId ?? c.capital_state_id
+      let cached_pt = styled_point_cache.get(c.key)
+
+      if (
+        cached_pt &&
+        cached_pt.population === c.population &&
+        Boolean(cached_pt.isCapital) === is_cap &&
+        cached_pt.rawCapitalColor === raw_cap_hex &&
+        cached_pt.capitalOf === cap_of_str &&
+        cached_pt.name === c.name
+      ) {
+        return cached_pt
+      }
+
+      let c_lat = c.coords[0]
+      let c_lon = c.coords[1]
+      let fill_color: [number, number, number, number] = [255, 255, 255, 220]
+      let px = c_lon
+      let py = c_lat
+
+      if (projection === 'EqualEarth') {
+        let projected = projectEqualEarth(c_lon, c_lat)
+        px = projected[0]
+        py = projected[1]
+      }
+
+      if (!Number.isFinite(px) || !Number.isFinite(py))
+        return null
+
+      let pop_scaled = Math.pow(Math.max(0, c.population)/100000, 0.5*contrast)*3.6*b_scale*mobile_scale
+      let pixel_radius = Math.max(min_radius, Math.min(max_radius, (min_radius + pop_scaled)*zoom_factor))
+
+      if (color_mode === 'growth') {
+        let g_rate = (c.growthRate !== undefined) ? c.growthRate : 0
+        let g_rgb = getGrowthRgb(g_rate, msg.growthPalette)
+        fill_color = [g_rgb[0], g_rgb[1], g_rgb[2], 220]
+      } else if (color_mode === 'population') {
+        let p_rgb = getPopRgb(c.population, population_palette)
+        fill_color = [p_rgb[0], p_rgb[1], p_rgb[2], 220]
+      } else if (color_mode === 'region' || color_mode === 'continent') {
+        let reg_rgb = resolveRegionColorRgb(c.region, [c_lat, c_lon], region_palette)
+        fill_color = [reg_rgb[0], reg_rgb[1], reg_rgb[2], 220]
+      }
+
+      let resolved_cap_color = parseHexColorToRgba(c.capitalColor || c.capital_color)
+      let pt: WorkerProcessedPoint = {
+        capitalColor: resolved_cap_color,
+        capitalOf: cap_of_str,
+        capitalStateId: cap_sid,
+        color: fill_color,
+        coords: [c_lat, c_lon],
+        country: c.country,
+        growthRate: c.growthRate,
+        isCapital: is_cap,
+        key: c.key,
+        name: c.name,
+        other_names: c.other_names,
+        pixelRadius: pixel_radius,
+        population: c.population,
+        position: [px, py, 0],
+        projection: projection,
+        rawCapitalColor: raw_cap_hex,
+        rawCoords: [c_lon, c_lat],
+        region: c.region,
+        shortName: getCachedShortCityName(c, display_options),
+      }
+      styled_point_cache.set(c.key, pt)
+      return pt
+    }
+
     if (static_point_key === cached_point_key && cached_data_version === data_version) {
       points_changed = false
       processed_points = cached_points
+      visible_count = cached_visible_count
     } else {
       cached_pt_by_city_idx = new Array(current_cities.length)
       cached_pt_by_key.clear()
 
-      let mobile_scale = is_mobile ? 0.70 : 1.0
-      let min_radius = (is_mobile ? 2.0 : 3.25)*b_scale*Math.min(1.4, zoom_factor)
-      let max_radius = is_mobile ? 32.0 : 65.0
+      let selection = selectScreenspaceCities(current_cities, {
+        globeViewport: globe_viewport,
+        maxCities: max_cities_cap,
+        preserveCapitals: preserve_capitals,
+        projection,
+        viewState: view_state,
+        windowH: window_h,
+        windowW: window_w,
+      })
+      visible_count = selection.onScreenCount
+      cached_visible_count = visible_count
 
-      for (let i = 0; i < current_cities.length; i++) {
-        let c = current_cities[i]
-        if (!c || !c.coords || !Number.isFinite(c.coords[0]) || !Number.isFinite(c.coords[1]))
+      for (let i = 0; i < selection.selected.length; i++) {
+        let entry = selection.selected[i]
+        let pt = styleCityPoint(entry.city)
+        if (!pt)
           continue
-        if (c.population === undefined || c.population === null || isNaN(c.population) || c.population < 0.01)
-          continue
 
-        let is_cap = Boolean(c.isCapital || c.is_capital)
-        let raw_cap_hex = toHexColorString(c.capitalColor || c.capital_color) || undefined
-        let cap_of_str = c.capitalOf || c.capital_state_name
-        let cap_sid = c.capitalStateId ?? c.capital_state_id
-        let cached_pt = styled_point_cache.get(c.key)
-        let pt: WorkerProcessedPoint
-
-        if (
-          cached_pt &&
-          cached_pt.population === c.population &&
-          Boolean(cached_pt.isCapital) === is_cap &&
-          cached_pt.rawCapitalColor === raw_cap_hex &&
-          cached_pt.capitalOf === cap_of_str &&
-          cached_pt.name === c.name
-        ) {
-          pt = cached_pt
-        } else {
-          let c_lat = c.coords[0]
-          let c_lon = c.coords[1]
-          let fill_color: [number, number, number, number] = [255, 255, 255, 220]
-          let px = c_lon
-          let py = c_lat
-
-          if (projection === 'EqualEarth') {
-            let projected = projectEqualEarth(c_lon, c_lat)
-            px = projected[0]
-            py = projected[1]
-          }
-
-          if (!Number.isFinite(px) || !Number.isFinite(py))
-            continue
-
-          let pop_scaled = Math.pow(Math.max(0, c.population)/100000, 0.5*contrast)*3.6*b_scale*mobile_scale
-          let pixel_radius = Math.max(min_radius, Math.min(max_radius, (min_radius + pop_scaled)*zoom_factor))
-
-          if (color_mode === 'growth') {
-            let g_rate = (c.growthRate !== undefined) ? c.growthRate : 0
-            let g_rgb = getGrowthRgb(g_rate, msg.growthPalette)
-            fill_color = [g_rgb[0], g_rgb[1], g_rgb[2], 220]
-          } else if (color_mode === 'population') {
-            let p_rgb = getPopRgb(c.population, population_palette)
-            fill_color = [p_rgb[0], p_rgb[1], p_rgb[2], 220]
-          } else if (color_mode === 'region' || color_mode === 'continent') {
-            let reg_rgb = resolveRegionColorRgb(c.region, [c_lat, c_lon], region_palette)
-            fill_color = [reg_rgb[0], reg_rgb[1], reg_rgb[2], 220]
-          }
-
-          let resolved_cap_color = parseHexColorToRgba(c.capitalColor || c.capital_color)
-
-          pt = {
-            capitalColor: resolved_cap_color,
-            capitalOf: cap_of_str,
-            capitalStateId: cap_sid,
-            color: fill_color,
-            coords: [c_lat, c_lon],
-            country: c.country,
-            growthRate: c.growthRate,
-            isCapital: is_cap,
-            key: c.key,
-            name: c.name,
-            other_names: c.other_names,
-            pixelRadius: pixel_radius,
-            population: c.population,
-            position: [px, py, 0],
-            projection: projection,
-            rawCapitalColor: raw_cap_hex,
-            rawCoords: [c_lon, c_lat],
-            region: c.region,
-            shortName: getCachedShortCityName(c, display_options),
-          }
-          styled_point_cache.set(c.key, pt)
-        }
-
-        cached_pt_by_city_idx[i] = pt
+        cached_pt_by_city_idx[entry.cityIdx] = pt
         cached_pt_by_key.set(pt.key, pt)
         processed_points.push(pt)
       }
@@ -968,7 +1063,19 @@ function processViewportLayout (
       return a_pop - b_pop
     })
 
-    let selected_city_point = selected_city_key ? (cached_pt_by_key.get(selected_city_key) || null) : null
+    let selected_city_point: WorkerProcessedPoint | null = null
+    if (selected_city_key) {
+      selected_city_point = cached_pt_by_key.get(selected_city_key) || styled_point_cache.get(selected_city_key) || null
+      if (!selected_city_point) {
+        for (let i = 0; i < current_cities.length; i++) {
+          let c = current_cities[i]
+          if (c && c.key === selected_city_key && c.coords && Number.isFinite(c.coords[0]) && Number.isFinite(c.coords[1])) {
+            selected_city_point = styleCityPoint(c)
+            break
+          }
+        }
+      }
+    }
 
     if (!points_changed) {
       self.postMessage({
@@ -979,9 +1086,13 @@ function processViewportLayout (
         reconciledInWorker: true,
         reqId: req_id,
         selectedCityPoint: selected_city_point,
+        streamComplete: stream_meta?.complete,
         streamId: stream_id,
+        streamRequestedMax: stream_meta?.requestedMax,
+        streamResultCount: stream_meta?.resultCount,
         totalCount: processed_points.length,
         type: 'LAYOUT_RESULT',
+        visibleCount: visible_count,
       } as WorkerOutMessage)
       return
     }
@@ -1104,9 +1215,13 @@ function processViewportLayout (
         reconciledInWorker: true,
         reqId: req_id,
         selectedCityPoint: selected_city_point,
+        streamComplete: stream_meta?.complete,
         streamId: stream_id,
+        streamRequestedMax: stream_meta?.requestedMax,
+        streamResultCount: stream_meta?.resultCount,
         totalCount: p_len,
         type: 'LAYOUT_RESULT',
+        visibleCount: visible_count,
       } as WorkerOutMessage,
       {
         transfer: transfers,
@@ -1123,7 +1238,7 @@ function processViewportLayout (
 
 
 /**
- * Fetches, decodes, merges, reconciles, and emits a zoomed spatial viewport stream inside the Web Worker
+ * Fetches, decodes, merges, reconciles, and emits a spatial viewport (or high-limit world) stream inside the Web Worker
  * with 25-entry LRU caching, Chunk 0 fast paint, and configurable chunk coalescing.
  *
  * @param {WorkerInMessage & { type: 'STREAM_VIEWPORT' }} arg0_msg
@@ -1137,48 +1252,86 @@ async function handleStreamViewport (
   let msg = arg0_msg
 
   //Declare local instance variables
-  let coalesce_ms = Math.max(20, msg.coalesceMs ?? 120)
   let color_mode = msg.colorMode || 'growth'
   let dataset = msg.dataset
-  let fetch_bbox = msg.bbox
+  let fetch_bbox = msg.bbox || null
+  let include_aliases = Boolean(msg.includeAliases)
   let max_cities = msg.maxCities
-  let meta_key = `${dataset}:${msg.year}:${color_mode}:${msg.minPop}:${max_cities}`
   let min_pop = Math.max(0.01, msg.minPop)
-  let norm_zoom = msg.normZoom
   let stream_id = msg.streamId
   let stream_threshold = msg.streamMinCitiesThreshold ?? 4001
+  let viewport_max_cities = (msg.viewportMaxCities !== undefined) ? msg.viewportMaxCities : max_cities
+  let coalesce_ms = (!fetch_bbox && max_cities === 0)
+    ? Math.max(220, msg.coalesceMs ?? 120)
+    : Math.max(20, msg.coalesceMs ?? 120)
+  let exact_bbox_check = msg.exactBbox || fetch_bbox
+  let exact_area = (msg.exactArea !== undefined)
+    ? msg.exactArea
+    : (exact_bbox_check
+        ? Math.max(1e-4, getBBoxLonSpan(exact_bbox_check[0], exact_bbox_check[2])*Math.max(1e-4, exact_bbox_check[3] - exact_bbox_check[1]))
+        : 64800)
+  let base_meta_key = `${fetch_bbox ? 'bbox' : 'world'}:${dataset}:${msg.year}:${color_mode}:${min_pop}:${include_aliases ? 1 : 0}`
 
   //Function body
   active_stream_id = stream_id
-  active_viewport_max_cities = max_cities
 
-  let commitViewportCities = function (arg0_cities: WorkerCityInput[]): void {
+  let commitViewportCities = function (arg0_cities: WorkerCityInput[], arg1_is_complete: boolean): void {
     if (active_stream_id !== stream_id || msg.year !== current_year)
       return
+    if (current_dataset && dataset !== current_dataset)
+      return
+
+    let is_exhausted = Boolean(arg1_is_complete && (max_cities === 0 || arg0_cities.length < max_cities))
     active_viewport_entry = {
       bbox: fetch_bbox,
       cities: arg0_cities,
-      meta_key,
-      zoom: norm_zoom,
+      dataset,
+      exact_area,
+      exhausted: is_exhausted,
+      meta_key: base_meta_key,
+      min_pop,
+      requested_max: max_cities,
+      viewport_max_cities,
+      year: msg.year,
     }
-    raw_active_cities = buildCappedViewportCities(arg0_cities, base_cities, max_cities)
+    raw_active_cities = mergeActiveWithBase(arg0_cities, base_cities, max_cities, fetch_bbox === null)
     applyReconciledActiveCities()
-    if (last_layout_msg)
-      processViewportLayout(last_layout_msg, true, stream_id)
+    if (last_layout_msg) {
+      processViewportLayout(last_layout_msg, true, stream_id, {
+        complete: arg1_is_complete,
+        requestedMax: max_cities,
+        resultCount: arg0_cities.length,
+      })
+    }
   }
 
   //Check 25-entry LRU viewport cache inside worker RAM first
-  let inner_bbox = scaleGeoBBox(fetch_bbox, 0.72)
-  for (let i = worker_viewport_cache.length - 1; i >= 0; i--) {
-    let entry = worker_viewport_cache[i]
-    if (
-      entry.meta_key === meta_key &&
-      Math.abs(norm_zoom - entry.zoom) < 0.5 &&
-      isGeoBBoxContained(inner_bbox, entry.bbox)
-    ) {
-      abortActiveViewportStream()
-      commitViewportCities(entry.cities)
-      return
+  if (fetch_bbox && exact_bbox_check) {
+    for (let i = worker_viewport_cache.length - 1; i >= 0; i--) {
+      let entry = worker_viewport_cache[i]
+      if (entry.meta_key !== base_meta_key || !entry.bbox)
+        continue
+      if (!isGeoBBoxContained(exact_bbox_check, entry.bbox))
+        continue
+
+      let has_capacity = entry.exhausted || (
+        (entry.requested_max === 0 || (max_cities > 0 && entry.requested_max >= max_cities)) &&
+        exact_area >= entry.exact_area*0.65
+      )
+      if (has_capacity) {
+        abortActiveViewportStream()
+        commitViewportCities(entry.cities, true)
+        return
+      }
+    }
+  } else {
+    for (let i = worker_viewport_cache.length - 1; i >= 0; i--) {
+      let entry = worker_viewport_cache[i]
+      if (entry.meta_key === base_meta_key && entry.bbox === null && entry.requested_max === max_cities) {
+        abortActiveViewportStream()
+        commitViewportCities(entry.cities, true)
+        return
+      }
     }
   }
 
@@ -1186,9 +1339,7 @@ async function handleStreamViewport (
   let controller = new AbortController()
   active_stream_abort = controller
 
-  let bbox_param = fetch_bbox.map((arg0_v) => arg0_v.toFixed(3)).join(',')
   let url_params = new URLSearchParams({
-    bbox: bbox_param,
     colorMode: color_mode,
     dataset,
     format: 'bin',
@@ -1196,6 +1347,10 @@ async function handleStreamViewport (
     minPop: String(min_pop),
     year: String(msg.year),
   })
+  if (fetch_bbox)
+    url_params.set('bbox', fetch_bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(','))
+  if (include_aliases)
+    url_params.set('includeAliases', '1')
   if (msg.month !== undefined)
     url_params.set('month', String(msg.month))
   if (msg.day !== undefined)
@@ -1220,16 +1375,16 @@ async function handleStreamViewport (
       let buf = new Uint8Array(0)
       let emitted_first_chunk = false
 
-      let flushCoalesced = function (): void {
+      let flushCoalesced = function (arg0_is_complete: boolean): void {
         if (active_stream_timer !== null) {
           clearTimeout(active_stream_timer)
           active_stream_timer = null
         }
         if (controller.signal.aborted || active_stream_id !== stream_id)
           return
-        if (city_list.length > emitted_count) {
+        if (arg0_is_complete || city_list.length > emitted_count) {
           emitted_count = city_list.length
-          commitViewportCities(city_list)
+          commitViewportCities(city_list, arg0_is_complete)
         }
       }
 
@@ -1273,10 +1428,10 @@ async function handleStreamViewport (
           if (decoded_any) {
             if (!emitted_first_chunk) {
               emitted_first_chunk = true
-              flushCoalesced()
+              flushCoalesced(false)
             } else if (active_stream_timer === null) {
               active_stream_timer = setTimeout(() => {
-                flushCoalesced()
+                flushCoalesced(false)
               }, coalesce_ms)
             }
           }
@@ -1286,7 +1441,7 @@ async function handleStreamViewport (
           break
       }
 
-      flushCoalesced()
+      flushCoalesced(true)
     } else if (content_type.includes('application/octet-stream')) {
       let ab = await res.arrayBuffer()
       if (controller.signal.aborted || active_stream_id !== stream_id)
@@ -1294,17 +1449,23 @@ async function handleStreamViewport (
       let decoded = decodeBinaryCitiesWire(ab)
       if (decoded)
         city_list = decoded as WorkerCityInput[]
-      commitViewportCities(city_list)
+      commitViewportCities(city_list, true)
     }
 
-    if (!controller.signal.aborted && active_stream_id === stream_id) {
+    if (!controller.signal.aborted && active_stream_id === stream_id && city_list.length <= 25000) {
       if (worker_viewport_cache.length >= 25)
         worker_viewport_cache.shift()
       worker_viewport_cache.push({
         bbox: fetch_bbox,
         cities: city_list,
-        meta_key,
-        zoom: norm_zoom,
+        dataset,
+        exact_area,
+        exhausted: max_cities === 0 || city_list.length < max_cities,
+        meta_key: base_meta_key,
+        min_pop,
+        requested_max: max_cities,
+        viewport_max_cities,
+        year: msg.year,
       })
     }
   } catch (arg0_err: any) {
@@ -1341,18 +1502,44 @@ self.onmessage = function (arg0_e: MessageEvent<WorkerInMessage>) {
 
   if (msg.type === 'SET_DATA') {
     let year_changed = msg.year !== current_year
-    base_cities = Array.isArray(msg.cities) ? [...msg.cities] : []
+    let dataset_changed = msg.dataset !== undefined && msg.dataset !== current_dataset
+    let min_pop_changed = msg.minPop !== undefined && msg.minPop !== current_min_pop
+
+    if (!msg.preserveBase)
+      base_cities = Array.isArray(msg.cities) ? [...msg.cities] : []
+
     current_year = msg.year
+    if (msg.dataset !== undefined)
+      current_dataset = msg.dataset
+    if (msg.minPop !== undefined)
+      current_min_pop = msg.minPop
+    if (msg.maxCities !== undefined)
+      current_max_cities = msg.maxCities
+
     short_name_cache = new WeakMap<WorkerCityInput, string>()
     cap_rgba_cache.clear()
 
-    if (year_changed || base_cities.length === 0) {
-      abortActiveViewportStream()
-      active_viewport_entry = null
+    let entry_matches = Boolean(
+      active_viewport_entry &&
+      active_viewport_entry.year === current_year &&
+      (!current_dataset || active_viewport_entry.dataset === current_dataset) &&
+      active_viewport_entry.min_pop === current_min_pop
+    )
+
+    if (year_changed || dataset_changed || min_pop_changed || (!entry_matches && base_cities.length === 0)) {
+      if (!entry_matches) {
+        abortActiveViewportStream()
+        active_viewport_entry = null
+      }
       styled_point_cache.clear()
       raw_active_cities = base_cities.slice()
-    } else if (active_viewport_entry && active_viewport_entry.meta_key.includes(`:${current_year}:`)) {
-      raw_active_cities = buildCappedViewportCities(active_viewport_entry.cities, base_cities, active_viewport_max_cities)
+    } else if (entry_matches && active_viewport_entry) {
+      raw_active_cities = mergeActiveWithBase(
+        active_viewport_entry.cities,
+        base_cities,
+        active_viewport_entry.requested_max,
+        active_viewport_entry.bbox === null
+      )
     } else {
       raw_active_cities = base_cities.slice()
     }
@@ -1372,8 +1559,19 @@ self.onmessage = function (arg0_e: MessageEvent<WorkerInMessage>) {
     for (let i = 0; i < delta_arr.length; i++)
       base_cities.push(delta_arr[i])
 
-    if (active_viewport_entry && active_viewport_entry.meta_key.includes(`:${current_year}:`))
-      raw_active_cities = buildCappedViewportCities(active_viewport_entry.cities, base_cities, active_viewport_max_cities)
+    let entry_matches = Boolean(
+      active_viewport_entry &&
+      active_viewport_entry.year === current_year &&
+      (!current_dataset || active_viewport_entry.dataset === current_dataset) &&
+      active_viewport_entry.min_pop === current_min_pop
+    )
+    if (entry_matches && active_viewport_entry)
+      raw_active_cities = mergeActiveWithBase(
+        active_viewport_entry.cities,
+        base_cities,
+        active_viewport_entry.requested_max,
+        active_viewport_entry.bbox === null
+      )
     else
       raw_active_cities = base_cities.slice()
 

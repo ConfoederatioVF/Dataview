@@ -378,7 +378,7 @@ function appendManualFallbackCities (
       },
     },
     {
-      check_keys: ['stadester-Saint Helier-Jersey', 'Saint Helier-Jersey'],
+      check_keys: ['stadester-Saint Helier-Jersey', 'Saint Helier-Jersey', 'Saint Helier-United Kingdom'],
       entry: {
         colour: null,
         coords: [49.1858, -2.11],

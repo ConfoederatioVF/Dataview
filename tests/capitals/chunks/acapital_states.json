@@ -460,6 +460,11 @@
     "reason": "Habsburg imperial armed forces military occupation territory"
   },
   {
+    "state_id": 4191,
+    "name": "Spanish America",
+    "reason": "Umbrella colonial designation for Spanish American territories lacking a single sovereign domestic capital"
+  },
+  {
     "state_id": 4202,
     "name": "Russia (Military Occupation)",
     "reason": "Russian armed forces military operational zone during conflict"
@@ -750,6 +755,11 @@
     "reason": "Tibetan army military operational zone in Kham during border skirmishes"
   },
   {
+    "state_id": 4793,
+    "name": "Chartered West India Company",
+    "reason": "Dutch colonial trading company operating overseas possessions from metropolitan Netherlands without a local sovereign capital"
+  },
+  {
     "state_id": 4815,
     "name": "Four Oirats",
     "reason": "Nomadic Western Mongolian confederation roaming the Dzungarian basin without a permanent fixed urban capital"
@@ -893,6 +903,11 @@
     "state_id": 5234,
     "name": "Russian Empire (Military Occupation)",
     "reason": "Imperial Russian army military governorate in occupied East Prussia"
+  },
+  {
+    "state_id": 5236,
+    "name": "Ostend Company",
+    "reason": "Austrian Netherlands overseas trading company without a sovereign local capital"
   },
   {
     "state_id": 5273,

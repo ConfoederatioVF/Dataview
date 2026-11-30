@@ -12,241 +12,240 @@
 STATE: [654] Alipheira (-699.1.1 -> -369.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Alifeira [stadester-Alifeira-Greece]
+  -699.1.1 -> -369.1.1: Alifeira [Alífeira-Greece]
 ---
 
 STATE: [655] Amos (-699.1.1 -> -559.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Amos (Caria) [stadester-Amos--Caria--Turkey]
+  -699.1.1 -> -559.1.1: Amos (Caria) [Amos (Caria-Turkey]
 ---
 
 STATE: [656] Amphanai (-699.1.1 -> -373.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Amphissa [stadester-Amphissa-Greece]
+  -699.1.1 -> -373.1.1: Amphanai [Amphanai-Greece]
 ---
 
 STATE: [657] Amynandeis (-699.1.1 -> -559.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Amynandeis [stadester-Amynandeis-Turkey]
+  -699.1.1 -> -559.1.1: Amynandeis [Bodrum-Turkey]
 ---
 
 STATE: [658] Amyzon (-699.1.1 -> -559.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Amyzon [stadester-Amyzon-Turkey]
+  -699.1.1 -> -559.1.1: Amyzon [Amyzon-Turkey]
 ---
 
 STATE: [659] Anaia (-699.1.1 -> -559.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Anaia [stadester-Anaia-Turkey]
+  -699.1.1 -> -559.1.1: Anaia [Söke-Turkey]
 ---
 
 STATE: [660] Anaphe (-699.1.1 -> -199.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Anaphe [stadester-Anafi-Greece]
+  -699.1.1 -> -199.1.1: Anaphe [Ios-Greece]
 ---
 
 STATE: [661] Angeia (-699.1.1 -> -373.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Andania [stadester-Andania-Greece]
+  -699.1.1 -> -373.1.1: Angeia [Agioy Stefanoy (mod_greece)-Greece]
 ---
 
 STATE: [662] Anthana (-699.1.1 -> -545.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -545.1.1: Anthana [stadester-Anthana-Greece]
+  -699.1.1 -> -545.1.1: Anthana [Anthana-Greece]
 ---
 
 STATE: [663] Anthemous (-699.1.1 -> -347.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -347.1.1: Anthene [stadester-Anthene-Greece]
+  -699.1.1 -> -347.1.1: Anthemous [Anthemous-Greece]
 ---
 
 STATE: [664] Antissa (-699.1.1 -> -334.12.31) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -334.12.31: Antiphellos [stadester-Antiphellos-Turkey]
+  -699.1.1 -> -334.12.31: Antissa [Antissa-Greece]
 ---
 
 STATE: [665] Aphrodisias (-699.1.1 -> -548.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -548.1.1: Aphrodisias (Caria) [stadester-Aphrodisias--Caria--Turkey]
+  -699.1.1 -> -548.1.1: Aphrodisias (Caria) [Aphrodisias (coastal settlement in Rough Cilicia-Turkey]
 ---
 
 STATE: [666] Argoussa (-699.1.1 -> -373.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Argoussa [stadester-Argoussa-Greece]
+  -699.1.1 -> -373.1.1: Argoussa [Argoussa-Greece]
 ---
 
 STATE: [667] Arisba (-699.1.1 -> -530.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -530.1.1: Arisba [stadester-Arisba-Greece]
+  -699.1.1 -> -530.1.1: Arisba [Arisba-Greece]
 ---
 
 STATE: [668] Arkesine (-699.1.1 -> -199.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Arkesine [stadester-Arkesine-Greece]
+  -699.1.1 -> -199.1.1: Arkesine [Grotta, Naxos-Greece]
 ---
 
 STATE: [669] Asea (-699.1.1 -> -369.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Asea [stadester-Asea-Greece]
+  -699.1.1 -> -369.1.1: Asea [Asea-Greece]
 ---
 
 STATE: [670] Aspendos (-699.1.1 -> -545.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -545.1.1: Serik [stadester-Serik-Turkey]
+  -699.1.1 -> -545.1.1: Aspendos [Aspendos-Turkey]
 ---
 
 STATE: [671] Assera (-699.1.1 -> -477.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Assera [stadester-Assera-Greece]
+  -699.1.1 -> -477.1.1: Assera [Assera-Greece]
 ---
 
 STATE: [672] Astakos (-699.1.1 -> -386.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Jaén [stadester-Jaén-Spain]
+  -699.1.1 -> -386.1.1: Astakos [Izmit-Turkey]
 ---
 
 STATE: [673] Atarneus (-699.1.1 -> -559.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Dikili [stadester-Dikili-Turkey]
+  -699.1.1 -> -559.1.1: Atarneus [Atarneus-Turkey]
 ---
 
 STATE: [674] Atrax (-699.1.1 -> -373.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Atrax [stadester-Atrax-Greece]
+  -699.1.1 -> -373.1.1: Atrax [Atrax-Greece]
 ---
 
 STATE: [675] Aulai (-699.1.1 -> -559.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Aulai [stadester-Silifke-Turkey]
+  -699.1.1 -> -559.1.1: Aulai [Aulai-Turkey (2)]
 ---
 
 STATE: [676] Azoros (-699.1.1 -> -373.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Azoros [stadester-Azoros-Greece]
+  -699.1.1 -> -373.1.1: Azoros [Azoros-Greece]
 ---
 
 STATE: [677] Balearic Islands (-699.1.1 -> -263.1.1) [fill: #AEC76D]
-STATUS: CAPITAL
-TIMELINE:
-  -699.1.1 -> -263.1.1: Palma [stadester-Palma de Mallorca-Spain]
+STATUS: ACAPITAL
+REASON: Talaiotic tribal society with no centralised capital; Palma was not founded until 123 BCE
 ---
 
 STATE: [678] Bargasa (-699.1.1 -> -559.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Bargasa [stadester-Bargasa-Turkey]
+  -699.1.1 -> -559.1.1: Bargasa [Bargasa-Turkey]
 ---
 
 STATE: [679] Bargylia (-699.1.1 -> -559.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Bargylia [stadester-Bargylia-Turkey]
+  -699.1.1 -> -559.1.1: Bargylia [Bargylia-Turkey]
 ---
 
 STATE: [680] Belbina (-699.1.1 -> -599.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Belemina [stadester-Belemina-Greece]
+  -699.1.1 -> -599.1.1: Belemina [Georgitsioy-Greece]
 ---
 
 STATE: [681] Belbina (-699.1.1 -> -128.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -128.1.1: Belbina [stadester-Belbina-Greece]
+  -699.1.1 -> -128.1.1: Belbina [Belbina-Greece]
 ---
 
 STATE: [682] Boia (-699.1.1 -> -599.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Boia [stadester-Boia-Greece]
+  -699.1.1 -> -599.1.1: Boia [Boia(i-Greece]
 ---
 
 STATE: [683] Boion (-699.1.1 -> -250.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -250.1.1: Boion [stadester-Boion-Greece]
+  -699.1.1 -> -250.1.1: Boion [Boion-Greece]
 ---
 
 STATE: [684] Boutheia (-699.1.1 -> -386.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Boutheia [stadester-Boutheia-Turkey]
+  -699.1.1 -> -386.1.1: Boutheia [Çesme-Turkey]
 ---
 
 STATE: [685] Chalketor (-699.1.1 -> -559.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Chalketor [stadester-Chalketor-Turkey]
+  -699.1.1 -> -559.1.1: Chalketor [Chalketor (Caria-Turkey]
 ---
 
 STATE: [686] Chalkis (-699.1.1 -> -559.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Chalkis Aiolis [stadester-Chalkis-Aiolis-Turkey]
+  -699.1.1 -> -559.1.1: Chalkis Aiolis [Chalkis-Turkey]
 ---
 
 STATE: [687] Chios (-699.1.1 -> -559.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Chios [stadester-Chios-Greece]
+  -699.1.1 -> -559.1.1: Chios [Chios-Greece]
 ---
 
 STATE: [688] Chyretiai (-699.1.1 -> -373.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Chyretiai [stadester-Chyretiai-Greece]
+  -699.1.1 -> -373.1.1: Chyretiai [Chyretiai-Greece]
 ---
 
 STATE: [689] Chyton (-699.1.1 -> -559.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Chyton [stadester-Chyton-Turkey]
+  -699.1.1 -> -559.1.1: Chyton [Chyton-Turkey]
 ---
 
 STATE: [690] Dion (-699.1.1 -> -477.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Dion [stadester-Dion-Greece]
+  -699.1.1 -> -477.1.1: Dion [Dion (40.36,24.16)-Greece]
 ---
 
 STATE: [691] Dios Hieron (-699.1.1 -> -386.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Dios Hieron [stadester-Dios-Hieron-Turkey]
+  -699.1.1 -> -386.1.1: Dios Hieron [Dioshieron-Turkey]
 ---
 
 STATE: [692] Dipaia (-699.1.1 -> -369.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Dipaia [stadester-Dipaia-Greece]
+  -699.1.1 -> -369.1.1: Dipaia [Dipaia-Greece]
 ---
 
 STATE: [693] Doliche (-699.1.1 -> -373.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Doliche [stadester-Doliche-Greece]
+  -699.1.1 -> -373.1.1: Doliche [Doliche-Greece]
 ---
 
 STATE: [694] Donghu (-699.1.1 -> -149.1.1) [fill: #D1453B]
@@ -257,1555 +256,1555 @@ REASON: Proto-Mongolic nomadic tribal confederation of northern Hebei and Inner 
 STATE: [695] Dreros (-699.1.1 -> -68.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -68.1.1: Dreros [stadester-Dreros-Greece]
+  -699.1.1 -> -68.1.1: Dreros [Dreros-Greece]
 ---
 
 STATE: [696] Ekkara (-699.1.1 -> -249.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -249.1.1: Ekkarra [stadester-Ekkarra-Greece]
+  -699.1.1 -> -249.1.1: Ekkarra [Ekkarra-Greece]
 ---
 
 STATE: [697] Eleusis (-699.1.1 -> -599.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Eleusis [stadester-Eleusis-Greece]
+  -699.1.1 -> -599.1.1: Eleusis [Elefsina-Greece]
 ---
 
 STATE: [698] Epidauros Limera (-699.1.1 -> -599.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Epidaurus Limera [stadester-Epidaurus-Limera-Greece]
+  -699.1.1 -> -599.1.1: Epidaurus Limera [Malvasia-Greece]
 ---
 
 STATE: [699] Ereikinion (-699.1.1 -> -373.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Ereikinion [stadester-Ereikinion-Greece]
+  -699.1.1 -> -373.1.1: Ereikinion [Ereikinion-Greece]
 ---
 
 STATE: [700] Eresos (-699.1.1 -> -334.12.31) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -334.12.31: Eresos [stadester-Mytilini-Greece]
+  -699.1.1 -> -334.12.31: Eresos [Eresós-Greece]
 ---
 
 STATE: [701] Erineos (-699.1.1 -> -250.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -250.1.1: Erineos [stadester-Aigio-Greece]
+  -699.1.1 -> -250.1.1: Erineos [Erineos-Greece]
 ---
 
 STATE: [702] Etis (-699.1.1 -> -599.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Etis [stadester-Etis-Greece]
+  -699.1.1 -> -599.1.1: Etis [Etis-Greece]
 ---
 
 STATE: [703] Eua (-699.1.1 -> -545.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -545.1.1: Eua [stadester-Argos-Greece]
+  -699.1.1 -> -545.1.1: Eua [Eua-Greece]
 ---
 
 STATE: [704] Euromos (-699.1.1 -> -559.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Euromos [stadester-Milas-Turkey]
+  -699.1.1 -> -559.1.1: Euromos [Olymos (Caria-Turkey]
 ---
 
 STATE: [705] Eurymenai (-699.1.1 -> -299.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -299.1.1: Eurymenai [stadester-Eurymenai-Greece]
+  -699.1.1 -> -299.1.1: Eurymenai [Eurymenai-Greece]
 ---
 
 STATE: [706] Eutaia (-699.1.1 -> -369.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Eutaia [stadester-Tripolis-Greece]
+  -699.1.1 -> -369.1.1: Eutaia [Eutaia-Greece]
 ---
 
 STATE: [707] Geronthrai (-699.1.1 -> -599.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Geronthrai [stadester-Geronthrai-Greece]
+  -699.1.1 -> -599.1.1: Geronthrai [Geráki-Greece]
 ---
 
 STATE: [708] Gojoseon (-699.1.1 -> -193.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -193.1.1: Pyongyang [stadester-Pyongyang-World]
+  -699.1.1 -> -193.1.1: Pyongyang [P'yõngyang-North Korea]
 ---
 
 STATE: [709] Gomphoi (-699.1.1 -> -373.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Gomphoi [stadester-Gomphoi-Greece]
+  -699.1.1 -> -373.1.1: Gomphoi [Gomphoi-Greece]
 ---
 
 STATE: [710] Gonnos (-699.1.1 -> -373.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Gonnos [stadester-Gonnos-Greece]
+  -699.1.1 -> -373.1.1: Gonnos [Gonnos-Greece]
 ---
 
 STATE: [711] Gortys (-699.1.1 -> -369.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Gortys [stadester-Gortys-Greece]
+  -699.1.1 -> -369.1.1: Gortys [Gortys-Greece]
 ---
 
 STATE: [712] Gytheion (-699.1.1 -> -599.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Gytheio [stadester-Gytheio-Greece]
+  -699.1.1 -> -599.1.1: Gytheio [Gýtheio-Greece]
 ---
 
 STATE: [713] Halos (-699.1.1 -> -249.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -249.1.1: Halos [stadester-Halos-Greece]
+  -699.1.1 -> -249.1.1: Halos [Halos-Greece]
 ---
 
 STATE: [714] Halous (-699.1.1 -> -369.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Halous [stadester-Halous-Greece]
+  -699.1.1 -> -369.1.1: Halous [Halous-Greece]
 ---
 
 STATE: [715] Helisson (-699.1.1 -> -351.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -351.1.1: Helisson [stadester-Helisson-Greece]
+  -699.1.1 -> -351.1.1: Helisson [Helisson-Greece]
 ---
 
 STATE: [716] Hephaistia (-699.1.1 -> -510.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -510.1.1: Hephaistia [stadester-Hephaistia-Greece]
+  -699.1.1 -> -510.1.1: Hephaistia [Hephaistia-Greece]
 ---
 
 STATE: [717] Heraia (-699.1.1 -> -369.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Heraia [stadester-Heraia-Greece]
+  -699.1.1 -> -369.1.1: Heraia [Heraia-Greece]
 ---
 
 STATE: [718] Holmoi (-699.1.1 -> -548.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -548.1.1: Holmoi [stadester-Holmoi-Turkey]
+  -699.1.1 -> -548.1.1: Holmoi [Tasucu-Turkey]
 ---
 
 STATE: [719] Hydaieis (-699.1.1 -> -559.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Hydai [stadester-Hydai-Turkey]
+  -699.1.1 -> -559.1.1: Hydai [Damlıboğaz-Turkey]
 ---
 
 STATE: [720] Hydisos (-699.1.1 -> -559.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Hydisos [stadester-Hydisos-Turkey]
+  -699.1.1 -> -559.1.1: Hydisos [Kuyruklu Kale-Turkey]
 ---
 
 STATE: [721] Iasonia (-699.1.1 -> -549.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Iasonia [stadester-Iasonia-Turkey]
+  -699.1.1 -> -549.1.1: Iasonia [Bayadı-Turkey]
 ---
 
 STATE: [722] Iasos (-699.1.1 -> -196.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -196.1.1: Iasos [stadester-Iasos-Turkey]
+  -699.1.1 -> -196.1.1: Iasos [Kıyıkışlacık-Turkey]
 ---
 
 STATE: [723] Idrias (-699.1.1 -> -559.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Idrias [stadester-Idrias-Turkey]
+  -699.1.1 -> -559.1.1: Idrias [Eskihisar-Turkey (3)_2]
 ---
 
 STATE: [724] Idyma (-699.1.1 -> -559.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Idyma [stadester-Idyma-Turkey]
+  -699.1.1 -> -559.1.1: Idyma [Idyma (Caria-Turkey]
 ---
 
 STATE: [725] Idyros (-699.1.1 -> -545.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -545.1.1: Idyros [stadester-Idyros-Turkey]
+  -699.1.1 -> -545.1.1: Idyros [Kemer-Turkey]
 ---
 
 STATE: [726] Imbros (-699.1.1 -> -510.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -510.1.1: Imbros [stadester-Imbros-Turkey]
+  -699.1.1 -> -510.1.1: Imbros [Imbros (Aegean-Turkey]
 ---
 
 STATE: [727] Ios (-699.1.1 -> -199.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Ios [stadester-Ios-Greece]
+  -699.1.1 -> -199.1.1: Ios [Ios-Greece]
 ---
 
 STATE: [728] Ioulis (-699.1.1 -> -199.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Ioulis [stadester-Ioulis-Greece]
+  -699.1.1 -> -199.1.1: Ioulis [Ioulis-Greece]
 ---
 
 STATE: [729] Issos (-699.1.1 -> -548.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -548.1.1: Issos [stadester-Issos-Turkey]
+  -699.1.1 -> -548.1.1: Issos [Zendjirli-Turkey]
 ---
 
 STATE: [730] Kalindoia (-699.1.1 -> -322.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -322.1.1: Kalindoia [stadester-Kalindoia-Greece]
+  -699.1.1 -> -322.1.1: Kalindoia [Kalindoia-Greece]
 ---
 
 STATE: [731] Kalynda (-699.1.1 -> -559.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Kalynda [stadester-Kalynda-Turkey]
+  -699.1.1 -> -559.1.1: Kalynda [Kalynda-Turkey]
 ---
 
 STATE: [732] Kaphyai (-699.1.1 -> -369.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Kaphyai [stadester-Kaphyai-Greece]
+  -699.1.1 -> -369.1.1: Kaphyai [Kaphyai-Greece]
 ---
 
 STATE: [733] Karaly (-699.1.1 -> -499.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -499.1.1: Karaly [stadester-Karaly-Turkey]
+  -699.1.1 -> -499.1.1: Karaly [Cagliari-Italy]
 ---
 
 STATE: [734] Karambis (-699.1.1 -> -549.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Karambis [stadester-Karambis-Turkey]
+  -699.1.1 -> -549.1.1: Karambis [Gündoğan-Turkey (3)]
 ---
 
 STATE: [735] Karbasyanda (-699.1.1 -> -559.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Karbasyanda [stadester-Karbasyanda-Turkey]
+  -699.1.1 -> -559.1.1: Karbasyanda [Çamlı-Turkey (3)]
 ---
 
 STATE: [736] Karoussa (-699.1.1 -> -549.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Karoussa [stadester-Karoussa-Turkey]
+  -699.1.1 -> -549.1.1: Karoussa [Gerze-Turkey]
 ---
 
 STATE: [737] Karthaia (-699.1.1 -> -199.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Karthaia [stadester-Karthaia-Greece]
+  -699.1.1 -> -199.1.1: Karthaia [Karthaia-Greece]
 ---
 
 STATE: [738] Karyanda (-699.1.1 -> -559.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Karyanda [stadester-Karyanda-Turkey]
+  -699.1.1 -> -559.1.1: Karyanda [Karyanda (Caria-Turkey]
 ---
 
 STATE: [739] Kasthanaie (-699.1.1 -> -373.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Kasthanaia [stadester-Kasthanaia-Greece]
+  -699.1.1 -> -373.1.1: Kasthanaia [Kasthaneia-Greece]
 ---
 
 STATE: [740] Kedreai (-699.1.1 -> -559.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Kedreai [stadester-Kedreai-Turkey]
+  -699.1.1 -> -559.1.1: Kedreai [Kedreai (Caria-Turkey]
 ---
 
 STATE: [741] Keramos (-699.1.1 -> -559.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Keramos [stadester-Keramos-Turkey]
+  -699.1.1 -> -559.1.1: Keramos [Ören-Turkey (11)]
 ---
 
 STATE: [742] Keria (-699.1.1 -> -199.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Keria [stadester-Keria-Greece]
+  -699.1.1 -> -199.1.1: Keria [Phalanna (byzantine_slav)-Greece]
 ---
 
 STATE: [743] Kfra (-699.1.1 -> -549.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Kufra [stadester-Kufra-Libya]
+  -699.1.1 -> -549.1.1: Kufra [Palermo-Italy]
 ---
 
 STATE: [744] Kierion (-699.1.1 -> -373.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Kierion [stadester-Kierion-Greece]
+  -699.1.1 -> -373.1.1: Kierion [Kierion-Greece]
 ---
 
 STATE: [745] Kikynethos (-699.1.1 -> -373.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Kikynethos [stadester-Kikynethos-Greece]
+  -699.1.1 -> -373.1.1: Kikynethos [Vólos-Greece]
 ---
 
 STATE: [746] Killareis (-699.1.1 -> -559.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Killareis [stadester-Killareis-Turkey]
+  -699.1.1 -> -559.1.1: Killareis [Milas-Turkey]
 ---
 
 STATE: [747] Kimolos (-699.1.1 -> -199.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Kimolos [stadester-Kimolos-Greece]
+  -699.1.1 -> -199.1.1: Kimolos [Kimolos-Greece]
 ---
 
 STATE: [748] Kindye (-699.1.1 -> -559.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Kindye [stadester-Kindye-Turkey]
+  -699.1.1 -> -559.1.1: Kindye [Kindye (Caria-Turkey]
 ---
 
 STATE: [749] Kingdom of Elimeia (-699.1.1 -> -354.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -354.1.1: Elimea [stadester-Elimea-Greece]
+  -699.1.1 -> -354.1.1: Aiane [Aiane-Greece]
 ---
 
 STATE: [750] Kinolis (-699.1.1 -> -549.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Kinolis [stadester-Kinolis-Turkey]
+  -699.1.1 -> -549.1.1: Kinolis [Kinolis-Turkey]
 ---
 
 STATE: [751] Kithas (-699.1.1 -> -477.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Kithas [stadester-Kithas-Greece]
+  -699.1.1 -> -477.1.1: Kithas [Skithai-Greece]
 ---
 
 STATE: [752] Kleitor (-699.1.1 -> -369.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Kleitor [stadester-Kleitor-Greece]
+  -699.1.1 -> -369.1.1: Kleitor [Cleitor-Greece]
 ---
 
 STATE: [753] Kleonai (-699.1.1 -> -477.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Kleonai (Chalkidike) [stadester-Kleonai--Chalkidike--Greece]
+  -699.1.1 -> -477.1.1: Kleonai (Chalkidike) [Kleonai (byzantine_slav)-Greece]
 ---
 
 STATE: [754] Koliyrgeis (-699.1.1 -> -559.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Koliyrgeis [stadester-Koliyrgeis-Turkey]
+  -699.1.1 -> -559.1.1: Koliyrgeis [Milas-Turkey]
 ---
 
 STATE: [755] Koloussa (-699.1.1 -> -549.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Koloussa [stadester-Koloussa-Turkey]
+  -699.1.1 -> -549.1.1: Koloussa [Koloussa-Turkey]
 ---
 
 STATE: [756] Kondaia (-699.1.1 -> -373.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Kondaia [stadester-Kondaia-Greece]
+  -699.1.1 -> -373.1.1: Kondaia [Sikeon-Greece]
 ---
 
 STATE: [757] Koresia (-699.1.1 -> -199.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Koresia [stadester-Koresia-Greece]
+  -699.1.1 -> -199.1.1: Koresia [Koresia-Greece]
 ---
 
 STATE: [758] Kossyra (-699.1.1 -> -499.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -499.1.1: Cossyra [stadester-Cossyra-Italy]
+  -699.1.1 -> -499.1.1: Cossyra [Pantelleria-Italy]
 ---
 
 STATE: [759] Kotyora (-699.1.1 -> -549.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Ordu [stadester-Ordu-Turkey]
+  -699.1.1 -> -549.1.1: Kotyora [Ordu-Turkey]
 ---
 
 STATE: [760] Krannon (-699.1.1 -> -373.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Crannon [stadester-Crannon-Greece]
+  -699.1.1 -> -373.1.1: Crannon [Krannon-Greece]
 ---
 
 STATE: [761] Kromnos (-699.1.1 -> -599.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Kromnos [stadester-Kromnos-Greece]
+  -699.1.1 -> -599.1.1: Kromnos [Kromnos-Greece]
 ---
 
 STATE: [762] Krya (-699.1.1 -> -559.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Krya [stadester-Krya-Turkey]
+  -699.1.1 -> -559.1.1: Krya [Krya (Caria-Turkey]
 ---
 
 STATE: [763] Ktimene (-699.1.1 -> -373.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Ktimene [stadester-Ktimene-Greece]
+  -699.1.1 -> -373.1.1: Ktimene [Ktimene-Greece]
 ---
 
 STATE: [764] Kyllandos (-699.1.1 -> -559.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Kyllandos [stadester-Kyllandos-Turkey]
+  -699.1.1 -> -559.1.1: Kyllandos [Yerkesik-Turkey]
 ---
 
 STATE: [765] Kynaitha (-699.1.1 -> -369.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Cynaetha [stadester-Cynaetha-Greece]
+  -699.1.1 -> -369.1.1: Cynaetha [Kynaitha(i-Greece]
 ---
 
 STATE: [766] Kypaira (-699.1.1 -> -249.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -249.1.1: Kypaira [stadester-Kypaira-Greece]
+  -699.1.1 -> -249.1.1: Kypaira [Gorgoviton-Greece]
 ---
 
 STATE: [767] Kyphanta (-699.1.1 -> -599.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Kyphanta [stadester-Kyphanta-Greece]
+  -699.1.1 -> -599.1.1: Kyphanta [Kyphanta-Greece]
 ---
 
 STATE: [768] Kythera (-699.1.1 -> -146.12.31) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -146.12.31: Kythira [stadester-Kythira-Greece]
+  -699.1.1 -> -146.12.31: Kythira [Kythiron-Greece]
 ---
 
 STATE: [769] Kythnos (-699.1.1 -> -199.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Kythnos [stadester-Kythnos-Greece]
+  -699.1.1 -> -199.1.1: Kythnos [Kythnoy-Greece]
 ---
 
 STATE: [770] Kytinion (-699.1.1 -> -250.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -250.1.1: Cytinium [stadester-Cytinium-Greece]
+  -699.1.1 -> -250.1.1: Cytinium [Boion-Greece]
 ---
 
 STATE: [771] Lampsakos (-699.1.1 -> -386.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Lampsacus [stadester-Lampsacus-Turkey]
+  -699.1.1 -> -386.1.1: Lampsacus [Lapseki-Turkey-in-Europe]
 ---
 
 STATE: [772] Larisa (-699.1.1 -> -373.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Larissa [stadester-Larissa-Greece]
+  -699.1.1 -> -373.1.1: Larissa [Larissa-Greece]
 ---
 
 STATE: [773] Larisa (-699.1.1 -> -249.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -249.1.1: Larisa Kremaste [stadester-Larisa-Kremaste-Greece]
+  -699.1.1 -> -249.1.1: Larisa Kremaste [Larissa Kremaste-Greece]
 ---
 
 STATE: [774] Las (-699.1.1 -> -599.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Las (Laconia) [stadester-Las--Laconia--Greece]
+  -699.1.1 -> -599.1.1: Las (Laconia) [Las-Greece]
 ---
 
 STATE: [775] Latmos (-699.1.1 -> -559.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Heraclea by Latmus [stadester-Heraclea-by-Latmus-Turkey]
+  -699.1.1 -> -559.1.1: Latmos [Kapıkırı-Turkey]
 ---
 
 STATE: [776] Leibethra (-699.1.1 -> -630.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -630.1.1: Leibethra [stadester-Leibethra-Greece]
+  -699.1.1 -> -630.1.1: Leibethra [Leibethra-Greece]
 ---
 
 STATE: [777] Lepsimandos (-699.1.1 -> -559.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Lepsimandos [stadester-Lepsimandos-Turkey]
+  -699.1.1 -> -559.1.1: Lepsimandos [Kalymnos-Greece]
 ---
 
 STATE: [778] Leukophrys (-699.1.1 -> -559.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Leukophrys [stadester-Leukophrys-Turkey]
+  -699.1.1 -> -559.1.1: Leukophrys [Bozcaada-Turkey]
 ---
 
 STATE: [779] Lixos (-699.1.1 -> -499.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -499.1.1: Larache [stadester-Larache-Morocco]
+  -699.1.1 -> -499.1.1: Lixus [Larache-Morocco]
 ---
 
 STATE: [780] Lousoi (-699.1.1 -> -369.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Lousoi [stadester-Lousoi-Greece]
+  -699.1.1 -> -369.1.1: Lousoi [Lousoi-Greece]
 ---
 
 STATE: [781] Lykastos (-699.1.1 -> -549.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Lykastos [stadester-Lykastos-Greece]
+  -699.1.1 -> -549.1.1: Lykastos [Samsun-Turkey]
 ---
 
 STATE: [782] Lykosoura (-699.1.1 -> -369.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Lykosoura [stadester-Lykosoura-Greece]
+  -699.1.1 -> -369.1.1: Lykosoura [Lycosura-Greece]
 ---
 
 STATE: [783] Madytos (-699.1.1 -> -559.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Madytos [stadester-Madytos-Turkey]
+  -699.1.1 -> -559.1.1: Madytos [Eceabat-Turkey-in-Europe]
 ---
 
 STATE: [784] Maleth (-699.1.1 -> -499.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -499.1.1: Melite [stadester-Melite-Malta]
+  -699.1.1 -> -499.1.1: Melite [Jorfel Yhoudi-Morocco]
 ---
 
 STATE: [785] Malla (-699.1.1 -> -491.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -491.1.1: Kusinara [stadester-Kusinara-India]
+  -699.1.1 -> -491.1.1: Kusinara [Kushinagar-India]
 ---
 
 STATE: [786] Malloia (-699.1.1 -> -373.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Malloia [stadester-Malloia-Greece]
+  -699.1.1 -> -373.1.1: Malloia [Mylai-Greece]
 ---
 
 STATE: [787] Mallos (-699.1.1 -> -548.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -548.1.1: Mallos [stadester-Mallos-Turkey]
+  -699.1.1 -> -548.1.1: Mallos [Mallos-Turkey]
 ---
 
 STATE: [788] Mantinea (-699.1.1 -> -369.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Mantinea [stadester-Mantinea-Greece]
+  -699.1.1 -> -369.1.1: Mantinea [Mantinea-Greece]
 ---
 
 STATE: [789] Marathesion (-699.1.1 -> -386.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Marathesion [stadester-Marathesion-Turkey]
+  -699.1.1 -> -386.1.1: Marathesion [Marathesion (Ionia-Turkey]
 ---
 
 STATE: [790] Matsya Kingdom (-699.1.1 -> -499.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -499.1.1: Viratnagar [stadester-Viratnagar-India]
+  -699.1.1 -> -499.1.1: Viratnagar [Viratnagar-India]
 ---
 
 STATE: [791] Medmasos (-699.1.1 -> -559.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Medmasos [stadester-Medmasos-Turkey]
+  -699.1.1 -> -559.1.1: Medmasos [Medmasos-Turkey]
 ---
 
 STATE: [792] Megara (-699.1.1 -> -242.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -242.1.1: Megara [stadester-Megara-Greece]
+  -699.1.1 -> -242.1.1: Megara [Megara-Greece]
 ---
 
 STATE: [793] Mekyberna (-699.1.1 -> -477.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Mekyberna [stadester-Mekyberna-Greece]
+  -699.1.1 -> -477.1.1: Mekyberna [Mekyberna-Greece]
 ---
 
 STATE: [794] Melitaia (-699.1.1 -> -249.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -249.1.1: Melitaia [stadester-Melitaia-Greece]
+  -699.1.1 -> -249.1.1: Melitaia [Melitaia-Greece]
 ---
 
 STATE: [795] Melos (-699.1.1 -> -199.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Melos [stadester-Melos-Greece]
+  -699.1.1 -> -199.1.1: Melos [Melos-Greece]
 ---
 
 STATE: [796] Meninx (-699.1.1 -> -499.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -499.1.1: Houmt Souk [stadester-Houmt-Souk-Tunisia]
+  -699.1.1 -> -499.1.1: Meninx [Meninge-Tunisia]
 ---
 
 STATE: [797] Methydrion (-699.1.1 -> -369.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Methydrion [stadester-Methydrion-Greece]
+  -699.1.1 -> -369.1.1: Methydrion [Methydrion-Greece]
 ---
 
 STATE: [798] Methylion (-699.1.1 -> -373.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Methylion [stadester-Methylion-Greece]
+  -699.1.1 -> -373.1.1: Methylion [Methylion-Greece]
 ---
 
 STATE: [799] Methymna (-699.1.1 -> -334.12.31) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -334.12.31: Methymna [stadester-Methymna-Greece]
+  -699.1.1 -> -334.12.31: Methymna [Methymna-Greece]
 ---
 
 STATE: [800] Minoa (-699.1.1 -> -199.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Minoa (Amorgos) [stadester-Minoa--Amorgos--Greece]
+  -699.1.1 -> -199.1.1: Minoa (Amorgos) [Minoa (Pakheia Ammos-Greece]
 ---
 
 STATE: [801] Mondaia (-699.1.1 -> -373.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Mondaia [stadester-Mondaia-Greece]
+  -699.1.1 -> -373.1.1: Mondaia [Mondaia-Greece]
 ---
 
 STATE: [802] Mopsion (-699.1.1 -> -373.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Mopsion [stadester-Larissa-Greece]
+  -699.1.1 -> -373.1.1: Mopsion [Mopsion-Greece]
 ---
 
 STATE: [803] Mylai (-699.1.1 -> -373.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Milazzo [stadester-Milazzo-Italy]
+  -699.1.1 -> -373.1.1: Mylai [Mylai-Greece]
 ---
 
 STATE: [804] Mylasa (-699.1.1 -> -559.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Milas [stadester-Milas-Turkey]
+  -699.1.1 -> -559.1.1: Mylasa [Milas-Turkey]
 ---
 
 STATE: [805] Myndos (-699.1.1 -> -559.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Gümüşlük [stadester-Gumusluk-Turkey]
+  -699.1.1 -> -559.1.1: Myndos [Gümüşlük-Turkey]
 ---
 
 STATE: [806] Myonnesos (-699.1.1 -> -559.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Myonnesos [stadester-Doganbey-Turkey]
+  -699.1.1 -> -559.1.1: Myonnesos [Myonnesos (Ionia-Turkey]
 ---
 
 STATE: [807] Myrina (-699.1.1 -> -510.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -510.1.1: Myrina [stadester-Aliaga-Turkey]
+  -699.1.1 -> -510.1.1: Myrina [Mýrina-Greece]
 ---
 
 STATE: [808] Mytilene (-699.1.1 -> -334.12.31) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -334.12.31: Mytilene [stadester-Mytilene-Greece]
+  -699.1.1 -> -334.12.31: Mytilene [Mytilini-Greece]
 ---
 
 STATE: [809] Nagidos (-699.1.1 -> -548.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -548.1.1: Nagidos [stadester-Bozyazı-Turkey]
+  -699.1.1 -> -548.1.1: Nagidos [Bozyazi-Turkey]
 ---
 
 STATE: [810] Naxia (-699.1.1 -> -559.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Naxia [stadester-Naxia-Turkey]
+  -699.1.1 -> -559.1.1: Naxia [Naxia (Caria-Turkey]
 ---
 
 STATE: [811] Naxos (-699.1.1 -> -199.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Naxos [stadester-Naxos-Greece]
+  -699.1.1 -> -199.1.1: Naxos [Grotta, Naxos-Greece]
 ---
 
 STATE: [812] Neapolis (-699.1.1 -> -477.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Neapolis [stadester-Polychrono-Greece]
+  -699.1.1 -> -477.1.1: Neapolis [Neapolis-Greece]
 ---
 
 STATE: [813] Nestane (-699.1.1 -> -369.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Nestane [stadester-Nestani-Greece]
+  -699.1.1 -> -369.1.1: Nestane [Nestane-Greece]
 ---
 
 STATE: [814] Nonakris (-699.1.1 -> -369.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Nonakris [stadester-Nonakris-Greece]
+  -699.1.1 -> -369.1.1: Nonakris [Nonakris-Greece]
 ---
 
 STATE: [815] Notion (-699.1.1 -> -386.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Notion [stadester-Notion-Turkey]
+  -699.1.1 -> -386.1.1: Notion [Notion-Turkey]
 ---
 
 STATE: [816] Odeinios (-699.1.1 -> -549.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Çayeli [stadester-Cayeli-Turkey]
+  -699.1.1 -> -549.1.1: Odeinios [Odeinios-Turkey]
 ---
 
 STATE: [817] Oios (-699.1.1 -> -599.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Kastanitsa [stadester-Kastanitsa-Greece]
+  -699.1.1 -> -599.1.1: Oios [Kalámata-Greece]
 ---
 
 STATE: [818] Oitylos (-699.1.1 -> -599.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Oitylo [stadester-Oitylo-Greece]
+  -699.1.1 -> -599.1.1: Oitylo [Oitylos-Greece]
 ---
 
 STATE: [819] Olaieis (-699.1.1 -> -559.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Olaieis [stadester-Olaieis-Turkey]
+  -699.1.1 -> -559.1.1: Olaieis [Olaieis-Turkey]
 ---
 
 STATE: [820] Oloosson (-699.1.1 -> -373.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Elassona [stadester-Elassona-Greece]
+  -699.1.1 -> -373.1.1: Oloosson [Elassona-Greece]
 ---
 
 STATE: [821] Olophyxos (-699.1.1 -> -477.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Olophyxos [stadester-Olophyxos-Greece]
+  -699.1.1 -> -477.1.1: Olophyxos [Olophyxos-Greece]
 ---
 
 STATE: [822] Olymos (-699.1.1 -> -559.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Olymos [stadester-Milas-Turkey]
+  -699.1.1 -> -559.1.1: Olymos [Olymos (Caria-Turkey]
 ---
 
 STATE: [823] Orchomenos (-699.1.1 -> -369.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Orchomenos [stadester-Orchomenos-Arkadia-Greece]
+  -699.1.1 -> -369.1.1: Orchomenos [Orchomenos-Greece]
 ---
 
 STATE: [824] Oresthasion (-699.1.1 -> -369.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Anemodouri [stadester-Anemodouri-Greece]
+  -699.1.1 -> -369.1.1: Oresthasion [Oresthasion-Greece]
 ---
 
 STATE: [825] Orthos (-699.1.1 -> -373.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Orthe [stadester-Orthe-Greece]
+  -699.1.1 -> -373.1.1: Orthe [Filias (mod_greece)-Greece]
 ---
 
 STATE: [826] Ouranion (-699.1.1 -> -559.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Ouranion [stadester-Ouranion-Turkey]
+  -699.1.1 -> -559.1.1: Ouranion [Ouranion (Caria-Turkey]
 ---
 
 STATE: [827] Oyat (-699.1.1 -> -399.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -399.1.1: Tripoli [stadester-Tripoli-Libya]
+  -699.1.1 -> -399.1.1: Oyat [Tarâbulus-Libya]
 ---
 
 STATE: [828] Pagai (-699.1.1 -> -454.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -454.1.1: Kato Alepochori [stadester-Kato-Alepochori-Greece]
+  -699.1.1 -> -454.1.1: Pagai [Pagai-Greece]
 ---
 
 STATE: [829] Pagasai (-699.1.1 -> -373.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Volos [stadester-Volos-Greece]
+  -699.1.1 -> -373.1.1: Pagasai [Pagasai-Greece]
 ---
 
 STATE: [830] Paion (-699.1.1 -> -369.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Paios [stadester-Paios-Greece]
+  -699.1.1 -> -369.1.1: Paios [Dafnis (37.81,22.05)-Greece]
 ---
 
 STATE: [831] Pallantion (-699.1.1 -> -369.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Pallantion [stadester-Pallantion-Greece]
+  -699.1.1 -> -369.1.1: Pallantion [Pallantion-Greece]
 ---
 
 STATE: [832] Paros (-699.1.1 -> -199.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Parikia [stadester-Parikia-Greece]
+  -699.1.1 -> -199.1.1: Parikia [Floga Sculpture Workshop (Paros-Greece]
 ---
 
 STATE: [833] Parpariotai (-699.1.1 -> -559.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Parpariotai [stadester-Parpariotai-Turkey]
+  -699.1.1 -> -559.1.1: Parpariotai [Miletus-Turkey]
 ---
 
 STATE: [834] Passanda (-699.1.1 -> -559.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Passanda [stadester-Passanda-Turkey]
+  -699.1.1 -> -559.1.1: Passanda [Passanda (Caria-Turkey]
 ---
 
 STATE: [835] Pedasa (-699.1.1 -> -559.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Bodrum [stadester-Bodrum-Turkey]
+  -699.1.1 -> -559.1.1: Pedasa [Pedasa (Caria-Turkey]
 ---
 
 STATE: [836] Peirasia (-699.1.1 -> -373.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Asterion [stadester-Asterion-Greece]
+  -699.1.1 -> -373.1.1: Asterion [Kierion-Greece]
 ---
 
 STATE: [837] Pelinnaion (-699.1.1 -> -373.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Pelinna [stadester-Pelinna-Greece]
+  -699.1.1 -> -373.1.1: Pelinna [Pelinna-Greece]
 ---
 
 STATE: [838] Pellana (-699.1.1 -> -599.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Pellana [stadester-Pellana-Greece]
+  -699.1.1 -> -599.1.1: Pellana [Pellána-Greece]
 ---
 
 STATE: [839] Pergamon (-699.1.1 -> -559.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Bergama [stadester-Bergama-Turkey]
+  -699.1.1 -> -559.1.1: Pergamon [Pergamon-Turkey]
 ---
 
 STATE: [840] Peuma (-699.1.1 -> -249.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -249.1.1: Peuma [stadester-Peuma-Greece]
+  -699.1.1 -> -249.1.1: Peuma [Peuma-Greece]
 ---
 
 STATE: [841] Phaistos (-699.1.1 -> -68.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -68.1.1: Phaistos [stadester-Phaistos-Greece]
+  -699.1.1 -> -68.1.1: Phaistos [Phaistos-Greece]
 ---
 
 STATE: [842] Phalanna (-699.1.1 -> -373.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Phalanna [stadester-Phalanna-Greece]
+  -699.1.1 -> -373.1.1: Phalanna [Phalanna-Greece]
 ---
 
 STATE: [843] Phaloria (-699.1.1 -> -373.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Phaloria [stadester-Phaloria-Greece]
+  -699.1.1 -> -373.1.1: Phaloria [Phaloreia-Greece]
 ---
 
 STATE: [844] Pharkadon (-699.1.1 -> -373.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Farkadona [stadester-Farkadona-Greece]
+  -699.1.1 -> -373.1.1: Pharkadon [Pharkadon-Greece]
 ---
 
 STATE: [845] Pharsalos (-699.1.1 -> -373.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Farsala [stadester-Farsala-Greece]
+  -699.1.1 -> -373.1.1: Pharsalos [Pharsalos-Greece]
 ---
 
 STATE: [846] Pheneos (-699.1.1 -> -369.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Pheneos [stadester-Pheneos-Greece]
+  -699.1.1 -> -369.1.1: Pheneos [Pheneos-Greece]
 ---
 
 STATE: [847] Phigaleia (-699.1.1 -> -369.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Phigaleia [stadester-Phigaleia-Greece]
+  -699.1.1 -> -369.1.1: Phigaleia [Phigaleia-Greece]
 ---
 
 STATE: [848] Pholegandros (-699.1.1 -> -199.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Pholegandros [stadester-Pholegandros-Greece]
+  -699.1.1 -> -199.1.1: Pholegandros [Ios-Greece]
 ---
 
 STATE: [849] Pidasa (-699.1.1 -> -559.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Pidasa [stadester-Pidasa-Turkey]
+  -699.1.1 -> -559.1.1: Pidasa [Pidasa (Caria-Turkey]
 ---
 
 STATE: [850] Piloros (-699.1.1 -> -477.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Piloros [stadester-Piloros-Greece]
+  -699.1.1 -> -477.1.1: Piloros [Piloros-Greece]
 ---
 
 STATE: [851] Pladasa (-699.1.1 -> -559.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Pladasa [stadester-Pladasa-Turkey]
+  -699.1.1 -> -559.1.1: Pladasa [Pladasa-Turkey]
 ---
 
 STATE: [852] Pleume (-699.1.1 -> -477.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Pleume [stadester-Pleume-Greece]
+  -699.1.1 -> -477.1.1: Pleume [Néa Tríglia-Greece]
 ---
 
 STATE: [853] Poiessa (-699.1.1 -> -199.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Pisses [stadester-Pisses-Greece]
+  -699.1.1 -> -199.1.1: Poiessa [Poiessa-Greece]
 ---
 
 STATE: [854] Polichnitai (-699.1.1 -> -386.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Polichnitai [stadester-Polichnitai-Turkey]
+  -699.1.1 -> -386.1.1: Polichnitai [Erythrai-Turkey]
 ---
 
 STATE: [855] Prasiai (-699.1.1 -> -545.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -545.1.1: Leonidio [stadester-Leonidio-Greece]
+  -699.1.1 -> -545.1.1: Prasiai [Prasiai-Greece]
 ---
 
 STATE: [856] Proerna (-699.1.1 -> -249.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -249.1.1: Proerna [stadester-Proerna-Greece]
+  -699.1.1 -> -249.1.1: Proerna [Proerna-Greece]
 ---
 
 STATE: [857] Psophis (-699.1.1 -> -369.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Tripotama [stadester-Tripotama-Greece]
+  -699.1.1 -> -369.1.1: Psophis [Psophis-Greece]
 ---
 
 STATE: [858] Pteleon (-699.1.1 -> -386.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Pteleon [stadester-Pteleon-Turkey]
+  -699.1.1 -> -386.1.1: Pteleon [Pteleon (Ionia-Turkey]
 ---
 
 STATE: [859] Pygela (-699.1.1 -> -386.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Kuşadası [stadester-Kusadasi-Turkey]
+  -699.1.1 -> -386.1.1: Pygela [Kusadasi-Turkey]
 ---
 
 STATE: [860] Pyrindos (-699.1.1 -> -559.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Pyrindos [stadester-Pyrindos-Turkey]
+  -699.1.1 -> -559.1.1: Pyrindos [Idyma (Caria-Turkey]
 ---
 
 STATE: [861] Pyrnos (-699.1.1 -> -559.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Pyrnos [stadester-Pyrnos-Turkey]
+  -699.1.1 -> -559.1.1: Pyrnos [Pyrnos (Caria-Turkey]
 ---
 
 STATE: [862] Pyrrha (-699.1.1 -> -334.12.31) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -334.12.31: Pyrrha [stadester-Pyrrha-Greece]
+  -699.1.1 -> -334.12.31: Pyrrha [Pyrra-Greece]
 ---
 
 STATE: [863] Pythoion (-699.1.1 -> -373.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Pythoion [stadester-Pythoion-Greece]
+  -699.1.1 -> -373.1.1: Pythoion [Pythoion-Greece]
 ---
 
 STATE: [864] Rheneia (-699.1.1 -> -199.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Rheneia [stadester-Rheneia-Greece]
+  -699.1.1 -> -199.1.1: Rheneia [Delos-Greece]
 ---
 
 STATE: [865] Rhizous (-699.1.1 -> -373.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Rhizous [stadester-Rhizous-Greece]
+  -699.1.1 -> -373.1.1: Rhizous [Rhizous-Greece]
 ---
 
 STATE: [866] Rusadir (-699.1.1 -> -499.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -499.1.1: Melilla [stadester-Melilla-Spain]
+  -699.1.1 -> -499.1.1: Rusadir [Melilla-Spain]
 ---
 
 STATE: [867] Ruspina (-699.1.1 -> -499.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -499.1.1: Monastir [stadester-Monastir-Tunisia]
+  -699.1.1 -> -499.1.1: Ruspina [Al Munastîr-Tunisia]
 ---
 
 STATE: [868] Samothrake (-699.1.1 -> -507.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -507.1.1: Samothrace [stadester-Samothrace-Greece]
+  -699.1.1 -> -507.1.1: Samothrace [Samothrace-Greece]
 ---
 
 STATE: [869] Sane (-699.1.1 -> -477.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Sane [stadester-Sane-Pallene-Greece]
+  -699.1.1 -> -477.1.1: Sane [Sane-Greece]
 ---
 
 STATE: [870] Sarte (-699.1.1 -> -477.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Sarti [stadester-Sarti-Greece]
+  -699.1.1 -> -477.1.1: Sarti [Sárti-Greece]
 ---
 
 STATE: [871] Sellasia (-699.1.1 -> -599.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Sellasia [stadester-Sellasia-Greece]
+  -699.1.1 -> -599.1.1: Sellasia [Sellasia-Greece]
 ---
 
 STATE: [872] Seriphos (-699.1.1 -> -199.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Serifos [stadester-Serifos-Greece]
+  -699.1.1 -> -199.1.1: Serifos [Melos-Greece]
 ---
 
 STATE: [873] Sermylia (-699.1.1 -> -477.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Ormylia [stadester-Ormylia-Greece]
+  -699.1.1 -> -477.1.1: Sermylia [Sermylia-Greece]
 ---
 
 STATE: [874] Side (-699.1.1 -> -599.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -599.1.1: Side (Lakedaimon) [stadester-Side-Lakedaimon-Greece]
+  -699.1.1 -> -599.1.1: Side (Lakedaimon) [Side-Greece]
 ---
 
 STATE: [875] Side (-699.1.1 -> -545.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -545.1.1: Side [stadester-Side-Turkey]
+  -699.1.1 -> -545.1.1: Side [Side-Turkey]
 ---
 
 STATE: [876] Sidousa (-699.1.1 -> -386.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Sidousa [stadester-Sidousa-Turkey]
+  -699.1.1 -> -386.1.1: Sidousa [Sidousa (Ionia-Turkey]
 ---
 
 STATE: [877] Sigeion (-699.1.1 -> -386.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Sigeion [stadester-Yeni-Bademli-Turkey]
+  -699.1.1 -> -386.1.1: Sigeion [Sigeion (Troad-Turkey]
 ---
 
 STATE: [878] Sikinos (-699.1.1 -> -199.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Sikinos [stadester-Sikinos-Greece]
+  -699.1.1 -> -199.1.1: Sikinos [Ios-Greece]
 ---
 
 STATE: [879] Singos (-699.1.1 -> -477.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Singos [stadester-Singos-Greece]
+  -699.1.1 -> -477.1.1: Singos [Singos-Greece]
 ---
 
 STATE: [880] Sinope (-699.1.1 -> -182.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -182.1.1: Sinope [stadester-Sinop-Turkey]
+  -699.1.1 -> -182.1.1: Sinope [Sinop-Turkey]
 ---
 
 STATE: [881] Sinos (-699.1.1 -> -477.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Sinos [stadester-Sinos-Greece]
+  -699.1.1 -> -477.1.1: Sinos [Sinos-Greece]
 ---
 
 STATE: [882] Siphnos (-699.1.1 -> -199.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Apollonia [stadester-Apollonia-Greece]
+  -699.1.1 -> -199.1.1: Siphnos [Siphnos-Greece]
 ---
 
 STATE: [883] Siris (-699.1.1 -> -400.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -400.1.1: Siris [stadester-Nova-Siri-Italy]
+  -699.1.1 -> -400.1.1: Siris [Siris-Italy]
 ---
 
 STATE: [884] Skabala (-699.1.1 -> -477.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Skabala [stadester-Skabala-Greece]
+  -699.1.1 -> -477.1.1: Skabala [Stolos-Greece]
 ---
 
 STATE: [885] Skione (-699.1.1 -> -477.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Skione [stadester-Nea-Skioni-Greece]
+  -699.1.1 -> -477.1.1: Skione [Skione-Greece]
 ---
 
 STATE: [886] Skotoussa (-699.1.1 -> -373.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Skotoussa [stadester-Skotoussa-Greece]
+  -699.1.1 -> -373.1.1: Skotoussa [Scotussa-Greece]
 ---
 
 STATE: [887] Spalauthra (-699.1.1 -> -373.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Spalauthra [stadester-Chorto-Greece]
+  -699.1.1 -> -373.1.1: Spalauthra [Spalauthra-Greece]
 ---
 
 STATE: [888] Spartolos (-699.1.1 -> -477.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Spartolos [stadester-Spartolos-Greece]
+  -699.1.1 -> -477.1.1: Spartolos [Spartolos-Greece]
 ---
 
 STATE: [889] Stolos/Skolos (-699.1.1 -> -477.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Stolos [stadester-Stolos-Greece]
+  -699.1.1 -> -477.1.1: Stolos [Stolos-Greece]
 ---
 
 STATE: [890] Strepsa (-699.1.1 -> -477.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Strepsa [stadester-Strepsa-Greece]
+  -699.1.1 -> -477.1.1: Strepsa [Strepsa-Greece]
 ---
 
 STATE: [891] Stymphalos (-699.1.1 -> -369.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Stymphalos [stadester-Stymfalia-Greece]
+  -699.1.1 -> -369.1.1: Stymphalos [Stymphalos-Greece]
 ---
 
 STATE: [892] Surasena (-699.1.1 -> -344.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -344.1.1: Mathura [stadester-Mathura-India]
+  -699.1.1 -> -344.1.1: Mathura [Mathura-India]
 ---
 
 STATE: [893] Syangela/Theangela (-699.1.1 -> -559.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Theangela [stadester-Theangela-Turkey]
+  -699.1.1 -> -559.1.1: Theangela [Theangela (Caria-Turkey]
 ---
 
 STATE: [894] Syros (-699.1.1 -> -199.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Ermoupoli [stadester-Ermoupoli-Greece]
+  -699.1.1 -> -199.1.1: Syros [Delos-Greece]
 ---
 
 STATE: [895] Taramptos (-699.1.1 -> -559.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Taramptos [stadester-Taramptos-Turkey]
+  -699.1.1 -> -559.1.1: Taramptos [Taramptos-Turkey]
 ---
 
 STATE: [896] Tegea (-699.1.1 -> -369.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Tegea [stadester-Tripoli-Greece]
+  -699.1.1 -> -369.1.1: Tegea [Tegea-Greece]
 ---
 
 STATE: [897] Telandros (-699.1.1 -> -559.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Telandros [stadester-Telandros-Turkey]
+  -699.1.1 -> -559.1.1: Telandros [Telandros (Lycia-Turkey]
 ---
 
 STATE: [898] Telemessos (-699.1.1 -> -559.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Telemessos [stadester-Fethiye-Turkey]
+  -699.1.1 -> -559.1.1: Telemessos [Fethiye-Turkey]
 ---
 
 STATE: [899] Tenedos (-699.1.1 -> -386.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -386.1.1: Bozcaada [stadester-Bozcaada-Turkey]
+  -699.1.1 -> -386.1.1: Tenedos [Bozcaada-Turkey]
 ---
 
 STATE: [900] Tenos (-699.1.1 -> -199.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Tinos [stadester-Tinos-Greece]
+  -699.1.1 -> -199.1.1: Tinos [Tínos-Greece]
 ---
 
 STATE: [901] Termera (-699.1.1 -> -559.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Termera [stadester-Termera-Turkey]
+  -699.1.1 -> -559.1.1: Termera [Karabağ-Turkey (2)]
 ---
 
 STATE: [902] Teuthis (-699.1.1 -> -369.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Teuthis [stadester-Dimitsana-Greece]
+  -699.1.1 -> -369.1.1: Teuthis [Teuthis-Greece]
 ---
 
 STATE: [903] Thaliades (-699.1.1 -> -369.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Thaliades [stadester-Thaliades-Greece]
+  -699.1.1 -> -369.1.1: Thaliades [Thaliades-Greece]
 ---
 
 STATE: [904] Thasthareis (-699.1.1 -> -559.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Thasthareis [stadester-Thasthareis-Turkey]
+  -699.1.1 -> -559.1.1: Thasthareis [Bodrum-Turkey]
 ---
 
 STATE: [905] Thaumakoi (-699.1.1 -> -249.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -249.1.1: Thaumakoi [stadester-Domokos-Greece]
+  -699.1.1 -> -249.1.1: Thaumakoi [Thaumakoi-Greece]
 ---
 
 STATE: [906] Thebai (-699.1.1 -> -559.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Thebai [stadester-Thebai-Ionia-Turkey]
+  -699.1.1 -> -559.1.1: Thebai [Thebai (Ionia-Turkey]
 ---
 
 STATE: [907] Thelphousa (-699.1.1 -> -369.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Thelphousa [stadester-Toumpitsi-Greece]
+  -699.1.1 -> -369.1.1: Thelphousa [Thelphousa-Greece]
 ---
 
 STATE: [908] Thera (-699.1.1 -> -199.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -199.1.1: Fira [stadester-Thira-Greece]
+  -699.1.1 -> -199.1.1: Thera [Thera-Greece]
 ---
 
 STATE: [909] Therambos (-699.1.1 -> -477.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Therambos [stadester-Paliouri-Greece]
+  -699.1.1 -> -477.1.1: Therambos [Therambos-Greece]
 ---
 
 STATE: [910] Therma (-699.1.1 -> -549.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Therma [stadester-Therma-Ikaria-Greece]
+  -699.1.1 -> -549.1.1: Therma [Therma-Greece]
 ---
 
 STATE: [911] Thetonion (-699.1.1 -> -373.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -373.1.1: Thetonion [stadester-Thetonion-Greece]
+  -699.1.1 -> -373.1.1: Thetonion [Thetonion-Greece]
 ---
 
 STATE: [912] Thisoa (-699.1.1 -> -369.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Thisoa [stadester-Thisoa-Greece]
+  -699.1.1 -> -369.1.1: Thisoa [Th(e)isoa-Greece]
 ---
 
 STATE: [913] Thyssos (-699.1.1 -> -477.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Thyssos [stadester-Thyssos-Greece]
+  -699.1.1 -> -477.1.1: Thyssos [Thyssos-Greece]
 ---
 
 STATE: [914] Tinde (-699.1.1 -> -477.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -477.1.1: Tinde [stadester-Tinde-Greece]
+  -699.1.1 -> -477.1.1: Tinde [Tinde-Greece]
 ---
 
 STATE: [915] Torthyneion (-699.1.1 -> -369.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Torthyneion [stadester-Torthyneion-Greece]
+  -699.1.1 -> -369.1.1: Torthyneion [Torthyneion-Greece]
 ---
 
 STATE: [916] Tralleis (-699.1.1 -> -559.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -559.1.1: Aydın [stadester-Aydin-Turkey]
+  -699.1.1 -> -559.1.1: Tralleis [Tralleis-Turkey]
 ---
 
 STATE: [917] Trapezous (-699.1.1 -> -549.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -549.1.1: Trapezous [stadester-Trabzon-Turkey]
+  -699.1.1 -> -549.1.1: Trapezous [Trabzon-Turkey]
 ---
 
 STATE: [918] Trapezous (-699.1.1 -> -369.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -369.1.1: Trapezous (Arkadia) [stadester-Mavria-Greece]
+  -699.1.1 -> -369.1.1: Trapezous (Arkadia) [Trapezous-Greece]
 ---
 
 STATE: [919] Tsabratan (-699.1.1 -> -499.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -499.1.1: Tsabatan [stadester-Tsabatan-Libya]
+  -699.1.1 -> -499.1.1: Tsabatan [Sabrâtah-Libya]
 ---
 
 STATE: [920] Vajji Confederacy (-699.1.1 -> -399.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -399.1.1: Vaishali [stadester-Vaishali-India]
+  -699.1.1 -> -399.1.1: Vaishali [Vaishali-India]
 ---
 
 STATE: [921] Vatsa Kingdom (-699.1.1 -> -412.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -699.1.1 -> -412.1.1: Kaushambi [stadester-Kaushambi-India]
+  -699.1.1 -> -412.1.1: Kaushambi [Kosambi-India]
 ---
 
 STATE: [922] Phaselis (-689.1.1 -> -429.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -689.1.1 -> -429.1.1: Tekirova [stadester-Tekirova-Turkey]
+  -689.1.1 -> -429.1.1: Phaselis [Phaselis-Turkey]
 ---
 
 STATE: [923] Kalchedon (-684.1.1 -> -386.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -684.1.1 -> -386.1.1: Chalcedon [stadester-Chalcedon-Turkey]
+  -684.1.1 -> -386.1.1: Chalcedon [Istanbul-Turkey]
 ---
 
 STATE: [924] Kingdom of Lydia (-679.1.1 -> -546.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -679.1.1 -> -546.1.1: Sardis [stadester-Sardis-Turkey]
+  -679.1.1 -> -546.1.1: Sardis [Sardis-Turkey]
 ---
 
 STATE: [925] Lokroi (-679.1.1 -> -274.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -679.1.1 -> -274.1.1: Locri [stadester-Locri-Italy]
+  -679.1.1 -> -274.1.1: Locri [Locri-Italy]
 ---
 
 STATE: [926] Maroneia (-670.1.1 -> -349.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -670.1.1 -> -349.1.1: Maroneia [stadester-Maroneia-Greece]
+  -670.1.1 -> -349.1.1: Maroneia [Maroneia-Greece]
 ---
 
 STATE: [927] Selymbria (-670.1.1 -> -350.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -670.1.1 -> -350.1.1: Silivri [stadester-Silivri-Turkey]
+  -670.1.1 -> -350.1.1: Selymbria [Silivri-Turkey]
 ---
 
 STATE: [928] Abydos (-669.1.1 -> -386.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -669.1.1 -> -386.1.1: Abydos [stadester-Balyanâ, Al--Egypt]
+  -669.1.1 -> -386.1.1: Abydos [Abydos-Turkey-in-Europe]
 ---
 
 STATE: [929] Priapos (-669.1.1 -> -386.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -669.1.1 -> -386.1.1: Karabiga [stadester-Karabiga-Turkey]
+  -669.1.1 -> -386.1.1: Priapos [Karabiga-Turkey]
 ---
 
 STATE: [930] Prokonnesos (-669.1.1 -> -386.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -669.1.1 -> -386.1.1: Marmara [stadester-Marmara-Turkey]
+  -669.1.1 -> -386.1.1: Prokonnesos [Marmara-Turkey]
 ---
 
 STATE: [931] Akrai (-662.1.1 -> -262.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -662.1.1 -> -262.1.1: Palazzolo Acreide [stadester-Palazzolo Acreide-Italy]
+  -662.1.1 -> -262.1.1: Akrai [Palazzolo Acreide-Italy]
 ---
 
 STATE: [932] Byzantion (-656.1.1 -> -195.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -657.1.1 -> -195.1.1: Byzantion [stadester-Istanbul-Turkey]
+  -657.1.1 -> -195.1.1: Byzantion [Istanbul-Turkey]
 ---
 
 STATE: [933] State of Shu (-656.1.1 -> -475.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -656.1.1 -> -475.1.1: Shucheng [stadester-Shucheng-China]
+  -656.1.1 -> -475.1.1: Shucheng [Shucheng_Anhui-China]
 ---
 
 STATE: [934] Abdera (-653.1.1 -> -349.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -653.1.1 -> -349.1.1: Abdera [stadester-Abdera-Greece]
+  -653.1.1 -> -349.1.1: Abdera [Avdira-Greece]
 ---
 
 STATE: [935] Argilos (-653.1.1 -> -361.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -653.1.1 -> -361.1.1: Argilos [stadester-Argilos-Greece]
+  -653.1.1 -> -361.1.1: Argilos [Argilos-Greece]
 ---
 
 STATE: [936] Ebusos (-653.1.1 -> -599.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -653.1.1 -> -599.1.1: Ibiza [stadester-Ibiza-Spain]
+  -653.1.1 -> -599.1.1: Ebusus [Eivissa-Spain]
 ---
 
 STATE: [937] Akanthos (-650.1.1 -> -477.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -650.1.1 -> -477.1.1: Ierissos [stadester-Ierissos-Greece]
+  -650.1.1 -> -477.1.1: Akanthos [Ierissós-Greece]
 ---
 
 STATE: [938] Antandros (-650.1.1 -> -374.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -650.1.1 -> -374.1.1: Antandros [stadester-Antandros-Turkey]
+  -650.1.1 -> -374.1.1: Antandros [Antandros (Aiolis-Turkey]
 ---
 
 STATE: [939] Bouthroton (-650.1.1 -> -227.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -650.1.1 -> -227.1.1: Butrint [stadester-Butrint-Albania]
+  -650.1.1 -> -227.1.1: Bouthroton [Bouthroton-Albania]
 ---
 
 STATE: [940] Kardia (-650.1.1 -> -559.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -650.1.1 -> -559.1.1: Cardia [stadester-Cardia-Turkey]
+  -650.1.1 -> -559.1.1: Cardia [Kardia-Turkey-in-Europe]
 ---
 
 STATE: [941] Metauros (-650.1.1 -> -200.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -650.1.1 -> -200.1.1: Metauros [stadester-Metauros-Italy]
+  -650.1.1 -> -200.1.1: Metauros [Metauros-Italy]
 ---
 
 STATE: [942] Olynthos (-650.1.1 -> -378.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -650.1.1 -> -378.1.1: Olynthos [stadester-Olynthos-Greece]
+  -650.1.1 -> -378.1.1: Olynthos [Ólynthos-Greece]
 ---
 
 STATE: [943] Sane (-650.1.1 -> -477.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -650.1.1 -> -477.1.1: Sane [stadester-Sane-Akte-Greece]
+  -650.1.1 -> -477.1.1: Sane [Sane-Greece]
 ---
 
 STATE: [944] Sollion (-650.1.1 -> -399.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -650.1.1 -> -399.1.1: Sollion [stadester-Sollion-Greece]
+  -650.1.1 -> -399.1.1: Sollion [Sollion-Greece]
 ---
 
 STATE: [945] Carthage (-649.1.1 -> -146.6.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -814.1.1 -> -146.1.1: Carthage [stadester-Tunis-Tunisia]
+  -814.1.1 -> -146.1.1: Carthage [Tûnis-Tunisia]
 ---
 
 STATE: [946] Euboia (-649.1.1 -> -480.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> -480.1.1: Chalcis [stadester-Chalkida-Greece]
+  -649.1.1 -> -480.1.1: Chalcis [Catania-Italy]
 ---
 
 STATE: [947] Gela (-649.1.1 -> -310.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> -310.1.1: Gela [stadester-Gela-Italy]
+  -649.1.1 -> -310.1.1: Gela [Gela-Italy]
 ---
 
 STATE: [948] Gerrha (-649.1.1 -> 301.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> 301.1.1: Gerrha [stadester-Gerrha-Saudi Arabia]
+  -649.1.1 -> 301.1.1: Gerrha [Gerrha-Saudi Arabia]
 ---
 
 STATE: [949] Leptis (-649.1.1 -> -499.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> -499.1.1: Leptis Magna [stadester-Leptis-Magna-Libya]
+  -649.1.1 -> -499.1.1: Leptis Magna [Al Khums-Libya]
 ---
 
 STATE: [950] Leukas (-649.1.1 -> -313.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> -313.1.1: Leukas [stadester-Leukas-Greece]
+  -649.1.1 -> -313.1.1: Leukas [Leucas-Greece]
 ---
 
 STATE: [951] Metapontion (-649.1.1 -> -206.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> -206.1.1: Metapontion [stadester-Metapontion-Italy]
+  -649.1.1 -> -206.1.1: Metapontion [Metaponton-Italy]
 ---
 
 STATE: [952] Piedras Negras (-649.1.1 -> 851.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> 851.1.1: Piedras Negras [stadester-Piedras Negras-Mexico]
+  -649.1.1 -> 851.1.1: Piedras Negras [Eagle Pass-Texas]
 ---
 
 STATE: [953] Poseidonia (-649.1.1 -> -380.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> -380.1.1: Paestum [stadester-Capaccio-Paestum-Italy]
+  -649.1.1 -> -380.1.1: Paestum [Paestum-Italy]
 ---
 
 STATE: [954] Saladoid-Barrancoid (-649.1.1 -> 1251.1.1) [fill: #9CBED9]
@@ -1816,1513 +1815,1518 @@ REASON: Archaeological pre-Columbian ceramic culture of the Orinoco basin withou
 STATE: [955] Selinous (-649.1.1 -> -408.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> -408.1.1: Castelvetrano [stadester-Castelvetrano-Italy]
+  -649.1.1 -> -408.1.1: Selinous [Selinus-Italy]
 ---
 
 STATE: [956] Taucheira (-649.1.1 -> -315.4.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> -315.4.1: Taucheira [stadester-Tocra-Libya]
+  -649.1.1 -> -315.4.1: Taucheira [Tokra-Libya]
 ---
 
 STATE: [957] Thasos (-649.1.1 -> -462.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> -462.1.1: Thasos [stadester-Thasos-Greece]
+  -649.1.1 -> -462.1.1: Thasos [Thassos-Greece]
 ---
 
 STATE: [958] Himera (-647.1.1 -> -482.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -647.1.1 -> -482.1.1: Himera [stadester-Himera-Italy]
+  -647.1.1 -> -482.1.1: Himera [Termini Imerese-Italy]
 ---
 
 STATE: [959] Kasmenai (-643.1.1 -> -300.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -643.1.1 -> -300.1.1: Kasmenai [stadester-Kasmenai-Italy]
+  -643.1.1 -> -300.1.1: Kasmenai [Kasmenai-Italy]
 ---
 
 STATE: [960] Tomis (-632.1.1 -> -71.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -632.1.1 -> -71.1.1: Tomis [stadester-Constanta-Romania]
+  -632.1.1 -> -71.1.1: Tomis [Constanta-Romania]
 ---
 
 STATE: [961] Halieis (-630.1.1 -> -228.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -630.1.1 -> -228.1.1: Porto Cheli [stadester-Porto-Cheli-Greece]
+  -630.1.1 -> -228.1.1: Halieis [Halieis-Greece]
 ---
 
 STATE: [962] Paisos (-630.1.1 -> -400.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -630.1.1 -> -400.1.1: Paisos [stadester-Paisos-Turkey]
+  -630.1.1 -> -400.1.1: Paisos [Paisos (Mysia-Turkey]
 ---
 
 STATE: [963] Sestos (-630.1.1 -> -559.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -630.1.1 -> -559.1.1: Eceabat [stadester-Eceabat-Turkey]
+  -630.1.1 -> -559.1.1: Sestos [Sestos-Turkey-in-Europe]
 ---
 
 STATE: [964] Soloi (-630.1.1 -> -548.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -630.1.1 -> -548.1.1: Soloi [stadester-Mezitli-Turkey]
+  -630.1.1 -> -548.1.1: Soloi [Soloi-Turkey]
 ---
 
 STATE: [965] Stryme (-630.1.1 -> -349.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -630.1.1 -> -349.1.1: Stryme [stadester-Stryme-Greece]
+  -630.1.1 -> -349.1.1: Stryme [Stryme-Greece]
 ---
 
 STATE: [966] Istros (-629.1.1 -> 31.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -629.1.1 -> 31.1.1: Histria [stadester-Histria-Romania]
+  -629.1.1 -> 31.1.1: Histria [Histria Pod-Romania]
 ---
 
 STATE: [967] Kyrene (-629.1.1 -> -299.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -629.1.1 -> -299.1.1: Cyrene [stadester-Shahat-Libya]
+  -629.1.1 -> -299.1.1: Cyrene [Cyrene-Libya]
 ---
 
 STATE: [968] Epidamnos (-626.1.1 -> -228.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -626.1.1 -> -228.1.1: Epidamnos [stadester-Durrës-Albania]
+  -626.1.1 -> -228.1.1: Epidamnos [Durrës-Albania]
 ---
 
 STATE: [969] Kingdom of Babylon (-625.1.1 -> -539.10.12) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -625.1.1 -> -539.10.12: Babylon [stadester-Babylon-Iraq]
+  -625.1.1 -> -539.10.12: Babylon [Hillah-Iraq]
 ---
 
 STATE: [970] Ambrakia (-624.1.1 -> -337.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -624.1.1 -> -337.1.1: Ambrakia [stadester-Arta-Greece]
+  -624.1.1 -> -337.1.1: Ambrakia [Árta-Greece]
 ---
 
 STATE: [971] Anaktorion (-624.1.1 -> -431.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -624.1.1 -> -431.1.1: Anaktorion [stadester-Vonitsa-Greece]
+  -624.1.1 -> -431.1.1: Anaktorion [Anaktorion-Greece]
 ---
 
 STATE: [972] Kios (-624.1.1 -> -498.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -624.1.1 -> -498.1.1: Cius [stadester-Cius-Turkey]
+  -624.1.1 -> -498.1.1: Cius [Gemlik-Turkey]
 ---
 
 STATE: [973] Neapolis (-624.1.1 -> -349.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -624.1.1 -> -349.1.1: Neapolis [stadester-Kavala-Greece]
+  -624.1.1 -> -349.1.1: Neapolis [Kavála-Greece]
 ---
 
 STATE: [974] Oisyme (-624.1.1 -> -355.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -624.1.1 -> -355.1.1: Nea Peramos [stadester-Nea-Peramos-Greece]
+  -624.1.1 -> -355.1.1: Oisyme [Oisyme-Greece]
 ---
 
 STATE: [975] State of Wangshu (-618.1.1 -> -562.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -618.1.1 -> -562.1.1: Wangshu [stadester-Wangshu-China]
+  -618.1.1 -> -562.1.1: Wangshu [Luohehetan-China]
 ---
 
 STATE: [976] Kingdom of Cilicia (-611.1.1 -> -548.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -611.1.1 -> -548.1.1: Tarsus [stadester-Tarsus-Turkey]
+  -611.1.1 -> -548.1.1: Tarsus [Tarsus-Turkey]
 ---
 
 STATE: [977] Byblos (-608.1.1 -> -539.10.11) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -608.1.1 -> -539.10.11: Byblos [stadester-Byblos-Lebanon]
+  -608.1.1 -> -539.10.11: Byblos [Jubayl-Lebanon]
 ---
 
 STATE: [978] Tyros (-608.1.1 -> -539.10.12) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -608.1.1 -> -539.10.12: Tyre [stadester-Tyre-Lebanon]
+  -608.1.1 -> -539.10.12: Tyre [Tyre-Lebanon]
 ---
 
 STATE: [979] Perinthos (-601.1.1 -> -350.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -601.1.1 -> -350.1.1: Marmara Ereğlisi [stadester-Marmaraereglisi-Turkey]
+  -601.1.1 -> -350.1.1: Perinthos [Perinthus-Turkey-in-Europe]
 ---
 
 STATE: [980] Chersonesos (-600.1.1 -> -559.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -600.1.1 -> -559.1.1: Agora [stadester-Agora-Turkey]
+  -600.1.1 -> -559.1.1: Agora [Agora-Turkey]
 ---
 
 STATE: [981] Elaious (-600.1.1 -> -559.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -600.1.1 -> -559.1.1: Elaious [stadester-Elaious-Turkey]
+  -600.1.1 -> -559.1.1: Elaious [Elaious-Turkey-in-Europe]
 ---
 
 STATE: [982] Galepsos (-600.1.1 -> -355.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -600.1.1 -> -355.1.1: Galepsos Thrace [stadester-Galepsos-Thrace-Greece]
+  -600.1.1 -> -355.1.1: Galepsos Thrace [Galepsos-Greece]
 ---
 
 STATE: [983] Herakleia Pontike (-600.1.1 -> -549.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -600.1.1 -> -549.1.1: Heraclea by Latmus [stadester-Heraclea-by-Latmus-Turkey]
+  -600.1.1 -> -549.1.1: Heraclea Pontica [Eregli-Turkey]
 ---
 
 STATE: [984] Hipponion (-600.1.1 -> -299.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -600.1.1 -> -299.1.1: Vibo Valentia [stadester-Vibo Valentia-Italy]
+  -600.1.1 -> -299.1.1: Hipponion [Vibo Valentia-Italy]
 ---
 
 STATE: [985] Krithote (-600.1.1 -> -559.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -600.1.1 -> -559.1.1: Krithote [stadester-Krithote-Turkey]
+  -600.1.1 -> -559.1.1: Krithote [Krithote-Turkey-in-Europe]
 ---
 
 STATE: [986] Orgame (-600.1.1 -> 31.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -600.1.1 -> 31.1.1: Jurilovca [stadester-Jurilovca-Romania]
+  -600.1.1 -> 31.1.1: Orgame [Orgame-Romania]
 ---
 
 STATE: [987] Paktye (-600.1.1 -> -559.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -600.1.1 -> -559.1.1: Paktye [stadester-Paktye-Turkey]
+  -600.1.1 -> -559.1.1: Paktye [Agora-Turkey]
 ---
 
 STATE: [988] Achilleion (-599.1.1 -> -386.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Achilleion [stadester-Achilleion-Turkey]
+  -599.1.1 -> -386.1.1: Achilleion [Yeniköy-Turkey (23)]
 ---
 
 STATE: [989] Adramyttion (-599.1.1 -> -559.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Edremit [stadester-Edremit-Turkey]
+  -599.1.1 -> -559.1.1: Adramyttion [Edremit-Turkey]
 ---
 
 STATE: [990] Apollonia (-599.1.1 -> -71.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -71.1.1: Apamea [stadester-Apamea-Syria]
+  -599.1.1 -> -71.1.1: Apollonia Pontica [Apollonia Pontica-Bulgaria]
 ---
 
 STATE: [991] Arisbe (-599.1.1 -> -386.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Arisbe [stadester-Arisbe-Turkey]
+  -599.1.1 -> -386.1.1: Arisbe [Arisbe-Turkey-in-Europe]
 ---
 
 STATE: [992] Artaiou Teichos (-599.1.1 -> -386.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Artaiou Teichos [stadester-Artaiou-Teichos-Turkey]
+  -599.1.1 -> -386.1.1: Artaiou Teichos [Cyzicus-Turkey]
 ---
 
 STATE: [993] Astyra (-599.1.1 -> -386.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Astyra Abydos [stadester-Astyra-Abydos-Turkey]
+  -599.1.1 -> -386.1.1: Astyra Abydos [Gergis-Turkey]
 ---
 
 STATE: [994] Astyra Troika (-599.1.1 -> -386.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Astyra Troika [stadester-Astyra-Troika-Turkey]
+  -599.1.1 -> -386.1.1: Astyra Troika [Edremit-Turkey]
 ---
 
 STATE: [995] Athenai Diades (-599.1.1 -> -299.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -299.1.1: Aidipsos [stadester-Aidipsos-Greece]
+  -599.1.1 -> -299.1.1: Athenai Diades [Athenai Diades-Greece]
 ---
 
 STATE: [996] Birytis (-599.1.1 -> -386.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Birytis [stadester-Birytis-Turkey]
+  -599.1.1 -> -386.1.1: Birytis [Birytis-Turkey-in-Europe]
 ---
 
 STATE: [997] Bysbikos (-599.1.1 -> -386.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Bysbikos [stadester-Bysbikos-Turkey]
+  -599.1.1 -> -386.1.1: Bysbikos [Besbikos (Propontis-Turkey]
 ---
 
 STATE: [998] Chedi Kingdom (-599.1.1 -> -299.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -299.1.1: Suktimati [stadester-Suktimati-India]
+  -599.1.1 -> -299.1.1: Suktimati [Shuktimati-India]
 ---
 
 STATE: [999] Chichen Itza (-599.1.1 -> 1201.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> 1201.1.1: Chichen Itza [stadester-Chichen Itza-Mexico]
+  -599.1.1 -> 1201.1.1: Chichen Itza [Pisté de Chichén Itza-Mexico]
 ---
 
 STATE: [1000] Daminon Teichos (-599.1.1 -> -350.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -350.1.1: Daminon Teichos [stadester-Daminon-Teichos-Turkey]
+  -599.1.1 -> -350.1.1: Daminon Teichos [Silivri-Turkey]
 ---
 
 STATE: [1001] Dardanos (-599.1.1 -> -386.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Dardanos [stadester-Dardanus-Turkey]
+  -599.1.1 -> -386.1.1: Dardanos [Dardanos-Turkey-in-Europe]
 ---
 
 STATE: [1002] Daskyleion (-599.1.1 -> -386.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Daskyleion [stadester-Bandirma-Turkey]
+  -599.1.1 -> -386.1.1: Daskyleion [Daskyleion-Turkey]
 ---
 
 STATE: [1003] Deris (-599.1.1 -> -559.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Deris [stadester-Deris-Turkey]
+  -599.1.1 -> -559.1.1: Deris [Deris-Turkey-in-Europe]
 ---
 
 STATE: [1004] Didymon Teichos (-599.1.1 -> -386.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Didymoteicho [stadester-Didymoteicho-Greece]
+  -599.1.1 -> -386.1.1: Didymon Teichos [Gönen-Turkey]
 ---
 
 STATE: [1005] Edessa (-599.1.1 -> -430.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -430.1.1: Edessa [stadester-Edessa-Greece]
+  -599.1.1 -> -430.1.1: Edessa [Édessa-Greece]
 ---
 
 STATE: [1006] Elaia (-599.1.1 -> -386.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Elaia [stadester-Elaia-Turkey]
+  -599.1.1 -> -386.1.1: Elaia [Elaia-Turkey_2]
 ---
 
 STATE: [1007] Etruscan Campania (-599.1.1 -> -473.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -473.1.1: Capua [stadester-Napoli-Italy]
+  -599.1.1 -> -473.1.1: Capua [Capua-Italy]
 ---
 
 STATE: [1008] Etruscan Padania (-599.1.1 -> -399.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -399.1.1: Felsina [stadester-Bologna-Italy]
+  -599.1.1 -> -399.1.1: Felsina [Bologna-Italy]
 ---
 
 STATE: [1009] Europos (-599.1.1 -> -300.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -300.1.1: Europos [stadester-Thessaloniki-Greece]
+  -599.1.1 -> -300.1.1: Europos [Europos-Greece]
 ---
 
 STATE: [1010] Gambrion (-599.1.1 -> -559.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Gambrion [stadester-Gambrion-Turkey]
+  -599.1.1 -> -559.1.1: Gambrion [Gambrion-Turkey]
 ---
 
 STATE: [1011] Gargara (-599.1.1 -> -386.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Gargara [stadester-Gargara-Turkey]
+  -599.1.1 -> -386.1.1: Gargara [Gargara-Turkey]
 ---
 
 STATE: [1012] Gentinos (-599.1.1 -> -386.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Gentinos [stadester-Gentinos-Turkey]
+  -599.1.1 -> -386.1.1: Gentinos [Gentinos-Turkey]
 ---
 
 STATE: [1013] Gergis (-599.1.1 -> -386.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Gergis [stadester-Gergis-Turkey]
+  -599.1.1 -> -386.1.1: Gergis [Gergis-Turkey]
 ---
 
 STATE: [1014] Halisarna (-599.1.1 -> -559.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Halisarna [stadester-Halisarna-Turkey]
+  -599.1.1 -> -559.1.1: Halisarna [Eğrigöl-Turkey]
 ---
 
 STATE: [1015] Hamaxitos (-599.1.1 -> -386.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Hamaxitos [stadester-Hamaxitos-Turkey]
+  -599.1.1 -> -386.1.1: Hamaxitos [Hamaxitos-Turkey]
 ---
 
 STATE: [1016] Harpagion (-599.1.1 -> -386.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Harpagion [stadester-Harpagion-Turkey]
+  -599.1.1 -> -386.1.1: Harpagion [Harpagion (Mysia-Turkey]
 ---
 
 STATE: [1017] Heraion Teichos (-599.1.1 -> -351.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -351.1.1: Tekirdağ [stadester-Tekirdag-Turkey]
+  -599.1.1 -> -351.1.1: Heraion Teichos [Tekirdag-Turkey]
 ---
 
 STATE: [1018] Herakleia (-599.1.1 -> -559.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Çandarlı [stadester-Çandarlı-Turkey]
+  -599.1.1 -> -559.1.1: Herakleia [Ayvalik-Turkey]
 ---
 
 STATE: [1019] Ichnai (-599.1.1 -> -430.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -430.1.1: Ichnai [stadester-Ichnai-Greece]
+  -599.1.1 -> -430.1.1: Ichnai [Ichnai-Greece]
 ---
 
 STATE: [1020] Ide (-599.1.1 -> -559.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Ide [stadester-Ide-Greece]
+  -599.1.1 -> -559.1.1: Ide [Ide-Turkey-in-Europe]
 ---
 
 STATE: [1021] Iol (-599.1.1 -> -499.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -499.1.1: Caesarea Mauretaniae [stadester-Caesarea-Mauretaniae-Algeria]
+  -599.1.1 -> -499.1.1: Iol [Cherchell-Algeria]
 ---
 
 STATE: [1022] Juxtlahuaca (-599.1.1 -> 1522.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> 1522.1.1: Juxtlahuaca [stadester-Juxtlahuaca-Mexico]
+  -599.1.1 -> 1522.1.1: Juxtlahuaca [Juxtlahuaca-Mexico]
 ---
 
 STATE: [1023] Kallatis (-599.1.1 -> -71.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -71.1.1: Callatis [stadester-Callatis-Romania]
+  -599.1.1 -> -71.1.1: Callatis [Mangalia-Romania]
 ---
 
 STATE: [1024] Karene (-599.1.1 -> -374.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -374.1.1: Karene [stadester-Karene-Turkey]
+  -599.1.1 -> -374.1.1: Karene [Karene (Aiolis-Turkey]
 ---
 
 STATE: [1025] Kaulonia (-599.1.1 -> -388.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -388.1.1: Kaulonia [stadester-Kaulonia-Italy]
+  -599.1.1 -> -388.1.1: Kaulonia [Kaulonia-Italy]
 ---
 
 STATE: [1026] Kingdom of Kapisa (-599.1.1 -> 701.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> 701.1.1: Begram [stadester-Begram-Afghanistan]
+  -599.1.1 -> 701.1.1: Begram [Bagram-Afghanistan]
 ---
 
 STATE: [1027] Kingdom of Kashi (-599.1.1 -> -412.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -412.1.1: Varanasi [ghsl-Varanasi; Mughal Sarai-India]
+  -599.1.1 -> -412.1.1: Varanasi [Varanasi-India]
 ---
 
 STATE: [1028] Kisthene (-599.1.1 -> -559.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Kisthene [stadester-Kisthene-Turkey]
+  -599.1.1 -> -559.1.1: Kisthene [Burhaniye-Turkey]
 ---
 
 STATE: [1029] Kokylion (-599.1.1 -> -386.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Kokylion [stadester-Kokylion-Turkey]
+  -599.1.1 -> -386.1.1: Kokylion [Kokylion (Troad-Turkey]
 ---
 
 STATE: [1030] Kolonai (-599.1.1 -> -398.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -398.1.1: Kolonai (Troas) [stadester-Kolonai--Troas--Turkey]
+  -599.1.1 -> -398.1.1: Kolonai (Troas) [Kumburun-Turkey]
 ---
 
 STATE: [1031] Kolonai (-599.1.1 -> -386.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Kolonai (Asia Minor) [stadester-Kolonai--Asia-Minor--Turkey]
+  -599.1.1 -> -386.1.1: Kolonai (Asia Minor) [Kolonai (Mysia-Turkey]
 ---
 
 STATE: [1032] Kressa (-599.1.1 -> -559.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Kressa [stadester-Kressa-Turkey]
+  -599.1.1 -> -559.1.1: Kressa [Kressa-Turkey-in-Europe]
 ---
 
 STATE: [1033] Kuntala (-599.1.1 -> -272.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -272.1.1: Banavasi [stadester-Banavasi-India]
+  -599.1.1 -> -272.1.1: Banavasi [Banavasi-India]
 ---
 
 STATE: [1034] Kyllene (-599.1.1 -> -559.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Kyllene (Aiolis) [stadester-Kyllene--Aiolis--Turkey]
+  -599.1.1 -> -559.1.1: Kyllene (Aiolis) [Yenifoça-Turkey]
 ---
 
 STATE: [1035] Kyrrhos (-599.1.1 -> -430.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -430.1.1: Cyrrhus [stadester-Cyrrhus-Syria]
+  -599.1.1 -> -430.1.1: Kyrrhos [Kyrrhos-Greece]
 ---
 
 STATE: [1036] Limnai (-599.1.1 -> -559.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Limnai [stadester-Limnai-Turkey]
+  -599.1.1 -> -559.1.1: Limnai [Limnai-Turkey-in-Europe]
 ---
 
 STATE: [1037] Magnesia (-599.1.1 -> -559.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Magnesia on the Maeander [stadester-Magnesia-on-the-Maeander-Turkey]
+  -599.1.1 -> -559.1.1: Magnesia on the Maeander [Manisa-Turkey]
 ---
 
 STATE: [1038] Massalia (-599.1.1 -> -49.9.6) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -49.9.6: Marseille [stadester-Marseille-France]
+  -599.1.1 -> -49.9.6: Massalia [Marseille-France]
 ---
 
 STATE: [1039] Melanpagos (-599.1.1 -> -559.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Melanpagos [stadester-Melanpagos-Turkey]
+  -599.1.1 -> -559.1.1: Melanpagos [Melampagos-Turkey]
 ---
 
 STATE: [1040] Miletouteichos (-599.1.1 -> -386.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Miletouteichos [stadester-Miletouteichos-Turkey]
+  -599.1.1 -> -386.1.1: Miletouteichos [Miletouteichos-Turkey]
 ---
 
 STATE: [1041] Mushika Dynasty (-599.1.1 -> 1051.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> 1051.1.1: Kannur [stadester-Kannur-India]
+  -599.1.1 -> 1051.1.1: Ezhimala [Talipparamba-India]
 ---
 
 STATE: [1042] Myrleia (-599.1.1 -> -386.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Mudanya [stadester-Mudanya-Turkey]
+  -599.1.1 -> -386.1.1: Myrleia [Mudanya-Turkey]
 ---
 
 STATE: [1043] Nasos (-599.1.1 -> -559.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Nasos [stadester-Alibey-Turkey]
+  -599.1.1 -> -559.1.1: Nasos [Edremit-Turkey]
 ---
 
 STATE: [1044] Neapolis (-599.1.1 -> -559.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Neapolis [stadester-Gelibolu-Turkey]
+  -599.1.1 -> -559.1.1: Neapolis [Eriklice-Turkey_2]
 ---
 
 STATE: [1045] Odessos (-599.1.1 -> -334.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -334.1.1: Varna [stadester-Varna-Bulgaria]
+  -599.1.1 -> -334.1.1: Odessos [Varna-Bulgaria]
 ---
 
 STATE: [1046] Olbia (-599.1.1 -> -199.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -199.1.1: Parutyne [stadester-Parutyne-Ukraine]
+  -599.1.1 -> -199.1.1: Olbia Pontica [Parutino-Ukraine]
 ---
 
 STATE: [1047] Onuba (-599.1.1 -> -499.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -499.1.1: Huelva [stadester-Huelva-Spain]
+  -599.1.1 -> -499.1.1: Onuba [Huelva-Spain]
 ---
 
 STATE: [1048] Ophryneion (-599.1.1 -> -386.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Erenköy [stadester-Erenkoy-Turkey]
+  -599.1.1 -> -386.1.1: Ophryneion [Ophryneion-Turkey-in-Europe]
 ---
 
 STATE: [1049] Paion (-599.1.1 -> -559.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Paion [stadester-Paion-Turkey]
+  -599.1.1 -> -559.1.1: Paion [Paion-Turkey-in-Europe]
 ---
 
 STATE: [1050] Palaiperkote (-599.1.1 -> -386.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Palaiperkote [stadester-Palaiperkote-Turkey]
+  -599.1.1 -> -386.1.1: Palaiperkote [Perkote-Turkey-in-Europe]
 ---
 
 STATE: [1051] Parthenion (-599.1.1 -> -559.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Parthenion [stadester-Parthenion-Turkey]
+  -599.1.1 -> -559.1.1: Parthenion [Parthenion-Turkey]
 ---
 
 STATE: [1052] Perkote (-599.1.1 -> -386.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Perkote [stadester-Perkote-Turkey]
+  -599.1.1 -> -386.1.1: Perkote [Perkote-Turkey-in-Europe]
 ---
 
 STATE: [1053] Perperene (-599.1.1 -> -559.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Aşağıbey [stadester-Asagibey-Turkey]
+  -599.1.1 -> -559.1.1: Perperene [Perperene-Turkey]
 ---
 
 STATE: [1054] Pordoselene (-599.1.1 -> -386.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Cunda [stadester-Cunda-Turkey]
+  -599.1.1 -> -386.1.1: Pordoselene [Pordoselene-Turkey]
 ---
 
 STATE: [1055] Poteidaia (-599.1.1 -> -477.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -477.1.1: Nea Poteidaia [stadester-Nea-Poteidaia-Greece]
+  -599.1.1 -> -477.1.1: Poteidaia [Néa Poteídaia-Greece]
 ---
 
 STATE: [1056] Pydna (-599.1.1 -> -389.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -389.1.1: Kitros [stadester-Kitros-Greece]
+  -599.1.1 -> -389.1.1: Pydna [Pydna-Greece]
 ---
 
 STATE: [1057] Pythopolis (-599.1.1 -> -386.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Pythopolis [stadester-Pythopolis-Turkey]
+  -599.1.1 -> -386.1.1: Pythopolis [Pythopolis (Bithynia-Turkey]
 ---
 
 STATE: [1058] Serrion Teichos (-599.1.1 -> -345.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -345.1.1: Serrion [stadester-Serrion-Turkey]
+  -599.1.1 -> -345.1.1: Serrion [Hoşköy-Turkey_2]
 ---
 
 STATE: [1059] Skepsis (-599.1.1 -> -386.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Skepsis [stadester-Kursunlu-Tepe-Turkey]
+  -599.1.1 -> -386.1.1: Skepsis [Çatalağıl-Turkey]
 ---
 
 STATE: [1060] State of Dai (-599.1.1 -> -456.1.1) [fill: #CF658F]
-STATUS: ACAPITAL
-REASON: Frontier marcher defense command in northern Hebei without a fortified permanent capital
+STATUS: CAPITAL
+TIMELINE:
+  -599.1.1 -> -456.1.1: Dai [Gudaiwangcheng-China]
 ---
 
 STATE: [1061] Tereia (-599.1.1 -> -386.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -386.1.1: Tereia [stadester-Tereia-Turkey]
+  -599.1.1 -> -386.1.1: Tereia [Hançerli-Turkey]
 ---
 
 STATE: [1062] Teuthrania (-599.1.1 -> -559.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Teuthrania [stadester-Teuthrania-Turkey]
+  -599.1.1 -> -559.1.1: Teuthrania [Teuthrania-Turkey]
 ---
 
 STATE: [1063] Thebe (-599.1.1 -> -559.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Thebe [stadester-Thebe-Hypoplakia-Turkey]
+  -599.1.1 -> -559.1.1: Thebe [Edremit-Turkey]
 ---
 
 STATE: [1064] Theodosia (-599.1.1 -> -309.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -309.1.1: Feodosia [stadester-Feodosiya-Ukraine]
+  -599.1.1 -> -309.1.1: Theodosia [Feodosija-Ukraine]
 ---
 
 STATE: [1065] Therme (-599.1.1 -> -399.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -399.1.1: Thessaloniki [stadester-Thessaloniki-Greece]
+  -599.1.1 -> -399.1.1: Therme [Thessaloniki-Greece]
 ---
 
 STATE: [1066] Thyrea (-599.1.1 -> -545.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -545.1.1: Thyrea [stadester-Astros-Greece]
+  -599.1.1 -> -545.1.1: Thyrea [Thyrea-Greece]
 ---
 
 STATE: [1067] Tisna (-599.1.1 -> -559.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Tisna [stadester-Tisna-Turkey]
+  -599.1.1 -> -559.1.1: Tisna [Tisna-Turkey]
 ---
 
 STATE: [1068] Tyras (-599.1.1 -> -49.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -49.1.1: Tyras [stadester-Bilhorod-Dnistrovskyi-Ukraine]
+  -599.1.1 -> -49.1.1: Tyras [Bilhorod-Dnistrovs'kyj-Ukraine]
 ---
 
 STATE: [1069] Tyrodiza (-599.1.1 -> -559.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -599.1.1 -> -559.1.1: Tyrodiza [stadester-Tekirdag-Turkey]
+  -599.1.1 -> -559.1.1: Tyrodiza [Tyrodiza-Turkey-in-Europe]
 ---
 
 STATE: [1070] Kamarina (-597.1.1 -> -551.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -597.1.1 -> -551.1.1: Kamarina [stadester-Kamarina-Italy]
+  -597.1.1 -> -551.1.1: Kamarina [Camarina-Italy]
 ---
 
 STATE: [1071] Kingdom of Judah (-596.1.1 -> -585.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -596.1.1 -> -585.1.1: Jerusalem [stadester-Yerushalayim-Israel]
+  -596.1.1 -> -585.1.1: Jerusalem [Yerushalayim-Israel]
 ---
 
 STATE: [1072] State of Liu (-591.1.1 -> -499.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -591.1.1 -> -499.1.1: Mengzhou (Liu) [stadester-Mengzhou--Liu--China]
+  -591.1.1 -> -499.1.1: Mengzhou (Liu) [Mengzhou-China]
 ---
 
 STATE: [1073] Apollonia (-587.1.1 -> -228.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -587.1.1 -> -228.1.1: Apasiatai [stadester-Apasiatai-Kazakhstan]
+  -587.1.1 -> -228.1.1: Apollonia (Illyria) [Apollonia (Macedonia-Albania]
 ---
 
 STATE: [1074] Aeolian Islands (-579.1.1 -> -263.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -579.1.1 -> -263.1.1: Lipari [stadester-Messina-Italy]
+  -579.1.1 -> -263.1.1: Lipara [Milazzo-Italy]
 ---
 
 STATE: [1075] Akragas (-579.1.1 -> -279.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -579.1.1 -> -279.1.1: Agrigento [stadester-Agrigento-Italy]
+  -579.1.1 -> -279.1.1: Akragas [Agrigento-Italy]
 ---
 
 STATE: [1076] Lipara (-579.1.1 -> -303.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -579.1.1 -> -303.1.1: Lipara [stadester-Lipara-Italy]
+  -579.1.1 -> -303.1.1: Lipara [Milazzo-Italy]
 ---
 
 STATE: [1077] Allaria (-574.1.1 -> -68.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Allaria [stadester-Allaria-Greece]
+  -574.1.1 -> -68.1.1: Allaria [Allaria-Greece]
 ---
 
 STATE: [1078] Anopolis (-574.1.1 -> -68.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Anopolis [stadester-Anopolis-Greece]
+  -574.1.1 -> -68.1.1: Anopolis [Anopolis-Greece]
 ---
 
 STATE: [1079] Apellonia (-574.1.1 -> -68.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Apollonia [stadester-Apollonia-Crete-Greece]
+  -574.1.1 -> -68.1.1: Apollonia [Apollonia (35.33,25.07)-Greece]
 ---
 
 STATE: [1080] Aptara (-574.1.1 -> -68.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Aphidna [stadester-Aphidna-Greece]
+  -574.1.1 -> -68.1.1: Aptera [Aptera-Greece]
 ---
 
 STATE: [1081] Arkades (-574.1.1 -> -68.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Arkades [stadester-Arkades-Greece]
+  -574.1.1 -> -68.1.1: Arkades [Arkades-Greece]
 ---
 
 STATE: [1082] Aulon (-574.1.1 -> -68.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Chania [stadester-Chania-Greece]
+  -574.1.1 -> -68.1.1: Aulon [Aulon (bulgaria_greec)-Greece]
 ---
 
 STATE: [1083] Axos (-574.1.1 -> -68.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Axos [stadester-Axos-Greece]
+  -574.1.1 -> -68.1.1: Axos [Axos-Greece]
 ---
 
 STATE: [1084] Biannos (-574.1.1 -> -68.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Biannos [stadester-Biannos-Greece]
+  -574.1.1 -> -68.1.1: Biannos [Biannos-Greece]
 ---
 
 STATE: [1085] Bionnos (-574.1.1 -> -68.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Bionnos [stadester-Bionnos-Greece]
+  -574.1.1 -> -68.1.1: Bionnos [Bionnos-Greece]
 ---
 
 STATE: [1086] Chersonasos (-574.1.1 -> -68.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Chersonesos [stadester-Chersonesos-Greece]
+  -574.1.1 -> -68.1.1: Chersonesos [Chersonesus-Greece]
 ---
 
 STATE: [1087] Dragmos (-574.1.1 -> -259.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -259.1.1: Dragmos [stadester-Dragmos-Greece]
+  -574.1.1 -> -259.1.1: Dragmos [Dragmos-Greece]
 ---
 
 STATE: [1088] Eltynia (-574.1.1 -> -68.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Eltynia [stadester-Eltynia-Greece]
+  -574.1.1 -> -68.1.1: Eltynia [Eltynia-Greece]
 ---
 
 STATE: [1089] Elyros (-574.1.1 -> -68.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Elyros [stadester-Elyros-Greece]
+  -574.1.1 -> -68.1.1: Elyros [Elyros-Greece]
 ---
 
 STATE: [1090] Emporion (-574.1.1 -> -217.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -217.1.1: Empúries [stadester-Girona-Spain]
+  -574.1.1 -> -217.1.1: Emporion [Emporion-Spain]
 ---
 
 STATE: [1091] Herakleion (-574.1.1 -> -68.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Herakleion Pieria [stadester-Herakleion-Pieria-Greece]
+  -574.1.1 -> -68.1.1: Herakleion [Iraklio-Greece]
 ---
 
 STATE: [1092] Hierapytna (-574.1.1 -> -68.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Ierapetra [stadester-Ierapetra-Greece]
+  -574.1.1 -> -68.1.1: Hierapytna [Ierapetra-Greece]
 ---
 
 STATE: [1093] Hyrtakina (-574.1.1 -> -68.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Hyrtakina [stadester-Hyrtakina-Greece]
+  -574.1.1 -> -68.1.1: Hyrtakina [Hyrtakina-Greece]
 ---
 
 STATE: [1094] Istron (-574.1.1 -> -68.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Istron [stadester-Istron-Greece]
+  -574.1.1 -> -68.1.1: Istron [Istron-Greece]
 ---
 
 STATE: [1095] Itanos (-574.1.1 -> -215.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -215.1.1: Itanos [stadester-Itanos-Greece]
+  -574.1.1 -> -215.1.1: Itanos [Itanos-Greece]
 ---
 
 STATE: [1096] Keraia (-574.1.1 -> -68.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Keraia [stadester-Keraia-Greece]
+  -574.1.1 -> -68.1.1: Keraia [Keraia-Greece]
 ---
 
 STATE: [1097] Kytaion (-574.1.1 -> -68.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Kytaion [stadester-Kytaion-Greece]
+  -574.1.1 -> -68.1.1: Kytaion [Kytaion-Greece]
 ---
 
 STATE: [1098] Lappa (-574.1.1 -> -68.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Lappa [stadester-Lappa-Greece]
+  -574.1.1 -> -68.1.1: Lappa [Lappa-Greece]
 ---
 
 STATE: [1099] Lato (-574.1.1 -> -68.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Lato [stadester-Lato-Greece]
+  -574.1.1 -> -68.1.1: Lato [Lato-Greece]
 ---
 
 STATE: [1100] Lebena (-574.1.1 -> -68.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Lebena [stadester-Lebena-Greece]
+  -574.1.1 -> -68.1.1: Lebena [Leben-Greece]
 ---
 
 STATE: [1101] Lisos (-574.1.1 -> -68.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Lisos [stadester-Lisos-Greece]
+  -574.1.1 -> -68.1.1: Lisos [Lisos-Greece]
 ---
 
 STATE: [1102] Malla (-574.1.1 -> -68.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Malla (Crete) [stadester-Malla--Crete--Greece]
+  -574.1.1 -> -68.1.1: Malla (Crete) [Malla-Greece]
 ---
 
 STATE: [1103] Matala (-574.1.1 -> -68.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Matala [stadester-Matala-Greece]
+  -574.1.1 -> -68.1.1: Matala [Matalon-Greece]
 ---
 
 STATE: [1104] Milatos (-574.1.1 -> -68.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Milatos [stadester-Milatos-Greece]
+  -574.1.1 -> -68.1.1: Milatos [Milatos-Greece]
 ---
 
 STATE: [1105] Olous (-574.1.1 -> -68.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Elounda [stadester-Elounda-Greece]
+  -574.1.1 -> -68.1.1: Olous [Olous-Greece]
 ---
 
 STATE: [1106] Pantikapaion (-574.1.1 -> -437.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -437.1.1: Kerch [stadester-Kerch-Ukraine]
+  -574.1.1 -> -437.1.1: Panticapaeum [Ker`c-Ukraine]
 ---
 
 STATE: [1107] Petra (-574.1.1 -> -215.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -215.1.1: Petra [stadester-Petra-Greece]
+  -574.1.1 -> -215.1.1: Petra [Petra-Greece]
 ---
 
 STATE: [1108] Phalasarna (-574.1.1 -> -68.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Phalasarna [stadester-Phalasarna-Greece]
+  -574.1.1 -> -68.1.1: Phalasarna [Phalasarna-Greece]
 ---
 
 STATE: [1109] Polichne (-574.1.1 -> -68.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Polichne [stadester-Polichne-Greece]
+  -574.1.1 -> -68.1.1: Polichne [Polichna (35.48,23.89)-Greece]
 ---
 
 STATE: [1110] Praisos (-574.1.1 -> -215.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -215.1.1: Praisos [stadester-Praisos-Greece]
+  -574.1.1 -> -215.1.1: Praisos [Praisos-Greece]
 ---
 
 STATE: [1111] Priansos (-574.1.1 -> -68.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Priansos [stadester-Priansos-Greece]
+  -574.1.1 -> -68.1.1: Priansos [Priansos-Greece]
 ---
 
 STATE: [1112] Rhaukos (-574.1.1 -> -68.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Rhaukos [stadester-Rhaukos-Greece]
+  -574.1.1 -> -68.1.1: Rhaukos [Rhaukos-Greece]
 ---
 
 STATE: [1113] Rhithymnos (-574.1.1 -> -68.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Rethymno [stadester-Rethymno-Greece]
+  -574.1.1 -> -68.1.1: Rhithymna [Rhithymna-Greece]
 ---
 
 STATE: [1114] Rhitten (-574.1.1 -> -68.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Rhitten [stadester-Rhitten-Greece]
+  -574.1.1 -> -68.1.1: Rhitten [Rhittenia-Greece]
 ---
 
 STATE: [1115] Stalai (-574.1.1 -> -215.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -215.1.1: Stalai [stadester-Stalai-Greece]
+  -574.1.1 -> -215.1.1: Stalai [Stalai-Greece]
 ---
 
 STATE: [1116] Sybrita (-574.1.1 -> -68.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Sybrita [stadester-Thronos-Greece]
+  -574.1.1 -> -68.1.1: Sybrita [Sybrita-Greece]
 ---
 
 STATE: [1117] Tarrha (-574.1.1 -> -68.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Tarrha [stadester-Agia-Roumeli-Greece]
+  -574.1.1 -> -68.1.1: Tarrha [Tarrha-Greece]
 ---
 
 STATE: [1118] Tylisos (-574.1.1 -> -68.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -574.1.1 -> -68.1.1: Tylisos [stadester-Tylisos-Greece]
+  -574.1.1 -> -68.1.1: Tylisos [Tylisos-Greece]
 ---
 
 STATE: [1119] Ainos (-570.1.1 -> -349.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -570.1.1 -> -349.1.1: Enez [stadester-Enez-Turkey]
+  -570.1.1 -> -349.1.1: Ainos [Enez-Turkey-in-Europe]
 ---
 
 STATE: [1120] Alopekonnesos (-570.1.1 -> -559.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -570.1.1 -> -559.1.1: Alopekonnesos [stadester-Alopekonnesos-Turkey]
+  -570.1.1 -> -559.1.1: Alopekonnesos [Alopekonnesos-Turkey-in-Europe]
 ---
 
 STATE: [1121] Euhesperides (-570.1.1 -> -315.4.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -570.1.1 -> -315.4.1: Euhesperides [ghsl-Benghazi; Benghazi-Libya]
+  -570.1.1 -> -315.4.1: Euhesperides [Banghâzî-Libya]
 ---
 
 STATE: [1122] Hermonassa (-569.1.1 -> -437.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -569.1.1 -> -437.1.1: Taman [stadester-Taman-Indonesia]
+  -569.1.1 -> -437.1.1: Hermonassa [Taman-Russia]
 ---
 
 STATE: [1123] Kepoi (-569.1.1 -> -437.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -569.1.1 -> -437.1.1: Kepoi [stadester-Kepoi-Russia]
+  -569.1.1 -> -437.1.1: Kepoi [Kepoi-Russia]
 ---
 
 STATE: [1124] Naukratis (-569.1.1 -> -331.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -569.1.1 -> -331.1.1: Naukratis [stadester-Kom Gieif-Egypt]
+  -569.1.1 -> -331.1.1: Naukratis [Naucratis-Egypt]
 ---
 
 STATE: [1125] Alalie (-565.1.1 -> -534.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -565.1.1 -> -534.1.1: Aleria [stadester-Aleria-France]
+  -565.1.1 -> -534.1.1: Aleria [Alalie-France]
 ---
 
 STATE: [1126] Amisos (-559.1.1 -> -549.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -559.1.1 -> -549.1.1: Amphikleia [stadester-Amphikleia-Greece]
+  -559.1.1 -> -549.1.1: Amisos [Samsun-Turkey]
 ---
 
 STATE: [1127] Barke (-559.1.1 -> -523.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -559.1.1 -> -523.1.1: Barce [stadester-Barce-Libya]
+  -559.1.1 -> -523.1.1: Barce [Al Marj-Libya]
 ---
 
 STATE: [1128] Myrmekeion (-559.1.1 -> -437.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -559.1.1 -> -437.1.1: Myrmekion [stadester-Kerch-Ukraine]
+  -559.1.1 -> -437.1.1: Myrmekion [Myrmekion-Ukraine]
 ---
 
 STATE: [1129] Nymphaion (-559.1.1 -> -399.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -559.1.1 -> -399.1.1: Nymphaion [stadester-Kerch-Ukraine]
+  -559.1.1 -> -399.1.1: Nymphaion [Nymphaeum-Ukraine]
 ---
 
 STATE: [1130] Tyritake (-559.1.1 -> -437.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -559.1.1 -> -437.1.1: Tyritake [stadester-Kerch-Ukraine]
+  -559.1.1 -> -437.1.1: Tyritake [Tyritake-Ukraine]
 ---
 
 STATE: [1131] Morgantina (-550.1.1 -> -395.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -550.1.1 -> -395.1.1: Morgantina [stadester-Aidone-Italy]
+  -550.1.1 -> -395.1.1: Morgantina [Morgantina, House of Ganymede-Italy]
 ---
 
 STATE: [1132] Terina (-550.1.1 -> -354.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -550.1.1 -> -354.1.1: Terina [stadester-Terina-Italy]
+  -550.1.1 -> -354.1.1: Terina [Lamezia-Italy]
 ---
 
 STATE: [1133] Achaemenid Empire (-549.1.1 -> -330.8.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -549.1.1 -> -330.8.1: Persepolis [stadester-Persepolis-Iran]
+  -549.1.1 -> -521.1.1: Pasargadae [Pasargad-Iran]
+  -521.1.1 -> -518.1.1: Susa [Shûsh-Iran]
+  -518.1.1 -> -330.8.1: Persepolis [Persepolis-Iran]
 ---
 
 STATE: [1134] Boeotian League (-549.1.1 -> -170.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -550.1.1 -> -146.1.1: Thebes [stadester-Thiva-Greece]
+  -549.1.1 -> -170.1.1: Thebes [Thebes-Greece]
 ---
 
 STATE: [1135] El Mirador (-549.1.1 -> 901.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -549.1.1 -> 901.1.1: El Mirador [stadester-El-Mirador-Guatemala]
+  -549.1.1 -> 901.1.1: El Mirador [El Mirador (ca_guatemala)-Guatemala]
 ---
 
 STATE: [1136] Herakleia Minoa (-549.1.1 -> -500.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -549.1.1 -> -500.1.1: Heraclea Minoa [stadester-Heraclea-Minoa-Italy]
+  -549.1.1 -> -500.1.1: Heraclea Minoa [Heraclea Minoa-Italy]
 ---
 
 STATE: [1137] Kebren (-549.1.1 -> -386.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -549.1.1 -> -386.1.1: Kebren [stadester-Kebren-Turkey]
+  -549.1.1 -> -386.1.1: Kebren [Kebren-Turkey]
 ---
 
 STATE: [1138] Labrys (-549.1.1 -> -309.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -549.1.1 -> -309.1.1: Labrys [stadester-Labrys-Russia]
+  -549.1.1 -> -309.1.1: Labrys [Labrys-Russia]
 ---
 
 STATE: [1139] Medma (-549.1.1 -> -271.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -549.1.1 -> -271.1.1: Medma [stadester-Medma-Italy]
+  -549.1.1 -> -271.1.1: Medma [Rosarno-Italy]
 ---
 
 STATE: [1140] Shakya Republic (-549.1.1 -> -499.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -549.1.1 -> -499.1.1: Tilaurakot [stadester-Tilaurakot-Nepal]
+  -549.1.1 -> -499.1.1: Tilaurakot [Tilaurakot-Nepal]
 ---
 
 STATE: [1141] Vaiśālī (-549.1.1 -> -491.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -549.1.1 -> -491.1.1: Vaishali [stadester-Vaishali-India]
+  -549.1.1 -> -491.1.1: Vaishali [Vaishali-India]
 ---
 
 STATE: [1142] Haryanka Dynasty (-542.1.1 -> -412.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -542.1.1 -> -490.1.1: Rajgir [ghsl-Rajgir-India]
-  -490.1.1 -> -412.1.1: Patna [stadester-Patna-India]
+  -542.1.1 -> -460.1.1: Rajgir [Rajgir-India]
+  -460.1.1 -> -412.1.1: Patna [Patna-India]
 ---
 
 STATE: [1143] Kingdom of Tambapanni (-542.1.1 -> -504.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -542.1.1 -> -504.1.1: Tambapanni [stadester-Tambapanni-Sri Lanka]
+  -542.1.1 -> -504.1.1: Tambapanni [Mannar-Sri Lanka]
 ---
 
 STATE: [1144] Rajarata Kingdom (-542.1.1 -> -136.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -542.1.1 -> -136.1.1: Anuradhapura [stadester-Anuradhapura-Sri Lanka]
+  -542.1.1 -> -136.1.1: Anuradhapura [Anuradhapura-Sri Lanka_2]
 ---
 
 STATE: [1145] Bisanthe (-540.1.1 -> -399.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -540.1.1 -> -399.1.1: Teramo [stadester-Teramo-Italy]
+  -540.1.1 -> -399.1.1: Bisanthe [Tekirdag-Turkey]
 ---
 
 STATE: [1146] Dioskouris (-540.1.1 -> -485.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -540.1.1 -> -485.1.1: Székesfehérvár [stadester-Székesfehérvár-Hungary]
+  -540.1.1 -> -485.1.1: Dioscurias [Suchumi-Georgia]
 ---
 
 STATE: [1147] Gyenos (-540.1.1 -> -485.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -540.1.1 -> -485.1.1: Gyenos [stadester-Gyenos-Georgia]
+  -540.1.1 -> -485.1.1: Gyenos [Oc'amc'ire-Georgia]
 ---
 
 STATE: [1148] Kimmerikon (-540.1.1 -> -443.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -540.1.1 -> -443.1.1: Kimmerikon [stadester-Kimmerikon-Ukraine]
+  -540.1.1 -> -443.1.1: Kimmerikon [Kimmerikon-Ukraine]
 ---
 
 STATE: [1149] Phanagoria (-539.1.1 -> -437.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -539.1.1 -> -437.1.1: Sennoy [stadester-Sennoy-Russia]
+  -539.1.1 -> -437.1.1: Phanagoria [Phanagoria-Russia]
 ---
 
 STATE: [1150] Dikaia (-530.1.1 -> -349.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -530.1.1 -> -349.1.1: Dikaia [stadester-Dikaia-Greece]
+  -530.1.1 -> -349.1.1: Dikaia [Dikaia (byzantine_slav)-Greece]
 ---
 
 STATE: [1151] Galepsos (-530.1.1 -> -477.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -530.1.1 -> -477.1.1: Galepsos Chalkidike [stadester-Galepsos-Chalkidike-Greece]
+  -530.1.1 -> -477.1.1: Galepsos Chalkidike [Níkiti-Greece]
 ---
 
 STATE: [1152] Gorgippia (-530.1.1 -> -309.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -530.1.1 -> -309.1.1: Gorgippia [stadester-Anapa-Russia]
+  -530.1.1 -> -309.1.1: Gorgippia [Anapa-Russia]
 ---
 
 STATE: [1153] Lamponeia (-530.1.1 -> -386.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -530.1.1 -> -386.1.1: Lamponeia [stadester-Lamponeia-Turkey]
+  -530.1.1 -> -386.1.1: Lamponeia [Lamponia (Troad-Turkey]
 ---
 
 STATE: [1154] Neandreia (-530.1.1 -> -386.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -530.1.1 -> -386.1.1: Neandreia [stadester-Ezine-Turkey]
+  -530.1.1 -> -386.1.1: Neandreia [Neandreia-Turkey]
 ---
 
 STATE: [1155] Phagres (-530.1.1 -> -355.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -530.1.1 -> -355.1.1: Orfanion [stadester-Orfanion-Greece]
+  -530.1.1 -> -355.1.1: Phagres [Phagres-Greece]
 ---
 
 STATE: [1156] Phleious (-530.1.1 -> -228.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -530.1.1 -> -228.1.1: Nemea [stadester-Nemea-Greece]
+  -530.1.1 -> -228.1.1: Phleious [Phleious-Greece]
 ---
 
 STATE: [1157] Pistyros (-530.1.1 -> -355.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -530.1.1 -> -355.1.1: Pontolivado [stadester-Pontolivado-Greece]
+  -530.1.1 -> -355.1.1: Pistyros [Pistyros-Greece]
 ---
 
 STATE: [1158] Rhoiteion (-530.1.1 -> -386.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -530.1.1 -> -386.1.1: Rhoiteion [stadester-Rhoiteion-Turkey]
+  -530.1.1 -> -386.1.1: Rhoiteion [Rhoiteion-Turkey-in-Europe]
 ---
 
 STATE: [1159] Chersonesos (-527.1.1 -> -49.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -527.1.1 -> -49.1.1: Chersonesus [stadester-Cherson-Ukraine]
+  -527.1.1 -> -49.1.1: Chersonesus [Sevastopil'-Ukraine]
 ---
 
 STATE: [1160] Spina (-524.1.1 -> -259.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -524.1.1 -> -259.1.1: Spina [stadester-Comacchio-Italy]
+  -524.1.1 -> -259.1.1: Spina [Comacchio-Italy]
 ---
 
 STATE: [1161] Traïlos (-524.1.1 -> -356.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -524.1.1 -> -356.1.1: Traïlos [stadester-Trailos-Greece]
+  -524.1.1 -> -356.1.1: Traïlos [Traїlos-Greece]
 ---
 
 STATE: [1162] Kalaureia (-519.1.1 -> -128.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -519.1.1 -> -128.1.1: Kalaureia [stadester-Kalaureia-Greece]
+  -519.1.1 -> -128.1.1: Kalaureia [Kalaureia-Greece]
 ---
 
 STATE: [1163] Kingdom of Macedonia (-510.1.1 -> -478.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -510.1.1 -> -478.1.1: Pella (Macedon) [stadester-Pella--Macedon--Greece]
+  -510.1.1 -> -478.1.1: Aigai [Vergína-Greece]
 ---
 
 STATE: [1164] Laus (-509.1.1 -> -389.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -509.1.1 -> -389.1.1: Laus [stadester-Laus-Italy]
+  -509.1.1 -> -389.1.1: Laus [Copia-Italy]
 ---
 
 STATE: [1165] Roman Republic (-508.1.1 -> -27.1.16) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -509.1.1 -> -27.1.16: Rome [stadester-Roma-Italy]
+  -509.1.1 -> -27.1.16: Rome [Roma-Italy]
 ---
 
 STATE: [1166] Kingdom of Upatissa Nuwara (-504.1.1 -> -376.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -504.1.1 -> -376.1.1: Upatissa Nuwara [stadester-Upatissa-Nuwara-Sri Lanka]
+  -504.1.1 -> -376.1.1: Upatissa Nuwara [Mangalagama-Sri Lanka]
 ---
 
 STATE: [1167] Principality of Maya Rata (-503.1.1 -> -136.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -503.1.1 -> -136.1.1: Kelaniya [stadester-Kelaniya-Sri Lanka]
+  -503.1.1 -> -136.1.1: Kelaniya [Kelaniya-Sri Lanka]
 ---
 
 STATE: [1168] Aineia (-500.1.1 -> -477.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -477.1.1: Nea Michaniona [stadester-Nea-Michaniona-Greece]
+  -500.1.1 -> -477.1.1: Aineia [Néa Michanióna-Greece]
 ---
 
 STATE: [1169] Hyele (-500.1.1 -> -272.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -272.1.1: Elea [stadester-Elea-Greece]
+  -500.1.1 -> -272.1.1: Elea [Elea-Italy]
 ---
 
 STATE: [1170] Kalydon (-500.1.1 -> -366.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -366.1.1: Kalydon [stadester-Kalydon-Greece]
+  -500.1.1 -> -366.1.1: Kalydon [Calydon-Greece]
 ---
 
 STATE: [1171] Karkinitis (-500.1.1 -> 37.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> 37.1.1: Karkinitis [stadester-Karkinitis-Ukraine]
+  -500.1.1 -> 37.1.1: Karkinitis [Jevpatorija-Ukraine]
 ---
 
 STATE: [1172] Kinyps (-500.1.1 -> -315.4.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -315.4.1: Kinyps [stadester-Kinyps-Libya]
+  -500.1.1 -> -315.4.1: Kinyps [Kinyps (Libya-Libya]
 ---
 
 STATE: [1173] Kydonia (-500.1.1 -> -68.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -68.1.1: Cydonia [stadester-Cydonia-Greece]
+  -500.1.1 -> -68.1.1: Cydonia [Kydonia-Greece]
 ---
 
 STATE: [1174] Mesambria (-500.1.1 -> -70.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -70.1.1: Mesembria [stadester-Mesembria-Bulgaria]
+  -500.1.1 -> -70.1.1: Mesembria [Nesebar-Bulgaria]
 ---
 
 STATE: [1175] Nikonion (-500.1.1 -> -249.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -249.1.1: Nikonion [stadester-Roksolany-Ukraine]
+  -500.1.1 -> -249.1.1: Nikonion [Nikonion-Ukraine]
 ---
 
 STATE: [1176] Phasis (-500.1.1 -> -485.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -485.1.1: Poti [stadester-Poti-Georgia]
+  -500.1.1 -> -485.1.1: Phasis [P'ot'i-Georgia]
 ---
 
 STATE: [1177] Stagiros (-500.1.1 -> -477.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -477.1.1: Stagira [stadester-Olympiada-Greece]
+  -500.1.1 -> -477.1.1: Stagira [Stagiros-Greece]
 ---
 
 STATE: [1178] Temesa (-500.1.1 -> -299.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -500.1.1 -> -299.1.1: Temesa [stadester-Nocera-Terinese-Italy]
+  -500.1.1 -> -299.1.1: Temesa [Temesa-Italy]
 ---
 
 STATE: [1179] Anthele (-499.1.1 -> -234.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -234.1.1: Anthela [stadester-Anthela-Greece]
+  -499.1.1 -> -234.1.1: Anthela [Anthela-Greece]
 ---
 
 STATE: [1180] Antikyre (-499.1.1 -> -234.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -234.1.1: Antiparos [stadester-Antiparos-Greece]
+  -499.1.1 -> -234.1.1: Antikyra [Antikyra-Greece_2]
 ---
 
 STATE: [1181] Apollonia (-499.1.1 -> -355.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -355.1.1: Apollonia Pontica [stadester-Sozopol-Bulgaria]
+  -499.1.1 -> -355.1.1: Apollonia Pontica [Apollonia (bulgaria_greec)-Greece]
 ---
 
 STATE: [1182] Arethousa (-499.1.1 -> -399.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -399.1.1: Arad [stadester-Arad-Romania]
+  -499.1.1 -> -399.1.1: Arethousa [Arethousa-Greece]
 ---
 
 STATE: [1183] Bergepolis (-499.1.1 -> -349.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -349.1.1: Bergepolis [stadester-Bergepolis-Greece]
+  -499.1.1 -> -349.1.1: Bergepolis [Bergepolis-Greece]
 ---
 
 STATE: [1184] Bormiskos (-499.1.1 -> -399.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -399.1.1: Bormiskos [stadester-Bormiskos-Greece]
+  -499.1.1 -> -399.1.1: Bormiskos [Bormiskos-Greece]
 ---
 
 STATE: [1185] Chalestre (-499.1.1 -> -399.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -399.1.1: Chalestre [stadester-Chalestre-Greece]
+  -499.1.1 -> -399.1.1: Chalestre [Chalastras-Greece]
 ---
 
 STATE: [1186] Dikaia (-499.1.1 -> -477.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -477.1.1: Dikaia [stadester-Dikaia-Greece]
+  -499.1.1 -> -477.1.1: Dikaia [Dikaia-Greece]
 ---
 
 STATE: [1187] Drys (-499.1.1 -> -349.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -349.1.1: Drys [stadester-Drys-Greece]
+  -499.1.1 -> -349.1.1: Drys [Drys-Greece]
 ---
 
 STATE: [1188] Echinos (-499.1.1 -> -234.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -234.1.1: Echinos [stadester-Echinos-Greece]
+  -499.1.1 -> -234.1.1: Echinos [Echinos-Greece]
 ---
 
 STATE: [1189] Gigonos (-499.1.1 -> -477.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -477.1.1: Gigonos [stadester-Gigonos-Greece]
+  -499.1.1 -> -477.1.1: Gigonos [Gigonos-Greece]
 ---
 
 STATE: [1190] Herakleia (-499.1.1 -> -399.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -399.1.1: Serres [stadester-Serres-Greece]
+  -499.1.1 -> -399.1.1: Herakleia [Herakleia (achaea_macedon)-Greece]
 ---
 
 STATE: [1191] Herakleia/Trachis (-499.1.1 -> -234.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -234.1.1: Trachis [stadester-Trachis-Greece]
+  -499.1.1 -> -234.1.1: Trachis [Trachis-Greece]
 ---
 
 STATE: [1192] Kingdom of Kalinga (-499.1.1 -> 1375.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> 1375.1.1: Bhubaneswar [stadester-Bhubaneshwar-India]
+  -499.1.1 -> -200.1.1: Tosali [Tosali-India]
+  -200.1.1 -> 1135.1.1: Kalinganagara [Tosali-India]
+  1135.1.1 -> 1375.1.1: Cuttack [Cuttack-India]
 ---
 
 STATE: [1193] Kingdom of Zhangzhung (-499.1.1 -> 626.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> 626.1.1: Khyunglung [stadester-Khyunglung-China]
+  -499.1.1 -> 626.1.1: Khyunglung [Khyung lung dgon_Tibet-China]
 ---
 
 STATE: [1194] Kypsela (-499.1.1 -> -349.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -349.1.1: Cypsela [stadester-Cypsela-Turkey]
+  -499.1.1 -> -349.1.1: Cypsela [Kypsela-Turkey-in-Europe]
 ---
 
 STATE: [1195] Lamia (-499.1.1 -> -234.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -234.1.1: Lamia [stadester-Lamia-Greece]
+  -499.1.1 -> -234.1.1: Lamia [Lámia-Greece]
 ---
 
 STATE: [1196] Lete (-499.1.1 -> -399.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -399.1.1: Lete [stadester-Lete-Greece]
+  -499.1.1 -> -399.1.1: Lete [Lete-Greece]
 ---
 
 STATE: [1197] Mesambria (-499.1.1 -> -349.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -349.1.1: Mesembria (Thrace) [stadester-Mesembria--Thrace--Greece]
+  -499.1.1 -> -349.1.1: Mesembria (Thrace) [Mesambria-Greece]
 ---
 
 STATE: [1198] Monyul Kingdom (-499.1.1 -> 619.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> 619.1.1: Tawang [stadester-Tawang-India]
+  -499.1.1 -> 619.1.1: Tawang [Tawang Town-India]
 ---
 
 STATE: [1199] Sale (-499.1.1 -> -349.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -349.1.1: Alexandroupoli [stadester-Alexandroupoli-Greece]
+  -499.1.1 -> -349.1.1: Sale [Sale-Greece]
 ---
 
 STATE: [1200] Sindos (-499.1.1 -> -399.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -399.1.1: Sindos [stadester-Sindos-Greece]
+  -499.1.1 -> -399.1.1: Sindos [Síndos-Greece]
 ---
 
 STATE: [1201] Skithai (-499.1.1 -> -477.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -477.1.1: Skithai [stadester-Skithai-Greece]
+  -499.1.1 -> -477.1.1: Skithai [Skithai-Greece]
 ---
 
 STATE: [1202] Văn Lang (-499.1.1 -> -257.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -257.1.1: Phong Chau [stadester-Viet-Tri-Vietnam]
+  -499.1.1 -> -257.1.1: Phong Chau [Phong Chau-Vietnam]
 ---
 
 STATE: [1203] Virata Kingdom (-499.1.1 -> -344.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -344.1.1: Bairat [stadester-Viratnagar-India]
+  -499.1.1 -> -344.1.1: Bairat [Viratnagar-India]
 ---
 
 STATE: [1204] Wa States (-499.1.1 -> 1558.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> 1558.1.1: Pangkham [stadester-Pangkham-Myanmar]
+  -499.1.1 -> 1558.1.1: Pangkham [Pangkham-Myanmar]
 ---
 
 STATE: [1205] Zapotec Civilization (-499.1.1 -> 1522.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> 1522.1.1: Monte Albán [stadester-Oaxaca-de-Juarez-Mexico]
+  -499.1.1 -> 1522.1.1: Monte Albán [Oaxaca de Juárez-Mexico]
 ---
 
 STATE: [1206] Zone (-499.1.1 -> -349.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -349.1.1: Zone [stadester-Alexandroupoli-Greece]
+  -499.1.1 -> -349.1.1: Zone [Zone-Greece]
 ---
 
 STATE: [1207] Rebel Poleis (-498.1.1 -> -492.1.1) [fill: #AD2845]
@@ -3333,593 +3337,601 @@ REASON: Maritime alliance of revolting Ionian and Carian Greek poleis during the
 STATE: [1208] Myrkinos (-496.1.1 -> -355.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -496.1.1 -> -355.1.1: Myrkinos [stadester-Myrkinos-Greece]
+  -496.1.1 -> -355.1.1: Myrkinos [Myrkinos-Greece]
 ---
 
 STATE: [1209] Eion (-480.1.1 -> -400.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -480.1.1 -> -400.1.1: Eion [stadester-Eion-Greece]
+  -480.1.1 -> -400.1.1: Eion [Eion-Greece]
 ---
 
 STATE: [1210] Kytaia (-480.1.1 -> -437.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -480.1.1 -> -437.1.1: Kytaia [stadester-Kytaia-Georgia]
+  -480.1.1 -> -437.1.1: Kytaia [Kytaia-Ukraine]
 ---
 
 STATE: [1211] Nikaia (-478.1.1 -> -445.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -478.1.1 -> -445.1.1: Nikaia [stadester-Nikaia-Greece]
+  -478.1.1 -> -445.1.1: Nikaia [Nikaia-Greece]
 ---
 
 STATE: [1212] Odrysian Kingdom (-478.1.1 -> -19.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -478.1.1 -> -19.1.1: Seuthopolis [stadester-Kazanlak-Bulgaria]
+  -478.1.1 -> -325.1.1: Odrysia [Plovdiv-Bulgaria]
+  -325.1.1 -> -19.1.1: Seuthopolis [Kazanlâk-Bulgaria]
 ---
 
 STATE: [1213] Athenian Empire (-477.1.1 -> -403.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -477.1.1 -> -403.1.1: Athens [stadester-Athínai-Greece]
+  -477.1.1 -> -403.1.1: Athens [Gazi-Greece]
 ---
 
 STATE: [1214] Aitna (-474.1.1 -> -460.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -474.1.1 -> -460.1.1: Paternò [stadester-Paternò-Italy]
+  -474.1.1 -> -460.1.1: Aitna [Messina-Italy]
 ---
 
 STATE: [1215] Pyxous (-469.1.1 -> -193.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -469.1.1 -> -193.1.1: Policastro [stadester-Policastro-Bussentino-Italy]
+  -469.1.1 -> -193.1.1: Pyxous [Buxentum-Italy]
 ---
 
 STATE: [1216] Confederation of the Sicels (-459.1.1 -> -449.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -459.1.1 -> -449.1.1: Palike [stadester-Enna-Italy]
+  -459.1.1 -> -449.1.1: Palike [Palike-Italy]
 ---
 
 STATE: [1217] Naupaktos (-454.1.1 -> -299.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -454.1.1 -> -299.1.1: Naupaktos [stadester-Nafpaktos-Greece]
+  -454.1.1 -> -299.1.1: Naupaktos [Náfpaktos-Greece]
 ---
 
 STATE: [1218] Oiniadai (-454.1.1 -> -322.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -454.1.1 -> -322.1.1: Oiniadai [stadester-Katochi-Greece]
+  -454.1.1 -> -322.1.1: Oiniadai [Oeniadae-Greece]
 ---
 
 STATE: [1219] State of Han (-452.1.1 -> -229.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -452.1.1 -> -229.1.1: Xinzheng [ghsl-Xinzheng-China]
+  -452.1.1 -> -403.1.1: Pingyang [Guwei-China]
+  -403.1.1 -> -375.1.1: Yangzhai [Yuzhou-China]
+  -375.1.1 -> -229.1.1: Xinzheng [Xinzheng-China]
 ---
 
 STATE: [1220] State of Wei (-452.1.1 -> -224.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -452.1.1 -> -224.1.1: Daliang [stadester-Kaifeng-China]
+  -452.1.1 -> -364.1.1: Anyi [Yuncheng-China]
+  -364.1.1 -> -224.1.1: Daliang [Kaifeng-China]
 ---
 
 STATE: [1221] State of Zhao (-452.1.1 -> -228.11.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -452.1.1 -> -228.11.1: Handan [stadester-Handan-China]
+  -452.1.1 -> -425.1.1: Jinyang [Taiyuan-China]
+  -425.1.1 -> -386.1.1: Zhongmou [Zhongmou-China]
+  -386.1.1 -> -228.11.1: Handan [Handan-China]
 ---
 
 STATE: [1222] Agrinion (-450.1.1 -> -366.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -366.1.1: Agrinio [stadester-Agrinio-Greece]
+  -450.1.1 -> -366.1.1: Agrinion [Agrinio-Greece]
 ---
 
 STATE: [1223] Agyrion (-450.1.1 -> -338.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -338.1.1: Agira [stadester-Agira-Italy]
+  -450.1.1 -> -338.1.1: Agyrion [Agyrium-Italy]
 ---
 
 STATE: [1224] Bizone (-450.1.1 -> 1.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> 1.1.1: Kavarna [stadester-Kavarna-Bulgaria]
+  -450.1.1 -> 1.1.1: Bizone [Kavarna-Bulgaria]
 ---
 
 STATE: [1225] Chalkis (-450.1.1 -> -366.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -366.1.1: Chalkis Aitolia [stadester-Chalkis-Aitolia-Greece]
+  -450.1.1 -> -366.1.1: Chalkis Aitolia [Chalkis-Greece_2]
 ---
 
 STATE: [1226] Derion (-450.1.1 -> -399.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -399.1.1: Derion [stadester-Derion-Greece]
+  -450.1.1 -> -399.1.1: Derion [Derion-Greece]
 ---
 
 STATE: [1227] Echinos (-450.1.1 -> -399.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -399.1.1: Echinos [stadester-Echinos-Greece]
+  -450.1.1 -> -399.1.1: Echinos [Echinos (achaea_macedon)-Greece]
 ---
 
 STATE: [1228] Euripos (-450.1.1 -> -399.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -399.1.1: Euripos [stadester-Amfissa-Greece]
+  -450.1.1 -> -399.1.1: Euripos [Euripos-Greece]
 ---
 
 STATE: [1229] Halikyrna (-450.1.1 -> -366.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -366.1.1: Halikyrna [stadester-Halikyrna-Greece]
+  -450.1.1 -> -366.1.1: Halikyrna [Halikyrna-Greece]
 ---
 
 STATE: [1230] Henna (-450.1.1 -> -395.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -395.1.1: Enna [stadester-Enna-Italy]
+  -450.1.1 -> -395.1.1: Enna [Enna-Italy]
 ---
 
 STATE: [1231] Kallion (-450.1.1 -> -366.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -366.1.1: Kallion [stadester-Kallion-Greece]
+  -450.1.1 -> -366.1.1: Kallion [Kallion-Greece]
 ---
 
 STATE: [1232] Limnaia (-450.1.1 -> -399.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -399.1.1: Limnaia [stadester-Limnaia-Greece]
+  -450.1.1 -> -399.1.1: Limnaia [Limnaia-Greece]
 ---
 
 STATE: [1233] Makynea (-450.1.1 -> -366.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -366.1.1: Makynea [stadester-Makynea-Greece]
+  -450.1.1 -> -366.1.1: Makynea [Torybea-Greece]
 ---
 
 STATE: [1234] Medion (-450.1.1 -> -399.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -399.1.1: Medeon [stadester-Medeon-Greece]
+  -450.1.1 -> -399.1.1: Medeon [Medion-Greece]
 ---
 
 STATE: [1235] Orneai (-450.1.1 -> -414.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -414.1.1: Lyrkeia [stadester-Lyrkeia-Greece]
+  -450.1.1 -> -414.1.1: Lyrkeia [Lyrkeía-Greece]
 ---
 
 STATE: [1236] Paleis (-450.1.1 -> -399.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -399.1.1: Lixouri [stadester-Lixouri-Greece]
+  -450.1.1 -> -399.1.1: Pale [Lixoúri-Greece]
 ---
 
 STATE: [1237] Phara (-450.1.1 -> -399.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -399.1.1: Phara [stadester-Phara-Greece]
+  -450.1.1 -> -399.1.1: Phara [Phara-Greece]
 ---
 
 STATE: [1238] Rhode (-450.1.1 -> -250.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -250.1.1: Roses [stadester-Roses-Spain]
+  -450.1.1 -> -250.1.1: Rhode [Rhode-Spain]
 ---
 
 STATE: [1239] Thyrreion (-450.1.1 -> -399.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -399.1.1: Thyrreion [stadester-Thyrreio-Greece]
+  -450.1.1 -> -399.1.1: Thyrreion [Thyrreion-Greece]
 ---
 
 STATE: [1240] Torybeia (-450.1.1 -> -399.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -450.1.1 -> -399.1.1: Torybeia [stadester-Torybeia-Greece]
+  -450.1.1 -> -399.1.1: Torybeia [Torybeia-Greece]
 ---
 
 STATE: [1241] Kambojas (-449.1.1 -> -329.6.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -449.1.1 -> -329.6.1: Rajouri [ghsl-Rajouri-India]
+  -449.1.1 -> -329.6.1: Kapisa [Bagram-Afghanistan]
 ---
 
 STATE: [1242] Saguntum (-449.1.1 -> -218.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -449.1.1 -> -218.1.1: Sagunto [stadester-Sagunto-Spain]
+  -449.1.1 -> -218.1.1: Saguntum [Sagunt-Spain]
 ---
 
 STATE: [1243] Kingdom of Paeonia (-448.1.1 -> -357.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -448.1.1 -> -357.1.1: Veles [stadester-Veles-North Macedonia]
+  -448.1.1 -> -357.1.1: Bylazora [Bylazora-North Macedonia]
 ---
 
 STATE: [1244] Thourioi (-442.1.1 -> -281.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -442.1.1 -> -281.1.1: Thurii [stadester-Corigliano-Rossano-Italy]
+  -442.1.1 -> -281.1.1: Thurii [Copia-Italy]
 ---
 
 STATE: [1245] Argos (-439.1.1 -> -399.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -439.1.1 -> -399.1.1: Argos Amphilochicum [stadester-Amfilochia-Greece]
+  -439.1.1 -> -399.1.1: Argos Amphilochicum [Olpai-Greece]
 ---
 
 STATE: [1246] Bosporan Kingdom (-437.1.1 -> -7.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -438.1.1 -> -107.1.1: Panticapaeum [ghsl-Kerch-Ukraine]
+  -438.1.1 -> -107.1.1: Panticapaeum [Ker`c-Ukraine]
+  -63.1.1 -> -7.1.1: Panticapaeum [Ker`c-Ukraine]
 ---
 
 STATE: [1247] Amphipolis (-436.1.1 -> -356.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -436.1.1 -> -356.1.1: Amphipolis [stadester-Amphipolis-Greece]
+  -436.1.1 -> -356.1.1: Amphipolis [Amphipolis-Greece]
 ---
 
 STATE: [1248] Herakleia (-433.1.1 -> -279.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -433.1.1 -> -279.1.1: Policoro [stadester-Policoro-Italy]
+  -433.1.1 -> -279.1.1: Heraclea Lucania [Nova Siri-Italy]
 ---
 
 STATE: [1249] Chalcidian League (-432.6.1 -> -348.11.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -432.6.1 -> -348.11.1: Olynthus [stadester-Olynthos-Greece]
+  -432.6.1 -> -348.11.1: Olynthus [Ólynthos-Greece]
 ---
 
 STATE: [1250] Apollonia (-431.1.1 -> -399.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -431.1.1 -> -399.1.1: Aornos [stadester-Aornos-Pakistan]
+  -431.1.1 -> -399.1.1: Apollonia (Chalcidice) [Néa Apollonía-Greece]
 ---
 
 STATE: [1251] Astakos (-430.1.1 -> -399.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -430.1.1 -> -399.1.1: Astakos [stadester-Astakos-Greece]
+  -430.1.1 -> -399.1.1: Astakos [Astakós-Greece]
 ---
 
 STATE: [1252] Dionysopolis (-430.1.1 -> -72.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -430.1.1 -> -72.1.1: Balchik [stadester-Balchik-Bulgaria]
+  -430.1.1 -> -72.1.1: Dionysopolis [Bal`'cik-Bulgaria]
 ---
 
 STATE: [1253] Kleonai (-430.1.1 -> -234.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -430.1.1 -> -234.1.1: Kleonai (Argolis) [stadester-Kleonai--Argolis--Greece]
+  -430.1.1 -> -234.1.1: Kleonai (Argolis) [Kleonai-Greece]
 ---
 
 STATE: [1254] Kranioi (-430.1.1 -> -188.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -430.1.1 -> -188.1.1: Argostoli [stadester-Argostoli-Greece]
+  -430.1.1 -> -188.1.1: Kranioi [Kranioi-Greece]
 ---
 
 STATE: [1255] Palairos (-430.1.1 -> -399.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -430.1.1 -> -399.1.1: Palairos [stadester-Palairos-Greece]
+  -430.1.1 -> -399.1.1: Palairos [Pálairos-Greece]
 ---
 
 STATE: [1256] Same (-430.1.1 -> -188.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -430.1.1 -> -188.1.1: Sami [stadester-Sami-Greece]
+  -430.1.1 -> -188.1.1: Same [Same-Greece]
 ---
 
 STATE: [1257] Koronta (-428.1.1 -> -399.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -428.1.1 -> -399.1.1: Koronta [stadester-Koronta-Greece]
+  -428.1.1 -> -399.1.1: Koronta [Koronta-Greece]
 ---
 
 STATE: [1258] Aigition (-425.1.1 -> -366.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -425.1.1 -> -366.1.1: Aigition [stadester-Aigition-Greece]
+  -425.1.1 -> -366.1.1: Aigition [Aigition-Greece]
 ---
 
 STATE: [1259] Acarnanian League (-424.1.1 -> -196.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -424.1.1 -> -196.1.1: Stratos [stadester-Stratos-Greece]
+  -424.1.1 -> -196.1.1: Stratos [Stratos-Greece]
 ---
 
 STATE: [1260] Pistiros (-424.1.1 -> -359.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -424.1.1 -> -359.1.1: Vetren [stadester-Vetren-Bulgaria]
+  -424.1.1 -> -359.1.1: Pistiros [Pistiros-Bulgaria]
 ---
 
 STATE: [1261] Shishunaga Dynasty (-412.1.1 -> -344.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -412.1.1 -> -344.1.1: Rajagriha [stadester-Rajgir-India]
+  -412.1.1 -> -395.1.1: Rajagriha [Rajgir-India]
+  -395.1.1 -> -344.1.1: Pataliputra [Patna-India]
 ---
 
 STATE: [1262] Rhodes (-407.1.1 -> -163.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -407.1.1 -> -163.1.1: Rhodes [stadester-Ródos-Greece]
+  -407.1.1 -> -163.1.1: Rhodes [Ródos-Greece]
 ---
 
 STATE: [1263] Artake (-403.1.1 -> -386.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -403.1.1 -> -386.1.1: Erdek [stadester-Erdek-Turkey]
+  -403.1.1 -> -386.1.1: Artake [Erdek-Turkey]
 ---
 
 STATE: [1264] Berga (-403.1.1 -> -355.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -403.1.1 -> -355.1.1: Berga [stadester-Berga-Spain]
+  -403.1.1 -> -355.1.1: Berga [Berga-Greece]
 ---
 
 STATE: [1265] Alaisa (-402.1.1 -> -262.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -402.1.1 -> -262.1.1: Tusa [stadester-Tusa-Italy]
+  -402.1.1 -> -262.1.1: Halaesa [Tusa-Italy]
 ---
 
 STATE: [1266] Alyzeia (-400.1.1 -> -399.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -399.1.1: Alyzia [stadester-Alyzia-Greece]
+  -400.1.1 -> -399.1.1: Alyzia [Alyz(e)ia-Greece]
 ---
 
 STATE: [1267] Batiai (-400.1.1 -> -369.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Batiai [stadester-Batiai-Greece]
+  -400.1.1 -> -369.1.1: Batiai [Batiai-Greece]
 ---
 
 STATE: [1268] Boucheta (-400.1.1 -> -369.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Boucheta [stadester-Boucheta-Greece]
+  -400.1.1 -> -369.1.1: Boucheta [Boucheta-Greece]
 ---
 
 STATE: [1269] Dodona (-400.1.1 -> -369.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Dodona [stadester-Dodona-Greece]
+  -400.1.1 -> -369.1.1: Dodona [Dodona-Greece]
 ---
 
 STATE: [1270] Elateia (-400.1.1 -> -369.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Elateia Epeiros [stadester-Elateia-Epeiros-Greece]
+  -400.1.1 -> -369.1.1: Elateia Epeiros [Elat(r)eia-Greece]
 ---
 
 STATE: [1271] Elea (-400.1.1 -> -369.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Elea [stadester-Elea-Greece]
+  -400.1.1 -> -369.1.1: Elea [Elea-Greece]
 ---
 
 STATE: [1272] Eurymenai (-400.1.1 -> -369.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Eurymenai [stadester-Ioánnina-Greece]
+  -400.1.1 -> -369.1.1: Eurymenai [Eurymenai-Greece]
 ---
 
 STATE: [1273] Gitana (-400.1.1 -> -369.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Gitana [stadester-Gitana-Greece]
+  -400.1.1 -> -369.1.1: Gitana [Igoumenítsa-Greece]
 ---
 
 STATE: [1274] Hypata (-400.1.1 -> -343.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -343.1.1: Hypata [stadester-Hypata-Greece]
+  -400.1.1 -> -343.1.1: Hypata [Badracik-Greece]
 ---
 
 STATE: [1275] Kentoripa (-400.1.1 -> -311.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -311.1.1: Centuripe [stadester-Centuripe-Italy]
+  -400.1.1 -> -311.1.1: Kentoripa [Centuripe-Italy]
 ---
 
 STATE: [1276] Longane (-400.1.1 -> -315.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -315.1.1: Longane [stadester-Longane-Italy]
+  -400.1.1 -> -315.1.1: Longane [Longane-Italy]
 ---
 
 STATE: [1277] Metropolis (-400.1.1 -> -373.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -373.1.1: Metropolis (Ionia) [stadester-Metropolis--Ionia--Turkey]
+  -400.1.1 -> -373.1.1: Metropolis (Ionia) [Metropolis (Thessaly-Greece]
 ---
 
 STATE: [1278] Olympa (-400.1.1 -> -369.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Mavrovo [stadester-Mavrovo-Albania]
+  -400.1.1 -> -369.1.1: Olympa [Olympa-Albania]
 ---
 
 STATE: [1279] Passaron (-400.1.1 -> -369.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Rodotopi [stadester-Rodotopi-Greece]
+  -400.1.1 -> -369.1.1: Passaron [Passaron-Greece]
 ---
 
 STATE: [1280] Phanote (-400.1.1 -> -369.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Raveni [stadester-Raveni-Greece]
+  -400.1.1 -> -369.1.1: Phanote [Phanota-Greece]
 ---
 
 STATE: [1281] Phoinike (-400.1.1 -> -369.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Finiq [stadester-Finiq-Albania]
+  -400.1.1 -> -369.1.1: Phoinike [Phoinike-Albania]
 ---
 
 STATE: [1282] Sirra (-400.1.1 -> -355.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -355.1.1: Serres [stadester-Serres-Greece]
+  -400.1.1 -> -355.1.1: Sirra [Sirra-Greece]
 ---
 
 STATE: [1283] Stratos (-400.1.1 -> -313.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -313.1.1: Stratos [stadester-Stratos-Greece]
+  -400.1.1 -> -313.1.1: Stratos [Stratos-Greece]
 ---
 
 STATE: [1284] Torone (-400.1.1 -> -369.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -400.1.1 -> -369.1.1: Torone [stadester-Plataria-Greece]
+  -400.1.1 -> -369.1.1: Torone [Elinia-Greece]
 ---
 
 STATE: [1285] Adranon (-399.1.1 -> -341.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -341.1.1: Adrano [stadester-Adrano-Italy]
+  -399.1.1 -> -341.1.1: Adranon [Adrano-Italy]
 ---
 
 STATE: [1286] Alpa (-399.1.1 -> -299.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -299.1.1: Alpa [stadester-Alpa-Turkey]
+  -399.1.1 -> -299.1.1: Alpa [Vólos-Greece]
 ---
 
 STATE: [1287] Brentesion (-399.1.1 -> -265.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -499.1.1 -> -266.1.1: Brindisi [stadester-Brindisi-Italy]
+  -399.1.1 -> -265.1.1: Brentesion [Brindisi-Italy_2]
 ---
 
 STATE: [1288] Ephyra (-399.1.1 -> -369.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -369.1.1: Ephyra [stadester-Fanari-Greece]
+  -399.1.1 -> -369.1.1: Ephyra [Ephyra-Greece]
 ---
 
 STATE: [1289] Herbita (-399.1.1 -> -394.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -394.1.1: Herbita [stadester-Herbita-Italy]
+  -399.1.1 -> -394.1.1: Herbita [Herbita-Italy]
 ---
 
 STATE: [1290] Huamelulpan (-399.1.1 -> 801.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> 801.1.1: Huamelulpan [stadester-Huamelulpan-Mexico]
+  -399.1.1 -> 801.1.1: Huamelulpan [Llano de Guadalupe (mx_south_oaxaca_guerrero_chiapas)-Mexico]
 ---
 
 STATE: [1291] Hypnia (-399.1.1 -> -299.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -299.1.1: Hypnia [stadester-Hypnia-Greece]
+  -399.1.1 -> -299.1.1: Hypnia [Salona-Greece]
 ---
 
 STATE: [1292] Kingdom of Ma'in (-399.1.1 -> -99.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -99.1.1: Baraqish [stadester-Baraqish-Yemen]
+  -399.1.1 -> -99.1.1: Baraqish [Athroula-Yemen]
 ---
 
 STATE: [1293] League of the Messapian City-States (-399.1.1 -> -259.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -259.1.1: Uria (Messapia) [stadester-Uria--Messapia--Italy]
+  -399.1.1 -> -259.1.1: Uria (Messapia) [Oria-Italy]
 ---
 
 STATE: [1294] Molykreion (-399.1.1 -> -366.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -366.1.1: Molykreion [stadester-Molykreion-Greece]
+  -399.1.1 -> -366.1.1: Molykreion [Molykreion-Greece]
 ---
 
 STATE: [1295] Nabataean Kingdom (-399.1.1 -> 106.3.22) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> 106.3.22: Petra [stadester-Petra-Jordan]
+  -399.1.1 -> 106.3.22: Petra [Petra-Jordan]
 ---
 
 STATE: [1296] Oianthea (-399.1.1 -> -299.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -299.1.1: Galaxidi [stadester-Galaxidi-Greece]
+  -399.1.1 -> -299.1.1: Oianthea [Oiantheia-Greece]
 ---
 
 STATE: [1297] Pindos (-399.1.1 -> -250.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -250.1.1: Pindos [stadester-Pindos-Greece]
+  -399.1.1 -> -250.1.1: Pindos [Akyphas-Greece]
 ---
 
 STATE: [1298] Pleuron (-399.1.1 -> -166.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -166.1.1: Messolonghi [stadester-Mesolongi-Greece]
+  -399.1.1 -> -166.1.1: Pleuron [Nea Pleuron-Greece]
 ---
 
 STATE: [1299] Portus Syracusanus (-399.1.1 -> -299.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -299.1.1: Porto-Vecchio [stadester-Porto-Vecchio-France]
+  -399.1.1 -> -299.1.1: Portus Syracusanus [Porto-Vecchio-France]
 ---
 
 STATE: [1300] Proschion (-399.1.1 -> -366.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -366.1.1: Proschion [stadester-Proschion-Greece]
+  -399.1.1 -> -366.1.1: Proschion [Ellinikon-Greece]
 ---
 
 STATE: [1301] Samnite League (-399.1.1 -> -289.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -289.1.1: Bojano [stadester-Bojano-Italy]
+  -399.1.1 -> -289.1.1: Bovianum [Bojano-Italy]
 ---
 
 STATE: [1302] Tlaxiaco (-399.1.1 -> 1522.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> 1522.1.1: Tlaxiaco [stadester-Tlaxiaco-Mexico]
+  -399.1.1 -> 1522.1.1: Tlaxiaco [Tlaxiaco-Mexico]
 ---
 
 STATE: [1303] Tolophon (-399.1.1 -> -299.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -299.1.1: Tolophon [stadester-Tolofon-Greece]
+  -399.1.1 -> -299.1.1: Tolophon [Tolophon-Greece]
 ---
 
 STATE: [1304] Trichoneion (-399.1.1 -> -366.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -366.1.1: Trichoneion [stadester-Trichonio-Greece]
+  -399.1.1 -> -366.1.1: Trichoneion [Trichonion-Greece]
 ---
 
 STATE: [1305] Tritea (-399.1.1 -> -299.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -299.1.1: Tritea [stadester-Tritea-Greece]
+  -399.1.1 -> -299.1.1: Tritea [Tritea-Greece]
 ---
 
 STATE: [1306] Yaudheya (-399.1.1 -> -129.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -129.1.1: Rohitaka [stadester-Rohtak-India]
+  -399.1.1 -> -129.1.1: Rohitaka [Rohtak-India]
 ---

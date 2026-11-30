@@ -80,6 +80,8 @@
             "<details>",
             "<summary>Data Caveats</summary>",
             "Regions outside of Europe, India, and Africa tend to be overly simplified (i.e. Warlord Era, Native American polities). We intend on improving these weakpoints via manual curation and adding diplomatic relations prior to a full release. Note that vassals, colonies, military occupations, parents, and state structures are already encoded.",
+            "",
+            "Some of the start/end dates for polities are also incorrect, and we are working on this.",
             "</details>",
             "<details>",
             "<summary>Methodology</summary>",

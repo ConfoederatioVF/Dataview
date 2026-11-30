@@ -17,133 +17,135 @@ REASON: Joint Anglo-Spanish naval expedition occupying Veracruz
 STATE: [6532] British Concession in Jiujiang (1862.1.1 -> 1928.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1862.1.1 -> 1928.1.1: Jiujiang [stadester-Jiujiang-China]
+  1862.1.1 -> 1928.1.1: Jiujiang [Jiujiang-China]
 ---
 
 STATE: [6533] British Concession in Zhenjiang (1862.1.1 -> 1930.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1862.1.1 -> 1930.1.1: Zhenjiang [stadester-Zhenjiang-China]
+  1862.1.1 -> 1930.1.1: Zhenjiang [Zhenjiang-China]
 ---
 
 STATE: [6534] United Principalities of Moldavia and Wallachia (1862.2.3 -> 1877.5.21) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1862.2.3 -> 1877.5.21: Bucuresti [stadester-Bucuresti-Romania]
+  1862.2.3 -> 1877.5.21: Bucuresti [Bucuresti-Romania]
 ---
 
 STATE: [6535] Colony of Cochinchina (1862.6.5 -> 1887.10.17) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1862.6.5 -> 1887.10.17: Saigon [stadester-Thành Phô Hô' Chí Minh-Vietnam]
+  1862.6.5 -> 1887.10.17: Saigon [Ho Chi Minh City-Vietnam]
 ---
 
 STATE: [6536] Griqualand East (1863.1.1 -> 1875.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1863.1.1 -> 1875.1.1: Kokstad [stadester-Kokstad-South Africa]
+  1863.1.1 -> 1875.1.1: Kokstad [Kokstad-South Africa]
 ---
 
 STATE: [6537] Khaniadhana State (1863.1.1 -> 1949.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1863.1.1 -> 1949.1.1: Khaniadhana [stadester-Khaniadhana-India]
+  1863.1.1 -> 1949.1.1: Khaniadhana [Khaniadhana-India]
 ---
 
 STATE: [6538] Wanyin State (1863.1.1 -> 1886.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1863.1.1 -> 1886.1.1: Banyin [stadester-Banyin-Myanmar]
+  1863.1.1 -> 1886.1.1: Banyin [Wan-yin-Myanmar]
 ---
 
 STATE: [6539] Kingdom of Porto-Novo (1863.2.23 -> 1884.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1863.2.23 -> 1884.1.1: Aplahoué [stadester-Aplahoue-Benin]
+  1863.2.23 -> 1884.1.1: Porto-Novo [Porto-Novo (Agglomeration)-Benin]
 ---
 
 STATE: [6540] Kingdom of Porto-Novo (1863.2.23 -> 1908.2.7) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1863.2.23 -> 1908.2.7: Porto-Novo [stadester-Porto-Novo-Benin]
+  1863.2.23 -> 1908.2.7: Porto-Novo [Porto-Novo (Agglomeration)-Benin]
 ---
 
 STATE: [6541] Territory of Arizona (1863.2.24 -> 1912.2.14) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1863.2.24 -> 1864.5.18: Fort Whipple [stadester-Prescott-Arizona]
-  1864.5.18 -> 1867.11.1: Prescott [stadester-Prescott-Arizona]
-  1867.11.1 -> 1877.1.1: Tucson [stadester-Tucson-Arizona]
-  1877.1.1 -> 1889.2.4: Prescott [stadester-Prescott-Arizona]
-  1889.2.4 -> 1912.2.14: Phoenix [stadester-Phoenix-Arizona]
+  1863.2.24 -> 1864.5.18: Fort Whipple [Prescott-Arizona]
+  1864.5.18 -> 1867.11.1: Prescott [Prescott-Arizona]
+  1867.11.1 -> 1877.1.1: Tucson [Tucson-Arizona]
+  1877.1.1 -> 1889.2.4: Prescott [Prescott-Arizona]
+  1889.2.4 -> 1912.2.14: Phoenix [Mesa-Arizona]
 ---
 
 STATE: [6542] Territory of Idaho (1863.3.3 -> 1890.7.3) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1863.3.3 -> 1864.12.24: Lewiston [stadester-Lewiston-Idaho]
-  1864.12.24 -> 1890.7.3: Boise [stadester-Boise City-Idaho]
+  1863.3.3 -> 1864.12.24: Lewiston [Lewiston-Idaho]
+  1864.12.24 -> 1890.7.3: Boise [Boise City-Idaho]
 ---
 
 STATE: [6543] United States of Colombia (1863.5.8 -> 1886.8.8) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1863.5.8 -> 1886.8.8: Santafé de Bogotá [stadester-Bogotá-Colombia]
+  1863.5.8 -> 1886.8.8: Santafé de Bogotá [Bogotá-Colombia]
 ---
 
 STATE: [6544] Kingdom of Cambodia (1863.8.11 -> 1887.10.17) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1863.8.11 -> 1887.10.17: Phnom Penh [stadester-Phnom Penh-Cambodia]
+  1863.8.11 -> 1866.1.1: Oudong [Oudong-Cambodia]
+  1866.1.1 -> 1887.10.17: Phnom Penh [Chaktomuk-Vietnam]
 ---
 
 STATE: [6545] Dominican Republic (1863.9.1 -> 2026.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1863.9.1 -> 2026.1.1: Santo Domingo [stadester-Santo Domingo-Dominican Republic]
+  1863.9.1 -> 1865.7.11: Santiago de los Caballeros [Santiago de los Caballeros-Dominican Republic]
+  1865.7.11 -> 2026.1.1: Santo Domingo [Santo Domingo-Dominican Republic]
 ---
 
 STATE: [6546] Shanghai International Settlement (1863.9.21 -> 1941.12.8) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1863.9.21 -> 1941.12.8: Shanghai [stadester-Shanghai-China]
+  1863.9.21 -> 1941.12.8: Shanghai [Shanghai-China]
 ---
 
 STATE: [6547] Free State of Jones (1863.10.13 -> 1865.11.30) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1863.10.13 -> 1865.11.30: Ellisville [stadester-Ellisville-United States]
+  1863.10.13 -> 1865.11.30: Ellisville [Ellisville-Mississippi]
 ---
 
 STATE: [6548] German Confederation (Military Occupation) (1863.12.23 -> 1864.10.30) [fill: #B37B50]
-STATUS: CAPITAL
-TIMELINE:
-  1863.12.23 -> 1864.10.30: Frankfurt [stadester-Frankfurt am Main-Germany]
+STATUS: ACAPITAL
+REASON: German Confederation federal execution military forces occupying Holstein and Lauenburg
 ---
 
 STATE: [6549] Sultanate of Witu (1864.1.1 -> 1885.4.8) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1864.1.1 -> 1885.4.8: Witu [stadester-Witu-Kenya]
+  1864.1.1 -> 1885.4.8: Witu [Witu-Kenya]
 ---
 
 STATE: [6550] Mexican Empire (1864.4.10 -> 1867.6.19) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1864.4.10 -> 1867.6.19: Mexico City [stadester-Ciudad de México-Mexico]
+  1864.4.10 -> 1867.6.19: Mexico City [Ciudad de México-Mexico]
 ---
 
 STATE: [6551] Territory of Montana (1864.5.26 -> 1889.11.8) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1864.5.26 -> 1865.2.7: Bannack [stadester-Butte-Montana]
-  1865.2.7 -> 1875.1.1: Virginia City [stadester-Virginia City-Montana]
-  1875.1.1 -> 1889.11.8: Helena [stadester-Helena-Montana]
+  1864.5.26 -> 1865.2.7: Bannack [Butte-Montana]
+  1865.2.7 -> 1875.1.1: Virginia City [Virginia-Montana]
+  1875.1.1 -> 1889.11.8: Helena [Helena-Montana]
 ---
 
 STATE: [6552] Oriental State of Uruguay (1864.10.14 -> 1865.2.20) [fill: #B37B50]
-STATUS: ACAPITAL
-REASON: Uruguayan political-military Blanco faction operating across rural departments during civil war
+STATUS: CAPITAL
+TIMELINE:
+  1864.10.14 -> 1865.2.20: Montevideo [Montevideo-Uruguay]
 ---
 
 STATE: [6553] Colorados (1864.10.24 -> 1865.2.20) [fill: #AEC76D]
@@ -154,7 +156,7 @@ REASON: Uruguayan revolutionary forces led by Venancio Flores during the 1864–
 STATE: [6554] Condominium of Austria and Prussia (1864.10.30 -> 1865.8.14) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1864.10.30 -> 1865.8.14: Schleswig [stadester-Schleswig-Germany]
+  1864.10.30 -> 1865.8.14: Schleswig [Schleswig-Germany]
 ---
 
 STATE: [6555] Brazil and Colorados (1864.11.28 -> 1865.2.20) [fill: #90A16A]
@@ -170,37 +172,37 @@ REASON: Paraguayan armed forces military occupation in Mato Grosso and Corriente
 STATE: [6557] Baria State (1865.1.1 -> 1949.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1865.1.1 -> 1949.1.1: Devgadh Baria [stadester-Devgadh-Baria-India]
+  1865.1.1 -> 1949.1.1: Devgadh Baria [Devgadh Bariya-India]
 ---
 
 STATE: [6558] Black Flag Army (1865.1.1 -> 1884.7.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1865.1.1 -> 1884.7.1: Baosheng [stadester-Baosheng-Vietnam]
+  1865.1.1 -> 1884.7.1: Baosheng [Phuc Yen-Vietnam]
 ---
 
 STATE: [6559] Ili Sultanate (1865.1.1 -> 1872.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1865.1.1 -> 1872.1.1: Ghulja [stadester-Ghulja-China]
+  1865.1.1 -> 1872.1.1: Ghulja [Almalik-China]
 ---
 
 STATE: [6560] Kontagora Emirate (1865.1.1 -> 1901.1.31) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1865.1.1 -> 1901.1.31: Kontagora [stadester-Kontagora-Nigeria]
+  1865.1.1 -> 1901.1.31: Kontagora [Kontagora-Nigeria]
 ---
 
 STATE: [6561] United States of Venezuela (1865.1.1 -> 1953.4.11) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1865.1.1 -> 1953.4.11: San León de Caracas [stadester-Caracas-Venezuela]
+  1865.1.1 -> 1953.4.11: San León de Caracas [Caracas (Metro)-Venezuela]
 ---
 
 STATE: [6562] Yengan State (1865.1.1 -> 1886.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1865.1.1 -> 1886.1.1: Yengan [stadester-Ywangan-Myanmar]
+  1865.1.1 -> 1886.1.1: Yengan [Ye-ngan-Myanmar]
 ---
 
 STATE: [6563] Restoring Army (1865.2.28 -> 1865.11.8) [fill: #9CBED9]
@@ -211,37 +213,37 @@ REASON: Restorationist revolutionary movement led by Mariano Ignacio Prado in Pe
 STATE: [6564] Indian Territory (1865.5.13 -> 1865.6.13) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1865.5.13 -> 1865.6.13: Armstrong Academy [stadester-Armstrong Academy-United States]
+  1865.5.13 -> 1865.6.13: Armstrong Academy [Armstrong-Oklahoma]
 ---
 
 STATE: [6565] Bhutan (1865.11.11 -> 1907.12.17) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1947.8.15 -> 2026.1.1: Thimphu [stadester-Thimphu-Bhutan]
+  1865.11.11 -> 1907.12.17: Punakha [Punakha-Bhutan]
 ---
 
 STATE: [6566] American Trading Company of Borneo (1866.1.1 -> 1878.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1866.1.1 -> 1878.1.1: Kimanis [stadester-Kimanis-Malaysia]
+  1866.1.1 -> 1878.1.1: Kimanis [Kimanis-Indonesia]
 ---
 
 STATE: [6567] Chhuikhadan State (1866.1.1 -> 1948.1.2) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1866.1.1 -> 1948.1.2: Chhuikhadan [stadester-Chhuikhadan-India]
+  1866.1.1 -> 1948.1.2: Chhuikhadan [Chhuikhadan-India]
 ---
 
 STATE: [6568] Nandgaon State (1866.1.1 -> 1948.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1866.1.1 -> 1948.1.1: Rajnandgaon [stadester-Rajnandgaon-India]
+  1866.1.1 -> 1948.1.1: Rajnandgaon [Raj Nandgaon-India]
 ---
 
 STATE: [6569] Yettishar (1866.1.1 -> 1877.12.25) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1866.1.1 -> 1877.12.25: Kashgar [ghsl-Kashgar-China]
+  1866.1.1 -> 1877.12.25: Kashgar [Kashi-China]
 ---
 
 STATE: [6570] Triple Alliance (Military Occupation) (1866.4.16 -> 1877.1.1) [fill: #9CBED9]
@@ -257,44 +259,44 @@ REASON: Italian armed forces wartime military occupation administration
 STATE: [6572] Isle of Man (1867.1.1 -> 2026.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1867.1.1 -> 1869.1.1: Castletown [stadester-Castletown-Isle of Man]
-  1869.1.1 -> 2026.1.1: Douglas [stadester-Douglas-Isle of Man]
+  1867.1.1 -> 1869.1.1: Castletown [Castletown-Isle of Man]
+  1869.1.1 -> 2026.1.1: Douglas [Douglas-United Kingdom]
 ---
 
 STATE: [6573] Khanate of Kokand (1867.2.1 -> 1876.2.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1867.2.1 -> 1876.2.1: Kokand [stadester-Kokand-Uzbekistan]
+  1867.2.1 -> 1876.2.1: Kokand [Khuwakand-Uzbekistan]
 ---
 
 STATE: [6574] Principality of Serbia (1867.4.18 -> 1882.3.6) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1867.4.18 -> 1882.3.6: Belgrade [stadester-Beograd-Serbia]
+  1867.4.18 -> 1882.3.6: Belgrade [Beograd-Serbia]
 ---
 
 STATE: [6575] Khedivate of Egypt (1867.6.8 -> 1882.10.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1867.6.8 -> 1882.10.1: Al-Qāhirah [ghsl-Cairo; Giza; Shubra al Khayma; Helwan; New Cairo; Fifteenth Of May; Al-Obour-Egypt]
+  1867.6.8 -> 1882.10.1: Al-Qāhirah [Cairo-Egypt]
 ---
 
 STATE: [6576] Austro-Hungarian Monarchy (1867.6.12 -> 1918.11.12) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1867.6.12 -> 1918.11.12: Wien [stadester-Wien-Austria]
+  1867.6.12 -> 1918.11.12: Wien [Greater Wien-Austria]
 ---
 
 STATE: [6577] United Mexican States (1867.6.19 -> 2026.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1867.6.19 -> 2026.1.1: Ciudad de México [stadester-Ciudad de México-Mexico]
+  1867.6.19 -> 2026.1.1: Ciudad de México [Ciudad de México-Mexico]
 ---
 
 STATE: [6578] Dominion of Canada (1867.7.1 -> 1931.12.11) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1867.7.1 -> 1931.12.11: Ottawa [stadester-Ottawa-Canada]
+  1867.7.1 -> 1931.12.11: Ottawa [Ottawa-Canada]
 ---
 
 STATE: [6579] Republic of Peru (1867.9.11 -> 1868.1.22) [fill: #283C70]
@@ -305,25 +307,25 @@ REASON: Constitutionalist insurrectionary movement centered in Arequipa against 
 STATE: [6580] Department of Alaska (1867.10.18 -> 1884.5.17) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1867.10.18 -> 1884.5.17: Sitka [stadester-Sitka-Alaska]
+  1867.10.18 -> 1884.5.17: Sitka [Sitka-Alaska]
 ---
 
 STATE: [6581] Kingdom of Rapa (1868.1.1 -> 1881.3.6) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1868.1.1 -> 1881.3.6: Ahurei [stadester-Ahurei-French Polynesia]
+  1868.1.1 -> 1881.3.6: Ahurei [Rapa-French Polynesia]
 ---
 
 STATE: [6582] Lawa Thikana (1868.1.1 -> 1948.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1868.1.1 -> 1948.1.1: Lawa [stadester-Lawa-India]
+  1868.1.1 -> 1948.1.1: Lawa [Sardargarh-India]
 ---
 
 STATE: [6583] Republic of Manitobah (1868.1.1 -> 1870.5.12) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1868.1.1 -> 1870.5.12: Portage la Prairie [stadester-Portage la Prairie-Canada]
+  1868.1.1 -> 1870.5.12: Portage la Prairie [Portage la Prairie-Canada]
 ---
 
 STATE: [6584] Imperial Faction (1868.1.31 -> 1868.11.7) [fill: #95C0C2]
@@ -334,73 +336,72 @@ REASON: Satsuma-Choshu imperial allied military army during the Boshin War
 STATE: [6585] Emirate of Bukhara (1868.5.20 -> 1920.10.8) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1868.5.20 -> 1920.10.8: Bukhara [ghsl-Bukhara-Uzbekistan]
+  1868.5.20 -> 1920.10.8: Bukhara [Buchoro-Uzbekistan]
 ---
 
 STATE: [6586] Territory of Wyoming (1868.7.25 -> 1890.7.10) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1868.7.25 -> 1890.7.10: Cheyenne [stadester-Cheyenne-Wyoming]
+  1868.7.25 -> 1890.7.10: Cheyenne [Cheyenne-Wyoming]
 ---
 
 STATE: [6587] Cuban Rebels (1868.10.13 -> 1959.1.2) [fill: #4E825E]
-STATUS: CAPITAL
-TIMELINE:
-  1868.10.13 -> 1959.1.2: Bayamo [stadester-Bayamo-Cuba]
+STATUS: ACAPITAL
+REASON: Cuban insurgent and revolutionary movements operating across shifting bases without a permanent capital
 ---
 
 STATE: [6588] Nicobar Islands (1868.10.16 -> 1870.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1868.10.16 -> 1870.1.1: Nancowry [stadester-Nancowry-India]
+  1868.10.16 -> 1870.1.1: Nancowry [Nancowry-India]
 ---
 
 STATE: [6589] German Factories in Cameroon (1869.1.1 -> 1871.1.18) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1869.1.1 -> 1871.1.18: Douala [stadester-Douala-Cameroon]
+  1869.1.1 -> 1871.1.18: Douala [Douala (Agglomeration)-Cameroon]
 ---
 
 STATE: [6590] Gomoa (1869.1.1 -> 1902.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1869.1.1 -> 1902.1.1: Apam [stadester-Apam-Ghana]
+  1869.1.1 -> 1902.1.1: Apam [Apam-Ghana]
 ---
 
 STATE: [6591] Republic of Ezo (1869.1.27 -> 1869.6.27) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1869.1.27 -> 1869.6.27: Hakodate [stadester-Hakodate-Japan]
+  1869.1.27 -> 1869.6.27: Hakodate [Hakodate-Japan]
 ---
 
 STATE: [6592] Rubattino Shipping Company (1869.11.15 -> 1882.3.10) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1869.11.15 -> 1882.3.10: Assab [stadester-Aseb-Eritrea]
+  1869.11.15 -> 1882.3.10: Assab [Aseb-Eritrea]
 ---
 
 STATE: [6593] Bemihisatra Kingdom (1870.1.1 -> 1886.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1870.1.1 -> 1886.1.1: Nosy Be [stadester-Nosy-Be-Madagascar]
+  1870.1.1 -> 1886.1.1: Nosy Be [Andoany-Madagascar]
 ---
 
 STATE: [6594] Opobo (1870.1.1 -> 1884.12.19) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1870.1.1 -> 1884.12.19: Opobo Town [stadester-Opobo-Nigeria]
+  1870.1.1 -> 1884.12.19: Opobo Town [Opobo-Nigeria]
 ---
 
 STATE: [6595] Diamond Diggers' Republic (1870.7.30 -> 1872.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1870.7.30 -> 1872.1.1: Klipdrift (Diamond Diggers) [stadester-Klipdrift--Diamond-Diggers--South Africa]
+  1870.7.30 -> 1872.1.1: Klipdrift (Diamond Diggers) [Barkly West-South Africa]
 ---
 
 STATE: [6596] Klipdrift Republic (1870.7.30 -> 1871.10.27) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1870.7.30 -> 1871.10.27: Klipdrift [stadester-Klipdrift-South Africa]
+  1870.7.30 -> 1871.10.27: Klipdrift [Barkly West-South Africa]
 ---
 
 STATE: [6597] Alliance of German States (Military Occupation) (1870.8.4 -> 1871.1.18) [fill: #95C0C2]
@@ -411,55 +412,54 @@ REASON: Combined armed forces of the North German Confederation and South German
 STATE: [6598] French Republic (1870.9.4 -> 1940.6.25) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1870.9.4 -> 1940.6.25: Paris [stadester-Paris-France]
+  1870.9.4 -> 1940.6.25: Paris [Paris-France]
 ---
 
 STATE: [6599] Gurunsi (1871.1.1 -> 1900.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1871.1.1 -> 1900.1.1: Leo [ghsl-Leo-Burkina Faso]
+  1871.1.1 -> 1900.1.1: Leo [Léo-Burkina Faso]
 ---
 
 STATE: [6600] Krachi (1871.1.1 -> 1896.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1871.1.1 -> 1896.1.1: Kete Krachi [stadester-Kete-Krachi-Ghana]
+  1871.1.1 -> 1896.1.1: Kete Krachi [Kete-Krachi-Ghana]
 ---
 
 STATE: [6601] Leqa Qellam (1871.1.1 -> 1883.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1871.1.1 -> 1883.1.1: Dembidolo [stadester-Dembidolo-Ethiopia]
+  1871.1.1 -> 1883.1.1: Dembidolo [Dembî Dolo-Ethiopia]
 ---
 
 STATE: [6602] Maasai (1871.1.1 -> 1889.1.1) [fill: #9CBED9]
-STATUS: CAPITAL
-TIMELINE:
-  1871.1.1 -> 1889.1.1: Kajiado [stadester-Kajiado-Kenya]
+STATUS: ACAPITAL
+REASON: Semi-nomadic pastoralist Maasai sections across the Rift Valley without a centralised capital
 ---
 
 STATE: [6603] Pangmi State (1871.1.1 -> 1886.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1871.1.1 -> 1886.1.1: Pangmi [stadester-Pangmi-Myanmar]
+  1871.1.1 -> 1886.1.1: Pangmi [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6604] Zabarma Emirate (1871.1.1 -> 1897.4.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1871.1.1 -> 1897.4.1: Kassena [stadester-Leo-Burkina Faso]
+  1871.1.1 -> 1897.4.1: Kassena [Léo-Burkina Faso]
 ---
 
 STATE: [6605] German Factories in Cameroon (1871.1.18 -> 1884.7.14) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1871.1.18 -> 1884.7.14: Douala [stadester-Douala-Cameroon]
+  1871.1.18 -> 1884.7.14: Douala [Douala (Agglomeration)-Cameroon]
 ---
 
 STATE: [6606] German Reich (1871.1.18 -> 1918.11.9) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1871.1.18 -> 1918.11.9: Berlin [stadester-Berlin-Germany]
+  1871.1.18 -> 1918.11.9: Berlin [Berlin-Germany]
 ---
 
 STATE: [6607] German Reich (Military Occupation) (1871.1.18 -> 1945.6.1) [fill: #283C70]
@@ -470,134 +470,134 @@ REASON: German armed forces wartime military occupation command
 STATE: [6608] Neutral Moresnet (1871.1.18 -> 1920.1.10) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1871.1.18 -> 1920.1.10: Kelmis [stadester-Kelmis-Belgium]
+  1871.1.18 -> 1920.1.10: Kelmis [Kelmis-Belgium]
 ---
 
 STATE: [6609] Paris Commune (1871.3.18 -> 1871.5.28) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1871.3.18 -> 1871.5.28: Paris [stadester-Paris-France]
+  1871.3.18 -> 1871.5.28: Paris [Paris-France]
 ---
 
 STATE: [6610] Kingdom of Fiji (1871.6.5 -> 1874.10.6) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1871.6.5 -> 1874.10.6: Suva [stadester-Suva-Fiji]
+  1871.6.5 -> 1874.10.6: Levuka [Levuka (municipality)-Fiji]
 ---
 
 STATE: [6611] Griqualand West (1871.7.17 -> 1880.10.18) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1871.7.17 -> 1880.10.18: Kimberley [stadester-Kimberley-South Africa]
+  1871.7.17 -> 1880.10.18: Kimberley [Kimberley-South Africa]
 ---
 
 STATE: [6612] Free Republic of Rehoboth (1872.1.1 -> 1896.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1872.1.1 -> 1896.1.1: Rehoboth [stadester-Rehoboth-Namibia]
+  1872.1.1 -> 1896.1.1: Rehoboth [Rehoboth-Namibia]
 ---
 
 STATE: [6613] Leqa Naqamte (1872.1.1 -> 1883.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1872.1.1 -> 1883.1.1: Nekemte [stadester-Nekemte-Ethiopia]
+  1872.1.1 -> 1883.1.1: Nekemte [Nek'emtê-Ethiopia]
 ---
 
 STATE: [6614] Twon-Brass (1872.1.1 -> 1891.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1872.1.1 -> 1891.1.1: Twon-Brass [stadester-Twon-Brass-Nigeria]
+  1872.1.1 -> 1891.1.1: Twon-Brass [Brass-Nigeria]
 ---
 
 STATE: [6615] Narsinghgarh State (1873.1.1 -> 1948.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1873.1.1 -> 1948.1.1: Narsinghgarh [stadester-Narsinghgarh-India]
+  1873.1.1 -> 1948.1.1: Narsinghgarh [Narsinghgarh-India]
 ---
 
 STATE: [6616] Sultanate of Zemio (1873.1.1 -> 1894.12.11) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1873.1.1 -> 1894.12.11: Zémio [stadester-Zemio-Central African Republic]
+  1873.1.1 -> 1894.12.11: Zémio [Zemio-Central African Republic]
 ---
 
 STATE: [6617] Spanish Republic (1873.2.11 -> 1874.12.29) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1873.2.11 -> 1874.12.29: Madrid [stadester-Madrid-Spain]
+  1873.2.11 -> 1874.12.29: Madrid [Madrid-Spain]
 ---
 
 STATE: [6618] Khanate of Khiva (1873.8.12 -> 1920.4.26) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1873.8.12 -> 1920.4.26: Khiva [stadester-Khiva-Uzbekistan]
+  1873.8.12 -> 1920.4.26: Khiva [Khiva-Uzbekistan]
 ---
 
 STATE: [6619] State of Negeri Sembilan (1874.1.1 -> 1896.7.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1874.1.1 -> 1896.7.1: Seremban [stadester-Seremban-Malaysia]
+  1874.1.1 -> 1896.7.1: Seremban [Seremban-Malaysia]
 ---
 
 STATE: [6620] Sultanate of Perak (1874.1.20 -> 1896.7.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1874.1.20 -> 1896.7.1: Ipoh [stadester-Ipoh-Malaysia]
+  1874.1.20 -> 1876.1.1: Kuala Kangsar [Kuala Kangsar-Malaysia]
+  1876.1.1 -> 1896.7.1: Taiping [Taiping-Malaysia]
 ---
 
 STATE: [6621] Sultanate of Selangor (1874.1.20 -> 1896.7.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1874.1.20 -> 1880.3.1: Klang [stadester-Klang-Malaysia]
-  1880.3.1 -> 1896.7.1: Kuala Lumpur [stadester-Kuala-Lumpur-Malaysia]
+  1874.1.20 -> 1880.3.1: Klang [Kelang-Malaysia]
+  1880.3.1 -> 1896.7.1: Kuala Lumpur [Kuala Lumpur-Malaysia]
 ---
 
 STATE: [6622] Colony of Fiji (1874.10.6 -> 1878.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1874.10.6 -> 1877.1.1: Levuka [stadester-Levuka-Fiji]
-  1877.1.1 -> 1878.1.1: Suva [stadester-Suva-Fiji]
+  1874.10.6 -> 1878.1.1: Levuka [Levuka (municipality)-Fiji]
 ---
 
 STATE: [6623] Athmallik State (1875.1.1 -> 1949.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1875.1.1 -> 1949.1.1: Athmallik [stadester-Athmallik-India]
+  1875.1.1 -> 1949.1.1: Athmallik [Athmallik-India]
 ---
 
 STATE: [6624] Baudh State (1875.1.1 -> 1948.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1875.1.1 -> 1948.1.1: Boudh [stadester-Boudh-India]
+  1875.1.1 -> 1948.1.1: Boudh [Baud-India]
 ---
 
 STATE: [6625] Griqualand East (1875.1.1 -> 1879.9.17) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1875.1.1 -> 1879.9.17: Kokstad [stadester-Kokstad-South Africa]
+  1875.1.1 -> 1879.9.17: Kokstad [Kokstad-South Africa]
 ---
 
 STATE: [6626] Colombian Rebels (1876.7.1 -> 1878.4.27) [fill: #283C70]
 STATUS: ACAPITAL
-REASON: Liberal insurgent forces operating during the Thousand Days' War in Colombia
+REASON: Conservative insurgent forces operating during the 1876–1877 Colombian civil war
 ---
 
 STATE: [6627] United States of Colombia (1876.7.1 -> 1878.4.27) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1876.7.1 -> 1878.4.27: Bogotá [ghsl-Bogota; Soacha-Colombia]
+  1876.7.1 -> 1878.4.27: Bogotá [Bogotá-Colombia]
 ---
 
 STATE: [6628] Transvaal Colony (1877.4.12 -> 1910.5.31) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1877.4.12 -> 1910.5.31: Pretoria [stadester-Pretoria-South Africa]
+  1877.4.12 -> 1910.5.31: Pretoria [Pretoria (Agglomeration)-South Africa]
 ---
 
 STATE: [6629] Principality of Romania (1877.5.21 -> 1881.3.14) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1877.5.21 -> 1881.3.14: Bucharest [stadester-Bucuresti-Romania]
+  1877.5.21 -> 1881.3.14: Bucharest [Bucuresti-Romania]
 ---
 
 STATE: [6630] Principality of Montenegro (Military Occupation) (1877.9.24 -> 1916.1.29) [fill: #90A16A]
@@ -607,13 +607,13 @@ REASON: Military field campaign and occupation line during the Montenegrin-Ottom
 
 STATE: [6631] Russian Empire and Principality of Romania (Military Occupation) (1877.12.10 -> 1878.3.3) [fill: #944481]
 STATUS: ACAPITAL
-REASON: Joint Russian-Romanian military front during World War I
+REASON: Joint Russian and Romanian military campaign during the Russo-Turkish War
 ---
 
 STATE: [6632] Baraundha State (1878.1.1 -> 1950.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1878.1.1 -> 1950.1.1: Baraundha [stadester-Baraundha-India]
+  1878.1.1 -> 1950.1.1: Baraundha [Baraundha-India]
 ---
 
 STATE: [6633] British Western Pacific Territories (1878.1.1 -> 1978.7.7) [fill: #EBBCC5]
@@ -624,7 +624,7 @@ REASON: Dispersed island protectorates administered by the British High Commissi
 STATE: [6634] State of North Borneo (1878.1.1 -> 1880.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1878.1.1 -> 1880.1.1: Sandakan [stadester-Sandakan-Malaysia]
+  1878.1.1 -> 1880.1.1: Sandakan [Sandakan-Malaysia_2]
 ---
 
 STATE: [6635] Kingdom of Romania (Military Occupation) (1878.2.23 -> 1944.9.8) [fill: #E0A348]
@@ -635,229 +635,228 @@ REASON: Romanian army military administration in Transnistria during World War I
 STATE: [6636] Principality of Bulgaria (1878.3.3 -> 1908.10.5) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1878.3.3 -> 1908.10.5: Sofia [stadester-Sofija-Bulgaria]
+  1878.3.3 -> 1908.10.5: Sofia [Sofia-Bulgaria]
 ---
 
 STATE: [6637] Cyprus (1878.6.4 -> 1914.11.5) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1878.6.4 -> 1914.11.5: Nicosia [stadester-Lefkosa-Cyprus]
+  1878.6.4 -> 1914.11.5: Nicosia [Lefkosía-Cyprus]
 ---
 
 STATE: [6638] Ashmore Islands (1879.1.1 -> 1934.5.10) [fill: #EBBCC5]
-STATUS: CAPITAL
-TIMELINE:
-  1879.1.1 -> 1934.5.10: West Island [stadester-West-Island-Australia]
+STATUS: ACAPITAL
+REASON: Uninhabited coral reef islands in the Timor Sea with no permanent settlement or capital
 ---
 
 STATE: [6639] Domain of Alexander Salmon, Jr. (1879.1.1 -> 1888.1.2) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1879.1.1 -> 1888.1.2: Rapa [stadester-Rapa-French Polynesia]
+  1879.1.1 -> 1888.1.2: Hanga Roa [Hanga Roa-Chile]
 ---
 
 STATE: [6640] Sultanate of Hobyo (1879.1.1 -> 1889.2.9) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1879.1.1 -> 1889.2.9: Hobyo [stadester-Hobyo-Somalia]
+  1879.1.1 -> 1889.2.9: Hobyo [Obbia-Somalia]
 ---
 
 STATE: [6641] Wassoulou Empire (1879.1.1 -> 1898.9.29) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1879.1.1 -> 1898.9.29: Bissandugu [stadester-Bissandugu-Guinea]
+  1879.1.1 -> 1898.9.29: Bissandugu [Bissandougou-Guinea]
 ---
 
 STATE: [6642] Zulu Kingdom (1879.7.4 -> 1888.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1879.7.4 -> 1888.1.1: Ondini [stadester-Ulundi-South Africa]
+  1879.7.4 -> 1888.1.1: Ondini [Ulundi-South Africa]
 ---
 
 STATE: [6643] Republic of Tamrash (1880.1.1 -> 1886.3.24) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1880.1.1 -> 1886.3.24: Tamrash [stadester-Tamrash-Bulgaria]
+  1880.1.1 -> 1886.3.24: Tamrash [Plovdiv-Bulgaria]
 ---
 
 STATE: [6644] State of North Borneo (1880.1.1 -> 1888.5.12) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1880.1.1 -> 1888.5.12: Sandakan [stadester-Sandakan-Malaysia]
+  1880.1.1 -> 1888.5.12: Sandakan [Sandakan-Malaysia_2]
 ---
 
 STATE: [6645] French Establishments in Oceania (1880.12.30 -> 1946.10.27) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1880.12.30 -> 1946.10.27: Nik`si`c [stadester-Nik`si`c-Serbia]
+  1880.12.30 -> 1946.10.27: Papeete [Papeete (Metro)-French Polynesia]
 ---
 
 STATE: [6646] Agbede (1881.1.1 -> 1900.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1881.1.1 -> 1900.1.1: Agbede [stadester-Agbede-Nigeria]
+  1881.1.1 -> 1900.1.1: Agbede [Agbede-Nigeria]
 ---
 
 STATE: [6647] Sekondi (1881.1.1 -> 1902.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1881.1.1 -> 1902.1.1: Sekondi [stadester-Sekondi-Ghana]
+  1881.1.1 -> 1902.1.1: Sekondi [Sekondi-Takoradi-Ghana]
 ---
 
 STATE: [6648] Siha (1881.1.1 -> 1891.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1881.1.1 -> 1891.1.1: Siha [stadester-Siha-Tanzania]
+  1881.1.1 -> 1891.1.1: Siha [Moshi-Tanzania]
 ---
 
 STATE: [6649] Solima (1881.1.1 -> 1892.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1881.1.1 -> 1892.1.1: Falaba [stadester-Falaba-Sierra Leone]
+  1881.1.1 -> 1892.1.1: Falaba [Falaba-Sierra Leone]
 ---
 
 STATE: [6650] Kingdom of Romania (1881.3.14 -> 1947.12.30) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1881.3.14 -> 1947.12.30: Bucharest [ghsl-Bucharest-Romania]
+  1881.3.14 -> 1947.12.30: Bucharest [Bucuresti-Romania]
 ---
 
 STATE: [6651] Regency of Tunis (1881.5.12 -> 1956.3.20) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1881.5.12 -> 1956.3.20: Tunis [stadester-Tunis-Tunisia]
+  1881.5.12 -> 1956.3.20: Tunis [Tûnis-Tunisia]
 ---
 
 STATE: [6652] Mahdist State (1881.8.25 -> 1898.12.7) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1881.8.25 -> 1898.12.7: Omdurman [stadester-Omdurman-Sudan]
+  1881.8.25 -> 1898.12.7: Omdurman [Umm Durmân-Sudan]
 ---
 
 STATE: [6653] Kingdom of Serbia (1882.3.6 -> 1918.12.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1882.3.6 -> 1918.12.1: Belgrade [stadester-Beograd-Serbia]
+  1882.3.6 -> 1918.12.1: Belgrade [Beograd-Serbia]
 ---
 
 STATE: [6654] Colony of Eritrea (1882.3.10 -> 1936.6.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1882.3.10 -> 1936.6.1: Asmara [stadester-Asmera-Eritrea]
+  1882.3.10 -> 1936.6.1: Asmara [Asmera-Eritrea]
 ---
 
 STATE: [6655] Republic of Stellaland (1882.7.26 -> 1883.8.6) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1882.7.26 -> 1883.8.6: Vryburg [stadester-Vryburg-South Africa]
+  1882.7.26 -> 1883.8.6: Vryburg [Vryburg-South Africa]
 ---
 
 STATE: [6656] Khedivate of Egypt (1882.10.1 -> 1914.12.19) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1882.10.1 -> 1914.12.19: Al-Qāhirah [ghsl-Cairo; Giza; Shubra al Khayma; Helwan; New Cairo; Fifteenth Of May; Al-Obour-Egypt]
+  1882.10.1 -> 1914.12.19: Al-Qāhirah [Cairo-Egypt]
 ---
 
 STATE: [6657] State of Goshen (1882.10.24 -> 1883.8.6) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1882.10.24 -> 1883.8.6: Rooigrond [stadester-Rooigrond-South Africa]
+  1882.10.24 -> 1883.8.6: Rooigrond [Mmabatho-South Africa]
 ---
 
 STATE: [6658] Kingdom of Great Joseon (1883.1.1 -> 1894.10.24) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1883.1.1 -> 1894.10.24: Seoul [ghsl-Seoul; Incheon; Suwon; Goyang; Seongnam; Bucheon; Namyangju; Ansan-si; Anyang; Uijeongbu; Siheung; Gwangmyeong; Gunpo; Hanam; Osan; Guri; Uiwang; Gwacheon-South Korea]
+  1883.1.1 -> 1894.10.24: Seoul [Sõul-South Korea]
 ---
 
 STATE: [6659] Kingdom of Langu (1883.1.1 -> 1891.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1883.1.1 -> 1891.1.1: Langu [stadester-Langu-Sudan]
+  1883.1.1 -> 1891.1.1: Langu [La-ngu-Thailand]
 ---
 
 STATE: [6660] Saint Christopher-Nevis-Anguilla (1883.1.1 -> 1981.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1883.1.1 -> 1981.1.1: Basseterre [stadester-Basseterre-Saint Kitts and Nevis]
+  1883.1.1 -> 1981.1.1: Basseterre [Basseterre-Saint Kitts and Nevis]
 ---
 
 STATE: [6661] German South West Africa (1883.5.1 -> 1915.7.9) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1883.5.1 -> 1891.1.1: Otjimbingwe [stadester-Otjimbingwe-Namibia]
-  1891.1.1 -> 1915.7.9: Windhoek [stadester-Windhoek-Namibia]
+  1883.5.1 -> 1891.1.1: Otjimbingwe [Otjimbingwe-Namibia]
+  1891.1.1 -> 1915.7.9: Windhoek [Windhoek (Agglomeration)-Namibia]
 ---
 
 STATE: [6662] United States of Stellaland (1883.8.6 -> 1884.9.16) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1883.8.6 -> 1884.9.16: Vryburg [stadester-Vryburg-South Africa]
+  1883.8.6 -> 1884.9.16: Vryburg [Vryburg-South Africa]
 ---
 
 STATE: [6663] Protectorate of Annam (1883.8.25 -> 1887.10.17) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1883.8.25 -> 1887.10.17: Hue [stadester-Hue-Vietnam]
+  1883.8.25 -> 1887.10.17: Hue [Huê'-Vietnam]
 ---
 
 STATE: [6664] Protectorate of Tonkin (1883.8.25 -> 1887.10.17) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1883.8.25 -> 1887.10.17: Hanoi [stadester-Ha nôi-Vietnam]
+  1883.8.25 -> 1887.10.17: Hanoi [Hanoi-Vietnam]
 ---
 
 STATE: [6665] British New Guinea (1883.11.6 -> 1902.3.18) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1884.11.6 -> 1949.7.1: Port Moresby [stadester-Port Moresby-Papua New Guinea]
+  1883.11.6 -> 1902.3.18: Port Moresby [Port Moresby-Papua New Guinea]
 ---
 
 STATE: [6666] French Dahomey (1884.1.1 -> 1958.12.11) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1884.1.1 -> 1958.12.11: Porto-Novo [stadester-Porto-Novo-Benin]
+  1884.1.1 -> 1958.12.11: Porto-Novo [Porto-Novo (Agglomeration)-Benin]
 ---
 
 STATE: [6667] Sultanate of Ujiji (1884.1.1 -> 1890.7.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1884.1.1 -> 1890.7.1: Ujiji [stadester-Ujiji-Tanzania]
+  1884.1.1 -> 1890.7.1: Ujiji [Kigoma/Ujiji-Tanzania]
 ---
 
 STATE: [6668] District of Alaska (1884.5.17 -> 1912.8.24) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1884.5.17 -> 1906.1.1: Sitka [stadester-Sitka-Alaska]
-  1906.1.1 -> 1912.8.24: Juneau [stadester-Juneau-Alaska]
+  1884.5.17 -> 1906.1.1: Sitka [Sitka-Alaska]
+  1906.1.1 -> 1912.8.24: Juneau [Juneau-Alaska_2]
 ---
 
 STATE: [6669] German Togoland (1884.7.5 -> 1914.8.26) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1884.7.5 -> 1886.1.1: Bagida [stadester-Bagida-Togo]
-  1886.1.1 -> 1897.1.1: Sebe [stadester-Sebe-Togo]
-  1897.1.1 -> 1914.8.26: Lomé [stadester-Lomé-Togo]
+  1884.7.5 -> 1886.1.1: Bagida [Baguida-Togo]
+  1886.1.1 -> 1897.1.1: Sebe [Aného-Togo]
+  1897.1.1 -> 1914.8.26: Lomé [Lomé (Agglomeration)-Togo]
 ---
 
 STATE: [6670] German Cameroon (1884.7.14 -> 1916.3.4) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1884.7.14 -> 1901.1.1: Douala [stadester-Douala-Cameroon]
-  1901.1.1 -> 1909.1.1: Buea [stadester-Buea-Cameroon]
-  1909.1.1 -> 1916.3.4: Yaoundé [stadester-Yaoundé-Cameroon]
+  1884.7.14 -> 1901.1.1: Douala [Douala (Agglomeration)-Cameroon]
+  1901.1.1 -> 1909.1.1: Buea [Buea-Cameroon]
+  1909.1.1 -> 1916.3.4: Yaoundé [Yaounde (Agglomeration)-Cameroon]
 ---
 
 STATE: [6671] Mambila (1884.7.22 -> 1901.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1884.7.22 -> 1901.1.1: Gembu [ghsl-Gembu-Nigeria]
+  1884.7.22 -> 1901.1.1: Gembu [Gembu-Nigeria]
 ---
 
 STATE: [6672] New Republic (1884.8.5 -> 1888.7.20) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1884.8.5 -> 1888.7.20: Vryheid [stadester-Vryheid-South Africa]
+  1884.8.5 -> 1888.7.20: Vryheid [Vryheid-South Africa]
 ---
 
 STATE: [6673] Republic of Peru (1884.9.1 -> 1885.12.3) [fill: #E0A348]
@@ -868,9 +867,9 @@ REASON: Huaraz peasant rebellion led by Pedro Pablo Atusparia in Ancash
 STATE: [6674] German New Guinea (1884.11.4 -> 1914.11.14) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1884.11.4 -> 1899.1.1: Finschhafen [stadester-Finschhafen-Papua New Guinea]
-  1899.1.1 -> 1910.1.1: Herbertshöhe [stadester-Kokopo-Papua New Guinea]
-  1910.1.1 -> 1914.11.14: Rabaul [stadester-Rabaul-Papua New Guinea]
+  1884.11.4 -> 1899.1.1: Finschhafen [Finschafen-Papua New Guinea]
+  1899.1.1 -> 1910.1.1: Herbertshöhe [Kokopo-Papua New Guinea]
+  1910.1.1 -> 1914.11.14: Rabaul [Rabaul-Papua New Guinea]
 ---
 
 STATE: [6675] Santa Lucia Bay (1884.11.19 -> 1885.5.7) [fill: #283C70]
@@ -881,92 +880,93 @@ REASON: Short-lived German trading station and colonial protectorate claim on th
 STATE: [6676] Oil Rivers Protectorate (1884.12.19 -> 1893.5.12) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1884.12.19 -> 1893.5.12: Calabar [stadester-Calabar-Nigeria]
+  1884.12.19 -> 1893.5.12: Calabar [Calabar-Nigeria]
 ---
 
 STATE: [6677] German East Africa Company (1885.1.1 -> 1885.2.27) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1885.1.1 -> 1885.2.27: Bagamoyo [stadester-Bagamoyo-Tanzania]
+  1885.1.1 -> 1885.2.27: Bagamoyo [Bagamoyo-Tanzania]
 ---
 
 STATE: [6678] International Association of the Congo (1885.1.1 -> 1885.8.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1885.1.1 -> 1885.8.1: Boma [stadester-Boma-Democratic Republic of the Congo]
+  1885.1.1 -> 1885.8.1: Boma [Boma-Democratic Republic of the Congo]
 ---
 
 STATE: [6679] Kapitaï and Koba (1885.1.1 -> 1885.12.24) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1885.1.1 -> 1885.12.24: Dubreka [stadester-Dubreka-Guinea]
+  1885.1.1 -> 1885.12.24: Dubreka [Dubréka-Guinea]
 ---
 
 STATE: [6680] Kingdom of Aneho (1885.1.1 -> 1885.12.24) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1885.1.1 -> 1885.12.24: Aného [stadester-Aneho-Togo]
+  1885.1.1 -> 1885.12.24: Aného [Aného-Togo]
 ---
 
 STATE: [6681] Zheltuga Republic (1885.1.1 -> 1886.2.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1885.1.1 -> 1886.2.1: Zheltuga [stadester-Mohe-China]
+  1885.1.1 -> 1886.2.1: Zheltuga [Qilinji_Heilongjiang-China]
 ---
 
 STATE: [6682] Portuguese Congo (1885.2.1 -> 1933.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1885.2.1 -> 1933.1.1: Cabinda [stadester-Cabinda-Angola]
+  1885.2.1 -> 1933.1.1: Cabinda [Cabinda-Angola]
 ---
 
 STATE: [6683] German East Africa (1885.2.27 -> 1918.11.25) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1885.2.27 -> 1891.1.1: Bagamoyo [stadester-Bagamoyo-Tanzania]
-  1891.1.1 -> 1918.11.25: Dar es Salaam [stadester-Dar es Salaam-Tanzania]
+  1885.2.27 -> 1891.1.1: Bagamoyo [Bagamoyo-Tanzania]
+  1891.1.1 -> 1918.11.25: Dar es Salaam [Dar es Salaam-Tanzania]
 ---
 
 STATE: [6684] Bechuanaland Protectorate (1885.3.23 -> 1966.9.30) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1885.3.23 -> 1966.9.30: Mafeking [stadester-Mafeking-South Africa]
+  1885.3.23 -> 1965.2.8: Mafeking [Mmabatho-South Africa]
+  1965.2.8 -> 1966.9.30: Gaborone [Gaborone (Agglomeration)-Botswana]
 ---
 
 STATE: [6685] German Witu Company (1885.4.8 -> 1885.5.27) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1885.4.8 -> 1885.5.27: Witu [stadester-Witu-Kenya]
+  1885.4.8 -> 1885.5.27: Witu [Witu-Kenya]
 ---
 
 STATE: [6686] Genyigba (1885.4.17 -> 1886.10.26) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1885.4.17 -> 1886.10.26: Grand-Popo [stadester-Grand-Popo-Benin]
+  1885.4.17 -> 1886.10.26: Grand-Popo [Grand-Popo-Benin]
 ---
 
 STATE: [6687] Sultanate of Witu (1885.5.27 -> 1890.7.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1885.5.27 -> 1890.7.1: Witu [stadester-Witu-Kenya]
+  1885.5.27 -> 1890.7.1: Witu [Witu-Kenya]
 ---
 
 STATE: [6688] Congo Free State (1885.8.1 -> 1908.11.15) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1885.8.1 -> 1908.11.15: Boma [stadester-Boma-Democratic Republic of the Congo]
+  1885.8.1 -> 1908.11.15: Boma [Boma-Democratic Republic of the Congo]
 ---
 
 STATE: [6689] British Bechuanaland (1885.9.30 -> 1895.11.16) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1885.9.30 -> 1895.11.16: Vryburg [stadester-Vryburg-South Africa]
+  1885.9.30 -> 1895.11.16: Vryburg [Vryburg-South Africa]
 ---
 
 STATE: [6690] Republic of Upingtonia (1885.10.20 -> 1887.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1885.10.20 -> 1887.1.1: Grootfontein [stadester-Grootfontein-Namibia]
+  1885.10.20 -> 1887.1.1: Grootfontein [Grootfontein-Namibia]
 ---
 
 STATE: [6691] Kingdom of Serbia (Military Occupation) (1885.11.17 -> 1916.2.11) [fill: #B37B50]
@@ -982,385 +982,384 @@ REASON: Bulgarian army military occupation in eastern Macedonia and Thrace
 STATE: [6693] Sultanate of Johor (1885.12.11 -> 1942.1.31) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1885.12.11 -> 1942.1.31: Johor Bahru [ghsl-Johor Bahru; Pasir Gudang-Malaysia]
+  1885.12.11 -> 1942.1.31: Johor Bahru [Johor Baharu-Malaysia]
 ---
 
 STATE: [6694] Chitral State (1886.1.1 -> 1947.8.14) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1947.8.14: Chitral [ghsl-Chitral-Pakistan]
+  1886.1.1 -> 1947.8.14: Chitral [Chitral-Pakistan]
 ---
 
 STATE: [6695] Hopong State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Hopong [stadester-Hopong-Myanmar]
+  1886.1.1 -> 1948.1.4: Hopong [Hopong-Myanmar]
 ---
 
 STATE: [6696] Hsamonghkam State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Hsamonghkam [stadester-Hsamonghkam-Myanmar]
+  1886.1.1 -> 1948.1.4: Hsamonghkam [Zawdi-Myanmar]
 ---
 
 STATE: [6697] Hsatung State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Hsatung [stadester-Hsatung-Myanmar]
+  1886.1.1 -> 1948.1.4: Hsatung [Hsi Hseng-Myanmar]
 ---
 
 STATE: [6698] Hsawnghsup State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Thaungdut [stadester-Homalin-Myanmar]
+  1886.1.1 -> 1948.1.4: Thaungdut [Wetka-Myanmar]
 ---
 
 STATE: [6699] Hsenwi State (1886.1.1 -> 1889.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1889.1.1: Hsenwi [stadester-Hsenwi-Myanmar]
+  1886.1.1 -> 1889.1.1: Hsenwi [Hsenwi-Myanmar]
 ---
 
 STATE: [6700] Hsipaw State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Hsipaw [stadester-Hsipaw-Myanmar]
+  1886.1.1 -> 1948.1.4: Hsipaw [Hsipaw-Myanmar]
 ---
 
 STATE: [6701] Kehsi Mansam State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Kehsi Mansam [stadester-Kehsi-Mansam-Myanmar]
+  1886.1.1 -> 1948.1.4: Kehsi Mansam [Wan Sun-Myanmar]
 ---
 
 STATE: [6702] Kengcheng State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Muang Sing [stadester-Muang-Sing-Laos]
+  1886.1.1 -> 1948.1.4: Muang Sing [Sing-Laos]
 ---
 
 STATE: [6703] Kenglon State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Kenglon [stadester-Kenglon-Myanmar]
+  1886.1.1 -> 1948.1.4: Kenglon [Mong Hsu-Myanmar]
 ---
 
 STATE: [6704] Kengtung State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Kengtung [stadester-Kengtung-Myanmar]
+  1886.1.1 -> 1948.1.4: Kengtung [Keng Tung-Myanmar]
 ---
 
 STATE: [6705] Kingdom of Madagascar (1886.1.1 -> 1897.2.28) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1897.2.28: Antananarivo [ghsl-Antananarivo-Madagascar]
+  1886.1.1 -> 1897.2.28: Antananarivo [Antananarivo (Agglomeration)-Madagascar]
 ---
 
 STATE: [6706] Kyawkku State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Kyawkku [stadester-Kyawkku-Myanmar]
+  1886.1.1 -> 1948.1.4: Kyawkku [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6707] Kyong State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Kyong [stadester-Kyong-Myanmar]
+  1886.1.1 -> 1948.1.4: Kyong [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6708] Laihka State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Laihka [stadester-Laihka-Myanmar]
+  1886.1.1 -> 1948.1.4: Laihka [Lai-Hka-Myanmar]
 ---
 
 STATE: [6709] Lawksawk State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Lawksawk [stadester-Lawksawk-Myanmar]
+  1886.1.1 -> 1948.1.4: Lawksawk [Lawksawk-Myanmar]
 ---
 
 STATE: [6710] Loi-ai State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Loi-ai [stadester-Loi-ai-Myanmar]
+  1886.1.1 -> 1948.1.4: Loi-ai [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6711] Loilong State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Pinlaung [stadester-Pinlaung-Myanmar]
+  1886.1.1 -> 1948.1.4: Pinlaung [Pinka-Myanmar]
 ---
 
 STATE: [6712] Loimaw State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Loimaw [stadester-Loimaw-Myanmar]
+  1886.1.1 -> 1948.1.4: Loimaw [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6713] Manglon State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Pangyang [stadester-Pangyang-Myanmar]
+  1886.1.1 -> 1948.1.4: Pangyang [Pang-yang-Myanmar]
 ---
 
 STATE: [6714] Maw State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Myogyi [stadester-Myogyi-Myanmar]
+  1886.1.1 -> 1948.1.4: Myogyi [Lawksawk-Myanmar]
 ---
 
 STATE: [6715] Mawkmai State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mawkmai [stadester-Mawkmai-Myanmar]
+  1886.1.1 -> 1948.1.4: Mawkmai [Mawkmai-Myanmar]
 ---
 
 STATE: [6716] Mawnang State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mawnang [stadester-Mawnang-Myanmar]
+  1886.1.1 -> 1948.1.4: Mawnang [Ye-nge-Myanmar]
 ---
 
 STATE: [6717] Mawson State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mawson [stadester-Mawson-Myanmar]
+  1886.1.1 -> 1948.1.4: Mawson [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6718] Monghsat State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mong Hsat [stadester-Mong-Hsat-Myanmar]
+  1886.1.1 -> 1948.1.4: Mong Hsat [Mong Hsat-Myanmar]
 ---
 
 STATE: [6719] Monghsu State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mong Hsu [stadester-Mong-Hsu-Myanmar]
+  1886.1.1 -> 1948.1.4: Mong Hsu [Mong Hsu-Myanmar]
 ---
 
 STATE: [6720] Mongkung State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mong Kung [stadester-Mong-Kung-Myanmar]
+  1886.1.1 -> 1948.1.4: Mong Kung [Mong Kung-Myanmar]
 ---
 
 STATE: [6721] Mongmit State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mongmit [stadester-Mongmit-Myanmar]
+  1886.1.1 -> 1948.1.4: Mongmit [The-ni-Myanmar]
 ---
 
 STATE: [6722] Mongnai State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mong Nai [stadester-Mong-Nai-Myanmar]
+  1886.1.1 -> 1948.1.4: Mong Nai [Mong Nai-Myanmar]
 ---
 
 STATE: [6723] Mongnawng State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mongnawng [stadester-Taunggyi-Myanmar]
+  1886.1.1 -> 1948.1.4: Mongnawng [Mong Hsu-Myanmar]
 ---
 
 STATE: [6724] Mongpai State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mobye [stadester-Mobye-Myanmar]
+  1886.1.1 -> 1948.1.4: Mobye [Saungkan-Myanmar]
 ---
 
 STATE: [6725] Mongpan State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mong Pan [stadester-Mong-Pan-Myanmar]
+  1886.1.1 -> 1948.1.4: Mong Pan [Mong Pan-Myanmar]
 ---
 
 STATE: [6726] Möngpawn State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mong Pawn [stadester-Mong-Pawn-Myanmar]
+  1886.1.1 -> 1948.1.4: Mong Pawn [Wan Pan-Myanmar]
 ---
 
 STATE: [6727] Möngsit State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Mong Sit [stadester-Mong-Sit-Myanmar]
+  1886.1.1 -> 1948.1.4: Mong Sit [Wanyan-Myanmar]
 ---
 
 STATE: [6728] Namhkai State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Namhkai [stadester-Namhkai-Myanmar]
+  1886.1.1 -> 1948.1.4: Namhkai [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6729] Namhkom State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Namhkom [stadester-Namhkom-Myanmar]
+  1886.1.1 -> 1948.1.4: Namhkom [Wan Tame-Myanmar]
 ---
 
 STATE: [6730] Namtok State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Namtok [stadester-Namtok-Myanmar]
+  1886.1.1 -> 1948.1.4: Namtok [Loikaw-Myanmar]
 ---
 
 STATE: [6731] Nawngwawn State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Nawngwawn [stadester-Nawngwawn-Myanmar]
+  1886.1.1 -> 1948.1.4: Nawngwawn [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6732] Pangmi State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Pangmi [stadester-Pangmi-Myanmar]
+  1886.1.1 -> 1948.1.4: Pangmi [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6733] Pangtara State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Pindaya [stadester-Pindaya-Myanmar]
+  1886.1.1 -> 1948.1.4: Pindaya [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6734] Poila State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Poila [stadester-Poila-Myanmar]
+  1886.1.1 -> 1948.1.4: Poila [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6735] Sakoi State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Sakoi [stadester-Sakoi-Myanmar]
+  1886.1.1 -> 1948.1.4: Sakoi [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6736] Samka State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Samka [stadester-Samka-Myanmar]
+  1886.1.1 -> 1948.1.4: Samka [Pongpe-Myanmar]
 ---
 
 STATE: [6737] Singaling Hkamti State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Hkamti [stadester-Singkaling-Hkamti-Myanmar]
+  1886.1.1 -> 1948.1.4: Hkamti [Zee Hpyu Kone-Myanmar]
 ---
 
 STATE: [6738] Tawngpeng State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Namhsan [stadester-Namhsan-Myanmar]
+  1886.1.1 -> 1948.1.4: Namhsan [Namhsan-Myanmar]
 ---
 
 STATE: [6739] Wa States (1886.1.1 -> 1895.1.1) [fill: #EBBCC5]
-STATUS: CAPITAL
-TIMELINE:
-  1886.1.1 -> 1895.1.1: Pangkham [stadester-Pangkham-Myanmar]
+STATUS: ACAPITAL
+REASON: Decentralised unadministered Wa hill chiefdoms along the Salween-Mekong divide without a single capital
 ---
 
 STATE: [6740] Wanyin State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Banyin [stadester-Banyin-Myanmar]
+  1886.1.1 -> 1948.1.4: Banyin [Wan-yin-Myanmar]
 ---
 
 STATE: [6741] Wuntho State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Wuntho [stadester-Wuntho-Myanmar]
+  1886.1.1 -> 1948.1.4: Wuntho [Wuntho-Myanmar]
 ---
 
 STATE: [6742] Yawnghwe State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Nyaungshwe [stadester-Nyaungshwe-Myanmar]
+  1886.1.1 -> 1948.1.4: Nyaungshwe [Nyaungshwe-Myanmar]
 ---
 
 STATE: [6743] Yengan State (1886.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.1.1 -> 1948.1.4: Yengan [stadester-Ywangan-Myanmar]
+  1886.1.1 -> 1948.1.4: Yengan [Ye-ngan-Myanmar]
 ---
 
 STATE: [6744] Gilbert and Ellice Islands (1886.4.6 -> 1976.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1886.4.6 -> 1976.1.1: Bairiki [stadester-Bairiki-Kiribati]
+  1886.4.6 -> 1976.1.1: Bairiki [Bairiki-Kiribati]
 ---
 
 STATE: [6745] Kingdom of Nauru (1886.4.6 -> 1889.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1886.4.6 -> 1889.1.1: Yaren [stadester-Yaren-Nauru]
+  1886.4.6 -> 1889.1.1: Yaren [Boe-Nauru]
 ---
 
 STATE: [6746] Republic of Independent Guiana (1886.7.20 -> 1892.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1886.7.20 -> 1892.1.1: Counani [stadester-Counani-Brazil]
+  1886.7.20 -> 1892.1.1: Counani [Cunani_Amapa-Brazil]
 ---
 
 STATE: [6747] Republic of Colombia (1886.8.8 -> 2026.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1886.8.8 -> 2026.1.1: Santafé de Bogotá [stadester-Bogotá-Colombia]
+  1886.8.8 -> 2026.1.1: Santafé de Bogotá [Bogotá-Colombia]
 ---
 
 STATE: [6748] Emirate of Adrar (1887.1.1 -> 1909.1.9) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1887.1.1 -> 1909.1.9: Atar [stadester-Atar-Mauritania]
+  1887.1.1 -> 1909.1.9: Atar [Atar-Mauritania]
 ---
 
 STATE: [6749] Little Free State (1887.1.1 -> 1891.8.2) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1887.1.1 -> 1891.8.2: Piet Retief [stadester-Piet-Retief-South Africa]
+  1887.1.1 -> 1891.8.2: Piet Retief [eMkhondo-South Africa]
 ---
 
 STATE: [6750] Republic of Lijdensrust (1887.1.1 -> 1887.7.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1887.1.1 -> 1887.7.1: Grootfontein [stadester-Grootfontein-Namibia]
+  1887.1.1 -> 1887.7.1: Grootfontein [Grootfontein-Namibia]
 ---
 
 STATE: [6751] Sultanate of Mwali (1887.1.1 -> 1922.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1887.1.1 -> 1922.1.1: Fomboni [stadester-Fomboni-Comoros]
+  1887.1.1 -> 1922.1.1: Fomboni [Fomboni-Comoros]
 ---
 
 STATE: [6752] Sultanate of Ndzuwani (1887.1.1 -> 1922.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1887.1.1 -> 1922.1.1: Mutsamudu [stadester-Mutsamudu-Comoros]
+  1887.1.1 -> 1922.1.1: Mutsamudu [Mutsamudu-Comoros]
 ---
 
 STATE: [6753] Sultanate of Ngazidja (1887.1.1 -> 1922.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1887.1.1 -> 1922.1.1: Moroni [stadester-Moroni-Comoros]
+  1887.1.1 -> 1922.1.1: Moroni [Moroni (Agglomeration)-Comoros]
 ---
 
 STATE: [6754] Sultanate of Utetera (1887.2.24 -> 1893.10.20) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1887.2.24 -> 1893.10.20: Kasongo [stadester-Kasongo-Democratic Republic of the Congo]
+  1887.2.24 -> 1893.10.20: Kasongo [Kasongo-Democratic Republic of the Congo]
 ---
 
 STATE: [6755] Kingdom of 'Uvea (1887.4.5 -> 1888.3.5) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1887.4.5 -> 1888.3.5: Mata-Utu [stadester-Mata-Utu-Wallis and Futuna]
+  1887.4.5 -> 1888.3.5: Mata-Utu [Matâ'Utu-Wallis and Futuna]
 ---
 
 STATE: [6756] Imperial British East Africa Company (1887.5.24 -> 1895.7.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1887.5.24 -> 1895.7.1: Mombasa [stadester-Mombasa-Kenya]
+  1887.5.24 -> 1895.7.1: Mombasa [Mombasa (Agglomeration)-Kenya]
 ---
 
 STATE: [6757] Anglo-French Joint Naval Commission (1887.10.16 -> 1906.10.20) [fill: #E0C25E]
@@ -1371,321 +1370,324 @@ REASON: Joint naval commission policing the New Hebrides archipelago without an 
 STATE: [6758] Indochinese Union (1887.10.17 -> 1953.11.9) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1887.10.17 -> 1902.1.1: Saigon [stadester-Thành Phô Hô' Chí Minh-Vietnam]
-  1902.1.1 -> 1945.3.9: Hanoi [stadester-Ha nôi-Vietnam]
-  1945.3.9 -> 1953.11.9: Saigon [stadester-Thành Phô Hô' Chí Minh-Vietnam]
+  1887.10.17 -> 1902.1.1: Saigon [Ho Chi Minh City-Vietnam]
+  1902.1.1 -> 1945.3.9: Hanoi [Hanoi-Vietnam]
+  1945.3.9 -> 1953.11.9: Saigon [Ho Chi Minh City-Vietnam]
 ---
 
 STATE: [6759] Kingdom of Alo (1887.11.29 -> 1888.3.5) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1887.11.29 -> 1888.3.5: Alo [stadester-Alo-Wallis and Futuna]
+  1887.11.29 -> 1888.3.5: Alo [Poi-Wallis and Futuna]
 ---
 
 STATE: [6760] Kingdom of Sigave (1887.11.29 -> 1888.3.5) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1887.11.29 -> 1888.3.5: Leava [stadester-Leava-Wallis and Futuna]
+  1887.11.29 -> 1888.3.5: Leava [Leava-Wallis and Futuna]
 ---
 
 STATE: [6761] Colony of Zululand (1888.1.1 -> 1898.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1888.1.1 -> 1898.1.1: Eshowe [stadester-Eshowe-South Africa]
+  1888.1.1 -> 1898.1.1: Eshowe [Eshowe-South Africa]
 ---
 
 STATE: [6762] Rumaliza's Sultanate (1888.1.1 -> 1894.2.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1888.1.1 -> 1894.2.1: Ujiji [stadester-Ujiji-Tanzania]
+  1888.1.1 -> 1894.2.1: Ujiji [Kigoma/Ujiji-Tanzania]
 ---
 
 STATE: [6763] Wallis and Futuna Protectorate (1888.3.5 -> 1925.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1888.3.5 -> 1925.1.1: Mata-Utu [stadester-Mata-Utu-Wallis and Futuna]
+  1888.3.5 -> 1925.1.1: Mata-Utu [Matâ'Utu-Wallis and Futuna]
 ---
 
 STATE: [6764] State of North Borneo (1888.5.12 -> 1946.7.15) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1888.5.12 -> 1946.7.15: Sandakan [stadester-Sandakan-Malaysia]
+  1888.5.12 -> 1946.7.15: Sandakan [Sandakan-Malaysia_2]
 ---
 
 STATE: [6765] Christmas Island (1888.6.6 -> 1958.10.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1888.6.6 -> 1958.10.1: Flying Fish Cove [stadester-Flying-Fish-Cove-Christmas Island]
+  1888.6.6 -> 1958.10.1: Flying Fish Cove [Flying Fish Cove-Australia]
 ---
 
 STATE: [6766] Sultanate of Pahang (1888.9.1 -> 1896.7.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1888.9.1 -> 1896.7.1: Pekan [stadester-Pekan-Malaysia]
+  1888.9.1 -> 1896.7.1: Pekan [Pekan-Malaysia]
 ---
 
 STATE: [6767] Sultanate of Brunei (1888.9.17 -> 1984.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1368.1.1 -> 1888.9.17: Bandar Seri Begawan [stadester-Bandar Seri Begawan-Brunei]
+  1888.9.17 -> 1984.1.1: Bandar Seri Begawan [Bandar Seri Begawan-Brunei]
 ---
 
 STATE: [6768] Gabon (1888.12.11 -> 1960.8.17) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1888.12.11 -> 1960.8.17: Libreville [stadester-Libreville-Gabon]
+  1888.12.11 -> 1960.8.17: Libreville [Libreville (Agglomeration)-Gabon]
 ---
 
 STATE: [6769] Colony of Trinidad and Tobago (1889.1.1 -> 1962.8.31) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1889.1.1 -> 1962.8.31: Port of Spain [stadester-Port-of-Spain-Trinidad and Tobago]
+  1889.1.1 -> 1962.8.31: Port of Spain [Port-of-Spain-Trinidad and Tobago]
 ---
 
 STATE: [6770] Kingdom of Rarotonga (1889.1.1 -> 1894.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1889.1.1 -> 1894.1.1: Avarua [stadester-Avarua-Cook Islands]
+  1889.1.1 -> 1894.1.1: Avarua [Avarua-Cook Islands]
 ---
 
 STATE: [6771] North Hsenwi State (1889.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1889.1.1 -> 1948.1.4: Hsenwi [stadester-Hsenwi-Myanmar]
+  1889.1.1 -> 1948.1.4: Hsenwi [Hsenwi-Myanmar]
 ---
 
 STATE: [6772] South Hsenwi State (1889.1.1 -> 1948.1.4) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1889.1.1 -> 1948.1.4: Mong Yai [stadester-Mong-Yai-Myanmar]
+  1889.1.1 -> 1948.1.4: Mong Yai [Panghku-Myanmar]
 ---
 
 STATE: [6773] State of Sarawak (1889.1.1 -> 1946.7.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1889.1.1 -> 1946.7.1: Kuching [stadester-Kuching-Malaysia]
+  1889.1.1 -> 1946.7.1: Kuching [Kuching (aglomeration)-Malaysia]
 ---
 
 STATE: [6774] Sagallo (1889.1.6 -> 1889.2.5) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1889.1.6 -> 1889.2.5: Sagallo [stadester-Sagallo-Djibouti]
+  1889.1.6 -> 1889.2.5: Sagallo [Sagallou-Djibouti]
 ---
 
 STATE: [6775] Italian Somaliland (1889.2.8 -> 1936.6.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1889.2.8 -> 1936.6.1: Mogadishu [stadester-Muqdisho-Somalia]
+  1889.2.8 -> 1936.6.1: Mogadishu [Muqdisho-Somalia]
 ---
 
 STATE: [6776] Sultanate of Hobyo (1889.2.9 -> 1889.5.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1889.2.9 -> 1889.5.1: Hobyo [stadester-Hobyo-Somalia]
+  1889.2.9 -> 1889.5.1: Hobyo [Obbia-Somalia]
 ---
 
 STATE: [6777] Kingdom of Rimatara (1889.3.29 -> 1901.9.2) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1889.3.29 -> 1901.9.2: Amaru [stadester-Amaru-French Polynesia]
+  1889.3.29 -> 1901.9.2: Amaru [Amaru-French Polynesia]
 ---
 
 STATE: [6778] African Lakes Company (1889.4.1 -> 1892.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1889.4.1 -> 1892.1.1: Blantyre [stadester-Blantyre-Malawi]
+  1889.4.1 -> 1892.1.1: Blantyre [Blantyre (Agglomeration)-Malawi]
 ---
 
 STATE: [6779] Majeerteen Sultanate (1889.4.7 -> 1889.5.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1889.4.7 -> 1889.5.1: Alula [stadester-Alula-Somalia]
+  1889.4.7 -> 1889.5.1: Alula [Alula-Somalia]
 ---
 
 STATE: [6780] Colony of Ubangi-Shari (1889.5.10 -> 1960.8.13) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1889.5.10 -> 1960.8.13: Bangui [stadester-Bangui-Central African Republic]
+  1889.5.10 -> 1960.8.13: Bangui [Bangui (Agglomeration)-Central African Republic]
 ---
 
 STATE: [6781] Independent Commune of Franceville (1889.8.9 -> 1890.7.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1889.8.9 -> 1890.7.1: Port Vila [ghsl-Port Vila-Vanuatu]
+  1889.8.9 -> 1890.7.1: Port Vila [Port-Vila-Vanuatu]
 ---
 
 STATE: [6782] Republic of the United States of Brazil (1889.11.15 -> 1967.1.24) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1889.11.15 -> 1967.1.24: Rio de Janeiro [stadester-Rio de Janeiro-Brazil]
+  1889.11.15 -> 1960.4.21: Rio de Janeiro [Rio de Janeiro-Brazil]
+  1960.4.21 -> 1967.1.24: Brasília [Brasília-Brazil]
 ---
 
 STATE: [6783] Katunga and Chiromo (1889.12.1 -> 1890.3.12) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1889.12.1 -> 1890.3.12: Chiromo [stadester-Chiromo-Malawi]
+  1889.12.1 -> 1890.3.12: Chiromo [Chiromo-Malawi]
 ---
 
 STATE: [6784] British South Africa Company (1890.1.1 -> 1923.9.12) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1890.9.12 -> 1923.10.1: Salisbury [stadester-Harare-Zimbabwe]
+  1890.9.12 -> 1923.10.1: Salisbury [Harare (Agglomeration)-Zimbabwe]
 ---
 
 STATE: [6785] Italian Company for Somalia V. Filonardi and Company (1890.1.1 -> 1897.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1890.1.1 -> 1897.1.1: Mogadishu [stadester-Muqdisho-Somalia]
+  1890.1.1 -> 1897.1.1: Mogadishu [Muqdisho-Somalia]
 ---
 
 STATE: [6786] Jimma Abba Jifar (1890.1.1 -> 1933.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1890.1.1 -> 1933.1.1: Jiren [stadester-Jiren-Ethiopia]
+  1890.1.1 -> 1933.1.1: Jiren [Jima-Ethiopia]
 ---
 
 STATE: [6787] Kingdom of Jimma (1890.1.1 -> 1932.5.12) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1890.1.1 -> 1932.5.12: Jimma [ghsl-Jimma-Ethiopia]
+  1890.1.1 -> 1932.5.12: Jimma [Jima-Ethiopia]
 ---
 
 STATE: [6788] Kingdom of Rurutu (1890.1.1 -> 1900.8.25) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1890.1.1 -> 1900.8.25: Moerai [stadester-Moerai-French Polynesia]
+  1890.1.1 -> 1900.8.25: Moerai [Rurutu-French Polynesia]
 ---
 
 STATE: [6789] Phulra State (1890.1.1 -> 1948.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1890.1.1 -> 1948.1.1: Phulra [stadester-Phulra-Pakistan]
+  1890.1.1 -> 1948.1.1: Phulra [Phulra-Pakistan]
 ---
 
 STATE: [6790] Territory of Oklahoma (1890.5.2 -> 1907.11.16) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1890.5.2 -> 1907.11.16: Guthrie [stadester-Guthrie-Oklahoma]
+  1890.5.2 -> 1907.11.16: Guthrie [Guthrie-Oklahoma]
 ---
 
 STATE: [6791] Sultanate of Witu (1890.7.1 -> 1906.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1890.7.1 -> 1906.1.1: Witu [stadester-Witu-Kenya]
+  1890.7.1 -> 1906.1.1: Witu [Witu-Kenya]
 ---
 
 STATE: [6792] French Sudan (1890.8.18 -> 1959.4.4) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1890.8.18 -> 1959.4.4: Bamako [stadester-Bamako-Mali]
+  1890.8.18 -> 1908.1.1: Kayes [Kayes-Mali]
+  1908.1.1 -> 1959.4.4: Bamako [Bamako (Agglomeration)-Mali]
 ---
 
 STATE: [6793] Kingdom of Dahomey (Military Occupation) (1890.10.4 -> 1895.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1890.10.4 -> 1895.1.1: Abomey [stadester-Abomey-Benin]
+  1890.10.4 -> 1895.1.1: Abomey [Bohicon-Benin]
 ---
 
 STATE: [6794] Makrai State (1891.1.1 -> 1948.1.2) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1891.1.1 -> 1948.1.2: Makrai [stadester-Makrai-India]
+  1891.1.1 -> 1948.1.2: Makrai [Balakhera (Madhya Pradesh & Chhattisgarh)-India]
 ---
 
 STATE: [6795] Protectorate of Northern Nigeria (1891.1.1 -> 1914.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1891.1.1 -> 1914.1.1: Zungeru [stadester-Zungeru-Nigeria]
+  1891.1.1 -> 1914.1.1: Zungeru [Zungeru-Nigeria]
 ---
 
 STATE: [6796] Wukari Federation (1891.1.1 -> 1901.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1891.1.1 -> 1901.1.1: Wukari [stadester-Wukari-Nigeria]
+  1891.1.1 -> 1901.1.1: Wukari [Wukari-Nigeria]
 ---
 
 STATE: [6797] Republic of Chile (1891.2.1 -> 1891.9.18) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1891.2.1 -> 1891.9.18: Santiago [stadester-Santiago-Chile]
+  1891.2.1 -> 1891.9.18: Santiago [Santiago-Chile]
 ---
 
 STATE: [6798] Government Junta of Iquique (1891.2.15 -> 1891.9.18) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1891.2.15 -> 1891.9.18: Iquique [stadester-Iquique-Chile]
+  1891.2.15 -> 1891.9.18: Iquique [Iquique-Chile]
 ---
 
 STATE: [6799] French Guinea (1891.12.17 -> 1958.10.2) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1891.12.17 -> 1958.10.2: Conakry [stadester-Conakry-Guinea]
+  1891.12.17 -> 1958.10.2: Conakry [Conakry-Guinea_2]
 ---
 
 STATE: [6800] British Central Africa Protectorate (1892.1.1 -> 1907.7.6) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1892.1.1 -> 1907.7.6: Zomba [stadester-Zomba-Malawi]
+  1892.1.1 -> 1907.7.6: Zomba [Zomba-Malawi]
 ---
 
 STATE: [6801] Sultanate of Muscat and Oman (1892.1.1 -> 1970.8.9) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1892.1.1 -> 1970.8.9: Masqaṭ [stadester-Muscat-Oman]
+  1892.1.1 -> 1970.8.9: Masqaṭ [Muscat-Oman]
 ---
 
 STATE: [6802] Sultanate of Rafaï (1892.4.8 -> 1895.2.9) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1892.4.8 -> 1895.2.9: Rafai [stadester-Rafai-Central African Republic]
+  1892.4.8 -> 1895.2.9: Rafai [Rafai-Central African Republic]
 ---
 
 STATE: [6803] Niger Coast Protectorate (1892.5.20 -> 1900.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1892.5.20 -> 1900.1.1: Old Calabar [stadester-Calabar-Nigeria]
+  1892.5.20 -> 1900.1.1: Old Calabar [Calabar-Nigeria]
 ---
 
 STATE: [6804] Glorioso Islands (1892.8.23 -> 1960.4.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1892.8.23 -> 1960.4.1: Grande Glorieuse [stadester-Grande-Glorieuse-French Southern and Antarctic Lands]
+  1892.8.23 -> 1960.4.1: Grande Glorieuse [Grande Glorieuse Station-French Southern and Antarctic Lands]
 ---
 
 STATE: [6805] Emirate of Muri (1893.1.1 -> 1894.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1893.1.1 -> 1894.1.1: Jalingo [ghsl-Jalingo-Nigeria]
+  1893.1.1 -> 1894.1.1: Jalingo [Jalingo-Nigeria]
 ---
 
 STATE: [6806] Hunza State (1893.1.1 -> 1947.8.15) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1893.1.1 -> 1947.8.15: Baltit [stadester-Baltit-Pakistan]
+  1893.1.1 -> 1947.8.15: Baltit [Karimabad-Pakistan]
 ---
 
 STATE: [6807] Sheikhdom of Bahrain (1893.1.1 -> 1971.8.15) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1783.1.1 -> 1861.5.31: Manama [stadester-Manama-Bahrain]
+  1893.1.1 -> 1923.1.1: Muharraq [Muharraq-Bahrain]
+  1923.1.1 -> 1971.8.15: Manama [Manama-Bahrain]
 ---
 
 STATE: [6808] Provisional Government of Hawaii (1893.1.17 -> 1894.7.4) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1893.1.17 -> 1894.7.4: Honolulu [stadester-Honolulu-Hawaii]
+  1893.1.17 -> 1894.7.4: Honolulu [Honolulu-Hawaii]
 ---
 
 STATE: [6809] Cook Islands Federation (1894.1.1 -> 1902.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1894.1.1 -> 1902.1.1: Avarua [stadester-Avarua-Cook Islands]
+  1894.1.1 -> 1902.1.1: Avarua [Avarua-Cook Islands]
 ---
 
 STATE: [6810] Nagar State (1894.1.1 -> 1948.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1894.1.1 -> 1948.1.1: Nagar [stadester-Nagar-Pakistan]
+  1894.1.1 -> 1948.1.1: Nagar [Nagir-Pakistan]
 ---
 
 STATE: [6811] Principality of Trinidad (1894.1.1 -> 1895.8.1) [fill: #90A16A]
@@ -1696,19 +1698,20 @@ REASON: Unrecognized short-lived micronational claim on the uninhabited oceanic 
 STATE: [6812] Donghak Rebels (1894.3.25 -> 1895.4.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1894.3.25 -> 1895.4.1: Jeonju [ghsl-Jeonju-South Korea]
+  1894.3.25 -> 1895.4.1: Jeonju [Chõnju-South Korea]
 ---
 
 STATE: [6813] Uganda Protectorate (1894.6.18 -> 1963.10.9) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1894.6.18 -> 1963.10.9: Entebbe [stadester-Entebbe-Uganda]
+  1894.6.18 -> 1962.10.9: Entebbe [Entebbe-Uganda]
+  1962.10.9 -> 1963.10.9: Kampala [Kampala (Agglomeration)-Uganda]
 ---
 
 STATE: [6814] Republic of Hawaii (1894.7.4 -> 1898.8.12) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1894.7.4 -> 1898.8.12: Honolulu [stadester-Honolulu-Hawaii]
+  1894.7.4 -> 1898.8.12: Honolulu [Honolulu-Hawaii]
 ---
 
 STATE: [6815] National Coalition (1894.11.4 -> 1895.3.19) [fill: #283C70]
@@ -1729,20 +1732,20 @@ REASON: Japanese concession enclave in Tianjin administered by the Japanese cons
 STATE: [6818] Republic of Formosa (1895.5.23 -> 1895.10.21) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1895.5.23 -> 1895.10.21: Tainan [stadester-T'ainan-Taiwan]
+  1895.5.23 -> 1895.10.21: Tainan [T'ainan-Taiwan]
 ---
 
 STATE: [6819] East Africa Protectorate (1895.7.1 -> 1920.6.11) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1895.7.1 -> 1905.1.1: Mombasa [stadester-Mombasa-Kenya]
-  1905.1.1 -> 1920.6.11: Nairobi [stadester-Nairobi-Kenya]
+  1895.7.1 -> 1905.1.1: Mombasa [Mombasa (Agglomeration)-Kenya]
+  1905.1.1 -> 1920.6.11: Nairobi [Nairobi (Agglomeration)-Kenya]
 ---
 
 STATE: [6820] Sultanate of Zanzibar (1895.7.1 -> 1964.1.12) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1895.7.1 -> 1964.1.12: Zanzibar City [stadester-Zanzibar-City-Tanzania]
+  1895.7.1 -> 1964.1.12: Zanzibar City [Zanzibar-Tanzania]
 ---
 
 STATE: [6821] German Concession in Hankou (1895.10.3 -> 1917.3.16) [fill: #283C70]
@@ -1758,13 +1761,13 @@ REASON: German concession enclave in Tianjin administered by Imperial German con
 STATE: [6823] Ashanti Empire (1896.1.1 -> 1896.2.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1896.1.1 -> 1896.2.1: Kumasi [stadester-Kumasi-Ghana]
+  1896.1.1 -> 1896.2.1: Kumasi [Kumasi (Agglomeration)-Ghana]
 ---
 
 STATE: [6824] Gwandu Emirate (1896.1.1 -> 1903.4.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1896.1.1 -> 1903.4.1: Gwandu [ghsl-Gwandu; Gwandu-Nigeria]
+  1896.1.1 -> 1903.4.1: Gwandu [Gwandu-Nigeria]
 ---
 
 STATE: [6825] French Concession in Hankou (1896.6.2 -> 1938.10.25) [fill: #B5ABCC]
@@ -1780,13 +1783,13 @@ REASON: Russian treaty port concession in Hankou administered by consular munici
 STATE: [6827] Federated Malay States (1896.7.1 -> 1942.2.16) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1896.7.1 -> 1942.2.16: Kuala Lumpur [stadester-Kuala Lumpur-Malaysia]
+  1896.7.1 -> 1942.2.16: Kuala Lumpur [Kuala Lumpur-Malaysia]
 ---
 
 STATE: [6828] Greater Republic of Central America (1896.9.15 -> 1898.11.29) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1896.9.15 -> 1898.11.29: San Salvador [stadester-San Salvador-El Salvador]
+  1896.9.15 -> 1898.11.29: San Salvador [San Salvador (agglom.)-El Salvador]
 ---
 
 STATE: [6829] Italian Commercial Company of Benadir (1897.1.1 -> 1906.1.1) [fill: #E0A348]
@@ -1807,7 +1810,7 @@ REASON: Katipunan revolutionary forces fighting the Spanish colonial authorities
 STATE: [6832] Kingdom of Benin (Military Occupation) (1897.2.18 -> 1898.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1897.2.18 -> 1898.1.1: Benin City [stadester-Benin City-Nigeria]
+  1897.2.18 -> 1898.1.1: Benin City [Benin City-Nigeria]
 ---
 
 STATE: [6833] Kingdom of Greece (Military Occupation) (1897.3.24 -> 1922.9.24) [fill: #405F85]
@@ -1818,19 +1821,19 @@ REASON: Hellenic army military administration in Smyrna and Eastern Thrace
 STATE: [6834] Sultanate of Dar al-Kuti (1897.8.28 -> 1912.12.17) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1897.8.28 -> 1912.12.17: N'Délé [stadester-Bangui-Central African Republic]
+  1897.8.28 -> 1912.12.17: N'Délé [Ndele-Central African Republic]
 ---
 
 STATE: [6835] Sultanate of Bagirmi (1897.9.20 -> 1902.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1897.9.20 -> 1902.1.1: Massenya [stadester-Massenya-Chad]
+  1897.9.20 -> 1902.1.1: Massenya [Massénya-Chad]
 ---
 
 STATE: [6836] Korean Empire (1897.10.13 -> 1905.11.17) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1897.10.13 -> 1905.11.17: Seoul [ghsl-Seoul; Incheon; Suwon; Goyang; Seongnam; Bucheon; Namyangju; Ansan-si; Anyang; Uijeongbu; Siheung; Gwangmyeong; Gunpo; Hanam; Osan; Guri; Uiwang; Gwacheon-South Korea]
+  1897.10.13 -> 1905.11.17: Seoul [Sõul-South Korea]
 ---
 
 STATE: [6837] Bassas da India (1897.10.31 -> 1960.4.1) [fill: #B5ABCC]
@@ -1851,37 +1854,36 @@ REASON: Isolated coral island in the Mozambique Channel without permanent munici
 STATE: [6840] Republic of the Philippines (1897.11.1 -> 1897.12.15) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1897.11.1 -> 1897.12.15: Biak-na-Bato [stadester-San-Miguel-Bulacan-Philippines]
+  1897.11.1 -> 1897.12.15: Biak-na-Bato [Manila-Philippines]
 ---
 
 STATE: [6841] Kiautschou Bay Leased Territory (1897.11.14 -> 1914.11.7) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1897.11.14 -> 1914.11.7: Qingdao [stadester-Qingdao-China]
+  1897.11.14 -> 1914.11.7: Qingdao [Qingdao-China]
 ---
 
 STATE: [6842] Cretan State (1897.12.4 -> 1913.8.10) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1897.12.4 -> 1913.8.10: Chania [stadester-Chania-Greece]
+  1897.12.4 -> 1913.8.10: Chania [Kydonia-Greece]
 ---
 
 STATE: [6843] Clipperton Island (1897.12.13 -> 1931.1.28) [fill: #687FAD]
-STATUS: CAPITAL
-TIMELINE:
-  1897.12.13 -> 1931.1.28: Clipperton Island [stadester-Clipperton-Island-Clipperton Island]
+STATUS: ACAPITAL
+REASON: Remote coral atoll in the eastern Pacific with no permanent urban settlement or capital
 ---
 
 STATE: [6844] Kwantung Oblast (1897.12.27 -> 1905.9.5) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1897.12.27 -> 1905.9.5: Dalian [stadester-Dalian-China]
+  1897.12.27 -> 1905.9.5: Port Arthur [Lushun-China]
 ---
 
 STATE: [6845] Ilorin Emirate (1898.1.1 -> 1901.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1898.1.1 -> 1901.1.1: Ilorin [stadester-Ilorin-Nigeria]
+  1898.1.1 -> 1901.1.1: Ilorin [Ilorin-Nigeria]
 ---
 
 STATE: [6846] Japanese Concession in Chongqing (1898.1.1 -> 1938.1.1) [fill: #B37B50]
@@ -1902,38 +1904,42 @@ REASON: Japanese treaty port concession in Suzhou administered by consular autho
 STATE: [6849] Jhalawar State (1898.1.1 -> 1947.8.15) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1898.1.1 -> 1947.8.15: Jhalawar [ghsl-Jhalawar-India]
+  1898.1.1 -> 1947.8.15: Jhalawar [Jhalawar-India]
 ---
 
 STATE: [6850] Kiautschou Bay Leased Territory (1898.3.6 -> 1914.7.11) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1898.3.6 -> 1914.7.11: Tsingtau (German Kiautschou) [stadester-Tsingtau--German-Kiautschou--China]
+  1898.3.6 -> 1914.7.11: Tsingtau (German Kiautschou) [Qingdao-China]
 ---
 
 STATE: [6851] Guangzhouwan (1898.4.22 -> 1900.1.5) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1898.4.22 -> 1900.1.5: Fort-Bayard [stadester-Zhanjiang-China]
+  1898.4.22 -> 1900.1.5: Fort-Bayard [Zhanjiang-China]
 ---
 
 STATE: [6852] Territory of Weihaiwei (1898.5.24 -> 1930.10.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1898.5.24 -> 1930.10.1: Port Edward [stadester-Weihai-China]
+  1898.5.24 -> 1930.10.1: Port Edward [Weihai-China_2]
 ---
 
 STATE: [6853] Philippine Republic (1898.6.12 -> 1902.4.16) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1898.6.12 -> 1899.3.31: Malolos [stadester-Malolos-Philippines]
-  1899.3.31 -> 1902.4.16: Manila [stadester-Manila-Philippines]
+  1898.6.12 -> 1898.7.15: Kawit [Kawit-Philippines]
+  1898.7.15 -> 1898.9.15: Bacoor [Bacoor-Philippines]
+  1898.9.15 -> 1899.3.29: Malolos [Malolos-Philippines]
+  1899.3.29 -> 1899.5.9: San Isidro [San Isidro-Philippines]
+  1899.5.9 -> 1899.6.21: Cabanatuan [Cabanatuan-Philippines]
+  1899.6.21 -> 1899.11.13: Tarlac [Tarlac-Philippines]
 ---
 
 STATE: [6854] Kingdom of Niue (1898.6.30 -> 1900.10.19) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1898.6.30 -> 1900.10.19: Alofi [stadester-Alofi-Niue]
+  1898.6.30 -> 1900.10.19: Alofi [Alofi-Niue]
 ---
 
 STATE: [6855] Japanese Concession in Hankou (1898.7.16 -> 1938.10.25) [fill: #B37B50]
@@ -1944,25 +1950,25 @@ REASON: Japanese concession enclave in Hankou administered by the Japanese munic
 STATE: [6856] Territory of Hawaii (1898.8.12 -> 1959.8.21) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1898.8.12 -> 1959.8.21: Honolulu [stadester-Honolulu-Hawaii]
+  1898.8.12 -> 1959.8.21: Honolulu [Honolulu-Hawaii]
 ---
 
 STATE: [6857] Commonwealth of Puerto Rico (1898.12.10 -> 2026.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1898.12.10 -> 2026.1.1: San Juan [stadester-San Juan-Puerto Rico]
+  1898.12.10 -> 2026.1.1: San Juan [San Juan-Puerto Rico]
 ---
 
 STATE: [6858] Guam (1898.12.10 -> 2026.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1898.12.10 -> 2026.1.1: Agaña [stadester-Agaña-Guam]
+  1898.12.10 -> 2026.1.1: Agaña [Agaña-Guam]
 ---
 
 STATE: [6859] Bushahr State (1899.1.1 -> 1949.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1899.1.1 -> 1949.1.1: Sarahan [stadester-Sarahan-India]
+  1899.1.1 -> 1949.1.1: Sarahan [Sarahan-India]
 ---
 
 STATE: [6860] Japanese Concession in Shashi (1899.1.1 -> 1944.1.1) [fill: #B37B50]
@@ -1973,42 +1979,42 @@ REASON: Japanese treaty port concession in Shashi under consular administration
 STATE: [6861] Mamprusi Kingdom (1899.1.1 -> 1900.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1899.1.1 -> 1900.1.1: Gambaga [stadester-Gambaga-Ghana]
+  1899.1.1 -> 1900.1.1: Gambaga [Gambaga-Ghana]
 ---
 
 STATE: [6862] Sheikhdom of Kuwait (1899.1.23 -> 1961.6.19) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1899.1.23 -> 1961.6.19: al-Kuwayt [stadester-al-Kuwayt-Kuwait]
+  1899.1.23 -> 1961.6.19: al-Kuwayt [al-Kuwayt-Kuwait]
 ---
 
 STATE: [6863] United Kingdom of Great Britain and Ireland and United States of America (Military Occupation) (1899.3.30 -> 1900.2.16) [fill: #EBBCC5]
 STATUS: ACAPITAL
-REASON: Allied Military Government for Occupied Territories in Sicily and southern Italy
+REASON: Joint British and American naval military intervention during the Second Samoan Civil War
 ---
 
 STATE: [6864] Republic of Cuba (1899.4.11 -> 1934.6.9) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1899.4.11 -> 1934.6.9: Havana [ghsl-Havana-Cuba]
+  1899.4.11 -> 1934.6.9: Havana [La Habana (agglom./municip.)-Cuba]
 ---
 
 STATE: [6865] Republic of Zamboanga (1899.5.28 -> 1903.4.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1899.5.28 -> 1903.4.1: Zamboanga City [stadester-Zamboanga-Philippines]
+  1899.5.28 -> 1903.4.1: Zamboanga City [Zamboanga-Philippines]
 ---
 
 STATE: [6866] Anglo-Egyptian Sudan (1899.6.19 -> 1925.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1899.6.19 -> 1925.1.1: Khartoum [stadester-Khartoum (agglomeration)-Sudan]
+  1899.6.19 -> 1925.1.1: Khartoum [Al-Kharṭūm (Agglomeration)-Sudan]
 ---
 
 STATE: [6867] Independent State of Acre (1899.7.14 -> 1904.4.7) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1899.7.14 -> 1904.4.7: Porto Acre [stadester-Porto Acre-Brazil]
+  1899.7.14 -> 1904.4.7: Porto Acre [Porto Acre-Brazil]
 ---
 
 STATE: [6868] South African Republic and Orange Free State (Military Occupation) (1899.10.13 -> 1900.9.3) [fill: #95C0C2]
@@ -2024,49 +2030,51 @@ REASON: Anti-foreign peasant uprising movement across northern China without a t
 STATE: [6870] Barotziland-North-Western Rhodesia (1899.11.28 -> 1911.8.17) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1899.11.28 -> 1911.8.17: Barbastro [stadester-Barbastro-Spain]
+  1899.11.28 -> 1907.1.1: Kalomo [Kalomo-Zambia]
+  1907.1.1 -> 1911.8.17: Livingstone [Livingstone-Zambia]
 ---
 
 STATE: [6871] Colony and Protectorate of Southern Nigeria (1900.1.1 -> 1914.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1900.1.1 -> 1914.1.1: Lagos [stadester-Lagos-Nigeria]
+  1900.1.1 -> 1914.1.1: Lagos [Lagos (Agglomeration)-Nigeria]
 ---
 
 STATE: [6872] Mamprusi Kingdom (1900.1.1 -> 1902.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1900.1.1 -> 1902.1.1: Nalerigu [stadester-Nalerigu-Ghana]
+  1900.1.1 -> 1902.1.1: Nalerigu [Gambaga-Ghana]
 ---
 
 STATE: [6873] Protectorate of Northern Rhodesia (1900.1.29 -> 1964.10.24) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1900.1.29 -> 1964.10.24: Livingstone [stadester-Livingstone-Zambia]
+  1900.1.29 -> 1935.5.28: Livingstone [Livingstone-Zambia]
+  1935.5.28 -> 1964.10.24: Lusaka [Lusaka (Agglomeration)-Zambia]
 ---
 
 STATE: [6874] American Samoa (1900.2.16 -> 2026.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1900.2.16 -> 2026.1.1: Pago Pago [stadester-Pago Pago-American Samoa]
+  1900.2.16 -> 2026.1.1: Pago Pago [Pago Pago-American Samoa]
 ---
 
 STATE: [6875] German Samoa (1900.2.16 -> 1914.8.29) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1900.2.16 -> 1914.8.29: Apia [stadester-Apia-Samoa]
+  1900.2.16 -> 1914.8.29: Apia [Apia (Metro)-Samoa]
 ---
 
 STATE: [6876] Colony of Chad (1900.4.22 -> 1960.8.11) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1900.4.22 -> 1960.8.11: N'Djamena [stadester-N'Djamena-Chad]
+  1900.4.22 -> 1960.8.11: N'Djamena [Ndjamena (Agglomeration)-Chad]
 ---
 
 STATE: [6877] Orange River Colony (1900.5.28 -> 1910.5.31) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1900.5.28 -> 1910.5.31: Bloemfontein [stadester-Bloemfontein-South Africa]
+  1900.5.28 -> 1910.5.31: Bloemfontein [Bloemfontein (Agglomeration)-South Africa]
 ---
 
 STATE: [6878] Eight-Nation Alliance (1900.6.10 -> 1901.9.7) [fill: #687FAD]
@@ -2087,20 +2095,20 @@ REASON: Russian concession enclave in Tianjin administered by Russian imperial c
 STATE: [6881] Commonwealth of Australia (1901.1.1 -> 1931.12.11) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1901.1.1 -> 1927.5.9: Melbourne [stadester-Melbourne-Australia]
-  1927.5.9 -> 1931.12.11: Canberra [stadester-Canberra-Australia]
+  1901.1.1 -> 1927.5.9: Melbourne [Melbourne (Metro)-Australia]
+  1927.5.9 -> 1931.12.11: Canberra [Canberra-Australia]
 ---
 
 STATE: [6882] Jhabua State (1901.1.1 -> 1948.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1901.1.1 -> 1948.1.1: Jhabua [stadester-Jhabua-India]
+  1901.1.1 -> 1948.1.1: Jhabua [Jhabua-India]
 ---
 
 STATE: [6883] Sheikhdom of Shaib (1901.1.1 -> 1959.2.11) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1901.1.1 -> 1959.2.11: Awbil [stadester-Awbil-Yemen]
+  1901.1.1 -> 1959.2.11: Awbil [Aḍ-Ḍāli-Yemen]
 ---
 
 STATE: [6884] Sheikhdom of Kuwait (Military Occupation) (1901.2.25 -> 1901.3.31) [fill: #EBBCC5]
@@ -2111,25 +2119,25 @@ REASON: Kuwaiti armed tribal forces military operational theater
 STATE: [6885] Dir State (1902.1.1 -> 1948.8.2) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1902.1.1 -> 1948.8.2: Dir [ghsl-Dir-Pakistan]
+  1902.1.1 -> 1948.8.2: Dir [Dir-Pakistan]
 ---
 
 STATE: [6886] Emirate of Riyadh (1902.1.13 -> 1913.5.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1902.1.13 -> 1913.5.1: Riyadh [stadester-Riyadh-Saudi Arabia]
+  1902.1.13 -> 1913.5.1: Riyadh [Riyâdh-Saudi Arabia]
 ---
 
 STATE: [6887] Territory of Papua (1902.3.18 -> 1945.9.6) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1902.3.18 -> 1945.9.6: Port Moresby [stadester-Port-Moresby-Papua New Guinea]
+  1902.3.18 -> 1945.9.6: Port Moresby [Port Moresby-Papua New Guinea]
 ---
 
 STATE: [6888] Guantanamo Bay Naval Base (1902.5.20 -> 2026.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1902.5.20 -> 2026.1.1: Guantanamo Bay [stadester-Guantanamo-Bay-Cuba]
+  1902.5.20 -> 2026.1.1: Guantanamo Bay [Guantánamo (agglom./municip.)-Cuba]
 ---
 
 STATE: [6889] Kulangsu International Settlement (1902.6.1 -> 1943.1.1) [fill: #EBBCC5]
@@ -2145,37 +2153,37 @@ REASON: Foreign concession enclave in Tianjin administered by the Italian consul
 STATE: [6891] Insular Government of the Philippine Islands (1902.7.1 -> 1935.2.8) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1902.7.1 -> 1935.2.8: Manila [stadester-Manila-Philippines]
+  1902.7.1 -> 1935.2.8: Manila [Manila-Philippines]
 ---
 
 STATE: [6892] Dervish State (1902.9.1 -> 1920.12.21) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1902.9.1 -> 1920.12.21: Taleh [stadester-Taleh-Somalia]
+  1902.9.1 -> 1920.12.21: Taleh [Taleh-Somaliland]
 ---
 
 STATE: [6893] Belgian Concession in Tianjin (1902.12.1 -> 1931.1.15) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1902.2.6 -> 1931.3.1: Tianjin [stadester-Tianjin-China]
+  1902.2.6 -> 1931.3.1: Tianjin [Tianjin-China]
 ---
 
 STATE: [6894] Austro-Hungarian Concession in Tianjin (1902.12.27 -> 1917.8.14) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1902.12.27 -> 1917.8.14: Tianjin [stadester-Tianjin-China]
+  1902.12.27 -> 1917.8.14: Tianjin [Tianjin-China]
 ---
 
 STATE: [6895] Gurian Republic (1903.1.1 -> 1907.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1903.1.1 -> 1907.1.1: Ozurgeti [stadester-Ozurgeti-Georgia]
+  1903.1.1 -> 1907.1.1: Ozurgeti [Ozurget'i-Georgia]
 ---
 
 STATE: [6896] Igbirra (1903.1.1 -> 1904.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1903.1.1 -> 1904.1.1: Okene [stadester-Okene-Nigeria]
+  1903.1.1 -> 1904.1.1: Okene [Okenne-Nigeria]
 ---
 
 STATE: [6897] Independent State of Acre (1903.1.24 -> 1903.1.27) [fill: #4E825E]
@@ -2186,152 +2194,155 @@ REASON: Brazilian rubber tapper secessionist forces in the Acre Territory during
 STATE: [6898] Colony of Mauritania (1903.5.21 -> 1960.11.28) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1903.5.21 -> 1957.7.24: Saint-Louis [stadester-Saint-Louis-Senegal]
-  1957.7.24 -> 1960.11.28: Nouakchott [stadester-Nouakchott-Mauritania]
+  1903.5.21 -> 1957.7.24: Saint-Louis [Saint-Louis-Senegal]
+  1957.7.24 -> 1960.11.28: Nouakchott [Nouakchott (Agglomeration)-Mauritania]
 ---
 
 STATE: [6899] Republic of Kruševo (1903.8.3 -> 1903.8.13) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1903.8.3 -> 1903.8.13: Kruševo [stadester-Krusevo-North Macedonia]
+  1903.8.3 -> 1903.8.13: Kruševo [Крушево-North Macedonia]
 ---
 
 STATE: [6900] Strandzha Republic (1903.8.18 -> 1903.9.8) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1903.8.18 -> 1903.9.8: Malko Tarnovo [stadester-Malko-Tarnovo-Bulgaria]
+  1903.8.18 -> 1903.9.8: Malko Tarnovo [Malko Târnovo-Bulgaria]
 ---
 
 STATE: [6901] Republic of Panama (1903.11.3 -> 2026.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1903.11.3 -> 2026.1.1: Panama City [ghsl-Panama-Panama]
+  1903.11.3 -> 2026.1.1: Panama City [Panamá City-Panama]
 ---
 
 STATE: [6902] Panama Canal Zone (1904.1.1 -> 1980.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1904.1.1 -> 1980.1.1: Balboa [stadester-Balboa-Panama]
+  1904.1.1 -> 1980.1.1: Balboa [Balboa Heights-Panama]
 ---
 
 STATE: [6903] Free State of Counani (1905.1.1 -> 1913.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1905.1.1 -> 1913.1.1: Counani [stadester-Counani-Brazil]
+  1905.1.1 -> 1913.1.1: Counani [Cunani_Amapa-Brazil]
 ---
 
 STATE: [6904] Imamate of Yemen (1905.1.1 -> 1911.10.9) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1905.1.1 -> 1911.10.9: Shaharah [stadester-Shaharah-Yemen]
+  1905.1.1 -> 1911.10.9: Shaharah [Shahārah-Yemen]
 ---
 
 STATE: [6905] Dervish State (1905.3.3 -> 1912.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1905.3.3 -> 1912.1.1: Taleh [stadester-Taleh-Somalia]
+  1905.3.3 -> 1912.1.1: Taleh [Taleh-Somaliland]
 ---
 
 STATE: [6906] Kwantung Leased Territory (1905.9.5 -> 1945.8.14) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1905.9.5 -> 1945.8.14: Dalian [stadester-Dalian-China]
+  1905.9.5 -> 1937.6.1: Port Arthur [Lushun-China]
+  1937.6.1 -> 1945.8.14: Dalian [Dalian-China]
 ---
 
 STATE: [6907] Korean Empire (1905.11.17 -> 1910.8.29) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1905.11.17 -> 1910.8.29: Seoul [ghsl-Seoul; Incheon; Suwon; Goyang; Seongnam; Bucheon; Namyangju; Ansan-si; Anyang; Uijeongbu; Siheung; Gwangmyeong; Gunpo; Hanam; Osan; Guri; Uiwang; Gwacheon-South Korea]
+  1905.11.17 -> 1910.8.29: Seoul [Sõul-South Korea]
 ---
 
 STATE: [6908] Colony of Ubangi-Shari-Chad (1906.2.11 -> 1916.4.12) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1906.2.11 -> 1916.4.12: Fort-de-Possel [stadester-Fort-de-Possel-Central African Republic]
+  1906.2.11 -> 1906.12.11: Fort-de-Possel [Possel-Central African Republic]
+  1906.12.11 -> 1916.4.12: Bangui [Bangui (Agglomeration)-Central African Republic]
 ---
 
 STATE: [6909] Protectorate of Swaziland (1906.3.31 -> 1968.9.6) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1906.3.31 -> 1968.9.6: Mbabane [stadester-Mbabane-Eswatini]
+  1906.3.31 -> 1968.9.6: Mbabane [Mbabane (Agglomeration)-eSwatini]
 ---
 
 STATE: [6910] Idrisid Emirate of Asir (1907.1.1 -> 1926.10.21) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1907.1.1 -> 1926.10.21: Sabya [ghsl-Sabya-Saudi Arabia]
+  1907.1.1 -> 1926.10.21: Sabya [Ṣabyā-Saudi Arabia]
 ---
 
 STATE: [6911] New Hebrides Condominium (1907.1.1 -> 1980.7.30) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1907.1.1 -> 1980.7.30: Port Vila [stadester-Port-Vila-Vanuatu]
+  1907.1.1 -> 1980.7.30: Port Vila [Port-Vila-Vanuatu]
 ---
 
 STATE: [6912] Nyasaland Protectorate (1907.7.6 -> 1964.7.6) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1907.7.6 -> 1964.7.6: Zomba [stadester-Zomba-Malawi]
+  1907.7.6 -> 1964.7.6: Zomba [Zomba-Malawi]
 ---
 
 STATE: [6913] Dominion of New Zealand (1907.9.26 -> 1947.11.25) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1907.9.26 -> 1947.11.25: Wellington [stadester-Wellington-New Zealand]
+  1907.9.26 -> 1947.11.25: Wellington [Wellington (Metro)-New Zealand]
 ---
 
 STATE: [6914] French Protectorate in Morocco (1907.12.10 -> 1956.4.7) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1907.12.10 -> 1956.4.7: Ar-Ribāṭ [stadester-Rabat-Morocco]
+  1907.12.10 -> 1956.4.7: Ar-Ribāṭ [Rabat-Morocco]
 ---
 
 STATE: [6915] Kingdom of Bhutan (1907.12.17 -> 1949.8.8) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1907.12.17 -> 1949.8.8: Thimphu [stadester-Thimphu-Bhutan]
+  1907.12.17 -> 1949.8.8: Punakha [Punakha-Bhutan]
 ---
 
 STATE: [6916] Dominion of Newfoundland (1908.1.1 -> 1931.12.11) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1908.1.1 -> 1931.12.11: St. John's [stadester-Saint John's-Canada]
+  1908.1.1 -> 1931.12.11: St. John's [Saint John's-Canada]
 ---
 
 STATE: [6917] Kingdom of Bulgaria (1908.10.5 -> 1944.9.9) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1908.10.5 -> 1944.9.9: Sofia [stadester-Sofija-Bulgaria]
+  1908.10.5 -> 1944.9.9: Sofia [Sofia-Bulgaria]
 ---
 
 STATE: [6918] Belgian Congo (1908.11.15 -> 1960.6.30) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1908.11.15 -> 1960.6.30: Léopoldville [stadester-Kinshasa-Democratic Republic of the Congo]
+  1908.11.15 -> 1923.7.1: Boma [Boma-Democratic Republic of the Congo]
+  1923.7.1 -> 1960.6.30: Léopoldville [Kinshasa-Congo]
 ---
 
 STATE: [6919] Sultanate of Kedah (1909.7.9 -> 1941.12.8) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1909.7.9 -> 1941.12.8: Alor Setar [stadester-Alor Setar-Malaysia]
+  1909.7.9 -> 1941.12.8: Alor Setar [Alor Setar-Malaysia]
 ---
 
 STATE: [6920] Sultanate of Kelantan (1909.7.9 -> 1946.4.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1909.7.9 -> 1946.4.1: Kota Bharu [ghsl-Kota Bharu-Malaysia]
+  1909.7.9 -> 1946.4.1: Kota Bharu [Bharu-Malaysia]
 ---
 
 STATE: [6921] Sultanate of Terengganu (1909.7.9 -> 1941.12.11) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1909.7.9 -> 1941.12.11: Kuala Terengganu [stadester-Kuala Terengganu-Malaysia]
+  1909.7.9 -> 1941.12.11: Kuala Terengganu [Kuala Terengganu-Malaysia]
 ---
 
 STATE: [6922] State of Perlis (1909.7.16 -> 1941.12.8) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1909.7.16 -> 1941.12.8: Kangar [stadester-Kangar-Malaysia]
+  1909.7.16 -> 1941.12.8: Kangar [Kangar-Malaysia]
 ---
 
 STATE: [6923] Cartier Island (1910.1.1 -> 1934.5.10) [fill: #EBBCC5]
@@ -2342,85 +2353,86 @@ REASON: Uninhabited coral reef territory in the Timor Sea
 STATE: [6924] Union of South Africa (1910.5.31 -> 1931.12.11) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1910.5.31 -> 1931.12.11: Pretoria [stadester-Pretoria-South Africa]
+  1910.5.31 -> 1931.12.11: Pretoria [Pretoria (Agglomeration)-South Africa]
 ---
 
 STATE: [6925] Kingdom of Montenegro (1910.8.28 -> 1918.11.28) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1910.8.28 -> 1918.11.28: Cetinje [stadester-Cetinje-Serbia]
+  1910.8.28 -> 1918.11.28: Cetinje [Cetinje-Serbia]
 ---
 
 STATE: [6926] Portuguese Republic (1910.10.5 -> 1926.5.28) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1910.10.5 -> 1926.5.28: Lisbon [stadester-Lisboa-Portugal]
+  1910.10.5 -> 1926.5.28: Lisbon [Lisbon-Portugal]
 ---
 
 STATE: [6927] Great Mongol State (1911.12.1 -> 1924.11.26) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1911.12.29 -> 1919.10.1: Urga [ghsl-Ulaanbaatar-Mongolia]
+  1911.12.29 -> 1919.10.1: Urga [Ulaanbaatar-Mongolia]
 ---
 
 STATE: [6928] Uryankhay Republic (1911.12.1 -> 1914.4.14) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1911.12.1 -> 1914.4.14: Belotsarsk [stadester-Kyzyl-Russia]
+  1911.12.1 -> 1914.4.14: Belotsarsk [Kyzyl-Russia]
 ---
 
 STATE: [6929] Republic of China (1912.2.12 -> 1916.6.6) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1912.2.12 -> 1916.6.6: Beijing [stadester-Beijing-China]
+  1912.2.12 -> 1912.3.10: Nanjing [Nanjing-China]
+  1912.3.10 -> 1916.6.6: Beijing [Beijing-China]
 ---
 
 STATE: [6930] Tripolitania and Cyrenaica (1912.2.23 -> 1912.10.18) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1912.2.23 -> 1912.10.18: Tripoli [stadester-Tripoli-Libya]
+  1912.2.23 -> 1912.10.18: Tripoli [Tarâbulus-Libya]
 ---
 
 STATE: [6931] Sultanate of Morocco (1912.3.30 -> 1919.12.31) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1912.3.30 -> 1919.12.31: Fās [ghsl-Fez-Morocco]
+  1912.3.30 -> 1919.12.31: Fās [Fès-Morocco]
 ---
 
 STATE: [6932] Italian Islands of the Aegean (1912.4.28 -> 1943.11.17) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1912.4.28 -> 1943.11.17: Rhodes [stadester-Rhodes-Greece]
+  1912.4.28 -> 1943.11.17: Rhodes [Ródos-Greece]
 ---
 
 STATE: [6933] Ganden Phodrang (1912.8.1 -> 1951.5.23) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1912.8.1 -> 1951.5.23: Lhasa [stadester-Lhasa-China]
+  1912.8.1 -> 1951.5.23: Lhasa [Lhasa-China]
 ---
 
 STATE: [6934] Territory of Alaska (1912.8.24 -> 1959.1.3) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1912.8.24 -> 1959.1.3: Juneau [stadester-Juneau-Alaska]
+  1912.8.24 -> 1959.1.3: Juneau [Juneau-Alaska_2]
 ---
 
 STATE: [6935] Italian Cyrenaica (1912.10.18 -> 1934.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1912.10.18 -> 1934.1.1: Benghazi [stadester-Benghazi-Libya]
+  1912.10.18 -> 1934.1.1: Benghazi [Banghâzî-Libya]
 ---
 
 STATE: [6936] Italian Tripolitania (1912.10.18 -> 1934.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1912.10.18 -> 1934.1.1: Tripoli [stadester-Tarâbulus-Libya]
+  1912.10.18 -> 1934.1.1: Tripoli [Tarâbulus-Libya]
 ---
 
 STATE: [6937] Southern Military Territory (1912.10.18 -> 1934.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1912.10.18 -> 1934.1.1: Murzuk [stadester-Murzuq-Libya]
+  1912.10.18 -> 1934.1.1: Murzuk [Marzûq-Libya]
 ---
 
 STATE: [6938] Kingdom of Serbia and Kingdom of Montenegro (Military Occupation) (1912.11.4 -> 1913.5.30) [fill: #9CBED9]
@@ -2431,30 +2443,30 @@ REASON: Serbian and Montenegrin joint military administration in northern Albani
 STATE: [6939] Spanish Protectorate in Morocco (1912.11.27 -> 1958.4.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1912.11.27 -> 1958.4.1: Tétouan [stadester-Tetouan-Morocco]
+  1912.11.27 -> 1958.4.1: Tétouan [Tétouan-Morocco]
 ---
 
 STATE: [6940] Provisional Government of Albania (1912.11.28 -> 1914.2.21) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1912.11.28 -> 1914.2.21: Vlorë [stadester-Vlorë-Albania]
+  1912.11.28 -> 1914.2.21: Vlorë [Vlorë-Albania]
 ---
 
 STATE: [6941] Emirate of Nejd and Hasa (1913.5.1 -> 1915.12.26) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1913.5.1 -> 1915.12.26: Riyadh [ghsl-Riyadh-Saudi Arabia]
+  1913.5.1 -> 1915.12.26: Riyadh [Riyâdh-Saudi Arabia]
 ---
 
 STATE: [6942] Kingdom of Serbia and Kingdom of Romania (Military Occupation) (1913.7.25 -> 1913.8.18) [fill: #CF658F]
 STATUS: ACAPITAL
-REASON: Allied military occupation of the Banat following World War I
+REASON: Joint Serbian and Romanian military occupation in northern Bulgaria during the Second Balkan War
 ---
 
 STATE: [6943] Provisional Government of Western Thrace (1913.8.31 -> 1913.10.25) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1913.8.31 -> 1913.10.25: Komotini [stadester-Komotini-Greece]
+  1913.8.31 -> 1913.10.25: Komotini [Komotiní-Greece]
 ---
 
 STATE: [6944] Great Mongol State (Military Occupation) (1913.9.1 -> 1916.1.1) [fill: #CF658F]
@@ -2465,49 +2477,50 @@ REASON: Mongolian armed forces military operational theater in Khovd
 STATE: [6945] Republic of Central Albania (1913.10.16 -> 1914.3.7) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1913.10.16 -> 1914.3.7: Durrës [stadester-Durres-Albania]
+  1913.10.16 -> 1914.3.7: Durrës [Durrës-Albania]
 ---
 
 STATE: [6946] Division of the North (1913.11.1 -> 1920.7.22) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1913.11.1 -> 1920.7.22: Chihuahua [stadester-Chihuahua-Mexico]
+  1913.11.1 -> 1920.7.22: Chihuahua [Chihuahua-Mexico]
 ---
 
 STATE: [6947] Colony and Protectorate of Nigeria (1914.1.1 -> 1960.10.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1914.1.1 -> 1960.10.1: Lagos [stadester-Lagos-Nigeria]
+  1914.1.1 -> 1960.10.1: Lagos [Lagos (Agglomeration)-Nigeria]
 ---
 
 STATE: [6948] Principality of Albania (1914.2.21 -> 1925.1.31) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1914.2.21 -> 1925.1.31: Durrës [stadester-Durres-Albania]
+  1914.2.21 -> 1920.2.11: Durrës [Durrës-Albania]
+  1920.2.11 -> 1925.1.31: Tirana [Tiranë-Albania]
 ---
 
 STATE: [6949] Autonomous Republic of Northern Epirus (1914.2.28 -> 1914.10.27) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1914.2.28 -> 1914.10.27: Gjirokaster [stadester-Gjirokaster-Albania]
+  1914.2.28 -> 1914.10.27: Gjirokaster [Gjirokastër-Albania]
 ---
 
 STATE: [6950] Liberation Army of the South (1914.3.15 -> 1919.4.10) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1914.3.15 -> 1919.4.10: Tlaltizapán [stadester-Tlaltizapan-Mexico]
+  1914.3.15 -> 1919.4.10: Tlaltizapán [Tlaltizapán-Mexico]
 ---
 
 STATE: [6951] Uryankhay Krai (1914.4.14 -> 1921.8.14) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1914.4.14 -> 1921.8.14: Belotsarsk [stadester-Kyzyl-Russia]
+  1914.4.14 -> 1921.8.14: Belotsarsk [Kyzyl-Russia]
 ---
 
 STATE: [6952] Territory of Norfolk Island (1914.7.1 -> 2026.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1914.7.1 -> 2026.1.1: Kingston [stadester-Kingston-Norfolk Island]
+  1914.7.1 -> 2026.1.1: Kingston [Norfolk Island-Australia]
 ---
 
 STATE: [6953] General Council of Albania (1914.7.12 -> 1916.11.29) [fill: #E0C25E]
@@ -2528,31 +2541,32 @@ REASON: Allied joint military administration of occupied German Togoland
 STATE: [6956] Dominion of New Zealand (Military Occupation) (1914.8.29 -> 1920.12.17) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1914.8.29 -> 1920.12.17: Apia [stadester-Apia-Samoa]
+  1914.8.29 -> 1920.12.17: Apia [Apia (Metro)-Samoa]
 ---
 
 STATE: [6957] Constitutionalist Army (1914.9.1 -> 1920.7.22) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1914.9.1 -> 1920.7.22: Mexico City [stadester-Ciudad de México-Mexico]
+  1914.9.1 -> 1920.7.22: Mexico City [Ciudad de México-Mexico]
 ---
 
 STATE: [6958] Territory of New Guinea (1914.9.11 -> 1942.9.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1914.9.11 -> 1942.9.1: Rabaul [stadester-Rabaul-Papua New Guinea]
+  1914.9.11 -> 1941.11.17: Rabaul [Rabaul-Papua New Guinea]
+  1941.11.17 -> 1942.9.1: Lae [Lae-Papua New Guinea]
 ---
 
 STATE: [6959] Cyprus (Military Occupation) (1914.11.5 -> 1925.5.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1914.11.5 -> 1925.5.1: Nicosia [stadester-Lefkosa-Cyprus]
+  1914.11.5 -> 1925.5.1: Nicosia [Lefkosía-Cyprus]
 ---
 
 STATE: [6960] Kiautschou Bay Leased Territory (1914.11.7 -> 1922.10.12) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1914.11.7 -> 1922.10.12: Qingdao [stadester-Qingdao-China]
+  1914.11.7 -> 1922.10.12: Qingdao [Qingdao-China]
 ---
 
 STATE: [6961] Austria-Hungary and German Empire (Military Occupation) (1914.11.11 -> 1919.3.18) [fill: #687FAD]
@@ -2573,13 +2587,13 @@ REASON: South African military administration over captured German South West Af
 STATE: [6964] Sultanate of Egypt (1914.12.19 -> 1922.2.28) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1914.12.19 -> 1922.2.28: Al-Qāhirah [ghsl-Cairo; Giza; Shubra al Khayma; Helwan; New Cairo; Fifteenth Of May; Al-Obour-Egypt]
+  1914.12.19 -> 1922.2.28: Al-Qāhirah [Cairo-Egypt]
 ---
 
 STATE: [6965] Senussi Order (1915.1.1 -> 1918.12.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1915.1.1 -> 1918.12.1: Jaghbub [stadester-Al-Jaghbub-Libya]
+  1915.1.1 -> 1918.12.1: Jaghbub [Jaghbub-Libya]
 ---
 
 STATE: [6966] Provisional Government of Van (1915.4.19 -> 1915.5.17) [fill: #95C0C2]
@@ -2600,25 +2614,25 @@ REASON: Joint Anglo-French military condominium over captured German Kamerun
 STATE: [6969] Empire of China (1915.12.12 -> 1916.3.22) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1915.12.12 -> 1916.3.22: Beijing [stadester-Beijing-China]
+  1915.12.12 -> 1916.3.22: Beijing [Beijing-China]
 ---
 
 STATE: [6970] Emirate of Nejd and Hasa (1915.12.26 -> 1922.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1915.12.26 -> 1922.1.1: Riyadh [ghsl-Riyadh-Saudi Arabia]
+  1915.12.26 -> 1922.1.1: Riyadh [Riyâdh-Saudi Arabia]
 ---
 
 STATE: [6971] British Cameroons (1916.3.4 -> 1961.10.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1922.7.20 -> 1961.10.1: Buea [stadester-Buea-Cameroon]
+  1922.7.20 -> 1961.10.1: Buea [Buea-Cameroon]
 ---
 
 STATE: [6972] French Cameroon (1916.3.4 -> 1960.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1916.3.4 -> 1960.1.1: Yaoundé [stadester-Yaoundé-Cameroon]
+  1916.3.4 -> 1960.1.1: Yaoundé [Yaounde (Agglomeration)-Cameroon]
 ---
 
 STATE: [6973] Kingdom of Belgium (Military Occupation) (1916.5.6 -> 1941.11.27) [fill: #95C0C2]
@@ -2634,13 +2648,13 @@ REASON: Authentic multi-faction militarist fragmentation era across China withou
 STATE: [6975] Kingdom of Hejaz (1916.6.10 -> 1926.1.8) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1916.6.10 -> 1926.1.8: Mecca [stadester-Mecca-Saudi Arabia]
+  1916.6.10 -> 1926.1.8: Mecca [Makkah-Saudi Arabia]
 ---
 
 STATE: [6976] Republic of Nicaragua (1916.6.19 -> 1934.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1916.6.19 -> 1934.1.1: Managua [stadester-Managua-Nicaragua]
+  1916.6.19 -> 1934.1.1: Managua [Managua-Nicaragua]
 ---
 
 STATE: [6977] Central Powers (Military Occupation) (1916.10.25 -> 1918.11.10) [fill: #CF658F]
@@ -2651,206 +2665,207 @@ REASON: Central Powers military administration over occupied Romanian territory
 STATE: [6978] Sheikhdom of Qatar (1916.11.3 -> 1971.9.3) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1916.11.3 -> 1971.9.3: Doha [stadester-Doha-Qatar]
+  1916.11.3 -> 1971.9.3: Doha [Ad Dawhah-Qatar]
 ---
 
 STATE: [6979] Autonomous Albanian Republic of Korçë (1916.12.10 -> 1918.2.16) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1916.12.10 -> 1920.6.15: Korçë [stadester-Korçë-Albania]
+  1916.12.10 -> 1920.6.15: Korçë [Korçë-Albania]
 ---
 
 STATE: [6980] British Togoland (1916.12.27 -> 1956.12.13) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1916.12.27 -> 1956.12.13: Ho [stadester-Ho-Ghana]
+  1916.12.27 -> 1956.12.13: Ho [Ho-Ghana]
 ---
 
 STATE: [6981] French Togoland (1916.12.27 -> 1960.4.27) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1916.12.27 -> 1960.4.27: Lomé [stadester-Lomé-Togo]
+  1916.12.27 -> 1960.4.27: Lomé [Lomé (Agglomeration)-Togo]
 ---
 
 STATE: [6982] Sheikhdom of Upper Asir (1917.1.1 -> 1921.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1917.1.1 -> 1921.1.1: Abha [stadester-Abha-Saudi Arabia]
+  1917.1.1 -> 1921.1.1: Abha [Abha-Saudi Arabia]
 ---
 
 STATE: [6983] Principality of Albania (1917.1.3 -> 1918.11.3) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1917.1.3 -> 1918.11.3: Durrës [stadester-Durrës-Albania]
+  1917.1.3 -> 1918.11.3: Durrës [Durrës-Albania]
 ---
 
 STATE: [6984] Kingdom of Poland (1917.1.14 -> 1918.11.11) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1917.1.14 -> 1918.11.11: Warsaw [stadester-Warszawa-Poland]
+  1917.1.14 -> 1918.11.11: Warsaw [Warszawa-Poland]
 ---
 
 STATE: [6985] Moldavian Democratic Republic (1917.2.6 -> 1918.2.20) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1917.2.6 -> 1918.2.20: Chișinău [ghsl-Chi?in?u-Moldova]
+  1917.2.6 -> 1918.2.20: Chișinău [Chisinâu-Moldova]
 ---
 
 STATE: [6986] Virgin Islands of the United States (1917.3.31 -> 2026.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1917.3.31 -> 2026.1.1: Charlotte Amalie [stadester-Charlotte-Amalie-United States Virgin Islands]
+  1917.3.31 -> 2026.1.1: Charlotte Amalie [Charlotte Amalie-US Virgin Islands]
 ---
 
 STATE: [6987] Mountainous Republic of the Northern Caucasus (1917.4.1 -> 1921.7.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1917.4.1 -> 1921.7.1: Vladikavkaz [stadester-Vladikavkaz-Russia]
+  1917.4.1 -> 1918.11.1: Vladikavkaz [Vladikavkaz-Russia]
+  1918.11.1 -> 1921.7.1: Temir-Khan-Shura [Bujnaksk-Russia]
 ---
 
 STATE: [6988] State of Buryat-Mongolia (1917.4.25 -> 1920.4.6) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1917.4.25 -> 1920.4.6: Chita [stadester-Chita-Russia]
+  1917.4.25 -> 1920.4.6: Chita [`'Cita-Russia]
 ---
 
 STATE: [6989] Kuban Regional Government (1917.5.1 -> 1918.1.28) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1917.5.1 -> 1918.1.28: Krasnodar [stadester-Krasnodar-Russia]
+  1917.5.1 -> 1918.1.28: Krasnodar [Krasnodar-Russia]
 ---
 
 STATE: [6990] Albania (1917.6.3 -> 1920.8.2) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1917.6.3 -> 1920.8.2: Tirana [stadester-Tiranë-Albania]
+  1917.6.3 -> 1920.8.2: Tirana [Tiranë-Albania]
 ---
 
 STATE: [6991] Russian Republic (1917.9.14 -> 1918.2.25) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1917.9.14 -> 1918.2.25: Saint Petersburg [stadester-St Petersburg-Russia]
+  1917.9.14 -> 1918.2.25: Saint Petersburg [St Petersburg-Russia]
 ---
 
 STATE: [6992] Russian Soviet Federative Socialist Republic (1917.11.5 -> 1922.12.30) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1917.11.7 -> 1918.3.12: Saint Petersburg [stadester-St Petersburg-Russia]
-  1918.3.12 -> 1922.12.30: Moscow [stadester-Moscow-Russia]
+  1917.11.7 -> 1918.3.12: Saint Petersburg [St Petersburg-Russia]
+  1918.3.12 -> 1922.12.30: Moscow [Moscow-Russia]
 ---
 
 STATE: [6993] Transcaucasian Commissariat (1917.11.11 -> 1918.4.22) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1917.11.11 -> 1918.4.22: Tbilisi [ghsl-Tbilisi-Georgia]
+  1917.11.11 -> 1918.4.22: Tbilisi [T'bilisi-Georgia]
 ---
 
 STATE: [6994] Bashkurdistan (1917.11.15 -> 1919.3.20) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1917.11.28 -> 1919.3.20: Ufa [stadester-Ufa-Russia]
+  1917.11.15 -> 1919.3.20: Orenburg [Orenburg-Russia]
 ---
 
 STATE: [6995] Don Cossack Host (1917.11.20 -> 1918.2.23) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1917.11.20 -> 1918.2.23: Novocherkassk [ghsl-Novocherkassk-Russia]
+  1917.11.20 -> 1918.2.23: Novocherkassk [Novo`'cerkassk-Russia]
 ---
 
 STATE: [6996] Ukrainian People's Republic (1917.11.22 -> 1918.2.9) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1917.11.22 -> 1918.2.9: Kyiv [ghsl-Kyiv-Ukraine]
+  1917.11.22 -> 1918.2.9: Kyiv [Kyiv-Ukraine]
 ---
 
 STATE: [6997] Turkestan Autonomy (1917.11.27 -> 1918.2.22) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1917.11.27 -> 1918.2.22: Kokand [stadester-Kokand-Uzbekistan]
+  1917.11.27 -> 1918.2.22: Kokand [Khuwakand-Uzbekistan]
 ---
 
 STATE: [6998] Alash Autonomy (1917.12.3 -> 1920.8.26) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1917.12.3 -> 1920.8.26: Semey [ghsl-Semey-Kazakhstan]
+  1917.12.3 -> 1920.8.26: Semey [Semey-Kazakhstan]
 ---
 
 STATE: [6999] Republic of Finland (1917.12.6 -> 2026.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1917.12.6 -> 2026.1.1: Helsinki [stadester-Helsinki-Finland]
+  1917.12.6 -> 2026.1.1: Helsinki [Helsinki-Finland]
 ---
 
 STATE: [7000] Crimean People's Republic (1917.12.13 -> 1918.1.25) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1917.12.13 -> 1918.1.25: Bakhchysarai [stadester-Bakhchysarai-Ukraine]
+  1917.12.13 -> 1918.1.25: Bakhchysarai [Bakhchysarai-Ukraine]
 ---
 
 STATE: [7001] Soviet Republic of Soldiers and Fortress-Builders of Nargen (1917.12.17 -> 1918.2.26) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1917.12.17 -> 1918.2.26: Naissaar [stadester-Naissaar-Estonia]
+  1917.12.17 -> 1918.2.26: Naissaar [Tallinn-Estonia]
 ---
 
 STATE: [7002] Confederated Republic of Altai (1918.1.1 -> 1923.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1918.1.1 -> 1923.1.1: Gorno-Altaysk [stadester-Gorno-Altaysk-Russia]
+  1918.1.1 -> 1923.1.1: Gorno-Altaysk [Gorno-Altajsk-Russia]
 ---
 
 STATE: [7003] Finnish Socialist Workers' Republic (1918.1.25 -> 1918.5.15) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1918.1.25 -> 1918.5.15: Helsinki [stadester-Helsinki-Finland]
+  1918.1.25 -> 1918.5.15: Helsinki [Helsinki-Finland]
 ---
 
 STATE: [7004] Kuban People's Republic (1918.1.28 -> 1919.4.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1918.1.28 -> 1919.4.1: Krasnodar [stadester-Krasnodar-Russia]
+  1918.1.28 -> 1919.4.1: Krasnodar [Krasnodar-Russia]
 ---
 
 STATE: [7005] Republic of Finland (1918.1.28 -> 1918.4.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1918.1.28 -> 1918.4.1: Vaasa [stadester-Vaasa-Finland]
+  1918.1.28 -> 1918.4.1: Vaasa [Vaasa-Finland_2]
 ---
 
 STATE: [7006] Odessa Soviet Republic (1918.1.30 -> 1918.3.13) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1918.1.30 -> 1918.3.13: Odesa [stadester-Odesa-Ukraine]
+  1918.1.30 -> 1918.3.13: Odesa [Odesa-Ukraine]
 ---
 
 STATE: [7007] Provisional Siberian Government (1918.2.1 -> 1918.11.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1918.2.1 -> 1918.11.1: Omsk [stadester-Omsk-Russia]
+  1918.2.1 -> 1918.11.1: Omsk [Omsk-Russia]
 ---
 
 STATE: [7008] Ukrainian People's Republic (1918.2.9 -> 1918.4.29) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1918.2.9 -> 1918.4.29: Kyiv [stadester-Kyiv-Ukraine]
+  1918.2.9 -> 1918.4.29: Kyiv [Kyiv-Ukraine]
 ---
 
 STATE: [7009] Donetsk-Krivoy Rog Soviet Republic (1918.2.12 -> 1918.3.13) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1918.2.12 -> 1918.3.13: Kharkiv [stadester-Charkiv-Ukraine]
+  1918.2.12 -> 1918.3.13: Kharkiv [Charkiv-Ukraine]
 ---
 
 STATE: [7010] Kingdom of Lithuania (1918.2.16 -> 1918.11.2) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1918.2.16 -> 1918.11.2: Vilnius [stadester-Vilnius-Lithuania]
+  1918.2.16 -> 1918.11.2: Vilnius [Vilnius-Lithuania]
 ---
 
 STATE: [7011] Idel-Ural State (1918.3.1 -> 1918.3.28) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1918.3.1 -> 1918.3.28: Kazan [ghsl-Kazan-Russia]
+  1918.3.1 -> 1918.3.28: Kazan [Kazan'-Russia]
 ---
 
 STATE: [7012] Åland Islands (1918.3.6 -> 1918.5.26) [fill: #95C0C2]
@@ -2861,7 +2876,7 @@ REASON: Short-lived joint military intervention command on the Åland Islands
 STATE: [7013] Duchy of Courland and Semigallia (1918.3.8 -> 1918.12.7) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1918.3.8 -> 1918.12.7: Mitau [stadester-Jelgava-Latvia]
+  1918.3.8 -> 1918.12.7: Mitau [Jelgava-Latvia]
 ---
 
 STATE: [7014] League of the Islamic Awakening (1918.3.19 -> 1918.5.4) [fill: #CF658F]
@@ -2872,19 +2887,19 @@ REASON: Anti-British uprising in the holy city of Najaf under military siege
 STATE: [7015] Taurida Soviet Socialist Republic (1918.3.19 -> 1918.4.30) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1918.3.19 -> 1918.4.30: Simferopol [stadester-Simferopol'-Ukraine]
+  1918.3.19 -> 1918.4.30: Simferopol [Simferopol'-Ukraine]
 ---
 
 STATE: [7016] Belarusian People's Republic (1918.3.25 -> 1919.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1918.3.25 -> 1918.12.3: Minsk [ghsl-Minsk-Belarus]
+  1918.3.25 -> 1918.12.3: Minsk [Miensk-Belarus]
 ---
 
 STATE: [7017] Kingdom of Finland (1918.3.25 -> 1918.12.16) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1918.3.25 -> 1918.12.16: Helsinki [stadester-Helsinki-Finland]
+  1918.3.25 -> 1918.12.16: Helsinki [Helsinki-Finland]
 ---
 
 STATE: [7018] Finnish Volunteers (1918.4.10 -> 1919.6.26) [fill: #EBBCC5]
@@ -2895,91 +2910,91 @@ REASON: Finnish volunteer expeditionary forces in Olonets Karelia during the Rus
 STATE: [7019] Baku Commune (1918.4.13 -> 1918.7.27) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1918.4.13 -> 1918.7.27: Baku [stadester-Baki-Azerbaijan]
+  1918.4.13 -> 1918.7.27: Baku [Baku-Azerbaijan]
 ---
 
 STATE: [7020] Transcaucasian Democratic Federative Republic (1918.4.22 -> 1918.5.26) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1918.4.22 -> 1918.5.26: Tbilisi [ghsl-Tbilisi-Georgia]
+  1918.4.22 -> 1918.5.26: Tbilisi [T'bilisi-Georgia]
 ---
 
 STATE: [7021] Ukrainian State (1918.4.29 -> 1918.11.14) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1918.4.29 -> 1918.11.14: Kyiv [ghsl-Kyiv-Ukraine]
+  1918.4.29 -> 1918.11.14: Kyiv [Kyiv-Ukraine]
 ---
 
 STATE: [7022] All-Great Don Host (1918.5.18 -> 1921.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1918.5.18 -> 1921.1.1: Novocherkassk [ghsl-Novocherkassk-Russia]
+  1918.5.18 -> 1921.1.1: Novocherkassk [Novo`'cerkassk-Russia]
 ---
 
 STATE: [7023] Democratic Republic of Georgia (1918.5.26 -> 1921.3.18) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1918.5.26 -> 1921.3.18: Tbilisi [ghsl-Tbilisi-Georgia]
+  1918.5.26 -> 1921.3.18: Tbilisi [T'bilisi-Georgia]
 ---
 
 STATE: [7024] Republic of Armenia (1918.5.26 -> 1920.12.4) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1918.5.26 -> 1920.12.4: Yerevan [ghsl-Yerevan-Armenia]
+  1918.5.26 -> 1920.12.4: Yerevan [Erevan-Armenia]
 ---
 
 STATE: [7025] Azerbaijan Democratic Republic (1918.5.28 -> 1920.4.28) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1918.5.28 -> 1920.4.28: Baku [stadester-Baki-Azerbaijan]
+  1918.5.28 -> 1918.9.17: Ganja [Gäncä-Azerbaijan]
+  1918.9.17 -> 1920.4.28: Baku [Baku-Azerbaijan]
 ---
 
 STATE: [7026] Democratic Republic of Georgia (1918.5.28 -> 1918.12.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1918.5.28 -> 1918.12.1: Tbilisi [stadester-Tbilisi-Georgia]
+  1918.5.28 -> 1918.12.1: Tbilisi [T'bilisi-Georgia]
 ---
 
 STATE: [7027] Committee of Members of the Constituent Assembly (1918.6.1 -> 1918.11.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1918.6.8 -> 1918.11.18: Samara [stadester-Samara-Russia]
+  1918.6.8 -> 1918.11.18: Samara [Samara-Russia]
 ---
 
 STATE: [7028] Kingdom of Finland (Military Occupation) (1918.6.1 -> 1920.12.31) [fill: #283C70]
-STATUS: CAPITAL
-TIMELINE:
-  1918.6.1 -> 1920.12.31: Helsinki [stadester-Helsinki-Finland]
+STATUS: ACAPITAL
+REASON: Finnish military occupation of Repola and Porajärvi in East Karelia prior to the Treaty of Tartu
 ---
 
 STATE: [7029] Centrocaspian Dictatorship (1918.7.27 -> 1918.9.15) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1918.7.27 -> 1918.9.15: Baku [stadester-Baki-Azerbaijan]
+  1918.7.27 -> 1918.9.15: Baku [Baku-Azerbaijan]
 ---
 
 STATE: [7030] Provisional Military Dictatorship of Mughan (1918.8.1 -> 1919.5.15) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1918.8.1 -> 1919.5.15: Lankaran [stadester-Lankaran-Azerbaijan]
+  1918.8.1 -> 1919.5.15: Lankaran [Länkäran-Azerbaijan]
 ---
 
 STATE: [7031] Supreme Administration of the Northern Region (1918.8.2 -> 1918.9.28) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1918.8.2 -> 1918.9.28: Arkhangelsk [stadester-Arkhangelsk-Russia]
+  1918.8.2 -> 1918.9.28: Arkhangelsk [Archangel'sk-Russia]
 ---
 
 STATE: [7032] White Army (1918.8.3 -> 1919.1.8) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1918.8.3 -> 1919.1.8: Novocherkassk [stadester-Novocherkassk-Russia]
+  1918.8.3 -> 1919.1.8: Novocherkassk [Novo`'cerkassk-Russia]
 ---
 
 STATE: [7033] Provisional Regional Government of the Urals (1918.8.19 -> 1918.10.26) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1918.8.19 -> 1918.10.26: Yekaterinburg [stadester-Yekaterinburg-Russia]
+  1918.8.19 -> 1918.10.26: Yekaterinburg [Jekaterinburg-Russia]
 ---
 
 STATE: [7034] United Mexican States (Military Occupation) (1918.8.27 -> 1918.9.27) [fill: #687FAD]
@@ -2990,120 +3005,125 @@ REASON: Mexican army military operational command during regional pacification
 STATE: [7035] Provisional Government of the Northern Region (1918.9.28 -> 1920.3.13) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1918.9.28 -> 1920.3.13: Arkhangelsk [stadester-Arkhangelsk-Russia]
+  1918.9.28 -> 1920.3.13: Arkhangelsk [Archangel'sk-Russia]
 ---
 
 STATE: [7036] Czechoslovak Republic (1918.10.28 -> 1960.7.11) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1918.10.28 -> 1960.7.11: Prague [stadester-Praha-Czech Republic]
+  1918.10.28 -> 1960.7.11: Prague [Praha-Austria and Czechoslovakia]
 ---
 
 STATE: [7037] Polish Liquidation Committee (1918.10.28 -> 1919.3.27) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1918.10.28 -> 1919.3.27: Kraków [stadester-Krakow-Poland]
+  1918.10.28 -> 1919.3.27: Kraków [Kraków-Poland]
 ---
 
 STATE: [7038] State of Slovenes, Croats and Serbs (1918.10.29 -> 1918.12.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1918.10.29 -> 1918.12.1: Zagreb [stadester-Zagreb-Croatia]
+  1918.10.29 -> 1918.12.1: Zagreb [Zagreb (municip.)-Croatia]
 ---
 
 STATE: [7039] Mutawakkilite Kingdom of Yemen (1918.10.30 -> 1962.9.26) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1918.10.30 -> 1962.9.26: Sana'a [stadester-Sanaa-Yemen]
+  1918.10.30 -> 1948.3.14: Sana'a [Sanaa-Yemen]
+  1948.3.14 -> 1962.9.26: Taiz [Ta'izz-Yemen]
 ---
 
 STATE: [7040] Republic of Zakopane (1918.10.30 -> 1918.11.16) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1918.10.30 -> 1918.11.16: Zakopane [stadester-Zakopane-Poland]
+  1918.10.30 -> 1918.11.16: Zakopane [Zakopane-Poland]
 ---
 
 STATE: [7041] Hungarian People's Republic (1918.10.31 -> 1919.3.21) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1918.10.31 -> 1919.3.21: Budapest [stadester-Budapest-Hungary]
+  1918.10.31 -> 1919.3.21: Budapest [Budapest-Hungary]
 ---
 
 STATE: [7042] Banat Republic (1918.11.1 -> 1918.11.15) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.1 -> 1918.11.15: Timisoara [stadester-Timisoara-Romania]
+  1918.11.1 -> 1918.11.15: Timisoara [Timisoara-Romania]
 ---
 
 STATE: [7043] Russian State (1918.11.1 -> 1920.1.31) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.1 -> 1920.1.31: Omsk [stadester-Omsk-Russia]
+  1918.11.1 -> 1920.1.31: Omsk [Omsk-Russia]
 ---
 
 STATE: [7044] West Ukrainian People's Republic (1918.11.1 -> 1919.1.22) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.1 -> 1919.1.22: L'viv [stadester-L'viv-Ukraine]
+  1918.11.1 -> 1918.11.21: L'viv [L'viv-Ukraine]
+  1918.11.21 -> 1919.1.2: Ternopil [Ternopil'-Ukraine]
+  1919.1.2 -> 1919.1.22: Stanislaviv [Ivano-Frankivs'k-Ukraine]
 ---
 
 STATE: [7045] Republic of Lithuania (1918.11.2 -> 2026.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.2 -> 2026.1.1: Vilnius [stadester-Vilnius-Lithuania]
+  1918.11.2 -> 1919.1.2: Vilnius [Vilnius-Lithuania]
+  1919.1.2 -> 1939.10.28: Kaunas [Kaunas-Lithuania]
+  1939.10.28 -> 2026.1.1: Vilnius [Vilnius-Lithuania]
 ---
 
 STATE: [7046] Eastern Lemko Republic (1918.11.4 -> 1919.1.24) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.4 -> 1919.1.24: Komańcza [stadester-Koma-cza-Poland]
+  1918.11.4 -> 1919.1.24: Komańcza [Komańcza-Poland]
 ---
 
 STATE: [7047] Republic of Tarnobrzeg (1918.11.6 -> 1919.4.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.6 -> 1919.4.1: Tarnobrzeg [stadester-Tarnobrzeg-Poland]
+  1918.11.6 -> 1919.4.1: Tarnobrzeg [Tarnobrzeg-Poland]
 ---
 
 STATE: [7048] People's State of Bavaria (1918.11.8 -> 1919.4.6) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.8 -> 1919.4.6: München [stadester-München-Germany]
+  1918.11.8 -> 1919.4.6: München [München-Germany]
 ---
 
 STATE: [7049] German Reich (1918.11.9 -> 1933.1.30) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.9 -> 1933.1.30: Berlin [stadester-Berlin-Germany]
+  1918.11.9 -> 1933.1.30: Berlin [Berlin-Germany]
 ---
 
 STATE: [7050] Alsace-Lorraine Soviet Republic (1918.11.10 -> 1918.11.21) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.10 -> 1918.11.21: Strasbourg [stadester-Strasbourg-France]
+  1918.11.10 -> 1918.11.21: Strasbourg [Strasbourg-France]
 ---
 
 STATE: [7051] Republic of Poland (1918.11.11 -> 1947.2.19) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.11 -> 1947.2.19: Warsaw [stadester-Warszawa-Poland]
+  1918.11.11 -> 1947.2.19: Warsaw [Warszawa-Poland]
 ---
 
 STATE: [7052] Republic of German-Austria (1918.11.12 -> 1919.9.10) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.12 -> 1919.9.10: Wien [stadester-Wien-Austria]
+  1918.11.12 -> 1919.9.10: Wien [Greater Wien-Austria]
 ---
 
 STATE: [7053] United Kingdom of Great Britain and Ireland and French Republic (Military Occupation) (1918.11.12 -> 1923.7.24) [fill: #CF658F]
 STATUS: ACAPITAL
-REASON: Joint British and French military intervention operational sector in the Crimea
+REASON: Joint British and French military occupation command in the Turkish Straits and Black Sea region
 ---
 
 STATE: [7054] Republic of Saxony (1918.11.13 -> 1919.1.21) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.13 -> 1919.1.21: Dresden [stadester-Dresden-Germany]
+  1918.11.13 -> 1919.1.21: Dresden [Dresden-Germany]
 ---
 
 STATE: [7055] French Republic and Kingdom of Greece (Military Occupation) (1918.11.14 -> 1919.5.15) [fill: #AD2845]
@@ -3114,145 +3134,147 @@ REASON: Franco-Greek joint military operational sector in Odessa and Thrace
 STATE: [7056] Ukrainian People's Republic (1918.11.14 -> 1921.11.7) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.14 -> 1921.11.7: Kyiv [ghsl-Kyiv-Ukraine]
+  1918.11.14 -> 1921.11.7: Kyiv [Kyiv-Ukraine]
 ---
 
 STATE: [7057] Tripolitanian Republic (1918.11.16 -> 1924.11.23) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.16 -> 1924.11.23: Ṭarābulus [ghsl-Tripoli-Libya]
+  1918.11.16 -> 1924.11.23: Ṭarābulus [Tarâbulus-Libya]
 ---
 
 STATE: [7058] Republic of Latvia (1918.11.18 -> 2026.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.18 -> 2026.1.1: Riga [stadester-Riga-Latvia]
+  1918.11.18 -> 2026.1.1: Riga [Riga-Latvia]
 ---
 
 STATE: [7059] Republic of Estonia (1918.11.19 -> 2026.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1918.11.19 -> 2026.1.1: Tallinn [stadester-Tallinn-Estonia]
+  1918.11.19 -> 2026.1.1: Tallinn [Tallinn-Estonia]
 ---
 
 STATE: [7060] Kingdom of Iceland (1918.12.1 -> 1940.5.10) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1918.12.1 -> 1940.5.10: Reykjavík [stadester-Reykjavík-Iceland]
+  1918.12.1 -> 1940.5.10: Reykjavík [Reykjavík-Iceland]
 ---
 
 STATE: [7061] Kingdom of Serbs, Croats and Slovenes (1918.12.1 -> 1929.10.3) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1918.12.1 -> 1929.10.3: Belgrade [stadester-Beograd-Serbia]
+  1918.12.1 -> 1929.10.3: Belgrade [Beograd-Serbia]
 ---
 
 STATE: [7062] Republic of Perloja (1918.12.1 -> 1924.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1918.12.1 -> 1924.1.1: Perloja [stadester-Perloja-Lithuania]
+  1918.12.1 -> 1924.1.1: Perloja [Perloja-Lithuania]
 ---
 
 STATE: [7063] Lemko-Rusyn People's Republic (1918.12.5 -> 1920.4.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1918.12.5 -> 1920.4.1: Florynka [stadester-Florynka-Poland]
+  1918.12.5 -> 1920.4.1: Florynka [Krynica-Zdrój-Poland]
 ---
 
 STATE: [7064] Slovak People's Republic (1918.12.11 -> 1918.12.29) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1918.12.11 -> 1918.12.29: Košice [stadester-Kosice-Slovakia]
+  1918.12.11 -> 1918.12.29: Košice [Ko`sice-Slovakia]
 ---
 
 STATE: [7065] Republic of Aras (1919.1.1 -> 1919.6.15) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.1 -> 1919.6.15: Nakhchivan [stadester-Naxcivan-Azerbaijan]
+  1919.1.1 -> 1919.6.15: Nakhchivan [Naxcivan-Azerbaijan]
 ---
 
 STATE: [7066] Free State of Schwenten (1919.1.6 -> 1919.8.10) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.6 -> 1919.8.10: Swietno [stadester-Swietno-Poland]
+  1919.1.6 -> 1919.8.10: Swietno [Świętno-Poland]
 ---
 
 STATE: [7067] Hutsul Republic (1919.1.8 -> 1919.6.11) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.8 -> 1919.6.11: Yasinia [stadester-Yasinia-Ukraine]
+  1919.1.8 -> 1919.6.11: Yasinia [Yasinya-Ukraine]
 ---
 
 STATE: [7068] South Russia (1919.1.8 -> 1920.11.22) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.8 -> 1920.11.22: Taganrog [stadester-Taganrog-Russia]
+  1919.1.8 -> 1920.3.1: Taganrog [Taganrog-Russia]
+  1920.3.1 -> 1920.4.4: Novorossiysk [Novorossijsk-Russia]
+  1920.4.4 -> 1920.11.22: Sevastopol [Sevastopil'-Ukraine]
 ---
 
 STATE: [7069] Lori Neutral Zone (1919.1.9 -> 1920.11.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.9 -> 1920.11.1: Sanahin [stadester-Sanahin-Armenia]
+  1919.1.9 -> 1920.11.1: Sanahin [Alaverdi-Armenia]
 ---
 
 STATE: [7070] Bremen Soviet Republic (1919.1.10 -> 1919.2.4) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.10 -> 1919.2.4: Bremen [stadester-Bremen-Germany]
+  1919.1.10 -> 1919.2.4: Bremen [Bremen-Germany]
 ---
 
 STATE: [7071] Free State of Bottleneck (1919.1.10 -> 1923.2.25) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.10 -> 1923.2.25: Lorch [stadester-Lorch-Germany]
+  1919.1.10 -> 1923.2.25: Lorch [Lorch (mod_germany)-Germany]
 ---
 
 STATE: [7072] Kingdom of Portugal (1919.1.19 -> 1919.2.14) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.19 -> 1919.2.14: Porto [ghsl-Porto; Vila Nova de Gaia; Rio Tinto; Matosinhos; Ermesinde; Senhora da Hora; Gondomar; Valongo; S�o Mamede de Infesta; Espinho; Valbom; Alfena-Portugal]
+  1919.1.19 -> 1919.2.14: Porto [Porto-Portugal]
 ---
 
 STATE: [7073] Irish Republic (1919.1.21 -> 1922.12.6) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.21 -> 1922.12.6: Dublin [stadester-Dublin-Ireland]
+  1919.1.21 -> 1922.12.6: Dublin [Dublin-Ireland]
 ---
 
 STATE: [7074] Republic of North Ingria (1919.1.23 -> 1920.12.5) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1919.1.23 -> 1920.12.5: Kirjasalo [stadester-Kirjasalo-Russia]
+  1919.1.23 -> 1920.12.5: Kirjasalo [Parikanmyaki-Russia]
 ---
 
 STATE: [7075] Colony of Upper Volta (1919.3.1 -> 1958.12.11) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1919.3.1 -> 1958.12.11: Ouagadougou [stadester-Ouagadougou-Burkina Faso]
+  1919.3.1 -> 1958.12.11: Ouagadougou [Ouagadougou (Agglomeration)-Burkina Faso]
 ---
 
 STATE: [7076] Ukrainian Socialist Soviet Republic (1919.3.10 -> 1922.12.30) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1919.3.10 -> 1922.12.30: Kyiv [ghsl-Kyiv-Ukraine]
+  1919.3.10 -> 1922.12.30: Kharkiv [Charkiv-Ukraine]
 ---
 
 STATE: [7077] Hungarian Soviet Republic (1919.3.21 -> 1919.8.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1919.3.21 -> 1919.8.1: Budapest [stadester-Budapest-Hungary]
+  1919.3.21 -> 1919.8.1: Budapest [Budapest-Hungary]
 ---
 
 STATE: [7078] Bavarian Soviet Republic (1919.4.6 -> 1919.5.3) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1919.4.6 -> 1919.5.3: München [stadester-München-Germany]
+  1919.4.6 -> 1919.5.3: München [München-Germany]
 ---
 
 STATE: [7079] Republic of Latvia (1919.4.16 -> 1919.7.8) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1919.4.16 -> 1919.7.8: Riga [stadester-Riga-Latvia]
+  1919.4.16 -> 1919.7.8: Riga [Riga-Latvia]
 ---
 
 STATE: [7080] Afghanistan (Military Occupation) (1919.5.3 -> 2021.12.1) [fill: #687FAD]
@@ -3263,200 +3285,200 @@ REASON: Afghan military expeditionary occupation zone
 STATE: [7081] Mughan Soviet Republic (1919.5.15 -> 1919.7.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1919.5.15 -> 1919.7.1: Lankaran [stadester-Lankaran-Azerbaijan]
+  1919.5.15 -> 1919.7.1: Lankaran [Länkäran-Azerbaijan]
 ---
 
 STATE: [7082] Republic of Prekmurje (1919.5.29 -> 1919.6.6) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1919.5.29 -> 1919.6.6: Murska Sobota [stadester-Murska Sobota-Slovenia]
+  1919.5.29 -> 1919.6.6: Murska Sobota [Murska Sobota-Slovenia]
 ---
 
 STATE: [7083] Slovak Soviet Republic (1919.6.16 -> 1919.6.25) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1919.6.16 -> 1919.6.25: Bratislava [stadester-Bratislava-Slovakia]
+  1919.6.16 -> 1919.6.25: Prešov [Pre`sov-Slovakia]
 ---
 
 STATE: [7084] South Seas Mandate (1919.6.28 -> 1944.11.27) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1919.6.28 -> 1944.11.27: Koror [stadester-Koror-Palau]
+  1919.6.28 -> 1944.11.27: Koror [Koror-Palau]
 ---
 
 STATE: [7085] Territory of South West Africa (1919.6.28 -> 1990.3.21) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1919.6.28 -> 1990.3.21: Windhoek [stadester-Windhoek-Namibia]
+  1919.6.28 -> 1990.3.21: Windhoek [Windhoek (Agglomeration)-Namibia]
 ---
 
 STATE: [7086] West Russian Volunteer Army (1919.7.1 -> 1919.12.15) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1919.7.1 -> 1919.12.18: Jelgava [stadester-Jelgava-Latvia]
+  1919.7.1 -> 1919.12.18: Jelgava [Jelgava-Latvia]
 ---
 
 STATE: [7087] Republic of Uhtua (1919.7.21 -> 1920.5.18) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1919.7.21 -> 1920.5.18: Kalevala [stadester-Kalevala-Russia]
+  1919.7.21 -> 1920.5.18: Kalevala [Kalevala-Russia]
 ---
 
 STATE: [7088] Hungarian Republic (1919.8.1 -> 1920.2.29) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1919.8.1 -> 1920.2.29: Budapest [stadester-Budapest-Hungary]
+  1919.8.1 -> 1920.2.29: Budapest [Budapest-Hungary]
 ---
 
 STATE: [7089] Republic of Austria (1919.9.10 -> 1934.5.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1919.9.10 -> 1934.5.1: Vienna [stadester-Wien-Austria]
+  1919.9.10 -> 1934.5.1: Vienna [Greater Wien-Austria]
 ---
 
 STATE: [7090] Italian Regency of Carnaro (1919.9.12 -> 1920.11.12) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1919.9.12 -> 1920.11.12: Rijeka [stadester-Rijeka (town)-Croatia]
+  1919.9.12 -> 1920.11.12: Rijeka [Rijeka (municip.)-Croatia]
 ---
 
 STATE: [7091] North Caucasian Emirate (1919.10.1 -> 1920.4.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1919.10.1 -> 1920.4.1: Vedeno [stadester-Vedeno-Russia]
+  1919.10.1 -> 1920.4.1: Vedeno [Vedeno-Russia]
 ---
 
 STATE: [7092] Regional Government of Northwestern Russia (1919.10.19 -> 1919.11.5) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1919.10.19 -> 1919.11.5: Pskov [stadester-Pskov-Russia]
+  1919.10.19 -> 1919.11.5: Pskov [Pskov-Russia]
 ---
 
 STATE: [7093] Arab Kingdom of Syria (1919.11.26 -> 1920.7.25) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1919.11.26 -> 1920.7.25: Damascus [stadester-Dimashq-Syria]
+  1919.11.26 -> 1920.7.25: Damascus [Dimashq-Syria]
 ---
 
 STATE: [7094] Democratic Republic of Georgia (1919.12.1 -> 1921.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1919.12.1 -> 1921.1.1: Batumi [stadester-Batumi-Georgia]
+  1919.12.1 -> 1921.1.1: Batumi [Batumi-Georgia]
 ---
 
 STATE: [7095] Comacina Island (1920.1.1 -> 1921.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1920.1.1 -> 1921.1.1: Comacina [stadester-Comacina-Italy]
+  1920.1.1 -> 1921.1.1: Comacina [Sala Comacina-Italy]
 ---
 
 STATE: [7096] Kiautschou Bay Leased Territory (1920.1.1 -> 1922.12.10) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1920.1.1 -> 1922.12.10: Qingdao [stadester-Qingdao-China]
+  1920.1.1 -> 1922.12.10: Qingdao [Qingdao-China]
 ---
 
 STATE: [7097] Memel Territory (1920.1.10 -> 1923.2.17) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1920.1.10 -> 1923.2.17: Klaipėda [ghsl-Klaip?da-Lithuania]
+  1920.1.10 -> 1923.2.17: Klaipėda [Klaipèda-Lithuania]
 ---
 
 STATE: [7098] Tanganyika Territory (1920.1.10 -> 1961.12.9) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1920.1.10 -> 1961.12.9: Dar es Salaam [stadester-Dar es Salaam-Tanzania]
+  1920.1.10 -> 1961.12.9: Dar es Salaam [Dar es Salaam-Tanzania]
 ---
 
 STATE: [7099] Territory of Ruanda-Urundi (1920.1.10 -> 1962.7.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1920.1.10 -> 1962.7.1: Bujumbura [stadester-Bujumbura-Burundi]
+  1920.1.10 -> 1962.7.1: Bujumbura [Bujumbura (Agglomeration)-Burundi]
 ---
 
 STATE: [7100] Territory of the Saar Basin (1920.1.10 -> 1935.3.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1920.1.10 -> 1935.3.1: Saarbrücken [stadester-Saarbrucken-Germany]
+  1920.1.10 -> 1935.3.1: Saarbrücken [Saarbrücken-Germany]
 ---
 
 STATE: [7101] Provisional Government of the Primorye Regional Zemstvo Board (1920.1.31 -> 1920.4.6) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1920.1.31 -> 1920.4.6: Vladivostok [stadester-Vladivostok-Russia]
+  1920.1.31 -> 1920.4.6: Vladivostok [Vladivostok-Russia]
 ---
 
 STATE: [7102] Far Eastern Republic (1920.4.6 -> 1922.11.15) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1920.4.6 -> 1920.10.1: Verkhneudinsk [ghsl-Ulan-Ude-Russia]
-  1920.10.1 -> 1922.11.15: Chita [ghsl-Chita-Russia]
+  1920.4.6 -> 1920.10.1: Verkhneudinsk [Ulan-Udè-Russia]
+  1920.10.1 -> 1922.11.15: Chita [`'Cita-Russia]
 ---
 
 STATE: [7103] Mandate for Syria and the Lebanon (1920.4.25 -> 1920.9.2) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1920.4.25 -> 1920.9.2: Damascus [stadester-Dimashq-Syria]
+  1920.4.25 -> 1920.9.2: Damascus [Dimashq-Syria]
 ---
 
 STATE: [7104] Palestine (1920.4.25 -> 1949.7.20) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1920.4.25 -> 1949.7.20: Jerusalem [stadester-Yerushalayim-Israel]
+  1920.4.25 -> 1949.7.20: Jerusalem [Yerushalayim-Israel]
 ---
 
 STATE: [7105] Khorezm People's Soviet Republic (1920.4.26 -> 1923.10.20) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1920.4.26 -> 1923.10.20: Khiva [stadester-Khiva-Uzbekistan]
+  1920.4.26 -> 1923.10.20: Khiva [Khiva-Uzbekistan]
 ---
 
 STATE: [7106] Azerbaijan Socialist Soviet Republic (1920.4.28 -> 1922.3.12) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1920.4.28 -> 1922.3.12: Baku [stadester-Baki-Azerbaijan]
+  1920.4.28 -> 1922.3.12: Baku [Baku-Azerbaijan]
 ---
 
 STATE: [7107] Olonets Government of Southern Karelia (1920.6.1 -> 1920.9.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1920.6.1 -> 1920.9.1: Olonets [stadester-Olonets-Russia]
+  1920.6.1 -> 1920.9.1: Olonets [Olonets-Russia]
 ---
 
 STATE: [7108] Colony and Protectorate of Kenya (1920.6.11 -> 1963.12.12) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1920.6.11 -> 1963.12.12: Nairobi [stadester-Nairobi-Kenya]
+  1920.6.11 -> 1963.12.12: Nairobi [Nairobi (Agglomeration)-Kenya]
 ---
 
 STATE: [7109] Persian Socialist Soviet Republic (1920.7.1 -> 1921.10.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1920.7.1 -> 1921.10.1: Rasht [stadester-Rasht-Iran]
+  1920.7.1 -> 1921.10.1: Rasht [Rasht-Iran]
 ---
 
 STATE: [7110] Galician Soviet Socialist Republic (1920.7.15 -> 1920.9.21) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1920.7.15 -> 1920.9.21: Ternopil [stadester-Ternopil'-Ukraine]
+  1920.7.15 -> 1920.9.21: Ternopil [Ternopil'-Ukraine]
 ---
 
 STATE: [7111] Republic of Mirdita (1920.7.17 -> 1921.11.20) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1920.7.17 -> 1921.11.20: Orosh [stadester-Orosh-Albania]
+  1920.7.17 -> 1921.11.20: Orosh [Orochi-Albania]
 ---
 
 STATE: [7112] State of Damascus (1920.7.25 -> 1922.6.28) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1920.7.25 -> 1922.6.28: Dimashq [stadester-Dimashq-Syria]
+  1920.7.25 -> 1922.6.28: Dimashq [Dimashq-Syria]
 ---
 
 STATE: [7113] Socialist Soviet Republic of Byelorussia (1920.7.31 -> 1922.12.30) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1920.7.31 -> 1922.12.30: Minsk [ghsl-Minsk-Belarus]
+  1920.7.31 -> 1922.12.30: Minsk [Miensk-Belarus]
 ---
 
 STATE: [7114] Saseno (1920.8.2 -> 1939.4.12) [fill: #E0A348]
@@ -3467,145 +3489,143 @@ REASON: Italian naval and military garrison station on Sazan Island without civi
 STATE: [7115] Kingdom of Iraq (1920.8.10 -> 1932.10.3) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1920.8.10 -> 1932.10.3: Baghdad [stadester-Baghdad-Iraq]
+  1920.8.10 -> 1932.10.3: Baghdad [Baghdād-Iraq]
 ---
 
 STATE: [7116] State of Aleppo (1920.9.1 -> 1922.6.28) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1920.9.1 -> 1922.6.28: Aleppo [stadester-Halab-Syria]
+  1920.9.1 -> 1922.6.28: Aleppo [Babisqa-Syria]
 ---
 
 STATE: [7117] State of Greater Lebanon (1920.9.1 -> 1926.5.23) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1920.9.1 -> 1926.5.23: Beirut [stadester-Bayrût-Lebanon]
+  1920.9.1 -> 1926.5.23: Beirut [Bayrût-Lebanon]
 ---
 
 STATE: [7118] Alawite State (1920.9.2 -> 1936.12.3) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1920.9.2 -> 1936.12.3: Latakia [stadester-Latakia-Syria]
+  1920.9.2 -> 1936.12.3: Latakia [Al Lâdhiqîyah-Syria]
 ---
 
 STATE: [7119] Bukharan People's Soviet Republic (1920.10.8 -> 1924.2.17) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1920.10.8 -> 1924.2.17: Bukhara [ghsl-Bukhara-Uzbekistan]
+  1920.10.8 -> 1924.2.17: Bukhara [Buchoro-Uzbekistan]
 ---
 
 STATE: [7120] Republic of Central Lithuania (1920.10.12 -> 1922.3.22) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1920.10.12 -> 1922.3.22: Vilnius [stadester-Vilnius-Lithuania]
+  1920.10.12 -> 1922.3.22: Vilnius [Vilnius-Lithuania]
 ---
 
 STATE: [7121] Free State of Fiume (1920.11.12 -> 1924.3.16) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1920.11.12 -> 1924.3.16: Fiume [stadester-Rijeka (town)-Croatia]
+  1920.11.12 -> 1924.3.16: Fiume [Rijeka (municip.)-Croatia]
 ---
 
 STATE: [7122] Free City of Danzig (1920.11.15 -> 1939.9.2) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1920.11.15 -> 1939.9.2: Danzig [stadester-Gdansk-Poland]
+  1920.11.15 -> 1939.9.2: Danzig [Gdansk-Poland]
 ---
 
 STATE: [7123] Socialist Soviet Republic of Armenia (1920.12.4 -> 1922.3.12) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1920.12.4 -> 1922.3.12: Yerevan [ghsl-Yerevan-Armenia]
+  1920.12.4 -> 1922.3.12: Yerevan [Erevan-Armenia]
 ---
 
 STATE: [7124] Territory of Western Samoa (1920.12.17 -> 1962.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1920.12.17 -> 1962.1.1: Apia [stadester-Apia-Samoa]
+  1920.12.17 -> 1962.1.1: Apia [Apia (Metro)-Samoa]
 ---
 
 STATE: [7125] Sheikhdom of Upper Asir (1921.1.1 -> 1924.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1921.1.1 -> 1924.1.1: Abha [stadester-Abha-Saudi Arabia]
+  1921.1.1 -> 1924.1.1: Abha [Abha-Saudi Arabia]
 ---
 
 STATE: [7126] Socialist Soviet Republic of Georgia (1921.2.25 -> 1922.3.12) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1921.2.25 -> 1922.3.12: Tbilisi [stadester-T'bilisi-Georgia]
+  1921.2.25 -> 1922.3.12: Tbilisi [T'bilisi-Georgia]
 ---
 
 STATE: [7127] Albona Republic (1921.3.2 -> 1921.4.8) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1921.3.2 -> 1921.4.8: Labin [stadester-Labin (municip.)-Croatia]
+  1921.3.2 -> 1921.4.8: Labin [Labin (municip.)-Croatia]
 ---
 
 STATE: [7128] Republic of Costa Rica (Military Occupation) (1921.3.5 -> 1922.1.1) [fill: #AEC76D]
-STATUS: CAPITAL
-TIMELINE:
-  1921.3.5 -> 1922.1.1: San José [stadester-San José-Guatemala]
+STATUS: ACAPITAL
+REASON: Costa Rican military occupation of the disputed Coto border region following the Coto War
 ---
 
 STATE: [7129] Autonomous Government of Khorasan (1921.4.2 -> 1921.10.6) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1921.4.2 -> 1921.10.6: Mashhad [stadester-Mashhad-Iran]
+  1921.4.2 -> 1921.10.6: Mashhad [Mashhad-Iran]
 ---
 
 STATE: [7130] Emirate of Transjordan (1921.4.11 -> 1946.5.25) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1921.4.11 -> 1946.5.25: Amman [ghsl-Amman; Zarqa; Sahab; Al-Ruseifa-Jordan]
+  1921.4.11 -> 1946.5.25: Amman ['Ammân-Jordan]
 ---
 
 STATE: [7131] Republic of Mountainous Armenia (1921.4.26 -> 1921.7.13) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1921.4.26 -> 1921.7.13: Goris [stadester-Goris-Armenia]
+  1921.4.26 -> 1921.7.13: Goris [Goris-Armenia]
 ---
 
 STATE: [7132] Jabal Druze State (1921.5.1 -> 1936.12.2) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1921.5.1 -> 1936.12.2: As-Suwayda [stadester-As-Suwayda-Syria]
+  1921.5.1 -> 1936.12.2: As-Suwayda [As Suwaydâ'-Syria]
 ---
 
 STATE: [7133] Provisional Government of the Priamur (1921.5.26 -> 1922.10.25) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1921.5.26 -> 1922.10.25: Vladivostok [stadester-Vladivostok-Russia]
+  1921.5.26 -> 1922.10.25: Vladivostok [Vladivostok-Russia]
 ---
 
 STATE: [7134] Serb-Hungarian Baranya-Baja Republic (1921.8.14 -> 1921.8.20) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1921.8.14 -> 1921.8.20: Pécs [stadester-Pecs-Hungary]
+  1921.8.14 -> 1921.8.20: Pécs [Pécs-Hungary]
 ---
 
 STATE: [7135] Tuvan People's Republic (1921.8.14 -> 1944.10.11) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1921.8.14 -> 1944.10.11: Kyzyl [stadester-Kyzyl-Russia]
+  1921.8.14 -> 1944.10.11: Kyzyl [Kyzyl-Russia]
 ---
 
 STATE: [7136] Confederal Republic of the Tribes of the Rif (1921.9.18 -> 1926.5.30) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1921.9.18 -> 1926.5.30: Ajdir [stadester-Ajdir-Morocco]
+  1921.9.18 -> 1926.5.30: Ajdir [Ajdir-Morocco]
 ---
 
 STATE: [7137] Republic of Finland (Military Occupation) (1921.12.1 -> 1944.9.19) [fill: #AD2845]
-STATUS: CAPITAL
-TIMELINE:
-  1921.12.1 -> 1944.9.19: Helsinki [stadester-Helsinki-Finland]
+STATUS: ACAPITAL
+REASON: Finnish military occupation administration in East Karelia
 ---
 
 STATE: [7138] Comoros (1922.1.1 -> 1975.7.6) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1922.1.1 -> 1975.7.6: Moroni [stadester-Moroni-Comoros]
+  1922.1.1 -> 1975.7.6: Moroni [Moroni (Agglomeration)-Comoros]
 ---
 
 STATE: [7139] French Republic and Kingdom of Belgium (Military Occupation) (1922.1.1 -> 1926.1.31) [fill: #90A16A]
@@ -3616,50 +3636,50 @@ REASON: Joint Franco-Belgian military occupation of the Ruhr industrial basin
 STATE: [7140] Nauru (Military Occupation) (1922.1.1 -> 1924.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1922.1.1 -> 1924.1.1: Yaren [stadester-Yaren-Nauru]
+  1922.1.1 -> 1924.1.1: Yaren [Boe-Nauru]
 ---
 
 STATE: [7141] Sultanate of Nejd (1922.1.1 -> 1925.12.19) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1922.1.1 -> 1925.12.19: Ar-Riyāḍ [ghsl-Riyadh-Saudi Arabia]
+  1922.1.1 -> 1925.12.19: Ar-Riyāḍ [Riyâdh-Saudi Arabia]
 ---
 
 STATE: [7142] Kingdom of Egypt (1922.2.28 -> 1953.6.18) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1922.2.28 -> 1953.6.18: Cairo [stadester-Cairo-Egypt]
+  1922.2.28 -> 1953.6.18: Cairo [Cairo-Egypt]
 ---
 
 STATE: [7143] Transcaucasian Socialist Federative Soviet Republic (1922.3.12 -> 1922.12.30) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1922.3.12 -> 1922.12.30: Tbilisi [ghsl-Tbilisi-Georgia]
+  1922.3.12 -> 1922.12.30: Tbilisi [T'bilisi-Georgia]
 ---
 
 STATE: [7144] Provisional Yakut Regional People's Government (1922.3.23 -> 1922.12.30) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1922.3.23 -> 1922.12.30: Churapcha [stadester-Churapcha-Russia]
+  1922.3.23 -> 1922.12.30: Churapcha [Churapcha-Russia]
 ---
 
 STATE: [7145] Syrian Federation (1922.6.28 -> 1925.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1922.6.28 -> 1925.1.1: Dimashq [stadester-Dimashq-Syria]
+  1922.6.28 -> 1925.1.1: Dimashq [Dimashq-Syria]
 ---
 
 STATE: [7146] Kingdom of Kurdistan (1922.10.1 -> 1924.8.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1922.10.1 -> 1924.8.1: Sulaymaniyah [stadester-Sulaymaniyah-Iraq]
+  1922.10.1 -> 1924.8.1: Sulaymaniyah [Sulaymáníyah-Iraq]
 ---
 
 STATE: [7147] Colony of Niger (1922.10.13 -> 1960.8.3) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1922.10.13 -> 1926.12.28: Zinder [stadester-Zinder-Niger]
-  1926.12.28 -> 1960.8.3: Niamey [stadester-Niamey-Niger]
+  1922.10.13 -> 1926.12.28: Zinder [Zinder-Niger]
+  1926.12.28 -> 1960.8.3: Niamey [Niamey (Agglomeration)-Niger]
 ---
 
 STATE: [7148] Saudi-Kuwaiti Neutral Zone (1922.12.2 -> 1970.1.18) [fill: #9CBED9]
@@ -3670,110 +3690,110 @@ REASON: Neutral Zone partition condominium between Kuwait and Saudi Arabia witho
 STATE: [7149] Irish Free State (1922.12.6 -> 1937.12.29) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1922.12.6 -> 1937.12.29: Dublin [stadester-Dublin-Ireland]
+  1922.12.6 -> 1937.12.29: Dublin [Dublin-Ireland]
 ---
 
 STATE: [7150] Union of Soviet Socialist Republics (1922.12.30 -> 1991.12.12) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1922.12.30 -> 1991.12.26: Moscow [stadester-Moskva-Russia]
+  1922.12.30 -> 1991.12.26: Moscow [Moscow-Russia]
 ---
 
 STATE: [7151] Colony of Southern Rhodesia (1923.9.12 -> 1965.11.11) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1923.9.12 -> 1965.11.11: Harare [stadester-Harare-Zimbabwe]
+  1923.9.12 -> 1965.11.11: Salisbury [Harare (Agglomeration)-Zimbabwe]
 ---
 
 STATE: [7152] Autonomous Palatinate (1923.10.10 -> 1924.2.12) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1923.10.10 -> 1924.2.12: Speyer [stadester-Speyer-Germany]
+  1923.10.10 -> 1924.2.12: Speyer [Speyer-Germany]
 ---
 
 STATE: [7153] Khorezm Socialist Soviet Republic (1923.10.20 -> 1924.10.27) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1923.10.20 -> 1924.10.27: Khiva [stadester-Khiva-Uzbekistan]
+  1923.10.20 -> 1924.10.27: Khiva [Khiva-Uzbekistan]
 ---
 
 STATE: [7154] Rhenish Republic (1923.10.21 -> 1924.11.20) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1923.10.21 -> 1924.11.20: Koblenz [stadester-Koblenz-Germany]
+  1923.10.21 -> 1924.11.20: Koblenz [Koblenz-Germany]
 ---
 
 STATE: [7155] Republic of Turkey (1923.10.29 -> 2022.5.31) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1923.10.29 -> 2022.5.31: Ankara [stadester-Ankara-Turkey]
+  1923.10.29 -> 2022.5.31: Ankara [Ankara-Turkey]
 ---
 
 STATE: [7156] Territory of Nauru (1924.1.1 -> 1968.1.31) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1924.1.1 -> 1968.1.31: Yaren [stadester-Yaren-Nauru]
+  1924.1.1 -> 1968.1.31: Yaren [Boe-Nauru]
 ---
 
 STATE: [7157] Hellenic Republic (1924.3.25 -> 2026.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1924.3.25 -> 2026.1.1: Athens [stadester-Athínai-Greece]
+  1924.3.25 -> 2026.1.1: Athens [Gazi-Greece]
 ---
 
 STATE: [7158] Tungus Republic (1924.7.14 -> 1925.5.9) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1924.7.14 -> 1925.5.9: Okhotsk [stadester-Okhotsk-Russia]
+  1924.7.14 -> 1925.5.9: Ayan [Ayan (56.46,138.18)-Russia]
 ---
 
 STATE: [7159] Mongolian People's Republic (1924.11.26 -> 1992.2.12) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1924.11.26 -> 1992.2.12: Ulaanbaatar [ghsl-Ulaanbaatar-Mongolia]
+  1924.11.26 -> 1992.2.12: Ulaanbaatar [Ulaanbaatar-Mongolia]
 ---
 
 STATE: [7160] Anglo-Egyptian Sudan (1925.1.1 -> 1956.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1925.1.1 -> 1956.1.1: Khartoum [stadester-Khartoum (agglomeration)-Sudan]
+  1925.1.1 -> 1956.1.1: Khartoum [Al-Kharṭūm (Agglomeration)-Sudan]
 ---
 
 STATE: [7161] Colony of the Wallis and Futuna Islands (1925.1.1 -> 1961.7.29) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1925.1.1 -> 1961.7.29: Mata-Utu [stadester-Mata-Utu-Wallis and Futuna]
+  1925.1.1 -> 1961.7.29: Mata-Utu [Matâ'Utu-Wallis and Futuna]
 ---
 
 STATE: [7162] Italian Trans-Juba (1925.1.1 -> 1927.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1925.1.1 -> 1927.1.1: Kismayo [ghsl-Kismayo-Somalia]
+  1925.1.1 -> 1927.1.1: Kismayo [Kismaayo-Somalia]
 ---
 
 STATE: [7163] State of Syria (1925.1.1 -> 1930.5.14) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1925.1.1 -> 1930.5.14: Dimashq [stadester-Dimashq-Syria]
+  1925.1.1 -> 1930.5.14: Dimashq [Dimashq-Syria]
 ---
 
 STATE: [7164] Republic of Albania (1925.1.31 -> 2026.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1925.1.31 -> 1928.9.1: Tirana [stadester-Tiranë-Albania]
-  1991.4.29 -> 2026.1.1: Tirana [stadester-Tiranë-Albania]
+  1925.1.31 -> 1928.9.1: Tirana [Tiranë-Albania]
+  1991.4.29 -> 2026.1.1: Tirana [Tiranë-Albania]
 ---
 
 STATE: [7165] Republic of Tule (1925.2.12 -> 1925.3.4) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1925.2.12 -> 1925.3.4: Gaigirgordub [stadester-El-Porvenir-Panama]
+  1925.2.12 -> 1925.3.4: Gaigirgordub [San Blas-Panama]
 ---
 
 STATE: [7166] Colony of Cyprus (1925.5.1 -> 1960.8.16) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1925.5.1 -> 1960.8.16: Nicosia [stadester-Lefkosia-Cyprus]
+  1925.5.1 -> 1960.8.16: Nicosia [Lefkosía-Cyprus]
 ---
 
 STATE: [7167] Omar Samatar's Rebels (1925.11.9 -> 1925.12.26) [fill: #E0C25E]
@@ -3789,73 +3809,80 @@ REASON: Soviet military administration in eastern Germany and Manchuria
 STATE: [7169] Imperial State of Iran (1925.12.15 -> 1979.3.31) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1925.12.15 -> 1979.3.31: Tehran [ghsl-Tehran; Eslamshahr; Qods-Iran]
+  1925.12.15 -> 1979.3.31: Tehran [Tehrān-Iran]
 ---
 
 STATE: [7170] Kingdom of Hejaz and Sultanate of Nejd (1925.12.19 -> 1927.5.20) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1925.12.19 -> 1927.5.20: Riyadh [stadester-Riyadh-Saudi Arabia]
+  1925.12.19 -> 1927.5.20: Riyadh [Riyâdh-Saudi Arabia]
 ---
 
 STATE: [7171] Lebanese Republic (1926.5.23 -> 1946.4.17) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1926.5.23 -> 1946.4.17: Beirut [stadester-Bayrût-Lebanon]
+  1926.5.23 -> 1946.4.17: Beirut [Bayrût-Lebanon]
 ---
 
 STATE: [7172] Portuguese Republic (1926.5.28 -> 1933.3.19) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1926.5.28 -> 1933.3.19: Lisbon [stadester-Lisboa-Portugal]
+  1926.5.28 -> 1933.3.19: Lisbon [Lisbon-Portugal]
 ---
 
 STATE: [7173] Kingdom of Afghanistan (1926.6.9 -> 1973.7.17) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1926.6.9 -> 1973.7.17: Kabul [stadester-Kabul-Afghanistan]
+  1926.6.9 -> 1973.7.17: Kabul [Kabul-Afghanistan]
 ---
 
 STATE: [7174] Republic of China (1926.7.9 -> 1949.12.7) [fill: #AAC295]
 STATUS: CAPITAL
 TIMELINE:
-  1926.7.9 -> 1949.12.7: Nanjing [stadester-Nanjing-China]
+  1926.7.9 -> 1927.2.21: Guangzhou [Guangzhou-China]
+  1927.2.21 -> 1927.4.18: Wuhan [Wuhan-China]
+  1927.4.18 -> 1937.11.20: Nanjing [Nanjing-China]
+  1937.11.20 -> 1946.5.5: Chongqing [Chongqing-China]
+  1946.5.5 -> 1949.4.23: Nanjing [Nanjing-China]
+  1949.4.23 -> 1949.10.13: Guangzhou [Guangzhou-China]
+  1949.10.13 -> 1949.11.29: Chongqing [Chongqing-China]
+  1949.11.29 -> 1949.12.7: Chengdu [Chengdu-China]
 ---
 
 STATE: [7175] Idrisid Emirate of Asir (1926.10.21 -> 1934.6.14) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1926.10.21 -> 1934.6.14: Sabya [ghsl-Sabya-Saudi Arabia]
+  1926.10.21 -> 1934.6.14: Sabya [Ṣabyā-Saudi Arabia]
 ---
 
 STATE: [7176] Albanian Republic (1926.11.27 -> 1928.9.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1926.11.27 -> 1928.9.1: Tirana [stadester-Tiranë-Albania]
+  1926.11.27 -> 1928.9.1: Tirana [Tiranë-Albania]
 ---
 
 STATE: [7177] Spanish Territories of the Gulf of Guinea (1927.1.1 -> 1968.10.12) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1927.1.1 -> 1968.10.12: Malabo [stadester-Malabo-Equatorial Guinea]
+  1927.1.1 -> 1968.10.12: Malabo [Malabo (Agglomeration)-Equatorial Guinea]
 ---
 
 STATE: [7178] United Kingdom of Great Britain and Northern Ireland (1927.4.12 -> 2026.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1927.4.12 -> 2026.1.1: London [stadester-London-United Kingdom]
+  1927.4.12 -> 2026.1.1: London [London-United Kingdom]
 ---
 
 STATE: [7179] Kingdom of Hejaz and Nejd (1927.5.20 -> 1932.9.23) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1926.1.8 -> 1932.9.23: Riyadh [stadester-Riyadh-Saudi Arabia]
+  1926.1.8 -> 1932.9.23: Riyadh [Riyâdh-Saudi Arabia]
 ---
 
 STATE: [7180] Republic of Ararat (1927.10.28 -> 1930.10.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1927.10.28 -> 1930.10.1: Iğdır [stadester-Igdir-Turkey]
+  1927.10.28 -> 1930.10.1: Kurdava [Doğubayazıt-Turkey]
 ---
 
 STATE: [7181] Bouvet Island (1928.1.23 -> 2026.1.1) [fill: #944481]
@@ -3866,10 +3893,11 @@ REASON: Uninhabited subantarctic volcanic island dependency of Norway
 STATE: [7182] Kingdom of Albania (1928.9.1 -> 1939.4.12) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1928.9.1 -> 1939.4.12: Tirana [stadester-Tiranë-Albania]
+  1928.9.1 -> 1939.4.12: Tirana [Tiranë-Albania]
 ---
 
 STATE: [7183] Emirate of Afghanistan (1928.12.12 -> 1929.10.13) [fill: #B37B50]
-STATUS: ACAPITAL
-REASON: Tajik peasant rebel movement in Afghanistan led by Habibullāh Kalakāni
+STATUS: CAPITAL
+TIMELINE:
+  1929.1.17 -> 1929.10.13: Kabul [Kabul-Afghanistan]
 ---

@@ -150,7 +150,7 @@ export function applyStateCapitals (arg0_indexed_record: Record<string, CityInde
       if (tl_item.key && indexed[tl_item.key])
         target_cities.push(indexed[tl_item.key])
 
-      if (tl_item.key) {
+      if (target_cities.length === 0 && tl_item.key) {
         let n_k = normalizeCityKey(tl_item.key)
         let matches = norm_key_to_cities.get(n_k)
         if (matches) {

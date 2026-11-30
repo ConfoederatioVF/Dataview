@@ -12,56 +12,58 @@
 STATE: [2613] County of Lupfen (1066.1.1 -> 1440.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1066.1.1 -> 1440.1.1: Engen [stadester-Engen-Germany]
+  1066.1.1 -> 1420.1.1: Hohenlupfen [Rottweil-Germany]
+  1420.1.1 -> 1440.1.1: Stühlingen [Stühlingen-Germany]
 ---
 
 STATE: [2614] Kingdom of England (1066.9.28 -> 1154.12.19) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1066.9.28 -> 1100.8.2: Winchester [stadester-Winchester-United Kingdom]
-  1100.8.2 -> 1154.12.19: London [stadester-London-United Kingdom]
+  1066.9.28 -> 1100.8.2: Winchester [Winchester-United Kingdom]
+  1100.8.2 -> 1154.12.19: London [London-United Kingdom]
 ---
 
 STATE: [2615] Duchy of Normandy (1066.10.14 -> 1144.2.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  911.1.1 -> 1204.6.24: Rouen [stadester-Rouen-France]
+  1066.10.14 -> 1144.2.1: Rouen [Rouen-France]
 ---
 
 STATE: [2616] State of the Shirvanshahs (1067.1.1 -> 1125.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1067.1.1 -> 1125.1.1: Shamakhi [stadester-Samaxi-Azerbaijan]
+  1067.1.1 -> 1125.1.1: Shamakhi [Samaxi-Azerbaijan]
 ---
 
 STATE: [2617] Commune of Todi (1068.1.1 -> 1369.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1068.1.1 -> 1369.1.1: Todi [stadester-Todi-Italy]
+  1068.1.1 -> 1369.1.1: Todi [Todi-Italy]
 ---
 
 STATE: [2618] Danta State (1069.1.1 -> 1802.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1069.1.1 -> 1802.1.1: Danta [stadester-Danta-India]
+  1069.1.1 -> 1638.1.1: Tarsang [Danta (Maharashtra & Gujarat & Goa)-India]
+  1638.1.1 -> 1802.1.1: Danta [Danta (Maharashtra & Gujarat & Goa)-India]
 ---
 
 STATE: [2619] Emirate of Palermo and Agrigento (1069.1.1 -> 1072.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1069.1.1 -> 1072.1.1: Palermo [stadester-Palermo-Italy]
+  1069.1.1 -> 1072.1.1: Palermo [Palermo-Italy]
 ---
 
 STATE: [2620] Emirate of Syracuse and Catania (1069.1.1 -> 1072.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1069.1.1 -> 1072.1.1: Syracuse [stadester-Siracusa-Italy]
+  1069.1.1 -> 1072.1.1: Syracuse [Siracusa-Italy]
 ---
 
 STATE: [2621] Nasrid Dynasty (1069.1.1 -> 1195.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1069.1.1 -> 1195.1.1: Zaranj [stadester-Zaranj-Afghanistan]
+  1069.1.1 -> 1195.1.1: Zaranj [Zarang-Afghanistan]
 ---
 
 STATE: [2622] Kingdom of Denmark (Military Occupation) (1070.1.1 -> 1720.7.14) [fill: #9CBED9]
@@ -72,426 +74,435 @@ REASON: Danish royal armed forces military occupation in northern Germany
 STATE: [2623] Sulaymanids (1070.1.1 -> 1174.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1070.1.1 -> 1174.1.1: Harad [stadester-Harad-Yemen]
+  1070.1.1 -> 1174.1.1: Harad [Ḥaraḍ-Yemen]
 ---
 
 STATE: [2624] Dauphiné of Viennois (1071.1.1 -> 1356.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1071.1.1 -> 1356.1.1: Grenoble [stadester-Grenoble-France]
+  1071.1.1 -> 1356.1.1: Grenoble [Grenoble-France]
 ---
 
 STATE: [2625] Owo (1071.1.1 -> 1891.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1071.1.1 -> 1891.1.1: Owo [stadester-Owo-Nigeria]
+  1071.1.1 -> 1891.1.1: Owo [Owo-Nigeria]
 ---
 
 STATE: [2626] Kingdom of Castile and León (1072.1.12 -> 1158.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1072.1.12 -> 1158.1.1: Leon [stadester-Leon-Spain]
+  1072.1.12 -> 1158.1.1: Leon [León-Spain]
 ---
 
 STATE: [2627] Kingdom of Guge (1073.1.1 -> 1681.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1073.1.1 -> 1681.1.1: Tholing [stadester-Tholing-China]
+  1073.1.1 -> 1450.1.1: Tholing [Tholing-China]
+  1450.1.1 -> 1681.1.1: Tsaparang [Tholing-China]
 ---
 
 STATE: [2628] Kingdom of Purang (1073.1.1 -> 1255.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1073.1.1 -> 1255.1.1: Purang [stadester-Purang-China]
+  1073.1.1 -> 1255.1.1: Purang [Purang-China]
 ---
 
 STATE: [2629] Kingdom of Varendra (1073.1.1 -> 1083.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1073.1.1 -> 1083.1.1: Naogaon [stadester-Naogaon-Bangladesh]
+  1073.1.1 -> 1083.1.1: Naogaon [Naogaon Sadar-Bangladesh]
 ---
 
 STATE: [2630] County of Diez (1074.1.1 -> 1387.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1074.1.1 -> 1387.1.1: Diez [stadester-Diez-Europe]
+  1074.1.1 -> 1387.1.1: Diez [Diez-Germany]
 ---
 
 STATE: [2631] Kingdom of Bailleul (1074.1.1 -> 1075.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1074.1.1 -> 1075.1.1: Amasya [stadester-Amasya-Turkey]
+  1074.1.1 -> 1075.1.1: Ankara [Ankara-Turkey]
 ---
 
 STATE: [2632] Free Imperial City of Worms (1075.1.1 -> 1793.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1075.1.1 -> 1793.1.1: Worms [stadester-Worms-Germany]
+  1075.1.1 -> 1793.1.1: Worms [Worms-Germany]
 ---
 
 STATE: [2633] Uyunid Emirate (1075.1.1 -> 1254.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1075.1.1 -> 1254.1.1: Al-Ahsa [stadester-Al-Hofuf-Saudi Arabia]
+  1075.1.1 -> 1254.1.1: Al-Ahsa [Hufûf-Saudi Arabia]
 ---
 
 STATE: [2634] County of Marquartstein (1076.1.1 -> 1301.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1076.1.1 -> 1301.1.1: Marquartstein [stadester-Marquartstein-Germany]
+  1076.1.1 -> 1301.1.1: Marquartstein [Marquartstein-Germany]
 ---
 
 STATE: [2635] Kingdom of Mapungubwe (1076.1.1 -> 1221.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1076.1.1 -> 1221.1.1: Mapungubwe [stadester-Mapungubwe-South Africa]
+  1076.1.1 -> 1221.1.1: Mapungubwe [Mapungubwe-South Africa]
 ---
 
 STATE: [2636] Shaddadids (1076.1.1 -> 1125.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1076.1.1 -> 1125.1.1: Ganja [ghsl-Ganja-Azerbaijan]
+  1076.1.1 -> 1125.1.1: Ani [Ani-Turkey]
 ---
 
 STATE: [2637] Kingdom of Pamplona (1076.6.4 -> 1135.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1076.6.4 -> 1135.1.1: Pamplona [stadester-Iruña-Spain]
+  1076.6.4 -> 1135.1.1: Pamplona [Iruña-Spain]
 ---
 
 STATE: [2638] Taifa of Majorca (1077.1.1 -> 1204.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1077.1.1 -> 1204.1.1: Palma de Majorca [stadester-Palma de Mallorca-Spain]
+  1077.1.1 -> 1204.1.1: Palma de Majorca [Palma de Majorca-Spain]
 ---
 
 STATE: [2639] County of Berg (1078.1.1 -> 1381.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1078.1.1 -> 1381.1.1: Düsseldorf [stadester-Dsseldorf-Germany]
+  1078.1.1 -> 1133.1.1: Altenberg [Altenberge-Germany]
+  1133.1.1 -> 1280.1.1: Burg an der Wupper [Ohligs-Germany]
+  1280.1.1 -> 1381.1.1: Düsseldorf [Düsseldorf-Germany]
 ---
 
 STATE: [2640] Marquisate of Castevoli (1078.1.1 -> 1797.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1078.1.1 -> 1797.1.1: Castevoli [stadester-Castevoli-Europe]
+  1078.1.1 -> 1797.1.1: Castevoli [Villafranca in Lunigiana-Italy]
 ---
 
 STATE: [2641] Patriarchate of Aquileia (1078.1.1 -> 1544.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1078.1.1 -> 1238.1.1: Aquileia [stadester-Aquileia-Italy]
-  1238.1.1 -> 1251.1.1: Cividale del Friuli [stadester-Cividale-del-Friuli-Italy]
-  1251.1.1 -> 1544.1.1: Udine [stadester-Udine-Italy]
+  1078.1.1 -> 1238.1.1: Aquileia [Aquilea-Italy]
+  1238.1.1 -> 1251.1.1: Cividale del Friuli [Cividale del Friuli-Italy]
+  1251.1.1 -> 1544.1.1: Udine [Udine-Italy]
 ---
 
 STATE: [2642] Sultanate of Rum (1078.1.1 -> 1243.6.26) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1078.1.1 -> 1097.6.19: Iznik [stadester-Iznik-Turkey]
-  1097.6.19 -> 1243.6.26: Konya [stadester-Konya-Turkey]
+  1078.1.1 -> 1097.6.19: Iznik [Iznik-Turkey]
+  1097.6.19 -> 1243.6.26: Konya [Konya-Turkey]
 ---
 
 STATE: [2643] County of Lechsgemünd (1079.1.1 -> 1328.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1079.1.1 -> 1328.1.1: Marxheim [stadester-Marxheim-Germany]
+  1079.1.1 -> 1328.1.1: Marxheim [Marxheim-Germany]
 ---
 
 STATE: [2644] Domain of Brachamios (1079.1.1 -> 1088.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1079.1.1 -> 1088.1.1: Antioch [stadester-Hatay-Turkey]
+  1079.1.1 -> 1088.1.1: Antioch [Antakya-Turkey]
 ---
 
 STATE: [2645] Kingdom of Georgia (1080.1.1 -> 1100.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1080.1.1 -> 1100.1.1: Tbilisi [ghsl-Tbilisi-Georgia]
+  1080.1.1 -> 1100.1.1: Kutaisi [K'ut'aisi-Georgia]
 ---
 
 STATE: [2646] Armenian Kingdom of Cilicia (1081.1.1 -> 1376.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1081.1.1 -> 1376.1.1: Kozan [stadester-Kozan-Turkey]
+  1081.1.1 -> 1186.1.1: Tarsus [Tarsus-Turkey]
+  1186.1.1 -> 1376.1.1: Sis [Kozan-Turkey]
 ---
 
 STATE: [2647] County of Frohburg (1081.1.1 -> 1464.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1081.1.1 -> 1464.1.1: Frohburg [stadester-Frohburg-Europe]
+  1081.1.1 -> 1464.1.1: Frohburg [Trimbach-Switzerland]
 ---
 
 STATE: [2648] County of Saarbrücken (1081.1.1 -> 1382.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1081.1.1 -> 1382.1.1: Saarbrücken [stadester-Saarbrücken-Germany]
+  1081.1.1 -> 1382.1.1: Saarbrücken [Saarbrücken-Germany]
 ---
 
 STATE: [2649] Lordship of Breda (1081.1.1 -> 1478.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1081.1.1 -> 1478.1.1: Breda [stadester-Breda-Netherlands]
+  1081.1.1 -> 1478.1.1: Breda [Breda-Netherlands]
 ---
 
 STATE: [2650] Lordship of Depenau (1081.1.1 -> 1379.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1081.1.1 -> 1379.1.1: Depenau [stadester-Depenau-Europe]
+  1081.1.1 -> 1379.1.1: Depenau [Depenau-Germany]
 ---
 
 STATE: [2651] Zurayid Dynasty (1084.1.1 -> 1172.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1084.1.1 -> 1172.1.1: Aden [stadester-'Adan-Yemen]
+  1084.1.1 -> 1172.1.1: Aden [Aden-Yemen]
 ---
 
 STATE: [2652] Landgraviate of Stühlingen (1085.1.1 -> 1640.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1085.1.1 -> 1640.1.1: Stühlingen [stadester-Stühlingen-Germany]
+  1085.1.1 -> 1640.1.1: Stühlingen [Stühlingen-Germany]
 ---
 
 STATE: [2653] Lordship of Wolfach (1085.1.1 -> 1294.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1085.1.1 -> 1294.1.1: Wolfach [stadester-Wolfach-Germany]
+  1085.1.1 -> 1294.1.1: Wolfach [Wolfach-Germany]
 ---
 
 STATE: [2654] County of Eberstein (1086.1.1 -> 1388.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1086.1.1 -> 1388.1.1: Gernsbach [stadester-Gernsbach-Germany]
+  1086.1.1 -> 1388.1.1: Gernsbach [Gernsbach-Germany]
 ---
 
 STATE: [2655] County of Heinsberg (1086.1.1 -> 1473.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1086.1.1 -> 1473.1.1: Heinsberg [stadester-Heinsberg-Europe]
+  1086.1.1 -> 1473.1.1: Heinsberg [Heinsberg-Germany]
 ---
 
 STATE: [2656] County of Hückeswagen (1086.1.1 -> 1260.7.6) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1086.1.1 -> 1260.7.6: Hückeswagen [stadester-Hückeswagen-Germany]
+  1086.1.1 -> 1260.7.6: Hückeswagen [Huckeswagen-Germany]
 ---
 
 STATE: [2657] Electoral Palatinate (1086.1.1 -> 1777.12.30) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1086.1.1 -> 1720.1.1: Heidelberg [stadester-Heidelberg-Germany]
-  1720.1.1 -> 1777.12.30: Mannheim [ghsl-Mannheim; Ludwigshafen am Rhein-Germany]
+  1086.1.1 -> 1720.1.1: Heidelberg [Heidelberg-Germany]
+  1720.1.1 -> 1777.12.30: Mannheim [Mannheim-Germany]
 ---
 
 STATE: [2658] Landgraviate of Brabant (1086.1.1 -> 1184.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1086.1.1 -> 1184.1.1: Bruxelles [stadester-Bruxelles-Belgium]
+  1086.1.1 -> 1184.1.1: Leuven [Kessel-Lo-Belgium]
 ---
 
 STATE: [2659] Prince-Bishopric of Speyer (1087.1.1 -> 1804.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1087.1.1 -> 1723.1.1: Speyer [stadester-Speyer-Germany]
-  1723.1.1 -> 1804.1.1: Bruchsal [stadester-Bruchsal-Germany]
+  1087.1.1 -> 1723.1.1: Speyer [Speyer-Germany]
+  1723.1.1 -> 1804.1.1: Bruchsal [Bruchsal-Germany]
 ---
 
 STATE: [2660] Taifa of Murviedro and Sagunto (1087.1.1 -> 1093.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1087.1.1 -> 1093.1.1: Sagunt [stadester-Sagunt-Spain]
+  1087.1.1 -> 1093.1.1: Sagunt [Sagunt-Spain]
 ---
 
 STATE: [2661] County of Kirchberg (1088.1.1 -> 1511.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1088.1.1 -> 1511.1.1: Illerkirchberg [stadester-Illerkirchberg-Germany]
+  1088.1.1 -> 1511.1.1: Illerkirchberg [Illerkirchberg-Germany]
 ---
 
 STATE: [2662] Beylik of Smyrna (1089.1.1 -> 1098.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1081.1.1 -> 1098.1.1: Smyrna [stadester-Izmir-Turkey]
+  1081.1.1 -> 1098.1.1: Smyrna [Izmir-Turkey]
 ---
 
 STATE: [2663] County of Wasserburg (1089.1.1 -> 1248.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1089.1.1 -> 1248.1.1: Wasserburg am Inn [stadester-Wasserburg-am-Inn-Germany]
+  1089.1.1 -> 1248.1.1: Wasserburg am Inn [Wasserburg a.Inn-Germany]
 ---
 
 STATE: [2664] County of Grüningen (1090.1.1 -> 1379.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1090.1.1 -> 1379.1.1: Grueningen [stadester-Grueningen-Europe]
+  1090.1.1 -> 1379.1.1: Grueningen [Grüningen-Switzerland]
 ---
 
 STATE: [2665] County of Tonna (1090.1.1 -> 1343.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1090.1.1 -> 1343.1.1: Gräfentonna [stadester-Gräfentonna-Germany]
+  1090.1.1 -> 1343.1.1: Gräfentonna [Bad Langensalza-Germany]
 ---
 
 STATE: [2666] County of Vianden (1091.1.1 -> 1265.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1091.1.1 -> 1265.1.1: Vianden [stadester-Vianden-Luxembourg]
+  1091.1.1 -> 1265.1.1: Vianden [Vianden-Germany]
 ---
 
 STATE: [2667] Gahadavala Dynasty (1091.1.1 -> 1198.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1091.1.1 -> 1198.1.1: Kannauj [stadester-Kannauj-India]
+  1091.1.1 -> 1198.1.1: Kannauj [Kannauj-India]
 ---
 
 STATE: [2668] Lordship of Hohenschwangau (1091.1.1 -> 1537.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1091.1.1 -> 1537.1.1: Schwangau [stadester-Schwangau-Germany]
+  1091.1.1 -> 1537.1.1: Schwangau [Schwangau-Germany]
 ---
 
 STATE: [2669] Lordship of Justingen (1091.1.1 -> 1752.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1091.1.1 -> 1752.1.1: Schelklingen [stadester-Schelklingen-Germany]
+  1091.1.1 -> 1752.1.1: Schelklingen [Schelklingen-Germany]
 ---
 
 STATE: [2670] Nizari Ismaili State (1091.1.1 -> 1257.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1091.1.1 -> 1257.1.1: Alamut [stadester-Alamut-Iran]
+  1091.1.1 -> 1257.1.1: Alamut [Qazvîn-Iran]
 ---
 
 STATE: [2671] Taifa of Molina (1091.1.1 -> 1101.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1091.1.1 -> 1101.1.1: Molina [stadester-Molina-Spain]
+  1091.1.1 -> 1101.1.1: Molina [Molina de Aragón-Spain]
 ---
 
 STATE: [2672] Zalawad (1091.1.1 -> 1743.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1091.1.1 -> 1743.1.1: Halvad [stadester-Halvad-India]
+  1091.1.1 -> 1413.1.1: Patdi [Patdi-India]
+  1413.1.1 -> 1425.1.1: Mandal [Mandal (Maharashtra & Gujarat & Goa)-India]
+  1425.1.1 -> 1488.1.1: Kuva [Kankavati-India]
+  1488.1.1 -> 1735.1.1: Halvad [Halvad-India]
+  1735.1.1 -> 1743.1.1: Dhrangadhra [Dhrangadhra-India]
 ---
 
 STATE: [2673] Commune of Chieri (1093.1.1 -> 1340.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1093.1.1 -> 1340.1.1: Chieri [stadester-Chieri-Italy]
+  1093.1.1 -> 1340.1.1: Chieri [Chieri-Italy]
 ---
 
 STATE: [2674] County of Cleves (1093.1.1 -> 1392.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1093.1.1 -> 1392.1.1: Kleve [stadester-Kleve-Germany]
+  1093.1.1 -> 1392.1.1: Kleve [Kleve-Germany]
 ---
 
 STATE: [2675] Grand Principality of Serbia (1093.1.1 -> 1218.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1093.1.1 -> 1218.1.1: Ras [stadester-Ras-Serbia]
+  1093.1.1 -> 1218.1.1: Ras [Novi Pazar-Serbia]
 ---
 
 STATE: [2676] County of Forcalquier (1094.1.1 -> 1210.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1094.1.1 -> 1210.1.1: Forcalquier [stadester-Forcalquier-Europe]
+  1094.1.1 -> 1210.1.1: Forcalquier [Forcalquier-France]
 ---
 
 STATE: [2677] Kingdom of Dhundhar (1094.1.1 -> 1351.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1094.1.1 -> 1351.1.1: Amber [ghsl-Amber; Kunda; Amer Chak No. 1-India]
+  1094.1.1 -> 1351.1.1: Amber [Jaipur-India]
 ---
 
 STATE: [2678] Sultanate of Dahlak (1094.1.1 -> 1558.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1094.1.1 -> 1558.1.1: Dahlak Kebir [stadester-Dahlak-Kebir-Eritrea]
+  1094.1.1 -> 1558.1.1: Dahlak Kebir [Dahlak Kebir-Eritrea]
 ---
 
 STATE: [2679] Dazhong Kingdom (1095.1.1 -> 1097.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1095.1.1 -> 1097.1.1: Dali [stadester-Dali-Yunnan-China]
+  1095.1.1 -> 1097.1.1: Dali [Xiaguan-China]
 ---
 
 STATE: [2680] Phayao Kingdom (1095.1.1 -> 1339.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1095.1.1 -> 1339.1.1: Phayao [stadester-Phayao-Thailand]
+  1095.1.1 -> 1339.1.1: Phayao [Phayao-Thailand_2]
 ---
 
 STATE: [2681] Lordship of Büren (1096.1.1 -> 1291.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1096.1.1 -> 1291.1.1: Bueren [stadester-Bueren-Europe]
+  1096.1.1 -> 1291.1.1: Bueren [Büren-Germany]
 ---
 
 STATE: [2682] Lordship of Edessa (1096.1.1 -> 1099.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1096.1.1 -> 1099.1.1: Şanlıurfa [stadester-Sanliurfa-Turkey]
+  1096.1.1 -> 1099.1.1: Şanlıurfa [Sanliurfa-Turkey]
 ---
 
 STATE: [2683] Lordship of Haigerloch (1096.1.1 -> 1201.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1096.1.1 -> 1201.1.1: Haigerloch [stadester-Haigerloch-Germany]
+  1096.1.1 -> 1201.1.1: Haigerloch [Haigerloch-Germany]
 ---
 
 STATE: [2684] Nahan State (1096.1.1 -> 1617.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1096.1.1 -> 1617.1.1: Nahan [stadester-Nahan-India]
+  1096.1.1 -> 1217.1.1: Rajban [Sirmurital-India]
+  1217.1.1 -> 1617.1.1: Kalsi [Kalsi-India]
 ---
 
 STATE: [2685] Republic of Asti (1096.1.1 -> 1342.8.14) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1096.1.1 -> 1342.8.14: Asti [stadester-Asti-Italy]
+  1096.1.1 -> 1342.8.14: Asti [Asti-Italy]
 ---
 
 STATE: [2686] Western Kara-Khanid Khanate (1096.1.1 -> 1142.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1096.1.1 -> 1142.1.1: Samarkand [stadester-Samarqand-Uzbekistan]
+  1096.1.1 -> 1142.1.1: Samarkand [Samarqand-Uzbekistan]
 ---
 
 STATE: [2687] County of Guelders (1097.1.1 -> 1340.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1097.1.1 -> 1340.1.1: Arnhem [stadester-Arnhem-Netherlands]
+  1097.1.1 -> 1340.1.1: Geldern [Geldern-Germany]
 ---
 
 STATE: [2688] County of Henneberg (1097.1.1 -> 1661.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1097.1.1 -> 1661.1.1: Henneberg [stadester-Henneberg-Europe]
+  1097.1.1 -> 1661.1.1: Henneberg [Meiningen-Germany]
 ---
 
 STATE: [2689] Lordship of Berge (1097.1.1 -> 1344.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1097.1.1 -> 1344.1.1: Berge [stadester-Berge-Europe]
+  1097.1.1 -> 1344.1.1: Berge [Berge-Germany]
 ---
 
 STATE: [2690] Lordship of Cossonay (1097.1.1 -> 1316.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1097.1.1 -> 1316.1.1: Cossonay [stadester-Cossonay-Europe]
+  1097.1.1 -> 1316.1.1: Cossonay [Cossonay-Switzerland]
 ---
 
 STATE: [2691] Lordship of Hellenstein (1097.1.1 -> 1379.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1097.1.1 -> 1379.1.1: Hellenstein [stadester-Hellenstein-Europe]
+  1097.1.1 -> 1379.1.1: Hellenstein [Heidenheim an der Brenz-Germany]
 ---
 
 STATE: [2692] Lordship of Vaihingen (1097.1.1 -> 1335.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1097.1.1 -> 1335.1.1: Vaihingen an der Enz [stadester-Vaihingen an der Enz-Germany]
+  1097.1.1 -> 1335.1.1: Vaihingen an der Enz [Vaihingen an der Enz-Germany]
 ---
 
 STATE: [2693] Crusaders (1097.9.21 -> 1100.6.1) [fill: #B5ABCC]
@@ -502,67 +513,67 @@ REASON: Crusader expeditionary army operating in the Principality of Antioch def
 STATE: [2694] Duchy of Zähringen (1098.1.1 -> 1219.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1098.1.1 -> 1219.1.1: Freiburg im Breisgau [stadester-Freiburg im Breisgau-Germany]
+  1098.1.1 -> 1219.1.1: Freiburg im Breisgau [Freiburg im Breisgau-Germany]
 ---
 
 STATE: [2695] Karnatas of Mithila (1098.1.1 -> 1325.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1098.1.1 -> 1325.1.1: Simraungadh [stadester-Simraungadh-Nepal]
+  1098.1.1 -> 1325.1.1: Simraungadh [Thulo Itawal-Nepal]
 ---
 
 STATE: [2696] Lordship of Höckelheim (1098.1.1 -> 1151.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1098.1.1 -> 1151.1.1: Northeim [stadester-Northeim-Germany]
+  1098.1.1 -> 1151.1.1: Northeim [Northeim-Germany]
 ---
 
 STATE: [2697] Simroun Dynasty (1098.1.1 -> 1325.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1098.1.1 -> 1325.1.1: Darbhanga [ghsl-Darbhanga-India]
+  1098.1.1 -> 1325.1.1: Darbhanga [Darbhanga-India]
 ---
 
 STATE: [2698] County of Edessa (1098.4.1 -> 1151.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1098.4.1 -> 1151.1.1: Şanlıurfa [stadester-Sanliurfa-Turkey]
+  1098.4.1 -> 1151.1.1: Şanlıurfa [Sanliurfa-Turkey]
 ---
 
 STATE: [2699] Principality of Antioch (1098.6.3 -> 1261.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1098.6.3 -> 1261.1.1: Antioch [stadester-Antakya-Turkey]
+  1098.6.3 -> 1261.1.1: Antioch [Antakya-Turkey]
 ---
 
 STATE: [2700] Commune of Albenga (1099.1.1 -> 1252.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1099.1.1 -> 1252.1.1: Albenga [stadester-Albenga-Italy]
+  1099.1.1 -> 1252.1.1: Albenga [Albenga-Italy]
 ---
 
 STATE: [2701] Commune of Arezzo (1099.1.1 -> 1290.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1099.1.1 -> 1290.1.1: Arezzo [stadester-Arezzo-Italy]
+  1099.1.1 -> 1290.1.1: Arezzo [Arezzo-Italy]
 ---
 
 STATE: [2702] Commune of Bergamo (1099.1.1 -> 1333.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1099.1.1 -> 1333.1.1: Bergamo [stadester-Bergamo-Italy]
+  1099.1.1 -> 1333.1.1: Bergamo [Bergamo-Italy]
 ---
 
 STATE: [2703] Commune of Cremona (1099.1.1 -> 1407.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1099.1.1 -> 1407.1.1: Cremona [stadester-Cremona-Italy]
+  1099.1.1 -> 1407.1.1: Cremona [Cremona-Italy]
 ---
 
 STATE: [2704] Hamdanid Sultanate (1099.1.1 -> 1174.9.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1099.1.1 -> 1174.9.1: Aleppo [stadester-Halab-Syria]
+  1099.1.1 -> 1174.9.1: Sana'a [Sanaa-Yemen]
 ---
 
 STATE: [2705] Crusaders (1099.3.1 -> 1099.7.22) [fill: #4E825E]
@@ -573,282 +584,283 @@ REASON: First Crusade main army on expedition to capture Jerusalem
 STATE: [2706] Kingdom of Jerusalem (1099.7.22 -> 1302.9.26) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1099.7.22 -> 1187.10.2: Jerusalem [stadester-Yerushalayim-Israel]
-  1187.10.2 -> 1191.7.12: Tyre [stadester-Tyre-Lebanon]
-  1191.7.12 -> 1229.2.18: Acre [stadester-Akko-Israel]
-  1229.2.18 -> 1244.8.23: Jerusalem [stadester-Yerushalayim-Israel]
-  1244.8.23 -> 1291.5.18: Acre [stadester-Akko-Israel]
-  1291.5.18 -> 1302.9.26: Ruad [stadester-Arwad-Syria]
+  1099.7.22 -> 1187.10.2: Jerusalem [Yerushalayim-Israel]
+  1187.10.2 -> 1191.7.12: Tyre [Tyre-Lebanon]
+  1191.7.12 -> 1229.2.18: Acre [Akko-Israel]
+  1229.2.18 -> 1244.8.23: Jerusalem [Yerushalayim-Israel]
+  1244.8.23 -> 1291.5.18: Acre [Akko-Israel]
+  1291.5.18 -> 1302.9.26: Ruad [Arwad-Syria]
 ---
 
 STATE: [2707] Commune of Viterbo (1100.1.1 -> 1245.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1100.1.1 -> 1245.1.1: Viterbo [stadester-Viterbo-Italy]
+  1100.1.1 -> 1245.1.1: Viterbo [Surrena-Italy]
 ---
 
 STATE: [2708] County of Gleichen (1100.1.1 -> 1641.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1100.1.1 -> 1641.1.1: Gleichen [stadester-Gleichen-Europe]
+  1100.1.1 -> 1641.1.1: Gleichen [Drei Gleichen-Germany]
 ---
 
 STATE: [2709] Republic of Genoa (1100.1.1 -> 1815.2.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1100.1.1 -> 1815.2.1: Genova [stadester-Genova-Italy]
+  1100.1.1 -> 1815.2.1: Genova [Genova-Italy]
 ---
 
 STATE: [2710] Archbishopric of Lyon (1101.1.1 -> 1313.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1313.1.1: Lyon [stadester-Lyon-France]
+  1101.1.1 -> 1313.1.1: Lyon [Lyon-France]
 ---
 
 STATE: [2711] Avar Khanate (1101.1.1 -> 1865.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1865.1.1: Khunzakh [stadester-Khunzakh-Russia]
+  1101.1.1 -> 1865.1.1: Khunzakh [Khunzakh-Russia]
 ---
 
 STATE: [2712] Biram (1101.1.1 -> 1805.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1805.1.1: Biram [stadester-Biram-Nigeria]
+  1101.1.1 -> 1805.1.1: Biram [Hadejia-Nigeria]
 ---
 
 STATE: [2713] Commune of Brescia (1101.1.1 -> 1314.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1314.1.1: Brescia [stadester-Brescia-Italy]
+  1101.1.1 -> 1314.1.1: Brescia [Brescia-Italy]
 ---
 
 STATE: [2714] Commune of Campo Ligure (1101.1.1 -> 1330.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1330.1.1: Campo Ligure [stadester-Campo-Europe]
+  1101.1.1 -> 1330.1.1: Campo Ligure [Campo Ligure-Italy]
 ---
 
 STATE: [2715] Commune of Carrosio (1101.1.1 -> 1736.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1736.1.1: Carrosio [stadester-Carrosio-Europe]
+  1101.1.1 -> 1736.1.1: Carrosio [Carrosio-Italy]
 ---
 
 STATE: [2716] Commune of Città di Castello (1101.1.1 -> 1423.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1423.1.1: Città di Castello [stadester-CittdiCastello-Italy]
+  1101.1.1 -> 1423.1.1: Città di Castello [Città di Castello-Italy]
 ---
 
 STATE: [2717] Commune of Ivrea (1101.1.1 -> 1251.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1251.1.1: Ivrea [stadester-Ivrea-Italy]
+  1101.1.1 -> 1251.1.1: Ivrea [Ivrea-Italy]
 ---
 
 STATE: [2718] Commune of Lecco (1101.1.1 -> 1297.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1297.1.1: Lecco [stadester-Lecco-Italy]
+  1101.1.1 -> 1297.1.1: Lecco [Lecco-Italy]
 ---
 
 STATE: [2719] Commune of Matelica (1101.1.1 -> 1577.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1577.1.1: Matelica [stadester-Matelica-Italy]
+  1101.1.1 -> 1577.1.1: Matelica [Matelica-Italy]
 ---
 
 STATE: [2720] Commune of Montepulciano (1101.1.1 -> 1295.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1295.1.1: Montepulciano [stadester-Montepulciano-Italy]
+  1101.1.1 -> 1295.1.1: Montepulciano [Montepulciano-Italy]
 ---
 
 STATE: [2721] Commune of Novi Ligure (1101.1.1 -> 1151.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1151.1.1: Novi Ligure [stadester-Novi Ligure-Italy]
+  1101.1.1 -> 1151.1.1: Novi Ligure [Novi Ligure-Italy]
 ---
 
 STATE: [2722] Commune of Oneglia (1101.1.1 -> 1299.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1299.1.1: Imperia [stadester-Imperia-Italy]
+  1101.1.1 -> 1299.1.1: Oneglia [Imperia-Italy]
 ---
 
 STATE: [2723] Commune of Osimo (1101.1.1 -> 1501.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1501.1.1: Osimo [stadester-Osimo-Italy]
+  1101.1.1 -> 1501.1.1: Osimo [Osimo-Italy]
 ---
 
 STATE: [2724] Commune of Pesaro (1101.1.1 -> 1260.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1260.1.1: Pesaro [stadester-Pesaro-Italy]
+  1101.1.1 -> 1260.1.1: Pesaro [Pesaro-Italy]
 ---
 
 STATE: [2725] Commune of Urbino (1101.1.1 -> 1214.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1214.1.1: Urbino [stadester-Urbino-Italy]
+  1101.1.1 -> 1214.1.1: Urbino [Urbino-Italy]
 ---
 
 STATE: [2726] County of Dassel (1101.1.1 -> 1310.2.15) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1310.2.15: Dassel [stadester-Dassel-Europe]
+  1101.1.1 -> 1310.2.15: Dassel [Dassel-Germany]
 ---
 
 STATE: [2727] County of Dornberg (1101.1.1 -> 1224.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1224.1.1: Darmstadt [stadester-Darmstadt-Germany]
+  1101.1.1 -> 1224.1.1: Darmstadt [Geisenhausen-Germany]
 ---
 
 STATE: [2728] County of Flanders (1101.1.1 -> 1384.1.30) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1384.1.30: Gent [stadester-Gent-Belgium]
+  1101.1.1 -> 1384.1.30: Gent [Gent-Belgium]
 ---
 
 STATE: [2729] County of Frontenhausen (1101.1.1 -> 1227.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1227.1.1: Frontenhausen [stadester-Frontenhausen-Europe]
+  1101.1.1 -> 1227.1.1: Frontenhausen [Frontenhausen-Germany]
 ---
 
 STATE: [2730] County of Gruyère (1101.1.1 -> 1549.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1549.1.1: Greyerz [stadester-Greyerz-Europe]
+  1101.1.1 -> 1549.1.1: Greyerz [Gruyères-Switzerland]
 ---
 
 STATE: [2731] County of Hohenlohe (1101.1.1 -> 1744.5.21) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1744.5.21: Weikersheim [stadester-Weikersheim-Germany]
+  1101.1.1 -> 1744.5.21: Weikersheim [Weikersheim-Germany]
 ---
 
 STATE: [2732] County of Horn (1101.1.1 -> 1569.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1569.1.1: Weert [stadester-Weert-Netherlands]
+  1101.1.1 -> 1569.1.1: Weert [Weert-Netherlands]
 ---
 
 STATE: [2733] County of Kyburg (1101.1.1 -> 1278.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1278.1.1: Winterthur [stadester-Winterthur-Switzerland]
+  1101.1.1 -> 1278.1.1: Winterthur [Winterthur-Switzerland]
 ---
 
 STATE: [2734] County of Rothenburg (1101.1.1 -> 1280.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1280.1.1: Rothenburg ob der Tauber [stadester-Rothenburg ob der Tauber-Germany]
+  1101.1.1 -> 1280.1.1: Rothenburg ob der Tauber [Rothenburg ob der Tauber-Germany]
 ---
 
 STATE: [2735] County of Tecklenburg (1101.1.1 -> 1708.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1708.1.1: Tecklenburg [stadester-Tecklenburg-Germany]
+  1101.1.1 -> 1708.1.1: Tecklenburg [Tecklenburg-Germany]
 ---
 
 STATE: [2736] County of Veringen (1101.1.1 -> 1345.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1345.1.1: Veringenstadt [stadester-Veringenstadt-Germany]
+  1101.1.1 -> 1345.1.1: Veringenstadt [Veringenstadt-Germany]
 ---
 
 STATE: [2737] Danishmends (1101.1.1 -> 1180.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1180.1.1: Sivas [stadester-Sivas-Turkey]
+  1101.1.1 -> 1180.1.1: Sivas [Sivas-Turkey]
 ---
 
 STATE: [2738] Free Valley of Bergell (1101.1.1 -> 1367.1.29) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1367.1.29: Bergell [stadester-Bergell-Europe]
+  1101.1.1 -> 1367.1.29: Bergell [Bregaglia-Switzerland]
 ---
 
 STATE: [2739] Keraits (1101.1.1 -> 1204.1.1) [fill: #405F85]
-STATUS: CAPITAL
-TIMELINE:
-  1101.1.1 -> 1204.1.1: Tuul [stadester-Ulaanbaatar-Mongolia]
+STATUS: ACAPITAL
+REASON: Nomadic Turco-Mongol confederation centred in the Tuul and Orkhon river basins without a fixed urban capital
 ---
 
 STATE: [2740] Khasa Kingdom (1101.1.1 -> 1359.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1359.1.1: Jumla [stadester-Jumla-Nepal]
+  1101.1.1 -> 1359.1.1: Jumla [Jumla-Nepal]
 ---
 
 STATE: [2741] Kingdom of Damot (1101.1.1 -> 1318.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1318.1.1: Damot [stadester-Damot-Ethiopia]
+  1101.1.1 -> 1318.1.1: Damot [Ginchi-Ethiopia]
 ---
 
 STATE: [2742] Kingdom of Diarra (1101.1.1 -> 1236.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1236.1.1: Diarra [stadester-Diarra-Mali]
+  1101.1.1 -> 1236.1.1: Diarra [Diara-Mali]
 ---
 
 STATE: [2743] Kingdom of Kangleipak (1101.1.1 -> 1598.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1598.1.1: Imphal [stadester-Imphal-India]
+  1101.1.1 -> 1598.1.1: Imphal [Imphal-India]
 ---
 
 STATE: [2744] Kingdom of Kumaon (1101.1.1 -> 1792.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1792.1.1: Almora [ghsl-Almora-India]
+  1101.1.1 -> 1563.1.1: Champawat [Champawat-India]
+  1563.1.1 -> 1792.1.1: Almora [Almora-India]
 ---
 
 STATE: [2745] Lordship of Culemborg (1101.1.1 -> 1379.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1379.1.1: Culemborg [stadester-Culemborg-Netherlands]
+  1101.1.1 -> 1379.1.1: Culemborg [Culemborg-Netherlands]
 ---
 
 STATE: [2746] Lordship of Enghien (1101.1.1 -> 1395.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1395.1.1: Enghien [stadester-Enghien-Europe]
+  1101.1.1 -> 1395.1.1: Enghien [Enghien-Belgium]
 ---
 
 STATE: [2747] Lordship of Finstingen (1101.1.1 -> 1459.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1459.1.1: Finstingen [stadester-Finstingen-Europe]
+  1101.1.1 -> 1459.1.1: Finstingen [Fénétrange-France]
 ---
 
 STATE: [2748] Lordship of Klingenberg (1101.1.1 -> 1501.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1501.1.1: Klingenberg am Main [stadester-Klingenberg-am-Main-Germany]
+  1101.1.1 -> 1501.1.1: Klingenberg am Main [Klingenberg a.Main-Germany]
 ---
 
 STATE: [2749] Lordship of Ligne (1101.1.1 -> 1545.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1545.1.1: Ligny-en-Barrois [stadester-BarleDuc-France]
+  1101.1.1 -> 1394.4.6: Ligne [Ligny-en-Barrois-France]
+  1394.4.6 -> 1545.1.1: Belœil [Beloeil-Belgium]
 ---
 
 STATE: [2750] Lordship of Rochefort (1101.1.1 -> 1495.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1495.1.1: Rochefort [stadester-Rochefort-Belgium]
+  1101.1.1 -> 1495.1.1: Rochefort [Rochefort-Belgium]
 ---
 
 STATE: [2751] Lordship of Unspunnen (1101.1.1 -> 1306.9.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1306.9.1: Aarmühle mit Interlaken [stadester-Interlaken-Switzerland]
+  1101.1.1 -> 1306.9.1: Aarmühle mit Interlaken [Interlaken-Switzerland]
 ---
 
 STATE: [2752] Mergid (1101.1.1 -> 1201.1.1) [fill: #944481]
@@ -859,31 +871,31 @@ REASON: Nomadic steppe confederation in the Selenga and Orkhon basins without a 
 STATE: [2753] Mixtecs (1101.1.1 -> 1458.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1458.1.1: Tilantongo [stadester-Tilantongo-Mexico]
+  1101.1.1 -> 1458.1.1: Tilantongo [Santiago Tilantongo-Mexico]
 ---
 
 STATE: [2754] Odanad (1101.1.1 -> 1735.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1735.1.1: Kayamkulam [stadester-Kayamkulam-India]
+  1101.1.1 -> 1735.1.1: Kayamkulam [Kayankulam-India]
 ---
 
 STATE: [2755] Prince-Bishopric of Feltre (1101.1.1 -> 1236.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1236.1.1: Feltre [stadester-Feltre-Italy]
+  1101.1.1 -> 1236.1.1: Feltre [Feltre-Italy]
 ---
 
 STATE: [2756] Saudeleur Dynasty (1101.1.1 -> 1629.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1629.1.1: Nan Madol [stadester-Nan-Madol-Micronesia]
+  1101.1.1 -> 1629.1.1: Nan Madol [Madolenihmw-Federated States of Micronesia]
 ---
 
 STATE: [2757] Shah-Armens (1101.1.1 -> 1158.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1101.1.1 -> 1158.1.1: Ahlat [stadester-Ahlat-Turkey]
+  1101.1.1 -> 1158.1.1: Ahlat [Akhlat-Turkey]
 ---
 
 STATE: [2758] Crusaders (1101.6.23 -> 1101.8.5) [fill: #4E825E]
@@ -894,359 +906,361 @@ REASON: Crusade of 1101 expeditionary military army traversing Anatolia without 
 STATE: [2759] Principality of Borisov (1102.1.1 -> 1301.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1102.1.1 -> 1301.1.1: Barysaw [stadester-Borisov-Belarus]
+  1102.1.1 -> 1301.1.1: Barysaw [Barysau-Belarus]
 ---
 
 STATE: [2760] Principality of Drutsk (1102.1.1 -> 1251.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1102.1.1 -> 1251.1.1: Drutsk [stadester-Drutsk-Belarus]
+  1102.1.1 -> 1251.1.1: Drutsk [Друцк-Belarus]
 ---
 
 STATE: [2761] Principality of Minsk (1102.1.1 -> 1327.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1102.1.1 -> 1327.1.1: Minsk [stadester-Minsk-Belarus]
+  1102.1.1 -> 1327.1.1: Minsk [Miensk-Belarus]
 ---
 
 STATE: [2762] Principality of Vitebsk (1102.1.1 -> 1321.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1102.1.1 -> 1321.1.1: Vitebsk [stadester-Vitebsk-Belarus]
+  1102.1.1 -> 1321.1.1: Vitebsk [Vicebsk-Belarus]
 ---
 
 STATE: [2763] County of Arnsberg (1103.1.1 -> 1369.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1103.1.1 -> 1369.1.1: Arnsberg [stadester-Arnsberg-Germany]
+  1103.1.1 -> 1369.1.1: Arnsberg [Arnsberg-Germany]
 ---
 
 STATE: [2764] Eastern Kara-Khanid Khanate (1103.1.1 -> 1129.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1103.1.1 -> 1129.1.1: Kashgar [ghsl-Kashgar-China]
+  1103.1.1 -> 1129.1.1: Kashgar [Kashi-China]
 ---
 
 STATE: [2765] County of Käfernburg (1104.1.1 -> 1387.5.29) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1104.1.1 -> 1387.5.29: Arnstadt [stadester-Arnstadt-Germany]
+  1104.1.1 -> 1387.5.29: Arnstadt [Arnstadt-Germany]
 ---
 
 STATE: [2766] County of Schwarzburg (1104.1.1 -> 1787.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1104.1.1 -> 1787.1.1: Schwarzburg [stadester-Schwarzburg-Germany]
+  1104.1.1 -> 1787.1.1: Schwarzburg [Schwarzburg-Germany]
 ---
 
 STATE: [2767] County of Schleiden (1105.1.1 -> 1796.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1105.1.1 -> 1796.1.1: Schleiden [stadester-Schleiden-Germany]
+  1105.1.1 -> 1796.1.1: Schleiden [Schleiden-Germany]
 ---
 
 STATE: [2768] Emirate of Damascus (1105.1.1 -> 1155.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1105.1.1 -> 1155.1.1: Damascus [stadester-Dimashq-Syria]
+  1105.1.1 -> 1155.1.1: Damascus [Dimashq-Syria]
 ---
 
 STATE: [2769] Lordship of Treffurt (1105.1.1 -> 1803.2.25) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1105.1.1 -> 1803.2.25: Treffurt [stadester-Treffurt-Germany]
+  1105.1.1 -> 1803.2.25: Treffurt [Treffurt-Germany]
 ---
 
 STATE: [2770] County of Masserano (1106.1.1 -> 1548.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1106.1.1 -> 1548.1.1: Masserano [stadester-Masserano-Italy]
+  1106.1.1 -> 1548.1.1: Masserano [Masserano-Italy]
 ---
 
 STATE: [2771] Chiefdom of Sizhou (1108.1.1 -> 1274.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1108.1.1 -> 1274.1.1: Xinzhou [ghsl-Xinzhou; Xinfu-China]
+  1108.1.1 -> 1274.1.1: Wuchuan [Heping-China]
 ---
 
 STATE: [2772] Commune of Prato (1108.1.1 -> 1352.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1108.1.1 -> 1352.1.1: Prato [stadester-Prato-Italy]
+  1108.1.1 -> 1352.1.1: Prato [Prato-Italy]
 ---
 
 STATE: [2773] Prince-Bishopric of Cambrai (1108.1.1 -> 1338.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1108.1.1 -> 1338.1.1: Cambrai [stadester-Cambrai-France]
+  1108.1.1 -> 1338.1.1: Cambrai [Cambrai-France]
 ---
 
 STATE: [2774] Kota Vamsa (1109.1.1 -> 1269.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1109.1.1 -> 1269.1.1: Amaravati [stadester-Amaravati-India]
+  1109.1.1 -> 1269.1.1: Amaravati [Amaravati-India]
 ---
 
 STATE: [2775] County of Tripoli (1109.7.12 -> 1259.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1109.7.12 -> 1259.1.1: Tripoli [ghsl-Tripoli-Lebanon]
+  1109.7.12 -> 1259.1.1: Tripoli [Tarâbulus-Lebanon]
 ---
 
 STATE: [2776] County of Portugal (1110.1.1 -> 1122.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1110.1.1 -> 1122.1.1: Guimarães [stadester-Guimaraes-Portugal]
+  1110.1.1 -> 1122.1.1: Guimarães [Guimaraes-Portugal]
 ---
 
 STATE: [2777] County of Vernio (1110.1.1 -> 1815.6.9) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1110.1.1 -> 1815.6.9: Vernio [stadester-Vernio-Italy]
+  1110.1.1 -> 1815.6.9: Vernio [Vernio-Italy]
 ---
 
 STATE: [2778] Commune of Novara (1111.1.1 -> 1301.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1111.1.1 -> 1301.1.1: Novara [stadester-Novara-Italy]
+  1111.1.1 -> 1301.1.1: Novara [Novara-Italy]
 ---
 
 STATE: [2779] Lordship of Schauenburg (1111.1.1 -> 1290.12.21) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1111.1.1 -> 1290.12.21: Rinteln [stadester-Rinteln-Germany]
+  1111.1.1 -> 1290.12.21: Rinteln [Rinteln-Germany]
 ---
 
 STATE: [2780] County of Hohenzollern (1112.1.1 -> 1577.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1112.1.1 -> 1577.1.1: Hechingen [stadester-Hechingen-Germany]
+  1112.1.1 -> 1577.1.1: Hechingen [Hechingen-Germany]
 ---
 
 STATE: [2781] County of Holstein (1112.1.1 -> 1262.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1112.1.1 -> 1262.1.1: Kiel [stadester-Kiel-Germany]
+  1112.1.1 -> 1261.7.8: Segeberg [Bad Segeberg-Germany]
+  1261.7.8 -> 1262.1.1: Kiel [Kiel-Germany]
 ---
 
 STATE: [2782] Margraviate of Baden (1113.1.1 -> 1803.4.27) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1113.1.1 -> 1715.6.17: Baden-Baden [stadester-Baden-Baden-Germany]
-  1715.6.17 -> 1803.4.27: Karlsruhe [stadester-Karlsruhe-Germany]
+  1113.1.1 -> 1715.6.17: Baden-Baden [Baden-Baden-Germany]
+  1715.6.17 -> 1803.4.27: Karlsruhe [Karlsruhe-Germany]
 ---
 
 STATE: [2783] County of Helfenstein (1114.1.1 -> 1518.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1114.1.1 -> 1518.1.1: Helfenstein [stadester-Helfenstein-Europe]
+  1114.1.1 -> 1518.1.1: Helfenstein [Ulm-Germany]
 ---
 
 STATE: [2784] County of Truhendingen (1114.1.1 -> 1391.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1114.1.1 -> 1391.1.1: Wassertrüdingen [stadester-Wassertrüdingen-Germany]
+  1114.1.1 -> 1391.1.1: Wassertrüdingen [Wassertrüdingen-Germany]
 ---
 
 STATE: [2785] County of Veldenz (1114.1.1 -> 1460.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1114.1.1 -> 1460.1.1: Meisenheim [stadester-Meisenheim-Germany]
+  1114.1.1 -> 1460.1.1: Meisenheim [Meisenheim-Germany]
 ---
 
 STATE: [2786] Commune of Mantua (1115.7.25 -> 1329.11.11) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1115.7.25 -> 1329.11.11: Mantova [stadester-Mantova-Italy]
+  1115.7.25 -> 1329.11.11: Mantova [Mantova-Italy]
 ---
 
 STATE: [2787] Commune of Bologna (1116.1.1 -> 1402.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1116.1.1 -> 1402.1.1: Bologna [stadester-Bologna-Italy]
+  1116.1.1 -> 1402.1.1: Bologna [Bologna-Italy]
 ---
 
 STATE: [2788] Commune of Ferrara (1116.1.1 -> 1209.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1116.1.1 -> 1209.1.1: Ferrara [stadester-Ferrara-Italy]
+  1116.1.1 -> 1209.1.1: Ferrara [Ferrara-Italy]
 ---
 
 STATE: [2789] Free Imperial City of Ulm (1116.1.1 -> 1803.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1116.1.1 -> 1803.1.1: Ulm [stadester-Ulm-Germany]
+  1116.1.1 -> 1803.1.1: Ulm [Ulm-Germany]
 ---
 
 STATE: [2790] Great Jin (1116.1.1 -> 1234.2.9) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1116.1.1 -> 1153.4.21: Shangjing [stadester-Harbin-China]
-  1153.4.21 -> 1214.6.27: Zhongdu [stadester-Beijing-China]
-  1214.6.27 -> 1232.12.25: Bianjing [stadester-Kaifeng-China]
-  1232.12.25 -> 1234.2.9: Caizhou [stadester-Zhumadian-China]
+  1116.1.1 -> 1153.4.21: Shangjing [Harbin-China]
+  1153.4.21 -> 1214.6.27: Zhongdu [Beijing-China]
+  1214.6.27 -> 1232.12.25: Bianjing [Kaifeng-China]
+  1232.12.25 -> 1234.2.9: Caizhou [Runan-China]
 ---
 
 STATE: [2791] Republic of Florence (1116.1.1 -> 1532.5.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1116.1.1 -> 1532.5.1: Florence [stadester-Firenze-Italy]
+  1116.1.1 -> 1532.5.1: Florence [Firenze-Italy]
 ---
 
 STATE: [2792] County of Everstein (1117.1.1 -> 1409.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1117.1.1 -> 1409.1.1: Everstein [stadester-Everstein-Europe]
+  1117.1.1 -> 1409.1.1: Everstein [Brevörde-Germany]
 ---
 
 STATE: [2793] Commune of Pistoia (1118.1.1 -> 1403.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1118.1.1 -> 1403.1.1: Pistoia [stadester-Pistoia-Italy]
+  1118.1.1 -> 1403.1.1: Pistoia [Pistoia-Italy]
 ---
 
 STATE: [2794] Ghaznavid Sultanate (1118.1.1 -> 1158.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1118.1.1 -> 1158.1.1: Ghazni [stadester-Ghazni-Afghanistan]
+  1118.1.1 -> 1158.1.1: Ghazni [Ghazni-Afghanistan]
 ---
 
 STATE: [2795] Lordship of Arenberg (1118.1.1 -> 1550.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1118.1.1 -> 1550.1.1: Aremberg [stadester-Aremberg-Germany]
+  1118.1.1 -> 1550.1.1: Aremberg [Antweiler-Germany]
 ---
 
 STATE: [2796] Kingdom of Desmond (1119.1.1 -> 1597.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1119.1.1 -> 1597.1.1: Desmumu [stadester-Desmumu-Indonesia]
+  1119.1.1 -> 1177.1.1: Cork [Cork-Ireland]
+  1177.1.1 -> 1597.1.1: Killarney [Killarney-Ireland]
 ---
 
 STATE: [2797] Kingdom of Thomond (1119.1.1 -> 1543.7.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1119.1.1 -> 1543.7.1: Ennis [stadester-Ennis-Ireland]
+  1119.1.1 -> 1543.7.1: Ennis [Ennis-Ireland]
 ---
 
 STATE: [2798] Imperial Abbey of Engelberg (1121.1.1 -> 1426.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1121.1.1 -> 1426.1.1: Engelberg [stadester-Engelberg-Germany]
+  1121.1.1 -> 1426.1.1: Engelberg [Engelberg-Switzerland]
 ---
 
 STATE: [2799] Lordship of Warthausen (1121.1.1 -> 1332.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1121.1.1 -> 1332.1.1: Warthausen [stadester-Warthausen-Germany]
+  1121.1.1 -> 1332.1.1: Warthausen [Warthausen-Germany]
 ---
 
 STATE: [2800] Tenkodogo (1121.1.1 -> 1897.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1121.1.1 -> 1897.1.1: Tenkodogo [stadester-Tenkodogo-Burkina Faso]
+  1121.1.1 -> 1897.1.1: Tenkodogo [Tenkodogo (Agglomeration)-Burkina Faso]
 ---
 
 STATE: [2801] State of the Shirvanshahs (1121.8.12 -> 1124.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1121.8.12 -> 1124.1.1: Shamakhi [stadester-Samaxi-Azerbaijan]
+  1121.8.12 -> 1124.1.1: Shamakhi [Samaxi-Azerbaijan]
 ---
 
 STATE: [2802] County of Wernigerode (1122.1.1 -> 1269.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1122.1.1 -> 1269.1.1: Wernigerode [stadester-Wernigerode-Germany]
+  1122.1.1 -> 1269.1.1: Wernigerode [Wernigerode-Germany]
 ---
 
 STATE: [2803] Almohad Caliphate (1122.4.1 -> 1270.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1122.4.1 -> 1270.1.1: Marrakesh [stadester-Marrakesh-Morocco]
+  1122.4.1 -> 1270.1.1: Marrakesh [Marrakech-Morocco]
 ---
 
 STATE: [2804] Commune of Tortona (1123.1.1 -> 1348.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1123.1.1 -> 1348.1.1: Tortona [stadester-Tortona-Italy]
+  1123.1.1 -> 1348.1.1: Tortona [Tortona-Italy]
 ---
 
 STATE: [2805] Great Liao (1123.1.1 -> 1124.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1123.1.1 -> 1124.1.1: Beijing [stadester-Beijing-China]
+  1123.1.1 -> 1124.1.1: Beijing [Beijing-China]
 ---
 
 STATE: [2806] Kingdom of Valluvanad (1123.1.1 -> 1201.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1123.1.1 -> 1201.1.1: Angadipuram [stadester-Angadipuram-India]
+  1123.1.1 -> 1201.1.1: Angadipuram [Perinthalmanna-India]
 ---
 
 STATE: [2807] Lordship of Püttlingen (1123.1.1 -> 1553.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1123.1.1 -> 1553.1.1: Püttlingen [stadester-Püttlingen-Germany]
+  1123.1.1 -> 1553.1.1: Püttlingen [Püttlingen-Germany]
 ---
 
 STATE: [2808] Abbey of Santa Maria di Lucedio (1124.1.1 -> 1458.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1124.1.1 -> 1458.1.1: Trino [stadester-Trino-Italy]
+  1124.1.1 -> 1458.1.1: Trino [Trino-Italy]
 ---
 
 STATE: [2809] County of Blankenburg (1124.1.1 -> 1732.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1124.1.1 -> 1732.1.1: Blankenburg [stadester-Blankenburg-Germany]
+  1124.1.1 -> 1732.1.1: Blankenburg [Blankenburg (Harz-Germany]
 ---
 
 STATE: [2810] County of Löwenstein (1124.1.1 -> 1383.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1124.1.1 -> 1383.1.1: Löwenstein [stadester-Löwenstein-Germany]
+  1124.1.1 -> 1383.1.1: Löwenstein [Löwenstein-Germany]
 ---
 
 STATE: [2811] County of Wildberg (1124.1.1 -> 1369.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1124.1.1 -> 1369.1.1: Wiltingen [stadester-Wiltingen-Germany]
+  1124.1.1 -> 1369.1.1: Wildberg [Wildberg-Germany]
 ---
 
 STATE: [2812] Lordship of Lippe (1124.1.1 -> 1530.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1124.1.1 -> 1530.1.1: Detmold [stadester-Detmold-Germany]
+  1124.1.1 -> 1530.1.1: Detmold [Detmold-Germany]
 ---
 
 STATE: [2813] Great Liao (1125.1.1 -> 1219.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1125.1.1 -> 1219.1.1: Balasagun [stadester-Tokmok-Kyrgyzstan]
+  1125.1.1 -> 1219.1.1: Balasagun [Balasaghun-Kyrgyzstan]
 ---
 
 STATE: [2814] Kingdom of Kozhikode (1125.1.1 -> 1766.8.27) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1125.1.1 -> 1766.8.27: Kozhikode [stadester-Kozhikode-India]
+  1125.1.1 -> 1766.8.27: Kozhikode [Kozhikode-India]
 ---
 
 STATE: [2815] County of Saarwerden (1126.1.1 -> 1575.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1126.1.1 -> 1575.1.1: Sarre-Union [stadester-Sarre-Union-France]
+  1126.1.1 -> 1575.1.1: Sarre-Union [Sarre-Union-France]
 ---
 
 STATE: [2816] Marquisate of Ceva (1126.1.1 -> 1532.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1126.1.1 -> 1532.1.1: Ceva [stadester-Ceva-Europe]
+  1126.1.1 -> 1532.1.1: Ceva [Ceva-Italy]
 ---
 
 STATE: [2817] Marquisate of Provence (1126.1.1 -> 1275.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1126.1.1 -> 1275.1.1: Avignon [stadester-Avignon-France]
+  1126.1.1 -> 1275.1.1: Avignon [Avignon-France]
 ---
 
 STATE: [2818] Naiman Confederation (1126.1.1 -> 1176.1.1) [fill: #9CBED9]
@@ -1257,235 +1271,237 @@ REASON: Semi-nomadic Mongol-Turkic tribal confederacy across western Mongolia
 STATE: [2819] Nilgiri State (1126.1.1 -> 1851.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1126.1.1 -> 1851.1.1: Nilagiri [stadester-Nilagiri-India]
+  1126.1.1 -> 1851.1.1: Nilagiri [Nilagiri-India]
 ---
 
 STATE: [2820] Republic of Siena (1126.1.1 -> 1559.4.3) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1126.1.1 -> 1559.4.3: Siena [stadester-Siena-Italy]
+  1126.1.1 -> 1559.4.3: Siena [Siena-Italy]
 ---
 
 STATE: [2821] Commune of Piacenza (1127.1.1 -> 1337.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1127.1.1 -> 1337.1.1: Piacenza [stadester-Piacenza-Italy]
+  1127.1.1 -> 1337.1.1: Piacenza [Piacenza-Italy]
 ---
 
 STATE: [2822] Great Chu (1127.10.5 -> 1127.11.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1127.10.5 -> 1127.11.1: Kaifeng [stadester-Kaifeng-China]
+  1127.10.5 -> 1127.11.1: Kaifeng [Kaifeng-China]
 ---
 
 STATE: [2823] County of Gorizia (1128.1.1 -> 1366.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1128.1.1 -> 1366.1.1: Gorizia [stadester-Gorizia-Italy]
+  1128.1.1 -> 1366.1.1: Gorizia [Gorizia-Italy]
 ---
 
 STATE: [2824] Lordship of Schelklingen (1128.1.1 -> 1344.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1128.1.1 -> 1344.1.1: Schelklingen [stadester-Schelklingen-Germany]
+  1128.1.1 -> 1344.1.1: Schelklingen [Schelklingen-Germany]
 ---
 
 STATE: [2825] Margraviate of Baden-Hachberg (1128.1.1 -> 1416.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1128.1.1 -> 1416.1.1: Emmendingen [stadester-Emmendingen-Germany]
+  1128.1.1 -> 1416.1.1: Emmendingen [Emmendingen-Germany]
 ---
 
 STATE: [2826] Principality of Grodno (1128.1.1 -> 1201.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1128.1.1 -> 1201.1.1: Grodno [stadester-Hrodna-Belarus]
+  1128.1.1 -> 1201.1.1: Grodno [Hrodna-Belarus]
 ---
 
 STATE: [2827] Zengid Dynasty (1128.1.1 -> 1158.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1128.1.1 -> 1158.1.1: Mosul [stadester-Mosul-Iraq]
+  1128.1.1 -> 1158.1.1: Mosul [Mosul-Iraq]
 ---
 
 STATE: [2828] County of Leiningen (1129.1.1 -> 1795.4.5) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1129.1.1 -> 1795.4.5: Altleiningen [stadester-Altleiningen-Germany]
+  1129.1.1 -> 1795.4.5: Altleiningen [Altleiningen-Germany]
 ---
 
 STATE: [2829] Eastern Kara-Khanid Khanate (1129.1.1 -> 1212.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1129.1.1 -> 1212.1.1: Kashgar [stadester-Kashi-China]
+  1129.1.1 -> 1212.1.1: Kashgar [Kashi-China]
 ---
 
 STATE: [2830] Lordship of Steinfurt (1130.1.1 -> 1422.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1130.1.1 -> 1422.1.1: Steinfurt [stadester-Steinfurt-Germany]
+  1130.1.1 -> 1422.1.1: Steinfurt [Steinfurt-Germany]
 ---
 
 STATE: [2831] Great Qi (1130.11.1 -> 1137.11.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1130.11.1 -> 1137.11.1: Kaifeng [stadester-Kaifeng-China]
+  1130.11.1 -> 1137.11.1: Kaifeng [Kaifeng-China]
 ---
 
 STATE: [2832] Kingdom of Sicily (1130.12.25 -> 1815.5.20) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1130.12.25 -> 1815.5.20: Palermo [stadester-Palermo-Italy]
+  1130.12.25 -> 1266.2.26: Palermo [Palermo-Italy]
+  1266.2.26 -> 1282.3.30: Naples [Napoli-Italy]
+  1282.3.30 -> 1815.5.20: Palermo [Palermo-Italy]
 ---
 
 STATE: [2833] Commune of Jesi (1131.1.1 -> 1434.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1131.1.1 -> 1434.1.1: Jesi [stadester-Jesi-Italy]
+  1131.1.1 -> 1434.1.1: Jesi [Jesi-Italy]
 ---
 
 STATE: [2834] Emirate of Ani (1131.1.1 -> 1175.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1131.1.1 -> 1175.1.1: Ani [stadester-Ani-Turkey]
+  1131.1.1 -> 1175.1.1: Ani [Ani-Turkey]
 ---
 
 STATE: [2835] Landgraviate of Lower Alsace (1131.1.1 -> 1275.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1131.1.1 -> 1275.1.1: Haguenau [stadester-Haguenau-France]
+  1131.1.1 -> 1275.1.1: Haguenau [Haguenau-France]
 ---
 
 STATE: [2836] Lordship of Schönburg (1131.1.1 -> 1741.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1131.1.1 -> 1741.1.1: Glauchau [stadester-Glauchau-Germany]
+  1131.1.1 -> 1741.1.1: Glauchau [Glauchau-Germany]
 ---
 
 STATE: [2837] Lordship of Arnstein (1132.1.1 -> 1388.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1132.1.1 -> 1388.1.1: Arnstein [stadester-Arnstein-Germany]
+  1132.1.1 -> 1388.1.1: Arnstein [Arnstein (mod_germany)-Germany]
 ---
 
 STATE: [2838] Lordship of Büdingen (1132.1.1 -> 1305.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1132.1.1 -> 1305.1.1: Buedingen [stadester-Buedingen-Europe]
+  1132.1.1 -> 1305.1.1: Buedingen [Büdingen-Germany]
 ---
 
 STATE: [2839] County of Wertheim (1133.1.1 -> 1807.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1807.1.1: Wertheim [stadester-Wertheim-Germany]
+  1133.1.1 -> 1807.1.1: Wertheim [Wertheim-Germany]
 ---
 
 STATE: [2840] Kingdom of Qocho (1133.1.1 -> 1210.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1210.1.1: Qocho [stadester-Qocho-China]
+  1133.1.1 -> 1210.1.1: Qocho [Halahezhuo-China]
 ---
 
 STATE: [2841] Lord Novgorod the Great (1133.1.1 -> 1243.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1243.1.1: Veliky Novgorod [stadester-Velikiy Novgorod-Russia]
+  1133.1.1 -> 1243.1.1: Veliky Novgorod [Novgorod-Russia]
 ---
 
 STATE: [2842] Principality of Chernigov (1133.1.1 -> 1240.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1240.1.1: Chernihiv [stadester-Chernihiv-Ukraine]
+  1133.1.1 -> 1240.1.1: Chernihiv [`Cernihiv-Ukraine]
 ---
 
 STATE: [2843] Principality of Halych (1133.1.1 -> 1200.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1200.1.1: Halych [stadester-Halych-Ukraine]
+  1133.1.1 -> 1200.1.1: Halych [Halych-Ukraine]
 ---
 
 STATE: [2844] Principality of Kiev (1133.1.1 -> 1241.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1241.1.1: Kyiv [stadester-Kyiv-Ukraine]
+  1133.1.1 -> 1241.1.1: Kyiv [Kyiv-Ukraine]
 ---
 
 STATE: [2845] Principality of Kursk (1133.1.1 -> 1276.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1276.1.1: Kursk [stadester-Kursk-Russia]
+  1133.1.1 -> 1276.1.1: Kursk [Kursk-Russia]
 ---
 
 STATE: [2846] Principality of Novgorod-Seversk (1133.1.1 -> 1363.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1363.1.1: Novhorod-Siverskyi [stadester-Novhorod-Siverskyi-Ukraine]
+  1133.1.1 -> 1363.1.1: Novhorod-Siverskyi [Novhorod-Siverskyi-Ukraine]
 ---
 
 STATE: [2847] Principality of Peremyshl (1133.1.1 -> 1142.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1142.1.1: Przemyśl [stadester-Przemysl-Poland]
+  1133.1.1 -> 1142.1.1: Przemyśl [Przemysl-Poland]
 ---
 
 STATE: [2848] Principality of Pereyaslavl (1133.1.1 -> 1238.4.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1238.4.1: Pereiaslav [stadester-Pereyaslav-Khmelnytskyy-Ukraine]
+  1133.1.1 -> 1238.4.1: Pereiaslav [Pereiaslav Khmelnytskyi-Ukraine]
 ---
 
 STATE: [2849] Principality of Pronsk (1133.1.1 -> 1484.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1484.1.1: Pronsk [stadester-Pronsk-Russia]
+  1133.1.1 -> 1484.1.1: Pronsk [Pronsk-Russia]
 ---
 
 STATE: [2850] Principality of Rostov-Suzdal (1133.1.1 -> 1158.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1158.1.1: Suzdal [stadester-Suzdal-Russia]
+  1133.1.1 -> 1158.1.1: Suzdal [Suzdal'-Russia]
 ---
 
 STATE: [2851] Principality of Ryazan (1133.1.1 -> 1238.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1238.1.1: Staraya Ryazan [stadester-Staraya-Ryazan-Russia]
+  1133.1.1 -> 1238.1.1: Staraya Ryazan [Staraya Ryazan-Russia]
 ---
 
 STATE: [2852] Principality of Smolensk (1133.1.1 -> 1243.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1243.1.1: Smolensk [stadester-Smolensk-Russia]
+  1133.1.1 -> 1243.1.1: Smolensk [Smolensk-Russia]
 ---
 
 STATE: [2853] Principality of Terebovlia (1133.1.1 -> 1142.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1142.1.1: Terebovlia [stadester-Terebovlia-Ukraine]
+  1133.1.1 -> 1142.1.1: Terebovlia [Terebovlia-Ukraine]
 ---
 
 STATE: [2854] Principality of Tmutarakan (1133.1.1 -> 1170.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1170.1.1: Taman [stadester-Taman-Indonesia]
+  1133.1.1 -> 1170.1.1: Tmutarakan [Taman-Russia]
 ---
 
 STATE: [2855] Principality of Turov (1133.1.1 -> 1239.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1239.1.1: Turov [stadester-Turov-Belarus]
+  1133.1.1 -> 1239.1.1: Turov [Turau-Belarus]
 ---
 
 STATE: [2856] Principality of Volhynia (1133.1.1 -> 1200.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1200.1.1: Volodymyr [stadester-Volodymyr-Volynskyi-Ukraine]
+  1133.1.1 -> 1200.1.1: Volodymyr [Volodymyr-Volynskyi-Ukraine]
 ---
 
 STATE: [2857] Principality of Zvenyhorod (1133.1.1 -> 1142.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1133.1.1 -> 1142.1.1: Zvenyhorod [stadester-Zvenyhorod-Ukraine]
+  1133.1.1 -> 1142.1.1: Zvenyhorod [Zvenyhorod-Ukraine_2]
 ---
 
 STATE: [2858] Matilda Loyalists (1135.1.1 -> 1145.1.1) [fill: #405F85]
@@ -1496,1177 +1512,1198 @@ REASON: Angevin forces fighting the civil war of the Anarchy across England and 
 STATE: [2859] Commune of Acqui (1136.1.1 -> 1279.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1136.1.1 -> 1279.1.1: Acqui Terme [stadester-AcquiTerme-Italy]
+  1136.1.1 -> 1279.1.1: Acqui Terme [Acqui Terme-Italy]
 ---
 
 STATE: [2860] County of Heiligenberg (1136.1.1 -> 1536.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1136.1.1 -> 1536.1.1: Heiligenberg [stadester-Heiligenberg-Europe]
+  1136.1.1 -> 1536.1.1: Heiligenberg [Heiligenberg-Germany]
 ---
 
 STATE: [2861] County of Ortenburg (1136.1.1 -> 1805.12.26) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1136.1.1 -> 1805.12.26: Ortenburg [stadester-Ortenburg-Germany]
+  1136.1.1 -> 1805.12.26: Ortenburg [Ortenburg-Germany]
 ---
 
 STATE: [2862] County of Württemberg (1136.1.1 -> 1495.7.21) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1136.1.1 -> 1495.7.21: Stuttgart [stadester-Stuttgart-Germany]
+  1136.1.1 -> 1495.7.21: Stuttgart [Stuttgart-Germany]
 ---
 
 STATE: [2863] Kingdom of Africa (1136.1.1 -> 1160.2.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1136.1.1 -> 1160.2.1: Mahdia [stadester-Mahdia-Algeria]
+  1136.1.1 -> 1160.2.1: Mahdia [Mahdia-Tunisia]
 ---
 
 STATE: [2864] Lordship of Falkenstein (1136.1.1 -> 1795.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1136.1.1 -> 1795.1.1: Falkenstein [stadester-Falkenstein-Germany]
+  1136.1.1 -> 1795.1.1: Falkenstein [Falkenstein (mod_germany)-Germany]
 ---
 
 STATE: [2865] Lordship of Marmorera (1136.1.1 -> 1379.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1136.1.1 -> 1379.1.1: Marmora [stadester-Marmora-Italy]
+  1136.1.1 -> 1379.1.1: Marmora [Bregaglia-Switzerland]
 ---
 
 STATE: [2866] Lordship of Vaz (1136.1.1 -> 1338.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1136.1.1 -> 1338.1.1: Vaz/Obervaz [stadester-Vaz/Obervaz-Switzerland]
+  1136.1.1 -> 1338.1.1: Vaz/Obervaz [Vaz-Switzerland]
 ---
 
 STATE: [2867] Commune of Reggio Emilia (1137.1.1 -> 1327.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1137.1.1 -> 1327.1.1: Reggio nell Emilia [stadester-Reggio nell'Emilia-Italy]
+  1137.1.1 -> 1327.1.1: Reggio nell Emilia [Reggio nell'Emilia-Italy]
 ---
 
 STATE: [2868] Sultanate of Kedah (1137.1.1 -> 1909.7.9) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1137.1.1 -> 1909.7.9: Alor Setar (Kedah Sultanate) [stadester-Alor-Setar--Kedah-Sultanate--Malaysia]
+  1137.1.1 -> 1236.1.1: Kota Bukit Meriam [Kampong Merbok-Malaysia]
+  1236.1.1 -> 1323.1.1: Kota Sungai Emas [Kampung Sungei Mas-Malaysia]
+  1323.1.1 -> 1626.1.1: Kota Siputeh [Kangar-Malaysia]
+  1626.1.1 -> 1654.1.1: Kota Naga [Alor Setar-Malaysia]
+  1654.1.1 -> 1664.1.1: Kota Sena [Kangar-Malaysia]
+  1664.1.1 -> 1688.1.1: Kota Indera Kayangan [Kangar-Malaysia]
+  1688.1.1 -> 1735.12.30: Kota Bukit Pinang [Alor Setar-Malaysia]
+  1735.12.30 -> 1909.7.9: Alor Setar [Alor Setar-Malaysia]
 ---
 
 STATE: [2869] Vyatka Republic (1137.1.1 -> 1404.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1137.1.1 -> 1404.1.1: Khlynov [stadester-Kirov-Russia]
+  1137.1.1 -> 1404.1.1: Khlynov [Kirov-Russia]
 ---
 
 STATE: [2870] Imperial Abbey of Walkenried (1138.1.1 -> 1649.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1138.1.1 -> 1649.1.1: Walkenried [stadester-Walkenried-Germany]
+  1138.1.1 -> 1649.1.1: Walkenried [Walkenried-Germany]
 ---
 
 STATE: [2871] Medri Bahri (1138.1.1 -> 1880.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1138.1.1 -> 1880.1.1: Debarwa [stadester-Debarwa-Eritrea]
+  1138.1.1 -> 1880.1.1: Debarwa [Debarwa-Eritrea]
 ---
 
 STATE: [2872] Zagwe Kingdom (1138.1.1 -> 1271.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1138.1.1 -> 1271.1.1: Roha [stadester-Lalibela-Ethiopia]
+  1138.1.1 -> 1271.1.1: Roha [Lalibela-Ethiopia]
 ---
 
 STATE: [2873] Commune of Macerata (1139.1.1 -> 1434.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1139.1.1 -> 1434.1.1: Macerata [stadester-Macerata-Italy]
+  1139.1.1 -> 1434.1.1: Macerata [Macerata-Italy]
 ---
 
 STATE: [2874] County of Abensberg (1139.1.1 -> 1486.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1139.1.1 -> 1486.1.1: Abensberg [stadester-Abensberg-Germany]
+  1139.1.1 -> 1486.1.1: Abensberg [Abensberg-Germany]
 ---
 
 STATE: [2875] County of Flochberg (1139.1.1 -> 1331.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1139.1.1 -> 1331.1.1: Flochberg [stadester-Flochberg-Europe]
+  1139.1.1 -> 1331.1.1: Flochberg [Ipf-Germany]
 ---
 
 STATE: [2876] County of Katzenelnbogen (1139.1.1 -> 1558.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1139.1.1 -> 1558.1.1: Sankt Goar [stadester-Koblenz-Germany]
+  1139.1.1 -> 1558.1.1: Sankt Goar [Sankt Goar-Germany]
 ---
 
 STATE: [2877] Duchy of Masovia (1139.1.1 -> 1527.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1139.1.1 -> 1527.1.1: Płock [stadester-Plock-Poland]
+  1139.1.1 -> 1413.1.1: Płock [Plock-Poland]
+  1413.1.1 -> 1527.1.1: Warsaw [Warszawa-Poland]
 ---
 
 STATE: [2878] Duchy of Pomerania (1139.1.1 -> 1472.6.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1139.1.1 -> 1472.6.1: Szczecin [stadester-Szczecin-Poland]
+  1139.1.1 -> 1472.6.1: Szczecin [Szczecin-Poland]
 ---
 
 STATE: [2879] Lordship of Zossen (1139.1.1 -> 1376.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1139.1.1 -> 1376.1.1: Zossen [stadester-Zossen-Germany]
+  1139.1.1 -> 1376.1.1: Zossen [Zossen-Germany]
 ---
 
 STATE: [2880] Principality of Antioch (1139.1.1 -> 1180.9.24) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1098.1.1 -> 1268.5.18: Antioch [stadester-Hatay-Turkey]
+  1139.1.1 -> 1180.9.24: Antioch [Antakya-Turkey]
 ---
 
 STATE: [2881] Lordship of Belmont (1139.1.22 -> 1391.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1139.1.22 -> 1391.1.1: Belmont [stadester-Belmont-Europe]
+  1139.1.22 -> 1391.1.1: Belmont [Flims-Switzerland]
 ---
 
 STATE: [2882] Kingdom of Portugal (1139.7.25 -> 1910.10.5) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1139.7.25 -> 1255.1.1: Coimbra [stadester-Coimbra-Portugal]
-  1255.1.1 -> 1808.11.29: Lisbon [stadester-Lisboa-Portugal]
-  1808.11.29 -> 1821.4.26: Rio de Janeiro [stadester-Rio de Janeiro-Brazil]
-  1821.4.26 -> 1910.10.5: Lisbon [stadester-Lisboa-Portugal]
+  1139.7.25 -> 1255.1.1: Coimbra [Coimbra-Portugal]
+  1255.1.1 -> 1808.11.29: Lisbon [Lisbon-Portugal]
+  1808.11.29 -> 1821.4.26: Rio de Janeiro [Rio de Janeiro-Brazil]
+  1821.4.26 -> 1910.10.5: Lisbon [Lisbon-Portugal]
 ---
 
 STATE: [2883] Commune of Perugia (1140.1.1 -> 1439.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1140.1.1 -> 1439.1.1: Perugia [stadester-Perugia-Italy]
+  1140.1.1 -> 1439.1.1: Perugia [Perugia-Italy]
 ---
 
 STATE: [2884] County of Geroldseck (1140.1.1 -> 1807.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1140.1.1 -> 1807.1.1: Geroldseck [stadester-Geroldseck-Europe]
+  1140.1.1 -> 1807.1.1: Geroldseck [Biberach-Germany_2]
 ---
 
 STATE: [2885] County of Sayn (1140.1.1 -> 1807.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1140.1.1 -> 1807.1.1: Bendorf [stadester-Bendorf-Germany]
+  1140.1.1 -> 1807.1.1: Bendorf [Bendorf-Germany]
 ---
 
 STATE: [2886] Lordship of Sax (1140.1.1 -> 1459.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1140.1.1 -> 1459.1.1: Sennwald [stadester-Sennwald-Switzerland]
+  1140.1.1 -> 1459.1.1: Sennwald [Sennwald-Switzerland]
 ---
 
 STATE: [2887] Commune of Imola (1141.1.1 -> 1424.2.14) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1141.1.1 -> 1424.2.14: Imola [stadester-Imola-Italy]
+  1141.1.1 -> 1424.2.14: Imola [Imola-Italy]
 ---
 
 STATE: [2888] County of Wölpe (1141.1.1 -> 1302.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1141.1.1 -> 1302.1.1: Erichshagen-Wölpe [stadester-Erichshagen-Wölpe-Germany]
+  1141.1.1 -> 1302.1.1: Erichshagen-Wölpe [Hannover-Germany]
 ---
 
 STATE: [2889] Lordship of Eschenlohe (1141.1.1 -> 1251.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1141.1.1 -> 1251.1.1: Eschenlohe [stadester-Eschenlohe-Europe]
+  1141.1.1 -> 1251.1.1: Eschenlohe [Eschenlohe-Germany]
 ---
 
 STATE: [2890] Rewa State (1141.1.1 -> 1812.5.10) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1141.1.1 -> 1812.5.10: Rewa [stadester-Rewa-India]
+  1141.1.1 -> 1562.1.1: Gahora [Chitrakoot Dham-India]
+  1562.1.1 -> 1618.1.1: Bandhavgarh [Bandhogarh-India]
+  1618.1.1 -> 1812.5.10: Rewa [Rewa-India]
 ---
 
 STATE: [2891] Khwarazmian Empire (1142.1.1 -> 1231.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1142.1.1 -> 1212.1.1: Konye-Urgench [stadester-Konye-Urgench-Turkmenistan]
-  1212.1.1 -> 1220.3.1: Samarkand [stadester-Samarkand-Uzbekistan]
-  1220.3.1 -> 1231.1.1: Tabriz [stadester-Tabriz-Iran]
+  1142.1.1 -> 1212.1.1: Konye-Urgench [Kunya-Urgench-Turkmenistan]
+  1212.1.1 -> 1220.3.1: Samarkand [Samarqand-Uzbekistan]
+  1220.3.1 -> 1231.1.1: Tabriz [Tabrîz-Iran]
 ---
 
 STATE: [2892] Western Kara-Khanid Khanate (1142.1.1 -> 1181.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1142.1.1 -> 1181.1.1: Samarkand [stadester-Samarqand-Uzbekistan]
+  1142.1.1 -> 1181.1.1: Samarkand [Samarqand-Uzbekistan]
 ---
 
 STATE: [2893] Marquisate of Clavesana (1143.1.1 -> 1398.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1143.1.1 -> 1398.1.1: Clavesana [stadester-Clavesana-Europe]
+  1143.1.1 -> 1398.1.1: Clavesana [Clavesana-Italy]
 ---
 
 STATE: [2894] Marquisate of Saluzzo (1143.1.1 -> 1548.2.23) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1143.1.1 -> 1548.2.23: Saluzzo [stadester-Saluzzo-Italy]
+  1143.1.1 -> 1548.2.23: Saluzzo [Saluzzo-Italy]
 ---
 
 STATE: [2895] Atabegate of Azerbaijan (1144.1.1 -> 1225.12.25) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1144.1.1 -> 1225.12.25: Nakhchivan [ghsl-Nakhchivan-Azerbaijan]
+  1144.1.1 -> 1175.1.1: Nakhchivan [Naxcivan-Azerbaijan]
+  1175.1.1 -> 1186.1.1: Hamadan [Hamadân-Iran]
+  1186.1.1 -> 1225.12.25: Tabriz [Tabrîz-Iran]
 ---
 
 STATE: [2896] County of Hanau (1144.1.1 -> 1810.2.16) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1144.1.1 -> 1810.2.16: Hanau [stadester-Hanau-Germany]
+  1144.1.1 -> 1810.2.16: Hanau [Hanau-Germany]
 ---
 
 STATE: [2897] County of Jülich (1144.1.1 -> 1337.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1144.1.1 -> 1337.1.1: Jülich [stadester-Jülich-Germany]
+  1144.1.1 -> 1337.1.1: Jülich [Jülich-Germany]
 ---
 
 STATE: [2898] Taifa of Constantina and Hornachuelos (1144.1.1 -> 1151.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1144.1.1 -> 1151.1.1: Constantina [stadester-Constantina-Spain]
+  1144.1.1 -> 1151.1.1: Constantina [Constantina-Spain]
 ---
 
 STATE: [2899] Lordship of Dornberg (1144.10.18 -> 1332.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1144.10.18 -> 1332.1.1: Darmstadt [stadester-Darmstadt-Germany]
+  1144.10.18 -> 1332.1.1: Darmstadt [Darmstadt-Germany]
 ---
 
 STATE: [2900] Angevin Empire (1145.1.1 -> 1154.12.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1145.1.1 -> 1154.12.1: Angers [stadester-Angers-France]
+  1145.1.1 -> 1154.12.1: Angers [Angers-France]
 ---
 
 STATE: [2901] Burgraviate of Dohna (1145.1.1 -> 1403.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1145.1.1 -> 1403.1.1: Dohna [stadester-Dohna-Germany]
+  1145.1.1 -> 1403.1.1: Dohna [Dohna-Germany]
 ---
 
 STATE: [2902] County of Hohenberg (1145.1.1 -> 1382.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1145.1.1 -> 1382.1.1: Rottenburg am Neckar [stadester-Rottenburg am Neckar-Germany]
+  1145.1.1 -> 1382.1.1: Rottenburg am Neckar [Rottenburg am Neckar-Germany]
 ---
 
 STATE: [2903] Lordship of Homburg (1145.1.1 -> 1410.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1145.1.1 -> 1410.1.1: Stadtoldendorf [stadester-Stadtoldendorf-Germany]
+  1145.1.1 -> 1410.1.1: Stadtoldendorf [Stadtoldendorf-Germany]
 ---
 
 STATE: [2904] Prince-Bishopric of Havelberg (1145.1.1 -> 1572.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1145.1.1 -> 1572.1.1: Havelberg [stadester-Havelberg-Germany]
+  1145.1.1 -> 1572.1.1: Havelberg [Havelberg-Germany]
 ---
 
 STATE: [2905] Taifa of Beja and Évora (1145.1.1 -> 1151.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1145.1.1 -> 1151.1.1: Beja [stadester-Beja-Portugal]
+  1145.1.1 -> 1151.1.1: Beja [Beja-Portugal]
 ---
 
 STATE: [2906] Taifa of Jerez (1145.1.1 -> 1261.11.25) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1145.1.1 -> 1261.11.25: Jerez de la Frontera [stadester-Jerez de la Frontera-Spain]
+  1145.1.1 -> 1261.11.25: Jerez de la Frontera [Jerez de la Frontera-Spain]
 ---
 
 STATE: [2907] Taifa of Santarém (1145.1.1 -> 1146.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1145.1.1 -> 1146.1.1: Santarém [stadester-Santarém-Portugal]
+  1145.1.1 -> 1146.1.1: Santarém [Santarém-Portugal]
 ---
 
 STATE: [2908] Taifa of Guadix and Baza (1146.1.1 -> 1152.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1146.1.1 -> 1152.1.1: Guadix [stadester-Guadix-Spain]
+  1146.1.1 -> 1152.1.1: Guadix [Guadix-Spain]
 ---
 
 STATE: [2909] Taifa of Purchena (1146.1.1 -> 1151.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1146.1.1 -> 1151.1.1: Purchena [stadester-Purchena-Spain]
+  1146.1.1 -> 1151.1.1: Purchena [Purchena-Spain]
 ---
 
 STATE: [2910] County Palatine of Tübingen (1147.1.1 -> 1347.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1147.1.1 -> 1347.1.1: Tübingen [stadester-Tübingen-Germany]
+  1147.1.1 -> 1347.1.1: Tübingen [Tübingen-Germany]
 ---
 
 STATE: [2911] Lordship of Signau (1147.1.1 -> 1530.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1147.1.1 -> 1530.1.1: Signau [stadester-Signau-Switzerland]
+  1147.1.1 -> 1530.1.1: Signau [Signau-Switzerland]
 ---
 
 STATE: [2912] Principality of Putivl (1147.1.1 -> 1501.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1147.1.1 -> 1501.1.1: Putyvl [stadester-Putyvl-Ukraine]
+  1147.1.1 -> 1501.1.1: Putyvl [Putivl-Ukraine]
 ---
 
 STATE: [2913] Taifa of Tavira (1147.1.1 -> 1151.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1147.1.1 -> 1151.1.1: Tavira [stadester-Tavira-Portugal]
+  1147.1.1 -> 1151.1.1: Tavira [Tavira-Portugal]
 ---
 
 STATE: [2914] Taifa of Tejada (1147.1.1 -> 1151.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1147.1.1 -> 1151.1.1: Tejada [stadester-Tejada-Spain]
+  1147.1.1 -> 1151.1.1: Tejada [Seville-Spain]
 ---
 
 STATE: [2915] Burgraviate of Altenburg (1148.1.1 -> 1330.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1148.1.1 -> 1330.1.1: Altenburg [stadester-Altenburg-Germany]
+  1148.1.1 -> 1330.1.1: Altenburg [Altenburg-Germany]
 ---
 
 STATE: [2916] Couto Misto (1148.1.1 -> 1864.9.29) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1148.1.1 -> 1864.9.29: Santiago de Rubiás [stadester-Santiago-de-Rubi-s-Spain]
+  1148.1.1 -> 1864.9.29: Santiago de Rubiás [Guimaraes-Portugal]
 ---
 
 STATE: [2917] Cutch State (1148.1.1 -> 1820.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1148.1.1 -> 1820.1.1: Bhuj [stadester-Bhuj-India]
+  1148.1.1 -> 1545.1.1: Lakhiarviro [Bhuj-India]
+  1545.1.1 -> 1549.1.1: Anjar [Anjar-India]
+  1549.1.1 -> 1820.1.1: Bhuj [Bhuj-India]
 ---
 
 STATE: [2918] Free Imperial City of Giengen (1148.1.1 -> 1803.2.25) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1148.1.1 -> 1803.2.25: Giengen an der Brenz [stadester-GiengenanderBrenz-Germany]
+  1148.1.1 -> 1803.2.25: Giengen an der Brenz [Giengen an der Brenz-Germany]
 ---
 
 STATE: [2919] Margraviate of Burgau (1148.1.1 -> 1379.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1148.1.1 -> 1379.1.1: Burgau [stadester-Burgau-Europe]
+  1148.1.1 -> 1379.1.1: Burgau [Burgau-Germany]
 ---
 
 STATE: [2920] Principality of Kletsk (1148.1.1 -> 1401.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1148.1.1 -> 1401.1.1: Kletsk [stadester-Kletsk-Belarus]
+  1148.1.1 -> 1401.1.1: Kletsk [Kletsk-Belarus]
 ---
 
 STATE: [2921] Taifa of Segura (1148.1.1 -> 1151.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1148.1.1 -> 1151.1.1: Segura [stadester-Segura-Spain]
+  1148.1.1 -> 1151.1.1: Segura [Molina de Segura-Spain]
 ---
 
 STATE: [2922] County of Ziegenhain (1149.1.1 -> 1451.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1149.1.1 -> 1451.1.1: Schwalmstadt [stadester-Schwalmstadt-Germany]
+  1149.1.1 -> 1451.1.1: Ziegenhain [Schwalmstadt-Germany]
 ---
 
 STATE: [2923] Lordship of Erbach (1149.1.1 -> 1533.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1149.1.1 -> 1533.1.1: Erbach [stadester-Erbach-Germany]
+  1149.1.1 -> 1533.1.1: Erbach [Eberbach-Germany]
 ---
 
 STATE: [2924] Raugraviate (1149.1.1 -> 1458.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1149.1.1 -> 1458.1.1: Altenbaumburg [stadester-Altenbamberg-Germany]
+  1149.1.1 -> 1458.1.1: Altenbaumburg [Altenbamberg-Germany]
 ---
 
 STATE: [2925] Kingdom of Rapa Nui (1150.1.1 -> 1501.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  401.1.1 -> 1501.1.1: Hanga Roa [stadester-Hanga-Roa-Chile]
+  1150.1.1 -> 1501.1.1: Anakena [Hanga Roa-Chile]
 ---
 
 STATE: [2926] Akure (1151.1.1 -> 1891.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1891.1.1: Akure (State) [stadester-Akure--State--Nigeria]
+  1151.1.1 -> 1891.1.1: Akure (State) [Akure-Nigeria]
 ---
 
 STATE: [2927] Bonai State (1151.1.1 -> 1802.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1802.1.1: Bonaigarh [stadester-Bonaigarh-India]
+  1151.1.1 -> 1802.1.1: Bonaigarh [Banaigarh-India]
 ---
 
 STATE: [2928] Cempoala (1151.1.1 -> 1470.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1470.1.1: Cempoala [stadester-Cempoala-Mexico]
+  1151.1.1 -> 1470.1.1: Cempoala [Cempoala-Mexico]
 ---
 
 STATE: [2929] Chero Dynasty (1151.1.1 -> 1608.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1608.1.1: Palamu [stadester-Palamu-India]
+  1151.1.1 -> 1572.1.1: Bhojpur [Ara-India]
+  1572.1.1 -> 1608.1.1: Palamu [Daltenganj-India]
 ---
 
 STATE: [2930] Commune of Alba (1151.1.1 -> 1560.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1560.1.1: Alba [stadester-Alba-Italy]
+  1151.1.1 -> 1560.1.1: Alba [Alba (ITA)-Italy]
 ---
 
 STATE: [2931] Commune of Bassano (1151.1.1 -> 1176.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1176.1.1: Bassano del Grappa [stadester-Bassano del Grappa-Italy]
+  1151.1.1 -> 1176.1.1: Bassano del Grappa [Bassano del Grappa-Italy]
 ---
 
 STATE: [2932] Commune of Cagli (1151.1.1 -> 1377.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1377.1.1: Cagli [stadester-Cagli-Europe]
+  1151.1.1 -> 1377.1.1: Cagli [Cagli-Italy]
 ---
 
 STATE: [2933] Commune of Colle Val d'Elsa (1151.1.1 -> 1341.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1341.1.1: Colle [stadester-Colle-Europe]
+  1151.1.1 -> 1341.1.1: Colle [Colle di Val d'Elsa-Italy]
 ---
 
 STATE: [2934] Commune of Rimini (1151.1.1 -> 1296.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1296.1.1: Rimini [stadester-Rimini-Italy]
+  1151.1.1 -> 1296.1.1: Rimini [Arminium-Italy]
 ---
 
 STATE: [2935] County of Dagsburg (1151.1.1 -> 1242.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1242.1.1: Dagsburg [stadester-Dagsburg-Europe]
+  1151.1.1 -> 1242.1.1: Dagsburg [Dabo-France]
 ---
 
 STATE: [2936] County of Holland (1151.1.1 -> 1391.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1391.1.1: The Hague [stadester-Gravenhage, 's--Netherlands]
+  1151.1.1 -> 1248.1.1: Vlaardingen [Vlaardingen-Netherlands]
+  1248.1.1 -> 1391.1.1: The Hague [Gravenhage, 's--Netherlands]
 ---
 
 STATE: [2937] Federal Commune of Frignano (1151.1.1 -> 1201.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1201.1.1: Modena [stadester-Modena-Italy]
+  1151.1.1 -> 1201.1.1: Fanano [Fanano-Italy]
 ---
 
 STATE: [2938] Ghurid Empire (1151.1.1 -> 1207.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1207.1.1: Firozkoh [ghsl-Firozkoh-Afghanistan]
+  1151.1.1 -> 1207.1.1: Firozkoh [Cheghcheran-Afghanistan]
 ---
 
 STATE: [2939] Imperial Abbey of Corvey (1151.1.1 -> 1793.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1793.1.1: Höxter [stadester-Hxter-Germany]
+  1151.1.1 -> 1793.1.1: Höxter [Höxter-Germany]
 ---
 
 STATE: [2940] Keonjhar State (1151.1.1 -> 1802.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1802.1.1: Kendujhar [stadester-Kendujhar-India]
+  1151.1.1 -> 1802.1.1: Kendujhar [Kendujhar-India]
 ---
 
 STATE: [2941] Kingdom of Mewar (1151.1.1 -> 1303.9.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1303.9.1: Chittorgarh [ghsl-Chittorgarh-India]
+  1151.1.1 -> 1303.9.1: Chittorgarh [Chittaurgarh-India]
 ---
 
 STATE: [2942] Kingdom of Mewar (1151.1.1 -> 1568.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1568.1.1: Sisoda [stadester-Rajsamand-India]
+  1151.1.1 -> 1568.1.1: Sisoda [Bundi-India]
 ---
 
 STATE: [2943] Lordship of Landstuhl (1151.1.1 -> 1795.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1795.1.1: Landstuhl [stadester-Landstuhl-Germany]
+  1151.1.1 -> 1795.1.1: Landstuhl [Landstuhl-Germany]
 ---
 
 STATE: [2944] Lordship of Plesse (1151.1.1 -> 1572.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1572.1.1: Bovenden [stadester-Bovenden-Germany]
+  1151.1.1 -> 1572.1.1: Bovenden [Bovenden-Germany]
 ---
 
 STATE: [2945] Lordship of Ravenstein (1151.1.1 -> 1529.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1529.1.1: Ravenstein [stadester-Ravenstein-Netherlands]
+  1151.1.1 -> 1529.1.1: Ravenstein [Ravenstein-Netherlands]
 ---
 
 STATE: [2946] Patani Kingdom (1151.1.1 -> 1786.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1786.1.1: Pattani [stadester-Pattani-Thailand]
+  1151.1.1 -> 1786.1.1: Pattani [Pattani-Thailand_2]
 ---
 
 STATE: [2947] Principality of Eranad (1151.1.1 -> 1764.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1764.1.1: Kozhikode [stadester-Kozhikode-India]
+  1151.1.1 -> 1764.1.1: Kozhikode [Kozhikode-India]
 ---
 
 STATE: [2948] Sena Dynasty (1151.1.1 -> 1231.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1231.1.1: Bikrampur [stadester-Bikrampur-Bangladesh]
+  1151.1.1 -> 1231.1.1: Bikrampur [Munshiganj-Bangladesh]
 ---
 
 STATE: [2949] Sosso Empire (1151.1.1 -> 1236.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1236.1.1: Koulikoro [stadester-Koulikoro-Mali]
+  1151.1.1 -> 1236.1.1: Koulikoro [Koulikoro-Mali]
 ---
 
 STATE: [2950] Talcher State (1151.1.1 -> 1802.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1802.1.1: Talcher [stadester-Talcher-India]
+  1151.1.1 -> 1802.1.1: Talcher [Talcher-India]
 ---
 
 STATE: [2951] Torawati State (1151.1.1 -> 1751.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1751.1.1: Patan [stadester-Patan-India]
+  1151.1.1 -> 1751.1.1: Patan [Patan-India]
 ---
 
 STATE: [2952] Totonacs (1151.1.1 -> 1451.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1451.1.1: Tula [stadester-Tula de Allende-Mexico]
+  1151.1.1 -> 1230.1.1: El Tajín [El Tajín-Mexico]
+  1230.1.1 -> 1451.1.1: Papantla [Papantla de Olarte-Mexico]
 ---
 
 STATE: [2953] Tututepec (1151.1.1 -> 1522.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1151.1.1 -> 1522.1.1: Tututepec [stadester-Villa-de-Tututepec-Mexico]
+  1151.1.1 -> 1522.1.1: Tututepec [Santa Ana Tututepec-Mexico]
 ---
 
 STATE: [2954] Commune of Dolceacqua (1152.1.1 -> 1277.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1152.1.1 -> 1277.1.1: Dolceacqua [stadester-Dolceacqua-Italy]
+  1152.1.1 -> 1277.1.1: Dolceacqua [Dolceacqua-Italy]
 ---
 
 STATE: [2955] Duchy of Teck (1153.1.1 -> 1440.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1153.1.1 -> 1440.1.1: Kirchheim unter Teck [stadester-Kirchheim unter Teck-Germany]
+  1153.1.1 -> 1440.1.1: Kirchheim unter Teck [Kirchheim unter Teck-Germany]
 ---
 
 STATE: [2956] Principality of Rylsk (1153.1.1 -> 1371.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1153.1.1 -> 1371.1.1: Rylsk [stadester-Rylsk-Russia]
+  1153.1.1 -> 1371.1.1: Rylsk [Rylsk-Russia]
 ---
 
 STATE: [2957] Commune of Castellaro (1154.1.1 -> 1289.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1154.1.1 -> 1289.1.1: Castellaro [stadester-Castellaro-Italy]
+  1154.1.1 -> 1289.1.1: Castellaro [Castellaro-Italy]
 ---
 
 STATE: [2958] County of Dannenberg (1154.1.1 -> 1304.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1154.1.1 -> 1304.1.1: Dannenberg [stadester-Dannenberg-Europe]
+  1154.1.1 -> 1304.1.1: Dannenberg [Dannenberg (Elbe-Germany]
 ---
 
 STATE: [2959] Sultanate of the Maldives (1154.1.1 -> 1559.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1154.1.1 -> 1559.1.1: Malé [ghsl-Mal�-Maldives]
+  1154.1.1 -> 1559.1.1: Malé [Male-Maldives]
 ---
 
 STATE: [2960] Kingdom of England (1154.12.19 -> 1225.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1154.12.19 -> 1225.1.1: London [stadester-London-United Kingdom]
+  1154.12.19 -> 1225.1.1: London [London-United Kingdom]
 ---
 
 STATE: [2961] Commune of Gravedona (1155.1.1 -> 1336.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1155.1.1 -> 1336.1.1: Gravedona [stadester-Gravedona-Italy]
+  1155.1.1 -> 1336.1.1: Gravedona [Gravedona ed Uniti-Italy]
 ---
 
 STATE: [2962] Prince-Bishopric of Geneva (1155.1.1 -> 1527.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1155.1.1 -> 1527.1.1: Geneva [stadester-Geneva-Switzerland]
+  1155.1.1 -> 1527.1.1: Geneva [Genève-Switzerland]
 ---
 
 STATE: [2963] Prince-Bishopric of Ratzeburg (1155.1.1 -> 1649.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1155.1.1 -> 1649.1.1: Ratzeburg [stadester-Ratzeburg-Germany]
+  1155.1.1 -> 1649.1.1: Ratzeburg [Ratzeburg-Germany]
 ---
 
 STATE: [2964] Commune of Faenza (1156.1.1 -> 1314.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1156.1.1 -> 1314.1.1: Faenza [stadester-Faenza-Italy]
+  1156.1.1 -> 1314.1.1: Faenza [Faenza-Italy]
 ---
 
 STATE: [2965] Duchy of Limburg (1156.1.1 -> 1281.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1156.1.1 -> 1281.1.1: Limbourg [stadester-Verviers-Belgium]
+  1156.1.1 -> 1281.1.1: Limbourg [Bilstain-Belgium]
 ---
 
 STATE: [2966] Kingdom of Sweden (1156.1.1 -> 2026.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1156.1.1 -> 1252.1.1: Sigtuna [stadester-Sigtuna-Sweden]
-  1252.1.1 -> 2026.1.1: Stockholm [stadester-Stockholm-Sweden]
+  1156.1.1 -> 1252.1.1: Sigtuna [Sigtuna-Sweden_2]
+  1252.1.1 -> 2026.1.1: Stockholm [Stockholm-Sweden]
 ---
 
 STATE: [2967] Prince-Bishopric of Constance (1156.1.1 -> 1804.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1156.1.1 -> 1804.1.1: Konstanz [stadester-Konstanz-Germany]
+  1156.1.1 -> 1804.1.1: Konstanz [Konstanz-Germany]
 ---
 
 STATE: [2968] Duchy of Austria (1156.9.17 -> 1251.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1156.9.17 -> 1251.1.1: Wien [stadester-Wien-Austria]
+  1156.9.17 -> 1251.1.1: Wien [Greater Wien-Austria]
 ---
 
 STATE: [2969] Imperial Abbey of Fulda (1157.1.1 -> 1753.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1157.1.1 -> 1753.1.1: Fulda [stadester-Fulda-Germany]
+  1157.1.1 -> 1753.1.1: Fulda [Fulda-Germany]
 ---
 
 STATE: [2970] Jaisalmer State (1157.1.1 -> 1818.11.12) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1157.1.1 -> 1818.11.12: Jaisalmer [ghsl-Jaisalmer-India]
+  1157.1.1 -> 1818.11.12: Jaisalmer [Jaisalmer-India]
 ---
 
 STATE: [2971] Principality of Vshchizh (1157.1.1 -> 1240.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1157.1.1 -> 1240.1.1: Vshchizh [stadester-Vshchizh-Russia]
+  1157.1.1 -> 1240.1.1: Vshchizh [Vshchizh Site-Russia]
 ---
 
 STATE: [2972] Artuqids (1158.1.1 -> 1410.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1410.1.1: Mardin [stadester-Mardin-Turkey]
+  1158.1.1 -> 1410.1.1: Mardin [Mardin-Turkey]
 ---
 
 STATE: [2973] Beylik of Dilmaç (1158.1.1 -> 1230.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1085.1.1 -> 1398.1.1: Bitlis [stadester-Bitlis-Turkey]
+  1158.1.1 -> 1230.1.1: Bitlis [Bitlis-Turkey]
 ---
 
 STATE: [2974] Commune of Orvieto (1158.1.1 -> 1451.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1451.1.1: Orvieto [stadester-Orvieto-Italy]
+  1158.1.1 -> 1451.1.1: Orvieto [Orvieto-Italy]
 ---
 
 STATE: [2975] Grand Principality of Vladimir (1158.1.1 -> 1238.3.4) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1238.3.4: Vladimir [stadester-Vladimir-Russia]
+  1158.1.1 -> 1238.3.4: Vladimir [Vladimir-Russia]
 ---
 
 STATE: [2976] Inalid Emirate (1158.1.1 -> 1183.5.9) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1183.5.9: Diyarbakır [stadester-Diyarbakir-Turkey]
+  1158.1.1 -> 1183.5.9: Diyarbakır [Diyarbakir-Turkey]
 ---
 
 STATE: [2977] Kalachuris of Kalyani (1158.1.1 -> 1182.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1182.1.1: Basavakalyana [ghsl-Basavakalyana-India]
+  1158.1.1 -> 1182.1.1: Basavakalyana [Basavakalyan-India]
 ---
 
 STATE: [2978] Khorasani Seljuks (1158.1.1 -> 1201.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1201.1.1: Merv [stadester-Mary-Turkmenistan]
+  1158.1.1 -> 1201.1.1: Merv [Merv-Turkmenistan]
 ---
 
 STATE: [2979] Margraviate of Brandenburg (1158.1.1 -> 1324.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1324.1.1: Brandenburg an der Havel [stadester-Brandenburg an der Havel-Germany]
+  1158.1.1 -> 1324.1.1: Brandenburg an der Havel [Brandenburg an der Havel-Germany]
 ---
 
 STATE: [2980] Mengujekids (1158.1.1 -> 1229.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1229.1.1: Divriği [stadester-Divrigi-Turkey]
+  1158.1.1 -> 1229.1.1: Divriği [Divriği-Turkey]
 ---
 
 STATE: [2981] Principality of Lutsk (1158.1.1 -> 1324.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1324.1.1: Lutsk [ghsl-Lutsk-Ukraine]
+  1158.1.1 -> 1324.1.1: Lutsk [Luc'k-Ukraine]
 ---
 
 STATE: [2982] Principality of Starodub (1158.1.1 -> 1357.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1357.1.1: Starodub [stadester-Starodub-Russia]
+  1158.1.1 -> 1357.1.1: Starodub [Starodub-Russia]
 ---
 
 STATE: [2983] Salghurids (1158.1.1 -> 1263.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1263.1.1: Shiraz [stadester-Shiraz-Iran]
+  1158.1.1 -> 1263.1.1: Shiraz [Shîrâz-Iran]
 ---
 
 STATE: [2984] Saltukids (1158.1.1 -> 1203.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1203.1.1: Erzurum [stadester-Erzurum-Turkey]
+  1158.1.1 -> 1203.1.1: Erzurum [Erzurum-Turkey]
 ---
 
 STATE: [2985] Shah-Armens (1158.1.1 -> 1208.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1208.1.1: Ahlat [stadester-Ahlat-Turkey]
+  1158.1.1 -> 1208.1.1: Ahlat [Akhlat-Turkey]
 ---
 
 STATE: [2986] Sultanate of Kerman (1158.1.1 -> 1197.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1197.1.1: Kerman [stadester-Kermân-Iran]
+  1158.1.1 -> 1197.1.1: Kerman [Kermân-Iran]
 ---
 
 STATE: [2987] Zengid Dynasty (1158.1.1 -> 1263.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1158.1.1 -> 1263.1.1: Mosul [stadester-Mosul-Iraq]
+  1158.1.1 -> 1263.1.1: Mosul [Mosul-Iraq]
 ---
 
 STATE: [2988] Commune of Lodi (1158.8.3 -> 1336.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1158.8.3 -> 1336.1.1: Lodi [stadester-Lodi-Italy]
+  1158.8.3 -> 1336.1.1: Lodi [Lodi-Italy]
 ---
 
 STATE: [2989] Burgraviate of Leisnig (1159.1.1 -> 1366.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1159.1.1 -> 1366.1.1: Leisnig [stadester-Leisnig-Germany]
+  1159.1.1 -> 1366.1.1: Leisnig [Leisnig-Germany]
 ---
 
 STATE: [2990] Lordship of Colditz (1159.1.1 -> 1405.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1159.1.1 -> 1405.1.1: Colditz [stadester-Colditz-Europe]
+  1159.1.1 -> 1405.1.1: Colditz [Colditz-Germany]
 ---
 
 STATE: [2991] Mahdid Dynasty (1159.1.1 -> 1174.5.13) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1159.1.1 -> 1174.5.13: Zabid [stadester-Zabid-Yemen]
+  1159.1.1 -> 1174.5.13: Zabid [Zabîd-Yemen]
 ---
 
 STATE: [2992] Lordship of Bederkesa (1160.1.1 -> 1382.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1160.1.1 -> 1382.1.1: Bederkesa [stadester-Bederkesa-Europe]
+  1160.1.1 -> 1382.1.1: Bederkesa [Bremen-Germany]
 ---
 
 STATE: [2993] Lordship of Runkel (1160.1.1 -> 1455.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1160.1.1 -> 1455.1.1: Runkel [stadester-Runkel-Germany]
+  1160.1.1 -> 1455.1.1: Runkel [Runkel-Germany]
 ---
 
 STATE: [2994] Chowta Dynasty (1161.1.1 -> 1823.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1161.1.1 -> 1823.1.1: Moodabidri (Chowta) [stadester-Moodabidri--Chowta--India]
+  1161.1.1 -> 1179.1.1: Ullal [Ullal-India]
+  1179.1.1 -> 1603.1.1: Puttige [Mudbidri-India]
+  1603.1.1 -> 1823.1.1: Moodabidri [Mudbidri-India]
 ---
 
 STATE: [2995] County of Diepholz (1161.1.1 -> 1586.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1161.1.1 -> 1586.1.1: Diepholz [stadester-Diepholz-Europe]
+  1161.1.1 -> 1586.1.1: Diepholz [Diepholz-Germany]
 ---
 
 STATE: [2996] County of Schaunberg (1161.1.1 -> 1391.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1161.1.1 -> 1391.1.1: Tholey [stadester-Tholey-Germany]
+  1161.1.1 -> 1391.1.1: Schaunberg [Schönberg (mod_germany)-Germany]
 ---
 
 STATE: [2997] Episcopal Lordship of Biella (1161.1.1 -> 1378.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1161.1.1 -> 1378.1.1: Biella [stadester-Biella-Italy]
+  1161.1.1 -> 1378.1.1: Biella [Biella-Italy]
 ---
 
 STATE: [2998] Landgraviate of Leuchtenberg (1161.1.1 -> 1647.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1161.1.1 -> 1647.1.1: Leuchtenberg [stadester-Leuchtenberg-Germany]
+  1161.1.1 -> 1647.1.1: Leuchtenberg [Leuchtenberg-Germany]
 ---
 
 STATE: [2999] Lordship of Windisch-Matrei (1161.1.1 -> 1202.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1161.1.1 -> 1202.1.1: Matrei in Osttirol [stadester-Matrei-in-Osttirol-Austria]
+  1161.1.1 -> 1202.1.1: Matrei in Osttirol [Matrei in Osttirol-Austria]
 ---
 
 STATE: [3000] Marquisate of Incisa (1162.1.1 -> 1549.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1162.1.1 -> 1549.1.1: Incisa Scapaccino [stadester-Incisa-Scapaccino-Italy]
+  1162.1.1 -> 1549.1.1: Incisa Scapaccino [Incisa Scapaccino-Italy]
 ---
 
 STATE: [3001] Prince-Bishopric of Schwerin (1163.1.1 -> 1649.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1163.1.1 -> 1649.1.1: Schwerin [stadester-Schwerin-Germany]
+  1163.1.1 -> 1649.1.1: Schwerin [Schwerin-Germany]
 ---
 
 STATE: [3002] Republic of Lucca (1163.1.1 -> 1799.1.22) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1163.1.1 -> 1799.1.22: Lucca [stadester-Lucca-Italy]
+  1163.1.1 -> 1799.1.22: Lucca [Lucca-Italy]
 ---
 
 STATE: [3003] Commune of Borgo San Sepolcro (1164.1.1 -> 1361.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1164.1.1 -> 1361.1.1: Sansepolcro [stadester-Sansepolcro-Italy]
+  1164.1.1 -> 1361.1.1: Sansepolcro [Sansepolcro-Italy]
 ---
 
 STATE: [3004] Kakatiya Dynasty (1164.1.1 -> 1324.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1164.1.1 -> 1324.1.1: Warangal [stadester-Warangal-India]
+  1164.1.1 -> 1199.1.1: Hanamkonda [Hanamkonda-India]
+  1199.1.1 -> 1324.1.1: Warangal [Warangal-India]
 ---
 
 STATE: [3005] Marquisate of Romagnano (1164.1.1 -> 1551.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1164.1.1 -> 1551.1.1: Romagnano Sesia [stadester-Romagnano-Sesia-Italy]
+  1164.1.1 -> 1551.1.1: Romagnano Sesia [Romagnano Sesia-Italy]
 ---
 
 STATE: [3006] Principality of Orange (1164.1.1 -> 1714.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1164.1.1 -> 1714.1.1: Orange [stadester-Orange-France]
+  1164.1.1 -> 1714.1.1: Orange [Orange-France]
 ---
 
 STATE: [3007] Commune of Bagnaria (1165.1.1 -> 1486.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1165.1.1 -> 1486.1.1: Bagnaria [stadester-Bagnaria-Europe]
+  1165.1.1 -> 1486.1.1: Bagnaria [Bagnaria-Italy]
 ---
 
 STATE: [3008] Marquisate of Filattiera (1165.1.1 -> 1549.3.17) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1165.1.1 -> 1549.3.17: Filattiera [stadester-Filattiera-Italy]
+  1165.1.1 -> 1549.3.17: Filattiera [Filattiera-Italy]
 ---
 
 STATE: [3009] Marquisate of Mulazzo (1165.1.1 -> 1797.10.17) [fill: #8C5A37]
 STATUS: CAPITAL
 TIMELINE:
-  1165.1.1 -> 1797.10.17: Mulazzo [stadester-Mulazzo-Italy]
+  1165.1.1 -> 1797.10.17: Mulazzo [Mulazzo-Italy]
 ---
 
 STATE: [3010] Principality of Trubchevsk (1165.1.1 -> 1241.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1165.1.1 -> 1241.1.1: Trubchevsk [stadester-Trubchevsk-Russia]
+  1165.1.1 -> 1241.1.1: Trubchevsk [Trubchevsk-Russia]
 ---
 
 STATE: [3011] Signoria of Santo Stefano d'Aveto (1165.1.1 -> 1495.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1165.1.1 -> 1495.1.1: Santo Stefano dAveto [stadester-Santo-Stefano-dAveto-Italy]
+  1165.1.1 -> 1495.1.1: Santo Stefano dAveto [Santo Stefano d'Aveto-Italy]
 ---
 
 STATE: [3012] County of Lower Salm (1166.1.1 -> 1548.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1166.1.1 -> 1548.1.1: Vielsalm [stadester-Vielsalm-Belgium]
+  1166.1.1 -> 1548.1.1: Vielsalm [Vielsalm-Belgium]
 ---
 
 STATE: [3013] County of Upper Salm (1166.1.1 -> 1796.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1166.1.1 -> 1796.1.1: Badonviller [stadester-Badonviller-France]
+  1166.1.1 -> 1796.1.1: Badonviller [Badonviller-France]
 ---
 
 STATE: [3014] Prince-Bishopric of Brandenburg (1166.1.1 -> 1572.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1166.1.1 -> 1572.1.1: Brandenburg an der Havel [stadester-BrandenburganderHavel-Germany]
+  1166.1.1 -> 1572.1.1: Brandenburg an der Havel [Brandenburg an der Havel-Germany]
 ---
 
 STATE: [3015] Principality of Kolomna (1166.1.1 -> 1302.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1166.1.1 -> 1302.1.1: Kolomna [stadester-Kolomna-Russia]
+  1166.1.1 -> 1302.1.1: Kolomna [Kolomna-Russia]
 ---
 
 STATE: [3016] Free Imperial City of Aachen (1166.1.8 -> 1794.12.28) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1166.1.8 -> 1794.12.28: Aachen [stadester-Aachen-Germany]
+  1166.1.8 -> 1794.12.28: Aachen [Aachen-Germany]
 ---
 
 STATE: [3017] County of Falkenstein (1167.1.1 -> 1273.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1167.1.1 -> 1273.1.1: Falkenstein [stadester-Falkenstein-Germany]
+  1167.1.1 -> 1273.1.1: Falkenstein [Falkenstein (49.10,12.47)-Germany]
 ---
 
 STATE: [3018] Duchy of Brittany (1167.1.1 -> 1213.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1167.1.1 -> 1213.1.1: Rennes [stadester-Rennes-France]
+  1167.1.1 -> 1213.1.1: Rennes [Rennes-France]
 ---
 
 STATE: [3019] Lordship of Lobdeburg (1167.1.1 -> 1334.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1167.1.1 -> 1334.1.1: Jena [ghsl-Jena-Germany]
+  1167.1.1 -> 1334.1.1: Jena [Jena-Germany]
 ---
 
 STATE: [3020] Commune of Verona (1168.1.1 -> 1209.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1168.1.1 -> 1209.1.1: Verona [stadester-Verona-Italy]
+  1168.1.1 -> 1209.1.1: Verona [Verona-Italy]
 ---
 
 STATE: [3021] Principality of Toropets (1168.1.1 -> 1321.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1168.1.1 -> 1321.1.1: Toropets [stadester-Toropets-Russia]
+  1168.1.1 -> 1321.1.1: Toropets [Toropets-Russia]
 ---
 
 STATE: [3022] Commune of Alessandria (1169.1.1 -> 1251.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1169.1.1 -> 1251.1.1: Alessandria [stadester-Alessandria-Italy]
+  1169.1.1 -> 1251.1.1: Alessandria [Alessandria-Italy]
 ---
 
 STATE: [3023] County of Rieneck (1169.1.1 -> 1559.9.3) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1169.1.1 -> 1559.9.3: Rieneck [stadester-Rieneck-Germany]
+  1169.1.1 -> 1559.9.3: Rieneck [Rieneck-Germany]
 ---
 
 STATE: [3024] Lordship of Dürn (1169.1.1 -> 1310.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1169.1.1 -> 1310.1.1: Duerne [stadester-Duerne-Europe]
+  1169.1.1 -> 1310.1.1: Duerne [Walldürn-Germany]
 ---
 
 STATE: [3025] Prince-Bishopric of Würzburg (1169.1.1 -> 1804.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1169.1.1 -> 1804.1.1: Würzburg [stadester-Wrzburg-Germany]
+  1169.1.1 -> 1804.1.1: Würzburg [Würzburg-Germany]
 ---
 
 STATE: [3026] Principality of Rügen (1169.1.1 -> 1326.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1169.1.1 -> 1326.1.1: Bergen auf Rügen [stadester-Bergen-auf-Rügen-Germany]
+  1169.1.1 -> 1326.1.1: Bergen auf Rügen [Bergen auf Rügen-Germany]
 ---
 
 STATE: [3027] Baraundha State (1170.1.1 -> 1878.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1170.1.1 -> 1878.1.1: Baraundha [stadester-Baraundha-India]
+  1170.1.1 -> 1878.1.1: Baraundha [Baraundha-India]
 ---
 
 STATE: [3028] County Palatine of Burgundy (1170.1.1 -> 1361.1.30) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1170.1.1 -> 1361.1.30: Dole [stadester-Dole-France]
+  1170.1.1 -> 1361.1.30: Dole [Dole-France]
 ---
 
 STATE: [3029] Commune of San Severino (1171.1.1 -> 1434.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1434.1.1: San Severino Marche [stadester-San-Severino-Marche-Italy]
+  1171.1.1 -> 1434.1.1: San Severino Marche [San Severino Marche-Italy]
 ---
 
 STATE: [3030] County of Hirschberg (1171.1.1 -> 1304.9.8) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1304.9.8: Beilngries [stadester-Beilngries-Germany]
+  1171.1.1 -> 1304.9.8: Beilngries [Beilngries-Germany]
 ---
 
 STATE: [3031] Free Imperial City of Gelnhausen (1171.1.1 -> 1804.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1804.1.1: Gelnhausen [stadester-Gelnhausen-Germany]
+  1171.1.1 -> 1804.1.1: Gelnhausen [Gelnhausen-Germany]
 ---
 
 STATE: [3032] Jaswan State (1171.1.1 -> 1802.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1802.1.1: Rajpura (Jaswan) [stadester-Rajpura--Jaswan--India]
+  1171.1.1 -> 1802.1.1: Rajpura (Jaswan) [Rajpura (Punjab & Haryana & Delhi & Himachal 6)-India]
 ---
 
 STATE: [3033] Kingdom of Brahmachal (1171.1.1 -> 1253.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1253.1.1: Sylhet [stadester-Sylhet-Bangladesh]
+  1171.1.1 -> 1253.1.1: Sylhet [Sylhet-Bangladesh]
 ---
 
 STATE: [3034] Lordship of Ireland (1171.1.1 -> 1543.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1543.1.1: Dublin [stadester-Dublin-Ireland]
+  1171.1.1 -> 1543.1.1: Dublin [Dublin-Ireland]
 ---
 
 STATE: [3035] Lordship of Rheda (1171.1.1 -> 1809.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1809.1.1: Rheda-Wiedenbrück [stadester-Rheda-Wiedenbrück-Germany]
+  1171.1.1 -> 1809.1.1: Rheda [Vreden-Germany]
 ---
 
 STATE: [3036] Lordship of Schöneberg (1171.1.1 -> 1430.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1430.1.1: Hofgeismar [stadester-Hofgeismar-Germany]
+  1171.1.1 -> 1430.1.1: Hofgeismar [Hofgeismar-Germany]
 ---
 
 STATE: [3037] Poschiavo (1171.1.1 -> 1408.9.29) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1408.9.29: Poschiavo [stadester-Poschiavo-Switzerland]
+  1171.1.1 -> 1408.9.29: Poschiavo [Poschiavo-Switzerland]
 ---
 
 STATE: [3038] Principality of Belz (1171.1.1 -> 1367.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1367.1.1: Belz [stadester-Belz-Ukraine]
+  1171.1.1 -> 1367.1.1: Belz [Belz-Ukraine]
 ---
 
 STATE: [3039] Principality of Murom (1171.1.1 -> 1393.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1393.1.1: Murom [stadester-Murom-Russia]
+  1171.1.1 -> 1393.1.1: Murom [Murom-Russia_2]
 ---
 
 STATE: [3040] Rhinegraviate (1171.1.1 -> 1795.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1171.1.1 -> 1795.1.1: Rheingrafenstein [stadester-Bad Kreuznach-Germany]
+  1171.1.1 -> 1795.1.1: Rheingrafenstein [Bad Kreuznach-Germany]
 ---
 
 STATE: [3041] County of Moosburg (1171.2.1 -> 1282.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1171.2.1 -> 1282.1.1: Moosburg an der Isar [stadester-Moosburg-an-der-Isar-Germany]
+  1171.2.1 -> 1282.1.1: Moosburg an der Isar [Moosburg a.d.Isar-Germany]
 ---
 
 STATE: [3042] Ayyubid Sultanate (1172.1.1 -> 1260.3.25) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1172.1.1 -> 1260.3.25: Cairo [stadester-Cairo-Egypt]
+  1172.1.1 -> 1250.5.2: Cairo [Cairo-Egypt]
+  1250.5.2 -> 1260.3.25: Damascus [Dimashq-Syria]
 ---
 
 STATE: [3043] Commune of Rieti (1172.1.1 -> 1426.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1172.1.1 -> 1426.1.1: Rieti [stadester-Rieti-Italy]
+  1172.1.1 -> 1426.1.1: Rieti [Rieti-Italy]
 ---
 
 STATE: [3044] County of Lüchow (1172.1.1 -> 1319.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1172.1.1 -> 1319.1.1: Lüchow [stadester-Lüchow-Germany]
+  1172.1.1 -> 1319.1.1: Lüchow [Lüchow (Wendland-Germany]
 ---
 
 STATE: [3045] Zurayid Dynasty (1172.1.1 -> 1174.6.22) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1172.1.1 -> 1174.6.22: Aden [stadester-Aden-Yemen]
+  1172.1.1 -> 1174.6.22: Aden [Aden-Yemen]
 ---
 
 STATE: [3046] Lordship of Greifenstein (1173.1.1 -> 1379.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1173.1.1 -> 1379.1.1: Greiffenstein [stadester-Greiffenstein-Europe]
+  1173.1.1 -> 1379.1.1: Greiffenstein [Nürnberg-Germany]
 ---
 
 STATE: [3047] County of Wittgenstein (1175.1.1 -> 1362.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1175.1.1 -> 1362.1.1: Bad Laasphe [stadester-Bad-Laasphe-Germany]
+  1175.1.1 -> 1362.1.1: Bad Laasphe [Bad Laasphe-Germany]
 ---
 
 STATE: [3048] County of Wohldenberg (1175.1.1 -> 1384.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1175.1.1 -> 1384.1.1: Holle [stadester-Holle-Germany]
+  1175.1.1 -> 1384.1.1: Holle [Holle-Germany]
 ---
 
 STATE: [3049] Lordship of Fleckenstein (1175.1.1 -> 1675.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1175.1.1 -> 1675.1.1: Fleckenstein [stadester-Fleckenstein-Europe]
+  1175.1.1 -> 1675.1.1: Fleckenstein [Lembach-France]
 ---
 
 STATE: [3050] Principality of Dubrovytsia (1175.1.1 -> 1301.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1175.1.1 -> 1301.1.1: Dubrovytsia [stadester-Dubrovytsia-Ukraine]
+  1175.1.1 -> 1301.1.1: Dubrovytsia [Dubrovytsya-Ukraine]
 ---
 
 STATE: [3051] Principality of Pinsk (1175.1.1 -> 1321.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1175.1.1 -> 1321.1.1: Pinsk [stadester-Pinsk-Belarus]
+  1175.1.1 -> 1321.1.1: Pinsk [Pinsk-Belarus]
 ---
 
 STATE: [3052] County of Waldenburg (1176.1.1 -> 1474.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1176.1.1 -> 1474.1.1: Waldenburg [stadester-Waldenburg-Germany]
+  1176.1.1 -> 1474.1.1: Waldenburg [Waldenburg-Germany]
 ---
 
 STATE: [3053] Kingdom of Namayan (1176.1.1 -> 1572.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1176.1.1 -> 1572.1.1: Namayan [stadester-Namayan-Philippines]
+  1176.1.1 -> 1572.1.1: Namayan [Makati-Philippines]
 ---
 
 STATE: [3054] Naiman Confederation (1176.1.1 -> 1204.1.1) [fill: #B5ABCC]
@@ -2677,296 +2714,301 @@ REASON: Nomadic Turco-Mongol steppe confederation in the Altai and Irtysh region
 STATE: [3055] Principality of Pereyaslavl-Zalessky (1176.1.1 -> 1239.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1176.1.1 -> 1239.1.1: Pereslavl-Zalessky [stadester-Pereslavl-Zalesskiy-Russia]
+  1176.1.1 -> 1239.1.1: Pereslavl-Zalessky [Pereslavl'-Zalesskij-Russia]
 ---
 
 STATE: [3056] Principality of Seborga (1178.1.1 -> 1729.1.31) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1178.1.1 -> 1729.1.31: Seborga [stadester-Imperia-Italy]
+  1178.1.1 -> 1729.1.31: Seborga [Seborga-Italy]
 ---
 
 STATE: [3057] Athgarh State (1179.1.1 -> 1804.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1179.1.1 -> 1804.1.1: Athagarh [stadester-Athagarh-India]
+  1179.1.1 -> 1804.1.1: Athagarh [Athagad-India]
 ---
 
 STATE: [3058] Duchy of Mecklenburg (1179.1.1 -> 1702.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1179.1.1 -> 1702.1.1: Schwerin [stadester-Schwerin-Germany]
+  1179.1.1 -> 1256.1.1: Mecklenburg [Dorf Mecklenburg-Germany]
+  1256.1.1 -> 1358.1.1: Wismar [Wismar-Germany]
+  1358.1.1 -> 1702.1.1: Schwerin [Schwerin-Germany]
 ---
 
 STATE: [3059] Imperial City of Lucerne (1179.1.1 -> 1292.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1179.1.1 -> 1292.1.1: Luzern [stadester-Luzern-Switzerland]
+  1179.1.1 -> 1292.1.1: Luzern [Luzern-Switzerland]
 ---
 
 STATE: [3060] Prince-Bishopric of Brixen (1180.1.1 -> 1803.2.25) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1180.1.1 -> 1803.2.25: Brixen [stadester-Brixen-Italy]
+  1180.1.1 -> 1803.2.25: Brixen [Bressanone-Italy]
 ---
 
 STATE: [3061] Banate of Bosnia (1181.1.1 -> 1377.10.26) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1377.10.26: Visoko [stadester-Visoko-Bosnia and Herzegovina]
+  1181.1.1 -> 1377.10.26: Visoko [Visoko-Bosnia and Herzegovina]
 ---
 
 STATE: [3062] Chiang Hung State (1181.1.1 -> 1559.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1559.1.1: Jinghong [ghsl-Jinghong-China]
+  1181.1.1 -> 1559.1.1: Jinghong [Jinghong-China]
 ---
 
 STATE: [3063] Commune of Cesena (1181.1.1 -> 1334.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1334.1.1: Cesena [stadester-Cesena-Italy]
+  1181.1.1 -> 1334.1.1: Cesena [Cesena-Italy]
 ---
 
 STATE: [3064] County of Hohnstein (1181.1.1 -> 1633.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1633.1.1: Neustadt am Harz [stadester-Neustadt-am-Harz-Germany]
+  1181.1.1 -> 1633.1.1: Neustadt am Harz [Nordhausen-Germany]
 ---
 
 STATE: [3065] County of Ravensberg (1181.1.1 -> 1347.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1347.1.1: Bielefeld [stadester-Bielefeld-Germany]
+  1181.1.1 -> 1347.1.1: Bielefeld [Bielefeld-Germany]
 ---
 
 STATE: [3066] County of Schwalenberg (1181.1.1 -> 1366.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1366.1.1: Schieder-Schwalenberg [stadester-Schieder-Schwalenberg-Germany]
+  1181.1.1 -> 1366.1.1: Schieder-Schwalenberg [Schieder-Schwalenberg-Germany]
 ---
 
 STATE: [3067] Free Imperial City of Wetzlar (1181.1.1 -> 1804.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1804.1.1: Wetzlar [stadester-Wetzlar-Germany]
+  1181.1.1 -> 1804.1.1: Wetzlar [Wetzlar-Germany]
 ---
 
 STATE: [3068] Kingdom of Benin (1181.1.1 -> 1897.2.18) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1897.2.18: Benin City [stadester-Benin City-Nigeria]
+  1181.1.1 -> 1897.2.18: Benin City [Benin City-Nigeria]
 ---
 
 STATE: [3069] Lordship of Limburg (1181.1.1 -> 1407.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1407.1.1: Hohenlimburg [stadester-Hagen-Germany]
+  1181.1.1 -> 1407.1.1: Hohenlimburg [Hohenlimburg-Germany]
 ---
 
 STATE: [3070] Prince-Archbishopric of Bremen (1181.1.1 -> 1649.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1345.1.1: Bremen [stadester-Bremen-Germany]
-  1345.1.1 -> 1649.1.1: Bremervörde [stadester-Bremervorde-Germany]
+  1181.1.1 -> 1345.1.1: Bremen [Bremen-Germany]
+  1345.1.1 -> 1649.1.1: Bremervörde [Bremervörde-Germany]
 ---
 
 STATE: [3071] Prince-Archbishopric of Magdeburg (1181.1.1 -> 1681.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1681.1.1: Magdeburg [stadester-Magdeburg-Germany]
+  1181.1.1 -> 1681.1.1: Magdeburg [Magdeburg-Germany]
 ---
 
 STATE: [3072] Prince-Bishopric of Cammin (1181.1.1 -> 1545.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1545.1.1: Kamień Pomorski [stadester-KamiePomorski-Poland]
+  1181.1.1 -> 1545.1.1: Kamień Pomorski [Kamień Pomorski-Poland]
 ---
 
 STATE: [3073] Prince-Bishopric of Halberstadt (1181.1.1 -> 1648.10.24) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1648.10.24: Halberstadt [stadester-Halberstadt-Germany]
+  1181.1.1 -> 1648.10.24: Halberstadt [Halberstadt-Germany]
 ---
 
 STATE: [3074] Prince-Bishopric of Lübeck (1181.1.1 -> 1804.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1804.1.1: Lübeck [stadester-Lübeck-Germany]
+  1181.1.1 -> 1309.1.1: Lübeck [Lübeck-Germany]
+  1309.1.1 -> 1804.1.1: Eutin [Eutin-Germany]
 ---
 
 STATE: [3075] Prince-Bishopric of Meissen (1181.1.1 -> 1667.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1667.1.1: Meissen [stadester-Meissen-Germany]
+  1181.1.1 -> 1667.1.1: Meissen [Meissen-Germany]
 ---
 
 STATE: [3076] Prince-Bishopric of Minden (1181.1.1 -> 1648.10.24) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1648.10.24: Minden [stadester-Minden-Germany]
+  1181.1.1 -> 1648.10.24: Minden [Minden-Germany]
 ---
 
 STATE: [3077] Prince-Bishopric of Münster (1181.1.1 -> 1806.3.15) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1806.3.15: Münster [stadester-Münster-Germany]
+  1181.1.1 -> 1806.3.15: Münster [Münster-Germany]
 ---
 
 STATE: [3078] Prince-Bishopric of Verden (1181.1.1 -> 1626.8.27) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1626.8.27: Verden [stadester-Verden (Aller)-Germany]
+  1181.1.1 -> 1626.8.27: Verden [Verden (Aller)-Germany]
 ---
 
 STATE: [3079] Principality of Mstislavl (1181.1.1 -> 1198.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1181.1.1 -> 1198.1.1: Mstislavl [stadester-Mstsislaw-Belarus]
+  1181.1.1 -> 1198.1.1: Mstislavl [Mstislaw-Belarus]
 ---
 
 STATE: [3080] County of Oldenburg (1182.1.1 -> 1774.12.29) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1182.1.1 -> 1774.12.29: Oldenburg [stadester-Oldenburg-Germany]
+  1182.1.1 -> 1774.12.29: Oldenburg [Oldenburg (Oldenburg)-Germany]
 ---
 
 STATE: [3081] Imperial City of Kaiserswerth (1182.1.1 -> 1398.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1182.1.1 -> 1398.1.1: Kaiserswerth [stadester-Düsseldorf-Germany]
+  1182.1.1 -> 1398.1.1: Kaiserswerth [Düsseldorf-Germany]
 ---
 
 STATE: [3082] Lordship of Welzheim (1182.1.1 -> 1419.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1182.1.1 -> 1419.1.1: Welzheim [stadester-Welzheim-Germany]
+  1182.1.1 -> 1419.1.1: Welzheim [Welzheim-Germany]
 ---
 
 STATE: [3083] Commune of Forlì (1182.10.15 -> 1283.9.13) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1182.10.15 -> 1283.9.13: Forlì [stadester-Forl-Italy]
+  1182.10.15 -> 1283.9.13: Forlì [Forlì-Italy]
 ---
 
 STATE: [3084] County of Bentheim (1183.1.1 -> 1808.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1183.1.1 -> 1808.1.1: Bad Bentheim [stadester-BadBentheim-Germany]
+  1183.1.1 -> 1808.1.1: Bad Bentheim [Bad Bentheim-Germany]
 ---
 
 STATE: [3085] County of Zweibrücken (1183.1.1 -> 1386.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1183.1.1 -> 1386.1.1: Zweibrücken [stadester-Zweibrücken-Germany]
+  1183.1.1 -> 1386.1.1: Zweibrücken [Zweibrücken-Germany]
 ---
 
 STATE: [3086] Wogodogo (1183.1.1 -> 1896.9.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1183.1.1 -> 1896.9.1: Ouagadougou [stadester-Ouagadougou-Burkina Faso]
+  1183.1.1 -> 1896.9.1: Ouagadougou [Ouagadougou (Agglomeration)-Burkina Faso]
 ---
 
 STATE: [3087] Dharmasraya (1184.1.1 -> 1201.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1184.1.1 -> 1201.1.1: Dharmasraya [stadester-Dharmasraya-Indonesia]
+  1184.1.1 -> 1201.1.1: Dharmasraya [Bukit Indah-Malaysia]
 ---
 
 STATE: [3088] Duchy of Brabant (1184.1.1 -> 1431.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1184.1.1 -> 1431.1.1: Bruxelles [stadester-Bruxelles-Belgium]
+  1184.1.1 -> 1431.1.1: Bruxelles [Brussel-Belgium]
 ---
 
 STATE: [3089] Empire of Cyprus (1185.1.1 -> 1191.6.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1185.1.1 -> 1191.6.1: Nicosia [stadester-Lefkosa-Cyprus]
+  1185.1.1 -> 1191.6.1: Nicosia [Lefkosía-Cyprus]
 ---
 
 STATE: [3090] Bulgarian Empire (1186.1.1 -> 1374.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1186.1.1 -> 1374.1.1: Veliko Târnovo [stadester-Veliko Târnovo-Bulgaria]
+  1186.1.1 -> 1374.1.1: Veliko Târnovo [Veliko Târnovo-Bulgaria]
 ---
 
 STATE: [3091] Commune of Crema (1186.1.1 -> 1336.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1186.1.1 -> 1336.1.1: Crema [stadester-Crema-Italy]
+  1186.1.1 -> 1336.1.1: Crema [Crema-Italy]
 ---
 
 STATE: [3092] County Palatine of Cephalonia and Zakynthos (1186.1.1 -> 1484.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1186.1.1 -> 1484.1.1: Argostoli [stadester-Argostoli-Greece]
+  1186.1.1 -> 1484.1.1: Agios Georgios [Argostóli-Greece]
 ---
 
 STATE: [3093] Tír Eoghain (1186.1.1 -> 1608.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1186.1.1 -> 1608.1.1: Dungannon [stadester-Belfast-United Kingdom]
+  1186.1.1 -> 1608.1.1: Dungannon [Dungannon-United Kingdom]
 ---
 
 STATE: [3094] Lordship of Dahme (1187.1.1 -> 1406.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1187.1.1 -> 1406.1.1: Dahme [stadester-Dahme-Europe]
+  1187.1.1 -> 1406.1.1: Dahme [Dahme-Germany]
 ---
 
 STATE: [3095] Republic of Ragusa (1187.9.27 -> 1188.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1187.9.27 -> 1188.1.1: Dubrovnik [stadester-Dubrovnik-Croatia]
+  1187.9.27 -> 1188.1.1: Dubrovnik [Dubrovnik (municip.)-Croatia]
 ---
 
 STATE: [3096] Chutia Kingdom (1188.1.1 -> 1524.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1188.1.1 -> 1524.1.1: Sadiya [stadester-Sadiya-India]
+  1188.1.1 -> 1228.1.1: Swarnagiri [Sadiya-India]
+  1228.1.1 -> 1248.1.1: Ratnapur [Sibsagar-India]
+  1248.1.1 -> 1524.1.1: Sadiya [Sadiya-India]
 ---
 
 STATE: [3097] County of Klettenberg (1188.1.1 -> 1254.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1188.1.1 -> 1254.1.1: Hohenstein [stadester-Hohenstein-Germany]
+  1188.1.1 -> 1254.1.1: Hohenstein [Hohenstein (51.53,10.56)-Germany]
 ---
 
 STATE: [3098] Hoysala Empire (1188.1.1 -> 1344.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1188.1.1 -> 1344.1.1: Halebidu [stadester-Halebidu-India]
+  1188.1.1 -> 1344.1.1: Halebidu [Halebid-India]
 ---
 
 STATE: [3099] Commune of Ascoli Piceno (1190.1.1 -> 1436.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1190.1.1 -> 1436.1.1: Ascoli Piceno [stadester-AscoliPiceno-Italy]
+  1190.1.1 -> 1436.1.1: Ascoli Piceno [Ascoli Piceno-Italy]
 ---
 
 STATE: [3100] County of Calw (1190.1.1 -> 1365.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1190.1.1 -> 1365.1.1: Calw [stadester-Calw-Europe]
+  1190.1.1 -> 1365.1.1: Calw [Calw-Germany]
 ---
 
 STATE: [3101] Episcopal Lordship of Murlo (1190.1.1 -> 1388.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1190.1.1 -> 1388.1.1: Murlo [stadester-Siena-Italy]
+  1190.1.1 -> 1388.1.1: Murlo [Murlo-Italy]
 ---
 
 STATE: [3102] Free Imperial City of Metz (1190.1.1 -> 1553.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1190.1.1 -> 1553.1.1: Metz [stadester-Metz-France]
+  1190.1.1 -> 1553.1.1: Metz [Metz-France]
 ---
 
 STATE: [3103] County of Carpegna (1191.1.1 -> 1820.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1191.1.1 -> 1820.1.1: Carpegna [stadester-Carpegna-Europe]
+  1191.1.1 -> 1820.1.1: Carpegna [Carpegna-Italy]
 ---
 
 STATE: [3104] Holy Roman Empire (1191.1.1 -> 1191.2.1) [fill: #D1453B]
@@ -2977,553 +3019,564 @@ REASON: Itinerant imperial court on coronation expedition through Italy without 
 STATE: [3105] Lordship of Itter (1191.1.1 -> 1384.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1191.1.1 -> 1384.1.1: Vöhl [stadester-Vöhl-Germany]
+  1191.1.1 -> 1384.1.1: Vöhl [Vöhl-Germany]
 ---
 
 STATE: [3106] Principality of Koknese (1191.1.1 -> 1210.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1191.1.1 -> 1210.1.1: Koknese [stadester-Koknese-Latvia]
+  1191.1.1 -> 1210.1.1: Koknese [Kokenhusen-Latvia]
 ---
 
 STATE: [3107] Commune of Savona (1191.4.10 -> 1530.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1191.4.10 -> 1530.1.1: Savona [stadester-Savona-Italy]
+  1191.4.10 -> 1530.1.1: Savona [Savona-Italy]
 ---
 
 STATE: [3108] Cyprus (1191.5.1 -> 1192.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1191.5.1 -> 1192.1.1: Baris [stadester-Baris-Turkey]
+  1191.5.1 -> 1192.1.1: Nicosia [Lefkosía-Cyprus]
 ---
 
 STATE: [3109] County of Poppi (1192.1.1 -> 1441.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1192.1.1 -> 1441.1.1: Poppi [stadester-Poppi-Italy]
+  1192.1.1 -> 1441.1.1: Poppi [Poppi-Italy]
 ---
 
 STATE: [3110] Patna State (1192.1.1 -> 1851.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1192.1.1 -> 1851.1.1: Patnagarh [stadester-Patnagarh-Odisha-India]
+  1192.1.1 -> 1851.1.1: Patnagarh [Patnagarh-India]
 ---
 
 STATE: [3111] Poor Fellow-Soldiers of Christ and of the Temple of Solomon (1192.1.1 -> 1192.4.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1192.1.1 -> 1192.4.1: Kolossi [stadester-Kolossi-Cyprus]
+  1192.1.1 -> 1192.4.1: Nicosia [Lefkosía-Cyprus]
 ---
 
 STATE: [3112] Kingdom of Cyprus (1192.4.1 -> 1426.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1192.4.1 -> 1426.1.1: Nicosia [stadester-Lefkosa-Cyprus]
+  1192.4.1 -> 1426.1.1: Nicosia [Lefkosía-Cyprus]
 ---
 
 STATE: [3113] Republic of Noli (1192.7.8 -> 1797.10.17) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1192.7.8 -> 1797.10.17: Noli [stadester-Noli-Italy]
+  1192.7.8 -> 1797.10.17: Noli [Noli-Italy]
 ---
 
 STATE: [3114] Commune of Busalla (1193.1.1 -> 1240.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1193.1.1 -> 1240.1.1: Busalla [stadester-Busalla-Europe]
+  1193.1.1 -> 1240.1.1: Busalla [Busalla-Italy]
 ---
 
 STATE: [3115] County of Nassau (1193.1.1 -> 1806.8.30) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1193.1.1 -> 1806.8.30: Dillenburg [stadester-Dillenburg-Germany]
+  1193.1.1 -> 1806.8.30: Dillenburg [Dillenburg-Germany]
 ---
 
 STATE: [3116] Free Imperial City of Constance (1193.1.1 -> 1547.4.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1193.1.1 -> 1547.4.1: Konstanz [stadester-Konstanz-Germany]
+  1193.1.1 -> 1547.4.1: Konstanz [Konstanz-Germany]
 ---
 
 STATE: [3117] Porbandar State (1194.1.1 -> 1809.5.12) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1194.1.1 -> 1809.5.12: Porbandar [ghsl-Porbandar-India]
+  1194.1.1 -> 1809.5.12: Porbandar [Porbandar-India]
 ---
 
 STATE: [3118] County of Pyrmont (1195.1.1 -> 1813.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1195.1.1 -> 1813.1.1: Bad Pyrmont [stadester-Bad Pyrmont-Germany]
+  1195.1.1 -> 1813.1.1: Bad Pyrmont [Bad Pyrmont-Germany]
 ---
 
 STATE: [3119] Imperial City of Sangerhausen (1195.1.1 -> 1486.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1195.1.1 -> 1486.1.1: Sangerhausen [stadester-Sangerhausen-Germany]
+  1195.1.1 -> 1486.1.1: Sangerhausen [Sangerhausen-Germany]
 ---
 
 STATE: [3120] Kingdom of Jerusalem (1195.1.1 -> 1226.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1195.1.1 -> 1226.1.1: Acre [stadester-Akko-Israel]
+  1195.1.1 -> 1226.1.1: Acre [Akko-Israel]
 ---
 
 STATE: [3121] Kingdom of Sicily (1195.1.1 -> 1255.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1195.1.1 -> 1255.1.1: Palermo [stadester-Palermo-Italy]
+  1195.1.1 -> 1255.1.1: Palermo [Palermo-Italy]
 ---
 
 STATE: [3122] Nasrid Dynasty (1195.1.1 -> 1226.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1195.1.1 -> 1226.1.1: Zaranj [ghsl-Zaranj-Afghanistan]
+  1195.1.1 -> 1226.1.1: Zaranj [Zarang-Afghanistan]
 ---
 
 STATE: [3123] Palitana State (1195.1.1 -> 1795.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1195.1.1 -> 1795.1.1: Palitana [ghsl-Palitana-India]
+  1195.1.1 -> 1795.1.1: Palitana [Palitana-India]
 ---
 
 STATE: [3124] Prince-Provostry of Berchtesgaden (1195.1.1 -> 1804.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1195.1.1 -> 1804.1.1: Berchtesgaden [stadester-Berchtesgaden-Germany]
+  1195.1.1 -> 1804.1.1: Berchtesgaden [Berchtesgaden-Germany]
 ---
 
 STATE: [3125] County of Provence (1197.1.1 -> 1488.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1197.1.1 -> 1488.1.1: Aix-en-Provence [stadester-Aix-en-Provence-France]
+  1197.1.1 -> 1488.1.1: Aix-en-Provence [Aix-en-Provence-France]
 ---
 
 STATE: [3126] Dungarpur State (1198.1.1 -> 1651.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1198.1.1 -> 1651.1.1: Dungarpur [ghsl-Dungarpur-India]
+  1198.1.1 -> 1358.1.1: Baroda [Vadodara-India]
+  1358.1.1 -> 1651.1.1: Dungarpur [Dungarpur-India]
 ---
 
 STATE: [3127] Sultanate of Delhi (1198.1.1 -> 1527.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1198.1.1 -> 1527.1.1: Delhi [stadester-Delhi-India]
+  1198.1.1 -> 1206.6.24: Delhi [Delhi-India]
+  1206.6.24 -> 1210.11.14: Lahore [Lahore-Pakistan]
+  1210.11.14 -> 1327.1.1: Delhi [Delhi-India]
+  1327.1.1 -> 1334.1.1: Daulatabad [Daulatabad-India]
+  1334.1.1 -> 1506.1.1: Delhi [Delhi-India]
+  1506.1.1 -> 1527.1.1: Agra [Agra-India]
 ---
 
 STATE: [3128] Commune of Cuneo (1199.1.1 -> 1383.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1199.1.1 -> 1383.1.1: Cuneo [stadester-Cuneo-Italy]
+  1199.1.1 -> 1383.1.1: Cuneo [Cuneo-Italy]
 ---
 
 STATE: [3129] Commune of Mondovì (1199.1.1 -> 1348.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1199.1.1 -> 1348.1.1: Mondovì [stadester-Mondovi-Italy]
+  1199.1.1 -> 1348.1.1: Mondovì [Mondovi-Italy]
 ---
 
 STATE: [3130] County of Mark (1199.1.1 -> 1392.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1199.1.1 -> 1392.1.1: Hamm [stadester-Hamm-Germany]
+  1199.1.1 -> 1392.1.1: Hamm [Hamm-Germany]
 ---
 
 STATE: [3131] Kingdom of Bohemia (1199.1.1 -> 1526.12.16) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1199.1.1 -> 1526.12.16: Praha [stadester-Praha-Czech Republic]
+  1199.1.1 -> 1526.12.16: Praha [Praha-Austria and Czechoslovakia]
 ---
 
 STATE: [3132] Lordship of Ebeleben (1199.1.1 -> 1373.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1199.1.1 -> 1373.1.1: Ebeleben [stadester-Ebeleben-Europe]
+  1199.1.1 -> 1373.1.1: Ebeleben [Ebeleben-Germany]
 ---
 
 STATE: [3133] Lordship of Querfurt (1199.1.1 -> 1497.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1199.1.1 -> 1497.1.1: Querfurt [stadester-Querfurt-Germany]
+  1199.1.1 -> 1497.1.1: Querfurt [Querfurt-Germany]
 ---
 
 STATE: [3134] Ogwashi-Uku (1199.1.1 -> 1889.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1199.1.1 -> 1889.1.1: Ogwashi-Uku [stadester-Ogwashi-Uku-Nigeria]
+  1199.1.1 -> 1889.1.1: Ogwashi-Uku [Ogwashi Uku-Nigeria]
 ---
 
 STATE: [3135] Signoria of Soragna (1199.1.1 -> 1347.9.20) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1199.1.1 -> 1347.9.20: Soragna [stadester-Soragna-Italy]
+  1199.1.1 -> 1347.9.20: Soragna [Soragna-Italy]
 ---
 
 STATE: [3136] Commune of Assisi (1200.1.1 -> 1541.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1200.1.1 -> 1541.1.1: Assisi [stadester-Assisi-Italy]
+  1200.1.1 -> 1541.1.1: Assisi [Assisi-Italy]
 ---
 
 STATE: [3137] Commune of Fermo (1200.1.1 -> 1332.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1200.1.1 -> 1332.1.1: Fermo [stadester-Fermo-Italy]
+  1200.1.1 -> 1332.1.1: Fermo [Fermo-Italy]
 ---
 
 STATE: [3138] County of Bruchhausen (1200.1.1 -> 1339.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1200.1.1 -> 1339.1.1: Bruchhausen [stadester-Bruchhausen-Europe]
+  1200.1.1 -> 1339.1.1: Bruchhausen [Bruchhausen-Vilsen-Germany]
 ---
 
 STATE: [3139] Kingdom of Galicia-Volhynia (1200.1.1 -> 1242.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1200.1.1 -> 1242.1.1: Lviv [ghsl-Lviv-Ukraine]
+  1200.1.1 -> 1242.1.1: Halych [Halych-Ukraine]
 ---
 
 STATE: [3140] Arakkal Kingdom (1201.1.1 -> 1820.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1820.1.1: Kannur [stadester-Kannur (KER)-India]
+  1201.1.1 -> 1820.1.1: Kannur [Cannanore-India]
 ---
 
 STATE: [3141] Bono State (1201.1.1 -> 1724.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1724.1.1: Bono Manso [stadester-Bono-Manso-Ghana]
+  1201.1.1 -> 1724.1.1: Bono Manso [Bono Manso-Ghana]
 ---
 
 STATE: [3142] Commune of Aulla (1201.1.1 -> 1544.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1544.1.1: Aulla [stadester-Aulla-Italy]
+  1201.1.1 -> 1544.1.1: Aulla [Aulla-Italy]
 ---
 
 STATE: [3143] Commune of Castiglione della Pescaia (1201.1.1 -> 1275.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1275.1.1: Castiglione della Pescaia [stadester-Grosseto-Italy]
+  1201.1.1 -> 1275.1.1: Castiglione della Pescaia [Castiglione della Pescaia-Italy]
 ---
 
 STATE: [3144] Commune of Cortona (1201.1.1 -> 1401.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1401.1.1: Cortona [stadester-Cortona-Italy]
+  1201.1.1 -> 1401.1.1: Cortona [Cortona-Italy]
 ---
 
 STATE: [3145] Commune of Fano (1201.1.1 -> 1301.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1301.1.1: Fano [stadester-Fano-Italy]
+  1201.1.1 -> 1301.1.1: Fano [Fano-Italy]
 ---
 
 STATE: [3146] Commune of Monza (1201.1.1 -> 1301.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1301.1.1: Monza [stadester-Monza-Italy]
+  1201.1.1 -> 1301.1.1: Monza [Monza-Italy]
 ---
 
 STATE: [3147] Commune of Vercelli (1201.1.1 -> 1335.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1335.1.1: Vercelli [stadester-Vercelli-Italy]
+  1201.1.1 -> 1335.1.1: Vercelli [Vercelli-Italy]
 ---
 
 STATE: [3148] Confederation of Madya-as (1201.1.1 -> 1570.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1570.1.1: Panay [stadester-Iloilo-Philippines]
+  1201.1.1 -> 1570.1.1: Panay [Panay-Philippines]
 ---
 
 STATE: [3149] County of Frankenstein (1201.1.1 -> 1336.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1336.1.1: Frankenstein [stadester-Frankenstein-Europe]
+  1201.1.1 -> 1336.1.1: Frankenstein [Eisenach-Germany]
 ---
 
 STATE: [3150] County of Hohenems (1201.1.1 -> 1766.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1766.1.1: Hohenems [stadester-Hohenems-Austria]
+  1201.1.1 -> 1766.1.1: Hohenems [Hohenems-Austria]
 ---
 
 STATE: [3151] County of Lützelstein (1201.1.1 -> 1462.12.31) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1462.12.31: La Petite-Pierre [stadester-La-Petite-Pierre-France]
+  1201.1.1 -> 1462.12.31: La Petite-Pierre [La Petite-Pierre-France]
 ---
 
 STATE: [3152] County of Regensberg (1201.1.1 -> 1332.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1332.1.1: Regensberg [stadester-Regensberg-Switzerland]
+  1201.1.1 -> 1332.1.1: Regensberg [Regensberg-Switzerland]
 ---
 
 STATE: [3153] County of Störnstein (1201.1.1 -> 1807.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1807.1.1: Neustadt an der Waldnaab [stadester-Neustadt-an-der-Waldnaab-Germany]
+  1201.1.1 -> 1807.1.1: Neustadt an der Waldnaab [Neustadt a.d.Waldnaab-Germany]
 ---
 
 STATE: [3154] Daju Kingdom (1201.1.1 -> 1501.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1501.1.1: Nyala [stadester-Nyala-Sudan]
+  1201.1.1 -> 1501.1.1: Nyala [Nyala-Sudan]
 ---
 
 STATE: [3155] Daura (1201.1.1 -> 1805.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1805.1.1: Daura [stadester-Daura-Nigeria]
+  1201.1.1 -> 1805.1.1: Daura [Daura-Nigeria]
 ---
 
 STATE: [3156] Doti (1201.1.1 -> 1787.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1787.1.1: Dipayal Silgadhi [stadester-Dipayal-Silgadhi-Nepal]
+  1201.1.1 -> 1787.1.1: Dipayal Silgadhi [Dipayal-Nepal]
 ---
 
 STATE: [3157] Emirate of Mecca (1201.1.1 -> 1351.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1351.1.1: Mecca [stadester-Mecca-Saudi Arabia]
+  1201.1.1 -> 1351.1.1: Mecca [Makkah-Saudi Arabia]
 ---
 
 STATE: [3158] Empire of Mali (1201.1.1 -> 1671.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1671.1.1: Niani [stadester-Niani-Guinea]
+  1201.1.1 -> 1671.1.1: Niani [Niani-Guinea_2]
 ---
 
 STATE: [3159] Gobir (1201.1.1 -> 1809.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1809.1.1: Alkalawa [stadester-Alkalawa-Nigeria]
+  1201.1.1 -> 1450.1.1: Asben [Agadez-Niger]
+  1450.1.1 -> 1685.1.1: Birnin Lalle [Birnin Lalle-Niger]
+  1685.1.1 -> 1756.1.1: Goran Rami [Maradi-Niger]
+  1756.1.1 -> 1809.1.1: Alkalawa [Alkalawa-Nigeria]
 ---
 
 STATE: [3160] Gwari (1201.1.1 -> 1805.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1805.1.1: Minna [stadester-Minna-Nigeria]
+  1201.1.1 -> 1805.1.1: Minna [Minna-Nigeria]
 ---
 
 STATE: [3161] Hunza State (1201.1.1 -> 1762.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1762.1.1: Baltit [stadester-Baltit-Pakistan]
+  1201.1.1 -> 1762.1.1: Baltit [Karimabad-Pakistan]
 ---
 
 STATE: [3162] Idjang (1201.1.1 -> 1784.1.1) [fill: #E0A348]
-STATUS: CAPITAL
-TIMELINE:
-  1201.1.1 -> 1784.1.1: Puerto Princesa [stadester-Puerto Princesa-Philippines]
+STATUS: ACAPITAL
+REASON: Decentralised Ivatan clan society in Batanes organised around autonomous hilltop idjang fortresses without a single capital
 ---
 
 STATE: [3163] Imperial Abbey of Irsee (1201.1.1 -> 1803.2.25) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1803.2.25: Irsee [stadester-Kaufbeuren-Germany]
+  1201.1.1 -> 1803.2.25: Irsee [Irsee-Germany]
 ---
 
 STATE: [3164] Imperial City of Trieste (1201.1.1 -> 1380.6.26) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1380.6.26: Trieste [stadester-Trieste-Italy]
+  1201.1.1 -> 1380.6.26: Trieste [Trieste-Italy]
 ---
 
 STATE: [3165] Independent Byzantine Crimea (1201.1.1 -> 1204.11.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1204.11.1: Mangup [stadester-Mangup-Ukraine]
+  1201.1.1 -> 1204.11.1: Mangup [Mangup-Ukraine]
 ---
 
 STATE: [3166] Katsina (1201.1.1 -> 1808.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1808.1.1: Katsina [stadester-Katsina-Nigeria]
+  1201.1.1 -> 1808.1.1: Katsina [Katsina-Nigeria]
 ---
 
 STATE: [3167] Kingdom of Ife (1201.1.1 -> 1501.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1501.1.1: Ife [stadester-Ife-Nigeria]
+  1201.1.1 -> 1501.1.1: Ife [Ife-Nigeria]
 ---
 
 STATE: [3168] Kingdom of Taraf (1201.1.1 -> 1304.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1304.1.1: Habiganj [stadester-Habiganj-Bangladesh]
+  1201.1.1 -> 1304.1.1: Habiganj [Habiganj-Bangladesh]
 ---
 
 STATE: [3169] Lordship of Blâmont (1201.1.1 -> 1500.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1500.1.1: Blankenberg [stadester-Blankenberg-Europe]
+  1201.1.1 -> 1500.1.1: Blankenberg [Nancy-France]
 ---
 
 STATE: [3170] Lordship of Cuijk (1201.1.1 -> 1309.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1309.1.1: Cuijk [stadester-Cuijk-Europe]
+  1201.1.1 -> 1309.1.1: Cuijk [Cuijk-Netherlands]
 ---
 
 STATE: [3171] Lordship of Forbach (1201.1.1 -> 1478.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1478.1.1: Forbach [stadester-Forbach-Europe]
+  1201.1.1 -> 1478.1.1: Forbach [Forbach-France]
 ---
 
 STATE: [3172] Lordship of Horburg (1201.1.1 -> 1325.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1325.1.1: Horbourg-Wihr [stadester-Horbourg-Wihr-France]
+  1201.1.1 -> 1325.1.1: Horbourg-Wihr [Horbourg-Wihr-France]
 ---
 
 STATE: [3173] Lordship of Mesocco (1201.1.1 -> 1497.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1497.1.1: Mesocco [stadester-Mesocco-Switzerland]
+  1201.1.1 -> 1497.1.1: Mesocco [Mesocco-Switzerland]
 ---
 
 STATE: [3174] Lordship of Tellenburg (1201.1.1 -> 1401.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1401.1.1: Frutigen [stadester-Frutigen-Switzerland]
+  1201.1.1 -> 1401.1.1: Frutigen [Frutigen-Switzerland]
 ---
 
 STATE: [3175] Lupah Sug (1201.1.1 -> 1405.11.17) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1405.11.17: Maimbung [stadester-Maimbung-Philippines]
+  1201.1.1 -> 1405.11.17: Maimbung [Maimbung-Philippines]
 ---
 
 STATE: [3176] Malla Kingdom (1201.1.1 -> 1485.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1485.1.1: Kathmandu [stadester-Kathmandu-Nepal]
+  1201.1.1 -> 1485.1.1: Bhaktapur [Bhaktapur-Nepal]
 ---
 
 STATE: [3177] Marquisate of Villafranca (1201.1.1 -> 1797.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1797.1.1: Villafranca in Lunigiana [stadester-Villafranca-in-Lunigiana-Italy]
+  1201.1.1 -> 1797.1.1: Villafranca in Lunigiana [Villafranca in Lunigiana-Italy]
 ---
 
 STATE: [3178] Mayurbhanj State (1201.1.1 -> 1751.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1751.1.1: Baripada [ghsl-Baripada-India]
+  1201.1.1 -> 1400.1.1: Khiching [Raruan-India]
+  1400.1.1 -> 1751.1.1: Haripur [Haripur (West Bengal & Odisha 2)-India]
 ---
 
 STATE: [3179] Mossi Kingdoms (1201.1.1 -> 1897.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1897.1.1: Ouagadougou [stadester-Ouagadougou-Burkina Faso]
+  1201.1.1 -> 1897.1.1: Ouagadougou [Ouagadougou (Agglomeration)-Burkina Faso]
 ---
 
 STATE: [3180] Mthethwa Paramountcy (1201.1.1 -> 1817.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1817.1.1: KwaMthethwa [stadester-Empangeni-South Africa]
+  1201.1.1 -> 1817.1.1: KwaMthethwa [Oyengweni-South Africa]
 ---
 
 STATE: [3181] Papantla (1201.1.1 -> 1451.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1451.1.1: Papantla [stadester-Papantla-Mexico]
+  1201.1.1 -> 1451.1.1: Papantla [Papantla de Olarte-Mexico]
 ---
 
 STATE: [3182] Prince-Bishopric of Regensburg (1201.1.1 -> 1804.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1804.1.1: Regensburg [stadester-Regensburg-Germany]
+  1201.1.1 -> 1804.1.1: Regensburg [Regensburg-Germany]
 ---
 
 STATE: [3183] Principality of Novogrudok (1201.1.1 -> 1241.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1241.1.1: Navahrudak [stadester-Navahrudak-Belarus]
+  1201.1.1 -> 1241.1.1: Navahrudak [Navahrudak-Belarus]
 ---
 
 STATE: [3184] Principality of Volkovysk (1201.1.1 -> 1241.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1241.1.1: Vawkavysk [stadester-Vawkavysk-Belarus]
+  1201.1.1 -> 1241.1.1: Vawkavysk [Vaûkavysk-Belarus]
 ---
 
 STATE: [3185] Republic of Pontremoli (1201.1.1 -> 1332.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1332.1.1: Pontremoli [stadester-Pontremoli-Italy]
+  1201.1.1 -> 1332.1.1: Pontremoli [Pontremoli-Italy]
 ---
 
 STATE: [3186] Santolo (1201.1.1 -> 1351.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1351.1.1: Santolo [stadester-Santolo-Nigeria]
+  1201.1.1 -> 1351.1.1: Santolo [Santolo-Nigeria]
 ---
 
 STATE: [3187] Shilaharas of Kolhapur (1201.1.1 -> 1217.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1217.1.1: Kolhapur [stadester-Kolhapur-India]
+  1201.1.1 -> 1217.1.1: Kolhapur [Kolhapur-India]
 ---
 
 STATE: [3188] Sultanate of Arababni (1201.1.1 -> 1345.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1345.1.1: Arababni [stadester-Arababni-Ethiopia]
+  1201.1.1 -> 1345.1.1: Arababni [Robe 2-Ethiopia]
 ---
 
 STATE: [3189] Sultanate of Pate (1201.1.1 -> 1864.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1864.1.1: Pate [stadester-Pate-Kenya]
+  1201.1.1 -> 1864.1.1: Pate [Pate-Kenya]
 ---
 
 STATE: [3190] Sumiswald (1201.1.1 -> 1226.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1226.1.1: Sumiswald [stadester-Sumiswald-Switzerland]
+  1201.1.1 -> 1226.1.1: Sumiswald [Sumiswald-Switzerland]
 ---
 
 STATE: [3191] Wuntho State (1201.1.1 -> 1558.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1558.1.1: Wuntho [stadester-Wuntho-Myanmar]
+  1201.1.1 -> 1558.1.1: Wuntho [Wuntho-Myanmar]
 ---
 
 STATE: [3192] Yajvapala Dynasty (1201.1.1 -> 1299.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1299.1.1: Nalapura [stadester-Narwar-India]
+  1201.1.1 -> 1299.1.1: Nalapura [Narwar-India]
 ---
 
 STATE: [3193] Yauri (1201.1.1 -> 1401.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1401.1.1: Bin Yauri [stadester-Yelwa-Nigeria]
+  1201.1.1 -> 1401.1.1: Bin Yauri [Yauri-Nigeria]
 ---
 
 STATE: [3194] Zamfara (1201.1.1 -> 1765.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1765.1.1: Anka [stadester-Anka-Nigeria]
+  1201.1.1 -> 1500.1.1: Dutsi [Birnin Zamfara-Nigeria]
+  1500.1.1 -> 1762.1.1: Birnin Zamfara [Birnin Zamfara-Nigeria]
+  1762.1.1 -> 1765.1.1: Anka [Anka-Nigeria]
 ---
 
 STATE: [3195] Zaria (1201.1.1 -> 1809.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1201.1.1 -> 1809.1.1: Zaria [stadester-Zaria-Nigeria]
+  1201.1.1 -> 1809.1.1: Zaria [Zaria-Nigeria]
 ---
 
 STATE: [3196] Bankim (1202.1.1 -> 1901.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1202.1.1 -> 1901.1.1: Bankim [stadester-Bankim-Cameroon]
+  1202.1.1 -> 1901.1.1: Bankim [Bankim-Cameroon]
 ---
 
 STATE: [3197] Crusaders (1202.1.1 -> 1203.1.1) [fill: #E0A348]
@@ -3534,399 +3587,400 @@ REASON: Livonian and Prussian crusader armies operating in the Baltic pagan fron
 STATE: [3198] County of Hoya (1203.1.1 -> 1583.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1203.1.1 -> 1583.1.1: Nienburg [stadester-Nienburg (Weser)-Germany]
+  1203.1.1 -> 1583.1.1: Nienburg [Nienburg (Weser)-Germany]
 ---
 
 STATE: [3199] Livonian Brothers of the Sword (1203.1.1 -> 1207.2.2) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1203.1.1 -> 1207.2.2: Riga [stadester-Riga-Latvia]
+  1203.1.1 -> 1207.2.2: Riga [Riga-Latvia]
 ---
 
 STATE: [3200] Principality of Vorgol (1203.1.1 -> 1241.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1203.1.1 -> 1241.1.1: Vorgol [stadester-Vorgol-Ukraine]
+  1203.1.1 -> 1241.1.1: Vorgol [Vorgol-Ukraine]
 ---
 
 STATE: [3201] Domain of Leo Gabalas (1204.1.1 -> 1241.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1204.1.1 -> 1241.1.1: Rhodes [stadester-Rhodes-Greece]
+  1204.1.1 -> 1241.1.1: Rhodes [Ródos-Greece]
 ---
 
 STATE: [3202] Ghana Empire (1204.1.1 -> 1236.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1204.1.1 -> 1236.1.1: Koumbi Saleh [stadester-Koumbi Saleh-Mauritania]
+  1204.1.1 -> 1236.1.1: Koumbi Saleh [Koumbi Saleh-Mauritania]
 ---
 
 STATE: [3203] Empire of Romania (1204.4.13 -> 1261.7.25) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1204.4.13 -> 1261.7.25: Constantinople [stadester-Constantinople-Turkey]
+  1204.4.13 -> 1261.7.25: Constantinople [Istanbul-Turkey]
 ---
 
 STATE: [3204] Empire of Trebizond (1204.4.25 -> 1462.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1204.4.25 -> 1462.1.1: Trabzon [stadester-Trabzon-Turkey]
+  1204.4.25 -> 1462.1.1: Trabzon [Trabzon-Turkey]
 ---
 
 STATE: [3205] Commune of Grosseto (1204.9.8 -> 1338.3.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1204.9.8 -> 1338.3.1: Grosseto [stadester-Grosseto-Italy]
+  1204.9.8 -> 1338.3.1: Grosseto [Grosseto-Italy]
 ---
 
 STATE: [3206] Despotate of Argolid, Corinthia and Central Greece (1204.10.1 -> 1206.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1204.10.1 -> 1206.1.1: Corinth [stadester-Korinthos-Greece]
+  1204.10.1 -> 1206.1.1: Corinth [Corinthia-Greece]
 ---
 
 STATE: [3207] Duchy of Philippopolis (1204.10.1 -> 1230.3.9) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1204.10.1 -> 1230.3.9: Philippopolis [stadester-Plovdiv-Bulgaria]
+  1204.10.1 -> 1230.3.9: Philippopolis [Plovdiv-Bulgaria]
 ---
 
 STATE: [3208] Kingdom of Thessalonica (1204.10.1 -> 1225.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1204.10.1 -> 1225.1.1: Thessaloniki [stadester-Thessaloniki (agglomeration)-Greece]
+  1204.10.1 -> 1225.1.1: Thessaloniki [Thessaloniki-Greece]
 ---
 
 STATE: [3209] Lordship of Salona (1204.10.1 -> 1210.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1204.10.1 -> 1210.1.1: Amphissa [stadester-Amphissa-Greece]
+  1204.10.1 -> 1210.1.1: Amphissa [Salona-Greece]
 ---
 
 STATE: [3210] Marquisate of Bodonitsa (1204.10.1 -> 1210.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1204.10.1 -> 1210.1.1: Bodonitsa [stadester-Bodonitsa-Greece]
+  1204.10.1 -> 1210.1.1: Bodonitsa [Bodonice-Greece]
 ---
 
 STATE: [3211] Triarchy of Negroponte (1204.10.1 -> 1209.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1204.10.1 -> 1209.1.1: Negroponte [stadester-Chalkida-Greece]
+  1204.10.1 -> 1209.1.1: Negroponte [Egriboz-Greece]
 ---
 
 STATE: [3212] Empire of Nicaea (1204.11.1 -> 1261.7.25) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1204.11.1 -> 1261.7.25: Nicaea [stadester-Iznik-Turkey]
+  1204.11.1 -> 1261.7.25: Nicaea [Iznik-Turkey]
 ---
 
 STATE: [3213] Commune of Sarzana (1205.1.1 -> 1335.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1205.1.1 -> 1335.1.1: La Spezia [stadester-La Spezia-Italy]
+  1205.1.1 -> 1335.1.1: Sarzana [Sarzana-Italy]
 ---
 
 STATE: [3214] Goma States (1205.1.1 -> 1895.1.20) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1205.1.1 -> 1895.1.20: Goma [stadester-Goma-Democratic Republic of the Congo]
+  1205.1.1 -> 1895.1.20: Fada N'gourma [Fada N'gourma (Agglomeration)-Burkina Faso]
 ---
 
 STATE: [3215] Imperial City of Maastricht (1205.1.1 -> 1579.7.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1205.1.1 -> 1579.7.1: Maastricht [stadester-Maastricht-Netherlands]
+  1205.1.1 -> 1579.7.1: Maastricht [Maastricht-Netherlands]
 ---
 
 STATE: [3216] Lordship of Torgau (1205.1.1 -> 1470.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1205.1.1 -> 1470.1.1: Torgau [stadester-Torgau-Germany]
+  1205.1.1 -> 1470.1.1: Torgau [Torgau-Germany]
 ---
 
 STATE: [3217] Principality of Arbanon (1205.1.1 -> 1217.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1205.1.1 -> 1217.1.1: Krujë [stadester-Kruje-Albania]
+  1205.1.1 -> 1217.1.1: Krujë [Kruja-Albania]
 ---
 
 STATE: [3218] Principality of Theodoro (1205.1.1 -> 1475.11.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1205.1.1 -> 1475.11.1: Mangup [stadester-Mangup-Kale-Ukraine]
+  1205.1.1 -> 1475.11.1: Mangup [Mangup-Ukraine]
 ---
 
 STATE: [3219] Stedinger Republic (1205.1.1 -> 1235.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1205.1.1 -> 1235.1.1: Altenesch [stadester-Altenesch-Germany]
+  1205.1.1 -> 1235.1.1: Altenesch [Bremen-Germany]
 ---
 
 STATE: [3220] Despotate of Epirus (1205.9.1 -> 1412.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1205.9.1 -> 1318.1.1: Arta [stadester-Arta-Greece]
-  1318.1.1 -> 1412.1.1: Ioannina [stadester-Ioannina-Greece]
+  1205.9.1 -> 1318.1.1: Arta [Árta-Greece]
+  1318.1.1 -> 1412.1.1: Ioannina [Ioánnina-Greece]
 ---
 
 STATE: [3221] Principality of Achaea (1205.9.1 -> 1261.7.25) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1205.9.1 -> 1261.7.25: Andravida [stadester-Amaliada-Greece]
+  1205.9.1 -> 1261.7.25: Andravida [Andravída-Greece]
 ---
 
 STATE: [3222] Duchy of Athens (1206.1.1 -> 1210.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1206.1.1 -> 1210.1.1: Athens [stadester-Athínai-Greece]
+  1206.1.1 -> 1210.1.1: Athens [Gazi-Greece]
 ---
 
 STATE: [3223] Kingdom of Candia (1206.1.1 -> 1669.9.5) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1206.1.1 -> 1669.9.5: Heraklion [ghsl-Heraklion-Greece]
+  1206.1.1 -> 1669.9.5: Heraklion [Iraklio-Greece]
 ---
 
 STATE: [3224] Lordship of Lichtenberg (1207.1.1 -> 1459.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1207.1.1 -> 1459.1.1: Bouxwiller [stadester-Bouxwiller-France]
+  1207.1.1 -> 1459.1.1: Bouxwiller [Bouxwiller-France]
 ---
 
 STATE: [3225] Mongol Empire (1207.1.1 -> 1261.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1207.1.1 -> 1261.1.1: Karakorum [stadester-Kharkhorin-Mongolia]
+  1207.1.1 -> 1235.1.1: Avarga [Avraga-Mongolia]
+  1235.1.1 -> 1261.1.1: Karakorum [Kharkhorin-Mongolia]
 ---
 
 STATE: [3226] Principality of Fominsk and Berezuy (1207.1.1 -> 1405.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1207.1.1 -> 1405.1.1: Fominsk [stadester-Tver'-Russia]
+  1207.1.1 -> 1405.1.1: Fominsk [Tver'-Russia]
 ---
 
 STATE: [3227] Terra Mariana (1207.2.2 -> 1216.1.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1207.2.2 -> 1216.1.1: Riga [stadester-Riga-Latvia]
+  1207.2.2 -> 1216.1.1: Riga [Riga-Latvia]
 ---
 
 STATE: [3228] Duchy of the Archipelago (1208.1.1 -> 1538.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  1208.1.1 -> 1538.1.1: Naxos [stadester-Naxos-Greece]
+  1208.1.1 -> 1538.1.1: Naxos [Grotta, Naxos-Greece]
 ---
 
 STATE: [3229] Grand Duchy of Lemnos (1208.1.1 -> 1261.7.25) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1208.1.1 -> 1261.7.25: Myrina [stadester-Myrina-Greece]
+  1208.1.1 -> 1261.7.25: Myrina [Mýrina-Greece]
 ---
 
 STATE: [3230] Princely Abbey of Saint Gall (1208.1.1 -> 1452.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1208.1.1 -> 1452.1.1: St. Gallen [stadester-StGallen-Switzerland]
+  1208.1.1 -> 1452.1.1: St. Gallen [St. Gallen-Switzerland]
 ---
 
 STATE: [3231] Principality of Rostov (1208.1.1 -> 1238.4.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1208.1.1 -> 1238.4.1: Rostov [stadester-Rostov-Veliky-Russia]
+  1208.1.1 -> 1238.4.1: Rostov [Rostov-Russia]
 ---
 
 STATE: [3232] Commune of Volterra (1209.1.1 -> 1363.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1209.1.1 -> 1363.1.1: Volterra [stadester-Volterra-Italy]
+  1209.1.1 -> 1363.1.1: Volterra [Volterra-Italy]
 ---
 
 STATE: [3233] Imperial City of Saalfeld (1209.1.1 -> 1390.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  1209.1.1 -> 1390.1.1: Saalfeld [stadester-Saalfeld-Germany]
+  1209.1.1 -> 1390.1.1: Saalfeld [Saalfeld-Germany]
 ---
 
 STATE: [3234] Signoria of Ferrara (1209.1.1 -> 1472.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1209.1.1 -> 1472.1.1: Ferrara [stadester-Ferrara-Italy]
+  1209.1.1 -> 1472.1.1: Ferrara [Ferrara-Italy]
 ---
 
 STATE: [3235] Triarchy of Negroponte (1209.1.1 -> 1391.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1209.1.1 -> 1391.1.1: Negroponte [stadester-Chalkida-Greece]
+  1209.1.1 -> 1391.1.1: Negroponte [Egriboz-Greece]
 ---
 
 STATE: [3236] Great Xia (1209.9.1 -> 1227.10.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1209.9.1 -> 1227.10.1: Yinchuan [stadester-Yinchuan-China]
+  1209.9.1 -> 1227.10.1: Yinchuan [Yinchuan-China]
 ---
 
 STATE: [3237] Duchy of Athens (1210.1.1 -> 1261.7.25) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1210.1.1 -> 1261.7.25: Athens [stadester-Athínai-Greece]
+  1210.1.1 -> 1261.7.25: Athens [Gazi-Greece]
 ---
 
 STATE: [3238] Kingdom of Qocho (1210.1.1 -> 1261.1.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  1210.1.1 -> 1261.1.1: Qocho [stadester-Qocho-China]
+  1210.1.1 -> 1261.1.1: Qocho [Halahezhuo-China]
 ---
 
 STATE: [3239] Lordship of Salona (1210.1.1 -> 1261.7.25) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1210.1.1 -> 1261.7.25: Salona [stadester-Salona-LatinEmpire-Greece]
+  1210.1.1 -> 1261.7.25: Salona [Salona-Greece]
 ---
 
 STATE: [3240] Marquisate of Bodonitsa (1210.1.1 -> 1261.7.25) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1210.1.1 -> 1261.7.25: Bodonitsa [stadester-Bodonitsa-1210-Greece]
+  1210.1.1 -> 1261.7.25: Bodonitsa [Bodonice-Greece]
 ---
 
 STATE: [3241] County of Stolberg (1211.1.1 -> 1649.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1211.1.1 -> 1649.1.1: Stolberg [stadester-Stolberg (Rhld.)-Germany]
+  1211.1.1 -> 1649.1.1: Stolberg [Stollberg-Germany]
 ---
 
 STATE: [3242] Nasiruddin Qabacha (1211.1.1 -> 1212.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1211.1.1 -> 1212.1.1: Uch [stadester-Uch-Sharif-Pakistan]
+  1211.1.1 -> 1212.1.1: Uch [Uch Sharif-Pakistan]
 ---
 
 STATE: [3243] Order of Brothers of the German House of Saint Mary in Jerusalem (1212.1.1 -> 1226.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1212.1.1 -> 1226.1.1: Marienburg [stadester-Marienburg-Romania]
+  1212.1.1 -> 1226.1.1: Marienburg [Feldioara-Romania]
 ---
 
 STATE: [3244] County of Solms (1213.1.1 -> 1807.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1213.1.1 -> 1807.1.1: Braunfels [stadester-Braunfels-Germany]
+  1213.1.1 -> 1807.1.1: Braunfels [Braunfels-Germany]
 ---
 
 STATE: [3245] Principality of Anhalt (1213.1.1 -> 1806.5.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  1213.1.1 -> 1806.5.1: Dessau [stadester-Dessau-Germany]
+  1213.1.1 -> 1806.5.1: Dessau [Dessau-Roßlau-Germany]
 ---
 
 STATE: [3246] Taifa of Baeza (1213.1.1 -> 1227.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1213.1.1 -> 1227.1.1: Baeza [stadester-Baeza-Spain]
+  1213.1.1 -> 1227.1.1: Baeza [Baeza-Spain]
 ---
 
 STATE: [3247] County of Sondershausen (1214.1.1 -> 1357.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1214.1.1 -> 1357.1.1: Sondershausen [stadester-Sondershausen-Germany]
+  1214.1.1 -> 1357.1.1: Sondershausen [Sondershausen-Germany]
 ---
 
 STATE: [3248] County of Urbino (1214.1.1 -> 1444.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1214.1.1 -> 1444.1.1: Urbino [stadester-Urbino-Italy]
+  1214.1.1 -> 1444.1.1: Urbino [Urbino-Italy]
 ---
 
 STATE: [3249] Principality of Yuriev-Polsky (1214.1.1 -> 1341.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1214.1.1 -> 1341.1.1: Yuryev-Polsky [stadester-Yuryev-Polsky-Russia]
+  1214.1.1 -> 1341.1.1: Yuryev-Polsky [Jur'jev-Pol'skij-Russia]
 ---
 
 STATE: [3250] Great Xia (1214.11.1 -> 1234.1.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1214.11.1 -> 1234.1.1: Dongjing (Eastern Xia) [stadester-Dongjing--Eastern-Xia--China]
+  1214.11.1 -> 1234.1.1: Dongjing (Eastern Xia) [Liaoyang Xingsheng-China]
 ---
 
 STATE: [3251] Kingdom of Galicia-Volhynia (1215.1.1 -> 1222.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1215.1.1 -> 1222.1.1: Lviv [ghsl-Lviv-Ukraine]
+  1215.1.1 -> 1222.1.1: Halych [Halych-Ukraine]
 ---
 
 STATE: [3252] Lordship of Lindow (1215.1.1 -> 1525.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1215.1.1 -> 1525.1.1: Lindow (Mark) [stadester-Lindow-(Mark)-Germany]
+  1215.1.1 -> 1525.1.1: Lindow (Mark) [Lindow (Mark-Germany]
 ---
 
 STATE: [3253] Lordship of Ruppin (1215.1.1 -> 1525.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1215.1.1 -> 1525.1.1: Neuruppin [stadester-Neuruppin-Germany]
+  1215.1.1 -> 1525.1.1: Neuruppin [Neuruppin-Germany]
 ---
 
 STATE: [3254] Chahamanas of Ranastambhapura (1216.1.1 -> 1302.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1216.1.1 -> 1302.1.1: Ranthambore [stadester-Ranthambore-India]
+  1216.1.1 -> 1302.1.1: Ranthambore [Khilchipur (Punjab & Haryana & Delhi & Himachal)-India]
 ---
 
 STATE: [3255] Free Imperial City of Nördlingen (1216.1.1 -> 1803.2.25) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1216.1.1 -> 1803.2.25: Nördlingen [stadester-Nrdlingen-Germany]
+  1216.1.1 -> 1803.2.25: Nördlingen [Nordlingen-Germany]
 ---
 
 STATE: [3256] Jaffna Kingdom (1216.1.1 -> 1619.7.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1216.1.1 -> 1619.7.1: Nallur [stadester-Nallur-Sri Lanka]
+  1216.1.1 -> 1619.7.1: Nallur [Jaffna-Sri Lanka]
 ---
 
 STATE: [3257] Mogaung State (1216.1.1 -> 1797.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1216.1.1 -> 1797.1.1: Mogaung [ghsl-Mogaung-Myanmar]
+  1216.1.1 -> 1797.1.1: Mogaung [Mogaung-Myanmar]
 ---
 
 STATE: [3258] Terra Mariana (1216.1.1 -> 1557.9.14) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  1216.1.1 -> 1557.9.14: Riga [stadester-Riga-Latvia]
+  1216.1.1 -> 1557.9.14: Riga [Riga-Latvia]
 ---
 
 STATE: [3259] Free Imperial City of Sélestat (1217.1.1 -> 1648.5.17) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1217.1.1 -> 1648.5.17: Sélestat [stadester-Slestat-France]
+  1217.1.1 -> 1648.5.17: Sélestat [Sélestat-France]
 ---
 
 STATE: [3260] Principality of Suzdal (1217.1.1 -> 1342.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1217.1.1 -> 1342.1.1: Suzdal [stadester-Suzdal-Russia]
+  1217.1.1 -> 1342.1.1: Suzdal [Suzdal'-Russia]
 ---
 
 STATE: [3261] Principality of Uglich (1217.1.1 -> 1365.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1217.1.1 -> 1365.1.1: Uglich [stadester-Uglich-Russia]
+  1217.1.1 -> 1365.1.1: Uglich [Ugli`'c-Russia]
 ---
 
 STATE: [3262] Imperial City of Wipperfürth (1218.1.1 -> 1379.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  1218.1.1 -> 1379.1.1: Wipperfürth [stadester-Wipperfürth-Germany]
+  1218.1.1 -> 1379.1.1: Wipperfürth [Wipperfürth-Germany]
 ---
 
 STATE: [3263] Kingdom of Serbia (1218.1.1 -> 1346.4.16) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  1218.1.1 -> 1300.1.1: Novi Pazar [stadester-Novi Pazar-Serbia]
-  1300.1.1 -> 1346.4.16: Skopje [stadester-Skopje-North Macedonia]
+  1218.1.1 -> 1300.1.1: Ras [Novi Pazar-Serbia]
+  1300.1.1 -> 1346.4.16: Skopje [Skopje-North Macedonia]
 ---
 
 STATE: [3264] Crusaders (1218.8.25 -> 1222.1.1) [fill: #AD2845]
@@ -3937,5 +3991,5 @@ REASON: Fifth Crusade allied expeditionary army besieging Damietta in Egypt
 STATE: [3265] County of Freiburg (1219.1.1 -> 1369.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1219.1.1 -> 1369.1.1: Freiburg im Breisgau [stadester-FreiburgimBreisgau-Germany]
+  1219.1.1 -> 1369.1.1: Freiburg im Breisgau [Freiburg im Breisgau-Germany]
 ---

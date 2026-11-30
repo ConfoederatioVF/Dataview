@@ -27,7 +27,7 @@ export interface HistoricalBordersResponse {
 
 //Bump whenever the cached border feature schema changes, to invalidate stale disk caches
 let all_cache_clearers: Array<() => void> = []
-let border_cache_version = 13
+let border_cache_version = 14
 let cached_active_state_ids: Map<string, Set<number>> = new Map()
 let cached_fallback_capitals: Record<string, any> | null = null
 let cached_fallback_states: any[] | null = null
@@ -607,13 +607,22 @@ export class AtlasBordersService {
     let is_whole_year = Boolean(target_date_obj.day === 1 && target_date_obj.month === 1 && Number.isInteger(arg0_year))
     let meta_cache_path = path.join(dataset_paths.cacheDir, `borders_meta_${dataset}_${yr}.json`)
     let full_cache_path = path.join(dataset_paths.cacheDir, `borders_${dataset}_${yr}.json`)
+    let source_mtime = AtlasBordersService.getSourceMtime(dataset, yr)
 
     if (is_whole_year && fs.existsSync(meta_cache_path)) {
       try {
-        let parsed = JSON.parse(fs.readFileSync(meta_cache_path, 'utf-8'))
-        if (parsed && parsed.v === border_cache_version && Array.isArray(parsed.features)) {
-          setBoundedMetaLru(lru_key, parsed.features)
-          return { features: parsed.features, year: yr }
+        let cache_stat = fs.statSync(meta_cache_path)
+        let is_mtime_stale = Boolean(source_mtime > 0 && cache_stat.mtimeMs < source_mtime)
+        if (is_mtime_stale) {
+          try {
+            fs.unlinkSync(meta_cache_path)
+          } catch {}
+        } else {
+          let parsed = JSON.parse(fs.readFileSync(meta_cache_path, 'utf-8'))
+          if (parsed && parsed.v === border_cache_version && Array.isArray(parsed.features)) {
+            setBoundedMetaLru(lru_key, parsed.features)
+            return { features: parsed.features, year: yr }
+          }
         }
       } catch {
         //Ignore malformed metadata cache
@@ -622,27 +631,35 @@ export class AtlasBordersService {
 
     if (is_whole_year && fs.existsSync(full_cache_path)) {
       try {
-        let parsed_full = JSON.parse(fs.readFileSync(full_cache_path, 'utf-8'))
-        if (parsed_full && parsed_full.v === border_cache_version && Array.isArray(parsed_full.features)) {
-          let meta_features = parsed_full.features.map((arg0_f: any) => ({
-            bbox: arg0_f.bbox,
-            id: arg0_f.id,
-            properties: arg0_f.properties,
-          }))
+        let cache_stat = fs.statSync(full_cache_path)
+        let is_mtime_stale = Boolean(source_mtime > 0 && cache_stat.mtimeMs < source_mtime)
+        if (is_mtime_stale) {
           try {
-            fs.writeFileSync(meta_cache_path, JSON.stringify({
-              date: parsed_full.date,
-              features: meta_features,
-              source_mtime: parsed_full.source_mtime,
-              timestamp: parsed_full.timestamp,
-              v: border_cache_version,
-              year: yr,
+            fs.unlinkSync(full_cache_path)
+          } catch {}
+        } else {
+          let parsed_full = JSON.parse(fs.readFileSync(full_cache_path, 'utf-8'))
+          if (parsed_full && parsed_full.v === border_cache_version && Array.isArray(parsed_full.features)) {
+            let meta_features = parsed_full.features.map((arg0_f: any) => ({
+              bbox: arg0_f.bbox,
+              id: arg0_f.id,
+              properties: arg0_f.properties,
             }))
-          } catch {
-            //Ignore write errors
+            try {
+              fs.writeFileSync(meta_cache_path, JSON.stringify({
+                date: parsed_full.date,
+                features: meta_features,
+                source_mtime: parsed_full.source_mtime,
+                timestamp: parsed_full.timestamp,
+                v: border_cache_version,
+                year: yr,
+              }))
+            } catch {
+              //Ignore write errors
+            }
+            setBoundedMetaLru(lru_key, meta_features)
+            return { features: meta_features, year: yr }
           }
-          setBoundedMetaLru(lru_key, meta_features)
-          return { features: meta_features, year: yr }
         }
       } catch {
         //Ignore malformed full cache

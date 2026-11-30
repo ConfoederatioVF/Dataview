@@ -1,4 +1,5 @@
 import fs from 'fs'
+import path from 'path'
 import { FilepathDefines } from './filepath_defines.ts'
 import { normalizeCapitalNameStem } from '../framework/stadester/city_metadata_framework.ts'
 
@@ -26,7 +27,7 @@ let city_coords_loaded = false
 let city_coords_spatial_grid: Map<string, CityCoordRecord[]> = new Map()
 let city_name_coords_cache: Map<string, { coords?: [number, number]; key?: string } | null> = new Map()
 let contemp_city_cache: Map<string, { coords?: [number, number]; key: string }> = new Map()
-let state_capitals_data: Record<number, { acapital: boolean; fill?: string; timeline?: Array<{ city: string; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }> }> | null = null
+let state_capitals_data: Record<number, { acapital: boolean; fill?: string; timeline?: Array<{ city: string; coords?: [number, number]; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }> }> | null = null
 let state_capitals_mtime = 0
 let states_by_clean_name: Map<string, Array<{ start_year: number; state_id: number; stop_year: number }>> = new Map()
 let states_name_map: Map<string, Array<{ start_year: number; state_id: number; stop_year: number }>> | null = null
@@ -180,25 +181,51 @@ export let ensureCityCoordsLoaded = function (): void {
       h_bucket.push(helier_rec)
     }
 
+    let capitals_meta_path = FilepathDefines.get().root_folders.l_stad
+      ? path.join(FilepathDefines.get().root_folders.l_stad, 'stadester_2.0', 'city_metadata', '00_capitals.json')
+      : ''
     let meta_path = FilepathDefines.get().filepaths.stadester_metadata
-    if (fs.existsSync(meta_path)) {
-      let raw_meta = JSON.parse(fs.readFileSync(meta_path, 'utf-8'))
+    let meta_sources = [capitals_meta_path, meta_path]
+
+    for (let i = 0; i < meta_sources.length; i++) {
+      let src_path = meta_sources[i]
+      if (!src_path || !fs.existsSync(src_path))
+        continue
+      let raw_meta = JSON.parse(fs.readFileSync(src_path, 'utf-8'))
       let meta_arr = Array.isArray(raw_meta) ? raw_meta : Object.values(raw_meta)
-      for (let i = 0; i < meta_arr.length; i++) {
-        let m = meta_arr[i]
+      for (let x = 0; x < meta_arr.length; x++) {
+        let m = meta_arr[x]
         if (!m || !m.name || !Array.isArray(m.coords) || m.coords.length < 2)
           continue
+        let m_key = m.key ? String(m.key) : `meta-${x}`
         let m_rec: CityCoordRecord = {
           coords: [Number(m.coords[0]), Number(m.coords[1])],
-          key: `meta-${i}`,
+          country: m.country ? String(m.country) : undefined,
+          key: m_key,
           name: String(m.name),
           other_names: Array.isArray(m.other_names) ? m.other_names : undefined,
         }
+        if (m.key) {
+          city_coords_by_key.set(m_key, m_rec)
+          city_coords_by_key.set(m_key.toLowerCase().trim(), m_rec)
+
+          let norm_key = m_key.replace(/^(stadester|ghsl|oxford)-/i, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+          if (norm_key && !city_coords_by_key.has(norm_key))
+            city_coords_by_key.set(norm_key, m_rec)
+        }
         let m_names: string[] = [m_rec.name, ...(m_rec.other_names || [])]
-        for (let x = 0; x < m_names.length; x++) {
-          let n_clean = String(m_names[x] || '').replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').trim().toLowerCase()
+        if (Array.isArray(m.historical_names)) {
+          for (let y = 0; y < m.historical_names.length; y++) {
+            let h_entry = m.historical_names[y]
+            let h_name = typeof h_entry === 'string' ? h_entry : h_entry?.name
+            if (h_name)
+              m_names.push(String(h_name))
+          }
+        }
+        for (let z = 0; z < m_names.length; z++) {
+          let n_clean = String(m_names[z] || '').replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').trim().toLowerCase()
           let n_norm = n_clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
-          let n_stem = normalizeCapitalNameStem(m_names[x] || '')
+          let n_stem = normalizeCapitalNameStem(m_names[z] || '')
           for (let k_cand of [n_clean, n_norm, n_stem]) {
             if (!k_cand)
               continue
@@ -301,7 +328,9 @@ export let getContemporaneousCityKey = function (
   direct_rec = city_coords_by_key.get(key) || city_coords_by_key.get(key.toLowerCase().trim())
   direct_coords = coords || (direct_rec ? direct_rec.coords : null)
 
-  if (direct_coords && ((is_ghsl && year >= 1975) || (is_stadester && year < 1975))) {
+  let is_legacy_prefixed = is_ghsl || is_stadester || key.startsWith('oxford-')
+
+  if (direct_coords && (!is_legacy_prefixed || (is_ghsl && year >= 1975) || (is_stadester && year < 1975))) {
     final_result = { coords: direct_coords, key }
     contemp_city_cache.set(cache_k, final_result)
     return final_result
@@ -582,7 +611,7 @@ export let getStateCapitalInfo = function (
   let effective_state_id: number | undefined
   let file_path: string
   let fill_color: string | undefined
-  let info: { acapital: boolean; fill?: string; timeline?: Array<{ city: string; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }> } | undefined
+  let info: { acapital: boolean; fill?: string; timeline?: Array<{ city: string; coords?: [number, number]; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }> } | undefined
   let is_name_plausible: boolean = true
   let is_state_temporal_match: boolean = true
   let matched_state_id: number | undefined
@@ -590,7 +619,7 @@ export let getStateCapitalInfo = function (
   let state: any
   let state_bbox: [number, number, number, number] | undefined
   let states_path: string
-  let valid_timeline: Array<{ city: string; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }>
+  let valid_timeline: Array<{ city: string; coords?: [number, number]; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }>
 
   file_path = FilepathDefines.get().filepaths.stadester_capitals
   if (fs.existsSync(file_path)) {
@@ -885,7 +914,7 @@ export let getStateCapitalInfo = function (
     for (let i = 0; i < info.timeline.length; i++) {
       let iv = info.timeline[i]
       if (state_bbox) {
-        let c_coords = iv.key ? getCityCoordsByKey(iv.key) : undefined
+        let c_coords: [number, number] | null | undefined = (Array.isArray(iv.coords) && iv.coords.length >= 2) ? iv.coords : (iv.key ? getCityCoordsByKey(iv.key) : undefined)
         if (!c_coords && iv.city) {
           let by_name = findCityCoordsByName(iv.city, state?.country || state?.name)
           if (by_name?.coords)
@@ -906,8 +935,8 @@ export let getStateCapitalInfo = function (
     for (let i = 0; i < valid_timeline.length; i++) {
       let iv = valid_timeline[i]
       if (year_frac >= iv.start_frac && year_frac <= iv.stop_frac) {
-        let contemp: { coords?: [number, number]; key?: string } = iv.key ? getContemporaneousCityKey(iv.key, year_frac) : { coords: undefined, key: iv.key }
-        let c_coords = contemp.coords || (iv.key ? getCityCoordsByKey(iv.key) : undefined)
+        let contemp: { coords?: [number, number]; key?: string } = iv.key ? getContemporaneousCityKey(iv.key, year_frac, iv.coords) : { coords: iv.coords, key: iv.key }
+        let c_coords = contemp.coords || iv.coords || (iv.key ? getCityCoordsByKey(iv.key) : undefined)
         if (!c_coords && iv.city) {
           let by_name = findCityCoordsByName(iv.city, state?.country || state?.name)
           if (by_name?.coords) {
@@ -939,8 +968,8 @@ export let getStateCapitalInfo = function (
       return res_info
     }
 
-    let contemp_best: { coords?: [number, number]; key?: string } = best_iv.key ? getContemporaneousCityKey(best_iv.key, year_frac) : { coords: undefined, key: best_iv.key }
-    let best_coords = contemp_best.coords || (best_iv.key ? getCityCoordsByKey(best_iv.key) : undefined)
+    let contemp_best: { coords?: [number, number]; key?: string } = best_iv.key ? getContemporaneousCityKey(best_iv.key, year_frac, best_iv.coords) : { coords: best_iv.coords, key: best_iv.key }
+    let best_coords = contemp_best.coords || best_iv.coords || (best_iv.key ? getCityCoordsByKey(best_iv.key) : undefined)
     if (!best_coords && best_iv.city) {
       let by_name = findCityCoordsByName(best_iv.city, state?.country || state?.name)
       if (by_name?.coords) {

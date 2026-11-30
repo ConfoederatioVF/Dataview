@@ -686,7 +686,7 @@ function bindStateCapitalsToEntries (
       if (tl_item.key && key_map.has(tl_item.key))
         target_cities.push(entries[key_map.get(tl_item.key)!])
 
-      if (tl_item.key) {
+      if (target_cities.length === 0 && tl_item.key) {
         let n_k = normalizeCityKey(tl_item.key)
         let matches = norm_key_to_cities.get(n_k)
         if (matches) {

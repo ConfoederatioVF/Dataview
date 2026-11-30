@@ -1587,7 +1587,7 @@ STATE: [4835] Dutch Ceylon (1638.5.18 -> 1826.1.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
   1638.5.18 -> 1656.5.12: Galle [Galle-Sri Lanka]
-  1656.5.12 -> 1826.1.1: Colombo [Colombo-Sri Lanka]
+  1656.5.12 -> 1796.2.15: Colombo [Colombo-Sri Lanka]
 ---
 
 STATE: [4836] British Honduras (1639.1.1 -> 1973.6.1) [fill: #EBBCC5]
@@ -2285,7 +2285,7 @@ TIMELINE:
 STATE: [4950] Rozwi Empire (1661.1.1 -> 1867.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  1661.1.1 -> 1867.1.1: Danamombe [Danamombe-Zimbabwe]
+  1661.1.1 -> 1840.1.1: Danamombe [Danamombe-Zimbabwe]
 ---
 
 STATE: [4951] Saint-Domingue (1661.1.1 -> 1809.7.11) [fill: #B5ABCC]
@@ -2349,7 +2349,7 @@ TIMELINE:
 STATE: [4960] Province of Carolina (1663.3.24 -> 1732.6.9) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1663.3.24 -> 1732.6.9: Charleston [Charleston-South Carolina]
+  1663.3.24 -> 1712.1.24: Charleston [Charleston-South Carolina]
 ---
 
 STATE: [4961] French West India Company (1663.5.28 -> 1733.6.15) [fill: #B5ABCC]
@@ -3756,7 +3756,7 @@ TIMELINE:
 STATE: [5196] Duchies of Bremen and Verden (1713.1.1 -> 1787.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  1713.1.1 -> 1787.1.1: Stade [Stade-Germany]
+  1713.1.1 -> 1715.5.2: Stade [Stade-Germany]
 ---
 
 STATE: [5197] Principality of Liechtenstein (1713.1.1 -> 2026.1.1) [fill: #B37B50]

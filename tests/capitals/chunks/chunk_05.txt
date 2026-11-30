@@ -567,7 +567,7 @@ TIMELINE:
 STATE: [2703] Commune of Cremona (1099.1.1 -> 1407.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  1099.1.1 -> 1407.1.1: Cremona [Cremona-Italy]
+  1099.1.1 -> 1322.1.1: Cremona [Cremona-Italy]
 ---
 
 STATE: [2704] Hamdanid Sultanate (1099.1.1 -> 1174.9.1) [fill: #95C0C2]
@@ -1751,7 +1751,7 @@ TIMELINE:
 STATE: [2896] County of Hanau (1144.1.1 -> 1810.2.16) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1144.1.1 -> 1810.2.16: Hanau [Hanau-Germany]
+  1144.1.1 -> 1736.3.28: Hanau [Hanau-Germany]
 ---
 
 STATE: [2897] County of Jülich (1144.1.1 -> 1337.1.1) [fill: #CF658F]
@@ -1811,7 +1811,7 @@ TIMELINE:
 STATE: [2906] Taifa of Jerez (1145.1.1 -> 1261.11.25) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  1145.1.1 -> 1261.11.25: Jerez de la Frontera [Jerez de la Frontera-Spain]
+  1145.1.1 -> 1146.1.1: Jerez de la Frontera [Jerez de la Frontera-Spain]
 ---
 
 STATE: [2907] Taifa of Santarém (1145.1.1 -> 1146.1.1) [fill: #405F85]

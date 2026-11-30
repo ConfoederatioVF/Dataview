@@ -77,7 +77,7 @@ TIMELINE:
 STATE: [1971] Sultanate of Bijapur (666.1.1 -> 1510.11.25) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  666.1.1 -> 1510.11.25: Bijapur [Bijapur-India]
+  1490.1.1 -> 1510.11.25: Bijapur [Bijapur-India]
 ---
 
 STATE: [1972] Turk Shahi (666.1.1 -> 991.1.1) [fill: #687FAD]
@@ -271,7 +271,7 @@ TIMELINE:
 STATE: [2003] Katyuri Kingdom (701.1.1 -> 1101.1.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  701.1.1 -> 1101.1.1: Baijnath [Chaunli Talli-India]
+  701.1.1 -> 1065.1.1: Baijnath [Chaunli Talli-India]
 ---
 
 STATE: [2004] Khmer Empire (701.1.1 -> 1432.1.1) [fill: #AEC76D]
@@ -365,7 +365,7 @@ TIMELINE:
 STATE: [2017] Saindhava (736.1.1 -> 988.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  736.1.1 -> 988.1.1: Ghumli [Jamjodhpur-India]
+  736.1.1 -> 920.1.1: Ghumli [Jamjodhpur-India]
 ---
 
 STATE: [2018] Principality of Iberia (738.1.1 -> 889.1.1) [fill: #4E825E]
@@ -534,7 +534,7 @@ TIMELINE:
 STATE: [2044] Ayudha Dynasty (771.1.1 -> 834.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  771.1.1 -> 834.1.1: Kannauj [Kannauj-India]
+  771.1.1 -> 816.1.1: Kannauj [Kannauj-India]
 ---
 
 STATE: [2045] Sadakiyans (771.1.1 -> 829.1.1) [fill: #CF658F]
@@ -713,7 +713,7 @@ TIMELINE:
 STATE: [2074] Sultanate of Kilwa (801.1.1 -> 1589.5.2) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  801.1.1 -> 1589.5.2: Kilwa Kisiwani [Kilwa-Tanzania]
+  801.1.1 -> 1513.1.1: Kilwa Kisiwani [Kilwa-Tanzania]
 ---
 
 STATE: [2075] Takrur Kingdom (801.1.1 -> 1286.1.1) [fill: #4E825E]
@@ -1005,7 +1005,7 @@ TIMELINE:
 STATE: [2122] Kingdom of Malindi (851.1.1 -> 1501.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  851.1.1 -> 1501.1.1: Malindi [Malindi-Kenya]
+  851.1.1 -> 1451.1.1: Malindi [Malindi-Kenya]
 ---
 
 STATE: [2123] Uxmal (851.1.1 -> 1101.1.1) [fill: #9CBED9]
@@ -1334,7 +1334,7 @@ STATE: [2176] Hamdanid Emirate (891.1.1 -> 1080.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
   891.1.1 -> 945.1.1: Mosul [Mosul-Iraq]
-  945.1.1 -> 1080.1.1: Aleppo [Babisqa-Syria]
+  945.1.1 -> 1004.1.1: Aleppo [Babisqa-Syria]
 ---
 
 STATE: [2177] Sajid Dynasty (891.1.1 -> 930.1.1) [fill: #AD2845]
@@ -1467,7 +1467,7 @@ TIMELINE:
 STATE: [2198] Toltec Empire (901.1.1 -> 1543.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  901.1.1 -> 1150.1.1: Tula [Tula (MEX)-Mexico]
+  901.1.1 -> 1101.1.1: Tula [Tula (MEX)-Mexico]
 ---
 
 STATE: [2199] Tomara Dynasty (901.1.1 -> 1151.1.1) [fill: #EBBCC5]
@@ -1829,7 +1829,7 @@ TIMELINE:
 STATE: [2257] Kingdom of Italy (934.1.1 -> 1686.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  934.1.1 -> 1686.1.1: Pavia [Pavia-Italy]
+  934.1.1 -> 1502.1.1: Pavia [Pavia-Italy]
 ---
 
 STATE: [2258] Maboum (934.1.1 -> 1901.1.1) [fill: #4E825E]
@@ -2060,7 +2060,7 @@ TIMELINE:
 STATE: [2295] Archbishopric of Mainz (962.2.2 -> 1815.6.9) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  962.2.2 -> 1815.6.9: Mainz [Mainz-Germany]
+  962.2.2 -> 1803.2.25: Mainz [Mainz-Germany]
 ---
 
 STATE: [2296] Archbishopric of Trier (962.2.2 -> 1806.8.30) [fill: #4E825E]
@@ -2170,7 +2170,7 @@ TIMELINE:
 STATE: [2313] Duchy of Lower Lotharingia (962.2.2 -> 1235.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  962.2.2 -> 1235.1.1: Brussels [Brussel-Belgium]
+  962.2.2 -> 1190.1.1: Brussels [Brussel-Belgium]
 ---
 
 STATE: [2314] Duchy of Merania (962.2.2 -> 1250.1.1) [fill: #95C0C2]
@@ -2201,7 +2201,7 @@ TIMELINE:
 STATE: [2318] Frisian Freedom (962.2.2 -> 1525.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  962.2.2 -> 1525.1.1: Aurich [Aurich-Germany]
+  962.2.2 -> 1515.1.1: Aurich [Aurich-Germany]
 ---
 
 STATE: [2319] Imperial Abbey of Disentis (962.2.2 -> 1396.1.1) [fill: #95C0C2]
@@ -2376,7 +2376,7 @@ TIMELINE:
 STATE: [2348] March of Lusatia (966.1.1 -> 1249.1.1) [fill: #B37B50]
 STATUS: CAPITAL
 TIMELINE:
-  966.1.1 -> 1249.1.1: Lübben [Lubin-Germany]
+  966.1.1 -> 1221.1.1: Lübben [Lubin-Germany]
 ---
 
 STATE: [2349] March of Merseburg (966.1.1 -> 983.1.1) [fill: #405F85]
@@ -3194,7 +3194,7 @@ STATE: [2481] Kingdom of Georgia (1009.1.1 -> 1558.1.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
   1009.1.1 -> 1122.1.1: Kutaisi [K'ut'aisi-Georgia]
-  1122.1.1 -> 1558.1.1: Tbilisi [T'bilisi-Georgia]
+  1122.1.1 -> 1490.1.1: Tbilisi [T'bilisi-Georgia]
 ---
 
 STATE: [2482] Đại Việt (1009.11.21 -> 1225.1.10) [fill: #E0A348]

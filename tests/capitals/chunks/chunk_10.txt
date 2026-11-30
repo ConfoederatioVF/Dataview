@@ -2806,7 +2806,7 @@ REASON: Piedmontese-Sardinian military occupation forces in Lombardy
 STATE: [6342] Chan Santa Cruz (1848.6.1 -> 1901.5.5) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  1848.6.1 -> 1901.5.5: Chan Santa Cruz [Felipe Carrillo Puerto-Mexico]
+  1848.6.1 -> 1872.9.1: Chan Santa Cruz [Felipe Carrillo Puerto-Mexico]
 ---
 
 STATE: [6343] Austria-Hungary (Military Occupation) (1848.7.25 -> 1919.9.10) [fill: #AEC76D]

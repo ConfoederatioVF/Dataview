@@ -1798,7 +1798,7 @@ TIMELINE:
 STATE: [952] Piedras Negras (-649.1.1 -> 851.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -649.1.1 -> 851.1.1: Piedras Negras [Eagle Pass-Texas]
+  -649.1.1 -> 321.1.1: Piedras Negras [Eagle Pass-Texas]
 ---
 
 STATE: [953] Poseidonia (-649.1.1 -> -380.1.1) [fill: #AEC76D]
@@ -1887,7 +1887,7 @@ TIMELINE:
 STATE: [967] Kyrene (-629.1.1 -> -299.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -629.1.1 -> -299.1.1: Cyrene [Cyrene-Libya]
+  -629.1.1 -> -399.1.1: Cyrene [Cyrene-Libya]
 ---
 
 STATE: [968] Epidamnos (-626.1.1 -> -228.1.1) [fill: #4E825E]
@@ -3663,7 +3663,7 @@ STATE: [1261] Shishunaga Dynasty (-412.1.1 -> -344.1.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
   -412.1.1 -> -395.1.1: Rajagriha [Rajgir-India]
-  -395.1.1 -> -344.1.1: Pataliputra [Patna-India]
+  -395.1.1 -> -379.1.1: Pataliputra [Patna-India]
 ---
 
 STATE: [1262] Rhodes (-407.1.1 -> -163.1.1) [fill: #CF658F]
@@ -3879,7 +3879,7 @@ TIMELINE:
 STATE: [1297] Pindos (-399.1.1 -> -250.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -399.1.1 -> -250.1.1: Pindos [Akyphas-Greece]
+  -399.1.1 -> -272.1.1: Pindos [Akyphas-Greece]
 ---
 
 STATE: [1298] Pleuron (-399.1.1 -> -166.1.1) [fill: #95C0C2]

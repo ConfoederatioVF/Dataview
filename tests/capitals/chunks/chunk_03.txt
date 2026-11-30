@@ -243,7 +243,7 @@ STATUS: CAPITAL
 TIMELINE:
   -349.1.1 -> 300.1.1: Uraiyur [Tiruchchirappalli-India]
   848.1.1 -> 1025.1.1: Thanjavur [Thanjavur-India]
-  1025.1.1 -> 1602.1.1: Gangaikonda Cholapuram [Gangaikonda Cholapuram-India]
+  1025.1.1 -> 1279.1.1: Gangaikonda Cholapuram [Gangaikonda Cholapuram-India]
 ---
 
 STATE: [1346] Epi-Olmecs (-349.1.1 -> 251.1.1) [fill: #95C0C2]
@@ -410,13 +410,13 @@ TIMELINE:
 STATE: [1373] Kingdom of Polyperchon (-318.9.1 -> -316.11.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -318.9.1 -> -316.11.1: Megalopolis [Megalópoli-Greece]
+  -318.9.1 -> -316.11.1: Megalopolis [Sivas-Turkey]
 ---
 
 STATE: [1374] Kingdom of Cassander (-315.4.1 -> -251.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -315.4.1 -> -251.1.1: Thessaloniki [Thessaloniki-Greece]
+  -315.4.1 -> -294.1.1: Thessaloniki [Thessaloniki-Greece]
 ---
 
 STATE: [1375] Kingdom of Lysimachus (-315.4.1 -> -281.4.1) [fill: #9CBED9]
@@ -440,7 +440,7 @@ TIMELINE:
 STATE: [1378] League of the Islanders (-313.1.1 -> -196.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -313.1.1 -> -196.1.1: Delos [Delos-Greece]
+  -313.1.1 -> -287.1.1: Delos [Delos-Greece]
 ---
 
 STATE: [1379] Seleucid Kingdom (-313.1.1 -> -82.1.1) [fill: #E0C25E]
@@ -485,7 +485,7 @@ TIMELINE:
 STATE: [1385] Kingdom of Pontus (-301.11.1 -> -47.8.9) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -301.11.1 -> -47.8.9: Amasya [Amasya-Turkey]
+  -301.11.1 -> -63.1.1: Amasya [Amasya-Turkey]
 ---
 
 STATE: [1386] Chaleion (-300.1.1 -> -299.1.1) [fill: #687FAD]
@@ -1186,7 +1186,7 @@ TIMELINE:
 STATE: [1500] The Five Dravidians (-102.1.1 -> 926.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -102.1.1 -> 926.1.1: Anuradhapura [Anuradhapura-Sri Lanka_2]
+  -102.1.1 -> -88.1.1: Anuradhapura [Anuradhapura-Sri Lanka_2]
 ---
 
 STATE: [1501] Kangju (-100.1.1 -> 501.1.1) [fill: #AD2845]
@@ -1210,7 +1210,7 @@ TIMELINE:
 STATE: [1504] Buyeo (-99.1.1 -> 495.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -99.1.1 -> 495.1.1: Nong'an [Nong'an-China]
+  -99.1.1 -> 347.1.1: Nong'an [Nong'an-China]
 ---
 
 STATE: [1505] Byeonhan Confederacy (-99.1.1 -> 43.1.1) [fill: #EBBCC5]
@@ -1228,7 +1228,7 @@ TIMELINE:
 STATE: [1507] Datta Dynasty (-99.1.1 -> 1733.1.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -99.1.1 -> 1733.1.1: Mathura [Ayodhya-India]
+  -99.1.1 -> -20.1.1: Mathura [Ayodhya-India]
 ---
 
 STATE: [1508] Eastern Buyeo (-99.1.1 -> 411.1.1) [fill: #B37B50]
@@ -1407,7 +1407,7 @@ TIMELINE:
 STATE: [1537] Hasmonean Kingdom (-62.1.1 -> 45.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -62.1.1 -> 45.1.1: Jerusalem [Yerushalayim-Israel]
+  -62.1.1 -> -37.1.1: Jerusalem [Yerushalayim-Israel]
 ---
 
 STATE: [1538] Kingdom of Pontus (-62.1.1 -> 63.1.1) [fill: #AD2845]
@@ -2270,7 +2270,7 @@ TIMELINE:
 STATE: [1679] Gauda Kingdom (351.1.1 -> 841.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  351.1.1 -> 841.1.1: Karnasuvarna [Karnasuvarna-India]
+  351.1.1 -> 626.1.1: Karnasuvarna [Karnasuvarna-India]
 ---
 
 STATE: [1680] Ghana Empire (351.1.1 -> 1241.1.1) [fill: #AD2845]
@@ -2453,7 +2453,7 @@ TIMELINE:
 STATE: [1709] Kingdom of Makuria (401.1.1 -> 1519.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  401.1.1 -> 1519.1.1: Old Dongola [Old Dongola-Sudan]
+  401.1.1 -> 1365.1.1: Old Dongola [Old Dongola-Sudan]
 ---
 
 STATE: [1710] Kingdom of Meath (401.1.1 -> 1174.1.1) [fill: #95C0C2]
@@ -3289,7 +3289,7 @@ TIMELINE:
 STATE: [1847] Turkic Khaganate (552.1.1 -> 604.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  552.1.1 -> 604.1.1: Otukan [Tsookhoryn khural-Mongolia]
+  552.1.1 -> 582.1.1: Otukan [Tsookhoryn khural-Mongolia]
 ---
 
 STATE: [1848] Liang (556.1.1 -> 558.1.1) [fill: #B5ABCC]
@@ -3666,7 +3666,7 @@ TIMELINE:
 STATE: [1910] Wari Empire (601.1.1 -> 1101.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  601.1.1 -> 1101.1.1: Huari [Wari-Peru]
+  601.1.1 -> 1101.1.1: Huari [Huari-Peru]
 ---
 
 STATE: [1911] Xcaret (601.1.1 -> 1551.1.1) [fill: #944481]
@@ -3725,7 +3725,7 @@ STATE: [1919] Eastern Chalukyas (617.1.1 -> 1444.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
   617.1.1 -> 1022.1.1: Vengi [Vengi-India]
-  1022.1.1 -> 1444.1.1: Rajahmundry [Rajahmundry-India]
+  1022.1.1 -> 1098.1.1: Rajahmundry [Rajahmundry-India]
 ---
 
 STATE: [1920] Tang (618.6.18 -> 907.6.1) [fill: #AD2845]

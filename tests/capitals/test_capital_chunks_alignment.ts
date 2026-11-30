@@ -1,6 +1,7 @@
 import assert from 'assert'
 import * as fs from 'fs'
 import * as path from 'path'
+import { parseYearMonthDay } from '../../core/framework/stadester/city_metadata_framework.ts'
 import { readPackedString } from '../../core/server/stadester_binary_format.ts'
 import { loadBinaryStore } from '../../core/server/stadester_compiler.ts'
 
@@ -82,7 +83,7 @@ function testCapitalChunksAlignment (): void {
   let raw_states = JSON.parse(fs.readFileSync(path.resolve('data/atlas/temp/states.json'), 'utf-8'))
   let seen_ids = new Set<number>()
   let state_bboxes = new Map<number, [number, number, number, number]>()
-  let state_timelines = new Map<number, Array<{ city: string; key: string }>>()
+  let state_timelines = new Map<number, Array<{ city: string; key: string; stop_frac: number }>>()
   let store = loadBinaryStore('stadester_2.0')
   let tl_pat = /^(\s*)(-?\d+\.\d+\.\d+)\s*->\s*(-?\d+\.\d+\.\d+):\s*(.+?)(?:\s+\[(.+)\])?\s*$/
   let total_timeline_entries = 0
@@ -156,7 +157,7 @@ function testCapitalChunksAlignment (): void {
 
         if (!state_timelines.has(cur_sid))
           state_timelines.set(cur_sid, [])
-        state_timelines.get(cur_sid)!.push({ city, key })
+        state_timelines.get(cur_sid)!.push({ city, key, stop_frac: parseYearMonthDay(tm![3]).year_frac })
       }
     }
   }
@@ -249,6 +250,18 @@ function testCapitalChunksAlignment (): void {
   assert((state_timelines.get(1443) || []).some((arg0_x) => arg0_x.key === 'Datong-China'), 'Wei [1443] -> Datong-China')
   assert((state_timelines.get(1443) || []).filter((arg0_x) => arg0_x.city === 'Luoyang').every((arg0_x) => arg0_x.key === 'Luoyang-China'), 'Wei [1443] all Luoyang -> Luoyang-China')
   assert((state_timelines.get(2142) || []).some((arg0_x) => arg0_x.key === 'Zhangye-China'), 'Ganzhou Uyghur Kingdom [2142] -> Zhangye-China')
+
+  //Erroneous polity lifetime pruning assertions
+  assert(acapital_ids.has(4311), 'Mascarene Islands [4311] must be ACAPITAL')
+  assert((state_timelines.get(4363) || []).every((arg0_x) => arg0_x.stop_frac <= 1672), 'Panama [4363] must stop at <= 1672 (1671.1.28)')
+  assert((state_timelines.get(1) || []).every((arg0_x) => arg0_x.stop_frac <= -3248), 'Andjety God Land [1] must stop <= -3248')
+  assert((state_timelines.get(12) || []).every((arg0_x) => arg0_x.stop_frac <= -2348), 'Eridu [12] must stop <= -2348')
+  assert((state_timelines.get(1507) || []).every((arg0_x) => arg0_x.stop_frac <= -19), 'Datta Dynasty [1507] must stop <= -19')
+  assert((state_timelines.get(1500) || []).every((arg0_x) => arg0_x.stop_frac <= -87), 'The Five Dravidians [1500] must stop <= -87')
+  assert((state_timelines.get(1345) || []).every((arg0_x) => arg0_x.stop_frac <= 1280), 'Chola Dynasty [1345] must stop <= 1280')
+  assert((state_timelines.get(4835) || []).every((arg0_x) => arg0_x.stop_frac <= 1797), 'Dutch Ceylon [4835] must stop <= 1797')
+  assert((state_timelines.get(4960) || []).every((arg0_x) => arg0_x.stop_frac <= 1713), 'Province of Carolina [4960] must stop <= 1713')
+  assert((state_timelines.get(4358) || []).every((arg0_x) => arg0_x.stop_frac <= 1687), 'Sultanate of Bijapur [4358] must stop <= 1687')
 
   let bbox_pct = ((in_bbox_count/total_timeline_entries)*100).toFixed(2)
   console.log(`[testCapitalChunksAlignment] States: ${seen_ids.size}, Timeline entries: ${total_timeline_entries}, Aligned: ${aligned_entries} (100.00%), In-bbox (<=2.5deg): ${in_bbox_count} (${bbox_pct}%)`)

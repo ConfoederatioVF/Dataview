@@ -80,6 +80,63 @@ let getBinaryCapitalBindings = function (arg0_store: BinaryDatasetStore, arg1_ci
 
 
 /**
+ * Resolves the active capital state ID for a given city key at `year_frac` from the binary store.
+ *
+ * @param {BinaryDatasetStore} arg0_store
+ * @param {string} arg1_city_key
+ * @param {number} arg2_year_frac
+ *
+ * @returns {number | null}
+ */
+let getBinaryCapitalStateAtYear = function (
+  arg0_store: BinaryDatasetStore,
+  arg1_city_key: string,
+  arg2_year_frac: number
+): number | null {
+  //Convert from parameters
+  let city_key = arg1_city_key
+  let store = arg0_store
+  let year_frac = arg2_year_frac
+
+  //Declare local instance variables
+  let city_index = -1
+  let records: Array<{ state_id: number; year_frac: number }> = []
+
+  //Function body
+  for (let i = 0; i < store.count; i++) {
+    let k = readPackedString(store.key_buf, store.key_offsets, i)
+    if (k === city_key) {
+      city_index = i
+      break
+    }
+  }
+
+  //Guard clauses
+  if (city_index < 0)
+    return null
+
+  let off_start = store.cap_city_off[city_index]
+  let len = store.cap_city_len[city_index]
+  for (let x = 0; x < len; x++) {
+    let off = off_start + x
+    records.push({ state_id: store.cap_state_id[off], year_frac: store.cap_year_frac[off] })
+  }
+  records.sort((arg0_a, arg1_b) => arg0_a.year_frac - arg1_b.year_frac)
+
+  let active_sid: number | null = null
+  for (let x = 0; x < records.length; x++) {
+    if (records[x].year_frac <= year_frac)
+      active_sid = records[x].state_id === CAP_STATE_ID_NULL ? null : records[x].state_id
+    else
+      break
+  }
+
+  //Return statement
+  return active_sid
+}
+
+
+/**
  * Executes end-to-end assertions for Stadestér 2.0 state capital resolution and hot index binding.
  *
  * @returns {void}
@@ -201,6 +258,46 @@ let runStateCapitalsE2ETests = function (): void {
   assert.ok(moscow_ru_bindings.some((b) => b.state_id === 7669), `Expected Moscow-Russia binary store to bind state 7669 (Russian Federation), got ${JSON.stringify(moscow_ru_bindings)}`)
   assert.strictEqual(moscow_id_bindings.length, 0, `Expected Moscow-Idaho binary store to have 0 state capital bindings, got ${JSON.stringify(moscow_id_bindings)}`)
   assert.ok(!madrid_co_bindings.some((b) => b.state_id === 4191), `Expected Madrid-Colombia binary store NOT to bind state 4191 (Spanish America), got ${JSON.stringify(madrid_co_bindings)}`)
+
+  //Erroneous polity lifetime pruning + covered NULL-gap masking (Rule C) + blank-hole preservation
+  assert.strictEqual(getStateCapitalInfo(4363, 1600, undefined, getStateById).capkey, 'Panamá City-Panama', '[4363]@1600 expected Panamá City-Panama')
+  assert.strictEqual(getStateCapitalInfo(4363, 1600, undefined, getStateById).is_acapital, false, '[4363]@1600 expected is_acapital === false')
+  assert.strictEqual(getStateCapitalInfo(4363, 1672, undefined, getStateById).is_acapital, true, '[4363]@1672 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(4363, 1672, undefined, getStateById).capkey, undefined, '[4363]@1672 expected capkey === undefined')
+  assert.strictEqual(getStateCapitalInfo(4363, 1808.41, undefined, getStateById).is_acapital, true, '[4363]@1808.41 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(4363, 1808.41, undefined, getStateById).capname, undefined, '[4363]@1808.41 expected capname === undefined')
+
+  assert.strictEqual(getBinaryCapitalStateAtYear(store, 'Panamá City-Panama', 1600), 4363, 'Panamá City-Panama@1600 expected state 4363')
+  assert.strictEqual(getBinaryCapitalStateAtYear(store, 'Panamá City-Panama', 1808.41), null, 'Panamá City-Panama@1808.41 expected null')
+  assert.strictEqual(getBinaryCapitalStateAtYear(store, 'Panamá City-Panama', 1995), 6901, 'Panamá City-Panama@1995 expected state 6901')
+  assert.strictEqual(getBinaryCapitalStateAtYear(store, 'Panamá City-Panama', 2020), 6901, 'Panamá City-Panama@2020 expected state 6901')
+
+  assert.strictEqual(getStateCapitalInfo(4311, 1808.41, undefined, getStateById).is_acapital, true, '[4311]@1808.41 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(1, 1000, undefined, getStateById).is_acapital, true, '[1]@1000 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(12, 1000, undefined, getStateById).is_acapital, true, '[12]@1000 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(1507, 500, undefined, getStateById).is_acapital, true, '[1507]@500 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(1500, 500, undefined, getStateById).is_acapital, true, '[1500]@500 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(1345, 1100, undefined, getStateById).capkey, 'Gangaikonda Cholapuram-India', '[1345]@1100 expected Gangaikonda Cholapuram-India')
+  assert.strictEqual(getStateCapitalInfo(1345, 1400, undefined, getStateById).is_acapital, true, '[1345]@1400 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(4835, 1700, undefined, getStateById).capname, 'Colombo', '[4835]@1700 expected Colombo')
+  assert.strictEqual(getStateCapitalInfo(4835, 1808.41, undefined, getStateById).is_acapital, true, '[4835]@1808.41 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(4960, 1720, undefined, getStateById).is_acapital, true, '[4960]@1720 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(4358, 1700, undefined, getStateById).is_acapital, true, '[4358]@1700 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(1971, 700, undefined, getStateById).is_acapital, true, '[1971]@700 expected is_acapital === true')
+
+  assert.strictEqual(getStateCapitalInfo(2709, 1808.41, undefined, getStateById).is_acapital, true, '[2709]@1808.41 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(4579, 1808.41, undefined, getStateById).is_acapital, true, '[4579]@1808.41 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(2149, 1808.41, undefined, getStateById).is_acapital, true, '[2149]@1808.41 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(2404, 1808.41, undefined, getStateById).is_acapital, true, '[2404]@1808.41 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(7704, 2010, undefined, getStateById).is_acapital, true, '[7704]@2010 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(7381, 1965, undefined, getStateById).is_acapital, true, '[7381]@1965 expected is_acapital === true')
+  assert.strictEqual(getStateCapitalInfo(7381, 1980, undefined, getStateById).capkey, 'Cairo-Egypt', '[7381]@1980 expected Cairo-Egypt')
+
+  assert.strictEqual(getStateCapitalInfo(7197, 1970, undefined, getStateById).is_acapital, false, '[7197]@1970 expected is_acapital === false')
+  assert.strictEqual(getStateCapitalInfo(7197, 1970, undefined, getStateById).capname, 'Bangkok', '[7197]@1970 expected Bangkok')
+  assert.strictEqual(getStateCapitalInfo(6901, 1995, undefined, getStateById).is_acapital, false, '[6901]@1995 expected is_acapital === false')
+  assert.strictEqual(getStateCapitalInfo(6901, 1995, undefined, getStateById).capkey, 'Panamá City-Panama', '[6901]@1995 expected Panamá City-Panama')
+  assert.strictEqual(getStateCapitalInfo(7547, 2020, undefined, getStateById).is_acapital, false, '[7547]@2020 expected is_acapital === false')
 
   console.log('[testStateCapitalsE2E] All resolver and binary store assertions passed.')
 }

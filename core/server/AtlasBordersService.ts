@@ -27,7 +27,7 @@ export interface HistoricalBordersResponse {
 
 //Bump whenever the cached border feature schema changes, to invalidate stale disk caches
 let all_cache_clearers: Array<() => void> = []
-let border_cache_version = 14
+let border_cache_version = 15
 let cached_active_state_ids: Map<string, Set<number>> = new Map()
 let cached_fallback_capitals: Record<string, any> | null = null
 let cached_fallback_states: any[] | null = null
@@ -720,7 +720,7 @@ export class AtlasBordersService {
               capkey: cap_key,
               capname: cap_name,
               fill_color: s.fill_color,
-              is_acapital: Boolean(sc?.acapital),
+              is_acapital: Boolean(sc?.acapital || (sc && Array.isArray(sc.timeline) && !cap_name)),
               name: s.name,
               state_id: sid,
             },

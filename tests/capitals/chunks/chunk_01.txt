@@ -12,271 +12,271 @@
 STATE: [1] Andjety God Land (-3499.1.1 -> 1462.2.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Djedu [Abu Sîr Banâ-Egypt]
+  -3499.1.1 -> -3249.1.1: Djedu [Abu Sîr Banâ-Egypt]
 ---
 
 STATE: [2] Anubis Land (-3499.1.1 -> 1462.2.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Saka [Es-Siririya-Egypt]
+  -3499.1.1 -> -3249.1.1: Saka [Es-Siririya-Egypt]
 ---
 
 STATE: [3] Armi (-3499.1.1 -> 1462.2.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Armi [Bersiba-Syria]
+  -3499.1.1 -> -2449.1.1: Armi [Bersiba-Syria]
 ---
 
 STATE: [4] Bad-tibira (-3499.1.1 -> 1462.2.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Bad-tibira [Bad-tibira-Iraq]
+  -3499.1.1 -> -2349.1.1: Bad-tibira [Bad-tibira-Iraq]
 ---
 
 STATE: [5] Black Bull Land (-3499.1.1 -> 1462.2.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Athribis [Banhâ-Egypt]
+  -3499.1.1 -> -3249.1.1: Athribis [Banhâ-Egypt]
 ---
 
 STATE: [6] Bows Land (-3499.1.1 -> 1462.2.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Elephantine [Aswân-Egypt]
+  -3499.1.1 -> -3249.1.1: Elephantine [Aswân-Egypt]
 ---
 
 STATE: [7] Calf and Cow Land (-3499.1.1 -> 1462.2.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Tjebnetjer [Sammanûd-Egypt]
+  -3499.1.1 -> -3249.1.1: Tjebnetjer [Sammanûd-Egypt]
 ---
 
 STATE: [8] Cattle Land (-3499.1.1 -> 1462.2.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Imu [Iskandarîyah, Al--Egypt]
+  -3499.1.1 -> -3249.1.1: Imu [Damanhûr-Egypt]
 ---
 
 STATE: [9] Cobra Land (-3499.1.1 -> 1462.2.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Tjebu [Antaiopolis-Egypt]
+  -3499.1.1 -> -3249.1.1: Tjebu [Antaiopolis-Egypt]
 ---
 
 STATE: [10] East Harpoon Land (-3499.1.1 -> 1462.2.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Tjeku [Al-Qaṣāṣīn al-Jadīdah-Egypt]
+  -3499.1.1 -> -3249.1.1: Tjeku [Al-Qaṣāṣīn al-Jadīdah-Egypt]
 ---
 
 STATE: [11] Eastmost Land (-3499.1.1 -> 1462.2.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Tjaru [Sile-Egypt]
+  -3499.1.1 -> -3249.1.1: Tjaru [Sile-Egypt]
 ---
 
 STATE: [12] Eridu (-3499.1.1 -> 1462.2.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Eridu [Ur-Iraq]
+  -3499.1.1 -> -2349.1.1: Eridu [Ur-Iraq]
 ---
 
 STATE: [13] Fish Land (-3499.1.1 -> 1462.2.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Djedet [Mendes-Egypt]
+  -3499.1.1 -> -3249.1.1: Djedet [Mendes-Egypt]
 ---
 
 STATE: [14] Hares Land (-3499.1.1 -> 1462.2.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Khemenu [Ashmûnein, Al--Egypt]
+  -3499.1.1 -> -3249.1.1: Khemenu [Ashmûnein, Al--Egypt]
 ---
 
 STATE: [15] Heseb Bull Land (-3499.1.1 -> 1462.2.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Taremu [Leontopolis-Egypt]
+  -3499.1.1 -> -3249.1.1: Taremu [Leontopolis-Egypt]
 ---
 
 STATE: [16] Ibis-Tehut Land (-3499.1.1 -> 1462.2.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Ba'h [Al-Ganîna-Egypt]
+  -3499.1.1 -> -3249.1.1: Ba'h [Al-Ganîna-Egypt]
 ---
 
 STATE: [17] Knife Land (-3499.1.1 -> 1462.2.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Tepihu [Aṭfīḥ-Egypt]
+  -3499.1.1 -> -3249.1.1: Tepihu [Aṭfīḥ-Egypt]
 ---
 
 STATE: [18] Lower Sycamore and Viper Land (-3499.1.1 -> 1462.2.1) [fill: #CF658F]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Qis [Qûsîya, Al--Egypt]
+  -3499.1.1 -> -3249.1.1: Qis [Qûsîya, Al--Egypt]
 ---
 
 STATE: [19] Min-God Land (-3499.1.1 -> 1462.2.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Ipu [Akhmîm-Egypt]
+  -3499.1.1 -> -3249.1.1: Ipu [Akhmîm-Egypt]
 ---
 
 STATE: [20] Mountain Bull Land (-3499.1.1 -> 1462.2.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Khasut [Sakhâ-Egypt]
+  -3499.1.1 -> -3249.1.1: Khasut [Sakhâ-Egypt]
 ---
 
 STATE: [21] Northern Shield Land (-3499.1.1 -> 1462.2.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Zau [Sais-Egypt]
+  -3499.1.1 -> -3249.1.1: Zau [Sais-Egypt]
 ---
 
 STATE: [22] Northern Sycamore Land (-3499.1.1 -> 1462.2.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Crocodilopolis [Fayyûm, Al--Egypt]
+  -3499.1.1 -> -3249.1.1: Crocodilopolis [Fayyûm, Al--Egypt]
 ---
 
 STATE: [23] Oryx Land (-3499.1.1 -> 1462.2.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Hebenu [Alabastronpolis-Egypt]
+  -3499.1.1 -> -3249.1.1: Hebenu [Alabastronpolis-Egypt]
 ---
 
 STATE: [24] Prince of the North Land (-3499.1.1 -> 1462.2.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Imet [Al-Ḥusayniyah-Egypt]
+  -3499.1.1 -> -3249.1.1: Imet [Al-Ḥusayniyah-Egypt]
 ---
 
 STATE: [25] Prince of the South Land (-3499.1.1 -> 1462.2.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Bubastis [Bahgât-Egypt]
+  -3499.1.1 -> -3249.1.1: Bubastis [Bahgât-Egypt]
 ---
 
 STATE: [26] Prospering Sceptre Land (-3499.1.1 -> 1462.2.1) [fill: #95C0C2]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Heliopolis [Cairo-Egypt]
+  -3499.1.1 -> -3249.1.1: Heliopolis [Cairo-Egypt]
 ---
 
 STATE: [27] Sceptre Land (-3499.1.1 -> 1462.2.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Waset [Uqsur, Al--Egypt]
+  -3499.1.1 -> -3249.1.1: Waset [Uqsur, Al--Egypt]
 ---
 
 STATE: [28] Set Land (-3499.1.1 -> 1462.2.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Hut-Nesut [Sharuna-Egypt]
+  -3499.1.1 -> -3249.1.1: Hut-Nesut [Sharuna-Egypt]
 ---
 
 STATE: [29] Sha-Set Animal Land (-3499.1.1 -> 1462.2.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Shashotep [Shutb-Egypt]
+  -3499.1.1 -> -3249.1.1: Shashotep [Shutb-Egypt]
 ---
 
 STATE: [30] Shrine Land (-3499.1.1 -> 1462.2.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Nekhen [Hierakonpolis-Egypt]
+  -3499.1.1 -> -3249.1.1: Nekhen [Hierakonpolis-Egypt]
 ---
 
 STATE: [31] Sistrum Land (-3499.1.1 -> 1462.2.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Hut-Sekhem [Hiw-Egypt]
+  -3499.1.1 -> -3249.1.1: Hut-Sekhem [Hiw-Egypt]
 ---
 
 STATE: [32] Sopdu-Plumed Falcon Land (-3499.1.1 -> 1462.2.1) [fill: #E0A348]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Per-Sopdu [Al-Suwwa-Egypt]
+  -3499.1.1 -> -3249.1.1: Per-Sopdu [Al-Suwwa-Egypt]
 ---
 
 STATE: [33] Southern Shield Land (-3499.1.1 -> 1462.2.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Prosopis [Bihwâsh-Egypt]
+  -3499.1.1 -> -3249.1.1: Prosopis [Bihwâsh-Egypt]
 ---
 
 STATE: [34] Southern Sycamore Land (-3499.1.1 -> 1462.2.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Henen-nesut [Heracleopolis Magna-Egypt]
+  -3499.1.1 -> -3249.1.1: Henen-nesut [Heracleopolis Magna-Egypt]
 ---
 
 STATE: [35] The Crocodile Land (-3499.1.1 -> 1462.2.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Iunet [Dandara-Egypt]
+  -3499.1.1 -> -3249.1.1: Iunet [Dandara-Egypt]
 ---
 
 STATE: [36] The Great Land (-3499.1.1 -> 1462.2.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Tjeni [Thinis-Egypt]
+  -3499.1.1 -> -3249.1.1: Tjeni [Thinis-Egypt]
 ---
 
 STATE: [37] The Throne Land (-3499.1.1 -> 1462.2.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Behdet [Diospolis Kato-Egypt]
+  -3499.1.1 -> -3249.1.1: Behdet [Diospolis Kato-Egypt]
 ---
 
 STATE: [38] The Two Falcons Land (-3499.1.1 -> 1462.2.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Gebtu [Qift-Egypt]
+  -3499.1.1 -> -3249.1.1: Gebtu [Qift-Egypt]
 ---
 
 STATE: [39] Throne of Horus Land (-3499.1.1 -> 1462.2.1) [fill: #687FAD]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Djeba [Idfû-Egypt]
+  -3499.1.1 -> -3249.1.1: Djeba [Idfû-Egypt]
 ---
 
 STATE: [40] Travellers Land (-3499.1.1 -> 1462.2.1) [fill: #B5ABCC]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Letopolis [Awsîm-Egypt]
+  -3499.1.1 -> -3249.1.1: Letopolis [Awsîm-Egypt]
 ---
 
 STATE: [41] Two Sceptres Land (-3499.1.1 -> 1462.2.1) [fill: #AEC76D]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Per-Medjed [Oxyrhynchus-Egypt]
+  -3499.1.1 -> -3249.1.1: Per-Medjed [Oxyrhynchus-Egypt]
 ---
 
 STATE: [42] Upper Sycamore and Viper Land (-3499.1.1 -> 1462.2.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Zawty [Asyut-Egypt]
+  -3499.1.1 -> -3249.1.1: Zawty [Asyut-Egypt]
 ---
 
 STATE: [43] Viper Mountain Land (-3499.1.1 -> 1462.2.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Hierakon [Deir el-Gabrawi-Egypt]
+  -3499.1.1 -> -3249.1.1: Hierakon [Deir el-Ghabrawi-Egypt]
 ---
 
 STATE: [44] West Harpoon Land (-3499.1.1 -> 1462.2.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Metelis [Minsha'at Aryamûn-Egypt]
+  -3499.1.1 -> -3249.1.1: Metelis [Minsha'at Aryamûn-Egypt]
 ---
 
 STATE: [45] White Walls Land (-3499.1.1 -> 1462.2.1) [fill: #9CBED9]
 STATUS: CAPITAL
 TIMELINE:
-  -3499.1.1 -> 1463.1.2: Memphis [Memphis-Egypt]
+  -3499.1.1 -> -3249.1.1: Memphis [Memphis-Egypt]
 ---
 
 STATE: [46] Lower Egypt (-3249.1.1 -> -2024.1.1) [fill: #95C0C2]
@@ -1045,7 +1045,7 @@ TIMELINE:
 STATE: [170] Pundravardhana Kingdom (-1279.1.1 -> -279.1.1) [fill: #AD2845]
 STATUS: CAPITAL
 TIMELINE:
-  -1279.1.1 -> -279.1.1: Mahasthangarh [Bogra-Bangladesh]
+  -1279.1.1 -> -344.1.1: Mahasthangarh [Bogra-Bangladesh]
 ---
 
 STATE: [171] Musri (-1259.1.1 -> -1075.1.1) [fill: #E0C25E]
@@ -1548,7 +1548,7 @@ TIMELINE:
 STATE: [253] State of Qi (-1042.1.1 -> -205.4.1) [fill: #405F85]
 STATUS: CAPITAL
 TIMELINE:
-  -1042.1.1 -> -205.4.1: Linzi [Linzi-China_4]
+  -1042.1.1 -> -221.1.1: Linzi [Linzi-China_4]
 ---
 
 STATE: [254] State of Shao (-1042.1.1 -> -512.1.1) [fill: #E0A348]
@@ -1909,7 +1909,7 @@ STATUS: CAPITAL
 TIMELINE:
   -929.1.1 -> -909.1.1: Shechem [Nâbulus-Palestine]
   -909.1.1 -> -880.1.1: Tirzah [Wadi al-Far'a-Palestine]
-  -880.1.1 -> -596.1.1: Samaria [Samaria-Israel]
+  -880.1.1 -> -722.1.1: Samaria [Samaria-Israel]
 ---
 
 STATE: [313] Kingdom of Judah (-929.1.1 -> -731.1.1) [fill: #944481]
@@ -3506,7 +3506,7 @@ TIMELINE:
 STATE: [577] State of Xian (-770.1.1 -> 62.1.1) [fill: #E0C25E]
 STATUS: CAPITAL
 TIMELINE:
-  -770.1.1 -> 62.1.1: Xian [Dingtao-China]
+  -770.1.1 -> -655.1.1: Xian [Dingtao-China]
 ---
 
 STATE: [578] State of Xiang (-770.1.1 -> -720.1.1) [fill: #283C70]
@@ -3530,7 +3530,7 @@ TIMELINE:
 STATE: [581] State of Yong (-770.1.1 -> -204.1.1) [fill: #283C70]
 STATUS: CAPITAL
 TIMELINE:
-  -770.1.1 -> -204.1.1: Feiqiu [Xingping-China]
+  -770.1.1 -> -611.1.1: Feiqiu [Xingping-China]
 ---
 
 STATE: [582] State of Yu (-770.1.1 -> -523.1.1) [fill: #B37B50]
@@ -3886,7 +3886,7 @@ TIMELINE:
 STATE: [640] Parion (-708.1.1 -> -386.1.1) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  -708.1.1 -> -386.1.1: Parion [Parium-Turkey]
+  -708.1.1 -> -546.1.1: Parion [Parium-Turkey]
 ---
 
 STATE: [641] Taras (-705.1.1 -> -280.1.1) [fill: #90A16A]

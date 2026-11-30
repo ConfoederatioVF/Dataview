@@ -510,6 +510,11 @@
     "reason": "Kazan Tatar cavalry military operational zone"
   },
   {
+    "name": "Mascarene Islands",
+    "reason": "Uninhabited Portuguese oceanic claim; French Réunion and Dutch/British Mauritius are separate polities",
+    "state_id": 4311
+  },
+  {
     "state_id": 4314,
     "name": "Habsburg Monarchy (Military Occupation)",
     "reason": "Austrian Habsburg military forces operating in wartime occupation theater"

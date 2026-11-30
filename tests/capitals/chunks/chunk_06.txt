@@ -168,7 +168,7 @@ TIMELINE:
 STATE: [3291] Lordship of Salza (1221.1.1 -> 1347.1.1) [fill: #944481]
 STATUS: CAPITAL
 TIMELINE:
-  1221.1.1 -> 1347.1.1: Bad Langensalza [Bad Langensalza-Germany]
+  1221.1.1 -> 1247.1.1: Bad Langensalza [Bad Langensalza-Germany]
 ---
 
 STATE: [3292] Lordship of Splügen (1221.1.1 -> 1316.1.1) [fill: #9CBED9]
@@ -445,7 +445,7 @@ TIMELINE:
 STATE: [3336] Duchy of Brunswick-Lüneburg (1236.1.1 -> 1787.1.1) [fill: #4E825E]
 STATUS: CAPITAL
 TIMELINE:
-  1236.1.1 -> 1787.1.1: Braunschweig [Braunschweig-Germany]
+  1236.1.1 -> 1705.8.28: Braunschweig [Braunschweig-Germany]
 ---
 
 STATE: [3337] Kingdom of Tlemcen (1236.1.1 -> 1551.1.1) [fill: #AD2845]
@@ -1368,7 +1368,7 @@ TIMELINE:
 STATE: [3487] Signoria of Verona (1263.1.1 -> 1421.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1263.1.1 -> 1421.1.1: Verona [Verona-Italy]
+  1263.1.1 -> 1387.10.18: Verona [Verona-Italy]
 ---
 
 STATE: [3488] Grand Duchy of Lithuania (1263.12.1 -> 1385.8.14) [fill: #944481]
@@ -2797,7 +2797,7 @@ TIMELINE:
 STATE: [3721] Marquisate of Fosdinovo (1341.1.1 -> 1815.6.9) [fill: #D1453B]
 STATUS: CAPITAL
 TIMELINE:
-  1341.1.1 -> 1815.6.9: Fosdinovo [Fosdinovo-Italy]
+  1341.1.1 -> 1797.1.1: Fosdinovo [Fosdinovo-Italy]
 ---
 
 STATE: [3722] Principality of Zvenigorod (1341.1.1 -> 1451.1.1) [fill: #4E825E]
@@ -3128,7 +3128,7 @@ REASON: Delhi Sultanate military expeditionary command in the Deccan
 STATE: [3776] Duchy of Luxembourg (1354.3.13 -> 1478.1.1) [fill: #90A16A]
 STATUS: CAPITAL
 TIMELINE:
-  1354.3.13 -> 1478.1.1: Luxembourg [Luxembourg-Luxembourg]
+  1354.3.13 -> 1443.11.22: Luxembourg [Luxembourg-Luxembourg]
 ---
 
 STATE: [3777] Duchy of Bar (1355.1.1 -> 1420.1.1) [fill: #E0C25E]

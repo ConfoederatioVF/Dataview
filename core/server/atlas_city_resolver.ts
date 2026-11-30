@@ -961,7 +961,7 @@ export let getStateCapitalInfo = function (
         best_iv = iv
       }
     }
-    let tl_tol = used_window_fallback ? 10 : 2
+    let tl_tol = used_window_fallback ? 10 : 0.02
     if (year_frac < best_iv.start_frac - tl_tol || year_frac > best_iv.stop_frac + tl_tol) {
       res_info = { fill_color: fill_color, is_acapital: true, state_id: effective_state_id }
       capital_info_cache.set(cache_k, res_info)

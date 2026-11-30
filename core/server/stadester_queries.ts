@@ -344,7 +344,7 @@ export function getAuthoritativeCapitalsAtYear (
             continue
 
           let is_alive = (year >= (c.min_year ?? -99999) && year <= (c.max_year ?? 99999)) ||
-            (c.max_year !== undefined && c.max_year >= 1975 && year >= 1975)
+            (c.max_year !== undefined && c.max_year >= 2015 && year >= 2015)
           if (!is_alive)
             continue
 
@@ -622,7 +622,7 @@ export function getCitiesAtYear (
 
     //Allow cities alive at target_year (with 1975+ extension for modern metropolitan entries)
     let is_in_range = (target_year >= start_yr && target_year <= end_yr) ||
-      (end_yr >= 1975 && target_year >= 1975 && target_year <= 2026) ||
+      (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026) ||
       cshapes_capitals_by_city_key.has(city.key)
 
     if (!is_in_range)

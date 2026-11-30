@@ -767,7 +767,7 @@ function createBinaryYearQueryExecutor (
     let start_yr = store.min_year[idx]
     let end_yr = store.max_year[idx]
     let is_in_range = (target_year >= start_yr && target_year <= end_yr) ||
-      (end_yr >= 1975 && target_year >= 1975 && target_year <= 2026) ||
+      (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026) ||
       is_auth_cap
     if (!is_in_range)
       return

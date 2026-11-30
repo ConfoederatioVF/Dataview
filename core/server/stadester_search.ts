@@ -483,7 +483,7 @@ export function getCityByKey (
 
       if (req_yr !== undefined) {
         let is_alive = (req_yr >= (arg0_entry.min_year ?? -99999) && req_yr <= (arg0_entry.max_year ?? 99999)) ||
-          (arg0_entry.max_year !== undefined && arg0_entry.max_year >= 1975 && req_yr >= 1975)
+          (arg0_entry.max_year !== undefined && arg0_entry.max_year >= 2015 && req_yr >= 2015)
         if (is_alive)
           score += 50000000
 

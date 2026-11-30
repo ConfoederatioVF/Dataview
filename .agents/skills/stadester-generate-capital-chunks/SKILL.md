@@ -1,9 +1,13 @@
 ---
-description: Regenerates capital chunk .txt files
+name: stadester-generate-capital-chunks
+description: Regenerates capital chunk .txt files.
 ---
 
-These instructions apply to all steps.
+Do not call this skill except at the explicit direction of the user.
 
+Use an agent swarm to carry out the following instructions, with a robust steering architecture/supervisor agent. 
+
+These instructions then apply to all worker agents and steps:
 - Do not ask the user for questions.
 - DO NOT USE GIT TOOLCALLS.
 - The only toolcalls allowed are search, read, and write.
@@ -35,4 +39,4 @@ Once you have checked every individual line in the text files specified, see STE
   - If a tests/ file to ensure 100% alignment does not exist, write a test file using Node.js and execute it.
 
 ## STEP 3.
-- Make sure to rebuild state_capitals.json.
+- Orchestrator: Make sure to rebuild state_capitals.json.

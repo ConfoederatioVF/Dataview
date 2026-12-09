@@ -421,7 +421,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
       if (!resp.ok)
         return null
       let data: CityFullRecord = await resp.json()
-      if (full_city_cache_ref.current.size >= 25) {
+      if (full_city_cache_ref.current.size >= 64) {
         let first_key = full_city_cache_ref.current.keys().next().value
         if (first_key)
           full_city_cache_ref.current.delete(first_key)

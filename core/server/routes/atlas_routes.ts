@@ -124,9 +124,14 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     let month_param = query.month ? parseInt(query.month as string, 10) : undefined
     let day = Number.isInteger(day_param) ? day_param : undefined
     let is_streaming = query.stream === '1' || query.stream === 'true'
+    let min_zoom_adm1 = query.min_zoom_adm1 !== undefined ? parseFloat(query.min_zoom_adm1 as string) : undefined
+    let min_zoom_adm2 = query.min_zoom_adm2 !== undefined ? parseFloat(query.min_zoom_adm2 as string) : undefined
+    let min_zoom_adm3 = query.min_zoom_adm3 !== undefined ? parseFloat(query.min_zoom_adm3 as string) : undefined
     let month = Number.isInteger(month_param) ? month_param : undefined
     let raw_year = parseFloat(query.year as string)
     let year = Number.isNaN(raw_year) ? 1950 : raw_year
+    let zoom_param = query.zoom !== undefined ? parseFloat(query.zoom as string) : undefined
+    let zoom = (zoom_param !== undefined && Number.isFinite(zoom_param)) ? zoom_param : undefined
 
     if (day === undefined || month === undefined) {
       if (!Number.isInteger(year)) {
@@ -141,12 +146,21 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       AtlasBordersService.ensureDatasetFreshness(dataset, year)
 
       if (is_streaming) {
-        AtlasBordersService.streamBorders(res, year, { bbox, dataset, day, month })
+        AtlasBordersService.streamBorders(res, year, {
+          bbox,
+          dataset,
+          day,
+          minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
+          minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
+          minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
+          month,
+          zoom,
+        })
         return
       }
 
       let accept_encoding = (req.headers['accept-encoding'] as string) || ''
-      let cache_key = `${dataset}:${year}-${month || 1}-${day || 1}:${bbox ? bbox.join(',') : ''}`
+      let cache_key = `${dataset}:${year}-${month || 1}-${day || 1}:z${zoom ?? 'none'}:${bbox ? bbox.join(',') : ''}`
       let supports_gzip = accept_encoding.includes('gzip')
 
       res.statusCode = 200
@@ -165,7 +179,16 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
         return
       }
 
-      let borders_payload = AtlasBordersService.getBordersAtYear(year, { bbox, dataset, day, month })
+      let borders_payload = AtlasBordersService.getBordersAtYear(year, {
+        bbox,
+        dataset,
+        day,
+        minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
+        minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
+        minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
+        month,
+        zoom,
+      })
 
       if (borders_payload.features.length === 0 && year >= -3000) {
         res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
@@ -220,8 +243,10 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     }
 
     try {
-      AtlasBordersService.ensureDatasetFreshness('dejure_borders')
-      AtlasBordersService.ensureDatasetFreshness('defacto_borders')
+      if (!/^adm[123]_/.test(entity_id)) {
+        AtlasBordersService.ensureDatasetFreshness('dejure_borders')
+        AtlasBordersService.ensureDatasetFreshness('defacto_borders')
+      }
 
       let details = AtlasBordersService.getEntityDetails(entity_id)
       if (!details) {

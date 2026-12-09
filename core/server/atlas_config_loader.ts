@@ -3,8 +3,21 @@ import path from 'path'
 import JSON5 from 'json5'
 import { FilepathDefines } from './filepath_defines.ts'
 
+export interface AtlasSubDatasetConfig {
+  adm_level?: number
+  composite_datasets?: string[]
+  dash_array?: number[]
+  default_unified_tiers?: Record<string, any>
+  display_options?: Record<string, any>
+  filepaths: string[]
+  is_subadmin?: boolean
+  line_style?: string
+  type?: string
+}
+
 export interface AtlasDatasetPaths {
   cacheDir: string
+  datasets: Record<string, AtlasSubDatasetConfig>
   defactoNaissancePath: string
   dejureDatasets: Record<string, boolean>
   dejureNaissancePath: string
@@ -43,6 +56,7 @@ export let getAtlasDatasetPaths = function (): AtlasDatasetPaths {
   let atlas_data_dir = defines.root_folders.l_atlas
   let cache_dir = path.join(atlas_data_dir, 'cache')
   let defacto_naissance_path = defines.filepaths.atlas_defacto
+  let datasets: Record<string, AtlasSubDatasetConfig> = {}
   let dejure_datasets: Record<string, boolean> = {
     defacto_borders: false,
     dejure_borders: true,
@@ -107,15 +121,47 @@ export let getAtlasDatasetPaths = function (): AtlasDatasetPaths {
         }
       }
 
-      let det_fps = defacto_entry?.filepaths
-      if (Array.isArray(det_fps)) {
-        for (let i = 0; i < det_fps.length; i++) {
-          let fp = det_fps[i]
-          let p = fp.path || fp
-          if (typeof p === 'string' && (p.endsWith('.naissance') || fp.type === 'vector.naissance'))
-            defacto_naissance_path = resolveToken(p)
+        let det_fps = defacto_entry?.filepaths
+        if (Array.isArray(det_fps)) {
+          for (let i = 0; i < det_fps.length; i++) {
+            let fp = det_fps[i]
+            let p = fp.path || fp
+            if (typeof p === 'string' && (p.endsWith('.naissance') || fp.type === 'vector.naissance'))
+              defacto_naissance_path = resolveToken(p)
+          }
         }
-      }
+
+        //Populate dynamic map across all registered datasets (adm1/2/3/unified/defacto/dejure)
+        let reserved_keys = new Set(['name', 'open', 'category_type', 'cache_dir', 'detailed_dir', 'root_folders'])
+        let parsed_keys = Object.keys(parsed_atlas)
+        for (let k = 0; k < parsed_keys.length; k++) {
+          let dk = parsed_keys[k]
+          let entry = parsed_atlas[dk]
+          if (reserved_keys.has(dk) || !entry || typeof entry !== 'object')
+            continue
+          let resolved_fps: string[] = []
+          if (Array.isArray(entry.filepaths)) {
+            for (let f = 0; f < entry.filepaths.length; f++) {
+              let fp = entry.filepaths[f]
+              let p = fp?.path || fp
+              if (typeof p === 'string')
+                resolved_fps.push(resolveToken(p))
+            }
+          }
+          datasets[dk] = {
+            adm_level: entry.adm_level,
+            composite_datasets: entry.composite_datasets,
+            dash_array: entry.dash_array,
+            default_unified_tiers: entry.default_unified_tiers,
+            display_options: entry.display_options,
+            filepaths: resolved_fps,
+            is_subadmin: Boolean(entry.is_subadmin),
+            line_style: entry.line_style,
+            type: entry.type,
+          }
+          if (entry.display_options)
+            display_options[dk] = entry.display_options
+        }
     } catch (arg0_err) {
       console.error('[AtlasConfigLoader] Failed to parse atlas.json5:', arg0_err)
     }
@@ -130,6 +176,7 @@ export let getAtlasDatasetPaths = function (): AtlasDatasetPaths {
 
   cached_dataset_paths = {
     cacheDir: cache_dir,
+    datasets: datasets,
     defactoNaissancePath: defacto_naissance_path,
     dejureDatasets: dejure_datasets,
     dejureNaissancePath: dejure_naissance_path,

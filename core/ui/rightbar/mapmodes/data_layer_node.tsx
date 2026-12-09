@@ -13,6 +13,8 @@ import { Icon } from '@ui/components/icon'
 import { formatLocalisedString, useLocalisation } from '@localisation'
 import { HistoricalBordersSettings } from './historical_borders_settings'
 import { MapmodeTooltip } from './mapmode_tooltip'
+import { RsnaSettings } from './rsna_settings'
+import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { StadesterSettings } from './stadester_settings'
 
 export interface DataLayerNodeProps {
@@ -22,14 +24,25 @@ export interface DataLayerNodeProps {
   expandedNodes: Record<string, boolean>
   historicalBordersConfig?: HistoricalBordersConfig
   isLayerAccessible: (arg0_layer: ParsedDataLayer) => boolean
+  landSurfaceMode?: 'raster' | 'vector'
   layer: ParsedDataLayer
+  onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onSelectLayer?: (arg0_layer_id: string) => void
+  onToggleRsnaBrowser?: () => void
+  onToggleSyncMonth?: (arg0_sync: boolean) => void
+  rsnaBrowserOpen?: boolean
+  rsnaCatalog?: any | null
+  rsnaConfig?: RsnaConfig
+  rsnaSliceCount?: number
+  rsnaSliceUnit?: string
   searchQuery: string
   setHistoricalBordersConfig?: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
   setStadesterConfig?: React.Dispatch<React.SetStateAction<StadesterConfig>>
   stadesterCityCount?: number
   stadesterConfig?: StadesterConfig
+  syncMonthWithTimeline?: boolean
   toggleNode: (arg0_id: string) => void
 }
 
@@ -48,14 +61,25 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
   let expanded_nodes = arg0_props.expandedNodes
   let historical_borders_config = arg0_props.historicalBordersConfig
   let is_layer_accessible = arg0_props.isLayerAccessible
+  let land_surface_mode = arg0_props.landSurfaceMode || 'raster'
   let layer = arg0_props.layer
+  let on_change_land_surface_mode = arg0_props.onChangeLandSurfaceMode
+  let on_change_rsna_config = arg0_props.onChangeRsnaConfig
   let on_change_variable_selector = arg0_props.onChangeVariableSelector
   let on_select_layer = arg0_props.onSelectLayer
+  let on_toggle_rsna_browser = arg0_props.onToggleRsnaBrowser
+  let on_toggle_sync_month = arg0_props.onToggleSyncMonth
+  let rsna_browser_open = arg0_props.rsnaBrowserOpen
+  let rsna_catalog = arg0_props.rsnaCatalog
+  let rsna_config = arg0_props.rsnaConfig
+  let rsna_slice_count = arg0_props.rsnaSliceCount
+  let rsna_slice_unit = arg0_props.rsnaSliceUnit
   let search_query = arg0_props.searchQuery
   let set_historical_borders_config = arg0_props.setHistoricalBordersConfig
   let set_stadester_config = arg0_props.setStadesterConfig
   let stadester_city_count = arg0_props.stadesterCityCount ?? 0
   let stadester_config = arg0_props.stadesterConfig
+  let sync_month_with_timeline = Boolean(arg0_props.syncMonthWithTimeline)
   let toggle_node = arg0_props.toggleNode
 
   //Declare local instance variables
@@ -457,6 +481,22 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   </div>
                 )
               })}
+
+              {layer.sync_month_with_timeline && on_toggle_sync_month && (
+                <button
+                  type="button"
+                  onClick={() => on_toggle_sync_month(!sync_month_with_timeline)}
+                  className={`mt-1 w-full flex items-center justify-between px-2 py-1 text-[11px] border cursor-pointer transition-colors ${sync_month_with_timeline
+                    ? 'border-primary bg-primary/15 text-primary font-medium'
+                    : 'border-border/50 bg-muted/20 text-muted-foreground hover:text-foreground'
+                    }`}
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Icon name={sync_month_with_timeline ? 'check_box' : 'check_box_outline_blank'} className="text-xs" />
+                    <span>{t.hollinger?.syncMonthWithTimeline || 'Sync month with timeline'}</span>
+                  </span>
+                </button>
+              )}
             </div>
           )}
         </div>
@@ -490,6 +530,43 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
               )}
             </button>
           </MapmodeTooltip>
+
+          {is_active && layer.render_modes?.includes('vector') && on_change_land_surface_mode && (
+            <div className="mt-1 ml-5 grid grid-cols-2 border border-border/60 bg-background/60 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => on_change_land_surface_mode('raster')}
+                className={`px-2 py-0.5 cursor-pointer transition-colors ${land_surface_mode === 'raster'
+                  ? 'bg-primary text-primary-foreground font-bold'
+                  : 'text-muted-foreground hover:text-foreground'
+                  }`}
+              >
+                {t.hollinger?.raster || 'Raster'}
+              </button>
+              <button
+                type="button"
+                onClick={() => on_change_land_surface_mode('vector')}
+                className={`px-2 py-0.5 cursor-pointer transition-colors ${land_surface_mode === 'vector'
+                  ? 'bg-primary text-primary-foreground font-bold'
+                  : 'text-muted-foreground hover:text-foreground'
+                  }`}
+              >
+                {t.hollinger?.vector || 'Vector'}
+              </button>
+            </div>
+          )}
+
+          {is_active && layer.type === 'vector.rsna' && rsna_config && on_change_rsna_config && (
+            <RsnaSettings
+              catalog={rsna_catalog}
+              config={rsna_config}
+              isBrowserOpen={rsna_browser_open}
+              onChangeConfig={on_change_rsna_config}
+              onToggleBrowser={on_toggle_rsna_browser}
+              sliceCount={rsna_slice_count}
+              sliceUnit={rsna_slice_unit}
+            />
+          )}
         </div>
       )}
     </div>

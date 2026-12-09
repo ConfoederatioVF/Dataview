@@ -6,7 +6,10 @@ import { HistogramChart } from './histogram_chart'
 import { StatsSummary } from './stats_summary'
 import { PopulationPyramidChart } from './population_pyramid_chart'
 import { CategoryBreakdownChart } from './category_breakdown_chart'
+import { CategoricalShareChart } from './categorical_share_chart'
 import { LargestCitiesChart } from './largest_cities_chart'
+import { RsnaExplorerPanel } from './rsna_explorer_panel'
+import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
@@ -32,17 +35,20 @@ export interface AnalyticsDrawerProps {
   isMobile?: boolean
   isOpen: boolean
   isSettingsDrawerOpen?: boolean
+  isolatedCategoryId?: number | null
   logSigma: number
   maxOverride?: number
   minOverride?: number
   onClearCountries?: () => void
   onForceRefresh?: () => void
   onChangeYear?: (arg0_year: number) => void
+  onIsolateCategory?: (arg0_id: number | null) => void
   onSelectCity?: (arg0_key: string) => void
   onSelectCountry?: (country: CountryFeature | null) => void
   onToggleOpen: () => void
   raster: DecodedRaster | null
   rasterKey?: string | number
+  rsnaConfig?: RsnaConfig
   scaleType: ScaleType
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
@@ -73,17 +79,20 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
     isMobile: is_mobile = false,
     isOpen: is_open,
     isSettingsDrawerOpen: is_settings_drawer_open = false,
+    isolatedCategoryId: isolated_category_id = null,
     logSigma: log_sigma,
     maxOverride: max_override,
     minOverride: min_override,
     onClearCountries: on_clear_countries,
     onForceRefresh: on_force_refresh,
     onChangeYear: on_change_year,
+    onIsolateCategory: on_isolate_category,
     onSelectCity: on_select_city,
     onSelectCountry: on_select_country,
     onToggleOpen: on_toggle_open,
     raster,
     rasterKey: raster_key,
+    rsnaConfig: rsna_config,
     scaleType: scale_type,
     selectedCountries: selected_countries,
     selectedCountry: selected_country,
@@ -92,7 +101,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
   } = props
 
   //Declare local instance variables
-  let active_tab: 'cities' | 'pyramid' | 'breakdown' | 'histogram' | 'stats'
+  let active_tab: 'cities' | 'pyramid' | 'breakdown' | 'categories' | 'rsna' | 'histogram' | 'stats'
   let drawer_height: number
   let drawer_width: number
   let effective_countries: CountryFeature[]
@@ -101,6 +110,10 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
   let handle_resize_bottom: (e: React.MouseEvent) => void
   let handle_resize_bottom_left: (e: React.MouseEvent) => void
   let handle_resize_left: (e: React.MouseEvent) => void
+  let has_categorical_share = Boolean(
+    active_layer?.legend?.type === 'categorical' ||
+    active_layer?.legend?.type === 'land_surface_triphase'
+  )
   let has_category_breakdown = Boolean(
     active_layer?.type === 'raster.category_profession' ||
     active_layer?.id?.includes('profession')
@@ -114,11 +127,12 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
     active_layer?.type === 'raster.age_sex' ||
     active_layer?.id === 'age_sex'
   )
+  let has_rsna_explorer = Boolean(active_layer?.type === 'vector.rsna')
   let is_dev = user_role === 'developer' && !isPublicBuild()
   let is_resizing: boolean
   let localisation: ReturnType<typeof useLocalisation>
   let right_offset = getAnalyticsPanelRightOffset(is_settings_drawer_open)
-  let set_active_tab: React.Dispatch<React.SetStateAction<'cities' | 'pyramid' | 'breakdown' | 'histogram' | 'stats'>>
+  let set_active_tab: React.Dispatch<React.SetStateAction<'cities' | 'pyramid' | 'breakdown' | 'categories' | 'rsna' | 'histogram' | 'stats'>>
   let set_drawer_height: React.Dispatch<React.SetStateAction<number>>
   let set_drawer_width: React.Dispatch<React.SetStateAction<number>>
   let set_is_resizing: React.Dispatch<React.SetStateAction<boolean>>
@@ -138,15 +152,19 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
   localisation = useLocalisation()
   format_string = localisation.formatString
   t = localisation.t
-  let initial_tab: 'cities' | 'pyramid' | 'breakdown' | 'histogram' | 'stats' = has_cities_chart
+  let initial_tab: 'cities' | 'pyramid' | 'breakdown' | 'categories' | 'rsna' | 'histogram' | 'stats' = has_cities_chart
     ? 'cities'
     : has_population_pyramid
       ? 'pyramid'
-      : has_category_breakdown
-        ? 'breakdown'
-        : 'histogram'
+      : has_rsna_explorer
+        ? 'rsna'
+        : has_categorical_share
+          ? 'categories'
+          : has_category_breakdown
+            ? 'breakdown'
+            : 'histogram'
 
-    ;[active_tab, set_active_tab] = useState<'cities' | 'pyramid' | 'breakdown' | 'histogram' | 'stats'>(initial_tab)
+    ;[active_tab, set_active_tab] = useState<'cities' | 'pyramid' | 'breakdown' | 'categories' | 'rsna' | 'histogram' | 'stats'>(initial_tab)
     ;[drawer_width, set_drawer_width] = useState<number>(() => {
       let saved = typeof localStorage !== 'undefined' ? localStorage.getItem('dataview_analytics_width') : null
       return saved ? parseInt(saved, 10) : 640
@@ -213,12 +231,16 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
       set_active_tab('cities')
     } else if (has_population_pyramid) {
       set_active_tab('pyramid')
+    } else if (has_rsna_explorer) {
+      set_active_tab('rsna')
+    } else if (has_categorical_share) {
+      set_active_tab('categories')
     } else if (has_category_breakdown) {
       set_active_tab('breakdown')
-    } else if (active_tab === 'pyramid' || active_tab === 'breakdown' || active_tab === 'cities') {
+    } else if (active_tab === 'pyramid' || active_tab === 'breakdown' || active_tab === 'cities' || active_tab === 'categories' || active_tab === 'rsna') {
       set_active_tab('histogram')
     }
-  }, [active_layer?.id, active_layer?.type, cities_mode, has_cities_chart, has_population_pyramid, has_category_breakdown])
+  }, [active_layer?.id, active_layer?.type, cities_mode, has_cities_chart, has_population_pyramid, has_rsna_explorer, has_categorical_share, has_category_breakdown])
 
   //Staggered resize events when opening panel or when raster changes to notify ECharts
   useEffect(() => {
@@ -462,6 +484,36 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
               </button>
             )}
 
+            {/* rSNA Interactive Explorer Tab */}
+            {has_rsna_explorer && (
+              <button
+                type="button"
+                onClick={() => set_active_tab('rsna')}
+                className={`px-2 py-0.5 text-[var(--body-font-size)] rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'rsna'
+                  ? 'bg-background text-foreground shadow-sm font-bold'
+                  : 'text-muted-foreground hover:text-foreground font-light'
+                  }`}
+              >
+                <Icon name="account_balance" className="text-white text-xs" />
+                {t.rsna?.title || 'rSNA Accounts'}
+              </button>
+            )}
+
+            {/* Categorical Area Share Tab */}
+            {has_categorical_share && (
+              <button
+                type="button"
+                onClick={() => set_active_tab('categories')}
+                className={`px-2 py-0.5 text-[var(--body-font-size)] rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'categories'
+                  ? 'bg-background text-foreground shadow-sm font-bold'
+                  : 'text-muted-foreground hover:text-foreground font-light'
+                  }`}
+              >
+                <Icon name="category" className="text-white text-xs" />
+                {t.hollinger?.categoryCount ? 'Categories' : 'Categories'}
+              </button>
+            )}
+
             {/* Sector Breakdown Tab for raster.category_profession */}
             {has_category_breakdown && (
               <button
@@ -541,6 +593,12 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
               dataset={stadester_dataset}
               onSelectCity={on_select_city}
             />
+          ) : active_tab === 'rsna' && rsna_config ? (
+            <RsnaExplorerPanel
+              key={`rsna-${rsna_config.bucket}-${rsna_config.indicator}`}
+              config={rsna_config}
+              currentYear={current_year}
+            />
           ) : !raster ? (
             <div className="h-full flex flex-col items-center justify-center text-center text-muted-foreground text-[var(--body-font-size)] space-y-1 px-4">
               <Icon name="upload_file" className="text-white/60 mb-1" />
@@ -581,6 +639,20 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
                       usePlaceholder={use_placeholder_pyramid}
                       onTogglePlaceholder={set_use_placeholder_pyramid}
                       syntheticByDefault={active_layer?.synthetic_by_default}
+                    />
+                  )}
+
+                  {active_tab === 'categories' && (
+                    <CategoricalShareChart
+                      key={`categories-${derived_key}`}
+                      activeLayerCategories={active_layer?.legend?.categories}
+                      countryStats={effective_country_stats}
+                      currentYear={current_year}
+                      isLandSurface={active_layer?.legend?.type === 'land_surface_triphase'}
+                      isolatedCategoryId={isolated_category_id}
+                      legendTitle={active_layer?.name}
+                      onToggleIsolateCategory={on_isolate_category}
+                      raster={raster}
                     />
                   )}
 

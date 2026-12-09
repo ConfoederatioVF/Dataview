@@ -68,7 +68,7 @@ export let SPIKE_RESOLUTION_OPTIONS = [
   { label: "30'", title: "Medium granularity (30-arcminute / 0.5 degree)", value: 30 },
   { label: "15'", title: "Fine granularity (15-arcminute / 0.25 degree)", value: 15 },
   { label: "10'", title: "Very fine granularity (10-arcminute)", value: 10 },
-  { label: "5'", title: "Maximum granularity (5-arcminute) — Warning: can be laggy", value: 5 },
+  { label: "5'", title: "Maximum granularity (5-arcminute) - Warning: can be laggy", value: 5 },
 ];
 
 /**

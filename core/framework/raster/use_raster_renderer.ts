@@ -5,12 +5,18 @@ import {
   ProjectionType,
   ScaleType,
 } from '@framework/geopng/types'
-import { renderRasterToCanvas } from '@framework/geopng/palettes'
+import {
+  renderCategoricalRasterToCanvas,
+  renderLandSurfaceToCanvas,
+  renderRasterToCanvas,
+} from '@framework/geopng/palettes'
 import { CountryFeature } from '@framework/geopng/polygon_binning'
 import { getPixelOffset } from '@config'
+import type { ParsedDataLayer } from '@server/layer_parser'
 
 export interface UseRasterRendererParams {
   activeCountries: CountryFeature[]
+  activeLayer?: ParsedDataLayer | null
   activeLayerId?: string | null
   activeRaster: DecodedRaster | null
   breaks?: number[]
@@ -19,6 +25,7 @@ export interface UseRasterRendererParams {
   countriesMode: boolean
   countryStats?: { max: number; min: number; validCount: number } | null
   invertPalette: boolean
+  isolatedCategoryId?: number | null
   logSigma: number
   maxVal: number
   midpoint?: number
@@ -43,6 +50,7 @@ export interface UseRasterRendererResult {
 export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRasterRendererResult {
   //Convert from parameters
   let active_countries = arg0_params.activeCountries
+  let active_layer = arg0_params.activeLayer
   let active_layer_id = arg0_params.activeLayerId
   let active_raster = arg0_params.activeRaster
   let breaks = arg0_params.breaks
@@ -51,6 +59,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
   let countries_mode = arg0_params.countriesMode
   let country_stats = arg0_params.countryStats
   let invert_palette = arg0_params.invertPalette
+  let isolated_category_id = arg0_params.isolatedCategoryId
   let log_sigma = arg0_params.logSigma
   let max_val = arg0_params.maxVal
   let midpoint = arg0_params.midpoint
@@ -116,24 +125,44 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     }
 
     //Allocate a fresh canvas instance per render so Deck.gl never sees a reused reference across same-frame updates
-    let render_res = renderRasterToCanvas(
-      r.data,
-      r.width,
-      r.height,
-      {
-        activeCountries: is_country_isolated ? effective_active_countries : null,
-        breaks,
-        clipMax: clip_max,
-        invertPalette: invert_palette,
-        logSigma: log_sigma,
-        maxVal: effective_max,
-        midpoint,
-        minVal: effective_min,
-        palette: color_palette,
-        projection,
-        scaleType: scale_type,
-      }
-    )
+    let legend_type = active_layer?.legend?.type
+    let render_res: { bounds: [number, number, number, number]; canvas: HTMLCanvasElement }
+
+    if (legend_type === 'categorical' && active_layer?.legend?.categories) {
+      render_res = renderCategoricalRasterToCanvas(
+        r.data,
+        r.width,
+        r.height,
+        active_layer.legend.categories,
+        isolated_category_id
+      )
+    } else if (legend_type === 'land_surface_triphase') {
+      render_res = renderLandSurfaceToCanvas(
+        r.data,
+        r.width,
+        r.height,
+        isolated_category_id
+      )
+    } else {
+      render_res = renderRasterToCanvas(
+        r.data,
+        r.width,
+        r.height,
+        {
+          activeCountries: is_country_isolated ? effective_active_countries : null,
+          breaks,
+          clipMax: clip_max,
+          invertPalette: invert_palette,
+          logSigma: log_sigma,
+          maxVal: effective_max,
+          midpoint,
+          minVal: effective_min,
+          palette: color_palette,
+          projection,
+          scaleType: scale_type,
+        }
+      )
+    }
     canvas = render_res.canvas
 
     pixel_height = 180/r.height
@@ -158,6 +187,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
 
     return { rasterBounds: final_bounds, renderedCanvas: canvas }
   }, [
+    active_layer,
     active_layer_id,
     active_raster,
     breaks,
@@ -167,6 +197,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     effective_active_countries,
     effective_country_stats,
     invert_palette,
+    isolated_category_id,
     log_sigma,
     max_val,
     midpoint,

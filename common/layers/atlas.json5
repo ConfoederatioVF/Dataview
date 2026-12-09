@@ -1,104 +1,222 @@
 {
-    name: "Atlas (Historical Borders)",
-    open: false,
-    category_type: "discrete",
-    cache_dir: "${l_atlas}/cache",
-    detailed_dir: "${l_atlas}/detailed",
-    "dejure_borders": {
-        dejure: true,
-        name: "Borders (de jure)",
-        //Hides the polity description section in country infoboxes.
-        hide_description: true,
-        //Keyframe [2] property keys shown in country infoboxes, in display order. Labels accept a string or a localised object.
-        property_fields: {
-            seshat_id: { "en-GB": "Seshat ID", fr: "ID Seshat", de: "Seshat-ID" },
-            cow_code: { "en-GB": "CoW ID", fr: "ID CoW", de: "CoW-ID" },
-            gwcode: { "en-GB": "C-Shapes ID", fr: "ID C-Shapes", de: "C-Shapes-ID" },
-        },
-        display_options: {
-            stroke_colour: "#ffffff",
-            stroke_width: 0.75,
-            stroke_width_range: [
-                0,
-                5.0
-            ],
-            fill_opacity: 0.25,
-            fill_opacity_range: [
-                0.0,
-                1.0
-            ],
-        },
-        description: [
-            "### Academic Borders",
-            "Joint database between [Seshat](https://seshat-db.com/), [Correlates of War](https://correlatesofwar.org/data-sets/), and [C-Shapes 2.0](https://icr.ethz.ch/data/cshapes/). Used for statistical purposes.",
-            "<details>",
-            "<summary>Methodology</summary>",
-            "",
-            "Atlas 0.7b (de jure) is isomorphic to [Cliopatria](https://doi.org/10.1038/s41597-025-04516-9) (which Seshat uses for its historical borders) prior to 1815AD, but differs in containing border adjustments to align better with historical reality.",
-            "",
-            "From 1815AD-1886AD, we take borders from [Correlates of War](https://correlatesofwar.org/data-sets/cow-country-codes-2/), and use [C-Shapes 2.0](https://doi.org/10.1177/00220027211013563) afterwards. For consistency purposes, their original names have been preserved.",
-            "",
-            "Whilst these are known to contain encoding and historical errors, they allow for the qualitative encoding of academic data on institutions or polity status.",
-            "</details>"
-        ],
-        filepaths: [
-            {
-                path: "${l_atlas}/atlas_dejure.naissance",
-                type: "vector.naissance",
-                domain: [
-                    -3500,
-                    2026
-                ]
-            }
-        ]
+  name: "Atlas (Historical Borders)",
+  open: false,
+  category_type: "discrete",
+  cache_dir: "${l_atlas}/cache",
+  detailed_dir: "${l_atlas}/detailed",
+
+  "adm1_borders": {
+    name: "Subadmin (ADM1)",
+    adm_level: 1,
+    is_subadmin: true,
+    hide_description: true,
+    line_style: "solid",
+    property_fields: {
+      endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
+      adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
+      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" },
+      source: { "en-GB": "Sources", fr: "Sources", de: "Quellen" },
     },
-    "defacto_borders": {
-        name: "Borders (de facto)",
-        //Keyframe [2] property keys shown in country infoboxes, in display order. Labels accept a string or a localised object.
-        property_fields: {
-            control_type: { "en-GB": "Status", fr: "Statut", de: "Status" },
-            parent: { "en-GB": "Overlord", fr: "Suzerain", de: "Oberherr" },
-            label: { "en-GB": "Group", fr: "Groupe", de: "Gruppe" },
-            link: { "en-GB": "Source", fr: "Source", de: "Quelle" },
-        },
-        display_options: {
-            stroke_colour: "#ffffff",
-            stroke_width: 0.75,
-            stroke_width_range: [
-                0,
-                5.0
-            ],
-            fill_opacity: 0.25,
-            fill_opacity_range: [
-                0.0,
-                1.0
-            ],
-        },
-        description: [
-            "### De Facto Borders",
-            "De facto territorial frontiers from 3500BC to 2026AD, as best we can.",
-            "<details>",
-            "<summary>Data Caveats</summary>",
-            "Regions outside of Europe, India, and Africa tend to be overly simplified (i.e. Warlord Era, Native American polities). We intend on improving these weakpoints via manual curation and adding diplomatic relations prior to a full release. Note that vassals, colonies, military occupations, parents, and state structures are already encoded.",
-            "",
-            "Some of the start/end dates for polities are also incorrect, and we are working on this.",
-            "</details>",
-            "<details>",
-            "<summary>Methodology</summary>",
-            "Largely based on presence modelling (convex hull) over a borderpool. This means there is a lot of work in terms of manually refining and iterating over the current data at hand, as many borders during conflict periods are poor interpolations which require fixing.",
-            "",
-            "A presence model is effectively a scrape of natural language text and web maps that is used to encode the presence of a state or entity at a set of given points (typically settlements), and often via LLMs. Territorial control is then inferred over a borderpool.",
-            "</details>"
-        ],
-        filepaths: [
-            {
-                path: "${l_atlas}/atlas_defacto.naissance",
-                type: "vector.naissance",
-                domain: [
-                    -3500,
-                    2026
-                ]
-            }
-        ]
-    }
+    display_options: {
+      stroke_colour: "#ffffff",
+      stroke_width: 1.5,
+      stroke_width_range: [0, 5.0],
+      fill_opacity: 0.15,
+      fill_opacity_range: [0.0, 1.0],
+    },
+    description: [
+      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+    ],
+    filepaths: [
+      {
+        path: "${atlas_adm1}",
+        type: "vector.naissance",
+        domain: [-3500, 2026],
+      }
+    ]
+  },
+
+  "adm2_borders": {
+    name: "Subadmin (ADM2)",
+    adm_level: 2,
+    is_subadmin: true,
+    hide_description: true,
+    line_style: "dashed",
+    dash_array: [6, 4],
+    property_fields: {
+      endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
+      adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
+      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" },
+      source: { "en-GB": "Sources", fr: "Sources", de: "Quellen" },
+    },
+    display_options: {
+      stroke_colour: "#f8fafc",
+      stroke_width: 1.0,
+      stroke_width_range: [0, 5.0],
+      fill_opacity: 0.1,
+      fill_opacity_range: [0.0, 1.0],
+    },
+    description: [
+      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+    ],
+    filepaths: [
+      {
+        path: "${atlas_adm2}",
+        type: "vector.naissance",
+        domain: [-3500, 2026],
+      }
+    ]
+  },
+
+  "adm3_borders": {
+    name: "Subadmin (ADM3)",
+    adm_level: 3,
+    is_subadmin: true,
+    requires_spatial_join: true,
+    hide_description: true,
+    line_style: "dotted",
+    dash_array: [2, 3],
+    property_fields: {
+      endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
+      adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
+      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" },
+      source: { "en-GB": "Sources", fr: "Sources", de: "Quellen" },
+    },
+    display_options: {
+      stroke_colour: "#e2e8f0",
+      stroke_width: 0.75,
+      stroke_width_range: [0, 4.0],
+      fill_opacity: 0.08,
+      fill_opacity_range: [0.0, 1.0],
+    },
+    description: [
+      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+    ],
+    filepaths: [
+      { path: "${atlas_adm3_dir}/atlas_adm3_austral.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_castle.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_centaur.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_handbook.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_indus.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_jade.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_jaguar.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_magnetic.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_mandala.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_nicethi.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_polaris.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_preta.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_quipu.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_saray.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+    ]
+  },
+
+  "adm_unified_borders": {
+    name: "Subadmin (Unified ADM1–ADM3)",
+    type: "vector.naissance.unified",
+    is_subadmin: true,
+    hide_description: true,
+    composite_datasets: ["adm1_borders", "adm2_borders", "adm3_borders"],
+    default_unified_tiers: {
+      adm1: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.5 },
+      adm2: { visible: true, min_zoom: 3.5, line_style: "dashed", dash_array: [6, 4], stroke_width: 1.0 },
+      adm3: { visible: true, min_zoom: 6.0, line_style: "dotted", dash_array: [2, 3], stroke_width: 0.75 },
+    },
+    property_fields: {
+      endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
+      adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
+      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" },
+      source: { "en-GB": "Sources", fr: "Sources", de: "Quellen" },
+    },
+    display_options: {
+      stroke_colour: "#ffffff",
+      stroke_width: 1.5,
+      stroke_width_range: [0, 5.0],
+      fill_opacity: 0.1,
+      fill_opacity_range: [0.0, 1.0],
+    },
+    description: [
+      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+    ],
+    filepaths: [
+      { path: "${atlas_adm1}", type: "vector.naissance.unified", domain: [-3500, 2026] }
+    ]
+  },
+
+  "defacto_borders": {
+    name: "Borders (de facto)",
+    property_fields: {
+      control_type: { "en-GB": "Status", fr: "Statut", de: "Status" },
+      parent: { "en-GB": "Overlord", fr: "Suzerain", de: "Oberherr" },
+      label: { "en-GB": "Group", fr: "Groupe", de: "Gruppe" },
+      link: { "en-GB": "Source", fr: "Source", de: "Quelle" },
+    },
+    display_options: {
+      stroke_colour: "#ffffff",
+      stroke_width: 0.75,
+      stroke_width_range: [0, 5.0],
+      fill_opacity: 0.25,
+      fill_opacity_range: [0.0, 1.0],
+    },
+    description: [
+      "### De Facto Borders",
+      "De facto territorial frontiers from 3500BC to 2026AD, as best we can.",
+      "<details>",
+      "<summary>Data Caveats</summary>",
+      "Regions outside of Europe, India, and Africa tend to be overly simplified (i.e. Warlord Era, Native American polities). We intend on improving these weakpoints via manual curation and adding diplomatic relations prior to a full release. Note that vassals, colonies, military occupations, parents, and state structures are already encoded.",
+      "",
+      "Some of the start/end dates for polities are also incorrect, and we are working on this.",
+      "</details>",
+      "<details>",
+      "<summary>Methodology</summary>",
+      "Largely based on presence modelling (convex hull) over a borderpool. This means there is a lot of work in terms of manually refining and iterating over the current data at hand, as many borders during conflict periods are poor interpolations which require fixing.",
+      "",
+      "A presence model is effectively a scrape of natural language text and web maps that is used to encode the presence of a state or entity at a set of given points (typically settlements), and often via LLMs. Territorial control is then inferred over a borderpool.",
+      "</details>"
+    ],
+    filepaths: [
+      {
+        path: "${l_atlas}/atlas_defacto.naissance",
+        type: "vector.naissance",
+        domain: [-3500, 2026],
+      }
+    ]
+  },
+
+  "dejure_borders": {
+    dejure: true,
+    name: "Borders (de jure)",
+    hide_description: true,
+    property_fields: {
+      seshat_id: { "en-GB": "Seshat ID", fr: "ID Seshat", de: "Seshat-ID" },
+      cow_code: { "en-GB": "CoW ID", fr: "ID CoW", de: "CoW-ID" },
+      gwcode: { "en-GB": "C-Shapes ID", fr: "ID C-Shapes", de: "C-Shapes-ID" },
+    },
+    display_options: {
+      stroke_colour: "#ffffff",
+      stroke_width: 0.75,
+      stroke_width_range: [0, 5.0],
+      fill_opacity: 0.25,
+      fill_opacity_range: [0.0, 1.0],
+    },
+    description: [
+      "### Academic Borders",
+      "Joint database between [Seshat](https://seshat-db.com/), [Correlates of War](https://correlatesofwar.org/data-sets/), and [C-Shapes 2.0](https://icr.ethz.ch/data/cshapes/). Used for statistical purposes.",
+      "<details>",
+      "<summary>Methodology</summary>",
+      "",
+      "Atlas 0.7b (de jure) is isomorphic to [Cliopatria](https://doi.org/10.1038/s41597-025-04516-9) (which Seshat uses for its historical borders) prior to 1815AD, but differs in containing border adjustments to align better with historical reality.",
+      "",
+      "From 1815AD-1886AD, we take borders from [Correlates of War](https://correlatesofwar.org/data-sets/cow-country-codes-2/), and use [C-Shapes 2.0](https://doi.org/10.1177/00220027211013563) afterwards. For consistency purposes, their original names have been preserved.",
+      "",
+      "Whilst these are known to contain encoding and historical errors, they allow for the qualitative encoding of academic data on institutions or polity status.",
+      "</details>"
+    ],
+    filepaths: [
+      {
+        path: "${l_atlas}/atlas_dejure.naissance",
+        type: "vector.naissance",
+        domain: [-3500, 2026],
+      }
+    ]
+  }
 }

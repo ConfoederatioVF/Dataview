@@ -1,6 +1,7 @@
 import React from 'react'
 import {
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
+  DEFAULT_UNIFIED_TIERS,
   HistoricalBordersConfig,
   HistoricalBordersDisplayOptions,
   resolveHistoricalBordersAppearance,
@@ -171,6 +172,96 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
           }
         />
       </div>
+
+      {/* Unified ADM1-ADM3 Tiers & Zoom Gates */}
+      {config.dataset === 'adm_unified_borders' && (() => {
+        let tiers = config.unifiedTiers || DEFAULT_UNIFIED_TIERS
+        let tier_rows: {
+          borderCls: string
+          key: 'adm1' | 'adm2' | 'adm3'
+          label: string
+          minZKey: 'adm1MinZoom' | 'adm2MinZoom' | 'adm3MinZoom'
+          visKey: 'adm1Visible' | 'adm2Visible' | 'adm3Visible'
+        }[] = [
+          {
+            borderCls: 'border-solid',
+            key: 'adm1',
+            label: `${t.subadmin?.adm1 || 'ADM1'} (${t.subadmin?.solid || 'Solid'})`,
+            minZKey: 'adm1MinZoom',
+            visKey: 'adm1Visible',
+          },
+          {
+            borderCls: 'border-dashed',
+            key: 'adm2',
+            label: `${t.subadmin?.adm2 || 'ADM2'} (${t.subadmin?.dashed || 'Dashed'})`,
+            minZKey: 'adm2MinZoom',
+            visKey: 'adm2Visible',
+          },
+          {
+            borderCls: 'border-dotted',
+            key: 'adm3',
+            label: `${t.subadmin?.adm3 || 'ADM3'} (${t.subadmin?.dotted || 'Dotted'})`,
+            minZKey: 'adm3MinZoom',
+            visKey: 'adm3Visible',
+          },
+        ]
+        return (
+          <div className="pt-2 border-t border-border/50 space-y-2">
+            <span className="text-[11px] font-semibold text-foreground block">
+              {t.subadmin?.unifiedView || 'Unified Tiers & Zoom Gates'}
+            </span>
+            {tier_rows.map((arg0_row) => {
+              let is_vis = tiers[arg0_row.visKey] !== false
+              let min_z = tiers[arg0_row.minZKey] ?? 0
+              return (
+                <div key={arg0_row.key} className="space-y-1 p-1.5 border border-border/40 bg-muted/15">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        on_change_config((arg0_prev) => {
+                          let base_tiers = arg0_prev.unifiedTiers || DEFAULT_UNIFIED_TIERS
+                          return {
+                            ...arg0_prev,
+                            unifiedTiers: {
+                              ...base_tiers,
+                              [arg0_row.visKey]: !is_vis,
+                            },
+                          }
+                        })
+                      }}
+                      className="flex items-center gap-1.5 cursor-pointer text-[11px]"
+                    >
+                      <Icon name={is_vis ? 'check_box' : 'check_box_outline_blank'} className="text-xs text-primary" />
+                      <span className={`w-5 border-b-2 ${arg0_row.borderCls} border-foreground inline-block`} />
+                      <span className={is_vis ? 'text-foreground font-medium' : 'text-muted-foreground'}>{arg0_row.label}</span>
+                    </button>
+                    <span className="font-mono text-[10px] text-muted-foreground">z &ge; {min_z.toFixed(1).replace('.', ',')}</span>
+                  </div>
+                  <Slider
+                    value={[min_z]}
+                    min={0}
+                    max={10}
+                    step={0.5}
+                    onValueChange={([arg0_z]) => {
+                      on_change_config((arg0_prev) => {
+                        let base_tiers = arg0_prev.unifiedTiers || DEFAULT_UNIFIED_TIERS
+                        return {
+                          ...arg0_prev,
+                          unifiedTiers: {
+                            ...base_tiers,
+                            [arg0_row.minZKey]: arg0_z,
+                          },
+                        }
+                      })
+                    }}
+                  />
+                </div>
+              )
+            })}
+          </div>
+        )
+      })()}
     </div>
   )
 }

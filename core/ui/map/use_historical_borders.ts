@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import type { HistoricalBorderFeature, HistoricalBordersResponse } from '@server/AtlasBordersService'
 import { onBordersUpdate } from '@framework/config/config_hot_reload'
-import { normaliseBorderDatasetId } from '@framework/geopng/types'
+import { normaliseBorderDatasetId, type UnifiedBorderTierConfig } from '@framework/geopng/types'
 import { UfDate, type UfDateObject } from '@framework/utils/uf_date'
 
 export interface HistoricalBordersHookResult {
@@ -44,22 +44,45 @@ export let clearClientBordersCache = function (): void {
  *
  * @returns {Promise<HistoricalBordersResponse>}
  */
+export let isSubadminBorderDataset = function (arg0_dataset?: string): boolean {
+  let d = String(arg0_dataset || '').toLowerCase()
+  return (
+    d === 'adm1_borders' ||
+    d === 'adm2_borders' ||
+    d === 'adm3_borders' ||
+    d === 'adm_unified_borders'
+  )
+}
+
 export let fetchHistoricalBordersAsync = async function (
   arg0_dataset: string,
   arg1_year: number,
   arg2_month: number = 1,
   arg3_day: number = 1,
-  arg4_signal?: AbortSignal
+  arg4_signal?: AbortSignal,
+  arg5_subadmin_opts?: {
+    bbox?: [number, number, number, number]
+    minZoomAdm1?: number
+    minZoomAdm2?: number
+    minZoomAdm3?: number
+    zoom?: number
+  }
 ): Promise<HistoricalBordersResponse> {
   //Convert from parameters
   let dataset = normaliseBorderDatasetId(arg0_dataset, 'dejure_borders')
   let day = arg3_day
   let month = arg2_month
   let signal = arg4_signal
+  let sub_opts = arg5_subadmin_opts || {}
   let year = arg1_year
 
   //Declare local instance variables
-  let cache_key = `${dataset}:${year}-${month}-${day}`
+  let bbox_key = sub_opts.bbox ? sub_opts.bbox.join(',') : ''
+  let zoom_key = sub_opts.zoom !== undefined ? `z${sub_opts.zoom}` : ''
+  let tiers_key = `${sub_opts.minZoomAdm1 ?? ''}_${sub_opts.minZoomAdm2 ?? ''}_${sub_opts.minZoomAdm3 ?? ''}`
+  let cache_key = isSubadminBorderDataset(dataset)
+    ? `${dataset}:${year}-${month}-${day}:${zoom_key}:${bbox_key}:${tiers_key}`
+    : `${dataset}:${year}-${month}-${day}`
   let data: HistoricalBordersResponse
   let max_cache_size: number
   let oldest_k: string | undefined
@@ -69,13 +92,25 @@ export let fetchHistoricalBordersAsync = async function (
   //Guard clauses
   if (client_borders_cache.has(cache_key)) {
     let cached = client_borders_cache.get(cache_key)!
-    if (cached.features && (cached.features.length > 0 || year < -3000))
+    if (cached.features && (cached.features.length > 0 || year < -3000 || isSubadminBorderDataset(dataset)))
       return cached
     client_borders_cache.delete(cache_key)
   }
 
   //Function body
   url = `/api/atlas/borders.json?year=${year}&dataset=${dataset}&day=${day}&month=${month}`
+  if (isSubadminBorderDataset(dataset)) {
+    if (sub_opts.zoom !== undefined)
+      url += `&zoom=${sub_opts.zoom}`
+    if (sub_opts.bbox)
+      url += `&bbox=${sub_opts.bbox.join(',')}`
+    if (sub_opts.minZoomAdm1 !== undefined)
+      url += `&min_zoom_adm1=${sub_opts.minZoomAdm1}`
+    if (sub_opts.minZoomAdm2 !== undefined)
+      url += `&min_zoom_adm2=${sub_opts.minZoomAdm2}`
+    if (sub_opts.minZoomAdm3 !== undefined)
+      url += `&min_zoom_adm3=${sub_opts.minZoomAdm3}`
+  }
   res = await fetch(url, { signal })
   if (!res.ok)
     throw new Error(`HTTP error ${res.status}`)
@@ -136,7 +171,13 @@ export let useHistoricalBorders = function (
   arg1_timeline_year: number = 1950,
   arg2_enabled: boolean = false,
   arg3_dataset?: string,
-  arg4_options?: { isPlaying?: boolean; snapToKeyframes?: boolean } | boolean
+  arg4_options?: {
+    bbox?: [number, number, number, number]
+    isPlaying?: boolean
+    snapToKeyframes?: boolean
+    unifiedTiers?: UnifiedBorderTierConfig
+    zoom?: number
+  } | boolean
 ): HistoricalBordersHookResult {
   //Convert from parameters
   let active_layer_id = arg0_active_layer_id
@@ -174,12 +215,17 @@ export let useHistoricalBorders = function (
   let is_loading: boolean
   let is_playing = Boolean(options.isPlaying)
   let latest_target_ref = useRef<{
+    bbox?: [number, number, number, number]
     cache_key: string
     dataset: string
     day: number
     is_playing: boolean
+    minZoomAdm1?: number
+    minZoomAdm2?: number
+    minZoomAdm3?: number
     month: number
     year: number
+    zoom?: number
   }>({
     cache_key: '',
     dataset,
@@ -231,12 +277,28 @@ export let useHistoricalBorders = function (
     active_layer_id === 'simplified_borders' ||
     Boolean(active_layer_id && active_layer_id.includes('border'))
 
+  let is_subadmin = isSubadminBorderDataset(dataset)
+  let quant_zoom = (is_subadmin && options.zoom !== undefined) ? (Math.round(options.zoom * 2) / 2) : undefined
+  let quant_bbox: [number, number, number, number] | undefined = (is_subadmin && options.bbox)
+    ? [
+      Math.max(-180, Math.floor(options.bbox[0]) - 1),
+      Math.max(-90, Math.floor(options.bbox[1]) - 1),
+      Math.min(180, Math.ceil(options.bbox[2]) + 1),
+      Math.min(90, Math.ceil(options.bbox[3]) + 1),
+    ]
+    : undefined
+  let min_z1 = options.unifiedTiers ? (options.unifiedTiers.adm1Visible === false ? 999 : options.unifiedTiers.adm1MinZoom) : undefined
+  let min_z2 = options.unifiedTiers ? (options.unifiedTiers.adm2Visible === false ? 999 : options.unifiedTiers.adm2MinZoom) : undefined
+  let min_z3 = options.unifiedTiers ? (options.unifiedTiers.adm3Visible === false ? 999 : options.unifiedTiers.adm3MinZoom) : undefined
+
   date_obj = UfDate.fromFractionalYear(timeline_year)
   effective_year = date_obj.year
-  effective_month = (effective_year < 1886) ? 1 : date_obj.month
-  effective_day = (effective_year < 1886) ? 1 : date_obj.day
+  effective_month = is_subadmin ? date_obj.month : ((effective_year < 1886) ? 1 : date_obj.month)
+  effective_day = is_subadmin ? date_obj.day : ((effective_year < 1886) ? 1 : date_obj.day)
 
-  cache_key = `${dataset}:${effective_year}-${effective_month}-${effective_day}`
+  cache_key = is_subadmin
+    ? `${dataset}:${effective_year}-${effective_month}-${effective_day}:z${quant_zoom ?? 'none'}:${quant_bbox ? quant_bbox.join(',') : ''}:${min_z1 ?? ''}_${min_z2 ?? ''}_${min_z3 ?? ''}`
+    : `${dataset}:${effective_year}-${effective_month}-${effective_day}`
 
   pump_queue = useCallback(function () {
     let target = latest_target_ref.current
@@ -295,7 +357,20 @@ export let useHistoricalBorders = function (
     let target_key = target.cache_key
     in_flight_target_key_ref.current = target_key
 
-    fetchHistoricalBordersAsync(current_target.dataset, current_target.year, current_target.month, current_target.day, controller.signal)
+    fetchHistoricalBordersAsync(
+      current_target.dataset,
+      current_target.year,
+      current_target.month,
+      current_target.day,
+      controller.signal,
+      {
+        bbox: current_target.bbox,
+        minZoomAdm1: current_target.minZoomAdm1,
+        minZoomAdm2: current_target.minZoomAdm2,
+        minZoomAdm3: current_target.minZoomAdm3,
+        zoom: current_target.zoom,
+      }
+    )
       .then((arg0_data) => {
         active_fetch_ref.current = false
         active_controller_ref.current = null
@@ -355,12 +430,17 @@ export let useHistoricalBorders = function (
     was_playing_ref.current = is_playing
 
     latest_target_ref.current = {
+      bbox: quant_bbox,
       cache_key,
       dataset,
       day: effective_day,
       is_playing,
+      minZoomAdm1: min_z1,
+      minZoomAdm2: min_z2,
+      minZoomAdm3: min_z3,
       month: effective_month,
       year: effective_year,
+      zoom: quant_zoom,
     }
 
     //1. Instant client-side cache hit
@@ -383,12 +463,12 @@ export let useHistoricalBorders = function (
       return
     }
 
-    //4. If paused and scrubbing, debounce by 40ms to coalesce slider drag events
+    //4. If paused and scrubbing/panning subadmin, debounce (150ms for subadmin, 40ms sovereign)
     if (debounce_timer_ref.current)
       clearTimeout(debounce_timer_ref.current)
     debounce_timer_ref.current = setTimeout(() => {
       pump_queue()
-    }, 40)
+    }, is_subadmin ? 150 : 40)
 
     return () => {
       if (debounce_timer_ref.current)

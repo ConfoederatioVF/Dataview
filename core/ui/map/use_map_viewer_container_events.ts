@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { clearStuckControllerState } from './smooth_controllers'
 
 export interface UseMapViewerContainerEventsOptions {
@@ -9,7 +9,9 @@ export interface UseMapViewerContainerEventsOptions {
   hovered_city_pos: { x: number; y: number } | null
   is_drawing: boolean
   is_interacting_ref: React.MutableRefObject<boolean>
+  is_rsna_active?: boolean
   on_hover_country?: (arg0_c: any) => void
+  on_select_rsna_territory?: (arg0_feat: any, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
   pending_pointer_pos_ref: React.MutableRefObject<{ x: number; y: number } | null>
   pending_touch_pos_ref: React.MutableRefObject<{ x: number; y: number } | null>
   sample_pointer_at: (arg0_x: number, arg1_y: number) => void
@@ -38,7 +40,10 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
   let hovered_city_pos = arg0_options.hovered_city_pos
   let is_drawing = arg0_options.is_drawing
   let is_interacting_ref = arg0_options.is_interacting_ref
+  let is_rsna_active = Boolean(arg0_options.is_rsna_active)
   let on_hover_country = arg0_options.on_hover_country
+  let on_select_rsna_territory = arg0_options.on_select_rsna_territory
+  let pointer_down_pos_ref = useRef<{ x: number; y: number } | null>(null)
   let pending_pointer_pos_ref = arg0_options.pending_pointer_pos_ref
   let pending_touch_pos_ref = arg0_options.pending_touch_pos_ref
   let sample_pointer_at = arg0_options.sample_pointer_at
@@ -165,6 +170,20 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
     })
   }, [drawing_system, hover_raf_ref, hovered_city_pos, is_drawing, is_interacting_ref, pending_pointer_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data, show_tooltips])
 
+  let on_pointer_down = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
+    let e = arg0_e
+    if (e.button !== 0 || is_drawing)
+      return
+    let target_el = e.target as HTMLElement | null
+    let is_over_map = target_el ? Boolean(target_el.closest('#deckgl-overlay') || target_el.id === 'dataview-map-container') : false
+    if (!is_over_map) {
+      pointer_down_pos_ref.current = null
+      return
+    }
+    let rect = e.currentTarget.getBoundingClientRect()
+    pointer_down_pos_ref.current = { x: e.clientX - rect.left, y: e.clientY - rect.top }
+  }, [is_drawing])
+
   let on_pointer_up = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
     let e = arg0_e
     try {
@@ -178,8 +197,28 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
     let rect = e.currentTarget.getBoundingClientRect()
     let x = e.clientX - rect.left
     let y = e.clientY - rect.top
+    let down_pos = pointer_down_pos_ref.current
+    pointer_down_pos_ref.current = null
     drawing_system.handlePointerUp(e, x, y)
-  }, [drawing_system, is_interacting_ref])
+
+    if (!is_drawing && is_rsna_active && on_select_rsna_territory && e.button === 0 && down_pos && Math.hypot(x - down_pos.x, y - down_pos.y) < 5) {
+      let target_el = e.target as HTMLElement | null
+      let is_over_map = target_el ? Boolean(target_el.closest('#deckgl-overlay') || target_el.id === 'dataview-map-container') : false
+      let deck_inst = deck_ref?.current?.deck || deck_ref?.current
+      if (is_over_map && deck_inst && typeof deck_inst.pickMultipleObjects === 'function') {
+        let hits: any[] = deck_inst.pickMultipleObjects({ x, y, radius: 5 }) || []
+        let first_hit = hits[0]
+        if (first_hit && first_hit.layer?.id?.includes('stadester-cities'))
+          return
+        let rsna_hit = hits.find((arg0_h) => arg0_h?.layer?.id?.startsWith('rsna-') && arg0_h.object)
+        if (rsna_hit) {
+          let feat = rsna_hit.object.raw_feature || rsna_hit.object
+          let coord: [number, number] | null = rsna_hit.coordinate ? [rsna_hit.coordinate[0], rsna_hit.coordinate[1]] : null
+          on_select_rsna_territory(feat, coord, { x, y })
+        }
+      }
+    }
+  }, [deck_ref, drawing_system, is_drawing, is_interacting_ref, is_rsna_active, on_select_rsna_territory])
 
   let on_touch_cancel = useCallback((arg0_e: React.TouchEvent<HTMLDivElement>) => {
     let e = arg0_e
@@ -278,6 +317,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
   //Return statement
   return {
     on_pointer_cancel,
+    on_pointer_down,
     on_pointer_leave,
     on_pointer_move,
     on_pointer_up,

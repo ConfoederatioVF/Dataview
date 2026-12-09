@@ -296,17 +296,32 @@ export function decodeRawGeoPngBuffer (
     let output_u32 = new Uint32Array(output.buffer)
     let src_u32 = new Uint32Array(pixel_bytes.buffer, pixel_bytes.byteOffset, total_cells)
 
-    if (format === 'float32') {
+    if (format === 'float32' || format === 'float32_preserve_zero') {
+      let preserve_zero = format === 'float32_preserve_zero'
       for (let i = 0; i < total_cells; i++) {
         let raw = src_u32[i]
         if (raw === 0) {
-          output[i] = Number.NaN
+          if (preserve_zero) {
+            output[i] = 0
+            if (0 < min)
+              min = 0
+            if (0 > max)
+              max = 0
+            valid_count++
+          } else {
+            output[i] = Number.NaN
+          }
           continue
         }
         output_u32[i] = ((raw & 0xff) << 24) | ((raw & 0xff00) << 8) | ((raw >>> 8) & 0xff00) | (raw >>> 24)
         let val = output[i]
 
-        if (!Number.isNaN(val) && val !== 0 && (min_threshold === undefined || val >= min_threshold) && Number.isFinite(val)) {
+        if (
+          !Number.isNaN(val) &&
+          Number.isFinite(val) &&
+          (preserve_zero || val !== 0) &&
+          (min_threshold === undefined || val >= min_threshold)
+        ) {
           if (val < min)
             min = val
           if (val > max)
@@ -316,6 +331,19 @@ export function decodeRawGeoPngBuffer (
         } else {
           output[i] = Number.NaN
         }
+      }
+    } else if (format === 'uint32') {
+      for (let i = 0; i < total_cells; i++) {
+        let raw = src_u32[i]
+        let swapped = ((raw & 0xff) << 24) | ((raw & 0xff00) << 8) | ((raw >>> 8) & 0xff00) | (raw >>> 24)
+        let val = swapped >>> 0
+        output[i] = val
+        if (val < min)
+          min = val
+        if (val > max)
+          max = val
+        sum += val
+        valid_count++
       }
     } else {
       for (let i = 0; i < total_cells; i++) {
@@ -341,22 +369,29 @@ export function decodeRawGeoPngBuffer (
     }
   } else {
     let dv = new DataView(pixel_bytes.buffer, pixel_bytes.byteOffset, pixel_bytes.byteLength)
+    let preserve_zero = format === 'float32_preserve_zero'
 
     for (let i = 0; i < total_cells; i++) {
       let byte_offset = i*channels
       let val: number
 
       if (channels >= 4) {
-        if (format === 'float32') {
+        if (format === 'float32' || format === 'float32_preserve_zero') {
           val = dv.getFloat32(byte_offset, false)
-          if (Number.isNaN(val) || val === 0 || (min_threshold !== undefined && val < min_threshold))
+          if (Number.isNaN(val) || !Number.isFinite(val) || (!preserve_zero && val === 0) || (min_threshold !== undefined && val < min_threshold))
             val = Number.NaN
-        } else {
+        } else if (format === 'uint32') {
           let a = pixel_bytes[byte_offset + 3]
           let b = pixel_bytes[byte_offset + 2]
           let g = pixel_bytes[byte_offset + 1]
           let r = pixel_bytes[byte_offset]
           val = ((r << 24) | (g << 16) | (b << 8) | a) >>> 0
+        } else {
+          let a = pixel_bytes[byte_offset + 3]
+          let b = pixel_bytes[byte_offset + 2]
+          let g = pixel_bytes[byte_offset + 1]
+          let r = pixel_bytes[byte_offset]
+          val = ((r << 24) | (g << 16) | (b << 8) | a) | 0
           if (val === 0)
             val = Number.NaN
         }
@@ -364,22 +399,22 @@ export function decodeRawGeoPngBuffer (
         let b = pixel_bytes[byte_offset + 2]
         let g = pixel_bytes[byte_offset + 1]
         let r = pixel_bytes[byte_offset]
-        if (format === 'float32') {
+        if (format === 'float32' || format === 'float32_preserve_zero') {
           shared_view.setUint8(0, r)
           shared_view.setUint8(1, g)
           shared_view.setUint8(2, b)
           shared_view.setUint8(3, 0)
           val = shared_view.getFloat32(0, false)
-          if (Number.isNaN(val) || val === 0 || (min_threshold !== undefined && val < min_threshold))
+          if (Number.isNaN(val) || !Number.isFinite(val) || (!preserve_zero && val === 0) || (min_threshold !== undefined && val < min_threshold))
             val = Number.NaN
         } else {
           val = ((r << 16) | (g << 8) | b) >>> 0
-          if (val === 0)
+          if (format !== 'uint32' && val === 0)
             val = Number.NaN
         }
       } else {
         val = pixel_bytes[byte_offset]
-        if (val === 0)
+        if (format !== 'uint32' && val === 0)
           val = Number.NaN
       }
 

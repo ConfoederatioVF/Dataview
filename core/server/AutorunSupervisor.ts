@@ -352,7 +352,7 @@ export class AutorunSupervisor {
   printHelp (): void {
     //Declare local instance variables
     let lines_array = [
-      'Confoederatio Dataview — Service Launcher & Persistent Supervisor',
+      'Confoederatio Dataview - Service Launcher & Persistent Supervisor',
       '',
       'Usage:',
       '  autorun.bat [mode] [options]',

@@ -5,6 +5,12 @@ import { normaliseBorderDatasetId } from '../framework/geopng/types.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import { cullAndSimplifyGeometry } from './atlas_geometry_utils.ts'
 import { clearCityResolverCache, findCityCoordsByName, getStateCapitalInfo, type StateCapitalInfo } from './atlas_city_resolver.ts'
+import {
+  clearSubadminCache,
+  getSubadminBordersAtYear,
+  getSubadminEntityDetails,
+  isSubadminDatasetId,
+} from './AtlasSubadminService.ts'
 import { clearAtlasConfigCache, getAtlasDatasetPaths, type AtlasDatasetPaths } from './atlas_config_loader.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import {
@@ -333,7 +339,11 @@ export class AtlasBordersService {
       bbox?: [number, number, number, number]
       dataset?: string
       day?: number
+      minZoomAdm1?: number
+      minZoomAdm2?: number
+      minZoomAdm3?: number
       month?: number
+      zoom?: number
     } | string
   ): HistoricalBordersResponse {
     //Convert from parameters
@@ -343,6 +353,24 @@ export class AtlasBordersService {
     let dataset = normaliseBorderDatasetId(options.dataset, 'dejure_borders')
     let target_day = options.day
     let target_month = options.month
+
+    //Delegate subadmin and unified ADM1-ADM3 datasets to spatial-temporal LOD cache
+    if (isSubadminDatasetId(dataset)) {
+      return getSubadminBordersAtYear(
+        target_year,
+        {
+          bbox,
+          dataset,
+          day: target_day,
+          minZoomAdm1: options.minZoomAdm1,
+          minZoomAdm2: options.minZoomAdm2,
+          minZoomAdm3: options.minZoomAdm3,
+          month: target_month,
+          zoom: options.zoom,
+        },
+        AtlasBordersService.getStateById
+      )
+    }
 
     //Declare local instance variables
     let dataset_paths = AtlasBordersService.getDatasetPaths()
@@ -753,7 +781,11 @@ export class AtlasBordersService {
       bbox?: [number, number, number, number]
       dataset?: string
       day?: number
+      minZoomAdm1?: number
+      minZoomAdm2?: number
+      minZoomAdm3?: number
       month?: number
+      zoom?: number
     }
   ): void {
     //Convert from parameters
@@ -805,6 +837,10 @@ export class AtlasBordersService {
   static getEntityDetails (arg0_id: string): any {
     //Convert from parameters
     let target_id = arg0_id.replace(/^(naissance_|detailed_|defacto_)/, '')
+
+    //Delegate subadmin entity lookup to compiled spatial-temporal cache
+    if (/^adm[123]_/.test(target_id))
+      return getSubadminEntityDetails(target_id, AtlasBordersService.getStateById)
 
     //Declare local instance variables
     let dataset_paths = AtlasBordersService.getDatasetPaths()
@@ -942,6 +978,7 @@ export class AtlasBordersService {
     clearAtlasConfigCache()
     clearCityResolverCache()
     clearNaissanceCache()
+    clearSubadminCache()
     in_memory_meta_lru.clear()
     in_memory_slice_lru.clear()
     last_known_source_mtimes.clear()
@@ -991,6 +1028,7 @@ export class AtlasBordersService {
     cached_active_state_ids.clear()
     clearCityResolverCache()
     clearNaissanceCache(source_path)
+    clearSubadminCache()
 
     for (let i = 0; i < all_cache_clearers.length; i++) {
       try {
@@ -1016,6 +1054,9 @@ export class AtlasBordersService {
     //Convert from parameters
     let dataset = normaliseBorderDatasetId(arg0_dataset, 'dejure_borders')
     let year = arg1_year
+
+    if (isSubadminDatasetId(dataset))
+      return false
 
     //Declare local instance variables
     let cache_key: string

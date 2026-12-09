@@ -1,0 +1,570 @@
+import React, { useEffect, useMemo, useState } from 'react'
+import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
+import { Icon } from '@ui/components/icon'
+import { RsnaConfig, RsnaDatasetMode, extractRsnaPointRawValue, formatRsnaNumber } from './use_rsna_layer'
+import { RsnaIndicatorSparkline } from './rsna_indicator_sparkline'
+import { formatLocalisedString, useLocalisation } from '@localisation'
+
+let TABLES_PER_PAGE = 6
+
+export interface RsnaTerritoryPanelProps {
+  activeBucket: string
+  activeIndicator: string
+  activeSource?: RsnaDatasetMode
+  anchorPos?: { x: number; y: number } | null
+  cascadeIndex?: number
+  currentYear: number
+  focusPulse?: number
+  onClose: () => void
+  onFocus?: () => void
+  onMapIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  onOpenAnalytics?: () => void
+  onPinTerritory?: (arg0_id: string) => void
+  onSelectTerritoryId?: (arg0_id: string) => void
+  panelId?: string
+  pinnedIds?: string[]
+  sidebarWidth?: number
+  territoryId: string | null
+  zIndex?: number
+}
+
+/**
+ * Atlas-style anchored popup window allowing interactive search across econometric tables and
+ * indicators for a clicked national jurisdiction or historical polity.
+ *
+ * @param {RsnaTerritoryPanelProps} arg0_props
+ *
+ * @returns {React.ReactElement | null}
+ */
+export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg0_props) {
+  //Convert from parameters
+  let props = arg0_props
+  let active_bucket = props.activeBucket
+  let active_source = props.activeSource || 'harmonised'
+  let anchor_pos = props.anchorPos
+  let cascade_index = props.cascadeIndex ?? 0
+  let current_year = props.currentYear
+  let focus_pulse = props.focusPulse ?? 0
+  let panel_id = props.panelId || `dataview-rsna-territory-panel-${props.territoryId || 'active'}`
+  let sidebar_width = props.sidebarWidth
+  let territory_id = props.territoryId
+
+  //Hooks
+  let [bundle, set_bundle] = useState<any | null>(null)
+  let [expanded_ind_key, set_expanded_ind_key] = useState<string | null>(null)
+  let [expanded_tables, set_expanded_tables] = useState<Record<string, boolean>>({})
+  let [is_loading, set_is_loading] = useState<boolean>(false)
+  let [search_query, set_search_query] = useState<string>('')
+  let [selected_section, set_selected_section] = useState<string>('ALL')
+  let [show_raw, set_show_raw] = useState<boolean>(
+    active_source === 'br_mitchell' || active_source === 'wid' || active_source === 'global_collaboratory'
+  )
+  let [table_page, set_table_page] = useState<number>(1)
+  let { t } = useLocalisation()
+
+  useEffect(() => {
+    set_show_raw(active_source === 'br_mitchell' || active_source === 'wid' || active_source === 'global_collaboratory')
+  }, [active_source])
+
+  useEffect(() => {
+    if (!territory_id) {
+      set_bundle(null)
+      return
+    }
+    let active = true
+    set_is_loading(true)
+    fetch(`/api/rsna/territory?id=${encodeURIComponent(territory_id)}`)
+      .then((arg0_r) => (arg0_r.ok ? arg0_r.json() : null))
+      .then((arg0_d) => {
+        if (active) {
+          set_bundle(arg0_d)
+          set_is_loading(false)
+          set_expanded_ind_key(null)
+          set_selected_section('ALL')
+          set_table_page(1)
+          if (arg0_d?.buckets) {
+            let keys = Object.keys(arg0_d.buckets).sort()
+            let initial_open = arg0_d.buckets[props.activeBucket] ? props.activeBucket : keys[0]
+            set_expanded_tables(initial_open ? { [initial_open]: true } : {})
+          }
+        }
+      })
+      .catch(() => {
+        if (active) {
+          set_bundle(null)
+          set_is_loading(false)
+        }
+      })
+    return () => { active = false }
+  }, [territory_id])
+
+  let bucket_meta = bundle?.bucket_meta || {}
+  let ind_meta = bundle?.indicator_meta || {}
+  let meta = bundle?.meta || {}
+  let buckets = bundle?.buckets || {}
+
+  let section_list = useMemo(() => {
+    let set = new Set<string>()
+    let bks = Object.keys(buckets)
+    for (let i = 0; i < bks.length; i++) {
+      let s = bucket_meta[bks[i]]?.section_name
+      if (s)
+        set.add(s)
+    }
+    return Array.from(set).sort((arg0_a, arg1_b) => arg0_a.localeCompare(arg1_b))
+  }, [buckets, bucket_meta])
+
+  let filtered_tables = useMemo(() => {
+    let bks = Object.keys(buckets)
+    let q = search_query.trim().toLowerCase()
+    let rows: Array<{
+      bucketId: string
+      bucketName: string
+      indicators: Array<{ id: string; name: string; srcMap: any; unit: string }>
+      sectionName: string
+    }> = []
+
+    for (let i = 0; i < bks.length; i++) {
+      let bk = bks[i]
+      let b_name = bucket_meta[bk]?.name || bk
+      let s_name = bucket_meta[bk]?.section_name || 'National Accounts'
+      if (selected_section !== 'ALL' && s_name !== selected_section)
+        continue
+
+      let bucket_matches = Boolean(q && (b_name.toLowerCase().includes(q) || s_name.toLowerCase().includes(q)))
+      let ind_map = buckets[bk] || {}
+      let ind_keys = Object.keys(ind_map)
+      let matched_inds: Array<{ id: string; name: string; srcMap: any; unit: string }> = []
+
+      for (let k = 0; k < ind_keys.length; k++) {
+        let ik = ind_keys[k]
+        let i_name = ind_meta[bk]?.[ik]?.name || ik
+        let i_unit = ind_meta[bk]?.[ik]?.unit || ''
+        if (!q || bucket_matches || i_name.toLowerCase().includes(q) || i_unit.toLowerCase().includes(q)) {
+          matched_inds.push({
+            id: ik,
+            name: i_name,
+            srcMap: ind_map[ik],
+            unit: i_unit,
+          })
+        }
+      }
+
+      if (matched_inds.length > 0) {
+        matched_inds.sort((arg0_a, arg1_b) => arg0_a.name.localeCompare(arg1_b.name))
+        rows.push({
+          bucketId: bk,
+          bucketName: b_name,
+          indicators: matched_inds,
+          sectionName: s_name,
+        })
+      }
+    }
+
+    rows.sort((arg0_a, arg1_b) => {
+      if (arg0_a.bucketId === active_bucket) return -1
+      if (arg1_b.bucketId === active_bucket) return 1
+      return arg0_a.bucketName.localeCompare(arg1_b.bucketName)
+    })
+    return rows
+  }, [buckets, bucket_meta, ind_meta, search_query, selected_section, active_bucket])
+
+  let total_table_pages = Math.max(1, Math.ceil(filtered_tables.length / TABLES_PER_PAGE))
+  let safe_table_page = Math.min(table_page, total_table_pages)
+  let paged_tables = useMemo(() => {
+    let start = (safe_table_page - 1) * TABLES_PER_PAGE
+    return filtered_tables.slice(start, start + TABLES_PER_PAGE)
+  }, [filtered_tables, safe_table_page])
+
+  //Guard clauses
+  if (!territory_id)
+    return null
+
+  let is_pinned = Boolean(props.pinnedIds?.includes(territory_id))
+  let related: any[] = bundle?.related_territories || []
+  let aliases = meta.aliases || {}
+  let source_badges: string[] = []
+  if (meta.corpus === 'brm' || (aliases.brm?.length || 0) > 0) source_badges.push('BRM')
+  if (meta.corpus === 'wid' || (aliases.wid?.length || 0) > 0) source_badges.push('WID')
+  if (meta.corpus === 'gc' || (aliases.gc?.length || 0) > 0) source_badges.push('GC')
+
+  let jurisdiction_label = meta.mask_source_label
+    ? meta.mask_source_label
+    : meta.is_historical
+      ? (t.rsna?.historicalPolity || 'Historical Polity')
+      : (t.rsna?.nationalJurisdiction || 'National Jurisdiction')
+  let env_arr = Array.isArray(meta.effective_envelope) ? meta.effective_envelope : meta.data_year_domain
+  let domain_str = Array.isArray(env_arr)
+    ? `${env_arr[0]} - ${env_arr[1]}`
+    : ''
+
+  let handleExportCsv = function () {
+    let lines = ['table_name,indicator_name,source,year,value,raw_value,unit']
+    for (let i = 0; i < filtered_tables.length; i++) {
+      let tbl = filtered_tables[i]
+      for (let k = 0; k < tbl.indicators.length; k++) {
+        let ind = tbl.indicators[k]
+        let src_names = Object.keys(ind.srcMap)
+        for (let s = 0; s < src_names.length; s++) {
+          let sn = src_names[s]
+          let pts = ind.srcMap[sn]
+          for (let p = 0; p < pts.length; p++) {
+            lines.push(`"${tbl.bucketName.replace(/"/g, '""')}","${ind.name.replace(/"/g, '""')}",${sn},${pts[p][0]},${pts[p][1]},${extractRsnaPointRawValue(pts[p])},"${ind.unit}"`)
+          }
+        }
+      }
+    }
+    let blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' })
+    let url = URL.createObjectURL(blob)
+    let a = document.createElement('a')
+    a.href = url
+    a.download = `rsna_${territory_id}.csv`
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  let header_el = (
+    <div className="flex items-start justify-between border-b border-border/70 px-1.5 pr-2.5 pt-2.5 pb-2 shrink-0 gap-2">
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="w-8 h-8 rounded-none bg-muted/40 border border-border flex items-center justify-center shrink-0">
+          <Icon name="account_balance" className="text-white text-base" />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            <h3 className="text-sm font-bold text-foreground truncate" title={meta.name || territory_id}>
+              {meta.name || territory_id}
+            </h3>
+            {meta.iso2 && (
+              <span className="px-1 py-0.2 text-[9px] font-mono font-bold bg-muted border border-border text-foreground shrink-0">
+                {meta.iso2}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono truncate">
+            <span className="text-foreground font-semibold">{jurisdiction_label}</span>
+            {domain_str && (
+              <>
+                <span>·</span>
+                <span>{domain_str}</span>
+              </>
+            )}
+            {source_badges.length > 0 && (
+              <>
+                <span>·</span>
+                <span>{source_badges.join(' / ')}</span>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-1 shrink-0">
+        {props.onPinTerritory && (
+          <button
+            type="button"
+            onClick={() => props.onPinTerritory!(territory_id)}
+            title={t.rsna?.compareTerritories || 'Compare Territories'}
+            className={`p-1 border cursor-pointer transition-colors ${is_pinned
+              ? 'border-[rgb(60,150,60)] text-[rgb(60,150,60)] bg-[rgb(60,150,60)]/15'
+              : 'border-border/50 text-muted-foreground hover:text-foreground'
+              }`}
+          >
+            <Icon name="push_pin" className="text-xs" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={handleExportCsv}
+          title={t.rsna?.exportCsv || 'Export CSV'}
+          className="p-1 border border-border/50 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+        >
+          <Icon name="download" className="text-xs" />
+        </button>
+        {props.onOpenAnalytics && (
+          <button
+            type="button"
+            onClick={props.onOpenAnalytics}
+            title={t.analytics?.title || 'Analytics'}
+            className="p-1 border border-border/50 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+          >
+            <Icon name="bar_chart" className="text-xs" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={props.onClose}
+          className="p-1 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+        >
+          <Icon name="close" className="text-sm" />
+        </button>
+      </div>
+    </div>
+  )
+
+  return (
+    <DraggableInfoPopup
+      id={panel_id}
+      anchorPos={anchor_pos}
+      cascadeIndex={cascade_index}
+      className="animate-in fade-in-0 zoom-in-95 duration-150"
+      defaultWidth={430}
+      focusPulse={focus_pulse}
+      header={header_el}
+      maxHeight={540}
+      minHeight={300}
+      minWidth={340}
+      onFocus={props.onFocus}
+      sidebarWidth={sidebar_width}
+      zIndex={props.zIndex}
+    >
+
+      {/* Related Polities Bar */}
+      {related.length > 0 && props.onSelectTerritoryId && (
+        <div className="px-2.5 py-1.5 border-b border-border/50 bg-muted/15 flex items-center gap-1.5 overflow-x-auto custom-scrollbar shrink-0">
+          <span className="text-[10px] text-muted-foreground uppercase tracking-wider shrink-0">
+            {t.rsna?.relatedPolities || 'Related Polities'}:
+          </span>
+          {related.map((arg0_rel) => (
+            <button
+              key={arg0_rel.id}
+              type="button"
+              onClick={() => props.onSelectTerritoryId!(arg0_rel.id)}
+              className="px-1.5 py-0.5 text-[10px] border border-border/60 bg-background/60 hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer shrink-0 transition-colors"
+            >
+              {arg0_rel.name}{arg0_rel.mask_source_label ? ` · ${arg0_rel.mask_source_label.replace(' Areal Mask', '')}` : ''}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Search & Filter Toolbar */}
+      <div className="p-2 border-b border-border/60 bg-background/40 space-y-1.5 shrink-0">
+        <div className="relative flex items-center">
+          <Icon name="search" className="text-xs text-muted-foreground absolute left-2 pointer-events-none" />
+          <input
+            type="text"
+            value={search_query}
+            onChange={(arg0_e) => {
+              set_search_query(arg0_e.target.value)
+              set_table_page(1)
+            }}
+            placeholder={t.rsna?.searchTablesPlaceholder || 'Search econometric tables & indicators...'}
+            className="w-full h-7 pl-7 pr-7 bg-card border border-border text-foreground text-[11px] focus:outline-none focus:border-[rgb(200,40,40)]"
+          />
+          {search_query && (
+            <button
+              type="button"
+              onClick={() => {
+                set_search_query('')
+                set_table_page(1)
+              }}
+              className="absolute right-2 text-muted-foreground hover:text-foreground cursor-pointer"
+            >
+              <Icon name="close" className="text-xs" />
+            </button>
+          )}
+        </div>
+
+        {section_list.length > 1 && (
+          <div className="flex items-center gap-1 overflow-x-auto custom-scrollbar pb-0.5">
+            <button
+              type="button"
+              onClick={() => {
+                set_selected_section('ALL')
+                set_table_page(1)
+              }}
+              className={`px-1.5 py-0.5 text-[10px] border cursor-pointer shrink-0 ${selected_section === 'ALL'
+                ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
+                : 'border-border/50 text-muted-foreground hover:text-foreground'
+                }`}
+            >
+              {t.rsna?.allTables || 'All Tables'}
+            </button>
+            {section_list.map((arg0_sec) => (
+              <button
+                key={arg0_sec}
+                type="button"
+                onClick={() => {
+                  set_selected_section(arg0_sec)
+                  set_table_page(1)
+                }}
+                className={`px-1.5 py-0.5 text-[10px] border cursor-pointer shrink-0 ${selected_section === arg0_sec
+                  ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
+                  : 'border-border/50 text-muted-foreground hover:text-foreground'
+                  }`}
+              >
+                {arg0_sec}
+              </button>
+            ))}
+          </div>
+        )}
+
+        <div className="flex items-center justify-between text-[10px]">
+          <span className="text-muted-foreground">
+            {filtered_tables.length} tables · Year <strong className="font-mono text-foreground">{Math.round(current_year)}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => set_show_raw(!show_raw)}
+            className="px-1.5 py-0.5 border border-border/60 hover:bg-muted/40 text-foreground cursor-pointer"
+          >
+            {show_raw ? (t.rsna?.rawSource || 'Raw Source') : (t.rsna?.harmonised || 'Harmonised')}
+          </button>
+        </div>
+      </div>
+
+      {/* Scrollable Collapsible Table Explorer */}
+      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-2 space-y-1.5">
+        {is_loading ? (
+          <div className="py-8 flex items-center justify-center gap-2 text-muted-foreground text-xs">
+            <Icon name="sync" className="animate-spin text-sm" />
+            <span>Loading econometric ledger...</span>
+          </div>
+        ) : filtered_tables.length === 0 ? (
+          <div className="py-8 text-center text-muted-foreground text-xs px-4">
+            {t.rsna?.noTablesFound || 'No matching econometric tables or indicators.'}
+          </div>
+        ) : (
+          paged_tables.map((arg0_tbl) => {
+            let is_open = Boolean(search_query.trim()) || Boolean(expanded_tables[arg0_tbl.bucketId])
+            let is_mapped_tbl = arg0_tbl.bucketId === props.activeBucket
+            return (
+              <div key={arg0_tbl.bucketId} className="border border-border/60 bg-muted/15">
+                <button
+                  type="button"
+                  onClick={() => {
+                    set_expanded_tables((arg0_prev) => ({
+                      ...arg0_prev,
+                      [arg0_tbl.bucketId]: !arg0_prev[arg0_tbl.bucketId],
+                    }))
+                  }}
+                  className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 text-left cursor-pointer transition-colors ${is_mapped_tbl
+                    ? 'bg-[rgb(60,150,60)]/15 hover:bg-[rgb(60,150,60)]/25'
+                    : 'bg-muted/25 hover:bg-muted/45'
+                    }`}
+                >
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-bold text-foreground truncate">{arg0_tbl.bucketName}</div>
+                    <div className="text-[9px] text-muted-foreground truncate">
+                      {arg0_tbl.sectionName} · {arg0_tbl.indicators.length} indicators
+                    </div>
+                  </div>
+                  <Icon name={is_open ? 'expand_less' : 'expand_more'} className="text-sm text-muted-foreground shrink-0" />
+                </button>
+
+                {is_open && (
+                  <div className="divide-y divide-border/40 border-t border-border/40">
+                    {arg0_tbl.indicators.map((arg0_ind) => {
+                      let preferred_arr = show_raw
+                        ? (arg0_ind.srcMap.br_mitchell || arg0_ind.srcMap.wid || arg0_ind.srcMap.global_collaboratory || arg0_ind.srcMap.harmonised)
+                        : (arg0_ind.srcMap.harmonised || arg0_ind.srcMap.wid || arg0_ind.srcMap.br_mitchell || arg0_ind.srcMap.global_collaboratory)
+                      if (!preferred_arr || preferred_arr.length === 0)
+                        return null
+
+                      let best_pt = preferred_arr[0]
+                      let best_d = Math.abs(best_pt[0] - current_year)
+                      for (let p = 1; p < preferred_arr.length; p++) {
+                        let d = Math.abs(preferred_arr[p][0] - current_year)
+                        if (d < best_d) {
+                          best_d = d
+                          best_pt = preferred_arr[p]
+                        }
+                      }
+                      let val = show_raw ? extractRsnaPointRawValue(best_pt) : Number(best_pt[1])
+                      let src_tags: string[] = []
+                      if (arg0_ind.srcMap.wid) src_tags.push('WID')
+                      if (arg0_ind.srcMap.br_mitchell) src_tags.push('BRM')
+                      if (arg0_ind.srcMap.global_collaboratory) src_tags.push('GC')
+                      let source_display = (!show_raw && arg0_ind.srcMap.harmonised)
+                        ? (t.rsna?.harmonised || 'Harmonised')
+                        : src_tags.join('+')
+
+                      let row_key = `${arg0_tbl.bucketId}::${arg0_ind.id}`
+                      let is_chart_open = expanded_ind_key === row_key
+                      let is_mapped = arg0_tbl.bucketId === props.activeBucket && arg0_ind.id === props.activeIndicator
+
+                      return (
+                        <div key={arg0_ind.id} className="bg-background/30">
+                          <div
+                            onClick={() => set_expanded_ind_key(is_chart_open ? null : row_key)}
+                            className="flex items-center justify-between gap-2 px-2 py-1.5 hover:bg-muted/30 cursor-pointer"
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div className="text-[11px] text-foreground truncate" title={arg0_ind.name}>
+                                {arg0_ind.name}
+                              </div>
+                              <div className="text-[9px] text-muted-foreground font-mono truncate">
+                                {best_pt[0]} · {source_display} {arg0_ind.unit ? `· ${arg0_ind.unit}` : ''}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <span className="font-mono font-bold text-[11px] text-foreground">
+                                {formatRsnaNumber(val)}
+                              </span>
+                              {props.onMapIndicator && (
+                                <button
+                                  type="button"
+                                  title={t.rsna?.showOnMap || 'Show on map'}
+                                  onClick={(arg0_e) => {
+                                    arg0_e.stopPropagation()
+                                    props.onMapIndicator!(arg0_tbl.bucketId, arg0_ind.id)
+                                  }}
+                                  className={`p-0.5 border cursor-pointer transition-colors ${is_mapped
+                                    ? 'border-[rgb(60,150,60)] bg-[rgb(60,150,60)]/25 text-[rgb(60,150,60)]'
+                                    : 'border-border/50 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white'
+                                    }`}
+                                >
+                                  <Icon name="public" className="text-[12px]" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          {is_chart_open && (
+                            <RsnaIndicatorSparkline
+                              currentYear={current_year}
+                              showRaw={show_raw}
+                              srcMap={arg0_ind.srcMap}
+                            />
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+              </div>
+            )
+          })
+        )}
+      </div>
+
+      {/* Paginated Tables Footer */}
+      {total_table_pages > 1 && (
+        <div className="px-2.5 py-1.5 border-t border-border/60 bg-muted/20 flex items-center justify-between text-[10px] shrink-0">
+          <button
+            type="button"
+            disabled={safe_table_page <= 1}
+            onClick={() => set_table_page(Math.max(1, safe_table_page - 1))}
+            className="px-2 py-0.5 border border-border/60 bg-card/60 disabled:opacity-40 hover:border-[rgb(200,40,40)] cursor-pointer disabled:cursor-default"
+          >
+            {t.rsna?.prevPage || 'Prev'}
+          </button>
+          <span className="font-mono text-muted-foreground">
+            {formatLocalisedString(t.rsna?.pageOf || 'Page £1£ / £2£', safe_table_page, total_table_pages)}
+          </span>
+          <button
+            type="button"
+            disabled={safe_table_page >= total_table_pages}
+            onClick={() => set_table_page(Math.min(total_table_pages, safe_table_page + 1))}
+            className="px-2 py-0.5 border border-border/60 bg-card/60 disabled:opacity-40 hover:border-[rgb(200,40,40)] cursor-pointer disabled:cursor-default"
+          >
+            {t.rsna?.nextPage || 'Next'}
+          </button>
+        </div>
+      )}
+    </DraggableInfoPopup>
+  )
+}
+
+export default RsnaTerritoryPanel

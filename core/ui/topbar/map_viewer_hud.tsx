@@ -12,7 +12,9 @@ import { UI_LAYOUT } from '@framework/utils/ui_layout'
 import { MAP_CONFIG } from '@common'
 import { useLocalisation, type SupportedLocale } from '@localisation'
 import { ColorBarLegend } from './color_bar_legend'
+import { CategoricalLegend } from './categorical_legend'
 import { StadesterLegendCard } from './stadester_legend_card'
+import { ParsedDataLayer } from '@server/layer_parser'
 import { InfoFlyoutPanel } from './info_flyout_panel'
 import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
@@ -31,6 +33,7 @@ import {
 } from '@ui/components/tooltip'
 
 export interface MapViewerHUDProps {
+  activeLayer?: ParsedDataLayer | null
   activeLayerId?: string | null
   analyticsOpen: boolean
   basemap: string
@@ -53,6 +56,7 @@ export interface MapViewerHUDProps {
   isEditingShape?: boolean
   isMobile?: boolean
   isTimelapseExporting?: boolean
+  isolatedCategoryId?: number | null
   effectiveMapmodesBottom?: number
   legendBreaks?: number[]
   legendCountryName?: string
@@ -76,6 +80,7 @@ export interface MapViewerHUDProps {
   onDeleteLastDrawPoint?: () => void
   onDoubleClick?: () => void
   onFinishDraw?: () => void
+  onIsolateCategory?: (arg0_id: number | null) => void
   onResizeColourbarWidth?: (arg0_w: number) => void
   onToggleAnalytics: () => void
   onToggleDraw?: () => void
@@ -117,6 +122,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
 ) {
   //Convert from parameters
   let props = arg0_props
+  let active_layer = props.activeLayer
   let active_layer_id = props.activeLayerId
   let analytics_open = props.analyticsOpen
   let basemap = props.basemap
@@ -142,6 +148,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let is_drawing = Boolean(props.isDrawing)
   let is_editing_shape = Boolean(props.isEditingShape)
   let is_timelapse_exporting = props.isTimelapseExporting
+  let isolated_category_id = props.isolatedCategoryId ?? null
   let legend_breaks = props.legendBreaks
   let legend_country_name = props.legendCountryName
   let legend_max = props.legendMax
@@ -164,6 +171,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let on_delete_last_draw_point = props.onDeleteLastDrawPoint
   let on_double_click = props.onDoubleClick
   let on_finish_draw = props.onFinishDraw
+  let on_isolate_category = props.onIsolateCategory
   let on_resize_colourbar_width = props.onResizeColourbarWidth
   let on_toggle_analytics = props.onToggleAnalytics
   let on_toggle_draw = props.onToggleDraw
@@ -404,15 +412,41 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
       )}
 
       {/* Floating Legend Container */}
-      {!is_timelapse_exporting && ui_visible && ((!hide_colourbar && (Boolean(raster) || Boolean(has_canvas))) || Boolean(stadester_config?.enabled) || Boolean(info_panel_open)) && (
+      {(() => {
+        let is_categorical_legend = Boolean(
+          active_layer?.legend?.type === 'categorical' ||
+          active_layer?.legend?.type === 'land_surface_triphase'
+        )
+        let show_categorical_card = is_categorical_legend && (Boolean(raster) || Boolean(has_canvas))
+        let show_continuous_card = !is_categorical_legend && !hide_colourbar && legend_title !== 'None' && (Boolean(raster) || Boolean(has_canvas))
+        let has_any_legend = show_categorical_card || show_continuous_card || Boolean(stadester_config?.enabled) || Boolean(info_panel_open)
+        if (is_timelapse_exporting || !ui_visible || !has_any_legend)
+          return null
+        return (
         <div
           id="dataview-legend-card-container"
           style={container_style}
           className={`absolute z-30 pointer-events-none flex flex-col gap-2 min-h-0 overflow-hidden ${is_bottom ? 'justify-end' : 'justify-start'
             }`}
         >
+          {/* Categorical / Tri-phase Legend */}
+          {show_categorical_card && active_layer?.legend?.categories && (
+            <div className="pointer-events-auto w-full flex justify-center shrink-0">
+              <CategoricalLegend
+                activeValue={inspect_data?.value ?? null}
+                categories={active_layer.legend.categories}
+                groups={active_layer.legend.groups}
+                isLandSurface={active_layer.legend.type === 'land_surface_triphase'}
+                isolatedClassId={isolated_category_id}
+                legendTitle={legend_title || active_layer.name}
+                onToggleIsolateClass={on_isolate_category}
+                width={is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width}
+              />
+            </div>
+          )}
+
           {/* Main Raster ColourBar Legend */}
-          {!hide_colourbar && legend_title !== 'None' && (Boolean(raster) || Boolean(has_canvas)) && (
+          {show_continuous_card && (
             <div className="pointer-events-auto w-full flex justify-center shrink-0">
               <ColorBarLegend
                 key={`colorbar-${active_layer_id ?? 'layer'}-${raster_version}-${legend_title}-${legend_subtitle}-${color_palette}`}
@@ -468,7 +502,8 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
             </div>
           )}
         </div>
-      )}
+        )
+      })()}
 
       {/* Map Control Tools Toolbar (Top Right) */}
       {!is_timelapse_exporting && (

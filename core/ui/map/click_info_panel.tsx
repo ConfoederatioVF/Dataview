@@ -3,6 +3,8 @@ import { CityPoint, InspectionData, StadesterConfig } from '@framework/geopng/ty
 import { ParsedDataLayer } from '@server/layer_parser.ts'
 import { pickBestCityDisplayName } from '@framework/stadester/stadester_utils'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import type { HoveredRsnaInfo } from './use_rsna_layer'
+import { formatRsnaNumber } from './use_rsna_layer'
 import { useLocalisation } from '@localisation'
 
 export interface ClickInfoPanelProps {
@@ -10,6 +12,7 @@ export interface ClickInfoPanelProps {
   activeVariableSelectors?: Record<string, string | string[]>
   hoveredCity?: CityPoint | null
   hoveredHistoricalFeature?: HistoricalBorderFeature | null
+  hoveredRsnaInfo?: HoveredRsnaInfo | null
   info: InspectionData | null
   pos: { x: number; y: number } | null
   stadesterConfig?: StadesterConfig
@@ -156,6 +159,7 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
   //Declare local instance variables
   let active_layer = props.activeLayer
   let active_selectors = props.activeVariableSelectors || {}
+  let categorical_entry: { code?: string; id: number; name: string; rgb: [number, number, number] } | null = null
   let city_display_name = ''
   let cohort_label = ''
   let formatted_lat = ''
@@ -163,14 +167,21 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
   let formatted_val = ''
   let has_historical = Boolean(props.hoveredHistoricalFeature)
   let has_raster = Boolean(props.info && (props.info.pixelX !== undefined || (props.info.value !== null && Number.isFinite(props.info.value))))
+  let has_rsna = Boolean(props.hoveredRsnaInfo)
   let has_stadester = Boolean(props.stadesterConfig?.enabled && props.hoveredCity)
   let hovered_city = props.hoveredCity
   let hovered_historical = props.hoveredHistoricalFeature
+  let hovered_rsna = props.hoveredRsnaInfo
   let info = props.info
   let is_age_sex = Boolean(
     active_layer?.type === 'raster.age_sex' ||
     active_layer?.id === 'age_sex'
   )
+  let is_categorical = Boolean(
+    active_layer?.legend?.type === 'categorical' ||
+    active_layer?.legend?.type === 'land_surface_triphase'
+  )
+  let is_land_surface = Boolean(active_layer?.legend?.type === 'land_surface_triphase')
   let is_percentage_unit = Boolean(
     active_layer?.unit && (
       active_layer.unit === '%' ||
@@ -183,7 +194,7 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
     active_layer?.id?.includes('profession')
   )
   let localisation = useLocalisation()
-  let offset_y = has_raster ? -70 : (has_stadester ? -24 : -16)
+  let offset_y = has_raster ? -70 : (has_rsna ? -64 : (has_stadester ? -24 : -16))
   let panel_ref = useRef<HTMLDivElement>(null)
   let pos = props.pos
   let profession_label = ''
@@ -197,14 +208,29 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
   }, [pos, offset_y])
 
   //Guard clauses
-  if ((!has_raster && !has_stadester && !has_historical) || !pos)
+  if ((!has_raster && !has_stadester && !has_historical && !has_rsna) || !pos)
     return null
 
   if (has_raster && info) {
     if (info.value !== null && Number.isFinite(info.value)) {
-      if (is_percentage_unit) {
+      if (is_categorical && active_layer?.legend?.categories) {
+        let lookup_id = (is_land_surface)
+          ? Math.max(0, Math.min(2, Math.floor(info.value + 0.0001)))
+          : Math.round(info.value)
+        categorical_entry = active_layer.legend.categories.find((arg0_c) => arg0_c.id === lookup_id) || null
+        if (is_land_surface) {
+          let phase_label = categorical_entry?.name || `Phase ${lookup_id}`
+          formatted_val = `${phase_label} (${info.value.toFixed(2).replace('.', ',')})`
+        } else if (categorical_entry) {
+          formatted_val = categorical_entry.code
+            ? `${categorical_entry.code} - ${categorical_entry.name}`
+            : categorical_entry.name
+        } else {
+          formatted_val = `Class ${lookup_id}`
+        }
+      } else if (is_percentage_unit) {
         let pct_num = Math.abs(info.value) <= 1.0 ? info.value * 100 : info.value
-        formatted_val = `${pct_num.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 })}%`
+        formatted_val = `${pct_num.toLocaleString(undefined, { minimumFractionDigits: 1, maximumFractionDigits: 2 }).replace('.', ',')}%`
       } else {
         formatted_val = info.value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       }
@@ -256,8 +282,14 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
           <div className="space-y-0.1 text-[var(--body-font-size)] font-light">
             <div className="flex items-baseline gap-1.5 whitespace-nowrap leading-snug">
               <span className="text-muted-foreground font-bold shrink-0">{t.mapPanels.clickInfo.value}</span>
+              {categorical_entry && (
+                <span
+                  className="inline-block w-2.5 h-2.5 shrink-0 border border-white/30 self-center"
+                  style={{ backgroundColor: `rgb(${categorical_entry.rgb[0]}, ${categorical_entry.rgb[1]}, ${categorical_entry.rgb[2]})` }}
+                />
+              )}
               <span className="font-bold text-foreground">{formatted_val}</span>
-              {active_layer?.unit && !is_percentage_unit && (
+              {active_layer?.unit && !is_percentage_unit && !is_categorical && (
                 <span className="text-[10px] text-muted-foreground font-mono ml-0.5">({active_layer.unit})</span>
               )}
             </div>
@@ -331,11 +363,69 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
           <div className="flex items-center gap-2 text-[10px] text-muted-foreground font-mono mt-0.5">
             <span>
               {hovered_historical.properties?.startYear !== undefined && hovered_historical.properties?.endYear !== undefined
-                ? `${hovered_historical.properties.startYear} – ${hovered_historical.properties.endYear}`
+                ? `${hovered_historical.properties.startYear} - ${hovered_historical.properties.endYear}`
                 : hovered_historical.properties?.date || ''}
             </span>
             {hovered_historical.properties?.keyframes && (
               <span className="text-muted-foreground">({hovered_historical.properties.keyframes.length} kf)</span>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 4. rSNA National Jurisdiction Tooltip Section */}
+      {has_rsna && hovered_rsna && (
+        <div className={(has_raster || has_historical || (has_stadester && hovered_city)) ? 'pt-1.5 mt-1.5 border-t border-border/60' : ''}>
+          <div className="font-semibold text-white flex items-center gap-1.5">
+            <span className="w-2 h-2 bg-[rgb(200,40,40)] shrink-0" />
+            <span className="truncate">{hovered_rsna.name}</span>
+            {hovered_rsna.iso2 && (
+              <span className="px-1 py-0.2 text-[9px] font-mono bg-muted border border-border text-muted-foreground">
+                {hovered_rsna.iso2}
+              </span>
+            )}
+          </div>
+          {hovered_rsna.maskSourceLabel && (
+            <div className="text-[10px] text-muted-foreground/90 font-mono truncate">
+              {hovered_rsna.maskSourceLabel}
+            </div>
+          )}
+          <div className="text-[11px] text-muted-foreground truncate mt-0.5 max-w-[260px]">
+            {hovered_rsna.indicatorName}
+          </div>
+          <div className="flex items-baseline gap-2 text-[11px] font-mono mt-0.5">
+            {hovered_rsna.value !== null ? (
+              <>
+                <span className="font-bold text-primary">{formatRsnaNumber(hovered_rsna.value)}</span>
+                {hovered_rsna.unit && (
+                  <span className="text-[10px] text-muted-foreground">{hovered_rsna.unit}</span>
+                )}
+                {hovered_rsna.yearMatched && (
+                  <span className="text-[10px] text-muted-foreground/80">
+                    ({hovered_rsna.yearMatched}
+                    {hovered_rsna.source
+                      ? ` · ${hovered_rsna.source === 'harmonised'
+                        ? (t.rsna?.harmonised || 'Harmonised')
+                        : hovered_rsna.source === 'br_mitchell'
+                          ? 'BR Mitchell'
+                          : hovered_rsna.source === 'wid'
+                            ? 'WID'
+                            : hovered_rsna.source === 'global_collaboratory'
+                              ? 'Global Collaboratory'
+                              : hovered_rsna.source}`
+                      : ''})
+                  </span>
+                )}
+                {hovered_rsna.effectiveEnvelope && (
+                  <div className="text-[10px] text-muted-foreground/80 font-mono">
+                    {t.rsna?.envelopeLabel || 'Envelope'}: {hovered_rsna.effectiveEnvelope[0]}-{hovered_rsna.effectiveEnvelope[1]}
+                  </div>
+                )}
+              </>
+            ) : (
+              <span className="text-[10px] text-muted-foreground">
+                {t.rsna?.clickToExplore || 'Click jurisdiction to explore tables'}
+              </span>
             )}
           </div>
         </div>

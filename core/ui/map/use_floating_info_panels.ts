@@ -1,0 +1,293 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
+import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import { getNextTopZIndex } from '@ui/components/window'
+
+export type FloatingInfoPanelItem =
+  | {
+    anchorCoord?: [number, number] | null
+    anchorScreen?: { x: number; y: number } | null
+    cascadeIndex: number
+    cityKey: string
+    cityPoint: CityPoint | CityFullRecord
+    focusPulse: number
+    id: string
+    lastTriggeredAt: number
+    type: 'city'
+    zIndex: number
+  }
+  | {
+    anchorCoord?: [number, number] | null
+    anchorScreen?: { x: number; y: number } | null
+    cascadeIndex: number
+    feature: HistoricalBorderFeature
+    featureKey: string
+    focusPulse: number
+    id: string
+    lastTriggeredAt: number
+    type: 'country'
+    zIndex: number
+  }
+  | {
+    anchorCoord?: [number, number] | null
+    anchorScreen?: { x: number; y: number } | null
+    cascadeIndex: number
+    focusPulse: number
+    id: string
+    lastTriggeredAt: number
+    territoryId: string
+    type: 'rsna'
+    zIndex: number
+  }
+
+/**
+ * Normalises a historical border feature's canonical entity key for deduplication.
+ *
+ * @param {HistoricalBorderFeature} arg0_feature
+ *
+ * @returns {string}
+ */
+export function getCountryFeaturePanelKey (arg0_feature: HistoricalBorderFeature): string {
+  let raw_id = arg0_feature.id || arg0_feature.properties?.id || arg0_feature.properties?.name || ''
+  let clean = String(raw_id).replace(/^(naissance_|detailed_|defacto_)/, '').trim()
+
+  //Return statement
+  return clean || String(arg0_feature.properties?.name || 'unknown')
+}
+
+
+/**
+ * Manages an uncapped, deduplicated stack of concurrent draggable information popups across cities,
+ * historical borders/subadmins, and rSNA masks.
+ *
+ * @param {{ bordersData?: { features?: any[] } | null }} arg0_options
+ *
+ * @returns {object}
+ */
+export function useFloatingInfoPanels (arg0_options?: { bordersData?: { features?: any[] } | null }) {
+  let borders_data = arg0_options?.bordersData
+
+  //Declare local instance variables
+  let [focused_panel_id, set_focused_panel_id] = useState<string | null>(null)
+  let [open_panels, set_open_panels] = useState<FloatingInfoPanelItem[]>([])
+
+  let focus_panel = useCallback((arg0_id: string) => {
+    let next_z = getNextTopZIndex()
+    set_open_panels((arg0_prev) => arg0_prev.map((arg0_p) => (
+      arg0_p.id === arg0_id
+        ? { ...arg0_p, zIndex: next_z }
+        : arg0_p
+    )))
+    set_focused_panel_id(arg0_id)
+  }, [])
+
+  let close_panel = useCallback((arg0_id: string) => {
+    set_open_panels((arg0_prev) => {
+      let next = arg0_prev.filter((arg0_p) => arg0_p.id !== arg0_id)
+      if (next.length === 0) {
+        set_focused_panel_id(null)
+      } else {
+        let top = next.reduce((arg0_best, arg1_cur) => (arg1_cur.zIndex > arg0_best.zIndex ? arg1_cur : arg0_best), next[0])
+        set_focused_panel_id(top.id)
+      }
+      return next
+    })
+  }, [])
+
+  let close_all_panels = useCallback(() => {
+    set_open_panels([])
+    set_focused_panel_id(null)
+  }, [])
+
+  let open_city_panel = useCallback((
+    arg0_city: CityPoint | CityFullRecord,
+    arg1_coord?: [number, number] | null,
+    arg2_screen?: { x: number; y: number } | null
+  ) => {
+    let c_key = String(arg0_city.key || arg0_city.id || '')
+    if (!c_key)
+      return
+    let panel_id = `city:${c_key}`
+    let next_z = getNextTopZIndex()
+    let now = Date.now()
+
+    set_open_panels((arg0_prev) => {
+      let existing = arg0_prev.find((arg0_p) => arg0_p.id === panel_id)
+      if (existing) {
+        let should_pulse = (now - existing.lastTriggeredAt) > 250
+        return arg0_prev.map((arg0_p) => (
+          arg0_p.id === panel_id
+            ? {
+                ...arg0_p,
+                cityPoint: arg0_city,
+                focusPulse: should_pulse ? arg0_p.focusPulse + 1 : arg0_p.focusPulse,
+                lastTriggeredAt: now,
+                zIndex: next_z,
+              }
+            : arg0_p
+        ))
+      }
+      return [
+        ...arg0_prev,
+        {
+          anchorCoord: arg1_coord || null,
+          anchorScreen: arg2_screen || null,
+          cascadeIndex: arg0_prev.length,
+          cityKey: c_key,
+          cityPoint: arg0_city,
+          focusPulse: 0,
+          id: panel_id,
+          lastTriggeredAt: now,
+          type: 'city',
+          zIndex: next_z,
+        },
+      ]
+    })
+    set_focused_panel_id(panel_id)
+  }, [])
+
+  let open_country_panel = useCallback((
+    arg0_feature: HistoricalBorderFeature,
+    arg1_coord?: [number, number] | null,
+    arg2_screen?: { x: number; y: number } | null
+  ) => {
+    let f_key = getCountryFeaturePanelKey(arg0_feature)
+    let panel_id = `country:${f_key}`
+    let next_z = getNextTopZIndex()
+    let now = Date.now()
+
+    set_open_panels((arg0_prev) => {
+      let existing = arg0_prev.find((arg0_p) => arg0_p.id === panel_id)
+      if (existing) {
+        let should_pulse = (now - existing.lastTriggeredAt) > 250
+        return arg0_prev.map((arg0_p) => (
+          arg0_p.id === panel_id
+            ? {
+                ...arg0_p,
+                feature: arg0_feature,
+                focusPulse: should_pulse ? arg0_p.focusPulse + 1 : arg0_p.focusPulse,
+                lastTriggeredAt: now,
+                zIndex: next_z,
+              }
+            : arg0_p
+        ))
+      }
+      return [
+        ...arg0_prev,
+        {
+          anchorCoord: arg1_coord || null,
+          anchorScreen: arg2_screen || null,
+          cascadeIndex: arg0_prev.length,
+          feature: arg0_feature,
+          featureKey: f_key,
+          focusPulse: 0,
+          id: panel_id,
+          lastTriggeredAt: now,
+          type: 'country',
+          zIndex: next_z,
+        },
+      ]
+    })
+    set_focused_panel_id(panel_id)
+  }, [])
+
+  let open_rsna_panel = useCallback((
+    arg0_territory_id: string,
+    arg1_coord?: [number, number] | null,
+    arg2_screen?: { x: number; y: number } | null
+  ) => {
+    let tid = String(arg0_territory_id || '').trim()
+    if (!tid)
+      return
+    let panel_id = `rsna:${tid}`
+    let next_z = getNextTopZIndex()
+    let now = Date.now()
+
+    set_open_panels((arg0_prev) => {
+      let existing = arg0_prev.find((arg0_p) => arg0_p.id === panel_id)
+      if (existing) {
+        let should_pulse = (now - existing.lastTriggeredAt) > 250
+        return arg0_prev.map((arg0_p) => (
+          arg0_p.id === panel_id
+            ? {
+                ...arg0_p,
+                focusPulse: should_pulse ? arg0_p.focusPulse + 1 : arg0_p.focusPulse,
+                lastTriggeredAt: now,
+                zIndex: next_z,
+              }
+            : arg0_p
+        ))
+      }
+      return [
+        ...arg0_prev,
+        {
+          anchorCoord: arg1_coord || null,
+          anchorScreen: arg2_screen || null,
+          cascadeIndex: arg0_prev.length,
+          focusPulse: 0,
+          id: panel_id,
+          lastTriggeredAt: now,
+          territoryId: tid,
+          type: 'rsna',
+          zIndex: next_z,
+        },
+      ]
+    })
+    set_focused_panel_id(panel_id)
+  }, [])
+
+  //Sync open historical country panels cleanly when borders refresh across timeline years
+  useEffect(() => {
+    let feats = borders_data?.features
+    if (!Array.isArray(feats) || feats.length === 0)
+      return
+    set_open_panels((arg0_prev) => {
+      let changed = false
+      let next = arg0_prev.map((arg0_p) => {
+        if (arg0_p.type !== 'country')
+          return arg0_p
+        let updated = feats.find((arg0_f: any) => getCountryFeaturePanelKey(arg0_f) === arg0_p.featureKey)
+        if (updated && updated !== arg0_p.feature) {
+          changed = true
+          return { ...arg0_p, feature: updated }
+        }
+        return arg0_p
+      })
+      return changed ? next : arg0_prev
+    })
+  }, [borders_data])
+
+  //Close frontmost focused popup on Escape when not typing inside an input/textarea/select
+  useEffect(() => {
+    if (typeof window === 'undefined' || open_panels.length === 0)
+      return
+    let handle_key_down = function (arg0_e: KeyboardEvent) {
+      if (arg0_e.key !== 'Escape')
+        return
+      let active_tag = (document.activeElement?.tagName || '').toLowerCase()
+      if (active_tag === 'input' || active_tag === 'textarea' || active_tag === 'select')
+        return
+      let target_id = focused_panel_id
+      if (!target_id && open_panels.length > 0) {
+        let top = open_panels.reduce((arg0_best, arg1_cur) => (arg1_cur.zIndex > arg0_best.zIndex ? arg1_cur : arg0_best), open_panels[0])
+        target_id = top.id
+      }
+      if (target_id)
+        close_panel(target_id)
+    }
+    window.addEventListener('keydown', handle_key_down)
+    return () => window.removeEventListener('keydown', handle_key_down)
+  }, [open_panels, focused_panel_id, close_panel])
+
+  //Return statement
+  return {
+    closeAllPanels: close_all_panels,
+    closePanel: close_panel,
+    focusedPanelId: focused_panel_id,
+    focusPanel: focus_panel,
+    openCityPanel: open_city_panel,
+    openCountryPanel: open_country_panel,
+    openPanels: open_panels,
+    openRsnaPanel: open_rsna_panel,
+  }
+}

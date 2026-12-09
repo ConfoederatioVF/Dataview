@@ -521,6 +521,12 @@ export interface LocalisationConfig {
     title: string
   }
   mapPanels: {
+    window?: {
+      bringToFront: string
+      closeAll: string
+      dragToMove: string
+      resizeWindow: string
+    }
     cityDetails: {
       alsoRecordedAs: string
       area: string
@@ -629,6 +635,108 @@ export interface LocalisationConfig {
       stable: string
       surge: string
     }
+  }
+  hollinger?: {
+    aet: string
+    annual: string
+    categoryCount: string
+    collapseLegend: string
+    expandLegend: string
+    filterClass: string
+    glaciated: string
+    isolateClass: string
+    land: string
+    landSurfaceMode: string
+    metricLabel: string
+    monthLabel: string
+    months: {
+      apr: string
+      aug: string
+      dec: string
+      feb: string
+      jan: string
+      jul: string
+      jun: string
+      mar: string
+      may: string
+      nov: string
+      oct: string
+      sep: string
+    }
+    pet: string
+    phaseLabel: string
+    raster: string
+    showAllClasses: string
+    syncMonthWithTimeline: string
+    vector: string
+    water: string
+  }
+  rsna?: {
+    activeMasks?: string
+    allGranularities: string
+    allSections?: string
+    allShort?: string
+    allSources?: string
+    allTables?: string
+    brMitchell: string
+    browseTables?: string
+    browserTitle?: string
+    bucket: string
+    bucketGroupGc: string
+    bucketGroupHarmonised: string
+    bucketGroupWid: string
+    cities: string
+    clickToExplore?: string
+    compareTerritories: string
+    countries: string
+    envelopeLabel?: string
+    exportCsv: string
+    exportJson: string
+    globalCollaboratory: string
+    granularity: string
+    harmonised: string
+    historicalPolity?: string
+    indicator: string
+    indicatorsLabel?: string
+    maskSource?: string
+    nationalJurisdiction?: string
+    nextPage?: string
+    noSeriesData: string
+    noTablesFound?: string
+    noValueAtYear?: string
+    pageOf?: string
+    prevPage?: string
+    rawSource: string
+    relatedPolities?: string
+    searchCatalogPlaceholder?: string
+    searchIndicator: string
+    searchTablesPlaceholder?: string
+    section: string
+    sectionsLabel?: string
+    selectTerritoryPrompt: string
+    showOnMap?: string
+    source: string
+    subadmin: string
+    table: string
+    tablesLabel?: string
+    temporalWindow: string
+    title: string
+    wid: string
+  }
+  subadmin?: {
+    adm1: string
+    adm2: string
+    adm3: string
+    adminLevel: string
+    dashed: string
+    dotted: string
+    endonym: string
+    layerVisibility: string
+    parentState: string
+    solid: string
+    sources: string
+    unifiedView: string
+    zoomThreshold: string
   }
 }
 

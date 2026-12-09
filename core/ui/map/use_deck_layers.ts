@@ -18,7 +18,10 @@ import {
   StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { createHistoricalBordersDeckLayer } from './use_historical_borders_layer'
+import { buildRsnaDeckLayers, type RsnaConfig, type RsnaSliceData } from './use_rsna_layer'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
+import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
+import { transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import {
   buildBorderLookup,
@@ -96,22 +99,28 @@ export interface UseDeckLayersParams {
   hoveredCity?: CityPoint | null
   hoveredCountry?: CountryFeature | null
   hoveredHistoricalFeature?: HistoricalBorderFeature | null
+  hoveredRsnaTerritoryId?: string | null
   hoveredVertexIndex?: number | null
   invertPalette?: boolean
   isDrawing?: boolean
   isEditingShape?: boolean
   isMobile?: boolean
+  isolatedCategoryId?: number | null
   landGeoJson: any
+  landSurfaceRenderMode?: 'raster' | 'vector'
+  landSurfaceVectorData?: any | null
   maxVal: number
   minVal: number
   onFinishDraw?: () => void
   onHoverCity?: (city: CityPoint | null, x?: number, y?: number) => void
   onHoverCustomVectorFeature?: (arg0_feature: CountryFeature | null, arg1_x?: number, arg2_y?: number) => void
   onHoverHistoricalFeature?: (arg0_feature: HistoricalBorderFeature | null, arg1_x?: number, arg2_y?: number) => void
+  onHoverRsnaTerritory?: (arg0_feat: any | null, arg1_info?: any) => void
   onSelectCity?: (city: CityPoint, coord?: [number, number], screen_x?: number, screen_y?: number) => void
   onSelectCustomVectorFeature?: (arg0_feature: CountryFeature, arg1_coord?: [number, number], arg2_x?: number, arg3_y?: number) => void
   onSelectDrawnPolygon?: (arg0_feature: CountryFeature, arg1_coord?: [number, number], arg2_x?: number, arg3_y?: number) => void
   onSelectHistoricalFeature?: (arg0_feature: HistoricalBorderFeature, arg1_coord?: [number, number], arg2_x?: number, arg3_y?: number) => void
+  onSelectRsnaTerritory?: (arg0_feat: any, arg1_info?: any) => void
   opacity: number
   palette: any
   projection: ProjectionType
@@ -119,6 +128,11 @@ export interface UseDeckLayersParams {
   rasterBounds: [number, number, number, number]
   rasterVersion?: number
   renderedCanvas: HTMLCanvasElement | null
+  rsnaConfig?: RsnaConfig
+  rsnaEnabled?: boolean
+  rsnaGeometries?: any | null
+  rsnaOpenTerritoryIds?: string[]
+  rsnaSlice?: RsnaSliceData | null
   selectedCityKey?: string | null
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
@@ -213,11 +227,18 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     ? (options.stadesterPoints || EMPTY_STADESTER_ARRAY)
     : stadester_points_data
 
+  let is_subadmin_dataset = Boolean(
+    options.historicalBordersConfig?.dataset === 'adm1_borders' ||
+    options.historicalBordersConfig?.dataset === 'adm2_borders' ||
+    options.historicalBordersConfig?.dataset === 'adm3_borders' ||
+    options.historicalBordersConfig?.dataset === 'adm_unified_borders'
+  )
+
   let border_lookup = useMemo((): BorderLookup => {
-    if (is_reconciled_in_worker)
+    if (is_reconciled_in_worker || is_subadmin_dataset)
       return EMPTY_BORDER_LOOKUP
     return buildBorderLookup(options.historicalBordersData?.features)
-  }, [is_reconciled_in_worker, options.historicalBordersData])
+  }, [is_reconciled_in_worker, is_subadmin_dataset, options.historicalBordersData])
 
   let capital_source_points = (stadester_cities && stadester_cities.length > 0) ? stadester_cities : effective_points
 
@@ -633,8 +654,89 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       )
     }
 
-    //3. GeoPNG Raster Layer
-    if (rendered_canvas) {
+    //3. GeoPNG Raster Layer (or Land Surface Vector / rSNA Vector Explorer mode)
+    let is_rsna_active = Boolean(options.rsnaEnabled && options.rsnaConfig && options.rsnaGeometries)
+    let is_land_surface_vector = Boolean(
+      options.activeLayerId === 'land_surface' &&
+      options.landSurfaceRenderMode === 'vector' &&
+      options.landSurfaceVectorData &&
+      Array.isArray(options.landSurfaceVectorData.features)
+    )
+    if (is_rsna_active) {
+      //Rendered above borders in Section 6b so historical borders do not occlude or hijack rSNA clicks
+    } else if (is_land_surface_vector) {
+      let isolated_cat = options.isolatedCategoryId ?? null
+      let alpha_full = Math.round(opacity * 255)
+      let vector_feats = (projection === 'EqualEarth')
+        ? options.landSurfaceVectorData.features.map((arg0_f: any) => ({
+          ...arg0_f,
+          geometry: transformGeometryToEqualEarth(arg0_f.geometry),
+        }))
+        : options.landSurfaceVectorData.features
+
+      layers_array.push(
+        new PolygonLayer({
+          id: `hollinger-land-surface-ocean-${projection}`,
+          data: [
+            {
+              polygon: [
+                [-180, -90],
+                [180, -90],
+                [180, 90],
+                [-180, 90],
+                [-180, -90],
+              ],
+            },
+          ],
+          coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+          filled: true,
+          getFillColor: [
+            37,
+            47,
+            84,
+            (isolated_cat !== null && isolated_cat !== 0) ? 45 : alpha_full,
+          ],
+          getPolygon: (arg0_d: any) => arg0_d.polygon,
+          parameters: { depthTest: false },
+          pickable: false,
+          stroked: false,
+        })
+      )
+
+      layers_array.push(
+        new GeoJsonLayer({
+          id: `hollinger-land-surface-vector-${projection}-${options.timelineYear ?? 1950}`,
+          data: vector_feats,
+          coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+          extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+          filled: true,
+          getFillColor: (arg0_f: any) => {
+            let phase = arg0_f.properties?.phase
+            let phase_id = (phase === 'glacier') ? 2 : 1
+            let is_dimmed = (isolated_cat !== null && isolated_cat !== phase_id)
+            let target_alpha = is_dimmed ? 40 : alpha_full
+            if (phase === 'glacier')
+              return [255, 255, 225, target_alpha]
+            return [174, 255, 176, target_alpha]
+          },
+          getLineColor: [20, 32, 42, Math.round(alpha_full * 0.65)],
+          getLineWidth: 0.75,
+          lineWidthMinPixels: 0.5,
+          lineWidthUnits: 'pixels',
+          parameters: { depthTest: false },
+          pickable: !is_drawing,
+          stroked: true,
+          updateTriggers: {
+            getFillColor: [opacity, isolated_cat],
+          },
+          _subLayerProps: {
+            'polygons-fill': {
+              type: SafeSolidPolygonLayer as any,
+            },
+          },
+        })
+      )
+    } else if (rendered_canvas) {
       layers_array.push(
         new TesselatedBitmapLayer({
           id: `geopng-raster-${projection}-${options.activeLayerId ?? 'default'}-${options.rasterVersion ?? 0}-${heightmap_config.enabled ? '3d' : '2d'}-${heightmap_config.elevationScale}`,
@@ -711,25 +813,47 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       })
     )
 
-    let historical_borders_layer = createHistoricalBordersDeckLayer({
-      config: options.historicalBordersConfig,
-      historicalBordersData: options.historicalBordersData,
-      hoveredHistoricalId: !is_historical_hovered_selected ? (options.hoveredHistoricalFeature?.id || options.hoveredHistoricalFeature?.properties?.id) : null,
-      isDrawing: is_drawing,
-      onHoverHistoricalFeature: options.onHoverHistoricalFeature,
-      onSelectHistoricalFeature: options.onSelectHistoricalFeature,
-      projection,
-      selectedHistoricalId: null,
-      timelineYear: options.timelineYear || 1950,
-    })
-    if (historical_borders_layer) {
-      if (Array.isArray(historical_borders_layer)) {
-        for (let i = 0; i < historical_borders_layer.length; i++)
-          if (historical_borders_layer[i])
-            layers_array.push(historical_borders_layer[i])
-      } else {
-        layers_array.push(historical_borders_layer)
+    if (!is_rsna_active) {
+      let historical_borders_layer = createHistoricalBordersDeckLayer({
+        config: options.historicalBordersConfig,
+        historicalBordersData: options.historicalBordersData,
+        hoveredHistoricalId: !is_historical_hovered_selected ? (options.hoveredHistoricalFeature?.id || options.hoveredHistoricalFeature?.properties?.id) : null,
+        isDrawing: is_drawing,
+        onHoverHistoricalFeature: options.onHoverHistoricalFeature,
+        onSelectHistoricalFeature: options.onSelectHistoricalFeature,
+        projection,
+        selectedHistoricalId: null,
+        timelineYear: options.timelineYear || 1950,
+      })
+      if (historical_borders_layer) {
+        if (Array.isArray(historical_borders_layer)) {
+          for (let i = 0; i < historical_borders_layer.length; i++)
+            if (historical_borders_layer[i])
+              layers_array.push(historical_borders_layer[i])
+        } else {
+          layers_array.push(historical_borders_layer)
+        }
       }
+    }
+
+    //6b. rSNA Vector Explorer Layer (rendered above borders with authentic corpus areal masks)
+    if (is_rsna_active && options.rsnaConfig) {
+      let rsna_layers = buildRsnaDeckLayers({
+        config: options.rsnaConfig,
+        geometries: options.rsnaGeometries,
+        hoveredTerritoryId: options.hoveredRsnaTerritoryId || null,
+        invertPalette: invert_palette,
+        isDrawing: is_drawing,
+        onHoverTerritory: options.onHoverRsnaTerritory || (() => {}),
+        onSelectTerritory: options.onSelectRsnaTerritory || (() => {}),
+        opacity: opacity,
+        openTerritoryIds: options.rsnaOpenTerritoryIds,
+        palette: palette,
+        projection: projection,
+        slice: options.rsnaSlice || null,
+      })
+      for (let i = 0; i < rsna_layers.length; i++)
+        layers_array.push(rsna_layers[i])
     }
 
     //8b. Custom Vector Layer (.naissance / .geojson)
@@ -838,5 +962,14 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.onSelectCustomVectorFeature,
     options.onHoverCustomVectorFeature,
     options.onSelectDrawnPolygon,
+    options.isolatedCategoryId,
+    options.landSurfaceRenderMode,
+    options.landSurfaceVectorData,
+    options.rsnaEnabled,
+    options.rsnaConfig,
+    options.rsnaGeometries,
+    options.rsnaOpenTerritoryIds,
+    options.rsnaSlice,
+    options.hoveredRsnaTerritoryId,
   ])
 }

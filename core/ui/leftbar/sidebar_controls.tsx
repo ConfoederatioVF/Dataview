@@ -132,8 +132,13 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
   let info_panel_open = props.infoPanelOpen
   let invert_palette = props.invertPalette
   let is_loading_layers = props.isLoadingLayers
-  let is_mobile = props.isMobile
   let layers = props.layers
+  let is_categorical_layer = Boolean(
+    active_layer_id &&
+    layers?.[active_layer_id] &&
+    (layers[active_layer_id].legend?.type === 'categorical' || layers[active_layer_id].legend?.type === 'land_surface_triphase')
+  )
+  let is_mobile = props.isMobile
   let legend_subtitle = props.legendSubtitle
   let legend_title = props.legendTitle
   let log_sigma = props.logSigma
@@ -449,6 +454,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
                 clipMax={clip_max}
                 colorPalette={color_palette}
                 invertPalette={invert_palette}
+                isCategorical={is_categorical_layer}
                 isOpen={open_folders.visual}
                 legendSubtitle={legend_subtitle}
                 legendTitle={legend_title}

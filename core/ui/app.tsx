@@ -35,6 +35,8 @@ import { useRasterPipeline } from '@framework/raster/use_raster_pipeline.ts'
 import { useRasterRenderer } from '@framework/raster/use_raster_renderer.ts'
 import { useTimelapseExportOrchestrator } from '@ui/export/use_timelapse_export_orchestrator.ts'
 import { useLocalisation } from '@localisation'
+import { UfDate } from '@framework/utils/uf_date'
+import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { useAppLayoutState } from './use_app_layout_state'
 import { useHeadlessExport } from './export/use_headless_export'
 import { getDefaultSelectorsForLayer, useAppLayersSync } from './use_app_layers_sync'
@@ -189,6 +191,18 @@ export let App: React.FC = function () {
     showLabels: true,
   }))
   let [timeline_year, set_timeline_year] = useState<number>(1950)
+  let [isolated_category_id, set_isolated_category_id] = useState<number | null>(null)
+  let [land_surface_mode, set_land_surface_mode] = useState<'raster' | 'vector'>('raster')
+  let [sync_month_with_timeline, set_sync_month_with_timeline] = useState<boolean>(false)
+  let [rsna_config, set_rsna_config] = useState<RsnaConfig>({
+    bucket: 'J_NATIONAL_ACCOUNTS',
+    granularity: 'active',
+    indicator: 'gdp_fy2000',
+    pinnedTerritoryIds: [],
+    selectedTerritoryId: null,
+    source: 'harmonised',
+    windowYears: 5,
+  })
   let default_app_role: UserRole = (PERMISSIONS_CONFIG.default_role as UserRole) || 'default'
   let [user_role, set_user_role] = useState<UserRole>(() => {
     if (isPublicBuild())
@@ -341,6 +355,36 @@ export let App: React.FC = function () {
     clear_raster_cache()
   }, [performant_mode, active_layer_id, clear_raster_cache])
 
+  useEffect(() => {
+    set_isolated_category_id(null)
+    if (active_layer?.default_render_mode === 'vector' || active_layer?.default_render_mode === 'raster')
+      set_land_surface_mode(active_layer.default_render_mode)
+    else
+      set_land_surface_mode('raster')
+
+    if (active_layer?.type === 'vector.rsna') {
+      let a_any = active_layer as any
+      set_rsna_config((arg0_prev) => ({
+        ...arg0_prev,
+        bucket: a_any.bucket || arg0_prev.bucket,
+        granularity: arg0_prev.granularity || 'active',
+        indicator: a_any.default_indicator || arg0_prev.indicator,
+        source: a_any.default_source || arg0_prev.source,
+      }))
+    }
+  }, [active_layer_id, active_layer])
+
+  useEffect(() => {
+    if (!sync_month_with_timeline || !active_layer?.sync_month_with_timeline)
+      return
+    let parsed_date = UfDate.fromFractionalYear(timeline_year)
+    let month_str = String(Math.max(1, Math.min(12, parsed_date.month))).padStart(2, '0')
+    let curr_month = active_variable_selectors?.month
+    let curr_val = Array.isArray(curr_month) ? curr_month[0] : curr_month
+    if (curr_val !== month_str)
+      handle_change_variable_selector('month', month_str)
+  }, [sync_month_with_timeline, active_layer?.sync_month_with_timeline, timeline_year, active_variable_selectors?.month, handle_change_variable_selector])
+
   let {
     cancelTimelapseExport: handle_stop_timelapse_export,
     isTimelapseExporting: is_timelapse_exporting,
@@ -477,6 +521,7 @@ export let App: React.FC = function () {
 
   let { rasterBounds: raster_bounds, renderedCanvas: rendered_canvas } = useRasterRenderer({
     activeCountries: active_countries,
+    activeLayer: active_layer,
     activeLayerId: active_layer_id,
     activeRaster: display_raster || active_raster,
     breaks: breaks,
@@ -485,6 +530,7 @@ export let App: React.FC = function () {
     countriesMode: countries_mode,
     countryStats: country_stats,
     invertPalette: invert_palette,
+    isolatedCategoryId: isolated_category_id,
     logSigma: log_sigma,
     maxVal: max_val,
     midpoint: active_midpoint,
@@ -803,10 +849,18 @@ export let App: React.FC = function () {
           activeVariableSelectors={active_variable_selectors}
           dataLayers={layers}
           isLoadingLayers={is_loading_layers}
+          isolatedCategoryId={isolated_category_id}
+          landSurfaceMode={land_surface_mode}
+          onChangeLandSurfaceMode={set_land_surface_mode}
+          onChangeRsnaConfig={set_rsna_config}
           onChangeVariableSelector={handle_change_variable_selector}
+          onIsolateCategory={set_isolated_category_id}
           onInspect={handle_app_inspect}
           onSelectLayer={handle_select_layer}
+          onToggleSyncMonth={set_sync_month_with_timeline}
           rasterVersion={raster_version}
+          rsnaConfig={rsna_config}
+          syncMonthWithTimeline={sync_month_with_timeline}
           onToggleUi={() => set_ui_visible((arg0_prev) => !arg0_prev)}
           uiVisible={!is_headless_export && ui_visible && !is_timelapse_exporting}
           isTimelapseExporting={is_timelapse_exporting || is_headless_export}
@@ -816,6 +870,7 @@ export let App: React.FC = function () {
           onSelectCity={handle_select_city}
           performantMode={performant_mode}
           onTogglePerformantMode={set_performant_mode}
+          fetchFullCityRecord={stadester_result.fetchFullCityRecord}
           selectedCity={effective_selected_city}
           selectedCityKey={selected_city_key}
           setStadesterConfig={set_stadester_config}
@@ -849,8 +904,11 @@ export let App: React.FC = function () {
           countryStats={selected_countries.length > 0 ? country_stats : null}
           isCalculatingStats={selected_countries.length > 0 && is_calculating_stats}
           isSettingsDrawerOpen={settings_drawer_open}
+          isolatedCategoryId={isolated_category_id}
           rasterKey={raster_version}
+          rsnaConfig={rsna_config}
           onForceRefresh={handle_force_refresh_analytics}
+          onIsolateCategory={set_isolated_category_id}
           activeLayer={active_layer}
           activeVariableSelectors={active_variable_selectors}
           citiesMode={stadester_config.enabled}

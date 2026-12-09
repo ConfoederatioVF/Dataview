@@ -25,6 +25,8 @@ export interface UseMapViewerDetailsNavOptions {
   on_clear_drawn_polygon?: () => void
   on_close_city_details?: () => void
   on_edit_polygon?: (arg0_feature: CountryFeature) => void
+  on_open_city_panel?: (arg0_city: CityPoint | CityFullRecord, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
+  on_open_country_panel?: (arg0_feature: HistoricalBorderFeature, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
   on_select_city?: (city: CityPoint) => void
   on_select_country?: (country: CountryFeature | null) => void
   on_toggle_country?: (country: CountryFeature) => void
@@ -57,6 +59,8 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   let on_clear_drawn_polygon = arg0_options.on_clear_drawn_polygon
   let on_close_city_details = arg0_options.on_close_city_details
   let on_edit_polygon = arg0_options.on_edit_polygon
+  let on_open_city_panel = arg0_options.on_open_city_panel
+  let on_open_country_panel = arg0_options.on_open_country_panel
   let on_select_city = arg0_options.on_select_city
   let on_select_country = arg0_options.on_select_country
   let on_toggle_country = arg0_options.on_toggle_country
@@ -254,10 +258,12 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       if (city_anchor_coord)
         center_on_coordinates(city_anchor_coord[0], city_anchor_coord[1])
 
+      if (on_open_city_panel)
+        on_open_city_panel(city, city_anchor_coord, null)
       if (on_select_city)
         on_select_city(city)
     },
-    [center_on_coordinates, on_select_city, selected_historical_anchor_coord, selected_historical_anchor_screen, selected_historical_feature]
+    [center_on_coordinates, on_open_city_panel, on_select_city, selected_historical_anchor_coord, selected_historical_anchor_screen, selected_historical_feature]
   )
 
   let handle_select_country_from_city = useCallback(
@@ -284,6 +290,13 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
         }
         if (selected_city_anchor_screen || selected_city_anchor) {
           set_selected_historical_anchor_screen(selected_city_anchor_screen || selected_city_anchor || null)
+        }
+        if (on_open_country_panel) {
+          on_open_country_panel(
+            feat,
+            selected_city_anchor_coord || null,
+            selected_city_anchor_screen || selected_city_anchor || null
+          )
         }
         if (on_toggle_country)
           on_toggle_country(feat as unknown as CountryFeature)
@@ -346,7 +359,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
           })
       }
     },
-    [historical_borders_result, on_select_country, on_toggle_country, selected_city, selected_city_anchor, selected_city_anchor_coord, selected_city_anchor_screen, selected_city_key, timeline_year]
+    [historical_borders_result, on_open_country_panel, on_select_country, on_toggle_country, selected_city, selected_city_anchor, selected_city_anchor_coord, selected_city_anchor_screen, selected_city_key, timeline_year]
   )
 
   let handle_map_select_city = useCallback(
@@ -372,21 +385,20 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
         }
       }
 
+      let screen_pt = (screen_x !== undefined && screen_y !== undefined && Number.isFinite(screen_x) && Number.isFinite(screen_y))
+        ? { x: screen_x, y: screen_y }
+        : null
+
       set_nav_history([])
       set_active_panel_type('city')
       set_selected_city_anchor_coord(city_anchor_coord)
-      if (screen_x !== undefined && screen_y !== undefined && Number.isFinite(screen_x) && Number.isFinite(screen_y)) {
-        set_selected_city_anchor_screen({ x: screen_x, y: screen_y })
-      } else {
-        set_selected_city_anchor_screen(null)
-      }
-      set_selected_historical_feature(null)
-      set_selected_historical_anchor_coord(null)
-      set_selected_historical_anchor_screen(null)
+      set_selected_city_anchor_screen(screen_pt)
+      if (on_open_city_panel)
+        on_open_city_panel(city, city_anchor_coord, screen_pt)
       if (on_select_city)
         on_select_city(city)
     },
-    [is_drawing, on_select_city]
+    [is_drawing, on_open_city_panel, on_select_city]
   )
 
   useEffect(() => {
@@ -422,18 +434,24 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       let hist_feat = drawn_polygon_feature as unknown as HistoricalBorderFeature
       set_selected_historical_feature(hist_feat)
       set_active_panel_type('country')
+      let coord: [number, number] | null = null
+      let screen_pt: { x: number; y: number } | null = null
       if (drawn_polygon_feature.geometry?.coordinates?.[0]?.[0]) {
         let first_pt = drawn_polygon_feature.geometry.coordinates[0][0]
-        set_selected_historical_anchor_coord([first_pt[0], first_pt[1]])
+        coord = [first_pt[0], first_pt[1]]
+        set_selected_historical_anchor_coord(coord)
         if (deck_ref.current) {
           let screen = projectLngLatToScreen([first_pt[0], first_pt[1]], deck_ref.current, projection)
           if (screen) {
-            set_selected_historical_anchor_screen({ x: screen[0], y: screen[1] })
+            screen_pt = { x: screen[0], y: screen[1] }
+            set_selected_historical_anchor_screen(screen_pt)
           }
         }
       }
+      if (on_open_country_panel)
+        on_open_country_panel(hist_feat, coord, screen_pt)
     }
-  }, [drawn_polygon_feature, is_drawing, projection, deck_ref])
+  }, [drawn_polygon_feature, is_drawing, projection, deck_ref, on_open_country_panel])
 
   useEffect(() => {
     if (selected_historical_feature && historical_borders_result.bordersData) {
@@ -544,34 +562,35 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
     if (selected_city && selected_city.key && selected_city.key !== last_centered_city_key_ref.current) {
       last_centered_city_key_ref.current = selected_city.key
 
-      if (!selected_city_anchor_screen) {
-        let c_lat: number | undefined
-        let c_lon: number | undefined
-        let city_coords = (selected_city as any).coords
-        let city_raw = (selected_city as any).rawCoords
+      let c_lat: number | undefined
+      let c_lon: number | undefined
+      let city_coords = (selected_city as any).coords
+      let city_raw = (selected_city as any).rawCoords
 
-        if (city_raw && Number.isFinite(city_raw[0]) && Number.isFinite(city_raw[1])) {
-          c_lon = city_raw[0]
-          c_lat = city_raw[1]
-        } else if (city_coords && Number.isFinite(city_coords[0]) && Number.isFinite(city_coords[1])) {
-          if (Math.abs(city_coords[0]) > 90 && Math.abs(city_coords[1]) <= 90) {
-            c_lon = city_coords[0]
-            c_lat = city_coords[1]
-          } else {
-            c_lat = city_coords[0]
-            c_lon = city_coords[1]
-          }
-        }
-
-        if (c_lon !== undefined && c_lat !== undefined) {
-          set_selected_city_anchor_coord([c_lon, c_lat])
-          center_on_coordinates(c_lon, c_lat)
+      if (city_raw && Number.isFinite(city_raw[0]) && Number.isFinite(city_raw[1])) {
+        c_lon = city_raw[0]
+        c_lat = city_raw[1]
+      } else if (city_coords && Number.isFinite(city_coords[0]) && Number.isFinite(city_coords[1])) {
+        if (Math.abs(city_coords[0]) > 90 && Math.abs(city_coords[1]) <= 90) {
+          c_lon = city_coords[0]
+          c_lat = city_coords[1]
+        } else {
+          c_lat = city_coords[0]
+          c_lon = city_coords[1]
         }
       }
+
+      let anchor_coord: [number, number] | null = (c_lon !== undefined && c_lat !== undefined) ? [c_lon, c_lat] : null
+      if (!selected_city_anchor_screen && anchor_coord) {
+        set_selected_city_anchor_coord(anchor_coord)
+        center_on_coordinates(anchor_coord[0], anchor_coord[1])
+      }
+      if (on_open_city_panel)
+        on_open_city_panel(selected_city, anchor_coord, null)
     } else if (!selected_city) {
       last_centered_city_key_ref.current = null
     }
-  }, [selected_city, selected_city_anchor_screen, center_on_coordinates])
+  }, [selected_city, selected_city_anchor_screen, center_on_coordinates, on_open_city_panel])
 
   //Return statement
   return {

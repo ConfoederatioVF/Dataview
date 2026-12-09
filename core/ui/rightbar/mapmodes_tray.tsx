@@ -29,6 +29,7 @@ import { DatasetFolderNode } from './mapmodes/dataset_folder_node'
 import { HistoricalBorderDetailsPanel } from '@ui/map/historical_border_details_panel'
 import { HistoricalBordersSettings } from './mapmodes/historical_borders_settings'
 import { MapmodeTooltip } from './mapmodes/mapmode_tooltip'
+import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { ParsedDataLayer } from '@server/layer_parser'
 
@@ -54,10 +55,14 @@ export interface MapmodesTrayProps {
   isCalculatingStats?: boolean
   isLoadingLayers?: boolean
   isMobile?: boolean
+  landSurfaceMode?: 'raster' | 'vector'
   layers?: Record<string, ParsedDataLayer>
   legendPosition?: string
   mapModes: MapModeItem[]
+  onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
+  onToggleSyncMonth?: (arg0_sync: boolean) => void
   onClearCountries: () => void
   onClearPolygon?: () => void
   onCloseCity?: () => void
@@ -72,7 +77,13 @@ export interface MapmodesTrayProps {
   onToggleCountriesMode?: (enabled: boolean) => void
   onToggleCountry: (country: CountryFeature) => void
   onToggleMapMode: (id: MapModeId) => void
+  onToggleRsnaBrowser?: () => void
   raster?: DecodedRaster | null
+  rsnaBrowserOpen?: boolean
+  rsnaCatalog?: any | null
+  rsnaConfig?: RsnaConfig
+  rsnaSliceCount?: number
+  rsnaSliceUnit?: string
   selectedCity?: CityFullRecord | CityPoint | null
   selectedCountries: CountryFeature[]
   selectedHistoricalFeature?: HistoricalBorderFeature | null
@@ -84,6 +95,7 @@ export interface MapmodesTrayProps {
   stadesterCities?: CityPoint[]
   stadesterCityCount?: number
   stadesterConfig?: StadesterConfig
+  syncMonthWithTimeline?: boolean
   timelineYear?: number
   userRole?: UserRole
 }
@@ -113,10 +125,14 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     isCalculatingStats: is_calculating_stats,
     isLoadingLayers: is_loading_layers = false,
     isMobile: is_mobile = false,
+    landSurfaceMode: land_surface_mode = 'raster',
     layers = {},
     legendPosition: legend_position,
     mapModes: map_modes,
+    onChangeLandSurfaceMode: on_change_land_surface_mode,
+    onChangeRsnaConfig: on_change_rsna_config,
     onChangeVariableSelector: on_change_variable_selector,
+    onToggleSyncMonth: on_toggle_sync_month,
     onClearCountries: on_clear_countries,
     onClearPolygon: on_clear_polygon,
     onCloseCity: on_close_city,
@@ -131,7 +147,13 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onToggleCountriesMode: on_toggle_countries_mode,
     onToggleCountry: on_toggle_country,
     onToggleMapMode: on_toggle_map_mode,
+    onToggleRsnaBrowser: on_toggle_rsna_browser,
     raster: raster = null,
+    rsnaBrowserOpen: rsna_browser_open = false,
+    rsnaCatalog: rsna_catalog = null,
+    rsnaConfig: rsna_config,
+    rsnaSliceCount: rsna_slice_count = 0,
+    rsnaSliceUnit: rsna_slice_unit,
     selectedCity: selected_city = null,
     selectedCountries: selected_countries,
     selectedHistoricalFeature: selected_historical_feature = null,
@@ -143,6 +165,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     stadesterCities: stadester_cities,
     stadesterCityCount: stadester_city_count = 0,
     stadesterConfig: stadester_config,
+    syncMonthWithTimeline: sync_month_with_timeline = false,
     timelineYear: timeline_year = 2025,
     userRole: user_role = 'default',
   } = props
@@ -353,9 +376,10 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     return filtered_layers.find((arg0_l) => arg0_l.id === 'default_basemap')
   }, [filtered_layers])
 
-  //Group filtered layers by dataset folder name (excluding default_basemap)
+  //Group filtered layers by dataset folder name (excluding default_basemap) in alphabetical order
   dataset_folders = useMemo(() => {
     let folders: Record<string, ParsedDataLayer[]> = {}
+    let sorted_folders: Record<string, ParsedDataLayer[]> = {}
     for (let i = 0; i < filtered_layers.length; i++) {
       let layer = filtered_layers[i]
       if (layer.id === 'default_basemap')
@@ -365,7 +389,14 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
         folders[group_name] = []
       folders[group_name].push(layer)
     }
-    return folders
+    let sorted_folder_names = Object.keys(folders).sort((arg0_a, arg0_b) => arg0_a.localeCompare(arg0_b))
+    for (let i = 0; i < sorted_folder_names.length; i++) {
+      let folder_name = sorted_folder_names[i]
+      sorted_folders[folder_name] = [...folders[folder_name]].sort((arg0_a, arg0_b) =>
+        arg0_a.name.localeCompare(arg0_b.name)
+      )
+    }
+    return sorted_folders
   }, [filtered_layers])
 
   //Filter overlays by search (historical_borders is already integrated into Atlas Historical Borders folder)
@@ -667,13 +698,24 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                   folderName={arg0_folder_name}
                   isLayerAccessible={is_layer_accessible}
                   historicalBordersConfig={historical_borders_config}
+                  landSurfaceMode={land_surface_mode}
+                  onChangeLandSurfaceMode={on_change_land_surface_mode}
+                  onChangeRsnaConfig={on_change_rsna_config}
                   onChangeVariableSelector={on_change_variable_selector}
                   onSelectLayer={on_select_layer}
+                  onToggleRsnaBrowser={on_toggle_rsna_browser}
+                  onToggleSyncMonth={on_toggle_sync_month}
+                  rsnaBrowserOpen={rsna_browser_open}
+                  rsnaCatalog={rsna_catalog}
+                  rsnaConfig={rsna_config}
+                  rsnaSliceCount={rsna_slice_count}
+                  rsnaSliceUnit={rsna_slice_unit}
                   searchQuery={search_query}
                   setHistoricalBordersConfig={set_historical_borders_config}
                   setStadesterConfig={set_stadester_config}
                   stadesterCityCount={stadester_city_count}
                   stadesterConfig={stadester_config}
+                  syncMonthWithTimeline={sync_month_with_timeline}
                   toggleNode={toggle_node}
                 />
               ))}

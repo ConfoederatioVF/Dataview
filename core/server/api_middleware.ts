@@ -7,6 +7,8 @@ import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
 import { handleAtlasRoute } from './routes/atlas_routes.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
+import { handleHollingerRoute } from './routes/hollinger_routes.ts'
+import { handleRsnaRoute } from './routes/rsna_routes.ts'
 import { handleRasterBounding, handleRasterBreakdown, handleRasterFile } from './routes/raster_routes.ts'
 import { handleStadesterRoute } from './routes/stadester_routes.ts'
 import { isBinaryDatasetFresh } from './stadester_compiler.ts'
@@ -257,6 +259,18 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       pathname.startsWith('/api/gis/')
     ) {
       handleAtlasRoute({ layers: registry.layers, pathname, query, req, res })
+      return
+    }
+
+    //Route 19: Hollinger vector / climate routes
+    if (pathname.startsWith('/hollinger/') || pathname.startsWith('/api/hollinger/')) {
+      handleHollingerRoute({ layers: registry.layers, pathname, query, req, res })
+      return
+    }
+
+    //Route 20: rSNA National Accounting Explorer routes
+    if (pathname.startsWith('/rsna/') || pathname.startsWith('/api/rsna/')) {
+      handleRsnaRoute({ pathname, query, req, res })
       return
     }
 

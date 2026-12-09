@@ -31,25 +31,49 @@ export interface LayerFilepathItem {
   type: string
 }
 
+export interface CategoricalLegendEntry {
+  code: string
+  group?: string
+  id: number
+  name: string
+  rgb: [number, number, number]
+}
+
+export interface CategoricalLegendGroup {
+  id: string
+  name: string
+}
+
 export interface ParsedDataLayer {
+  adm_level?: number
   available_years: number[]
+  bucket?: string
   can_be_uninhabited?: boolean
   category?: string
   category_open?: boolean
   category_type?: 'continuous' | 'discrete'
+  composite_datasets?: string[]
+  default_indicator?: string
+  default_render_mode?: 'raster' | 'vector'
+  default_source?: string
   dejure?: boolean
   description?: string
   display_options?: Record<string, any>
-  encoding: 'float32' | 'int32'
+  domain?: [number, number]
+  encoding: 'float32' | 'float32_preserve_zero' | 'int32' | 'uint32'
   filepath_template: string
   filepaths?: LayerFilepathItem[]
   hide_colourbar?: boolean
   hide_description?: boolean
   icon?: string
   id: string
+  interpolation?: 'linear' | 'phase_sdf' | 'categorical_sdf'
   is_nested?: boolean
+  is_subadmin?: boolean
   legend?: {
+    categories?: CategoricalLegendEntry[]
     colourscheme?: string
+    groups?: CategoricalLegendGroup[]
     inverted?: boolean
     midpoint?: number
     steepness?: number
@@ -61,12 +85,16 @@ export interface ParsedDataLayer {
   permissions: string[]
   pixel_offset?: number | { covariate?: string; x?: number; y?: number }
   property_fields?: BorderPropertyFields
+  render_modes?: Array<'raster' | 'vector'>
+  requires_spatial_join?: boolean
   sub_layers?: ParsedDataLayer[]
+  sync_month_with_timeline?: boolean
   synthetic_by_default?: boolean
   threshold?: number
   type: string
   unit?: string
   variable_selectors?: Record<string, LayerVariableSelector>
+  vector_filepath_template?: string
   versions?: StadesterVersionDefinition[]
 }
 
@@ -366,6 +394,28 @@ export let getLayerIcon = function (arg0_layer_id: string): string {
   let id = arg0_layer_id.toLowerCase()
 
   //Return statement
+  if (id.includes('anthrome'))
+    return 'forest'
+  if (id.includes('carrying_capacity'))
+    return 'groups'
+  if (id.includes('climate') || id.includes('koeppen') || id.includes('trewartha'))
+    return 'thermostat'
+  if (id.includes('elevation'))
+    return 'landscape'
+  if (id.includes('evapotranspiration'))
+    return 'water'
+  if (id.includes('holdridge'))
+    return 'eco'
+  if (id.includes('land_surface'))
+    return 'public'
+  if (id.includes('precipitation'))
+    return 'rainy'
+  if (id.includes('rsna'))
+    return 'account_balance'
+  if (id.includes('temperature'))
+    return 'device_thermostat'
+  if (id.includes('water_availability'))
+    return 'opacity'
   if (id.includes('gdp'))
     return 'trending-up'
   if (id.includes('gini'))
@@ -440,10 +490,10 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
   //1. Parse single source of truth root folders from filepath_defines.json5 if present
   resolved_roots = loadResolvedRootFolders(config_dir)
 
-  //2. Read all layer definition files, excluding filepath_defines.json5
-  all_layer_files = fs.readdirSync(layers_dir).filter(
-    (arg0_f) => arg0_f.endsWith('.json5') && arg0_f !== 'filepath_defines.json5'
-  )
+  //2. Read all layer definition files alphabetically, excluding filepath_defines.json5
+  all_layer_files = fs.readdirSync(layers_dir)
+    .filter((arg0_f) => arg0_f.endsWith('.json5') && arg0_f !== 'filepath_defines.json5')
+    .sort((arg0_a, arg0_b) => arg0_a.localeCompare(arg0_b))
 
   for (let i = 0; i < all_layer_files.length; i++) {
     let file_name = all_layer_files[i]
@@ -451,26 +501,34 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
     let raw_text = fs.readFileSync(full_path, 'utf-8')
     let parsed_json = JSON5.parse(raw_text)
     let dataset_name = (typeof parsed_json.name === 'string') ? parsed_json.name : path.basename(file_name, '.json5')
+    let file_roots: Record<string, string> = resolved_roots
 
-    //Extract local root_folders override if present
+    //Extract file-local root_folders override without mutating shared resolved_roots
     if (parsed_json.root_folders) {
       let raw_roots = parsed_json.root_folders || {}
-      let file_roots = resolveRootFolders(raw_roots, resolved_roots)
-      resolved_roots = { ...resolved_roots, ...file_roots }
+      let local_overrides = resolveRootFolders(raw_roots, resolved_roots)
+      file_roots = { ...resolved_roots, ...local_overrides }
     }
 
-    //Iterate over layer definitions
+    //Iterate over layer definitions alphabetically
     let category_open = parsed_json.open !== undefined ? Boolean(parsed_json.open) : undefined
-    let layer_keys = Object.keys(parsed_json).filter(
-      (arg0_k) => !['root_folders', 'name', 'expressions', 'open'].includes(arg0_k)
-    )
+    let layer_keys = Object.keys(parsed_json)
+      .filter((arg0_k) => !['root_folders', 'name', 'expressions', 'open', 'synthetic_by_default', 'can_be_uninhabited', 'category_type', 'property_fields', 'appearance', 'border_appearance', 'display_options', 'threshold', 'min_threshold'].includes(arg0_k))
+      .sort((arg0_a, arg0_b) => arg0_a.localeCompare(arg0_b))
     let metadata_keys = [
+      'adm_level',
       'appearance',
       'border_appearance',
+      'bucket',
       'category_type',
+      'composite_datasets',
+      'default_indicator',
+      'default_render_mode',
+      'default_source',
       'dejure',
       'description',
       'display_options',
+      'domain',
       'encoding',
       'fill_opacity',
       'fill_opacity_range',
@@ -480,14 +538,21 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
       'hide_colourbar',
       'hide_description',
       'icon',
+      'interpolation',
+      'is_subadmin',
       'legend',
+      'log_sigma',
       'midpoint',
       'name',
       'open',
+      'palette',
       'permissions',
       'pixel_offset',
       'property_fields',
+      'render_modes',
+      'requires_spatial_join',
       'root_folders',
+      'scale',
       'show_colorbar',
       'show_colourbar',
       'slider_range',
@@ -495,10 +560,12 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
       'stroke_colour',
       'stroke_width',
       'stroke_width_range',
+      'sync_month_with_timeline',
       'synthetic_by_default',
       'type',
       'unit',
       'variable_selectors',
+      'vector_filepath',
       'versions',
     ]
 
@@ -512,31 +579,42 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
       let has_filepath = Boolean(item.filepath)
       let has_filepaths = Array.isArray(item.filepaths) && item.filepaths.length > 0
       let has_versions = Boolean(item.versions && typeof item.versions === 'object')
-      let sub_keys = Object.keys(item).filter(
-        (arg0_sk) =>
-          typeof item[arg0_sk] === 'object' &&
-          item[arg0_sk] !== null &&
-          item[arg0_sk].filepath &&
-          !metadata_keys.includes(arg0_sk)
-      )
+      let sub_keys = Object.keys(item)
+        .filter(
+          (arg0_sk) =>
+            typeof item[arg0_sk] === 'object' &&
+            item[arg0_sk] !== null &&
+            item[arg0_sk].filepath &&
+            !metadata_keys.includes(arg0_sk)
+        )
+        .sort((arg0_a, arg0_b) => arg0_a.localeCompare(arg0_b))
       let has_sub_layers = sub_keys.length > 0
       let is_vector_layer =
         (typeof item.type === 'string' && item.type.startsWith('vector.')) ||
         (has_filepaths && item.filepaths.some((arg0_fp: any) => typeof arg0_fp.type === 'string' && arg0_fp.type.startsWith('vector.')))
 
       if (has_filepath || has_filepaths || has_versions || has_sub_layers || is_vector_layer) {
-        //Resolve filepath template with root folders
-        let parsed_versions = has_versions ? resolveStadesterVersionsList(item.versions, resolved_roots) : undefined
+        //Resolve filepath template with file-local root folders
+        let parsed_versions = has_versions ? resolveStadesterVersionsList(item.versions, file_roots) : undefined
         let resolved_filepaths: LayerFilepathItem[] = []
         let resolved_template = item.filepath || ''
-        let root_keys = Object.keys(resolved_roots)
+        let resolved_vector_template = typeof item.vector_filepath === 'string' ? item.vector_filepath : undefined
+        let root_keys = Object.keys(file_roots)
 
         if (has_filepath) {
           for (let y = 0; y < root_keys.length; y++) {
             let rk = root_keys[y]
-            resolved_template = resolved_template.replace(new RegExp(`(\\$\\{${rk}\\}|\\{${rk}\\})`, 'g'), resolved_roots[rk])
+            resolved_template = resolved_template.replace(new RegExp(`(\\$\\{${rk}\\}|\\{${rk}\\})`, 'g'), file_roots[rk])
           }
           resolved_template = normaliseLayerPath(resolved_template)
+        }
+
+        if (resolved_vector_template) {
+          for (let y = 0; y < root_keys.length; y++) {
+            let rk = root_keys[y]
+            resolved_vector_template = resolved_vector_template.replace(new RegExp(`(\\$\\{${rk}\\}|\\{${rk}\\})`, 'g'), file_roots[rk])
+          }
+          resolved_vector_template = normaliseLayerPath(resolved_vector_template)
         }
 
         if (has_filepaths) {
@@ -545,7 +623,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             let resolved_fp_path = fp.path || ''
             for (let y = 0; y < root_keys.length; y++) {
               let rk = root_keys[y]
-              resolved_fp_path = resolved_fp_path.replace(new RegExp(`(\\$\\{${rk}\\}|\\{${rk}\\})`, 'g'), resolved_roots[rk])
+              resolved_fp_path = resolved_fp_path.replace(new RegExp(`(\\$\\{${rk}\\}|\\{${rk}\\})`, 'g'), file_roots[rk])
             }
             resolved_fp_path = normaliseLayerPath(resolved_fp_path)
             resolved_filepaths.push({
@@ -603,7 +681,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             if (metadata_keys.includes(ik))
               continue
             let candidate_sel = item[ik]
-            if (typeof candidate_sel === 'object' && candidate_sel !== null && !candidate_sel.filepath) {
+            if (typeof candidate_sel === 'object' && candidate_sel !== null && !Array.isArray(candidate_sel) && !candidate_sel.filepath) {
               let cat_type = (candidate_sel.category_type || (candidate_sel.type === 'continuous' || candidate_sel.type === 'discrete' ? candidate_sel.type : undefined) || 'continuous') as 'continuous' | 'discrete'
               let opt_keys = Object.keys(candidate_sel).filter((arg0_opt) => !['category_type', 'description', 'mode', 'name', 'type'].includes(arg0_opt))
               if (opt_keys.length > 0) {
@@ -661,6 +739,8 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           }
           years = [min_domain, max_domain]
           file_cache.set(k, resolved_template)
+        } else if (layer_type === 'vector.rsna' && Array.isArray(item.domain) && item.domain.length >= 2) {
+          years = [Number(item.domain[0]), Number(item.domain[1])]
         } else if (layer_type.startsWith('vector.')) {
           years = [-10000, 2025]
           if (resolved_template)
@@ -687,7 +767,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
 
           for (let y = 0; y < root_keys.length; y++) {
             let rk = root_keys[y]
-            sub_template = sub_template.replace(new RegExp(`(\\$\\{${rk}\\}|\\{${rk}\\})`, 'g'), resolved_roots[rk])
+            sub_template = sub_template.replace(new RegExp(`(\\$\\{${rk}\\}|\\{${rk}\\})`, 'g'), file_roots[rk])
           }
           sub_template = normaliseLayerPath(sub_template)
 
@@ -777,28 +857,40 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           : undefined
 
         parsed_layers[k] = {
+          adm_level: item.adm_level !== undefined ? Number(item.adm_level) : undefined,
           available_years: years,
+          bucket: item.bucket,
           can_be_uninhabited: Boolean(item.can_be_uninhabited ?? parsed_json.can_be_uninhabited),
           category: dataset_name,
           category_open: item.open !== undefined ? Boolean(item.open) : category_open,
           category_type: (item.category_type || parsed_json.category_type) as 'continuous' | 'discrete' | undefined,
+          composite_datasets: Array.isArray(item.composite_datasets) ? item.composite_datasets : undefined,
+          default_indicator: item.default_indicator,
+          default_render_mode: item.default_render_mode,
+          default_source: item.default_source,
           dejure: item.dejure !== undefined ? Boolean(item.dejure) : undefined,
           description: desc_text,
           display_options: merged_display_options,
+          domain: Array.isArray(item.domain) ? item.domain : undefined,
           encoding: item.encoding || 'float32',
           filepath_template: resolved_template,
           filepaths: has_filepaths ? resolved_filepaths : undefined,
           hide_colourbar: Boolean(item.hide_colourbar ?? item.hide_colorbar ?? (item.show_colourbar === false || item.show_colorbar === false)),
           hide_description: Boolean(item.hide_description),
-          icon: getLayerIcon(k),
+          icon: item.icon || getLayerIcon(k),
           id: k,
+          interpolation: item.interpolation,
+          is_subadmin: item.is_subadmin !== undefined ? Boolean(item.is_subadmin) : undefined,
           legend: item.legend,
           midpoint: item.midpoint !== undefined ? Number(item.midpoint) : (item.legend?.midpoint !== undefined ? Number(item.legend.midpoint) : undefined),
           name: item.name || k,
           permissions: item.permissions ? (Array.isArray(item.permissions) ? item.permissions : [item.permissions]) : ['default'],
           pixel_offset: item.pixel_offset,
           property_fields: item.property_fields || parsed_json.property_fields,
+          render_modes: Array.isArray(item.render_modes) ? item.render_modes : undefined,
+          requires_spatial_join: item.requires_spatial_join !== undefined ? Boolean(item.requires_spatial_join) : undefined,
           sub_layers: sub_layer_list.length > 0 ? sub_layer_list : undefined,
+          sync_month_with_timeline: item.sync_month_with_timeline !== undefined ? Boolean(item.sync_month_with_timeline) : undefined,
           synthetic_by_default: item.synthetic_by_default !== undefined
             ? Boolean(item.synthetic_by_default)
             : (parsed_json.synthetic_by_default !== undefined ? Boolean(parsed_json.synthetic_by_default) : undefined),
@@ -812,6 +904,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           type: layer_type,
           unit: item.unit,
           variable_selectors: selectors,
+          vector_filepath_template: resolved_vector_template,
           versions: parsed_versions,
         }
       }

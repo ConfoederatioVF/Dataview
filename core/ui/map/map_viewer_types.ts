@@ -19,6 +19,7 @@ import type {
 } from '@framework/geopng/polygon_binning.ts'
 import type { ParsedDataLayer } from '@server/layer_parser.ts'
 import type { UserRole } from '@common'
+import type { RsnaConfig } from './use_rsna_layer'
 
 export interface MapViewerProps {
   activeLayerId?: string | null
@@ -38,6 +39,7 @@ export interface MapViewerProps {
   deferredSelectedCountries?: CountryFeature[]
   drawPoints?: [number, number][]
   drawnPolygonFeature?: CountryFeature | null
+  fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
   heightmapConfig: HeightmapConfig
   hideColourbar?: boolean
   historicalBordersConfig?: HistoricalBordersConfig
@@ -52,6 +54,8 @@ export interface MapViewerProps {
   isMobile?: boolean
   isPlaying?: boolean
   isTimelapseExporting?: boolean
+  isolatedCategoryId?: number | null
+  landSurfaceMode?: 'raster' | 'vector'
   legendPosition?: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-centre' | 'bottom-centre'
   legendSubtitle?: string
   legendTitle: string
@@ -63,6 +67,8 @@ export interface MapViewerProps {
   onAddDrawPoint?: (arg0_point: [number, number]) => void
   onCancelDraw?: () => void
   onChangeLegendPosition?: (pos: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right') => void
+  onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onChangeYear?: (arg0_year: number) => void
   onClearCountries?: () => void
@@ -73,6 +79,7 @@ export interface MapViewerProps {
   onDeleteLastDrawPoint?: () => void
   onEditPolygon?: (arg0_feature: CountryFeature) => void
   onFinishDraw?: () => void
+  onIsolateCategory?: (arg0_id: number | null) => void
   onHoverCity?: (city: CityPoint | null, x?: number, y?: number) => void
   onHoverCountry?: (country: CountryFeature | null) => void
   onInsertDrawPoint?: (arg0_index: number, arg1_point: [number, number]) => void
@@ -93,6 +100,7 @@ export interface MapViewerProps {
   onToggleMapMode: (id: MapModeId) => void
   onTogglePerformantMode?: (enabled: boolean) => void
   onToggleSettingsDrawer?: (open: boolean) => void
+  onToggleSyncMonth?: (arg0_sync: boolean) => void
   onToggleUi?: () => void
   onUpdateBreaks?: (breaks: number[]) => void
   opacity: number
@@ -104,6 +112,7 @@ export interface MapViewerProps {
   rasterBounds: [number, number, number, number]
   rasterVersion?: number
   renderedCanvas: HTMLCanvasElement | null
+  rsnaConfig?: RsnaConfig
   scaleType: string
   selectedCity?: CityFullRecord | null
   selectedCityKey?: string | null
@@ -119,6 +128,7 @@ export interface MapViewerProps {
   snapToKeyframes?: boolean
   stadesterCities?: CityPoint[]
   stadesterConfig?: StadesterConfig
+  syncMonthWithTimeline?: boolean
   timelineYear?: number
   uiVisible?: boolean
   userRole?: UserRole

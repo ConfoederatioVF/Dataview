@@ -1,0 +1,67 @@
+{
+  name: "Eoscala (rSNA)",
+  open: false,
+  category_type: "discrete",
+  "rsna_br_mitchell": {
+    name: "BR Mitchell (Historical Accounts)",
+    type: "vector.rsna",
+    icon: "history_edu",
+    bucket: "J_NATIONAL_ACCOUNTS",
+    default_indicator: "gdp_fy2000",
+    default_source: "br_mitchell",
+    palette: "YlOrRd",
+    scale: "pseudo-log",
+    log_sigma: 1000000,
+    unit: "FY$2000 USD",
+    domain: [1750, 2010],
+    description: [
+      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+    ]
+  },
+  "rsna_explorer": {
+    name: "rSNA Explorer (Harmonised)",
+    type: "vector.rsna",
+    icon: "account_balance",
+    bucket: "J_NATIONAL_ACCOUNTS",
+    default_indicator: "gdp_fy2000",
+    default_source: "harmonised",
+    palette: "Viridis",
+    scale: "pseudo-log",
+    log_sigma: 1000000,
+    unit: "FY$2000 USD",
+    domain: [1750, 2025],
+    description: [
+      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+    ]
+  },
+  "rsna_global_collaboratory": {
+    name: "Global Collaboratory (Labour)",
+    type: "vector.rsna",
+    icon: "badge",
+    bucket: "GC_LABOUR_REL",
+    default_indicator: "macro_commodified_pct",
+    default_source: "global_collaboratory",
+    palette: "OrRd",
+    scale: "linear",
+    unit: "%",
+    domain: [1500, 2025],
+    description: [
+      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+    ]
+  },
+  "rsna_wid": {
+    name: "World Inequality Database (WID)",
+    type: "vector.rsna",
+    icon: "equalizer",
+    bucket: "WID_DINA",
+    default_indicator: "sptinc_p90p100",
+    default_source: "wid",
+    palette: "RdYlBu",
+    scale: "linear",
+    unit: "Share (0-1)",
+    domain: [1800, 2025],
+    description: [
+      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+    ]
+  }
+}

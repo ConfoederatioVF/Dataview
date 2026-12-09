@@ -1,4 +1,4 @@
-export type DataFormat = 'float32' | 'int32'
+export type DataFormat = 'float32' | 'float32_preserve_zero' | 'int32' | 'uint32'
 export type AppMode = 'Single Image' | 'Image Difference'
 export type ProjectionType = 'Equirectangular' | 'Mercator' | 'Globe' | 'EqualEarth'
 export type ScaleType = 'linear' | 'pseudo-log'
@@ -251,17 +251,38 @@ export interface HistoricalBordersDisplayOptions {
   strokeWidthStep?: number
 }
 
+export interface UnifiedBorderTierConfig {
+  adm1MinZoom: number
+  adm1Visible: boolean
+  adm2MinZoom: number
+  adm2Visible: boolean
+  adm3MinZoom: number
+  adm3Visible: boolean
+}
+
 export interface HistoricalBordersConfig {
+  dashArray?: [number, number]
   dataset?: string
   display_options?: HistoricalBordersDisplayOptions
   enabled: boolean
   fillOpacity: number
   fillOpacityRange?: [number, number]
   fillOpacityStep?: number
+  lineStyle?: 'solid' | 'dashed' | 'dotted'
   strokeColor: string
   strokeWidth: number
   strokeWidthRange?: [number, number]
   strokeWidthStep?: number
+  unifiedTiers?: UnifiedBorderTierConfig
+}
+
+export let DEFAULT_UNIFIED_TIERS: UnifiedBorderTierConfig = {
+  adm1MinZoom: 0,
+  adm1Visible: true,
+  adm2MinZoom: 3.5,
+  adm2Visible: true,
+  adm3MinZoom: 6.0,
+  adm3Visible: true,
 }
 
 export let DEFAULT_HISTORICAL_BORDERS_CONFIG: HistoricalBordersConfig = {
@@ -270,25 +291,27 @@ export let DEFAULT_HISTORICAL_BORDERS_CONFIG: HistoricalBordersConfig = {
   fillOpacity: 0.25,
   fillOpacityRange: [0.0, 0.5],
   fillOpacityStep: 0.05,
+  lineStyle: 'solid',
   strokeColor: '#ffffff',
   strokeWidth: 1.25,
   strokeWidthRange: [0.5, 5.0],
   strokeWidthStep: 0.25,
+  unifiedTiers: { ...DEFAULT_UNIFIED_TIERS },
 }
 
 
 /**
- * Normalises a historical border dataset identifier to either 'dejure_borders' or 'defacto_borders'.
+ * Normalises a historical or subadmin border dataset identifier while preserving subadmin keys.
  *
  * @param {string} [arg0_dataset]
- * @param {'dejure_borders' | 'defacto_borders'} [arg1_fallback='dejure_borders']
+ * @param {string} [arg1_fallback='dejure_borders']
  *
- * @returns {'dejure_borders' | 'defacto_borders'}
+ * @returns {string}
  */
 export let normaliseBorderDatasetId = function (
   arg0_dataset?: string,
-  arg1_fallback: 'dejure_borders' | 'defacto_borders' = 'dejure_borders'
-): 'dejure_borders' | 'defacto_borders' {
+  arg1_fallback = 'dejure_borders'
+): string {
   //Convert from parameters
   let dataset = arg0_dataset
   let fallback = arg1_fallback
@@ -304,8 +327,17 @@ export let normaliseBorderDatasetId = function (
   if (dataset === 'dejure_borders' || dataset === 'simplified_borders' || dataset === 'statistical_borders')
     return 'dejure_borders'
 
+  if (
+    dataset === 'adm1_borders' ||
+    dataset === 'adm2_borders' ||
+    dataset === 'adm3_borders' ||
+    dataset === 'adm_unified_borders'
+  ) {
+    return dataset
+  }
+
   //Return statement
-  return fallback
+  return dataset || fallback
 }
 
 

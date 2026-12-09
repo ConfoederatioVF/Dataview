@@ -23,8 +23,12 @@ import { useCircleOverlay } from './use_circle_overlay'
 import { useDeckLayers } from './use_deck_layers'
 import { useStadesterWorker } from '@framework/stadester/use_stadester_worker'
 import { useHistoricalBorders } from './use_historical_borders'
-import { HistoricalBorderDetailsPanel } from './historical_border_details_panel'
+import { useHollingerVector } from './use_hollinger_vector'
+import { useRsnaInteraction } from './use_rsna_layer'
+import { RsnaCatalogBrowser } from './rsna_catalog_browser'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import { FloatingInfoPanelsOverlay } from './floating_info_panels_overlay'
+import { useFloatingInfoPanels } from './use_floating_info_panels'
 import { useMapViewerDrawing } from './use_map_viewer_drawing.ts'
 import { useMapViewerSampling } from './use_map_viewer_sampling.ts'
 import { useMapViewerDetailsNav } from './use_map_viewer_details_nav.ts'
@@ -59,6 +63,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let custom_vector_visible = props.customVectorVisible !== false
   let draw_points = props.drawPoints || EMPTY_ARRAY
   let drawn_polygon_feature = props.drawnPolygonFeature
+  let fetch_full_city_record = props.fetchFullCityRecord
   let heightmap_config = props.heightmapConfig
   let hide_colourbar = Boolean(props.hideColourbar)
   let historical_borders_config = props.historicalBordersConfig
@@ -163,6 +168,23 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let [hovered_city_pos, set_hovered_city_pos] = useState<{ x: number; y: number } | null>(null)
   let [hovered_historical_feature, set_hovered_historical_feature] = useState<HistoricalBorderFeature | null>(null)
 
+  let active_layer_obj = (props.activeLayerId && props.dataLayers) ? props.dataLayers[props.activeLayerId] : null
+  let is_rsna_active = Boolean(active_layer_obj?.type === 'vector.rsna')
+
+  let view_state_mgmt = useMapViewState({
+    heightmapConfig: heightmap_config,
+    projection,
+  })
+  let {
+    cameraTilt: camera_tilt,
+    effectiveViewState: effective_view_state,
+    handleResetView: raw_handle_reset_view,
+    handleViewStateChange: handle_view_state_change,
+    projViewStates: proj_view_states,
+    setProjViewStates: set_proj_view_states,
+    views,
+  } = view_state_mgmt
+
   let border_dataset = historical_borders_config?.dataset || (props.activeLayerId && props.activeLayerId.includes('border') ? props.activeLayerId : 'dejure_borders')
   let is_historical_borders_active = Boolean(
     historical_borders_config?.enabled ||
@@ -175,14 +197,65 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     (props.activeLayerId && props.activeLayerId.includes('border')) ||
     map_modes.find((arg0_m) => arg0_m.id === 'historical_borders')?.active
   )
+  let is_subadmin_borders_active = Boolean(
+    is_historical_borders_active && (
+      border_dataset === 'adm1_borders' ||
+      border_dataset === 'adm2_borders' ||
+      border_dataset === 'adm3_borders' ||
+      border_dataset === 'adm_unified_borders'
+    )
+  )
+
+  let current_zoom = Number((effective_view_state as any)?.zoom ?? (proj_view_states[projection] as any)?.zoom ?? 1.5)
+  let viewport_bbox = useMemo<[number, number, number, number] | undefined>(() => {
+    if (!is_subadmin_borders_active)
+      return undefined
+    if (deck_ref.current) {
+      let deck_inst = deck_ref.current?.deck || deck_ref.current
+      let vp = deck_inst?.getViewports ? deck_inst.getViewports()[0] : null
+      if (vp && typeof vp.getBounds === 'function') {
+        try {
+          let b = vp.getBounds()
+          if (Array.isArray(b) && b.length === 4 && b.every(Number.isFinite))
+            return [Math.max(-180, b[0]), Math.max(-90, b[1]), Math.min(180, b[2]), Math.min(90, b[3])]
+        } catch {}
+      }
+    }
+    let vs: any = proj_view_states[projection] || {}
+    let cx = Number(vs.longitude ?? 0)
+    let cy = Number(vs.latitude ?? 0)
+    let span_lng = Math.min(180, 360 / Math.pow(2, Math.max(0, current_zoom)))
+    let span_lat = Math.min(90, 180 / Math.pow(2, Math.max(0, current_zoom)))
+    return [
+      Math.max(-180, cx - span_lng),
+      Math.max(-90, cy - span_lat),
+      Math.min(180, cx + span_lng),
+      Math.min(90, cy + span_lat),
+    ]
+  }, [is_subadmin_borders_active, projection, proj_view_states, current_zoom])
 
   let historical_borders_result = useHistoricalBorders(
     props.activeLayerId,
     timeline_year || 1950,
     is_historical_borders_active,
     border_dataset,
-    { isPlaying: is_playing, snapToKeyframes: snap_to_keyframes }
+    {
+      bbox: viewport_bbox,
+      isPlaying: is_playing,
+      snapToKeyframes: snap_to_keyframes,
+      unifiedTiers: historical_borders_config?.unifiedTiers,
+      zoom: current_zoom,
+    }
   )
+
+  let floating_panels = useFloatingInfoPanels({
+    bordersData: historical_borders_result.bordersData,
+  })
+
+  let hollinger_vector = useHollingerVector({
+    enabled: Boolean(props.activeLayerId === 'land_surface' && props.landSurfaceMode === 'vector'),
+    timelineYear: timeline_year || 1950,
+  })
 
   let drawing_system = useMapViewerDrawing({
     deck_ref,
@@ -235,20 +308,6 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     topbarClearance: topbar_clearance,
   } = clearance
 
-  let view_state_mgmt = useMapViewState({
-    heightmapConfig: heightmap_config,
-    projection,
-  })
-  let {
-    cameraTilt: camera_tilt,
-    effectiveViewState: effective_view_state,
-    handleResetView: raw_handle_reset_view,
-    handleViewStateChange: handle_view_state_change,
-    projViewStates: proj_view_states,
-    setProjViewStates: set_proj_view_states,
-    views,
-  } = view_state_mgmt
-
   safe_handle_view_state_change = useCallback(
     (arg0_e: any) => {
       let e = arg0_e
@@ -270,6 +329,8 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     on_clear_drawn_polygon,
     on_close_city_details,
     on_edit_polygon,
+    on_open_city_panel: floating_panels.openCityPanel,
+    on_open_country_panel: floating_panels.openCountryPanel,
     on_select_city,
     on_select_country,
     on_toggle_country,
@@ -284,17 +345,13 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   })
   let {
     active_panel_type,
-    handle_center_selected_city,
+    center_on_coordinates,
     handle_clear_polygon,
     handle_close_all_details,
     handle_edit_polygon,
     handle_map_select_city,
-    handle_nav_back,
     handle_select_city_from_country,
     handle_select_country_from_city,
-    nav_history,
-    selected_city_anchor,
-    selected_historical_anchor,
     selected_historical_feature,
     set_active_panel_type,
     set_nav_history,
@@ -308,6 +365,21 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let [show_tooltips, set_show_tooltips] = useState(true)
   let [inspect_data, set_inspect_data] = useState<any>(null)
   let [cursor_pos, set_cursor_pos] = useState<{ x: number; y: number } | null>(null)
+
+  let rsna_ui = useRsnaInteraction({
+    activeLayer: active_layer_obj,
+    deckRef: deck_ref,
+    isRsnaActive: is_rsna_active,
+    onChangeRsnaConfig: props.onChangeRsnaConfig,
+    onOpenRsnaPanel: floating_panels.openRsnaPanel,
+    projViewStates: proj_view_states,
+    projection,
+    rsnaConfig: props.rsnaConfig,
+    setCursorPos: set_cursor_pos,
+    timelineYear: timeline_year || 1950,
+  })
+  let effective_rsna_cfg = rsna_ui.effectiveRsnaConfig
+  let rsna_result = rsna_ui.rsnaResult
 
   let [land_geo_json, set_land_geo_json] = useState<any>(null)
   let [country_features, set_country_features] = useState<CountryFeature[]>([])
@@ -363,10 +435,10 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   }, [projection])
 
   let effective_country_features = useMemo(() => {
-    if (is_historical_borders_active && historical_borders_result.bordersData?.features && historical_borders_result.bordersData.features.length > 0)
+    if (is_historical_borders_active && !is_subadmin_borders_active && historical_borders_result.bordersData?.features && historical_borders_result.bordersData.features.length > 0)
       return historical_borders_result.bordersData.features as unknown as CountryFeature[]
     return country_features
-  }, [is_historical_borders_active, historical_borders_result.bordersData, country_features])
+  }, [is_historical_borders_active, is_subadmin_borders_active, historical_borders_result.bordersData, country_features])
 
   let is_country_isolated = Boolean(
     countries_mode &&
@@ -397,16 +469,22 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     is_drawing,
     is_editing_shape,
     is_historical_borders_active,
+    is_rsna_active,
+    is_subadmin_borders_active,
     max_val: sample_max_val,
     min_val: sample_min_val,
     on_close_city_details,
     on_hover_country,
+    on_hover_rsna_feature: rsna_ui.handleHoverRsnaTerritory,
     on_inspect,
+    on_open_country_panel: floating_panels.openCountryPanel,
     on_select_country,
+    on_select_rsna_feature: rsna_ui.handleSelectRsnaTerritory,
     on_set_cursor_lng_lat,
     on_toggle_country,
     projection,
     raster,
+    rsna_features: rsna_result.geometries?.features,
     set_active_panel_type,
     set_cursor_pos,
     set_hovered_city,
@@ -437,7 +515,9 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     hovered_city_pos,
     is_drawing,
     is_interacting_ref,
+    is_rsna_active,
     on_hover_country,
+    on_select_rsna_territory: rsna_ui.handleSelectRsnaTerritory,
     pending_pointer_pos_ref,
     pending_touch_pos_ref,
     sample_pointer_at,
@@ -451,6 +531,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   })
   let {
     on_pointer_cancel,
+    on_pointer_down,
     on_pointer_leave,
     on_pointer_move,
     on_pointer_up,
@@ -479,6 +560,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     set_hovered_city(null)
     set_hovered_city_pos(null)
     set_hovered_historical_feature(null)
+    rsna_ui.clearHoveredRsna()
     raw_handle_reset_view()
   }, [hover_raf_ref, is_interacting_ref, pending_pointer_pos_ref, pending_touch_pos_ref, raw_handle_reset_view, touch_pick_raf_ref])
 
@@ -530,7 +612,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     })
   }, [custom_vector_features, custom_vector_visible])
 
-  let active_borders_for_stadester = is_historical_borders_active ? historical_borders_result.bordersData : null
+  let active_borders_for_stadester = (is_historical_borders_active && !is_subadmin_borders_active) ? historical_borders_result.bordersData : null
   let hovered_city_region = (stadester_config?.colorMode === 'region' || stadester_config?.colorMode === 'continent')
     ? (hovered_city?.region ? hovered_city.region.toLowerCase().trim() : null)
     : null
@@ -586,21 +668,24 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       let hist_feat = arg0_feat as unknown as HistoricalBorderFeature
       set_nav_history([])
       set_active_panel_type('country')
-      if (on_close_city_details)
-        on_close_city_details()
       set_selected_historical_feature(hist_feat)
       if (arg1_coord)
         set_selected_historical_anchor_coord([arg1_coord[0], arg1_coord[1]])
       if (arg2_x !== undefined && arg3_y !== undefined)
         set_selected_historical_anchor_screen({ x: arg2_x, y: arg3_y })
+      floating_panels.openCountryPanel(
+        hist_feat,
+        arg1_coord || null,
+        (arg2_x !== undefined && arg3_y !== undefined) ? { x: arg2_x, y: arg3_y } : null
+      )
       if (on_toggle_country)
         on_toggle_country(arg0_feat as unknown as CountryFeature)
       else if (on_select_country)
         on_select_country(arg0_feat as unknown as CountryFeature)
     },
     [
+      floating_panels,
       is_drawing,
-      on_close_city_details,
       on_select_country,
       on_toggle_country,
       set_active_panel_type,
@@ -610,6 +695,48 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       set_selected_historical_feature,
     ]
   )
+
+  let handle_close_floating_panel = useCallback(
+    (arg0_id: string) => {
+      let closing_panel = floating_panels.openPanels.find((arg0_p) => arg0_p.id === arg0_id)
+      floating_panels.closePanel(arg0_id)
+      if (!closing_panel)
+        return
+      let remaining = floating_panels.openPanels.filter((arg0_p) => arg0_p.id !== arg0_id)
+      if (closing_panel.type === 'city' && !remaining.some((arg0_p) => arg0_p.type === 'city')) {
+        if (on_close_city_details)
+          on_close_city_details()
+      } else if (closing_panel.type === 'country' && !remaining.some((arg0_p) => arg0_p.type === 'country')) {
+        set_selected_historical_feature(null)
+      } else if (closing_panel.type === 'rsna') {
+        let next_rsna = remaining.find((arg0_p) => arg0_p.type === 'rsna')
+        if (next_rsna && next_rsna.type === 'rsna') {
+          if (props.onChangeRsnaConfig) {
+            let next_tid = next_rsna.territoryId
+            props.onChangeRsnaConfig((arg0_prev) => ({
+              ...arg0_prev,
+              selectedTerritoryId: next_tid,
+            }))
+          }
+        } else {
+          rsna_ui.handleCloseRsnaPanel()
+        }
+      }
+    },
+    [floating_panels, on_close_city_details, props.onChangeRsnaConfig, rsna_ui, set_selected_historical_feature]
+  )
+
+  let handle_close_all_floating_panels = useCallback(() => {
+    floating_panels.closeAllPanels()
+    handle_close_all_details()
+    rsna_ui.handleCloseRsnaPanel()
+  }, [floating_panels, handle_close_all_details, rsna_ui])
+
+  let open_rsna_ids = useMemo(() => {
+    return floating_panels.openPanels
+      .filter((arg0_p): arg0_p is Extract<typeof arg0_p, { type: 'rsna' }> => arg0_p.type === 'rsna')
+      .map((arg0_p) => arg0_p.territoryId)
+  }, [floating_panels.openPanels])
 
   layers = useDeckLayers({
     activeLayerId: props.activeLayerId,
@@ -633,22 +760,28 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     hoveredCity: hovered_city,
     hoveredCountry: hovered_country,
     hoveredHistoricalFeature: hovered_historical_feature,
+    hoveredRsnaTerritoryId: rsna_ui.hoveredRsnaTerritoryId,
     hoveredVertexIndex: hovered_vertex_idx,
     invertPalette: invert_palette,
     isDrawing: is_drawing,
     isEditingShape: is_editing_shape,
     isMobile: is_mobile,
+    isolatedCategoryId: props.isolatedCategoryId,
     landGeoJson: land_geo_json,
+    landSurfaceRenderMode: props.landSurfaceMode,
+    landSurfaceVectorData: hollinger_vector.geojson,
     maxVal: max_val,
     minVal: min_val,
     onFinishDraw: on_finish_draw,
     onHoverCity: handle_deck_hover_city,
     onHoverCustomVectorFeature: handle_hover_historical_feature,
     onHoverHistoricalFeature: handle_hover_historical_feature,
+    onHoverRsnaTerritory: rsna_ui.handleHoverRsnaTerritory,
     onSelectCity: handle_map_select_city,
     onSelectCustomVectorFeature: handle_select_border_feature,
     onSelectDrawnPolygon: handle_select_border_feature,
     onSelectHistoricalFeature: handle_select_border_feature,
+    onSelectRsnaTerritory: rsna_ui.handleSelectRsnaTerritory,
     opacity,
     palette,
     projection,
@@ -656,6 +789,11 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     rasterBounds: raster_bounds,
     rasterVersion: raster_version,
     renderedCanvas: rendered_canvas,
+    rsnaConfig: effective_rsna_cfg,
+    rsnaEnabled: is_rsna_active,
+    rsnaGeometries: rsna_result.geometries,
+    rsnaOpenTerritoryIds: open_rsna_ids,
+    rsnaSlice: rsna_result.slice,
     selectedCityKey: selected_city_key,
     selectedCountries: selected_countries,
     selectedCountry: selected_country,
@@ -692,6 +830,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       style={{ imageRendering: 'pixelated', touchAction: 'none' }}
       onContextMenu={(e) => e.preventDefault()}
       onPointerDownCapture={handlePointerDownCapture}
+      onPointerDown={on_pointer_down}
       onTouchStartCapture={handleTouchStartCapture}
       onDoubleClickCapture={handleDoubleClickCapture}
       onPointerLeave={on_pointer_leave}
@@ -745,59 +884,73 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       />
 
       {/* Unified Floating Tooltip Container (HUD Inspector & Stadestér City) */}
-      {ui_visible && show_tooltips && !selected_city && !is_drawing && (
+      {ui_visible && show_tooltips && !is_drawing && (
         <ClickInfoPanel
           activeLayer={active_layer}
           activeVariableSelectors={props.activeVariableSelectors}
           hoveredCity={hovered_city}
           hoveredHistoricalFeature={hovered_historical_feature}
+          hoveredRsnaInfo={rsna_ui.hoveredRsnaInfo}
           info={inspect_data}
           pos={cursor_pos || hovered_city_pos}
           stadesterConfig={stadester_config}
         />
       )}
 
-      {/* Stadestér City Details Panel (Floating on desktop) */}
-      {ui_visible && !is_mobile && selected_city && active_panel_type !== 'country' && (
-        <CityDetailsPanel
-          anchorPos={selected_city_anchor}
+      {/* Multi-Instance Draggable Info Popups (Cities, Historical Borders/Subadmins, rSNA Masks) */}
+      {ui_visible && !is_mobile && (
+        <FloatingInfoPanelsOverlay
+          activeRsnaBucket={effective_rsna_cfg.bucket}
+          activeRsnaIndicator={effective_rsna_cfg.indicator}
+          activeRsnaSource={effective_rsna_cfg.source}
           bordersData={historical_borders_result.bordersData}
-          city={selected_city}
-          currentYear={timeline_year || 2025}
-          onBack={nav_history.length > 0 ? handle_nav_back : undefined}
-          onCenterCity={handle_center_selected_city}
-          onClose={handle_close_all_details}
-          onSelectCountry={handle_select_country_from_city}
-          sidebarWidth={sidebar_width}
-        />
-      )}
-
-      {/* Historical Country Details Panel (Floating on desktop) */}
-      {ui_visible && !is_mobile && selected_historical_feature && active_panel_type !== 'city' && (
-        <HistoricalBorderDetailsPanel
-          anchorPos={selected_historical_anchor}
           cities={stadester_cities}
           countryStats={country_stats}
           currentYear={timeline_year || 1950}
-          feature={selected_historical_feature}
-          hideDescription={historical_borders_config?.dataset ? props.dataLayers?.[historical_borders_config.dataset]?.hide_description : undefined}
+          dataLayers={props.dataLayers}
+          deckRef={deck_ref}
+          fetchFullCityRecord={fetch_full_city_record}
+          historicalBordersConfig={historical_borders_config}
           isCalculatingStats={is_calculating_stats}
-          onBack={nav_history.length > 0 ? handle_nav_back : undefined}
+          isSubadminBordersActive={is_subadmin_borders_active}
+          onCenterCoordinates={center_on_coordinates}
+          onChangeYear={props.onChangeYear}
           onClearPolygon={handle_clear_polygon}
+          onCloseAll={handle_close_all_floating_panels}
+          onClosePanel={handle_close_floating_panel}
           onEditPolygon={handle_edit_polygon}
-          onSelectCity={handle_select_city_from_country}
-          propertyFields={historical_borders_config?.dataset ? props.dataLayers?.[historical_borders_config.dataset]?.property_fields : undefined}
-          raster={raster}
-          onClose={handle_close_all_details}
-          onJumpToYear={(yr) => {
-            if (props.onChangeYear)
-              props.onChangeYear(yr)
-          }}
+          onFocusPanel={floating_panels.focusPanel}
+          onMapRsnaIndicator={rsna_ui.handleMapRsnaIndicator}
           onOpenAnalytics={() => {
             if (!analytics_open && on_toggle_analytics)
               on_toggle_analytics()
           }}
+          onOpenRsnaPanel={(arg0_tid) => rsna_ui.handleSelectRsnaId(arg0_tid)}
+          onPinRsnaTerritory={rsna_ui.handlePinRsnaTerritory}
+          onSelectCityFromCountry={handle_select_city_from_country}
+          onSelectCountryFromCity={handle_select_country_from_city}
+          openPanels={floating_panels.openPanels}
+          pinnedRsnaIds={effective_rsna_cfg.pinnedTerritoryIds}
+          projViewStates={proj_view_states}
+          projection={projection}
+          raster={raster}
           sidebarWidth={sidebar_width}
+        />
+      )}
+
+      {/* rSNA Paginated Section/Table/Indicator Catalog Browser + Floating Launcher */}
+      {ui_visible && is_rsna_active && (
+        <RsnaCatalogBrowser
+          activeIndicatorName={rsna_result.slice?.indicator_name}
+          activeTableName={rsna_result.slice?.bucket_name}
+          catalog={rsna_result.catalog}
+          config={effective_rsna_cfg}
+          currentYear={Math.round(timeline_year || 1950)}
+          isOpen={rsna_ui.isCatalogBrowserOpen}
+          onChangeSource={rsna_ui.handleChangeRsnaSource}
+          onClose={() => rsna_ui.setCatalogBrowserOpen(false)}
+          onOpen={() => rsna_ui.setCatalogBrowserOpen(true)}
+          onSelectIndicator={rsna_ui.handleMapRsnaIndicator}
         />
       )}
 
@@ -835,6 +988,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
 
         return (
           <MapViewerHUD
+            activeLayer={active_layer}
             activeLayerId={props.activeLayerId}
             analyticsOpen={analytics_open}
             basemap={basemap}
@@ -846,7 +1000,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
             drawPointsCount={draw_points.length}
             effectiveMapmodesBottom={effective_mapmodes_bottom}
             flyoutOpen={flyout_open}
-            hasCanvas={has_canvas}
+            hasCanvas={has_canvas || (is_rsna_active && Boolean(rsna_result.slice))}
             hasDrawnPolygon={Boolean(drawn_polygon_feature)}
             heightmapConfig={heightmap_config}
             hideColourbar={hide_colourbar}
@@ -858,14 +1012,15 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
             isEditingShape={is_editing_shape}
             isMobile={is_mobile}
             isTimelapseExporting={is_timelapse_exporting}
+            isolatedCategoryId={props.isolatedCategoryId}
             legendBreaks={legend_breaks}
             legendCountryName={legend_country_name || undefined}
-            legendMax={legend_max}
-            legendMin={legend_min}
+            legendMax={(is_rsna_active && rsna_result.slice) ? rsna_result.slice.max : legend_max}
+            legendMin={(is_rsna_active && rsna_result.slice) ? rsna_result.slice.min : legend_min}
             midpoint={midpoint}
             legendPosition={legend_position}
-            legendSubtitle={legend_subtitle}
-            legendTitle={legend_title}
+            legendSubtitle={(is_rsna_active && rsna_result.slice?.bucket_name) ? rsna_result.slice.bucket_name : legend_subtitle}
+            legendTitle={(is_rsna_active && rsna_result.slice?.indicator_name) ? rsna_result.slice.indicator_name : legend_title}
             logSigma={log_sigma}
             mapModes={map_modes}
             mapmodesBounds={mapmodes_bounds}
@@ -880,6 +1035,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
             onDeleteLastDrawPoint={on_delete_last_draw_point}
             onDoubleClick={handle_reset_view}
             onFinishDraw={on_finish_draw}
+            onIsolateCategory={props.onIsolateCategory}
             onResizeColourbarWidth={on_resize_colourbar_width}
             onToggleAnalytics={on_toggle_analytics}
             onToggleDraw={on_toggle_draw}
@@ -928,9 +1084,19 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           setHistoricalBordersConfig={set_historical_borders_config}
           isCalculatingStats={is_calculating_stats}
           isLoadingLayers={props.isLoadingLayers}
+          landSurfaceMode={props.landSurfaceMode}
           layers={props.dataLayers}
           mapModes={map_modes}
+          onChangeLandSurfaceMode={props.onChangeLandSurfaceMode}
+          onChangeRsnaConfig={props.onChangeRsnaConfig}
           onChangeVariableSelector={props.onChangeVariableSelector}
+          onToggleRsnaBrowser={rsna_ui.toggleCatalogBrowser}
+          onToggleSyncMonth={props.onToggleSyncMonth}
+          rsnaBrowserOpen={rsna_ui.isCatalogBrowserOpen}
+          rsnaCatalog={rsna_result.catalog}
+          rsnaConfig={effective_rsna_cfg}
+          rsnaSliceCount={rsna_result.slice?.count ?? 0}
+          rsnaSliceUnit={rsna_result.slice?.unit}
           raster={raster}
           onClearCountries={on_clear_countries || NOOP_FN}
           onClearPolygon={handle_clear_polygon}
@@ -958,6 +1124,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           stadesterCities={stadester_cities}
           stadesterCityCount={worker_result.visibleCount !== undefined ? worker_result.visibleCount : (stadester_cities?.length || 0)}
           stadesterConfig={stadester_config}
+          syncMonthWithTimeline={props.syncMonthWithTimeline}
           timelineYear={timeline_year || 1950}
           userRole={props.userRole}
           isMobile={is_mobile}

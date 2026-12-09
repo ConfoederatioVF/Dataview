@@ -14,6 +14,7 @@ export interface SidebarVisualisationSectionProps {
   clipMax: boolean
   colorPalette: ColorPalette
   invertPalette: boolean
+  isCategorical?: boolean
   isOpen: boolean
   legendSubtitle?: string
   legendTitle: string
@@ -57,6 +58,7 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
   let clip_max = props.clipMax
   let color_palette = props.colorPalette
   let invert_palette = props.invertPalette
+  let is_categorical = Boolean(props.isCategorical)
   let is_open = props.isOpen
   let legend_subtitle = props.legendSubtitle
   let legend_title = props.legendTitle
@@ -113,6 +115,9 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
 
       {is_open && (
         <div className="p-[var(--padding)] space-y-[var(--padding)] text-[var(--body-font-size)] border-t border-border">
+          {/* Continuous scale, sigma, palette, and manual bounds are hidden for categorical/tri-phase layers */}
+          {!is_categorical && (
+            <>
           {/* Scale Transformation */}
           <div className="space-y-1">
             <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">{t.sidebar.visualisation.scaleTransformation}</Label>
@@ -262,6 +267,8 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
               </div>
             )}
           </div>
+            </>
+          )}
 
           {/* Layer Opacity */}
           <div className="space-y-1.5">

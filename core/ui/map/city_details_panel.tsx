@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useRef } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
+import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { UfDate } from '@framework/utils/uf_date'
 import { isCityCapitalAtYear, resolveHistoricalCityName } from '@framework/stadester/city_metadata_framework.ts'
@@ -9,14 +10,21 @@ import { useLocalisation } from '@localisation'
 export interface CityDetailsPanelProps {
   anchorPos?: { x: number; y: number } | null
   bordersData?: { features?: any[] } | null
+  cascadeIndex?: number
   city: CityFullRecord | CityPoint | null
+  cityKey?: string
   currentYear: number
   embedded?: boolean
+  fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
+  focusPulse?: number
   onBack?: () => void
   onCenterCity?: () => void
   onClose: () => void
+  onFocus?: () => void
   onSelectCountry?: (arg0_state_id?: number | string, arg0_country_name?: string) => void
+  panelId?: string
   sidebarWidth?: number
+  zIndex?: number
 }
 
 /**
@@ -65,46 +73,44 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   let props = arg0_props
   let anchor_pos = props.anchorPos
   let borders_data_param = props.bordersData
-  let city = props.city
+  let cascade_index = props.cascadeIndex ?? 0
+  let prop_city = props.city
+  let prop_city_key = props.cityKey
   let current_year = props.currentYear
   let embedded = Boolean(props.embedded)
+  let fetch_full_city_record = props.fetchFullCityRecord
+  let focus_pulse = props.focusPulse ?? 0
   let on_back = props.onBack
   let on_center_city = props.onCenterCity
   let on_close = props.onClose
+  let on_focus = props.onFocus
   let on_select_country = props.onSelectCountry
+  let panel_id = props.panelId || 'dataview-city-details-panel'
   let sidebar_width = props.sidebarWidth
+  let z_index = props.zIndex
 
   //Declare local instance variables
   let active_metric_tab: 'population' | 'area' | 'density'
   let area_at_year: number | undefined
   let borders_data: { features?: any[] } | null | undefined
   let chart_option: any
-  let city_key: string | null
+  let city: CityFullRecord | CityPoint | null
   let density_at_year: number | undefined
   let display_city_name: string
   let explicit_is_cap: boolean | undefined
   let format: ReturnType<typeof useLocalisation>['format']
   let formatted_current_year: string
   let full_record: CityFullRecord | null
+  let hydrated_city: CityFullRecord | null
   let is_capital: boolean
-  let last_city_key_ref = useRef<string | null>(null)
-  let last_pos_ref = useRef<{ x: number; y: number } | null>(null)
   let localisation: ReturnType<typeof useLocalisation>
-  let max_x: number
-  let max_y: number
-  let min_x: number
-  let min_y: number
   let other_names_list: string[]
-  let panel_h: number
-  let panel_style: React.CSSProperties
-  let panel_w: number
   let polity_name: string | undefined
   let pop_at_year: number
+  let resolved_city_key: string | null
   let set_active_metric_tab: React.Dispatch<React.SetStateAction<'population' | 'area' | 'density'>>
-  let sidebar_w: number
+  let set_hydrated_city: React.Dispatch<React.SetStateAction<CityFullRecord | null>>
   let t: ReturnType<typeof useLocalisation>['t']
-  let target_x: number
-  let target_y: number
   let timeseries_data: Array<[number, number]>
 
   //Function body
@@ -114,6 +120,38 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   t = localisation.t
 
   ;[active_metric_tab, set_active_metric_tab] = useState<'population' | 'area' | 'density'>('population')
+  ;[hydrated_city, set_hydrated_city] = useState<CityFullRecord | null>(null)
+
+  resolved_city_key = prop_city_key || (prop_city ? String(prop_city.key || prop_city.id || '') : null)
+
+  useEffect(() => {
+    if (!resolved_city_key || !fetch_full_city_record)
+      return
+    let has_full_series = Boolean(prop_city && typeof (prop_city as any).population === 'object' && (prop_city as any).population)
+    if (has_full_series)
+      return
+    let active = true
+    fetch_full_city_record(resolved_city_key).then((arg0_rec) => {
+      if (active && arg0_rec)
+        set_hydrated_city(arg0_rec)
+    })
+    return () => {
+      active = false
+    }
+  }, [resolved_city_key, fetch_full_city_record, prop_city, Math.round(current_year)])
+
+  city = useMemo(() => {
+    if (hydrated_city && prop_city) {
+      return {
+        ...prop_city,
+        ...hydrated_city,
+        coords: hydrated_city.coords || prop_city.coords,
+        name: prop_city.name || hydrated_city.name,
+        population: (typeof hydrated_city.population === 'object' && hydrated_city.population) ? hydrated_city.population : prop_city.population,
+      } as CityFullRecord
+    }
+    return hydrated_city || prop_city
+  }, [hydrated_city, prop_city])
 
   full_record = city ? (city as CityFullRecord) : null
   formatted_current_year = UfDate.formatYear(current_year)
@@ -487,149 +525,79 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   if (!city)
     return null
 
-  //Anchored positioning calculations
-  panel_style = {}
-  if (!embedded) {
-    panel_w = 384
-    panel_h = 390
-    sidebar_w = sidebar_width !== undefined ? sidebar_width : 336
-    min_x = sidebar_w + 16
-    min_y = 60
-    max_x = (typeof window !== 'undefined') ? window.innerWidth - panel_w - 60 : 800
-    max_y = (typeof window !== 'undefined') ? window.innerHeight - panel_h - 70 : 600
-
-    city_key = city ? (city.key || city.id ? String(city.id) : null) : null
-    if (city_key && city_key !== last_city_key_ref.current) {
-      last_city_key_ref.current = city_key
-      last_pos_ref.current = null
-    }
-
-    if (anchor_pos && Number.isFinite(anchor_pos.x) && Number.isFinite(anchor_pos.y)) {
-      target_x = anchor_pos.x + 24
-      target_y = anchor_pos.y - 120
-
-      if (target_x > max_x) {
-        if (anchor_pos.x - panel_w - 24 >= min_x) {
-          target_x = anchor_pos.x - panel_w - 24
-        } else {
-          target_x = max_x
-        }
-      }
-      if (target_x < min_x)
-        target_x = min_x
-
-      if (target_y > max_y)
-        target_y = max_y
-      if (target_y < min_y)
-        target_y = min_y
-
-      //Strict collision avoidance with the top-left floating colourbar / settlements card
-      if (typeof document !== 'undefined') {
-        let legend_el = document.getElementById('dataview-legend-card-container')
-        if (legend_el) {
-          let legend_rect = legend_el.getBoundingClientRect()
-          if (legend_rect.width > 0 && legend_rect.height > 0) {
-            let overlaps_x = target_x < legend_rect.right + 16 && (target_x + panel_w) > (legend_rect.left - 16)
-            let overlaps_y = target_y < legend_rect.bottom + 16 && (target_y + panel_h) > (legend_rect.top - 16)
-            if (overlaps_x && overlaps_y) {
-              if (legend_rect.right + 16 + panel_w <= (typeof window !== 'undefined' ? window.innerWidth - 16 : 1200)) {
-                target_x = legend_rect.right + 16
-              } else {
-                target_y = Math.min(max_y, legend_rect.bottom + 16)
-              }
-            }
-          }
-        }
-      }
-
-      last_pos_ref.current = { x: target_x, y: target_y }
-    } else if (last_pos_ref.current) {
-      //Anchor is no longer on viewport (e.g. panned away): retain last stable on-screen position so it never jumps into occluded UI
-      target_x = last_pos_ref.current.x
-      target_y = last_pos_ref.current.y
-    } else {
-      //Unanchored initial position: default cleanly to the unoccluded top-right of the viewport
-      target_x = max_x
-      target_y = min_y
-      last_pos_ref.current = { x: target_x, y: target_y }
-    }
-
-    panel_style = {
-      left: `${Math.round(target_x)}px`,
-      position: 'fixed',
-      top: `${Math.round(target_y)}px`,
-    }
-  } else if (embedded) {
-    panel_style = {
-      position: 'relative',
-      width: '100%',
-    }
-  }
+  let header_el = !embedded ? (
+    <div className="flex items-start justify-between py-2.5 pr-3 pl-1 border-b border-border/60">
+      <div className="flex items-center gap-2 min-w-0 pr-2">
+        {on_back && (
+          <button
+            type="button"
+            onClick={on_back}
+            className="w-7 h-7 rounded-none bg-muted/40 border border-border hover:bg-muted/80 hover:border-primary/60 flex items-center justify-center shrink-0 text-muted-foreground hover:text-white cursor-pointer transition-colors"
+            title={t.mapPanels.cityDetails.back || 'Back'}
+          >
+            <Icon name="arrow_back" className="text-sm" />
+          </button>
+        )}
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 flex-wrap">
+            <Icon name="location_city" className="text-primary text-base shrink-0" />
+            <span className="font-bold text-sm truncate text-white" title={city.name}>
+              {display_city_name}
+            </span>
+            {is_capital && (
+              <span className="text-xs font-normal text-muted-foreground">
+                ({t.mapPanels.cityDetails.capitalBadge || 'Capital'})
+              </span>
+            )}
+          </div>
+          <div className="text-[11px] text-muted-foreground truncate mt-0.5">
+            {[city.country, city.region].filter(Boolean).join(' • ') || t.mapPanels.cityDetails.urbanSettlement}
+            {city.coords && ` [${city.coords[0].toFixed(2)}°, ${city.coords[1].toFixed(2)}°]`}
+          </div>
+        </div>
+      </div>
+      <div className="flex items-center gap-1 shrink-0">
+        {on_center_city && (
+          <button
+            type="button"
+            onClick={on_center_city}
+            className="p-1 text-muted-foreground hover:text-white transition-colors cursor-pointer"
+            title={(t.mapPanels.cityDetails as any).centerOnMap || 'Center on map'}
+          >
+            <Icon name="my_location" className="text-sm" />
+          </button>
+        )}
+        <button
+          type="button"
+          onClick={on_close}
+          className="p-1 text-muted-foreground hover:text-primary transition-colors cursor-pointer"
+          title={t.mapPanels.cityDetails.closeCityDetails}
+        >
+          <Icon name="close" className="text-sm" />
+        </button>
+      </div>
+    </div>
+  ) : null
 
   //Return statement
   return (
-    <div
-      id="dataview-city-details-panel"
-      style={panel_style}
-      className={embedded
-        ? 'w-full text-foreground select-none font-sans space-y-2'
-        : 'z-15 w-96 max-w-[calc(100vw-32px)] bg-card/95 backdrop-blur-md border border-border shadow-2xl p-3 text-foreground select-none font-sans'
-      }
+    <DraggableInfoPopup
+      id={panel_id}
+      anchorPos={anchor_pos}
+      cascadeIndex={cascade_index}
+      defaultWidth={384}
+      embedded={embedded}
+      embeddedClassName="w-full text-foreground select-none font-sans space-y-2"
+      focusPulse={focus_pulse}
+      header={header_el}
+      maxHeight={500}
+      minHeight={260}
+      minWidth={320}
+      onFocus={on_focus}
+      sidebarWidth={sidebar_width}
+      zIndex={z_index}
     >
-      {/* Panel Header */}
-      {!embedded && (
-        <div className="flex items-start justify-between pb-2 border-b border-border/60">
-          <div className="flex items-center gap-2 min-w-0 pr-2">
-            {on_back && (
-              <button
-                type="button"
-                onClick={on_back}
-                className="w-7 h-7 rounded-none bg-muted/40 border border-border hover:bg-muted/80 hover:border-primary/60 flex items-center justify-center shrink-0 text-muted-foreground hover:text-white cursor-pointer transition-colors"
-                title={t.mapPanels.cityDetails.back || 'Back'}
-              >
-                <Icon name="arrow_back" className="text-sm" />
-              </button>
-            )}
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5 flex-wrap">
-                <Icon name="location_city" className="text-primary text-base shrink-0" />
-                <span className="font-bold text-sm truncate text-white" title={city.name}>
-                  {display_city_name}
-                </span>
-                {is_capital && (
-                  <span className="text-xs font-normal text-muted-foreground">
-                    ({t.mapPanels.cityDetails.capitalBadge || 'Capital'})
-                  </span>
-                )}
-              </div>
-              <div className="text-[11px] text-muted-foreground truncate mt-0.5">
-                {[city.country, city.region].filter(Boolean).join(' • ') || t.mapPanels.cityDetails.urbanSettlement}
-                {city.coords && ` [${city.coords[0].toFixed(2)}°, ${city.coords[1].toFixed(2)}°]`}
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-1 shrink-0">
-            {on_center_city && (
-              <button
-                type="button"
-                onClick={on_center_city}
-                className="p-1 text-muted-foreground hover:text-white transition-colors cursor-pointer"
-                title={(t.mapPanels.cityDetails as any).centerOnMap || 'Center on map'}
-              >
-                <Icon name="my_location" className="text-sm" />
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={on_close}
-              className="p-1 text-muted-foreground hover:text-primary transition-colors cursor-pointer"
-              title={t.mapPanels.cityDetails.closeCityDetails}
-            >
-              <Icon name="close" className="text-sm" />
-            </button>
-          </div>
-        </div>
-      )}
+      <div className={embedded ? 'w-full space-y-2' : 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-3 pt-2'}>
 
       {embedded && (
         <div className="pb-1 text-[11px] text-muted-foreground border-b border-border/60 flex items-center justify-between">
@@ -782,6 +750,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
           </div>
         )}
       </div>
-    </div>
+      </div>
+    </DraggableInfoPopup>
   )
 }

@@ -8,7 +8,20 @@ import {
   computeRasterDifference,
 } from '@/framework/geopng/decoder'
 import { ParsedDataLayer } from '@server/layer_parser'
-import { interpolateRasters } from '@/framework/geopng/interpolate'
+import {
+  interpolateRasters,
+} from '@/framework/geopng/interpolate'
+import {
+  evaluateCategoricalMorphRaster,
+  evaluateNearestCategoricalFallback,
+  evaluatePhaseMorphRaster,
+} from '@/framework/geopng/spatial_transition_morph'
+import {
+  buildCategoricalMorphPlanAsync,
+  buildPhaseMorphPlanAsync,
+  clearMorphPlanCache,
+  getCachedMorphPlan,
+} from '@/framework/geopng/morph_client'
 import {
   getSelectorCombinations,
   shiftRasterNorth,
@@ -100,6 +113,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   let last_interp_pair_ref = useRef<{ a: DecodedRaster | null; b: DecodedRaster | null; t: number } | null>(null)
   let last_interp_raster_ref = useRef<DecodedRaster | null>(null)
   let load_req_id_ref = useRef<number>(0)
+  let morph_plan_version: number
   let raster_a: DecodedRaster | null
   let raster_b: DecodedRaster | null
   let raster_cache_ref = useRef<Map<string, DecodedRaster>>(new Map())
@@ -110,6 +124,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   let set_diff_name_a: React.Dispatch<React.SetStateAction<string>>
   let set_diff_name_b: React.Dispatch<React.SetStateAction<string>>
   let set_is_loading_raster: React.Dispatch<React.SetStateAction<boolean>>
+  let set_morph_plan_version: React.Dispatch<React.SetStateAction<number>>
   let set_raster_a: React.Dispatch<React.SetStateAction<DecodedRaster | null>>
   let set_raster_b: React.Dispatch<React.SetStateAction<DecodedRaster | null>>
   let set_raster_version: React.Dispatch<React.SetStateAction<number>>
@@ -121,6 +136,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   ;[diff_name_a, set_diff_name_a] = useState<string>('')
   ;[diff_name_b, set_diff_name_b] = useState<string>('')
   ;[is_loading_raster, set_is_loading_raster] = useState<boolean>(false)
+  ;[morph_plan_version, set_morph_plan_version] = useState<number>(0)
   ;[raster_a, set_raster_a] = useState<DecodedRaster | null>(null)
   ;[raster_b, set_raster_b] = useState<DecodedRaster | null>(null)
   ;[raster_version, set_raster_version] = useState<number>(0)
@@ -131,6 +147,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
 
   clear_cache = useCallback(() => {
     raster_cache_ref.current.clear()
+    clearMorphPlanCache()
     current_interp_years_ref.current = null
     last_interp_pair_ref.current = null
     last_interp_raster_ref.current = null
@@ -248,16 +265,60 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     if (is_interpolating) {
       let has_a = raster_cache_ref.current.has(cache_key_a)
       let has_b = raster_cache_ref.current.has(cache_key_b)
+      let interp_mode = active_layer.interpolation || 'linear'
+      let morph_plan_key = `${requested_layer_id}:${interp_mode}:${prev_year}:${next_year}`
+
+      let triggerMorphPlanBuild = function (arg0_a: DecodedRaster, arg1_b: DecodedRaster) {
+        if (interp_mode !== 'phase_sdf' && interp_mode !== 'categorical_sdf')
+          return
+        if (getCachedMorphPlan(morph_plan_key))
+          return
+
+        if (interp_mode === 'phase_sdf') {
+          buildPhaseMorphPlanAsync(morph_plan_key, arg0_a.data, arg1_b.data, arg0_a.width, arg0_a.height)
+            .then(() => {
+              if (!controller.signal.aborted && active_layer_id_ref.current === requested_layer_id)
+                set_morph_plan_version((arg0_v) => arg0_v + 1)
+            })
+            .catch(() => {})
+        } else if (interp_mode === 'categorical_sdf') {
+          Promise.all([
+            fetchRasterKeyframe('land_surface', prev_year, {}, 'float32_preserve_zero', raster_cache_ref.current, false, layer_pixel_offset, performant_mode, controller.signal, true),
+            fetchRasterKeyframe('land_surface', next_year, {}, 'float32_preserve_zero', raster_cache_ref.current, false, layer_pixel_offset, performant_mode, controller.signal, true),
+          ])
+            .then(([arg0_land0, arg1_land1]) => {
+              if (!arg0_land0 || !arg1_land1 || controller.signal.aborted)
+                return
+              return buildCategoricalMorphPlanAsync(
+                morph_plan_key,
+                arg0_a.data,
+                arg1_b.data,
+                arg0_land0.data,
+                arg1_land1.data,
+                arg0_a.width,
+                arg0_a.height
+              )
+            })
+            .then((arg0_plan) => {
+              if (arg0_plan && !controller.signal.aborted && active_layer_id_ref.current === requested_layer_id)
+                set_morph_plan_version((arg0_v) => arg0_v + 1)
+            })
+            .catch(() => {})
+        }
+      }
 
       if (has_a && has_b) {
+        let cached_a = raster_cache_ref.current.get(cache_key_a)!
+        let cached_b = raster_cache_ref.current.get(cache_key_b)!
         current_interp_years_ref.current = { next_year, prev_year }
         displayed_year_ref.current = timeline_year
-        set_raster_a(raster_cache_ref.current.get(cache_key_a)!)
-        set_raster_b(raster_cache_ref.current.get(cache_key_b)!)
+        set_raster_a(cached_a)
+        set_raster_b(cached_b)
         set_active_file_name('')
         set_raster_version((arg0_v) => arg0_v + 1)
         set_is_loading_raster(false)
         cullRasterCache(raster_cache_ref.current, performant_mode, [cache_key_a, cache_key_b], is_playing)
+        triggerMorphPlanBuild(cached_a, cached_b)
       } else {
         set_is_loading_raster(true)
         in_flight_fetches_count_ref.current++
@@ -278,8 +339,10 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
               current_interp_years_ref.current = { next_year, prev_year }
               displayed_year_ref.current = timeline_year
               set_raster_a(arg0_primary)
-              if (arg0_secondary)
+              if (arg0_secondary) {
                 set_raster_b(arg0_secondary)
+                triggerMorphPlanBuild(arg0_primary, arg0_secondary)
+              }
               set_active_file_name('')
               set_raster_version((arg0_v) => arg0_v + 1)
               cullRasterCache(raster_cache_ref.current, performant_mode, [cache_key_a, cache_key_b], is_playing)
@@ -420,6 +483,11 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
         current_interp_years_ref.current.next_year === n_yr
       ) {
         let t = (timeline_year - p_yr)/(n_yr - p_yr)
+        let interp_mode = active_layer?.interpolation || 'linear'
+        let morph_plan_key = `${active_layer_id}:${interp_mode}:${p_yr}:${n_yr}`
+        let cached_morph = (interp_mode === 'phase_sdf' || interp_mode === 'categorical_sdf')
+          ? getCachedMorphPlan(morph_plan_key)
+          : null
         let last_interp = last_interp_pair_ref.current
 
         let t_diff_threshold = is_playing ? 0.015 : 0.0001
@@ -427,6 +495,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
           last_interp &&
           last_interp.a === raster_a &&
           last_interp.b === raster_b &&
+          (last_interp as any).morphVersion === morph_plan_version &&
           Math.abs(last_interp.t - t) < t_diff_threshold &&
           last_interp_raster_ref.current
         ) {
@@ -436,9 +505,19 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
           if (!interp_buffer_ref.current || interp_buffer_ref.current.length !== req_len)
             interp_buffer_ref.current = new Float32Array(req_len)
 
-          let filter_uninhabited = !active_layer?.can_be_uninhabited
-          display_raster = interpolateRasters(raster_a, raster_b, t, filter_uninhabited, interp_buffer_ref.current)
-          last_interp_pair_ref.current = { a: raster_a, b: raster_b, t }
+          if (interp_mode === 'phase_sdf' && cached_morph && cached_morph.kind === 'phase_sdf') {
+            display_raster = evaluatePhaseMorphRaster(raster_a, raster_b, cached_morph, t, interp_buffer_ref.current)
+          } else if (interp_mode === 'categorical_sdf') {
+            if (cached_morph && cached_morph.kind === 'categorical_sdf') {
+              display_raster = evaluateCategoricalMorphRaster(raster_a, raster_b, cached_morph, t, interp_buffer_ref.current)
+            } else {
+              display_raster = evaluateNearestCategoricalFallback(raster_a, raster_b, t)
+            }
+          } else {
+            let filter_uninhabited = !active_layer?.can_be_uninhabited
+            display_raster = interpolateRasters(raster_a, raster_b, t, filter_uninhabited, interp_buffer_ref.current)
+          }
+          last_interp_pair_ref.current = { a: raster_a, b: raster_b, morphVersion: morph_plan_version, t } as any
           last_interp_raster_ref.current = display_raster
         }
       } else {

@@ -1,11 +1,12 @@
 import { COORDINATE_SYSTEM } from '@deck.gl/core'
+import { PathStyleExtension } from '@deck.gl/extensions'
 import { GeoJsonLayer } from '@deck.gl/layers'
 import { transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { sanitizePolygonGeometry } from '@framework/geopng/polygon_sanitizer.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
-import type { HistoricalBordersConfig, ProjectionType } from '@framework/geopng/types.ts'
+import { DEFAULT_UNIFIED_TIERS, type HistoricalBordersConfig, type ProjectionType } from '@framework/geopng/types.ts'
 
 export interface HistoricalBordersLayerOptions {
   config?: HistoricalBordersConfig
@@ -122,79 +123,121 @@ export function createHistoricalBordersDeckLayer (
     layer_data = proj_map.get(projection)!
   } else {
     if (projection === 'EqualEarth') {
-      layer_data = borders_data.features.map((arg0_f) => ({
-        ...arg0_f,
-        geometry: transformGeometryToEqualEarth(sanitizePolygonGeometry(arg0_f.geometry)),
-        raw_feature: arg0_f,
-      }))
+      layer_data = borders_data.features.map((arg0_f) => {
+        let base_g = arg0_f.properties?._sanitized ? arg0_f.geometry : sanitizePolygonGeometry(arg0_f.geometry)
+        return {
+          ...arg0_f,
+          geometry: transformGeometryToEqualEarth(base_g),
+          raw_feature: arg0_f,
+        }
+      })
     } else {
       layer_data = borders_data.features.map((arg0_f) => ({
         ...arg0_f,
-        geometry: sanitizePolygonGeometry(arg0_f.geometry),
+        geometry: arg0_f.properties?._sanitized ? arg0_f.geometry : sanitizePolygonGeometry(arg0_f.geometry),
         raw_feature: arg0_f,
       }))
     }
     proj_map.set(projection, layer_data)
   }
 
-  //1. Base historical borders layer (static GPU buffers, no per-hover attribute updates)
-  base_layer = new GeoJsonLayer({
-    id: layer_id,
-    data: layer_data,
-    coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-    pickable: !is_drawing,
-    autoHighlight: !is_drawing,
-    highlightColor: [255, 255, 255, 50],
-    stroked: stroke_width > 0,
-    filled: fill_alpha > 0,
-    lineWidthUnits: 'pixels',
-    lineWidthMinPixels: Math.min(1, stroke_width),
-    getLineWidth: stroke_width,
-    getLineColor: base_rgba,
-    getFillColor: (arg0_d: any) => {
-      let polity_color = arg0_d.properties?.polygonFill || arg0_d.properties?.fillColor || arg0_d.properties?.fill_color || arg0_d.properties?.symbol?.polygonFill || arg0_d.properties?.symbol?.fillColor || arg0_d.properties?.color
-      if (polity_color && fill_alpha > 0)
-        return parseHexToRgba(polity_color, fill_alpha)
+  let buildTierLayer = function (
+    arg0_id: string,
+    arg1_data: any[],
+    arg2_width: number,
+    arg3_dash?: [number, number] | null
+  ): GeoJsonLayer {
+    let extensions: any[] = []
+    if (projection === 'Globe')
+      extensions.push(new GlobeAntipodeCullExtension({ cullThreshold: -0.005 }))
+    if (arg3_dash && arg3_dash.length >= 2)
+      extensions.push(new PathStyleExtension({ dash: true }))
 
-      return [0, 0, 0, 0]
-    },
-    updateTriggers: {
-      getFillColor: [stroke_color, fill_opacity, clean_tag],
-      getLineColor: [stroke_color, clean_tag],
-      getLineWidth: [stroke_width],
-    },
-    onClick: (arg0_info: any) => {
-      if (is_drawing)
-        return false
-      if (arg0_info.object && on_select) {
-        let coord: [number, number] | undefined = arg0_info.coordinate
-          ? [arg0_info.coordinate[0], arg0_info.coordinate[1]]
-          : undefined
-        let raw_feat = arg0_info.object.raw_feature || arg0_info.object
-        on_select(raw_feat, coord, arg0_info.x, arg0_info.y)
-        return true
-      }
-      return false
-    },
-    onHover: (arg0_info: any) => {
-      if (is_drawing)
-        return
-      if (on_hover) {
-        let raw_feat = arg0_info.object?.raw_feature || arg0_info.object || null
-        on_hover(raw_feat, arg0_info.x, arg0_info.y)
-      }
-    },
-    extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
-    _subLayerProps: {
-      'polygons-fill': {
-        type: SafeSolidPolygonLayer as any,
+    let layer_props: any = {
+      id: arg0_id,
+      data: arg1_data,
+      coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+      pickable: !is_drawing,
+      autoHighlight: !is_drawing,
+      highlightColor: [255, 255, 255, 50],
+      stroked: arg2_width > 0,
+      filled: fill_alpha > 0,
+      lineWidthUnits: 'pixels',
+      lineWidthMinPixels: Math.min(0.75, arg2_width),
+      getLineWidth: arg2_width,
+      getLineColor: base_rgba,
+      getFillColor: (arg0_d: any) => {
+        let polity_color = arg0_d.properties?.polygonFill || arg0_d.properties?.fillColor || arg0_d.properties?.fill_color || arg0_d.properties?.symbol?.polygonFill || arg0_d.properties?.symbol?.fillColor || arg0_d.properties?.color
+        if (polity_color && fill_alpha > 0)
+          return parseHexToRgba(polity_color, fill_alpha)
+        return [0, 0, 0, 0]
       },
-    },
-    parameters: {
-      depthTest: false,
-    },
-  })
-  layers_array.push(base_layer)
+      updateTriggers: {
+        getFillColor: [stroke_color, fill_opacity, clean_tag],
+        getLineColor: [stroke_color, clean_tag],
+        getLineWidth: [arg2_width],
+      },
+      onClick: (arg0_info: any) => {
+        if (is_drawing)
+          return false
+        if (arg0_info.object && on_select) {
+          let coord: [number, number] | undefined = arg0_info.coordinate
+            ? [arg0_info.coordinate[0], arg0_info.coordinate[1]]
+            : undefined
+          let raw_feat = arg0_info.object.raw_feature || arg0_info.object
+          on_select(raw_feat, coord, arg0_info.x, arg0_info.y)
+          return true
+        }
+        return false
+      },
+      onHover: (arg0_info: any) => {
+        if (is_drawing)
+          return
+        if (on_hover) {
+          let raw_feat = arg0_info.object?.raw_feature || arg0_info.object || null
+          on_hover(raw_feat, arg0_info.x, arg0_info.y)
+        }
+      },
+      extensions: extensions,
+      _subLayerProps: {
+        'polygons-fill': {
+          type: SafeSolidPolygonLayer as any,
+        },
+      },
+      parameters: {
+        depthTest: false,
+      },
+    }
+
+    if (arg3_dash && arg3_dash.length >= 2) {
+      layer_props.dashJustified = true
+      layer_props.dashUnits = 'pixels'
+      layer_props.getDashArray = arg3_dash
+    }
+
+    return new GeoJsonLayer(layer_props)
+  }
+
+  //1. Base historical borders layer (Unified stacked ADM3 -> ADM2 -> ADM1 or single styled tier)
+  if (config?.dataset === 'adm_unified_borders') {
+    let tiers = config.unifiedTiers || DEFAULT_UNIFIED_TIERS
+    let adm3_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 3)
+    let adm2_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 2)
+    let adm1_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 1 || !arg0_f.properties?.adm_level)
+
+    if ((tiers.adm3Visible ?? true) && adm3_data.length > 0)
+      layers_array.push(buildTierLayer(`${layer_id}-adm3`, adm3_data, 0.75, [2, 3]))
+    if ((tiers.adm2Visible ?? true) && adm2_data.length > 0)
+      layers_array.push(buildTierLayer(`${layer_id}-adm2`, adm2_data, 1.0, [6, 4]))
+    if ((tiers.adm1Visible ?? true) && adm1_data.length > 0)
+      layers_array.push(buildTierLayer(`${layer_id}-adm1`, adm1_data, 1.5, null))
+  } else {
+    let single_dash: [number, number] | null = (config?.dataset === 'adm2_borders')
+      ? [6, 4]
+      : (config?.dataset === 'adm3_borders' ? [2, 3] : null)
+    base_layer = buildTierLayer(layer_id, layer_data, stroke_width, single_dash)
+    layers_array.push(base_layer)
+  }
 
   //2. Selected historical feature overlay (single feature, zero impact on base layer)
   if (selected_id) {

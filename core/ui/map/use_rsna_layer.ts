@@ -1,0 +1,629 @@
+import { useCallback, useEffect, useState } from 'react'
+import { COORDINATE_SYSTEM } from '@deck.gl/core'
+import { GeoJsonLayer, ScatterplotLayer } from '@deck.gl/layers'
+import { projectEqualEarth, transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
+import { sanitizePolygonGeometry } from '@framework/geopng/polygon_sanitizer.ts'
+import { getPaletteLUT } from '@framework/geopng/palettes.ts'
+import { ColorPalette, ProjectionType } from '@framework/geopng/types.ts'
+import { isGlobePointVisible } from '@framework/stadester/stadester_heuristics'
+import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
+import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
+
+let rsna_proj_geom_cache: WeakMap<object, Map<string, any[]>> = new WeakMap()
+
+export type RsnaDatasetMode = 'all' | 'harmonised' | 'br_mitchell' | 'wid' | 'global_collaboratory'
+
+export interface RsnaConfig {
+  bucket: string
+  granularity: 'active' | 'country' | 'subadmin' | 'city'
+  indicator: string
+  pinnedTerritoryIds: string[]
+  selectedTerritoryId: string | null
+  source: RsnaDatasetMode
+  windowYears: number
+}
+
+export interface RsnaSliceData {
+  bucket: string
+  bucket_name?: string
+  count: number
+  default_granularity?: string
+  indicator: string
+  indicator_name?: string
+  max: number
+  min: number
+  section_name?: string
+  source_masks_used?: string[]
+  sources?: string[]
+  unit?: string
+  values: Record<string, {
+    mask_id?: string
+    raw_unit: string
+    raw_value: number
+    source: string
+    value: number
+    year_matched: number
+  }>
+  year?: number
+}
+
+export interface HoveredRsnaInfo {
+  activeMode?: RsnaDatasetMode
+  corpus?: string
+  effectiveEnvelope?: [number, number] | null
+  id: string
+  indicatorName: string
+  iso2?: string | null
+  maskSourceLabel?: string
+  name: string
+  source?: string
+  tableName?: string
+  unit?: string
+  value: number | null
+  yearMatched?: number
+}
+
+export interface UseRsnaLayerOptions {
+  config: RsnaConfig
+  enabled: boolean
+  timelineYear: number
+}
+
+export interface UseRsnaLayerResult {
+  catalog: any | null
+  geometries: any | null
+  isLoading: boolean
+  slice: RsnaSliceData | null
+}
+
+/**
+ * Extracts raw source observation value from either a 4-element per-source tuple or 6-element harmonised tuple.
+ *
+ * @param {any[]} arg0_pt
+ *
+ * @returns {number}
+ */
+export function extractRsnaPointRawValue (arg0_pt: any[]): number {
+  let pt = arg0_pt
+  if (!Array.isArray(pt) || pt.length < 2)
+    return NaN
+  let is_harmonised = pt.length >= 5 && typeof pt[2] === 'string'
+  return Number(is_harmonised ? (pt[3] ?? pt[1]) : (pt[2] ?? pt[1]))
+}
+
+
+/**
+ * Formats numbers using European decimal commas and compact SI suffixes.
+ *
+ * @param {number} arg0_val
+ *
+ * @returns {string}
+ */
+export function formatRsnaNumber (arg0_val: number): string {
+  let v = arg0_val
+  if (!Number.isFinite(v))
+    return 'NA'
+  let abs = Math.abs(v)
+  if (abs >= 1e12) return `${(v / 1e12).toFixed(2).replace('.', ',')}T`
+  if (abs >= 1e9) return `${(v / 1e9).toFixed(2).replace('.', ',')}B`
+  if (abs >= 1e6) return `${(v / 1e6).toFixed(2).replace('.', ',')}M`
+  if (abs >= 1e3) return `${(v / 1e3).toFixed(1).replace('.', ',')}k`
+  return v.toFixed(2).replace('.', ',')
+}
+
+
+/**
+ * Builds concise hover tooltip payload for a hovered rSNA feature using the current slice.
+ *
+ * @param {any | null} arg0_feature
+ * @param {RsnaSliceData | null} arg1_slice
+ * @param {RsnaConfig} arg2_config
+ *
+ * @returns {HoveredRsnaInfo | null}
+ */
+export function computeHoveredRsnaInfo (
+  arg0_feature: any | null,
+  arg1_slice: RsnaSliceData | null,
+  arg2_config: RsnaConfig
+): HoveredRsnaInfo | null {
+  if (!arg0_feature)
+    return null
+  let fid = String(arg0_feature.id || arg0_feature.properties?.id || '')
+  if (!fid)
+    return null
+  let rec = arg1_slice?.values?.[fid]
+  return {
+    activeMode: arg2_config.source,
+    corpus: arg0_feature.properties?.corpus || undefined,
+    effectiveEnvelope: Array.isArray(arg0_feature.properties?.effective_envelope) ? arg0_feature.properties.effective_envelope : null,
+    id: fid,
+    indicatorName: arg1_slice?.indicator_name || arg2_config.indicator,
+    iso2: arg0_feature.properties?.iso2 || null,
+    maskSourceLabel: arg0_feature.properties?.mask_source_label || undefined,
+    name: arg0_feature.properties?.name || fid,
+    source: rec?.source,
+    tableName: arg1_slice?.bucket_name || arg2_config.bucket,
+    unit: arg1_slice?.unit || rec?.raw_unit,
+    value: rec && Number.isFinite(rec.value) ? rec.value : null,
+    yearMatched: rec?.year_matched,
+  }
+}
+
+
+/**
+ * Projects a selected rSNA geographic anchor coordinate into viewport screen pixels for popup anchoring.
+ *
+ * @param {React.RefObject<any>} arg0_deck_ref
+ * @param {Record<string, any>} arg1_proj_view_states
+ * @param {ProjectionType} arg2_projection
+ * @param {[number, number] | null} arg3_anchor_coord
+ *
+ * @returns {{ x: number; y: number } | null}
+ */
+export function calculateSelectedRsnaAnchor (
+  arg0_deck_ref: React.RefObject<any>,
+  arg1_proj_view_states: Record<string, any>,
+  arg2_projection: ProjectionType,
+  arg3_anchor_coord: [number, number] | null
+): { x: number; y: number } | null {
+  if (!arg3_anchor_coord || !arg0_deck_ref.current || !arg1_proj_view_states[arg2_projection])
+    return null
+  try {
+    let vp = arg0_deck_ref.current.deck?.getViewports?.()[0]
+    if (!vp)
+      return null
+    let [c_lon, c_lat] = arg3_anchor_coord
+    let px = c_lon
+    let py = c_lat
+    if (arg2_projection === 'EqualEarth') {
+      let proj = projectEqualEarth(c_lon, c_lat)
+      px = proj[0]
+      py = proj[1]
+    } else if (arg2_projection === 'Globe') {
+      if (!isGlobePointVisible(c_lon, c_lat, vp, -0.005))
+        return null
+    }
+    let projected = vp.project(arg2_projection === 'EqualEarth' ? [px, py, 0] : [px, py])
+    if (projected && projected.length >= 2 && Number.isFinite(projected[0]) && Number.isFinite(projected[1])) {
+      if (projected[0] >= 0 && projected[0] <= vp.width && projected[1] >= 0 && projected[1] <= vp.height)
+        return { x: projected[0], y: projected[1] }
+    }
+  } catch {
+    //Ignore projection errors
+  }
+
+  //Return statement
+  return null
+}
+
+
+/**
+ * Encapsulates rSNA hover, territory selection, popup anchor tracking, and map indicator switching for MapViewer.
+ *
+ * @param {object} arg0_options
+ *
+ * @returns {object}
+ */
+export function useRsnaInteraction (arg0_options: {
+  activeLayer: any
+  deckRef: React.RefObject<any>
+  isRsnaActive: boolean
+  onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
+  onOpenRsnaPanel?: (arg0_id: string, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
+  projViewStates: Record<string, any>
+  projection: ProjectionType
+  rsnaConfig?: RsnaConfig
+  setCursorPos: (arg0_pos: { x: number; y: number } | null) => void
+  timelineYear: number
+}) {
+  //Convert from parameters
+  let active_layer_obj = arg0_options.activeLayer
+  let deck_ref = arg0_options.deckRef
+  let is_rsna_active = arg0_options.isRsnaActive
+  let on_change_rsna_config = arg0_options.onChangeRsnaConfig
+  let on_open_rsna_panel = arg0_options.onOpenRsnaPanel
+  let proj_view_states = arg0_options.projViewStates
+  let projection = arg0_options.projection
+  let set_cursor_pos = arg0_options.setCursorPos
+
+  //Declare local instance variables
+  let [hovered_rsna_feature, set_hovered_rsna_feature] = useState<any | null>(null)
+  let [is_catalog_browser_open, set_is_catalog_browser_open] = useState<boolean>(false)
+  let [selected_rsna_anchor_coord, set_selected_rsna_anchor_coord] = useState<[number, number] | null>(null)
+  let [selected_rsna_anchor_screen, set_selected_rsna_anchor_screen] = useState<{ x: number; y: number } | null>(null)
+
+  let default_rsna_cfg: RsnaConfig = {
+    bucket: active_layer_obj?.bucket || 'J_NATIONAL_ACCOUNTS',
+    granularity: 'active',
+    indicator: active_layer_obj?.default_indicator || 'gdp_fy2000',
+    pinnedTerritoryIds: [],
+    selectedTerritoryId: null,
+    source: (active_layer_obj?.default_source || 'harmonised') as RsnaConfig['source'],
+    windowYears: 5,
+  }
+  let effective_rsna_cfg = arg0_options.rsnaConfig || default_rsna_cfg
+  let hovered_rsna_territory_id = hovered_rsna_feature
+    ? (hovered_rsna_feature.id || hovered_rsna_feature.properties?.id || null)
+    : null
+  let rsna_result = useRsnaLayer({
+    config: effective_rsna_cfg,
+    enabled: is_rsna_active,
+    timelineYear: arg0_options.timelineYear || 1950,
+  })
+
+  let handle_hover_rsna_territory = useCallback((arg0_feat: any | null, arg1_info_or_pos?: any) => {
+    set_hovered_rsna_feature(arg0_feat || null)
+    if (arg1_info_or_pos && arg1_info_or_pos.x !== undefined && arg1_info_or_pos.y !== undefined)
+      set_cursor_pos({ x: arg1_info_or_pos.x, y: arg1_info_or_pos.y })
+  }, [set_cursor_pos])
+
+  let handle_select_rsna_territory = useCallback((arg0_feat: any, arg1_coord_or_info?: any, arg2_screen?: { x: number; y: number } | null) => {
+    let tid = arg0_feat?.id || arg0_feat?.properties?.id || null
+    if (!tid || !on_change_rsna_config)
+      return
+    let coord: [number, number] | null = null
+    let screen: { x: number; y: number } | null = arg2_screen || null
+
+    if (Array.isArray(arg1_coord_or_info)) {
+      coord = [arg1_coord_or_info[0], arg1_coord_or_info[1]]
+    } else if (arg1_coord_or_info && typeof arg1_coord_or_info === 'object') {
+      if (arg1_coord_or_info.coordinate)
+        coord = [arg1_coord_or_info.coordinate[0], arg1_coord_or_info.coordinate[1]]
+      if (arg1_coord_or_info.x !== undefined && arg1_coord_or_info.y !== undefined)
+        screen = { x: arg1_coord_or_info.x, y: arg1_coord_or_info.y }
+    }
+    if (!coord && Array.isArray(arg0_feat?.properties?.centroid))
+      coord = [arg0_feat.properties.centroid[0], arg0_feat.properties.centroid[1]]
+
+    set_selected_rsna_anchor_coord(coord)
+    set_selected_rsna_anchor_screen(screen)
+    if (on_open_rsna_panel)
+      on_open_rsna_panel(tid, coord, screen)
+    on_change_rsna_config((arg0_prev) => ({
+      ...arg0_prev,
+      selectedTerritoryId: tid,
+    }))
+  }, [on_change_rsna_config, on_open_rsna_panel])
+
+  let handle_close_rsna_panel = useCallback(() => {
+    if (on_change_rsna_config)
+      on_change_rsna_config((arg0_prev) => ({ ...arg0_prev, selectedTerritoryId: null }))
+  }, [on_change_rsna_config])
+
+  let handle_change_rsna_source = useCallback((arg0_source: RsnaDatasetMode) => {
+    if (on_change_rsna_config)
+      on_change_rsna_config((arg0_prev) => ({ ...arg0_prev, source: arg0_source }))
+  }, [on_change_rsna_config])
+
+  let handle_map_rsna_indicator = useCallback((arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => {
+    if (on_change_rsna_config) {
+      on_change_rsna_config((arg0_prev) => ({
+        ...arg0_prev,
+        bucket: arg0_bucket,
+        indicator: arg1_indicator,
+        source: arg2_source || arg0_prev.source,
+      }))
+    }
+  }, [on_change_rsna_config])
+
+  let handle_pin_rsna_territory = useCallback((arg0_id: string) => {
+    if (on_change_rsna_config) {
+      on_change_rsna_config((arg0_prev) => {
+        let exists = arg0_prev.pinnedTerritoryIds.includes(arg0_id)
+        let next_pins = exists
+          ? arg0_prev.pinnedTerritoryIds.filter((arg0_p) => arg0_p !== arg0_id)
+          : [...arg0_prev.pinnedTerritoryIds, arg0_id]
+        return { ...arg0_prev, pinnedTerritoryIds: next_pins }
+      })
+    }
+  }, [on_change_rsna_config])
+
+  let handle_select_rsna_id = useCallback((arg0_id: string) => {
+    if (on_open_rsna_panel)
+      on_open_rsna_panel(arg0_id, null, null)
+    if (on_change_rsna_config)
+      on_change_rsna_config((arg0_prev) => ({ ...arg0_prev, selectedTerritoryId: arg0_id }))
+  }, [on_change_rsna_config, on_open_rsna_panel])
+
+  let clear_hovered_rsna = useCallback(() => {
+    set_hovered_rsna_feature(null)
+  }, [])
+
+  let toggle_catalog_browser = useCallback(() => {
+    set_is_catalog_browser_open((arg0_prev) => !arg0_prev)
+  }, [])
+
+  let hovered_rsna_info = is_rsna_active
+    ? computeHoveredRsnaInfo(hovered_rsna_feature, rsna_result.slice, effective_rsna_cfg)
+    : null
+  let selected_rsna_anchor = calculateSelectedRsnaAnchor(deck_ref, proj_view_states, projection, selected_rsna_anchor_coord) || selected_rsna_anchor_screen
+
+  //Return statement
+  return {
+    clearHoveredRsna: clear_hovered_rsna,
+    effectiveRsnaConfig: effective_rsna_cfg,
+    handleChangeRsnaSource: handle_change_rsna_source,
+    handleCloseRsnaPanel: handle_close_rsna_panel,
+    handleHoverRsnaTerritory: handle_hover_rsna_territory,
+    handleMapRsnaIndicator: handle_map_rsna_indicator,
+    handlePinRsnaTerritory: handle_pin_rsna_territory,
+    handleSelectRsnaId: handle_select_rsna_id,
+    handleSelectRsnaTerritory: handle_select_rsna_territory,
+    hoveredRsnaInfo: hovered_rsna_info,
+    hoveredRsnaTerritoryId: hovered_rsna_territory_id,
+    isCatalogBrowserOpen: is_catalog_browser_open,
+    rsnaResult: rsna_result,
+    selectedRsnaAnchor: selected_rsna_anchor,
+    setCatalogBrowserOpen: set_is_catalog_browser_open,
+    toggleCatalogBrowser: toggle_catalog_browser,
+  }
+}
+
+
+/**
+ * React hook managing rSNA_Eoscala catalog metadata, non-overlapping territory geometries, and year-sliced indicators.
+ *
+ * @param {UseRsnaLayerOptions} arg0_options
+ *
+ * @returns {UseRsnaLayerResult}
+ */
+export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerResult {
+  let options = arg0_options
+  let config = options.config
+  let enabled = options.enabled
+  let timeline_year = options.timelineYear
+
+  let [catalog, set_catalog] = useState<any | null>(null)
+  let [geometries, set_geometries] = useState<any | null>(null)
+  let [slice, set_slice] = useState<RsnaSliceData | null>(null)
+  let [is_loading, set_is_loading] = useState<boolean>(false)
+
+  useEffect(() => {
+    if (!enabled || catalog?.ready)
+      return
+    let active = true
+    fetch('/api/rsna/catalog')
+      .then((arg0_r) => arg0_r.json())
+      .then((arg0_data) => {
+        if (active)
+          set_catalog(arg0_data)
+      })
+      .catch((arg0_err) => console.warn('[rSNA] Failed to fetch catalog:', arg0_err))
+    return () => { active = false }
+  }, [enabled, catalog?.ready])
+
+  let rounded_year = Math.round(timeline_year || 1950)
+
+  useEffect(() => {
+    if (!enabled)
+      return
+    let controller = new AbortController()
+    let active = true
+    let geom_url = `/api/rsna/geometries?lod=1&granularity=${encodeURIComponent(config.granularity || 'active')}&year=${rounded_year}&section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&source=${encodeURIComponent(config.source)}&window=${config.windowYears}`
+    fetch(geom_url, {
+      signal: controller.signal,
+    })
+      .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
+      .then((arg0_data) => {
+        if (active && arg0_data)
+          set_geometries(arg0_data)
+      })
+      .catch((arg0_err) => {
+        if (arg0_err?.name !== 'AbortError')
+          console.warn('[rSNA] Failed to load geometries:', arg0_err)
+      })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [enabled, config.granularity, config.bucket, config.indicator, config.source, config.windowYears, rounded_year])
+
+  useEffect(() => {
+    if (!enabled)
+      return
+    let controller = new AbortController()
+    let active = true
+    set_is_loading(true)
+    let url = `/api/rsna/slice?section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&year=${rounded_year}&source=${encodeURIComponent(config.source)}&window=${config.windowYears}`
+    fetch(url, { signal: controller.signal })
+      .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
+      .then((arg0_data) => {
+        if (active) {
+          if (arg0_data)
+            set_slice(arg0_data)
+          set_is_loading(false)
+        }
+      })
+      .catch((arg0_err) => {
+        if (!active || arg0_err?.name === 'AbortError')
+          return
+        console.warn('[rSNA] Failed to load indicator slice:', arg0_err)
+        set_is_loading(false)
+      })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [enabled, config.bucket, config.indicator, config.source, config.windowYears, rounded_year])
+
+  return {
+    catalog: enabled ? catalog : null,
+    geometries: enabled ? geometries : null,
+    isLoading: enabled && is_loading,
+    slice: enabled ? slice : null,
+  }
+}
+
+export interface BuildRsnaLayersParams {
+  config: RsnaConfig
+  geometries: any | null
+  hoveredTerritoryId: string | null
+  invertPalette?: boolean
+  isDrawing?: boolean
+  onHoverTerritory: (arg0_feat: any | null, arg1_info?: any) => void
+  onSelectTerritory: (arg0_feat: any, arg1_info?: any) => void
+  opacity: number
+  openTerritoryIds?: string[]
+  palette: ColorPalette
+  projection: ProjectionType
+  slice: RsnaSliceData | null
+}
+
+/**
+ * Builds Deck.gl choropleth / city scatterplot layers for rSNA vectorised areal masks.
+ *
+ * @param {BuildRsnaLayersParams} arg0_params
+ *
+ * @returns {any[]}
+ */
+export function buildRsnaDeckLayers (arg0_params: BuildRsnaLayersParams): any[] {
+  let params = arg0_params
+  let geoms = params.geometries
+  if (!geoms || !Array.isArray(geoms.features) || geoms.features.length === 0)
+    return []
+
+  let is_cartesian = (params.projection === 'Equirectangular' || params.projection === 'EqualEarth')
+  let lut = getPaletteLUT(params.palette || 'Viridis', Boolean(params.invertPalette))
+  let slice = params.slice
+  let values = slice?.values || {}
+  let min_v = slice?.min ?? 0
+  let max_v = slice?.max ?? 1
+  let span = (max_v > min_v) ? (max_v - min_v) : 1
+  let use_log = (min_v >= 0 && max_v > min_v * 100)
+  let log_min = use_log ? Math.log10(Math.max(1e-6, min_v + 1)) : 0
+  let log_span = use_log ? Math.max(1e-6, Math.log10(max_v + 1) - log_min) : 1
+  let is_all_mode = params.config.source === 'all'
+  let open_set = new Set<string>(params.openTerritoryIds || [])
+  let alpha = is_all_mode
+    ? Math.round(Math.max(0.2, params.opacity) * 165)
+    : Math.round(Math.max(0.25, params.opacity) * 235)
+
+  let lookupRgba = function (arg0_tid: string): [number, number, number, number] {
+    let rec = values[arg0_tid]
+    if (!rec || !Number.isFinite(rec.value))
+      return is_all_mode ? [38, 44, 56, 95] : [38, 44, 56, 155]
+    let t = use_log
+      ? (Math.log10(Math.max(1e-6, rec.value + 1)) - log_min) / log_span
+      : (rec.value - min_v) / span
+    let idx = Math.max(0, Math.min(255, Math.round(t * 255)))
+    return [lut[idx * 3], lut[idx * 3 + 1], lut[idx * 3 + 2], alpha]
+  }
+
+  let out: any[] = []
+  let first_type = geoms.features[0]?.geometry?.type
+
+  if (first_type === 'Point') {
+    out.push(
+      new ScatterplotLayer({
+        id: `rsna-cities-${params.projection}-${params.config.bucket}-${params.config.indicator}`,
+        data: geoms.features,
+        coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+        getFillColor: (arg0_f: any) => lookupRgba(arg0_f.id || arg0_f.properties?.id),
+        getPosition: (arg0_f: any) => {
+          let c = arg0_f.geometry.coordinates
+          if (params.projection === 'EqualEarth') {
+            let p = transformGeometryToEqualEarth({ type: 'Point', coordinates: c })
+            return p.coordinates
+          }
+          return c
+        },
+        getRadius: 4,
+        pickable: !params.isDrawing,
+        radiusMinPixels: 3,
+        radiusMaxPixels: 10,
+        radiusUnits: 'pixels',
+        onClick: (arg0_info: any) => {
+          if (!params.isDrawing && arg0_info.object) {
+            params.onSelectTerritory(arg0_info.object, arg0_info)
+            return true
+          }
+          return false
+        },
+        onHover: (arg0_info: any) => params.onHoverTerritory(arg0_info.object || null, arg0_info),
+      })
+    )
+    return out
+  }
+
+  let proj_map = rsna_proj_geom_cache.get(geoms)
+  if (!proj_map) {
+    proj_map = new Map<string, any[]>()
+    rsna_proj_geom_cache.set(geoms, proj_map)
+  }
+  let feat_data = proj_map.get(params.projection)
+  if (!feat_data) {
+    let built: any[] = geoms.features.map((arg0_f: any) => {
+      let clean_geom = sanitizePolygonGeometry(arg0_f.geometry)
+      return {
+        ...arg0_f,
+        geometry: params.projection === 'EqualEarth' ? transformGeometryToEqualEarth(clean_geom) : clean_geom,
+        raw_feature: arg0_f,
+      }
+    })
+    proj_map.set(params.projection, built)
+    feat_data = built
+  }
+
+  out.push(
+    new GeoJsonLayer({
+      id: `rsna-territories-${params.projection}-${params.config.granularity}-${params.config.bucket}-${params.config.indicator}-${params.config.source}-${geoms.features.length}`,
+      data: feat_data,
+      coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+      extensions: (params.projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+      filled: true,
+      getFillColor: (arg0_f: any) => lookupRgba(arg0_f.id || arg0_f.properties?.id),
+      getLineColor: (arg0_f: any) => {
+        let fid = arg0_f.id || arg0_f.properties?.id
+        if (fid === params.config.selectedTerritoryId)
+          return [200, 40, 40, 255]
+        if (open_set.has(fid))
+          return [235, 110, 110, 220]
+        if (fid === params.hoveredTerritoryId)
+          return [255, 255, 255, 255]
+        if (is_all_mode) {
+          let c = arg0_f.properties?.corpus
+          if (c === 'brm') return [255, 225, 165, 130]
+          if (c === 'wid') return [185, 220, 255, 115]
+          if (c === 'gc') return [220, 185, 255, 145]
+        }
+        return [255, 255, 255, 70]
+      },
+      getLineWidth: (arg0_f: any) => {
+        let fid = arg0_f.id || arg0_f.properties?.id
+        if (fid === params.config.selectedTerritoryId)
+          return 2.5
+        if (open_set.has(fid) || fid === params.hoveredTerritoryId)
+          return 2.0
+        return 0.75
+      },
+      lineWidthMinPixels: 0.6,
+      lineWidthUnits: 'pixels',
+      onClick: (arg0_info: any) => {
+        if (!params.isDrawing && arg0_info.object) {
+          params.onSelectTerritory(arg0_info.object.raw_feature || arg0_info.object, arg0_info)
+          return true
+        }
+        return false
+      },
+      onHover: (arg0_info: any) => {
+        if (!params.isDrawing)
+          params.onHoverTerritory(arg0_info.object?.raw_feature || arg0_info.object || null, arg0_info)
+      },
+      parameters: { depthTest: false },
+      pickable: !params.isDrawing,
+      stroked: true,
+      updateTriggers: {
+        getFillColor: [slice, params.palette, params.invertPalette, params.opacity, params.config.source],
+        getLineColor: [params.config.selectedTerritoryId, params.hoveredTerritoryId, params.openTerritoryIds, params.config.source],
+        getLineWidth: [params.config.selectedTerritoryId, params.hoveredTerritoryId, params.openTerritoryIds],
+      },
+      _subLayerProps: {
+        'polygons-fill': {
+          type: SafeSolidPolygonLayer as any,
+        },
+      },
+    })
+  )
+
+  return out
+}

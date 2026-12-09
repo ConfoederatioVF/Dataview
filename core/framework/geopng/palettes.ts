@@ -398,3 +398,217 @@ export function renderRasterToCanvas (
   //Return statement
   return { bounds: [-180, -90, 180, 90], canvas }
 }
+
+
+/**
+ * Computes exact WGS84 row cell areas (km²) for coastal fraction normalisation in Land Surface rendering.
+ *
+ * @param {number} arg0_width
+ * @param {number} arg1_height
+ *
+ * @returns {Float64Array}
+ */
+function computeWgs84RowAreaKm2 (arg0_width: number, arg1_height: number): Float64Array {
+  //Convert from parameters
+  let height = arg1_height
+  let width = arg0_width
+
+  //Declare local instance variables
+  let a = 6378137.0
+  let area_by_row = new Float64Array(height)
+  let dlat_rad = Math.PI/height
+  let dlon_rad = (2.0*Math.PI)/width
+  let e = Math.sqrt(1.0 - (1.0/298.257223563)*(2.0 - 1.0/298.257223563))
+  let f = 1.0/298.257223563
+  let b = a*(1.0 - f)
+  let factor = (b*b*dlon_rad)/(2.0*1e6)
+
+  let computeQ = function (arg0_phi: number): number {
+    let s = Math.sin(arg0_phi)
+    let es = e*s
+    return (s/(1.0 - es*es)) + (Math.log((1.0 + es)/(1.0 - es))/(2.0*e))
+  }
+
+  //Function body
+  for (let y = 0; y < height; y++) {
+    let phi_north = (Math.PI/2.0) - y*dlat_rad
+    let phi_south = (Math.PI/2.0) - (y + 1)*dlat_rad
+    area_by_row[y] = Math.abs(factor*(computeQ(phi_north) - computeQ(phi_south)))
+  }
+
+  //Return statement
+  return area_by_row
+}
+
+
+/**
+ * Renders a categorical uint32 integer-ID raster directly via packed ABGR32 LUT without interpolation smoothing.
+ *
+ * @param {Float32Array} arg0_data
+ * @param {number} arg1_src_width
+ * @param {number} arg2_src_height
+ * @param {Array<{ id: number; rgb: [number, number, number] }>} arg3_categories
+ * @param {number | null} [arg4_isolated_id=null]
+ * @param {HTMLCanvasElement} [arg5_target_canvas]
+ *
+ * @returns {{ bounds: [number, number, number, number]; canvas: HTMLCanvasElement }}
+ */
+export function renderCategoricalRasterToCanvas (
+  arg0_data: Float32Array,
+  arg1_src_width: number,
+  arg2_src_height: number,
+  arg3_categories: Array<{ id: number; rgb: [number, number, number] }>,
+  arg4_isolated_id?: number | null,
+  arg5_target_canvas?: HTMLCanvasElement
+): { bounds: [number, number, number, number]; canvas: HTMLCanvasElement } {
+  //Convert from parameters
+  let categories = arg3_categories || []
+  let data = arg0_data
+  let isolated_id = arg4_isolated_id
+  let src_height = arg2_src_height
+  let src_width = arg1_src_width
+  let target_canvas = arg5_target_canvas
+
+  //Declare local instance variables
+  let canvas = target_canvas ? target_canvas : document.createElement('canvas')
+  let ctx: CanvasRenderingContext2D | null
+  let has_isolation = isolated_id !== null && isolated_id !== undefined
+  let lut_map = new Map<number, number>()
+  let lut_dim_map = new Map<number, number>()
+
+  //Function body
+  if (canvas.width !== src_width)
+    canvas.width = src_width
+  if (canvas.height !== src_height)
+    canvas.height = src_height
+  ctx = canvas.getContext('2d')
+
+  if (!ctx)
+    return { bounds: [-180, -90, 180, 90], canvas }
+
+  for (let i = 0; i < categories.length; i++) {
+    let cat = categories[i]
+    let [r, g, b] = cat.rgb
+    let full_abgr = (255 << 24) | (b << 16) | (g << 8) | r
+    let dim_abgr = (55 << 24) | (b << 16) | (g << 8) | r
+    lut_map.set(cat.id, full_abgr)
+    lut_dim_map.set(cat.id, dim_abgr)
+  }
+
+  let default_ocean = (255 << 24) | (84 << 16) | (47 << 8) | 37
+  let img_data = ctx.createImageData(src_width, src_height)
+  let pixels32 = new Uint32Array(img_data.data.buffer)
+  let total_pixels = src_width*src_height
+
+  for (let i = 0; i < total_pixels; i++) {
+    let raw = data[i]
+    if (Number.isNaN(raw)) {
+      pixels32[i] = 0
+      continue
+    }
+    let cid = raw | 0
+    if (has_isolation && cid !== isolated_id) {
+      pixels32[i] = lut_dim_map.get(cid) ?? ((55 << 24) | (84 << 16) | (47 << 8) | 37)
+    } else {
+      pixels32[i] = lut_map.get(cid) ?? default_ocean
+    }
+  }
+
+  ctx.putImageData(img_data, 0, 0)
+
+  //Return statement
+  return { bounds: [-180, -90, 180, 90], canvas }
+}
+
+
+/**
+ * Renders Hollinger signed float32 Land Surface (`>0` Land, `<0` Glaciated/Ice Shelf, `0` Water)
+ * with WGS84 cell-area coastal blending onto an HTMLCanvasElement.
+ *
+ * @param {Float32Array} arg0_data
+ * @param {number} arg1_src_width
+ * @param {number} arg2_src_height
+ * @param {number | null} [arg3_isolated_phase=null]
+ * @param {HTMLCanvasElement} [arg4_target_canvas]
+ *
+ * @returns {{ bounds: [number, number, number, number]; canvas: HTMLCanvasElement }}
+ */
+export function renderLandSurfaceToCanvas (
+  arg0_data: Float32Array,
+  arg1_src_width: number,
+  arg2_src_height: number,
+  arg3_isolated_phase?: number | null,
+  arg4_target_canvas?: HTMLCanvasElement
+): { bounds: [number, number, number, number]; canvas: HTMLCanvasElement } {
+  //Convert from parameters
+  let data = arg0_data
+  let isolated_phase = arg3_isolated_phase
+  let src_height = arg2_src_height
+  let src_width = arg1_src_width
+  let target_canvas = arg4_target_canvas
+
+  //Declare local instance variables
+  let canvas = target_canvas ? target_canvas : document.createElement('canvas')
+  let ctx: CanvasRenderingContext2D | null
+  let has_isolation = isolated_phase !== null && isolated_phase !== undefined
+
+  //Function body
+  if (canvas.width !== src_width)
+    canvas.width = src_width
+  if (canvas.height !== src_height)
+    canvas.height = src_height
+  ctx = canvas.getContext('2d')
+
+  if (!ctx)
+    return { bounds: [-180, -90, 180, 90], canvas }
+
+  let area_by_row = computeWgs84RowAreaKm2(src_width, src_height)
+  let img_data = ctx.createImageData(src_width, src_height)
+  let pixels32 = new Uint32Array(img_data.data.buffer)
+  let sea_r = 37
+  let sea_g = 47
+  let sea_b = 84
+  let land_r = 174
+  let land_g = 255
+  let land_b = 176
+  let ice_r = 255
+  let ice_g = 255
+  let ice_b = 225
+
+  for (let y = 0; y < src_height; y++) {
+    let inv_area = area_by_row[y] > 0 ? 1.0/area_by_row[y] : 0.0
+    let row_off = y*src_width
+
+    for (let x = 0; x < src_width; x++) {
+      let i = row_off + x
+      let val = data[i]
+
+      if (Number.isNaN(val) || val === 0) {
+        let a = (has_isolation && isolated_phase !== 0) ? 55 : 255
+        pixels32[i] = (a << 24) | (sea_b << 16) | (sea_g << 8) | sea_r
+        continue
+      }
+
+      if (val > 0) {
+        let frac = Math.min(1.0, val*inv_area)
+        let r = Math.round(sea_r + frac*(land_r - sea_r))
+        let g = Math.round(sea_g + frac*(land_g - sea_g))
+        let b = Math.round(sea_b + frac*(land_b - sea_b))
+        let a = (has_isolation && isolated_phase !== 1) ? 55 : 255
+        pixels32[i] = (a << 24) | (b << 16) | (g << 8) | r
+      } else {
+        let frac = Math.min(1.0, (-val)*inv_area)
+        let r = Math.round(sea_r + frac*(ice_r - sea_r))
+        let g = Math.round(sea_g + frac*(ice_g - sea_g))
+        let b = Math.round(sea_b + frac*(ice_b - sea_b))
+        let a = (has_isolation && isolated_phase !== -1) ? 55 : 255
+        pixels32[i] = (a << 24) | (b << 16) | (g << 8) | r
+      }
+    }
+  }
+
+  ctx.putImageData(img_data, 0, 0)
+
+  //Return statement
+  return { bounds: [-180, -90, 180, 90], canvas }
+}

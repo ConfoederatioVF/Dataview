@@ -1,8 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
-import type { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
+import { binRasterByCountryMemoized, type CountryFeature, type CountryStats } from '@framework/geopng/polygon_binning.ts'
 import { calculateFeatureArea } from '@framework/geopng/polygon_area.ts'
 import type { BorderPropertyFields, DecodedRaster, CityPoint } from '@framework/geopng/types.ts'
+import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { MarkdownRenderer } from '@ui/components/markdown_renderer'
 import { resolveCapitalCityClick } from './historical_border_capital_utils'
@@ -12,23 +13,28 @@ import { useLocalisation } from '@localisation'
 
 export interface HistoricalBorderDetailsPanelProps {
   anchorPos?: { x: number; y: number } | null
+  cascadeIndex?: number
   cities?: CityPoint[]
   countryStats?: CountryStats | null
   currentYear: number
   embedded?: boolean
   feature: HistoricalBorderFeature | null
+  focusPulse?: number
   hideDescription?: boolean
   isCalculatingStats?: boolean
   onBack?: () => void
   onClearPolygon?: () => void
   onClose: () => void
   onEditPolygon?: (arg0_feature: CountryFeature) => void
+  onFocus?: () => void
   onJumpToYear?: (arg0_year: number) => void
   onOpenAnalytics?: () => void
   onSelectCity?: (city: CityPoint) => void
+  panelId?: string
   propertyFields?: BorderPropertyFields
   raster?: DecodedRaster | null
   sidebarWidth?: number
+  zIndex?: number
 }
 
 let global_is_description_collapsed = false
@@ -168,23 +174,28 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   //Convert from parameters
   let props = arg0_props
   let anchor_pos = props.anchorPos
+  let cascade_index = props.cascadeIndex ?? 0
   let cities = props.cities
   let country_stats = props.countryStats
   let current_year = props.currentYear
   let embedded = Boolean(props.embedded)
   let feature = props.feature
+  let focus_pulse = props.focusPulse ?? 0
   let hide_description = Boolean(props.hideDescription)
   let is_calculating_stats = props.isCalculatingStats
   let on_back = props.onBack
   let on_clear_polygon = props.onClearPolygon
   let on_close = props.onClose
   let on_edit_polygon = props.onEditPolygon
+  let on_focus = props.onFocus
   let on_jump_to_year = props.onJumpToYear
   let on_open_analytics = props.onOpenAnalytics
   let on_select_city = props.onSelectCity
+  let panel_id = props.panelId || 'dataview-historical-border-panel'
   let property_fields = props.propertyFields
   let raster = props.raster
   let sidebar_width = props.sidebarWidth
+  let z_index = props.zIndex
 
   //Hooks
   let active_keyframe_ref = useRef<HTMLDivElement | null>(null)
@@ -193,8 +204,6 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let [is_info_collapsed, set_is_info_collapsed] = useState<boolean>(isPolityInfoCollapsed)
   let [is_keyframes_collapsed, set_is_keyframes_collapsed] = useState<boolean>(isPolityKeyframesCollapsed)
   let keyframes_container_ref = useRef<HTMLDivElement | null>(null)
-  let last_country_id_ref = useRef<string | null>(null)
-  let last_pos_ref = useRef<{ x: number; y: number } | null>(null)
   let localisation = useLocalisation()
 
   //Determine effective keyframes and active keyframe index for current timeline timestamp
@@ -282,12 +291,20 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     }
   }, [current_feature_id, active_kf_index])
 
-  //Determine effective raster statistics for feature (computed asynchronously via Web Worker)
+  //Determine effective raster statistics for this specific feature panel (isolated across concurrent popups)
   let effective_stats = useMemo(() => {
-    if (country_stats)
+    let feat_name = feature?.properties?.name || ''
+    if (country_stats && feat_name && country_stats.name === feat_name)
       return country_stats
-    return null
-  }, [country_stats])
+    if (raster && feature?.geometry) {
+      try {
+        return binRasterByCountryMemoized(raster, feature as unknown as CountryFeature)
+      } catch {
+        return null
+      }
+    }
+    return country_stats || null
+  }, [country_stats, raster, feature])
 
   //Calculate geodesic area clientside from geometry
   let calculated_geom_area = useMemo(() => {
@@ -320,7 +337,6 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let country_name: string
   let display_year: string
   let end_year: number | undefined
-  let feature_id: string | null
   let format = localisation.format
   let handle_single_capital_click: (arg0_cap_name: string, arg0_e: React.MouseEvent) => void
   let handle_toggle_description: () => void
@@ -328,13 +344,14 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let handle_toggle_keyframes: () => void
   let is_acapital = false
   let is_drawn_feature = Boolean(feature?.properties?.is_drawn)
-  let max_x: number
-  let max_y: number
-  let min_x: number
-  let min_y: number
-  let panel_h: number
-  let panel_style: React.CSSProperties
-  let panel_w: number
+  let is_subadmin = Boolean(
+    feature?.properties?.is_subadmin ||
+    feature?.properties?.adm_level !== undefined ||
+    /^adm[123]_/.test(String(feature?.id || ''))
+  )
+  let resolved_sources: string[] = Array.isArray(feature?.properties?.resolved_sources)
+    ? feature.properties.resolved_sources
+    : []
   let polity_description: string | undefined
   let raster_detail_str: string | undefined
   let raster_metric_str: string
@@ -500,160 +517,103 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     raster_metric_tooltip = t.mapPanels.historicalBorders.noRasterData
   }
 
-  //Anchored positioning calculations with strict sidebar and HUD collision avoidance
-  min_x = (sidebar_width !== undefined ? sidebar_width : 336) + 16
-  min_y = 60
-  panel_w = 384
-  panel_h = 420
+  let header_el = !embedded ? (
+    <div className="flex items-start justify-between border-b border-border/70 px-1.5 pr-2.5 pt-2.5 pb-2 mb-0 shrink-0">
+      <div className="flex items-center gap-2 min-w-0">
+        {on_back && (
+          <button
+            type="button"
+            onClick={on_back}
+            className="w-8 h-8 rounded-none bg-muted/40 border border-border hover:bg-muted/80 hover:border-primary/60 flex items-center justify-center shrink-0 text-muted-foreground hover:text-white cursor-pointer transition-colors"
+            title={t.mapPanels.historicalBorders.back || 'Back'}
+          >
+            <Icon name="arrow_back" className="text-sm" />
+          </button>
+        )}
+        <div className="w-8 h-8 rounded-none bg-muted/40 border border-border flex items-center justify-center shrink-0">
+          <Icon name="flag" className="text-white text-base" />
+        </div>
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 min-w-0">
+            {is_subadmin && (
+              <span className="px-1 py-0.2 text-[9px] font-mono font-bold bg-primary/20 text-primary border border-primary/40 shrink-0">
+                ADM{feature.properties?.adm_level ?? 1}
+              </span>
+            )}
+            <h3 className="text-sm font-bold text-foreground truncate" title={country_name}>
+              {country_name}
+            </h3>
+          </div>
+          {is_subadmin && feature.properties?.endonym && feature.properties.endonym !== country_name && (
+            <div className="text-[11px] text-muted-foreground italic truncate">
+              {feature.properties.endonym}
+            </div>
+          )}
+          <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono">
+            {is_subadmin ? (
+              <span className="text-foreground font-semibold truncate">
+                {(t as any).subadmin?.parentState || 'Parent State'}: {feature.properties?.parent_state_name || state_id || 'Unknown'}
+              </span>
+            ) : state_id !== undefined ? (
+              is_acapital || cap_names.length === 0 ? (
+                <span className="text-foreground font-semibold">Capital: None</span>
+              ) : (
+                <span className="text-foreground font-semibold">
+                  {cap_names.length > 1 ? 'Capitals: ' : 'Capital: '}
+                  {cap_names.map((single_cap, idx) => (
+                    <React.Fragment key={single_cap}>
+                      {idx > 0 && <span className="text-muted-foreground font-normal">, </span>}
+                      <button
+                        type="button"
+                        onClick={(arg0_e) => handle_single_capital_click(single_cap, arg0_e)}
+                        className="underline text-foreground hover:text-white cursor-pointer transition-colors"
+                        title={single_cap}
+                      >
+                        {single_cap}
+                      </button>
+                    </React.Fragment>
+                  ))}
+                </span>
+              )
+            ) : (
+              <span className="text-foreground font-semibold">{source_label}</span>
+            )}
+            <span>•</span>
+            <span className="truncate">{validity_str}</span>
+          </div>
+        </div>
+      </div>
 
-  max_x = (typeof window !== 'undefined') ? window.innerWidth - panel_w - 60 : 800
-  max_y = (typeof window !== 'undefined') ? window.innerHeight - panel_h - 70 : 600
-
-  feature_id = feature ? String(feature.id || feature.properties?.id || feature.properties?.name || '') : null
-  if (feature_id && feature_id !== last_country_id_ref.current) {
-    last_country_id_ref.current = feature_id
-    last_pos_ref.current = null
-  }
-
-  if (!embedded) {
-    if (anchor_pos && Number.isFinite(anchor_pos.x) && Number.isFinite(anchor_pos.y)) {
-      target_x = anchor_pos.x + 24
-      target_y = anchor_pos.y - 120
-
-      if (target_x > max_x) {
-        if (anchor_pos.x - panel_w - 24 >= min_x) {
-          target_x = anchor_pos.x - panel_w - 24
-        } else {
-          target_x = max_x
-        }
-      }
-      if (target_x < min_x)
-        target_x = min_x
-
-      if (target_y > max_y)
-        target_y = max_y
-      if (target_y < min_y)
-        target_y = min_y
-
-      //Strict collision avoidance with the top-left floating colourbar / settlements card
-      if (typeof document !== 'undefined') {
-        let legend_el = document.getElementById('dataview-legend-card-container')
-        if (legend_el) {
-          let legend_rect = legend_el.getBoundingClientRect()
-          if (legend_rect.width > 0 && legend_rect.height > 0) {
-            let overlaps_x = target_x < legend_rect.right + 16 && (target_x + panel_w) > (legend_rect.left - 16)
-            let overlaps_y = target_y < legend_rect.bottom + 16 && (target_y + panel_h) > (legend_rect.top - 16)
-            if (overlaps_x && overlaps_y) {
-              if (legend_rect.right + 16 + panel_w <= (typeof window !== 'undefined' ? window.innerWidth - 16 : 1200)) {
-                target_x = legend_rect.right + 16
-              } else {
-                target_y = Math.min(max_y, legend_rect.bottom + 16)
-              }
-            }
-          }
-        }
-      }
-
-      last_pos_ref.current = { x: target_x, y: target_y }
-    } else if (last_pos_ref.current) {
-      target_x = last_pos_ref.current.x
-      target_y = last_pos_ref.current.y
-    } else {
-      target_x = max_x
-      target_y = min_y
-      last_pos_ref.current = { x: target_x, y: target_y }
-    }
-
-    //Outer panel clips; only the content body scrolls, so the pinned header stays put and scrollbars never nest
-    panel_style = {
-      left: `${Math.round(target_x)}px`,
-      maxHeight: (typeof window !== 'undefined')
-        ? `min(calc(100vh - ${Math.round(target_y) + 16}px), 480px)`
-        : '480px',
-      overflow: 'hidden',
-      position: 'fixed',
-      top: `${Math.round(target_y)}px`,
-    }
-  } else {
-    //Embedded hosts (i.e. the mobile tray) provide the single scroll container, so the panel grows to its natural height
-    panel_style = {
-      position: 'relative',
-      width: '100%',
-    }
-  }
+      <button
+        type="button"
+        onClick={on_close}
+        className="p-1 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 transition-colors"
+        title={t.mapPanels.historicalBorders.closeHistoricalDetails}
+      >
+        <Icon name="close" className="text-sm" />
+      </button>
+    </div>
+  ) : null
 
   //Return statement
   return (
-    <div
-      id="dataview-historical-border-panel"
-      style={panel_style}
-      className={embedded
-        ? 'w-full text-foreground select-none font-sans animate-in fade-in-0 duration-150 flex flex-col p-0'
-        : 'z-15 w-96 max-w-[calc(100vw-32px)] max-h-[480px] flex flex-col bg-card/95 backdrop-blur-md border border-border shadow-2xl p-0 text-foreground select-none font-sans animate-in fade-in-0 zoom-in-95 duration-150'
-      }
+    <DraggableInfoPopup
+      id={panel_id}
+      anchorPos={anchor_pos}
+      cascadeIndex={cascade_index}
+      className="animate-in fade-in-0 zoom-in-95 duration-150"
+      defaultWidth={384}
+      embedded={embedded}
+      embeddedClassName="w-full text-foreground select-none font-sans animate-in fade-in-0 duration-150 flex flex-col p-0"
+      focusPulse={focus_pulse}
+      header={header_el}
+      maxHeight={480}
+      minHeight={240}
+      minWidth={320}
+      onFocus={on_focus}
+      sidebarWidth={sidebar_width}
+      zIndex={z_index}
     >
-      {/* Header (Pinned) */}
-      {!embedded && (
-        <div className="flex items-start justify-between border-b border-border/70 px-2.5 pt-2.5 pb-2 mb-0 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            {on_back && (
-              <button
-                type="button"
-                onClick={on_back}
-                className="w-8 h-8 rounded-none bg-muted/40 border border-border hover:bg-muted/80 hover:border-primary/60 flex items-center justify-center shrink-0 text-muted-foreground hover:text-white cursor-pointer transition-colors"
-                title={t.mapPanels.historicalBorders.back || 'Back'}
-              >
-                <Icon name="arrow_back" className="text-sm" />
-              </button>
-            )}
-            <div className="w-8 h-8 rounded-none bg-muted/40 border border-border flex items-center justify-center shrink-0">
-              <Icon name="flag" className="text-white text-base" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm font-bold text-foreground truncate" title={country_name}>
-                {country_name}
-              </h3>
-              <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono">
-                {state_id !== undefined ? (
-                  is_acapital || cap_names.length === 0 ? (
-                    <span className="text-foreground font-semibold">Capital: None</span>
-                  ) : (
-                    <span className="text-foreground font-semibold">
-                      {cap_names.length > 1 ? 'Capitals: ' : 'Capital: '}
-                      {cap_names.map((single_cap, idx) => (
-                        <React.Fragment key={single_cap}>
-                          {idx > 0 && <span className="text-muted-foreground font-normal">, </span>}
-                          <button
-                            type="button"
-                            onClick={(arg0_e) => handle_single_capital_click(single_cap, arg0_e)}
-                            className="underline text-foreground hover:text-white cursor-pointer transition-colors"
-                            title={single_cap}
-                          >
-                            {single_cap}
-                          </button>
-                        </React.Fragment>
-                      ))}
-                    </span>
-                  )
-                ) : (
-                  <span className="text-foreground font-semibold">{source_label}</span>
-                )}
-                <span>•</span>
-                <span className="truncate">{validity_str}</span>
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={on_close}
-            className="p-1 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 transition-colors"
-            title={t.mapPanels.historicalBorders.closeHistoricalDetails}
-          >
-            <Icon name="close" className="text-sm" />
-          </button>
-        </div>
-      )}
 
       {embedded && (
         <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono border-b border-border/70 px-2.5 pt-2 pb-2 mb-0 shrink-0">
@@ -755,13 +715,26 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
               )}
             </span>
 
-            <HistoricalBorderPropertyList
-              asFragment={true}
-              fields={property_fields}
-              properties={feature.properties}
-              showDivider={true}
-            />
-          </div>
+              <HistoricalBorderPropertyList
+                asFragment={true}
+                fields={property_fields}
+                properties={feature.properties}
+                showDivider={true}
+              />
+            </div>
+
+            {is_subadmin && resolved_sources.length > 0 && (
+              <div className="p-2 bg-muted/20 border border-border/50 text-[11px] space-y-1">
+                <span className="text-muted-foreground font-semibold block">
+                  {(t as any).subadmin?.sources || 'Sources'} ({resolved_sources.length})
+                </span>
+                <ul className="space-y-0.5 text-[10px] text-foreground/90 font-mono max-h-28 overflow-y-auto custom-scrollbar">
+                  {resolved_sources.map((arg0_src, arg1_i) => (
+                    <li key={arg1_i} className="truncate" title={arg0_src}>{arg0_src}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
           {/* Raster Statistics & Full Calculator Header */}
           {effective_stats ? (
@@ -1012,6 +985,6 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         </>
       )}
       </div>
-    </div>
+    </DraggableInfoPopup>
   )
 }

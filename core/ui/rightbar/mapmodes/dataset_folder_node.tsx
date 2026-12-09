@@ -1,6 +1,7 @@
 import React from 'react'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { HistoricalBordersConfig, StadesterConfig } from '@framework/geopng/types.ts'
+import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { formatLocalisedString, useLocalisation } from '@localisation'
 import { Icon } from '@ui/components/icon'
 import { DataLayerNode } from './data_layer_node'
@@ -13,13 +14,24 @@ export interface DatasetFolderNodeProps {
   folderName: string
   historicalBordersConfig?: HistoricalBordersConfig
   isLayerAccessible: (arg0_layer: ParsedDataLayer) => boolean
+  landSurfaceMode?: 'raster' | 'vector'
+  onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onSelectLayer?: (arg0_layer_id: string) => void
+  onToggleRsnaBrowser?: () => void
+  onToggleSyncMonth?: (arg0_sync: boolean) => void
+  rsnaBrowserOpen?: boolean
+  rsnaCatalog?: any | null
+  rsnaConfig?: RsnaConfig
+  rsnaSliceCount?: number
+  rsnaSliceUnit?: string
   searchQuery: string
   setHistoricalBordersConfig?: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
   setStadesterConfig?: React.Dispatch<React.SetStateAction<StadesterConfig>>
   stadesterCityCount?: number
   stadesterConfig?: StadesterConfig
+  syncMonthWithTimeline?: boolean
   toggleNode: (arg0_id: string, arg1_current_open?: boolean) => void
 }
 
@@ -39,13 +51,24 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
   let folder_name = arg0_props.folderName
   let historical_borders_config = arg0_props.historicalBordersConfig
   let is_layer_accessible = arg0_props.isLayerAccessible
+  let land_surface_mode = arg0_props.landSurfaceMode
+  let on_change_land_surface_mode = arg0_props.onChangeLandSurfaceMode
+  let on_change_rsna_config = arg0_props.onChangeRsnaConfig
   let on_change_variable_selector = arg0_props.onChangeVariableSelector
   let on_select_layer = arg0_props.onSelectLayer
+  let on_toggle_rsna_browser = arg0_props.onToggleRsnaBrowser
+  let on_toggle_sync_month = arg0_props.onToggleSyncMonth
+  let rsna_browser_open = arg0_props.rsnaBrowserOpen
+  let rsna_catalog = arg0_props.rsnaCatalog
+  let rsna_config = arg0_props.rsnaConfig
+  let rsna_slice_count = arg0_props.rsnaSliceCount
+  let rsna_slice_unit = arg0_props.rsnaSliceUnit
   let search_query = arg0_props.searchQuery
   let set_historical_borders_config = arg0_props.setHistoricalBordersConfig
   let set_stadester_config = arg0_props.setStadesterConfig
   let stadester_city_count = arg0_props.stadesterCityCount
   let stadester_config = arg0_props.stadesterConfig
+  let sync_month_with_timeline = arg0_props.syncMonthWithTimeline
   let toggle_node = arg0_props.toggleNode
 
   //Declare local instance variables
@@ -99,14 +122,25 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
               expandedNodes={expanded_nodes}
               historicalBordersConfig={historical_borders_config}
               isLayerAccessible={is_layer_accessible}
+              landSurfaceMode={land_surface_mode}
               layer={arg0_layer}
+              onChangeLandSurfaceMode={on_change_land_surface_mode}
+              onChangeRsnaConfig={on_change_rsna_config}
               onChangeVariableSelector={on_change_variable_selector}
               onSelectLayer={on_select_layer}
+              onToggleRsnaBrowser={on_toggle_rsna_browser}
+              onToggleSyncMonth={on_toggle_sync_month}
+              rsnaBrowserOpen={rsna_browser_open}
+              rsnaCatalog={rsna_catalog}
+              rsnaConfig={rsna_config}
+              rsnaSliceCount={rsna_slice_count}
+              rsnaSliceUnit={rsna_slice_unit}
               searchQuery={search_query}
               setHistoricalBordersConfig={set_historical_borders_config}
               setStadesterConfig={set_stadester_config}
               stadesterCityCount={stadester_city_count}
               stadesterConfig={stadester_config}
+              syncMonthWithTimeline={sync_month_with_timeline}
               toggleNode={toggle_node}
             />
           ))}

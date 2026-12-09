@@ -27,6 +27,7 @@ import {
 import {
   compileStadesterDataset,
   compileStadesterDatasetAsync,
+  getBinaryStoreSignature,
   registerBinaryStoreSwapListener,
 } from './stadester_compiler.ts'
 import {
@@ -76,6 +77,7 @@ export let StadesterService = {
   ensureLiteCache,
   getAuthoritativeCapitalsAtYear,
   getBinaryDatasetStoreAsync,
+  getBinaryStoreSignature,
   getCitiesAtYear,
   getCityByKey,
   getCityMetadataMaxMtimeMs,

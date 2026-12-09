@@ -104,6 +104,11 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
         if (typeof text === 'string') {
           try {
             let dataset = parseCustomVectorText(text, file.name)
+            set_hovered_country((arg0_prev) => (arg0_prev?.properties?.is_custom ? null : arg0_prev))
+            set_selected_countries((arg0_prev) => {
+              let filtered = arg0_prev.filter((arg0_f) => !arg0_f.properties?.is_custom)
+              return (filtered.length === arg0_prev.length) ? arg0_prev : filtered
+            })
             set_custom_vector_dataset(dataset)
             set_custom_vector_visible(true)
             if (dataset.targetYear !== undefined) {
@@ -123,6 +128,11 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
 
   let handle_remove_custom_vector = useCallback(() => {
     set_custom_vector_dataset(null)
+    set_hovered_country((arg0_prev) => (arg0_prev?.properties?.is_custom ? null : arg0_prev))
+    set_selected_countries((arg0_prev) => {
+      let filtered = arg0_prev.filter((arg0_f) => !arg0_f.properties?.is_custom)
+      return (filtered.length === arg0_prev.length) ? arg0_prev : filtered
+    })
   }, [])
 
   let handle_select_country = useCallback(

@@ -49,10 +49,12 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let analytics_open = props.analyticsOpen
   let breaks = props.breaks
   let circle_overlay_config = props.circleOverlayConfig
+  let clip_max = Boolean(props.clipMax)
   let colourbar_width = props.colourbarWidth
   let countries_mode = props.countriesMode
   let country_stats = props.countryStats
   let cursor_lng_lat = props.cursorLngLat
+  let custom_vector_dataset_id = props.customVectorDatasetId
   let custom_vector_features = props.customVectorFeatures || EMPTY_ARRAY
   let custom_vector_visible = props.customVectorVisible !== false
   let draw_points = props.drawPoints || EMPTY_ARRAY
@@ -258,6 +260,8 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   )
 
   let details_nav = useMapViewerDetailsNav({
+    custom_vector_features,
+    custom_vector_visible,
     deck_ref,
     drawn_polygon_feature,
     historical_borders_result,
@@ -364,7 +368,24 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     return country_features
   }, [is_historical_borders_active, historical_borders_result.bordersData, country_features])
 
+  let is_country_isolated = Boolean(
+    countries_mode &&
+    selected_countries &&
+    selected_countries.length > 0 &&
+    country_stats &&
+    country_stats.validCount > 0 &&
+    Number.isFinite(country_stats.min) &&
+    Number.isFinite(country_stats.max)
+  )
+  let sample_min_val = is_country_isolated
+    ? country_stats!.min
+    : (breaks && breaks.length >= 2 ? Math.min(...breaks) : min_val)
+  let sample_max_val = is_country_isolated
+    ? country_stats!.max
+    : (breaks && breaks.length >= 2 ? Math.max(...breaks) : max_val)
+
   let sampling_system = useMapViewerSampling({
+    clip_max,
     countries_mode,
     country_features,
     custom_vector_features,
@@ -376,6 +397,8 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     is_drawing,
     is_editing_shape,
     is_historical_borders_active,
+    max_val: sample_max_val,
+    min_val: sample_min_val,
     on_close_city_details,
     on_hover_country,
     on_inspect,
@@ -460,6 +483,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   }, [hover_raf_ref, is_interacting_ref, pending_pointer_pos_ref, pending_touch_pos_ref, raw_handle_reset_view, touch_pick_raf_ref])
 
   elevation_spikes_data = useElevationSpikes({
+    clipMax: clip_max,
     countriesMode: countries_mode,
     countryStats: country_stats,
     heightmapConfig: heightmap_config,
@@ -477,6 +501,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
 
   circle_pixel_data = useCircleOverlay({
     circleOverlayConfig: circle_overlay_config,
+    clipMax: clip_max,
     countriesMode: countries_mode,
     heightmapConfig: heightmap_config,
     invertPalette: invert_palette,
@@ -488,6 +513,22 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     selectedCountries: selected_countries,
     selectedCountry: selected_country,
   })
+
+  useEffect(() => {
+    set_hovered_historical_feature((arg0_prev) => {
+      if (!arg0_prev || !arg0_prev.properties?.is_custom)
+        return arg0_prev
+      if (!custom_vector_visible || custom_vector_features.length === 0)
+        return null
+
+      let prev_id = String(arg0_prev.id || arg0_prev.properties?.id || '').replace(/^naissance_/, '')
+      let still_present = custom_vector_features.some((arg0_f) => {
+        let f_id = String(arg0_f.id || arg0_f.properties?.id || '').replace(/^naissance_/, '')
+        return Boolean(prev_id && f_id && prev_id === f_id)
+      })
+      return still_present ? arg0_prev : null
+    })
+  }, [custom_vector_features, custom_vector_visible])
 
   let active_borders_for_stadester = is_historical_borders_active ? historical_borders_result.bordersData : null
   let hovered_city_region = (stadester_config?.colorMode === 'region' || stadester_config?.colorMode === 'continent')
@@ -577,6 +618,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     circlePixelData: circle_pixel_data,
     countriesMode: countries_mode,
     cursorLngLat: cursor_lng_lat,
+    customVectorDatasetId: custom_vector_dataset_id,
     customVectorFeatures: custom_vector_features,
     customVectorVisible: custom_vector_visible,
     draggedVertexIndex: dragged_vertex_idx,

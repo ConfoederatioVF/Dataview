@@ -23,6 +23,7 @@ export interface NaissanceEntityRecord {
 }
 
 export interface CustomVectorDataset {
+  datasetId?: string
   entities?: Map<string, NaissanceEntityRecord>
   features?: CountryFeature[]
   fileName: string
@@ -35,6 +36,8 @@ export interface CustomVectorDataset {
   targetYear?: number
   totalCount: number
 }
+
+let next_custom_vector_dataset_id = 0
 
 /**
  * Parses arbitrary date string, year number, or minute timestamp into a standard continuous timestamp.
@@ -206,6 +209,54 @@ export let extractDateFromFileName = function (
 }
 
 /**
+ * Merges an incoming keyframe tuple `[geom, symbol, props]` into an existing slot,
+ * preserving fields omitted (`undefined`) in the incoming entry.
+ *
+ * @param {[any, any, any] | undefined} arg0_prev
+ * @param {[any, any, any]} arg1_next
+ *
+ * @returns {[any, any, any]}
+ */
+let mergeKeyframeSlot = function (
+  arg0_prev: [any, any, any] | undefined,
+  arg1_next: [any, any, any]
+): [any, any, any] {
+  //Convert from parameters
+  let next = arg1_next
+  let prev = arg0_prev
+
+  //Guard clauses
+  if (!prev)
+    return next
+
+  //Declare local instance variables
+  let merged_geom = (next[0] !== undefined) ? next[0] : prev[0]
+  let merged_props: any
+  let merged_symbol: any
+
+  //Function body
+  if (next[1] !== undefined) {
+    merged_symbol = (typeof prev[1] === 'object' && prev[1] !== null && typeof next[1] === 'object' && next[1] !== null)
+      ? { ...prev[1], ...next[1] }
+      : next[1]
+  } else {
+    merged_symbol = prev[1]
+  }
+
+  if (next[2] !== undefined) {
+    merged_props = (typeof prev[2] === 'object' && prev[2] !== null && typeof next[2] === 'object' && next[2] !== null)
+      ? { ...prev[2], ...next[2] }
+      : next[2]
+  } else {
+    merged_props = prev[2]
+  }
+
+  //Return statement
+  return [merged_geom, merged_symbol, merged_props]
+}
+
+
+/**
  * Parses raw JSON string content representing either a GeoJSON collection or a Svea .naissance file.
  *
  * @param {string} arg0_text - Raw file text content
@@ -222,6 +273,7 @@ export let parseCustomVectorText = function (
   let text = arg0_text
 
   //Declare local instance variables
+  let dataset_id = `ds_${++next_custom_vector_dataset_id}`
   let entities = new Map<string, NaissanceEntityRecord>()
   let extracted_file_date: { day?: number; month?: number; year?: number }
   let features: CountryFeature[] = []
@@ -241,6 +293,7 @@ export let parseCustomVectorText = function (
   } catch (arg0_err) {
     console.error('[CustomVectorService] Failed to parse JSON text:', arg0_err)
     return {
+      datasetId: dataset_id,
       fileName: file_name,
       fileType: is_naissance ? 'naissance' : 'geojson',
       format: is_naissance ? 'naissance' : 'geojson',
@@ -328,9 +381,19 @@ export let parseCustomVectorText = function (
           let raw_date = kf.date ?? kf.year ?? kf.timestamp ?? kf.time
           let ts = parseDateStringToTimestamp(raw_date)
           let raw_val = Array.isArray(kf) ? kf : kf?.value
-          let geom = Array.isArray(raw_val) ? raw_val[0] : (kf.geometry || kf.feature || null)
-          let symbol = Array.isArray(raw_val) ? (raw_val[1] || {}) : (kf.symbol || {})
-          let props = Array.isArray(raw_val) ? (raw_val[2] || {}) : (kf.properties || {})
+          let geom: any
+          let props: any
+          let symbol: any
+
+          if (Array.isArray(raw_val)) {
+            geom = (raw_val[0] === 'undefined') ? undefined : (raw_val[0] ?? null)
+            symbol = (raw_val[1] === 'undefined') ? undefined : ((typeof raw_val[1] === 'object' && raw_val[1] !== null) ? raw_val[1] : {})
+            props = (raw_val[2] === 'undefined') ? undefined : ((typeof raw_val[2] === 'object' && raw_val[2] !== null) ? raw_val[2] : {})
+          } else {
+            geom = (kf.geometry === 'undefined' || kf.feature === 'undefined') ? undefined : (kf.geometry || kf.feature || null)
+            symbol = (kf.symbol === 'undefined') ? undefined : (kf.symbol || {})
+            props = (kf.properties === 'undefined') ? undefined : (kf.properties || {})
+          }
           kf_items.push({ ts, val: [geom, symbol, props] })
         }
 
@@ -340,11 +403,12 @@ export let parseCustomVectorText = function (
         }
 
         kf_items.sort((arg0_a, arg0_b) => arg0_a.ts - arg0_b.ts)
-        let sorted_ts = kf_items.map((arg0_it) => arg0_it.ts)
         let kf_map = new Map<number, [any, any, any]>()
         for (let x = 0; x < kf_items.length; x++) {
-          kf_map.set(kf_items[x].ts, kf_items[x].val)
+          let item_ts = kf_items[x].ts
+          kf_map.set(item_ts, mergeKeyframeSlot(kf_map.get(item_ts), kf_items[x].val))
         }
+        let sorted_ts = Array.from(kf_map.keys()).sort((arg0_a, arg0_b) => arg0_a - arg0_b)
 
         let start_date = UfDate.convertTimestampToDate(sorted_ts[0])
         let end_date = UfDate.convertTimestampToDate(sorted_ts[sorted_ts.length - 1])
@@ -353,7 +417,8 @@ export let parseCustomVectorText = function (
         if (end_date.year > max_year)
           max_year = end_date.year
 
-        let entity_name = feat.name || feat.properties?.name || kf_items[0].val[2]?.name || kf_items[0].val[2]?.state
+        let first_slot = kf_map.get(sorted_ts[0]) || kf_items[0].val
+        let entity_name = feat.name || feat.properties?.name || first_slot[2]?.name || first_slot[2]?.state
 
         entities.set(feat_id, {
           class_name: 'GeometryPolygon',
@@ -375,6 +440,8 @@ export let parseCustomVectorText = function (
 
         let ent = parsed_json[ent_id]
         if (!ent || typeof ent !== 'object')
+          continue
+        if (ent.class_name && ent.class_name !== 'GeometryPolygon')
           continue
 
         let raw_history = ent.history || ent.keyframes
@@ -418,11 +485,12 @@ export let parseCustomVectorText = function (
           continue
 
         kf_items.sort((arg0_a, arg0_b) => arg0_a.ts - arg0_b.ts)
-        let sorted_ts = kf_items.map((arg0_it) => arg0_it.ts)
         let kf_map = new Map<number, [any, any, any]>()
         for (let x = 0; x < kf_items.length; x++) {
-          kf_map.set(kf_items[x].ts, kf_items[x].val)
+          let item_ts = kf_items[x].ts
+          kf_map.set(item_ts, mergeKeyframeSlot(kf_map.get(item_ts), kf_items[x].val))
         }
+        let sorted_ts = Array.from(kf_map.keys()).sort((arg0_a, arg0_b) => arg0_a - arg0_b)
 
         let start_date = UfDate.convertTimestampToDate(sorted_ts[0])
         let end_date = UfDate.convertTimestampToDate(sorted_ts[sorted_ts.length - 1])
@@ -431,7 +499,7 @@ export let parseCustomVectorText = function (
         if (end_date.year > max_year)
           max_year = end_date.year
 
-        let first_val = kf_items[0].val
+        let first_val = kf_map.get(sorted_ts[0]) || kf_items[0].val
         let entity_name = ent.name || first_val[2]?.name || first_val[2]?.state || first_val[2]?.PROVNAME || ent.metadata?.name || `Entity ${ent_id}`
 
         entities.set(ent_id, {
@@ -455,6 +523,7 @@ export let parseCustomVectorText = function (
 
     //Return statement
     return {
+      datasetId: dataset_id,
       entities,
       fileName: file_name,
       fileType: 'naissance',
@@ -506,6 +575,7 @@ export let parseCustomVectorText = function (
 
   //Return statement
   return {
+    datasetId: dataset_id,
     features,
     fileName: file_name,
     fileType: 'geojson',

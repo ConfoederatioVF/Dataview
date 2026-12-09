@@ -19,6 +19,7 @@ import { clearStadesterQueryCaches } from './core/server/stadester_queries.ts'
 
 let atlas_file_mtimes = new Map<string, number>()
 let dataview_hot_timeouts = new Map<string, NodeJS.Timeout>()
+let stadester_manifest_mtimes = new Map<string, number>()
 
 
 /**
@@ -129,6 +130,22 @@ function dataviewBackendPlugin (): Plugin {
             }
           }
         }
+        let stadester_cache_root = path.resolve(import.meta.dirname, defines.root_folders.l_stad_cache || './data/stadester/cache')
+        if (fs.existsSync(stadester_cache_root)) {
+          let cache_dirs = fs.readdirSync(stadester_cache_root, { withFileTypes: true })
+          for (let i = 0; i < cache_dirs.length; i++) {
+            if (!cache_dirs[i].isDirectory())
+              continue
+            let manifest_file = path.join(stadester_cache_root, cache_dirs[i].name, 'build_manifest.json')
+            if (fs.existsSync(manifest_file)) {
+              let norm_man = manifest_file.replace(/\\/g, '/')
+              try {
+                stadester_manifest_mtimes.set(norm_man, fs.statSync(manifest_file).mtimeMs)
+                server.watcher.add(manifest_file)
+              } catch {}
+            }
+          }
+        }
       } catch {}
 
       server.watcher.on('all', (arg0_event, arg1_file_path) => {
@@ -218,11 +235,13 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
       (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('.geojson'))
     )
   )
+  let is_stadester_cache = normalized_file.includes('/data/stadester/cache/') && normalized_file.endsWith('/build_manifest.json')
   let timeout_handle: NodeJS.Timeout
 
   //Guard clauses
   if (
     !is_atlas_file &&
+    !is_stadester_cache &&
     (
       normalized_file.includes('/data/') ||
       normalized_file.includes('/dist/') ||
@@ -236,7 +255,7 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
   )
     return []
 
-  if (!is_atlas_file && !normalized_file.includes('/common/') && !normalized_file.includes('/localisation/'))
+  if (!is_atlas_file && !is_stadester_cache && !normalized_file.includes('/common/') && !normalized_file.includes('/localisation/'))
     return undefined
 
   //Function body
@@ -279,10 +298,12 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
       (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('.geojson'))
     )
   )
+  let is_stadester_cache = normalized_file.includes('/data/stadester/cache/') && normalized_file.endsWith('/build_manifest.json')
 
   //Guard clauses
   if (
     !is_atlas_file &&
+    !is_stadester_cache &&
     (
       normalized_file.includes('/data/') ||
       normalized_file.includes('/dist/') ||
@@ -297,6 +318,37 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
     return []
 
   //Function body
+
+  //0a. Handle compiled Stadester binary cache build_manifest.json updates
+  if (is_stadester_cache) {
+    try {
+      let current_mtime = fs.existsSync(file) ? fs.statSync(file).mtimeMs : 0
+      let prev_mtime = stadester_manifest_mtimes.get(normalized_file)
+      if (prev_mtime !== undefined && current_mtime === prev_mtime)
+        return []
+      if (current_mtime > 0)
+        stadester_manifest_mtimes.set(normalized_file, current_mtime)
+
+      clearStadesterConfigCache()
+      clearStadesterLoaderCache()
+      clearStadesterQueryCaches()
+      clearCityMetadataCache()
+      clearCompressedCitiesCache()
+
+      let config_dir = path.resolve(import.meta.dirname, './common')
+      let registry = loadAndParseLayers(config_dir)
+      broadcastHotMessage(server, 'dataview:layers-update', {
+        layers: registry.layers,
+        total: Object.keys(registry.layers).length,
+      })
+      console.log(`[HMR] Cleared Stadester caches and broadcasted dataview:layers-update for: ${normalized_file}`)
+    } catch (arg0_err) {
+      console.error('[HMR] Error reloading Stadester cache:', arg0_err)
+    }
+
+    //Return statement
+    return []
+  }
 
   //0. Handle Atlas .naissance and border cache hot updates
   if (is_atlas_file) {

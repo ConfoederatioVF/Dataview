@@ -37,6 +37,8 @@ export interface BinaryStoreLoadResult {
 
 let active_binary_compiles = new Set<string>()
 let binary_store_cache = new Map<string, BinaryDatasetStore>()
+let binary_store_hot_sig = new Map<string, string>()
+let binary_store_last_check_ms = new Map<string, number>()
 let compiler_yield_sab = new Int32Array(new SharedArrayBuffer(4))
 let in_flight_bg_compiles = new Map<string, Promise<BinaryDatasetStore | null>>()
 let in_flight_disk_loads = new Map<string, Promise<BinaryDatasetStore | null>>()
@@ -56,6 +58,44 @@ export function registerBinaryStoreSwapListener (arg0_listener: (arg0_dataset_st
 
 
 /**
+ * Notifies registered listeners that a dataset binary store was swapped in RAM.
+ *
+ * @param {string} arg0_clean_stem
+ *
+ * @returns {void}
+ */
+function notifyBinaryStoreSwapped (arg0_clean_stem: string): void {
+  //Function body
+  for (let listener of on_store_swapped_listeners) {
+    try {
+      listener(arg0_clean_stem)
+    } catch {}
+  }
+}
+
+
+/**
+ * Returns the active binary store filesystem signature for ETag and HTTP cache invalidation.
+ *
+ * @param {string} [arg0_dataset_name]
+ *
+ * @returns {string}
+ */
+export function getBinaryStoreSignature (arg0_dataset_name?: string): string {
+  //Convert from parameters
+  let dataset_name = (arg0_dataset_name) ? arg0_dataset_name : getDefaultStadesterDatasetId()
+
+  //Declare local instance variables
+  let cache_root = FilepathDefines.get().root_folders.l_stad_cache
+  let clean_stem = dataset_name.endsWith('.json') ? dataset_name.slice(0, -5) : dataset_name
+  let hot_index_path = path.join(cache_root, clean_stem, 'hot_index.bin')
+
+  //Return statement
+  return binary_store_hot_sig.get(clean_stem) || getFileSignature(hot_index_path)
+}
+
+
+/**
  * Clears cached in-memory binary stores for Stadestér datasets.
  *
  * @returns {void}
@@ -63,6 +103,8 @@ export function registerBinaryStoreSwapListener (arg0_listener: (arg0_dataset_st
 export function clearBinaryStoreCache (): void {
   //Function body
   binary_store_cache.clear()
+  binary_store_hot_sig.clear()
+  binary_store_last_check_ms.clear()
 }
 
 
@@ -286,9 +328,16 @@ function readBinaryStoreFromDisk (
 
   //Function body
   try {
+    let hot_sig = getFileSignature(hot_index_path)
     let loaded = readSectionedBinaryFile(hot_index_path, BINARY_MAGIC)
+    let store = assembleBinaryStoreFromSections(clean_stem, dataset_cache_dir, loaded, alias_name)
+    if (store) {
+      binary_store_hot_sig.set(clean_stem, hot_sig)
+      binary_store_last_check_ms.set(clean_stem, Date.now())
+    }
+
     //Return statement
-    return assembleBinaryStoreFromSections(clean_stem, dataset_cache_dir, loaded, alias_name)
+    return store
   } catch (arg0_err) {
     console.warn(`[StadesterCompiler] Failed to read binary store for ${clean_stem}:`, arg0_err)
     //Return statement
@@ -328,8 +377,14 @@ async function readBinaryStoreFromDiskAsync (
   //Function body
   let load_promise = (async () => {
     try {
+      let hot_sig = getFileSignature(hot_index_path)
       let loaded = await readSectionedBinaryFileAsync(hot_index_path, BINARY_MAGIC)
-      return assembleBinaryStoreFromSections(clean_stem, dataset_cache_dir, loaded, alias_name)
+      let store = assembleBinaryStoreFromSections(clean_stem, dataset_cache_dir, loaded, alias_name)
+      if (store) {
+        binary_store_hot_sig.set(clean_stem, hot_sig)
+        binary_store_last_check_ms.set(clean_stem, Date.now())
+      }
+      return store
     } catch (arg0_err) {
       console.warn(`[StadesterCompiler] Failed to async-read binary store for ${clean_stem}:`, arg0_err)
       return null
@@ -890,6 +945,22 @@ export async function loadBinaryStoreAsync (arg0_dataset_name?: string): Promise
 
   //Guard clauses
   if (binary_store_cache.has(clean_stem)) {
+    let now_ms = Date.now()
+    if (!in_flight_bg_compiles.has(clean_stem) && (now_ms - (binary_store_last_check_ms.get(clean_stem) || 0)) >= 2000) {
+      binary_store_last_check_ms.set(clean_stem, now_ms)
+      let disk_sig = getFileSignature(hot_index_path)
+      if (disk_sig !== 'missing' && disk_sig !== 'error' && disk_sig !== binary_store_hot_sig.get(clean_stem)) {
+        console.log(`[StadesterCompiler] Detected updated hot_index.bin on disk for ${clean_stem} (${disk_sig}); hot-reloading...`)
+        let fresh_store = await readBinaryStoreFromDiskAsync(clean_stem, dataset_cache_dir, hot_index_path, dataset_name)
+        if (fresh_store) {
+          notifyBinaryStoreSwapped(clean_stem)
+          return {
+            cache_status: 'compiled',
+            store: fresh_store,
+          }
+        }
+      }
+    }
     return {
       cache_status: in_flight_bg_compiles.has(clean_stem) ? 'stale-revalidating' : 'hit',
       store: binary_store_cache.get(clean_stem)!,
@@ -950,8 +1021,22 @@ export function loadBinaryStore (arg0_dataset_name?: string): BinaryDatasetStore
   let hot_index_path = path.join(dataset_cache_dir, 'hot_index.bin')
 
   //Guard clauses
-  if (binary_store_cache.has(clean_stem))
+  if (binary_store_cache.has(clean_stem)) {
+    let now_ms = Date.now()
+    if (!active_binary_compiles.has(clean_stem) && (now_ms - (binary_store_last_check_ms.get(clean_stem) || 0)) >= 2000) {
+      binary_store_last_check_ms.set(clean_stem, now_ms)
+      let disk_sig = getFileSignature(hot_index_path)
+      if (disk_sig !== 'missing' && disk_sig !== 'error' && disk_sig !== binary_store_hot_sig.get(clean_stem)) {
+        console.log(`[StadesterCompiler] Detected updated hot_index.bin on disk for ${clean_stem} (${disk_sig}); reloading sync...`)
+        let fresh_store = readBinaryStoreFromDisk(clean_stem, dataset_cache_dir, hot_index_path, dataset_name)
+        if (fresh_store) {
+          notifyBinaryStoreSwapped(clean_stem)
+          return fresh_store
+        }
+      }
+    }
     return binary_store_cache.get(clean_stem)!
+  }
 
   //Function body
   if (!isBinaryDatasetFresh(clean_stem) && !active_binary_compiles.has(clean_stem)) {

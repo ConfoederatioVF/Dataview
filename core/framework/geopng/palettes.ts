@@ -98,6 +98,7 @@ export let D3_COLOR_SCHEMES: ColorSchemeInfo[] = [
 export interface RenderRasterOptions {
   activeCountries?: CountryFeature[] | null
   breaks?: number[]
+  clipMax?: boolean
   invertPalette?: boolean
   logSigma: number
   maxVal: number
@@ -254,9 +255,14 @@ export function renderRasterToCanvas (
     lut32[i] = (255 << 24) | (b << 16) | (g << 8) | r
   }
 
+  let clip_max = Boolean(options.clipMax)
   let has_breaks = Boolean(options.breaks && options.breaks.length >= 2)
   let sorted_breaks = has_breaks ? [...options.breaks!].sort((arg0_a, arg0_b) => arg0_a - arg0_b) : []
   let num_segments = sorted_breaks.length - 1
+  let clip_max_threshold = has_breaks && num_segments > 0 ? sorted_breaks[num_segments] : options.maxVal
+  let clip_min_threshold = has_breaks && num_segments > 0 ? sorted_breaks[0] : options.minVal
+  let has_clip_max = clip_max && Number.isFinite(clip_max_threshold)
+  let has_clip_min = Number.isFinite(clip_min_threshold)
 
   let safe_max = options.maxVal
   let safe_min = options.minVal
@@ -270,7 +276,7 @@ export function renderRasterToCanvas (
 
   let t_min = transformValue(safe_min, options.scaleType, options.logSigma)
   let t_max = transformValue(safe_max, options.scaleType, options.logSigma)
-  let t_range = t_max - t_min || 1
+  let t_range = t_max > t_min ? t_max - t_min : 1
   let inv_range = 1/t_range
   let is_linear = (!options.scaleType || options.scaleType === 'linear') && !has_breaks
 
@@ -278,7 +284,12 @@ export function renderRasterToCanvas (
     //Fast path: linear scale without custom breaks
     for (let i = 0; i < total_pixels; i++) {
       let val = data[i]
-      if (Number.isNaN(val) || !Number.isFinite(val)) {
+      if (
+        Number.isNaN(val) ||
+        !Number.isFinite(val) ||
+        (has_clip_min && val < clip_min_threshold) ||
+        (has_clip_max && val > clip_max_threshold)
+      ) {
         pixels32[i] = 0
         continue
       }
@@ -297,7 +308,12 @@ export function renderRasterToCanvas (
     //General path: custom breaks or pseudo-log transformation
     for (let i = 0; i < total_pixels; i++) {
       let val = data[i]
-      if (Number.isNaN(val) || !Number.isFinite(val)) {
+      if (
+        Number.isNaN(val) ||
+        !Number.isFinite(val) ||
+        (has_clip_min && val < clip_min_threshold) ||
+        (has_clip_max && val > clip_max_threshold)
+      ) {
         pixels32[i] = 0
         continue
       }

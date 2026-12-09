@@ -24,6 +24,7 @@ export interface ElevationSpikePoint {
 }
 
 export interface UseElevationSpikesParams {
+  clipMax?: boolean
   heightmapConfig: HeightmapConfig
   raster: DecodedRaster | null
   minVal: number
@@ -57,6 +58,7 @@ export let useElevationSpikes = function (arg0_options: UseElevationSpikesParams
     let base_elevation: number
     let cell_lat_height: number
     let cell_lng_width: number
+    let clip_max = Boolean(options.clipMax)
     let countries_mode = options.countriesMode
     let country_stats = options.countryStats
     let cov: number = 0.93
@@ -198,7 +200,11 @@ export let useElevationSpikes = function (arg0_options: UseElevationSpikesParams
 
       if (step === 1) {
         let local_val = raster.data[start_r*width + start_c]
-        if (Number.isFinite(local_val)) {
+        if (
+          Number.isFinite(local_val) &&
+          (!Number.isFinite(min_val) || local_val >= min_val) &&
+          (!clip_max || !Number.isFinite(max_val) || local_val <= max_val)
+        ) {
           sum_val = local_val
           count_val = 1
           max_block_val = local_val
@@ -208,7 +214,11 @@ export let useElevationSpikes = function (arg0_options: UseElevationSpikesParams
           let local_row_offset = z*width
           for (let a = start_c; a < end_c; a++) {
             let local_v = raster.data[local_row_offset + a]
-            if (Number.isFinite(local_v)) {
+            if (
+              Number.isFinite(local_v) &&
+              (!Number.isFinite(min_val) || local_v >= min_val) &&
+              (!clip_max || !Number.isFinite(max_val) || local_v <= max_val)
+            ) {
               sum_val += local_v
               count_val++
               if (local_v > max_block_val)
@@ -413,6 +423,7 @@ export let useElevationSpikes = function (arg0_options: UseElevationSpikesParams
     options.heightmapConfig.heightScaleMode,
     options.heightmapConfig.blendWeight,
     options.raster,
+    options.clipMax,
     options.minVal,
     options.maxVal,
     options.scaleType,

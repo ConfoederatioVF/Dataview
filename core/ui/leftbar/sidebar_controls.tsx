@@ -38,6 +38,7 @@ export interface SidebarControlsProps {
   boundsMode: BoundsMode
   cameraTilt?: number
   circleOverlayConfig?: CircleOverlayConfig
+  clipMax: boolean
   colorPalette: ColorPalette
   customVectorDataset?: CustomVectorDataset | null
   customVectorVisible?: boolean
@@ -78,6 +79,7 @@ export interface SidebarControlsProps {
   setAppMode: (mode: AppMode) => void
   setBinningConfig: React.Dispatch<React.SetStateAction<BinningConfig>>
   setBoundsMode: (b: BoundsMode) => void
+  setClipMax: (clip: boolean) => void
   setColorPalette: (p: ColorPalette) => void
   setDataFormat: (fmt: DataFormat) => void
   setInvertPalette: (inv: boolean) => void
@@ -117,6 +119,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
   let bounds_mode = props.boundsMode
   let camera_tilt = props.cameraTilt
   let circle_overlay_config = props.circleOverlayConfig
+  let clip_max = props.clipMax
   let color_palette = props.colorPalette
   let custom_vector_dataset = props.customVectorDataset
   let custom_vector_visible = props.customVectorVisible
@@ -158,6 +161,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
   let set_app_mode = props.setAppMode
   let set_binning_config = props.setBinningConfig
   let set_bounds_mode = props.setBoundsMode
+  let set_clip_max = props.setClipMax
   let set_color_palette = props.setColorPalette
   let set_data_format = props.setDataFormat
   let set_invert_palette = props.setInvertPalette
@@ -442,6 +446,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
               <SidebarVisualisationSection
                 absoluteBreaks={absolute_breaks}
                 boundsMode={bounds_mode}
+                clipMax={clip_max}
                 colorPalette={color_palette}
                 invertPalette={invert_palette}
                 isOpen={open_folders.visual}
@@ -456,6 +461,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
                 scaleType={scale_type}
                 setAbsoluteBreaks={set_absolute_breaks}
                 setBoundsMode={set_bounds_mode}
+                setClipMax={set_clip_max}
                 setColorPalette={set_color_palette}
                 setInvertPalette={set_invert_palette}
                 setLegendSubtitle={set_legend_subtitle}

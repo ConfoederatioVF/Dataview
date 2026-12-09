@@ -24,6 +24,7 @@ export interface CirclePixelPoint {
 
 export interface UseCircleOverlayParams {
   circleOverlayConfig: CircleOverlayConfig
+  clipMax?: boolean
   raster: DecodedRaster | null
   palette: any
   invertPalette?: boolean
@@ -51,6 +52,7 @@ export let useCircleOverlay = function (arg0_options: UseCircleOverlayParams): C
   return useMemo(() => {
     //Declare local instance variables
     let circle_overlay_config = options.circleOverlayConfig
+    let clip_max = Boolean(options.clipMax)
     let countries_mode = options.countriesMode
     let cutoff_quantiles: number[]
     let cutoff_val: number
@@ -61,6 +63,7 @@ export let useCircleOverlay = function (arg0_options: UseCircleOverlayParams): C
     let is_cartesian: boolean
     let lat_offset: number
     let lut: Uint8Array
+    let max_val = options.maxVal
     let min_val = options.minVal
     let p_cutoff: number
     let palette = options.palette
@@ -114,7 +117,12 @@ export let useCircleOverlay = function (arg0_options: UseCircleOverlayParams): C
       for (let x = 0; x < width; x += stride) {
         let local_val = raster.data[local_row_offset + x]
 
-        if (Number.isFinite(local_val) && local_val >= cutoff_val) {
+        if (
+          Number.isFinite(local_val) &&
+          local_val >= cutoff_val &&
+          (!Number.isFinite(min_val) || local_val >= min_val) &&
+          (!clip_max || !Number.isFinite(max_val) || local_val <= max_val)
+        ) {
           let local_alt = 0
           let local_color: [number, number, number, number]
           let local_is_inside = false
@@ -195,6 +203,7 @@ export let useCircleOverlay = function (arg0_options: UseCircleOverlayParams): C
     return points_array
   }, [
     options.circleOverlayConfig,
+    options.clipMax,
     options.raster,
     options.palette,
     options.invertPalette,

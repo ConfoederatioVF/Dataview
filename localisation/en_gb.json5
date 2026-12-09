@@ -87,6 +87,7 @@
       linear: 'linear',
       logSigma: 'Steepness',
       colorPalette: 'Colourscheme',
+      clipMax: 'Clip Max',
       invert: 'Invert',
       legendTitle: 'Legend Title',
       legendSubtitle: 'Legend Subtitle',

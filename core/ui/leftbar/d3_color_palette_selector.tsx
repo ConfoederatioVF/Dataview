@@ -14,13 +14,16 @@ export interface D3ColorPaletteDefaultOption {
 
 export interface D3ColorPaletteSelectorProps {
   className?: string
+  clipMax?: boolean
   compact?: boolean
   defaultOption?: D3ColorPaletteDefaultOption
   disabled?: boolean
   invert?: boolean
   label?: string
   onChange: (arg0_palette: ColorPalette) => void
+  onClipMaxChange?: (arg0_clip_max: boolean) => void
   onInvertChange?: (arg0_invert: boolean) => void
+  showClipMax?: boolean
   showInvert?: boolean
   value: string
 }
@@ -39,13 +42,16 @@ export let D3ColorPaletteSelector: React.FC<D3ColorPaletteSelectorProps> = funct
   let props = arg0_props
   let { t } = useLocalisation()
   let class_name = props.className || ''
+  let clip_max = Boolean(props.clipMax)
   let compact = Boolean(props.compact)
   let default_option = props.defaultOption
   let disabled = Boolean(props.disabled)
   let invert = Boolean(props.invert)
   let label = props.label ?? t.sidebar.visualisation.colorPalette
   let on_change = props.onChange
+  let on_clip_max_change = props.onClipMaxChange
   let on_invert_change = props.onInvertChange
+  let show_clip_max = Boolean(props.showClipMax)
   let show_invert = Boolean(props.showInvert)
   let value = props.value || 'Plasma'
 
@@ -100,18 +106,33 @@ export let D3ColorPaletteSelector: React.FC<D3ColorPaletteSelectorProps> = funct
   return (
     <div className={`space-y-1.5 relative ${class_name}`} ref={picker_ref}>
       {label && (
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">{label}</Label>
-          {show_invert && on_invert_change && (
-            <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={invert}
-                onChange={(arg0_e) => on_invert_change(arg0_e.target.checked)}
-                className="w-3.5 h-3.5 rounded-none border-input text-primary focus:ring-1 focus:ring-ring"
-              />
-              {t.sidebar.visualisation.invert}
-            </label>
+          {((show_clip_max && on_clip_max_change) || (show_invert && on_invert_change)) && (
+            <div className="flex items-center gap-2.5 shrink-0">
+              {show_clip_max && on_clip_max_change && (
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={clip_max}
+                    onChange={(arg0_e) => on_clip_max_change(arg0_e.target.checked)}
+                    className="w-3.5 h-3.5 rounded-none border-input text-primary focus:ring-1 focus:ring-ring"
+                  />
+                  {t.sidebar.visualisation.clipMax}
+                </label>
+              )}
+              {show_invert && on_invert_change && (
+                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={invert}
+                    onChange={(arg0_e) => on_invert_change(arg0_e.target.checked)}
+                    className="w-3.5 h-3.5 rounded-none border-input text-primary focus:ring-1 focus:ring-ring"
+                  />
+                  {t.sidebar.visualisation.invert}
+                </label>
+              )}
+            </div>
           )}
         </div>
       )}

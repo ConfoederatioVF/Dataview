@@ -190,6 +190,7 @@ export interface LocalisationConfig {
       absoluteBreaks: string
       absoluteBreaksDesc: string
       auto: string
+      clipMax: string
       colorPalette: string
       invert: string
       legendSubtitle: string

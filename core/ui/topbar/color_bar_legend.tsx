@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { ColorPalette, ScaleType } from '@framework/geopng/types.ts'
 import { getPaletteCssGradient } from '@framework/geopng/palettes.ts'
 import { transformValue } from '@framework/geopng/scales'
@@ -182,6 +182,8 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
   let [edit_val, set_edit_val] = useState<string>('')
   editing_value = edit_val
   set_editing_value = set_edit_val
+
+  let skip_blur_ref = useRef<boolean>(false)
 
   handle_resize_mouse_down = function (e: React.MouseEvent) {
     e.preventDefault()
@@ -440,7 +442,8 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
                   onChange={(e) => set_editing_value(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') {
-                      let parsed = parseFloat(editing_value)
+                      skip_blur_ref.current = true
+                      let parsed = parseFloat(editing_value.trim().replace(/,/g, '.'))
                       if (Number.isFinite(parsed) && on_update_breaks) {
                         let current_breaks = break_points.map((b) => b.val)
                         let new_breaks = current_breaks.map((b, idx) => ((idx === i) ? parsed : b))
@@ -449,11 +452,16 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
                       }
                       set_editing_index(null)
                     } else if (e.key === 'Escape') {
+                      skip_blur_ref.current = true
                       set_editing_index(null)
                     }
                   }}
                   onBlur={() => {
-                    let parsed = parseFloat(editing_value)
+                    if (skip_blur_ref.current) {
+                      skip_blur_ref.current = false
+                      return
+                    }
+                    let parsed = parseFloat(editing_value.trim().replace(/,/g, '.'))
                     if (Number.isFinite(parsed) && on_update_breaks) {
                       let current_breaks = break_points.map((b) => b.val)
                       let new_breaks = current_breaks.map((b, idx) => ((idx === i) ? parsed : b))
@@ -469,6 +477,7 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
                 <button
                   type="button"
                   onClick={() => {
+                    skip_blur_ref.current = false
                     set_editing_index(i)
                     set_editing_value(bp.val.toString())
                   }}

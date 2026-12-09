@@ -3,6 +3,7 @@ import { GeoJsonLayer } from '@deck.gl/layers'
 import { transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { sanitizePolygonGeometry } from '@framework/geopng/polygon_sanitizer.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
+import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { HistoricalBordersConfig, ProjectionType } from '@framework/geopng/types.ts'
 
@@ -184,6 +185,11 @@ export function createHistoricalBordersDeckLayer (
       }
     },
     extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+    _subLayerProps: {
+      'polygons-fill': {
+        type: SafeSolidPolygonLayer as any,
+      },
+    },
     parameters: {
       depthTest: false,
     },
@@ -214,6 +220,11 @@ export function createHistoricalBordersDeckLayer (
           lineWidthUnits: 'pixels',
           lineWidthMinPixels: 2,
           extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+          _subLayerProps: {
+            'polygons-fill': {
+              type: SafeSolidPolygonLayer as any,
+            },
+          },
           parameters: {
             depthTest: false,
           },
@@ -245,6 +256,11 @@ export function createHistoricalBordersDeckLayer (
           lineWidthUnits: 'pixels',
           lineWidthMinPixels: 1.5,
           extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+          _subLayerProps: {
+            'polygons-fill': {
+              type: SafeSolidPolygonLayer as any,
+            },
+          },
           parameters: {
             depthTest: false,
           },

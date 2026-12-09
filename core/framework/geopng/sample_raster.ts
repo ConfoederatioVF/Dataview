@@ -13,6 +13,7 @@ import { getPixelOffset } from '@config'
  * @param {CountryFeature[]} arg4_country_features
  * @param {boolean} arg5_countries_mode
  * @param {CountryFeature | null} [arg6_last_country]
+ * @param {{ clipMax?: boolean; maxVal?: number; minVal?: number }} [arg7_options]
  *
  * @returns {InspectionData | null}
  */
@@ -23,7 +24,8 @@ export let sampleRasterAt = function (
   arg3_projection: ProjectionType,
   arg4_country_features: CountryFeature[],
   arg5_countries_mode: boolean,
-  arg6_last_country?: CountryFeature | null
+  arg6_last_country?: CountryFeature | null,
+  arg7_options?: { clipMax?: boolean; maxVal?: number; minVal?: number }
 ): InspectionData | null {
   //Convert from parameters
   let coord_x = arg0_coord_x
@@ -31,6 +33,7 @@ export let sampleRasterAt = function (
   let countries_mode = arg5_countries_mode
   let country_features = arg4_country_features
   let last_country = arg6_last_country
+  let options = (arg7_options) ? arg7_options : {}
   let projection = arg3_projection
   let raster = arg2_raster
 
@@ -41,10 +44,14 @@ export let sampleRasterAt = function (
   //Declare local instance variables
   let clamped_x: number
   let clamped_y: number
+  let clip_max = Boolean(options.clipMax)
   let country_name: string | null = null
   let eff_lat: number
+  let is_na: boolean
   let lat = coord_y
   let lng = coord_x
+  let max_val = options.maxVal
+  let min_val = options.minVal
   let offset: number
   let pixel_height: number
   let pixel_offset: number
@@ -90,6 +97,12 @@ export let sampleRasterAt = function (
     }
   }
 
+  is_na =
+    Number.isNaN(raster_val) ||
+    !Number.isFinite(raster_val) ||
+    (min_val !== undefined && Number.isFinite(min_val) && raster_val < min_val) ||
+    (clip_max && max_val !== undefined && Number.isFinite(max_val) && raster_val > max_val)
+
   //Return statement
   return {
     countryName: country_name,
@@ -97,6 +110,6 @@ export let sampleRasterAt = function (
     lng,
     pixelX: clamped_x,
     pixelY: clamped_y,
-    value: Number.isNaN(raster_val) ? null : raster_val,
+    value: is_na ? null : raster_val,
   }
 }

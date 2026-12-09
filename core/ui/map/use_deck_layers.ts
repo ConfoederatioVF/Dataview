@@ -73,6 +73,7 @@ export interface UseDeckLayersParams {
   circlePixelData: CirclePixelPoint[]
   countriesMode?: boolean
   cursorLngLat?: [number, number] | null
+  customVectorDatasetId?: string
   customVectorFeatures?: CountryFeature[]
   customVectorVisible?: boolean
   draggedVertexIndex?: number | null
@@ -425,6 +426,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     let circle_pixel_data = options.circlePixelData
     let countries_mode = options.countriesMode
     let cursor_lng_lat = options.cursorLngLat
+    let custom_vector_dataset_id = options.customVectorDatasetId
     let custom_vector_features = options.customVectorFeatures
     let custom_vector_visible = options.customVectorVisible !== false
     let dragged_vertex_index = options.draggedVertexIndex ?? null
@@ -732,6 +734,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
     //8b. Custom Vector Layer (.naissance / .geojson)
     let custom_vector_layer = buildCustomVectorLayer({
+      custom_vector_dataset_id,
       custom_vector_features,
       custom_vector_visible,
       is_cartesian,
@@ -739,6 +742,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       onHoverCustomVectorFeature: options.onHoverCustomVectorFeature,
       onSelectCustomVectorFeature: options.onSelectCustomVectorFeature,
       projection,
+      timeline_year: options.timelineYear,
     })
     if (custom_vector_layer)
       layers_array.push(custom_vector_layer)
@@ -820,6 +824,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.timelineYear,
     options.activeLayerId,
     options.rasterVersion,
+    options.customVectorDatasetId,
     options.customVectorFeatures,
     options.customVectorVisible,
     options.draggedVertexIndex,

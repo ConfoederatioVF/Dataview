@@ -75,12 +75,19 @@ let runExport = function (): void {
   //Declare local instance variables
   let contract = JSON.parse(fs.readFileSync(CONTRACT_PATH, 'utf8'))
   let include_random = process.argv.includes('--include-random')
+  let no_prune_rand = process.argv.includes('--no-prune-rand')
+  let output_dir = EXPORT_DIR
   let panel_filter: Set<string> | null = null
+  let panel_spec_path = ''
 
   //Function body
   for (let arg of process.argv.slice(2)) {
     if (arg.startsWith('--panels=')) {
-      panel_filter = new Set(arg.slice(9).split(',').map((arg0_s) => arg0_s.trim()).filter(Boolean))
+      panel_filter = new Set(arg.slice(9).split(',').map((arg0_s: string) => arg0_s.trim()).filter(Boolean))
+    } else if (arg.startsWith('--output-dir=')) {
+      output_dir = arg.slice(13).trim() || EXPORT_DIR
+    } else if (arg.startsWith('--panel-spec=')) {
+      panel_spec_path = arg.slice(13).trim()
     }
   }
 
@@ -90,21 +97,27 @@ let runExport = function (): void {
     process.exit(1)
   }
 
-  let panels = [...contract.canonical_panels]
-  if (include_random) {
-    let canonical_set = new Set<string>(
-      contract.canonical_panels.map((arg0_p: any) => `${arg0_p.region}|${arg0_p.year}`)
-    )
-    panels.push(...buildRandomPanels(Number(contract.random_panel_count || 6), canonical_set))
+  let panels: any[] = []
+  if (panel_spec_path) {
+    let raw_spec = JSON.parse(fs.readFileSync(panel_spec_path, 'utf8'))
+    panels = Array.isArray(raw_spec) ? raw_spec : (Array.isArray(raw_spec.panels) ? raw_spec.panels : [])
+  } else {
+    panels = [...contract.canonical_panels]
+    if (include_random) {
+      let canonical_set = new Set<string>(
+        contract.canonical_panels.map((arg0_p: any) => `${arg0_p.region}|${arg0_p.year}`)
+      )
+      panels.push(...buildRandomPanels(Number(contract.random_panel_count || 6), canonical_set))
+    }
   }
   if (panel_filter)
     panels = panels.filter((arg0_p) => panel_filter!.has(arg0_p.id))
 
-  fs.mkdirSync(EXPORT_DIR, { recursive: true })
-  if (include_random && !panel_filter) {
-    for (let existing of fs.readdirSync(EXPORT_DIR)) {
+  fs.mkdirSync(output_dir, { recursive: true })
+  if (include_random && !panel_filter && !no_prune_rand && !panel_spec_path) {
+    for (let existing of fs.readdirSync(output_dir)) {
       if (existing.startsWith('rand_') && existing.endsWith('.json')) {
-        fs.unlinkSync(path.join(EXPORT_DIR, existing))
+        fs.unlinkSync(path.join(output_dir, existing))
       }
     }
   }
@@ -273,7 +286,7 @@ let runExport = function (): void {
       })),
     }
 
-    fs.writeFileSync(path.join(EXPORT_DIR, `${pan.id}.json`), JSON.stringify(out_payload), 'utf8')
+    fs.writeFileSync(path.join(output_dir, `${pan.id}.json`), JSON.stringify(out_payload), 'utf8')
     console.log(`[ExportLivePanels] ${pan.id}: ${cities.length} active (binary_total=${store.count})`)
   }
 }

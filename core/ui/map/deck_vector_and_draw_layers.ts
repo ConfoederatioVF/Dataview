@@ -3,7 +3,6 @@ import {
   GeoJsonLayer,
   PathLayer,
   ScatterplotLayer,
-  SolidPolygonLayer,
 } from '@deck.gl/layers'
 import { CountryFeature } from '@framework/geopng/polygon_binning.ts'
 import { transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
@@ -16,6 +15,7 @@ import type {
 } from '@framework/geopng/types.ts'
 import { SquareMarkerLayer } from './SquareMarkerLayer'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
+import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import { hexToRgb } from './deck_layer_palette_utils'
 import { ElevationSpikePoint } from './use_elevation_spikes'
 import { CirclePixelPoint } from './use_circle_overlay'
@@ -32,7 +32,7 @@ export interface BuildElevationSpikesOptions {
   projection: ProjectionType
 }
 
-export function buildElevationSpikesLayer (arg0_options: BuildElevationSpikesOptions): SolidPolygonLayer | null {
+export function buildElevationSpikesLayer (arg0_options: BuildElevationSpikesOptions): SafeSolidPolygonLayer | null {
   //Convert from parameters
   let countries_mode = arg0_options.countries_mode
   let effective_selected_array = arg0_options.effective_selected_array
@@ -54,7 +54,7 @@ export function buildElevationSpikesLayer (arg0_options: BuildElevationSpikesOpt
     : 'global'
 
   //Return statement
-  return new SolidPolygonLayer({
+  return new SafeSolidPolygonLayer({
     id: `elevation-spikes-${projection}-${spike_key}-${heightmap_config.resolutionArcmin ?? 60}-${heightmap_config.heightScaleMode ?? 'linear'}-${heightmap_config.blendWeight ?? 0.5}`,
     data: elevation_spikes_data.points,
     getPolygon: (d: any) => d.polygon,
@@ -141,7 +141,10 @@ export function buildCircleOverlayLayers (arg0_options: BuildCircleOverlayOption
 }
 
 
+let cached_custom_vector_data_map: WeakMap<object, Map<string, any[]>> = new WeakMap()
+
 export interface BuildCustomVectorOptions {
+  custom_vector_dataset_id?: string
   custom_vector_features?: CountryFeature[]
   custom_vector_visible: boolean
   is_cartesian: boolean
@@ -149,10 +152,12 @@ export interface BuildCustomVectorOptions {
   onHoverCustomVectorFeature?: (arg0_feature: CountryFeature | null, arg1_x?: number, arg2_y?: number) => void
   onSelectCustomVectorFeature?: (arg0_feature: CountryFeature, arg1_coord?: [number, number], arg2_x?: number, arg3_y?: number) => void
   projection: ProjectionType
+  timeline_year?: number
 }
 
 export function buildCustomVectorLayer (arg0_options: BuildCustomVectorOptions): GeoJsonLayer | null {
   //Convert from parameters
+  let custom_vector_dataset_id = arg0_options.custom_vector_dataset_id
   let custom_vector_features = arg0_options.custom_vector_features
   let custom_vector_visible = arg0_options.custom_vector_visible
   let is_cartesian = arg0_options.is_cartesian
@@ -160,25 +165,56 @@ export function buildCustomVectorLayer (arg0_options: BuildCustomVectorOptions):
   let onHoverCustomVectorFeature = arg0_options.onHoverCustomVectorFeature
   let onSelectCustomVectorFeature = arg0_options.onSelectCustomVectorFeature
   let projection = arg0_options.projection
+  let timeline_year = arg0_options.timeline_year
+
+  //Declare local instance variables
+  let clean_dataset_tag: string
+  let clean_slice_tag: string
+  let custom_vector_data: any[]
+  let layer_id: string
+  let proj_map: Map<string, any[]>
+  let raw_slice_tag: string
 
   //Guard clauses
   if (!custom_vector_features || custom_vector_features.length === 0 || !custom_vector_visible)
     return null
 
   //Function body
-  let custom_vector_data = (projection === 'EqualEarth')
-    ? custom_vector_features.map((arg0_f) => ({
+  clean_dataset_tag = custom_vector_dataset_id
+    ? String(custom_vector_dataset_id).replace(/[^a-zA-Z0-9_-]/g, '_')
+    : 'custom'
+  raw_slice_tag = (custom_vector_features[0]?.properties?.timestamp !== undefined)
+    ? String(custom_vector_features[0].properties.timestamp)
+    : (custom_vector_features[0]?.properties?.date || (timeline_year !== undefined ? String(timeline_year) : 'static'))
+  clean_slice_tag = String(raw_slice_tag).replace(/[^a-zA-Z0-9_-]/g, '_')
+  layer_id = `custom-vector-layer-${projection}-${clean_dataset_tag}-${clean_slice_tag}-${custom_vector_features.length}`
+
+  if (!cached_custom_vector_data_map.has(custom_vector_features))
+    cached_custom_vector_data_map.set(custom_vector_features, new Map())
+
+  proj_map = cached_custom_vector_data_map.get(custom_vector_features)!
+  if (proj_map.has(projection)) {
+    custom_vector_data = proj_map.get(projection)!
+  } else {
+    if (projection === 'EqualEarth') {
+      custom_vector_data = custom_vector_features.map((arg0_f) => ({
         ...arg0_f,
         geometry: transformGeometryToEqualEarth(sanitizePolygonGeometry(arg0_f.geometry)),
+        raw_feature: arg0_f,
       }))
-    : custom_vector_features.map((arg0_f) => ({
+    } else {
+      custom_vector_data = custom_vector_features.map((arg0_f) => ({
         ...arg0_f,
         geometry: sanitizePolygonGeometry(arg0_f.geometry),
+        raw_feature: arg0_f,
       }))
+    }
+    proj_map.set(projection, custom_vector_data)
+  }
 
   //Return statement
   return new GeoJsonLayer({
-    id: `custom-vector-layer-${projection}`,
+    id: layer_id,
     data: custom_vector_data,
     pickable: !is_drawing,
     stroked: true,
@@ -213,15 +249,20 @@ export function buildCustomVectorLayer (arg0_options: BuildCustomVectorOptions):
     },
     getLineWidth: 1.5,
     lineWidthUnits: 'pixels',
-    autoHighlight: true,
+    updateTriggers: {
+      getFillColor: [clean_dataset_tag, clean_slice_tag, custom_vector_features.length],
+      getLineColor: [clean_dataset_tag, clean_slice_tag, custom_vector_features.length],
+    },
+    autoHighlight: !is_drawing,
     highlightColor: [255, 255, 255, 70],
     coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
     onClick: (arg0_info: any) => {
       if (is_drawing)
         return false
       if (arg0_info.object && onSelectCustomVectorFeature) {
+        let raw_feat = arg0_info.object.raw_feature || arg0_info.object
         onSelectCustomVectorFeature(
-          arg0_info.object,
+          raw_feat,
           arg0_info.coordinate ? [arg0_info.coordinate[0], arg0_info.coordinate[1]] : undefined,
           arg0_info.x,
           arg0_info.y
@@ -233,11 +274,14 @@ export function buildCustomVectorLayer (arg0_options: BuildCustomVectorOptions):
       if (is_drawing)
         return
       if (onHoverCustomVectorFeature) {
-        onHoverCustomVectorFeature(arg0_info.object || null, arg0_info.x, arg0_info.y)
+        let raw_feat = arg0_info.object?.raw_feature || arg0_info.object || null
+        onHoverCustomVectorFeature(raw_feat, arg0_info.x, arg0_info.y)
       }
     },
+    extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
     _subLayerProps: {
       'polygons-fill': {
+        type: SafeSolidPolygonLayer as any,
         pickable: !is_drawing,
         parameters: {
           cullMode: 'none',
@@ -320,6 +364,7 @@ export function buildDrawnPolygonLayer (arg0_options: BuildDrawnPolygonOptions):
     },
     _subLayerProps: {
       'polygons-fill': {
+        type: SafeSolidPolygonLayer as any,
         pickable: !is_drawing,
         parameters: {
           cullMode: 'none',
@@ -416,6 +461,11 @@ export function buildCountryHighlightLayers (arg0_options: BuildCountryHighlight
           getFillColor: [selected_key],
           getLineColor: [selected_key],
         },
+        _subLayerProps: {
+          'polygons-fill': {
+            type: SafeSolidPolygonLayer as any,
+          },
+        },
         parameters: { depthTest: false },
         extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
       })
@@ -468,6 +518,11 @@ export function buildCountryHighlightLayers (arg0_options: BuildCountryHighlight
         getLineColor: [255, 255, 255, 220],
         getLineWidth: 1.5,
         lineWidthUnits: 'pixels',
+        _subLayerProps: {
+          'polygons-fill': {
+            type: SafeSolidPolygonLayer as any,
+          },
+        },
         parameters: { depthTest: false },
         extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
       })
@@ -541,6 +596,7 @@ export function buildDrawToolLayers (arg0_options: BuildDrawToolLayersOptions): 
         },
         _subLayerProps: {
           'polygons-fill': {
+            type: SafeSolidPolygonLayer as any,
             parameters: {
               cullMode: 'none',
               depthMask: false,

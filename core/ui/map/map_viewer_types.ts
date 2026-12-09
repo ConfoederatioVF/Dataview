@@ -26,10 +26,12 @@ export interface MapViewerProps {
   analyticsOpen: boolean
   breaks?: number[]
   circleOverlayConfig: CircleOverlayConfig
+  clipMax?: boolean
   colourbarWidth?: number
   countriesMode?: boolean
   countryStats?: CountryStats | null
   cursorLngLat?: [number, number] | null
+  customVectorDatasetId?: string
   customVectorFeatures?: CountryFeature[]
   customVectorVisible?: boolean
   dataLayers?: Record<string, ParsedDataLayer>

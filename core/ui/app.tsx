@@ -87,6 +87,7 @@ export let App: React.FC = function () {
     percentileCutoff: 99,
     strokeWidth: 2,
   })
+  let [clip_max, set_clip_max] = useState<boolean>(false)
   let [color_palette, set_color_palette] = useState<ColorPalette>('Plasma')
   let [data_format, set_data_format] = useState<DataFormat>('float32')
 
@@ -479,6 +480,7 @@ export let App: React.FC = function () {
     activeLayerId: active_layer_id,
     activeRaster: display_raster || active_raster,
     breaks: breaks,
+    clipMax: clip_max,
     colorPalette: color_palette,
     countriesMode: countries_mode,
     countryStats: country_stats,
@@ -642,7 +644,14 @@ export let App: React.FC = function () {
   let handle_update_breaks = useCallback((arg0_new_breaks: number[]) => {
     let new_breaks = arg0_new_breaks
     set_bounds_mode('Absolute')
-    set_absolute_breaks(new_breaks.map((arg0_n) => (Math.round(arg0_n * 1000) / 1000).toString()).join(', '))
+    set_absolute_breaks(
+      new_breaks
+        .map((arg0_n) => {
+          let formatted = Math.abs(arg0_n) >= 1 ? Math.round(arg0_n * 1000) / 1000 : Number(arg0_n.toPrecision(5))
+          return formatted.toString()
+        })
+        .join(', ')
+    )
   }, [set_absolute_breaks, set_bounds_mode])
 
   //Return statement
@@ -717,6 +726,7 @@ export let App: React.FC = function () {
           setProjection={set_projection}
           opacity={opacity}
           palette={color_palette}
+          clipMax={clip_max}
           invertPalette={invert_palette}
           minVal={min_val}
           maxVal={max_val}
@@ -736,6 +746,7 @@ export let App: React.FC = function () {
           circleOverlayConfig={circle_overlay_config}
           setCircleOverlayConfig={set_circle_overlay_config}
           cursorLngLat={cursor_lng_lat}
+          customVectorDatasetId={custom_vector_dataset?.datasetId}
           customVectorFeatures={custom_vector_features}
           customVectorVisible={custom_vector_visible}
           drawPoints={draw_points}
@@ -897,6 +908,7 @@ export let App: React.FC = function () {
           boundsMode={bounds_mode}
           topClearance={sidebar_top_clearance}
           circleOverlayConfig={circle_overlay_config}
+          clipMax={clip_max}
           colorPalette={color_palette}
           customVectorDataset={custom_vector_dataset}
           customVectorVisible={custom_vector_visible}
@@ -940,6 +952,7 @@ export let App: React.FC = function () {
           setAppMode={set_app_mode}
           setBinningConfig={set_binning_config}
           setBoundsMode={set_bounds_mode}
+          setClipMax={set_clip_max}
           setColorPalette={set_color_palette}
           setDataFormat={set_data_format}
           setInvertPalette={set_invert_palette}

@@ -132,13 +132,17 @@ export function useAppRasterBounds (arg0_options: UseAppRasterBoundsOptions): Us
 
     if (active_midpoint === 0) {
       if (max_val_override !== '' && min_val_override === '') {
-        let abs_max = Math.abs(safe_max) || 1
-        safe_min = -abs_max
-        safe_max = abs_max
+        if (safe_max > 0) {
+          let abs_max = Math.abs(safe_max) || 1
+          safe_min = -abs_max
+          safe_max = abs_max
+        }
       } else if (min_val_override !== '' && max_val_override === '') {
-        let abs_max = Math.abs(safe_min) || 1
-        safe_min = -abs_max
-        safe_max = abs_max
+        if (safe_min < 0) {
+          let abs_max = Math.abs(safe_min) || 1
+          safe_min = -abs_max
+          safe_max = abs_max
+        }
       } else if (min_val_override === '' && max_val_override === '') {
         let abs_max = Math.max(Math.abs(safe_min), Math.abs(safe_max))
         if (abs_max === 0)

@@ -241,25 +241,37 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     let best_encoding: 'br' | 'gzip' | 'raw' = accept_encoding.includes('br')
       ? 'br'
       : (accept_encoding.includes('gzip') ? 'gzip' : 'raw')
-    let cache_key = `${dataset}:${year}:${color_mode}:${min_pop}:${max_cities}:${format}:${include_aliases ? '1' : '0'}:${bbox ? bbox.join(',') : ''}`
+    let store_sig = StadesterService.getBinaryStoreSignature(dataset)
+    let cache_key = `${dataset}:${store_sig}:${year}:${color_mode}:${min_pop}:${max_cities}:${format}:${include_aliases ? '1' : '0'}:${bbox ? bbox.join(',') : ''}`
     let supports_gzip = accept_encoding.includes('gzip')
 
     StadesterService.getBinaryDatasetStoreAsync(dataset).then((arg0_load_res) => {
       if (res.destroyed || res.writableEnded)
         return
 
-      let cache_control_hdr = arg0_load_res.cache_status === 'stale-revalidating'
-        ? 'public, max-age=30'
-        : 'public, max-age=86400, stale-while-revalidate=604800'
+      let active_sig = StadesterService.getBinaryStoreSignature(dataset)
+      let etag = `"${dataset}-${active_sig}-${year}-${format}-${min_pop}-${max_cities}-${color_mode}-${include_aliases ? '1' : '0'}-${bbox ? bbox.join('_') : 'all'}-${best_encoding}"`
+      let effective_key = active_sig === store_sig
+        ? cache_key
+        : `${dataset}:${active_sig}:${year}:${color_mode}:${min_pop}:${max_cities}:${format}:${include_aliases ? '1' : '0'}:${bbox ? bbox.join(',') : ''}`
+      let cache_control_hdr = 'no-cache'
       res.setHeader('Vary', 'Accept-Encoding')
+      res.setHeader('ETag', etag)
       res.setHeader('X-Stadester-Cache', arg0_load_res.cache_status)
+
+      if (!is_streaming && req.headers['if-none-match'] === etag) {
+        res.statusCode = 304
+        res.setHeader('Cache-Control', cache_control_hdr)
+        res.end()
+        return
+      }
 
       if (format === 'bin') {
         res.statusCode = 200
         res.setHeader('Cache-Control', cache_control_hdr)
         res.setHeader('Content-Type', 'application/octet-stream')
 
-        let bin_cache_key = `${cache_key}:${best_encoding}`
+        let bin_cache_key = `${effective_key}:${best_encoding}`
         if (compressed_cities_cache.has(bin_cache_key)) {
           let cached_buf = compressed_cities_cache.get(bin_cache_key)!
           if (best_encoding !== 'raw')
@@ -372,8 +384,8 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
         res.setHeader('Cache-Control', cache_control_hdr)
         res.setHeader('Content-Type', 'application/json')
 
-        if (supports_gzip && compressed_cities_cache.has(cache_key)) {
-          let cached_buf = compressed_cities_cache.get(cache_key)!
+        if (supports_gzip && compressed_cities_cache.has(effective_key)) {
+          let cached_buf = compressed_cities_cache.get(effective_key)!
           res.setHeader('Content-Encoding', 'gzip')
           res.setHeader('Content-Length', cached_buf.length)
           res.end(cached_buf)
@@ -399,7 +411,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
                 if (oldest_key)
                   compressed_cities_cache.delete(oldest_key)
               }
-              compressed_cities_cache.set(cache_key, arg0_compressed)
+              compressed_cities_cache.set(effective_key, arg0_compressed)
             }
             if (!res.destroyed && !res.writableEnded) {
               res.setHeader('Content-Encoding', 'gzip')
@@ -507,22 +519,35 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
 
     let accept_encoding = (req.headers['accept-encoding'] as string) || ''
     let supports_gzip = accept_encoding.includes('gzip')
-    let tile_cache_key = `tile:${dataset}:${year}:${color_mode}:${min_pop}:${max_cities}:${format}:${bbox ? bbox.join(',') : ''}:${supports_gzip ? 'gz' : 'raw'}`
+    let store_sig = StadesterService.getBinaryStoreSignature(dataset)
+    let tile_cache_key = `tile:${dataset}:${store_sig}:${year}:${color_mode}:${min_pop}:${max_cities}:${format}:${bbox ? bbox.join(',') : ''}:${supports_gzip ? 'gz' : 'raw'}`
 
     StadesterService.getBinaryDatasetStoreAsync(dataset).then((arg0_load_res) => {
       if (res.destroyed || res.writableEnded)
         return
 
-      let cache_control_hdr = arg0_load_res.cache_status === 'stale-revalidating'
-        ? 'no-cache'
-        : 'public, max-age=86400, stale-while-revalidate=604800'
-      res.statusCode = 200
+      let active_sig = StadesterService.getBinaryStoreSignature(dataset)
+      let etag = `"tile-${dataset}-${active_sig}-${year}-${format}-${min_pop}-${max_cities}-${color_mode}-${bbox ? bbox.join('_') : 'all'}-${supports_gzip ? 'gz' : 'raw'}"`
+      let effective_tile_key = active_sig === store_sig
+        ? tile_cache_key
+        : `tile:${dataset}:${active_sig}:${year}:${color_mode}:${min_pop}:${max_cities}:${format}:${bbox ? bbox.join(',') : ''}:${supports_gzip ? 'gz' : 'raw'}`
+      let cache_control_hdr = 'no-cache'
+      res.setHeader('Vary', 'Accept-Encoding')
+      res.setHeader('ETag', etag)
       res.setHeader('Cache-Control', cache_control_hdr)
-      res.setHeader('Content-Type', format === 'bin' ? 'application/octet-stream' : 'application/json')
       res.setHeader('X-Stadester-Cache', arg0_load_res.cache_status)
 
-      if (compressed_cities_cache.has(tile_cache_key)) {
-        let cached_buf = compressed_cities_cache.get(tile_cache_key)!
+      if (req.headers['if-none-match'] === etag) {
+        res.statusCode = 304
+        res.end()
+        return
+      }
+
+      res.statusCode = 200
+      res.setHeader('Content-Type', format === 'bin' ? 'application/octet-stream' : 'application/json')
+
+      if (compressed_cities_cache.has(effective_tile_key)) {
+        let cached_buf = compressed_cities_cache.get(effective_tile_key)!
         if (supports_gzip)
           res.setHeader('Content-Encoding', 'gzip')
         res.setHeader('Content-Length', cached_buf.length)
@@ -551,7 +576,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
               if (oldest_key)
                 compressed_cities_cache.delete(oldest_key)
             }
-            compressed_cities_cache.set(tile_cache_key, arg0_compressed)
+            compressed_cities_cache.set(effective_tile_key, arg0_compressed)
           }
           if (!res.destroyed && !res.writableEnded) {
             res.setHeader('Content-Encoding', 'gzip')

@@ -11,6 +11,7 @@ import { D3ColorPaletteSelector } from './d3_color_palette_selector'
 export interface SidebarVisualisationSectionProps {
   absoluteBreaks: string
   boundsMode: BoundsMode
+  clipMax: boolean
   colorPalette: ColorPalette
   invertPalette: boolean
   isOpen: boolean
@@ -25,6 +26,7 @@ export interface SidebarVisualisationSectionProps {
   scaleType: ScaleType
   setAbsoluteBreaks: (p: string) => void
   setBoundsMode: (b: BoundsMode) => void
+  setClipMax: (clip: boolean) => void
   setColorPalette: (p: ColorPalette) => void
   setInvertPalette: (inv: boolean) => void
   setLegendSubtitle?: (s: string) => void
@@ -52,6 +54,7 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
   //Declare local instance variables
   let absolute_breaks = props.absoluteBreaks
   let bounds_mode = props.boundsMode
+  let clip_max = props.clipMax
   let color_palette = props.colorPalette
   let invert_palette = props.invertPalette
   let is_open = props.isOpen
@@ -66,6 +69,7 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
   let scale_type = props.scaleType
   let set_absolute_breaks = props.setAbsoluteBreaks
   let set_bounds_mode = props.setBoundsMode
+  let set_clip_max = props.setClipMax
   let set_color_palette = props.setColorPalette
   let set_invert_palette = props.setInvertPalette
   let set_legend_subtitle = props.setLegendSubtitle
@@ -174,6 +178,9 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
           <D3ColorPaletteSelector
             value={color_palette}
             onChange={set_color_palette}
+            clipMax={clip_max}
+            onClipMaxChange={set_clip_max}
+            showClipMax={true}
             invert={invert_palette}
             onInvertChange={set_invert_palette}
             showInvert={true}

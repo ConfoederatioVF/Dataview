@@ -14,6 +14,7 @@ export interface UseRasterRendererParams {
   activeLayerId?: string | null
   activeRaster: DecodedRaster | null
   breaks?: number[]
+  clipMax?: boolean
   colorPalette: ColorPalette
   countriesMode: boolean
   countryStats?: { max: number; min: number; validCount: number } | null
@@ -45,6 +46,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
   let active_layer_id = arg0_params.activeLayerId
   let active_raster = arg0_params.activeRaster
   let breaks = arg0_params.breaks
+  let clip_max = Boolean(arg0_params.clipMax)
   let color_palette = arg0_params.colorPalette
   let countries_mode = arg0_params.countriesMode
   let country_stats = arg0_params.countryStats
@@ -58,9 +60,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
   let scale_type = arg0_params.scaleType
 
   //Declare local instance variables
-  let buffer_flip_ref = useRef<boolean>(false)
-  let canvas_a_ref = useRef<HTMLCanvasElement | null>(null)
-  let canvas_b_ref = useRef<HTMLCanvasElement | null>(null)
+  let active_canvas_ref = useRef<HTMLCanvasElement | null>(null)
   let effective_active_countries = countries_mode ? active_countries : null
   let effective_country_stats = countries_mode ? country_stats : null
   let prev_bounds_ref = useRef<[number, number, number, number] | null>(null)
@@ -78,22 +78,11 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     let pixel_offset: number
     let prev_bounds: [number, number, number, number] | null
     let r = active_raster
-    let target_canvas: HTMLCanvasElement | null
     let target_north: number
     let target_south: number
 
     //Guard clauses
     if (!r) {
-      if (canvas_a_ref.current) {
-        canvas_a_ref.current.width = 0
-        canvas_a_ref.current.height = 0
-        canvas_a_ref.current = null
-      }
-      if (canvas_b_ref.current) {
-        canvas_b_ref.current.width = 0
-        canvas_b_ref.current.height = 0
-        canvas_b_ref.current = null
-      }
       return {
         rasterBounds: [-180, -90, 180, 90] as [number, number, number, number],
         renderedCanvas: null,
@@ -126,18 +115,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
       effective_min = min_val
     }
 
-    //Select double-buffered canvas to notify Deck.gl of image updates without allocations
-    target_canvas = buffer_flip_ref.current ? canvas_b_ref.current : canvas_a_ref.current
-    if (!target_canvas) {
-      target_canvas = document.createElement('canvas')
-      if (buffer_flip_ref.current) {
-        canvas_b_ref.current = target_canvas
-      } else {
-        canvas_a_ref.current = target_canvas
-      }
-    }
-    buffer_flip_ref.current = !buffer_flip_ref.current
-
+    //Allocate a fresh canvas instance per render so Deck.gl never sees a reused reference across same-frame updates
     let render_res = renderRasterToCanvas(
       r.data,
       r.width,
@@ -145,6 +123,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
       {
         activeCountries: is_country_isolated ? effective_active_countries : null,
         breaks,
+        clipMax: clip_max,
         invertPalette: invert_palette,
         logSigma: log_sigma,
         maxVal: effective_max,
@@ -153,8 +132,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
         palette: color_palette,
         projection,
         scaleType: scale_type,
-      },
-      target_canvas
+      }
     )
     canvas = render_res.canvas
 
@@ -183,6 +161,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     active_layer_id,
     active_raster,
     breaks,
+    clip_max,
     color_palette,
     countries_mode,
     effective_active_countries,
@@ -197,18 +176,36 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     scale_type,
   ])
 
-  //Clean up canvas when component unmounts
+  //Release superseded canvas backing buffers after Deck.gl finishes uploading the new texture
+  useEffect(() => {
+    let prev_canvas = active_canvas_ref.current
+    active_canvas_ref.current = result.renderedCanvas
+
+    if (prev_canvas && prev_canvas !== result.renderedCanvas) {
+      let raf_a = 0
+      let raf_b = 0
+      raf_a = requestAnimationFrame(() => {
+        raf_b = requestAnimationFrame(() => {
+          prev_canvas.width = 0
+          prev_canvas.height = 0
+        })
+      })
+      return () => {
+        cancelAnimationFrame(raf_a)
+        cancelAnimationFrame(raf_b)
+        prev_canvas.width = 0
+        prev_canvas.height = 0
+      }
+    }
+  }, [result.renderedCanvas])
+
+  //Clean up active canvas when component unmounts
   useEffect(() => {
     return () => {
-      if (canvas_a_ref.current) {
-        canvas_a_ref.current.width = 0
-        canvas_a_ref.current.height = 0
-        canvas_a_ref.current = null
-      }
-      if (canvas_b_ref.current) {
-        canvas_b_ref.current.width = 0
-        canvas_b_ref.current.height = 0
-        canvas_b_ref.current = null
+      if (active_canvas_ref.current) {
+        active_canvas_ref.current.width = 0
+        active_canvas_ref.current.height = 0
+        active_canvas_ref.current = null
       }
     }
   }, [])

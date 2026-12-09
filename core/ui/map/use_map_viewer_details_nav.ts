@@ -15,6 +15,8 @@ import {
 } from './map_viewer_anchors.ts'
 
 export interface UseMapViewerDetailsNavOptions {
+  custom_vector_features?: CountryFeature[]
+  custom_vector_visible?: boolean
   deck_ref: React.RefObject<any>
   drawn_polygon_feature?: CountryFeature | null
   historical_borders_result: any
@@ -45,6 +47,8 @@ export interface UseMapViewerDetailsNavOptions {
  */
 export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOptions) {
   //Convert from parameters
+  let custom_vector_features = arg0_options.custom_vector_features
+  let custom_vector_visible = arg0_options.custom_vector_visible
   let deck_ref = arg0_options.deck_ref
   let drawn_polygon_feature = arg0_options.drawn_polygon_feature
   let historical_borders_result = arg0_options.historical_borders_result
@@ -469,6 +473,72 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       }
     }
   }, [selected_historical_feature, historical_borders_result.bordersData, on_select_country, on_toggle_country])
+
+  useEffect(() => {
+    if (!selected_historical_feature || !selected_historical_feature.properties?.is_custom)
+      return
+
+    let clearCustomSelection = () => {
+      set_selected_historical_feature(null)
+      let has_non_custom = Boolean(selected_countries?.some((arg0_c) => !arg0_c.properties?.is_custom))
+      if (!has_non_custom) {
+        if (on_clear_countries) {
+          on_clear_countries()
+        } else if (on_select_country) {
+          on_select_country(null)
+        }
+      } else if (on_toggle_country) {
+        on_toggle_country(selected_historical_feature as unknown as CountryFeature)
+      }
+    }
+
+    if (!custom_vector_visible || !custom_vector_features || custom_vector_features.length === 0) {
+      clearCustomSelection()
+      return
+    }
+
+    let current_id = selected_historical_feature.id || selected_historical_feature.properties?.id
+    let clean_current_id = (current_id !== undefined && current_id !== null)
+      ? String(current_id).replace(/^naissance_/, '')
+      : ''
+
+    let updated_feat = custom_vector_features.find((arg0_f: any) => {
+      let f_id = arg0_f.id || arg0_f.properties?.id
+      let clean_f_id = (f_id !== undefined && f_id !== null)
+        ? String(f_id).replace(/^naissance_/, '')
+        : ''
+      return Boolean(clean_current_id && clean_f_id && clean_current_id === clean_f_id)
+    })
+
+    if (!updated_feat) {
+      clearCustomSelection()
+      return
+    }
+
+    if (updated_feat !== selected_historical_feature) {
+      let is_same_identity =
+        updated_feat.id === selected_historical_feature.id &&
+        updated_feat.properties?.name === selected_historical_feature.properties?.name &&
+        updated_feat.geometry === selected_historical_feature.geometry
+
+      set_selected_historical_feature(updated_feat as unknown as HistoricalBorderFeature)
+      if (!is_same_identity) {
+        if (on_select_country) {
+          on_select_country(updated_feat)
+        } else if (on_toggle_country) {
+          on_toggle_country(updated_feat)
+        }
+      }
+    }
+  }, [
+    custom_vector_features,
+    custom_vector_visible,
+    on_clear_countries,
+    on_select_country,
+    on_toggle_country,
+    selected_countries,
+    selected_historical_feature,
+  ])
 
   useEffect(() => {
     if (selected_city && selected_city.key && selected_city.key !== last_centered_city_key_ref.current) {

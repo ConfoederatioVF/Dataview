@@ -14,6 +14,7 @@ import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { MapDetailsNavEntry } from './map_viewer_anchors.ts'
 
 export interface UseMapViewerSamplingOptions {
+  clip_max?: boolean
   countries_mode?: boolean
   country_features: CountryFeature[]
   custom_vector_features: CountryFeature[]
@@ -25,6 +26,8 @@ export interface UseMapViewerSamplingOptions {
   is_drawing: boolean
   is_editing_shape: boolean
   is_historical_borders_active: boolean
+  max_val?: number
+  min_val?: number
   on_close_city_details?: () => void
   on_hover_country?: (country: CountryFeature | null) => void
   on_inspect?: (data: InspectionData | null) => void
@@ -54,6 +57,7 @@ export interface UseMapViewerSamplingOptions {
  */
 export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions) {
   //Convert from parameters
+  let clip_max = Boolean(arg0_options.clip_max)
   let countries_mode = arg0_options.countries_mode
   let country_features = arg0_options.country_features
   let custom_vector_features = arg0_options.custom_vector_features
@@ -64,6 +68,8 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let handleMapClick = arg0_options.handleMapClick
   let is_drawing = arg0_options.is_drawing
   let is_historical_borders_active = arg0_options.is_historical_borders_active
+  let max_val = arg0_options.max_val
+  let min_val = arg0_options.min_val
   let on_close_city_details = arg0_options.on_close_city_details
   let on_hover_country = arg0_options.on_hover_country
   let on_inspect = arg0_options.on_inspect
@@ -102,10 +108,15 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         projection,
         effective_country_features,
         Boolean(countries_mode || is_historical_borders_active),
-        last_country_ref.current
+        last_country_ref.current,
+        {
+          clipMax: clip_max,
+          maxVal: max_val,
+          minVal: min_val,
+        }
       )
     },
-    [raster, effective_country_features, projection, countries_mode, is_historical_borders_active]
+    [raster, effective_country_features, projection, countries_mode, is_historical_borders_active, clip_max, max_val, min_val]
   )
 
   let sample_pointer_at = useCallback(

@@ -92,6 +92,13 @@ export let App: React.FC = function () {
   let [clip_max, set_clip_max] = useState<boolean>(false)
   let [color_palette, set_color_palette] = useState<ColorPalette>('Plasma')
   let [data_format, set_data_format] = useState<DataFormat>('float32')
+  let [floating_panels_count, set_floating_panels_count] = useState<number>(0)
+  let close_all_floating_panels_ref = useRef<() => void>(() => {})
+
+  let handle_floating_panels_state_change = useCallback((arg0_count: number, arg1_close_all: () => void) => {
+    set_floating_panels_count(arg0_count)
+    close_all_floating_panels_ref.current = arg1_close_all
+  }, [])
 
   let default_data_layers = useMemo(() => MAP_CONFIG.defaultDataLayers ?? ['defacto_borders', 'stadester'], [])
   let default_borders_enabled =
@@ -252,12 +259,14 @@ export let App: React.FC = function () {
     custom_vector_visible,
     draw_points,
     drawn_polygon_feature,
+    handle_add_country,
     handle_add_draw_point,
     handle_cancel_draw,
     handle_clear_countries,
     handle_clear_drawn_polygon,
     handle_delete_draw_point,
     handle_delete_last_draw_point,
+    handle_deselect_country,
     handle_edit_drawn_polygon,
     handle_finish_draw,
     handle_insert_draw_point,
@@ -809,6 +818,7 @@ export let App: React.FC = function () {
           onDeleteLastDrawPoint={handle_delete_last_draw_point}
           onEditPolygon={handle_edit_drawn_polygon}
           onFinishDraw={handle_finish_draw}
+          onFloatingPanelsStateChange={handle_floating_panels_state_change}
           onInsertDrawPoint={handle_insert_draw_point}
           onMoveDrawPoint={handle_move_draw_point}
           onSetCursorLngLat={set_cursor_lng_lat}
@@ -827,6 +837,8 @@ export let App: React.FC = function () {
           countryStats={country_stats}
           isCalculatingStats={is_calculating_stats}
           onSelectCountry={handle_select_country}
+          onAddCountry={handle_add_country}
+          onDeselectCountry={handle_deselect_country}
           onToggleCountry={handle_toggle_country}
           onClearCountries={handle_clear_countries}
           countriesMode={countries_mode}
@@ -973,6 +985,7 @@ export let App: React.FC = function () {
           dataFormat={data_format}
           diffNameA={diff_name_a}
           diffNameB={diff_name_b}
+          floatingPanelsCount={floating_panels_count}
           heightmapConfig={heightmap_config}
           historicalBordersConfig={historical_borders_config}
           infoPanelOpen={info_panel_open}
@@ -989,6 +1002,7 @@ export let App: React.FC = function () {
           onChangeUserRole={handle_change_user_role}
           onChangeVariableSelector={handle_change_variable_selector}
           onClose={() => set_active_mobile_tab(null)}
+          onCloseAllFloatingPanels={() => close_all_floating_panels_ref.current()}
           onFileUpload={handle_file_upload}
           onOpenVideoExport={() => {
             if (!isPublicBuild() && user_role === 'developer')

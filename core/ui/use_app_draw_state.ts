@@ -36,15 +36,17 @@ export function matchesCountryFeature (arg0_a: CountryFeature, arg1_b: CountryFe
     return true
 
   let a_id = (a.id !== undefined && a.id !== null)
-    ? String(a.id).replace(/^naissance_/, '')
-    : (a.properties?.id !== undefined && a.properties?.id !== null ? String(a.properties.id).replace(/^naissance_/, '') : '')
+    ? String(a.id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '').trim()
+    : (a.properties?.id !== undefined && a.properties?.id !== null ? String(a.properties.id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '').trim() : '')
   let b_id = (b.id !== undefined && b.id !== null)
-    ? String(b.id).replace(/^naissance_/, '')
-    : (b.properties?.id !== undefined && b.properties?.id !== null ? String(b.properties.id).replace(/^naissance_/, '') : '')
+    ? String(b.id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '').trim()
+    : (b.properties?.id !== undefined && b.properties?.id !== null ? String(b.properties.id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '').trim() : '')
 
   if (a_id && b_id && a_id === b_id)
     return true
-  if (a.properties?.name && b.properties?.name && a.properties.name === b.properties.name)
+  let a_name = (a.properties?.name || '').toLowerCase().trim()
+  let b_name = (b.properties?.name || '').toLowerCase().trim()
+  if (a_name && b_name && a_name === b_name)
     return true
   if (a.properties?.iso_a3 && a.properties.iso_a3 !== '-99' && a.properties.iso_a3 === b.properties?.iso_a3)
     return true
@@ -176,6 +178,56 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
       })
     },
     [is_drawing]
+  )
+
+  let handle_add_country = useCallback(
+    (arg0_c: CountryFeature) => {
+      let c = arg0_c
+
+      //Guard clauses
+      if (is_drawing)
+        return
+
+      set_selected_countries((arg0_prev) => {
+        let idx = arg0_prev.findIndex((arg0_x) => matchesCountryFeature(arg0_x, c))
+        if (idx !== -1) {
+          let next = arg0_prev.slice()
+          next[idx] = c
+          return next
+        }
+        return [...arg0_prev, c]
+      })
+    },
+    [is_drawing]
+  )
+
+  let handle_deselect_country = useCallback(
+    (arg0_c: CountryFeature | string, arg1_key?: string) => {
+      let clean_target_key = typeof arg0_c === 'string'
+        ? arg0_c.replace(/^(naissance_|detailed_|defacto_|dejure_)/, '').trim().toLowerCase()
+        : (arg1_key ? String(arg1_key).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '').trim().toLowerCase() : '')
+
+      set_selected_countries((arg0_prev) => {
+        let filtered = arg0_prev.filter((arg0_x) => {
+          if (typeof arg0_c !== 'string' && matchesCountryFeature(arg0_x, arg0_c))
+            return false
+          if (clean_target_key) {
+            let x_raw_id = arg0_x.id !== undefined && arg0_x.id !== null
+              ? arg0_x.id
+              : arg0_x.properties?.id
+            let x_id = (x_raw_id !== undefined && x_raw_id !== null)
+              ? String(x_raw_id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '').trim().toLowerCase()
+              : ''
+            let x_name = String(arg0_x.properties?.name || '').trim().toLowerCase()
+            if ((x_id && x_id === clean_target_key) || (x_name && x_name === clean_target_key))
+              return false
+          }
+          return true
+        })
+        return filtered.length === arg0_prev.length ? arg0_prev : filtered
+      })
+    },
+    []
   )
 
   let handle_clear_countries = useCallback(() => {
@@ -331,12 +383,14 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
     custom_vector_visible,
     draw_points,
     drawn_polygon_feature,
+    handle_add_country,
     handle_add_draw_point,
     handle_cancel_draw,
     handle_clear_countries,
     handle_clear_drawn_polygon,
     handle_delete_draw_point,
     handle_delete_last_draw_point,
+    handle_deselect_country,
     handle_edit_drawn_polygon,
     handle_finish_draw,
     handle_insert_draw_point,

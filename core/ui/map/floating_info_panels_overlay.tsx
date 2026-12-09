@@ -7,8 +7,6 @@ import type {
   DecodedRaster,
   ProjectionType,
 } from '@framework/geopng/types.ts'
-import { Icon } from '@ui/components/icon'
-import { formatLocalisedString, useLocalisation } from '@localisation'
 import { CityDetailsPanel } from './city_details_panel'
 import { HistoricalBorderDetailsPanel } from './historical_border_details_panel'
 import { RsnaTerritoryPanel } from './rsna_territory_panel'
@@ -40,7 +38,6 @@ export interface FloatingInfoPanelsOverlayProps {
   onCenterCoordinates?: (arg0_lon: number, arg1_lat: number) => void
   onChangeYear?: (arg0_year: number) => void
   onClearPolygon?: () => void
-  onCloseAll: () => void
   onClosePanel: (arg0_id: string) => void
   onEditPolygon?: (arg0_feature: CountryFeature) => void
   onFocusPanel: (arg0_id: string) => void
@@ -111,7 +108,6 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
   let on_center_coordinates = props.onCenterCoordinates
   let on_change_year = props.onChangeYear
   let on_clear_polygon = props.onClearPolygon
-  let on_close_all = props.onCloseAll
   let on_close_panel = props.onClosePanel
   let on_edit_polygon = props.onEditPolygon
   let on_focus_panel = props.onFocusPanel
@@ -128,9 +124,6 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
   let raster = props.raster
   let sidebar_width = props.sidebarWidth
 
-  //Declare local instance variables
-  let { t } = useLocalisation()
-
   //Guard clauses
   if (!open_panels || open_panels.length === 0)
     return null
@@ -139,10 +132,6 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
   let active_border_dataset = historical_borders_config?.dataset
   let border_hide_desc = active_border_dataset ? data_layers?.[active_border_dataset]?.hide_description : undefined
   let border_prop_fields = active_border_dataset ? data_layers?.[active_border_dataset]?.property_fields : undefined
-  let close_all_label = formatLocalisedString(
-    t.mapPanels?.window?.closeAll || 'Close All (£1£)',
-    open_panels.length
-  )
 
   //Return statement
   return (
@@ -257,19 +246,6 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
           />
         )
       })}
-
-      {open_panels.length >= 2 && (
-        <button
-          id="dataview-close-all-popups-btn"
-          type="button"
-          onClick={on_close_all}
-          className="fixed bottom-16 right-4 z-[950] flex items-center gap-1.5 px-3 py-1.5 bg-card/90 backdrop-blur-md border border-[rgb(200,40,40)]/70 hover:bg-[rgb(200,40,40)] text-white text-xs font-sans font-bold shadow-lg cursor-pointer transition-colors select-none"
-          title={close_all_label}
-        >
-          <Icon name="layers_clear" className="text-sm shrink-0" />
-          <span>{close_all_label}</span>
-        </button>
-      )}
     </>
   )
 }

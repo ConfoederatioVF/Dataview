@@ -45,6 +45,7 @@ export interface SidebarControlsProps {
   dataFormat: DataFormat
   diffNameA?: string
   diffNameB?: string
+  floatingPanelsCount?: number
   heightmapConfig?: HeightmapConfig
   historicalBordersConfig?: HistoricalBordersConfig
   infoPanelOpen?: boolean
@@ -61,6 +62,7 @@ export interface SidebarControlsProps {
   onChangeUserRole?: (role: UserRole) => void
   onChangeVariableSelector?: (key: string, option: string | string[]) => void
   onClose?: () => void
+  onCloseAllFloatingPanels?: () => void
   onFileUpload: (file: File, target: 'single' | 'diff_a' | 'diff_b') => void
   onOpenVideoExport?: () => void
   onRemoveCustomVector?: () => void
@@ -126,6 +128,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
   let data_format = props.dataFormat
   let diff_name_a = props.diffNameA
   let diff_name_b = props.diffNameB
+  let floating_panels_count = props.floatingPanelsCount
   let heightmap_config = props.heightmapConfig
   let historical_borders_config = props.historicalBordersConfig
   let info_config = useInfoPanelConfig()
@@ -148,6 +151,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
   let on_change_user_role = props.onChangeUserRole
   let on_change_variable_selector = props.onChangeVariableSelector
   let on_close = props.onClose
+  let on_close_all_floating_panels = props.onCloseAllFloatingPanels
   let on_file_upload = props.onFileUpload
   let on_open_video_export = props.onOpenVideoExport
   let on_remove_custom_vector = props.onRemoveCustomVector
@@ -377,12 +381,14 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
 
         {/* Top Header & Toolbar */}
         <SidebarHeader
+          floatingPanelsCount={floating_panels_count}
           infoConfig={info_config}
           infoPanelOpen={info_panel_open}
           isMobile={is_mobile}
           isSidebarCollapsed={is_sidebar_collapsed}
           onChangeUserRole={on_change_user_role}
           onClose={on_close}
+          onCloseAllFloatingPanels={on_close_all_floating_panels}
           onOpenVideoExport={on_open_video_export}
           onToggleInfoPanel={on_toggle_info_panel}
           setIsSidebarCollapsed={set_is_sidebar_collapsed}

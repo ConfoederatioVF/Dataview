@@ -1,5 +1,5 @@
 {
-  name: "Atlas (Historical Borders)",
+  name: "Atlas (Borders)",
   open: false,
   category_type: "discrete",
   cache_dir: "${l_atlas}/cache",

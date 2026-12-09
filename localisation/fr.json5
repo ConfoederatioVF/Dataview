@@ -471,7 +471,7 @@
   mapPanels: {
     window: {
       bringToFront: 'Mettre au premier plan',
-      closeAll: 'Tout fermer (£1£)',
+      closeAll: 'Tout fermer',
       dragToMove: "Faites glisser l'en-tête pour déplacer la fenêtre",
       resizeWindow: 'Redimensionner la fenêtre',
     },

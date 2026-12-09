@@ -64,6 +64,7 @@ export interface MapViewerProps {
   maxVal: number
   midpoint?: number | null
   minVal: number
+  onAddCountry?: (arg0_country: CountryFeature) => void
   onAddDrawPoint?: (arg0_point: [number, number]) => void
   onCancelDraw?: () => void
   onChangeLegendPosition?: (pos: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right') => void
@@ -77,8 +78,10 @@ export interface MapViewerProps {
   onCloseInfoPanel?: () => void
   onDeleteDrawPoint?: (arg0_index: number) => void
   onDeleteLastDrawPoint?: () => void
+  onDeselectCountry?: (arg0_country: CountryFeature | string, arg1_key?: string) => void
   onEditPolygon?: (arg0_feature: CountryFeature) => void
   onFinishDraw?: () => void
+  onFloatingPanelsStateChange?: (arg0_count: number, arg1_close_all: () => void) => void
   onIsolateCategory?: (arg0_id: number | null) => void
   onHoverCity?: (city: CityPoint | null, x?: number, y?: number) => void
   onHoverCountry?: (country: CountryFeature | null) => void

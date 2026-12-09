@@ -471,7 +471,7 @@
   mapPanels: {
     window: {
       bringToFront: 'Bring to front',
-      closeAll: 'Close All (£1£)',
+      closeAll: 'Close All',
       dragToMove: 'Drag header to reposition window',
       resizeWindow: 'Resize window',
     },

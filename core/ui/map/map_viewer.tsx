@@ -28,7 +28,7 @@ import { useRsnaInteraction } from './use_rsna_layer'
 import { RsnaCatalogBrowser } from './rsna_catalog_browser'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { FloatingInfoPanelsOverlay } from './floating_info_panels_overlay'
-import { useFloatingInfoPanels } from './use_floating_info_panels'
+import { type FloatingInfoPanelItem, useFloatingInfoPanels } from './use_floating_info_panels'
 import { useMapViewerDrawing } from './use_map_viewer_drawing.ts'
 import { useMapViewerSampling } from './use_map_viewer_sampling.ts'
 import { useMapViewerDetailsNav } from './use_map_viewer_details_nav.ts'
@@ -84,6 +84,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let max_val = props.maxVal
   let midpoint = props.midpoint
   let min_val = props.minVal
+  let on_add_country = props.onAddCountry
   let on_add_draw_point = props.onAddDrawPoint
   let on_cancel_draw = props.onCancelDraw
   let on_change_legend_position = props.onChangeLegendPosition
@@ -93,8 +94,10 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let on_close_info_panel = props.onCloseInfoPanel
   let on_delete_draw_point = props.onDeleteDrawPoint
   let on_delete_last_draw_point = props.onDeleteLastDrawPoint
+  let on_deselect_country = props.onDeselectCountry
   let on_edit_polygon = props.onEditPolygon
   let on_finish_draw = props.onFinishDraw
+  let on_floating_panels_state_change = props.onFloatingPanelsStateChange
   let on_hover_city = props.onHoverCity
   let on_hover_country = props.onHoverCountry
   let on_insert_draw_point = props.onInsertDrawPoint
@@ -248,8 +251,13 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     }
   )
 
+  let close_panels_side_effect_ref = useRef<((arg0_closed: FloatingInfoPanelItem[], arg1_remaining: FloatingInfoPanelItem[]) => void) | null>(null)
   let floating_panels = useFloatingInfoPanels({
     bordersData: historical_borders_result.bordersData,
+    onClosePanels: (arg0_closed, arg1_remaining) => {
+      if (close_panels_side_effect_ref.current)
+        close_panels_side_effect_ref.current(arg0_closed, arg1_remaining)
+    },
   })
 
   let hollinger_vector = useHollingerVector({
@@ -325,6 +333,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     drawn_polygon_feature,
     historical_borders_result,
     is_drawing,
+    on_add_country,
     on_clear_countries,
     on_clear_drawn_polygon,
     on_close_city_details,
@@ -478,6 +487,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     on_hover_rsna_feature: rsna_ui.handleHoverRsnaTerritory,
     on_inspect,
     on_open_country_panel: floating_panels.openCountryPanel,
+    on_add_country,
     on_select_country,
     on_select_rsna_feature: rsna_ui.handleSelectRsnaTerritory,
     on_set_cursor_lng_lat,
@@ -678,7 +688,9 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
         arg1_coord || null,
         (arg2_x !== undefined && arg3_y !== undefined) ? { x: arg2_x, y: arg3_y } : null
       )
-      if (on_toggle_country)
+      if (on_add_country)
+        on_add_country(arg0_feat as unknown as CountryFeature)
+      else if (on_toggle_country)
         on_toggle_country(arg0_feat as unknown as CountryFeature)
       else if (on_select_country)
         on_select_country(arg0_feat as unknown as CountryFeature)
@@ -686,6 +698,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     [
       floating_panels,
       is_drawing,
+      on_add_country,
       on_select_country,
       on_toggle_country,
       set_active_panel_type,
@@ -696,23 +709,52 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     ]
   )
 
-  let handle_close_floating_panel = useCallback(
-    (arg0_id: string) => {
-      let closing_panel = floating_panels.openPanels.find((arg0_p) => arg0_p.id === arg0_id)
-      floating_panels.closePanel(arg0_id)
-      if (!closing_panel)
-        return
-      let remaining = floating_panels.openPanels.filter((arg0_p) => arg0_p.id !== arg0_id)
-      if (closing_panel.type === 'city' && !remaining.some((arg0_p) => arg0_p.type === 'city')) {
+  let handle_panels_closed = useCallback(
+    (arg0_closed: FloatingInfoPanelItem[], arg1_remaining: FloatingInfoPanelItem[]) => {
+      let has_closed_city = arg0_closed.some((arg0_p) => arg0_p.type === 'city')
+      let closed_countries = arg0_closed.filter(
+        (arg0_p): arg0_p is Extract<FloatingInfoPanelItem, { type: 'country' }> => arg0_p.type === 'country'
+      )
+      let has_closed_rsna = arg0_closed.some((arg0_p) => arg0_p.type === 'rsna')
+
+      if (has_closed_city && !arg1_remaining.some((arg0_p) => arg0_p.type === 'city')) {
         if (on_close_city_details)
           on_close_city_details()
-      } else if (closing_panel.type === 'country' && !remaining.some((arg0_p) => arg0_p.type === 'country')) {
-        set_selected_historical_feature(null)
-      } else if (closing_panel.type === 'rsna') {
-        let next_rsna = remaining.find((arg0_p) => arg0_p.type === 'rsna')
-        if (next_rsna && next_rsna.type === 'rsna') {
+      }
+
+      if (closed_countries.length > 0) {
+        if (on_deselect_country) {
+          for (let i = 0; i < closed_countries.length; i++)
+            on_deselect_country(closed_countries[i].feature as unknown as CountryFeature, closed_countries[i].featureKey)
+        } else if (on_clear_countries && !arg1_remaining.some((arg0_p) => arg0_p.type === 'country')) {
+          on_clear_countries()
+        }
+
+        let rem_countries = arg1_remaining.filter(
+          (arg0_p): arg0_p is Extract<FloatingInfoPanelItem, { type: 'country' }> => arg0_p.type === 'country'
+        )
+        if (rem_countries.length > 0) {
+          let top_country = rem_countries.reduce(
+            (arg0_best, arg1_cur) => (arg1_cur.zIndex > arg0_best.zIndex ? arg1_cur : arg0_best),
+            rem_countries[0]
+          )
+          set_selected_historical_feature(top_country.feature)
+        } else {
+          set_selected_historical_feature(null)
+        }
+      }
+
+      if (has_closed_rsna) {
+        let rem_rsna = arg1_remaining.filter(
+          (arg0_p): arg0_p is Extract<FloatingInfoPanelItem, { type: 'rsna' }> => arg0_p.type === 'rsna'
+        )
+        if (rem_rsna.length > 0) {
+          let top_rsna = rem_rsna.reduce(
+            (arg0_best, arg1_cur) => (arg1_cur.zIndex > arg0_best.zIndex ? arg1_cur : arg0_best),
+            rem_rsna[0]
+          )
           if (props.onChangeRsnaConfig) {
-            let next_tid = next_rsna.territoryId
+            let next_tid = top_rsna.territoryId
             props.onChangeRsnaConfig((arg0_prev) => ({
               ...arg0_prev,
               selectedTerritoryId: next_tid,
@@ -723,7 +765,15 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
         }
       }
     },
-    [floating_panels, on_close_city_details, props.onChangeRsnaConfig, rsna_ui, set_selected_historical_feature]
+    [on_clear_countries, on_close_city_details, on_deselect_country, props.onChangeRsnaConfig, rsna_ui, set_selected_historical_feature]
+  )
+  close_panels_side_effect_ref.current = handle_panels_closed
+
+  let handle_close_floating_panel = useCallback(
+    (arg0_id: string) => {
+      floating_panels.closePanel(arg0_id)
+    },
+    [floating_panels]
   )
 
   let handle_close_all_floating_panels = useCallback(() => {
@@ -731,6 +781,11 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     handle_close_all_details()
     rsna_ui.handleCloseRsnaPanel()
   }, [floating_panels, handle_close_all_details, rsna_ui])
+
+  useEffect(() => {
+    if (on_floating_panels_state_change)
+      on_floating_panels_state_change(floating_panels.openPanels.length, handle_close_all_floating_panels)
+  }, [floating_panels.openPanels.length, handle_close_all_floating_panels, on_floating_panels_state_change])
 
   let open_rsna_ids = useMemo(() => {
     return floating_panels.openPanels
@@ -916,7 +971,6 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           onCenterCoordinates={center_on_coordinates}
           onChangeYear={props.onChangeYear}
           onClearPolygon={handle_clear_polygon}
-          onCloseAll={handle_close_all_floating_panels}
           onClosePanel={handle_close_floating_panel}
           onEditPolygon={handle_edit_polygon}
           onFocusPanel={floating_panels.focusPanel}

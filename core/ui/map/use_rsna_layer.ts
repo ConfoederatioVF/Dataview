@@ -574,10 +574,8 @@ export function buildRsnaDeckLayers (arg0_params: BuildRsnaLayersParams): any[] 
       getFillColor: (arg0_f: any) => lookupRgba(arg0_f.id || arg0_f.properties?.id),
       getLineColor: (arg0_f: any) => {
         let fid = arg0_f.id || arg0_f.properties?.id
-        if (fid === params.config.selectedTerritoryId)
+        if (fid === params.config.selectedTerritoryId || open_set.has(fid))
           return [200, 40, 40, 255]
-        if (open_set.has(fid))
-          return [235, 110, 110, 220]
         if (fid === params.hoveredTerritoryId)
           return [255, 255, 255, 255]
         if (is_all_mode) {
@@ -592,7 +590,9 @@ export function buildRsnaDeckLayers (arg0_params: BuildRsnaLayersParams): any[] 
         let fid = arg0_f.id || arg0_f.properties?.id
         if (fid === params.config.selectedTerritoryId)
           return 2.5
-        if (open_set.has(fid) || fid === params.hoveredTerritoryId)
+        if (open_set.has(fid))
+          return 2.2
+        if (fid === params.hoveredTerritoryId)
           return 2.0
         return 0.75
       },

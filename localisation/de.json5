@@ -471,7 +471,7 @@
   mapPanels: {
     window: {
       bringToFront: 'In den Vordergrund',
-      closeAll: 'Alle schließen (£1£)',
+      closeAll: 'Alle schließen',
       dragToMove: 'Kopfzeile ziehen, um Fenster zu verschieben',
       resizeWindow: 'Fenstergröße ändern',
     },

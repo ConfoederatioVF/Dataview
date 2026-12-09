@@ -34,6 +34,7 @@ export interface UseMapViewerSamplingOptions {
   on_hover_country?: (country: CountryFeature | null) => void
   on_hover_rsna_feature?: (arg0_feat: any | null, arg1_pos?: { x: number; y: number } | null) => void
   on_inspect?: (data: InspectionData | null) => void
+  on_add_country?: (country: CountryFeature) => void
   on_open_country_panel?: (arg0_feat: HistoricalBorderFeature, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
   on_select_country?: (country: CountryFeature | null) => void
   on_select_rsna_feature?: (arg0_feat: any, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
@@ -81,6 +82,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let on_hover_country = arg0_options.on_hover_country
   let on_hover_rsna_feature = arg0_options.on_hover_rsna_feature
   let on_inspect = arg0_options.on_inspect
+  let on_add_country = arg0_options.on_add_country
   let on_open_country_panel = arg0_options.on_open_country_panel
   let on_select_country = arg0_options.on_select_country
   let on_select_rsna_feature = arg0_options.on_select_rsna_feature
@@ -313,10 +315,12 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
             (info.x !== undefined && info.y !== undefined) ? { x: info.x, y: info.y } : null
           )
         }
-        if (on_select_country) {
-          on_select_country(hist_feat as unknown as CountryFeature)
+        if (on_add_country) {
+          on_add_country(hist_feat as unknown as CountryFeature)
         } else if (on_toggle_country) {
           on_toggle_country(hist_feat as unknown as CountryFeature)
+        } else if (on_select_country) {
+          on_select_country(hist_feat as unknown as CountryFeature)
         }
         return
       }
@@ -383,10 +387,12 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
               (info.x !== undefined && info.y !== undefined) ? { x: info.x, y: info.y } : null
             )
           }
-          if (on_select_country) {
-            on_select_country(custom_feat)
+          if (on_add_country) {
+            on_add_country(custom_feat)
           } else if (on_toggle_country) {
             on_toggle_country(custom_feat)
+          } else if (on_select_country) {
+            on_select_country(custom_feat)
           }
           return
         }
@@ -409,10 +415,12 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
               (info.x !== undefined && info.y !== undefined) ? { x: info.x, y: info.y } : null
             )
           }
-          if (on_select_country) {
-            on_select_country(drawn_polygon_feature)
+          if (on_add_country) {
+            on_add_country(drawn_polygon_feature)
           } else if (on_toggle_country) {
             on_toggle_country(drawn_polygon_feature)
+          } else if (on_select_country) {
+            on_select_country(drawn_polygon_feature)
           }
           return
         }
@@ -440,6 +448,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       handleMapClick,
       is_drawing,
       is_rsna_active,
+      on_add_country,
       on_inspect,
       on_open_country_panel,
       on_select_country,

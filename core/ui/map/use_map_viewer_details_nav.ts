@@ -21,6 +21,7 @@ export interface UseMapViewerDetailsNavOptions {
   drawn_polygon_feature?: CountryFeature | null
   historical_borders_result: any
   is_drawing: boolean
+  on_add_country?: (country: CountryFeature) => void
   on_clear_countries?: () => void
   on_clear_drawn_polygon?: () => void
   on_close_city_details?: () => void
@@ -55,6 +56,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   let drawn_polygon_feature = arg0_options.drawn_polygon_feature
   let historical_borders_result = arg0_options.historical_borders_result
   let is_drawing = arg0_options.is_drawing
+  let on_add_country = arg0_options.on_add_country
   let on_clear_countries = arg0_options.on_clear_countries
   let on_clear_drawn_polygon = arg0_options.on_clear_drawn_polygon
   let on_close_city_details = arg0_options.on_close_city_details
@@ -298,7 +300,9 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
             selected_city_anchor_screen || selected_city_anchor || null
           )
         }
-        if (on_toggle_country)
+        if (on_add_country)
+          on_add_country(feat as unknown as CountryFeature)
+        else if (on_toggle_country)
           on_toggle_country(feat as unknown as CountryFeature)
         else if (on_select_country)
           on_select_country(feat as unknown as CountryFeature)
@@ -359,7 +363,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
           })
       }
     },
-    [historical_borders_result, on_open_country_panel, on_select_country, on_toggle_country, selected_city, selected_city_anchor, selected_city_anchor_coord, selected_city_anchor_screen, selected_city_key, timeline_year]
+    [historical_borders_result, on_add_country, on_open_country_panel, on_select_country, on_toggle_country, selected_city, selected_city_anchor, selected_city_anchor_coord, selected_city_anchor_screen, selected_city_key, timeline_year]
   )
 
   let handle_map_select_city = useCallback(
@@ -482,7 +486,9 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
 
         set_selected_historical_feature(updated_feat)
         if (!is_same_identity) {
-          if (on_select_country) {
+          if (on_add_country) {
+            on_add_country(updated_feat as unknown as CountryFeature)
+          } else if (on_select_country) {
             on_select_country(updated_feat as unknown as CountryFeature)
           } else if (on_toggle_country) {
             on_toggle_country(updated_feat as unknown as CountryFeature)
@@ -490,7 +496,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
         }
       }
     }
-  }, [selected_historical_feature, historical_borders_result.bordersData, on_select_country, on_toggle_country])
+  }, [selected_historical_feature, historical_borders_result.bordersData, on_add_country, on_select_country, on_toggle_country])
 
   useEffect(() => {
     if (!selected_historical_feature || !selected_historical_feature.properties?.is_custom)

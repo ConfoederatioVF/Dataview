@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { getNextTopZIndex } from '@ui/components/window'
@@ -49,7 +49,7 @@ export type FloatingInfoPanelItem =
  */
 export function getCountryFeaturePanelKey (arg0_feature: HistoricalBorderFeature): string {
   let raw_id = arg0_feature.id || arg0_feature.properties?.id || arg0_feature.properties?.name || ''
-  let clean = String(raw_id).replace(/^(naissance_|detailed_|defacto_)/, '').trim()
+  let clean = String(raw_id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '').trim()
 
   //Return statement
   return clean || String(arg0_feature.properties?.name || 'unknown')
@@ -60,16 +60,23 @@ export function getCountryFeaturePanelKey (arg0_feature: HistoricalBorderFeature
  * Manages an uncapped, deduplicated stack of concurrent draggable information popups across cities,
  * historical borders/subadmins, and rSNA masks.
  *
- * @param {{ bordersData?: { features?: any[] } | null }} arg0_options
+ * @param {{ bordersData?: { features?: any[] } | null; onClosePanels?: (arg0_closed: FloatingInfoPanelItem[], arg1_remaining: FloatingInfoPanelItem[]) => void }} arg0_options
  *
  * @returns {object}
  */
-export function useFloatingInfoPanels (arg0_options?: { bordersData?: { features?: any[] } | null }) {
+export function useFloatingInfoPanels (arg0_options?: {
+  bordersData?: { features?: any[] } | null
+  onClosePanels?: (arg0_closed: FloatingInfoPanelItem[], arg1_remaining: FloatingInfoPanelItem[]) => void
+}) {
   let borders_data = arg0_options?.bordersData
 
   //Declare local instance variables
   let [focused_panel_id, set_focused_panel_id] = useState<string | null>(null)
+  let on_close_panels_ref = useRef(arg0_options?.onClosePanels)
+  on_close_panels_ref.current = arg0_options?.onClosePanels
   let [open_panels, set_open_panels] = useState<FloatingInfoPanelItem[]>([])
+  let open_panels_ref = useRef<FloatingInfoPanelItem[]>(open_panels)
+  open_panels_ref.current = open_panels
 
   let focus_panel = useCallback((arg0_id: string) => {
     let next_z = getNextTopZIndex()
@@ -82,21 +89,28 @@ export function useFloatingInfoPanels (arg0_options?: { bordersData?: { features
   }, [])
 
   let close_panel = useCallback((arg0_id: string) => {
-    set_open_panels((arg0_prev) => {
-      let next = arg0_prev.filter((arg0_p) => arg0_p.id !== arg0_id)
-      if (next.length === 0) {
-        set_focused_panel_id(null)
-      } else {
-        let top = next.reduce((arg0_best, arg1_cur) => (arg1_cur.zIndex > arg0_best.zIndex ? arg1_cur : arg0_best), next[0])
-        set_focused_panel_id(top.id)
-      }
-      return next
-    })
+    let current = open_panels_ref.current
+    let closing = current.filter((arg0_p) => arg0_p.id === arg0_id)
+    let next = current.filter((arg0_p) => arg0_p.id !== arg0_id)
+    open_panels_ref.current = next
+    set_open_panels(next)
+    if (next.length === 0) {
+      set_focused_panel_id(null)
+    } else {
+      let top = next.reduce((arg0_best, arg1_cur) => (arg1_cur.zIndex > arg0_best.zIndex ? arg1_cur : arg0_best), next[0])
+      set_focused_panel_id(top.id)
+    }
+    if (closing.length > 0 && on_close_panels_ref.current)
+      on_close_panels_ref.current(closing, next)
   }, [])
 
   let close_all_panels = useCallback(() => {
+    let current = open_panels_ref.current
+    open_panels_ref.current = []
     set_open_panels([])
     set_focused_panel_id(null)
+    if (current.length > 0 && on_close_panels_ref.current)
+      on_close_panels_ref.current(current, [])
   }, [])
 
   let open_city_panel = useCallback((

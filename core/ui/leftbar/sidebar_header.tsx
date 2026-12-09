@@ -5,11 +5,13 @@ import { MarkdownRenderer } from '@ui/components/markdown_renderer'
 import { isPublicBuild, isRoleAllowed, UserRole } from '@common'
 
 export interface SidebarHeaderProps {
+  floatingPanelsCount?: number
   infoConfig: { title?: string }
   infoPanelOpen?: boolean
   isMobile?: boolean
   isSidebarCollapsed: boolean
   onClose?: () => void
+  onCloseAllFloatingPanels?: () => void
   onOpenVideoExport?: () => void
   onToggleInfoPanel?: () => void
   onChangeUserRole?: (role: UserRole) => void
@@ -30,17 +32,21 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
   let props = arg0_props
 
   //Declare local instance variables
+  let floating_panels_count = props.floatingPanelsCount ?? 0
   let info_config = props.infoConfig
   let info_panel_open = props.infoPanelOpen
   let is_mobile = props.isMobile
   let is_sidebar_collapsed = props.isSidebarCollapsed
   let on_change_user_role = props.onChangeUserRole
   let on_close = props.onClose
+  let on_close_all_floating_panels = props.onCloseAllFloatingPanels
   let on_open_video_export = props.onOpenVideoExport
   let on_toggle_info_panel = props.onToggleInfoPanel
   let set_is_sidebar_collapsed = props.setIsSidebarCollapsed
   let t = props.t
   let user_role = props.userRole
+
+  let close_all_label = t.mapPanels?.window?.closeAll || 'Close All'
 
   //Function body
   if (is_mobile && info_panel_open) {
@@ -115,20 +121,35 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
         className="text-[var(--body-font-size)] text-muted-foreground font-light mt-1 [&_p]:my-0 [&_p]:text-inherit [&_p]:font-light [&_p]:leading-snug"
       />
 
-      {/* Toolbar: Information toggle, Role switcher, Video export */}
+      {/* Toolbar: Information toggle, Close All, Role switcher, Video export */}
       <div className="mt-2.5 flex items-center justify-between gap-1.5 flex-wrap">
-        <button
-          type="button"
-          onClick={on_toggle_info_panel}
-          className={`px-2 py-1 text-xs font-medium rounded-none border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${info_panel_open
-            ? 'bg-primary text-primary-foreground border-primary font-bold shadow-xs'
-            : 'bg-background hover:bg-muted text-foreground border-border'
-            }`}
-          title={t.sidebar.toolbar.infoTooltip}
-        >
-          <Icon name="info" className={info_panel_open ? 'text-primary-foreground' : 'text-foreground'} />
-          <span>{t.sidebar.toolbar.info}</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={on_toggle_info_panel}
+            className={`px-2 py-1 text-xs font-medium rounded-none border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${info_panel_open
+              ? 'bg-primary text-primary-foreground border-primary font-bold shadow-xs'
+              : 'bg-background hover:bg-muted text-foreground border-border'
+              }`}
+            title={t.sidebar.toolbar.infoTooltip}
+          >
+            <Icon name="info" className={info_panel_open ? 'text-primary-foreground' : 'text-foreground'} />
+            <span>{t.sidebar.toolbar.info}</span>
+          </button>
+
+          {floating_panels_count >= 1 && on_close_all_floating_panels && (
+            <button
+              id="dataview-close-all-popups-btn"
+              type="button"
+              onClick={on_close_all_floating_panels}
+              className="px-2 py-1 text-xs font-medium rounded-none border border-[rgb(200,40,40)]/70 bg-background hover:bg-[rgb(200,40,40)] text-white transition-colors cursor-pointer inline-flex items-center gap-1"
+              title={close_all_label}
+            >
+              <Icon name="close" className="text-xs shrink-0" />
+              <span>{close_all_label}</span>
+            </button>
+          )}
+        </div>
 
         <div className="flex items-center gap-1">
           {/* Role Switcher or Public Locked Badge */}

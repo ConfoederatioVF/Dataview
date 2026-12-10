@@ -5,6 +5,7 @@ import {
   StadesterConfig,
   StadesterDatasetId,
   isBorderDatasetMatch,
+  isSubadminBorderDatasetId,
   normaliseBorderDatasetId,
   resolveHistoricalBordersAppearance,
 } from '@framework/geopng/types.ts'
@@ -132,10 +133,13 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                         }
                       }
                       let resolved_appearance = resolveHistoricalBordersAppearance(layer, arg0_prev)
+                      let next_dataset = (layer.id === 'subadmin_borders' && isSubadminBorderDatasetId(arg0_prev.dataset))
+                        ? normaliseBorderDatasetId(arg0_prev.dataset)
+                        : normaliseBorderDatasetId(layer.id)
                       return {
                         ...arg0_prev,
                         ...resolved_appearance,
-                        dataset: normaliseBorderDatasetId(layer.id),
+                        dataset: next_dataset,
                         display_options: layer.display_options || arg0_prev.display_options,
                         enabled: true,
                       }
@@ -257,11 +261,13 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   layer={arg0_sub}
                   onChangeVariableSelector={on_change_variable_selector}
                   onSelectLayer={on_select_layer}
+                  onToggleSyncMonth={on_toggle_sync_month}
                   searchQuery={search_query}
                   setHistoricalBordersConfig={set_historical_borders_config}
                   setStadesterConfig={set_stadester_config}
                   stadesterCityCount={stadester_city_count}
                   stadesterConfig={stadester_config}
+                  syncMonthWithTimeline={sync_month_with_timeline}
                   toggleNode={toggle_node}
                 />
               ))}
@@ -394,6 +400,8 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                             arg0_e.stopPropagation()
                             if (!is_active && on_select_layer)
                               on_select_layer(layer.id)
+                            if (arg0_var_key === 'month' && layer.sync_month_with_timeline && sync_month_with_timeline && on_toggle_sync_month)
+                              on_toggle_sync_month(false)
                             if (on_change_variable_selector)
                               on_change_variable_selector(arg0_var_key, opts[0]?.[0] ? [opts[0][0]] : [])
                           }}
@@ -419,6 +427,8 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                                 arg0_e.stopPropagation()
                                 if (!is_active && on_select_layer)
                                   on_select_layer(layer.id)
+                                if (arg0_var_key === 'month' && layer.sync_month_with_timeline && sync_month_with_timeline && on_toggle_sync_month)
+                                  on_toggle_sync_month(false)
                                 if (on_change_variable_selector) {
                                   if (is_discrete) {
                                     on_change_variable_selector(arg0_var_key, [arg0_opt_key])

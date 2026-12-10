@@ -14,8 +14,7 @@
     property_fields: {
       endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
       adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
-      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" },
-      source: { "en-GB": "Sources", fr: "Sources", de: "Quellen" },
+      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
     },
     display_options: {
       stroke_colour: "#ffffff",
@@ -46,8 +45,7 @@
     property_fields: {
       endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
       adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
-      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" },
-      source: { "en-GB": "Sources", fr: "Sources", de: "Quellen" },
+      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
     },
     display_options: {
       stroke_colour: "#f8fafc",
@@ -79,8 +77,7 @@
     property_fields: {
       endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
       adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
-      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" },
-      source: { "en-GB": "Sources", fr: "Sources", de: "Quellen" },
+      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
     },
     display_options: {
       stroke_colour: "#e2e8f0",
@@ -124,8 +121,7 @@
     property_fields: {
       endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
       adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
-      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" },
-      source: { "en-GB": "Sources", fr: "Sources", de: "Quellen" },
+      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
     },
     display_options: {
       stroke_colour: "#ffffff",

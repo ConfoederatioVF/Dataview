@@ -180,7 +180,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     stadesterCities: stadester_cities,
     stadesterCityCount: stadester_city_count = 0,
     stadesterConfig: stadester_config,
-    syncMonthWithTimeline: sync_month_with_timeline = false,
+    syncMonthWithTimeline: sync_month_with_timeline = true,
     timelineYear: timeline_year = 2025,
     userRole: user_role = 'default',
   } = props

@@ -252,6 +252,8 @@ export interface HistoricalBordersDisplayOptions {
 }
 
 export interface UnifiedBorderTierConfig {
+  adm0MinZoom: number
+  adm0Visible: boolean
   adm1MinZoom: number
   adm1Visible: boolean
   adm2MinZoom: number
@@ -277,6 +279,8 @@ export interface HistoricalBordersConfig {
 }
 
 export let DEFAULT_UNIFIED_TIERS: UnifiedBorderTierConfig = {
+  adm0MinZoom: 0,
+  adm0Visible: true,
   adm1MinZoom: 0,
   adm1Visible: true,
   adm2MinZoom: 3.5,
@@ -297,6 +301,29 @@ export let DEFAULT_HISTORICAL_BORDERS_CONFIG: HistoricalBordersConfig = {
   strokeWidthRange: [0.5, 5.0],
   strokeWidthStep: 0.25,
   unifiedTiers: { ...DEFAULT_UNIFIED_TIERS },
+}
+
+
+/**
+ * Checks whether a border dataset identifier belongs to the Subadmin category
+ * (ADM1, ADM2, ADM3, Unified ADM0-ADM3, or the parent subadmin_borders layer).
+ *
+ * @param {string} [arg0_dataset]
+ *
+ * @returns {boolean}
+ */
+export let isSubadminBorderDatasetId = function (arg0_dataset?: string): boolean {
+  //Convert from parameters
+  let dataset = String(arg0_dataset || '').toLowerCase()
+
+  //Return statement
+  return (
+    dataset === 'subadmin_borders' ||
+    dataset === 'adm_unified_borders' ||
+    dataset === 'adm1_borders' ||
+    dataset === 'adm2_borders' ||
+    dataset === 'adm3_borders'
+  )
 }
 
 
@@ -326,6 +353,9 @@ export let normaliseBorderDatasetId = function (
 
   if (dataset === 'dejure_borders' || dataset === 'simplified_borders' || dataset === 'statistical_borders')
     return 'dejure_borders'
+
+  if (dataset === 'subadmin_borders')
+    return 'adm_unified_borders'
 
   if (
     dataset === 'adm1_borders' ||
@@ -535,6 +565,9 @@ export let isBorderDatasetMatch = function (
 
   if (!config_dataset)
     return normaliseBorderDatasetId(layer_id) === 'dejure_borders'
+
+  if (layer_id === 'subadmin_borders')
+    return isSubadminBorderDatasetId(config_dataset)
 
   if (
     layer_id === 'defacto_borders' ||

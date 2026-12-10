@@ -200,7 +200,7 @@ export let App: React.FC = function () {
   let [timeline_year, set_timeline_year] = useState<number>(1950)
   let [isolated_category_id, set_isolated_category_id] = useState<number | null>(null)
   let [land_surface_mode, set_land_surface_mode] = useState<'raster' | 'vector'>('raster')
-  let [sync_month_with_timeline, set_sync_month_with_timeline] = useState<boolean>(false)
+  let [sync_month_with_timeline, set_sync_month_with_timeline] = useState<boolean>(true)
   let [rsna_config, set_rsna_config] = useState<RsnaConfig>({
     bucket: 'J_NATIONAL_ACCOUNTS',
     granularity: 'active',

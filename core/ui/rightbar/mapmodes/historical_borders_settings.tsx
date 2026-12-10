@@ -4,9 +4,12 @@ import {
   DEFAULT_UNIFIED_TIERS,
   HistoricalBordersConfig,
   HistoricalBordersDisplayOptions,
+  isSubadminBorderDatasetId,
+  normaliseBorderDatasetId,
   resolveHistoricalBordersAppearance,
 } from '@framework/geopng/types.ts'
 import { Icon } from '@ui/components/icon'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
 import { Slider } from '@ui/components/slider'
 import { useLocalisation } from '@localisation'
 
@@ -42,9 +45,11 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
   let on_change_config = props.onChangeConfig
 
   //Declare local instance variables
+  let active_subadmin_dataset = normaliseBorderDatasetId(config.dataset, 'adm_unified_borders')
   let fill_opacity: number
   let fill_opacity_range: [number, number]
   let fill_opacity_step: number
+  let is_subadmin_mode = isSubadminBorderDatasetId(config.dataset)
   let resolved_appearance = resolveHistoricalBordersAppearance(display_options || config.display_options, config)
   let stroke_color: string
   let stroke_width: number
@@ -68,6 +73,43 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
   //Return statement
   return (
     <div className="space-y-2 pt-1 text-xs select-none font-sans">
+      {/* Subadmin Level Dropdown Selector */}
+      {is_subadmin_mode && (
+        <div className="space-y-1 pb-1.5 border-b border-border/40">
+          <label className="text-muted-foreground block text-[11px]">
+            {t.subadmin?.mode || 'Subadmin Level'}
+          </label>
+          <Select
+            value={active_subadmin_dataset}
+            onValueChange={(arg0_val: string) => {
+              on_change_config((arg0_prev) => ({
+                ...arg0_prev,
+                dataset: normaliseBorderDatasetId(arg0_val, 'adm_unified_borders'),
+                enabled: true,
+              }))
+            }}
+          >
+            <SelectTrigger className="h-7 w-full text-xs">
+              <SelectValue placeholder={t.subadmin?.selectMode || 'Select subadmin level...'} />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="adm_unified_borders">
+                {t.subadmin?.unifiedOption || 'Unified (ADM0-ADM3)'}
+              </SelectItem>
+              <SelectItem value="adm1_borders">
+                {t.subadmin?.adm1 || 'ADM1 (Provinces / States)'}
+              </SelectItem>
+              <SelectItem value="adm2_borders">
+                {t.subadmin?.adm2 || 'ADM2 (Districts / Counties)'}
+              </SelectItem>
+              <SelectItem value="adm3_borders">
+                {t.subadmin?.adm3 || 'ADM3 (Communes / Parishes)'}
+              </SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
       {/* Header */}
       <div className="flex items-center justify-between pb-1 border-b border-border/40">
         <div className="flex items-center gap-1.5">
@@ -173,34 +215,44 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
         />
       </div>
 
-      {/* Unified ADM1-ADM3 Tiers & Zoom Gates */}
+      {/* Unified ADM0-ADM3 Tiers & Zoom Gates */}
       {config.dataset === 'adm_unified_borders' && (() => {
-        let tiers = config.unifiedTiers || DEFAULT_UNIFIED_TIERS
+        let tiers = {
+          ...DEFAULT_UNIFIED_TIERS,
+          ...(config.unifiedTiers || {}),
+        }
         let tier_rows: {
           borderCls: string
-          key: 'adm1' | 'adm2' | 'adm3'
+          key: 'adm0' | 'adm1' | 'adm2' | 'adm3'
           label: string
-          minZKey: 'adm1MinZoom' | 'adm2MinZoom' | 'adm3MinZoom'
-          visKey: 'adm1Visible' | 'adm2Visible' | 'adm3Visible'
+          minZKey: 'adm0MinZoom' | 'adm1MinZoom' | 'adm2MinZoom' | 'adm3MinZoom'
+          visKey: 'adm0Visible' | 'adm1Visible' | 'adm2Visible' | 'adm3Visible'
         }[] = [
           {
-            borderCls: 'border-solid',
+            borderCls: 'border-b-[3px] border-solid',
+            key: 'adm0',
+            label: t.subadmin?.adm0Short || 'ADM0 (De Facto)',
+            minZKey: 'adm0MinZoom',
+            visKey: 'adm0Visible',
+          },
+          {
+            borderCls: 'border-b-2 border-solid',
             key: 'adm1',
-            label: `${t.subadmin?.adm1 || 'ADM1'} (${t.subadmin?.solid || 'Solid'})`,
+            label: `ADM1 (${t.subadmin?.solid || 'Solid'})`,
             minZKey: 'adm1MinZoom',
             visKey: 'adm1Visible',
           },
           {
-            borderCls: 'border-dashed',
+            borderCls: 'border-b-2 border-dashed',
             key: 'adm2',
-            label: `${t.subadmin?.adm2 || 'ADM2'} (${t.subadmin?.dashed || 'Dashed'})`,
+            label: `ADM2 (${t.subadmin?.dashed || 'Dashed'})`,
             minZKey: 'adm2MinZoom',
             visKey: 'adm2Visible',
           },
           {
-            borderCls: 'border-dotted',
+            borderCls: 'border-b-2 border-dotted',
             key: 'adm3',
-            label: `${t.subadmin?.adm3 || 'ADM3'} (${t.subadmin?.dotted || 'Dotted'})`,
+            label: `ADM3 (${t.subadmin?.dotted || 'Dotted'})`,
             minZKey: 'adm3MinZoom',
             visKey: 'adm3Visible',
           },
@@ -208,7 +260,7 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
         return (
           <div className="pt-2 border-t border-border/50 space-y-2">
             <span className="text-[11px] font-semibold text-foreground block">
-              {t.subadmin?.unifiedView || 'Unified Tiers & Zoom Gates'}
+              {t.subadmin?.unifiedView || 'Unified View (ADM0-ADM3)'}
             </span>
             {tier_rows.map((arg0_row) => {
               let is_vis = tiers[arg0_row.visKey] !== false
@@ -220,7 +272,10 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
                       type="button"
                       onClick={() => {
                         on_change_config((arg0_prev) => {
-                          let base_tiers = arg0_prev.unifiedTiers || DEFAULT_UNIFIED_TIERS
+                          let base_tiers = {
+                            ...DEFAULT_UNIFIED_TIERS,
+                            ...(arg0_prev.unifiedTiers || {}),
+                          }
                           return {
                             ...arg0_prev,
                             unifiedTiers: {
@@ -233,7 +288,7 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
                       className="flex items-center gap-1.5 cursor-pointer text-[11px]"
                     >
                       <Icon name={is_vis ? 'check_box' : 'check_box_outline_blank'} className="text-xs text-primary" />
-                      <span className={`w-5 border-b-2 ${arg0_row.borderCls} border-foreground inline-block`} />
+                      <span className={`w-5 ${arg0_row.borderCls} border-foreground inline-block`} />
                       <span className={is_vis ? 'text-foreground font-medium' : 'text-muted-foreground'}>{arg0_row.label}</span>
                     </button>
                     <span className="font-mono text-[10px] text-muted-foreground">z &ge; {min_z.toFixed(1).replace('.', ',')}</span>
@@ -245,7 +300,10 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
                     step={0.5}
                     onValueChange={([arg0_z]) => {
                       on_change_config((arg0_prev) => {
-                        let base_tiers = arg0_prev.unifiedTiers || DEFAULT_UNIFIED_TIERS
+                        let base_tiers = {
+                          ...DEFAULT_UNIFIED_TIERS,
+                          ...(arg0_prev.unifiedTiers || {}),
+                        }
                         return {
                           ...arg0_prev,
                           unifiedTiers: {

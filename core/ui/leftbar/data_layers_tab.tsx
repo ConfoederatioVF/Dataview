@@ -1,7 +1,13 @@
 import React, { useState, useMemo, useCallback } from 'react'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { Icon } from '@ui/components/icon'
-import { HistoricalBordersConfig, StadesterConfig, isBorderDatasetMatch } from '@framework/geopng/types.ts'
+import {
+  HistoricalBordersConfig,
+  StadesterConfig,
+  isBorderDatasetMatch,
+  isSubadminBorderDatasetId,
+  normaliseBorderDatasetId,
+} from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { HistoricalBordersSettings } from '@ui/rightbar/mapmodes/historical_borders_settings'
 import { StadesterSettings } from '@ui/rightbar/mapmodes/stadester_settings'
@@ -307,9 +313,12 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                             enabled: false,
                           }
                         }
+                        let next_dataset = (arg0_layer.id === 'subadmin_borders' && isSubadminBorderDatasetId(arg0_prev.dataset))
+                          ? normaliseBorderDatasetId(arg0_prev.dataset)
+                          : normaliseBorderDatasetId(arg0_layer.id)
                         return {
                           ...arg0_prev,
-                          dataset: arg0_layer.id,
+                          dataset: next_dataset,
                           enabled: true,
                         }
                       })

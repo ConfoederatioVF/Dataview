@@ -851,6 +851,25 @@ async function compileAtlasSubadmin (): Promise<void> {
     version: 2,
   }, null, 2))
 
+  let states_src_path = defines.filepaths.atlas_states
+  if (states_src_path && fs.existsSync(states_src_path)) {
+    try {
+      let states_stat = fs.statSync(states_src_path)
+      let raw_states = JSON.parse(fs.readFileSync(states_src_path, 'utf-8'))
+      let names_map: Record<string, string> = {}
+      if (Array.isArray(raw_states)) {
+        for (let i = 0; i < raw_states.length; i++) {
+          let s = raw_states[i]
+          if (s && s.state_id !== undefined && s.name)
+            names_map[String(s.state_id)] = String(s.name)
+        }
+      }
+      fs.writeFileSync(path.join(v2_root, 'state_names.json'), JSON.stringify({ mtime: states_stat.mtimeMs, names: names_map }))
+    } catch (arg0_err) {
+      console.warn('[CompileAtlas] Could not write state_names.json:', arg0_err)
+    }
+  }
+
   if (prune_legacy && fs.existsSync(legacy_root)) {
     fs.rmSync(legacy_root, { force: true, recursive: true })
     console.log('[CompileAtlas] Pruned legacy data/atlas/cache/subadmin/ (--prune-legacy-json).')

@@ -326,30 +326,27 @@ function buildGeomArchiveDescriptor (
   arg5_resident_pages: LoadedGeomPage[] | null,
   arg6_fh: fsp.FileHandle | null
 ): GeomLodArchive {
-  let off = 0
   let gc = arg2_geom_count
   let pc = arg3_page_count
   let dir_buf = arg4_dir_buf
+  if ((dir_buf.byteOffset & 7) !== 0) {
+    let aligned = Buffer.from(new ArrayBuffer(dir_buf.length))
+    dir_buf.copy(aligned)
+    dir_buf = aligned
+  }
+  let ab = dir_buf.buffer
+  let bo = dir_buf.byteOffset
+  let off = 0
 
-  let geom_page_id = new Uint32Array(gc)
-  let geom_page_off = new Uint32Array(gc)
-  let geom_poly_count = new Uint32Array(gc)
-  let geom_ring_count = new Uint32Array(gc)
-  let geom_vert_count = new Uint32Array(gc)
-  let geom_delta_bytes = new Uint32Array(gc)
-  let geom_bbox = new Float32Array(gc * 4)
-  let page_file_off = new Float64Array(pc)
-  let page_byte_len = new Uint32Array(pc)
-
-  dir_buf.copy(Buffer.from(geom_page_id.buffer), 0, off, off + gc * 4); off += gc * 4
-  dir_buf.copy(Buffer.from(geom_page_off.buffer), 0, off, off + gc * 4); off += gc * 4
-  dir_buf.copy(Buffer.from(geom_poly_count.buffer), 0, off, off + gc * 4); off += gc * 4
-  dir_buf.copy(Buffer.from(geom_ring_count.buffer), 0, off, off + gc * 4); off += gc * 4
-  dir_buf.copy(Buffer.from(geom_vert_count.buffer), 0, off, off + gc * 4); off += gc * 4
-  dir_buf.copy(Buffer.from(geom_delta_bytes.buffer), 0, off, off + gc * 4); off += gc * 4
-  dir_buf.copy(Buffer.from(geom_bbox.buffer), 0, off, off + gc * 16); off += gc * 16
-  dir_buf.copy(Buffer.from(page_file_off.buffer), 0, off, off + pc * 8); off += pc * 8
-  dir_buf.copy(Buffer.from(page_byte_len.buffer), 0, off, off + pc * 4)
+  let geom_page_id = new Uint32Array(ab, bo + off, gc); off += gc * 4
+  let geom_page_off = new Uint32Array(ab, bo + off, gc); off += gc * 4
+  let geom_poly_count = new Uint32Array(ab, bo + off, gc); off += gc * 4
+  let geom_ring_count = new Uint32Array(ab, bo + off, gc); off += gc * 4
+  let geom_vert_count = new Uint32Array(ab, bo + off, gc); off += gc * 4
+  let geom_delta_bytes = new Uint32Array(ab, bo + off, gc); off += gc * 4
+  let geom_bbox = new Float32Array(ab, bo + off, gc * 4); off += gc * 16
+  let page_file_off = new Float64Array(ab, bo + off, pc); off += pc * 8
+  let page_byte_len = new Uint32Array(ab, bo + off, pc)
 
   let loaded_pages: Array<LoadedGeomPage | undefined> = new Array(pc)
   if (arg5_resident_pages) {
@@ -461,6 +458,7 @@ async function openGeomArchiveAsync (arg0_file_path: string, arg1_lod_idx: 0 | 1
         total_read += r.bytesRead
       }
       let resident_pages = new Array<LoadedGeomPage>(page_count)
+      await new Promise<void>((arg0_resolve) => setImmediate(arg0_resolve))
       for (let p = 0; p < page_count; p++) {
         let rel = arch.page_file_off[p] - data_start
         let p_len = arch.page_byte_len[p]

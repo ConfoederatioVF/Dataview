@@ -1,9 +1,11 @@
+import fsp from 'fs/promises'
+import path from 'path'
 import { performance } from 'perf_hooks'
 import { encodeFloat32ToDeltaInt16 } from '../framework/atlas/dvsb_format.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import { cullAndSimplifyGeometry } from './atlas_geometry_utils.ts'
 import type { HistoricalBorderFeature } from './atlas_naissance_loader.ts'
-import { packHexColorUint32, registerSubadminStoreClearer } from './atlas_subadmin_store.ts'
+import { getSubadminV2Root, packHexColorUint32, registerSubadminStoreClearer } from './atlas_subadmin_store.ts'
 
 export interface Adm0LodGeom {
   delta_buf: Buffer
@@ -28,6 +30,9 @@ export interface Adm0PrepackedYear {
   full_meta_json: Buffer | null
 }
 
+let DVA0_MAGIC = 0x30415644
+let DVA0_HEADER_BYTES = 24
+let EMPTY_BUF = Buffer.alloc(0)
 let cached_adm0_pack_lru = new Map<string, Adm0PrepackedYear>()
 let in_flight_adm0_packs = new Map<string, Promise<Adm0PrepackedYear>>()
 
@@ -59,6 +64,20 @@ export function getCachedAdm0Pack (arg0_cache_key: string): Adm0PrepackedYear | 
   cached_adm0_pack_lru.delete(arg0_cache_key)
   cached_adm0_pack_lru.set(arg0_cache_key, existing)
   return existing
+}
+
+/**
+ * Inserts a pack into the bounded ADM0 LRU cache.
+ */
+function setCachedAdm0Pack (arg0_key: string, arg1_pack: Adm0PrepackedYear): void {
+  while (cached_adm0_pack_lru.size >= 24) {
+    let oldest = cached_adm0_pack_lru.keys().next().value
+    if (oldest !== undefined)
+      cached_adm0_pack_lru.delete(oldest)
+    else
+      break
+  }
+  cached_adm0_pack_lru.set(arg0_key, arg1_pack)
 }
 
 /**
@@ -210,19 +229,215 @@ function buildLeanAdm0MetaJsonBuffer (arg0_feat: HistoricalBorderFeature): Buffe
 }
 
 /**
+ * Resolves disk cache path for a binary `.dva0` ADM0 pack.
+ */
+function getAdm0DiskCachePath (arg0_cache_key: string): string {
+  return path.join(getSubadminV2Root(), 'adm0_packs', `adm0_${arg0_cache_key}.dva0`)
+}
+
+/**
+ * Attempts to load an already-compiled binary `.dva0` pack asynchronously (zero JSON.parse, < 2 ms).
+ */
+async function tryLoadAdm0PackFromDiskAsync (
+  arg0_cache_key: string,
+  arg1_date_obj: UfDateObject,
+  arg2_source_mtime?: number
+): Promise<Adm0PrepackedYear | null> {
+  let fp = getAdm0DiskCachePath(arg0_cache_key)
+  let buf: Buffer
+  try {
+    buf = await fsp.readFile(fp)
+  } catch {
+    return null
+  }
+  if (buf.length < DVA0_HEADER_BYTES || buf.readUInt32LE(0) !== DVA0_MAGIC || buf.readUInt32LE(4) !== 1)
+    return null
+
+  let stored_mtime = buf.readDoubleLE(16)
+  if (arg2_source_mtime && arg2_source_mtime > 0 && stored_mtime > 0 && stored_mtime < arg2_source_mtime)
+    return null
+
+  let entry_count = buf.readUInt32LE(8)
+  let full_meta_len = buf.readUInt32LE(12)
+  let off = DVA0_HEADER_BYTES
+  if (off + full_meta_len > buf.length)
+    return null
+
+  let full_meta_json: Buffer | null = full_meta_len > 0 ? buf.subarray(off, off + full_meta_len) : null
+  off += full_meta_len
+
+  let entries: Adm0PackedEntry[] = new Array(entry_count)
+  let copyU32 = (arg0_count: number): Uint32Array => {
+    if (arg0_count === 0)
+      return new Uint32Array(0)
+    let ab = new ArrayBuffer(arg0_count * 4)
+    buf.copy(Buffer.from(ab), 0, off, off + arg0_count * 4)
+    off += arg0_count * 4
+    return new Uint32Array(ab)
+  }
+
+  for (let i = 0; i < entry_count; i++) {
+    if (i > 0 && (i & 63) === 0)
+      await new Promise<void>((arg0_resolve) => setImmediate(arg0_resolve))
+    let b0 = buf.readFloatLE(off + 0)
+    let b1 = buf.readFloatLE(off + 4)
+    let b2 = buf.readFloatLE(off + 8)
+    let b3 = buf.readFloatLE(off + 12)
+    let start_year = buf.readInt32LE(off + 16)
+    let end_year = buf.readInt32LE(off + 20)
+    let rgba = buf.readUInt32LE(off + 24)
+    let s0_len = buf.readUInt32LE(off + 28)
+    let s1_len = buf.readUInt32LE(off + 32)
+    let meta_len = buf.readUInt32LE(off + 36)
+    off += 40
+
+    let str0 = s0_len > 0 ? buf.subarray(off, off + s0_len) : EMPTY_BUF; off += s0_len
+    let str1 = s1_len > 0 ? buf.subarray(off, off + s1_len) : EMPTY_BUF; off += s1_len
+    let meta_json_buf = meta_len > 0 ? buf.subarray(off, off + meta_len) : EMPTY_BUF; off += meta_len
+
+    let lods: Adm0LodGeom[] = new Array(3)
+    for (let l = 0; l < 3; l++) {
+      let pc = buf.readUInt32LE(off + 0)
+      let rc = buf.readUInt32LE(off + 4)
+      let vc = buf.readUInt32LE(off + 8)
+      let d_len = buf.readUInt32LE(off + 12)
+      off += 16
+      let poly_ring_counts = copyU32(pc)
+      let ring_vert_counts = copyU32(rc)
+      let delta_buf = d_len > 0 ? buf.subarray(off, off + d_len) : EMPTY_BUF
+      off += d_len
+      lods[l] = { delta_buf, poly_ring_counts, ring_vert_counts, vert_count: vc }
+    }
+
+    entries[i] = {
+      bbox: [b0, b1, b2, b3],
+      end_year,
+      lods: lods as [Adm0LodGeom, Adm0LodGeom, Adm0LodGeom],
+      meta_json_buf,
+      rgba,
+      start_year,
+      str_bufs: [str0, str1, EMPTY_BUF, EMPTY_BUF],
+    }
+  }
+
+  return {
+    date_str: UfDate.formatDate(arg1_date_obj),
+    entries,
+    full_meta_json,
+  }
+}
+
+/**
+ * Serialises an `Adm0PrepackedYear` atomically to `.dva0` binary disk cache asynchronously.
+ */
+async function writeAdm0PackToDiskAsync (
+  arg0_cache_key: string,
+  arg1_pack: Adm0PrepackedYear,
+  arg2_source_mtime?: number
+): Promise<void> {
+  let fp = getAdm0DiskCachePath(arg0_cache_key)
+  let dir = path.dirname(fp)
+  let full_meta_len = arg1_pack.full_meta_json ? arg1_pack.full_meta_json.length : 0
+  let total_bytes = DVA0_HEADER_BYTES + full_meta_len
+
+  for (let i = 0; i < arg1_pack.entries.length; i++) {
+    let e = arg1_pack.entries[i]
+    total_bytes += 40 + e.str_bufs[0].length + e.str_bufs[1].length + e.meta_json_buf.length
+    for (let l = 0; l < 3; l++) {
+      let g = e.lods[l]
+      total_bytes += 16 + g.poly_ring_counts.byteLength + g.ring_vert_counts.byteLength + g.delta_buf.length
+    }
+  }
+
+  let out = Buffer.allocUnsafe(total_bytes)
+  out.writeUInt32LE(DVA0_MAGIC, 0)
+  out.writeUInt32LE(1, 4)
+  out.writeUInt32LE(arg1_pack.entries.length, 8)
+  out.writeUInt32LE(full_meta_len, 12)
+  out.writeDoubleLE(arg2_source_mtime || Date.now(), 16)
+
+  let off = DVA0_HEADER_BYTES
+  if (arg1_pack.full_meta_json && full_meta_len > 0) {
+    arg1_pack.full_meta_json.copy(out, off)
+    off += full_meta_len
+  }
+
+  for (let i = 0; i < arg1_pack.entries.length; i++) {
+    let e = arg1_pack.entries[i]
+    out.writeFloatLE(e.bbox[0], off + 0)
+    out.writeFloatLE(e.bbox[1], off + 4)
+    out.writeFloatLE(e.bbox[2], off + 8)
+    out.writeFloatLE(e.bbox[3], off + 12)
+    out.writeInt32LE(e.start_year, off + 16)
+    out.writeInt32LE(e.end_year, off + 20)
+    out.writeUInt32LE(e.rgba >>> 0, off + 24)
+    out.writeUInt32LE(e.str_bufs[0].length, off + 28)
+    out.writeUInt32LE(e.str_bufs[1].length, off + 32)
+    out.writeUInt32LE(e.meta_json_buf.length, off + 36)
+    off += 40
+
+    if (e.str_bufs[0].length > 0) {
+      e.str_bufs[0].copy(out, off)
+      off += e.str_bufs[0].length
+    }
+    if (e.str_bufs[1].length > 0) {
+      e.str_bufs[1].copy(out, off)
+      off += e.str_bufs[1].length
+    }
+    if (e.meta_json_buf.length > 0) {
+      e.meta_json_buf.copy(out, off)
+      off += e.meta_json_buf.length
+    }
+
+    for (let l = 0; l < 3; l++) {
+      let g = e.lods[l]
+      out.writeUInt32LE(g.poly_ring_counts.length, off + 0)
+      out.writeUInt32LE(g.ring_vert_counts.length, off + 4)
+      out.writeUInt32LE(g.vert_count, off + 8)
+      out.writeUInt32LE(g.delta_buf.length, off + 12)
+      off += 16
+
+      if (g.poly_ring_counts.byteLength > 0) {
+        Buffer.from(g.poly_ring_counts.buffer, g.poly_ring_counts.byteOffset, g.poly_ring_counts.byteLength).copy(out, off)
+        off += g.poly_ring_counts.byteLength
+      }
+      if (g.ring_vert_counts.byteLength > 0) {
+        Buffer.from(g.ring_vert_counts.buffer, g.ring_vert_counts.byteOffset, g.ring_vert_counts.byteLength).copy(out, off)
+        off += g.ring_vert_counts.byteLength
+      }
+      if (g.delta_buf.length > 0) {
+        g.delta_buf.copy(out, off)
+        off += g.delta_buf.length
+      }
+    }
+  }
+
+  try {
+    await fsp.mkdir(dir, { recursive: true })
+    let tmp = `${fp}.tmp`
+    await fsp.writeFile(tmp, out)
+    await fsp.rename(tmp, fp)
+  } catch {
+    //Non-fatal disk cache write failure
+  }
+}
+
+/**
  * Resolves or builds a cached LOD-simplified, delta-encoded ADM0 binary pre-pack asynchronously,
- * yielding periodically so cold startup never blocks the Node event loop.
+ * reading pre-packed `.dva0` from disk when available or time-slicing cleanly so cold startup never blocks.
  *
  * @param {string} arg0_cache_key
  * @param {UfDateObject} arg1_date_obj
  * @param {() => Promise<HistoricalBorderFeature[]> | HistoricalBorderFeature[]} arg2_provider
+ * @param {number} [arg3_source_mtime]
  *
  * @returns {Promise<Adm0PrepackedYear>}
  */
 export async function getOrBuildAdm0PackAsync (
   arg0_cache_key: string,
   arg1_date_obj: UfDateObject,
-  arg2_provider: () => Promise<HistoricalBorderFeature[]> | HistoricalBorderFeature[]
+  arg2_provider: () => Promise<HistoricalBorderFeature[]> | HistoricalBorderFeature[],
+  arg3_source_mtime?: number
 ): Promise<Adm0PrepackedYear> {
   let cached = getCachedAdm0Pack(arg0_cache_key)
   if (cached)
@@ -234,6 +449,12 @@ export async function getOrBuildAdm0PackAsync (
 
   let build_promise = (async (): Promise<Adm0PrepackedYear> => {
     try {
+      let disk_pack = await tryLoadAdm0PackFromDiskAsync(arg0_cache_key, arg1_date_obj, arg3_source_mtime)
+      if (disk_pack) {
+        setCachedAdm0Pack(arg0_cache_key, disk_pack)
+        return disk_pack
+      }
+
       let features = await arg2_provider()
       await new Promise<void>((arg0_resolve) => setImmediate(arg0_resolve))
       let entries: Adm0PackedEntry[] = []
@@ -273,8 +494,8 @@ export async function getOrBuildAdm0PackAsync (
           str_bufs: [
             Buffer.from(String(f.id || ''), 'utf8'),
             Buffer.from(String(f.properties?.name || f.id || ''), 'utf8'),
-            Buffer.alloc(0),
-            Buffer.alloc(0),
+            EMPTY_BUF,
+            EMPTY_BUF,
           ],
         })
       }
@@ -303,14 +524,8 @@ export async function getOrBuildAdm0PackAsync (
         entries,
         full_meta_json,
       }
-      while (cached_adm0_pack_lru.size >= 24) {
-        let oldest = cached_adm0_pack_lru.keys().next().value
-        if (oldest !== undefined)
-          cached_adm0_pack_lru.delete(oldest)
-        else
-          break
-      }
-      cached_adm0_pack_lru.set(arg0_cache_key, pack)
+      setCachedAdm0Pack(arg0_cache_key, pack)
+      await writeAdm0PackToDiskAsync(arg0_cache_key, pack, arg3_source_mtime)
       return pack
     } finally {
       in_flight_adm0_packs.delete(arg0_cache_key)

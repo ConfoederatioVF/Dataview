@@ -12,13 +12,14 @@ import {
   isSubadminV2Available,
   resolveSubadminCitationsCached,
 } from './atlas_subadmin_store.ts'
-import { querySubadminBinaryV2Async, querySubadminGeoJsonV2Async } from './atlas_subadmin_query.ts'
+import { querySubadminBinaryV2Async, querySubadminGeoJsonV2Async, tryQuerySubadminBinaryV2Sync } from './atlas_subadmin_query.ts'
 
 let MAX_TILE_CACHE = 400
 let cached_level_indices: Record<string, { entity_count: number; rows: any[]; tile_deg: number }> = {}
 let cached_tiles_lru = new Map<string, any[]>()
 
 export interface SubadminQueryOptions {
+  adm0SourceMtime?: number
   bbox?: [number, number, number, number]
   dataset: string
   day?: number
@@ -274,12 +275,42 @@ function querySubadminLevelLegacy (
 }
 
 /**
- * Asynchronously queries compiled `subadmin_v2` DVSB binary archive into a zero-JSON `DVSB` v1 Buffer.
+ * Synchronous warm fast path for compiled `subadmin_v2` DVSB binary frames (returns `null` if any cache misses).
  *
  * @param {number} arg0_year
  * @param {SubadminQueryOptions} arg1_options
  * @param {(arg0_sid: number) => any} [arg2_get_state_by_id]
- * @param {() => HistoricalBorderFeature[]} [arg3_get_adm0_features]
+ *
+ * @returns {Buffer | null}
+ */
+export function tryGetSubadminBordersBinarySync (
+  arg0_year: number,
+  arg1_options: SubadminQueryOptions,
+  arg2_get_state_by_id?: (arg0_sid: number) => any
+): Buffer | null {
+  let opts = arg1_options
+  let { date_obj, ts } = resolveSubadminDateTarget(arg0_year, opts.day, opts.month)
+  return tryQuerySubadminBinaryV2Sync({
+    bbox: opts.bbox,
+    dataset: String(opts.dataset || '').toLowerCase(),
+    dateObj: date_obj,
+    getStateById: arg2_get_state_by_id,
+    minZoomAdm0: opts.minZoomAdm0,
+    minZoomAdm1: opts.minZoomAdm1,
+    minZoomAdm2: opts.minZoomAdm2,
+    minZoomAdm3: opts.minZoomAdm3,
+    ts,
+    zoom: opts.zoom ?? 2,
+  })
+}
+
+/**
+ * Asynchronously queries compiled `subadmin_v2` DVSB binary archive into a zero-JSON `DVSB` v2 Buffer.
+ *
+ * @param {number} arg0_year
+ * @param {SubadminQueryOptions} arg1_options
+ * @param {(arg0_sid: number) => any} [arg2_get_state_by_id]
+ * @param {() => Promise<HistoricalBorderFeature[]> | HistoricalBorderFeature[]} [arg3_get_adm0_features]
  *
  * @returns {Promise<Buffer>}
  */
@@ -298,6 +329,7 @@ export async function getSubadminBordersBinaryAsync (
     adm0Provider: ((ds === 'adm_unified_borders' || ds === 'subadmin_borders') && zoom >= (opts.minZoomAdm0 ?? 0))
       ? arg3_get_adm0_features
       : undefined,
+    adm0SourceMtime: opts.adm0SourceMtime,
     bbox: opts.bbox,
     dataset: ds,
     dateObj: date_obj,

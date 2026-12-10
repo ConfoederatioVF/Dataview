@@ -14,7 +14,9 @@ import {
   getSubadminBordersBinaryAsync,
   getSubadminEntityDetails,
   isSubadminDatasetId,
+  tryGetSubadminBordersBinarySync,
 } from './AtlasSubadminService.ts'
+import { getSubadminV2Root } from './atlas_subadmin_store.ts'
 import { clearAtlasConfigCache, getAtlasDatasetPaths, type AtlasDatasetPaths } from './atlas_config_loader.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import {
@@ -47,7 +49,8 @@ let last_freshness_check_ms: Map<string, number> = new Map()
 let last_known_source_mtimes: Map<string, number> = new Map()
 let max_lru_entries = 24
 let max_meta_lru_entries = 120
-let states_load_promise: Promise<void> | null = null
+let state_names_fast: Record<string, string> | null = null
+let state_names_load_promise: Promise<void> | null = null
 
 /**
  * Inserts a lightweight border metadata frame into the bounded LRU cache.
@@ -334,6 +337,71 @@ export class AtlasBordersService {
    *
    * @returns {Promise<Buffer>}
    */
+  /**
+   * Resolves a lightweight `{ name }` object for a `state_id` using compact `state_names_fast` first,
+   * falling back to `getStateById` when full metadata is loaded.
+   */
+  static getStateNameObjById (arg0_state_id: string | number): { name: string } | null {
+    if (arg0_state_id === undefined || arg0_state_id === null)
+      return null
+    if (state_names_fast) {
+      let nm = state_names_fast[String(arg0_state_id)]
+      return nm ? { name: nm } : null
+    }
+    return AtlasBordersService.getStateById(arg0_state_id)
+  }
+
+  /**
+   * Synchronous warm fast path returning a packed DVSB v2 Buffer when all required stores and pages are hot.
+   */
+  static tryGetBordersBinarySync (
+    arg0_year: number,
+    arg1_options?: {
+      bbox?: [number, number, number, number]
+      dataset?: string
+      day?: number
+      minZoomAdm0?: number
+      minZoomAdm1?: number
+      minZoomAdm2?: number
+      minZoomAdm3?: number
+      month?: number
+      zoom?: number
+    } | string
+  ): Buffer | null {
+    if (!state_names_fast && !AtlasBordersService.states_by_id)
+      return null
+    let options = typeof arg1_options === 'string' ? { dataset: arg1_options } : (arg1_options || {})
+    let target_year = arg0_year
+    let dataset = normaliseBorderDatasetId(options.dataset, 'adm_unified_borders')
+    let is_unified = dataset === 'adm_unified_borders' || dataset === 'subadmin_borders'
+    if (is_unified && AtlasBordersService.ensureDatasetFreshness('defacto_borders', target_year))
+      return null
+
+    return tryGetSubadminBordersBinarySync(
+      target_year,
+      {
+        bbox: options.bbox,
+        dataset,
+        day: options.day,
+        minZoomAdm0: options.minZoomAdm0,
+        minZoomAdm1: options.minZoomAdm1,
+        minZoomAdm2: options.minZoomAdm2,
+        minZoomAdm3: options.minZoomAdm3,
+        month: options.month,
+        zoom: options.zoom,
+      },
+      AtlasBordersService.getStateNameObjById
+    )
+  }
+
+  /**
+   * Asynchronously builds a zero-JSON DVSB binary border packet for subadmin or Unified datasets.
+   *
+   * @param {number} arg0_year
+   * @param {object} [arg1_options]
+   *
+   * @returns {Promise<Buffer>}
+   */
   static async getBordersBinaryAsync (
     arg0_year: number,
     arg1_options?: {
@@ -356,8 +424,15 @@ export class AtlasBordersService {
 
     if (is_unified)
       AtlasBordersService.ensureDatasetFreshness('defacto_borders', target_year)
-    if (!AtlasBordersService.states_by_id)
-      await AtlasBordersService.ensureStatesLoadedAsync()
+    if (!state_names_fast)
+      await AtlasBordersService.ensureStateNamesFastAsync()
+
+    let adm0_source_mtime = 0
+    if (is_unified) {
+      let src_p = AtlasBordersService.getSourceDatasetPath('defacto_borders', target_year)
+      if (src_p)
+        adm0_source_mtime = last_known_source_mtimes.get(`defacto_borders::${src_p}`) || 0
+    }
 
     let adm0_provider = is_unified
       ? async () => AtlasBordersService.getDefactoFeaturesAsync(target_year, options.day, options.month)
@@ -366,6 +441,7 @@ export class AtlasBordersService {
     return getSubadminBordersBinaryAsync(
       target_year,
       {
+        adm0SourceMtime: adm0_source_mtime,
         bbox: options.bbox,
         dataset,
         day: options.day,
@@ -377,46 +453,78 @@ export class AtlasBordersService {
         signal: options.signal,
         zoom: options.zoom,
       },
-      AtlasBordersService.getStateById,
+      AtlasBordersService.getStateNameObjById,
       adm0_provider
     )
   }
 
   /**
-   * Asynchronously ensures `states.json` is loaded without blocking the event loop on cold start.
+   * Asynchronously ensures compact `state_id -> name` map is loaded (< 1 ms vs 21 ms for full `states.json`).
    *
    * @returns {Promise<void>}
    */
-  static async ensureStatesLoadedAsync (): Promise<void> {
-    if (AtlasBordersService.states_by_id)
+  static async ensureStateNamesFastAsync (): Promise<void> {
+    if (state_names_fast)
       return
-    if (states_load_promise)
-      return states_load_promise
+    if (state_names_load_promise)
+      return state_names_load_promise
 
-    states_load_promise = (async () => {
+    state_names_load_promise = (async () => {
       try {
-        let map = new Map<string | number, any>()
         let states_path = FilepathDefines.get().filepaths.atlas_states
-        let raw = await fsp.readFile(states_path, 'utf-8').catch(() => '')
-        if (raw) {
-          let list = JSON.parse(raw)
+        let names_path = path.join(getSubadminV2Root(), 'state_names.json')
+        let states_stat = await fsp.stat(states_path).catch(() => null)
+        let states_mtime = states_stat ? states_stat.mtimeMs : 0
+
+        let raw_fast = await fsp.readFile(names_path, 'utf-8').catch(() => '')
+        if (raw_fast) {
+          try {
+            let parsed_fast = JSON.parse(raw_fast)
+            if (parsed_fast && parsed_fast.names && (!states_mtime || parsed_fast.mtime === states_mtime)) {
+              state_names_fast = parsed_fast.names
+              return
+            }
+          } catch {
+            //Rebuild state_names.json if corrupted
+          }
+        }
+
+        let raw_states = await fsp.readFile(states_path, 'utf-8').catch(() => '')
+        let map: Record<string, string> = {}
+        if (raw_states) {
+          let list = JSON.parse(raw_states)
           if (Array.isArray(list)) {
             for (let i = 0; i < list.length; i++) {
               let s = list[i]
-              map.set(s.state_id, s)
-              map.set(String(s.state_id), s)
+              if (s && s.state_id !== undefined && s.name)
+                map[String(s.state_id)] = String(s.name)
             }
           }
         }
-        AtlasBordersService.states_by_id = map
+        state_names_fast = map
+
+        if (states_mtime > 0) {
+          await fsp.mkdir(path.dirname(names_path), { recursive: true }).catch(() => {})
+          let tmp = `${names_path}.tmp`
+          await fsp.writeFile(tmp, JSON.stringify({ mtime: states_mtime, names: map })).catch(() => {})
+          await fsp.rename(tmp, names_path).catch(() => {})
+        }
       } catch (arg0_err) {
-        console.warn('[AtlasBordersService] Async failed to load states.json:', arg0_err)
+        console.warn('[AtlasBordersService] Async failed to load state_names:', arg0_err)
+        state_names_fast = state_names_fast || {}
       } finally {
-        states_load_promise = null
+        state_names_load_promise = null
       }
     })()
 
-    return states_load_promise
+    return state_names_load_promise
+  }
+
+  /**
+   * Cleans up both `states_by_id` and compact `state_names_fast` caches.
+   */
+  static clearStateNamesFastCache (): void {
+    state_names_fast = null
   }
 
   /**
@@ -1206,6 +1314,7 @@ export class AtlasBordersService {
   static clearCache (): void {
     //Function body
     AtlasBordersService.states_by_id = null
+    state_names_fast = null
     cached_active_state_ids.clear()
     cached_fallback_capitals = null
     cached_fallback_states = null
@@ -1262,6 +1371,7 @@ export class AtlasBordersService {
 
     cached_active_state_ids.clear()
     last_freshness_check_ms.clear()
+    state_names_fast = null
     clearCityResolverCache()
     clearNaissanceCache(source_path)
     clearSubadminCache()

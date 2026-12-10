@@ -293,6 +293,31 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       return
     }
 
+    //Synchronous warm fast path bypasses Promises/AbortController when DVSB v2 caches are hot in RAM
+    if (wants_binary && !send_gzip && !in_flight_atlas_requests.has(cache_key)) {
+      let sync_buf = AtlasBordersService.tryGetBordersBinarySync(year, {
+        bbox,
+        dataset,
+        day,
+        minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
+        minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
+        minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
+        minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
+        month,
+        zoom,
+      })
+      if (sync_buf !== null) {
+        let sync_entry: CachedBordersEntry = {
+          content_type: 'application/octet-stream',
+          is_empty_warning: false,
+          payload: sync_buf,
+        }
+        setAtlasResponseLru(cache_key, sync_entry)
+        sendCachedEntry(sync_entry)
+        return
+      }
+    }
+
     //Coalesce concurrent identical requests via single-flight with refcounted abort
     let flight = in_flight_atlas_requests.get(cache_key)
     if (!flight) {

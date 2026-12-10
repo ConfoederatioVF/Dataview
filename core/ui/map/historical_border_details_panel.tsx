@@ -6,6 +6,7 @@ import type { BorderPropertyFields, DecodedRaster, CityPoint } from '@framework/
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { MarkdownRenderer } from '@ui/components/markdown_renderer'
+import { SourcesSection } from '@ui/components/sources_section'
 import { resolveCapitalCityClick } from './historical_border_capital_utils'
 import { HistoricalBorderPropertyList } from './historical_border_property_list'
 import { UfDate } from '@framework/utils/uf_date'
@@ -724,19 +725,6 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
               />
             </div>
 
-            {is_subadmin && resolved_sources.length > 0 && (
-              <div className="p-2 bg-muted/20 border border-border/50 text-[11px] space-y-1">
-                <span className="text-muted-foreground font-semibold block">
-                  {(t as any).subadmin?.sources || 'Sources'} ({resolved_sources.length})
-                </span>
-                <ul className="space-y-0.5 text-[10px] text-foreground/90 font-mono max-h-28 overflow-y-auto custom-scrollbar">
-                  {resolved_sources.map((arg0_src, arg1_i) => (
-                    <li key={arg1_i} className="truncate" title={arg0_src}>{arg0_src}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
           {/* Raster Statistics & Full Calculator Header */}
           {effective_stats ? (
             <div className="p-2 bg-muted/20 border border-border/50 text-xs space-y-1 animate-in fade-in-0 duration-150">
@@ -803,7 +791,16 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         </>
       )}
 
-      {/* 2. Keyframes Collapsible */}
+      {/* 2. Sources Collapsible */}
+      {is_subadmin && resolved_sources.length > 0 && (
+        <SourcesSection
+          label={(t as any).subadmin?.sources || t.mapPanels.historicalBorders.sources || 'Sources'}
+          sourceIds={String(feature?.properties?.source ?? '')}
+          sources={resolved_sources}
+        />
+      )}
+
+      {/* 3. Keyframes Collapsible */}
       <button
         type="button"
         onClick={handle_toggle_keyframes}
@@ -953,7 +950,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         )
       )}
 
-      {/* 3. Description Collapsible */}
+      {/* 4. Description Collapsible */}
       {!hide_description && polity_description && (
         <>
           <button

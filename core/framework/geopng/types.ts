@@ -217,7 +217,9 @@ export interface CityFullRecord {
   position?: string
   'prov.'?: string
   region?: string
+  resolved_sources?: string[]
   rni?: Record<string, number>
+  source?: string
   sources?: string[]
   type?: string
 }

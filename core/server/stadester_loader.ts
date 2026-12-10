@@ -22,7 +22,7 @@ import { applyCityMetadata, applyStateCapitals, clearCityMetadataCache, getCityM
 import type { CityIndexEntry } from './stadester_types.ts'
 
 let datasets_cache = new Map<string, Record<string, CityIndexEntry>>()
-let INDEX_CACHE_VERSION = 5
+let INDEX_CACHE_VERSION = 6
 let spatial_grid_by_dataset = new Map<string, Map<string, string[]>>()
 
 export interface ResolvedDatasetSources {
@@ -670,6 +670,7 @@ export function loadDataset (arg0_dataset_name?: string, arg1_options?: { only_p
         population: pop_obj,
         reconciled_name: clean_display_name,
         region: c.region,
+        source: (c.source !== undefined && String(c.source).trim()) ? String(c.source).trim() : undefined,
         sources: resolved_sources,
         years: pop_years,
       }

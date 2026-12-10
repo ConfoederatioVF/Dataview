@@ -50,6 +50,12 @@ import {
   streamCompactBinaryCitiesAtYear,
 } from './stadester_queries.ts'
 import { getCityByKey } from './stadester_search.ts'
+import {
+  clearStadesterSourcesCache,
+  getStadesterSourcesMap,
+  mergeStadesterRawSourceIds,
+  resolveStadesterSourceCitations,
+} from './stadester_sources.ts'
 
 export {
   getBuggedCitiesSet,
@@ -72,6 +78,7 @@ export let StadesterService = {
   applyStateCapitals,
   clearCityMetadataCache,
   clearStadesterQueryCaches,
+  clearStadesterSourcesCache,
   compileStadesterDataset,
   compileStadesterDatasetAsync,
   ensureLiteCache,
@@ -87,15 +94,18 @@ export let StadesterService = {
   getLargestCitiesAtYear,
   getNearbyCityKeys,
   getSpatialGrid,
+  getStadesterSourcesMap,
   getStateById,
   getStateCapitals,
   isStateAcapital,
   loadCityMetadata,
   loadDataset,
   loadStateCapitals: getStateCapitals,
+  mergeStadesterRawSourceIds,
   registerBinaryStoreSwapListener,
   resolveCityMetadataManifestPath,
   resolveCityMetadataPath,
   resolveCityNameAtYear,
+  resolveStadesterSourceCitations,
   streamCompactBinaryCitiesAtYear,
 }

@@ -3,6 +3,7 @@ import ReactECharts from 'echarts-for-react'
 import { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
+import { SourcesSection } from '@ui/components/sources_section'
 import { UfDate } from '@framework/utils/uf_date'
 import { isCityCapitalAtYear, resolveHistoricalCityName } from '@framework/stadester/city_metadata_framework.ts'
 import { useLocalisation } from '@localisation'
@@ -108,6 +109,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   let polity_name: string | undefined
   let pop_at_year: number
   let resolved_city_key: string | null
+  let resolved_sources: string[]
   let set_active_metric_tab: React.Dispatch<React.SetStateAction<'population' | 'area' | 'density'>>
   let set_hydrated_city: React.Dispatch<React.SetStateAction<CityFullRecord | null>>
   let t: ReturnType<typeof useLocalisation>['t']
@@ -127,7 +129,12 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   useEffect(() => {
     if (!resolved_city_key || !fetch_full_city_record)
       return
-    let has_full_series = Boolean(prop_city && typeof (prop_city as any).population === 'object' && (prop_city as any).population)
+    let has_full_series = Boolean(
+      prop_city &&
+      typeof (prop_city as any).population === 'object' &&
+      (prop_city as any).population &&
+      ((prop_city as any).resolved_sources !== undefined || (prop_city as any).source === undefined)
+    )
     if (has_full_series)
       return
     let active = true
@@ -141,19 +148,23 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   }, [resolved_city_key, fetch_full_city_record, prop_city, Math.round(current_year)])
 
   city = useMemo(() => {
-    if (hydrated_city && prop_city) {
+    let valid_hydrated = hydrated_city && (!resolved_city_key || hydrated_city.key === resolved_city_key || String(hydrated_city.id) === resolved_city_key)
+      ? hydrated_city
+      : null
+    if (valid_hydrated && prop_city) {
       return {
         ...prop_city,
-        ...hydrated_city,
-        coords: hydrated_city.coords || prop_city.coords,
-        name: prop_city.name || hydrated_city.name,
-        population: (typeof hydrated_city.population === 'object' && hydrated_city.population) ? hydrated_city.population : prop_city.population,
+        ...valid_hydrated,
+        coords: valid_hydrated.coords || prop_city.coords,
+        name: prop_city.name || valid_hydrated.name,
+        population: (typeof valid_hydrated.population === 'object' && valid_hydrated.population) ? valid_hydrated.population : prop_city.population,
       } as CityFullRecord
     }
-    return hydrated_city || prop_city
-  }, [hydrated_city, prop_city])
+    return valid_hydrated || prop_city
+  }, [hydrated_city, prop_city, resolved_city_key])
 
   full_record = city ? (city as CityFullRecord) : null
+  resolved_sources = Array.isArray(full_record?.resolved_sources) ? full_record.resolved_sources : []
   formatted_current_year = UfDate.formatYear(current_year)
   display_city_name = city
     ? formatPanelCityName(
@@ -750,6 +761,17 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
           </div>
         )}
       </div>
+
+      {/* Isomorphic Collapsible MLA-9 Provenance Citations */}
+      {resolved_sources.length > 0 && (
+        <SourcesSection
+          className="mt-2 space-y-2"
+          label={t.mapPanels.cityDetails.sources || 'Sources'}
+          maxHeightClass="max-h-40"
+          sourceIds={String(full_record?.source ?? '')}
+          sources={resolved_sources}
+        />
+      )}
       </div>
     </DraggableInfoPopup>
   )

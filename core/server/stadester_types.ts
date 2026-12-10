@@ -102,6 +102,8 @@ export interface CityIndexEntry {
   population?: Record<string, number>
   reconciled_name?: string
   region?: string
+  resolved_sources?: string[]
+  source?: string
   sources?: string[]
   type?: string
   years: number[]

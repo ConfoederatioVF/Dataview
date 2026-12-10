@@ -266,6 +266,7 @@ async function streamNaissanceEntities (
  */
 async function compileAtlasSubadmin (): Promise<void> {
   let t0 = Date.now()
+  let sources_only = process.argv.includes('--sources-only')
   let levels_arg = process.argv.find((arg0_a) => arg0_a.startsWith('--levels='))
   let requested_levels = levels_arg
     ? new Set(levels_arg.replace('--levels=', '').split(',').map((arg0_s) => arg0_s.trim().toLowerCase()).filter(Boolean))
@@ -299,11 +300,36 @@ async function compileAtlasSubadmin (): Promise<void> {
     }
   }
   fs.writeFileSync(path.join(cache_root, 'subadmin_sources.json'), JSON.stringify({
+    citation_format: 'MLA-9-Markdown',
     conflict_count: source_conflicts.length,
+    schema_version: '2.0',
     sources: merged_sources,
     total_sources: Object.keys(merged_sources).length,
   }, null, 2))
   console.log(`[CompileAtlas] Merged ${Object.keys(merged_sources).length} subadmin source citations (${source_conflicts.length} conflicts).`)
+
+  if (sources_only) {
+    let manifest_fp = path.join(cache_root, 'manifest.json')
+    let existing_mtimes: Record<string, number> = {}
+    if (fs.existsSync(manifest_fp)) {
+      try {
+        let existing_manifest = JSON.parse(fs.readFileSync(manifest_fp, 'utf8'))
+        existing_mtimes = existing_manifest.mtimes || {}
+      } catch {
+        existing_mtimes = {}
+      }
+    }
+    fs.writeFileSync(manifest_fp, JSON.stringify({
+      compiled_at_gmt0: new Date().toISOString(),
+      mtimes: {
+        ...existing_mtimes,
+        ...mtimes,
+      },
+      version: 1,
+    }, null, 2))
+    console.log(`[CompileAtlas] Updated subadmin_sources.json and manifest (--sources-only) in ${((Date.now() - t0) / 1000).toFixed(2)}s.`)
+    return
+  }
 
   //2. ADM3 Pass 1: Discover cross-macroregion spatial joins & seam overlaps (only needed when compiling ADM3)
   let adm3_files = fs.readdirSync(atlas_dir).filter((arg0_f) => /^atlas_adm3_.+\.naissance$/.test(arg0_f)).sort()

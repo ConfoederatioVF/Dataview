@@ -1,5 +1,7 @@
 import path from 'path'
 import { AtlasBordersService } from './AtlasBordersService.ts'
+import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
+import { mergeStadesterRawSourceIds, resolveStadesterSourceCitations } from './stadester_sources.ts'
 import {
   getPrimaryCityName,
   isBuggedCityName,
@@ -1387,7 +1389,7 @@ export function findBinaryCityIndexByKey (arg0_store: BinaryDatasetStore, arg1_k
  */
 export function queryBinaryCityByKey (
   arg0_store: BinaryDatasetStore,
-  _arg1_dataset_name: string,
+  arg1_dataset_name: string,
   arg2_city_key?: string,
   arg3_year?: number | string,
   arg4_month?: number,
@@ -1396,6 +1398,7 @@ export function queryBinaryCityByKey (
 ): any | null {
   //Convert from parameters
   let city_key = arg2_city_key || ''
+  let dataset_name = arg1_dataset_name || getDefaultStadesterDatasetId()
   let day = arg5_day
   let month = arg4_month
   let options = (arg6_options) ? arg6_options : {}
@@ -1641,6 +1644,8 @@ export function queryBinaryCityByKey (
   let merged_sources = raw_sources.length > 0
     ? Array.from(new Set(raw_sources.map((arg0_s) => String(arg0_s || '').trim()).filter(Boolean)))
     : undefined
+  let merged_source_id = mergeStadesterRawSourceIds(entry.source, cp?.source)
+  let resolved_source_citations = resolveStadesterSourceCitations(merged_source_id, dataset_name, merged_sources)
 
   //Return statement
   return {
@@ -1659,6 +1664,8 @@ export function queryBinaryCityByKey (
     name: resolveHistoricalCityName(entry, effective_year),
     other_names: merged_other_names,
     population: merged_pop,
+    resolved_sources: resolved_source_citations.length > 0 ? resolved_source_citations : undefined,
+    source: merged_source_id,
     sources: merged_sources,
   }
 }

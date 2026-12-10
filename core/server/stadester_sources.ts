@@ -1,0 +1,190 @@
+import fs from 'fs'
+import path from 'path'
+import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
+import { resolveDatasetSourceFiles } from './stadester_loader.ts'
+
+let LEGACY_CANONICAL_CITATIONS: Record<string, string> = {
+  buringh: 'Buringh, Eltjo. "The Population of European Cities from 700 to 2000: Social and Economic History." *Research Data Journal for the Humanities and Social Sciences*, vol. 6, no. 1, 2021, pp. 1–18, [doi:10.1163/24523666-06010003](https://doi.org/10.1163/24523666-06010003).',
+  chandler: 'Chandler, Tertius. *Four Thousand Years of Urban Growth: An Historical Census*. St. David\'s University Press, 1987, [archive.org/details/fourthousandyear0000chan](https://archive.org/details/fourthousandyear0000chan).',
+  chandler_modelski: 'Chandler, Tertius. *Four Thousand Years of Urban Growth: An Historical Census*. St. David\'s University Press, 1987, [archive.org/details/fourthousandyear0000chan](https://archive.org/details/fourthousandyear0000chan); and George Modelski, *World Cities: –3000 to 2000*, FAROS 2000, 2003, [openlibrary.org/works/OL3152198W](https://openlibrary.org/works/OL3152198W).',
+  devries: 'de Vries, Jan. *European Urbanization, 1500–1800*. Methuen, 1984, [archive.org/details/europeanurbaniza0000devr](https://archive.org/details/europeanurbaniza0000devr).',
+  geonames: 'GeoNames. *GeoNames Geographical Database: Populated Places Gazetteer*. GeoNames, 2025, [geonames.org/](https://www.geonames.org/).',
+  ghs_pop: 'Schiavina, Michele, et al. *GHS-POP R2023A — Global Human Settlement Population Grid Multitemporal (1975–2030)*. European Commission, Joint Research Centre (JRC), 2023, [doi:10.2905/2FF68A52-5B5B-4A22-8F40-C41DA8332CFE](https://doi.org/10.2905/2FF68A52-5B5B-4A22-8F40-C41DA8332CFE).',
+  ghsl: 'Schiavina, Michele, Marcello Melchiorri, and Martino Pesaresi. *GHS-UCDB R2024A — Global Human Settlement Urban Centre Database*. European Commission, Joint Research Centre (JRC), 2024, [data.jrc.ec.europa.eu/dataset/2ff68a52-5b5b-4a22-8f40-c41da8332cfe](https://data.jrc.ec.europa.eu/dataset/2ff68a52-5b5b-4a22-8f40-C41da8332cfe).',
+  hanson_2016: 'Hanson, John W. *An Urban Geography of the Roman World, 100 BC to AD 300*. Archaeopress / Oxford Roman Economy Project, 2016, [ora.ox.ac.uk/objects/uuid:8512c09a-9454-4a57-a96c-48fc3716f713](https://ora.ox.ac.uk/objects/uuid:8512c09a-9454-4a57-a96c-48fc3716f713).',
+  hyde: 'Klein Goldewijk, Kees, et al. "Anthropogenic Land Use Estimates for the Holocene — HYDE 3.2." *Earth System Science Data*, vol. 9, no. 2, 2017, pp. 927–953, [doi:10.5194/essd-9-927-2017](https://doi.org/10.5194/essd-9-927-2017).',
+  modelski: 'Modelski, George. *World Cities: –3000 to 2000*. FAROS 2000, 2003, [openlibrary.org/works/OL3152198W](https://openlibrary.org/works/OL3152198W).',
+  pleiades: 'Bagnall, Roger, et al., eds. *Pleiades: A Gazetteer of Past Places*. Institute for the Study of the Ancient World, New York University, 2025, [pleiades.stoa.org/](https://pleiades.stoa.org/).',
+  populstat: 'Lahmeyer, Jan. *Populstat: Historical Demographical Data of Urban Centers and Administrative Divisions*. Utrecht University, 2006, [web.archive.org/web/20200222192312/http://www.populstat.info/](https://web.archive.org/web/20200222192312/http://www.populstat.info/).',
+  uud: 'Reba, Meredith, Femke Reitsma, and Karen C. Seto. "Spatializing 6,000 Years of Global Urbanization from 3700 BC to AD 2000." *Scientific Data*, vol. 3, 2016, art. 160034, [doi:10.1038/sdata.2016.34](https://doi.org/10.1038/sdata.2016.34).',
+  wikidata: 'Wikidata Contributors. *Wikidata: Free Knowledge Base (Historical Settlement & Population Records)*. Wikimedia Foundation, 2025, [wikidata.org/](https://www.wikidata.org/).',
+  worldcitypop: 'GeoNames and National Statistical Offices. *Global Populated Places Population Gazetteer*. GeoNames, 2024, [geonames.org/](https://www.geonames.org/).',
+}
+let cached_sources_by_dataset = new Map<string, { map: Record<string, string>; mtime: number }>()
+
+/**
+ * Clears cached Stadestér citation dictionaries so updated `stadester_sources.json` files reload immediately.
+ *
+ * @returns {void}
+ */
+export function clearStadesterSourcesCache (): void {
+  //Function body
+  cached_sources_by_dataset.clear()
+}
+
+
+/**
+ * Loads the semicolon-delimited citation dictionary (`stadester_sources.json`) for a Stadestér dataset
+ * with mtime-based hot-reloading.
+ *
+ * @param {string} [arg0_dataset_name]
+ *
+ * @returns {Record<string, string>}
+ */
+export function getStadesterSourcesMap (arg0_dataset_name?: string): Record<string, string> {
+  //Convert from parameters
+  let dataset_name = (arg0_dataset_name) ? arg0_dataset_name : getDefaultStadesterDatasetId()
+
+  //Declare local instance variables
+  let cached = cached_sources_by_dataset.get(dataset_name)
+  let resolved_files = resolveDatasetSourceFiles(dataset_name)
+  let sources_path = resolved_files.dir_path ? path.join(resolved_files.dir_path, 'stadester_sources.json') : ''
+
+  //Guard clauses
+  if (!sources_path || !fs.existsSync(sources_path)) {
+    cached_sources_by_dataset.set(dataset_name, { map: {}, mtime: 0 })
+    return {}
+  }
+
+  //Function body
+  try {
+    let mtime = fs.statSync(sources_path).mtimeMs
+    if (cached && mtime === cached.mtime)
+      return cached.map
+    let parsed = JSON.parse(fs.readFileSync(sources_path, 'utf8'))
+    let map = (parsed && parsed.sources && typeof parsed.sources === 'object') ? parsed.sources : {}
+    cached_sources_by_dataset.set(dataset_name, { map, mtime })
+    //Return statement
+    return map
+  } catch (err) {
+    console.error(`[StadesterSources] Failed reading ${sources_path}:`, err)
+    cached_sources_by_dataset.set(dataset_name, { map: {}, mtime: 0 })
+    return {}
+  }
+}
+
+
+/**
+ * Merges semicolon-delimited `.source` ID strings across primary and era-counterpart settlement records,
+ * returning deduplicated numeric IDs sorted ascending (or undefined when empty).
+ *
+ * @param {string | number} [arg0_primary_source]
+ * @param {string | number} [arg1_counterpart_source]
+ *
+ * @returns {string | undefined}
+ */
+export function mergeStadesterRawSourceIds (
+  arg0_primary_source?: string | number,
+  arg1_counterpart_source?: string | number
+): string | undefined {
+  //Convert from parameters
+  let primary_source = arg0_primary_source
+  let counterpart_source = arg1_counterpart_source
+
+  //Declare local instance variables
+  let inputs = [primary_source, counterpart_source]
+  let non_numeric: string[] = []
+  let numeric_ids: number[] = []
+  let seen = new Set<string>()
+
+  //Function body
+  for (let i = 0; i < inputs.length; i++) {
+    let raw = inputs[i]
+    if (raw === undefined || raw === null)
+      continue
+    let parts = String(raw).split(';')
+    for (let x = 0; x < parts.length; x++) {
+      let tok = parts[x].trim()
+      if (!tok || seen.has(tok))
+        continue
+      seen.add(tok)
+      if (/^\d+$/.test(tok)) {
+        numeric_ids.push(Number(tok))
+      } else {
+        non_numeric.push(tok)
+      }
+    }
+  }
+
+  if (numeric_ids.length === 0 && non_numeric.length === 0)
+    return undefined
+
+  numeric_ids.sort((arg0_a, arg1_b) => arg0_a - arg1_b)
+  non_numeric.sort()
+
+  //Return statement
+  return [...numeric_ids.map(String), ...non_numeric].join(';')
+}
+
+
+/**
+ * Resolves Stadestér semicolon-delimited `.source` IDs (or legacy dataset source tags)
+ * into deduplicated MLA-9 Markdown citation strings.
+ *
+ * @param {string | number} [arg0_raw_source]
+ * @param {string} [arg1_dataset_name]
+ * @param {string[]} [arg2_legacy_sources]
+ *
+ * @returns {string[]}
+ */
+export function resolveStadesterSourceCitations (
+  arg0_raw_source?: string | number,
+  arg1_dataset_name?: string,
+  arg2_legacy_sources?: string[]
+): string[] {
+  //Convert from parameters
+  let raw_source = arg0_raw_source
+  let dataset_name = (arg1_dataset_name) ? arg1_dataset_name : getDefaultStadesterDatasetId()
+  let legacy_sources = Array.isArray(arg2_legacy_sources) ? arg2_legacy_sources : []
+
+  //Declare local instance variables
+  let dict = getStadesterSourcesMap(dataset_name)
+  let out: string[] = []
+  let seen = new Set<string>()
+
+  //Function body
+  let pushUnique = (arg0_citation: string): void => {
+    let clean = arg0_citation.trim()
+    if (!clean || seen.has(clean))
+      return
+    seen.add(clean)
+    out.push(clean)
+  }
+
+  if (raw_source !== undefined && raw_source !== null) {
+    let ids = String(raw_source).split(';').map((arg0_s) => arg0_s.trim()).filter(Boolean)
+    for (let i = 0; i < ids.length; i++) {
+      let id_tok = ids[i]
+      if (dict[id_tok]) {
+        pushUnique(dict[id_tok])
+      } else {
+        let lower_tok = id_tok.toLowerCase()
+        pushUnique(LEGACY_CANONICAL_CITATIONS[lower_tok] || id_tok)
+      }
+    }
+  }
+
+  if (out.length === 0 && legacy_sources.length > 0) {
+    for (let i = 0; i < legacy_sources.length; i++) {
+      let tok = String(legacy_sources[i] || '').trim()
+      if (!tok)
+        continue
+      let norm = tok.toLowerCase().replace(/[\s-]+/g, '_')
+      pushUnique(dict[tok] || LEGACY_CANONICAL_CITATIONS[tok.toLowerCase()] || LEGACY_CANONICAL_CITATIONS[norm] || tok)
+    }
+  }
+
+  //Return statement
+  return out
+}
+

@@ -7,8 +7,9 @@ import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import type { HistoricalBorderFeature, HistoricalBorderKeyframe, HistoricalBordersResponse } from './AtlasBordersService.ts'
 
 let MAX_TILE_CACHE = 400
-let cached_sources_map: Record<string, string> | null = null
 let cached_level_indices: Record<string, { entity_count: number; rows: any[]; tile_deg: number }> = {}
+let cached_sources_map: Record<string, string> | null = null
+let cached_sources_mtime: number = 0
 let cached_tiles_lru = new Map<string, any[]>()
 
 export interface SubadminQueryOptions {
@@ -50,24 +51,28 @@ function getSubadminCacheRoot (): string {
  * @returns {Record<string, string>}
  */
 export function getSubadminSourcesMap (): Record<string, string> {
-  if (cached_sources_map)
-    return cached_sources_map
   let fp = path.join(getSubadminCacheRoot(), 'subadmin_sources.json')
   if (!fs.existsSync(fp)) {
     cached_sources_map = {}
+    cached_sources_mtime = 0
     return cached_sources_map
   }
   try {
+    let mtime = fs.statSync(fp).mtimeMs
+    if (cached_sources_map && mtime === cached_sources_mtime)
+      return cached_sources_map
     let parsed = JSON.parse(fs.readFileSync(fp, 'utf8'))
     cached_sources_map = parsed.sources || {}
+    cached_sources_mtime = mtime
   } catch {
     cached_sources_map = {}
+    cached_sources_mtime = 0
   }
   return cached_sources_map!
 }
 
 /**
- * Resolves numeric/semicolon source IDs into human-readable citation strings.
+ * Resolves numeric/semicolon source IDs into deduplicated MLA-9 Markdown citation strings.
  *
  * @param {string | number} [arg0_raw_source]
  *
@@ -79,8 +84,14 @@ export function resolveSubadminSourceCitations (arg0_raw_source?: string | numbe
   let dict = getSubadminSourcesMap()
   let ids = String(arg0_raw_source).split(';').map((arg0_s) => arg0_s.trim()).filter(Boolean)
   let out: string[] = []
-  for (let i = 0; i < ids.length; i++)
-    out.push(dict[ids[i]] ? `[${ids[i]}] ${dict[ids[i]]}` : ids[i])
+  let seen = new Set<string>()
+  for (let i = 0; i < ids.length; i++) {
+    let citation = dict[ids[i]] || ids[i]
+    if (!seen.has(citation)) {
+      seen.add(citation)
+      out.push(citation)
+    }
+  }
   return out
 }
 
@@ -91,6 +102,7 @@ export function resolveSubadminSourceCitations (arg0_raw_source?: string | numbe
  */
 export function clearSubadminCache (): void {
   cached_sources_map = null
+  cached_sources_mtime = 0
   cached_level_indices = {}
   cached_tiles_lru.clear()
 }
@@ -251,7 +263,10 @@ function querySubadminLevel (
           day: d.day,
           label: UfDate.formatDate(d),
           month: d.month,
-          properties: arg0_kf.props,
+          properties: {
+            ...arg0_kf.props,
+            resolved_sources: resolveSubadminSourceCitations(arg0_kf.props?.source),
+          },
           timestamp: arg0_kf.start_ts ?? arg0_kf.ts,
           year: d.year,
         }
@@ -423,7 +438,10 @@ export function getSubadminEntityDetails (
         day: d.day,
         label: UfDate.formatDate(d),
         month: d.month,
-        properties: arg0_kf.props,
+        properties: {
+          ...arg0_kf.props,
+          resolved_sources: resolveSubadminSourceCitations(arg0_kf.props?.source),
+        },
         timestamp: arg0_kf.start_ts ?? arg0_kf.ts,
         year: d.year,
       }

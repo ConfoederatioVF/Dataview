@@ -3,8 +3,9 @@ import { Icon } from './icon'
 import { ALERT_CONFIGS, AlertStyle } from '@config'
 
 export interface MarkdownRendererProps {
-  content?: string | string[]
   className?: string
+  content?: string | string[]
+  inline?: boolean
   isNested?: boolean
 }
 
@@ -31,7 +32,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
     return []
 
   //Function body
-  token_regex = /(\[!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(([^)]+)\)|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|___([^_]+)___|__([^_]+)__|`([^`]+)`|\*([^*]+)\*|_([^_]+)_|~~([^~]+)~~|<a\b[^>]*>[\s\S]*?<\/a>|<(?:b|strong)\b[^>]*>[\s\S]*?<\/(?:b|strong)>|<(?:i|em)\b[^>]*>[\s\S]*?<\/(?:i|em)>|<u\b[^>]*>[\s\S]*?<\/u>|<(?:s|del|strike)\b[^>]*>[\s\S]*?<\/(?:s|del|strike)>|<code\b[^>]*>[\s\S]*?<\/code>|<span\b[^>]*>[\s\S]*?<\/span>|<mark\b[^>]*>[\s\S]*?<\/mark>|<(?:sub|sup)\b[^>]*>[\s\S]*?<\/(?:sub|sup)>|<br\s*\/?>|<img\b[^>]*\/?>)/gi
+  token_regex = /(\[!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|(?<![A-Za-z0-9])___([^_]+)___(?![A-Za-z0-9])|(?<![A-Za-z0-9])__([^_]+)__(?![A-Za-z0-9])|`([^`]+)`|\*([^*]+)\*|(?<![A-Za-z0-9])_([^_]+)_(?![A-Za-z0-9])|~~([^~]+)~~|<a\b[^>]*>[\s\S]*?<\/a>|<(?:b|strong)\b[^>]*>[\s\S]*?<\/(?:b|strong)>|<(?:i|em)\b[^>]*>[\s\S]*?<\/(?:i|em)>|<u\b[^>]*>[\s\S]*?<\/u>|<(?:s|del|strike)\b[^>]*>[\s\S]*?<\/(?:s|del|strike)>|<code\b[^>]*>[\s\S]*?<\/code>|<span\b[^>]*>[\s\S]*?<\/span>|<mark\b[^>]*>[\s\S]*?<\/mark>|<(?:sub|sup)\b[^>]*>[\s\S]*?<\/(?:sub|sup)>|<br\s*\/?>|<img\b[^>]*\/?>)/gi
   all_matches_array = Array.from(text.matchAll(token_regex))
 
   for (let i = 0; i < all_matches_array.length; i++) {
@@ -88,7 +89,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
         )
       }
     } else if (local_full_match.startsWith('[')) {
-      let local_link_match = local_full_match.match(/^\[([^\]]+)\]\(([^)]+)\)$/)
+      let local_link_match = local_full_match.match(/^\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)$/)
       if (local_link_match) {
         parts_array.push(
           <a
@@ -416,6 +417,7 @@ export let MarkdownRenderer: React.FC<MarkdownRendererProps> = function (arg0_pr
   let flush_code_block: () => void
   let flush_list: () => void
   let in_code_block: boolean = false
+  let is_inline = props.inline ?? false
   let is_nested = props.isNested ?? false
   let lines_array: string[]
   let raw_text: string
@@ -426,6 +428,8 @@ export let MarkdownRenderer: React.FC<MarkdownRendererProps> = function (arg0_pr
 
   //Function body
   raw_text = (Array.isArray(content)) ? content.join('\n') : content
+  if (is_inline)
+    return <span className={class_name || undefined}>{parseInline(raw_text)}</span>
   raw_text = raw_text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
   raw_text = raw_text.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lvl, txt) => `\n${'#'.repeat(Number(lvl))} ${txt.trim()}\n\n`)
   raw_text = raw_text.replace(/<hr\s*\/?>/gi, '\n---\n')

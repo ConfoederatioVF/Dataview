@@ -548,10 +548,12 @@ export interface LocalisationConfig {
       capitalBadge: string
       capitalOf: string
       closeCityDetails: string
+      collapseSources?: string
       currentYear: string
       density: string
       densityPeopleKm2: string
       estimated: string
+      expandSources?: string
       historicalNames: string
       historicalPeak: string
       historicalPeakIn: string
@@ -560,6 +562,7 @@ export interface LocalisationConfig {
       peoplePerKm2: string
       population: string
       settlement: string
+      sources: string
       urbanSettlement: string
       year: string
     }
@@ -581,6 +584,7 @@ export interface LocalisationConfig {
       collapseInfo?: string
       collapseInformation?: string
       collapseKeyframes?: string
+      collapseSources?: string
       computing: string
       computingStats: string
       description?: string
@@ -590,6 +594,7 @@ export interface LocalisationConfig {
       expandInfo?: string
       expandInformation?: string
       expandKeyframes?: string
+      expandSources?: string
       fullCalculator: string
       historicalEntity: string
       historicalRecords: string
@@ -608,6 +613,7 @@ export interface LocalisationConfig {
       noRasterData: string
       polygonActions?: string
       rasterSum: string
+      sources?: string
       statisticsAt: string
       stdDev: string
       sum: string

@@ -197,6 +197,8 @@ export function compileRawShardToBinary (
         detail_record.other_names = c.other_names
       if (c.region !== undefined)
         detail_record.region = c.region
+      if (c.source !== undefined && String(c.source).trim())
+        detail_record.source = String(c.source).trim()
       if (resolved_sources !== undefined)
         detail_record.sources = resolved_sources
       if (c.type !== undefined)

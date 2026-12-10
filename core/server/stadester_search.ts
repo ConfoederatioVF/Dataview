@@ -19,6 +19,7 @@ import { getBinaryDatasetStore, getSpatialGrid, loadDataset } from './stadester_
 import { queryBinaryCityByKey } from './stadester_binary_queries.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
 import { getAuthoritativeCapitalsAtYear } from './stadester_queries.ts'
+import { mergeStadesterRawSourceIds, resolveStadesterSourceCitations } from './stadester_sources.ts'
 
 /**
  * Finds the corresponding era counterpart city (stadester <-> ghsl) within 35km matching name or alias.
@@ -282,6 +283,8 @@ export function getCityByKey (
     let merged_sources = raw_sources.length > 0
       ? Array.from(new Set(raw_sources.map((arg0_s) => String(arg0_s || '').trim()).filter(Boolean)))
       : undefined
+    let merged_source_id = mergeStadesterRawSourceIds(entry.source, cp?.source)
+    let resolved_source_citations = resolveStadesterSourceCitations(merged_source_id, dataset_name, merged_sources)
 
     return {
       ...entry,
@@ -299,6 +302,8 @@ export function getCityByKey (
       name: resolveCityNameAtYear(entry, effective_year),
       other_names: merged_other_names,
       population: merged_pop,
+      resolved_sources: resolved_source_citations.length > 0 ? resolved_source_citations : undefined,
+      source: merged_source_id,
       sources: merged_sources,
     }
   }

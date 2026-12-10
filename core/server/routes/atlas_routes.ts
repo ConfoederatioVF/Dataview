@@ -124,6 +124,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     let month_param = query.month ? parseInt(query.month as string, 10) : undefined
     let day = Number.isInteger(day_param) ? day_param : undefined
     let is_streaming = query.stream === '1' || query.stream === 'true'
+    let min_zoom_adm0 = query.min_zoom_adm0 !== undefined ? parseFloat(query.min_zoom_adm0 as string) : undefined
     let min_zoom_adm1 = query.min_zoom_adm1 !== undefined ? parseFloat(query.min_zoom_adm1 as string) : undefined
     let min_zoom_adm2 = query.min_zoom_adm2 !== undefined ? parseFloat(query.min_zoom_adm2 as string) : undefined
     let min_zoom_adm3 = query.min_zoom_adm3 !== undefined ? parseFloat(query.min_zoom_adm3 as string) : undefined
@@ -150,6 +151,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
           bbox,
           dataset,
           day,
+          minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
           minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
           minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
           minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
@@ -160,7 +162,8 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       }
 
       let accept_encoding = (req.headers['accept-encoding'] as string) || ''
-      let cache_key = `${dataset}:${year}-${month || 1}-${day || 1}:z${zoom ?? 'none'}:${bbox ? bbox.join(',') : ''}`
+      let tiers_cache_tag = `${Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : ''}_${Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : ''}_${Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : ''}_${Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : ''}`
+      let cache_key = `${dataset}:${year}-${month || 1}-${day || 1}:z${zoom ?? 'none'}:${bbox ? bbox.join(',') : ''}:t${tiers_cache_tag}`
       let supports_gzip = accept_encoding.includes('gzip')
 
       res.statusCode = 200
@@ -183,6 +186,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
         bbox,
         dataset,
         day,
+        minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
         minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
         minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
         minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,

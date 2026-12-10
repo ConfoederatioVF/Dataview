@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import type { HistoricalBorderFeature, HistoricalBordersResponse } from '@server/AtlasBordersService'
 import { onBordersUpdate } from '@framework/config/config_hot_reload'
-import { normaliseBorderDatasetId, type UnifiedBorderTierConfig } from '@framework/geopng/types'
+import { isSubadminBorderDatasetId, normaliseBorderDatasetId, type UnifiedBorderTierConfig } from '@framework/geopng/types'
 import { UfDate, type UfDateObject } from '@framework/utils/uf_date'
 
 export interface HistoricalBordersHookResult {
@@ -45,13 +45,7 @@ export let clearClientBordersCache = function (): void {
  * @returns {Promise<HistoricalBordersResponse>}
  */
 export let isSubadminBorderDataset = function (arg0_dataset?: string): boolean {
-  let d = String(arg0_dataset || '').toLowerCase()
-  return (
-    d === 'adm1_borders' ||
-    d === 'adm2_borders' ||
-    d === 'adm3_borders' ||
-    d === 'adm_unified_borders'
-  )
+  return isSubadminBorderDatasetId(arg0_dataset)
 }
 
 export let fetchHistoricalBordersAsync = async function (
@@ -62,6 +56,7 @@ export let fetchHistoricalBordersAsync = async function (
   arg4_signal?: AbortSignal,
   arg5_subadmin_opts?: {
     bbox?: [number, number, number, number]
+    minZoomAdm0?: number
     minZoomAdm1?: number
     minZoomAdm2?: number
     minZoomAdm3?: number
@@ -79,7 +74,7 @@ export let fetchHistoricalBordersAsync = async function (
   //Declare local instance variables
   let bbox_key = sub_opts.bbox ? sub_opts.bbox.join(',') : ''
   let zoom_key = sub_opts.zoom !== undefined ? `z${sub_opts.zoom}` : ''
-  let tiers_key = `${sub_opts.minZoomAdm1 ?? ''}_${sub_opts.minZoomAdm2 ?? ''}_${sub_opts.minZoomAdm3 ?? ''}`
+  let tiers_key = `${sub_opts.minZoomAdm0 ?? ''}_${sub_opts.minZoomAdm1 ?? ''}_${sub_opts.minZoomAdm2 ?? ''}_${sub_opts.minZoomAdm3 ?? ''}`
   let cache_key = isSubadminBorderDataset(dataset)
     ? `${dataset}:${year}-${month}-${day}:${zoom_key}:${bbox_key}:${tiers_key}`
     : `${dataset}:${year}-${month}-${day}`
@@ -104,6 +99,8 @@ export let fetchHistoricalBordersAsync = async function (
       url += `&zoom=${sub_opts.zoom}`
     if (sub_opts.bbox)
       url += `&bbox=${sub_opts.bbox.join(',')}`
+    if (sub_opts.minZoomAdm0 !== undefined)
+      url += `&min_zoom_adm0=${sub_opts.minZoomAdm0}`
     if (sub_opts.minZoomAdm1 !== undefined)
       url += `&min_zoom_adm1=${sub_opts.minZoomAdm1}`
     if (sub_opts.minZoomAdm2 !== undefined)
@@ -220,6 +217,7 @@ export let useHistoricalBorders = function (
     dataset: string
     day: number
     is_playing: boolean
+    minZoomAdm0?: number
     minZoomAdm1?: number
     minZoomAdm2?: number
     minZoomAdm3?: number
@@ -287,6 +285,7 @@ export let useHistoricalBorders = function (
       Math.min(90, Math.ceil(options.bbox[3]) + 1),
     ]
     : undefined
+  let min_z0 = options.unifiedTiers ? (options.unifiedTiers.adm0Visible === false ? 999 : options.unifiedTiers.adm0MinZoom) : undefined
   let min_z1 = options.unifiedTiers ? (options.unifiedTiers.adm1Visible === false ? 999 : options.unifiedTiers.adm1MinZoom) : undefined
   let min_z2 = options.unifiedTiers ? (options.unifiedTiers.adm2Visible === false ? 999 : options.unifiedTiers.adm2MinZoom) : undefined
   let min_z3 = options.unifiedTiers ? (options.unifiedTiers.adm3Visible === false ? 999 : options.unifiedTiers.adm3MinZoom) : undefined
@@ -297,7 +296,7 @@ export let useHistoricalBorders = function (
   effective_day = is_subadmin ? date_obj.day : ((effective_year < 1886) ? 1 : date_obj.day)
 
   cache_key = is_subadmin
-    ? `${dataset}:${effective_year}-${effective_month}-${effective_day}:z${quant_zoom ?? 'none'}:${quant_bbox ? quant_bbox.join(',') : ''}:${min_z1 ?? ''}_${min_z2 ?? ''}_${min_z3 ?? ''}`
+    ? `${dataset}:${effective_year}-${effective_month}-${effective_day}:z${quant_zoom ?? 'none'}:${quant_bbox ? quant_bbox.join(',') : ''}:${min_z0 ?? ''}_${min_z1 ?? ''}_${min_z2 ?? ''}_${min_z3 ?? ''}`
     : `${dataset}:${effective_year}-${effective_month}-${effective_day}`
 
   pump_queue = useCallback(function () {
@@ -365,6 +364,7 @@ export let useHistoricalBorders = function (
       controller.signal,
       {
         bbox: current_target.bbox,
+        minZoomAdm0: current_target.minZoomAdm0,
         minZoomAdm1: current_target.minZoomAdm1,
         minZoomAdm2: current_target.minZoomAdm2,
         minZoomAdm3: current_target.minZoomAdm3,
@@ -435,6 +435,7 @@ export let useHistoricalBorders = function (
       dataset,
       day: effective_day,
       is_playing,
+      minZoomAdm0: min_z0,
       minZoomAdm1: min_z1,
       minZoomAdm2: min_z2,
       minZoomAdm3: min_z3,

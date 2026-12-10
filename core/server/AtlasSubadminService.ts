@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import zlib from 'zlib'
+import { isSubadminBorderDatasetId } from '../framework/geopng/types.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import type { HistoricalBorderFeature, HistoricalBorderKeyframe, HistoricalBordersResponse } from './AtlasBordersService.ts'
@@ -14,6 +15,7 @@ export interface SubadminQueryOptions {
   bbox?: [number, number, number, number]
   dataset: string
   day?: number
+  minZoomAdm0?: number
   minZoomAdm1?: number
   minZoomAdm2?: number
   minZoomAdm3?: number
@@ -22,20 +24,14 @@ export interface SubadminQueryOptions {
 }
 
 /**
- * Checks whether a dataset identifier belongs to ADM1, ADM2, ADM3, or Unified Subadmin layers.
+ * Checks whether a dataset identifier belongs to ADM1, ADM2, ADM3, or Unified ADM0-ADM3 Subadmin layers.
  *
  * @param {string} [arg0_dataset]
  *
  * @returns {boolean}
  */
 export function isSubadminDatasetId (arg0_dataset?: string): boolean {
-  let d = String(arg0_dataset || '').toLowerCase()
-  return (
-    d === 'adm1_borders' ||
-    d === 'adm2_borders' ||
-    d === 'adm3_borders' ||
-    d === 'adm_unified_borders'
-  )
+  return isSubadminBorderDatasetId(arg0_dataset)
 }
 
 /**
@@ -294,19 +290,21 @@ function querySubadminLevel (
 }
 
 /**
- * Main entrypoint for querying subadmin & Unified ADM1-ADM3 borders from compiled spatial-temporal cache.
- * Never resolves Stadestér capitals.
+ * Main entrypoint for querying subadmin & Unified ADM0-ADM3 borders from compiled spatial-temporal cache
+ * (merging de facto ADM0 polities in Unified mode).
  *
  * @param {number} arg0_year
  * @param {SubadminQueryOptions} arg1_options
  * @param {(arg0_sid: number) => any} [arg2_get_state_by_id]
+ * @param {() => HistoricalBorderFeature[]} [arg3_get_adm0_features]
  *
  * @returns {HistoricalBordersResponse}
  */
 export function getSubadminBordersAtYear (
   arg0_year: number,
   arg1_options: SubadminQueryOptions,
-  arg2_get_state_by_id?: (arg0_sid: number) => any
+  arg2_get_state_by_id?: (arg0_sid: number) => any,
+  arg3_get_adm0_features?: () => HistoricalBorderFeature[]
 ): HistoricalBordersResponse {
   let opts = arg1_options
   let zoom = opts.zoom ?? 2
@@ -326,11 +324,31 @@ export function getSubadminBordersAtYear (
     features = querySubadminLevel('adm2', ts, opts.bbox, zoom, arg2_get_state_by_id)
   } else if (ds === 'adm3_borders') {
     features = querySubadminLevel('adm3', ts, opts.bbox, zoom, arg2_get_state_by_id)
-  } else if (ds === 'adm_unified_borders') {
+  } else if (ds === 'adm_unified_borders' || ds === 'subadmin_borders') {
+    let min_z0 = opts.minZoomAdm0 ?? 0
     let min_z1 = opts.minZoomAdm1 ?? 0
     let min_z2 = opts.minZoomAdm2 ?? 3.5
     let min_z3 = opts.minZoomAdm3 ?? 6.0
 
+    if (zoom >= min_z0 && arg3_get_adm0_features) {
+      let adm0_all = arg3_get_adm0_features()
+      let bb = opts.bbox
+      for (let i = 0; i < adm0_all.length; i++) {
+        let feat = adm0_all[i]
+        if (bb && Array.isArray(feat.bbox) && feat.bbox.length >= 4) {
+          if (feat.bbox[2] < bb[0] || feat.bbox[0] > bb[2] || feat.bbox[3] < bb[1] || feat.bbox[1] > bb[3])
+            continue
+        }
+        features.push({
+          ...feat,
+          properties: {
+            ...feat.properties,
+            adm_level: 0,
+            is_subadmin: false,
+          },
+        })
+      }
+    }
     if (zoom >= min_z1)
       features.push(...querySubadminLevel('adm1', ts, opts.bbox, zoom, arg2_get_state_by_id))
     if (zoom >= min_z2)

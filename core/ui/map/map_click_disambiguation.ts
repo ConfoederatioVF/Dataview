@@ -76,6 +76,7 @@ export interface CollectMapClickCandidatesOptions {
   stadester_points?: any[]
   t: any
   unified_tiers?: {
+    adm0Visible?: boolean
     adm1Visible?: boolean
     adm2Visible?: boolean
     adm3Visible?: boolean
@@ -187,7 +188,7 @@ function resolveBorderCandidateMeta (
       typeTag: 'custom',
     }
   }
-  let adm_lvl = Number(props.adm_level)
+  let adm_lvl = props.adm_level !== undefined ? Number(props.adm_level) : NaN
   if (adm_lvl === 3 || /^adm3_/.test(String(arg0_feat?.id || ''))) {
     return { categoryLabel: 'ADM3', icon: 'flag', sortOrder: 3, typeTag: 'adm' }
   }
@@ -196,6 +197,14 @@ function resolveBorderCandidateMeta (
   }
   if (adm_lvl === 1 || /^adm1_/.test(String(arg0_feat?.id || ''))) {
     return { categoryLabel: 'ADM1', icon: 'flag', sortOrder: 1, typeTag: 'adm' }
+  }
+  if (adm_lvl === 0) {
+    return {
+      categoryLabel: arg3_t?.mapPanels?.disambiguation?.polity || 'Polity',
+      icon: 'flag',
+      sortOrder: 0,
+      typeTag: 'border',
+    }
   }
   let is_hist_entity = Boolean(
     (arg1_is_hist && !arg2_is_subadmin) ||
@@ -437,7 +446,9 @@ export function collectMapClickCandidates (
         for (let i = 0; i < opts.historical_borders_features.length; i++) {
           let feat = opts.historical_borders_features[i]
           if (is_unified && tiers) {
-            let lvl = Number(feat?.properties?.adm_level) || 1
+            let raw_lvl = feat?.properties?.adm_level
+            let lvl = raw_lvl !== undefined ? Number(raw_lvl) : (feat?.properties?.is_subadmin ? 1 : 0)
+            if (lvl === 0 && tiers.adm0Visible === false) continue
             if (lvl === 3 && tiers.adm3Visible === false) continue
             if (lvl === 2 && tiers.adm2Visible === false) continue
             if (lvl === 1 && tiers.adm1Visible === false) continue

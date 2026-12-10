@@ -63,6 +63,7 @@ export interface UseMapViewerSamplingOptions {
   stadester_points?: any[]
   t?: any
   unified_tiers?: {
+    adm0Visible?: boolean
     adm1Visible?: boolean
     adm2Visible?: boolean
     adm3Visible?: boolean

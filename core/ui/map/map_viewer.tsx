@@ -8,7 +8,7 @@ import {
   generateEqualEarthGraticule,
   transformGeometryToEqualEarth,
 } from '@framework/geopng/equal_earth.ts'
-import type { CityPoint } from '@framework/geopng/types.ts'
+import { type CityPoint, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
 import { MAP_CONFIG } from '@common'
 import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
 import { ClickInfoPanel } from './click_info_panel'
@@ -213,12 +213,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     map_modes.find((arg0_m) => arg0_m.id === 'historical_borders')?.active
   )
   let is_subadmin_borders_active = Boolean(
-    is_historical_borders_active && (
-      border_dataset === 'adm1_borders' ||
-      border_dataset === 'adm2_borders' ||
-      border_dataset === 'adm3_borders' ||
-      border_dataset === 'adm_unified_borders'
-    )
+    is_historical_borders_active && isSubadminBorderDatasetId(border_dataset)
   )
 
   let current_zoom = Number((effective_view_state as any)?.zoom ?? (proj_view_states[projection] as any)?.zoom ?? 1.5)
@@ -641,7 +636,27 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     })
   }, [custom_vector_features, custom_vector_visible])
 
-  let active_borders_for_stadester = (is_historical_borders_active && !is_subadmin_borders_active) ? historical_borders_result.bordersData : null
+  let sovereign_borders_data = useMemo(() => {
+    if (!is_historical_borders_active || !historical_borders_result.bordersData)
+      return null
+    if (!is_subadmin_borders_active)
+      return historical_borders_result.bordersData
+    if (border_dataset === 'adm_unified_borders' && (historical_borders_config?.unifiedTiers?.adm0Visible ?? true)) {
+      let adm0_features = historical_borders_result.bordersData.features.filter(
+        (arg0_f) => Number(arg0_f.properties?.adm_level) === 0 || (!arg0_f.properties?.is_subadmin && arg0_f.properties?.adm_level === undefined)
+      )
+      if (adm0_features.length > 0) {
+        return {
+          ...historical_borders_result.bordersData,
+          count: adm0_features.length,
+          features: adm0_features,
+        }
+      }
+    }
+    return null
+  }, [is_historical_borders_active, is_subadmin_borders_active, border_dataset, historical_borders_config?.unifiedTiers?.adm0Visible, historical_borders_result.bordersData])
+
+  let active_borders_for_stadester = sovereign_borders_data
   let hovered_city_region = (stadester_config?.colorMode === 'region' || stadester_config?.colorMode === 'continent')
     ? (hovered_city?.region ? hovered_city.region.toLowerCase().trim() : null)
     : null
@@ -1036,7 +1051,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           activeRsnaBucket={effective_rsna_cfg.bucket}
           activeRsnaIndicator={effective_rsna_cfg.indicator}
           activeRsnaSource={effective_rsna_cfg.source}
-          bordersData={historical_borders_result.bordersData}
+          bordersData={sovereign_borders_data || historical_borders_result.bordersData}
           cities={stadester_cities}
           countryStats={country_stats}
           currentYear={timeline_year || 1950}
@@ -1045,7 +1060,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           fetchFullCityRecord={fetch_full_city_record}
           historicalBordersConfig={historical_borders_config}
           isCalculatingStats={is_calculating_stats}
-          isSubadminBordersActive={is_subadmin_borders_active}
+          isSubadminBordersActive={is_subadmin_borders_active && !sovereign_borders_data}
           onCenterCoordinates={center_on_coordinates}
           onChangeYear={props.onChangeYear}
           onClearPolygon={handle_clear_polygon}
@@ -1203,7 +1218,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           activeVariableSelectors={props.activeVariableSelectors}
           allCountries={effective_country_features.length > 0 ? effective_country_features : country_features}
           analyticsOpen={props.analyticsOpen}
-          bordersData={historical_borders_result.bordersData}
+          bordersData={sovereign_borders_data || historical_borders_result.bordersData}
           bottomClearance={effective_mapmodes_bottom}
           legendPosition={legend_position}
           circleOverlayConfig={circle_overlay_config}
@@ -1216,7 +1231,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           setHistoricalBordersConfig={set_historical_borders_config}
           isCalculatingStats={is_calculating_stats}
           isLoadingLayers={props.isLoadingLayers}
-          isSubadminBordersActive={is_subadmin_borders_active}
+          isSubadminBordersActive={is_subadmin_borders_active && !sovereign_borders_data}
           landSurfaceMode={props.landSurfaceMode}
           layers={props.dataLayers}
           mapModes={map_modes}

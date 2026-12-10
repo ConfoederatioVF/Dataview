@@ -344,9 +344,10 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let handle_toggle_keyframes: () => void
   let is_acapital = false
   let is_drawn_feature = Boolean(feature?.properties?.is_drawn)
+  let adm_level_num = feature?.properties?.adm_level !== undefined ? Number(feature.properties.adm_level) : NaN
   let is_subadmin = Boolean(
     feature?.properties?.is_subadmin ||
-    feature?.properties?.adm_level !== undefined ||
+    (Number.isFinite(adm_level_num) && adm_level_num >= 1) ||
     /^adm[123]_/.test(String(feature?.id || ''))
   )
   let resolved_sources: string[] = Array.isArray(feature?.properties?.resolved_sources)

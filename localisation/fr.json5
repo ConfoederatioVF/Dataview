@@ -738,6 +738,8 @@
     wid: 'WID',
   },
   subadmin: {
+    adm0: 'ADM0 (États de facto)',
+    adm0Short: 'ADM0 (De facto)',
     adm1: 'ADM1 (Provinces / États)',
     adm2: 'ADM2 (Districts / Comtés)',
     adm3: 'ADM3 (Communes / Paroisses)',
@@ -746,10 +748,13 @@
     dotted: 'Pointillés',
     endonym: 'Endonyme',
     layerVisibility: 'Visibilité des niveaux et seuils de zoom',
+    mode: 'Niveau sous-administratif',
     parentState: 'État souverain',
+    selectMode: 'Sélectionner un niveau...',
     solid: 'Continu',
     sources: 'Sources',
-    unifiedView: 'Vue unifiée (ADM1–ADM3)',
+    unifiedOption: 'Unifié (ADM0-ADM3)',
+    unifiedView: 'Vue unifiée (ADM0-ADM3)',
     zoomThreshold: 'Zoom min : £1£',
   },
 }

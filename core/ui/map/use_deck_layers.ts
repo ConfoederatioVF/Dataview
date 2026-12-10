@@ -227,18 +227,24 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     ? (options.stadesterPoints || EMPTY_STADESTER_ARRAY)
     : stadester_points_data
 
-  let is_subadmin_dataset = Boolean(
-    options.historicalBordersConfig?.dataset === 'adm1_borders' ||
-    options.historicalBordersConfig?.dataset === 'adm2_borders' ||
-    options.historicalBordersConfig?.dataset === 'adm3_borders' ||
-    options.historicalBordersConfig?.dataset === 'adm_unified_borders'
+  let border_ds = options.historicalBordersConfig?.dataset
+  let is_pure_subadmin_dataset = Boolean(
+    border_ds === 'adm1_borders' ||
+    border_ds === 'adm2_borders' ||
+    border_ds === 'adm3_borders'
   )
 
   let border_lookup = useMemo((): BorderLookup => {
-    if (is_reconciled_in_worker || is_subadmin_dataset)
+    if (is_reconciled_in_worker || is_pure_subadmin_dataset)
       return EMPTY_BORDER_LOOKUP
+    if (border_ds === 'adm_unified_borders') {
+      let adm0_feats = (options.historicalBordersData?.features || []).filter(
+        (arg0_f: any) => Number(arg0_f.properties?.adm_level) === 0 || (!arg0_f.properties?.is_subadmin && arg0_f.properties?.adm_level === undefined)
+      )
+      return buildBorderLookup(adm0_feats)
+    }
     return buildBorderLookup(options.historicalBordersData?.features)
-  }, [is_reconciled_in_worker, is_subadmin_dataset, options.historicalBordersData])
+  }, [is_reconciled_in_worker, is_pure_subadmin_dataset, border_ds, options.historicalBordersData])
 
   let capital_source_points = (stadester_cities && stadester_cities.length > 0) ? stadester_cities : effective_points
 

@@ -145,8 +145,21 @@ export function createHistoricalBordersDeckLayer (
     arg0_id: string,
     arg1_data: any[],
     arg2_width: number,
-    arg3_dash?: [number, number] | null
+    arg3_dash?: [number, number] | null,
+    arg4_tier_opts?: {
+      fillEnabled?: boolean
+      lineAlpha?: number
+      pickable?: boolean
+      strokeEnabled?: boolean
+    }
   ): GeoJsonLayer {
+    let tier_opts = arg4_tier_opts || {}
+    let tier_fill = tier_opts.fillEnabled !== undefined ? tier_opts.fillEnabled : (fill_alpha > 0)
+    let tier_line_rgba: [number, number, number, number] = tier_opts.lineAlpha !== undefined
+      ? [base_rgba[0], base_rgba[1], base_rgba[2], tier_opts.lineAlpha]
+      : base_rgba
+    let tier_pickable = tier_opts.pickable !== undefined ? (tier_opts.pickable && !is_drawing) : !is_drawing
+    let tier_stroked = tier_opts.strokeEnabled !== undefined ? (tier_opts.strokeEnabled && arg2_width > 0) : (arg2_width > 0)
     let extensions: any[] = []
     if (projection === 'Globe')
       extensions.push(new GlobeAntipodeCullExtension({ cullThreshold: -0.005 }))
@@ -157,15 +170,15 @@ export function createHistoricalBordersDeckLayer (
       id: arg0_id,
       data: arg1_data,
       coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-      pickable: !is_drawing,
-      autoHighlight: !is_drawing,
+      pickable: tier_pickable,
+      autoHighlight: tier_pickable,
       highlightColor: [255, 255, 255, 50],
-      stroked: arg2_width > 0,
-      filled: fill_alpha > 0,
+      stroked: tier_stroked,
+      filled: tier_fill,
       lineWidthUnits: 'pixels',
-      lineWidthMinPixels: Math.min(0.75, arg2_width),
+      lineWidthMinPixels: tier_stroked ? Math.min(0.75, arg2_width) : 0,
       getLineWidth: arg2_width,
-      getLineColor: base_rgba,
+      getLineColor: tier_line_rgba,
       getFillColor: (arg0_d: any) => {
         let polity_color = arg0_d.properties?.polygonFill || arg0_d.properties?.fillColor || arg0_d.properties?.fill_color || arg0_d.properties?.symbol?.polygonFill || arg0_d.properties?.symbol?.fillColor || arg0_d.properties?.color
         if (polity_color && fill_alpha > 0)
@@ -174,7 +187,7 @@ export function createHistoricalBordersDeckLayer (
       },
       updateTriggers: {
         getFillColor: [stroke_color, fill_opacity, clean_tag],
-        getLineColor: [stroke_color, clean_tag],
+        getLineColor: [stroke_color, tier_opts.lineAlpha ?? 200, clean_tag],
         getLineWidth: [arg2_width],
       },
       onClick: (arg0_info: any) => {
@@ -218,19 +231,59 @@ export function createHistoricalBordersDeckLayer (
     return new GeoJsonLayer(layer_props)
   }
 
-  //1. Base historical borders layer (Unified stacked ADM3 -> ADM2 -> ADM1 or single styled tier)
+  //1. Base historical borders layer (Unified stacked ADM0 fill -> ADM3 -> ADM2 -> ADM1 -> ADM0 stroke, or single styled tier)
   if (config?.dataset === 'adm_unified_borders') {
-    let tiers = config.unifiedTiers || DEFAULT_UNIFIED_TIERS
-    let adm3_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 3)
+    let tiers = {
+      ...DEFAULT_UNIFIED_TIERS,
+      ...(config.unifiedTiers || {}),
+    }
+    let adm0_data = layer_data.filter((arg0_f: any) => (
+      Number(arg0_f.properties?.adm_level) === 0 ||
+      (arg0_f.properties?.adm_level === undefined && !arg0_f.properties?.is_subadmin)
+    ))
+    let adm1_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 1)
     let adm2_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 2)
-    let adm1_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 1 || !arg0_f.properties?.adm_level)
+    let adm3_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 3)
+    let show_adm0 = Boolean((tiers.adm0Visible ?? true) && adm0_data.length > 0)
+    let sub_fill_enabled = !show_adm0 && fill_alpha > 0
+    let w_adm0 = stroke_width > 0 ? Math.max(stroke_width*1.5, 1.35) : 0
+    let w_adm1 = stroke_width
+    let w_adm2 = stroke_width > 0 ? Math.max(0.6, stroke_width*0.75) : 0
+    let w_adm3 = stroke_width > 0 ? Math.max(0.45, stroke_width*0.55) : 0
 
-    if ((tiers.adm3Visible ?? true) && adm3_data.length > 0)
-      layers_array.push(buildTierLayer(`${layer_id}-adm3`, adm3_data, 0.75, [2, 3]))
-    if ((tiers.adm2Visible ?? true) && adm2_data.length > 0)
-      layers_array.push(buildTierLayer(`${layer_id}-adm2`, adm2_data, 1.0, [6, 4]))
-    if ((tiers.adm1Visible ?? true) && adm1_data.length > 0)
-      layers_array.push(buildTierLayer(`${layer_id}-adm1`, adm1_data, 1.5, null))
+    if (show_adm0) {
+      layers_array.push(buildTierLayer(`${layer_id}-adm0-fill`, adm0_data, 0, null, {
+        fillEnabled: true,
+        pickable: true,
+        strokeEnabled: false,
+      }))
+    }
+    if ((tiers.adm3Visible ?? true) && adm3_data.length > 0) {
+      layers_array.push(buildTierLayer(`${layer_id}-adm3`, adm3_data, w_adm3, [2, 3], {
+        fillEnabled: sub_fill_enabled,
+        lineAlpha: 165,
+      }))
+    }
+    if ((tiers.adm2Visible ?? true) && adm2_data.length > 0) {
+      layers_array.push(buildTierLayer(`${layer_id}-adm2`, adm2_data, w_adm2, [6, 4], {
+        fillEnabled: sub_fill_enabled,
+        lineAlpha: 185,
+      }))
+    }
+    if ((tiers.adm1Visible ?? true) && adm1_data.length > 0) {
+      layers_array.push(buildTierLayer(`${layer_id}-adm1`, adm1_data, w_adm1, null, {
+        fillEnabled: sub_fill_enabled,
+        lineAlpha: 215,
+      }))
+    }
+    if (show_adm0 && w_adm0 > 0) {
+      layers_array.push(buildTierLayer(`${layer_id}-adm0-stroke`, adm0_data, w_adm0, null, {
+        fillEnabled: false,
+        lineAlpha: 255,
+        pickable: false,
+        strokeEnabled: true,
+      }))
+    }
   } else {
     let single_dash: [number, number] | null = (config?.dataset === 'adm2_borders')
       ? [6, 4]

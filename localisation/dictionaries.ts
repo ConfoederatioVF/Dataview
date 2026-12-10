@@ -737,6 +737,8 @@ export interface LocalisationConfig {
     wid: string
   }
   subadmin?: {
+    adm0?: string
+    adm0Short?: string
     adm1: string
     adm2: string
     adm3: string
@@ -745,9 +747,12 @@ export interface LocalisationConfig {
     dotted: string
     endonym: string
     layerVisibility: string
+    mode?: string
     parentState: string
+    selectMode?: string
     solid: string
     sources: string
+    unifiedOption?: string
     unifiedView: string
     zoomThreshold: string
   }

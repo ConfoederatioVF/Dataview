@@ -739,6 +739,8 @@
     wid: 'WID',
   },
   subadmin: {
+    adm0: 'ADM0 (De Facto States)',
+    adm0Short: 'ADM0 (De Facto)',
     adm1: 'ADM1 (Provinces / States)',
     adm2: 'ADM2 (Districts / Counties)',
     adm3: 'ADM3 (Communes / Parishes)',
@@ -747,10 +749,13 @@
     dotted: 'Dotted',
     endonym: 'Endonym',
     layerVisibility: 'Tier Visibility & Zoom Gates',
+    mode: 'Subadmin Level',
     parentState: 'Parent State',
+    selectMode: 'Select subadmin level...',
     solid: 'Solid',
     sources: 'Sources',
-    unifiedView: 'Unified View (ADM1–ADM3)',
+    unifiedOption: 'Unified (ADM0-ADM3)',
+    unifiedView: 'Unified View (ADM0-ADM3)',
     zoomThreshold: 'Min Zoom: £1£',
   },
 }

@@ -738,6 +738,8 @@
     wid: 'WID',
   },
   subadmin: {
+    adm0: 'ADM0 (De-facto-Staaten)',
+    adm0Short: 'ADM0 (De facto)',
     adm1: 'ADM1 (Provinzen / Staaten)',
     adm2: 'ADM2 (Bezirke / Kreise)',
     adm3: 'ADM3 (Gemeinden / Kirchspiele)',
@@ -746,10 +748,13 @@
     dotted: 'Gepunktet',
     endonym: 'Endonym',
     layerVisibility: 'Ebenen-Sichtbarkeit & Zoom-Schwellen',
+    mode: 'Subadmin-Ebene',
     parentState: 'Übergeordneter Staat',
+    selectMode: 'Subadmin-Ebene wählen...',
     solid: 'Durchgezogen',
     sources: 'Quellen',
-    unifiedView: 'Vereinheitlichte Ansicht (ADM1–ADM3)',
+    unifiedOption: 'Vereinheitlicht (ADM0-ADM3)',
+    unifiedView: 'Vereinheitlichte Ansicht (ADM0-ADM3)',
     zoomThreshold: 'Min. Zoom: £1£',
   },
 }

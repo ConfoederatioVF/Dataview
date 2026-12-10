@@ -5,139 +5,6 @@
   cache_dir: "${l_atlas}/cache",
   detailed_dir: "${l_atlas}/detailed",
 
-  "adm1_borders": {
-    name: "Subadmin (ADM1)",
-    adm_level: 1,
-    is_subadmin: true,
-    hide_description: true,
-    line_style: "solid",
-    property_fields: {
-      endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
-      adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
-      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
-    },
-    display_options: {
-      stroke_colour: "#ffffff",
-      stroke_width: 1.5,
-      stroke_width_range: [0, 5.0],
-      fill_opacity: 0.15,
-      fill_opacity_range: [0.0, 1.0],
-    },
-    description: [
-      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
-    ],
-    filepaths: [
-      {
-        path: "${atlas_adm1}",
-        type: "vector.naissance",
-        domain: [-3500, 2026],
-      }
-    ]
-  },
-
-  "adm2_borders": {
-    name: "Subadmin (ADM2)",
-    adm_level: 2,
-    is_subadmin: true,
-    hide_description: true,
-    line_style: "dashed",
-    dash_array: [6, 4],
-    property_fields: {
-      endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
-      adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
-      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
-    },
-    display_options: {
-      stroke_colour: "#f8fafc",
-      stroke_width: 1.0,
-      stroke_width_range: [0, 5.0],
-      fill_opacity: 0.1,
-      fill_opacity_range: [0.0, 1.0],
-    },
-    description: [
-      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
-    ],
-    filepaths: [
-      {
-        path: "${atlas_adm2}",
-        type: "vector.naissance",
-        domain: [-3500, 2026],
-      }
-    ]
-  },
-
-  "adm3_borders": {
-    name: "Subadmin (ADM3)",
-    adm_level: 3,
-    is_subadmin: true,
-    requires_spatial_join: true,
-    hide_description: true,
-    line_style: "dotted",
-    dash_array: [2, 3],
-    property_fields: {
-      endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
-      adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
-      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
-    },
-    display_options: {
-      stroke_colour: "#e2e8f0",
-      stroke_width: 0.75,
-      stroke_width_range: [0, 4.0],
-      fill_opacity: 0.08,
-      fill_opacity_range: [0.0, 1.0],
-    },
-    description: [
-      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
-    ],
-    filepaths: [
-      { path: "${atlas_adm3_dir}/atlas_adm3_austral.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_castle.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_centaur.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_handbook.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_indus.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_jade.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_jaguar.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_magnetic.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_mandala.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_nicethi.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_polaris.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_preta.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_quipu.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-      { path: "${atlas_adm3_dir}/atlas_adm3_saray.naissance", type: "vector.naissance", domain: [-3500, 2026] },
-    ]
-  },
-
-  "adm_unified_borders": {
-    name: "Subadmin (Unified ADM1–ADM3)",
-    type: "vector.naissance.unified",
-    is_subadmin: true,
-    hide_description: true,
-    composite_datasets: ["adm1_borders", "adm2_borders", "adm3_borders"],
-    default_unified_tiers: {
-      adm1: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.5 },
-      adm2: { visible: true, min_zoom: 3.5, line_style: "dashed", dash_array: [6, 4], stroke_width: 1.0 },
-      adm3: { visible: true, min_zoom: 6.0, line_style: "dotted", dash_array: [2, 3], stroke_width: 0.75 },
-    },
-    property_fields: {
-      endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
-      adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
-      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
-    },
-    display_options: {
-      stroke_colour: "#ffffff",
-      stroke_width: 1.5,
-      stroke_width_range: [0, 5.0],
-      fill_opacity: 0.1,
-      fill_opacity_range: [0.0, 1.0],
-    },
-    description: [
-      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
-    ],
-    filepaths: [
-      { path: "${atlas_adm1}", type: "vector.naissance.unified", domain: [-3500, 2026] }
-    ]
-  },
-
   "defacto_borders": {
     name: "Borders (de facto)",
     property_fields: {
@@ -213,6 +80,54 @@
         type: "vector.naissance",
         domain: [-3500, 2026],
       }
+    ]
+  },
+
+  "subadmin_borders": {
+    name: "Subadmin",
+    type: "vector.naissance.unified",
+    is_subadmin: true,
+    hide_description: true,
+    composite_datasets: ["defacto_borders", "adm1_borders", "adm2_borders", "adm3_borders"],
+    default_unified_tiers: {
+      adm0: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.5 },
+      adm1: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.0 },
+      adm2: { visible: true, min_zoom: 3.5, line_style: "dashed", dash_array: [6, 4], stroke_width: 0.75 },
+      adm3: { visible: true, min_zoom: 6.0, line_style: "dotted", dash_array: [2, 3], stroke_width: 0.55 },
+    },
+    property_fields: {
+      endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
+      adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
+      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
+    },
+    display_options: {
+      stroke_colour: "#ffffff",
+      stroke_width: 1.0,
+      stroke_width_range: [0, 5.0],
+      fill_opacity: 0.15,
+      fill_opacity_range: [0.0, 1.0],
+    },
+    description: [
+      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+    ],
+    filepaths: [
+      { path: "${l_atlas}/atlas_defacto.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm1}", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm2}", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_austral.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_castle.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_centaur.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_handbook.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_indus.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_jade.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_jaguar.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_magnetic.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_mandala.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_nicethi.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_polaris.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_preta.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_quipu.naissance", type: "vector.naissance", domain: [-3500, 2026] },
+      { path: "${atlas_adm3_dir}/atlas_adm3_saray.naissance", type: "vector.naissance", domain: [-3500, 2026] },
     ]
   }
 }

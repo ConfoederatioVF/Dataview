@@ -339,6 +339,7 @@ export class AtlasBordersService {
       bbox?: [number, number, number, number]
       dataset?: string
       day?: number
+      minZoomAdm0?: number
       minZoomAdm1?: number
       minZoomAdm2?: number
       minZoomAdm3?: number
@@ -354,21 +355,34 @@ export class AtlasBordersService {
     let target_day = options.day
     let target_month = options.month
 
-    //Delegate subadmin and unified ADM1-ADM3 datasets to spatial-temporal LOD cache
+    //Delegate subadmin and unified ADM0-ADM3 datasets to spatial-temporal LOD cache
     if (isSubadminDatasetId(dataset)) {
+      let adm0_provider = (dataset === 'adm_unified_borders')
+        ? () => {
+          let defacto_res = AtlasBordersService.getBordersAtYear(target_year, {
+            dataset: 'defacto_borders',
+            day: target_day,
+            month: target_month,
+          })
+          return defacto_res.features || []
+        }
+        : undefined
+
       return getSubadminBordersAtYear(
         target_year,
         {
           bbox,
           dataset,
           day: target_day,
+          minZoomAdm0: options.minZoomAdm0,
           minZoomAdm1: options.minZoomAdm1,
           minZoomAdm2: options.minZoomAdm2,
           minZoomAdm3: options.minZoomAdm3,
           month: target_month,
           zoom: options.zoom,
         },
-        AtlasBordersService.getStateById
+        AtlasBordersService.getStateById,
+        adm0_provider
       )
     }
 
@@ -781,6 +795,7 @@ export class AtlasBordersService {
       bbox?: [number, number, number, number]
       dataset?: string
       day?: number
+      minZoomAdm0?: number
       minZoomAdm1?: number
       minZoomAdm2?: number
       minZoomAdm3?: number
@@ -1054,6 +1069,9 @@ export class AtlasBordersService {
     //Convert from parameters
     let dataset = normaliseBorderDatasetId(arg0_dataset, 'dejure_borders')
     let year = arg1_year
+
+    if (dataset === 'adm_unified_borders')
+      return AtlasBordersService.ensureDatasetFreshness('defacto_borders', year)
 
     if (isSubadminDatasetId(dataset))
       return false

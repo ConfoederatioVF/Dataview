@@ -266,6 +266,10 @@ async function streamNaissanceEntities (
  */
 async function compileAtlasSubadmin (): Promise<void> {
   let t0 = Date.now()
+  let levels_arg = process.argv.find((arg0_a) => arg0_a.startsWith('--levels='))
+  let requested_levels = levels_arg
+    ? new Set(levels_arg.replace('--levels=', '').split(',').map((arg0_s) => arg0_s.trim().toLowerCase()).filter(Boolean))
+    : new Set(['adm1', 'adm2', 'adm3'])
   let defines = FilepathDefines.get()
   let atlas_dir = defines.root_folders.l_atlas
   let cache_root = path.join(atlas_dir, 'cache', 'subadmin')
@@ -301,13 +305,18 @@ async function compileAtlasSubadmin (): Promise<void> {
   }, null, 2))
   console.log(`[CompileAtlas] Merged ${Object.keys(merged_sources).length} subadmin source citations (${source_conflicts.length} conflicts).`)
 
-  //2. ADM3 Pass 1: Discover cross-macroregion spatial joins & seam overlaps
+  //2. ADM3 Pass 1: Discover cross-macroregion spatial joins & seam overlaps (only needed when compiling ADM3)
   let adm3_files = fs.readdirSync(atlas_dir).filter((arg0_f) => /^atlas_adm3_.+\.naissance$/.test(arg0_f)).sort()
   let seam_metas: CompactSeamMeta[] = []
   let by_norm_name = new Map<string, CompactSeamMeta[]>()
   let state_sets_by_id = new Map<string, Set<number>>()
   let adm3_id_count = 0
+  let join_target_by_id = new Map<string, { joined_id: string; is_primary: boolean }>()
+  let skip_duplicate_ids = new Set<string>()
+  let joined_groups_report: any[] = []
+  let dedup_report: any[] = []
 
+  if (requested_levels.has('adm3')) {
   for (let i = 0; i < adm3_files.length; i++) {
     let fn = adm3_files[i]
     let slug = fn.replace(/^atlas_adm3_/, '').replace(/\.naissance$/, '')
@@ -356,11 +365,6 @@ async function compileAtlasSubadmin (): Promise<void> {
       }
     })
   }
-
-  let join_target_by_id = new Map<string, { joined_id: string; is_primary: boolean }>()
-  let skip_duplicate_ids = new Set<string>()
-  let joined_groups_report: any[] = []
-  let dedup_report: any[] = []
 
   //Join Pass 1: Cross-macroregion units sharing norm_name + overlapping time + adjacent/overlapping seam bbox (preferring shared state_id across any keyframe)
   by_norm_name.forEach((arg0_group) => {
@@ -489,6 +493,7 @@ async function compileAtlasSubadmin (): Promise<void> {
     total_sources_resolved: Object.keys(merged_sources).length,
   }, null, 2))
   console.log(`[CompileAtlas] ADM3 Spatial Join: ${joined_groups_report.length} seam joins, ${dedup_report.length} overlap dedups across ${adm3_id_count} entities.`)
+  }
 
   //3. Compile per-level spatial-temporal 3-tier LOD tiles (adm1, adm2, adm3)
   let compileLevel = async function (
@@ -664,12 +669,16 @@ async function compileAtlasSubadmin (): Promise<void> {
     console.log(`[CompileAtlas] Level ${arg0_level}: compiled ${entity_count} entities into ${Object.keys(tile_buckets.lod0).length} tiles per LOD.`)
   }
 
-  await compileLevel('adm1', [{ file: defines.filepaths.atlas_adm1, prefix: 'adm1_' }])
-  await compileLevel('adm2', [{ file: defines.filepaths.atlas_adm2, prefix: 'adm2_' }])
-  await compileLevel('adm3', adm3_files.map((arg0_f) => ({
-    file: path.join(atlas_dir, arg0_f),
-    prefix: `adm3_${arg0_f.replace(/^atlas_adm3_/, '').replace(/\.naissance$/, '')}_`,
-  })))
+  if (requested_levels.has('adm1'))
+    await compileLevel('adm1', [{ file: defines.filepaths.atlas_adm1, prefix: 'adm1_' }])
+  if (requested_levels.has('adm2'))
+    await compileLevel('adm2', [{ file: defines.filepaths.atlas_adm2, prefix: 'adm2_' }])
+  if (requested_levels.has('adm3')) {
+    await compileLevel('adm3', adm3_files.map((arg0_f) => ({
+      file: path.join(atlas_dir, arg0_f),
+      prefix: `adm3_${arg0_f.replace(/^atlas_adm3_/, '').replace(/\.naissance$/, '')}_`,
+    })))
+  }
 
   fs.writeFileSync(path.join(cache_root, 'manifest.json'), JSON.stringify({
     compiled_at_gmt0: new Date().toISOString(),

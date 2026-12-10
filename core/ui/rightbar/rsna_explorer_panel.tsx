@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { RsnaConfig, formatRsnaNumber } from '@ui/map/use_rsna_layer'
+import { createDataviewEChartsTooltip, formatDataviewAxisSeriesTooltip } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { useLocalisation } from '@localisation'
 
@@ -95,10 +96,13 @@ export let RsnaExplorerPanel: React.FC<RsnaExplorerPanelProps> = function (arg0_
         textStyle: { color: '#cbd5e1', fontFamily: 'Karla, sans-serif', fontSize: 11 },
         top: 2,
       },
-      tooltip: {
+      tooltip: createDataviewEChartsTooltip({
+        formatter: (arg0_params: any) => formatDataviewAxisSeriesTooltip(arg0_params, {
+          formatTitle: (arg0_v: any) => String(Math.round(Number(arg0_v))),
+          formatValue: (arg0_v: any) => formatRsnaNumber(Number(arg0_v)),
+        }),
         trigger: 'axis',
-        valueFormatter: (arg0_v: number) => formatRsnaNumber(arg0_v),
-      },
+      }),
       xAxis: {
         axisLabel: { color: '#94a3b8', fontFamily: 'Fira Code, monospace', fontSize: 10 },
         type: 'value',

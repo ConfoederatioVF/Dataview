@@ -5,8 +5,10 @@ import { useLocalisation } from '@localisation'
 export interface DraggableInfoPopupProps {
   anchorPos?: { x: number; y: number } | null
   cascadeIndex?: number
+  centerOnScreen?: boolean
   children: React.ReactNode
   className?: string
+  defaultHeight?: number
   defaultWidth?: number
   embedded?: boolean
   embeddedClassName?: string
@@ -96,8 +98,10 @@ export let DraggableInfoPopup: React.FC<DraggableInfoPopupProps> = function (arg
   let props = arg0_props
   let anchor_pos = props.anchorPos
   let cascade_index = props.cascadeIndex ?? 0
+  let center_on_screen = Boolean(props.centerOnScreen)
   let children = props.children
   let class_name = props.className || ''
+  let default_height = props.defaultHeight
   let default_width = props.defaultWidth ?? 384
   let embedded = Boolean(props.embedded)
   let embedded_class = props.embeddedClassName || 'w-full text-foreground select-none font-sans'
@@ -143,10 +147,30 @@ export let DraggableInfoPopup: React.FC<DraggableInfoPopupProps> = function (arg
   let [is_interacting, set_is_interacting] = useState<boolean>(false)
   let [is_pulsing, set_is_pulsing] = useState<boolean>(false)
   let panel_ref = useRef<HTMLDivElement | null>(null)
-  let [pos, set_pos] = useState<{ x: number; y: number }>(() =>
-    computeInitialPopupPosition(anchor_pos, default_width, Math.min(max_height, 440), sidebar_width, cascade_index)
-  )
-  let [size, set_size] = useState<{ height?: number; width: number }>({ width: default_width })
+  let [pos, set_pos] = useState<{ x: number; y: number }>(() => {
+    let vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+    let vh = typeof window !== 'undefined' ? window.innerHeight : 800
+    let init_w = Math.min(default_width, Math.max(280, vw - 32))
+    let init_h = default_height !== undefined ? Math.min(default_height, Math.max(240, vh - 96)) : undefined
+
+    if (center_on_screen) {
+      let est_h = init_h !== undefined ? init_h : Math.min(max_height, Math.max(240, vh - 96))
+      return {
+        x: Math.max(16, Math.round((vw - init_w)/2)),
+        y: Math.max(48, Math.round((vh - est_h)/2)),
+      }
+    }
+
+    return computeInitialPopupPosition(anchor_pos, init_w, init_h ?? Math.min(max_height, 440), sidebar_width, cascade_index)
+  })
+  let [size, set_size] = useState<{ height?: number; width: number }>(() => {
+    let vw = typeof window !== 'undefined' ? window.innerWidth : 1280
+    let vh = typeof window !== 'undefined' ? window.innerHeight : 800
+    let init_w = Math.min(default_width, Math.max(280, vw - 32))
+    let init_h = default_height !== undefined ? Math.min(default_height, Math.max(240, vh - 96)) : undefined
+
+    return init_h !== undefined ? { height: init_h, width: init_w } : { width: init_w }
+  })
   let { t } = useLocalisation()
 
   let effective_z = props.zIndex !== undefined ? props.zIndex : internal_z
@@ -377,7 +401,7 @@ export let DraggableInfoPopup: React.FC<DraggableInfoPopupProps> = function (arg
           width: `${Math.round(size.width)}px`,
           zIndex: effective_z,
         }}
-        className={`flex flex-col bg-card/95 backdrop-blur-md border shadow-2xl text-foreground select-none font-sans pointer-events-auto max-w-[calc(100vw-32px)] transition-colors duration-150 ${
+        className={`flex flex-col bg-card/95 backdrop-blur-md border shadow-2xl text-foreground select-none font-sans pointer-events-auto max-w-[calc(100vw-32px)] max-h-[calc(100vh-64px)] transition-colors duration-150 ${
           is_pulsing ? 'border-[rgb(200,40,40)] shadow-[0_0_0_1px_rgba(200,40,40,0.45)]' : 'border-border'
         } ${class_name}`}
       >

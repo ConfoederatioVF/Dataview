@@ -270,7 +270,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
 
   let hollinger_vector = useHollingerVector({
     enabled: Boolean(props.activeLayerId === 'land_surface' && props.landSurfaceMode === 'vector'),
-    timelineYear: timeline_year || 1950,
+    timelineYear: timeline_year ?? 1950,
   })
 
   let drawing_system = useMapViewerDrawing({
@@ -935,7 +935,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     stadesterPoints: worker_result.points,
     stadesterReconciledInWorker: worker_result.reconciledInWorker,
     stadesterSelectedCityPoint: worker_result.selectedCityPoint,
-    timelineYear: timeline_year || 1950,
+    timelineYear: timeline_year ?? 1950,
   })
 
   if (props.activeLayerId && props.dataLayers) {
@@ -1083,7 +1083,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
         />
       )}
 
-      {/* rSNA Paginated Section/Table/Indicator Catalog Browser */}
+      {/* rSNA Draggable Section/Table/Indicator Catalog Window */}
       {ui_visible && is_rsna_active && (
         <RsnaCatalogBrowser
           catalog={rsna_result.catalog}
@@ -1093,6 +1093,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           onChangeSource={rsna_ui.handleChangeRsnaSource}
           onClose={() => rsna_ui.setCatalogBrowserOpen(false)}
           onSelectIndicator={rsna_ui.handleMapRsnaIndicator}
+          sidebarWidth={sidebar_width}
         />
       )}
 

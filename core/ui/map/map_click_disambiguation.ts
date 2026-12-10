@@ -188,6 +188,14 @@ function resolveBorderCandidateMeta (
       typeTag: 'custom',
     }
   }
+  if (props.is_iso3_mask) {
+    return {
+      categoryLabel: arg3_t?.mapPanels?.disambiguation?.mask || 'Mask',
+      icon: 'flag',
+      sortOrder: 0,
+      typeTag: 'mask',
+    }
+  }
   let adm_lvl = props.adm_level !== undefined ? Number(props.adm_level) : NaN
   if (adm_lvl === 3 || /^adm3_/.test(String(arg0_feat?.id || ''))) {
     return { categoryLabel: 'ADM3', icon: 'flag', sortOrder: 3, typeTag: 'adm' }
@@ -221,10 +229,10 @@ function resolveBorderCandidateMeta (
     }
   }
   return {
-    categoryLabel: arg3_t?.mapPanels?.disambiguation?.country || 'Country',
+    categoryLabel: arg3_t?.mapPanels?.disambiguation?.mask || 'Mask',
     icon: 'flag',
     sortOrder: 0,
-    typeTag: 'border',
+    typeTag: 'mask',
   }
 }
 

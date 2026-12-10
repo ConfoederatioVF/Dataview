@@ -455,13 +455,19 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     polity_description = JSON.stringify(raw_description)
   }
 
-  if (feature.id?.toString().startsWith('defacto')) {
+  let is_iso3_mask = Boolean((feature.properties as any)?.is_iso3_mask)
+
+  if (is_iso3_mask) {
+    source_label = t.mapPanels.disambiguation?.mask || 'Mask'
+  } else if (feature.id?.toString().startsWith('defacto')) {
     source_label = 'atlas_defacto.naissance'
   } else {
     source_label = 'atlas_dejure.naissance'
   }
 
-  if (start_year !== undefined && end_year !== undefined) {
+  if (is_iso3_mask) {
+    validity_str = String(feature.properties?.iso_a3 || feature.properties?.adm0_a3 || 'ISO3')
+  } else if (start_year !== undefined && end_year !== undefined) {
     validity_str = `${UfDate.formatYear(start_year)} – ${UfDate.formatYear(end_year)}`
   } else if (feature.properties?.date) {
     validity_str = feature.properties.date

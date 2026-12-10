@@ -312,36 +312,36 @@
     "lastModified": 1793569766352.4595
   },
   "1920": {
-    "agriculture": 51,
-    "informal_labour": 2.9,
-    "manufacturing": 17,
-    "services": 29.2,
-    "not_in_work": 0,
-    "lastModified": 1793569766164.286
+    "agriculture": 51.2,
+    "informal_labour": 3.8,
+    "manufacturing": 10.6,
+    "services": 34.4,
+    "not_in_work": 39.1,
+    "lastModified": 1796849491792.4238
   },
   "1930": {
-    "agriculture": 49.9,
-    "informal_labour": 3,
-    "manufacturing": 16.8,
-    "services": 30.2,
-    "not_in_work": 0,
-    "lastModified": 1793569766317.1736
+    "agriculture": 49.6,
+    "informal_labour": 4,
+    "manufacturing": 11.6,
+    "services": 34.8,
+    "not_in_work": 37.5,
+    "lastModified": 1796849484755.444
   },
   "1940": {
-    "agriculture": 47.2,
-    "informal_labour": 2.9,
-    "manufacturing": 18,
-    "services": 32,
-    "not_in_work": 0,
-    "lastModified": 1793569765548.3794
+    "agriculture": 47.8,
+    "informal_labour": 4,
+    "manufacturing": 11.9,
+    "services": 36.3,
+    "not_in_work": 37.8,
+    "lastModified": 1796849484119.5674
   },
   "1950": {
-    "agriculture": 46.4,
-    "informal_labour": 2.4,
-    "manufacturing": 18.7,
-    "services": 32.5,
-    "not_in_work": 0,
-    "lastModified": 1793569765032.1248
+    "agriculture": 46.5,
+    "informal_labour": 4.1,
+    "manufacturing": 13.3,
+    "services": 36.1,
+    "not_in_work": 35,
+    "lastModified": 1796849487868.3477
   },
   "1951": {
     "agriculture": 46.3,
@@ -520,20 +520,20 @@
     "lastModified": 1793570011754.4263
   },
   "1973": {
-    "agriculture": 35.7,
-    "informal_labour": 3.1,
-    "manufacturing": 25,
-    "services": 36.2,
-    "not_in_work": 0,
-    "lastModified": 1793570011754.4263
+    "agriculture": 36.4,
+    "informal_labour": 3.4,
+    "manufacturing": 17.5,
+    "services": 42.6,
+    "not_in_work": 39.6,
+    "lastModified": 1796849630617.856
   },
   "1974": {
-    "agriculture": 34.9,
-    "informal_labour": 3.1,
-    "manufacturing": 25.2,
-    "services": 36.7,
-    "not_in_work": 0,
-    "lastModified": 1793570011595.1045
+    "agriculture": 36.1,
+    "informal_labour": 3.5,
+    "manufacturing": 17.4,
+    "services": 42.9,
+    "not_in_work": 39.2,
+    "lastModified": 1796849632091.4412
   },
   "1975": {
     "agriculture": 34.1,
@@ -552,36 +552,36 @@
     "lastModified": 1793570017127.063
   },
   "1977": {
-    "agriculture": 34,
-    "informal_labour": 3.3,
-    "manufacturing": 25.5,
-    "services": 37.3,
-    "not_in_work": 0,
-    "lastModified": 1793570024928.299
+    "agriculture": 40.4,
+    "informal_labour": 5.3,
+    "manufacturing": 15.4,
+    "services": 38.9,
+    "not_in_work": 38.8,
+    "lastModified": 1796849637411.2585
   },
   "1978": {
-    "agriculture": 33.8,
-    "informal_labour": 3.4,
-    "manufacturing": 25.4,
-    "services": 37.4,
-    "not_in_work": 0,
-    "lastModified": 1793570095572.8936
+    "agriculture": 40.2,
+    "informal_labour": 5.4,
+    "manufacturing": 15.3,
+    "services": 39.1,
+    "not_in_work": 38.4,
+    "lastModified": 1796849642351.007
   },
   "1979": {
-    "agriculture": 33.3,
-    "informal_labour": 3.6,
-    "manufacturing": 25.4,
-    "services": 37.7,
-    "not_in_work": 0,
-    "lastModified": 1793570096062.9084
+    "agriculture": 39.9,
+    "informal_labour": 5.5,
+    "manufacturing": 15.2,
+    "services": 39.4,
+    "not_in_work": 37.9,
+    "lastModified": 1796849641727.0261
   },
   "1980": {
-    "agriculture": 33.3,
-    "informal_labour": 3.7,
-    "manufacturing": 25.4,
-    "services": 37.6,
-    "not_in_work": 0,
-    "lastModified": 1793570096298.5935
+    "agriculture": 40.5,
+    "informal_labour": 5.7,
+    "manufacturing": 14.5,
+    "services": 39.3,
+    "not_in_work": 33.6,
+    "lastModified": 1796849630968.187
   },
   "1981": {
     "agriculture": 32.9,
@@ -592,284 +592,284 @@
     "lastModified": 1793570097240.6858
   },
   "1982": {
-    "agriculture": 32.4,
-    "informal_labour": 3.7,
-    "manufacturing": 25.1,
-    "services": 38.8,
-    "not_in_work": 0,
-    "lastModified": 1793570097321.8535
+    "agriculture": 39.7,
+    "informal_labour": 5.8,
+    "manufacturing": 14.2,
+    "services": 40.3,
+    "not_in_work": 32.8,
+    "lastModified": 1796849649903.8457
   },
   "1983": {
-    "agriculture": 32.1,
-    "informal_labour": 3.8,
-    "manufacturing": 25,
-    "services": 39,
-    "not_in_work": 0,
-    "lastModified": 1793570099147.5857
+    "agriculture": 39.4,
+    "informal_labour": 5.8,
+    "manufacturing": 14.2,
+    "services": 40.7,
+    "not_in_work": 32.4,
+    "lastModified": 1796849639739.4631
   },
   "1984": {
-    "agriculture": 31.8,
-    "informal_labour": 3.7,
-    "manufacturing": 24.8,
-    "services": 39.7,
-    "not_in_work": 0,
-    "lastModified": 1793570100989.8535
+    "agriculture": 39.2,
+    "informal_labour": 5.6,
+    "manufacturing": 14.1,
+    "services": 41.1,
+    "not_in_work": 31.9,
+    "lastModified": 1796849652499.9348
   },
   "1985": {
-    "agriculture": 31.2,
-    "informal_labour": 3.5,
-    "manufacturing": 24.6,
-    "services": 40.8,
-    "not_in_work": 0,
-    "lastModified": 1793570108847.032
+    "agriculture": 38.8,
+    "informal_labour": 5.6,
+    "manufacturing": 14.1,
+    "services": 41.5,
+    "not_in_work": 31.4,
+    "lastModified": 1796849676378.66
   },
   "1986": {
-    "agriculture": 30.9,
-    "informal_labour": 3.4,
-    "manufacturing": 24.4,
-    "services": 41.2,
-    "not_in_work": 0,
-    "lastModified": 1793570175939.5442
+    "agriculture": 38.4,
+    "informal_labour": 5.6,
+    "manufacturing": 14,
+    "services": 42.1,
+    "not_in_work": 30.9,
+    "lastModified": 1796849690165.9182
   },
   "1987": {
-    "agriculture": 30.5,
-    "informal_labour": 3.5,
-    "manufacturing": 24.4,
-    "services": 41.6,
-    "not_in_work": 0,
-    "lastModified": 1793570176495.766
+    "agriculture": 38,
+    "informal_labour": 5.6,
+    "manufacturing": 13.9,
+    "services": 42.5,
+    "not_in_work": 30.3,
+    "lastModified": 1796849698221.282
   },
   "1988": {
-    "agriculture": 30.2,
-    "informal_labour": 3.6,
-    "manufacturing": 24.2,
-    "services": 42,
-    "not_in_work": 0,
-    "lastModified": 1793570177418.495
+    "agriculture": 37.4,
+    "informal_labour": 5.7,
+    "manufacturing": 13.9,
+    "services": 43.1,
+    "not_in_work": 29.7,
+    "lastModified": 1796849719223.2007
   },
   "1989": {
-    "agriculture": 29.8,
-    "informal_labour": 3.6,
-    "manufacturing": 24,
-    "services": 42.6,
-    "not_in_work": 0,
-    "lastModified": 1793570178036.7173
+    "agriculture": 37.5,
+    "informal_labour": 5.7,
+    "manufacturing": 13.7,
+    "services": 43.1,
+    "not_in_work": 29.4,
+    "lastModified": 1796849697788.4722
   },
   "1990": {
-    "agriculture": 29.6,
-    "informal_labour": 3.6,
-    "manufacturing": 23.9,
-    "services": 42.9,
-    "not_in_work": 0,
-    "lastModified": 1793570180199.8142
+    "agriculture": 38,
+    "informal_labour": 5.6,
+    "manufacturing": 13.8,
+    "services": 42.6,
+    "not_in_work": 29.5,
+    "lastModified": 1796849692823.0952
   },
   "1991": {
-    "agriculture": 26,
-    "informal_labour": 3.5,
-    "manufacturing": 25.9,
-    "services": 44.6,
-    "not_in_work": 0,
-    "lastModified": 1793570180748.4604
+    "agriculture": 37.5,
+    "informal_labour": 5.5,
+    "manufacturing": 12.6,
+    "services": 44.4,
+    "not_in_work": 29.5,
+    "lastModified": 1796849693250.2737
   },
   "1992": {
-    "agriculture": 25.8,
-    "informal_labour": 3.5,
-    "manufacturing": 25.8,
-    "services": 44.9,
-    "not_in_work": 0,
-    "lastModified": 1793570182310.453
+    "agriculture": 37.7,
+    "informal_labour": 5.4,
+    "manufacturing": 12.4,
+    "services": 44.6,
+    "not_in_work": 30.2,
+    "lastModified": 1796849717533.4802
   },
   "1993": {
-    "agriculture": 25.3,
-    "informal_labour": 3.5,
-    "manufacturing": 25.3,
-    "services": 45.9,
-    "not_in_work": 0,
-    "lastModified": 1793570188753.1765
+    "agriculture": 37.3,
+    "informal_labour": 5.5,
+    "manufacturing": 12,
+    "services": 45.3,
+    "not_in_work": 30.5,
+    "lastModified": 1796849705728.7466
   },
   "1994": {
-    "agriculture": 20.3,
-    "informal_labour": 3.3,
-    "manufacturing": 23.9,
-    "services": 52.4,
-    "not_in_work": 0,
-    "lastModified": 1793570257893.3547
+    "agriculture": 30,
+    "informal_labour": 5.4,
+    "manufacturing": 13.9,
+    "services": 50.7,
+    "not_in_work": 31.6,
+    "lastModified": 1796849719897.6904
   },
   "1995": {
-    "agriculture": 20,
-    "informal_labour": 3.4,
-    "manufacturing": 23.8,
-    "services": 52.8,
-    "not_in_work": 0,
-    "lastModified": 1793570258031.14
+    "agriculture": 29.7,
+    "informal_labour": 5.5,
+    "manufacturing": 13.8,
+    "services": 51,
+    "not_in_work": 31.8,
+    "lastModified": 1796849720905.1855
   },
   "1996": {
-    "agriculture": 19.2,
-    "informal_labour": 3.3,
-    "manufacturing": 23.7,
-    "services": 53.8,
-    "not_in_work": 0,
-    "lastModified": 1793570260003.564
+    "agriculture": 28.9,
+    "informal_labour": 5.6,
+    "manufacturing": 13.8,
+    "services": 51.7,
+    "not_in_work": 32,
+    "lastModified": 1796849718487.418
   },
   "1997": {
-    "agriculture": 18.9,
-    "informal_labour": 3.1,
-    "manufacturing": 23.7,
-    "services": 54.2,
-    "not_in_work": 0,
-    "lastModified": 1793570259623.3152
+    "agriculture": 28.6,
+    "informal_labour": 5.6,
+    "manufacturing": 13.9,
+    "services": 51.9,
+    "not_in_work": 32.2,
+    "lastModified": 1796849715821.2798
   },
   "1998": {
-    "agriculture": 18.8,
-    "informal_labour": 3.3,
-    "manufacturing": 23.6,
-    "services": 54.3,
-    "not_in_work": 0,
-    "lastModified": 1793570264022.2114
+    "agriculture": 28.4,
+    "informal_labour": 5.3,
+    "manufacturing": 13.9,
+    "services": 52.4,
+    "not_in_work": 32.4,
+    "lastModified": 1796849716899.554
   },
   "1999": {
-    "agriculture": 18.2,
-    "informal_labour": 3.1,
-    "manufacturing": 23.7,
-    "services": 55,
-    "not_in_work": 0,
-    "lastModified": 1793570262561.7727
+    "agriculture": 27.4,
+    "informal_labour": 5.3,
+    "manufacturing": 14,
+    "services": 53.3,
+    "not_in_work": 32.6,
+    "lastModified": 1796849740807.413
   },
   "2000": {
-    "agriculture": 17.2,
-    "informal_labour": 3.4,
-    "manufacturing": 23.5,
-    "services": 56,
-    "not_in_work": 0,
-    "lastModified": 1793570266710.2856
+    "agriculture": 25.6,
+    "informal_labour": 5.2,
+    "manufacturing": 14.8,
+    "services": 54.5,
+    "not_in_work": 34.8,
+    "lastModified": 1796849714872.3574
   },
   "2001": {
-    "agriculture": 15.7,
-    "informal_labour": 3.2,
-    "manufacturing": 25.6,
-    "services": 55.5,
-    "not_in_work": 0,
-    "lastModified": 1793570270451.2817
+    "agriculture": 24.9,
+    "informal_labour": 5.3,
+    "manufacturing": 13.2,
+    "services": 56.6,
+    "not_in_work": 35.1,
+    "lastModified": 1796849731538.706
   },
   "2002": {
-    "agriculture": 15.7,
-    "informal_labour": 3.3,
-    "manufacturing": 25.4,
-    "services": 55.7,
-    "not_in_work": 0,
-    "lastModified": 1793570338731.0806
+    "agriculture": 24.4,
+    "informal_labour": 5.3,
+    "manufacturing": 13.4,
+    "services": 56.9,
+    "not_in_work": 35.2,
+    "lastModified": 1796849764512.7666
   },
   "2003": {
-    "agriculture": 15.4,
-    "informal_labour": 3.4,
-    "manufacturing": 25.3,
-    "services": 55.9,
-    "not_in_work": 0,
-    "lastModified": 1793570339542.583
+    "agriculture": 23.7,
+    "informal_labour": 5.3,
+    "manufacturing": 13.5,
+    "services": 57.4,
+    "not_in_work": 35.3,
+    "lastModified": 1796849778865.3284
   },
   "2004": {
-    "agriculture": 14.9,
-    "informal_labour": 3.4,
-    "manufacturing": 25.4,
-    "services": 56.4,
-    "not_in_work": 0,
-    "lastModified": 1793570341928.065
+    "agriculture": 22.8,
+    "informal_labour": 5.4,
+    "manufacturing": 13.8,
+    "services": 58,
+    "not_in_work": 35.2,
+    "lastModified": 1796849784364.4153
   },
   "2005": {
-    "agriculture": 13.9,
-    "informal_labour": 3.5,
-    "manufacturing": 23.4,
-    "services": 59.1,
-    "not_in_work": 0,
-    "lastModified": 1793570341627.3135
+    "agriculture": 21.2,
+    "informal_labour": 5.4,
+    "manufacturing": 14.2,
+    "services": 59.2,
+    "not_in_work": 35.4,
+    "lastModified": 1796849770438.755
   },
   "2006": {
-    "agriculture": 14.2,
-    "informal_labour": 4,
-    "manufacturing": 23.1,
-    "services": 58.6,
-    "not_in_work": 0,
-    "lastModified": 1793570346073.3638
+    "agriculture": 19.8,
+    "informal_labour": 6,
+    "manufacturing": 14.6,
+    "services": 59.6,
+    "not_in_work": 35.1,
+    "lastModified": 1796849756924.029
   },
   "2007": {
-    "agriculture": 13.4,
-    "informal_labour": 4.2,
-    "manufacturing": 23.3,
-    "services": 59.1,
-    "not_in_work": 0,
-    "lastModified": 1793570344629.2583
+    "agriculture": 18.7,
+    "informal_labour": 6.1,
+    "manufacturing": 15,
+    "services": 60.2,
+    "not_in_work": 35.4,
+    "lastModified": 1796849779403.6377
   },
   "2008": {
-    "agriculture": 12.9,
-    "informal_labour": 4.3,
-    "manufacturing": 23.4,
-    "services": 59.4,
-    "not_in_work": 0,
-    "lastModified": 1793570349737.4224
+    "agriculture": 17.8,
+    "informal_labour": 6.3,
+    "manufacturing": 15.2,
+    "services": 60.8,
+    "not_in_work": 36,
+    "lastModified": 1796849790750.3833
   },
   "2009": {
-    "agriculture": 12.6,
-    "informal_labour": 4.5,
-    "manufacturing": 23.2,
-    "services": 59.8,
-    "not_in_work": 0,
-    "lastModified": 1793570350169.9148
+    "agriculture": 17.4,
+    "informal_labour": 6.4,
+    "manufacturing": 15.2,
+    "services": 61.1,
+    "not_in_work": 36.4,
+    "lastModified": 1796849779386.9622
   },
   "2010": {
-    "agriculture": 11.6,
-    "informal_labour": 4.5,
-    "manufacturing": 22.9,
-    "services": 61,
-    "not_in_work": 0,
-    "lastModified": 1793570420924.8398
+    "agriculture": 16.1,
+    "informal_labour": 6.5,
+    "manufacturing": 15.8,
+    "services": 61.6,
+    "not_in_work": 36.9,
+    "lastModified": 1796849783348.3682
   },
   "2011": {
-    "agriculture": 11.2,
-    "informal_labour": 4.7,
-    "manufacturing": 23,
-    "services": 61.1,
-    "not_in_work": 0,
-    "lastModified": 1793570421140.7444
+    "agriculture": 15.5,
+    "informal_labour": 6.7,
+    "manufacturing": 16,
+    "services": 61.9,
+    "not_in_work": 37.4,
+    "lastModified": 1796849794505.849
   },
   "2012": {
-    "agriculture": 10.7,
-    "informal_labour": 4.8,
-    "manufacturing": 23.2,
-    "services": 61.3,
-    "not_in_work": 0,
-    "lastModified": 1793570424243.1638
+    "agriculture": 14.8,
+    "informal_labour": 6.8,
+    "manufacturing": 16.3,
+    "services": 62.1,
+    "not_in_work": 37.6,
+    "lastModified": 1796849785295.1294
   },
   "2013": {
-    "agriculture": 10.3,
-    "informal_labour": 4.9,
-    "manufacturing": 23.3,
-    "services": 61.4,
-    "not_in_work": 0,
-    "lastModified": 1793570423696.516
+    "agriculture": 14.2,
+    "informal_labour": 6.9,
+    "manufacturing": 16.5,
+    "services": 62.5,
+    "not_in_work": 37.7,
+    "lastModified": 1796849792416.6582
   },
   "2014": {
-    "agriculture": 9.5,
-    "informal_labour": 5.1,
-    "manufacturing": 23.4,
-    "services": 62.1,
-    "not_in_work": 0,
-    "lastModified": 1793570427209.5068
+    "agriculture": 13.1,
+    "informal_labour": 7,
+    "manufacturing": 16.8,
+    "services": 63.1,
+    "not_in_work": 38.3,
+    "lastModified": 1796849786283.1697
   },
   "2015": {
-    "agriculture": 6.6,
-    "informal_labour": 4.2,
-    "manufacturing": 23.7,
-    "services": 65.5,
-    "not_in_work": 0,
-    "lastModified": 1793570427785.6592
+    "agriculture": 11.9,
+    "informal_labour": 7.1,
+    "manufacturing": 17.1,
+    "services": 63.9,
+    "not_in_work": 37.6,
+    "lastModified": 1796849804760.9958
   },
   "2016": {
-    "agriculture": 7,
-    "informal_labour": 4.3,
-    "manufacturing": 23.4,
-    "services": 65.3,
-    "not_in_work": 0,
-    "lastModified": 1793570433320.875
+    "agriculture": 11.5,
+    "informal_labour": 7.2,
+    "manufacturing": 17,
+    "services": 64.2,
+    "not_in_work": 38.8,
+    "lastModified": 1796849792607.1616
   },
   "2017": {
     "agriculture": 6.8,
@@ -888,68 +888,68 @@
     "lastModified": 1793570501454.9521
   },
   "2019": {
-    "agriculture": 6.7,
-    "informal_labour": 4.7,
-    "manufacturing": 23,
-    "services": 65.6,
-    "not_in_work": 0,
-    "lastModified": 1793570501384.5376
+    "agriculture": 9.6,
+    "informal_labour": 7.9,
+    "manufacturing": 17.5,
+    "services": 65,
+    "not_in_work": 38.8,
+    "lastModified": 1796849832827.7673
   },
   "2020": {
-    "agriculture": 8.1,
-    "informal_labour": 6.4,
-    "manufacturing": 23.4,
-    "services": 62.2,
-    "not_in_work": 0,
-    "lastModified": 1793570504472.3816
+    "agriculture": 10.1,
+    "informal_labour": 7.8,
+    "manufacturing": 17.6,
+    "services": 64.5,
+    "not_in_work": 39.5,
+    "lastModified": 1796849829802.6594
   },
   "2021": {
-    "agriculture": 8.7,
-    "informal_labour": 6,
-    "manufacturing": 23.1,
-    "services": 62.2,
-    "not_in_work": 0,
-    "lastModified": 1793570504426.063
+    "agriculture": 9.6,
+    "informal_labour": 7.8,
+    "manufacturing": 17.8,
+    "services": 64.8,
+    "not_in_work": 39,
+    "lastModified": 1796849831618.8904
   },
   "2022": {
-    "agriculture": 9.4,
-    "informal_labour": 5.6,
-    "manufacturing": 23,
-    "services": 62,
-    "not_in_work": 0,
-    "lastModified": 1793570506972.4033
+    "agriculture": 8.9,
+    "informal_labour": 8,
+    "manufacturing": 17.8,
+    "services": 65.2,
+    "not_in_work": 38.5,
+    "lastModified": 1796849828405.046
   },
   "2023": {
-    "agriculture": 10.5,
-    "informal_labour": 5.7,
-    "manufacturing": 22.5,
-    "services": 61.2,
-    "not_in_work": 0,
-    "lastModified": 1793570506747.072
+    "agriculture": 9.2,
+    "informal_labour": 8,
+    "manufacturing": 17.8,
+    "services": 65.1,
+    "not_in_work": 37.8,
+    "lastModified": 1796849828533.6538
   },
   "2024": {
-    "agriculture": 10.6,
-    "informal_labour": 5.9,
-    "manufacturing": 21.8,
-    "services": 61.8,
-    "not_in_work": 0,
-    "lastModified": 1793570512654.5332
+    "agriculture": 9.4,
+    "informal_labour": 8.3,
+    "manufacturing": 17.4,
+    "services": 65,
+    "not_in_work": 37.8,
+    "lastModified": 1796849831871.8809
   },
   "2025": {
-    "agriculture": 13.1,
-    "informal_labour": 5.9,
-    "manufacturing": 20.9,
-    "services": 60.1,
-    "not_in_work": 0,
-    "lastModified": 1793570510612.8855
+    "agriculture": 10.5,
+    "informal_labour": 8,
+    "manufacturing": 16.8,
+    "services": 64.6,
+    "not_in_work": 38,
+    "lastModified": 1796849829771.6553
   },
-  "-10000": {
-    "agriculture": 3,
-    "informal_labour": 88,
-    "manufacturing": 7.7,
-    "services": 1.2,
-    "not_in_work": 0,
-    "lastModified": 1793569307084.4734
+  "2026": {
+    "agriculture": 19.8,
+    "informal_labour": 8.3,
+    "manufacturing": 16.5,
+    "services": 55.5,
+    "not_in_work": 39.2,
+    "lastModified": 1796849830726.4348
   },
   "-9000": {
     "agriculture": 3.5,
@@ -966,14 +966,6 @@
     "services": 1.3,
     "not_in_work": 0,
     "lastModified": 1793569306900.0845
-  },
-  "-7000": {
-    "agriculture": 6.3,
-    "informal_labour": 84.7,
-    "manufacturing": 7.7,
-    "services": 1.4,
-    "not_in_work": 0,
-    "lastModified": 1793569308567.708
   },
   "-6000": {
     "agriculture": 8.4,
@@ -1022,5 +1014,125 @@
     "services": 3.1,
     "not_in_work": 0,
     "lastModified": 1793569308467.2415
+  },
+  "-10000": {
+    "agriculture": 5,
+    "informal_labour": 90,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 30.6,
+    "lastModified": 1796848950189.9717
+  },
+  "-9900": {
+    "agriculture": 5.1,
+    "informal_labour": 89.9,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.5,
+    "lastModified": 1796848941982.1082
+  },
+  "-9300": {
+    "agriculture": 5.6,
+    "informal_labour": 89.4,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.7,
+    "lastModified": 1796848955895.063
+  },
+  "-9800": {
+    "agriculture": 5.2,
+    "informal_labour": 89.8,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.5,
+    "lastModified": 1796848944693.0762
+  },
+  "-9700": {
+    "agriculture": 5.2,
+    "informal_labour": 89.7,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.4,
+    "lastModified": 1796848951568.2708
+  },
+  "-9600": {
+    "agriculture": 5.3,
+    "informal_labour": 89.7,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.5,
+    "lastModified": 1796848952589.5808
+  },
+  "-9500": {
+    "agriculture": 5.4,
+    "informal_labour": 89.6,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.4,
+    "lastModified": 1796848944638.7507
+  },
+  "-9400": {
+    "agriculture": 5.5,
+    "informal_labour": 89.5,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.6,
+    "lastModified": 1796848955002.5728
+  },
+  "-7800": {
+    "agriculture": 7.2,
+    "informal_labour": 87.6,
+    "manufacturing": 3.1,
+    "services": 2.1,
+    "not_in_work": 36,
+    "lastModified": 1796849021302.464
+  },
+  "-6700": {
+    "agriculture": 10.7,
+    "informal_labour": 83.9,
+    "manufacturing": 3.2,
+    "services": 2.2,
+    "not_in_work": 31.7,
+    "lastModified": 1796849076401.8643
+  },
+  "-8800": {
+    "agriculture": 6,
+    "informal_labour": 89,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.6,
+    "lastModified": 1796848958209.1833
+  },
+  "-6800": {
+    "agriculture": 10.4,
+    "informal_labour": 84.2,
+    "manufacturing": 3.2,
+    "services": 2.2,
+    "not_in_work": 31.8,
+    "lastModified": 1796849060476.4685
+  },
+  "-7100": {
+    "agriculture": 9.4,
+    "informal_labour": 85.3,
+    "manufacturing": 3.2,
+    "services": 2.1,
+    "not_in_work": 33.7,
+    "lastModified": 1796849024631.0908
+  },
+  "-6900": {
+    "agriculture": 10.1,
+    "informal_labour": 84.6,
+    "manufacturing": 3.2,
+    "services": 2.1,
+    "not_in_work": 31.9,
+    "lastModified": 1796849026388.1086
+  },
+  "-7000": {
+    "agriculture": 9.7,
+    "informal_labour": 84.9,
+    "manufacturing": 3.2,
+    "services": 2.1,
+    "not_in_work": 31.5,
+    "lastModified": 1796849026403.9238
   }
 }

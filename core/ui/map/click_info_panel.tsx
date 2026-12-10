@@ -215,12 +215,12 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
     if (info.value !== null && Number.isFinite(info.value)) {
       if (is_categorical && active_layer?.legend?.categories) {
         let lookup_id = (is_land_surface)
-          ? Math.max(0, Math.min(2, Math.floor(info.value + 0.0001)))
+          ? ((info.value > 0) ? 1 : ((info.value < 0) ? -1 : 0))
           : Math.round(info.value)
         categorical_entry = active_layer.legend.categories.find((arg0_c) => arg0_c.id === lookup_id) || null
         if (is_land_surface) {
           let phase_label = categorical_entry?.name || `Phase ${lookup_id}`
-          formatted_val = `${phase_label} (${info.value.toFixed(2).replace('.', ',')})`
+          formatted_val = `${phase_label} (${Math.abs(info.value).toFixed(2).replace('.', ',')})`
         } else if (categorical_entry) {
           formatted_val = categorical_entry.code
             ? `${categorical_entry.code} - ${categorical_entry.name}`

@@ -1,9 +1,11 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { CityPoint, StadesterDatasetId } from '@framework/geopng/types.ts'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { UfDate } from '@framework/utils/uf_date'
 import { getPrimaryCityName } from '@framework/stadester/city_name_framework'
+import { REGION_DEFINITIONS, resolveRegionCssColour, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { STADESTER_CONFIG } from '@common'
 import { useLocalisation } from '@localisation'
@@ -12,23 +14,7 @@ export interface LargestCitiesChartProps {
   currentYear: number
   dataset?: StadesterDatasetId
   onSelectCity?: (arg0_key: string) => void
-}
-
-let REGION_COLOR_MAP: Record<string, string> = {
-  africa: '#f97316',
-  central_asia: '#a855f7',
-  eastasia: '#ef4444',
-  eastern_europe_and_russia: '#3b82f6',
-  europe: '#6366f1',
-  indian_subcontinent: '#ec4899',
-  latin_america: '#10b981',
-  maghreb_egypt: '#eab308',
-  middle_east: '#d97706',
-  northern_america: '#0ea5e9',
-  oceania: '#14b8a6',
-  south_asia: '#ec4899',
-  southeast_asia: '#8b5cf6',
-  sub_saharan_africa: '#f97316',
+  regionPalette?: string
 }
 
 /**
@@ -44,6 +30,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
   let current_year = props.currentYear
   let dataset = props.dataset || resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester)
   let on_select_city = props.onSelectCity
+  let region_palette = props.regionPalette || 'Default'
 
   //Declare local instance variables
   let cities_list: CityPoint[]
@@ -187,17 +174,23 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
 
     for (let i = 0; i < paged_cities.length; i++) {
       let c = paged_cities[i]
+      let city_coords: [number, number] | undefined = Array.isArray(c.coords) && c.coords.length >= 2
+        ? [c.coords[0], c.coords[1]]
+        : (typeof c.lat === 'number' && typeof c.lon === 'number' ? [c.lat, c.lon] : undefined)
       let clean_name = getPrimaryCityName(c.name)
-      let region_key = (c.region || '').toLowerCase().trim().replace(/[\s-]+/g, '_')
-      let item_color = REGION_COLOR_MAP[region_key] || '#3b82f6'
+      let region_idx = resolveRegionIndex(c.region, city_coords)
+      let region_def = REGION_DEFINITIONS[region_idx]
+      let item_color = resolveRegionCssColour(c.region, city_coords, region_palette)
 
       y_names.push(clean_name)
       series_data.push({
         cityData: c,
         itemStyle: {
-          borderRadius: [0, 2, 2, 0],
+          borderRadius: 0,
           color: item_color,
         },
+        regionColor: item_color,
+        regionName: region_def?.name,
         value: c.population,
       })
     }
@@ -223,8 +216,8 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
             },
           },
           label: {
-            color: '#cbd5e1',
-            fontFamily: 'monospace',
+            color: 'rgba(255, 255, 255, 0.85)',
+            fontFamily: '"Karla", sans-serif',
             fontSize: Math.max(8.5, label_font_size - 0.5),
             formatter: (arg0_p: any) => {
               let val = arg0_p.value
@@ -240,36 +233,45 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
           type: 'bar',
         },
       ],
-      tooltip: {
-        appendToBody: true,
-        backgroundColor: 'rgba(15, 23, 42, 0.95)',
-        borderColor: '#334155',
-        extraCssText: 'z-index: 99999999; pointer-events: none;',
+      textStyle: {
+        fontFamily: '"Karla", sans-serif',
+      },
+      tooltip: createDataviewEChartsTooltip({
         formatter: function (arg0_params: any) {
           let c: CityPoint = arg0_params.data?.cityData
           if (!c)
             return ''
           let clean_name = getPrimaryCityName(c.name)
-          let rank = effective_cities.findIndex((arg0_item) => arg0_item.key === c.key) + 1
+          let notes: string[] = []
+          let other_parts = c.name && c.name.includes(';') ? c.name.split(';').slice(1, 4).map((arg0_s) => arg0_s.trim()).join(', ') : ''
           let pop_formatted = Math.round(c.population).toLocaleString('de-DE')
-          let other_parts = c.name && c.name.includes(';') ? c.name.split(';').slice(1, 4).map((s) => s.trim()).join(', ') : ''
-          return `<div style="font-size: 11px; max-width: 280px;">
-            <div style="font-weight: bold; color: #ffffff;">#${rank} ${clean_name}</div>
-            <div style="color: #94a3b8; font-size: 10px; margin-bottom: 3px;">
-              ${[c.country, c.region].filter(Boolean).join(' • ')}
-            </div>
-            <div>${t.analytics.population}: <b style="color: #38bdf8;">${pop_formatted}</b></div>
-            ${c.area ? `<div style="color: #cbd5e1;">${t.analytics.area}: ${Math.round(c.area).toLocaleString('de-DE')} km²</div>` : ''}
-            ${c.density ? `<div style="color: #cbd5e1;">${t.analytics.density}: ${Math.round(c.density).toLocaleString('de-DE')} /km²</div>` : ''}
-            ${other_parts ? `<div style="color: #64748b; font-size: 9px; margin-top: 3px; line-height: 1.2;">${t.analytics.agglomerationIncludes}: ${other_parts}...</div>` : ''}
-            <div style="font-size: 9px; color: #475569; margin-top: 4px;">${t.analytics.clickToInspectCity}</div>
-          </div>`
+          let rank = effective_cities.findIndex((arg0_item) => arg0_item.key === c.key) + 1
+          let rows: Array<{ label: string; value: string }> = [
+            { label: t.analytics.population, value: pop_formatted },
+          ]
+
+          if (c.area)
+            rows.push({ label: t.analytics.area, value: `${Math.round(c.area).toLocaleString('de-DE')} km²` })
+          if (c.density)
+            rows.push({ label: t.analytics.density, value: `${Math.round(c.density).toLocaleString('de-DE')} /km²` })
+          if (other_parts)
+            notes.push(`${t.analytics.agglomerationIncludes}: ${other_parts}...`)
+
+          return buildDataviewTooltipHtml({
+            footer: t.analytics.clickToInspectCity,
+            maxWidth: 260,
+            notes,
+            rows,
+            subtitle: [c.country, arg0_params.data?.regionName].filter(Boolean).join(' • '),
+            swatchColor: arg0_params.data?.regionColor,
+            title: `#${rank} ${clean_name}`,
+          })
         },
         trigger: 'item',
-      },
+      }),
       xAxis: {
         axisLabel: {
-          color: '#94a3b8',
+          color: 'rgba(255, 255, 255, 0.65)',
           fontSize: 8.5,
           formatter: (arg0_v: number) => {
             if (arg0_v >= 1000000)
@@ -279,27 +281,27 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
             return String(arg0_v)
           },
         },
-        axisLine: { lineStyle: { color: '#334155' } },
-        splitLine: { lineStyle: { color: '#1e293b' } },
+        axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.15)' } },
+        splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.06)' } },
         type: 'value',
       },
       yAxis: {
         axisLabel: {
-          color: '#f8fafc',
+          color: '#ffffff',
           ellipsis: '...',
           fontSize: label_font_size,
           interval: 0,
           overflow: 'truncate',
           width: Math.max(70, Math.min(140, Math.round(container_width * 0.22))),
         },
-        axisLine: { lineStyle: { color: '#334155' } },
+        axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.15)' } },
         axisTick: { show: false },
         data: y_names,
         inverse: true,
         type: 'category',
       },
     }
-  }, [container_height, container_width, effective_cities, paged_cities, t])
+  }, [container_height, container_width, effective_cities, paged_cities, region_palette, t])
 
   //Return statement
   return (

@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { DecodedRaster, ScaleType } from '@framework/geopng/types.ts'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { useLocalisation } from '@localisation'
 
 export interface HistogramChartProps {
@@ -287,25 +288,26 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
       textStyle: {
         fontFamily: 'Karla, sans-serif',
       },
-      tooltip: {
-        appendToBody: true,
+      tooltip: createDataviewEChartsTooltip({
         axisPointer: { type: 'shadow' },
-        backgroundColor: '#18181b',
-        borderColor: '#27272a',
-        borderRadius: 0,
-        extraCssText: 'z-index: 99999999; pointer-events: none;',
         formatter: (arg0_params: any) => {
-          let item = arg0_params[0]
+          let item = Array.isArray(arg0_params) ? arg0_params[0] : arg0_params
+          if (!item)
+            return ''
           let idx = item.dataIndex
           let actual_count = counts[idx] ?? 0
           let b1 = bins[idx]?.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })
           let b2 = bins[idx + 1]?.toLocaleString(undefined, { maximumFractionDigits: 2, minimumFractionDigits: 2 })
           let range = `[${b1} to ${b2}]`
-          return `<strong>${t.analytics.valueRange}:</strong> ${range}<br/><strong>${t.analytics.totalCells}:</strong> ${actual_count.toLocaleString()}`
+          return buildDataviewTooltipHtml({
+            rows: [
+              { label: t.analytics.valueRange, value: range },
+              { label: t.analytics.totalCells, value: actual_count.toLocaleString() },
+            ],
+          })
         },
-        textStyle: { color: '#f4f4f5', fontFamily: 'Karla, sans-serif', fontSize: 12 },
         trigger: 'axis',
-      },
+      }),
       xAxis: {
         axisLabel: {
           color: '#a1a1aa',

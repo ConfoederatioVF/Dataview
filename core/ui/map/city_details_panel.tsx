@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { SourcesSection } from '@ui/components/sources_section'
@@ -481,26 +482,22 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
           type: 'line',
         },
       ],
-      tooltip: {
-        backgroundColor: 'rgba(15, 23, 42, 0.95)',
-        borderColor: '#334155',
+      tooltip: createDataviewEChartsTooltip({
         formatter: function (arg0_params: any) {
           let p = Array.isArray(arg0_params) ? arg0_params[0] : arg0_params
+          if (!p?.data)
+            return ''
           let yr = p.data[0]
           let v = p.data[1]
           let yr_str = UfDate.formatYear(yr)
           let v_str = Math.round(v).toLocaleString('de-DE')
-          return `<div style="font-size: 11px;">
-            <div style="color: #94a3b8; margin-bottom: 2px;">${t.mapPanels.cityDetails.year} <b style="color: #ffffff;">${yr_str}</b></div>
-            <div>${metric_label}: <b style="color: #ffffff;">${v_str}</b></div>
-          </div>`
-        },
-        textStyle: {
-          color: '#e2e8f0',
-          fontSize: 11,
+          return buildDataviewTooltipHtml({
+            rows: [{ label: metric_label, value: v_str }],
+            title: `${t.mapPanels.cityDetails.year} ${yr_str}`,
+          })
         },
         trigger: 'axis',
-      },
+      }),
       xAxis: {
         axisLabel: {
           color: '#94a3b8',

@@ -931,6 +931,7 @@ export let App: React.FC = function () {
           }}
           onChangeYear={handle_change_year}
           stadesterDataset={stadester_config.dataset}
+          stadesterRegionPalette={stadester_config.regionPalette}
           userRole={user_role}
         />
       </div>

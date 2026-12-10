@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
+import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
-import { formatLocalisedString, useLocalisation } from '@localisation'
+import { useLocalisation } from '@localisation'
 import type { RsnaConfig, RsnaDatasetMode } from './use_rsna_layer'
 
 export interface RsnaCatalogBrowserProps {
@@ -11,10 +12,8 @@ export interface RsnaCatalogBrowserProps {
   onChangeSource?: (arg0_source: RsnaDatasetMode) => void
   onClose: () => void
   onSelectIndicator: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  sidebarWidth?: number
 }
-
-let TABLES_PER_PAGE = 8
-let INDICATORS_PER_PAGE = 10
 
 /**
  * Formats short source badge tags from raw dataset keys.
@@ -33,7 +32,7 @@ function formatSourceTags (arg0_sources?: string[]): string[] {
 }
 
 /**
- * Floating 3-pane paginated catalog browser for discovering rSNA sections, econometric tables, and clean indicators.
+ * Draggable floating 3-pane scrollable window for discovering rSNA sections, econometric tables, and indicators.
  *
  * @param {RsnaCatalogBrowserProps} arg0_props
  *
@@ -47,14 +46,13 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
   let on_change_source = arg0_props.onChangeSource
   let on_close = arg0_props.onClose
   let on_select_indicator = arg0_props.onSelectIndicator
+  let sidebar_width = arg0_props.sidebarWidth
   let source_filter: RsnaDatasetMode = config.source || 'harmonised'
 
   //Declare local instance variables
   let [active_section, set_active_section] = useState<string>('ALL')
-  let [indicator_page, set_indicator_page] = useState<number>(1)
   let [search_query, set_search_query] = useState<string>('')
   let [selected_table_id, set_selected_table_id] = useState<string>(config.bucket)
-  let [table_page, set_table_page] = useState<number>(1)
   let { t } = useLocalisation()
 
   useEffect(() => {
@@ -126,13 +124,6 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
     return rows
   }, [source_filtered_tables, active_section, search_query, config.bucket])
 
-  let total_table_pages = Math.max(1, Math.ceil(filtered_tables.length / TABLES_PER_PAGE))
-  let safe_table_page = Math.min(table_page, total_table_pages)
-  let paged_tables = useMemo(() => {
-    let start = (safe_table_page - 1) * TABLES_PER_PAGE
-    return filtered_tables.slice(start, start + TABLES_PER_PAGE)
-  }, [filtered_tables, safe_table_page])
-
   let active_table = useMemo(() => {
     return filtered_tables.find((arg0_t) => arg0_t.id === selected_table_id)
       || filtered_tables[0]
@@ -164,13 +155,6 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
     return out
   }, [active_table, search_query, source_filter, config.bucket, config.indicator])
 
-  let total_ind_pages = Math.max(1, Math.ceil(filtered_indicators.length / INDICATORS_PER_PAGE))
-  let safe_ind_page = Math.min(indicator_page, total_ind_pages)
-  let paged_indicators = useMemo(() => {
-    let start = (safe_ind_page - 1) * INDICATORS_PER_PAGE
-    return filtered_indicators.slice(start, start + INDICATORS_PER_PAGE)
-  }, [filtered_indicators, safe_ind_page])
-
   if (!is_open)
     return null
 
@@ -182,42 +166,47 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
     { id: 'global_collaboratory', label: t.rsna?.globalCollaboratory || 'Global Collaboratory' },
   ]
 
+  let header_el = (
+    <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-border/70 bg-muted/20 shrink-0">
+      <div className="flex items-center gap-2 min-w-0">
+        <div className="w-7 h-7 border border-border bg-muted/40 flex items-center justify-center shrink-0">
+          <Icon name="menu_book" className="text-white text-sm" />
+        </div>
+        <div className="min-w-0">
+          <h3 className="text-sm font-bold text-foreground truncate">
+            {t.rsna?.browserTitle || 'Reconstructed System of National Accounts (rSNA)'}
+          </h3>
+          <div className="text-[10px] text-muted-foreground font-mono truncate">
+            {filtered_tables.length} {t.rsna?.tablesLabel || 'Tables'} · {arg0_props.currentYear}
+          </div>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={on_close}
+        className="p-1 border border-border/60 text-muted-foreground hover:text-foreground hover:border-[rgb(200,40,40)] cursor-pointer transition-colors shrink-0"
+        title="Close"
+      >
+        <Icon name="close" className="text-sm" />
+      </button>
+    </div>
+  )
+
   //Return statement
   return (
-    <div
+    <DraggableInfoPopup
       id="dataview-rsna-catalog-browser"
-      className="fixed inset-0 z-40 flex items-center justify-center bg-black/45 backdrop-blur-[2px] p-4 pointer-events-auto font-sans select-none"
-      onClick={on_close}
+      centerOnScreen={true}
+      className="animate-in fade-in-0 zoom-in-95 duration-150"
+      defaultHeight={560}
+      defaultWidth={880}
+      header={header_el}
+      maxHeight={820}
+      minHeight={360}
+      minWidth={520}
+      sidebarWidth={sidebar_width}
     >
-      <div
-        className="w-[880px] max-w-[calc(100vw-32px)] h-[560px] max-h-[calc(100vh-96px)] flex flex-col bg-card/95 backdrop-blur-md border border-border shadow-2xl text-foreground animate-in fade-in-0 zoom-in-95 duration-150"
-        onClick={(arg0_e) => arg0_e.stopPropagation()}
-      >
-        {/* Header Bar */}
-        <div className="flex items-center justify-between gap-3 px-3 py-2 border-b border-border/70 bg-muted/20 shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-7 h-7 border border-border bg-muted/40 flex items-center justify-center shrink-0">
-              <Icon name="menu_book" className="text-white text-sm" />
-            </div>
-            <div className="min-w-0">
-              <h3 className="text-sm font-bold text-foreground truncate">
-                {t.rsna?.browserTitle || 'rSNA Table & Indicator Browser'}
-              </h3>
-              <div className="text-[10px] text-muted-foreground font-mono truncate">
-                {filtered_tables.length} {t.rsna?.tablesLabel || 'Tables'} · {arg0_props.currentYear}
-              </div>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={on_close}
-            className="p-1 border border-border/60 text-muted-foreground hover:text-foreground hover:border-[rgb(200,40,40)] cursor-pointer transition-colors"
-            title="Close"
-          >
-            <Icon name="close" className="text-sm" />
-          </button>
-        </div>
 
         {/* Search & Dataset Filter Toolbar */}
         <div className="px-3 py-2 border-b border-border/60 bg-background/50 space-y-2 shrink-0">
@@ -228,8 +217,6 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
               value={search_query}
               onChange={(arg0_e) => {
                 set_search_query(arg0_e.target.value)
-                set_table_page(1)
-                set_indicator_page(1)
               }}
               placeholder={t.rsna?.searchCatalogPlaceholder || 'Search sections, tables, commodities, or indicators...'}
               className="w-full h-8 pl-8 pr-8 bg-card border border-border text-foreground text-xs focus:outline-none focus:border-[rgb(200,40,40)]"
@@ -239,8 +226,6 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                 type="button"
                 onClick={() => {
                   set_search_query('')
-                  set_table_page(1)
-                  set_indicator_page(1)
                 }}
                 className="absolute right-2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
@@ -259,8 +244,6 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                   onClick={() => {
                     if (on_change_source)
                       on_change_source(arg0_tab.id)
-                    set_table_page(1)
-                    set_indicator_page(1)
                   }}
                   className={`px-2 py-0.5 text-[10px] border cursor-pointer shrink-0 transition-colors ${is_active
                     ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
@@ -274,7 +257,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
           </div>
         </div>
 
-        {/* 3-Pane Paginated Browser */}
+        {/* 3-Pane Scrollable Browser */}
         <div className="flex-1 min-h-0 grid grid-cols-12 divide-x divide-border/60">
           {/* Pane 1: Sections */}
           <div className="col-span-3 flex flex-col min-h-0 bg-muted/10">
@@ -286,8 +269,6 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                 type="button"
                 onClick={() => {
                   set_active_section('ALL')
-                  set_table_page(1)
-                  set_indicator_page(1)
                 }}
                 className={`w-full flex items-center justify-between px-2 py-1.5 text-left text-[11px] cursor-pointer transition-colors ${active_section === 'ALL'
                   ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)] text-white font-bold'
@@ -309,8 +290,6 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                     type="button"
                     onClick={() => {
                       set_active_section(arg0_sec.id)
-                      set_table_page(1)
-                      set_indicator_page(1)
                     }}
                     className={`w-full flex items-center justify-between gap-1.5 px-2 py-1.5 text-left text-[11px] cursor-pointer transition-colors ${is_sec_active
                       ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)] text-white font-bold'
@@ -325,7 +304,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
             </div>
           </div>
 
-          {/* Pane 2: Paginated Tables (8 / page) */}
+          {/* Pane 2: Scrollable Tables */}
           <div className="col-span-4 flex flex-col min-h-0 bg-background/20">
             <div className="px-2.5 py-1.5 border-b border-border/50 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground shrink-0">
               <span>{t.rsna?.tablesLabel || 'Tables'}</span>
@@ -333,14 +312,13 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border/40">
-              {paged_tables.length === 0 ? (
+              {filtered_tables.length === 0 ? (
                 <div className="p-4 text-center text-xs text-muted-foreground">
                   {t.rsna?.noTablesFound || 'No matching econometric tables or indicators.'}
                 </div>
               ) : (
-                paged_tables.map((arg0_tbl) => {
+                filtered_tables.map((arg0_tbl) => {
                   let is_selected = active_table?.id === arg0_tbl.id
-                  let is_mapped_tbl = config.bucket === arg0_tbl.id
                   let badges = formatSourceTags(arg0_tbl.sources)
                   let yr_dom = Array.isArray(arg0_tbl.year_domain) ? `${arg0_tbl.year_domain[0]}-${arg0_tbl.year_domain[1]}` : ''
                   return (
@@ -349,22 +327,16 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                       type="button"
                       onClick={() => {
                         set_selected_table_id(arg0_tbl.id)
-                        set_indicator_page(1)
                       }}
                       className={`w-full px-2.5 py-2 text-left cursor-pointer transition-colors ${is_selected
-                        ? 'bg-muted/60 border-l-2 border-[rgb(200,40,40)]'
-                        : is_mapped_tbl
-                          ? 'bg-[rgb(60,150,60)]/10 hover:bg-muted/40'
-                          : 'hover:bg-muted/30'
+                        ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)] text-white font-bold'
+                        : 'text-foreground hover:bg-muted/40'
                         }`}
                     >
                       <div className="flex items-start justify-between gap-1.5">
-                        <span className="text-[11px] font-semibold text-foreground leading-snug line-clamp-2" title={arg0_tbl.name}>
+                        <span className={`text-[11px] leading-snug line-clamp-2 ${is_selected ? 'font-bold text-white' : 'font-semibold text-foreground'}`} title={arg0_tbl.name}>
                           {arg0_tbl.name}
                         </span>
-                        {is_mapped_tbl && (
-                          <span className="w-2 h-2 rounded-full bg-[rgb(60,150,60)] shrink-0 mt-1" title="Mapped" />
-                        )}
                       </div>
                       <div className="mt-1 flex items-center justify-between gap-1 text-[9px] text-muted-foreground font-mono">
                         <span className="truncate">{badges.join(' / ')} {yr_dom ? `· ${yr_dom}` : ''}</span>
@@ -375,32 +347,9 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                 })
               )}
             </div>
-
-            {/* Table Pagination Bar */}
-            <div className="px-2 py-1.5 border-t border-border/50 bg-muted/20 flex items-center justify-between text-[10px] shrink-0">
-              <button
-                type="button"
-                disabled={safe_table_page <= 1}
-                onClick={() => set_table_page(Math.max(1, safe_table_page - 1))}
-                className="px-1.5 py-0.5 border border-border/60 bg-card/60 disabled:opacity-40 hover:border-[rgb(200,40,40)] cursor-pointer disabled:cursor-default"
-              >
-                {t.rsna?.prevPage || 'Prev'}
-              </button>
-              <span className="font-mono text-muted-foreground">
-                {formatLocalisedString(t.rsna?.pageOf || 'Page £1£ / £2£', safe_table_page, total_table_pages)}
-              </span>
-              <button
-                type="button"
-                disabled={safe_table_page >= total_table_pages}
-                onClick={() => set_table_page(Math.min(total_table_pages, safe_table_page + 1))}
-                className="px-1.5 py-0.5 border border-border/60 bg-card/60 disabled:opacity-40 hover:border-[rgb(200,40,40)] cursor-pointer disabled:cursor-default"
-              >
-                {t.rsna?.nextPage || 'Next'}
-              </button>
-            </div>
           </div>
 
-          {/* Pane 3: Paginated Indicators (10 / page) */}
+          {/* Pane 3: Scrollable Indicators */}
           <div className="col-span-5 flex flex-col min-h-0 bg-background/10">
             <div className="px-2.5 py-1.5 border-b border-border/50 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider text-muted-foreground shrink-0">
               <span className="truncate">{active_table ? active_table.name : (t.rsna?.indicatorsLabel || 'Indicators')}</span>
@@ -408,12 +357,12 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
             </div>
 
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border/40">
-              {paged_indicators.length === 0 ? (
+              {filtered_indicators.length === 0 ? (
                 <div className="p-4 text-center text-xs text-muted-foreground">
                   {t.rsna?.noTablesFound || 'No matching econometric tables or indicators.'}
                 </div>
               ) : (
-                paged_indicators.map((arg0_ind) => {
+                filtered_indicators.map((arg0_ind) => {
                   let is_mapped_ind = Boolean(active_table && active_table.id === config.bucket && arg0_ind.id === config.indicator)
                   let yr_dom = Array.isArray(arg0_ind.year_domain) ? `${arg0_ind.year_domain[0]}-${arg0_ind.year_domain[1]}` : ''
                   let src_tags = formatSourceTags(arg0_ind.sources)
@@ -425,10 +374,9 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                         if (!active_table)
                           return
                         on_select_indicator(active_table.id, arg0_ind.id)
-                        on_close()
                       }}
                       className={`w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${is_mapped_ind
-                        ? 'bg-[rgb(60,150,60)]/15 border-l-2 border-[rgb(60,150,60)]'
+                        ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)]'
                         : 'hover:bg-muted/35'
                         }`}
                     >
@@ -442,7 +390,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                       </div>
                       <span
                         className={`px-1.5 py-0.5 text-[9px] border shrink-0 ${is_mapped_ind
-                          ? 'border-[rgb(60,150,60)] bg-[rgb(60,150,60)]/20 text-[rgb(60,150,60)] font-bold'
+                          ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
                           : 'border-border/60 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white'
                           }`}
                       >
@@ -453,33 +401,9 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                 })
               )}
             </div>
-
-            {/* Indicator Pagination Bar */}
-            <div className="px-2 py-1.5 border-t border-border/50 bg-muted/20 flex items-center justify-between text-[10px] shrink-0">
-              <button
-                type="button"
-                disabled={safe_ind_page <= 1}
-                onClick={() => set_indicator_page(Math.max(1, safe_ind_page - 1))}
-                className="px-1.5 py-0.5 border border-border/60 bg-card/60 disabled:opacity-40 hover:border-[rgb(200,40,40)] cursor-pointer disabled:cursor-default"
-              >
-                {t.rsna?.prevPage || 'Prev'}
-              </button>
-              <span className="font-mono text-muted-foreground">
-                {formatLocalisedString(t.rsna?.pageOf || 'Page £1£ / £2£', safe_ind_page, total_ind_pages)}
-              </span>
-              <button
-                type="button"
-                disabled={safe_ind_page >= total_ind_pages}
-                onClick={() => set_indicator_page(Math.min(total_ind_pages, safe_ind_page + 1))}
-                className="px-1.5 py-0.5 border border-border/60 bg-card/60 disabled:opacity-40 hover:border-[rgb(200,40,40)] cursor-pointer disabled:cursor-default"
-              >
-                {t.rsna?.nextPage || 'Next'}
-              </button>
-            </div>
           </div>
         </div>
-      </div>
-    </div>
+    </DraggableInfoPopup>
   )
 }
 

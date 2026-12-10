@@ -2,6 +2,7 @@ import React, { useMemo, useState, useRef, useEffect } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { DecodedRaster } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats, getFeatureEntityName } from '@framework/geopng/polygon_binning.ts'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { computeSyntheticSectorBreakdown } from '@framework/raster/synthetic_demographics'
 import { UfDate } from '@framework/utils/uf_date'
@@ -412,12 +413,7 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
         top: '2px',
       },
       series: series_list,
-      tooltip: {
-        appendToBody: true,
-        backgroundColor: 'rgba(20, 20, 25, 0.95)',
-        borderColor: '#3f3f46',
-        borderWidth: 1,
-        extraCssText: 'z-index: 99999999; pointer-events: none;',
+      tooltip: createDataviewEChartsTooltip({
         formatter: (arg0_param: any) => {
           let c_name = arg0_param.name
           let pct = arg0_param.value
@@ -425,22 +421,16 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
           let s_obj = PROFESSION_SECTORS.find((arg0_s) => arg0_s.label === s_name)
           let color = s_obj ? s_obj.color : '#ffffff'
 
-          return `
-            <div style="font-family: sans-serif; font-size: 11px; line-height: 1.4;">
-              <div style="font-weight: bold; border-bottom: 1px solid #3f3f46; padding-bottom: 3px; margin-bottom: 4px; color: #f4f4f5;">
-                ${c_name} <span style="font-weight: normal; color: #a1a1aa;">(${formatted_year})</span>
-              </div>
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; color: ${color};">
-                <span><b>${s_name}:</b></span>
-                <b style="font-size: 12px;">${pct.toFixed(1)}%</b>
-              </div>
-            </div>
-          `
+          return buildDataviewTooltipHtml({
+            rows: [
+              { label: s_name, swatchColor: color, value: `${pct.toFixed(1)}%` },
+            ],
+            title: c_name,
+            titleMeta: `(${formatted_year})`,
+          })
         },
-        padding: [6, 10],
-        textStyle: { color: '#ffffff', fontSize: 11 },
         trigger: 'item',
-      },
+      }),
       xAxis: {
         axisLabel: {
           color: '#71717a',

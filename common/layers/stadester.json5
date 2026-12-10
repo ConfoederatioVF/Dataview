@@ -61,7 +61,7 @@
             capital_color_mode: "state",
             capital_constant_color: "#FFDC00",
             color_mode: "growth",
-            dataset: "stadester_1.1",
+            dataset: "stadester_2.0",
             filled: true,
             growth_palette: "Rainbow",
             halo: false,

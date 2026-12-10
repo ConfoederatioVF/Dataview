@@ -53,6 +53,7 @@ export interface AnalyticsDrawerProps {
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
   stadesterDataset?: StadesterDatasetId
+  stadesterRegionPalette?: string
   userRole?: UserRole
 }
 
@@ -97,6 +98,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
     selectedCountries: selected_countries,
     selectedCountry: selected_country,
     stadesterDataset: stadester_dataset = resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester),
+    stadesterRegionPalette: stadester_region_palette = 'Default',
     userRole: user_role = 'default',
   } = props
 
@@ -592,6 +594,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
               currentYear={current_year}
               dataset={stadester_dataset}
               onSelectCity={on_select_city}
+              regionPalette={stadester_region_palette}
             />
           ) : active_tab === 'rsna' && rsna_config ? (
             <RsnaExplorerPanel

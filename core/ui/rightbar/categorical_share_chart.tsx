@@ -84,7 +84,7 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
         if (!Number.isFinite(raw))
           continue
         let cid = (is_land_surface)
-          ? Math.max(0, Math.min(2, Math.floor(raw + 0.0001)))
+          ? ((raw > 0) ? 1 : ((raw < 0) ? -1 : 0))
           : Math.round(raw)
         if (!is_land_surface && cid === 0)
           continue

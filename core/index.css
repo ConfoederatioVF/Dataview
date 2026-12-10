@@ -313,3 +313,9 @@ code:not(pre code) {
   font-family: var(--monospace-font-family), monospace;
   font-size: 0.8em;
 }
+
+.dataview-echarts-tooltip {
+  font-family: var(--body-font-family), sans-serif !important;
+  line-height: 1.35 !important;
+  border-radius: 0px !important;
+}

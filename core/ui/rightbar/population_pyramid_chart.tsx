@@ -2,6 +2,7 @@ import React, { useMemo, useState, useRef, useEffect } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { DecodedRaster } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats, getFeatureEntityName } from '@framework/geopng/polygon_binning.ts'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { formatLegendValue } from '@ui/topbar/color_bar_legend'
 import { computeSyntheticDemographicPyramid } from '@framework/raster/synthetic_demographics'
@@ -523,49 +524,48 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
           yAxisIndex: 1,
         },
       ],
-      tooltip: {
-        appendToBody: true,
+      tooltip: createDataviewEChartsTooltip({
         axisPointer: { type: 'shadow' },
-        backgroundColor: 'rgba(20, 20, 25, 0.95)',
-        borderColor: '#3f3f46',
-        borderWidth: 1,
-        extraCssText: 'z-index: 99999999; pointer-events: none;',
         formatter: (arg0_params: any) => {
           let param = Array.isArray(arg0_params) ? arg0_params[0] : arg0_params
-          let idx = param.dataIndex
-          let cohort = AGE_COHORTS[idx]
+          let idx = param?.dataIndex
+          let cohort = idx !== undefined ? AGE_COHORTS[idx] : undefined
+          if (!cohort)
+            return ''
           let f = female_values[idx] || 0
           let m = Math.abs(male_values[idx] || 0)
           let ratio = f > 0 ? (m / f).toFixed(2) : 'N/A'
 
-          return `
-            <div style="font-family: sans-serif; font-size: 11px; line-height: 1.4;">
-              <div style="font-weight: bold; border-bottom: 1px solid #3f3f46; padding-bottom: 3px; margin-bottom: 4px; color: #f4f4f5;">
-                Cohort: ${cohort.label} <span style="font-weight: normal; color: #a1a1aa;">(${active_country_name || 'Global'})</span>
-              </div>
-              <div style="display: flex; justify-content: space-between; gap: 14px; color: #60a5fa;">
-                <span>Male:</span>
-                <b>${Math.round(m).toLocaleString('de-DE')}k (${formatLegendValue(m * 1000)})</b>
-              </div>
-              <div style="display: flex; justify-content: space-between; gap: 14px; color: #f472b6;">
-                <span>Female:</span>
-                <b>${Math.round(f).toLocaleString('de-DE')}k (${formatLegendValue(f * 1000)})</b>
-              </div>
-              <div style="display: flex; justify-content: space-between; gap: 14px; color: #e4e4e7; margin-top: 2px; border-top: 1px dashed #3f3f46; padding-top: 2px;">
-                <span>Cohort Total:</span>
-                <b>${Math.round(m + f).toLocaleString('de-DE')}k (${formatLegendValue((m + f) * 1000)})</b>
-              </div>
-              <div style="display: flex; justify-content: space-between; gap: 14px; color: #a1a1aa; margin-top: 2px;">
-                <span>Sex Ratio (M/F):</span>
-                <b>${ratio}</b>
-              </div>
-            </div>
-          `
+          return buildDataviewTooltipHtml({
+            rows: [
+              {
+                color: '#60a5fa',
+                label: 'Male',
+                swatchColor: '#3b82f6',
+                value: `${Math.round(m).toLocaleString('de-DE')}k (${formatLegendValue(m * 1000)})`,
+              },
+              {
+                color: '#f472b6',
+                label: 'Female',
+                swatchColor: '#ec4899',
+                value: `${Math.round(f).toLocaleString('de-DE')}k (${formatLegendValue(f * 1000)})`,
+              },
+              {
+                dividerTop: true,
+                label: 'Cohort Total',
+                value: `${Math.round(m + f).toLocaleString('de-DE')}k (${formatLegendValue((m + f) * 1000)})`,
+              },
+              {
+                label: 'Sex Ratio (M/F)',
+                value: ratio,
+              },
+            ],
+            title: `Cohort: ${cohort.label}`,
+            titleMeta: `(${active_country_name || 'Global'})`,
+          })
         },
-        padding: [6, 10],
-        textStyle: { color: '#ffffff', fontSize: 11 },
         trigger: 'axis',
-      },
+      }),
       xAxis: [
         {
           axisLabel: {

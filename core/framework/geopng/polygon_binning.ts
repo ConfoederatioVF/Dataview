@@ -3,6 +3,7 @@ import type { DecodedRaster } from './types.ts'
 export interface CountryProperties {
   adm0_a3?: string
   continent?: string
+  is_iso3_mask?: boolean
   iso_a3?: string
   name: string
   name_long?: string
@@ -638,6 +639,7 @@ export async function loadCountriesGeoJson (): Promise<CountryFeature[]> {
       let raw_iso = p.ISO_A3 || p.iso_a3 || ''
       p.adm0_a3 = raw_adm || (raw_iso && raw_iso !== '-99' ? raw_iso : '') || p.name
       p.iso_a3 = (raw_iso && raw_iso !== '-99') ? raw_iso : p.adm0_a3
+      p.is_iso3_mask = true
     }
 
     cached_countries_geojson = data

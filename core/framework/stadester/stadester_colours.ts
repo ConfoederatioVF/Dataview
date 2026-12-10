@@ -43,15 +43,19 @@ let RAINBOW_GROWTH_STOPS: Array<[number, [number, number, number]]> = [
 let REGION_ALIAS_TO_INDEX = new Map<string, number>([
   ['africa', 0],
   ['central_asia', 3],
+  ['east_asia', 5],
   ['eastasia', 5],
+  ['eastern_europe', 8],
   ['eastern_europe_and_russia', 8],
   ['europe', 7],
   ['indian_subcontinent', 4],
   ['latin_america', 10],
   ['maghreb_egypt', 1],
   ['middle_east', 2],
+  ['north_america', 9],
   ['northern_america', 9],
   ['oceania', 11],
+  ['south_america', 10],
   ['south_asia', 4],
   ['southeast_asia', 6],
   ['sub_saharan_africa', 0],
@@ -180,7 +184,7 @@ export function getPopRgb (arg0_pop: number, arg1_palette?: string): [number, nu
 export function resolveRegionIndex (arg0_region?: string, arg1_coords?: [number, number]): number {
   //Convert from parameters
   let coords = arg1_coords
-  let reg = (arg0_region || '').toLowerCase().trim()
+  let reg = (arg0_region || '').toLowerCase().trim().replace(/[\s-]+/g, '_')
 
   //Declare local instance variables
   let alias_idx = reg ? REGION_ALIAS_TO_INDEX.get(reg) : undefined
@@ -198,28 +202,64 @@ export function resolveRegionIndex (arg0_region?: string, arg1_coords?: [number,
       return 11
     if (lat > 18 && lon >= 98 && lon <= 150)
       return 5
-    if (lat > 0 && lat <= 25 && lon >= 90 && lon < 150)
+    if (lat >= -10 && lat <= 25 && lon >= 90 && lon < 150)
       return 6
-    if (lat > 5 && lat < 38 && lon > 60 && lon < 90)
+    if (lat > 5 && lat < 38 && lon > 60 && lon < 92)
       return 4
+    if (lat >= 36 && lat <= 48 && lon >= 52 && lon <= 87)
+      return 3
     if (lat > 40 && lon >= 30 && lon <= 180)
       return 8
     if (lat > 35 && lat < 72 && lon > -15 && lon < 30)
       return 7
-    if (lat > 15 && lat <= 36 && lon > 25 && lon < 60)
-      return 2
-    if (lat > 20 && lat <= 37 && lon > -18 && lon < 35)
+    if (lat > 20 && lat <= 35 && lon > -18 && lon <= 34.5)
       return 1
+    if (lat > 12 && lat <= 38 && lon > 25 && lon < 60)
+      return 2
     if (lat <= 20 && lon > -20 && lon < 55)
       return 0
-    if (lat > 15 && lon > -170 && lon < -50)
+    if (lat > 24 && lon > -170 && lon < -50)
       return 9
-    if (lat <= 15 && lon > -120 && lon < -30)
+    if (lat <= 24 && lon > -120 && lon < -30)
       return 10
   }
 
   //Return statement
   return 5
+}
+
+/**
+ * Resolves the CSS colour string for a settlement's geographic region under the active region palette.
+ *
+ * @param {string} [arg0_region]
+ * @param {[number, number]} [arg1_coords]
+ * @param {string} [arg2_palette='Default']
+ *
+ * @returns {string}
+ */
+export function resolveRegionCssColour (
+  arg0_region?: string,
+  arg1_coords?: [number, number],
+  arg2_palette?: string
+): string {
+  //Convert from parameters
+  let coords = arg1_coords
+  let palette = (arg2_palette) ? arg2_palette : 'Default'
+  let region = arg0_region
+
+  //Declare local instance variables
+  let region_idx = resolveRegionIndex(region, coords)
+  let rgb: [number, number, number]
+
+  //Guard clauses
+  if (palette === 'Default')
+    return REGION_DEFINITIONS[region_idx].colour
+
+  //Function body
+  rgb = resolveRegionColorRgb(region, coords, palette)
+
+  //Return statement
+  return `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`
 }
 
 /**

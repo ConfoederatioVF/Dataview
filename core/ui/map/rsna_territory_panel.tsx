@@ -3,9 +3,7 @@ import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { RsnaConfig, RsnaDatasetMode, extractRsnaPointRawValue, formatRsnaNumber } from './use_rsna_layer'
 import { RsnaIndicatorSparkline } from './rsna_indicator_sparkline'
-import { formatLocalisedString, useLocalisation } from '@localisation'
-
-let TABLES_PER_PAGE = 6
+import { useLocalisation } from '@localisation'
 
 export interface RsnaTerritoryPanelProps {
   activeBucket: string
@@ -58,7 +56,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
   let [show_raw, set_show_raw] = useState<boolean>(
     active_source === 'br_mitchell' || active_source === 'wid' || active_source === 'global_collaboratory'
   )
-  let [table_page, set_table_page] = useState<number>(1)
   let { t } = useLocalisation()
 
   useEffect(() => {
@@ -80,7 +77,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
           set_is_loading(false)
           set_expanded_ind_key(null)
           set_selected_section('ALL')
-          set_table_page(1)
           if (arg0_d?.buckets) {
             let keys = Object.keys(arg0_d.buckets).sort()
             let initial_open = arg0_d.buckets[props.activeBucket] ? props.activeBucket : keys[0]
@@ -167,13 +163,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
     })
     return rows
   }, [buckets, bucket_meta, ind_meta, search_query, selected_section, active_bucket])
-
-  let total_table_pages = Math.max(1, Math.ceil(filtered_tables.length / TABLES_PER_PAGE))
-  let safe_table_page = Math.min(table_page, total_table_pages)
-  let paged_tables = useMemo(() => {
-    let start = (safe_table_page - 1) * TABLES_PER_PAGE
-    return filtered_tables.slice(start, start + TABLES_PER_PAGE)
-  }, [filtered_tables, safe_table_page])
 
   //Guard clauses
   if (!territory_id)
@@ -361,7 +350,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
             value={search_query}
             onChange={(arg0_e) => {
               set_search_query(arg0_e.target.value)
-              set_table_page(1)
             }}
             placeholder={t.rsna?.searchTablesPlaceholder || 'Search econometric tables & indicators...'}
             className="w-full h-7 pl-7 pr-7 bg-card border border-border text-foreground text-[11px] focus:outline-none focus:border-[rgb(200,40,40)]"
@@ -371,7 +359,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
               type="button"
               onClick={() => {
                 set_search_query('')
-                set_table_page(1)
               }}
               className="absolute right-2 text-muted-foreground hover:text-foreground cursor-pointer"
             >
@@ -386,7 +373,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
               type="button"
               onClick={() => {
                 set_selected_section('ALL')
-                set_table_page(1)
               }}
               className={`px-1.5 py-0.5 text-[10px] border cursor-pointer shrink-0 ${selected_section === 'ALL'
                 ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
@@ -401,7 +387,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                 type="button"
                 onClick={() => {
                   set_selected_section(arg0_sec)
-                  set_table_page(1)
                 }}
                 className={`px-1.5 py-0.5 text-[10px] border cursor-pointer shrink-0 ${selected_section === arg0_sec
                   ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
@@ -440,7 +425,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
             {t.rsna?.noTablesFound || 'No matching econometric tables or indicators.'}
           </div>
         ) : (
-          paged_tables.map((arg0_tbl) => {
+          filtered_tables.map((arg0_tbl) => {
             let is_open = Boolean(search_query.trim()) || Boolean(expanded_tables[arg0_tbl.bucketId])
             let is_mapped_tbl = arg0_tbl.bucketId === props.activeBucket
             return (
@@ -454,7 +439,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                     }))
                   }}
                   className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 text-left cursor-pointer transition-colors ${is_mapped_tbl
-                    ? 'bg-[rgb(60,150,60)]/15 hover:bg-[rgb(60,150,60)]/25'
+                    ? 'bg-[rgb(200,40,40)]/20 hover:bg-[rgb(200,40,40)]/30'
                     : 'bg-muted/25 hover:bg-muted/45'
                     }`}
                 >
@@ -526,7 +511,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                                     props.onMapIndicator!(arg0_tbl.bucketId, arg0_ind.id)
                                   }}
                                   className={`p-0.5 border cursor-pointer transition-colors ${is_mapped
-                                    ? 'border-[rgb(60,150,60)] bg-[rgb(60,150,60)]/25 text-[rgb(60,150,60)]'
+                                    ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white'
                                     : 'border-border/50 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white'
                                     }`}
                                 >
@@ -553,31 +538,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
           })
         )}
       </div>
-
-      {/* Paginated Tables Footer */}
-      {total_table_pages > 1 && (
-        <div className="px-2.5 py-1.5 border-t border-border/60 bg-muted/20 flex items-center justify-between text-[10px] shrink-0">
-          <button
-            type="button"
-            disabled={safe_table_page <= 1}
-            onClick={() => set_table_page(Math.max(1, safe_table_page - 1))}
-            className="px-2 py-0.5 border border-border/60 bg-card/60 disabled:opacity-40 hover:border-[rgb(200,40,40)] cursor-pointer disabled:cursor-default"
-          >
-            {t.rsna?.prevPage || 'Prev'}
-          </button>
-          <span className="font-mono text-muted-foreground">
-            {formatLocalisedString(t.rsna?.pageOf || 'Page £1£ / £2£', safe_table_page, total_table_pages)}
-          </span>
-          <button
-            type="button"
-            disabled={safe_table_page >= total_table_pages}
-            onClick={() => set_table_page(Math.min(total_table_pages, safe_table_page + 1))}
-            className="px-2 py-0.5 border border-border/60 bg-card/60 disabled:opacity-40 hover:border-[rgb(200,40,40)] cursor-pointer disabled:cursor-default"
-          >
-            {t.rsna?.nextPage || 'Next'}
-          </button>
-        </div>
-      )}
     </DraggableInfoPopup>
   )
 }

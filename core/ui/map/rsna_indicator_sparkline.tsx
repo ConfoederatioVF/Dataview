@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react'
 import ReactECharts from 'echarts-for-react'
+import { createDataviewEChartsTooltip, formatDataviewAxisSeriesTooltip } from '@ui/components/echarts_tooltip'
 import { extractRsnaPointRawValue, formatRsnaNumber } from './use_rsna_layer'
 
 export interface RsnaIndicatorSparklineProps {
@@ -70,13 +71,13 @@ export let RsnaIndicatorSparkline: React.FC<RsnaIndicatorSparklineProps> = funct
         textStyle: { color: '#cbd5e1', fontFamily: 'Karla, sans-serif', fontSize: 9 },
         top: 0,
       },
-      tooltip: {
-        backgroundColor: 'rgba(15, 23, 42, 0.95)',
-        borderColor: 'rgba(255, 255, 255, 0.15)',
-        textStyle: { color: '#f8fafc', fontFamily: 'Fira Code, monospace', fontSize: 10 },
+      tooltip: createDataviewEChartsTooltip({
+        formatter: (arg0_params: any) => formatDataviewAxisSeriesTooltip(arg0_params, {
+          formatTitle: (arg0_v: any) => String(Math.round(Number(arg0_v))),
+          formatValue: (arg0_v: any) => formatRsnaNumber(Number(arg0_v)),
+        }),
         trigger: 'axis',
-        valueFormatter: (arg0_v: number) => formatRsnaNumber(arg0_v),
-      },
+      }),
       xAxis: {
         axisLabel: {
           color: '#94a3b8',

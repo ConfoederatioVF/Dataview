@@ -5,8 +5,8 @@ import type { IncomingMessage, ServerResponse } from 'http'
 import { FilepathDefines } from '../filepath_defines.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 
-let MAX_VECTOR_CACHE = 4
-let vector_json_cache = new Map<string, string>()
+let MAX_VECTOR_CACHE = 12
+let vector_gz_cache = new Map<string, { gz: Buffer; mtime_ms: number }>()
 
 export interface HollingerRouteContext {
   layers: Record<string, ParsedDataLayer>
@@ -96,7 +96,7 @@ function findNearestYear (arg0_years: number[], arg1_target: number): number | n
  * @param {HollingerRouteContext} arg0_ctx
  */
 export function handleHollingerRoute (arg0_ctx: HollingerRouteContext): void {
-  let { layers, pathname, query, res } = arg0_ctx
+  let { layers, pathname, query, req, res } = arg0_ctx
   let vector_dir = resolveHollingerVectorDir(layers)
 
   if (!vector_dir) {
@@ -140,22 +140,35 @@ export function handleHollingerRoute (arg0_ctx: HollingerRouteContext): void {
     }
 
     let cache_key = `land_surface_${snap_year}`
-    let json_payload = vector_json_cache.get(cache_key)
-    if (!json_payload) {
+    let mtime_ms = fs.statSync(file_path).mtimeMs
+    let cached = vector_gz_cache.get(cache_key)
+
+    if (!cached || cached.mtime_ms !== mtime_ms) {
       let gz_buf = fs.readFileSync(file_path)
-      json_payload = zlib.gunzipSync(gz_buf).toString('utf8')
-      if (vector_json_cache.size >= MAX_VECTOR_CACHE) {
-        let oldest = vector_json_cache.keys().next().value
+      cached = { gz: gz_buf, mtime_ms }
+      vector_gz_cache.delete(cache_key)
+      if (vector_gz_cache.size >= MAX_VECTOR_CACHE) {
+        let oldest = vector_gz_cache.keys().next().value
         if (oldest)
-          vector_json_cache.delete(oldest)
+          vector_gz_cache.delete(oldest)
       }
-      vector_json_cache.set(cache_key, json_payload)
+      vector_gz_cache.set(cache_key, cached)
+    } else {
+      vector_gz_cache.delete(cache_key)
+      vector_gz_cache.set(cache_key, cached)
     }
 
+    let accept_encoding = String(req.headers['accept-encoding'] || '')
     res.statusCode = 200
-    res.setHeader('Content-Type', 'application/json')
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader('X-Hollinger-Snap-Year', String(snap_year))
-    res.end(json_payload)
+    if (accept_encoding.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip')
+      res.setHeader('Vary', 'Accept-Encoding')
+      res.end(cached.gz)
+    } else {
+      res.end(zlib.gunzipSync(cached.gz))
+    }
     return
   }
 

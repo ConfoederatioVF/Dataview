@@ -400,7 +400,9 @@
 
   water_availability: {
     description: [
-      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
+      "Effective Moisture Index (0-1), combining infiltrated annual precipitation, multi-flow-direction routed river runoff, alluvial/valley groundwater, shallow/artesian watertables and oases, as well as irrigation.",
+      "",
+      "The effective mm/yr rate is used to calculate effective AET/PET, bounding it from 0-1."
     ],
     encoding: "float32",
     filepath: "${substrata_cc}/w_eff_${year}.png",
@@ -409,6 +411,6 @@
     },
     name: "Water Availability",
     type: "raster",
-    unit: "AET/PET",
+    unit: "Effective Moisture Index (AET/PET)",
   },
 }

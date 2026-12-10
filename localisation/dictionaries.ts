@@ -526,6 +526,7 @@ export interface LocalisationConfig {
       customLayer: string
       dismiss: string
       drawnPolygon: string
+      mask?: string
       polity: string
       selectEntity: string
     }

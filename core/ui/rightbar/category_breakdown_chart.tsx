@@ -2,6 +2,11 @@ import React, { useMemo, useState, useRef, useEffect } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { DecodedRaster } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats, getFeatureEntityName } from '@framework/geopng/polygon_binning.ts'
+import {
+  fetchSectorBreakdownAsync,
+  getCachedSectorBreakdown,
+  snapToClosestKeyframe,
+} from '@framework/raster/breakdown_client.ts'
 import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { computeSyntheticSectorBreakdown } from '@framework/raster/synthetic_demographics'
@@ -10,11 +15,14 @@ import { useLocalisation } from '@localisation'
 
 export interface CategoryBreakdownChartProps {
   activeVariableSelectors?: Record<string, string | string[]>
+  availableKeyframes?: number[]
   countryStats?: CountryStats | null
   currentYear?: number
+  isPlaying?: boolean
   layerId?: string
   onTogglePlaceholder?: (arg0_val: boolean) => void
   raster: DecodedRaster | null
+  refreshNonce?: number
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
   syntheticByDefault?: boolean
@@ -47,11 +55,14 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   let props = arg0_props
   let {
     activeVariableSelectors: active_variable_selectors = {},
+    availableKeyframes: available_keyframes,
     countryStats: country_stats,
     currentYear: current_year = 1950,
+    isPlaying: is_playing = false,
     layerId: layer_id = 'professions_percentage',
     onTogglePlaceholder: on_toggle_placeholder,
     raster,
+    refreshNonce: refresh_nonce = 0,
     selectedCountries: selected_countries = [],
     selectedCountry: selected_country = null,
     syntheticByDefault: synthetic_by_default = true,
@@ -75,17 +86,20 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   let handle_next_page: () => void
   let handle_prev_page: () => void
   let handle_toggle_placeholder: (arg0_val: boolean) => void
+  let has_authentic_data_ref = useRef<boolean>(false)
   let has_countries: boolean
   let is_loading: boolean
   let is_percentage_mode = !layer_id.includes('total')
   let is_refining: boolean
   let is_use_placeholder: boolean
+  let last_refresh_nonce_ref = useRef<number>(refresh_nonce)
+  let last_snapped_year_ref = useRef<number | null>(null)
   let localisation: ReturnType<typeof useLocalisation>
   let option: any
   let page: number
   let page_size: number
   let paged_country_names: string[]
-  let refine_duration_estimate_ref = useRef<number>(3.0)
+  let refine_duration_estimate_ref = useRef<number>(1.0)
   let refine_start_time_ref = useRef<number>(0)
   let refining_pct: number
   let refining_time_remaining: number
@@ -99,11 +113,15 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   let set_page: React.Dispatch<React.SetStateAction<number>>
   let set_refining_pct: React.Dispatch<React.SetStateAction<number>>
   let set_refining_time_remaining: React.Dispatch<React.SetStateAction<number>>
+  let set_show_refining_overlay: React.Dispatch<React.SetStateAction<boolean>>
+  let show_refining_overlay: boolean
+  let snapped_year: number
   let t: ReturnType<typeof useLocalisation>['t']
   let total_pages: number
 
   //Function body
   display_year = UfDate.fromFractionalYear(current_year).year
+  snapped_year = snapToClosestKeyframe(display_year, available_keyframes)
   formatted_year = UfDate.formatYear(display_year)
   localisation = useLocalisation()
   format = localisation.format
@@ -133,6 +151,7 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   )
   ;[is_loading, set_is_loading] = useState<boolean>(false)
   ;[is_refining, set_is_refining] = useState<boolean>(false)
+  ;[show_refining_overlay, set_show_refining_overlay] = useState<boolean>(false)
   ;[page, set_page] = useState<number>(0)
   ;[refining_pct, set_refining_pct] = useState<number>(0)
   ;[refining_time_remaining, set_refining_time_remaining] = useState<number>(3.0)
@@ -161,114 +180,161 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
     set_internal_use_placeholder(arg0_val)
   }
 
-  //Fetch breakdown from backend API with instantaneous synthetic responsiveness
+  //Fetch breakdown from backend API with client LRU cache, keyframe snapping & abort control
   useEffect(() => {
+    let abort_controller = new AbortController()
     let cancelled = false
-    let current_yr = display_year
+    let current_yr = snapped_year
+    let debounce_timer: NodeJS.Timeout | null = null
     let interval: NodeJS.Timeout | null = null
+    let is_force_refresh = refresh_nonce !== last_refresh_nonce_ref.current
+    let overlay_timer: NodeJS.Timeout | null = null
 
+    last_refresh_nonce_ref.current = refresh_nonce
     let country_names = effective_countries.map((arg0_c) => getFeatureEntityName(arg0_c)).filter(Boolean)
 
-    //1. Instantaneous synthetic responsiveness: initialize immediately with synthetic sector model
-    let synthetic = computeSyntheticSectorBreakdown(country_names, current_yr)
-    set_global_sector_data(synthetic.global)
-    if (country_names.length > 0)
-      set_by_country_data(synthetic.byCountry)
-
-    //If placeholder is enabled, do not query the backend API
+    //If placeholder is enabled, use synthetic sector model and do not query backend
     if (effective_use_placeholder) {
+      let synthetic = computeSyntheticSectorBreakdown(country_names, display_year)
+      set_global_sector_data(synthetic.global)
+      if (country_names.length > 0)
+        set_by_country_data(synthetic.byCountry)
       set_is_loading(false)
       set_is_refining(false)
+      set_show_refining_overlay(false)
+      last_snapped_year_ref.current = current_yr
       return () => {
         cancelled = true
       }
     }
 
-    //2. Indicate that authentic calculations are being refined
-    set_is_loading(true)
-    set_is_refining(true)
-    refine_start_time_ref.current = performance.now()
-    set_refining_pct(15)
-    set_refining_time_remaining(Math.max(0.3, Math.round(refine_duration_estimate_ref.current * 10) / 10))
-
-    interval = setInterval(() => {
-      let elapsed_sec = (performance.now() - refine_start_time_ref.current) / 1000
-      let est_total = Math.max(1.0, refine_duration_estimate_ref.current)
-      let pct = Math.min(96, Math.round((1 - Math.exp(-elapsed_sec / (est_total * 0.65))) * 100))
-      let rem = Math.max(0.1, Math.round((est_total - elapsed_sec) * 10) / 10)
-
-      set_refining_pct(Math.max(15, pct))
-      set_refining_time_remaining(rem)
-    }, 80)
-
     let geometries = effective_countries
       .filter((arg0_c) => arg0_c.geometry && getFeatureEntityName(arg0_c))
       .map((arg0_c) => ({ geometry: arg0_c.geometry, name: getFeatureEntityName(arg0_c) }))
 
-    let fetch_promise: Promise<Response>
-    if (geometries.length > 0) {
-      fetch_promise = fetch('/api/raster/breakdown', {
-        body: JSON.stringify({
-          countries: country_names,
-          geometries,
-          layer: layer_id,
-          year: current_yr,
-        }),
-        headers: { 'Content-Type': 'application/json' },
-        method: 'POST',
-      })
-    } else {
-      let url = `/api/raster/breakdown?layer=${layer_id}&year=${current_yr}`
-      if (country_names.length > 0)
-        url += `&countries=${encodeURIComponent(country_names.join(','))}`
-      fetch_promise = fetch(url)
+    //1. Instant client-LRU cache hit check (0 ms, zero spinner, zero network)
+    if (!is_force_refresh) {
+      let cached_hit = getCachedSectorBreakdown(layer_id, current_yr, available_keyframes, country_names, geometries)
+      if (cached_hit) {
+        if (cached_hit.global)
+          set_global_sector_data(cached_hit.global)
+        if (cached_hit.by_country)
+          set_by_country_data(cached_hit.by_country)
+        has_authentic_data_ref.current = true
+        set_is_loading(false)
+        set_is_refining(false)
+        set_show_refining_overlay(false)
+        last_snapped_year_ref.current = current_yr
+        return () => {
+          cancelled = true
+        }
+      }
     }
 
-    fetch_promise
-      .then((arg0_res) => {
-        if (arg0_res.ok)
-          return arg0_res.json()
-        return null
+    //2. Seed with synthetic only before initial authentic data arrives; retain previous data during transitions
+    if (!has_authentic_data_ref.current) {
+      let synthetic = computeSyntheticSectorBreakdown(country_names, display_year)
+      set_global_sector_data(synthetic.global)
+      if (country_names.length > 0)
+        set_by_country_data(synthetic.byCountry)
+    }
+
+    let year_changed = last_snapped_year_ref.current !== null && last_snapped_year_ref.current !== current_yr
+    last_snapped_year_ref.current = current_yr
+    let debounce_ms = is_playing ? 250 : (year_changed ? 100 : 0)
+
+    let execute_fetch = function () {
+      if (cancelled)
+        return
+
+      set_is_loading(true)
+      set_is_refining(true)
+      refine_start_time_ref.current = performance.now()
+      set_refining_pct(15)
+      set_refining_time_remaining(Math.max(0.2, Math.round(refine_duration_estimate_ref.current*10)/10))
+
+      overlay_timer = setTimeout(() => {
+        if (!cancelled)
+          set_show_refining_overlay(true)
+      }, 180)
+
+      interval = setInterval(() => {
+        let elapsed_sec = (performance.now() - refine_start_time_ref.current)/1000
+        let est_total = Math.max(0.5, refine_duration_estimate_ref.current)
+        let pct = Math.min(96, Math.round((1 - Math.exp(-elapsed_sec/(est_total*0.65)))*100))
+        let rem = Math.max(0.1, Math.round((est_total - elapsed_sec)*10)/10)
+
+        set_refining_pct(Math.max(15, pct))
+        set_refining_time_remaining(rem)
+      }, 80)
+
+      fetchSectorBreakdownAsync({
+        availableKeyframes: available_keyframes,
+        countries: country_names,
+        forceRefresh: is_force_refresh,
+        geometries,
+        layerId: layer_id,
+        priorityNames: paged_country_names,
+        signal: abort_controller.signal,
+        year: current_yr,
       })
-      .then((arg0_json) => {
-        if (cancelled)
-          return
-        if (interval)
-          clearInterval(interval)
-
-        let actual_sec = (performance.now() - refine_start_time_ref.current) / 1000
-        if (actual_sec > 0.3)
-          refine_duration_estimate_ref.current = Math.min(10.0, Math.max(0.8, refine_duration_estimate_ref.current * 0.6 + actual_sec * 0.4))
-
-        if (arg0_json) {
-          if (arg0_json.global)
-            set_global_sector_data(arg0_json.global)
-          else if (arg0_json.sectors)
-            set_global_sector_data(arg0_json.sectors)
-
-          if (arg0_json.by_country)
-            set_by_country_data(arg0_json.by_country)
-        }
-        set_refining_pct(100)
-        set_refining_time_remaining(0)
-        set_is_refining(false)
-        set_is_loading(false)
-      })
-      .catch(() => {
-        if (!cancelled) {
+        .then((arg0_json) => {
+          if (cancelled)
+            return
           if (interval)
             clearInterval(interval)
+          if (overlay_timer)
+            clearTimeout(overlay_timer)
+
+          let actual_sec = (performance.now() - refine_start_time_ref.current)/1000
+          if (actual_sec > 0.15)
+            refine_duration_estimate_ref.current = Math.min(10.0, Math.max(0.3, refine_duration_estimate_ref.current*0.6 + actual_sec*0.4))
+
+          if (arg0_json) {
+            if (arg0_json.global)
+              set_global_sector_data(arg0_json.global)
+            else if (arg0_json.sectors)
+              set_global_sector_data(arg0_json.sectors)
+
+            if (arg0_json.by_country)
+              set_by_country_data(arg0_json.by_country)
+            has_authentic_data_ref.current = true
+          }
+          set_refining_pct(100)
+          set_refining_time_remaining(0)
           set_is_refining(false)
+          set_show_refining_overlay(false)
           set_is_loading(false)
-        }
-      })
+        })
+        .catch(() => {
+          if (!cancelled) {
+            if (interval)
+              clearInterval(interval)
+            if (overlay_timer)
+              clearTimeout(overlay_timer)
+            set_is_refining(false)
+            set_show_refining_overlay(false)
+            set_is_loading(false)
+          }
+        })
+    }
+
+    if (debounce_ms > 0)
+      debounce_timer = setTimeout(execute_fetch, debounce_ms)
+    else
+      execute_fetch()
 
     return () => {
       cancelled = true
+      abort_controller.abort()
+      if (debounce_timer)
+        clearTimeout(debounce_timer)
+      if (overlay_timer)
+        clearTimeout(overlay_timer)
       if (interval)
         clearInterval(interval)
     }
-  }, [countries_key, display_year, effective_use_placeholder, layer_id])
+  }, [countries_key, snapped_year, effective_use_placeholder, is_playing, layer_id, refresh_nonce])
 
   //Resize observer for responsive panel updates
   useEffect(() => {
@@ -560,13 +626,13 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
         />
 
         {/* Faint centered refining calculation indicator overlay */}
-        {is_refining && (
+        {is_refining && show_refining_overlay && (
           <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none select-none">
             <div className="flex flex-col items-center gap-1.5 px-3 py-1.5 bg-background/55 backdrop-blur-[2px] border border-border/40 text-foreground/80 text-xs font-mono shadow-sm">
               <div className="flex items-center gap-2">
                 <Icon name="sync" className="text-amber-400 text-xs animate-spin" />
                 <span className="font-semibold text-amber-400/90">
-                  {format(t.analytics.refiningCalculations, refining_pct, refining_time_remaining.toFixed(1))}
+                  {format(t.analytics.refiningCalculations, refining_pct, refining_time_remaining.toFixed(1).replace('.', ','))}
                 </span>
               </div>
               <div className="w-32 h-1 bg-muted/60 border border-border/60 overflow-hidden">

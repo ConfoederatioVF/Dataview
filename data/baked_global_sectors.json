@@ -1,315 +1,354 @@
 {
   "0": {
-    "agriculture": 75.8,
-    "informal_labour": 5.3,
-    "manufacturing": 13.1,
-    "services": 5.8,
-    "not_in_work": 0,
-    "lastModified": 1793569382387.8633
+    "agriculture": 76.7,
+    "informal_labour": 5.4,
+    "manufacturing": 10.1,
+    "services": 7.8,
+    "not_in_work": 22,
+    "lastModified": 1796849369237.7554,
+    "configSig": "1080x540:sum"
   },
   "100": {
-    "agriculture": 74.5,
-    "informal_labour": 5.4,
-    "manufacturing": 13.8,
-    "services": 6.3,
-    "not_in_work": 0,
-    "lastModified": 1793569384347.1394
+    "agriculture": 74,
+    "informal_labour": 5.5,
+    "manufacturing": 11.4,
+    "services": 9.1,
+    "not_in_work": 23.1,
+    "lastModified": 1796849344887.4917,
+    "configSig": "1080x540:sum"
   },
   "200": {
-    "agriculture": 75.3,
-    "informal_labour": 5.4,
-    "manufacturing": 13.1,
-    "services": 6.2,
-    "not_in_work": 0,
-    "lastModified": 1793569385330.3833
+    "agriculture": 73.6,
+    "informal_labour": 5.6,
+    "manufacturing": 11.6,
+    "services": 9.3,
+    "not_in_work": 24.2,
+    "lastModified": 1796849344493.1272,
+    "configSig": "1080x540:sum"
   },
   "300": {
-    "agriculture": 74.7,
-    "informal_labour": 5.4,
-    "manufacturing": 13.4,
-    "services": 6.5,
-    "not_in_work": 0,
-    "lastModified": 1793569385335.8613
+    "agriculture": 74.5,
+    "informal_labour": 5.5,
+    "manufacturing": 11.1,
+    "services": 8.9,
+    "not_in_work": 25.1,
+    "lastModified": 1796849347125.349,
+    "configSig": "1080x540:sum"
   },
   "400": {
-    "agriculture": 74.9,
-    "informal_labour": 5.4,
-    "manufacturing": 13.2,
-    "services": 6.5,
-    "not_in_work": 0,
-    "lastModified": 1793569385341.0278
+    "agriculture": 75,
+    "informal_labour": 5.5,
+    "manufacturing": 10.9,
+    "services": 8.7,
+    "not_in_work": 25.6,
+    "lastModified": 1796849349289.8127,
+    "configSig": "1080x540:sum"
   },
   "500": {
-    "agriculture": 75.6,
-    "informal_labour": 5.4,
-    "manufacturing": 13,
-    "services": 6.1,
-    "not_in_work": 0,
-    "lastModified": 1793569385433.305
+    "agriculture": 74.8,
+    "informal_labour": 5.5,
+    "manufacturing": 10.9,
+    "services": 8.8,
+    "not_in_work": 26.2,
+    "lastModified": 1796849349623.8752,
+    "configSig": "1080x540:sum"
   },
   "600": {
-    "agriculture": 75.2,
-    "informal_labour": 5.4,
-    "manufacturing": 13,
-    "services": 6.4,
-    "not_in_work": 0,
-    "lastModified": 1793569454704.9717
+    "agriculture": 75.6,
+    "informal_labour": 5.5,
+    "manufacturing": 10.6,
+    "services": 8.3,
+    "not_in_work": 27.1,
+    "lastModified": 1796849346805.381,
+    "configSig": "1080x540:sum"
   },
   "700": {
-    "agriculture": 75,
+    "agriculture": 76.3,
     "informal_labour": 5.4,
-    "manufacturing": 13,
-    "services": 6.6,
-    "not_in_work": 0,
-    "lastModified": 1793569454742.2607
+    "manufacturing": 10.2,
+    "services": 8,
+    "not_in_work": 27.7,
+    "lastModified": 1796849340493.8162,
+    "configSig": "1080x540:sum"
   },
   "800": {
-    "agriculture": 74.6,
-    "informal_labour": 5.4,
-    "manufacturing": 13,
-    "services": 7,
-    "not_in_work": 0,
-    "lastModified": 1793569456474.7173
+    "agriculture": 75.4,
+    "informal_labour": 5.5,
+    "manufacturing": 10.7,
+    "services": 8.5,
+    "not_in_work": 29,
+    "lastModified": 1796849341941.448,
+    "configSig": "1080x540:sum"
   },
   "900": {
-    "agriculture": 74.4,
+    "agriculture": 75.3,
     "informal_labour": 5.5,
-    "manufacturing": 13.1,
-    "services": 7,
-    "not_in_work": 0,
-    "lastModified": 1793569458356.6309
+    "manufacturing": 10.7,
+    "services": 8.5,
+    "not_in_work": 29.1,
+    "lastModified": 1796849354039.3347,
+    "configSig": "1080x540:sum"
   },
   "1000": {
-    "agriculture": 74.2,
-    "informal_labour": 5.5,
-    "manufacturing": 12.9,
-    "services": 7.3,
-    "not_in_work": 0,
-    "lastModified": 1793569460062.0132
+    "agriculture": 73,
+    "informal_labour": 5.6,
+    "manufacturing": 11.8,
+    "services": 9.6,
+    "not_in_work": 29.5,
+    "lastModified": 1796849356583.984,
+    "configSig": "1080x540:sum"
   },
   "1100": {
-    "agriculture": 74.3,
+    "agriculture": 71.8,
     "informal_labour": 5.6,
-    "manufacturing": 13.2,
-    "services": 7,
-    "not_in_work": 0,
-    "lastModified": 1793569459277.8147
+    "manufacturing": 12.4,
+    "services": 10.1,
+    "not_in_work": 29.3,
+    "lastModified": 1796849357180.5876,
+    "configSig": "1080x540:sum"
   },
   "1200": {
-    "agriculture": 74.1,
-    "informal_labour": 5.6,
-    "manufacturing": 13.2,
-    "services": 7.1,
-    "not_in_work": 0,
-    "lastModified": 1793569459934.6326
+    "agriculture": 71.7,
+    "informal_labour": 5.7,
+    "manufacturing": 12.5,
+    "services": 10.2,
+    "not_in_work": 29.2,
+    "lastModified": 1796849360381.0154,
+    "configSig": "1080x540:sum"
   },
   "1300": {
-    "agriculture": 73.6,
+    "agriculture": 71.7,
     "informal_labour": 5.7,
-    "manufacturing": 13.1,
-    "services": 7.6,
-    "not_in_work": 0,
-    "lastModified": 1793569459747.1538
+    "manufacturing": 12.5,
+    "services": 10.2,
+    "not_in_work": 29.2,
+    "lastModified": 1796849373828.427,
+    "configSig": "1080x540:sum"
   },
   "1400": {
-    "agriculture": 73.8,
+    "agriculture": 71.3,
     "informal_labour": 5.7,
-    "manufacturing": 13,
-    "services": 7.5,
-    "not_in_work": 0,
-    "lastModified": 1793569531289.6897
+    "manufacturing": 12.6,
+    "services": 10.4,
+    "not_in_work": 30,
+    "lastModified": 1796849385261.6946,
+    "configSig": "1080x540:sum"
   },
   "1500": {
-    "agriculture": 73.2,
+    "agriculture": 69.5,
     "informal_labour": 5.8,
-    "manufacturing": 13.1,
-    "services": 8,
-    "not_in_work": 0,
-    "lastModified": 1793569530415.6133
+    "manufacturing": 13.5,
+    "services": 11.2,
+    "not_in_work": 29.7,
+    "lastModified": 1796849421970.4,
+    "configSig": "1080x540:sum"
   },
   "1600": {
-    "agriculture": 72.1,
-    "informal_labour": 5.9,
-    "manufacturing": 13.6,
-    "services": 8.5,
-    "not_in_work": 0,
-    "lastModified": 1793569532082.9294
-  },
-  "1700": {
-    "agriculture": 72.7,
+    "agriculture": 69.8,
     "informal_labour": 5.8,
     "manufacturing": 13.4,
-    "services": 8.1,
-    "not_in_work": 0,
-    "lastModified": 1793569535348.7432
+    "services": 11,
+    "not_in_work": 28.1,
+    "lastModified": 1796849419898.4453,
+    "configSig": "1080x540:sum"
+  },
+  "1700": {
+    "agriculture": 67.4,
+    "informal_labour": 5.9,
+    "manufacturing": 14.5,
+    "services": 12.2,
+    "not_in_work": 28.5,
+    "lastModified": 1796849401187.3171,
+    "configSig": "1080x540:sum"
   },
   "1710": {
-    "agriculture": 71.8,
+    "agriculture": 67.3,
     "informal_labour": 5.9,
-    "manufacturing": 13.6,
-    "services": 8.8,
-    "not_in_work": 0,
-    "lastModified": 1793569536825.6135
+    "manufacturing": 14.6,
+    "services": 12.2,
+    "not_in_work": 28.7,
+    "lastModified": 1796849398616.8206,
+    "configSig": "1080x540:sum"
   },
   "1720": {
-    "agriculture": 71.6,
+    "agriculture": 67,
     "informal_labour": 5.9,
-    "manufacturing": 13.7,
-    "services": 8.8,
-    "not_in_work": 0,
-    "lastModified": 1793569535885.9033
+    "manufacturing": 14.7,
+    "services": 12.3,
+    "not_in_work": 28.8,
+    "lastModified": 1796849408439.89,
+    "configSig": "1080x540:sum"
   },
   "1730": {
-    "agriculture": 71.7,
-    "informal_labour": 5.9,
-    "manufacturing": 13.7,
-    "services": 8.6,
-    "not_in_work": 0,
-    "lastModified": 1793569535455.0146
+    "agriculture": 67.1,
+    "informal_labour": 6,
+    "manufacturing": 14.6,
+    "services": 12.3,
+    "not_in_work": 29.1,
+    "lastModified": 1796849403783.2805,
+    "configSig": "1080x540:sum"
   },
   "1740": {
-    "agriculture": 71.9,
-    "informal_labour": 5.9,
-    "manufacturing": 13.8,
-    "services": 8.4,
-    "not_in_work": 0,
-    "lastModified": 1793569535951.791
+    "agriculture": 67.3,
+    "informal_labour": 6,
+    "manufacturing": 14.5,
+    "services": 12.2,
+    "not_in_work": 29.1,
+    "lastModified": 1796849411779.6135,
+    "configSig": "1080x540:sum"
   },
   "1750": {
-    "agriculture": 57.7,
-    "informal_labour": 3.1,
-    "manufacturing": 12.8,
-    "services": 26.4,
-    "not_in_work": 0,
-    "lastModified": 1793569608745.657
+    "agriculture": 55.7,
+    "informal_labour": 2.7,
+    "manufacturing": 12.6,
+    "services": 29,
+    "not_in_work": 29.3,
+    "lastModified": 1796849419178.5647,
+    "configSig": "1080x540:sum"
   },
   "1760": {
-    "agriculture": 57.6,
-    "informal_labour": 3.2,
-    "manufacturing": 12.6,
-    "services": 26.6,
-    "not_in_work": 0,
-    "lastModified": 1793569607931.1638
-  },
-  "1770": {
-    "agriculture": 58,
-    "informal_labour": 3.1,
-    "manufacturing": 12.5,
-    "services": 26.4,
-    "not_in_work": 0,
-    "lastModified": 1793569608437.6812
-  },
-  "1780": {
-    "agriculture": 58.1,
-    "informal_labour": 3,
-    "manufacturing": 12.6,
-    "services": 26.2,
-    "not_in_work": 0,
-    "lastModified": 1793569611358.7583
-  },
-  "1790": {
-    "agriculture": 58.7,
-    "informal_labour": 2.9,
-    "manufacturing": 12.4,
-    "services": 26,
-    "not_in_work": 0,
-    "lastModified": 1793569612059.0884
-  },
-  "1800": {
-    "agriculture": 60.1,
-    "informal_labour": 2.5,
-    "manufacturing": 12.4,
-    "services": 25,
-    "not_in_work": 0,
-    "lastModified": 1793569612149.2544
-  },
-  "1810": {
-    "agriculture": 59.5,
-    "informal_labour": 2.6,
-    "manufacturing": 12.4,
-    "services": 25.4,
-    "not_in_work": 0,
-    "lastModified": 1793569612931.358
-  },
-  "1820": {
-    "agriculture": 59.8,
-    "informal_labour": 2.6,
-    "manufacturing": 12.5,
-    "services": 25.2,
-    "not_in_work": 0,
-    "lastModified": 1793569613763.329
-  },
-  "1830": {
-    "agriculture": 59.6,
+    "agriculture": 55.7,
     "informal_labour": 2.7,
     "manufacturing": 12.4,
-    "services": 25.3,
-    "not_in_work": 0,
-    "lastModified": 1793569684722.1267
+    "services": 29.1,
+    "not_in_work": 29.6,
+    "lastModified": 1796849413538.8318,
+    "configSig": "1080x540:sum"
+  },
+  "1770": {
+    "agriculture": 55.9,
+    "informal_labour": 2.7,
+    "manufacturing": 12.4,
+    "services": 29,
+    "not_in_work": 29,
+    "lastModified": 1796849417327.3206,
+    "configSig": "1080x540:sum"
+  },
+  "1780": {
+    "agriculture": 56.1,
+    "informal_labour": 2.6,
+    "manufacturing": 12.4,
+    "services": 28.9,
+    "not_in_work": 29.3,
+    "lastModified": 1796849414564.2793,
+    "configSig": "1080x540:sum"
+  },
+  "1790": {
+    "agriculture": 56.1,
+    "informal_labour": 2.6,
+    "manufacturing": 12.2,
+    "services": 29,
+    "not_in_work": 29.3,
+    "lastModified": 1796849416410.305,
+    "configSig": "1080x540:sum"
+  },
+  "1800": {
+    "agriculture": 56.6,
+    "informal_labour": 2.5,
+    "manufacturing": 12.2,
+    "services": 28.8,
+    "not_in_work": 27.8,
+    "lastModified": 1796849424638.4622,
+    "configSig": "1080x540:sum"
+  },
+  "1810": {
+    "agriculture": 56.4,
+    "informal_labour": 2.5,
+    "manufacturing": 12.2,
+    "services": 28.8,
+    "not_in_work": 28.4,
+    "lastModified": 1796849423148.4504,
+    "configSig": "1080x540:sum"
+  },
+  "1820": {
+    "agriculture": 56.4,
+    "informal_labour": 2.5,
+    "manufacturing": 12.3,
+    "services": 28.8,
+    "not_in_work": 28.4,
+    "lastModified": 1796849448233.4434,
+    "configSig": "1080x540:sum"
+  },
+  "1830": {
+    "agriculture": 56.1,
+    "informal_labour": 2.7,
+    "manufacturing": 12.3,
+    "services": 28.9,
+    "not_in_work": 29,
+    "lastModified": 1796849444923.5005,
+    "configSig": "1080x540:sum"
   },
   "1840": {
-    "agriculture": 59.1,
+    "agriculture": 55.8,
     "informal_labour": 2.8,
-    "manufacturing": 12.5,
-    "services": 25.6,
-    "not_in_work": 0,
-    "lastModified": 1793569684835.5103
+    "manufacturing": 12.4,
+    "services": 29,
+    "not_in_work": 29.4,
+    "lastModified": 1796849495016.5217,
+    "configSig": "1080x540:sum"
   },
   "1850": {
-    "agriculture": 58.7,
+    "agriculture": 55.4,
     "informal_labour": 2.8,
-    "manufacturing": 12.7,
-    "services": 25.8,
-    "not_in_work": 0,
-    "lastModified": 1793569684023.406
+    "manufacturing": 12.5,
+    "services": 29.2,
+    "not_in_work": 29.7,
+    "lastModified": 1796849471677.3647,
+    "configSig": "1080x540:sum"
   },
   "1860": {
-    "agriculture": 57.4,
-    "informal_labour": 2.9,
+    "agriculture": 54.4,
+    "informal_labour": 3,
     "manufacturing": 12.9,
-    "services": 26.8,
-    "not_in_work": 0,
-    "lastModified": 1793569685203.962
+    "services": 29.7,
+    "not_in_work": 30.2,
+    "lastModified": 1796849473212.839,
+    "configSig": "1080x540:sum"
   },
   "1870": {
-    "agriculture": 55.8,
-    "informal_labour": 3,
-    "manufacturing": 14.1,
-    "services": 27,
-    "not_in_work": 0,
-    "lastModified": 1793569685843.0674
+    "agriculture": 52.8,
+    "informal_labour": 3.2,
+    "manufacturing": 14.2,
+    "services": 29.8,
+    "not_in_work": 30,
+    "lastModified": 1796849477765.1199,
+    "configSig": "1080x540:sum"
   },
   "1880": {
-    "agriculture": 53.3,
-    "informal_labour": 3.2,
-    "manufacturing": 16.4,
-    "services": 27.1,
-    "not_in_work": 0,
-    "lastModified": 1793569688483.9778
+    "agriculture": 50.4,
+    "informal_labour": 3.4,
+    "manufacturing": 16.5,
+    "services": 29.7,
+    "not_in_work": 30.7,
+    "lastModified": 1796849480992.9692,
+    "configSig": "1080x540:sum"
   },
   "1890": {
-    "agriculture": 53.5,
-    "informal_labour": 3.6,
+    "agriculture": 49.7,
+    "informal_labour": 3.9,
     "manufacturing": 17,
-    "services": 25.9,
-    "not_in_work": 0,
-    "lastModified": 1793569692921.3594
+    "services": 29.3,
+    "not_in_work": 41.6,
+    "lastModified": 1796849492272.7427,
+    "configSig": "1080x540:sum"
   },
   "1900": {
-    "agriculture": 55.4,
-    "informal_labour": 3.5,
+    "agriculture": 51.8,
+    "informal_labour": 4,
     "manufacturing": 15.5,
-    "services": 25.6,
-    "not_in_work": 0,
-    "lastModified": 1793569694405.4695
+    "services": 28.8,
+    "not_in_work": 39,
+    "lastModified": 1796849492239.5547,
+    "configSig": "1080x540:sum"
   },
   "1910": {
-    "agriculture": 55.4,
-    "informal_labour": 3.2,
-    "manufacturing": 16.4,
-    "services": 25.1,
-    "not_in_work": 0,
-    "lastModified": 1793569766352.4595
+    "agriculture": 52.1,
+    "informal_labour": 3.8,
+    "manufacturing": 16.3,
+    "services": 27.8,
+    "not_in_work": 37.5,
+    "lastModified": 1796849495082.052,
+    "configSig": "1080x540:sum"
   },
   "1920": {
     "agriculture": 51.2,
@@ -317,7 +356,8 @@
     "manufacturing": 10.6,
     "services": 34.4,
     "not_in_work": 39.1,
-    "lastModified": 1796849491792.4238
+    "lastModified": 1796849491792.4238,
+    "configSig": "1080x540:sum"
   },
   "1930": {
     "agriculture": 49.6,
@@ -325,7 +365,8 @@
     "manufacturing": 11.6,
     "services": 34.8,
     "not_in_work": 37.5,
-    "lastModified": 1796849484755.444
+    "lastModified": 1796849484755.444,
+    "configSig": "1080x540:sum"
   },
   "1940": {
     "agriculture": 47.8,
@@ -333,7 +374,8 @@
     "manufacturing": 11.9,
     "services": 36.3,
     "not_in_work": 37.8,
-    "lastModified": 1796849484119.5674
+    "lastModified": 1796849484119.5674,
+    "configSig": "1080x540:sum"
   },
   "1950": {
     "agriculture": 46.5,
@@ -341,183 +383,206 @@
     "manufacturing": 13.3,
     "services": 36.1,
     "not_in_work": 35,
-    "lastModified": 1796849487868.3477
+    "lastModified": 1796849487868.3477,
+    "configSig": "1080x540:sum"
   },
   "1951": {
-    "agriculture": 46.3,
-    "informal_labour": 2.6,
-    "manufacturing": 18.4,
-    "services": 32.8,
-    "not_in_work": 0,
-    "lastModified": 1793569770170.6592
+    "agriculture": 45.1,
+    "informal_labour": 4.2,
+    "manufacturing": 13.4,
+    "services": 37.3,
+    "not_in_work": 34,
+    "lastModified": 1796849490878.4312,
+    "configSig": "1080x540:sum"
   },
   "1952": {
-    "agriculture": 45.8,
-    "informal_labour": 2.7,
-    "manufacturing": 18.5,
-    "services": 33,
-    "not_in_work": 0,
-    "lastModified": 1793569773829.277
+    "agriculture": 44.3,
+    "informal_labour": 4.2,
+    "manufacturing": 13.7,
+    "services": 37.8,
+    "not_in_work": 34.4,
+    "lastModified": 1796849501727.58,
+    "configSig": "1080x540:sum"
   },
   "1953": {
-    "agriculture": 45.2,
-    "informal_labour": 2.9,
-    "manufacturing": 18.4,
-    "services": 33.5,
-    "not_in_work": 0,
-    "lastModified": 1793569777693.5813
+    "agriculture": 43.3,
+    "informal_labour": 4.2,
+    "manufacturing": 13.9,
+    "services": 38.6,
+    "not_in_work": 34.8,
+    "lastModified": 1796849536896.7197,
+    "configSig": "1080x540:sum"
   },
   "1954": {
-    "agriculture": 45.5,
-    "informal_labour": 2.6,
-    "manufacturing": 18.7,
-    "services": 33.2,
-    "not_in_work": 0,
-    "lastModified": 1793569845183.0286
+    "agriculture": 43.3,
+    "informal_labour": 4.2,
+    "manufacturing": 13.9,
+    "services": 38.6,
+    "not_in_work": 35.1,
+    "lastModified": 1796849522878.3037,
+    "configSig": "1080x540:sum"
   },
   "1955": {
-    "agriculture": 45.4,
-    "informal_labour": 2.8,
-    "manufacturing": 18.8,
-    "services": 33,
-    "not_in_work": 0,
-    "lastModified": 1793569844730.0105
+    "agriculture": 42.5,
+    "informal_labour": 4.3,
+    "manufacturing": 14.2,
+    "services": 39,
+    "not_in_work": 34.3,
+    "lastModified": 1796849562995.677,
+    "configSig": "1080x540:sum"
   },
   "1956": {
-    "agriculture": 44.8,
-    "informal_labour": 2.9,
-    "manufacturing": 19.2,
-    "services": 33.2,
-    "not_in_work": 0,
-    "lastModified": 1793569844782.2036
+    "agriculture": 41.6,
+    "informal_labour": 4.2,
+    "manufacturing": 14.5,
+    "services": 39.7,
+    "not_in_work": 34.6,
+    "lastModified": 1796849530295.1277,
+    "configSig": "1080x540:sum"
   },
   "1957": {
-    "agriculture": 44.1,
-    "informal_labour": 2.8,
-    "manufacturing": 19.8,
-    "services": 33.3,
-    "not_in_work": 0,
-    "lastModified": 1793569845310.006
+    "agriculture": 41.4,
+    "informal_labour": 4.2,
+    "manufacturing": 14.6,
+    "services": 39.8,
+    "not_in_work": 34.4,
+    "lastModified": 1796849552832.5896,
+    "configSig": "1080x540:sum"
   },
   "1958": {
-    "agriculture": 44.4,
-    "informal_labour": 2.6,
-    "manufacturing": 20.1,
-    "services": 32.9,
-    "not_in_work": 0,
-    "lastModified": 1793569844530.7507
+    "agriculture": 41.3,
+    "informal_labour": 4.1,
+    "manufacturing": 14.7,
+    "services": 39.9,
+    "not_in_work": 35.2,
+    "lastModified": 1796849561918.2383,
+    "configSig": "1080x540:sum"
   },
   "1959": {
-    "agriculture": 44.1,
-    "informal_labour": 2.5,
-    "manufacturing": 20.3,
-    "services": 33.1,
-    "not_in_work": 0,
-    "lastModified": 1793569849655.1626
+    "agriculture": 41.3,
+    "informal_labour": 4,
+    "manufacturing": 14.8,
+    "services": 39.9,
+    "not_in_work": 35.6,
+    "lastModified": 1796849553701.916,
+    "configSig": "1080x540:sum"
   },
   "1960": {
-    "agriculture": 48.1,
-    "informal_labour": 2.4,
-    "manufacturing": 20.1,
-    "services": 29.4,
-    "not_in_work": 0,
-    "lastModified": 1793569853068.1082
+    "agriculture": 45.3,
+    "informal_labour": 4,
+    "manufacturing": 15.9,
+    "services": 34.8,
+    "not_in_work": 35.2,
+    "lastModified": 1796849563871.254,
+    "configSig": "1080x540:sum"
   },
   "1961": {
-    "agriculture": 47.5,
-    "informal_labour": 2.4,
-    "manufacturing": 20.4,
-    "services": 29.6,
-    "not_in_work": 0,
-    "lastModified": 1793569858622.0518
+    "agriculture": 44.8,
+    "informal_labour": 3.8,
+    "manufacturing": 16,
+    "services": 35.3,
+    "not_in_work": 35.7,
+    "lastModified": 1796849570925.3015,
+    "configSig": "1080x540:sum"
   },
   "1962": {
-    "agriculture": 46.8,
-    "informal_labour": 2.4,
-    "manufacturing": 20.8,
-    "services": 30,
-    "not_in_work": 0,
-    "lastModified": 1793569925458.5574
+    "agriculture": 44,
+    "informal_labour": 3.8,
+    "manufacturing": 16.2,
+    "services": 36.1,
+    "not_in_work": 36.1,
+    "lastModified": 1796849559595.0715,
+    "configSig": "1080x540:sum"
   },
   "1963": {
-    "agriculture": 46,
-    "informal_labour": 2.3,
-    "manufacturing": 21.1,
-    "services": 30.6,
-    "not_in_work": 0,
-    "lastModified": 1793569925284.3015
+    "agriculture": 42.9,
+    "informal_labour": 3.7,
+    "manufacturing": 16.4,
+    "services": 36.9,
+    "not_in_work": 36.5,
+    "lastModified": 1796849562550.645,
+    "configSig": "1080x540:sum"
   },
   "1964": {
-    "agriculture": 44.4,
-    "informal_labour": 2.5,
-    "manufacturing": 21.7,
-    "services": 31.4,
-    "not_in_work": 0,
-    "lastModified": 1793569925533.7827
+    "agriculture": 41.8,
+    "informal_labour": 3.6,
+    "manufacturing": 16.7,
+    "services": 37.9,
+    "not_in_work": 36.8,
+    "lastModified": 1796849554247.7588,
+    "configSig": "1080x540:sum"
   },
   "1965": {
-    "agriculture": 43.1,
-    "informal_labour": 2.6,
-    "manufacturing": 22.5,
-    "services": 31.8,
-    "not_in_work": 0,
-    "lastModified": 1793569926554.8298
+    "agriculture": 40.9,
+    "informal_labour": 3.8,
+    "manufacturing": 16.9,
+    "services": 38.4,
+    "not_in_work": 37.6,
+    "lastModified": 1796849576105.154,
+    "configSig": "1080x540:sum"
   },
   "1966": {
-    "agriculture": 42.1,
-    "informal_labour": 2.5,
-    "manufacturing": 23.2,
-    "services": 32.2,
-    "not_in_work": 0,
-    "lastModified": 1793569926405.2915
+    "agriculture": 40.6,
+    "informal_labour": 3.4,
+    "manufacturing": 16.9,
+    "services": 39,
+    "not_in_work": 38,
+    "lastModified": 1796849555983.4993,
+    "configSig": "1080x540:sum"
   },
   "1967": {
-    "agriculture": 40.9,
-    "informal_labour": 2.6,
-    "manufacturing": 23.9,
-    "services": 32.6,
-    "not_in_work": 0,
-    "lastModified": 1793569930993.202
+    "agriculture": 39.8,
+    "informal_labour": 3.4,
+    "manufacturing": 17.1,
+    "services": 39.6,
+    "not_in_work": 38.7,
+    "lastModified": 1796849554110.197,
+    "configSig": "1080x540:sum"
   },
   "1968": {
-    "agriculture": 40.2,
-    "informal_labour": 2.6,
-    "manufacturing": 24.1,
-    "services": 33.1,
-    "not_in_work": 0,
-    "lastModified": 1793569933672.2905
+    "agriculture": 39.4,
+    "informal_labour": 3.3,
+    "manufacturing": 17.2,
+    "services": 40.1,
+    "not_in_work": 39.2,
+    "lastModified": 1796849577149.3772,
+    "configSig": "1080x540:sum"
   },
   "1969": {
-    "agriculture": 39.4,
-    "informal_labour": 2.7,
-    "manufacturing": 24.3,
-    "services": 33.6,
-    "not_in_work": 0,
-    "lastModified": 1793569941176.573
+    "agriculture": 39,
+    "informal_labour": 3.3,
+    "manufacturing": 17.2,
+    "services": 40.5,
+    "not_in_work": 39.6,
+    "lastModified": 1796849601795.3098,
+    "configSig": "1080x540:sum"
   },
   "1970": {
-    "agriculture": 38.1,
-    "informal_labour": 2.9,
-    "manufacturing": 24.4,
-    "services": 34.6,
-    "not_in_work": 0,
-    "lastModified": 1793570011865.8
+    "agriculture": 38.2,
+    "informal_labour": 3.4,
+    "manufacturing": 17.3,
+    "services": 41.1,
+    "not_in_work": 40.2,
+    "lastModified": 1796849614424.4868,
+    "configSig": "1080x540:sum"
   },
   "1971": {
-    "agriculture": 37.2,
-    "informal_labour": 3,
-    "manufacturing": 24.6,
-    "services": 35.2,
-    "not_in_work": 0,
-    "lastModified": 1793570011754.4263
+    "agriculture": 37.6,
+    "informal_labour": 3.4,
+    "manufacturing": 17.4,
+    "services": 41.6,
+    "not_in_work": 40.1,
+    "lastModified": 1796849624723.2668,
+    "configSig": "1080x540:sum"
   },
   "1972": {
-    "agriculture": 36.5,
-    "informal_labour": 3,
-    "manufacturing": 24.7,
-    "services": 35.7,
-    "not_in_work": 0,
-    "lastModified": 1793570011754.4263
+    "agriculture": 36.9,
+    "informal_labour": 3.4,
+    "manufacturing": 17.5,
+    "services": 42.2,
+    "not_in_work": 39.6,
+    "lastModified": 1796849639756.1975,
+    "configSig": "1080x540:sum"
   },
   "1973": {
     "agriculture": 36.4,
@@ -525,7 +590,8 @@
     "manufacturing": 17.5,
     "services": 42.6,
     "not_in_work": 39.6,
-    "lastModified": 1796849630617.856
+    "lastModified": 1796849630617.856,
+    "configSig": "1080x540:sum"
   },
   "1974": {
     "agriculture": 36.1,
@@ -533,23 +599,26 @@
     "manufacturing": 17.4,
     "services": 42.9,
     "not_in_work": 39.2,
-    "lastModified": 1796849632091.4412
+    "lastModified": 1796849632091.4412,
+    "configSig": "1080x540:sum"
   },
   "1975": {
-    "agriculture": 34.1,
-    "informal_labour": 3.2,
-    "manufacturing": 25.4,
-    "services": 37.3,
-    "not_in_work": 0,
-    "lastModified": 1793570016320.5164
+    "agriculture": 40.6,
+    "informal_labour": 5.4,
+    "manufacturing": 15.4,
+    "services": 38.6,
+    "not_in_work": 39.9,
+    "lastModified": 1796849609495.817,
+    "configSig": "1080x540:sum"
   },
   "1976": {
-    "agriculture": 34.1,
-    "informal_labour": 3.1,
-    "manufacturing": 25.4,
-    "services": 37.3,
-    "not_in_work": 0,
-    "lastModified": 1793570017127.063
+    "agriculture": 40.7,
+    "informal_labour": 5.3,
+    "manufacturing": 15.4,
+    "services": 38.6,
+    "not_in_work": 39.3,
+    "lastModified": 1796849629216.41,
+    "configSig": "1080x540:sum"
   },
   "1977": {
     "agriculture": 40.4,
@@ -557,15 +626,17 @@
     "manufacturing": 15.4,
     "services": 38.9,
     "not_in_work": 38.8,
-    "lastModified": 1796849637411.2585
+    "lastModified": 1796849637411.2585,
+    "configSig": "1080x540:sum"
   },
   "1978": {
     "agriculture": 40.2,
     "informal_labour": 5.4,
     "manufacturing": 15.3,
     "services": 39.1,
-    "not_in_work": 38.4,
-    "lastModified": 1796849642351.007
+    "not_in_work": 38.3,
+    "lastModified": 1796849642351.007,
+    "configSig": "1080x540:sum"
   },
   "1979": {
     "agriculture": 39.9,
@@ -573,7 +644,8 @@
     "manufacturing": 15.2,
     "services": 39.4,
     "not_in_work": 37.9,
-    "lastModified": 1796849641727.0261
+    "lastModified": 1796849641727.0261,
+    "configSig": "1080x540:sum"
   },
   "1980": {
     "agriculture": 40.5,
@@ -581,15 +653,17 @@
     "manufacturing": 14.5,
     "services": 39.3,
     "not_in_work": 33.6,
-    "lastModified": 1796849630968.187
+    "lastModified": 1796849630968.187,
+    "configSig": "1080x540:sum"
   },
   "1981": {
-    "agriculture": 32.9,
-    "informal_labour": 3.6,
-    "manufacturing": 25.3,
-    "services": 38.2,
-    "not_in_work": 0,
-    "lastModified": 1793570097240.6858
+    "agriculture": 40.4,
+    "informal_labour": 5.7,
+    "manufacturing": 14.3,
+    "services": 39.7,
+    "not_in_work": 33.3,
+    "lastModified": 1796849649756.1482,
+    "configSig": "1080x540:sum"
   },
   "1982": {
     "agriculture": 39.7,
@@ -597,7 +671,8 @@
     "manufacturing": 14.2,
     "services": 40.3,
     "not_in_work": 32.8,
-    "lastModified": 1796849649903.8457
+    "lastModified": 1796849649903.8457,
+    "configSig": "1080x540:sum"
   },
   "1983": {
     "agriculture": 39.4,
@@ -605,7 +680,8 @@
     "manufacturing": 14.2,
     "services": 40.7,
     "not_in_work": 32.4,
-    "lastModified": 1796849639739.4631
+    "lastModified": 1796849639739.4631,
+    "configSig": "1080x540:sum"
   },
   "1984": {
     "agriculture": 39.2,
@@ -613,23 +689,26 @@
     "manufacturing": 14.1,
     "services": 41.1,
     "not_in_work": 31.9,
-    "lastModified": 1796849652499.9348
+    "lastModified": 1796849652499.9348,
+    "configSig": "1080x540:sum"
   },
   "1985": {
     "agriculture": 38.8,
     "informal_labour": 5.6,
-    "manufacturing": 14.1,
+    "manufacturing": 14,
     "services": 41.5,
     "not_in_work": 31.4,
-    "lastModified": 1796849676378.66
+    "lastModified": 1796849676378.66,
+    "configSig": "1080x540:sum"
   },
   "1986": {
     "agriculture": 38.4,
     "informal_labour": 5.6,
     "manufacturing": 14,
     "services": 42.1,
-    "not_in_work": 30.9,
-    "lastModified": 1796849690165.9182
+    "not_in_work": 30.8,
+    "lastModified": 1796849690165.9182,
+    "configSig": "1080x540:sum"
   },
   "1987": {
     "agriculture": 38,
@@ -637,7 +716,8 @@
     "manufacturing": 13.9,
     "services": 42.5,
     "not_in_work": 30.3,
-    "lastModified": 1796849698221.282
+    "lastModified": 1796849698221.282,
+    "configSig": "1080x540:sum"
   },
   "1988": {
     "agriculture": 37.4,
@@ -645,7 +725,8 @@
     "manufacturing": 13.9,
     "services": 43.1,
     "not_in_work": 29.7,
-    "lastModified": 1796849719223.2007
+    "lastModified": 1796849719223.2007,
+    "configSig": "1080x540:sum"
   },
   "1989": {
     "agriculture": 37.5,
@@ -653,23 +734,26 @@
     "manufacturing": 13.7,
     "services": 43.1,
     "not_in_work": 29.4,
-    "lastModified": 1796849697788.4722
+    "lastModified": 1796849697788.4722,
+    "configSig": "1080x540:sum"
   },
   "1990": {
-    "agriculture": 38,
+    "agriculture": 38.1,
     "informal_labour": 5.6,
     "manufacturing": 13.8,
     "services": 42.6,
     "not_in_work": 29.5,
-    "lastModified": 1796849692823.0952
+    "lastModified": 1796849692823.0952,
+    "configSig": "1080x540:sum"
   },
   "1991": {
     "agriculture": 37.5,
-    "informal_labour": 5.5,
+    "informal_labour": 5.6,
     "manufacturing": 12.6,
     "services": 44.4,
     "not_in_work": 29.5,
-    "lastModified": 1796849693250.2737
+    "lastModified": 1796849693250.2737,
+    "configSig": "1080x540:sum"
   },
   "1992": {
     "agriculture": 37.7,
@@ -677,7 +761,8 @@
     "manufacturing": 12.4,
     "services": 44.6,
     "not_in_work": 30.2,
-    "lastModified": 1796849717533.4802
+    "lastModified": 1796849717533.4802,
+    "configSig": "1080x540:sum"
   },
   "1993": {
     "agriculture": 37.3,
@@ -685,7 +770,8 @@
     "manufacturing": 12,
     "services": 45.3,
     "not_in_work": 30.5,
-    "lastModified": 1796849705728.7466
+    "lastModified": 1796849705728.7466,
+    "configSig": "1080x540:sum"
   },
   "1994": {
     "agriculture": 30,
@@ -693,7 +779,8 @@
     "manufacturing": 13.9,
     "services": 50.7,
     "not_in_work": 31.6,
-    "lastModified": 1796849719897.6904
+    "lastModified": 1796849719897.6904,
+    "configSig": "1080x540:sum"
   },
   "1995": {
     "agriculture": 29.7,
@@ -701,7 +788,8 @@
     "manufacturing": 13.8,
     "services": 51,
     "not_in_work": 31.8,
-    "lastModified": 1796849720905.1855
+    "lastModified": 1796849720905.1855,
+    "configSig": "1080x540:sum"
   },
   "1996": {
     "agriculture": 28.9,
@@ -709,7 +797,8 @@
     "manufacturing": 13.8,
     "services": 51.7,
     "not_in_work": 32,
-    "lastModified": 1796849718487.418
+    "lastModified": 1796849718487.418,
+    "configSig": "1080x540:sum"
   },
   "1997": {
     "agriculture": 28.6,
@@ -717,15 +806,17 @@
     "manufacturing": 13.9,
     "services": 51.9,
     "not_in_work": 32.2,
-    "lastModified": 1796849715821.2798
+    "lastModified": 1796849715821.2798,
+    "configSig": "1080x540:sum"
   },
   "1998": {
     "agriculture": 28.4,
     "informal_labour": 5.3,
-    "manufacturing": 13.9,
+    "manufacturing": 14,
     "services": 52.4,
     "not_in_work": 32.4,
-    "lastModified": 1796849716899.554
+    "lastModified": 1796849716899.554,
+    "configSig": "1080x540:sum"
   },
   "1999": {
     "agriculture": 27.4,
@@ -733,7 +824,8 @@
     "manufacturing": 14,
     "services": 53.3,
     "not_in_work": 32.6,
-    "lastModified": 1796849740807.413
+    "lastModified": 1796849740807.413,
+    "configSig": "1080x540:sum"
   },
   "2000": {
     "agriculture": 25.6,
@@ -741,7 +833,8 @@
     "manufacturing": 14.8,
     "services": 54.5,
     "not_in_work": 34.8,
-    "lastModified": 1796849714872.3574
+    "lastModified": 1796849714872.3574,
+    "configSig": "1080x540:sum"
   },
   "2001": {
     "agriculture": 24.9,
@@ -749,15 +842,17 @@
     "manufacturing": 13.2,
     "services": 56.6,
     "not_in_work": 35.1,
-    "lastModified": 1796849731538.706
+    "lastModified": 1796849731538.706,
+    "configSig": "1080x540:sum"
   },
   "2002": {
-    "agriculture": 24.4,
+    "agriculture": 24.3,
     "informal_labour": 5.3,
     "manufacturing": 13.4,
     "services": 56.9,
     "not_in_work": 35.2,
-    "lastModified": 1796849764512.7666
+    "lastModified": 1796849764512.7666,
+    "configSig": "1080x540:sum"
   },
   "2003": {
     "agriculture": 23.7,
@@ -765,15 +860,17 @@
     "manufacturing": 13.5,
     "services": 57.4,
     "not_in_work": 35.3,
-    "lastModified": 1796849778865.3284
+    "lastModified": 1796849778865.3284,
+    "configSig": "1080x540:sum"
   },
   "2004": {
     "agriculture": 22.8,
     "informal_labour": 5.4,
-    "manufacturing": 13.8,
+    "manufacturing": 13.7,
     "services": 58,
     "not_in_work": 35.2,
-    "lastModified": 1796849784364.4153
+    "lastModified": 1796849784364.4153,
+    "configSig": "1080x540:sum"
   },
   "2005": {
     "agriculture": 21.2,
@@ -781,7 +878,8 @@
     "manufacturing": 14.2,
     "services": 59.2,
     "not_in_work": 35.4,
-    "lastModified": 1796849770438.755
+    "lastModified": 1796849770438.755,
+    "configSig": "1080x540:sum"
   },
   "2006": {
     "agriculture": 19.8,
@@ -789,7 +887,8 @@
     "manufacturing": 14.6,
     "services": 59.6,
     "not_in_work": 35.1,
-    "lastModified": 1796849756924.029
+    "lastModified": 1796849756924.029,
+    "configSig": "1080x540:sum"
   },
   "2007": {
     "agriculture": 18.7,
@@ -797,7 +896,8 @@
     "manufacturing": 15,
     "services": 60.2,
     "not_in_work": 35.4,
-    "lastModified": 1796849779403.6377
+    "lastModified": 1796849779403.6377,
+    "configSig": "1080x540:sum"
   },
   "2008": {
     "agriculture": 17.8,
@@ -805,23 +905,26 @@
     "manufacturing": 15.2,
     "services": 60.8,
     "not_in_work": 36,
-    "lastModified": 1796849790750.3833
+    "lastModified": 1796849790750.3833,
+    "configSig": "1080x540:sum"
   },
   "2009": {
     "agriculture": 17.4,
     "informal_labour": 6.4,
-    "manufacturing": 15.2,
+    "manufacturing": 15.1,
     "services": 61.1,
     "not_in_work": 36.4,
-    "lastModified": 1796849779386.9622
+    "lastModified": 1796849779386.9622,
+    "configSig": "1080x540:sum"
   },
   "2010": {
     "agriculture": 16.1,
     "informal_labour": 6.5,
-    "manufacturing": 15.8,
+    "manufacturing": 15.7,
     "services": 61.6,
     "not_in_work": 36.9,
-    "lastModified": 1796849783348.3682
+    "lastModified": 1796849783348.3682,
+    "configSig": "1080x540:sum"
   },
   "2011": {
     "agriculture": 15.5,
@@ -829,7 +932,8 @@
     "manufacturing": 16,
     "services": 61.9,
     "not_in_work": 37.4,
-    "lastModified": 1796849794505.849
+    "lastModified": 1796849794505.849,
+    "configSig": "1080x540:sum"
   },
   "2012": {
     "agriculture": 14.8,
@@ -837,15 +941,17 @@
     "manufacturing": 16.3,
     "services": 62.1,
     "not_in_work": 37.6,
-    "lastModified": 1796849785295.1294
+    "lastModified": 1796849785295.1294,
+    "configSig": "1080x540:sum"
   },
   "2013": {
     "agriculture": 14.2,
     "informal_labour": 6.9,
     "manufacturing": 16.5,
-    "services": 62.5,
+    "services": 62.4,
     "not_in_work": 37.7,
-    "lastModified": 1796849792416.6582
+    "lastModified": 1796849792416.6582,
+    "configSig": "1080x540:sum"
   },
   "2014": {
     "agriculture": 13.1,
@@ -853,7 +959,8 @@
     "manufacturing": 16.8,
     "services": 63.1,
     "not_in_work": 38.3,
-    "lastModified": 1796849786283.1697
+    "lastModified": 1796849786283.1697,
+    "configSig": "1080x540:sum"
   },
   "2015": {
     "agriculture": 11.9,
@@ -861,31 +968,35 @@
     "manufacturing": 17.1,
     "services": 63.9,
     "not_in_work": 37.6,
-    "lastModified": 1796849804760.9958
+    "lastModified": 1796849804760.9958,
+    "configSig": "1080x540:sum"
   },
   "2016": {
     "agriculture": 11.5,
     "informal_labour": 7.2,
     "manufacturing": 17,
-    "services": 64.2,
+    "services": 64.3,
     "not_in_work": 38.8,
-    "lastModified": 1796849792607.1616
+    "lastModified": 1796849792607.1616,
+    "configSig": "1080x540:sum"
   },
   "2017": {
-    "agriculture": 6.8,
-    "informal_labour": 4.4,
-    "manufacturing": 23.3,
-    "services": 65.4,
-    "not_in_work": 0,
-    "lastModified": 1793570431029.901
+    "agriculture": 11,
+    "informal_labour": 7.4,
+    "manufacturing": 17.1,
+    "services": 64.5,
+    "not_in_work": 39,
+    "lastModified": 1796849806663.0984,
+    "configSig": "1080x540:sum"
   },
   "2018": {
-    "agriculture": 6.8,
-    "informal_labour": 4.5,
-    "manufacturing": 23.1,
-    "services": 65.6,
-    "not_in_work": 0,
-    "lastModified": 1793570501454.9521
+    "agriculture": 10.3,
+    "informal_labour": 7.7,
+    "manufacturing": 17.3,
+    "services": 64.7,
+    "not_in_work": 39.1,
+    "lastModified": 1796849824800.92,
+    "configSig": "1080x540:sum"
   },
   "2019": {
     "agriculture": 9.6,
@@ -893,31 +1004,35 @@
     "manufacturing": 17.5,
     "services": 65,
     "not_in_work": 38.8,
-    "lastModified": 1796849832827.7673
+    "lastModified": 1796849832827.7673,
+    "configSig": "1080x540:sum"
   },
   "2020": {
-    "agriculture": 10.1,
-    "informal_labour": 7.8,
+    "agriculture": 10,
+    "informal_labour": 7.9,
     "manufacturing": 17.6,
     "services": 64.5,
     "not_in_work": 39.5,
-    "lastModified": 1796849829802.6594
+    "lastModified": 1796849829802.6594,
+    "configSig": "1080x540:sum"
   },
   "2021": {
     "agriculture": 9.6,
-    "informal_labour": 7.8,
+    "informal_labour": 7.9,
     "manufacturing": 17.8,
     "services": 64.8,
     "not_in_work": 39,
-    "lastModified": 1796849831618.8904
+    "lastModified": 1796849831618.8904,
+    "configSig": "1080x540:sum"
   },
   "2022": {
-    "agriculture": 8.9,
+    "agriculture": 9,
     "informal_labour": 8,
     "manufacturing": 17.8,
     "services": 65.2,
     "not_in_work": 38.5,
-    "lastModified": 1796849828405.046
+    "lastModified": 1796849828405.046,
+    "configSig": "1080x540:sum"
   },
   "2023": {
     "agriculture": 9.2,
@@ -925,7 +1040,8 @@
     "manufacturing": 17.8,
     "services": 65.1,
     "not_in_work": 37.8,
-    "lastModified": 1796849828533.6538
+    "lastModified": 1796849828533.6538,
+    "configSig": "1080x540:sum"
   },
   "2024": {
     "agriculture": 9.4,
@@ -933,7 +1049,8 @@
     "manufacturing": 17.4,
     "services": 65,
     "not_in_work": 37.8,
-    "lastModified": 1796849831871.8809
+    "lastModified": 1796849831871.8809,
+    "configSig": "1080x540:sum"
   },
   "2025": {
     "agriculture": 10.5,
@@ -941,7 +1058,8 @@
     "manufacturing": 16.8,
     "services": 64.6,
     "not_in_work": 38,
-    "lastModified": 1796849829771.6553
+    "lastModified": 1796849829771.6553,
+    "configSig": "1080x540:sum"
   },
   "2026": {
     "agriculture": 19.8,
@@ -949,71 +1067,80 @@
     "manufacturing": 16.5,
     "services": 55.5,
     "not_in_work": 39.2,
-    "lastModified": 1796849830726.4348
+    "lastModified": 1796849830726.4348,
+    "configSig": "1080x540:sum"
   },
   "-9000": {
-    "agriculture": 3.5,
-    "informal_labour": 87.6,
-    "manufacturing": 7.7,
-    "services": 1.2,
-    "not_in_work": 0,
-    "lastModified": 1793569307009.1792
+    "agriculture": 5.8,
+    "informal_labour": 89.1,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.4,
+    "lastModified": 1796848955559.5518,
+    "configSig": "1080x540:sum"
   },
   "-8000": {
-    "agriculture": 4.1,
-    "informal_labour": 87.1,
-    "manufacturing": 7.5,
-    "services": 1.3,
-    "not_in_work": 0,
-    "lastModified": 1793569306900.0845
+    "agriculture": 6.6,
+    "informal_labour": 88.3,
+    "manufacturing": 3.1,
+    "services": 2.1,
+    "not_in_work": 35.8,
+    "lastModified": 1796849007031.4382,
+    "configSig": "1080x540:sum"
   },
   "-6000": {
-    "agriculture": 8.4,
+    "agriculture": 12.9,
     "informal_labour": 81.5,
-    "manufacturing": 8.7,
-    "services": 1.4,
-    "not_in_work": 0,
-    "lastModified": 1793569309042.421
+    "manufacturing": 3.3,
+    "services": 2.2,
+    "not_in_work": 30.1,
+    "lastModified": 1796849104466.7517,
+    "configSig": "1080x540:sum"
   },
   "-3000": {
-    "agriculture": 78.7,
+    "agriculture": 84.1,
     "informal_labour": 5.1,
-    "manufacturing": 12.2,
-    "services": 4,
-    "not_in_work": 0,
-    "lastModified": 1793569307571.271
+    "manufacturing": 6.4,
+    "services": 4.4,
+    "not_in_work": 26.2,
+    "lastModified": 1796849207747.9204,
+    "configSig": "1080x540:sum"
   },
   "-5000": {
-    "agriculture": 30.9,
+    "agriculture": 36.8,
     "informal_labour": 56.1,
-    "manufacturing": 10.6,
-    "services": 2.4,
-    "not_in_work": 0,
-    "lastModified": 1793569309046.299
+    "manufacturing": 4.3,
+    "services": 2.8,
+    "not_in_work": 27.7,
+    "lastModified": 1796849124764.947,
+    "configSig": "1080x540:sum"
   },
   "-2000": {
-    "agriculture": 76.2,
+    "agriculture": 82.8,
     "informal_labour": 5.2,
-    "manufacturing": 13.5,
+    "manufacturing": 7.1,
     "services": 5,
-    "not_in_work": 0,
-    "lastModified": 1793569381939.0146
+    "not_in_work": 24.8,
+    "lastModified": 1796849247099.0457,
+    "configSig": "1080x540:sum"
   },
   "-1000": {
-    "agriculture": 76.8,
+    "agriculture": 83.2,
     "informal_labour": 5.2,
-    "manufacturing": 13.1,
-    "services": 4.9,
-    "not_in_work": 0,
-    "lastModified": 1793569381046.3215
+    "manufacturing": 6.9,
+    "services": 4.8,
+    "not_in_work": 23.8,
+    "lastModified": 1796849279065.2817,
+    "configSig": "1080x540:sum"
   },
   "-4000": {
-    "agriculture": 54.3,
+    "agriculture": 60.6,
     "informal_labour": 30.8,
-    "manufacturing": 11.7,
-    "services": 3.1,
-    "not_in_work": 0,
-    "lastModified": 1793569308467.2415
+    "manufacturing": 5.2,
+    "services": 3.5,
+    "not_in_work": 26.8,
+    "lastModified": 1796849171050.6128,
+    "configSig": "1080x540:sum"
   },
   "-10000": {
     "agriculture": 5,
@@ -1021,7 +1148,8 @@
     "manufacturing": 3,
     "services": 2,
     "not_in_work": 30.6,
-    "lastModified": 1796848950189.9717
+    "lastModified": 1796848950189.9717,
+    "configSig": "1080x540:sum"
   },
   "-9900": {
     "agriculture": 5.1,
@@ -1029,7 +1157,8 @@
     "manufacturing": 3,
     "services": 2,
     "not_in_work": 29.5,
-    "lastModified": 1796848941982.1082
+    "lastModified": 1796848941982.1082,
+    "configSig": "1080x540:sum"
   },
   "-9300": {
     "agriculture": 5.6,
@@ -1037,7 +1166,8 @@
     "manufacturing": 3,
     "services": 2,
     "not_in_work": 29.7,
-    "lastModified": 1796848955895.063
+    "lastModified": 1796848955895.063,
+    "configSig": "1080x540:sum"
   },
   "-9800": {
     "agriculture": 5.2,
@@ -1045,7 +1175,8 @@
     "manufacturing": 3,
     "services": 2,
     "not_in_work": 29.5,
-    "lastModified": 1796848944693.0762
+    "lastModified": 1796848944693.0762,
+    "configSig": "1080x540:sum"
   },
   "-9700": {
     "agriculture": 5.2,
@@ -1053,7 +1184,8 @@
     "manufacturing": 3,
     "services": 2,
     "not_in_work": 29.4,
-    "lastModified": 1796848951568.2708
+    "lastModified": 1796848951568.2708,
+    "configSig": "1080x540:sum"
   },
   "-9600": {
     "agriculture": 5.3,
@@ -1061,15 +1193,17 @@
     "manufacturing": 3,
     "services": 2,
     "not_in_work": 29.5,
-    "lastModified": 1796848952589.5808
+    "lastModified": 1796848952589.5808,
+    "configSig": "1080x540:sum"
   },
   "-9500": {
     "agriculture": 5.4,
     "informal_labour": 89.6,
     "manufacturing": 3,
     "services": 2,
-    "not_in_work": 29.4,
-    "lastModified": 1796848944638.7507
+    "not_in_work": 29.5,
+    "lastModified": 1796848944638.7507,
+    "configSig": "1080x540:sum"
   },
   "-9400": {
     "agriculture": 5.5,
@@ -1077,7 +1211,8 @@
     "manufacturing": 3,
     "services": 2,
     "not_in_work": 29.6,
-    "lastModified": 1796848955002.5728
+    "lastModified": 1796848955002.5728,
+    "configSig": "1080x540:sum"
   },
   "-7800": {
     "agriculture": 7.2,
@@ -1085,7 +1220,8 @@
     "manufacturing": 3.1,
     "services": 2.1,
     "not_in_work": 36,
-    "lastModified": 1796849021302.464
+    "lastModified": 1796849021302.464,
+    "configSig": "1080x540:sum"
   },
   "-6700": {
     "agriculture": 10.7,
@@ -1093,7 +1229,8 @@
     "manufacturing": 3.2,
     "services": 2.2,
     "not_in_work": 31.7,
-    "lastModified": 1796849076401.8643
+    "lastModified": 1796849076401.8643,
+    "configSig": "1080x540:sum"
   },
   "-8800": {
     "agriculture": 6,
@@ -1101,7 +1238,8 @@
     "manufacturing": 3,
     "services": 2,
     "not_in_work": 29.6,
-    "lastModified": 1796848958209.1833
+    "lastModified": 1796848958209.1833,
+    "configSig": "1080x540:sum"
   },
   "-6800": {
     "agriculture": 10.4,
@@ -1109,7 +1247,8 @@
     "manufacturing": 3.2,
     "services": 2.2,
     "not_in_work": 31.8,
-    "lastModified": 1796849060476.4685
+    "lastModified": 1796849060476.4685,
+    "configSig": "1080x540:sum"
   },
   "-7100": {
     "agriculture": 9.4,
@@ -1117,7 +1256,8 @@
     "manufacturing": 3.2,
     "services": 2.1,
     "not_in_work": 33.7,
-    "lastModified": 1796849024631.0908
+    "lastModified": 1796849024631.0908,
+    "configSig": "1080x540:sum"
   },
   "-6900": {
     "agriculture": 10.1,
@@ -1125,7 +1265,8 @@
     "manufacturing": 3.2,
     "services": 2.1,
     "not_in_work": 31.9,
-    "lastModified": 1796849026388.1086
+    "lastModified": 1796849026388.1086,
+    "configSig": "1080x540:sum"
   },
   "-7000": {
     "agriculture": 9.7,
@@ -1133,6 +1274,700 @@
     "manufacturing": 3.2,
     "services": 2.1,
     "not_in_work": 31.5,
-    "lastModified": 1796849026403.9238
+    "lastModified": 1796849026403.9238,
+    "configSig": "1080x540:sum"
+  },
+  "-9200": {
+    "agriculture": 5.6,
+    "informal_labour": 89.3,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.6,
+    "lastModified": 1796848940717.2188,
+    "configSig": "1080x540:sum"
+  },
+  "-9100": {
+    "agriculture": 5.7,
+    "informal_labour": 89.2,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.5,
+    "lastModified": 1796848949641.9102,
+    "configSig": "1080x540:sum"
+  },
+  "-8900": {
+    "agriculture": 5.9,
+    "informal_labour": 89.1,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.5,
+    "lastModified": 1796848956895.4775,
+    "configSig": "1080x540:sum"
+  },
+  "-8700": {
+    "agriculture": 6,
+    "informal_labour": 88.9,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29.6,
+    "lastModified": 1796848950145.125,
+    "configSig": "1080x540:sum"
+  },
+  "-8600": {
+    "agriculture": 6.1,
+    "informal_labour": 88.8,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 33,
+    "lastModified": 1796848951557.0852,
+    "configSig": "1080x540:sum"
+  },
+  "-8500": {
+    "agriculture": 6.2,
+    "informal_labour": 88.7,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 33,
+    "lastModified": 1796848955838.9214,
+    "configSig": "1080x540:sum"
+  },
+  "-8400": {
+    "agriculture": 6.3,
+    "informal_labour": 88.6,
+    "manufacturing": 3.1,
+    "services": 2,
+    "not_in_work": 34.2,
+    "lastModified": 1796849009638.7368,
+    "configSig": "1080x540:sum"
+  },
+  "-8300": {
+    "agriculture": 6.4,
+    "informal_labour": 88.5,
+    "manufacturing": 3.1,
+    "services": 2,
+    "not_in_work": 36.3,
+    "lastModified": 1796848996148.87,
+    "configSig": "1080x540:sum"
+  },
+  "-8200": {
+    "agriculture": 6.4,
+    "informal_labour": 88.5,
+    "manufacturing": 3.1,
+    "services": 2,
+    "not_in_work": 36.3,
+    "lastModified": 1796849004227.6702,
+    "configSig": "1080x540:sum"
+  },
+  "-8100": {
+    "agriculture": 6.5,
+    "informal_labour": 88.4,
+    "manufacturing": 3.1,
+    "services": 2,
+    "not_in_work": 36.3,
+    "lastModified": 1796849005574.9546,
+    "configSig": "1080x540:sum"
+  },
+  "-7900": {
+    "agriculture": 6.9,
+    "informal_labour": 88,
+    "manufacturing": 3.1,
+    "services": 2.1,
+    "not_in_work": 36.1,
+    "lastModified": 1796849008150.7202,
+    "configSig": "1080x540:sum"
+  },
+  "-7700": {
+    "agriculture": 7.5,
+    "informal_labour": 87.3,
+    "manufacturing": 3.1,
+    "services": 2.1,
+    "not_in_work": 35.9,
+    "lastModified": 1796849018857.1145,
+    "configSig": "1080x540:sum"
+  },
+  "-7600": {
+    "agriculture": 7.9,
+    "informal_labour": 86.9,
+    "manufacturing": 3.1,
+    "services": 2.1,
+    "not_in_work": 35.8,
+    "lastModified": 1796849022220.844,
+    "configSig": "1080x540:sum"
+  },
+  "-7500": {
+    "agriculture": 8.2,
+    "informal_labour": 86.6,
+    "manufacturing": 3.1,
+    "services": 2.1,
+    "not_in_work": 35.6,
+    "lastModified": 1796849028843.0107,
+    "configSig": "1080x540:sum"
+  },
+  "-7400": {
+    "agriculture": 8.5,
+    "informal_labour": 86.3,
+    "manufacturing": 3.1,
+    "services": 2.1,
+    "not_in_work": 35.5,
+    "lastModified": 1796849021129.9434,
+    "configSig": "1080x540:sum"
+  },
+  "-7300": {
+    "agriculture": 8.8,
+    "informal_labour": 85.9,
+    "manufacturing": 3.2,
+    "services": 2.1,
+    "not_in_work": 35.3,
+    "lastModified": 1796849024230.299,
+    "configSig": "1080x540:sum"
+  },
+  "-7200": {
+    "agriculture": 9.1,
+    "informal_labour": 85.6,
+    "manufacturing": 3.2,
+    "services": 2.1,
+    "not_in_work": 33.7,
+    "lastModified": 1796849031036.6765,
+    "configSig": "1080x540:sum"
+  },
+  "-6600": {
+    "agriculture": 11,
+    "informal_labour": 83.6,
+    "manufacturing": 3.2,
+    "services": 2.2,
+    "not_in_work": 31.5,
+    "lastModified": 1796849063269.6404,
+    "configSig": "1080x540:sum"
+  },
+  "-6500": {
+    "agriculture": 11.3,
+    "informal_labour": 83.2,
+    "manufacturing": 3.3,
+    "services": 2.2,
+    "not_in_work": 31.3,
+    "lastModified": 1796849072374.5427,
+    "configSig": "1080x540:sum"
+  },
+  "-6400": {
+    "agriculture": 11.7,
+    "informal_labour": 82.9,
+    "manufacturing": 3.3,
+    "services": 2.2,
+    "not_in_work": 31.3,
+    "lastModified": 1796849069409.11,
+    "configSig": "1080x540:sum"
+  },
+  "-6300": {
+    "agriculture": 12,
+    "informal_labour": 82.6,
+    "manufacturing": 3.3,
+    "services": 2.2,
+    "not_in_work": 31.1,
+    "lastModified": 1796849062496.491,
+    "configSig": "1080x540:sum"
+  },
+  "-6200": {
+    "agriculture": 12.3,
+    "informal_labour": 82.2,
+    "manufacturing": 3.3,
+    "services": 2.2,
+    "not_in_work": 30.9,
+    "lastModified": 1796849072661.5793,
+    "configSig": "1080x540:sum"
+  },
+  "-6100": {
+    "agriculture": 12.6,
+    "informal_labour": 81.9,
+    "manufacturing": 3.3,
+    "services": 2.2,
+    "not_in_work": 30.7,
+    "lastModified": 1796849074326.663,
+    "configSig": "1080x540:sum"
+  },
+  "-5900": {
+    "agriculture": 15.3,
+    "informal_labour": 79,
+    "manufacturing": 3.4,
+    "services": 2.3,
+    "not_in_work": 30,
+    "lastModified": 1796849093783.6433,
+    "configSig": "1080x540:sum"
+  },
+  "-5800": {
+    "agriculture": 17.7,
+    "informal_labour": 76.5,
+    "manufacturing": 3.5,
+    "services": 2.3,
+    "not_in_work": 29.8,
+    "lastModified": 1796849095676.6182,
+    "configSig": "1080x540:sum"
+  },
+  "-5700": {
+    "agriculture": 20.1,
+    "informal_labour": 73.9,
+    "manufacturing": 3.6,
+    "services": 2.4,
+    "not_in_work": 29.6,
+    "lastModified": 1796849093405.7437,
+    "configSig": "1080x540:sum"
+  },
+  "-5600": {
+    "agriculture": 22.4,
+    "informal_labour": 71.4,
+    "manufacturing": 3.7,
+    "services": 2.5,
+    "not_in_work": 29.4,
+    "lastModified": 1796849094898.346,
+    "configSig": "1080x540:sum"
+  },
+  "-5500": {
+    "agriculture": 24.9,
+    "informal_labour": 68.8,
+    "manufacturing": 3.8,
+    "services": 2.5,
+    "not_in_work": 29.1,
+    "lastModified": 1796849080407.02,
+    "configSig": "1080x540:sum"
+  },
+  "-5400": {
+    "agriculture": 27.3,
+    "informal_labour": 66.3,
+    "manufacturing": 3.9,
+    "services": 2.6,
+    "not_in_work": 29.3,
+    "lastModified": 1796849104098.7742,
+    "configSig": "1080x540:sum"
+  },
+  "-5300": {
+    "agriculture": 29.6,
+    "informal_labour": 63.7,
+    "manufacturing": 4,
+    "services": 2.7,
+    "not_in_work": 28.6,
+    "lastModified": 1796849104957.395,
+    "configSig": "1080x540:sum"
+  },
+  "-5200": {
+    "agriculture": 32,
+    "informal_labour": 61.2,
+    "manufacturing": 4.1,
+    "services": 2.7,
+    "not_in_work": 28.6,
+    "lastModified": 1796849126079.9856,
+    "configSig": "1080x540:sum"
+  },
+  "-5100": {
+    "agriculture": 34.4,
+    "informal_labour": 58.7,
+    "manufacturing": 4.2,
+    "services": 2.8,
+    "not_in_work": 28.3,
+    "lastModified": 1796849132498.5413,
+    "configSig": "1080x540:sum"
+  },
+  "-4900": {
+    "agriculture": 39.1,
+    "informal_labour": 53.6,
+    "manufacturing": 4.3,
+    "services": 2.9,
+    "not_in_work": 28.7,
+    "lastModified": 1796849140648.392,
+    "configSig": "1080x540:sum"
+  },
+  "-4800": {
+    "agriculture": 41.5,
+    "informal_labour": 51.1,
+    "manufacturing": 4.4,
+    "services": 3,
+    "not_in_work": 28.3,
+    "lastModified": 1796849148712.648,
+    "configSig": "1080x540:sum"
+  },
+  "-4700": {
+    "agriculture": 43.9,
+    "informal_labour": 48.6,
+    "manufacturing": 4.5,
+    "services": 3,
+    "not_in_work": 28.7,
+    "lastModified": 1796849133167.2632,
+    "configSig": "1080x540:sum"
+  },
+  "-4600": {
+    "agriculture": 46.3,
+    "informal_labour": 46,
+    "manufacturing": 4.6,
+    "services": 3.1,
+    "not_in_work": 28,
+    "lastModified": 1796849148853.1843,
+    "configSig": "1080x540:sum"
+  },
+  "-4500": {
+    "agriculture": 48.6,
+    "informal_labour": 43.5,
+    "manufacturing": 4.7,
+    "services": 3.2,
+    "not_in_work": 28,
+    "lastModified": 1796849137376.0093,
+    "configSig": "1080x540:sum"
+  },
+  "-4400": {
+    "agriculture": 51,
+    "informal_labour": 40.9,
+    "manufacturing": 4.8,
+    "services": 3.2,
+    "not_in_work": 27.9,
+    "lastModified": 1796849162158.6172,
+    "configSig": "1080x540:sum"
+  },
+  "-4300": {
+    "agriculture": 53.4,
+    "informal_labour": 38.4,
+    "manufacturing": 4.9,
+    "services": 3.3,
+    "not_in_work": 27.7,
+    "lastModified": 1796849161696.0913,
+    "configSig": "1080x540:sum"
+  },
+  "-4200": {
+    "agriculture": 55.8,
+    "informal_labour": 35.9,
+    "manufacturing": 5,
+    "services": 3.3,
+    "not_in_work": 27.5,
+    "lastModified": 1796849158259.9714,
+    "configSig": "1080x540:sum"
+  },
+  "-4100": {
+    "agriculture": 58.1,
+    "informal_labour": 33.4,
+    "manufacturing": 5.1,
+    "services": 3.4,
+    "not_in_work": 27.5,
+    "lastModified": 1796849167882.3728,
+    "configSig": "1080x540:sum"
+  },
+  "-3900": {
+    "agriculture": 62.9,
+    "informal_labour": 28.3,
+    "manufacturing": 5.3,
+    "services": 3.5,
+    "not_in_work": 26.9,
+    "lastModified": 1796849167059.3838,
+    "configSig": "1080x540:sum"
+  },
+  "-3800": {
+    "agriculture": 65.4,
+    "informal_labour": 25.6,
+    "manufacturing": 5.4,
+    "services": 3.6,
+    "not_in_work": 26.5,
+    "lastModified": 1796849172396.9878,
+    "configSig": "1080x540:sum"
+  },
+  "-3700": {
+    "agriculture": 67.7,
+    "informal_labour": 23.1,
+    "manufacturing": 5.5,
+    "services": 3.7,
+    "not_in_work": 26.4,
+    "lastModified": 1796849169167.251,
+    "configSig": "1080x540:sum"
+  },
+  "-3600": {
+    "agriculture": 70.1,
+    "informal_labour": 20.5,
+    "manufacturing": 5.6,
+    "services": 3.7,
+    "not_in_work": 26.3,
+    "lastModified": 1796849184657.7996,
+    "configSig": "1080x540:sum"
+  },
+  "-3500": {
+    "agriculture": 72.5,
+    "informal_labour": 18,
+    "manufacturing": 5.7,
+    "services": 3.8,
+    "not_in_work": 26.1,
+    "lastModified": 1796849197325.111,
+    "configSig": "1080x540:sum"
+  },
+  "-3400": {
+    "agriculture": 74.9,
+    "informal_labour": 15.4,
+    "manufacturing": 5.8,
+    "services": 3.9,
+    "not_in_work": 26.1,
+    "lastModified": 1796849201427.2407,
+    "configSig": "1080x540:sum"
+  },
+  "-3300": {
+    "agriculture": 77.3,
+    "informal_labour": 12.8,
+    "manufacturing": 5.9,
+    "services": 3.9,
+    "not_in_work": 25.8,
+    "lastModified": 1796849219644.1707,
+    "configSig": "1080x540:sum"
+  },
+  "-3200": {
+    "agriculture": 79.7,
+    "informal_labour": 10.3,
+    "manufacturing": 6,
+    "services": 4,
+    "not_in_work": 27,
+    "lastModified": 1796849232728.652,
+    "configSig": "1080x540:sum"
+  },
+  "-3100": {
+    "agriculture": 82.1,
+    "informal_labour": 7.7,
+    "manufacturing": 6.1,
+    "services": 4.1,
+    "not_in_work": 26.7,
+    "lastModified": 1796849199949.7058,
+    "configSig": "1080x540:sum"
+  },
+  "-2900": {
+    "agriculture": 84,
+    "informal_labour": 5.1,
+    "manufacturing": 6.5,
+    "services": 4.4,
+    "not_in_work": 26.7,
+    "lastModified": 1796849215452.666,
+    "configSig": "1080x540:sum"
+  },
+  "-2800": {
+    "agriculture": 83.8,
+    "informal_labour": 5.1,
+    "manufacturing": 6.6,
+    "services": 4.5,
+    "not_in_work": 26.3,
+    "lastModified": 1796849217350.4138,
+    "configSig": "1080x540:sum"
+  },
+  "-2700": {
+    "agriculture": 83.6,
+    "informal_labour": 5.1,
+    "manufacturing": 6.7,
+    "services": 4.5,
+    "not_in_work": 26.1,
+    "lastModified": 1796849222202.8315,
+    "configSig": "1080x540:sum"
+  },
+  "-2600": {
+    "agriculture": 83.5,
+    "informal_labour": 5.2,
+    "manufacturing": 6.7,
+    "services": 4.6,
+    "not_in_work": 25.8,
+    "lastModified": 1796849223595.3223,
+    "configSig": "1080x540:sum"
+  },
+  "-2500": {
+    "agriculture": 83.5,
+    "informal_labour": 5.1,
+    "manufacturing": 6.7,
+    "services": 4.7,
+    "not_in_work": 25.4,
+    "lastModified": 1796849223792.8726,
+    "configSig": "1080x540:sum"
+  },
+  "-2400": {
+    "agriculture": 83.3,
+    "informal_labour": 5.2,
+    "manufacturing": 6.8,
+    "services": 4.7,
+    "not_in_work": 25.4,
+    "lastModified": 1796849228395.9785,
+    "configSig": "1080x540:sum"
+  },
+  "-2300": {
+    "agriculture": 83.3,
+    "informal_labour": 5.2,
+    "manufacturing": 6.8,
+    "services": 4.7,
+    "not_in_work": 25.3,
+    "lastModified": 1796849227297.2896,
+    "configSig": "1080x540:sum"
+  },
+  "-2200": {
+    "agriculture": 83.2,
+    "informal_labour": 5.2,
+    "manufacturing": 6.9,
+    "services": 4.8,
+    "not_in_work": 24.9,
+    "lastModified": 1796849231332.7612,
+    "configSig": "1080x540:sum"
+  },
+  "-2100": {
+    "agriculture": 83.3,
+    "informal_labour": 5.2,
+    "manufacturing": 6.8,
+    "services": 4.7,
+    "not_in_work": 24.8,
+    "lastModified": 1796849232997.555,
+    "configSig": "1080x540:sum"
+  },
+  "-1900": {
+    "agriculture": 83.2,
+    "informal_labour": 5.2,
+    "manufacturing": 6.9,
+    "services": 4.7,
+    "not_in_work": 25,
+    "lastModified": 1796849264095.2961,
+    "configSig": "1080x540:sum"
+  },
+  "-1800": {
+    "agriculture": 83.3,
+    "informal_labour": 5.2,
+    "manufacturing": 6.8,
+    "services": 4.7,
+    "not_in_work": 24.8,
+    "lastModified": 1796849268667.0393,
+    "configSig": "1080x540:sum"
+  },
+  "-1700": {
+    "agriculture": 83.5,
+    "informal_labour": 5.2,
+    "manufacturing": 6.7,
+    "services": 4.6,
+    "not_in_work": 24.7,
+    "lastModified": 1796849282365.4736,
+    "configSig": "1080x540:sum"
+  },
+  "-1600": {
+    "agriculture": 83.6,
+    "informal_labour": 5.1,
+    "manufacturing": 6.6,
+    "services": 4.6,
+    "not_in_work": 24.2,
+    "lastModified": 1796849304130.023,
+    "configSig": "1080x540:sum"
+  },
+  "-1500": {
+    "agriculture": 83.4,
+    "informal_labour": 5.2,
+    "manufacturing": 6.8,
+    "services": 4.6,
+    "not_in_work": 24.9,
+    "lastModified": 1796849269195.1543,
+    "configSig": "1080x540:sum"
+  },
+  "-1400": {
+    "agriculture": 83.3,
+    "informal_labour": 5.2,
+    "manufacturing": 6.8,
+    "services": 4.7,
+    "not_in_work": 24.5,
+    "lastModified": 1796849283472.804,
+    "configSig": "1080x540:sum"
+  },
+  "-1300": {
+    "agriculture": 83.1,
+    "informal_labour": 5.2,
+    "manufacturing": 6.9,
+    "services": 4.8,
+    "not_in_work": 24.3,
+    "lastModified": 1796849283034.8088,
+    "configSig": "1080x540:sum"
+  },
+  "-1200": {
+    "agriculture": 83,
+    "informal_labour": 5.2,
+    "manufacturing": 7,
+    "services": 4.9,
+    "not_in_work": 23.9,
+    "lastModified": 1796849281247.2976,
+    "configSig": "1080x540:sum"
+  },
+  "-1100": {
+    "agriculture": 83.2,
+    "informal_labour": 5.2,
+    "manufacturing": 6.9,
+    "services": 4.8,
+    "not_in_work": 23.7,
+    "lastModified": 1796849278110.0479,
+    "configSig": "1080x540:sum"
+  },
+  "-900": {
+    "agriculture": 82.9,
+    "informal_labour": 5.2,
+    "manufacturing": 7,
+    "services": 4.9,
+    "not_in_work": 23.8,
+    "lastModified": 1796849283685.826,
+    "configSig": "1080x540:sum"
+  },
+  "-800": {
+    "agriculture": 82.7,
+    "informal_labour": 5.2,
+    "manufacturing": 7.1,
+    "services": 5,
+    "not_in_work": 23.5,
+    "lastModified": 1796849282026.7957,
+    "configSig": "1080x540:sum"
+  },
+  "-700": {
+    "agriculture": 82.3,
+    "informal_labour": 5.2,
+    "manufacturing": 7.3,
+    "services": 5.2,
+    "not_in_work": 23.3,
+    "lastModified": 1796849289856.8252,
+    "configSig": "1080x540:sum"
+  },
+  "-600": {
+    "agriculture": 82.1,
+    "informal_labour": 5.2,
+    "manufacturing": 7.4,
+    "services": 5.3,
+    "not_in_work": 23.4,
+    "lastModified": 1796849293191.76,
+    "configSig": "1080x540:sum"
+  },
+  "-500": {
+    "agriculture": 80.5,
+    "informal_labour": 5.3,
+    "manufacturing": 8.2,
+    "services": 6,
+    "not_in_work": 22.9,
+    "lastModified": 1796849287198.8188,
+    "configSig": "1080x540:sum"
+  },
+  "-400": {
+    "agriculture": 80.5,
+    "informal_labour": 5.3,
+    "manufacturing": 8.2,
+    "services": 6,
+    "not_in_work": 22.5,
+    "lastModified": 1796849306395.4739,
+    "configSig": "1080x540:sum"
+  },
+  "-300": {
+    "agriculture": 79.6,
+    "informal_labour": 5.3,
+    "manufacturing": 8.6,
+    "services": 6.4,
+    "not_in_work": 22.5,
+    "lastModified": 1796849319799.726,
+    "configSig": "1080x540:sum"
+  },
+  "-200": {
+    "agriculture": 77.8,
+    "informal_labour": 5.4,
+    "manufacturing": 9.5,
+    "services": 7.3,
+    "not_in_work": 22.6,
+    "lastModified": 1796849324127.4446,
+    "configSig": "1080x540:sum"
+  },
+  "-100": {
+    "agriculture": 76.9,
+    "informal_labour": 5.4,
+    "manufacturing": 9.9,
+    "services": 7.8,
+    "not_in_work": 22.3,
+    "lastModified": 1796849344916.994,
+    "configSig": "1080x540:sum"
   }
 }

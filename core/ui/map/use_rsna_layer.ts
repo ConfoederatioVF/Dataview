@@ -28,6 +28,7 @@ export interface RsnaSliceData {
   bucket_name?: string
   count: number
   default_granularity?: string
+  fallback_count?: number
   indicator: string
   indicator_name?: string
   max: number
@@ -37,6 +38,10 @@ export interface RsnaSliceData {
   sources?: string[]
   unit?: string
   values: Record<string, {
+    fallback_method?: 'direct' | 'pop_share'
+    fallback_region_code?: string
+    fallback_region_name?: string
+    is_fallback?: boolean
     mask_id?: string
     raw_unit: string
     raw_value: number
@@ -51,8 +56,12 @@ export interface HoveredRsnaInfo {
   activeMode?: RsnaDatasetMode
   corpus?: string
   effectiveEnvelope?: [number, number] | null
+  fallbackMethod?: 'direct' | 'pop_share'
+  fallbackRegionCode?: string
+  fallbackRegionName?: string
   id: string
   indicatorName: string
+  isFallback?: boolean
   iso2?: string | null
   maskSourceLabel?: string
   name: string
@@ -136,8 +145,12 @@ export function computeHoveredRsnaInfo (
     activeMode: arg2_config.source,
     corpus: arg0_feature.properties?.corpus || undefined,
     effectiveEnvelope: Array.isArray(arg0_feature.properties?.effective_envelope) ? arg0_feature.properties.effective_envelope : null,
+    fallbackMethod: rec?.fallback_method,
+    fallbackRegionCode: rec?.fallback_region_code,
+    fallbackRegionName: rec?.fallback_region_name,
     id: fid,
     indicatorName: arg1_slice?.indicator_name || arg2_config.indicator,
+    isFallback: Boolean(rec?.is_fallback),
     iso2: arg0_feature.properties?.iso2 || null,
     maskSourceLabel: arg0_feature.properties?.mask_source_label || undefined,
     name: arg0_feature.properties?.name || fid,

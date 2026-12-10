@@ -5,12 +5,15 @@ import { FilepathDefines } from './filepath_defines.ts'
 
 let MAX_CHOROPLETH_CACHE = 36
 let MAX_SLICE_CACHE = 24
+let MAX_WID_REGION_SLICE_CACHE = 24
 let cached_catalog: any | null = null
 let cached_choropleth_gz = new Map<string, Buffer>()
 let cached_cities_fc: any | null = null
 let cached_geom_fc = new Map<string, any>()
 let cached_registry: { by_id: Record<string, any>; raw: any } | null = null
 let cached_slices = new Map<string, any>()
+let cached_wid_region_manifest: any | null = null
+let cached_wid_region_slices = new Map<string, any>()
 
 export interface RsnaGeometryQueryOptions {
   bucket?: string
@@ -46,6 +49,8 @@ export function clearRsnaCache (): void {
   cached_geom_fc.clear()
   cached_registry = null
   cached_slices.clear()
+  cached_wid_region_manifest = null
+  cached_wid_region_slices.clear()
 }
 
 
@@ -260,10 +265,12 @@ function selectCorpusFeatures (
     let score = 0
     if (is_hist && has_env)
       score += 3000 + Number(reg?.envelope_priority ?? 110)
-    if (active_rec)
-      score += 1500 - Math.abs(Number(active_rec.year_matched ?? query_year) - query_year) * 4
-    else if (in_indicator)
+    if (active_rec) {
+      let val_bonus = active_rec.is_fallback ? 900 : 1500
+      score += val_bonus - Math.abs(Number(active_rec.year_matched ?? query_year) - query_year)*4
+    } else if (in_indicator) {
       score += 300
+    }
     if (reg?.has_brm_data)
       score += 150
     if (reg?.has_data)
@@ -491,6 +498,344 @@ function loadBucketSlice (arg0_bucket: string): any | null {
 
 
 /**
+ * Loads and caches the WID regional fallback manifest containing regional definitions, populations, and ordered country fallback chains.
+ *
+ * @returns {any|null}
+ */
+function loadWidRegionManifest (): any | null {
+  if (cached_wid_region_manifest !== null)
+    return cached_wid_region_manifest || null
+
+  let fp = path.join(getRsnaOutputRoot(), 'wid_regions', 'manifest.json')
+  if (!fs.existsSync(fp)) {
+    cached_wid_region_manifest = false
+    return null
+  }
+  cached_wid_region_manifest = JSON.parse(fs.readFileSync(fp, 'utf8'))
+
+  //Return statement
+  return cached_wid_region_manifest
+}
+
+
+/**
+ * Loads and LRU-caches a WID regional fallback bucket slice JSON file.
+ *
+ * @param {string} arg0_bucket
+ *
+ * @returns {any|null}
+ */
+function loadWidRegionBucketSlice (arg0_bucket: string): any | null {
+  let bucket = arg0_bucket.replace(/[^a-zA-Z0-9_-]/g, '')
+  if (cached_wid_region_slices.has(bucket))
+    return cached_wid_region_slices.get(bucket) || null
+
+  let fp = path.join(getRsnaOutputRoot(), 'wid_regions', `${bucket}.json`)
+  if (!fs.existsSync(fp)) {
+    cached_wid_region_slices.set(bucket, false)
+    return null
+  }
+
+  let data = JSON.parse(fs.readFileSync(fp, 'utf8'))
+  if (cached_wid_region_slices.size >= MAX_WID_REGION_SLICE_CACHE) {
+    let oldest = cached_wid_region_slices.keys().next().value
+    if (oldest)
+      cached_wid_region_slices.delete(oldest)
+  }
+  cached_wid_region_slices.set(bucket, data)
+
+  //Return statement
+  return data
+}
+
+
+/**
+ * Finds the nearest finite observation within `±arg2_window` years from a time series array `[year, value, ...]`.
+ *
+ * @param {any[]|undefined} arg0_arr
+ * @param {number} arg1_year
+ * @param {number} arg2_window
+ *
+ * @returns {any|null}
+ */
+function findNearestSeriesPoint (arg0_arr: any[] | undefined, arg1_year: number, arg2_window: number): any | null {
+  //Convert from parameters
+  let arr = arg0_arr
+  let target_year = arg1_year
+  let window_yrs = arg2_window
+
+  //Declare local instance variables
+  let best_dist = window_yrs + 1
+  let best_pt: any = null
+
+  //Guard clauses
+  if (!arr || arr.length === 0 || !Number.isFinite(target_year))
+    return null
+
+  //Function body
+  for (let i = 0; i < arr.length; i++) {
+    let pt = arr[i]
+    let d = Math.abs(Number(pt[0]) - target_year)
+    if (d < best_dist && Number.isFinite(pt[1])) {
+      best_dist = d
+      best_pt = pt
+    }
+  }
+
+  //Return statement
+  return best_pt
+}
+
+
+/**
+ * Returns whether a WID indicator represents an aggregate extensive total that must be scaled by population share rather than copied raw.
+ *
+ * @param {string} arg0_bucket
+ * @param {string} arg1_indicator
+ *
+ * @returns {boolean}
+ */
+function isExtensiveWidIndicator (arg0_bucket: string, arg1_indicator: string): boolean {
+  //Convert from parameters
+  let bucket = arg0_bucket
+  let indicator = arg1_indicator
+
+  //Function body
+  if (bucket === 'A_MIDYEAR_POP')
+    return indicator === 'population_total'
+  if (bucket === 'E_TRADE_TOTALS')
+    return indicator === 'net_foreign_assets'
+  if (bucket === 'G_GOV_EXPENDITURE')
+    return indicator === 'gov_expenditure' || indicator === 'gov_debt'
+  if (bucket === 'G_GOV_REVENUE')
+    return indicator === 'gov_revenue' || indicator === 'tax_revenue'
+  if (bucket === 'J_BALANCE_OF_PAYMENTS')
+    return indicator === 'fdi_net' || indicator === 'primary_income_paid' || indicator === 'primary_income_recv'
+  if (bucket === 'J_NATIONAL_ACCOUNTS')
+    return (
+      indicator === 'comp_employees' ||
+      indicator === 'gdp_fy2000' ||
+      indicator === 'gni_fy2000' ||
+      indicator === 'gross_savings' ||
+      indicator === 'household_consumption' ||
+      indicator === 'nni_fy2000'
+    )
+  if (bucket === 'J_SECTOR_ORIGIN')
+    return indicator === 'gross_value_added'
+  if (bucket === 'WID_CARBON')
+    return indicator.startsWith('e') || indicator.startsWith('l')
+  if (bucket === 'WID_INSTITUTIONAL')
+    return indicator.startsWith('mcc') || indicator.startsWith('mcf')
+  if (bucket === 'WID_WEALTH')
+    return indicator.startsWith('m')
+
+  //Return statement
+  return false
+}
+
+
+/**
+ * Populates missing active WID territories with the most specific available WID regional fallback observation within the query window.
+ *
+ * @param {string} arg0_bucket
+ * @param {string} arg1_indicator
+ * @param {number} arg2_year
+ * @param {number} arg3_window
+ * @param {string} arg4_unit
+ * @param {Record<string, any>} arg5_values
+ * @param {Set<string>} arg6_mask_sources_used
+ *
+ * @returns {number}
+ */
+function applyWidRegionalFallbacks (
+  arg0_bucket: string,
+  arg1_indicator: string,
+  arg2_year: number,
+  arg3_window: number,
+  arg4_unit: string,
+  arg5_values: Record<string, any>,
+  arg6_mask_sources_used: Set<string>
+): number {
+  //Convert from parameters
+  let bucket = arg0_bucket
+  let indicator = arg1_indicator
+  let query_year = arg2_year
+  let win_yrs = arg3_window
+  let unit = arg4_unit
+  let values = arg5_values
+  let mask_sources_used = arg6_mask_sources_used
+
+  //Declare local instance variables
+  let fallback_count = 0
+  let is_extensive = false
+  let manifest: any | null = null
+  let pop_by_tid: Record<string, any> = {}
+  let reg_bucket: any | null = null
+  let reg_data = loadTerritoryRegistry()
+  let reg_ind_data: Record<string, any[]> | null = null
+  let region_rate_cache = new Map<string, { eff_pc: number; eff_raw_pc: number; pop_r: number } | null>()
+  let seen_data_ids = new Set<string>()
+  let territories: any[] = reg_data.raw?.territories || []
+
+  //Guard clauses
+  if (bucket === 'A_MIDYEAR_POP' && indicator === 'population_total')
+    return 0
+  if (!Number.isFinite(query_year))
+    return 0
+  manifest = loadWidRegionManifest()
+  reg_bucket = loadWidRegionBucketSlice(bucket)
+  if (!manifest || !reg_bucket)
+    return 0
+  reg_ind_data = reg_bucket[indicator] || null
+  if (!reg_ind_data)
+    return 0
+
+  //Function body
+  is_extensive = isExtensiveWidIndicator(bucket, indicator)
+  if (is_extensive)
+    pop_by_tid = loadBucketSlice('A_MIDYEAR_POP')?.population_total || {}
+
+  let resolveRegionRate = function (
+    arg0_rc: string,
+    arg1_matched_yr: number,
+    arg2_reg_val: number,
+    arg3_reg_raw: number
+  ): { eff_pc: number; eff_raw_pc: number; pop_r: number } | null {
+    let cache_key = `${arg0_rc}|${arg1_matched_yr}`
+    if (region_rate_cache.has(cache_key))
+      return region_rate_cache.get(cache_key) || null
+
+    let pop_win = Math.max(5, win_yrs)
+    let pop_r_pt = findNearestSeriesPoint(manifest.region_population_by_year?.[arg0_rc], arg1_matched_yr, pop_win)
+    if (!pop_r_pt || !(Number(pop_r_pt[1]) > 0)) {
+      region_rate_cache.set(cache_key, null)
+      return null
+    }
+
+    let pop_r = Number(pop_r_pt[1])
+    let base_pc = arg2_reg_val / pop_r
+    let base_raw_pc = arg3_reg_raw / pop_r
+    let eff_pc = base_pc
+    let eff_raw_pc = base_raw_pc
+
+    if (arg2_reg_val >= 0) {
+      let known_pop = 0
+      let known_val = 0
+      let members: string[] = manifest.regions?.[arg0_rc]?.members || []
+      for (let m = 0; m < members.length; m++) {
+        let m_tid = `wid_${members[m].toLowerCase()}`
+        let m_reg = reg_data.by_id[m_tid]
+        if (m_reg && Array.isArray(m_reg.effective_envelope) && m_reg.effective_envelope.length > 0 && !isYearInEnvelope(m_reg, query_year, 0))
+          continue
+        let m_rec = values[m_tid]
+        if (!m_rec || m_rec.is_fallback || !Number.isFinite(m_rec.value) || m_rec.value < 0)
+          continue
+        let m_pop_pt = findNearestSeriesPoint(pop_by_tid[m_tid]?.wid, arg1_matched_yr, pop_win)
+        if (!m_pop_pt || !(Number(m_pop_pt[1]) > 0))
+          continue
+        known_val += Number(m_rec.value)
+        known_pop += Number(m_pop_pt[1])
+      }
+
+      if (known_val > 0 && (pop_r - known_pop) > pop_r*0.01 && (arg2_reg_val - known_val) > 0) {
+        let res_pc = (arg2_reg_val - known_val) / (pop_r - known_pop)
+        if (res_pc >= base_pc*0.15 && res_pc <= base_pc*3.0) {
+          eff_pc = res_pc
+          eff_raw_pc = base_pc > 0 ? base_raw_pc*(res_pc / base_pc) : base_raw_pc
+        }
+      }
+    }
+
+    let rate = { eff_pc: eff_pc, eff_raw_pc: eff_raw_pc, pop_r: pop_r }
+    region_rate_cache.set(cache_key, rate)
+    return rate
+  }
+
+  for (let i = 0; i < territories.length; i++) {
+    let tr = territories[i]
+    if (tr.corpus !== 'wid')
+      continue
+    let is_polity = tr.is_polity_envelope !== undefined
+      ? Boolean(tr.is_polity_envelope)
+      : (tr.granularity || 'country') === 'country'
+    if (!is_polity)
+      continue
+    if (Array.isArray(tr.effective_envelope) && tr.effective_envelope.length > 0 && !isYearInEnvelope(tr, query_year, 0))
+      continue
+
+    let data_id = String(tr.data_territory_id || tr.id)
+    if (seen_data_ids.has(data_id))
+      continue
+    seen_data_ids.add(data_id)
+
+    if (values[data_id] !== undefined)
+      continue
+
+    let iso2 = String(tr.iso2 || data_id.replace(/^wid_/, '')).toUpperCase()
+    let chain: string[] = manifest.country_fallback_chain?.[iso2] || ['WO']
+
+    for (let x = 0; x < chain.length; x++) {
+      let rc = chain[x]
+      let pt = findNearestSeriesPoint(reg_ind_data[rc], query_year, win_yrs)
+      if (!pt)
+        continue
+
+      let matched_yr = Number(pt[0])
+      let reg_val = Number(pt[1])
+      let reg_raw = Number(pt[2] ?? reg_val)
+      let reg_unit = String(pt[3] ?? unit)
+      let reg_name = manifest.regions?.[rc]?.name || rc
+
+      if (!is_extensive) {
+        values[data_id] = {
+          fallback_method: 'direct',
+          fallback_region_code: rc,
+          fallback_region_name: reg_name,
+          is_fallback: true,
+          raw_unit: reg_unit,
+          raw_value: reg_raw,
+          source: 'wid',
+          value: reg_val,
+          year_matched: matched_yr,
+        }
+        mask_sources_used.add('wid')
+        fallback_count++
+        break
+      }
+
+      let pop_win = Math.max(5, win_yrs)
+      let pop_c_pt = findNearestSeriesPoint(pop_by_tid[data_id]?.wid, matched_yr, pop_win)
+      if (!pop_c_pt || !(Number(pop_c_pt[1]) > 0))
+        break
+
+      let rate = resolveRegionRate(rc, matched_yr, reg_val, reg_raw)
+      if (!rate)
+        continue
+
+      let eff_pop = Math.min(Number(pop_c_pt[1]), rate.pop_r)
+      values[data_id] = {
+        fallback_method: 'pop_share',
+        fallback_region_code: rc,
+        fallback_region_name: reg_name,
+        is_fallback: true,
+        raw_unit: reg_unit,
+        raw_value: rate.eff_raw_pc*eff_pop,
+        source: 'wid',
+        value: rate.eff_pc*eff_pop,
+        year_matched: matched_yr,
+      }
+      mask_sources_used.add('wid')
+      fallback_count++
+      break
+    }
+  }
+
+  //Return statement
+  return fallback_count
+}
+
+
+/**
  * Computes a year-sliced choropleth map for a given bucket, indicator, year, source, and temporal tolerance window,
  * attributing every observation to the exact source areal mask ID that produced it.
  *
@@ -560,12 +905,22 @@ export function getRsnaIndicatorSlice (
     }
   }
 
-  let values: Record<string, { raw_unit: string; raw_value: number; source: string; value: number; year_matched: number }> = {}
+  let values: Record<string, {
+    fallback_method?: 'direct' | 'pop_share'
+    fallback_region_code?: string
+    fallback_region_name?: string
+    is_fallback?: boolean
+    raw_unit: string
+    raw_value: number
+    source: string
+    value: number
+    year_matched: number
+  }> = {}
   let best_dist_by_mask: Record<string, number> = {}
+  let fallback_count = 0
   let mask_sources_used = new Set<string>()
   let min_v = Infinity
   let max_v = -Infinity
-  let count = 0
   let tids = Object.keys(ind_data)
   let unit = ind_meta?.unit || 'Units'
 
@@ -640,8 +995,6 @@ export function getRsnaIndicatorSlice (
     let raw_val = Number(is_harmonised_tuple ? (best_pt[3] ?? val) : (best_pt[2] ?? val))
     let raw_unit = String(is_harmonised_tuple ? (best_pt[4] ?? unit) : (best_pt[3] ?? unit))
 
-    if (values[mask_id] === undefined)
-      count++
     values[mask_id] = {
       raw_unit: raw_unit,
       raw_value: raw_val,
@@ -650,6 +1003,18 @@ export function getRsnaIndicatorSlice (
       year_matched: Number(best_pt[0]),
     }
     mask_sources_used.add(src_code)
+  }
+
+  if (arg3_source === 'wid' || arg3_source === 'all') {
+    fallback_count = applyWidRegionalFallbacks(
+      resolved_bucket,
+      resolved_ind_id,
+      arg2_year,
+      arg4_window,
+      unit,
+      values,
+      mask_sources_used
+    )
   }
 
   let val_list = Object.values(values)
@@ -664,6 +1029,7 @@ export function getRsnaIndicatorSlice (
     bucket_name: bucket_meta?.name || resolved_bucket,
     count: val_list.length,
     default_granularity: bucket_meta?.default_granularity || 'country',
+    fallback_count: fallback_count,
     indicator: resolved_ind_id,
     indicator_name: ind_meta?.name || resolved_ind_id,
     max: val_list.length > 0 ? max_v : 1,

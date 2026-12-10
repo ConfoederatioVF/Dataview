@@ -35,7 +35,6 @@ export interface RsnaTerritoryPanelProps {
 export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg0_props) {
   //Convert from parameters
   let props = arg0_props
-  let active_bucket = props.activeBucket
   let active_source = props.activeSource || 'harmonised'
   let anchor_pos = props.anchorPos
   let cascade_index = props.cascadeIndex ?? 0
@@ -156,13 +155,9 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
       }
     }
 
-    rows.sort((arg0_a, arg1_b) => {
-      if (arg0_a.bucketId === active_bucket) return -1
-      if (arg1_b.bucketId === active_bucket) return 1
-      return arg0_a.bucketName.localeCompare(arg1_b.bucketName)
-    })
+    rows.sort((arg0_a, arg1_b) => arg0_a.bucketName.localeCompare(arg1_b.bucketName))
     return rows
-  }, [buckets, bucket_meta, ind_meta, search_query, selected_section, active_bucket])
+  }, [buckets, bucket_meta, ind_meta, search_query, selected_section])
 
   //Guard clauses
   if (!territory_id)

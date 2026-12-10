@@ -25,6 +25,7 @@
     l_exports: "./exports",
     l_public_data: "./public/data",
     l_raster_cache: "${l_data}/raster_cache",
+    l_raster_cubes: "${l_raster_cache}/cubes",
     l_stad: "${l_data}/stadester",
     l_stad_cache: "${l_stad}/cache",
     nwm: "${svea}/histmap/",

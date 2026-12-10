@@ -116,13 +116,11 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
       }
       return false
     })
-    rows.sort((arg0_a, arg1_b) => {
-      if (arg0_a.id === config.bucket) return -1
-      if (arg1_b.id === config.bucket) return 1
-      return String(arg0_a.name || '').localeCompare(String(arg1_b.name || ''))
-    })
+    rows.sort((arg0_a, arg1_b) =>
+      String(arg0_a.name || '').localeCompare(String(arg1_b.name || ''))
+    )
     return rows
-  }, [source_filtered_tables, active_section, search_query, config.bucket])
+  }, [source_filtered_tables, active_section, search_query])
 
   let active_table = useMemo(() => {
     return filtered_tables.find((arg0_t) => arg0_t.id === selected_table_id)
@@ -145,15 +143,11 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
         return true
       return String(arg0_ind.name || '').toLowerCase().includes(q) || String(arg0_ind.unit || '').toLowerCase().includes(q)
     })
-    out.sort((arg0_a, arg1_b) => {
-      if (active_table.id === config.bucket) {
-        if (arg0_a.id === config.indicator) return -1
-        if (arg1_b.id === config.indicator) return 1
-      }
-      return (arg1_b.territory_count || 0) - (arg0_a.territory_count || 0) || String(arg0_a.name || '').localeCompare(String(arg1_b.name || ''))
-    })
+    out.sort((arg0_a, arg1_b) =>
+      (arg1_b.territory_count || 0) - (arg0_a.territory_count || 0) || String(arg0_a.name || '').localeCompare(String(arg1_b.name || ''))
+    )
     return out
-  }, [active_table, search_query, source_filter, config.bucket, config.indicator])
+  }, [active_table, search_query, source_filter])
 
   if (!is_open)
     return null
@@ -174,7 +168,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
         </div>
         <div className="min-w-0">
           <h3 className="text-sm font-bold text-foreground truncate">
-            {t.rsna?.browserTitle || 'Reconstructed System of National Accounts (rSNA)'}
+            {t.rsna?.browserTitle || 'Accounts Explorer'}
           </h3>
           <div className="text-[10px] text-muted-foreground font-mono truncate">
             {filtered_tables.length} {t.rsna?.tablesLabel || 'Tables'} · {arg0_props.currentYear}

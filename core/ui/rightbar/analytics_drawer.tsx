@@ -1,6 +1,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react'
 import { DecodedRaster, ScaleType, StadesterDatasetId } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
+import { clearBreakdownClientCache } from '@framework/raster/breakdown_client.ts'
 import { getAnalyticsPanelRightOffset, UI_LAYOUT } from '@framework/utils/ui_layout'
 import { HistogramChart } from './histogram_chart'
 import { StatsSummary } from './stats_summary'
@@ -34,6 +35,7 @@ export interface AnalyticsDrawerProps {
   isCalculatingStats?: boolean
   isMobile?: boolean
   isOpen: boolean
+  isPlaying?: boolean
   isSettingsDrawerOpen?: boolean
   isolatedCategoryId?: number | null
   logSigma: number
@@ -79,6 +81,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
     isCalculatingStats: is_calculating_stats = false,
     isMobile: is_mobile = false,
     isOpen: is_open,
+    isPlaying: is_playing = false,
     isSettingsDrawerOpen: is_settings_drawer_open = false,
     isolatedCategoryId: isolated_category_id = null,
     logSigma: log_sigma,
@@ -134,10 +137,12 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
   let is_resizing: boolean
   let localisation: ReturnType<typeof useLocalisation>
   let right_offset = getAnalyticsPanelRightOffset(is_settings_drawer_open)
+  let refresh_nonce: number
   let set_active_tab: React.Dispatch<React.SetStateAction<'cities' | 'pyramid' | 'breakdown' | 'categories' | 'rsna' | 'histogram' | 'stats'>>
   let set_drawer_height: React.Dispatch<React.SetStateAction<number>>
   let set_drawer_width: React.Dispatch<React.SetStateAction<number>>
   let set_is_resizing: React.Dispatch<React.SetStateAction<boolean>>
+  let set_refresh_nonce: React.Dispatch<React.SetStateAction<number>>
   let set_stats_progress_pct: React.Dispatch<React.SetStateAction<number>>
   let set_stats_time_remaining: React.Dispatch<React.SetStateAction<number>>
   let set_use_placeholder_breakdown: React.Dispatch<React.SetStateAction<boolean>>
@@ -176,6 +181,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
       return saved ? parseInt(saved, 10) : 380
     })
     ;[is_resizing, set_is_resizing] = useState<boolean>(false)
+    ;[refresh_nonce, set_refresh_nonce] = useState<number>(0)
     ;[use_placeholder_pyramid, set_use_placeholder_pyramid] = useState<boolean>(
       is_dev ? false : (active_layer?.synthetic_by_default !== false)
     )
@@ -432,6 +438,8 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
                 size="sm"
                 className="h-6 w-6 p-0 rounded-none text-muted-foreground hover:text-foreground cursor-pointer"
                 onClick={() => {
+                  clearBreakdownClientCache()
+                  set_refresh_nonce((arg0_v) => arg0_v + 1)
                   if (on_force_refresh)
                     on_force_refresh()
                   window.dispatchEvent(new Event('resize'))
@@ -610,7 +618,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
                 {t.analytics.noRasterDesc ?? 'Select a mapmode or upload a GeoPNG file in the sidebar to inspect statistics & distributions.'}
               </span>
             </div>
-          ) : is_calculating_stats && effective_countries.length > 0 && !country_stats ? (
+          ) : is_calculating_stats && effective_countries.length > 0 && !country_stats && active_tab !== 'pyramid' && active_tab !== 'breakdown' ? (
             <div className="h-full flex flex-col items-center justify-center text-center text-muted-foreground text-[var(--body-font-size)] space-y-2 px-4">
               <div className="flex items-center gap-2 text-amber-400 font-medium font-mono text-xs">
                 <Icon name="sync" className="text-amber-400 text-sm animate-spin" />
@@ -631,14 +639,17 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
                 <>
                   {active_tab === 'pyramid' && (
                     <PopulationPyramidChart
-                      key={`pyramid-${derived_key}`}
+                      key="pyramid"
                       raster={raster}
                       countryStats={effective_country_stats}
                       selectedCountries={effective_countries}
                       selectedCountry={selected_country}
                       currentYear={current_year}
+                      availableKeyframes={active_layer?.available_years}
                       activeVariableSelectors={active_variable_selectors}
                       isMobile={is_mobile}
+                      isPlaying={is_playing}
+                      refreshNonce={refresh_nonce}
                       usePlaceholder={use_placeholder_pyramid}
                       onTogglePlaceholder={set_use_placeholder_pyramid}
                       syntheticByDefault={active_layer?.synthetic_by_default}
@@ -661,13 +672,16 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
 
                   {active_tab === 'breakdown' && (
                     <CategoryBreakdownChart
-                      key={`breakdown-${derived_key}`}
+                      key={`breakdown-${active_layer?.id ?? 'default'}`}
                       raster={raster}
                       countryStats={effective_country_stats}
                       selectedCountries={effective_countries}
                       selectedCountry={selected_country}
                       currentYear={current_year}
+                      availableKeyframes={active_layer?.available_years}
+                      isPlaying={is_playing}
                       layerId={active_layer?.id}
+                      refreshNonce={refresh_nonce}
                       activeVariableSelectors={active_variable_selectors}
                       usePlaceholder={use_placeholder_breakdown}
                       onTogglePlaceholder={set_use_placeholder_breakdown}

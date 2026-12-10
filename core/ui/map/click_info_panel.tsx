@@ -5,7 +5,7 @@ import { pickBestCityDisplayName } from '@framework/stadester/stadester_utils'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { HoveredRsnaInfo } from './use_rsna_layer'
 import { formatRsnaNumber } from './use_rsna_layer'
-import { useLocalisation } from '@localisation'
+import { formatLocalisedString, useLocalisation } from '@localisation'
 
 export interface ClickInfoPanelProps {
   activeLayer?: ParsedDataLayer | null
@@ -428,6 +428,13 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
               </span>
             )}
           </div>
+          {hovered_rsna.isFallback && hovered_rsna.fallbackRegionName && (
+            <div className="text-[10px] text-amber-300/90 truncate mt-0.5 max-w-[260px]">
+              {hovered_rsna.fallbackMethod === 'pop_share'
+                ? formatLocalisedString(t.rsna?.regionalFallbackPopWeighted || 'Regional fallback: £1£ (pop. share)', hovered_rsna.fallbackRegionName)
+                : formatLocalisedString(t.rsna?.regionalFallback || 'Regional fallback: £1£', hovered_rsna.fallbackRegionName)}
+            </div>
+          )}
         </div>
       )}
     </div>

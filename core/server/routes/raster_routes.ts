@@ -1,16 +1,27 @@
 import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
+import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import type { LayerRegistryCache, ParsedDataLayer } from '../layer_parser.ts'
 import {
-  calculateDemographicPyramid,
-  calculateSectorBreakdown,
-  getLayerYearSourceMtime,
+  getDemographicsScalingConfig,
+  prewarmCubeAsync,
+} from '../raster_cube_service.ts'
+import {
+  calculateDemographicPyramidAsync,
+  calculateSectorBreakdownAsync,
+  findClosestYear,
+  getAvailableDemographicYears,
+  getAvailableSectorYears,
+  getLayerYearSourceMtimeAsync,
 } from '../raster_demographics_service.ts'
-import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
+import {
+  hasCachedScanlineSpans,
+  hashGeometry,
+} from '../raster_scanline.ts'
 
 export interface RasterRouteContext {
-  breakdown_cache: Map<string, { mtime: number; payload: any }>
+  breakdown_cache: Map<string, { etag?: string; mtime: number; payload: any; payload_json?: string }>
   query: ParsedUrlQuery
   registry: LayerRegistryCache
   req: IncomingMessage
@@ -105,9 +116,8 @@ export function handleRasterBounding (arg0_context: RasterRouteContext): void {
   return
 }
 
-
 /**
- * Handles streaming static GeoPNG raster file assets.
+ * Handles streaming static GeoPNG raster file assets and optionally prewarms matching .dvcube caches.
  *
  * @param {RasterRouteContext} arg0_context
  *
@@ -224,6 +234,17 @@ export function handleRasterFile (arg0_context: RasterRouteContext): void {
     return
   }
 
+  //Prewarm matching binary cube asynchronously when serving age_sex or professions layers
+  if (getDemographicsScalingConfig().prewarm_on_raster_file) {
+    let yr_num = parseInt(year, 10)
+    if (!Number.isNaN(yr_num)) {
+      if (layer === 'age_sex')
+        void prewarmCubeAsync('demographics', yr_num).catch(() => {})
+      else if (layer.includes('profession'))
+        void prewarmCubeAsync('sectors', yr_num).catch(() => {})
+    }
+  }
+
   try {
     let stats = fs.statSync(file_path)
     let etag = `"${layer}-${year}-${stats.mtimeMs}"`
@@ -252,9 +273,8 @@ export function handleRasterFile (arg0_context: RasterRouteContext): void {
   }
 }
 
-
 /**
- * Handles demographic and sector breakdown queries across points, polygons or countries.
+ * Handles asynchronous demographic and sector breakdown queries with request abort tracking and LRU caching.
  *
  * @param {RasterRouteContext} arg0_context
  *
@@ -265,125 +285,225 @@ export function handleRasterBreakdown (arg0_context: RasterRouteContext): void {
   let context = arg0_context
 
   //Declare local instance variables
+  let abort_controller = new AbortController()
   let breakdown_cache = context.breakdown_cache
   let query = context.query
   let req = context.req
   let res = context.res
 
   //Function body
-  let process_breakdown = function (arg0_params: {
+  req.on('aborted', () => {
+    abort_controller.abort()
+  })
+  res.on('close', () => {
+    if (!res.writableFinished)
+      abort_controller.abort()
+  })
+
+  let process_breakdown = async function (arg0_params: {
     countries?: string | string[]
     country?: string
-    geometries?: { geometry: any; name: string }[]
+    forceRefresh?: boolean
+    geomHash?: string
+    geomHashes?: string[]
+    geometries?: Array<{ geometry: any; name: string }>
     geometry?: any
     layer?: string
     x?: number
     y?: number
     year?: number
-  }) {
+  }): Promise<void> {
     //Convert from parameters
     let params = arg0_params
 
+    //Guard clauses
+    if (abort_controller.signal.aborted || res.writableEnded)
+      return
+
     //Declare local instance variables
-    let countries_str = Array.isArray(params.countries)
-      ? params.countries.join(',')
-      : (params.countries || '').trim()
+    let countries_raw = Array.isArray(params.countries)
+      ? params.countries.map((arg0_c) => String(arg0_c).trim()).filter(Boolean)
+      : String(params.countries || '').split(',').map((arg0_c) => arg0_c.trim()).filter(Boolean)
+    let countries_str = [...countries_raw].sort().join(',')
     let country = (params.country || '').trim()
+    let force_refresh = Boolean(params.forceRefresh || query.forceRefresh === '1')
     let geometries = params.geometries
     let geometry = params.geometry
+    let is_demo = (params.layer || 'age_sex') === 'age_sex'
+    let is_prof = (params.layer || 'age_sex').includes('profession')
     let layer = params.layer || 'age_sex'
+    let opt_info = getOptimisationConfig()
+    let param_geom_hash = (params.geomHash || '').trim()
+    let param_geom_hashes = params.geomHashes
     let raw_x = params.x
     let raw_y = params.y
-    let year = params.year === 0 ? 1 : (params.year || 1950)
+    let raw_year = params.year === 0 ? 1 : (params.year || 1950)
+    let scaling = getDemographicsScalingConfig()
 
-    //Function body
-    let current_source_mtime = getLayerYearSourceMtime(layer, year)
-    let opt_info = getOptimisationConfig()
-    let effective_mtime = Math.max(current_source_mtime, opt_info.mtimeMs)
-    let geom_key = geometry ? (geometry.coordinates?.[0]?.[0]?.[0] ?? 'custom') : 'none'
-    let cache_key = `${layer}:${year}:${country}:${countries_str}:${geom_key}:${raw_x ?? 'all'}:${raw_y ?? 'all'}`
-    let cached = breakdown_cache.get(cache_key)
-    if (cached) {
-      if (effective_mtime > 0 && effective_mtime > cached.mtime) {
-        breakdown_cache.delete(cache_key)
-      } else {
-        res.statusCode = 200
+    if (!is_demo && !is_prof) {
+      res.statusCode = 404
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: `Breakdown not supported for layer: ${layer}` }))
+      return
+    }
+
+    //Resolve keyframe year before cache lookup so interpolated timeline years share one entry
+    let keyframe_year = is_demo
+      ? findClosestYear(raw_year, getAvailableDemographicYears())
+      : findClosestYear(raw_year, getAvailableSectorYears())
+
+    let per_entity_hashes: string[] | undefined = param_geom_hashes
+    let geom_key = 'none'
+    if (geometries && geometries.length > 0) {
+      per_entity_hashes = new Array(geometries.length)
+      let key_parts: string[] = []
+      for (let i = 0; i < geometries.length; i++) {
+        let gh = param_geom_hashes?.[i] || hashGeometry(geometries[i].geometry)
+        per_entity_hashes[i] = gh
+        key_parts.push(`${geometries[i].name || ''}:${gh}`)
+      }
+      key_parts.sort()
+      geom_key = key_parts.join('|')
+    } else if (param_geom_hashes && param_geom_hashes.length > 0) {
+      let key_parts: string[] = []
+      for (let i = 0; i < param_geom_hashes.length; i++) {
+        let gh = param_geom_hashes[i]
+        if (!hasCachedScanlineSpans(gh, opt_info.width, opt_info.height)) {
+          res.statusCode = 412
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ code: 'UNKNOWN_GEOM_HASH', error: 'Unknown geomHash' }))
+          return
+        }
+        key_parts.push(`${countries_raw[i] || ''}:${gh}`)
+      }
+      key_parts.sort()
+      geom_key = key_parts.join('|')
+    } else if (geometry) {
+      geom_key = param_geom_hash || hashGeometry(geometry)
+    } else if (param_geom_hash) {
+      if (!hasCachedScanlineSpans(param_geom_hash, opt_info.width, opt_info.height)) {
+        res.statusCode = 412
         res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify(cached.payload))
+        res.end(JSON.stringify({ code: 'UNKNOWN_GEOM_HASH', error: 'Unknown geomHash' }))
         return
       }
+      geom_key = param_geom_hash
     }
+    let cache_key = `${layer}:${keyframe_year}:${country}:${countries_str}:${geom_key}:${raw_x ?? 'all'}:${raw_y ?? 'all'}:${opt_info.rasterConfigSig}`
 
-    if (layer === 'age_sex') {
-      let demo_res = calculateDemographicPyramid({ country: country || 'Global', geometry, year })
-      let result = {
-        country: demo_res.country,
-        dependencyRatio: demo_res.dependencyRatio,
-        female: demo_res.female,
-        lastModified: demo_res.lastModified,
-        layer,
-        male: demo_res.male,
-        oldAgeDependencyRatio: demo_res.oldAgeDependencyRatio !== undefined ? demo_res.oldAgeDependencyRatio : demo_res.dependencyRatio,
-        sexRatio: demo_res.sexRatio,
-        totalFemale: demo_res.totalFemale,
-        totalMale: demo_res.totalMale,
-        x: raw_x,
-        y: raw_y,
-        year,
+    try {
+      let current_source_mtime = await getLayerYearSourceMtimeAsync(layer, keyframe_year, force_refresh)
+      if (abort_controller.signal.aborted || res.writableEnded)
+        return
+
+      if (!force_refresh && breakdown_cache.has(cache_key)) {
+        let cached = breakdown_cache.get(cache_key)!
+        if (current_source_mtime > 0 && current_source_mtime > cached.mtime) {
+          breakdown_cache.delete(cache_key)
+        } else {
+          //Touch LRU
+          breakdown_cache.delete(cache_key)
+          breakdown_cache.set(cache_key, cached)
+
+          let etag = cached.etag || `"${cache_key}-${cached.mtime}"`
+          if (req.headers['if-none-match'] === etag) {
+            res.statusCode = 304
+            res.end()
+            return
+          }
+
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.setHeader('ETag', etag)
+          res.setHeader('Cache-Control', 'private, max-age=60')
+          res.end(cached.payload_json || JSON.stringify(cached.payload))
+          return
+        }
       }
-      if (breakdown_cache.size >= 100) {
+
+      let result: any
+      if (is_demo) {
+        let demo_res = await calculateDemographicPyramidAsync({
+          country: country || 'Global',
+          force_refresh,
+          geom_hash: (geometry || param_geom_hash) ? geom_key : undefined,
+          geometry,
+          signal: abort_controller.signal,
+          year: keyframe_year,
+        })
+        if (abort_controller.signal.aborted || res.writableEnded)
+          return
+
+        result = {
+          country: demo_res.country,
+          dependencyRatio: demo_res.dependencyRatio,
+          female: demo_res.female,
+          lastModified: demo_res.lastModified,
+          layer,
+          male: demo_res.male,
+          oldAgeDependencyRatio: demo_res.oldAgeDependencyRatio !== undefined ? demo_res.oldAgeDependencyRatio : demo_res.dependencyRatio,
+          sexRatio: demo_res.sexRatio,
+          totalFemale: demo_res.totalFemale,
+          totalMale: demo_res.totalMale,
+          x: raw_x,
+          y: raw_y,
+          year: keyframe_year,
+        }
+      } else {
+        let target_countries: string[] = []
+        if (countries_raw.length > 0) {
+          target_countries = countries_raw.filter((arg0_c) => arg0_c && arg0_c.toLowerCase() !== 'global')
+        } else if (country && country.toLowerCase() !== 'global') {
+          target_countries = [country]
+        }
+
+        let sector_res = await calculateSectorBreakdownAsync({
+          countries: target_countries,
+          force_refresh,
+          geom_hashes: per_entity_hashes,
+          geometries,
+          signal: abort_controller.signal,
+          year: keyframe_year,
+        })
+        if (abort_controller.signal.aborted || res.writableEnded)
+          return
+
+        result = {
+          by_country: sector_res.byCountry,
+          global: sector_res.global,
+          lastModified: sector_res.lastModified,
+          layer,
+          sectors: sector_res.global,
+          x: raw_x,
+          y: raw_y,
+          year: keyframe_year,
+        }
+      }
+
+      while (breakdown_cache.size >= scaling.max_response_cache_entries) {
         let oldest_bk = breakdown_cache.keys().next().value
         if (oldest_bk !== undefined)
           breakdown_cache.delete(oldest_bk)
+        else
+          break
       }
-      breakdown_cache.set(cache_key, { mtime: effective_mtime, payload: result })
+      let etag = `"${cache_key}-${current_source_mtime}"`
+      let payload_json = JSON.stringify(result)
+      breakdown_cache.set(cache_key, { etag, mtime: current_source_mtime, payload: result, payload_json })
+
       res.statusCode = 200
       res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify(result))
-      return
-    }
-
-    if (layer.includes('profession')) {
-      let target_countries: string[] = []
-
-      if (countries_str) {
-        target_countries = countries_str
-          .split(',')
-          .map((arg0_c) => arg0_c.trim())
-          .filter((arg0_c) => arg0_c && arg0_c.toLowerCase() !== 'global')
-      } else if (country && country.toLowerCase() !== 'global') {
-        target_countries = [country]
-      }
-
-      let sector_res = calculateSectorBreakdown({ countries: target_countries, geometries, year })
-      let result = {
-        by_country: sector_res.byCountry,
-        global: sector_res.global,
-        lastModified: sector_res.lastModified,
-        layer,
-        sectors: sector_res.global,
-        x: raw_x,
-        y: raw_y,
-        year,
-      }
-      if (breakdown_cache.size >= 100) {
-        let oldest_bk = breakdown_cache.keys().next().value
-        if (oldest_bk !== undefined)
-          breakdown_cache.delete(oldest_bk)
-      }
-      breakdown_cache.set(cache_key, { mtime: effective_mtime, payload: result })
-      res.statusCode = 200
+      res.setHeader('ETag', etag)
+      res.setHeader('Cache-Control', 'private, max-age=60')
+      res.end(payload_json)
+    } catch (arg0_err: any) {
+      if (abort_controller.signal.aborted || res.writableEnded || arg0_err?.message === 'AbortError')
+        return
+      console.error('[ApiMiddleware] Breakdown calculation failed:', arg0_err)
+      res.statusCode = 500
       res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify(result))
-      return
+      res.end(JSON.stringify({ error: 'Internal server error calculating breakdown' }))
     }
-
-    res.statusCode = 404
-    res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify({ error: `Breakdown not supported for layer: ${layer}` }))
-
-    //Return statement
-    return
   }
 
   if (req.method === 'POST') {
@@ -400,12 +520,18 @@ export function handleRasterBreakdown (arg0_context: RasterRouteContext): void {
       } catch (arg0_err) {
         console.error('[ApiMiddleware] Failed to parse JSON body for breakdown:', arg0_err)
       }
-      process_breakdown(body_data)
+      void process_breakdown(body_data)
     })
   } else {
-    process_breakdown({
+    let raw_ghs = typeof query.geomHashes === 'string' && query.geomHashes.length > 0
+      ? query.geomHashes.split(',').map((arg0_h) => arg0_h.trim()).filter(Boolean)
+      : undefined
+    void process_breakdown({
       countries: (query.countries as string) || '',
       country: (query.country as string) || '',
+      forceRefresh: query.forceRefresh === '1',
+      geomHash: (query.geomHash as string) || '',
+      geomHashes: raw_ghs,
       layer: (query.layer as string) || 'age_sex',
       x: query.x !== undefined ? parseInt(query.x as string, 10) : undefined,
       y: query.y !== undefined ? parseInt(query.y as string, 10) : undefined,

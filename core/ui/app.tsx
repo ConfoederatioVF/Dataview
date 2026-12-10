@@ -926,6 +926,7 @@ export let App: React.FC = function () {
           citiesMode={stadester_config.enabled}
           currentYear={timeline_year}
           inspectData={inspect_data}
+          isPlaying={is_playing}
           onSelectCity={(arg0_key) => {
             set_selected_city_key(arg0_key)
           }}

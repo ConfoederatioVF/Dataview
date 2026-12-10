@@ -727,6 +727,8 @@ export interface LocalisationConfig {
     pageOf?: string
     prevPage?: string
     rawSource: string
+    regionalFallback?: string
+    regionalFallbackPopWeighted?: string
     relatedPolities?: string
     searchCatalogPlaceholder?: string
     searchIndicator: string

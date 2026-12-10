@@ -2,6 +2,11 @@ import React, { useMemo, useState, useRef, useEffect } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { DecodedRaster } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats, getFeatureEntityName } from '@framework/geopng/polygon_binning.ts'
+import {
+  fetchDemographicPyramidAsync,
+  getCachedDemographicPyramid,
+  snapToClosestKeyframe,
+} from '@framework/raster/breakdown_client.ts'
 import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { formatLegendValue } from '@ui/topbar/color_bar_legend'
@@ -11,11 +16,14 @@ import { useLocalisation } from '@localisation'
 
 export interface PopulationPyramidChartProps {
   activeVariableSelectors?: Record<string, string | string[]>
+  availableKeyframes?: number[]
   countryStats?: CountryStats | null
   currentYear?: number
   isMobile?: boolean
+  isPlaying?: boolean
   onTogglePlaceholder?: (arg0_val: boolean) => void
   raster: DecodedRaster | null
+  refreshNonce?: number
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
   syntheticByDefault?: boolean
@@ -62,11 +70,14 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
   let props = arg0_props
   let {
     activeVariableSelectors: active_variable_selectors = {},
+    availableKeyframes: available_keyframes,
     countryStats: country_stats,
     currentYear: current_year = 1950,
     isMobile: is_mobile_prop = false,
+    isPlaying: is_playing = false,
     onTogglePlaceholder: on_toggle_placeholder,
     raster,
+    refreshNonce: refresh_nonce = 0,
     selectedCountries: selected_countries = [],
     selectedCountry: selected_country = null,
     syntheticByDefault: synthetic_by_default = true,
@@ -91,13 +102,15 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
   let is_narrow: boolean
   let is_refining: boolean
   let is_use_placeholder: boolean
+  let last_refresh_nonce_ref = useRef<number>(refresh_nonce)
+  let last_snapped_year_ref = useRef<number | null>(null)
   let localisation: ReturnType<typeof useLocalisation>
   let male_values: number[]
   let old_age_dependency_ratio: number
   let option: any
   let pyramid_data: { female: Record<string, number>; male: Record<string, number> } | null
   let raw_old_age_dependency_ratio: number
-  let refine_duration_estimate_ref = useRef<number>(3.5)
+  let refine_duration_estimate_ref = useRef<number>(1.2)
   let refine_start_time_ref = useRef<number>(0)
   let refining_pct: number
   let refining_time_remaining: number
@@ -112,15 +125,19 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
   let set_refining_pct: React.Dispatch<React.SetStateAction<number>>
   let set_refining_time_remaining: React.Dispatch<React.SetStateAction<number>>
   let set_sex_ratio: React.Dispatch<React.SetStateAction<number>>
+  let set_show_refining_overlay: React.Dispatch<React.SetStateAction<boolean>>
   let set_total_female: React.Dispatch<React.SetStateAction<number>>
   let set_total_male: React.Dispatch<React.SetStateAction<number>>
   let sex_ratio: number
+  let show_refining_overlay: boolean
+  let snapped_year: number
   let t: ReturnType<typeof useLocalisation>['t']
   let total_female: number
   let total_male: number
 
   //Function body
   display_year = UfDate.fromFractionalYear(current_year).year
+  snapped_year = snapToClosestKeyframe(display_year, available_keyframes)
   formatted_year = UfDate.formatYear(display_year)
   localisation = useLocalisation()
   format = localisation.format
@@ -149,6 +166,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
     ;[pyramid_data, set_pyramid_data] = useState<{ female: Record<string, number>; male: Record<string, number> } | null>(null)
     ;[is_loading, set_is_loading] = useState<boolean>(false)
     ;[is_refining, set_is_refining] = useState<boolean>(false)
+    ;[show_refining_overlay, set_show_refining_overlay] = useState<boolean>(false)
     ;[refining_pct, set_refining_pct] = useState<number>(0)
     ;[refining_time_remaining, set_refining_time_remaining] = useState<number>(3.5)
     ;[total_male, set_total_male] = useState<number>(0)
@@ -177,123 +195,169 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
     }
   }, [countries_key])
 
-  //Fetch individual country or global pyramid breakdown with instantaneous synthetic responsiveness
+  //Fetch individual country or global pyramid breakdown with client LRU cache, keyframe snapping & abort control
   useEffect(() => {
+    let abort_controller = new AbortController()
     let cancelled = false
-    let current_yr = display_year
+    let current_yr = snapped_year
+    let debounce_timer: NodeJS.Timeout | null = null
     let interval: NodeJS.Timeout | null = null
+    let is_force_refresh = refresh_nonce !== last_refresh_nonce_ref.current
+    let overlay_timer: NodeJS.Timeout | null = null
+    let target_country = active_country_name || 'Global'
 
-    //1. Instantaneous responsiveness: initialize immediately with synthetic demographic model
-    let synthetic = computeSyntheticDemographicPyramid(active_country_name || 'Global', current_yr)
-    set_pyramid_data({ female: synthetic.female, male: synthetic.male })
-    set_total_male(synthetic.totalMale)
-    set_total_female(synthetic.totalFemale)
-    set_sex_ratio(synthetic.sexRatio)
-    set_raw_old_age_dependency_ratio(
-      synthetic.oldAgeDependencyRatio !== undefined
-        ? synthetic.oldAgeDependencyRatio
-        : synthetic.dependencyRatio
-    )
+    last_refresh_nonce_ref.current = refresh_nonce
 
-    //If placeholder is enabled, do not query the backend API
+    let apply_payload = function (arg0_payload: {
+      dependencyRatio?: number
+      female: Record<string, number>
+      male: Record<string, number>
+      oldAgeDependencyRatio?: number
+      sexRatio?: number
+      totalFemale?: number
+      totalMale?: number
+    }) {
+      set_pyramid_data({ female: arg0_payload.female, male: arg0_payload.male })
+      if (arg0_payload.totalMale !== undefined)
+        set_total_male(arg0_payload.totalMale)
+      if (arg0_payload.totalFemale !== undefined)
+        set_total_female(arg0_payload.totalFemale)
+      if (arg0_payload.sexRatio !== undefined)
+        set_sex_ratio(arg0_payload.sexRatio)
+      if (arg0_payload.oldAgeDependencyRatio !== undefined) {
+        set_raw_old_age_dependency_ratio(arg0_payload.oldAgeDependencyRatio)
+      } else if (arg0_payload.dependencyRatio !== undefined) {
+        set_raw_old_age_dependency_ratio(arg0_payload.dependencyRatio)
+      }
+    }
+
+    //If placeholder is enabled, compute synthetic demographic model and do not query backend
     if (effective_use_placeholder) {
+      let synthetic = computeSyntheticDemographicPyramid(target_country, display_year)
+      apply_payload(synthetic)
       set_is_loading(false)
       set_is_refining(false)
+      set_show_refining_overlay(false)
+      last_snapped_year_ref.current = current_yr
       return () => {
         cancelled = true
       }
     }
 
-    //2. Indicate that authentic calculations are being refined
-    set_is_loading(true)
-    set_is_refining(true)
-    refine_start_time_ref.current = performance.now()
-    set_refining_pct(15)
-    set_refining_time_remaining(Math.max(0.3, Math.round(refine_duration_estimate_ref.current*10)/10))
-
-    interval = setInterval(() => {
-      let elapsed_sec = (performance.now() - refine_start_time_ref.current)/1000
-      let est_total = Math.max(1.0, refine_duration_estimate_ref.current)
-      let pct = Math.min(96, Math.round((1 - Math.exp(-elapsed_sec/(est_total*0.65)))*100))
-      let rem = Math.max(0.1, Math.round((est_total - elapsed_sec)*10)/10)
-
-      set_refining_pct(Math.max(15, pct))
-      set_refining_time_remaining(rem)
-    }, 80)
-
     let active_feat = effective_countries.find(
       (arg0_c) => getFeatureEntityName(arg0_c) === active_country_name
     ) || (effective_countries.length > 0 ? effective_countries[effective_countries.length - 1] : null)
 
-    let fetch_promise: Promise<Response>
-    if (active_feat && active_feat.geometry) {
-      fetch_promise = fetch('/api/raster/breakdown', {
-        body: JSON.stringify({
-          country: active_country_name,
-          geometry: active_feat.geometry,
-          layer: 'age_sex',
-          year: current_yr,
-        }),
-        headers: { 'Content-Type': 'application/json' },
-        method: 'POST',
-      })
-    } else {
-      let url = `/api/raster/breakdown?layer=age_sex&year=${current_yr}`
-      if (active_country_name)
-        url += `&country=${encodeURIComponent(active_country_name)}`
-      fetch_promise = fetch(url)
+    //1. Instant client-LRU cache hit check (0 ms, zero spinner, zero network)
+    if (!is_force_refresh) {
+      let cached_hit = getCachedDemographicPyramid(current_yr, available_keyframes, target_country, active_feat?.geometry)
+      if (cached_hit && cached_hit.male && cached_hit.female) {
+        apply_payload(cached_hit)
+        set_is_loading(false)
+        set_is_refining(false)
+        set_show_refining_overlay(false)
+        last_snapped_year_ref.current = current_yr
+        return () => {
+          cancelled = true
+        }
+      }
     }
 
-    fetch_promise
-      .then((arg0_res) => {
-        if (arg0_res.ok)
-          return arg0_res.json()
-        return null
-      })
-      .then((arg0_json) => {
-        if (cancelled)
-          return
-        if (interval)
-          clearInterval(interval)
+    //2. Seed with synthetic only on very first load when no pyramid is rendered yet; keep previous authentic data otherwise
+    if (!pyramid_data) {
+      let synthetic = computeSyntheticDemographicPyramid(target_country, display_year)
+      apply_payload(synthetic)
+    }
 
-        let actual_sec = (performance.now() - refine_start_time_ref.current)/1000
-        if (actual_sec > 0.3)
-          refine_duration_estimate_ref.current = Math.min(10.0, Math.max(0.8, refine_duration_estimate_ref.current*0.6 + actual_sec*0.4))
+    let year_changed = last_snapped_year_ref.current !== null && last_snapped_year_ref.current !== current_yr
+    last_snapped_year_ref.current = current_yr
+    let debounce_ms = is_playing ? 250 : (year_changed ? 100 : 0)
 
-        if (arg0_json && arg0_json.male && arg0_json.female) {
-          set_pyramid_data({ female: arg0_json.female, male: arg0_json.male })
-          if (arg0_json.totalMale !== undefined)
-            set_total_male(arg0_json.totalMale)
-          if (arg0_json.totalFemale !== undefined)
-            set_total_female(arg0_json.totalFemale)
-          if (arg0_json.sexRatio !== undefined)
-            set_sex_ratio(arg0_json.sexRatio)
-          if (arg0_json.oldAgeDependencyRatio !== undefined) {
-            set_raw_old_age_dependency_ratio(arg0_json.oldAgeDependencyRatio)
-          } else if (arg0_json.dependencyRatio !== undefined) {
-            set_raw_old_age_dependency_ratio(arg0_json.dependencyRatio)
-          }
-        }
-        set_refining_pct(100)
-        set_refining_time_remaining(0)
-        set_is_refining(false)
-        set_is_loading(false)
+    let execute_fetch = function () {
+      if (cancelled)
+        return
+
+      set_is_loading(true)
+      set_is_refining(true)
+      refine_start_time_ref.current = performance.now()
+      set_refining_pct(15)
+      set_refining_time_remaining(Math.max(0.2, Math.round(refine_duration_estimate_ref.current*10)/10))
+
+      //Delay showing the overlay by 180 ms so sub-180 ms responses render cleanly without spinner flicker
+      overlay_timer = setTimeout(() => {
+        if (!cancelled)
+          set_show_refining_overlay(true)
+      }, 180)
+
+      interval = setInterval(() => {
+        let elapsed_sec = (performance.now() - refine_start_time_ref.current)/1000
+        let est_total = Math.max(0.5, refine_duration_estimate_ref.current)
+        let pct = Math.min(96, Math.round((1 - Math.exp(-elapsed_sec/(est_total*0.65)))*100))
+        let rem = Math.max(0.1, Math.round((est_total - elapsed_sec)*10)/10)
+
+        set_refining_pct(Math.max(15, pct))
+        set_refining_time_remaining(rem)
+      }, 80)
+
+      fetchDemographicPyramidAsync({
+        availableKeyframes: available_keyframes,
+        country: target_country,
+        forceRefresh: is_force_refresh,
+        geometry: active_feat?.geometry,
+        geometryKey: target_country.toLowerCase(),
+        signal: abort_controller.signal,
+        year: current_yr,
       })
-      .catch(() => {
-        if (!cancelled) {
+        .then((arg0_json) => {
+          if (cancelled)
+            return
           if (interval)
             clearInterval(interval)
+          if (overlay_timer)
+            clearTimeout(overlay_timer)
+
+          let actual_sec = (performance.now() - refine_start_time_ref.current)/1000
+          if (actual_sec > 0.15)
+            refine_duration_estimate_ref.current = Math.min(10.0, Math.max(0.3, refine_duration_estimate_ref.current*0.6 + actual_sec*0.4))
+
+          if (arg0_json && arg0_json.male && arg0_json.female)
+            apply_payload(arg0_json)
+
+          set_refining_pct(100)
+          set_refining_time_remaining(0)
           set_is_refining(false)
+          set_show_refining_overlay(false)
           set_is_loading(false)
-        }
-      })
+        })
+        .catch(() => {
+          if (!cancelled) {
+            if (interval)
+              clearInterval(interval)
+            if (overlay_timer)
+              clearTimeout(overlay_timer)
+            set_is_refining(false)
+            set_show_refining_overlay(false)
+            set_is_loading(false)
+          }
+        })
+    }
+
+    if (debounce_ms > 0)
+      debounce_timer = setTimeout(execute_fetch, debounce_ms)
+    else
+      execute_fetch()
 
     return () => {
       cancelled = true
+      abort_controller.abort()
+      if (debounce_timer)
+        clearTimeout(debounce_timer)
+      if (overlay_timer)
+        clearTimeout(overlay_timer)
       if (interval)
         clearInterval(interval)
     }
-  }, [active_country_name, countries_key, display_year, effective_use_placeholder])
+  }, [active_country_name, countries_key, snapped_year, effective_use_placeholder, is_playing, refresh_nonce])
 
   //Resize observer for responsive panel updates
   useEffect(() => {
@@ -763,13 +827,13 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
         />
 
         {/* Faint centered refining calculation indicator overlay */}
-        {is_refining && (
+        {is_refining && show_refining_overlay && (
           <div className="absolute inset-0 z-10 flex items-center justify-center pointer-events-none select-none">
             <div className="flex flex-col items-center gap-1.5 px-3 py-1.5 bg-background/55 backdrop-blur-[2px] border border-border/40 text-foreground/80 text-xs font-mono shadow-sm">
               <div className="flex items-center gap-2">
                 <Icon name="sync" className="text-amber-400 text-xs animate-spin" />
                 <span className="font-semibold text-amber-400/90">
-                  Refining Calculations: {refining_pct}% (~{refining_time_remaining.toFixed(1)}s)
+                  {format(t.analytics.refiningCalculations, refining_pct, refining_time_remaining.toFixed(1).replace('.', ','))}
                 </span>
               </div>
               <div className="w-32 h-1 bg-muted/60 border border-border/60 overflow-hidden">

@@ -2,6 +2,18 @@ import fs from 'fs'
 import path from 'path'
 import JSON5 from 'json5'
 
+export interface DemographicsScalingConfig {
+  background_recompile?: boolean
+  compile_concurrency?: number
+  io_concurrency?: number
+  max_demo_cubes_in_ram?: number
+  max_response_cache_entries?: number
+  max_sector_cubes_in_ram?: number
+  max_span_cache_entries?: number
+  prewarm_on_raster_file?: boolean
+  source_mtime_ttl_ms?: number
+}
+
 export interface ResourceLimitsConfig {
   compiler_below_normal_priority?: boolean
   compiler_max_heap_mb?: number
@@ -31,6 +43,7 @@ export interface StadesterScalingConfig {
 }
 
 export interface OptimisationConfig {
+  demographics_scaling?: DemographicsScalingConfig
   downsampling_method?: 'average' | 'sum'
   downsampling_resolution?: [number, number]
   enabled?: boolean
@@ -41,8 +54,22 @@ export interface OptimisationConfig {
 export interface OptimisationInfo {
   config: OptimisationConfig
   height: number
+  method: 'average' | 'sum'
   mtimeMs: number
+  rasterConfigSig: string
   width: number
+}
+
+export let DEFAULT_DEMOGRAPHICS_SCALING_CONFIG: Required<DemographicsScalingConfig> = {
+  background_recompile: false,
+  compile_concurrency: 12,
+  io_concurrency: 3,
+  max_demo_cubes_in_ram: 12,
+  max_response_cache_entries: 500,
+  max_sector_cubes_in_ram: 32,
+  max_span_cache_entries: 500,
+  prewarm_on_raster_file: true,
+  source_mtime_ttl_ms: 30000,
 }
 
 export let DEFAULT_RESOURCE_LIMITS_CONFIG: Required<ResourceLimitsConfig> = {
@@ -74,6 +101,7 @@ export let DEFAULT_STADESTER_SCALING_CONFIG: Required<StadesterScalingConfig> = 
 }
 
 export let DEFAULT_OPTIMISATION_CONFIG: OptimisationConfig = {
+  demographics_scaling: DEFAULT_DEMOGRAPHICS_SCALING_CONFIG,
   downsampling_method: 'sum',
   downsampling_resolution: [1920, 1080],
   enabled: true,
@@ -81,8 +109,21 @@ export let DEFAULT_OPTIMISATION_CONFIG: OptimisationConfig = {
   stadester_scaling: DEFAULT_STADESTER_SCALING_CONFIG,
 }
 
+let cached_last_check_ms = 0
 let cached_mtime = 0
 let cached_opt_info: OptimisationInfo | null = null
+
+/**
+ * Clears cached optimisation configuration so the next read re-parses from disk immediately.
+ *
+ * @returns {void}
+ */
+export function clearOptimisationConfigCache (): void {
+  //Function body
+  cached_last_check_ms = 0
+  cached_mtime = 0
+  cached_opt_info = null
+}
 
 /**
  * Returns current downsampling and optimisation configuration, tracking file modification timestamp.
@@ -96,8 +137,15 @@ export function getOptimisationConfig (): OptimisationInfo {
   let current_mtime = 0
   let dst_h = 1080
   let dst_w = 1920
+  let method: 'average' | 'sum' = 'sum'
+  let now_ms = Date.now()
+
+  //Guard clauses
+  if (cached_opt_info && (now_ms - cached_last_check_ms) < 1000)
+    return cached_opt_info
 
   //Function body
+  cached_last_check_ms = now_ms
   try {
     if (typeof fs !== 'undefined' && fs.existsSync && fs.existsSync(config_path)) {
       let st = fs.statSync(config_path)
@@ -118,11 +166,15 @@ export function getOptimisationConfig (): OptimisationInfo {
     dst_w = config.downsampling_resolution[0]
     dst_h = config.downsampling_resolution[1]
   }
+  if (config.downsampling_method === 'average' || config.downsampling_method === 'sum')
+    method = config.downsampling_method
 
   cached_opt_info = {
     config,
     height: dst_h,
+    method,
     mtimeMs: current_mtime,
+    rasterConfigSig: `${dst_w}x${dst_h}:${method}`,
     width: dst_w,
   }
 

@@ -4,12 +4,14 @@ import tailwindcss from '@tailwindcss/vite'
 import fs from 'fs'
 import path from 'path'
 import JSON5 from 'json5'
+import { clearOptimisationConfigCache } from './common/optimisation/optimisation.ts'
 import { createApiMiddleware } from './core/server/api_middleware.ts'
 import { clearAtlasConfigCache } from './core/server/atlas_config_loader.ts'
 import { AtlasBordersService } from './core/server/AtlasBordersService.ts'
 import { FilepathDefines } from './core/server/filepath_defines.ts'
 import { loadAndParseLayers } from './core/server/layer_parser.ts'
-import { refreshRasterBmpPaths } from './core/server/raster_bmp_cache.ts'
+import { refreshRasterCubePaths } from './core/server/raster_cube_service.ts'
+import { clearDemographicsServiceCaches } from './core/server/raster_demographics_service.ts'
 import { clearCompressedBordersCache } from './core/server/routes/atlas_routes.ts'
 import { clearCompressedCitiesCache } from './core/server/routes/stadester_routes.ts'
 import { clearStadesterConfigCache } from './core/server/stadester_config_loader.ts'
@@ -396,7 +398,8 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
           clearCityMetadataCache()
           clearCompressedCitiesCache()
         }
-        refreshRasterBmpPaths(config_dir)
+        refreshRasterCubePaths(config_dir)
+        clearDemographicsServiceCaches()
 
         let registry = loadAndParseLayers(config_dir)
 
@@ -443,6 +446,11 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
         let base_name = path.basename(file, path.extname(file))
         let raw_content = fs.readFileSync(file, 'utf-8')
         let parsed_data = JSON5.parse(raw_content)
+
+        if (normalized_file.endsWith('/optimisation.json5')) {
+          clearOptimisationConfigCache()
+          clearDemographicsServiceCaches()
+        }
 
         broadcastHotMessage(server, 'dataview:config-update', {
           category: base_name,

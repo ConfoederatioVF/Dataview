@@ -8,6 +8,27 @@
   downsampling_method: "sum",
   // Whether downsampling optimization is enabled
   enabled: true,
+  // Sparse binary cube scaling, concurrency, and caching configuration for demographic pyramids & sectoral breakdowns
+  demographics_scaling: {
+    // Wait for fresh compilation when source PNGs change (false = strict freshness; true = serve existing cube while revalidating)
+    background_recompile: false,
+    // Number of worker_threads used for native-zlib PNG decoding and cube compilation
+    compile_concurrency: 12,
+    // Max concurrent disk reads during pipelined operations to avoid HDD head thrashing
+    io_concurrency: 3,
+    // Maximum number of decoded demographic cubes (36 cohorts) retained in server RAM LRU (~196 MB at 1080x540)
+    max_demo_cubes_in_ram: 12,
+    // Maximum number of cached breakdown HTTP payloads in server response LRU
+    max_response_cache_entries: 500,
+    // Maximum number of decoded sector cubes (5 professions) retained in server RAM LRU (~70 MB at 1080x540)
+    max_sector_cubes_in_ram: 32,
+    // Maximum number of precomputed polygon scanline span arrays retained in RAM LRU
+    max_span_cache_entries: 500,
+    // Asynchronously prewarm already-compiled .dvcube files into RAM when /api/raster/file serves age_sex or professions
+    prewarm_on_raster_file: true,
+    // TTL (ms) for caching source GeoPNG mtime probes on breakdown hits
+    source_mtime_ttl_ms: 30000
+  },
   // Strict RAM & CPU resource caps to prevent builds, compilers, and dev servers from saturating host frames
   resource_limits: {
     // Run heavy compiler processes at BelowNormal OS scheduling priority

@@ -8,6 +8,7 @@ import { spawnSync } from 'child_process'
 import { decode as decodePng } from 'fast-png'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
 import { FilepathDefines } from './filepath_defines.ts'
+import { refreshRasterCubePaths } from './raster_cube_service.ts'
 import type { ScanlineSpan } from './raster_scanline.ts'
 
 export let AGE_COHORTS = [
@@ -352,6 +353,7 @@ export function refreshRasterBmpPaths (arg0_config_dir?: string): void {
   NATIVE_READER_BIN = defines.filepaths.native_raster_reader
   NATURAL_EARTH_PATH = defines.filepaths.natural_earth
   PROFESSIONS_DIR = defines.root_folders.prof_tot
+  refreshRasterCubePaths(config_dir)
 }
 
 /**

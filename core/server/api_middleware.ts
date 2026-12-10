@@ -2,7 +2,7 @@ import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import JSON5 from 'json5'
 import path from 'path'
-import url from 'url'
+import type { ParsedUrlQuery } from 'querystring'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
 import { handleAtlasRoute } from './routes/atlas_routes.ts'
@@ -74,7 +74,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   let options = arg0_options
 
   //Declare local instance variables
-  let breakdown_cache = new Map<string, { mtime: number; payload: any }>()
+  let breakdown_cache = new Map<string, { etag?: string; mtime: number; payload: any; payload_json?: string }>()
   let cached_layers_json = ''
   let cached_layers_sig = ''
   let cached_permissions_json = JSON.stringify({ default_role: 'default', roles: {} })
@@ -181,9 +181,18 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       return
     }
 
-    let parsed_url = url.parse(raw_url, true)
-    let pathname = parsed_url.pathname || ''
-    let query = parsed_url.query
+    let parsed_url = new URL(raw_url, 'http://localhost')
+    let pathname = parsed_url.pathname
+    let query: ParsedUrlQuery = {}
+    parsed_url.searchParams.forEach((arg0_val, arg1_key) => {
+      let existing = query[arg1_key]
+      if (existing === undefined)
+        query[arg1_key] = arg0_val
+      else if (Array.isArray(existing))
+        existing.push(arg0_val)
+      else
+        query[arg1_key] = [existing, arg0_val]
+    })
 
     //Route 1: GET /api/layers
     if (pathname === '/layers' || pathname === '/api/layers') {

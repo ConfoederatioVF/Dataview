@@ -26,6 +26,7 @@ import { useHollingerVector } from './use_hollinger_vector'
 import { useRsnaInteraction } from './use_rsna_layer'
 import { RsnaCatalogBrowser } from './rsna_catalog_browser'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import { materializeBinaryFeature } from '@framework/atlas/dvsb_format.ts'
 import { FloatingInfoPanelsOverlay } from './floating_info_panels_overlay'
 import type { MapDisambiguationCandidate, MapDisambiguationState } from './map_click_disambiguation.ts'
 import { MapEntityDisambiguationPopup } from './map_entity_disambiguation_popup'
@@ -490,6 +491,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     drawn_polygon_feature,
     effective_country_features,
     handleMapClick,
+    historical_borders_binary: historical_borders_result.bordersData?.binary,
     historical_borders_dataset: border_dataset,
     historical_borders_features: historical_borders_result.bordersData?.features,
     is_drawing,
@@ -636,25 +638,47 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     })
   }, [custom_vector_features, custom_vector_visible])
 
+  let sovereign_adm0_cache_ref = useRef<{ data: any; date_key: string } | null>(null)
   let sovereign_borders_data = useMemo(() => {
     if (!is_historical_borders_active || !historical_borders_result.bordersData)
       return null
     if (!is_subadmin_borders_active)
       return historical_borders_result.bordersData
     if (border_dataset === 'adm_unified_borders' && (historical_borders_config?.unifiedTiers?.adm0Visible ?? true)) {
-      let adm0_features = historical_borders_result.bordersData.features.filter(
+      let bd = historical_borders_result.bordersData
+      if (bd.binary && bd.binary.tiers[0].feat_count > 0) {
+        let bin = bd.binary
+        let date_key = `${bin.year}-${bin.month}-${bin.day}`
+        if (sovereign_adm0_cache_ref.current && sovereign_adm0_cache_ref.current.date_key === date_key)
+          return sovereign_adm0_cache_ref.current.data
+        let n0 = bin.tiers[0].feat_count
+        let adm0_features: HistoricalBorderFeature[] = new Array(n0)
+        for (let i = 0; i < n0; i++)
+          adm0_features[i] = materializeBinaryFeature(bin, i)!
+        let built = {
+          count: n0,
+          date: bd.date,
+          domain: (historical_borders_result.domain || [-3500, 2026]) as [number, number],
+          features: adm0_features,
+          source: 'naissance' as const,
+          year: bd.year,
+        }
+        sovereign_adm0_cache_ref.current = { data: built, date_key }
+        return built
+      }
+      let adm0_features = bd.features.filter(
         (arg0_f) => Number(arg0_f.properties?.adm_level) === 0 || (!arg0_f.properties?.is_subadmin && arg0_f.properties?.adm_level === undefined)
       )
       if (adm0_features.length > 0) {
         return {
-          ...historical_borders_result.bordersData,
+          ...bd,
           count: adm0_features.length,
           features: adm0_features,
         }
       }
     }
     return null
-  }, [is_historical_borders_active, is_subadmin_borders_active, border_dataset, historical_borders_config?.unifiedTiers?.adm0Visible, historical_borders_result.bordersData])
+  }, [is_historical_borders_active, is_subadmin_borders_active, border_dataset, historical_borders_config?.unifiedTiers?.adm0Visible, historical_borders_result.bordersData, historical_borders_result.domain])
 
   let active_borders_for_stadester = sovereign_borders_data
   let hovered_city_region = (stadester_config?.colorMode === 'region' || stadester_config?.colorMode === 'continent')

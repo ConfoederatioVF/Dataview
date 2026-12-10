@@ -1,0 +1,322 @@
+import { performance } from 'perf_hooks'
+import { encodeFloat32ToDeltaInt16 } from '../framework/atlas/dvsb_format.ts'
+import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
+import { cullAndSimplifyGeometry } from './atlas_geometry_utils.ts'
+import type { HistoricalBorderFeature } from './atlas_naissance_loader.ts'
+import { packHexColorUint32, registerSubadminStoreClearer } from './atlas_subadmin_store.ts'
+
+export interface Adm0LodGeom {
+  delta_buf: Buffer
+  poly_ring_counts: Uint32Array
+  ring_vert_counts: Uint32Array
+  vert_count: number
+}
+
+export interface Adm0PackedEntry {
+  bbox: [number, number, number, number]
+  end_year: number
+  lods: [Adm0LodGeom, Adm0LodGeom, Adm0LodGeom]
+  meta_json_buf: Buffer
+  rgba: number
+  start_year: number
+  str_bufs: [Buffer, Buffer, Buffer, Buffer]
+}
+
+export interface Adm0PrepackedYear {
+  date_str: string
+  entries: Adm0PackedEntry[]
+  full_meta_json: Buffer | null
+}
+
+let cached_adm0_pack_lru = new Map<string, Adm0PrepackedYear>()
+let in_flight_adm0_packs = new Map<string, Promise<Adm0PrepackedYear>>()
+
+/**
+ * Clears cached ADM0 binary pre-packs and any pending pack map references.
+ *
+ * @returns {void}
+ */
+export function clearAdm0BinaryPackCache (): void {
+  cached_adm0_pack_lru.clear()
+  in_flight_adm0_packs.clear()
+}
+
+registerSubadminStoreClearer(() => {
+  clearAdm0BinaryPackCache()
+})
+
+/**
+ * Returns a cached `Adm0PrepackedYear` synchronously if warm in LRU, touching its recency.
+ *
+ * @param {string} arg0_cache_key
+ *
+ * @returns {Adm0PrepackedYear | undefined}
+ */
+export function getCachedAdm0Pack (arg0_cache_key: string): Adm0PrepackedYear | undefined {
+  let existing = cached_adm0_pack_lru.get(arg0_cache_key)
+  if (!existing)
+    return undefined
+  cached_adm0_pack_lru.delete(arg0_cache_key)
+  cached_adm0_pack_lru.set(arg0_cache_key, existing)
+  return existing
+}
+
+/**
+ * Flattens one GeoJSON Polygon/MultiPolygon with optional secondary-skerry culling into Int16-delta buffers.
+ */
+function flattenAdm0GeomToDelta (arg0_geom: any, arg1_skerry_tol_deg: number): Adm0LodGeom {
+  let g = arg0_geom
+  let tol = arg1_skerry_tol_deg
+  let polys_raw: any[] = g?.type === 'Polygon' ? [g.coordinates] : (g?.type === 'MultiPolygon' ? g.coordinates : [])
+  let poly_spans: number[] = new Array(polys_raw.length)
+  let best_poly_idx = 0
+  let best_span = -1
+
+  for (let p = 0; p < polys_raw.length; p++) {
+    let outer = polys_raw[p]?.[0]
+    let p_min_x = 180
+    let p_min_y = 90
+    let p_max_x = -180
+    let p_max_y = -90
+    if (Array.isArray(outer)) {
+      for (let v = 0; v < outer.length; v++) {
+        let px = outer[v][0]
+        let py = outer[v][1]
+        if (px < p_min_x) p_min_x = px
+        if (px > p_max_x) p_max_x = px
+        if (py < p_min_y) p_min_y = py
+        if (py > p_max_y) p_max_y = py
+      }
+    }
+    let span = Math.max(p_max_x - p_min_x, p_max_y - p_min_y)
+    poly_spans[p] = span
+    if (span > best_span) {
+      best_span = span
+      best_poly_idx = p
+    }
+  }
+
+  let kept_polys: any[] = []
+  for (let p = 0; p < polys_raw.length; p++) {
+    if (tol > 0 && p !== best_poly_idx && poly_spans[p] < tol)
+      continue
+    kept_polys.push(polys_raw[p])
+  }
+  if (kept_polys.length === 0 && polys_raw.length > 0)
+    kept_polys.push(polys_raw[best_poly_idx])
+
+  let prc: number[] = []
+  let rvc: number[] = []
+  let kept_rings: number[][][][] = []
+  let total_verts = 0
+
+  for (let p = 0; p < kept_polys.length; p++) {
+    let poly = kept_polys[p]
+    let poly_rings: number[][][] = []
+    for (let r = 0; r < poly.length; r++) {
+      let ring = poly[r]
+      if (!Array.isArray(ring) || ring.length < 2)
+        continue
+      if (r > 0 && tol > 0) {
+        let r_min_x = 180
+        let r_min_y = 90
+        let r_max_x = -180
+        let r_max_y = -90
+        for (let v = 0; v < ring.length; v++) {
+          let px = ring[v][0]
+          let py = ring[v][1]
+          if (px < r_min_x) r_min_x = px
+          if (px > r_max_x) r_max_x = px
+          if (py < r_min_y) r_min_y = py
+          if (py > r_max_y) r_max_y = py
+        }
+        if (Math.max(r_max_x - r_min_x, r_max_y - r_min_y) < tol)
+          continue
+      }
+      poly_rings.push(ring)
+      rvc.push(ring.length)
+      total_verts += ring.length
+    }
+    if (poly_rings.length > 0) {
+      prc.push(poly_rings.length)
+      kept_rings.push(poly_rings)
+    }
+  }
+
+  let verts = new Float32Array(total_verts * 2)
+  let off = 0
+  for (let p = 0; p < kept_rings.length; p++) {
+    let rings = kept_rings[p]
+    for (let r = 0; r < rings.length; r++) {
+      let ring = rings[r]
+      for (let v = 0; v < ring.length; v++) {
+        verts[off++] = ring[v][0]
+        verts[off++] = ring[v][1]
+      }
+    }
+  }
+
+  let delta_i16 = encodeFloat32ToDeltaInt16(verts)
+  let delta_buf = Buffer.from(delta_i16.buffer, delta_i16.byteOffset, delta_i16.byteLength)
+
+  return {
+    delta_buf,
+    poly_ring_counts: new Uint32Array(prc),
+    ring_vert_counts: new Uint32Array(rvc),
+    vert_count: total_verts,
+  }
+}
+
+/**
+ * Strips heavy timeline arrays and redundant blobs from ADM0 properties so only compact map/click metadata travels over DVSB.
+ */
+function buildLeanAdm0MetaJsonBuffer (arg0_feat: HistoricalBorderFeature): Buffer {
+  let src = arg0_feat.properties || {}
+  let lean_props: Record<string, any> = {
+    adm_level: 0,
+    is_subadmin: false,
+  }
+  let keep_keys = [
+    'adm0_a3',
+    'area',
+    'cap_coords',
+    'capkey',
+    'capname',
+    'color',
+    'date',
+    'endDate',
+    'endYear',
+    'fillColor',
+    'fill_color',
+    'gwcode',
+    'id',
+    'is_acapital',
+    'iso_a3',
+    'link',
+    'name',
+    'name_long',
+    'polygonFill',
+    'startDate',
+    'startYear',
+    'state_id',
+    'symbol',
+  ]
+  for (let i = 0; i < keep_keys.length; i++) {
+    let k = keep_keys[i]
+    if (src[k] !== undefined)
+      lean_props[k] = src[k]
+  }
+  return Buffer.from(JSON.stringify({ properties: lean_props, raw_id: arg0_feat.id }), 'utf8')
+}
+
+/**
+ * Resolves or builds a cached LOD-simplified, delta-encoded ADM0 binary pre-pack asynchronously,
+ * yielding periodically so cold startup never blocks the Node event loop.
+ *
+ * @param {string} arg0_cache_key
+ * @param {UfDateObject} arg1_date_obj
+ * @param {() => Promise<HistoricalBorderFeature[]> | HistoricalBorderFeature[]} arg2_provider
+ *
+ * @returns {Promise<Adm0PrepackedYear>}
+ */
+export async function getOrBuildAdm0PackAsync (
+  arg0_cache_key: string,
+  arg1_date_obj: UfDateObject,
+  arg2_provider: () => Promise<HistoricalBorderFeature[]> | HistoricalBorderFeature[]
+): Promise<Adm0PrepackedYear> {
+  let cached = getCachedAdm0Pack(arg0_cache_key)
+  if (cached)
+    return cached
+
+  let existing_flight = in_flight_adm0_packs.get(arg0_cache_key)
+  if (existing_flight)
+    return existing_flight
+
+  let build_promise = (async (): Promise<Adm0PrepackedYear> => {
+    try {
+      let features = await arg2_provider()
+      await new Promise<void>((arg0_resolve) => setImmediate(arg0_resolve))
+      let entries: Adm0PackedEntry[] = []
+      let meta_bufs: Buffer[] = []
+      let slice_t0 = performance.now()
+
+      for (let i = 0; i < features.length; i++) {
+        if (i > 0 && performance.now() - slice_t0 >= 3) {
+          await new Promise<void>((arg0_resolve) => setImmediate(arg0_resolve))
+          slice_t0 = performance.now()
+        }
+
+        let f = features[i]
+        let g2 = flattenAdm0GeomToDelta(f.geometry, 0)
+        if (g2.poly_ring_counts.length === 0 || g2.vert_count === 0)
+          continue
+
+        let g1_raw = cullAndSimplifyGeometry(f.geometry, 0.008)
+        let g0_raw = cullAndSimplifyGeometry(f.geometry, 0.04)
+        let g1 = flattenAdm0GeomToDelta(g1_raw, 0.006)
+        let g0 = flattenAdm0GeomToDelta(g0_raw, 0.04)
+
+        let bb: [number, number, number, number] = (Array.isArray(f.bbox) && f.bbox.length >= 4)
+          ? [f.bbox[0], f.bbox[1], f.bbox[2], f.bbox[3]]
+          : [-180, -90, 180, 90]
+        let raw_fill = f.properties?.polygonFill || f.properties?.fillColor || f.properties?.fill_color || f.properties?.color
+        let meta_json_buf = buildLeanAdm0MetaJsonBuffer(f)
+        meta_bufs.push(meta_json_buf)
+
+        entries.push({
+          bbox: bb,
+          end_year: Number(f.properties?.endYear ?? 2026),
+          lods: [g0.vert_count > 0 ? g0 : g2, g1.vert_count > 0 ? g1 : g2, g2],
+          meta_json_buf,
+          rgba: packHexColorUint32(raw_fill),
+          start_year: Number(f.properties?.startYear ?? arg1_date_obj.year),
+          str_bufs: [
+            Buffer.from(String(f.id || ''), 'utf8'),
+            Buffer.from(String(f.properties?.name || f.id || ''), 'utf8'),
+            Buffer.alloc(0),
+            Buffer.alloc(0),
+          ],
+        })
+      }
+
+      let full_meta_json: Buffer | null = null
+      if (meta_bufs.length > 0) {
+        let sep_bytes = meta_bufs.length - 1
+        let json_len = 2 + sep_bytes
+        for (let i = 0; i < meta_bufs.length; i++)
+          json_len += meta_bufs[i].length
+        let full_buf = Buffer.allocUnsafe(json_len)
+        let cursor = 0
+        full_buf[cursor++] = 91 //'['
+        for (let i = 0; i < meta_bufs.length; i++) {
+          if (i > 0)
+            full_buf[cursor++] = 44 //','
+          meta_bufs[i].copy(full_buf, cursor)
+          cursor += meta_bufs[i].length
+        }
+        full_buf[cursor++] = 93 //']'
+        full_meta_json = full_buf
+      }
+
+      let pack: Adm0PrepackedYear = {
+        date_str: UfDate.formatDate(arg1_date_obj),
+        entries,
+        full_meta_json,
+      }
+      while (cached_adm0_pack_lru.size >= 24) {
+        let oldest = cached_adm0_pack_lru.keys().next().value
+        if (oldest !== undefined)
+          cached_adm0_pack_lru.delete(oldest)
+        else
+          break
+      }
+      cached_adm0_pack_lru.set(arg0_cache_key, pack)
+      return pack
+    } finally {
+      in_flight_adm0_packs.delete(arg0_cache_key)
+    }
+  })()
+
+  in_flight_adm0_packs.set(arg0_cache_key, build_promise)
+  return build_promise
+}

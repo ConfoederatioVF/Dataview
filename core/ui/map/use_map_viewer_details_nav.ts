@@ -6,6 +6,7 @@ import type {
 } from '@framework/geopng/types.ts'
 import type { CountryFeature } from '@framework/geopng/polygon_binning.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import { getBinaryFeatureString, getBinaryIdMap, materializeBinaryFeature, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { projectLngLatToScreen } from '@framework/geopng/polygon_draw_tool.ts'
 import {
@@ -309,7 +310,26 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       }
 
       let found: HistoricalBorderFeature | undefined
-      if (historical_borders_result.bordersData?.features) {
+      let bin_slice: SubadminBinarySlice | undefined = historical_borders_result.bordersData?.binary
+      if (bin_slice && bin_slice.feature_count > 0) {
+        if (country_name) {
+          let c_norm = country_name.toLowerCase().trim()
+          for (let i = 0; i < bin_slice.feature_count; i++) {
+            let nm = getBinaryFeatureString(bin_slice, i, 1).toLowerCase().trim()
+            if (nm === c_norm) {
+              found = materializeBinaryFeature(bin_slice, i) || undefined
+              break
+            }
+          }
+        }
+        if (!found && state_id !== undefined && state_id !== null) {
+          let sid_str = String(state_id).replace(/^naissance_/, '')
+          let id_idx = getBinaryIdMap(bin_slice).get(sid_str)
+          if (id_idx !== undefined)
+            found = materializeBinaryFeature(bin_slice, id_idx) || undefined
+        }
+      }
+      if (!found && historical_borders_result.bordersData?.features) {
         let all_f = historical_borders_result.bordersData.features
         if (country_name) {
           let c_norm = country_name.toLowerCase().trim()
@@ -465,19 +485,27 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
         ? String(current_id).replace(/^naissance_/, '')
         : ''
 
-      let updated_feat = historical_borders_result.bordersData.features.find(
-        (arg0_f: any) => {
-          let f_id = arg0_f.id || arg0_f.properties?.id
-          let clean_f_id = (f_id !== undefined && f_id !== null)
-            ? String(f_id).replace(/^naissance_/, '')
-            : ''
-          if (clean_current_id && clean_f_id && clean_current_id === clean_f_id)
-            return true
-          if (current_name && arg0_f.properties?.name && arg0_f.properties.name === current_name)
-            return true
-          return false
-        }
-      )
+      let updated_feat: HistoricalBorderFeature | undefined
+      let bin_slice: SubadminBinarySlice | undefined = historical_borders_result.bordersData?.binary
+      if (bin_slice && clean_current_id) {
+        let f_idx = getBinaryIdMap(bin_slice).get(clean_current_id)
+        if (f_idx !== undefined)
+          updated_feat = materializeBinaryFeature(bin_slice, f_idx) || undefined
+      } else if (Array.isArray(historical_borders_result.bordersData.features)) {
+        updated_feat = historical_borders_result.bordersData.features.find(
+          (arg0_f: any) => {
+            let f_id = arg0_f.id || arg0_f.properties?.id
+            let clean_f_id = (f_id !== undefined && f_id !== null)
+              ? String(f_id).replace(/^naissance_/, '')
+              : ''
+            if (clean_current_id && clean_f_id && clean_current_id === clean_f_id)
+              return true
+            if (current_name && arg0_f.properties?.name && arg0_f.properties.name === current_name)
+              return true
+            return false
+          }
+        )
+      }
       if (updated_feat && updated_feat !== selected_historical_feature) {
         let is_same_identity =
           updated_feat.id === selected_historical_feature.id &&

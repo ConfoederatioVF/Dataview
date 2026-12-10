@@ -6,6 +6,12 @@ import {
 import type { CityPoint } from '@framework/geopng/types.ts'
 import type { WorkerPickTable } from '@framework/stadester/stadester.worker.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import {
+  isPointInBinaryFeature,
+  materializeBinaryFeature,
+  resolvePickedBinaryBorderFeature,
+  type SubadminBinarySlice,
+} from '@framework/atlas/dvsb_format.ts'
 import { resolvePickedCity } from './deck_stadester_layers.ts'
 import { getCountryFeaturePanelKey } from './use_floating_info_panels'
 
@@ -61,6 +67,7 @@ export interface CollectMapClickCandidatesOptions {
   drawn_polygon_feature?: CountryFeature | null
   effective_country_features: CountryFeature[]
   has_valid_geo: boolean
+  historical_borders_binary?: SubadminBinarySlice
   historical_borders_dataset?: string
   historical_borders_features?: any[]
   is_historical_borders_active: boolean
@@ -443,12 +450,42 @@ export function collectMapClickCandidates (
         let h_coord: [number, number] | null = Array.isArray(hit.coordinate) && Number.isFinite(hit.coordinate[0]) && Number.isFinite(hit.coordinate[1])
           ? [hit.coordinate[0], hit.coordinate[1]]
           : geo_coord
-        pushBorderCandidate(hit.object, h_coord)
+        let bin_feat = (lid.includes('historical-borders') && opts.historical_borders_binary)
+          ? resolvePickedBinaryBorderFeature({ ...hit, layer: hit.layer }, opts.historical_borders_binary)
+          : null
+        if (bin_feat)
+          pushBorderCandidate(bin_feat, h_coord)
+        else if (hit.object && hit.object.feature_idx === undefined)
+          pushBorderCandidate(hit.object, h_coord)
       }
     }
 
     if (has_geo) {
-      if (opts.is_subadmin_borders_active && opts.historical_borders_features && opts.historical_borders_features.length > 0) {
+      if (opts.is_subadmin_borders_active && opts.historical_borders_binary && opts.historical_borders_binary.feature_count > 0) {
+        let slice = opts.historical_borders_binary
+        let is_unified = opts.historical_borders_dataset === 'adm_unified_borders' || opts.historical_borders_dataset === 'subadmin_borders'
+        let tiers = opts.unified_tiers
+        for (let i = 0; i < slice.feature_count; i++) {
+          let lvl = slice.feature_adm_levels[i]
+          if (is_unified && tiers) {
+            if (lvl === 0 && tiers.adm0Visible === false) continue
+            if (lvl === 3 && tiers.adm3Visible === false) continue
+            if (lvl === 2 && tiers.adm2Visible === false) continue
+            if (lvl === 1 && tiers.adm1Visible === false) continue
+          }
+          if (isPointInBinaryFeature(slice, i, click_lng!, click_lat!)) {
+            let feat = materializeBinaryFeature(slice, i)
+            if (feat)
+              pushBorderCandidate(feat, geo_coord)
+          }
+        }
+        if ((opts.countries_mode || candidates.filter((arg0_c) => arg0_c.kind === 'country').length === 0) && opts.country_features.length > 0) {
+          for (let i = 0; i < opts.country_features.length; i++) {
+            if (featureContainsLngLat(click_lng!, click_lat!, opts.country_features[i]))
+              pushBorderCandidate(opts.country_features[i], geo_coord)
+          }
+        }
+      } else if (opts.is_subadmin_borders_active && opts.historical_borders_features && opts.historical_borders_features.length > 0) {
         let is_unified = opts.historical_borders_dataset === 'adm_unified_borders'
         let tiers = opts.unified_tiers
         for (let i = 0; i < opts.historical_borders_features.length; i++) {

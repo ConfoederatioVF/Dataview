@@ -5,11 +5,17 @@ import { isSubadminBorderDatasetId } from '../framework/geopng/types.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import type { HistoricalBorderFeature, HistoricalBorderKeyframe, HistoricalBordersResponse } from './AtlasBordersService.ts'
+import {
+  clearSubadminBinaryStore,
+  getSubadminEntityDetailsV2,
+  getSubadminSourcesMapCached,
+  isSubadminV2Available,
+  resolveSubadminCitationsCached,
+} from './atlas_subadmin_store.ts'
+import { querySubadminBinaryV2Async, querySubadminGeoJsonV2Async } from './atlas_subadmin_query.ts'
 
 let MAX_TILE_CACHE = 400
 let cached_level_indices: Record<string, { entity_count: number; rows: any[]; tile_deg: number }> = {}
-let cached_sources_map: Record<string, string> | null = null
-let cached_sources_mtime: number = 0
 let cached_tiles_lru = new Map<string, any[]>()
 
 export interface SubadminQueryOptions {
@@ -21,7 +27,27 @@ export interface SubadminQueryOptions {
   minZoomAdm2?: number
   minZoomAdm3?: number
   month?: number
+  signal?: AbortSignal
   zoom?: number
+}
+
+/**
+ * Resolves a year + optional month/day into a UF date object and GMT+0 timestamp.
+ */
+function resolveSubadminDateTarget (
+  arg0_year: number,
+  arg1_day?: number,
+  arg2_month?: number
+): { date_obj: UfDateObject; ts: number } {
+  let date_obj: UfDateObject = (arg1_day !== undefined && arg2_month !== undefined)
+    ? { day: arg1_day, hour: 0, minute: 0, month: arg2_month, year: (arg0_year < 0 ? Math.ceil(arg0_year) : Math.floor(arg0_year)) }
+    : (arg0_year !== Math.floor(arg0_year)
+      ? UfDate.fromFractionalYear(arg0_year)
+      : { day: 1, hour: 0, minute: 0, month: 1, year: arg0_year })
+  return {
+    date_obj,
+    ts: UfDate.getTimestamp(date_obj),
+  }
 }
 
 /**
@@ -36,9 +62,7 @@ export function isSubadminDatasetId (arg0_dataset?: string): boolean {
 }
 
 /**
- * Resolves subadmin source cache directory.
- *
- * @returns {string}
+ * Resolves subadmin source cache directory (legacy fallback).
  */
 function getSubadminCacheRoot (): string {
   let defines = FilepathDefines.get()
@@ -46,29 +70,12 @@ function getSubadminCacheRoot (): string {
 }
 
 /**
- * Loads merged semicolon-delimited citation dictionary (subadmin_sources.json).
+ * Loads merged semicolon-delimited citation dictionary using TTL stat cache.
  *
  * @returns {Record<string, string>}
  */
 export function getSubadminSourcesMap (): Record<string, string> {
-  let fp = path.join(getSubadminCacheRoot(), 'subadmin_sources.json')
-  if (!fs.existsSync(fp)) {
-    cached_sources_map = {}
-    cached_sources_mtime = 0
-    return cached_sources_map
-  }
-  try {
-    let mtime = fs.statSync(fp).mtimeMs
-    if (cached_sources_map && mtime === cached_sources_mtime)
-      return cached_sources_map
-    let parsed = JSON.parse(fs.readFileSync(fp, 'utf8'))
-    cached_sources_map = parsed.sources || {}
-    cached_sources_mtime = mtime
-  } catch {
-    cached_sources_map = {}
-    cached_sources_mtime = 0
-  }
-  return cached_sources_map!
+  return getSubadminSourcesMapCached()
 }
 
 /**
@@ -79,40 +86,22 @@ export function getSubadminSourcesMap (): Record<string, string> {
  * @returns {string[]}
  */
 export function resolveSubadminSourceCitations (arg0_raw_source?: string | number): string[] {
-  if (arg0_raw_source === undefined || arg0_raw_source === null)
-    return []
-  let dict = getSubadminSourcesMap()
-  let ids = String(arg0_raw_source).split(';').map((arg0_s) => arg0_s.trim()).filter(Boolean)
-  let out: string[] = []
-  let seen = new Set<string>()
-  for (let i = 0; i < ids.length; i++) {
-    let citation = dict[ids[i]] || ids[i]
-    if (!seen.has(citation)) {
-      seen.add(citation)
-      out.push(citation)
-    }
-  }
-  return out
+  return resolveSubadminCitationsCached(arg0_raw_source)
 }
 
 /**
- * Clears in-memory subadmin indices and tile LRU caches.
+ * Clears in-memory subadmin binary stores, ADM0 binary packs, and legacy tile LRU caches.
  *
  * @returns {void}
  */
 export function clearSubadminCache (): void {
-  cached_sources_map = null
-  cached_sources_mtime = 0
+  clearSubadminBinaryStore()
   cached_level_indices = {}
   cached_tiles_lru.clear()
 }
 
 /**
- * Selects LOD directory tier from Deck.gl zoom level.
- *
- * @param {number} [arg0_zoom=2]
- *
- * @returns {'lod0' | 'lod1' | 'lod2'}
+ * Selects LOD directory tier from Deck.gl zoom level (legacy fallback).
  */
 function resolveLodTier (arg0_zoom: number = 2): 'lod0' | 'lod1' | 'lod2' {
   if (arg0_zoom >= 7)
@@ -123,11 +112,7 @@ function resolveLodTier (arg0_zoom: number = 2): 'lod0' | 'lod1' | 'lod2' {
 }
 
 /**
- * Loads level tile index JSON (lazy cached in memory).
- *
- * @param {'adm1' | 'adm2' | 'adm3'} arg0_level
- *
- * @returns {{ entity_count: number; rows: any[]; tile_deg: number } | null}
+ * Loads legacy level tile index JSON (fallback when subadmin_v2 is absent).
  */
 function loadLevelIndex (arg0_level: 'adm1' | 'adm2' | 'adm3'): { entity_count: number; rows: any[]; tile_deg: number } | null {
   if (cached_level_indices[arg0_level])
@@ -141,13 +126,7 @@ function loadLevelIndex (arg0_level: 'adm1' | 'adm2' | 'adm3'): { entity_count: 
 }
 
 /**
- * Loads a single gzipped spatial tile with bounded LRU eviction.
- *
- * @param {'adm1' | 'adm2' | 'adm3'} arg0_level
- * @param {'lod0' | 'lod1' | 'lod2'} arg1_lod
- * @param {string} arg2_tile_key
- *
- * @returns {any[]}
+ * Loads a single legacy gzipped spatial tile with bounded LRU eviction.
  */
 function loadLevelTile (
   arg0_level: 'adm1' | 'adm2' | 'adm3',
@@ -155,8 +134,12 @@ function loadLevelTile (
   arg2_tile_key: string
 ): any[] {
   let key = `${arg0_level}|${arg1_lod}|${arg2_tile_key}`
-  if (cached_tiles_lru.has(key))
-    return cached_tiles_lru.get(key)!
+  if (cached_tiles_lru.has(key)) {
+    let hit = cached_tiles_lru.get(key)!
+    cached_tiles_lru.delete(key)
+    cached_tiles_lru.set(key, hit)
+    return hit
+  }
 
   let tile_path = path.join(getSubadminCacheRoot(), arg0_level, `tiles_${arg1_lod}`, `${arg2_tile_key}.json.gz`)
   if (!fs.existsSync(tile_path))
@@ -173,12 +156,7 @@ function loadLevelTile (
 }
 
 /**
- * Computes tile keys intersecting a viewport bbox (full globe if bbox omitted).
- *
- * @param {[number, number, number, number] | undefined} arg0_bbox
- * @param {number} arg1_tile_deg
- *
- * @returns {string[]}
+ * Computes tile keys intersecting a viewport bbox (legacy fallback).
  */
 function getIntersectingTileKeys (arg0_bbox: [number, number, number, number] | undefined, arg1_tile_deg: number): string[] {
   let bb: [number, number, number, number] = arg0_bbox || [-180, -90, 180, 90]
@@ -195,17 +173,9 @@ function getIntersectingTileKeys (arg0_bbox: [number, number, number, number] | 
 }
 
 /**
- * Queries one compiled subadmin level (`adm1` | `adm2` | `adm3`) at a timestamp & viewport bbox.
- *
- * @param {'adm1' | 'adm2' | 'adm3'} arg0_level
- * @param {number} arg1_ts
- * @param {[number, number, number, number] | undefined} arg2_bbox
- * @param {number} arg3_zoom
- * @param {(arg0_sid: number) => any} [arg4_get_state_by_id]
- *
- * @returns {HistoricalBorderFeature[]}
+ * Legacy fallback level query (used only when `subadmin_v2` DVSB archive is not compiled).
  */
-function querySubadminLevel (
+function querySubadminLevelLegacy (
   arg0_level: 'adm1' | 'adm2' | 'adm3',
   arg1_ts: number,
   arg2_bbox: [number, number, number, number] | undefined,
@@ -235,7 +205,6 @@ function querySubadminLevel (
         continue
       seen.add(ent.id)
 
-      //Locate active keyframe snapshot at target timestamp
       let kfs = ent.kfs
       let active_kf = null
       for (let k = kfs.length - 1; k >= 0; k--) {
@@ -305,8 +274,103 @@ function querySubadminLevel (
 }
 
 /**
- * Main entrypoint for querying subadmin & Unified ADM0-ADM3 borders from compiled spatial-temporal cache
- * (merging de facto ADM0 polities in Unified mode).
+ * Asynchronously queries compiled `subadmin_v2` DVSB binary archive into a zero-JSON `DVSB` v1 Buffer.
+ *
+ * @param {number} arg0_year
+ * @param {SubadminQueryOptions} arg1_options
+ * @param {(arg0_sid: number) => any} [arg2_get_state_by_id]
+ * @param {() => HistoricalBorderFeature[]} [arg3_get_adm0_features]
+ *
+ * @returns {Promise<Buffer>}
+ */
+export async function getSubadminBordersBinaryAsync (
+  arg0_year: number,
+  arg1_options: SubadminQueryOptions,
+  arg2_get_state_by_id?: (arg0_sid: number) => any,
+  arg3_get_adm0_features?: () => Promise<HistoricalBorderFeature[]> | HistoricalBorderFeature[]
+): Promise<Buffer> {
+  let opts = arg1_options
+  let { date_obj, ts } = resolveSubadminDateTarget(arg0_year, opts.day, opts.month)
+  let zoom = opts.zoom ?? 2
+  let ds = String(opts.dataset || '').toLowerCase()
+
+  return querySubadminBinaryV2Async({
+    adm0Provider: ((ds === 'adm_unified_borders' || ds === 'subadmin_borders') && zoom >= (opts.minZoomAdm0 ?? 0))
+      ? arg3_get_adm0_features
+      : undefined,
+    bbox: opts.bbox,
+    dataset: ds,
+    dateObj: date_obj,
+    getStateById: arg2_get_state_by_id,
+    minZoomAdm0: opts.minZoomAdm0,
+    minZoomAdm1: opts.minZoomAdm1,
+    minZoomAdm2: opts.minZoomAdm2,
+    minZoomAdm3: opts.minZoomAdm3,
+    signal: opts.signal,
+    ts,
+    zoom,
+  })
+}
+
+/**
+ * Asynchronously queries subadmin & Unified ADM0-ADM3 borders as GeoJSON (using DVSB v2 when available).
+ *
+ * @param {number} arg0_year
+ * @param {SubadminQueryOptions} arg1_options
+ * @param {(arg0_sid: number) => any} [arg2_get_state_by_id]
+ * @param {() => HistoricalBorderFeature[]} [arg3_get_adm0_features]
+ *
+ * @returns {Promise<HistoricalBordersResponse>}
+ */
+export async function getSubadminBordersAtYearAsync (
+  arg0_year: number,
+  arg1_options: SubadminQueryOptions,
+  arg2_get_state_by_id?: (arg0_sid: number) => any,
+  arg3_get_adm0_features?: () => HistoricalBorderFeature[]
+): Promise<HistoricalBordersResponse> {
+  if (!isSubadminV2Available())
+    return getSubadminBordersAtYear(arg0_year, arg1_options, arg2_get_state_by_id, arg3_get_adm0_features)
+
+  let opts = arg1_options
+  let { date_obj, ts } = resolveSubadminDateTarget(arg0_year, opts.day, opts.month)
+  let zoom = opts.zoom ?? 2
+  let ds = String(opts.dataset || '').toLowerCase()
+  let adm0_features = (
+    (ds === 'adm_unified_borders' || ds === 'subadmin_borders') &&
+    zoom >= (opts.minZoomAdm0 ?? 0) &&
+    arg3_get_adm0_features
+  )
+    ? arg3_get_adm0_features()
+    : undefined
+
+  let features = await querySubadminGeoJsonV2Async({
+    adm0Features: adm0_features,
+    bbox: opts.bbox,
+    dataset: ds,
+    dateObj: date_obj,
+    getStateById: arg2_get_state_by_id,
+    minZoomAdm0: opts.minZoomAdm0,
+    minZoomAdm1: opts.minZoomAdm1,
+    minZoomAdm2: opts.minZoomAdm2,
+    minZoomAdm3: opts.minZoomAdm3,
+    signal: opts.signal,
+    ts,
+    zoom,
+  })
+
+  return {
+    count: features.length,
+    date: UfDate.formatDate(date_obj),
+    domain: [-3500, 2026],
+    features,
+    source: 'naissance',
+    timestamp: ts,
+    year: date_obj.year,
+  }
+}
+
+/**
+ * Synchronous legacy subadmin query (fallback for callers invoking `getBordersAtYear` synchronously).
  *
  * @param {number} arg0_year
  * @param {SubadminQueryOptions} arg1_options
@@ -323,22 +387,16 @@ export function getSubadminBordersAtYear (
 ): HistoricalBordersResponse {
   let opts = arg1_options
   let zoom = opts.zoom ?? 2
-  let date_obj: UfDateObject = (opts.day !== undefined && opts.month !== undefined)
-    ? { day: opts.day, hour: 0, minute: 0, month: opts.month, year: Math.floor(arg0_year) }
-    : (arg0_year !== Math.floor(arg0_year)
-      ? UfDate.fromFractionalYear(arg0_year)
-      : { day: 1, hour: 0, minute: 0, month: 1, year: arg0_year })
-
-  let ts = UfDate.getTimestamp(date_obj)
+  let { date_obj, ts } = resolveSubadminDateTarget(arg0_year, opts.day, opts.month)
   let ds = String(opts.dataset || '').toLowerCase()
   let features: HistoricalBorderFeature[] = []
 
   if (ds === 'adm1_borders') {
-    features = querySubadminLevel('adm1', ts, opts.bbox, zoom, arg2_get_state_by_id)
+    features = querySubadminLevelLegacy('adm1', ts, opts.bbox, zoom, arg2_get_state_by_id)
   } else if (ds === 'adm2_borders') {
-    features = querySubadminLevel('adm2', ts, opts.bbox, zoom, arg2_get_state_by_id)
+    features = querySubadminLevelLegacy('adm2', ts, opts.bbox, zoom, arg2_get_state_by_id)
   } else if (ds === 'adm3_borders') {
-    features = querySubadminLevel('adm3', ts, opts.bbox, zoom, arg2_get_state_by_id)
+    features = querySubadminLevelLegacy('adm3', ts, opts.bbox, zoom, arg2_get_state_by_id)
   } else if (ds === 'adm_unified_borders' || ds === 'subadmin_borders') {
     let min_z0 = opts.minZoomAdm0 ?? 0
     let min_z1 = opts.minZoomAdm1 ?? 0
@@ -365,18 +423,18 @@ export function getSubadminBordersAtYear (
       }
     }
     if (zoom >= min_z1)
-      features.push(...querySubadminLevel('adm1', ts, opts.bbox, zoom, arg2_get_state_by_id))
+      features.push(...querySubadminLevelLegacy('adm1', ts, opts.bbox, zoom, arg2_get_state_by_id))
     if (zoom >= min_z2)
-      features.push(...querySubadminLevel('adm2', ts, opts.bbox, zoom, arg2_get_state_by_id))
+      features.push(...querySubadminLevelLegacy('adm2', ts, opts.bbox, zoom, arg2_get_state_by_id))
     if (zoom >= min_z3)
-      features.push(...querySubadminLevel('adm3', ts, opts.bbox, zoom, arg2_get_state_by_id))
+      features.push(...querySubadminLevelLegacy('adm3', ts, opts.bbox, zoom, arg2_get_state_by_id))
   }
 
   return {
     count: features.length,
     date: UfDate.formatDate(date_obj),
     domain: [-3500, 2026],
-    features: features,
+    features,
     source: 'naissance',
     timestamp: ts,
     year: date_obj.year,
@@ -384,7 +442,7 @@ export function getSubadminBordersAtYear (
 }
 
 /**
- * Fetches keyframe timeline details for a single compiled subadmin entity by composite ID.
+ * Fetches keyframe timeline details for a single subadmin entity by ID (`O(1)` in v2, tile fallback in v1).
  *
  * @param {string} arg0_entity_id
  * @param {(arg0_sid: number) => any} [arg1_get_state_by_id]
@@ -395,6 +453,12 @@ export function getSubadminEntityDetails (
   arg0_entity_id: string,
   arg1_get_state_by_id?: (arg0_sid: number) => any
 ): any | null {
+  if (isSubadminV2Available()) {
+    let v2_res = getSubadminEntityDetailsV2(arg0_entity_id, arg1_get_state_by_id)
+    if (v2_res)
+      return v2_res
+  }
+
   let clean_id = String(arg0_entity_id || '').replace(/^naissance_/, '')
   let level: 'adm1' | 'adm2' | 'adm3' | null = clean_id.startsWith('adm1_')
     ? 'adm1'

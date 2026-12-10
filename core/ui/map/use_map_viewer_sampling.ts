@@ -13,6 +13,7 @@ import type {
 } from '@framework/geopng/types.ts'
 import type { WorkerPickTable } from '@framework/stadester/stadester.worker.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import { resolvePickedBinaryBorderFeature, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import {
   collectMapClickCandidates,
   type MapDisambiguationCandidate,
@@ -29,6 +30,7 @@ export interface UseMapViewerSamplingOptions {
   drawn_polygon_feature?: CountryFeature | null
   effective_country_features: CountryFeature[]
   handleMapClick: (click_x: number, click_y: number, info: any) => boolean
+  historical_borders_binary?: SubadminBinarySlice
   historical_borders_dataset?: string
   historical_borders_features?: any[]
   is_drawing: boolean
@@ -88,6 +90,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let drawn_polygon_feature = arg0_options.drawn_polygon_feature
   let effective_country_features = arg0_options.effective_country_features
   let handleMapClick = arg0_options.handleMapClick
+  let historical_borders_binary = arg0_options.historical_borders_binary
   let historical_borders_dataset = arg0_options.historical_borders_dataset
   let historical_borders_features = arg0_options.historical_borders_features
   let is_drawing = arg0_options.is_drawing
@@ -229,7 +232,10 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
             pick_info.object.properties?.is_drawn !== undefined
           ))
         ) {
-          set_hovered_historical_feature(pick_info.object || null)
+          let resolved_hov = (pick_info.layer?.id?.includes('historical-borders') && historical_borders_binary)
+            ? (resolvePickedBinaryBorderFeature(pick_info, historical_borders_binary) || pick_info.object || null)
+            : (pick_info.object?.raw_feature || pick_info.object || null)
+          set_hovered_historical_feature(resolved_hov)
         } else if (has_valid_hover_pick_geo && custom_vector_visible && custom_vector_features.length > 0) {
           let hover_custom = findCountryAtLngLat(hover_lng!, hover_lat!, custom_vector_features)
           set_hovered_historical_feature(hover_custom as unknown as HistoricalBorderFeature || null)
@@ -268,7 +274,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         }
       }
     },
-    [countries_mode, custom_vector_features, custom_vector_visible, deck_ref, drawn_polygon_feature, effective_country_features, is_drawing, is_historical_borders_active, is_subadmin_borders_active, on_hover_country, projection, sample_raster_at, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data]
+    [countries_mode, custom_vector_features, custom_vector_visible, deck_ref, drawn_polygon_feature, effective_country_features, historical_borders_binary, is_drawing, is_historical_borders_active, is_subadmin_borders_active, on_hover_country, projection, sample_raster_at, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data]
   )
 
   let handle_hover = useCallback(
@@ -298,12 +304,15 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
           info.object.properties?.is_drawn !== undefined
         ))
       ) {
-        set_hovered_historical_feature(info.object || null)
+        let resolved_hov = (info.layer?.id?.includes('historical-borders') && historical_borders_binary)
+          ? (resolvePickedBinaryBorderFeature(info, historical_borders_binary) || info.object || null)
+          : (info.object?.raw_feature || info.object || null)
+        set_hovered_historical_feature(resolved_hov)
       } else {
         set_hovered_historical_feature((arg0_prev) => (arg0_prev ? null : null))
       }
     },
-    [is_drawing, on_hover_rsna_feature, set_hovered_historical_feature]
+    [historical_borders_binary, is_drawing, on_hover_rsna_feature, set_hovered_historical_feature]
   )
 
   let handle_click = useCallback(
@@ -371,6 +380,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         drawn_polygon_feature,
         effective_country_features,
         has_valid_geo,
+        historical_borders_binary,
         historical_borders_dataset,
         historical_borders_features,
         is_historical_borders_active,
@@ -436,6 +446,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       drawn_polygon_feature,
       effective_country_features,
       handleMapClick,
+      historical_borders_binary,
       historical_borders_dataset,
       historical_borders_features,
       is_drawing,

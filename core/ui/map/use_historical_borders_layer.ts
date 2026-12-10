@@ -1,6 +1,13 @@
 import { COORDINATE_SYSTEM } from '@deck.gl/core'
 import { PathStyleExtension } from '@deck.gl/extensions'
-import { GeoJsonLayer } from '@deck.gl/layers'
+import { GeoJsonLayer, PathLayer } from '@deck.gl/layers'
+import {
+  buildBinaryTierSolidPolygons,
+  getBinaryIdMap,
+  getTierEqualEarthPositions,
+  materializeBinaryFeature,
+  type SubadminBinarySlice,
+} from '@framework/atlas/dvsb_format.ts'
 import { transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { sanitizePolygonGeometry } from '@framework/geopng/polygon_sanitizer.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
@@ -12,6 +19,7 @@ export interface HistoricalBordersLayerOptions {
   config?: HistoricalBordersConfig
   hoveredHistoricalId?: string | number | null
   historicalBordersData?: {
+    binary?: SubadminBinarySlice
     count?: number
     date?: string
     features: HistoricalBorderFeature[]
@@ -29,6 +37,17 @@ export interface HistoricalBordersLayerOptions {
   timelineYear: number
 }
 
+//Module-level singleton extensions so Deck.gl never recompiles shader programs across renders
+let GLOBE_CULL_EXTENSION = new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })
+let DASH_PATH_EXTENSION = new PathStyleExtension({ dash: true })
+let EXT_NONE: any[] = []
+let EXT_GLOBE: any[] = [GLOBE_CULL_EXTENSION]
+let EXT_DASH: any[] = [DASH_PATH_EXTENSION]
+let EXT_GLOBE_DASH: any[] = [GLOBE_CULL_EXTENSION, DASH_PATH_EXTENSION]
+
+let cached_layer_data_map: WeakMap<object, Map<string, any[]>> = new WeakMap()
+let cached_binary_fill_map: WeakMap<SubadminBinarySlice, Map<string, any[]>> = new WeakMap()
+
 /**
  * Parses a hex colour string into an [r, g, b, a] tuple.
  *
@@ -38,11 +57,9 @@ export interface HistoricalBordersLayerOptions {
  * @returns {[number, number, number, number]}
  */
 function parseHexToRgba (arg0_hex: string, arg1_alpha: number = 255): [number, number, number, number] {
-  //Convert from parameters
   let alpha = arg1_alpha
   let hex = (arg0_hex || '#d4af37').replace('#', '')
 
-  //Function body
   if (hex.length === 3)
     hex = hex.split('').map((arg0_c) => arg0_c + arg0_c).join('')
 
@@ -50,25 +67,44 @@ function parseHexToRgba (arg0_hex: string, arg1_alpha: number = 255): [number, n
   if (Number.isNaN(num))
     return [212, 175, 55, alpha]
 
-  //Return statement
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255, alpha]
 }
 
-let cached_layer_data_map: WeakMap<object, Map<string, any[]>> = new WeakMap()
+/**
+ * Resolves cached SafeSolidPolygonLayer fill descriptors for one binary tier without re-allocating across hovers.
+ */
+function getBinaryTierFillData (
+  arg0_slice: SubadminBinarySlice,
+  arg1_tier_idx: number,
+  arg2_equal_earth: boolean
+): Array<{ feature_idx: number; polygon: any }> {
+  let proj_map = cached_binary_fill_map.get(arg0_slice)
+  if (!proj_map) {
+    proj_map = new Map()
+    cached_binary_fill_map.set(arg0_slice, proj_map)
+  }
+  let key = `${arg1_tier_idx}:${arg2_equal_earth ? 'ee' : 'll'}`
+  let hit = proj_map.get(key)
+  if (hit)
+    return hit
+  let built = buildBinaryTierSolidPolygons(arg0_slice, arg1_tier_idx, arg2_equal_earth)
+  proj_map.set(key, built)
+  return built
+}
 
 /**
- * Builds deck.gl GeoJsonLayers rendering temporally sliced historical borders from atlas_dejure.naissance and atlas_defacto.naissance.
- * Memoises transformed geometries and isolates hover and selection into lightweight overlay layers for optimal FPS.
+ * Builds Deck.gl layers for zero-copy DVSB SubadminBinarySlice or standard GeoJSON borders,
+ * using stable layer IDs and singleton extensions so pan/zoom never tears down WebGL programs.
  *
  * @param {HistoricalBordersLayerOptions} arg0_options
  *
- * @returns {GeoJsonLayer[] | null}
+ * @returns {any[] | null}
  */
 export function createHistoricalBordersDeckLayer (
   arg0_options: HistoricalBordersLayerOptions
-): GeoJsonLayer[] | null {
+): any[] | null {
   //Convert from parameters
-  let options = (arg0_options) ? arg0_options : ({} as HistoricalBordersLayerOptions)
+  let options = arg0_options || ({} as HistoricalBordersLayerOptions)
   let borders_data = options.historicalBordersData
   let config = options.config
   let hovered_id = options.hoveredHistoricalId
@@ -76,53 +112,267 @@ export function createHistoricalBordersDeckLayer (
   let on_select = options.onSelectHistoricalFeature
   let projection = options.projection
   let selected_id = options.selectedHistoricalId
-  let _timeline_year = options.timelineYear
-
-  //Declare local instance variables
-  let base_layer: GeoJsonLayer
-  let base_rgba: [number, number, number, number]
-  let clean_tag: string
-  let data_tag: string
-  let feature_count: number
-  let fill_alpha: number
-  let fill_opacity: number
-  let hovered_feat: any
-  let is_cartesian: boolean
-  let is_drawing: boolean = Boolean(options.isDrawing)
-  let layer_data: any[]
-  let layer_id: string
-  let layers_array: GeoJsonLayer[] = []
-  let proj_map: Map<string, any[]>
-  let selected_feat: any
-  let stroke_color: string
-  let stroke_width: number
 
   //Guard clauses
-  if (!borders_data || !borders_data.features || borders_data.features.length === 0)
+  if (!borders_data)
+    return null
+  let binary_slice = borders_data.binary
+  let has_geojson = Boolean(borders_data.features && borders_data.features.length > 0)
+  if (!binary_slice && !has_geojson)
     return null
 
-  //Function body
-  data_tag = (borders_data as any).tag || (borders_data as any).date || borders_data.features[0]?.properties?.date || (borders_data as any).year || ''
-  clean_tag = data_tag ? String(data_tag).replace(/[^a-zA-Z0-9_-]/g, '_') : 'slice'
-  feature_count = borders_data.features.length
-  fill_opacity = (config?.fillOpacity !== undefined) ? config.fillOpacity : 0.0
-  fill_alpha = Math.round(fill_opacity * 255)
-  is_cartesian = (projection === 'Equirectangular' || projection === 'EqualEarth')
-  stroke_color = config?.strokeColor || '#d4af37'
-  stroke_width = (config?.strokeWidth !== undefined) ? config.strokeWidth : 1.25
-  base_rgba = parseHexToRgba(stroke_color, 200)
+  //Declare local instance variables
+  let data_tag = (borders_data as any).tag || (borders_data as any).date || (borders_data as any).year || ''
+  let clean_tag = data_tag ? String(data_tag).replace(/[^a-zA-Z0-9_-]/g, '_') : 'slice'
+  let fill_opacity = (config?.fillOpacity !== undefined) ? config.fillOpacity : 0.0
+  let fill_alpha = Math.round(fill_opacity * 255)
+  let is_cartesian = (projection === 'Equirectangular' || projection === 'EqualEarth')
+  let is_equal_earth = (projection === 'EqualEarth')
+  let is_drawing = Boolean(options.isDrawing)
+  let stroke_color = config?.strokeColor || '#d4af37'
+  let stroke_width = (config?.strokeWidth !== undefined) ? config.strokeWidth : 1.25
+  let base_rgba = parseHexToRgba(stroke_color, 200)
+  let base_layer_id = `historical-borders-${projection}${config?.dataset ? `-${config.dataset}` : ''}`
+  let layers_array: any[] = []
+  let coord_sys = is_cartesian ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT
 
-  layer_id = `historical-borders-${projection}${config?.dataset ? `-${config.dataset}` : ''}-${clean_tag}-${feature_count}`
+  //A. Zero-Copy Binary DVSB Subadmin Render Path (binary PathLayer + SafeSolidPolygonLayer)
+  if (binary_slice) {
+    let slice = binary_slice
+    let resolvePickedIdxFeature = (arg0_f_idx: number) => {
+      if (arg0_f_idx < 0 || arg0_f_idx >= slice.feature_count)
+        return null
+      return materializeBinaryFeature(slice, arg0_f_idx)
+    }
 
-  //Retrieve or create memoised layer data with stable reference across renders
+    let pushBinaryStrokeLayer = (
+      arg0_id: string,
+      arg1_tier_idx: number,
+      arg2_width: number,
+      arg3_line_alpha: number,
+      arg4_dash: [number, number] | null,
+      arg5_pickable: boolean
+    ) => {
+      let tier = slice.tiers[arg1_tier_idx]
+      if (tier.ring_count === 0 || arg2_width <= 0)
+        return
+      let pos = is_equal_earth ? getTierEqualEarthPositions(slice, arg1_tier_idx) : tier.positions
+      let has_dash = Boolean(arg4_dash && arg4_dash.length >= 2)
+      let exts = projection === 'Globe'
+        ? (has_dash ? EXT_GLOBE_DASH : EXT_GLOBE)
+        : (has_dash ? EXT_DASH : EXT_NONE)
+
+      let path_props: any = {
+        _pathType: 'open',
+        autoHighlight: false,
+        coordinateSystem: coord_sys,
+        data: {
+          attributes: {
+            getPath: { size: 2, value: pos },
+          },
+          length: tier.ring_count,
+          startIndices: tier.path_start_indices,
+        },
+        extensions: exts,
+        getColor: [base_rgba[0], base_rgba[1], base_rgba[2], arg3_line_alpha],
+        getWidth: arg2_width,
+        id: arg0_id,
+        onClick: (arg0_info: any) => {
+          if (is_drawing || arg0_info.index < 0 || !on_select)
+            return false
+          let feat = resolvePickedIdxFeature(tier.ring_to_feature[arg0_info.index])
+          if (!feat)
+            return false
+          let coord: [number, number] | undefined = arg0_info.coordinate
+            ? [arg0_info.coordinate[0], arg0_info.coordinate[1]]
+            : undefined
+          on_select(feat, coord, arg0_info.x, arg0_info.y)
+          return true
+        },
+        onHover: (arg0_info: any) => {
+          if (is_drawing || !on_hover)
+            return
+          let feat = arg0_info.index >= 0 ? resolvePickedIdxFeature(tier.ring_to_feature[arg0_info.index]) : null
+          on_hover(feat, arg0_info.x, arg0_info.y)
+        },
+        parameters: { depthTest: false },
+        pickable: arg5_pickable && !is_drawing,
+        updateTriggers: {
+          getColor: [stroke_color, arg3_line_alpha, clean_tag],
+          getWidth: [arg2_width],
+        },
+        widthMinPixels: Math.min(0.75, arg2_width),
+        widthUnits: 'pixels',
+      }
+      if (has_dash) {
+        path_props.dashJustified = true
+        path_props.dashUnits = 'pixels'
+        path_props.getDashArray = arg4_dash
+      }
+      layers_array.push(new PathLayer(path_props))
+    }
+
+    let pushBinaryFillLayer = (arg0_id: string, arg1_tier_idx: number, arg2_pickable: boolean) => {
+      let tier = slice.tiers[arg1_tier_idx]
+      if (tier.poly_count === 0)
+        return
+      let poly_data = getBinaryTierFillData(slice, arg1_tier_idx, is_equal_earth)
+      layers_array.push(
+        new SafeSolidPolygonLayer({
+          _normalize: false,
+          autoHighlight: false,
+          coordinateSystem: coord_sys,
+          data: poly_data,
+          extensions: projection === 'Globe' ? EXT_GLOBE : EXT_NONE,
+          filled: true,
+          getFillColor: (arg0_d: any) => {
+            if (fill_alpha <= 0)
+              return [0, 0, 0, 0]
+            let rgba = slice.feature_fill_rgba[arg0_d.feature_idx]
+            if (rgba !== 0)
+              return [(rgba >>> 24) & 255, (rgba >>> 16) & 255, (rgba >>> 8) & 255, fill_alpha]
+            return [base_rgba[0], base_rgba[1], base_rgba[2], Math.round(fill_alpha * 0.35)]
+          },
+          getPolygon: (arg0_d: any) => arg0_d.polygon,
+          id: arg0_id,
+          onClick: (arg0_info: any) => {
+            if (is_drawing || !arg0_info.object || !on_select)
+              return false
+            let feat = resolvePickedIdxFeature(arg0_info.object.feature_idx)
+            if (!feat)
+              return false
+            let coord: [number, number] | undefined = arg0_info.coordinate
+              ? [arg0_info.coordinate[0], arg0_info.coordinate[1]]
+              : undefined
+            on_select(feat, coord, arg0_info.x, arg0_info.y)
+            return true
+          },
+          onHover: (arg0_info: any) => {
+            if (is_drawing || !on_hover)
+              return
+            let feat = arg0_info.object ? resolvePickedIdxFeature(arg0_info.object.feature_idx) : null
+            on_hover(feat, arg0_info.x, arg0_info.y)
+          },
+          parameters: { depthTest: false },
+          pickable: arg2_pickable && !is_drawing,
+          updateTriggers: {
+            getFillColor: [stroke_color, fill_opacity, clean_tag],
+          },
+        } as any)
+      )
+    }
+
+    if (config?.dataset === 'adm_unified_borders' || config?.dataset === 'subadmin_borders') {
+      let tiers = {
+        ...DEFAULT_UNIFIED_TIERS,
+        ...(config.unifiedTiers || {}),
+      }
+      let show_adm0 = Boolean((tiers.adm0Visible ?? true) && slice.tiers[0].feat_count > 0)
+      let sub_fill_enabled = !show_adm0 && fill_alpha > 0
+      let w_adm0 = stroke_width > 0 ? Math.max(stroke_width * 1.5, 1.35) : 0
+      let w_adm1 = stroke_width
+      let w_adm2 = stroke_width > 0 ? Math.max(0.6, stroke_width * 0.75) : 0
+      let w_adm3 = stroke_width > 0 ? Math.max(0.45, stroke_width * 0.55) : 0
+
+      if (show_adm0)
+        pushBinaryFillLayer(`${base_layer_id}-adm0-fill`, 0, true)
+      if ((tiers.adm3Visible ?? true) && slice.tiers[3].feat_count > 0) {
+        if (sub_fill_enabled)
+          pushBinaryFillLayer(`${base_layer_id}-adm3-fill`, 3, true)
+        pushBinaryStrokeLayer(`${base_layer_id}-adm3`, 3, w_adm3, 165, [2, 3], true)
+      }
+      if ((tiers.adm2Visible ?? true) && slice.tiers[2].feat_count > 0) {
+        if (sub_fill_enabled)
+          pushBinaryFillLayer(`${base_layer_id}-adm2-fill`, 2, true)
+        pushBinaryStrokeLayer(`${base_layer_id}-adm2`, 2, w_adm2, 185, [6, 4], true)
+      }
+      if ((tiers.adm1Visible ?? true) && slice.tiers[1].feat_count > 0) {
+        if (sub_fill_enabled)
+          pushBinaryFillLayer(`${base_layer_id}-adm1-fill`, 1, true)
+        pushBinaryStrokeLayer(`${base_layer_id}-adm1`, 1, w_adm1, 215, null, true)
+      }
+      if (show_adm0 && w_adm0 > 0)
+        pushBinaryStrokeLayer(`${base_layer_id}-adm0-stroke`, 0, w_adm0, 255, null, false)
+    } else {
+      let active_tier = config?.dataset === 'adm1_borders'
+        ? 1
+        : (config?.dataset === 'adm2_borders' ? 2 : (config?.dataset === 'adm3_borders' ? 3 : 1))
+      let single_dash: [number, number] | null = (active_tier === 2)
+        ? [6, 4]
+        : (active_tier === 3 ? [2, 3] : null)
+      if (fill_alpha > 0)
+        pushBinaryFillLayer(`${base_layer_id}-adm${active_tier}-fill`, active_tier, true)
+      pushBinaryStrokeLayer(`${base_layer_id}-adm${active_tier}`, active_tier, stroke_width, 200, single_dash, true)
+    }
+
+    //O(1) Highlight / Selection overlays on binary slice
+    let id_map = (selected_id || hovered_id) ? getBinaryIdMap(slice) : null
+    if (selected_id && id_map) {
+      let clean_sel = String(selected_id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '')
+      let sel_idx = id_map.get(String(selected_id)) ?? id_map.get(clean_sel)
+      let sel_feat = sel_idx !== undefined ? materializeBinaryFeature(slice, sel_idx) : null
+      if (sel_feat) {
+        let g = is_equal_earth ? transformGeometryToEqualEarth(sel_feat.geometry) : sel_feat.geometry
+        layers_array.push(
+          new GeoJsonLayer({
+            coordinateSystem: coord_sys,
+            data: [{ ...sel_feat, geometry: g }],
+            extensions: projection === 'Globe' ? EXT_GLOBE : EXT_NONE,
+            filled: true,
+            getFillColor: [220, 38, 38, Math.max(fill_alpha, 55)],
+            getLineColor: [220, 38, 38, 255],
+            getLineWidth: Math.max(stroke_width * 2.0, 2.5),
+            id: `historical-borders-selected-${projection}`,
+            lineWidthMinPixels: 2,
+            lineWidthUnits: 'pixels',
+            parameters: { depthTest: false },
+            pickable: false,
+            stroked: true,
+            _subLayerProps: { 'polygons-fill': { type: SafeSolidPolygonLayer as any } },
+          })
+        )
+      }
+    }
+
+    if (!is_drawing && hovered_id && hovered_id !== selected_id && id_map) {
+      let clean_hov = String(hovered_id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '')
+      let hov_idx = id_map.get(String(hovered_id)) ?? id_map.get(clean_hov)
+      let hov_feat = hov_idx !== undefined ? materializeBinaryFeature(slice, hov_idx) : null
+      if (hov_feat) {
+        let g = is_equal_earth ? transformGeometryToEqualEarth(hov_feat.geometry) : hov_feat.geometry
+        layers_array.push(
+          new GeoJsonLayer({
+            coordinateSystem: coord_sys,
+            data: [{ ...hov_feat, geometry: g }],
+            extensions: projection === 'Globe' ? EXT_GLOBE : EXT_NONE,
+            filled: false,
+            getLineColor: [255, 255, 255, 240],
+            getLineWidth: Math.max(stroke_width * 1.5, 2.0),
+            id: `historical-borders-hovered-${projection}`,
+            lineWidthMinPixels: 1.5,
+            lineWidthUnits: 'pixels',
+            parameters: { depthTest: false },
+            pickable: false,
+            stroked: true,
+            _subLayerProps: { 'polygons-fill': { type: SafeSolidPolygonLayer as any } },
+          })
+        )
+      }
+    }
+
+    return layers_array
+  }
+
+  //B. Legacy GeoJSON Sovereign / Fallback Path
   if (!cached_layer_data_map.has(borders_data))
     cached_layer_data_map.set(borders_data, new Map())
 
-  proj_map = cached_layer_data_map.get(borders_data)!
+  let layer_data: any[]
+  let proj_map = cached_layer_data_map.get(borders_data)!
   if (proj_map.has(projection)) {
     layer_data = proj_map.get(projection)!
   } else {
-    if (projection === 'EqualEarth') {
+    if (is_equal_earth) {
       layer_data = borders_data.features.map((arg0_f) => {
         let base_g = arg0_f.properties?._sanitized ? arg0_f.geometry : sanitizePolygonGeometry(arg0_f.geometry)
         return {
@@ -160,16 +410,15 @@ export function createHistoricalBordersDeckLayer (
       : base_rgba
     let tier_pickable = tier_opts.pickable !== undefined ? (tier_opts.pickable && !is_drawing) : !is_drawing
     let tier_stroked = tier_opts.strokeEnabled !== undefined ? (tier_opts.strokeEnabled && arg2_width > 0) : (arg2_width > 0)
-    let extensions: any[] = []
-    if (projection === 'Globe')
-      extensions.push(new GlobeAntipodeCullExtension({ cullThreshold: -0.005 }))
-    if (arg3_dash && arg3_dash.length >= 2)
-      extensions.push(new PathStyleExtension({ dash: true }))
+    let has_dash = Boolean(arg3_dash && arg3_dash.length >= 2)
+    let extensions = projection === 'Globe'
+      ? (has_dash ? EXT_GLOBE_DASH : EXT_GLOBE)
+      : (has_dash ? EXT_DASH : EXT_NONE)
 
     let layer_props: any = {
       id: arg0_id,
       data: arg1_data,
-      coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+      coordinateSystem: coord_sys,
       pickable: tier_pickable,
       autoHighlight: tier_pickable,
       highlightColor: [255, 255, 255, 50],
@@ -211,7 +460,7 @@ export function createHistoricalBordersDeckLayer (
           on_hover(raw_feat, arg0_info.x, arg0_info.y)
         }
       },
-      extensions: extensions,
+      extensions,
       _subLayerProps: {
         'polygons-fill': {
           type: SafeSolidPolygonLayer as any,
@@ -222,7 +471,7 @@ export function createHistoricalBordersDeckLayer (
       },
     }
 
-    if (arg3_dash && arg3_dash.length >= 2) {
+    if (has_dash) {
       layer_props.dashJustified = true
       layer_props.dashUnits = 'pixels'
       layer_props.getDashArray = arg3_dash
@@ -231,7 +480,6 @@ export function createHistoricalBordersDeckLayer (
     return new GeoJsonLayer(layer_props)
   }
 
-  //1. Base historical borders layer (Unified stacked ADM0 fill -> ADM3 -> ADM2 -> ADM1 -> ADM0 stroke, or single styled tier)
   if (config?.dataset === 'adm_unified_borders') {
     let tiers = {
       ...DEFAULT_UNIFIED_TIERS,
@@ -246,38 +494,38 @@ export function createHistoricalBordersDeckLayer (
     let adm3_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 3)
     let show_adm0 = Boolean((tiers.adm0Visible ?? true) && adm0_data.length > 0)
     let sub_fill_enabled = !show_adm0 && fill_alpha > 0
-    let w_adm0 = stroke_width > 0 ? Math.max(stroke_width*1.5, 1.35) : 0
+    let w_adm0 = stroke_width > 0 ? Math.max(stroke_width * 1.5, 1.35) : 0
     let w_adm1 = stroke_width
-    let w_adm2 = stroke_width > 0 ? Math.max(0.6, stroke_width*0.75) : 0
-    let w_adm3 = stroke_width > 0 ? Math.max(0.45, stroke_width*0.55) : 0
+    let w_adm2 = stroke_width > 0 ? Math.max(0.6, stroke_width * 0.75) : 0
+    let w_adm3 = stroke_width > 0 ? Math.max(0.45, stroke_width * 0.55) : 0
 
     if (show_adm0) {
-      layers_array.push(buildTierLayer(`${layer_id}-adm0-fill`, adm0_data, 0, null, {
+      layers_array.push(buildTierLayer(`${base_layer_id}-adm0-fill`, adm0_data, 0, null, {
         fillEnabled: true,
         pickable: true,
         strokeEnabled: false,
       }))
     }
     if ((tiers.adm3Visible ?? true) && adm3_data.length > 0) {
-      layers_array.push(buildTierLayer(`${layer_id}-adm3`, adm3_data, w_adm3, [2, 3], {
+      layers_array.push(buildTierLayer(`${base_layer_id}-adm3`, adm3_data, w_adm3, [2, 3], {
         fillEnabled: sub_fill_enabled,
         lineAlpha: 165,
       }))
     }
     if ((tiers.adm2Visible ?? true) && adm2_data.length > 0) {
-      layers_array.push(buildTierLayer(`${layer_id}-adm2`, adm2_data, w_adm2, [6, 4], {
+      layers_array.push(buildTierLayer(`${base_layer_id}-adm2`, adm2_data, w_adm2, [6, 4], {
         fillEnabled: sub_fill_enabled,
         lineAlpha: 185,
       }))
     }
     if ((tiers.adm1Visible ?? true) && adm1_data.length > 0) {
-      layers_array.push(buildTierLayer(`${layer_id}-adm1`, adm1_data, w_adm1, null, {
+      layers_array.push(buildTierLayer(`${base_layer_id}-adm1`, adm1_data, w_adm1, null, {
         fillEnabled: sub_fill_enabled,
         lineAlpha: 215,
       }))
     }
     if (show_adm0 && w_adm0 > 0) {
-      layers_array.push(buildTierLayer(`${layer_id}-adm0-stroke`, adm0_data, w_adm0, null, {
+      layers_array.push(buildTierLayer(`${base_layer_id}-adm0-stroke`, adm0_data, w_adm0, null, {
         fillEnabled: false,
         lineAlpha: 255,
         pickable: false,
@@ -288,14 +536,12 @@ export function createHistoricalBordersDeckLayer (
     let single_dash: [number, number] | null = (config?.dataset === 'adm2_borders')
       ? [6, 4]
       : (config?.dataset === 'adm3_borders' ? [2, 3] : null)
-    base_layer = buildTierLayer(layer_id, layer_data, stroke_width, single_dash)
-    layers_array.push(base_layer)
+    layers_array.push(buildTierLayer(base_layer_id, layer_data, stroke_width, single_dash))
   }
 
-  //2. Selected historical feature overlay (single feature, zero impact on base layer)
   if (selected_id) {
     let clean_sel_id = String(selected_id).replace(/^naissance_/, '')
-    selected_feat = layer_data.find((arg0_d: any) => {
+    let selected_feat = layer_data.find((arg0_d: any) => {
       let d_id = String(arg0_d.id || arg0_d.properties?.id || '').replace(/^naissance_/, '')
       let raw_id = String(arg0_d.raw_feature?.id || arg0_d.raw_feature?.properties?.id || '').replace(/^naissance_/, '')
       return (d_id && d_id === clean_sel_id) || (raw_id && raw_id === clean_sel_id)
@@ -304,9 +550,9 @@ export function createHistoricalBordersDeckLayer (
     if (selected_feat) {
       layers_array.push(
         new GeoJsonLayer({
-          id: `historical-borders-selected-${projection}-${selected_id}`,
+          id: `historical-borders-selected-${projection}`,
           data: [selected_feat],
-          coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+          coordinateSystem: coord_sys,
           pickable: false,
           stroked: true,
           filled: true,
@@ -315,24 +561,17 @@ export function createHistoricalBordersDeckLayer (
           getFillColor: [220, 38, 38, Math.max(fill_alpha, 55)],
           lineWidthUnits: 'pixels',
           lineWidthMinPixels: 2,
-          extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
-          _subLayerProps: {
-            'polygons-fill': {
-              type: SafeSolidPolygonLayer as any,
-            },
-          },
-          parameters: {
-            depthTest: false,
-          },
+          extensions: projection === 'Globe' ? EXT_GLOBE : EXT_NONE,
+          _subLayerProps: { 'polygons-fill': { type: SafeSolidPolygonLayer as any } },
+          parameters: { depthTest: false },
         })
       )
     }
   }
 
-  //3. Hovered historical feature outline overlay (single feature stroke outline)
   if (!is_drawing && hovered_id && hovered_id !== selected_id) {
     let clean_hov_id = String(hovered_id).replace(/^naissance_/, '')
-    hovered_feat = layer_data.find((arg0_d: any) => {
+    let hovered_feat = layer_data.find((arg0_d: any) => {
       let d_id = String(arg0_d.id || arg0_d.properties?.id || '').replace(/^naissance_/, '')
       let raw_id = String(arg0_d.raw_feature?.id || arg0_d.raw_feature?.properties?.id || '').replace(/^naissance_/, '')
       return (d_id && d_id === clean_hov_id) || (raw_id && raw_id === clean_hov_id)
@@ -341,9 +580,9 @@ export function createHistoricalBordersDeckLayer (
     if (hovered_feat) {
       layers_array.push(
         new GeoJsonLayer({
-          id: `historical-borders-hovered-${projection}-${hovered_id}`,
+          id: `historical-borders-hovered-${projection}`,
           data: [hovered_feat],
-          coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+          coordinateSystem: coord_sys,
           pickable: false,
           stroked: true,
           filled: false,
@@ -351,20 +590,13 @@ export function createHistoricalBordersDeckLayer (
           getLineColor: [255, 255, 255, 240],
           lineWidthUnits: 'pixels',
           lineWidthMinPixels: 1.5,
-          extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
-          _subLayerProps: {
-            'polygons-fill': {
-              type: SafeSolidPolygonLayer as any,
-            },
-          },
-          parameters: {
-            depthTest: false,
-          },
+          extensions: projection === 'Globe' ? EXT_GLOBE : EXT_NONE,
+          _subLayerProps: { 'polygons-fill': { type: SafeSolidPolygonLayer as any } },
+          parameters: { depthTest: false },
         })
       )
     }
   }
 
-  //Return statement
   return layers_array
 }

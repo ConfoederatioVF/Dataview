@@ -1,11 +1,28 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import type { HistoricalBorderFeature, HistoricalBordersResponse } from '@server/AtlasBordersService'
+import { parseDvsbWirePacket, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { onBordersUpdate } from '@framework/config/config_hot_reload'
-import { isSubadminBorderDatasetId, normaliseBorderDatasetId, type UnifiedBorderTierConfig } from '@framework/geopng/types'
+import { isSubadminBorderDatasetId, normaliseBorderDatasetId, type UnifiedBorderTierConfig } from '@framework/geopng/types.ts'
 import { UfDate, type UfDateObject } from '@framework/utils/uf_date'
+
+export type HistoricalBordersCollection = HistoricalBordersResponse & {
+  binary?: SubadminBinarySlice
+  collection?: {
+    binary?: SubadminBinarySlice
+    count?: number
+    date?: string
+    features: HistoricalBorderFeature[]
+    source?: 'naissance' | null
+    tag?: string
+    type: 'FeatureCollection'
+    year?: number
+    [key: string]: any
+  }
+}
 
 export interface HistoricalBordersHookResult {
   bordersData: {
+    binary?: SubadminBinarySlice
     count?: number
     date?: string
     features: HistoricalBorderFeature[]
@@ -21,7 +38,79 @@ export interface HistoricalBordersHookResult {
   year: number
 }
 
-let client_borders_cache = new Map<string, HistoricalBordersResponse>()
+interface SubadminLoadedState {
+  dataset: string
+  loaded_bbox: [number, number, number, number]
+  slice_key: string
+  valid_from_ts: number
+  valid_until_ts: number
+  zoom_tag: string
+}
+
+let client_borders_cache = new Map<string, HistoricalBordersCollection>()
+let client_in_flight_fetches = new Map<string, {
+  controller: AbortController
+  promise: Promise<HistoricalBordersCollection>
+  subscribers: number
+}>()
+
+/**
+ * Computes canonical zoom/tier cache tag so zoom steps within the same LOD and tier mask share one slice.
+ */
+function resolveSubadminZoomTag (
+  arg0_dataset: string,
+  arg1_zoom?: number,
+  arg2_min_z0?: number,
+  arg3_min_z1?: number,
+  arg4_min_z2?: number,
+  arg5_min_z3?: number
+): string {
+  if (!isSubadminBorderDatasetId(arg0_dataset))
+    return arg1_zoom !== undefined ? `z${arg1_zoom}` : ''
+  let z = arg1_zoom ?? 2
+  let lod = z >= 7 ? 2 : (z >= 4 ? 1 : 0)
+  if (arg0_dataset === 'adm_unified_borders' || arg0_dataset === 'subadmin_borders') {
+    let m0 = z >= (arg2_min_z0 ?? 0) ? 1 : 0
+    let m1 = z >= (arg3_min_z1 ?? 0) ? 2 : 0
+    let m2 = z >= (arg4_min_z2 ?? 3.5) ? 4 : 0
+    let m3 = z >= (arg5_min_z3 ?? 6.0) ? 8 : 0
+    return `l${lod}_m${m0 | m1 | m2 | m3}`
+  }
+  return `l${lod}`
+}
+
+/**
+ * Computes overscan-padded snapped bounding box for subadmin panning containment.
+ */
+function computeOverscanBBox (
+  arg0_bbox: [number, number, number, number] | undefined,
+  arg1_dataset: string,
+  arg2_zoom: number
+): [number, number, number, number] | undefined {
+  if (!isSubadminBorderDatasetId(arg1_dataset))
+    return arg0_bbox
+  if (!arg0_bbox)
+    return [-180, -90, 180, 90]
+
+  let w = arg0_bbox[2] - arg0_bbox[0]
+  let h = arg0_bbox[3] - arg0_bbox[1]
+  if (arg2_zoom < 2.5 || (w >= 180 && (arg1_dataset === 'adm1_borders' || arg1_dataset === 'adm_unified_borders' || arg1_dataset === 'subadmin_borders')))
+    return [-180, -90, 180, 90]
+
+  let lod = arg2_zoom >= 7 ? 2 : (arg2_zoom >= 4 ? 1 : 0)
+  let pad_factor = 0.5
+  let grid = lod === 2 ? 4 : (lod === 1 ? 10 : 30)
+  let px0 = Math.max(-180, arg0_bbox[0] - w * pad_factor)
+  let py0 = Math.max(-90, arg0_bbox[1] - h * pad_factor)
+  let px1 = Math.min(180, arg0_bbox[2] + w * pad_factor)
+  let py1 = Math.min(90, arg0_bbox[3] + h * pad_factor)
+
+  let s0 = Math.max(-180, Math.floor(px0 / grid) * grid)
+  let s1 = Math.max(-90, Math.floor(py0 / grid) * grid)
+  let s2 = Math.min(180, Math.ceil(px1 / grid) * grid)
+  let s3 = Math.min(90, Math.ceil(py1 / grid) * grid)
+  return [s0, s1, s2, s3]
+}
 
 /**
  * Clears the client-side historical borders cache.
@@ -34,20 +123,24 @@ export let clearClientBordersCache = function (): void {
 }
 
 /**
- * Asynchronously fetches and caches historical borders for a given temporal key.
+ * Checks whether a dataset identifier belongs to Subadmin layers.
+ */
+export let isSubadminBorderDataset = function (arg0_dataset?: string): boolean {
+  return isSubadminBorderDatasetId(arg0_dataset)
+}
+
+/**
+ * Asynchronously fetches and caches historical borders (zero-JSON DVSB binary for subadmin layers).
  *
  * @param {string} arg0_dataset
  * @param {number} arg1_year
  * @param {number} [arg2_month=1]
  * @param {number} [arg3_day=1]
  * @param {AbortSignal} [arg4_signal]
+ * @param {object} [arg5_subadmin_opts]
  *
- * @returns {Promise<HistoricalBordersResponse>}
+ * @returns {Promise<HistoricalBordersCollection>}
  */
-export let isSubadminBorderDataset = function (arg0_dataset?: string): boolean {
-  return isSubadminBorderDatasetId(arg0_dataset)
-}
-
 export let fetchHistoricalBordersAsync = async function (
   arg0_dataset: string,
   arg1_year: number,
@@ -62,7 +155,7 @@ export let fetchHistoricalBordersAsync = async function (
     minZoomAdm3?: number
     zoom?: number
   }
-): Promise<HistoricalBordersResponse> {
+): Promise<HistoricalBordersCollection> {
   //Convert from parameters
   let dataset = normaliseBorderDatasetId(arg0_dataset, 'dejure_borders')
   let day = arg3_day
@@ -72,96 +165,150 @@ export let fetchHistoricalBordersAsync = async function (
   let year = arg1_year
 
   //Declare local instance variables
+  let is_sub = isSubadminBorderDataset(dataset)
   let bbox_key = sub_opts.bbox ? sub_opts.bbox.join(',') : ''
-  let zoom_key = sub_opts.zoom !== undefined ? `z${sub_opts.zoom}` : ''
-  let tiers_key = `${sub_opts.minZoomAdm0 ?? ''}_${sub_opts.minZoomAdm1 ?? ''}_${sub_opts.minZoomAdm2 ?? ''}_${sub_opts.minZoomAdm3 ?? ''}`
-  let cache_key = isSubadminBorderDataset(dataset)
-    ? `${dataset}:${year}-${month}-${day}:${zoom_key}:${bbox_key}:${tiers_key}`
+  let zoom_tag = resolveSubadminZoomTag(
+    dataset,
+    sub_opts.zoom,
+    sub_opts.minZoomAdm0,
+    sub_opts.minZoomAdm1,
+    sub_opts.minZoomAdm2,
+    sub_opts.minZoomAdm3
+  )
+  let cache_key = is_sub
+    ? `${dataset}:${year}-${month}-${day}:${zoom_tag}:${bbox_key}`
     : `${dataset}:${year}-${month}-${day}`
-  let data: HistoricalBordersResponse
-  let max_cache_size: number
-  let oldest_k: string | undefined
-  let res: Response
-  let url: string
 
   //Guard clauses
+  if (signal?.aborted)
+    throw new DOMException('Aborted', 'AbortError')
+
   if (client_borders_cache.has(cache_key)) {
     let cached = client_borders_cache.get(cache_key)!
-    if (cached.features && (cached.features.length > 0 || year < -3000 || isSubadminBorderDataset(dataset)))
+    if ((cached.features && cached.features.length > 0) || cached.binary || year < -3000 || is_sub) {
+      client_borders_cache.delete(cache_key)
+      client_borders_cache.set(cache_key, cached)
       return cached
+    }
     client_borders_cache.delete(cache_key)
   }
 
-  //Function body
-  url = `/api/atlas/borders.json?year=${year}&dataset=${dataset}&day=${day}&month=${month}`
-  if (isSubadminBorderDataset(dataset)) {
-    if (sub_opts.zoom !== undefined)
-      url += `&zoom=${sub_opts.zoom}`
-    if (sub_opts.bbox)
-      url += `&bbox=${sub_opts.bbox.join(',')}`
-    if (sub_opts.minZoomAdm0 !== undefined)
-      url += `&min_zoom_adm0=${sub_opts.minZoomAdm0}`
-    if (sub_opts.minZoomAdm1 !== undefined)
-      url += `&min_zoom_adm1=${sub_opts.minZoomAdm1}`
-    if (sub_opts.minZoomAdm2 !== undefined)
-      url += `&min_zoom_adm2=${sub_opts.minZoomAdm2}`
-    if (sub_opts.minZoomAdm3 !== undefined)
-      url += `&min_zoom_adm3=${sub_opts.minZoomAdm3}`
-  }
-  res = await fetch(url, { signal })
-  if (!res.ok)
-    throw new Error(`HTTP error ${res.status}`)
-
-  data = await res.json()
-  let collection: {
-    count?: number
-    date?: string
-    features: HistoricalBorderFeature[]
-    source?: 'naissance' | null
-    tag?: string
-    type: 'FeatureCollection'
-    year?: number
-    [key: string]: any
-  } = {
-    count: data.count,
-    date: data.date || data.features[0]?.properties?.date,
-    features: data.features,
-    source: data.source,
-    tag: cache_key,
-    type: 'FeatureCollection',
-    year: data.year,
-  }
-  ;(data as any).collection = collection
-
-  //Cap client-side cache
-  max_cache_size = 1000
-  while (client_borders_cache.size >= max_cache_size) {
-    oldest_k = client_borders_cache.keys().next().value
-    if (oldest_k) {
-      client_borders_cache.delete(oldest_k)
-    } else {
-      break
+  let flight = client_in_flight_fetches.get(cache_key)
+  if (!flight) {
+    let endpoint = is_sub ? '/api/atlas/borders.bin' : '/api/atlas/borders.json'
+    let url = `${endpoint}?year=${year}&dataset=${dataset}&day=${day}&month=${month}`
+    if (is_sub) {
+      if (sub_opts.zoom !== undefined)
+        url += `&zoom=${sub_opts.zoom}`
+      if (sub_opts.bbox)
+        url += `&bbox=${sub_opts.bbox.join(',')}`
+      if (sub_opts.minZoomAdm0 !== undefined)
+        url += `&min_zoom_adm0=${sub_opts.minZoomAdm0}`
+      if (sub_opts.minZoomAdm1 !== undefined)
+        url += `&min_zoom_adm1=${sub_opts.minZoomAdm1}`
+      if (sub_opts.minZoomAdm2 !== undefined)
+        url += `&min_zoom_adm2=${sub_opts.minZoomAdm2}`
+      if (sub_opts.minZoomAdm3 !== undefined)
+        url += `&min_zoom_adm3=${sub_opts.minZoomAdm3}`
     }
+
+    let controller = new AbortController()
+    let promise = (async (): Promise<HistoricalBordersCollection> => {
+      try {
+        let res = await fetch(url, { signal: controller.signal })
+        if (!res.ok)
+          throw new Error(`HTTP error ${res.status}`)
+
+        let content_type = (res.headers.get('content-type') || '').toLowerCase()
+        let atlas_fmt = (res.headers.get('x-atlas-format') || '').toLowerCase()
+        let data: HistoricalBordersCollection
+
+        if (is_sub && (atlas_fmt === 'dvsb-v1' || content_type.includes('octet-stream'))) {
+          let ab = await res.arrayBuffer()
+          let slice = parseDvsbWirePacket(ab)
+          let formatted_date = UfDate.formatDate({ day: slice.day, month: slice.month, year: slice.year })
+          let coll = {
+            binary: slice,
+            count: slice.feature_count,
+            date: formatted_date,
+            features: [] as HistoricalBorderFeature[],
+            source: 'naissance' as const,
+            tag: cache_key,
+            type: 'FeatureCollection' as const,
+            year: slice.year,
+          }
+          data = {
+            binary: slice,
+            collection: coll,
+            count: slice.feature_count,
+            date: formatted_date,
+            domain: slice.domain,
+            features: [],
+            source: 'naissance',
+            timestamp: slice.timestamp,
+            year: slice.year,
+          }
+        } else {
+          let raw_data: HistoricalBordersResponse = await res.json()
+          let coll = {
+            count: raw_data.count,
+            date: raw_data.date || raw_data.features[0]?.properties?.date,
+            features: raw_data.features,
+            source: raw_data.source,
+            tag: cache_key,
+            type: 'FeatureCollection' as const,
+            year: raw_data.year,
+          }
+          data = {
+            ...raw_data,
+            collection: coll,
+          }
+        }
+
+        let max_cache_size = 1000
+        while (client_borders_cache.size >= max_cache_size) {
+          let oldest_k = client_borders_cache.keys().next().value
+          if (oldest_k)
+            client_borders_cache.delete(oldest_k)
+          else
+            break
+        }
+        client_borders_cache.set(cache_key, data)
+        return data
+      } finally {
+        client_in_flight_fetches.delete(cache_key)
+      }
+    })()
+
+    flight = { controller, promise, subscribers: 0 }
+    client_in_flight_fetches.set(cache_key, flight)
   }
 
-  client_borders_cache.set(cache_key, data)
+  flight.subscribers++
+  let aborted_locally = false
+  let onAbort = () => {
+    aborted_locally = true
+    flight!.subscribers = Math.max(0, flight!.subscribers - 1)
+    if (flight!.subscribers === 0)
+      flight!.controller.abort()
+  }
+  if (signal)
+    signal.addEventListener('abort', onAbort, { once: true })
 
-  //Return statement
-  return data
+  try {
+    let result = await flight.promise
+    if (aborted_locally || signal?.aborted)
+      throw new DOMException('Aborted', 'AbortError')
+    return result
+  } finally {
+    if (signal)
+      signal.removeEventListener('abort', onAbort)
+  }
 }
 
 /**
- * Hook to asynchronously fetch and cache historical borders from atlas_dejure.naissance and atlas_defacto.naissance.
- * Operates a single-in-flight background queue during timelapse playback to prevent network saturation,
- * whilst providing instant responsive updates on playback stop and timeline scrubbing.
- *
- * @param {string | null} [arg0_active_layer_id]
- * @param {number} arg1_timeline_year
- * @param {boolean} [arg2_enabled=false]
- * @param {string} [arg3_dataset]
- * @param {{ isPlaying?: boolean; snapToKeyframes?: boolean } | boolean} [arg4_options]
- *
- * @returns {HistoricalBordersHookResult}
+ * Race-free React hook to asynchronously fetch, cache, and contain-skip historical borders
+ * using monotonic request epochs, canonical LOD zoom bucketing, and overscan bbox containment.
  */
 export let useHistoricalBorders = function (
   arg0_active_layer_id?: string | null,
@@ -186,15 +333,7 @@ export let useHistoricalBorders = function (
   //Declare local instance variables
   let active_controller_ref = useRef<AbortController | null>(null)
   let active_fetch_ref = useRef<boolean>(false)
-  let borders_data: {
-    count?: number
-    date?: string
-    features: HistoricalBorderFeature[]
-    tag?: string
-    type: 'FeatureCollection'
-    year?: number
-    [key: string]: any
-  } | null
+  let borders_data: HistoricalBordersHookResult['bordersData']
   let cache_key: string
   let dataset = normaliseBorderDatasetId(
     custom_dataset || (active_layer_id && active_layer_id.includes('border') ? active_layer_id : undefined),
@@ -207,6 +346,7 @@ export let useHistoricalBorders = function (
   let effective_month: number
   let effective_year: number
   let error: string | null
+  let has_loaded_ref = useRef<boolean>(false)
   let in_flight_target_key_ref = useRef<string>('')
   let is_active: boolean
   let is_loading: boolean
@@ -222,45 +362,36 @@ export let useHistoricalBorders = function (
     minZoomAdm2?: number
     minZoomAdm3?: number
     month: number
+    target_ts: number
+    viewport_bbox?: [number, number, number, number]
     year: number
     zoom?: number
+    zoom_tag: string
   }>({
     cache_key: '',
     dataset,
     day: 1,
     is_playing: false,
     month: 1,
+    target_ts: 0,
     year: 1950,
+    zoom_tag: '',
   })
+  let loaded_state_ref = useRef<SubadminLoadedState | null>(null)
   let pump_queue: () => void
   let rendered_key_ref = useRef<string>('')
-  let set_borders_data: React.Dispatch<React.SetStateAction<{
-    count?: number
-    date?: string
-    features: HistoricalBorderFeature[]
-    tag?: string
-    type: 'FeatureCollection'
-    year?: number
-    [key: string]: any
-  } | null>>
+  let request_epoch_ref = useRef<number>(0)
+  let set_borders_data: React.Dispatch<React.SetStateAction<HistoricalBordersHookResult['bordersData']>>
   let set_domain: React.Dispatch<React.SetStateAction<[number, number] | null>>
   let set_error: React.Dispatch<React.SetStateAction<string | null>>
   let set_is_loading: React.Dispatch<React.SetStateAction<boolean>>
   let set_source: React.Dispatch<React.SetStateAction<'naissance' | null>>
-  let snap_to_keyframes = Boolean(options.snapToKeyframes)
+  let _snap_to_keyframes = Boolean(options.snapToKeyframes)
   let source: 'naissance' | null
   let was_playing_ref = useRef<boolean>(is_playing)
 
   //Function body
-  ;[borders_data, set_borders_data] = useState<{
-    count?: number
-    date?: string
-    features: HistoricalBorderFeature[]
-    tag?: string
-    type: 'FeatureCollection'
-    year?: number
-    [key: string]: any
-  } | null>(null)
+  ;[borders_data, set_borders_data] = useState<HistoricalBordersHookResult['bordersData']>(null)
   ;[domain, set_domain] = useState<[number, number] | null>(null)
   ;[error, set_error] = useState<string | null>(null)
   ;[is_loading, set_is_loading] = useState<boolean>(false)
@@ -276,41 +407,62 @@ export let useHistoricalBorders = function (
     Boolean(active_layer_id && active_layer_id.includes('border'))
 
   let is_subadmin = isSubadminBorderDataset(dataset)
-  let quant_zoom = (is_subadmin && options.zoom !== undefined) ? (Math.round(options.zoom * 2) / 2) : undefined
-  let quant_bbox: [number, number, number, number] | undefined = (is_subadmin && options.bbox)
-    ? [
-      Math.max(-180, Math.floor(options.bbox[0]) - 1),
-      Math.max(-90, Math.floor(options.bbox[1]) - 1),
-      Math.min(180, Math.ceil(options.bbox[2]) + 1),
-      Math.min(90, Math.ceil(options.bbox[3]) + 1),
-    ]
-    : undefined
+  let raw_zoom = options.zoom ?? 2
   let min_z0 = options.unifiedTiers ? (options.unifiedTiers.adm0Visible === false ? 999 : options.unifiedTiers.adm0MinZoom) : undefined
   let min_z1 = options.unifiedTiers ? (options.unifiedTiers.adm1Visible === false ? 999 : options.unifiedTiers.adm1MinZoom) : undefined
   let min_z2 = options.unifiedTiers ? (options.unifiedTiers.adm2Visible === false ? 999 : options.unifiedTiers.adm2MinZoom) : undefined
   let min_z3 = options.unifiedTiers ? (options.unifiedTiers.adm3Visible === false ? 999 : options.unifiedTiers.adm3MinZoom) : undefined
+  let zoom_tag = resolveSubadminZoomTag(dataset, raw_zoom, min_z0, min_z1, min_z2, min_z3)
+  let quant_zoom = is_subadmin ? (raw_zoom >= 7 ? 7 : (raw_zoom >= 4 ? 4 : 1.5)) : undefined
+  let overscan_bbox = is_subadmin ? computeOverscanBBox(options.bbox, dataset, raw_zoom) : undefined
 
   date_obj = UfDate.fromFractionalYear(timeline_year)
   effective_year = date_obj.year
   effective_month = is_subadmin ? date_obj.month : ((effective_year < 1886) ? 1 : date_obj.month)
   effective_day = is_subadmin ? date_obj.day : ((effective_year < 1886) ? 1 : date_obj.day)
+  let target_ts = UfDate.getTimestamp({ day: effective_day, hour: 0, minute: 0, month: effective_month, year: effective_year })
 
   cache_key = is_subadmin
-    ? `${dataset}:${effective_year}-${effective_month}-${effective_day}:z${quant_zoom ?? 'none'}:${quant_bbox ? quant_bbox.join(',') : ''}:${min_z0 ?? ''}_${min_z1 ?? ''}_${min_z2 ?? ''}_${min_z3 ?? ''}`
+    ? `${dataset}:${effective_year}-${effective_month}-${effective_day}:${zoom_tag}:${overscan_bbox ? overscan_bbox.join(',') : ''}`
     : `${dataset}:${effective_year}-${effective_month}-${effective_day}`
 
   pump_queue = useCallback(function () {
     let target = latest_target_ref.current
+    let is_sub = isSubadminBorderDataset(target.dataset)
 
-    //Guard clause: already rendered
     if (rendered_key_ref.current === target.cache_key && client_borders_cache.has(target.cache_key))
       return
+
+    //0. Overscan viewport + temporal validity containment skip for subadmin datasets
+    if (is_sub && loaded_state_ref.current) {
+      let ls = loaded_state_ref.current
+      let vp = target.viewport_bbox
+      let lb = ls.loaded_bbox
+      let bbox_covered = !vp || (
+        vp[0] >= lb[0] &&
+        vp[1] >= lb[1] &&
+        vp[2] <= lb[2] &&
+        vp[3] <= lb[3]
+      )
+      if (
+        ls.dataset === target.dataset &&
+        ls.zoom_tag === target.zoom_tag &&
+        bbox_covered &&
+        target.target_ts >= ls.valid_from_ts &&
+        target.target_ts < ls.valid_until_ts &&
+        client_borders_cache.has(ls.slice_key)
+      ) {
+        rendered_key_ref.current = ls.slice_key
+        return
+      }
+    }
 
     //1. Instant client-side cache hit
     if (client_borders_cache.has(target.cache_key)) {
       let cached = client_borders_cache.get(target.cache_key)!
-      if (cached.features && (cached.features.length > 0 || target.year < -3000)) {
+      if ((cached.features && cached.features.length > 0) || cached.binary || target.year < -3000 || is_sub) {
         let coll = (cached as any).collection || {
+          binary: cached.binary,
           count: cached.count,
           date: cached.date || cached.features[0]?.properties?.date,
           features: cached.features,
@@ -319,6 +471,17 @@ export let useHistoricalBorders = function (
           year: cached.year,
         }
         rendered_key_ref.current = target.cache_key
+        has_loaded_ref.current = true
+        if (cached.binary && target.bbox) {
+          loaded_state_ref.current = {
+            dataset: target.dataset,
+            loaded_bbox: target.bbox,
+            slice_key: target.cache_key,
+            valid_from_ts: cached.binary.valid_from_ts,
+            valid_until_ts: cached.binary.valid_until_ts,
+            zoom_tag: target.zoom_tag,
+          }
+        }
         set_borders_data(coll)
         set_domain(cached.domain)
         set_source(cached.source)
@@ -329,25 +492,23 @@ export let useHistoricalBorders = function (
       client_borders_cache.delete(target.cache_key)
     }
 
-    //2. If a fetch is already in flight
+    //2. Deduplicate or cancel in-flight fetch safely via monotonic epoch
     if (active_fetch_ref.current) {
-      if (in_flight_target_key_ref.current === target.cache_key) {
-        //Already fetching this exact target: let it proceed without aborting
+      if (in_flight_target_key_ref.current === target.cache_key)
         return
-      }
       if (!target.is_playing && active_controller_ref.current) {
-        //User stopped or scrubbed to a different target: abort previous background request
+        request_epoch_ref.current++
         active_controller_ref.current.abort()
         active_controller_ref.current = null
         active_fetch_ref.current = false
         in_flight_target_key_ref.current = ''
       } else {
-        //Playback is actively running: let in-flight request complete smoothly; it will trigger the next target on finish
         return
       }
     }
 
-    //3. Dispatch single in-flight network request
+    //3. Dispatch single in-flight network request guarded by monotonic request epoch
+    let my_epoch = ++request_epoch_ref.current
     active_fetch_ref.current = true
     let controller = new AbortController()
     active_controller_ref.current = controller
@@ -355,6 +516,8 @@ export let useHistoricalBorders = function (
     let current_target = target
     let target_key = target.cache_key
     in_flight_target_key_ref.current = target_key
+    if (!has_loaded_ref.current)
+      set_is_loading(true)
 
     fetchHistoricalBordersAsync(
       current_target.dataset,
@@ -372,11 +535,15 @@ export let useHistoricalBorders = function (
       }
     )
       .then((arg0_data) => {
+        if (request_epoch_ref.current !== my_epoch)
+          return
+
         active_fetch_ref.current = false
         active_controller_ref.current = null
         in_flight_target_key_ref.current = ''
 
         let coll = (arg0_data as any).collection || {
+          binary: arg0_data.binary,
           count: arg0_data.count,
           date: arg0_data.date || arg0_data.features[0]?.properties?.date,
           features: arg0_data.features,
@@ -386,27 +553,38 @@ export let useHistoricalBorders = function (
         }
 
         rendered_key_ref.current = target_key
+        has_loaded_ref.current = true
+        if (arg0_data.binary && current_target.bbox) {
+          loaded_state_ref.current = {
+            dataset: current_target.dataset,
+            loaded_bbox: current_target.bbox,
+            slice_key: target_key,
+            valid_from_ts: arg0_data.binary.valid_from_ts,
+            valid_until_ts: arg0_data.binary.valid_until_ts,
+            zoom_tag: current_target.zoom_tag,
+          }
+        }
         set_borders_data(coll)
         set_domain(arg0_data.domain)
         set_source(arg0_data.source)
         set_is_loading(false)
         set_error(null)
 
-        //Pump next target if playhead has advanced during network transit
         let next_target = latest_target_ref.current
         if (next_target.cache_key !== target_key)
           pump_queue()
       })
       .catch((arg0_err: any) => {
+        //Stale/superseded epoch must NEVER overwrite newer in-flight refs or trigger extra requests
+        if (request_epoch_ref.current !== my_epoch)
+          return
+
         active_fetch_ref.current = false
         active_controller_ref.current = null
         in_flight_target_key_ref.current = ''
 
-        if (arg0_err?.name === 'AbortError') {
-          //Aborted intentionally to prioritize stopped or scrubbed target
-          pump_queue()
+        if (arg0_err?.name === 'AbortError')
           return
-        }
 
         console.error('[useHistoricalBorders] Failed to load borders:', arg0_err)
         set_error(arg0_err?.message || 'Error loading historical borders')
@@ -415,11 +593,16 @@ export let useHistoricalBorders = function (
   }, [])
 
   useEffect(() => {
-    //Guard clauses
     if (!is_active) {
+      request_epoch_ref.current++
       if (active_controller_ref.current)
         active_controller_ref.current.abort()
+      active_controller_ref.current = null
       active_fetch_ref.current = false
+      in_flight_target_key_ref.current = ''
+      has_loaded_ref.current = false
+      loaded_state_ref.current = null
+      rendered_key_ref.current = ''
       set_borders_data(null)
       set_is_loading(false)
       set_error(null)
@@ -430,7 +613,7 @@ export let useHistoricalBorders = function (
     was_playing_ref.current = is_playing
 
     latest_target_ref.current = {
-      bbox: quant_bbox,
+      bbox: overscan_bbox,
       cache_key,
       dataset,
       day: effective_day,
@@ -440,8 +623,34 @@ export let useHistoricalBorders = function (
       minZoomAdm2: min_z2,
       minZoomAdm3: min_z3,
       month: effective_month,
+      target_ts,
+      viewport_bbox: options.bbox,
       year: effective_year,
       zoom: quant_zoom,
+      zoom_tag,
+    }
+
+    //0. Fast containment skip (zero debounce, zero fetch)
+    if (is_subadmin && loaded_state_ref.current) {
+      let ls = loaded_state_ref.current
+      let vp = options.bbox
+      let lb = ls.loaded_bbox
+      let bbox_covered = !vp || (
+        vp[0] >= lb[0] &&
+        vp[1] >= lb[1] &&
+        vp[2] <= lb[2] &&
+        vp[3] <= lb[3]
+      )
+      if (
+        ls.dataset === dataset &&
+        ls.zoom_tag === zoom_tag &&
+        bbox_covered &&
+        target_ts >= ls.valid_from_ts &&
+        target_ts < ls.valid_until_ts &&
+        client_borders_cache.has(ls.slice_key)
+      ) {
+        return
+      }
     }
 
     //1. Instant client-side cache hit
@@ -450,26 +659,26 @@ export let useHistoricalBorders = function (
       return
     }
 
-    //2. If initial load (borders not yet loaded) or playback just stopped, execute immediately without debounce delay
-    if (!borders_data || just_stopped) {
+    //2. If truly first initial load (has_loaded_ref is false) or playback just stopped, execute immediately
+    if (!has_loaded_ref.current || just_stopped) {
       if (debounce_timer_ref.current)
         clearTimeout(debounce_timer_ref.current)
       pump_queue()
       return
     }
 
-    //3. If playing, pump queue immediately (single-flight concurrency ensures no flooding)
+    //3. If playing, pump queue immediately (single-flight concurrency prevents flooding)
     if (is_playing) {
       pump_queue()
       return
     }
 
-    //4. If paused and scrubbing/panning subadmin, debounce (150ms for subadmin, 40ms sovereign)
+    //4. Debounce panning/scrubbing (80 ms subadmin, 40 ms sovereign)
     if (debounce_timer_ref.current)
       clearTimeout(debounce_timer_ref.current)
     debounce_timer_ref.current = setTimeout(() => {
       pump_queue()
-    }, is_subadmin ? 150 : 40)
+    }, is_subadmin ? 80 : 40)
 
     return () => {
       if (debounce_timer_ref.current)
@@ -478,10 +687,12 @@ export let useHistoricalBorders = function (
   }, [cache_key, dataset, is_active, effective_year, effective_month, effective_day, is_playing, pump_queue])
 
   useEffect(() => {
-    //Listen to Atlas borders hot updates
     let unsubscribe = onBordersUpdate(() => {
+      request_epoch_ref.current++
       clearClientBordersCache()
+      loaded_state_ref.current = null
       rendered_key_ref.current = ''
+      has_loaded_ref.current = false
       if (is_active)
         pump_queue()
     })

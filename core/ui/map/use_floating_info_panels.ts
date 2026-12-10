@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import { getBinaryIdMap, materializeBinaryFeature, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { getNextTopZIndex } from '@ui/components/window'
 
 export type FloatingInfoPanelItem =
@@ -67,7 +68,7 @@ export function getCountryFeaturePanelKey (arg0_feature: HistoricalBorderFeature
  * @returns {object}
  */
 export function useFloatingInfoPanels (arg0_options?: {
-  bordersData?: { features?: any[] } | null
+  bordersData?: { binary?: SubadminBinarySlice; features?: any[] } | null
   escapeDisabled?: boolean
   onClosePanels?: (arg0_closed: FloatingInfoPanelItem[], arg1_remaining: FloatingInfoPanelItem[]) => void
 }) {
@@ -279,15 +280,24 @@ export function useFloatingInfoPanels (arg0_options?: {
 
   //Sync open historical country panels cleanly when borders refresh across timeline years
   useEffect(() => {
+    let bin = borders_data?.binary
     let feats = borders_data?.features
-    if (!Array.isArray(feats) || feats.length === 0)
+    if ((!bin || bin.feature_count === 0) && (!Array.isArray(feats) || feats.length === 0))
       return
+    let id_map = bin ? getBinaryIdMap(bin) : null
     set_open_panels((arg0_prev) => {
       let changed = false
       let next = arg0_prev.map((arg0_p) => {
         if (arg0_p.type !== 'country')
           return arg0_p
-        let updated = feats.find((arg0_f: any) => getCountryFeaturePanelKey(arg0_f) === arg0_p.featureKey)
+        let updated: any = null
+        if (bin && id_map) {
+          let f_idx = id_map.get(arg0_p.featureKey)
+          if (f_idx !== undefined)
+            updated = materializeBinaryFeature(bin, f_idx)
+        } else if (Array.isArray(feats)) {
+          updated = feats.find((arg0_f: any) => getCountryFeaturePanelKey(arg0_f) === arg0_p.featureKey)
+        }
         if (updated && updated !== arg0_p.feature) {
           changed = true
           return { ...arg0_p, feature: updated }

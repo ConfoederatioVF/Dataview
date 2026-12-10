@@ -2,6 +2,19 @@ import fs from 'fs'
 import path from 'path'
 import JSON5 from 'json5'
 
+export interface AtlasSubadminScalingConfig {
+  compile_concurrency?: number
+  enable_binary_store?: boolean
+  enable_binary_wire?: boolean
+  max_geometry_pages_in_ram?: number
+  max_response_cache_entries?: number
+  overscan_pad_factor?: number
+  prewarm_lod0?: boolean
+  skerry_cull_lod0_deg?: number
+  skerry_cull_lod1_deg?: number
+  source_mtime_ttl_ms?: number
+}
+
 export interface DemographicsScalingConfig {
   background_recompile?: boolean
   compile_concurrency?: number
@@ -43,6 +56,7 @@ export interface StadesterScalingConfig {
 }
 
 export interface OptimisationConfig {
+  atlas_subadmin_scaling?: AtlasSubadminScalingConfig
   demographics_scaling?: DemographicsScalingConfig
   downsampling_method?: 'average' | 'sum'
   downsampling_resolution?: [number, number]
@@ -58,6 +72,19 @@ export interface OptimisationInfo {
   mtimeMs: number
   rasterConfigSig: string
   width: number
+}
+
+export let DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG: Required<AtlasSubadminScalingConfig> = {
+  compile_concurrency: 8,
+  enable_binary_store: true,
+  enable_binary_wire: true,
+  max_geometry_pages_in_ram: 512,
+  max_response_cache_entries: 300,
+  overscan_pad_factor: 0.5,
+  prewarm_lod0: true,
+  skerry_cull_lod0_deg: 0.04,
+  skerry_cull_lod1_deg: 0.006,
+  source_mtime_ttl_ms: 30000,
 }
 
 export let DEFAULT_DEMOGRAPHICS_SCALING_CONFIG: Required<DemographicsScalingConfig> = {
@@ -101,6 +128,7 @@ export let DEFAULT_STADESTER_SCALING_CONFIG: Required<StadesterScalingConfig> = 
 }
 
 export let DEFAULT_OPTIMISATION_CONFIG: OptimisationConfig = {
+  atlas_subadmin_scaling: DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG,
   demographics_scaling: DEFAULT_DEMOGRAPHICS_SCALING_CONFIG,
   downsampling_method: 'sum',
   downsampling_resolution: [1920, 1080],

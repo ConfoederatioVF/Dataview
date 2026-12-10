@@ -1,22 +1,42 @@
 import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
-import { gzipSync } from 'node:zlib'
+import { gzip } from 'node:zlib'
+import { promisify } from 'node:util'
+import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 import { AtlasBordersService, registerAtlasCacheClearer } from '../AtlasBordersService.ts'
+import { isSubadminV2Available } from '../atlas_subadmin_store.ts'
+import { isSubadminDatasetId } from '../AtlasSubadminService.ts'
 import { normaliseBorderDatasetId } from '../../framework/geopng/types.ts'
 import { UfDate } from '../../framework/utils/uf_date.ts'
 
-let compressed_borders_cache = new Map<string, Buffer>()
+let gzip_async = promisify(gzip)
+
+interface CachedBordersEntry {
+  content_type: string
+  encoding?: 'gzip'
+  is_empty_warning: boolean
+  payload: Buffer
+}
+
+interface InFlightBordersEntry {
+  controller: AbortController
+  promise: Promise<CachedBordersEntry>
+  subscribers: number
+}
+
+let atlas_response_lru = new Map<string, CachedBordersEntry>()
+let in_flight_atlas_requests = new Map<string, InFlightBordersEntry>()
 
 /**
- * Clears the in-memory compressed borders buffer cache.
+ * Clears the in-memory compressed/binary borders response cache.
  *
  * @returns {void}
  */
 export function clearCompressedBordersCache (): void {
   //Function body
-  compressed_borders_cache.clear()
+  atlas_response_lru.clear()
 }
 
 registerAtlasCacheClearer(() => {
@@ -32,7 +52,67 @@ export interface AtlasRouteContext {
 }
 
 /**
- * Handles Atlas and GIS vector and border endpoints: single border, batch/streamed borders, entity keyframes, and raw GIS files.
+ * Computes a canonical zoom/tier cache tag so zoom steps within the same LOD and tier mask share one cache entry.
+ */
+function resolveCanonicalBordersZoomTag (
+  arg0_dataset: string,
+  arg1_zoom: number | undefined,
+  arg2_min_z0: number | undefined,
+  arg3_min_z1: number | undefined,
+  arg4_min_z2: number | undefined,
+  arg5_min_z3: number | undefined
+): string {
+  if (!isSubadminDatasetId(arg0_dataset))
+    return `z${arg1_zoom ?? 'none'}`
+  let z = arg1_zoom ?? 2
+  let lod = z >= 7 ? 2 : (z >= 4 ? 1 : 0)
+  if (arg0_dataset === 'adm_unified_borders' || arg0_dataset === 'subadmin_borders') {
+    let m0 = z >= (arg2_min_z0 ?? 0) ? 1 : 0
+    let m1 = z >= (arg3_min_z1 ?? 0) ? 2 : 0
+    let m2 = z >= (arg4_min_z2 ?? 3.5) ? 4 : 0
+    let m3 = z >= (arg5_min_z3 ?? 6.0) ? 8 : 0
+    return `l${lod}_m${m0 | m1 | m2 | m3}`
+  }
+  return `l${lod}`
+}
+
+/**
+ * Inserts an entry into the bounded server response LRU cache.
+ */
+function setAtlasResponseLru (arg0_key: string, arg1_entry: CachedBordersEntry): void {
+  let max_entries = getOptimisationConfig().config.atlas_subadmin_scaling?.max_response_cache_entries ?? 300
+  if (atlas_response_lru.has(arg0_key))
+    atlas_response_lru.delete(arg0_key)
+  while (atlas_response_lru.size >= max_entries) {
+    let oldest = atlas_response_lru.keys().next().value
+    if (oldest !== undefined)
+      atlas_response_lru.delete(oldest)
+    else
+      break
+  }
+  atlas_response_lru.set(arg0_key, arg1_entry)
+}
+
+/**
+ * Checks whether an incoming HTTP request originates from localhost loopback.
+ */
+function isLocalhostRequest (arg0_req: IncomingMessage): boolean {
+  if (process.env.NODE_ENV === 'production' && process.env.VITE_PUBLIC_BUILD)
+    return false
+  let host = String(arg0_req.headers.host || '').toLowerCase()
+  let addr = String(arg0_req.socket?.remoteAddress || '')
+  return (
+    host.startsWith('localhost') ||
+    host.startsWith('127.0.0.1') ||
+    host.startsWith('[::1]') ||
+    addr === '127.0.0.1' ||
+    addr === '::1' ||
+    addr === '::ffff:127.0.0.1'
+  )
+}
+
+/**
+ * Handles Atlas and GIS vector and border endpoints: single border, async binary/JSON batch/streamed borders, entity keyframes, and raw GIS files.
  *
  * @param {AtlasRouteContext} arg0_context
  *
@@ -48,8 +128,6 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
   let query = context.query
   let req = context.req
   let res = context.res
-
-  //Function body
 
   //Route 15: GET /api/atlas/border or /api/gis/border (Single country/state boundary feature)
   if (
@@ -101,16 +179,20 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     }
   }
 
-  //Route 16: GET /api/atlas/borders or /api/gis/borders (Streamed or batch historical country boundaries)
+  //Route 16: GET /api/atlas/borders(.json|.bin) or /api/gis/borders(.json|.bin)
   if (
     pathname === '/atlas/borders' ||
     pathname === '/atlas/borders.json' ||
+    pathname === '/atlas/borders.bin' ||
     pathname === '/api/atlas/borders' ||
     pathname === '/api/atlas/borders.json' ||
+    pathname === '/api/atlas/borders.bin' ||
     pathname === '/gis/borders' ||
     pathname === '/gis/borders.json' ||
+    pathname === '/gis/borders.bin' ||
     pathname === '/api/gis/borders' ||
-    pathname === '/api/gis/borders.json'
+    pathname === '/api/gis/borders.json' ||
+    pathname === '/api/gis/borders.bin'
   ) {
     let bbox_param = query.bbox as string
     let bbox: [number, number, number, number] | undefined = undefined
@@ -133,6 +215,11 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     let year = Number.isNaN(raw_year) ? 1950 : raw_year
     let zoom_param = query.zoom !== undefined ? parseFloat(query.zoom as string) : undefined
     let zoom = (zoom_param !== undefined && Number.isFinite(zoom_param)) ? zoom_param : undefined
+    let wants_binary = Boolean(
+      (pathname.endsWith('.bin') || query.format === 'bin') &&
+      isSubadminDatasetId(dataset) &&
+      isSubadminV2Available()
+    )
 
     if (day === undefined || month === undefined) {
       if (!Number.isInteger(year)) {
@@ -143,10 +230,9 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       }
     }
 
-    try {
-      AtlasBordersService.ensureDatasetFreshness(dataset, year)
-
-      if (is_streaming) {
+    if (is_streaming) {
+      try {
+        AtlasBordersService.ensureDatasetFreshness(dataset, year)
         AtlasBordersService.streamBorders(res, year, {
           bbox,
           dataset,
@@ -158,75 +244,150 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
           month,
           zoom,
         })
-        return
-      }
-
-      let accept_encoding = (req.headers['accept-encoding'] as string) || ''
-      let tiers_cache_tag = `${Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : ''}_${Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : ''}_${Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : ''}_${Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : ''}`
-      let cache_key = `${dataset}:${year}-${month || 1}-${day || 1}:z${zoom ?? 'none'}:${bbox ? bbox.join(',') : ''}:t${tiers_cache_tag}`
-      let supports_gzip = accept_encoding.includes('gzip')
-
-      res.statusCode = 200
-      res.setHeader('Content-Type', 'application/json')
-
-      let cache_control_header = (process.env.NODE_ENV === 'production' && process.env.VITE_PUBLIC_BUILD)
-        ? 'public, max-age=86400, stale-while-revalidate=604800'
-        : 'no-cache, must-revalidate'
-
-      if (supports_gzip && compressed_borders_cache.has(cache_key)) {
-        let cached_buf = compressed_borders_cache.get(cache_key)!
-        res.setHeader('Cache-Control', cache_control_header)
-        res.setHeader('Content-Encoding', 'gzip')
-        res.setHeader('Content-Length', cached_buf.length)
-        res.end(cached_buf)
-        return
-      }
-
-      let borders_payload = AtlasBordersService.getBordersAtYear(year, {
-        bbox,
-        dataset,
-        day,
-        minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
-        minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
-        minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
-        minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
-        month,
-        zoom,
-      })
-
-      if (borders_payload.features.length === 0 && year >= -3000) {
-        res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
-      } else {
-        res.setHeader('Cache-Control', cache_control_header)
-      }
-
-      let json_str = JSON.stringify(borders_payload)
-
-      if (supports_gzip) {
-        let compressed = gzipSync(Buffer.from(json_str, 'utf-8'), { level: 6 })
-
-        if (compressed_borders_cache.size >= 150) {
-          let oldest_key = compressed_borders_cache.keys().next().value
-          if (oldest_key)
-            compressed_borders_cache.delete(oldest_key)
+      } catch (arg0_err: any) {
+        if (!res.writableEnded) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: arg0_err?.message || 'Error streaming historical borders' }))
         }
-        compressed_borders_cache.set(cache_key, compressed)
-
-        res.setHeader('Content-Encoding', 'gzip')
-        res.setHeader('Content-Length', compressed.length)
-        res.end(compressed)
-      } else {
-        res.setHeader('Content-Length', Buffer.byteLength(json_str))
-        res.end(json_str)
       }
-      return
-    } catch (arg0_err: any) {
-      console.error('[ApiMiddleware] Error querying historical borders:', arg0_err)
-      res.statusCode = 500
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: arg0_err?.message || 'Error fetching historical borders' }))
       return
     }
+
+    let accept_encoding = String(req.headers['accept-encoding'] || '')
+    let supports_gzip = accept_encoding.includes('gzip')
+    let is_local = isLocalhostRequest(req)
+    let send_gzip = wants_binary
+      ? Boolean(!is_local && supports_gzip)
+      : supports_gzip
+    let fmt_tag = wants_binary ? (send_gzip ? 'bin-gz' : 'bin-raw') : (send_gzip ? 'json-gz' : 'json-raw')
+    let zoom_tag = resolveCanonicalBordersZoomTag(dataset, zoom, min_zoom_adm0, min_zoom_adm1, min_zoom_adm2, min_zoom_adm3)
+    let cache_key = `${dataset}:${fmt_tag}:${year}-${month || 1}-${day || 1}:${zoom_tag}:${bbox ? bbox.join(',') : ''}`
+    let cache_control_header = (process.env.NODE_ENV === 'production' && process.env.VITE_PUBLIC_BUILD)
+      ? 'public, max-age=86400, stale-while-revalidate=604800'
+      : 'no-cache, must-revalidate'
+
+    let sendCachedEntry = (arg0_entry: CachedBordersEntry) => {
+      if (res.writableEnded || res.destroyed)
+        return
+      req.socket?.setNoDelay?.(true)
+      res.statusCode = 200
+      res.setHeader('Content-Type', arg0_entry.content_type)
+      if (wants_binary)
+        res.setHeader('X-Atlas-Format', 'dvsb-v2')
+      res.setHeader(
+        'Cache-Control',
+        arg0_entry.is_empty_warning ? 'no-store, no-cache, must-revalidate' : cache_control_header
+      )
+      if (arg0_entry.encoding === 'gzip')
+        res.setHeader('Content-Encoding', 'gzip')
+      res.setHeader('Content-Length', arg0_entry.payload.length)
+      res.end(arg0_entry.payload)
+    }
+
+    if (atlas_response_lru.has(cache_key)) {
+      let cached = atlas_response_lru.get(cache_key)!
+      atlas_response_lru.delete(cache_key)
+      atlas_response_lru.set(cache_key, cached)
+      sendCachedEntry(cached)
+      return
+    }
+
+    //Coalesce concurrent identical requests via single-flight with refcounted abort
+    let flight = in_flight_atlas_requests.get(cache_key)
+    if (!flight) {
+      let controller = new AbortController()
+      let promise = (async (): Promise<CachedBordersEntry> => {
+        try {
+          if (wants_binary) {
+            let bin_buf = await AtlasBordersService.getBordersBinaryAsync(year, {
+              bbox,
+              dataset,
+              day,
+              minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
+              minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
+              minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
+              minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
+              month,
+              signal: controller.signal,
+              zoom,
+            })
+            let payload_buf = send_gzip ? await gzip_async(bin_buf, { level: 1 }) : bin_buf
+            let entry: CachedBordersEntry = {
+              content_type: 'application/octet-stream',
+              encoding: send_gzip ? 'gzip' : undefined,
+              is_empty_warning: false,
+              payload: payload_buf,
+            }
+            setAtlasResponseLru(cache_key, entry)
+            return entry
+          }
+
+          let borders_payload = await AtlasBordersService.getBordersAtYearAsync(year, {
+            bbox,
+            dataset,
+            day,
+            minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
+            minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
+            minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
+            minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
+            month,
+            signal: controller.signal,
+            zoom,
+          })
+
+          let json_str = JSON.stringify(borders_payload)
+          let raw_buf = Buffer.from(json_str, 'utf8')
+          let payload_buf = send_gzip ? await gzip_async(raw_buf, { level: 1 }) : raw_buf
+          let entry: CachedBordersEntry = {
+            content_type: 'application/json',
+            encoding: send_gzip ? 'gzip' : undefined,
+            is_empty_warning: borders_payload.features.length === 0 && year >= -3000 && !isSubadminDatasetId(dataset),
+            payload: payload_buf,
+          }
+          setAtlasResponseLru(cache_key, entry)
+          return entry
+        } finally {
+          in_flight_atlas_requests.delete(cache_key)
+        }
+      })()
+      flight = { controller, promise, subscribers: 0 }
+      in_flight_atlas_requests.set(cache_key, flight)
+    }
+
+    flight.subscribers++
+    let client_aborted = false
+    let onDisconnect = () => {
+      if (res.writableEnded || client_aborted)
+        return
+      client_aborted = true
+      flight!.subscribers = Math.max(0, flight!.subscribers - 1)
+      if (flight!.subscribers === 0)
+        flight!.controller.abort()
+    }
+    req.once('aborted', onDisconnect)
+    res.once('close', onDisconnect)
+
+    flight.promise
+      .then((arg0_entry) => {
+        req.off('aborted', onDisconnect)
+        res.off('close', onDisconnect)
+        if (!client_aborted)
+          sendCachedEntry(arg0_entry)
+      })
+      .catch((arg0_err: any) => {
+        req.off('aborted', onDisconnect)
+        res.off('close', onDisconnect)
+        if (client_aborted || arg0_err?.name === 'AbortError')
+          return
+        console.error('[ApiMiddleware] Error querying historical borders:', arg0_err)
+        if (!res.writableEnded) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: arg0_err?.message || 'Error fetching historical borders' }))
+        }
+      })
+    return
   }
 
   //Route 17: GET /api/atlas/entity or /api/gis/entity (Detailed temporal keyframe history of an entity)

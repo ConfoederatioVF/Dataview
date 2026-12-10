@@ -1,4 +1,26 @@
 {
+  // Binary spatial-temporal archive, LRU paging, and wire streaming configuration for Atlas subadmin borders
+  atlas_subadmin_scaling: {
+    // Number of worker_threads used during offline subadmin_v2 DVSB archive compilation
+    compile_concurrency: 8,
+    // Read and serve ADM1-ADM3 borders from binary DVSB v2 archive (data/atlas/cache/subadmin_v2)
+    enable_binary_store: true,
+    // Stream zero-JSON binary DVSB frames over /api/atlas/borders.bin
+    enable_binary_wire: true,
+    // Maximum number of decoded LOD1/LOD2 geometry pages retained in server RAM LRU (~256 KB/page)
+    max_geometry_pages_in_ram: 512,
+    // Maximum number of cached Atlas subadmin response buffers retained in server HTTP LRU
+    max_response_cache_entries: 300,
+    // Viewport bbox overscan pad factor (0.5 = +50% on each axis) to skip redundant edge pans
+    overscan_pad_factor: 0.5,
+    // Keep coarse LOD0 geometry pages permanently resident in RAM for instant global renders
+    prewarm_lod0: true,
+    // Secondary MultiPolygon skerry/hole culling thresholds (degrees) preserving every entity's primary ring
+    skerry_cull_lod0_deg: 0.04,
+    skerry_cull_lod1_deg: 0.006,
+    // TTL (ms) for caching subadmin_sources.json mtime checks
+    source_mtime_ttl_ms: 30000
+  },
   // Target downsampling resolution for raster caching and demographic/sectoral breakdown calculations: [width, height]
   downsampling_resolution: [
     1080,

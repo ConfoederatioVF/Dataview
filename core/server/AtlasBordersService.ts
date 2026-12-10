@@ -1,6 +1,8 @@
 import fs from 'fs'
+import fsp from 'fs/promises'
 import path from 'path'
 import type { ServerResponse } from 'http'
+import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
 import { normaliseBorderDatasetId } from '../framework/geopng/types.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import { cullAndSimplifyGeometry } from './atlas_geometry_utils.ts'
@@ -8,6 +10,8 @@ import { clearCityResolverCache, findCityCoordsByName, getStateCapitalInfo, type
 import {
   clearSubadminCache,
   getSubadminBordersAtYear,
+  getSubadminBordersAtYearAsync,
+  getSubadminBordersBinaryAsync,
   getSubadminEntityDetails,
   isSubadminDatasetId,
 } from './AtlasSubadminService.ts'
@@ -39,9 +43,11 @@ let cached_fallback_capitals: Record<string, any> | null = null
 let cached_fallback_states: any[] | null = null
 let in_memory_meta_lru: Map<string, any[]> = new Map()
 let in_memory_slice_lru: Map<string, HistoricalBorderFeature[]> = new Map()
+let last_freshness_check_ms: Map<string, number> = new Map()
 let last_known_source_mtimes: Map<string, number> = new Map()
 let max_lru_entries = 24
 let max_meta_lru_entries = 120
+let states_load_promise: Promise<void> | null = null
 
 /**
  * Inserts a lightweight border metadata frame into the bounded LRU cache.
@@ -318,6 +324,219 @@ export class AtlasBordersService {
 
     //Return statement
     return null
+  }
+
+  /**
+   * Asynchronously builds a zero-JSON DVSB binary border packet for subadmin or Unified datasets.
+   *
+   * @param {number} arg0_year
+   * @param {object} [arg1_options]
+   *
+   * @returns {Promise<Buffer>}
+   */
+  static async getBordersBinaryAsync (
+    arg0_year: number,
+    arg1_options?: {
+      bbox?: [number, number, number, number]
+      dataset?: string
+      day?: number
+      minZoomAdm0?: number
+      minZoomAdm1?: number
+      minZoomAdm2?: number
+      minZoomAdm3?: number
+      month?: number
+      signal?: AbortSignal
+      zoom?: number
+    } | string
+  ): Promise<Buffer> {
+    let options = typeof arg1_options === 'string' ? { dataset: arg1_options } : (arg1_options || {})
+    let target_year = arg0_year
+    let dataset = normaliseBorderDatasetId(options.dataset, 'adm_unified_borders')
+    let is_unified = dataset === 'adm_unified_borders' || dataset === 'subadmin_borders'
+
+    if (is_unified)
+      AtlasBordersService.ensureDatasetFreshness('defacto_borders', target_year)
+    if (!AtlasBordersService.states_by_id)
+      await AtlasBordersService.ensureStatesLoadedAsync()
+
+    let adm0_provider = is_unified
+      ? async () => AtlasBordersService.getDefactoFeaturesAsync(target_year, options.day, options.month)
+      : undefined
+
+    return getSubadminBordersBinaryAsync(
+      target_year,
+      {
+        bbox: options.bbox,
+        dataset,
+        day: options.day,
+        minZoomAdm0: options.minZoomAdm0,
+        minZoomAdm1: options.minZoomAdm1,
+        minZoomAdm2: options.minZoomAdm2,
+        minZoomAdm3: options.minZoomAdm3,
+        month: options.month,
+        signal: options.signal,
+        zoom: options.zoom,
+      },
+      AtlasBordersService.getStateById,
+      adm0_provider
+    )
+  }
+
+  /**
+   * Asynchronously ensures `states.json` is loaded without blocking the event loop on cold start.
+   *
+   * @returns {Promise<void>}
+   */
+  static async ensureStatesLoadedAsync (): Promise<void> {
+    if (AtlasBordersService.states_by_id)
+      return
+    if (states_load_promise)
+      return states_load_promise
+
+    states_load_promise = (async () => {
+      try {
+        let map = new Map<string | number, any>()
+        let states_path = FilepathDefines.get().filepaths.atlas_states
+        let raw = await fsp.readFile(states_path, 'utf-8').catch(() => '')
+        if (raw) {
+          let list = JSON.parse(raw)
+          if (Array.isArray(list)) {
+            for (let i = 0; i < list.length; i++) {
+              let s = list[i]
+              map.set(s.state_id, s)
+              map.set(String(s.state_id), s)
+            }
+          }
+        }
+        AtlasBordersService.states_by_id = map
+      } catch (arg0_err) {
+        console.warn('[AtlasBordersService] Async failed to load states.json:', arg0_err)
+      } finally {
+        states_load_promise = null
+      }
+    })()
+
+    return states_load_promise
+  }
+
+  /**
+   * Asynchronously loads whole-year de facto ADM0 features for Unified DVSB binary packing.
+   */
+  static async getDefactoFeaturesAsync (
+    arg0_year: number,
+    arg1_day?: number,
+    arg2_month?: number
+  ): Promise<HistoricalBorderFeature[]> {
+    let yr = arg0_year
+    let month = arg2_month
+    let day = arg1_day
+    let target_date_obj: UfDateObject
+    if (day !== undefined && month !== undefined) {
+      target_date_obj = {
+        day,
+        hour: 0,
+        minute: 0,
+        month,
+        year: (yr < 0 ? Math.ceil(yr) : Math.floor(yr)),
+      }
+    } else if (yr !== Math.floor(yr)) {
+      target_date_obj = UfDate.fromFractionalYear(yr)
+    } else {
+      target_date_obj = { day: 1, hour: 0, minute: 0, month: 1, year: yr }
+    }
+
+    let lru_key = `defacto_borders_${target_date_obj.year}_${target_date_obj.month}_${target_date_obj.day}_all`
+    if (in_memory_slice_lru.has(lru_key))
+      return in_memory_slice_lru.get(lru_key)!
+
+    let is_whole_year = Boolean(target_date_obj.day === 1 && target_date_obj.month === 1 && Number.isInteger(arg0_year))
+    if (is_whole_year) {
+      let disk_cache_path = path.join(AtlasBordersService.getDatasetPaths().cacheDir, `borders_defacto_borders_${target_date_obj.year}.json`)
+      try {
+        let raw = await fsp.readFile(disk_cache_path, 'utf-8')
+        let parsed = JSON.parse(raw)
+        if (parsed && parsed.v === border_cache_version && Array.isArray(parsed.features)) {
+          if (in_memory_slice_lru.size >= max_lru_entries) {
+            let oldest = in_memory_slice_lru.keys().next().value
+            if (oldest !== undefined)
+              in_memory_slice_lru.delete(oldest)
+          }
+          in_memory_slice_lru.set(lru_key, parsed.features)
+          return parsed.features
+        }
+      } catch {
+        //Fall through to synchronous slicer
+      }
+    }
+
+    let defacto_res = AtlasBordersService.getBordersAtYear(arg0_year, {
+      dataset: 'defacto_borders',
+      day: arg1_day,
+      month: arg2_month,
+    })
+    return defacto_res.features || []
+  }
+
+  /**
+   * Asynchronously slices historical borders (using non-blocking DVSB v2 pages for subadmin datasets).
+   *
+   * @param {number} arg0_year
+   * @param {object} [arg1_options]
+   *
+   * @returns {Promise<HistoricalBordersResponse>}
+   */
+  static async getBordersAtYearAsync (
+    arg0_year: number,
+    arg1_options?: {
+      bbox?: [number, number, number, number]
+      dataset?: string
+      day?: number
+      minZoomAdm0?: number
+      minZoomAdm1?: number
+      minZoomAdm2?: number
+      minZoomAdm3?: number
+      month?: number
+      signal?: AbortSignal
+      zoom?: number
+    } | string
+  ): Promise<HistoricalBordersResponse> {
+    let options = typeof arg1_options === 'string' ? { dataset: arg1_options } : (arg1_options || {})
+    let target_year = arg0_year
+    let dataset = normaliseBorderDatasetId(options.dataset, 'dejure_borders')
+
+    if (isSubadminDatasetId(dataset)) {
+      AtlasBordersService.ensureDatasetFreshness(dataset, target_year)
+      let adm0_provider = (dataset === 'adm_unified_borders' || dataset === 'subadmin_borders')
+        ? () => {
+          let defacto_res = AtlasBordersService.getBordersAtYear(target_year, {
+            dataset: 'defacto_borders',
+            day: options.day,
+            month: options.month,
+          })
+          return defacto_res.features || []
+        }
+        : undefined
+
+      return getSubadminBordersAtYearAsync(
+        target_year,
+        {
+          bbox: options.bbox,
+          dataset,
+          day: options.day,
+          minZoomAdm0: options.minZoomAdm0,
+          minZoomAdm1: options.minZoomAdm1,
+          minZoomAdm2: options.minZoomAdm2,
+          minZoomAdm3: options.minZoomAdm3,
+          month: options.month,
+          signal: options.signal,
+          zoom: options.zoom,
+        },
+        AtlasBordersService.getStateById,
+        adm0_provider
+      )
+    }
+
+    return AtlasBordersService.getBordersAtYear(arg0_year, options)
   }
 
   /**
@@ -996,6 +1215,7 @@ export class AtlasBordersService {
     clearSubadminCache()
     in_memory_meta_lru.clear()
     in_memory_slice_lru.clear()
+    last_freshness_check_ms.clear()
     last_known_source_mtimes.clear()
 
     for (let i = 0; i < all_cache_clearers.length; i++) {
@@ -1041,6 +1261,7 @@ export class AtlasBordersService {
     }
 
     cached_active_state_ids.clear()
+    last_freshness_check_ms.clear()
     clearCityResolverCache()
     clearNaissanceCache(source_path)
     clearSubadminCache()
@@ -1076,6 +1297,15 @@ export class AtlasBordersService {
     if (isSubadminDatasetId(dataset))
       return false
 
+    //TTL fast path avoids repeated statSync calls during warm border requests
+    let ttl_ms = getOptimisationConfig().config.atlas_subadmin_scaling?.source_mtime_ttl_ms ?? 30000
+    let ttl_key = `${dataset}_${year ?? 'all'}`
+    let now = Date.now()
+    let prev_check = last_freshness_check_ms.get(ttl_key)
+    if (prev_check !== undefined && (now - prev_check) < ttl_ms)
+      return false
+    last_freshness_check_ms.set(ttl_key, now)
+
     //Declare local instance variables
     let cache_key: string
     let current_mtime: number
@@ -1094,7 +1324,7 @@ export class AtlasBordersService {
 
     if (last_mtime === undefined) {
       last_known_source_mtimes.set(cache_key, current_mtime)
-      AtlasBordersService.purgeStaleDiskCaches(dataset)
+      void AtlasBordersService.purgeStaleDiskCachesAsync(dataset)
     } else if (current_mtime !== last_mtime) {
       is_stale = true
     }
@@ -1243,6 +1473,47 @@ export class AtlasBordersService {
       console.log(`[AtlasBordersService] Purged ${purged_count} stale border disk cache file(s).`)
 
     //Return statement
+    return purged_count
+  }
+
+  /**
+   * Non-blocking asynchronous counterpart to `purgeStaleDiskCaches` so first requests never stall on directory scans.
+   *
+   * @param {string} [arg0_dataset]
+   *
+   * @returns {Promise<number>}
+   */
+  static async purgeStaleDiskCachesAsync (arg0_dataset?: string): Promise<number> {
+    let target_dataset = arg0_dataset ? normaliseBorderDatasetId(arg0_dataset, 'dejure_borders') : undefined
+    let cache_dir = AtlasBordersService.getDatasetPaths().cacheDir
+    let purged_count = 0
+
+    try {
+      let files = await fsp.readdir(cache_dir)
+      for (let i = 0; i < files.length; i++) {
+        let f = files[i]
+        if (!f.startsWith('borders_') || !f.endsWith('.json'))
+          continue
+        let file_path = path.join(cache_dir, f)
+        let is_meta_file = f.startsWith('borders_meta_')
+        let stripped = is_meta_file ? f.replace(/^borders_meta_/, '') : f.replace(/^borders_/, '')
+        let parts = stripped.replace(/\.json$/, '').split('_')
+        let file_year = parts.length > 1 ? Number(parts[parts.length - 1]) : undefined
+        let ds = parts.slice(0, parts.length - 1).join('_')
+        if (target_dataset && ds !== target_dataset)
+          continue
+        let source_mtime = AtlasBordersService.getSourceMtime(ds, file_year)
+        if (source_mtime > 0) {
+          let stat = await fsp.stat(file_path).catch(() => null)
+          if (stat && stat.mtimeMs < source_mtime) {
+            await fsp.unlink(file_path).catch(() => {})
+            purged_count++
+          }
+        }
+      }
+    } catch {
+      //Ignore missing directory or race on cleanup
+    }
     return purged_count
   }
 }

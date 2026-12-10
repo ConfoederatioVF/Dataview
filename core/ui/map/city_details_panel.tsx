@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
+import { ECHARTS_MINIMAP_SHADOW_SERIES_NAME, buildUniformMinimapShadowSeries } from '@ui/components/echarts_minimap'
 import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
@@ -113,8 +114,11 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   let resolved_sources: string[]
   let set_active_metric_tab: React.Dispatch<React.SetStateAction<'population' | 'area' | 'density'>>
   let set_hydrated_city: React.Dispatch<React.SetStateAction<CityFullRecord | null>>
+  let shadow_series_data: Array<[number, number]>
   let t: ReturnType<typeof useLocalisation>['t']
   let timeseries_data: Array<[number, number]>
+  let x_max: number | undefined
+  let x_min: number | undefined
 
   //Function body
   localisation = useLocalisation()
@@ -379,6 +383,10 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
     return points
   }, [full_record, active_metric_tab])
 
+  shadow_series_data = useMemo(() => buildUniformMinimapShadowSeries(timeseries_data, 240), [timeseries_data])
+  x_min = timeseries_data.length > 0 ? timeseries_data[0][0] : undefined
+  x_max = timeseries_data.length > 0 ? timeseries_data[timeseries_data.length - 1][0] : undefined
+
   //Construct ECharts configuration - styled with red active theme and crisp typography
   chart_option = useMemo(() => {
     if (!city)
@@ -391,8 +399,6 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
         ? t.mapPanels.cityDetails.areaKm2
         : t.mapPanels.cityDetails.densityPeopleKm2
 
-    let x_min = timeseries_data.length > 0 ? timeseries_data[0][0] : undefined
-    let x_max = timeseries_data.length > 0 ? timeseries_data[timeseries_data.length - 1][0] : undefined
     let is_current_in_domain = x_min !== undefined && x_max !== undefined && current_year >= x_min && current_year <= x_max
 
     return {
@@ -401,7 +407,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
         {
           filterMode: 'filter',
           type: 'inside',
-          xAxisIndex: [0],
+          xAxisIndex: [1, 0],
         },
         {
           backgroundColor: 'rgba(15, 23, 42, 0.6)',
@@ -409,20 +415,23 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
           bottom: 2,
           brushSelect: false,
           fillerColor: 'rgba(239, 68, 68, 0.3)',
+          filterMode: 'filter',
           handleStyle: {
             borderColor: '#ef4444',
             color: '#ef4444',
           },
           height: 14,
+          labelFormatter: (arg0_v: number) => UfDate.formatYear(Math.round(arg0_v)),
           moveHandleStyle: {
             color: '#ef4444',
           },
+          showDataShadow: true,
           textStyle: {
             color: '#94a3b8',
             fontSize: 9,
           },
           type: 'slider',
-          xAxisIndex: [0],
+          xAxisIndex: [1, 0],
         },
       ],
       grid: {
@@ -454,8 +463,8 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             color: line_color,
             width: 2,
           },
-          markLine: is_current_in_domain ? {
-            data: [
+          markLine: {
+            data: is_current_in_domain ? [
               {
                 label: {
                   color: '#ffffff',
@@ -471,20 +480,37 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
                 name: t.mapPanels.cityDetails.currentYear,
                 xAxis: current_year,
               },
-            ],
+            ] : [],
             silent: true,
             symbol: 'none',
-          } : undefined,
+          },
           name: metric_label,
           showSymbol: timeseries_data.length < 30,
           smooth: true,
           symbolSize: 4,
           type: 'line',
+          xAxisIndex: 0,
+          yAxisIndex: 0,
+        },
+        {
+          animation: false,
+          data: shadow_series_data,
+          emphasis: { disabled: true },
+          lineStyle: { opacity: 0, width: 0 },
+          name: ECHARTS_MINIMAP_SHADOW_SERIES_NAME,
+          showSymbol: false,
+          silent: true,
+          tooltip: { show: false },
+          type: 'line',
+          xAxisIndex: 1,
+          yAxisIndex: 1,
         },
       ],
       tooltip: createDataviewEChartsTooltip({
         formatter: function (arg0_params: any) {
-          let p = Array.isArray(arg0_params) ? arg0_params[0] : arg0_params
+          let p = Array.isArray(arg0_params)
+            ? (arg0_params.find((arg0_item: any) => arg0_item?.seriesName !== ECHARTS_MINIMAP_SHADOW_SERIES_NAME) || arg0_params[0])
+            : arg0_params
           if (!p?.data)
             return ''
           let yr = p.data[0]
@@ -498,36 +524,54 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
         },
         trigger: 'axis',
       }),
-      xAxis: {
-        axisLabel: {
-          color: '#94a3b8',
-          fontSize: 10,
-          formatter: (arg0_v: number) => UfDate.formatYear(arg0_v),
-        },
-        axisLine: { lineStyle: { color: '#334155' } },
-        max: x_max,
-        min: x_min,
-        splitLine: { show: false },
-        type: 'value',
-      },
-      yAxis: {
-        axisLabel: {
-          color: '#94a3b8',
-          fontSize: 10,
-          formatter: (arg0_v: number) => {
-            if (arg0_v >= 1000000)
-              return `${(arg0_v / 1000000).toFixed(1)}M`
-            if (arg0_v >= 1000)
-              return `${Math.round(arg0_v / 1000)}k`
-            return String(arg0_v)
+      xAxis: [
+        {
+          axisLabel: {
+            color: '#94a3b8',
+            fontSize: 10,
+            formatter: (arg0_v: number) => UfDate.formatYear(arg0_v),
           },
+          axisLine: { lineStyle: { color: '#334155' } },
+          max: x_max,
+          min: x_min,
+          splitLine: { show: false },
+          type: 'value',
         },
-        axisLine: { lineStyle: { color: '#334155' } },
-        splitLine: { lineStyle: { color: '#1e293b' } },
-        type: 'value',
-      },
+        {
+          axisPointer: { show: false },
+          max: x_max,
+          min: x_min,
+          show: false,
+          silent: true,
+          type: 'value',
+        },
+      ],
+      yAxis: [
+        {
+          axisLabel: {
+            color: '#94a3b8',
+            fontSize: 10,
+            formatter: (arg0_v: number) => {
+              if (arg0_v >= 1000000)
+                return `${(arg0_v / 1000000).toFixed(1)}M`
+              if (arg0_v >= 1000)
+                return `${Math.round(arg0_v / 1000)}k`
+              return String(arg0_v)
+            },
+          },
+          axisLine: { lineStyle: { color: '#334155' } },
+          splitLine: { lineStyle: { color: '#1e293b' } },
+          type: 'value',
+        },
+        {
+          axisPointer: { show: false },
+          show: false,
+          silent: true,
+          type: 'value',
+        },
+      ],
     }
-  }, [timeseries_data, active_metric_tab, current_year, city, t])
+  }, [timeseries_data, shadow_series_data, x_min, x_max, active_metric_tab, current_year, city, t])
 
   //Guard clauses
   if (!city)
@@ -751,7 +795,12 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
       {/* Historical Timeseries Chart */}
       <div className="h-40 w-full mt-1">
         {timeseries_data.length > 0 ? (
-          <ReactECharts option={chart_option} style={{ height: '100%', width: '100%' }} notMerge={true} />
+          <ReactECharts
+            key={`${resolved_city_key || 'city'}-${active_metric_tab}-${x_min ?? 'none'}-${x_max ?? 'none'}`}
+            notMerge={false}
+            option={chart_option}
+            style={{ height: '100%', width: '100%' }}
+          />
         ) : (
           <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
             {format(t.mapPanels.cityDetails.noHistoricalRecords, active_metric_tab === 'population' ? t.mapPanels.cityDetails.population : active_metric_tab === 'area' ? t.mapPanels.cityDetails.area : t.mapPanels.cityDetails.density)}

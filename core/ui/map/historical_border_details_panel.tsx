@@ -38,6 +38,7 @@ export interface HistoricalBorderDetailsPanelProps {
   zIndex?: number
 }
 
+let entity_details_cache = new Map<string, any>()
 let global_is_description_collapsed = false
 let global_is_info_collapsed = false
 let global_is_keyframes_collapsed = false
@@ -201,6 +202,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   //Hooks
   let active_keyframe_ref = useRef<HTMLDivElement | null>(null)
   let [fetched_description, set_fetched_description] = useState<string | null>(null)
+  let [hydrated_entity_details, set_hydrated_entity_details] = useState<any | null>(null)
   let [is_desc_collapsed, set_is_desc_collapsed] = useState<boolean>(isPolityDescriptionCollapsed)
   let [is_info_collapsed, set_is_info_collapsed] = useState<boolean>(isPolityInfoCollapsed)
   let [is_keyframes_collapsed, set_is_keyframes_collapsed] = useState<boolean>(isPolityKeyframesCollapsed)
@@ -213,7 +215,18 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let current_feature_id = useMemo(() => {
     return feature ? String(feature.id || feature.properties?.id || feature.properties?.name || '') : null
   }, [feature])
-  let keyframes_list = useMemo(() => feature?.properties?.keyframes || [], [feature])
+  let is_subadmin_feature = Boolean(
+    feature?.properties?.is_subadmin ||
+    (feature?.properties?.adm_level !== undefined && Number(feature.properties.adm_level) >= 1) ||
+    /^adm[123]_/.test(String(feature?.id || ''))
+  )
+  let keyframes_list = useMemo(() => {
+    if (feature?.properties?.keyframes && feature.properties.keyframes.length > 0)
+      return feature.properties.keyframes
+    if (hydrated_entity_details?.keyframes && hydrated_entity_details.keyframes.length > 0)
+      return hydrated_entity_details.keyframes
+    return []
+  }, [feature, hydrated_entity_details])
 
   let active_kf_index = useMemo(() => {
     let active_idx = -1
@@ -237,7 +250,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     return active_idx
   }, [keyframes_list, current_ts])
 
-  //Fetch entity details description if not already provided on feature
+  //Lazily fetch full entity details (description + subadmin keyframes + resolved_sources) when clicked
   useEffect(() => {
     let current_id = current_feature_id
     let has_desc = Boolean(
@@ -246,26 +259,52 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
       (feature as any)?.description ||
       (feature as any)?.metadata?.description
     )
-    if (!current_id || has_desc || hide_description)
+    let has_kfs = Boolean(feature?.properties?.keyframes && feature.properties.keyframes.length > 0)
+    let needs_entity_hydration = !has_kfs
+    let needs_desc = !has_desc && !hide_description
+    if (!current_id || (!needs_entity_hydration && !needs_desc))
       return
 
-    let is_cancelled = false
     let clean_id = current_id.replace(/^(naissance_|detailed_|defacto_)/, '')
-    fetch(`/api/atlas/entity?id=${encodeURIComponent(clean_id)}`)
+    if (entity_details_cache.has(clean_id)) {
+      let cached = entity_details_cache.get(clean_id)
+      set_hydrated_entity_details(cached)
+      let c_desc = cached?.description || cached?.metadata?.description
+      if (c_desc)
+        set_fetched_description(typeof c_desc === 'string' ? c_desc : Array.isArray(c_desc) ? c_desc.join('\n') : JSON.stringify(c_desc))
+      return () => {
+        set_hydrated_entity_details(null)
+        set_fetched_description(null)
+      }
+    }
+
+    let controller = new AbortController()
+    let is_cancelled = false
+    fetch(`/api/atlas/entity?id=${encodeURIComponent(clean_id)}`, { signal: controller.signal })
       .then((arg0_res) => (arg0_res.ok ? arg0_res.json() : null))
       .then((arg0_data) => {
-        let desc = arg0_data?.description || arg0_data?.metadata?.description
-        if (!is_cancelled && desc) {
-          set_fetched_description(typeof desc === 'string' ? desc : Array.isArray(desc) ? desc.join('\n') : JSON.stringify(desc))
+        if (is_cancelled || !arg0_data)
+          return
+        if (entity_details_cache.size >= 200) {
+          let oldest = entity_details_cache.keys().next().value
+          if (oldest !== undefined)
+            entity_details_cache.delete(oldest)
         }
+        entity_details_cache.set(clean_id, arg0_data)
+        set_hydrated_entity_details(arg0_data)
+        let desc = arg0_data?.description || arg0_data?.metadata?.description
+        if (desc)
+          set_fetched_description(typeof desc === 'string' ? desc : Array.isArray(desc) ? desc.join('\n') : JSON.stringify(desc))
       })
       .catch(() => {})
 
     return () => {
       is_cancelled = true
+      controller.abort()
+      set_hydrated_entity_details(null)
       set_fetched_description(null)
     }
-  }, [current_feature_id, hide_description, feature?.properties?.description, feature?.properties?.metadata?.description, (feature as any)?.description, (feature as any)?.metadata?.description])
+  }, [current_feature_id, hide_description, is_subadmin_feature, feature?.properties?.description, feature?.properties?.keyframes, feature?.properties?.metadata?.description, (feature as any)?.description, (feature as any)?.metadata?.description])
 
   //Scroll keyframes list to current keyframe
   useEffect(() => {
@@ -351,9 +390,10 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     (Number.isFinite(adm_level_num) && adm_level_num >= 1) ||
     /^adm[123]_/.test(String(feature?.id || ''))
   )
-  let resolved_sources: string[] = Array.isArray(feature?.properties?.resolved_sources)
+  let resolved_sources: string[] = (Array.isArray(feature?.properties?.resolved_sources) && feature.properties.resolved_sources.length > 0)
     ? feature.properties.resolved_sources
-    : []
+    : (Array.isArray(hydrated_entity_details?.resolved_sources) ? hydrated_entity_details.resolved_sources : [])
+  let effective_parent_state_name = feature.properties?.parent_state_name || hydrated_entity_details?.parent_state_name
   let polity_description: string | undefined
   let raster_detail_str: string | undefined
   let raster_metric_str: string
@@ -560,7 +600,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono">
             {is_subadmin ? (
               <span className="text-foreground font-semibold truncate">
-                {(t as any).subadmin?.parentState || 'Parent State'}: {feature.properties?.parent_state_name || state_id || 'Unknown'}
+                {(t as any).subadmin?.parentState || 'Parent State'}: {effective_parent_state_name || state_id || 'Unknown'}
               </span>
             ) : state_id !== undefined ? (
               is_acapital || cap_names.length === 0 ? (

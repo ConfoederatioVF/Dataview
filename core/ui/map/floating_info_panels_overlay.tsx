@@ -43,12 +43,10 @@ export interface FloatingInfoPanelsOverlayProps {
   onFocusPanel: (arg0_id: string) => void
   onMapRsnaIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
   onOpenAnalytics?: () => void
-  onOpenRsnaPanel?: (arg0_id: string) => void
-  onPinRsnaTerritory?: (arg0_id: string) => void
+  onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => void
   onSelectCityFromCountry?: (arg0_city: CityPoint) => void
   onSelectCountryFromCity?: (arg0_state_id?: number | string, arg1_country_name?: string) => void
   openPanels: FloatingInfoPanelItem[]
-  pinnedRsnaIds?: string[]
   projViewStates: Record<string, any>
   projection: ProjectionType
   raster?: DecodedRaster | null
@@ -114,11 +112,9 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
   let on_map_rsna_indicator = props.onMapRsnaIndicator
   let on_open_analytics = props.onOpenAnalytics
   let on_open_rsna_panel = props.onOpenRsnaPanel
-  let on_pin_rsna_territory = props.onPinRsnaTerritory
   let on_select_city_from_country = props.onSelectCityFromCountry
   let on_select_country_from_city = props.onSelectCountryFromCity
   let open_panels = props.openPanels
-  let pinned_rsna_ids = props.pinnedRsnaIds
   let proj_view_states = props.projViewStates
   let projection = props.projection
   let raster = props.raster
@@ -138,13 +134,13 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
     <>
       {open_panels.map((arg0_panel) => {
         if (arg0_panel.type === 'city') {
-          let anchor_pos = calculateSelectedCityAnchor({
+          let anchor_pos = arg0_panel.anchorScreen || calculateSelectedCityAnchor({
             deck_ref,
             proj_view_states,
             projection,
             selected_city: arg0_panel.cityPoint,
             selected_city_anchor_coord: arg0_panel.anchorCoord || null,
-          }) || arg0_panel.anchorScreen || null
+          }) || null
 
           return (
             <CityDetailsPanel
@@ -173,13 +169,13 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
         }
 
         if (arg0_panel.type === 'country') {
-          let anchor_pos = calculateSelectedHistoricalAnchor({
+          let anchor_pos = arg0_panel.anchorScreen || calculateSelectedHistoricalAnchor({
             deck_ref,
             proj_view_states,
             projection,
             selected_historical_anchor_coord: arg0_panel.anchorCoord || null,
             selected_historical_feature: arg0_panel.feature as HistoricalBorderFeature,
-          }) || arg0_panel.anchorScreen || null
+          }) || null
 
           return (
             <HistoricalBorderDetailsPanel
@@ -212,12 +208,12 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
           )
         }
 
-        let rsna_anchor = calculateSelectedRsnaAnchor(
+        let rsna_anchor = arg0_panel.anchorScreen || calculateSelectedRsnaAnchor(
           deck_ref,
           proj_view_states,
           projection,
           arg0_panel.anchorCoord || null
-        ) || arg0_panel.anchorScreen || null
+        ) || null
 
         return (
           <RsnaTerritoryPanel
@@ -232,14 +228,11 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
             onClose={() => on_close_panel(arg0_panel.id)}
             onFocus={() => on_focus_panel(arg0_panel.id)}
             onMapIndicator={on_map_rsna_indicator}
-            onOpenAnalytics={on_open_analytics}
-            onPinTerritory={on_pin_rsna_territory}
-            onSelectTerritoryId={(arg0_tid) => {
+            onSelectTerritoryId={(arg0_tid, arg1_screen, arg2_label, arg3_source_label) => {
               if (on_open_rsna_panel)
-                on_open_rsna_panel(arg0_tid)
+                on_open_rsna_panel(arg0_tid, arg1_screen, arg2_label, arg3_source_label)
             }}
             panelId={arg0_panel.id}
-            pinnedIds={pinned_rsna_ids}
             sidebarWidth={sidebar_width}
             territoryId={arg0_panel.territoryId}
             zIndex={arg0_panel.zIndex}

@@ -1,4 +1,5 @@
 {
+  can_be_uninhabited: true,
   name: "Hollinger (Ecology)",
   open: false,
 
@@ -23,7 +24,7 @@
         { id: "water", name: "Water" },
       ],
       categories: [
-        { id: 0, code: "Water", name: "Water / Ocean / Lake", group: "water", rgb: [37, 47, 84] },
+        { id: 0, code: "Water", name: "Water/Ocean/Lake", group: "water", rgb: [37, 47, 84] },
         { id: 11, code: "11", name: "Urban", group: "dense", rgb: [168, 0, 0] },
         { id: 12, code: "12", name: "Mixed settlements", group: "dense", rgb: [255, 0, 0] },
         { id: 21, code: "21", name: "Rice villages", group: "villages", rgb: [0, 112, 255] },
@@ -85,7 +86,7 @@
         { id: "W", name: "Water" },
       ],
       categories: [
-        { id: 0, code: "Water", name: "Water / Ocean / Lake", group: "W", rgb: [37, 47, 84] },
+        { id: 0, code: "Water", name: "Water/Ocean/Lake", group: "W", rgb: [37, 47, 84] },
         { id: 1, code: "Af", name: "Tropical, rainforest", group: "A", rgb: [0, 104, 50] },
         { id: 2, code: "Am", name: "Tropical, monsoon", group: "A", rgb: [18, 164, 86] },
         { id: 3, code: "Aw", name: "Tropical, savannah", group: "A", rgb: [92, 218, 142] },
@@ -144,15 +145,15 @@
         { id: "W", name: "Water" },
       ],
       categories: [
-        { id: 0, code: "Water", name: "Water / Ocean / Lake", group: "W", rgb: [37, 47, 84] },
+        { id: 0, code: "Water", name: "Water/Ocean/Lake", group: "W", rgb: [37, 47, 84] },
         { id: 1, code: "Ar", name: "Tropical wet", group: "A", rgb: [0, 98, 46] },
         { id: 2, code: "Am", name: "Tropical monsoon", group: "A", rgb: [12, 152, 80] },
         { id: 3, code: "Aw", name: "Tropical wet-dry (dry winter)", group: "A", rgb: [74, 212, 136] },
         { id: 4, code: "As", name: "Tropical wet-dry (dry summer)", group: "A", rgb: [156, 242, 188] },
-        { id: 5, code: "BWh", name: "Subtropical / tropical desert", group: "B", rgb: [255, 0, 0] },
-        { id: 6, code: "BWk", name: "Temperate / boreal desert", group: "B", rgb: [255, 150, 150] },
-        { id: 7, code: "BSh", name: "Subtropical / tropical steppe", group: "B", rgb: [245, 165, 0] },
-        { id: 8, code: "BSk", name: "Temperate / boreal steppe", group: "B", rgb: [255, 220, 100] },
+        { id: 5, code: "BWh", name: "Subtropical/tropical desert", group: "B", rgb: [255, 0, 0] },
+        { id: 6, code: "BWk", name: "Temperate/boreal desert", group: "B", rgb: [255, 150, 150] },
+        { id: 7, code: "BSh", name: "Subtropical/tropical steppe", group: "B", rgb: [245, 165, 0] },
+        { id: 8, code: "BSk", name: "Temperate/boreal steppe", group: "B", rgb: [255, 220, 100] },
         { id: 9, code: "Cs", name: "Subtropical dry summer (Mediterranean)", group: "C", rgb: [255, 255, 0] },
         { id: 10, code: "Cw", name: "Subtropical dry winter", group: "C", rgb: [150, 255, 150] },
         { id: 11, code: "Cr", name: "Subtropical humid", group: "C", rgb: [100, 220, 80] },
@@ -204,10 +205,10 @@
         name: "Metric",
         category_type: "discrete",
         aet: {
-          name: "Actual Evapotranspiration (AET)",
+          name: "AET",
         },
         pet: {
-          name: "Potential Evapotranspiration (PET)",
+          name: "PET",
         },
       },
       month: {
@@ -251,7 +252,7 @@
         { id: "water", name: "Water" },
       ],
       categories: [
-        { id: 0, code: "Water", name: "Water / Ocean / Lake", group: "water", rgb: [37, 47, 84] },
+        { id: 0, code: "Water", name: "Water/Ocean/Lake", group: "water", rgb: [37, 47, 84] },
         { id: 1, code: "PD", name: "Polar desert", group: "polar", rgb: [230, 235, 240] },
         { id: 2, code: "SDT", name: "Subpolar dry tundra", group: "polar", rgb: [195, 185, 145] },
         { id: 3, code: "SMT", name: "Subpolar moist tundra", group: "polar", rgb: [145, 180, 150] },
@@ -313,8 +314,8 @@
       ],
       categories: [
         { id: 1, code: "Land", name: "Land (Ice-free)", group: "phase", rgb: [174, 255, 176] },
-        { id: -1, code: "Glacier", name: "Glaciated / Permanent Ice Shelf", group: "phase", rgb: [255, 255, 225] },
-        { id: 0, code: "Water", name: "Water / Ocean", group: "phase", rgb: [37, 47, 84] },
+        { id: -1, code: "Glacier", name: "Glaciated/Permanent Ice Shelf", group: "phase", rgb: [255, 255, 225] },
+        { id: 0, code: "Water", name: "Water/Ocean", group: "phase", rgb: [37, 47, 84] },
       ],
     },
     name: "Land Surface",
@@ -325,25 +326,47 @@
   },
 
   precipitation: {
+    category_type: "discrete",
     description: [
       "Descriptions for this indicator are currently being worked on. Please contact an administrator"
     ],
     encoding: "float32_preserve_zero",
-    filepath: "${hollinger_climate}/precipitation_${year}.png",
+    filepath: "${hollinger_climate}/precipitation/${month}/precipitation_${month}_${year}.png",
     legend: {
       colourscheme: "gnbu",
     },
     name: "Precipitation (mm)",
+    sync_month_with_timeline: true,
     type: "raster",
     unit: "mm/yr",
+    variable_selectors: {
+      month: {
+        name: "Month",
+        category_type: "discrete",
+        annual: { name: "Annual" },
+        "01": { name: "January" },
+        "02": { name: "February" },
+        "03": { name: "March" },
+        "04": { name: "April" },
+        "05": { name: "May" },
+        "06": { name: "June" },
+        "07": { name: "July" },
+        "08": { name: "August" },
+        "09": { name: "September" },
+        "10": { name: "October" },
+        "11": { name: "November" },
+        "12": { name: "December" },
+      },
+    },
   },
 
   temperature: {
+    category_type: "discrete",
     description: [
       "Descriptions for this indicator are currently being worked on. Please contact an administrator"
     ],
     encoding: "float32_preserve_zero",
-    filepath: "${hollinger_climate}/temperature_${year}.png",
+    filepath: "${hollinger_climate}/temperature/${month}/temperature_${month}_${year}.png",
     legend: {
       colourscheme: "rdbu",
       inverted: true,
@@ -351,8 +374,28 @@
     },
     midpoint: 0,
     name: "Temperature (°C)",
+    sync_month_with_timeline: true,
     type: "raster",
     unit: "°C",
+    variable_selectors: {
+      month: {
+        name: "Month",
+        category_type: "discrete",
+        annual: { name: "Annual" },
+        "01": { name: "January" },
+        "02": { name: "February" },
+        "03": { name: "March" },
+        "04": { name: "April" },
+        "05": { name: "May" },
+        "06": { name: "June" },
+        "07": { name: "July" },
+        "08": { name: "August" },
+        "09": { name: "September" },
+        "10": { name: "October" },
+        "11": { name: "November" },
+        "12": { name: "December" },
+      },
+    },
   },
 
   water_availability: {

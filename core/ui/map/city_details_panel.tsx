@@ -526,7 +526,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
     return null
 
   let header_el = !embedded ? (
-    <div className="flex items-start justify-between py-2.5 pr-3 pl-1 border-b border-border/60">
+    <div className="flex items-start justify-between py-2.5 px-3 border-b border-border/60">
       <div className="flex items-center gap-2 min-w-0 pr-2">
         {on_back && (
           <button

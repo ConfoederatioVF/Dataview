@@ -193,7 +193,7 @@ export function buildStadesterCityPoints (arg0_options: BuildStadesterPointsOpti
  *
  * @returns {CityPoint | null}
  */
-function resolvePickedCity (
+export function resolvePickedCity (
   arg0_index: number,
   arg1_points: any[],
   arg2_pick_table?: WorkerPickTable
@@ -356,16 +356,18 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         highlightColor: [255, 255, 255, 100],
         background: false,
         onClick: (info: any) => {
-          if (is_drawing)
+          if (is_drawing || !options.onSelectCity)
             return false
-          if (info.object && options.onSelectCity)
+          if (info.object) {
             options.onSelectCity(
               info.object,
               info.coordinate ? [info.coordinate[0], info.coordinate[1]] : undefined,
               info.x,
               info.y
             )
-          return true
+            return true
+          }
+          return false
         },
         onHover: (info: any) => {
           if (is_drawing)
@@ -442,17 +444,19 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         autoHighlight: !is_drawing,
         highlightColor: [255, 255, 255, 100],
         onClick: (info: any) => {
-          if (is_drawing)
+          if (is_drawing || !options.onSelectCity)
             return false
           let picked_obj = info.object || resolvePickedCity(info.index, sorted_city_points, options.pick_table)
-          if (picked_obj && options.onSelectCity)
+          if (picked_obj) {
             options.onSelectCity(
               picked_obj,
               info.coordinate ? [info.coordinate[0], info.coordinate[1]] : undefined,
               info.x,
               info.y
             )
-          return true
+            return true
+          }
+          return false
         },
         onHover: (info: any) => {
           if (is_drawing)
@@ -642,16 +646,18 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           autoHighlight: !is_drawing,
           highlightColor: [255, 255, 255, 60],
           onClick: (info: any) => {
-            if (is_drawing)
+            if (is_drawing || !options.onSelectCity)
               return false
-            if (info.object && options.onSelectCity)
+            if (info.object) {
               options.onSelectCity(
                 info.object,
                 info.coordinate ? [info.coordinate[0], info.coordinate[1]] : undefined,
                 info.x,
                 info.y
               )
-            return true
+              return true
+            }
+            return false
           },
           onHover: (info: any) => {
             if (is_drawing)

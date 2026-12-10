@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from 'react'
+import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import {
   CircleOverlayConfig,
   CityFullRecord,
@@ -15,7 +15,6 @@ import { Icon } from '@ui/components/icon'
 import { TooltipProvider } from '@ui/components/tooltip'
 import { UserRole, isPublicBuild } from '@common'
 import { useLocalisation } from '@localisation'
-import { CityDetailsPanel } from '@ui/map/city_details_panel'
 import { CountryModeSettings } from './mapmodes/country_mode_settings'
 import {
   SpikeMapSettings,
@@ -26,11 +25,11 @@ import {
 } from './mapmodes/spike_map_settings'
 import { CircleOverlaySettings } from './mapmodes/circle_overlay_settings'
 import { DatasetFolderNode } from './mapmodes/dataset_folder_node'
-import { HistoricalBorderDetailsPanel } from '@ui/map/historical_border_details_panel'
 import { HistoricalBordersSettings } from './mapmodes/historical_borders_settings'
 import { MapmodeTooltip } from './mapmodes/mapmode_tooltip'
+import { MobileDetailsTabsTray } from './mobile_details_tabs_tray'
+import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
-import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { ParsedDataLayer } from '@server/layer_parser'
 
 export {
@@ -45,16 +44,20 @@ export interface MapmodesTrayProps {
   activeVariableSelectors?: Record<string, string | string[]>
   allCountries: CountryFeature[]
   analyticsOpen?: boolean
+  bordersData?: { features?: any[] } | null
   bottomClearance?: number
   cameraTilt?: number
   circleOverlayConfig: CircleOverlayConfig
   countriesMode: boolean
   countryStats?: CountryStats | null
+  fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
+  focusedPanelId?: string | null
   heightmapConfig: HeightmapConfig
   historicalBordersConfig?: HistoricalBordersConfig
   isCalculatingStats?: boolean
   isLoadingLayers?: boolean
   isMobile?: boolean
+  isSubadminBordersActive?: boolean
   landSurfaceMode?: 'raster' | 'vector'
   layers?: Record<string, ParsedDataLayer>
   legendPosition?: string
@@ -65,10 +68,14 @@ export interface MapmodesTrayProps {
   onToggleSyncMonth?: (arg0_sync: boolean) => void
   onClearCountries: () => void
   onClearPolygon?: () => void
-  onCloseCity?: () => void
-  onCloseHistoricalFeature?: () => void
+  onCloseAllPanels?: () => void
+  onClosePanel?: (arg0_id: string) => void
   onEditPolygon?: (arg0_feature: CountryFeature) => void
+  onFocusPanel?: (arg0_id: string) => void
   onJumpToYear?: (arg0_year: number) => void
+  onMapRsnaIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  onOpenAnalytics?: () => void
+  onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => void
   onReorderMapModes: (newModes: MapModeItem[]) => void
   onSelectCity?: (city: CityPoint) => void
   onSelectCountry?: (arg0_state_id?: number | string, arg0_country_name?: string) => void
@@ -78,15 +85,15 @@ export interface MapmodesTrayProps {
   onToggleCountry: (country: CountryFeature) => void
   onToggleMapMode: (id: MapModeId) => void
   onToggleRsnaBrowser?: () => void
+  openPanels?: FloatingInfoPanelItem[]
   raster?: DecodedRaster | null
   rsnaBrowserOpen?: boolean
   rsnaCatalog?: any | null
   rsnaConfig?: RsnaConfig
+  rsnaGeometries?: { features?: any[] } | null
   rsnaSliceCount?: number
   rsnaSliceUnit?: string
-  selectedCity?: CityFullRecord | CityPoint | null
   selectedCountries: CountryFeature[]
-  selectedHistoricalFeature?: HistoricalBorderFeature | null
   setCircleOverlayConfig: React.Dispatch<React.SetStateAction<CircleOverlayConfig>>
   setHeightmapConfig: React.Dispatch<React.SetStateAction<HeightmapConfig>>
   setHistoricalBordersConfig?: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
@@ -115,16 +122,20 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     activeVariableSelectors: active_variable_selectors = {},
     allCountries: all_countries,
     analyticsOpen: analytics_open = false,
+    bordersData: borders_data = null,
     bottomClearance: bottom_clearance,
     cameraTilt: camera_tilt,
     circleOverlayConfig: circle_overlay_config,
     countriesMode: countries_mode,
     countryStats: country_stats,
+    fetchFullCityRecord: fetch_full_city_record,
+    focusedPanelId: focused_panel_id = null,
     heightmapConfig: heightmap_config,
     historicalBordersConfig: historical_borders_config,
     isCalculatingStats: is_calculating_stats,
     isLoadingLayers: is_loading_layers = false,
     isMobile: is_mobile = false,
+    isSubadminBordersActive: is_subadmin_borders_active = false,
     landSurfaceMode: land_surface_mode = 'raster',
     layers = {},
     legendPosition: legend_position,
@@ -135,10 +146,14 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onToggleSyncMonth: on_toggle_sync_month,
     onClearCountries: on_clear_countries,
     onClearPolygon: on_clear_polygon,
-    onCloseCity: on_close_city,
-    onCloseHistoricalFeature: on_close_historical_feature,
+    onCloseAllPanels: on_close_all_panels,
+    onClosePanel: on_close_panel,
     onEditPolygon: on_edit_polygon,
+    onFocusPanel: on_focus_panel,
     onJumpToYear: on_jump_to_year,
+    onMapRsnaIndicator: on_map_rsna_indicator,
+    onOpenAnalytics: on_open_analytics,
+    onOpenRsnaPanel: on_open_rsna_panel,
     onReorderMapModes: on_reorder_map_modes,
     onSelectCity: on_select_city,
     onSelectCountry: on_select_country,
@@ -148,15 +163,15 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onToggleCountry: on_toggle_country,
     onToggleMapMode: on_toggle_map_mode,
     onToggleRsnaBrowser: on_toggle_rsna_browser,
+    openPanels: open_panels = [],
     raster: raster = null,
     rsnaBrowserOpen: rsna_browser_open = false,
     rsnaCatalog: rsna_catalog = null,
     rsnaConfig: rsna_config,
+    rsnaGeometries: rsna_geometries = null,
     rsnaSliceCount: rsna_slice_count = 0,
     rsnaSliceUnit: rsna_slice_unit,
-    selectedCity: selected_city = null,
     selectedCountries: selected_countries,
-    selectedHistoricalFeature: selected_historical_feature = null,
     setCircleOverlayConfig: set_circle_overlay_config,
     setHeightmapConfig: set_heightmap_config,
     setHistoricalBordersConfig: set_historical_borders_config,
@@ -185,11 +200,15 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   let is_layer_accessible: (arg0_layer: ParsedDataLayer) => boolean
   let is_mobile_details_active: boolean
   let is_tray_collapsed: boolean
+  let last_panel_trigger_ref: React.MutableRefObject<number>
+  let latest_panel_trigger: number
   let localisation: ReturnType<typeof useLocalisation>
   let max_height_style: string
+  let mobile_view_mode: 'details' | 'mapmodes'
   let search_query: string
   let set_expanded_nodes: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   let set_is_tray_collapsed: React.Dispatch<React.SetStateAction<boolean>>
+  let set_mobile_view_mode: React.Dispatch<React.SetStateAction<'details' | 'mapmodes'>>
   let set_search_query: React.Dispatch<React.SetStateAction<string>>
   let set_tray_height: React.Dispatch<React.SetStateAction<number>>
   let set_tray_width: React.Dispatch<React.SetStateAction<number>>
@@ -201,8 +220,28 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     localisation = useLocalisation()
     format_string = localisation.formatString
     t = localisation.t
-    is_mobile_details_active = Boolean(is_mobile && (selected_city || selected_historical_feature))
+    last_panel_trigger_ref = useRef<number>(0)
+    ;[mobile_view_mode, set_mobile_view_mode] = useState<'details' | 'mapmodes'>('mapmodes')
     ;[is_tray_collapsed, set_is_tray_collapsed] = useState<boolean>(false)
+    latest_panel_trigger = 0
+    for (let i = 0; i < open_panels.length; i++) {
+      let trig = open_panels[i].lastTriggeredAt || 0
+      if (trig > latest_panel_trigger)
+        latest_panel_trigger = trig
+    }
+    useEffect(() => {
+      if (!is_mobile || open_panels.length === 0) {
+        last_panel_trigger_ref.current = 0
+        set_mobile_view_mode('mapmodes')
+        return
+      }
+      if (latest_panel_trigger > last_panel_trigger_ref.current) {
+        last_panel_trigger_ref.current = latest_panel_trigger
+        set_mobile_view_mode('details')
+        set_is_tray_collapsed(false)
+      }
+    }, [is_mobile, open_panels.length, latest_panel_trigger])
+    is_mobile_details_active = Boolean(is_mobile && open_panels.length > 0 && mobile_view_mode === 'details')
     ;[search_query, set_search_query] = useState<string>('')
     ;[expanded_nodes, set_expanded_nodes] = useState<Record<string, boolean>>({
       overlays: true,
@@ -431,7 +470,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   }, [active_layer_id, historical_borders_config?.enabled, map_modes, stadester_config?.enabled])
 
   //Return statement
-  if (is_tray_collapsed && !is_mobile_details_active) {
+  if (is_tray_collapsed) {
     return (
       <TooltipProvider delayDuration={150}>
         <div
@@ -446,25 +485,40 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
           }}
           className={is_mobile ? 'fixed z-30' : 'absolute z-30'}
         >
-          <button
-            type="button"
-            onClick={() => set_is_tray_collapsed(false)}
-            className="w-full flex items-center justify-between px-2.5 py-1.5 bg-card/95 border border-border hover:border-primary text-card-foreground shadow-2xl rounded-none cursor-pointer transition-colors select-none font-sans group"
-            title={t.mapmodes.expand}
-          >
-            <div className="flex items-center gap-2">
-              <Icon name="layers" className="text-primary text-sm group-hover:scale-105 transition-transform" />
-              <span className="font-bold text-foreground text-xs uppercase tracking-wider">
-                {t.mapmodes.title}
-              </span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <span className="text-[10px] px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 font-mono font-medium">
-                {format_string(t.mapmodes.activeCount, active_layers_count)}
-              </span>
-              <Icon name="expand_less" className="text-sm text-muted-foreground group-hover:text-foreground transition-colors ml-0.5" />
-            </div>
-          </button>
+          <div className="w-full flex items-center justify-between px-2.5 py-1.5 bg-card/95 border border-border hover:border-primary text-card-foreground shadow-2xl rounded-none select-none font-sans group">
+            <button
+              type="button"
+              onClick={() => set_is_tray_collapsed(false)}
+              className="flex-1 flex items-center justify-between cursor-pointer transition-colors min-w-0"
+              title={t.mapmodes.expand}
+            >
+              <div className="flex items-center gap-2">
+                <Icon name="layers" className="text-primary text-sm group-hover:scale-105 transition-transform" />
+                <span className="font-bold text-foreground text-xs uppercase tracking-wider">
+                  {t.mapmodes.title}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 font-mono font-medium">
+                  {format_string(t.mapmodes.activeCount, active_layers_count)}
+                </span>
+                <Icon name="expand_less" className="text-sm text-muted-foreground group-hover:text-foreground transition-colors ml-0.5" />
+              </div>
+            </button>
+            {is_mobile && open_panels.length > 0 && (
+              <button
+                type="button"
+                id="dataview-mobile-restore-tabs-btn"
+                onClick={() => {
+                  set_mobile_view_mode('details')
+                  set_is_tray_collapsed(false)
+                }}
+                className="ml-1.5 px-1.5 py-0.5 text-[10px] font-mono font-semibold border border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white hover:bg-[rgb(200,40,40)]/35 cursor-pointer shrink-0 transition-colors touch-manipulation"
+              >
+                {format_string((t.mapPanels as any)?.window?.openTabsCount || '£1£ Open', open_panels.length)}
+              </button>
+            )}
+          </div>
         </div>
       </TooltipProvider>
     )
@@ -519,44 +573,37 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
             </div>
           </>
         )}
-        {/* Tray Header */}
+        {/* Tray Header & Body */}
         {is_mobile_details_active ? (
-          <div className="flex items-center justify-between border-b border-border pb-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (selected_city && on_close_city) {
-                  on_close_city()
-                } else if (selected_historical_feature && on_close_historical_feature) {
-                  on_close_historical_feature()
-                }
-              }}
-              className="flex items-center gap-1.5 text-xs font-semibold text-primary hover:text-primary/80 transition-colors cursor-pointer px-1 py-0.5"
-            >
-              <Icon name="arrow_back" className="text-sm" />
-              <span>Back</span>
-            </button>
-            <span
-              className="font-bold text-foreground text-xs uppercase tracking-wider truncate max-w-[170px]"
-              title={selected_city ? (selected_city.name || t.mapPanels.cityDetails.settlement) : (selected_historical_feature?.properties?.name || t.mapPanels.historicalBorders.historicalEntity)}
-            >
-              {selected_city ? (selected_city.name || t.mapPanels.cityDetails.settlement) : (selected_historical_feature?.properties?.name || t.mapPanels.historicalBorders.historicalEntity)}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                if (selected_city && on_close_city) {
-                  on_close_city()
-                } else if (selected_historical_feature && on_close_historical_feature) {
-                  on_close_historical_feature()
-                }
-              }}
-              className="p-1 text-muted-foreground hover:text-foreground cursor-pointer"
-              title={selected_city ? t.mapPanels.cityDetails.closeCityDetails : t.mapPanels.historicalBorders.closeHistoricalDetails}
-            >
-              <Icon name="close" className="text-sm" />
-            </button>
-          </div>
+          <MobileDetailsTabsTray
+            bordersData={borders_data}
+            countryStats={country_stats}
+            fetchFullCityRecord={fetch_full_city_record}
+            focusedPanelId={focused_panel_id}
+            historicalBordersConfig={historical_borders_config}
+            isCalculatingStats={is_calculating_stats}
+            isSubadminBordersActive={is_subadmin_borders_active}
+            layers={layers}
+            onBackToMapmodes={() => set_mobile_view_mode('mapmodes')}
+            onClearPolygon={on_clear_polygon}
+            onCloseAllPanels={on_close_all_panels || (() => {})}
+            onClosePanel={on_close_panel || (() => {})}
+            onCollapseTray={() => set_is_tray_collapsed(true)}
+            onEditPolygon={on_edit_polygon}
+            onFocusPanel={on_focus_panel || (() => {})}
+            onJumpToYear={on_jump_to_year}
+            onMapRsnaIndicator={on_map_rsna_indicator}
+            onOpenAnalytics={on_open_analytics}
+            onOpenRsnaPanel={on_open_rsna_panel}
+            onSelectCity={on_select_city}
+            onSelectCountry={on_select_country}
+            openPanels={open_panels}
+            raster={raster}
+            rsnaConfig={rsna_config}
+            rsnaGeometries={rsna_geometries}
+            stadesterCities={stadester_cities}
+            timelineYear={timeline_year}
+          />
         ) : (
           <div className="flex items-center justify-between border-b border-border pb-1.5 shrink-0">
             <div className="flex items-center gap-2">
@@ -566,6 +613,16 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
               </span>
             </div>
             <div className="flex items-center gap-1.5">
+              {is_mobile && open_panels.length > 0 && (
+                <button
+                  type="button"
+                  id="dataview-mobile-view-tabs-btn"
+                  onClick={() => set_mobile_view_mode('details')}
+                  className="px-1.5 py-0.5 text-[10px] font-mono font-semibold border border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white hover:bg-[rgb(200,40,40)]/35 cursor-pointer transition-colors touch-manipulation"
+                >
+                  {format_string((t.mapPanels as any)?.window?.openTabsCount || '£1£ Open', open_panels.length)}
+                </button>
+              )}
               <span className="text-[10px] px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 font-mono font-medium">
                 {format_string(t.mapmodes.activeCount, active_layers_count)}
               </span>
@@ -578,38 +635,6 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                 <Icon name={is_mobile ? 'close' : 'expand_more'} className="text-sm" />
               </button>
             </div>
-          </div>
-        )}
-
-        {is_mobile_details_active && (
-          <div className="flex-1 overflow-y-auto space-y-2 pr-1 custom-scrollbar">
-            {selected_city && (
-              <CityDetailsPanel
-                city={selected_city}
-                currentYear={timeline_year}
-                embedded={true}
-                onClose={on_close_city || (() => {})}
-                onSelectCountry={on_select_country}
-              />
-            )}
-            {selected_historical_feature && (
-              <HistoricalBorderDetailsPanel
-                cities={stadester_cities}
-                countryStats={country_stats}
-                currentYear={timeline_year}
-                embedded={true}
-                feature={selected_historical_feature}
-                hideDescription={historical_borders_config?.dataset ? layers?.[historical_borders_config.dataset]?.hide_description : undefined}
-                isCalculatingStats={is_calculating_stats}
-                onClearPolygon={on_clear_polygon}
-                onClose={on_close_historical_feature || (() => {})}
-                onEditPolygon={on_edit_polygon}
-                onJumpToYear={on_jump_to_year}
-                onSelectCity={on_select_city}
-                propertyFields={historical_borders_config?.dataset ? layers?.[historical_borders_config.dataset]?.property_fields : undefined}
-                raster={raster}
-              />
-            )}
           </div>
         )}
 

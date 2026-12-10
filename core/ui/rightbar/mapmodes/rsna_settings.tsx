@@ -73,7 +73,7 @@ export let RsnaSettings: React.FC<RsnaSettingsProps> = function (arg0_props) {
 
   //Return statement
   return (
-    <div className="mt-1 ml-3 p-2 border border-border/60 bg-background/70 space-y-2 text-[11px] font-sans">
+    <div className="space-y-2 text-[11px] font-sans">
       {/* Active Table & Indicator Summary Card */}
       <div className="p-2 border border-border/70 bg-card/85 space-y-1">
         <div className="flex items-center justify-between gap-1 text-[9px] text-muted-foreground uppercase tracking-wider">

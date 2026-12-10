@@ -145,8 +145,20 @@ function isYearInEnvelope (arg0_reg: any, arg1_year: number, arg2_pad: number = 
   if (!Number.isFinite(arg1_year))
     return true
   let env = arg0_reg?.effective_envelope
-  if (Array.isArray(env) && env.length === 2)
-    return arg1_year >= Number(env[0]) - arg2_pad && arg1_year <= Number(env[1]) + arg2_pad
+  if (Array.isArray(env) && env.length > 0) {
+    if (Array.isArray(env[0])) {
+      for (let i = 0; i < env.length; i++) {
+        let seg = env[i]
+        if (Array.isArray(seg) && seg.length === 2) {
+          if (arg1_year >= Number(seg[0]) - arg2_pad && arg1_year <= Number(seg[1]) + arg2_pad)
+            return true
+        }
+      }
+      return false
+    }
+    if (env.length === 2)
+      return arg1_year >= Number(env[0]) - arg2_pad && arg1_year <= Number(env[1]) + arg2_pad
+  }
   return true
 }
 
@@ -180,7 +192,7 @@ function selectCorpusFeatures (
   let query_year = arg3_query_year
   let slice_vals = arg5_slice_vals
   let window_pad = Math.max(5, arg4_window)
-  let scored: Array<{ feat: any; fid: string; is_sub_layer: boolean; reg: any; score: number }> = []
+  let scored: Array<{ data_id: string; feat: any; fid: string; is_sub_layer: boolean; reg: any; score: number }> = []
 
   for (let i = 0; i < arg0_all_feats.length; i++) {
     let f = arg0_all_feats[i]
@@ -190,15 +202,21 @@ function selectCorpusFeatures (
     if (feat_corpus !== corpus)
       continue
 
+    let data_id = String(reg?.data_territory_id || f.properties?.data_territory_id || fid)
     let feat_gran = String(f.properties?.granularity || reg?.granularity || 'country')
-    let is_polity = Boolean(f.properties?.is_polity_envelope || reg?.is_polity_envelope || feat_gran === 'country')
-    let active_rec = slice_vals[fid]
-    let in_indicator = arg7_ind_mask_ids.has(fid)
+    let has_explicit_polity = reg?.is_polity_envelope !== undefined || f.properties?.is_polity_envelope !== undefined
+    let is_polity = has_explicit_polity
+      ? Boolean(reg?.is_polity_envelope ?? f.properties?.is_polity_envelope)
+      : feat_gran === 'country'
+    let active_rec = slice_vals[data_id] || slice_vals[fid]
+    let in_indicator = arg7_ind_mask_ids.has(data_id) || arg7_ind_mask_ids.has(fid)
     let is_hist = Boolean(f.properties?.is_historical || reg?.is_historical)
-    let has_env = Array.isArray(reg?.effective_envelope) && reg.effective_envelope.length === 2
+    let has_env = Array.isArray(reg?.effective_envelope) && reg.effective_envelope.length > 0
     let own_domain = reg?.own_year_domain || reg?.data_year_domain
 
     if (corpus === 'gc') {
+      if (feat_gran === 'country' && !is_polity)
+        continue
       if (gran === 'country' && feat_gran !== 'country' && !is_polity)
         continue
       if (gran === 'subadmin' && feat_gran !== 'subadmin')
@@ -222,7 +240,7 @@ function selectCorpusFeatures (
         if (feat_gran !== 'subadmin')
           continue
       } else {
-        if (feat_gran !== 'country' && !is_polity)
+        if (!is_polity)
           continue
       }
       if (has_env && !isYearInEnvelope(reg, query_year, 0))
@@ -254,6 +272,7 @@ function selectCorpusFeatures (
       score += 20
 
     scored.push({
+      data_id: data_id,
       feat: f,
       fid: fid,
       is_sub_layer: feat_gran === 'subadmin' && !is_polity,
@@ -263,6 +282,9 @@ function selectCorpusFeatures (
   }
 
   scored.sort((arg0_a, arg1_b) => {
+    let sub_diff = (arg0_a.is_sub_layer ? 1 : 0) - (arg1_b.is_sub_layer ? 1 : 0)
+    if (sub_diff !== 0)
+      return sub_diff
     if (arg1_b.score !== arg0_a.score)
       return arg1_b.score - arg0_a.score
     let px_diff = Number(arg1_b.reg?.pixel_count ?? 0) - Number(arg0_a.reg?.pixel_count ?? 0)
@@ -272,24 +294,26 @@ function selectCorpusFeatures (
   })
 
   let accepted_polity = new Set<string>()
+  let accepted_polity_data = new Set<string>()
   let accepted_sub = new Set<string>()
   let out: any[] = []
 
   for (let i = 0; i < scored.length; i++) {
     let cand = scored[i]
     let target_set = cand.is_sub_layer ? accepted_sub : accepted_polity
+    if (!cand.is_sub_layer && accepted_polity_data.has(cand.data_id))
+      continue
     let overlaps: any[] = cand.reg?.overlaps || cand.feat.properties?.overlaps || []
-    let px_count = Number(cand.reg?.pixel_count ?? cand.feat.properties?.pixel_count ?? 0)
     let has_conflict = false
 
     for (let k = 0; k < overlaps.length; k++) {
       let ov = overlaps[k]
-      if (!target_set.has(ov.id))
+      let in_target = target_set.has(ov.id) || (cand.is_sub_layer ? accepted_polity.has(ov.id) : accepted_sub.has(ov.id))
+      if (!in_target)
         continue
       let cover_self = Number(ov.cover_self ?? ov.iou ?? 0)
       let cover_other = Number(ov.cover_other ?? ov.iou ?? 0)
-      let is_tiny_enclave = cover_other < 0.05 && px_count > 0 && px_count < 300
-      if (!is_tiny_enclave && (cover_self >= 0.35 || cover_other >= 0.35)) {
+      if (cover_self >= 0.08 || cover_other >= 0.08) {
         has_conflict = true
         break
       }
@@ -298,18 +322,24 @@ function selectCorpusFeatures (
       continue
 
     target_set.add(cand.fid)
+    if (!cand.is_sub_layer)
+      accepted_polity_data.add(cand.data_id)
     out.push({
       ...cand.feat,
+      id: cand.data_id,
       properties: {
         ...cand.feat.properties,
         brm_year_span: cand.reg?.brm_year_span || null,
+        data_territory_id: cand.data_id,
         data_year_domain: cand.reg?.data_year_domain || null,
         effective_envelope: cand.reg?.effective_envelope || null,
-        has_active_value: Boolean(slice_vals[cand.fid]),
+        has_active_value: Boolean(slice_vals[cand.data_id] || slice_vals[cand.fid]),
         has_brm_data: Boolean(cand.reg?.has_brm_data),
         has_data: Boolean(cand.reg?.has_data),
+        id: cand.data_id,
         is_polity_envelope: Boolean(cand.reg?.is_polity_envelope),
         is_rsna: true,
+        mask_variant_id: cand.fid,
         own_year_domain: cand.reg?.own_year_domain || null,
       },
     })
@@ -498,6 +528,7 @@ export function getRsnaIndicatorSlice (
       min: 0,
       section_name: bucket_meta?.section_name || 'National Accounts',
       sources: bucket_meta?.sources || [],
+      unit: ind_meta?.unit || 'Units',
       values: {},
     }
   }
@@ -524,6 +555,7 @@ export function getRsnaIndicatorSlice (
       min: 0,
       section_name: bucket_meta?.section_name || 'National Accounts',
       sources: bucket_meta?.sources || [],
+      unit: ind_meta?.unit || 'Units',
       values: {},
     }
   }
@@ -657,8 +689,10 @@ export function getRsnaIndicatorSlice (
 export function getRsnaTerritoryBundle (arg0_territory_id: string): any | null {
   let clean_id = arg0_territory_id.replace(/[^a-zA-Z0-9_-]/g, '')
   let reg_data = loadTerritoryRegistry()
-  let reg_entry = reg_data.by_id[clean_id]
-  let fp = path.join(getRsnaOutputRoot(), 'territories', `${clean_id}.json`)
+  let raw_reg = reg_data.by_id[clean_id]
+  let data_id = raw_reg?.data_territory_id || clean_id
+  let reg_entry = reg_data.by_id[data_id] || raw_reg
+  let fp = path.join(getRsnaOutputRoot(), 'territories', `${data_id}.json`)
   let exists_bundle = fs.existsSync(fp)
 
   if (!exists_bundle && !reg_entry)
@@ -690,15 +724,21 @@ export function getRsnaTerritoryBundle (arg0_territory_id: string): any | null {
 
   for (let i = 0; i < combined_refs.length; i++) {
     let ov = combined_refs[i]
-    if (!ov.id || ov.id === clean_id || related_map.has(ov.id))
+    if (!ov.id || ov.id.includes('__clip_'))
+      continue
+    let raw_other = reg_data.by_id[ov.id]
+    if (!raw_other)
+      continue
+    let rel_id = raw_other.data_territory_id || raw_other.id
+    if (rel_id === data_id || related_map.has(rel_id))
       continue
     let cover = Math.max(Number(ov.cover_self ?? ov.iou ?? 0), Number(ov.cover_other ?? ov.iou ?? 0))
     if (cover < 0.2)
       continue
-    let other_reg = reg_data.by_id[ov.id]
+    let other_reg = reg_data.by_id[rel_id] || raw_other
     if (!other_reg || !other_reg.has_data)
       continue
-    related_map.set(ov.id, {
+    related_map.set(rel_id, {
       bucket_count: other_reg.bucket_count || 0,
       corpus: other_reg.corpus,
       data_year_domain: other_reg.data_year_domain || null,

@@ -24,28 +24,31 @@ export interface CalculateSelectedCityAnchorOptions {
   selected_city_anchor_coord?: [number, number] | null
 }
 
+export interface ProjectMapCoordinateOptions {
+  coord: [number, number] | null | undefined
+  deck_ref: React.RefObject<any>
+  proj_view_states: Record<string, any>
+  projection: ProjectionType
+}
+
 /**
- * Calculates screen coordinates { x, y } for anchoring the floating city details panel.
+ * Projects geographic [lon, lat] coordinates into viewport screen pixels across all projections.
  *
- * @param {CalculateSelectedCityAnchorOptions} arg0_options
+ * @param {ProjectMapCoordinateOptions} arg0_options
  *
  * @returns {{ x: number; y: number } | null}
  */
-export function calculateSelectedCityAnchor (arg0_options: CalculateSelectedCityAnchorOptions): { x: number; y: number } | null {
+export function projectMapCoordinateToScreen (arg0_options: ProjectMapCoordinateOptions): { x: number; y: number } | null {
   //Convert from parameters
+  let coord = arg0_options.coord
   let deck_ref = arg0_options.deck_ref
   let proj_view_states = arg0_options.proj_view_states
   let projection = arg0_options.projection
-  let selected_city = arg0_options.selected_city
-  let selected_city_anchor_coord = arg0_options.selected_city_anchor_coord
 
   //Guard clauses
-  let current_view_state = proj_view_states[projection]
-  if (!current_view_state)
+  if (!coord || !Number.isFinite(coord[0]) || !Number.isFinite(coord[1]))
     return null
-  if (!selected_city && !selected_city_anchor_coord)
-    return null
-  if (!deck_ref.current)
+  if (!proj_view_states[projection] || !deck_ref.current)
     return null
 
   //Function body
@@ -53,33 +56,7 @@ export function calculateSelectedCityAnchor (arg0_options: CalculateSelectedCity
     let vp = deck_ref.current.deck?.getViewports?.()[0]
     if (!vp)
       return null
-
-    let c_lat: number | undefined
-    let c_lon: number | undefined
-
-    if (selected_city_anchor_coord && Number.isFinite(selected_city_anchor_coord[0]) && Number.isFinite(selected_city_anchor_coord[1])) {
-      c_lon = selected_city_anchor_coord[0]
-      c_lat = selected_city_anchor_coord[1]
-    } else if (selected_city) {
-      let city_raw = (selected_city as any).rawCoords
-      let city_coords = (selected_city as any).coords
-      if (city_raw && Number.isFinite(city_raw[0]) && Number.isFinite(city_raw[1])) {
-        c_lon = city_raw[0]
-        c_lat = city_raw[1]
-      } else if (city_coords && Number.isFinite(city_coords[0]) && Number.isFinite(city_coords[1])) {
-        if (Math.abs(city_coords[0]) > 90 && Math.abs(city_coords[1]) <= 90) {
-          c_lon = city_coords[0]
-          c_lat = city_coords[1]
-        } else {
-          c_lat = city_coords[0]
-          c_lon = city_coords[1]
-        }
-      }
-    }
-
-    if (c_lon === undefined || c_lat === undefined || !Number.isFinite(c_lon) || !Number.isFinite(c_lat))
-      return null
-
+    let [c_lon, c_lat] = coord
     let px = c_lon
     let py = c_lat
     if (projection === 'EqualEarth') {
@@ -101,13 +78,67 @@ export function calculateSelectedCityAnchor (arg0_options: CalculateSelectedCity
       if (is_in_viewport)
         return { x: projected[0], y: projected[1] }
     }
-    return null
   } catch {
-    // Ignore projection errors
+    //Ignore projection errors
   }
 
   //Return statement
   return null
+}
+
+/**
+ * Calculates screen coordinates { x, y } for anchoring the floating city details panel.
+ *
+ * @param {CalculateSelectedCityAnchorOptions} arg0_options
+ *
+ * @returns {{ x: number; y: number } | null}
+ */
+export function calculateSelectedCityAnchor (arg0_options: CalculateSelectedCityAnchorOptions): { x: number; y: number } | null {
+  //Convert from parameters
+  let deck_ref = arg0_options.deck_ref
+  let proj_view_states = arg0_options.proj_view_states
+  let projection = arg0_options.projection
+  let selected_city = arg0_options.selected_city
+  let selected_city_anchor_coord = arg0_options.selected_city_anchor_coord
+
+  //Guard clauses
+  if (!selected_city && !selected_city_anchor_coord)
+    return null
+
+  //Function body
+  let c_lat: number | undefined
+  let c_lon: number | undefined
+
+  if (selected_city_anchor_coord && Number.isFinite(selected_city_anchor_coord[0]) && Number.isFinite(selected_city_anchor_coord[1])) {
+    c_lon = selected_city_anchor_coord[0]
+    c_lat = selected_city_anchor_coord[1]
+  } else if (selected_city) {
+    let city_raw = (selected_city as any).rawCoords
+    let city_coords = (selected_city as any).coords
+    if (city_raw && Number.isFinite(city_raw[0]) && Number.isFinite(city_raw[1])) {
+      c_lon = city_raw[0]
+      c_lat = city_raw[1]
+    } else if (city_coords && Number.isFinite(city_coords[0]) && Number.isFinite(city_coords[1])) {
+      if (Math.abs(city_coords[0]) > 90 && Math.abs(city_coords[1]) <= 90) {
+        c_lon = city_coords[0]
+        c_lat = city_coords[1]
+      } else {
+        c_lat = city_coords[0]
+        c_lon = city_coords[1]
+      }
+    }
+  }
+
+  if (c_lon === undefined || c_lat === undefined)
+    return null
+
+  //Return statement
+  return projectMapCoordinateToScreen({
+    coord: [c_lon, c_lat],
+    deck_ref,
+    proj_view_states,
+    projection,
+  })
 }
 
 
@@ -137,45 +168,14 @@ export function calculateSelectedHistoricalAnchor (
   let selected_historical_feature = arg0_options.selected_historical_feature
 
   //Guard clauses
-  let current_view_state = proj_view_states[projection]
-  if (!current_view_state)
+  if (!selected_historical_feature || !selected_historical_anchor_coord)
     return null
-  if (!selected_historical_feature || !deck_ref.current)
-    return null
-  if (!selected_historical_anchor_coord)
-    return null
-
-  //Function body
-  try {
-    let vp = deck_ref.current.deck?.getViewports?.()[0]
-    if (!vp)
-      return null
-    let [c_lon, c_lat] = selected_historical_anchor_coord
-    let px = c_lon
-    let py = c_lat
-    if (projection === 'EqualEarth') {
-      let proj = projectEqualEarth(c_lon, c_lat)
-      px = proj[0]
-      py = proj[1]
-    } else if (projection === 'Globe') {
-      if (!isGlobePointVisible(c_lon, c_lat, vp, -0.005))
-        return null
-    }
-    let projected = vp.project(projection === 'EqualEarth' ? [px, py, 0] : [px, py])
-    if (projected && projected.length >= 2 && Number.isFinite(projected[0]) && Number.isFinite(projected[1])) {
-      let is_in_viewport = (
-        projected[0] >= 0 &&
-        projected[0] <= vp.width &&
-        projected[1] >= 0 &&
-        projected[1] <= vp.height
-      )
-      if (is_in_viewport)
-        return { x: projected[0], y: projected[1] }
-    }
-  } catch {
-    // Ignore projection errors
-  }
 
   //Return statement
-  return null
+  return projectMapCoordinateToScreen({
+    coord: selected_historical_anchor_coord,
+    deck_ref,
+    proj_view_states,
+    projection,
+  })
 }

@@ -677,24 +677,6 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                   </button>
                 </div>
 
-                {/* Projection Mode */}
-                <div className="space-y-1.5">
-                  <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-                    <span>{t.settings.projectionMode}</span>
-                  </span>
-                  <Select value={projection} onValueChange={(arg0_val) => set_projection(arg0_val as ProjectionType)}>
-                    <SelectTrigger className="w-full rounded-none h-8 text-[var(--body-font-size)] bg-background/80 border border-border">
-                      <SelectValue placeholder={t.settings.projectionMode} />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-none border border-border bg-card">
-                      <SelectItem value="Mercator">{t.settings.projections.mercator}</SelectItem>
-                      <SelectItem value="Equirectangular">{t.settings.projections.equirectangular}</SelectItem>
-                      <SelectItem value="Globe">{t.settings.projections.globe}</SelectItem>
-                      <SelectItem value="EqualEarth">{t.settings.projections.equalEarth}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
                 {/* Basemap Layer */}
                 <div className="space-y-1.5">
                   <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
@@ -734,7 +716,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                   </Select>
                 </div>
 
-                {/* Colourbar Position */}
+                {/* Legend / Colourbar Position */}
                 <div className="space-y-1.5">
                   <span className="text-[var(--body-font-size)] font-bold text-foreground">{t.settings.colourbarPosition}</span>
                   <div className="grid grid-cols-3 gap-1 bg-background/60 p-[var(--cell-padding)] rounded-none border border-border">
@@ -761,24 +743,22 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                   </div>
                 </div>
 
-                {/* Performant Mode (Optimization Logic) */}
-                <div className="space-y-1.5 pt-1 border-t border-border">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--body-font-size)] font-bold text-foreground">{t.settings.performantMode}</span>
-                    <button
-                      type="button"
-                      onClick={() => on_toggle_performant_mode && on_toggle_performant_mode(!performant_mode)}
-                      className={`px-2 py-0.5 rounded-none text-[10px] font-mono font-bold cursor-pointer transition-colors ${performant_mode
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-xs'
-                        : 'bg-muted text-muted-foreground hover:text-foreground'
-                        }`}
-                    >
-                      {performant_mode ? t.settings.enabled : t.settings.disabled}
-                    </button>
-                  </div>
-                  <span className="text-[10px] text-muted-foreground block leading-normal">
-                    {t.settings.performantDesc}
+                {/* Projection Mode */}
+                <div className="space-y-1.5">
+                  <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
+                    <span>{t.settings.projectionMode}</span>
                   </span>
+                  <Select value={projection} onValueChange={(arg0_val) => set_projection(arg0_val as ProjectionType)}>
+                    <SelectTrigger className="w-full rounded-none h-8 text-[var(--body-font-size)] bg-background/80 border border-border">
+                      <SelectValue placeholder={t.settings.projectionMode} />
+                    </SelectTrigger>
+                    <SelectContent className="rounded-none border border-border bg-card">
+                      <SelectItem value="Mercator">{t.settings.projections.mercator}</SelectItem>
+                      <SelectItem value="Equirectangular">{t.settings.projections.equirectangular}</SelectItem>
+                      <SelectItem value="Globe">{t.settings.projections.globe}</SelectItem>
+                      <SelectItem value="EqualEarth">{t.settings.projections.equalEarth}</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 {/* Graticule Grid Lines */}
@@ -800,6 +780,26 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                   </div>
                   <span className="text-[10px] text-muted-foreground block leading-normal">
                     {t.settings.graticulesDesc || t.hud.graticule}
+                  </span>
+                </div>
+
+                {/* Performant Mode (Optimization Logic) */}
+                <div className="space-y-1.5 pt-1 border-t border-border">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[var(--body-font-size)] font-bold text-foreground">{t.settings.performantMode}</span>
+                    <button
+                      type="button"
+                      onClick={() => on_toggle_performant_mode && on_toggle_performant_mode(!performant_mode)}
+                      className={`px-2 py-0.5 rounded-none text-[10px] font-mono font-bold cursor-pointer transition-colors ${performant_mode
+                        ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-xs'
+                        : 'bg-muted text-muted-foreground hover:text-foreground'
+                        }`}
+                    >
+                      {performant_mode ? t.settings.enabled : t.settings.disabled}
+                    </button>
+                  </div>
+                  <span className="text-[10px] text-muted-foreground block leading-normal">
+                    {t.settings.performantDesc}
                   </span>
                 </div>
 

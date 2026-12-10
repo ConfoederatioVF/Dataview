@@ -447,9 +447,8 @@ export let Window: React.FC<WindowProps> = function (arg0_props) {
           className="flex items-center justify-between pb-2 border-b border-border shrink-0 cursor-move select-none"
           title={is_pinned ? 'Click and drag to float window' : 'Drag to move window'}
         >
-          {/* Left: Drag Handle, Icon, Title */}
+          {/* Left: Icon, Title */}
           <div className="flex items-center gap-1.5 leading-none min-w-0">
-            <Icon name="drag_indicator" className="text-white/40 text-sm shrink-0" />
             <Icon name={icon} className="text-white text-base shrink-0" />
             <span className="font-bold text-white text-[var(--header-font-size)] tracking-tight truncate">
               {title}

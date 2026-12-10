@@ -257,9 +257,9 @@ export function buildCustomVectorLayer (arg0_options: BuildCustomVectorOptions):
     highlightColor: [255, 255, 255, 70],
     coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
     onClick: (arg0_info: any) => {
-      if (is_drawing)
+      if (is_drawing || !onSelectCustomVectorFeature)
         return false
-      if (arg0_info.object && onSelectCustomVectorFeature) {
+      if (arg0_info.object) {
         let raw_feat = arg0_info.object.raw_feature || arg0_info.object
         onSelectCustomVectorFeature(
           raw_feat,
@@ -267,8 +267,9 @@ export function buildCustomVectorLayer (arg0_options: BuildCustomVectorOptions):
           arg0_info.x,
           arg0_info.y
         )
+        return true
       }
-      return true
+      return false
     },
     onHover: (arg0_info: any) => {
       if (is_drawing)
@@ -350,17 +351,18 @@ export function buildDrawnPolygonLayer (arg0_options: BuildDrawnPolygonOptions):
     lineWidthUnits: 'pixels',
     coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
     onClick: (arg0_info: any) => {
-      if (is_drawing)
+      if (is_drawing || !onSelectDrawnPolygon)
         return false
-      if (arg0_info.object && onSelectDrawnPolygon) {
+      if (arg0_info.object) {
         onSelectDrawnPolygon(
           arg0_info.object,
           arg0_info.coordinate ? [arg0_info.coordinate[0], arg0_info.coordinate[1]] : undefined,
           arg0_info.x,
           arg0_info.y
         )
+        return true
       }
-      return true
+      return false
     },
     _subLayerProps: {
       'polygons-fill': {

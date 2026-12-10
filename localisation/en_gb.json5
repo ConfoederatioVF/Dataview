@@ -1,7 +1,7 @@
 {
   app: {
     title: 'DATAVIEW',
-    subtitle: 'Historical statistics from 10000BC to Now.\nProduced by [Confoederatio](https://confoederatio.org).',
+    subtitle: 'Historical statistics from 10000BC to Now.\nProduced by [Confoederatio](https://confoederatio.org).\n> [!WARNING]\n> Dataview is currently being updated with additional data layers. The app may be unstable during this time period.',
     badge: 'NWM2',
   },
   settings: {
@@ -469,10 +469,23 @@
     targetDestination: 'Target Destination: £1£ on server',
   },
   mapPanels: {
+    disambiguation: {
+      country: 'Country',
+      customLayer: 'Custom Layer',
+      dismiss: 'Dismiss',
+      drawnPolygon: 'Drawn Region',
+      polity: 'Polity',
+      selectEntity: 'Select Entity',
+    },
     window: {
+      backToMapmodes: 'Mapmodes',
       bringToFront: 'Bring to front',
       closeAll: 'Close All',
+      closeTab: 'Close tab',
       dragToMove: 'Drag header to reposition window',
+      nextTab: 'Next tab',
+      openTabsCount: '£1£ Open',
+      previousTab: 'Previous tab',
       resizeWindow: 'Resize window',
     },
     cityDetails: {
@@ -681,7 +694,7 @@
     allSources: 'All Datasets',
     allTables: 'All Tables',
     brMitchell: 'BR Mitchell',
-    browseTables: 'Browse Tables & Indicators',
+    browseTables: 'Launch Accounts Explorer',
     browserTitle: 'rSNA Table & Indicator Browser',
     bucket: 'Section / Table',
     bucketGroupGc: 'Global Collaboratory (KNAW)',

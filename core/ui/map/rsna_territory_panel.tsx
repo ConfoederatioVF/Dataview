@@ -14,15 +14,13 @@ export interface RsnaTerritoryPanelProps {
   anchorPos?: { x: number; y: number } | null
   cascadeIndex?: number
   currentYear: number
+  embedded?: boolean
   focusPulse?: number
   onClose: () => void
   onFocus?: () => void
   onMapIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
-  onOpenAnalytics?: () => void
-  onPinTerritory?: (arg0_id: string) => void
-  onSelectTerritoryId?: (arg0_id: string) => void
+  onSelectTerritoryId?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => void
   panelId?: string
-  pinnedIds?: string[]
   sidebarWidth?: number
   territoryId: string | null
   zIndex?: number
@@ -44,6 +42,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
   let anchor_pos = props.anchorPos
   let cascade_index = props.cascadeIndex ?? 0
   let current_year = props.currentYear
+  let embedded = Boolean(props.embedded)
   let focus_pulse = props.focusPulse ?? 0
   let panel_id = props.panelId || `dataview-rsna-territory-panel-${props.territoryId || 'active'}`
   let sidebar_width = props.sidebarWidth
@@ -180,7 +179,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
   if (!territory_id)
     return null
 
-  let is_pinned = Boolean(props.pinnedIds?.includes(territory_id))
   let related: any[] = bundle?.related_territories || []
   let aliases = meta.aliases || {}
   let source_badges: string[] = []
@@ -223,11 +221,11 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
     URL.revokeObjectURL(url)
   }
 
-  let header_el = (
-    <div className="flex items-start justify-between border-b border-border/70 px-1.5 pr-2.5 pt-2.5 pb-2 shrink-0 gap-2">
+  let header_el = !embedded ? (
+    <div className="flex items-start justify-between border-b border-border/70 px-2.5 pt-2.5 pb-2 shrink-0 gap-2">
       <div className="flex items-center gap-2 min-w-0">
         <div className="w-8 h-8 rounded-none bg-muted/40 border border-border flex items-center justify-center shrink-0">
-          <Icon name="account_balance" className="text-white text-base" />
+          <Icon name="texture" className="text-white text-base" />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -259,19 +257,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
       </div>
 
       <div className="flex items-center gap-1 shrink-0">
-        {props.onPinTerritory && (
-          <button
-            type="button"
-            onClick={() => props.onPinTerritory!(territory_id)}
-            title={t.rsna?.compareTerritories || 'Compare Territories'}
-            className={`p-1 border cursor-pointer transition-colors ${is_pinned
-              ? 'border-[rgb(60,150,60)] text-[rgb(60,150,60)] bg-[rgb(60,150,60)]/15'
-              : 'border-border/50 text-muted-foreground hover:text-foreground'
-              }`}
-          >
-            <Icon name="push_pin" className="text-xs" />
-          </button>
-        )}
         <button
           type="button"
           onClick={handleExportCsv}
@@ -280,16 +265,6 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
         >
           <Icon name="download" className="text-xs" />
         </button>
-        {props.onOpenAnalytics && (
-          <button
-            type="button"
-            onClick={props.onOpenAnalytics}
-            title={t.analytics?.title || 'Analytics'}
-            className="p-1 border border-border/50 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
-          >
-            <Icon name="bar_chart" className="text-xs" />
-          </button>
-        )}
         <button
           type="button"
           onClick={props.onClose}
@@ -299,7 +274,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
         </button>
       </div>
     </div>
-  )
+  ) : null
 
   return (
     <DraggableInfoPopup
@@ -308,6 +283,8 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
       cascadeIndex={cascade_index}
       className="animate-in fade-in-0 zoom-in-95 duration-150"
       defaultWidth={430}
+      embedded={embedded}
+      embeddedClassName="w-full text-foreground select-none font-sans flex flex-col space-y-1.5"
       focusPulse={focus_pulse}
       header={header_el}
       maxHeight={540}
@@ -318,22 +295,60 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
       zIndex={props.zIndex}
     >
 
+      {embedded && (
+        <div className="pb-1.5 border-b border-border/60 flex items-center justify-between gap-2 shrink-0">
+          <div className="min-w-0 flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono truncate">
+            {meta.iso2 && (
+              <span className="px-1 py-0.2 text-[9px] font-mono font-bold bg-muted border border-border text-foreground shrink-0">
+                {meta.iso2}
+              </span>
+            )}
+            <span className="text-foreground font-semibold truncate">{jurisdiction_label}</span>
+            {domain_str && (
+              <>
+                <span>·</span>
+                <span className="shrink-0">{domain_str}</span>
+              </>
+            )}
+            {source_badges.length > 0 && (
+              <>
+                <span>·</span>
+                <span className="shrink-0">{source_badges.join(' / ')}</span>
+              </>
+            )}
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              title={t.rsna?.exportCsv || 'Export CSV'}
+              className="p-1 border border-border/50 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+            >
+              <Icon name="download" className="text-xs" />
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Related Polities Bar */}
       {related.length > 0 && props.onSelectTerritoryId && (
         <div className="px-2.5 py-1.5 border-b border-border/50 bg-muted/15 flex items-center gap-1.5 overflow-x-auto custom-scrollbar shrink-0">
           <span className="text-[10px] text-muted-foreground uppercase tracking-wider shrink-0">
             {t.rsna?.relatedPolities || 'Related Polities'}:
           </span>
-          {related.map((arg0_rel) => (
-            <button
-              key={arg0_rel.id}
-              type="button"
-              onClick={() => props.onSelectTerritoryId!(arg0_rel.id)}
-              className="px-1.5 py-0.5 text-[10px] border border-border/60 bg-background/60 hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer shrink-0 transition-colors"
-            >
-              {arg0_rel.name}{arg0_rel.mask_source_label ? ` · ${arg0_rel.mask_source_label.replace(' Areal Mask', '')}` : ''}
-            </button>
-          ))}
+          {related.map((arg0_rel) => {
+            let short_rel_src = arg0_rel.mask_source_label ? arg0_rel.mask_source_label.replace(' Areal Mask', '') : undefined
+            return (
+              <button
+                key={arg0_rel.id}
+                type="button"
+                onClick={(arg0_e) => props.onSelectTerritoryId!(arg0_rel.id, { x: arg0_e.clientX, y: arg0_e.clientY }, arg0_rel.name, short_rel_src)}
+                className="px-1.5 py-0.5 text-[10px] border border-border/60 bg-background/60 hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer shrink-0 transition-colors"
+              >
+                {arg0_rel.name}{short_rel_src ? ` · ${short_rel_src}` : ''}
+              </button>
+            )
+          })}
         </div>
       )}
 
@@ -414,7 +429,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
       </div>
 
       {/* Scrollable Collapsible Table Explorer */}
-      <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-2 space-y-1.5">
+      <div className={embedded ? 'p-1 space-y-1.5' : 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-2 space-y-1.5'}>
         {is_loading ? (
           <div className="py-8 flex items-center justify-center gap-2 text-muted-foreground text-xs">
             <Icon name="sync" className="animate-spin text-sm" />

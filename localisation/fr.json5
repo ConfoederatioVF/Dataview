@@ -469,10 +469,23 @@
     targetDestination: 'Destination cible : £1£ sur le serveur',
   },
   mapPanels: {
+    disambiguation: {
+      country: 'Pays',
+      customLayer: 'Couche personnalisée',
+      dismiss: 'Fermer',
+      drawnPolygon: 'Zone tracée',
+      polity: 'Entité politique',
+      selectEntity: 'Sélectionner une entité',
+    },
     window: {
+      backToMapmodes: 'Modes',
       bringToFront: 'Mettre au premier plan',
       closeAll: 'Tout fermer',
+      closeTab: "Fermer l'onglet",
       dragToMove: "Faites glisser l'en-tête pour déplacer la fenêtre",
+      nextTab: 'Onglet suivant',
+      openTabsCount: '£1£ ouverts',
+      previousTab: 'Onglet précédent',
       resizeWindow: 'Redimensionner la fenêtre',
     },
     cityDetails: {

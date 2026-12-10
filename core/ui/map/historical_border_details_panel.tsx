@@ -518,7 +518,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   }
 
   let header_el = !embedded ? (
-    <div className="flex items-start justify-between border-b border-border/70 px-1.5 pr-2.5 pt-2.5 pb-2 mb-0 shrink-0">
+    <div className="flex items-start justify-between border-b border-border/70 px-2.5 pt-2.5 pb-2 mb-0 shrink-0">
       <div className="flex items-center gap-2 min-w-0">
         {on_back && (
           <button

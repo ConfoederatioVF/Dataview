@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { invertEqualEarth } from '@framework/geopng/equal_earth.ts'
 import {
   CountryFeature,
   findCountryAtLngLat,
@@ -10,8 +11,13 @@ import type {
   InspectionData,
   ProjectionType,
 } from '@framework/geopng/types.ts'
+import type { WorkerPickTable } from '@framework/stadester/stadester.worker.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
-import type { MapDetailsNavEntry } from './map_viewer_anchors.ts'
+import {
+  collectMapClickCandidates,
+  type MapDisambiguationCandidate,
+  type MapDisambiguationState,
+} from './map_click_disambiguation.ts'
 
 export interface UseMapViewerSamplingOptions {
   clip_max?: boolean
@@ -23,36 +29,44 @@ export interface UseMapViewerSamplingOptions {
   drawn_polygon_feature?: CountryFeature | null
   effective_country_features: CountryFeature[]
   handleMapClick: (click_x: number, click_y: number, info: any) => boolean
+  historical_borders_dataset?: string
+  historical_borders_features?: any[]
   is_drawing: boolean
   is_editing_shape: boolean
   is_historical_borders_active: boolean
+  is_mobile?: boolean
   is_rsna_active?: boolean
   is_subadmin_borders_active?: boolean
   max_val?: number
   min_val?: number
-  on_close_city_details?: () => void
   on_hover_country?: (country: CountryFeature | null) => void
   on_hover_rsna_feature?: (arg0_feat: any | null, arg1_pos?: { x: number; y: number } | null) => void
   on_inspect?: (data: InspectionData | null) => void
-  on_add_country?: (country: CountryFeature) => void
-  on_open_country_panel?: (arg0_feat: HistoricalBorderFeature, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
-  on_select_country?: (country: CountryFeature | null) => void
-  on_select_rsna_feature?: (arg0_feat: any, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
-  on_set_cursor_lng_lat?: (arg0_coord: [number, number] | null) => void
-  on_toggle_country?: (country: CountryFeature) => void
+  on_resolve_candidate?: (
+    arg0_candidate: MapDisambiguationCandidate,
+    arg1_coord: [number, number] | null,
+    arg2_screen: { x: number; y: number } | null
+  ) => void
+  on_set_disambiguation?: (arg0_state: MapDisambiguationState | null) => void
+  pick_radius?: number
   projection: ProjectionType
   raster: DecodedRaster | null
   rsna_features?: any[]
-  set_active_panel_type: React.Dispatch<React.SetStateAction<'city' | 'country' | null>>
   set_cursor_pos: React.Dispatch<React.SetStateAction<{ x: number; y: number } | null>>
   set_hovered_city: React.Dispatch<React.SetStateAction<any>>
   set_hovered_city_pos: React.Dispatch<React.SetStateAction<{ x: number; y: number } | null>>
   set_hovered_historical_feature: React.Dispatch<React.SetStateAction<HistoricalBorderFeature | null>>
   set_inspect_data: React.Dispatch<React.SetStateAction<InspectionData | null>>
-  set_nav_history: React.Dispatch<React.SetStateAction<MapDetailsNavEntry[]>>
-  set_selected_historical_anchor_coord: React.Dispatch<React.SetStateAction<[number, number] | null>>
-  set_selected_historical_anchor_screen: React.Dispatch<React.SetStateAction<{ x: number; y: number } | null>>
-  set_selected_historical_feature: React.Dispatch<React.SetStateAction<HistoricalBorderFeature | null>>
+  stadester_enabled?: boolean
+  stadester_pick_ctx_ref?: React.MutableRefObject<{ pick_table?: WorkerPickTable; points?: any[] }>
+  stadester_pick_table?: WorkerPickTable
+  stadester_points?: any[]
+  t?: any
+  unified_tiers?: {
+    adm1Visible?: boolean
+    adm2Visible?: boolean
+    adm3Visible?: boolean
+  }
 }
 
 /**
@@ -73,8 +87,11 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let drawn_polygon_feature = arg0_options.drawn_polygon_feature
   let effective_country_features = arg0_options.effective_country_features
   let handleMapClick = arg0_options.handleMapClick
+  let historical_borders_dataset = arg0_options.historical_borders_dataset
+  let historical_borders_features = arg0_options.historical_borders_features
   let is_drawing = arg0_options.is_drawing
   let is_historical_borders_active = arg0_options.is_historical_borders_active
+  let is_mobile = Boolean(arg0_options.is_mobile)
   let is_rsna_active = Boolean(arg0_options.is_rsna_active)
   let is_subadmin_borders_active = Boolean(arg0_options.is_subadmin_borders_active)
   let max_val = arg0_options.max_val
@@ -82,25 +99,23 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let on_hover_country = arg0_options.on_hover_country
   let on_hover_rsna_feature = arg0_options.on_hover_rsna_feature
   let on_inspect = arg0_options.on_inspect
-  let on_add_country = arg0_options.on_add_country
-  let on_open_country_panel = arg0_options.on_open_country_panel
-  let on_select_country = arg0_options.on_select_country
-  let on_select_rsna_feature = arg0_options.on_select_rsna_feature
-  let on_set_cursor_lng_lat = arg0_options.on_set_cursor_lng_lat
-  let on_toggle_country = arg0_options.on_toggle_country
+  let on_resolve_candidate = arg0_options.on_resolve_candidate
+  let on_set_disambiguation = arg0_options.on_set_disambiguation
+  let pick_radius = arg0_options.pick_radius ?? 2
   let projection = arg0_options.projection
   let raster = arg0_options.raster
   let rsna_features = arg0_options.rsna_features || []
-  let set_active_panel_type = arg0_options.set_active_panel_type
   let set_cursor_pos = arg0_options.set_cursor_pos
   let set_hovered_city = arg0_options.set_hovered_city
   let set_hovered_city_pos = arg0_options.set_hovered_city_pos
   let set_hovered_historical_feature = arg0_options.set_hovered_historical_feature
   let set_inspect_data = arg0_options.set_inspect_data
-  let set_nav_history = arg0_options.set_nav_history
-  let set_selected_historical_anchor_coord = arg0_options.set_selected_historical_anchor_coord
-  let set_selected_historical_anchor_screen = arg0_options.set_selected_historical_anchor_screen
-  let set_selected_historical_feature = arg0_options.set_selected_historical_feature
+  let stadester_enabled = Boolean(arg0_options.stadester_enabled)
+  let stadester_pick_ctx_ref = arg0_options.stadester_pick_ctx_ref
+  let stadester_pick_table = arg0_options.stadester_pick_table
+  let stadester_points = arg0_options.stadester_points
+  let t = arg0_options.t
+  let unified_tiers = arg0_options.unified_tiers
 
   //Declare local instance variables
   let hover_raf_ref = useRef<number | null>(null)
@@ -167,7 +182,17 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         return
       }
 
+      let hover_lng: number | null = null
+      let hover_lat: number | null = null
       if (unprojected_coord) {
+        if (projection === 'EqualEarth') {
+          let inv = invertEqualEarth(unprojected_coord[0], unprojected_coord[1])
+          hover_lng = inv[0]
+          hover_lat = inv[1]
+        } else {
+          hover_lng = unprojected_coord[0]
+          hover_lat = unprojected_coord[1]
+        }
         insp = sample_raster_at(unprojected_coord[0], unprojected_coord[1])
         set_inspect_data(insp)
       } else {
@@ -177,9 +202,21 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       let pick_info = deck_ref.current.pickObject({ x, y })
       if (pick_info) {
         if (pick_info.coordinate && !unprojected_coord) {
+          if (projection === 'EqualEarth') {
+            let inv = invertEqualEarth(pick_info.coordinate[0], pick_info.coordinate[1])
+            hover_lng = inv[0]
+            hover_lat = inv[1]
+          } else {
+            hover_lng = pick_info.coordinate[0]
+            hover_lat = pick_info.coordinate[1]
+          }
           insp = sample_raster_at(pick_info.coordinate[0], pick_info.coordinate[1])
           set_inspect_data(insp)
         }
+        let has_valid_hover_pick_geo = hover_lng !== null && hover_lat !== null &&
+          Number.isFinite(hover_lng) && Number.isFinite(hover_lat) &&
+          hover_lng >= -180 && hover_lng <= 180 &&
+          hover_lat >= -90 && hover_lat <= 90
         if (
           pick_info.layer?.id?.includes('historical-borders') ||
           pick_info.layer?.id?.includes('custom-vector') ||
@@ -192,19 +229,23 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
           ))
         ) {
           set_hovered_historical_feature(pick_info.object || null)
-        } else if (insp && custom_vector_visible && custom_vector_features.length > 0) {
-          let hover_custom = findCountryAtLngLat(insp.lng, insp.lat, custom_vector_features)
+        } else if (has_valid_hover_pick_geo && custom_vector_visible && custom_vector_features.length > 0) {
+          let hover_custom = findCountryAtLngLat(hover_lng!, hover_lat!, custom_vector_features)
           set_hovered_historical_feature(hover_custom as unknown as HistoricalBorderFeature || null)
-        } else if (insp && drawn_polygon_feature && isPointInGeometry(insp.lng, insp.lat, drawn_polygon_feature.geometry)) {
+        } else if (has_valid_hover_pick_geo && drawn_polygon_feature && isPointInGeometry(hover_lng!, hover_lat!, drawn_polygon_feature.geometry)) {
           set_hovered_historical_feature(drawn_polygon_feature as unknown as HistoricalBorderFeature)
         } else {
           set_hovered_historical_feature((arg0_prev) => (arg0_prev ? null : null))
         }
       } else {
-        if (insp && custom_vector_visible && custom_vector_features.length > 0) {
-          let hover_custom = findCountryAtLngLat(insp.lng, insp.lat, custom_vector_features)
+        let has_valid_hover_geo = hover_lng !== null && hover_lat !== null &&
+          Number.isFinite(hover_lng) && Number.isFinite(hover_lat) &&
+          hover_lng >= -180 && hover_lng <= 180 &&
+          hover_lat >= -90 && hover_lat <= 90
+        if (has_valid_hover_geo && custom_vector_visible && custom_vector_features.length > 0) {
+          let hover_custom = findCountryAtLngLat(hover_lng!, hover_lat!, custom_vector_features)
           set_hovered_historical_feature(hover_custom as unknown as HistoricalBorderFeature || null)
-        } else if (insp && drawn_polygon_feature && isPointInGeometry(insp.lng, insp.lat, drawn_polygon_feature.geometry)) {
+        } else if (has_valid_hover_geo && drawn_polygon_feature && isPointInGeometry(hover_lng!, hover_lat!, drawn_polygon_feature.geometry)) {
           set_hovered_historical_feature(drawn_polygon_feature as unknown as HistoricalBorderFeature)
         } else {
           set_hovered_historical_feature((arg0_prev) => (arg0_prev ? null : null))
@@ -212,17 +253,21 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       }
 
       if ((countries_mode || is_historical_borders_active) && !is_subadmin_borders_active && on_hover_country) {
-        let next_code = insp?.countryName || null
+        let has_valid_hover_geo = hover_lng !== null && hover_lat !== null &&
+          Number.isFinite(hover_lng) && Number.isFinite(hover_lat) &&
+          hover_lng >= -180 && hover_lng <= 180 &&
+          hover_lat >= -90 && hover_lat <= 90
+        let local_country = (has_valid_hover_geo && effective_country_features.length > 0)
+          ? findCountryAtLngLat(hover_lng!, hover_lat!, effective_country_features)
+          : null
+        let next_code = local_country?.properties?.name || insp?.countryName || null
         if (last_hovered_country_code_ref.current !== next_code) {
           last_hovered_country_code_ref.current = next_code
-          let local_country = (insp && effective_country_features.length > 0)
-            ? findCountryAtLngLat(insp.lng, insp.lat, effective_country_features)
-            : null
           on_hover_country(local_country)
         }
       }
     },
-    [countries_mode, custom_vector_features, custom_vector_visible, deck_ref, drawn_polygon_feature, effective_country_features, is_drawing, is_historical_borders_active, is_subadmin_borders_active, on_hover_country, sample_raster_at, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data]
+    [countries_mode, custom_vector_features, custom_vector_visible, deck_ref, drawn_polygon_feature, effective_country_features, is_drawing, is_historical_borders_active, is_subadmin_borders_active, on_hover_country, projection, sample_raster_at, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data]
   )
 
   let handle_hover = useCallback(
@@ -272,63 +317,10 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
           return
       }
 
-      if (info.layer?.id?.includes('stadester') || (info.object && (info.object.coords || info.object.rawCoords)))
-        return
-
-      if (info.layer?.id?.includes('rsna-') || info.object?.properties?.is_rsna) {
-        let rsna_feat = (info.object && info.object.raw_feature) ? info.object.raw_feature : info.object
-        if (rsna_feat && on_select_rsna_feature) {
-          on_select_rsna_feature(
-            rsna_feat,
-            info.coordinate ? [info.coordinate[0], info.coordinate[1]] : null,
-            (info.x !== undefined && info.y !== undefined) ? { x: info.x, y: info.y } : null
-          )
-        }
-        return
-      }
-
-      if (
-        info.layer?.id?.includes('historical-borders') ||
-        info.layer?.id?.includes('custom-vector') ||
-        info.layer?.id?.includes('drawn-polygon') ||
-        (info.object && (
-          info.object.properties?.gwcode !== undefined ||
-          info.object.properties?.keyframes !== undefined ||
-          info.object.properties?.is_custom !== undefined ||
-          info.object.properties?.is_drawn !== undefined
-        ))
-      ) {
-        let hist_feat = ((info.object && info.object.raw_feature) ? info.object.raw_feature : info.object) as HistoricalBorderFeature
-        set_nav_history([])
-        set_active_panel_type('country')
-        set_selected_historical_feature(hist_feat)
-        if (info.coordinate) {
-          set_selected_historical_anchor_coord([info.coordinate[0], info.coordinate[1]])
-        }
-        if (info.x !== undefined && info.y !== undefined) {
-          set_selected_historical_anchor_screen({ x: info.x, y: info.y })
-        }
-        if (on_open_country_panel) {
-          on_open_country_panel(
-            hist_feat,
-            info.coordinate ? [info.coordinate[0], info.coordinate[1]] : null,
-            (info.x !== undefined && info.y !== undefined) ? { x: info.x, y: info.y } : null
-          )
-        }
-        if (on_add_country) {
-          on_add_country(hist_feat as unknown as CountryFeature)
-        } else if (on_toggle_country) {
-          on_toggle_country(hist_feat as unknown as CountryFeature)
-        } else if (on_select_country) {
-          on_select_country(hist_feat as unknown as CountryFeature)
-        }
-        return
-      }
-
       let x_coord: number | null = null
       let y_coord: number | null = null
 
-      if (info.coordinate) {
+      if (info.coordinate && Number.isFinite(info.coordinate[0]) && Number.isFinite(info.coordinate[1])) {
         x_coord = info.coordinate[0]
         y_coord = info.coordinate[1]
       } else if (info.x !== undefined && info.y !== undefined && deck_ref.current) {
@@ -348,97 +340,94 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         }
       }
 
+      let click_lng: number | null = x_coord
+      let click_lat: number | null = y_coord
+      if (x_coord !== null && y_coord !== null && projection === 'EqualEarth') {
+        let inv = invertEqualEarth(x_coord, y_coord)
+        click_lng = inv[0]
+        click_lat = inv[1]
+      }
+      let has_valid_geo = Boolean(
+        click_lng !== null &&
+        click_lat !== null &&
+        Number.isFinite(click_lng) &&
+        Number.isFinite(click_lat) &&
+        click_lng >= -180 &&
+        click_lng <= 180 &&
+        click_lat >= -90 &&
+        click_lat <= 90
+      )
+
+      let candidates = collectMapClickCandidates({
+        click_info: info,
+        click_lat,
+        click_lng,
+        countries_mode,
+        country_features,
+        custom_vector_features,
+        custom_vector_visible,
+        deck_ref,
+        drawn_polygon_feature,
+        effective_country_features,
+        has_valid_geo,
+        historical_borders_dataset,
+        historical_borders_features,
+        is_historical_borders_active,
+        is_mobile,
+        is_rsna_active,
+        is_subadmin_borders_active,
+        pick_radius,
+        rsna_features,
+        screen_x: info.x,
+        screen_y: info.y,
+        stadester_enabled,
+        stadester_pick_table: stadester_pick_ctx_ref?.current?.pick_table ?? stadester_pick_table,
+        stadester_points: stadester_pick_ctx_ref?.current?.points ?? stadester_points,
+        t,
+        unified_tiers,
+      })
+
+      let anchor_screen = (info.x !== undefined && info.y !== undefined && Number.isFinite(info.x) && Number.isFinite(info.y))
+        ? { x: info.x, y: info.y }
+        : null
+      let anchor_coord: [number, number] | null = has_valid_geo
+        ? [click_lng!, click_lat!]
+        : (candidates[0]?.coord || null)
+
+      if (candidates.length >= 2) {
+        if (anchor_screen)
+          set_cursor_pos(anchor_screen)
+        if (on_set_disambiguation) {
+          on_set_disambiguation({
+            anchorCoord: anchor_coord,
+            anchorScreen: anchor_screen || { x: 0, y: 0 },
+            candidates,
+          })
+        }
+        return
+      }
+
+      if (on_set_disambiguation)
+        on_set_disambiguation(null)
+
+      if (candidates.length === 1) {
+        if (on_resolve_candidate)
+          on_resolve_candidate(candidates[0], anchor_coord, anchor_screen)
+        return
+      }
+
       if (x_coord === null || y_coord === null)
         return
 
-      if (is_rsna_active && rsna_features.length > 0 && x_coord !== null && y_coord !== null) {
-        let matched_rsna = findCountryAtLngLat(x_coord, y_coord, rsna_features as CountryFeature[])
-        if (matched_rsna && on_select_rsna_feature) {
-          on_select_rsna_feature(
-            matched_rsna,
-            [x_coord, y_coord],
-            (info.x !== undefined && info.y !== undefined) ? { x: info.x, y: info.y } : null
-          )
-          return
-        }
-      }
-
       let insp = sample_raster_at(x_coord, y_coord)
       set_inspect_data(insp)
-      set_cursor_pos({ x: info.x, y: info.y })
+      if (anchor_screen)
+        set_cursor_pos(anchor_screen)
       if (on_inspect)
         on_inspect(insp)
-
-      if (insp && custom_vector_visible && custom_vector_features.length > 0) {
-        let custom_feat = findCountryAtLngLat(insp.lng, insp.lat, custom_vector_features)
-        if (custom_feat) {
-          let hist_feat = custom_feat as unknown as HistoricalBorderFeature
-          set_nav_history([])
-          set_active_panel_type('country')
-          set_selected_historical_feature(hist_feat)
-          set_selected_historical_anchor_coord([insp.lng, insp.lat])
-          if (info.x !== undefined && info.y !== undefined) {
-            set_selected_historical_anchor_screen({ x: info.x, y: info.y })
-          }
-          if (on_open_country_panel) {
-            on_open_country_panel(
-              hist_feat,
-              [insp.lng, insp.lat],
-              (info.x !== undefined && info.y !== undefined) ? { x: info.x, y: info.y } : null
-            )
-          }
-          if (on_add_country) {
-            on_add_country(custom_feat)
-          } else if (on_toggle_country) {
-            on_toggle_country(custom_feat)
-          } else if (on_select_country) {
-            on_select_country(custom_feat)
-          }
-          return
-        }
-      }
-
-      if (insp && drawn_polygon_feature) {
-        if (isPointInGeometry(insp.lng, insp.lat, drawn_polygon_feature.geometry)) {
-          let hist_feat = drawn_polygon_feature as unknown as HistoricalBorderFeature
-          set_nav_history([])
-          set_active_panel_type('country')
-          set_selected_historical_feature(hist_feat)
-          set_selected_historical_anchor_coord([insp.lng, insp.lat])
-          if (info.x !== undefined && info.y !== undefined) {
-            set_selected_historical_anchor_screen({ x: info.x, y: info.y })
-          }
-          if (on_open_country_panel) {
-            on_open_country_panel(
-              hist_feat,
-              [insp.lng, insp.lat],
-              (info.x !== undefined && info.y !== undefined) ? { x: info.x, y: info.y } : null
-            )
-          }
-          if (on_add_country) {
-            on_add_country(drawn_polygon_feature)
-          } else if (on_toggle_country) {
-            on_toggle_country(drawn_polygon_feature)
-          } else if (on_select_country) {
-            on_select_country(drawn_polygon_feature)
-          }
-          return
-        }
-      }
-
-      let target_countries = effective_country_features.length > 0 ? effective_country_features : country_features
-      if (insp && target_countries.length > 0) {
-        let local_country = findCountryAtLngLat(insp.lng, insp.lat, target_countries)
-        if (local_country) {
-          if (on_toggle_country) {
-            on_toggle_country(local_country)
-          } else if (on_select_country) {
-            on_select_country(local_country)
-          }
-        }
-      }
     },
     [
+      countries_mode,
       country_features,
       custom_vector_features,
       custom_vector_visible,
@@ -446,23 +435,28 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       drawn_polygon_feature,
       effective_country_features,
       handleMapClick,
+      historical_borders_dataset,
+      historical_borders_features,
       is_drawing,
+      is_historical_borders_active,
+      is_mobile,
       is_rsna_active,
-      on_add_country,
+      is_subadmin_borders_active,
       on_inspect,
-      on_open_country_panel,
-      on_select_country,
-      on_select_rsna_feature,
-      on_toggle_country,
+      on_resolve_candidate,
+      on_set_disambiguation,
+      pick_radius,
+      projection,
       rsna_features,
       sample_raster_at,
-      set_active_panel_type,
       set_cursor_pos,
       set_inspect_data,
-      set_nav_history,
-      set_selected_historical_anchor_coord,
-      set_selected_historical_anchor_screen,
-      set_selected_historical_feature,
+      stadester_enabled,
+      stadester_pick_ctx_ref,
+      stadester_pick_table,
+      stadester_points,
+      t,
+      unified_tiers,
     ]
   )
 

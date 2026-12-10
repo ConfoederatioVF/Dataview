@@ -521,10 +521,23 @@ export interface LocalisationConfig {
     title: string
   }
   mapPanels: {
+    disambiguation?: {
+      country: string
+      customLayer: string
+      dismiss: string
+      drawnPolygon: string
+      polity: string
+      selectEntity: string
+    }
     window?: {
+      backToMapmodes?: string
       bringToFront: string
       closeAll: string
+      closeTab?: string
       dragToMove: string
+      nextTab?: string
+      openTabsCount?: string
+      previousTab?: string
       resizeWindow: string
     }
     cityDetails: {

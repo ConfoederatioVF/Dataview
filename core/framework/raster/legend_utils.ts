@@ -61,6 +61,41 @@ export let mapColourschemeToPalette = function (arg0_scheme?: string): ColorPale
   return COLOURSCHEME_MAP[s] || null
 }
 
+
+/**
+ * Sorts variable selector option keys chronologically (`annual` first, then numeric ascending)
+ * when all keys represent `annual` or integer codes (`01`..`12`).
+ *
+ * @param {string[]} arg0_keys
+ *
+ * @returns {string[]}
+ */
+export let sortVariableSelectorOptionKeys = function (arg0_keys: string[]): string[] {
+  //Convert from parameters
+  let keys = Array.isArray(arg0_keys) ? [...arg0_keys] : []
+
+  //Guard clauses
+  if (keys.length <= 1)
+    return keys
+
+  //Function body
+  let is_numeric_or_annual = keys.every((arg0_k) => arg0_k === 'annual' || /^\d+$/.test(arg0_k))
+  if (is_numeric_or_annual) {
+    keys.sort((arg0_a, arg1_b) => {
+      if (arg0_a === arg1_b)
+        return 0
+      if (arg0_a === 'annual')
+        return -1
+      if (arg1_b === 'annual')
+        return 1
+      return parseInt(arg0_a, 10) - parseInt(arg1_b, 10)
+    })
+  }
+
+  //Return statement
+  return keys
+}
+
 /**
  * Applies legend configuration (colourscheme, inversion, scale type, steepness/sigma, units) from layer or active variable selector option.
  *
@@ -116,7 +151,7 @@ export let applyLayerLegend = function (
 
     for (let i = 0; i < sel_keys.length; i++) {
       let sk = sel_keys[i]
-      let opt_keys = Object.keys(layer.variable_selectors[sk]?.options || {})
+      let opt_keys = sortVariableSelectorOptionKeys(Object.keys(layer.variable_selectors[sk]?.options || {}))
       let raw_val = selectors[sk]
       let chosen_vals = Array.isArray(raw_val) ? raw_val : [raw_val || opt_keys[0] || '']
       let valid_chosen_vals = chosen_vals.filter((arg0_val) => layer.variable_selectors![sk]?.options[arg0_val])
@@ -251,7 +286,7 @@ export let getActiveLayerMidpoint = function (
     let sel_keys = Object.keys(layer.variable_selectors)
     for (let i = 0; i < sel_keys.length; i++) {
       let chosen_vals: string[]
-      let opt_keys = Object.keys(layer.variable_selectors[sel_keys[i]]?.options || {})
+      let opt_keys = sortVariableSelectorOptionKeys(Object.keys(layer.variable_selectors[sel_keys[i]]?.options || {}))
       let primary_val: string
       let raw_val = selectors[sel_keys[i]]
       let sk = sel_keys[i]

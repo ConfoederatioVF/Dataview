@@ -9,6 +9,7 @@ import {
   resolveHistoricalBordersAppearance,
 } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
+import { sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
 import { Icon } from '@ui/components/icon'
 import { formatLocalisedString, useLocalisation } from '@localisation'
 import { HistoricalBordersSettings } from './historical_borders_settings'
@@ -337,14 +338,12 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
             <div className="mt-1 space-y-1.5 border-l-2 border-primary/40 pl-1.5 ml-2">
               {Object.entries(layer.variable_selectors!).map(([arg0_var_key, arg0_sel]) => {
                 let is_discrete = arg0_sel.category_type === 'discrete' || arg0_sel.type === 'discrete'
-                let opts = Object.entries(arg0_sel.options)
+                let ordered_keys = sortVariableSelectorOptionKeys(Object.keys(arg0_sel.options))
+                let opts: [string, any][] = ordered_keys.map((arg0_k) => [arg0_k, arg0_sel.options[arg0_k]])
                 let raw_val = active_variable_selectors[arg0_var_key]
                 let selected_vals: string[] = []
                 let var_node_id = `${layer.id}_var_${arg0_var_key}`
                 let is_var_open = is_searching || (expanded_nodes[var_node_id] ?? true)
-
-                if (opts.length > 0 && opts.every(([arg0_k]) => !Number.isNaN(parseInt(arg0_k, 10))))
-                  opts.sort((arg0_a, arg0_b) => parseInt(arg0_a[0], 10) - parseInt(arg0_b[0], 10))
 
                 let valid_keys = opts.map(([k]) => k)
                 if (Array.isArray(raw_val)) {
@@ -500,75 +499,86 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
             </div>
           )}
         </div>
-      ) : (
-        <div>
-          <MapmodeTooltip name={layer.name} unit={layer.unit}>
-            <button
-              type="button"
-              disabled={!is_accessible}
-              onClick={() => on_select_layer && on_select_layer(layer.id)}
-              className={`w-full flex items-center justify-between px-2 py-1 text-left cursor-pointer border transition-colors ${is_active
-                  ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
-                  : 'hover:bg-muted/40 text-foreground border-transparent'
-                } ${!is_accessible ? 'opacity-40 cursor-not-allowed' : ''}`}
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-3 h-3 rounded-full border flex items-center justify-center shrink-0 transition-colors ${is_active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/60'
-                    }`}
-                >
-                  {is_active && (
-                    <span className="w-1 h-1 rounded-full bg-primary-foreground" />
-                  )}
-                </span>
-                <span className="text-xs truncate">{layer.name}</span>
+      ) : (() => {
+        let show_vector_toggle = Boolean(is_active && layer.render_modes?.includes('vector') && on_change_land_surface_mode)
+        let show_rsna_settings = Boolean(is_active && layer.type === 'vector.rsna' && rsna_config && on_change_rsna_config)
+        let has_active_inset = show_vector_toggle || show_rsna_settings
+        let display_unit = (is_active && layer.type === 'vector.rsna' && rsna_slice_unit) ? rsna_slice_unit : layer.unit
+
+        return (
+          <div className={has_active_inset ? 'border border-border/70 bg-card/40' : ''}>
+            <MapmodeTooltip name={layer.name} unit={display_unit}>
+              <button
+                type="button"
+                disabled={!is_accessible}
+                onClick={() => on_select_layer && on_select_layer(layer.id)}
+                className={`w-full flex items-center justify-between px-2 py-1 text-left cursor-pointer border transition-colors ${is_active
+                    ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
+                    : 'hover:bg-muted/40 text-foreground border-transparent'
+                  } ${!is_accessible ? 'opacity-40 cursor-not-allowed' : ''}`}
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className={`w-3 h-3 rounded-full border flex items-center justify-center shrink-0 transition-colors ${is_active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/60'
+                      }`}
+                  >
+                    {is_active && (
+                      <span className="w-1 h-1 rounded-full bg-primary-foreground" />
+                    )}
+                  </span>
+                  <span className="text-xs truncate">{layer.name}</span>
+                </div>
+                {display_unit && (
+                  <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[110px] shrink ml-1">
+                    {display_unit}
+                  </span>
+                )}
+              </button>
+            </MapmodeTooltip>
+
+            {show_vector_toggle && (
+              <div className="p-1.5 border-t border-border/60 bg-card/60">
+                <div className="grid grid-cols-2 border border-border/60 bg-background/60 p-0.5 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => on_change_land_surface_mode!('raster')}
+                    className={`px-2 py-0.5 cursor-pointer transition-colors ${land_surface_mode === 'raster'
+                      ? 'bg-primary text-primary-foreground font-bold'
+                      : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                  >
+                    {t.hollinger?.raster || 'Raster'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => on_change_land_surface_mode!('vector')}
+                    className={`px-2 py-0.5 cursor-pointer transition-colors ${land_surface_mode === 'vector'
+                      ? 'bg-primary text-primary-foreground font-bold'
+                      : 'text-muted-foreground hover:text-foreground'
+                      }`}
+                  >
+                    {t.hollinger?.vector || 'Vector'}
+                  </button>
+                </div>
               </div>
-              {layer.unit && (
-                <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[110px] shrink ml-1">
-                  {layer.unit}
-                </span>
-              )}
-            </button>
-          </MapmodeTooltip>
+            )}
 
-          {is_active && layer.render_modes?.includes('vector') && on_change_land_surface_mode && (
-            <div className="mt-1 ml-5 grid grid-cols-2 border border-border/60 bg-background/60 p-0.5 text-[11px]">
-              <button
-                type="button"
-                onClick={() => on_change_land_surface_mode('raster')}
-                className={`px-2 py-0.5 cursor-pointer transition-colors ${land_surface_mode === 'raster'
-                  ? 'bg-primary text-primary-foreground font-bold'
-                  : 'text-muted-foreground hover:text-foreground'
-                  }`}
-              >
-                {t.hollinger?.raster || 'Raster'}
-              </button>
-              <button
-                type="button"
-                onClick={() => on_change_land_surface_mode('vector')}
-                className={`px-2 py-0.5 cursor-pointer transition-colors ${land_surface_mode === 'vector'
-                  ? 'bg-primary text-primary-foreground font-bold'
-                  : 'text-muted-foreground hover:text-foreground'
-                  }`}
-              >
-                {t.hollinger?.vector || 'Vector'}
-              </button>
-            </div>
-          )}
-
-          {is_active && layer.type === 'vector.rsna' && rsna_config && on_change_rsna_config && (
-            <RsnaSettings
-              catalog={rsna_catalog}
-              config={rsna_config}
-              isBrowserOpen={rsna_browser_open}
-              onChangeConfig={on_change_rsna_config}
-              onToggleBrowser={on_toggle_rsna_browser}
-              sliceCount={rsna_slice_count}
-              sliceUnit={rsna_slice_unit}
-            />
-          )}
-        </div>
-      )}
+            {show_rsna_settings && (
+              <div className="p-2 border-t border-border/60 bg-card/60">
+                <RsnaSettings
+                  catalog={rsna_catalog}
+                  config={rsna_config!}
+                  isBrowserOpen={rsna_browser_open}
+                  onChangeConfig={on_change_rsna_config!}
+                  onToggleBrowser={on_toggle_rsna_browser}
+                  sliceCount={rsna_slice_count}
+                  sliceUnit={rsna_slice_unit}
+                />
+              </div>
+            )}
+          </div>
+        )
+      })()}
     </div>
   )
 }

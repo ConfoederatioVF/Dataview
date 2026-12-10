@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Icon } from '@ui/components/icon'
 import { getNextTopZIndex } from '@ui/components/window'
 import { useLocalisation } from '@localisation'
 
@@ -69,30 +68,8 @@ function computeInitialPopupPosition (
   let target_y = min_y
 
   if (arg0_anchor && Number.isFinite(arg0_anchor.x) && Number.isFinite(arg0_anchor.y)) {
-    target_x = arg0_anchor.x + 24 + (stagger % 56)
-    target_y = arg0_anchor.y - 120 + stagger
-
-    if (target_x > max_x) {
-      let left_x = arg0_anchor.x - arg1_panel_w - 24
-      target_x = left_x >= min_x ? left_x : max_x
-    }
-
-    if (typeof document !== 'undefined') {
-      let legend_el = document.getElementById('dataview-legend-card-container')
-      if (legend_el) {
-        let lr = legend_el.getBoundingClientRect()
-        if (lr.width > 0 && lr.height > 0) {
-          let overlaps_x = target_x < lr.right + 16 && (target_x + arg1_panel_w) > (lr.left - 16)
-          let overlaps_y = target_y < lr.bottom + 16 && (target_y + arg2_panel_h) > (lr.top - 16)
-          if (overlaps_x && overlaps_y) {
-            if (lr.right + 16 + arg1_panel_w <= vw - 16)
-              target_x = lr.right + 16
-            else
-              target_y = Math.min(max_y, lr.bottom + 16)
-          }
-        }
-      }
-    }
+    target_x = arg0_anchor.x
+    target_y = arg0_anchor.y
   } else {
     target_x = Math.max(min_x, max_x - stagger)
     target_y = Math.min(max_y, min_y + stagger)
@@ -410,9 +387,6 @@ export let DraggableInfoPopup: React.FC<DraggableInfoPopupProps> = function (arg
             className="cursor-move select-none shrink-0 flex items-stretch"
             title={(t.mapPanels as any)?.window?.dragToMove || 'Drag to move window'}
           >
-            <div className="flex items-center pl-1.5 text-white/35 hover:text-white/70 shrink-0">
-              <Icon name="drag_indicator" className="text-sm" />
-            </div>
             <div className="flex-1 min-w-0">
               {header}
             </div>

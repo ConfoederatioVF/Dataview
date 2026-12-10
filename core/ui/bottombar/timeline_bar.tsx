@@ -556,7 +556,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
                     }`}
                     title={t.timeline.settings}
                   >
-                    <Icon name="settings" className="text-sm" />
+                    <Icon name="update" className="text-sm" />
                   </button>
 
                   {/* Settings Pop-out Dialog */}
@@ -564,7 +564,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
                     <div className="absolute bottom-full mb-2 left-0 right-0 mx-auto w-full max-w-sm z-50 bg-card/95 backdrop-blur-md border border-border p-3 shadow-2xl space-y-3">
                       <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
                         <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                          <Icon name="settings" className="text-sm text-primary" />
+                          <Icon name="update" className="text-sm text-primary" />
                           {t.timeline.settings}
                         </span>
                         <button
@@ -728,7 +728,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
                   }`}
                   title={t.timeline.settings}
                 >
-                  <Icon name="settings" className="text-sm" />
+                  <Icon name="update" className="text-sm" />
                 </button>
 
                 {/* Settings Pop-out Dialog */}
@@ -736,7 +736,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
                   <div className="absolute bottom-9 left-0 z-50 w-72 max-w-[calc(100vw-32px)] bg-card/95 backdrop-blur-md border border-border p-3 shadow-2xl space-y-3">
                     <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
                       <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                        <Icon name="settings" className="text-sm text-primary" />
+                        <Icon name="update" className="text-sm text-primary" />
                         {t.timeline.settings}
                       </span>
                       <button

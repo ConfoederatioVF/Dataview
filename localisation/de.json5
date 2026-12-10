@@ -469,10 +469,23 @@
     targetDestination: 'Zielverzeichnis: £1£ auf dem Server',
   },
   mapPanels: {
+    disambiguation: {
+      country: 'Land',
+      customLayer: 'Benutzerdefinierte Ebene',
+      dismiss: 'Schließen',
+      drawnPolygon: 'Gezeichnete Region',
+      polity: 'Staatswesen',
+      selectEntity: 'Entität auswählen',
+    },
     window: {
+      backToMapmodes: 'Modi',
       bringToFront: 'In den Vordergrund',
       closeAll: 'Alle schließen',
+      closeTab: 'Tab schließen',
       dragToMove: 'Kopfzeile ziehen, um Fenster zu verschieben',
+      nextTab: 'Nächster Tab',
+      openTabsCount: '£1£ offen',
+      previousTab: 'Vorheriger Tab',
       resizeWindow: 'Fenstergröße ändern',
     },
     cityDetails: {

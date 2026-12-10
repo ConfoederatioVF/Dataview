@@ -34,7 +34,9 @@ export type FloatingInfoPanelItem =
     cascadeIndex: number
     focusPulse: number
     id: string
+    label?: string
     lastTriggeredAt: number
+    sourceLabel?: string
     territoryId: string
     type: 'rsna'
     zIndex: number
@@ -66,17 +68,36 @@ export function getCountryFeaturePanelKey (arg0_feature: HistoricalBorderFeature
  */
 export function useFloatingInfoPanels (arg0_options?: {
   bordersData?: { features?: any[] } | null
+  escapeDisabled?: boolean
   onClosePanels?: (arg0_closed: FloatingInfoPanelItem[], arg1_remaining: FloatingInfoPanelItem[]) => void
 }) {
   let borders_data = arg0_options?.bordersData
+  let escape_disabled = Boolean(arg0_options?.escapeDisabled)
 
   //Declare local instance variables
   let [focused_panel_id, set_focused_panel_id] = useState<string | null>(null)
+  let last_cursor_screen_ref = useRef<{ x: number; y: number } | null>(null)
   let on_close_panels_ref = useRef(arg0_options?.onClosePanels)
   on_close_panels_ref.current = arg0_options?.onClosePanels
   let [open_panels, set_open_panels] = useState<FloatingInfoPanelItem[]>([])
   let open_panels_ref = useRef<FloatingInfoPanelItem[]>(open_panels)
   open_panels_ref.current = open_panels
+
+  //Track last viewport click coordinates so newly opened windows always default to cursor position
+  useEffect(() => {
+    if (typeof window === 'undefined')
+      return
+    let record_pointer = function (arg0_e: MouseEvent) {
+      if (Number.isFinite(arg0_e.clientX) && Number.isFinite(arg0_e.clientY))
+        last_cursor_screen_ref.current = { x: arg0_e.clientX, y: arg0_e.clientY }
+    }
+    window.addEventListener('pointerdown', record_pointer, true)
+    window.addEventListener('mousedown', record_pointer, true)
+    return () => {
+      window.removeEventListener('pointerdown', record_pointer, true)
+      window.removeEventListener('mousedown', record_pointer, true)
+    }
+  }, [])
 
   let focus_panel = useCallback((arg0_id: string) => {
     let next_z = getNextTopZIndex()
@@ -145,7 +166,7 @@ export function useFloatingInfoPanels (arg0_options?: {
         ...arg0_prev,
         {
           anchorCoord: arg1_coord || null,
-          anchorScreen: arg2_screen || null,
+          anchorScreen: arg2_screen || last_cursor_screen_ref.current,
           cascadeIndex: arg0_prev.length,
           cityKey: c_key,
           cityPoint: arg0_city,
@@ -190,7 +211,7 @@ export function useFloatingInfoPanels (arg0_options?: {
         ...arg0_prev,
         {
           anchorCoord: arg1_coord || null,
-          anchorScreen: arg2_screen || null,
+          anchorScreen: arg2_screen || last_cursor_screen_ref.current,
           cascadeIndex: arg0_prev.length,
           feature: arg0_feature,
           featureKey: f_key,
@@ -208,7 +229,9 @@ export function useFloatingInfoPanels (arg0_options?: {
   let open_rsna_panel = useCallback((
     arg0_territory_id: string,
     arg1_coord?: [number, number] | null,
-    arg2_screen?: { x: number; y: number } | null
+    arg2_screen?: { x: number; y: number } | null,
+    arg3_label?: string,
+    arg4_source_label?: string
   ) => {
     let tid = String(arg0_territory_id || '').trim()
     if (!tid)
@@ -226,7 +249,9 @@ export function useFloatingInfoPanels (arg0_options?: {
             ? {
                 ...arg0_p,
                 focusPulse: should_pulse ? arg0_p.focusPulse + 1 : arg0_p.focusPulse,
+                label: arg3_label || (arg0_p as any).label,
                 lastTriggeredAt: now,
+                sourceLabel: arg4_source_label || (arg0_p as any).sourceLabel,
                 zIndex: next_z,
               }
             : arg0_p
@@ -236,11 +261,13 @@ export function useFloatingInfoPanels (arg0_options?: {
         ...arg0_prev,
         {
           anchorCoord: arg1_coord || null,
-          anchorScreen: arg2_screen || null,
+          anchorScreen: arg2_screen || last_cursor_screen_ref.current,
           cascadeIndex: arg0_prev.length,
           focusPulse: 0,
           id: panel_id,
+          label: arg3_label,
           lastTriggeredAt: now,
+          sourceLabel: arg4_source_label,
           territoryId: tid,
           type: 'rsna',
           zIndex: next_z,
@@ -273,7 +300,7 @@ export function useFloatingInfoPanels (arg0_options?: {
 
   //Close frontmost focused popup on Escape when not typing inside an input/textarea/select
   useEffect(() => {
-    if (typeof window === 'undefined' || open_panels.length === 0)
+    if (typeof window === 'undefined' || open_panels.length === 0 || escape_disabled)
       return
     let handle_key_down = function (arg0_e: KeyboardEvent) {
       if (arg0_e.key !== 'Escape')
@@ -291,7 +318,7 @@ export function useFloatingInfoPanels (arg0_options?: {
     }
     window.addEventListener('keydown', handle_key_down)
     return () => window.removeEventListener('keydown', handle_key_down)
-  }, [open_panels, focused_panel_id, close_panel])
+  }, [open_panels, focused_panel_id, close_panel, escape_disabled])
 
   //Return statement
   return {

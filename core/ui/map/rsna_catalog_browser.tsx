@@ -4,15 +4,12 @@ import { formatLocalisedString, useLocalisation } from '@localisation'
 import type { RsnaConfig, RsnaDatasetMode } from './use_rsna_layer'
 
 export interface RsnaCatalogBrowserProps {
-  activeIndicatorName?: string
-  activeTableName?: string
   catalog: any | null
   config: RsnaConfig
   currentYear: number
   isOpen: boolean
   onChangeSource?: (arg0_source: RsnaDatasetMode) => void
   onClose: () => void
-  onOpen?: () => void
   onSelectIndicator: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
 }
 
@@ -44,14 +41,11 @@ function formatSourceTags (arg0_sources?: string[]): string[] {
  */
 export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg0_props) {
   //Convert from parameters
-  let active_indicator_name = arg0_props.activeIndicatorName
-  let active_table_name = arg0_props.activeTableName
   let catalog = arg0_props.catalog
   let config = arg0_props.config
   let is_open = arg0_props.isOpen
   let on_change_source = arg0_props.onChangeSource
   let on_close = arg0_props.onClose
-  let on_open = arg0_props.onOpen
   let on_select_indicator = arg0_props.onSelectIndicator
   let source_filter: RsnaDatasetMode = config.source || 'harmonised'
 
@@ -177,39 +171,8 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
     return filtered_indicators.slice(start, start + INDICATORS_PER_PAGE)
   }, [filtered_indicators, safe_ind_page])
 
-  if (!is_open) {
-    if (!on_open)
-      return null
-    let pill_ind = active_indicator_name || catalog?.indicator_meta?.[config.bucket]?.[config.indicator]?.name || config.indicator
-    let pill_tbl = active_table_name || catalog?.bucket_meta?.[config.bucket]?.name || config.bucket
-    let mode_badge = source_filter === 'all'
-      ? (t.rsna?.allShort || 'All')
-      : source_filter === 'harmonised'
-        ? (t.rsna?.harmonised || 'Harmonised')
-        : source_filter === 'br_mitchell'
-          ? 'BRM'
-          : source_filter === 'wid'
-            ? 'WID'
-            : 'GC'
-    return (
-      <button
-        id="dataview-rsna-browser-pill"
-        type="button"
-        onClick={on_open}
-        className="fixed top-3 right-[64px] z-20 max-w-[360px] flex items-center gap-2 px-3 py-1.5 bg-card/90 backdrop-blur-md border border-border/80 hover:border-[rgb(200,40,40)] shadow-lg text-foreground cursor-pointer transition-colors font-sans select-none"
-        title={t.rsna?.browseTables || 'Browse Tables & Indicators'}
-      >
-        <Icon name="menu_book" className="text-sm text-[rgb(200,40,40)] shrink-0" />
-        <div className="min-w-0 text-left">
-          <div className="text-[11px] font-bold text-foreground truncate">{pill_ind}</div>
-          <div className="text-[9px] text-muted-foreground font-mono truncate">{mode_badge} · {pill_tbl}</div>
-        </div>
-        <span className="px-1.5 py-0.5 text-[9px] font-bold bg-[rgb(200,40,40)] text-white shrink-0">
-          {t.rsna?.tablesLabel || 'Tables'}
-        </span>
-      </button>
-    )
-  }
+  if (!is_open)
+    return null
 
   let source_tabs: { id: 'all' | 'harmonised' | 'br_mitchell' | 'wid' | 'global_collaboratory'; label: string }[] = [
     { id: 'all', label: t.rsna?.allSources || 'All Datasets' },

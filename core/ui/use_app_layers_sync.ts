@@ -7,7 +7,7 @@ import {
   resolveHistoricalBordersAppearance,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
-import { applyLayerLegend } from '@framework/raster/legend_utils.ts'
+import { applyLayerLegend, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { onConfigUpdate, onLayersUpdate } from '@framework/config/config_hot_reload'
 import { STADESTER_CONFIG } from '@common'
@@ -43,7 +43,7 @@ export function getDefaultSelectorsForLayer (
     let local_curr: string | string[]
     let local_def = layer.variable_selectors[all_selector_keys[i]]
     let local_key = all_selector_keys[i]
-    let local_valid_options = (local_def && local_def.options) ? Object.keys(local_def.options) : []
+    let local_valid_options = (local_def && local_def.options) ? sortVariableSelectorOptionKeys(Object.keys(local_def.options)) : []
 
     local_curr = existing_selectors[local_key]
     if (local_curr) {

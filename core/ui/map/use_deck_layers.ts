@@ -813,26 +813,24 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       })
     )
 
-    if (!is_rsna_active) {
-      let historical_borders_layer = createHistoricalBordersDeckLayer({
-        config: options.historicalBordersConfig,
-        historicalBordersData: options.historicalBordersData,
-        hoveredHistoricalId: !is_historical_hovered_selected ? (options.hoveredHistoricalFeature?.id || options.hoveredHistoricalFeature?.properties?.id) : null,
-        isDrawing: is_drawing,
-        onHoverHistoricalFeature: options.onHoverHistoricalFeature,
-        onSelectHistoricalFeature: options.onSelectHistoricalFeature,
-        projection,
-        selectedHistoricalId: null,
-        timelineYear: options.timelineYear || 1950,
-      })
-      if (historical_borders_layer) {
-        if (Array.isArray(historical_borders_layer)) {
-          for (let i = 0; i < historical_borders_layer.length; i++)
-            if (historical_borders_layer[i])
-              layers_array.push(historical_borders_layer[i])
-        } else {
-          layers_array.push(historical_borders_layer)
-        }
+    let historical_borders_layer = createHistoricalBordersDeckLayer({
+      config: options.historicalBordersConfig,
+      historicalBordersData: options.historicalBordersData,
+      hoveredHistoricalId: !is_historical_hovered_selected ? (options.hoveredHistoricalFeature?.id || options.hoveredHistoricalFeature?.properties?.id) : null,
+      isDrawing: is_drawing,
+      onHoverHistoricalFeature: options.onHoverHistoricalFeature,
+      onSelectHistoricalFeature: options.onSelectHistoricalFeature,
+      projection,
+      selectedHistoricalId: null,
+      timelineYear: options.timelineYear || 1950,
+    })
+    if (historical_borders_layer) {
+      if (Array.isArray(historical_borders_layer)) {
+        for (let i = 0; i < historical_borders_layer.length; i++)
+          if (historical_borders_layer[i])
+            layers_array.push(historical_borders_layer[i])
+      } else {
+        layers_array.push(historical_borders_layer)
       }
     }
 
@@ -845,7 +843,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         invertPalette: invert_palette,
         isDrawing: is_drawing,
         onHoverTerritory: options.onHoverRsnaTerritory || (() => {}),
-        onSelectTerritory: options.onSelectRsnaTerritory || (() => {}),
+        onSelectTerritory: options.onSelectRsnaTerritory,
         opacity: opacity,
         openTerritoryIds: options.rsnaOpenTerritoryIds,
         palette: palette,

@@ -198,6 +198,28 @@ export function calculateSelectedRsnaAnchor (
 
 
 /**
+ * Resolves a concise dataset tag from an rSNA feature's corpus or mask_source_label.
+ *
+ * @param {any} arg0_feat
+ *
+ * @returns {string | undefined}
+ */
+function resolveRsnaShortSourceLabel (arg0_feat: any): string | undefined {
+  let corpus = arg0_feat?.properties?.corpus
+  if (corpus === 'brm')
+    return 'BRM'
+  if (corpus === 'gc')
+    return 'GC'
+  if (corpus === 'wid')
+    return 'WID'
+  let raw_lbl = arg0_feat?.properties?.mask_source_label
+  if (typeof raw_lbl === 'string' && raw_lbl.trim())
+    return raw_lbl.replace(/\s*Areal Mask$/i, '').trim()
+  return undefined
+}
+
+
+/**
  * Encapsulates rSNA hover, territory selection, popup anchor tracking, and map indicator switching for MapViewer.
  *
  * @param {object} arg0_options
@@ -209,7 +231,7 @@ export function useRsnaInteraction (arg0_options: {
   deckRef: React.RefObject<any>
   isRsnaActive: boolean
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
-  onOpenRsnaPanel?: (arg0_id: string, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
+  onOpenRsnaPanel?: (arg0_id: string, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null, arg3_label?: string, arg4_source_label?: string) => void
   projViewStates: Record<string, any>
   projection: ProjectionType
   rsnaConfig?: RsnaConfig
@@ -277,8 +299,10 @@ export function useRsnaInteraction (arg0_options: {
 
     set_selected_rsna_anchor_coord(coord)
     set_selected_rsna_anchor_screen(screen)
+    let feat_name = arg0_feat?.properties?.name || tid
+    let src_lbl = resolveRsnaShortSourceLabel(arg0_feat)
     if (on_open_rsna_panel)
-      on_open_rsna_panel(tid, coord, screen)
+      on_open_rsna_panel(tid, coord, screen, feat_name, src_lbl)
     on_change_rsna_config((arg0_prev) => ({
       ...arg0_prev,
       selectedTerritoryId: tid,
@@ -318,9 +342,9 @@ export function useRsnaInteraction (arg0_options: {
     }
   }, [on_change_rsna_config])
 
-  let handle_select_rsna_id = useCallback((arg0_id: string) => {
+  let handle_select_rsna_id = useCallback((arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => {
     if (on_open_rsna_panel)
-      on_open_rsna_panel(arg0_id, null, null)
+      on_open_rsna_panel(arg0_id, null, arg1_screen || null, arg2_label, arg3_source_label)
     if (on_change_rsna_config)
       on_change_rsna_config((arg0_prev) => ({ ...arg0_prev, selectedTerritoryId: arg0_id }))
   }, [on_change_rsna_config, on_open_rsna_panel])
@@ -461,7 +485,7 @@ export interface BuildRsnaLayersParams {
   invertPalette?: boolean
   isDrawing?: boolean
   onHoverTerritory: (arg0_feat: any | null, arg1_info?: any) => void
-  onSelectTerritory: (arg0_feat: any, arg1_info?: any) => void
+  onSelectTerritory?: (arg0_feat: any, arg1_info?: any) => void
   opacity: number
   openTerritoryIds?: string[]
   palette: ColorPalette
@@ -501,7 +525,9 @@ export function buildRsnaDeckLayers (arg0_params: BuildRsnaLayersParams): any[] 
   let lookupRgba = function (arg0_tid: string): [number, number, number, number] {
     let rec = values[arg0_tid]
     if (!rec || !Number.isFinite(rec.value))
-      return is_all_mode ? [38, 44, 56, 95] : [38, 44, 56, 155]
+      return is_all_mode
+        ? [38, 44, 56, 95]
+        : [34, 40, 52, Math.round(Math.max(0.25, params.opacity) * 225)]
     let t = use_log
       ? (Math.log10(Math.max(1e-6, rec.value + 1)) - log_min) / log_span
       : (rec.value - min_v) / span
@@ -533,7 +559,7 @@ export function buildRsnaDeckLayers (arg0_params: BuildRsnaLayersParams): any[] 
         radiusMaxPixels: 10,
         radiusUnits: 'pixels',
         onClick: (arg0_info: any) => {
-          if (!params.isDrawing && arg0_info.object) {
+          if (!params.isDrawing && params.onSelectTerritory && arg0_info.object) {
             params.onSelectTerritory(arg0_info.object, arg0_info)
             return true
           }
@@ -599,7 +625,7 @@ export function buildRsnaDeckLayers (arg0_params: BuildRsnaLayersParams): any[] 
       lineWidthMinPixels: 0.6,
       lineWidthUnits: 'pixels',
       onClick: (arg0_info: any) => {
-        if (!params.isDrawing && arg0_info.object) {
+        if (!params.isDrawing && params.onSelectTerritory && arg0_info.object) {
           params.onSelectTerritory(arg0_info.object.raw_feature || arg0_info.object, arg0_info)
           return true
         }

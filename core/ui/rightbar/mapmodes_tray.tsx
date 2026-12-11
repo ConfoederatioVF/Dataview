@@ -75,7 +75,8 @@ export interface MapmodesTrayProps {
   onJumpToYear?: (arg0_year: number) => void
   onMapRsnaIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
   onOpenAnalytics?: () => void
-  onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => void
+  onOpenGlobalRsnaExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void
+  onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string, arg4_focus?: { bucket?: string; indicator?: string }) => void
   onReorderMapModes: (newModes: MapModeItem[]) => void
   onSelectCity?: (city: CityPoint) => void
   onSelectCountry?: (arg0_state_id?: number | string, arg0_country_name?: string) => void
@@ -153,6 +154,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onJumpToYear: on_jump_to_year,
     onMapRsnaIndicator: on_map_rsna_indicator,
     onOpenAnalytics: on_open_analytics,
+    onOpenGlobalRsnaExplorer: on_open_global_rsna_explorer,
     onOpenRsnaPanel: on_open_rsna_panel,
     onReorderMapModes: on_reorder_map_modes,
     onSelectCity: on_select_city,
@@ -594,6 +596,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
             onJumpToYear={on_jump_to_year}
             onMapRsnaIndicator={on_map_rsna_indicator}
             onOpenAnalytics={on_open_analytics}
+            onOpenGlobalRsnaExplorer={on_open_global_rsna_explorer}
             onOpenRsnaPanel={on_open_rsna_panel}
             onSelectCity={on_select_city}
             onSelectCountry={on_select_country}

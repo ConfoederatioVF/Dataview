@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
-import { RsnaConfig, RsnaDatasetMode, extractRsnaPointRawValue, formatRsnaNumber } from './use_rsna_layer'
+import { RsnaConfig, RsnaDatasetMode, evaluateRsnaSeriesAtYear, extractRsnaPointRawValue, formatRsnaNumber } from './use_rsna_layer'
 import { RsnaIndicatorSparkline } from './rsna_indicator_sparkline'
-import { useLocalisation } from '@localisation'
+import { formatLocalisedString, useLocalisation } from '@localisation'
 
 export interface RsnaTerritoryPanelProps {
   activeBucket: string
@@ -14,9 +14,12 @@ export interface RsnaTerritoryPanelProps {
   currentYear: number
   embedded?: boolean
   focusPulse?: number
+  initialBucket?: string | null
+  initialIndicator?: string | null
   onClose: () => void
   onFocus?: () => void
   onMapIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  onOpenGlobalExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void
   onSelectTerritoryId?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => void
   panelId?: string
   sidebarWidth?: number
@@ -78,8 +81,12 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
           set_selected_section('ALL')
           if (arg0_d?.buckets) {
             let keys = Object.keys(arg0_d.buckets).sort()
-            let initial_open = arg0_d.buckets[props.activeBucket] ? props.activeBucket : keys[0]
-            set_expanded_tables(initial_open ? { [initial_open]: true } : {})
+            let pref_bk = (props.initialBucket && arg0_d.buckets[props.initialBucket])
+              ? props.initialBucket
+              : (arg0_d.buckets[props.activeBucket] ? props.activeBucket : keys[0])
+            set_expanded_tables(pref_bk ? { [pref_bk]: true } : {})
+            if (pref_bk && props.initialIndicator && arg0_d.buckets[pref_bk]?.[props.initialIndicator])
+              set_expanded_ind_key(`${pref_bk}::${props.initialIndicator}`)
           }
         }
       })
@@ -91,6 +98,14 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
       })
     return () => { active = false }
   }, [territory_id])
+
+  useEffect(() => {
+    if (!bundle?.buckets || !props.initialBucket || !bundle.buckets[props.initialBucket])
+      return
+    set_expanded_tables((arg0_prev) => ({ ...arg0_prev, [props.initialBucket!]: true }))
+    if (props.initialIndicator && bundle.buckets[props.initialBucket]?.[props.initialIndicator])
+      set_expanded_ind_key(`${props.initialBucket}::${props.initialIndicator}`)
+  }, [bundle, props.initialBucket, props.initialIndicator])
 
   let bucket_meta = bundle?.bucket_meta || {}
   let ind_meta = bundle?.indicator_meta || {}
@@ -314,6 +329,44 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
         </div>
       )}
 
+      {/* Tabular Navigation Strip (Global <-> National Accounts Explorer) */}
+      {props.onOpenGlobalExplorer && (
+        <div className="px-2.5 py-1 border-b border-border/50 bg-background/60 flex items-center justify-between gap-2 shrink-0">
+          <div className="flex items-center gap-1 min-w-0">
+            <button
+              type="button"
+              onClick={() => props.onOpenGlobalExplorer!({
+                bucket: props.activeBucket,
+                indicator: props.activeIndicator,
+                tab: 'catalog',
+                territoryId: territory_id,
+              })}
+              className="px-1.5 py-0.5 text-[10px] border border-border/60 bg-card/50 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer flex items-center gap-1 shrink-0 transition-colors"
+            >
+              <Icon name="menu_book" className="text-[11px]" />
+              <span>{t.rsna?.globalExplorer || 'Global Explorer'}</span>
+            </button>
+            <Icon name="chevron_right" className="text-xs text-muted-foreground shrink-0" />
+            <span className="px-1.5 py-0.5 text-[10px] border border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold truncate">
+              {meta.name || territory_id}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => props.onOpenGlobalExplorer!({
+              bucket: props.activeBucket,
+              indicator: props.activeIndicator,
+              tab: 'territories',
+              territoryId: territory_id,
+            })}
+            className="px-1.5 py-0.5 text-[10px] border border-border/60 bg-card/50 text-foreground hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer flex items-center gap-1 shrink-0 transition-colors"
+          >
+            <Icon name="table_chart" className="text-[11px]" />
+            <span>{t.rsna?.compareGlobally || 'Compare Globally'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Related Polities Bar */}
       {related.length > 0 && props.onSelectTerritoryId && (
         <div className="px-2.5 py-1.5 border-b border-border/50 bg-muted/15 flex items-center gap-1.5 overflow-x-auto custom-scrollbar shrink-0">
@@ -456,16 +509,9 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                       if (!preferred_arr || preferred_arr.length === 0)
                         return null
 
-                      let best_pt = preferred_arr[0]
-                      let best_d = Math.abs(best_pt[0] - current_year)
-                      for (let p = 1; p < preferred_arr.length; p++) {
-                        let d = Math.abs(preferred_arr[p][0] - current_year)
-                        if (d < best_d) {
-                          best_d = d
-                          best_pt = preferred_arr[p]
-                        }
-                      }
-                      let val = show_raw ? extractRsnaPointRawValue(best_pt) : Number(best_pt[1])
+                      let eval_pt = evaluateRsnaSeriesAtYear(preferred_arr, Math.round(current_year), show_raw)
+                      let dom_first = Number(preferred_arr[0]?.[0])
+                      let dom_last = Number(preferred_arr[preferred_arr.length - 1]?.[0])
                       let src_tags: string[] = []
                       if (arg0_ind.srcMap.wid) src_tags.push('WID')
                       if (arg0_ind.srcMap.br_mitchell) src_tags.push('BRM')
@@ -473,6 +519,17 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                       let source_display = (!show_raw && arg0_ind.srcMap.harmonised)
                         ? (t.rsna?.harmonised || 'Harmonised')
                         : src_tags.join('+')
+
+                      let time_label = ''
+                      if (!eval_pt) {
+                        time_label = Number.isFinite(dom_first) && Number.isFinite(dom_last) ? `${dom_first}-${dom_last}` : ''
+                      } else if (eval_pt.isInterpolated && eval_pt.interpFrom !== undefined && eval_pt.interpTo !== undefined) {
+                        time_label = formatLocalisedString(t.rsna?.interpolatedRange || '£1£-£2£ interp.', eval_pt.interpFrom, eval_pt.interpTo)
+                      } else if (eval_pt.isCarriedForward) {
+                        time_label = formatLocalisedString(t.rsna?.carriedFromYear || 'from £1£', eval_pt.yearMatched)
+                      } else {
+                        time_label = String(eval_pt.yearMatched)
+                      }
 
                       let row_key = `${arg0_tbl.bucketId}::${arg0_ind.id}`
                       let is_chart_open = expanded_ind_key === row_key
@@ -489,14 +546,32 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                                 {arg0_ind.name}
                               </div>
                               <div className="text-[9px] text-muted-foreground font-mono truncate">
-                                {best_pt[0]} · {source_display} {arg0_ind.unit ? `· ${arg0_ind.unit}` : ''}
+                                {time_label} · {source_display} {arg0_ind.unit ? `· ${arg0_ind.unit}` : ''}
                               </div>
                             </div>
 
                             <div className="flex items-center gap-1.5 shrink-0">
-                              <span className="font-mono font-bold text-[11px] text-foreground">
-                                {formatRsnaNumber(val)}
+                              <span className={`font-mono font-bold text-[11px] ${eval_pt ? 'text-foreground' : 'text-muted-foreground/70'}`}>
+                                {eval_pt ? formatRsnaNumber(eval_pt.value) : '—'}
                               </span>
+                              {props.onOpenGlobalExplorer && (
+                                <button
+                                  type="button"
+                                  title={t.rsna?.viewTerritoriesTable || 'Compare in National Accounts table'}
+                                  onClick={(arg0_e) => {
+                                    arg0_e.stopPropagation()
+                                    props.onOpenGlobalExplorer!({
+                                      bucket: arg0_tbl.bucketId,
+                                      indicator: arg0_ind.id,
+                                      tab: 'territories',
+                                      territoryId: territory_id,
+                                    })
+                                  }}
+                                  className="p-0.5 border border-border/50 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer transition-colors"
+                                >
+                                  <Icon name="table_chart" className="text-[12px]" />
+                                </button>
+                              )}
                               {props.onMapIndicator && (
                                 <button
                                   type="button"

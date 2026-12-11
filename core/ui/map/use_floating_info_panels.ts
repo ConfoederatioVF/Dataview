@@ -35,6 +35,8 @@ export type FloatingInfoPanelItem =
     cascadeIndex: number
     focusPulse: number
     id: string
+    initialBucket?: string
+    initialIndicator?: string
     label?: string
     lastTriggeredAt: number
     sourceLabel?: string
@@ -232,7 +234,8 @@ export function useFloatingInfoPanels (arg0_options?: {
     arg1_coord?: [number, number] | null,
     arg2_screen?: { x: number; y: number } | null,
     arg3_label?: string,
-    arg4_source_label?: string
+    arg4_source_label?: string,
+    arg5_focus?: { bucket?: string; indicator?: string }
   ) => {
     let tid = String(arg0_territory_id || '').trim()
     if (!tid)
@@ -250,6 +253,8 @@ export function useFloatingInfoPanels (arg0_options?: {
             ? {
                 ...arg0_p,
                 focusPulse: should_pulse ? arg0_p.focusPulse + 1 : arg0_p.focusPulse,
+                initialBucket: arg5_focus?.bucket || (arg0_p as any).initialBucket,
+                initialIndicator: arg5_focus?.indicator || (arg0_p as any).initialIndicator,
                 label: arg3_label || (arg0_p as any).label,
                 lastTriggeredAt: now,
                 sourceLabel: arg4_source_label || (arg0_p as any).sourceLabel,
@@ -266,6 +271,8 @@ export function useFloatingInfoPanels (arg0_options?: {
           cascadeIndex: arg0_prev.length,
           focusPulse: 0,
           id: panel_id,
+          initialBucket: arg5_focus?.bucket,
+          initialIndicator: arg5_focus?.indicator,
           label: arg3_label,
           lastTriggeredAt: now,
           sourceLabel: arg4_source_label,

@@ -29,7 +29,8 @@ export interface MobileDetailsTabsTrayProps {
   onJumpToYear?: (arg0_year: number) => void
   onMapRsnaIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
   onOpenAnalytics?: () => void
-  onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => void
+  onOpenGlobalRsnaExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void
+  onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string, arg4_focus?: { bucket?: string; indicator?: string }) => void
   onSelectCity?: (arg0_city: CityPoint) => void
   onSelectCountry?: (arg0_state_id?: number | string, arg1_country_name?: string) => void
   openPanels: FloatingInfoPanelItem[]
@@ -121,6 +122,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
   let on_jump_to_year = props.onJumpToYear
   let on_map_rsna_indicator = props.onMapRsnaIndicator
   let on_open_analytics = props.onOpenAnalytics
+  let on_open_global_rsna_explorer = props.onOpenGlobalRsnaExplorer
   let on_open_rsna_panel = props.onOpenRsnaPanel
   let on_select_city = props.onSelectCity
   let on_select_country = props.onSelectCountry
@@ -344,8 +346,11 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
             activeSource={rsna_config?.source || 'harmonised'}
             currentYear={timeline_year}
             embedded={true}
+            initialBucket={active_panel.initialBucket}
+            initialIndicator={active_panel.initialIndicator}
             onClose={() => on_close_panel(active_panel.id)}
             onMapIndicator={on_map_rsna_indicator}
+            onOpenGlobalExplorer={on_open_global_rsna_explorer}
             onSelectTerritoryId={(arg0_tid, arg1_screen, arg2_label, arg3_source_label) => {
               if (on_open_rsna_panel)
                 on_open_rsna_panel(arg0_tid, arg1_screen, arg2_label, arg3_source_label)

@@ -1210,7 +1210,8 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
             if (!analytics_open && on_toggle_analytics)
               on_toggle_analytics()
           }}
-          onOpenRsnaPanel={(arg0_tid, arg1_screen, arg2_label, arg3_source_label) => rsna_ui.handleSelectRsnaId(arg0_tid, arg1_screen, arg2_label, arg3_source_label)}
+          onOpenGlobalRsnaExplorer={rsna_ui.openCatalogBrowser}
+          onOpenRsnaPanel={(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus) => rsna_ui.handleSelectRsnaId(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus)}
           onSelectCityFromCountry={handle_select_city_from_country}
           onSelectCountryFromCity={handle_select_country_from_city}
           openPanels={floating_panels.openPanels}
@@ -1222,15 +1223,23 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       )}
 
       {/* rSNA Draggable Section/Table/Indicator Catalog Window */}
-      {ui_visible && is_rsna_active && (
+      {ui_visible && rsna_ui.isCatalogBrowserOpen && (
         <RsnaCatalogBrowser
           catalog={rsna_result.catalog}
           config={effective_rsna_cfg}
           currentYear={Math.round(timeline_year || 1950)}
+          highlightTerritoryId={rsna_ui.catalogBrowserTarget?.territoryId}
+          initialBucket={rsna_ui.catalogBrowserTarget?.bucket}
+          initialIndicator={rsna_ui.catalogBrowserTarget?.indicator}
+          initialTab={rsna_ui.catalogBrowserTarget?.tab}
           isOpen={rsna_ui.isCatalogBrowserOpen}
+          navigationNonce={rsna_ui.catalogBrowserTarget?.nonce}
           onChangeSource={rsna_ui.handleChangeRsnaSource}
           onClose={() => rsna_ui.setCatalogBrowserOpen(false)}
-          onSelectIndicator={rsna_ui.handleMapRsnaIndicator}
+          onOpenTerritory={(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus) => {
+            rsna_ui.handleSelectRsnaId(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus)
+          }}
+          onSelectIndicator={handle_map_rsna_indicator_with_layer}
           sidebarWidth={sidebar_width}
         />
       )}
@@ -1385,7 +1394,8 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
             if (!analytics_open && on_toggle_analytics)
               on_toggle_analytics()
           }}
-          onOpenRsnaPanel={(arg0_tid, arg1_screen, arg2_label, arg3_source_label) => rsna_ui.handleSelectRsnaId(arg0_tid, arg1_screen, arg2_label, arg3_source_label)}
+          onOpenGlobalRsnaExplorer={rsna_ui.openCatalogBrowser}
+          onOpenRsnaPanel={(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus) => rsna_ui.handleSelectRsnaId(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus)}
           onToggleRsnaBrowser={rsna_ui.toggleCatalogBrowser}
           onToggleSyncMonth={props.onToggleSyncMonth}
           openPanels={floating_panels.openPanels}

@@ -402,7 +402,11 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
                 )}
                 {hovered_rsna.yearMatched && (
                   <span className="text-[10px] text-muted-foreground/80">
-                    ({hovered_rsna.yearMatched}
+                    ({hovered_rsna.isInterpolated && hovered_rsna.interpFrom !== undefined && hovered_rsna.interpTo !== undefined
+                      ? formatLocalisedString(t.rsna?.interpolatedRange || '£1£-£2£ interp.', hovered_rsna.interpFrom, hovered_rsna.interpTo)
+                      : hovered_rsna.isCarriedForward
+                        ? formatLocalisedString(t.rsna?.carriedFromYear || 'from £1£', hovered_rsna.yearMatched)
+                        : hovered_rsna.yearMatched}
                     {hovered_rsna.source
                       ? ` · ${hovered_rsna.source === 'harmonised'
                         ? (t.rsna?.harmonised || 'Harmonised')

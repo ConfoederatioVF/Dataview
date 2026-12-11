@@ -43,7 +43,8 @@ export interface FloatingInfoPanelsOverlayProps {
   onFocusPanel: (arg0_id: string) => void
   onMapRsnaIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
   onOpenAnalytics?: () => void
-  onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => void
+  onOpenGlobalRsnaExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void
+  onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string, arg4_focus?: { bucket?: string; indicator?: string }) => void
   onSelectCityFromCountry?: (arg0_city: CityPoint) => void
   onSelectCountryFromCity?: (arg0_state_id?: number | string, arg1_country_name?: string) => void
   openPanels: FloatingInfoPanelItem[]
@@ -111,6 +112,7 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
   let on_focus_panel = props.onFocusPanel
   let on_map_rsna_indicator = props.onMapRsnaIndicator
   let on_open_analytics = props.onOpenAnalytics
+  let on_open_global_rsna_explorer = props.onOpenGlobalRsnaExplorer
   let on_open_rsna_panel = props.onOpenRsnaPanel
   let on_select_city_from_country = props.onSelectCityFromCountry
   let on_select_country_from_city = props.onSelectCountryFromCity
@@ -226,9 +228,12 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
             cascadeIndex={arg0_panel.cascadeIndex}
             currentYear={current_year}
             focusPulse={arg0_panel.focusPulse}
+            initialBucket={arg0_panel.initialBucket}
+            initialIndicator={arg0_panel.initialIndicator}
             onClose={() => on_close_panel(arg0_panel.id)}
             onFocus={() => on_focus_panel(arg0_panel.id)}
             onMapIndicator={on_map_rsna_indicator}
+            onOpenGlobalExplorer={on_open_global_rsna_explorer}
             onSelectTerritoryId={(arg0_tid, arg1_screen, arg2_label, arg3_source_label) => {
               if (on_open_rsna_panel)
                 on_open_rsna_panel(arg0_tid, arg1_screen, arg2_label, arg3_source_label)

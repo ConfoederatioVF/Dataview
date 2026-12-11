@@ -177,10 +177,9 @@ function isYearInEnvelope (arg0_reg: any, arg1_year: number, arg2_pad: number = 
  * @param {'brm' | 'wid' | 'gc'} arg1_corpus
  * @param {string} arg2_gran
  * @param {number} arg3_query_year
- * @param {number} arg4_window
- * @param {Record<string, any>} arg5_slice_vals
- * @param {Record<string, any>} arg6_reg_by_id
- * @param {Set<string>} arg7_ind_mask_ids
+ * @param {Record<string, any>} arg4_slice_vals
+ * @param {Record<string, any>} arg5_reg_by_id
+ * @param {Set<string>} arg6_ind_mask_ids
  *
  * @returns {any[]}
  */
@@ -189,22 +188,20 @@ function selectCorpusFeatures (
   arg1_corpus: 'brm' | 'wid' | 'gc',
   arg2_gran: string,
   arg3_query_year: number,
-  arg4_window: number,
-  arg5_slice_vals: Record<string, any>,
-  arg6_reg_by_id: Record<string, any>,
-  arg7_ind_mask_ids: Set<string>
+  arg4_slice_vals: Record<string, any>,
+  arg5_reg_by_id: Record<string, any>,
+  arg6_ind_mask_ids: Set<string>
 ): any[] {
   let corpus = arg1_corpus
   let gran = arg2_gran
   let query_year = arg3_query_year
-  let slice_vals = arg5_slice_vals
-  let window_pad = Math.max(5, arg4_window)
+  let slice_vals = arg4_slice_vals
   let scored: Array<{ data_id: string; feat: any; fid: string; is_sub_layer: boolean; reg: any; score: number }> = []
 
   for (let i = 0; i < arg0_all_feats.length; i++) {
     let f = arg0_all_feats[i]
     let fid = String(f.id || f.properties?.id || '')
-    let reg = arg6_reg_by_id[fid]
+    let reg = arg5_reg_by_id[fid]
     let feat_corpus = String(f.properties?.corpus || reg?.corpus || '')
     if (feat_corpus !== corpus)
       continue
@@ -216,7 +213,7 @@ function selectCorpusFeatures (
       ? Boolean(reg?.is_polity_envelope ?? f.properties?.is_polity_envelope)
       : feat_gran === 'country'
     let active_rec = slice_vals[data_id] || slice_vals[fid]
-    let in_indicator = arg7_ind_mask_ids.has(data_id) || arg7_ind_mask_ids.has(fid)
+    let in_indicator = arg6_ind_mask_ids.has(data_id) || arg6_ind_mask_ids.has(fid)
     let is_hist = Boolean(f.properties?.is_historical || reg?.is_historical)
     let has_env = Array.isArray(reg?.effective_envelope) && reg.effective_envelope.length > 0
     let own_domain = reg?.own_year_domain || reg?.data_year_domain
@@ -234,8 +231,8 @@ function selectCorpusFeatures (
           : Boolean(
               Array.isArray(own_domain) &&
               Number.isFinite(query_year) &&
-              query_year >= Number(own_domain[0]) - Math.max(15, window_pad) &&
-              query_year <= Number(own_domain[1]) + Math.max(15, window_pad)
+              query_year >= Number(own_domain[0]) &&
+              query_year <= Number(own_domain[1])
             )
         if (!active_rec && !in_gc_span)
           continue
@@ -256,8 +253,8 @@ function selectCorpusFeatures (
         let in_own = Boolean(
           Array.isArray(own_domain) &&
           Number.isFinite(query_year) &&
-          query_year >= Number(own_domain[0]) - window_pad &&
-          query_year <= Number(own_domain[1]) + window_pad
+          query_year >= Number(own_domain[0]) &&
+          query_year <= Number(own_domain[1])
         )
         if (!in_own)
           continue
@@ -431,24 +428,23 @@ export function getRsnaGeometriesGzip (
 
   let all_feats: any[] = fc.features || []
   let query_year = Number.isFinite(options.year) ? Number(options.year) : NaN
-  let win_yrs = Number.isFinite(options.window) ? Number(options.window) : 5
   let slice = (options.bucket && options.indicator && Number.isFinite(query_year))
-    ? getRsnaIndicatorSlice(options.bucket, options.indicator, query_year, mode, win_yrs)
+    ? getRsnaIndicatorSlice(options.bucket, options.indicator, query_year, mode)
     : null
   let slice_vals = slice?.values || {}
   let out_features: any[] = []
 
   if (mode === 'harmonised' || mode === 'br_mitchell') {
-    out_features = selectCorpusFeatures(all_feats, 'brm', gran, query_year, win_yrs, slice_vals, reg_data.by_id, ind_mask_ids)
+    out_features = selectCorpusFeatures(all_feats, 'brm', gran, query_year, slice_vals, reg_data.by_id, ind_mask_ids)
   } else if (mode === 'wid') {
-    out_features = selectCorpusFeatures(all_feats, 'wid', gran, query_year, win_yrs, slice_vals, reg_data.by_id, ind_mask_ids)
+    out_features = selectCorpusFeatures(all_feats, 'wid', gran, query_year, slice_vals, reg_data.by_id, ind_mask_ids)
   } else if (mode === 'global_collaboratory') {
-    out_features = selectCorpusFeatures(all_feats, 'gc', gran, query_year, win_yrs, slice_vals, reg_data.by_id, ind_mask_ids)
+    out_features = selectCorpusFeatures(all_feats, 'gc', gran, query_year, slice_vals, reg_data.by_id, ind_mask_ids)
   } else {
     //All mode: display all active time envelopes across BR Mitchell, WID, and Global Collaboratory simultaneously
-    let wid_feats = selectCorpusFeatures(all_feats, 'wid', gran, query_year, win_yrs, slice_vals, reg_data.by_id, ind_mask_ids)
-    let brm_feats = selectCorpusFeatures(all_feats, 'brm', gran, query_year, win_yrs, slice_vals, reg_data.by_id, ind_mask_ids)
-    let gc_feats = selectCorpusFeatures(all_feats, 'gc', gran, query_year, win_yrs, slice_vals, reg_data.by_id, ind_mask_ids)
+    let wid_feats = selectCorpusFeatures(all_feats, 'wid', gran, query_year, slice_vals, reg_data.by_id, ind_mask_ids)
+    let brm_feats = selectCorpusFeatures(all_feats, 'brm', gran, query_year, slice_vals, reg_data.by_id, ind_mask_ids)
+    let gc_feats = selectCorpusFeatures(all_feats, 'gc', gran, query_year, slice_vals, reg_data.by_id, ind_mask_ids)
     out_features = [...wid_feats, ...brm_feats, ...gc_feats]
   }
 
@@ -551,41 +547,129 @@ function loadWidRegionBucketSlice (arg0_bucket: string): any | null {
 }
 
 
+export interface EvaluatedSeriesPoint {
+  interp_from?: number
+  interp_to?: number
+  is_carried_forward: boolean
+  is_interpolated: boolean
+  raw_unit: string
+  raw_value: number
+  source: string
+  value: number
+  year_matched: number
+}
+
 /**
- * Finds the nearest finite observation within `±arg2_window` years from a time series array `[year, value, ...]`.
+ * Evaluates a chronological series at `arg1_year` using linear interpolation between keyframes
+ * and forward hold from the last keyframe, strictly returning `null` before the series' first observation.
  *
  * @param {any[]|undefined} arg0_arr
  * @param {number} arg1_year
- * @param {number} arg2_window
  *
- * @returns {any|null}
+ * @returns {EvaluatedSeriesPoint|null}
  */
-function findNearestSeriesPoint (arg0_arr: any[] | undefined, arg1_year: number, arg2_window: number): any | null {
+function evaluateSeriesAtYear (arg0_arr: any[] | undefined, arg1_year: number): EvaluatedSeriesPoint | null {
   //Convert from parameters
   let arr = arg0_arr
   let target_year = arg1_year
-  let window_yrs = arg2_window
-
-  //Declare local instance variables
-  let best_dist = window_yrs + 1
-  let best_pt: any = null
 
   //Guard clauses
   if (!arr || arr.length === 0 || !Number.isFinite(target_year))
     return null
 
+  //Declare local instance variables
+  let pts: Array<{ raw_unit: string; raw_value: number; source: string; value: number; year: number }> = []
+
   //Function body
   for (let i = 0; i < arr.length; i++) {
     let pt = arr[i]
-    let d = Math.abs(Number(pt[0]) - target_year)
-    if (d < best_dist && Number.isFinite(pt[1])) {
-      best_dist = d
-      best_pt = pt
+    let y = Number(pt?.[0])
+    let v = Number(pt?.[1])
+    if (!Number.isFinite(y) || !Number.isFinite(v))
+      continue
+    let is_harm = pt.length >= 5 && typeof pt[2] === 'string'
+    let src = is_harm ? String(pt[2]) : ''
+    let raw_val = Number(is_harm ? (pt[3] ?? v) : (pt[2] ?? v))
+    let raw_unit = String(is_harm ? (pt[4] ?? '') : (pt[3] ?? ''))
+    pts.push({
+      raw_unit: raw_unit,
+      raw_value: Number.isFinite(raw_val) ? raw_val : v,
+      source: src,
+      value: v,
+      year: y,
+    })
+  }
+
+  if (pts.length === 0)
+    return null
+
+  let is_sorted = true
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i].year < pts[i - 1].year) {
+      is_sorted = false
+      break
+    }
+  }
+  if (!is_sorted)
+    pts.sort((arg0_a, arg1_b) => arg0_a.year - arg1_b.year)
+
+  if (target_year < pts[0].year)
+    return null
+
+  let prev = pts[0]
+  let next: typeof prev | null = null
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i].year === target_year) {
+      //Return statement
+      return {
+        is_carried_forward: false,
+        is_interpolated: false,
+        raw_unit: pts[i].raw_unit,
+        raw_value: pts[i].raw_value,
+        source: pts[i].source,
+        value: pts[i].value,
+        year_matched: pts[i].year,
+      }
+    }
+    if (pts[i].year < target_year) {
+      prev = pts[i]
+    } else {
+      next = pts[i]
+      break
+    }
+  }
+
+  if (next) {
+    let alpha = (target_year - prev.year) / (next.year - prev.year)
+    let interp_val = prev.value + (next.value - prev.value)*alpha
+    let interp_raw = (Number.isFinite(prev.raw_value) && Number.isFinite(next.raw_value) && prev.raw_unit === next.raw_unit)
+      ? prev.raw_value + (next.raw_value - prev.raw_value)*alpha
+      : prev.raw_value
+
+    //Return statement
+    return {
+      interp_from: prev.year,
+      interp_to: next.year,
+      is_carried_forward: false,
+      is_interpolated: true,
+      raw_unit: prev.raw_unit,
+      raw_value: interp_raw,
+      source: prev.source,
+      value: interp_val,
+      year_matched: target_year,
     }
   }
 
   //Return statement
-  return best_pt
+  return {
+    is_carried_forward: true,
+    is_interpolated: false,
+    raw_unit: prev.raw_unit,
+    raw_value: prev.raw_value,
+    source: prev.source,
+    value: prev.value,
+    year_matched: prev.year,
+  }
 }
 
 
@@ -637,15 +721,14 @@ function isExtensiveWidIndicator (arg0_bucket: string, arg1_indicator: string): 
 
 
 /**
- * Populates missing active WID territories with the most specific available WID regional fallback observation within the query window.
+ * Populates missing active WID territories with the most specific available WID regional fallback observation.
  *
  * @param {string} arg0_bucket
  * @param {string} arg1_indicator
  * @param {number} arg2_year
- * @param {number} arg3_window
- * @param {string} arg4_unit
- * @param {Record<string, any>} arg5_values
- * @param {Set<string>} arg6_mask_sources_used
+ * @param {string} arg3_unit
+ * @param {Record<string, any>} arg4_values
+ * @param {Set<string>} arg5_mask_sources_used
  *
  * @returns {number}
  */
@@ -653,19 +736,17 @@ function applyWidRegionalFallbacks (
   arg0_bucket: string,
   arg1_indicator: string,
   arg2_year: number,
-  arg3_window: number,
-  arg4_unit: string,
-  arg5_values: Record<string, any>,
-  arg6_mask_sources_used: Set<string>
+  arg3_unit: string,
+  arg4_values: Record<string, any>,
+  arg5_mask_sources_used: Set<string>
 ): number {
   //Convert from parameters
   let bucket = arg0_bucket
   let indicator = arg1_indicator
   let query_year = arg2_year
-  let win_yrs = arg3_window
-  let unit = arg4_unit
-  let values = arg5_values
-  let mask_sources_used = arg6_mask_sources_used
+  let unit = arg3_unit
+  let values = arg4_values
+  let mask_sources_used = arg5_mask_sources_used
 
   //Declare local instance variables
   let fallback_count = 0
@@ -707,14 +788,13 @@ function applyWidRegionalFallbacks (
     if (region_rate_cache.has(cache_key))
       return region_rate_cache.get(cache_key) || null
 
-    let pop_win = Math.max(5, win_yrs)
-    let pop_r_pt = findNearestSeriesPoint(manifest.region_population_by_year?.[arg0_rc], arg1_matched_yr, pop_win)
-    if (!pop_r_pt || !(Number(pop_r_pt[1]) > 0)) {
+    let pop_r_pt = evaluateSeriesAtYear(manifest.region_population_by_year?.[arg0_rc], arg1_matched_yr)
+    if (!pop_r_pt || !(Number(pop_r_pt.value) > 0)) {
       region_rate_cache.set(cache_key, null)
       return null
     }
 
-    let pop_r = Number(pop_r_pt[1])
+    let pop_r = Number(pop_r_pt.value)
     let base_pc = arg2_reg_val / pop_r
     let base_raw_pc = arg3_reg_raw / pop_r
     let eff_pc = base_pc
@@ -732,11 +812,11 @@ function applyWidRegionalFallbacks (
         let m_rec = values[m_tid]
         if (!m_rec || m_rec.is_fallback || !Number.isFinite(m_rec.value) || m_rec.value < 0)
           continue
-        let m_pop_pt = findNearestSeriesPoint(pop_by_tid[m_tid]?.wid, arg1_matched_yr, pop_win)
-        if (!m_pop_pt || !(Number(m_pop_pt[1]) > 0))
+        let m_pop_pt = evaluateSeriesAtYear(pop_by_tid[m_tid]?.wid, arg1_matched_yr)
+        if (!m_pop_pt || !(Number(m_pop_pt.value) > 0))
           continue
         known_val += Number(m_rec.value)
-        known_pop += Number(m_pop_pt[1])
+        known_pop += Number(m_pop_pt.value)
       }
 
       if (known_val > 0 && (pop_r - known_pop) > pop_r*0.01 && (arg2_reg_val - known_val) > 0) {
@@ -778,14 +858,14 @@ function applyWidRegionalFallbacks (
 
     for (let x = 0; x < chain.length; x++) {
       let rc = chain[x]
-      let pt = findNearestSeriesPoint(reg_ind_data[rc], query_year, win_yrs)
+      let pt = evaluateSeriesAtYear(reg_ind_data[rc], query_year)
       if (!pt)
         continue
 
-      let matched_yr = Number(pt[0])
-      let reg_val = Number(pt[1])
-      let reg_raw = Number(pt[2] ?? reg_val)
-      let reg_unit = String(pt[3] ?? unit)
+      let matched_yr = Number(pt.year_matched)
+      let reg_val = Number(pt.value)
+      let reg_raw = Number(pt.raw_value ?? reg_val)
+      let reg_unit = String(pt.raw_unit || unit)
       let reg_name = manifest.regions?.[rc]?.name || rc
 
       if (!is_extensive) {
@@ -793,7 +873,11 @@ function applyWidRegionalFallbacks (
           fallback_method: 'direct',
           fallback_region_code: rc,
           fallback_region_name: reg_name,
+          interp_from: pt.interp_from,
+          interp_to: pt.interp_to,
+          is_carried_forward: pt.is_carried_forward,
           is_fallback: true,
+          is_interpolated: pt.is_interpolated,
           raw_unit: reg_unit,
           raw_value: reg_raw,
           source: 'wid',
@@ -805,21 +889,24 @@ function applyWidRegionalFallbacks (
         break
       }
 
-      let pop_win = Math.max(5, win_yrs)
-      let pop_c_pt = findNearestSeriesPoint(pop_by_tid[data_id]?.wid, matched_yr, pop_win)
-      if (!pop_c_pt || !(Number(pop_c_pt[1]) > 0))
+      let pop_c_pt = evaluateSeriesAtYear(pop_by_tid[data_id]?.wid, matched_yr)
+      if (!pop_c_pt || !(Number(pop_c_pt.value) > 0))
         break
 
       let rate = resolveRegionRate(rc, matched_yr, reg_val, reg_raw)
       if (!rate)
         continue
 
-      let eff_pop = Math.min(Number(pop_c_pt[1]), rate.pop_r)
+      let eff_pop = Math.min(Number(pop_c_pt.value), rate.pop_r)
       values[data_id] = {
         fallback_method: 'pop_share',
         fallback_region_code: rc,
         fallback_region_name: reg_name,
+        interp_from: pt.interp_from,
+        interp_to: pt.interp_to,
+        is_carried_forward: pt.is_carried_forward,
         is_fallback: true,
+        is_interpolated: pt.is_interpolated,
         raw_unit: reg_unit,
         raw_value: rate.eff_raw_pc*eff_pop,
         source: 'wid',
@@ -838,14 +925,14 @@ function applyWidRegionalFallbacks (
 
 
 /**
- * Computes a year-sliced choropleth map for a given bucket, indicator, year, source, and temporal tolerance window,
+ * Computes a year-sliced choropleth map for a given bucket, indicator, year, and source using linear keyframe interpolation,
  * attributing every observation to the exact source areal mask ID that produced it.
  *
  * @param {string} arg0_bucket
  * @param {string} arg1_indicator
  * @param {number} arg2_year
  * @param {string} [arg3_source='harmonised']
- * @param {number} [arg4_window=5]
+ * @param {number} [_arg4_window=5]
  *
  * @returns {object}
  */
@@ -854,7 +941,7 @@ export function getRsnaIndicatorSlice (
   arg1_indicator: string,
   arg2_year: number,
   arg3_source: string = 'harmonised',
-  arg4_window: number = 5
+  _arg4_window: number = 5
 ): any {
   let cat = getRsnaCatalog()
   let resolved_bucket = (arg0_bucket === 'J1' && !cat?.bucket_meta?.J1 && cat?.bucket_meta?.J_NATIONAL_ACCOUNTS)
@@ -911,7 +998,11 @@ export function getRsnaIndicatorSlice (
     fallback_method?: 'direct' | 'pop_share'
     fallback_region_code?: string
     fallback_region_name?: string
+    interp_from?: number
+    interp_to?: number
+    is_carried_forward?: boolean
     is_fallback?: boolean
+    is_interpolated?: boolean
     raw_unit: string
     raw_value: number
     source: string
@@ -962,26 +1053,16 @@ export function getRsnaIndicatorSlice (
     if (!arr || arr.length === 0)
       continue
 
-    let best_pt: any = null
-    let best_dist = arg4_window + 1
-    for (let k = 0; k < arr.length; k++) {
-      let d = Math.abs(arr[k][0] - arg2_year)
-      if (d < best_dist && Number.isFinite(arr[k][1])) {
-        best_dist = d
-        best_pt = arr[k]
-      }
-    }
-
-    if (!best_pt)
+    let eval_pt = evaluateSeriesAtYear(arr, arg2_year)
+    if (!eval_pt)
       continue
 
+    let best_dist = eval_pt.is_interpolated ? 0 : Math.abs(arg2_year - eval_pt.year_matched)
     let mask_id = tid
     if (best_dist_by_mask[mask_id] !== undefined && best_dist_by_mask[mask_id] <= best_dist)
       continue
     best_dist_by_mask[mask_id] = best_dist
 
-    let is_harmonised_tuple = best_pt.length >= 5 && typeof best_pt[2] === 'string'
-    let val = Number(best_pt[1])
     let native_corpus_source = tid.startsWith('brm_')
       ? 'br_mitchell'
       : tid.startsWith('wid_')
@@ -991,18 +1072,20 @@ export function getRsnaIndicatorSlice (
           : 'harmonised'
     let src_code = arg3_source === 'harmonised'
       ? 'harmonised'
-      : is_harmonised_tuple
-        ? best_pt[2]
+      : eval_pt.source
+        ? eval_pt.source
         : (arg3_source === 'all' ? native_corpus_source : arg3_source)
-    let raw_val = Number(is_harmonised_tuple ? (best_pt[3] ?? val) : (best_pt[2] ?? val))
-    let raw_unit = String(is_harmonised_tuple ? (best_pt[4] ?? unit) : (best_pt[3] ?? unit))
 
     values[mask_id] = {
-      raw_unit: raw_unit,
-      raw_value: raw_val,
+      interp_from: eval_pt.interp_from,
+      interp_to: eval_pt.interp_to,
+      is_carried_forward: eval_pt.is_carried_forward,
+      is_interpolated: eval_pt.is_interpolated,
+      raw_unit: eval_pt.raw_unit || unit,
+      raw_value: eval_pt.raw_value,
       source: src_code,
-      value: val,
-      year_matched: Number(best_pt[0]),
+      value: eval_pt.value,
+      year_matched: eval_pt.year_matched,
     }
     mask_sources_used.add(src_code)
   }
@@ -1012,7 +1095,6 @@ export function getRsnaIndicatorSlice (
       resolved_bucket,
       resolved_ind_id,
       arg2_year,
-      arg4_window,
       unit,
       values,
       mask_sources_used
@@ -1257,4 +1339,59 @@ export function getRsnaMasksForState (arg0_state_id: number | string, arg1_year?
     primary_mask: primary_mask,
     state_id: state_id_num,
   }
+}
+
+
+/**
+ * Returns the alphabetically sorted directory of all non-clip data-backed rSNA territories
+ * for tabular navigation between the Global Accounts Explorer and National Accounts Explorers.
+ *
+ * @returns {{ territories: any[] }}
+ */
+export function getRsnaTerritoriesList (): { territories: any[] } {
+  //Declare local instance variables
+  let reg_data = loadTerritoryRegistry()
+  let rows: any[] = []
+  let seen = new Set<string>()
+  let territories: any[] = reg_data.raw?.territories || []
+
+  //Function body
+  for (let i = 0; i < territories.length; i++) {
+    let tr = territories[i]
+    let tid = String(tr?.id || '')
+    if (!tid || tid.includes('__clip_') || !tr.has_data)
+      continue
+    let data_id = String(tr.data_territory_id || tid)
+    if (seen.has(tid))
+      continue
+    seen.add(tid)
+
+    let corpus = String(tr.corpus || '')
+    let short_src = corpus === 'brm'
+      ? 'BRM'
+      : (corpus === 'wid' ? 'WID' : (corpus === 'gc' ? 'GC' : ''))
+
+    rows.push({
+      bucket_count: Number(tr.bucket_count || 0),
+      corpus: corpus,
+      data_territory_id: data_id,
+      data_year_domain: tr.data_year_domain || null,
+      effective_envelope: tr.effective_envelope || null,
+      granularity: tr.granularity || 'country',
+      has_brm_data: Boolean(tr.has_brm_data),
+      id: tid,
+      is_historical: Boolean(tr.is_historical),
+      is_polity_envelope: Boolean(tr.is_polity_envelope),
+      iso2: tr.iso2 || null,
+      linked_state_ids: Array.isArray(tr.linked_state_ids) ? tr.linked_state_ids : [],
+      mask_source_label: tr.mask_source_label || '',
+      name: tr.name || tid,
+      short_source_label: short_src,
+    })
+  }
+
+  rows.sort((arg0_a, arg1_b) => String(arg0_a.name).localeCompare(String(arg1_b.name)))
+
+  //Return statement
+  return { territories: rows }
 }

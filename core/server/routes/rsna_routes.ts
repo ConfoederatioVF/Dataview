@@ -4,6 +4,7 @@ import {
   getRsnaGeometriesGzip,
   getRsnaIndicatorSlice,
   getRsnaMasksForState,
+  getRsnaTerritoriesList,
   getRsnaTerritoryBundle,
 } from '../RsnaService.ts'
 
@@ -107,6 +108,14 @@ export function handleRsnaRoute (arg0_ctx: RsnaRouteContext): void {
     res.statusCode = 200
     res.setHeader('Content-Type', 'application/json')
     res.end(JSON.stringify(slice))
+    return
+  }
+
+  if (pathname === '/api/rsna/territories') {
+    let list = getRsnaTerritoriesList()
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify(list))
     return
   }
 

@@ -41,7 +41,11 @@ export interface RsnaSliceData {
     fallback_method?: 'direct' | 'pop_share'
     fallback_region_code?: string
     fallback_region_name?: string
+    interp_from?: number
+    interp_to?: number
+    is_carried_forward?: boolean
     is_fallback?: boolean
+    is_interpolated?: boolean
     mask_id?: string
     raw_unit: string
     raw_value: number
@@ -61,7 +65,11 @@ export interface HoveredRsnaInfo {
   fallbackRegionName?: string
   id: string
   indicatorName: string
+  interpFrom?: number
+  interpTo?: number
+  isCarriedForward?: boolean
   isFallback?: boolean
+  isInterpolated?: boolean
   iso2?: string | null
   maskSourceLabel?: string
   name: string
@@ -72,7 +80,27 @@ export interface HoveredRsnaInfo {
   yearMatched?: number
 }
 
+export interface RsnaCatalogBrowserTarget {
+  bucket?: string
+  indicator?: string
+  nonce: number
+  tab?: 'catalog' | 'territories'
+  territoryId?: string
+}
+
+export interface EvaluatedRsnaClientSeriesPoint {
+  domainEnd: number
+  domainStart: number
+  interpFrom?: number
+  interpTo?: number
+  isCarriedForward: boolean
+  isInterpolated: boolean
+  value: number
+  yearMatched: number
+}
+
 export interface UseRsnaLayerOptions {
+  catalogRequested?: boolean
   config: RsnaConfig
   enabled: boolean
   timelineYear: number
@@ -98,6 +126,104 @@ export function extractRsnaPointRawValue (arg0_pt: any[]): number {
     return NaN
   let is_harmonised = pt.length >= 5 && typeof pt[2] === 'string'
   return Number(is_harmonised ? (pt[3] ?? pt[1]) : (pt[2] ?? pt[1]))
+}
+
+
+/**
+ * Evaluates a chronological series array at `arg1_year` using linear interpolation between bounding keyframes
+ * and forward hold from the last keyframe, strictly returning `null` before the series' first observation.
+ *
+ * @param {any[]|undefined} arg0_pts
+ * @param {number} arg1_year
+ * @param {boolean} [arg2_show_raw=false]
+ *
+ * @returns {EvaluatedRsnaClientSeriesPoint | null}
+ */
+export function evaluateRsnaSeriesAtYear (
+  arg0_pts: any[] | undefined,
+  arg1_year: number,
+  arg2_show_raw: boolean = false
+): EvaluatedRsnaClientSeriesPoint | null {
+  let arr = arg0_pts
+  let target_year = arg1_year
+  let show_raw = Boolean(arg2_show_raw)
+  if (!arr || arr.length === 0 || !Number.isFinite(target_year))
+    return null
+
+  let pts: Array<{ raw_unit: string; value: number; year: number }> = []
+  for (let i = 0; i < arr.length; i++) {
+    let pt = arr[i]
+    let y = Number(pt?.[0])
+    let v = show_raw ? extractRsnaPointRawValue(pt) : Number(pt?.[1])
+    if (!Number.isFinite(y) || !Number.isFinite(v))
+      continue
+    let is_harm = pt.length >= 5 && typeof pt[2] === 'string'
+    let raw_unit = String(is_harm ? (pt[4] ?? '') : (pt[3] ?? ''))
+    pts.push({ raw_unit: raw_unit, value: v, year: y })
+  }
+  if (pts.length === 0)
+    return null
+
+  let is_sorted = true
+  for (let i = 1; i < pts.length; i++) {
+    if (pts[i].year < pts[i - 1].year) {
+      is_sorted = false
+      break
+    }
+  }
+  if (!is_sorted)
+    pts.sort((arg0_a, arg1_b) => arg0_a.year - arg1_b.year)
+
+  let domain_start = pts[0].year
+  let domain_end = pts[pts.length - 1].year
+  if (target_year < domain_start)
+    return null
+
+  let prev = pts[0]
+  let next: typeof prev | null = null
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i].year === target_year) {
+      return {
+        domainEnd: domain_end,
+        domainStart: domain_start,
+        isCarriedForward: false,
+        isInterpolated: false,
+        value: pts[i].value,
+        yearMatched: pts[i].year,
+      }
+    }
+    if (pts[i].year < target_year) {
+      prev = pts[i]
+    } else {
+      next = pts[i]
+      break
+    }
+  }
+
+  if (next) {
+    let alpha = (target_year - prev.year) / (next.year - prev.year)
+    let interp_val = prev.value + (next.value - prev.value)*alpha
+    return {
+      domainEnd: domain_end,
+      domainStart: domain_start,
+      interpFrom: prev.year,
+      interpTo: next.year,
+      isCarriedForward: false,
+      isInterpolated: true,
+      value: interp_val,
+      yearMatched: target_year,
+    }
+  }
+
+  //Return statement
+  return {
+    domainEnd: domain_end,
+    domainStart: domain_start,
+    isCarriedForward: true,
+    isInterpolated: false,
+    value: prev.value,
+    yearMatched: prev.year,
+  }
 }
 
 
@@ -150,7 +276,11 @@ export function computeHoveredRsnaInfo (
     fallbackRegionName: rec?.fallback_region_name,
     id: fid,
     indicatorName: arg1_slice?.indicator_name || arg2_config.indicator,
+    interpFrom: rec?.interp_from,
+    interpTo: rec?.interp_to,
+    isCarriedForward: Boolean(rec?.is_carried_forward),
     isFallback: Boolean(rec?.is_fallback),
+    isInterpolated: Boolean(rec?.is_interpolated),
     iso2: arg0_feature.properties?.iso2 || null,
     maskSourceLabel: arg0_feature.properties?.mask_source_label || undefined,
     name: arg0_feature.properties?.name || fid,
@@ -244,7 +374,7 @@ export function useRsnaInteraction (arg0_options: {
   deckRef: React.RefObject<any>
   isRsnaActive: boolean
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
-  onOpenRsnaPanel?: (arg0_id: string, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null, arg3_label?: string, arg4_source_label?: string) => void
+  onOpenRsnaPanel?: (arg0_id: string, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null, arg3_label?: string, arg4_source_label?: string, arg5_focus?: { bucket?: string; indicator?: string }) => void
   projViewStates: Record<string, any>
   projection: ProjectionType
   rsnaConfig?: RsnaConfig
@@ -262,6 +392,7 @@ export function useRsnaInteraction (arg0_options: {
   let set_cursor_pos = arg0_options.setCursorPos
 
   //Declare local instance variables
+  let [catalog_browser_target, set_catalog_browser_target] = useState<RsnaCatalogBrowserTarget | null>(null)
   let [hovered_rsna_feature, set_hovered_rsna_feature] = useState<any | null>(null)
   let [is_catalog_browser_open, set_is_catalog_browser_open] = useState<boolean>(false)
   let [selected_rsna_anchor_coord, set_selected_rsna_anchor_coord] = useState<[number, number] | null>(null)
@@ -281,6 +412,7 @@ export function useRsnaInteraction (arg0_options: {
     ? (hovered_rsna_feature.id || hovered_rsna_feature.properties?.id || null)
     : null
   let rsna_result = useRsnaLayer({
+    catalogRequested: is_catalog_browser_open,
     config: effective_rsna_cfg,
     enabled: is_rsna_active,
     timelineYear: arg0_options.timelineYear || 1950,
@@ -355,15 +487,28 @@ export function useRsnaInteraction (arg0_options: {
     }
   }, [on_change_rsna_config])
 
-  let handle_select_rsna_id = useCallback((arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => {
+  let handle_select_rsna_id = useCallback((arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string, arg4_focus?: { bucket?: string; indicator?: string }) => {
     if (on_open_rsna_panel)
-      on_open_rsna_panel(arg0_id, null, arg1_screen || null, arg2_label, arg3_source_label)
+      on_open_rsna_panel(arg0_id, null, arg1_screen || null, arg2_label, arg3_source_label, arg4_focus)
     if (on_change_rsna_config)
       on_change_rsna_config((arg0_prev) => ({ ...arg0_prev, selectedTerritoryId: arg0_id }))
   }, [on_change_rsna_config, on_open_rsna_panel])
 
   let clear_hovered_rsna = useCallback(() => {
     set_hovered_rsna_feature(null)
+  }, [])
+
+  let open_catalog_browser = useCallback((arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => {
+    if (arg0_opts) {
+      set_catalog_browser_target({
+        bucket: arg0_opts.bucket,
+        indicator: arg0_opts.indicator,
+        nonce: Date.now(),
+        tab: arg0_opts.tab,
+        territoryId: arg0_opts.territoryId,
+      })
+    }
+    set_is_catalog_browser_open(true)
   }, [])
 
   let toggle_catalog_browser = useCallback(() => {
@@ -377,6 +522,7 @@ export function useRsnaInteraction (arg0_options: {
 
   //Return statement
   return {
+    catalogBrowserTarget: catalog_browser_target,
     clearHoveredRsna: clear_hovered_rsna,
     effectiveRsnaConfig: effective_rsna_cfg,
     handleChangeRsnaSource: handle_change_rsna_source,
@@ -389,6 +535,7 @@ export function useRsnaInteraction (arg0_options: {
     hoveredRsnaInfo: hovered_rsna_info,
     hoveredRsnaTerritoryId: hovered_rsna_territory_id,
     isCatalogBrowserOpen: is_catalog_browser_open,
+    openCatalogBrowser: open_catalog_browser,
     rsnaResult: rsna_result,
     selectedRsnaAnchor: selected_rsna_anchor,
     setCatalogBrowserOpen: set_is_catalog_browser_open,
@@ -406,6 +553,7 @@ export function useRsnaInteraction (arg0_options: {
  */
 export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerResult {
   let options = arg0_options
+  let catalog_requested = Boolean(options.catalogRequested)
   let config = options.config
   let enabled = options.enabled
   let timeline_year = options.timelineYear
@@ -416,7 +564,7 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
   let [is_loading, set_is_loading] = useState<boolean>(false)
 
   useEffect(() => {
-    if (!enabled || catalog?.ready)
+    if ((!enabled && !catalog_requested) || catalog?.ready)
       return
     let active = true
     fetch('/api/rsna/catalog')
@@ -427,7 +575,7 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
       })
       .catch((arg0_err) => console.warn('[rSNA] Failed to fetch catalog:', arg0_err))
     return () => { active = false }
-  }, [enabled, catalog?.ready])
+  }, [enabled, catalog_requested, catalog?.ready])
 
   let rounded_year = Math.round(timeline_year || 1950)
 
@@ -436,7 +584,7 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
       return
     let controller = new AbortController()
     let active = true
-    let geom_url = `/api/rsna/geometries?lod=1&granularity=${encodeURIComponent(config.granularity || 'active')}&year=${rounded_year}&section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&source=${encodeURIComponent(config.source)}&window=${config.windowYears}`
+    let geom_url = `/api/rsna/geometries?lod=1&granularity=${encodeURIComponent(config.granularity || 'active')}&year=${rounded_year}&section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&source=${encodeURIComponent(config.source)}`
     fetch(geom_url, {
       signal: controller.signal,
     })
@@ -453,7 +601,7 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
       active = false
       controller.abort()
     }
-  }, [enabled, config.granularity, config.bucket, config.indicator, config.source, config.windowYears, rounded_year])
+  }, [enabled, config.granularity, config.bucket, config.indicator, config.source, rounded_year])
 
   useEffect(() => {
     if (!enabled)
@@ -461,7 +609,7 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
     let controller = new AbortController()
     let active = true
     set_is_loading(true)
-    let url = `/api/rsna/slice?section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&year=${rounded_year}&source=${encodeURIComponent(config.source)}&window=${config.windowYears}`
+    let url = `/api/rsna/slice?section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&year=${rounded_year}&source=${encodeURIComponent(config.source)}`
     fetch(url, { signal: controller.signal })
       .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
       .then((arg0_data) => {
@@ -481,10 +629,10 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
       active = false
       controller.abort()
     }
-  }, [enabled, config.bucket, config.indicator, config.source, config.windowYears, rounded_year])
+  }, [enabled, config.bucket, config.indicator, config.source, rounded_year])
 
   return {
-    catalog: enabled ? catalog : null,
+    catalog: (enabled || catalog_requested) ? catalog : null,
     geometries: enabled ? geometries : null,
     isLoading: enabled && is_loading,
     slice: enabled ? slice : null,

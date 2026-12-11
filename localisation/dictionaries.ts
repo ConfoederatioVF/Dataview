@@ -694,6 +694,7 @@ export interface LocalisationConfig {
   rsna?: {
     activeMasks?: string
     allGranularities: string
+    allPolities?: string
     allSections?: string
     allShort?: string
     allSources?: string
@@ -705,25 +706,33 @@ export interface LocalisationConfig {
     bucketGroupGc: string
     bucketGroupHarmonised: string
     bucketGroupWid: string
+    carriedFromYear?: string
     cities: string
     clickToExplore?: string
+    compareGlobally?: string
     compareTerritories: string
     countries: string
+    domainLabel?: string
     envelopeLabel?: string
     exportCsv: string
     exportJson: string
     globalCollaboratory: string
+    globalExplorer?: string
     granularity: string
     harmonised: string
     historicalPolity?: string
     indicator: string
+    indicatorRanking?: string
     indicatorsLabel?: string
+    interpolatedRange?: string
     maskSource?: string
+    nationalAccountsTab?: string
     nationalJurisdiction?: string
     nextPage?: string
     noSeriesData: string
     noTablesFound?: string
     noValueAtYear?: string
+    openExplorer?: string
     pageOf?: string
     prevPage?: string
     rawSource: string
@@ -731,6 +740,7 @@ export interface LocalisationConfig {
     regionalFallbackPopWeighted?: string
     relatedPolities?: string
     rowLabel?: string
+    scopeLabel?: string
     searchCatalogPlaceholder?: string
     searchIndicator: string
     searchTablesPlaceholder?: string
@@ -741,9 +751,12 @@ export interface LocalisationConfig {
     source: string
     subadmin: string
     table: string
+    tablesIndicatorsTab?: string
     tablesLabel?: string
     temporalWindow: string
     title: string
+    valueLabel?: string
+    viewTerritoriesTable?: string
     wid: string
   }
   subadmin?: {

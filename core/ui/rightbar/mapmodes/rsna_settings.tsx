@@ -1,8 +1,7 @@
 import React, { useMemo } from 'react'
 import { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { Icon } from '@ui/components/icon'
-import { Slider } from '@ui/components/slider'
-import { formatLocalisedString, useLocalisation } from '@localisation'
+import { useLocalisation } from '@localisation'
 
 export interface RsnaSettingsProps {
   catalog: any | null
@@ -151,21 +150,6 @@ export let RsnaSettings: React.FC<RsnaSettingsProps> = function (arg0_props) {
             </button>
           ))}
         </div>
-      </div>
-
-      {/* Temporal Match Window */}
-      <div className="space-y-1">
-        <div className="flex justify-between text-muted-foreground text-[10px]">
-          <span>{formatLocalisedString(t.rsna?.temporalWindow || 'Match Window (±£1£ yrs)', config.windowYears)}</span>
-          <span className="font-mono text-foreground">±{config.windowYears} yr</span>
-        </div>
-        <Slider
-          value={[config.windowYears]}
-          min={0}
-          max={10}
-          step={1}
-          onValueChange={([arg0_v]) => on_change((arg0_prev) => ({ ...arg0_prev, windowYears: arg0_v }))}
-        />
       </div>
     </div>
   )

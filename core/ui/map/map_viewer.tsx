@@ -24,7 +24,7 @@ import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
 import { useStadesterWorker } from '@framework/stadester/use_stadester_worker'
 import { useHistoricalBorders } from './use_historical_borders'
 import { useHollingerVector } from './use_hollinger_vector'
-import { useRsnaInteraction } from './use_rsna_layer'
+import { type RsnaConfig, useRsnaInteraction } from './use_rsna_layer'
 import { RsnaCatalogBrowser } from './rsna_catalog_browser'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { materializeBinaryFeature } from '@framework/atlas/dvsb_format.ts'
@@ -403,7 +403,50 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     timelineYear: timeline_year || 1950,
   })
   let effective_rsna_cfg = rsna_ui.effectiveRsnaConfig
+  let handle_map_rsna_indicator_raw = rsna_ui.handleMapRsnaIndicator
+  let on_select_layer = props.onSelectLayer
   let rsna_result = rsna_ui.rsnaResult
+  let pending_rsna_map_indicator_ref = useRef<{
+    bucket: string
+    indicator: string
+    source?: RsnaConfig['source']
+  } | null>(null)
+
+  useEffect(() => {
+    if (!is_rsna_active || !pending_rsna_map_indicator_ref.current)
+      return
+    let timer_id = setTimeout(() => {
+      let pending = pending_rsna_map_indicator_ref.current
+      if (pending) {
+        pending_rsna_map_indicator_ref.current = null
+        handle_map_rsna_indicator_raw(pending.bucket, pending.indicator, pending.source)
+      }
+    }, 0)
+    return () => clearTimeout(timer_id)
+  }, [handle_map_rsna_indicator_raw, is_rsna_active, props.activeLayerId])
+
+  let handle_map_rsna_indicator_with_layer = useCallback((
+    arg0_bucket: string,
+    arg1_indicator: string,
+    arg2_source?: RsnaConfig['source']
+  ) => {
+    if (!is_rsna_active && on_select_layer) {
+      let target_layer_id = 'rsna_explorer'
+      if (arg0_bucket.startsWith('WID_'))
+        target_layer_id = 'rsna_wid'
+      else if (arg0_bucket.startsWith('GC_'))
+        target_layer_id = 'rsna_global_collaboratory'
+
+      pending_rsna_map_indicator_ref.current = {
+        bucket: arg0_bucket,
+        indicator: arg1_indicator,
+        source: arg2_source,
+      }
+      on_select_layer(target_layer_id)
+      return
+    }
+    handle_map_rsna_indicator_raw(arg0_bucket, arg1_indicator, arg2_source)
+  }, [handle_map_rsna_indicator_raw, is_rsna_active, on_select_layer])
 
   let [land_geo_json, set_land_geo_json] = useState<any>(null)
   let [country_features, set_country_features] = useState<CountryFeature[]>([])
@@ -1162,7 +1205,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           onClosePanel={handle_close_floating_panel}
           onEditPolygon={handle_edit_polygon}
           onFocusPanel={floating_panels.focusPanel}
-          onMapRsnaIndicator={rsna_ui.handleMapRsnaIndicator}
+          onMapRsnaIndicator={handle_map_rsna_indicator_with_layer}
           onOpenAnalytics={() => {
             if (!analytics_open && on_toggle_analytics)
               on_toggle_analytics()
@@ -1337,7 +1380,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           onCloseAllPanels={handle_close_all_floating_panels}
           onClosePanel={handle_close_floating_panel}
           onFocusPanel={floating_panels.focusPanel}
-          onMapRsnaIndicator={rsna_ui.handleMapRsnaIndicator}
+          onMapRsnaIndicator={handle_map_rsna_indicator_with_layer}
           onOpenAnalytics={() => {
             if (!analytics_open && on_toggle_analytics)
               on_toggle_analytics()

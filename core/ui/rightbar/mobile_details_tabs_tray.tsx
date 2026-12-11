@@ -329,6 +329,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
             onEditPolygon={on_edit_polygon}
             onJumpToYear={on_jump_to_year}
             onOpenAnalytics={on_open_analytics}
+            onOpenRsnaPanel={on_open_rsna_panel}
             onSelectCity={on_select_city}
             propertyFields={border_prop_fields}
             raster={raster}

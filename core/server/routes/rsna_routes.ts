@@ -3,6 +3,7 @@ import {
   getRsnaCatalog,
   getRsnaGeometriesGzip,
   getRsnaIndicatorSlice,
+  getRsnaMasksForState,
   getRsnaTerritoryBundle,
 } from '../RsnaService.ts'
 
@@ -39,6 +40,23 @@ function readQueryParam (arg0_query: any, arg1_key: string): string {
  */
 export function handleRsnaRoute (arg0_ctx: RsnaRouteContext): void {
   let { pathname, query, res } = arg0_ctx
+
+  if (pathname === '/api/rsna/by-state') {
+    let state_id = readQueryParam(query, 'state_id')
+    if (!state_id) {
+      res.statusCode = 400
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: 'Missing state_id parameter.' }))
+      return
+    }
+    let year_raw = readQueryParam(query, 'year')
+    let year = year_raw ? parseInt(year_raw, 10) : NaN
+    let result = getRsnaMasksForState(state_id, Number.isFinite(year) ? year : undefined)
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify(result))
+    return
+  }
 
   if (pathname === '/api/rsna/catalog') {
     let cat = getRsnaCatalog()

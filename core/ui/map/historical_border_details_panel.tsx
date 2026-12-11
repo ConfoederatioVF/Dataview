@@ -30,6 +30,7 @@ export interface HistoricalBorderDetailsPanelProps {
   onFocus?: () => void
   onJumpToYear?: (arg0_year: number) => void
   onOpenAnalytics?: () => void
+  onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => void
   onSelectCity?: (city: CityPoint) => void
   panelId?: string
   propertyFields?: BorderPropertyFields
@@ -42,6 +43,7 @@ let entity_details_cache = new Map<string, any>()
 let global_is_description_collapsed = false
 let global_is_info_collapsed = false
 let global_is_keyframes_collapsed = false
+let rsna_state_link_cache = new Map<string, any>()
 
 /**
  * Returns whether polity descriptions are collapsed globally across all polities.
@@ -192,6 +194,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let on_focus = props.onFocus
   let on_jump_to_year = props.onJumpToYear
   let on_open_analytics = props.onOpenAnalytics
+  let on_open_rsna_panel = props.onOpenRsnaPanel
   let on_select_city = props.onSelectCity
   let panel_id = props.panelId || 'dataview-historical-border-panel'
   let property_fields = props.propertyFields
@@ -206,6 +209,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let [is_desc_collapsed, set_is_desc_collapsed] = useState<boolean>(isPolityDescriptionCollapsed)
   let [is_info_collapsed, set_is_info_collapsed] = useState<boolean>(isPolityInfoCollapsed)
   let [is_keyframes_collapsed, set_is_keyframes_collapsed] = useState<boolean>(isPolityKeyframesCollapsed)
+  let [linked_rsna_primary, set_linked_rsna_primary] = useState<any | null>(null)
   let keyframes_container_ref = useRef<HTMLDivElement | null>(null)
   let localisation = useLocalisation()
 
@@ -220,6 +224,62 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     (feature?.properties?.adm_level !== undefined && Number(feature.properties.adm_level) >= 1) ||
     /^adm[123]_/.test(String(feature?.id || ''))
   )
+  let raw_state_id = (feature?.properties?.state_id !== undefined && feature?.properties?.state_id !== null)
+    ? Number(feature.properties.state_id)
+    : undefined
+  let rounded_rsna_year = Math.round(current_year || 1950)
+
+  //Resolve linked rSNA territory mask for de facto state polities
+  useEffect(() => {
+    if (
+      raw_state_id === undefined ||
+      !Number.isFinite(raw_state_id) ||
+      is_subadmin_feature ||
+      Boolean(feature?.properties?.dejure) ||
+      Boolean(feature?.properties?.is_drawn)
+    ) {
+      set_linked_rsna_primary(null)
+      return
+    }
+
+    let cache_key = `${raw_state_id}|${rounded_rsna_year}`
+    if (rsna_state_link_cache.has(cache_key)) {
+      set_linked_rsna_primary(rsna_state_link_cache.get(cache_key) || null)
+      return
+    }
+
+    let controller = new AbortController()
+    let is_cancelled = false
+    fetch(`/api/rsna/by-state?state_id=${encodeURIComponent(String(raw_state_id))}&year=${rounded_rsna_year}`, {
+      signal: controller.signal,
+    })
+      .then((arg0_res) => (arg0_res.ok ? arg0_res.json() : null))
+      .then((arg0_data) => {
+        if (is_cancelled)
+          return
+        if (!arg0_data) {
+          set_linked_rsna_primary(null)
+          return
+        }
+        let primary = arg0_data.primary_mask || null
+        if (rsna_state_link_cache.size >= 300) {
+          let oldest = rsna_state_link_cache.keys().next().value
+          if (oldest !== undefined)
+            rsna_state_link_cache.delete(oldest)
+        }
+        rsna_state_link_cache.set(cache_key, primary)
+        set_linked_rsna_primary(primary)
+      })
+      .catch(() => {
+        if (!is_cancelled)
+          set_linked_rsna_primary(null)
+      })
+
+    return () => {
+      is_cancelled = true
+      controller.abort()
+    }
+  }, [raw_state_id, rounded_rsna_year, is_subadmin_feature, feature?.properties?.dejure, feature?.properties?.is_drawn])
   let keyframes_list = useMemo(() => {
     if (feature?.properties?.keyframes && feature.properties.keyframes.length > 0)
       return feature.properties.keyframes
@@ -399,6 +459,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let raster_metric_str: string
   let raster_metric_tooltip: string
   let raw_description: any
+  let rsna_row_slot: React.ReactNode = null
   let source_label: string
   let start_year: number | undefined
   let state_id: number | undefined
@@ -563,6 +624,30 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     raster_detail_str = display_year || undefined
     raster_metric_str = t.mapPanels.historicalBorders.noData
     raster_metric_tooltip = t.mapPanels.historicalBorders.noRasterData
+  }
+
+  if (linked_rsna_primary && on_open_rsna_panel) {
+    rsna_row_slot = (
+      <React.Fragment key="rsna-launch-row">
+        <span className="text-muted-foreground">{t.rsna?.rowLabel || 'rSNA'}</span>
+        <button
+          type="button"
+          onClick={(arg0_e) => {
+            on_open_rsna_panel(
+              linked_rsna_primary.id,
+              { x: arg0_e.clientX, y: arg0_e.clientY },
+              linked_rsna_primary.name,
+              linked_rsna_primary.short_source_label
+            )
+          }}
+          className="inline-flex items-center gap-0.5 text-[rgb(200,40,40)] hover:underline cursor-pointer min-w-0 text-left"
+          title={`${linked_rsna_primary.name}${linked_rsna_primary.mask_source_label ? ` (${linked_rsna_primary.mask_source_label})` : ''}`}
+        >
+          <span className="truncate">{t.rsna?.browseTables || 'Launch Accounts Explorer'}</span>
+          <Icon name="open_in_new" size={10} className="shrink-0 text-[rgb(200,40,40)]" />
+        </button>
+      </React.Fragment>
+    )
   }
 
   let header_el = !embedded ? (
@@ -763,13 +848,14 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
               )}
             </span>
 
-              <HistoricalBorderPropertyList
-                asFragment={true}
-                fields={property_fields}
-                properties={feature.properties}
-                showDivider={true}
-              />
-            </div>
+            <HistoricalBorderPropertyList
+              asFragment={true}
+              beforeKeySlot={rsna_row_slot ? { content: rsna_row_slot, targetKey: 'link' } : undefined}
+              fields={property_fields}
+              properties={feature.properties}
+              showDivider={true}
+            />
+          </div>
 
           {/* Raster Statistics & Full Calculator Header */}
           {effective_stats ? (

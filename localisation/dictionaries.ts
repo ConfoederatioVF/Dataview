@@ -730,6 +730,7 @@ export interface LocalisationConfig {
     regionalFallback?: string
     regionalFallbackPopWeighted?: string
     relatedPolities?: string
+    rowLabel?: string
     searchCatalogPlaceholder?: string
     searchIndicator: string
     searchTablesPlaceholder?: string

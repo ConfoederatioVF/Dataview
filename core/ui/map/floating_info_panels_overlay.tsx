@@ -198,6 +198,7 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
                   on_change_year(arg0_yr)
               }}
               onOpenAnalytics={on_open_analytics}
+              onOpenRsnaPanel={on_open_rsna_panel}
               onSelectCity={on_select_city_from_country}
               panelId={arg0_panel.id}
               propertyFields={border_prop_fields}

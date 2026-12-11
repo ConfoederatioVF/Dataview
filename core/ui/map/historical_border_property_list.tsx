@@ -6,6 +6,7 @@ import { BorderPropertyUtils, type BorderPropertyItem } from './historical_borde
 
 export interface HistoricalBorderPropertyListProps {
   asFragment?: boolean
+  beforeKeySlot?: { content: React.ReactNode; targetKey: string }
   fields?: BorderPropertyFields
   properties?: Record<string, any>
   showDivider?: boolean
@@ -21,12 +22,14 @@ export interface HistoricalBorderPropertyListProps {
 export let HistoricalBorderPropertyList: React.FC<HistoricalBorderPropertyListProps> = function (arg0_props) {
   //Convert from parameters
   let as_fragment = Boolean(arg0_props.asFragment)
+  let before_key_slot = arg0_props.beforeKeySlot
   let fields = arg0_props.fields
   let properties = arg0_props.properties
   let show_divider = Boolean(arg0_props.showDivider)
 
   //Declare local instance variables
   let content: React.ReactElement
+  let has_target_key = false
   let items_array: BorderPropertyItem[]
   let localisation = useLocalisation()
 
@@ -34,8 +37,13 @@ export let HistoricalBorderPropertyList: React.FC<HistoricalBorderPropertyListPr
   items_array = BorderPropertyUtils.resolveItems(fields, properties, localisation.locale)
 
   //Guard clauses
-  if (items_array.length === 0)
+  if (items_array.length === 0 && !before_key_slot)
     return null
+
+  has_target_key = Boolean(
+    before_key_slot &&
+    items_array.some((arg0_item) => arg0_item.key === before_key_slot.targetKey)
+  )
 
   content = (
     <React.Fragment>
@@ -47,6 +55,7 @@ export let HistoricalBorderPropertyList: React.FC<HistoricalBorderPropertyListPr
 
         return (
           <React.Fragment key={arg0_item.key}>
+            {before_key_slot && arg0_item.key === before_key_slot.targetKey && before_key_slot.content}
             <span className="text-muted-foreground">{arg0_item.label}</span>
             {is_link ? (
               <a
@@ -65,6 +74,7 @@ export let HistoricalBorderPropertyList: React.FC<HistoricalBorderPropertyListPr
           </React.Fragment>
         )
       })}
+      {before_key_slot && !has_target_key && before_key_slot.content}
     </React.Fragment>
   )
 

@@ -732,6 +732,7 @@
     regionalFallback: 'Regional fallback: £1£',
     regionalFallbackPopWeighted: 'Regional fallback: £1£ (pop. share)',
     relatedPolities: 'Related Masks',
+    rowLabel: 'rSNA',
     searchCatalogPlaceholder: 'Search sections, tables, commodities, or indicators...',
     searchIndicator: 'Filter indicators...',
     searchTablesPlaceholder: 'Search econometric tables & indicators...',

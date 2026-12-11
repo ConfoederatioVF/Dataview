@@ -578,6 +578,10 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               options.polity_features,
               visible_label_cities,
             ],
+            getPixelOffset: [visible_label_cities],
+            getPosition: [visible_label_cities],
+            getSize: [visible_label_cities],
+            getText: [visible_label_cities],
             getUnderlineColor: [
               options.stadesterConfig?.showCapitals,
               options.stadesterConfig?.showCapitalUnderlines,

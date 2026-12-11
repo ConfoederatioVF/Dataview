@@ -147,6 +147,7 @@ export interface UseDeckLayersParams {
   stadesterBinaryAttributes?: WorkerBinaryAttributes
   stadesterCities?: CityPoint[]
   stadesterConfig?: StadesterConfig
+  stadesterHasWorkerResult?: boolean
   stadesterLabels?: any[]
   stadesterPickTable?: WorkerPickTable
   stadesterPoints?: any[]
@@ -190,6 +191,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     !hovered_city_region
   )
   let is_worker_points_matching_proj = Boolean(
+    options.stadesterHasWorkerResult ||
     is_reconciled_in_worker ||
     (options.stadesterPoints &&
       options.stadesterPoints.length > 0 &&

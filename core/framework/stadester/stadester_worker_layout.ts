@@ -636,14 +636,17 @@ export function runColumnarViewportLayout (
     }
 
     let cand_len = can_stream_raw ? p_len : candidate_slice_idxs!.length
+    let effective_max_labels = req.heuristicCulling
+      ? thresholds.maxLabels
+      : (req.labelCollision ? Math.max(500, thresholds.maxLabels) : Math.min(cand_len, 2000))
     let max_candidates = req.heuristicCulling
       ? Math.min(cand_len, thresholds.maxLabelCandidates)
       : cand_len
     let cell_h = 32
     let cell_w = 72
     let collision_grid: Map<number, number[]> | null = null
-    if (placed_x1.length < thresholds.maxLabels) {
-      let cap_sz = Math.max(512, thresholds.maxLabels)
+    if (placed_x1.length < effective_max_labels) {
+      let cap_sz = Math.max(512, effective_max_labels)
       placed_x1 = new Float32Array(cap_sz)
       placed_y1 = new Float32Array(cap_sz)
       placed_x2 = new Float32Array(cap_sz)
@@ -852,7 +855,7 @@ export function runColumnarViewportLayout (
             bucket.push(box_idx)
           }
         }
-      } else if (placed_n >= 96 && placed_n < thresholds.maxLabels) {
+      } else if (placed_n >= 96 && placed_n < effective_max_labels) {
         collision_grid = new Map()
         for (let p = 0; p < placed_n; p++) {
           let gx1 = Math.floor((placed_x1[p] - 4)*inv_cell_w)
@@ -894,7 +897,7 @@ export function runColumnarViewportLayout (
         shortName: short_name,
       })
 
-      if (placed_labels.length >= thresholds.maxLabels)
+      if (placed_labels.length >= effective_max_labels)
         break
     }
 

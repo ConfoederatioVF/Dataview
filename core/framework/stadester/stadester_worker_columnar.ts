@@ -627,6 +627,7 @@ export function refreshColumnarGridCapitalFlags (
  * @param {StadesterColumnarSlice | null} arg1_base
  * @param {number} arg2_requested_max
  * @param {boolean} arg3_is_world_fetch
+ * @param {boolean} [arg4_vp_is_complete=false]
  *
  * @returns {StadesterColumnarSlice}
  */
@@ -634,7 +635,8 @@ export function mergeColumnarActiveWithBase (
   arg0_viewport: StadesterColumnarSlice,
   arg1_base: StadesterColumnarSlice | null,
   arg2_requested_max: number,
-  arg3_is_world_fetch: boolean
+  arg3_is_world_fetch: boolean,
+  arg4_vp_is_complete: boolean = false
 ): StadesterColumnarSlice {
   let base = arg1_base
   let is_world = arg3_is_world_fetch
@@ -644,6 +646,8 @@ export function mergeColumnarActiveWithBase (
   if (!base || base.count === 0)
     return vp
   if (is_world && req_max > 0 && vp.count >= req_max)
+    return vp
+  if (is_world && req_max <= 0 && arg4_vp_is_complete && vp.count > 0)
     return vp
   if (vp.count === 0)
     return base
@@ -905,4 +909,80 @@ export function resolveColumnarPickedCity (
     population: pop_val,
     region: region_str,
   }
+}
+
+
+/**
+ * Computes a complete FNV-1a signature over all placed labels, projection, year, and data generation
+ * so any label text, capital state, colour, position, radius, or population change invalidates cached labels.
+ *
+ * @param {WorkerPlacedLabel[]} arg0_labels
+ * @param {string} arg1_projection
+ * @param {number} arg2_year
+ * @param {number} arg3_data_gen
+ *
+ * @returns {string}
+ */
+export function computeFullLabelsSignature (
+  arg0_labels: WorkerPlacedLabel[],
+  arg1_projection: string,
+  arg2_year: number,
+  arg3_data_gen: number
+): string {
+  //Convert from parameters
+  let data_gen = arg3_data_gen
+  let labels = arg0_labels
+  let projection = arg1_projection
+  let year = arg2_year
+
+  //Declare local instance variables
+  let len = labels.length
+  if (len === 0)
+    return `${data_gen}:${year}:${projection}:0`
+
+  let hash = 2166136261 >>> 0
+
+  //Function body
+  for (let i = 0; i < len; i++) {
+    let lbl = labels[i]
+    let k = lbl.key
+    for (let c = 0; c < k.length; c++) {
+      hash ^= k.charCodeAt(c)
+      hash = Math.imul(hash, 16777619)
+    }
+    hash ^= 1
+    hash = Math.imul(hash, 16777619)
+
+    let sn = lbl.shortName
+    for (let c = 0; c < sn.length; c++) {
+      hash ^= sn.charCodeAt(c)
+      hash = Math.imul(hash, 16777619)
+    }
+    hash ^= lbl.isCapital ? 0x9E : 0x3D
+    hash = Math.imul(hash, 16777619)
+
+    let cc = lbl.capitalColor
+    if (cc) {
+      hash ^= ((cc[0] & 0xFF) | ((cc[1] & 0xFF) << 8) | ((cc[2] & 0xFF) << 16) | ((cc[3] & 0xFF) << 24))
+    } else {
+      hash ^= 0x51515151
+    }
+    hash = Math.imul(hash, 16777619)
+
+    let qpx = Math.round((lbl.position[0] || 0)*1000)
+    let qpy = Math.round((lbl.position[1] || 0)*1000)
+    let qrad = Math.round((lbl.pixelRadius || 0)*10)
+    let qpop = Math.round(lbl.population || 0)
+    hash ^= qpx
+    hash = Math.imul(hash, 16777619)
+    hash ^= qpy
+    hash = Math.imul(hash, 16777619)
+    hash ^= qrad
+    hash = Math.imul(hash, 16777619)
+    hash ^= qpop
+    hash = Math.imul(hash, 16777619)
+  }
+
+  //Return statement
+  return `${data_gen}:${year}:${projection}:${len}:${(hash >>> 0).toString(16)}`
 }

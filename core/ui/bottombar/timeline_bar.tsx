@@ -9,6 +9,7 @@ import { useLocalisation } from '@localisation'
 export interface TimelineBarProps {
   availableKeyframes?: number[]
   currentYear: number
+  frameSyncPendingRef?: React.MutableRefObject<boolean>
   isLoading?: boolean
   isMobile?: boolean
   isPlaying: boolean
@@ -37,6 +38,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   let {
     availableKeyframes: available_keyframes = [],
     currentYear: current_year,
+    frameSyncPendingRef: frame_sync_pending_ref,
     isLoading: is_loading = false,
     isMobile: is_mobile = false,
     isPlaying: is_playing,
@@ -99,6 +101,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   let slider_normalised_val: number
   let snap_ref = useRef<boolean>(snap_to_keyframes)
   let speed_options = [0.5, 1, 2, 5, 10]
+  let sync_wait_start_ref = useRef<number>(0)
   let t: ReturnType<typeof useLocalisation>['t']
 
   //Function body
@@ -328,14 +331,28 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
 
     last_tick_ref.current = performance.now()
     last_snap_time_ref.current = performance.now()
+    sync_wait_start_ref.current = 0
 
     let tick = function (arg0_now: number) {
       if (is_loading_ref.current) {
+        sync_wait_start_ref.current = 0
         last_tick_ref.current = arg0_now
         last_snap_time_ref.current = arg0_now
         anim_frame_ref.current = requestAnimationFrame(tick)
         return
       }
+
+      if (frame_sync_pending_ref?.current) {
+        if (sync_wait_start_ref.current === 0)
+          sync_wait_start_ref.current = arg0_now
+        if ((arg0_now - sync_wait_start_ref.current) < 12000) {
+          last_tick_ref.current = arg0_now
+          last_snap_time_ref.current = arg0_now
+          anim_frame_ref.current = requestAnimationFrame(tick)
+          return
+        }
+      }
+      sync_wait_start_ref.current = 0
 
       let delta_ms = arg0_now - last_tick_ref.current
       last_tick_ref.current = arg0_now

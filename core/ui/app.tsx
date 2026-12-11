@@ -31,6 +31,7 @@ import { MobileNavBar } from '@ui/bottombar/mobile_nav_bar'
 import { VideoExportModal } from '@ui/export/video_export_modal'
 import { Icon } from '@ui/components/icon'
 import { useStadesterCities } from '@ui/map/use_stadester_cities'
+import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
 import { useRasterPipeline } from '@framework/raster/use_raster_pipeline.ts'
 import { useRasterRenderer } from '@framework/raster/use_raster_renderer.ts'
 import { useTimelapseExportOrchestrator } from '@ui/export/use_timelapse_export_orchestrator.ts'
@@ -219,6 +220,7 @@ export let App: React.FC = function () {
   let [video_export_open, set_video_export_open] = useState<boolean>(false)
 
   let raster_pipeline_ref = useRef<any>(null)
+  let stadester_frame_sync_ref = useRef<boolean>(false)
 
   let {
     active_layer,
@@ -413,12 +415,22 @@ export let App: React.FC = function () {
   })
 
   let stadester_result = useStadesterCities({
+    availableKeyframes: available_keyframes,
     config: stadester_config,
     isPlaying: is_playing,
     performantMode: performant_mode,
+    playbackSpeed: playback_speed,
     selectedCityKey: selected_city_key,
+    snapToKeyframes: snap_to_keyframes,
     year: timeline_year,
   })
+  let expected_stadester_date = resolveStadesterDateQuery(timeline_year, is_playing, playback_speed)
+  stadester_frame_sync_ref.current = Boolean(
+    stadester_config.enabled && (
+      stadester_result.isLoading ||
+      (stadester_result.wireMeta !== null && stadester_result.wireMeta.year !== expected_stadester_date.year)
+    )
+  )
   let stadester_cities: CityPoint[] = stadester_result.cities
   let selected_city_record: CityFullRecord | null = stadester_result.selectedCity
   let effective_selected_city = useMemo<CityFullRecord | null>(() => {
@@ -883,14 +895,17 @@ export let App: React.FC = function () {
           performantMode={performant_mode}
           onTogglePerformantMode={set_performant_mode}
           fetchFullCityRecord={stadester_result.fetchFullCityRecord}
+          frameSyncPendingRef={stadester_frame_sync_ref}
           selectedCity={effective_selected_city}
           selectedCityKey={selected_city_key}
           setStadesterConfig={set_stadester_config}
           stadesterCities={stadester_cities}
           stadesterConfig={stadester_config}
+          stadesterIsLoading={stadester_result.isLoading}
           stadesterWireBuffer={stadester_result.wireBuffer}
           stadesterWireMeta={stadester_result.wireMeta}
           isPlaying={is_playing}
+          playbackSpeed={playback_speed}
           snapToKeyframes={snap_to_keyframes}
           timelineYear={timeline_year}
           userRole={user_role}
@@ -944,7 +959,8 @@ export let App: React.FC = function () {
         <TimelineBar
           availableKeyframes={available_keyframes}
           currentYear={timeline_year}
-          isLoading={is_loading_raster || (stadester_config.enabled && stadester_result.isLoading)}
+          frameSyncPendingRef={stadester_frame_sync_ref}
+          isLoading={is_loading_raster || (stadester_config.enabled && stadester_result.isLoading && !is_playing)}
           isMobile={is_mobile}
           isPlaying={is_playing}
           maxYear={available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : 2025}

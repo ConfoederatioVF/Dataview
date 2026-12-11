@@ -20,6 +20,7 @@ import { resetSmoothPinchState, syncDeckTouchState } from './smooth_controllers'
 import { useElevationSpikes } from './use_elevation_spikes'
 import { useCircleOverlay } from './use_circle_overlay'
 import { useDeckLayers } from './use_deck_layers'
+import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
 import { useStadesterWorker } from '@framework/stadester/use_stadester_worker'
 import { useHistoricalBorders } from './use_historical_borders'
 import { useHollingerVector } from './use_hollinger_vector'
@@ -71,6 +72,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let draw_points = props.drawPoints || EMPTY_ARRAY
   let drawn_polygon_feature = props.drawnPolygonFeature
   let fetch_full_city_record = props.fetchFullCityRecord
+  let frame_sync_pending_ref = props.frameSyncPendingRef
   let heightmap_config = props.heightmapConfig
   let hide_colourbar = Boolean(props.hideColourbar)
   let historical_borders_config = props.historicalBordersConfig
@@ -128,6 +130,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let palette = props.palette
   let performant_mode = props.performantMode ?? false
   let pick_radius = props.pickRadius
+  let playback_speed = props.playbackSpeed ?? 1
   let projection = props.projection
   let raster = props.raster
   let raster_bounds = props.rasterBounds
@@ -147,6 +150,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let snap_to_keyframes = props.snapToKeyframes ?? false
   let stadester_cities = props.stadesterCities
   let stadester_config = props.stadesterConfig
+  let stadester_is_loading = Boolean(props.stadesterIsLoading)
   let stadester_wire_buffer = props.stadesterWireBuffer
   let stadester_wire_meta = props.stadesterWireMeta
   let timeline_year = props.timelineYear
@@ -717,6 +721,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     hoveredRegion: hovered_city_region,
     isInteractingRef: is_interacting_ref,
     isPlaying: is_playing,
+    playbackSpeed: playback_speed,
     projection,
     selectedCityKey: selected_city_key,
     viewState: proj_view_states[projection],
@@ -724,6 +729,43 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     wireMeta: stadester_wire_meta,
     year: timeline_year || 1950,
   })
+  let stadester_render_meta_ref = useRef<{ dateKey: string | null; year: number | null }>({
+    dateKey: worker_result.renderedDateKey,
+    year: worker_result.renderedYear,
+  })
+  stadester_render_meta_ref.current = {
+    dateKey: worker_result.renderedDateKey,
+    year: worker_result.renderedYear,
+  }
+  let expected_stadester_date = resolveStadesterDateQuery(timeline_year || 1950, is_playing, playback_speed)
+  let expected_stadester_max_cities = (stadester_config?.maxCities !== undefined) ? stadester_config.maxCities : 4000
+  if (frame_sync_pending_ref) {
+    frame_sync_pending_ref.current = Boolean(
+      stadester_config?.enabled && (
+        stadester_is_loading ||
+        worker_result.isCalculating ||
+        !worker_result.hasResult ||
+        worker_result.renderedYear !== expected_stadester_date.year ||
+        (worker_result.renderedDateKey !== null && worker_result.renderedDateKey !== expected_stadester_date.dateKey) ||
+        (worker_result.renderedMaxCities !== null && worker_result.renderedMaxCities !== expected_stadester_max_cities) ||
+        (stadester_wire_meta !== null && stadester_wire_meta !== undefined && stadester_wire_meta.year !== expected_stadester_date.year)
+      )
+    )
+  }
+  if (typeof window !== 'undefined') {
+    ; (window as any).__stadesterCalculating = Boolean(stadester_config?.enabled && (stadester_is_loading || worker_result.isCalculating))
+      ; (window as any).__stadesterLabelCount = worker_result.labels.length
+      ; (window as any).__stadesterPointCount = worker_result.binaryAttributes?.length ?? worker_result.points.length
+      ; (window as any).__stadesterRenderedDateKey = worker_result.renderedDateKey
+      ; (window as any).__stadesterRenderedMaxCities = worker_result.renderedMaxCities
+      ; (window as any).__stadesterRenderedYear = worker_result.renderedYear
+  }
+  useEffect(() => {
+    if (is_playing) {
+      set_hovered_city(null)
+      set_hovered_city_pos(null)
+    }
+  }, [is_playing, worker_result.renderedYear])
   stadester_pick_ctx_ref.current = {
     pick_table: worker_result.pickTable,
     points: worker_result.points,
@@ -980,6 +1022,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     stadesterBinaryAttributes: worker_result.binaryAttributes,
     stadesterCities: stadester_cities || EMPTY_ARRAY,
     stadesterConfig: stadester_config,
+    stadesterHasWorkerResult: worker_result.hasResult,
     stadesterLabels: worker_result.labels,
     stadesterPickTable: worker_result.pickTable,
     stadesterPoints: worker_result.points,
@@ -1047,6 +1090,8 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
         onAfterRender={() => {
           if (typeof window !== 'undefined') {
             ; (window as any).__deckRendered = true
+              ; (window as any).__deckRenderedStadesterDateKey = stadester_render_meta_ref.current.dateKey
+              ; (window as any).__deckRenderedStadesterYear = stadester_render_meta_ref.current.year
               ; (window as any).deck = deck_ref.current
           }
         }}

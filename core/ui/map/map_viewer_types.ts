@@ -40,6 +40,7 @@ export interface MapViewerProps {
   drawPoints?: [number, number][]
   drawnPolygonFeature?: CountryFeature | null
   fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
+  frameSyncPendingRef?: React.MutableRefObject<boolean>
   heightmapConfig: HeightmapConfig
   hideColourbar?: boolean
   historicalBordersConfig?: HistoricalBordersConfig
@@ -110,6 +111,7 @@ export interface MapViewerProps {
   palette: any
   performantMode?: boolean
   pickRadius?: number
+  playbackSpeed?: number
   projection: ProjectionType
   raster: DecodedRaster | null
   rasterBounds: [number, number, number, number]
@@ -131,8 +133,18 @@ export interface MapViewerProps {
   snapToKeyframes?: boolean
   stadesterCities?: CityPoint[]
   stadesterConfig?: StadesterConfig
+  stadesterIsLoading?: boolean
   stadesterWireBuffer?: ArrayBuffer | null
-  stadesterWireMeta?: { dataset: string; maxCities: number; minPop: number; year: number } | null
+  stadesterWireMeta?: {
+    dataset: string
+    dateKey?: string
+    day?: number
+    includeAliases?: boolean
+    maxCities: number
+    minPop: number
+    month?: number
+    year: number
+  } | null
   syncMonthWithTimeline?: boolean
   timelineYear?: number
   uiVisible?: boolean

@@ -1,5 +1,144 @@
 import type { StadesterDisplayOptions } from '../geopng/types.ts'
+import { UfDate } from '../utils/uf_date.ts'
 import { getPrimaryCityName, isCorruptedCityName, stripBracketedPostfixes } from './city_name_framework.ts'
+
+export interface StadesterDateQuery {
+  dateKey: string
+  day?: number
+  month?: number
+  year: number
+}
+
+/**
+ * Resolves a fractional timeline year into the canonical calendar `{ year, month, day, dateKey }`
+ * matching `UfDate.fromFractionalYear` and `useHistoricalBorders` alignment.
+ *
+ * @param {number} arg0_year
+ * @param {boolean} [arg1_is_playing=false]
+ * @param {number} [arg2_playback_speed=1]
+ * @param {number} [arg3_explicit_month]
+ * @param {number} [arg4_explicit_day]
+ *
+ * @returns {StadesterDateQuery}
+ */
+export let resolveStadesterDateQuery = function (
+  arg0_year: number,
+  arg1_is_playing: boolean = false,
+  arg2_playback_speed: number = 1,
+  arg3_explicit_month?: number,
+  arg4_explicit_day?: number
+): StadesterDateQuery {
+  //Convert from parameters
+  let explicit_day = arg4_explicit_day
+  let explicit_month = arg3_explicit_month
+  let is_playing = Boolean(arg1_is_playing)
+  let playback_speed = (arg2_playback_speed !== undefined && Number.isFinite(arg2_playback_speed))
+    ? arg2_playback_speed
+    : 1
+  let raw_year = (arg0_year !== undefined && Number.isFinite(arg0_year)) ? arg0_year : 1950
+
+  //Declare local instance variables
+  let date_obj = UfDate.fromFractionalYear(raw_year)
+  let day: number | undefined
+  let month: number | undefined
+  let year = date_obj.year === 0 ? 1 : date_obj.year
+
+  //Function body
+  if (explicit_month !== undefined || explicit_day !== undefined) {
+    month = explicit_month
+    day = explicit_day
+  } else if (!is_playing || playback_speed <= 0.1) {
+    if (date_obj.month > 1 || date_obj.day > 1) {
+      month = date_obj.month
+      day = date_obj.day
+    }
+  }
+
+  let date_key = day !== undefined
+    ? `${year}-${month ?? 1}-${day}`
+    : (month !== undefined ? `${year}-${month}` : String(year))
+
+  //Return statement
+  return {
+    dateKey: date_key,
+    day,
+    month,
+    year,
+  }
+}
+
+
+/**
+ * Computes the next distinct calendar years along the active timelapse trajectory
+ * (respecting playback speed and optional keyframe snapping) while skipping year 0.
+ *
+ * @param {number} arg0_year
+ * @param {number} arg1_frac_year
+ * @param {number} arg2_playback_speed
+ * @param {boolean} arg3_snap_to_keyframes
+ * @param {number[]} [arg4_keyframes]
+ * @param {number} [arg5_count=4]
+ *
+ * @returns {number[]}
+ */
+export let computeUpcomingPlaybackYears = function (
+  arg0_year: number,
+  arg1_frac_year: number,
+  arg2_playback_speed: number,
+  arg3_snap_to_keyframes: boolean,
+  arg4_keyframes?: number[],
+  arg5_count: number = 4
+): number[] {
+  //Convert from parameters
+  let count = Math.max(1, arg5_count)
+  let frac_year = arg1_frac_year
+  let keyframes = arg4_keyframes
+  let playback_speed = (arg2_playback_speed !== undefined && Number.isFinite(arg2_playback_speed)) ? arg2_playback_speed : 1
+  let snap_to_keyframes = Boolean(arg3_snap_to_keyframes)
+  let year = arg0_year
+
+  //Declare local instance variables
+  let seen_yrs = new Set<number>([year])
+  let upcoming: number[] = []
+
+  //Function body
+  if (snap_to_keyframes && keyframes && keyframes.length > 0) {
+    for (let i = 0; i < keyframes.length && upcoming.length < count; i++) {
+      let kf_yr = resolveStadesterDateQuery(keyframes[i], true, playback_speed).year
+      if (kf_yr > year && !seen_yrs.has(kf_yr)) {
+        seen_yrs.add(kf_yr)
+        upcoming.push(kf_yr)
+      }
+    }
+    return upcoming
+  }
+
+  let spd = Math.max(0.1, playback_speed)
+  let curr_pos = UfDate.yearToTimelinePosition(frac_year)
+  let step_pos = Math.max(0.0005, (1/25)*spd*0.05)
+
+  for (let k = 1; k <= count + 2 && upcoming.length < count; k++) {
+    let next_pos = Math.min(1, curr_pos + k*step_pos)
+    let cand_frac = UfDate.timelinePositionToYear(next_pos)
+    let cand_yr = resolveStadesterDateQuery(cand_frac, true, spd).year
+    if (!seen_yrs.has(cand_yr)) {
+      seen_yrs.add(cand_yr)
+      upcoming.push(cand_yr)
+    }
+  }
+  for (let step = 1; upcoming.length < count; step++) {
+    let cand_yr = (year + step) === 0 ? 1 : (year + step)
+    if (cand_yr > 2026)
+      break
+    if (!seen_yrs.has(cand_yr)) {
+      seen_yrs.add(cand_yr)
+      upcoming.push(cand_yr)
+    }
+  }
+
+  //Return statement
+  return upcoming
+}
 
 /**
  * Counts the number of diacritical or non-ASCII characters in a given string.

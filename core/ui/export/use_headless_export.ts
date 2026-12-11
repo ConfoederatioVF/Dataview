@@ -9,7 +9,8 @@ import {
 import { ParsedDataLayer } from '@server/layer_parser'
 import { applyLayerLegend } from '@/framework/raster/legend_utils'
 import { fetchRasterKeyframe, fetchInterpolatedRasterAsync } from '@/framework/raster/raster_fetch_utils'
-import { fetchStadesterCitiesAsync } from '@/ui/map/use_stadester_cities'
+import { resolveStadesterDateQuery } from '@/framework/stadester/stadester_utils'
+import { fetchStadesterWireBufferAsync } from '@/ui/map/use_stadester_cities'
 
 export interface UseHeadlessExportParams {
   activeLayer: ParsedDataLayer | null
@@ -75,8 +76,11 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
       let yr = arg0_year
       let selectors = arg0_selectors || {}
 
-      if (typeof window !== 'undefined')
-        (window as any).__deckRendered = false
+      if (typeof window !== 'undefined') {
+        ; (window as any).__deckRendered = false
+          ; (window as any).__deckRenderedStadesterDateKey = null
+          ; (window as any).__deckRenderedStadesterYear = null
+      }
 
       set_active_layer_id(layer_id)
       set_timeline_year(yr)
@@ -152,21 +156,41 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
         set_raster_version((arg0_v) => arg0_v + 1)
       }
 
+      let stadester_target_date_key: string | null = null
+      let stadester_target_year: number | null = null
       if (stadester_config.enabled) {
-        await fetchStadesterCitiesAsync(
+        let stadester_date = resolveStadesterDateQuery(yr, false, 1)
+        let include_aliases = Boolean(stadester_config.display_options?.prefer_least_diacritics)
+        stadester_target_date_key = stadester_date.dateKey
+        stadester_target_year = stadester_date.year
+        await fetchStadesterWireBufferAsync(
           stadester_config.dataset,
-          yr,
+          stadester_date.year,
           stadester_config.minPop,
-          stadester_config.maxCities,
-          stadester_config.colorMode
-        ).catch(() => {})
+          4000,
+          undefined,
+          include_aliases,
+          undefined,
+          stadester_date.month,
+          stadester_date.day
+        ).catch(() => null)
       }
 
       await new Promise((arg0_res) => {
         let check_count = 0
+        let expected_max_cities = (stadester_config.maxCities !== undefined) ? stadester_config.maxCities : 4000
         let check_timer = setInterval(() => {
           check_count++
-          if ((window as any).__deckRendered || check_count >= 15) {
+          let win_any = window as any
+          let stadester_ready = !stadester_config.enabled || (
+            !win_any.__stadesterCalculating &&
+            win_any.__stadesterRenderedYear === stadester_target_year &&
+            win_any.__stadesterRenderedDateKey === stadester_target_date_key &&
+            (win_any.__stadesterRenderedMaxCities === null || win_any.__stadesterRenderedMaxCities === expected_max_cities) &&
+            win_any.__deckRenderedStadesterYear === stadester_target_year &&
+            win_any.__deckRenderedStadesterDateKey === stadester_target_date_key
+          )
+          if ((win_any.__deckRendered && stadester_ready) || check_count >= 600) {
             clearInterval(check_timer)
             requestAnimationFrame(() => requestAnimationFrame(arg0_res))
           }

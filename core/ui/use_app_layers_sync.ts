@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ParsedDataLayer } from '@server/layer_parser.ts'
 import {
   isBorderDatasetMatch,
@@ -119,6 +119,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     profession: ['agriculture'],
   })
   let [is_loading_layers, set_is_loading_layers] = useState<boolean>(false)
+  let stadester_defaults_applied_ref = useRef<boolean>(false)
 
   //Function body
   let active_layer = useMemo<ParsedDataLayer | null>(() => {
@@ -355,31 +356,35 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
               STADESTER_CONFIG.stadester = stadester_layer
             if (stadester_layer && stadester_layer.display_options) {
               let opts = stadester_layer.display_options
+              let apply_initial_defaults = !stadester_defaults_applied_ref.current
+              stadester_defaults_applied_ref.current = true
               set_stadester_config((arg0_prev) => ({
                 ...arg0_prev,
-                bubbleSize: opts.bubble_size ?? opts.bubbleSize ?? arg0_prev.bubbleSize,
-                capitalColorMode: opts.capital_color_mode ?? opts.capitalColorMode ?? arg0_prev.capitalColorMode,
-                capitalConstantColor: opts.capital_constant_color ?? opts.capitalConstantColor ?? arg0_prev.capitalConstantColor,
-                colorMode: opts.color_mode ?? opts.colorMode ?? arg0_prev.colorMode,
-                dataset: resolveDefaultStadesterDataset(stadester_layer, arg0_prev.dataset),
+                bubbleSize: apply_initial_defaults ? (opts.bubble_size ?? opts.bubbleSize ?? arg0_prev.bubbleSize) : arg0_prev.bubbleSize,
+                capitalColorMode: apply_initial_defaults ? (opts.capital_color_mode ?? opts.capitalColorMode ?? arg0_prev.capitalColorMode) : arg0_prev.capitalColorMode,
+                capitalConstantColor: apply_initial_defaults ? (opts.capital_constant_color ?? opts.capitalConstantColor ?? arg0_prev.capitalConstantColor) : arg0_prev.capitalConstantColor,
+                colorMode: apply_initial_defaults ? (opts.color_mode ?? opts.colorMode ?? arg0_prev.colorMode) : arg0_prev.colorMode,
+                dataset: apply_initial_defaults ? resolveDefaultStadesterDataset(stadester_layer, arg0_prev.dataset) : arg0_prev.dataset,
                 display_options: opts,
                 enabled: arg0_prev.enabled ?? default_stadester_enabled,
-                filled: opts.filled ?? arg0_prev.filled,
-                growthPalette: opts.growth_palette ?? opts.growthPalette ?? arg0_prev.growthPalette,
-                halo: opts.halo ?? arg0_prev.halo,
-                heuristicCulling: is_mobile
-                  ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
-                  : (opts.heuristic_culling ?? opts.heuristicCulling ?? arg0_prev.heuristicCulling ?? true),
-                labelCollision: opts.label_collision ?? opts.labelCollision ?? arg0_prev.labelCollision,
-                largeCityContrast: opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast,
-                maxCities: opts.max_cities ?? opts.maxCities ?? arg0_prev.maxCities,
-                minPop: opts.min_pop ?? opts.minPop ?? arg0_prev.minPop,
-                opacity: opts.opacity ?? arg0_prev.opacity,
-                populationPalette: opts.population_palette ?? opts.populationPalette ?? arg0_prev.populationPalette,
-                regionPalette: opts.region_palette ?? opts.regionPalette ?? arg0_prev.regionPalette,
-                showCapitals: opts.show_capitals ?? opts.showCapitals ?? arg0_prev.showCapitals,
-                showCapitalUnderlines: opts.show_capital_underlines ?? opts.showCapitalUnderlines ?? arg0_prev.showCapitalUnderlines,
-                showLabels: opts.show_labels ?? opts.showLabels ?? arg0_prev.showLabels,
+                filled: apply_initial_defaults ? (opts.filled ?? arg0_prev.filled) : arg0_prev.filled,
+                growthPalette: apply_initial_defaults ? (opts.growth_palette ?? opts.growthPalette ?? arg0_prev.growthPalette) : arg0_prev.growthPalette,
+                halo: apply_initial_defaults ? (opts.halo ?? arg0_prev.halo) : arg0_prev.halo,
+                heuristicCulling: apply_initial_defaults
+                  ? (is_mobile
+                    ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
+                    : (opts.heuristic_culling ?? opts.heuristicCulling ?? arg0_prev.heuristicCulling ?? true))
+                  : arg0_prev.heuristicCulling,
+                labelCollision: apply_initial_defaults ? (opts.label_collision ?? opts.labelCollision ?? arg0_prev.labelCollision) : arg0_prev.labelCollision,
+                largeCityContrast: apply_initial_defaults ? (opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast) : arg0_prev.largeCityContrast,
+                maxCities: apply_initial_defaults ? (opts.max_cities ?? opts.maxCities ?? arg0_prev.maxCities) : arg0_prev.maxCities,
+                minPop: apply_initial_defaults ? (opts.min_pop ?? opts.minPop ?? arg0_prev.minPop) : arg0_prev.minPop,
+                opacity: apply_initial_defaults ? (opts.opacity ?? arg0_prev.opacity) : arg0_prev.opacity,
+                populationPalette: apply_initial_defaults ? (opts.population_palette ?? opts.populationPalette ?? arg0_prev.populationPalette) : arg0_prev.populationPalette,
+                regionPalette: apply_initial_defaults ? (opts.region_palette ?? opts.regionPalette ?? arg0_prev.regionPalette) : arg0_prev.regionPalette,
+                showCapitals: apply_initial_defaults ? (opts.show_capitals ?? opts.showCapitals ?? arg0_prev.showCapitals) : arg0_prev.showCapitals,
+                showCapitalUnderlines: apply_initial_defaults ? (opts.show_capital_underlines ?? opts.showCapitalUnderlines ?? arg0_prev.showCapitalUnderlines) : arg0_prev.showCapitalUnderlines,
+                showLabels: apply_initial_defaults ? (opts.show_labels ?? opts.showLabels ?? arg0_prev.showLabels) : arg0_prev.showLabels,
               }))
             }
             if (layer_keys.length > 0) {
@@ -435,28 +440,30 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           let opts = stadester_layer.display_options
           set_stadester_config((arg0_prev) => ({
             ...arg0_prev,
-            bubbleSize: opts.bubble_size ?? opts.bubbleSize ?? arg0_prev.bubbleSize,
-            capitalColorMode: opts.capital_color_mode ?? opts.capitalColorMode ?? arg0_prev.capitalColorMode,
-            capitalConstantColor: opts.capital_constant_color ?? opts.capitalConstantColor ?? arg0_prev.capitalConstantColor,
-            colorMode: opts.color_mode ?? opts.colorMode ?? arg0_prev.colorMode,
-            dataset: resolveDefaultStadesterDataset(stadester_layer, opts.dataset ?? arg0_prev.dataset),
+            bubbleSize: arg0_prev.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize,
+            capitalColorMode: arg0_prev.capitalColorMode ?? opts.capital_color_mode ?? opts.capitalColorMode,
+            capitalConstantColor: arg0_prev.capitalConstantColor ?? opts.capital_constant_color ?? opts.capitalConstantColor,
+            colorMode: arg0_prev.colorMode ?? opts.color_mode ?? opts.colorMode,
+            dataset: arg0_prev.dataset ?? resolveDefaultStadesterDataset(stadester_layer, opts.dataset),
             display_options: opts,
-            filled: opts.filled ?? arg0_prev.filled,
-            growthPalette: opts.growth_palette ?? opts.growthPalette ?? arg0_prev.growthPalette,
-            halo: opts.halo ?? arg0_prev.halo,
-            heuristicCulling: is_mobile
-              ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
-              : (opts.heuristic_culling ?? opts.heuristicCulling ?? arg0_prev.heuristicCulling ?? true),
-            labelCollision: opts.label_collision ?? opts.labelCollision ?? arg0_prev.labelCollision,
-            largeCityContrast: opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast,
-            maxCities: opts.max_cities ?? opts.maxCities ?? arg0_prev.maxCities,
-            minPop: opts.min_pop ?? opts.minPop ?? arg0_prev.minPop,
-            opacity: opts.opacity ?? arg0_prev.opacity,
-            populationPalette: opts.population_palette ?? opts.populationPalette ?? arg0_prev.populationPalette,
-            regionPalette: opts.region_palette ?? opts.regionPalette ?? arg0_prev.regionPalette,
-            showCapitals: opts.show_capitals ?? opts.showCapitals ?? arg0_prev.showCapitals,
-            showCapitalUnderlines: opts.show_capital_underlines ?? opts.showCapitalUnderlines ?? arg0_prev.showCapitalUnderlines,
-            showLabels: opts.show_labels ?? opts.showLabels ?? arg0_prev.showLabels,
+            filled: arg0_prev.filled ?? opts.filled,
+            growthPalette: arg0_prev.growthPalette ?? opts.growth_palette ?? opts.growthPalette,
+            halo: arg0_prev.halo ?? opts.halo,
+            heuristicCulling: arg0_prev.heuristicCulling ?? (
+              is_mobile
+                ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
+                : (opts.heuristic_culling ?? opts.heuristicCulling ?? true)
+            ),
+            labelCollision: arg0_prev.labelCollision ?? opts.label_collision ?? opts.labelCollision,
+            largeCityContrast: arg0_prev.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
+            maxCities: arg0_prev.maxCities ?? opts.max_cities ?? opts.maxCities,
+            minPop: arg0_prev.minPop ?? opts.min_pop ?? opts.minPop,
+            opacity: arg0_prev.opacity ?? opts.opacity,
+            populationPalette: arg0_prev.populationPalette ?? opts.population_palette ?? opts.populationPalette,
+            regionPalette: arg0_prev.regionPalette ?? opts.region_palette ?? opts.regionPalette,
+            showCapitals: arg0_prev.showCapitals ?? opts.show_capitals ?? opts.showCapitals,
+            showCapitalUnderlines: arg0_prev.showCapitalUnderlines ?? opts.show_capital_underlines ?? opts.showCapitalUnderlines,
+            showLabels: arg0_prev.showLabels ?? opts.show_labels ?? opts.showLabels,
           }))
         }
       }

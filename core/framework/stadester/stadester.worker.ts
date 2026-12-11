@@ -8,7 +8,6 @@ import {
   buildBorderLookup,
   decodeColumnarUtf8String,
   getBBoxLonSpan,
-  isGeoBBoxContained,
   parseBinaryCitiesWireColumnar,
   scaleGeoBBox,
   snapGeoBBoxToGrid,
@@ -17,7 +16,15 @@ import {
   type StadesterColumnarSlice,
 } from './stadester_wire_decoder.ts'
 import {
+  appendStreamBytes,
+  findMatchingViewportCacheEntry,
+  resolveViewportMaxCities,
+  saveViewportCacheEntry,
+  type WorkerViewportCacheEntry,
+} from './stadester_worker_cache.ts'
+import {
   buildColumnarSpatialGrid,
+  computeFullLabelsSignature,
   convertWorkerCitiesToColumnar,
   createEmptyColumnarSlice,
   mergeColumnarActiveWithBase,
@@ -64,6 +71,8 @@ export type WorkerInMessage =
   | {
       cities: WorkerCityInput[]
       dataset?: string
+      dateKey?: string
+      expectViewportStream?: boolean
       maxCities?: number
       minPop?: number
       preserveBase?: boolean
@@ -73,10 +82,26 @@ export type WorkerInMessage =
   | {
       buffer: ArrayBuffer
       dataset?: string
+      dateKey?: string
+      expectViewportStream?: boolean
       maxCities?: number
       minPop?: number
       preserveBase?: boolean
       type: 'SET_DATA_BIN'
+      year: number
+    }
+  | {
+      bbox?: [number, number, number, number]
+      dataset: string
+      day?: number
+      exactArea?: number
+      exactBbox?: [number, number, number, number]
+      includeAliases?: boolean
+      maxCities: number
+      minPop: number
+      month?: number
+      type: 'PREFETCH_VIEWPORT'
+      viewportMaxCities?: number
       year: number
     }
   | {
@@ -88,6 +113,7 @@ export type WorkerInMessage =
       exactArea?: number
       exactBbox?: [number, number, number, number]
       includeAliases?: boolean
+      isPlaying?: boolean
       maxCities: number
       minPop: number
       month?: number
@@ -101,16 +127,23 @@ export type WorkerInMessage =
   | {
       bubbleSize: number
       colorMode: 'growth' | 'population' | 'region' | 'continent'
+      dataset?: string
+      dateKey?: string
       displayOptions?: StadesterDisplayOptions
+      expectViewportStream?: boolean
+      expectWorldStream?: boolean
       forceEmit?: boolean
       growthPalette: string
       heuristicCulling?: boolean
       includePointsArray?: boolean
       isHalo: boolean
       isMobile?: boolean
+      isPlaying?: boolean
+      knownPickBaseGen?: number
       labelCollision: boolean
       largeCityContrast?: number
       maxCities?: number
+      minPop?: number
       opacity?: number
       populationPalette?: string
       projection: string
@@ -119,6 +152,7 @@ export type WorkerInMessage =
       selectedCityKey?: string | null
       showCapitals?: boolean
       showLabels: boolean
+      targetYear?: number
       type: 'LAYOUT_VIEWPORT'
       viewState: any
       windowH: number
@@ -128,6 +162,8 @@ export type WorkerInMessage =
 export type WorkerOutMessage =
   | {
       binaryAttributes?: WorkerBinaryAttributes
+      completedStreamId?: number
+      dataGen: number
       isFromStream?: boolean
       labels?: WorkerPlacedLabel[]
       labelsChanged: boolean
@@ -136,6 +172,9 @@ export type WorkerOutMessage =
       pointsChanged: boolean
       projection?: string
       reconciledInWorker: boolean
+      renderedDateKey?: string
+      renderedMaxCities: number
+      renderedYear: number
       reqId: number
       selectedCityPoint?: WorkerProcessedPoint | null
       streamComplete?: boolean
@@ -151,19 +190,10 @@ export type WorkerOutMessage =
       reqId: number
       type: 'LAYOUT_ERROR'
     }
-
-interface WorkerViewportCacheEntry {
-  bbox: [number, number, number, number] | null
-  dataset: string
-  exact_area: number
-  exhausted: boolean
-  meta_key: string
-  min_pop: number
-  requested_max: number
-  slice: StadesterColumnarSlice
-  viewport_max_cities: number
-  year: number
-}
+  | {
+      streamId: number
+      type: 'STREAM_ERROR'
+    }
 
 let EMPTY_RECONCILED: ColumnarCapitalReconciliationResult = {
   cap_color_by_idx: new Map(),
@@ -181,25 +211,44 @@ let EMPTY_GRID: ColumnarSpatialGrid = {
   macro_has_cap: new Uint8Array(648),
   macro_max_pop: new Float64Array(648),
 }
-let MAX_VIEWPORT_CACHE_ENTRIES = 24
 let active_base_dataset = ''
 let active_base_max_cities = 4000
 let active_base_min_pop = 0.01
 let active_base_year = 1950
 let active_border_lookup: BorderLookup | null = null
+let active_border_year: number | null = null
+let active_data_gen = 0
+let active_date_key = '1950'
 let active_grid: ColumnarSpatialGrid = EMPTY_GRID
 let active_reconciled: ColumnarCapitalReconciliationResult = EMPTY_RECONCILED
 let active_slice: StadesterColumnarSlice = createEmptyColumnarSlice()
 let active_slice_gen = 0
 let active_stream_id = 0
+let active_stream_meta_key = ''
+let active_stream_year: number | null = null
+let active_viewport_meta: {
+  dataset: string
+  date_key: string
+  exhausted: boolean
+  is_complete: boolean
+  is_world: boolean
+  max_cities: number
+  min_pop: number
+  requested_max: number
+  year: number
+} | null = null
+let active_viewport_slice: StadesterColumnarSlice | null = null
 let base_slice: StadesterColumnarSlice | null = null
 let current_year = 1950
 let hex_rgba_cache = new Map<string, [number, number, number, number]>()
 let last_borders_sig = ''
+let last_completed_stream_id = 0
+let last_emitted_data_gen = -1
 let last_labels_sig = ''
 let last_layout_msg: Extract<WorkerInMessage, { type: 'LAYOUT_VIEWPORT' }> | null = null
 let sent_pick_base_gen = -1
 let state_year_ref = { current_year: 1950 }
+let viewport_prefetch_in_flight = new Set<string>()
 let viewport_stream_controller: AbortController | null = null
 let worker_viewport_cache = new Map<string, WorkerViewportCacheEntry>()
 
@@ -252,6 +301,8 @@ function parseHexColorToRgba (
  */
 function abortActiveViewportStream (): void {
   active_stream_id++
+  active_stream_meta_key = ''
+  active_stream_year = null
   if (viewport_stream_controller) {
     viewport_stream_controller.abort()
     viewport_stream_controller = null
@@ -270,6 +321,7 @@ function abortActiveViewportStream (): void {
 function activateColumnarSlice (arg0_slice: StadesterColumnarSlice, arg1_rebuild_grid: boolean = true): void {
   if (arg0_slice !== active_slice)
     active_slice_gen++
+  active_data_gen++
   active_slice = arg0_slice
   last_labels_sig = ''
   if (active_slice.count === 0) {
@@ -278,8 +330,12 @@ function activateColumnarSlice (arg0_slice: StadesterColumnarSlice, arg1_rebuild
     return
   }
 
-  active_reconciled = active_border_lookup
-    ? reconcileColumnarCapitals(active_slice, active_border_lookup, current_year)
+  let border_matches_year = Boolean(
+    active_border_lookup &&
+    (active_border_year === null || active_border_year === current_year)
+  )
+  active_reconciled = border_matches_year
+    ? reconcileColumnarCapitals(active_slice, active_border_lookup!, current_year)
     : {
         cap_color_by_idx: active_slice.cap_color_by_idx,
         cap_name_by_idx: active_slice.cap_name_by_idx,
@@ -292,26 +348,6 @@ function activateColumnarSlice (arg0_slice: StadesterColumnarSlice, arg1_rebuild
   } else {
     refreshColumnarGridCapitalFlags(active_slice, active_reconciled.is_capital, active_grid)
   }
-}
-
-
-/**
- * Computes a concise signature for placed labels so steady camera pans avoid resending identical JS label arrays.
- *
- * @param {WorkerPlacedLabel[]} arg0_labels
- * @param {string} arg1_projection
- *
- * @returns {string}
- */
-function buildLabelsSignature (arg0_labels: WorkerPlacedLabel[], arg1_projection: string): string {
-  let labels = arg0_labels
-  let len = labels.length
-  if (len === 0)
-    return `0:${arg1_projection}`
-  let f = labels[0]
-  let m = labels[len >> 1]
-  let l = labels[len - 1]
-  return `${len}:${arg1_projection}:${f.key}:${f.shortName}:${Boolean(f.isCapital)}:${m.key}:${l.key}:${l.shortName}`
 }
 
 
@@ -373,7 +409,10 @@ function executeAndPostLayout (
   }
 
   state_year_ref.current_year = current_year
-  let need_pick_base = !layout_req.includePointsArray && active_slice_gen !== sent_pick_base_gen
+  let need_pick_base = !layout_req.includePointsArray && (
+    active_slice_gen !== sent_pick_base_gen ||
+    (msg.knownPickBaseGen !== undefined && msg.knownPickBaseGen !== active_slice_gen)
+  )
   let out = runColumnarViewportLayout(
     active_slice,
     active_reconciled,
@@ -389,19 +428,35 @@ function executeAndPostLayout (
   if (need_pick_base)
     sent_pick_base_gen = active_slice_gen
 
-  let next_labels_sig = buildLabelsSignature(out.labels, msg.projection)
-  let labels_changed = Boolean(msg.forceEmit || !last_labels_sig || next_labels_sig !== last_labels_sig)
+  let next_labels_sig = computeFullLabelsSignature(out.labels, msg.projection, current_year, active_data_gen)
+  let labels_changed = Boolean(
+    msg.forceEmit ||
+    active_data_gen !== last_emitted_data_gen ||
+    !last_labels_sig ||
+    next_labels_sig !== last_labels_sig
+  )
   last_labels_sig = next_labels_sig
+  last_emitted_data_gen = active_data_gen
 
+  let border_matches_year = Boolean(
+    active_border_lookup &&
+    active_border_lookup.active_capitals_list.length > 0 &&
+    (active_border_year === null || active_border_year === current_year)
+  )
   let response: WorkerOutMessage = {
     binaryAttributes: out.binaryAttributes,
+    completedStreamId: last_completed_stream_id,
+    dataGen: active_data_gen,
     labels: labels_changed ? out.labels : undefined,
     labelsChanged: labels_changed,
     pickTable: out.pickTable,
     points: out.points,
     pointsChanged: true,
     projection: msg.projection,
-    reconciledInWorker: Boolean(active_border_lookup && active_border_lookup.active_capitals_list.length > 0),
+    reconciledInWorker: border_matches_year,
+    renderedDateKey: active_date_key,
+    renderedMaxCities: layout_req.maxCities,
+    renderedYear: current_year,
     reqId: msg.reqId,
     selectedCityPoint: out.selectedCityPoint,
     totalCount: out.totalCount,
@@ -414,94 +469,24 @@ function executeAndPostLayout (
 }
 
 
-/**
- * Checks whether a cached columnar viewport entry covers the requested meta key, bbox, and budget.
- *
- * @param {string} arg0_meta_key
- * @param {[number, number, number, number] | undefined} arg1_bbox
- * @param {number} arg2_requested_max
- * @param {number} arg3_viewport_max
- *
- * @returns {WorkerViewportCacheEntry | null}
- */
-function findMatchingViewportCacheEntry (
-  arg0_meta_key: string,
-  arg1_bbox: [number, number, number, number] | undefined,
-  arg2_requested_max: number,
-  arg3_viewport_max: number
-): WorkerViewportCacheEntry | null {
-  let req_bbox = arg1_bbox
-  let req_area = req_bbox ? (req_bbox[3] - req_bbox[1])*getBBoxLonSpan(req_bbox[0], req_bbox[2]) : (360*180)
-  let needed_cap = arg2_requested_max > 0 ? Math.min(arg2_requested_max, arg3_viewport_max) : arg3_viewport_max
-  let best_entry: WorkerViewportCacheEntry | null = null
-
-  for (let [, entry] of worker_viewport_cache) {
-    if (entry.meta_key !== arg0_meta_key)
-      continue
-    if (!entry.exhausted && entry.requested_max !== 0 && entry.requested_max < needed_cap)
-      continue
-    if (entry.bbox && req_bbox) {
-      if (!isGeoBBoxContained(req_bbox, entry.bbox))
-        continue
-      let area_ratio = req_area > 0 ? (entry.exact_area/req_area) : 1
-      if (area_ratio > 2.25 && !entry.exhausted && entry.requested_max > 0)
-        continue
-    }
-    best_entry = entry
-  }
-
-  return best_entry
-}
-
-
-/**
- * Stores a columnar viewport result into the worker LRU cache.
- *
- * @param {string} arg0_cache_key
- * @param {WorkerViewportCacheEntry} arg1_entry
- *
- * @returns {void}
- */
-function saveViewportCacheEntry (arg0_cache_key: string, arg1_entry: WorkerViewportCacheEntry): void {
-  if (worker_viewport_cache.has(arg0_cache_key))
-    worker_viewport_cache.delete(arg0_cache_key)
-  for (; worker_viewport_cache.size >= MAX_VIEWPORT_CACHE_ENTRIES;) {
-    let oldest = worker_viewport_cache.keys().next().value
-    if (oldest)
-      worker_viewport_cache.delete(oldest)
-    else
-      break
-  }
-  worker_viewport_cache.set(arg0_cache_key, arg1_entry)
-}
-
-
-/**
- * Appends `chunk` onto `acc`, returning a compact buffer without O(n^2) quadratic reallocations when tail is consumed.
- */
-function appendStreamBytes (arg0_acc: Uint8Array, arg1_chunk: Uint8Array): Uint8Array {
-  if (arg0_acc.byteLength === 0)
-    return arg1_chunk
-  let combined = new Uint8Array(arg0_acc.byteLength + arg1_chunk.byteLength)
-  combined.set(arg0_acc, 0)
-  combined.set(arg1_chunk, arg0_acc.byteLength)
-  return combined
-}
-
-
 self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
   let msg = arg0_event.data
   if (!msg)
     return
 
   if (msg.type === 'SET_BORDERS_CONTEXT') {
-    if (msg.year !== undefined) {
-      current_year = msg.year
-      state_year_ref.current_year = msg.year
-    }
+    let prev_border_year = active_border_year
+    let next_border_year = (msg.features && msg.features.length > 0 && msg.year !== undefined)
+      ? msg.year
+      : null
     let next_sig = msg.contextSignature || ''
-    if (next_sig && next_sig === last_borders_sig)
+    active_border_year = next_border_year
+
+    if (next_sig && next_sig === last_borders_sig) {
+      if (active_slice.count > 0 && prev_border_year !== current_year && next_border_year === current_year)
+        activateColumnarSlice(active_slice, false)
       return
+    }
     last_borders_sig = next_sig
 
     active_border_lookup = (msg.features && msg.features.length > 0)
@@ -509,24 +494,17 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       : null
 
     //Reconcile in-place and refresh capital flags WITHOUT rebuilding spatial grid or re-sorting active slice
-    if (active_slice.count > 0) {
+    if (active_slice.count > 0)
       activateColumnarSlice(active_slice, false)
-      if (last_layout_msg) {
-        try {
-          executeAndPostLayout({ ...last_layout_msg, forceEmit: true })
-        } catch (arg0_err: any) {
-          console.error('[stadester.worker] Re-layout on border context failed:', arg0_err)
-        }
-      }
-    }
     return
   }
 
   if (msg.type === 'SET_DATA_BIN') {
-    abortActiveViewportStream()
-    current_year = msg.year
-    state_year_ref.current_year = msg.year
+    let next_date_key = msg.dateKey || String(msg.year)
+    let next_dataset = msg.dataset !== undefined ? msg.dataset : active_base_dataset
+    let next_min_pop = msg.minPop !== undefined ? msg.minPop : active_base_min_pop
     let parsed = parseBinaryCitiesWireColumnar(msg.buffer) || createEmptyColumnarSlice()
+
     if (!msg.preserveBase) {
       base_slice = parsed
       if (msg.dataset !== undefined)
@@ -536,24 +514,61 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       if (msg.minPop !== undefined)
         active_base_min_pop = msg.minPop
       active_base_year = msg.year
-      activateColumnarSlice(parsed, true)
-    } else {
-      activateColumnarSlice(mergeColumnarActiveWithBase(parsed, base_slice, msg.maxCities || 0, false), true)
-    }
-    if (last_layout_msg) {
-      try {
-        executeAndPostLayout({ ...last_layout_msg, forceEmit: true })
-      } catch (arg0_err: any) {
-        console.error('[stadester.worker] Layout after SET_DATA_BIN failed:', arg0_err)
+
+      let same_year_vp_ready = Boolean(
+        active_viewport_slice &&
+        active_viewport_meta &&
+        active_viewport_meta.dataset === next_dataset &&
+        active_viewport_meta.year === msg.year &&
+        active_viewport_meta.date_key === next_date_key &&
+        Math.abs(active_viewport_meta.min_pop - next_min_pop) < 1e-6
+      )
+      let same_year_stream_running = Boolean(
+        viewport_stream_controller &&
+        active_stream_year === msg.year &&
+        active_stream_meta_key.startsWith(`${next_dataset}:${msg.year}:`)
+      )
+
+      if (same_year_vp_ready && active_viewport_slice && active_viewport_meta) {
+        active_date_key = next_date_key
+        current_year = msg.year
+        state_year_ref.current_year = msg.year
+        if (active_viewport_meta.is_world && active_viewport_meta.requested_max === 0 && active_viewport_meta.is_complete)
+          return
+        let merged_vp = mergeColumnarActiveWithBase(
+          active_viewport_slice,
+          base_slice,
+          active_viewport_meta.max_cities,
+          active_viewport_meta.is_world,
+          active_viewport_meta.is_complete
+        )
+        activateColumnarSlice(merged_vp, true)
+      } else if (msg.expectViewportStream || same_year_stream_running) {
+        return
+      } else {
+        active_date_key = next_date_key
+        current_year = msg.year
+        state_year_ref.current_year = msg.year
+        active_viewport_slice = null
+        active_viewport_meta = null
+        last_completed_stream_id = 0
+        abortActiveViewportStream()
+        activateColumnarSlice(parsed, true)
       }
+    } else {
+      active_date_key = next_date_key
+      current_year = msg.year
+      state_year_ref.current_year = msg.year
+      active_viewport_slice = null
+      active_viewport_meta = null
+      last_completed_stream_id = 0
+      abortActiveViewportStream()
+      activateColumnarSlice(mergeColumnarActiveWithBase(parsed, base_slice, msg.maxCities || 0, false), true)
     }
     return
   }
 
   if (msg.type === 'SET_DATA') {
-    abortActiveViewportStream()
-    current_year = msg.year
-    state_year_ref.current_year = msg.year
     let converted = convertWorkerCitiesToColumnar(msg.cities || [])
     if (!msg.preserveBase) {
       base_slice = converted
@@ -564,8 +579,24 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       if (msg.minPop !== undefined)
         active_base_min_pop = msg.minPop
       active_base_year = msg.year
+      if (msg.expectViewportStream && converted.count > 0)
+        return
+      active_date_key = msg.dateKey || String(msg.year)
+      current_year = msg.year
+      state_year_ref.current_year = msg.year
+      active_viewport_slice = null
+      active_viewport_meta = null
+      last_completed_stream_id = 0
+      abortActiveViewportStream()
       activateColumnarSlice(converted, true)
     } else {
+      active_date_key = msg.dateKey || String(msg.year)
+      current_year = msg.year
+      state_year_ref.current_year = msg.year
+      active_viewport_slice = null
+      active_viewport_meta = null
+      last_completed_stream_id = 0
+      abortActiveViewportStream()
       activateColumnarSlice(mergeColumnarActiveWithBase(converted, base_slice, msg.maxCities || 0, false), true)
     }
     return
@@ -578,21 +609,84 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     if (extra.count > 0) {
       let merged = mergeOrderedColumnarSlices([active_slice, extra])
       activateColumnarSlice(merged, true)
-      if (last_layout_msg) {
-        try {
-          executeAndPostLayout({ ...last_layout_msg, forceEmit: true })
-        } catch (arg0_err: any) {
-          console.error('[stadester.worker] Layout after APPEND_DATA failed:', arg0_err)
-        }
-      }
     }
     return
   }
 
   if (msg.type === 'CANCEL_VIEWPORT') {
+    active_viewport_slice = null
+    active_viewport_meta = null
+    last_completed_stream_id = 0
     abortActiveViewportStream()
     if (msg.restoreBase && base_slice)
       activateColumnarSlice(base_slice, true)
+    return
+  }
+
+  if (msg.type === 'PREFETCH_VIEWPORT') {
+    if (msg.maxCities === 0 || msg.maxCities > 20000 || viewport_prefetch_in_flight.size >= 2)
+      return
+
+    let viewport_max_cities = resolveViewportMaxCities(msg.viewportMaxCities, msg.maxCities)
+    let meta_key = `${msg.dataset}:${msg.year}:${msg.month ?? 1}:${msg.day ?? 1}:${msg.minPop}:${msg.includeAliases ? 1 : 0}`
+    let snapped_bbox = msg.bbox
+      ? snapGeoBBoxToGrid(msg.bbox, getBBoxLonSpan(msg.bbox[0], msg.bbox[2]))
+      : undefined
+    let cache_bbox = snapped_bbox ? scaleGeoBBox(snapped_bbox, 1.0) : null
+    let exact_cache_key = `${meta_key}:${cache_bbox ? cache_bbox.join(',') : 'world'}:${msg.maxCities}`
+    if (
+      viewport_prefetch_in_flight.has(exact_cache_key) ||
+      findMatchingViewportCacheEntry(worker_viewport_cache, meta_key, msg.exactBbox || msg.bbox, msg.maxCities, viewport_max_cities)
+    ) {
+      return
+    }
+
+    let raw_area = msg.exactBbox
+      ? Math.max(1e-6, (msg.exactBbox[3] - msg.exactBbox[1])*getBBoxLonSpan(msg.exactBbox[0], msg.exactBbox[2]))
+      : (msg.exactArea || (360*180))
+    let url_params = new URLSearchParams({
+      dataset: msg.dataset,
+      format: 'bin',
+      maxCities: String(msg.maxCities),
+      minPop: String(msg.minPop),
+      year: String(msg.year),
+    })
+    if (msg.month !== undefined)
+      url_params.set('month', String(msg.month))
+    if (msg.day !== undefined)
+      url_params.set('day', String(msg.day))
+    if (msg.includeAliases)
+      url_params.set('includeAliases', '1')
+    if (snapped_bbox)
+      url_params.set('bbox', snapped_bbox.join(','))
+
+    viewport_prefetch_in_flight.add(exact_cache_key)
+    fetch(`/api/stadester/cities?${url_params.toString()}`)
+      .then((arg0_res) => (arg0_res.ok ? arg0_res.arrayBuffer() : null))
+      .then((arg0_ab) => {
+        if (!arg0_ab)
+          return
+        let parsed = parseBinaryCitiesWireColumnar(arg0_ab)
+        if (!parsed)
+          return
+        let is_exhausted = parsed.count > 0 && parsed.count < msg.maxCities
+        saveViewportCacheEntry(worker_viewport_cache, exact_cache_key, {
+          bbox: cache_bbox,
+          dataset: msg.dataset,
+          exact_area: raw_area,
+          exhausted: is_exhausted,
+          meta_key,
+          min_pop: msg.minPop,
+          requested_max: msg.maxCities,
+          slice: parsed,
+          viewport_max_cities,
+          year: msg.year,
+        })
+      })
+      .catch(() => {})
+      .finally(() => {
+        viewport_prefetch_in_flight.delete(exact_cache_key)
+      })
     return
   }
 
@@ -600,24 +694,80 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     abortActiveViewportStream()
     let stream_id = active_stream_id
     let controller = new AbortController()
+    let meta_key = `${msg.dataset}:${msg.year}:${msg.month ?? 1}:${msg.day ?? 1}:${msg.minPop}:${msg.includeAliases ? 1 : 0}`
+    let stream_date_key = (msg.month !== undefined || msg.day !== undefined)
+      ? `${msg.year}-${msg.month ?? 1}-${msg.day ?? 1}`
+      : String(msg.year)
     viewport_stream_controller = controller
+    active_stream_meta_key = meta_key
+    active_stream_year = msg.year
 
     let coalesce_ms = Math.max(40, msg.coalesceMs || 120)
     let is_world_fetch = !msg.bbox
-    let viewport_max_cities = msg.viewportMaxCities || msg.maxCities || 4000
+    let viewport_max_cities = resolveViewportMaxCities(msg.viewportMaxCities, msg.maxCities)
     let requested_max = msg.maxCities
     let stream_min_thresh = msg.streamMinCitiesThreshold || 10000
     let raw_area = msg.exactBbox
       ? Math.max(1e-6, (msg.exactBbox[3] - msg.exactBbox[1])*getBBoxLonSpan(msg.exactBbox[0], msg.exactBbox[2]))
       : (msg.exactArea || (360*180))
-    let meta_key = `${msg.dataset}:${msg.year}:${msg.month ?? 1}:${msg.day ?? 1}:${msg.minPop}:${msg.includeAliases ? 1 : 0}`
     let snapped_bbox = msg.bbox
       ? snapGeoBBoxToGrid(msg.bbox, getBBoxLonSpan(msg.bbox[0], msg.bbox[2]))
       : undefined
     let cache_bbox = snapped_bbox ? scaleGeoBBox(snapped_bbox, 1.0) : null
     let exact_cache_key = `${meta_key}:${cache_bbox ? cache_bbox.join(',') : 'world'}:${requested_max}`
 
+    let commitViewportSlice = function (
+      arg0_vp_slice: StadesterColumnarSlice,
+      arg1_is_complete: boolean,
+      arg2_is_exhausted: boolean
+    ): void {
+      let matches_base = Boolean(
+        base_slice &&
+        active_base_dataset === msg.dataset &&
+        active_base_year === msg.year &&
+        Math.abs(active_base_min_pop - msg.minPop) < 1e-6
+      )
+      let merged_active = mergeColumnarActiveWithBase(
+        arg0_vp_slice,
+        matches_base ? base_slice : null,
+        viewport_max_cities,
+        is_world_fetch,
+        arg1_is_complete
+      )
+      current_year = msg.year
+      state_year_ref.current_year = msg.year
+      active_date_key = stream_date_key
+      active_viewport_slice = arg0_vp_slice
+      active_viewport_meta = {
+        dataset: msg.dataset,
+        date_key: stream_date_key,
+        exhausted: arg2_is_exhausted,
+        is_complete: arg1_is_complete,
+        is_world: is_world_fetch,
+        max_cities: viewport_max_cities,
+        min_pop: msg.minPop,
+        requested_max,
+        year: msg.year,
+      }
+      if (arg1_is_complete)
+        last_completed_stream_id = msg.streamId
+      activateColumnarSlice(merged_active, true)
+      if (last_layout_msg) {
+        executeAndPostLayout(
+          { ...last_layout_msg, forceEmit: true, maxCities: viewport_max_cities },
+          {
+            isFromStream: true,
+            streamComplete: arg1_is_complete,
+            streamId: msg.streamId,
+            streamRequestedMax: requested_max,
+            streamResultCount: arg0_vp_slice.count,
+          }
+        )
+      }
+    }
+
     let cached_hit = findMatchingViewportCacheEntry(
+      worker_viewport_cache,
       meta_key,
       msg.exactBbox || msg.bbox,
       requested_max,
@@ -625,33 +775,12 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     )
 
     if (cached_hit) {
-      let matches_active_base = Boolean(
-        base_slice &&
-        active_base_dataset === msg.dataset &&
-        active_base_year === msg.year &&
-        Math.abs(active_base_min_pop - msg.minPop) < 1e-6
-      )
-      let merged_cached = mergeColumnarActiveWithBase(
-        cached_hit.slice,
-        matches_active_base ? base_slice : null,
-        viewport_max_cities,
-        is_world_fetch
-      )
-      current_year = msg.year
-      state_year_ref.current_year = msg.year
-      activateColumnarSlice(merged_cached, true)
-      if (last_layout_msg) {
-        executeAndPostLayout(
-          { ...last_layout_msg, forceEmit: true, maxCities: viewport_max_cities },
-          {
-            isFromStream: true,
-            streamComplete: true,
-            streamId: msg.streamId,
-            streamRequestedMax: requested_max,
-            streamResultCount: cached_hit.slice.count,
-          }
-        )
+      if (viewport_stream_controller === controller) {
+        viewport_stream_controller = null
+        active_stream_meta_key = ''
+        active_stream_year = null
       }
+      commitViewportSlice(cached_hit.slice, true, cached_hit.exhausted)
       return
     }
 
@@ -670,13 +799,26 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       url_params.set('includeAliases', '1')
     if (snapped_bbox)
       url_params.set('bbox', snapped_bbox.join(','))
-    if (requested_max === 0 || requested_max >= stream_min_thresh)
+    if (!msg.isPlaying && (requested_max === 0 || requested_max >= stream_min_thresh))
       url_params.set('stream', '1')
 
     let fetched_chunks: StadesterColumnarSlice[] = []
     let pending_chunks: StadesterColumnarSlice[] = []
     let last_flush_ms = performance.now()
     let has_emitted_first = false
+
+    let fallbackToBaseOnStreamError = function (): void {
+      if (stream_id !== active_stream_id || controller.signal.aborted)
+        return
+      ;(self as unknown as Worker).postMessage({ streamId: msg.streamId, type: 'STREAM_ERROR' } as WorkerOutMessage)
+      if (base_slice && active_base_year === msg.year && active_base_dataset === msg.dataset && last_layout_msg) {
+        current_year = msg.year
+        state_year_ref.current_year = msg.year
+        active_date_key = stream_date_key
+        activateColumnarSlice(base_slice, true)
+        executeAndPostLayout({ ...last_layout_msg, forceEmit: true })
+      }
+    }
 
     let flushChunks = function (arg0_is_complete: boolean): void {
       if (stream_id !== active_stream_id || controller.signal.aborted)
@@ -686,25 +828,11 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       pending_chunks = []
 
       let combined_viewport = mergeOrderedColumnarSlices(fetched_chunks)
-      let matches_base = Boolean(
-        base_slice &&
-        active_base_dataset === msg.dataset &&
-        active_base_year === msg.year &&
-        Math.abs(active_base_min_pop - msg.minPop) < 1e-6
-      )
-      let merged_active = mergeColumnarActiveWithBase(
-        combined_viewport,
-        matches_base ? base_slice : null,
-        viewport_max_cities,
-        is_world_fetch
-      )
-      current_year = msg.year
-      state_year_ref.current_year = msg.year
-      activateColumnarSlice(merged_active, true)
-
+      let is_exhausted = arg0_is_complete
+        ? (requested_max === 0 || combined_viewport.count < requested_max)
+        : false
       if (arg0_is_complete) {
-        let is_exhausted = requested_max === 0 || (combined_viewport.count > 0 && combined_viewport.count < requested_max)
-        saveViewportCacheEntry(exact_cache_key, {
+        saveViewportCacheEntry(worker_viewport_cache, exact_cache_key, {
           bbox: cache_bbox,
           dataset: msg.dataset,
           exact_area: raw_area,
@@ -717,26 +845,18 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
           year: msg.year,
         })
       }
-
-      if (last_layout_msg) {
-        executeAndPostLayout(
-          { ...last_layout_msg, forceEmit: true, maxCities: viewport_max_cities },
-          {
-            isFromStream: true,
-            streamComplete: arg0_is_complete,
-            streamId: msg.streamId,
-            streamRequestedMax: requested_max,
-            streamResultCount: combined_viewport.count,
-          }
-        )
-      }
+      commitViewportSlice(combined_viewport, arg0_is_complete, is_exhausted)
       has_emitted_first = true
       last_flush_ms = performance.now()
     }
 
     try {
       let res = await fetch(`/api/stadester/cities?${url_params.toString()}`, { signal: controller.signal })
-      if (!res.ok || stream_id !== active_stream_id || controller.signal.aborted)
+      if (!res.ok) {
+        fallbackToBaseOnStreamError()
+        return
+      }
+      if (stream_id !== active_stream_id || controller.signal.aborted)
         return
 
       let is_stream_resp = res.headers.get('X-Stadwire-Stream') === '1'
@@ -782,7 +902,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
             acc = cursor < acc.byteLength ? acc.slice(cursor) : new Uint8Array(0)
 
           let now_ms = performance.now()
-          if (pending_chunks.length > 0 && (!has_emitted_first || (now_ms - last_flush_ms) >= coalesce_ms))
+          if (!msg.isPlaying && pending_chunks.length > 0 && (!has_emitted_first || (now_ms - last_flush_ms) >= coalesce_ms))
             flushChunks(Boolean(read_res.done))
         }
         if (read_res.done) {
@@ -794,15 +914,44 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       if (arg0_err?.name === 'AbortError')
         return
       console.error('[stadester.worker] Viewport stream error:', arg0_err)
+      fallbackToBaseOnStreamError()
     } finally {
-      if (viewport_stream_controller === controller)
+      if (viewport_stream_controller === controller) {
         viewport_stream_controller = null
+        active_stream_meta_key = ''
+        active_stream_year = null
+      }
     }
     return
   }
 
   if (msg.type === 'LAYOUT_VIEWPORT') {
     last_layout_msg = msg
+    if (msg.expectViewportStream) {
+      let target_year = msg.targetYear ?? current_year
+      let target_date_key = msg.dateKey || String(target_year)
+      let target_dataset = msg.dataset !== undefined ? msg.dataset : active_base_dataset
+      let target_min_pop = msg.minPop !== undefined ? msg.minPop : active_base_min_pop
+      let target_max_cities = msg.maxCities !== undefined ? msg.maxCities : 4000
+      let stream_running_for_target = Boolean(
+        viewport_stream_controller !== null &&
+        active_stream_year === target_year
+      )
+      let vp_matches_target = Boolean(
+        active_viewport_meta !== null &&
+        active_viewport_meta.year === target_year &&
+        active_viewport_meta.date_key === target_date_key &&
+        active_viewport_meta.dataset === target_dataset &&
+        Math.abs(active_viewport_meta.min_pop - target_min_pop) < 1e-6 &&
+        (active_viewport_meta.is_world || !msg.expectWorldStream) &&
+        (active_viewport_meta.exhausted ||
+          active_viewport_meta.requested_max === 0 ||
+          (target_max_cities > 0 && active_viewport_meta.requested_max >= target_max_cities)) &&
+        (!msg.isPlaying || active_viewport_meta.is_complete)
+      )
+      if ((msg.isPlaying && stream_running_for_target) || !vp_matches_target)
+        return
+    }
     try {
       executeAndPostLayout(msg)
     } catch (arg0_err: any) {

@@ -120,9 +120,15 @@ export class UnderlinedTextLayer<DataT = any, ExtraPropsT extends {} = {}> exten
         id: 'underline',
         updateTriggers: {
           getAngle: update_triggers?.getAngle,
-          getBoundingRect: update_triggers?.isUnderlined || update_triggers?.getUnderlineColor || update_triggers?.getText,
+          getBoundingRect: [
+            update_triggers?.isUnderlined,
+            update_triggers?.getUnderlineColor,
+            update_triggers?.getText,
+            update_triggers?.getSize,
+          ],
           getFillColor: update_triggers?.getUnderlineColor || update_triggers?.getColor,
           getLineColor: update_triggers?.getUnderlineColor || update_triggers?.getColor,
+          getPixelOffset: update_triggers?.getPixelOffset,
           getPosition: update_triggers?.getPosition,
           getSize: update_triggers?.getSize,
         },

@@ -414,7 +414,7 @@ export function SpikeMapSettings (arg0_props: SpikeMapSettingsProps) {
             <div className="flex justify-between text-[10px] text-muted-foreground font-light">
               <span>Uniform (0%)</span>
               <span>100% (1.0x)</span>
-              <span>Max (1000% / 10x)</span>
+              <span>Max (1000%/10x)</span>
             </div>
 
             {/* Quick preset chips */}

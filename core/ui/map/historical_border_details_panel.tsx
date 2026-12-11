@@ -903,7 +903,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
                 <div>
                   <span className="text-muted-foreground">{t.mapPanels.historicalBorders.minMax} </span>
                   <span className="font-bold text-foreground">
-                    {effective_stats.min.toFixed(1)} / {effective_stats.max.toFixed(1)}
+                    {effective_stats.min.toFixed(1)}/{effective_stats.max.toFixed(1)}
                   </span>
                 </div>
                 <div>

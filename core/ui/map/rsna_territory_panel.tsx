@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
-import { RsnaConfig, RsnaDatasetMode, evaluateRsnaSeriesAtYear, extractRsnaPointRawValue, formatRsnaNumber } from './use_rsna_layer'
+import { RsnaConfig, RsnaDatasetMode, evaluateRsnaSeriesAtYear, extractRsnaPointRawValue, formatRsnaNumber, getRsnaActionButtonClass } from './use_rsna_layer'
 import { RsnaIndicatorSparkline } from './rsna_indicator_sparkline'
 import { formatLocalisedString, useLocalisation } from '@localisation'
 
@@ -248,7 +248,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
             {source_badges.length > 0 && (
               <>
                 <span>·</span>
-                <span>{source_badges.join(' / ')}</span>
+                <span>{source_badges.join('/')}</span>
               </>
             )}
           </div>
@@ -281,7 +281,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
       anchorPos={anchor_pos}
       cascadeIndex={cascade_index}
       className="animate-in fade-in-0 zoom-in-95 duration-150"
-      defaultWidth={430}
+      defaultWidth={470}
       embedded={embedded}
       embeddedClassName="w-full text-foreground select-none font-sans flex flex-col space-y-1.5"
       focusPulse={focus_pulse}
@@ -312,7 +312,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
             {source_badges.length > 0 && (
               <>
                 <span>·</span>
-                <span className="shrink-0">{source_badges.join(' / ')}</span>
+                <span className="shrink-0">{source_badges.join('/')}</span>
               </>
             )}
           </div>
@@ -341,13 +341,13 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                 tab: 'catalog',
                 territoryId: territory_id,
               })}
-              className="px-1.5 py-0.5 text-[10px] border border-border/60 bg-card/50 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer flex items-center gap-1 shrink-0 transition-colors"
+              className={getRsnaActionButtonClass(false)}
             >
-              <Icon name="menu_book" className="text-[11px]" />
+              <Icon name="menu_book" size={12} className="mr-1" />
               <span>{t.rsna?.globalExplorer || 'Global Explorer'}</span>
             </button>
-            <Icon name="chevron_right" className="text-xs text-muted-foreground shrink-0" />
-            <span className="px-1.5 py-0.5 text-[10px] border border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold truncate">
+            <Icon name="chevron_right" size={12} className="text-muted-foreground shrink-0" />
+            <span className="px-1.5 h-[20px] inline-flex items-center text-[10px] border border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold truncate">
               {meta.name || territory_id}
             </span>
           </div>
@@ -359,10 +359,9 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
               tab: 'territories',
               territoryId: territory_id,
             })}
-            className="px-1.5 py-0.5 text-[10px] border border-border/60 bg-card/50 text-foreground hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer flex items-center gap-1 shrink-0 transition-colors"
+            className={getRsnaActionButtonClass(false)}
           >
-            <Icon name="table_chart" className="text-[11px]" />
-            <span>{t.rsna?.compareGlobally || 'Compare Globally'}</span>
+            {t.rsna?.viewTables || 'View Tables'}
           </button>
         </div>
       )}
@@ -486,18 +485,18 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                       [arg0_tbl.bucketId]: !arg0_prev[arg0_tbl.bucketId],
                     }))
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-2 py-1.5 text-left cursor-pointer transition-colors ${is_mapped_tbl
+                  className={`w-full flex items-center justify-between gap-2 px-2 py-1 text-left cursor-pointer transition-colors ${is_mapped_tbl
                     ? 'bg-[rgb(200,40,40)]/20 hover:bg-[rgb(200,40,40)]/30'
                     : 'bg-muted/25 hover:bg-muted/45'
                     }`}
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 leading-tight">
                     <div className="text-[11px] font-bold text-foreground truncate">{arg0_tbl.bucketName}</div>
                     <div className="text-[9px] text-muted-foreground truncate">
                       {arg0_tbl.sectionName} · {arg0_tbl.indicators.length} indicators
                     </div>
                   </div>
-                  <Icon name={is_open ? 'expand_less' : 'expand_more'} className="text-sm text-muted-foreground shrink-0" />
+                  <Icon name={is_open ? 'expand_less' : 'expand_more'} size={14} className="text-muted-foreground shrink-0" />
                 </button>
 
                 {is_open && (
@@ -539,7 +538,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                         <div key={arg0_ind.id} className="bg-background/30">
                           <div
                             onClick={() => set_expanded_ind_key(is_chart_open ? null : row_key)}
-                            className="flex items-center justify-between gap-2 px-2 py-1.5 hover:bg-muted/30 cursor-pointer"
+                            className="flex items-center justify-between gap-1.5 px-2 py-1 hover:bg-muted/30 cursor-pointer leading-tight"
                           >
                             <div className="min-w-0 flex-1">
                               <div className="text-[11px] text-foreground truncate" title={arg0_ind.name}>
@@ -550,8 +549,8 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <span className={`font-mono font-bold text-[11px] ${eval_pt ? 'text-foreground' : 'text-muted-foreground/70'}`}>
+                            <div className="flex items-center gap-1 shrink-0">
+                              <span className={`font-mono font-bold text-[11px] mr-0.5 whitespace-nowrap ${eval_pt ? 'text-foreground' : 'text-muted-foreground/70'}`}>
                                 {eval_pt ? formatRsnaNumber(eval_pt.value) : '—'}
                               </span>
                               {props.onOpenGlobalExplorer && (
@@ -567,9 +566,9 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                                       territoryId: territory_id,
                                     })
                                   }}
-                                  className="p-0.5 border border-border/50 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer transition-colors"
+                                  className={getRsnaActionButtonClass(false)}
                                 >
-                                  <Icon name="table_chart" className="text-[12px]" />
+                                  {t.rsna?.viewTables || 'View Tables'}
                                 </button>
                               )}
                               {props.onMapIndicator && (
@@ -580,12 +579,9 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                                     arg0_e.stopPropagation()
                                     props.onMapIndicator!(arg0_tbl.bucketId, arg0_ind.id)
                                   }}
-                                  className={`p-0.5 border cursor-pointer transition-colors ${is_mapped
-                                    ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white'
-                                    : 'border-border/50 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white'
-                                    }`}
+                                  className={getRsnaActionButtonClass(is_mapped)}
                                 >
-                                  <Icon name="public" className="text-[12px]" />
+                                  {is_mapped ? (t.rsna?.activeLabel || 'Active') : (t.rsna?.showOnMap || 'Show on map')}
                                 </button>
                               )}
                             </div>

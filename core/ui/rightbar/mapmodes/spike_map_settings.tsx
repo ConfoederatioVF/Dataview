@@ -63,10 +63,10 @@ export function sliderPosToStrength (arg0_pos: number): number {
 }
 
 export let SPIKE_RESOLUTION_OPTIONS = [
-  { label: "120' (2°)", title: "Low granularity (120-arcminute / 2 degrees)", value: 120 },
-  { label: "60' (1°)", title: "Standard granularity (60-arcminute / 1 degree)", value: 60 },
-  { label: "30'", title: "Medium granularity (30-arcminute / 0.5 degree)", value: 30 },
-  { label: "15'", title: "Fine granularity (15-arcminute / 0.25 degree)", value: 15 },
+  { label: "120' (2°)", title: "Low granularity (120-arcminute/2 degrees)", value: 120 },
+  { label: "60' (1°)", title: "Standard granularity (60-arcminute/1 degree)", value: 60 },
+  { label: "30'", title: "Medium granularity (30-arcminute/0.5 degree)", value: 30 },
+  { label: "15'", title: "Fine granularity (15-arcminute/0.25 degree)", value: 15 },
   { label: "10'", title: "Very fine granularity (10-arcminute)", value: 10 },
   { label: "5'", title: "Maximum granularity (5-arcminute) - Warning: can be laggy", value: 5 },
 ];

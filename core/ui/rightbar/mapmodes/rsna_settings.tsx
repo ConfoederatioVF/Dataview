@@ -112,9 +112,9 @@ export let RsnaSettings: React.FC<RsnaSettingsProps> = function (arg0_props) {
         </button>
       )}
 
-      {/* Dataset / Masks Selector */}
+      {/* Dataset/Masks Selector */}
       <div className="space-y-1">
-        <span className="text-muted-foreground block text-[10px]">{t.rsna?.source || 'Dataset / Masks'}</span>
+        <span className="text-muted-foreground block text-[10px]">{t.rsna?.source || 'Dataset/Masks'}</span>
         <div className="flex items-stretch gap-0.5 border border-border/60 p-0.5 bg-card/40">
           {src_options.map((arg0_opt) => (
             <button

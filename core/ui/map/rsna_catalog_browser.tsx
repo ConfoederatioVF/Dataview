@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { formatLocalisedString, useLocalisation } from '@localisation'
-import { formatRsnaNumber, type RsnaConfig, type RsnaDatasetMode } from './use_rsna_layer'
+import { formatRsnaNumber, getRsnaActionButtonClass, type RsnaConfig, type RsnaDatasetMode } from './use_rsna_layer'
 
 export interface RsnaCatalogBrowserProps {
   catalog: any | null
@@ -359,29 +359,29 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
     >
 
         {/* View Switcher, Search & Dataset Filter Toolbar */}
-        <div className="px-3 py-2 border-b border-border/60 bg-background/50 space-y-2 shrink-0">
+        <div className="px-3 py-1.5 border-b border-border/60 bg-background/50 space-y-1.5 shrink-0">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => set_view_mode('catalog')}
-                className={`px-2.5 py-1 text-[11px] border cursor-pointer flex items-center gap-1.5 transition-colors ${view_mode === 'catalog'
+                className={`px-2 py-0.5 text-[11px] border cursor-pointer flex items-center gap-1.5 transition-colors ${view_mode === 'catalog'
                   ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
                   : 'border-border/60 text-muted-foreground hover:text-foreground bg-card/40'
                   }`}
               >
-                <Icon name="menu_book" className="text-xs" />
+                <Icon name="menu_book" size={13} />
                 <span>{t.rsna?.tablesIndicatorsTab || 'Tables & Indicators'}</span>
               </button>
               <button
                 type="button"
                 onClick={() => set_view_mode('territories')}
-                className={`px-2.5 py-1 text-[11px] border cursor-pointer flex items-center gap-1.5 transition-colors ${view_mode === 'territories'
+                className={`px-2 py-0.5 text-[11px] border cursor-pointer flex items-center gap-1.5 transition-colors ${view_mode === 'territories'
                   ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
                   : 'border-border/60 text-muted-foreground hover:text-foreground bg-card/40'
                   }`}
               >
-                <Icon name="table_chart" className="text-xs" />
+                <Icon name="table_chart" size={13} />
                 <span>{t.rsna?.nationalAccountsTab || 'National Accounts'}</span>
               </button>
             </div>
@@ -419,7 +419,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
           </div>
 
           <div className="relative flex items-center">
-            <Icon name="search" className="text-xs text-muted-foreground absolute left-2.5 pointer-events-none" />
+            <Icon name="search" size={13} className="text-muted-foreground absolute left-2.5 pointer-events-none" />
             <input
               type="text"
               value={search_query}
@@ -427,7 +427,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                 set_search_query(arg0_e.target.value)
               }}
               placeholder={t.rsna?.searchCatalogPlaceholder || 'Search sections, tables, commodities, or indicators...'}
-              className="w-full h-8 pl-8 pr-8 bg-card border border-border text-foreground text-xs focus:outline-none focus:border-[rgb(200,40,40)]"
+              className="w-full h-7 pl-8 pr-8 bg-card border border-border text-foreground text-xs focus:outline-none focus:border-[rgb(200,40,40)]"
             />
             {search_query && (
               <button
@@ -437,7 +437,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                 }}
                 className="absolute right-2 text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                <Icon name="close" className="text-xs" />
+                <Icon name="close" size={13} />
               </button>
             )}
           </div>
@@ -489,32 +489,35 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
 
             <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
               {territory_mode === 'ranking' ? (
-                <table className="w-full text-left border-collapse text-[11px]">
-                  <thead className="sticky top-0 z-10 bg-card border-b border-border text-[10px] uppercase tracking-wider text-muted-foreground">
+                <table className="w-full text-left border-collapse text-[11px] leading-tight">
+                  <thead className="sticky top-0 z-10 bg-card border-b border-border text-[10px] uppercase tracking-wider text-muted-foreground whitespace-nowrap">
                     <tr>
-                      <th className="py-1.5 px-2.5 w-10 font-mono">#</th>
-                      <th className="py-1.5 px-2.5">
+                      <th className="py-1 px-2 w-9 font-mono">#</th>
+                      <th className="py-1 px-2">
                         <button type="button" onClick={() => toggle_sort('name')} className="hover:text-white cursor-pointer font-bold uppercase tracking-wider">
-                          {t.rsna?.countries || 'Polity'} {territory_sort.key === 'name' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
+                          {t.rsna?.countries || 'Polities'} {territory_sort.key === 'name' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
                         </button>
                       </th>
-                      <th className="py-1.5 px-2.5 w-20">
+                      <th className="py-1 px-2 w-16">
                         <button type="button" onClick={() => toggle_sort('source')} className="hover:text-white cursor-pointer font-bold uppercase tracking-wider">
-                          {t.rsna?.source || 'Dataset'} {territory_sort.key === 'source' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
+                          {t.rsna?.datasetLabel || 'Dataset'} {territory_sort.key === 'source' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
                         </button>
                       </th>
-                      <th className="py-1.5 px-2.5 text-right">
+                      <th className="py-1 px-2 w-24 text-right font-bold uppercase tracking-wider">
+                        {t.rsna?.yearLabel || 'Year'}
+                      </th>
+                      <th className="py-1 px-2 w-24 text-right">
                         <button type="button" onClick={() => toggle_sort('value')} className="hover:text-white cursor-pointer font-bold uppercase tracking-wider">
                           {t.rsna?.valueLabel || 'Value'} ({arg0_props.currentYear}) {territory_sort.key === 'value' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
                         </button>
                       </th>
-                      <th className="py-1.5 px-2.5 w-20 text-right" />
+                      <th className="py-1 px-2 w-[86px] text-right" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/40">
+                  <tbody className="divide-y divide-border/35">
                     {ranking_rows.length === 0 ? (
                       <tr>
-                        <td colSpan={5} className="p-6 text-center text-xs text-muted-foreground">
+                        <td colSpan={6} className="p-5 text-center text-xs text-muted-foreground">
                           {t.rsna?.noTablesFound || 'No matching econometric tables or indicators.'}
                         </td>
                       </tr>
@@ -528,6 +531,9 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                           interp_txt = formatLocalisedString(t.rsna?.carriedFromYear || 'from £1£', arg0_row.year_matched)
                         else if (arg0_row.year_matched)
                           interp_txt = String(arg0_row.year_matched)
+                        let fb_label = (arg0_row.is_fallback && arg0_row.fallback_region_name)
+                          ? formatLocalisedString(t.rsna?.regionalFallback || 'Regional fallback: £1£', arg0_row.fallback_region_name)
+                          : ''
 
                         return (
                           <tr
@@ -536,31 +542,24 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                               if (on_open_territory)
                                 on_open_territory(arg0_row.id, { x: arg0_e.clientX, y: arg0_e.clientY }, arg0_row.name, arg0_row.short_source_label, { bucket: effective_table_id, indicator: effective_ind_id })
                             }}
-                            className={`cursor-pointer transition-colors ${is_hl
+                            className={`cursor-pointer transition-colors even:bg-muted/10 ${is_hl
                               ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)]'
                               : 'hover:bg-muted/35'
                               }`}
                           >
-                            <td className="py-1.5 px-2.5 font-mono text-[10px] text-muted-foreground">{arg1_idx + 1}</td>
-                            <td className="py-1.5 px-2.5">
-                              <div className="font-medium text-foreground truncate max-w-[260px]" title={arg0_row.name}>
-                                {arg0_row.name}
+                            <td className="py-0.5 px-2 font-mono text-[10px] text-muted-foreground whitespace-nowrap">{arg1_idx + 1}</td>
+                            <td className="py-0.5 px-2 max-w-[300px]">
+                              <div className="truncate text-foreground font-medium" title={fb_label ? `${arg0_row.name} (${fb_label})` : arg0_row.name}>
+                                <span>{arg0_row.name}</span>
+                                {fb_label && <span className="text-[10px] text-muted-foreground ml-1.5">· {arg0_row.fallback_region_name}</span>}
                               </div>
-                              {arg0_row.is_fallback && arg0_row.fallback_region_name && (
-                                <div className="text-[9px] text-muted-foreground truncate">
-                                  {formatLocalisedString(t.rsna?.regionalFallback || 'Regional fallback: £1£', arg0_row.fallback_region_name)}
-                                </div>
-                              )}
                             </td>
-                            <td className="py-1.5 px-2.5 font-mono text-[10px] text-muted-foreground">{arg0_row.short_source_label}</td>
-                            <td className="py-1.5 px-2.5 text-right">
-                              <div className="font-mono font-bold text-foreground">{formatRsnaNumber(arg0_row.value)}</div>
-                              {interp_txt && <div className="font-mono text-[9px] text-muted-foreground">{interp_txt}</div>}
-                            </td>
-                            <td className="py-1.5 px-2.5 text-right">
-                              <span className="px-1.5 py-0.5 text-[9px] border border-border/60 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white inline-flex items-center gap-1">
-                                <span>{t.rsna?.openExplorer || 'Open'}</span>
-                                <Icon name="open_in_new" className="text-[10px]" />
+                            <td className="py-0.5 px-2 font-mono text-[10px] text-muted-foreground whitespace-nowrap">{arg0_row.short_source_label}</td>
+                            <td className="py-0.5 px-2 font-mono text-[10px] text-muted-foreground text-right whitespace-nowrap">{interp_txt}</td>
+                            <td className="py-0.5 px-2 font-mono font-bold text-foreground text-right whitespace-nowrap">{formatRsnaNumber(arg0_row.value)}</td>
+                            <td className="py-0.5 px-2 text-right whitespace-nowrap">
+                              <span className={getRsnaActionButtonClass(false)}>
+                                {t.rsna?.viewTables || 'View Tables'}
                               </span>
                             </td>
                           </tr>
@@ -570,30 +569,30 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                   </tbody>
                 </table>
               ) : (
-                <table className="w-full text-left border-collapse text-[11px]">
-                  <thead className="sticky top-0 z-10 bg-card border-b border-border text-[10px] uppercase tracking-wider text-muted-foreground">
+                <table className="w-full text-left border-collapse text-[11px] leading-tight">
+                  <thead className="sticky top-0 z-10 bg-card border-b border-border text-[10px] uppercase tracking-wider text-muted-foreground whitespace-nowrap">
                     <tr>
-                      <th className="py-1.5 px-2.5">
+                      <th className="py-1 px-2">
                         <button type="button" onClick={() => toggle_sort('name')} className="hover:text-white cursor-pointer font-bold uppercase tracking-wider">
-                          {t.rsna?.countries || 'Polity'} {territory_sort.key === 'name' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
+                          {t.rsna?.countries || 'Polities'} {territory_sort.key === 'name' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
                         </button>
                       </th>
-                      <th className="py-1.5 px-2.5 w-24">{t.rsna?.scopeLabel || 'Scope'}</th>
-                      <th className="py-1.5 px-2.5 w-20">
+                      <th className="py-1 px-2 w-20">{t.rsna?.scopeLabel || 'Scope'}</th>
+                      <th className="py-1 px-2 w-16">
                         <button type="button" onClick={() => toggle_sort('source')} className="hover:text-white cursor-pointer font-bold uppercase tracking-wider">
-                          {t.rsna?.source || 'Dataset'} {territory_sort.key === 'source' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
+                          {t.rsna?.datasetLabel || 'Dataset'} {territory_sort.key === 'source' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
                         </button>
                       </th>
-                      <th className="py-1.5 px-2.5 w-28 font-mono">{t.rsna?.domainLabel || 'Domain'}</th>
-                      <th className="py-1.5 px-2.5 w-20 text-right">
+                      <th className="py-1 px-2 w-24 font-mono">{t.rsna?.domainLabel || 'Domain'}</th>
+                      <th className="py-1 px-2 w-16 text-right">
                         <button type="button" onClick={() => toggle_sort('buckets')} className="hover:text-white cursor-pointer font-bold uppercase tracking-wider">
                           {t.rsna?.tablesLabel || 'Tables'} {territory_sort.key === 'buckets' ? (territory_sort.dir === 'asc' ? '↑' : '↓') : ''}
                         </button>
                       </th>
-                      <th className="py-1.5 px-2.5 w-20 text-right" />
+                      <th className="py-1 px-2 w-[86px] text-right" />
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border/40">
+                  <tbody className="divide-y divide-border/35">
                     {directory_rows.map((arg0_tr) => {
                       let is_hl = highlight_territory_id === arg0_tr.id
                       let dom = Array.isArray(arg0_tr.data_year_domain) ? `${arg0_tr.data_year_domain[0]}-${arg0_tr.data_year_domain[1]}` : ''
@@ -604,20 +603,19 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                             if (on_open_territory)
                               on_open_territory(arg0_tr.id, { x: arg0_e.clientX, y: arg0_e.clientY }, arg0_tr.name, arg0_tr.short_source_label, { bucket: effective_table_id, indicator: effective_ind_id })
                           }}
-                          className={`cursor-pointer transition-colors ${is_hl
+                          className={`cursor-pointer transition-colors even:bg-muted/10 ${is_hl
                             ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)]'
                             : 'hover:bg-muted/35'
                             }`}
                         >
-                          <td className="py-1.5 px-2.5 font-medium text-foreground truncate max-w-[260px]" title={arg0_tr.name}>{arg0_tr.name}</td>
-                          <td className="py-1.5 px-2.5 text-[10px] text-muted-foreground">{arg0_tr.granularity}</td>
-                          <td className="py-1.5 px-2.5 font-mono text-[10px] text-muted-foreground">{arg0_tr.short_source_label}</td>
-                          <td className="py-1.5 px-2.5 font-mono text-[10px] text-muted-foreground">{dom}</td>
-                          <td className="py-1.5 px-2.5 text-right font-mono text-foreground">{arg0_tr.bucket_count}</td>
-                          <td className="py-1.5 px-2.5 text-right">
-                            <span className="px-1.5 py-0.5 text-[9px] border border-border/60 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white inline-flex items-center gap-1">
-                              <span>{t.rsna?.openExplorer || 'Open'}</span>
-                              <Icon name="open_in_new" className="text-[10px]" />
+                          <td className="py-0.5 px-2 font-medium text-foreground truncate max-w-[280px]" title={arg0_tr.name}>{arg0_tr.name}</td>
+                          <td className="py-0.5 px-2 text-[10px] text-muted-foreground whitespace-nowrap">{arg0_tr.granularity}</td>
+                          <td className="py-0.5 px-2 font-mono text-[10px] text-muted-foreground whitespace-nowrap">{arg0_tr.short_source_label}</td>
+                          <td className="py-0.5 px-2 font-mono text-[10px] text-muted-foreground whitespace-nowrap">{dom}</td>
+                          <td className="py-0.5 px-2 text-right font-mono text-foreground whitespace-nowrap">{arg0_tr.bucket_count}</td>
+                          <td className="py-0.5 px-2 text-right whitespace-nowrap">
+                            <span className={getRsnaActionButtonClass(false)}>
+                              {t.rsna?.viewTables || 'View Tables'}
                             </span>
                           </td>
                         </tr>
@@ -641,7 +639,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                 onClick={() => {
                   set_active_section('ALL')
                 }}
-                className={`w-full flex items-center justify-between px-2 py-1.5 text-left text-[11px] cursor-pointer transition-colors ${active_section === 'ALL'
+                className={`w-full flex items-center justify-between px-2 py-1 text-left text-[11px] leading-tight cursor-pointer transition-colors ${active_section === 'ALL'
                   ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)] text-white font-bold'
                   : 'text-foreground hover:bg-muted/40'
                   }`}
@@ -662,7 +660,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                     onClick={() => {
                       set_active_section(arg0_sec.id)
                     }}
-                    className={`w-full flex items-center justify-between gap-1.5 px-2 py-1.5 text-left text-[11px] cursor-pointer transition-colors ${is_sec_active
+                    className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 text-left text-[11px] leading-tight cursor-pointer transition-colors ${is_sec_active
                       ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)] text-white font-bold'
                       : 'text-foreground hover:bg-muted/40'
                       }`}
@@ -682,7 +680,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
               <span className="font-mono">{filtered_tables.length}</span>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border/40">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border/35">
               {filtered_tables.length === 0 ? (
                 <div className="p-4 text-center text-xs text-muted-foreground">
                   {t.rsna?.noTablesFound || 'No matching econometric tables or indicators.'}
@@ -699,18 +697,16 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                       onClick={() => {
                         set_selected_table_id(arg0_tbl.id)
                       }}
-                      className={`w-full px-2.5 py-2 text-left cursor-pointer transition-colors ${is_selected
+                      className={`w-full px-2 py-1 text-left cursor-pointer transition-colors ${is_selected
                         ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)] text-white font-bold'
                         : 'text-foreground hover:bg-muted/40'
                         }`}
                     >
-                      <div className="flex items-start justify-between gap-1.5">
-                        <span className={`text-[11px] leading-snug line-clamp-2 ${is_selected ? 'font-bold text-white' : 'font-semibold text-foreground'}`} title={arg0_tbl.name}>
-                          {arg0_tbl.name}
-                        </span>
+                      <div className={`text-[11px] leading-tight truncate ${is_selected ? 'font-bold text-white' : 'font-semibold text-foreground'}`} title={arg0_tbl.name}>
+                        {arg0_tbl.name}
                       </div>
-                      <div className="mt-1 flex items-center justify-between gap-1 text-[9px] text-muted-foreground font-mono">
-                        <span className="truncate">{badges.join(' / ')} {yr_dom ? `· ${yr_dom}` : ''}</span>
+                      <div className="mt-0.5 flex items-center justify-between gap-1 text-[9px] text-muted-foreground font-mono leading-none">
+                        <span className="truncate">{badges.join('/')} {yr_dom ? `· ${yr_dom}` : ''}</span>
                         <span className="shrink-0">{arg0_tbl.indicators?.length || 0} ind · {arg0_tbl.territory_count || 0} masks</span>
                       </div>
                     </button>
@@ -727,7 +723,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
               <span className="font-mono shrink-0">{filtered_indicators.length}</span>
             </div>
 
-            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border/40">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar divide-y divide-border/35">
               {filtered_indicators.length === 0 ? (
                 <div className="p-4 text-center text-xs text-muted-foreground">
                   {t.rsna?.noTablesFound || 'No matching econometric tables or indicators.'}
@@ -746,12 +742,12 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                           return
                         on_select_indicator(active_table.id, arg0_ind.id)
                       }}
-                      className={`w-full px-2.5 py-1.5 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${is_mapped_ind
+                      className={`w-full px-2 py-1 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${is_mapped_ind
                         ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)]'
                         : 'hover:bg-muted/35'
                         }`}
                     >
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 leading-tight">
                         <div className="text-[11px] font-medium text-foreground truncate" title={arg0_ind.name}>
                           {arg0_ind.name}
                         </div>
@@ -773,17 +769,12 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                               set_view_mode('territories')
                             }
                           }}
-                          className="p-0.5 border border-border/60 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer transition-colors"
+                          className={getRsnaActionButtonClass(false)}
                         >
-                          <Icon name="table_chart" className="text-[11px]" />
+                          {t.rsna?.viewTables || 'View Tables'}
                         </span>
-                        <span
-                          className={`px-1.5 py-0.5 text-[9px] border shrink-0 ${is_mapped_ind
-                            ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
-                            : 'border-border/60 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white'
-                            }`}
-                        >
-                          {is_mapped_ind ? 'Active' : (t.rsna?.showOnMap || 'Show on map')}
+                        <span className={getRsnaActionButtonClass(is_mapped_ind)}>
+                          {is_mapped_ind ? (t.rsna?.activeLabel || 'Active') : (t.rsna?.showOnMap || 'Show on map')}
                         </span>
                       </div>
                     </button>

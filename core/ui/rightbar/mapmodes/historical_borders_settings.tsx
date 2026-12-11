@@ -97,13 +97,13 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
                 {t.subadmin?.unifiedOption || 'Unified (ADM0-ADM3)'}
               </SelectItem>
               <SelectItem value="adm1_borders">
-                {t.subadmin?.adm1 || 'ADM1 (Provinces / States)'}
+                {t.subadmin?.adm1 || 'ADM1 (Provinces/States)'}
               </SelectItem>
               <SelectItem value="adm2_borders">
-                {t.subadmin?.adm2 || 'ADM2 (Districts / Counties)'}
+                {t.subadmin?.adm2 || 'ADM2 (Districts/Counties)'}
               </SelectItem>
               <SelectItem value="adm3_borders">
-                {t.subadmin?.adm3 || 'ADM3 (Communes / Parishes)'}
+                {t.subadmin?.adm3 || 'ADM3 (Communes/Parishes)'}
               </SelectItem>
             </SelectContent>
           </Select>

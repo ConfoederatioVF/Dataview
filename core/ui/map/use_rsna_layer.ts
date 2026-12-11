@@ -248,6 +248,27 @@ export function formatRsnaNumber (arg0_val: number): string {
 
 
 /**
+ * Returns uniform compact action button classes for rSNA Explorer controls (View Tables / Show on map / Active).
+ *
+ * @param {boolean} [arg0_is_active=false]
+ *
+ * @returns {string}
+ */
+export function getRsnaActionButtonClass (arg0_is_active: boolean = false): string {
+  //Convert from parameters
+  let is_active = Boolean(arg0_is_active)
+
+  //Declare local instance variables
+  let base_cls = 'inline-flex items-center justify-center h-[20px] px-1.5 text-[10px] leading-none whitespace-nowrap border cursor-pointer transition-colors shrink-0'
+
+  //Return statement
+  return is_active
+    ? `${base_cls} border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold`
+    : `${base_cls} border-border/60 bg-card/40 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white`
+}
+
+
+/**
  * Builds concise hover tooltip payload for a hovered rSNA feature using the current slice.
  *
  * @param {any | null} arg0_feature

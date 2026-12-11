@@ -94,7 +94,7 @@
     },
     {
       id: "none",
-      label: "No Basemap (Land / Sea)",
+      label: "No Basemap (Land/Sea)",
     },
   ],
 }

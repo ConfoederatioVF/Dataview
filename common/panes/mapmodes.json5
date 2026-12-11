@@ -44,7 +44,7 @@
   // Control shortcut descriptions
   controlsFooter: [
     "Left Drag: Pan map view",
-    "Ctrl + Drag / Right-click: Pitch & rotate 3D camera",
+    "Ctrl + Drag/Right-click: Pitch & rotate 3D camera",
     "Double-click: Reset map camera",
     "Hover: Inspect coordinates & values",
   ],

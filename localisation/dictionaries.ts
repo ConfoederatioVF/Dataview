@@ -699,6 +699,7 @@ export interface LocalisationConfig {
     allShort?: string
     allSources?: string
     allTables?: string
+    activeLabel?: string
     brMitchell: string
     browseTables?: string
     browserTitle?: string
@@ -712,6 +713,7 @@ export interface LocalisationConfig {
     compareGlobally?: string
     compareTerritories: string
     countries: string
+    datasetLabel?: string
     domainLabel?: string
     envelopeLabel?: string
     exportCsv: string
@@ -756,8 +758,10 @@ export interface LocalisationConfig {
     temporalWindow: string
     title: string
     valueLabel?: string
+    viewTables?: string
     viewTerritoriesTable?: string
     wid: string
+    yearLabel?: string
   }
   subadmin?: {
     adm0?: string

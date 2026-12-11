@@ -272,6 +272,7 @@ let runExport = function (): void {
       year: yr,
       region: pan.region,
       bbox: [west, east, south, north],
+      raw_total_active_in_bbox: raw_cities.length,
       total_active_in_bbox: cities.length,
       binary_total_entries: store.count,
       bleed_points: bleed_points,

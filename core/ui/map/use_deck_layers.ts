@@ -26,9 +26,10 @@ import {
   transformGeometryToEqualEarth,
 } from '@framework/geopng/equal_earth.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
-import { materializeBinaryFeature, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
+import type { SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import {
   buildBorderLookup,
+  extractCompactBorderFeaturesFromBinary,
   type BorderLookup,
 } from '@framework/stadester/stadester_wire_decoder.ts'
 import {
@@ -244,13 +245,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       return EMPTY_BORDER_LOOKUP
     if (border_ds === 'adm_unified_borders' || border_ds === 'subadmin_borders') {
       let bin = options.historicalBordersData?.binary
-      if (bin && bin.tiers[0].feat_count > 0) {
-        let n0 = bin.tiers[0].feat_count
-        let adm0_feats: HistoricalBorderFeature[] = new Array(n0)
-        for (let i = 0; i < n0; i++)
-          adm0_feats[i] = materializeBinaryFeature(bin, i)!
-        return buildBorderLookup(adm0_feats)
-      }
+      if (bin && bin.tiers[0].feat_count > 0)
+        return buildBorderLookup(extractCompactBorderFeaturesFromBinary(bin))
       let adm0_feats = (options.historicalBordersData?.features || []).filter(
         (arg0_f: any) => Number(arg0_f.properties?.adm_level) === 0 || (!arg0_f.properties?.is_subadmin && arg0_f.properties?.adm_level === undefined)
       )

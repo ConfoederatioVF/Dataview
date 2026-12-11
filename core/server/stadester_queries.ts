@@ -24,13 +24,15 @@ import {
   getNearbyCityKeys,
   loadDataset,
 } from './stadester_loader.ts'
-import { registerBinaryStoreSwapListener } from './stadester_compiler.ts'
+import { getHotBinaryStoreSync, registerBinaryStoreSwapListener } from './stadester_compiler.ts'
 import {
   buildCompactPayloadFromCities,
   getBinaryAuthoritativeCapitalsAtYear,
   queryBinaryCitiesAtYear,
   streamBinaryCitiesAtYear,
 } from './stadester_binary_queries.ts'
+import type { BinaryDatasetStore } from './stadester_binary_format.ts'
+import { queryStadwir3Buffer, streamStadwir3AtYear } from './stadester_wire_v3.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
 
 export let _cache_authoritative_capitals_by_year = new Map<string, Map<string, { area?: number; color: string; name?: string; state_id?: number | string }>>()
@@ -537,7 +539,7 @@ export function getCitiesAtYear (
   let all_city_keys: string[]
   let binary_store = getBinaryDatasetStore(dataset_name)
   let bugged_set: Set<string>
-  let cache_key = `${dataset_name}:${target_year}:${options.month !== undefined ? options.month : 1}:${options.day !== undefined ? options.day : 1}:${options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01}:${options.max_cities !== undefined ? options.max_cities : 4000}:${options.bbox ? options.bbox.join(',') : ''}:${options.color_mode || 'growth'}:${options.preserve_capitals !== false}:${Boolean(options.include_other_names)}`
+  let cache_key = `${dataset_name}:${target_year}:${options.month !== undefined ? options.month : 1}:${options.day !== undefined ? options.day : 1}:${options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01}:${options.max_cities !== undefined ? options.max_cities : 4000}:${options.bbox ? options.bbox.join(',') : ''}:${options.preserve_capitals !== false}:${Boolean(options.include_other_names)}`
   let cshapes_capitals_by_city_key = new Map<string, { area?: number; city_idx?: number; color?: string; name?: string; state_id?: number | string }>()
   let indexed: Record<string, CityIndexEntry>
   let max_cities = options.max_cities !== undefined ? options.max_cities : 4000
@@ -909,7 +911,7 @@ export function getCompactCitiesAtYear (
   let year = arg1_year !== undefined ? arg1_year : 1950
 
   //Declare local instance variables
-  let cache_key = `${dataset_name}:${year}:${options.month !== undefined ? options.month : 1}:${options.day !== undefined ? options.day : 1}:${options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01}:${options.max_cities !== undefined ? options.max_cities : 4000}:${options.bbox ? options.bbox.join(',') : ''}:${options.color_mode || 'growth'}:${Boolean(options.include_other_names)}`
+  let cache_key = `${dataset_name}:${year}:${options.month !== undefined ? options.month : 1}:${options.day !== undefined ? options.day : 1}:${options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01}:${options.max_cities !== undefined ? options.max_cities : 4000}:${options.bbox ? options.bbox.join(',') : ''}:${options.preserve_capitals !== false}:${Boolean(options.include_other_names)}`
   let cities: CityRenderPoint[]
   let payload: CompactCitiesPayload
 
@@ -1021,4 +1023,156 @@ export async function streamCompactBinaryCitiesAtYear (
 
   //Return statement
   return cities_count
+}
+
+
+/**
+ * Synchronously encodes a single `STADWIR3` binary city Buffer directly from an already-hot `BinaryDatasetStore`.
+ *
+ * @param {BinaryDatasetStore} arg0_store
+ * @param {string} arg1_dataset_name
+ * @param {number} arg2_year
+ * @param {StadesterQueryOptions} arg3_options
+ *
+ * @returns {Buffer}
+ */
+export function queryStadwir3Sync (
+  arg0_store: BinaryDatasetStore,
+  arg1_dataset_name: string,
+  arg2_year: number,
+  arg3_options: StadesterQueryOptions
+): Buffer {
+  //Convert from parameters
+  let dataset_name = arg1_dataset_name
+  void dataset_name
+  let options = arg3_options
+  let store = arg0_store
+  let target_year = arg2_year
+
+  //Declare local instance variables
+  let auth_capitals = getBinaryAuthoritativeCapitalsAtYear(
+    store,
+    Math.floor(target_year),
+    options.month !== undefined ? options.month : 1,
+    options.day !== undefined ? options.day : 1,
+    options.dataset || 'defacto_borders'
+  )
+
+  //Return statement
+  return queryStadwir3Buffer(store, target_year, options, auth_capitals)
+}
+
+
+/**
+ * Queries and directly packs a `STADWIR3` binary Buffer for a dataset/year/options,
+ * falling back cleanly to `STADWIR2` on legacy uncompiled JSON datasets.
+ *
+ * @param {string | undefined} arg0_dataset_name
+ * @param {number} arg1_year
+ * @param {StadesterQueryOptions} arg2_options
+ *
+ * @returns {Promise<Buffer>}
+ */
+export async function queryStadwir3AtYear (
+  arg0_dataset_name: string | undefined,
+  arg1_year: number,
+  arg2_options: StadesterQueryOptions
+): Promise<Buffer> {
+  //Convert from parameters
+  let dataset_name = (arg0_dataset_name) ? arg0_dataset_name : getDefaultStadesterDatasetId()
+  let options = (arg2_options) ? arg2_options : {}
+  let target_year = arg1_year
+
+  //Function body
+  let hot = getHotBinaryStoreSync(dataset_name)
+  let store = hot?.store || (await getBinaryDatasetStoreAsync(dataset_name)).store
+  if (store && store.count > 0)
+    return queryStadwir3Sync(store, dataset_name, target_year, options)
+
+  let { packBinaryCitiesResponse } = await import('./stadester_binary_queries.ts')
+  let compact_payload = getCompactCitiesAtYear(dataset_name, target_year, options)
+
+  //Return statement
+  return packBinaryCitiesResponse(compact_payload)
+}
+
+
+/**
+ * Streams length-prefixed `STADWIR3` binary frames directly from a `BinaryDatasetStore`
+ * (or legacy `STADWIR2` frames if the store is uncompiled), optionally returning the concatenated framed Buffer.
+ *
+ * @param {string | undefined} arg0_dataset_name
+ * @param {number} arg1_year
+ * @param {StadesterQueryOptions} arg2_options
+ * @param {number} arg3_initial_chunk_size
+ * @param {number} arg4_chunk_size
+ * @param {(arg0_wire_buf: Buffer, arg1_chunk_idx: number) => void} arg5_on_chunk
+ * @param {() => boolean} [arg6_should_abort]
+ * @param {boolean} [arg7_collect_framed=false]
+ *
+ * @returns {Promise<{ framed_buf: Buffer | null; total_streamed: number }>}
+ */
+export async function streamCompactBinaryV3CitiesAtYear (
+  arg0_dataset_name: string | undefined,
+  arg1_year: number,
+  arg2_options: StadesterQueryOptions,
+  arg3_initial_chunk_size: number,
+  arg4_chunk_size: number,
+  arg5_on_chunk: (arg0_wire_buf: Buffer, arg1_chunk_idx: number) => void,
+  arg6_should_abort?: () => boolean,
+  arg7_collect_framed: boolean = false
+): Promise<{ framed_buf: Buffer | null; total_streamed: number }> {
+  //Convert from parameters
+  let chunk_size = arg4_chunk_size
+  let collect_framed = arg7_collect_framed
+  let dataset_name = (arg0_dataset_name) ? arg0_dataset_name : getDefaultStadesterDatasetId()
+  let initial_chunk_size = arg3_initial_chunk_size
+  let on_chunk = arg5_on_chunk
+  let options = (arg2_options) ? arg2_options : {}
+  let should_abort = arg6_should_abort
+  let target_year = arg1_year
+
+  //Guard clauses
+  if (should_abort && should_abort())
+    return { framed_buf: null, total_streamed: 0 }
+
+  //Function body
+  let hot = getHotBinaryStoreSync(dataset_name)
+  let store = hot?.store || (await getBinaryDatasetStoreAsync(dataset_name)).store
+  if (should_abort && should_abort())
+    return { framed_buf: null, total_streamed: 0 }
+
+  if (store && store.count > 0) {
+    let auth_capitals = getBinaryAuthoritativeCapitalsAtYear(
+      store,
+      Math.floor(target_year),
+      options.month !== undefined ? options.month : 1,
+      options.day !== undefined ? options.day : 1,
+      options.dataset || 'defacto_borders'
+    )
+    return await streamStadwir3AtYear(
+      store,
+      target_year,
+      options,
+      auth_capitals,
+      initial_chunk_size,
+      chunk_size,
+      on_chunk,
+      should_abort,
+      collect_framed
+    )
+  }
+
+  let total_streamed = await streamCompactBinaryCitiesAtYear(
+    dataset_name,
+    target_year,
+    options,
+    initial_chunk_size,
+    chunk_size,
+    on_chunk,
+    should_abort
+  )
+
+  //Return statement
+  return { framed_buf: null, total_streamed }
 }

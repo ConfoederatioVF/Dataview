@@ -131,6 +131,8 @@ export interface MapViewerProps {
   snapToKeyframes?: boolean
   stadesterCities?: CityPoint[]
   stadesterConfig?: StadesterConfig
+  stadesterWireBuffer?: ArrayBuffer | null
+  stadesterWireMeta?: { dataset: string; maxCities: number; minPop: number; year: number } | null
   syncMonthWithTimeline?: boolean
   timelineYear?: number
   uiVisible?: boolean

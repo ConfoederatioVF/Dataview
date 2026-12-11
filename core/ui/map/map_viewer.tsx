@@ -147,6 +147,8 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let snap_to_keyframes = props.snapToKeyframes ?? false
   let stadester_cities = props.stadesterCities
   let stadester_config = props.stadesterConfig
+  let stadester_wire_buffer = props.stadesterWireBuffer
+  let stadester_wire_meta = props.stadesterWireMeta
   let timeline_year = props.timelineYear
   let ui_visible = props.uiVisible !== undefined ? props.uiVisible : true
 
@@ -680,7 +682,29 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     return null
   }, [is_historical_borders_active, is_subadmin_borders_active, border_dataset, historical_borders_config?.unifiedTiers?.adm0Visible, historical_borders_result.bordersData, historical_borders_result.domain])
 
-  let active_borders_for_stadester = sovereign_borders_data
+  let active_borders_for_stadester = useMemo(() => {
+    if (!is_historical_borders_active || !historical_borders_result.bordersData)
+      return null
+    let bd = historical_borders_result.bordersData
+    if (!is_subadmin_borders_active) {
+      return bd.binary
+        ? { binary: bd.binary, date: bd.date, year: bd.year }
+        : bd
+    }
+    if (border_dataset === 'adm_unified_borders' && (historical_borders_config?.unifiedTiers?.adm0Visible ?? true)) {
+      if (bd.binary && bd.binary.tiers[0].feat_count > 0)
+        return { binary: bd.binary, date: bd.date, year: bd.year }
+      return sovereign_borders_data
+    }
+    return null
+  }, [
+    is_historical_borders_active,
+    is_subadmin_borders_active,
+    border_dataset,
+    historical_borders_config?.unifiedTiers?.adm0Visible,
+    historical_borders_result.bordersData,
+    sovereign_borders_data,
+  ])
   let hovered_city_region = (stadester_config?.colorMode === 'region' || stadester_config?.colorMode === 'continent')
     ? (hovered_city?.region ? hovered_city.region.toLowerCase().trim() : null)
     : null
@@ -696,6 +720,8 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     projection,
     selectedCityKey: selected_city_key,
     viewState: proj_view_states[projection],
+    wireBuffer: stadester_wire_buffer,
+    wireMeta: stadester_wire_meta,
     year: timeline_year || 1950,
   })
   stadester_pick_ctx_ref.current = {

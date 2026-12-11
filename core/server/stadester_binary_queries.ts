@@ -1,7 +1,8 @@
 import path from 'path'
-import { AtlasBordersService } from './AtlasBordersService.ts'
+import { AtlasBordersService, registerAtlasCacheClearer } from './AtlasBordersService.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
 import { mergeStadesterRawSourceIds, resolveStadesterSourceCitations } from './stadester_sources.ts'
+import { readDetailPackRecordPooled } from './stadester_store_accel.ts'
 import {
   getPrimaryCityName,
   isBuggedCityName,
@@ -40,7 +41,6 @@ import {
   getBinaryCityHistoricalNames,
   getEraBandIndex,
   hasBinaryCityCapitalState,
-  readDetailPackRecord,
   readPackedString,
   resolveBinaryCityNameAtFrac,
   type BinaryDatasetStore,
@@ -48,6 +48,30 @@ import {
 
 export let WIRE_MAGIC = 'STADWIRE'
 export let WIRE_V2_MAGIC = 'STADWIR2'
+
+let MAX_BINARY_STEM_CACHE = 4096
+let NON_ASCII_RE = /[^\u0020-\u007E]/
+let atlas_cap_clear_gen = 0
+let auth_cap_cache_by_store = new WeakMap<BinaryDatasetStore, Map<string, Map<string, { area?: number; city_idx?: number; color: string; name?: string; state_id?: number | string }>>>()
+let binary_cap_stem_cache = new Map<string, string>()
+
+
+function normalizeCapitalNameStemCached (arg0_name: string): string {
+  if (!arg0_name)
+    return ''
+  let hit = binary_cap_stem_cache.get(arg0_name)
+  if (hit !== undefined)
+    return hit
+  let val = normalizeCapitalNameStem(arg0_name)
+  if (binary_cap_stem_cache.size >= MAX_BINARY_STEM_CACHE)
+    binary_cap_stem_cache.clear()
+  binary_cap_stem_cache.set(arg0_name, val)
+  return val
+}
+
+registerAtlasCacheClearer(() => {
+  atlas_cap_clear_gen++
+})
 
 /**
  * Binary-searches a slice of a flat Int16Array for the first index >= target_year.
@@ -359,7 +383,17 @@ export function getBinaryAuthoritativeCapitalsAtYear (
   let year = Math.floor(arg1_year)
 
   //Declare local instance variables
+  let cache_key = `${atlas_cap_clear_gen}:${year}:${month}:${day}:${border_dataset}`
   let capitals_by_city = new Map<string, { area?: number; city_idx?: number; color: string; name?: string; state_id?: number | string }>()
+  let store_cap_cache = auth_cap_cache_by_store.get(store)
+
+  //Guard clauses
+  if (!store_cap_cache) {
+    store_cap_cache = new Map()
+    auth_cap_cache_by_store.set(store, store_cap_cache)
+  }
+  if (store_cap_cache.has(cache_key))
+    return store_cap_cache.get(cache_key)!
 
   //Function body
   try {
@@ -413,6 +447,20 @@ export function getBinaryAuthoritativeCapitalsAtYear (
           cand_indices.push(direct_idx)
       }
 
+      let p_prim_key = p.capkey ? normalizePrimaryCityKey(p.capkey) : ''
+      let cap_name_lower = (p.capname || '').toLowerCase().trim()
+      let cap_name_nfd = cap_name_lower && NON_ASCII_RE.test(cap_name_lower)
+        ? cap_name_lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        : cap_name_lower
+      let cap_stem = cap_name_lower ? normalizeCapitalNameStemCached(p.capname || '') : ''
+      let clean_cap_name = cap_name_lower
+        ? ((!cap_name_nfd.includes('(') && !cap_name_nfd.includes('[') && !cap_name_nfd.includes(';') && !cap_name_nfd.includes('.') && !cap_name_nfd.includes('-') && !cap_name_nfd.includes('saint'))
+            ? cap_name_nfd
+            : cap_name_nfd.replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').split(';')[0].trim().replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-)/, '').replace(/\bsaint\b/g, 'st').replace(/\./g, ''))
+        : ''
+      let p_name_l = (p.name || '').toLowerCase().trim()
+      let is_ghsl_capkey = Boolean(p.capkey?.startsWith('ghsl-'))
+
       for (let x = 0; x < cand_indices.length; x++) {
         let idx = cand_indices[x]
         let min_yr = store.min_year[idx]
@@ -439,18 +487,15 @@ export function getBinaryAuthoritativeCapitalsAtYear (
         }
 
         let c_key = readPackedString(store.key_buf, store.key_offsets, idx)
-        let c_id = readPackedString(store.id_buf, store.id_offsets, idx)
-        let c_name = readPackedString(store.name_buf, store.name_offsets, idx)
-        let c_country = readPackedString(store.country_buf, store.country_offsets, idx)
         let has_cap_recs = (store.flags[idx] & FLAG_HAS_CAPITALS) !== 0
 
         let score = 0
-        let c_prim_key = normalizePrimaryCityKey(c_key)
-        let p_prim_key = p.capkey ? normalizePrimaryCityKey(p.capkey) : ''
-        let is_key_match = Boolean(
-          p.capkey &&
-          (c_key === p.capkey || c_id === p.capkey || (c_prim_key && p_prim_key && c_prim_key === p_prim_key))
-        )
+        let is_direct_key = Boolean(p.capkey && (c_key === p.capkey || readPackedString(store.id_buf, store.id_offsets, idx) === p.capkey))
+        let is_key_match = is_direct_key
+        if (!is_key_match && p.capkey && p_prim_key) {
+          let c_prim_key = normalizePrimaryCityKey(c_key)
+          is_key_match = Boolean(c_prim_key && c_prim_key === p_prim_key)
+        }
         let is_state_match = Boolean(
           has_cap_recs &&
           p.state_id !== undefined &&
@@ -459,60 +504,60 @@ export function getBinaryAuthoritativeCapitalsAtYear (
         if (is_key_match)
           score += 200000
 
+        let c_name = cap_name_lower ? readPackedString(store.name_buf, store.name_offsets, idx) : ''
         let is_name_match = false
-        let cap_name_lower = (p.capname || '').toLowerCase().trim()
         if (cap_name_lower) {
           let c_name_lower = c_name.toLowerCase().trim()
-          let c_name_nfd = c_name_lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-          let cap_name_nfd = cap_name_lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-          let cap_stem = normalizeCapitalNameStem(p.capname || '')
-          let clean_c_name = c_name_nfd.replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').split(';')[0].trim().replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-)/, '').replace(/\bsaint\b/g, 'st').replace(/\./g, '')
-          let clean_cap_name = cap_name_nfd.replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').split(';')[0].trim().replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-)/, '').replace(/\bsaint\b/g, 'st').replace(/\./g, '')
-          let c_stem = normalizeCapitalNameStem(c_name)
-          let key_base_raw = c_key.replace(/^(stadester|ghsl|oxford)-/i, '').split('-')[0].replace(/\(.*?\)/g, '').trim()
-          let key_base_name = key_base_raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-          let key_base_stem = normalizeCapitalNameStem(key_base_raw)
-
-          if (
-            c_name_lower === cap_name_lower ||
-            c_name_nfd === cap_name_nfd ||
-            clean_c_name === clean_cap_name ||
-            (c_stem.length >= 3 && c_stem === cap_stem) ||
-            (key_base_name && key_base_name === clean_cap_name) ||
-            (key_base_stem.length >= 3 && key_base_stem === cap_stem)
-          ) {
+          if (c_name_lower === cap_name_lower) {
             is_name_match = true
           } else {
-            let other_str = readPackedString(store.other_buf, store.other_offsets, idx)
-            let alias_pool: string[] = other_str ? other_str.split('\x1f') : []
-            let hist_len = store.hist_city_len[idx]
-            if (hist_len > 0) {
-              let hist_off = store.hist_city_off[idx]
-              for (let h = 0; h < hist_len; h++)
-                alias_pool.push(readPackedString(store.hist_name_buf, store.hist_name_off, hist_off + h))
+            let c_name_nfd = NON_ASCII_RE.test(c_name_lower) ? c_name_lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : c_name_lower
+            let clean_c_name = (!c_name_nfd.includes('(') && !c_name_nfd.includes('[') && !c_name_nfd.includes(';') && !c_name_nfd.includes('.') && !c_name_nfd.includes('-') && !c_name_nfd.includes('saint'))
+              ? c_name_nfd
+              : c_name_nfd.replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').split(';')[0].trim().replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-)/, '').replace(/\bsaint\b/g, 'st').replace(/\./g, '')
+            let c_stem = normalizeCapitalNameStemCached(c_name)
+            let key_base_raw = c_key.replace(/^(stadester|ghsl|oxford)-/i, '').split('-')[0].replace(/\(.*?\)/g, '').trim()
+            let key_base_low = key_base_raw.toLowerCase()
+            let key_base_name = NON_ASCII_RE.test(key_base_low) ? key_base_low.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : key_base_low
+            let key_base_stem = normalizeCapitalNameStemCached(key_base_raw)
+
+            if (
+              c_name_nfd === cap_name_nfd ||
+              clean_c_name === clean_cap_name ||
+              (c_stem.length >= 3 && c_stem === cap_stem) ||
+              (key_base_name && key_base_name === clean_cap_name) ||
+              (key_base_stem.length >= 3 && key_base_stem === cap_stem)
+            ) {
+              is_name_match = true
+            } else {
+              let other_str = readPackedString(store.other_buf, store.other_offsets, idx)
+              let alias_pool: string[] = other_str ? other_str.split('\x1f') : []
+              let hist_len = store.hist_city_len[idx]
+              if (hist_len > 0) {
+                let hist_off = store.hist_city_off[idx]
+                for (let h = 0; h < hist_len; h++)
+                  alias_pool.push(readPackedString(store.hist_name_buf, store.hist_name_off, hist_off + h))
+              }
+              is_name_match = alias_pool.some((arg0_on) => {
+                let on_clean = String(arg0_on || '').replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').trim().toLowerCase()
+                let on_nfd = NON_ASCII_RE.test(on_clean) ? on_clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : on_clean
+                let on_stem = normalizeCapitalNameStemCached(arg0_on || '')
+                return (
+                  on_clean === cap_name_lower ||
+                  on_nfd === cap_name_nfd ||
+                  (cap_stem.length >= 3 && on_stem === cap_stem)
+                )
+              })
             }
-            is_name_match = alias_pool.some((arg0_on) => {
-              let on_clean = String(arg0_on || '').replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').trim().toLowerCase()
-              let on_nfd = on_clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-              let on_stem = normalizeCapitalNameStem(arg0_on || '')
-              return (
-                on_clean === cap_name_lower ||
-                on_nfd === cap_name_nfd ||
-                (cap_stem.length >= 3 && on_stem === cap_stem)
-              )
-            })
           }
         }
 
-        let c_country_l = c_country.toLowerCase().trim()
-        let p_name_l = (p.name || '').toLowerCase().trim()
-        let is_ghsl_country_coord = Boolean(
-          p.capkey?.startsWith('ghsl-') &&
-          dist <= 0.12 &&
-          c_country_l &&
-          p_name_l &&
-          (p_name_l.includes(c_country_l) || c_country_l.includes(p_name_l))
-        )
+        let is_ghsl_country_coord = false
+        if (is_ghsl_capkey && dist <= 0.12 && p_name_l) {
+          let c_country_l = readPackedString(store.country_buf, store.country_offsets, idx).toLowerCase().trim()
+          if (c_country_l && (p_name_l.includes(c_country_l) || c_country_l.includes(p_name_l)))
+            is_ghsl_country_coord = true
+        }
         let is_exact_coord_match = dist <= 0.01 || is_ghsl_country_coord || (is_state_match && dist <= 0.20)
         if (!is_key_match && !is_name_match && !is_exact_coord_match)
           continue
@@ -585,6 +630,13 @@ export function getBinaryAuthoritativeCapitalsAtYear (
   } catch (arg0_err) {
     console.error('[StadesterBinaryQueries] Error resolving border capitals:', arg0_err)
   }
+
+  if (store_cap_cache.size >= 200) {
+    let oldest_cap_k = store_cap_cache.keys().next().value
+    if (oldest_cap_k !== undefined)
+      store_cap_cache.delete(oldest_cap_k)
+  }
+  store_cap_cache.set(cache_key, capitals_by_city)
 
   //Return statement
   return capitals_by_city
@@ -1314,15 +1366,28 @@ export function findBinaryCityIndexByKey (arg0_store: BinaryDatasetStore, arg1_k
   if (!raw_key || store.count === 0)
     return -1
 
+  //Fast exact-key / bare / prefixed probe BEFORE running Unicode NFD normalisation & regexes
+  let exact_h = fnv1a32(raw_key)
+  let exact_bucket = exact_h & store.hash_mask
+  let exact_ptr = store.hash_bucket_heads[exact_bucket]
+  for (let z = 0; exact_ptr !== -1 && z < 64; z++) {
+    if (store.hash_entry_hashes[exact_ptr] === exact_h) {
+      let c_idx = store.hash_entry_city[exact_ptr]
+      if (readPackedString(store.key_buf, store.key_offsets, c_idx) === raw_key)
+        return c_idx
+    }
+    exact_ptr = store.hash_entry_next[exact_ptr]
+  }
+
   //Declare local instance variables
   let bare_key = raw_key.replace(/^(stadester-|ghsl-|oxford-)/i, '')
-  let bare_nfd = bare_key.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+  let bare_nfd = (NON_ASCII_RE.test(bare_key) ? bare_key.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : bare_key).toLowerCase().trim()
   let has_country_hyphen = bare_nfd.includes('-')
   let clean_city_name = !has_country_hyphen
     ? bare_nfd.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim()
     : ''
   let primary_key = normalizePrimaryCityKey(raw_key)
-  let raw_nfd = raw_key.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+  let raw_nfd = (NON_ASCII_RE.test(raw_key) ? raw_key.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : raw_key).toLowerCase().trim()
   let probes = [
     raw_key,
     bare_key,
@@ -1349,9 +1414,10 @@ export function findBinaryCityIndexByKey (arg0_store: BinaryDatasetStore, arg1_k
         let c_idx = store.hash_entry_city[ptr]
         let c_key = readPackedString(store.key_buf, store.key_offsets, c_idx)
         let c_id = readPackedString(store.id_buf, store.id_offsets, c_idx)
-        let c_name_nfd = readPackedString(store.name_buf, store.name_offsets, c_idx).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
-        let c_name_clean = c_name_nfd.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim()
-        let c_key_nfd = c_key.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+        let c_nm_raw = readPackedString(store.name_buf, store.name_offsets, c_idx)
+        let c_name_nfd = (NON_ASCII_RE.test(c_nm_raw) ? c_nm_raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : c_nm_raw).toLowerCase().trim()
+        let c_name_clean = c_name_nfd.includes('(') ? c_name_nfd.replace(/\([^)]*\)/g, '').replace(/\s+/g, ' ').trim() : c_name_nfd
+        let c_key_nfd = (NON_ASCII_RE.test(c_key) ? c_key.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : c_key).toLowerCase().trim()
         let c_bare_nfd = c_key_nfd.replace(/^(stadester-|ghsl-|oxford-)/, '')
         let c_primary = normalizePrimaryCityKey(c_key)
         if (
@@ -1495,7 +1561,7 @@ export function queryBinaryCityByKey (
     let detail: any = null
     if (s_idx !== 65535 && s_idx < store.shard_files.length) {
       let pack_path = path.join(store.dataset_dir, 'shards', store.shard_files[s_idx])
-      detail = readDetailPackRecord(pack_path, store.detail_offset[idx], store.detail_len[idx])
+      detail = readDetailPackRecordPooled(pack_path, store.detail_offset[idx], store.detail_len[idx])
     }
     let key_str = readPackedString(store.key_buf, store.key_offsets, idx)
     let name_str = readPackedString(store.name_buf, store.name_offsets, idx)

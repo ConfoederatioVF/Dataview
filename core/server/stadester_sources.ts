@@ -1,5 +1,7 @@
 import fs from 'fs'
 import path from 'path'
+import { DEFAULT_STADESTER_SCALING_CONFIG, getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { FilepathDefines } from './filepath_defines.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
 import { resolveDatasetSourceFiles } from './stadester_loader.ts'
 
@@ -20,7 +22,7 @@ let LEGACY_CANONICAL_CITATIONS: Record<string, string> = {
   wikidata: 'Wikidata Contributors. *Wikidata: Free Knowledge Base (Historical Settlement & Population Records)*. Wikimedia Foundation, 2025, [wikidata.org/](https://www.wikidata.org/).',
   worldcitypop: 'GeoNames and National Statistical Offices. *Global Populated Places Population Gazetteer*. GeoNames, 2024, [geonames.org/](https://www.geonames.org/).',
 }
-let cached_sources_by_dataset = new Map<string, { map: Record<string, string>; mtime: number }>()
+let cached_sources_by_dataset = new Map<string, { checked_ms: number; map: Record<string, string>; mtime: number; path: string }>()
 
 /**
  * Clears cached Stadestér citation dictionaries so updated `stadester_sources.json` files reload immediately.
@@ -35,7 +37,7 @@ export function clearStadesterSourcesCache (): void {
 
 /**
  * Loads the semicolon-delimited citation dictionary (`stadester_sources.json`) for a Stadestér dataset
- * with mtime-based hot-reloading.
+ * with TTL-gated mtime hot-reloading (avoiding repeated filesystem scans on every city query).
  *
  * @param {string} [arg0_dataset_name]
  *
@@ -47,28 +49,45 @@ export function getStadesterSourcesMap (arg0_dataset_name?: string): Record<stri
 
   //Declare local instance variables
   let cached = cached_sources_by_dataset.get(dataset_name)
-  let resolved_files = resolveDatasetSourceFiles(dataset_name)
-  let sources_path = resolved_files.dir_path ? path.join(resolved_files.dir_path, 'stadester_sources.json') : ''
+  let now_ms = Date.now()
+  let ttl_ms = getOptimisationConfig().config?.stadester_scaling?.source_mtime_ttl_ms ?? DEFAULT_STADESTER_SCALING_CONFIG.source_mtime_ttl_ms
 
   //Guard clauses
+  if (cached && (now_ms - cached.checked_ms) < ttl_ms)
+    return cached.map
+
+  let sources_path = (cached && cached.path && fs.existsSync(cached.path)) ? cached.path : ''
+  if (!sources_path) {
+    let clean_stem = dataset_name.endsWith('.json') ? dataset_name.slice(0, -5) : dataset_name
+    let direct_path = path.join(FilepathDefines.get().root_folders.l_stad, clean_stem, 'stadester_sources.json')
+    if (fs.existsSync(direct_path)) {
+      sources_path = direct_path
+    } else {
+      let resolved_files = resolveDatasetSourceFiles(dataset_name)
+      sources_path = resolved_files.dir_path ? path.join(resolved_files.dir_path, 'stadester_sources.json') : ''
+    }
+  }
+
   if (!sources_path || !fs.existsSync(sources_path)) {
-    cached_sources_by_dataset.set(dataset_name, { map: {}, mtime: 0 })
+    cached_sources_by_dataset.set(dataset_name, { checked_ms: now_ms, map: {}, mtime: 0, path: '' })
     return {}
   }
 
   //Function body
   try {
     let mtime = fs.statSync(sources_path).mtimeMs
-    if (cached && mtime === cached.mtime)
+    if (cached && mtime === cached.mtime && sources_path === cached.path) {
+      cached.checked_ms = now_ms
       return cached.map
+    }
     let parsed = JSON.parse(fs.readFileSync(sources_path, 'utf8'))
     let map = (parsed && parsed.sources && typeof parsed.sources === 'object') ? parsed.sources : {}
-    cached_sources_by_dataset.set(dataset_name, { map, mtime })
+    cached_sources_by_dataset.set(dataset_name, { checked_ms: now_ms, map, mtime, path: sources_path })
     //Return statement
     return map
   } catch (err) {
     console.error(`[StadesterSources] Failed reading ${sources_path}:`, err)
-    cached_sources_by_dataset.set(dataset_name, { map: {}, mtime: 0 })
+    cached_sources_by_dataset.set(dataset_name, { checked_ms: now_ms, map: {}, mtime: 0, path: sources_path })
     return {}
   }
 }

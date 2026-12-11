@@ -1,42 +1,678 @@
 import type { CityPoint } from '../geopng/types.ts'
-import {
-  normalizeCapitalNameStem,
-  normalizePrimaryCityKey,
-} from './city_metadata_framework.ts'
+export {
+  buildBorderLookup,
+  computeBordersContextSignature,
+  extractCompactBorderFeatures,
+  extractCompactBorderFeaturesFromBinary,
+  type BorderCapitalEntry,
+  type BorderLookup,
+  type CompactBorderFeature,
+} from './stadester_border_context.ts'
 
-export interface CompactBorderFeature {
-  area?: number
-  bbox?: number[]
-  cap_coords?: [number, number]
-  capkey?: string
-  caplat?: number
-  caplong?: number
-  capname?: string
-  color?: string
-  geometry?: any
-  id?: number | string
-  is_acapital?: boolean
-  name?: string
-  name_long?: string
-  state_id?: number | string
+export interface StadesterColumnarSlice {
+  cap_color_by_idx: Map<number, string>
+  cap_name_by_idx: Map<number, string>
+  cap_state_id_by_idx?: Map<number, number>
+  capitals: Uint8Array
+  coords: Float32Array
+  count: number
+  country_dict: string[]
+  country_ids: Uint16Array | Uint8Array
+  growth: Float32Array
+  key_buf: Uint8Array
+  key_offsets: Uint32Array
+  name_buf: Uint8Array
+  name_offsets: Uint32Array
+  other_by_idx: Map<number, string[]>
+  pops: Float32Array
+  region_dict: string[]
+  region_ids: Uint16Array | Uint8Array
+  state_ids: Int32Array
 }
 
-export interface BorderLookup {
-  acapital_state_ids: Set<string>
-  active_capitals_by_key: Map<string, any>
-  active_capitals_by_name: Map<string, any>
-  active_capitals_list: any[]
-  active_polity_names: Set<string>
-  active_state_capitals_by_sid: Map<string, { cap_coords?: [number, number]; capkey?: string; capname?: string }>
-  active_state_ids: Set<string>
-  polity_features: {
-    by_name: Map<string, any>
-    by_sid: Map<string, any>
+class LazyColumnarSlice implements StadesterColumnarSlice {
+  _other_cache: Map<number, string[]> | null
+  _other_raw_bytes: Uint8Array | null
+  _other_raw_idxs: Uint32Array | null
+  cap_color_by_idx: Map<number, string>
+  cap_name_by_idx: Map<number, string>
+  cap_state_id_by_idx?: Map<number, number>
+  capitals: Uint8Array
+  coords: Float32Array
+  count: number
+  country_dict: string[]
+  country_ids: Uint16Array | Uint8Array
+  growth: Float32Array
+  key_buf: Uint8Array
+  key_offsets: Uint32Array
+  name_buf: Uint8Array
+  name_offsets: Uint32Array
+  pops: Float32Array
+  region_dict: string[]
+  region_ids: Uint16Array | Uint8Array
+  state_ids: Int32Array
+
+  constructor (
+    arg0_fields: Omit<StadesterColumnarSlice, 'other_by_idx'>,
+    arg1_other_idxs: Uint32Array | null,
+    arg2_other_bytes: Uint8Array | null
+  ) {
+    this._other_cache = null
+    this._other_raw_bytes = arg2_other_bytes
+    this._other_raw_idxs = arg1_other_idxs
+    this.cap_color_by_idx = arg0_fields.cap_color_by_idx
+    this.cap_name_by_idx = arg0_fields.cap_name_by_idx
+    this.cap_state_id_by_idx = arg0_fields.cap_state_id_by_idx
+    this.capitals = arg0_fields.capitals
+    this.coords = arg0_fields.coords
+    this.count = arg0_fields.count
+    this.country_dict = arg0_fields.country_dict
+    this.country_ids = arg0_fields.country_ids
+    this.growth = arg0_fields.growth
+    this.key_buf = arg0_fields.key_buf
+    this.key_offsets = arg0_fields.key_offsets
+    this.name_buf = arg0_fields.name_buf
+    this.name_offsets = arg0_fields.name_offsets
+    this.pops = arg0_fields.pops
+    this.region_dict = arg0_fields.region_dict
+    this.region_ids = arg0_fields.region_ids
+    this.state_ids = arg0_fields.state_ids
+  }
+
+  get other_by_idx (): Map<number, string[]> {
+    if (this._other_cache)
+      return this._other_cache
+    let m = new Map<number, string[]>()
+    if (this._other_raw_idxs && this._other_raw_bytes && this._other_raw_bytes.byteLength > 0) {
+      let parts = decodeUtf8Tail(this._other_raw_bytes).split('\0')
+      let o_idxs = this._other_raw_idxs
+      for (let i = 0; i < o_idxs.length && i < parts.length; i++) {
+        if (parts[i])
+          m.set(o_idxs[i], parts[i].split('\x1f'))
+      }
+    }
+    this._other_cache = m
+    return m
   }
 }
 
+
+/**
+ * Looks up `other_names` for city index `arg1_idx` without decoding the UTF-8 alias tail
+ * unless `arg1_idx` is present in the sorted sparse alias index table.
+ *
+ * @param {StadesterColumnarSlice} arg0_slice
+ * @param {number} arg1_idx
+ *
+ * @returns {string[] | undefined}
+ */
+export function getColumnarOtherNames (
+  arg0_slice: StadesterColumnarSlice,
+  arg1_idx: number
+): string[] | undefined {
+  let idx = arg1_idx
+  let lazy = arg0_slice as LazyColumnarSlice
+  if (lazy._other_cache)
+    return lazy._other_cache.get(idx)
+  let raw_idxs = lazy._other_raw_idxs
+  if (raw_idxs !== undefined) {
+    if (!raw_idxs || raw_idxs.length === 0)
+      return undefined
+    let lo = 0
+    let hi = raw_idxs.length - 1
+    let found = false
+    for (let z = 0; z < 32 && lo <= hi; z++) {
+      let mid = (lo + hi) >>> 1
+      let mv = raw_idxs[mid]
+      if (mv === idx) {
+        found = true
+        break
+      }
+      if (mv < idx)
+        lo = mid + 1
+      else
+        hi = mid - 1
+    }
+    if (!found)
+      return undefined
+  }
+  return arg0_slice.other_by_idx.get(idx)
+}
+
+
+/**
+ * Returns whether a columnar slice has an alias record for `arg1_idx` without triggering lazy UTF-8 decode.
+ *
+ * @param {StadesterColumnarSlice} arg0_slice
+ * @param {number} arg1_idx
+ *
+ * @returns {boolean}
+ */
+export function hasColumnarOtherNames (arg0_slice: StadesterColumnarSlice, arg1_idx: number): boolean {
+  let idx = arg1_idx
+  let lazy = arg0_slice as LazyColumnarSlice
+  if (lazy._other_cache)
+    return lazy._other_cache.has(idx)
+  let raw_idxs = lazy._other_raw_idxs
+  if (raw_idxs !== undefined) {
+    if (!raw_idxs || raw_idxs.length === 0)
+      return false
+    let lo = 0
+    let hi = raw_idxs.length - 1
+    for (let z = 0; z < 32 && lo <= hi; z++) {
+      let mid = (lo + hi) >>> 1
+      let mv = raw_idxs[mid]
+      if (mv === idx)
+        return true
+      if (mv < idx)
+        lo = mid + 1
+      else
+        hi = mid - 1
+    }
+    return false
+  }
+  return arg0_slice.other_by_idx.has(idx)
+}
+
 let NON_ASCII_RE = /[^\u0020-\u007E]/
-let text_decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null
+let utf8_decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null
+let utf8_encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null
+
+
+/**
+ * Fast ASCII-first UTF-8 decoder over a flat `Uint8Array` + `Uint32Array` offset table.
+ *
+ * @param {Uint8Array} arg0_buf
+ * @param {Uint32Array} arg1_offsets
+ * @param {number} arg2_index
+ *
+ * @returns {string}
+ */
+export function decodeColumnarUtf8String (
+  arg0_buf: Uint8Array,
+  arg1_offsets: Uint32Array,
+  arg2_index: number
+): string {
+  //Convert from parameters
+  let buf = arg0_buf
+  let index = arg2_index
+  let offsets = arg1_offsets
+
+  //Declare local instance variables
+  let end = offsets[index + 1]
+  let start = offsets[index]
+
+  //Guard clauses
+  if (end <= start)
+    return ''
+
+  //Function body
+  let len = end - start
+  if (len <= 64) {
+    let out = ''
+    let is_ascii = true
+    for (let i = start; i < end; i++) {
+      let b = buf[i]
+      if (b >= 128) {
+        is_ascii = false
+        break
+      }
+      out += String.fromCharCode(b)
+    }
+    if (is_ascii)
+      return out
+  }
+
+  let sub = buf.subarray(start, end)
+  if (utf8_decoder)
+    return utf8_decoder.decode(sub)
+
+  //Return statement
+  return Buffer.from(sub.buffer, sub.byteOffset, sub.byteLength).toString('utf8')
+}
+
+
+/**
+ * Decodes raw UTF-8 byte buffer to string across browser and Node.js runtimes.
+ *
+ * @param {Uint8Array} arg0_bytes
+ *
+ * @returns {string}
+ */
+function decodeUtf8Tail (arg0_bytes: Uint8Array): string {
+  //Convert from parameters
+  let bytes = arg0_bytes
+
+  //Guard clauses
+  if (bytes.byteLength === 0)
+    return ''
+
+  //Fast Node Buffer UTF-8 path (avoids TextDecoder slice overhead)
+  if (typeof Buffer !== 'undefined')
+    return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('utf8')
+
+  //Return statement
+  return utf8_decoder
+    ? utf8_decoder.decode(bytes)
+    : ''
+}
+
+
+/**
+ * Packs a JS `string[]` array into a contiguous UTF-8 `Uint8Array` and `Uint32Array` offset table.
+ * Used as an adapter when legacy `STADWIRE` / `STADWIR2` or JS object arrays enter the columnar pipeline.
+ *
+ * @param {string[]} arg0_strings
+ *
+ * @returns {{ buf: Uint8Array; offsets: Uint32Array }}
+ */
+export function packColumnarStrings (arg0_strings: string[]): { buf: Uint8Array; offsets: Uint32Array } {
+  //Convert from parameters
+  let strings = arg0_strings
+
+  //Declare local instance variables
+  let len = strings.length
+  let offsets = new Uint32Array(len + 1)
+
+  //Guard clauses
+  if (len === 0)
+    return { buf: new Uint8Array(0), offsets }
+
+  //Function body
+  if (utf8_encoder) {
+    let encoded_parts: Uint8Array[] = new Array(len)
+    let total = 0
+    for (let i = 0; i < len; i++) {
+      offsets[i] = total
+      let s = strings[i] || ''
+      let e = utf8_encoder.encode(s)
+      encoded_parts[i] = e
+      total += e.byteLength
+    }
+    offsets[len] = total
+    let buf = new Uint8Array(total)
+    for (let i = 0; i < len; i++)
+      buf.set(encoded_parts[i], offsets[i])
+    return { buf, offsets }
+  }
+
+  let total = 0
+  for (let i = 0; i < len; i++) {
+    offsets[i] = total
+    if (strings[i])
+      total += Buffer.byteLength(strings[i], 'utf8')
+  }
+  offsets[len] = total
+  let node_buf = Buffer.allocUnsafe(total)
+  for (let i = 0; i < len; i++) {
+    if (strings[i])
+      node_buf.write(strings[i], offsets[i], 'utf8')
+  }
+
+  //Return statement
+  return { buf: new Uint8Array(node_buf.buffer, node_buf.byteOffset, node_buf.byteLength), offsets }
+}
+
+
+/**
+ * Parses a `STADWIR3`, `STADWIR2`, or `STADWIRE` ArrayBuffer directly into zero-copy `StadesterColumnarSlice` views
+ * (`O(1)` view construction for `STADWIR3`, fallback adapter for legacy v1/v2).
+ *
+ * @param {ArrayBuffer} arg0_buffer
+ *
+ * @returns {StadesterColumnarSlice | null}
+ */
+export function parseBinaryCitiesWireColumnar (arg0_buffer: ArrayBuffer): StadesterColumnarSlice | null {
+  //Convert from parameters
+  let buffer = arg0_buffer
+
+  //Guard clauses
+  if (!buffer || buffer.byteLength < 16)
+    return null
+
+  //Declare local instance variables
+  let view = new DataView(buffer)
+  let magic = String.fromCharCode(
+    view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3),
+    view.getUint8(4), view.getUint8(5), view.getUint8(6), view.getUint8(7)
+  )
+
+  //Function body
+  if (magic === 'STADWIR3' && buffer.byteLength >= 32) {
+    let count = view.getUint32(8, true)
+    let flags_bits = view.getUint32(12, true)
+    let key_bytes = view.getUint32(16, true)
+    let name_bytes = view.getUint32(20, true)
+    let dict_bytes = view.getUint32(24, true)
+    let use_binary_tail = (flags_bits & 4) !== 0
+    let use_sparse_cap_cols = (flags_bits & 8) !== 0
+    let use_u8_country = (flags_bits & 16) !== 0
+    let use_u8_region = (flags_bits & 32) !== 0
+    let pad4 = function (arg0_v: number): number {
+      return (arg0_v + 3) & ~3
+    }
+
+    let off = 32
+    let coords = new Float32Array(buffer, off, count*2)
+    off += count*8
+    let pops = new Float32Array(buffer, off, count)
+    off += count*4
+    let growth = new Float32Array(buffer, off, count)
+    off += count*4
+
+    let state_ids: Int32Array = use_sparse_cap_cols ? new Int32Array(0) : new Int32Array(buffer, off, count)
+    if (!use_sparse_cap_cols)
+      off += count*4
+
+    let key_offsets = new Uint32Array(buffer, off, count + 1)
+    off += (count + 1)*4
+    let name_offsets = new Uint32Array(buffer, off, count + 1)
+    off += (count + 1)*4
+
+    let country_ids: Uint16Array | Uint8Array
+    if (use_u8_country) {
+      country_ids = new Uint8Array(buffer, off, count)
+      off += pad4(count)
+    } else {
+      country_ids = new Uint16Array(buffer, off, count)
+      off += pad4(count*2)
+    }
+
+    let region_ids: Uint16Array | Uint8Array
+    if (use_u8_region) {
+      region_ids = new Uint8Array(buffer, off, count)
+      off += pad4(count)
+    } else {
+      region_ids = new Uint16Array(buffer, off, count)
+      off += pad4(count*2)
+    }
+
+    let capitals: Uint8Array
+    if (!use_sparse_cap_cols) {
+      capitals = new Uint8Array(buffer, off, count)
+      off += pad4(count)
+    } else {
+      capitals = new Uint8Array(count)
+    }
+
+    let key_buf = new Uint8Array(buffer, off, key_bytes)
+    off += pad4(key_bytes)
+    let name_buf = new Uint8Array(buffer, off, name_bytes)
+    off += pad4(name_bytes)
+
+    let cap_color_by_idx = new Map<number, string>()
+    let cap_name_by_idx = new Map<number, string>()
+    let cap_state_id_by_idx: Map<number, number> | undefined = use_sparse_cap_cols ? new Map<number, number>() : undefined
+    let lazy_other_bytes: Uint8Array | null = null
+    let lazy_other_idxs: Uint32Array | null = null
+    let country_dict: string[] = []
+    let region_dict: string[] = []
+
+    if (use_binary_tail && dict_bytes >= 24) {
+      let tail_view = new DataView(buffer, off, dict_bytes)
+      let cd_len = tail_view.getUint16(0, true)
+      let rd_len = tail_view.getUint16(2, true)
+      let cap_len = tail_view.getUint32(4, true)
+      let other_len = tail_view.getUint32(8, true)
+      let dict_str_bytes = tail_view.getUint32(12, true)
+      let other_str_bytes = tail_view.getUint32(16, true)
+
+      let tp = off + 24
+      let cap_idxs = cap_len > 0 ? new Uint32Array(buffer, tp, cap_len) : null
+      tp += cap_len*4
+      let cap_sids = cap_len > 0 ? new Int32Array(buffer, tp, cap_len) : null
+      tp += cap_len*4
+      let other_idxs = other_len > 0 ? new Uint32Array(buffer, tp, other_len) : null
+      tp += other_len*4
+
+      let total_dict_strs = cd_len + rd_len + cap_len*2
+      let dict_parts = (total_dict_strs > 0 && dict_str_bytes > 0)
+        ? decodeUtf8Tail(new Uint8Array(buffer, tp, dict_str_bytes)).split('\0')
+        : []
+      tp += dict_str_bytes
+
+      country_dict = dict_parts.slice(0, cd_len)
+      region_dict = dict_parts.slice(cd_len, cd_len + rd_len)
+      let col_base = cd_len + rd_len
+      let nm_base = col_base + cap_len
+
+      if (cap_idxs && cap_sids) {
+        for (let i = 0; i < cap_len; i++) {
+          let ci = cap_idxs[i]
+          if (ci < count) {
+            if (use_sparse_cap_cols) {
+              capitals[ci] = 1
+              let sid = cap_sids[i]
+              if (sid !== -1)
+                cap_state_id_by_idx!.set(ci, sid)
+            }
+            let cc = dict_parts[col_base + i]
+            if (cc)
+              cap_color_by_idx.set(ci, cc)
+            let cn = dict_parts[nm_base + i]
+            if (cn)
+              cap_name_by_idx.set(ci, cn)
+          }
+        }
+      }
+
+      if (other_idxs && other_str_bytes > 0) {
+        lazy_other_idxs = other_idxs
+        lazy_other_bytes = new Uint8Array(buffer, tp, other_str_bytes)
+      }
+
+      return new LazyColumnarSlice(
+        {
+          cap_color_by_idx,
+          cap_name_by_idx,
+          cap_state_id_by_idx,
+          capitals,
+          coords,
+          count,
+          country_dict,
+          country_ids,
+          growth,
+          key_buf,
+          key_offsets,
+          name_buf,
+          name_offsets,
+          pops,
+          region_dict,
+          region_ids,
+          state_ids,
+        },
+        lazy_other_idxs,
+        lazy_other_bytes
+      )
+    } else {
+      let other_by_idx = new Map<number, string[]>()
+      let dict_str = decodeUtf8Tail(new Uint8Array(buffer, off, dict_bytes))
+      let t = dict_str ? JSON.parse(dict_str) : {}
+      country_dict = Array.isArray(t.cd) ? t.cd : []
+      region_dict = Array.isArray(t.rd) ? t.rd : []
+
+      if (Array.isArray(t.ci)) {
+        for (let i = 0; i < t.ci.length; i++) {
+          let ci = t.ci[i]
+          if (t.cc && t.cc[i])
+            cap_color_by_idx.set(ci, t.cc[i])
+          if (t.cn && t.cn[i])
+            cap_name_by_idx.set(ci, t.cn[i])
+        }
+      }
+      if (Array.isArray(t.oi) && Array.isArray(t.on)) {
+        for (let i = 0; i < t.oi.length; i++)
+          other_by_idx.set(t.oi[i], t.on[i])
+      }
+
+      return {
+        cap_color_by_idx,
+        cap_name_by_idx,
+        cap_state_id_by_idx,
+        capitals,
+        coords,
+        count,
+        country_dict,
+        country_ids,
+        growth,
+        key_buf,
+        key_offsets,
+        name_buf,
+        name_offsets,
+        other_by_idx,
+        pops,
+        region_dict,
+        region_ids,
+        state_ids,
+      }
+    }
+  }
+
+  if (magic !== 'STADWIR2' && magic !== 'STADWIRE')
+    return null
+
+  let count = view.getUint32(8, true)
+  let tail_len = view.getUint32(12, true)
+  let offset = 16
+  let coords = new Float32Array(buffer, offset, count*2)
+  offset += count*8
+  let pops = new Float32Array(buffer, offset, count)
+  offset += count*4
+  let growth = new Float32Array(buffer, offset, count)
+  offset += count*4
+
+  if (magic === 'STADWIR2') {
+    let state_ids = new Int32Array(buffer, offset, count)
+    offset += count*4
+    let country_ids = new Uint16Array(buffer, offset, count)
+    offset += count*2
+    let legacy_region_ids = new Uint8Array(buffer, offset, count)
+    offset += count
+    let region_ids = new Uint16Array(count)
+    for (let r = 0; r < count; r++) {
+      let rv = legacy_region_ids[r]
+      region_ids[r] = rv === 255 ? 65535 : rv
+    }
+    let capitals = new Uint8Array(buffer, offset, count)
+    offset += count
+
+    let t = JSON.parse(decodeUtf8Tail(new Uint8Array(buffer, offset, tail_len)))
+    let cap_color_by_idx = new Map<number, string>()
+    let cap_name_by_idx = new Map<number, string>()
+    let other_by_idx = new Map<number, string[]>()
+
+    if (Array.isArray(t.ci)) {
+      for (let i = 0; i < t.ci.length; i++) {
+        let ci = t.ci[i]
+        if (t.cc && t.cc[i])
+          cap_color_by_idx.set(ci, t.cc[i])
+        if (t.cn && t.cn[i])
+          cap_name_by_idx.set(ci, t.cn[i])
+      }
+    }
+    if (Array.isArray(t.oi) && Array.isArray(t.on)) {
+      for (let i = 0; i < t.oi.length; i++)
+        other_by_idx.set(t.oi[i], t.on[i])
+    }
+
+    let packed_keys = packColumnarStrings(t.k || [])
+    let packed_names = packColumnarStrings(t.n || [])
+    return {
+      cap_color_by_idx,
+      cap_name_by_idx,
+      capitals,
+      coords,
+      count,
+      country_dict: t.cd || [],
+      country_ids,
+      growth,
+      key_buf: packed_keys.buf,
+      key_offsets: packed_keys.offsets,
+      name_buf: packed_names.buf,
+      name_offsets: packed_names.offsets,
+      other_by_idx,
+      pops,
+      region_dict: t.rd || [],
+      region_ids,
+      state_ids,
+    }
+  }
+
+  let capitals = new Uint8Array(buffer, offset, count)
+  offset += count
+  let state_ids = new Int32Array(count)
+  for (let i = 0; i < count; i++) {
+    state_ids[i] = view.getInt32(offset + i*4, true)
+  }
+  offset += count*4
+  let s_obj = JSON.parse(decodeUtf8Tail(new Uint8Array(buffer, offset, tail_len)))
+  let country_dict: string[] = []
+  let country_map = new Map<string, number>()
+  let country_ids = new Uint16Array(count)
+  let region_dict: string[] = []
+  let region_map = new Map<string, number>()
+  let region_ids = new Uint16Array(count)
+  let cap_color_by_idx = new Map<number, string>()
+  let cap_name_by_idx = new Map<number, string>()
+  let other_by_idx = new Map<number, string[]>()
+
+  for (let i = 0; i < count; i++) {
+    let cs = s_obj.countries?.[i]
+    if (cs) {
+      let cid = country_map.get(cs)
+      if (cid === undefined) {
+        cid = country_dict.length
+        country_dict.push(cs)
+        country_map.set(cs, cid)
+      }
+      country_ids[i] = cid
+    } else {
+      country_ids[i] = 65535
+    }
+    let rs = s_obj.regions?.[i]
+    if (rs) {
+      let rid = region_map.get(rs)
+      if (rid === undefined) {
+        rid = region_dict.length
+        region_dict.push(rs)
+        region_map.set(rs, rid)
+      }
+      region_ids[i] = rid
+    } else {
+      region_ids[i] = 65535
+    }
+    if (s_obj.capital_colors?.[i])
+      cap_color_by_idx.set(i, s_obj.capital_colors[i])
+    if (s_obj.capital_names?.[i])
+      cap_name_by_idx.set(i, s_obj.capital_names[i])
+    if (s_obj.other_names?.[i])
+      other_by_idx.set(i, s_obj.other_names[i])
+  }
+
+  let packed_keys = packColumnarStrings(s_obj.keys || [])
+  let packed_names = packColumnarStrings(s_obj.names || [])
+
+  //Return statement
+  return {
+    cap_color_by_idx,
+    cap_name_by_idx,
+    capitals,
+    coords,
+    count,
+    country_dict,
+    country_ids,
+    growth,
+    key_buf: packed_keys.buf,
+    key_offsets: packed_keys.offsets,
+    name_buf: packed_names.buf,
+    name_offsets: packed_names.offsets,
+    other_by_idx,
+    pops,
+    region_dict,
+    region_ids,
+    state_ids,
+  }
+}
 
 
 /**
@@ -91,338 +727,7 @@ export function buildCappedViewportCities<T extends { key: string }> (
 
 
 /**
- * Builds indexed polity and capital lookup structures from either raw GeoJSON features
- * or pre-extracted `CompactBorderFeature` entries.
- *
- * @param {any[] | undefined} arg0_features
- *
- * @returns {BorderLookup}
- */
-export function buildBorderLookup (arg0_features?: any[]): BorderLookup {
-  //Convert from parameters
-  let features = arg0_features
-
-  //Declare local instance variables
-  let acapital_state_ids = new Set<string>()
-  let active_capitals_by_key = new Map<string, any>()
-  let active_capitals_by_name = new Map<string, any>()
-  let active_capitals_list: any[] = []
-  let active_polity_names = new Set<string>()
-  let active_state_capitals_by_sid = new Map<string, { cap_coords?: [number, number]; capkey?: string; capname?: string }>()
-  let active_state_ids = new Set<string>()
-  let polity_features_by_name = new Map<string, any>()
-  let polity_features_by_sid = new Map<string, any>()
-
-  //Guard clauses
-  if (!features || features.length === 0) {
-    return {
-      acapital_state_ids,
-      active_capitals_by_key,
-      active_capitals_by_name,
-      active_capitals_list,
-      active_polity_names,
-      active_state_capitals_by_sid,
-      active_state_ids,
-      polity_features: {
-        by_name: polity_features_by_name,
-        by_sid: polity_features_by_sid,
-      },
-    }
-  }
-
-  //Function body
-  for (let i = 0; i < features.length; i++) {
-    let feat = features[i]
-    if (!feat)
-      continue
-    let p = feat.properties || feat
-    if (!p)
-      continue
-
-    let polity_color = p.color ||
-      p.polygonFill ||
-      p.symbol?.polygonFill ||
-      p.fill_color ||
-      p.fillColor ||
-      p.symbol?.fillColor ||
-      p.symbol?.strokeColor ||
-      p.strokeColor
-    let s_id = p.state_id !== undefined ? String(p.state_id) : (p.id !== undefined ? String(p.id) : undefined)
-    let feat_bbox = feat.bbox || p.bbox
-    let feat_area = p.area !== undefined ? Number(p.area) : 0
-    if (!feat_area && feat_bbox && Array.isArray(feat_bbox) && feat_bbox.length >= 4)
-      feat_area = Math.max(0, (feat_bbox[2] - feat_bbox[0])*(feat_bbox[3] - feat_bbox[1]))
-
-    let feat_meta = {
-      area: feat_area,
-      bbox: feat_bbox,
-      color: polity_color,
-      geometry: feat.geometry,
-      polity_name: p.name,
-      state_id: p.state_id ?? p.id,
-    }
-
-    if (s_id) {
-      active_state_ids.add(s_id)
-      if (!polity_features_by_sid.has(s_id) || feat_area > (polity_features_by_sid.get(s_id)?.area || 0))
-        polity_features_by_sid.set(s_id, feat_meta)
-    }
-    if (p.state_id !== undefined) {
-      let raw_sid = String(p.state_id)
-      active_state_ids.add(raw_sid)
-      if (!polity_features_by_sid.has(raw_sid) || feat_area > (polity_features_by_sid.get(raw_sid)?.area || 0))
-        polity_features_by_sid.set(raw_sid, feat_meta)
-    }
-    if (p.id !== undefined) {
-      let raw_id = String(p.id)
-      active_state_ids.add(raw_id)
-      if (!polity_features_by_sid.has(raw_id) || feat_area > (polity_features_by_sid.get(raw_id)?.area || 0))
-        polity_features_by_sid.set(raw_id, feat_meta)
-    }
-    if (p.name) {
-      let nl = String(p.name).toLowerCase().trim()
-      active_polity_names.add(nl)
-      if (!polity_features_by_name.has(nl) || feat_area > (polity_features_by_name.get(nl)?.area || 0))
-        polity_features_by_name.set(nl, feat_meta)
-    }
-    if (p.name_long) {
-      let nll = String(p.name_long).toLowerCase().trim()
-      active_polity_names.add(nll)
-      if (!polity_features_by_name.has(nll) || feat_area > (polity_features_by_name.get(nll)?.area || 0))
-        polity_features_by_name.set(nll, feat_meta)
-    }
-
-    if (p.is_acapital) {
-      if (s_id)
-        acapital_state_ids.add(s_id)
-    } else if (p.capname || p.capkey || p.cap_coords || (p.caplong !== undefined && p.caplat !== undefined)) {
-      let cap_lat: number | undefined
-      let cap_lon: number | undefined
-      if (p.cap_coords && Array.isArray(p.cap_coords) && p.cap_coords.length >= 2) {
-        cap_lon = p.cap_coords[0]
-        cap_lat = p.cap_coords[1]
-      } else if (p.caplong !== undefined && p.caplat !== undefined) {
-        cap_lon = Number(p.caplong)
-        cap_lat = Number(p.caplat)
-      }
-
-      let cap_entry = {
-        area: feat_area,
-        bbox: feat_bbox,
-        cap_coords: (cap_lon !== undefined && cap_lat !== undefined) ? [cap_lon, cap_lat] as [number, number] : undefined,
-        capkey: p.capkey,
-        capname: p.capname,
-        color: polity_color,
-        geometry: feat.geometry,
-        polity_name: p.name,
-        state_id: p.state_id,
-      }
-
-      active_capitals_list.push(cap_entry)
-
-      if (s_id)
-        active_state_capitals_by_sid.set(s_id, {
-          cap_coords: cap_entry.cap_coords,
-          capkey: p.capkey,
-          capname: p.capname,
-        })
-
-      if (p.capkey) {
-        let existing_k = active_capitals_by_key.get(p.capkey)
-        let prim_k = normalizePrimaryCityKey(p.capkey)
-        if (!existing_k || (cap_entry.area > (existing_k.area || 0))) {
-          active_capitals_by_key.set(p.capkey, cap_entry)
-          active_capitals_by_key.set(p.capkey.toLowerCase().trim(), cap_entry)
-          if (prim_k)
-            active_capitals_by_key.set(prim_k, cap_entry)
-        }
-      }
-      if (p.capname) {
-        let names = String(p.capname).split(/[,/]/).map((arg0_s: string) => arg0_s.trim().toLowerCase()).filter(Boolean)
-        for (let x = 0; x < names.length; x++) {
-          let nm = names[x]
-          let existing_n = active_capitals_by_name.get(nm)
-          if (!existing_n || (cap_entry.area > (existing_n.area || 0))) {
-            active_capitals_by_name.set(nm, cap_entry)
-            let n_nfd = NON_ASCII_RE.test(nm) ? nm.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : nm
-            let n_clean = n_nfd.replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').trim().replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-)/, '').replace(/h$/, '')
-            let n_stem = normalizeCapitalNameStem(nm)
-            if (n_clean)
-              active_capitals_by_name.set(n_clean, cap_entry)
-            if (n_stem)
-              active_capitals_by_name.set(n_stem, cap_entry)
-          }
-        }
-      }
-    }
-  }
-
-  //Return statement
-  return {
-    acapital_state_ids,
-    active_capitals_by_key,
-    active_capitals_by_name,
-    active_capitals_list,
-    active_polity_names,
-    active_state_capitals_by_sid,
-    active_state_ids,
-    polity_features: {
-      by_name: polity_features_by_name,
-      by_sid: polity_features_by_sid,
-    },
-  }
-}
-
-
-/**
- * Downsamples a GeoJSON ring to at most `max_pts` vertices so border geometry transfers across Web Worker postMessage stay tiny.
- *
- * @param {number[][]} arg0_ring
- * @param {number} [arg1_max_pts=48]
- *
- * @returns {number[][]}
- */
-function simplifyBorderRing (arg0_ring: number[][], arg1_max_pts: number = 32): number[][] {
-  //Convert from parameters
-  let max_pts = arg1_max_pts
-  let ring = arg0_ring
-
-  //Guard clauses
-  if (!Array.isArray(ring) || ring.length === 0)
-    return ring
-
-  //Declare local instance variables
-  let out: number[][] = []
-  let step = (ring.length > max_pts) ? Math.max(1, Math.ceil((ring.length - 1)/(max_pts - 1))) : 1
-
-  //Function body
-  for (let i = 0; i < ring.length - 1; i += step)
-    out.push([Math.round(ring[i][0]*100)/100, Math.round(ring[i][1]*100)/100])
-  let last = ring[ring.length - 1]
-  out.push([Math.round(last[0]*100)/100, Math.round(last[1]*100)/100])
-
-  //Return statement
-  return out
-}
-
-
-/**
- * Downsamples a GeoJSON Polygon or MultiPolygon for lightweight worker transfer while preserving capital containment accuracy.
- *
- * @param {any} arg0_geometry
- *
- * @returns {any}
- */
-function simplifyBorderGeometry (arg0_geometry: any): any {
-  //Convert from parameters
-  let geom = arg0_geometry
-
-  //Guard clauses
-  if (!geom || !geom.type || !Array.isArray(geom.coordinates))
-    return undefined
-
-  //Function body
-  if (geom.type === 'Polygon') {
-    let rings = geom.coordinates.map((arg0_ring: number[][]) => simplifyBorderRing(arg0_ring, 32))
-    return { coordinates: rings, type: 'Polygon' }
-  }
-  if (geom.type === 'MultiPolygon') {
-    let polys: number[][][][] = []
-    for (let i = 0; i < geom.coordinates.length; i++) {
-      let poly = geom.coordinates[i]
-      if (!Array.isArray(poly) || poly.length === 0)
-        continue
-      //Skip tiny island slivers (< 0.15 deg span) to keep postMessage payloads tiny
-      let outer = poly[0]
-      if (Array.isArray(outer) && outer.length >= 3) {
-        let min_x = outer[0][0]
-        let max_x = outer[0][0]
-        let min_y = outer[0][1]
-        let max_y = outer[0][1]
-        for (let k = 1; k < outer.length; k++) {
-          let px = outer[k][0]
-          let py = outer[k][1]
-          if (px < min_x)
-            min_x = px
-          if (px > max_x)
-            max_x = px
-          if (py < min_y)
-            min_y = py
-          if (py > max_y)
-            max_y = py
-        }
-        if ((max_x - min_x) < 0.15 && (max_y - min_y) < 0.15 && geom.coordinates.length > 4)
-          continue
-      }
-      polys.push(poly.map((arg0_ring: number[][]) => simplifyBorderRing(arg0_ring, 24)))
-    }
-    return { coordinates: polys, type: 'MultiPolygon' }
-  }
-
-  //Return statement
-  return undefined
-}
-
-
-/**
- * Extracts minimal serialisable border feature payloads for postMessage transfer to the Stadestér Web Worker.
- *
- * @param {any} arg0_borders_data
- *
- * @returns {CompactBorderFeature[]}
- */
-export function extractCompactBorderFeatures (arg0_borders_data: any): CompactBorderFeature[] {
-  //Convert from parameters
-  let borders_data = arg0_borders_data
-
-  //Guard clauses
-  if (!borders_data || !Array.isArray(borders_data.features) || borders_data.features.length === 0)
-    return []
-
-  //Declare local instance variables
-  let features = borders_data.features
-  let out: CompactBorderFeature[] = new Array(features.length)
-
-  //Function body
-  for (let i = 0; i < features.length; i++) {
-    let feat = features[i]
-    let p = feat?.properties || {}
-    let polity_color = p.polygonFill ||
-      p.symbol?.polygonFill ||
-      p.fill_color ||
-      p.fillColor ||
-      p.color ||
-      p.symbol?.fillColor ||
-      p.symbol?.strokeColor ||
-      p.strokeColor
-
-    out[i] = {
-      area: p.area !== undefined ? Number(p.area) : undefined,
-      bbox: feat?.bbox || p.bbox,
-      cap_coords: (Array.isArray(p.cap_coords) && p.cap_coords.length >= 2)
-        ? [Number(p.cap_coords[0]), Number(p.cap_coords[1])]
-        : undefined,
-      capkey: p.capkey,
-      caplat: p.caplat !== undefined ? Number(p.caplat) : undefined,
-      caplong: p.caplong !== undefined ? Number(p.caplong) : undefined,
-      capname: p.capname,
-      color: polity_color,
-      geometry: simplifyBorderGeometry(feat?.geometry),
-      id: p.id,
-      is_acapital: Boolean(p.is_acapital),
-      name: p.name,
-      name_long: p.name_long,
-      state_id: p.state_id,
-    }
-  }
-
-  //Return statement
-  return out
-}
-
-
-/**
- * Unpacks either a `STADWIR2` (dictionary-encoded) or legacy `STADWIRE` binary columnar Buffer into `CityPoint[]`.
+ * Unpacks a `STADWIR3`, `STADWIR2`, or legacy `STADWIRE` binary wire Buffer into `CityPoint[]`.
  *
  * @param {ArrayBuffer} arg0_buffer
  *
@@ -430,122 +735,45 @@ export function extractCompactBorderFeatures (arg0_borders_data: any): CompactBo
  */
 export function decodeBinaryCitiesWire (arg0_buffer: ArrayBuffer): CityPoint[] | null {
   //Convert from parameters
-  let buffer = arg0_buffer
+  let slice = parseBinaryCitiesWireColumnar(arg0_buffer)
 
   //Guard clauses
-  if (!buffer || buffer.byteLength < 16)
+  if (!slice)
     return null
 
   //Declare local instance variables
-  let view = new DataView(buffer)
-  let magic = String.fromCharCode(
-    view.getUint8(0), view.getUint8(1), view.getUint8(2), view.getUint8(3),
-    view.getUint8(4), view.getUint8(5), view.getUint8(6), view.getUint8(7)
-  )
-
-  if (magic !== 'STADWIR2' && magic !== 'STADWIRE')
-    return null
-
-  //Function body
-  let count = view.getUint32(8, true)
-  let tail_len = view.getUint32(12, true)
-  let offset = 16
-  let coords = new Float32Array(buffer, offset, count*2)
-  offset += count*8
-  let pops = new Float32Array(buffer, offset, count)
-  offset += count*4
-  let growth = new Float32Array(buffer, offset, count)
-  offset += count*4
-
-  if (magic === 'STADWIR2') {
-    let state_ids = new Int32Array(buffer, offset, count)
-    offset += count*4
-    let country_ids = new Uint16Array(buffer, offset, count)
-    offset += count*2
-    let region_ids = new Uint8Array(buffer, offset, count)
-    offset += count
-    let capitals = new Uint8Array(buffer, offset, count)
-    offset += count
-
-    let tail_bytes = new Uint8Array(buffer, offset, tail_len)
-    let tail_str = text_decoder ? text_decoder.decode(tail_bytes) : ''
-    let t = JSON.parse(tail_str)
-    let country_dict: string[] = t.cd || []
-    let region_dict: string[] = t.rd || []
-    let cap_color_by_idx = new Map<number, string>()
-    let cap_name_by_idx = new Map<number, string>()
-    let other_by_idx = new Map<number, string[]>()
-
-    if (Array.isArray(t.ci)) {
-      for (let i = 0; i < t.ci.length; i++) {
-        let ci = t.ci[i]
-        if (t.cc && t.cc[i])
-          cap_color_by_idx.set(ci, t.cc[i])
-        if (t.cn && t.cn[i])
-          cap_name_by_idx.set(ci, t.cn[i])
-      }
-    }
-    if (Array.isArray(t.oi) && Array.isArray(t.on)) {
-      for (let i = 0; i < t.oi.length; i++)
-        other_by_idx.set(t.oi[i], t.on[i])
-    }
-
-    let city_list: CityPoint[] = []
-    for (let i = 0; i < count; i++) {
-      if (pops[i] < 0.01)
-        continue
-      let is_cap = Boolean(capitals[i])
-      let raw_sid = state_ids[i]
-      let cap_state_id = raw_sid !== -1 ? raw_sid : undefined
-      let cap_color = cap_color_by_idx.get(i)
-      let cap_name = cap_name_by_idx.get(i)
-      let cid = country_ids[i]
-      let rid = region_ids[i]
-      let key_str = t.k[i]
-
-      city_list.push({
-        capitalColor: cap_color,
-        capitalOf: cap_name,
-        capitalStateId: cap_state_id,
-        capital_color: cap_color,
-        capital_state_id: cap_state_id,
-        capital_state_name: cap_name,
-        coords: [coords[i*2], coords[i*2 + 1]],
-        country: (cid !== 65535 && cid < country_dict.length) ? country_dict[cid] : undefined,
-        growthRate: growth[i],
-        id: key_str,
-        isCapital: is_cap,
-        is_capital: is_cap,
-        key: key_str,
-        name: t.n[i],
-        other_names: other_by_idx.get(i),
-        population: pops[i],
-        region: (rid !== 255 && rid < region_dict.length) ? region_dict[rid] : undefined,
-      })
-    }
-
-    //Return statement
-    return city_list
-  }
-
-  let capitals = new Uint8Array(buffer, offset, count)
-  offset += count
-  let state_ids_offset = offset
-  offset += count*4
-
-  let tail_bytes = new Uint8Array(buffer, offset, tail_len)
-  let tail_str = text_decoder ? text_decoder.decode(tail_bytes) : ''
-  let strings_obj = JSON.parse(tail_str)
+  let cap_color_by_idx = slice.cap_color_by_idx
+  let cap_name_by_idx = slice.cap_name_by_idx
+  let capitals = slice.capitals
+  let coords = slice.coords
+  let count = slice.count
+  let country_dict = slice.country_dict
+  let country_ids = slice.country_ids
+  let growth = slice.growth
+  let key_buf = slice.key_buf
+  let key_offsets = slice.key_offsets
+  let name_buf = slice.name_buf
+  let name_offsets = slice.name_offsets
+  let other_by_idx = slice.other_by_idx
+  let pops = slice.pops
+  let region_dict = slice.region_dict
+  let region_ids = slice.region_ids
+  let state_ids = slice.state_ids
+  let cap_sid_map = slice.cap_state_id_by_idx
   let city_list: CityPoint[] = []
 
+  //Function body
   for (let i = 0; i < count; i++) {
     if (pops[i] < 0.01)
       continue
     let is_cap = Boolean(capitals[i])
-    let raw_sid = view.getInt32(state_ids_offset + i*4, true)
+    let raw_sid = cap_sid_map ? (cap_sid_map.get(i) ?? -1) : (i < state_ids.length ? state_ids[i] : -1)
     let cap_state_id = raw_sid !== -1 ? raw_sid : undefined
-    let cap_color = strings_obj.capital_colors ? strings_obj.capital_colors[i] : undefined
-    let cap_name = strings_obj.capital_names ? (strings_obj.capital_names[i] || undefined) : undefined
+    let cap_color = cap_color_by_idx.get(i)
+    let cap_name = cap_name_by_idx.get(i)
+    let cid = country_ids[i]
+    let rid = region_ids[i]
+    let key_str = decodeColumnarUtf8String(key_buf, key_offsets, i)
 
     city_list.push({
       capitalColor: cap_color,
@@ -555,16 +783,16 @@ export function decodeBinaryCitiesWire (arg0_buffer: ArrayBuffer): CityPoint[] |
       capital_state_id: cap_state_id,
       capital_state_name: cap_name,
       coords: [coords[i*2], coords[i*2 + 1]],
-      country: strings_obj.countries ? strings_obj.countries[i] : undefined,
+      country: (cid !== 65535 && cid < country_dict.length) ? country_dict[cid] : undefined,
       growthRate: growth[i],
-      id: strings_obj.keys[i],
+      id: key_str,
       isCapital: is_cap,
       is_capital: is_cap,
-      key: strings_obj.keys[i],
-      name: strings_obj.names[i],
-      other_names: (strings_obj.other_names && strings_obj.other_names[i]) ? strings_obj.other_names[i] : undefined,
+      key: key_str,
+      name: decodeColumnarUtf8String(name_buf, name_offsets, i),
+      other_names: other_by_idx.get(i),
       population: pops[i],
-      region: strings_obj.regions ? strings_obj.regions[i] : undefined,
+      region: (rid !== 65535 && rid < region_dict.length) ? region_dict[rid] : undefined,
     })
   }
 
@@ -575,28 +803,15 @@ export function decodeBinaryCitiesWire (arg0_buffer: ArrayBuffer): CityPoint[] |
 
 /**
  * Snaps a geographic bounding box outward to a clean zoom-tier degree grid so HTTP and Cloudflare caches get high hit rates.
- *
- * @param {[number, number, number, number]} arg0_bbox
- * @param {number} arg1_lon_span
- *
- * @returns {[number, number, number, number]}
  */
 export function snapGeoBBoxToGrid (
   arg0_bbox: [number, number, number, number],
   arg1_lon_span: number
 ): [number, number, number, number] {
-  //Convert from parameters
   let bbox = arg0_bbox
   let lon_span = arg1_lon_span
-
-  //Declare local instance variables
   let step: number
-  let west: number
-  let south: number
-  let east: number
-  let north: number
 
-  //Function body
   if (lon_span >= 80)
     step = 5
   else if (lon_span >= 30)
@@ -608,12 +823,11 @@ export function snapGeoBBoxToGrid (
   else
     step = 0.1
 
-  west = Math.max(-180, Math.floor(bbox[0]/step)*step)
-  south = Math.max(-90, Math.floor(bbox[1]/step)*step)
-  east = Math.min(180, Math.ceil(bbox[2]/step)*step)
-  north = Math.min(90, Math.ceil(bbox[3]/step)*step)
+  let west = Math.max(-180, Math.floor(bbox[0]/step)*step)
+  let south = Math.max(-90, Math.floor(bbox[1]/step)*step)
+  let east = Math.min(180, Math.ceil(bbox[2]/step)*step)
+  let north = Math.min(90, Math.ceil(bbox[3]/step)*step)
 
-  //Return statement
   return [
     Math.round(west*100)/100,
     Math.round(south*100)/100,
@@ -625,77 +839,44 @@ export function snapGeoBBoxToGrid (
 
 /**
  * Computes longitudinal span in degrees for a bounding box, accounting for antimeridian wrap.
- *
- * @param {number} arg0_west
- * @param {number} arg1_east
- *
- * @returns {number}
  */
 export function getBBoxLonSpan (arg0_west: number, arg1_east: number): number {
-  //Convert from parameters
-  let east = arg1_east
-  let west = arg0_west
-
-  //Return statement
-  return (west <= east) ? (east - west) : ((180 - west) + (east + 180))
+  return (arg0_west <= arg1_east) ? (arg1_east - arg0_west) : ((180 - arg0_west) + (arg1_east + 180))
 }
 
 
 /**
  * Returns whether an inner geographic bounding box is completely contained inside an outer bounding box.
- *
- * @param {[number, number, number, number]} arg0_inner
- * @param {[number, number, number, number]} arg1_outer
- *
- * @returns {boolean}
  */
 export function isGeoBBoxContained (
   arg0_inner: [number, number, number, number],
   arg1_outer: [number, number, number, number]
 ): boolean {
-  //Convert from parameters
   let inner = arg0_inner
   let outer = arg1_outer
 
-  //Guard clauses
   if (inner[1] < outer[1] - 1e-6 || inner[3] > outer[3] + 1e-6)
     return false
-
-  //Declare local instance variables
-  let inner_span: number
-  let outer_span: number
-  let rel_w: number
-
-  //Function body
   if (outer[0] <= -179.999 && outer[2] >= 179.999)
     return true
 
-  outer_span = getBBoxLonSpan(outer[0], outer[2])
-  inner_span = getBBoxLonSpan(inner[0], inner[2])
-  rel_w = (((inner[0] - outer[0])%360) + 360)%360
+  let outer_span = getBBoxLonSpan(outer[0], outer[2])
+  let inner_span = getBBoxLonSpan(inner[0], inner[2])
+  let rel_w = (((inner[0] - outer[0])%360) + 360)%360
 
-  //Return statement
   return rel_w + inner_span <= outer_span + 1e-6
 }
 
 
 /**
  * Scales a geographic bounding box `[west, south, east, north]` around its midpoint while handling antimeridian wrapping.
- *
- * @param {[number, number, number, number]} arg0_bbox
- * @param {number} arg1_scale
- *
- * @returns {[number, number, number, number]}
  */
 export function scaleGeoBBox (
   arg0_bbox: [number, number, number, number],
   arg1_scale: number
 ): [number, number, number, number] {
-  //Convert from parameters
   let bbox = arg0_bbox
   let scale = arg1_scale
-
-  //Declare local instance variables
   let east: number
   let lat_span = bbox[3] - bbox[1]
   let lon_span = getBBoxLonSpan(bbox[0], bbox[2])
@@ -707,7 +888,6 @@ export function scaleGeoBBox (
   let south = Math.max(-90, mid_lat - new_half_lat)
   let west: number
 
-  //Function body
   if (mid_lon > 180)
     mid_lon -= 360
 
@@ -723,6 +903,5 @@ export function scaleGeoBBox (
       east -= 360
   }
 
-  //Return statement
   return [west, south, east, north]
 }

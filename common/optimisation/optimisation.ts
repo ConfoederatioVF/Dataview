@@ -38,13 +38,18 @@ export interface ResourceLimitsConfig {
 export interface StadesterScalingConfig {
   background_recompile?: boolean
   compile_concurrency?: number
+  enable_accel_sidecar?: boolean
   enable_binary_store?: boolean
   enable_progressive_streaming?: boolean
   enable_viewport_tiles?: boolean
+  enable_wire_v3?: boolean
   label_candidate_multiplier?: number
   label_collision_cell_h?: number
   label_collision_cell_w?: number
   label_min_pop_base?: number
+  max_response_cache_entries?: number
+  max_response_cache_mb?: number
+  source_mtime_ttl_ms?: number
   stream_chunk_size?: number
   stream_initial_chunk_size?: number
   stream_min_cities_threshold?: number
@@ -110,14 +115,19 @@ export let DEFAULT_RESOURCE_LIMITS_CONFIG: Required<ResourceLimitsConfig> = {
 export let DEFAULT_STADESTER_SCALING_CONFIG: Required<StadesterScalingConfig> = {
   background_recompile: true,
   compile_concurrency: 4,
+  enable_accel_sidecar: true,
   enable_binary_store: true,
   enable_progressive_streaming: true,
   enable_viewport_tiles: true,
+  enable_wire_v3: true,
   label_candidate_multiplier: 3,
   label_collision_cell_h: 32,
   label_collision_cell_w: 72,
   label_min_pop_base: 500000,
-  stream_chunk_size: 3000,
+  max_response_cache_entries: 400,
+  max_response_cache_mb: 192,
+  source_mtime_ttl_ms: 30000,
+  stream_chunk_size: 40000,
   stream_initial_chunk_size: 400,
   stream_min_cities_threshold: 4001,
   tile_fetch_zoom_threshold: 3.5,

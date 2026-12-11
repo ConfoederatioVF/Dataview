@@ -3,6 +3,7 @@ import { ScatterplotLayer, TextLayer } from '@deck.gl/layers'
 import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { getGrowthRgb, getPopRgb, resolveRegionColorRgb } from '@framework/stadester/stadester_colours.ts'
 import type { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
+import { resolveColumnarPickedCity } from '@framework/stadester/stadester_worker_columnar.ts'
 import type {
   WorkerBinaryAttributes,
   WorkerPickTable,
@@ -198,46 +199,7 @@ export function resolvePickedCity (
   arg1_points: any[],
   arg2_pick_table?: WorkerPickTable
 ): CityPoint | null {
-  //Convert from parameters
-  let index = arg0_index
-  let pick_table = arg2_pick_table
-  let points = arg1_points
-
-  //Guard clauses
-  if (index < 0)
-    return null
-  if (points && index < points.length)
-    return points[index]
-  if (!pick_table || index >= pick_table.keys.length)
-    return null
-
-  //Declare local instance variables
-  let cap_color = pick_table.capitalColors[index] || undefined
-  let cap_of = pick_table.capitalOfs[index] || undefined
-  let is_cap = Boolean(pick_table.isCapitals[index])
-  let raw_sid = pick_table.capitalStateIds[index]
-  let cap_sid = raw_sid !== -1 ? raw_sid : undefined
-  let key_str = pick_table.keys[index]
-
-  //Return statement
-  return {
-    capitalColor: cap_color,
-    capitalOf: cap_of,
-    capitalStateId: cap_sid,
-    capital_color: cap_color,
-    capital_state_id: cap_sid,
-    capital_state_name: cap_of,
-    coords: [pick_table.lats[index], pick_table.lons[index]],
-    country: pick_table.countries[index] || undefined,
-    growthRate: pick_table.growthRates[index],
-    id: key_str,
-    isCapital: is_cap,
-    is_capital: is_cap,
-    key: key_str,
-    name: pick_table.names[index],
-    population: pick_table.populations[index],
-    region: pick_table.regions[index] || undefined,
-  }
+  return resolveColumnarPickedCity(arg0_index, arg1_points, arg2_pick_table)
 }
 
 

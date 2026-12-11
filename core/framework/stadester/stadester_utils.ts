@@ -1,4 +1,4 @@
-import type { StadesterDisplayOptions } from '@framework/geopng/types.ts'
+import type { StadesterDisplayOptions } from '../geopng/types.ts'
 import { getPrimaryCityName, isCorruptedCityName, stripBracketedPostfixes } from './city_name_framework.ts'
 
 /**
@@ -74,30 +74,28 @@ export let pickBestCityDisplayName = function (
   let options = (arg2_options) ? arg2_options : {}
   let other_names = arg1_other_names
 
+  //Guard clauses (check cheap fast path before allocating candidate tracking collections)
+  if (!name)
+    return ''
+
+  let prefer_least_diacritics = options.prefer_least_diacritics === true
+  let strip_parentheses = options.strip_parentheses !== false
+  let clean_direct_name = strip_parentheses ? stripBracketedPostfixes(name) : name.trim()
+  let has_other_names = (Array.isArray(other_names) && other_names.length > 0) || (typeof other_names === 'string' && other_names.trim().length > 0)
+
+  if (!name.includes(';') && (!has_other_names || !prefer_least_diacritics) && clean_direct_name && !isCorruptedCityName(clean_direct_name))
+    return clean_direct_name
+
   //Declare local instance variables
   let alt_candidates: string[] = []
   let candidate_index = new Map<string, number>()
   let candidates: string[] = []
-  let clean_direct_name: string
-  let has_other_names: boolean
-  let prefer_least_diacritics = options.prefer_least_diacritics === true
   let primary_candidates: string[] = []
   let primary_norms = new Set<string>()
   let raw_alts: string[] = []
   let raw_primary: string[] = []
   let seen_lower = new Set<string>()
   let skip_unknown_unicode = options.skip_unknown_unicode !== false
-  let strip_parentheses = options.strip_parentheses !== false
-
-  //Guard clauses
-  if (!name)
-    return ''
-
-  clean_direct_name = strip_parentheses ? stripBracketedPostfixes(name) : name.trim()
-  has_other_names = (Array.isArray(other_names) && other_names.length > 0) || (typeof other_names === 'string' && other_names.trim().length > 0)
-
-  if (!name.includes(';') && !has_other_names && clean_direct_name && !isCorruptedCityName(clean_direct_name))
-    return clean_direct_name
 
   //Function body
   //1. Extract all semicolon-delimited names from primary name string

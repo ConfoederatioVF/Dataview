@@ -7,6 +7,7 @@ import {
   getBBoxLonSpan,
   scaleGeoBBox,
   snapGeoBBoxToGrid,
+  type StadesterColumnarSlice,
 } from './stadester_wire_decoder.ts'
 
 export interface ScreenspaceCityCandidate {
@@ -409,5 +410,259 @@ export function selectScreenspaceCities<T extends ScreenspaceCityCandidate> (
     isZoomedViewport: is_zoomed,
     onScreenCount: on_screen_count,
     selected,
+  }
+}
+
+
+export interface ColumnarScreenspaceOptions {
+  globeViewport?: any
+  maxCities: number
+  projection: string
+  showCapitals: boolean
+  viewState: any
+  windowH: number
+  windowW: number
+}
+
+let cull_sel_gen = 1
+let cull_sel_stamp = new Uint32Array(0)
+
+
+/**
+ * Returns a generation-stamped Uint32Array mask of at least `n` entries without per-call heap allocations.
+ */
+function acquireCullSelStamp (arg0_n: number): { gen: number; stamp: Uint32Array } {
+  let n = arg0_n
+  if (cull_sel_stamp.length < n) {
+    cull_sel_stamp = new Uint32Array(n)
+    cull_sel_gen = 1
+  } else {
+    cull_sel_gen++
+    if (cull_sel_gen >= 0xFFFFFFFE) {
+      cull_sel_stamp.fill(0)
+      cull_sel_gen = 1
+    }
+  }
+  return { gen: cull_sel_gen, stamp: cull_sel_stamp }
+}
+
+
+/**
+ * Selects visible screenspace indices directly from a `StadesterColumnarSlice` without creating JS objects.
+ *
+ * @param {StadesterColumnarSlice} arg0_slice
+ * @param {Uint8Array} arg1_is_cap
+ * @param {ColumnarScreenspaceOptions} arg2_req
+ *
+ * @returns {{ on_screen_count: number; selected_idxs: Uint32Array }}
+ */
+export function selectColumnarScreenspaceIndices (
+  arg0_slice: StadesterColumnarSlice,
+  arg1_is_cap: Uint8Array,
+  arg2_req: ColumnarScreenspaceOptions
+): { on_screen_count: number; selected_idxs: Uint32Array } {
+  let is_cap = arg1_is_cap
+  let req = arg2_req
+  let slice = arg0_slice
+  let n = slice.count
+  let coords = slice.coords
+  let pops = slice.pops
+  let view_state = req.viewState
+  let projection = req.projection
+  let window_w = req.windowW
+  let window_h = req.windowH
+  let max_cities = req.maxCities
+  let preserve_capitals = req.showCapitals
+  let globe_viewport = req.globeViewport
+
+  if (n === 0)
+    return { on_screen_count: 0, selected_idxs: new Uint32Array(0) }
+
+  let exact_bbox = computeViewportBoundingBox(view_state, projection, window_w, window_h, 1.0)
+  let is_cartesian = projection === 'EqualEarth' || projection === 'Equirectangular'
+  let is_equal_earth = projection === 'EqualEarth'
+  let is_globe = projection === 'Globe'
+  let is_zoomed = Boolean(view_state && isZoomedViewportBBox(exact_bbox))
+  let use_filter = Boolean(view_state && (is_zoomed || is_globe))
+
+  let on_screen_count = 0
+
+  if (!use_filter) {
+    let cap_cap = max_cities > 0 ? Math.min(n, max_cities) : n
+    let out_idxs = new Uint32Array(cap_cap)
+    let use_cap_stamp = Boolean(preserve_capitals && max_cities > 0)
+    let stamp_ctx = use_cap_stamp ? acquireCullSelStamp(n) : null
+    let sel_flags = stamp_ctx ? stamp_ctx.stamp : null
+    let sel_gen = stamp_ctx ? stamp_ctx.gen : 0
+
+    if (sel_flags) {
+      for (let i = 0; i < n; i++) {
+        if (on_screen_count >= cap_cap)
+          break
+        if (is_cap[i] !== 1)
+          continue
+        let lat = coords[i*2]
+        let lon = coords[i*2 + 1]
+        let pop = pops[i]
+        if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(pop) || pop < 0.01)
+          continue
+        sel_flags[i] = sel_gen
+        out_idxs[on_screen_count++] = i
+      }
+    }
+
+    for (let i = 0; i < n; i++) {
+      if (max_cities > 0 && on_screen_count >= max_cities)
+        break
+      if (sel_flags && sel_flags[i] === sel_gen)
+        continue
+      let lat = coords[i*2]
+      let lon = coords[i*2 + 1]
+      let pop = pops[i]
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(pop) || pop < 0.01)
+        continue
+      out_idxs[on_screen_count++] = i
+    }
+
+    return { on_screen_count, selected_idxs: out_idxs.subarray(0, on_screen_count) }
+  }
+
+  let selected_list: number[] = []
+  let bleed_bbox = computeViewportBoundingBox(view_state, projection, window_w, window_h, 1.08)
+  let bleed_px_x = window_w*0.08
+  let bleed_px_y = window_h*0.08
+  let cam_len = 0
+  let cam_nx = 0
+  let cam_ny = 0
+  let cam_nz = 0
+  let deg_to_rad = Math.PI/180
+  let horizon_dot = 0
+  let max_bleed = max_cities > 0 ? Math.max(80, Math.round(max_cities*0.25)) : 0
+  let mercator_needs_project = Boolean(!is_cartesian && !is_globe && ((view_state.pitch ?? 0) > 0.5 || Math.abs(view_state.bearing ?? 0) > 0.5))
+  let scale = Math.pow(2, view_state.zoom ?? 2.8)
+  let skip_globe_bbox_precheck = Boolean(is_globe && (view_state.pitch ?? 0) > 15)
+  let target = view_state.target || [0, 0, 0]
+
+  if (is_globe && globe_viewport) {
+    let cam_pos = globe_viewport.cameraPosition
+    cam_len = Math.hypot(cam_pos[0], cam_pos[1], cam_pos[2])
+    if (cam_len > 0.001) {
+      cam_nx = cam_pos[0]/cam_len
+      cam_ny = cam_pos[1]/cam_len
+      cam_nz = cam_pos[2]/cam_len
+      horizon_dot = 256/cam_len
+    }
+  }
+
+  let classifyCoord = function (arg0_lat: number, arg1_lon: number): number {
+    if (is_globe) {
+      if (!skip_globe_bbox_precheck && !isCoordInGeoBBox(arg1_lon, arg0_lat, bleed_bbox))
+        return 0
+      let v_globe_dot = 1.0
+      if (cam_len > 0.001) {
+        let lambda = arg1_lon*deg_to_rad
+        let phi = arg0_lat*deg_to_rad
+        let cos_phi = Math.cos(phi)
+        let dot = Math.sin(lambda)*cos_phi*cam_nx - Math.cos(lambda)*cos_phi*cam_ny + Math.sin(phi)*cam_nz
+        v_globe_dot = dot - horizon_dot
+        if (v_globe_dot < -0.03)
+          return 0
+      }
+      if (globe_viewport) {
+        let proj = globe_viewport.project([arg1_lon, arg0_lat])
+        let sx = proj[0]
+        let sy = proj[1]
+        if (!Number.isFinite(sx) || !Number.isFinite(sy))
+          return 0
+        if (sx < -bleed_px_x || sx > window_w + bleed_px_x || sy < -bleed_px_y || sy > window_h + bleed_px_y)
+          return 0
+        return (v_globe_dot >= -0.005 && sx >= 0 && sx <= window_w && sy >= 0 && sy <= window_h) ? 2 : 1
+      }
+      return (v_globe_dot >= -0.005) ? 2 : 1
+    }
+
+    if (!isCoordInGeoBBox(arg1_lon, arg0_lat, bleed_bbox))
+      return 0
+    if (is_cartesian) {
+      let px = arg1_lon
+      let py = arg0_lat
+      if (is_equal_earth) {
+        let projected = projectEqualEarth(arg1_lon, arg0_lat)
+        px = projected[0]
+        py = projected[1]
+      }
+      if (!Number.isFinite(px) || !Number.isFinite(py))
+        return 0
+      let sx = window_w/2 + (px - target[0])*scale
+      let sy = window_h/2 - (py - target[1])*scale
+      if (sx < -bleed_px_x || sx > window_w + bleed_px_x || sy < -bleed_px_y || sy > window_h + bleed_px_y)
+        return 0
+      return (sx >= 0 && sx <= window_w && sy >= 0 && sy <= window_h) ? 2 : 1
+    }
+    if (!mercator_needs_project)
+      return isCoordInGeoBBox(arg1_lon, arg0_lat, exact_bbox) ? 2 : 1
+    let proj = projectMercatorCoordinates(arg1_lon, arg0_lat, view_state, window_w, window_h)
+    if (!proj.is_visible || proj.sx < -bleed_px_x || proj.sx > window_w + bleed_px_x || proj.sy < -bleed_px_y || proj.sy > window_h + bleed_px_y)
+      return 0
+    return (proj.sx >= 0 && proj.sx <= window_w && proj.sy >= 0 && proj.sy <= window_h) ? 2 : 1
+  }
+
+  let bleed_count = 0
+  let use_cap_stamp = Boolean(preserve_capitals && max_cities > 0)
+  let stamp_ctx = use_cap_stamp ? acquireCullSelStamp(n) : null
+  let sel_flags = stamp_ctx ? stamp_ctx.stamp : null
+  let sel_gen = stamp_ctx ? stamp_ctx.gen : 0
+
+  if (sel_flags) {
+    for (let i = 0; i < n; i++) {
+      if (on_screen_count >= max_cities && bleed_count >= max_bleed)
+        break
+      if (is_cap[i] !== 1)
+        continue
+      let lat = coords[i*2]
+      let lon = coords[i*2 + 1]
+      let pop = pops[i]
+      if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(pop) || pop < 0.01)
+        continue
+      let cls = classifyCoord(lat, lon)
+      if (cls === 2 && on_screen_count < max_cities) {
+        sel_flags[i] = sel_gen
+        selected_list.push(i)
+        on_screen_count++
+      } else if (cls === 1 && bleed_count < max_bleed) {
+        sel_flags[i] = sel_gen
+        selected_list.push(i)
+        bleed_count++
+      }
+    }
+  }
+
+  for (let i = 0; i < n; i++) {
+    if (max_cities > 0 && on_screen_count >= max_cities && bleed_count >= max_bleed)
+      break
+    if (sel_flags && sel_flags[i] === sel_gen)
+      continue
+    let lat = coords[i*2]
+    let lon = coords[i*2 + 1]
+    let pop = pops[i]
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(pop) || pop < 0.01)
+      continue
+    let cls = classifyCoord(lat, lon)
+    if (cls === 2) {
+      if (max_cities > 0 && on_screen_count >= max_cities)
+        continue
+      selected_list.push(i)
+      on_screen_count++
+    } else if (cls === 1) {
+      if (max_cities > 0 && bleed_count >= max_bleed)
+        continue
+      selected_list.push(i)
+      bleed_count++
+    }
+  }
+
+  return {
+    on_screen_count,
+    selected_idxs: new Uint32Array(selected_list),
   }
 }

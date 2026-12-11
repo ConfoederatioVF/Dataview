@@ -21,6 +21,7 @@ import {
   type BinaryDatasetStore,
 } from './stadester_binary_format.ts'
 import { buildGlobalBinaryIndex, compileRawShardToBinary } from './stadester_binary_builder.ts'
+import { closeDetailPackFdPool, getStoreAccel } from './stadester_store_accel.ts'
 
 export interface CompileDatasetSummary {
   compiled_shards: number
@@ -39,6 +40,8 @@ let active_binary_compiles = new Set<string>()
 let binary_store_cache = new Map<string, BinaryDatasetStore>()
 let binary_store_hot_sig = new Map<string, string>()
 let binary_store_last_check_ms = new Map<string, number>()
+let cached_stad_cache_root = ''
+let cached_stad_cache_root_ms = 0
 let compiler_yield_sab = new Int32Array(new SharedArrayBuffer(4))
 let in_flight_bg_compiles = new Map<string, Promise<BinaryDatasetStore | null>>()
 let in_flight_disk_loads = new Map<string, Promise<BinaryDatasetStore | null>>()
@@ -57,6 +60,16 @@ export function registerBinaryStoreSwapListener (arg0_listener: (arg0_dataset_st
 }
 
 
+function getCachedStadCacheRoot (): string {
+  let now_ms = Date.now()
+  if (cached_stad_cache_root && (now_ms - cached_stad_cache_root_ms) < 30000)
+    return cached_stad_cache_root
+  cached_stad_cache_root = FilepathDefines.get().root_folders.l_stad_cache
+  cached_stad_cache_root_ms = now_ms
+  return cached_stad_cache_root
+}
+
+
 /**
  * Notifies registered listeners that a dataset binary store was swapped in RAM.
  *
@@ -66,6 +79,7 @@ export function registerBinaryStoreSwapListener (arg0_listener: (arg0_dataset_st
  */
 function notifyBinaryStoreSwapped (arg0_clean_stem: string): void {
   //Function body
+  closeDetailPackFdPool()
   for (let listener of on_store_swapped_listeners) {
     try {
       listener(arg0_clean_stem)
@@ -86,12 +100,68 @@ export function getBinaryStoreSignature (arg0_dataset_name?: string): string {
   let dataset_name = (arg0_dataset_name) ? arg0_dataset_name : getDefaultStadesterDatasetId()
 
   //Declare local instance variables
-  let cache_root = FilepathDefines.get().root_folders.l_stad_cache
   let clean_stem = dataset_name.endsWith('.json') ? dataset_name.slice(0, -5) : dataset_name
-  let hot_index_path = path.join(cache_root, clean_stem, 'hot_index.bin')
+  let mem_sig = binary_store_hot_sig.get(clean_stem)
+  if (mem_sig)
+    return mem_sig
+
+  let hot_index_path = path.join(getCachedStadCacheRoot(), clean_stem, 'hot_index.bin')
 
   //Return statement
-  return binary_store_hot_sig.get(clean_stem) || getFileSignature(hot_index_path)
+  return getFileSignature(hot_index_path)
+}
+
+
+/**
+ * Zero-stat O(1) lookup for an already-loaded binary store in RAM, scheduling throttled background
+ * revalidation without stalling the HTTP event loop.
+ *
+ * @param {string} [arg0_dataset_name]
+ *
+ * @returns {{ cache_status: 'hit' | 'stale-revalidating'; sig: string; store: BinaryDatasetStore } | null}
+ */
+export function getHotBinaryStoreSync (arg0_dataset_name?: string): {
+  cache_status: 'hit' | 'stale-revalidating'
+  sig: string
+  store: BinaryDatasetStore
+} | null {
+  //Convert from parameters
+  let dataset_name = (arg0_dataset_name) ? arg0_dataset_name : getDefaultStadesterDatasetId()
+  let clean_stem = dataset_name.endsWith('.json') ? dataset_name.slice(0, -5) : dataset_name
+  let store = binary_store_cache.get(clean_stem)
+
+  //Guard clauses
+  if (!store)
+    return null
+
+  //Function body
+  let sig = binary_store_hot_sig.get(clean_stem) || 'mem'
+  let now_ms = Date.now()
+  let last_check = binary_store_last_check_ms.get(clean_stem) || 0
+  let ttl_ms = getOptimisationConfig().config?.stadester_scaling?.source_mtime_ttl_ms ?? DEFAULT_STADESTER_SCALING_CONFIG.source_mtime_ttl_ms
+
+  if ((now_ms - last_check) >= ttl_ms && !in_flight_bg_compiles.has(clean_stem) && !active_binary_compiles.has(clean_stem)) {
+    binary_store_last_check_ms.set(clean_stem, now_ms)
+    let dataset_cache_dir = store.dataset_dir || path.join(getCachedStadCacheRoot(), clean_stem)
+    let hot_index_path = path.join(dataset_cache_dir, 'hot_index.bin')
+    void fs.promises.stat(hot_index_path).then((arg0_st) => {
+      let disk_sig = `${arg0_st.size}:${Math.round(arg0_st.mtimeMs)}`
+      if (disk_sig !== binary_store_hot_sig.get(clean_stem)) {
+        return readBinaryStoreFromDiskAsync(clean_stem, dataset_cache_dir, hot_index_path, dataset_name).then((arg0_fresh) => {
+          if (arg0_fresh)
+            notifyBinaryStoreSwapped(clean_stem)
+        })
+      }
+      return undefined
+    }).catch(() => {})
+  }
+
+  //Return statement
+  return {
+    cache_status: in_flight_bg_compiles.has(clean_stem) ? 'stale-revalidating' : 'hit',
+    sig,
+    store,
+  }
 }
 
 
@@ -105,6 +175,7 @@ export function clearBinaryStoreCache (): void {
   binary_store_cache.clear()
   binary_store_hot_sig.clear()
   binary_store_last_check_ms.clear()
+  closeDetailPackFdPool()
 }
 
 
@@ -290,6 +361,9 @@ function assembleBinaryStoreFromSections (
     shard_idx: toTypedArray(sec.get('shard_idx')!, Uint16Array, 2),
     single_hist_year: toTypedArray(sec.get('single_hist_year')!, Int16Array, 2),
   }
+
+  //Pre-attach compact sidecar acceleration tables & warm state registry on cold store load
+  getStoreAccel(store)
 
   binary_store_cache.set(clean_stem, store)
   if (alias_name && alias_name !== clean_stem)
@@ -864,6 +938,7 @@ function triggerBackgroundCompileWorker (
   let worker_url = new URL('./stadester_compile_worker.ts', import.meta.url)
 
   //Function body
+  closeDetailPackFdPool()
   let bg_promise = (async () => {
     try {
       await new Promise<void>((arg0_resolve, arg1_reject) => {
@@ -899,13 +974,8 @@ function triggerBackgroundCompileWorker (
       })
 
       let fresh_store = await readBinaryStoreFromDiskAsync(clean_stem, dataset_cache_dir, hot_index_path, alias_name)
-      if (fresh_store) {
-        for (let listener of on_store_swapped_listeners) {
-          try {
-            listener(clean_stem)
-          } catch {}
-        }
-      }
+      if (fresh_store)
+        notifyBinaryStoreSwapped(clean_stem)
       return fresh_store
     } catch (arg0_err) {
       console.warn(`[StadesterCompiler] Off-thread compilation failed for ${clean_stem}:`, arg0_err)

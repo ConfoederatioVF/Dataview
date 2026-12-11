@@ -13,12 +13,14 @@ import {
 import {
   clearBinaryStoreCache,
   compileStadesterDataset,
+  getHotBinaryStoreSync,
   loadBinaryStore,
   loadBinaryStoreAsync,
   type BinaryStoreLoadResult,
 } from './stadester_compiler.ts'
 import { getDefaultStadesterDatasetId, resolveStadesterVersionPaths } from './stadester_config_loader.ts'
 import { applyCityMetadata, applyStateCapitals, clearCityMetadataCache, getCityMetadataMaxMtimeMs } from './stadester_metadata.ts'
+import { getStoreAccel } from './stadester_store_accel.ts'
 import type { CityIndexEntry } from './stadester_types.ts'
 
 let datasets_cache = new Map<string, Record<string, CityIndexEntry>>()
@@ -65,6 +67,10 @@ export function getBinaryDatasetStore (arg0_dataset_name?: string): BinaryDatase
   if (scaling && scaling.enable_binary_store === false)
     return null
 
+  let hot = getHotBinaryStoreSync(dataset_name)
+  if (hot)
+    return hot.store
+
   //Return statement
   return loadBinaryStore(dataset_name)
 }
@@ -91,7 +97,10 @@ export async function getBinaryDatasetStoreAsync (arg0_dataset_name?: string): P
     return { cache_status: 'hit', store: null }
 
   //Return statement
-  return await loadBinaryStoreAsync(dataset_name)
+  let loaded = await loadBinaryStoreAsync(dataset_name)
+  if (loaded.store)
+    getStoreAccel(loaded.store)
+  return loaded
 }
 
 

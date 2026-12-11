@@ -43,14 +43,77 @@ let border_cache_version = 15
 let cached_active_state_ids: Map<string, Set<number>> = new Map()
 let cached_fallback_capitals: Record<string, any> | null = null
 let cached_fallback_states: any[] | null = null
+let cached_fallback_states_always: any[] = []
+let cached_fallback_states_by_century: Map<number, any[]> | null = null
 let in_memory_meta_lru: Map<string, any[]> = new Map()
 let in_memory_slice_lru: Map<string, HistoricalBorderFeature[]> = new Map()
 let last_freshness_check_ms: Map<string, number> = new Map()
 let last_known_source_mtimes: Map<string, number> = new Map()
 let max_lru_entries = 24
 let max_meta_lru_entries = 120
+let source_mtime_ttl_cache: Map<string, { checked_ms: number; mtime: number }> = new Map()
 let state_names_fast: Record<string, string> | null = null
 let state_names_load_promise: Promise<void> | null = null
+
+
+/**
+ * Parses `states.json` once and populates both `AtlasBordersService.states_by_id` and century-indexed fallback lists.
+ *
+ * @returns {any[]}
+ */
+function ensureFallbackStatesIndexed (): any[] {
+  if (cached_fallback_states && AtlasBordersService.states_by_id)
+    return cached_fallback_states
+
+  let states_path = FilepathDefines.get().filepaths.atlas_states
+  if (!fs.existsSync(states_path)) {
+    if (!cached_fallback_states)
+      cached_fallback_states = []
+    if (!AtlasBordersService.states_by_id)
+      AtlasBordersService.states_by_id = new Map()
+    return cached_fallback_states
+  }
+
+  let list = cached_fallback_states
+  if (!list) {
+    list = JSON.parse(fs.readFileSync(states_path, 'utf-8'))
+    if (!Array.isArray(list))
+      list = []
+    cached_fallback_states = list
+    cached_fallback_states_always = []
+    cached_fallback_states_by_century = new Map()
+    for (let i = 0; i < list.length; i++) {
+      let st_item = list[i]
+      let s0 = st_item.start_year ?? -99999
+      let s1 = st_item.stop_year ?? 99999
+      let c0 = Math.floor(s0/100)
+      let c1 = Math.floor(s1/100)
+      if (s0 <= -10000 || s1 >= 10000 || (c1 - c0) > 120) {
+        cached_fallback_states_always.push(st_item)
+      } else {
+        for (let c = c0; c <= c1; c++) {
+          let bucket = cached_fallback_states_by_century.get(c)
+          if (!bucket) {
+            bucket = []
+            cached_fallback_states_by_century.set(c, bucket)
+          }
+          bucket.push(st_item)
+        }
+      }
+    }
+  }
+
+  if (!AtlasBordersService.states_by_id) {
+    AtlasBordersService.states_by_id = new Map()
+    for (let i = 0; i < list.length; i++) {
+      let s = list[i]
+      AtlasBordersService.states_by_id.set(s.state_id, s)
+      AtlasBordersService.states_by_id.set(String(s.state_id), s)
+    }
+  }
+
+  return cached_fallback_states!
+}
 
 /**
  * Inserts a lightweight border metadata frame into the bounded LRU cache.
@@ -1042,14 +1105,17 @@ export class AtlasBordersService {
 
     if (fs.existsSync(states_path)) {
       try {
-        if (!cached_fallback_states)
-          cached_fallback_states = JSON.parse(fs.readFileSync(states_path, 'utf-8'))
+        ensureFallbackStatesIndexed()
         if (!cached_fallback_capitals) {
           cached_fallback_capitals = fs.existsSync(capitals_path)
             ? JSON.parse(fs.readFileSync(capitals_path, 'utf-8'))
             : {}
         }
-        let states_list: any[] = cached_fallback_states!
+        let target_century = Math.floor(yr/100)
+        let century_list = cached_fallback_states_by_century?.get(target_century) || []
+        let states_list: any[] = cached_fallback_states_always.length > 0
+          ? [...cached_fallback_states_always, ...century_list]
+          : century_list
         let state_caps: Record<string, any> = cached_fallback_capitals!
         let target_frac = UfDate.toFractionalYear(target_date_obj)
 
@@ -1075,7 +1141,7 @@ export class AtlasBordersService {
                 cap_name = tl.city
                 cap_key = tl.key
                 if (Array.isArray(tl.coords) && tl.coords.length >= 2)
-                  cap_coords = [tl.coords[1], tl.coords[0]]
+                  cap_coords = [tl.coords[0], tl.coords[1]]
                 break
               }
             }
@@ -1252,26 +1318,18 @@ export class AtlasBordersService {
 
     //Function body
     if (!AtlasBordersService.states_by_id) {
-      AtlasBordersService.states_by_id = new Map()
-      let states_path = FilepathDefines.get().filepaths.atlas_states
-      if (fs.existsSync(states_path)) {
-        try {
-          let list = JSON.parse(fs.readFileSync(states_path, 'utf-8'))
-          if (Array.isArray(list)) {
-            for (let i = 0; i < list.length; i++) {
-              let s = list[i]
-              AtlasBordersService.states_by_id.set(s.state_id, s)
-              AtlasBordersService.states_by_id.set(String(s.state_id), s)
-            }
-          }
-        } catch (arg0_err) {
-          console.warn('[AtlasBordersService] Failed to load states.json:', arg0_err)
-        }
+      try {
+        ensureFallbackStatesIndexed()
+      } catch (arg0_err) {
+        console.warn('[AtlasBordersService] Failed to load states.json:', arg0_err)
+        if (!AtlasBordersService.states_by_id)
+          AtlasBordersService.states_by_id = new Map()
       }
     }
 
     //Return statement
-    return AtlasBordersService.states_by_id.get(state_id) || AtlasBordersService.states_by_id.get(String(state_id)) || null
+    let states_map = AtlasBordersService.states_by_id
+    return states_map?.get(state_id) || states_map?.get(String(state_id)) || null
   }
 
   /**
@@ -1318,6 +1376,8 @@ export class AtlasBordersService {
     cached_active_state_ids.clear()
     cached_fallback_capitals = null
     cached_fallback_states = null
+    cached_fallback_states_always = []
+    cached_fallback_states_by_century = null
     clearAtlasConfigCache()
     clearCityResolverCache()
     clearNaissanceCache()
@@ -1326,6 +1386,7 @@ export class AtlasBordersService {
     in_memory_slice_lru.clear()
     last_freshness_check_ms.clear()
     last_known_source_mtimes.clear()
+    source_mtime_ttl_cache.clear()
 
     for (let i = 0; i < all_cache_clearers.length; i++) {
       try {
@@ -1371,6 +1432,7 @@ export class AtlasBordersService {
 
     cached_active_state_ids.clear()
     last_freshness_check_ms.clear()
+    source_mtime_ttl_cache.clear()
     state_names_fast = null
     clearCityResolverCache()
     clearNaissanceCache(source_path)
@@ -1506,6 +1568,14 @@ export class AtlasBordersService {
     let dataset = arg0_dataset
     let year = arg1_year
 
+    //Guard clauses
+    let ttl_ms = getOptimisationConfig().config.atlas_subadmin_scaling?.source_mtime_ttl_ms ?? 30000
+    let ttl_key = `${dataset}_${year ?? 'all'}`
+    let now_ms = Date.now()
+    let ttl_hit = source_mtime_ttl_cache.get(ttl_key)
+    if (ttl_hit && (now_ms - ttl_hit.checked_ms) < ttl_ms)
+      return ttl_hit.mtime
+
     //Declare local instance variables
     let defines = FilepathDefines.get()
     let max_mtime = 0
@@ -1520,6 +1590,8 @@ export class AtlasBordersService {
       if (fp && fs.existsSync(fp))
         max_mtime = Math.max(max_mtime, fs.statSync(fp).mtimeMs)
     }
+
+    source_mtime_ttl_cache.set(ttl_key, { checked_ms: now_ms, mtime: max_mtime })
 
     //Return statement
     return max_mtime

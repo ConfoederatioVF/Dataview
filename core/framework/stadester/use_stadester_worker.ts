@@ -5,6 +5,7 @@ import { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/ty
 import { computeViewportFetchBudget } from './stadester_screenspace_cull.ts'
 import { resolveDefaultStadesterDataset } from './stadester_versions.ts'
 import {
+  computeBordersContextSignature,
   extractCompactBorderFeatures,
   isGeoBBoxContained,
 } from './stadester_wire_decoder.ts'
@@ -12,13 +13,14 @@ import type {
   WorkerBinaryAttributes,
   WorkerInMessage,
   WorkerOutMessage,
+  WorkerPickBase,
   WorkerPickTable,
   WorkerPlacedLabel,
   WorkerProcessedPoint,
 } from './stadester.worker.ts'
 
 export interface UseStadesterWorkerParams {
-  bordersData?: { features?: any[] } | null
+  bordersData?: { binary?: any; date?: any; features?: any[]; year?: number } | null
   cities: CityPoint[]
   config?: StadesterConfig
   enableViewportStreaming?: boolean
@@ -28,6 +30,8 @@ export interface UseStadesterWorkerParams {
   projection: ProjectionType
   selectedCityKey?: string | null
   viewState: any
+  wireBuffer?: ArrayBuffer | null
+  wireMeta?: { dataset: string; maxCities: number; minPop: number; year: number } | null
   year: number
 }
 
@@ -72,6 +76,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let projection = options.projection
   let selected_city_key = options.selectedCityKey || null
   let view_state = options.viewState
+  let wire_buffer = options.wireBuffer || null
+  let wire_meta = options.wireMeta || null
   let year = options.year
 
   //Declare local instance variables
@@ -82,26 +88,32 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let [is_calculating, set_is_calculating] = useState<boolean>(false)
   let is_firefox = typeof navigator !== 'undefined' && /firefox|fxios/i.test(navigator.userAgent)
   let [labels, set_labels] = useState<WorkerPlacedLabel[]>([])
+  let last_borders_sig_ref = useRef<string>('')
   let last_dispatch_ms_ref = useRef<number>(0)
   let last_dispatched_borders_ver_ref = useRef<number>(-1)
   let last_dispatched_cities_ref = useRef<CityPoint[] | null>(null)
   let last_dispatched_opts_key_ref = useRef<string>('')
   let last_dispatched_view_key_ref = useRef<string>('')
+  let last_dispatched_wire_ref = useRef<ArrayBuffer | null>(null)
   let last_dispatched_year_ref = useRef<number>(Math.round(year || 1950))
   let force_next_emit_ref = useRef<boolean>(true)
   let last_projection_ref = useRef<ProjectionType>(projection)
+  let last_sent_bin_key_ref = useRef<string>('')
   let last_sent_borders_ref = useRef<any>(undefined)
   let last_sent_cities_ref = useRef<CityPoint[]>([])
   let last_sent_dataset_ref = useRef<string>('')
   let last_sent_enabled_ref = useRef<boolean>(false)
   let last_sent_max_cities_ref = useRef<number>(4000)
   let last_sent_min_pop_ref = useRef<number>(0.01)
+  let last_sent_wire_buf_ref = useRef<ArrayBuffer | null>(null)
   let last_sent_year_ref = useRef<number>(Math.round(year || 1950))
   let last_stream_req_ref = useRef<LastStreamRequestState | null>(null)
   let pending_first_queued_ms_ref = useRef<number>(0)
   let pending_raf_ref = useRef<number | null>(null)
   let pending_result_ref = useRef<(WorkerOutMessage & { type: 'LAYOUT_RESULT' }) | null>(null)
   let [pick_table, set_pick_table] = useState<WorkerPickTable | undefined>(undefined)
+  let pick_base_gen_ref = useRef<number>(-1)
+  let pick_base_ref = useRef<WorkerPickBase | undefined>(undefined)
   let [points, set_points] = useState<WorkerProcessedPoint[]>([])
   let [reconciled_in_worker, set_reconciled_in_worker] = useState<boolean>(false)
   let req_id_ref = useRef<number>(0)
@@ -152,7 +164,20 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         if (msg.pointsChanged) {
           set_points(msg.points || [])
           set_binary_attributes(msg.binaryAttributes)
-          set_pick_table(msg.pickTable)
+          let next_pick = msg.pickTable
+          if (next_pick) {
+            if (next_pick.pickBase) {
+              pick_base_ref.current = next_pick.pickBase
+              pick_base_gen_ref.current = next_pick.pickBaseGen ?? -1
+              set_pick_table(next_pick)
+            } else if (next_pick.pickBaseGen !== undefined && next_pick.pickBaseGen === pick_base_gen_ref.current && pick_base_ref.current) {
+              set_pick_table({ ...next_pick, pickBase: pick_base_ref.current })
+            } else {
+              set_pick_table(next_pick)
+            }
+          } else {
+            set_pick_table(undefined)
+          }
         }
         if (msg.labelsChanged !== false && msg.labels !== undefined)
           set_labels(msg.labels)
@@ -270,20 +295,30 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   useEffect(() => {
     if (!worker_ref.current || !config?.enabled)
       return
+
+    let rounded_year = Math.round(year || 1950)
+    if (borders_data?.year !== undefined && Math.round(borders_data.year) !== rounded_year)
+      return
     if (last_sent_borders_ref.current === borders_data)
       return
 
+    let next_sig = computeBordersContextSignature(borders_data)
+    if (next_sig === last_borders_sig_ref.current)
+      return
+
+    last_borders_sig_ref.current = next_sig
     last_sent_borders_ref.current = borders_data
     borders_version_ref.current++
     let compact_features = extractCompactBorderFeatures(borders_data)
     worker_ref.current.postMessage({
+      contextSignature: next_sig,
       features: compact_features,
       type: 'SET_BORDERS_CONTEXT',
-      year: Math.round(year || 1950),
+      year: rounded_year,
     } as WorkerInMessage)
   }, [borders_data, config?.enabled, year])
 
-  //3. Update base dataset on year/dataset/config/cities change
+  //3. Update base dataset on year/dataset/config/wire/cities change
   useEffect(() => {
     if (!worker_ref.current)
       return
@@ -294,9 +329,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     let rounded_year = Math.round(year || 1950)
 
     if (!config?.enabled) {
+      last_sent_bin_key_ref.current = ''
       last_sent_cities_ref.current = []
       last_sent_dataset_ref.current = ''
       last_sent_enabled_ref.current = false
+      last_sent_wire_buf_ref.current = null
       last_stream_req_ref.current = null
       viewport_active_sent_ref.current = false
       set_visible_count(undefined)
@@ -310,6 +347,51 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         year: 0,
       } as WorkerInMessage)
       return
+    }
+
+    let wire_matches = Boolean(
+      wire_buffer &&
+      wire_meta &&
+      wire_meta.dataset === dataset &&
+      wire_meta.year === rounded_year &&
+      Math.abs(wire_meta.minPop - min_pop) < 1e-6
+    )
+
+    if (wire_matches && wire_buffer && wire_meta) {
+      let bin_key = `${dataset}:${rounded_year}:${min_pop}:${wire_meta.maxCities}`
+      let is_new_wire = wire_buffer !== last_sent_wire_buf_ref.current || !last_sent_enabled_ref.current
+      if (is_new_wire) {
+        if (rounded_year !== last_sent_year_ref.current || dataset !== last_sent_dataset_ref.current || min_pop !== last_sent_min_pop_ref.current) {
+          last_stream_req_ref.current = null
+          viewport_active_sent_ref.current = false
+        }
+        last_sent_wire_buf_ref.current = wire_buffer
+        last_sent_bin_key_ref.current = bin_key
+        last_sent_cities_ref.current = cities
+        last_sent_dataset_ref.current = dataset
+        last_sent_enabled_ref.current = true
+        last_sent_max_cities_ref.current = max_cities
+        last_sent_min_pop_ref.current = min_pop
+        last_sent_year_ref.current = rounded_year
+
+        let xfer_buf = wire_buffer.slice(0)
+        worker_ref.current.postMessage({
+          buffer: xfer_buf,
+          dataset,
+          maxCities: max_cities,
+          minPop: min_pop,
+          preserveBase: false,
+          type: 'SET_DATA_BIN',
+          year: rounded_year,
+        } as WorkerInMessage, [xfer_buf])
+        return
+      }
+
+      if (last_sent_bin_key_ref.current === bin_key) {
+        last_sent_cities_ref.current = cities
+        last_sent_max_cities_ref.current = max_cities
+        return
+      }
     }
 
     let prev = last_sent_cities_ref.current
@@ -377,7 +459,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       type: 'SET_DATA',
       year: rounded_year,
     } as WorkerInMessage)
-  }, [cities, year, config?.enabled, config?.dataset, config?.maxCities, config?.minPop])
+  }, [cities, wire_buffer, wire_meta, year, config?.enabled, config?.dataset, config?.maxCities, config?.minPop])
 
   //4. Off-thread screenspace viewport streaming (and high-cap/All world streaming) inside the Web Worker
   useEffect(() => {
@@ -420,7 +502,6 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       return
     }
 
-    let color_mode = config?.colorMode || 'growth'
     let dataset = config?.dataset || resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester)
     let include_aliases = Boolean(config?.display_options?.prefer_least_diacritics)
     let is_cartesian = projection === 'EqualEarth' || projection === 'Equirectangular'
@@ -431,7 +512,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     let prev_req = last_stream_req_ref.current
 
     if (is_zoomed_viewport) {
-      let base_meta_key = `bbox:${dataset}:${rounded_year}:${color_mode}:${min_pop}:${include_aliases ? 1 : 0}`
+      let base_meta_key = `bbox:${dataset}:${rounded_year}:${min_pop}:${include_aliases ? 1 : 0}`
       let prev_covers_bbox = Boolean(
         prev_req &&
         prev_req.base_meta_key === base_meta_key &&
@@ -473,7 +554,6 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         worker_ref.current?.postMessage({
           bbox: budget.fetchBbox,
           coalesceMs: CLIENT_STADESTER_SCALING.worker_chunk_coalesce_ms,
-          colorMode: color_mode,
           dataset,
           exactArea: budget.exactArea,
           exactBbox: budget.exactBbox,
@@ -489,7 +569,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         } as WorkerInMessage)
       }, delay_ms)
     } else {
-      let base_meta_key = `world:${dataset}:${rounded_year}:${color_mode}:${min_pop}:${include_aliases ? 1 : 0}`
+      let base_meta_key = `world:${dataset}:${rounded_year}:${min_pop}:${include_aliases ? 1 : 0}`
       if (
         prev_req &&
         prev_req.base_meta_key === base_meta_key &&
@@ -518,7 +598,6 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         viewport_active_sent_ref.current = true
         worker_ref.current?.postMessage({
           coalesceMs: CLIENT_STADESTER_SCALING.worker_chunk_coalesce_ms,
-          colorMode: color_mode,
           dataset,
           exactArea: budget.exactArea,
           includeAliases: include_aliases,
@@ -541,7 +620,6 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       }
     }
   }, [
-    config?.colorMode,
     config?.dataset,
     config?.display_options?.prefer_least_diacritics,
     config?.enabled,
@@ -622,6 +700,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     ])
     let is_non_view_change = Boolean(
       force_next_emit_ref.current ||
+      last_dispatched_wire_ref.current !== wire_buffer ||
       last_dispatched_cities_ref.current !== cities ||
       last_dispatched_year_ref.current !== rounded_year ||
       last_dispatched_opts_key_ref.current !== opts_key ||
@@ -656,6 +735,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       last_dispatch_ms_ref.current = performance.now()
       last_dispatched_borders_ver_ref.current = borders_version_ref.current
       last_dispatched_cities_ref.current = cities
+      last_dispatched_wire_ref.current = wire_buffer
       last_dispatched_year_ref.current = rounded_year
       last_dispatched_opts_key_ref.current = opts_key
       last_dispatched_view_key_ref.current = view_key
@@ -720,6 +800,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   }, [
     borders_data,
     cities,
+    wire_buffer,
     year,
     config?.enabled,
     config?.bubbleSize,

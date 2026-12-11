@@ -27,6 +27,15 @@ export let REGION_DEFINITIONS: RegionDefinition[] = [
 
 export let REGION_DEFAULT_GRADIENT = `linear-gradient(to right, ${REGION_DEFINITIONS.map((arg0_r) => arg0_r.colour).join(', ')})`
 
+let IS_LITTLE_ENDIAN = new Uint8Array(new Uint32Array([0x01020304]).buffer)[0] === 0x04
+let MAX_GROWTH_U32_CACHE = 32
+let growth_u32_lut_cache = new Map<string, {
+  fill_u32: Uint32Array
+  grey_fill_u32: number
+  grey_line_u32: number
+  line_u32: Uint32Array
+  max_idx: number
+}>()
 let lut_cache = new Map<string, Uint8Array>()
 
 let RAINBOW_GROWTH_STOPS: Array<[number, [number, number, number]]> = [
@@ -39,6 +48,54 @@ let RAINBOW_GROWTH_STOPS: Array<[number, [number, number, number]]> = [
   [-0.04, [72, 156, 240]],
   [-0.05, [93, 96, 226]],
 ]
+
+let RAINBOW_GROWTH_LUT = (() => {
+  let out = new Uint8Array(1024*3)
+  let last_idx = RAINBOW_GROWTH_STOPS.length - 1
+  for (let k = 0; k < 1024; k++) {
+    let r = -0.05 + (k/1023)*0.13
+    let rr = RAINBOW_GROWTH_STOPS[4][1][0]
+    let gg = RAINBOW_GROWTH_STOPS[4][1][1]
+    let bb = RAINBOW_GROWTH_STOPS[4][1][2]
+    if (r >= RAINBOW_GROWTH_STOPS[0][0]) {
+      rr = RAINBOW_GROWTH_STOPS[0][1][0]
+      gg = RAINBOW_GROWTH_STOPS[0][1][1]
+      bb = RAINBOW_GROWTH_STOPS[0][1][2]
+    } else if (r <= RAINBOW_GROWTH_STOPS[last_idx][0]) {
+      rr = RAINBOW_GROWTH_STOPS[last_idx][1][0]
+      gg = RAINBOW_GROWTH_STOPS[last_idx][1][1]
+      bb = RAINBOW_GROWTH_STOPS[last_idx][1][2]
+    } else {
+      for (let i = 0; i < last_idx; i++) {
+        let hi = RAINBOW_GROWTH_STOPS[i][0]
+        let lo = RAINBOW_GROWTH_STOPS[i + 1][0]
+        if (r <= hi && r >= lo) {
+          let c_hi = RAINBOW_GROWTH_STOPS[i][1]
+          let c_lo = RAINBOW_GROWTH_STOPS[i + 1][1]
+          let t = (hi === lo) ? 0 : (r - lo)/(hi - lo)
+          rr = Math.round(c_lo[0] + t*(c_hi[0] - c_lo[0]))
+          gg = Math.round(c_lo[1] + t*(c_hi[1] - c_lo[1]))
+          bb = Math.round(c_lo[2] + t*(c_hi[2] - c_lo[2]))
+          break
+        }
+      }
+    }
+    out[k*3] = rr
+    out[k*3 + 1] = gg
+    out[k*3 + 2] = bb
+  }
+  return out
+})()
+
+
+/**
+ * Returns the precomputed 1024-entry RGB lookup table for the default Rainbow growth palette (`[-0.05, 0.08]`).
+ *
+ * @returns {Uint8Array}
+ */
+export function getRainbowGrowthLut (): Uint8Array {
+  return RAINBOW_GROWTH_LUT
+}
 
 let REGION_ALIAS_TO_INDEX = new Map<string, number>([
   ['africa', 0],
@@ -86,6 +143,164 @@ function getCachedPaletteLut (arg0_palette: string): Uint8Array {
   //Return statement
   return lut
 }
+
+/**
+ * Writes the RGB colour for a growth rate directly into destination RGBA Uint8Arrays with zero tuple allocations.
+ *
+ * @param {number} arg0_rate
+ * @param {string} arg1_palette
+ * @param {Uint8Array} arg2_fill_out
+ * @param {Uint8Array} arg3_line_out
+ * @param {number} arg4_byte_off
+ * @param {number} arg5_fill_a
+ * @param {number} arg6_line_a
+ * @param {Uint8Array | null} [arg7_lut]
+ *
+ * @returns {void}
+ */
+export function writeGrowthRgba (
+  arg0_rate: number,
+  arg1_palette: string,
+  arg2_fill_out: Uint8Array,
+  arg3_line_out: Uint8Array,
+  arg4_byte_off: number,
+  arg5_fill_a: number,
+  arg6_line_a: number,
+  arg7_lut?: Uint8Array | null
+): void {
+  let fill_out = arg2_fill_out
+  let line_out = arg3_line_out
+  let off = arg4_byte_off
+  let palette = arg1_palette
+  let r = arg0_rate
+  let rr = 160
+  let gg = 160
+  let bb = 160
+
+  if (Number.isFinite(r)) {
+    if (palette !== 'Rainbow' && arg7_lut) {
+      let norm_t = Math.max(0, Math.min(1, (r + 0.05)/0.13))
+      let li = Math.min(255, Math.max(0, Math.round(norm_t*255)))*3
+      rr = arg7_lut[li]
+      gg = arg7_lut[li + 1]
+      bb = arg7_lut[li + 2]
+    } else {
+      let li = Math.round(((r + 0.05)/0.13)*1023)
+      if (li < 0)
+        li = 0
+      else if (li > 1023)
+        li = 1023
+      li *= 3
+      rr = RAINBOW_GROWTH_LUT[li]
+      gg = RAINBOW_GROWTH_LUT[li + 1]
+      bb = RAINBOW_GROWTH_LUT[li + 2]
+    }
+  }
+
+  fill_out[off] = rr
+  fill_out[off + 1] = gg
+  fill_out[off + 2] = bb
+  fill_out[off + 3] = arg5_fill_a
+  line_out[off] = rr
+  line_out[off + 1] = gg
+  line_out[off + 2] = bb
+  line_out[off + 3] = arg6_line_a
+}
+
+
+/**
+ * Returns cached 32-bit packed RGBA lookup tables for fast direct Uint32Array writes in `runColumnarViewportLayout`.
+ *
+ * @param {string} arg0_palette
+ * @param {number} arg1_fill_a
+ * @param {number} arg2_line_a
+ *
+ * @returns {{ fill_u32: Uint32Array; grey_fill_u32: number; grey_line_u32: number; line_u32: Uint32Array; max_idx: number } | null}
+ */
+export function getGrowthRgbaU32Luts (
+  arg0_palette: string,
+  arg1_fill_a: number,
+  arg2_line_a: number
+): {
+  fill_u32: Uint32Array
+  grey_fill_u32: number
+  grey_line_u32: number
+  line_u32: Uint32Array
+  max_idx: number
+} | null {
+  let fill_a = arg1_fill_a & 255
+  let line_a = arg2_line_a & 255
+  let palette = arg0_palette || 'Rainbow'
+  let key = `${palette}:${fill_a}:${line_a}`
+  let hit = growth_u32_lut_cache.get(key)
+  if (hit)
+    return hit
+
+  let src_rgb: Uint8Array | null = null
+  let max_idx = 1023
+  if (palette === 'Rainbow') {
+    src_rgb = RAINBOW_GROWTH_LUT
+    max_idx = 1023
+  } else {
+    src_rgb = getOptionalPaletteLut(palette)
+    if (!src_rgb) {
+      src_rgb = RAINBOW_GROWTH_LUT
+      max_idx = 1023
+    } else {
+      max_idx = 255
+    }
+  }
+
+  let count = max_idx + 1
+  let fill_u32 = new Uint32Array(count)
+  let line_u32 = new Uint32Array(count)
+  let packRgba = function (arg0_r: number, arg1_g: number, arg2_b: number, arg3_a: number): number {
+    if (IS_LITTLE_ENDIAN)
+      return (((arg3_a & 255) << 24) | ((arg2_b & 255) << 16) | ((arg1_g & 255) << 8) | (arg0_r & 255)) >>> 0
+    return (((arg0_r & 255) << 24) | ((arg1_g & 255) << 16) | ((arg2_b & 255) << 8) | (arg3_a & 255)) >>> 0
+  }
+
+  for (let i = 0; i < count; i++) {
+    let si = i*3
+    let r = src_rgb[si]
+    let g = src_rgb[si + 1]
+    let b = src_rgb[si + 2]
+    fill_u32[i] = packRgba(r, g, b, fill_a)
+    line_u32[i] = packRgba(r, g, b, line_a)
+  }
+
+  let entry = {
+    fill_u32,
+    grey_fill_u32: packRgba(160, 160, 160, fill_a),
+    grey_line_u32: packRgba(160, 160, 160, line_a),
+    line_u32,
+    max_idx,
+  }
+  if (growth_u32_lut_cache.size >= MAX_GROWTH_U32_CACHE) {
+    let oldest = growth_u32_lut_cache.keys().next().value
+    if (oldest !== undefined)
+      growth_u32_lut_cache.delete(oldest)
+  }
+  growth_u32_lut_cache.set(key, entry)
+  return entry
+}
+
+
+/**
+ * Returns the cached 256-entry RGB lookup table for a named palette (null if invalid/Rainbow fallback).
+ *
+ * @param {string} arg0_palette
+ *
+ * @returns {Uint8Array | null}
+ */
+export function getOptionalPaletteLut (arg0_palette: string): Uint8Array | null {
+  try {
+    return getCachedPaletteLut(arg0_palette)
+  } catch {
+    return null
+  }
+}
+
 
 /**
  * Computes RGB colour for an annual settlement growth rate using cached LUTs or Rainbow stops.

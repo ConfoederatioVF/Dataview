@@ -3,244 +3,19 @@ import {
   normalizeCityKey,
   normalizePrimaryCityKey,
 } from '../../framework/stadester/city_metadata_framework.ts'
-import { stripBracketedPostfixes } from '../../framework/stadester/city_name_framework.ts'
+import {
+  doesCityMatchCapitalName,
+  getShortCityLabel,
+  isCityInsideBorderFeature,
+} from '../../framework/stadester/stadester_columnar_reconcile.ts'
 
-/**
- * Returns the short display label for a city by extracting the first word prior to semicolons or commas,
- * stripping any parenthetical or square-bracketed postfixes first.
- *
- * @param {string} arg0_name
- *
- * @returns {string}
- */
-export function getShortCityLabel (arg0_name: string): string {
-  //Convert from parameters
-  let name = arg0_name
-
-  //Guard clauses
-  if (!name)
-    return ''
-
-  //Function body
-  let before_semi = stripBracketedPostfixes(name.split(';')[0].trim())
-  let first_word = before_semi.split(/[\s,]+/)[0].trim()
-
-  //Return statement
-  return first_word || before_semi
+export {
+  doesCityMatchCapitalName,
+  getShortCityLabel,
+  isCityInsideBorderFeature,
 }
 
-
-/**
- * Ray-casting point-in-polygon ring containment test.
- *
- * @param {number} arg0_lon
- * @param {number} arg1_lat
- * @param {number[][]} arg2_ring
- *
- * @returns {boolean}
- */
-function isPointInRing (arg0_lon: number, arg1_lat: number, arg2_ring: number[][]): boolean {
-  //Convert from parameters
-  let lat = arg1_lat
-  let lon = arg0_lon
-  let ring = arg2_ring
-
-  //Declare local instance variables
-  let inside = false
-
-  //Guard clauses
-  if (!ring || ring.length < 3)
-    return false
-
-  //Function body
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    let xi = ring[i][0]
-    let yi = ring[i][1]
-    let xj = ring[j][0]
-    let yj = ring[j][1]
-    if (((yi > lat) !== (yj > lat)) && (lon < ((xj - xi)*(lat - yi))/((yj - yi) || 1e-12) + xi))
-      inside = !inside
-  }
-
-  //Return statement
-  return inside
-}
-
-
-/**
- * Checks whether a single coordinate is inside a GeoJSON Polygon or MultiPolygon geometry.
- *
- * @param {number} arg0_lon
- * @param {number} arg1_lat
- * @param {any} arg2_geometry
- *
- * @returns {boolean}
- */
-function isPointInGeoJsonGeometry (arg0_lon: number, arg1_lat: number, arg2_geometry: any): boolean {
-  //Convert from parameters
-  let geometry = arg2_geometry
-  let lat = arg1_lat
-  let lon = arg0_lon
-
-  //Guard clauses
-  if (!geometry || !geometry.type || !geometry.coordinates)
-    return true
-
-  //Function body
-  let checkPolygonCoords = function (arg0_rings: number[][][]): boolean {
-    if (!arg0_rings || arg0_rings.length === 0 || !isPointInRing(lon, lat, arg0_rings[0]))
-      return false
-    for (let h = 1; h < arg0_rings.length; h++) {
-      if (isPointInRing(lon, lat, arg0_rings[h]))
-        return false
-    }
-    return true
-  }
-
-  if (geometry.type === 'Polygon') {
-    return checkPolygonCoords(geometry.coordinates)
-  } else if (geometry.type === 'MultiPolygon') {
-    for (let p = 0; p < geometry.coordinates.length; p++) {
-      if (checkPolygonCoords(geometry.coordinates[p]))
-        return true
-    }
-    return false
-  }
-
-  //Return statement
-  return true
-}
-
-
-/**
- * Checks whether a city coordinate lies inside (or within tight coastal grace of) a border feature's
- * GeoJSON polygon and bounding box.
- *
- * @param {number} arg0_lon
- * @param {number} arg1_lat
- * @param {number[]} [arg2_bbox]
- * @param {any} [arg3_geometry]
- * @param {number} [arg4_tol=0.35]
- *
- * @returns {boolean}
- */
-export function isCityInsideBorderFeature (
-  arg0_lon: number,
-  arg1_lat: number,
-  arg2_bbox?: number[],
-  arg3_geometry?: any,
-  arg4_tol: number = 0.35
-): boolean {
-  //Convert from parameters
-  let bbox = arg2_bbox
-  let geometry = arg3_geometry
-  let lat = arg1_lat
-  let lon = arg0_lon
-  let tol = arg4_tol
-
-  //Guard clauses
-  if (!Number.isFinite(lon) || !Number.isFinite(lat))
-    return false
-
-  //Function body
-  if (bbox && Array.isArray(bbox) && bbox.length >= 4) {
-    let span = Math.max(Math.abs(bbox[2] - bbox[0]), Math.abs(bbox[3] - bbox[1]))
-    let effective_pad = span < 1.5 ? Math.min(tol, Math.max(0.2, span*0.5)) : tol
-    if (lon < bbox[0] - effective_pad || lon > bbox[2] + effective_pad || lat < bbox[1] - effective_pad || lat > bbox[3] + effective_pad)
-      return false
-  }
-
-  if (geometry && geometry.coordinates) {
-    if (isPointInGeoJsonGeometry(lon, lat, geometry))
-      return true
-    //Allow tight 0.14 deg coastal/border-simplification probe around coastline vertices
-    let r = Math.min(0.14, tol)
-    let offsets: Array<[number, number]> = [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [r, -r], [-r, r], [-r, -r]]
-    for (let k = 0; k < offsets.length; k++) {
-      if (isPointInGeoJsonGeometry(lon + offsets[k][0], lat + offsets[k][1], geometry))
-        return true
-    }
-    return false
-  }
-
-  //Return statement
-  return true
-}
-
-
-/**
- * Checks whether a city object matches an authoritative capital name via its display name, key prefix, or aliases.
- *
- * @param {any} arg0_city
- * @param {string} [arg1_cap_name]
- *
- * @returns {boolean}
- */
-export function doesCityMatchCapitalName (arg0_city: any, arg1_cap_name?: string): boolean {
-  //Convert from parameters
-  let cap_name = arg1_cap_name
-  let city = arg0_city
-
-  //Guard clauses
-  if (!city || !cap_name)
-    return false
-
-  //Declare local instance variables
-  let cap_lower = cap_name.toLowerCase().trim()
-  let cap_nfd = cap_lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-  let cap_stem = normalizeCapitalNameStem(cap_name)
-  let clean_cap = cap_nfd.replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').split(';')[0].trim().replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-)/, '').replace(/\bsaint\b/g, 'st').replace(/\./g, '')
-  let clean_cap_strip_h = clean_cap.replace(/h$/, '')
-  let candidate_names: string[] = []
-
-  //Function body
-  if (city.name)
-    candidate_names.push(String(city.name))
-  if (city.shortName)
-    candidate_names.push(String(city.shortName))
-  if (city.key) {
-    let key_base = String(city.key).replace(/^(stadester|ghsl|oxford)-/i, '').split('-')[0].replace(/\(.*?\)/g, '').trim()
-    if (key_base)
-      candidate_names.push(key_base)
-  }
-  if (Array.isArray(city.other_names)) {
-    for (let i = 0; i < city.other_names.length; i++)
-      candidate_names.push(String(city.other_names[i]))
-  } else if (typeof city.other_names === 'string') {
-    candidate_names.push(city.other_names)
-  }
-  if (Array.isArray(city.historical_names)) {
-    for (let i = 0; i < city.historical_names.length; i++) {
-      if (city.historical_names[i]?.name)
-        candidate_names.push(String(city.historical_names[i].name))
-    }
-  }
-
-  for (let i = 0; i < candidate_names.length; i++) {
-    let raw_cand = candidate_names[i]
-    let parts = raw_cand.split(';')
-    for (let x = 0; x < parts.length; x++) {
-      let c_lower = parts[x].toLowerCase().trim()
-      if (!c_lower)
-        continue
-      let c_nfd = c_lower.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      let c_stem = normalizeCapitalNameStem(parts[x])
-      let clean_c = c_nfd.replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').trim().replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-)/, '').replace(/\bsaint\b/g, 'st').replace(/\./g, '')
-      let clean_c_strip_h = clean_c.replace(/h$/, '')
-      if (
-        c_lower === cap_lower ||
-        c_nfd === cap_nfd ||
-        clean_c === clean_cap ||
-        (cap_stem.length >= 3 && c_stem === cap_stem) ||
-        (clean_c_strip_h.length >= 3 && clean_c_strip_h === clean_cap_strip_h)
-      )
-        return true
-    }
-  }
-
-  //Return statement
-  return false
-}
+let NON_ASCII_RE = /[^\u0020-\u007E]/
 
 
 /**
@@ -271,7 +46,7 @@ export function buildAuthoritativeCapitalsByCity (
     return authoritative_capitals_by_city
 
   //Function body
-  //Index city coordinates into 1-deg integer grid (all valid matches require dist <= 0.25 from cap_coords)
+  //Index city coordinates into 0.25-deg integer grid (16x tighter than 1-deg)
   for (let i = 0; i < effective_points.length; i++) {
     let c = effective_points[i]
     let c_lat = c.rawCoords ? c.rawCoords[1] : (c.lat !== undefined ? c.lat : (c.coords ? c.coords[0] : undefined))
@@ -279,7 +54,7 @@ export function buildAuthoritativeCapitalsByCity (
     if (c_lat === undefined || c_lon === undefined)
       continue
 
-    let cell_key = (Math.floor(c_lat) + 256)*1024 + (Math.floor(c_lon) + 512)
+    let cell_key = (Math.floor(c_lat*4) + 1024)*4096 + (Math.floor(c_lon*4) + 2048)
     let b = pts_grid.get(cell_key)
     if (!b) {
       b = []
@@ -296,14 +71,14 @@ export function buildAuthoritativeCapitalsByCity (
     let best_score = -1
     let candidate_indices: number[] = []
 
-    let min_cx = Math.floor(cap.cap_coords[0] - 0.25)
-    let max_cx = Math.floor(cap.cap_coords[0] + 0.25)
-    let min_cy = Math.floor(cap.cap_coords[1] - 0.25)
-    let max_cy = Math.floor(cap.cap_coords[1] + 0.25)
+    let min_cx = Math.floor((cap.cap_coords[0] - 0.25)*4)
+    let max_cx = Math.floor((cap.cap_coords[0] + 0.25)*4)
+    let min_cy = Math.floor((cap.cap_coords[1] - 0.25)*4)
+    let max_cy = Math.floor((cap.cap_coords[1] + 0.25)*4)
 
     for (let x = min_cx; x <= max_cx; x++) {
       for (let y = min_cy; y <= max_cy; y++) {
-        let bucket = pts_grid.get((y + 256)*1024 + (x + 512))
+        let bucket = pts_grid.get((y + 1024)*4096 + (x + 2048))
         if (bucket) {
           for (let z = 0; z < bucket.length; z++)
             candidate_indices.push(bucket[z])
@@ -337,14 +112,11 @@ export function buildAuthoritativeCapitalsByCity (
       if (dist > 0.25)
         continue
 
-      if (!isCityInsideBorderFeature(c_lon, c_lat, cap.bbox, cap.geometry, 0.35))
-        continue
-
       let score = 0
       let clean_c_key = normalizeCityKey(c.key || '')
-      let clean_cap_key = normalizeCityKey(cap.capkey || '')
+      let clean_cap_key = cap.capkey_clean !== undefined ? cap.capkey_clean : normalizeCityKey(cap.capkey || '')
       let prim_c_key = normalizePrimaryCityKey(c.key || '')
-      let prim_cap_key = normalizePrimaryCityKey(cap.capkey || '')
+      let prim_cap_key = cap.capkey_prim !== undefined ? cap.capkey_prim : normalizePrimaryCityKey(cap.capkey || '')
       let is_key_match = Boolean(
         cap.capkey && (
           c.key === cap.capkey ||
@@ -371,6 +143,9 @@ export function buildAuthoritativeCapitalsByCity (
       let is_exact_coord_match = dist <= 0.01 || is_ghsl_country_coord || is_state_match
 
       if (!is_key_match && !is_name_match && !is_exact_coord_match)
+        continue
+
+      if (!isCityInsideBorderFeature(c_lon, c_lat, cap.bbox, cap.geometry, 0.35))
         continue
 
       if (is_name_match)
@@ -479,9 +254,9 @@ export function reconcileCapitalWithAuthoritativeBorders (
   let c_lat = city.rawCoords ? city.rawCoords[1] : (city.lat !== undefined ? city.lat : (city.coords ? city.coords[0] : undefined))
   let c_lon = city.rawCoords ? city.rawCoords[0] : (city.lon !== undefined ? city.lon : (city.coords ? city.coords[1] : undefined))
   let c_name = (city.name || '').toLowerCase().trim()
-  let c_name_nfd = c_name.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  let c_name_nfd = NON_ASCII_RE.test(c_name) ? c_name.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : c_name
   let c_short = (city.shortName || getShortCityLabel(city.name || '')).toLowerCase().trim()
-  let c_short_nfd = c_short.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  let c_short_nfd = NON_ASCII_RE.test(c_short) ? c_short.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : c_short
   let cand_country: string
   let cap_dist: number
   let has_polity_by_id: boolean
@@ -553,7 +328,7 @@ export function reconcileCapitalWithAuthoritativeBorders (
       for (let on of city.other_names) {
         let on_clean = on.replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').trim().toLowerCase()
         let on_lower = on_clean
-        let on_nfd = on_clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        let on_nfd = NON_ASCII_RE.test(on_clean) ? on_clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : on_clean
         let on_stem = normalizeCapitalNameStem(on)
         let clean_on = on_nfd.replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-)/, '').replace(/h$/, '')
         if (capitals_by_name.has(on_lower)) {
@@ -788,7 +563,7 @@ export function reconcileCitiesWithAuthoritativeBorders (
   let suppressed_capital_indices = new Set<number>()
 
   //Function body
-  //0. Pre-index 1-deg cells adjacent to designated capital coordinates so distant non-capitals bypass Pass 1 regex work
+  //0. Pre-index 0.25-deg cells adjacent to designated capital coordinates so distant non-capitals bypass Pass 1 work
   let cap_coord_cells = new Set<number>()
   let has_coordless_cap = false
   if (active_capitals_list && active_capitals_list.length > 0) {
@@ -800,13 +575,14 @@ export function reconcileCitiesWithAuthoritativeBorders (
         has_coordless_cap = true
         continue
       }
-      let min_gy = Math.floor(cap.cap_coords[1] - proximity_radius)
-      let max_gy = Math.floor(cap.cap_coords[1] + proximity_radius)
-      let min_gx = Math.floor(cap.cap_coords[0] - proximity_radius)
-      let max_gx = Math.floor(cap.cap_coords[0] + proximity_radius)
+      let min_gy = Math.floor((cap.cap_coords[1] - proximity_radius)*4)
+      let max_gy = Math.floor((cap.cap_coords[1] + proximity_radius)*4)
+      let min_gx = Math.floor((cap.cap_coords[0] - proximity_radius)*4)
+      let max_gx = Math.floor((cap.cap_coords[0] + proximity_radius)*4)
       for (let gy = min_gy; gy <= max_gy; gy++) {
+        let row_k = (gy + 1024)*4096
         for (let gx = min_gx; gx <= max_gx; gx++)
-          cap_coord_cells.add((gy + 256)*1024 + (gx + 512))
+          cap_coord_cells.add(row_k + (gx + 2048))
       }
     }
   } else if (capitals_by_key.size > 0 || capitals_by_name.size > 0) {
@@ -828,13 +604,15 @@ export function reconcileCitiesWithAuthoritativeBorders (
       rec_lats[i] = c_lat
       rec_lons[i] = c_lon
       rec_valid[i] = 1
-      g_key = (Math.floor(c_lat) + 256)*1024 + (Math.floor(c_lon) + 512)
-      let bucket = reconciled_grid.get(g_key)
-      if (!bucket) {
-        bucket = []
-        reconciled_grid.set(g_key, bucket)
+      g_key = (Math.floor(c_lat*4) + 1024)*4096 + (Math.floor(c_lon*4) + 2048)
+      if (cap_coord_cells.has(g_key)) {
+        let bucket = reconciled_grid.get(g_key)
+        if (!bucket) {
+          bucket = []
+          reconciled_grid.set(g_key, bucket)
+        }
+        bucket.push(i)
       }
-      bucket.push(i)
     }
 
     let can_skip_pass1 = Boolean(
@@ -867,8 +645,7 @@ export function reconcileCitiesWithAuthoritativeBorders (
     reconciled.push(r)
   }
 
-  //2. Spatial resolution via 1-deg integer spatial grid: O(M + N) instead of O(M*N)
-
+  //2. Spatial resolution via 0.25-deg integer spatial grid
   if (active_capitals_list && active_capitals_list.length > 0) {
     for (let i = 0; i < active_capitals_list.length; i++) {
       let cap = active_capitals_list[i]
@@ -884,14 +661,15 @@ export function reconcileCitiesWithAuthoritativeBorders (
       let closest_index: number = -1
       let nearby_indices: number[] = []
 
-      let min_gy = Math.floor(cap_lat - proximity_radius)
-      let max_gy = Math.floor(cap_lat + proximity_radius)
-      let min_gx = Math.floor(cap_lon - proximity_radius)
-      let max_gx = Math.floor(cap_lon + proximity_radius)
+      let min_gy = Math.floor((cap_lat - proximity_radius)*4)
+      let max_gy = Math.floor((cap_lat + proximity_radius)*4)
+      let min_gx = Math.floor((cap_lon - proximity_radius)*4)
+      let max_gx = Math.floor((cap_lon + proximity_radius)*4)
 
       for (let gy = min_gy; gy <= max_gy; gy++) {
+        let row_k = (gy + 1024)*4096
         for (let gx = min_gx; gx <= max_gx; gx++) {
-          let bucket = reconciled_grid.get((gy + 256)*1024 + (gx + 512))
+          let bucket = reconciled_grid.get(row_k + (gx + 2048))
           if (!bucket)
             continue
 
@@ -1032,7 +810,7 @@ export function reconcileCitiesWithAuthoritativeBorders (
     }
   }
 
-  //3. Clustering suppression via 1-deg spatial grid over surviving capitals only
+  //3. Clustering suppression via 0.25-deg spatial grid over surviving capitals only
   let active_cap_grid = new Map<number, number[]>()
   let active_cap_indices: number[] = []
   for (let i = 0; i < reconciled.length; i++) {
@@ -1040,7 +818,7 @@ export function reconcileCitiesWithAuthoritativeBorders (
     if (!rec_valid[i] || (!c1.isCapital && !c1.is_capital) || suppressed_capital_indices.has(i))
       continue
     active_cap_indices.push(i)
-    let g_key = (Math.floor(rec_lats[i]) + 256)*1024 + (Math.floor(rec_lons[i]) + 512)
+    let g_key = (Math.floor(rec_lats[i]*4) + 1024)*4096 + (Math.floor(rec_lons[i]*4) + 2048)
     let bucket = active_cap_grid.get(g_key)
     if (!bucket) {
       bucket = []
@@ -1056,14 +834,15 @@ export function reconcileCitiesWithAuthoritativeBorders (
     let c1 = reconciled[i]
     let c1_lat = rec_lats[i]
     let c1_lon = rec_lons[i]
-    let min_gy = Math.floor(c1_lat - proximity_radius)
-    let max_gy = Math.floor(c1_lat + proximity_radius)
-    let min_gx = Math.floor(c1_lon - proximity_radius)
-    let max_gx = Math.floor(c1_lon + proximity_radius)
+    let min_gy = Math.floor((c1_lat - proximity_radius)*4)
+    let max_gy = Math.floor((c1_lat + proximity_radius)*4)
+    let min_gx = Math.floor((c1_lon - proximity_radius)*4)
+    let max_gx = Math.floor((c1_lon + proximity_radius)*4)
 
     for (let gy = min_gy; gy <= max_gy; gy++) {
+      let row_k = (gy + 1024)*4096
       for (let gx = min_gx; gx <= max_gx; gx++) {
-        let bucket = active_cap_grid.get((gy + 256)*1024 + (gx + 512))
+        let bucket = active_cap_grid.get(row_k + (gx + 2048))
         if (!bucket)
           continue
         for (let b = 0; b < bucket.length; b++) {

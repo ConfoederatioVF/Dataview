@@ -28,11 +28,19 @@ export let isCorruptedCityName = function (arg0_str: string): boolean {
 
   //Function body
   let trimmed = str.trim()
-  if (trimmed === '0' || trimmed === 'Unknown' || trimmed === 'Settlement' || /^[?\s\-_.,]+$/.test(trimmed))
+  if (trimmed === '0' || trimmed === 'Unknown' || trimmed === 'Settlement')
     return true
 
   if (trimmed.includes('?') || trimmed.includes('\uFFFD') || trimmed.includes('\u00EF\u00BF\u00BD'))
     return true
+
+  if (trimmed.length > 0) {
+    let c0 = trimmed.charCodeAt(0)
+    if (c0 <= 32 || c0 === 44 || c0 === 45 || c0 === 46 || c0 === 63 || c0 === 95) {
+      if (/^[?\s\-_.,]+$/.test(trimmed))
+        return true
+    }
+  }
 
   //Return statement
   return false
@@ -94,6 +102,8 @@ export let stripBracketedPostfixes = function (arg0_name: string): string {
   //Guard clauses
   if (!name)
     return ''
+  if (!name.includes('(') && !name.includes('['))
+    return name.trim()
 
   //Declare local instance variables
   let cleaned = String(name)
@@ -138,6 +148,8 @@ export let cleanCandidateCityString = function (arg0_name: string): string {
   //Guard clauses
   if (!name)
     return ''
+  if (!name.includes('(') && !name.includes('['))
+    return name.trim()
 
   //Function body
   let cleaned = stripBracketedPostfixes(name)

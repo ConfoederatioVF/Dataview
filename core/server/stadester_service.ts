@@ -28,6 +28,7 @@ import {
   compileStadesterDataset,
   compileStadesterDatasetAsync,
   getBinaryStoreSignature,
+  getHotBinaryStoreSync,
   registerBinaryStoreSwapListener,
 } from './stadester_compiler.ts'
 import {
@@ -47,7 +48,10 @@ import {
   getCitiesAtYear,
   getCompactCitiesAtYear,
   getLargestCitiesAtYear,
+  queryStadwir3AtYear,
+  queryStadwir3Sync,
   streamCompactBinaryCitiesAtYear,
+  streamCompactBinaryV3CitiesAtYear,
 } from './stadester_queries.ts'
 import { getCityByKey } from './stadester_search.ts'
 import {
@@ -85,6 +89,7 @@ export let StadesterService = {
   getAuthoritativeCapitalsAtYear,
   getBinaryDatasetStoreAsync,
   getBinaryStoreSignature,
+  getHotBinaryStoreSync,
   getCitiesAtYear,
   getCityByKey,
   getCityMetadataMaxMtimeMs,
@@ -102,10 +107,13 @@ export let StadesterService = {
   loadDataset,
   loadStateCapitals: getStateCapitals,
   mergeStadesterRawSourceIds,
+  queryStadwir3AtYear,
+  queryStadwir3Sync,
   registerBinaryStoreSwapListener,
   resolveCityMetadataManifestPath,
   resolveCityMetadataPath,
   resolveCityNameAtYear,
   resolveStadesterSourceCitations,
   streamCompactBinaryCitiesAtYear,
+  streamCompactBinaryV3CitiesAtYear,
 }

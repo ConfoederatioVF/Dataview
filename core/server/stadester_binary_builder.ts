@@ -267,7 +267,14 @@ export function compileRawShardToBinary (
     fs.closeSync(detail_fd)
   }
 
-  fs.renameSync(tmp_detail_path, detail_path)
+  try {
+    fs.renameSync(tmp_detail_path, detail_path)
+  } catch (arg0_err) {
+    try {
+      fs.unlinkSync(tmp_detail_path)
+    } catch {}
+    throw arg0_err
+  }
 
   let packed_keys = packStringArray(keys)
   let packed_names = packStringArray(names)

@@ -6,7 +6,7 @@ import { promisify } from 'node:util'
 import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 import { AtlasBordersService, registerAtlasCacheClearer } from '../AtlasBordersService.ts'
-import { isSubadminV2Available } from '../atlas_subadmin_store.ts'
+import { isSubadminV2Available, isSubadminV3Available } from '../atlas_subadmin_store.ts'
 import { isSubadminDatasetId } from '../AtlasSubadminService.ts'
 import { normaliseBorderDatasetId } from '../../framework/geopng/types.ts'
 import { UfDate } from '../../framework/utils/uf_date.ts'
@@ -65,7 +65,13 @@ function resolveCanonicalBordersZoomTag (
   if (!isSubadminDatasetId(arg0_dataset))
     return `z${arg1_zoom ?? 'none'}`
   let z = arg1_zoom ?? 2
-  let lod = z >= 7 ? 2 : (z >= 4 ? 1 : 0)
+  let lod: number
+  if (isSubadminV3Available()) {
+    let thrs = getOptimisationConfig().config.atlas_subadmin_scaling?.lod_zoom_thresholds ?? [2.8, 4.5, 7.0]
+    lod = z >= thrs[2] ? 3 : (z >= thrs[1] ? 2 : (z >= thrs[0] ? 1 : 0))
+  } else {
+    lod = z >= 7 ? 2 : (z >= 4 ? 1 : 0)
+  }
   if (arg0_dataset === 'adm_unified_borders' || arg0_dataset === 'subadmin_borders') {
     let m0 = z >= (arg2_min_z0 ?? 0) ? 1 : 0
     let m1 = z >= (arg3_min_z1 ?? 0) ? 2 : 0
@@ -273,8 +279,12 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       req.socket?.setNoDelay?.(true)
       res.statusCode = 200
       res.setHeader('Content-Type', arg0_entry.content_type)
-      if (wants_binary)
-        res.setHeader('X-Atlas-Format', 'dvsb-v2')
+      if (wants_binary) {
+        let ver = (arg0_entry.encoding !== 'gzip' && arg0_entry.payload.length >= 8)
+          ? arg0_entry.payload.readUInt32LE(4)
+          : (isSubadminV3Available() ? 3 : 2)
+        res.setHeader('X-Atlas-Format', ver === 3 ? 'dvsb-v3' : 'dvsb-v2')
+      }
       res.setHeader(
         'Cache-Control',
         arg0_entry.is_empty_warning ? 'no-store, no-cache, must-revalidate' : cache_control_header

@@ -142,8 +142,6 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
     }
 
     set_cursor_pos({ x, y })
-    if (hovered_city_pos)
-      set_hovered_city_pos({ x, y })
 
     if (drawing_system.handlePointerMove(e, x, y))
       return
@@ -163,7 +161,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
       if (cur_pos)
         sample_pointer_at(cur_pos.x, cur_pos.y)
     })
-  }, [drawing_system, hover_raf_ref, hovered_city_pos, is_drawing, is_interacting_ref, pending_pointer_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data, show_tooltips])
+  }, [drawing_system, hover_raf_ref, is_drawing, is_interacting_ref, pending_pointer_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data, show_tooltips])
 
   let on_pointer_down = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
     let e = arg0_e
@@ -230,8 +228,6 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
     let x = touch.clientX - rect.left
     let y = touch.clientY - rect.top
     set_cursor_pos({ x, y })
-    if (hovered_city_pos)
-      set_hovered_city_pos({ x, y })
 
     pending_touch_pos_ref.current = { x, y }
     if (touch_pick_raf_ref.current !== null)
@@ -243,7 +239,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
       if (cur_pos)
         sample_pointer_at(cur_pos.x, cur_pos.y)
     })
-  }, [drawing_system, hovered_city_pos, pending_touch_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city_pos, show_tooltips, touch_pick_raf_ref])
+  }, [drawing_system, pending_touch_pos_ref, sample_pointer_at, set_cursor_pos, show_tooltips, touch_pick_raf_ref])
 
   let on_touch_start = useCallback((arg0_e: React.TouchEvent<HTMLDivElement>) => {
     let e = arg0_e
@@ -265,8 +261,6 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
     let x = touch.clientX - rect.left
     let y = touch.clientY - rect.top
     set_cursor_pos({ x, y })
-    if (hovered_city_pos)
-      set_hovered_city_pos({ x, y })
 
     pending_touch_pos_ref.current = { x, y }
     if (touch_pick_raf_ref.current !== null) {

@@ -27,6 +27,7 @@ export interface BinaryBuildManifest {
   compiled_at: string
   metadata_sig: string
   shards: Record<string, { detail_file: string; idx_file: string; mtime_ms: number; size: number }>
+  sources_sig?: string
   thin_rel_tol?: number
   total_entries: number
   version: number

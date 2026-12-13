@@ -13,8 +13,11 @@ import { handleRasterBounding, handleRasterBreakdown, handleRasterFile } from '.
 import { handleStadesterRoute } from './routes/stadester_routes.ts'
 import { isBinaryDatasetFresh } from './stadester_compiler.ts'
 import { StadesterService } from './stadester_service.ts'
+import { AtlasBordersService } from './AtlasBordersService.ts'
+import { prewarmSubadminV3Async } from './atlas_subadmin_store.ts'
 
 let has_scheduled_stadester_prewarm = false
+let has_scheduled_subadmin_prewarm = false
 
 export interface ApiMiddlewareOptions {
   configDir: string
@@ -145,6 +148,25 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   //Ensure exports directory exists
   if (!fs.existsSync(exports_dir))
     fs.mkdirSync(exports_dir, { recursive: true })
+
+  //Non-blocking startup prewarm for subadmin/ADM0 DVSB metadata & LOD0 pages so first query hits RAM in < 5 ms
+  if (!has_scheduled_subadmin_prewarm) {
+    has_scheduled_subadmin_prewarm = true
+    let sub_prewarm_timer = setTimeout(() => {
+      void (async () => {
+        try {
+          await Promise.all([
+            prewarmSubadminV3Async(),
+            AtlasBordersService.ensureStateNamesFastAsync(),
+          ])
+          AtlasBordersService.getStateById(1)
+          await AtlasBordersService.getBordersBinaryAsync(1950, { dataset: 'adm_unified_borders', zoom: 1.5 })
+        } catch {}
+      })()
+    }, 100)
+    if (typeof sub_prewarm_timer.unref === 'function')
+      sub_prewarm_timer.unref()
+  }
 
   //In production preview mode only, asynchronously load already-fresh binary stores after startup settles (never block dev startup or spawn compilers)
   if (is_preview && !has_scheduled_stadester_prewarm) {

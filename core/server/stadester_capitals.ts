@@ -71,27 +71,49 @@ export function applyStateCapitals (arg0_indexed_record: Record<string, CityInde
     }
 
     let c_country_l = (city.country || '').toLowerCase().trim()
+    let stripName = (arg0_s: string): string => arg0_s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
     let nc_key = `${(city.name || '').toLowerCase().trim()}|${c_country_l}`
+    let nc_key_nfd = `${stripName(city.name || '')}|${c_country_l}`
     if (!name_country_to_city.has(nc_key))
       name_country_to_city.set(nc_key, [])
     name_country_to_city.get(nc_key)!.push(city)
+    if (nc_key_nfd !== nc_key) {
+      if (!name_country_to_city.has(nc_key_nfd))
+        name_country_to_city.set(nc_key_nfd, [])
+      if (!name_country_to_city.get(nc_key_nfd)!.includes(city))
+        name_country_to_city.get(nc_key_nfd)!.push(city)
+    }
 
     if (Array.isArray(city.other_names)) {
       for (let x = 0; x < city.other_names.length; x++) {
         let on_nc: string = `${String(city.other_names[x] || '').toLowerCase().trim()}|${c_country_l}`
+        let on_nc_nfd: string = `${stripName(String(city.other_names[x] || ''))}|${c_country_l}`
         if (!name_country_to_city.has(on_nc))
           name_country_to_city.set(on_nc, [])
         if (!name_country_to_city.get(on_nc)!.includes(city))
           name_country_to_city.get(on_nc)!.push(city)
+        if (on_nc_nfd !== on_nc) {
+          if (!name_country_to_city.has(on_nc_nfd))
+            name_country_to_city.set(on_nc_nfd, [])
+          if (!name_country_to_city.get(on_nc_nfd)!.includes(city))
+            name_country_to_city.get(on_nc_nfd)!.push(city)
+        }
       }
     }
     if (Array.isArray(city.historical_names)) {
       for (let x = 0; x < city.historical_names.length; x++) {
         let hn_nc: string = `${String(city.historical_names[x]?.name || '').toLowerCase().trim()}|${c_country_l}`
+        let hn_nc_nfd: string = `${stripName(String(city.historical_names[x]?.name || ''))}|${c_country_l}`
         if (!name_country_to_city.has(hn_nc))
           name_country_to_city.set(hn_nc, [])
         if (!name_country_to_city.get(hn_nc)!.includes(city))
           name_country_to_city.get(hn_nc)!.push(city)
+        if (hn_nc_nfd !== hn_nc) {
+          if (!name_country_to_city.has(hn_nc_nfd))
+            name_country_to_city.set(hn_nc_nfd, [])
+          if (!name_country_to_city.get(hn_nc_nfd)!.includes(city))
+            name_country_to_city.get(hn_nc_nfd)!.push(city)
+        }
       }
     }
   }
@@ -173,8 +195,9 @@ export function applyStateCapitals (arg0_indexed_record: Record<string, CityInde
 
       if (target_cities.length === 0 && tl_item.city) {
         let clean_c = tl_item.city.toLowerCase().trim()
+        let clean_c_nfd = tl_item.city.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
         for (let [nc, city_list] of name_country_to_city) {
-          if (nc.startsWith(`${clean_c}|`)) {
+          if (nc.startsWith(`${clean_c}|`) || nc.startsWith(`${clean_c_nfd}|`)) {
             for (let m = 0; m < city_list.length; m++) {
               if (!target_cities.includes(city_list[m]))
                 target_cities.push(city_list[m])

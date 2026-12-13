@@ -6,12 +6,13 @@ import {
 } from '@framework/geopng/polygon_binning.ts'
 import {
   generateEqualEarthGraticule,
+  invertEqualEarth,
   transformGeometryToEqualEarth,
 } from '@framework/geopng/equal_earth.ts'
 import { type CityPoint, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
 import { MAP_CONFIG } from '@common'
 import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
-import { ClickInfoPanel } from './click_info_panel'
+import { ClickInfoPanel, type CursorPosStore } from './click_info_panel'
 import { MapmodesTray } from '@ui/rightbar/mapmodes_tray'
 import { MapViewerHUD } from '@ui/topbar/map_viewer_hud'
 import { useMapClearance } from './use_map_clearance'
@@ -239,8 +240,13 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       }
     }
     let vs: any = proj_view_states[projection] || {}
-    let cx = Number(vs.longitude ?? 0)
-    let cy = Number(vs.latitude ?? 0)
+    let cx = Number(vs.longitude ?? (Array.isArray(vs.target) ? vs.target[0] : 0))
+    let cy = Number(vs.latitude ?? (Array.isArray(vs.target) ? vs.target[1] : 0))
+    if (projection === 'EqualEarth' && Array.isArray(vs.target)) {
+      let inv = invertEqualEarth(cx, cy)
+      cx = Number.isFinite(inv[0]) ? inv[0] : 0
+      cy = Number.isFinite(inv[1]) ? inv[1] : 0
+    }
     let span_lng = Math.min(180, 360 / Math.pow(2, Math.max(0, current_zoom)))
     let span_lat = Math.min(90, 180 / Math.pow(2, Math.max(0, current_zoom)))
     return [
@@ -259,7 +265,9 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     {
       bbox: viewport_bbox,
       isPlaying: is_playing,
+      projection,
       snapToKeyframes: snap_to_keyframes,
+      strokeColor: historical_borders_config?.strokeColor,
       unifiedTiers: historical_borders_config?.unifiedTiers,
       zoom: current_zoom,
     }
@@ -388,7 +396,26 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let [show_graticule, set_show_graticule] = useState(true)
   let [show_tooltips, set_show_tooltips] = useState(true)
   let [inspect_data, set_inspect_data] = useState<any>(null)
-  let [cursor_pos, set_cursor_pos] = useState<{ x: number; y: number } | null>(null)
+  let cursor_pos_val_ref = useRef<{ x: number; y: number } | null>(null)
+  let cursor_pos_listeners_ref = useRef<Set<(arg0_pos: { x: number; y: number } | null) => void>>(new Set())
+  let cursor_pos_store_ref = useRef<CursorPosStore | null>(null)
+  if (!cursor_pos_store_ref.current) {
+    cursor_pos_store_ref.current = {
+      get: () => cursor_pos_val_ref.current,
+      set: (arg0_next) => {
+        cursor_pos_val_ref.current = arg0_next
+        cursor_pos_listeners_ref.current.forEach((arg0_fn) => arg0_fn(arg0_next))
+      },
+      subscribe: (arg0_fn) => {
+        cursor_pos_listeners_ref.current.add(arg0_fn)
+        return () => {
+          cursor_pos_listeners_ref.current.delete(arg0_fn)
+        }
+      },
+    }
+  }
+  let cursor_pos_store = cursor_pos_store_ref.current
+  let set_cursor_pos = cursor_pos_store.set
 
   let rsna_ui = useRsnaInteraction({
     activeLayer: active_layer_obj,
@@ -688,6 +715,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   }, [custom_vector_features, custom_vector_visible])
 
   let sovereign_adm0_cache_ref = useRef<{ data: any; date_key: string } | null>(null)
+  let needs_materialized_adm0 = floating_panels.openPanels.length > 0 || Boolean(selected_city) || Boolean(countries_mode)
   let sovereign_borders_data = useMemo(() => {
     if (!is_historical_borders_active || !historical_borders_result.bordersData)
       return null
@@ -696,6 +724,8 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     if (border_dataset === 'adm_unified_borders' && (historical_borders_config?.unifiedTiers?.adm0Visible ?? true)) {
       let bd = historical_borders_result.bordersData
       if (bd.binary && bd.binary.tiers[0].feat_count > 0) {
+        if (!needs_materialized_adm0)
+          return null
         let bin = bd.binary
         let date_key = `${bin.year}-${bin.month}-${bin.day}`
         if (sovereign_adm0_cache_ref.current && sovereign_adm0_cache_ref.current.date_key === date_key)
@@ -727,7 +757,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       }
     }
     return null
-  }, [is_historical_borders_active, is_subadmin_borders_active, border_dataset, historical_borders_config?.unifiedTiers?.adm0Visible, historical_borders_result.bordersData, historical_borders_result.domain])
+  }, [is_historical_borders_active, is_subadmin_borders_active, border_dataset, historical_borders_config?.unifiedTiers?.adm0Visible, historical_borders_result.bordersData, historical_borders_result.domain, needs_materialized_adm0])
 
   let active_borders_for_stadester = useMemo(() => {
     if (!is_historical_borders_active || !historical_borders_result.bordersData)
@@ -1155,11 +1185,12 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
         <ClickInfoPanel
           activeLayer={active_layer}
           activeVariableSelectors={props.activeVariableSelectors}
+          cursorPosStore={cursor_pos_store}
           hoveredCity={hovered_city}
           hoveredHistoricalFeature={hovered_historical_feature}
           hoveredRsnaInfo={rsna_ui.hoveredRsnaInfo}
           info={inspect_data}
-          pos={cursor_pos || hovered_city_pos}
+          pos={hovered_city_pos}
           stadesterConfig={stadester_config}
         />
       )}

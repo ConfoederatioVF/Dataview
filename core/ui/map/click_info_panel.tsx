@@ -7,9 +7,16 @@ import type { HoveredRsnaInfo } from './use_rsna_layer'
 import { formatRsnaNumber } from './use_rsna_layer'
 import { formatLocalisedString, useLocalisation } from '@localisation'
 
+export interface CursorPosStore {
+  get: () => { x: number; y: number } | null
+  set: (arg0_pos: { x: number; y: number } | null) => void
+  subscribe: (arg0_listener: (arg0_pos: { x: number; y: number } | null) => void) => () => void
+}
+
 export interface ClickInfoPanelProps {
   activeLayer?: ParsedDataLayer | null
   activeVariableSelectors?: Record<string, string | string[]>
+  cursorPosStore?: CursorPosStore
   hoveredCity?: CityPoint | null
   hoveredHistoricalFeature?: HistoricalBorderFeature | null
   hoveredRsnaInfo?: HoveredRsnaInfo | null
@@ -193,22 +200,38 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
     active_layer?.type === 'raster.category_profession' ||
     active_layer?.id?.includes('profession')
   )
+  let cursor_pos_store = props.cursorPosStore
   let localisation = useLocalisation()
   let offset_y = has_raster ? -70 : (has_rsna ? -64 : (has_stadester ? -24 : -16))
   let panel_ref = useRef<HTMLDivElement>(null)
-  let pos = props.pos
+  let pos = cursor_pos_store ? (cursor_pos_store.get() || props.pos) : props.pos
   let profession_label = ''
   let stadester_config = props.stadesterConfig
   let t = localisation.t
 
   //Function body
   useEffect(() => {
-    if (panel_ref.current && pos)
-      panel_ref.current.style.transform = `translate3d(${pos.x + 14}px, ${pos.y + offset_y}px, 0)`
-  }, [pos, offset_y])
+    let applyPos = function (arg0_p: { x: number; y: number } | null) {
+      let el = panel_ref.current
+      if (!el)
+        return
+      if (!arg0_p) {
+        el.style.visibility = 'hidden'
+        return
+      }
+      el.style.visibility = 'visible'
+      el.style.transform = `translate3d(${arg0_p.x + 14}px, ${arg0_p.y + offset_y}px, 0)`
+    }
+
+    applyPos(cursor_pos_store ? (cursor_pos_store.get() || props.pos) : props.pos)
+    if (!cursor_pos_store)
+      return undefined
+
+    return cursor_pos_store.subscribe(applyPos)
+  }, [cursor_pos_store, offset_y, props.pos])
 
   //Guard clauses
-  if ((!has_raster && !has_stadester && !has_historical && !has_rsna) || !pos)
+  if ((!has_raster && !has_stadester && !has_historical && !has_rsna) || (!cursor_pos_store && !pos))
     return null
 
   if (has_raster && info) {
@@ -266,7 +289,8 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
       ref={panel_ref}
       className="absolute top-0 left-0 pointer-events-none z-10 rounded-none border border-border bg-popover/95 p-[var(--padding)] shadow-md font-sans text-[var(--body-font-size)] text-popover-foreground will-change-transform whitespace-nowrap"
       style={{
-        transform: `translate3d(${pos.x + 14}px, ${pos.y + offset_y}px, 0)`,
+        transform: pos ? `translate3d(${pos.x + 14}px, ${pos.y + offset_y}px, 0)` : 'translate3d(-9999px, -9999px, 0)',
+        visibility: pos ? 'visible' : 'hidden',
         minWidth: '200px',
         width: 'max-content',
         transition: 'none',

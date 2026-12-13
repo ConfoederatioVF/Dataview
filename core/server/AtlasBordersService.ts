@@ -16,7 +16,7 @@ import {
   isSubadminDatasetId,
   tryGetSubadminBordersBinarySync,
 } from './AtlasSubadminService.ts'
-import { getSubadminV2Root } from './atlas_subadmin_store.ts'
+import { getActiveSubadminRoot, getAdm0EntityDetailsV3 } from './atlas_subadmin_store.ts'
 import { clearAtlasConfigCache, getAtlasDatasetPaths, type AtlasDatasetPaths } from './atlas_config_loader.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import {
@@ -453,7 +453,8 @@ export class AtlasBordersService {
         month: options.month,
         zoom: options.zoom,
       },
-      AtlasBordersService.getStateNameObjById
+      AtlasBordersService.getStateNameObjById,
+      AtlasBordersService.getStateById
     )
   }
 
@@ -517,7 +518,8 @@ export class AtlasBordersService {
         zoom: options.zoom,
       },
       AtlasBordersService.getStateNameObjById,
-      adm0_provider
+      adm0_provider,
+      AtlasBordersService.getStateById
     )
   }
 
@@ -535,7 +537,7 @@ export class AtlasBordersService {
     state_names_load_promise = (async () => {
       try {
         let states_path = FilepathDefines.get().filepaths.atlas_states
-        let names_path = path.join(getSubadminV2Root(), 'state_names.json')
+        let names_path = path.join(getActiveSubadminRoot(), 'state_names.json')
         let states_stat = await fsp.stat(states_path).catch(() => null)
         let states_mtime = states_stat ? states_stat.mtimeMs : 0
 
@@ -1249,6 +1251,11 @@ export class AtlasBordersService {
     //Delegate subadmin entity lookup to compiled spatial-temporal cache
     if (/^adm[123]_/.test(target_id))
       return getSubadminEntityDetails(target_id, AtlasBordersService.getStateById)
+
+    //Delegate compiled ADM0 entity lookup to DVSB v3 entity_details.dvsb (< 1 ms, skips 599 MiB load)
+    let v3_adm0_details = getAdm0EntityDetailsV3(arg0_id)
+    if (v3_adm0_details)
+      return v3_adm0_details
 
     //Declare local instance variables
     let dataset_paths = AtlasBordersService.getDatasetPaths()

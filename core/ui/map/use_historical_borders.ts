@@ -2,8 +2,9 @@ import { useState, useEffect, useRef, useCallback } from 'react'
 import type { HistoricalBorderFeature, HistoricalBordersResponse } from '@server/AtlasBordersService'
 import { parseDvsbWirePacket, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { onBordersUpdate } from '@framework/config/config_hot_reload'
-import { isSubadminBorderDatasetId, normaliseBorderDatasetId, type UnifiedBorderTierConfig } from '@framework/geopng/types.ts'
+import { isSubadminBorderDatasetId, normaliseBorderDatasetId, type ProjectionType, type UnifiedBorderTierConfig } from '@framework/geopng/types.ts'
 import { UfDate, type UfDateObject } from '@framework/utils/uf_date'
+import { fetchAndDecodeBordersInWorker } from './use_atlas_borders_worker.ts'
 
 export type HistoricalBordersCollection = HistoricalBordersResponse & {
   binary?: SubadminBinarySlice
@@ -68,7 +69,7 @@ function resolveSubadminZoomTag (
   if (!isSubadminBorderDatasetId(arg0_dataset))
     return arg1_zoom !== undefined ? `z${arg1_zoom}` : ''
   let z = arg1_zoom ?? 2
-  let lod = z >= 7 ? 2 : (z >= 4 ? 1 : 0)
+  let lod = z >= 7.0 ? 3 : (z >= 4.5 ? 2 : (z >= 2.8 ? 1 : 0))
   if (arg0_dataset === 'adm_unified_borders' || arg0_dataset === 'subadmin_borders') {
     let m0 = z >= (arg2_min_z0 ?? 0) ? 1 : 0
     let m1 = z >= (arg3_min_z1 ?? 0) ? 2 : 0
@@ -77,6 +78,30 @@ function resolveSubadminZoomTag (
     return `l${lod}_m${m0 | m1 | m2 | m3}`
   }
   return `l${lod}`
+}
+
+/**
+ * Computes canonical query zoom matching LOD boundaries AND active Unified tier minZoom breakpoints.
+ */
+function resolveCanonicalSubadminQueryZoom (
+  arg0_dataset: string,
+  arg1_zoom: number,
+  arg2_min_z0?: number,
+  arg3_min_z1?: number,
+  arg4_min_z2?: number,
+  arg5_min_z3?: number
+): number {
+  let z = arg1_zoom
+  let floor_z = z >= 7.0 ? 7.0 : (z >= 4.5 ? 4.5 : (z >= 2.8 ? 2.8 : 1.5))
+  if (arg0_dataset === 'adm_unified_borders' || arg0_dataset === 'subadmin_borders') {
+    let thresholds = [arg2_min_z0 ?? 0, arg3_min_z1 ?? 0, arg4_min_z2 ?? 3.5, arg5_min_z3 ?? 6.0]
+    for (let i = 0; i < thresholds.length; i++) {
+      let thr = thresholds[i]
+      if (Number.isFinite(thr) && thr < 100 && z >= thr && thr > floor_z)
+        floor_z = thr
+    }
+  }
+  return floor_z
 }
 
 /**
@@ -153,6 +178,8 @@ export let fetchHistoricalBordersAsync = async function (
     minZoomAdm1?: number
     minZoomAdm2?: number
     minZoomAdm3?: number
+    projection?: ProjectionType
+    strokeColor?: string
     zoom?: number
   }
 ): Promise<HistoricalBordersCollection> {
@@ -215,53 +242,84 @@ export let fetchHistoricalBordersAsync = async function (
     let controller = new AbortController()
     let promise = (async (): Promise<HistoricalBordersCollection> => {
       try {
-        let res = await fetch(url, { signal: controller.signal })
-        if (!res.ok)
-          throw new Error(`HTTP error ${res.status}`)
-
-        let content_type = (res.headers.get('content-type') || '').toLowerCase()
-        let atlas_fmt = (res.headers.get('x-atlas-format') || '').toLowerCase()
-        let data: HistoricalBordersCollection
-
-        if (is_sub && (atlas_fmt === 'dvsb-v1' || content_type.includes('octet-stream'))) {
-          let ab = await res.arrayBuffer()
-          let slice = parseDvsbWirePacket(ab)
-          let formatted_date = UfDate.formatDate({ day: slice.day, month: slice.month, year: slice.year })
+        let toCollectionFromBinary = (arg0_slice: SubadminBinarySlice): HistoricalBordersCollection => {
+          let formatted_date = UfDate.formatDate({ day: arg0_slice.day, month: arg0_slice.month, year: arg0_slice.year })
           let coll = {
-            binary: slice,
-            count: slice.feature_count,
+            binary: arg0_slice,
+            count: arg0_slice.feature_count,
             date: formatted_date,
             features: [] as HistoricalBorderFeature[],
             source: 'naissance' as const,
             tag: cache_key,
             type: 'FeatureCollection' as const,
-            year: slice.year,
+            year: arg0_slice.year,
           }
-          data = {
-            binary: slice,
+          return {
+            binary: arg0_slice,
             collection: coll,
-            count: slice.feature_count,
+            count: arg0_slice.feature_count,
             date: formatted_date,
-            domain: slice.domain,
+            domain: arg0_slice.domain,
             features: [],
             source: 'naissance',
-            timestamp: slice.timestamp,
-            year: slice.year,
+            timestamp: arg0_slice.timestamp,
+            year: arg0_slice.year,
           }
-        } else {
-          let raw_data: HistoricalBordersResponse = await res.json()
+        }
+        let toCollectionFromJson = (arg0_raw: HistoricalBordersResponse): HistoricalBordersCollection => {
           let coll = {
-            count: raw_data.count,
-            date: raw_data.date || raw_data.features[0]?.properties?.date,
-            features: raw_data.features,
-            source: raw_data.source,
+            count: arg0_raw.count,
+            date: arg0_raw.date || arg0_raw.features[0]?.properties?.date,
+            features: arg0_raw.features,
+            source: arg0_raw.source,
             tag: cache_key,
             type: 'FeatureCollection' as const,
-            year: raw_data.year,
+            year: arg0_raw.year,
           }
-          data = {
-            ...raw_data,
+          return {
+            ...arg0_raw,
             collection: coll,
+          }
+        }
+
+        let data: HistoricalBordersCollection | null = null
+        if (is_sub) {
+          let hex = (sub_opts.strokeColor || '#d4af37').replace('#', '')
+          if (hex.length === 3)
+            hex = hex.split('').map((arg0_c) => arg0_c + arg0_c).join('')
+          let hex_num = parseInt(hex, 16)
+          let stroke_rgba: [number, number, number, number] = Number.isNaN(hex_num)
+            ? [212, 175, 55, 255]
+            : [(hex_num >> 16) & 255, (hex_num >> 8) & 255, hex_num & 255, 255]
+
+          let worker_res = await fetchAndDecodeBordersInWorker({
+            deduplicateStrokes: true,
+            projection: sub_opts.projection || 'Mercator',
+            signal: controller.signal,
+            strokeColorRgba: stroke_rgba,
+            url,
+          })
+          if (worker_res) {
+            data = worker_res.is_json
+              ? toCollectionFromJson(worker_res.json_payload)
+              : toCollectionFromBinary(worker_res.binary)
+          }
+        }
+
+        if (!data) {
+          let res = await fetch(url, { signal: controller.signal })
+          if (!res.ok)
+            throw new Error(`HTTP error ${res.status}`)
+
+          let content_type = (res.headers.get('content-type') || '').toLowerCase()
+          let atlas_fmt = (res.headers.get('x-atlas-format') || '').toLowerCase()
+
+          if (is_sub && (atlas_fmt === 'dvsb-v3' || atlas_fmt === 'dvsb-v2' || atlas_fmt === 'dvsb-v1' || content_type.includes('octet-stream'))) {
+            let ab = await res.arrayBuffer()
+            data = toCollectionFromBinary(parseDvsbWirePacket(ab))
+          } else {
+            let raw_data: HistoricalBordersResponse = await res.json()
+            data = toCollectionFromJson(raw_data)
           }
         }
 
@@ -318,7 +376,9 @@ export let useHistoricalBorders = function (
   arg4_options?: {
     bbox?: [number, number, number, number]
     isPlaying?: boolean
+    projection?: ProjectionType
     snapToKeyframes?: boolean
+    strokeColor?: string
     unifiedTiers?: UnifiedBorderTierConfig
     zoom?: number
   } | boolean
@@ -362,6 +422,8 @@ export let useHistoricalBorders = function (
     minZoomAdm2?: number
     minZoomAdm3?: number
     month: number
+    projection?: ProjectionType
+    stroke_color?: string
     target_ts: number
     viewport_bbox?: [number, number, number, number]
     year: number
@@ -413,7 +475,7 @@ export let useHistoricalBorders = function (
   let min_z2 = options.unifiedTiers ? (options.unifiedTiers.adm2Visible === false ? 999 : options.unifiedTiers.adm2MinZoom) : undefined
   let min_z3 = options.unifiedTiers ? (options.unifiedTiers.adm3Visible === false ? 999 : options.unifiedTiers.adm3MinZoom) : undefined
   let zoom_tag = resolveSubadminZoomTag(dataset, raw_zoom, min_z0, min_z1, min_z2, min_z3)
-  let quant_zoom = is_subadmin ? (raw_zoom >= 7 ? 7 : (raw_zoom >= 4 ? 4 : 1.5)) : undefined
+  let quant_zoom = is_subadmin ? resolveCanonicalSubadminQueryZoom(dataset, raw_zoom, min_z0, min_z1, min_z2, min_z3) : undefined
   let overscan_bbox = is_subadmin ? computeOverscanBBox(options.bbox, dataset, raw_zoom) : undefined
 
   date_obj = UfDate.fromFractionalYear(timeline_year)
@@ -531,6 +593,8 @@ export let useHistoricalBorders = function (
         minZoomAdm1: current_target.minZoomAdm1,
         minZoomAdm2: current_target.minZoomAdm2,
         minZoomAdm3: current_target.minZoomAdm3,
+        projection: current_target.projection,
+        strokeColor: current_target.stroke_color,
         zoom: current_target.zoom,
       }
     )
@@ -623,6 +687,8 @@ export let useHistoricalBorders = function (
       minZoomAdm2: min_z2,
       minZoomAdm3: min_z3,
       month: effective_month,
+      projection: options.projection,
+      stroke_color: options.strokeColor,
       target_ts,
       viewport_bbox: options.bbox,
       year: effective_year,

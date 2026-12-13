@@ -17,7 +17,10 @@ import {
   HistoricalBordersConfig,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
-import { createHistoricalBordersDeckLayer } from './use_historical_borders_layer'
+import {
+  createHistoricalBordersBaseLayers,
+  createHistoricalBordersOverlayLayers,
+} from './use_historical_borders_layer'
 import { buildRsnaDeckLayers, type RsnaConfig, type RsnaSliceData } from './use_rsna_layer'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
@@ -475,6 +478,79 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     }))
   }, [options.activeLayerId, options.landSurfaceRenderMode, options.landSurfaceVectorData, projection])
 
+  //Memoise static base Historical Borders / Unified Subadmin layers independently of hover, cursor, or Stadestér updates
+  let historical_borders_base_layers = useMemo(() => {
+    return createHistoricalBordersBaseLayers({
+      config: options.historicalBordersConfig,
+      historicalBordersData: options.historicalBordersData,
+      isDrawing: Boolean(options.isDrawing),
+      onHoverHistoricalFeature: options.onHoverHistoricalFeature,
+      onSelectHistoricalFeature: options.onSelectHistoricalFeature,
+      projection,
+      timelineYear: options.timelineYear || 1950,
+    })
+  }, [
+    options.historicalBordersConfig,
+    options.historicalBordersData,
+    options.isDrawing,
+    options.onHoverHistoricalFeature,
+    options.onSelectHistoricalFeature,
+    options.timelineYear,
+    projection,
+  ])
+
+  //Memoise lightweight hover/selection border overlay independently of base GPU geometry buffers
+  let historical_borders_overlay_layers = useMemo(() => {
+    let hf = options.hoveredHistoricalFeature
+    if (!hf)
+      return null
+    let sel_list: any[] = []
+    if (options.selectedCountries && options.selectedCountries.length > 0)
+      sel_list = options.selectedCountries
+    else if (options.selectedCountry)
+      sel_list = [options.selectedCountry]
+    else if (options.selectedHistoricalFeature)
+      sel_list = [options.selectedHistoricalFeature]
+
+    let hf_id = (hf.id !== undefined && hf.id !== null)
+      ? String(hf.id).replace(/^naissance_/, '')
+      : (hf.properties?.id !== undefined && hf.properties?.id !== null ? String(hf.properties.id).replace(/^naissance_/, '') : '')
+    let is_hovered_selected = sel_list.some((arg0_c: any) => {
+      if (arg0_c === hf)
+        return true
+      let c_id = (arg0_c?.id !== undefined && arg0_c?.id !== null)
+        ? String(arg0_c.id).replace(/^naissance_/, '')
+        : (arg0_c?.properties?.id !== undefined && arg0_c?.properties?.id !== null ? String(arg0_c.properties.id).replace(/^naissance_/, '') : '')
+      if (c_id && hf_id && c_id === hf_id)
+        return true
+      if (hf.properties?.name && arg0_c?.properties?.name && arg0_c.properties.name === hf.properties.name)
+        return true
+      return false
+    })
+    if (is_hovered_selected)
+      return null
+
+    return createHistoricalBordersOverlayLayers({
+      config: options.historicalBordersConfig,
+      historicalBordersData: options.historicalBordersData,
+      hoveredHistoricalId: hf.id || hf.properties?.id,
+      isDrawing: Boolean(options.isDrawing),
+      projection,
+      selectedHistoricalId: null,
+      timelineYear: options.timelineYear || 1950,
+    })
+  }, [
+    options.historicalBordersConfig,
+    options.historicalBordersData,
+    options.hoveredHistoricalFeature,
+    options.isDrawing,
+    options.selectedCountries,
+    options.selectedCountry,
+    options.selectedHistoricalFeature,
+    options.timelineYear,
+    projection,
+  ])
+
   //Return statement
   return useMemo(() => {
     //Declare local instance variables
@@ -500,7 +576,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     let is_cartesian: boolean
     let is_drawing = Boolean(options.isDrawing)
     let is_editing_shape = Boolean(options.isEditingShape)
-    let is_historical_hovered_selected: boolean
     let land_data: any
     let land_geo_json = options.landGeoJson
     let layers_array: any[] = []
@@ -849,45 +924,16 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     for (let i = 0; i < circle_layers.length; i++)
       layers_array.push(circle_layers[i])
 
-    //6. Historical Statistical Borders (atlas_dejure.naissance & atlas_defacto.naissance)
-    is_historical_hovered_selected = Boolean(
-      options.hoveredHistoricalFeature && effective_selected_array.some((arg0_c: any) => {
-        let hf = options.hoveredHistoricalFeature!
-        if (arg0_c === hf)
-          return true
-        let c_id = (arg0_c.id !== undefined && arg0_c.id !== null)
-          ? String(arg0_c.id).replace(/^naissance_/, '')
-          : (arg0_c.properties?.id !== undefined && arg0_c.properties?.id !== null ? String(arg0_c.properties.id).replace(/^naissance_/, '') : '')
-        let hf_id = (hf.id !== undefined && hf.id !== null)
-          ? String(hf.id).replace(/^naissance_/, '')
-          : (hf.properties?.id !== undefined && hf.properties?.id !== null ? String(hf.properties.id).replace(/^naissance_/, '') : '')
-        if (c_id && hf_id && c_id === hf_id)
-          return true
-        if (hf.properties?.name && arg0_c.properties?.name && arg0_c.properties.name === hf.properties.name)
-          return true
-        return false
-      })
-    )
-
-    let historical_borders_layer = createHistoricalBordersDeckLayer({
-      config: options.historicalBordersConfig,
-      historicalBordersData: options.historicalBordersData,
-      hoveredHistoricalId: !is_historical_hovered_selected ? (options.hoveredHistoricalFeature?.id || options.hoveredHistoricalFeature?.properties?.id) : null,
-      isDrawing: is_drawing,
-      onHoverHistoricalFeature: options.onHoverHistoricalFeature,
-      onSelectHistoricalFeature: options.onSelectHistoricalFeature,
-      projection,
-      selectedHistoricalId: null,
-      timelineYear: options.timelineYear || 1950,
-    })
-    if (historical_borders_layer) {
-      if (Array.isArray(historical_borders_layer)) {
-        for (let i = 0; i < historical_borders_layer.length; i++)
-          if (historical_borders_layer[i])
-            layers_array.push(historical_borders_layer[i])
-      } else {
-        layers_array.push(historical_borders_layer)
-      }
+    //6. Historical Statistical Borders (base layers & lightweight hover overlay independently memoised)
+    if (historical_borders_base_layers) {
+      for (let i = 0; i < historical_borders_base_layers.length; i++)
+        if (historical_borders_base_layers[i])
+          layers_array.push(historical_borders_base_layers[i])
+    }
+    if (historical_borders_overlay_layers) {
+      for (let i = 0; i < historical_borders_overlay_layers.length; i++)
+        if (historical_borders_overlay_layers[i])
+          layers_array.push(historical_borders_overlay_layers[i])
     }
 
     //6b. rSNA Vector Explorer Layer (rendered above borders with authentic corpus areal masks)
@@ -993,12 +1039,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.countriesMode,
     options.hoveredCountry,
     stadester_city_layers,
-    options.historicalBordersData,
-    options.historicalBordersConfig,
-    options.selectedHistoricalFeature,
-    options.hoveredHistoricalFeature,
-    options.onSelectHistoricalFeature,
-    options.onHoverHistoricalFeature,
+    historical_borders_base_layers,
+    historical_borders_overlay_layers,
     options.timelineYear,
     options.activeLayerId,
     options.rasterVersion,

@@ -8,6 +8,7 @@ import { getOptimisationConfig } from '../common/optimisation/optimisation.ts'
 import { packHexColorUint32 } from '../core/server/atlas_subadmin_store.ts'
 import { computeGeometryBBox } from '../core/server/atlas_geometry_utils.ts'
 import { FilepathDefines } from '../core/server/filepath_defines.ts'
+import { compileAdm0LevelV3 } from './compile_atlas_adm0_v3.ts'
 import type { WorkerFlatLod } from './subadmin_geom_worker.ts'
 import { writeGeomLodArchive, writeMetaArchive } from './subadmin_archive_writer.ts'
 
@@ -17,11 +18,8 @@ let GRID_DEG_BY_LEVEL: Record<'adm1' | 'adm2' | 'adm3', number> = {
   adm3: 2,
 }
 
-let LOD_TOLERANCES = {
-  lod0: 0.05,
-  lod1: 0.008,
-  lod2: 0.0008,
-}
+let DEFAULT_LOD_TOLERANCES: [number, number, number, number] = [0.14, 0.045, 0.008, 0.0008]
+let DEFAULT_LOD_SKERRIES: [number, number, number, number] = [0.15, 0.04, 0.008, 0.001]
 
 let MACROREGION_PRIORITY = [
   'handbook', 'castle', 'saray', 'indus', 'mandala', 'jade', 'preta',
@@ -229,11 +227,18 @@ class GeomWorkerPool {
     }
   }
 
-  runBatch (arg0_geoms: any[], arg1_skerry_lod0: number, arg2_skerry_lod1: number): Promise<Array<{
+  runBatch (
+    arg0_geoms: any[],
+    arg1_skerry_lods: [number, number, number, number],
+    arg2_tol_lods: [number, number, number, number],
+    arg3_pretriangulate: boolean = false,
+    arg4_globe_subdivision_deg: number = 10
+  ): Promise<Array<{
     bbox: [number, number, number, number]
     l0: WorkerFlatLod
     l1: WorkerFlatLod
     l2: WorkerFlatLod
+    l3: WorkerFlatLod
   }>> {
     return new Promise((arg0_resolve, arg1_reject) => {
       let dispatch = () => {
@@ -242,12 +247,11 @@ class GeomWorkerPool {
         this.pending.set(job_id, { reject: arg1_reject, resolve: arg0_resolve, worker: w })
         w.postMessage({
           geoms: arg0_geoms,
+          globe_subdivision_deg: arg4_globe_subdivision_deg,
           job_id,
-          skerry_lod0: arg1_skerry_lod0,
-          skerry_lod1: arg2_skerry_lod1,
-          tol_lod0: LOD_TOLERANCES.lod0,
-          tol_lod1: LOD_TOLERANCES.lod1,
-          tol_lod2: LOD_TOLERANCES.lod2,
+          pretriangulate: arg3_pretriangulate,
+          skerry_lods: arg1_skerry_lods,
+          tol_lods: arg2_tol_lods,
         })
       }
       if (this.idle.length > 0)
@@ -265,8 +269,9 @@ class GeomWorkerPool {
 }
 
 /**
- * Compiles ADM1, ADM2, and 14x ADM3 Naissance files into `data/atlas/cache/subadmin_v2/` DVSB binary archives
- * while preserving cross-macroregion ADM3 spatial joins and merged MLA-9 citations.
+ * Compiles ADM0 (de facto & de jure), ADM1, ADM2, and 14x ADM3 Naissance files into
+ * `data/atlas/cache/subadmin_v3/` DVSB v3 4-LOD archives with pre-triangulated ADM0 fills,
+ * entity details indexes, cross-macroregion ADM3 spatial joins, and merged MLA-9 citations.
  */
 async function compileAtlasSubadmin (): Promise<void> {
   let t0 = performance.now()
@@ -275,21 +280,26 @@ async function compileAtlasSubadmin (): Promise<void> {
   let levels_arg = process.argv.find((arg0_a) => arg0_a.startsWith('--levels='))
   let requested_levels = levels_arg
     ? new Set(levels_arg.replace('--levels=', '').split(',').map((arg0_s) => arg0_s.trim().toLowerCase()).filter(Boolean))
-    : new Set(['adm1', 'adm2', 'adm3'])
+    : new Set(['adm0_defacto', 'adm0_dejure', 'adm1', 'adm2', 'adm3'])
 
   let opt_cfg = getOptimisationConfig().config.atlas_subadmin_scaling
   let compile_concurrency = Math.max(1, opt_cfg?.compile_concurrency ?? 8)
-  let skerry_lod0 = opt_cfg?.skerry_cull_lod0_deg ?? 0.04
-  let skerry_lod1 = opt_cfg?.skerry_cull_lod1_deg ?? 0.006
+  let globe_subdivision_deg = opt_cfg?.globe_subdivision_deg ?? 10
+  let tol_lods: [number, number, number, number] = (Array.isArray(opt_cfg?.lod_simplify_deg) && opt_cfg.lod_simplify_deg.length >= 4)
+    ? [opt_cfg.lod_simplify_deg[0], opt_cfg.lod_simplify_deg[1], opt_cfg.lod_simplify_deg[2], opt_cfg.lod_simplify_deg[3]]
+    : DEFAULT_LOD_TOLERANCES
+  let skerry_lods: [number, number, number, number] = (Array.isArray(opt_cfg?.lod_skerry_deg) && opt_cfg.lod_skerry_deg.length >= 4)
+    ? [opt_cfg.lod_skerry_deg[0], opt_cfg.lod_skerry_deg[1], opt_cfg.lod_skerry_deg[2], opt_cfg.lod_skerry_deg[3]]
+    : DEFAULT_LOD_SKERRIES
 
   let defines = FilepathDefines.get()
   let atlas_dir = defines.root_folders.l_atlas
-  let v2_root = path.join(atlas_dir, 'cache', 'subadmin_v2')
+  let v3_root = path.join(atlas_dir, 'cache', 'subadmin_v3')
   let legacy_root = path.join(atlas_dir, 'cache', 'subadmin')
   let diag_path = path.resolve(FilepathDefines.getProjectRoot(), 'tests/diagnostics/atlas_adm3_spatial_join_report.json')
 
-  if (!fs.existsSync(v2_root))
-    fs.mkdirSync(v2_root, { recursive: true })
+  if (!fs.existsSync(v3_root))
+    fs.mkdirSync(v3_root, { recursive: true })
   if (!fs.existsSync(path.dirname(diag_path)))
     fs.mkdirSync(path.dirname(diag_path), { recursive: true })
 
@@ -319,17 +329,18 @@ async function compileAtlasSubadmin (): Promise<void> {
     sources: merged_sources,
     total_sources: Object.keys(merged_sources).length,
   }, null, 2)
-  fs.writeFileSync(path.join(v2_root, 'subadmin_sources.json'), sources_payload)
+  fs.writeFileSync(path.join(v3_root, 'subadmin_sources.json'), sources_payload)
   if (fs.existsSync(legacy_root))
     fs.writeFileSync(path.join(legacy_root, 'subadmin_sources.json'), sources_payload)
   console.log(`[CompileAtlas] Merged ${Object.keys(merged_sources).length} subadmin source citations (${source_conflicts.length} conflicts).`)
 
   if (sources_only) {
-    let manifest_fp = path.join(v2_root, 'manifest.json')
+    let manifest_fp = path.join(v3_root, 'manifest.json')
     fs.writeFileSync(manifest_fp, JSON.stringify({
       compiled_at_gmt0: new Date().toISOString(),
+      format: 'DVSB-v3',
       mtimes,
-      version: 2,
+      version: 3,
     }, null, 2))
     console.log(`[CompileAtlas] Updated subadmin_sources.json (--sources-only) in ${((performance.now() - t0) / 1000).toFixed(2)}s.`)
     return
@@ -499,14 +510,14 @@ async function compileAtlasSubadmin (): Promise<void> {
 
   let pool = new GeomWorkerPool(compile_concurrency)
 
-  //3. Compile each level into DVM2 + DVG2 binaries
-  let compileLevelV2 = async function (
+  //3. Compile each level into DVM2 + DVG3 4-LOD binaries
+  let compileLevelV3 = async function (
     arg0_level: 'adm1' | 'adm2' | 'adm3',
     arg1_files: Array<{ file: string; prefix: string }>
   ) {
     let t_lvl = performance.now()
     let adm_num = arg0_level === 'adm1' ? 1 : (arg0_level === 'adm2' ? 2 : 3)
-    let level_dir = path.join(v2_root, arg0_level)
+    let level_dir = path.join(v3_root, arg0_level)
     if (!fs.existsSync(level_dir))
       fs.mkdirSync(level_dir, { recursive: true })
 
@@ -548,6 +559,7 @@ async function compileAtlasSubadmin (): Promise<void> {
     let l0_packs: WorkerFlatLod[] = []
     let l1_packs: WorkerFlatLod[] = []
     let l2_packs: WorkerFlatLod[] = []
+    let l3_packs: WorkerFlatLod[] = []
     let pending_geoms: any[] = []
     let pending_base_gid = 0
     let geom_count = 0
@@ -562,11 +574,12 @@ async function compileAtlasSubadmin (): Promise<void> {
       pending_geoms = []
       pending_base_gid = geom_count
 
-      let p = pool.runBatch(geoms_copy, skerry_lod0, skerry_lod1).then((arg0_res) => {
+      let p = pool.runBatch(geoms_copy, skerry_lods, tol_lods, false, globe_subdivision_deg).then((arg0_res) => {
         for (let i = 0; i < arg0_res.length; i++) {
           l0_packs[base_gid + i] = arg0_res[i].l0
           l1_packs[base_gid + i] = arg0_res[i].l1
           l2_packs[base_gid + i] = arg0_res[i].l2
+          l3_packs[base_gid + i] = arg0_res[i].l3
         }
       })
       batch_promises.push(p)
@@ -737,7 +750,7 @@ async function compileAtlasSubadmin (): Promise<void> {
       for (let k = k0; k < k1; k++) {
         let gid = kf_geom_idx_list[k]
         if (gid < 0) continue
-        let bb = l2_packs[gid].bbox
+        let bb = l3_packs[gid].bbox
         if (bb[0] < min_x) min_x = bb[0]
         if (bb[1] < min_y) min_y = bb[1]
         if (bb[2] > max_x) max_x = bb[2]
@@ -813,45 +826,24 @@ async function compileAtlasSubadmin (): Promise<void> {
       total_str_bytes,
     })
 
-    //Write geom_lod0/1/2.dvsb
+    //Write geom_lod0/1/2/3.dvsb
     let b0 = writeGeomLodArchive(path.join(level_dir, 'geom_lod0.dvsb'), 0, l0_packs)
     l0_packs = []
     let b1 = writeGeomLodArchive(path.join(level_dir, 'geom_lod1.dvsb'), 1, l1_packs)
     l1_packs = []
     let b2 = writeGeomLodArchive(path.join(level_dir, 'geom_lod2.dvsb'), 2, l2_packs)
     l2_packs = []
+    let b3 = writeGeomLodArchive(path.join(level_dir, 'geom_lod3.dvsb'), 3, l3_packs)
+    l3_packs = []
 
-    let tot_mb = (meta_size + b0 + b1 + b2) / 1048576
+    let tot_mb = (meta_size + b0 + b1 + b2 + b3) / 1048576
     console.log(
-      `[CompileAtlas] Level ${arg0_level}: ${entity_count} entities, ${geom_count} geoms, ${large_ent_ids_arr.length} large-overflow -> ${tot_mb.toFixed(2)} MB (meta=${(meta_size / 1048576).toFixed(1)}, lod0=${(b0 / 1048576).toFixed(1)}, lod1=${(b1 / 1048576).toFixed(1)}, lod2=${(b2 / 1048576).toFixed(1)}) in ${((performance.now() - t_lvl) / 1000).toFixed(2)}s.`
+      `[CompileAtlas] Level ${arg0_level}: ${entity_count} entities, ${geom_count} geoms, ${large_ent_ids_arr.length} large-overflow -> ${tot_mb.toFixed(2)} MB (meta=${(meta_size / 1048576).toFixed(1)}, lod0=${(b0 / 1048576).toFixed(1)}, lod1=${(b1 / 1048576).toFixed(1)}, lod2=${(b2 / 1048576).toFixed(1)}, lod3=${(b3 / 1048576).toFixed(1)}) in ${((performance.now() - t_lvl) / 1000).toFixed(2)}s.`
     )
   }
 
-  try {
-    if (requested_levels.has('adm1'))
-      await compileLevelV2('adm1', [{ file: defines.filepaths.atlas_adm1, prefix: 'adm1_' }])
-    if (requested_levels.has('adm2'))
-      await compileLevelV2('adm2', [{ file: defines.filepaths.atlas_adm2, prefix: 'adm2_' }])
-    if (requested_levels.has('adm3')) {
-      await compileLevelV2('adm3', adm3_files.map((arg0_f) => ({
-        file: path.join(atlas_dir, arg0_f),
-        prefix: `adm3_${arg0_f.replace(/^atlas_adm3_/, '').replace(/\.naissance$/, '')}_`,
-      })))
-    }
-  } finally {
-    await pool.close()
-  }
-
-  fs.writeFileSync(path.join(v2_root, 'manifest.json'), JSON.stringify({
-    compiled_at_gmt0: new Date().toISOString(),
-    format: 'DVSB-v2',
-    mtimes,
-    skerry_lod0,
-    skerry_lod1,
-    version: 2,
-  }, null, 2))
-
   let states_src_path = defines.filepaths.atlas_states
+  let state_fill_by_id = new Map<number, string>()
   if (states_src_path && fs.existsSync(states_src_path)) {
     try {
       let states_stat = fs.statSync(states_src_path)
@@ -862,20 +854,82 @@ async function compileAtlasSubadmin (): Promise<void> {
           let s = raw_states[i]
           if (s && s.state_id !== undefined && s.name)
             names_map[String(s.state_id)] = String(s.name)
+          let fill_col = s?.fill_color || s?.polygonFill || s?.color
+          if (s && s.state_id !== undefined && fill_col)
+            state_fill_by_id.set(Number(s.state_id), String(fill_col))
         }
       }
-      fs.writeFileSync(path.join(v2_root, 'state_names.json'), JSON.stringify({ mtime: states_stat.mtimeMs, names: names_map }))
+      fs.writeFileSync(path.join(v3_root, 'state_names.json'), JSON.stringify({ mtime: states_stat.mtimeMs, names: names_map }))
     } catch (arg0_err) {
-      console.warn('[CompileAtlas] Could not write state_names.json:', arg0_err)
+      console.warn('[CompileAtlas] Could not read/write states.json metadata:', arg0_err)
     }
   }
+
+  try {
+    if (requested_levels.has('adm0_defacto')) {
+      let mt = await compileAdm0LevelV3({
+        compile_concurrency,
+        file_path: defines.filepaths.atlas_defacto,
+        globe_subdivision_deg,
+        id_prefix: 'defacto_',
+        is_defacto: true,
+        is_dejure: false,
+        level_name: 'adm0_defacto',
+        out_root: v3_root,
+        pool,
+        skerry_lods,
+        state_fill_by_id,
+        tol_lods,
+      })
+      if (mt > 0) mtimes['atlas_defacto.naissance'] = mt
+    }
+    if (requested_levels.has('adm0_dejure')) {
+      let mt = await compileAdm0LevelV3({
+        compile_concurrency,
+        file_path: defines.filepaths.atlas_dejure,
+        globe_subdivision_deg,
+        id_prefix: 'naissance_',
+        is_defacto: false,
+        is_dejure: true,
+        level_name: 'adm0_dejure',
+        out_root: v3_root,
+        pool,
+        skerry_lods,
+        state_fill_by_id,
+        tol_lods,
+      })
+      if (mt > 0) mtimes['atlas_dejure.naissance'] = mt
+    }
+    if (requested_levels.has('adm1'))
+      await compileLevelV3('adm1', [{ file: defines.filepaths.atlas_adm1, prefix: 'adm1_' }])
+    if (requested_levels.has('adm2'))
+      await compileLevelV3('adm2', [{ file: defines.filepaths.atlas_adm2, prefix: 'adm2_' }])
+    if (requested_levels.has('adm3')) {
+      await compileLevelV3('adm3', adm3_files.map((arg0_f) => ({
+        file: path.join(atlas_dir, arg0_f),
+        prefix: `adm3_${arg0_f.replace(/^atlas_adm3_/, '').replace(/\.naissance$/, '')}_`,
+      })))
+    }
+  } finally {
+    await pool.close()
+  }
+
+  fs.writeFileSync(path.join(v3_root, 'manifest.json'), JSON.stringify({
+    compiled_at_gmt0: new Date().toISOString(),
+    format: 'DVSB-v3',
+    globe_subdivision_deg,
+    mtimes,
+    skerry_lods,
+    tol_lods,
+    version: 3,
+  }, null, 2))
 
   if (prune_legacy && fs.existsSync(legacy_root)) {
     fs.rmSync(legacy_root, { force: true, recursive: true })
     console.log('[CompileAtlas] Pruned legacy data/atlas/cache/subadmin/ (--prune-legacy-json).')
   }
 
-  console.log(`[CompileAtlas] All requested ADM levels compiled to subadmin_v2 in ${((performance.now() - t0) / 1000).toFixed(1)}s.`)
+  console.log(`[CompileAtlas] All requested ADM levels compiled to subadmin_v3 in ${((performance.now() - t0) / 1000).toFixed(1)}s.`)
 }
 
 compileAtlasSubadmin().catch((arg0_err) => {

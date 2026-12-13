@@ -511,6 +511,8 @@ function simplifyBorderGeometry (arg0_geometry: any): any {
 export function extractCompactBorderFeaturesFromBinary (arg0_bin: SubadminBinarySlice): CompactBorderFeature[] {
   //Convert from parameters
   let bin = arg0_bin
+  if (Array.isArray((bin as any).stadester_compact_features))
+    return (bin as any).stadester_compact_features
   let cached = binary_border_extract_cache.get(bin)
   if (cached)
     return cached
@@ -527,7 +529,10 @@ export function extractCompactBorderFeaturesFromBinary (arg0_bin: SubadminBinary
 
   //Function body
   for (let i = 0; i < n0; i++) {
-    let meta = (i < bin.adm0_meta.length && bin.adm0_meta[i]) ? bin.adm0_meta[i] : {}
+    let raw_meta = (i < bin.adm0_meta.length && bin.adm0_meta[i]) ? bin.adm0_meta[i] : {}
+    let meta = (raw_meta && typeof raw_meta.properties === 'object' && raw_meta.properties)
+      ? raw_meta.properties
+      : (raw_meta || {})
     let bbox: number[] = [
       bin.bboxes[i*4],
       bin.bboxes[i*4 + 1],
@@ -608,6 +613,10 @@ export function extractCompactBorderFeaturesFromBinary (arg0_bin: SubadminBinary
       }
     }
 
+    let rgba_u32 = bin.feature_fill_rgba[i]
+    let packed_hex = rgba_u32 !== 0
+      ? `#${((rgba_u32 >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba_u32 >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba_u32 >>> 8) & 255).toString(16).padStart(2, '0')}`
+      : undefined
     let polity_color = meta.polygonFill ||
       meta.symbol?.polygonFill ||
       meta.fill_color ||
@@ -615,7 +624,11 @@ export function extractCompactBorderFeaturesFromBinary (arg0_bin: SubadminBinary
       meta.color ||
       meta.symbol?.fillColor ||
       meta.symbol?.strokeColor ||
-      meta.strokeColor
+      meta.strokeColor ||
+      packed_hex
+    let resolved_state_id = meta.state_id !== undefined
+      ? meta.state_id
+      : (bin.state_ids[i] >= 0 ? bin.state_ids[i] : undefined)
 
     out[i] = {
       area: meta.area !== undefined ? Number(meta.area) : undefined,
@@ -629,11 +642,11 @@ export function extractCompactBorderFeaturesFromBinary (arg0_bin: SubadminBinary
       capname: meta.capname,
       color: polity_color,
       geometry: geom,
-      id: meta.id !== undefined ? meta.id : bin.state_ids[i],
+      id: raw_meta.raw_id !== undefined ? raw_meta.raw_id : (meta.id !== undefined ? meta.id : resolved_state_id),
       is_acapital: Boolean(meta.is_acapital),
       name: meta.name,
       name_long: meta.name_long,
-      state_id: meta.state_id !== undefined ? meta.state_id : bin.state_ids[i],
+      state_id: resolved_state_id,
     }
   }
 

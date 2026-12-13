@@ -207,6 +207,26 @@ function getFileSignature (arg0_file_path: string): string {
 
 
 /**
+ * Computes a fast filesystem signature string (`size:mtimeMs`) for the companion `stadester_sources.json`.
+ *
+ * @param {string} arg0_source_dir
+ *
+ * @returns {string}
+ */
+function getStadesterSourcesSignature (arg0_source_dir: string): string {
+  //Convert from parameters
+  let source_dir = arg0_source_dir
+
+  //Guard clauses
+  if (!source_dir)
+    return 'missing'
+
+  //Return statement
+  return getFileSignature(path.join(source_dir, 'stadester_sources.json'))
+}
+
+
+/**
  * Yields the calling thread briefly during synchronous CLI compilation so host UI frames keep scheduling.
  *
  * @param {number} arg0_ms
@@ -496,6 +516,7 @@ function planDatasetShardCompilation (
   prev_manifest: BinaryBuildManifest | null
   shard_artifacts: Array<{ detail_path: string; idx_path: string }>
   skipped_shards: number
+  sources_sig: string
 } {
   //Convert from parameters
   let clean_stem = arg0_clean_stem
@@ -515,6 +536,7 @@ function planDatasetShardCompilation (
   let shards_dir = path.join(dataset_cache_dir, 'shards')
   let skipped_shards = 0
   let source_info = resolveDatasetSourceFiles(clean_stem)
+  let sources_sig = getStadesterSourcesSignature(source_info.dir_path)
   let target_project_files: Set<string> | null = null
 
   //Guard clauses
@@ -548,6 +570,8 @@ function planDatasetShardCompilation (
     }
   }
 
+  let sources_changed = Boolean(prev_manifest && (prev_manifest.sources_sig ?? '') !== sources_sig)
+
   for (let i = 0; i < source_info.files.length; i++) {
     let src_file = source_info.files[i]
     let st = fs.statSync(src_file)
@@ -558,11 +582,12 @@ function planDatasetShardCompilation (
     let detail_path = path.join(shards_dir, detail_rel)
     let prev_entry = prev_manifest?.shards?.[base_slug]
     let has_cached_pair = fs.existsSync(idx_path) && fs.existsSync(detail_path)
-    let is_excluded_by_project_scope = Boolean(target_project_files && !target_project_files.has(base_slug) && has_cached_pair)
+    let is_excluded_by_project_scope = Boolean(!sources_changed && target_project_files && !target_project_files.has(base_slug) && has_cached_pair)
     let is_shard_fresh = Boolean(
       is_excluded_by_project_scope ||
       (
         !options.force &&
+        !sources_changed &&
         prev_entry &&
         prev_entry.size === st.size &&
         Math.round(prev_entry.mtime_ms) === Math.round(st.mtimeMs) &&
@@ -597,6 +622,7 @@ function planDatasetShardCompilation (
     prev_manifest,
     shard_artifacts,
     skipped_shards,
+    sources_sig,
   }
 }
 
@@ -647,6 +673,7 @@ function finalizeDatasetCompilation (
     plan.prev_manifest.metadata_sig !== meta_sig ||
     plan.prev_manifest.capitals_sig !== cap_sig ||
     plan.prev_manifest.bugged_sig !== bugged_sig ||
+    (plan.prev_manifest.sources_sig ?? '') !== plan.sources_sig ||
     (plan.prev_manifest.thin_rel_tol ?? -1) !== thin_rel_tol ||
     Object.keys(plan.prev_manifest.shards || {}).length !== Object.keys(plan.next_shards).length ||
     !fs.existsSync(plan.hot_index_path)
@@ -675,6 +702,7 @@ function finalizeDatasetCompilation (
     compiled_at: new Date().toISOString(),
     metadata_sig: meta_sig,
     shards: plan.next_shards,
+    sources_sig: plan.sources_sig,
     thin_rel_tol,
     total_entries,
     version: BINARY_FORMAT_VERSION,
@@ -687,6 +715,7 @@ function finalizeDatasetCompilation (
     only_project: plan.only_project_key || null,
     shards: plan.next_shards,
     skipped_shards: plan.skipped_shards,
+    sources_sig: plan.sources_sig,
     thin_rel_tol,
     updated_at: new_manifest.compiled_at,
     version: BINARY_FORMAT_VERSION,
@@ -891,12 +920,14 @@ export function isBinaryDatasetFresh (arg0_dataset_name?: string): boolean {
     let meta_sig = getCityMetadataSignature(clean_stem)
     let cap_sig = getFileSignature(FilepathDefines.get().filepaths.stadester_capitals)
     let bugged_sig = getFileSignature(FilepathDefines.get().filepaths.stadester_bugged_cities)
+    let sources_sig = getStadesterSourcesSignature(source_info.dir_path)
 
     //Return statement
     return (
       manifest.metadata_sig === meta_sig &&
       manifest.capitals_sig === cap_sig &&
-      manifest.bugged_sig === bugged_sig
+      manifest.bugged_sig === bugged_sig &&
+      (manifest.sources_sig ?? '') === sources_sig
     )
   } catch {
     //Return statement

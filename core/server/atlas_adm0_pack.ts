@@ -21,6 +21,7 @@ export interface Adm0PackedEntry {
   meta_json_buf: Buffer
   rgba: number
   start_year: number
+  state_id: number
   str_bufs: [Buffer, Buffer, Buffer, Buffer]
 }
 
@@ -309,6 +310,16 @@ async function tryLoadAdm0PackFromDiskAsync (
       lods[l] = { delta_buf, poly_ring_counts, ring_vert_counts, vert_count: vc }
     }
 
+    let state_id = -1
+    if (meta_json_buf.length > 0) {
+      try {
+        let m_obj = JSON.parse(meta_json_buf.toString('utf8'))
+        let sid_raw = m_obj?.properties?.state_id
+        if (sid_raw !== undefined && sid_raw !== null && Number.isFinite(Number(sid_raw)))
+          state_id = Number(sid_raw)
+      } catch {}
+    }
+
     entries[i] = {
       bbox: [b0, b1, b2, b3],
       end_year,
@@ -316,6 +327,7 @@ async function tryLoadAdm0PackFromDiskAsync (
       meta_json_buf,
       rgba,
       start_year,
+      state_id,
       str_bufs: [str0, str1, EMPTY_BUF, EMPTY_BUF],
     }
   }
@@ -480,7 +492,9 @@ export async function getOrBuildAdm0PackAsync (
         let bb: [number, number, number, number] = (Array.isArray(f.bbox) && f.bbox.length >= 4)
           ? [f.bbox[0], f.bbox[1], f.bbox[2], f.bbox[3]]
           : [-180, -90, 180, 90]
-        let raw_fill = f.properties?.polygonFill || f.properties?.fillColor || f.properties?.fill_color || f.properties?.color
+        let raw_fill = f.properties?.polygonFill || f.properties?.symbol?.polygonFill || f.properties?.fillColor || f.properties?.symbol?.fillColor || f.properties?.fill_color || f.properties?.color
+        let sid_raw = f.properties?.state_id
+        let state_id = (sid_raw !== undefined && sid_raw !== null && Number.isFinite(Number(sid_raw))) ? Number(sid_raw) : -1
         let meta_json_buf = buildLeanAdm0MetaJsonBuffer(f)
         meta_bufs.push(meta_json_buf)
 
@@ -491,6 +505,7 @@ export async function getOrBuildAdm0PackAsync (
           meta_json_buf,
           rgba: packHexColorUint32(raw_fill),
           start_year: Number(f.properties?.startYear ?? arg1_date_obj.year),
+          state_id,
           str_bufs: [
             Buffer.from(String(f.id || ''), 'utf8'),
             Buffer.from(String(f.properties?.name || f.id || ''), 'utf8'),

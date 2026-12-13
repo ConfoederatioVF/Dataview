@@ -5,7 +5,9 @@ import type { HistoricalBorderFeature } from '../../server/AtlasBordersService.t
 
 export let DVSB_MAGIC = 0x42535644
 export let DVSB_VERSION = 2
+export let DVSB_VERSION_V3 = 3
 export let DVSB_HEADER_BYTES = 152
+export let DVSB_HEADER_BYTES_V3 = 184
 export let DVSB_DELTA_SCALE = 50000
 let DVSB_INV_DELTA_SCALE = 1 / DVSB_DELTA_SCALE
 
@@ -13,6 +15,11 @@ export interface DvsbTierSlice {
   adm_level: number
   feat_count: number
   feat_start: number
+  fill_poly_count?: number
+  fill_poly_to_feature?: Uint32Array
+  fill_poly_vert_starts?: Uint32Array
+  fill_positions?: Float32Array
+  fill_rgba_u8?: Uint8Array
   path_start_indices: Uint32Array
   poly_count: number
   poly_start: number
@@ -20,6 +27,10 @@ export interface DvsbTierSlice {
   ring_count: number
   ring_start: number
   ring_to_feature: Uint32Array
+  stroke_positions?: Float32Array
+  stroke_ring_count?: number
+  stroke_start_indices?: Uint32Array
+  tri_indices?: Uint32Array
   vert_count: number
   vert_start: number
 }
@@ -31,7 +42,9 @@ export interface SubadminBinarySlice {
   day: number
   domain: [number, number]
   end_years: Int16Array | Int32Array
+  equal_earth_fill_positions?: Float32Array | null
   equal_earth_positions: Float32Array | null
+  equal_earth_stroke_positions?: Array<Float32Array | null>
   equal_earth_tier_positions: Array<Float32Array | null>
   feature_adm_levels: Uint8Array
   feature_count: number
@@ -47,6 +60,8 @@ export interface SubadminBinarySlice {
   ring_count: number
   ring_to_feature: Uint32Array
   ring_vert_starts: Uint32Array
+  spatial_index?: any
+  stadester_compact_features?: any[] | null
   start_years: Int16Array | Int32Array
   state_ids: Int32Array
   str_bytes: Uint8Array
@@ -198,8 +213,11 @@ export function parseDvsbWirePacket (arg0_buffer: ArrayBuffer): SubadminBinarySl
   if (magic !== DVSB_MAGIC)
     throw new Error(`Invalid DVSB magic: 0x${magic.toString(16)}`)
   let version = dv.getUint32(4, true)
-  if (version !== DVSB_VERSION)
+  if (version !== DVSB_VERSION && version !== DVSB_VERSION_V3)
     throw new Error(`Unsupported DVSB version: ${version}`)
+  let hdr_bytes = version === DVSB_VERSION_V3 ? DVSB_HEADER_BYTES_V3 : DVSB_HEADER_BYTES
+  if (ab.byteLength < hdr_bytes)
+    throw new Error(`Invalid DVSB v${version} packet: byteLength=${ab.byteLength} < ${hdr_bytes}`)
 
   //Declare local instance variables
   let adm0_meta: any[] = []
@@ -208,13 +226,17 @@ export function parseDvsbWirePacket (arg0_buffer: ArrayBuffer): SubadminBinarySl
   let domain_max = dv.getInt32(52, true)
   let domain_min = dv.getInt32(48, true)
   let feat_cnt = dv.getUint32(56, true)
+  let fill_delta_bytes = version === DVSB_VERSION_V3 ? dv.getUint32(160, true) : 0
+  let fill_poly_cnt = version === DVSB_VERSION_V3 ? dv.getUint32(156, true) : 0
+  let fill_vert_cnt = version === DVSB_VERSION_V3 ? dv.getUint32(152, true) : 0
   let month = dv.getInt32(16, true)
-  let off = DVSB_HEADER_BYTES
+  let off = hdr_bytes
   let poly_cnt = dv.getUint32(60, true)
   let pos_delta_bytes = dv.getUint32(144, true)
   let ring_cnt = dv.getUint32(64, true)
   let str_bytes_len = dv.getUint32(136, true)
   let timestamp = dv.getFloat64(24, true)
+  let tri_index_cnt = version === DVSB_VERSION_V3 ? dv.getUint32(164, true) : 0
   let valid_from_ts = dv.getFloat64(32, true)
   let valid_until_ts = dv.getFloat64(40, true)
   let vert_cnt = dv.getUint32(68, true)
@@ -283,6 +305,26 @@ export function parseDvsbWirePacket (arg0_buffer: ArrayBuffer): SubadminBinarySl
       adm0_meta = []
     }
   }
+  off += (adm0_meta_json_len + 3) & ~3
+
+  //Optional DVSB v3 pre-triangulated ADM0 fill geometry + triangle indices
+  let fill_poly_to_feature: Uint32Array | undefined = undefined
+  let fill_poly_vert_starts: Uint32Array | undefined = undefined
+  let fill_positions: Float32Array | undefined = undefined
+  let tri_indices: Uint32Array | undefined = undefined
+  if (version === DVSB_VERSION_V3 && tri_index_cnt > 0 && fill_vert_cnt > 0 && fill_poly_cnt > 0) {
+    if (fill_delta_bytes > 0) {
+      let fill_delta = new Int16Array(ab, off, fill_delta_bytes >>> 1)
+      fill_positions = decodeDeltaInt16ToFloat32(fill_delta, fill_vert_cnt)
+      off += (fill_delta_bytes + 3) & ~3
+    }
+    fill_poly_vert_starts = new Uint32Array(ab, off, fill_poly_cnt + 1)
+    off += (fill_poly_cnt + 1) * 4
+    fill_poly_to_feature = new Uint32Array(ab, off, fill_poly_cnt)
+    off += fill_poly_cnt * 4
+    tri_indices = new Uint32Array(ab, off, tri_index_cnt)
+    off += tri_index_cnt * 4
+  }
 
   //Assemble tier-relative descriptors from header counts
   let tiers: DvsbTierSlice[] = []
@@ -313,6 +355,13 @@ export function parseDvsbWirePacket (arg0_buffer: ArrayBuffer): SubadminBinarySl
       adm_level: t,
       feat_count: tc_f,
       feat_start: f_cur,
+      ...(t === 0 && tri_indices ? {
+        fill_poly_count: fill_poly_cnt,
+        fill_poly_to_feature,
+        fill_poly_vert_starts,
+        fill_positions,
+        tri_indices,
+      } : {}),
       path_start_indices: path_starts,
       poly_count: tc_p,
       poly_start: p_cur,
@@ -554,14 +603,13 @@ export function isPointInBinaryFeature (
     return false
 
   let b4 = f_idx * 4
-  if (
-    x < slice.bboxes[b4 + 0] ||
-    x > slice.bboxes[b4 + 2] ||
-    y < slice.bboxes[b4 + 1] ||
-    y > slice.bboxes[b4 + 3]
-  ) {
+  let min_x = slice.bboxes[b4 + 0]
+  let min_y = slice.bboxes[b4 + 1]
+  let max_x = slice.bboxes[b4 + 2]
+  let max_y = slice.bboxes[b4 + 3]
+  let x_out = min_x > max_x ? (x < min_x && x > max_x) : (x < min_x || x > max_x)
+  if (x_out || y < min_y || y > max_y)
     return false
-  }
 
   let pos = slice.positions
   let p0 = slice.feature_poly_starts[f_idx]

@@ -586,6 +586,7 @@ export function selectBinaryCitiesForWire (
     let end_yr = max_yr_arr[idx]
     let is_in_range = (target_year >= start_yr && target_year <= end_yr) ||
       (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026) ||
+      ((flags_arr[idx] & FLAG_HAS_CAPITALS) !== 0 && end_yr >= 2008 && target_year >= 2008 && target_year <= 2026) ||
       is_auth_cap
     if (!is_in_range)
       return
@@ -632,7 +633,8 @@ export function selectBinaryCitiesForWire (
     let start_yr = min_yr_arr[idx]
     let end_yr = max_yr_arr[idx]
     let is_in_range = (target_year >= start_yr && target_year <= end_yr) ||
-      (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026)
+      (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026) ||
+      ((flags_arr[idx] & FLAG_HAS_CAPITALS) !== 0 && end_yr >= 2008 && target_year >= 2008 && target_year <= 2026)
     if (!is_in_range)
       return
 
@@ -733,7 +735,7 @@ export function selectBinaryCitiesForWire (
             continue
           let start_yr = min_yr_arr[idx]
           let end_yr = max_yr_arr[idx]
-          if (!((target_year >= start_yr && target_year <= end_yr) || (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026)))
+          if (!((target_year >= start_yr && target_year <= end_yr) || (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026) || ((flags_arr[idx] & FLAG_HAS_CAPITALS) !== 0 && end_yr >= 2008 && target_year >= 2008 && target_year <= 2026)))
             continue
           let pop = fastInterpolatePopulation(store, idx, target_year)
           if (pop < min_pop)

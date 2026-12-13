@@ -6,10 +6,17 @@ export interface AtlasSubadminScalingConfig {
   compile_concurrency?: number
   enable_binary_store?: boolean
   enable_binary_wire?: boolean
+  enable_v3_archive?: boolean
+  globe_subdivision_deg?: number
+  lod_simplify_deg?: [number, number, number, number]
+  lod_skerry_deg?: [number, number, number, number]
+  lod_zoom_thresholds?: [number, number, number]
   max_geometry_pages_in_ram?: number
   max_response_cache_entries?: number
   overscan_pad_factor?: number
+  prewarm_levels?: string[]
   prewarm_lod0?: boolean
+  prewarm_on_boot?: boolean
   skerry_cull_lod0_deg?: number
   skerry_cull_lod1_deg?: number
   source_mtime_ttl_ms?: number
@@ -83,10 +90,17 @@ export let DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG: Required<AtlasSubadminScalingC
   compile_concurrency: 8,
   enable_binary_store: true,
   enable_binary_wire: true,
-  max_geometry_pages_in_ram: 512,
+  enable_v3_archive: true,
+  globe_subdivision_deg: 10,
+  lod_simplify_deg: [0.14, 0.045, 0.008, 0.0008],
+  lod_skerry_deg: [0.15, 0.04, 0.008, 0.001],
+  lod_zoom_thresholds: [2.8, 4.5, 7.0],
+  max_geometry_pages_in_ram: 1024,
   max_response_cache_entries: 300,
   overscan_pad_factor: 0.5,
+  prewarm_levels: ['adm0_defacto', 'adm1', 'adm2', 'adm3'],
   prewarm_lod0: true,
+  prewarm_on_boot: true,
   skerry_cull_lod0_deg: 0.04,
   skerry_cull_lod1_deg: 0.006,
   source_mtime_ttl_ms: 30000,

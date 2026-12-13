@@ -10,29 +10,41 @@ export let DVM2_MAGIC = 0x324D5644
 export let DVM2_HEADER_BYTES = 64
 export let DVG2_MAGIC = 0x32475644
 export let DVG2_VERSION = 2
+export let DVG3_VERSION = 3
 export let DVG2_HEADER_BYTES = 32
+export let DVG3_DIR_ENTRY_BYTES = 56
+export let DVE1_MAGIC = 0x31455644
+export let DVE1_HEADER_BYTES = 32
+
+export type SubadminArchiveLevel = 'adm0_defacto' | 'adm0_dejure' | 'adm1' | 'adm2' | 'adm3'
 
 export interface LoadedGeomPage {
   buf: Buffer
   i16: Int16Array
+  u16: Uint16Array
   u32: Uint32Array
 }
 
 export interface GeomLodArchive {
+  archive_version: number
   file_path: string
   fh: fsp.FileHandle | null
   fh_promise: Promise<fsp.FileHandle> | null
   geom_bbox: Float32Array
   geom_count: number
   geom_delta_bytes: Uint32Array
+  geom_fill_delta_bytes: Uint32Array
+  geom_fill_poly_count: Uint32Array
+  geom_fill_vert_count: Uint32Array
   geom_page_id: Uint32Array
   geom_page_off: Uint32Array
   geom_poly_count: Uint32Array
   geom_ring_count: Uint32Array
+  geom_tri_count: Uint32Array
   geom_vert_count: Uint32Array
   in_flight_pages: Map<number, Promise<LoadedGeomPage>>
   loaded_pages: Array<LoadedGeomPage | undefined>
-  lod_idx: 0 | 1 | 2
+  lod_idx: 0 | 1 | 2 | 3
   page_byte_len: Uint32Array
   page_count: number
   page_file_off: Float64Array
@@ -40,7 +52,7 @@ export interface GeomLodArchive {
 }
 
 export interface LoadedSubadminLevel {
-  adm_num: 1 | 2 | 3
+  adm_num: 0 | 1 | 2 | 3
   cell_deg: number
   cell_ent_ids: Uint32Array
   cell_offsets: Uint32Array
@@ -54,7 +66,7 @@ export interface LoadedSubadminLevel {
   ent_kf_start: Uint32Array
   ent_start_ts: Float64Array
   ent_start_year: Int32Array
-  geom_archives: [GeomLodArchive, GeomLodArchive, GeomLodArchive]
+  geom_archives: GeomLodArchive[]
   grid_h: number
   grid_w: number
   kf_end_ts: Float64Array
@@ -67,7 +79,7 @@ export interface LoadedSubadminLevel {
   kf_state_id: Int32Array
   kf_sym_str_idx: Uint32Array
   large_ent_ids: Uint32Array
-  level: 'adm1' | 'adm2' | 'adm3'
+  level: SubadminArchiveLevel
   seen_gen: Uint32Array
   str_bytes: Buffer
   str_offsets: Uint32Array
@@ -79,14 +91,23 @@ interface PageLruEntry {
   pid: number
 }
 
+let EMPTY_U32 = new Uint32Array(0)
+let ALL_ARCHIVE_LEVELS: SubadminArchiveLevel[] = ['adm0_defacto', 'adm0_dejure', 'adm1', 'adm2', 'adm3']
 let YEAR_SENTINEL = -2147483648
-let all_store_clearers: Array<() => void> = []
-let cached_levels: Partial<Record<'adm1' | 'adm2' | 'adm3', LoadedSubadminLevel>> = {}
+let cached_levels: Partial<Record<SubadminArchiveLevel, LoadedSubadminLevel>> = {}
 let cached_sources_map: Record<string, string> | null = null
 let cached_sources_last_check_ms = 0
 let cached_sources_mtime = 0
-let loading_level_promises: Partial<Record<'adm1' | 'adm2' | 'adm3', Promise<LoadedSubadminLevel | null>>> = {}
+let cached_v3_avail: { checked_ms: number; ok: boolean } | null = null
+let loading_level_promises: Partial<Record<SubadminArchiveLevel, Promise<LoadedSubadminLevel | null>>> = {}
 let page_lru = new Map<string, PageLruEntry>()
+
+function getStoreClearers (): Array<() => void> {
+  let g = globalThis as any
+  if (!Array.isArray(g.__atlas_subadmin_clearers))
+    g.__atlas_subadmin_clearers = []
+  return g.__atlas_subadmin_clearers
+}
 
 /**
  * Registers an external clearer callback invoked when `clearSubadminBinaryStore()` runs.
@@ -96,7 +117,7 @@ let page_lru = new Map<string, PageLruEntry>()
  * @returns {void}
  */
 export function registerSubadminStoreClearer (arg0_fn: () => void): void {
-  all_store_clearers.push(arg0_fn)
+  getStoreClearers().push(arg0_fn)
 }
 
 /**
@@ -110,7 +131,44 @@ export function getSubadminV2Root (): string {
 }
 
 /**
- * Checks whether the compiled DVSB v2 archive exists on disk and binary store is enabled.
+ * Resolves the root folder for DVSB v3 compiled archives (`data/atlas/cache/subadmin_v3`).
+ *
+ * @returns {string}
+ */
+export function getSubadminV3Root (): string {
+  let defines = FilepathDefines.get()
+  return path.join(defines.root_folders.l_atlas, 'cache', 'subadmin_v3')
+}
+
+/**
+ * Checks whether the compiled DVSB v3 archive exists on disk and `enable_v3_archive` is enabled.
+ *
+ * @returns {boolean}
+ */
+export function isSubadminV3Available (): boolean {
+  let cfg = getOptimisationConfig().config.atlas_subadmin_scaling
+  if (cfg && (cfg.enable_binary_store === false || cfg.enable_v3_archive === false))
+    return false
+  let now = Date.now()
+  if (cached_v3_avail && (now - cached_v3_avail.checked_ms) < (cfg?.source_mtime_ttl_ms ?? 30000))
+    return cached_v3_avail.ok
+  let v3_root = getSubadminV3Root()
+  let ok = fs.existsSync(path.join(v3_root, 'adm1', 'meta.dvsb'))
+  cached_v3_avail = { checked_ms: now, ok }
+  return ok
+}
+
+/**
+ * Resolves the active subadmin binary store root (`subadmin_v3` when available, else `subadmin_v2`).
+ *
+ * @returns {string}
+ */
+export function getActiveSubadminRoot (): string {
+  return isSubadminV3Available() ? getSubadminV3Root() : getSubadminV2Root()
+}
+
+/**
+ * Checks whether either the compiled DVSB v3 or v2 archive exists on disk and binary store is enabled.
  *
  * @returns {boolean}
  */
@@ -118,6 +176,8 @@ export function isSubadminV2Available (): boolean {
   let cfg = getOptimisationConfig().config.atlas_subadmin_scaling
   if (cfg && cfg.enable_binary_store === false)
     return false
+  if (isSubadminV3Available())
+    return true
   let root = getSubadminV2Root()
   return fs.existsSync(path.join(root, 'adm1', 'meta.dvsb'))
 }
@@ -155,9 +215,10 @@ export function getSubadminSourcesMapCached (): Record<string, string> {
     return cached_sources_map
 
   cached_sources_last_check_ms = now
+  let v3_fp = path.join(getSubadminV3Root(), 'subadmin_sources.json')
   let v2_fp = path.join(getSubadminV2Root(), 'subadmin_sources.json')
   let v1_fp = path.join(FilepathDefines.get().root_folders.l_atlas, 'cache', 'subadmin', 'subadmin_sources.json')
-  let fp = fs.existsSync(v2_fp) ? v2_fp : v1_fp
+  let fp = fs.existsSync(v3_fp) ? v3_fp : (fs.existsSync(v2_fp) ? v2_fp : v1_fp)
   if (!fs.existsSync(fp)) {
     cached_sources_map = {}
     cached_sources_mtime = 0
@@ -211,8 +272,8 @@ export function resolveSubadminCitationsCached (arg0_raw_source?: string | numbe
  * @returns {void}
  */
 export function clearSubadminBinaryStore (): void {
-  for (let lvl_key of ['adm1', 'adm2', 'adm3'] as const) {
-    let lvl = cached_levels[lvl_key]
+  for (let i = 0; i < ALL_ARCHIVE_LEVELS.length; i++) {
+    let lvl = cached_levels[ALL_ARCHIVE_LEVELS[i]]
     if (!lvl)
       continue
     for (let a = 0; a < lvl.geom_archives.length; a++) {
@@ -233,11 +294,13 @@ export function clearSubadminBinaryStore (): void {
   cached_sources_map = null
   cached_sources_last_check_ms = 0
   cached_sources_mtime = 0
+  cached_v3_avail = null
   page_lru.clear()
 
-  for (let i = 0; i < all_store_clearers.length; i++) {
+  let clearers = getStoreClearers()
+  for (let i = 0; i < clearers.length; i++) {
     try {
-      all_store_clearers[i]()
+      clearers[i]()
     } catch {}
   }
 }
@@ -245,7 +308,7 @@ export function clearSubadminBinaryStore (): void {
 /**
  * Returns the cached `LoadedSubadminLevel` immediately if already loaded, else `undefined`.
  */
-export function getLoadedSubadminLevel (arg0_level: 'adm1' | 'adm2' | 'adm3'): LoadedSubadminLevel | undefined {
+export function getLoadedSubadminLevel (arg0_level: SubadminArchiveLevel): LoadedSubadminLevel | undefined {
   return cached_levels[arg0_level]
 }
 
@@ -310,25 +373,27 @@ function wrapLoadedPage (arg0_buf: Buffer): LoadedGeomPage {
   return {
     buf,
     i16: new Int16Array(buf.buffer, buf.byteOffset, buf.byteLength >>> 1),
+    u16: new Uint16Array(buf.buffer, buf.byteOffset, buf.byteLength >>> 1),
     u32: new Uint32Array(buf.buffer, buf.byteOffset, buf.byteLength >>> 2),
   }
 }
 
 /**
- * Parses a DVG2 v2 header + directory buffer and builds the `GeomLodArchive` descriptor.
+ * Parses a DVG2/DVG3 header + directory buffer and builds the `GeomLodArchive` descriptor.
  */
 function buildGeomArchiveDescriptor (
   arg0_file_path: string,
-  arg1_lod_idx: 0 | 1 | 2,
-  arg2_geom_count: number,
-  arg3_page_count: number,
-  arg4_dir_buf: Buffer,
-  arg5_resident_pages: LoadedGeomPage[] | null,
-  arg6_fh: fsp.FileHandle | null
+  arg1_lod_idx: 0 | 1 | 2 | 3,
+  arg2_version: number,
+  arg3_geom_count: number,
+  arg4_page_count: number,
+  arg5_dir_buf: Buffer,
+  arg6_resident_pages: LoadedGeomPage[] | null,
+  arg7_fh: fsp.FileHandle | null
 ): GeomLodArchive {
-  let gc = arg2_geom_count
-  let pc = arg3_page_count
-  let dir_buf = arg4_dir_buf
+  let gc = arg3_geom_count
+  let pc = arg4_page_count
+  let dir_buf = arg5_dir_buf
   if ((dir_buf.byteOffset & 7) !== 0) {
     let aligned = Buffer.from(new ArrayBuffer(dir_buf.length))
     dir_buf.copy(aligned)
@@ -344,27 +409,40 @@ function buildGeomArchiveDescriptor (
   let geom_ring_count = new Uint32Array(ab, bo + off, gc); off += gc * 4
   let geom_vert_count = new Uint32Array(ab, bo + off, gc); off += gc * 4
   let geom_delta_bytes = new Uint32Array(ab, bo + off, gc); off += gc * 4
+  let geom_fill_poly_count = arg2_version >= DVG3_VERSION ? new Uint32Array(ab, bo + off, gc) : EMPTY_U32
+  if (arg2_version >= DVG3_VERSION) off += gc * 4
+  let geom_fill_vert_count = arg2_version >= DVG3_VERSION ? new Uint32Array(ab, bo + off, gc) : EMPTY_U32
+  if (arg2_version >= DVG3_VERSION) off += gc * 4
+  let geom_fill_delta_bytes = arg2_version >= DVG3_VERSION ? new Uint32Array(ab, bo + off, gc) : EMPTY_U32
+  if (arg2_version >= DVG3_VERSION) off += gc * 4
+  let geom_tri_count = arg2_version >= DVG3_VERSION ? new Uint32Array(ab, bo + off, gc) : EMPTY_U32
+  if (arg2_version >= DVG3_VERSION) off += gc * 4
   let geom_bbox = new Float32Array(ab, bo + off, gc * 4); off += gc * 16
   let page_file_off = new Float64Array(ab, bo + off, pc); off += pc * 8
   let page_byte_len = new Uint32Array(ab, bo + off, pc)
 
   let loaded_pages: Array<LoadedGeomPage | undefined> = new Array(pc)
-  if (arg5_resident_pages) {
+  if (arg6_resident_pages) {
     for (let p = 0; p < pc; p++)
-      loaded_pages[p] = arg5_resident_pages[p]
+      loaded_pages[p] = arg6_resident_pages[p]
   }
 
   return {
+    archive_version: arg2_version,
     file_path: arg0_file_path,
-    fh: arg6_fh,
-    fh_promise: arg6_fh ? Promise.resolve(arg6_fh) : null,
+    fh: arg7_fh,
+    fh_promise: arg7_fh ? Promise.resolve(arg7_fh) : null,
     geom_bbox,
     geom_count: gc,
     geom_delta_bytes,
+    geom_fill_delta_bytes,
+    geom_fill_poly_count,
+    geom_fill_vert_count,
     geom_page_id,
     geom_page_off,
     geom_poly_count,
     geom_ring_count,
+    geom_tri_count,
     geom_vert_count,
     in_flight_pages: new Map(),
     loaded_pages,
@@ -372,32 +450,33 @@ function buildGeomArchiveDescriptor (
     page_byte_len,
     page_count: pc,
     page_file_off,
-    resident_pages: arg5_resident_pages,
+    resident_pages: arg6_resident_pages,
   }
 }
 
 /**
- * Synchronously opens and parses the directory header of a `geom_lod{0,1,2}.dvsb` archive.
+ * Synchronously opens and parses the directory header of a `geom_lod{0..3}.dvsb` archive.
  */
-function openGeomArchive (arg0_file_path: string, arg1_lod_idx: 0 | 1 | 2, arg2_prewarm_lod0: boolean): GeomLodArchive {
+function openGeomArchive (arg0_file_path: string, arg1_lod_idx: 0 | 1 | 2 | 3, arg2_prewarm_lod0: boolean): GeomLodArchive {
   let buf_header = Buffer.allocUnsafe(DVG2_HEADER_BYTES)
   let fd = fs.openSync(arg0_file_path, 'r')
   fs.readSync(fd, buf_header, 0, DVG2_HEADER_BYTES, 0)
 
   let magic = buf_header.readUInt32LE(0)
   let version = buf_header.readUInt32LE(4)
-  if (magic !== DVG2_MAGIC || version !== DVG2_VERSION) {
+  if (magic !== DVG2_MAGIC || (version !== DVG2_VERSION && version !== DVG3_VERSION)) {
     fs.closeSync(fd)
-    throw new Error(`Invalid DVG2 archive ${arg0_file_path} (v=${version})`)
+    throw new Error(`Invalid DVG archive ${arg0_file_path} (v=${version})`)
   }
 
   let geom_count = buf_header.readUInt32LE(12)
   let page_count = buf_header.readUInt32LE(16)
-  let dir_bytes = geom_count * 40 + page_count * 12
+  let dir_stride = version >= DVG3_VERSION ? DVG3_DIR_ENTRY_BYTES : 40
+  let dir_bytes = geom_count * dir_stride + page_count * 12
   let dir_buf = Buffer.from(new ArrayBuffer(dir_bytes))
   fs.readSync(fd, dir_buf, 0, dir_bytes, DVG2_HEADER_BYTES)
 
-  let arch = buildGeomArchiveDescriptor(arg0_file_path, arg1_lod_idx, geom_count, page_count, dir_buf, null, null)
+  let arch = buildGeomArchiveDescriptor(arg0_file_path, arg1_lod_idx, version, geom_count, page_count, dir_buf, null, null)
   if (arg1_lod_idx === 0 && arg2_prewarm_lod0 && page_count > 0) {
     let data_start = arch.page_file_off[0]
     let last_end = arch.page_file_off[page_count - 1] + arch.page_byte_len[page_count - 1]
@@ -419,22 +498,23 @@ function openGeomArchive (arg0_file_path: string, arg1_lod_idx: 0 | 1 | 2, arg2_
 }
 
 /**
- * Asynchronously opens and parses the directory header of a `geom_lod{0,1,2}.dvsb` archive,
+ * Asynchronously opens and parses the directory header of a `geom_lod{0..3}.dvsb` archive,
  * keeping its async FileHandle ready without blocking the event loop.
  */
-async function openGeomArchiveAsync (arg0_file_path: string, arg1_lod_idx: 0 | 1 | 2, arg2_prewarm_lod0: boolean): Promise<GeomLodArchive> {
+async function openGeomArchiveAsync (arg0_file_path: string, arg1_lod_idx: 0 | 1 | 2 | 3, arg2_prewarm_lod0: boolean): Promise<GeomLodArchive> {
   let fh = await fsp.open(arg0_file_path, 'r')
   try {
     let buf_header = Buffer.allocUnsafe(DVG2_HEADER_BYTES)
     await fh.read(buf_header, 0, DVG2_HEADER_BYTES, 0)
     let magic = buf_header.readUInt32LE(0)
     let version = buf_header.readUInt32LE(4)
-    if (magic !== DVG2_MAGIC || version !== DVG2_VERSION)
-      throw new Error(`Invalid DVG2 archive ${arg0_file_path} (v=${version})`)
+    if (magic !== DVG2_MAGIC || (version !== DVG2_VERSION && version !== DVG3_VERSION))
+      throw new Error(`Invalid DVG archive ${arg0_file_path} (v=${version})`)
 
     let geom_count = buf_header.readUInt32LE(12)
     let page_count = buf_header.readUInt32LE(16)
-    let dir_bytes = geom_count * 40 + page_count * 12
+    let dir_stride = version >= DVG3_VERSION ? DVG3_DIR_ENTRY_BYTES : 40
+    let dir_bytes = geom_count * dir_stride + page_count * 12
     let dir_buf = Buffer.from(new ArrayBuffer(dir_bytes))
     let dir_read = 0
     while (dir_read < dir_bytes) {
@@ -444,7 +524,7 @@ async function openGeomArchiveAsync (arg0_file_path: string, arg1_lod_idx: 0 | 1
       dir_read += r.bytesRead
     }
 
-    let arch = buildGeomArchiveDescriptor(arg0_file_path, arg1_lod_idx, geom_count, page_count, dir_buf, null, fh)
+    let arch = buildGeomArchiveDescriptor(arg0_file_path, arg1_lod_idx, version, geom_count, page_count, dir_buf, null, fh)
     if (arg1_lod_idx === 0 && arg2_prewarm_lod0 && page_count > 0) {
       let data_start = arch.page_file_off[0]
       let last_end = arch.page_file_off[page_count - 1] + arch.page_byte_len[page_count - 1]
@@ -481,8 +561,8 @@ async function openGeomArchiveAsync (arg0_file_path: string, arg1_lod_idx: 0 | 1
 function parseMetaArchiveBuffer (
   arg0_buf: Buffer,
   arg1_meta_path: string,
-  arg2_level: 'adm1' | 'adm2' | 'adm3',
-  arg3_geom_archives: [GeomLodArchive, GeomLodArchive, GeomLodArchive]
+  arg2_level: SubadminArchiveLevel,
+  arg3_geom_archives: GeomLodArchive[]
 ): LoadedSubadminLevel {
   let buf = arg0_buf
   if ((buf.byteOffset & 7) !== 0) {
@@ -493,7 +573,7 @@ function parseMetaArchiveBuffer (
   if (buf.length < DVM2_HEADER_BYTES || buf.readUInt32LE(0) !== DVM2_MAGIC)
     throw new Error(`Invalid DVM2 file: ${arg1_meta_path}`)
 
-  let adm_num = buf.readUInt32LE(8) as 1 | 2 | 3
+  let adm_num = buf.readUInt32LE(8) as 0 | 1 | 2 | 3
   let cell_deg = buf.readUInt32LE(12)
   let grid_w = buf.readUInt32LE(16)
   let grid_h = buf.readUInt32LE(20)
@@ -574,24 +654,27 @@ function parseMetaArchiveBuffer (
 }
 
 /**
- * Loads `meta.dvsb` (synchronously, for legacy/utility callers) and opens the 3 LOD archives.
+ * Loads `meta.dvsb` (synchronously, for legacy/utility callers) and opens its LOD archives (3 in v2, 4 in v3).
  */
-export function loadSubadminLevel (arg0_level: 'adm1' | 'adm2' | 'adm3'): LoadedSubadminLevel | null {
+export function loadSubadminLevel (arg0_level: SubadminArchiveLevel): LoadedSubadminLevel | null {
   if (cached_levels[arg0_level])
     return cached_levels[arg0_level]!
 
-  let lvl_dir = path.join(getSubadminV2Root(), arg0_level)
+  let lvl_dir = path.join(getActiveSubadminRoot(), arg0_level)
   let meta_path = path.join(lvl_dir, 'meta.dvsb')
   if (!fs.existsSync(meta_path))
     return null
 
   let buf = fs.readFileSync(meta_path)
   let prewarm_lod0 = getOptimisationConfig().config.atlas_subadmin_scaling?.prewarm_lod0 ?? true
-  let geom_archives: [GeomLodArchive, GeomLodArchive, GeomLodArchive] = [
+  let geom_archives: GeomLodArchive[] = [
     openGeomArchive(path.join(lvl_dir, 'geom_lod0.dvsb'), 0, prewarm_lod0),
     openGeomArchive(path.join(lvl_dir, 'geom_lod1.dvsb'), 1, false),
     openGeomArchive(path.join(lvl_dir, 'geom_lod2.dvsb'), 2, false),
   ]
+  let lod3_path = path.join(lvl_dir, 'geom_lod3.dvsb')
+  if (fs.existsSync(lod3_path))
+    geom_archives.push(openGeomArchive(lod3_path, 3, false))
 
   let loaded = parseMetaArchiveBuffer(buf, meta_path, arg0_level, geom_archives)
   cached_levels[arg0_level] = loaded
@@ -599,9 +682,9 @@ export function loadSubadminLevel (arg0_level: 'adm1' | 'adm2' | 'adm3'): Loaded
 }
 
 /**
- * Asynchronously loads `meta.dvsb` and opens all 3 LOD archives with single-flight deduplication (zero event-loop stall).
+ * Asynchronously loads `meta.dvsb` and opens all LOD archives with single-flight deduplication (zero event-loop stall).
  */
-export async function loadSubadminLevelAsync (arg0_level: 'adm1' | 'adm2' | 'adm3'): Promise<LoadedSubadminLevel | null> {
+export async function loadSubadminLevelAsync (arg0_level: SubadminArchiveLevel): Promise<LoadedSubadminLevel | null> {
   if (cached_levels[arg0_level])
     return cached_levels[arg0_level]!
   if (loading_level_promises[arg0_level])
@@ -609,16 +692,20 @@ export async function loadSubadminLevelAsync (arg0_level: 'adm1' | 'adm2' | 'adm
 
   let promise = (async () => {
     try {
-      let lvl_dir = path.join(getSubadminV2Root(), arg0_level)
+      let lvl_dir = path.join(getActiveSubadminRoot(), arg0_level)
       let meta_path = path.join(lvl_dir, 'meta.dvsb')
       let prewarm_lod0 = getOptimisationConfig().config.atlas_subadmin_scaling?.prewarm_lod0 ?? true
-      let [meta_buf, a0, a1, a2] = await Promise.all([
+      let lod3_path = path.join(lvl_dir, 'geom_lod3.dvsb')
+      let has_lod3 = fs.existsSync(lod3_path)
+      let [meta_buf, a0, a1, a2, a3] = await Promise.all([
         fsp.readFile(meta_path),
         openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod0.dvsb'), 0, prewarm_lod0),
         openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod1.dvsb'), 1, false),
         openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod2.dvsb'), 2, false),
+        has_lod3 ? openGeomArchiveAsync(lod3_path, 3, false) : Promise.resolve(null),
       ])
-      let loaded = parseMetaArchiveBuffer(meta_buf, meta_path, arg0_level, [a0, a1, a2])
+      let archives: GeomLodArchive[] = a3 ? [a0, a1, a2, a3] : [a0, a1, a2]
+      let loaded = parseMetaArchiveBuffer(meta_buf, meta_path, arg0_level, archives)
       cached_levels[arg0_level] = loaded
       return loaded
     } catch (arg0_err: any) {
@@ -663,7 +750,7 @@ async function ensureArchiveFileHandle (arg0_arch: GeomLodArchive): Promise<fsp.
  * @returns {Promise<LoadedGeomPage>}
  */
 export async function loadGeomPageAsync (
-  arg0_level: 'adm1' | 'adm2' | 'adm3',
+  arg0_level: SubadminArchiveLevel,
   arg1_arch: GeomLodArchive,
   arg2_page_id: number,
   arg3_signal?: AbortSignal
@@ -733,51 +820,37 @@ export async function loadGeomPageAsync (
  */
 export async function loadMissingPagesAsync (
   arg0_levels: LoadedSubadminLevel[],
-  arg1_lod: 0 | 1 | 2,
+  arg1_lod: 0 | 1 | 2 | 3,
   arg2_lvl_idxs: Uint8Array,
   arg3_geom_ids: Uint32Array,
   arg4_f_cnt: number,
   arg5_signal?: AbortSignal
 ): Promise<void> {
-  let pending: Promise<LoadedGeomPage>[] = []
-  let queued = arg0_levels.map(() => new Set<number>())
-
-  for (let i = 0; i < arg4_f_cnt; i++) {
-    let li = arg2_lvl_idxs[i]
-    let gid = arg3_geom_ids[i]
-    let lvl = arg0_levels[li]
-    let arch = lvl.geom_archives[arg1_lod]
-    let pid = arch.geom_page_id[gid]
-    if (arch.loaded_pages[pid] || queued[li].has(pid))
-      continue
-    queued[li].add(pid)
-    pending.push(loadGeomPageAsync(lvl.level, arch, pid, arg5_signal))
-  }
-
-  if (pending.length > 0)
-    await Promise.all(pending)
+  await resolveNeededPagesAsync(arg0_levels, arg1_lod, arg2_lvl_idxs, arg3_geom_ids, arg4_f_cnt, arg5_signal)
 }
 
 /**
- * Ensures all geometry pages needed for a matched feature batch are loaded concurrently before packing,
- * pinning references into the returned `page_maps` so LRU eviction during `Promise.all` cannot drop in-use pages.
+ * Ensures all geometry pages needed for a matched feature batch are loaded concurrently with contiguous
+ * page-run coalescing (turning dozens of random 256 KB reads into sequential multi-MB transfers) while
+ * pinning references into `page_maps` against LRU eviction.
  */
 export async function resolveNeededPagesAsync (
   arg0_levels: LoadedSubadminLevel[],
-  arg1_lod: 0 | 1 | 2,
+  arg1_lod: 0 | 1 | 2 | 3,
   arg2_lvl_idxs: Uint8Array,
   arg3_geom_ids: Uint32Array,
   arg4_f_cnt: number,
   arg5_signal?: AbortSignal
 ): Promise<Map<number, LoadedGeomPage>[]> {
   let page_maps: Map<number, LoadedGeomPage>[] = arg0_levels.map(() => new Map<number, LoadedGeomPage>())
-  let pending: Promise<void>[] = []
+  let missing_pids: number[][] = arg0_levels.map(() => [])
+  let max_pages = getOptimisationConfig().config.atlas_subadmin_scaling?.max_geometry_pages_in_ram ?? 1024
 
   for (let i = 0; i < arg4_f_cnt; i++) {
     let li = arg2_lvl_idxs[i]
     let gid = arg3_geom_ids[i]
     let lvl = arg0_levels[li]
-    let arch = lvl.geom_archives[arg1_lod]
+    let arch = lvl.geom_archives[arg1_lod] || lvl.geom_archives[lvl.geom_archives.length - 1]
     let pid = arch.geom_page_id[gid]
     let map_for_lvl = page_maps[li]
     if (map_for_lvl.has(pid))
@@ -789,12 +862,112 @@ export async function resolveNeededPagesAsync (
       continue
     }
 
+    let cache_key = `${lvl.level}:${arch.lod_idx}:${pid}`
+    let lru_hit = page_lru.get(cache_key)
+    if (lru_hit) {
+      page_lru.delete(cache_key)
+      page_lru.set(cache_key, lru_hit)
+      arch.loaded_pages[pid] = lru_hit.page
+      map_for_lvl.set(pid, lru_hit.page)
+      continue
+    }
+
     map_for_lvl.set(pid, undefined as unknown as LoadedGeomPage)
-    pending.push(
-      loadGeomPageAsync(lvl.level, arch, pid, arg5_signal).then((arg0_page) => {
-        map_for_lvl.set(pid, arg0_page)
-      })
-    )
+    missing_pids[li].push(pid)
+  }
+
+  let pending: Promise<void>[] = []
+  let MAX_RUN_BYTES = 4 * 1024 * 1024
+
+  for (let li = 0; li < arg0_levels.length; li++) {
+    let pids = missing_pids[li]
+    if (pids.length === 0)
+      continue
+    pids.sort((arg0_a, arg1_b) => arg0_a - arg1_b)
+    let lvl = arg0_levels[li]
+    let arch = lvl.geom_archives[arg1_lod] || lvl.geom_archives[lvl.geom_archives.length - 1]
+    let map_for_lvl = page_maps[li]
+
+    //Handle in-flight pages individually, coalesce everything else into contiguous disk read runs
+    let batch_pids: number[] = []
+    for (let k = 0; k < pids.length; k++) {
+      let pid = pids[k]
+      if (arch.in_flight_pages.has(pid)) {
+        pending.push(
+          loadGeomPageAsync(lvl.level, arch, pid, arg5_signal).then((arg0_p) => {
+            map_for_lvl.set(pid, arg0_p)
+          })
+        )
+      } else {
+        batch_pids.push(pid)
+      }
+    }
+
+    let r_i = 0
+    while (r_i < batch_pids.length) {
+      let run_start_idx = r_i
+      let first_pid = batch_pids[r_i]
+      let run_bytes = arch.page_byte_len[first_pid]
+      r_i++
+      while (r_i < batch_pids.length) {
+        let next_pid = batch_pids[r_i]
+        let prev_pid = batch_pids[r_i - 1]
+        let next_len = arch.page_byte_len[next_pid]
+        if (next_pid !== prev_pid + 1 || (run_bytes + next_len) > MAX_RUN_BYTES)
+          break
+        run_bytes += next_len
+        r_i++
+      }
+
+      if (r_i - run_start_idx === 1) {
+        pending.push(
+          loadGeomPageAsync(lvl.level, arch, first_pid, arg5_signal).then((arg0_p) => {
+            map_for_lvl.set(first_pid, arg0_p)
+          })
+        )
+        continue
+      }
+
+      let run_pids = batch_pids.slice(run_start_idx, r_i)
+      let run_off = arch.page_file_off[first_pid]
+      pending.push((async () => {
+        if (arg5_signal?.aborted)
+          throw new DOMException('Aborted', 'AbortError')
+        let fh = await ensureArchiveFileHandle(arch)
+        let raw_run = Buffer.from(new ArrayBuffer(run_bytes))
+        let total_read = 0
+        while (total_read < run_bytes) {
+          let res = await fh.read(raw_run, total_read, run_bytes - total_read, run_off + total_read)
+          if (res.bytesRead <= 0)
+            break
+          total_read += res.bytesRead
+        }
+        let cursor = 0
+        for (let k = 0; k < run_pids.length; k++) {
+          let pid = run_pids[k]
+          let p_len = arch.page_byte_len[pid]
+          let page_buf = Buffer.from(new ArrayBuffer(p_len))
+          raw_run.copy(page_buf, 0, cursor, cursor + p_len)
+          let page = wrapLoadedPage(page_buf)
+          cursor += p_len
+          let cache_key = `${lvl.level}:${arch.lod_idx}:${pid}`
+          while (page_lru.size >= max_pages) {
+            let oldest = page_lru.keys().next().value
+            if (oldest !== undefined) {
+              let ev = page_lru.get(oldest)
+              if (ev)
+                ev.arch.loaded_pages[ev.pid] = undefined
+              page_lru.delete(oldest)
+            } else {
+              break
+            }
+          }
+          page_lru.set(cache_key, { arch, page, pid })
+          arch.loaded_pages[pid] = page
+          map_for_lvl.set(pid, page)
+        }
+      })())
+    }
   }
 
   if (pending.length > 0)
@@ -802,89 +975,4 @@ export async function resolveNeededPagesAsync (
   return page_maps
 }
 
-/**
- * O(1) subadmin entity timeline lookup from `meta.dvsb` (no full tile scan or gunzip).
- */
-export function getSubadminEntityDetailsV2 (
-  arg0_entity_id: string,
-  arg1_get_state_by_id?: (arg0_sid: number) => any
-): any | null {
-  let clean_id = String(arg0_entity_id || '').replace(/^naissance_/, '')
-  let level: 'adm1' | 'adm2' | 'adm3' | null = clean_id.startsWith('adm1_')
-    ? 'adm1'
-    : clean_id.startsWith('adm2_')
-      ? 'adm2'
-      : clean_id.startsWith('adm3_')
-        ? 'adm3'
-        : null
-  if (!level)
-    return null
-
-  let lvl = loadSubadminLevel(level)
-  if (!lvl)
-    return null
-
-  let id_map = ensureEntityIdMap(lvl)
-  let eidx = id_map.get(clean_id)
-  if (eidx === undefined)
-    return null
-
-  let kf0 = lvl.ent_kf_start[eidx]
-  let kf1 = lvl.ent_kf_start[eidx + 1]
-  let keyframes: HistoricalBorderKeyframe[] = []
-  let first_name = clean_id
-  let first_endo = ''
-  let first_src = ''
-  let first_state_id: number | undefined = undefined
-
-  for (let k = kf0; k < kf1; k++) {
-    let ts = lvl.kf_start_ts[k]
-    let d = UfDate.convertTimestampToDate(ts)
-    let n_si = lvl.kf_name_str_idx[k]
-    let e_si = lvl.kf_endonym_str_idx[k]
-    let s_si = lvl.kf_source_str_idx[k]
-    let name = lvl.str_bytes.toString('utf8', lvl.str_offsets[n_si], lvl.str_offsets[n_si + 1])
-    let endonym = lvl.str_bytes.toString('utf8', lvl.str_offsets[e_si], lvl.str_offsets[e_si + 1])
-    let source = lvl.str_bytes.toString('utf8', lvl.str_offsets[s_si], lvl.str_offsets[s_si + 1])
-    let state_id = lvl.kf_state_id[k] >= 0 ? lvl.kf_state_id[k] : undefined
-
-    if (k === kf0) {
-      first_name = name || endonym || clean_id
-      first_endo = endonym
-      first_src = source
-      first_state_id = state_id
-    }
-
-    keyframes.push({
-      date: UfDate.formatDate(d),
-      day: d.day,
-      label: UfDate.formatDate(d),
-      month: d.month,
-      properties: {
-        adm_level: lvl.adm_num,
-        endonym: endonym || undefined,
-        name: name || undefined,
-        resolved_sources: resolveSubadminCitationsCached(source),
-        source: source || undefined,
-        state_id,
-      },
-      timestamp: ts,
-      year: d.year,
-    })
-  }
-
-  let parent_state = (first_state_id !== undefined && arg1_get_state_by_id)
-    ? arg1_get_state_by_id(first_state_id)
-    : null
-
-  return {
-    adm_level: lvl.adm_num,
-    endonym: first_endo || undefined,
-    id: clean_id,
-    is_subadmin: true,
-    keyframes,
-    name: first_name,
-    parent_state_name: parent_state?.name || undefined,
-    resolved_sources: resolveSubadminCitationsCached(first_src),
-  }
-}
+export { getAdm0EntityDetailsV3, getSubadminEntityDetailsV2, prewarmSubadminV3Async } from './atlas_subadmin_v3_extras.ts'

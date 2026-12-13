@@ -434,7 +434,7 @@ export function getBinaryAuthoritativeCapitalsAtYear (
           let d_ghsl = (store.flags[direct_idx] & FLAG_IS_GHSL) !== 0
           if (d_alive && !(year < 1975 && d_ghsl)) {
             let d_dist = Math.hypot(store.lon[direct_idx] - cap_lon, store.lat[direct_idx] - cap_lat)
-            if (d_dist <= 0.15)
+            if (d_dist <= 0.25)
               best_idx = direct_idx
           }
         }
@@ -822,6 +822,7 @@ function createBinaryYearQueryExecutor (
     let end_yr = store.max_year[idx]
     let is_in_range = (target_year >= start_yr && target_year <= end_yr) ||
       (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026) ||
+      ((store.flags[idx] & FLAG_HAS_CAPITALS) !== 0 && end_yr >= 2008 && target_year >= 2008 && target_year <= 2026) ||
       is_auth_cap
     if (!is_in_range)
       return

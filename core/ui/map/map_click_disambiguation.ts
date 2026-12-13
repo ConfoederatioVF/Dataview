@@ -7,11 +7,11 @@ import type { CityPoint } from '@framework/geopng/types.ts'
 import type { WorkerPickTable } from '@framework/stadester/stadester.worker.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import {
-  isPointInBinaryFeature,
   materializeBinaryFeature,
   resolvePickedBinaryBorderFeature,
   type SubadminBinarySlice,
 } from '@framework/atlas/dvsb_format.ts'
+import { pickBinarySliceAtLngLat } from '@framework/atlas/binary_slice_spatial_index.ts'
 import { resolvePickedCity } from './deck_stadester_layers.ts'
 import { getCountryFeaturePanelKey } from './use_floating_info_panels'
 
@@ -465,19 +465,19 @@ export function collectMapClickCandidates (
         let slice = opts.historical_borders_binary
         let is_unified = opts.historical_borders_dataset === 'adm_unified_borders' || opts.historical_borders_dataset === 'subadmin_borders'
         let tiers = opts.unified_tiers
-        for (let i = 0; i < slice.feature_count; i++) {
-          let lvl = slice.feature_adm_levels[i]
-          if (is_unified && tiers) {
-            if (lvl === 0 && tiers.adm0Visible === false) continue
-            if (lvl === 3 && tiers.adm3Visible === false) continue
-            if (lvl === 2 && tiers.adm2Visible === false) continue
-            if (lvl === 1 && tiers.adm1Visible === false) continue
+        let visible_mask = (is_unified && tiers)
+          ? {
+            adm0: tiers.adm0Visible,
+            adm1: tiers.adm1Visible,
+            adm2: tiers.adm2Visible,
+            adm3: tiers.adm3Visible,
           }
-          if (isPointInBinaryFeature(slice, i, click_lng!, click_lat!)) {
-            let feat = materializeBinaryFeature(slice, i)
-            if (feat)
-              pushBorderCandidate(feat, geo_coord)
-          }
+          : undefined
+        let pick_res = pickBinarySliceAtLngLat(slice, click_lng!, click_lat!, visible_mask)
+        for (let k = 0; k < pick_res.hits.length; k++) {
+          let feat = materializeBinaryFeature(slice, pick_res.hits[k])
+          if (feat)
+            pushBorderCandidate(feat, geo_coord)
         }
         if ((opts.countries_mode || candidates.filter((arg0_c) => arg0_c.kind === 'country').length === 0) && opts.country_features.length > 0) {
           for (let i = 0; i < opts.country_features.length; i++) {

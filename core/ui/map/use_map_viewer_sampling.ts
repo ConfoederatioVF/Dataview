@@ -13,7 +13,8 @@ import type {
 } from '@framework/geopng/types.ts'
 import type { WorkerPickTable } from '@framework/stadester/stadester.worker.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
-import { resolvePickedBinaryBorderFeature, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
+import { materializeBinaryFeature, resolvePickedBinaryBorderFeature, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
+import { pickBinarySliceAtLngLat } from '@framework/atlas/binary_slice_spatial_index.ts'
 import {
   collectMapClickCandidates,
   type MapDisambiguationCandidate,
@@ -125,6 +126,8 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let hover_raf_ref = useRef<number | null>(null)
   let is_interacting_ref = useRef<boolean>(false)
   let last_country_ref = useRef<CountryFeature | null>(null)
+  let last_hovered_binary_idx_ref = useRef<number>(-1)
+  let last_hovered_binary_slice_ref = useRef<SubadminBinarySlice | undefined>(undefined)
   let last_hovered_country_code_ref = useRef<string | null | undefined>(null)
   let pending_pointer_pos_ref = useRef<{ x: number; y: number } | null>(null)
   let pending_touch_pos_ref = useRef<{ x: number; y: number } | null>(null)
@@ -203,59 +206,106 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         set_inspect_data(null)
       }
 
-      let pick_info = deck_ref.current.pickObject({ x, y })
-      if (pick_info) {
-        if (pick_info.coordinate && !unprojected_coord) {
-          if (projection === 'EqualEarth') {
-            let inv = invertEqualEarth(pick_info.coordinate[0], pick_info.coordinate[1])
-            hover_lng = inv[0]
-            hover_lat = inv[1]
-          } else {
-            hover_lng = pick_info.coordinate[0]
-            hover_lat = pick_info.coordinate[1]
+      let has_valid_hover_geo = hover_lng !== null && hover_lat !== null &&
+        Number.isFinite(hover_lng) && Number.isFinite(hover_lat) &&
+        hover_lng >= -180 && hover_lng <= 180 &&
+        hover_lat >= -90 && hover_lat <= 90
+
+      //CPU O(1) spatial-grid hover picking for binary Subadmin/Unified layers (eliminates picking FBO over 0.8M+ tris)
+      let handled_binary_subadmin = false
+      if (is_subadmin_borders_active && historical_borders_binary && has_valid_hover_geo) {
+        handled_binary_subadmin = true
+        let is_unified = historical_borders_dataset === 'adm_unified_borders' || historical_borders_dataset === 'subadmin_borders'
+        let visible_mask = (is_unified && unified_tiers)
+          ? {
+            adm0: unified_tiers.adm0Visible,
+            adm1: unified_tiers.adm1Visible,
+            adm2: unified_tiers.adm2Visible,
+            adm3: unified_tiers.adm3Visible,
           }
-          insp = sample_raster_at(pick_info.coordinate[0], pick_info.coordinate[1])
-          set_inspect_data(insp)
-        }
-        let has_valid_hover_pick_geo = hover_lng !== null && hover_lat !== null &&
-          Number.isFinite(hover_lng) && Number.isFinite(hover_lat) &&
-          hover_lng >= -180 && hover_lng <= 180 &&
-          hover_lat >= -90 && hover_lat <= 90
+          : undefined
+        let pick_res = pickBinarySliceAtLngLat(historical_borders_binary, hover_lng!, hover_lat!, visible_mask)
         if (
-          pick_info.layer?.id?.includes('historical-borders') ||
-          pick_info.layer?.id?.includes('custom-vector') ||
-          pick_info.layer?.id?.includes('drawn-polygon') ||
-          (pick_info.object && (
-            pick_info.object.properties?.gwcode !== undefined ||
-            pick_info.object.properties?.keyframes !== undefined ||
-            pick_info.object.properties?.is_custom !== undefined ||
-            pick_info.object.properties?.is_drawn !== undefined
-          ))
+          pick_res.primary !== last_hovered_binary_idx_ref.current ||
+          historical_borders_binary !== last_hovered_binary_slice_ref.current
         ) {
-          let resolved_hov = (pick_info.layer?.id?.includes('historical-borders') && historical_borders_binary)
-            ? (resolvePickedBinaryBorderFeature(pick_info, historical_borders_binary) || pick_info.object || null)
-            : (pick_info.object?.raw_feature || pick_info.object || null)
-          set_hovered_historical_feature(resolved_hov)
-        } else if (has_valid_hover_pick_geo && custom_vector_visible && custom_vector_features.length > 0) {
-          let hover_custom = findCountryAtLngLat(hover_lng!, hover_lat!, custom_vector_features)
-          set_hovered_historical_feature(hover_custom as unknown as HistoricalBorderFeature || null)
-        } else if (has_valid_hover_pick_geo && drawn_polygon_feature && isPointInGeometry(hover_lng!, hover_lat!, drawn_polygon_feature.geometry)) {
-          set_hovered_historical_feature(drawn_polygon_feature as unknown as HistoricalBorderFeature)
-        } else {
-          set_hovered_historical_feature((arg0_prev) => (arg0_prev ? null : null))
+          last_hovered_binary_idx_ref.current = pick_res.primary
+          last_hovered_binary_slice_ref.current = historical_borders_binary
+          let next_feat = pick_res.primary >= 0 ? materializeBinaryFeature(historical_borders_binary, pick_res.primary) : null
+          set_hovered_historical_feature(next_feat)
         }
       } else {
-        let has_valid_hover_geo = hover_lng !== null && hover_lat !== null &&
-          Number.isFinite(hover_lng) && Number.isFinite(hover_lat) &&
-          hover_lng >= -180 && hover_lng <= 180 &&
-          hover_lat >= -90 && hover_lat <= 90
-        if (has_valid_hover_geo && custom_vector_visible && custom_vector_features.length > 0) {
-          let hover_custom = findCountryAtLngLat(hover_lng!, hover_lat!, custom_vector_features)
-          set_hovered_historical_feature(hover_custom as unknown as HistoricalBorderFeature || null)
-        } else if (has_valid_hover_geo && drawn_polygon_feature && isPointInGeometry(hover_lng!, hover_lat!, drawn_polygon_feature.geometry)) {
-          set_hovered_historical_feature(drawn_polygon_feature as unknown as HistoricalBorderFeature)
+        last_hovered_binary_idx_ref.current = -1
+        last_hovered_binary_slice_ref.current = undefined
+      }
+
+      //Only invoke Deck.gl GPU pickObject when non-binary pickable overlays (cities, rSNA, custom vectors, drawn) are active
+      let needs_gpu_pick = !handled_binary_subadmin ||
+        stadester_enabled ||
+        is_rsna_active ||
+        (custom_vector_visible && custom_vector_features.length > 0) ||
+        Boolean(drawn_polygon_feature)
+      let pick_info = needs_gpu_pick ? deck_ref.current.pickObject({ x, y }) : null
+
+      if (!handled_binary_subadmin) {
+        if (pick_info) {
+          if (pick_info.coordinate && !unprojected_coord) {
+            if (projection === 'EqualEarth') {
+              let inv = invertEqualEarth(pick_info.coordinate[0], pick_info.coordinate[1])
+              hover_lng = inv[0]
+              hover_lat = inv[1]
+            } else {
+              hover_lng = pick_info.coordinate[0]
+              hover_lat = pick_info.coordinate[1]
+            }
+            insp = sample_raster_at(pick_info.coordinate[0], pick_info.coordinate[1])
+            set_inspect_data(insp)
+          }
+          let has_valid_hover_pick_geo = hover_lng !== null && hover_lat !== null &&
+            Number.isFinite(hover_lng) && Number.isFinite(hover_lat) &&
+            hover_lng >= -180 && hover_lng <= 180 &&
+            hover_lat >= -90 && hover_lat <= 90
+          if (
+            pick_info.layer?.id?.includes('historical-borders') ||
+            pick_info.layer?.id?.includes('custom-vector') ||
+            pick_info.layer?.id?.includes('drawn-polygon') ||
+            (pick_info.object && (
+              pick_info.object.properties?.gwcode !== undefined ||
+              pick_info.object.properties?.keyframes !== undefined ||
+              pick_info.object.properties?.is_custom !== undefined ||
+              pick_info.object.properties?.is_drawn !== undefined
+            ))
+          ) {
+            let resolved_hov = (pick_info.layer?.id?.includes('historical-borders') && historical_borders_binary)
+              ? (resolvePickedBinaryBorderFeature(pick_info, historical_borders_binary) || pick_info.object || null)
+              : (pick_info.object?.raw_feature || pick_info.object || null)
+            set_hovered_historical_feature(resolved_hov)
+          } else if (has_valid_hover_pick_geo && custom_vector_visible && custom_vector_features.length > 0) {
+            let hover_custom = findCountryAtLngLat(hover_lng!, hover_lat!, custom_vector_features)
+            set_hovered_historical_feature(hover_custom as unknown as HistoricalBorderFeature || null)
+          } else if (has_valid_hover_pick_geo && drawn_polygon_feature && isPointInGeometry(hover_lng!, hover_lat!, drawn_polygon_feature.geometry)) {
+            set_hovered_historical_feature(drawn_polygon_feature as unknown as HistoricalBorderFeature)
+          } else {
+            set_hovered_historical_feature((arg0_prev) => (arg0_prev ? null : null))
+          }
         } else {
-          set_hovered_historical_feature((arg0_prev) => (arg0_prev ? null : null))
+          if (has_valid_hover_geo && custom_vector_visible && custom_vector_features.length > 0) {
+            let hover_custom = findCountryAtLngLat(hover_lng!, hover_lat!, custom_vector_features)
+            set_hovered_historical_feature(hover_custom as unknown as HistoricalBorderFeature || null)
+          } else if (has_valid_hover_geo && drawn_polygon_feature && isPointInGeometry(hover_lng!, hover_lat!, drawn_polygon_feature.geometry)) {
+            set_hovered_historical_feature(drawn_polygon_feature as unknown as HistoricalBorderFeature)
+          } else {
+            set_hovered_historical_feature((arg0_prev) => (arg0_prev ? null : null))
+          }
+        }
+      } else if (pick_info) {
+        if (
+          pick_info.layer?.id?.includes('custom-vector') ||
+          pick_info.layer?.id?.includes('drawn-polygon')
+        ) {
+          let resolved_hov = pick_info.object?.raw_feature || pick_info.object || null
+          if (resolved_hov)
+            set_hovered_historical_feature(resolved_hov)
         }
       }
 
@@ -293,6 +343,9 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         on_hover_rsna_feature(null, null)
       }
 
+      if (is_subadmin_borders_active && historical_borders_binary)
+        return
+
       if (
         info.layer?.id?.includes('historical-borders') ||
         info.layer?.id?.includes('custom-vector') ||
@@ -312,7 +365,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         set_hovered_historical_feature((arg0_prev) => (arg0_prev ? null : null))
       }
     },
-    [historical_borders_binary, is_drawing, on_hover_rsna_feature, set_hovered_historical_feature]
+    [historical_borders_binary, is_drawing, is_subadmin_borders_active, on_hover_rsna_feature, set_hovered_historical_feature]
   )
 
   let handle_click = useCallback(

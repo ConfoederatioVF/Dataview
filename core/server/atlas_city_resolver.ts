@@ -28,9 +28,167 @@ let city_coords_spatial_grid: Map<string, CityCoordRecord[]> = new Map()
 let city_name_coords_cache: Map<string, { coords?: [number, number]; key?: string } | null> = new Map()
 let contemp_city_cache: Map<string, { coords?: [number, number]; key: string }> = new Map()
 let state_capitals_data: Record<number, { acapital: boolean; fill?: string; timeline?: Array<{ city: string; coords?: [number, number]; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }> }> | null = null
+let state_capitals_last_check_ms = 0
 let state_capitals_mtime = 0
+let states_base_entries: Array<{ base_s: string; list: Array<{ start_year: number; state_id: number; stop_year: number }> }> = []
 let states_by_clean_name: Map<string, Array<{ start_year: number; state_id: number; stop_year: number }>> = new Map()
+let states_by_edge_word: Map<string, number[]> = new Map()
 let states_name_map: Map<string, Array<{ start_year: number; state_id: number; stop_year: number }>> | null = null
+
+let STATIC_CSHAPES_ALIAS_MAP: Record<string, string[]> = {
+  argentina: ['argentine republic'],
+  austria: ['republic of austria', 'first austrian republic'],
+  benin: ['republic of benin', 'people\'s republic of benin', 'republic of dahomey', 'french dahomey'],
+  'bosnia-herzegovina': ['bosnia and herzegovina'],
+  burma: ['republic of the union of myanmar', 'union of myanmar', 'socialist republic of the union of burma'],
+  'burkina faso': ['republic of upper volta', 'burkina faso'],
+  'cape verde': ['republic of cabo verde'],
+  ceylon: ['ceylon', 'colony of ceylon', 'republic of sri lanka', 'democratic socialist republic of sri lanka'],
+  'congo, democratic republic of': ['democratic republic of the congo', 'belgian congo', 'congo free state'],
+  'cote d\'ivoire': ['republic of cote d\'ivoire', 'republic of ivory coast', 'colony of ivory coast'],
+  czechoslovakia: ['czechoslovak socialist republic', 'czechoslovak republic'],
+  dahomey: ['republic of dahomey', 'french dahomey', 'people\'s republic of benin', 'republic of benin'],
+  'east timor': ['democratic republic of timor-leste', 'timor-leste'],
+  france: ['french republic', 'french third republic', 'french fourth republic'],
+  'french guyana': ['french guiana'],
+  gabon: ['gabonese republic'],
+  'german federal republic': ['federal republic of germany'],
+  germany: ['federal republic of germany', 'german empire', 'kingdom of prussia'],
+  greece: ['hellenic republic', 'kingdom of greece'],
+  hungary: ['hungarian people\'s republic', 'kingdom of hungary', 'hungary'],
+  'italy/sardinia': ['italian republic', 'kingdom of italy', 'kingdom of sardinia'],
+  'korea, people\'s republic of': ['democratic people\'s republic of korea'],
+  'korea, republic of': ['republic of korea'],
+  laos: ['lao people\'s democratic republic', 'kingdom of laos'],
+  lebanon: ['lebanese republic'],
+  libya: ['great socialist people\'s libyan arab jamahiriya', 'libyan arab republic', 'kingdom of libya', 'italian libya'],
+  macedonia: ['republic of north macedonia', 'republic of macedonia'],
+  mexico: ['united mexican states'],
+  mongolia: ['mongolian people\'s republic', 'mongolia'],
+  'new caledonia and dependencies': ['new caledonia', 'territory of new caledonia and dependencies'],
+  poland: ['polish people\'s republic', 'republic of poland', 'second polish republic'],
+  portugal: ['portuguese republic'],
+  romania: ['romanian people\'s republic', 'socialist republic of romania', 'kingdom of romania', 'romania'],
+  rumania: ['romanian people\'s republic', 'romania', 'socialist republic of romania', 'kingdom of romania'],
+  slovakia: ['slovak republic'],
+  somalia: ['somali democratic republic', 'trust territory of somaliland', 'italian somaliland'],
+  'sri lanka': ['republic of sri lanka', 'democratic socialist republic of sri lanka', 'ceylon', 'colony of ceylon'],
+  surinam: ['republic of suriname'],
+  swaziland: ['kingdom of eswatini', 'kingdom of swaziland'],
+  switzerland: ['swiss confederation'],
+  syria: ['syrian arab republic'],
+  taiwan: ['republic of china'],
+  togo: ['togolese republic'],
+  tunisia: ['republic of tunisia', 'kingdom of tunisia'],
+  'upper volta': ['republic of upper volta'],
+  'vietnam, democratic republic of': ['socialist republic of vietnam', 'democratic republic of vietnam'],
+  'yemen, people\'s republic of': ['people\'s democratic republic of yemen'],
+}
+
+/**
+ * Loads `state_capitals.json` with a 30 s stat TTL so hot API queries issue zero kernel stat calls.
+ */
+function ensureStateCapitalsLoaded (): void {
+  let now = Date.now()
+  if (state_capitals_data && (now - state_capitals_last_check_ms) < 30000)
+    return
+  state_capitals_last_check_ms = now
+
+  let file_path = FilepathDefines.get().filepaths.stadester_capitals
+  if (fs.existsSync(file_path)) {
+    try {
+      let stats = fs.statSync(file_path)
+      if (!state_capitals_data || stats.mtimeMs > state_capitals_mtime) {
+        state_capitals_mtime = stats.mtimeMs
+        state_capitals_data = JSON.parse(fs.readFileSync(file_path, 'utf-8'))
+        capital_info_cache.clear()
+        city_name_coords_cache.clear()
+      }
+    } catch {
+      state_capitals_data = {}
+    }
+  } else if (!state_capitals_data) {
+    state_capitals_data = {}
+  }
+}
+
+/**
+ * Lazily indexes `states.json` name & clean-base lookup structures once.
+ */
+function ensureStatesNameMapLoaded (): void {
+  if (states_name_map)
+    return
+  states_name_map = new Map()
+  states_base_entries = []
+  states_by_edge_word.clear()
+  let states_path = FilepathDefines.get().filepaths.atlas_states
+  if (!fs.existsSync(states_path))
+    return
+  try {
+    let raw_states = JSON.parse(fs.readFileSync(states_path, 'utf-8'))
+    let all_keys = Object.keys(raw_states)
+    let base_map = new Map<string, Array<{ start_year: number; state_id: number; stop_year: number }>>()
+    let addEdgeWord = (arg0_word: string, arg1_idx: number) => {
+      if (!arg0_word)
+        return
+      let arr_w = states_by_edge_word.get(arg0_word)
+      if (!arr_w) {
+        states_by_edge_word.set(arg0_word, [arg1_idx])
+      } else if (arr_w[arr_w.length - 1] !== arg1_idx) {
+        arr_w.push(arg1_idx)
+      }
+    }
+    for (let i = 0; i < all_keys.length; i++) {
+      let s = raw_states[all_keys[i]]
+      if (s && s.state_id !== undefined) {
+        let entry = {
+          start_year: s.start_year ?? -99999,
+          state_id: Number(s.state_id),
+          stop_year: s.stop_year ?? 99999,
+        }
+        let s_name = (s.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
+        let arr = states_name_map.get(s_name)
+        if (!arr) {
+          arr = []
+          states_name_map.set(s_name, arr)
+        }
+        arr.push(entry)
+
+        let base_s = s_name.replace(/\(.*?\)/g, '').trim()
+        if (!states_by_clean_name.has(base_s))
+          states_by_clean_name.set(base_s, [])
+        states_by_clean_name.get(base_s)!.push(entry)
+
+        if (!base_map.has(base_s)) {
+          let base_arr: Array<{ start_year: number; state_id: number; stop_year: number }> = []
+          base_map.set(base_s, base_arr)
+          let idx = states_base_entries.length
+          states_base_entries.push({ base_s, list: base_arr })
+          let sp0 = base_s.indexOf(' ')
+          if (sp0 < 0) {
+            addEdgeWord(base_s, idx)
+          } else {
+            let sp1 = base_s.lastIndexOf(' ')
+            addEdgeWord(base_s.slice(0, sp0), idx)
+            addEdgeWord(base_s.slice(sp1 + 1), idx)
+          }
+        }
+        base_map.get(base_s)!.push(entry)
+      }
+    }
+  } catch {
+    //Ignore parsing error
+  }
+}
+
+/**
+ * Prewarms city coordinate, state capital, and state name indices into memory for `< 5 ms` first-query response.
+ */
+export function prewarmCityResolver (): void {
+  ensureCityCoordsLoaded()
+  ensureStateCapitalsLoaded()
+  ensureStatesNameMapLoaded()
+}
 
 /**
  * Loads and indexes all city coordinates from data/stadester/all_cities_coords.json.
@@ -609,7 +767,6 @@ export let getStateCapitalInfo = function (
   let clean_e: string
   let diff: number
   let effective_state_id: number | undefined
-  let file_path: string
   let fill_color: string | undefined
   let info: { acapital: boolean; fill?: string; timeline?: Array<{ city: string; coords?: [number, number]; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }> } | undefined
   let is_name_plausible: boolean = true
@@ -618,25 +775,9 @@ export let getStateCapitalInfo = function (
   let res_info: StateCapitalInfo
   let state: any
   let state_bbox: [number, number, number, number] | undefined
-  let states_path: string
   let valid_timeline: Array<{ city: string; coords?: [number, number]; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }>
 
-  file_path = FilepathDefines.get().filepaths.stadester_capitals
-  if (fs.existsSync(file_path)) {
-    try {
-      let stats = fs.statSync(file_path)
-      if (!state_capitals_data || stats.mtimeMs > state_capitals_mtime) {
-        state_capitals_mtime = stats.mtimeMs
-        state_capitals_data = JSON.parse(fs.readFileSync(file_path, 'utf-8'))
-        capital_info_cache.clear()
-        city_name_coords_cache.clear()
-      }
-    } catch {
-      state_capitals_data = {}
-    }
-  } else if (!state_capitals_data) {
-    state_capitals_data = {}
-  }
+  ensureStateCapitalsLoaded()
 
   //Guard clauses
   if (capital_info_cache.has(cache_k))
@@ -668,96 +809,8 @@ export let getStateCapitalInfo = function (
   //Fallback to match by entity name if state_id has no direct capital record or belongs to another polity
   let used_window_fallback = false
   if (!info && entity_name) {
-    if (!states_name_map) {
-      states_name_map = new Map()
-      states_path = FilepathDefines.get().filepaths.atlas_states
-      if (fs.existsSync(states_path)) {
-        try {
-          let raw_states = JSON.parse(fs.readFileSync(states_path, 'utf-8'))
-          let all_keys = Object.keys(raw_states)
-          for (let i = 0; i < all_keys.length; i++) {
-            let s = raw_states[all_keys[i]]
-            if (s && s.state_id !== undefined) {
-              let s_name = (s.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
-              if (!states_name_map.has(s_name))
-                states_name_map.set(s_name, [])
-              states_name_map.get(s_name)!.push({
-                start_year: s.start_year ?? -99999,
-                state_id: Number(s.state_id),
-                stop_year: s.stop_year ?? 99999,
-              })
+    ensureStatesNameMapLoaded()
 
-              let base_s = s_name.replace(/\(.*?\)/g, '').trim()
-              if (!states_by_clean_name.has(base_s))
-                states_by_clean_name.set(base_s, [])
-              states_by_clean_name.get(base_s)!.push({
-                start_year: s.start_year ?? -99999,
-                state_id: Number(s.state_id),
-                stop_year: s.stop_year ?? 99999,
-              })
-            }
-          }
-        } catch {
-          //Ignore parsing error
-        }
-      }
-    }
-
-    let cshapes_alias_map: Record<string, string[]> = {
-      argentina: ['argentine republic'],
-      austria: ['republic of austria', 'first austrian republic'],
-      benin: ['republic of benin', 'people\'s republic of benin', 'republic of dahomey', 'french dahomey'],
-      'bosnia-herzegovina': ['bosnia and herzegovina'],
-      burma: ['republic of the union of myanmar', 'union of myanmar', 'socialist republic of the union of burma'],
-      'burkina faso': ['republic of upper volta', 'burkina faso'],
-      'cape verde': ['republic of cabo verde'],
-      ceylon: ['ceylon', 'colony of ceylon', 'republic of sri lanka', 'democratic socialist republic of sri lanka'],
-      'congo, democratic republic of': ['democratic republic of the congo', 'belgian congo', 'congo free state'],
-      'cote d\'ivoire': ['republic of cote d\'ivoire', 'republic of ivory coast', 'colony of ivory coast'],
-      czechoslovakia: ['czechoslovak socialist republic', 'czechoslovak republic'],
-      dahomey: ['republic of dahomey', 'french dahomey', 'people\'s republic of benin', 'republic of benin'],
-      'east timor': ['democratic republic of timor-leste', 'timor-leste'],
-      france: ['french republic', 'french third republic', 'french fourth republic'],
-      'french guyana': ['french guiana'],
-      gabon: ['gabonese republic'],
-      'german federal republic': ['federal republic of germany'],
-      germany: ['federal republic of germany', 'german empire', 'kingdom of prussia'],
-      greece: ['hellenic republic', 'kingdom of greece'],
-      hungary: ['hungarian people\'s republic', 'kingdom of hungary', 'hungary'],
-      'italy/sardinia': ['italian republic', 'kingdom of italy', 'kingdom of sardinia'],
-      'korea, people\'s republic of': ['democratic people\'s republic of korea'],
-      'korea, republic of': ['republic of korea'],
-      laos: ['lao people\'s democratic republic', 'kingdom of laos'],
-      lebanon: ['lebanese republic'],
-      libya: ['great socialist people\'s libyan arab jamahiriya', 'libyan arab republic', 'kingdom of libya', 'italian libya'],
-      macedonia: ['republic of north macedonia', 'republic of macedonia'],
-      mexico: ['united mexican states'],
-      mongolia: ['mongolian people\'s republic', 'mongolia'],
-      'new caledonia and dependencies': ['new caledonia', 'territory of new caledonia and dependencies'],
-      poland: ['polish people\'s republic', 'republic of poland', 'second polish republic'],
-      portugal: ['portuguese republic'],
-      romania: ['romanian people\'s republic', 'socialist republic of romania', 'kingdom of romania', 'romania'],
-      rumania: ['romanian people\'s republic', 'romania', 'socialist republic of romania', 'kingdom of romania'],
-      russia: year_frac < 1991.95
-        ? ['union of soviet socialist republics', 'russian soviet federative socialist republic', 'russian empire']
-        : ['russian federation'],
-      slovakia: ['slovak republic'],
-      somalia: ['somali democratic republic', 'trust territory of somaliland', 'italian somaliland'],
-      'sri lanka': ['republic of sri lanka', 'democratic socialist republic of sri lanka', 'ceylon', 'colony of ceylon'],
-      surinam: ['republic of suriname'],
-      swaziland: ['kingdom of eswatini', 'kingdom of swaziland'],
-      switzerland: ['swiss confederation'],
-      syria: ['syrian arab republic'],
-      taiwan: ['republic of china'],
-      togo: ['togolese republic'],
-      tunisia: ['republic of tunisia', 'kingdom of tunisia'],
-      turkey: year_frac >= 2022
-        ? ['republic of turkiye', 'republic of turkey']
-        : ['republic of turkey', 'ottoman empire'],
-      'upper volta': ['republic of upper volta'],
-      'vietnam, democratic republic of': ['socialist republic of vietnam', 'democratic republic of vietnam'],
-      'yemen, people\'s republic of': ['people\'s democratic republic of yemen'],
-    }
     let norm_e = entity_name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
     let search_terms: string[] = [norm_e]
     let stripped_e = norm_e.replace(/\s*\([^)]*\)/g, '').trim()
@@ -788,7 +841,18 @@ export let getStateCapitalInfo = function (
       }
     }
     for (let term of [...search_terms]) {
-      let mapped = cshapes_alias_map[term]
+      let mapped: string[] | undefined
+      if (term === 'russia') {
+        mapped = year_frac < 1991.95
+          ? ['union of soviet socialist republics', 'russian soviet federative socialist republic', 'russian empire']
+          : ['russian federation']
+      } else if (term === 'turkey') {
+        mapped = year_frac >= 2022
+          ? ['republic of turkiye', 'republic of turkey']
+          : ['republic of turkey', 'ottoman empire']
+      } else {
+        mapped = STATIC_CSHAPES_ALIAS_MAP[term]
+      }
       if (mapped) {
         for (let m_term of mapped) {
           if (!search_terms.includes(m_term))
@@ -816,8 +880,35 @@ export let getStateCapitalInfo = function (
     })
 
     if (!has_capital_candidate && clean_e.length >= 4) {
-      for (let [s_name, list] of states_name_map.entries()) {
-        let base_s = s_name.replace(/\(.*?\)/g, '').trim()
+      let seen_edge = new Set<number>()
+      let candidate_indices: number[] = []
+      let collectWordIndices = (arg0_word: string) => {
+        let hit_arr = states_by_edge_word.get(arg0_word)
+        if (!hit_arr)
+          return
+        for (let h = 0; h < hit_arr.length; h++) {
+          let idx = hit_arr[h]
+          if (!seen_edge.has(idx)) {
+            seen_edge.add(idx)
+            candidate_indices.push(idx)
+          }
+        }
+      }
+      for (let t_i = 0; t_i < search_terms.length; t_i++) {
+        let t_str = search_terms[t_i]
+        if (t_str.length < 4)
+          continue
+        let sp0 = t_str.indexOf(' ')
+        if (sp0 < 0) {
+          collectWordIndices(t_str)
+        } else {
+          let sp1 = t_str.lastIndexOf(' ')
+          collectWordIndices(t_str.slice(0, sp0))
+          collectWordIndices(t_str.slice(sp1 + 1))
+        }
+      }
+      for (let ci = 0; ci < candidate_indices.length; ci++) {
+        let { base_s, list } = states_base_entries[candidate_indices[ci]]
         let is_match = search_terms.some((t_str) => t_str.length >= 4 && (base_s === t_str || base_s.endsWith(' ' + t_str) || base_s.startsWith(t_str + ' ')))
         if (is_match) {
           for (let x = 0; x < list.length; x++) {

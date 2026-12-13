@@ -1,20 +1,34 @@
 {
-  // Binary spatial-temporal archive, LRU paging, and wire streaming configuration for Atlas subadmin borders
+  // Binary spatial-temporal archive, LRU paging, and wire streaming configuration for Atlas subadmin & ADM0 borders
   atlas_subadmin_scaling: {
-    // Number of worker_threads used during offline subadmin_v2 DVSB archive compilation
+    // Number of worker_threads used during offline subadmin_v3 DVSB archive compilation
     compile_concurrency: 8,
-    // Read and serve ADM1-ADM3 borders from binary DVSB v2 archive (data/atlas/cache/subadmin_v2)
+    // Read and serve ADM0-ADM3 borders from binary DVSB v2/v3 archive (data/atlas/cache/subadmin_v3)
     enable_binary_store: true,
     // Stream zero-JSON binary DVSB frames over /api/atlas/borders.bin
     enable_binary_wire: true,
-    // Maximum number of decoded LOD1/LOD2 geometry pages retained in server RAM LRU (~256 KB/page)
-    max_geometry_pages_in_ram: 512,
+    // Prefer DVSB v3 archive (compiled ADM0, 4-tier LOD, pre-triangulated fills) over legacy v2/JSON
+    enable_v3_archive: true,
+    // Grid subdivision resolution (degrees) used offline before earcut for large ADM0 polygons (Globe/EqualEarth accuracy)
+    globe_subdivision_deg: 10,
+    // Per-LOD secondary MultiPolygon skerry/hole culling thresholds (degrees) across 4 tiers [LOD0..LOD3]
+    lod_skerry_deg: [0.15, 0.04, 0.008, 0.001],
+    // Per-LOD Douglas-Peucker simplification tolerances (degrees) across 4 tiers [LOD0..LOD3]
+    lod_simplify_deg: [0.14, 0.045, 0.008, 0.0008],
+    // Viewport zoom thresholds selecting [LOD1, LOD2, LOD3] (zoom < 2.8 selects LOD0)
+    lod_zoom_thresholds: [2.8, 4.5, 7.0],
+    // Maximum number of decoded LOD geometry pages retained in server RAM LRU (~256 KB/page)
+    max_geometry_pages_in_ram: 1024,
     // Maximum number of cached Atlas subadmin response buffers retained in server HTTP LRU
     max_response_cache_entries: 300,
     // Viewport bbox overscan pad factor (0.5 = +50% on each axis) to skip redundant edge pans
     overscan_pad_factor: 0.5,
+    // Subadmin/ADM0 levels prewarmed asynchronously on server boot (meta.dvsb + geom_lod0.dvsb)
+    prewarm_levels: ["adm0_defacto", "adm1", "adm2", "adm3"],
     // Keep coarse LOD0 geometry pages permanently resident in RAM for instant global renders
     prewarm_lod0: true,
+    // Trigger background prewarm of subadmin_v3 meta + LOD0 pages during API middleware startup
+    prewarm_on_boot: true,
     // Secondary MultiPolygon skerry/hole culling thresholds (degrees) preserving every entity's primary ring
     skerry_cull_lod0_deg: 0.04,
     skerry_cull_lod1_deg: 0.006,

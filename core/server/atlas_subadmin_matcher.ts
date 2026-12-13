@@ -331,9 +331,10 @@ export function matchSubadminEntitiesIntoScratch (
 /**
  * Checks whether every page referenced by `scratch_*` for `[0, arg2_f_cnt)` is already in RAM.
  */
-export function hasAllMatchedPagesLoaded (arg0_levels: LoadedSubadminLevel[], arg1_lod: 0 | 1 | 2, arg2_f_cnt: number): boolean {
+export function hasAllMatchedPagesLoaded (arg0_levels: LoadedSubadminLevel[], arg1_lod: 0 | 1 | 2 | 3, arg2_f_cnt: number): boolean {
   for (let i = 0; i < arg2_f_cnt; i++) {
-    let arch = arg0_levels[scratch_lvl_idx[i]].geom_archives[arg1_lod]
+    let arches = arg0_levels[scratch_lvl_idx[i]].geom_archives
+    let arch = arches[arg1_lod] || arches[arches.length - 1]
     if (!arch.loaded_pages[arch.geom_page_id[scratch_geom_id[i]]])
       return false
   }

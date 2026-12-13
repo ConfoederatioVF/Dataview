@@ -550,6 +550,7 @@ function bindStateCapitalsToEntries (
   let needed_norm_keys = new Set<string>()
   let norm_key_to_cities = new Map<string, any[]>()
   let state_capitals = getStateCapitals()
+  let stripName = (arg0_s: string): string => arg0_s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
 
   //Guard clauses
   if (!state_capitals || Object.keys(state_capitals).length === 0)
@@ -579,6 +580,9 @@ function bindStateCapitalsToEntries (
         let cn = tl_item.city.toLowerCase().trim()
         if (cn)
           needed_city_names.add(cn)
+        let cn_nfd = stripName(tl_item.city)
+        if (cn_nfd)
+          needed_city_names.add(cn_nfd)
       }
     }
   }
@@ -610,6 +614,7 @@ function bindStateCapitalsToEntries (
     }
 
     let clean_name = (city.name || '').toLowerCase().trim()
+    let clean_name_nfd = stripName(city.name || '')
     if (clean_name && needed_city_names.has(clean_name)) {
       let arr = name_to_cities.get(clean_name)
       if (!arr) {
@@ -618,10 +623,19 @@ function bindStateCapitalsToEntries (
       }
       arr.push(city)
     }
+    if (clean_name_nfd && clean_name_nfd !== clean_name && needed_city_names.has(clean_name_nfd)) {
+      let arr = name_to_cities.get(clean_name_nfd)
+      if (!arr) {
+        arr = []
+        name_to_cities.set(clean_name_nfd, arr)
+      }
+      arr.push(city)
+    }
 
     if (Array.isArray(city.other_names)) {
       for (let x = 0; x < city.other_names.length; x++) {
         let on_clean = String(city.other_names[x] || '').toLowerCase().trim()
+        let on_nfd = stripName(String(city.other_names[x] || ''))
         if (on_clean && on_clean !== clean_name && needed_city_names.has(on_clean)) {
           let arr = alias_to_cities.get(on_clean)
           if (!arr) {
@@ -630,16 +644,33 @@ function bindStateCapitalsToEntries (
           }
           arr.push(city)
         }
+        if (on_nfd && on_nfd !== on_clean && on_nfd !== clean_name_nfd && needed_city_names.has(on_nfd)) {
+          let arr = alias_to_cities.get(on_nfd)
+          if (!arr) {
+            arr = []
+            alias_to_cities.set(on_nfd, arr)
+          }
+          arr.push(city)
+        }
       }
     }
     if (Array.isArray(city.historical_names)) {
       for (let x = 0; x < city.historical_names.length; x++) {
         let hn_clean = String(city.historical_names[x]?.name || '').toLowerCase().trim()
+        let hn_nfd = stripName(String(city.historical_names[x]?.name || ''))
         if (hn_clean && hn_clean !== clean_name && needed_city_names.has(hn_clean)) {
           let arr = alias_to_cities.get(hn_clean)
           if (!arr) {
             arr = []
             alias_to_cities.set(hn_clean, arr)
+          }
+          arr.push(city)
+        }
+        if (hn_nfd && hn_nfd !== hn_clean && hn_nfd !== clean_name_nfd && needed_city_names.has(hn_nfd)) {
+          let arr = alias_to_cities.get(hn_nfd)
+          if (!arr) {
+            arr = []
+            alias_to_cities.set(hn_nfd, arr)
           }
           arr.push(city)
         }
@@ -718,14 +749,14 @@ function bindStateCapitalsToEntries (
 
       if (target_cities.length === 0 && tl_item.city) {
         let clean_tl_city = tl_item.city.toLowerCase().trim()
-        let matches = name_to_cities.get(clean_tl_city)
+        let matches = name_to_cities.get(clean_tl_city) || name_to_cities.get(stripName(tl_item.city))
         if (matches) {
           for (let m = 0; m < matches.length; m++) {
             if (!target_cities.includes(matches[m]))
               target_cities.push(matches[m])
           }
         }
-        let alias_matches = alias_to_cities.get(clean_tl_city)
+        let alias_matches = alias_to_cities.get(clean_tl_city) || alias_to_cities.get(stripName(tl_item.city))
         if (alias_matches) {
           for (let m = 0; m < alias_matches.length; m++) {
             if (!target_cities.includes(alias_matches[m]))

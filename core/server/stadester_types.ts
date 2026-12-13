@@ -282,7 +282,7 @@ export function selectBestCapitalCandidateForTimeline (
     )
 
     if (state) {
-      let bbox_tol = is_prim_key ? 0.75 : 0.25
+      let bbox_tol = is_exact_key ? 1.5 : (is_prim_key ? 0.75 : 0.25)
       if (!isCityInsideStateBBox(c, state, bbox_tol))
         continue
     }

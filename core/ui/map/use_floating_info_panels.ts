@@ -291,8 +291,10 @@ export function useFloatingInfoPanels (arg0_options?: {
     let feats = borders_data?.features
     if ((!bin || bin.feature_count === 0) && (!Array.isArray(feats) || feats.length === 0))
       return
-    let id_map = bin ? getBinaryIdMap(bin) : null
     set_open_panels((arg0_prev) => {
+      if (arg0_prev.length === 0 || !arg0_prev.some((arg0_p) => arg0_p.type === 'country'))
+        return arg0_prev
+      let id_map = bin ? getBinaryIdMap(bin) : null
       let changed = false
       let next = arg0_prev.map((arg0_p) => {
         if (arg0_p.type !== 'country')

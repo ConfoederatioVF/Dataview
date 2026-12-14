@@ -28,7 +28,7 @@
     },
     conv_rangeland: {
         name: "Converted Rangeland (km^2)",
-        filepath: "${hyde}/conv_rangeland${year}${hs}.png",
+        filepath: "${hollinger_landuse}/conv_rangeland/conv_rangeland${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "inferno",
@@ -38,12 +38,12 @@
             "### Converted Rangeland",
             "Defined as rangeland being placed on a potential forest area, and thus being converted; relevant to DVGM and climate models.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     cropland: {
         name: "Cropland (km^2)",
-        filepath: "${hyde}/cropland${year}${hs}.png",
+        filepath: "${hollinger_landuse}/cropland/cropland${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "rdylgn",
@@ -53,12 +53,12 @@
             "### Cropland",
             "Total cropland area, after 1960 identical to FAO's category 'Arable land and permanent crops'.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     grazing: {
         name: "Grazing (km^2)",
-        filepath: "${hyde}/grazing${year}${hs}.png",
+        filepath: "${hollinger_landuse}/grazing/grazing${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "greens",
@@ -68,12 +68,12 @@
             "### Grazing",
             "Total land used for grazing, after 1960 identical to FAO's category 'Permanent meadows and pastures'.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     ir_norice: {
         name: "Irrigated Non-Rice Cropland (km^2)",
-        filepath: "${hyde}/ir_norice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/ir_norice/ir_norice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "spectral",
@@ -83,12 +83,12 @@
             "### Irrigated Non-Rice Cropland",
             "All crops cultivated under irrigation, with the exception of rice.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     ir_rice: {
         name: "Irrigated Rice Cropland (km^2)",
-        filepath: "${hyde}/ir_rice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/ir_rice/ir_rice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "spectral",
@@ -98,12 +98,12 @@
             "### Irrigated Rice Cropland",
             "All rice crops cultivated under irrigation.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     pasture: {
         name: "Pasture (km^2)",
-        filepath: "${hyde}/pasture${year}${hs}.png",
+        filepath: "${hollinger_landuse}/pasture/pasture${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "piyg",
@@ -113,12 +113,12 @@
             "### Pasture",
             "Defined as grazing land with an aridity index >0,5; assumed to be more intensively managed. (Converted in climate models).",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     rangeland: {
         name: "Rangeland (km^2)",
-        filepath: "${hyde}/rangeland${year}${hs}.png",
+        filepath: "${hollinger_landuse}/rangeland/rangeland${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "orrd",
@@ -128,12 +128,12 @@
             "### Rangeland",
             "Defined as grazing land with an aridity index <0,5; defined as grazing land with an aridity index <0,5; assumed to be less or not managed. (Not converted in climate models).",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     rf_norice: {
         name: "Rainfed Non-Rice Cropland (km^2)",
-        filepath: "${hyde}/rf_norice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/rf_norice/rf_norice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "oranges",
@@ -143,12 +143,12 @@
             "### Rainfed Non-Rice Cropland",
             "Cropland reliant upon being rainfed (rather than irrigated), excluding rice cultivation.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     rf_rice: {
         name: "Rainfed Rice Cropland (km^2)",
-        filepath: "${hyde}/rf_rice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/rf_rice/rf_rice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "greens",
@@ -158,12 +158,12 @@
             "### Rainfed Rice Cropland",
             "Rice cropland reliant upon being rainfed (rather than irrigated).",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     shifting: {
         name: "Shifting Cultivation (km^2)",
-        filepath: "${hyde}/shifting${year}${hs}.png",
+        filepath: "${hollinger_landuse}/shifting/shifting${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "rdgy",
@@ -173,12 +173,12 @@
             "### Shifting Cultivation",
             "Unlike other HYDE variables, this was assessed in 1deg cells. Described as temporary agriculture in which cultivation occurs for a short period and is then fallowed post-exhaustion.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     tot_irri: {
         name: "Total Irrigated Area (km^2)",
-        filepath: "${hyde}/tot_irri${year}${hs}.png",
+        filepath: "${hollinger_landuse}/tot_irri/tot_irri${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "pubugn",
@@ -188,12 +188,12 @@
             "### Total Irrigation",
             "Total actual irrigated area, including both rice and non-rice areas.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     tot_rainfed: {
         name: "Total Rainfed Area (km^2)",
-        filepath: "${hyde}/tot_rainfed${year}${hs}.png",
+        filepath: "${hollinger_landuse}/tot_rainfed/tot_rainfed${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "blues",
@@ -203,12 +203,12 @@
             "### Total Rainfed Area",
             "Total area reliant upon being rainfed, not including rice areas.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     },
     tot_rice: {
         name: "Total Rice Cultivation (km^2)",
-        filepath: "${hyde}/tot_rice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/tot_rice/tot_rice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "greens",
@@ -218,7 +218,7 @@
             "### Total Rice Cultivation",
             "Total rice cultivation including both rainfed and irrigated varieties.",
             "",
-            "Taken directly from [HYDE](https://landuse.sites.uu.nl/datasets/)."
+            "Taken directly from [Hollinger](https://github.com/ConfoederatioVF/Hollinger/)."
         ]
     }
 }

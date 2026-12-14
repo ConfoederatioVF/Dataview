@@ -17,6 +17,7 @@
     hollinger_anthromes: "${hollinger}/anthromes/3.rasters/",
     hollinger_climate: "${hollinger}/climate/3.rasters/",
     hollinger_landarea: "${hollinger}/landarea/3.rasters/",
+    hollinger_landuse: "${hollinger}/landuse/3.rasters/",
     hollinger_vector: "${hollinger}/landarea/4.vectors/",
     hyde: "${h2}/landuse_HYDE/rasters/",
     l_atlas: "${l_data}/atlas",

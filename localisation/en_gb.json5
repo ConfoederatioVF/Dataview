@@ -1,7 +1,7 @@
 {
   app: {
     title: 'DATAVIEW',
-    subtitle: 'Historical statistics from 10000BC to Now.\nProduced by [Confoederatio](https://confoederatio.org).\n> [!ERROR]\n> Dataview is currently being **REPROCESSED**. Users should **not** complain about inaccuracy during this stage. If you do, it is a demonstration you know nothing about anything.\n> [!ERROR]\n> Instead, developers (who know what they are doing) are working around the clock to update infrastructure. Check back **1 January 2027**.',
+    subtitle: 'Historical statistics from 10000BC to Now.\nProduced by [Confoederatio](https://confoederatio.org).',
     badge: 'NWM2',
   },
   settings: {

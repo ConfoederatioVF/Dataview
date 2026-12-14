@@ -82,6 +82,8 @@ onLayersUpdate((arg0_next_layers) => {
       ATLAS_CONFIG.dejure_borders = arg0_next_layers.dejure_borders
     if (arg0_next_layers.defacto_borders)
       ATLAS_CONFIG.defacto_borders = arg0_next_layers.defacto_borders
+    if (arg0_next_layers.subadmin_borders)
+      ATLAS_CONFIG.subadmin_borders = arg0_next_layers.subadmin_borders
     if (arg0_next_layers.stadester)
       STADESTER_CONFIG.stadester = arg0_next_layers.stadester
   }

@@ -156,10 +156,10 @@
       {
         "city": "Imu",
         "coords": [
-          30.46823,
-          31.03408
+          30.6005,
+          30.79506
         ],
-        "key": "Damanhûr-Egypt",
+        "key": "Momemphis-Egypt",
         "start": "-3499.1.1",
         "start_frac": -3499,
         "stop": "-3249.1.1",
@@ -456,10 +456,10 @@
       {
         "city": "Imet",
         "coords": [
-          31.91809,
-          30.86163
+          31.91056,
+          30.86
         ],
-        "key": "Al-Ḥusayniyah-Egypt",
+        "key": "Imet; Nebesheh-Egypt",
         "start": "-3499.1.1",
         "start_frac": -3499,
         "stop": "-3249.1.1",
@@ -618,10 +618,10 @@
       {
         "city": "Prosopis",
         "coords": [
-          30.90327,
-          30.40632
+          30.85102,
+          30.41153
         ],
-        "key": "Bihwâsh-Egypt",
+        "key": "Nikiou-Egypt",
         "start": "-3499.1.1",
         "start_frac": -3499,
         "stop": "-3249.1.1",
@@ -2338,10 +2338,10 @@
       {
         "city": "Akkad",
         "coords": [
-          42.07681,
-          37.20031
+          44.5,
+          32.5
         ],
-        "key": "Akka-Syria",
+        "key": "Akkad-Iraq",
         "start": "-2333.1.1",
         "start_frac": -2333,
         "stop": "-2198.1.1",
@@ -2734,10 +2734,10 @@
       {
         "city": "Korucutepe",
         "coords": [
-          34.61173,
-          37.84777
+          39.53657,
+          38.63694
         ],
-        "key": "Tyana-Turkey",
+        "key": "Korucutepe-Turkey",
         "start": "-1999.1.1",
         "start_frac": -1999,
         "stop": "-1349.1.1",
@@ -2788,10 +2788,10 @@
       {
         "city": "Rajgir",
         "coords": [
-          75.38612,
-          28.64201
+          85.42,
+          25.028
         ],
-        "key": "Rajgarh-India",
+        "key": "Rajgir-India",
         "start": "-1999.1.1",
         "start_frac": -1999,
         "stop": "-1699.1.1",
@@ -2916,12 +2916,12 @@
     "fill": "#944481",
     "timeline": [
       {
-        "city": "Ugulzat",
+        "city": "Khān Shaykhūn",
         "coords": [
-          37.49919,
-          35.78159
+          36.65095,
+          35.44208
         ],
-        "key": "Khanasir-Syria",
+        "key": "Khan Shaykhūn-Syria",
         "start": "-1999.1.1",
         "start_frac": -1999,
         "stop": "-1809.1.1",
@@ -3596,10 +3596,10 @@
       {
         "city": "Aleppo",
         "coords": [
-          36.69692,
-          36.21496
+          37.1628,
+          36.1992
         ],
-        "key": "Babisqa-Syria",
+        "key": "Halab-Syria",
         "start": "-1593.1.1",
         "start_frac": -1593,
         "stop": "-1456.1.1",
@@ -3608,10 +3608,10 @@
       {
         "city": "Aleppo",
         "coords": [
-          36.69692,
-          36.21496
+          37.1628,
+          36.1992
         ],
-        "key": "Babisqa-Syria",
+        "key": "Halab-Syria",
         "start": "-1369.1.1",
         "start_frac": -1369,
         "stop": "-1349.1.1",
@@ -3644,10 +3644,10 @@
       {
         "city": "Washukanni",
         "coords": [
-          40.074166,
-          36.8491048
+          40.068611,
+          36.84
         ],
-        "key": "Rass El Ein-Syria",
+        "key": "Washukanni-Syria",
         "start": "-1516.1.1",
         "start_frac": -1516,
         "stop": "-1243.1.1",
@@ -3734,20 +3734,7 @@
   "158": {
     "acapital": false,
     "fill": "#405F85",
-    "timeline": [
-      {
-        "city": "Til-Abni",
-        "coords": [
-          40.81758,
-          38.13652
-        ],
-        "key": "Darköprü-Turkey_2",
-        "start": "-1399.1.1",
-        "start_frac": -1399,
-        "stop": "-1299.1.1",
-        "stop_frac": -1299
-      }
-    ]
+    "timeline": []
   },
   "159": {
     "acapital": false,
@@ -4354,12 +4341,12 @@
     "fill": "#4E825E",
     "timeline": [
       {
-        "city": "Ishtunda",
+        "city": "Aksaray",
         "coords": [
-          35.81573,
-          37.45517
+          34.02537,
+          38.37255
         ],
-        "key": "Kozan-Turkey",
+        "key": "Aksaray-Turkey",
         "start": "-1199.1.1",
         "start_frac": -1199,
         "stop": "-899.1.1",
@@ -4720,12 +4707,12 @@
     "fill": "#95C0C2",
     "timeline": [
       {
-        "city": "Kekeya",
+        "city": "Jalalpur Sharif",
         "coords": [
-          71.48273,
-          30.83918
+          73.40553,
+          32.65835
         ],
-        "key": "Mohuwala-Pakistan",
+        "key": "Jalalpur Sharif-Pakistan",
         "start": "-1149.1.1",
         "start_frac": -1149,
         "stop": "-999.1.1",
@@ -4788,10 +4775,10 @@
       {
         "city": "Shravasti",
         "coords": [
-          82.02636,
-          27.50871
+          82.05,
+          27.51
         ],
-        "key": "Katra-India",
+        "key": "Shravasti-India",
         "start": "-600.1.1",
         "start_frac": -600,
         "stop": "-449.1.1",
@@ -4992,10 +4979,10 @@
       {
         "city": "Kundinapuri",
         "coords": [
-          77.75,
-          20.93333
+          78.14356,
+          20.98074
         ],
-        "key": "Amravati-India",
+        "key": "Kaundaniyapur-India",
         "start": "-1149.1.1",
         "start_frac": -1149,
         "stop": "-549.1.1",
@@ -5422,10 +5409,10 @@
       {
         "city": "Suixian",
         "coords": [
-          116.38656,
-          35.19339
+          113.36982,
+          31.71511
         ],
-        "key": "Hujiaji_JiningZhou-China",
+        "key": "Suixian-China",
         "start": "-1044.1.1",
         "start_frac": -1044,
         "stop": "-680.1.1",
@@ -5584,10 +5571,10 @@
       {
         "city": "Xinzheng",
         "coords": [
-          116.98723,
-          35.5986
+          113.71909,
+          34.39732
         ],
-        "key": "Qufu-China_2",
+        "key": "Xinzheng-China",
         "start": "-1042.1.1",
         "start_frac": -1042,
         "stop": "-407.1.1",
@@ -5638,14 +5625,14 @@
       {
         "city": "Eastern Guo",
         "coords": [
-          113.64131,
-          34.75808
+          113.3474,
+          34.78311
         ],
-        "key": "Zhengzhou-China",
+        "key": "Xingyang-China",
         "start": "-1042.1.1",
         "start_frac": -1042,
-        "stop": "-766.1.1",
-        "stop_frac": -766
+        "stop": "-767.1.1",
+        "stop_frac": -767
       }
     ]
   },
@@ -5680,8 +5667,8 @@
         "key": "Zhengzhou-China",
         "start": "-1042.1.1",
         "start_frac": -1042,
-        "stop": "-749.1.1",
-        "stop_frac": -749
+        "stop": "-722.1.1",
+        "stop_frac": -722
       }
     ]
   },
@@ -6004,10 +5991,10 @@
       {
         "city": "Danyang",
         "coords": [
-          108.69698,
-          30.9306299
+          111.43875,
+          33.0378
         ],
-        "key": "Yunyang-China",
+        "key": "Xichuan-China",
         "start": "-1005.1.1",
         "start_frac": -1005,
         "stop": "-689.1.1",
@@ -6124,10 +6111,10 @@
       {
         "city": "Fengchu",
         "coords": [
-          112.51299,
-          33.27978
+          107.62,
+          34.43
         ],
-        "key": "Yu_Henan_North-China",
+        "key": "Fengchu-China",
         "start": "-1005.1.1",
         "start_frac": -1005,
         "stop": "-599.1.1",
@@ -6510,20 +6497,7 @@
   "291": {
     "acapital": false,
     "fill": "#687FAD",
-    "timeline": [
-      {
-        "city": "Laqi",
-        "coords": [
-          40.14084,
-          35.33588
-        ],
-        "key": "Dayr az Zawr-Syria",
-        "start": "-999.1.1",
-        "start_frac": -999,
-        "stop": "-894.1.1",
-        "stop_frac": -894
-      }
-    ]
+    "timeline": []
   },
   "292": {
     "acapital": false,
@@ -7024,10 +6998,10 @@
       {
         "city": "Izirtu",
         "coords": [
-          46.2089,
-          36.521
+          46.27502,
+          36.57018
         ],
-        "key": "Bûkân-Iran",
+        "key": "Tappeh Qalaichi-Iran",
         "start": "-899.1.1",
         "start_frac": -899,
         "stop": "-716.1.1",
@@ -7036,10 +7010,10 @@
       {
         "city": "Izirtu",
         "coords": [
-          46.2089,
-          36.521
+          46.27502,
+          36.57018
         ],
-        "key": "Bûkân-Iran",
+        "key": "Tappeh Qalaichi-Iran",
         "start": "-629.1.1",
         "start_frac": -629,
         "stop": "-611.1.1",
@@ -7228,10 +7202,10 @@
       {
         "city": "Pingyang",
         "coords": [
-          110.63715,
-          34.68533
+          107.19718,
+          34.36343
         ],
-        "key": "Guwei-China",
+        "key": "Baoji-China",
         "start": "-714.1.1",
         "start_frac": -714,
         "stop": "-677.1.1",
@@ -8994,20 +8968,7 @@
   "389": {
     "acapital": false,
     "fill": "#AEC76D",
-    "timeline": [
-      {
-        "city": "Mandraki",
-        "coords": [
-          25.7019,
-          35.21136
-        ],
-        "key": "Ágios Nikólaos-Greece",
-        "start": "-849.1.1",
-        "start_frac": -849,
-        "stop": "-498.1.1",
-        "stop_frac": -498
-      }
-    ]
+    "timeline": []
   },
   "390": {
     "acapital": false,
@@ -9786,20 +9747,7 @@
   "415": {
     "acapital": false,
     "fill": "#CF658F",
-    "timeline": [
-      {
-        "city": "Megalo Chorio",
-        "coords": [
-          25.4171,
-          37.45282
-        ],
-        "key": "Áno Merá-Greece",
-        "start": "-849.1.1",
-        "start_frac": -849,
-        "stop": "-498.1.1",
-        "stop_frac": -498
-      }
-    ]
+    "timeline": []
   },
   "416": {
     "acapital": false,
@@ -10045,7 +9993,7 @@
           29.32019,
           36.3571
         ],
-        "key": "Xanthos-Turkey",
+        "key": "Kınıklı-Turkey",
         "start": "-849.1.1",
         "start_frac": -849,
         "stop": "-539.1.1",
@@ -11095,7 +11043,7 @@
           21.48464,
           37.63092
         ],
-        "key": "Epitalion-Greece",
+        "key": "Epitálio-Greece",
         "start": "-799.1.1",
         "start_frac": -799,
         "stop": "-699.1.1",
@@ -11107,7 +11055,7 @@
           21.48464,
           37.63092
         ],
-        "key": "Epitalion-Greece",
+        "key": "Epitálio-Greece",
         "start": "-370.1.1",
         "start_frac": -370,
         "stop": "-367.1.1",
@@ -11960,10 +11908,10 @@
       {
         "city": "Ledon",
         "coords": [
-          22.6562,
-          38.57314
+          22.67608,
+          38.65839
         ],
-        "key": "Tithoreas-Greece",
+        "key": "Ledon-Greece",
         "start": "-799.1.1",
         "start_frac": -799,
         "stop": "-456.1.1",
@@ -11972,10 +11920,10 @@
       {
         "city": "Ledon",
         "coords": [
-          22.6562,
-          38.57314
+          22.67608,
+          38.65839
         ],
-        "key": "Tithoreas-Greece",
+        "key": "Ledon-Greece",
         "start": "-447.1.1",
         "start_frac": -447,
         "stop": "-195.1.1",
@@ -12510,24 +12458,24 @@
     "fill": "#405F85",
     "timeline": [
       {
-        "city": "Agios Vlasios",
+        "city": "Phanoteus",
         "coords": [
-          22.8,
-          38.5
+          22.82212,
+          38.4987
         ],
-        "key": "Chaironeia-Greece",
+        "key": "Phanoteus-Greece",
         "start": "-799.1.1",
         "start_frac": -799,
         "stop": "-456.1.1",
         "stop_frac": -456
       },
       {
-        "city": "Agios Vlasios",
+        "city": "Phanoteus",
         "coords": [
-          22.8,
-          38.5
+          22.82212,
+          38.4987
         ],
-        "key": "Chaironeia-Greece",
+        "key": "Phanoteus-Greece",
         "start": "-447.1.1",
         "start_frac": -447,
         "stop": "-195.1.1",
@@ -12962,10 +12910,10 @@
       {
         "city": "Kamianka",
         "coords": [
-          36.65331,
-          47.35914
+          34.41026,
+          47.49629
         ],
-        "key": "Bilmak-Ukraine",
+        "key": "Kamyanka-Dniprovska-Ukraine",
         "start": "-799.1.1",
         "start_frac": -799,
         "stop": "-250.1.1",
@@ -13430,10 +13378,10 @@
       {
         "city": "Sungai Batu",
         "coords": [
-          100.3292,
-          5.4145
+          100.415,
+          5.736
         ],
-        "key": "George Town-Malaysia",
+        "key": "Bujang Valley-Malaysia",
         "start": "-787.1.1",
         "start_frac": -787,
         "stop": "331.1.1",
@@ -13484,10 +13432,10 @@
       {
         "city": "Lanling",
         "coords": [
-          116.98723,
-          35.5986
+          117.85494,
+          34.74049
         ],
-        "key": "Qufu-China_2",
+        "key": "Lanlingzhen-China",
         "start": "-780.1.1",
         "start_frac": -780,
         "stop": "-520.1.1",
@@ -13610,14 +13558,14 @@
       {
         "city": "Sanmenxia",
         "coords": [
-          115.33909,
-          36.16669
+          111.1854,
+          34.81648
         ],
-        "key": "Xingxianji-China",
+        "key": "Sanmenxia-China",
         "start": "-770.1.1",
         "start_frac": -770,
-        "stop": "-669.1.1",
-        "stop_frac": -669
+        "stop": "-655.1.1",
+        "stop_frac": -655
       }
     ]
   },
@@ -13626,12 +13574,12 @@
     "fill": "#95C0C2",
     "timeline": [
       {
-        "city": "Tangshan",
+        "city": "Lulong",
         "coords": [
-          118.18319,
-          39.64381
+          119.00261,
+          39.85442
         ],
-        "key": "Tangshan-China",
+        "key": "Lulong-China",
         "start": "-770.1.1",
         "start_frac": -770,
         "stop": "-659.1.1",
@@ -13644,12 +13592,12 @@
     "fill": "#B37B50",
     "timeline": [
       {
-        "city": "Huaiyang",
+        "city": "Hu",
         "coords": [
-          113.76674,
-          30.88979
+          113.9904,
+          33.59627
         ],
-        "key": "Huzhen_Hubei-China",
+        "key": "Luohe-China",
         "start": "-770.1.1",
         "start_frac": -770,
         "stop": "-762.1.1",
@@ -13754,10 +13702,10 @@
       {
         "city": "Jie",
         "coords": [
-          119.964,
-          36.803
+          119.99147,
+          36.29639
         ],
-        "key": "Ligou_Shandong-China",
+        "key": "Jiaoxian-China",
         "start": "-770.1.1",
         "start_frac": -770,
         "stop": "-475.1.1",
@@ -13844,14 +13792,14 @@
       {
         "city": "Wenxian",
         "coords": [
-          115.93501,
-          35.60506
+          113.07546,
+          34.93812
         ],
-        "key": "Yuncheng_Shandong-China",
+        "key": "Wen-China",
         "start": "-770.1.1",
         "start_frac": -770,
-        "stop": "-699.1.1",
-        "stop_frac": -699
+        "stop": "-650.1.1",
+        "stop_frac": -650
       }
     ]
   },
@@ -14060,10 +14008,10 @@
       {
         "city": "Wu",
         "coords": [
-          119.64992,
-          29.10471
+          120.585,
+          31.299
         ],
-        "key": "Jinhua-China",
+        "key": "Suzhou (JS-China)-China",
         "start": "-378.1.1",
         "start_frac": -378,
         "stop": "-305.1.1",
@@ -14322,12 +14270,12 @@
     "fill": "#4E825E",
     "timeline": [
       {
-        "city": "Asini",
+        "city": "Asine",
         "coords": [
-          21.95794,
-          36.79526
+          22.87403,
+          37.52659
         ],
-        "key": "Koroni-Greece",
+        "key": "Asine-Greece_2",
         "start": "-750.1.1",
         "start_frac": -750,
         "stop": "-719.1.1",
@@ -14632,12 +14580,12 @@
     "fill": "#B5ABCC",
     "timeline": [
       {
-        "city": "Kampos",
+        "city": "Oinoe",
         "coords": [
-          26.13771,
-          37.60602
+          26.14537,
+          37.631
         ],
-        "key": "Frantatoy-Greece",
+        "key": "Oinoe-Greece",
         "start": "-749.1.1",
         "start_frac": -749,
         "stop": "-549.1.1",
@@ -15264,10 +15212,10 @@
       {
         "city": "Izirtu",
         "coords": [
-          46.2089,
-          36.521
+          46.27502,
+          36.57018
         ],
-        "key": "Bûkân-Iran",
+        "key": "Tappeh Qalaichi-Iran",
         "start": "-716.1.1",
         "start_frac": -716,
         "stop": "-629.1.1",
@@ -15422,56 +15370,7 @@
   "647": {
     "acapital": false,
     "fill": "#B5ABCC",
-    "timeline": [
-      {
-        "city": "Amorgos",
-        "coords": [
-          25.51998,
-          36.99578
-        ],
-        "key": "Naxus-Greece",
-        "start": "-699.1.1",
-        "start_frac": -699,
-        "stop": "-489.1.1",
-        "stop_frac": -489
-      },
-      {
-        "city": "Amorgos",
-        "coords": [
-          25.51998,
-          36.99578
-        ],
-        "key": "Naxus-Greece",
-        "start": "-403.1.1",
-        "start_frac": -403,
-        "stop": "-376.1.1",
-        "stop_frac": -376
-      },
-      {
-        "city": "Amorgos",
-        "coords": [
-          25.51998,
-          36.99578
-        ],
-        "key": "Naxus-Greece",
-        "start": "-354.1.1",
-        "start_frac": -354,
-        "stop": "-313.1.1",
-        "stop_frac": -313
-      },
-      {
-        "city": "Amorgos",
-        "coords": [
-          25.51998,
-          36.99578
-        ],
-        "key": "Naxus-Greece",
-        "start": "-244.1.1",
-        "start_frac": -244,
-        "stop": "-199.1.1",
-        "stop_frac": -199
-      }
-    ]
+    "timeline": []
   },
   "648": {
     "acapital": false,
@@ -15716,56 +15615,7 @@
   "660": {
     "acapital": false,
     "fill": "#CF658F",
-    "timeline": [
-      {
-        "city": "Anaphe",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-699.1.1",
-        "start_frac": -699,
-        "stop": "-489.1.1",
-        "stop_frac": -489
-      },
-      {
-        "city": "Anaphe",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-403.1.1",
-        "start_frac": -403,
-        "stop": "-376.1.1",
-        "stop_frac": -376
-      },
-      {
-        "city": "Anaphe",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-354.1.1",
-        "start_frac": -354,
-        "stop": "-313.1.1",
-        "stop_frac": -313
-      },
-      {
-        "city": "Anaphe",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-244.1.1",
-        "start_frac": -244,
-        "stop": "-199.1.1",
-        "stop_frac": -199
-      }
-    ]
+    "timeline": []
   },
   "661": {
     "acapital": false,
@@ -15870,10 +15720,10 @@
       {
         "city": "Aphrodisias (Caria)",
         "coords": [
-          33.68587,
-          36.15796
+          28.72378,
+          37.70858
         ],
-        "key": "Aphrodisias (coastal settlement in Rough Cilicia-Turkey",
+        "key": "Aphrodisias-Turkey",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-548.1.1",
@@ -16769,7 +16619,7 @@
           21.67681,
           39.43605
         ],
-        "key": "Gomphoi-Greece",
+        "key": "Gómfoi-Greece",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-373.1.1",
@@ -17225,7 +17075,7 @@
           36.67838,
           37.10282
         ],
-        "key": "Zendjirli-Turkey",
+        "key": "Zincirli-Turkey (2)",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-548.1.1",
@@ -17312,10 +17162,10 @@
       {
         "city": "Karambis",
         "coords": [
-          33.35844,
-          42.00195
+          33.369,
+          42.013
         ],
-        "key": "Gündoğan-Turkey (3)",
+        "key": "Karambis (Pontus-Turkey",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-549.1.1",
@@ -17330,10 +17180,10 @@
       {
         "city": "Karbasyanda",
         "coords": [
-          28.2663,
-          36.9873
+          28.60399,
+          36.8118
         ],
-        "key": "Çamlı-Turkey (3)",
+        "key": "Karpasyanda-Turkey",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-559.1.1",
@@ -18128,10 +17978,10 @@
       {
         "city": "Cytinium",
         "coords": [
-          22.44741,
-          38.65814
+          22.48871,
+          38.71402
         ],
-        "key": "Boion-Greece",
+        "key": "Kytinion-Greece",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-250.1.1",
@@ -19236,12 +19086,12 @@
     "fill": "#687FAD",
     "timeline": [
       {
-        "city": "Oios",
+        "city": "Oion",
         "coords": [
-          22.13333,
-          37.05959
+          22.39517,
+          37.36549
         ],
-        "key": "Kalámata-Greece",
+        "key": "Oion-Greece",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-599.1.1",
@@ -19614,12 +19464,12 @@
     "fill": "#EBBCC5",
     "timeline": [
       {
-        "city": "Asterion",
+        "city": "Peirasia",
         "coords": [
-          22.06646,
-          39.36686
+          22.15211,
+          39.49852
         ],
-        "key": "Kierion-Greece",
+        "key": "Peirasia-Greece",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-373.1.1",
@@ -19787,7 +19637,7 @@
           22.00854,
           39.56799
         ],
-        "key": "Pharkadon-Greece",
+        "key": "Farkadonos-Greece",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-373.1.1",
@@ -19805,7 +19655,7 @@
           22.38583,
           39.28805
         ],
-        "key": "Pharsalos-Greece",
+        "key": "Farsala-Greece",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-373.1.1",
@@ -19852,56 +19702,7 @@
   "848": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Pholegandros",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-699.1.1",
-        "start_frac": -699,
-        "stop": "-489.1.1",
-        "stop_frac": -489
-      },
-      {
-        "city": "Pholegandros",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-403.1.1",
-        "start_frac": -403,
-        "stop": "-376.1.1",
-        "stop_frac": -376
-      },
-      {
-        "city": "Pholegandros",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-354.1.1",
-        "start_frac": -354,
-        "stop": "-313.1.1",
-        "stop_frac": -313
-      },
-      {
-        "city": "Pholegandros",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-244.1.1",
-        "start_frac": -244,
-        "stop": "-199.1.1",
-        "stop_frac": -199
-      }
-    ]
+    "timeline": []
   },
   "849": {
     "acapital": false,
@@ -20453,7 +20254,7 @@
           22.41641,
           37.16649
         ],
-        "key": "Sellasia-Greece",
+        "key": "Sellasias-Greece",
         "start": "-699.1.1",
         "start_frac": -699,
         "stop": "-599.1.1",
@@ -20632,56 +20433,7 @@
   "878": {
     "acapital": false,
     "fill": "#9CBED9",
-    "timeline": [
-      {
-        "city": "Sikinos",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-699.1.1",
-        "start_frac": -699,
-        "stop": "-489.1.1",
-        "stop_frac": -489
-      },
-      {
-        "city": "Sikinos",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-403.1.1",
-        "start_frac": -403,
-        "stop": "-376.1.1",
-        "stop_frac": -376
-      },
-      {
-        "city": "Sikinos",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-354.1.1",
-        "start_frac": -354,
-        "stop": "-313.1.1",
-        "stop_frac": -313
-      },
-      {
-        "city": "Sikinos",
-        "coords": [
-          25.28259,
-          36.72313
-        ],
-        "key": "Ios-Greece",
-        "start": "-244.1.1",
-        "start_frac": -244,
-        "stop": "-199.1.1",
-        "stop_frac": -199
-      }
-    ]
+    "timeline": []
   },
   "879": {
     "acapital": false,
@@ -22230,12 +21982,12 @@
     "fill": "#EBBCC5",
     "timeline": [
       {
-        "city": "Chalcis",
+        "city": "Chalkída",
         "coords": [
-          15.08738,
-          37.50224
+          23.61592,
+          38.48493
         ],
-        "key": "Catania-Italy",
+        "key": "Egriboz-Greece",
         "start": "-649.1.1",
         "start_frac": -649,
         "stop": "-480.1.1",
@@ -22340,10 +22092,10 @@
       {
         "city": "Piedras Negras",
         "coords": [
-          -100.48481,
-          28.7128
+          -91.26217,
+          17.169
         ],
-        "key": "Eagle Pass-Texas",
+        "key": "Piedras Negras-Guatemala",
         "start": "-649.1.1",
         "start_frac": -649,
         "stop": "321.1.1",
@@ -22772,20 +22524,7 @@
   "975": {
     "acapital": false,
     "fill": "#687FAD",
-    "timeline": [
-      {
-        "city": "Wangshu",
-        "coords": [
-          112.35,
-          34.73
-        ],
-        "key": "Luohehetan-China",
-        "start": "-618.1.1",
-        "start_frac": -618,
-        "stop": "-562.1.1",
-        "stop_frac": -562
-      }
-    ]
+    "timeline": []
   },
   "976": {
     "acapital": false,
@@ -22851,7 +22590,7 @@
           27.95297,
           40.97101
         ],
-        "key": "Perinthus-Turkey-in-Europe",
+        "key": "Marmara Ereğlisi-Turkey-in-Europe",
         "start": "-601.1.1",
         "start_frac": -601,
         "stop": "-477.1.1",
@@ -22863,7 +22602,7 @@
           27.95297,
           40.97101
         ],
-        "key": "Perinthus-Turkey-in-Europe",
+        "key": "Marmara Ereğlisi-Turkey-in-Europe",
         "start": "-403.1.1",
         "start_frac": -403,
         "stop": "-350.1.1",
@@ -24717,7 +24456,7 @@
           22.57768,
           40.37441
         ],
-        "key": "Pydna-Greece",
+        "key": "Kítros-Greece",
         "start": "-599.1.1",
         "start_frac": -599,
         "stop": "-409.1.1",
@@ -24729,7 +24468,7 @@
           22.57768,
           40.37441
         ],
-        "key": "Pydna-Greece",
+        "key": "Kítros-Greece",
         "start": "-398.1.1",
         "start_frac": -398,
         "stop": "-389.1.1",
@@ -25106,20 +24845,7 @@
   "1074": {
     "acapital": false,
     "fill": "#95C0C2",
-    "timeline": [
-      {
-        "city": "Lipara",
-        "coords": [
-          15.24151,
-          38.2208
-        ],
-        "key": "Milazzo-Italy",
-        "start": "-579.1.1",
-        "start_frac": -579,
-        "stop": "-263.1.1",
-        "stop_frac": -263
-      }
-    ]
+    "timeline": []
   },
   "1075": {
     "acapital": false,
@@ -25142,20 +24868,7 @@
   "1076": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Lipara",
-        "coords": [
-          15.24151,
-          38.2208
-        ],
-        "key": "Milazzo-Italy",
-        "start": "-579.1.1",
-        "start_frac": -579,
-        "stop": "-303.1.1",
-        "stop_frac": -303
-      }
-    ]
+    "timeline": []
   },
   "1077": {
     "acapital": false,
@@ -28558,10 +28271,10 @@
       {
         "city": "Pingyang",
         "coords": [
-          110.63715,
-          34.68533
+          111.5157,
+          36.07801
         ],
-        "key": "Guwei-China",
+        "key": "Linfen-China",
         "start": "-452.1.1",
         "start_frac": -452,
         "stop": "-403.1.1",
@@ -28708,10 +28421,10 @@
       {
         "city": "Bizone",
         "coords": [
-          28.34767,
-          43.51518
+          28.33743,
+          43.43336
         ],
-        "key": "Kavarna-Bulgaria",
+        "key": "Bizone-Bulgaria",
         "start": "-450.1.1",
         "start_frac": -450,
         "stop": "1.1.1",
@@ -28922,12 +28635,12 @@
     "fill": "#95C0C2",
     "timeline": [
       {
-        "city": "Pale",
+        "city": "Paleis",
         "coords": [
-          20.42375,
-          38.20334
+          20.43748,
+          38.22255
         ],
-        "key": "Lixoúri-Greece",
+        "key": "Paleis-Greece",
         "start": "-450.1.1",
         "start_frac": -450,
         "stop": "-399.1.1",
@@ -29162,12 +28875,12 @@
     "fill": "#CF658F",
     "timeline": [
       {
-        "city": "Heraclea Lucania",
+        "city": "Heraclea",
         "coords": [
-          16.53889,
-          40.14821
+          16.6704,
+          40.21973
         ],
-        "key": "Nova Siri-Italy",
+        "key": "Heraclea-Italy",
         "start": "-433.1.1",
         "start_frac": -433,
         "stop": "-279.1.1",
@@ -29749,7 +29462,7 @@
           20.75239,
           39.73301
         ],
-        "key": "Passaron-Greece",
+        "key": "Rodotópi-Greece",
         "start": "-400.1.1",
         "start_frac": -400,
         "stop": "-369.1.1",
@@ -30397,7 +30110,7 @@
           19.66357,
           41.76427
         ],
-        "key": "Lissius-Albania",
+        "key": "Lezhë-Albania_2",
         "start": "-380.1.1",
         "start_frac": -380,
         "stop": "-212.1.1",
@@ -30409,7 +30122,7 @@
           19.66357,
           41.76427
         ],
-        "key": "Lissius-Albania",
+        "key": "Lezhë-Albania_2",
         "start": "-208.1.1",
         "start_frac": -208,
         "stop": "-167.1.1",
@@ -30619,7 +30332,7 @@
           20.75239,
           39.73301
         ],
-        "key": "Passaron-Greece",
+        "key": "Rodotópi-Greece",
         "start": "-369.1.1",
         "start_frac": -369,
         "stop": "-302.11.1",
@@ -31578,12 +31291,12 @@
     "fill": "#687FAD",
     "timeline": [
       {
-        "city": "Megalopolis",
+        "city": "Megalópoli",
         "coords": [
-          37.01611,
-          39.74833
+          22.13151,
+          37.40203
         ],
-        "key": "Sivas-Turkey",
+        "key": "Megalópoli-Greece",
         "start": "-318.9.1",
         "start_frac": -317.3342465753425,
         "stop": "-316.11.1",
@@ -31738,20 +31451,7 @@
   "1380": {
     "acapital": false,
     "fill": "#944481",
-    "timeline": [
-      {
-        "city": "Krasnodar",
-        "coords": [
-          38.9753,
-          45.0355
-        ],
-        "key": "Krasnodar-Russia",
-        "start": "-309.1.1",
-        "start_frac": -309,
-        "stop": "194.1.1",
-        "stop_frac": 194
-      }
-    ]
+    "timeline": []
   },
   "1381": {
     "acapital": false,
@@ -31836,12 +31536,12 @@
     "fill": "#E0A348",
     "timeline": [
       {
-        "city": "Heraclea by Latmus",
+        "city": "Kapıkırı",
         "coords": [
-          27.40614,
-          37.7482
+          27.52652,
+          37.50327
         ],
-        "key": "Söke-Turkey",
+        "key": "Kapıkırı-Turkey",
         "start": "-301.9.1",
         "start_frac": -300.3342465753425,
         "stop": "-301.11.1",
@@ -33838,10 +33538,10 @@
       {
         "city": "Bityan",
         "coords": [
-          68.3,
-          42.85
+          68.3449,
+          42.9135
         ],
-        "key": "Kuyruktobe-Kazakhstan",
+        "key": "Otirar-Kazakhstan",
         "start": "-127.1.1",
         "start_frac": -127,
         "stop": "-100.1.1",
@@ -34138,10 +33838,10 @@
       {
         "city": "Bityan",
         "coords": [
-          68.3,
-          42.85
+          68.3449,
+          42.9135
         ],
-        "key": "Kuyruktobe-Kazakhstan",
+        "key": "Otirar-Kazakhstan",
         "start": "-100.1.1",
         "start_frac": -100,
         "stop": "501.1.1",
@@ -35738,12 +35438,12 @@
     "fill": "#405F85",
     "timeline": [
       {
-        "city": "Nakoku",
+        "city": "Naka-Hie Site",
         "coords": [
-          130.4954,
-          33.6027
+          130.431,
+          33.575
         ],
-        "key": "Otsuekiyamakido-Japan",
+        "key": "Naka-Hie Site (Fukuoka)-Japan",
         "start": "58.1.1",
         "start_frac": 58,
         "stop": "301.1.1",
@@ -36376,10 +36076,10 @@
       {
         "city": "Udyavara",
         "coords": [
-          74.74639,
-          13.46556
+          74.73869,
+          13.30247
         ],
-        "key": "Barkur-India",
+        "key": "Udiyavara-India",
         "start": "201.1.1",
         "start_frac": 201,
         "stop": "451.1.1",
@@ -36428,12 +36128,12 @@
     "fill": "#E0C25E",
     "timeline": [
       {
-        "city": "Padmavati Pawaya",
+        "city": "Pawaya",
         "coords": [
-          78.00393,
-          25.90634
+          78.24917,
+          25.77083
         ],
-        "key": "Nainagarh-India",
+        "key": "Pawaya-India",
         "start": "201.1.1",
         "start_frac": 201,
         "stop": "341.1.1",
@@ -36584,10 +36284,10 @@
       {
         "city": "Istakhr",
         "coords": [
-          52.80258,
-          29.87407
+          52.909,
+          29.981
         ],
-        "key": "Marv Dasht-Iran",
+        "key": "Istakhr-Iran",
         "start": "224.4.28",
         "start_frac": 224.3224043715847,
         "stop": "226.1.1",
@@ -36730,8 +36430,8 @@
           35.0254
         ],
         "key": "Kyôto-Japan",
-        "start": "251.1.1",
-        "start_frac": 251,
+        "start": "794.11.18",
+        "start_frac": 794.8797814207651,
         "stop": "1868.10.23",
         "stop_frac": 1868.808743169399
       },
@@ -36832,12 +36532,12 @@
     "fill": "#AEC76D",
     "timeline": [
       {
-        "city": "Nandivardhana",
+        "city": "Nagardhan",
         "coords": [
-          79.088,
-          21.146
+          79.327,
+          21.394
         ],
-        "key": "Nagpur-India",
+        "key": "Ramtek-India",
         "start": "251.1.1",
         "start_frac": 251,
         "stop": "544.1.1",
@@ -37045,7 +36745,7 @@
           31.9,
           46.69
         ],
-        "key": "Olbia-Ukraine",
+        "key": "Parutino-Ukraine",
         "start": "272.1.1",
         "start_frac": 272,
         "stop": "377.1.1",
@@ -37220,10 +36920,10 @@
           50.9413
         ],
         "key": "Köln-Germany",
-        "start": "301.1.1",
-        "start_frac": 301,
-        "stop": "511.1.1",
-        "stop_frac": 511
+        "start": "455.1.1",
+        "start_frac": 455,
+        "stop": "509.1.1",
+        "stop_frac": 509
       }
     ]
   },
@@ -37416,20 +37116,7 @@
   "1654": {
     "acapital": false,
     "fill": "#E0A348",
-    "timeline": [
-      {
-        "city": "Dodong",
-        "coords": [
-          128.6764,
-          35.925
-        ],
-        "key": "Yongamsanseong-South Korea",
-        "start": "301.1.1",
-        "start_frac": 301,
-        "stop": "513.1.1",
-        "stop_frac": 513
-      }
-    ]
+    "timeline": []
   },
   "1655": {
     "acapital": false,
@@ -38220,30 +37907,17 @@
           21.17
         ],
         "key": "Surat-India",
-        "start": "371.1.1",
-        "start_frac": 371,
-        "stop": "457.1.1",
-        "stop_frac": 457
+        "start": "388.1.1",
+        "start_frac": 388,
+        "stop": "495.1.1",
+        "stop_frac": 495
       }
     ]
   },
   "1695": {
     "acapital": false,
     "fill": "#AEC76D",
-    "timeline": [
-      {
-        "city": "Svishtov",
-        "coords": [
-          25.36066,
-          43.51714
-        ],
-        "key": "Svistov-Bulgaria",
-        "start": "382.10.3",
-        "start_frac": 382.75342465753425,
-        "stop": "403.1.1",
-        "stop_frac": 403
-      }
-    ]
+    "timeline": []
   },
   "1696": {
     "acapital": false,
@@ -38586,12 +38260,12 @@
     "fill": "#95C0C2",
     "timeline": [
       {
-        "city": "Tara (Midhe)",
+        "city": "Tara",
         "coords": [
-          -6.79167,
-          53.555
+          -6.57788,
+          53.56909
         ],
-        "key": "Trim-Ireland_2",
+        "key": "Tara-Ireland",
         "start": "401.1.1",
         "start_frac": 401,
         "stop": "1174.1.1",
@@ -38680,12 +38354,12 @@
     "fill": "#E0A348",
     "timeline": [
       {
-        "city": "Devapura",
+        "city": "Elamanchili",
         "coords": [
-          83.33882,
-          18.30502
+          82.85749,
+          17.54907
         ],
-        "key": "Madhupada Agraharam-India",
+        "key": "Elamanchili-India",
         "start": "401.1.1",
         "start_frac": 401,
         "stop": "501.1.1",
@@ -39040,12 +38714,12 @@
         "stop_frac": 443
       },
       {
-        "city": "Geneva",
+        "city": "Genève",
         "coords": [
-          7.5889959,
-          50.3569429
+          6.14341,
+          46.20444
         ],
-        "key": "Koblenz-Germany",
+        "key": "Genève-Switzerland",
         "start": "443.1.1",
         "start_frac": 443,
         "stop": "455.1.1",
@@ -39358,12 +39032,12 @@
     "fill": "#B5ABCC",
     "timeline": [
       {
-        "city": "Mathrafal",
+        "city": "Meifod",
         "coords": [
-          -3.4924,
-          52.5865
+          -3.25317,
+          52.71107
         ],
-        "key": "Carneddau site 1-United Kingdom",
+        "key": "Meifod-United Kingdom",
         "start": "448.1.1",
         "start_frac": 448,
         "stop": "856.1.1",
@@ -39400,10 +39074,10 @@
           33.3324
         ],
         "key": "Lueeyang-China",
-        "start": "449.1.1",
-        "start_frac": 449,
-        "stop": "581.1.1",
-        "stop_frac": 581
+        "start": "478.1.1",
+        "start_frac": 478,
+        "stop": "553.1.1",
+        "stop_frac": 553
       }
     ]
   },
@@ -39666,20 +39340,7 @@
   "1763": {
     "acapital": false,
     "fill": "#405F85",
-    "timeline": [
-      {
-        "city": "Szeged",
-        "coords": [
-          20.13059,
-          46.23025
-        ],
-        "key": "Szeged-Hungary",
-        "start": "455.1.1",
-        "start_frac": 455,
-        "stop": "468.1.1",
-        "stop_frac": 468
-      }
-    ]
+    "timeline": []
   },
   "1764": {
     "acapital": false,
@@ -41980,12 +41641,12 @@
     "fill": "#9CBED9",
     "timeline": [
       {
-        "city": "Ouarsenis",
+        "city": "Tiaret",
         "coords": [
-          1.80324,
-          35.82418
+          1.31699,
+          35.37103
         ],
-        "key": "Beni Chaib-Algeria",
+        "key": "Tihert-Algeria",
         "start": "579.1.1",
         "start_frac": 579,
         "stop": "709.1.1",
@@ -42618,10 +42279,10 @@
       {
         "city": "Belkhandi",
         "coords": [
-          81.92757,
-          21.40097
+          83.38348,
+          20.31899
         ],
-        "key": "Kharora-India",
+        "key": "Sirjapali-India",
         "start": "601.1.1",
         "start_frac": 601,
         "stop": "651.1.1",
@@ -42654,10 +42315,10 @@
       {
         "city": "Xcaret",
         "coords": [
-          -87.73472,
-          20.49549
+          -87.07587,
+          20.62907
         ],
-        "key": "Coba-Mexico",
+        "key": "Xcaret-Mexico",
         "start": "601.1.1",
         "start_frac": 601,
         "stop": "1551.1.1",
@@ -43366,12 +43027,12 @@
     "fill": "#283C70",
     "timeline": [
       {
-        "city": "Laur",
+        "city": "Tahirpur",
         "coords": [
-          91.21012,
-          24.35385
+          91.175,
+          25.0917
         ],
-        "key": "Leora-Bangladesh",
+        "key": "Tahirpur-Bangladesh",
         "start": "631.1.1",
         "start_frac": 631,
         "stop": "1566.1.1",
@@ -44978,32 +44639,7 @@
   "2000": {
     "acapital": false,
     "fill": "#B37B50",
-    "timeline": [
-      {
-        "city": "Dromahair",
-        "coords": [
-          -8.3112,
-          54.2595
-        ],
-        "key": "Sramore Cave, Leitrim-Ireland",
-        "start": "701.1.1",
-        "start_frac": 701,
-        "stop": "1173.1.1",
-        "stop_frac": 1173
-      },
-      {
-        "city": "Dromahair",
-        "coords": [
-          -8.3112,
-          54.2595
-        ],
-        "key": "Sramore Cave, Leitrim-Ireland",
-        "start": "1251.1.1",
-        "start_frac": 1251,
-        "stop": "1257.1.1",
-        "stop_frac": 1257
-      }
-    ]
+    "timeline": []
   },
   "2001": {
     "acapital": false,
@@ -45158,20 +44794,7 @@
   "2006": {
     "acapital": false,
     "fill": "#687FAD",
-    "timeline": [
-      {
-        "city": "Jarin",
-        "coords": [
-          37.327555,
-          19.091221
-        ],
-        "key": "Suakin-Sudan",
-        "start": "701.1.1",
-        "start_frac": 701,
-        "stop": "1001.1.1",
-        "stop_frac": 1001
-      }
-    ]
+    "timeline": []
   },
   "2007": {
     "acapital": false,
@@ -45456,10 +45079,10 @@
       {
         "city": "Ghumli",
         "coords": [
-          70.0357,
-          21.90219
+          69.78081,
+          21.93053
         ],
-        "key": "Jamjodhpur-India",
+        "key": "Bhanvad-India",
         "start": "736.1.1",
         "start_frac": 736,
         "stop": "920.1.1",
@@ -46824,12 +46447,12 @@
     "fill": "#B37B50",
     "timeline": [
       {
-        "city": "Spangereid",
+        "city": "Njerve",
         "coords": [
-          7.47285,
-          58.22066
+          7.15,
+          58.05
         ],
-        "key": "Lindesnes-Norway",
+        "key": "Njerve-Norway",
         "start": "821.1.1",
         "start_frac": 821,
         "stop": "901.1.1",
@@ -46840,20 +46463,7 @@
   "2084": {
     "acapital": false,
     "fill": "#E0A348",
-    "timeline": [
-      {
-        "city": "Alvheim",
-        "coords": [
-          11.69166,
-          58.61419
-        ],
-        "key": "Munkedal-Sweden",
-        "start": "821.1.1",
-        "start_frac": 821,
-        "stop": "873.1.1",
-        "stop_frac": 873
-      }
-    ]
+    "timeline": []
   },
   "2085": {
     "acapital": false,
@@ -47925,7 +47535,7 @@
           75.01294,
           33.9232
         ],
-        "key": "Avantipur-India",
+        "key": "Awantipur-India",
         "start": "856.1.1",
         "start_frac": 856,
         "stop": "1004.1.1",
@@ -49020,10 +48630,10 @@
       {
         "city": "Aleppo",
         "coords": [
-          36.69692,
-          36.21496
+          37.1628,
+          36.1992
         ],
-        "key": "Babisqa-Syria",
+        "key": "Halab-Syria",
         "start": "945.1.1",
         "start_frac": 945,
         "stop": "1004.1.1",
@@ -49311,7 +48921,7 @@
           -96.779,
           16.993
         ],
-        "key": "Cuilapan-Mexico",
+        "key": "Cuilápam de Guerrero-Mexico",
         "start": "901.1.1",
         "start_frac": 901,
         "stop": "1522.1.1",
@@ -49362,10 +48972,10 @@
       {
         "city": "Mu'a",
         "coords": [
-          -175.17453,
-          -21.19384
+          -175.11819,
+          -21.17891
         ],
-        "key": "Vaini-Tonga",
+        "key": "Mu'a-Tonga",
         "start": "901.1.1",
         "start_frac": 901,
         "stop": "1845.1.1",
@@ -49474,12 +49084,12 @@
     "fill": "#687FAD",
     "timeline": [
       {
-        "city": "Manila",
+        "city": "Tondo",
         "coords": [
-          120.9747,
-          14.5896
+          120.968,
+          14.618
         ],
-        "key": "Manila-Philippines",
+        "key": "Tondo-Philippines",
         "start": "901.1.1",
         "start_frac": 901,
         "stop": "1571.5.19",
@@ -50632,10 +50242,10 @@
       {
         "city": "Þingvellir",
         "coords": [
-          -21.25321,
-          64.16808
+          -21.13,
+          64.256
         ],
-        "key": "Grímsnes- og Grafningshreppur-Iceland",
+        "key": "Þingvellir-Iceland",
         "start": "931.1.1",
         "start_frac": 931,
         "stop": "1265.1.1",
@@ -52734,10 +52344,10 @@
       {
         "city": "Aleppo",
         "coords": [
-          36.69692,
-          36.21496
+          37.1628,
+          36.1992
         ],
-        "key": "Babisqa-Syria",
+        "key": "Halab-Syria",
         "start": "968.1.1",
         "start_frac": 968,
         "stop": "1018.1.1",
@@ -54298,12 +53908,12 @@
     "fill": "#B5ABCC",
     "timeline": [
       {
-        "city": "Laufen an der Salzach",
+        "city": "Lauffen am Neckar",
         "coords": [
-          9.19979,
-          48.77708
+          9.15175,
+          49.07616
         ],
-        "key": "Stuttgart-Germany",
+        "key": "Lauffen am Neckar-Germany",
         "start": "1001.1.1",
         "start_frac": 1001,
         "stop": "1226.1.1",
@@ -54508,10 +54118,10 @@
       {
         "city": "Laiuse",
         "coords": [
-          26.478,
-          58.77532
+          26.49447,
+          58.78687
         ],
-        "key": "Jõgeva-Estonia",
+        "key": "Laiuse-Estonia",
         "start": "1001.1.1",
         "start_frac": 1001,
         "stop": "1208.1.1",
@@ -54696,20 +54306,7 @@
   "2447": {
     "acapital": false,
     "fill": "#D1453B",
-    "timeline": [
-      {
-        "city": "Soontagana",
-        "coords": [
-          24.00806,
-          58.68778
-        ],
-        "key": "Rootsi-Estonia",
-        "start": "1001.1.1",
-        "start_frac": 1001,
-        "stop": "1208.1.1",
-        "stop_frac": 1208
-      }
-    ]
+    "timeline": []
   },
   "2448": {
     "acapital": false,
@@ -54790,10 +54387,10 @@
       {
         "city": "Turaida",
         "coords": [
-          24.84461,
-          57.16255
+          24.87643,
+          57.21058
         ],
-        "key": "Sigulda-Latvia",
+        "key": "Treyden-Latvia",
         "start": "1001.1.1",
         "start_frac": 1001,
         "stop": "1207.1.1",
@@ -55136,12 +54733,12 @@
     "fill": "#B5ABCC",
     "timeline": [
       {
-        "city": "Kyrburg",
+        "city": "Kirn",
         "coords": [
-          7.94609,
-          50.69588
+          7.46291,
+          49.77609
         ],
-        "key": "Langenbach bei Kirburg-Germany",
+        "key": "Kirn-Germany",
         "start": "1001.1.1",
         "start_frac": 1001,
         "stop": "1149.1.1",
@@ -56480,10 +56077,10 @@
       {
         "city": "Aleppo",
         "coords": [
-          36.69692,
-          36.21496
+          37.1628,
+          36.1992
         ],
-        "key": "Babisqa-Syria",
+        "key": "Halab-Syria",
         "start": "1025.1.1",
         "start_frac": 1025,
         "stop": "1081.1.1",
@@ -58088,10 +57685,10 @@
       {
         "city": "Brene",
         "coords": [
-          12.30554,
-          51.64445
+          12.21228,
+          51.55794
         ],
-        "key": "Bitterfeld-Germany",
+        "key": "Brehna-Germany",
         "start": "1054.1.1",
         "start_frac": 1054,
         "stop": "1128.1.1",
@@ -58475,7 +58072,7 @@
           -5.3213,
           35.8894
         ],
-        "key": "Ceuta-Morocco",
+        "key": "Ceuta-Spain",
         "start": "1062.1.1",
         "start_frac": 1062,
         "stop": "1085.1.1",
@@ -58487,7 +58084,7 @@
           -5.3213,
           35.8894
         ],
-        "key": "Ceuta-Morocco",
+        "key": "Ceuta-Spain",
         "start": "1234.1.1",
         "start_frac": 1234,
         "stop": "1237.1.1",
@@ -59098,24 +58695,24 @@
         "stop_frac": 1133
       },
       {
-        "city": "Burg an der Wupper",
+        "city": "Solingen",
         "coords": [
-          7,
-          51.15
+          7.05811,
+          51.16922
         ],
-        "key": "Ohligs-Germany",
+        "key": "Solingen-Germany",
         "start": "1133.1.1",
         "start_frac": 1133,
         "stop": "1219.1.1",
         "stop_frac": 1219
       },
       {
-        "city": "Burg an der Wupper",
+        "city": "Solingen",
         "coords": [
-          7,
-          51.15
+          7.05811,
+          51.16922
         ],
-        "key": "Ohligs-Germany",
+        "key": "Solingen-Germany",
         "start": "1248.1.1",
         "start_frac": 1248,
         "stop": "1280.1.1",
@@ -59140,24 +58737,24 @@
     "fill": "#AD2845",
     "timeline": [
       {
-        "city": "Castevoli",
+        "city": "Mulazzo",
         "coords": [
-          9.94966,
-          44.29467
+          9.88963,
+          44.31593
         ],
-        "key": "Villafranca in Lunigiana-Italy",
+        "key": "Mulazzo-Italy",
         "start": "1078.1.1",
         "start_frac": 1078,
         "stop": "1417.1.1",
         "stop_frac": 1417
       },
       {
-        "city": "Castevoli",
+        "city": "Mulazzo",
         "coords": [
-          9.94966,
-          44.29467
+          9.88963,
+          44.31593
         ],
-        "key": "Villafranca in Lunigiana-Italy",
+        "key": "Mulazzo-Italy",
         "start": "1562.1.1",
         "start_frac": 1562,
         "stop": "1797.1.1",
@@ -59724,10 +59321,10 @@
       {
         "city": "Gräfentonna",
         "coords": [
-          10.66827,
-          51.10788
+          10.72961,
+          51.09159
         ],
-        "key": "Bad Langensalza-Germany",
+        "key": "Gräfentonna-Germany",
         "start": "1090.1.1",
         "start_frac": 1090,
         "stop": "1343.1.1",
@@ -61060,20 +60657,7 @@
   "2727": {
     "acapital": false,
     "fill": "#AD2845",
-    "timeline": [
-      {
-        "city": "Darmstadt",
-        "coords": [
-          12.25392,
-          48.46462
-        ],
-        "key": "Geisenhausen-Germany",
-        "start": "1101.1.1",
-        "start_frac": 1101,
-        "stop": "1224.1.1",
-        "stop_frac": 1224
-      }
-    ]
+    "timeline": []
   },
   "2728": {
     "acapital": false,
@@ -61310,8 +60894,8 @@
         "key": "Sivas-Turkey",
         "start": "1158.1.1",
         "start_frac": 1158,
-        "stop": "1180.1.1",
-        "stop_frac": 1180
+        "stop": "1174.1.1",
+        "stop_frac": 1174
       }
     ]
   },
@@ -61516,12 +61100,12 @@
     "fill": "#944481",
     "timeline": [
       {
-        "city": "Ligne",
+        "city": "Ath",
         "coords": [
-          5.2986,
-          48.6569
+          3.76549,
+          50.62904
         ],
-        "key": "Ligny-en-Barrois-France",
+        "key": "Ath-Belgium",
         "start": "1101.1.1",
         "start_frac": 1101,
         "stop": "1394.4.6",
@@ -63872,10 +63456,10 @@
           48.77708
         ],
         "key": "Stuttgart-Germany",
-        "start": "1136.1.1",
-        "start_frac": 1136,
+        "start": "1321.1.1",
+        "start_frac": 1321,
         "stop": "1495.7.21",
-        "stop_frac": 1495.5506849315068
+        "stop_frac": 1495.5546448087432
       }
     ]
   },
@@ -64020,18 +63604,6 @@
         "start_frac": 1236,
         "stop": "1323.1.1",
         "stop_frac": 1323
-      },
-      {
-        "city": "Kota Siputeh",
-        "coords": [
-          100.2,
-          6.43333
-        ],
-        "key": "Kangar-Malaysia",
-        "start": "1323.1.1",
-        "start_frac": 1323,
-        "stop": "1626.1.1",
-        "stop_frac": 1626
       },
       {
         "city": "Kota Naga",
@@ -64610,18 +64182,6 @@
     "fill": "#B37B50",
     "timeline": [
       {
-        "city": "Gahora",
-        "coords": [
-          80.91645,
-          25.21473
-        ],
-        "key": "Chitrakoot Dham-India",
-        "start": "1141.1.1",
-        "start_frac": 1141,
-        "stop": "1562.1.1",
-        "stop_frac": 1562
-      },
-      {
         "city": "Bandhavgarh",
         "coords": [
           81.03898,
@@ -65162,12 +64722,12 @@
     "fill": "#283C70",
     "timeline": [
       {
-        "city": "Santiago de Rubiás",
+        "city": "Calvos de Randín",
         "coords": [
-          -8.3,
-          41.45
+          -7.87104,
+          41.92912
         ],
-        "key": "Guimaraes-Portugal",
+        "key": "Calvos de Randín-Spain",
         "start": "1148.1.1",
         "start_frac": 1148,
         "stop": "1864.9.29",
@@ -65420,12 +64980,12 @@
     "fill": "#4E825E",
     "timeline": [
       {
-        "city": "Bhojpur",
+        "city": "Bhojpur Kadim",
         "coords": [
-          84.4,
-          25.34
+          84.12653,
+          25.58409
         ],
-        "key": "Piro-India",
+        "key": "Bhojpur Kadim-India",
         "start": "1151.1.1",
         "start_frac": 1151,
         "stop": "1572.1.1",
@@ -66890,12 +66450,12 @@
     "fill": "#AD2845",
     "timeline": [
       {
-        "city": "Schaunberg",
+        "city": "Hartkirchen",
         "coords": [
-          13.32861,
-          48.84184
+          13.98286,
+          48.37788
         ],
-        "key": "Schönberg (mod_germany)-Germany",
+        "key": "Hartkirchen-Austria",
         "start": "1161.1.1",
         "start_frac": 1161,
         "stop": "1391.1.1",
@@ -67604,12 +67164,12 @@
     "fill": "#E0C25E",
     "timeline": [
       {
-        "city": "Sylhet",
+        "city": "Brahmachal",
         "coords": [
-          91.869,
-          24.895
+          92.05,
+          24.5
         ],
-        "key": "Sylhet-Bangladesh",
+        "key": "Kulaura-Bangladesh",
         "start": "1171.1.1",
         "start_frac": 1171,
         "stop": "1253.1.1",
@@ -67642,10 +67202,10 @@
       {
         "city": "Rheda",
         "coords": [
-          6.7973,
-          52.06286
+          8.29167,
+          51.85209
         ],
-        "key": "Vreden-Germany",
+        "key": "Rheda-Germany",
         "start": "1171.1.1",
         "start_frac": 1171,
         "stop": "1809.1.1",
@@ -68672,10 +68232,10 @@
       {
         "city": "Dharmasraya",
         "coords": [
-          103.65959,
-          1.47999
+          101.367,
+          -1.05
         ],
-        "key": "Bukit Indah-Malaysia",
+        "key": "Dharmasraya-Indonesia",
         "start": "1184.1.1",
         "start_frac": 1184,
         "stop": "1201.1.1",
@@ -68870,10 +68430,10 @@
       {
         "city": "Ratnapur",
         "coords": [
-          94.63784,
-          26.98427
+          94.16667,
+          26.95
         ],
-        "key": "Sibsagar-India",
+        "key": "Majuli-India",
         "start": "1228.1.1",
         "start_frac": 1228,
         "stop": "1248.1.1",
@@ -70158,8 +69718,8 @@
         "key": "Dipayal-Nepal",
         "start": "1201.1.1",
         "start_frac": 1201,
-        "stop": "1787.1.1",
-        "stop_frac": 1787
+        "stop": "1790.1.1",
+        "stop_frac": 1790
       }
     ]
   },
@@ -70430,12 +69990,12 @@
     "fill": "#D1453B",
     "timeline": [
       {
-        "city": "Blankenberg",
+        "city": "Blâmont",
         "coords": [
-          6.1734,
-          48.6881
+          6.845,
+          48.5883
         ],
-        "key": "Nancy-France",
+        "key": "Blâmont-France",
         "start": "1201.1.1",
         "start_frac": 1201,
         "stop": "1500.1.1",
@@ -70794,20 +70354,7 @@
   "3188": {
     "acapital": false,
     "fill": "#AD2845",
-    "timeline": [
-      {
-        "city": "Arababni",
-        "coords": [
-          39.626465,
-          7.85595
-        ],
-        "key": "Robe 2-Ethiopia",
-        "start": "1201.1.1",
-        "start_frac": 1201,
-        "stop": "1345.1.1",
-        "stop_frac": 1345
-      }
-    ]
+    "timeline": []
   },
   "3189": {
     "acapital": false,
@@ -72934,12 +72481,12 @@
     "fill": "#90A16A",
     "timeline": [
       {
-        "city": "Bilstein",
+        "city": "Lennestadt",
         "coords": [
-          6.48393,
-          50.74025
+          8.09561,
+          51.12865
         ],
-        "key": "Kreuzau-Germany",
+        "key": "Lennestadt-Germany",
         "start": "1221.1.1",
         "start_frac": 1221,
         "stop": "1366.1.1",
@@ -73072,12 +72619,12 @@
     "fill": "#9CBED9",
     "timeline": [
       {
-        "city": "Splügen",
+        "city": "Rheinwald",
         "coords": [
-          9.41202,
-          45.90055
+          9.25743,
+          46.53201
         ],
-        "key": "Lecco-Italy",
+        "key": "Rheinwald-Switzerland",
         "start": "1221.1.1",
         "start_frac": 1221,
         "stop": "1316.1.1",
@@ -73662,12 +73209,12 @@
       {
         "city": "Charaideo",
         "coords": [
-          94.63784,
-          26.98427
+          94.87505,
+          26.94336
         ],
-        "key": "Sibsagar-India",
-        "start": "1228.12.2",
-        "start_frac": 1228.9180327868853,
+        "key": "Maidam-India",
+        "start": "1253.1.1",
+        "start_frac": 1253,
         "stop": "1397.1.1",
         "stop_frac": 1397
       },
@@ -73686,14 +73233,14 @@
       {
         "city": "Garhgaon",
         "coords": [
-          94.63784,
-          26.98427
+          94.73611,
+          26.91649
         ],
-        "key": "Sibsagar-India",
+        "key": "Nazira-India",
         "start": "1539.1.1",
         "start_frac": 1539,
-        "stop": "1695.1.1",
-        "stop_frac": 1695
+        "stop": "1707.1.1",
+        "stop_frac": 1707
       },
       {
         "city": "Rangpur",
@@ -73702,8 +73249,8 @@
           26.98427
         ],
         "key": "Sibsagar-India",
-        "start": "1695.1.1",
-        "start_frac": 1695,
+        "start": "1707.1.1",
+        "start_frac": 1707,
         "stop": "1794.1.1",
         "stop_frac": 1794
       },
@@ -74160,20 +73707,7 @@
   "3340": {
     "acapital": false,
     "fill": "#AEC76D",
-    "timeline": [
-      {
-        "city": "Lubutsk",
-        "coords": [
-          37.06697,
-          54.50484
-        ],
-        "key": "Aleksin-Russia",
-        "start": "1236.1.1",
-        "start_frac": 1236,
-        "stop": "1446.1.1",
-        "stop_frac": 1446
-      }
-    ]
+    "timeline": []
   },
   "3341": {
     "acapital": false,
@@ -75936,20 +75470,7 @@
   "3428": {
     "acapital": false,
     "fill": "#283C70",
-    "timeline": [
-      {
-        "city": "Dromahair",
-        "coords": [
-          -8.3112,
-          54.2595
-        ],
-        "key": "Sramore Cave, Leitrim-Ireland",
-        "start": "1257.1.1",
-        "start_frac": 1257,
-        "stop": "1606.1.1",
-        "stop_frac": 1606
-      }
-    ]
+    "timeline": []
   },
   "3429": {
     "acapital": false,
@@ -76295,7 +75816,7 @@
           81.324,
           43.917
         ],
-        "key": "Almalik-China",
+        "key": "Yining-China",
         "start": "1261.1.1",
         "start_frac": 1261,
         "stop": "1348.1.1",
@@ -77102,10 +76623,10 @@
       {
         "city": "Garðar",
         "coords": [
-          -45.4667,
-          60.9333
+          -45.419,
+          60.988
         ],
-        "key": "Einarsfjordur-Greenland",
+        "key": "Garðar (Igaliku)-Greenland",
         "start": "1262.1.1",
         "start_frac": 1262,
         "stop": "1541.1.1",
@@ -78719,19 +78240,7 @@
         ],
         "key": "Köln-Germany",
         "start": "1288.6.5",
-        "start_frac": 1288.4262295081967,
-        "stop": "1703.7.1",
-        "stop_frac": 1703.495890410959
-      },
-      {
-        "city": "Köln",
-        "coords": [
-          6.9583,
-          50.9413
-        ],
-        "key": "Köln-Germany",
-        "start": "1714.9.7",
-        "start_frac": 1714.682191780822,
+        "start_frac": 1288.4275956284155,
         "stop": "1795.1.1",
         "stop_frac": 1795
       }
@@ -80060,12 +79569,12 @@
     "fill": "#90A16A",
     "timeline": [
       {
-        "city": "Ustiva",
+        "city": "Ustye",
         "coords": [
-          35.28453,
-          54.32148
+          34.95927,
+          53.8869
         ],
-        "key": "Meshchovsk-Russia",
+        "key": "Usty-Russia",
         "start": "1301.1.1",
         "start_frac": 1301,
         "stop": "1381.1.1",
@@ -80726,10 +80235,10 @@
       {
         "city": "Pinya",
         "coords": [
-          96.67109,
-          20.1129
+          96.08,
+          21.97
         ],
-        "key": "Pinka-Myanmar",
+        "key": "Pinya-Myanmar",
         "start": "1313.2.7",
         "start_frac": 1313.1013698630136,
         "stop": "1326.1.1",
@@ -80738,10 +80247,10 @@
       {
         "city": "Pinya",
         "coords": [
-          96.67109,
-          20.1129
+          96.08,
+          21.97
         ],
-        "key": "Pinka-Myanmar",
+        "key": "Pinya-Myanmar",
         "start": "1345.1.1",
         "start_frac": 1345,
         "stop": "1364.2.26",
@@ -81254,10 +80763,10 @@
       {
         "city": "Pinya",
         "coords": [
-          96.67109,
-          20.1129
+          96.08,
+          21.97
         ],
-        "key": "Pinka-Myanmar",
+        "key": "Pinya-Myanmar",
         "start": "1326.1.1",
         "start_frac": 1326,
         "stop": "1345.1.1",
@@ -82375,7 +81884,7 @@
           81.324,
           43.917
         ],
-        "key": "Almalik-China",
+        "key": "Yining-China",
         "start": "1348.1.1",
         "start_frac": 1348,
         "stop": "1487.1.1",
@@ -82387,7 +81896,7 @@
           81.324,
           43.917
         ],
-        "key": "Almalik-China",
+        "key": "Yining-China",
         "start": "1504.1.1",
         "start_frac": 1504,
         "stop": "1515.1.1",
@@ -82610,12 +82119,12 @@
     "fill": "#B5ABCC",
     "timeline": [
       {
-        "city": "Dang",
+        "city": "Ghorahi",
         "coords": [
-          82.29722,
-          28.13111
+          82.48611,
+          28.04083
         ],
-        "key": "Tulsipur-Nepal",
+        "key": "Tribhuvannagar-Nepal",
         "start": "1351.1.1",
         "start_frac": 1351,
         "stop": "1761.1.1",
@@ -82716,20 +82225,7 @@
   "3756": {
     "acapital": false,
     "fill": "#AD2845",
-    "timeline": [
-      {
-        "city": "Koninskoe",
-        "coords": [
-          37.06697,
-          54.50484
-        ],
-        "key": "Aleksin-Russia",
-        "start": "1351.1.1",
-        "start_frac": 1351,
-        "stop": "1451.1.1",
-        "stop_frac": 1451
-      }
-    ]
+    "timeline": []
   },
   "3757": {
     "acapital": false,
@@ -82898,12 +82394,12 @@
     "fill": "#944481",
     "timeline": [
       {
-        "city": "Treschietto",
+        "city": "Bagnone",
         "coords": [
-          9.94966,
-          44.29467
+          9.99465,
+          44.31474
         ],
-        "key": "Villafranca in Lunigiana-Italy",
+        "key": "Bagnone-Italy",
         "start": "1352.1.1",
         "start_frac": 1352,
         "stop": "1699.1.1",
@@ -83286,14 +82782,14 @@
       {
         "city": "Kaliakra",
         "coords": [
-          28.12392,
-          43.46698
+          28.46584,
+          43.36492
         ],
-        "key": "Bal`'cik-Bulgaria",
+        "key": "Tirizis-Bulgaria",
         "start": "1357.1.1",
         "start_frac": 1357,
-        "stop": "1444.11.10",
-        "stop_frac": 1444.8579234972678
+        "stop": "1411.1.1",
+        "stop_frac": 1411
       }
     ]
   },
@@ -83600,10 +83096,10 @@
           54.32148
         ],
         "key": "Meshchovsk-Russia",
-        "start": "1361.1.1",
-        "start_frac": 1361,
-        "stop": "1451.1.1",
-        "stop_frac": 1451
+        "start": "1360.1.1",
+        "start_frac": 1360,
+        "stop": "1504.1.1",
+        "stop_frac": 1504
       }
     ]
   },
@@ -84758,10 +84254,10 @@
       {
         "city": "Kaga",
         "coords": [
-          11.959427,
-          11.726268
+          12.494592,
+          11.808846
         ],
-        "key": "Damaturu-Nigeria",
+        "key": "Benisheikh-Nigeria",
         "start": "1381.1.1",
         "start_frac": 1381,
         "stop": "1484.1.1",
@@ -84858,12 +84354,12 @@
     "fill": "#9CBED9",
     "timeline": [
       {
-        "city": "Bukavu",
+        "city": "Kabare",
         "coords": [
-          28.867504,
-          -2.558523
+          28.79081,
+          -2.49682
         ],
-        "key": "Bukavu-Democratic Republic of the Congo",
+        "key": "Kabare-Democratic Republic of the Congo",
         "start": "1381.1.1",
         "start_frac": 1381,
         "stop": "1885.11.1",
@@ -84914,10 +84410,10 @@
       {
         "city": "Kem",
         "coords": [
-          38.5174,
-          60.397
+          37.2014,
+          60.3516
         ],
-        "key": "Yuzhnyy-Russia_15",
+        "key": "Kemskaya Zapan'-Russia",
         "start": "1381.1.1",
         "start_frac": 1381,
         "stop": "1431.1.1",
@@ -84946,20 +84442,7 @@
   "3864": {
     "acapital": false,
     "fill": "#AD2845",
-    "timeline": [
-      {
-        "city": "Sheleshpanovo",
-        "coords": [
-          38.7075,
-          59.1587
-        ],
-        "key": "Shayma-Russia",
-        "start": "1381.1.1",
-        "start_frac": 1381,
-        "stop": "1411.1.1",
-        "stop_frac": 1411
-      }
-    ]
+    "timeline": []
   },
   "3865": {
     "acapital": false,
@@ -85186,20 +84669,7 @@
   "3874": {
     "acapital": false,
     "fill": "#AEC76D",
-    "timeline": [
-      {
-        "city": "Andozhsky Gorodok",
-        "coords": [
-          36.9374,
-          61.1868
-        ],
-        "key": "Cheksha-Rechka-Russia",
-        "start": "1386.1.1",
-        "start_frac": 1386,
-        "stop": "1431.1.1",
-        "stop_frac": 1431
-      }
-    ]
+    "timeline": []
   },
   "3875": {
     "acapital": false,
@@ -85424,10 +84894,10 @@
       {
         "city": "Ryapolovo",
         "coords": [
-          34.98096,
-          54.48952
+          41.50494,
+          57.27278
         ],
-        "key": "Mosal'sk-Russia",
+        "key": "Ryapolovo-Russia",
         "start": "1391.1.1",
         "start_frac": 1391,
         "stop": "1441.1.1",
@@ -85736,10 +85206,10 @@
       {
         "city": "Seiyun",
         "coords": [
-          48.80288,
-          15.94704
+          48.78333,
+          15.96667
         ],
-        "key": "Al 'Ummal-Yemen",
+        "key": "Say'ûn-Yemen",
         "start": "1396.1.1",
         "start_frac": 1396,
         "stop": "1889.1.1",
@@ -86408,10 +85878,10 @@
       {
         "city": "Keke",
         "coords": [
-          -4.18296,
-          14.4843
+          -4.919625,
+          14.456501
         ],
-        "key": "Mopti-Mali",
+        "key": "Ténenkou-Mali",
         "start": "1401.1.1",
         "start_frac": 1401,
         "stop": "1818.1.1",
@@ -86472,12 +85942,12 @@
     "fill": "#9CBED9",
     "timeline": [
       {
-        "city": "Anaga",
+        "city": "Santa Cruz de Tenerife",
         "coords": [
-          -16.3639,
-          28.43856
+          -16.23363,
+          28.50046
         ],
-        "key": "Rosario (El -)-Spain",
+        "key": "Santa Cruz de Tenerife-Spain",
         "start": "1401.1.1",
         "start_frac": 1401,
         "stop": "1495.12.25",
@@ -86758,20 +86228,7 @@
   "3947": {
     "acapital": false,
     "fill": "#283C70",
-    "timeline": [
-      {
-        "city": "Novlenskoe",
-        "coords": [
-          37.03958,
-          52.97277
-        ],
-        "key": "Novosil'-Russia",
-        "start": "1401.1.1",
-        "start_frac": 1401,
-        "stop": "1471.1.1",
-        "stop_frac": 1471
-      }
-    ]
+    "timeline": []
   },
   "3948": {
     "acapital": false,
@@ -86944,20 +86401,7 @@
   "3954": {
     "acapital": false,
     "fill": "#95C0C2",
-    "timeline": [
-      {
-        "city": "Effurun",
-        "coords": [
-          5.745688,
-          5.533255
-        ],
-        "key": "Warri-Nigeria",
-        "start": "1401.1.1",
-        "start_frac": 1401,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "3955": {
     "acapital": false,
@@ -87284,10 +86728,10 @@
       {
         "city": "Qashliq",
         "coords": [
-          68.2542,
-          58.1981
+          68.5186,
+          58.1511
         ],
-        "key": "Tobol'sk-Russia",
+        "key": "Isker-Russia",
         "start": "1495.1.1",
         "start_frac": 1495,
         "stop": "1583.1.1",
@@ -87296,10 +86740,10 @@
       {
         "city": "Qashliq",
         "coords": [
-          68.2542,
-          58.1981
+          68.5186,
+          58.1511
         ],
-        "key": "Tobol'sk-Russia",
+        "key": "Isker-Russia",
         "start": "1585.1.1",
         "start_frac": 1585,
         "stop": "1599.1.1",
@@ -87470,20 +86914,7 @@
   "3979": {
     "acapital": false,
     "fill": "#4E825E",
-    "timeline": [
-      {
-        "city": "Sit",
-        "coords": [
-          36.97154,
-          57.85093
-        ],
-        "key": "Klimantino-Russia",
-        "start": "1409.1.1",
-        "start_frac": 1409,
-        "stop": "1461.1.1",
-        "stop_frac": 1461
-      }
-    ]
+    "timeline": []
   },
   "3980": {
     "acapital": false,
@@ -87506,20 +86937,7 @@
   "3981": {
     "acapital": false,
     "fill": "#283C70",
-    "timeline": [
-      {
-        "city": "Romodanovo",
-        "coords": [
-          41.3869,
-          56.84864
-        ],
-        "key": "`'Suja-Russia",
-        "start": "1411.1.1",
-        "start_frac": 1411,
-        "stop": "1441.1.1",
-        "stop_frac": 1441
-      }
-    ]
+    "timeline": []
   },
   "3982": {
     "acapital": false,
@@ -87697,7 +87115,7 @@
           -5.3213,
           35.8894
         ],
-        "key": "Ceuta-Morocco",
+        "key": "Ceuta-Spain",
         "start": "1415.8.21",
         "start_frac": 1415.6356164383562,
         "stop": "1641.1.1",
@@ -87940,10 +87358,10 @@
       {
         "city": "Great Zimbabwe",
         "coords": [
-          33.264935,
-          -18.946757
+          30.9333,
+          -20.2675
         ],
-        "key": "Verde-Mozambique",
+        "key": "Great Zimbabwe-Zimbabwe",
         "start": "1421.1.1",
         "start_frac": 1421,
         "stop": "1903.1.1",
@@ -87990,20 +87408,7 @@
   "4005": {
     "acapital": false,
     "fill": "#B37B50",
-    "timeline": [
-      {
-        "city": "Tengen",
-        "coords": [
-          8.77382,
-          47.86734
-        ],
-        "key": "Engen-Germany",
-        "start": "1423.1.1",
-        "start_frac": 1423,
-        "stop": "1466.1.1",
-        "stop_frac": 1466
-      }
-    ]
+    "timeline": []
   },
   "4006": {
     "acapital": false,
@@ -88302,20 +87707,7 @@
   "4021": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Mawson",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1430.1.1",
-        "start_frac": 1430,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "4022": {
     "acapital": false,
@@ -88474,10 +87866,10 @@
       {
         "city": "Longvek",
         "coords": [
-          104.66667,
-          12.25
+          104.75424,
+          11.8688
         ],
-        "key": "Kâmpóng Chhnang-Cambodia",
+        "key": "Longveaek-Cambodia",
         "start": "1529.1.1",
         "start_frac": 1529,
         "stop": "1594.2.1",
@@ -89170,12 +88562,12 @@
     "fill": "#B5ABCC",
     "timeline": [
       {
-        "city": "Bajura",
+        "city": "Martadi",
         "coords": [
-          81.34,
-          29.37
+          81.48667,
+          29.44694
         ],
-        "key": "Kuldeumadau-Nepal",
+        "key": "Martadi-Nepal",
         "start": "1451.1.1",
         "start_frac": 1451,
         "stop": "1791.9.1",
@@ -89442,10 +88834,10 @@
       {
         "city": "Mixco Viejo",
         "coords": [
-          -89.66667,
-          14.03333
+          -90.63496,
+          14.87949
         ],
-        "key": "Chalchuapa (municip.)-El Salvador",
+        "key": "Mixco Viejo-Guatemala",
         "start": "1451.1.1",
         "start_frac": 1451,
         "stop": "1526.1.1",
@@ -89900,10 +89292,10 @@
       {
         "city": "Kerawa",
         "coords": [
-          13.629986,
-          10.887327
+          13.89293,
+          11.18211
         ],
-        "key": "Madagali-Nigeria",
+        "key": "Ngoye Kirawa-Cameroon",
         "start": "1460.1.1",
         "start_frac": 1460,
         "stop": "1501.1.1",
@@ -91244,12 +90636,12 @@
     "fill": "#E0A348",
     "timeline": [
       {
-        "city": "Fomase",
+        "city": "Fomena",
         "coords": [
-          -1.542917,
-          5.603946
+          -1.5142,
+          6.2835
         ],
-        "key": "Twifo Praso-Ghana",
+        "key": "Fomena-Ghana",
         "start": "1481.1.1",
         "start_frac": 1481,
         "stop": "1651.1.1",
@@ -91642,12 +91034,12 @@
     "fill": "#283C70",
     "timeline": [
       {
-        "city": "Pratapgarh",
+        "city": "Patharkandi",
         "coords": [
-          91.869,
-          24.895
+          92.32137,
+          24.60851
         ],
-        "key": "Sylhet-Bangladesh",
+        "key": "Patharkandi-India",
         "start": "1490.1.1",
         "start_frac": 1490,
         "stop": "1514.1.1",
@@ -91764,14 +91156,14 @@
       {
         "city": "Anyam-Godo",
         "coords": [
-          -13.258716,
-          15.652452
+          -13.69306,
+          16.005
         ],
-        "key": "Matam-Senegal",
+        "key": "Agnam Civol-Senegal",
         "start": "1491.1.1",
         "start_frac": 1491,
-        "stop": "1777.1.1",
-        "stop_frac": 1777
+        "stop": "1776.1.1",
+        "stop_frac": 1776
       }
     ]
   },
@@ -92060,10 +91452,10 @@
       {
         "city": "Bhirkot",
         "coords": [
-          83.986,
-          28.209
+          83.77908,
+          28.02356
         ],
-        "key": "Pokhara-Nepal",
+        "key": "Jharkham-Nepal",
         "start": "1496.1.1",
         "start_frac": 1496,
         "stop": "1786.1.1",
@@ -92266,16 +91658,16 @@
     "fill": "#944481",
     "timeline": [
       {
-        "city": "Pazooka",
+        "city": "Eleşkirt",
         "coords": [
-          43.89712,
-          39.23015
+          42.67574,
+          39.79803
         ],
-        "key": "Aşağıyanıktaş-Turkey",
-        "start": "1500.1.1",
-        "start_frac": 1500,
-        "stop": "1588.1.1",
-        "stop_frac": 1588
+        "key": "Eleşkirt-Turkey",
+        "start": "1499.1.1",
+        "start_frac": 1499,
+        "stop": "1587.1.1",
+        "stop_frac": 1587
       }
     ]
   },
@@ -92298,10 +91690,10 @@
       {
         "city": "Ikkeri",
         "coords": [
-          75.02901,
-          14.16498
+          75.0261056,
+          14.1395314
         ],
-        "key": "Sagar (Tamil Nadu & Kerala & Karnataka)-India",
+        "key": "Ikkeri-India",
         "start": "1560.1.1",
         "start_frac": 1560,
         "stop": "1639.1.1",
@@ -92364,10 +91756,10 @@
       {
         "city": "Bhoch",
         "coords": [
-          76.52695,
-          30.96896
+          77.10869,
+          30.90908
         ],
-        "key": "Rupnagar-India",
+        "key": "Solan-India",
         "start": "1501.1.1",
         "start_frac": 1501,
         "stop": "1551.1.1",
@@ -92376,10 +91768,10 @@
       {
         "city": "Bhoch",
         "coords": [
-          76.52695,
-          30.96896
+          77.10869,
+          30.90908
         ],
-        "key": "Rupnagar-India",
+        "key": "Solan-India",
         "start": "1791.1.1",
         "start_frac": 1791,
         "stop": "1840.1.1",
@@ -92426,20 +91818,7 @@
   "4224": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Kongo dia Nlaza",
-        "coords": [
-          14.124294,
-          -4.942377
-        ],
-        "key": "Luozi-Democratic Republic of the Congo",
-        "start": "1501.1.1",
-        "start_frac": 1501,
-        "stop": "1581.1.1",
-        "stop_frac": 1581
-      }
-    ]
+    "timeline": []
   },
   "4225": {
     "acapital": false,
@@ -92656,10 +92035,10 @@
       {
         "city": "Garh Bhawanipur",
         "coords": [
-          88.22515,
-          22.54997
+          87.98003,
+          22.77103
         ],
-        "key": "Sankrail-India",
+        "key": "Dihi Bhursut-India",
         "start": "1501.1.1",
         "start_frac": 1501,
         "stop": "1713.1.1",
@@ -92848,20 +92227,7 @@
   "4247": {
     "acapital": false,
     "fill": "#944481",
-    "timeline": [
-      {
-        "city": "Vungu",
-        "coords": [
-          13.03755,
-          -5.577801
-        ],
-        "key": "Lemba-Democratic Republic of the Congo",
-        "start": "1501.1.1",
-        "start_frac": 1501,
-        "stop": "1536.1.1",
-        "stop_frac": 1536
-      }
-    ]
+    "timeline": []
   },
   "4248": {
     "acapital": false,
@@ -94672,24 +94038,12 @@
     "fill": "#AEC76D",
     "timeline": [
       {
-        "city": "Anyam-Godo",
-        "coords": [
-          -13.258716,
-          15.652452
-        ],
-        "key": "Matam-Senegal",
-        "start": "1514.1.1",
-        "start_frac": 1514,
-        "stop": "1776.1.1",
-        "stop_frac": 1776
-      },
-      {
         "city": "Oréfondé",
         "coords": [
-          -13.258716,
-          15.652452
+          -13.69306,
+          16.005
         ],
-        "key": "Matam-Senegal",
+        "key": "Agnam Civol-Senegal",
         "start": "1776.1.1",
         "start_frac": 1776,
         "stop": "1861.1.1",
@@ -94826,20 +94180,7 @@
   "4345": {
     "acapital": false,
     "fill": "#9CBED9",
-    "timeline": [
-      {
-        "city": "Koukou",
-        "coords": [
-          4.26667,
-          36.8
-        ],
-        "key": "Timizart-Algeria",
-        "start": "1516.1.1",
-        "start_frac": 1516,
-        "stop": "1530.1.1",
-        "stop_frac": 1530
-      }
-    ]
+    "timeline": []
   },
   "4346": {
     "acapital": false,
@@ -95330,20 +94671,7 @@
   "4372": {
     "acapital": false,
     "fill": "#90A16A",
-    "timeline": [
-      {
-        "city": "Al Huwaylah",
-        "coords": [
-          51.50583,
-          25.68389
-        ],
-        "key": "Al Khawr-Qatar",
-        "start": "1522.1.1",
-        "start_frac": 1522,
-        "stop": "1551.1.1",
-        "stop_frac": 1551
-      }
-    ]
+    "timeline": []
   },
   "4373": {
     "acapital": false,
@@ -95374,10 +94702,10 @@
           14.5896
         ],
         "key": "Manila-Philippines",
-        "start": "1522.1.1",
-        "start_frac": 1522,
+        "start": "1571.6.24",
+        "start_frac": 1571.4795081967213,
         "stop": "1898.8.13",
-        "stop_frac": 1898.613698630137
+        "stop_frac": 1898.6161202185792
       }
     ]
   },
@@ -95402,20 +94730,7 @@
   "4376": {
     "acapital": false,
     "fill": "#E0A348",
-    "timeline": [
-      {
-        "city": "Badis",
-        "coords": [
-          -3.84028,
-          35.10506
-        ],
-        "key": "Bni Bouayach-Morocco",
-        "start": "1522.12.20",
-        "start_frac": 1522.9671232876713,
-        "stop": "1555.1.1",
-        "stop_frac": 1555
-      }
-    ]
+    "timeline": []
   },
   "4377": {
     "acapital": false,
@@ -95908,18 +95223,6 @@
     "fill": "#D1453B",
     "timeline": [
       {
-        "city": "Sayong Pinang",
-        "coords": [
-          103.8990801,
-          1.7289043
-        ],
-        "key": "Kota Tinggi-Malaysia",
-        "start": "1529.1.1",
-        "start_frac": 1529,
-        "stop": "1536.1.1",
-        "stop_frac": 1536
-      },
-      {
         "city": "Johor Lama",
         "coords": [
           103.9,
@@ -95982,10 +95285,10 @@
       {
         "city": "Tanah Abang",
         "coords": [
-          101.3763,
-          4.46361
+          100.9044,
+          4.2664
         ],
-        "key": "Tanah Rata-Malaysia",
+        "key": "Kampung Lambor Kanan-Malaysia",
         "start": "1529.1.1",
         "start_frac": 1529,
         "stop": "1549.1.1",
@@ -96140,20 +95443,7 @@
   "4410": {
     "acapital": false,
     "fill": "#4E825E",
-    "timeline": [
-      {
-        "city": "Koukou",
-        "coords": [
-          4.26667,
-          36.8
-        ],
-        "key": "Timizart-Algeria",
-        "start": "1530.1.1",
-        "start_frac": 1530,
-        "stop": "1731.1.1",
-        "stop_frac": 1731
-      }
-    ]
+    "timeline": []
   },
   "4411": {
     "acapital": false,
@@ -96638,12 +95928,12 @@
     "fill": "#90A16A",
     "timeline": [
       {
-        "city": "Castro",
+        "city": "Ischia di Castro",
         "coords": [
-          11.87225,
-          42.67453
+          11.75401,
+          42.54465
         ],
-        "key": "Grotte di Castro-Italy",
+        "key": "Ischia di Castro-Italy",
         "start": "1538.1.1",
         "start_frac": 1538,
         "stop": "1649.10.2",
@@ -97412,20 +96702,7 @@
   "4481": {
     "acapital": false,
     "fill": "#E0A348",
-    "timeline": [
-      {
-        "city": "Banfikot",
-        "coords": [
-          81.71011,
-          28.84434
-        ],
-        "key": "Dailekh-Nepal",
-        "start": "1551.1.1",
-        "start_frac": 1551,
-        "stop": "1787.1.1",
-        "stop_frac": 1787
-      }
-    ]
+    "timeline": []
   },
   "4482": {
     "acapital": false,
@@ -97452,10 +96729,10 @@
       {
         "city": "Phan Rang",
         "coords": [
-          80.94,
-          29.26083
+          108.98858,
+          11.56432
         ],
-        "key": "Dipayal-Nepal",
+        "key": "Phan Rang-Vietnam",
         "start": "1551.1.1",
         "start_frac": 1551,
         "stop": "1787.1.1",
@@ -97506,10 +96783,10 @@
       {
         "city": "Datarpur",
         "coords": [
-          75.95297,
-          31.96395
+          75.81493,
+          31.93849
         ],
-        "key": "Ghamrur-India",
+        "key": "Rakri-India",
         "start": "1551.1.1",
         "start_frac": 1551,
         "stop": "1850.1.1",
@@ -97576,12 +96853,12 @@
     "fill": "#405F85",
     "timeline": [
       {
-        "city": "Gajarlot",
+        "city": "Gajarkot",
         "coords": [
-          83.986,
-          28.209
+          83.96711,
+          27.87854
         ],
-        "key": "Pokhara-Nepal",
+        "key": "Disdada-Nepal",
         "start": "1551.1.1",
         "start_frac": 1551,
         "stop": "1783.1.1",
@@ -97592,20 +96869,7 @@
   "4491": {
     "acapital": false,
     "fill": "#944481",
-    "timeline": [
-      {
-        "city": "Garabung",
-        "coords": [
-          83.986,
-          28.209
-        ],
-        "key": "Pokhara-Nepal",
-        "start": "1551.1.1",
-        "start_frac": 1551,
-        "stop": "1783.1.1",
-        "stop_frac": 1783
-      }
-    ]
+    "timeline": []
   },
   "4492": {
     "acapital": false,
@@ -97664,20 +96928,7 @@
   "4495": {
     "acapital": false,
     "fill": "#B5ABCC",
-    "timeline": [
-      {
-        "city": "Isma",
-        "coords": [
-          83.25,
-          28.06667
-        ],
-        "key": "Tamghas-Nepal",
-        "start": "1551.1.1",
-        "start_frac": 1551,
-        "stop": "1787.1.1",
-        "stop_frac": 1787
-      }
-    ]
+    "timeline": []
   },
   "4496": {
     "acapital": false,
@@ -97770,10 +97021,10 @@
       {
         "city": "Rishing",
         "coords": [
-          83.986,
-          28.209
+          84.16808,
+          27.90918
         ],
-        "key": "Pokhara-Nepal",
+        "key": "Kanchhe-Nepal",
         "start": "1551.1.1",
         "start_frac": 1551,
         "stop": "1783.1.1",
@@ -97972,12 +97223,12 @@
     "fill": "#95C0C2",
     "timeline": [
       {
-        "city": "Nayakot",
+        "city": "Nuwakot",
         "coords": [
-          83.986,
-          28.209
+          83.89468,
+          28.13183
         ],
-        "key": "Pokhara-Nepal",
+        "key": "Nuwakot (Central & Eastern Nepal)-Nepal",
         "start": "1551.1.1",
         "start_frac": 1551,
         "stop": "1783.1.1",
@@ -98308,20 +97559,7 @@
   "4529": {
     "acapital": false,
     "fill": "#4E825E",
-    "timeline": [
-      {
-        "city": "Peñón de Vélez de la Gomera",
-        "coords": [
-          -3.84028,
-          35.10506
-        ],
-        "key": "Bni Bouayach-Morocco",
-        "start": "1555.1.1",
-        "start_frac": 1555,
-        "stop": "1564.9.6",
-        "stop_frac": 1564.6803278688524
-      }
-    ]
+    "timeline": []
   },
   "4530": {
     "acapital": false,
@@ -99100,24 +98338,24 @@
     "fill": "#B37B50",
     "timeline": [
       {
-        "city": "Salci",
+        "city": "Città della Pieve",
         "coords": [
-          11.94752,
-          43.01605
+          12.00433,
+          42.95273
         ],
-        "key": "Chiusi-Italy",
+        "key": "Città della Pieve-Italy",
         "start": "1569.1.1",
         "start_frac": 1569,
         "stop": "1809.5.17",
         "stop_frac": 1809.372602739726
       },
       {
-        "city": "Salci",
+        "city": "Città della Pieve",
         "coords": [
-          11.94752,
-          43.01605
+          12.00433,
+          42.95273
         ],
-        "key": "Chiusi-Italy",
+        "key": "Città della Pieve-Italy",
         "start": "1814.1.24",
         "start_frac": 1814.0630136986301,
         "stop": "1816.10.23",
@@ -99154,10 +98392,10 @@
       {
         "city": "Pajang",
         "coords": [
-          110.83333,
-          -7.68333
+          110.79333,
+          -7.56861
         ],
-        "key": "Sukoharjo-Indonesia",
+        "key": "Kawasan Laweyan-Indonesia",
         "start": "1569.1.1",
         "start_frac": 1569,
         "stop": "1587.1.1",
@@ -99438,12 +98676,12 @@
     "fill": "#944481",
     "timeline": [
       {
-        "city": "Galkot",
+        "city": "Harichaur",
         "coords": [
-          83.986,
-          28.209
+          83.42,
+          28.25
         ],
-        "key": "Pokhara-Nepal",
+        "key": "Harichaur-Nepal",
         "start": "1575.1.1",
         "start_frac": 1575,
         "stop": "1787.1.1",
@@ -100064,10 +99302,10 @@
       {
         "city": "Kota Gede",
         "coords": [
-          110.33411,
-          -7.88461
+          110.39861,
+          -7.82944
         ],
-        "key": "Bantul-Indonesia",
+        "key": "Kompleks Masjid Gede Mataram di Kotagede-Indonesia",
         "start": "1587.1.1",
         "start_frac": 1587,
         "stop": "1613.1.1",
@@ -100786,20 +100024,7 @@
   "4656": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Kasanze",
-        "coords": [
-          19.52566,
-          -8.23619
-        ],
-        "key": "Cuilo-Angola",
-        "start": "1601.1.1",
-        "start_frac": 1601,
-        "stop": "1650.1.1",
-        "stop_frac": 1650
-      }
-    ]
+    "timeline": []
   },
   "4657": {
     "acapital": false,
@@ -100918,20 +100143,7 @@
   "4662": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Kyawkku",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1601.1.1",
-        "start_frac": 1601,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "4663": {
     "acapital": false,
@@ -101268,20 +100480,7 @@
   "4681": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Nawngwawn",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1603.1.1",
-        "start_frac": 1603,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "4682": {
     "acapital": false,
@@ -101564,20 +100763,7 @@
   "4696": {
     "acapital": false,
     "fill": "#E0A348",
-    "timeline": [
-      {
-        "city": "Fernando de Noronha",
-        "coords": [
-          -35.38306,
-          -5.27278
-        ],
-        "key": "Rio do Fogo-Brazil",
-        "start": "1606.1.1",
-        "start_frac": 1606,
-        "stop": "1706.1.1",
-        "stop_frac": 1706
-      }
-    ]
+    "timeline": []
   },
   "4697": {
     "acapital": false,
@@ -101662,14 +100848,14 @@
       {
         "city": "Fort St. George",
         "coords": [
-          -70.18531,
-          43.63316
+          -69.8483,
+          43.765
         ],
-        "key": "Portland-Maine",
-        "start": "1607.5.4",
-        "start_frac": 1607.33698630137,
-        "stop": "1609.1.1",
-        "stop_frac": 1609
+        "key": "Fort St. George-Maine",
+        "start": "1607.8.13",
+        "start_frac": 1607.6161202185792,
+        "stop": "1608.10.1",
+        "stop_frac": 1608.75
       }
     ]
   },
@@ -102120,10 +101306,10 @@
       {
         "city": "Paramaribo",
         "coords": [
-          -55.11929,
-          5.84342
+          -55.16682,
+          5.86638
         ],
-        "key": "Blauwgrond-Suriname",
+        "key": "Paramaribo-Suriname",
         "start": "1617.1.1",
         "start_frac": 1617,
         "stop": "1781.4.1",
@@ -102132,10 +101318,10 @@
       {
         "city": "Paramaribo",
         "coords": [
-          -55.11929,
-          5.84342
+          -55.16682,
+          5.86638
         ],
-        "key": "Blauwgrond-Suriname",
+        "key": "Paramaribo-Suriname",
         "start": "1783.9.3",
         "start_frac": 1783.6712328767123,
         "stop": "1797.1.1",
@@ -102144,10 +101330,10 @@
       {
         "city": "Paramaribo",
         "coords": [
-          -55.11929,
-          5.84342
+          -55.16682,
+          5.86638
         ],
-        "key": "Blauwgrond-Suriname",
+        "key": "Paramaribo-Suriname",
         "start": "1802.3.25",
         "start_frac": 1802.227397260274,
         "stop": "1804.1.1",
@@ -102168,8 +101354,8 @@
         "key": "Surat-India",
         "start": "1617.1.1",
         "start_frac": 1617,
-        "stop": "1745.1.1",
-        "stop_frac": 1745
+        "stop": "1795.1.1",
+        "stop_frac": 1795
       }
     ]
   },
@@ -103422,10 +102608,10 @@
       {
         "city": "Monsol",
         "coords": [
-          15.47583,
-          -3.36
+          15.695,
+          -3.195
         ],
-        "key": "Abala (2)-Republic of the Congo",
+        "key": "Mbe-Republic of the Congo",
         "start": "1631.1.1",
         "start_frac": 1631,
         "stop": "1882.11.12",
@@ -103481,18 +102667,6 @@
     "acapital": false,
     "fill": "#D1453B",
     "timeline": [
-      {
-        "city": "Sunsana",
-        "coords": [
-          -8.175434,
-          16.238788
-        ],
-        "key": "Tembedra-Mauritania",
-        "start": "1631.1.1",
-        "start_frac": 1631,
-        "stop": "1754.1.1",
-        "stop_frac": 1754
-      },
       {
         "city": "Guémou",
         "coords": [
@@ -103764,12 +102938,12 @@
     "fill": "#AD2845",
     "timeline": [
       {
-        "city": "Gimborn",
+        "city": "Marienheide",
         "coords": [
-          6.9583,
-          50.9413
+          7.54156,
+          51.07699
         ],
-        "key": "Köln-Germany",
+        "key": "Marienheide-Germany",
         "start": "1632.1.1",
         "start_frac": 1632,
         "stop": "1807.1.1",
@@ -103973,7 +103147,7 @@
           81.324,
           43.917
         ],
-        "key": "Almalik-China",
+        "key": "Yining-China",
         "start": "1635.1.1",
         "start_frac": 1635,
         "stop": "1756.1.1",
@@ -104392,10 +103566,10 @@
           -20.421194
         ],
         "key": "Mahébourg-Mauritius",
-        "start": "1639.1.1",
-        "start_frac": 1639,
-        "stop": "1711.1.1",
-        "stop_frac": 1711
+        "start": "1638.5.7",
+        "start_frac": 1638.3497267759562,
+        "stop": "1710.2.17",
+        "stop_frac": 1710.1270491803277
       }
     ]
   },
@@ -104816,18 +103990,6 @@
     "fill": "#9CBED9",
     "timeline": [
       {
-        "city": "Yuksom",
-        "coords": [
-          88.2576,
-          27.2895
-        ],
-        "key": "Gyalshing-India",
-        "start": "1643.1.1",
-        "start_frac": 1643,
-        "stop": "1670.1.1",
-        "stop_frac": 1670
-      },
-      {
         "city": "Rabdentse",
         "coords": [
           88.2576,
@@ -104836,8 +103998,8 @@
         "key": "Gyalshing-India",
         "start": "1670.1.1",
         "start_frac": 1670,
-        "stop": "1751.1.1",
-        "stop_frac": 1751
+        "stop": "1793.1.1",
+        "stop_frac": 1793
       },
       {
         "city": "Tumlong",
@@ -105606,12 +104768,12 @@
     "fill": "#D1453B",
     "timeline": [
       {
-        "city": "Bukerewe",
+        "city": "Nansio",
         "coords": [
-          32.8875,
-          -2.52361
+          33.077328,
+          -2.105585
         ],
-        "key": "Capri Point-United Republic of Tanzania",
+        "key": "Nansio-United Republic of Tanzania",
         "start": "1651.1.1",
         "start_frac": 1651,
         "stop": "1891.1.1",
@@ -105716,12 +104878,12 @@
       {
         "city": "Bulibani",
         "coords": [
-          -12.716803,
-          14.183194
+          -12.416,
+          14.331
         ],
-        "key": "Goudiry-Senegal",
-        "start": "1651.1.1",
-        "start_frac": 1651,
+        "key": "Boulébané-Senegal",
+        "start": "1690.1.1",
+        "start_frac": 1690,
         "stop": "1859.1.1",
         "stop_frac": 1859
       }
@@ -105804,12 +104966,12 @@
     "fill": "#E0C25E",
     "timeline": [
       {
-        "city": "Sunsana",
+        "city": "Mourdiah",
         "coords": [
-          -9.485435,
-          13.045813
+          -7.46708,
+          14.47266
         ],
-        "key": "Kita-Mali",
+        "key": "Mourdiah-Mali",
         "start": "1651.1.1",
         "start_frac": 1651,
         "stop": "1754.1.1",
@@ -105882,12 +105044,12 @@
     "fill": "#EBBCC5",
     "timeline": [
       {
-        "city": "Baikunthpur",
+        "city": "Sonhat",
         "coords": [
-          82.56051,
-          23.26206
+          82.51821,
+          23.48291
         ],
-        "key": "Baikunthpur-India",
+        "key": "Sonhat-India",
         "start": "1651.1.1",
         "start_frac": 1651,
         "stop": "1791.1.1",
@@ -106018,38 +105180,12 @@
   "4912": {
     "acapital": false,
     "fill": "#E0A348",
-    "timeline": [
-      {
-        "city": "Nieuw Middelburg",
-        "coords": [
-          -58.49507,
-          6.88824
-        ],
-        "key": "Johanna-Guyana",
-        "start": "1651.1.1",
-        "start_frac": 1651,
-        "stop": "1690.1.1",
-        "stop_frac": 1690
-      }
-    ]
+    "timeline": []
   },
   "4913": {
     "acapital": false,
     "fill": "#CF658F",
-    "timeline": [
-      {
-        "city": "Ranasan",
-        "coords": [
-          73.07818,
-          23.44572
-        ],
-        "key": "Mohanpur (Maharashtra & Gujarat & Goa)-India",
-        "start": "1651.1.1",
-        "start_frac": 1651,
-        "stop": "1802.1.1",
-        "stop_frac": 1802
-      }
-    ]
+    "timeline": []
   },
   "4914": {
     "acapital": false,
@@ -106160,10 +105296,10 @@
       {
         "city": "Paramaribo",
         "coords": [
-          -55.11929,
-          5.84342
+          -55.16682,
+          5.86638
         ],
-        "key": "Blauwgrond-Suriname",
+        "key": "Paramaribo-Suriname",
         "start": "1651.1.1",
         "start_frac": 1651,
         "stop": "1667.2.26",
@@ -106248,12 +105384,12 @@
     "fill": "#9CBED9",
     "timeline": [
       {
-        "city": "Fort Jakob",
+        "city": "Jufureh",
         "coords": [
-          -16.43389,
-          13.35222
+          -16.3825,
+          13.3386
         ],
-        "key": "Lamin-The Gambia",
+        "key": "Jufureh-Gambia",
         "start": "1652.1.1",
         "start_frac": 1652,
         "stop": "1660.1.1",
@@ -106632,12 +105768,12 @@
     "fill": "#E0A348",
     "timeline": [
       {
-        "city": "Fort Jakob",
+        "city": "Jufureh",
         "coords": [
-          -16.43389,
-          13.35222
+          -16.3825,
+          13.3386
         ],
-        "key": "Lamin-The Gambia",
+        "key": "Jufureh-Gambia",
         "start": "1660.1.1",
         "start_frac": 1660,
         "stop": "1662.1.1",
@@ -106974,12 +106110,12 @@
     "fill": "#405F85",
     "timeline": [
       {
-        "city": "Dachstuhl",
+        "city": "Wadern",
         "coords": [
-          6.98562,
-          49.57601
+          6.89906,
+          49.5373
         ],
-        "key": "Nonnweiler-Germany",
+        "key": "Wadern-Germany",
         "start": "1663.1.1",
         "start_frac": 1663,
         "stop": "1794.1.1",
@@ -107048,20 +106184,7 @@
   "4963": {
     "acapital": false,
     "fill": "#D1453B",
-    "timeline": [
-      {
-        "city": "Makrai",
-        "coords": [
-          77.04489,
-          22.08704
-        ],
-        "key": "Balakhera (Madhya Pradesh & Chhattisgarh)-India",
-        "start": "1664.1.1",
-        "start_frac": 1664,
-        "stop": "1751.1.1",
-        "stop_frac": 1751
-      }
-    ]
+    "timeline": []
   },
   "4964": {
     "acapital": false,
@@ -107492,18 +106615,6 @@
         "stop_frac": 1764
       },
       {
-        "city": "Georgetown",
-        "coords": [
-          -60.76595,
-          11.22149
-        ],
-        "key": "Plymouth-Trinidad and Tobago",
-        "start": "1764.1.1",
-        "start_frac": 1764,
-        "stop": "1769.1.1",
-        "stop_frac": 1769
-      },
-      {
         "city": "Scarborough",
         "coords": [
           -60.735,
@@ -107590,10 +106701,10 @@
       {
         "city": "Paramaribo",
         "coords": [
-          -55.11929,
-          5.84342
+          -55.16682,
+          5.86638
         ],
-        "key": "Blauwgrond-Suriname",
+        "key": "Paramaribo-Suriname",
         "start": "1667.2.26",
         "start_frac": 1667.1534246575343,
         "stop": "1954.12.15",
@@ -108006,14 +107117,14 @@
       {
         "city": "Raigad",
         "coords": [
-          84.15794,
-          18.97198
+          73.41733,
+          18.23673
         ],
-        "key": "Raygarh-India",
-        "start": "1675.1.1",
-        "start_frac": 1675,
+        "key": "Pachad-India",
+        "start": "1674.6.6",
+        "start_frac": 1674.4303278688526,
         "stop": "1689.11.3",
-        "stop_frac": 1689.8383561643836
+        "stop_frac": 1689.8387978142075
       },
       {
         "city": "Gingee",
@@ -108810,10 +107921,10 @@
       {
         "city": "Mongpai",
         "coords": [
-          96.86029,
-          19.61452
+          97.00668,
+          19.86766
         ],
-        "key": "Saungkan-Myanmar",
+        "key": "Pekon-Myanmar",
         "start": "1686.1.1",
         "start_frac": 1686,
         "stop": "1886.1.1",
@@ -109092,10 +108203,10 @@
       {
         "city": "Ambliara",
         "coords": [
-          73.15742,
-          23.24381
+          73.07199,
+          23.21216
         ],
-        "key": "Rampura (Maharashtra & Gujarat & Goa)-India",
+        "key": "Jitpura-India",
         "start": "1690.1.1",
         "start_frac": 1690,
         "stop": "1851.1.1",
@@ -109110,20 +108221,7 @@
   "5060": {
     "acapital": false,
     "fill": "#405F85",
-    "timeline": [
-      {
-        "city": "Oporoza",
-        "coords": [
-          5.745688,
-          5.533255
-        ],
-        "key": "Warri-Nigeria",
-        "start": "1690.1.1",
-        "start_frac": 1690,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "5061": {
     "acapital": false,
@@ -109846,10 +108944,10 @@
       {
         "city": "Bungu",
         "coords": [
-          33.00789,
-          -8.523542
+          33.004864,
+          -8.451806
         ],
-        "key": "Mbuyuni-United Republic of Tanzania",
+        "key": "Mwambani-United Republic of Tanzania",
         "start": "1701.1.1",
         "start_frac": 1701,
         "stop": "1891.1.1",
@@ -109860,20 +108958,7 @@
   "5102": {
     "acapital": false,
     "fill": "#405F85",
-    "timeline": [
-      {
-        "city": "Bushiru",
-        "coords": [
-          29.5403,
-          -1.8674
-        ],
-        "key": "Ramba-Rwanda",
-        "start": "1701.1.1",
-        "start_frac": 1701,
-        "stop": "1926.1.1",
-        "stop_frac": 1926
-      }
-    ]
+    "timeline": []
   },
   "5103": {
     "acapital": false,
@@ -109914,20 +108999,7 @@
   "5105": {
     "acapital": false,
     "fill": "#9CBED9",
-    "timeline": [
-      {
-        "city": "Buzinja",
-        "coords": [
-          31.76681,
-          -2.636634
-        ],
-        "key": "Chato-United Republic of Tanzania",
-        "start": "1701.1.1",
-        "start_frac": 1701,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "5106": {
     "acapital": false,
@@ -110160,20 +109232,7 @@
   "5118": {
     "acapital": false,
     "fill": "#283C70",
-    "timeline": [
-      {
-        "city": "Jimara",
-        "coords": [
-          -14.91667,
-          13.61667
-        ],
-        "key": "Sukuta (2)-Gambia",
-        "start": "1701.1.1",
-        "start_frac": 1701,
-        "stop": "1901.1.1",
-        "stop_frac": 1901
-      }
-    ]
+    "timeline": []
   },
   "5119": {
     "acapital": false,
@@ -110358,20 +109417,7 @@
   "5129": {
     "acapital": false,
     "fill": "#944481",
-    "timeline": [
-      {
-        "city": "Sangatanga",
-        "coords": [
-          8.772847,
-          -0.755094
-        ],
-        "key": "Port-Gentil-Gabon_2",
-        "start": "1701.1.1",
-        "start_frac": 1701,
-        "stop": "1874.1.1",
-        "stop_frac": 1874
-      }
-    ]
+    "timeline": []
   },
   "5130": {
     "acapital": false,
@@ -110538,20 +109584,7 @@
   "5139": {
     "acapital": false,
     "fill": "#AEC76D",
-    "timeline": [
-      {
-        "city": "Niamina",
-        "coords": [
-          -14.91667,
-          13.61667
-        ],
-        "key": "Sukuta (2)-Gambia",
-        "start": "1701.1.1",
-        "start_frac": 1701,
-        "stop": "1901.1.1",
-        "stop_frac": 1901
-      }
-    ]
+    "timeline": []
   },
   "5140": {
     "acapital": false,
@@ -112116,10 +111149,10 @@
       {
         "city": "Bondoukou",
         "coords": [
-          -7.51228,
-          9.8149
+          -2.800758,
+          8.03513
         ],
-        "key": "Kaniasso-Ivory Coast",
+        "key": "Bondoukou-Ivory Coast",
         "start": "1721.1.1",
         "start_frac": 1721,
         "stop": "1816.1.1",
@@ -112312,20 +111345,7 @@
   "5237": {
     "acapital": false,
     "fill": "#944481",
-    "timeline": [
-      {
-        "city": "Dublin",
-        "coords": [
-          -12.96549,
-          7.91481
-        ],
-        "key": "Shenge-Sierra Leone",
-        "start": "1724.1.1",
-        "start_frac": 1724,
-        "stop": "1820.7.21",
-        "stop_frac": 1820.551912568306
-      }
-    ]
+    "timeline": []
   },
   "5238": {
     "acapital": false,
@@ -112566,12 +111586,12 @@
     "fill": "#4E825E",
     "timeline": [
       {
-        "city": "Allahabad",
+        "city": "Liaquatpur",
         "coords": [
-          68.6702,
-          28.4279
+          70.94893,
+          28.93618
         ],
-        "key": "Manjhipur-Pakistan",
+        "key": "Liaquatpur-Pakistan",
         "start": "1728.1.1",
         "start_frac": 1728,
         "stop": "1733.1.1",
@@ -113032,20 +112052,7 @@
   "5271": {
     "acapital": false,
     "fill": "#944481",
-    "timeline": [
-      {
-        "city": "Jaso",
-        "coords": [
-          80.48885,
-          24.52209
-        ],
-        "key": "Futtepur-India",
-        "start": "1733.1.1",
-        "start_frac": 1733,
-        "stop": "1817.1.1",
-        "stop_frac": 1817
-      }
-    ]
+    "timeline": []
   },
   "5272": {
     "acapital": false,
@@ -113244,20 +112251,7 @@
   "5283": {
     "acapital": false,
     "fill": "#283C70",
-    "timeline": [
-      {
-        "city": "Bugufi",
-        "coords": [
-          30.051383,
-          -2.306667
-        ],
-        "key": "Ngeruka-Rwanda",
-        "start": "1736.1.1",
-        "start_frac": 1736,
-        "stop": "1856.1.1",
-        "stop_frac": 1856
-      }
-    ]
+    "timeline": []
   },
   "5284": {
     "acapital": false,
@@ -114092,12 +113086,12 @@
     "fill": "#E0A348",
     "timeline": [
       {
-        "city": "Javad",
+        "city": "Cavad",
         "coords": [
-          48.98032,
-          39.58017
+          48.45282,
+          40.03032
         ],
-        "key": "Kür Qaraqaşlı-Azerbaijan",
+        "key": "Cavad-Azerbaijan",
         "start": "1748.1.1",
         "start_frac": 1748,
         "stop": "1801.1.1",
@@ -114826,12 +113820,12 @@
     "fill": "#E0A348",
     "timeline": [
       {
-        "city": "Koba",
+        "city": "Koba Baga",
         "coords": [
-          -12.933333,
-          11.183333
+          -13.918,
+          9.954
         ],
-        "key": "Lélouma-Guinea",
+        "key": "Koba Baga-Guinea",
         "start": "1751.1.1",
         "start_frac": 1751,
         "stop": "1892.1.1",
@@ -114860,20 +113854,7 @@
   "5369": {
     "acapital": false,
     "fill": "#AD2845",
-    "timeline": [
-      {
-        "city": "Mitongoa",
-        "coords": [
-          47.258,
-          -21.448
-        ],
-        "key": "Sahambavy-Madagascar",
-        "start": "1751.1.1",
-        "start_frac": 1751,
-        "stop": "1811.1.1",
-        "stop_frac": 1811
-      }
-    ]
+    "timeline": []
   },
   "5370": {
     "acapital": false,
@@ -114916,24 +113897,24 @@
     "fill": "#D1453B",
     "timeline": [
       {
-        "city": "Nangazizi",
+        "city": "Rungu",
         "coords": [
-          27.60969,
-          2.776654
+          27.87534,
+          3.17984
         ],
-        "key": "Isiro-Democratic Republic of the Congo",
+        "key": "Rungu (2)-Democratic Republic of the Congo",
         "start": "1751.1.1",
         "start_frac": 1751,
         "stop": "1881.12.1",
         "stop_frac": 1881.9150684931508
       },
       {
-        "city": "Nangazizi",
+        "city": "Rungu",
         "coords": [
-          27.60969,
-          2.776654
+          27.87534,
+          3.17984
         ],
-        "key": "Isiro-Democratic Republic of the Congo",
+        "key": "Rungu (2)-Democratic Republic of the Congo",
         "start": "1884.1.1",
         "start_frac": 1884,
         "stop": "1885.11.1",
@@ -115164,20 +114145,7 @@
   "5386": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Poila",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1752.1.1",
-        "start_frac": 1752,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "5387": {
     "acapital": false,
@@ -116354,12 +115322,12 @@
     "fill": "#B5ABCC",
     "timeline": [
       {
-        "city": "Zubarah",
+        "city": "Al-Zubārah",
         "coords": [
-          51.04383,
-          25.97394
+          51.02641,
+          25.978
         ],
-        "key": "Qal'at Murayr-Qatar",
+        "key": "al-Zubārah-Qatar",
         "start": "1767.1.1",
         "start_frac": 1767,
         "stop": "1783.7.28",
@@ -117234,10 +116202,10 @@
       {
         "city": "Budok",
         "coords": [
-          109.33333,
-          1.41667
+          109.3,
+          0.88333
         ],
-        "key": "Sambas-Indonesia",
+        "key": "Uduk-Indonesia",
         "start": "1777.1.1",
         "start_frac": 1777,
         "stop": "1856.1.1",
@@ -117528,20 +116496,7 @@
   "5505": {
     "acapital": false,
     "fill": "#E0A348",
-    "timeline": [
-      {
-        "city": "Kampung Raja",
-        "coords": [
-          102.49479,
-          5.87062
-        ],
-        "key": "Cherang Ruku-Malaysia",
-        "start": "1781.1.1",
-        "start_frac": 1781,
-        "stop": "1782.4.6",
-        "stop_frac": 1782.2602739726028
-      }
-    ]
+    "timeline": []
   },
   "5506": {
     "acapital": false,
@@ -117742,10 +116697,10 @@
       {
         "city": "Pindaya",
         "coords": [
-          96.93552,
-          20.65834
+          96.66266,
+          20.94318
         ],
-        "key": "Nyaungshwe-Myanmar",
+        "key": "Pangtara-Myanmar",
         "start": "1784.1.1",
         "start_frac": 1784,
         "stop": "1886.1.1",
@@ -117756,20 +116711,7 @@
   "5517": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Sakoi",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1784.1.1",
-        "start_frac": 1784,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "5518": {
     "acapital": true,
@@ -117844,20 +116786,7 @@
   "5522": {
     "acapital": false,
     "fill": "#D1453B",
-    "timeline": [
-      {
-        "city": "Kenu",
-        "coords": [
-          2.622662,
-          9.360212
-        ],
-        "key": "Parakou-Benin",
-        "start": "1785.1.1",
-        "start_frac": 1785,
-        "stop": "1900.1.1",
-        "stop_frac": 1900
-      }
-    ]
+    "timeline": []
   },
   "5523": {
     "acapital": false,
@@ -118308,10 +117237,10 @@
       {
         "city": "Janakpur",
         "coords": [
-          82.13076,
-          23.57013
+          81.77704,
+          23.73488
         ],
-        "key": "Bargaon (Madhya Pradesh & Chhattisgarh)-India",
+        "key": "Bharatpur (Madhya Pradesh & Chhattisgarh 2)-India",
         "start": "1791.1.1",
         "start_frac": 1791,
         "stop": "1822.1.1",
@@ -119330,10 +118259,10 @@
       {
         "city": "Castevoli",
         "coords": [
-          9.99465,
-          44.31474
+          9.88963,
+          44.31593
         ],
-        "key": "Bagnone-Italy",
+        "key": "Mulazzo-Italy",
         "start": "1797.1.1",
         "start_frac": 1797,
         "stop": "1807.1.1",
@@ -120442,10 +119371,10 @@
       {
         "city": "Eyumodjock",
         "coords": [
-          8.72301,
-          5.85926
+          9.313029,
+          5.748727
         ],
-        "key": "Effraya-Nigeria",
+        "key": "Mamfé-Cameroon",
         "start": "1801.1.1",
         "start_frac": 1801,
         "stop": "1901.1.1",
@@ -120634,34 +119563,21 @@
       {
         "city": "Kansala",
         "coords": [
-          0.777515,
-          9.258135
+          -14.083,
+          12.567
         ],
-        "key": "Bassar (Agglomeration)-Togo",
+        "key": "Kansala (2)-Guinea-Bissau",
         "start": "1801.1.1",
         "start_frac": 1801,
-        "stop": "1896.1.1",
-        "stop_frac": 1896
+        "stop": "1867.5.1",
+        "stop_frac": 1867.3333333333333
       }
     ]
   },
   "5666": {
     "acapital": false,
     "fill": "#95C0C2",
-    "timeline": [
-      {
-        "city": "Litoya",
-        "coords": [
-          25.861872,
-          -13.45699
-        ],
-        "key": "Kasempa-Zambia",
-        "start": "1801.1.1",
-        "start_frac": 1801,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "5667": {
     "acapital": false,
@@ -120954,20 +119870,7 @@
   "5683": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Kipembawe",
-        "coords": [
-          33.25653,
-          -8.02514
-        ],
-        "key": "Lupa Tingatinga-United Republic of Tanzania",
-        "start": "1801.1.1",
-        "start_frac": 1801,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "5684": {
     "acapital": false,
@@ -121030,10 +119933,10 @@
       {
         "city": "Kou Goa",
         "coords": [
-          15.5,
-          -20.17
+          15.01473,
+          -20.21234
         ],
-        "key": "Geduld-Namibia",
+        "key": "Fransfontein-Namibia",
         "start": "1801.1.1",
         "start_frac": 1801,
         "stop": "1896.1.1",
@@ -121062,38 +119965,12 @@
   "5689": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Kyong",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1801.1.1",
-        "start_frac": 1801,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "5690": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Loimaw",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1801.1.1",
-        "start_frac": 1801,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "5691": {
     "acapital": false,
@@ -121116,20 +119993,7 @@
   "5692": {
     "acapital": false,
     "fill": "#D1453B",
-    "timeline": [
-      {
-        "city": "Niani (Gambia)",
-        "coords": [
-          -14.91667,
-          13.61667
-        ],
-        "key": "Sukuta (2)-Gambia",
-        "start": "1801.1.1",
-        "start_frac": 1801,
-        "stop": "1901.1.1",
-        "stop_frac": 1901
-      }
-    ]
+    "timeline": []
   },
   "5693": {
     "acapital": false,
@@ -121170,20 +120034,7 @@
   "5695": {
     "acapital": false,
     "fill": "#9CBED9",
-    "timeline": [
-      {
-        "city": "Mamba",
-        "coords": [
-          33.00789,
-          -8.523542
-        ],
-        "key": "Mbuyuni-United Republic of Tanzania",
-        "start": "1801.1.1",
-        "start_frac": 1801,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "5696": {
     "acapital": false,
@@ -121244,12 +120095,12 @@
     "fill": "#AD2845",
     "timeline": [
       {
-        "city": "Momba",
+        "city": "Kalomo",
         "coords": [
-          26.495,
-          -17.042
+          26.487613,
+          -17.024014
         ],
-        "key": "Kalundu-Zambia",
+        "key": "Kalomo-Zambia",
         "start": "1801.1.1",
         "start_frac": 1801,
         "stop": "1891.1.1",
@@ -121280,12 +120131,12 @@
     "fill": "#687FAD",
     "timeline": [
       {
-        "city": "Muhambwe",
+        "city": "Kibondo",
         "coords": [
-          30.488033,
-          -4.196714
+          30.72028,
+          -3.58639
         ],
-        "key": "Makere-United Republic of Tanzania",
+        "key": "Kibondo-United Republic of Tanzania",
         "start": "1801.1.1",
         "start_frac": 1801,
         "stop": "1891.1.1",
@@ -121598,12 +120449,12 @@
     "fill": "#4E825E",
     "timeline": [
       {
-        "city": "Goba'ad",
+        "city": "Dikhil",
         "coords": [
-          41.96667,
-          11.01667
+          42.367726,
+          11.105353
         ],
-        "key": "Kouta Bouya-Djibouti",
+        "key": "Dikhil-Djibouti_2",
         "start": "1801.1.1",
         "start_frac": 1801,
         "stop": "1885.1.2",
@@ -121690,10 +120541,10 @@
       {
         "city": "Gomani",
         "coords": [
-          39.2167,
-          -5.8333
+          39.226523,
+          -5.822467
         ],
-        "key": "Mkokotoni-Tanzania",
+        "key": "Tumbatu Gomani-United Republic of Tanzania",
         "start": "1801.1.1",
         "start_frac": 1801,
         "stop": "1857.1.1",
@@ -121708,10 +120559,10 @@
       {
         "city": "Mdabulo",
         "coords": [
-          34.714694,
-          -8.327496
+          35.28333,
+          -8.6
         ],
-        "key": "Mapogoro-United Republic of Tanzania",
+        "key": "Mufindi-United Republic of Tanzania",
         "start": "1801.1.1",
         "start_frac": 1801,
         "stop": "1891.1.1",
@@ -121758,38 +120609,12 @@
   "5727": {
     "acapital": false,
     "fill": "#405F85",
-    "timeline": [
-      {
-        "city": "Niani",
-        "coords": [
-          -14.91667,
-          13.61667
-        ],
-        "key": "Sukuta (2)-Gambia",
-        "start": "1801.1.1",
-        "start_frac": 1801,
-        "stop": "1901.1.1",
-        "stop_frac": 1901
-      }
-    ]
+    "timeline": []
   },
   "5728": {
     "acapital": false,
     "fill": "#CF658F",
-    "timeline": [
-      {
-        "city": "Mahjaba",
-        "coords": [
-          45.3,
-          13.21667
-        ],
-        "key": "Ja'ār-Yemen (3)",
-        "start": "1801.1.1",
-        "start_frac": 1801,
-        "stop": "1904.1.1",
-        "stop_frac": 1904
-      }
-    ]
+    "timeline": []
   },
   "5729": {
     "acapital": false,
@@ -121868,12 +120693,12 @@
     "fill": "#90A16A",
     "timeline": [
       {
-        "city": "Ussuwi",
+        "city": "Ngara",
         "coords": [
-          30.791223,
-          -3.193758
+          30.661801,
+          -2.503848
         ],
-        "key": "Camazi-Burundi",
+        "key": "Ngara-United Republic of Tanzania",
         "start": "1801.1.1",
         "start_frac": 1801,
         "stop": "1891.1.1",
@@ -122172,20 +120997,7 @@
   "5750": {
     "acapital": false,
     "fill": "#AD2845",
-    "timeline": [
-      {
-        "city": "Gongwe",
-        "coords": [
-          38.35,
-          -4.8667
-        ],
-        "key": "Vuga-United Republic of Tanzania",
-        "start": "1802.1.1",
-        "start_frac": 1802,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "5751": {
     "acapital": false,
@@ -123112,20 +121924,7 @@
   "5801": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Fort Zeelandia",
-        "coords": [
-          -58.49507,
-          6.88824
-        ],
-        "key": "Johanna-Guyana",
-        "start": "1804.1.1",
-        "start_frac": 1804,
-        "stop": "1814.8.13",
-        "stop_frac": 1814.613698630137
-      }
-    ]
+    "timeline": []
   },
   "5802": {
     "acapital": false,
@@ -124688,32 +123487,7 @@
   "5884": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Helgoland",
-        "coords": [
-          7.93486,
-          53.78329
-        ],
-        "key": "Wangerooge-Germany",
-        "start": "1808.1.1",
-        "start_frac": 1808,
-        "stop": "1890.7.1",
-        "stop_frac": 1890.495890410959
-      },
-      {
-        "city": "Helgoland",
-        "coords": [
-          7.93486,
-          53.78329
-        ],
-        "key": "Wangerooge-Germany",
-        "start": "1945.5.11",
-        "start_frac": 1945.3561643835617,
-        "stop": "1952.3.1",
-        "stop_frac": 1952.1639344262296
-      }
-    ]
+    "timeline": []
   },
   "5885": {
     "acapital": false,
@@ -124758,10 +123532,10 @@
       {
         "city": "Katagum",
         "coords": [
-          10.189014,
-          11.672799
+          10.348828,
+          12.285695
         ],
-        "key": "Azare-Nigeria",
+        "key": "Katagum-Nigeria",
         "start": "1808.1.1",
         "start_frac": 1808,
         "stop": "1903.11.1",
@@ -125018,20 +123792,7 @@
   "5901": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Namhkai",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1809.1.1",
-        "start_frac": 1809,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "5902": {
     "acapital": false,
@@ -125694,10 +124455,10 @@
       {
         "city": "Montevideo",
         "coords": [
-          -58.23218,
-          -32.48468
+          -56.1645,
+          -34.9011
         ],
-        "key": "Concepción del Uruguay-Argentina",
+        "key": "Montevideo-Uruguay",
         "start": "1811.2.28",
         "start_frac": 1811.158904109589,
         "stop": "1811.4.9",
@@ -126046,20 +124807,7 @@
   "5960": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Bhaisaunda",
-        "coords": [
-          80.33491,
-          25.47758
-        ],
-        "key": "Banda-India",
-        "start": "1813.1.1",
-        "start_frac": 1813,
-        "stop": "1948.1.1",
-        "stop_frac": 1948
-      }
-    ]
+    "timeline": []
   },
   "5961": {
     "acapital": false,
@@ -126158,20 +124906,7 @@
   "5967": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Paldeo",
-        "coords": [
-          80.91645,
-          25.21473
-        ],
-        "key": "Chitrakoot Dham-India",
-        "start": "1813.1.1",
-        "start_frac": 1813,
-        "stop": "1949.1.1",
-        "stop_frac": 1949
-      }
-    ]
+    "timeline": []
   },
   "5968": {
     "acapital": false,
@@ -126524,20 +125259,7 @@
   "5989": {
     "acapital": false,
     "fill": "#687FAD",
-    "timeline": [
-      {
-        "city": "Purificación",
-        "coords": [
-          -57.93381,
-          -31.38153
-        ],
-        "key": "Salto-Uruguay",
-        "start": "1814.7.1",
-        "start_frac": 1814.495890410959,
-        "stop": "1815.1.10",
-        "stop_frac": 1815.0246575342467
-      }
-    ]
+    "timeline": []
   },
   "5990": {
     "acapital": false,
@@ -126618,12 +125340,12 @@
       {
         "city": "Naosanabis",
         "coords": [
-          19.372,
-          -23.648
+          18.7912,
+          -23.50462
         ],
-        "key": "Aminuis-Namibia",
-        "start": "1815.1.1",
-        "start_frac": 1815,
+        "key": "Leonardville-Namibia",
+        "start": "1840.1.1",
+        "start_frac": 1840,
         "stop": "1856.1.1",
         "stop_frac": 1856
       },
@@ -126722,20 +125444,7 @@
   "5998": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Loi-ai",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1815.1.1",
-        "start_frac": 1815,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "5999": {
     "acapital": false,
@@ -127348,20 +126057,7 @@
   "6033": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Jaso",
-        "coords": [
-          80.48885,
-          24.52209
-        ],
-        "key": "Futtepur-India",
-        "start": "1817.1.1",
-        "start_frac": 1817,
-        "stop": "1949.1.1",
-        "stop_frac": 1949
-      }
-    ]
+    "timeline": []
   },
   "6034": {
     "acapital": false,
@@ -128464,10 +127160,10 @@
           23.26206
         ],
         "key": "Baikunthpur-India",
-        "start": "1819.12.24",
-        "start_frac": 1819.978082191781,
-        "stop": "1949.1.1",
-        "stop_frac": 1949
+        "start": "1901.1.1",
+        "start_frac": 1901,
+        "stop": "1948.1.1",
+        "stop_frac": 1948
       }
     ]
   },
@@ -128948,10 +127644,10 @@
       {
         "city": "Janakpur",
         "coords": [
-          82.13076,
-          23.57013
+          81.77704,
+          23.73488
         ],
-        "key": "Bargaon (Madhya Pradesh & Chhattisgarh)-India",
+        "key": "Bharatpur (Madhya Pradesh & Chhattisgarh 2)-India",
         "start": "1822.1.1",
         "start_frac": 1822,
         "stop": "1948.1.1",
@@ -129628,12 +128324,12 @@
         "stop_frac": 1889
       },
       {
-        "city": "Manjacaze",
+        "city": "Mandlakazi",
         "coords": [
-          32.623913,
-          -18.978932
+          33.876905,
+          -24.711484
         ],
-        "key": "Mutare-Zimbabwe",
+        "key": "Vila de Mandlakazi-Mozambique",
         "start": "1889.1.1",
         "start_frac": 1889,
         "stop": "1895.12.28",
@@ -129648,14 +128344,14 @@
       {
         "city": "Kot Kutlehar",
         "coords": [
-          76.52695,
-          30.96896
+          76.35758,
+          31.61378
         ],
-        "key": "Rupnagar-India",
+        "key": "Bangana-India",
         "start": "1826.1.1",
         "start_frac": 1826,
-        "stop": "1958.1.1",
-        "stop_frac": 1958
+        "stop": "1948.4.15",
+        "stop_frac": 1948.2882513661202
       }
     ]
   },
@@ -129996,10 +128692,10 @@
       {
         "city": "Akhulgo",
         "coords": [
-          46.78663,
-          42.71149
+          46.7444,
+          42.7389
         ],
-        "key": "Untsukul-Russia",
+        "key": "Ashilta-Russia",
         "start": "1832.10.17",
         "start_frac": 1832.792349726776,
         "stop": "1839.8.22",
@@ -130032,10 +128728,10 @@
       {
         "city": "Gunib",
         "coords": [
-          47.0399,
-          42.3266
+          46.95551,
+          42.39119
         ],
-        "key": "Chokh Gorodishche-Russia",
+        "key": "Gunib Fortress-Russia",
         "start": "1859.4.1",
         "start_frac": 1859.2465753424658,
         "stop": "1860.1.1",
@@ -130328,20 +129024,7 @@
   "6186": {
     "acapital": false,
     "fill": "#B37B50",
-    "timeline": [
-      {
-        "city": "Taʻu",
-        "coords": [
-          -169.67851,
-          -14.17117
-        ],
-        "key": "Ofu-American Samoa",
-        "start": "1831.1.1",
-        "start_frac": 1831,
-        "stop": "1900.2.16",
-        "stop_frac": 1900.1260273972603
-      }
-    ]
+    "timeline": []
   },
   "6187": {
     "acapital": false,
@@ -130484,20 +129167,7 @@
   "6194": {
     "acapital": false,
     "fill": "#687FAD",
-    "timeline": [
-      {
-        "city": "Balhaf",
-        "coords": [
-          48.32464,
-          14.00994
-        ],
-        "key": "Cane Emporium-Yemen",
-        "start": "1831.1.1",
-        "start_frac": 1831,
-        "stop": "1889.1.1",
-        "stop_frac": 1889
-      }
-    ]
+    "timeline": []
   },
   "6195": {
     "acapital": false,
@@ -131158,20 +129828,7 @@
   "6232": {
     "acapital": false,
     "fill": "#B37B50",
-    "timeline": [
-      {
-        "city": "Chala",
-        "coords": [
-          36.22726,
-          7.28196
-        ],
-        "key": "Bonga-Ethiopia",
-        "start": "1836.1.1",
-        "start_frac": 1836,
-        "stop": "1888.1.1",
-        "stop_frac": 1888
-      }
-    ]
+    "timeline": []
   },
   "6233": {
     "acapital": false,
@@ -131252,10 +129909,10 @@
       {
         "city": "Washington-on-the-Brazos",
         "coords": [
-          -96.39562,
-          30.15816
+          -96.1536,
+          30.3247
         ],
-        "key": "Brenham-Texas",
+        "key": "Washington-on-the-Brazos-Texas",
         "start": "1836.3.2",
         "start_frac": 1836.1666666666667,
         "stop": "1836.10.3",
@@ -132536,20 +131193,7 @@
   "6298": {
     "acapital": false,
     "fill": "#B37B50",
-    "timeline": [
-      {
-        "city": "Mohammadgarh",
-        "coords": [
-          77.81092,
-          23.52604
-        ],
-        "key": "Vidisha-India",
-        "start": "1843.1.1",
-        "start_frac": 1843,
-        "stop": "1851.1.1",
-        "stop_frac": 1851
-      }
-    ]
+    "timeline": []
   },
   "6299": {
     "acapital": false,
@@ -132599,9 +131243,9 @@
         ],
         "key": "Kangar-Malaysia",
         "start": "1843.5.20",
-        "start_frac": 1843.3808219178081,
-        "stop": "1910.1.1",
-        "stop_frac": 1910
+        "start_frac": 1843.3852459016393,
+        "stop": "1909.7.16",
+        "stop_frac": 1909.5409836065573
       }
     ]
   },
@@ -133568,10 +132212,10 @@
       {
         "city": "Datarpur",
         "coords": [
-          75.95297,
-          31.96395
+          75.81493,
+          31.93849
         ],
-        "key": "Ghamrur-India",
+        "key": "Rakri-India",
         "start": "1850.1.1",
         "start_frac": 1850,
         "stop": "1949.1.1",
@@ -133666,10 +132310,10 @@
       {
         "city": "Ambliara",
         "coords": [
-          73.15742,
-          23.24381
+          73.07199,
+          23.21216
         ],
-        "key": "Rampura (Maharashtra & Gujarat & Goa)-India",
+        "key": "Jitpura-India",
         "start": "1851.1.1",
         "start_frac": 1851,
         "stop": "1943.10.7",
@@ -134040,92 +132684,27 @@
   "6386": {
     "acapital": false,
     "fill": "#AEC76D",
-    "timeline": [
-      {
-        "city": "Bouay",
-        "coords": [
-          3.205016,
-          9.936414
-        ],
-        "key": "Nikki-Benin",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1895.1.1",
-        "stop_frac": 1895
-      }
-    ]
+    "timeline": []
   },
   "6387": {
     "acapital": false,
     "fill": "#D1453B",
-    "timeline": [
-      {
-        "city": "Bugando",
-        "coords": [
-          32.8875,
-          -2.52361
-        ],
-        "key": "Capri Point-United Republic of Tanzania",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "6388": {
     "acapital": false,
     "fill": "#B37B50",
-    "timeline": [
-      {
-        "city": "Buhimba",
-        "coords": [
-          30.791223,
-          -3.193758
-        ],
-        "key": "Camazi-Burundi",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "6389": {
     "acapital": false,
     "fill": "#283C70",
-    "timeline": [
-      {
-        "city": "Bukome",
-        "coords": [
-          31.77861,
-          -2.77833
-        ],
-        "key": "Buzirayombo-United Republic of Tanzania",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "6390": {
     "acapital": false,
     "fill": "#687FAD",
-    "timeline": [
-      {
-        "city": "Butundwe",
-        "coords": [
-          32.8875,
-          -2.52361
-        ],
-        "key": "Capri Point-United Republic of Tanzania",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "6391": {
     "acapital": false,
@@ -134196,20 +132775,7 @@
   "6397": {
     "acapital": false,
     "fill": "#4E825E",
-    "timeline": [
-      {
-        "city": "Ipito",
-        "coords": [
-          33.25653,
-          -8.02514
-        ],
-        "key": "Lupa Tingatinga-United Republic of Tanzania",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "6398": {
     "acapital": false,
@@ -134270,12 +132836,12 @@
     "fill": "#AEC76D",
     "timeline": [
       {
-        "city": "Kika",
+        "city": "Kika I",
         "coords": [
-          2.622662,
-          9.360212
+          2.77653,
+          9.291527
         ],
-        "key": "Parakou-Benin",
+        "key": "Kika I-Benin",
         "start": "1851.1.1",
         "start_frac": 1851,
         "stop": "1895.1.1",
@@ -134290,10 +132856,10 @@
       {
         "city": "Mocímboa da Praia",
         "coords": [
-          31.742509,
-          -2.36282
+          40.34973,
+          -11.356111
         ],
-        "key": "Muganza-United Republic of Tanzania",
+        "key": "Vila de Mocimboa da Praia-Mozambique",
         "start": "1851.1.1",
         "start_frac": 1851,
         "stop": "1891.1.1",
@@ -134380,10 +132946,10 @@
       {
         "city": "Lewoh",
         "coords": [
-          9.99185,
-          5.51236
+          9.886814,
+          5.466546
         ],
-        "key": "Fongo-Tongo-Cameroon",
+        "key": "Fontem-Cameroon",
         "start": "1851.1.1",
         "start_frac": 1851,
         "stop": "1901.1.1",
@@ -134396,12 +132962,12 @@
     "fill": "#AD2845",
     "timeline": [
       {
-        "city": "Mbaga",
+        "city": "Nduru Mbaga",
         "coords": [
-          37.65,
-          -3.65
+          37.9,
+          -4.16667
         ],
-        "key": "Ugweno-United Republic of Tanzania",
+        "key": "Nduru Mbaga-United Republic of Tanzania",
         "start": "1851.1.1",
         "start_frac": 1851,
         "stop": "1891.1.1",
@@ -134430,20 +132996,7 @@
   "6410": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Mohammadgarh",
-        "coords": [
-          77.81092,
-          23.52604
-        ],
-        "key": "Vidisha-India",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1948.1.1",
-        "stop_frac": 1948
-      }
-    ]
+    "timeline": []
   },
   "6411": {
     "acapital": false,
@@ -134538,20 +133091,7 @@
   "6416": {
     "acapital": false,
     "fill": "#B37B50",
-    "timeline": [
-      {
-        "city": "Nkolandom",
-        "coords": [
-          11.214,
-          2.842
-        ],
-        "key": "Nko'ovos-Cameroon",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1901.1.1",
-        "stop_frac": 1901
-      }
-    ]
+    "timeline": []
   },
   "6417": {
     "acapital": false,
@@ -134564,10 +133104,10 @@
           20.70419
         ],
         "key": "Balangir-India",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1949.1.1",
-        "stop_frac": 1949
+        "start": "1871.1.1",
+        "start_frac": 1871,
+        "stop": "1948.1.1",
+        "stop_frac": 1948
       }
     ]
   },
@@ -134664,20 +133204,7 @@
   "6423": {
     "acapital": false,
     "fill": "#283C70",
-    "timeline": [
-      {
-        "city": "Nyasoso",
-        "coords": [
-          9.934282,
-          4.959394
-        ],
-        "key": "Nkongsamba-Cameroon",
-        "start": "1851.1.1",
-        "start_frac": 1851,
-        "stop": "1901.1.1",
-        "stop_frac": 1901
-      }
-    ]
+    "timeline": []
   },
   "6424": {
     "acapital": false,
@@ -134798,20 +133325,7 @@
   "6432": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Bwina",
-        "coords": [
-          31.76681,
-          -2.636634
-        ],
-        "key": "Chato-United Republic of Tanzania",
-        "start": "1852.1.1",
-        "start_frac": 1852,
-        "stop": "1891.1.1",
-        "stop_frac": 1891
-      }
-    ]
+    "timeline": []
   },
   "6433": {
     "acapital": true,
@@ -135022,12 +133536,12 @@
     "fill": "#944481",
     "timeline": [
       {
-        "city": "Ussuwi",
+        "city": "Biharamulo",
         "coords": [
-          31.76681,
-          -2.636634
+          31.306135,
+          -2.638155
         ],
-        "key": "Chato-United Republic of Tanzania",
+        "key": "Biharamulo Mjini-United Republic of Tanzania",
         "start": "1854.1.1",
         "start_frac": 1854,
         "stop": "1891.1.1",
@@ -135598,12 +134112,12 @@
     "fill": "#95C0C2",
     "timeline": [
       {
-        "city": "Benna",
+        "city": "Moussayah",
         "coords": [
-          -13.356919,
-          10.367008
+          -12.860136,
+          9.45486
         ],
-        "key": "Tondon-Guinea",
+        "key": "Moussayah-Guinea",
         "start": "1859.1.1",
         "start_frac": 1859,
         "stop": "1892.1.1",
@@ -136794,10 +135308,10 @@
       {
         "city": "Phoenix",
         "coords": [
-          -111.83147,
-          33.41518
+          -112.074,
+          33.4484
         ],
-        "key": "Mesa-Arizona",
+        "key": "Phoenix-Arizona",
         "start": "1889.2.4",
         "start_frac": 1889.0931506849315,
         "stop": "1912.2.14",
@@ -136994,18 +135508,6 @@
     "fill": "#944481",
     "timeline": [
       {
-        "city": "Bannack",
-        "coords": [
-          -112.66007,
-          45.89623
-        ],
-        "key": "Butte-Montana",
-        "start": "1864.5.26",
-        "start_frac": 1864.3989071038252,
-        "stop": "1865.2.7",
-        "stop_frac": 1865.1013698630136
-      },
-      {
         "city": "Virginia City",
         "coords": [
           -111.94111,
@@ -137104,10 +135606,10 @@
       {
         "city": "Baosheng",
         "coords": [
-          105.70483,
-          21.23695
+          103.97066,
+          22.48556
         ],
-        "key": "Phuc Yen-Vietnam",
+        "key": "Lao Cai-Vietnam",
         "start": "1865.1.1",
         "start_frac": 1865,
         "stop": "1884.7.1",
@@ -137125,7 +135627,7 @@
           81.324,
           43.917
         ],
-        "key": "Almalik-China",
+        "key": "Yining-China",
         "start": "1865.1.1",
         "start_frac": 1865,
         "stop": "1872.1.1",
@@ -137752,20 +136254,7 @@
   "6599": {
     "acapital": false,
     "fill": "#687FAD",
-    "timeline": [
-      {
-        "city": "Leo",
-        "coords": [
-          -2.093813,
-          11.100792
-        ],
-        "key": "Léo-Burkina Faso",
-        "start": "1871.1.1",
-        "start_frac": 1871,
-        "stop": "1900.1.1",
-        "stop_frac": 1900
-      }
-    ]
+    "timeline": []
   },
   "6600": {
     "acapital": false,
@@ -137810,20 +136299,7 @@
   "6603": {
     "acapital": false,
     "fill": "#E0C25E",
-    "timeline": [
-      {
-        "city": "Pangmi",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1871.1.1",
-        "start_frac": 1871,
-        "stop": "1886.1.1",
-        "stop_frac": 1886
-      }
-    ]
+    "timeline": []
   },
   "6604": {
     "acapital": false,
@@ -139702,38 +138178,12 @@
   "6706": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Kyawkku",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6707": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Kyong",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6708": {
     "acapital": false,
@@ -139774,20 +138224,7 @@
   "6710": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Loi-ai",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6711": {
     "acapital": false,
@@ -139810,20 +138247,7 @@
   "6712": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Loimaw",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6713": {
     "acapital": false,
@@ -139900,20 +138324,7 @@
   "6717": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Mawson",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6718": {
     "acapital": false,
@@ -140030,10 +138441,10 @@
       {
         "city": "Mobye",
         "coords": [
-          96.86029,
-          19.61452
+          97.00668,
+          19.86766
         ],
-        "key": "Saungkan-Myanmar",
+        "key": "Pekon-Myanmar",
         "start": "1886.1.1",
         "start_frac": 1886,
         "stop": "1948.1.4",
@@ -140098,20 +138509,7 @@
   "6728": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Namhkai",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6729": {
     "acapital": false,
@@ -140152,38 +138550,12 @@
   "6731": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Nawngwawn",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6732": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Pangmi",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6733": {
     "acapital": false,
@@ -140192,10 +138564,10 @@
       {
         "city": "Pindaya",
         "coords": [
-          96.93552,
-          20.65834
+          96.66266,
+          20.94318
         ],
-        "key": "Nyaungshwe-Myanmar",
+        "key": "Pangtara-Myanmar",
         "start": "1886.1.1",
         "start_frac": 1886,
         "stop": "1948.1.4",
@@ -140206,38 +138578,12 @@
   "6734": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Poila",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6735": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Sakoi",
-        "coords": [
-          96.93552,
-          20.65834
-        ],
-        "key": "Nyaungshwe-Myanmar",
-        "start": "1886.1.1",
-        "start_frac": 1886,
-        "stop": "1948.1.4",
-        "stop_frac": 1948.0081967213114
-      }
-    ]
+    "timeline": []
   },
   "6736": {
     "acapital": false,
@@ -141342,20 +139688,7 @@
   "6794": {
     "acapital": false,
     "fill": "#EBBCC5",
-    "timeline": [
-      {
-        "city": "Makrai",
-        "coords": [
-          77.04489,
-          22.08704
-        ],
-        "key": "Balakhera (Madhya Pradesh & Chhattisgarh)-India",
-        "start": "1891.1.1",
-        "start_frac": 1891,
-        "stop": "1948.1.2",
-        "stop_frac": 1948.0027322404371
-      }
-    ]
+    "timeline": []
   },
   "6795": {
     "acapital": false,
@@ -142000,10 +140333,10 @@
       {
         "city": "Biak-na-Bato",
         "coords": [
-          120.9747,
-          14.5896
+          120.97833,
+          15.14583
         ],
-        "key": "Manila-Philippines",
+        "key": "San Miguel-Philippines",
         "start": "1897.11.1",
         "start_frac": 1897.8328767123287,
         "stop": "1897.12.15",
@@ -145876,10 +144209,10 @@
       {
         "city": "Florynka",
         "coords": [
-          20.98181,
-          49.44486
+          20.98394,
+          49.55359
         ],
-        "key": "Krynica-Zdrój-Poland",
+        "key": "Florynka-Poland",
         "start": "1918.12.5",
         "start_frac": 1918.9260273972602,
         "stop": "1920.4.1",
@@ -146850,10 +145183,10 @@
       {
         "city": "Aleppo",
         "coords": [
-          36.69692,
-          36.21496
+          37.1628,
+          36.1992
         ],
-        "key": "Babisqa-Syria",
+        "key": "Halab-Syria",
         "start": "1920.9.1",
         "start_frac": 1920.6666666666667,
         "stop": "1922.6.28",
@@ -148062,10 +146395,10 @@
       {
         "city": "Kurdava",
         "coords": [
-          44.08417,
-          39.54694
+          44.21883,
+          39.57499
         ],
-        "key": "Doğubayazıt-Turkey",
+        "key": "Ciftlikkoey-Turkey",
         "start": "1927.10.28",
         "start_frac": 1927.8219178082193,
         "stop": "1930.10.1",
@@ -150898,10 +149231,10 @@
       {
         "city": "Saipan",
         "coords": [
-          145.70245,
-          15.14672
+          145.75391,
+          15.21129
         ],
-        "key": "Chalan Kanoa-Northern Mariana Islands",
+        "key": "Capitol Hill-Northern Mariana Islands",
         "start": "1962.7.1",
         "start_frac": 1962.495890410959,
         "stop": "1986.11.4",
@@ -151916,10 +150249,10 @@
       {
         "city": "Paramaribo",
         "coords": [
-          -55.11929,
-          5.84342
+          -55.16682,
+          5.86638
         ],
-        "key": "Blauwgrond-Suriname",
+        "key": "Paramaribo-Suriname",
         "start": "1954.12.15",
         "start_frac": 1954.9534246575342,
         "stop": "1975.11.25",
@@ -151956,8 +150289,8 @@
           -21.328693
         ],
         "key": "Saint-Pierre (Agglomeration)-Reunion",
-        "start": "1955.8.6",
-        "start_frac": 1955.5945205479452,
+        "start": "1997.2.27",
+        "start_frac": 1997.1543715846994,
         "stop": "2026.1.1",
         "stop_frac": 2026
       }
@@ -154952,10 +153285,10 @@
       {
         "city": "Paramaribo",
         "coords": [
-          -55.11929,
-          5.84342
+          -55.16682,
+          5.86638
         ],
-        "key": "Blauwgrond-Suriname",
+        "key": "Paramaribo-Suriname",
         "start": "1975.11.25",
         "start_frac": 1975.8986301369864,
         "stop": "2026.1.1",
@@ -155954,20 +154287,7 @@
   "7617": {
     "acapital": false,
     "fill": "#D1453B",
-    "timeline": [
-      {
-        "city": "Louieville",
-        "coords": [
-          31.494596,
-          -25.699377
-        ],
-        "key": "Schoemansdal-South Africa",
-        "start": "1984.8.31",
-        "start_frac": 1984.6639344262296,
-        "stop": "1994.4.27",
-        "stop_frac": 1994.317808219178
-      }
-    ]
+    "timeline": []
   },
   "7618": {
     "acapital": false,
@@ -156064,10 +154384,10 @@
       {
         "city": "Saipan",
         "coords": [
-          145.70245,
-          15.14672
+          145.75391,
+          15.21129
         ],
-        "key": "Chalan Kanoa-Northern Mariana Islands",
+        "key": "Capitol Hill-Northern Mariana Islands",
         "start": "1986.11.4",
         "start_frac": 1986.841095890411,
         "stop": "2026.1.1",
@@ -159122,38 +157442,12 @@
   "7826": {
     "acapital": false,
     "fill": "#9CBED9",
-    "timeline": [
-      {
-        "city": "Camp Victoria",
-        "coords": [
-          93.60962,
-          22.64276
-        ],
-        "key": "Hakha-Myanmar",
-        "start": "2023.12.1",
-        "start_frac": 2023.9150684931508,
-        "stop": "2023.12.6",
-        "stop_frac": 2023.9287671232876
-      }
-    ]
+    "timeline": []
   },
   "7827": {
     "acapital": false,
     "fill": "#9CBED9",
-    "timeline": [
-      {
-        "city": "Camp Victoria",
-        "coords": [
-          93.60962,
-          22.64276
-        ],
-        "key": "Hakha-Myanmar",
-        "start": "2023.12.6",
-        "start_frac": 2023.9287671232876,
-        "stop": "2026.1.1",
-        "stop_frac": 2026
-      }
-    ]
+    "timeline": []
   },
   "7828": {
     "acapital": false,
@@ -159252,10 +157546,10 @@
       {
         "city": "Aleppo",
         "coords": [
-          36.69692,
-          36.21496
+          37.1628,
+          36.1992
         ],
-        "key": "Babisqa-Syria",
+        "key": "Halab-Syria",
         "start": "2024.11.27",
         "start_frac": 2024.9043715846994,
         "stop": "2024.12.10",

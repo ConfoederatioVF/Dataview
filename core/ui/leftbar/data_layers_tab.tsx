@@ -7,6 +7,7 @@ import {
   isBorderDatasetMatch,
   isSubadminBorderDatasetId,
   normaliseBorderDatasetId,
+  resolveHistoricalBordersAppearance,
 } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { HistoricalBordersSettings } from '@ui/rightbar/mapmodes/historical_borders_settings'
@@ -31,6 +32,54 @@ export interface DataLayersTabProps {
   stadesterCityCount?: number
   stadesterConfig?: StadesterConfig
   userRole?: UserRole
+}
+
+/**
+ * Updates historical borders state when selecting or toggling a border layer row.
+ *
+ * @param {HistoricalBordersConfig} arg0_prev
+ * @param {ParsedDataLayer} arg1_layer
+ * @param {boolean} arg2_toggle_if_active
+ *
+ * @returns {HistoricalBordersConfig}
+ */
+function applyBorderLayerSelection (
+  arg0_prev: HistoricalBordersConfig,
+  arg1_layer: ParsedDataLayer,
+  arg2_toggle_if_active: boolean
+): HistoricalBordersConfig {
+  //Convert from parameters
+  let layer = arg1_layer
+  let prev = arg0_prev
+  let toggle_if_active = arg2_toggle_if_active
+
+  //Declare local instance variables
+  let is_currently_active = prev.enabled && isBorderDatasetMatch(prev.dataset, layer.id)
+  let next_dataset: string
+  let resolved_appearance: Partial<HistoricalBordersConfig>
+
+  //Guard clauses
+  if (toggle_if_active && is_currently_active) {
+    return {
+      ...prev,
+      enabled: false,
+    }
+  }
+
+  //Function body
+  next_dataset = (layer.id === 'subadmin_borders' && isSubadminBorderDatasetId(prev.dataset))
+    ? normaliseBorderDatasetId(prev.dataset)
+    : normaliseBorderDatasetId(layer.id)
+  resolved_appearance = resolveHistoricalBordersAppearance(layer, prev)
+
+  //Return statement
+  return {
+    ...prev,
+    ...resolved_appearance,
+    dataset: next_dataset,
+    display_options: layer.display_options || prev.display_options,
+    enabled: true,
+  }
 }
 
 /**
@@ -305,23 +354,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                 onClick={() => {
                   if (accessible) {
                     if (is_borders && on_change_historical_borders_config) {
-                      on_change_historical_borders_config((arg0_prev) => {
-                        let is_currently_active = arg0_prev.enabled && isBorderDatasetMatch(arg0_prev.dataset, arg0_layer.id)
-                        if (is_currently_active) {
-                          return {
-                            ...arg0_prev,
-                            enabled: false,
-                          }
-                        }
-                        let next_dataset = (arg0_layer.id === 'subadmin_borders' && isSubadminBorderDatasetId(arg0_prev.dataset))
-                          ? normaliseBorderDatasetId(arg0_prev.dataset)
-                          : normaliseBorderDatasetId(arg0_layer.id)
-                        return {
-                          ...arg0_prev,
-                          dataset: next_dataset,
-                          enabled: true,
-                        }
-                      })
+                      on_change_historical_borders_config((arg0_prev) => applyBorderLayerSelection(arg0_prev, arg0_layer, true))
                     } else if (is_vector_overlay && is_stadester && on_change_stadester_config) {
                       on_change_stadester_config((arg0_prev) => ({
                         ...arg0_prev,
@@ -385,11 +418,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                         checked={is_overlay_active}
                         onChange={() => {
                           if (is_borders && on_change_historical_borders_config) {
-                            on_change_historical_borders_config((arg0_prev) => ({
-                              ...arg0_prev,
-                              dataset: arg0_layer.id,
-                              enabled: true,
-                            }))
+                            on_change_historical_borders_config((arg0_prev) => applyBorderLayerSelection(arg0_prev, arg0_layer, false))
                           } else if (is_stadester && on_change_stadester_config) {
                             on_change_stadester_config((arg0_prev) => ({
                               ...arg0_prev,

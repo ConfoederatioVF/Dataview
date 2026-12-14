@@ -14,6 +14,7 @@ import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { DEFAULT_UNIFIED_TIERS, type HistoricalBordersConfig, type ProjectionType } from '@framework/geopng/types.ts'
+import { ATLAS_CONFIG } from '@common'
 
 export interface HistoricalBordersLayerOptions {
   config?: HistoricalBordersConfig
@@ -70,6 +71,59 @@ function parseHexToRgba (arg0_hex: string, arg1_alpha: number = 255): [number, n
     return [212, 175, 55, alpha]
 
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255, alpha]
+}
+
+/**
+ * Resolves unified subadmin stroke widths for ADM0–ADM3 from `ATLAS_CONFIG.subadmin_borders`, scaled proportionally by the active Stroke Width slider value.
+ *
+ * @param {number} [arg0_stroke_width]
+ *
+ * @returns {{ adm0: number; adm1: number; adm2: number; adm3: number }}
+ */
+function resolveUnifiedTierWidths (
+  arg0_stroke_width?: number
+): { adm0: number; adm1: number; adm2: number; adm3: number } {
+  //Convert from parameters
+  let stroke_width = arg0_stroke_width
+
+  //Declare local instance variables
+  let base_cfg = ATLAS_CONFIG?.subadmin_borders
+  let base_stroke: number
+  let effective_stroke: number
+  let raw_base_stroke = Number(base_cfg?.display_options?.stroke_width)
+  let scale: number
+  let tier_cfg = base_cfg?.default_unified_tiers
+
+  //Function body
+  if (Number.isFinite(raw_base_stroke) && raw_base_stroke > 0) {
+    base_stroke = raw_base_stroke
+  } else {
+    base_stroke = 1.0
+  }
+
+  if (stroke_width !== undefined && Number.isFinite(stroke_width)) {
+    effective_stroke = stroke_width
+  } else {
+    effective_stroke = base_stroke
+  }
+
+  scale = effective_stroke > 0 ? effective_stroke/base_stroke : 0
+
+  let getTierWidth = (arg0_key: 'adm0' | 'adm1' | 'adm2' | 'adm3', arg1_fallback: number): number => {
+    let raw_w = Number(tier_cfg?.[arg0_key]?.stroke_width)
+    let default_w = (Number.isFinite(raw_w) && raw_w >= 0) ? raw_w : arg1_fallback
+
+    //Return statement
+    return default_w*scale
+  }
+
+  //Return statement
+  return {
+    adm0: getTierWidth('adm0', 1.0),
+    adm1: getTierWidth('adm1', 0.5),
+    adm2: getTierWidth('adm2', 0.5),
+    adm3: getTierWidth('adm3', 0.5),
+  }
 }
 
 /**
@@ -474,30 +528,27 @@ function buildHistoricalBordersLayersInternal (
         }
         let show_adm0 = Boolean((tiers.adm0Visible ?? true) && slice.tiers[0].feat_count > 0)
         let sub_fill_enabled = !show_adm0 && fill_alpha > 0
-        let w_adm0 = stroke_width > 0 ? Math.max(stroke_width * 1.5, 1.35) : 0
-        let w_adm1 = stroke_width
-        let w_adm2 = stroke_width > 0 ? Math.max(0.6, stroke_width * 0.75) : 0
-        let w_adm3 = stroke_width > 0 ? Math.max(0.45, stroke_width * 0.55) : 0
+        let tier_widths = resolveUnifiedTierWidths(config?.strokeWidth)
 
         if (show_adm0)
           pushBinaryFillLayer(`${bin_base_id}-adm0-fill`, 0)
         if ((tiers.adm3Visible ?? true) && slice.tiers[3].feat_count > 0) {
           if (sub_fill_enabled)
             pushBinaryFillLayer(`${bin_base_id}-adm3-fill`, 3)
-          pushBinaryStrokeLayer(`${bin_base_id}-adm3`, 3, w_adm3, 165, [2, 3])
+          pushBinaryStrokeLayer(`${bin_base_id}-adm3`, 3, tier_widths.adm3, 165, [2, 3])
         }
         if ((tiers.adm2Visible ?? true) && slice.tiers[2].feat_count > 0) {
           if (sub_fill_enabled)
             pushBinaryFillLayer(`${bin_base_id}-adm2-fill`, 2)
-          pushBinaryStrokeLayer(`${bin_base_id}-adm2`, 2, w_adm2, 185, [6, 4])
+          pushBinaryStrokeLayer(`${bin_base_id}-adm2`, 2, tier_widths.adm2, 185, [6, 4])
         }
         if ((tiers.adm1Visible ?? true) && slice.tiers[1].feat_count > 0) {
           if (sub_fill_enabled)
             pushBinaryFillLayer(`${bin_base_id}-adm1-fill`, 1)
-          pushBinaryStrokeLayer(`${bin_base_id}-adm1`, 1, w_adm1, 215, null)
+          pushBinaryStrokeLayer(`${bin_base_id}-adm1`, 1, tier_widths.adm1, 215, null)
         }
-        if (show_adm0 && w_adm0 > 0)
-          pushBinaryStrokeLayer(`${bin_base_id}-adm0-stroke`, 0, w_adm0, 255, null)
+        if (show_adm0 && tier_widths.adm0 > 0)
+          pushBinaryStrokeLayer(`${bin_base_id}-adm0-stroke`, 0, tier_widths.adm0, 255, null)
       } else {
         let active_tier = config?.dataset === 'adm1_borders'
           ? 1
@@ -701,10 +752,7 @@ function buildHistoricalBordersLayersInternal (
     let adm3_data = layer_data.filter((arg0_f: any) => Number(arg0_f.properties?.adm_level) === 3)
     let show_adm0 = Boolean((tiers.adm0Visible ?? true) && adm0_data.length > 0)
     let sub_fill_enabled = !show_adm0 && fill_alpha > 0
-    let w_adm0 = stroke_width > 0 ? Math.max(stroke_width * 1.5, 1.35) : 0
-    let w_adm1 = stroke_width
-    let w_adm2 = stroke_width > 0 ? Math.max(0.6, stroke_width * 0.75) : 0
-    let w_adm3 = stroke_width > 0 ? Math.max(0.45, stroke_width * 0.55) : 0
+    let tier_widths = resolveUnifiedTierWidths(config?.strokeWidth)
 
     if (show_adm0) {
       layers_array.push(buildTierLayer(`${base_layer_id}-adm0-fill`, adm0_data, 0, null, {
@@ -714,25 +762,25 @@ function buildHistoricalBordersLayersInternal (
       }))
     }
     if ((tiers.adm3Visible ?? true) && adm3_data.length > 0) {
-      layers_array.push(buildTierLayer(`${base_layer_id}-adm3`, adm3_data, w_adm3, [2, 3], {
+      layers_array.push(buildTierLayer(`${base_layer_id}-adm3`, adm3_data, tier_widths.adm3, [2, 3], {
         fillEnabled: sub_fill_enabled,
         lineAlpha: 165,
       }))
     }
     if ((tiers.adm2Visible ?? true) && adm2_data.length > 0) {
-      layers_array.push(buildTierLayer(`${base_layer_id}-adm2`, adm2_data, w_adm2, [6, 4], {
+      layers_array.push(buildTierLayer(`${base_layer_id}-adm2`, adm2_data, tier_widths.adm2, [6, 4], {
         fillEnabled: sub_fill_enabled,
         lineAlpha: 185,
       }))
     }
     if ((tiers.adm1Visible ?? true) && adm1_data.length > 0) {
-      layers_array.push(buildTierLayer(`${base_layer_id}-adm1`, adm1_data, w_adm1, null, {
+      layers_array.push(buildTierLayer(`${base_layer_id}-adm1`, adm1_data, tier_widths.adm1, null, {
         fillEnabled: sub_fill_enabled,
         lineAlpha: 215,
       }))
     }
-    if (show_adm0 && w_adm0 > 0) {
-      layers_array.push(buildTierLayer(`${base_layer_id}-adm0-stroke`, adm0_data, w_adm0, null, {
+    if (show_adm0 && tier_widths.adm0 > 0) {
+      layers_array.push(buildTierLayer(`${base_layer_id}-adm0-stroke`, adm0_data, tier_widths.adm0, null, {
         fillEnabled: false,
         lineAlpha: 255,
         pickable: false,

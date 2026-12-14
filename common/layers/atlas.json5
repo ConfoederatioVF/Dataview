@@ -90,10 +90,10 @@
     hide_description: true,
     composite_datasets: ["defacto_borders", "adm1_borders", "adm2_borders", "adm3_borders"],
     default_unified_tiers: {
-      adm0: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.5 },
-      adm1: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.0 },
-      adm2: { visible: true, min_zoom: 3.5, line_style: "dashed", dash_array: [6, 4], stroke_width: 0.75 },
-      adm3: { visible: true, min_zoom: 6.0, line_style: "dotted", dash_array: [2, 3], stroke_width: 0.55 },
+      adm0: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.0 },
+      adm1: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 0.5 },
+      adm2: { visible: true, min_zoom: 3.5, line_style: "dashed", dash_array: [6, 4], stroke_width: 0.5 },
+      adm3: { visible: true, min_zoom: 6.0, line_style: "dotted", dash_array: [2, 3], stroke_width: 0.5 },
     },
     property_fields: {
       endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },

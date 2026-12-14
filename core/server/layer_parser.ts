@@ -56,6 +56,7 @@ export interface ParsedDataLayer {
   default_indicator?: string
   default_render_mode?: 'raster' | 'vector'
   default_source?: string
+  default_unified_tiers?: Record<string, any>
   dejure?: boolean
   description?: string
   display_options?: Record<string, any>
@@ -525,6 +526,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
       'default_indicator',
       'default_render_mode',
       'default_source',
+      'default_unified_tiers',
       'dejure',
       'description',
       'display_options',
@@ -868,6 +870,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           default_indicator: item.default_indicator,
           default_render_mode: item.default_render_mode,
           default_source: item.default_source,
+          default_unified_tiers: item.default_unified_tiers,
           dejure: item.dejure !== undefined ? Boolean(item.dejure) : undefined,
           description: desc_text,
           display_options: merged_display_options,

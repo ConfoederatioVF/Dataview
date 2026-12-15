@@ -28,7 +28,7 @@
     },
     conv_rangeland: {
         name: "Converted Rangeland (km^2)",
-        filepath: "${hollinger_landuse}/conv_rangeland/conv_rangeland${year}${hs}.png",
+        filepath: "${hollinger_landuse}/conv_rangeland${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "inferno",
@@ -43,7 +43,7 @@
     },
     cropland: {
         name: "Cropland (km^2)",
-        filepath: "${hollinger_landuse}/cropland/cropland${year}${hs}.png",
+        filepath: "${hollinger_landuse}/cropland${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "rdylgn",
@@ -58,7 +58,7 @@
     },
     grazing: {
         name: "Grazing (km^2)",
-        filepath: "${hollinger_landuse}/grazing/grazing${year}${hs}.png",
+        filepath: "${hollinger_landuse}/grazing${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "greens",
@@ -73,7 +73,7 @@
     },
     ir_norice: {
         name: "Irrigated Non-Rice Cropland (km^2)",
-        filepath: "${hollinger_landuse}/ir_norice/ir_norice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/ir_norice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "spectral",
@@ -88,7 +88,7 @@
     },
     ir_rice: {
         name: "Irrigated Rice Cropland (km^2)",
-        filepath: "${hollinger_landuse}/ir_rice/ir_rice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/ir_rice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "spectral",
@@ -103,7 +103,7 @@
     },
     pasture: {
         name: "Pasture (km^2)",
-        filepath: "${hollinger_landuse}/pasture/pasture${year}${hs}.png",
+        filepath: "${hollinger_landuse}/pasture${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "piyg",
@@ -118,7 +118,7 @@
     },
     rangeland: {
         name: "Rangeland (km^2)",
-        filepath: "${hollinger_landuse}/rangeland/rangeland${year}${hs}.png",
+        filepath: "${hollinger_landuse}/rangeland${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "orrd",
@@ -133,7 +133,7 @@
     },
     rf_norice: {
         name: "Rainfed Non-Rice Cropland (km^2)",
-        filepath: "${hollinger_landuse}/rf_norice/rf_norice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/rf_norice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "oranges",
@@ -148,7 +148,7 @@
     },
     rf_rice: {
         name: "Rainfed Rice Cropland (km^2)",
-        filepath: "${hollinger_landuse}/rf_rice/rf_rice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/rf_rice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "greens",
@@ -163,7 +163,7 @@
     },
     shifting: {
         name: "Shifting Cultivation (km^2)",
-        filepath: "${hollinger_landuse}/shifting/shifting${year}${hs}.png",
+        filepath: "${hollinger_landuse}/shifting${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "rdgy",
@@ -178,7 +178,7 @@
     },
     tot_irri: {
         name: "Total Irrigated Area (km^2)",
-        filepath: "${hollinger_landuse}/tot_irri/tot_irri${year}${hs}.png",
+        filepath: "${hollinger_landuse}/tot_irri${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "pubugn",
@@ -193,7 +193,7 @@
     },
     tot_rainfed: {
         name: "Total Rainfed Area (km^2)",
-        filepath: "${hollinger_landuse}/tot_rainfed/tot_rainfed${year}${hs}.png",
+        filepath: "${hollinger_landuse}/tot_rainfed${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "blues",
@@ -208,7 +208,7 @@
     },
     tot_rice: {
         name: "Total Rice Cultivation (km^2)",
-        filepath: "${hollinger_landuse}/tot_rice/tot_rice${year}${hs}.png",
+        filepath: "${hollinger_landuse}/tot_rice${year}${hs}.png",
         unit: "km^2/cell",
         legend: {
             colourscheme: "greens",

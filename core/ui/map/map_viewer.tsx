@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { WebMercatorViewport } from '@deck.gl/core'
 import DeckGL from '@deck.gl/react'
 import {
   CountryFeature,
@@ -11,6 +12,7 @@ import {
 } from '@framework/geopng/equal_earth.ts'
 import { type CityPoint, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
 import { MAP_CONFIG } from '@common'
+import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
 import { ClickInfoPanel, type CursorPosStore } from './click_info_panel'
 import { MapmodesTray } from '@ui/rightbar/mapmodes_tray'
@@ -48,6 +50,47 @@ let DECK_EVENT_RECOGNIZER_OPTIONS = {
 }
 let EMPTY_ARRAY: any[] = []
 let NOOP_FN = () => { }
+
+/**
+ * Normalises and clamps raw viewport bounds into a valid lon/lat bbox, falling back to full longitudinal span on antimeridian straddles.
+ *
+ * @param {number[]} arg0_bounds
+ *
+ * @returns {[number, number, number, number] | null}
+ */
+function normaliseViewportBBox (arg0_bounds: number[]): [number, number, number, number] | null {
+  //Convert from parameters
+  let bounds = arg0_bounds
+
+  //Guard clauses
+  if (!Array.isArray(bounds) || bounds.length !== 4 || !bounds.every(Number.isFinite))
+    return null
+
+  //Declare local instance variables
+  let max_y = Math.max(-90, Math.min(90, Math.max(bounds[1], bounds[3])))
+  let min_y = Math.max(-90, Math.min(90, Math.min(bounds[1], bounds[3])))
+  let raw_max_x = Math.max(bounds[0], bounds[2])
+  let raw_min_x = Math.min(bounds[0], bounds[2])
+  let raw_w = raw_max_x - raw_min_x
+  let w0: number
+  let w1: number
+
+  //Guard clauses
+  if (max_y - min_y <= 0.001)
+    return [-180, -90, 180, 90]
+  if (raw_w >= 359)
+    return [-180, min_y, 180, max_y]
+
+  //Function body
+  let wrapLng = (arg0_lng: number) => ((((arg0_lng + 180)%360) + 360)%360) - 180
+  w0 = wrapLng(raw_min_x)
+  w1 = wrapLng(raw_max_x)
+  if (w0 >= w1 || Math.abs((w1 - w0) - raw_w) > 0.05)
+    return [-180, min_y, 180, max_y]
+
+  //Return statement
+  return [w0, min_y, w1, max_y]
+}
 
 /**
  * Main map viewer component rendering multi-projection deck.gl views with 2D/3D overlays.
@@ -185,11 +228,37 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let [hovered_city, set_hovered_city] = useState<CityPoint | null>(null)
   let [hovered_city_pos, set_hovered_city_pos] = useState<{ x: number; y: number } | null>(null)
   let [hovered_historical_feature, set_hovered_historical_feature] = useState<HistoricalBorderFeature | null>(null)
+  let [viewport_dims, set_viewport_dims] = useState<{ height: number; width: number }>(() => getAppViewportSize())
   let { t } = useLocalisation()
 
   useEffect(() => {
     set_disambiguation_state(null)
   }, [is_drawing, props.activeLayerId, projection])
+
+  useEffect(() => {
+    let updateViewportDims = () => {
+      let el = container_ref.current
+      let next_h = el && el.clientHeight > 0 ? Math.round(el.clientHeight) : getAppViewportSize().height
+      let next_w = el && el.clientWidth > 0 ? Math.round(el.clientWidth) : getAppViewportSize().width
+      set_viewport_dims((arg0_prev) => {
+        if (Math.abs(arg0_prev.width - next_w) <= 2 && Math.abs(arg0_prev.height - next_h) <= 2)
+          return arg0_prev
+        return { height: next_h, width: next_w }
+      })
+    }
+
+    updateViewportDims()
+    let ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateViewportDims) : null
+    if (ro && container_ref.current)
+      ro.observe(container_ref.current)
+    window.addEventListener('resize', updateViewportDims)
+
+    return () => {
+      if (ro)
+        ro.disconnect()
+      window.removeEventListener('resize', updateViewportDims)
+    }
+  }, [])
 
   let active_layer_obj = (props.activeLayerId && props.dataLayers) ? props.dataLayers[props.activeLayerId] : null
   let is_rsna_active = Boolean(active_layer_obj?.type === 'vector.rsna')
@@ -228,18 +297,41 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let viewport_bbox = useMemo<[number, number, number, number] | undefined>(() => {
     if (!is_subadmin_borders_active)
       return undefined
+
+    let vp_el = container_ref.current
+    let vp_h = Math.max(1, vp_el?.clientHeight || viewport_dims.height)
+    let vp_w = Math.max(1, vp_el?.clientWidth || viewport_dims.width)
+    let vs: any = effective_view_state || proj_view_states[projection] || {}
+
+    if (projection === 'Mercator') {
+      try {
+        let merc_vp = new WebMercatorViewport({
+          bearing: Number(vs.bearing ?? 0),
+          height: vp_h,
+          latitude: Math.max(-85, Math.min(85, Number(vs.latitude ?? 20))),
+          longitude: Number(vs.longitude ?? 0),
+          pitch: Math.max(0, Math.min(60, Number(vs.pitch ?? 0))),
+          width: vp_w,
+          zoom: Math.max(0, current_zoom),
+        })
+        let norm_merc = normaliseViewportBBox(merc_vp.getBounds())
+        if (norm_merc)
+          return norm_merc
+      } catch {}
+    }
+
     if (deck_ref.current) {
       let deck_inst = deck_ref.current?.deck || deck_ref.current
       let vp = deck_inst?.getViewports ? deck_inst.getViewports()[0] : null
       if (vp && typeof vp.getBounds === 'function') {
         try {
-          let b = vp.getBounds()
-          if (Array.isArray(b) && b.length === 4 && b.every(Number.isFinite))
-            return [Math.max(-180, b[0]), Math.max(-90, b[1]), Math.min(180, b[2]), Math.min(90, b[3])]
+          let norm_vp = normaliseViewportBBox(vp.getBounds())
+          if (norm_vp)
+            return norm_vp
         } catch {}
       }
     }
-    let vs: any = proj_view_states[projection] || {}
+
     let cx = Number(vs.longitude ?? (Array.isArray(vs.target) ? vs.target[0] : 0))
     let cy = Number(vs.latitude ?? (Array.isArray(vs.target) ? vs.target[1] : 0))
     if (projection === 'EqualEarth' && Array.isArray(vs.target)) {
@@ -247,15 +339,13 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       cx = Number.isFinite(inv[0]) ? inv[0] : 0
       cy = Number.isFinite(inv[1]) ? inv[1] : 0
     }
-    let span_lng = Math.min(180, 360 / Math.pow(2, Math.max(0, current_zoom)))
-    let span_lat = Math.min(90, 180 / Math.pow(2, Math.max(0, current_zoom)))
-    return [
-      Math.max(-180, cx - span_lng),
-      Math.max(-90, cy - span_lat),
-      Math.min(180, cx + span_lng),
-      Math.min(90, cy + span_lat),
-    ]
-  }, [is_subadmin_borders_active, projection, proj_view_states, current_zoom])
+    cx = ((((cx + 180)%360) + 360)%360) - 180
+
+    let aspect_h = Math.max(1, vp_h/vp_w)
+    let span_lng = Math.min(180, 360/Math.pow(2, Math.max(0, current_zoom)))
+    let span_lat = Math.min(90, (180*aspect_h)/Math.pow(2, Math.max(0, current_zoom)))
+    return normaliseViewportBBox([cx - span_lng, cy - span_lat, cx + span_lng, cy + span_lat]) || [-180, -90, 180, 90]
+  }, [is_subadmin_borders_active, projection, proj_view_states, effective_view_state, current_zoom, viewport_dims])
 
   let historical_borders_result = useHistoricalBorders(
     props.activeLayerId,
@@ -264,6 +354,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     border_dataset,
     {
       bbox: viewport_bbox,
+      isMobile: is_mobile,
       isPlaying: is_playing,
       projection,
       snapToKeyframes: snap_to_keyframes,
@@ -1190,6 +1281,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           hoveredHistoricalFeature={hovered_historical_feature}
           hoveredRsnaInfo={rsna_ui.hoveredRsnaInfo}
           info={inspect_data}
+          isMobile={is_mobile}
           pos={hovered_city_pos}
           stadesterConfig={stadester_config}
         />

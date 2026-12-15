@@ -1,5 +1,6 @@
 import crypto from 'crypto'
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import { performance } from 'perf_hooks'
 import readline from 'readline'
@@ -10,7 +11,7 @@ import { computeGeometryBBox } from '../core/server/atlas_geometry_utils.ts'
 import { FilepathDefines } from '../core/server/filepath_defines.ts'
 import { compileAdm0LevelV3 } from './compile_atlas_adm0_v3.ts'
 import type { WorkerFlatLod } from './subadmin_geom_worker.ts'
-import { writeGeomLodArchive, writeMetaArchive } from './subadmin_archive_writer.ts'
+import { commitTempArchiveFile, createSubadminManifestTracker, writeGeomLodArchive, writeMetaArchive } from './subadmin_archive_writer.ts'
 
 let GRID_DEG_BY_LEVEL: Record<'adm1' | 'adm2' | 'adm3', number> = {
   adm1: 10,
@@ -282,8 +283,19 @@ async function compileAtlasSubadmin (): Promise<void> {
     ? new Set(levels_arg.replace('--levels=', '').split(',').map((arg0_s) => arg0_s.trim().toLowerCase()).filter(Boolean))
     : new Set(['adm0_defacto', 'adm0_dejure', 'adm1', 'adm2', 'adm3'])
 
-  let opt_cfg = getOptimisationConfig().config.atlas_subadmin_scaling
-  let compile_concurrency = Math.max(1, opt_cfg?.compile_concurrency ?? 8)
+  let opt_full = getOptimisationConfig().config
+  let opt_cfg = opt_full.atlas_subadmin_scaling
+  if (opt_full.resource_limits?.compiler_below_normal_priority !== false || process.argv.includes('--below-normal')) {
+    try {
+      os.setPriority(process.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
+    } catch {}
+  }
+
+  let conc_arg = process.argv.find((arg0_a) => arg0_a.startsWith('--concurrency='))
+  let parsed_conc = conc_arg ? parseInt(conc_arg.replace('--concurrency=', ''), 10) : NaN
+  let compile_concurrency = Number.isFinite(parsed_conc) && parsed_conc >= 1
+    ? parsed_conc
+    : Math.max(1, opt_cfg?.compile_concurrency ?? 8)
   let globe_subdivision_deg = opt_cfg?.globe_subdivision_deg ?? 10
   let tol_lods: [number, number, number, number] = (Array.isArray(opt_cfg?.lod_simplify_deg) && opt_cfg.lod_simplify_deg.length >= 4)
     ? [opt_cfg.lod_simplify_deg[0], opt_cfg.lod_simplify_deg[1], opt_cfg.lod_simplify_deg[2], opt_cfg.lod_simplify_deg[3]]
@@ -297,21 +309,24 @@ async function compileAtlasSubadmin (): Promise<void> {
   let v3_root = path.join(atlas_dir, 'cache', 'subadmin_v3')
   let legacy_root = path.join(atlas_dir, 'cache', 'subadmin')
   let diag_path = path.resolve(FilepathDefines.getProjectRoot(), 'tests/diagnostics/atlas_adm3_spatial_join_report.json')
+  let manifest_fp = path.join(v3_root, 'manifest.json')
 
   if (!fs.existsSync(v3_root))
     fs.mkdirSync(v3_root, { recursive: true })
   if (!fs.existsSync(path.dirname(diag_path)))
     fs.mkdirSync(path.dirname(diag_path), { recursive: true })
 
+  let man = createSubadminManifestTracker(manifest_fp)
+
   //1. Merge all *_subadmin_sources.json globally
   let source_files = fs.readdirSync(atlas_dir).filter((arg0_f) => arg0_f.endsWith('_subadmin_sources.json')).sort()
   let merged_sources: Record<string, string> = {}
   let source_conflicts: any[] = []
-  let mtimes: Record<string, number> = {}
+  man.pruneKeys((arg0_k) => arg0_k.endsWith('_subadmin_sources.json'))
 
   for (let i = 0; i < source_files.length; i++) {
     let fp = path.join(atlas_dir, source_files[i])
-    mtimes[source_files[i]] = fs.statSync(fp).mtimeMs
+    man.recordFileSig(fp)
     let obj = JSON.parse(fs.readFileSync(fp, 'utf8'))
     let entries = Object.entries(obj.sources || {}) as [string, string][]
     for (let k = 0; k < entries.length; k++) {
@@ -329,19 +344,27 @@ async function compileAtlasSubadmin (): Promise<void> {
     sources: merged_sources,
     total_sources: Object.keys(merged_sources).length,
   }, null, 2)
-  fs.writeFileSync(path.join(v3_root, 'subadmin_sources.json'), sources_payload)
+  let v3_sources_fp = path.join(v3_root, 'subadmin_sources.json')
+  let tmp_v3_sources = `${v3_sources_fp}.tmp.${process.pid}`
+  fs.writeFileSync(tmp_v3_sources, sources_payload)
+  commitTempArchiveFile(tmp_v3_sources, v3_sources_fp)
   if (fs.existsSync(legacy_root))
     fs.writeFileSync(path.join(legacy_root, 'subadmin_sources.json'), sources_payload)
   console.log(`[CompileAtlas] Merged ${Object.keys(merged_sources).length} subadmin source citations (${source_conflicts.length} conflicts).`)
 
   if (sources_only) {
-    let manifest_fp = path.join(v3_root, 'manifest.json')
-    fs.writeFileSync(manifest_fp, JSON.stringify({
+    man.writeAtomic({
       compiled_at_gmt0: new Date().toISOString(),
+      file_sigs: man.file_sigs,
       format: 'DVSB-v3',
-      mtimes,
+      globe_subdivision_deg: man.prev_manifest?.globe_subdivision_deg ?? globe_subdivision_deg,
+      levels: man.levels,
+      mtimes: man.mtimes,
+      skerry_lods: man.prev_manifest?.skerry_lods ?? skerry_lods,
+      states_sig: man.states_sig,
+      tol_lods: man.prev_manifest?.tol_lods ?? tol_lods,
       version: 3,
-    }, null, 2))
+    })
     console.log(`[CompileAtlas] Updated subadmin_sources.json (--sources-only) in ${((performance.now() - t0) / 1000).toFixed(2)}s.`)
     return
   }
@@ -358,11 +381,12 @@ async function compileAtlasSubadmin (): Promise<void> {
   let dedup_report: any[] = []
 
   if (requested_levels.has('adm3')) {
+    man.pruneKeys((arg0_k) => /^atlas_adm3_.+\.naissance$/.test(arg0_k))
     for (let i = 0; i < adm3_files.length; i++) {
       let fn = adm3_files[i]
       let slug = fn.replace(/^atlas_adm3_/, '').replace(/\.naissance$/, '')
       let fp = path.join(atlas_dir, fn)
-      mtimes[fn] = fs.statSync(fp).mtimeMs
+      man.recordFileSig(fp)
 
       await streamNaissanceEntities(fp, (arg0_raw_id, arg1_ent) => {
         let hist = decodeEntityHistory(arg1_ent)
@@ -664,7 +688,7 @@ async function compileAtlasSubadmin (): Promise<void> {
       let spec = arg1_files[f]
       if (!fs.existsSync(spec.file))
         continue
-      mtimes[path.basename(spec.file)] = fs.statSync(spec.file).mtimeMs
+      man.recordFileSig(spec.file)
 
       await streamNaissanceEntities(spec.file, (arg0_raw_id, arg1_ent) => {
         let cid = `${spec.prefix}${arg0_raw_id}`
@@ -866,6 +890,12 @@ async function compileAtlasSubadmin (): Promise<void> {
   }
 
   try {
+    if (states_src_path && fs.existsSync(states_src_path) && (requested_levels.has('adm0_defacto') || requested_levels.has('adm0_dejure'))) {
+      try {
+        let st_stat = fs.statSync(states_src_path)
+        man.states_sig = { mtime_ms: st_stat.mtimeMs, size: st_stat.size }
+      } catch {}
+    }
     if (requested_levels.has('adm0_defacto')) {
       let mt = await compileAdm0LevelV3({
         compile_concurrency,
@@ -881,7 +911,10 @@ async function compileAtlasSubadmin (): Promise<void> {
         state_fill_by_id,
         tol_lods,
       })
-      if (mt > 0) mtimes['atlas_defacto.naissance'] = mt
+      if (mt > 0) {
+        man.recordFileSig(defines.filepaths.atlas_defacto)
+        man.recordLevelMeta('adm0_defacto', globe_subdivision_deg, skerry_lods, tol_lods)
+      }
     }
     if (requested_levels.has('adm0_dejure')) {
       let mt = await compileAdm0LevelV3({
@@ -898,31 +931,46 @@ async function compileAtlasSubadmin (): Promise<void> {
         state_fill_by_id,
         tol_lods,
       })
-      if (mt > 0) mtimes['atlas_dejure.naissance'] = mt
+      if (mt > 0) {
+        man.recordFileSig(defines.filepaths.atlas_dejure)
+        man.recordLevelMeta('adm0_dejure', globe_subdivision_deg, skerry_lods, tol_lods)
+      }
     }
-    if (requested_levels.has('adm1'))
+    if (requested_levels.has('adm1')) {
       await compileLevelV3('adm1', [{ file: defines.filepaths.atlas_adm1, prefix: 'adm1_' }])
-    if (requested_levels.has('adm2'))
+      man.recordFileSig(defines.filepaths.atlas_adm1)
+      man.recordLevelMeta('adm1', globe_subdivision_deg, skerry_lods, tol_lods)
+    }
+    if (requested_levels.has('adm2')) {
       await compileLevelV3('adm2', [{ file: defines.filepaths.atlas_adm2, prefix: 'adm2_' }])
+      man.recordFileSig(defines.filepaths.atlas_adm2)
+      man.recordLevelMeta('adm2', globe_subdivision_deg, skerry_lods, tol_lods)
+    }
     if (requested_levels.has('adm3')) {
       await compileLevelV3('adm3', adm3_files.map((arg0_f) => ({
         file: path.join(atlas_dir, arg0_f),
         prefix: `adm3_${arg0_f.replace(/^atlas_adm3_/, '').replace(/\.naissance$/, '')}_`,
       })))
+      for (let i = 0; i < adm3_files.length; i++)
+        man.recordFileSig(path.join(atlas_dir, adm3_files[i]))
+      man.recordLevelMeta('adm3', globe_subdivision_deg, skerry_lods, tol_lods)
     }
   } finally {
     await pool.close()
   }
 
-  fs.writeFileSync(path.join(v3_root, 'manifest.json'), JSON.stringify({
+  man.writeAtomic({
     compiled_at_gmt0: new Date().toISOString(),
+    file_sigs: man.file_sigs,
     format: 'DVSB-v3',
     globe_subdivision_deg,
-    mtimes,
+    levels: man.levels,
+    mtimes: man.mtimes,
     skerry_lods,
+    states_sig: man.states_sig,
     tol_lods,
     version: 3,
-  }, null, 2))
+  })
 
   if (prune_legacy && fs.existsSync(legacy_root)) {
     fs.rmSync(legacy_root, { force: true, recursive: true })

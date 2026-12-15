@@ -8,6 +8,7 @@ import {
   CityPoint,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
+import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout'
 import { MAP_CONFIG } from '@common'
 import { useLocalisation, type SupportedLocale } from '@localisation'
@@ -220,16 +221,14 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let top_right_clearance: number
   let top_right_offset: number
   let topbar_clearance: number
+  let vp_size: { height: number; width: number }
   let window_h: number
   let window_w: number
 
   //Function body
-  window_h = (typeof window !== 'undefined' && window.visualViewport)
-    ? window.visualViewport.height
-    : (typeof window !== 'undefined' ? window.innerHeight : 800)
-  window_w = (typeof window !== 'undefined' && window.visualViewport)
-    ? window.visualViewport.width
-    : (typeof window !== 'undefined' ? window.innerWidth : 1920)
+  vp_size = getAppViewportSize()
+  window_h = vp_size.height
+  window_w = vp_size.width
 
   is_topbar_active = Boolean(is_drawing) || (!hide_colourbar && legend_title !== 'None' && ((Boolean(raster) || Boolean(has_canvas)) || Boolean(stadester_config?.enabled) || Boolean(info_panel_open)))
   is_top_right_occupied = is_topbar_active && legend_position === 'top-center'

@@ -14,6 +14,7 @@ import { handleStadesterRoute } from './routes/stadester_routes.ts'
 import { isBinaryDatasetFresh } from './stadester_compiler.ts'
 import { StadesterService } from './stadester_service.ts'
 import { AtlasBordersService } from './AtlasBordersService.ts'
+import { registerSubadminRuntimeReloader, startSubadminRefreshMonitor } from './atlas_subadmin_refresh.ts'
 import { prewarmSubadminV3Async } from './atlas_subadmin_store.ts'
 
 let has_scheduled_stadester_prewarm = false
@@ -149,9 +150,16 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   if (!fs.existsSync(exports_dir))
     fs.mkdirSync(exports_dir, { recursive: true })
 
-  //Non-blocking startup prewarm for subadmin/ADM0 DVSB metadata & LOD0 pages so first query hits RAM in < 5 ms
+  //Register subadmin runtime reloader, non-blocking startup prewarm, and automatic stale-cache refresh monitor
   if (!has_scheduled_subadmin_prewarm) {
     has_scheduled_subadmin_prewarm = true
+    registerSubadminRuntimeReloader(async () => {
+      AtlasBordersService.clearCache()
+      await AtlasBordersService.ensureStateNamesFastAsync()
+      AtlasBordersService.getStateById(1)
+    })
+    startSubadminRefreshMonitor()
+
     let sub_prewarm_timer = setTimeout(() => {
       void (async () => {
         try {

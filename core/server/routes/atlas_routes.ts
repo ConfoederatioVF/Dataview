@@ -6,7 +6,12 @@ import { promisify } from 'node:util'
 import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 import { AtlasBordersService, registerAtlasCacheClearer } from '../AtlasBordersService.ts'
-import { isSubadminV2Available, isSubadminV3Available } from '../atlas_subadmin_store.ts'
+import {
+  ensureSubadminFreshness,
+  getSubadminManifestSignature,
+  triggerSubadminRefreshAsync,
+} from '../atlas_subadmin_refresh.ts'
+import { isSubadminV2Available, isSubadminV3Available, type SubadminArchiveLevel } from '../atlas_subadmin_store.ts'
 import { isSubadminDatasetId } from '../AtlasSubadminService.ts'
 import { normaliseBorderDatasetId } from '../../framework/geopng/types.ts'
 import { UfDate } from '../../framework/utils/uf_date.ts'
@@ -185,6 +190,45 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     }
   }
 
+  //Route 15b: GET/POST /api/atlas/subadmin/status or /api/atlas/subadmin/refresh
+  if (
+    pathname === '/atlas/subadmin/status' ||
+    pathname === '/api/atlas/subadmin/status' ||
+    pathname === '/atlas/subadmin/refresh' ||
+    pathname === '/api/atlas/subadmin/refresh'
+  ) {
+    let force_refresh = pathname.endsWith('/refresh') || query.refresh === '1' || query.refresh === 'true'
+    let wait_for_done = query.wait === '1' || query.wait === 'true'
+    if (wait_for_done) {
+      void triggerSubadminRefreshAsync({ force: true, reason: 'api-refresh-wait' })
+        .then((arg0_status) => {
+          if (!res.writableEnded) {
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'application/json')
+            res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
+            res.end(JSON.stringify(arg0_status))
+          }
+        })
+        .catch((arg0_err: any) => {
+          if (!res.writableEnded) {
+            res.statusCode = 500
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: arg0_err?.message || 'Error refreshing subadmin caches' }))
+          }
+        })
+      return
+    }
+
+    let status = force_refresh
+      ? ensureSubadminFreshness('api-refresh', { force: true })
+      : ensureSubadminFreshness('api-status')
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'application/json')
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
+    res.end(JSON.stringify(status))
+    return
+  }
+
   //Route 16: GET /api/atlas/borders(.json|.bin) or /api/gis/borders(.json|.bin)
   if (
     pathname === '/atlas/borders' ||
@@ -204,8 +248,18 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     let bbox: [number, number, number, number] | undefined = undefined
     if (bbox_param) {
       let parts = bbox_param.split(',').map(Number)
-      if (parts.length === 4 && !parts.some(Number.isNaN))
-        bbox = [parts[0], parts[1], parts[2], parts[3]]
+      if (parts.length === 4 && parts.every(Number.isFinite)) {
+        let bx0 = Math.max(-180, Math.min(180, parts[0]))
+        let by0 = Math.max(-90, Math.min(90, parts[1]))
+        let bx1 = Math.max(-180, Math.min(180, parts[2]))
+        let by1 = Math.max(-90, Math.min(90, parts[3]))
+        if (bx0 < bx1 && by0 < by1)
+          bbox = [bx0, by0, bx1, by1]
+        else
+          bbox = [-180, -90, 180, 90]
+      } else {
+        bbox = [-180, -90, 180, 90]
+      }
     }
     let dataset = normaliseBorderDatasetId(query.dataset as string, 'dejure_borders')
     let day_param = query.day ? parseInt(query.day as string, 10) : undefined
@@ -261,6 +315,24 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     }
 
     let accept_encoding = String(req.headers['accept-encoding'] || '')
+    let atlas_cache_status: 'fresh' | 'stale-revalidating' | 'compiling' = 'fresh'
+    let manifest_sig = getSubadminManifestSignature()
+    if (isSubadminDatasetId(dataset)) {
+      let refresh_status = ensureSubadminFreshness(dataset)
+      manifest_sig = refresh_status.manifest_sig
+      let needed_levels: SubadminArchiveLevel[] = dataset === 'adm1_borders'
+        ? ['adm1']
+        : (dataset === 'adm2_borders'
+          ? ['adm2']
+          : (dataset === 'adm3_borders' ? ['adm3'] : ['adm0_defacto', 'adm1', 'adm2', 'adm3']))
+      let has_missing = !isSubadminV2Available() || needed_levels.some((arg0_l) => refresh_status.missing_levels.includes(arg0_l))
+      let has_stale = refresh_status.sources_stale || needed_levels.some((arg0_l) => refresh_status.stale_levels.includes(arg0_l))
+      if (has_missing)
+        atlas_cache_status = refresh_status.compiling ? 'compiling' : 'stale-revalidating'
+      else if (has_stale || refresh_status.compiling)
+        atlas_cache_status = 'stale-revalidating'
+    }
+
     let supports_gzip = accept_encoding.includes('gzip')
     let is_local = isLocalhostRequest(req)
     let send_gzip = wants_binary
@@ -279,6 +351,8 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       req.socket?.setNoDelay?.(true)
       res.statusCode = 200
       res.setHeader('Content-Type', arg0_entry.content_type)
+      res.setHeader('X-Atlas-Cache-Status', atlas_cache_status)
+      res.setHeader('X-Atlas-Manifest-Sig', manifest_sig)
       if (wants_binary) {
         let ver = (arg0_entry.encoding !== 'gzip' && arg0_entry.payload.length >= 8)
           ? arg0_entry.payload.readUInt32LE(4)
@@ -287,20 +361,24 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       }
       res.setHeader(
         'Cache-Control',
-        arg0_entry.is_empty_warning ? 'no-store, no-cache, must-revalidate' : cache_control_header
+        (arg0_entry.is_empty_warning || atlas_cache_status !== 'fresh') ? 'no-store, no-cache, must-revalidate' : cache_control_header
       )
+      res.setHeader('Vary', 'Accept-Encoding')
       if (arg0_entry.encoding === 'gzip')
         res.setHeader('Content-Encoding', 'gzip')
       res.setHeader('Content-Length', arg0_entry.payload.length)
       res.end(arg0_entry.payload)
     }
 
-    if (atlas_response_lru.has(cache_key)) {
+    if (atlas_cache_status !== 'compiling' && atlas_response_lru.has(cache_key)) {
       let cached = atlas_response_lru.get(cache_key)!
+      if (!cached.is_empty_warning) {
+        atlas_response_lru.delete(cache_key)
+        atlas_response_lru.set(cache_key, cached)
+        sendCachedEntry(cached)
+        return
+      }
       atlas_response_lru.delete(cache_key)
-      atlas_response_lru.set(cache_key, cached)
-      sendCachedEntry(cached)
-      return
     }
 
     //Synchronous warm fast path bypasses Promises/AbortController when DVSB v2 caches are hot in RAM
@@ -330,8 +408,17 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
 
     //Coalesce concurrent identical requests via single-flight with refcounted abort
     let flight = in_flight_atlas_requests.get(cache_key)
+    if (flight && flight.controller.signal.aborted) {
+      in_flight_atlas_requests.delete(cache_key)
+      flight = undefined
+    }
     if (!flight) {
       let controller = new AbortController()
+      let created_flight: InFlightBordersEntry = {
+        controller,
+        promise: Promise.resolve(null as unknown as CachedBordersEntry),
+        subscribers: 0,
+      }
       let promise = (async (): Promise<CachedBordersEntry> => {
         try {
           if (wants_binary) {
@@ -354,7 +441,8 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
               is_empty_warning: false,
               payload: payload_buf,
             }
-            setAtlasResponseLru(cache_key, entry)
+            if (atlas_cache_status !== 'compiling')
+              setAtlasResponseLru(cache_key, entry)
             return entry
           }
 
@@ -374,20 +462,26 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
           let json_str = JSON.stringify(borders_payload)
           let raw_buf = Buffer.from(json_str, 'utf8')
           let payload_buf = send_gzip ? await gzip_async(raw_buf, { level: 1 }) : raw_buf
+          let is_empty_json = isSubadminDatasetId(dataset)
+            ? borders_payload.features.length === 0
+            : (borders_payload.features.length === 0 && year >= -3000)
           let entry: CachedBordersEntry = {
             content_type: 'application/json',
             encoding: send_gzip ? 'gzip' : undefined,
-            is_empty_warning: borders_payload.features.length === 0 && year >= -3000 && !isSubadminDatasetId(dataset),
+            is_empty_warning: is_empty_json,
             payload: payload_buf,
           }
-          setAtlasResponseLru(cache_key, entry)
+          if (!is_empty_json && atlas_cache_status !== 'compiling')
+            setAtlasResponseLru(cache_key, entry)
           return entry
         } finally {
-          in_flight_atlas_requests.delete(cache_key)
+          if (in_flight_atlas_requests.get(cache_key) === created_flight)
+            in_flight_atlas_requests.delete(cache_key)
         }
       })()
-      flight = { controller, promise, subscribers: 0 }
-      in_flight_atlas_requests.set(cache_key, flight)
+      created_flight.promise = promise
+      flight = created_flight
+      in_flight_atlas_requests.set(cache_key, created_flight)
     }
 
     flight.subscribers++
@@ -397,8 +491,11 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
         return
       client_aborted = true
       flight!.subscribers = Math.max(0, flight!.subscribers - 1)
-      if (flight!.subscribers === 0)
+      if (flight!.subscribers === 0) {
+        if (in_flight_atlas_requests.get(cache_key) === flight)
+          in_flight_atlas_requests.delete(cache_key)
         flight!.controller.abort()
+      }
     }
     req.once('aborted', onDisconnect)
     res.once('close', onDisconnect)
@@ -413,8 +510,16 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       .catch((arg0_err: any) => {
         req.off('aborted', onDisconnect)
         res.off('close', onDisconnect)
-        if (client_aborted || arg0_err?.name === 'AbortError')
+        if (client_aborted)
           return
+        if (arg0_err?.name === 'AbortError') {
+          if (!res.writableEnded) {
+            res.statusCode = 503
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: 'Request superseded; please retry' }))
+          }
+          return
+        }
         console.error('[ApiMiddleware] Error querying historical borders:', arg0_err)
         if (!res.writableEnded) {
           res.statusCode = 500

@@ -21,14 +21,23 @@ import {
 let prewarm_promise: Promise<void> | null = null
 let entity_detail_fds = new Map<string, { ent_count: number; fd: number }>()
 
-registerSubadminStoreClearer(() => {
-  prewarm_promise = null
+/**
+ * Closes cached `entity_details.dvsb` file descriptors so background ADM0 recompilation never hits Windows locks.
+ *
+ * @returns {void}
+ */
+export function closeAdm0EntityDetailFds (): void {
   entity_detail_fds.forEach((arg0_entry) => {
     try {
       fs.closeSync(arg0_entry.fd)
     } catch {}
   })
   entity_detail_fds.clear()
+}
+
+registerSubadminStoreClearer(() => {
+  prewarm_promise = null
+  closeAdm0EntityDetailFds()
 })
 
 /**

@@ -21,6 +21,7 @@ export interface ClickInfoPanelProps {
   hoveredHistoricalFeature?: HistoricalBorderFeature | null
   hoveredRsnaInfo?: HoveredRsnaInfo | null
   info: InspectionData | null
+  isMobile?: boolean
   pos: { x: number; y: number } | null
   stadesterConfig?: StadesterConfig
 }
@@ -166,6 +167,7 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
   //Declare local instance variables
   let active_layer = props.activeLayer
   let active_selectors = props.activeVariableSelectors || {}
+  let base_offset_y = -16
   let categorical_entry: { code?: string; id: number; name: string; rgb: [number, number, number] } | null = null
   let city_display_name = ''
   let cohort_label = ''
@@ -189,6 +191,7 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
     active_layer?.legend?.type === 'land_surface_triphase'
   )
   let is_land_surface = Boolean(active_layer?.legend?.type === 'land_surface_triphase')
+  let is_mobile = Boolean(props.isMobile)
   let is_percentage_unit = Boolean(
     active_layer?.unit && (
       active_layer.unit === '%' ||
@@ -202,14 +205,25 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
   )
   let cursor_pos_store = props.cursorPosStore
   let localisation = useLocalisation()
-  let offset_y = has_raster ? -70 : (has_rsna ? -64 : (has_stadester ? -24 : -16))
+  let offset_x = is_mobile ? 7 : 14
+  let offset_y: number
   let panel_ref = useRef<HTMLDivElement>(null)
   let pos = cursor_pos_store ? (cursor_pos_store.get() || props.pos) : props.pos
   let profession_label = ''
+  let scale_factor = is_mobile ? 0.5 : 1
   let stadester_config = props.stadesterConfig
   let t = localisation.t
 
   //Function body
+  if (has_raster) {
+    base_offset_y = -70
+  } else if (has_rsna) {
+    base_offset_y = -64
+  } else if (has_stadester) {
+    base_offset_y = -24
+  }
+  offset_y = is_mobile ? Math.round(base_offset_y*0.5) : base_offset_y
+
   useEffect(() => {
     let applyPos = function (arg0_p: { x: number; y: number } | null) {
       let el = panel_ref.current
@@ -219,8 +233,31 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
         el.style.visibility = 'hidden'
         return
       }
+
+      let parent_el = el.offsetParent as HTMLElement | null
+      let tx = arg0_p.x + offset_x
+      let ty = arg0_p.y + offset_y
+
+      if (is_mobile && parent_el) {
+        let max_tx: number
+        let max_ty: number
+        let parent_h = parent_el.clientHeight
+        let parent_w = parent_el.clientWidth
+        let visual_h = el.offsetHeight*scale_factor
+        let visual_w = el.offsetWidth*scale_factor
+
+        if (tx + visual_w > parent_w - 6)
+          tx = arg0_p.x - visual_w - offset_x
+        max_tx = Math.max(6, parent_w - visual_w - 6)
+        max_ty = Math.max(6, parent_h - visual_h - 6)
+        tx = Math.max(6, Math.min(max_tx, tx))
+        ty = Math.max(6, Math.min(max_ty, ty))
+      }
+
       el.style.visibility = 'visible'
-      el.style.transform = `translate3d(${arg0_p.x + 14}px, ${arg0_p.y + offset_y}px, 0)`
+      el.style.transform = is_mobile
+        ? `translate3d(${tx}px, ${ty}px, 0) scale(0.5)`
+        : `translate3d(${tx}px, ${ty}px, 0)`
     }
 
     applyPos(cursor_pos_store ? (cursor_pos_store.get() || props.pos) : props.pos)
@@ -228,7 +265,7 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
       return undefined
 
     return cursor_pos_store.subscribe(applyPos)
-  }, [cursor_pos_store, offset_y, props.pos])
+  }, [cursor_pos_store, is_mobile, offset_x, offset_y, props.pos, scale_factor])
 
   //Guard clauses
   if ((!has_raster && !has_stadester && !has_historical && !has_rsna) || (!cursor_pos_store && !pos))
@@ -289,11 +326,14 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
       ref={panel_ref}
       className="absolute top-0 left-0 pointer-events-none z-10 rounded-none border border-border bg-popover/95 p-[var(--padding)] shadow-md font-sans text-[var(--body-font-size)] text-popover-foreground will-change-transform whitespace-nowrap"
       style={{
-        transform: pos ? `translate3d(${pos.x + 14}px, ${pos.y + offset_y}px, 0)` : 'translate3d(-9999px, -9999px, 0)',
-        visibility: pos ? 'visible' : 'hidden',
         minWidth: '200px',
-        width: 'max-content',
+        transform: pos
+          ? (is_mobile ? `translate3d(${pos.x + offset_x}px, ${pos.y + offset_y}px, 0) scale(0.5)` : `translate3d(${pos.x + offset_x}px, ${pos.y + offset_y}px, 0)`)
+          : 'translate3d(-9999px, -9999px, 0)',
+        transformOrigin: 'top left',
         transition: 'none',
+        visibility: pos ? 'visible' : 'hidden',
+        width: 'max-content',
       }}
     >
       {/* 1. Raster Inspection Section */}

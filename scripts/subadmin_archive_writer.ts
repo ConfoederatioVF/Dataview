@@ -42,6 +42,155 @@ export interface SubadminMetaWriteInput {
 }
 
 /**
+ * Atomically commits a temporary DVSB archive onto its final path, falling back to
+ * copy-and-unlink on Windows when a live reader holds a shared handle (`EPERM`/`EBUSY`).
+ *
+ * @param {string} arg0_tmp_path
+ * @param {string} arg1_dst_path
+ *
+ * @returns {void}
+ */
+export interface SubadminManifestTracker {
+  file_sigs: Record<string, { mtime_ms: number; size: number }>
+  levels: Record<string, {
+    compiled_at_gmt0: string
+    globe_subdivision_deg: number
+    skerry_lods: [number, number, number, number]
+    tol_lods: [number, number, number, number]
+  }>
+  mtimes: Record<string, number>
+  prev_manifest: any
+  pruneKeys: (arg0_matcher: (arg0_key: string) => boolean) => void
+  recordFileSig: (arg0_file_path?: string) => number
+  recordLevelMeta: (
+    arg0_level: string,
+    arg1_globe_subdivision_deg: number,
+    arg2_skerry_lods: [number, number, number, number],
+    arg3_tol_lods: [number, number, number, number]
+  ) => void
+  states_sig: { mtime_ms: number; size: number } | null
+  writeAtomic: (arg0_payload: Record<string, any>) => void
+}
+
+/**
+ * Loads existing DVSB-v3 `manifest.json` state so partial `--levels=...` or `--sources-only` runs
+ * preserve unaffected entries and write updated manifests atomically.
+ *
+ * @param {string} arg0_manifest_path
+ *
+ * @returns {SubadminManifestTracker}
+ */
+export function createSubadminManifestTracker (arg0_manifest_path: string): SubadminManifestTracker {
+  //Convert from parameters
+  let manifest_fp = arg0_manifest_path
+
+  //Declare local instance variables
+  let prev_manifest: any = null
+
+  //Function body
+  if (fs.existsSync(manifest_fp)) {
+    try {
+      let parsed = JSON.parse(fs.readFileSync(manifest_fp, 'utf8'))
+      if (parsed && parsed.version === 3)
+        prev_manifest = parsed
+    } catch {}
+  }
+
+  let mtimes: Record<string, number> = { ...(prev_manifest?.mtimes || {}) }
+  let file_sigs: Record<string, { mtime_ms: number; size: number }> = { ...(prev_manifest?.file_sigs || {}) }
+  let levels: SubadminManifestTracker['levels'] = { ...(prev_manifest?.levels || {}) }
+  let states_sig: { mtime_ms: number; size: number } | null = prev_manifest?.states_sig || null
+
+  //Return statement
+  return {
+    file_sigs,
+    levels,
+    mtimes,
+    prev_manifest,
+    pruneKeys: (arg0_matcher: (arg0_key: string) => boolean) => {
+      for (let key of Object.keys(mtimes)) {
+        if (arg0_matcher(key))
+          delete mtimes[key]
+      }
+      for (let key of Object.keys(file_sigs)) {
+        if (arg0_matcher(key))
+          delete file_sigs[key]
+      }
+    },
+    recordFileSig: (arg0_file_path?: string): number => {
+      if (!arg0_file_path || !fs.existsSync(arg0_file_path))
+        return 0
+      try {
+        let st = fs.statSync(arg0_file_path)
+        let base = arg0_file_path.split(/[\\/]/).pop() || arg0_file_path
+        mtimes[base] = st.mtimeMs
+        file_sigs[base] = { mtime_ms: st.mtimeMs, size: st.size }
+        return st.mtimeMs
+      } catch {
+        return 0
+      }
+    },
+    recordLevelMeta: (arg0_level, arg1_globe, arg2_skerry, arg3_tol) => {
+      levels[arg0_level] = {
+        compiled_at_gmt0: new Date().toISOString(),
+        globe_subdivision_deg: arg1_globe,
+        skerry_lods: arg2_skerry,
+        tol_lods: arg3_tol,
+      }
+    },
+    states_sig,
+    writeAtomic: (arg0_payload: Record<string, any>) => {
+      let tmp_fp = `${manifest_fp}.tmp.${process.pid}`
+      fs.writeFileSync(tmp_fp, JSON.stringify(arg0_payload, null, 2))
+      commitTempArchiveFile(tmp_fp, manifest_fp)
+    },
+  }
+}
+
+export function commitTempArchiveFile (arg0_tmp_path: string, arg1_dst_path: string): void {
+  //Convert from parameters
+  let dst_path = arg1_dst_path
+  let tmp_path = arg0_tmp_path
+
+  //Declare local instance variables
+  let delay_sab = new Int32Array(new SharedArrayBuffer(4))
+
+  //Function body
+  for (let attempt = 0; attempt < 4; attempt++) {
+    try {
+      fs.renameSync(tmp_path, dst_path)
+      return
+    } catch (arg0_err: any) {
+      let code = arg0_err?.code
+      if (code === 'EPERM' || code === 'EBUSY' || code === 'EACCES') {
+        if (attempt < 3) {
+          try {
+            Atomics.wait(delay_sab, 0, 0, 60)
+          } catch {}
+          continue
+        }
+        try {
+          fs.copyFileSync(tmp_path, dst_path)
+          try {
+            fs.unlinkSync(tmp_path)
+          } catch {}
+          return
+        } catch (arg0_copy_err) {
+          try {
+            fs.unlinkSync(tmp_path)
+          } catch {}
+          throw arg0_copy_err
+        }
+      }
+      try {
+        fs.unlinkSync(tmp_path)
+      } catch {}
+      throw arg0_err
+    }
+  }
+}
+
+/**
  * Writes `meta.dvsb` atomically with all Float64 arrays placed directly after the 64-byte header
  * and a 0-offset ArrayBuffer allocation so 8-byte alignment is always preserved.
  */
@@ -109,9 +258,9 @@ export function writeMetaArchive (arg0_file_path: string, arg1_data: SubadminMet
   new Uint32Array(ab, m_off, d.str_offsets.length).set(d.str_offsets); m_off += d.str_offsets.length * 4
   Buffer.concat(d.str_chunks, d.total_str_bytes).copy(meta_buf, m_off)
 
-  let tmp_path = `${arg0_file_path}.tmp`
+  let tmp_path = `${arg0_file_path}.tmp.${process.pid}`
   fs.writeFileSync(tmp_path, meta_buf)
-  fs.renameSync(tmp_path, arg0_file_path)
+  commitTempArchiveFile(tmp_path, arg0_file_path)
   return meta_size
 }
 
@@ -299,13 +448,13 @@ export function writeGeomLodArchive (
   Buffer.from(page_file_off.buffer).copy(header_and_dir, off); off += page_count * 8
   Buffer.from(page_byte_len.buffer).copy(header_and_dir, off)
 
-  let tmp_path = `${arg0_file_path}.tmp`
+  let tmp_path = `${arg0_file_path}.tmp.${process.pid}`
   let fd = fs.openSync(tmp_path, 'w')
   fs.writeSync(fd, header_and_dir)
   for (let p = 0; p < page_count; p++)
     fs.writeSync(fd, pages[p])
   fs.closeSync(fd)
-  fs.renameSync(tmp_path, arg0_file_path)
+  commitTempArchiveFile(tmp_path, arg0_file_path)
 
   return cursor
 }
@@ -334,7 +483,7 @@ export function writeEntityDetailsArchive (
   }
   offsets[n] = cursor
 
-  let tmp_path = `${arg0_file_path}.tmp`
+  let tmp_path = `${arg0_file_path}.tmp.${process.pid}`
   let fd = fs.openSync(tmp_path, 'w')
   fs.writeSync(fd, header_and_offs)
   for (let i = 0; i < n; i++) {
@@ -342,6 +491,6 @@ export function writeEntityDetailsArchive (
       fs.writeSync(fd, arg1_details_bufs[i])
   }
   fs.closeSync(fd)
-  fs.renameSync(tmp_path, arg0_file_path)
+  commitTempArchiveFile(tmp_path, arg0_file_path)
   return cursor
 }

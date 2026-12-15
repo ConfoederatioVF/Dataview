@@ -8,6 +8,7 @@ import { clearOptimisationConfigCache } from './common/optimisation/optimisation
 import { createApiMiddleware } from './core/server/api_middleware.ts'
 import { clearAtlasConfigCache } from './core/server/atlas_config_loader.ts'
 import { AtlasBordersService } from './core/server/AtlasBordersService.ts'
+import { ensureSubadminFreshness, registerSubadminRefreshListener } from './core/server/atlas_subadmin_refresh.ts'
 import { FilepathDefines } from './core/server/filepath_defines.ts'
 import { loadAndParseLayers } from './core/server/layer_parser.ts'
 import { refreshRasterCubePaths } from './core/server/raster_cube_service.ts'
@@ -22,6 +23,7 @@ import { clearStadesterQueryCaches } from './core/server/stadester_queries.ts'
 let atlas_file_mtimes = new Map<string, number>()
 let dataview_hot_timeouts = new Map<string, NodeJS.Timeout>()
 let stadester_manifest_mtimes = new Map<string, number>()
+let subadmin_manifest_mtime = 0
 
 
 /**
@@ -105,9 +107,21 @@ function dataviewBackendPlugin (): Plugin {
         broadcastHotMessage(server, 'dataview:heartbeat', { t: Date.now() })
       }, 25000)
 
+      let unsubscribe_subadmin = registerSubadminRefreshListener((arg0_info) => {
+        broadcastHotMessage(server, 'dataview:borders-update', {
+          file: 'data/atlas/cache/subadmin_v3/manifest.json',
+          filename: 'manifest.json',
+          levels: arg0_info.levels,
+          manifest_sig: arg0_info.manifest_sig,
+          reason: arg0_info.reason,
+          timestamp: Date.now(),
+        })
+      })
+
       if (server.httpServer) {
         server.httpServer.once('close', () => {
           clearInterval(heartbeat_interval)
+          unsubscribe_subadmin()
         })
       }
 
@@ -122,7 +136,7 @@ function dataviewBackendPlugin (): Plugin {
           let atlas_entries = fs.readdirSync(atlas_root)
           for (let i = 0; i < atlas_entries.length; i++) {
             let entry_name = atlas_entries[i]
-            if (entry_name.endsWith('.naissance') || entry_name.endsWith('.geojson')) {
+            if (entry_name.endsWith('.naissance') || entry_name.endsWith('.geojson') || entry_name.endsWith('_subadmin_sources.json')) {
               let full_entry_path = path.join(atlas_root, entry_name)
               let norm_entry = full_entry_path.replace(/\\/g, '/')
               try {
@@ -130,6 +144,24 @@ function dataviewBackendPlugin (): Plugin {
                 server.watcher.add(full_entry_path)
               } catch {}
             }
+          }
+          server.watcher.add(atlas_root)
+          let states_file = defines.filepaths.atlas_states
+          if (states_file && fs.existsSync(states_file)) {
+            try {
+              atlas_file_mtimes.set(states_file.replace(/\\/g, '/'), fs.statSync(states_file).mtimeMs)
+              server.watcher.add(states_file)
+            } catch {}
+          }
+          let subadmin_v3_dir = path.join(atlas_root, 'cache', 'subadmin_v3')
+          let subadmin_manifest_fp = path.join(subadmin_v3_dir, 'manifest.json')
+          if (fs.existsSync(subadmin_manifest_fp)) {
+            try {
+              subadmin_manifest_mtime = fs.statSync(subadmin_manifest_fp).mtimeMs
+              server.watcher.add(subadmin_manifest_fp)
+            } catch {}
+          } else if (fs.existsSync(subadmin_v3_dir)) {
+            server.watcher.add(subadmin_v3_dir)
           }
         }
         let stadester_cache_root = path.resolve(import.meta.dirname, defines.root_folders.l_stad_cache || './data/stadester/cache')
@@ -151,7 +183,7 @@ function dataviewBackendPlugin (): Plugin {
       } catch {}
 
       server.watcher.on('all', (arg0_event, arg1_file_path) => {
-        if (arg0_event === 'change' || arg0_event === 'unlink')
+        if (arg0_event === 'change' || arg0_event === 'unlink' || arg0_event === 'add')
           debouncedHandleDataviewHotUpdate(arg1_file_path, server)
       })
 
@@ -234,15 +266,20 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
     !normalized_file.includes('/data/atlas/temp/') &&
     (
       normalized_file.endsWith('.naissance') ||
-      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('.geojson'))
+      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('.geojson')) ||
+      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('_subadmin_sources.json'))
     )
   )
+  let is_atlas_states = normalized_file.endsWith('/data/atlas/temp/states.json')
+  let is_subadmin_manifest = normalized_file.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
   let is_stadester_cache = normalized_file.includes('/data/stadester/cache/') && normalized_file.endsWith('/build_manifest.json')
   let timeout_handle: NodeJS.Timeout
 
   //Guard clauses
   if (
     !is_atlas_file &&
+    !is_atlas_states &&
+    !is_subadmin_manifest &&
     !is_stadester_cache &&
     (
       normalized_file.includes('/data/') ||
@@ -257,7 +294,7 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
   )
     return []
 
-  if (!is_atlas_file && !is_stadester_cache && !normalized_file.includes('/common/') && !normalized_file.includes('/localisation/'))
+  if (!is_atlas_file && !is_atlas_states && !is_subadmin_manifest && !is_stadester_cache && !normalized_file.includes('/common/') && !normalized_file.includes('/localisation/'))
     return undefined
 
   //Function body
@@ -297,14 +334,19 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
     !normalized_file.includes('/data/atlas/temp/') &&
     (
       normalized_file.endsWith('.naissance') ||
-      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('.geojson'))
+      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('.geojson')) ||
+      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('_subadmin_sources.json'))
     )
   )
+  let is_atlas_states = normalized_file.endsWith('/data/atlas/temp/states.json')
+  let is_subadmin_manifest = normalized_file.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
   let is_stadester_cache = normalized_file.includes('/data/stadester/cache/') && normalized_file.endsWith('/build_manifest.json')
 
   //Guard clauses
   if (
     !is_atlas_file &&
+    !is_atlas_states &&
+    !is_subadmin_manifest &&
     !is_stadester_cache &&
     (
       normalized_file.includes('/data/') ||
@@ -352,8 +394,33 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
     return []
   }
 
-  //0. Handle Atlas .naissance and border cache hot updates
-  if (is_atlas_file) {
+  //0. Handle Atlas .naissance, subadmin sources, states, and subadmin_v3 manifest hot updates
+  if (is_subadmin_manifest) {
+    try {
+      let current_mtime = fs.existsSync(file) ? fs.statSync(file).mtimeMs : 0
+      if (subadmin_manifest_mtime > 0 && current_mtime === subadmin_manifest_mtime)
+        return []
+      if (current_mtime > 0)
+        subadmin_manifest_mtime = current_mtime
+
+      AtlasBordersService.clearCache()
+      clearCompressedBordersCache()
+      void ensureSubadminFreshness('hmr-subadmin-manifest', { force: true })
+      broadcastHotMessage(server, 'dataview:borders-update', {
+        file: normalized_file,
+        filename: path.basename(file),
+        reason: 'subadmin-manifest-update',
+        timestamp: Date.now(),
+      })
+    } catch (arg0_err) {
+      console.error('[HMR] Error reloading subadmin_v3 manifest:', arg0_err)
+    }
+
+    //Return statement
+    return []
+  }
+
+  if (is_atlas_file || is_atlas_states) {
     try {
       let current_mtime = fs.existsSync(file) ? fs.statSync(file).mtimeMs : 0
       let prev_mtime = atlas_file_mtimes.get(normalized_file)
@@ -365,6 +432,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
       console.log(`[HMR] Detected Atlas boundary dataset change: ${normalized_file}`)
       AtlasBordersService.clearCache()
       clearCompressedBordersCache()
+      ensureSubadminFreshness('hmr-atlas-source-change', { force: true })
 
       broadcastHotMessage(server, 'dataview:borders-update', {
         file: normalized_file,
@@ -450,6 +518,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
         if (normalized_file.endsWith('/optimisation.json5')) {
           clearOptimisationConfigCache()
           clearDemographicsServiceCaches()
+          ensureSubadminFreshness('optimisation-config-change', { force: true })
         }
 
         broadcastHotMessage(server, 'dataview:config-update', {

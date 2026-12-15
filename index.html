@@ -13,13 +13,12 @@
   <meta property="og:image" content="https://i.postimg.cc/5yWp6gjS/80-dataview-composite.jpg">
   <meta property="og:url" content="https://dataview.confoederatio.org">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
   <!-- Favicons -->
   <link rel="icon" type="image/png" sizes="32x32" href="/gfx/interface/logos/confoederatio_icon_32x32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="/gfx/interface/logos/confoederatio_icon_16x16.png" />
   <link rel="apple-touch-icon" sizes="180x180" href="/gfx/interface/logos/confoederatio_icon_128x128.png" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta id="dataview-viewport-meta" name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <title>Confoederatio Dataview</title>
 
   <!-- Preconnect to Google Fonts -->
@@ -33,7 +32,9 @@
   <script>
     (function () {
       function updateAppHeight() {
-        var h = (window.visualViewport ? window.visualViewport.height : window.innerHeight);
+        var vv = window.visualViewport;
+        var isZoomed = Boolean(vv && vv.width > 0 && window.innerWidth > 0 && vv.width < window.innerWidth - 4);
+        var h = (vv && !isZoomed) ? Math.round(vv.height) : window.innerHeight;
         document.documentElement.style.setProperty('--app-height', h + 'px');
       }
       updateAppHeight();

@@ -3,6 +3,8 @@ import path from 'path'
 import JSON5 from 'json5'
 
 export interface AtlasSubadminScalingConfig {
+  auto_refresh_stale_caches?: boolean
+  background_recompile?: boolean
   compile_concurrency?: number
   enable_binary_store?: boolean
   enable_binary_wire?: boolean
@@ -17,6 +19,7 @@ export interface AtlasSubadminScalingConfig {
   prewarm_levels?: string[]
   prewarm_lod0?: boolean
   prewarm_on_boot?: boolean
+  refresh_check_interval_ms?: number
   skerry_cull_lod0_deg?: number
   skerry_cull_lod1_deg?: number
   source_mtime_ttl_ms?: number
@@ -87,6 +90,8 @@ export interface OptimisationInfo {
 }
 
 export let DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG: Required<AtlasSubadminScalingConfig> = {
+  auto_refresh_stale_caches: true,
+  background_recompile: true,
   compile_concurrency: 8,
   enable_binary_store: true,
   enable_binary_wire: true,
@@ -101,6 +106,7 @@ export let DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG: Required<AtlasSubadminScalingC
   prewarm_levels: ['adm0_defacto', 'adm1', 'adm2', 'adm3'],
   prewarm_lod0: true,
   prewarm_on_boot: true,
+  refresh_check_interval_ms: 60000,
   skerry_cull_lod0_deg: 0.04,
   skerry_cull_lod1_deg: 0.006,
   source_mtime_ttl_ms: 30000,

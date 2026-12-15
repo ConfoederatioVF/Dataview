@@ -50,6 +50,7 @@
     name: "Borders (de jure)",
     hide_description: true,
     property_fields: {
+      atlas_id: { "en-GB": "Atlas ID", fr: "ID Atlas", de: "Atlas-ID" },
       seshat_id: { "en-GB": "Seshat ID", fr: "ID Seshat", de: "Seshat-ID" },
       cow_code: { "en-GB": "CoW ID", fr: "ID CoW", de: "CoW-ID" },
       gwcode: { "en-GB": "C-Shapes ID", fr: "ID C-Shapes", de: "C-Shapes-ID" },
@@ -89,6 +90,11 @@
     is_subadmin: true,
     hide_description: true,
     composite_datasets: ["defacto_borders", "adm1_borders", "adm2_borders", "adm3_borders"],
+    
+    description: [
+      "### Subadministrative Divisions (ADM0-ADM3)",
+      "Beta dataset for historical subadministrative divisions from 3500BC-2026AD."
+    ],
     default_unified_tiers: {
       adm0: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.0 },
       adm1: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 0.5 },

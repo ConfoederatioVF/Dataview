@@ -192,7 +192,7 @@
       "Descriptions for this indicator are currently being worked on. Please contact an administrator"
     ],
     encoding: "float32_preserve_zero",
-    filepath: "${hollinger_climate}/evapotranspiration/${metric}/${month}/evapotranspiration_${metric}_${month}_${year}.png",
+    filepath: "${hollinger_climate}/evapotranspiration/evapotranspiration_${metric}_${month}_${year}.png",
     legend: {
       colourscheme: "ylgnbu",
     },
@@ -331,7 +331,7 @@
       "Descriptions for this indicator are currently being worked on. Please contact an administrator"
     ],
     encoding: "float32_preserve_zero",
-    filepath: "${hollinger_climate}/precipitation/${month}/precipitation_${month}_${year}.png",
+    filepath: "${hollinger_climate}/precipitation/precipitation_${month}_${year}.png",
     legend: {
       colourscheme: "gnbu",
     },
@@ -366,7 +366,7 @@
       "Descriptions for this indicator are currently being worked on. Please contact an administrator"
     ],
     encoding: "float32_preserve_zero",
-    filepath: "${hollinger_climate}/temperature/${month}/temperature_${month}_${year}.png",
+    filepath: "${hollinger_climate}/temperature/temperature_${month}_${year}.png",
     legend: {
       colourscheme: "rdbu",
       inverted: true,

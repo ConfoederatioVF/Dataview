@@ -16,6 +16,7 @@ import {
   isSubadminDatasetId,
   tryGetSubadminBordersBinarySync,
 } from './AtlasSubadminService.ts'
+import { ensureSubadminFreshness } from './atlas_subadmin_refresh.ts'
 import { getActiveSubadminRoot, getAdm0EntityDetailsV3 } from './atlas_subadmin_store.ts'
 import { clearAtlasConfigCache, getAtlasDatasetPaths, type AtlasDatasetPaths } from './atlas_config_loader.ts'
 import { FilepathDefines } from './filepath_defines.ts'
@@ -437,6 +438,8 @@ export class AtlasBordersService {
     let target_year = arg0_year
     let dataset = normaliseBorderDatasetId(options.dataset, 'adm_unified_borders')
     let is_unified = dataset === 'adm_unified_borders' || dataset === 'subadmin_borders'
+    if (isSubadminDatasetId(dataset))
+      ensureSubadminFreshness(dataset)
     if (is_unified && AtlasBordersService.ensureDatasetFreshness('defacto_borders', target_year))
       return null
 
@@ -488,6 +491,8 @@ export class AtlasBordersService {
 
     if (is_unified)
       AtlasBordersService.ensureDatasetFreshness('defacto_borders', target_year)
+    if (isSubadminDatasetId(dataset))
+      ensureSubadminFreshness(dataset)
     if (!state_names_fast)
       await AtlasBordersService.ensureStateNamesFastAsync()
 
@@ -1470,11 +1475,15 @@ export class AtlasBordersService {
     let dataset = normaliseBorderDatasetId(arg0_dataset, 'dejure_borders')
     let year = arg1_year
 
-    if (dataset === 'adm_unified_borders')
+    if (dataset === 'adm_unified_borders' || dataset === 'subadmin_borders') {
+      ensureSubadminFreshness(dataset)
       return AtlasBordersService.ensureDatasetFreshness('defacto_borders', year)
+    }
 
-    if (isSubadminDatasetId(dataset))
+    if (isSubadminDatasetId(dataset)) {
+      ensureSubadminFreshness(dataset)
       return false
+    }
 
     //TTL fast path avoids repeated statSync calls during warm border requests
     let ttl_ms = getOptimisationConfig().config.atlas_subadmin_scaling?.source_mtime_ttl_ms ?? 30000
@@ -1516,6 +1525,8 @@ export class AtlasBordersService {
     if (is_stale) {
       console.log(`[AtlasBordersService] Detected update to ${path.basename(source_path)} (mtime: ${current_mtime}). Automatically invalidating caches...`)
       AtlasBordersService.clearCacheForDataset(dataset, source_path)
+      if (dataset === 'defacto_borders' || dataset === 'dejure_borders')
+        ensureSubadminFreshness(dataset, { force: true })
     }
 
     //Return statement

@@ -48,6 +48,14 @@ function deduplicateTierStrokes (
   }
 
   let total_segs = Math.max(16, tier.vert_count - tier.ring_count)
+  if (total_segs > 750000) {
+    return {
+      stroke_positions: new Float32Array(0),
+      stroke_ring_count: 0,
+      stroke_start_indices: new Uint32Array(0),
+    }
+  }
+
   let cap = 64
   while (cap < total_segs * 2)
     cap <<= 1
@@ -61,9 +69,29 @@ function deduplicateTierStrokes (
   let r_end = r_start + tier.ring_count
   let ring_starts = arg0_slice.ring_vert_starts
 
-  let out_coords: number[] = []
-  let chain_starts: number[] = []
+  let out_coords = new Float32Array(Math.max(32, tier.vert_count*2))
+  let out_len = 0
+  let chain_starts = new Uint32Array(Math.max(16, (tier.vert_count >>> 1) + 2))
+  let chain_len = 0
   let scale = 10000
+
+  let pushCoord = (arg0_x: number, arg1_y: number) => {
+    if (out_len + 2 > out_coords.length) {
+      let next_coords = new Float32Array(out_coords.length*2)
+      next_coords.set(out_coords)
+      out_coords = next_coords
+    }
+    out_coords[out_len++] = arg0_x
+    out_coords[out_len++] = arg1_y
+  }
+  let pushChainStart = (arg0_idx: number) => {
+    if (chain_len + 1 > chain_starts.length) {
+      let next_starts = new Uint32Array(chain_starts.length*2)
+      next_starts.set(chain_starts)
+      chain_starts = next_starts
+    }
+    chain_starts[chain_len++] = arg0_idx
+  }
 
   let insertEdge = function (arg0_a: number, arg1_b: number): boolean {
     let a = arg0_a
@@ -110,22 +138,22 @@ function deduplicateTierStrokes (
 
       if (insertEdge(k0, k1)) {
         if (!in_chain) {
-          chain_starts.push(out_coords.length >>> 1)
-          out_coords.push(x0, y0)
+          pushChainStart(out_len >>> 1)
+          pushCoord(x0, y0)
           in_chain = true
         }
-        out_coords.push(x1, y1)
+        pushCoord(x1, y1)
       } else {
         in_chain = false
       }
     }
   }
 
-  chain_starts.push(out_coords.length >>> 1)
+  pushChainStart(out_len >>> 1)
   return {
-    stroke_positions: new Float32Array(out_coords),
-    stroke_ring_count: chain_starts.length - 1,
-    stroke_start_indices: new Uint32Array(chain_starts),
+    stroke_positions: out_coords.slice(0, out_len),
+    stroke_ring_count: Math.max(0, chain_len - 1),
+    stroke_start_indices: chain_starts.slice(0, chain_len),
   }
 }
 
@@ -193,7 +221,8 @@ function transferDecodedSlice (
   arg0_req_id: number,
   arg1_wire_ab: ArrayBuffer,
   arg2_slice: SubadminBinarySlice,
-  arg3_atlas_fmt: string
+  arg3_atlas_fmt: string,
+  arg4_cache_meta?: { cache_status: string; manifest_sig: string }
 ): void {
   let slice = arg2_slice
   let ab = arg1_wire_ab
@@ -296,10 +325,12 @@ function transferDecodedSlice (
       adm0_meta: slice.adm0_meta,
       atlas_fmt: arg3_atlas_fmt,
       byte_length: slice.byte_length,
+      cache_status: arg4_cache_meta?.cache_status || 'fresh',
       day: slice.day,
       domain: slice.domain,
       equal_earth_fill_positions: slice.equal_earth_fill_positions || null,
       feature_count: slice.feature_count,
+      manifest_sig: arg4_cache_meta?.manifest_sig || '',
       month: slice.month,
       ok: true,
       poly_count: slice.poly_count,
@@ -366,10 +397,19 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerCancelR
       throw new Error(`HTTP error ${res.status}`)
 
     let atlas_fmt = (res.headers.get('x-atlas-format') || '').toLowerCase()
+    let cache_status = (res.headers.get('x-atlas-cache-status') || 'fresh').toLowerCase()
     let content_type = (res.headers.get('content-type') || '').toLowerCase()
+    let manifest_sig = res.headers.get('x-atlas-manifest-sig') || ''
     if (!(atlas_fmt === 'dvsb-v3' || atlas_fmt === 'dvsb-v2' || atlas_fmt === 'dvsb-v1' || content_type.includes('octet-stream'))) {
       let json_payload = await res.json()
-      ;(self as any).postMessage({ is_json: true, json_payload, ok: true, request_id: req_id })
+      ;(self as any).postMessage({
+        cache_status,
+        is_json: true,
+        json_payload,
+        manifest_sig,
+        ok: true,
+        request_id: req_id,
+      })
       return
     }
 
@@ -419,7 +459,7 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerCancelR
     if (controller.signal.aborted)
       return
 
-    transferDecodedSlice(req_id, ab, slice, atlas_fmt)
+    transferDecodedSlice(req_id, ab, slice, atlas_fmt, { cache_status, manifest_sig })
   } catch (arg0_err: any) {
     if (arg0_err?.name === 'AbortError' || controller.signal.aborted) {
       ;(self as any).postMessage({ aborted: true, ok: false, request_id: req_id })

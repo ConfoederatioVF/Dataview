@@ -294,10 +294,16 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
   }, [active_layer, historical_borders_config?.dataset, historical_borders_config?.enabled, layers, map_modes, stadester_config?.enabled])
 
   let toggle_folder = function (arg0_folder: string) {
-    set_open_folders((arg0_prev) => ({
-      ...arg0_prev,
-      [arg0_folder]: !arg0_prev[arg0_folder],
-    }))
+    set_open_folders((arg0_prev) => {
+      let current_open = (arg0_prev[arg0_folder] !== undefined)
+        ? arg0_prev[arg0_folder]
+        : arg0_folder.startsWith('description')
+
+      return {
+        ...arg0_prev,
+        [arg0_folder]: !current_open,
+      }
+    })
   }
 
   //Right-border resize handler to adjust shared width
@@ -331,36 +337,45 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
       set_current_width(width)
   }, [width])
 
+  let effective_bottom = (bottom_clearance !== undefined) ? bottom_clearance : 12
+  let effective_top = (top_clearance !== undefined) ? top_clearance : 12
+  let desktop_max_height = `calc(var(--app-height, 100dvh) - ${effective_top + effective_bottom}px)`
+  let full_width_max_height = `calc(var(--app-height, 100dvh) - ${effective_bottom}px)`
+  let mobile_fill_height = Boolean(is_mobile && !is_sidebar_collapsed && info_panel_open)
+  let mobile_max_height = 'calc(var(--app-height, 100dvh) - 48px)'
+
   //Return statement
   return (
     <>
       <div
         style={is_mobile ? {
-          bottom: is_sidebar_collapsed ? 'auto' : '0px',
+          bottom: mobile_fill_height ? '0px' : 'auto',
           left: '0px',
+          maxHeight: mobile_max_height,
           maxWidth: '100vw',
           right: '0px',
           top: '48px',
           width: '100vw',
         } : is_full_width ? {
-          bottom: is_sidebar_collapsed ? 'auto' : ((bottom_clearance !== undefined) ? `${bottom_clearance}px` : '12px'),
+          bottom: 'auto',
           left: '0px',
+          maxHeight: full_width_max_height,
           maxWidth: '100vw',
           right: '0px',
           top: '0px',
           width: '100vw',
         } : {
-          bottom: is_sidebar_collapsed ? 'auto' : ((bottom_clearance !== undefined) ? `${bottom_clearance}px` : '12px'),
+          bottom: 'auto',
           left: '12px',
-          maxHeight: `calc(100dvh - ${((top_clearance !== undefined) ? top_clearance : 12) + (is_sidebar_collapsed ? 12 : ((bottom_clearance !== undefined) ? bottom_clearance : 12))}px)`,
+          maxHeight: desktop_max_height,
           maxWidth: 'calc(100vw - 24px)',
-          top: (top_clearance !== undefined) ? `${top_clearance}px` : '12px',
+          top: `${effective_top}px`,
           width: `${current_width}px`,
         }}
         className={is_mobile
-          ? `fixed left-0 z-50 flex flex-col bg-card/95 backdrop-blur-md ${is_sidebar_collapsed ? 'border-b' : ''} border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-transform duration-200 ease-out pb-2 max-h-[calc(var(--app-height,100dvh)-48px)]`
+          ? 'fixed left-0 z-50 flex flex-col bg-card/95 backdrop-blur-md border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-transform duration-200 ease-out max-h-[calc(var(--app-height,100dvh)-48px)]'
           : is_full_width
-          ? `fixed left-0 top-0 z-40 flex flex-col bg-card/95 backdrop-blur-md border-b ${is_sidebar_collapsed ? 'border-b' : ''} border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-all duration-150 ease-out max-h-[100dvh]`
+          ? 'fixed left-0 top-0 z-40 flex flex-col bg-card/95 backdrop-blur-md border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-all duration-150 ease-out'
           : 'absolute left-3 z-20 flex flex-col bg-card/95 backdrop-blur-md border border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-all duration-150 ease-out'
         }
       >
@@ -416,7 +431,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
           ) : (
             <div
               ref={scroll_container_ref}
-              className="flex-1 p-[var(--padding)] space-y-[var(--padding)] overflow-y-auto mr-2.5 custom-scrollbar"
+              className="flex-initial min-h-0 p-[var(--padding)] space-y-[var(--padding)] overflow-y-auto mr-2.5 custom-scrollbar"
             >
               {/* SECTION 0: MAPMODE DESCRIPTION(S) */}
               {active_descriptions && active_descriptions.map((arg0_entry) => {

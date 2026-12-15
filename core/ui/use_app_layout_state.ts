@@ -6,6 +6,7 @@
 
 import { useState, useEffect } from 'react'
 
+import { getAppViewportSize } from '../framework/utils/mobile_viewport'
 import { UI_BREAKPOINTS } from '../framework/utils/ui_layout'
 
 export type MobileTab = 'sidebar' | 'timeline' | 'analytics' | 'settings' | null
@@ -142,7 +143,7 @@ export function useAppLayoutState (): AppLayoutStateResult {
             } else {
               overlaps_bottom = (rect.left < (sidebar_width + 24))
               if (overlaps_bottom) {
-                from_bottom = window.innerHeight - rect.top
+                from_bottom = getAppViewportSize().height - rect.top
                 max_from_bottom = Math.max(max_from_bottom, from_bottom)
                 next_bottom_val = max_from_bottom + 12
               }
@@ -156,6 +157,8 @@ export function useAppLayoutState (): AppLayoutStateResult {
 
     updateSidebarClearance()
     window.addEventListener('resize', updateSidebarClearance)
+    if (typeof window !== 'undefined' && window.visualViewport)
+      window.visualViewport.addEventListener('resize', updateSidebarClearance)
     let ro = new ResizeObserver(updateSidebarClearance)
     let mo = new MutationObserver(() => {
       updateSidebarClearance()
@@ -177,10 +180,12 @@ export function useAppLayoutState (): AppLayoutStateResult {
 
     return () => {
       window.removeEventListener('resize', updateSidebarClearance)
+      if (typeof window !== 'undefined' && window.visualViewport)
+        window.visualViewport.removeEventListener('resize', updateSidebarClearance)
       ro.disconnect()
       mo.disconnect()
     }
-  }, [sidebar_width])
+  }, [is_mobile, sidebar_width])
 
   //Return statement
   return {

@@ -164,7 +164,10 @@ export function isSubadminV3Available (): boolean {
  * @returns {string}
  */
 export function getActiveSubadminRoot (): string {
-  return isSubadminV3Available() ? getSubadminV3Root() : getSubadminV2Root()
+  if (isSubadminV3Available())
+    return getSubadminV3Root()
+  let v2_meta = path.join(getSubadminV2Root(), 'adm1', 'meta.dvsb')
+  return fs.existsSync(v2_meta) ? getSubadminV2Root() : getSubadminV3Root()
 }
 
 /**
@@ -271,9 +274,17 @@ export function resolveSubadminCitationsCached (arg0_raw_source?: string | numbe
  *
  * @returns {void}
  */
-export function clearSubadminBinaryStore (): void {
-  for (let i = 0; i < ALL_ARCHIVE_LEVELS.length; i++) {
-    let lvl = cached_levels[ALL_ARCHIVE_LEVELS[i]]
+/**
+ * Releases open OS file handles for loaded geometry archives without evicting resident RAM pages.
+ *
+ * @param {SubadminArchiveLevel[]} [arg0_levels]
+ *
+ * @returns {void}
+ */
+export function closeSubadminFileHandles (arg0_levels?: SubadminArchiveLevel[]): void {
+  let targets = (arg0_levels && arg0_levels.length > 0) ? arg0_levels : ALL_ARCHIVE_LEVELS
+  for (let i = 0; i < targets.length; i++) {
+    let lvl = cached_levels[targets[i]]
     if (!lvl)
       continue
     for (let a = 0; a < lvl.geom_archives.length; a++) {
@@ -281,8 +292,21 @@ export function clearSubadminBinaryStore (): void {
       if (arch.fh) {
         let closing = arch.fh
         arch.fh = null
+        arch.fh_promise = null
         closing.close().catch(() => {})
       }
+    }
+  }
+}
+
+export function clearSubadminBinaryStore (): void {
+  closeSubadminFileHandles()
+  for (let i = 0; i < ALL_ARCHIVE_LEVELS.length; i++) {
+    let lvl = cached_levels[ALL_ARCHIVE_LEVELS[i]]
+    if (!lvl)
+      continue
+    for (let a = 0; a < lvl.geom_archives.length; a++) {
+      let arch = lvl.geom_archives[a]
       arch.fh_promise = null
       arch.in_flight_pages.clear()
       arch.loaded_pages.fill(undefined)
@@ -547,6 +571,9 @@ async function openGeomArchiveAsync (arg0_file_path: string, arg1_lod_idx: 0 | 1
         arch.loaded_pages[p] = wrapped
       }
       arch.resident_pages = resident_pages
+      arch.fh = null
+      arch.fh_promise = null
+      await fh.close().catch(() => {})
     }
     return arch
   } catch (arg0_err) {
@@ -975,4 +1002,4 @@ export async function resolveNeededPagesAsync (
   return page_maps
 }
 
-export { getAdm0EntityDetailsV3, getSubadminEntityDetailsV2, prewarmSubadminV3Async } from './atlas_subadmin_v3_extras.ts'
+export { closeAdm0EntityDetailFds, getAdm0EntityDetailsV3, getSubadminEntityDetailsV2, prewarmSubadminV3Async } from './atlas_subadmin_v3_extras.ts'

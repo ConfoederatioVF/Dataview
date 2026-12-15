@@ -319,3 +319,20 @@ code:not(pre code) {
   line-height: 1.35 !important;
   border-radius: 0px !important;
 }
+
+/* -- Mobile tooltip scaling (50% on mobile viewports < 768px) -- */
+@media (max-width: 767px) {
+  .dataview-tooltip-content,
+  .tippy-box {
+    zoom: 0.5;
+  }
+
+  .dataview-echarts-tooltip {
+    font-size: 6px !important;
+    padding: 3px 5px !important;
+  }
+
+  .dataview-echarts-tooltip > * {
+    zoom: 0.5;
+  }
+}

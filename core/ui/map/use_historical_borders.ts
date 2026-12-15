@@ -4,7 +4,7 @@ import { parseDvsbWirePacket, type SubadminBinarySlice } from '@framework/atlas/
 import { onBordersUpdate } from '@framework/config/config_hot_reload'
 import { isSubadminBorderDatasetId, normaliseBorderDatasetId, type ProjectionType, type UnifiedBorderTierConfig } from '@framework/geopng/types.ts'
 import { UfDate, type UfDateObject } from '@framework/utils/uf_date'
-import { fetchAndDecodeBordersInWorker } from './use_atlas_borders_worker.ts'
+import { fetchAndDecodeBordersInWorker, scheduleSubadminRefreshPoll } from './use_atlas_borders_worker.ts'
 
 export type HistoricalBordersCollection = HistoricalBordersResponse & {
   binary?: SubadminBinarySlice
@@ -48,12 +48,144 @@ interface SubadminLoadedState {
   zoom_tag: string
 }
 
-let client_borders_cache = new Map<string, HistoricalBordersCollection>()
-let client_in_flight_fetches = new Map<string, {
+interface ClientInFlightEntry {
   controller: AbortController
   promise: Promise<HistoricalBordersCollection>
   subscribers: number
-}>()
+}
+
+let client_borders_cache = new Map<string, HistoricalBordersCollection>()
+let client_borders_cache_bytes = 0
+let client_in_flight_fetches = new Map<string, ClientInFlightEntry>()
+
+/**
+ * Estimates total client memory footprint of a decoded border collection in bytes.
+ *
+ * @param {HistoricalBordersCollection} arg0_coll
+ *
+ * @returns {number}
+ */
+function estimateBordersCollectionBytes (arg0_coll: HistoricalBordersCollection): number {
+  //Convert from parameters
+  let coll = arg0_coll
+
+  //Declare local instance variables
+  let bin = coll?.binary
+  let total_bytes = 65536
+
+  //Guard clauses
+  if (!bin)
+    return Math.max(65536, (coll?.features?.length || 0)*512)
+
+  //Function body
+  total_bytes = (bin.byte_length || 0) + (bin.positions?.byteLength || 0)
+  if (bin.equal_earth_fill_positions)
+    total_bytes += bin.equal_earth_fill_positions.byteLength
+  if (bin.equal_earth_positions)
+    total_bytes += bin.equal_earth_positions.byteLength
+  if (Array.isArray(bin.tiers)) {
+    for (let i = 0; i < bin.tiers.length; i++) {
+      let tier = bin.tiers[i]
+      if (!tier)
+        continue
+      if (tier.stroke_positions)
+        total_bytes += tier.stroke_positions.byteLength
+      if (tier.stroke_start_indices)
+        total_bytes += tier.stroke_start_indices.byteLength
+      if (tier.fill_positions)
+        total_bytes += tier.fill_positions.byteLength
+      if (tier.fill_rgba_u8)
+        total_bytes += tier.fill_rgba_u8.byteLength
+    }
+  }
+
+  //Return statement
+  return total_bytes
+}
+
+/**
+ * Detects memory-constrained mobile devices so client-side binary slice caching stays within safe tab limits.
+ *
+ * @returns {boolean}
+ */
+function isConstrainedClientDevice (): boolean {
+  //Guard clauses
+  if (typeof window === 'undefined')
+    return false
+
+  //Declare local instance variables
+  let dev_mem = Number((navigator as any)?.deviceMemory)
+
+  //Return statement
+  return Boolean(window.innerWidth < 768 || (Number.isFinite(dev_mem) && dev_mem > 0 && dev_mem <= 4))
+}
+
+/**
+ * Deletes an entry from the client borders LRU cache while maintaining tracked byte totals.
+ *
+ * @param {string} arg0_key
+ */
+function deleteClientBordersCacheEntry (arg0_key: string): void {
+  //Convert from parameters
+  let key = arg0_key
+
+  //Declare local instance variables
+  let existing = client_borders_cache.get(key)
+
+  //Guard clauses
+  if (!existing)
+    return
+
+  //Function body
+  client_borders_cache_bytes = Math.max(0, client_borders_cache_bytes - estimateBordersCollectionBytes(existing))
+  client_borders_cache.delete(key)
+}
+
+/**
+ * Inserts an entry into the byte-and-count bounded client borders LRU cache.
+ *
+ * @param {string} arg0_key
+ * @param {HistoricalBordersCollection} arg1_value
+ */
+function setClientBordersCacheEntry (arg0_key: string, arg1_value: HistoricalBordersCollection): void {
+  //Convert from parameters
+  let key = arg0_key
+  let value = arg1_value
+
+  //Declare local instance variables
+  let constrained = isConstrainedClientDevice()
+  let entry_bytes = estimateBordersCollectionBytes(value)
+  let max_binary_entries = constrained ? 12 : 64
+  let max_bytes = constrained ? 48*1024*1024 : 256*1024*1024
+  let max_total_entries = constrained ? 64 : 500
+
+  //Function body
+  deleteClientBordersCacheEntry(key)
+
+  let countBinaryEntries = () => {
+    let bin_cnt = 0
+    client_borders_cache.forEach((arg0_item) => {
+      if (arg0_item?.binary)
+        bin_cnt++
+    })
+    return bin_cnt
+  }
+
+  while (
+    client_borders_cache.size >= max_total_entries ||
+    (client_borders_cache.size > 0 && (client_borders_cache_bytes + entry_bytes > max_bytes)) ||
+    (value.binary && countBinaryEntries() >= max_binary_entries)
+  ) {
+    let oldest_k = client_borders_cache.keys().next().value
+    if (oldest_k !== undefined)
+      deleteClientBordersCacheEntry(oldest_k)
+    else
+      break
+  }
+
+  client_borders_cache.set(key, value)
+  client_borders_cache_bytes += entry_bytes
+}
 
 /**
  * Computes canonical zoom/tier cache tag so zoom steps within the same LOD and tier mask share one slice.
@@ -92,7 +224,7 @@ function resolveCanonicalSubadminQueryZoom (
   arg5_min_z3?: number
 ): number {
   let z = arg1_zoom
-  let floor_z = z >= 7.0 ? 7.0 : (z >= 4.5 ? 4.5 : (z >= 2.8 ? 2.8 : 1.5))
+  let floor_z = z >= 7.0 ? 7.0 : (z >= 4.5 ? 4.5 : (z >= 2.8 ? 2.8 : 0))
   if (arg0_dataset === 'adm_unified_borders' || arg0_dataset === 'subadmin_borders') {
     let thresholds = [arg2_min_z0 ?? 0, arg3_min_z1 ?? 0, arg4_min_z2 ?? 3.5, arg5_min_z3 ?? 6.0]
     for (let i = 0; i < thresholds.length; i++) {
@@ -114,26 +246,30 @@ function computeOverscanBBox (
 ): [number, number, number, number] | undefined {
   if (!isSubadminBorderDatasetId(arg1_dataset))
     return arg0_bbox
-  if (!arg0_bbox)
+  if (!arg0_bbox || arg0_bbox[2] <= arg0_bbox[0] || arg0_bbox[3] <= arg0_bbox[1])
     return [-180, -90, 180, 90]
 
   let w = arg0_bbox[2] - arg0_bbox[0]
   let h = arg0_bbox[3] - arg0_bbox[1]
-  if (arg2_zoom < 2.5 || (w >= 180 && (arg1_dataset === 'adm1_borders' || arg1_dataset === 'adm_unified_borders' || arg1_dataset === 'subadmin_borders')))
+  if (arg2_zoom < 2.8 || (w >= 180 && (arg1_dataset === 'adm1_borders' || arg1_dataset === 'adm_unified_borders' || arg1_dataset === 'subadmin_borders')))
     return [-180, -90, 180, 90]
 
-  let lod = arg2_zoom >= 7 ? 2 : (arg2_zoom >= 4 ? 1 : 0)
+  let lod = arg2_zoom >= 7 ? 2 : (arg2_zoom >= 4.5 ? 1 : 0)
   let pad_factor = 0.5
   let grid = lod === 2 ? 4 : (lod === 1 ? 10 : 30)
-  let px0 = Math.max(-180, arg0_bbox[0] - w * pad_factor)
-  let py0 = Math.max(-90, arg0_bbox[1] - h * pad_factor)
-  let px1 = Math.min(180, arg0_bbox[2] + w * pad_factor)
-  let py1 = Math.min(90, arg0_bbox[3] + h * pad_factor)
+  let pad_x = Math.max(w*pad_factor, grid*0.5)
+  let pad_y = Math.max(h*pad_factor, grid*0.5)
+  let px0 = Math.max(-180, arg0_bbox[0] - pad_x)
+  let py0 = Math.max(-90, arg0_bbox[1] - pad_y)
+  let px1 = Math.min(180, arg0_bbox[2] + pad_x)
+  let py1 = Math.min(90, arg0_bbox[3] + pad_y)
 
   let s0 = Math.max(-180, Math.floor(px0 / grid) * grid)
   let s1 = Math.max(-90, Math.floor(py0 / grid) * grid)
   let s2 = Math.min(180, Math.ceil(px1 / grid) * grid)
   let s3 = Math.min(90, Math.ceil(py1 / grid) * grid)
+  if (s2 <= s0 || s3 <= s1)
+    return [-180, -90, 180, 90]
   return [s0, s1, s2, s3]
 }
 
@@ -145,6 +281,7 @@ function computeOverscanBBox (
 export let clearClientBordersCache = function (): void {
   //Function body
   client_borders_cache.clear()
+  client_borders_cache_bytes = 0
 }
 
 /**
@@ -217,10 +354,14 @@ export let fetchHistoricalBordersAsync = async function (
       client_borders_cache.set(cache_key, cached)
       return cached
     }
-    client_borders_cache.delete(cache_key)
+    deleteClientBordersCacheEntry(cache_key)
   }
 
   let flight = client_in_flight_fetches.get(cache_key)
+  if (flight && flight.controller.signal.aborted) {
+    client_in_flight_fetches.delete(cache_key)
+    flight = undefined
+  }
   if (!flight) {
     let endpoint = is_sub ? '/api/atlas/borders.bin' : '/api/atlas/borders.json'
     let url = `${endpoint}?year=${year}&dataset=${dataset}&day=${day}&month=${month}`
@@ -240,6 +381,11 @@ export let fetchHistoricalBordersAsync = async function (
     }
 
     let controller = new AbortController()
+    let created_flight: ClientInFlightEntry = {
+      controller,
+      promise: Promise.resolve(null as unknown as HistoricalBordersCollection),
+      subscribers: 0,
+    }
     let promise = (async (): Promise<HistoricalBordersCollection> => {
       try {
         let toCollectionFromBinary = (arg0_slice: SubadminBinarySlice): HistoricalBordersCollection => {
@@ -282,7 +428,9 @@ export let fetchHistoricalBordersAsync = async function (
           }
         }
 
+        let atlas_cache_status = 'fresh'
         let data: HistoricalBordersCollection | null = null
+        let manifest_sig = ''
         if (is_sub) {
           let hex = (sub_opts.strokeColor || '#d4af37').replace('#', '')
           if (hex.length === 3)
@@ -292,27 +440,64 @@ export let fetchHistoricalBordersAsync = async function (
             ? [212, 175, 55, 255]
             : [(hex_num >> 16) & 255, (hex_num >> 8) & 255, hex_num & 255, 255]
 
-          let worker_res = await fetchAndDecodeBordersInWorker({
-            deduplicateStrokes: true,
-            projection: sub_opts.projection || 'Mercator',
-            signal: controller.signal,
-            strokeColorRgba: stroke_rgba,
-            url,
-          })
-          if (worker_res) {
-            data = worker_res.is_json
-              ? toCollectionFromJson(worker_res.json_payload)
-              : toCollectionFromBinary(worker_res.binary)
+          try {
+            let worker_res = await fetchAndDecodeBordersInWorker({
+              deduplicateStrokes: true,
+              projection: sub_opts.projection || 'Mercator',
+              signal: controller.signal,
+              strokeColorRgba: stroke_rgba,
+              url,
+            })
+            if (worker_res) {
+              atlas_cache_status = (worker_res.cache_status || 'fresh').toLowerCase()
+              manifest_sig = worker_res.manifest_sig || ''
+              data = worker_res.is_json
+                ? toCollectionFromJson(worker_res.json_payload)
+                : toCollectionFromBinary(worker_res.binary)
+            }
+          } catch (arg0_worker_err: any) {
+            if (arg0_worker_err?.name === 'AbortError' || controller.signal.aborted)
+              throw arg0_worker_err
+            console.warn('[useHistoricalBorders] Worker fetch/decode failed, falling back to main-thread fetch:', arg0_worker_err)
           }
         }
 
         if (!data) {
-          let res = await fetch(url, { signal: controller.signal })
-          if (!res.ok)
-            throw new Error(`HTTP error ${res.status}`)
+          let res: Response | null = null
+          for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+              res = await fetch(url, { signal: controller.signal })
+              if (res.ok || res.status < 500 || attempt === 1)
+                break
+            } catch (arg0_fetch_err: any) {
+              if (arg0_fetch_err?.name === 'AbortError' || controller.signal.aborted || attempt === 1)
+                throw arg0_fetch_err
+            }
+
+            await new Promise<void>((arg0_resolve, arg1_reject) => {
+              if (controller.signal.aborted) {
+                arg1_reject(new DOMException('Aborted', 'AbortError'))
+                return
+              }
+              let onWaitAbort = () => {
+                clearTimeout(retry_tid)
+                arg1_reject(new DOMException('Aborted', 'AbortError'))
+              }
+              let retry_tid = setTimeout(() => {
+                controller.signal.removeEventListener('abort', onWaitAbort)
+                arg0_resolve()
+              }, 350)
+              controller.signal.addEventListener('abort', onWaitAbort, { once: true })
+            })
+          }
+
+          if (!res || !res.ok)
+            throw new Error(`HTTP error ${res ? res.status : 'network'}`)
 
           let content_type = (res.headers.get('content-type') || '').toLowerCase()
           let atlas_fmt = (res.headers.get('x-atlas-format') || '').toLowerCase()
+          atlas_cache_status = (res.headers.get('x-atlas-cache-status') || atlas_cache_status).toLowerCase()
+          manifest_sig = res.headers.get('x-atlas-manifest-sig') || manifest_sig
 
           if (is_sub && (atlas_fmt === 'dvsb-v3' || atlas_fmt === 'dvsb-v2' || atlas_fmt === 'dvsb-v1' || content_type.includes('octet-stream'))) {
             let ab = await res.arrayBuffer()
@@ -323,23 +508,22 @@ export let fetchHistoricalBordersAsync = async function (
           }
         }
 
-        let max_cache_size = 1000
-        while (client_borders_cache.size >= max_cache_size) {
-          let oldest_k = client_borders_cache.keys().next().value
-          if (oldest_k)
-            client_borders_cache.delete(oldest_k)
-          else
-            break
-        }
-        client_borders_cache.set(cache_key, data)
+        if (is_sub && (atlas_cache_status === 'compiling' || atlas_cache_status === 'stale-revalidating'))
+          scheduleSubadminRefreshPoll(manifest_sig)
+
+        let skip_empty_compiling = Boolean(is_sub && (atlas_cache_status === 'compiling' || (data.count === 0 && atlas_cache_status === 'stale-revalidating')))
+        if (!skip_empty_compiling)
+          setClientBordersCacheEntry(cache_key, data)
         return data
       } finally {
-        client_in_flight_fetches.delete(cache_key)
+        if (client_in_flight_fetches.get(cache_key) === created_flight)
+          client_in_flight_fetches.delete(cache_key)
       }
     })()
 
-    flight = { controller, promise, subscribers: 0 }
-    client_in_flight_fetches.set(cache_key, flight)
+    created_flight.promise = promise
+    flight = created_flight
+    client_in_flight_fetches.set(cache_key, created_flight)
   }
 
   flight.subscribers++
@@ -347,8 +531,11 @@ export let fetchHistoricalBordersAsync = async function (
   let onAbort = () => {
     aborted_locally = true
     flight!.subscribers = Math.max(0, flight!.subscribers - 1)
-    if (flight!.subscribers === 0)
+    if (flight!.subscribers === 0) {
+      if (client_in_flight_fetches.get(cache_key) === flight)
+        client_in_flight_fetches.delete(cache_key)
       flight!.controller.abort()
+    }
   }
   if (signal)
     signal.addEventListener('abort', onAbort, { once: true })
@@ -375,6 +562,7 @@ export let useHistoricalBorders = function (
   arg3_dataset?: string,
   arg4_options?: {
     bbox?: [number, number, number, number]
+    isMobile?: boolean
     isPlaying?: boolean
     projection?: ProjectionType
     snapToKeyframes?: boolean
@@ -410,6 +598,7 @@ export let useHistoricalBorders = function (
   let in_flight_target_key_ref = useRef<string>('')
   let is_active: boolean
   let is_loading: boolean
+  let is_mobile = Boolean(options.isMobile)
   let is_playing = Boolean(options.isPlaying)
   let latest_target_ref = useRef<{
     bbox?: [number, number, number, number]
@@ -440,6 +629,7 @@ export let useHistoricalBorders = function (
     zoom_tag: '',
   })
   let loaded_state_ref = useRef<SubadminLoadedState | null>(null)
+  let prev_dataset_ref = useRef<string>(dataset)
   let pump_queue: () => void
   let rendered_key_ref = useRef<string>('')
   let request_epoch_ref = useRef<number>(0)
@@ -487,6 +677,7 @@ export let useHistoricalBorders = function (
   cache_key = is_subadmin
     ? `${dataset}:${effective_year}-${effective_month}-${effective_day}:${zoom_tag}:${overscan_bbox ? overscan_bbox.join(',') : ''}`
     : `${dataset}:${effective_year}-${effective_month}-${effective_day}`
+  let viewport_bbox_key = options.bbox ? options.bbox.join(',') : ''
 
   pump_queue = useCallback(function () {
     let target = latest_target_ref.current
@@ -551,7 +742,7 @@ export let useHistoricalBorders = function (
         set_error(null)
         return
       }
-      client_borders_cache.delete(target.cache_key)
+      deleteClientBordersCacheEntry(target.cache_key)
     }
 
     //2. Deduplicate or cancel in-flight fetch safely via monotonic epoch
@@ -647,8 +838,15 @@ export let useHistoricalBorders = function (
         active_controller_ref.current = null
         in_flight_target_key_ref.current = ''
 
-        if (arg0_err?.name === 'AbortError')
+        if (arg0_err?.name === 'AbortError') {
+          if (latest_target_ref.current.cache_key !== target_key || !controller.signal.aborted) {
+            setTimeout(() => {
+              if (request_epoch_ref.current === my_epoch)
+                pump_queue()
+            }, 150)
+          }
           return
+        }
 
         console.error('[useHistoricalBorders] Failed to load borders:', arg0_err)
         set_error(arg0_err?.message || 'Error loading historical borders')
@@ -672,6 +870,11 @@ export let useHistoricalBorders = function (
       set_error(null)
       return
     }
+
+    let dataset_changed = prev_dataset_ref.current !== dataset
+    prev_dataset_ref.current = dataset
+    if (dataset_changed)
+      loaded_state_ref.current = null
 
     let just_stopped = was_playing_ref.current && !is_playing
     was_playing_ref.current = is_playing
@@ -697,7 +900,7 @@ export let useHistoricalBorders = function (
     }
 
     //0. Fast containment skip (zero debounce, zero fetch)
-    if (is_subadmin && loaded_state_ref.current) {
+    if (!dataset_changed && is_subadmin && loaded_state_ref.current) {
       let ls = loaded_state_ref.current
       let vp = options.bbox
       let lb = ls.loaded_bbox
@@ -725,8 +928,8 @@ export let useHistoricalBorders = function (
       return
     }
 
-    //2. If truly first initial load (has_loaded_ref is false) or playback just stopped, execute immediately
-    if (!has_loaded_ref.current || just_stopped) {
+    //2. Execute immediately on idle initial load, playback stop, or dataset switch without abort-thrashing 60fps pinch frames
+    if ((!has_loaded_ref.current && !active_fetch_ref.current) || just_stopped || dataset_changed) {
       if (debounce_timer_ref.current)
         clearTimeout(debounce_timer_ref.current)
       pump_queue()
@@ -739,18 +942,18 @@ export let useHistoricalBorders = function (
       return
     }
 
-    //4. Debounce panning/scrubbing (80 ms subadmin, 40 ms sovereign)
+    //4. Debounce panning/scrubbing (calmer debounce on mobile to avoid high-latency abort loops)
     if (debounce_timer_ref.current)
       clearTimeout(debounce_timer_ref.current)
     debounce_timer_ref.current = setTimeout(() => {
       pump_queue()
-    }, is_subadmin ? 80 : 40)
+    }, is_subadmin ? (is_mobile ? 150 : 80) : 40)
 
     return () => {
       if (debounce_timer_ref.current)
         clearTimeout(debounce_timer_ref.current)
     }
-  }, [cache_key, dataset, is_active, effective_year, effective_month, effective_day, is_playing, pump_queue])
+  }, [cache_key, dataset, is_active, effective_year, effective_month, effective_day, is_mobile, is_playing, viewport_bbox_key, pump_queue])
 
   useEffect(() => {
     let unsubscribe = onBordersUpdate(() => {

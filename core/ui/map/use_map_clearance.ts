@@ -3,6 +3,7 @@
  */
 
 import { useState, useEffect } from 'react'
+import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
 import type { MapModeItem } from '@framework/geopng/types.ts'
 
@@ -83,9 +84,7 @@ export function useMapClearance (arg0_options?: MapClearanceOptions): MapClearan
       let vp_height: number
       let w: number
 
-      vp_height = (typeof window !== 'undefined' && window.visualViewport)
-        ? window.visualViewport.height
-        : (typeof window !== 'undefined' ? window.innerHeight : 800)
+      vp_height = getAppViewportSize().height
 
       //1. Timeline bounds and clearance
       timeline_el = document.getElementById('dataview-timelinebar-container')

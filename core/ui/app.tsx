@@ -37,6 +37,7 @@ import { useRasterRenderer } from '@framework/raster/use_raster_renderer.ts'
 import { useTimelapseExportOrchestrator } from '@ui/export/use_timelapse_export_orchestrator.ts'
 import { useLocalisation } from '@localisation'
 import { UfDate } from '@framework/utils/uf_date'
+import { getAppViewportSize, installMobileDesktopViewportReset } from '@framework/utils/mobile_viewport.ts'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { useAppLayoutState } from './use_app_layout_state'
 import { useHeadlessExport } from './export/use_headless_export'
@@ -595,12 +596,11 @@ export let App: React.FC = function () {
   }, [is_mobile])
 
   useEffect(() => {
+    let cleanup_viewport_reset = installMobileDesktopViewportReset()
     let updateAppHeight = () => {
-      let h = (typeof window !== 'undefined' && window.visualViewport)
-        ? window.visualViewport.height
-        : (typeof window !== 'undefined' ? window.innerHeight : 800)
+      let vp_size = getAppViewportSize()
       if (typeof document !== 'undefined')
-        document.documentElement.style.setProperty('--app-height', `${h}px`)
+        document.documentElement.style.setProperty('--app-height', `${vp_size.height}px`)
     }
 
     updateAppHeight()
@@ -612,6 +612,7 @@ export let App: React.FC = function () {
     }
 
     return () => {
+      cleanup_viewport_reset()
       window.removeEventListener('resize', updateAppHeight)
       window.removeEventListener('orientationchange', updateAppHeight)
       if (typeof window !== 'undefined' && window.visualViewport) {

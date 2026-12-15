@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
 import { UfDate, TIMELINE_MILESTONES, type UfDateObject } from '@framework/utils/uf_date.ts'
+import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { Icon } from '@ui/components/icon'
 import { NumberInput } from '@ui/components/number_input'
 import { Slider } from '@ui/components/slider'
@@ -421,9 +422,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
       legend_el = document.getElementById('dataview-legend-card-container')
       if (is_mobile && legend_el) {
         rect = legend_el.getBoundingClientRect()
-        vp_height = (typeof window !== 'undefined' && window.visualViewport)
-          ? window.visualViewport.height
-          : (typeof window !== 'undefined' ? window.innerHeight : 800)
+        vp_height = getAppViewportSize().height
         if (rect.height > 0 && rect.top > vp_height / 2) {
           next_clearance = Math.max(0, vp_height - rect.top) + 8
           set_legend_bottom_clearance((arg0_prev) => (Math.abs(arg0_prev - next_clearance) > 1 ? next_clearance : arg0_prev))
@@ -453,7 +452,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
       ro.disconnect()
       window.removeEventListener('resize', updateLegendClearance)
     }
-  }, [])
+  }, [is_mobile])
 
   render_speed_controls = function () {
     return (

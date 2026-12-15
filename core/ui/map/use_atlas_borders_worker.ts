@@ -1,4 +1,5 @@
 import type { DvsbTierSlice, SubadminBinarySlice } from '../../framework/atlas/dvsb_format.ts'
+import { notifyBordersUpdate } from '../../framework/config/config_hot_reload.ts'
 import type { ProjectionType } from '../../framework/geopng/types.ts'
 
 export interface WorkerBordersFetchOptions {
@@ -10,12 +11,64 @@ export interface WorkerBordersFetchOptions {
 }
 
 export type WorkerBordersFetchResult =
-  | { binary: SubadminBinarySlice; is_json: false }
-  | { is_json: true; json_payload: any }
+  | { binary: SubadminBinarySlice; cache_status?: string; is_json: false; manifest_sig?: string }
+  | { cache_status?: string; is_json: true; json_payload: any; manifest_sig?: string }
 
 let next_req_id = 1
-let shared_worker: Worker | null = null
+let poll_timer_id: ReturnType<typeof setTimeout> | null = null
 let pending_requests = new Map<number, { reject: (arg0_e: any) => void; resolve: (arg0_r: WorkerBordersFetchResult) => void }>()
+let shared_worker: Worker | null = null
+
+/**
+ * Polls `/api/atlas/subadmin/status` when the server is compiling or revalidating stale subadmin archives,
+ * triggering `notifyBordersUpdate()` as soon as updated DVSB v3 caches are ready.
+ *
+ * @param {string} arg0_seen_manifest_sig
+ *
+ * @returns {void}
+ */
+export function scheduleSubadminRefreshPoll (arg0_seen_manifest_sig: string): void {
+  //Convert from parameters
+  let seen_manifest_sig = arg0_seen_manifest_sig
+
+  //Guard clauses
+  if (typeof window === 'undefined' || typeof fetch === 'undefined' || poll_timer_id !== null)
+    return
+
+  //Declare local instance variables
+  let poll_count = 0
+
+  //Function body
+  let runPoll = () => {
+    poll_timer_id = null
+    poll_count++
+    fetch('/api/atlas/subadmin/status', { cache: 'no-store' })
+      .then((arg0_res) => (arg0_res.ok ? arg0_res.json() : null))
+      .then((arg0_status: any) => {
+        if (!arg0_status) {
+          if (poll_count < 200)
+            poll_timer_id = setTimeout(runPoll, 3000)
+          return
+        }
+        let sig_changed = Boolean(arg0_status.manifest_sig && arg0_status.manifest_sig !== 'missing' && arg0_status.manifest_sig !== seen_manifest_sig)
+        if (!arg0_status.compiling && (arg0_status.is_fresh || sig_changed)) {
+          notifyBordersUpdate({
+            manifest_sig: arg0_status.manifest_sig,
+            reason: 'subadmin-auto-refresh',
+          })
+          return
+        }
+        if (poll_count < 200)
+          poll_timer_id = setTimeout(runPoll, 3000)
+      })
+      .catch(() => {
+        if (poll_count < 200)
+          poll_timer_id = setTimeout(runPoll, 3000)
+      })
+  }
+
+  poll_timer_id = setTimeout(runPoll, 3000)
+}
 
 /**
  * Rehydrates a `SubadminBinarySlice` in `< 0,05 ms` on the main thread from zero-copy worker transferables.
@@ -122,6 +175,30 @@ function rehydrateSliceFromWorkerMessage (arg0_msg: any): SubadminBinarySlice {
 }
 
 /**
+ * Terminates the active borders worker cleanly and rejects all pending requests.
+ *
+ * @param {unknown} arg0_reason
+ */
+function resetBordersWorker (arg0_reason: unknown): void {
+  //Convert from parameters
+  let reason = arg0_reason
+
+  //Function body
+  if (shared_worker) {
+    try {
+      shared_worker.terminate()
+    } catch {}
+    shared_worker = null
+  }
+  if (pending_requests.size > 0) {
+    let entries = Array.from(pending_requests.values())
+    pending_requests.clear()
+    for (let i = 0; i < entries.length; i++)
+      entries[i].reject(reason instanceof Error ? reason : new Error(String(reason)))
+  }
+}
+
+/**
  * Ensures singleton module Web Worker for offloading DVSB fetch, delta decode, stroke deduplication, and Equal Earth projection.
  */
 function ensureBordersWorker (): Worker | null {
@@ -130,9 +207,16 @@ function ensureBordersWorker (): Worker | null {
   if (shared_worker)
     return shared_worker
 
-  let worker = new Worker(new URL('../../framework/atlas/atlas_borders.worker.ts', import.meta.url), {
-    type: 'module',
-  })
+  let worker: Worker
+  try {
+    worker = new Worker(new URL('../../framework/atlas/atlas_borders.worker.ts', import.meta.url), {
+      type: 'module',
+    })
+  } catch (arg0_err) {
+    console.warn('[AtlasBordersWorker] Worker initialisation failed, falling back to main thread:', arg0_err)
+    return null
+  }
+
   worker.onmessage = (arg0_e: MessageEvent<any>) => {
     let msg = arg0_e.data
     if (!msg || msg.request_id === undefined)
@@ -150,15 +234,26 @@ function ensureBordersWorker (): Worker | null {
       return
     }
     if (msg.is_json) {
-      entry.resolve({ is_json: true, json_payload: msg.json_payload })
+      entry.resolve({
+        cache_status: msg.cache_status || 'fresh',
+        is_json: true,
+        json_payload: msg.json_payload,
+        manifest_sig: msg.manifest_sig || '',
+      })
       return
     }
-    entry.resolve({ binary: rehydrateSliceFromWorkerMessage(msg), is_json: false })
+    entry.resolve({
+      binary: rehydrateSliceFromWorkerMessage(msg),
+      cache_status: msg.cache_status || 'fresh',
+      is_json: false,
+      manifest_sig: msg.manifest_sig || '',
+    })
   }
   worker.onerror = (arg0_err) => {
-    pending_requests.forEach((arg0_entry) => arg0_entry.reject(arg0_err))
-    pending_requests.clear()
-    shared_worker = null
+    resetBordersWorker(arg0_err instanceof Error ? arg0_err : new Error('Borders worker error'))
+  }
+  worker.onmessageerror = () => {
+    resetBordersWorker(new Error('Borders worker message deserialisation error'))
   }
   shared_worker = worker
   return worker
@@ -182,36 +277,81 @@ export function fetchAndDecodeBordersInWorker (
   if (!worker)
     return Promise.resolve(null)
 
+  let abs_url = (typeof window !== 'undefined' && window.location)
+    ? new URL(arg0_opts.url, window.location.href).href
+    : arg0_opts.url
   let req_id = next_req_id++
+
   return new Promise((arg0_resolve, arg1_reject) => {
+    let settled = false
+    let timeout_id: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      if (settled || !pending_requests.has(req_id))
+        return
+      pending_requests.delete(req_id)
+      arg0_opts.signal?.removeEventListener('abort', onAbort)
+      settled = true
+      resetBordersWorker(new Error('Borders worker timed out'))
+      arg1_reject(new Error('Borders worker timed out'))
+    }, 25000)
+
+    let cleanup = () => {
+      if (timeout_id !== null) {
+        clearTimeout(timeout_id)
+        timeout_id = null
+      }
+      arg0_opts.signal?.removeEventListener('abort', onAbort)
+    }
+
     let onAbort = () => {
+      if (settled)
+        return
+      settled = true
+      cleanup()
       if (pending_requests.has(req_id)) {
         pending_requests.delete(req_id)
-        worker!.postMessage({ request_id: req_id, type: 'cancel' })
-        arg1_reject(new DOMException('Aborted', 'AbortError'))
+        try {
+          worker?.postMessage({ request_id: req_id, type: 'cancel' })
+        } catch {}
       }
+      arg1_reject(new DOMException('Aborted', 'AbortError'))
     }
     if (arg0_opts.signal)
       arg0_opts.signal.addEventListener('abort', onAbort, { once: true })
 
     pending_requests.set(req_id, {
       reject: (arg0_e) => {
-        arg0_opts.signal?.removeEventListener('abort', onAbort)
+        if (settled)
+          return
+        settled = true
+        cleanup()
         arg1_reject(arg0_e)
       },
       resolve: (arg0_r) => {
-        arg0_opts.signal?.removeEventListener('abort', onAbort)
+        if (settled)
+          return
+        settled = true
+        cleanup()
         arg0_resolve(arg0_r)
       },
     })
 
-    worker!.postMessage({
-      deduplicate_strokes: arg0_opts.deduplicateStrokes !== false,
-      projection: arg0_opts.projection,
-      request_id: req_id,
-      stroke_color_rgba: arg0_opts.strokeColorRgba || [212, 175, 55, 255],
-      type: 'fetch_and_decode',
-      url: arg0_opts.url,
-    })
+    try {
+      worker!.postMessage({
+        deduplicate_strokes: arg0_opts.deduplicateStrokes !== false,
+        projection: arg0_opts.projection,
+        request_id: req_id,
+        stroke_color_rgba: arg0_opts.strokeColorRgba || [212, 175, 55, 255],
+        type: 'fetch_and_decode',
+        url: abs_url,
+      })
+    } catch (arg0_post_err) {
+      if (!settled) {
+        settled = true
+        pending_requests.delete(req_id)
+        cleanup()
+        resetBordersWorker(arg0_post_err)
+        arg1_reject(arg0_post_err)
+      }
+    }
   })
 }

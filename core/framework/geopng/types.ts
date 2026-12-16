@@ -374,6 +374,48 @@ export let normaliseBorderDatasetId = function (
 
 
 /**
+ * Resolves the parsed layer metadata entry corresponding to a border dataset identifier,
+ * distinguishing Subadmin (`adm_unified_borders`, `adm1_borders`–`adm3_borders`) from
+ * `dejure_borders` and `defacto_borders`.
+ *
+ * @param {Record<string, any> | null | undefined} arg0_layers
+ * @param {string} [arg1_dataset]
+ *
+ * @returns {any | null}
+ */
+export let resolveBorderLayerFromDataset = function (
+  arg0_layers: Record<string, any> | null | undefined,
+  arg1_dataset?: string
+): any | null {
+  //Convert from parameters
+  let dataset = arg1_dataset
+  let layers = arg0_layers
+
+  //Guard clauses
+  if (!layers || !dataset)
+    return null
+
+  //Declare local instance variables
+  let norm_dataset: string
+
+  //Function body
+  if (layers[dataset])
+    return layers[dataset]
+  if (isSubadminBorderDatasetId(dataset))
+    return layers['subadmin_borders'] || null
+
+  norm_dataset = normaliseBorderDatasetId(dataset, '')
+  if (norm_dataset === 'dejure_borders')
+    return layers['dejure_borders'] || layers['simplified_borders'] || layers['statistical_borders'] || null
+  if (norm_dataset === 'defacto_borders')
+    return layers['defacto_borders'] || layers['detailed_borders'] || null
+
+  //Return statement
+  return null
+}
+
+
+/**
  * Resolves default border appearance and slider ranges from a layer or display_options config object.
  *
  * @param {any} arg0_source

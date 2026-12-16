@@ -1,10 +1,9 @@
 import {
   CountryFeature,
   getFeatureEntityName,
-  isPointInGeometry,
 } from '@framework/geopng/polygon_binning.ts'
-import type { CityPoint } from '@framework/geopng/types.ts'
-import type { WorkerPickTable } from '@framework/stadester/stadester.worker.ts'
+import type { CityPoint, ProjectionType } from '@framework/geopng/types.ts'
+import type { WorkerBinaryAttributes, WorkerPickTable } from '@framework/stadester/stadester.worker.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import {
   materializeBinaryFeature,
@@ -14,6 +13,19 @@ import {
 import { pickBinarySliceAtLngLat } from '@framework/atlas/binary_slice_spatial_index.ts'
 import { resolvePickedCity } from './deck_stadester_layers.ts'
 import { getCountryFeaturePanelKey } from './use_floating_info_panels'
+import {
+  type GeoSamplePoint,
+  buildTouchGeoSamples,
+  collectNearbyStadesterCities,
+  computeGeoSamplesBBox,
+  featureContainsLngLat,
+  findFirstMatchingGeoSample,
+  isIso3MaskFeature,
+  resolveBorderCandidateMeta,
+  resolveCityCoord,
+  resolveCityScreenDistPx,
+  resolveRsnaCategoryLabel,
+} from './map_click_disambiguation_helpers.ts'
 
 export type MapDisambiguationCandidate =
   | {
@@ -56,6 +68,7 @@ export interface MapDisambiguationState {
 }
 
 export interface CollectMapClickCandidatesOptions {
+  border_disambiguation_radius?: number
   click_info: any
   click_lat: number | null
   click_lng: number | null
@@ -64,6 +77,7 @@ export interface CollectMapClickCandidatesOptions {
   custom_vector_features: CountryFeature[]
   custom_vector_visible: boolean
   deck_ref: React.RefObject<any>
+  disambiguation_radius?: number
   drawn_polygon_feature?: CountryFeature | null
   effective_country_features: CountryFeature[]
   has_valid_geo: boolean
@@ -74,10 +88,13 @@ export interface CollectMapClickCandidatesOptions {
   is_mobile: boolean
   is_rsna_active: boolean
   is_subadmin_borders_active: boolean
+  is_touch_tap?: boolean
   pick_radius: number
+  projection?: ProjectionType
   rsna_features: any[]
   screen_x: number | undefined
   screen_y: number | undefined
+  stadester_binary_attributes?: WorkerBinaryAttributes
   stadester_enabled: boolean
   stadester_pick_table?: WorkerPickTable
   stadester_points?: any[]
@@ -91,162 +108,8 @@ export interface CollectMapClickCandidatesOptions {
 }
 
 /**
- * Resolves city coordinates [lon, lat] when present on a CityPoint object.
- *
- * @param {any} arg0_city
- *
- * @returns {[number, number] | null}
- */
-function resolveCityCoord (arg0_city: any): [number, number] | null {
-  if (!arg0_city)
-    return null
-  let raw = arg0_city.rawCoords
-  let coords = arg0_city.coords
-  if (raw && Number.isFinite(raw[0]) && Number.isFinite(raw[1]))
-    return [raw[0], raw[1]]
-  if (coords && Number.isFinite(coords[0]) && Number.isFinite(coords[1])) {
-    if (Math.abs(coords[0]) > 90 && Math.abs(coords[1]) <= 90)
-      return [coords[0], coords[1]]
-    return [coords[1], coords[0]]
-  }
-  return null
-}
-
-
-/**
- * Tests geographic [lng, lat] point containment with fast bounding-box precheck.
- *
- * @param {number} arg0_lng
- * @param {number} arg1_lat
- * @param {any} arg2_feat
- *
- * @returns {boolean}
- */
-function featureContainsLngLat (arg0_lng: number, arg1_lat: number, arg2_feat: any): boolean {
-  let feat = arg2_feat
-  if (!feat || !feat.geometry)
-    return false
-  let g_type = feat.geometry.type
-  if (g_type !== 'Polygon' && g_type !== 'MultiPolygon')
-    return false
-  if (Array.isArray(feat.bbox) && feat.bbox.length >= 4) {
-    let [min_x, min_y, max_x, max_y] = feat.bbox
-    if (arg0_lng < min_x || arg0_lng > max_x || arg1_lat < min_y || arg1_lat > max_y)
-      return false
-  }
-  return isPointInGeometry(arg0_lng, arg1_lat, feat.geometry)
-}
-
-
-/**
- * Resolves human-readable category suffix for an rSNA areal mask corpus.
- *
- * @param {any} arg0_feat
- * @param {any} arg1_t
- *
- * @returns {string}
- */
-function resolveRsnaCategoryLabel (arg0_feat: any, arg1_t: any): string {
-  let corpus = arg0_feat?.properties?.corpus
-  if (corpus === 'gc')
-    return arg1_t?.rsna?.globalCollaboratory || 'Global Collaboratory'
-  if (corpus === 'brm')
-    return arg1_t?.rsna?.brMitchell || 'BR Mitchell'
-  if (corpus === 'wid')
-    return arg1_t?.rsna?.wid || 'WID'
-  let raw_lbl = arg0_feat?.properties?.mask_source_label
-  if (typeof raw_lbl === 'string' && raw_lbl.trim())
-    return raw_lbl.replace(/\s*Areal Mask$/i, '').trim()
-  return 'rSNA'
-}
-
-
-/**
- * Resolves category label, sort priority, and layer type tag for a country, historical polity,
- * or subadmin polygon. Uses `flag` icon to match HistoricalBorderDetailsPanel headers.
- *
- * @param {any} arg0_feat
- * @param {boolean} arg1_is_hist
- * @param {boolean} arg2_is_subadmin
- * @param {any} arg3_t
- *
- * @returns {{ categoryLabel: string; icon: string; sortOrder: number; typeTag: string }}
- */
-function resolveBorderCandidateMeta (
-  arg0_feat: any,
-  arg1_is_hist: boolean,
-  arg2_is_subadmin: boolean,
-  arg3_t: any
-): { categoryLabel: string; icon: string; sortOrder: number; typeTag: string } {
-  let props = arg0_feat?.properties || {}
-  if (props.is_drawn) {
-    return {
-      categoryLabel: arg3_t?.mapPanels?.disambiguation?.drawnPolygon || 'Drawn Region',
-      icon: 'flag',
-      sortOrder: 6,
-      typeTag: 'drawn',
-    }
-  }
-  if (props.is_custom) {
-    return {
-      categoryLabel: arg3_t?.mapPanels?.disambiguation?.customLayer || 'Custom Layer',
-      icon: 'flag',
-      sortOrder: 5,
-      typeTag: 'custom',
-    }
-  }
-  if (props.is_iso3_mask) {
-    return {
-      categoryLabel: arg3_t?.mapPanels?.disambiguation?.mask || 'Mask',
-      icon: 'flag',
-      sortOrder: 0,
-      typeTag: 'mask',
-    }
-  }
-  let adm_lvl = props.adm_level !== undefined ? Number(props.adm_level) : NaN
-  if (adm_lvl === 3 || /^adm3_/.test(String(arg0_feat?.id || ''))) {
-    return { categoryLabel: 'ADM3', icon: 'flag', sortOrder: 3, typeTag: 'adm' }
-  }
-  if (adm_lvl === 2 || /^adm2_/.test(String(arg0_feat?.id || ''))) {
-    return { categoryLabel: 'ADM2', icon: 'flag', sortOrder: 2, typeTag: 'adm' }
-  }
-  if (adm_lvl === 1 || /^adm1_/.test(String(arg0_feat?.id || ''))) {
-    return { categoryLabel: 'ADM1', icon: 'flag', sortOrder: 1, typeTag: 'adm' }
-  }
-  if (adm_lvl === 0) {
-    return {
-      categoryLabel: arg3_t?.mapPanels?.disambiguation?.polity || 'Polity',
-      icon: 'flag',
-      sortOrder: 0,
-      typeTag: 'border',
-    }
-  }
-  let is_hist_entity = Boolean(
-    (arg1_is_hist && !arg2_is_subadmin) ||
-    props.keyframes !== undefined ||
-    props.gwcode !== undefined ||
-    props.is_historical
-  )
-  if (is_hist_entity) {
-    return {
-      categoryLabel: arg3_t?.mapPanels?.disambiguation?.polity || 'Polity',
-      icon: 'flag',
-      sortOrder: 0,
-      typeTag: 'border',
-    }
-  }
-  return {
-    categoryLabel: arg3_t?.mapPanels?.disambiguation?.mask || 'Mask',
-    icon: 'flag',
-    sortOrder: 0,
-    typeTag: 'mask',
-  }
-}
-
-
-/**
  * Collects every clickable entity (Stadestér cities, rSNA masks, subadmins, historical polities,
- * countries, custom vectors, drawn regions) overlapping at the click/tap position.
+ * custom vectors, drawn regions, and multi-entity ISO3 masks) overlapping at the click/tap position.
  *
  * @param {CollectMapClickCandidatesOptions} arg0_options
  *
@@ -264,28 +127,50 @@ export function collectMapClickCandidates (
   let t = opts.t
 
   //Declare local instance variables
+  let all_gpu_hits: any[]
+  let allow_direct_iso3_mask: boolean
+  let border_radius: number
+  let candidate_dist_map = new Map<string, number>()
   let candidates: MapDisambiguationCandidate[] = []
-  let seen_keys = new Set<string>()
-  let picked_hits: any[] = []
+  let deck_inst: any
+  let disambiguation_radius: number
   let geo_coord: [number, number] | null = has_geo ? [click_lng!, click_lat!] : null
-
-  //Query Deck.gl multi-pick buffer at pointer coordinates for point markers, labels, and vector fills
-  let deck_inst = opts.deck_ref.current?.deck || opts.deck_ref.current
-  if (
-    deck_inst &&
-    typeof deck_inst.pickMultipleObjects === 'function' &&
+  let geo_samples: GeoSamplePoint[]
+  let has_screen = Boolean(
     opts.screen_x !== undefined &&
     opts.screen_y !== undefined &&
     Number.isFinite(opts.screen_x) &&
     Number.isFinite(opts.screen_y)
-  ) {
+  )
+  let is_touch_tap = Boolean(opts.is_touch_tap ?? opts.is_mobile)
+  let non_mask_count: number
+  let offcenter_tier_counts = new Map<number, number>()
+  let picked_hits: any[] = []
+  let region_hits: any[] = []
+  let samples_bbox: [number, number, number, number] | null
+  let seen_keys = new Set<string>()
+  let should_attach_iso3_mask: boolean
+  let should_collect_borders: boolean
+  let vp: any = null
+
+  //Function body
+  if (is_touch_tap) {
+    disambiguation_radius = Math.max(opts.disambiguation_radius ?? 0, opts.pick_radius, 28)
+    border_radius = Math.max(0, opts.border_disambiguation_radius ?? 18)
+  } else {
+    disambiguation_radius = Math.max(opts.disambiguation_radius ?? 0, opts.pick_radius, 3)
+    border_radius = 0
+  }
+
+  deck_inst = opts.deck_ref.current?.deck || opts.deck_ref.current
+  if (deck_inst && typeof deck_inst.getViewports === 'function')
+    vp = deck_inst.getViewports()[0] || null
+
+  if (!is_touch_tap && deck_inst && has_screen && typeof deck_inst.pickMultipleObjects === 'function') {
     try {
-      let multi_radius = opts.is_mobile
-        ? Math.min(Math.max(opts.pick_radius, 8), 10)
-        : Math.max(opts.pick_radius, 3)
       let multi = deck_inst.pickMultipleObjects({
         depth: 24,
-        radius: multi_radius,
+        radius: disambiguation_radius,
         x: opts.screen_x,
         y: opts.screen_y,
       })
@@ -295,50 +180,166 @@ export function collectMapClickCandidates (
       //Ignore Deck.gl pickMultipleObjects errors under WebGL context transitions
     }
   }
+  if (is_touch_tap && deck_inst && has_screen && typeof deck_inst.pickObjects === 'function') {
+    try {
+      let vp_w = Math.max(1, Math.round(vp?.width || deck_inst.width || 1280))
+      let vp_h = Math.max(1, Math.round(vp?.height || deck_inst.height || 800))
+      let box_x0 = Math.max(0, Math.floor(opts.screen_x! - disambiguation_radius))
+      let box_y0 = Math.max(0, Math.floor(opts.screen_y! - disambiguation_radius))
+      let box_x1 = Math.min(vp_w, Math.ceil(opts.screen_x! + disambiguation_radius))
+      let box_y1 = Math.min(vp_h, Math.ceil(opts.screen_y! + disambiguation_radius))
+      let visible_hits = deck_inst.pickObjects({
+        height: Math.max(1, box_y1 - box_y0),
+        width: Math.max(1, box_x1 - box_x0),
+        x: box_x0,
+        y: box_y0,
+      })
+      if (Array.isArray(visible_hits))
+        region_hits = visible_hits
+    } catch {
+      //Ignore Deck.gl pickObjects errors under WebGL context transitions
+    }
+  }
   if (click_info && (click_info.object || (click_info.index !== undefined && click_info.index >= 0)))
     picked_hits.push(click_info)
 
-  //1. Collect Stadestér cities and city labels
+  let recordDist = function (arg0_key: string, arg1_dist_px: number) {
+    let prev = candidate_dist_map.get(arg0_key)
+    if (prev === undefined || arg1_dist_px < prev)
+      candidate_dist_map.set(arg0_key, arg1_dist_px)
+  }
+
+  let canPushWithOffcenterCap = function (arg0_sort_order: number, arg1_dist_px: number): boolean {
+    if (arg1_dist_px <= 0)
+      return true
+    let count = offcenter_tier_counts.get(arg0_sort_order) || 0
+    if (count >= 4)
+      return false
+    offcenter_tier_counts.set(arg0_sort_order, count + 1)
+    return true
+  }
+
+  //1. Collect Stadestér cities and city labels within click/tap radius
   if (opts.stadester_enabled) {
-    for (let i = 0; i < picked_hits.length; i++) {
-      let hit = picked_hits[i]
-      let lid = String(hit?.layer?.id || '')
-      let is_city_hit = lid.includes('stadester-cities') || lid.includes('stadester-labels') || Boolean(hit?.object && (hit.object.coords || hit.object.rawCoords))
-      if (!is_city_hit)
-        continue
-      let city_obj = hit.object || resolvePickedCity(hit.index, opts.stadester_points || [], opts.stadester_pick_table)
-      if (!city_obj)
-        continue
-      let c_key = String(city_obj.key || city_obj.id || '')
+    let city_records: Array<{ candidate: Extract<MapDisambiguationCandidate, { kind: 'city' }>; edge_dist: number }> = []
+    let city_record_map = new Map<string, number>()
+
+    let registerCityCandidate = function (
+      arg0_city: any,
+      arg1_coord: [number, number] | null,
+      arg2_edge_dist: number
+    ) {
+      if (!arg0_city)
+        return
+      let c_key = String(arg0_city.key || arg0_city.id || '')
       if (!c_key)
-        continue
+        return
       let dedup_id = `city:${c_key}`
-      if (seen_keys.has(dedup_id))
-        continue
-      seen_keys.add(dedup_id)
-      let raw_city_name = String(city_obj.name || city_obj.shortName || c_key).split(';')[0].trim()
-      let display_name = raw_city_name || String(city_obj.shortName || c_key).trim()
-      let c_coord: [number, number] | null = resolveCityCoord(city_obj) || (
-        Array.isArray(hit.coordinate) && Number.isFinite(hit.coordinate[0]) && Number.isFinite(hit.coordinate[1])
-          ? [hit.coordinate[0], hit.coordinate[1]]
-          : geo_coord
-      )
-      candidates.push({
-        categoryLabel: t?.mapPanels?.cityDetails?.settlement || 'Settlement',
-        city: city_obj,
-        coord: c_coord,
-        displayName: display_name,
-        icon: 'location_city',
-        id: dedup_id,
-        kind: 'city',
-        population: Number(city_obj.population) || 0,
-        sortOrder: 7,
+      let existing_idx = city_record_map.get(dedup_id)
+      if (existing_idx !== undefined) {
+        if (arg2_edge_dist < city_records[existing_idx].edge_dist)
+          city_records[existing_idx].edge_dist = arg2_edge_dist
+        return
+      }
+      let raw_city_name = String(arg0_city.name || arg0_city.shortName || c_key).split(';')[0].trim()
+      let display_name = raw_city_name || String(arg0_city.shortName || c_key).trim()
+      city_record_map.set(dedup_id, city_records.length)
+      city_records.push({
+        candidate: {
+          categoryLabel: t?.mapPanels?.cityDetails?.settlement || 'Settlement',
+          city: arg0_city,
+          coord: resolveCityCoord(arg0_city) || arg1_coord || geo_coord,
+          displayName: display_name,
+          icon: 'location_city',
+          id: dedup_id,
+          kind: 'city',
+          population: Number(arg0_city.population) || 0,
+          sortOrder: 8,
+        },
+        edge_dist: arg2_edge_dist,
       })
+    }
+
+    let collectCitiesFromHits = function (arg0_hits: any[], arg1_from_region_box: boolean) {
+      for (let i = 0; i < arg0_hits.length; i++) {
+        let hit = arg0_hits[i]
+        let lid = String(hit?.layer?.id || '')
+        let is_label_hit = lid.includes('stadester-labels')
+        let is_city_hit = lid.includes('stadester-cities') || is_label_hit || Boolean(hit?.object && (hit.object.coords || hit.object.rawCoords))
+        if (!is_city_hit)
+          continue
+        let city_obj = hit.object || resolvePickedCity(hit.index, opts.stadester_points || [], opts.stadester_pick_table)
+        if (!city_obj)
+          continue
+        let h_coord: [number, number] | null = Array.isArray(hit.coordinate) && Number.isFinite(hit.coordinate[0]) && Number.isFinite(hit.coordinate[1])
+          ? [hit.coordinate[0], hit.coordinate[1]]
+          : null
+        let edge_dist = 0
+        if (arg1_from_region_box && !is_label_hit) {
+          let computed_dist = resolveCityScreenDistPx(vp, city_obj, opts.screen_x, opts.screen_y, opts.projection)
+          if (computed_dist !== null) {
+            if (computed_dist > disambiguation_radius + 2)
+              continue
+            edge_dist = computed_dist
+          } else {
+            edge_dist = Math.min(disambiguation_radius, 8)
+          }
+        } else if (!is_label_hit) {
+          let computed_dist = resolveCityScreenDistPx(vp, city_obj, opts.screen_x, opts.screen_y, opts.projection)
+          if (computed_dist !== null)
+            edge_dist = computed_dist
+        }
+        registerCityCandidate(city_obj, h_coord, edge_dist)
+      }
+    }
+
+    collectCitiesFromHits(picked_hits, false)
+    if (is_touch_tap && region_hits.length > 0)
+      collectCitiesFromHits(region_hits, true)
+
+    if (is_touch_tap && vp && has_screen) {
+      let nearby_cities = collectNearbyStadesterCities({
+        binary_attributes: opts.stadester_binary_attributes,
+        disambiguation_radius,
+        pick_table: opts.stadester_pick_table,
+        points: opts.stadester_points,
+        projection: opts.projection,
+        screen_x: opts.screen_x!,
+        screen_y: opts.screen_y!,
+        vp,
+      })
+      for (let i = 0; i < nearby_cities.length; i++)
+        registerCityCandidate(nearby_cities[i].city, nearby_cities[i].coord, nearby_cities[i].edge_dist)
+    }
+
+    if (is_touch_tap && city_records.length > 16) {
+      city_records.sort((arg0_a, arg1_b) => {
+        let a_direct = arg0_a.edge_dist <= 4 ? 0 : 1
+        let b_direct = arg1_b.edge_dist <= 4 ? 0 : 1
+        if (a_direct !== b_direct)
+          return a_direct - b_direct
+        if (Math.abs(arg0_a.edge_dist - arg1_b.edge_dist) > 4)
+          return arg0_a.edge_dist - arg1_b.edge_dist
+        return arg1_b.candidate.population - arg0_a.candidate.population
+      })
+      city_records = city_records.slice(0, 16)
+    }
+
+    for (let i = 0; i < city_records.length; i++) {
+      let rec = city_records[i]
+      if (seen_keys.has(rec.candidate.id))
+        continue
+      seen_keys.add(rec.candidate.id)
+      recordDist(rec.candidate.id, rec.edge_dist)
+      candidates.push(rec.candidate)
     }
   }
 
-  //Helper to register rSNA candidate uniquely
-  let pushRsnaCandidate = function (arg0_feat: any, arg1_coord: [number, number] | null) {
+  all_gpu_hits = region_hits.length > 0 ? picked_hits.concat(region_hits) : picked_hits
+  geo_samples = buildTouchGeoSamples(vp, opts.screen_x, opts.screen_y, border_radius, opts.projection, geo_coord)
+  samples_bbox = computeGeoSamplesBBox(geo_samples)
+
+  let pushRsnaCandidate = function (arg0_feat: any, arg1_coord: [number, number] | null, arg2_dist_px: number) {
     let feat = arg0_feat?.raw_feature || arg0_feat
     if (!feat)
       return
@@ -346,9 +347,14 @@ export function collectMapClickCandidates (
     if (!tid)
       return
     let dedup_id = `rsna:${tid}`
-    if (seen_keys.has(dedup_id))
+    if (seen_keys.has(dedup_id)) {
+      recordDist(dedup_id, arg2_dist_px)
+      return
+    }
+    if (!canPushWithOffcenterCap(4, arg2_dist_px))
       return
     seen_keys.add(dedup_id)
+    recordDist(dedup_id, arg2_dist_px)
     let display_name = String(feat.properties?.name || tid).trim()
     let cat_lbl = resolveRsnaCategoryLabel(feat, t)
     let fallback_centroid = Array.isArray(feat.properties?.centroid) ? [feat.properties.centroid[0], feat.properties.centroid[1]] as [number, number] : null
@@ -365,29 +371,7 @@ export function collectMapClickCandidates (
     })
   }
 
-  //2. Collect rSNA masks (GPU hits + exact geometric containment across all stacked polygons)
-  if (opts.is_rsna_active) {
-    for (let i = 0; i < picked_hits.length; i++) {
-      let hit = picked_hits[i]
-      let lid = String(hit?.layer?.id || '')
-      if (lid.startsWith('rsna-') || hit?.object?.properties?.is_rsna) {
-        let h_coord: [number, number] | null = Array.isArray(hit.coordinate) && Number.isFinite(hit.coordinate[0]) && Number.isFinite(hit.coordinate[1])
-          ? [hit.coordinate[0], hit.coordinate[1]]
-          : geo_coord
-        pushRsnaCandidate(hit.object, h_coord)
-      }
-    }
-    if (has_geo && opts.rsna_features.length > 0) {
-      for (let i = 0; i < opts.rsna_features.length; i++) {
-        let feat = opts.rsna_features[i]
-        if (featureContainsLngLat(click_lng!, click_lat!, feat))
-          pushRsnaCandidate(feat, geo_coord)
-      }
-    }
-  }
-
-  //Helper to register border / country / subadmin / custom / drawn candidate uniquely
-  let pushBorderCandidate = function (arg0_feat: any, arg1_coord: [number, number] | null) {
+  let pushBorderCandidate = function (arg0_feat: any, arg1_coord: [number, number] | null, arg2_dist_px: number) {
     let feat = (arg0_feat?.raw_feature || arg0_feat) as HistoricalBorderFeature
     if (!feat)
       return
@@ -395,11 +379,15 @@ export function collectMapClickCandidates (
     let meta = resolveBorderCandidateMeta(feat, opts.is_historical_borders_active, opts.is_subadmin_borders_active, t)
     let adm_tag = feat.properties?.adm_level !== undefined ? `:adm${feat.properties.adm_level}` : ''
     let dedup_id = `country:${meta.typeTag}:${adm_tag}:${f_key}`
-    if (seen_keys.has(dedup_id))
+    if (seen_keys.has(dedup_id)) {
+      recordDist(dedup_id, arg2_dist_px)
+      return
+    }
+    if (!canPushWithOffcenterCap(meta.sortOrder, arg2_dist_px))
       return
     seen_keys.add(dedup_id)
-    let fallback_name = meta.categoryLabel
-    let display_name = String(getFeatureEntityName(feat, fallback_name)).trim()
+    recordDist(dedup_id, arg2_dist_px)
+    let display_name = String(getFeatureEntityName(feat, meta.categoryLabel)).trim()
     candidates.push({
       categoryLabel: meta.categoryLabel,
       coord: arg1_coord || geo_coord,
@@ -412,33 +400,58 @@ export function collectMapClickCandidates (
     })
   }
 
+  //2. Collect rSNA masks (GPU hits + exact geometric containment across tap samples)
+  if (opts.is_rsna_active) {
+    for (let i = 0; i < all_gpu_hits.length; i++) {
+      let hit = all_gpu_hits[i]
+      let lid = String(hit?.layer?.id || '')
+      if (lid.startsWith('rsna-') || hit?.object?.properties?.is_rsna) {
+        let h_coord: [number, number] | null = Array.isArray(hit.coordinate) && Number.isFinite(hit.coordinate[0]) && Number.isFinite(hit.coordinate[1])
+          ? [hit.coordinate[0], hit.coordinate[1]]
+          : geo_coord
+        pushRsnaCandidate(hit.object, h_coord, i < picked_hits.length ? 0 : 1)
+      }
+    }
+    for (let i = 0; i < opts.rsna_features.length; i++) {
+      let matched = findFirstMatchingGeoSample(opts.rsna_features[i], geo_samples, samples_bbox)
+      if (matched)
+        pushRsnaCandidate(opts.rsna_features[i], matched.coord, matched.dist_px)
+    }
+  }
+
   //3. Collect custom vector features & user-drawn measurement polygon
   if (opts.custom_vector_visible && opts.custom_vector_features.length > 0) {
-    for (let i = 0; i < picked_hits.length; i++) {
-      let hit = picked_hits[i]
+    for (let i = 0; i < all_gpu_hits.length; i++) {
+      let hit = all_gpu_hits[i]
       if (String(hit?.layer?.id || '').includes('custom-vector') && hit.object)
-        pushBorderCandidate(hit.object, geo_coord)
+        pushBorderCandidate(hit.object, geo_coord, i < picked_hits.length ? 0 : 1)
     }
-    if (has_geo) {
-      for (let i = 0; i < opts.custom_vector_features.length; i++) {
-        if (featureContainsLngLat(click_lng!, click_lat!, opts.custom_vector_features[i]))
-          pushBorderCandidate(opts.custom_vector_features[i], geo_coord)
-      }
+    for (let i = 0; i < opts.custom_vector_features.length; i++) {
+      let matched = findFirstMatchingGeoSample(opts.custom_vector_features[i], geo_samples, samples_bbox)
+      if (matched)
+        pushBorderCandidate(opts.custom_vector_features[i], matched.coord, matched.dist_px)
     }
   }
 
   if (opts.drawn_polygon_feature) {
-    let drawn_hit = picked_hits.some((arg0_h) => String(arg0_h?.layer?.id || '').includes('drawn-polygon'))
-    if (drawn_hit || (has_geo && featureContainsLngLat(click_lng!, click_lat!, opts.drawn_polygon_feature)))
-      pushBorderCandidate(opts.drawn_polygon_feature, geo_coord)
+    let drawn_hit = all_gpu_hits.some((arg0_h) => String(arg0_h?.layer?.id || '').includes('drawn-polygon'))
+    if (drawn_hit) {
+      pushBorderCandidate(opts.drawn_polygon_feature, geo_coord, 0)
+    } else {
+      let matched = findFirstMatchingGeoSample(opts.drawn_polygon_feature, geo_samples, samples_bbox)
+      if (matched)
+        pushBorderCandidate(opts.drawn_polygon_feature, matched.coord, matched.dist_px)
+    }
   }
 
-  //4. Collect historical borders, subadmin tiers, and modern countries (overlaid with rSNA when active)
-  let should_collect_borders = !opts.is_rsna_active || opts.is_historical_borders_active || Boolean(opts.countries_mode)
+  //4a. Collect primary historical borders and subadmin tiers (excluding default ISO3 masks)
+  should_collect_borders = !opts.is_rsna_active || opts.is_historical_borders_active || Boolean(opts.countries_mode)
   if (should_collect_borders) {
-    for (let i = 0; i < picked_hits.length; i++) {
-      let hit = picked_hits[i]
+    for (let i = 0; i < all_gpu_hits.length; i++) {
+      let hit = all_gpu_hits[i]
       let lid = String(hit?.layer?.id || '')
+      if (hit?.object && isIso3MaskFeature(hit.object))
+        continue
       if (
         lid.includes('historical-borders') ||
         (hit?.object && (
@@ -450,17 +463,18 @@ export function collectMapClickCandidates (
         let h_coord: [number, number] | null = Array.isArray(hit.coordinate) && Number.isFinite(hit.coordinate[0]) && Number.isFinite(hit.coordinate[1])
           ? [hit.coordinate[0], hit.coordinate[1]]
           : geo_coord
+        let hit_dist = i < picked_hits.length ? 0 : 1
         let bin_feat = (lid.includes('historical-borders') && opts.historical_borders_binary)
           ? resolvePickedBinaryBorderFeature({ ...hit, layer: hit.layer }, opts.historical_borders_binary)
           : null
         if (bin_feat)
-          pushBorderCandidate(bin_feat, h_coord)
+          pushBorderCandidate(bin_feat, h_coord, hit_dist)
         else if (hit.object && hit.object.feature_idx === undefined)
-          pushBorderCandidate(hit.object, h_coord)
+          pushBorderCandidate(hit.object, h_coord, hit_dist)
       }
     }
 
-    if (has_geo) {
+    if (geo_samples.length > 0) {
       if (opts.is_subadmin_borders_active && opts.historical_borders_binary && opts.historical_borders_binary.feature_count > 0) {
         let slice = opts.historical_borders_binary
         let is_unified = opts.historical_borders_dataset === 'adm_unified_borders' || opts.historical_borders_dataset === 'subadmin_borders'
@@ -473,16 +487,13 @@ export function collectMapClickCandidates (
             adm3: tiers.adm3Visible,
           }
           : undefined
-        let pick_res = pickBinarySliceAtLngLat(slice, click_lng!, click_lat!, visible_mask)
-        for (let k = 0; k < pick_res.hits.length; k++) {
-          let feat = materializeBinaryFeature(slice, pick_res.hits[k])
-          if (feat)
-            pushBorderCandidate(feat, geo_coord)
-        }
-        if ((opts.countries_mode || candidates.filter((arg0_c) => arg0_c.kind === 'country').length === 0) && opts.country_features.length > 0) {
-          for (let i = 0; i < opts.country_features.length; i++) {
-            if (featureContainsLngLat(click_lng!, click_lat!, opts.country_features[i]))
-              pushBorderCandidate(opts.country_features[i], geo_coord)
+        for (let x = 0; x < geo_samples.length; x++) {
+          let sample = geo_samples[x]
+          let pick_res = pickBinarySliceAtLngLat(slice, sample.coord[0], sample.coord[1], visible_mask)
+          for (let k = 0; k < pick_res.hits.length; k++) {
+            let feat = materializeBinaryFeature(slice, pick_res.hits[k])
+            if (feat)
+              pushBorderCandidate(feat, sample.coord, sample.dist_px)
           }
         }
       } else if (opts.is_subadmin_borders_active && opts.historical_borders_features && opts.historical_borders_features.length > 0) {
@@ -498,22 +509,35 @@ export function collectMapClickCandidates (
             if (lvl === 2 && tiers.adm2Visible === false) continue
             if (lvl === 1 && tiers.adm1Visible === false) continue
           }
-          if (featureContainsLngLat(click_lng!, click_lat!, feat))
-            pushBorderCandidate(feat, geo_coord)
+          let matched = findFirstMatchingGeoSample(feat, geo_samples, samples_bbox)
+          if (matched)
+            pushBorderCandidate(feat, matched.coord, matched.dist_px)
         }
-        if ((opts.countries_mode || candidates.filter((arg0_c) => arg0_c.kind === 'country').length === 0) && opts.country_features.length > 0) {
-          for (let i = 0; i < opts.country_features.length; i++) {
-            if (featureContainsLngLat(click_lng!, click_lat!, opts.country_features[i]))
-              pushBorderCandidate(opts.country_features[i], geo_coord)
-          }
-        }
-      } else {
-        let target_countries = opts.effective_country_features.length > 0 ? opts.effective_country_features : opts.country_features
-        for (let i = 0; i < target_countries.length; i++) {
-          if (featureContainsLngLat(click_lng!, click_lat!, target_countries[i]))
-            pushBorderCandidate(target_countries[i], geo_coord)
+      } else if (opts.is_historical_borders_active && !opts.is_subadmin_borders_active) {
+        let hist_feats = (opts.historical_borders_features && opts.historical_borders_features.length > 0)
+          ? opts.historical_borders_features
+          : opts.effective_country_features
+        for (let i = 0; i < hist_feats.length; i++) {
+          let feat = hist_feats[i]
+          if (isIso3MaskFeature(feat))
+            continue
+          let matched = findFirstMatchingGeoSample(feat, geo_samples, samples_bbox)
+          if (matched)
+            pushBorderCandidate(feat, matched.coord, matched.dist_px)
         }
       }
+    }
+  }
+
+  //4b. Default ISO3 masks are selectable only via multi-entity disambiguation (denoted as Mask),
+  //or in Country Statistics mode when neither Historical Borders nor Subadmin is active
+  non_mask_count = candidates.length
+  allow_direct_iso3_mask = Boolean(opts.countries_mode && !opts.is_historical_borders_active && !opts.is_subadmin_borders_active)
+  should_attach_iso3_mask = Boolean(non_mask_count >= 2 || (opts.countries_mode && non_mask_count >= 1))
+  if ((allow_direct_iso3_mask || should_attach_iso3_mask) && has_geo && opts.country_features.length > 0) {
+    for (let i = 0; i < opts.country_features.length; i++) {
+      if (featureContainsLngLat(click_lng!, click_lat!, opts.country_features[i]))
+        pushBorderCandidate(opts.country_features[i], geo_coord, 0)
     }
   }
 
@@ -540,12 +564,31 @@ export function collectMapClickCandidates (
     }
   }
 
-  //6. Sort candidates from major to lesser: Polity -> ADM1..ADM3 -> rSNA Mask -> Custom/Drawn -> Settlement (largest first)
+  //6. Sort candidates from major to lesser: Polity -> ADM1..ADM3 -> rSNA -> Mask -> Custom -> Drawn -> Settlement
   candidates.sort((arg0_a, arg1_b) => {
     if (arg0_a.sortOrder !== arg1_b.sortOrder)
       return arg0_a.sortOrder - arg1_b.sortOrder
-    if (arg0_a.kind === 'city' && arg1_b.kind === 'city')
+    if (is_touch_tap) {
+      let dist_a = candidate_dist_map.get(arg0_a.id) ?? 999
+      let dist_b = candidate_dist_map.get(arg1_b.id) ?? 999
+      if (arg0_a.kind === 'city' && arg1_b.kind === 'city') {
+        let a_direct = dist_a <= 4 ? 0 : 1
+        let b_direct = dist_b <= 4 ? 0 : 1
+        if (a_direct !== b_direct)
+          return a_direct - b_direct
+        if (Math.abs(dist_a - dist_b) > 6)
+          return dist_a - dist_b
+        return arg1_b.population - arg0_a.population
+      }
+      let a_center = dist_a === 0 ? 0 : 1
+      let b_center = dist_b === 0 ? 0 : 1
+      if (a_center !== b_center)
+        return a_center - b_center
+      if (Math.abs(dist_a - dist_b) > 4)
+        return dist_a - dist_b
+    } else if (arg0_a.kind === 'city' && arg1_b.kind === 'city') {
       return arg1_b.population - arg0_a.population
+    }
     let name_cmp = arg0_a.displayName.localeCompare(arg1_b.displayName)
     if (name_cmp !== 0)
       return name_cmp

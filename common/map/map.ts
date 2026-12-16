@@ -57,12 +57,15 @@ export interface MapConfig {
   basemapLayers: BasemapDefinition[]
   defaultDataLayers?: string[]
   defaultPercentileBreaks: string
+  desktopDisambiguationRadius?: number
   desktopPickRadius?: number
   equalEarthPixelOffset?: number
   equirectangularPixelOffset?: number
   globePixelOffset?: number
   mapDefines: MapDefines
   mercatorPixelOffset?: number
+  touchBorderDisambiguationRadius?: number
+  touchDisambiguationRadius?: number
   touchPickRadius?: number
 }
 

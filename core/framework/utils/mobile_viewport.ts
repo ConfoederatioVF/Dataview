@@ -112,6 +112,26 @@ export function getAppViewportSize (): { height: number; width: number } {
 }
 
 /**
+ * Returns the CSS-pixel multiplier to preserve consistent physical touch-target radii across standard Mobile Mode and Mobile Desktop Mode.
+ *
+ * @returns {number}
+ */
+export function getTouchCssPixelScale (): number {
+  //Guard clauses
+  if (typeof window === 'undefined')
+    return 1
+  if (!isMobileDesktopMode())
+    return 1
+
+  //Declare local instance variables
+  let dip_w = Math.max(240, getOrientedScreenDipWidth())
+  let layout_w = Math.max(window.innerWidth, dip_w)
+
+  //Return statement
+  return Math.max(1, Math.min(2, layout_w/dip_w))
+}
+
+/**
  * Installs global focus, blur, and tap-outside listeners that zoom back to the full viewport
  * in Mobile Desktop Mode (and standard mobile browsers) when a text input is deselected.
  *

@@ -9,6 +9,7 @@ import { handleAtlasRoute } from './routes/atlas_routes.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
 import { handleRsnaRoute } from './routes/rsna_routes.ts'
+import { clearRsnaCache } from './RsnaService.ts'
 import { handleRasterBounding, handleRasterBreakdown, handleRasterFile } from './routes/raster_routes.ts'
 import { handleStadesterRoute } from './routes/stadester_routes.ts'
 import { isBinaryDatasetFresh } from './stadester_compiler.ts'
@@ -130,6 +131,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
   //Initialise registry
   let reloadRegistry = function () {
+    clearRsnaCache()
     try {
       registry = loadAndParseLayers(config_dir)
     } catch (arg0_err) {

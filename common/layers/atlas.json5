@@ -93,7 +93,7 @@
     
     description: [
       "### Subadministrative Divisions (ADM0-ADM3)",
-      "Beta dataset for historical subadministrative divisions from 3500BC-2026AD."
+      "Historical subadministrative divisions from 3500BC-2026AD."
     ],
     default_unified_tiers: {
       adm0: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.0 },
@@ -113,9 +113,6 @@
       fill_opacity: 0.15,
       fill_opacity_range: [0.0, 1.0],
     },
-    description: [
-      "Descriptions for this indicator are currently being worked on. Please contact an administrator"
-    ],
     filepaths: [
       { path: "${l_atlas}/atlas_defacto.naissance", type: "vector.naissance", domain: [-3500, 2026] },
       { path: "${atlas_adm1}", type: "vector.naissance", domain: [-3500, 2026] },

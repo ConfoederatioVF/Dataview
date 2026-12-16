@@ -13,6 +13,7 @@ import {
   ProjectionType,
   ScaleType,
   StadesterConfig,
+  resolveBorderLayerFromDataset,
 } from '@framework/geopng/types.ts'
 import { CountryFeature } from '@framework/geopng/polygon_binning'
 import { CustomVectorDataset } from '@framework/geopng/custom_vector_service.ts'
@@ -246,18 +247,16 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
     //3. Historical Borders overlay
     if (historical_borders_config?.enabled) {
       let border_dataset = historical_borders_config.dataset || 'dejure_borders'
-      let border_layer = layers?.[border_dataset] ||
-        ((border_dataset === 'dejure_borders' || border_dataset === 'statistical_borders' || border_dataset === 'simplified_borders')
-          ? (layers?.['dejure_borders'] || layers?.['simplified_borders'] || layers?.['statistical_borders'])
-          : (layers?.['defacto_borders'] || layers?.['detailed_borders']))
-      if (border_layer?.description) {
+      let border_layer = resolveBorderLayerFromDataset(layers, border_dataset)
+      let desc_id = border_layer?.id || border_dataset
+      if (border_layer?.description && !added_ids.has(desc_id)) {
         let raw_md = (Array.isArray(border_layer.description)) ? border_layer.description.join('\n') : String(border_layer.description)
         active_entries.push({
-          id: border_dataset,
+          id: desc_id,
           markdown: raw_md,
           title: border_layer.name || 'Historical Borders',
         })
-        added_ids.add(border_dataset)
+        added_ids.add(desc_id)
       }
     }
 

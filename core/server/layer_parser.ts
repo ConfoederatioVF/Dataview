@@ -514,8 +514,23 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
     //Iterate over layer definitions alphabetically
     let category_open = parsed_json.open !== undefined ? Boolean(parsed_json.open) : undefined
     let layer_keys = Object.keys(parsed_json)
-      .filter((arg0_k) => !['root_folders', 'name', 'expressions', 'open', 'synthetic_by_default', 'can_be_uninhabited', 'category_type', 'property_fields', 'appearance', 'border_appearance', 'display_options', 'threshold', 'min_threshold'].includes(arg0_k))
-      .sort((arg0_a, arg0_b) => arg0_a.localeCompare(arg0_b))
+      .filter((arg0_k) => ![
+        'appearance',
+        'border_appearance',
+        'can_be_uninhabited',
+        'category_type',
+        'display_options',
+        'expressions',
+        'filepath',
+        'min_threshold',
+        'name',
+        'open',
+        'property_fields',
+        'root_folders',
+        'synthetic_by_default',
+        'threshold',
+      ].includes(arg0_k))
+      .sort((arg0_a, arg1_b) => arg0_a.localeCompare(arg1_b))
     let metadata_keys = [
       'adm_level',
       'appearance',
@@ -609,6 +624,13 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             resolved_template = resolved_template.replace(new RegExp(`(\\$\\{${rk}\\}|\\{${rk}\\})`, 'g'), file_roots[rk])
           }
           resolved_template = normaliseLayerPath(resolved_template)
+        } else if (item.type === 'vector.rsna' && typeof parsed_json.filepath === 'string') {
+          resolved_template = parsed_json.filepath
+          for (let y = 0; y < root_keys.length; y++) {
+            let rk = root_keys[y]
+            resolved_template = resolved_template.replace(new RegExp(`(\\$\\{${rk}\\}|\\{${rk}\\})`, 'g'), file_roots[rk])
+          }
+          resolved_template = normaliseLayerPath(resolved_template)
         }
 
         if (resolved_vector_template) {
@@ -620,6 +642,9 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
         }
 
         if (has_filepaths) {
+          let default_fp_domain: [number, number] = Array.isArray(item.domain) && item.domain.length >= 2
+            ? [Number(item.domain[0]), Number(item.domain[1])]
+            : [-10000, 2026]
           for (let f = 0; f < item.filepaths.length; f++) {
             let fp = item.filepaths[f]
             let resolved_fp_path = fp.path || ''
@@ -629,9 +654,9 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             }
             resolved_fp_path = normaliseLayerPath(resolved_fp_path)
             resolved_filepaths.push({
-              domain: fp.domain || [-10000, 2026],
+              domain: fp.domain || default_fp_domain,
               path: resolved_fp_path,
-              type: fp.type || 'vector.naissance',
+              type: fp.type || item.type || 'vector.naissance',
             })
           }
           if (!resolved_template && resolved_filepaths.length > 0)
@@ -729,7 +754,11 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
 
         //Scan files and discover available years using scanLayerTemplate if template exists and is raster
         let years: number[] = []
-        if (has_filepaths && resolved_filepaths.length > 0) {
+        if (layer_type === 'vector.rsna' && Array.isArray(item.domain) && item.domain.length >= 2) {
+          years = [Number(item.domain[0]), Number(item.domain[1])]
+          if (resolved_template)
+            file_cache.set(k, resolved_template)
+        } else if (has_filepaths && resolved_filepaths.length > 0) {
           let min_domain = Infinity
           let max_domain = -Infinity
           for (let f = 0; f < resolved_filepaths.length; f++) {
@@ -741,8 +770,6 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           }
           years = [min_domain, max_domain]
           file_cache.set(k, resolved_template)
-        } else if (layer_type === 'vector.rsna' && Array.isArray(item.domain) && item.domain.length >= 2) {
-          years = [Number(item.domain[0]), Number(item.domain[1])]
         } else if (layer_type.startsWith('vector.')) {
           years = [-10000, 2025]
           if (resolved_template)

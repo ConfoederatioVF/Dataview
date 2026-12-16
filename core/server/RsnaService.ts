@@ -1,7 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import zlib from 'zlib'
-import { FilepathDefines } from './filepath_defines.ts'
+import { clearRsnaConfigCache, getRsnaDatasetPaths, type RsnaDatasetPaths } from './rsna_config_loader.ts'
 
 let MAX_CHOROPLETH_CACHE = 36
 let MAX_SLICE_CACHE = 24
@@ -15,6 +15,7 @@ let cached_registry: { by_id: Record<string, any>; raw: any } | null = null
 let cached_slices = new Map<string, any>()
 let cached_wid_region_manifest: any | null = null
 let cached_wid_region_slices = new Map<string, any>()
+let last_config_signature = ''
 
 export interface RsnaGeometryQueryOptions {
   bucket?: string
@@ -25,25 +26,11 @@ export interface RsnaGeometryQueryOptions {
 }
 
 /**
- * Resolves the rSNA_Eoscala output directory from filepath defines.
- *
- * @returns {string}
- */
-export function getRsnaOutputRoot (): string {
-  let defines = FilepathDefines.get()
-  let rsna_root = defines.root_folders.rsna || path.resolve(FilepathDefines.getProjectRoot(), '../Project 1509 - SVEA/histmap/3.data_transform/rSNA_Eoscala')
-
-  //Return statement
-  return path.join(rsna_root, 'output')
-}
-
-
-/**
- * Clears in-memory rSNA catalog, registry, geometry, choropleth, and bucket slice caches.
+ * Resets in-memory rSNA data caches without clearing config loader state.
  *
  * @returns {void}
  */
-export function clearRsnaCache (): void {
+function resetRsnaMemoryCaches (): void {
   cached_catalog = null
   cached_choropleth_gz.clear()
   cached_cities_fc = null
@@ -57,14 +44,54 @@ export function clearRsnaCache (): void {
 
 
 /**
+ * Resolves current rSNA dataset paths from `common/layers/eoscala_rsna.json5`
+ * and invalidates in-memory data caches whenever the underlying config files change.
+ *
+ * @returns {RsnaDatasetPaths}
+ */
+function getFreshRsnaPaths (): RsnaDatasetPaths {
+  let paths = getRsnaDatasetPaths()
+  if (last_config_signature && last_config_signature !== paths.config_signature)
+    resetRsnaMemoryCaches()
+  last_config_signature = paths.config_signature
+
+  //Return statement
+  return paths
+}
+
+
+/**
+ * Resolves the rSNA_Eoscala output directory from `common/layers/eoscala_rsna.json5`.
+ *
+ * @returns {string}
+ */
+export function getRsnaOutputRoot (): string {
+  //Return statement
+  return getFreshRsnaPaths().root_dir
+}
+
+
+/**
+ * Clears in-memory rSNA config, catalog, registry, geometry, choropleth, and bucket slice caches.
+ *
+ * @returns {void}
+ */
+export function clearRsnaCache (): void {
+  clearRsnaConfigCache()
+  resetRsnaMemoryCaches()
+  last_config_signature = ''
+}
+
+
+/**
  * Returns the parsed rSNA indicator catalog grouped alphabetically across BR Mitchell A-J, GC, and WID tables.
  *
  * @returns {any}
  */
 export function getRsnaCatalog (): any {
+  let catalog_path = getFreshRsnaPaths().catalog_path
   if (cached_catalog)
     return cached_catalog
-  let catalog_path = path.join(getRsnaOutputRoot(), 'rsna_catalog.json')
   if (!fs.existsSync(catalog_path))
     return { bucket_meta: {}, groups: {}, indicator_meta: {}, sections: [], territory_count: 0, ready: false }
   cached_catalog = { ...JSON.parse(fs.readFileSync(catalog_path, 'utf8')), ready: true }
@@ -80,9 +107,9 @@ export function getRsnaCatalog (): any {
  * @returns {{ by_id: Record<string, any>; raw: any }}
  */
 function loadTerritoryRegistry (): { by_id: Record<string, any>; raw: any } {
+  let reg_path = getFreshRsnaPaths().registry_path
   if (cached_registry)
     return cached_registry
-  let reg_path = path.join(getRsnaOutputRoot(), 'geometries', 'territory_registry.json')
   if (!fs.existsSync(reg_path)) {
     cached_registry = { by_id: {}, raw: { territories: [] } }
     return cached_registry
@@ -108,9 +135,10 @@ function loadTerritoryRegistry (): { by_id: Record<string, any>; raw: any } {
  */
 function loadGeomFeatureCollection (arg0_lod: string): any | null {
   let lod = arg0_lod === '0' ? '0' : '1'
+  let paths = getFreshRsnaPaths()
   if (cached_geom_fc.has(lod))
     return cached_geom_fc.get(lod)
-  let fp = path.join(getRsnaOutputRoot(), 'geometries', `rsna_territories_lod${lod}.geojson.gz`)
+  let fp = lod === '0' ? paths.geometries_lod0_path : paths.geometries_lod1_path
   if (!fs.existsSync(fp))
     return null
   let parsed = JSON.parse(zlib.gunzipSync(fs.readFileSync(fp)).toString('utf8'))
@@ -127,9 +155,9 @@ function loadGeomFeatureCollection (arg0_lod: string): any | null {
  * @returns {any|null}
  */
 function loadCityFeatureCollection (): any | null {
+  let fp = getFreshRsnaPaths().cities_path
   if (cached_cities_fc)
     return cached_cities_fc
-  let fp = path.join(getRsnaOutputRoot(), 'geometries', 'rsna_cities.geojson.gz')
   if (!fs.existsSync(fp))
     return null
   cached_cities_fc = JSON.parse(zlib.gunzipSync(fs.readFileSync(fp)).toString('utf8'))
@@ -376,6 +404,7 @@ export function getRsnaGeometriesGzip (
   let mode = options.source || 'harmonised'
 
   //Function body
+  getFreshRsnaPaths()
   let cache_key = `${lod}|${gran}|${options.year ?? ''}|${options.bucket ?? ''}|${options.indicator ?? ''}|${mode}|${options.window ?? ''}`
   if (cached_choropleth_gz.has(cache_key))
     return cached_choropleth_gz.get(cache_key) || null
@@ -475,10 +504,10 @@ export function getRsnaGeometriesGzip (
  */
 function loadBucketSlice (arg0_bucket: string): any | null {
   let bucket = arg0_bucket.replace(/[^a-zA-Z0-9_-]/g, '')
+  let fp = path.join(getFreshRsnaPaths().tables_dir, `${bucket}.json`)
   if (cached_slices.has(bucket))
     return cached_slices.get(bucket)
 
-  let fp = path.join(getRsnaOutputRoot(), 'slices', `${bucket}.json`)
   if (!fs.existsSync(fp))
     return null
 
@@ -501,10 +530,10 @@ function loadBucketSlice (arg0_bucket: string): any | null {
  * @returns {any|null}
  */
 function loadWidRegionManifest (): any | null {
+  let fp = getFreshRsnaPaths().wid_regions_manifest_path
   if (cached_wid_region_manifest !== null)
     return cached_wid_region_manifest || null
 
-  let fp = path.join(getRsnaOutputRoot(), 'wid_regions', 'manifest.json')
   if (!fs.existsSync(fp)) {
     cached_wid_region_manifest = false
     return null
@@ -525,10 +554,10 @@ function loadWidRegionManifest (): any | null {
  */
 function loadWidRegionBucketSlice (arg0_bucket: string): any | null {
   let bucket = arg0_bucket.replace(/[^a-zA-Z0-9_-]/g, '')
+  let fp = path.join(getFreshRsnaPaths().wid_regions_dir, `${bucket}.json`)
   if (cached_wid_region_slices.has(bucket))
     return cached_wid_region_slices.get(bucket) || null
 
-  let fp = path.join(getRsnaOutputRoot(), 'wid_regions', `${bucket}.json`)
   if (!fs.existsSync(fp)) {
     cached_wid_region_slices.set(bucket, false)
     return null
@@ -1138,11 +1167,12 @@ export function getRsnaIndicatorSlice (
  */
 export function getRsnaTerritoryBundle (arg0_territory_id: string): any | null {
   let clean_id = arg0_territory_id.replace(/[^a-zA-Z0-9_-]/g, '')
+  let paths = getFreshRsnaPaths()
   let reg_data = loadTerritoryRegistry()
   let raw_reg = reg_data.by_id[clean_id]
   let data_id = raw_reg?.data_territory_id || clean_id
   let reg_entry = reg_data.by_id[data_id] || raw_reg
-  let fp = path.join(getRsnaOutputRoot(), 'territories', `${data_id}.json`)
+  let fp = path.join(paths.subadmin_tables_dir, `${data_id}.json`)
   let exists_bundle = fs.existsSync(fp)
 
   if (!exists_bundle && !reg_entry)
@@ -1248,20 +1278,147 @@ export function getRsnaTerritoryBundle (arg0_territory_id: string): any | null {
 
 
 /**
- * Loads and caches the bidirectional rSNA-to-de facto state links index generated by Stage D Link.
+ * Resolves a concise source badge label from an rSNA corpus code or mask source label.
+ *
+ * @param {string} arg0_corpus
+ * @param {string} [arg1_mask_source_label]
+ *
+ * @returns {string}
+ */
+function resolveShortSourceLabel (arg0_corpus: string, arg1_mask_source_label?: string): string {
+  //Convert from parameters
+  let corpus = arg0_corpus
+  let mask_source_label = arg1_mask_source_label
+
+  //Function body
+  if (corpus === 'brm')
+    return 'BRM'
+  if (corpus === 'wid')
+    return 'WID'
+  if (corpus === 'gc')
+    return 'GC'
+  if (typeof mask_source_label === 'string' && mask_source_label.trim())
+    return mask_source_label.replace(/\s*Areal Mask$/i, '').trim()
+
+  //Return statement
+  return ''
+}
+
+
+/**
+ * Compares two candidate rSNA mask summaries by default priority for a de facto state.
+ *
+ * @param {any} arg0_a
+ * @param {any} arg1_b
+ *
+ * @returns {number}
+ */
+function compareStateMaskCandidate (arg0_a: any, arg1_b: any): number {
+  //Convert from parameters
+  let a = arg0_a
+  let b = arg1_b
+
+  //Declare local instance variables
+  let corpus_rank: Record<string, number> = { brm: 3, gc: 1, wid: 2 }
+  let data_diff = (b.has_data ? 1 : 0) - (a.has_data ? 1 : 0)
+  let pol_a = (a.granularity === 'country' || a.is_polity_envelope) ? 1 : 0
+  let pol_b = (b.granularity === 'country' || b.is_polity_envelope) ? 1 : 0
+  let rank_a = corpus_rank[a.corpus] || 0
+  let rank_b = corpus_rank[b.corpus] || 0
+
+  //Function body
+  if (data_diff !== 0)
+    return data_diff
+  if (pol_b !== pol_a)
+    return pol_b - pol_a
+  if (rank_b !== rank_a)
+    return rank_b - rank_a
+  if ((b.bucket_count || 0) !== (a.bucket_count || 0))
+    return (b.bucket_count || 0) - (a.bucket_count || 0)
+
+  //Return statement
+  return String(a.id).localeCompare(String(b.id))
+}
+
+
+/**
+ * Derives and caches the bidirectional rSNA-to-de facto state links index in memory
+ * directly from `admin_rSNA/registry.json` (`linked_state_ids`).
  *
  * @returns {any|null}
  */
 function loadDefactoStateLinks (): any | null {
+  let reg_data = loadTerritoryRegistry()
   if (cached_defacto_state_links !== null)
     return cached_defacto_state_links || null
 
-  let fp = path.join(getRsnaOutputRoot(), 'defacto_state_links.json')
-  if (!fs.existsSync(fp)) {
-    cached_defacto_state_links = false
-    return null
+  let territories: any[] = reg_data.raw?.territories || []
+  let by_mask_id: Record<string, number[]> = {}
+  let by_state_id: Record<string, any[]> = {}
+  let seen_state_mask_pair = new Set<string>()
+
+  for (let i = 0; i < territories.length; i++) {
+    let tr = territories[i]
+    let tid = String(tr?.id || '')
+    if (!tid || tid.includes('__clip_'))
+      continue
+    let raw_ids: any[] = Array.isArray(tr.linked_state_ids) ? tr.linked_state_ids : []
+    if (raw_ids.length === 0)
+      continue
+
+    let clean_ids: number[] = []
+    let seen_local = new Set<number>()
+    for (let x = 0; x < raw_ids.length; x++) {
+      let sid = Number(raw_ids[x])
+      if (!Number.isFinite(sid) || seen_local.has(sid))
+        continue
+      seen_local.add(sid)
+      clean_ids.push(sid)
+    }
+    clean_ids.sort((arg0_a, arg1_b) => arg0_a - arg1_b)
+    if (clean_ids.length === 0)
+      continue
+
+    by_mask_id[tid] = clean_ids
+
+    let summary = {
+      bucket_count: tr.bucket_count || 0,
+      corpus: tr.corpus || '',
+      data_territory_id: tr.data_territory_id || tr.id,
+      data_year_domain: tr.data_year_domain || null,
+      effective_envelope: tr.effective_envelope || null,
+      granularity: tr.granularity || 'country',
+      has_brm_data: Boolean(tr.has_brm_data),
+      has_data: Boolean(tr.has_data),
+      id: tr.id,
+      is_historical: Boolean(tr.is_historical),
+      is_polity_envelope: Boolean(tr.is_polity_envelope),
+      iso2: tr.iso2 || null,
+      mask_source_label: tr.mask_source_label || '',
+      name: tr.name || tr.id,
+      short_source_label: resolveShortSourceLabel(tr.corpus || '', tr.mask_source_label),
+    }
+
+    for (let x = 0; x < clean_ids.length; x++) {
+      let sid_key = String(clean_ids[x])
+      let pair_key = `${sid_key}|${summary.id}`
+      if (seen_state_mask_pair.has(pair_key))
+        continue
+      seen_state_mask_pair.add(pair_key)
+      if (!by_state_id[sid_key])
+        by_state_id[sid_key] = []
+      by_state_id[sid_key].push(summary)
+    }
   }
-  cached_defacto_state_links = JSON.parse(fs.readFileSync(fp, 'utf8'))
+
+  let state_keys = Object.keys(by_state_id)
+  for (let i = 0; i < state_keys.length; i++)
+    by_state_id[state_keys[i]].sort(compareStateMaskCandidate)
+
+  cached_defacto_state_links = {
+    by_mask_id: by_mask_id,
+    by_state_id: by_state_id,
+  }
 
   //Return statement
   return cached_defacto_state_links

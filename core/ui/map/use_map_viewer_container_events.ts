@@ -9,6 +9,7 @@ export interface UseMapViewerContainerEventsOptions {
   hovered_city_pos: { x: number; y: number } | null
   is_drawing: boolean
   is_interacting_ref: React.MutableRefObject<boolean>
+  last_pointer_type_ref?: React.MutableRefObject<string | null>
   on_hover_country?: (arg0_c: any) => void
   pending_pointer_pos_ref: React.MutableRefObject<{ x: number; y: number } | null>
   pending_touch_pos_ref: React.MutableRefObject<{ x: number; y: number } | null>
@@ -38,6 +39,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
   let hovered_city_pos = arg0_options.hovered_city_pos
   let is_drawing = arg0_options.is_drawing
   let is_interacting_ref = arg0_options.is_interacting_ref
+  let last_pointer_type_ref = arg0_options.last_pointer_type_ref
   let on_hover_country = arg0_options.on_hover_country
   let pending_pointer_pos_ref = arg0_options.pending_pointer_pos_ref
   let pending_touch_pos_ref = arg0_options.pending_touch_pos_ref
@@ -165,9 +167,11 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
 
   let on_pointer_down = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
     let e = arg0_e
+    if (last_pointer_type_ref)
+      last_pointer_type_ref.current = e.pointerType || null
     if (e.button !== 0 || is_drawing)
       return
-  }, [is_drawing])
+  }, [is_drawing, last_pointer_type_ref])
 
   let on_pointer_up = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
     let e = arg0_e
@@ -243,6 +247,8 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
 
   let on_touch_start = useCallback((arg0_e: React.TouchEvent<HTMLDivElement>) => {
     let e = arg0_e
+    if (last_pointer_type_ref)
+      last_pointer_type_ref.current = 'touch'
     if (e.touches.length > 1) {
       if (touch_pick_raf_ref.current !== null) {
         cancelAnimationFrame(touch_pick_raf_ref.current)
@@ -273,7 +279,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
       if (cur_pos)
         sample_pointer_at(cur_pos.x, cur_pos.y)
     })
-  }, [hovered_city_pos, is_drawing, pending_touch_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city_pos, show_tooltips, touch_pick_raf_ref])
+  }, [hovered_city_pos, is_drawing, last_pointer_type_ref, pending_touch_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city_pos, show_tooltips, touch_pick_raf_ref])
 
   //Return statement
   return {

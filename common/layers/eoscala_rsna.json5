@@ -2,6 +2,7 @@
   name: "Eoscala (rSNA)",
   open: false,
   category_type: "discrete",
+  filepath: "${rsna}",
   "rsna_br_mitchell": {
     name: "BR Mitchell (Historical Accounts)",
     type: "vector.rsna",

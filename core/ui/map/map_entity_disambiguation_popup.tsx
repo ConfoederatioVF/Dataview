@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react'
 import type { ProjectionType } from '@framework/geopng/types.ts'
+import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { Icon } from '@ui/components/icon'
 import { projectMapCoordinateToScreen } from './map_viewer_anchors.ts'
 import type {
@@ -10,6 +11,7 @@ import type {
 export interface MapEntityDisambiguationPopupProps {
   deckRef: React.RefObject<any>
   isMobile: boolean
+  isTouch?: boolean
   onClose: () => void
   onSelectCandidate: (arg0_candidate: MapDisambiguationCandidate) => void
   projViewStates: Record<string, any>
@@ -29,6 +31,7 @@ export let MapEntityDisambiguationPopup: React.FC<MapEntityDisambiguationPopupPr
   //Convert from parameters
   let deck_ref = arg0_props.deckRef
   let is_mobile = arg0_props.isMobile
+  let is_touch = Boolean(arg0_props.isTouch || is_mobile)
   let on_close = arg0_props.onClose
   let on_select_candidate = arg0_props.onSelectCandidate
   let proj_view_states = arg0_props.projViewStates
@@ -36,11 +39,16 @@ export let MapEntityDisambiguationPopup: React.FC<MapEntityDisambiguationPopupPr
   let state = arg0_props.state
 
   //Hooks
+  let interacted_inside_ref = useRef<boolean>(false)
+  let mounted_at_ref = useRef<number>(Date.now())
   let popup_ref = useRef<HTMLDivElement | null>(null)
 
   useEffect(() => {
     if (!state || typeof window === 'undefined')
       return
+
+    interacted_inside_ref.current = false
+    mounted_at_ref.current = Date.now()
 
     let handle_key_down = function (arg0_e: KeyboardEvent) {
       if (arg0_e.key === 'Escape')
@@ -84,10 +92,11 @@ export let MapEntityDisambiguationPopup: React.FC<MapEntityDisambiguationPopupPr
     return null
 
   //Clamp panel within safe viewport bounds near the clicked map location
-  let vw = typeof window !== 'undefined' ? window.innerWidth : 1280
-  let vh = typeof window !== 'undefined' ? window.innerHeight : 800
+  let vp_size = getAppViewportSize()
+  let vw = vp_size.width
+  let vh = vp_size.height
   let popup_w = is_mobile ? Math.min(290, vw - 24) : 316
-  let est_h = Math.min(260, state.candidates.length * (is_mobile ? 44 : 38) + 4)
+  let est_h = Math.min(260, state.candidates.length*(is_touch ? 44 : 38) + 4)
   let min_top = is_mobile ? 56 : 52
   let max_left = Math.max(12, vw - popup_w - 12)
   let max_top = Math.max(min_top, vh - est_h - (is_mobile ? 76 : 24))
@@ -97,9 +106,10 @@ export let MapEntityDisambiguationPopup: React.FC<MapEntityDisambiguationPopupPr
     raw_left = projected_anchor.x - popup_w - 10
   let left = Math.max(12, Math.min(max_left, Math.round(raw_left)))
 
-  let raw_top = projected_anchor.y - 12
+  let spans_anchor_x = projected_anchor.x >= left - 4 && projected_anchor.x <= left + popup_w + 4
+  let raw_top = spans_anchor_x ? projected_anchor.y + 16 : projected_anchor.y - 12
   if (raw_top > max_top)
-    raw_top = projected_anchor.y - est_h - 10
+    raw_top = spans_anchor_x ? projected_anchor.y - est_h - 16 : projected_anchor.y - est_h - 10
   let top = Math.max(min_top, Math.min(max_top, Math.round(raw_top)))
 
   //Return statement
@@ -110,7 +120,13 @@ export let MapEntityDisambiguationPopup: React.FC<MapEntityDisambiguationPopupPr
       onClick={(arg0_e) => arg0_e.stopPropagation()}
       onMouseDown={(arg0_e) => arg0_e.stopPropagation()}
       onPointerDown={(arg0_e) => arg0_e.stopPropagation()}
+      onPointerDownCapture={() => {
+        interacted_inside_ref.current = true
+      }}
       onTouchStart={(arg0_e) => arg0_e.stopPropagation()}
+      onTouchStartCapture={() => {
+        interacted_inside_ref.current = true
+      }}
       onWheel={(arg0_e) => arg0_e.stopPropagation()}
       style={{
         left: `${left}px`,
@@ -125,9 +141,16 @@ export let MapEntityDisambiguationPopup: React.FC<MapEntityDisambiguationPopupPr
             key={arg0_cand.id}
             type="button"
             data-disambiguation-option={arg0_cand.id}
-            onClick={() => on_select_candidate(arg0_cand)}
+            onClick={(arg0_e) => {
+              if (arg0_e.detail > 0 && !interacted_inside_ref.current && (Date.now() - mounted_at_ref.current) < 450) {
+                arg0_e.preventDefault()
+                arg0_e.stopPropagation()
+                return
+              }
+              on_select_candidate(arg0_cand)
+            }}
             className={`w-full flex items-center gap-2 px-2.5 text-left hover:bg-[rgb(200,40,40)]/20 active:bg-[rgb(200,40,40)]/30 transition-colors cursor-pointer touch-manipulation ${
-              is_mobile ? 'min-h-[40px] py-2' : 'min-h-[32px] py-1.5'
+              is_touch ? 'min-h-[40px] py-2' : 'min-h-[32px] py-1.5'
             }`}
           >
             <Icon

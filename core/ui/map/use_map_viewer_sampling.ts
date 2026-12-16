@@ -1,4 +1,5 @@
 import { useCallback, useRef } from 'react'
+import { MAP_CONFIG } from '@common'
 import { invertEqualEarth } from '@framework/geopng/equal_earth.ts'
 import {
   CountryFeature,
@@ -11,7 +12,8 @@ import type {
   InspectionData,
   ProjectionType,
 } from '@framework/geopng/types.ts'
-import type { WorkerPickTable } from '@framework/stadester/stadester.worker.ts'
+import { getTouchCssPixelScale, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
+import type { WorkerBinaryAttributes, WorkerPickTable } from '@framework/stadester/stadester.worker.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { materializeBinaryFeature, resolvePickedBinaryBorderFeature, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { pickBinarySliceAtLngLat } from '@framework/atlas/binary_slice_spatial_index.ts'
@@ -20,6 +22,7 @@ import {
   type MapDisambiguationCandidate,
   type MapDisambiguationState,
 } from './map_click_disambiguation.ts'
+import { isIso3MaskFeature } from './map_click_disambiguation_helpers.ts'
 
 export interface UseMapViewerSamplingOptions {
   clip_max?: boolean
@@ -40,6 +43,7 @@ export interface UseMapViewerSamplingOptions {
   is_mobile?: boolean
   is_rsna_active?: boolean
   is_subadmin_borders_active?: boolean
+  last_pointer_type_ref?: React.MutableRefObject<string | null>
   max_val?: number
   min_val?: number
   on_hover_country?: (country: CountryFeature | null) => void
@@ -61,7 +65,7 @@ export interface UseMapViewerSamplingOptions {
   set_hovered_historical_feature: React.Dispatch<React.SetStateAction<HistoricalBorderFeature | null>>
   set_inspect_data: React.Dispatch<React.SetStateAction<InspectionData | null>>
   stadester_enabled?: boolean
-  stadester_pick_ctx_ref?: React.MutableRefObject<{ pick_table?: WorkerPickTable; points?: any[] }>
+  stadester_pick_ctx_ref?: React.MutableRefObject<{ binary_attributes?: WorkerBinaryAttributes; pick_table?: WorkerPickTable; points?: any[] }>
   stadester_pick_table?: WorkerPickTable
   stadester_points?: any[]
   t?: any
@@ -99,6 +103,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let is_mobile = Boolean(arg0_options.is_mobile)
   let is_rsna_active = Boolean(arg0_options.is_rsna_active)
   let is_subadmin_borders_active = Boolean(arg0_options.is_subadmin_borders_active)
+  let last_pointer_type_ref = arg0_options.last_pointer_type_ref
   let max_val = arg0_options.max_val
   let min_val = arg0_options.min_val
   let on_hover_country = arg0_options.on_hover_country
@@ -369,7 +374,8 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   )
 
   let handle_click = useCallback(
-    (info: any) => {
+    (arg0_info: any, arg1_event?: any) => {
+      let info = arg0_info
       if (is_drawing) {
         let click_x = info.x
         let click_y = info.y
@@ -421,7 +427,24 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         click_lat <= 90
       )
 
+      let src_ev = arg1_event?.srcEvent
+      let is_touch_event = Boolean(
+        arg1_event?.pointerType === 'touch' ||
+        src_ev?.pointerType === 'touch' ||
+        (typeof src_ev?.type === 'string' && src_ev.type.startsWith('touch')) ||
+        last_pointer_type_ref?.current === 'touch'
+      )
+      let is_touch_tap = Boolean(is_mobile || isMobileDesktopMode() || is_touch_event)
+      let touch_scale = is_touch_tap ? getTouchCssPixelScale() : 1
+      let disambiguation_radius = is_touch_tap
+        ? Math.max(pick_radius, Math.round((MAP_CONFIG.touchDisambiguationRadius ?? 36)*touch_scale))
+        : Math.max(pick_radius, MAP_CONFIG.desktopDisambiguationRadius ?? 4)
+      let border_disambiguation_radius = is_touch_tap
+        ? Math.round((MAP_CONFIG.touchBorderDisambiguationRadius ?? 18)*touch_scale)
+        : 0
+
       let candidates = collectMapClickCandidates({
+        border_disambiguation_radius,
         click_info: info,
         click_lat,
         click_lng,
@@ -430,6 +453,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         custom_vector_features,
         custom_vector_visible,
         deck_ref,
+        disambiguation_radius,
         drawn_polygon_feature,
         effective_country_features,
         has_valid_geo,
@@ -440,10 +464,13 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         is_mobile,
         is_rsna_active,
         is_subadmin_borders_active,
+        is_touch_tap,
         pick_radius,
+        projection,
         rsna_features,
         screen_x: info.x,
         screen_y: info.y,
+        stadester_binary_attributes: stadester_pick_ctx_ref?.current?.binary_attributes,
         stadester_enabled,
         stadester_pick_table: stadester_pick_ctx_ref?.current?.pick_table ?? stadester_pick_table,
         stadester_points: stadester_pick_ctx_ref?.current?.points ?? stadester_points,
@@ -475,9 +502,13 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         on_set_disambiguation(null)
 
       if (candidates.length === 1) {
-        if (on_resolve_candidate)
-          on_resolve_candidate(candidates[0], anchor_coord, anchor_screen)
-        return
+        let allow_direct_iso3_mask = Boolean(countries_mode && !is_historical_borders_active && !is_subadmin_borders_active)
+        let is_sole_iso3_mask = candidates[0].kind === 'country' && isIso3MaskFeature(candidates[0].feature)
+        if (!is_sole_iso3_mask || allow_direct_iso3_mask) {
+          if (on_resolve_candidate)
+            on_resolve_candidate(candidates[0], anchor_coord, anchor_screen)
+          return
+        }
       }
 
       if (x_coord === null || y_coord === null)
@@ -507,6 +538,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       is_mobile,
       is_rsna_active,
       is_subadmin_borders_active,
+      last_pointer_type_ref,
       on_inspect,
       on_resolve_candidate,
       on_set_disambiguation,

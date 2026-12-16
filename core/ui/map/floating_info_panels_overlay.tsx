@@ -1,11 +1,12 @@
 import React from 'react'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
-import type {
-  CityFullRecord,
-  CityPoint,
-  DecodedRaster,
-  ProjectionType,
+import {
+  resolveBorderLayerFromDataset,
+  type CityFullRecord,
+  type CityPoint,
+  type DecodedRaster,
+  type ProjectionType,
 } from '@framework/geopng/types.ts'
 import { CityDetailsPanel } from './city_details_panel'
 import { HistoricalBorderDetailsPanel } from './historical_border_details_panel'
@@ -127,9 +128,9 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
     return null
 
   //Function body
-  let active_border_dataset = historical_borders_config?.dataset
-  let border_hide_desc = active_border_dataset ? data_layers?.[active_border_dataset]?.hide_description : undefined
-  let border_prop_fields = active_border_dataset ? data_layers?.[active_border_dataset]?.property_fields : undefined
+  let active_border_layer = resolveBorderLayerFromDataset(data_layers, historical_borders_config?.dataset)
+  let border_hide_desc = active_border_layer?.hide_description
+  let border_prop_fields = active_border_layer?.property_fields
 
   //Return statement
   return (

@@ -12,7 +12,7 @@ import {
 } from '@framework/geopng/equal_earth.ts'
 import { type CityPoint, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
 import { MAP_CONFIG } from '@common'
-import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
+import { getAppViewportSize, getTouchCssPixelScale, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
 import { ClickInfoPanel, type CursorPosStore } from './click_info_panel'
 import { MapmodesTray } from '@ui/rightbar/mapmodes_tray'
@@ -44,9 +44,11 @@ import type { MapViewerProps } from './map_viewer_types.ts'
 
 export type { MapViewerProps }
 
-let DECK_EVENT_RECOGNIZER_OPTIONS = {
+let DECK_DESKTOP_EVENT_RECOGNIZER_OPTIONS = {
   click: { threshold: 8, time: 1500 },
-  tap: { threshold: 12, time: 1500 },
+}
+let DECK_TOUCH_EVENT_RECOGNIZER_OPTIONS = {
+  click: { threshold: 14, time: 2500 },
 }
 let EMPTY_ARRAY: any[] = []
 let NOOP_FN = () => { }
@@ -210,15 +212,25 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   let effective_pick_radius: number
   let elevation_spikes_data: any
   let equal_earth_land_geo_json: any
+  let event_recognizer_options: any
   let graticule_paths: { path: [number, number][] }[]
   let handle_reset_view: () => void
+  let is_touch_layout: boolean
+  let last_pointer_type_ref = useRef<string | null>(null)
   let layers: any[]
   let safe_handle_view_state_change: (arg0_e: any) => void
+  let touch_css_scale: number
 
   //Function body
+  is_touch_layout = is_mobile || isMobileDesktopMode()
+  touch_css_scale = is_touch_layout ? getTouchCssPixelScale() : 1
+  event_recognizer_options = useMemo(
+    () => (is_touch_layout ? DECK_TOUCH_EVENT_RECOGNIZER_OPTIONS : DECK_DESKTOP_EVENT_RECOGNIZER_OPTIONS),
+    [is_touch_layout]
+  )
   default_desktop_pick_radius = MAP_CONFIG.desktopPickRadius ?? 2
-  default_touch_pick_radius = MAP_CONFIG.touchPickRadius ?? 18
-  effective_pick_radius = (pick_radius !== undefined) ? pick_radius : (is_mobile ? default_touch_pick_radius : default_desktop_pick_radius)
+  default_touch_pick_radius = Math.min(56, Math.round((MAP_CONFIG.touchPickRadius ?? 28)*touch_css_scale))
+  effective_pick_radius = (pick_radius !== undefined) ? pick_radius : (is_touch_layout ? default_touch_pick_radius : default_desktop_pick_radius)
 
   let [internal_flyout_open, set_internal_flyout_open] = useState(false)
   let flyout_open = (props.settingsDrawerOpen !== undefined) ? props.settingsDrawerOpen : internal_flyout_open
@@ -646,7 +658,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     arg1_coord: [number, number] | null,
     arg2_screen: { x: number; y: number } | null
   ) => void) | null>(null)
-  let stadester_pick_ctx_ref = useRef<{ pick_table?: any; points?: any[] }>({})
+  let stadester_pick_ctx_ref = useRef<{ binary_attributes?: any; pick_table?: any; points?: any[] }>({})
 
   let sampling_system = useMapViewerSampling({
     clip_max,
@@ -667,6 +679,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     is_mobile,
     is_rsna_active,
     is_subadmin_borders_active,
+    last_pointer_type_ref,
     max_val: sample_max_val,
     min_val: sample_min_val,
     on_hover_country,
@@ -710,6 +723,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     hovered_city_pos,
     is_drawing,
     is_interacting_ref,
+    last_pointer_type_ref,
     on_hover_country,
     pending_pointer_pos_ref,
     pending_touch_pos_ref,
@@ -931,6 +945,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     }
   }, [is_playing, worker_result.renderedYear])
   stadester_pick_ctx_ref.current = {
+    binary_attributes: worker_result.binaryAttributes,
     pick_table: worker_result.pickTable,
     points: worker_result.points,
   }
@@ -1246,7 +1261,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           }
         }}
         controller={false}
-        eventRecognizerOptions={DECK_EVENT_RECOGNIZER_OPTIONS}
+        eventRecognizerOptions={event_recognizer_options}
         layers={layers}
         onClick={handle_click}
         onHover={handle_hover}
@@ -1292,6 +1307,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
         <MapEntityDisambiguationPopup
           deckRef={deck_ref}
           isMobile={is_mobile}
+          isTouch={is_touch_layout}
           onClose={() => set_disambiguation_state(null)}
           onSelectCandidate={(arg0_cand) => {
             resolve_disambiguation_candidate(

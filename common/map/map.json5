@@ -12,8 +12,11 @@
     "stadester"
   ],
   // Touch & interaction picking radius in pixels (used for DeckGL layer hit testing)
-  touchPickRadius: 18,
+  desktopDisambiguationRadius: 4,
   desktopPickRadius: 2,
+  touchBorderDisambiguationRadius: 18,
+  touchDisambiguationRadius: 36,
+  touchPickRadius: 28,
   // Camera viewport definitions, graticule settings, and projection pixel offsets.
   // pixelOffset: 0 for standard raster alignment with geographic coordinates.
   mapDefines: {

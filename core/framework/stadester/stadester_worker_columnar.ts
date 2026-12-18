@@ -49,6 +49,7 @@ export interface WorkerProcessedPoint {
   growthRate?: number
   isCapital?: boolean
   key: string
+  keyShortHash?: number
   name: string
   other_names?: string | string[]
   pixelRadius: number
@@ -68,6 +69,7 @@ export interface WorkerPlacedLabel {
   country?: string
   isCapital?: boolean
   key: string
+  keyShortHash?: number
   name: string
   other_names?: string | string[]
   pixelRadius: number
@@ -105,12 +107,14 @@ export interface WorkerPickTable {
   capitalColors?: (string | null)[]
   capitalOfByIdx?: Record<number, string>
   capitalOfs?: (string | null)[]
-  capitalStateIds: Int32Array
+  capitalStateIdByIdx?: Record<number, number | string>
+  capitalStateIds?: Int32Array
   countries?: (string | null)[]
   countryDict?: string[]
   countryIds?: Uint16Array | Uint8Array
   growthRates?: Float32Array
-  isCapitals: Uint8Array
+  isCapitalByIdx?: Record<number, number>
+  isCapitals?: Uint8Array
   keyBuf?: Uint8Array
   keyOffsets?: Uint32Array
   keys?: string[]
@@ -142,6 +146,7 @@ export interface ColumnarSpatialGrid {
   grid_coords: Float32Array
   grid_indices: Uint32Array
   grid_pops: Float32Array
+  is_all_pop_desc?: boolean
   is_non_cap_desc: boolean
   macro_counts: Uint32Array
   macro_has_cap: Uint8Array
@@ -538,7 +543,10 @@ export function buildColumnarSpatialGrid (
       fine_min_len,
       fine_min_lon,
       fine_offs,
+      grid_coords: new Float32Array(0),
       grid_indices: new Uint32Array(0),
+      grid_pops: new Float32Array(0),
+      is_all_pop_desc: true,
       is_non_cap_desc: true,
       macro_counts,
       macro_has_cap,
@@ -548,8 +556,10 @@ export function buildColumnarSpatialGrid (
 
   let cap_list: number[] = []
   let coords = slice.coords
+  let is_all_pop_desc = true
   let is_non_cap_desc = true
   let pops = slice.pops
+  let prev_all_pop = Infinity
   let prev_non_cap_pop = Infinity
   let used_fids: number[] = []
   let valid_count = 0
@@ -607,6 +617,9 @@ export function buildColumnarSpatialGrid (
       fine_max_pop[fid] = pop
     if (pop > macro_max_pop[mid])
       macro_max_pop[mid] = pop
+    if (pop > prev_all_pop)
+      is_all_pop_desc = false
+    prev_all_pop = pop
     if (is_cap[i] === 1) {
       fine_has_cap[fid] = 1
       macro_has_cap[mid] = 1
@@ -735,6 +748,7 @@ export function buildColumnarSpatialGrid (
     grid_coords,
     grid_indices,
     grid_pops,
+    is_all_pop_desc,
     is_non_cap_desc,
     macro_counts,
     macro_has_cap,
@@ -1239,9 +1253,19 @@ export function resolveColumnarPickedCity (
   let name_str = (n_buf && n_offs)
     ? decodeColumnarUtf8String(n_buf, n_offs, base_idx)
     : (pick_table.names ? pick_table.names[index] : '')
-  let is_cap = Boolean(pick_table.isCapitals[index])
-  let raw_sid = pick_table.capitalStateIds[index]
-  let cap_sid = raw_sid !== -1 ? raw_sid : undefined
+  let is_cap = pick_table.isCapitalByIdx
+    ? Boolean(pick_table.isCapitalByIdx[index])
+    : Boolean(pick_table.isCapitals && pick_table.isCapitals[index])
+  let cap_sid: number | string | undefined = undefined
+  if (pick_table.capitalStateIdByIdx) {
+    let sparse_sid = pick_table.capitalStateIdByIdx[index]
+    if (sparse_sid !== undefined && sparse_sid !== -1)
+      cap_sid = sparse_sid
+  } else if (pick_table.capitalStateIds) {
+    let raw_sid = pick_table.capitalStateIds[index]
+    if (raw_sid !== -1)
+      cap_sid = raw_sid
+  }
   let cap_color = pick_table.capitalColorByIdx
     ? pick_table.capitalColorByIdx[index]
     : (pick_table.capitalColors ? (pick_table.capitalColors[index] || undefined) : undefined)
@@ -1320,18 +1344,23 @@ export function computeFullLabelsSignature (
   //Function body
   for (let i = 0; i < len; i++) {
     let lbl = labels[i]
-    let k = lbl.key
-    for (let c = 0; c < k.length; c++) {
-      hash ^= k.charCodeAt(c)
+    if (lbl.keyShortHash !== undefined) {
+      hash ^= lbl.keyShortHash
       hash = Math.imul(hash, 16777619)
-    }
-    hash ^= 1
-    hash = Math.imul(hash, 16777619)
+    } else {
+      let k = lbl.key
+      for (let c = 0; c < k.length; c++) {
+        hash ^= k.charCodeAt(c)
+        hash = Math.imul(hash, 16777619)
+      }
+      hash ^= 1
+      hash = Math.imul(hash, 16777619)
 
-    let sn = lbl.shortName
-    for (let c = 0; c < sn.length; c++) {
-      hash ^= sn.charCodeAt(c)
-      hash = Math.imul(hash, 16777619)
+      let sn = lbl.shortName
+      for (let c = 0; c < sn.length; c++) {
+        hash ^= sn.charCodeAt(c)
+        hash = Math.imul(hash, 16777619)
+      }
     }
     hash ^= lbl.isCapital ? 0x9E : 0x3D
     hash = Math.imul(hash, 16777619)

@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useRef, useState } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CLIENT_STADESTER_SCALING } from '../../../common/optimisation/stadester_scaling_client.ts'
 import { STADESTER_CONFIG } from '@common'
 import { onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
@@ -69,6 +69,23 @@ interface LastStreamRequestState {
   exhausted: boolean
   requested_max: number
   stream_id: number
+}
+
+let active_sync_view_dispatcher: ((arg0_projection: string, arg1_view_state: any) => void) | null = null
+
+
+/**
+ * Dispatches a viewport layout update synchronously to the Stadester Web Worker before React
+ * begins re-rendering `MapViewer`, running worker culling/layout in parallel with React + Deck.gl.
+ *
+ * @param {string} arg0_projection
+ * @param {any} arg1_view_state
+ *
+ * @returns {void}
+ */
+export function emitStadesterViewStateSync (arg0_projection: string, arg1_view_state: any): void {
+  if (active_sync_view_dispatcher)
+    active_sync_view_dispatcher(arg0_projection, arg1_view_state)
 }
 
 /**
@@ -844,8 +861,102 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     stadester_revision,
   ])
 
-  //5. Dispatch layout computation on camera/viewport/style/border changes
-  useEffect(() => {
+  //4c. Synchronous pre-React viewport dispatch so pan/zoom runs in parallel with React + Deck.gl
+  let sync_dispatch_fn_ref = useRef<((arg0_proj: string, arg1_vs: any) => void) | null>(null)
+  sync_dispatch_fn_ref.current = (arg0_proj: string, arg1_vs: any): void => {
+    if (!worker_ref.current || !config?.enabled || !arg1_vs || arg0_proj !== projection || is_playing)
+      return
+    let cur_prewarm_key = `${effective_dataset}:${effective_date_key}:${effective_min_pop}:${effective_include_aliases ? 1 : 0}`
+    if (prewarmed_key_ref.current !== cur_prewarm_key)
+      return
+    if (last_dispatched_year_ref.current !== effective_year || last_dispatched_date_key_ref.current !== effective_date_key)
+      return
+    let elapsed_ms = performance.now() - last_dispatch_ms_ref.current
+    if (elapsed_ms < 16)
+      return
+
+    let next_view_key = `${Math.round((arg1_vs.longitude ?? 0)*10000)}:${Math.round((arg1_vs.latitude ?? 0)*10000)}:${Math.round((arg1_vs.zoom ?? 0)*10000)}:${Math.round((arg1_vs.bearing ?? 0)*100)}:${Math.round((arg1_vs.pitch ?? 0)*100)}:${Array.isArray(arg1_vs.target) ? arg1_vs.target.map((arg0_v: number) => Math.round((arg0_v || 0)*1000)).join(',') : ''}:${window_w}x${window_h}`
+    if (next_view_key === last_dispatched_view_key_ref.current)
+      return
+
+    if (debounce_timer_ref.current) {
+      clearTimeout(debounce_timer_ref.current)
+      debounce_timer_ref.current = null
+    }
+    let force_sync = Boolean(
+      force_next_emit_ref.current ||
+      last_dispatched_data_ver_ref.current !== data_version_ref.current ||
+      last_dispatched_borders_ver_ref.current !== borders_version_ref.current
+    )
+    let next_req_id = ++req_id_ref.current
+    let serialisable_display_options = config.display_options
+      ? Object.fromEntries(
+          Object.entries(config.display_options).filter(([, arg0_val]) => typeof arg0_val !== 'function')
+        )
+      : undefined
+    force_next_emit_ref.current = false
+    last_dispatched_data_ver_ref.current = data_version_ref.current
+    last_dispatched_borders_ver_ref.current = borders_version_ref.current
+    last_dispatch_ms_ref.current = performance.now()
+    last_dispatched_view_key_ref.current = next_view_key
+
+    worker_ref.current.postMessage({
+      bubbleSize: config.bubbleSize ?? 1.0,
+      colorMode: config.colorMode || 'growth',
+      dataset: effective_dataset,
+      dateKey: effective_date_key,
+      displayOptions: serialisable_display_options,
+      expectViewportStream: false,
+      expectWorldStream: false,
+      forceEmit: force_sync,
+      growthPalette: config.growthPalette || 'Rainbow',
+      heuristicCulling: (config.heuristicCulling !== undefined) ? Boolean(config.heuristicCulling) : true,
+      includePointsArray: include_points_array,
+      isHalo: config.halo !== false && !config.filled,
+      isMobile: Boolean(window_w < 768),
+      isPlaying: false,
+      knownPickBaseGen: pick_base_gen_ref.current,
+      labelCollision: config.labelCollision !== false,
+      largeCityContrast: config.largeCityContrast ?? 1.0,
+      maxCities: effective_max_cities,
+      minPop: effective_min_pop,
+      opacity: (config.opacity !== undefined) ? config.opacity : 0.7,
+      populationPalette: config.populationPalette || 'Plasma',
+      projection,
+      regionPalette: config.regionPalette || 'Default',
+      reqId: next_req_id,
+      selectedCityKey: selected_city_key,
+      showCapitals: config.showCapitals !== false,
+      showLabels: config.showLabels !== false,
+      targetYear: effective_year,
+      type: 'LAYOUT_VIEWPORT',
+      viewState: {
+        bearing: arg1_vs.bearing,
+        latitude: arg1_vs.latitude,
+        longitude: arg1_vs.longitude,
+        pitch: arg1_vs.pitch,
+        target: Array.isArray(arg1_vs.target) ? [...arg1_vs.target] : undefined,
+        zoom: arg1_vs.zoom,
+      },
+      windowH: window_h,
+      windowW: window_w,
+    } as WorkerInMessage)
+  }
+
+  useLayoutEffect(() => {
+    let handler = (arg0_proj: string, arg1_vs: any): void => {
+      if (sync_dispatch_fn_ref.current)
+        sync_dispatch_fn_ref.current(arg0_proj, arg1_vs)
+    }
+    active_sync_view_dispatcher = handler
+    return () => {
+      if (active_sync_view_dispatcher === handler)
+        active_sync_view_dispatcher = null
+    }
+  }, [])
+
+  //5. Dispatch layout computation on camera/viewport/style/border changes BEFORE browser paint
+  useLayoutEffect(() => {
     if (last_projection_ref.current !== projection) {
       last_projection_ref.current = projection
       last_dispatched_view_key_ref.current = ''
@@ -903,6 +1014,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     let view_key = view_state
       ? `${Math.round((view_state.longitude ?? 0)*10000)}:${Math.round((view_state.latitude ?? 0)*10000)}:${Math.round((view_state.zoom ?? 0)*10000)}:${Math.round((view_state.bearing ?? 0)*100)}:${Math.round((view_state.pitch ?? 0)*100)}:${Array.isArray(view_state.target) ? view_state.target.map((arg0_v: number) => Math.round((arg0_v || 0)*1000)).join(',') : ''}:${window_w}x${window_h}`
       : `null:${window_w}x${window_h}`
+    let cur_prewarm_key = `${effective_dataset}:${effective_date_key}:${effective_min_pop}:${effective_include_aliases ? 1 : 0}`
+    let has_prewarmed_world = prewarmed_key_ref.current === cur_prewarm_key
     let opts_key = JSON.stringify([
       config.bubbleSize ?? 1.0,
       config.colorMode || 'growth',
@@ -921,13 +1034,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       show_capitals,
       config.showLabels !== false,
       include_points_array,
-      is_viewport_active,
-      needs_world_worker_fetch,
+      is_viewport_active && !has_prewarmed_world,
+      needs_world_worker_fetch && !has_prewarmed_world,
       selected_city_key,
       projection,
     ])
-    let cur_prewarm_key = `${effective_dataset}:${effective_date_key}:${effective_min_pop}:${effective_include_aliases ? 1 : 0}`
-    let has_prewarmed_world = prewarmed_key_ref.current === cur_prewarm_key
     let wire_changed = !is_viewport_active && !has_prewarmed_world && last_dispatched_wire_ref.current !== wire_buffer
     let data_ver_changed = last_dispatched_data_ver_ref.current !== data_version_ref.current
     let borders_ver_changed = last_dispatched_borders_ver_ref.current !== borders_version_ref.current

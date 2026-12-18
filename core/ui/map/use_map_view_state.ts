@@ -2,10 +2,11 @@
  * View state and camera projection management hook for Deck.gl MapViewer.
  */
 
-import { useState, useEffect, useMemo, useCallback } from 'react'
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react'
 import { MapView, OrbitView } from '@deck.gl/core'
 import { MAP_CONFIG } from '@common'
 import type { HeightmapConfig, ProjectionType } from '@framework/geopng/types.ts'
+import { emitStadesterViewStateSync } from '@framework/stadester/use_stadester_worker.ts'
 import {
   SmoothGlobeController,
   SmoothGlobeView,
@@ -103,6 +104,8 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
       zoom: 1.2,
     },
   })
+  let proj_view_states_ref = useRef(proj_view_states)
+  proj_view_states_ref.current = proj_view_states
   let views: any
 
   //Function body
@@ -131,6 +134,11 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
       }))
     }
     ;(window as any).__setMapZoom = (arg0_new_zoom: number) => {
+      let next_vs = {
+        ...proj_view_states_ref.current[projection],
+        zoom: arg0_new_zoom,
+      }
+      emitStadesterViewStateSync(projection, next_vs)
       set_proj_view_states((arg0_prev) => ({
         ...arg0_prev,
         [projection]: {
@@ -140,6 +148,15 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
       }))
     }
     ;(window as any).__setMapCenter = (arg0_lng: number, arg0_lat: number, arg0_zoom?: number) => {
+      let cur_vs = proj_view_states_ref.current[projection]
+      let next_vs = {
+        ...cur_vs,
+        latitude: arg0_lat,
+        longitude: arg0_lng,
+        target: [arg0_lng, arg0_lat, 0],
+        zoom: (arg0_zoom !== undefined) ? arg0_zoom : cur_vs?.zoom,
+      }
+      emitStadesterViewStateSync(projection, next_vs)
       set_proj_view_states((arg0_prev) => ({
         ...arg0_prev,
         [projection]: {
@@ -244,6 +261,7 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
         }
       }
 
+      emitStadesterViewStateSync(projection, next_view_state)
       set_proj_view_states((arg0_prev) => ({
         ...arg0_prev,
         [projection]: next_view_state,

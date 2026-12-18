@@ -252,8 +252,8 @@ export function getGrowthRgbaU32Luts (
   }
 
   let count = max_idx + 1
-  let fill_u32 = new Uint32Array(count)
-  let line_u32 = new Uint32Array(count)
+  let fill_u32 = new Uint32Array(count + 1)
+  let line_u32 = new Uint32Array(count + 1)
   let packRgba = function (arg0_r: number, arg1_g: number, arg2_b: number, arg3_a: number): number {
     if (IS_LITTLE_ENDIAN)
       return (((arg3_a & 255) << 24) | ((arg2_b & 255) << 16) | ((arg1_g & 255) << 8) | (arg0_r & 255)) >>> 0
@@ -269,10 +269,15 @@ export function getGrowthRgbaU32Luts (
     line_u32[i] = packRgba(r, g, b, line_a)
   }
 
+  let grey_fill_u32 = packRgba(160, 160, 160, fill_a)
+  let grey_line_u32 = packRgba(160, 160, 160, line_a)
+  fill_u32[count] = grey_fill_u32
+  line_u32[count] = grey_line_u32
+
   let entry = {
     fill_u32,
-    grey_fill_u32: packRgba(160, 160, 160, fill_a),
-    grey_line_u32: packRgba(160, 160, 160, line_a),
+    grey_fill_u32,
+    grey_line_u32,
     line_u32,
     max_idx,
   }

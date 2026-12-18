@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import type { HistoricalBorderFeature, HistoricalBordersResponse } from '@server/AtlasBordersService'
 import { parseDvsbWirePacket, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { onBordersUpdate } from '@framework/config/config_hot_reload'
@@ -674,11 +674,19 @@ export let useHistoricalBorders = function (
   let quant_zoom = is_subadmin ? resolveCanonicalSubadminQueryZoom(dataset, raw_zoom, min_z0, min_z1, min_z2, min_z3) : undefined
   let overscan_bbox = is_subadmin ? computeOverscanBBox(options.bbox, dataset, raw_zoom) : undefined
 
-  date_obj = UfDate.fromFractionalYear(timeline_year)
-  effective_year = date_obj.year
-  effective_month = is_subadmin ? date_obj.month : ((effective_year < 1886) ? 1 : date_obj.month)
-  effective_day = is_subadmin ? date_obj.day : ((effective_year < 1886) ? 1 : date_obj.day)
-  let target_ts = UfDate.getTimestamp({ day: effective_day, hour: 0, minute: 0, month: effective_month, year: effective_year })
+  let date_fields = useMemo(() => {
+    let d_obj = UfDate.fromFractionalYear(timeline_year)
+    let e_year = d_obj.year
+    let e_month = is_subadmin ? d_obj.month : ((e_year < 1886) ? 1 : d_obj.month)
+    let e_day = is_subadmin ? d_obj.day : ((e_year < 1886) ? 1 : d_obj.day)
+    let t_ts = UfDate.getTimestamp({ day: e_day, hour: 0, minute: 0, month: e_month, year: e_year })
+    return { d_obj, e_day, e_month, e_year, t_ts }
+  }, [is_subadmin, timeline_year])
+  date_obj = date_fields.d_obj
+  effective_year = date_fields.e_year
+  effective_month = date_fields.e_month
+  effective_day = date_fields.e_day
+  let target_ts = date_fields.t_ts
 
   cache_key = is_subadmin
     ? `${dataset}:${effective_year}-${effective_month}-${effective_day}:${zoom_tag}:${overscan_bbox ? overscan_bbox.join(',') : ''}`
@@ -986,12 +994,12 @@ export let useHistoricalBorders = function (
   }, [is_active, pump_queue])
 
   //Return statement
-  return {
+  return useMemo(() => ({
     bordersData: borders_data,
     domain,
     error,
     isLoading: is_loading,
     source,
     year: timeline_year,
-  }
+  }), [borders_data, domain, error, is_loading, source, timeline_year])
 }

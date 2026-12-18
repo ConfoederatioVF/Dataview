@@ -112,6 +112,38 @@ export interface MapViewerHUDProps {
 }
 
 /**
+ * Shallow-compares MapViewerHUD props while ignoring stateless inline toggle callbacks so high-frequency
+ * viewport pan/zoom updates in MapViewer do not re-render the static HUD tree.
+ *
+ * @param {MapViewerHUDProps} arg0_prev
+ * @param {MapViewerHUDProps} arg1_next
+ *
+ * @returns {boolean}
+ */
+function areMapViewerHudPropsEqual (arg0_prev: MapViewerHUDProps, arg1_next: MapViewerHUDProps): boolean {
+  //Convert from parameters
+  let next_props = arg1_next as Record<string, any>
+  let prev_props = arg0_prev as Record<string, any>
+
+  //Function body
+  let prev_keys = Object.keys(prev_props)
+  let next_keys = Object.keys(next_props)
+  if (prev_keys.length !== next_keys.length)
+    return false
+  for (let i = 0; i < prev_keys.length; i++) {
+    let key = prev_keys[i]
+    if (key === 'onToggleTooltips')
+      continue
+    if (!Object.is(prev_props[key], next_props[key]))
+      return false
+  }
+
+  //Return statement
+  return true
+}
+
+
+/**
  * HUD overlays component containing legend bars, top-right tools, and map settings flyout.
  *
  * @param {MapViewerHUDProps} arg0_props
@@ -830,4 +862,4 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
       )}
     </>
   )
-})
+}, areMapViewerHudPropsEqual)

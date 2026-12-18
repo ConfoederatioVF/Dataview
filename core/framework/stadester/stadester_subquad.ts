@@ -1,6 +1,9 @@
 import type { SliceRenderCache } from './stadester_layout_accel.ts'
 import { projectEqualEarthInline } from './stadester_layout_accel.ts'
-import type { StadesterColumnarSlice } from './stadester_wire_decoder.ts'
+import {
+  hasColumnarOtherNames,
+  type StadesterColumnarSlice,
+} from './stadester_wire_decoder.ts'
 import type { ColumnarSpatialGrid } from './stadester_worker_columnar.ts'
 
 export interface FlatL2Group {
@@ -158,37 +161,52 @@ function writeGlobeCorners12 (
  */
 export function estimateConservativeMinLabelLen (
   arg0_slice: StadesterColumnarSlice,
-  arg1_idx: number
+  arg1_idx: number,
+  arg2_prefer_least_diacritics: boolean = false
 ): number {
   //Convert from parameters
   let idx = arg1_idx
+  let prefer_ld = arg2_prefer_least_diacritics
   let slice = arg0_slice
 
   //Guard clauses
-  if (slice.other_by_idx.size > 0 && slice.other_by_idx.has(idx))
+  if (prefer_ld && hasColumnarOtherNames(slice, idx))
     return 1
 
   let name_buf = slice.name_buf
   let ns = slice.name_offsets[idx]
   let ne = slice.name_offsets[idx + 1]
-  if (ne <= ns)
+  let byte_len = ne - ns
+  if (byte_len <= 0)
     return 1
 
   let b0 = name_buf[ns]
   let b_last = name_buf[ne - 1]
-  if (b0 <= 32 || b_last <= 32 || b0 === 45 || b0 === 46 || b0 === 44 || b0 === 95)
+  if (
+    b0 <= 32 || b_last <= 32 ||
+    b0 === 45 || b0 === 46 || b0 === 44 || b0 === 95 ||
+    (byte_len === 1 && b0 === 48) ||
+    (byte_len === 7 && b0 === 85 && name_buf[ns + 1] === 110 && name_buf[ns + 2] === 107) ||
+    (byte_len === 10 && b0 === 83 && name_buf[ns + 1] === 101 && name_buf[ns + 2] === 116)
+  ) {
     return 1
+  }
 
   //Function body
   let chars = 0
   for (let i = ns; i < ne; i++) {
     let ch = name_buf[i]
-    if (ch === 59 || ch === 40 || ch === 91 || ch === 63)
-      return 1
-    if (ch === 0xEF && i + 2 < ne && name_buf[i + 1] === 0xBF && name_buf[i + 2] === 0xBD)
-      return 1
-    if ((ch & 0xC0) !== 0x80)
+    if (ch < 0x80) {
+      if (ch === 59 || ch === 40 || ch === 91 || ch === 63)
+        return 1
       chars++
+    } else if ((ch & 0xC0) !== 0x80) {
+      if (ch === 0xEF && i + 2 < ne && name_buf[i + 1] === 0xBF && name_buf[i + 2] === 0xBD)
+        return 1
+      if (ch === 0xC3 && i + 5 < ne && name_buf[i + 1] === 0xAF && name_buf[i + 2] === 0xC2 && name_buf[i + 3] === 0xBF && name_buf[i + 4] === 0xC2 && name_buf[i + 5] === 0xBD)
+        return 1
+      chars += (ch & 0xF8) === 0xF0 ? 2 : 1
+    }
   }
 
   //Return statement
@@ -426,18 +444,19 @@ export function getOrBuildFineSubQuad (
   //Declare local instance variables
   let cell_lat0 = -90 + Math.floor(fid/180)*2
   let cell_lon0 = -180 + (fid % 180)*2
-  let coords = slice.coords
   let fl = grid.fine_lens[fid]
   let fo = grid.fine_offs[fid]
+  let g_coords = grid.grid_coords
+  let g_pops = grid.grid_pops
   let gi = grid.grid_indices
-  let pops = slice.pops
+  let prefer_ld = cache.display_opts_key === 'ld1'
+  let short_len = cache.short_len
 
   //Function body
   sub_cnt.fill(0)
-  for (let i = 0; i < fl; i++) {
-    let s_idx = gi[fo + i]
-    let bx = Math.max(0, Math.min(3, Math.floor((coords[s_idx*2 + 1] - cell_lon0)*2)))
-    let by = Math.max(0, Math.min(3, Math.floor((coords[s_idx*2] - cell_lat0)*2)))
+  for (let i = fo, end_i = fo + fl; i < end_i; i++) {
+    let bx = Math.max(0, Math.min(3, Math.floor((g_coords[i*2 + 1] - cell_lon0)*2)))
+    let by = Math.max(0, Math.min(3, Math.floor((g_coords[i*2] - cell_lat0)*2)))
     sub_cnt[(by << 2) | bx]++
   }
 
@@ -481,10 +500,10 @@ export function getOrBuildFineSubQuad (
     l1_slot[c1] = i
   }
 
-  for (let i = 0; i < fl; i++) {
-    let s_idx = gi[fo + i]
-    let lat = coords[s_idx*2]
-    let lon = coords[s_idx*2 + 1]
+  for (let i = fo, end_i = fo + fl; i < end_i; i++) {
+    let s_idx = gi[i]
+    let lat = g_coords[i*2]
+    let lon = g_coords[i*2 + 1]
     let bx = Math.max(0, Math.min(3, Math.floor((lon - cell_lon0)*2)))
     let by = Math.max(0, Math.min(3, Math.floor((lat - cell_lat0)*2)))
     let b1 = (by << 2) | bx
@@ -500,13 +519,14 @@ export function getOrBuildFineSubQuad (
       l1_max_lon[c1] = lon
     if (cap_arr[s_idx] === 1)
       l1_has_cap[c1] = 1
-    let p = pops[s_idx]
+    let p = g_pops[i]
     if (p > l1_max_pop[c1])
       l1_max_pop[c1] = p
     if (s_idx > l1_max_sidx[c1])
       l1_max_sidx[c1] = s_idx
     if (l1_min_len[c1] > 1) {
-      let eff_l = estimateConservativeMinLabelLen(slice, s_idx)
+      let sl_v = short_len ? short_len[s_idx] : 0
+      let eff_l = (sl_v > 0 && sl_v < 254) ? sl_v : estimateConservativeMinLabelLen(slice, s_idx, prefer_ld)
       if (eff_l < l1_min_len[c1])
         l1_min_len[c1] = eff_l
     }
@@ -559,10 +579,12 @@ export function getOrBuildSubQuadL2 (
   arg0_slice: StadesterColumnarSlice,
   arg1_sub: FlatFineSubQuad,
   arg2_cap_arr: Uint8Array,
-  arg3_c1: number
+  arg3_c1: number,
+  arg4_cache?: SliceRenderCache
 ): FlatL2Group {
   //Convert from parameters
   let c1 = arg3_c1
+  let cache = arg4_cache
   let cap_arr = arg2_cap_arr
   let slice = arg0_slice
   let sub = arg1_sub
@@ -629,6 +651,8 @@ export function getOrBuildSubQuadL2 (
     min_len[c2] = 255
   }
 
+  let prefer_ld = Boolean(cache && cache.display_opts_key === 'ld1')
+  let short_len = cache ? cache.short_len : null
   for (let i = off; i < end; i++) {
     let s_idx = src[i]
     let lat = coords[s_idx*2]
@@ -652,7 +676,8 @@ export function getOrBuildSubQuadL2 (
     if (p > max_pop[c2])
       max_pop[c2] = p
     if (min_len[c2] > 1) {
-      let eff_l = estimateConservativeMinLabelLen(slice, s_idx)
+      let sl_v = short_len ? short_len[s_idx] : 0
+      let eff_l = (sl_v > 0 && sl_v < 254) ? sl_v : estimateConservativeMinLabelLen(slice, s_idx, prefer_ld)
       if (eff_l < min_len[c2])
         min_len[c2] = eff_l
     }

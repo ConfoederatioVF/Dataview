@@ -34,6 +34,8 @@ class LazyColumnarSlice implements StadesterColumnarSlice {
   _other_cache: Map<number, string[]> | null
   _other_raw_bytes: Uint8Array | null
   _other_raw_idxs: Uint32Array | null
+  _other_raw_offsets: Uint32Array | null
+  _other_single_cache: Map<number, string[] | undefined> | null
   cap_color_by_idx: Map<number, string>
   cap_name_by_idx: Map<number, string>
   cap_state_id_by_idx?: Map<number, number>
@@ -60,6 +62,8 @@ class LazyColumnarSlice implements StadesterColumnarSlice {
     this._other_cache = null
     this._other_raw_bytes = arg2_other_bytes
     this._other_raw_idxs = arg1_other_idxs
+    this._other_raw_offsets = null
+    this._other_single_cache = null
     this.cap_color_by_idx = arg0_fields.cap_color_by_idx
     this.cap_name_by_idx = arg0_fields.cap_name_by_idx
     this.cap_state_id_by_idx = arg0_fields.cap_state_id_by_idx
@@ -110,22 +114,30 @@ export function getColumnarOtherNames (
   arg0_slice: StadesterColumnarSlice,
   arg1_idx: number
 ): string[] | undefined {
+  //Convert from parameters
   let idx = arg1_idx
   let lazy = arg0_slice as LazyColumnarSlice
+
+  //Guard clauses
   if (lazy._other_cache)
     return lazy._other_cache.get(idx)
+
+  //Function body
   let raw_idxs = lazy._other_raw_idxs
   if (raw_idxs !== undefined) {
     if (!raw_idxs || raw_idxs.length === 0)
       return undefined
+    if (lazy._other_single_cache && lazy._other_single_cache.has(idx))
+      return lazy._other_single_cache.get(idx)
+
     let lo = 0
     let hi = raw_idxs.length - 1
-    let found = false
+    let found_pos = -1
     for (let z = 0; z < 32 && lo <= hi; z++) {
       let mid = (lo + hi) >>> 1
       let mv = raw_idxs[mid]
       if (mv === idx) {
-        found = true
+        found_pos = mid
         break
       }
       if (mv < idx)
@@ -133,9 +145,43 @@ export function getColumnarOtherNames (
       else
         hi = mid - 1
     }
-    if (!found)
+    if (found_pos < 0)
       return undefined
+
+    let raw_bytes = lazy._other_raw_bytes
+    if (!raw_bytes || raw_bytes.byteLength === 0)
+      return undefined
+
+    let offs = lazy._other_raw_offsets
+    if (!offs) {
+      let o_len = raw_idxs.length
+      let b_len = raw_bytes.byteLength
+      offs = new Uint32Array(o_len + 1)
+      offs[0] = 0
+      let rec = 0
+      for (let b = 0; b < b_len && rec < o_len; b++) {
+        if (raw_bytes[b] === 0) {
+          rec++
+          offs[rec] = b + 1
+        }
+      }
+      for (let r = rec + 1; r <= o_len; r++)
+        offs[r] = b_len
+      lazy._other_raw_offsets = offs
+    }
+
+    let s = offs[found_pos]
+    let e = offs[found_pos + 1]
+    if (e > s && raw_bytes[e - 1] === 0)
+      e--
+    let res = e > s ? decodeUtf8ByteRange(raw_bytes, s, e).split('\x1f') : undefined
+    if (!lazy._other_single_cache)
+      lazy._other_single_cache = new Map()
+    lazy._other_single_cache.set(idx, res)
+    return res
   }
+
+  //Return statement
   return arg0_slice.other_by_idx.get(idx)
 }
 
@@ -198,9 +244,30 @@ export function decodeColumnarUtf8String (
   let index = arg2_index
   let offsets = arg1_offsets
 
-  //Declare local instance variables
-  let end = offsets[index + 1]
-  let start = offsets[index]
+  //Return statement
+  return decodeUtf8ByteRange(buf, offsets[index], offsets[index + 1])
+}
+
+
+/**
+ * Decodes a UTF-8 byte slice `[arg1_start, arg2_end)` into a JS string using an inline pure-JS decoder
+ * for short 1–3 byte UTF-8 strings (avoiding TextDecoder C++ bridge overhead).
+ *
+ * @param {Uint8Array} arg0_buf
+ * @param {number} arg1_start
+ * @param {number} arg2_end
+ *
+ * @returns {string}
+ */
+function decodeUtf8ByteRange (
+  arg0_buf: Uint8Array,
+  arg1_start: number,
+  arg2_end: number
+): string {
+  //Convert from parameters
+  let buf = arg0_buf
+  let end = arg2_end
+  let start = arg1_start
 
   //Guard clauses
   if (end <= start)
@@ -208,18 +275,37 @@ export function decodeColumnarUtf8String (
 
   //Function body
   let len = end - start
-  if (len <= 64) {
+  if (len <= 96) {
     let out = ''
-    let is_ascii = true
-    for (let i = start; i < end; i++) {
-      let b = buf[i]
-      if (b >= 128) {
-        is_ascii = false
+    let ok = true
+    for (let i = start; i < end;) {
+      let b0 = buf[i]
+      if (b0 < 0x80) {
+        out += String.fromCharCode(b0)
+        i++
+      } else if ((b0 & 0xE0) === 0xC0 && i + 1 < end) {
+        let b1 = buf[i + 1]
+        if ((b1 & 0xC0) !== 0x80) {
+          ok = false
+          break
+        }
+        out += String.fromCharCode(((b0 & 0x1F) << 6) | (b1 & 0x3F))
+        i += 2
+      } else if ((b0 & 0xF0) === 0xE0 && i + 2 < end) {
+        let b1 = buf[i + 1]
+        let b2 = buf[i + 2]
+        if ((b1 & 0xC0) !== 0x80 || (b2 & 0xC0) !== 0x80) {
+          ok = false
+          break
+        }
+        out += String.fromCharCode(((b0 & 0x0F) << 12) | ((b1 & 0x3F) << 6) | (b2 & 0x3F))
+        i += 3
+      } else {
+        ok = false
         break
       }
-      out += String.fromCharCode(b)
     }
-    if (is_ascii)
+    if (ok)
       return out
   }
 

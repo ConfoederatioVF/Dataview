@@ -219,11 +219,30 @@ export let pickBestCityDisplayName = function (
 
   let prefer_least_diacritics = options.prefer_least_diacritics === true
   let strip_parentheses = options.strip_parentheses !== false
+  let skip_unknown_unicode = options.skip_unknown_unicode !== false
   let clean_direct_name = strip_parentheses ? stripBracketedPostfixes(name) : name.trim()
   let has_other_names = (Array.isArray(other_names) && other_names.length > 0) || (typeof other_names === 'string' && other_names.trim().length > 0)
 
   if (!name.includes(';') && (!has_other_names || !prefer_least_diacritics) && clean_direct_name && !isCorruptedCityName(clean_direct_name))
     return clean_direct_name
+
+  //Zero-allocation fast path when prefer_least_diacritics is off: returns first valid semicolon primary segment
+  if (!prefer_least_diacritics) {
+    let segs = name.split(';')
+    for (let i = 0; i < segs.length; i++) {
+      let cand = segs[i].trim()
+      if (!cand)
+        continue
+      if (strip_parentheses)
+        cand = stripBracketedPostfixes(cand)
+      if (!cand)
+        continue
+      if (skip_unknown_unicode && isCorruptedCityName(cand))
+        continue
+      if (!isCorruptedCityName(cand))
+        return cand
+    }
+  }
 
   //Declare local instance variables
   let alt_candidates: string[] = []
@@ -234,7 +253,6 @@ export let pickBestCityDisplayName = function (
   let raw_alts: string[] = []
   let raw_primary: string[] = []
   let seen_lower = new Set<string>()
-  let skip_unknown_unicode = options.skip_unknown_unicode !== false
 
   //Function body
   //1. Extract all semicolon-delimited names from primary name string

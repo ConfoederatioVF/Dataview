@@ -7,6 +7,10 @@ let coll_node_next = new Int32Array(4096)
 let coll_node_used = 0
 let dead_bits = new Uint32Array(24576)
 let dead_tile_rev = new Uint32Array(1024)
+let dead4_bits = new Uint32Array(6144)
+let dead4_cols = 0
+let dead4_row_words = 0
+let dead4_rows = 0
 
 export interface FlatCollisionState {
   cell_gen: Uint32Array
@@ -20,6 +24,63 @@ export interface FlatCollisionState {
   dead_rows: number
   dead_tile_rev: Uint32Array
   dead_tile_rows: number
+  dead4_bits: Uint32Array
+  dead4_cols: number
+  dead4_row_words: number
+  dead4_rows: number
+  node_box: Int32Array
+  node_next: Int32Array
+}
+
+
+/**
+ * Marks `4x4 px` L1-resident Minkowski exclusion tiles strictly inside a placed label's exact collision box.
+ * Any candidate anchor `(box_x1, sy)` whose `4x4 px` bit is `1` is guaranteed to collide with this label.
+ *
+ * @returns {void}
+ */
+export function markDead4Box (
+  arg0_x1: number,
+  arg1_y1: number,
+  arg2_x2: number,
+  arg3_y2: number
+): void {
+  let tx_start = Math.max(0, Math.floor((arg0_x1 - 21.79 + 80)*0.25) + 1)
+  let tx_end = Math.min(dead4_cols - 1, Math.ceil((arg2_x2 + 3.99 + 80)*0.25) - 2)
+  let ty_start = Math.max(0, Math.floor((arg1_y1 - 8.99 + 40)*0.25) + 1)
+  let ty_end = Math.min(dead4_rows - 1, Math.ceil((arg3_y2 + 8.99 + 40)*0.25) - 2)
+  if (tx_start > tx_end || ty_start > ty_end)
+    return
+
+  let db = dead4_bits
+  let rw = dead4_row_words
+  let w0 = tx_start >>> 5
+  let w1 = tx_end >>> 5
+  let m0 = (0xFFFFFFFF << (tx_start & 31)) >>> 0
+  let m1 = (0xFFFFFFFF >>> (31 - (tx_end & 31))) >>> 0
+  if (w0 === w1) {
+    let mask = (m0 & m1) >>> 0
+    for (let y = ty_start; y <= ty_end; y++)
+      db[y*rw + w0] |= mask
+  } else {
+    for (let y = ty_start; y <= ty_end; y++) {
+      let r_off = y*rw
+      db[r_off + w0] |= m0
+      for (let x = w0 + 1; x < w1; x++)
+        db[r_off + x] = 0xFFFFFFFF
+      db[r_off + w1] |= m1
+    }
+  }
+}
+
+
+/**
+ * Returns the live flat collision linked-list node arrays (which may grow during `insertPlacedBoxFlat`).
+ *
+ * @returns {{ node_box: Int32Array; node_next: Int32Array }}
+ */
+export function getFlatCollisionNodes (): { node_box: Int32Array; node_next: Int32Array } {
+  return { node_box: coll_node_box, node_next: coll_node_next }
 }
 
 
@@ -551,6 +612,19 @@ export function resetFlatCollisionState (
     dead_tile_rev.fill(0, 0, dead_tile_total)
   }
 
+  let dead4_c = Math.max(16, Math.ceil((window_w + 240)*0.25) + 1)
+  let dead4_rw = (dead4_c + 31) >>> 5
+  let dead4_r = Math.max(16, Math.ceil((window_h + 80)*0.25) + 1)
+  let dead4_words = dead4_rw*dead4_r
+  dead4_cols = dead4_c
+  dead4_row_words = dead4_rw
+  dead4_rows = dead4_r
+  if (!enable_dead_bits) {
+    if (dead4_bits.length < dead4_words)
+      dead4_bits = new Uint32Array(dead4_words)
+    dead4_bits.fill(0, 0, dead4_words)
+  }
+
   //Return statement
   return {
     cell_gen: coll_cell_gen,
@@ -564,5 +638,11 @@ export function resetFlatCollisionState (
     dead_rows,
     dead_tile_rev,
     dead_tile_rows,
+    dead4_bits,
+    dead4_cols: dead4_c,
+    dead4_row_words: dead4_rw,
+    dead4_rows: dead4_r,
+    node_box: coll_node_box,
+    node_next: coll_node_next,
   }
 }

@@ -1,17 +1,24 @@
+import {
+  buildCullState,
+  classifyPointInCull,
+  collectActiveFineCells,
+  CULL_FINE_COLS,
+  CULL_FINE_ROWS,
+  CULL_MACRO_COLS,
+  type CullState,
+} from './stadester_cull_classify.ts'
 import { computeViewportBoundingBox } from './stadester_heuristics.ts'
 import {
   ensureCachedEqualEarthXY,
   ensureCachedGlobeXYZ,
-  getCachedMercatorY,
-  getGlobeGridCellCentres,
   getRegisteredSliceSpatialGrid,
-  getSliceRenderCache,
-  type SliceRenderCache,
+  sortIndicesByU32KeyAsc,
+  sortNonCapTopKBySidxDesc,
 } from './stadester_layout_accel.ts'
 import {
-  ensureFineCellEEBox,
-  ensureFineCellGlobeCorners,
-} from './stadester_subquad.ts'
+  collectActiveMacroCells,
+  ensureSliceMacroGrid,
+} from './stadester_macro_grid.ts'
 import {
   getBBoxLonSpan,
   type StadesterColumnarSlice,
@@ -31,94 +38,122 @@ export interface ColumnarScreenspaceOptions {
 
 export interface ColumnarScreenspaceResult {
   cap_run_end?: number
+  is_pop_asc?: boolean
   is_two_desc_runs?: boolean
   on_screen_count: number
+  selected_caps?: Uint32Array
   selected_idxs: Uint32Array
 }
 
-interface CullState {
-  b_wrap: boolean
-  be: number
-  bleed_px_x: number
-  bleed_px_y: number
-  bn: number
-  bs: number
-  bw: number
-  cam_len: number
-  cam_nx: number
-  cam_ny: number
-  cam_nz: number
-  coords: Float32Array
-  e_wrap: boolean
-  ee: number
-  ee_margin: number
-  en: number
-  es: number
-  ew: number
-  fine_max_lat: Float32Array | null
-  fine_max_lon: Float32Array | null
-  fine_min_lat: Float32Array | null
-  fine_min_lon: Float32Array | null
-  g_p0: number
-  g_p1: number
-  g_p11: number
-  g_p12: number
-  g_p13: number
-  g_p15: number
-  g_p3: number
-  g_p4: number
-  g_p5: number
-  g_p7: number
-  g_p8: number
-  g_p9: number
-  globe_viewport: any
-  grid: ColumnarSpatialGrid | null
-  half_h: number
-  half_w: number
-  has_globe_mat: boolean
-  horizon_dot: number
-  is_cartesian: boolean
-  is_equal_earth: boolean
-  is_flat_merc: boolean
-  is_globe: boolean
-  m_c_lng: number
-  m_c_merc_y: number
-  m_cos_b: number
-  m_cos_p: number
-  m_d: number
-  m_sin_b: number
-  m_sin_p: number
-  m_world_size: number
-  m_ws_over_360: number
-  mercator_needs_project: boolean
-  render_cache: SliceRenderCache
-  scale: number
-  skip_globe_bbox_precheck: boolean
-  target_x: number
-  target_y: number
-  window_h: number
-  window_w: number
-}
-
-let CULL_DEG_TO_RAD = Math.PI/180
-let CULL_FINE_COLS = 180
-let CULL_FINE_ROWS = 90
-let CULL_MACRO_COLS = 36
-
+//Reusable module-scoped scratch buffers (zero per-frame heap allocations)
+let cull_bleed_buf = new Uint32Array(8192)
+let cull_bleed_key = new Uint32Array(8192)
+let cull_cap_buf = new Uint32Array(512)
 let cull_cell_cls = new Uint8Array(16384)
 let cull_cell_fid = new Int32Array(16384)
-let cull_heap_cap = new Uint8Array(16384)
-let cull_heap_cls = new Uint8Array(16384)
-let cull_heap_end = new Int32Array(16384)
-let cull_heap_pop = new Float32Array(16384)
-let cull_heap_pos = new Int32Array(16384)
+let cull_cell_w = new Uint16Array(16384)
+let cull_on_buf = new Uint32Array(32768)
+let cull_on_key = new Uint32Array(32768)
 let cull_out_buf = new Uint32Array(0)
+let cull_run_cls = new Uint8Array(32768)
+let cull_run_end = new Int32Array(32768)
+let cull_run_pos = new Int32Array(32768)
+let cull_run_w = new Uint16Array(32768)
 let cull_sel_gen = 1
 let cull_sel_stamp = new Uint32Array(0)
+let tmp_f32_1 = new Float32Array(1)
+let tmp_u32_1 = new Uint32Array(tmp_f32_1.buffer)
 
 
 /**
- * Returns a generation-stamped Uint32Array mask of at least `arg0_n` entries without per-call heap allocations.
+ * Binary-searches ascending `s_idx` array `arg0_gi[arg1_lo..arg2_hi)` for the first index `> arg3_s_thresh`.
+ *
+ * @returns {number}
+ */
+function upperBoundSidxAsc (
+  arg0_gi: Uint32Array,
+  arg1_lo: number,
+  arg2_hi: number,
+  arg3_s_thresh: number
+): number {
+  let lo = arg1_lo
+  let hi = arg2_hi
+  for (; lo < hi;) {
+    let mid = (lo + hi) >>> 1
+    if (arg0_gi[mid] <= arg3_s_thresh)
+      lo = mid + 1
+    else
+      hi = mid
+  }
+  return lo
+}
+
+
+/**
+ * Merges a small ascending-population array `arg1_small` (e.g. ~5-60 capitals) into a large ascending-population
+ * array `arg0_large` (~4000 non-capitals) using binary search per small item + contiguous `.set()` copies,
+ * doing O(|small| log |large|) `pops` reads instead of O(|large|) random DRAM misses!
+ *
+ * @returns {Uint32Array}
+ */
+function mergeSmallAscIntoLargeAsc (
+  arg0_large: Uint32Array,
+  arg1_small: Uint32Array,
+  arg2_pops: Float32Array
+): Uint32Array {
+  let large = arg0_large
+  let small = arg1_small
+  let ll = large.length
+  let ls = small.length
+  if (ls === 0)
+    return new Uint32Array(large)
+  if (ll === 0)
+    return new Uint32Array(small)
+  if (ls*16 >= ll)
+    return mergeTwoAscPopArrays(large, small, arg2_pops)
+
+  let pops = arg2_pops
+  let out = new Uint32Array(ll + ls)
+  let prev = 0
+  let w = 0
+  for (let i = 0; i < ls; i++) {
+    let sv = small[i]
+    let sp = pops[sv]
+    let lo = prev
+    let hi = ll
+    for (; lo < hi;) {
+      let mid = (lo + hi) >>> 1
+      if (pops[large[mid]] <= sp)
+        lo = mid + 1
+      else
+        hi = mid
+    }
+    let chunk = lo - prev
+    if (chunk > 16) {
+      out.set(large.subarray(prev, lo), w)
+      w += chunk
+    } else {
+      for (let k = prev; k < lo; k++)
+        out[w++] = large[k]
+    }
+    out[w++] = sv
+    prev = lo
+  }
+  if (prev < ll) {
+    let rem = ll - prev
+    if (rem > 16)
+      out.set(large.subarray(prev, ll), w)
+    else {
+      for (let k = prev; k < ll; k++)
+        out[w++] = large[k]
+    }
+  }
+  return out
+}
+
+
+/**
+ * Returns a generation-stamped Uint32Array mask of at least `arg0_n` entries without per-call allocations.
  *
  * @param {number} arg0_n
  *
@@ -146,396 +181,986 @@ function acquireCullSelStamp (arg0_n: number): { gen: number; stamp: Uint32Array
 
 
 /**
- * Advances a fine-cell slice `[arg2_fo, arg3_fe)` past leading capitals and past all non-capitals
- * with `s_idx <= arg4_scan_i` via binary search (valid whenever `grid.is_non_cap_desc === true`).
+ * Ensures reusable scratch `Uint32Array` buffer `cull_on_buf` holds at least `arg0_min_len` elements.
  *
- * @param {Uint32Array} arg0_gi
- * @param {Uint8Array} arg1_is_cap
- * @param {number} arg2_fo
- * @param {number} arg3_fe
- * @param {number} arg4_scan_i
+ * @param {number} arg0_min_len
+ *
+ * @returns {Uint32Array}
+ */
+function ensureOnBuf (arg0_min_len: number): Uint32Array {
+  if (cull_on_buf.length < arg0_min_len) {
+    let sz = Math.max(arg0_min_len, cull_on_buf.length*2)
+    let next = new Uint32Array(sz)
+    let next_k = new Uint32Array(sz)
+    next.set(cull_on_buf)
+    next_k.set(cull_on_key)
+    cull_on_buf = next
+    cull_on_key = next_k
+  }
+  return cull_on_buf
+}
+
+
+/**
+ * Ensures reusable scratch `Uint32Array` buffer `cull_bleed_buf` holds at least `arg0_min_len` elements.
+ *
+ * @param {number} arg0_min_len
+ *
+ * @returns {Uint32Array}
+ */
+function ensureBleedBuf (arg0_min_len: number): Uint32Array {
+  if (cull_bleed_buf.length < arg0_min_len) {
+    let sz = Math.max(arg0_min_len, cull_bleed_buf.length*2)
+    let next = new Uint32Array(sz)
+    let next_k = new Uint32Array(sz)
+    next.set(cull_bleed_buf)
+    next_k.set(cull_bleed_key)
+    cull_bleed_buf = next
+    cull_bleed_key = next_k
+  }
+  return cull_bleed_buf
+}
+
+
+/**
+ * Binary-searches descending `Float32` bit-patterns `arg0_u32[arg1_lo..arg2_hi)` for the first index `< arg3_u_thresh`.
+ *
+ * @param {Uint32Array} arg0_u32
+ * @param {number} arg1_lo
+ * @param {number} arg2_hi
+ * @param {number} arg3_u_thresh
  *
  * @returns {number}
  */
-function advanceNonCapCellPos (
-  arg0_gi: Uint32Array,
-  arg1_is_cap: Uint8Array,
-  arg2_fo: number,
-  arg3_fe: number,
-  arg4_scan_i: number
+function upperBoundPopU32Desc (
+  arg0_u32: Uint32Array,
+  arg1_lo: number,
+  arg2_hi: number,
+  arg3_u_thresh: number
 ): number {
-  //Convert from parameters
-  let fe = arg3_fe
-  let gi = arg0_gi
-  let is_cap = arg1_is_cap
-  let lo = arg2_fo
-  let scan_i = arg4_scan_i
-
-  //Function body
-  for (; lo < fe && is_cap[gi[lo]] === 1;)
-    lo++
-  if (scan_i < 0 || lo >= fe)
-    return lo
-  let hi = fe
+  let lo = arg1_lo
+  let hi = arg2_hi
   for (; lo < hi;) {
     let mid = (lo + hi) >>> 1
-    if (gi[mid] <= scan_i)
+    if (arg0_u32[mid] >= arg3_u_thresh)
       lo = mid + 1
     else
       hi = mid
   }
-
-  //Return statement
   return lo
 }
 
 
 /**
- * Classifies fine cell `arg1_fid` using zero-trig precomputed corner bounds:
- * `0` = completely outside bleed, `1` = boundary/straddling, `2` = strictly interior.
+ * Merges two ascending-population index arrays into a newly allocated ascending `Uint32Array`.
  *
- * @param {CullState} arg0_st
- * @param {number} arg1_fid
+ * @param {Uint32Array} arg0_a
+ * @param {Uint32Array} arg1_b
+ * @param {Float32Array} arg2_pops
  *
- * @returns {number}
+ * @returns {Uint32Array}
  */
-function classifyFineCellInCull (arg0_st: CullState, arg1_fid: number): number {
-  //Convert from parameters
-  let fid = arg1_fid
-  let st = arg0_st
+function mergeTwoAscPopArrays (
+  arg0_a: Uint32Array,
+  arg1_b: Uint32Array,
+  arg2_pops: Float32Array
+): Uint32Array {
+  let a = arg0_a
+  let b = arg1_b
+  let la = a.length
+  let lb = b.length
+  if (la === 0)
+    return new Uint32Array(b)
+  if (lb === 0)
+    return new Uint32Array(a)
 
-  //Declare local instance variables
-  let lat0 = st.fine_min_lat![fid]
-  let lat1 = st.fine_max_lat![fid]
-  let lon0 = st.fine_min_lon![fid]
-  let lon1 = st.fine_max_lon![fid]
-
-  //Function body
-  if (st.is_flat_merc) {
-    if (lat1 < st.bs || lat0 > st.bn)
-      return 0
-    if (!st.b_wrap && (lon1 < st.bw || lon0 > st.be))
-      return 0
-    let lat_in_exact = lat0 >= st.es && lat1 <= st.en
-    let lon_in_exact = !st.e_wrap ? (lon0 >= st.ew && lon1 <= st.ee) : (lon0 >= st.ew || lon1 <= st.ee)
-    return (lat_in_exact && lon_in_exact) ? 2 : 1
-  }
-  if (st.is_cartesian && !st.is_equal_earth) {
-    let sx0 = st.half_w + (lon0 - st.target_x)*st.scale
-    let sx1 = st.half_w + (lon1 - st.target_x)*st.scale
-    let sy0 = st.half_h - (lat1 - st.target_y)*st.scale
-    let sy1 = st.half_h - (lat0 - st.target_y)*st.scale
-    if (sx1 < -st.bleed_px_x || sx0 > st.window_w + st.bleed_px_x || sy1 < -st.bleed_px_y || sy0 > st.window_h + st.bleed_px_y)
-      return 0
-    return (sx0 >= 0 && sx1 <= st.window_w && sy0 >= 0 && sy1 <= st.window_h) ? 2 : 1
-  }
-  if (st.is_equal_earth) {
-    let eb = ensureFineCellEEBox(st.render_cache, st.grid!, fid)
-    let eo = fid*4
-    let min_sx = st.half_w + (eb[eo] - st.target_x)*st.scale
-    let max_sx = st.half_w + (eb[eo + 1] - st.target_x)*st.scale
-    let min_sy = st.half_h - (eb[eo + 3] - st.target_y)*st.scale
-    let max_sy = st.half_h - (eb[eo + 2] - st.target_y)*st.scale
-    let em = st.ee_margin
-    if (max_sx < -st.bleed_px_x - em || min_sx > st.window_w + st.bleed_px_x + em || max_sy < -st.bleed_px_y - em || min_sy > st.window_h + st.bleed_px_y + em)
-      return 0
-    if (min_sx >= em && max_sx <= st.window_w - em && min_sy >= em && max_sy <= st.window_h - em) {
-      let bbox_ok = lat0 >= st.bs && lat1 <= st.bn && (!st.b_wrap ? (lon0 >= st.bw && lon1 <= st.be) : (lon0 >= st.bw || lon1 <= st.be))
-      if (bbox_ok)
-        return 2
-    }
-    return 1
-  }
-  if (st.is_globe && st.has_globe_mat) {
-    let gc = ensureFineCellGlobeCorners(st.render_cache, st.grid!, fid)
-    let go = fid*12
-    let min_sx = Infinity
-    let max_sx = -Infinity
-    let min_sy = Infinity
-    let max_sy = -Infinity
-    let min_dot = Infinity
-    let max_dot = -Infinity
-    let all_ok = true
-    for (let i = 0; i < 12; i += 3) {
-      let ux = gc[go + i]
-      let uy = gc[go + i + 1]
-      let uz = gc[go + i + 2]
-      let vdot = st.cam_len > 0.001 ? (ux*st.cam_nx + uy*st.cam_ny + uz*st.cam_nz - st.horizon_dot) : 1.0
-      if (vdot < min_dot)
-        min_dot = vdot
-      if (vdot > max_dot)
-        max_dot = vdot
-      let w_clip = st.g_p3*ux + st.g_p7*uy + st.g_p11*uz + st.g_p15
-      if (w_clip <= 1e-6) {
-        all_ok = false
-      } else {
-        let inv_w = 1/w_clip
-        let csx = (st.g_p0*ux + st.g_p4*uy + st.g_p8*uz + st.g_p12)*inv_w
-        let csy = (st.g_p1*ux + st.g_p5*uy + st.g_p9*uz + st.g_p13)*inv_w
-        if (csx < min_sx)
-          min_sx = csx
-        if (csx > max_sx)
-          max_sx = csx
-        if (csy < min_sy)
-          min_sy = csy
-        if (csy > max_sy)
-          max_sy = csy
-      }
-    }
-    if (max_dot < -0.032)
-      return 0
-    if (all_ok && min_dot >= 0.04 && (max_sx - min_sx) < st.window_w*0.5 && (max_sy - min_sy) < st.window_h*0.5) {
-      if (max_sx < -st.bleed_px_x - 8 || min_sx > st.window_w + st.bleed_px_x + 8 || max_sy < -st.bleed_px_y - 8 || min_sy > st.window_h + st.bleed_px_y + 8)
-        return 0
-      if (min_sx >= 8 && max_sx <= st.window_w - 8 && min_sy >= 8 && max_sy <= st.window_h - 8) {
-        let bbox_ok = st.skip_globe_bbox_precheck || (lat0 >= st.bs && lat1 <= st.bn && (!st.b_wrap ? (lon0 >= st.bw && lon1 <= st.be) : (lon0 >= st.bw || lon1 <= st.be)))
-        if (bbox_ok)
-          return 2
-      }
-    }
-    return 1
-  }
-
-  //Return statement
-  return 1
-}
-
-
-/**
- * Classifies one settlement index into `0` (outside), `1` (bleed ring), or `2` (on-screen)
- * without allocating a closure context.
- *
- * @param {CullState} arg0_st
- * @param {number} arg1_idx
- * @param {number} arg2_lat
- * @param {number} arg3_lon
- *
- * @returns {number}
- */
-function classifyPointInCull (
-  arg0_st: CullState,
-  arg1_idx: number,
-  arg2_lat: number,
-  arg3_lon: number
-): number {
-  //Convert from parameters
-  let idx = arg1_idx
-  let lat = arg2_lat
-  let lon = arg3_lon
-  let st = arg0_st
-
-  //Function body
-  if (st.is_globe) {
-    if (!st.skip_globe_bbox_precheck) {
-      if (lat < st.bs || lat > st.bn)
-        return 0
-      if (!st.b_wrap) {
-        if (lon < st.bw || lon > st.be)
-          return 0
-      } else if (lon < st.bw && lon > st.be) {
-        return 0
-      }
-    }
-    let g_arr = st.render_cache.globe_xyz
-    let o3 = idx*3
-    let ux: number
-    let uy: number
-    let uz: number
-    if (g_arr && g_arr[o3] === g_arr[o3]) {
-      ux = g_arr[o3]
-      uy = g_arr[o3 + 1]
-      uz = g_arr[o3 + 2]
+  let pops = arg2_pops
+  let out = new Uint32Array(la + lb)
+  let ia = 0
+  let ib = 0
+  let iw = 0
+  for (; ia < la && ib < lb;) {
+    let va = a[ia]
+    let vb = b[ib]
+    if (pops[va] <= pops[vb]) {
+      out[iw++] = va
+      ia++
     } else {
-      g_arr = ensureCachedGlobeXYZ(st.render_cache, st.coords, idx)
-      ux = g_arr[o3]
-      uy = g_arr[o3 + 1]
-      uz = g_arr[o3 + 2]
+      out[iw++] = vb
+      ib++
     }
-    let v_globe_dot = 1.0
-    if (st.cam_len > 0.001) {
-      v_globe_dot = ux*st.cam_nx + uy*st.cam_ny + uz*st.cam_nz - st.horizon_dot
-      if (v_globe_dot < -0.03)
-        return 0
-    }
-    if (st.has_globe_mat) {
-      let w_clip = st.g_p3*ux + st.g_p7*uy + st.g_p11*uz + st.g_p15
-      if (w_clip === 0)
-        return 0
-      let inv_w = 1/w_clip
-      let sx = (st.g_p0*ux + st.g_p4*uy + st.g_p8*uz + st.g_p12)*inv_w
-      let sy = (st.g_p1*ux + st.g_p5*uy + st.g_p9*uz + st.g_p13)*inv_w
-      if (sx !== sx || sy !== sy || sx < -st.bleed_px_x || sx > st.window_w + st.bleed_px_x || sy < -st.bleed_px_y || sy > st.window_h + st.bleed_px_y)
-        return 0
-      return (v_globe_dot >= -0.005 && sx >= 0 && sx <= st.window_w && sy >= 0 && sy <= st.window_h) ? 2 : 1
-    }
-    if (st.globe_viewport) {
-      let proj = st.globe_viewport.project([lon, lat])
-      let sx = proj[0]
-      let sy = proj[1]
-      if (!Number.isFinite(sx) || !Number.isFinite(sy))
-        return 0
-      if (sx < -st.bleed_px_x || sx > st.window_w + st.bleed_px_x || sy < -st.bleed_px_y || sy > st.window_h + st.bleed_px_y)
-        return 0
-      return (v_globe_dot >= -0.005 && sx >= 0 && sx <= st.window_w && sy >= 0 && sy <= st.window_h) ? 2 : 1
-    }
-    return (v_globe_dot >= -0.005) ? 2 : 1
   }
+  if (ia < la)
+    out.set(a.subarray(ia), iw)
+  else if (ib < lb)
+    out.set(b.subarray(ib), iw)
+  return out
+}
 
-  if (lat < st.bs || lat > st.bn)
-    return 0
-  if (!st.b_wrap) {
-    if (lon < st.bw || lon > st.be)
-      return 0
-  } else if (lon < st.bw && lon > st.be) {
-    return 0
-  }
 
-  if (st.is_cartesian) {
-    let px = lon
-    let py = lat
-    if (st.is_equal_earth) {
-      let ee_arr = st.render_cache.ee_xy
-      let o2 = idx*2
-      if (ee_arr && ee_arr[o2] === ee_arr[o2]) {
-        px = ee_arr[o2]
-        py = ee_arr[o2 + 1]
-      } else {
-        ee_arr = ensureCachedEqualEarthXY(st.render_cache, st.coords, idx)
-        px = ee_arr[o2]
-        py = ee_arr[o2 + 1]
+/**
+ * Zero-heap bulk copy for unbounded (`maxCities <= 0`) or trivially under-budget viewports.
+ *
+ * @returns {ColumnarScreenspaceResult}
+ */
+function selectUnboundedFromCells (
+  arg0_st: CullState,
+  arg1_grid: ColumnarSpatialGrid,
+  arg2_n: number,
+  arg3_cell_count: number
+): ColumnarScreenspaceResult {
+  let cell_count = arg3_cell_count
+  let grid = arg1_grid
+  let n = arg2_n
+  let st = arg0_st
+
+  if (cull_out_buf.length < n)
+    cull_out_buf = new Uint32Array(Math.max(n, cull_out_buf.length*2))
+  let out_buf = cull_out_buf
+  let out_len = 0
+  let on_screen_count = 0
+  let gi = grid.grid_indices
+  let g_coords = grid.grid_coords
+  let fine_offs = grid.fine_offs
+  let fine_lens = grid.fine_lens
+
+  let b_wrap = st.b_wrap
+  let be = st.be
+  let bn = st.bn
+  let bs = st.bs
+  let bw = st.bw
+  let e_wrap = st.e_wrap
+  let ee = st.ee
+  let en = st.en
+  let es = st.es
+  let ew = st.ew
+  let is_flat_merc = st.is_flat_merc
+
+  for (let c = 0; c < cell_count; c++) {
+    let fid = cull_cell_fid[c]
+    let cell_cls = cull_cell_cls[c]
+    let fo = fine_offs[fid]
+    let fl = fine_lens[fid]
+    if (cell_cls === 2) {
+      out_buf.set(gi.subarray(fo, fo + fl), out_len)
+      out_len += fl
+      on_screen_count += fl
+      continue
+    }
+    if (is_flat_merc) {
+      for (let k = fo, ke = fo + fl; k < ke; k++) {
+        let clat = g_coords[k*2]
+        let clon = g_coords[k*2 + 1]
+        if (clat < bs || clat > bn)
+          continue
+        if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+          continue
+        out_buf[out_len++] = gi[k]
+        if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee)))
+          on_screen_count++
+      }
+    } else {
+      for (let k = fo, ke = fo + fl; k < ke; k++) {
+        let s_idx = gi[k]
+        let cls = classifyPointInCull(st, s_idx, g_coords[k*2], g_coords[k*2 + 1])
+        if (cls === 2) {
+          out_buf[out_len++] = s_idx
+          on_screen_count++
+        } else if (cls === 1) {
+          out_buf[out_len++] = s_idx
+        }
       }
     }
-    if (px !== px || py !== py)
-      return 0
-    let sx = st.half_w + (px - st.target_x)*st.scale
-    let sy = st.half_h - (py - st.target_y)*st.scale
-    if (sx < -st.bleed_px_x || sx > st.window_w + st.bleed_px_x || sy < -st.bleed_px_y || sy > st.window_h + st.bleed_px_y)
-      return 0
-    return (sx >= 0 && sx <= st.window_w && sy >= 0 && sy <= st.window_h) ? 2 : 1
   }
 
-  if (!st.mercator_needs_project) {
-    if (lat < st.es || lat > st.en)
-      return 1
-    if (!st.e_wrap)
-      return (lon >= st.ew && lon <= st.ee) ? 2 : 1
-    return (lon >= st.ew || lon <= st.ee) ? 2 : 1
+  return {
+    is_two_desc_runs: false,
+    on_screen_count,
+    selected_idxs: new Uint32Array(out_buf.subarray(0, out_len)),
   }
-
-  let d_lon = lon - st.m_c_lng
-  if (d_lon > 180)
-    d_lon -= 360
-  else if (d_lon < -180)
-    d_lon += 360
-  let dx = d_lon*st.m_ws_over_360
-  let dy = (getCachedMercatorY(st.render_cache, st.coords, idx) - st.m_c_merc_y)*st.m_world_size
-  let x_rot = dx*st.m_cos_b + dy*st.m_sin_b
-  let y_rot = -dx*st.m_sin_b + dy*st.m_cos_b
-  let z_cam = st.m_d - y_rot*st.m_sin_p
-  if (z_cam <= 1.0)
-    return 0
-  let inv_z = st.m_d/z_cam
-  let sx = st.half_w + x_rot*inv_z
-  let sy = st.half_h + y_rot*st.m_cos_p*inv_z
-  if (sx < -st.bleed_px_x || sx > st.window_w + st.bleed_px_x || sy < -st.bleed_px_y || sy > st.window_h + st.bleed_px_y)
-    return 0
-
-  //Return statement
-  return (sx >= 0 && sx <= st.window_w && sy >= 0 && sy <= st.window_h) ? 2 : 1
 }
 
 
 /**
- * Ensures reusable k-way cull heap buffers hold at least `arg0_cap` streams.
+ * Exact zero-heap Top-K selection across `arg6_cell_count` sorted cells (either `10°x10°` macro cells or
+ * `2°x2°` fine cells) using IEEE-754 Float32 bit-pattern binary search, contiguous `memcpy` on interior cells,
+ * L1-sequential boundary filtering, and single-pass MSB bucket top-K sort returning ascending painter's order.
  *
- * @param {number} arg0_cap
- *
- * @returns {void}
+ * @returns {ColumnarScreenspaceResult}
  */
-function ensureCullHeapCapacity (arg0_cap: number): void {
-  //Convert from parameters
-  let cap = arg0_cap
+function selectTopKByPopThreshold (
+  arg0_st: CullState,
+  arg1_slice: StadesterColumnarSlice,
+  arg2_is_cap: Uint8Array,
+  arg3_grid: ColumnarSpatialGrid,
+  arg4_max_cities: number,
+  arg5_max_bleed: number,
+  arg6_cell_count: number,
+  arg7_preserve_capitals: boolean,
+  arg8_gi: Uint32Array,
+  arg9_g_coords: Float32Array,
+  arg10_g_pops_u32: Uint32Array,
+  arg11_cell_offs: Uint32Array,
+  arg12_cell_lens: Uint32Array,
+  arg13_cell_has_cap: Uint8Array
+): ColumnarScreenspaceResult {
+  let cell_count = arg6_cell_count
+  let grid = arg3_grid
+  let is_cap = arg2_is_cap
+  let max_bleed = arg5_max_bleed
+  let max_cities = arg4_max_cities
+  let preserve_capitals = arg7_preserve_capitals
+  let slice = arg1_slice
+  let st = arg0_st
 
-  //Guard clauses
-  if (cull_heap_pos.length >= cap)
-    return
+  let coords = slice.coords
+  let pops = slice.pops
+  let gi = arg8_gi
+  let g_coords = arg9_g_coords
+  let g_pops_u32 = arg10_g_pops_u32
+  let fine_offs = arg11_cell_offs
+  let fine_lens = arg12_cell_lens
+  let fine_has_cap = arg13_cell_has_cap
 
-  //Function body
-  let next_sz = Math.max(cap, cull_heap_pos.length*2)
-  let n_cap = new Uint8Array(next_sz)
-  let n_cls = new Uint8Array(next_sz)
-  let n_end = new Int32Array(next_sz)
-  let n_pop = new Float32Array(next_sz)
-  let n_pos = new Int32Array(next_sz)
-  n_cap.set(cull_heap_cap)
-  n_cls.set(cull_heap_cls)
-  n_end.set(cull_heap_end)
-  n_pop.set(cull_heap_pop)
-  n_pos.set(cull_heap_pos)
-  cull_heap_cap = n_cap
-  cull_heap_cls = n_cls
-  cull_heap_end = n_end
-  cull_heap_pop = n_pop
-  cull_heap_pos = n_pos
-}
-
-
-/**
- * Sifts a stream entry down in the k-way cull max-heap ordered by `(cap desc, pop desc)`.
- *
- * @returns {void}
- */
-function siftDownCullHeap (
-  arg0_start: number,
-  arg1_heap_size: number,
-  arg2_pos: number,
-  arg3_end: number,
-  arg4_cap: number,
-  arg5_pop: number,
-  arg6_cls: number
-): void {
-  let cur = arg0_start
-  let h_cap = cull_heap_cap
-  let h_cls = cull_heap_cls
-  let h_end = cull_heap_end
-  let h_pop = cull_heap_pop
-  let h_pos = cull_heap_pos
-  let heap_size = arg1_heap_size
-
-  for (;;) {
-    let left = (cur << 1) + 1
-    if (left >= heap_size)
-      break
-    let best = left
-    let right = left + 1
-    if (right < heap_size) {
-      let rc = h_cap[right]
-      let lc = h_cap[left]
-      if (rc > lc || (rc === lc && h_pop[right] > h_pop[left]))
-        best = right
+  //1. Capitals pass (already globally sorted pop desc)
+  let cap_on_screen = 0
+  let cap_bleed = 0
+  let cap_len = 0
+  if (preserve_capitals) {
+    let caps = grid.cap_indices
+    if (cull_cap_buf.length < caps.length)
+      cull_cap_buf = new Uint32Array(Math.max(caps.length, cull_cap_buf.length*2))
+    for (let i = 0; i < caps.length && cap_on_screen < max_cities; i++) {
+      let ci = caps[i]
+      let cls = classifyPointInCull(st, ci, coords[ci*2], coords[ci*2 + 1])
+      if (cls === 2) {
+        cull_cap_buf[cap_len++] = ci
+        cap_on_screen++
+      } else if (cls === 1 && cap_bleed < max_bleed) {
+        cull_cap_buf[cap_len++] = ci
+        cap_bleed++
+      }
     }
-    let bc = h_cap[best]
-    if (arg4_cap > bc || (arg4_cap === bc && arg5_pop >= h_pop[best]))
-      break
-    h_pos[cur] = h_pos[best]
-    h_end[cur] = h_end[best]
-    h_cap[cur] = bc
-    h_pop[cur] = h_pop[best]
-    h_cls[cur] = h_cls[best]
-    cur = best
   }
-  h_pos[cur] = arg2_pos
-  h_end[cur] = arg3_end
-  h_cap[cur] = arg4_cap
-  h_pop[cur] = arg5_pop
-  h_cls[cur] = arg6_cls
+
+  let rem_on = max_cities - cap_on_screen
+  let rem_bleed = max_bleed - cap_bleed
+  if (rem_on <= 0) {
+    let cap_desc = new Uint32Array(cull_cap_buf.subarray(0, cap_len))
+    return {
+      cap_run_end: cap_len,
+      is_two_desc_runs: true,
+      on_screen_count: cap_on_screen,
+      selected_caps: cap_desc,
+      selected_idxs: cap_desc,
+    }
+  }
+
+  let use_sidx_key = Boolean(grid.is_non_cap_desc && preserve_capitals)
+
+  //2. Build sorted runs from active cells & find exact threshold bounds
+  let run_count = 0
+  let s_min = 0x7FFFFFFF
+  let s_max = 0
+  let u_min_pop = 0xFFFFFFFF
+  let u_max_pop = 0
+  for (let c = 0; c < cell_count; c++) {
+    let fid = cull_cell_fid[c]
+    let ccls = cull_cell_cls[c]
+    let cw = cull_cell_w[c]
+    let fo = fine_offs[fid]
+    let fe = fo + fine_lens[fid]
+    let has_c = fine_has_cap[fid] === 1
+    if (preserve_capitals && has_c) {
+      for (; fo < fe && is_cap[gi[fo]] === 1;)
+        fo++
+      if (fo >= fe)
+        continue
+      cull_run_pos[run_count] = fo
+      cull_run_end[run_count] = fe
+      cull_run_cls[run_count] = ccls
+      cull_run_w[run_count] = cw
+      if (use_sidx_key) {
+        let sl = gi[fo]
+        let sh = gi[fe - 1]
+        if (sl < s_min)
+          s_min = sl
+        if (sh > s_max)
+          s_max = sh
+      } else {
+        let uh = g_pops_u32[fo]
+        let ul = g_pops_u32[fe - 1]
+        if (uh > u_max_pop)
+          u_max_pop = uh
+        if (ul < u_min_pop)
+          u_min_pop = ul
+      }
+      run_count++
+    } else if (!preserve_capitals && has_c) {
+      let split = fo
+      for (; split < fe && is_cap[gi[split]] === 1;)
+        split++
+      if (split > fo) {
+        cull_run_pos[run_count] = fo
+        cull_run_end[run_count] = split
+        cull_run_cls[run_count] = ccls
+        cull_run_w[run_count] = cw
+        let uh = g_pops_u32[fo]
+        let ul = g_pops_u32[split - 1]
+        if (uh > u_max_pop)
+          u_max_pop = uh
+        if (ul < u_min_pop)
+          u_min_pop = ul
+        run_count++
+      }
+      if (split < fe) {
+        cull_run_pos[run_count] = split
+        cull_run_end[run_count] = fe
+        cull_run_cls[run_count] = ccls
+        cull_run_w[run_count] = cw
+        let uh = g_pops_u32[split]
+        let ul = g_pops_u32[fe - 1]
+        if (uh > u_max_pop)
+          u_max_pop = uh
+        if (ul < u_min_pop)
+          u_min_pop = ul
+        run_count++
+      }
+    } else {
+      cull_run_pos[run_count] = fo
+      cull_run_end[run_count] = fe
+      cull_run_cls[run_count] = ccls
+      cull_run_w[run_count] = cw
+      if (use_sidx_key) {
+        let sl = gi[fo]
+        let sh = gi[fe - 1]
+        if (sl < s_min)
+          s_min = sl
+        if (sh > s_max)
+          s_max = sh
+      } else {
+        let uh = g_pops_u32[fo]
+        let ul = g_pops_u32[fe - 1]
+        if (uh > u_max_pop)
+          u_max_pop = uh
+        if (ul < u_min_pop)
+          u_min_pop = ul
+      }
+      run_count++
+    }
+  }
+
+  if (run_count === 0) {
+    let cap_desc = new Uint32Array(cull_cap_buf.subarray(0, cap_len))
+    return {
+      cap_run_end: cap_len,
+      is_two_desc_runs: true,
+      on_screen_count: cap_on_screen,
+      selected_caps: cap_desc,
+      selected_idxs: cap_desc,
+    }
+  }
+
+  //FAST CANONICAL PATH (is_non_cap_desc && preserve_capitals):
+  //Every non-capital run is strictly ascending by s_idx (== exact descending pop)!
+  //ZERO g_pops_u32 reads, ZERO key arrays, 1-pass 2.4KB L1 bucket sort, O(caps log K) merge!
+  if (use_sidx_key) {
+    let target_w_256 = Math.round(rem_on*1.12)*256
+    let s_lo = s_min
+    let s_hi = s_max
+    for (let step = 0; step < 12 && s_lo < s_hi; step++) {
+      let s_mid = (s_lo + s_hi) >>> 1
+      let est_w256 = 0
+      for (let r = 0; r < run_count; r++) {
+        let w = cull_run_w[r]
+        if (w === 0)
+          continue
+        let p0 = cull_run_pos[r]
+        let p1 = cull_run_end[r]
+        if (gi[p0] > s_mid)
+          continue
+        let cut = gi[p1 - 1] <= s_mid ? p1 : upperBoundSidxAsc(gi, p0, p1, s_mid)
+        est_w256 += (cut - p0)*w
+      }
+      if (est_w256 >= target_w_256)
+        s_hi = s_mid
+      else
+        s_lo = s_mid + 1
+    }
+
+    let on_len = 0
+    let bleed_len = 0
+    let s_thresh = s_hi
+    let b_wrap = st.b_wrap
+    let be = st.be
+    let bn = st.bn
+    let bs = st.bs
+    let bw = st.bw
+    let e_wrap = st.e_wrap
+    let ee = st.ee
+    let en = st.en
+    let es = st.es
+    let ew = st.ew
+    let is_flat_merc = st.is_flat_merc
+    let is_globe_mat = Boolean(st.is_globe && st.has_globe_mat)
+    let is_cartesian = st.is_cartesian
+
+    for (let pass = 0; pass < 4; pass++) {
+      let ob = cull_on_buf
+      let bb = cull_bleed_buf
+      for (let r = 0; r < run_count; r++) {
+        let p0 = cull_run_pos[r]
+        let p1 = cull_run_end[r]
+        if (p0 >= p1 || gi[p0] > s_thresh)
+          continue
+        let cut = gi[p1 - 1] <= s_thresh ? p1 : upperBoundSidxAsc(gi, p0, p1, s_thresh)
+        let cnt = cut - p0
+        if (cnt <= 0)
+          continue
+        if (cull_run_cls[r] === 2) {
+          if (on_len + cnt > ob.length)
+            ob = ensureOnBuf(on_len + cnt)
+          if (cnt > 48) {
+            ob.set(gi.subarray(p0, cut), on_len)
+            on_len += cnt
+          } else {
+            for (let k = p0; k < cut; k++)
+              ob[on_len++] = gi[k]
+          }
+        } else if (is_flat_merc) {
+          if (on_len + cnt > ob.length)
+            ob = ensureOnBuf(on_len + cnt)
+          if (bleed_len + cnt > bb.length)
+            bb = ensureBleedBuf(bleed_len + cnt)
+          for (let k = p0; k < cut; k++) {
+            let clat = g_coords[k*2]
+            let clon = g_coords[k*2 + 1]
+            if (clat < bs || clat > bn)
+              continue
+            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+              continue
+            if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee)))
+              ob[on_len++] = gi[k]
+            else
+              bb[bleed_len++] = gi[k]
+          }
+        } else if (is_globe_mat) {
+          if (on_len + cnt > ob.length)
+            ob = ensureOnBuf(on_len + cnt)
+          if (bleed_len + cnt > bb.length)
+            bb = ensureBleedBuf(bleed_len + cnt)
+          let g_arr = st.render_cache.globe_xyz
+          let skip_bb = st.skip_globe_bbox_precheck
+          let cam_len = st.cam_len
+          let cam_nx = st.cam_nx
+          let cam_ny = st.cam_ny
+          let cam_nz = st.cam_nz
+          let h_dot = st.horizon_dot
+          let gp0 = st.g_p0
+          let gp1 = st.g_p1
+          let gp3 = st.g_p3
+          let gp4 = st.g_p4
+          let gp5 = st.g_p5
+          let gp7 = st.g_p7
+          let gp8 = st.g_p8
+          let gp9 = st.g_p9
+          let gp11 = st.g_p11
+          let gp12 = st.g_p12
+          let gp13 = st.g_p13
+          let gp15 = st.g_p15
+          let win_w = st.window_w
+          let win_h = st.window_h
+          let bpx = st.bleed_px_x
+          let bpy = st.bleed_px_y
+          for (let k = p0; k < cut; k++) {
+            if (!skip_bb) {
+              let clat = g_coords[k*2]
+              if (clat < bs || clat > bn)
+                continue
+              let clon = g_coords[k*2 + 1]
+              if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+                continue
+            }
+            let s_idx = gi[k]
+            let o3 = s_idx*3
+            let ux: number
+            let uy: number
+            let uz: number
+            if (g_arr && g_arr[o3] === g_arr[o3]) {
+              ux = g_arr[o3]
+              uy = g_arr[o3 + 1]
+              uz = g_arr[o3 + 2]
+            } else {
+              g_arr = ensureCachedGlobeXYZ(st.render_cache, coords, s_idx)
+              ux = g_arr[o3]
+              uy = g_arr[o3 + 1]
+              uz = g_arr[o3 + 2]
+            }
+            let vdot = cam_len > 0.001 ? (ux*cam_nx + uy*cam_ny + uz*cam_nz - h_dot) : 1.0
+            if (vdot < -0.03)
+              continue
+            let w_clip = gp3*ux + gp7*uy + gp11*uz + gp15
+            if (w_clip === 0)
+              continue
+            let inv_w = 1/w_clip
+            let sx = (gp0*ux + gp4*uy + gp8*uz + gp12)*inv_w
+            let sy = (gp1*ux + gp5*uy + gp9*uz + gp13)*inv_w
+            if (sx !== sx || sy !== sy || sx < -bpx || sx > win_w + bpx || sy < -bpy || sy > win_h + bpy)
+              continue
+            if (vdot >= -0.005 && sx >= 0 && sx <= win_w && sy >= 0 && sy <= win_h)
+              ob[on_len++] = s_idx
+            else
+              bb[bleed_len++] = s_idx
+          }
+        } else if (is_cartesian) {
+          if (on_len + cnt > ob.length)
+            ob = ensureOnBuf(on_len + cnt)
+          if (bleed_len + cnt > bb.length)
+            bb = ensureBleedBuf(bleed_len + cnt)
+          let is_ee = st.is_equal_earth
+          let ee_arr = is_ee ? st.render_cache.ee_xy : null
+          let hw = st.half_w
+          let hh = st.half_h
+          let tx = st.target_x
+          let ty = st.target_y
+          let sc = st.scale
+          let win_w = st.window_w
+          let win_h = st.window_h
+          let bpx = st.bleed_px_x
+          let bpy = st.bleed_px_y
+          for (let k = p0; k < cut; k++) {
+            let clat = g_coords[k*2]
+            let clon = g_coords[k*2 + 1]
+            if (clat < bs || clat > bn)
+              continue
+            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+              continue
+            let s_idx = gi[k]
+            let px = clon
+            let py = clat
+            if (is_ee) {
+              let o2 = s_idx*2
+              if (ee_arr && ee_arr[o2] === ee_arr[o2]) {
+                px = ee_arr[o2]
+                py = ee_arr[o2 + 1]
+              } else {
+                ee_arr = ensureCachedEqualEarthXY(st.render_cache, coords, s_idx)
+                px = ee_arr[o2]
+                py = ee_arr[o2 + 1]
+              }
+            }
+            let sx = hw + (px - tx)*sc
+            let sy = hh - (py - ty)*sc
+            if (sx < -bpx || sx > win_w + bpx || sy < -bpy || sy > win_h + bpy)
+              continue
+            if (sx >= 0 && sx <= win_w && sy >= 0 && sy <= win_h)
+              ob[on_len++] = s_idx
+            else
+              bb[bleed_len++] = s_idx
+          }
+        } else {
+          if (on_len + cnt > ob.length)
+            ob = ensureOnBuf(on_len + cnt)
+          if (bleed_len + cnt > bb.length)
+            bb = ensureBleedBuf(bleed_len + cnt)
+          for (let k = p0; k < cut; k++) {
+            let s_idx = gi[k]
+            let cls = classifyPointInCull(st, s_idx, g_coords[k*2], g_coords[k*2 + 1])
+            if (cls === 2)
+              ob[on_len++] = s_idx
+            else if (cls === 1)
+              bb[bleed_len++] = s_idx
+          }
+        }
+        cull_run_pos[r] = cut
+      }
+
+      if (on_len >= rem_on || s_thresh >= s_max)
+        break
+
+      let need = rem_on - on_len
+      let bnd_shift = pass === 0 ? 4 : 6
+      let rem_total_all = 0
+      for (let r = 0; r < run_count; r++)
+        rem_total_all += Math.max(0, cull_run_end[r] - cull_run_pos[r])
+      if (pass === 2 || rem_total_all <= need*4) {
+        s_thresh = s_max
+      } else {
+        let a_lo = s_thresh + 1
+        let a_hi = s_max
+        for (let step = 0; step < 10 && a_lo < a_hi; step++) {
+          let a_mid = (a_lo + a_hi) >>> 1
+          let ic = 0
+          let bc = 0
+          for (let r = 0; r < run_count; r++) {
+            let p0 = cull_run_pos[r]
+            let p1 = cull_run_end[r]
+            if (p0 >= p1 || gi[p0] > a_mid)
+              continue
+            let cut = gi[p1 - 1] <= a_mid ? p1 : upperBoundSidxAsc(gi, p0, p1, a_mid)
+            if (cull_run_cls[r] === 2)
+              ic += (cut - p0)
+            else
+              bc += (cut - p0)
+          }
+          if ((ic + (bc >>> bnd_shift)) >= need)
+            a_hi = a_mid
+          else
+            a_lo = a_mid + 1
+        }
+        s_thresh = a_hi
+      }
+    }
+
+    let sorted_non_cap = sortNonCapTopKBySidxDesc(cull_on_buf, on_len, rem_on, cull_bleed_buf, bleed_len, rem_bleed, slice.count)
+    let cap_desc: Uint32Array | undefined = undefined
+    let final_asc = sorted_non_cap.sorted_desc
+    if (cap_len > 0) {
+      cap_desc = new Uint32Array(cull_cap_buf.subarray(0, cap_len))
+      let cap_asc = new Uint32Array(cap_len)
+      for (let i = 0; i < cap_len; i++)
+        cap_asc[i] = cap_desc[cap_len - 1 - i]
+      final_asc = mergeSmallAscIntoLargeAsc(final_asc, cap_asc, pops)
+    }
+
+    return {
+      is_pop_asc: true,
+      on_screen_count: cap_on_screen + sorted_non_cap.on_kept,
+      selected_caps: cap_desc,
+      selected_idxs: final_asc,
+    }
+  }
+
+  //3. 12-step IEEE-754 integer binary search using exact area-weighted boundary overlap!
+  let target_w_256 = Math.round(rem_on*1.06)*256
+  let u_lo = u_min_pop
+  let u_hi = u_max_pop
+  for (let step = 0; step < 12 && u_lo < u_hi; step++) {
+    let u_mid = ((u_lo + u_hi) >>> 1) + ((u_lo + u_hi) & 1)
+    let est_w256 = 0
+    for (let r = 0; r < run_count; r++) {
+      let w = cull_run_w[r]
+      if (w === 0)
+        continue
+      let p0 = cull_run_pos[r]
+      let p1 = cull_run_end[r]
+      if (g_pops_u32[p0] < u_mid)
+        continue
+      let cut = g_pops_u32[p1 - 1] >= u_mid ? p1 : upperBoundPopU32Desc(g_pops_u32, p0, p1, u_mid)
+      est_w256 += (cut - p0)*w
+    }
+    if (est_w256 >= target_w_256)
+      u_lo = u_mid
+    else
+      u_hi = u_mid - 1
+  }
+
+  //4. Collect all on-screen & bleed items >= u_thresh alongside L1-sequential u32 keys (zero random pops reads!)
+  let on_len = 0
+  let bleed_len = 0
+  let u_thresh = u_lo
+  let b_wrap = st.b_wrap
+  let be = st.be
+  let bn = st.bn
+  let bs = st.bs
+  let bw = st.bw
+  let e_wrap = st.e_wrap
+  let ee = st.ee
+  let en = st.en
+  let es = st.es
+  let ew = st.ew
+  let is_flat_merc = st.is_flat_merc
+  let is_globe_mat = Boolean(st.is_globe && st.has_globe_mat)
+  let is_cartesian = st.is_cartesian
+
+  for (let pass = 0; pass < 4; pass++) {
+    let ob = cull_on_buf
+    let ok = cull_on_key
+    let bb = cull_bleed_buf
+    let bk = cull_bleed_key
+    for (let r = 0; r < run_count; r++) {
+      let p0 = cull_run_pos[r]
+      let p1 = cull_run_end[r]
+      if (p0 >= p1 || g_pops_u32[p0] < u_thresh)
+        continue
+      let cut = g_pops_u32[p1 - 1] >= u_thresh ? p1 : upperBoundPopU32Desc(g_pops_u32, p0, p1, u_thresh)
+      let cnt = cut - p0
+      if (cnt <= 0)
+        continue
+      if (cull_run_cls[r] === 2) {
+        if (on_len + cnt > ob.length) {
+          ob = ensureOnBuf(on_len + cnt)
+          ok = cull_on_key
+        }
+        ob.set(gi.subarray(p0, cut), on_len)
+        ok.set(g_pops_u32.subarray(p0, cut), on_len)
+        on_len += cnt
+      } else if (is_flat_merc) {
+        if (on_len + cnt > ob.length) {
+          ob = ensureOnBuf(on_len + cnt)
+          ok = cull_on_key
+        }
+        if (bleed_len + cnt > bb.length) {
+          bb = ensureBleedBuf(bleed_len + cnt)
+          bk = cull_bleed_key
+        }
+        for (let k = p0; k < cut; k++) {
+          let clat = g_coords[k*2]
+          let clon = g_coords[k*2 + 1]
+          if (clat < bs || clat > bn)
+            continue
+          if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+            continue
+          if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee))) {
+            ob[on_len] = gi[k]
+            ok[on_len++] = g_pops_u32[k]
+          } else {
+            bb[bleed_len] = gi[k]
+            bk[bleed_len++] = g_pops_u32[k]
+          }
+        }
+      } else if (is_globe_mat) {
+        if (on_len + cnt > ob.length) {
+          ob = ensureOnBuf(on_len + cnt)
+          ok = cull_on_key
+        }
+        if (bleed_len + cnt > bb.length) {
+          bb = ensureBleedBuf(bleed_len + cnt)
+          bk = cull_bleed_key
+        }
+        let g_arr = st.render_cache.globe_xyz
+        let skip_bb = st.skip_globe_bbox_precheck
+        let cam_len = st.cam_len
+        let cam_nx = st.cam_nx
+        let cam_ny = st.cam_ny
+        let cam_nz = st.cam_nz
+        let h_dot = st.horizon_dot
+        let gp0 = st.g_p0
+        let gp1 = st.g_p1
+        let gp3 = st.g_p3
+        let gp4 = st.g_p4
+        let gp5 = st.g_p5
+        let gp7 = st.g_p7
+        let gp8 = st.g_p8
+        let gp9 = st.g_p9
+        let gp11 = st.g_p11
+        let gp12 = st.g_p12
+        let gp13 = st.g_p13
+        let gp15 = st.g_p15
+        let win_w = st.window_w
+        let win_h = st.window_h
+        let bpx = st.bleed_px_x
+        let bpy = st.bleed_px_y
+        for (let k = p0; k < cut; k++) {
+          if (!skip_bb) {
+            let clat = g_coords[k*2]
+            if (clat < bs || clat > bn)
+              continue
+            let clon = g_coords[k*2 + 1]
+            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+              continue
+          }
+          let s_idx = gi[k]
+          let o3 = s_idx*3
+          let ux: number
+          let uy: number
+          let uz: number
+          if (g_arr && g_arr[o3] === g_arr[o3]) {
+            ux = g_arr[o3]
+            uy = g_arr[o3 + 1]
+            uz = g_arr[o3 + 2]
+          } else {
+            g_arr = ensureCachedGlobeXYZ(st.render_cache, coords, s_idx)
+            ux = g_arr[o3]
+            uy = g_arr[o3 + 1]
+            uz = g_arr[o3 + 2]
+          }
+          let vdot = cam_len > 0.001 ? (ux*cam_nx + uy*cam_ny + uz*cam_nz - h_dot) : 1.0
+          if (vdot < -0.03)
+            continue
+          let w_clip = gp3*ux + gp7*uy + gp11*uz + gp15
+          if (w_clip === 0)
+            continue
+          let inv_w = 1/w_clip
+          let sx = (gp0*ux + gp4*uy + gp8*uz + gp12)*inv_w
+          let sy = (gp1*ux + gp5*uy + gp9*uz + gp13)*inv_w
+          if (sx !== sx || sy !== sy || sx < -bpx || sx > win_w + bpx || sy < -bpy || sy > win_h + bpy)
+            continue
+          if (vdot >= -0.005 && sx >= 0 && sx <= win_w && sy >= 0 && sy <= win_h) {
+            ob[on_len] = s_idx
+            ok[on_len++] = g_pops_u32[k]
+          } else {
+            bb[bleed_len] = s_idx
+            bk[bleed_len++] = g_pops_u32[k]
+          }
+        }
+      } else if (is_cartesian) {
+        if (on_len + cnt > ob.length) {
+          ob = ensureOnBuf(on_len + cnt)
+          ok = cull_on_key
+        }
+        if (bleed_len + cnt > bb.length) {
+          bb = ensureBleedBuf(bleed_len + cnt)
+          bk = cull_bleed_key
+        }
+        let is_ee = st.is_equal_earth
+        let ee_arr = is_ee ? st.render_cache.ee_xy : null
+        let hw = st.half_w
+        let hh = st.half_h
+        let tx = st.target_x
+        let ty = st.target_y
+        let sc = st.scale
+        let win_w = st.window_w
+        let win_h = st.window_h
+        let bpx = st.bleed_px_x
+        let bpy = st.bleed_px_y
+        for (let k = p0; k < cut; k++) {
+          let clat = g_coords[k*2]
+          let clon = g_coords[k*2 + 1]
+          if (clat < bs || clat > bn)
+            continue
+          if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+            continue
+          let s_idx = gi[k]
+          let px = clon
+          let py = clat
+          if (is_ee) {
+            let o2 = s_idx*2
+            if (ee_arr && ee_arr[o2] === ee_arr[o2]) {
+              px = ee_arr[o2]
+              py = ee_arr[o2 + 1]
+            } else {
+              ee_arr = ensureCachedEqualEarthXY(st.render_cache, coords, s_idx)
+              px = ee_arr[o2]
+              py = ee_arr[o2 + 1]
+            }
+          }
+          let sx = hw + (px - tx)*sc
+          let sy = hh - (py - ty)*sc
+          if (sx < -bpx || sx > win_w + bpx || sy < -bpy || sy > win_h + bpy)
+            continue
+          if (sx >= 0 && sx <= win_w && sy >= 0 && sy <= win_h) {
+            ob[on_len] = s_idx
+            ok[on_len++] = g_pops_u32[k]
+          } else {
+            bb[bleed_len] = s_idx
+            bk[bleed_len++] = g_pops_u32[k]
+          }
+        }
+      } else {
+        if (on_len + cnt > ob.length) {
+          ob = ensureOnBuf(on_len + cnt)
+          ok = cull_on_key
+        }
+        if (bleed_len + cnt > bb.length) {
+          bb = ensureBleedBuf(bleed_len + cnt)
+          bk = cull_bleed_key
+        }
+        for (let k = p0; k < cut; k++) {
+          let s_idx = gi[k]
+          let cls = classifyPointInCull(st, s_idx, g_coords[k*2], g_coords[k*2 + 1])
+          if (cls === 2) {
+            ob[on_len] = s_idx
+            ok[on_len++] = g_pops_u32[k]
+          } else if (cls === 1) {
+            bb[bleed_len] = s_idx
+            bk[bleed_len++] = g_pops_u32[k]
+          }
+        }
+      }
+      cull_run_pos[r] = cut
+    }
+
+    if (on_len >= rem_on || u_thresh <= u_min_pop)
+      break
+
+    //Ocean-heavy boundary undershoot: narrow threshold cleanly without dumping entire viewport
+    let need = rem_on - on_len
+    let bnd_shift = pass === 0 ? 4 : 6
+    let s_lo = u_min_pop
+    let s_hi = u_thresh - 1
+    let rem_total_all = 0
+    for (let r = 0; r < run_count; r++)
+      rem_total_all += Math.max(0, cull_run_end[r] - cull_run_pos[r])
+    if (pass === 2 || rem_total_all <= need*4) {
+      u_thresh = u_min_pop
+    } else {
+      for (let step = 0; step < 10 && s_lo < s_hi; step++) {
+        let s_mid = ((s_lo + s_hi) >>> 1) + ((s_lo + s_hi) & 1)
+        let ic = 0
+        let bc = 0
+        for (let r = 0; r < run_count; r++) {
+          let p0 = cull_run_pos[r]
+          let p1 = cull_run_end[r]
+          if (p0 >= p1 || g_pops_u32[p0] < s_mid)
+            continue
+          let cut = g_pops_u32[p1 - 1] >= s_mid ? p1 : upperBoundPopU32Desc(g_pops_u32, p0, p1, s_mid)
+          if (cull_run_cls[r] === 2)
+            ic += (cut - p0)
+          else
+            bc += (cut - p0)
+        }
+        if ((ic + (bc >>> bnd_shift)) >= need)
+          s_lo = s_mid
+        else
+          s_hi = s_mid - 1
+      }
+      u_thresh = s_lo
+    }
+  }
+
+  //5. Single-pass MSB bucket top-K sort on pre-collected u32 keys (zero random pops reads!)
+  let top_on = sortIndicesByU32KeyAsc(cull_on_buf, cull_on_key, on_len, rem_on)
+  let cutoff_u32 = 0
+  if (on_len >= rem_on && top_on.length > 0) {
+    tmp_f32_1[0] = pops[top_on[0]]
+    cutoff_u32 = (tmp_u32_1[0] & 0x80000000) !== 0 ? 0 : tmp_u32_1[0]
+  }
+
+  let filtered_bleed_len = 0
+  if (rem_bleed > 0 && bleed_len > 0) {
+    let bb = cull_bleed_buf
+    let bk = cull_bleed_key
+    for (let i = 0; i < bleed_len; i++) {
+      let kv = bk[i]
+      if (kv >= cutoff_u32) {
+        bb[filtered_bleed_len] = bb[i]
+        bk[filtered_bleed_len++] = kv
+      }
+    }
+  }
+  let top_bleed: Uint32Array
+  if (filtered_bleed_len === 0) {
+    top_bleed = new Uint32Array(0)
+  } else if (filtered_bleed_len > 1) {
+    top_bleed = sortIndicesByU32KeyAsc(cull_bleed_buf, cull_bleed_key, filtered_bleed_len, rem_bleed)
+  } else {
+    top_bleed = new Uint32Array(cull_bleed_buf.subarray(0, 1))
+  }
+
+  let cap_desc: Uint32Array | undefined = undefined
+  let extra_asc = top_bleed
+  if (cap_len > 0) {
+    cap_desc = new Uint32Array(cull_cap_buf.subarray(0, cap_len))
+    let cap_asc = new Uint32Array(cap_len)
+    for (let i = 0; i < cap_len; i++)
+      cap_asc[i] = cap_desc[cap_len - 1 - i]
+    extra_asc = top_bleed.length > 0 ? mergeTwoAscPopArrays(cap_asc, top_bleed, pops) : cap_asc
+  }
+  let final_asc = extra_asc.length > 0 ? mergeTwoAscPopArrays(top_on, extra_asc, pops) : new Uint32Array(top_on)
+
+  return {
+    is_pop_asc: true,
+    on_screen_count: cap_on_screen + top_on.length,
+    selected_caps: cap_desc,
+    selected_idxs: final_asc,
+  }
 }
 
 
 /**
  * Selects visible screenspace indices directly from a `StadesterColumnarSlice` without creating JS objects
- * or nested closure contexts. Uses zero-trig cached fine-cell box classification, conservative interior bulk copy,
- * L1-cache sequential scan for wide/regional zooms, and a root-batched k-way fine-cell heap for deep zooms.
+ * or nested closure contexts.
  *
  * @param {StadesterColumnarSlice} arg0_slice
  * @param {Uint8Array} arg1_is_cap
@@ -557,7 +1182,6 @@ export function selectColumnarScreenspaceIndices (
 
   //Declare local instance variables
   let coords = slice.coords
-  let globe_viewport = req.globeViewport
   let grid = arg3_grid ?? getRegisteredSliceSpatialGrid(slice, is_cap)
   let max_cities = req.maxCities
   let n = slice.count
@@ -574,8 +1198,6 @@ export function selectColumnarScreenspaceIndices (
 
   //Function body
   let exact_bbox = computeViewportBoundingBox(view_state, projection, window_w, window_h, 1.0)
-  let is_cartesian = projection === 'EqualEarth' || projection === 'Equirectangular'
-  let is_equal_earth = projection === 'EqualEarth'
   let is_globe = projection === 'Globe'
   let is_zoomed = Boolean(view_state && (getBBoxLonSpan(exact_bbox[0], exact_bbox[2]) < 300 || (exact_bbox[3] - exact_bbox[1]) < 130))
   let use_filter = Boolean(view_state && (is_zoomed || is_globe))
@@ -646,148 +1268,28 @@ export function selectColumnarScreenspaceIndices (
   }
 
   let bleed_scale = (req.bleedScale && req.bleedScale > 1.0) ? req.bleedScale : 1.08
-  let bleed_bbox = computeViewportBoundingBox(view_state, projection, window_w, window_h, bleed_scale)
-  let bleed_px_x = window_w*Math.max(0.08, (bleed_scale - 1.0)*0.5)
-  let bleed_px_y = window_h*Math.max(0.08, (bleed_scale - 1.0)*0.5)
-  let bw = bleed_bbox[0]
-  let bs = bleed_bbox[1]
-  let be = bleed_bbox[2]
-  let bn = bleed_bbox[3]
-  let b_wrap = bw > be
-  let ew = exact_bbox[0]
-  let es = exact_bbox[1]
-  let ee = exact_bbox[2]
-  let en = exact_bbox[3]
-  let e_wrap = ew > ee
-
-  let cam_len = 0
-  let cam_nx = 0
-  let cam_ny = 0
-  let cam_nz = 0
-  let horizon_dot = 0
   let max_bleed = max_cities > 0 ? Math.max(80, Math.round(max_cities*0.25)) : 0
-  let mercator_needs_project = Boolean(!is_cartesian && !is_globe && ((view_state.pitch ?? 0) > 0.5 || Math.abs(view_state.bearing ?? 0) > 0.5))
-  let is_flat_merc = !is_cartesian && !is_globe && !mercator_needs_project
-  let scale = Math.pow(2, view_state.zoom ?? 2.8)
-  let ee_margin = Math.max(4, scale*0.025)
-  let skip_globe_bbox_precheck = Boolean(is_globe && (view_state.pitch ?? 0) > 15)
-  let target = view_state.target || [0, 0, 0]
-  let target_x = target[0]
-  let target_y = target[1]
-  let half_w = window_w*0.5
-  let half_h = window_h*0.5
-  let render_cache = getSliceRenderCache(slice)
-
-  let has_globe_mat = false
-  let g_p0 = 0
-  let g_p4 = 0
-  let g_p8 = 0
-  let g_p12 = 0
-  let g_p1 = 0
-  let g_p5 = 0
-  let g_p9 = 0
-  let g_p13 = 0
-  let g_p3 = 0
-  let g_p7 = 0
-  let g_p11 = 0
-  let g_p15 = 1
-  if (is_globe && globe_viewport) {
-    let cam_pos = globe_viewport.cameraPosition
-    cam_len = Math.hypot(cam_pos[0], cam_pos[1], cam_pos[2])
-    if (cam_len > 0.001) {
-      cam_nx = cam_pos[0]/cam_len
-      cam_ny = cam_pos[1]/cam_len
-      cam_nz = cam_pos[2]/cam_len
-      horizon_dot = 256/cam_len
-    }
-    let m = globe_viewport.pixelProjectionMatrix
-    if (m && m.length >= 16) {
-      has_globe_mat = true
-      g_p0 = m[0]*256
-      g_p4 = m[4]*256
-      g_p8 = m[8]*256
-      g_p12 = m[12]
-      g_p1 = m[1]*256
-      g_p5 = m[5]*256
-      g_p9 = m[9]*256
-      g_p13 = m[13]
-      g_p3 = m[3]*256
-      g_p7 = m[7]*256
-      g_p11 = m[11]*256
-      g_p15 = m[15]
-    }
-  }
-
-  let m_world_size = 0
-  let m_ws_over_360 = 0
-  let m_c_lng = 0
-  let m_c_merc_y = 0
-  let m_cos_b = 1
-  let m_sin_b = 0
-  let m_cos_p = 1
-  let m_sin_p = 0
-  let m_d = 1.5*window_h
-  if (mercator_needs_project) {
-    let bearing_rad = ((view_state.bearing ?? 0)*Math.PI)/180
-    let pitch_clamped = Math.max(0, Math.min(85, view_state.pitch ?? 0))
-    let pitch_rad = (pitch_clamped*Math.PI)/180
-    let c_lat_c = Math.max(-85.051129, Math.min(85.051129, view_state.latitude ?? 20))
-    m_world_size = 512*Math.pow(2, view_state.zoom ?? 1.2)
-    m_ws_over_360 = m_world_size/360
-    m_c_lng = view_state.longitude ?? 0
-    m_c_merc_y = (1 - Math.log(Math.tan(Math.PI*0.25 + (c_lat_c*CULL_DEG_TO_RAD)*0.5))/Math.PI)*0.5
-    m_cos_b = Math.cos(bearing_rad)
-    m_sin_b = Math.sin(bearing_rad)
-    m_cos_p = Math.cos(pitch_rad)
-    m_sin_p = Math.sin(pitch_rad)
-  }
-
-  let st: CullState = {
-    b_wrap, be, bleed_px_x, bleed_px_y, bn, bs, bw,
-    cam_len, cam_nx, cam_ny, cam_nz, coords,
-    e_wrap, ee, ee_margin, en, es, ew,
-    fine_max_lat: grid ? grid.fine_max_lat : null,
-    fine_max_lon: grid ? grid.fine_max_lon : null,
-    fine_min_lat: grid ? grid.fine_min_lat : null,
-    fine_min_lon: grid ? grid.fine_min_lon : null,
-    g_p0, g_p1, g_p11, g_p12, g_p13, g_p15, g_p3, g_p4, g_p5, g_p7, g_p8, g_p9,
-    globe_viewport, grid, half_h, half_w, has_globe_mat, horizon_dot,
-    is_cartesian, is_equal_earth, is_flat_merc, is_globe,
-    m_c_lng, m_c_merc_y, m_cos_b, m_cos_p, m_d, m_sin_b, m_sin_p, m_world_size, m_ws_over_360,
-    mercator_needs_project, render_cache, scale, skip_globe_bbox_precheck,
-    target_x, target_y, window_h, window_w,
-  }
+  let st = buildCullState(slice, grid, projection, view_state, window_w, window_h, req.globeViewport, exact_bbox, bleed_scale)
 
   //Spatial-grid accelerated screenspace selection
   if (grid && grid.grid_indices.length > 0 && n > 512) {
-    let gi = grid.grid_indices
-    let g_coords = grid.grid_coords
-    let g_pops = grid.grid_pops
-    let fine_offs = grid.fine_offs
-    let fine_lens = grid.fine_lens
-    let fine_has_cap = grid.fine_has_cap
-    let macro_counts = grid.macro_counts
-    let globe_centres = (is_globe && cam_len > 0.001) ? getGlobeGridCellCentres() : null
-    let m_xyz = globe_centres ? globe_centres.macro_xyz : null
-    let f_xyz = globe_centres ? globe_centres.fine_xyz : null
-
     let min_cy: number
     let max_cy: number
     let lon_r0_min: number
     let lon_r0_max: number
     let lon_r1_min = 1
     let lon_r1_max = 0
-    if (is_globe && skip_globe_bbox_precheck) {
+    if (st.is_globe && st.skip_globe_bbox_precheck) {
       min_cy = 0
       max_cy = CULL_FINE_ROWS - 1
       lon_r0_min = 0
       lon_r0_max = CULL_FINE_COLS - 1
     } else {
-      min_cy = Math.max(0, Math.min(CULL_FINE_ROWS - 1, Math.floor((bs + 90)*0.5)))
-      max_cy = Math.max(0, Math.min(CULL_FINE_ROWS - 1, Math.floor((bn + 90)*0.5)))
-      let raw_cx0 = Math.max(0, Math.min(CULL_FINE_COLS - 1, Math.floor((bw + 180)*0.5)))
-      let raw_cx1 = Math.max(0, Math.min(CULL_FINE_COLS - 1, Math.floor((be + 180)*0.5)))
-      if (!b_wrap) {
+      min_cy = Math.max(0, Math.min(CULL_FINE_ROWS - 1, Math.floor((st.bs + 90)*0.5)))
+      max_cy = Math.max(0, Math.min(CULL_FINE_ROWS - 1, Math.floor((st.bn + 90)*0.5)))
+      let raw_cx0 = Math.max(0, Math.min(CULL_FINE_COLS - 1, Math.floor((st.bw + 180)*0.5)))
+      let raw_cx1 = Math.max(0, Math.min(CULL_FINE_COLS - 1, Math.floor((st.be + 180)*0.5)))
+      if (!st.b_wrap) {
         lon_r0_min = raw_cx0
         lon_r0_max = raw_cx1
       } else {
@@ -798,442 +1300,51 @@ export function selectColumnarScreenspaceIndices (
       }
     }
 
-    let min_my = (min_cy*0.2) | 0
-    let max_my = (max_cy*0.2) | 0
-    let range_count = lon_r1_min <= lon_r1_max ? 2 : 1
-
-    //Fast macro-cell density pre-check ONLY for wide/continental viewports (>= 450 sq deg) where
-    //10x10 macro cells approximate viewport area accurately: avoids classifying 500-2000 fine cells!
-    let vp_area_deg = (is_globe && skip_globe_bbox_precheck) ? 64800 : (Math.max(0, bn - bs)*getBBoxLonSpan(bw, be))
-    let seq_frac = (is_flat_merc || (is_cartesian && !is_equal_earth)) ? 0.12 : 0.16
-    let macro_cand_pts = 0
-    if (max_cities > 0 && preserve_capitals && grid.is_non_cap_desc && vp_area_deg >= 450) {
+    //Macro 10°x10° tier (~10-30 runs instead of 150-800 fine cells!) for regional/continental views
+    let fine_lon_cols = (lon_r0_max - lon_r0_min + 1) + (lon_r1_min <= lon_r1_max ? (lon_r1_max - lon_r1_min + 1) : 0)
+    let fine_bbox_cells = (max_cy - min_cy + 1)*fine_lon_cols
+    if (n >= 20000 && max_cities > 0 && fine_bbox_cells >= 85) {
+      let min_my = (min_cy*0.2) | 0
+      let max_my = (max_cy*0.2) | 0
+      let mx0_min = (lon_r0_min*0.2) | 0
+      let mx0_max = (lon_r0_max*0.2) | 0
+      let mx1_min = lon_r1_min <= lon_r1_max ? ((lon_r1_min*0.2) | 0) : 1
+      let mx1_max = lon_r1_min <= lon_r1_max ? ((lon_r1_max*0.2) | 0) : 0
+      let macro_cand = 0
+      let rc = mx1_min <= mx1_max ? 2 : 1
+      let mc = grid.macro_counts
       for (let my = min_my; my <= max_my; my++) {
-        for (let r = 0; r < range_count; r++) {
-          let min_mx = ((r === 0 ? lon_r0_min : lon_r1_min)*0.2) | 0
-          let max_mx = ((r === 0 ? lon_r0_max : lon_r1_max)*0.2) | 0
-          for (let mx = min_mx; mx <= max_mx; mx++) {
-            let mid = my*CULL_MACRO_COLS + mx
-            let mc = macro_counts[mid]
-            if (mc === 0)
-              continue
-            if (m_xyz) {
-              let mo = mid*3
-              if ((m_xyz[mo]*cam_nx + m_xyz[mo + 1]*cam_ny + m_xyz[mo + 2]*cam_nz - horizon_dot) < -0.17)
-                continue
-            }
-            macro_cand_pts += mc
-          }
+        let mo = my*CULL_MACRO_COLS
+        for (let r = 0; r < rc; r++) {
+          let m0 = r === 0 ? mx0_min : mx1_min
+          let m1 = r === 0 ? mx0_max : mx1_max
+          for (let mx = m0; mx <= m1; mx++)
+            macro_cand += mc[mo + mx]
+        }
+      }
+      if (macro_cand > max_cities*2) {
+        let mg = ensureSliceMacroGrid(slice, st.render_cache, grid, is_cap)
+        let m_col = collectActiveMacroCells(st, mg, cull_cell_fid, cull_cell_cls, cull_cell_w, min_my, max_my, mx0_min, mx0_max, mx1_min, mx1_max)
+        let allow_macro = Boolean(m_col.total_cand_pts > max_cities && (m_col.interior_pts > 0 || st.is_flat_merc || (st.is_cartesian && !st.is_equal_earth)))
+        if (allow_macro) {
+          return selectTopKByPopThreshold(
+            st, slice, is_cap, grid, max_cities, max_bleed, m_col.cell_count, preserve_capitals,
+            mg.macro_indices, mg.macro_coords, mg.macro_pops_u32, mg.macro_offs, mg.macro_lens, mg.macro_has_cap
+          )
         }
       }
     }
 
-    let max_total = max_cities > 0 ? (max_cities + max_bleed) : n
-    let seq_out_idxs: Uint32Array | null = null
-    let seq_out_len = 0
-    let seq_bleed_count = 0
-    let seq_cap_run_end = 0
-    let seq_scan_i = -1
-    let did_seq_scan = false
+    let collected = collectActiveFineCells(st, grid, cull_cell_fid, cull_cell_cls, cull_cell_w, min_cy, max_cy, lon_r0_min, lon_r0_max, lon_r1_min, lon_r1_max)
+    let fits_all = Boolean(max_cities <= 0 || (collected.total_cand_pts <= max_cities && (collected.total_cand_pts - collected.interior_pts) <= max_bleed))
+    if (fits_all)
+      return selectUnboundedFromCells(st, grid, n, collected.cell_count)
 
-    if (max_cities > 0 && preserve_capitals && grid.is_non_cap_desc && vp_area_deg >= 450 && macro_cand_pts > max_cities && macro_cand_pts >= n*seq_frac) {
-      did_seq_scan = true
-      seq_out_idxs = new Uint32Array(Math.min(n, max_total))
-      let caps = grid.cap_indices
-      for (let i = 0; i < caps.length && on_screen_count < max_cities; i++) {
-        let ci = caps[i]
-        let cls = classifyPointInCull(st, ci, coords[ci*2], coords[ci*2 + 1])
-        if (cls === 2) {
-          seq_out_idxs[seq_out_len++] = ci
-          on_screen_count++
-        } else if (cls === 1 && seq_bleed_count < max_bleed) {
-          seq_out_idxs[seq_out_len++] = ci
-          seq_bleed_count++
-        }
-      }
-      seq_cap_run_end = seq_out_len
-
-      let scan_limit = Math.min(n, max_cities*9)
-      if (on_screen_count < max_cities) {
-        if (is_flat_merc) {
-          for (let i = 0; i < scan_limit; i++) {
-            seq_scan_i = i
-            if (is_cap[i] === 1)
-              continue
-            let clat = coords[i*2]
-            if (!(clat >= bs && clat <= bn))
-              continue
-            let clon = coords[i*2 + 1]
-            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
-              continue
-            if (!(pops[i] >= 0.01))
-              continue
-            if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee))) {
-              seq_out_idxs[seq_out_len++] = i
-              on_screen_count++
-              if (on_screen_count >= max_cities)
-                break
-            } else if (seq_bleed_count < max_bleed) {
-              seq_out_idxs[seq_out_len++] = i
-              seq_bleed_count++
-            }
-          }
-        } else if (is_cartesian && !is_equal_earth) {
-          for (let i = 0; i < scan_limit; i++) {
-            seq_scan_i = i
-            if (is_cap[i] === 1)
-              continue
-            let clat = coords[i*2]
-            if (!(clat >= bs && clat <= bn))
-              continue
-            let clon = coords[i*2 + 1]
-            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
-              continue
-            if (!(pops[i] >= 0.01))
-              continue
-            let sx = half_w + (clon - target_x)*scale
-            let sy = half_h - (clat - target_y)*scale
-            if (sx < -bleed_px_x || sx > window_w + bleed_px_x || sy < -bleed_px_y || sy > window_h + bleed_px_y)
-              continue
-            if (sx >= 0 && sx <= window_w && sy >= 0 && sy <= window_h) {
-              seq_out_idxs[seq_out_len++] = i
-              on_screen_count++
-              if (on_screen_count >= max_cities)
-                break
-            } else if (seq_bleed_count < max_bleed) {
-              seq_out_idxs[seq_out_len++] = i
-              seq_bleed_count++
-            }
-          }
-        } else {
-          let do_bbox_pre = !(is_globe && skip_globe_bbox_precheck)
-          for (let i = 0; i < scan_limit; i++) {
-            seq_scan_i = i
-            if (is_cap[i] === 1)
-              continue
-            let clat = coords[i*2]
-            let clon = coords[i*2 + 1]
-            if (do_bbox_pre) {
-              if (!(clat >= bs && clat <= bn))
-                continue
-              if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
-                continue
-            } else if (!(clat === clat && clon === clon)) {
-              continue
-            }
-            if (!(pops[i] >= 0.01))
-              continue
-            let cls = classifyPointInCull(st, i, clat, clon)
-            if (cls === 2) {
-              seq_out_idxs[seq_out_len++] = i
-              on_screen_count++
-              if (on_screen_count >= max_cities)
-                break
-            } else if (cls === 1 && seq_bleed_count < max_bleed) {
-              seq_out_idxs[seq_out_len++] = i
-              seq_bleed_count++
-            }
-          }
-        }
-      }
-
-      if (on_screen_count >= max_cities || seq_scan_i >= n - 1) {
-        return {
-          cap_run_end: seq_cap_run_end,
-          is_two_desc_runs: true,
-          on_screen_count,
-          selected_idxs: seq_out_idxs.subarray(0, seq_out_len),
-        }
-      }
-    }
-
-    let cell_count = 0
-    let interior_pts = 0
-    let total_cand_pts = 0
-
-    for (let my = min_my; my <= max_my; my++) {
-      let fy_s = Math.max(min_cy, my*5)
-      let fy_e = Math.min(max_cy, my*5 + 4)
-      for (let r = 0; r < range_count; r++) {
-        let rx0 = r === 0 ? lon_r0_min : lon_r1_min
-        let rx1 = r === 0 ? lon_r0_max : lon_r1_max
-        let min_mx = (rx0*0.2) | 0
-        let max_mx = (rx1*0.2) | 0
-        for (let mx = min_mx; mx <= max_mx; mx++) {
-          let mid = my*CULL_MACRO_COLS + mx
-          if (macro_counts[mid] === 0)
-            continue
-          if (m_xyz) {
-            let mo = mid*3
-            if ((m_xyz[mo]*cam_nx + m_xyz[mo + 1]*cam_ny + m_xyz[mo + 2]*cam_nz - horizon_dot) < -0.17)
-              continue
-          }
-          let fx_s = Math.max(rx0, mx*5)
-          let fx_e = Math.min(rx1, mx*5 + 4)
-          for (let cy = fy_s; cy <= fy_e; cy++) {
-            let row_off = cy*CULL_FINE_COLS
-            for (let cx = fx_s; cx <= fx_e; cx++) {
-              let fid = row_off + cx
-              let fl = fine_lens[fid]
-              if (fl === 0)
-                continue
-              if (f_xyz) {
-                let fo3 = fid*3
-                if ((f_xyz[fo3]*cam_nx + f_xyz[fo3 + 1]*cam_ny + f_xyz[fo3 + 2]*cam_nz - horizon_dot) < -0.06)
-                  continue
-              }
-              let cell_cls = classifyFineCellInCull(st, fid)
-              if (cell_cls === 0)
-                continue
-              cull_cell_fid[cell_count] = fid
-              cull_cell_cls[cell_count] = cell_cls
-              cell_count++
-              total_cand_pts += fl
-              if (cell_cls === 2)
-                interior_pts += fl
-            }
-          }
-        }
-      }
-    }
-
-    //Unbounded (maxCities <= 0) OR trivially below both budgets: direct zero-heap bulk copy!
-    let fits_all_without_cap = Boolean(max_cities <= 0 || (!did_seq_scan && total_cand_pts <= max_cities && (total_cand_pts - interior_pts) <= max_bleed))
-    if (fits_all_without_cap) {
-      if (cull_out_buf.length < n)
-        cull_out_buf = new Uint32Array(Math.max(n, cull_out_buf.length*2))
-      let out_buf = cull_out_buf
-      let out_len = 0
-
-      for (let c = 0; c < cell_count; c++) {
-        let fid = cull_cell_fid[c]
-        let cell_cls = cull_cell_cls[c]
-        let fo = fine_offs[fid]
-        let fl = fine_lens[fid]
-        if (cell_cls === 2) {
-          out_buf.set(gi.subarray(fo, fo + fl), out_len)
-          out_len += fl
-          on_screen_count += fl
-          continue
-        }
-        if (is_flat_merc) {
-          for (let k = fo, ke = fo + fl; k < ke; k++) {
-            let clat = g_coords[k*2]
-            let clon = g_coords[k*2 + 1]
-            if (clat < bs || clat > bn)
-              continue
-            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
-              continue
-            out_buf[out_len++] = gi[k]
-            if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee)))
-              on_screen_count++
-          }
-        } else {
-          for (let k = fo, ke = fo + fl; k < ke; k++) {
-            let s_idx = gi[k]
-            let cls = classifyPointInCull(st, s_idx, g_coords[k*2], g_coords[k*2 + 1])
-            if (cls === 2) {
-              out_buf[out_len++] = s_idx
-              on_screen_count++
-            } else if (cls === 1) {
-              out_buf[out_len++] = s_idx
-            }
-          }
-        }
-      }
-
-      return {
-        is_two_desc_runs: false,
-        on_screen_count,
-        selected_idxs: new Uint32Array(out_buf.subarray(0, out_len)),
-      }
-    }
-
-    //Bounded max_cities > 0: finish via root-batched k-way fine-cell max-heap!
-    let out_idxs = seq_out_idxs ?? new Uint32Array(Math.min(n, max_total))
-    let out_len = seq_out_len
-    let bleed_count = seq_bleed_count
-    let cap_run_end = seq_cap_run_end
-    let heap_size = 0
-    ensureCullHeapCapacity(Math.max(4096, cell_count*2 + 16))
-    let h_cap = cull_heap_cap
-    let h_cls = cull_heap_cls
-    let h_end = cull_heap_end
-    let h_pop = cull_heap_pop
-    let h_pos = cull_heap_pos
-
-    if (did_seq_scan) {
-      for (let c = 0; c < cell_count; c++) {
-        let fid = cull_cell_fid[c]
-        let fo = fine_offs[fid]
-        let fe = fo + fine_lens[fid]
-        let pos = advanceNonCapCellPos(gi, is_cap, fo, fe, seq_scan_i)
-        if (pos >= fe)
-          continue
-        h_pos[heap_size] = pos
-        h_end[heap_size] = fe
-        h_cap[heap_size] = 0
-        h_pop[heap_size] = g_pops[pos]
-        h_cls[heap_size] = cull_cell_cls[c]
-        heap_size++
-      }
-    } else {
-      for (let c = 0; c < cell_count; c++) {
-        let fid = cull_cell_fid[c]
-        let cell_cls = cull_cell_cls[c]
-        let fo = fine_offs[fid]
-        let fe = fo + fine_lens[fid]
-        let has_c = fine_has_cap[fid] === 1
-        if (!preserve_capitals && has_c) {
-          let split = fo
-          for (; split < fe && is_cap[gi[split]] === 1;)
-            split++
-          if (split > fo) {
-            h_pos[heap_size] = fo
-            h_end[heap_size] = split
-            h_cap[heap_size] = 0
-            h_pop[heap_size] = g_pops[fo]
-            h_cls[heap_size] = cell_cls
-            heap_size++
-          }
-          if (split < fe) {
-            h_pos[heap_size] = split
-            h_end[heap_size] = fe
-            h_cap[heap_size] = 0
-            h_pop[heap_size] = g_pops[split]
-            h_cls[heap_size] = cell_cls
-            heap_size++
-          }
-        } else {
-          let s0 = gi[fo]
-          h_pos[heap_size] = fo
-          h_end[heap_size] = fe
-          h_cap[heap_size] = (preserve_capitals && has_c) ? is_cap[s0] : 0
-          h_pop[heap_size] = g_pops[fo]
-          h_cls[heap_size] = cell_cls | ((preserve_capitals && has_c) ? 4 : 0)
-          heap_size++
-        }
-      }
-    }
-
-    for (let start = (heap_size >>> 1) - 1; start >= 0; start--)
-      siftDownCullHeap(start, heap_size, h_pos[start], h_end[start], h_cap[start], h_pop[start], h_cls[start])
-
-    for (; heap_size > 0 && on_screen_count < max_cities;) {
-      let raw_cls = h_cls[0]
-      let cell_cls = raw_cls & 3
-      let cell_has_c = (raw_cls & 4) !== 0
-      let cur_pos = h_pos[0]
-      let end_pos = h_end[0]
-
-      //Root second-max peek to avoid sifting when consecutive items stay >= max(heap[1], heap[2])
-      let next_cap = -1
-      let next_pop = -1
-      if (heap_size > 1) {
-        let best_ch = 1
-        if (heap_size > 2) {
-          let rc = h_cap[2]
-          let lc = h_cap[1]
-          if (rc > lc || (rc === lc && h_pop[2] > h_pop[1]))
-            best_ch = 2
-        }
-        next_cap = h_cap[best_ch]
-        next_pop = h_pop[best_ch]
-      }
-
-      if (cell_cls === 2) {
-        if (!cell_has_c) {
-          for (; cur_pos < end_pos && on_screen_count < max_cities;) {
-            out_idxs[out_len++] = gi[cur_pos]
-            on_screen_count++
-            cur_pos++
-            if (cur_pos >= end_pos || on_screen_count >= max_cities || next_cap > 0 || g_pops[cur_pos] < next_pop)
-              break
-          }
-        } else {
-          for (; cur_pos < end_pos && on_screen_count < max_cities;) {
-            let s_idx = gi[cur_pos]
-            if (is_cap[s_idx] === 1)
-              cap_run_end = out_len + 1
-            out_idxs[out_len++] = s_idx
-            on_screen_count++
-            cur_pos++
-            if (cur_pos >= end_pos || on_screen_count >= max_cities)
-              break
-            let nc = is_cap[gi[cur_pos]]
-            let np = g_pops[cur_pos]
-            if (nc < next_cap || (nc === next_cap && np < next_pop))
-              break
-          }
-        }
-      } else if (is_flat_merc) {
-        for (; cur_pos < end_pos && on_screen_count < max_cities;) {
-          let clat = g_coords[cur_pos*2]
-          let clon = g_coords[cur_pos*2 + 1]
-          if (clat >= bs && clat <= bn && (!b_wrap ? (clon >= bw && clon <= be) : (clon >= bw || clon <= be))) {
-            let s_idx = gi[cur_pos]
-            if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee))) {
-              if (cell_has_c && is_cap[s_idx] === 1)
-                cap_run_end = out_len + 1
-              out_idxs[out_len++] = s_idx
-              on_screen_count++
-            } else if (bleed_count < max_bleed) {
-              if (cell_has_c && is_cap[s_idx] === 1)
-                cap_run_end = out_len + 1
-              out_idxs[out_len++] = s_idx
-              bleed_count++
-            }
-          }
-          cur_pos++
-          if (cur_pos >= end_pos || on_screen_count >= max_cities)
-            break
-          let nc = cell_has_c ? is_cap[gi[cur_pos]] : 0
-          let np = g_pops[cur_pos]
-          if (nc < next_cap || (nc === next_cap && np < next_pop))
-            break
-        }
-      } else {
-        for (; cur_pos < end_pos && on_screen_count < max_cities;) {
-          let s_idx = gi[cur_pos]
-          let cls = classifyPointInCull(st, s_idx, g_coords[cur_pos*2], g_coords[cur_pos*2 + 1])
-          if (cls === 2) {
-            if (cell_has_c && is_cap[s_idx] === 1)
-              cap_run_end = out_len + 1
-            out_idxs[out_len++] = s_idx
-            on_screen_count++
-          } else if (cls === 1 && bleed_count < max_bleed) {
-            if (cell_has_c && is_cap[s_idx] === 1)
-              cap_run_end = out_len + 1
-            out_idxs[out_len++] = s_idx
-            bleed_count++
-          }
-          cur_pos++
-          if (cur_pos >= end_pos || on_screen_count >= max_cities)
-            break
-          let nc = cell_has_c ? is_cap[gi[cur_pos]] : 0
-          let np = g_pops[cur_pos]
-          if (nc < next_cap || (nc === next_cap && np < next_pop))
-            break
-        }
-      }
-
-      if (cur_pos < end_pos) {
-        let nc = cell_has_c ? is_cap[gi[cur_pos]] : 0
-        siftDownCullHeap(0, heap_size, cur_pos, end_pos, nc, g_pops[cur_pos], raw_cls)
-      } else {
-        heap_size--
-        if (heap_size === 0)
-          break
-        siftDownCullHeap(0, heap_size, h_pos[heap_size], h_end[heap_size], h_cap[heap_size], h_pop[heap_size], h_cls[heap_size])
-      }
-    }
-
-    return {
-      cap_run_end: preserve_capitals ? cap_run_end : 0,
-      is_two_desc_runs: true,
-      on_screen_count,
-      selected_idxs: out_idxs.subarray(0, out_len),
-    }
+    let fine_pops_u32 = new Uint32Array(grid.grid_pops.buffer, grid.grid_pops.byteOffset, grid.grid_pops.length)
+    return selectTopKByPopThreshold(
+      st, slice, is_cap, grid, max_cities, max_bleed, collected.cell_count, preserve_capitals,
+      grid.grid_indices, grid.grid_coords, fine_pops_u32, grid.fine_offs, grid.fine_lens, grid.fine_has_cap
+    )
   }
 
   //Fallback linear path for small slices or slices without a spatial grid

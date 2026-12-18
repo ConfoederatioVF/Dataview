@@ -1,9 +1,11 @@
 import {
   collidesInFlatGrid,
   computeDeadTileRevSum,
+  getFlatCollisionNodes,
   insertPlacedBoxFlat,
   isCellBoxDeadEnhanced,
   isScreenBoxDeadInMinkowski,
+  markDead4Box,
   resetFlatCollisionState,
 } from './stadester_collision_grid.ts'
 import {
@@ -14,6 +16,7 @@ import {
   acquireLabelHeapBuffers,
   ensureCachedEqualEarthXY,
   ensureCachedGlobeXYZ,
+  ensureSliceHotArrays,
   getCachedLabelMeta,
   getCachedMercatorY,
   getCachedShortNameLen,
@@ -47,6 +50,7 @@ export interface LabelPlacementContext {
   all_visible_selected: boolean
   current_year: number
   half_contrast: number
+  is_pop_asc?: boolean
   is_two_desc_runs: boolean
   is_unit_contrast: boolean
   max_radius: number
@@ -56,6 +60,7 @@ export interface LabelPlacementContext {
   raw_selected_idxs: Uint32Array | null
   sel_pos_gen: Uint32Array | null
   sel_pos_gen_val: number
+  selected_caps?: Uint32Array | null
   selected_idxs: Uint32Array | null
   zoom: number
   zoom_factor: number
@@ -74,6 +79,8 @@ interface PlacerState {
   cap_sid_map: Map<number, number | string>
   cart_target_x: number
   cart_target_y: number
+  coll_cell_gen: Uint32Array
+  coll_cell_head: Int32Array
   coll_cols: number
   coll_gen: number
   coll_rows: number
@@ -86,6 +93,10 @@ interface PlacerState {
   dead_row_words: number
   dead_rows: number
   dead_tile_rows: number
+  dead4_bits: Uint32Array
+  dead4_cols: number
+  dead4_row_words: number
+  dead4_rows: number
   east_bound: number
   effective_max_labels: number
   g_p0: number
@@ -108,6 +119,9 @@ interface PlacerState {
   has_globe_mat: boolean
   heap_size: number
   horizon_dot: number
+  hot_f32: Float32Array
+  hot_f64: Float64Array
+  hot_u32: Uint32Array
   is_cartesian: boolean
   is_equal_earth: boolean
   is_globe: boolean
@@ -480,6 +494,360 @@ function projectPrecomputedBox (
 
 
 /**
+ * Commits a collision-free candidate settlement label into `arg0_st.placed_labels` and the flat collision grid.
+ * Returns `true` when `effective_max_labels` has been reached.
+ *
+ * @returns {boolean}
+ */
+function commitPlacedLabel (
+  arg0_st: PlacerState,
+  arg1_s_idx: number,
+  arg2_is_c: boolean,
+  arg3_pop: number,
+  arg4_px: number,
+  arg5_py: number,
+  arg6_rad: number,
+  arg7_box_x1: number,
+  arg8_box_y1: number,
+  arg9_box_x2: number,
+  arg10_box_y2: number
+): boolean {
+  let st = arg0_st
+  let s_idx = arg1_s_idx
+  let is_c = arg2_is_c
+  let meta = getCachedLabelMeta(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+  let short_name = meta.short_name
+  if (!short_name)
+    return false
+
+  let box_idx = st.placed_n
+  placed_x1[box_idx] = arg7_box_x1
+  placed_y1[box_idx] = arg8_box_y1
+  placed_x2[box_idx] = arg9_box_x2
+  placed_y2[box_idx] = arg10_box_y2
+  st.placed_n = box_idx + 1
+
+  if (st.use_collision) {
+    insertPlacedBoxFlat(box_idx, arg7_box_x1, arg8_box_y1, arg9_box_x2, arg10_box_y2, st.coll_cols, st.coll_rows, st.coll_gen, st.dead_cols, st.dead_rows, st.dead_row_words, st.use_dead_bits)
+    if (!st.use_dead_bits)
+      markDead4Box(arg7_box_x1, arg8_box_y1, arg9_box_x2, arg10_box_y2)
+  }
+
+  let cap_rgba: [number, number, number, number] | undefined = undefined
+  if (is_c) {
+    let raw_cap_c = st.cap_col_map.get(s_idx)
+    if (raw_cap_c) {
+      cap_rgba = cap_rgba_cache.get(raw_cap_c)
+      if (!cap_rgba) {
+        let parsed = st.parseHexColorToRgba(raw_cap_c)
+        if (parsed) {
+          if (cap_rgba_cache.size > 512)
+            cap_rgba_cache.clear()
+          cap_rgba_cache.set(raw_cap_c, parsed)
+          cap_rgba = parsed
+        }
+      }
+    }
+  }
+
+  st.placed_labels.push({
+    capitalColor: cap_rgba,
+    capitalOf: is_c ? st.cap_name_map.get(s_idx) : undefined,
+    capitalStateId: is_c ? st.cap_sid_map.get(s_idx) : undefined,
+    country: meta.country,
+    isCapital: is_c,
+    key: meta.key,
+    keyShortHash: meta.key_short_hash,
+    name: meta.full_name,
+    other_names: meta.other_names,
+    pixelRadius: arg6_rad,
+    population: arg3_pop,
+    position: st.is_equal_earth ? [arg4_px, arg5_py, 0] : meta.pos_geo,
+    projection: st.projection,
+    rawCoords: meta.raw_coords,
+    shortName: short_name,
+  })
+
+  return st.placed_labels.length >= st.effective_max_labels
+}
+
+
+/**
+ * Ultra-tight flat-Mercator candidate sweep reading ONLY the single L2-hot 32-byte city record
+ * (`hot_f32`/`hot_u32`/`hot_f64`) warmed moments earlier by `packGrowthPointsFlat`:
+ * ZERO `pops` reads, ZERO `cap_arr` reads, ZERO `Math.sqrt`, ZERO `Math.log10` for rejected candidates!
+ *
+ * @returns {boolean} True when `effective_max_labels` or `max_candidates` was reached
+ */
+function sweepFlatMercatorCandidates (
+  arg0_st: PlacerState,
+  arg1_idxs: Uint32Array,
+  arg2_start: number,
+  arg3_end: number,
+  arg4_step: number,
+  arg5_force_cap: number,
+  arg6_skip_caps: boolean,
+  arg7_apply_floor: boolean,
+  arg8_scanned_ref: { n: number }
+): boolean {
+  let st = arg0_st
+  let idxs = arg1_idxs
+  let coll_cell_gen = st.coll_cell_gen
+  let coll_cell_head = st.coll_cell_head
+  let coll_cols = st.coll_cols
+  let coll_gen = st.coll_gen
+  let coll_rows = st.coll_rows
+  let nodes = getFlatCollisionNodes()
+  let n_box = nodes.node_box
+  let n_next = nodes.node_next
+  let px1 = placed_x1
+  let py1 = placed_y1
+  let px2 = placed_x2
+  let py2 = placed_y2
+  let inv72 = 1/72
+  let inv32 = 1/32
+  let d4 = st.dead4_bits
+  let d4_cols = st.dead4_cols
+  let d4_rows = st.dead4_rows
+  let d4_rw = st.dead4_row_words
+  let east = st.east_bound
+  let half_h = st.half_h
+  let half_w = st.half_w
+  let hf = st.hot_f32
+  let h64 = st.hot_f64
+  let hu = st.hot_u32
+  let lbl_wrap = st.lbl_wrap
+  let m_c_lng = st.m_c_lng
+  let m_c_my = st.m_c_merc_y
+  let m_ws = st.m_world_size
+  let m_ws360 = st.m_ws_over_360
+  let max_cand = st.max_candidates
+  let max_r = st.max_radius
+  let max_x = st.max_x_lim
+  let max_y = st.max_y_lim
+  let min_r = st.min_radius
+  let min_sqrt_floor = arg7_apply_floor ? Math.sqrt(st.min_pop_floor*INV_100K) : 0
+  let min_x = st.min_x_lim
+  let min_y = st.min_y_lim
+  let north = st.n_bound
+  let pops = st.pops
+  let rad_base = min_r*st.zoom_factor
+  let rad_scale = st.rad_mul*st.zoom_factor
+  let scanned = arg8_scanned_ref.n
+  let south = st.s
+  let use_coll = st.use_collision
+  let west = st.w
+
+  for (let i = arg2_start; arg4_step > 0 ? i < arg3_end : i >= arg3_end; i += arg4_step) {
+    if (scanned >= max_cand) {
+      arg8_scanned_ref.n = scanned
+      return true
+    }
+    let s_idx = idxs[i]
+    let o8 = s_idx*8
+    let is_c = arg5_force_cap === 1 ? true : (arg5_force_cap === 0 ? false : ((hu[o8 + 3] & 0x80000000) !== 0))
+    if (arg6_skip_caps && is_c)
+      continue
+    let sp = hf[o8 + 2]
+    if (arg7_apply_floor && !is_c && sp < min_sqrt_floor && pops[s_idx] < st.min_pop_floor)
+      break
+    let c_lon = hf[o8]
+    let c_lat = hf[o8 + 1]
+    if (c_lat < south || c_lat > north)
+      continue
+    if (!lbl_wrap ? (c_lon < west || c_lon > east) : (c_lon < west && c_lon > east))
+      continue
+
+    scanned++
+    let d_lon = c_lon - m_c_lng
+    if (d_lon > 180)
+      d_lon -= 360
+    else if (d_lon < -180)
+      d_lon += 360
+    let sx = half_w + d_lon*m_ws360
+    if (sx < min_x || sx > max_x)
+      continue
+    let my_v = h64[s_idx*4 + 3]
+    if (my_v !== my_v) {
+      my_v = calcMercatorYFast(c_lat)
+      h64[s_idx*4 + 3] = my_v
+    }
+    let sy = half_h + (my_v - m_c_my)*m_ws
+    if (sy < min_y || sy > max_y)
+      continue
+
+    let raw_r = rad_base + sp*rad_scale
+    let rad = raw_r > max_r ? max_r : raw_r
+    let box_x1 = sx + rad + 4
+    let d4_row_off = -1
+    if (use_coll && st.placed_n > 0) {
+      let d4y = Math.floor((sy + 40)*0.25)
+      if (d4y >= 0 && d4y < d4_rows) {
+        d4_row_off = d4y*d4_rw
+        let d4x = Math.floor((box_x1 + 80)*0.25)
+        if (d4x >= 0 && d4x < d4_cols && (d4[d4_row_off + (d4x >>> 5)] & (1 << (d4x & 31))) !== 0)
+          continue
+      }
+    }
+    let tw = hf[o8 + 4]
+    if (tw === 0)
+      continue
+    let hh = hf[o8 + 5]
+    if (hh === 0) {
+      let pop_v = pops[s_idx]
+      let fs_v = 9 + Math.log10(pop_v > 1000 ? pop_v : 1000)*0.9
+      if (fs_v < 10)
+        fs_v = 10
+      else if (fs_v > 15)
+        fs_v = 15
+      hh = (fs_v + 4)*0.5
+      hf[o8 + 5] = hh
+    }
+    let box_y1 = sy - hh
+    let box_y2 = sy + hh
+
+    let box_x2: number
+    if (tw > 0) {
+      box_x2 = box_x1 + tw
+      if (d4_row_off >= 0) {
+        let d4x2 = Math.floor((box_x2 + 62.2)*0.25)
+        if (d4x2 >= 0 && d4x2 < d4_cols && (d4[d4_row_off + (d4x2 >>> 5)] & (1 << (d4x2 & 31))) !== 0)
+          continue
+        if (tw > 52) {
+          let d4xm = Math.floor(((box_x1 + box_x2 - 17.8)*0.5 + 80)*0.25)
+          if (d4xm >= 0 && d4xm < d4_cols && (d4[d4_row_off + (d4xm >>> 5)] & (1 << (d4xm & 31))) !== 0)
+            continue
+        }
+      }
+      if (use_coll && st.placed_n > 0) {
+        let gx1 = Math.floor((box_x1 + 140)*inv72)
+        if (gx1 < 0)
+          gx1 = 0
+        let gx2 = Math.floor((box_x2 + 148)*inv72)
+        if (gx2 >= coll_cols)
+          gx2 = coll_cols - 1
+        let gy1 = Math.floor((box_y1 + 62)*inv32)
+        if (gy1 < 0)
+          gy1 = 0
+        let gy2 = Math.floor((box_y2 + 66)*inv32)
+        if (gy2 >= coll_rows)
+          gy2 = coll_rows - 1
+        let hit = false
+        for (let y = gy1; y <= gy2 && !hit; y++) {
+          let row_off = y*coll_cols
+          for (let x = gx1; x <= gx2; x++) {
+            let cell = row_off + x
+            if (coll_cell_gen[cell] !== coll_gen)
+              continue
+            for (let k = coll_cell_head[cell]; k !== -1; k = n_next[k]) {
+              let bi = n_box[k]
+              if (box_x1 < px2[bi] + 4 && box_x2 > px1[bi] - 4 && box_y1 < py2[bi] + 2 && box_y2 > py1[bi] - 2) {
+                hit = true
+                break
+              }
+            }
+            if (hit)
+              break
+          }
+        }
+        if (hit)
+          continue
+      }
+    } else {
+      let fs = hh*2 - 4
+      if (use_coll && st.placed_n > 0) {
+        if (collidesInFlatGrid(box_x1, box_y1, box_x1 + fs*0.58 + 12, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
+          continue
+      }
+      let slen = getCachedShortNameLen(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+      if (slen === 0) {
+        hf[o8 + 4] = 0
+        continue
+      }
+      tw = slen*(fs*0.58) + 12
+      hf[o8 + 4] = tw
+      box_x2 = box_x1 + tw
+      if (use_coll && st.placed_n > 0) {
+        if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
+          continue
+      }
+    }
+
+    let prev_n = st.placed_n
+    let reached = commitPlacedLabel(st, s_idx, is_c, pops[s_idx], c_lon, c_lat, rad, box_x1, box_y1, box_x2, box_y2)
+    if (st.placed_n !== prev_n) {
+      let cur_nodes = getFlatCollisionNodes()
+      n_box = cur_nodes.node_box
+      n_next = cur_nodes.node_next
+    }
+    if (reached) {
+      arg8_scanned_ref.n = scanned
+      return true
+    }
+  }
+
+  arg8_scanned_ref.n = scanned
+  return false
+}
+
+
+/**
+ * Sorts `arg0_labels` ascending by population in O(L) when already ordered as `(capitals desc, non-capitals desc)`,
+ * falling back to standard sort otherwise.
+ *
+ * @returns {WorkerPlacedLabel[]}
+ */
+function sortPlacedLabelsAsc (arg0_labels: WorkerPlacedLabel[]): WorkerPlacedLabel[] {
+  let labels = arg0_labels
+  let n = labels.length
+  if (n <= 1)
+    return labels
+
+  let cap_end = 0
+  for (; cap_end < n && labels[cap_end].isCapital;)
+    cap_end++
+  let ok = true
+  for (let i = 1; i < cap_end; i++) {
+    if ((labels[i - 1].population || 0) < (labels[i].population || 0)) {
+      ok = false
+      break
+    }
+  }
+  if (ok) {
+    for (let i = cap_end + 1; i < n; i++) {
+      if ((labels[i - 1].population || 0) < (labels[i].population || 0)) {
+        ok = false
+        break
+      }
+    }
+  }
+  if (!ok) {
+    labels.sort((arg0_a, arg1_b) => (arg0_a.population || 0) - (arg1_b.population || 0))
+    return labels
+  }
+  if (cap_end === 0 || cap_end === n) {
+    labels.reverse()
+    return labels
+  }
+  let out: WorkerPlacedLabel[] = new Array(n)
+  let c = cap_end - 1
+  let k = n - 1
+  let w = 0
+  for (; c >= 0 && k >= cap_end;) {
+    if ((labels[c].population || 0) <= (labels[k].population || 0))
+      out[w++] = labels[c--]
+    else
+      out[w++] = labels[k--]
+  }
+  for (; c >= 0;)
+    out[w++] = labels[c--]
+  for (; k >= cap_end;)
+    out[w++] = labels[k--]
+  return out
+}
+
+
+/**
  * Projects, collision-tests, and (if clear) places one candidate settlement label with zero nested closures.
  * Returns `true` when `effective_max_labels` has been reached.
  *
@@ -495,10 +863,12 @@ function tryPlaceLabelCandidate (
   let s_idx = arg1_s_idx
   let is_c = arg2_is_c
   let pop = arg3_pop
+  let hf = st.hot_f32
+  let o8 = s_idx*8
+  let c_lon = hf[o8]
+  let c_lat = hf[o8 + 1]
   let coords = st.coords
   let o2 = s_idx*2
-  let c_lat = coords[o2]
-  let c_lon = coords[o2 + 1]
 
   let px = c_lon
   let py = c_lat
@@ -556,18 +926,26 @@ function tryPlaceLabelCandidate (
       d_lon -= 360
     else if (d_lon < -180)
       d_lon += 360
-    let my_arr = st.render_cache.merc_y
-    let my_val = (my_arr && my_arr[s_idx] === my_arr[s_idx]) ? my_arr[s_idx] : getCachedMercatorY(st.render_cache, coords, s_idx)
+    let my_v = st.hot_f64[s_idx*4 + 3]
+    if (my_v !== my_v) {
+      my_v = calcMercatorYFast(c_lat)
+      st.hot_f64[s_idx*4 + 3] = my_v
+    }
     sx = st.half_w + d_lon*st.m_ws_over_360
-    sy = st.half_h + (my_val - st.m_c_merc_y)*st.m_world_size
+    sy = st.half_h + (my_v - st.m_c_merc_y)*st.m_world_size
   } else {
     let d_lon = c_lon - st.m_c_lng
     if (d_lon > 180)
       d_lon -= 360
     else if (d_lon < -180)
       d_lon += 360
+    let my_v = st.hot_f64[s_idx*4 + 3]
+    if (my_v !== my_v) {
+      my_v = calcMercatorYFast(c_lat)
+      st.hot_f64[s_idx*4 + 3] = my_v
+    }
     let dx = d_lon*st.m_ws_over_360
-    let dy = (getCachedMercatorY(st.render_cache, coords, s_idx) - st.m_c_merc_y)*st.m_world_size
+    let dy = (my_v - st.m_c_merc_y)*st.m_world_size
     let x_rot = dx*st.m_cos_b + dy*st.m_sin_b
     let y_rot = -dx*st.m_sin_b + dy*st.m_cos_b
     let z_cam = st.m_d - y_rot*st.m_sin_p
@@ -581,7 +959,13 @@ function tryPlaceLabelCandidate (
   if (sx < st.min_x_lim || sx > st.max_x_lim || sy < st.min_y_lim || sy > st.max_y_lim || sx !== sx || sy !== sy)
     return false
 
-  let rad = calcRadForPop(st, pop)
+  let rad: number
+  if (st.is_unit_contrast) {
+    let raw_r = (st.min_radius + hf[o8 + 2]*st.rad_mul)*st.zoom_factor
+    rad = raw_r > st.max_radius ? st.max_radius : raw_r
+  } else {
+    rad = calcRadForPop(st, pop)
+  }
   let box_x1 = sx + rad + 4
 
   //L1 exact 2x2px Minkowski dead-zone single-bit reject (left anchor)
@@ -599,21 +983,29 @@ function tryPlaceLabelCandidate (
     }
   }
 
-  let font_size = Math.max(10, Math.min(15, 9 + Math.log10(pop > 1000 ? pop : 1000)*0.9))
-  let text_h = font_size + 4
-  let box_y1 = sy - text_h*0.5
-  let box_y2 = box_y1 + text_h
-
-  let sl_arr = st.render_cache.short_len
-  let cached_sl = sl_arr ? sl_arr[s_idx] : 0
+  let tw = hf[o8 + 4]
+  if (tw === 0)
+    return false
+  let hh = hf[o8 + 5]
+  if (hh === 0) {
+    let fs_v = 9 + Math.log10(pop > 1000 ? pop : 1000)*0.9
+    if (fs_v < 10)
+      fs_v = 10
+    else if (fs_v > 15)
+      fs_v = 15
+    hh = (fs_v + 4)*0.5
+    hf[o8 + 5] = hh
+  }
+  let box_y1 = sy - hh
+  let box_y2 = sy + hh
   let box_x2: number
-  if (cached_sl > 0 && cached_sl < 254) {
-    box_x2 = box_x1 + cached_sl*(font_size*0.58) + 12
+  if (tw > 0) {
+    box_x2 = box_x1 + tw
     if (dead_row_off >= 0) {
       let dtx2 = Math.floor((box_x2 - 17.8 + 80)*0.5)
       if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
         return false
-      if (box_x2 - box_x1 > 52) {
+      if (tw > 52) {
         let dtxm = Math.floor(((box_x1 + box_x2 - 17.8)*0.5 + 80)*0.5)
         if (dtxm >= 0 && dtxm < st.dead_cols && (st.dead_bits[dead_row_off + (dtxm >>> 5)] & (1 << (dtxm & 31))) !== 0)
           return false
@@ -623,18 +1015,20 @@ function tryPlaceLabelCandidate (
       if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
         return false
     }
-  } else if (cached_sl === 255) {
-    return false
   } else {
+    let fs = hh*2 - 4
     if (st.use_collision && st.placed_n > 0) {
-      let min_x2 = box_x1 + font_size*0.58 + 12
-      if (collidesInFlatGrid(box_x1, box_y1, min_x2, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+      if (collidesInFlatGrid(box_x1, box_y1, box_x1 + fs*0.58 + 12, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
         return false
     }
     let slen = getCachedShortNameLen(st.slice, st.render_cache, s_idx, st.req.displayOptions)
-    if (slen === 0)
+    if (slen === 0) {
+      hf[o8 + 4] = 0
       return false
-    box_x2 = box_x1 + slen*(font_size*0.58) + 12
+    }
+    tw = slen*(fs*0.58) + 12
+    hf[o8 + 4] = tw
+    box_x2 = box_x1 + tw
     if (dead_row_off >= 0) {
       let dtx2 = Math.floor((box_x2 - 17.8 + 80)*0.5)
       if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
@@ -646,55 +1040,7 @@ function tryPlaceLabelCandidate (
     }
   }
 
-  let meta = getCachedLabelMeta(st.slice, st.render_cache, s_idx, st.req.displayOptions)
-  let short_name = meta.short_name
-  if (!short_name)
-    return false
-
-  let box_idx = st.placed_n
-  placed_x1[box_idx] = box_x1
-  placed_y1[box_idx] = box_y1
-  placed_x2[box_idx] = box_x2
-  placed_y2[box_idx] = box_y2
-  st.placed_n = box_idx + 1
-
-  if (st.use_collision)
-    insertPlacedBoxFlat(box_idx, box_x1, box_y1, box_x2, box_y2, st.coll_cols, st.coll_rows, st.coll_gen, st.dead_cols, st.dead_rows, st.dead_row_words, st.use_dead_bits)
-
-  let cid = st.country_ids[s_idx]
-  let raw_cap_c = is_c ? st.cap_col_map.get(s_idx) : undefined
-  let cap_rgba: [number, number, number, number] | undefined = undefined
-  if (raw_cap_c) {
-    cap_rgba = cap_rgba_cache.get(raw_cap_c)
-    if (!cap_rgba) {
-      let parsed = st.parseHexColorToRgba(raw_cap_c)
-      if (parsed) {
-        if (cap_rgba_cache.size > 512)
-          cap_rgba_cache.clear()
-        cap_rgba_cache.set(raw_cap_c, parsed)
-        cap_rgba = parsed
-      }
-    }
-  }
-
-  st.placed_labels.push({
-    capitalColor: cap_rgba,
-    capitalOf: is_c ? st.cap_name_map.get(s_idx) : undefined,
-    capitalStateId: is_c ? st.cap_sid_map.get(s_idx) : undefined,
-    country: (cid !== 65535 && cid < st.country_dict_len) ? st.country_dict[cid] : undefined,
-    isCapital: is_c,
-    key: meta.key,
-    name: meta.full_name,
-    other_names: meta.other_names,
-    pixelRadius: rad,
-    population: pop,
-    position: [px, py, 0],
-    projection: st.projection,
-    rawCoords: [c_lon, c_lat],
-    shortName: short_name,
-  })
-
-  return st.placed_labels.length >= st.effective_max_labels
+  return commitPlacedLabel(st, s_idx, is_c, pop, px, py, rad, box_x1, box_y1, box_x2, box_y2)
 }
 
 
@@ -1107,7 +1453,8 @@ function runLazyOcclusionHeap (
             let st0 = projectPrecomputedBox(st, fine_min_lon[fid], fine_min_lat[fid], fine_max_lon[fid], fine_max_lat[fid], f_my, f_ee, f_gc, fid)
             if (st0 === -1)
               continue
-            pushHeapStream(st, gi, first_pos, fe, st0 === 1, tmp_box_out[0], tmp_box_out[1], tmp_box_out[2], tmp_box_out[3], fine_min_len[fid], fine_max_pop[fid], 0, fid, -1, false)
+            let eff_fine_min_len = st.req.displayOptions?.prefer_least_diacritics ? 1 : fine_min_len[fid]
+            pushHeapStream(st, gi, first_pos, fe, st0 === 1, tmp_box_out[0], tmp_box_out[1], tmp_box_out[2], tmp_box_out[3], eff_fine_min_len, fine_max_pop[fid], 0, fid, -1, false)
           }
         }
       }
@@ -1191,7 +1538,7 @@ function runLazyOcclusionHeap (
           pushHeapStream(st, sub_idx, p1, sub.l1_end[c1], st1 === 1, tmp_box_out[0], tmp_box_out[1], tmp_box_out[2], tmp_box_out[3], sub.l1_min_len[c1], sub.l1_max_pop[c1], nxt_lvl, parent_fid, c1, true)
         }
       } else {
-        let grp = getOrBuildSubQuadL2(st.slice, sub, cap_arr, parent_c1)
+        let grp = getOrBuildSubQuadL2(st.slice, sub, cap_arr, parent_c1, st.render_cache)
         let l2_my = st.merc_is_flat ? ensureL2GroupMercY(grp) : null
         let l2_ee = st.is_equal_earth ? ensureL2GroupEEBox(grp) : null
         let l2_gc = (is_globe && st.has_globe_mat) ? ensureL2GroupGlobeCorners(grp) : null
@@ -1428,8 +1775,10 @@ export function placeColumnarViewportLabels (
   }
 
   let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling)
-  let use_dead_bits = Boolean(req.labelCollision && (can_drop_dead_cells || ctx.p_len >= 1200))
+  let use_dead_bits = can_drop_dead_cells
   let coll_state = resetFlatCollisionState(window_w, window_h, use_dead_bits)
+  let render_cache = getSliceRenderCache(slice, req.displayOptions)
+  let hot = ensureSliceHotArrays(slice, render_cache, reconciled.is_capital, req.displayOptions)
 
   let st: PlacerState = {
     apply_pop_floor: false,
@@ -1444,6 +1793,8 @@ export function placeColumnarViewportLabels (
     cap_sid_map: reconciled.cap_state_id_by_idx,
     cart_target_x: view_state?.target?.[0] ?? 0,
     cart_target_y: view_state?.target?.[1] ?? 0,
+    coll_cell_gen: coll_state.cell_gen,
+    coll_cell_head: coll_state.cell_head,
     coll_cols: coll_state.coll_cols,
     coll_gen: coll_state.coll_gen,
     coll_rows: coll_state.coll_rows,
@@ -1456,6 +1807,10 @@ export function placeColumnarViewportLabels (
     dead_row_words: coll_state.dead_row_words,
     dead_rows: coll_state.dead_rows,
     dead_tile_rows: coll_state.dead_tile_rows,
+    dead4_bits: coll_state.dead4_bits,
+    dead4_cols: coll_state.dead4_cols,
+    dead4_row_words: coll_state.dead4_row_words,
+    dead4_rows: coll_state.dead4_rows,
     east_bound: label_bbox[2],
     effective_max_labels,
     g_p0,
@@ -1478,6 +1833,9 @@ export function placeColumnarViewportLabels (
     has_globe_mat,
     heap_size: 0,
     horizon_dot,
+    hot_f32: hot.f32,
+    hot_f64: hot.f64,
+    hot_u32: hot.u32,
     is_cartesian,
     is_equal_earth,
     is_globe,
@@ -1508,7 +1866,7 @@ export function placeColumnarViewportLabels (
     pops: slice.pops,
     projection: req.projection,
     rad_mul: ctx.rad_mul,
-    render_cache: getSliceRenderCache(slice, req.displayOptions),
+    render_cache,
     req,
     s: label_bbox[1],
     scale: Math.pow(2, zoom),
@@ -1570,46 +1928,107 @@ export function placeColumnarViewportLabels (
           break
       }
     }
-    st.placed_labels.sort((arg0_a, arg1_b) => (arg0_a.population || 0) - (arg1_b.population || 0))
-    return st.placed_labels
+    return sortPlacedLabelsAsc(st.placed_labels)
   }
 
   let can_use_grid = Boolean(grid.grid_indices.length > 0 && (ctx.all_visible_selected || ctx.sel_pos_gen !== null))
+  let has_linear_ordered = Boolean((ctx.raw_selected_idxs && ctx.is_two_desc_runs) || (ctx.selected_idxs && ctx.is_pop_asc))
   let use_kway_heap = Boolean(
     can_use_grid && (
-      !ctx.raw_selected_idxs ||
-      !ctx.is_two_desc_runs ||
+      !has_linear_ordered ||
       (!req.heuristicCulling && (is_regional_bbox || ctx.p_len > 1024))
     )
   )
+  let use_flat_merc_fast = Boolean(merc_is_flat && ctx.is_unit_contrast && !use_dead_bits)
 
   if (use_kway_heap) {
     runLazyOcclusionHeap(st, ctx, is_regional_bbox, thresholds.maxLabels, zoom)
+  } else if (ctx.is_pop_asc && ctx.selected_idxs) {
+    let sel_idxs = ctx.selected_idxs
+    let apply_floor = Boolean(req.heuristicCulling && ctx.p_len > thresholds.maxLabels && thresholds.labelMinPop > 1)
+    let skip_caps = Boolean(req.showCapitals && ctx.selected_caps && ctx.selected_caps.length > 0)
+    if (use_flat_merc_fast) {
+      let scanned_ref = { n: 0 }
+      let done = false
+      if (skip_caps && ctx.selected_caps)
+        done = sweepFlatMercatorCandidates(st, ctx.selected_caps, 0, ctx.selected_caps.length, 1, 1, false, false, scanned_ref)
+      if (!done)
+        sweepFlatMercatorCandidates(st, sel_idxs, ctx.p_len - 1, 0, -1, -1, skip_caps, apply_floor, scanned_ref)
+    } else {
+      let scanned = 0
+      let done = false
+      if (skip_caps && ctx.selected_caps) {
+        let caps = ctx.selected_caps
+        for (let i = 0; i < caps.length && scanned < max_candidates; i++) {
+          let s_idx = caps[i]
+          if (!is_globe) {
+            let c_lat = st.coords[s_idx*2]
+            let c_lon = st.coords[s_idx*2 + 1]
+            if (c_lat < st.s || c_lat > st.n_bound)
+              continue
+            if (!st.lbl_wrap ? (c_lon < st.w || c_lon > st.east_bound) : (c_lon < st.w && c_lon > st.east_bound))
+              continue
+          }
+          scanned++
+          if (tryPlaceLabelCandidate(st, s_idx, true, st.pops[s_idx])) {
+            done = true
+            break
+          }
+        }
+      }
+      if (!done) {
+        for (let i = ctx.p_len - 1; i >= 0 && scanned < max_candidates; i--) {
+          let s_idx = sel_idxs[i]
+          let is_c = st.cap_arr[s_idx] === 1
+          if (skip_caps && is_c)
+            continue
+          let pop = st.pops[s_idx]
+          if (apply_floor && !is_c && pop < st.min_pop_floor)
+            break
+          if (!is_globe) {
+            let c_lat = st.coords[s_idx*2]
+            let c_lon = st.coords[s_idx*2 + 1]
+            if (c_lat < st.s || c_lat > st.n_bound)
+              continue
+            if (!st.lbl_wrap ? (c_lon < st.w || c_lon > st.east_bound) : (c_lon < st.w && c_lon > st.east_bound))
+              continue
+          }
+          scanned++
+          if (tryPlaceLabelCandidate(st, s_idx, is_c, pop))
+            break
+        }
+      }
+    }
   } else if (ctx.raw_selected_idxs && ctx.is_two_desc_runs) {
     let raw_idxs = ctx.raw_selected_idxs
     let apply_floor = Boolean(req.heuristicCulling && ctx.p_len > thresholds.maxLabels && thresholds.labelMinPop > 1)
-    let scanned = 0
-    for (let i = 0; i < ctx.p_len && scanned < max_candidates; i++) {
-      let s_idx = raw_idxs[i]
-      let is_c = st.cap_arr[s_idx] === 1
-      let pop = st.pops[s_idx]
-      if (apply_floor && !is_c && pop < st.min_pop_floor)
-        break
-      if (!is_globe) {
-        let c_lat = st.coords[s_idx*2]
-        let c_lon = st.coords[s_idx*2 + 1]
-        if (c_lat < st.s || c_lat > st.n_bound)
-          continue
-        if (!st.lbl_wrap) {
-          if (c_lon < st.w || c_lon > st.east_bound)
+    if (use_flat_merc_fast) {
+      let scanned_ref = { n: 0 }
+      sweepFlatMercatorCandidates(st, raw_idxs, 0, ctx.p_len, 1, -1, false, apply_floor, scanned_ref)
+    } else {
+      let scanned = 0
+      for (let i = 0; i < ctx.p_len && scanned < max_candidates; i++) {
+        let s_idx = raw_idxs[i]
+        let is_c = st.cap_arr[s_idx] === 1
+        let pop = st.pops[s_idx]
+        if (apply_floor && !is_c && pop < st.min_pop_floor)
+          break
+        if (!is_globe) {
+          let c_lat = st.coords[s_idx*2]
+          let c_lon = st.coords[s_idx*2 + 1]
+          if (c_lat < st.s || c_lat > st.n_bound)
             continue
-        } else if (c_lon < st.w && c_lon > st.east_bound) {
-          continue
+          if (!st.lbl_wrap) {
+            if (c_lon < st.w || c_lon > st.east_bound)
+              continue
+          } else if (c_lon < st.w && c_lon > st.east_bound) {
+            continue
+          }
         }
+        scanned++
+        if (tryPlaceLabelCandidate(st, s_idx, is_c, pop))
+          break
       }
-      scanned++
-      if (tryPlaceLabelCandidate(st, s_idx, is_c, pop))
-        break
     }
   } else if (ctx.selected_idxs) {
     let sel_idxs = ctx.selected_idxs
@@ -1657,8 +2076,6 @@ export function placeColumnarViewportLabels (
     }
   }
 
-  st.placed_labels.sort((arg0_a, arg1_b) => (arg0_a.population || 0) - (arg1_b.population || 0))
-
   //Return statement
-  return st.placed_labels
+  return sortPlacedLabelsAsc(st.placed_labels)
 }

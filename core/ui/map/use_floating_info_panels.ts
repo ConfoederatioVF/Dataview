@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { getBinaryIdMap, materializeBinaryFeature, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
@@ -340,7 +340,7 @@ export function useFloatingInfoPanels (arg0_options?: {
   }, [open_panels, focused_panel_id, close_panel, escape_disabled])
 
   //Return statement
-  return {
+  return useMemo(() => ({
     closeAllPanels: close_all_panels,
     closePanel: close_panel,
     focusedPanelId: focused_panel_id,
@@ -349,5 +349,14 @@ export function useFloatingInfoPanels (arg0_options?: {
     openCountryPanel: open_country_panel,
     openPanels: open_panels,
     openRsnaPanel: open_rsna_panel,
-  }
+  }), [
+    close_all_panels,
+    close_panel,
+    focus_panel,
+    focused_panel_id,
+    open_city_panel,
+    open_country_panel,
+    open_panels,
+    open_rsna_panel,
+  ])
 }

@@ -5,7 +5,12 @@ import {
   type ColumnarCapitalReconciliationResult,
 } from './stadester_columnar_reconcile.ts'
 import { computeViewportBoundingBox } from './stadester_heuristics.ts'
-import { getRegisteredSliceSpatialGrid } from './stadester_layout_accel.ts'
+import {
+  getRegisteredSliceSpatialGrid,
+  getSliceRenderCache,
+  prewarmSliceRenderCache,
+} from './stadester_layout_accel.ts'
+import { ensureSliceMacroGrid } from './stadester_macro_grid.ts'
 import { isZoomedViewportBBox } from './stadester_screenspace_cull.ts'
 import {
   buildBorderLookup,
@@ -212,6 +217,8 @@ export type WorkerOutMessage =
       totalCount: number
       type: 'LAYOUT_RESULT'
       visibleCount: number
+      workerDebug?: string
+      workerMs?: number
     }
   | {
       pickBase?: WorkerPickBase
@@ -267,6 +274,7 @@ let active_reconciled: ColumnarCapitalReconciliationResult = EMPTY_RECONCILED
 let active_slice: StadesterColumnarSlice = createEmptyColumnarSlice()
 let active_slice_gen = 0
 let active_stream_id = 0
+let active_stream_is_world = false
 let active_stream_meta_key = ''
 let active_stream_year: number | null = null
 let active_viewport_meta: {
@@ -416,6 +424,7 @@ function executeAndPostLayout (
   arg0_msg: Extract<WorkerInMessage, { type: 'LAYOUT_VIEWPORT' }>,
   arg1_stream_meta?: Record<string, any>
 ): void {
+  let t_exec0 = performance.now()
   let msg = arg0_msg
   let view_state = msg.viewState || null
   let window_h = msg.windowH || 1080
@@ -565,6 +574,8 @@ function executeAndPostLayout (
     totalCount: out.totalCount,
     type: 'LAYOUT_RESULT',
     visibleCount: out.visibleCount,
+    workerDebug: `${out.debugBreakdown || `skipPack=1 n=${active_slice.count}`} tw0=${(performance.timeOrigin + t_exec0).toFixed(2)} tw1=${(performance.timeOrigin + performance.now()).toFixed(2)}`,
+    workerMs: +(performance.now() - t_exec0).toFixed(3),
     ...(arg1_stream_meta || {}),
   }
 
@@ -766,8 +777,46 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
 
     let promotePrewarmedSlice = function (arg0_slice: StadesterColumnarSlice): void {
       let rec = getOrReconcileSliceCapitals(arg0_slice, msg.year)
-      if (!getRegisteredSliceSpatialGrid(arg0_slice, rec.is_capital))
-        buildColumnarSpatialGrid(arg0_slice, rec.is_capital)
+      let grid = getRegisteredSliceSpatialGrid(arg0_slice, rec.is_capital)
+      if (!grid)
+        grid = buildColumnarSpatialGrid(arg0_slice, rec.is_capital)
+      prewarmSliceRenderCache(arg0_slice, last_layout_msg?.displayOptions, rec.is_capital)
+      if (arg0_slice.count >= 20000)
+        ensureSliceMacroGrid(arg0_slice, getSliceRenderCache(arg0_slice, last_layout_msg?.displayOptions), grid, rec.is_capital)
+
+      //Silent TurboFan JIT warmup for macro + fine viewport hot paths while worker is idle
+      if (last_layout_msg && arg0_slice.count >= 20000) {
+        let warm_req: ColumnarLayoutRequest = {
+          bubbleSize: last_layout_msg.bubbleSize,
+          colorMode: last_layout_msg.colorMode,
+          displayOptions: last_layout_msg.displayOptions,
+          forceEmit: false,
+          globeViewport: null,
+          growthPalette: last_layout_msg.growthPalette,
+          heuristicCulling: last_layout_msg.heuristicCulling,
+          includePointsArray: false,
+          isMobile: last_layout_msg.isMobile,
+          labelCollision: last_layout_msg.labelCollision,
+          largeCityContrast: last_layout_msg.largeCityContrast,
+          maxCities: last_layout_msg.maxCities > 0 ? last_layout_msg.maxCities : 4000,
+          opacity: last_layout_msg.opacity,
+          populationPalette: last_layout_msg.populationPalette,
+          projection: 'Mercator',
+          regionPalette: last_layout_msg.regionPalette,
+          selectedCityKey: null,
+          showCapitals: last_layout_msg.showCapitals,
+          showLabels: last_layout_msg.showLabels,
+          viewState: { bearing: 0, latitude: 48.5, longitude: 10, pitch: 0, zoom: 4.5 },
+          windowH: last_layout_msg.windowH || 900,
+          windowW: last_layout_msg.windowW || 1440,
+        }
+        for (let w = 0; w < 8; w++) {
+          warm_req.viewState = { bearing: 0, latitude: 48.5, longitude: 10, pitch: 0, zoom: 4.5 }
+          runColumnarViewportLayout(arg0_slice, rec, grid, warm_req, parseHexColorToRgba, { current_year: msg.year }, { omitPickBase: true, pickBaseGen: 0 })
+          warm_req.viewState = { bearing: 0, latitude: 50.5, longitude: 9.5, pitch: 0, zoom: 6.2 }
+          runColumnarViewportLayout(arg0_slice, rec, grid, warm_req, parseHexColorToRgba, { current_year: msg.year }, { omitPickBase: true, pickBaseGen: 0 })
+        }
+      }
 
       let matches_active = Boolean(
         !viewport_stream_controller &&
@@ -813,7 +862,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       promotePrewarmedSlice(existing_world.slice)
       return
     }
-    if (prewarm_in_flight_key === meta_key)
+    if (prewarm_in_flight_key === meta_key || (viewport_stream_controller && active_stream_is_world && active_stream_meta_key === meta_key))
       return
 
     abortActivePrewarm()
@@ -945,6 +994,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       ? `${msg.year}-${msg.month ?? 1}-${msg.day ?? 1}`
       : String(msg.year)
     viewport_stream_controller = controller
+    active_stream_is_world = !msg.bbox
     active_stream_meta_key = meta_key
     active_stream_year = msg.year
 

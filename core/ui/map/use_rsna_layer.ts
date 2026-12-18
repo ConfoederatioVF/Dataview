@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { COORDINATE_SYSTEM } from '@deck.gl/core'
 import { GeoJsonLayer, ScatterplotLayer } from '@deck.gl/layers'
 import { projectEqualEarth, transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
@@ -419,7 +419,7 @@ export function useRsnaInteraction (arg0_options: {
   let [selected_rsna_anchor_coord, set_selected_rsna_anchor_coord] = useState<[number, number] | null>(null)
   let [selected_rsna_anchor_screen, set_selected_rsna_anchor_screen] = useState<{ x: number; y: number } | null>(null)
 
-  let default_rsna_cfg: RsnaConfig = {
+  let default_rsna_cfg = useMemo<RsnaConfig>(() => ({
     bucket: active_layer_obj?.bucket || 'J_NATIONAL_ACCOUNTS',
     granularity: 'active',
     indicator: active_layer_obj?.default_indicator || 'gdp_fy2000',
@@ -427,7 +427,7 @@ export function useRsnaInteraction (arg0_options: {
     selectedTerritoryId: null,
     source: (active_layer_obj?.default_source || 'harmonised') as RsnaConfig['source'],
     windowYears: 5,
-  }
+  }), [active_layer_obj?.bucket, active_layer_obj?.default_indicator, active_layer_obj?.default_source])
   let effective_rsna_cfg = arg0_options.rsnaConfig || default_rsna_cfg
   let hovered_rsna_territory_id = hovered_rsna_feature
     ? (hovered_rsna_feature.id || hovered_rsna_feature.properties?.id || null)
@@ -542,7 +542,7 @@ export function useRsnaInteraction (arg0_options: {
   let selected_rsna_anchor = calculateSelectedRsnaAnchor(deck_ref, proj_view_states, projection, selected_rsna_anchor_coord) || selected_rsna_anchor_screen
 
   //Return statement
-  return {
+  return useMemo(() => ({
     catalogBrowserTarget: catalog_browser_target,
     clearHoveredRsna: clear_hovered_rsna,
     effectiveRsnaConfig: effective_rsna_cfg,
@@ -561,7 +561,25 @@ export function useRsnaInteraction (arg0_options: {
     selectedRsnaAnchor: selected_rsna_anchor,
     setCatalogBrowserOpen: set_is_catalog_browser_open,
     toggleCatalogBrowser: toggle_catalog_browser,
-  }
+  }), [
+    catalog_browser_target,
+    clear_hovered_rsna,
+    effective_rsna_cfg,
+    handle_change_rsna_source,
+    handle_close_rsna_panel,
+    handle_hover_rsna_territory,
+    handle_map_rsna_indicator,
+    handle_pin_rsna_territory,
+    handle_select_rsna_id,
+    handle_select_rsna_territory,
+    hovered_rsna_info,
+    hovered_rsna_territory_id,
+    is_catalog_browser_open,
+    open_catalog_browser,
+    rsna_result,
+    selected_rsna_anchor,
+    toggle_catalog_browser,
+  ])
 }
 
 
@@ -652,12 +670,13 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
     }
   }, [enabled, config.bucket, config.indicator, config.source, rounded_year])
 
-  return {
+  //Return statement
+  return useMemo(() => ({
     catalog: (enabled || catalog_requested) ? catalog : null,
     geometries: enabled ? geometries : null,
     isLoading: enabled && is_loading,
     slice: enabled ? slice : null,
-  }
+  }), [catalog, catalog_requested, enabled, geometries, is_loading, slice])
 }
 
 export interface BuildRsnaLayersParams {

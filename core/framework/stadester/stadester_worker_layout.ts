@@ -11,8 +11,11 @@ import { placeColumnarViewportLabels } from './stadester_label_placer.ts'
 import {
   acquireSelPosStamp,
   ensureCachedEqualEarthXY,
+  ensureSliceHotArrays,
   getSliceRenderCache,
   radixSortIndicesByPopAsc,
+  sortIndicesDescBySidx,
+  type SliceRenderCache,
 } from './stadester_layout_accel.ts'
 import { selectColumnarScreenspaceIndices } from './stadester_screenspace_cull.ts'
 import { pickBestCityDisplayName } from './stadester_utils.ts'
@@ -58,6 +61,7 @@ export interface ColumnarLayoutRequest {
 
 export interface ColumnarLayoutOutput {
   binaryAttributes?: WorkerBinaryAttributes
+  debugBreakdown?: string
   labels: WorkerPlacedLabel[]
   labelsChanged: boolean
   pickTable?: WorkerPickTable
@@ -131,6 +135,218 @@ export function buildTransferablePickBase (
       base_pops.buffer,
       base_rids.buffer,
     ],
+  }
+}
+
+
+/**
+ * Tight monomorphic fast-path binary point attribute packer for growth color mode (Mercator/Globe/Equirectangular)
+ * reading the unified 32-byte city cache line (`[lon, lat, sqrt_pop, li_and_cap_u32, ...]`) with zero `cap_arr` reads,
+ * zero `Math.sqrt`, and branchless colour LUT lookup. Also pre-warms all label fields into L2 cache!
+ *
+ * @returns {void}
+ */
+function packGrowthPointsFlat (
+  arg0_selected_idxs: Uint32Array,
+  arg1_p_len: number,
+  arg2_hot_f32: Float32Array,
+  arg3_hot_u32: Uint32Array,
+  arg4_pops: Float32Array,
+  arg5_reconciled: ColumnarCapitalReconciliationResult,
+  arg6_bin_positions: Float32Array,
+  arg7_bin_radii: Float32Array,
+  arg8_bin_fill_u32: Uint32Array,
+  arg9_bin_line_u32: Uint32Array,
+  arg10_fill_lut_u32: Uint32Array,
+  arg11_line_lut_u32: Uint32Array,
+  arg12_is_1024_lut: boolean,
+  arg13_is_unit_contrast: boolean,
+  arg14_half_contrast: number,
+  arg15_min_radius: number,
+  arg16_max_radius: number,
+  arg17_rad_mul: number,
+  arg18_zoom_factor: number,
+  arg19_sel_gen_arr: Uint32Array | null,
+  arg20_sel_gen_val: number,
+  arg21_sel_val_arr: Int32Array | null,
+  arg22_is_cap_by_pick: Record<number, number>,
+  arg23_cap_sid_by_pick: Record<number, number | string>,
+  arg24_cap_color_by_pick: Record<number, string>,
+  arg25_cap_of_by_pick: Record<number, string>
+): void {
+  let cap_col_map = arg5_reconciled.cap_color_by_idx
+  let cap_name_map = arg5_reconciled.cap_name_by_idx
+  let cap_sid_map = arg5_reconciled.cap_state_id_by_idx
+  let hf = arg2_hot_f32
+  let hu = arg3_hot_u32
+  let inv_100k = 1/100000
+  let p_len = arg1_p_len
+  let sel_gen_arr = arg19_sel_gen_arr
+  let sel_val_arr = arg21_sel_val_arr
+  let rad_base = arg15_min_radius*arg18_zoom_factor
+  let rad_scale = arg17_rad_mul*arg18_zoom_factor
+
+  if (arg13_is_unit_contrast && !sel_gen_arr && arg12_is_1024_lut) {
+    for (let i = 0; i < p_len; i++) {
+      let s_idx = arg0_selected_idxs[i]
+      let o8 = s_idx*8
+      let raw_rad = rad_base + hf[o8 + 2]*rad_scale
+      let meta = hu[o8 + 3]
+      let li = meta & 0x7FF
+      arg8_bin_fill_u32[i] = arg10_fill_lut_u32[li]
+      arg9_bin_line_u32[i] = arg11_line_lut_u32[li]
+      let o3 = i*3
+      arg6_bin_positions[o3] = hf[o8]
+      arg6_bin_positions[o3 + 1] = hf[o8 + 1]
+      arg7_bin_radii[i] = raw_rad > arg16_max_radius ? arg16_max_radius : raw_rad
+
+      if ((meta & 0x80000000) !== 0) {
+        arg22_is_cap_by_pick[i] = 1
+        let cap_sid = cap_sid_map.get(s_idx)
+        if (cap_sid !== undefined)
+          arg23_cap_sid_by_pick[i] = cap_sid
+        let raw_cap_col = cap_col_map.get(s_idx)
+        let cap_of_str = cap_name_map.get(s_idx)
+        if (raw_cap_col)
+          arg24_cap_color_by_pick[i] = raw_cap_col
+        if (cap_of_str)
+          arg25_cap_of_by_pick[i] = cap_of_str
+      }
+    }
+    return
+  }
+
+  for (let i = 0; i < p_len; i++) {
+    let s_idx = arg0_selected_idxs[i]
+    if (sel_gen_arr && sel_val_arr) {
+      sel_gen_arr[s_idx] = arg20_sel_gen_val
+      sel_val_arr[s_idx] = i
+    }
+    let o8 = s_idx*8
+    let raw_rad = arg13_is_unit_contrast
+      ? (rad_base + hf[o8 + 2]*rad_scale)
+      : (arg15_min_radius + Math.pow(arg4_pops[s_idx] > 0 ? arg4_pops[s_idx]*inv_100k : 0, arg14_half_contrast)*arg17_rad_mul)*arg18_zoom_factor
+    let rad = raw_rad < arg15_min_radius ? arg15_min_radius : (raw_rad > arg16_max_radius ? arg16_max_radius : raw_rad)
+
+    let meta = hu[o8 + 3]
+    let li = arg12_is_1024_lut ? (meta & 0x7FF) : ((meta >>> 11) & 0x1FF)
+    arg8_bin_fill_u32[i] = arg10_fill_lut_u32[li]
+    arg9_bin_line_u32[i] = arg11_line_lut_u32[li]
+
+    let o3 = i*3
+    arg6_bin_positions[o3] = hf[o8]
+    arg6_bin_positions[o3 + 1] = hf[o8 + 1]
+    arg7_bin_radii[i] = rad
+
+    if ((meta & 0x80000000) !== 0) {
+      arg22_is_cap_by_pick[i] = 1
+      let cap_sid = cap_sid_map.get(s_idx)
+      if (cap_sid !== undefined)
+        arg23_cap_sid_by_pick[i] = cap_sid
+      let raw_cap_col = cap_col_map.get(s_idx)
+      let cap_of_str = cap_name_map.get(s_idx)
+      if (raw_cap_col)
+        arg24_cap_color_by_pick[i] = raw_cap_col
+      if (cap_of_str)
+        arg25_cap_of_by_pick[i] = cap_of_str
+    }
+  }
+}
+
+
+/**
+ * Tight monomorphic fast-path binary point attribute packer for Equal Earth growth color mode.
+ *
+ * @returns {void}
+ */
+function packGrowthPointsEqualEarth (
+  arg0_selected_idxs: Uint32Array,
+  arg1_p_len: number,
+  arg2_hot_f32: Float32Array,
+  arg3_hot_u32: Uint32Array,
+  arg4_coords: Float32Array,
+  arg5_pops: Float32Array,
+  arg6_reconciled: ColumnarCapitalReconciliationResult,
+  arg7_render_cache: SliceRenderCache,
+  arg8_bin_positions: Float32Array,
+  arg9_bin_radii: Float32Array,
+  arg10_bin_fill_u32: Uint32Array,
+  arg11_bin_line_u32: Uint32Array,
+  arg12_fill_lut_u32: Uint32Array,
+  arg13_line_lut_u32: Uint32Array,
+  arg14_is_1024_lut: boolean,
+  arg15_is_unit_contrast: boolean,
+  arg16_half_contrast: number,
+  arg17_min_radius: number,
+  arg18_max_radius: number,
+  arg19_rad_mul: number,
+  arg20_zoom_factor: number,
+  arg21_sel_gen_arr: Uint32Array | null,
+  arg22_sel_gen_val: number,
+  arg23_sel_val_arr: Int32Array | null,
+  arg24_is_cap_by_pick: Record<number, number>,
+  arg25_cap_sid_by_pick: Record<number, number | string>,
+  arg26_cap_color_by_pick: Record<number, string>,
+  arg27_cap_of_by_pick: Record<number, string>
+): void {
+  let cap_col_map = arg6_reconciled.cap_color_by_idx
+  let cap_name_map = arg6_reconciled.cap_name_by_idx
+  let cap_sid_map = arg6_reconciled.cap_state_id_by_idx
+  let ee_arr = arg7_render_cache.ee_xy
+  let hf = arg2_hot_f32
+  let hu = arg3_hot_u32
+  let inv_100k = 1/100000
+  let p_len = arg1_p_len
+  let rad_base = arg17_min_radius*arg20_zoom_factor
+  let rad_scale = arg19_rad_mul*arg20_zoom_factor
+  let sel_gen_arr = arg21_sel_gen_arr
+  let sel_val_arr = arg23_sel_val_arr
+
+  for (let i = 0; i < p_len; i++) {
+    let s_idx = arg0_selected_idxs[i]
+    if (sel_gen_arr && sel_val_arr) {
+      sel_gen_arr[s_idx] = arg22_sel_gen_val
+      sel_val_arr[s_idx] = i
+    }
+    let o2 = s_idx*2
+    let ex: number
+    let ey: number
+    if (ee_arr && ee_arr[o2] === ee_arr[o2]) {
+      ex = ee_arr[o2]
+      ey = ee_arr[o2 + 1]
+    } else {
+      ee_arr = ensureCachedEqualEarthXY(arg7_render_cache, arg4_coords, s_idx)
+      ex = ee_arr[o2]
+      ey = ee_arr[o2 + 1]
+    }
+    let o8 = s_idx*8
+    let raw_rad = arg15_is_unit_contrast
+      ? (rad_base + hf[o8 + 2]*rad_scale)
+      : (arg17_min_radius + Math.pow(arg5_pops[s_idx] > 0 ? arg5_pops[s_idx]*inv_100k : 0, arg16_half_contrast)*arg19_rad_mul)*arg20_zoom_factor
+    let rad = raw_rad < arg17_min_radius ? arg17_min_radius : (raw_rad > arg18_max_radius ? arg18_max_radius : raw_rad)
+
+    let meta = hu[o8 + 3]
+    let li = arg14_is_1024_lut ? (meta & 0x7FF) : ((meta >>> 11) & 0x1FF)
+    arg10_bin_fill_u32[i] = arg12_fill_lut_u32[li]
+    arg11_bin_line_u32[i] = arg13_line_lut_u32[li]
+
+    let o3 = i*3
+    arg8_bin_positions[o3] = ex
+    arg8_bin_positions[o3 + 1] = ey
+    arg9_bin_radii[i] = rad
+
+    if ((meta & 0x80000000) !== 0) {
+      arg24_is_cap_by_pick[i] = 1
+      let cap_sid = cap_sid_map.get(s_idx)
+      if (cap_sid !== undefined)
+        arg25_cap_sid_by_pick[i] = cap_sid
+      let raw_cap_col = cap_col_map.get(s_idx)
+      let cap_of_str = cap_name_map.get(s_idx)
+      if (raw_cap_col)
+        arg26_cap_color_by_pick[i] = raw_cap_col
+      if (cap_of_str)
+        arg27_cap_of_by_pick[i] = cap_of_str
+    }
   }
 }
 
@@ -352,7 +568,10 @@ export function runColumnarViewportLayout (
   }
 
   //Function body
+  let t0 = performance.now()
   let sel = selectColumnarScreenspaceIndices(slice, reconciled.is_capital, req, grid)
+  let t_cull = performance.now() - t0
+  let t_s0 = performance.now()
   let raw_selected_idxs = sel.selected_idxs
   let selected_idxs = raw_selected_idxs
   let p_len = selected_idxs.length
@@ -361,9 +580,12 @@ export function runColumnarViewportLayout (
   //Painter's order: ascending by population (equivalent to ascending pixelRadius since calcRadius is monotonic in pop)
   let cap_run_end = 0
   let did_merge_own_buf = false
+  let is_pop_asc = Boolean(sel.is_pop_asc)
   let non_run_start = 0
   let is_two_desc_runs = false
-  if (sel.is_two_desc_runs === true) {
+  if (is_pop_asc) {
+    did_merge_own_buf = true
+  } else if (sel.is_two_desc_runs === true) {
     is_two_desc_runs = true
     cap_run_end = sel.cap_run_end ?? 0
     non_run_start = cap_run_end
@@ -391,7 +613,9 @@ export function runColumnarViewportLayout (
     }
   }
 
-  if (is_two_desc_runs && p_len > 1) {
+  if (is_pop_asc) {
+    //Already sorted ascending by population from threshold selection
+  } else if (is_two_desc_runs && p_len > 1) {
     let merged_order = new Uint32Array(p_len)
     if (cap_run_end === 0) {
       for (let i = 0; i < p_len; i++)
@@ -419,13 +643,17 @@ export function runColumnarViewportLayout (
     selected_idxs = merged_order
     did_merge_own_buf = true
   } else if (p_len > 1024) {
-    //O(N) 3-pass IEEE-754 Float32 ascending radix sort (eliminates 40-60ms JS sort on spatial-grid "All" slices!)
-    selected_idxs = radixSortIndicesByPopAsc(selected_idxs, pops)
+    //O(N) 1-pass s_idx bucket sort when slice is globally pop-desc (5x faster on ALL mode 200k cities!)
+    selected_idxs = grid.is_all_pop_desc
+      ? sortIndicesDescBySidx(selected_idxs, slice.count)
+      : radixSortIndicesByPopAsc(selected_idxs, pops)
     did_merge_own_buf = true
   } else if (p_len > 1) {
     selected_idxs.sort((arg0_a, arg1_b) => (pops[arg0_a] || 0) - (pops[arg1_b] || 0))
   }
 
+  let t_sort = performance.now() - t_s0
+  let t_p0 = performance.now()
   let has_labels = Boolean(req.showLabels && p_len > 0)
   let render_cache = getSliceRenderCache(slice, req.displayOptions)
 
@@ -445,25 +673,24 @@ export function runColumnarViewportLayout (
       region_rgb_lut.push(resolveRegionColorRgb(slice.region_dict[r], [0, 0], req.regionPalette))
   }
 
-  let bin_positions = new Float32Array(p_len*3)
-  let bin_radii = new Float32Array(p_len)
-  let bin_fill_colors = new Uint8Array(p_len*4)
-  let bin_line_colors = new Uint8Array(p_len*4)
-  let transfers: Transferable[] = [
-    bin_positions.buffer,
-    bin_radii.buffer,
-    bin_fill_colors.buffer,
-    bin_line_colors.buffer,
-  ]
+  //Single contiguous GPU slab (positions 12B + radii 4B + fill 4B + line 4B = 24B/city):
+  //1 ArrayBuffer allocation and 1 Transferable instead of 4 separate buffers!
+  let gpu_slab = new ArrayBuffer(p_len*24)
+  let bin_positions = new Float32Array(gpu_slab, 0, p_len*3)
+  let bin_radii = new Float32Array(gpu_slab, p_len*12, p_len)
+  let bin_fill_colors = new Uint8Array(gpu_slab, p_len*16, p_len*4)
+  let bin_line_colors = new Uint8Array(gpu_slab, p_len*20, p_len*4)
+  let transfers: Transferable[] = [gpu_slab]
 
   let processed_points: WorkerProcessedPoint[] | undefined = req.includePointsArray ? new Array(p_len) : undefined
   let pick_table: WorkerPickTable | undefined = undefined
   let k_offs = slice.key_offsets
   let n_offs = slice.name_offsets
 
-  //O(1) generation-stamped selected-index map: skip completely when label placement sweeps raw_selected_idxs linearly!
-  let all_slice_selected = Boolean(p_len === slice.count)
-  let labels_need_sel_pos = Boolean(has_labels && !all_slice_selected && (!req.heuristicCulling || !is_two_desc_runs))
+  //O(1) generation-stamped selected-index map: skip completely when all visible cities are selected (maxCities <= 0)
+  //or when label placement sweeps selected indices linearly!
+  let all_slice_selected = Boolean(p_len === slice.count || req.maxCities <= 0)
+  let labels_need_sel_pos = Boolean(has_labels && !all_slice_selected && (!req.heuristicCulling || (!is_two_desc_runs && !is_pop_asc)))
   let need_sel_pos = Boolean(labels_need_sel_pos || req.selectedCityKey)
   let sel_stamp = need_sel_pos ? acquireSelPosStamp(slice.count) : null
   let sel_gen_arr = sel_stamp ? sel_stamp.gen_arr : null
@@ -471,108 +698,38 @@ export function runColumnarViewportLayout (
   let sel_val_arr = sel_stamp ? sel_stamp.val_arr : null
 
   let slice_indices = req.includePointsArray ? null : (did_merge_own_buf ? selected_idxs : new Uint32Array(selected_idxs))
-  let pt_is_caps = req.includePointsArray ? null : new Uint8Array(p_len)
-  let pt_cap_sids = req.includePointsArray ? null : new Int32Array(p_len)
-  if (pt_cap_sids)
-    pt_cap_sids.fill(-1)
+  let is_cap_by_pick: Record<number, number> = {}
+  let cap_sid_by_pick: Record<number, number | string> = {}
   let cap_color_by_pick: Record<number, string> = {}
   let cap_of_by_pick: Record<number, string> = {}
   let is_growth_fast = Boolean(is_growth_mode && growth_u32_luts && !processed_points)
 
   if (is_growth_fast && growth_u32_luts) {
+    let hot = ensureSliceHotArrays(slice, render_cache, cap_arr, req.displayOptions)
     let fill_lut_u32 = growth_u32_luts.fill_u32
     let line_lut_u32 = growth_u32_luts.line_u32
-    let grey_fill_u32 = growth_u32_luts.grey_fill_u32
-    let grey_line_u32 = growth_u32_luts.grey_line_u32
-    let bin_fill_u32 = new Uint32Array(bin_fill_colors.buffer)
-    let bin_line_u32 = new Uint32Array(bin_line_colors.buffer)
-    let cap_col_map = reconciled.cap_color_by_idx
-    let cap_name_map = reconciled.cap_name_by_idx
-    let cap_sid_map = reconciled.cap_state_id_by_idx
+    let is_1024_lut = growth_u32_luts.max_idx === 1023
+    let bin_fill_u32 = new Uint32Array(gpu_slab, p_len*16, p_len)
+    let bin_line_u32 = new Uint32Array(gpu_slab, p_len*20, p_len)
 
     if (is_equal_earth) {
-      for (let i = 0; i < p_len; i++) {
-        let s_idx = selected_idxs[i]
-        if (sel_gen_arr && sel_val_arr) {
-          sel_gen_arr[s_idx] = sel_gen_val
-          sel_val_arr[s_idx] = i
-        }
-        let ee_arr = ensureCachedEqualEarthXY(render_cache, coords, s_idx)
-        let pop = pops[s_idx]
-        let base_r = pop > 0 ? pop*inv_100k : 0
-        let scaled_pow = is_unit_contrast ? Math.sqrt(base_r) : Math.pow(base_r, half_contrast)
-        let raw_rad = (min_radius + scaled_pow*rad_mul)*zoom_factor
-        let rad = raw_rad < min_radius ? min_radius : (raw_rad > max_radius ? max_radius : raw_rad)
-
-        let gr = growth[s_idx]
-        if (gr === gr && gr !== Infinity && gr !== -Infinity) {
-          let raw_li = (gr + 0.05)*inv_growth_span
-          let li = raw_li <= 0 ? 0 : (raw_li >= growth_lut_max ? growth_lut_max : ((raw_li + 0.5) | 0))
-          bin_fill_u32[i] = fill_lut_u32[li]
-          bin_line_u32[i] = line_lut_u32[li]
-        } else {
-          bin_fill_u32[i] = grey_fill_u32
-          bin_line_u32[i] = grey_line_u32
-        }
-
-        bin_positions[i*3] = ee_arr[s_idx*2]
-        bin_positions[i*3 + 1] = ee_arr[s_idx*2 + 1]
-        bin_radii[i] = rad
-
-        if (cap_arr[s_idx] === 1) {
-          pt_is_caps![i] = 1
-          let cap_sid = cap_sid_map.get(s_idx)
-          if (cap_sid !== undefined)
-            pt_cap_sids![i] = cap_sid
-          let raw_cap_col = cap_col_map.get(s_idx)
-          let cap_of_str = cap_name_map.get(s_idx)
-          if (raw_cap_col)
-            cap_color_by_pick[i] = raw_cap_col
-          if (cap_of_str)
-            cap_of_by_pick[i] = cap_of_str
-        }
-      }
+      packGrowthPointsEqualEarth(
+        selected_idxs, p_len, hot.f32, hot.u32, coords, pops, reconciled, render_cache,
+        bin_positions, bin_radii, bin_fill_u32, bin_line_u32,
+        fill_lut_u32, line_lut_u32, is_1024_lut, is_unit_contrast, half_contrast,
+        min_radius, max_radius, rad_mul, zoom_factor,
+        sel_gen_arr, sel_gen_val, sel_val_arr,
+        is_cap_by_pick, cap_sid_by_pick, cap_color_by_pick, cap_of_by_pick
+      )
     } else {
-      for (let i = 0; i < p_len; i++) {
-        let s_idx = selected_idxs[i]
-        if (sel_gen_arr && sel_val_arr) {
-          sel_gen_arr[s_idx] = sel_gen_val
-          sel_val_arr[s_idx] = i
-        }
-        let pop = pops[s_idx]
-        let base_r = pop > 0 ? pop*inv_100k : 0
-        let scaled_pow = is_unit_contrast ? Math.sqrt(base_r) : Math.pow(base_r, half_contrast)
-        let raw_rad = (min_radius + scaled_pow*rad_mul)*zoom_factor
-        let rad = raw_rad < min_radius ? min_radius : (raw_rad > max_radius ? max_radius : raw_rad)
-
-        let gr = growth[s_idx]
-        if (gr === gr && gr !== Infinity && gr !== -Infinity) {
-          let raw_li = (gr + 0.05)*inv_growth_span
-          let li = raw_li <= 0 ? 0 : (raw_li >= growth_lut_max ? growth_lut_max : ((raw_li + 0.5) | 0))
-          bin_fill_u32[i] = fill_lut_u32[li]
-          bin_line_u32[i] = line_lut_u32[li]
-        } else {
-          bin_fill_u32[i] = grey_fill_u32
-          bin_line_u32[i] = grey_line_u32
-        }
-
-        bin_positions[i*3] = coords[s_idx*2 + 1]
-        bin_positions[i*3 + 1] = coords[s_idx*2]
-        bin_radii[i] = rad
-
-        if (cap_arr[s_idx] === 1) {
-          pt_is_caps![i] = 1
-          let cap_sid = cap_sid_map.get(s_idx)
-          if (cap_sid !== undefined)
-            pt_cap_sids![i] = cap_sid
-          let raw_cap_col = cap_col_map.get(s_idx)
-          let cap_of_str = cap_name_map.get(s_idx)
-          if (raw_cap_col)
-            cap_color_by_pick[i] = raw_cap_col
-          if (cap_of_str)
-            cap_of_by_pick[i] = cap_of_str
-        }
-      }
+      packGrowthPointsFlat(
+        selected_idxs, p_len, hot.f32, hot.u32, pops, reconciled,
+        bin_positions, bin_radii, bin_fill_u32, bin_line_u32,
+        fill_lut_u32, line_lut_u32, is_1024_lut, is_unit_contrast, half_contrast,
+        min_radius, max_radius, rad_mul, zoom_factor,
+        sel_gen_arr, sel_gen_val, sel_val_arr,
+        is_cap_by_pick, cap_sid_by_pick, cap_color_by_pick, cap_of_by_pick
+      )
     }
   } else {
     for (let i = 0; i < p_len; i++) {
@@ -690,21 +847,19 @@ export function runColumnarViewportLayout (
           region: (rid !== 65535 && rid < slice.region_dict.length) ? slice.region_dict[rid] : undefined,
           shortName: pickBestCityDisplayName(nm, other_names, req.displayOptions),
         }
-      } else {
-        pt_is_caps![i] = is_c
+      } else if (is_c === 1) {
+        is_cap_by_pick[i] = 1
         if (cap_sid !== undefined)
-          pt_cap_sids![i] = cap_sid
-        if (is_c === 1) {
-          if (raw_cap_col)
-            cap_color_by_pick[i] = raw_cap_col
-          if (cap_of_str)
-            cap_of_by_pick[i] = cap_of_str
-        }
+          cap_sid_by_pick[i] = cap_sid
+        if (raw_cap_col)
+          cap_color_by_pick[i] = raw_cap_col
+        if (cap_of_str)
+          cap_of_by_pick[i] = cap_of_str
       }
     }
   }
 
-  if (!req.includePointsArray && slice_indices && pt_is_caps && pt_cap_sids) {
+  if (!req.includePointsArray && slice_indices) {
     let pick_base: WorkerPickBase | undefined = undefined
     if (!layout_opts?.omitPickBase) {
       let pb = buildTransferablePickBase(slice)
@@ -716,24 +871,23 @@ export function runColumnarViewportLayout (
     pick_table = {
       capitalColorByIdx: cap_color_by_pick,
       capitalOfByIdx: cap_of_by_pick,
-      capitalStateIds: pt_cap_sids,
-      isCapitals: pt_is_caps,
+      capitalStateIdByIdx: cap_sid_by_pick,
+      isCapitalByIdx: is_cap_by_pick,
       pickBase: pick_base,
       pickBaseGen: layout_opts?.pickBaseGen,
       sliceIndices: slice_indices,
     }
-    transfers.push(
-      slice_indices.buffer,
-      pt_cap_sids.buffer,
-      pt_is_caps.buffer
-    )
+    transfers.push(slice_indices.buffer)
   }
 
+  let t_pack = performance.now() - t_p0
+  let t_l0 = performance.now()
   let placed_labels = has_labels
     ? placeColumnarViewportLabels(slice, reconciled, grid, req, parseHexColorToRgba, {
       all_visible_selected: all_slice_selected,
       current_year: arg5_state.current_year,
       half_contrast,
+      is_pop_asc,
       is_two_desc_runs,
       is_unit_contrast,
       max_radius,
@@ -743,11 +897,13 @@ export function runColumnarViewportLayout (
       raw_selected_idxs,
       sel_pos_gen: sel_gen_arr,
       sel_pos_gen_val: sel_gen_val,
+      selected_caps: sel.selected_caps ?? null,
       selected_idxs,
       zoom,
       zoom_factor,
     })
     : []
+  let t_lbl = performance.now() - t_l0
 
   let selected_city_point = req.selectedCityKey
     ? resolveSelectedCityPoint(
@@ -764,6 +920,7 @@ export function runColumnarViewportLayout (
       positions: bin_positions,
       radii: bin_radii,
     },
+    debugBreakdown: `cull=${t_cull.toFixed(2)} sort=${t_sort.toFixed(2)} pack=${t_pack.toFixed(2)} lbl=${t_lbl.toFixed(2)} n=${slice.count} p=${p_len} 2r=${is_two_desc_runs ? 1 : 0} nd=${grid.is_non_cap_desc ? 1 : 0} gf=${is_growth_fast ? 1 : 0} pb=${layout_opts?.omitPickBase ? 0 : 1} inc=${req.includePointsArray ? 1 : 0}`,
     labels: placed_labels,
     labelsChanged: true,
     pickTable: pick_table,

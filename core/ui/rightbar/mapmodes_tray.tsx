@@ -109,6 +109,38 @@ export interface MapmodesTrayProps {
 }
 
 /**
+ * Shallow-compares MapmodesTray props while ignoring inline callback wrappers whose underlying state
+ * (`analyticsOpen`, `rsnaConfig`, `timelineYear`) is already compared by value, preventing pan/zoom re-renders.
+ *
+ * @param {MapmodesTrayProps} arg0_prev
+ * @param {MapmodesTrayProps} arg1_next
+ *
+ * @returns {boolean}
+ */
+function areMapmodesTrayPropsEqual (arg0_prev: MapmodesTrayProps, arg1_next: MapmodesTrayProps): boolean {
+  //Convert from parameters
+  let next_props = arg1_next as Record<string, any>
+  let prev_props = arg0_prev as Record<string, any>
+
+  //Function body
+  let prev_keys = Object.keys(prev_props)
+  let next_keys = Object.keys(next_props)
+  if (prev_keys.length !== next_keys.length)
+    return false
+  for (let i = 0; i < prev_keys.length; i++) {
+    let key = prev_keys[i]
+    if (key === 'onOpenAnalytics' || key === 'onOpenRsnaPanel' || key === 'onJumpToYear')
+      continue
+    if (!Object.is(prev_props[key], next_props[key]))
+      return false
+  }
+
+  //Return statement
+  return true
+}
+
+
+/**
  * MapmodesTray interactive UI tray structured as a nested tree of mapmodes and overlays with a searchbar.
  *
  * @param {MapmodesTrayProps} arg0_props
@@ -849,6 +881,6 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
       </div>
     </TooltipProvider>
   )
-})
+}, areMapmodesTrayPropsEqual)
 
 export default MapmodesTray

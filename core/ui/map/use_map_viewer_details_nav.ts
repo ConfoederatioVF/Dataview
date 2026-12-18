@@ -56,6 +56,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   let deck_ref = arg0_options.deck_ref
   let drawn_polygon_feature = arg0_options.drawn_polygon_feature
   let historical_borders_result = arg0_options.historical_borders_result
+  let historical_borders_data = historical_borders_result?.bordersData
   let is_drawing = arg0_options.is_drawing
   let on_add_country = arg0_options.on_add_country
   let on_clear_countries = arg0_options.on_clear_countries
@@ -310,7 +311,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       }
 
       let found: HistoricalBorderFeature | undefined
-      let bin_slice: SubadminBinarySlice | undefined = historical_borders_result.bordersData?.binary
+      let bin_slice: SubadminBinarySlice | undefined = historical_borders_data?.binary
       if (bin_slice && bin_slice.feature_count > 0) {
         if (country_name) {
           let c_norm = country_name.toLowerCase().trim()
@@ -329,8 +330,8 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
             found = materializeBinaryFeature(bin_slice, id_idx) || undefined
         }
       }
-      if (!found && historical_borders_result.bordersData?.features) {
-        let all_f = historical_borders_result.bordersData.features
+      if (!found && historical_borders_data?.features) {
+        let all_f = historical_borders_data.features
         if (country_name) {
           let c_norm = country_name.toLowerCase().trim()
           found = all_f.find((arg0_f: any) => {
@@ -383,7 +384,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
           })
       }
     },
-    [historical_borders_result, on_add_country, on_open_country_panel, on_select_country, on_toggle_country, selected_city, selected_city_anchor, selected_city_anchor_coord, selected_city_anchor_screen, selected_city_key, timeline_year]
+    [historical_borders_data, on_add_country, on_open_country_panel, on_select_country, on_toggle_country, selected_city, selected_city_anchor, selected_city_anchor_coord, selected_city_anchor_screen, selected_city_key, timeline_year]
   )
 
   let handle_map_select_city = useCallback(

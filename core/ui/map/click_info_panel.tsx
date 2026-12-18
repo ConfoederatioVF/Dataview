@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react'
+import React, { useEffect, useLayoutEffect, useRef } from 'react'
 import { CityPoint, InspectionData, StadesterConfig } from '@framework/geopng/types.ts'
 import { ParsedDataLayer } from '@server/layer_parser.ts'
 import { pickBestCityDisplayName } from '@framework/stadester/stadester_utils'
@@ -24,6 +24,61 @@ export interface ClickInfoPanelProps {
   isMobile?: boolean
   pos: { x: number; y: number } | null
   stadesterConfig?: StadesterConfig
+}
+
+/**
+ * Positions and scales the floating on-map tooltip element, clamping within parent bounds on mobile.
+ *
+ * @param {HTMLDivElement | null} arg0_el
+ * @param {{ x: number; y: number } | null} arg1_pos
+ * @param {{ is_mobile: boolean; offset_x: number; offset_y: number; scale_factor: number }} arg2_options
+ *
+ * @returns {void}
+ */
+function applyClickInfoPanelPosition (
+  arg0_el: HTMLDivElement | null,
+  arg1_pos: { x: number; y: number } | null,
+  arg2_options: { is_mobile: boolean; offset_x: number; offset_y: number; scale_factor: number }
+): void {
+  //Convert from parameters
+  let el = arg0_el
+  let pos = arg1_pos
+  let options = (arg2_options) ? arg2_options : { is_mobile: false, offset_x: 14, offset_y: -16, scale_factor: 1 }
+
+  //Guard clauses
+  if (!el)
+    return
+  if (!pos) {
+    el.style.visibility = 'hidden'
+    return
+  }
+
+  //Declare local instance variables
+  let parent_el = el.offsetParent as HTMLElement | null
+  let tx = pos.x + options.offset_x
+  let ty = pos.y + options.offset_y
+
+  //Function body
+  if (options.is_mobile && parent_el) {
+    let max_tx: number
+    let max_ty: number
+    let parent_h = parent_el.clientHeight
+    let parent_w = parent_el.clientWidth
+    let visual_h = el.offsetHeight*options.scale_factor
+    let visual_w = el.offsetWidth*options.scale_factor
+
+    if (tx + visual_w > parent_w - 6)
+      tx = pos.x - visual_w - options.offset_x
+    max_tx = Math.max(6, parent_w - visual_w - 6)
+    max_ty = Math.max(6, parent_h - visual_h - 6)
+    tx = Math.max(6, Math.min(max_tx, tx))
+    ty = Math.max(6, Math.min(max_ty, ty))
+  }
+
+  el.style.visibility = 'visible'
+  el.style.transform = options.is_mobile
+    ? `translate3d(${tx}px, ${ty}px, 0) scale(${options.scale_factor})`
+    : `translate3d(${tx}px, ${ty}px, 0)`
 }
 
 /**
@@ -205,12 +260,12 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
   )
   let cursor_pos_store = props.cursorPosStore
   let localisation = useLocalisation()
-  let offset_x = is_mobile ? 7 : 14
+  let offset_x: number
   let offset_y: number
   let panel_ref = useRef<HTMLDivElement>(null)
   let pos = cursor_pos_store ? (cursor_pos_store.get() || props.pos) : props.pos
   let profession_label = ''
-  let scale_factor = is_mobile ? 0.5 : 1
+  let scale_factor = is_mobile ? 0.75 : 1
   let stadester_config = props.stadesterConfig
   let t = localisation.t
 
@@ -222,50 +277,25 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
   } else if (has_stadester) {
     base_offset_y = -24
   }
-  offset_y = is_mobile ? Math.round(base_offset_y*0.5) : base_offset_y
+  offset_x = Math.round(14*scale_factor)
+  offset_y = Math.round(base_offset_y*scale_factor)
+
+  useLayoutEffect(() => {
+    applyClickInfoPanelPosition(
+      panel_ref.current,
+      cursor_pos_store ? (cursor_pos_store.get() || props.pos) : props.pos,
+      { is_mobile, offset_x, offset_y, scale_factor }
+    )
+  }, [cursor_pos_store, hovered_city, hovered_historical, hovered_rsna, info, is_mobile, offset_x, offset_y, props.pos, scale_factor])
 
   useEffect(() => {
-    let applyPos = function (arg0_p: { x: number; y: number } | null) {
-      let el = panel_ref.current
-      if (!el)
-        return
-      if (!arg0_p) {
-        el.style.visibility = 'hidden'
-        return
-      }
-
-      let parent_el = el.offsetParent as HTMLElement | null
-      let tx = arg0_p.x + offset_x
-      let ty = arg0_p.y + offset_y
-
-      if (is_mobile && parent_el) {
-        let max_tx: number
-        let max_ty: number
-        let parent_h = parent_el.clientHeight
-        let parent_w = parent_el.clientWidth
-        let visual_h = el.offsetHeight*scale_factor
-        let visual_w = el.offsetWidth*scale_factor
-
-        if (tx + visual_w > parent_w - 6)
-          tx = arg0_p.x - visual_w - offset_x
-        max_tx = Math.max(6, parent_w - visual_w - 6)
-        max_ty = Math.max(6, parent_h - visual_h - 6)
-        tx = Math.max(6, Math.min(max_tx, tx))
-        ty = Math.max(6, Math.min(max_ty, ty))
-      }
-
-      el.style.visibility = 'visible'
-      el.style.transform = is_mobile
-        ? `translate3d(${tx}px, ${ty}px, 0) scale(0.5)`
-        : `translate3d(${tx}px, ${ty}px, 0)`
-    }
-
-    applyPos(cursor_pos_store ? (cursor_pos_store.get() || props.pos) : props.pos)
     if (!cursor_pos_store)
       return undefined
 
-    return cursor_pos_store.subscribe(applyPos)
-  }, [cursor_pos_store, is_mobile, offset_x, offset_y, props.pos, scale_factor])
+    return cursor_pos_store.subscribe((arg0_p) => {
+      applyClickInfoPanelPosition(panel_ref.current, arg0_p, { is_mobile, offset_x, offset_y, scale_factor })
+    })
+  }, [cursor_pos_store, is_mobile, offset_x, offset_y, scale_factor])
 
   //Guard clauses
   if ((!has_raster && !has_stadester && !has_historical && !has_rsna) || (!cursor_pos_store && !pos))
@@ -328,7 +358,7 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
       style={{
         minWidth: '200px',
         transform: pos
-          ? (is_mobile ? `translate3d(${pos.x + offset_x}px, ${pos.y + offset_y}px, 0) scale(0.5)` : `translate3d(${pos.x + offset_x}px, ${pos.y + offset_y}px, 0)`)
+          ? (is_mobile ? `translate3d(${pos.x + offset_x}px, ${pos.y + offset_y}px, 0) scale(${scale_factor})` : `translate3d(${pos.x + offset_x}px, ${pos.y + offset_y}px, 0)`)
           : 'translate3d(-9999px, -9999px, 0)',
         transformOrigin: 'top left',
         transition: 'none',

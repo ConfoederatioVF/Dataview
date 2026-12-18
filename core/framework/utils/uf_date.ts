@@ -397,6 +397,65 @@ export let UfDate = {
 
 
   /**
+   * Returns today's calendar date in GMT+0 (UTC).
+   *
+   * @param {Date} [arg0_now]
+   *
+   * @returns {UfDateObject}
+   */
+  getCurrentGmtDate: function (arg0_now?: Date): UfDateObject {
+    //Convert from parameters
+    let now = (arg0_now) ? arg0_now : new Date()
+
+    //Return statement
+    return {
+      day: now.getUTCDate(),
+      hour: 0,
+      minute: 0,
+      month: now.getUTCMonth() + 1,
+      year: now.getUTCFullYear(),
+    }
+  },
+
+
+  /**
+   * Returns today's GMT+0 calendar key in YYYY-MM-DD format for day-rollover tracking.
+   *
+   * @param {Date} [arg0_now]
+   *
+   * @returns {string}
+   */
+  getCurrentGmtDayKey: function (arg0_now?: Date): string {
+    //Convert from parameters
+    let date_obj = UfDate.getCurrentGmtDate(arg0_now)
+
+    //Declare local instance variables
+    let day_str = String(date_obj.day).padStart(2, '0')
+    let month_str = String(date_obj.month).padStart(2, '0')
+    let year_str = String(date_obj.year).padStart(4, '0')
+
+    //Return statement
+    return `${year_str}-${month_str}-${day_str}`
+  },
+
+
+  /**
+   * Returns today's GMT+0 calendar date expressed as a continuous fractional year.
+   *
+   * @param {Date} [arg0_now]
+   *
+   * @returns {number}
+   */
+  getCurrentGmtFractionalYear: function (arg0_now?: Date): number {
+    //Convert from parameters
+    let date_obj = UfDate.getCurrentGmtDate(arg0_now)
+
+    //Return statement
+    return UfDate.toFractionalYear(date_obj)
+  },
+
+
+  /**
    * Returns the number of days in a given month of a given year.
    *
    * @param {number} arg0_year
@@ -454,6 +513,31 @@ export let UfDate = {
 
     //Return statement
     return month_found
+  },
+
+
+  /**
+   * Builds the logarithmic timeline milestone stops ending dynamically at today's GMT date ('Now').
+   *
+   * @param {Date} [arg0_now]
+   *
+   * @returns {TimelineMilestone[]}
+   */
+  getTimelineMilestones: function (arg0_now?: Date): TimelineMilestone[] {
+    //Convert from parameters
+    let now_year = UfDate.getCurrentGmtFractionalYear(arg0_now)
+
+    //Return statement
+    return [
+      { label: '10000BC', pos: 0/7, year: -10000 },
+      { label: '1000BC', pos: 1/7, year: -1000 },
+      { label: '1AD', pos: 2/7, year: 1 },
+      { label: '1000AD', pos: 3/7, year: 1000 },
+      { label: '1800AD', pos: 4/7, year: 1800 },
+      { label: '1900AD', pos: 5/7, year: 1900 },
+      { label: '1950AD', pos: 6/7, year: 1950 },
+      { isNow: true, label: 'Now', pos: 7/7, year: now_year },
+    ]
   },
 
 
@@ -640,15 +724,19 @@ export let UfDate = {
    * across the logarithmic milestone distribution.
    *
    * @param {number} arg0_pos
+   * @param {TimelineMilestone[]} [arg1_milestones]
    *
    * @returns {number}
    */
-  timelinePositionToYear: function (arg0_pos: number): number {
+  timelinePositionToYear: function (
+    arg0_pos: number,
+    arg1_milestones?: TimelineMilestone[]
+  ): number {
     //Convert from parameters
     let pos = Math.max(0, Math.min(1, arg0_pos))
-
-    //Declare local instance variables
-    let ms = TIMELINE_MILESTONES
+    let ms = (arg1_milestones && arg1_milestones.length > 0)
+      ? arg1_milestones
+      : UfDate.getTimelineMilestones()
 
     //Guard clauses
     if (pos <= 0)
@@ -719,15 +807,19 @@ export let UfDate = {
    * across the logarithmic milestone distribution.
    *
    * @param {number} arg0_year
+   * @param {TimelineMilestone[]} [arg1_milestones]
    *
    * @returns {number}
    */
-  yearToTimelinePosition: function (arg0_year: number): number {
+  yearToTimelinePosition: function (
+    arg0_year: number,
+    arg1_milestones?: TimelineMilestone[]
+  ): number {
     //Convert from parameters
     let year = arg0_year === 0 ? 1 : arg0_year
-
-    //Declare local instance variables
-    let ms = TIMELINE_MILESTONES
+    let ms = (arg1_milestones && arg1_milestones.length > 0)
+      ? arg1_milestones
+      : UfDate.getTimelineMilestones()
 
     //Guard clauses
     if (year <= ms[0].year)
@@ -754,18 +846,10 @@ export let UfDate = {
 }
 
 export interface TimelineMilestone {
+  isNow?: boolean
   label: string
   pos: number // 0.0 to 1.0
   year: number
 }
 
-export let TIMELINE_MILESTONES: TimelineMilestone[] = [
-  { label: '10000BC', pos: 0/7, year: -10000 },
-  { label: '1000BC', pos: 1/7, year: -1000 },
-  { label: '1AD', pos: 2/7, year: 1 },
-  { label: '1000AD', pos: 3/7, year: 1000 },
-  { label: '1800AD', pos: 4/7, year: 1800 },
-  { label: '1900AD', pos: 5/7, year: 1900 },
-  { label: '1950AD', pos: 6/7, year: 1950 },
-  { label: '2025AD', pos: 7/7, year: 2025 },
-]
+export let TIMELINE_MILESTONES: TimelineMilestone[] = UfDate.getTimelineMilestones()

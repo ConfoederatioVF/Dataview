@@ -358,6 +358,7 @@
     selectExactDate: 'Klicken, um exaktes historisches Datum zu wählen',
     snapDescription: 'Nur tatsächliche Rasterdaten ansteuern',
     loopDescription: 'Am Ende von vorne beginnen',
+    now: 'Jetzt',
     jumpToMilestone: 'Springe zu £1£',
   },
   analytics: {

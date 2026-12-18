@@ -400,6 +400,7 @@ export interface LocalisationConfig {
     loadingRaster: string
     loop: string
     loopDescription: string
+    now: string
     pause: string
     play: string
     rasterReady: string

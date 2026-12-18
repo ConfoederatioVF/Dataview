@@ -358,6 +358,7 @@
     selectExactDate: 'Click to select exact historical date',
     snapDescription: 'Scrub only genuine raster dates',
     loopDescription: 'Restart from beginning at end',
+    now: 'Now',
     jumpToMilestone: 'Jump to £1£',
   },
   analytics: {

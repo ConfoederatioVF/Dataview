@@ -2,8 +2,6 @@ import React, { useEffect, useRef, useState } from 'react'
 import { ColorPalette, StadesterConfig } from '@framework/geopng/types.ts'
 import { getPaletteCssGradient } from '@framework/geopng/palettes.ts'
 import { RAINBOW_GROWTH_GRADIENT, resolveRegionChipColours } from '@framework/stadester/stadester_colours.ts'
-import { resolveDefaultStadesterDataset, resolveStadesterVersionLabel } from '@framework/stadester/stadester_versions.ts'
-import { STADESTER_CONFIG } from '@common'
 import { Icon } from '@ui/components/icon'
 import { useLocalisation } from '@localisation'
 
@@ -37,8 +35,6 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
 
   //Declare local instance variables
   let colour_mode = config.colorMode || 'growth'
-  let dataset_id = resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester, config.dataset)
-  let dataset_version: string
   let format: ReturnType<typeof useLocalisation>['format']
   let gradient_style: string
   let growth_palette = config.growthPalette || 'Rainbow'
@@ -55,7 +51,6 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
 
   //Function body
   localisation = useLocalisation()
-  dataset_version = resolveStadesterVersionLabel(dataset_id, STADESTER_CONFIG?.stadester?.versions, localisation.locale)
   format = localisation.format
   region_chips = resolveRegionChipColours(region_palette)
   t = localisation.t
@@ -105,7 +100,7 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
       style={{ width: (typeof width === 'number') ? `${width}px` : width }}
       className={`relative rounded-none border border-border bg-card/95 backdrop-blur-md px-[var(--padding)] ${is_minimised ? 'py-1.5' : 'pt-[var(--padding)] pb-2.5'} shadow-lg text-[var(--body-font-size)] text-card-foreground select-none font-sans`}
     >
-      {/* Header: Title, Dataset Tag, Rendered Count, and Chevron Toggle */}
+      {/* Header: Title, Rendered Count, and Chevron Toggle */}
       <div
         className={`flex items-center justify-between gap-2 ${is_minimised ? 'cursor-pointer' : 'pb-1.5 mb-1.5 border-b border-border/50'}`}
         onClick={is_minimised ? () => set_is_minimised(false) : undefined}
@@ -113,9 +108,6 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
         <div className="flex items-center gap-1.5 min-w-0">
           <Icon name="location_city" className="text-primary text-xs shrink-0" />
           <span className="font-bold text-white text-xs truncate">{t.mapPanels.stadesterLegend.settlements}</span>
-          <span className="text-[10px] px-1 py-0.2 bg-muted text-muted-foreground border border-border shrink-0 font-mono">
-            {dataset_version}
-          </span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">

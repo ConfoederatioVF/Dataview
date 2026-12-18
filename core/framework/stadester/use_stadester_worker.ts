@@ -1,6 +1,7 @@
 import { startTransition, useEffect, useRef, useState } from 'react'
 import { CLIENT_STADESTER_SCALING } from '../../../common/optimisation/stadester_scaling_client.ts'
 import { STADESTER_CONFIG } from '@common'
+import { onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
 import { computeViewportFetchBudget } from './stadester_screenspace_cull.ts'
 import { computeUpcomingPlaybackYears, resolveStadesterDateQuery } from './stadester_utils.ts'
@@ -144,12 +145,15 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let pick_base_gen_ref = useRef<number>(-1)
   let pick_base_ref = useRef<WorkerPickBase | undefined>(undefined)
   let [points, set_points] = useState<WorkerProcessedPoint[]>([])
+  let prewarm_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
+  let prewarmed_key_ref = useRef<string>('')
   let [reconciled_in_worker, set_reconciled_in_worker] = useState<boolean>(false)
   let [rendered_date_key, set_rendered_date_key] = useState<string | null>(null)
   let [rendered_max_cities, set_rendered_max_cities] = useState<number | null>(null)
   let [rendered_year, set_rendered_year] = useState<number | null>(null)
   let req_id_ref = useRef<number>(0)
   let [selected_city_point, set_selected_city_point] = useState<WorkerProcessedPoint | null | undefined>(null)
+  let [stadester_revision, set_stadester_revision] = useState<number>(0)
   let stream_debounce_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let stream_id_ref = useRef<number>(0)
   let viewport_active_sent_ref = useRef<boolean>(false)
@@ -287,6 +291,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
           return
         }
 
+        if (msg.type === 'PREWARM_READY') {
+          prewarmed_key_ref.current = msg.prewarmKey
+          return
+        }
+
         if (msg.type === 'STREAM_ERROR') {
           if (msg.streamId === stream_id_ref.current) {
             set_is_stream_pending(false)
@@ -306,6 +315,12 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
             let res_cnt = msg.streamResultCount || 0
             if (req_max === 0 || res_cnt < req_max)
               last_stream_req_ref.current.exhausted = true
+            if (msg.streamWorldExhausted) {
+              last_stream_req_ref.current.bbox = null
+              last_stream_req_ref.current.exhausted = true
+              last_stream_req_ref.current.requested_max = 0
+              prewarmed_key_ref.current = `${last_sent_dataset_ref.current}:${msg.renderedDateKey ?? String(msg.renderedYear)}:${last_sent_min_pop_ref.current}:${last_sent_include_aliases_ref.current ? 1 : 0}`
+            }
           }
 
           let is_monotonic_req = msg.reqId >= min_accepted_req_id_ref.current && msg.reqId >= last_committed_req_id_ref.current
@@ -369,6 +384,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         clearTimeout(stream_debounce_ref.current)
       if (defer_timer_ref.current)
         clearTimeout(defer_timer_ref.current)
+      if (prewarm_timer_ref.current)
+        clearTimeout(prewarm_timer_ref.current)
       if (pending_raf_ref.current !== null)
         cancelAnimationFrame(pending_raf_ref.current)
       if (worker)
@@ -376,6 +393,21 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       worker_ref.current = null
     }
   }, [is_interacting_ref])
+
+  //1b. Clear worker viewport cache and force fresh stream on backend Stadestér cache rebuild
+  useEffect(() => {
+    return onStadesterUpdate(() => {
+      last_stream_req_ref.current = null
+      prewarmed_key_ref.current = ''
+      viewport_active_sent_ref.current = false
+      last_sent_wire_buf_ref.current = null
+      last_sent_bin_key_ref.current = ''
+      force_next_emit_ref.current = true
+      data_version_ref.current++
+      worker_ref.current?.postMessage({ type: 'CLEAR_CACHE' } as WorkerInMessage)
+      set_stadester_revision((arg0_prev) => arg0_prev + 1)
+    })
+  }, [])
 
   //2. Sync historical borders lookup context to worker once per year / border dataset update
   useEffect(() => {
@@ -422,6 +454,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       last_sent_include_aliases_ref.current = false
       last_sent_wire_buf_ref.current = null
       last_stream_req_ref.current = null
+      prewarmed_key_ref.current = ''
       viewport_active_sent_ref.current = false
       data_version_ref.current++
       set_visible_count(undefined)
@@ -532,6 +565,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
     if (year_changed || dataset_changed || min_pop_changed) {
       last_stream_req_ref.current = null
+      prewarmed_key_ref.current = ''
       viewport_active_sent_ref.current = false
     }
 
@@ -584,6 +618,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     config?.display_options?.prefer_least_diacritics,
     config?.maxCities,
     config?.minPop,
+    stadester_revision,
   ])
 
   //4. Off-thread screenspace viewport streaming (and high-cap/All world streaming) inside the Web Worker
@@ -607,6 +642,21 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
           type: 'CANCEL_VIEWPORT',
         } as WorkerInMessage)
       }
+    }
+
+    if (!config?.enabled) {
+      cancelStream(false)
+      return
+    }
+
+    let cur_prewarm_key = `${effective_dataset}:${effective_date_key}:${effective_min_pop}:${effective_include_aliases ? 1 : 0}`
+    if (prewarmed_key_ref.current === cur_prewarm_key) {
+      if (stream_debounce_ref.current) {
+        clearTimeout(stream_debounce_ref.current)
+        stream_debounce_ref.current = null
+      }
+      set_is_stream_pending(false)
+      return
     }
 
     let max_cities = effective_max_cities
@@ -633,7 +683,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
           prev_req.base_meta_key === base_meta_key &&
           prev_req.bbox !== null &&
           isGeoBBoxContained(budget.exactBbox, prev_req.bbox) &&
-          (prev_req.exhausted || ((prev_req.requested_max === 0 || (budget.serverMax > 0 && prev_req.requested_max >= budget.serverMax)) && budget.exactArea >= prev_req.exact_area*0.55))
+          (prev_req.exhausted || ((prev_req.requested_max === 0 || (budget.serverMax > 0 && prev_req.requested_max >= budget.serverMax)) && budget.exactArea >= prev_req.exact_area*0.40))
         )
       : Boolean(
           prev_req &&
@@ -701,14 +751,14 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       }
     }
 
-    let is_immediate = is_playing || !is_zoomed_viewport || !prev_req || prev_req.base_meta_key !== base_meta_key || prev_req.requested_max !== req_cap
+    let is_immediate = is_playing || !is_zoomed_viewport || !prev_req || prev_req.base_meta_key !== base_meta_key || (prev_req.requested_max === 0) !== (req_cap === 0)
     if (is_immediate) {
       dispatchStream()
     } else {
       stream_debounce_ref.current = setTimeout(() => {
         stream_debounce_ref.current = null
         dispatchStream()
-      }, 100)
+      }, 20)
     }
 
     return () => {
@@ -729,7 +779,58 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     is_playing,
     playback_speed,
     projection,
+    stadester_revision,
     view_state,
+  ])
+
+  //4b. Idle off-thread full-year spatial prewarm so every subsequent pan/zoom/projection jump resolves in <1ms with zero HTTP
+  useEffect(() => {
+    if (prewarm_timer_ref.current) {
+      clearTimeout(prewarm_timer_ref.current)
+      prewarm_timer_ref.current = null
+    }
+    if (
+      !worker_ref.current ||
+      !config?.enabled ||
+      !enable_viewport_streaming ||
+      !CLIENT_STADESTER_SCALING.enable_viewport_tiles ||
+      is_playing
+    ) {
+      return
+    }
+    let cur_prewarm_key = `${effective_dataset}:${effective_date_key}:${effective_min_pop}:${effective_include_aliases ? 1 : 0}`
+    if (prewarmed_key_ref.current === cur_prewarm_key)
+      return
+
+    prewarm_timer_ref.current = setTimeout(() => {
+      prewarm_timer_ref.current = null
+      worker_ref.current?.postMessage({
+        dataset: effective_dataset,
+        day: date_query.day,
+        includeAliases: effective_include_aliases,
+        minPop: effective_min_pop,
+        month: date_query.month,
+        type: 'PREWARM_YEAR',
+        year: effective_year,
+      } as WorkerInMessage)
+    }, 180)
+
+    return () => {
+      if (prewarm_timer_ref.current) {
+        clearTimeout(prewarm_timer_ref.current)
+        prewarm_timer_ref.current = null
+      }
+    }
+  }, [
+    config?.dataset,
+    config?.display_options?.prefer_least_diacritics,
+    config?.enabled,
+    config?.minPop,
+    effective_date_key,
+    effective_year,
+    enable_viewport_streaming,
+    is_playing,
+    stadester_revision,
   ])
 
   //5. Dispatch layout computation on camera/viewport/style/border changes
@@ -814,11 +915,13 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       selected_city_key,
       projection,
     ])
-    let wire_changed = !is_viewport_active && last_dispatched_wire_ref.current !== wire_buffer
+    let cur_prewarm_key = `${effective_dataset}:${effective_date_key}:${effective_min_pop}:${effective_include_aliases ? 1 : 0}`
+    let has_prewarmed_world = prewarmed_key_ref.current === cur_prewarm_key
+    let wire_changed = !is_viewport_active && !has_prewarmed_world && last_dispatched_wire_ref.current !== wire_buffer
     let data_ver_changed = last_dispatched_data_ver_ref.current !== data_version_ref.current
     let borders_ver_changed = last_dispatched_borders_ver_ref.current !== borders_version_ref.current
-    let cities_changed_fallback = !wire_buffer && last_dispatched_cities_ref.current !== cities
-    let is_waiting_for_wire = Boolean(!is_viewport_active && wire_meta && (wire_meta.year !== effective_year || (wire_meta.dateKey && wire_meta.dateKey !== effective_date_key)))
+    let cities_changed_fallback = !wire_buffer && !has_prewarmed_world && last_dispatched_cities_ref.current !== cities
+    let is_waiting_for_wire = Boolean(!is_viewport_active && !has_prewarmed_world && wire_meta && (wire_meta.year !== effective_year || (wire_meta.dateKey && wire_meta.dateKey !== effective_date_key)))
 
     //Do not dispatch a redundant layout on the old year's wire while the new year's STADWIR3 fetch is still in flight
     if (
@@ -886,8 +989,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         dataset: effective_dataset,
         dateKey: effective_date_key,
         displayOptions: serialisable_display_options,
-        expectViewportStream: is_viewport_active,
-        expectWorldStream: needs_world_worker_fetch,
+        expectViewportStream: is_viewport_active && !has_prewarmed_world,
+        expectWorldStream: needs_world_worker_fetch && !has_prewarmed_world,
         forceEmit: force_for_data,
         growthPalette: growth_palette,
         heuristicCulling: (config.heuristicCulling !== undefined)
@@ -927,13 +1030,13 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       dispatchLayout()
     } else {
       let elapsed_ms = performance.now() - last_dispatch_ms_ref.current
-      if (elapsed_ms >= 48) {
+      if (elapsed_ms >= 16) {
         dispatchLayout()
       } else {
         debounce_timer_ref.current = setTimeout(() => {
           debounce_timer_ref.current = null
           dispatchLayout()
-        }, Math.max(4, Math.ceil(48 - elapsed_ms)))
+        }, Math.max(4, Math.ceil(16 - elapsed_ms)))
       }
     }
 

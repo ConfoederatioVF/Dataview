@@ -133,14 +133,12 @@
           title: "Downloads",
           open: false,
           content: [
-            "- Atlas 0.7: [Datavault](https://datavault.confoederatio.org/s/rPntqXwCxzXg4Bk)",
-            "  - We do not feel that Atlas 0.7 is in a strong position for release; we are working on this.",
+            "- Atlas 1.0: [Datavault](https://datavault.confoederatio.org/s/rPntqXwCxzXg4Bk)",
             "- Eoscala 1.5: [Datavault](https://datavault.confoederatio.org/s/2Kytdej7ABpw4rr)",
             "- Velkscala 1.0: [Datavault](https://datavault.confoederatio.org/s/44Pfgt7ya8wE77b)",
-            "- Stadestér is available as **part of Velkscala**. Whilst separate images are available below, they may be significantly out-of-date.",
-            "  - Stadestér 2.0: Bundled with Velkscala/Operation Viscount (Default)",
-            "  - Stadestér 1.1: [Datavault](https://datavault.confoederatio.org/s/QcXSrmcA7qYSmR6)",
-            "  - Stadestér 1.0: [Datavault](https://datavault.confoederatio.org/s/CBT74PsEc6tCZFx) | [Zenodo](https://zenodo.org/records/17180328)",
+            "- Stadestér (All Versions): [Datavault](https://datavault.confoederatio.org/s/QcXSrmcA7qYSmR6)",
+            "  - Stadestér 1.0: [Zenodo](https://zenodo.org/records/17180328)",
+            "  - Viscount (internal research): [Datavault](https://datavault.confoederatio.org/s/KQGzFH3xmYpcAXC)"
           ]
         },
         {

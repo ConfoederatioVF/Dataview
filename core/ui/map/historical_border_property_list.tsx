@@ -52,6 +52,9 @@ export let HistoricalBorderPropertyList: React.FC<HistoricalBorderPropertyListPr
       )}
       {items_array.map((arg0_item) => {
         let is_link = /^https?:\/\//i.test(arg0_item.value)
+        let title_str = arg0_item.value
+        if (arg0_item.bracket_value)
+          title_str = `${arg0_item.value} (${arg0_item.bracket_value})`
 
         return (
           <React.Fragment key={arg0_item.key}>
@@ -69,7 +72,12 @@ export let HistoricalBorderPropertyList: React.FC<HistoricalBorderPropertyListPr
                 <Icon name="open_in_new" size={10} className="shrink-0 text-[rgb(200,40,40)]" />
               </a>
             ) : (
-              <span className="text-foreground font-medium truncate" title={arg0_item.value}>{arg0_item.value}</span>
+              <span className="text-foreground font-medium truncate" title={title_str}>
+                {arg0_item.value}
+                {arg0_item.bracket_value && (
+                  <span className="font-normal text-muted-foreground ml-1">({arg0_item.bracket_value})</span>
+                )}
+              </span>
             )}
           </React.Fragment>
         )

@@ -7,7 +7,7 @@ import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { SourcesSection } from '@ui/components/sources_section'
 import { UfDate } from '@framework/utils/uf_date'
-import { isCityCapitalAtYear, resolveHistoricalCityName } from '@framework/stadester/city_metadata_framework.ts'
+import { getMaxTemporalInterpolationGap, isCityCapitalAtYear, resolveHistoricalCityName } from '@framework/stadester/city_metadata_framework.ts'
 import { useLocalisation } from '@localisation'
 
 export interface CityDetailsPanelProps {
@@ -258,23 +258,50 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
     polity_name = undefined
   }
 
-  //Extract population for current year (safely handle primitive vs dictionary)
+  //Extract population for current year via log-linear interpolation matching the server binary engine
   pop_at_year = 0
   if (full_record?.population && typeof full_record.population === 'object') {
     let yr_str = String(current_year)
     if (full_record.population[yr_str] !== undefined) {
       pop_at_year = full_record.population[yr_str]
     } else {
-      let yrs = Object.keys(full_record.population).map(Number).sort((arg0_a, arg0_b) => arg0_a - arg0_b)
-      let best_yr: number | null = null
-      for (let i = 0; i < yrs.length; i++) {
-        if (yrs[i] <= current_year)
-          best_yr = yrs[i]
+      let yrs = Object.keys(full_record.population).map(Number).filter(Number.isFinite).sort((arg0_a, arg0_b) => arg0_a - arg0_b)
+      if (yrs.length > 0) {
+        if (current_year <= yrs[0]) {
+          pop_at_year = full_record.population[String(yrs[0])] || 0
+        } else if (current_year >= yrs[yrs.length - 1]) {
+          pop_at_year = full_record.population[String(yrs[yrs.length - 1])] || 0
+        } else {
+          let hi = yrs.length
+          let lo = 0
+          for (let z = 0; z < 32 && lo < hi; z++) {
+            let mid = (lo + hi) >> 1
+            if (yrs[mid] < current_year)
+              lo = mid + 1
+            else
+              hi = mid
+          }
+          let idx = Math.max(1, Math.min(yrs.length - 1, lo))
+          let y0 = yrs[idx - 1]
+          let y1 = yrs[idx]
+          let p0 = full_record.population[String(y0)] || 0
+          let p1 = full_record.population[String(y1)] || 0
+          let dt = y1 - y0
+          let max_gap = getMaxTemporalInterpolationGap(y0, y1)
+
+          if (dt > max_gap && current_year > y0 && current_year < y1) {
+            pop_at_year = 0
+          } else if (p0 >= 0.01 && p1 >= 0.01 && dt > 0) {
+            let calc_pop = p0*Math.pow(p1/p0, (current_year - y0)/dt)
+            pop_at_year = calc_pop >= 1 ? Math.round(calc_pop) : Math.round(calc_pop*1000)/1000
+          } else if (p0 < 0.01) {
+            pop_at_year = 0
+          } else if (p1 < 0.01 && dt > 0) {
+            let decay_pop = p0*(1 - (current_year - y0)/dt)
+            pop_at_year = decay_pop >= 1 ? Math.round(decay_pop) : (decay_pop >= 0.01 ? Math.round(decay_pop*1000)/1000 : 0)
+          }
+        }
       }
-      if (best_yr === null && yrs.length > 0)
-        best_yr = yrs[0]
-      if (best_yr !== null)
-        pop_at_year = full_record.population[String(best_yr)] || 0
     }
   } else if (typeof (city as any).population === 'number') {
     pop_at_year = (city as any).population

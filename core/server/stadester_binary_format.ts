@@ -1,6 +1,11 @@
 import fs from 'fs'
 import path from 'path'
-import type { CapitalRecord, HistoricalNameRecord } from '../framework/stadester/city_metadata_framework.ts'
+import {
+  getMaxTemporalInterpolationGap,
+  type CapitalRecord,
+  type HistoricalNameRecord,
+} from '../framework/stadester/city_metadata_framework.ts'
+import { isCorruptedCityName, isNonLatinCanonicalName } from '../framework/stadester/city_name_framework.ts'
 
 export let BINARY_FORMAT_VERSION = 3
 export let BINARY_MAGIC = 'STADBIN1'
@@ -167,51 +172,16 @@ export function getEraBandIndex (arg0_year: number): number {
 
 
 /**
- * Returns the HYDE temporal benchmark step interval at a historical year.
- *
- * @param {number} arg0_year
- *
- * @returns {number}
- */
-function getBinaryHydeInterval (arg0_year: number): number {
-  //Convert from parameters
-  let year = arg0_year
-
-  //Guard clauses
-  if (!Number.isFinite(year))
-    return 200
-
-  //Function body
-  if (year < 0)
-    return 1000
-  if (year < 1700)
-    return 100
-
-  //Return statement
-  return 10
-}
-
-
-/**
- * Returns maximum allowed temporal interpolation gap between two anchor years.
+ * Returns maximum allowed temporal interpolation gap between two strictly positive anchor years.
  *
  * @param {number} arg0_y0
  * @param {number} arg1_y1
  *
  * @returns {number}
  */
-function getBinaryMaxTemporalGap (arg0_y0: number, arg1_y1: number): number {
-  //Convert from parameters
-  let y0 = arg0_y0
-  let y1 = arg1_y1
-
-  //Declare local instance variables
-  let i0 = getBinaryHydeInterval(y0)
-  let i1 = getBinaryHydeInterval(y1)
-  let im = getBinaryHydeInterval((y0 + y1)/2)
-
+export function getBinaryMaxTemporalGap (arg0_y0: number, arg1_y1: number): number {
   //Return statement
-  return Math.max(200, i0, i1, im)
+  return getMaxTemporalInterpolationGap(arg0_y0, arg1_y1)
 }
 
 
@@ -404,10 +374,18 @@ export function resolveBinaryCityNameAtFrac (
 
   if (!is_ghsl || target_frac < 1975) {
     for (let i = len - 1; i >= 0; i--) {
-      if (target_frac >= store.hist_year_frac[off + i])
-        return readPackedString(store.hist_name_buf, store.hist_name_off, off + i)
+      if (target_frac >= store.hist_year_frac[off + i]) {
+        let cand_nm = readPackedString(store.hist_name_buf, store.hist_name_off, off + i)
+        if (cand_nm && !isCorruptedCityName(cand_nm) && !isNonLatinCanonicalName(cand_nm))
+          return cand_nm
+      }
     }
-    return readPackedString(store.hist_name_buf, store.hist_name_off, off)
+    for (let i = 0; i < len; i++) {
+      let first_nm = readPackedString(store.hist_name_buf, store.hist_name_off, off + i)
+      if (first_nm && !isCorruptedCityName(first_nm) && !isNonLatinCanonicalName(first_nm))
+        return first_nm
+    }
+    return default_name
   }
 
   //Legacy post-1975 bifurcated resolution for ghsl-* entries

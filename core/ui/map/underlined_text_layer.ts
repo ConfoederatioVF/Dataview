@@ -2,12 +2,14 @@ import { Accessor, Color } from '@deck.gl/core'
 import { TextLayer, TextLayerProps, _TextBackgroundLayer as TextBackgroundLayer } from '@deck.gl/layers'
 
 export type UnderlinedTextLayerProps<DataT = any> = TextLayerProps<DataT> & {
+  enableUnderlines?: boolean
   getUnderlineColor?: Accessor<DataT, Color>
   isUnderlined?: (arg0_d: DataT) => boolean
 }
 
 let default_props = {
   ...TextLayer.defaultProps,
+  enableUnderlines: true,
   getUnderlineColor: { type: 'accessor', value: [255, 220, 0, 255] },
   isUnderlined: { type: 'function', value: () => false },
 }
@@ -47,8 +49,22 @@ export class UnderlinedTextLayer<DataT = any, ExtraPropsT extends {} = {}> exten
     let update_triggers = all_props.updateTriggers
 
     //Guard clauses
-    if (!sublayers || sublayers.length === 0)
+    if (!sublayers || sublayers.length === 0 || all_props.enableUnderlines === false)
       return sublayers
+
+    if (Array.isArray(all_props.data)) {
+      let has_any_underlined = false
+      for (let i = 0; i < all_props.data.length; i++) {
+        let item = all_props.data[i]
+        let active = typeof is_underlined_fn === 'function' ? is_underlined_fn(item) : Boolean(item?.isCapital)
+        if (active) {
+          has_any_underlined = true
+          break
+        }
+      }
+      if (!has_any_underlined)
+        return sublayers
+    }
 
     //Function body
     underline_layer = new bg_class(

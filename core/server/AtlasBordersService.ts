@@ -754,7 +754,7 @@ export class AtlasBordersService {
 
     //Delegate subadmin and unified ADM0-ADM3 datasets to spatial-temporal LOD cache
     if (isSubadminDatasetId(dataset)) {
-      let adm0_provider = (dataset === 'adm_unified_borders')
+      let adm0_provider = (dataset === 'adm_unified_borders' || dataset === 'subadmin_borders')
         ? () => {
           let defacto_res = AtlasBordersService.getBordersAtYear(target_year, {
             dataset: 'defacto_borders',

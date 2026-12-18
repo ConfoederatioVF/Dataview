@@ -1,5 +1,5 @@
 import { parseYearMonthDay } from '../framework/stadester/city_metadata_framework.ts'
-import { getPrimaryCityName } from '../framework/stadester/city_name_framework.ts'
+import { getPrimaryCityName, isCorruptedCityName, isNonLatinCanonicalName } from '../framework/stadester/city_name_framework.ts'
 import {
   FLAG_HAS_HIST_NAMES,
   FLAG_IS_GHSL,
@@ -22,8 +22,9 @@ import {
   type AuthCapitalEntry,
   type BinaryCitySelection,
 } from './stadester_wire_v3.ts'
+import { peekYearSpatialSnapshot } from './stadester_year_snapshot.ts'
 
-//Module-scoped reusable country/region remap buffers to avoid per-query allocations
+//Module-scoped reusable country/region remap & hist-name scratch buffers to avoid per-query allocations
 let WIRE_FLAG_HAS_CAPS = 1
 let WIRE_FLAG_HAS_OTHERS = 2
 let WIRE_FLAG_BINARY_TAIL = 4
@@ -31,7 +32,9 @@ let WIRE_FLAG_SPARSE_CAP_COLS = 8
 let WIRE_FLAG_U8_COUNTRY = 16
 let WIRE_FLAG_U8_REGION = 32
 let country_remap_buf = new Int32Array(1024)
+let hist_clean_buf_by_store = new WeakMap<BinaryDatasetStore, Map<number, Buffer | null>>()
 let region_remap_buf = new Int32Array(1024)
+let tmp_hist_rec = new Int32Array(8192)
 
 
 /**
@@ -55,13 +58,27 @@ function resolveHistNameIdxIfDifferent (
   let picked = -1
 
   if (!is_ghsl || target_frac < 1975) {
-    picked = off
+    picked = -1
     for (let i = len - 1; i >= 0; i--) {
       if (target_frac >= store.hist_year_frac[off + i]) {
-        picked = off + i
-        break
+        let cand_nm = readPackedString(store.hist_name_buf, store.hist_name_off, off + i)
+        if (cand_nm && !isCorruptedCityName(cand_nm) && !isNonLatinCanonicalName(cand_nm)) {
+          picked = off + i
+          break
+        }
       }
     }
+    if (picked === -1) {
+      for (let i = 0; i < len; i++) {
+        let first_nm = readPackedString(store.hist_name_buf, store.hist_name_off, off + i)
+        if (first_nm && !isCorruptedCityName(first_nm) && !isNonLatinCanonicalName(first_nm)) {
+          picked = off + i
+          break
+        }
+      }
+    }
+    if (picked === -1)
+      return -1
   } else {
     let active_1975_idx = -1
     let first_post_1975_idx = -1
@@ -226,11 +243,44 @@ export function packSelectionSliceToStadwir3 (
   let accel_c_dict = accel.country_dict
   let accel_c_idx = accel.country_idx
   let accel_n_flags = accel.name_flags
+  let clean_bufs = accel.clean_name_bufs
   let clean_overrides = accel.clean_name_overrides
   let store_c_dict_len = accel_c_dict.length
 
+  let snap = peekYearSpatialSnapshot(store, target_year)
+  let hist_default_arr: Int32Array | null = null
+  let hist_cache: Map<number, number> | null = null
+  if (snap) {
+    if (name_target_frac === target_year) {
+      if (!snap.hist_name_default_frac) {
+        let arr = new Int32Array(store.count)
+        arr.fill(-2)
+        snap.hist_name_default_frac = arr
+      }
+      hist_default_arr = snap.hist_name_default_frac
+    } else {
+      hist_cache = snap.hist_name_by_frac.get(name_target_frac) || null
+      if (!hist_cache) {
+        hist_cache = new Map()
+        if (snap.hist_name_by_frac.size >= 8) {
+          let oldest_frac = snap.hist_name_by_frac.keys().next().value
+          if (oldest_frac !== undefined)
+            snap.hist_name_by_frac.delete(oldest_frac)
+        }
+        snap.hist_name_by_frac.set(name_target_frac, hist_cache)
+      }
+    }
+  }
+  if (tmp_hist_rec.length < n)
+    tmp_hist_rec = new Int32Array(Math.max(n, tmp_hist_rec.length*2))
+
   let h_u8 = store.hist_name_buf
-  let hist_raw_overrides: Map<number, number> | null = null
+  let has_any_hist_raw = false
+  let hist_clean_cache = hist_clean_buf_by_store.get(store)
+  if (!hist_clean_cache) {
+    hist_clean_cache = new Map()
+    hist_clean_buf_by_store.set(store, hist_clean_cache)
+  }
   let k_off = store.key_offsets
   let k_u8 = new Uint8Array(store.key_buf.buffer, store.key_buf.byteOffset, store.key_buf.byteLength)
   let n_off = store.name_offsets
@@ -297,50 +347,105 @@ export function packSelectionSliceToStadwir3 (
 
     let nf = accel_n_flags[c_idx]
     let has_hist = (store_flags[c_idx] & FLAG_HAS_HIST_NAMES) !== 0
-    let hist_rec_idx = has_hist ? resolveHistNameIdxIfDifferent(store, c_idx, name_target_frac) : -1
+    let hist_rec_idx = -1
+    if (has_hist) {
+      if (hist_default_arr) {
+        let cached_hr = hist_default_arr[c_idx]
+        if (cached_hr !== -2) {
+          hist_rec_idx = cached_hr
+        } else {
+          hist_rec_idx = resolveHistNameIdxIfDifferent(store, c_idx, name_target_frac)
+          hist_default_arr[c_idx] = hist_rec_idx
+        }
+      } else if (hist_cache) {
+        let cached_hr = hist_cache.get(c_idx)
+        if (cached_hr !== undefined) {
+          hist_rec_idx = cached_hr
+        } else {
+          hist_rec_idx = resolveHistNameIdxIfDifferent(store, c_idx, name_target_frac)
+          hist_cache.set(c_idx, hist_rec_idx)
+        }
+      } else {
+        hist_rec_idx = resolveHistNameIdxIfDifferent(store, c_idx, name_target_frac)
+      }
+    }
+    tmp_hist_rec[i] = -1
     let primary_name_str: string | null = null
 
     if (hist_rec_idx !== -1 || (nf & (ACCEL_NAME_NEEDS_CLEAN | ACCEL_NAME_POP_DEPENDENT)) !== 0) {
       if (hist_rec_idx !== -1) {
-        let hs = store.hist_name_off[hist_rec_idx]
-        let he = store.hist_name_off[hist_rec_idx + 1]
-        let h_len = he - hs
-        let has_syntax = false
-        let has_q = false
-        let has_non_ascii = false
-        for (let b = hs; b < he; b++) {
-          let ch = h_u8[b]
-          if (ch === 59 || ch === 40 || ch === 91)
-            has_syntax = true
-          else if (ch === 63)
-            has_q = true
-          else if (ch >= 128)
-            has_non_ascii = true
-        }
-        let first_ch = h_len > 0 ? h_u8[hs] : 0
-        let h_needs_check = (
-          has_syntax ||
-          has_q ||
-          has_non_ascii ||
-          h_len <= 10 ||
-          first_ch === 45 ||
-          first_ch === 103 ||
-          first_ch === 115 ||
-          first_ch === 111
-        )
-        if (!h_needs_check) {
-          if (!hist_raw_overrides)
-            hist_raw_overrides = new Map()
-          hist_raw_overrides.set(i, hist_rec_idx)
-          name_bytes += h_len
+        let cached_h = hist_clean_cache.get(hist_rec_idx)
+        if (cached_h !== undefined) {
+          if (cached_h === null) {
+            tmp_hist_rec[i] = hist_rec_idx
+            has_any_hist_raw = true
+            name_bytes += store.hist_name_off[hist_rec_idx + 1] - store.hist_name_off[hist_rec_idx]
+          } else {
+            if (!override_names)
+              override_names = new Map()
+            override_names.set(i, cached_h)
+            name_bytes += cached_h.byteLength
+          }
         } else {
-          let hist_nm = readPackedString(store.hist_name_buf, store.hist_name_off, hist_rec_idx)
-          primary_name_str = getPrimaryCityName(hist_nm, pop)
-          let nm_buf = Buffer.from(primary_name_str, 'utf8')
-          if (!override_names)
-            override_names = new Map()
-          override_names.set(i, nm_buf)
-          name_bytes += nm_buf.byteLength
+          let hs = store.hist_name_off[hist_rec_idx]
+          let he = store.hist_name_off[hist_rec_idx + 1]
+          let h_len = he - hs
+          let has_syntax = false
+          let has_q = false
+          let has_non_ascii = false
+          for (let b = hs; b < he; b++) {
+            let ch = h_u8[b]
+            if (ch === 59 || ch === 40 || ch === 91)
+              has_syntax = true
+            else if (ch === 63)
+              has_q = true
+            else if (ch >= 128)
+              has_non_ascii = true
+          }
+          let first_ch = h_len > 0 ? h_u8[hs] : 0
+          let h_needs_check = (
+            has_syntax ||
+            has_q ||
+            has_non_ascii ||
+            h_len <= 10 ||
+            first_ch === 45 ||
+            first_ch === 103 ||
+            first_ch === 115 ||
+            first_ch === 111
+          )
+          if (!h_needs_check) {
+            hist_clean_cache.set(hist_rec_idx, null)
+            tmp_hist_rec[i] = hist_rec_idx
+            has_any_hist_raw = true
+            name_bytes += h_len
+          } else {
+            let hist_nm = readPackedString(store.hist_name_buf, store.hist_name_off, hist_rec_idx)
+            let p_lo = getPrimaryCityName(hist_nm, 1000)
+            let p_hi = getPrimaryCityName(hist_nm, 200000)
+            if (p_lo === p_hi) {
+              if (p_lo === hist_nm) {
+                hist_clean_cache.set(hist_rec_idx, null)
+                tmp_hist_rec[i] = hist_rec_idx
+                has_any_hist_raw = true
+                name_bytes += h_len
+              } else {
+                let nm_buf = Buffer.from(p_lo, 'utf8')
+                hist_clean_cache.set(hist_rec_idx, nm_buf)
+                primary_name_str = p_lo
+                if (!override_names)
+                  override_names = new Map()
+                override_names.set(i, nm_buf)
+                name_bytes += nm_buf.byteLength
+              }
+            } else {
+              primary_name_str = getPrimaryCityName(hist_nm, pop)
+              let nm_buf = Buffer.from(primary_name_str, 'utf8')
+              if (!override_names)
+                override_names = new Map()
+              override_names.set(i, nm_buf)
+              name_bytes += nm_buf.byteLength
+            }
+          }
         }
       } else if ((nf & ACCEL_NAME_POP_DEPENDENT) !== 0) {
         let base_nm = readPackedString(store.name_buf, n_off, c_idx)
@@ -351,12 +456,20 @@ export function packSelectionSliceToStadwir3 (
         override_names.set(i, nm_buf)
         name_bytes += nm_buf.byteLength
       } else {
-        primary_name_str = clean_overrides.get(c_idx) ?? readPackedString(store.name_buf, n_off, c_idx)
-        let nm_buf = Buffer.from(primary_name_str, 'utf8')
-        if (!override_names)
-          override_names = new Map()
-        override_names.set(i, nm_buf)
-        name_bytes += nm_buf.byteLength
+        let cached_nm_buf = clean_bufs.get(c_idx)
+        if (cached_nm_buf) {
+          if (!override_names)
+            override_names = new Map()
+          override_names.set(i, cached_nm_buf)
+          name_bytes += cached_nm_buf.byteLength
+        } else {
+          primary_name_str = clean_overrides.get(c_idx) ?? readPackedString(store.name_buf, n_off, c_idx)
+          let nm_buf = Buffer.from(primary_name_str, 'utf8')
+          if (!override_names)
+            override_names = new Map()
+          override_names.set(i, nm_buf)
+          name_bytes += nm_buf.byteLength
+        }
       }
     } else {
       name_bytes += n_off[c_idx + 1] - n_off[c_idx]
@@ -385,7 +498,7 @@ export function packSelectionSliceToStadwir3 (
           ? primary_name_str
           : (hist_rec_idx !== -1
               ? readPackedString(store.hist_name_buf, store.hist_name_off, hist_rec_idx)
-              : readPackedString(store.name_buf, n_off, c_idx))
+              : (clean_overrides.get(c_idx) ?? readPackedString(store.name_buf, n_off, c_idx)))
         let parts = other_str.split('\x1f')
         let compact_aliases: string[] = []
         let seen_alias = new Set<string>()
@@ -472,9 +585,9 @@ export function packSelectionSliceToStadwir3 (
     dict_bytes
   )
 
-  let out = Buffer.allocUnsafeSlow(total_bytes)
-  let ab = out.buffer
-  let out_u8 = new Uint8Array(ab, out.byteOffset, total_bytes)
+  let ab = new ArrayBuffer(total_bytes)
+  let out = Buffer.from(ab)
+  let out_u8 = new Uint8Array(ab)
   let flags_bits = WIRE_FLAG_BINARY_TAIL |
     (use_sparse_cap_cols ? WIRE_FLAG_SPARSE_CAP_COLS : 0) |
     (cap_indices.length > 0 ? WIRE_FLAG_HAS_CAPS : 0) |
@@ -535,6 +648,16 @@ export function packSelectionSliceToStadwir3 (
       cap_sid_by_local.set(cap_indices[i], cap_sids_sparse[i])
   }
 
+  let growth_cache_arr: Float32Array | null = null
+  if (snap) {
+    if (!snap.growth_cache) {
+      let g_arr = new Float32Array(store.count)
+      g_arr.fill(NaN)
+      snap.growth_cache = g_arr
+    }
+    growth_cache_arr = snap.growth_cache
+  }
+
   let k_cur = 0
   let n_cur = 0
 
@@ -545,8 +668,20 @@ export function packSelectionSliceToStadwir3 (
     out_coords[i*2] = lat_arr[c_idx]
     out_coords[i*2 + 1] = lon_arr[c_idx]
     out_pops[i] = pops_sel[src_pos]
-    let g_raw = fastComputeGrowthRate(store, c_idx, target_year)
-    out_growth[i] = Math.round(g_raw*10000)/10000
+    if (growth_cache_arr) {
+      let cg = growth_cache_arr[c_idx]
+      if (cg === cg) {
+        out_growth[i] = cg
+      } else {
+        let g_raw = fastComputeGrowthRate(store, c_idx, target_year)
+        let g_r = Math.round(g_raw*10000)/10000
+        growth_cache_arr[c_idx] = g_r
+        out_growth[i] = g_r
+      }
+    } else {
+      let g_raw = fastComputeGrowthRate(store, c_idx, target_year)
+      out_growth[i] = Math.round(g_raw*10000)/10000
+    }
 
     if (out_capitals && out_sids) {
       let is_c = is_caps[src_pos]
@@ -588,11 +723,11 @@ export function packSelectionSliceToStadwir3 (
 
     out_name_offs[i] = n_cur
     let nm_ovr = override_names ? override_names.get(i) : undefined
-    let hist_ovr_idx = hist_raw_overrides ? hist_raw_overrides.get(i) : undefined
+    let hist_ovr_idx = has_any_hist_raw ? tmp_hist_rec[i] : -1
     if (nm_ovr) {
       out_u8.set(nm_ovr, name_base + n_cur)
       n_cur += nm_ovr.byteLength
-    } else if (hist_ovr_idx !== undefined) {
+    } else if (hist_ovr_idx !== -1) {
       let hs = store.hist_name_off[hist_ovr_idx]
       let he = store.hist_name_off[hist_ovr_idx + 1]
       let dst_n = name_base + n_cur

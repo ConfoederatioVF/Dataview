@@ -141,7 +141,26 @@ export function getSubadminV3Root (): string {
 }
 
 /**
+ * Checks whether a specific compiled DVSB v3 level directory has both `meta.dvsb` and `geom_lod0.dvsb` on disk.
+ *
+ * @param {SubadminArchiveLevel} arg0_level
+ *
+ * @returns {boolean}
+ */
+export function isSubadminLevelArchiveAvailable (arg0_level: SubadminArchiveLevel): boolean {
+  //Convert from parameters
+  let level = arg0_level
+
+  //Declare local instance variables
+  let lvl_dir = path.join(getSubadminV3Root(), level)
+
+  //Return statement
+  return fs.existsSync(path.join(lvl_dir, 'meta.dvsb')) && fs.existsSync(path.join(lvl_dir, 'geom_lod0.dvsb'))
+}
+
+/**
  * Checks whether the compiled DVSB v3 archive exists on disk and `enable_v3_archive` is enabled.
+ * Never caches a negative (`false`) result so newly compiled archives are detected immediately.
  *
  * @returns {boolean}
  */
@@ -150,11 +169,10 @@ export function isSubadminV3Available (): boolean {
   if (cfg && (cfg.enable_binary_store === false || cfg.enable_v3_archive === false))
     return false
   let now = Date.now()
-  if (cached_v3_avail && (now - cached_v3_avail.checked_ms) < (cfg?.source_mtime_ttl_ms ?? 30000))
-    return cached_v3_avail.ok
-  let v3_root = getSubadminV3Root()
-  let ok = fs.existsSync(path.join(v3_root, 'adm1', 'meta.dvsb'))
-  cached_v3_avail = { checked_ms: now, ok }
+  if (cached_v3_avail && cached_v3_avail.ok && (now - cached_v3_avail.checked_ms) < (cfg?.source_mtime_ttl_ms ?? 30000))
+    return true
+  let ok = isSubadminLevelArchiveAvailable('adm1')
+  cached_v3_avail = ok ? { checked_ms: now, ok: true } : null
   return ok
 }
 

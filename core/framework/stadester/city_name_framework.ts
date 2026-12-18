@@ -11,8 +11,49 @@ export interface CityNameCandidate {
   rank: number
 }
 
+let EXACT_CORRUPT_LOWER_NAMES = new Set<string>([
+  '0',
+  'deleted',
+  'empty',
+  'error',
+  'false',
+  'missing',
+  'n/a',
+  'no more',
+  'no_more',
+  'no_name',
+  'noname',
+  'none',
+  'null',
+  'placeholder',
+  'removed',
+  'settlement',
+  'tbd',
+  'true',
+  'undefined',
+  'unidentified',
+  'unknown',
+  'unnamed',
+  'untitled',
+])
+
+let EXACT_CORRUPT_CASE_SENSITIVE_NAMES = new Set<string>([
+  'NA',
+  'NaN',
+  'NONE',
+  'NULL',
+  'TODO',
+  'TBD',
+])
+
+let CORRUPT_DEBUG_ID_RE = /^(?:shp_\d+|mr\s+\d+_|sitionn_|cavidade\s+[a-z0-9]+_\d+)$/i
+let MOJIBAKE_NAME_RE = /[\u221A\u2248]|ÔøΩ|‚Ä|â€[“”–—™]/
+let NON_LATIN_CANONICAL_RE = /(?:[\u0370-\u03B7\u03B9-\u03FF]|[\u0370-\u03FF]{2,}|[\u0400-\u052F\u0530-\u058F\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\u0900-\u0DFF\u0E00-\u10FF\u1200-\u137F\u1780-\u17FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF00-\uFFEF\u1D53\u1FFE\u2116]|\uD850\uDFEA)/
+
 /**
- * Checks whether a given string contains corrupted Unicode characters, question marks, or replacement glyphs.
+ * Checks whether a given string contains corrupted Unicode characters, question marks, replacement glyphs,
+ * or dataset debug/null sentinel tokens (`No_more`, `NA`, `Untitled`, `Null`, `False`, etc.)
+ * while preserving genuine toponyms (e.g. `No Name` in Colorado, `Nan` in Thailand, `Todo` in Indonesia).
  *
  * @param {string} arg0_str
  *
@@ -28,10 +69,17 @@ export let isCorruptedCityName = function (arg0_str: string): boolean {
 
   //Function body
   let trimmed = str.trim()
-  if (trimmed === '0' || trimmed === 'Unknown' || trimmed === 'Settlement')
+  if (EXACT_CORRUPT_CASE_SENSITIVE_NAMES.has(trimmed))
     return true
 
-  if (trimmed.includes('?') || trimmed.includes('\uFFFD') || trimmed.includes('\u00EF\u00BF\u00BD'))
+  let lower = trimmed.toLowerCase()
+  if (EXACT_CORRUPT_LOWER_NAMES.has(lower))
+    return true
+
+  if (CORRUPT_DEBUG_ID_RE.test(trimmed))
+    return true
+
+  if (trimmed.includes('?') || trimmed.includes('\uFFFD') || trimmed.includes('\u00EF\u00BF\u00BD') || MOJIBAKE_NAME_RE.test(trimmed))
     return true
 
   if (trimmed.length > 0) {
@@ -44,6 +92,27 @@ export let isCorruptedCityName = function (arg0_str: string): boolean {
 
   //Return statement
   return false
+}
+
+/**
+ * Checks whether a canonical settlement display name or historical name violates the Latin / Latin-Extended
+ * canonical script rule (rejecting Cyrillic, CJK, Arabic, Hebrew, Indic, Greek [except Salish IPA `θ`],
+ * fullwidth CJK punctuation, and mojibake while preserving native aliases in `other_names`).
+ *
+ * @param {string} arg0_str
+ *
+ * @returns {boolean}
+ */
+export let isNonLatinCanonicalName = function (arg0_str: string): boolean {
+  //Convert from parameters
+  let str = arg0_str
+
+  //Guard clauses
+  if (!str || !str.trim())
+    return false
+
+  //Return statement
+  return NON_LATIN_CANONICAL_RE.test(str) || MOJIBAKE_NAME_RE.test(str)
 }
 
 /**

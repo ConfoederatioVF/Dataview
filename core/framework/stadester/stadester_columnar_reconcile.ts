@@ -37,9 +37,226 @@ export interface ColumnarCapitalReconciliationResult {
   is_capital: Uint8Array
 }
 
+interface BorderReconcileIndex {
+  cap_cell_bits: Uint32Array
+  caps_by_cell: Map<number, number[]>
+  coordless_caps: BorderCapitalEntry[]
+  coordless_first_byte: Uint8Array | null
+  match_memo_by_cap: Array<Map<CandidateCityMeta, number>>
+  pass0_cell_bits: Uint32Array
+  pass1_lookup_memo: Map<CandidateCityMeta, BorderCapitalEntry | null>
+}
+
+let REC_GRID_COLS = 1441
+let REC_GRID_ROWS = 721
+let REC_GRID_WORDS = ((REC_GRID_COLS*REC_GRID_ROWS) >>> 5) + 1
+let border_reconcile_index_cache = new WeakMap<BorderLookup, BorderReconcileIndex>()
 let country_dict_lower_cache = new WeakMap<StadesterColumnarSlice, string[]>()
 let reconcile_result_cache = new WeakMap<StadesterColumnarSlice, WeakMap<BorderLookup, Map<string, ColumnarCapitalReconciliationResult>>>()
 let slice_meta_cache = new WeakMap<StadesterColumnarSlice, Map<number, CandidateCityMeta>>()
+let touched_cap_gen = 1
+let touched_cap_stamp = new Uint32Array(512)
+
+
+function getBorderReconcileIndex (arg0_bl: BorderLookup): BorderReconcileIndex {
+  let bl = arg0_bl
+  let hit = border_reconcile_index_cache.get(bl)
+  if (hit)
+    return hit
+
+  let cap_cell_bits = new Uint32Array(REC_GRID_WORDS)
+  let pass0_cell_bits = new Uint32Array(REC_GRID_WORDS)
+  let caps_by_cell = new Map<number, number[]>()
+  let coordless_caps: BorderCapitalEntry[] = []
+  let proximity_radius = 0.35
+  let cap_list = bl.active_capitals_list
+  let match_memo_by_cap: Array<Map<CandidateCityMeta, number>> = new Array(cap_list.length)
+
+  if (cap_list.length > 0) {
+    for (let i = 0; i < cap_list.length; i++) {
+      match_memo_by_cap[i] = new Map()
+      let cap = cap_list[i]
+      if (!cap)
+        continue
+      if (!cap.cap_coords) {
+        coordless_caps.push(cap)
+        continue
+      }
+      let min_gy = Math.max(0, Math.floor((cap.cap_coords[1] - proximity_radius)*4) + 360)
+      let max_gy = Math.min(REC_GRID_ROWS - 1, Math.floor((cap.cap_coords[1] + proximity_radius)*4) + 360)
+      let min_gx = Math.max(0, Math.floor((cap.cap_coords[0] - proximity_radius)*4) + 720)
+      let max_gx = Math.min(REC_GRID_COLS - 1, Math.floor((cap.cap_coords[0] + proximity_radius)*4) + 720)
+      for (let gy = min_gy; gy <= max_gy; gy++) {
+        let row_k = gy*REC_GRID_COLS
+        for (let gx = min_gx; gx <= max_gx; gx++) {
+          let cell_id = row_k + gx
+          cap_cell_bits[cell_id >>> 5] |= (1 << (cell_id & 31))
+          let arr = caps_by_cell.get(cell_id)
+          if (!arr) {
+            arr = [i]
+            caps_by_cell.set(cell_id, arr)
+          } else {
+            arr.push(i)
+          }
+        }
+      }
+      let p0_min_gy = Math.max(0, Math.floor((cap.cap_coords[1] - 0.25)*4) + 360)
+      let p0_max_gy = Math.min(REC_GRID_ROWS - 1, Math.floor((cap.cap_coords[1] + 0.25)*4) + 360)
+      let p0_min_gx = Math.max(0, Math.floor((cap.cap_coords[0] - 0.25)*4) + 720)
+      let p0_max_gx = Math.min(REC_GRID_COLS - 1, Math.floor((cap.cap_coords[0] + 0.25)*4) + 720)
+      for (let gy = p0_min_gy; gy <= p0_max_gy; gy++) {
+        let row_k = gy*REC_GRID_COLS
+        for (let gx = p0_min_gx; gx <= p0_max_gx; gx++) {
+          let cell_id = row_k + gx
+          pass0_cell_bits[cell_id >>> 5] |= (1 << (cell_id & 31))
+        }
+      }
+    }
+  } else if (bl.active_capitals_by_key.size > 0 || bl.active_capitals_by_name.size > 0) {
+    for (let [, v] of bl.active_capitals_by_key)
+      coordless_caps.push(v)
+    for (let [, v] of bl.active_capitals_by_name)
+      coordless_caps.push(v)
+  }
+
+  let coordless_first_byte = coordless_caps.length > 0 ? new Uint8Array(256) : null
+  if (coordless_first_byte) {
+    let markStringStart = function (arg0_s?: string): void {
+      if (!arg0_s)
+        return
+      let lower = arg0_s.toLowerCase().trim()
+      if (!lower)
+        return
+      let c0 = lower.charCodeAt(0)
+      if (c0 < 128)
+        coordless_first_byte![c0] = 1
+      let stripped = lower.replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-|st\.?\s+|saint\s+)/, '')
+      if (stripped) {
+        let sc0 = stripped.charCodeAt(0)
+        if (sc0 < 128)
+          coordless_first_byte![sc0] = 1
+      }
+    }
+    for (let i = 0; i < coordless_caps.length; i++) {
+      let cc = coordless_caps[i]
+      markStringStart(cc.capname)
+      markStringStart(cc.capname_clean)
+      markStringStart(cc.capname_stem)
+      markStringStart(cc.capkey)
+      markStringStart(cc.capkey_prim)
+      if (cc.capname) {
+        let parts = cc.capname.split(/[,/;]+/)
+        for (let p = 0; p < parts.length; p++)
+          markStringStart(parts[p])
+      }
+    }
+  }
+
+  let created: BorderReconcileIndex = {
+    cap_cell_bits,
+    caps_by_cell,
+    coordless_caps,
+    coordless_first_byte,
+    match_memo_by_cap,
+    pass0_cell_bits,
+    pass1_lookup_memo: new Map(),
+  }
+  border_reconcile_index_cache.set(bl, created)
+  return created
+}
+
+
+function getCapMetaMatchBits (
+  arg0_idx_bl: BorderReconcileIndex,
+  arg1_cap_i: number,
+  arg2_cap: BorderCapitalEntry,
+  arg3_m: CandidateCityMeta
+): number {
+  let cap_map = arg0_idx_bl.match_memo_by_cap[arg1_cap_i]
+  let hit = cap_map.get(arg3_m)
+  if (hit !== undefined)
+    return hit
+  let cap = arg2_cap
+  let m = arg3_m
+  let is_key_match = Boolean(
+    cap.capkey && (
+      m.key === cap.capkey ||
+      (cap.capkey_clean && getKeyClean(m) === cap.capkey_clean) ||
+      (cap.capkey_prim && getKeyPrim(m) === cap.capkey_prim)
+    )
+  )
+  let is_name_match = cap.capname ? doesCandidateMatchCapital(m, cap) : false
+  let bits = (is_key_match ? 1 : 0) | (is_name_match ? 2 : 0)
+  if (cap_map.size < 4096)
+    cap_map.set(m, bits)
+  return bits
+}
+
+
+function lookupPass1CapitalCached (
+  arg0_bl: BorderLookup,
+  arg1_idx_bl: BorderReconcileIndex,
+  arg2_m: CandidateCityMeta
+): BorderCapitalEntry | undefined {
+  let memo = arg1_idx_bl.pass1_lookup_memo
+  let hit = memo.get(arg2_m)
+  if (hit !== undefined)
+    return hit || undefined
+
+  let bl = arg0_bl
+  let m = arg2_m
+  let match: BorderCapitalEntry | undefined = undefined
+
+  if (bl.active_capitals_by_key.size > 0) {
+    match = bl.active_capitals_by_key.get(m.key) ||
+      bl.active_capitals_by_key.get(m.key_lower) ||
+      bl.active_capitals_by_key.get(getKeyPrim(m))
+  }
+
+  if (!match && m.name_lower && bl.active_capitals_by_name.size > 0) {
+    match = bl.active_capitals_by_name.get(m.name_lower) ||
+      bl.active_capitals_by_name.get(getShortLower(m)) ||
+      bl.active_capitals_by_name.get(getNameNfd(m)) ||
+      bl.active_capitals_by_name.get(getShortNfd(m)) ||
+      bl.active_capitals_by_name.get(getNameStem(m)) ||
+      bl.active_capitals_by_name.get(getShortStem(m)) ||
+      bl.active_capitals_by_name.get(getNameClean(m))
+
+    if (!match && m.other_names) {
+      let tokens = getCandidateMatchTokens(m)
+      for (let tok of tokens.lower) {
+        match = bl.active_capitals_by_name.get(tok)
+        if (match)
+          break
+      }
+      if (!match) {
+        for (let tok of tokens.nfd) {
+          match = bl.active_capitals_by_name.get(tok)
+          if (match)
+            break
+        }
+      }
+      if (!match) {
+        for (let tok of tokens.stems) {
+          match = bl.active_capitals_by_name.get(tok)
+          if (match)
+            break
+        }
+      }
+      if (!match) {
+        for (let tok of tokens.clean_h) {
+          match = bl.active_capitals_by_name.get(tok)
+          if (match)
+            break
+        }
+      }
+    }
+  }
+
+  if (memo.size < 16384)
+    memo.set(m, match || null)
+  return match
+}
 
 
 function getCountryDictLower (arg0_slice: StadesterColumnarSlice): string[] {
@@ -176,8 +393,10 @@ export function reconcileColumnarCapitals (
   )
 
   let candidate_indices: number[] = []
+  let idx_bl: BorderReconcileIndex | null = null
   let pts_grid = new Map<number, number[]>()
   let proximity_radius = 0.35
+  let touched_caps: number[] = []
 
   if (!has_cap_definitions) {
     //Fast path when borders carry state polities/geometries without explicit capital lists (e.g. DVSB binary borders):
@@ -222,100 +441,63 @@ export function reconcileColumnarCapitals (
       }
     }
   } else {
-    let cap_coord_cells = new Set<number>()
-    let coordless_caps: BorderCapitalEntry[] = []
-    let pass0_coord_cells = new Set<number>()
+    idx_bl = getBorderReconcileIndex(bl)
+    let cap_cell_bits = idx_bl.cap_cell_bits
+    let pass0_cell_bits = idx_bl.pass0_cell_bits
+    let caps_by_cell = idx_bl.caps_by_cell
+    let coordless_first_byte = idx_bl.coordless_first_byte
+    let has_coordless = idx_bl.coordless_caps.length > 0
 
-    if (bl.active_capitals_list.length > 0) {
-      for (let i = 0; i < bl.active_capitals_list.length; i++) {
-        let cap = bl.active_capitals_list[i]
-        if (!cap)
-          continue
-        if (!cap.cap_coords) {
-          coordless_caps.push(cap)
-          continue
-        }
-        let min_gy = Math.floor((cap.cap_coords[1] - proximity_radius)*4)
-        let max_gy = Math.floor((cap.cap_coords[1] + proximity_radius)*4)
-        let min_gx = Math.floor((cap.cap_coords[0] - proximity_radius)*4)
-        let max_gx = Math.floor((cap.cap_coords[0] + proximity_radius)*4)
-        for (let gy = min_gy; gy <= max_gy; gy++) {
-          let row_k = (gy + 1024)*4096
-          for (let gx = min_gx; gx <= max_gx; gx++)
-            cap_coord_cells.add(row_k + (gx + 2048))
-        }
-        let p0_min_gy = Math.floor((cap.cap_coords[1] - 0.25)*4)
-        let p0_max_gy = Math.floor((cap.cap_coords[1] + 0.25)*4)
-        let p0_min_gx = Math.floor((cap.cap_coords[0] - 0.25)*4)
-        let p0_max_gx = Math.floor((cap.cap_coords[0] + 0.25)*4)
-        for (let gy = p0_min_gy; gy <= p0_max_gy; gy++) {
-          let row_k = (gy + 1024)*4096
-          for (let gx = p0_min_gx; gx <= p0_max_gx; gx++)
-            pass0_coord_cells.add(row_k + (gx + 2048))
-        }
-      }
-    } else if (bl.active_capitals_by_key.size > 0 || bl.active_capitals_by_name.size > 0) {
-      for (let [, v] of bl.active_capitals_by_key)
-        coordless_caps.push(v)
-      for (let [, v] of bl.active_capitals_by_name)
-        coordless_caps.push(v)
-    }
-
-    //Build compact initial-byte bitmask for coordless capitals so non-adjacent cities skip string decoding
-    let coordless_first_byte = coordless_caps.length > 0 ? new Uint8Array(256) : null
-    if (coordless_first_byte) {
-      let markStringStart = function (arg0_s?: string): void {
-        if (!arg0_s)
-          return
-        let lower = arg0_s.toLowerCase().trim()
-        if (!lower)
-          return
-        let c0 = lower.charCodeAt(0)
-        if (c0 < 128)
-          coordless_first_byte![c0] = 1
-        let stripped = lower.replace(/^(al-|ar-|ash-|az-|an-|at-|ad-|el-|er-|st\.?\s+|saint\s+)/, '')
-        if (stripped) {
-          let sc0 = stripped.charCodeAt(0)
-          if (sc0 < 128)
-            coordless_first_byte![sc0] = 1
-        }
-      }
-      for (let i = 0; i < coordless_caps.length; i++) {
-        let cc = coordless_caps[i]
-        markStringStart(cc.capname)
-        markStringStart(cc.capname_clean)
-        markStringStart(cc.capname_stem)
-        markStringStart(cc.capkey)
-        markStringStart(cc.capkey_prim)
-        if (cc.capname) {
-          let parts = cc.capname.split(/[,/;]+/)
-          for (let p = 0; p < parts.length; p++)
-            markStringStart(parts[p])
-        }
+    let cap_list_len = bl.active_capitals_list.length
+    if (touched_cap_stamp.length < cap_list_len) {
+      touched_cap_stamp = new Uint32Array(Math.max(cap_list_len, touched_cap_stamp.length*2))
+      touched_cap_gen = 1
+    } else {
+      touched_cap_gen++
+      if (touched_cap_gen >= 0xFFFFFFFE) {
+        touched_cap_stamp.fill(0)
+        touched_cap_gen = 1
       }
     }
+    let t_gen = touched_cap_gen
+    let t_stamp = touched_cap_stamp
 
     let n_buf = slice.name_buf
     let n_offs = slice.name_offsets
-    let has_coordless = coordless_caps.length > 0
     let in_p0_mask = has_coordless ? null : new Uint8Array(n)
 
     for (let i = 0; i < n; i++) {
       let c_lat = coords[i*2]
       let c_lon = coords[i*2 + 1]
-      let valid_coord = Number.isFinite(c_lat) && Number.isFinite(c_lon)
       let in_pass0_cell = false
 
-      if (valid_coord) {
-        let g_key = (Math.floor(c_lat*4) + 1024)*4096 + (Math.floor(c_lon*4) + 2048)
-        if (cap_coord_cells.has(g_key)) {
-          in_pass0_cell = pass0_coord_cells.has(g_key)
-          let bucket = pts_grid.get(g_key)
-          if (!bucket) {
-            bucket = []
-            pts_grid.set(g_key, bucket)
+      if (c_lat === c_lat && c_lon === c_lon) {
+        let gy = Math.floor(c_lat*4) + 360
+        let gx = Math.floor(c_lon*4) + 720
+        if (gy >= 0 && gy < REC_GRID_ROWS && gx >= 0 && gx < REC_GRID_COLS) {
+          let cell_id = gy*REC_GRID_COLS + gx
+          let word = cell_id >>> 5
+          let mask = 1 << (cell_id & 31)
+          if ((cap_cell_bits[word] & mask) !== 0) {
+            in_pass0_cell = (pass0_cell_bits[word] & mask) !== 0
+            let bucket = pts_grid.get(cell_id)
+            if (!bucket) {
+              bucket = [i]
+              pts_grid.set(cell_id, bucket)
+              let cap_idxs = caps_by_cell.get(cell_id)
+              if (cap_idxs) {
+                for (let k = 0; k < cap_idxs.length; k++) {
+                  let ci = cap_idxs[k]
+                  if (t_stamp[ci] !== t_gen) {
+                    t_stamp[ci] = t_gen
+                    touched_caps.push(ci)
+                  }
+                }
+              }
+            } else {
+              bucket.push(i)
+            }
           }
-          bucket.push(i)
         }
       }
 
@@ -339,23 +521,28 @@ export function reconcileColumnarCapitals (
       }
     }
 
+    //Preserve exact ascending capital-list order over only touched capitals
+    if (touched_caps.length > 1)
+      touched_caps.sort((arg0_a, arg1_b) => arg0_a - arg1_b)
+
     //Pass 0: Authoritative border capital matching on nearby 0.25-deg candidates
     let auth_cap_by_idx = new Map<number, BorderCapitalEntry>()
-    for (let i = 0; i < bl.active_capitals_list.length; i++) {
-      let cap = bl.active_capitals_list[i]
+    for (let t = 0; t < touched_caps.length; t++) {
+      let cap_i = touched_caps[t]
+      let cap = bl.active_capitals_list[cap_i]
       if (!cap || !cap.cap_coords)
         continue
       let best_idx = -1
       let best_score = -1
-      let min_cx = Math.floor((cap.cap_coords[0] - 0.25)*4)
-      let max_cx = Math.floor((cap.cap_coords[0] + 0.25)*4)
-      let min_cy = Math.floor((cap.cap_coords[1] - 0.25)*4)
-      let max_cy = Math.floor((cap.cap_coords[1] + 0.25)*4)
+      let min_cx = Math.max(0, Math.floor((cap.cap_coords[0] - 0.25)*4) + 720)
+      let max_cx = Math.min(REC_GRID_COLS - 1, Math.floor((cap.cap_coords[0] + 0.25)*4) + 720)
+      let min_cy = Math.max(0, Math.floor((cap.cap_coords[1] - 0.25)*4) + 360)
+      let max_cy = Math.min(REC_GRID_ROWS - 1, Math.floor((cap.cap_coords[1] + 0.25)*4) + 360)
 
       for (let cy = min_cy; cy <= max_cy; cy++) {
-        let row_k = (cy + 1024)*4096
+        let row_k = cy*REC_GRID_COLS
         for (let cx = min_cx; cx <= max_cx; cx++) {
-          let bucket = pts_grid.get(row_k + (cx + 2048))
+          let bucket = pts_grid.get(row_k + cx)
           if (!bucket)
             continue
           for (let b = 0; b < bucket.length; b++) {
@@ -374,14 +561,9 @@ export function reconcileColumnarCapitals (
             if (timeline_yr !== undefined && timeline_yr < 1975 && m.key.startsWith('ghsl-'))
               continue
 
-            let is_key_match = Boolean(
-              cap.capkey && (
-                m.key === cap.capkey ||
-                (cap.capkey_clean && getKeyClean(m) === cap.capkey_clean) ||
-                (cap.capkey_prim && getKeyPrim(m) === cap.capkey_prim)
-              )
-            )
-            let is_name_match = cap.capname ? doesCandidateMatchCapital(m, cap) : false
+            let match_bits = getCapMetaMatchBits(idx_bl, cap_i, cap, m)
+            let is_key_match = (match_bits & 1) !== 0
+            let is_name_match = (match_bits & 2) !== 0
             let c_sid = cap_state_id_by_idx.get(idx)
             let is_state_match = Boolean(cap.state_id !== undefined && c_sid !== undefined && String(c_sid) === String(cap.state_id) && dist <= 0.25)
             let is_ghsl_country_coord = Boolean(
@@ -450,51 +632,8 @@ export function reconcileColumnarCapitals (
       let match: BorderCapitalEntry | undefined = from_auth_pass0
       let can_match_coordless = has_coordless || !in_p0_mask || in_p0_mask[idx] === 1
 
-      if (!match && can_match_coordless && bl.active_capitals_by_key.size > 0) {
-        match = bl.active_capitals_by_key.get(m.key) ||
-          bl.active_capitals_by_key.get(m.key_lower) ||
-          bl.active_capitals_by_key.get(getKeyPrim(m))
-      }
-
-      if (!match && can_match_coordless && m.name_lower && bl.active_capitals_by_name.size > 0) {
-        match = bl.active_capitals_by_name.get(m.name_lower) ||
-          bl.active_capitals_by_name.get(getShortLower(m)) ||
-          bl.active_capitals_by_name.get(getNameNfd(m)) ||
-          bl.active_capitals_by_name.get(getShortNfd(m)) ||
-          bl.active_capitals_by_name.get(getNameStem(m)) ||
-          bl.active_capitals_by_name.get(getShortStem(m)) ||
-          bl.active_capitals_by_name.get(getNameClean(m))
-
-        if (!match && m.other_names) {
-          let tokens = getCandidateMatchTokens(m)
-          for (let tok of tokens.lower) {
-            match = bl.active_capitals_by_name.get(tok)
-            if (match)
-              break
-          }
-          if (!match) {
-            for (let tok of tokens.nfd) {
-              match = bl.active_capitals_by_name.get(tok)
-              if (match)
-                break
-            }
-          }
-          if (!match) {
-            for (let tok of tokens.stems) {
-              match = bl.active_capitals_by_name.get(tok)
-              if (match)
-                break
-            }
-          }
-          if (!match) {
-            for (let tok of tokens.clean_h) {
-              match = bl.active_capitals_by_name.get(tok)
-              if (match)
-                break
-            }
-          }
-        }
-      }
+      if (!match && can_match_coordless)
+        match = lookupPass1CapitalCached(bl, idx_bl, m)
 
       if (match && match !== from_auth_pass0) {
         if (match.cap_coords) {
@@ -598,73 +737,71 @@ export function reconcileColumnarCapitals (
   let assigned_cap_idxs = new Set<number>()
   let suppressed_cap_idxs = new Set<number>()
 
-  for (let i = 0; i < bl.active_capitals_list.length; i++) {
-    let cap = bl.active_capitals_list[i]
-    if (!cap || !cap.cap_coords)
-      continue
-    let cap_lon = cap.cap_coords[0]
-    let cap_lat = cap.cap_coords[1]
-    let min_gy = Math.floor((cap_lat - proximity_radius)*4)
-    let max_gy = Math.floor((cap_lat + proximity_radius)*4)
-    let min_gx = Math.floor((cap_lon - proximity_radius)*4)
-    let max_gx = Math.floor((cap_lon + proximity_radius)*4)
-    let closest_score = -1
-    let closest_idx = -1
-    let nearby_idxs: number[] = []
+  if (idx_bl) {
+    for (let t = 0; t < touched_caps.length; t++) {
+      let cap_i = touched_caps[t]
+      let cap = bl.active_capitals_list[cap_i]
+      if (!cap || !cap.cap_coords)
+        continue
+      let cap_lon = cap.cap_coords[0]
+      let cap_lat = cap.cap_coords[1]
+      let min_gy = Math.max(0, Math.floor((cap_lat - proximity_radius)*4) + 360)
+      let max_gy = Math.min(REC_GRID_ROWS - 1, Math.floor((cap_lat + proximity_radius)*4) + 360)
+      let min_gx = Math.max(0, Math.floor((cap_lon - proximity_radius)*4) + 720)
+      let max_gx = Math.min(REC_GRID_COLS - 1, Math.floor((cap_lon + proximity_radius)*4) + 720)
+      let closest_score = -1
+      let closest_idx = -1
+      let nearby_idxs: number[] = []
 
-    for (let gy = min_gy; gy <= max_gy; gy++) {
-      let row_k = (gy + 1024)*4096
-      for (let gx = min_gx; gx <= max_gx; gx++) {
-        let bucket = pts_grid.get(row_k + (gx + 2048))
-        if (!bucket)
-          continue
-        for (let b = 0; b < bucket.length; b++) {
-          let x = bucket[b]
-          let dist = Math.hypot(coords[x*2 + 1] - cap_lon, coords[x*2] - cap_lat)
-          if (dist > proximity_radius)
+      for (let gy = min_gy; gy <= max_gy; gy++) {
+        let row_k = gy*REC_GRID_COLS
+        for (let gx = min_gx; gx <= max_gx; gx++) {
+          let bucket = pts_grid.get(row_k + gx)
+          if (!bucket)
             continue
-          nearby_idxs.push(x)
-          let m = getMeta(x)
-          let is_key_match = Boolean(
-            cap.capkey && (
-              m.key === cap.capkey ||
-              (cap.capkey_clean && getKeyClean(m) === cap.capkey_clean) ||
-              (cap.capkey_prim && getKeyPrim(m) === cap.capkey_prim)
+          for (let b = 0; b < bucket.length; b++) {
+            let x = bucket[b]
+            let dist = Math.hypot(coords[x*2 + 1] - cap_lon, coords[x*2] - cap_lat)
+            if (dist > proximity_radius)
+              continue
+            nearby_idxs.push(x)
+            let m = getMeta(x)
+            let match_bits = getCapMetaMatchBits(idx_bl, cap_i, cap, m)
+            let is_key_match = (match_bits & 1) !== 0
+            let is_name_match = (match_bits & 2) !== 0
+            let c_sid = cap_state_id_by_idx.get(x)
+            let is_state_match = Boolean(cap.state_id !== undefined && c_sid !== undefined && String(c_sid) === String(cap.state_id) && dist <= 0.25)
+            let is_ghsl_coord = Boolean(
+              cap.is_ghsl_capkey &&
+              dist <= 0.12 &&
+              m.country_l &&
+              cap.polity_name_lower &&
+              (cap.polity_name_lower.includes(m.country_l) || m.country_l.includes(cap.polity_name_lower))
             )
-          )
-          let is_name_match = cap.capname ? doesCandidateMatchCapital(m, cap) : false
-          let c_sid = cap_state_id_by_idx.get(x)
-          let is_state_match = Boolean(cap.state_id !== undefined && c_sid !== undefined && String(c_sid) === String(cap.state_id) && dist <= 0.25)
-          let is_ghsl_coord = Boolean(
-            cap.is_ghsl_capkey &&
-            dist <= 0.12 &&
-            m.country_l &&
-            cap.polity_name_lower &&
-            (cap.polity_name_lower.includes(m.country_l) || m.country_l.includes(cap.polity_name_lower))
-          )
-          let is_exact_coord = dist <= 0.01 || is_ghsl_coord || is_state_match
-          if (is_key_match || is_name_match || is_exact_coord) {
-            let cand_score = (is_key_match ? 100000 : 0) + (is_name_match ? 80000 : 0) + (is_state_match ? 20000 : 0) - Math.round(dist*10000)
-            if (cand_score > closest_score) {
-              closest_score = cand_score
-              closest_idx = x
+            let is_exact_coord = dist <= 0.01 || is_ghsl_coord || is_state_match
+            if (is_key_match || is_name_match || is_exact_coord) {
+              let cand_score = (is_key_match ? 100000 : 0) + (is_name_match ? 80000 : 0) + (is_state_match ? 20000 : 0) - Math.round(dist*10000)
+              if (cand_score > closest_score) {
+                closest_score = cand_score
+                closest_idx = x
+              }
             }
           }
         }
       }
-    }
 
-    if (closest_idx !== -1) {
-      let resolved_color = (cap.color && cap.color !== '#FFDC00') ? cap.color : '#FFDC00'
-      setCapitalAt(closest_idx, resolved_color, cap.polity_name || cap_name_by_idx.get(closest_idx), cap.state_id)
-      assigned_cap_idxs.add(closest_idx)
-      for (let y = 0; y < nearby_idxs.length; y++) {
-        let nb_idx = nearby_idxs[y]
-        if (nb_idx === closest_idx)
-          continue
-        let nb_sid = cap_state_id_by_idx.get(nb_idx)
-        if (cap.state_id === undefined || nb_sid === undefined || String(nb_sid) === String(cap.state_id))
-          suppressed_cap_idxs.add(nb_idx)
+      if (closest_idx !== -1) {
+        let resolved_color = (cap.color && cap.color !== '#FFDC00') ? cap.color : '#FFDC00'
+        setCapitalAt(closest_idx, resolved_color, cap.polity_name || cap_name_by_idx.get(closest_idx), cap.state_id)
+        assigned_cap_idxs.add(closest_idx)
+        for (let y = 0; y < nearby_idxs.length; y++) {
+          let nb_idx = nearby_idxs[y]
+          if (nb_idx === closest_idx)
+            continue
+          let nb_sid = cap_state_id_by_idx.get(nb_idx)
+          if (cap.state_id === undefined || nb_sid === undefined || String(nb_sid) === String(cap.state_id))
+            suppressed_cap_idxs.add(nb_idx)
+        }
       }
     }
   }

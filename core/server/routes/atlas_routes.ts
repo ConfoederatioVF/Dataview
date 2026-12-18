@@ -275,11 +275,6 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     let year = Number.isNaN(raw_year) ? 1950 : raw_year
     let zoom_param = query.zoom !== undefined ? parseFloat(query.zoom as string) : undefined
     let zoom = (zoom_param !== undefined && Number.isFinite(zoom_param)) ? zoom_param : undefined
-    let wants_binary = Boolean(
-      (pathname.endsWith('.bin') || query.format === 'bin') &&
-      isSubadminDatasetId(dataset) &&
-      isSubadminV2Available()
-    )
 
     if (day === undefined || month === undefined) {
       if (!Number.isInteger(year)) {
@@ -316,6 +311,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
 
     let accept_encoding = String(req.headers['accept-encoding'] || '')
     let atlas_cache_status: 'fresh' | 'stale-revalidating' | 'compiling' = 'fresh'
+    let has_missing_subadmin_levels = false
     let manifest_sig = getSubadminManifestSignature()
     if (isSubadminDatasetId(dataset)) {
       let refresh_status = ensureSubadminFreshness(dataset)
@@ -327,11 +323,18 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
           : (dataset === 'adm3_borders' ? ['adm3'] : ['adm0_defacto', 'adm1', 'adm2', 'adm3']))
       let has_missing = !isSubadminV2Available() || needed_levels.some((arg0_l) => refresh_status.missing_levels.includes(arg0_l))
       let has_stale = refresh_status.sources_stale || needed_levels.some((arg0_l) => refresh_status.stale_levels.includes(arg0_l))
+      has_missing_subadmin_levels = has_missing
       if (has_missing)
         atlas_cache_status = refresh_status.compiling ? 'compiling' : 'stale-revalidating'
       else if (has_stale || refresh_status.compiling)
         atlas_cache_status = 'stale-revalidating'
     }
+
+    let wants_binary = Boolean(
+      (pathname.endsWith('.bin') || query.format === 'bin') &&
+      isSubadminDatasetId(dataset) &&
+      isSubadminV2Available()
+    )
 
     let supports_gzip = accept_encoding.includes('gzip')
     let is_local = isLocalhostRequest(req)
@@ -370,7 +373,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       res.end(arg0_entry.payload)
     }
 
-    if (atlas_cache_status !== 'compiling' && atlas_response_lru.has(cache_key)) {
+    if (atlas_cache_status === 'fresh' && atlas_response_lru.has(cache_key)) {
       let cached = atlas_response_lru.get(cache_key)!
       if (!cached.is_empty_warning) {
         atlas_response_lru.delete(cache_key)
@@ -397,10 +400,11 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       if (sync_buf !== null) {
         let sync_entry: CachedBordersEntry = {
           content_type: 'application/octet-stream',
-          is_empty_warning: false,
+          is_empty_warning: has_missing_subadmin_levels,
           payload: sync_buf,
         }
-        setAtlasResponseLru(cache_key, sync_entry)
+        if (atlas_cache_status === 'fresh' && !has_missing_subadmin_levels)
+          setAtlasResponseLru(cache_key, sync_entry)
         sendCachedEntry(sync_entry)
         return
       }
@@ -438,10 +442,10 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
             let entry: CachedBordersEntry = {
               content_type: 'application/octet-stream',
               encoding: send_gzip ? 'gzip' : undefined,
-              is_empty_warning: false,
+              is_empty_warning: has_missing_subadmin_levels,
               payload: payload_buf,
             }
-            if (atlas_cache_status !== 'compiling')
+            if (atlas_cache_status === 'fresh' && !has_missing_subadmin_levels)
               setAtlasResponseLru(cache_key, entry)
             return entry
           }
@@ -463,7 +467,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
           let raw_buf = Buffer.from(json_str, 'utf8')
           let payload_buf = send_gzip ? await gzip_async(raw_buf, { level: 1 }) : raw_buf
           let is_empty_json = isSubadminDatasetId(dataset)
-            ? borders_payload.features.length === 0
+            ? (borders_payload.features.length === 0 || has_missing_subadmin_levels)
             : (borders_payload.features.length === 0 && year >= -3000)
           let entry: CachedBordersEntry = {
             content_type: 'application/json',
@@ -471,7 +475,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
             is_empty_warning: is_empty_json,
             payload: payload_buf,
           }
-          if (!is_empty_json && atlas_cache_status !== 'compiling')
+          if (!is_empty_json && atlas_cache_status === 'fresh')
             setAtlasResponseLru(cache_key, entry)
           return entry
         } finally {
@@ -563,7 +567,12 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
 
       res.statusCode = 200
       res.setHeader('Content-Type', 'application/json')
-      res.setHeader('Cache-Control', 'public, max-age=3600')
+      res.setHeader(
+        'Cache-Control',
+        (process.env.NODE_ENV === 'production' && process.env.VITE_PUBLIC_BUILD)
+          ? 'public, max-age=3600'
+          : 'no-cache, must-revalidate'
+      )
       res.end(JSON.stringify(details))
       return
     } catch (arg0_err: any) {

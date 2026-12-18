@@ -149,12 +149,12 @@ export let DEFAULT_STADESTER_SCALING_CONFIG: Required<StadesterScalingConfig> = 
   source_mtime_ttl_ms: 30000,
   stream_chunk_size: 40000,
   stream_initial_chunk_size: 400,
-  stream_min_cities_threshold: 4001,
+  stream_min_cities_threshold: 25001,
   tile_fetch_zoom_threshold: 3.5,
   tile_max_cities_per_tile: 2500,
   timeseries_log_thin_rel_tol: 0.0025,
-  worker_chunk_coalesce_ms: 120,
-  worker_defer_during_interaction_ms: 250,
+  worker_chunk_coalesce_ms: 40,
+  worker_defer_during_interaction_ms: 40,
 }
 
 export let DEFAULT_OPTIMISATION_CONFIG: OptimisationConfig = {

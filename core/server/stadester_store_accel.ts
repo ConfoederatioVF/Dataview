@@ -30,6 +30,7 @@ export interface CachedYearActiveCapitals {
 export interface StadesterStoreAccel {
   cap_max_year: Int16Array
   cap_min_year: Int16Array
+  clean_name_bufs: Map<number, Buffer>
   clean_name_overrides: Map<number, string>
   country_dict: string[]
   country_idx: Uint16Array
@@ -79,6 +80,7 @@ function buildStoreAccel (arg0_store: BinaryDatasetStore): StadesterStoreAccel {
   let cap_max_year = new Int16Array(cap_count)
   let cap_min_year = new Int16Array(cap_count)
   let clean_indices: number[] = []
+  let clean_name_bufs = new Map<number, Buffer>()
   let clean_name_overrides = new Map<number, string>()
   let clean_strings: string[] = []
   let count = store.count
@@ -179,6 +181,7 @@ function buildStoreAccel (arg0_store: BinaryDatasetStore): StadesterStoreAccel {
         clean_indices.push(i)
         clean_strings.push(p_lo)
         clean_name_overrides.set(i, p_lo)
+        clean_name_bufs.set(i, Buffer.from(p_lo, 'utf8'))
       }
     }
     name_flags[i] = nf
@@ -236,6 +239,7 @@ function buildStoreAccel (arg0_store: BinaryDatasetStore): StadesterStoreAccel {
   return {
     cap_max_year,
     cap_min_year,
+    clean_name_bufs,
     clean_name_overrides,
     country_dict,
     country_idx,
@@ -435,13 +439,17 @@ export function getStoreAccel (arg0_store: BinaryDatasetStore): StadesterStoreAc
           let sec = loaded.sections
           let country_dict: string[] = JSON.parse(sec.get('country_dict')!.toString('utf8'))
           let clean_obj: { idx: number[]; str: string[] } = JSON.parse(sec.get('clean_overrides')!.toString('utf8'))
+          let clean_name_bufs = new Map<number, Buffer>()
           let clean_name_overrides = new Map<number, string>()
-          for (let i = 0; i < clean_obj.idx.length; i++)
+          for (let i = 0; i < clean_obj.idx.length; i++) {
             clean_name_overrides.set(clean_obj.idx[i], clean_obj.str[i])
+            clean_name_bufs.set(clean_obj.idx[i], Buffer.from(clean_obj.str[i], 'utf8'))
+          }
 
           let accel: StadesterStoreAccel = {
             cap_max_year: toTypedArray(sec.get('cap_max_year')!, Int16Array, 2),
             cap_min_year: toTypedArray(sec.get('cap_min_year')!, Int16Array, 2),
+            clean_name_bufs,
             clean_name_overrides,
             country_dict,
             country_idx: toTypedArray(sec.get('country_idx')!, Uint16Array, 2),

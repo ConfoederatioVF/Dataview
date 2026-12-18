@@ -36,6 +36,7 @@ import {
   SHARD_BIN_MAGIC,
   SINGLE_HIST_YEAR_NONE,
   fnv1a32,
+  getBinaryMaxTemporalGap,
   getSpatialCellKey2Deg,
   packStringArray,
   readPackedString,
@@ -485,11 +486,7 @@ function computeBandPeakPopulation (
     let y1 = pop_years[off + idx]
     let p0 = pop_vals[off + idx - 1] || 0
     let p1 = pop_vals[off + idx] || 0
-    let i0 = y0 < 0 ? 1000 : (y0 < 1700 ? 100 : 10)
-    let i1 = y1 < 0 ? 1000 : (y1 < 1700 ? 100 : 10)
-    let ym = (y0 + y1)/2
-    let im = ym < 0 ? 1000 : (ym < 1700 ? 100 : 10)
-    let max_gap = Math.max(200, i0, i1, im)
+    let max_gap = getBinaryMaxTemporalGap(y0, y1)
     if ((y1 - y0) > max_gap)
       return 0
     if (p0 >= 0.01 && p1 >= 0.01 && y1 > y0) {

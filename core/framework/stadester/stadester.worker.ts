@@ -4,10 +4,14 @@ import {
   reconcileColumnarCapitals,
   type ColumnarCapitalReconciliationResult,
 } from './stadester_columnar_reconcile.ts'
+import { computeViewportBoundingBox } from './stadester_heuristics.ts'
+import { getRegisteredSliceSpatialGrid } from './stadester_layout_accel.ts'
+import { isZoomedViewportBBox } from './stadester_screenspace_cull.ts'
 import {
   buildBorderLookup,
   decodeColumnarUtf8String,
   getBBoxLonSpan,
+  isGeoBBoxContained,
   parseBinaryCitiesWireColumnar,
   scaleGeoBBox,
   snapGeoBBoxToGrid,
@@ -18,6 +22,7 @@ import {
 import {
   appendStreamBytes,
   findMatchingViewportCacheEntry,
+  parseHexColorToRgba,
   resolveViewportMaxCities,
   saveViewportCacheEntry,
   type WorkerViewportCacheEntry,
@@ -63,6 +68,9 @@ export type WorkerInMessage =
       type: 'CANCEL_VIEWPORT'
     }
   | {
+      type: 'CLEAR_CACHE'
+    }
+  | {
       contextSignature?: string
       features: CompactBorderFeature[]
       type: 'SET_BORDERS_CONTEXT'
@@ -91,6 +99,15 @@ export type WorkerInMessage =
       year: number
     }
   | {
+      dataset: string
+      day?: number
+      includeAliases?: boolean
+      minPop: number
+      month?: number
+      type: 'PREWARM_YEAR'
+      year: number
+    }
+  | {
       bbox?: [number, number, number, number]
       dataset: string
       day?: number
@@ -102,6 +119,15 @@ export type WorkerInMessage =
       month?: number
       type: 'PREFETCH_VIEWPORT'
       viewportMaxCities?: number
+      year: number
+    }
+  | {
+      dataset: string
+      day?: number
+      includeAliases?: boolean
+      minPop: number
+      month?: number
+      type: 'PREWARM_YEAR'
       year: number
     }
   | {
@@ -181,9 +207,14 @@ export type WorkerOutMessage =
       streamId?: number
       streamRequestedMax?: number
       streamResultCount?: number
+      streamWorldExhausted?: boolean
       totalCount: number
       type: 'LAYOUT_RESULT'
       visibleCount: number
+    }
+  | {
+      prewarmKey: string
+      type: 'PREWARM_READY'
     }
   | {
       error: string
@@ -202,11 +233,18 @@ let EMPTY_RECONCILED: ColumnarCapitalReconciliationResult = {
   is_capital: new Uint8Array(0),
 }
 let EMPTY_GRID: ColumnarSpatialGrid = {
+  cap_indices: new Uint32Array(0),
   fine_has_cap: new Uint8Array(16200),
   fine_lens: new Uint32Array(16200),
+  fine_max_lat: new Float32Array(16200),
+  fine_max_lon: new Float32Array(16200),
   fine_max_pop: new Float64Array(16200),
+  fine_min_lat: new Float32Array(16200),
+  fine_min_len: new Uint8Array(16200),
+  fine_min_lon: new Float32Array(16200),
   fine_offs: new Uint32Array(16200),
   grid_indices: new Uint32Array(0),
+  is_non_cap_desc: true,
   macro_counts: new Uint32Array(648),
   macro_has_cap: new Uint8Array(648),
   macro_max_pop: new Float64Array(648),
@@ -240,12 +278,26 @@ let active_viewport_meta: {
 let active_viewport_slice: StadesterColumnarSlice | null = null
 let base_slice: StadesterColumnarSlice | null = null
 let current_year = 1950
-let hex_rgba_cache = new Map<string, [number, number, number, number]>()
+interface LastGpuPointsState {
+  all_slice_packed: boolean
+  bleed_bbox: [number, number, number, number]
+  is_world_unfiltered: boolean
+  max_cities: number
+  packed_exhaustive: boolean
+  style_sig: string
+  total_count: number
+  visible_count: number
+}
+
 let last_borders_sig = ''
 let last_completed_stream_id = 0
 let last_emitted_data_gen = -1
+let last_gpu_points_state: LastGpuPointsState | null = null
 let last_labels_sig = ''
 let last_layout_msg: Extract<WorkerInMessage, { type: 'LAYOUT_VIEWPORT' }> | null = null
+let prewarm_controller: AbortController | null = null
+let prewarm_in_flight_key = ''
+let reconciled_by_slice = new WeakMap<StadesterColumnarSlice, { borders_sig: string; result: ColumnarCapitalReconciliationResult; year: number }>()
 let sent_pick_base_gen = -1
 let state_year_ref = { current_year: 1950 }
 let viewport_prefetch_in_flight = new Set<string>()
@@ -254,43 +306,16 @@ let worker_viewport_cache = new Map<string, WorkerViewportCacheEntry>()
 
 
 /**
- * Parses a hex colour string into a cached 4-byte RGBA tuple for Deck.gl labels/points.
+ * Cancels any in-flight background full-year spatial prewarm.
  *
- * @param {string} [arg0_hex]
- * @param {number} [arg1_alpha=255]
- *
- * @returns {[number, number, number, number] | undefined}
+ * @returns {void}
  */
-function parseHexColorToRgba (
-  arg0_hex?: string,
-  arg1_alpha: number = 255
-): [number, number, number, number] | undefined {
-  let alpha = arg1_alpha
-  let hex = arg0_hex
-
-  if (!hex || typeof hex !== 'string')
-    return undefined
-
-  let cache_key = `${hex}:${alpha}`
-  let cached = hex_rgba_cache.get(cache_key)
-  if (cached)
-    return cached
-
-  let clean = hex.trim().replace('#', '')
-  if (clean.length === 3)
-    clean = `${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`
-  if (clean.length < 6)
-    return undefined
-
-  let r = parseInt(clean.slice(0, 2), 16)
-  let g = parseInt(clean.slice(2, 4), 16)
-  let b = parseInt(clean.slice(4, 6), 16)
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b))
-    return undefined
-
-  let rgba: [number, number, number, number] = [r, g, b, alpha]
-  hex_rgba_cache.set(cache_key, rgba)
-  return rgba
+function abortActivePrewarm (): void {
+  prewarm_in_flight_key = ''
+  if (prewarm_controller) {
+    prewarm_controller.abort()
+    prewarm_controller = null
+  }
 }
 
 
@@ -311,6 +336,36 @@ function abortActiveViewportStream (): void {
 
 
 /**
+ * Reconciles capitals for `arg0_slice` with WeakMap memoisation keyed by `(last_borders_sig, arg1_year)`.
+ *
+ * @returns {ColumnarCapitalReconciliationResult}
+ */
+function getOrReconcileSliceCapitals (
+  arg0_slice: StadesterColumnarSlice,
+  arg1_year: number
+): ColumnarCapitalReconciliationResult {
+  let border_matches_year = Boolean(
+    active_border_lookup &&
+    (active_border_year === null || active_border_year === arg1_year)
+  )
+  if (!border_matches_year) {
+    return {
+      cap_color_by_idx: arg0_slice.cap_color_by_idx,
+      cap_name_by_idx: arg0_slice.cap_name_by_idx,
+      cap_state_id_by_idx: new Map(),
+      is_capital: arg0_slice.capitals,
+    }
+  }
+  let cached = reconciled_by_slice.get(arg0_slice)
+  if (cached && cached.borders_sig === last_borders_sig && cached.year === arg1_year)
+    return cached.result
+  let result = reconcileColumnarCapitals(arg0_slice, active_border_lookup!, arg1_year)
+  reconciled_by_slice.set(arg0_slice, { borders_sig: last_borders_sig, result, year: arg1_year })
+  return result
+}
+
+
+/**
  * Applies a columnar slice into worker active state, reconciling against cached border polities and building spatial grids.
  *
  * @param {StadesterColumnarSlice} arg0_slice
@@ -323,6 +378,7 @@ function activateColumnarSlice (arg0_slice: StadesterColumnarSlice, arg1_rebuild
     active_slice_gen++
   active_data_gen++
   active_slice = arg0_slice
+  last_gpu_points_state = null
   last_labels_sig = ''
   if (active_slice.count === 0) {
     active_reconciled = EMPTY_RECONCILED
@@ -330,20 +386,12 @@ function activateColumnarSlice (arg0_slice: StadesterColumnarSlice, arg1_rebuild
     return
   }
 
-  let border_matches_year = Boolean(
-    active_border_lookup &&
-    (active_border_year === null || active_border_year === current_year)
-  )
-  active_reconciled = border_matches_year
-    ? reconcileColumnarCapitals(active_slice, active_border_lookup!, current_year)
-    : {
-        cap_color_by_idx: active_slice.cap_color_by_idx,
-        cap_name_by_idx: active_slice.cap_name_by_idx,
-        cap_state_id_by_idx: new Map(),
-        is_capital: active_slice.capitals,
-      }
+  active_reconciled = getOrReconcileSliceCapitals(active_slice, current_year)
 
-  if (arg1_rebuild_grid || active_grid.grid_indices.length !== active_slice.count) {
+  let cached_grid = getRegisteredSliceSpatialGrid(active_slice, active_reconciled.is_capital)
+  if (cached_grid) {
+    active_grid = cached_grid
+  } else if (arg1_rebuild_grid || active_grid.grid_indices.length !== active_slice.count) {
     active_grid = buildColumnarSpatialGrid(active_slice, active_reconciled.is_capital)
   } else {
     refreshColumnarGridCapitalFlags(active_slice, active_reconciled.is_capital, active_grid)
@@ -409,7 +457,29 @@ function executeAndPostLayout (
   }
 
   state_year_ref.current_year = current_year
-  let need_pick_base = !layout_req.includePointsArray && (
+  let is_cartesian = msg.projection === 'EqualEarth' || msg.projection === 'Equirectangular'
+  let is_globe = msg.projection === 'Globe'
+  let zoom = view_state?.zoom ?? (is_globe ? 3 : 1.2)
+  let zoom_factor = Math.max(1.0, Math.min(1.8, 1.0 + (is_cartesian ? (zoom - 2.8)*0.12 : (is_globe ? (zoom - 3.0)*0.08 : (zoom - 1.2)*0.08))))
+  let cur_style_sig = `${active_slice_gen}:${active_data_gen}:${current_year}:${msg.projection}:${layout_req.bubbleSize}:${layout_req.colorMode}:${layout_req.growthPalette}:${layout_req.populationPalette}:${layout_req.regionPalette}:${layout_req.largeCityContrast}:${layout_req.opacity}:${layout_req.isMobile ? 1 : 0}:${layout_req.showCapitals ? 1 : 0}:${layout_req.maxCities}:${Math.round(zoom_factor*10000)}`
+  let cur_exact_bbox = computeViewportBoundingBox(view_state, msg.projection, window_w, window_h, 1.0)
+  let cur_is_zoomed = Boolean(view_state && isZoomedViewportBBox(cur_exact_bbox))
+  let is_flat_2d = Boolean(!is_globe && (view_state?.pitch ?? 0) <= 0.5 && Math.abs(view_state?.bearing ?? 0) <= 0.5)
+
+  let can_skip_points = Boolean(
+    !msg.forceEmit &&
+    !arg1_stream_meta &&
+    !layout_req.includePointsArray &&
+    active_slice.count > 0 &&
+    last_gpu_points_state !== null &&
+    last_gpu_points_state.style_sig === cur_style_sig &&
+    (
+      (!cur_is_zoomed && !is_globe && last_gpu_points_state.is_world_unfiltered && last_gpu_points_state.all_slice_packed) ||
+      (is_flat_2d && (layout_req.maxCities <= 0 || last_gpu_points_state.packed_exhaustive) && isGeoBBoxContained(cur_exact_bbox, last_gpu_points_state.bleed_bbox))
+    )
+  )
+
+  let need_pick_base = !can_skip_points && !layout_req.includePointsArray && (
     active_slice_gen !== sent_pick_base_gen ||
     (msg.knownPickBaseGen !== undefined && msg.knownPickBaseGen !== active_slice_gen)
   )
@@ -420,13 +490,38 @@ function executeAndPostLayout (
     layout_req,
     parseHexColorToRgba,
     state_year_ref,
-    {
-      omitPickBase: !need_pick_base,
-      pickBaseGen: active_slice_gen,
-    }
+    can_skip_points && last_gpu_points_state
+      ? {
+          allVisibleSelected: true,
+          cachedTotalCount: last_gpu_points_state.total_count,
+          cachedVisibleCount: last_gpu_points_state.visible_count,
+          skipPointsPack: true,
+        }
+      : {
+          omitPickBase: !need_pick_base,
+          pickBaseGen: active_slice_gen,
+        }
   )
-  if (need_pick_base)
-    sent_pick_base_gen = active_slice_gen
+  if (!can_skip_points) {
+    if (need_pick_base)
+      sent_pick_base_gen = active_slice_gen
+    let packed_bleed_bbox = computeViewportBoundingBox(view_state, msg.projection, window_w, window_h, 1.08)
+    let packed_exhaustive = Boolean(
+      layout_req.maxCities <= 0 ||
+      active_slice.count <= layout_req.maxCities ||
+      out.visibleCount < layout_req.maxCities
+    )
+    last_gpu_points_state = {
+      all_slice_packed: out.totalCount === active_slice.count,
+      bleed_bbox: packed_bleed_bbox,
+      is_world_unfiltered: !cur_is_zoomed && !is_globe,
+      max_cities: layout_req.maxCities,
+      packed_exhaustive,
+      style_sig: cur_style_sig,
+      total_count: out.totalCount,
+      visible_count: out.visibleCount,
+    }
+  }
 
   let next_labels_sig = computeFullLabelsSignature(out.labels, msg.projection, current_year, active_data_gen)
   let labels_changed = Boolean(
@@ -444,14 +539,14 @@ function executeAndPostLayout (
     (active_border_year === null || active_border_year === current_year)
   )
   let response: WorkerOutMessage = {
-    binaryAttributes: out.binaryAttributes,
+    binaryAttributes: out.pointsChanged ? out.binaryAttributes : undefined,
     completedStreamId: last_completed_stream_id,
     dataGen: active_data_gen,
     labels: labels_changed ? out.labels : undefined,
     labelsChanged: labels_changed,
-    pickTable: out.pickTable,
-    points: out.points,
-    pointsChanged: true,
+    pickTable: out.pointsChanged ? out.pickTable : undefined,
+    points: out.pointsChanged ? out.points : undefined,
+    pointsChanged: out.pointsChanged,
     projection: msg.projection,
     reconciledInWorker: border_matches_year,
     renderedDateKey: active_date_key,
@@ -552,6 +647,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
         active_viewport_slice = null
         active_viewport_meta = null
         last_completed_stream_id = 0
+        abortActivePrewarm()
         abortActiveViewportStream()
         activateColumnarSlice(parsed, true)
       }
@@ -614,12 +710,133 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
   }
 
   if (msg.type === 'CANCEL_VIEWPORT') {
+    let keep_prewarmed_world = Boolean(
+      msg.restoreBase &&
+      active_viewport_slice &&
+      active_viewport_meta &&
+      active_viewport_meta.is_world &&
+      active_viewport_meta.exhausted &&
+      active_viewport_meta.requested_max === 0 &&
+      active_viewport_meta.year === current_year
+    )
+    if (keep_prewarmed_world) {
+      abortActiveViewportStream()
+      return
+    }
     active_viewport_slice = null
     active_viewport_meta = null
     last_completed_stream_id = 0
     abortActiveViewportStream()
     if (msg.restoreBase && base_slice)
       activateColumnarSlice(base_slice, true)
+    return
+  }
+
+  if (msg.type === 'CLEAR_CACHE') {
+    active_viewport_slice = null
+    active_viewport_meta = null
+    last_completed_stream_id = 0
+    abortActivePrewarm()
+    abortActiveViewportStream()
+    worker_viewport_cache.clear()
+    viewport_prefetch_in_flight.clear()
+    return
+  }
+
+  if (msg.type === 'PREWARM_YEAR') {
+    let date_key = (msg.month !== undefined || msg.day !== undefined)
+      ? `${msg.year}-${msg.month ?? 1}-${msg.day ?? 1}`
+      : String(msg.year)
+    let meta_key = `${msg.dataset}:${msg.year}:${msg.month ?? 1}:${msg.day ?? 1}:${msg.minPop}:${msg.includeAliases ? 1 : 0}`
+    let prewarm_key = `${msg.dataset}:${date_key}:${msg.minPop}:${msg.includeAliases ? 1 : 0}`
+    let cache_key = `${meta_key}:world:0`
+
+    let promotePrewarmedSlice = function (arg0_slice: StadesterColumnarSlice): void {
+      let rec = getOrReconcileSliceCapitals(arg0_slice, msg.year)
+      if (!getRegisteredSliceSpatialGrid(arg0_slice, rec.is_capital))
+        buildColumnarSpatialGrid(arg0_slice, rec.is_capital)
+
+      let matches_active = Boolean(
+        !viewport_stream_controller &&
+        current_year === msg.year &&
+        active_date_key === date_key &&
+        active_base_dataset === msg.dataset &&
+        Math.abs(active_base_min_pop - msg.minPop) < 1e-6
+      )
+      if (matches_active && active_slice !== arg0_slice) {
+        active_viewport_slice = arg0_slice
+        active_viewport_meta = {
+          dataset: msg.dataset,
+          date_key,
+          exhausted: true,
+          is_complete: true,
+          is_world: true,
+          max_cities: 0,
+          min_pop: msg.minPop,
+          requested_max: 0,
+          year: msg.year,
+        }
+        activateColumnarSlice(arg0_slice, true)
+      }
+      ;(self as unknown as Worker).postMessage({ prewarmKey: prewarm_key, type: 'PREWARM_READY' } as WorkerOutMessage)
+    }
+
+    let existing_world = worker_viewport_cache.get(cache_key)
+    if (existing_world && existing_world.slice.count > 0) {
+      promotePrewarmedSlice(existing_world.slice)
+      return
+    }
+    if (prewarm_in_flight_key === meta_key)
+      return
+
+    abortActivePrewarm()
+    let controller = new AbortController()
+    prewarm_controller = controller
+    prewarm_in_flight_key = meta_key
+
+    let url_params = new URLSearchParams({
+      dataset: msg.dataset,
+      format: 'bin',
+      maxCities: '0',
+      minPop: String(msg.minPop),
+      year: String(msg.year),
+    })
+    if (msg.month !== undefined)
+      url_params.set('month', String(msg.month))
+    if (msg.day !== undefined)
+      url_params.set('day', String(msg.day))
+    if (msg.includeAliases)
+      url_params.set('includeAliases', '1')
+
+    fetch(`/api/stadester/cities?${url_params.toString()}`, { signal: controller.signal })
+      .then((arg0_res) => (arg0_res.ok ? arg0_res.arrayBuffer() : null))
+      .then((arg0_ab) => {
+        if (!arg0_ab || controller.signal.aborted || prewarm_controller !== controller)
+          return
+        let parsed = parseBinaryCitiesWireColumnar(arg0_ab)
+        if (!parsed || parsed.count === 0)
+          return
+        saveViewportCacheEntry(worker_viewport_cache, cache_key, {
+          bbox: null,
+          dataset: msg.dataset,
+          exact_area: 360*180,
+          exhausted: true,
+          meta_key,
+          min_pop: msg.minPop,
+          requested_max: 0,
+          slice: parsed,
+          viewport_max_cities: 0,
+          year: msg.year,
+        })
+        promotePrewarmedSlice(parsed)
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (prewarm_controller === controller) {
+          prewarm_controller = null
+          prewarm_in_flight_key = ''
+        }
+      })
     return
   }
 
@@ -691,6 +908,8 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
   }
 
   if (msg.type === 'STREAM_VIEWPORT') {
+    if (msg.isPlaying)
+      abortActivePrewarm()
     abortActiveViewportStream()
     let stream_id = active_stream_id
     let controller = new AbortController()
@@ -761,6 +980,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
             streamId: msg.streamId,
             streamRequestedMax: requested_max,
             streamResultCount: arg0_vp_slice.count,
+            streamWorldExhausted: Boolean(arg1_is_complete && is_world_fetch && (arg2_is_exhausted || requested_max === 0)),
           }
         )
       }
@@ -780,7 +1000,85 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
         active_stream_meta_key = ''
         active_stream_year = null
       }
-      commitViewportSlice(cached_hit.slice, true, cached_hit.exhausted)
+      let is_full_world_hit = Boolean(cached_hit.bbox === null && (cached_hit.exhausted || cached_hit.requested_max === 0))
+      let already_active_same_vp = Boolean(
+        cached_hit.slice === active_slice &&
+        active_viewport_meta &&
+        active_viewport_meta.dataset === msg.dataset &&
+        active_viewport_meta.year === msg.year &&
+        active_viewport_meta.date_key === stream_date_key &&
+        Math.abs(active_viewport_meta.min_pop - msg.minPop) < 1e-6 &&
+        (is_full_world_hit || (active_viewport_meta.max_cities === viewport_max_cities && active_viewport_meta.is_world === is_world_fetch))
+      )
+      if (already_active_same_vp) {
+        last_completed_stream_id = msg.streamId
+        if (last_layout_msg) {
+          executeAndPostLayout(
+            { ...last_layout_msg, maxCities: viewport_max_cities },
+            {
+              isFromStream: true,
+              streamComplete: true,
+              streamId: msg.streamId,
+              streamRequestedMax: requested_max,
+              streamResultCount: cached_hit.slice.count,
+              streamWorldExhausted: is_full_world_hit,
+            }
+          )
+        }
+        return
+      }
+      let matches_base = Boolean(
+        base_slice &&
+        active_base_dataset === msg.dataset &&
+        active_base_year === msg.year &&
+        Math.abs(active_base_min_pop - msg.minPop) < 1e-6
+      )
+      let base_for_merge = matches_base ? base_slice : null
+      let merged_cached = is_full_world_hit
+        ? cached_hit.slice
+        : (
+            (
+              cached_hit.merged_slice &&
+              cached_hit.merged_base_ref === base_for_merge &&
+              cached_hit.merged_vp_max === viewport_max_cities
+            )
+              ? cached_hit.merged_slice
+              : mergeColumnarActiveWithBase(cached_hit.slice, base_for_merge, viewport_max_cities, is_world_fetch, true)
+          )
+      cached_hit.merged_slice = merged_cached
+      cached_hit.merged_base_ref = base_for_merge
+      cached_hit.merged_vp_max = viewport_max_cities
+
+      current_year = msg.year
+      state_year_ref.current_year = msg.year
+      active_date_key = stream_date_key
+      active_viewport_slice = cached_hit.slice
+      active_viewport_meta = {
+        dataset: msg.dataset,
+        date_key: stream_date_key,
+        exhausted: cached_hit.exhausted,
+        is_complete: true,
+        is_world: is_full_world_hit || is_world_fetch,
+        max_cities: is_full_world_hit ? 0 : viewport_max_cities,
+        min_pop: msg.minPop,
+        requested_max: is_full_world_hit ? 0 : requested_max,
+        year: msg.year,
+      }
+      last_completed_stream_id = msg.streamId
+      activateColumnarSlice(merged_cached, true)
+      if (last_layout_msg) {
+        executeAndPostLayout(
+          { ...last_layout_msg, forceEmit: true, maxCities: viewport_max_cities },
+          {
+            isFromStream: true,
+            streamComplete: true,
+            streamId: msg.streamId,
+            streamRequestedMax: requested_max,
+            streamResultCount: cached_hit.slice.count,
+            streamWorldExhausted: is_full_world_hit,
+          }
+        )
+      }
       return
     }
 

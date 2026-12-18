@@ -1,3 +1,4 @@
+import type { ColumnarCapitalReconciliationResult } from './stadester_columnar_reconcile.ts'
 import {
   getBBoxLonSpan,
   isGeoBBoxContained,
@@ -9,8 +10,14 @@ export interface WorkerViewportCacheEntry {
   dataset: string
   exact_area: number
   exhausted: boolean
+  merged_base_ref?: StadesterColumnarSlice | null
+  merged_slice?: StadesterColumnarSlice
+  merged_vp_max?: number
   meta_key: string
   min_pop: number
+  reconciled?: ColumnarCapitalReconciliationResult
+  reconciled_borders_sig?: string
+  reconciled_year?: number
   requested_max: number
   slice: StadesterColumnarSlice
   viewport_max_cities: number
@@ -20,9 +27,11 @@ export interface WorkerViewportCacheEntry {
 export let DEFAULT_MAX_VIEWPORT_CACHE_ENTRIES = 128
 export let DEFAULT_MAX_VIEWPORT_CACHE_ROWS = 1200000
 
+let hex_rgba_cache = new Map<string, [number, number, number, number]>()
+
 
 /**
- * Appends `chunk` onto `acc`, returning a combined buffer.
+ * Appends `arg1_chunk` onto `arg0_acc`, returning a combined buffer.
  *
  * @param {Uint8Array} arg0_acc
  * @param {Uint8Array} arg1_chunk
@@ -52,8 +61,8 @@ export function appendStreamBytes (arg0_acc: Uint8Array, arg1_chunk: Uint8Array)
 
 /**
  * Checks whether a cached columnar viewport entry covers the requested meta key, bbox, and budget.
- * Never returns a non-exhausted capped entry when an uncapped (`0` / All) request is made,
- * and never serves a zoomed tile for a world request or a partial world slice for a zoomed bbox.
+ * Prioritises a complete full-year world slice (`bbox === null && exhausted && requested_max === 0`)
+ * when available so every pan/zoom/projection change shares one pre-reconciled spatial grid.
  *
  * @param {Map<string, WorkerViewportCacheEntry>} arg0_cache
  * @param {string} arg1_meta_key
@@ -76,6 +85,11 @@ export function findMatchingViewportCacheEntry (
   let req_bbox = arg2_bbox
   let requested_max = arg3_requested_max
   let viewport_max = arg4_viewport_max
+
+  //Guard clauses
+  let full_world = cache.get(`${meta_key}:world:0`)
+  if (full_world && full_world.bbox === null && full_world.exhausted && full_world.requested_max === 0)
+    return full_world
 
   //Declare local instance variables
   let best_entry: WorkerViewportCacheEntry | null = null
@@ -107,6 +121,52 @@ export function findMatchingViewportCacheEntry (
 
   //Return statement
   return best_entry
+}
+
+
+/**
+ * Parses a hex colour string into a cached 4-byte RGBA tuple for Deck.gl labels/points.
+ *
+ * @param {string} [arg0_hex]
+ * @param {number} [arg1_alpha=255]
+ *
+ * @returns {[number, number, number, number] | undefined}
+ */
+export function parseHexColorToRgba (
+  arg0_hex?: string,
+  arg1_alpha: number = 255
+): [number, number, number, number] | undefined {
+  //Convert from parameters
+  let alpha = arg1_alpha
+  let hex = arg0_hex
+
+  //Guard clauses
+  if (!hex || typeof hex !== 'string')
+    return undefined
+
+  //Function body
+  let cache_key = `${hex}:${alpha}`
+  let cached = hex_rgba_cache.get(cache_key)
+  if (cached)
+    return cached
+
+  let clean = hex.trim().replace('#', '')
+  if (clean.length === 3)
+    clean = `${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`
+  if (clean.length < 6)
+    return undefined
+
+  let r = parseInt(clean.slice(0, 2), 16)
+  let g = parseInt(clean.slice(2, 4), 16)
+  let b = parseInt(clean.slice(4, 6), 16)
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b))
+    return undefined
+
+  let rgba: [number, number, number, number] = [r, g, b, alpha]
+  hex_rgba_cache.set(cache_key, rgba)
+
+  //Return statement
+  return rgba
 }
 
 

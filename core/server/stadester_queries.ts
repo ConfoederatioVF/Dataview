@@ -2,6 +2,7 @@ import { AtlasBordersService } from './AtlasBordersService.ts'
 import { getPrimaryCityName, isBuggedCityName } from '../framework/stadester/city_name_framework.ts'
 import {
   getCityActiveCapitalRecord,
+  getMaxTemporalInterpolationGap,
   normalizeCapitalNameStem,
   normalizePrimaryCityKey,
 } from '../framework/stadester/city_metadata_framework.ts'
@@ -33,6 +34,7 @@ import {
 } from './stadester_binary_queries.ts'
 import type { BinaryDatasetStore } from './stadester_binary_format.ts'
 import { queryStadwir3Buffer, streamStadwir3AtYear } from './stadester_wire_v3.ts'
+import { clearYearSpatialSnapshots } from './stadester_year_snapshot.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
 
 export let _cache_authoritative_capitals_by_year = new Map<string, Map<string, { area?: number; color: string; name?: string; state_id?: number | string }>>()
@@ -52,6 +54,7 @@ export function clearStadesterQueryCaches (arg0_dataset_stem?: string): void {
   let dataset_stem = (arg0_dataset_stem) ? arg0_dataset_stem : ''
 
   //Function body
+  clearYearSpatialSnapshots()
   if (!dataset_stem) {
     _cache_authoritative_capitals_by_year.clear()
     _cache_cities_at_year.clear()
@@ -237,7 +240,7 @@ export function getHydeIntervalAtYear (arg0_year: number): number {
 }
 
 /**
- * Returns the maximum allowed temporal proximity gap (`Math.max(200, hyde_interval)`) between two years.
+ * Returns the maximum allowed temporal proximity gap between two strictly positive anchor years.
  *
  * @param {number} arg0_y0
  * @param {number} [arg1_y1]
@@ -245,17 +248,8 @@ export function getHydeIntervalAtYear (arg0_year: number): number {
  * @returns {number}
  */
 export function getMaxTemporalProximityGap (arg0_y0: number, arg1_y1?: number): number {
-  //Convert from parameters
-  let y0 = Number(arg0_y0)
-  let y1 = (arg1_y1 !== undefined) ? Number(arg1_y1) : y0
-
-  //Declare local instance variables
-  let interval_0 = getHydeIntervalAtYear(y0)
-  let interval_1 = getHydeIntervalAtYear(y1)
-  let mid_interval = getHydeIntervalAtYear((y0 + y1)/2)
-
   //Return statement
-  return Math.max(200, interval_0, interval_1, mid_interval)
+  return getMaxTemporalInterpolationGap(arg0_y0, arg1_y1)
 }
 
 /**
@@ -660,10 +654,11 @@ export function getCitiesAtYear (
         let log_val = Math.log10(p0) + t*(Math.log10(p1) - Math.log10(p0))
         let calc_pop = Math.pow(10, log_val)
         pop = calc_pop >= 1 ? Math.round(calc_pop) : Math.round(calc_pop * 1000) / 1000
-      } else if (p1 >= 0.01) {
-        pop = p1
-      } else if (p0 >= 0.01) {
-        pop = p0
+      } else if (p0 < 0.01) {
+        pop = 0
+      } else if (p1 < 0.01 && next_yr > prev_yr) {
+        let decay_pop = p0*(1 - (target_year - prev_yr)/(next_yr - prev_yr))
+        pop = decay_pop >= 1 ? Math.round(decay_pop) : (decay_pop >= 0.01 ? Math.round(decay_pop*1000)/1000 : 0)
       } else {
         pop = 0
       }

@@ -39,6 +39,7 @@ import {
   getActiveBinaryCapitalStateId,
   getBinaryCityCapitalRecords,
   getBinaryCityHistoricalNames,
+  getBinaryMaxTemporalGap,
   getEraBandIndex,
   hasBinaryCityCapitalState,
   readPackedString,
@@ -115,25 +116,6 @@ function lowerBoundInt16Slice (
 
 
 /**
- * Returns HYDE benchmark step interval at a historical year.
- *
- * @param {number} arg0_year
- *
- * @returns {number}
- */
-function getHydeInterval (arg0_year: number): number {
-  let year = arg0_year
-  if (!Number.isFinite(year))
-    return 200
-  if (year < 0)
-    return 1000
-  if (year < 1700)
-    return 100
-  return 10
-}
-
-
-/**
  * Returns maximum allowed temporal interpolation gap between two anchor years.
  *
  * @param {number} arg0_y0
@@ -142,10 +124,7 @@ function getHydeInterval (arg0_year: number): number {
  * @returns {number}
  */
 function getMaxTemporalGap (arg0_y0: number, arg1_y1: number): number {
-  let i0 = getHydeInterval(arg0_y0)
-  let i1 = getHydeInterval(arg1_y1)
-  let im = getHydeInterval((arg0_y0 + arg1_y1)/2)
-  return Math.max(200, i0, i1, im)
+  return getBinaryMaxTemporalGap(arg0_y0, arg1_y1)
 }
 
 
@@ -208,10 +187,12 @@ export function interpolateBinaryPopulation (
     let calc_pop = Math.pow(10, log_val)
     return calc_pop >= 1 ? Math.round(calc_pop) : Math.round(calc_pop*1000)/1000
   }
-  if (p1 >= 0.01)
-    return p1
-  if (p0 >= 0.01)
-    return p0
+  if (p0 < 0.01)
+    return 0
+  if (p1 < 0.01 && y1 > y0) {
+    let decay_pop = p0*(1 - (target_year - y0)/(y1 - y0))
+    return decay_pop >= 1 ? Math.round(decay_pop) : (decay_pop >= 0.01 ? Math.round(decay_pop*1000)/1000 : 0)
+  }
 
   //Return statement
   return 0

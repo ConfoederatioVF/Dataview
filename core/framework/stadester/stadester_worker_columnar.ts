@@ -5,6 +5,11 @@ export {
 } from './stadester_worker_layout.ts'
 import type { CityPoint } from '../geopng/types.ts'
 import {
+  invalidateSliceSubQuads,
+  registerSliceSpatialGrid,
+} from './stadester_layout_accel.ts'
+import { estimateConservativeMinLabelLen } from './stadester_subquad.ts'
+import {
   decodeColumnarUtf8String,
   packColumnarStrings,
   type StadesterColumnarSlice,
@@ -123,11 +128,18 @@ export interface WorkerPickTable {
 }
 
 export interface ColumnarSpatialGrid {
+  cap_indices: Uint32Array
   fine_has_cap: Uint8Array
   fine_lens: Uint32Array
+  fine_max_lat: Float32Array
+  fine_max_lon: Float32Array
   fine_max_pop: Float64Array
+  fine_min_lat: Float32Array
+  fine_min_len: Uint8Array
+  fine_min_lon: Float32Array
   fine_offs: Uint32Array
   grid_indices: Uint32Array
+  is_non_cap_desc: boolean
   macro_counts: Uint32Array
   macro_has_cap: Uint8Array
   macro_max_pop: Float64Array
@@ -138,7 +150,61 @@ let FINE_COLS = 180
 let FINE_ROWS = 90
 let MACRO_CELLS = 648
 let MACRO_COLS = 36
+let merge_hash_gen = 1
+let merge_hash_slot_gen = new Uint32Array(0)
+let merge_hash_slot_idx = new Int32Array(0)
+let tmp_city_fids = new Int32Array(0)
 let tmp_cursors = new Uint32Array(FINE_CELLS)
+
+
+/**
+ * Computes a fast 32-bit FNV-1a hash directly over a raw UTF-8 byte slice without allocating JS strings.
+ *
+ * @param {Uint8Array} arg0_buf
+ * @param {number} arg1_start
+ * @param {number} arg2_end
+ *
+ * @returns {number}
+ */
+function hashUtf8Range (arg0_buf: Uint8Array, arg1_start: number, arg2_end: number): number {
+  let h = 2166136261
+  for (let i = arg1_start; i < arg2_end; i++) {
+    h ^= arg0_buf[i]
+    h = Math.imul(h, 16777619)
+  }
+  return h >>> 0
+}
+
+
+/**
+ * Checks byte-for-byte equality between two UTF-8 byte ranges with zero string allocation.
+ *
+ * @param {Uint8Array} arg0_a
+ * @param {number} arg1_a0
+ * @param {number} arg2_a1
+ * @param {Uint8Array} arg3_b
+ * @param {number} arg4_b0
+ * @param {number} arg5_b1
+ *
+ * @returns {boolean}
+ */
+function equalUtf8Range (
+  arg0_a: Uint8Array,
+  arg1_a0: number,
+  arg2_a1: number,
+  arg3_b: Uint8Array,
+  arg4_b0: number,
+  arg5_b1: number
+): boolean {
+  let len = arg2_a1 - arg1_a0
+  if (len !== (arg5_b1 - arg4_b0))
+    return false
+  for (let i = 0; i < len; i++) {
+    if (arg0_a[arg1_a0 + i] !== arg3_b[arg4_b0 + i])
+      return false
+  }
+  return true
+}
 
 
 /**
@@ -446,7 +512,12 @@ export function buildColumnarSpatialGrid (
 
   let fine_has_cap = new Uint8Array(FINE_CELLS)
   let fine_lens = new Uint32Array(FINE_CELLS)
+  let fine_max_lat = new Float32Array(FINE_CELLS)
+  let fine_max_lon = new Float32Array(FINE_CELLS)
   let fine_max_pop = new Float64Array(FINE_CELLS)
+  let fine_min_lat = new Float32Array(FINE_CELLS)
+  let fine_min_len = new Uint8Array(FINE_CELLS)
+  let fine_min_lon = new Float32Array(FINE_CELLS)
   let fine_offs = new Uint32Array(FINE_CELLS)
   let macro_counts = new Uint32Array(MACRO_CELLS)
   let macro_has_cap = new Uint8Array(MACRO_CELLS)
@@ -454,53 +525,103 @@ export function buildColumnarSpatialGrid (
 
   if (n === 0) {
     return {
+      cap_indices: new Uint32Array(0),
       fine_has_cap,
       fine_lens,
+      fine_max_lat,
+      fine_max_lon,
       fine_max_pop,
+      fine_min_lat,
+      fine_min_len,
+      fine_min_lon,
       fine_offs,
       grid_indices: new Uint32Array(0),
+      is_non_cap_desc: true,
       macro_counts,
       macro_has_cap,
       macro_max_pop,
     }
   }
 
+  let cap_list: number[] = []
   let coords = slice.coords
+  let is_non_cap_desc = true
   let pops = slice.pops
-  let cap_fids: number[] = []
+  let prev_non_cap_pop = Infinity
   let used_fids: number[] = []
   let valid_count = 0
+
+  if (tmp_city_fids.length < n)
+    tmp_city_fids = new Int32Array(Math.max(n, tmp_city_fids.length*2))
+  let city_fids = tmp_city_fids
 
   for (let i = 0; i < n; i++) {
     let lat = coords[i*2]
     let lon = coords[i*2 + 1]
     let pop = pops[i]
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(pop) || pop < 0.01)
+    if (lat !== lat || lon !== lon || pop !== pop || pop < 0.01 || lat === Infinity || lat === -Infinity || lon === Infinity || lon === -Infinity) {
+      city_fids[i] = -1
       continue
+    }
 
-    let cx = Math.max(0, Math.min(FINE_COLS - 1, Math.floor((lon + 180)/2)))
-    let cy = Math.max(0, Math.min(FINE_ROWS - 1, Math.floor((lat + 90)/2)))
+    let raw_cx = Math.floor((lon + 180)*0.5)
+    let cx = raw_cx < 0 ? 0 : (raw_cx >= FINE_COLS ? FINE_COLS - 1 : raw_cx)
+    let raw_cy = Math.floor((lat + 90)*0.5)
+    let cy = raw_cy < 0 ? 0 : (raw_cy >= FINE_ROWS ? FINE_ROWS - 1 : raw_cy)
     let fid = cy*FINE_COLS + cx
-    let mid = Math.floor(cy/5)*MACRO_COLS + Math.floor(cx/5)
+    let mid = ((cy*0.2) | 0)*MACRO_COLS + ((cx*0.2) | 0)
 
-    if (fine_lens[fid] === 0)
+    city_fids[i] = fid
+    if (fine_lens[fid] === 0) {
       used_fids.push(fid)
+      fine_min_lat[fid] = lat
+      fine_max_lat[fid] = lat
+      fine_min_lon[fid] = lon
+      fine_max_lon[fid] = lon
+      fine_min_len[fid] = 255
+    } else {
+      if (lat < fine_min_lat[fid])
+        fine_min_lat[fid] = lat
+      if (lat > fine_max_lat[fid])
+        fine_max_lat[fid] = lat
+      if (lon < fine_min_lon[fid])
+        fine_min_lon[fid] = lon
+      if (lon > fine_max_lon[fid])
+        fine_max_lon[fid] = lon
+    }
     fine_lens[fid]++
     macro_counts[mid]++
     valid_count++
+
+    //Compute mathematically conservative lower bound on short_name.length for this fine cell
+    if (fine_min_len[fid] > 1) {
+      let eff_len = estimateConservativeMinLabelLen(slice, i)
+      if (eff_len < fine_min_len[fid])
+        fine_min_len[fid] = eff_len
+    }
 
     if (pop > fine_max_pop[fid])
       fine_max_pop[fid] = pop
     if (pop > macro_max_pop[mid])
       macro_max_pop[mid] = pop
     if (is_cap[i] === 1) {
-      if (fine_has_cap[fid] === 0) {
-        fine_has_cap[fid] = 1
-        cap_fids.push(fid)
-      }
+      fine_has_cap[fid] = 1
       macro_has_cap[mid] = 1
+      cap_list.push(i)
+    } else {
+      if (pop > prev_non_cap_pop)
+        is_non_cap_desc = false
+      prev_non_cap_pop = pop
     }
   }
+
+  if (cap_list.length > 1) {
+    cap_list.sort((arg0_a, arg1_b) => {
+      let diff = pops[arg1_b] - pops[arg0_a]
+      return diff !== 0 ? diff : arg0_a - arg1_b
+    })
+  }
+  let cap_indices = new Uint32Array(cap_list)
 
   let running = 0
   for (let u = 0; u < used_fids.length; u++) {
@@ -512,73 +633,109 @@ export function buildColumnarSpatialGrid (
 
   let grid_indices = new Uint32Array(valid_count)
   for (let i = 0; i < n; i++) {
-    let lat = coords[i*2]
-    let lon = coords[i*2 + 1]
-    let pop = pops[i]
-    if (!Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(pop) || pop < 0.01)
-      continue
-    let cx = Math.max(0, Math.min(FINE_COLS - 1, Math.floor((lon + 180)/2)))
-    let cy = Math.max(0, Math.min(FINE_ROWS - 1, Math.floor((lat + 90)/2)))
-    let fid = cy*FINE_COLS + cx
-    grid_indices[tmp_cursors[fid]++] = i
+    let fid = city_fids[i]
+    if (fid !== -1)
+      grid_indices[tmp_cursors[fid]++] = i
   }
 
-  for (let u = 0; u < cap_fids.length; u++) {
-    let fid = cap_fids[u]
+  //Guarantee EVERY non-empty fine cell is strictly ordered (is_cap desc, pop desc) so k-way heaps need zero sorting
+  for (let u = 0; u < used_fids.length; u++) {
+    let fid = used_fids[u]
     let fl = fine_lens[fid]
     if (fl <= 1)
       continue
     let fo = fine_offs[fid]
-    //Preserve incoming descending-pop order while pulling is_cap === 1 entries to the front without TypedArray.sort overhead
+    let has_c = fine_has_cap[fid] === 1
+
+    if (!has_c) {
+      let is_desc = true
+      let prev_p = pops[grid_indices[fo]]
+      for (let k = 1; k < fl; k++) {
+        let p = pops[grid_indices[fo + k]]
+        if (p > prev_p) {
+          is_desc = false
+          break
+        }
+        prev_p = p
+      }
+      if (!is_desc) {
+        if (fl <= 32) {
+          for (let a = 1; a < fl; a++) {
+            let cur_i = grid_indices[fo + a]
+            let cur_p = pops[cur_i]
+            let b = a - 1
+            for (; b >= 0 && pops[grid_indices[fo + b]] < cur_p; b--)
+              grid_indices[fo + b + 1] = grid_indices[fo + b]
+            grid_indices[fo + b + 1] = cur_i
+          }
+        } else {
+          let bucket = grid_indices.subarray(fo, fo + fl)
+          bucket.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
+        }
+      }
+      continue
+    }
+
+    //Cell has capitals: preserve incoming descending order when possible while pulling capitals first
     let cap_items: number[] = []
     let non_items: number[] = []
-    let is_desc = true
-    let prev_pop = Infinity
+    let is_cap_desc = true
+    let is_non_desc = true
+    let prev_cp = Infinity
+    let prev_np = Infinity
     for (let k = 0; k < fl; k++) {
       let idx = grid_indices[fo + k]
       let p = pops[idx]
-      if (p > prev_pop)
-        is_desc = false
-      prev_pop = p
-      if (is_cap[idx] === 1)
+      if (is_cap[idx] === 1) {
+        if (p > prev_cp)
+          is_cap_desc = false
+        prev_cp = p
         cap_items.push(idx)
-      else
+      } else {
+        if (p > prev_np)
+          is_non_desc = false
+        prev_np = p
         non_items.push(idx)
+      }
     }
-    if (is_desc) {
-      let pos_w = fo
-      for (let k = 0; k < cap_items.length; k++)
-        grid_indices[pos_w++] = cap_items[k]
-      for (let k = 0; k < non_items.length; k++)
-        grid_indices[pos_w++] = non_items[k]
-    } else {
-      let bucket = grid_indices.subarray(fo, fo + fl)
-      bucket.sort((arg0_a, arg1_b) => {
-        let ac = is_cap[arg0_a]
-        let bc = is_cap[arg1_b]
-        if (ac !== bc)
-          return bc - ac
-        return pops[arg1_b] - pops[arg0_a]
-      })
-    }
+    if (!is_cap_desc && cap_items.length > 1)
+      cap_items.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
+    if (!is_non_desc && non_items.length > 1)
+      non_items.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
+    let pos_w = fo
+    for (let k = 0; k < cap_items.length; k++)
+      grid_indices[pos_w++] = cap_items[k]
+    for (let k = 0; k < non_items.length; k++)
+      grid_indices[pos_w++] = non_items[k]
   }
 
-  return {
+  let grid_out: ColumnarSpatialGrid = {
+    cap_indices,
     fine_has_cap,
     fine_lens,
+    fine_max_lat,
+    fine_max_lon,
     fine_max_pop,
+    fine_min_lat,
+    fine_min_len,
+    fine_min_lon,
     fine_offs,
     grid_indices,
+    is_non_cap_desc,
     macro_counts,
     macro_has_cap,
     macro_max_pop,
   }
+  registerSliceSpatialGrid(slice, is_cap, grid_out)
+
+  return grid_out
 }
 
 
 /**
  * Updates spatial grid capital presence flags after a fast borders-context capital reconciliation
- * without rebuilding or re-sorting the entire spatial index.
+ * without rebuilding the entire spatial index, re-partitioning only fine cells whose capital set changed
+ * so every fine cell remains strictly ordered `(is_cap desc, pop desc)`.
  *
  * @param {StadesterColumnarSlice} arg0_slice
  * @param {Uint8Array} arg1_is_cap
@@ -596,6 +753,9 @@ export function refreshColumnarGridCapitalFlags (
   let slice = arg0_slice
   let n = slice.count
 
+  let cap_list: number[] = []
+  let dirty_fids: number[] = []
+  let prev_fine_cap = new Uint8Array(grid.fine_has_cap)
   grid.fine_has_cap.fill(0)
   grid.macro_has_cap.fill(0)
 
@@ -608,6 +768,7 @@ export function refreshColumnarGridCapitalFlags (
     let lon = coords[i*2 + 1]
     if (!Number.isFinite(lat) || !Number.isFinite(lon))
       continue
+    cap_list.push(i)
     let cx = Math.max(0, Math.min(FINE_COLS - 1, Math.floor((lon + 180)/2)))
     let cy = Math.max(0, Math.min(FINE_ROWS - 1, Math.floor((lat + 90)/2)))
     let fid = cy*FINE_COLS + cx
@@ -615,8 +776,52 @@ export function refreshColumnarGridCapitalFlags (
       grid.fine_has_cap[fid] = 1
       let mid = Math.floor(cy/5)*MACRO_COLS + Math.floor(cx/5)
       grid.macro_has_cap[mid] = 1
+      dirty_fids.push(fid)
     }
   }
+  if (cap_list.length > 1) {
+    cap_list.sort((arg0_a, arg1_b) => {
+      let diff = pops[arg1_b] - pops[arg0_a]
+      return diff !== 0 ? diff : arg0_a - arg1_b
+    })
+  }
+  grid.cap_indices = new Uint32Array(cap_list)
+
+  for (let fid = 0; fid < FINE_CELLS; fid++) {
+    if (prev_fine_cap[fid] === 1 && grid.fine_has_cap[fid] === 0)
+      dirty_fids.push(fid)
+  }
+
+  let gi = grid.grid_indices
+  for (let u = 0; u < dirty_fids.length; u++) {
+    let fid = dirty_fids[u]
+    let fl = grid.fine_lens[fid]
+    if (fl <= 1)
+      continue
+    let fo = grid.fine_offs[fid]
+    let cap_items: number[] = []
+    let non_items: number[] = []
+    for (let k = 0; k < fl; k++) {
+      let idx = gi[fo + k]
+      if (is_cap[idx] === 1)
+        cap_items.push(idx)
+      else
+        non_items.push(idx)
+    }
+    if (cap_items.length > 1)
+      cap_items.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
+    if (non_items.length > 1)
+      non_items.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
+    let pos_w = fo
+    for (let k = 0; k < cap_items.length; k++)
+      gi[pos_w++] = cap_items[k]
+    for (let k = 0; k < non_items.length; k++)
+      gi[pos_w++] = non_items[k]
+  }
+
+  if (dirty_fids.length > 0)
+    invalidateSliceSubQuads(slice)
+  registerSliceSpatialGrid(slice, is_cap, grid)
 }
 
 
@@ -660,134 +865,258 @@ export function mergeColumnarActiveWithBase (
   else
     merge_cap = Math.max(req_max, vp.count) + Math.min(2000, base.count)
 
-  let seen_keys = new Set<string>()
-  let picked: Array<{ idx: number; is_vp: boolean }> = []
+  //Bulk-preserve vp rows [0..vp_take) directly via TypedArray.set() and deduplicate base rows using a
+  //zero-string-allocation raw UTF-8 FNV-1a open-addressing hash table.
+  let vp_take = (merge_cap > 0 && vp.count > merge_cap) ? merge_cap : vp.count
+  let vp_kbuf = vp.key_buf
+  let vp_koffs = vp.key_offsets
+  let base_kbuf = base.key_buf
+  let base_koffs = base.key_offsets
 
-  for (let i = 0; i < vp.count; i++) {
-    let k = decodeColumnarUtf8String(vp.key_buf, vp.key_offsets, i)
-    if (!seen_keys.has(k)) {
-      seen_keys.add(k)
-      picked.push({ idx: i, is_vp: true })
-      if (merge_cap > 0 && picked.length >= merge_cap)
-        break
+  //Build open-addressing hash table over vp[0..vp_take) keys without decoding JS strings
+  let tbl_sz = 1024
+  let min_tbl = Math.max(1024, vp_take*2 + 64)
+  for (; tbl_sz < min_tbl;)
+    tbl_sz <<= 1
+  if (merge_hash_slot_gen.length < tbl_sz) {
+    merge_hash_slot_gen = new Uint32Array(tbl_sz)
+    merge_hash_slot_idx = new Int32Array(tbl_sz)
+    merge_hash_gen = 1
+  } else {
+    merge_hash_gen++
+    if (merge_hash_gen >= 0xFFFFFFFE) {
+      merge_hash_slot_gen.fill(0)
+      merge_hash_gen = 1
     }
   }
+  let h_gen = merge_hash_gen
+  let h_mask = tbl_sz - 1
+  let h_sgen = merge_hash_slot_gen
+  let h_sidx = merge_hash_slot_idx
 
-  if (merge_cap <= 0 || picked.length < merge_cap) {
+  for (let i = 0; i < vp_take; i++) {
+    let ks = vp_koffs[i]
+    let ke = vp_koffs[i + 1]
+    let slot = hashUtf8Range(vp_kbuf, ks, ke) & h_mask
+    for (; h_sgen[slot] === h_gen;)
+      slot = (slot + 1) & h_mask
+    h_sgen[slot] = h_gen
+    h_sidx[slot] = i
+  }
+
+  let base_picked: number[] = []
+  let base_extra_kb = 0
+  let base_extra_nb = 0
+  let base_noffs = base.name_offsets
+  let max_base_extra = merge_cap > 0 ? Math.max(0, merge_cap - vp_take) : base.count
+
+  if (max_base_extra > 0) {
     for (let i = 0; i < base.count; i++) {
-      let k = decodeColumnarUtf8String(base.key_buf, base.key_offsets, i)
-      if (!seen_keys.has(k)) {
-        seen_keys.add(k)
-        picked.push({ idx: i, is_vp: false })
-        if (merge_cap > 0 && picked.length >= merge_cap)
+      let bks = base_koffs[i]
+      let bke = base_koffs[i + 1]
+      let slot = hashUtf8Range(base_kbuf, bks, bke) & h_mask
+      let dup = false
+      for (; h_sgen[slot] === h_gen;) {
+        let vi = h_sidx[slot]
+        if (equalUtf8Range(base_kbuf, bks, bke, vp_kbuf, vp_koffs[vi], vp_koffs[vi + 1])) {
+          dup = true
+          break
+        }
+        slot = (slot + 1) & h_mask
+      }
+      if (!dup) {
+        base_picked.push(i)
+        base_extra_kb += bke - bks
+        base_extra_nb += base_noffs[i + 1] - base_noffs[i]
+        if (base_picked.length >= max_base_extra)
           break
       }
     }
   }
 
-  let out_n = picked.length
-  let vp_kb = vp.key_offsets
-  let vp_nb = vp.name_offsets
-  let bs_kb = base.key_offsets
-  let bs_nb = base.name_offsets
-  let tot_kb = 0
-  let tot_nb = 0
-  for (let i = 0; i < out_n; i++) {
-    let p = picked[i]
-    let ko = p.is_vp ? vp_kb : bs_kb
-    let no = p.is_vp ? vp_nb : bs_nb
-    tot_kb += ko[p.idx + 1] - ko[p.idx]
-    tot_nb += no[p.idx + 1] - no[p.idx]
-  }
+  let base_n = base_picked.length
+  if (base_n === 0 && vp_take === vp.count)
+    return vp
+
+  let out_n = vp_take + base_n
+  let vp_kb_len = vp_koffs[vp_take]
+  let vp_nb_len = vp.name_offsets[vp_take]
+  let tot_kb = vp_kb_len + base_extra_kb
+  let tot_nb = vp_nb_len + base_extra_nb
 
   let capitals = new Uint8Array(out_n)
   let coords = new Float32Array(out_n*2)
-  let country_dict: string[] = []
+  let country_dict: string[] = [...vp.country_dict]
   let country_ids = new Uint16Array(out_n)
   let country_map = new Map<string, number>()
+  for (let i = 0; i < country_dict.length; i++)
+    country_map.set(country_dict[i], i)
   let growth = new Float32Array(out_n)
   let key_buf = new Uint8Array(tot_kb)
   let key_offsets = new Uint32Array(out_n + 1)
   let name_buf = new Uint8Array(tot_nb)
   let name_offsets = new Uint32Array(out_n + 1)
   let pops = new Float32Array(out_n)
-  let region_dict: string[] = []
+  let region_dict: string[] = [...vp.region_dict]
   let region_ids = new Uint16Array(out_n)
   let region_map = new Map<string, number>()
+  for (let i = 0; i < region_dict.length; i++)
+    region_map.set(region_dict[i], i)
   let state_ids = new Int32Array(out_n)
   let cap_color_by_idx = new Map<number, string>()
   let cap_name_by_idx = new Map<number, string>()
   let other_by_idx = new Map<number, string[]>()
 
-  let k_cur = 0
-  let n_cur = 0
-  for (let i = 0; i < out_n; i++) {
-    let p = picked[i]
-    let src = p.is_vp ? vp : base
-    let s_idx = p.idx
+  //1. Bulk memcpy vp prefix [0..vp_take) with native TypedArray.set()
+  coords.set(vp.coords.subarray(0, vp_take*2), 0)
+  pops.set(vp.pops.subarray(0, vp_take), 0)
+  growth.set(vp.growth.subarray(0, vp_take), 0)
+  capitals.set(vp.capitals.subarray(0, vp_take), 0)
+  key_offsets.set(vp_koffs.subarray(0, vp_take), 0)
+  name_offsets.set(vp.name_offsets.subarray(0, vp_take), 0)
+  key_buf.set(vp_kbuf.subarray(0, vp_kb_len), 0)
+  name_buf.set(vp.name_buf.subarray(0, vp_nb_len), 0)
 
-    coords[i*2] = src.coords[s_idx*2]
-    coords[i*2 + 1] = src.coords[s_idx*2 + 1]
-    pops[i] = src.pops[s_idx]
-    growth[i] = src.growth[s_idx]
-    capitals[i] = src.capitals[s_idx]
-    state_ids[i] = src.cap_state_id_by_idx
-      ? (src.cap_state_id_by_idx.get(s_idx) ?? -1)
-      : (s_idx < src.state_ids.length ? src.state_ids[s_idx] : -1)
-
-    let scid = src.country_ids[s_idx]
-    if (scid !== 65535 && scid < src.country_dict.length) {
-      let cs = src.country_dict[scid]
-      let mapped = country_map.get(cs)
-      if (mapped === undefined) {
-        mapped = country_dict.length < 65535 ? country_dict.length : 65535
-        if (mapped < 65535) {
-          country_dict.push(cs)
-          country_map.set(cs, mapped)
-        }
-      }
-      country_ids[i] = mapped
-    } else {
-      country_ids[i] = 65535
+  if (vp.cap_state_id_by_idx) {
+    state_ids.fill(-1, 0, vp_take)
+    for (let [k, v] of vp.cap_state_id_by_idx) {
+      if (k < vp_take)
+        state_ids[k] = v
     }
+  } else if (vp.state_ids.length >= vp_take) {
+    state_ids.set(vp.state_ids.subarray(0, vp_take), 0)
+  } else {
+    state_ids.fill(-1, 0, vp_take)
+  }
 
-    let srid = src.region_ids[s_idx]
-    if (srid !== 65535 && srid < src.region_dict.length) {
-      let rs = src.region_dict[srid]
-      let mapped = region_map.get(rs)
-      if (mapped === undefined) {
-        mapped = region_dict.length < 65535 ? region_dict.length : 65535
-        if (mapped < 65535) {
-          region_dict.push(rs)
-          region_map.set(rs, mapped)
-        }
-      }
-      region_ids[i] = mapped
-    } else {
-      region_ids[i] = 65535
+  let vp_cids = vp.country_ids
+  let vp_cdict_len = vp.country_dict.length
+  let vp_c_u8 = vp_cids instanceof Uint8Array
+  if (!vp_c_u8) {
+    country_ids.set(vp_cids.subarray(0, vp_take), 0)
+  } else {
+    for (let i = 0; i < vp_take; i++) {
+      let c = vp_cids[i]
+      country_ids[i] = c < vp_cdict_len ? c : 65535
     }
+  }
 
-    let col = src.cap_color_by_idx.get(s_idx)
-    if (col)
-      cap_color_by_idx.set(i, col)
-    let cname = src.cap_name_by_idx.get(s_idx)
-    if (cname)
-      cap_name_by_idx.set(i, cname)
-    let on = src.other_by_idx.get(s_idx)
-    if (on)
-      other_by_idx.set(i, on)
+  let vp_rids = vp.region_ids
+  let vp_rdict_len = vp.region_dict.length
+  let vp_r_u8 = vp_rids instanceof Uint8Array
+  if (!vp_r_u8) {
+    region_ids.set(vp_rids.subarray(0, vp_take), 0)
+  } else {
+    for (let i = 0; i < vp_take; i++) {
+      let r = vp_rids[i]
+      region_ids[i] = r < vp_rdict_len ? r : 65535
+    }
+  }
+
+  for (let [k, v] of vp.cap_color_by_idx) {
+    if (k < vp_take)
+      cap_color_by_idx.set(k, v)
+  }
+  for (let [k, v] of vp.cap_name_by_idx) {
+    if (k < vp_take)
+      cap_name_by_idx.set(k, v)
+  }
+  if (vp.other_by_idx.size > 0) {
+    for (let [k, v] of vp.other_by_idx) {
+      if (k < vp_take)
+        other_by_idx.set(k, v)
+    }
+  }
+
+  //2. Precompute dictionary remaps for base once (O(dict_size) instead of O(rows))
+  let base_c_remap = new Uint16Array(base.country_dict.length)
+  for (let i = 0; i < base.country_dict.length; i++) {
+    let cs = base.country_dict[i]
+    let mapped = country_map.get(cs)
+    if (mapped === undefined) {
+      mapped = country_dict.length < 65535 ? country_dict.length : 65535
+      if (mapped < 65535) {
+        country_dict.push(cs)
+        country_map.set(cs, mapped)
+      }
+    }
+    base_c_remap[i] = mapped
+  }
+  let base_r_remap = new Uint16Array(base.region_dict.length)
+  for (let i = 0; i < base.region_dict.length; i++) {
+    let rs = base.region_dict[i]
+    let mapped = region_map.get(rs)
+    if (mapped === undefined) {
+      mapped = region_dict.length < 65535 ? region_dict.length : 65535
+      if (mapped < 65535) {
+        region_dict.push(rs)
+        region_map.set(rs, mapped)
+      }
+    }
+    base_r_remap[i] = mapped
+  }
+
+  //3. Append deduplicated base rows
+  let base_nbuf = base.name_buf
+  let base_cids = base.country_ids
+  let base_rids = base.region_ids
+  let base_coords = base.coords
+  let base_pops = base.pops
+  let base_growth = base.growth
+  let base_caps = base.capitals
+  let base_sid_map = base.cap_state_id_by_idx
+  let base_sids = base.state_ids
+  let base_cap_cols = base.cap_color_by_idx
+  let base_cap_nms = base.cap_name_by_idx
+  let base_has_other = base.other_by_idx.size > 0
+  let base_other = base_has_other ? base.other_by_idx : null
+  let k_cur = vp_kb_len
+  let n_cur = vp_nb_len
+
+  for (let x = 0; x < base_n; x++) {
+    let i = vp_take + x
+    let s_idx = base_picked[x]
+
+    coords[i*2] = base_coords[s_idx*2]
+    coords[i*2 + 1] = base_coords[s_idx*2 + 1]
+    pops[i] = base_pops[s_idx]
+    growth[i] = base_growth[s_idx]
+    let is_c = base_caps[s_idx]
+    capitals[i] = is_c
+    state_ids[i] = is_c === 1
+      ? (base_sid_map ? (base_sid_map.get(s_idx) ?? -1) : (s_idx < base_sids.length ? base_sids[s_idx] : -1))
+      : -1
+
+    let scid = base_cids[s_idx]
+    country_ids[i] = scid < base_c_remap.length ? base_c_remap[scid] : 65535
+    let srid = base_rids[s_idx]
+    region_ids[i] = srid < base_r_remap.length ? base_r_remap[srid] : 65535
+
+    if (is_c === 1) {
+      let col = base_cap_cols.get(s_idx)
+      if (col)
+        cap_color_by_idx.set(i, col)
+      let cname = base_cap_nms.get(s_idx)
+      if (cname)
+        cap_name_by_idx.set(i, cname)
+    }
+    if (base_other) {
+      let on = base_other.get(s_idx)
+      if (on)
+        other_by_idx.set(i, on)
+    }
 
     key_offsets[i] = k_cur
-    let ks = src.key_offsets[s_idx]
-    let ke = src.key_offsets[s_idx + 1]
+    let ks = base_koffs[s_idx]
+    let ke = base_koffs[s_idx + 1]
     for (let b = ks; b < ke; b++)
-      key_buf[k_cur++] = src.key_buf[b]
+      key_buf[k_cur++] = base_kbuf[b]
 
     name_offsets[i] = n_cur
-    let ns = src.name_offsets[s_idx]
-    let ne = src.name_offsets[s_idx + 1]
+    let ns = base_noffs[s_idx]
+    let ne = base_noffs[s_idx + 1]
     for (let b = ns; b < ne; b++)
-      name_buf[n_cur++] = src.name_buf[b]
+      name_buf[n_cur++] = base_nbuf[b]
   }
   key_offsets[out_n] = k_cur
   name_offsets[out_n] = n_cur

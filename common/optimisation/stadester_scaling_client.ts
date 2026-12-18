@@ -19,11 +19,11 @@ let DEFAULT_CLIENT_SCALING: ClientStadesterScalingConfig = {
   enable_viewport_tiles: true,
   stream_chunk_size: 3000,
   stream_initial_chunk_size: 400,
-  stream_min_cities_threshold: 4001,
+  stream_min_cities_threshold: 25001,
   tile_fetch_zoom_threshold: 3.5,
   tile_max_cities_per_tile: 2500,
-  worker_chunk_coalesce_ms: 120,
-  worker_defer_during_interaction_ms: 250,
+  worker_chunk_coalesce_ms: 40,
+  worker_defer_during_interaction_ms: 40,
 }
 
 /**

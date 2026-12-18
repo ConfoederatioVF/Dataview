@@ -274,7 +274,7 @@ function computeOverscanBBox (
 }
 
 /**
- * Clears the client-side historical borders cache.
+ * Clears the client-side historical borders cache and aborts any stale in-flight fetches.
  *
  * @returns {void}
  */
@@ -282,6 +282,12 @@ export let clearClientBordersCache = function (): void {
   //Function body
   client_borders_cache.clear()
   client_borders_cache_bytes = 0
+  client_in_flight_fetches.forEach((arg0_entry) => {
+    try {
+      arg0_entry.controller.abort()
+    } catch {}
+  })
+  client_in_flight_fetches.clear()
 }
 
 /**
@@ -511,8 +517,8 @@ export let fetchHistoricalBordersAsync = async function (
         if (is_sub && (atlas_cache_status === 'compiling' || atlas_cache_status === 'stale-revalidating'))
           scheduleSubadminRefreshPoll(manifest_sig)
 
-        let skip_empty_compiling = Boolean(is_sub && (atlas_cache_status === 'compiling' || (data.count === 0 && atlas_cache_status === 'stale-revalidating')))
-        if (!skip_empty_compiling)
+        let skip_non_fresh_subadmin = Boolean(is_sub && (atlas_cache_status !== 'fresh' || !data.binary))
+        if (!skip_non_fresh_subadmin)
           setClientBordersCacheEntry(cache_key, data)
         return data
       } finally {
@@ -958,6 +964,14 @@ export let useHistoricalBorders = function (
   useEffect(() => {
     let unsubscribe = onBordersUpdate(() => {
       request_epoch_ref.current++
+      if (active_controller_ref.current) {
+        try {
+          active_controller_ref.current.abort()
+        } catch {}
+        active_controller_ref.current = null
+      }
+      active_fetch_ref.current = false
+      in_flight_target_key_ref.current = ''
       clearClientBordersCache()
       loaded_state_ref.current = null
       rendered_key_ref.current = ''

@@ -7,10 +7,12 @@
 export type BordersUpdateListener = (arg0_data: any) => void
 export type ConfigUpdateListener = (arg0_data: any) => void
 export type LayersUpdateListener = (arg0_layers: Record<string, any>) => void
+export type StadesterUpdateListener = (arg0_data: any) => void
 
 let all_borders_listeners: Set<BordersUpdateListener> = new Set()
 let all_config_listeners: Map<string, Set<ConfigUpdateListener>> = new Map()
 let all_layers_listeners: Set<LayersUpdateListener> = new Set()
+let all_stadester_listeners: Set<StadesterUpdateListener> = new Set()
 
 /**
  * Notifies all registered listeners for Atlas historical border updates.
@@ -82,6 +84,30 @@ export function notifyLayersUpdate (arg0_layers: Record<string, any>): void {
       arg0_cb(layers)
     } catch (arg0_err) {
       console.error('[ConfigHotReload] Error executing layers listener:', arg0_err)
+    }
+  })
+}
+
+
+/**
+ * Notifies all registered listeners for compiled Stadestér cache updates.
+ *
+ * @param {any} arg0_data
+ */
+export function notifyStadesterUpdate (arg0_data: any): void {
+  //Convert from parameters
+  let data = arg0_data
+
+  //Guard clauses
+  if (!all_stadester_listeners || all_stadester_listeners.size === 0)
+    return
+
+  //Function body
+  all_stadester_listeners.forEach((arg0_cb) => {
+    try {
+      arg0_cb(data)
+    } catch (arg0_err) {
+      console.error('[ConfigHotReload] Error executing stadester listener:', arg0_err)
     }
   })
 }
@@ -161,8 +187,35 @@ export function onLayersUpdate (arg0_callback: LayersUpdateListener): () => void
   }
 }
 
+
+/**
+ * Subscribes a callback to hot updates for compiled Stadestér binary caches.
+ * Returns an unsubscribe function.
+ *
+ * @param {StadesterUpdateListener} arg0_callback
+ *
+ * @returns {() => void}
+ */
+export function onStadesterUpdate (arg0_callback: StadesterUpdateListener): () => void {
+  //Convert from parameters
+  let callback = arg0_callback
+
+  //Function body
+  all_stadester_listeners.add(callback)
+
+  //Return statement
+  return function () {
+    all_stadester_listeners.delete(callback)
+  }
+}
+
 //Initialise Vite HMR listener if running in development environment
 if (import.meta.hot) {
+  import.meta.hot.on('dataview:stadester-update', (arg0_payload: any) => {
+    let payload = arg0_payload
+    console.log(`[ConfigHotReload] Received dataview:stadester-update for: ${payload?.dataset || payload?.file || 'stadester cache'}.`)
+    notifyStadesterUpdate(payload)
+  })
   import.meta.hot.on('dataview:layers-update', (arg0_payload: any) => {
     let payload = arg0_payload
     let next_layers = payload?.layers || payload?.data?.layers || (payload && !payload.type ? payload : null)

@@ -36,20 +36,22 @@ export function scheduleSubadminRefreshPoll (arg0_seen_manifest_sig: string): vo
     return
 
   //Declare local instance variables
-  let poll_count = 0
+  let idle_poll_count = 0
+  let last_missing_count: number | null = null
 
   //Function body
   let runPoll = () => {
     poll_timer_id = null
-    poll_count++
     fetch('/api/atlas/subadmin/status', { cache: 'no-store' })
       .then((arg0_res) => (arg0_res.ok ? arg0_res.json() : null))
       .then((arg0_status: any) => {
         if (!arg0_status) {
-          if (poll_count < 200)
+          idle_poll_count++
+          if (idle_poll_count < 200)
             poll_timer_id = setTimeout(runPoll, 3000)
           return
         }
+        let missing_cnt = Array.isArray(arg0_status.missing_levels) ? arg0_status.missing_levels.length : 0
         let sig_changed = Boolean(arg0_status.manifest_sig && arg0_status.manifest_sig !== 'missing' && arg0_status.manifest_sig !== seen_manifest_sig)
         if (!arg0_status.compiling && (arg0_status.is_fresh || sig_changed)) {
           notifyBordersUpdate({
@@ -58,11 +60,26 @@ export function scheduleSubadminRefreshPoll (arg0_seen_manifest_sig: string): vo
           })
           return
         }
-        if (poll_count < 200)
+        if (last_missing_count !== null && missing_cnt < last_missing_count) {
+          //Progressive refresh as individual levels (e.g. adm1 -> adm2 -> adm3) finish compiling
+          notifyBordersUpdate({
+            manifest_sig: arg0_status.manifest_sig,
+            reason: 'subadmin-level-ready',
+          })
+        }
+        last_missing_count = missing_cnt
+        if (arg0_status.compiling) {
+          idle_poll_count = 0
+          poll_timer_id = setTimeout(runPoll, 3000)
+          return
+        }
+        idle_poll_count++
+        if (idle_poll_count < 200)
           poll_timer_id = setTimeout(runPoll, 3000)
       })
       .catch(() => {
-        if (poll_count < 200)
+        idle_poll_count++
+        if (idle_poll_count < 200)
           poll_timer_id = setTimeout(runPoll, 3000)
       })
   }

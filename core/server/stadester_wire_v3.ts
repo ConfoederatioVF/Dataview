@@ -9,6 +9,17 @@ import {
 } from './stadester_binary_format.ts'
 import { getCachedActiveCapitalStateIdsForYear } from './stadester_store_accel.ts'
 import type { StadesterQueryOptions } from './stadester_types.ts'
+import {
+  fastComputeGrowthRate,
+  fastInterpolatePopulation,
+  getOrCreateYearSpatialSnapshot,
+  scheduleYearSpatialPrewarm,
+  selectBBoxNonCapsFromSnapshot,
+} from './stadester_year_snapshot.ts'
+export {
+  fastComputeGrowthRate,
+  fastInterpolatePopulation,
+}
 export {
   packSelectionSliceToStadwir3,
   queryStadwir3Buffer,
@@ -168,257 +179,6 @@ function ensureStampCapacity (arg0_count: number): void {
 
 
 /**
- * Computes continuous annual growth rate directly from flat TypedArrays with zero array/object allocations.
- * Uses inline 4-element sorting network for the local median splice filter, matching `computeBinaryGrowthRate` bit-for-bit.
- *
- * @param {BinaryDatasetStore} arg0_store
- * @param {number} arg1_city_idx
- * @param {number} arg2_target_year
- *
- * @returns {number}
- */
-export function fastComputeGrowthRate (
-  arg0_store: BinaryDatasetStore,
-  arg1_city_idx: number,
-  arg2_target_year: number
-): number {
-  //Convert from parameters
-  let city_idx = arg1_city_idx
-  let store = arg0_store
-  let target_year = arg2_target_year
-
-  //Declare local instance variables
-  let n = store.pop_len[city_idx]
-
-  //Guard clauses
-  if (n < 2)
-    return 0
-
-  //Function body
-  let off = store.pop_offset[city_idx]
-  let vals = store.pop_vals
-  let years = store.pop_years
-  let idx: number
-
-  if (target_year <= years[off]) {
-    idx = 1
-  } else if (target_year >= years[off + n - 1]) {
-    idx = n - 1
-  } else if (n >= 2 && target_year === years[off + n - 2]) {
-    idx = n - 2
-  } else {
-    let hi = n
-    let lo = 0
-    for (let z = 0; z < 32 && lo < hi; z++) {
-      let mid = (lo + hi) >>> 1
-      if (years[off + mid] < target_year)
-        lo = mid + 1
-      else
-        hi = mid
-    }
-    idx = lo < 1 ? 1 : (lo >= n ? n - 1 : lo)
-  }
-
-  let y0 = years[off + idx - 1]
-  let y1 = years[off + idx]
-  let p0 = vals[off + idx - 1] || 0
-  let p1 = vals[off + idx] || 0
-  let dt_main = y1 - y0
-
-  if (p0 < 0.01 || p1 < 0.01 || dt_main <= 0)
-    return 0
-
-  if (dt_main > 200) {
-    let i0 = y0 < 0 ? 1000 : (y0 < 1700 ? 100 : 10)
-    let i1 = y1 < 0 ? 1000 : (y1 < 1700 ? 100 : 10)
-    let ym = (y0 + y1)*0.5
-    let im = ym < 0 ? 1000 : (ym < 1700 ? 100 : 10)
-    if (dt_main > Math.max(200, i0, i1, im))
-      return 0
-  }
-
-  let raw_rate: number
-  if (dt_main === 1)
-    raw_rate = p1/p0 - 1
-  else if (dt_main === 2)
-    raw_rate = Math.sqrt(p1/p0) - 1
-  else
-    raw_rate = Math.exp(Math.log(p1/p0)/dt_main) - 1
-
-  if (dt_main <= 2) {
-    let end_k = idx + 1 < n ? idx + 1 : n - 1
-    let start_k = idx - 2 > 1 ? idx - 2 : 1
-    let r0 = 0
-    let r1 = 0
-    let r2 = 0
-    let r3 = 0
-    let w_cnt = 0
-
-    for (let i = start_k; i <= end_k; i++) {
-      let wy0 = years[off + i - 1]
-      let wy1 = years[off + i]
-      let wdt = wy1 - wy0
-      let wp0 = vals[off + i - 1] || 0
-      let wp1 = vals[off + i] || 0
-      if (wdt > 0 && wdt <= 2 && wp0 >= 0.01 && wp1 >= 0.01) {
-        let rv = wdt === 1 ? (wp1/wp0 - 1) : (Math.sqrt(wp1/wp0) - 1)
-        if (w_cnt === 0)
-          r0 = rv
-        else if (w_cnt === 1)
-          r1 = rv
-        else if (w_cnt === 2)
-          r2 = rv
-        else
-          r3 = rv
-        w_cnt++
-      }
-    }
-
-    if (w_cnt === 3) {
-      if (r0 > r1) {
-        let t = r0
-        r0 = r1
-        r1 = t
-      }
-      if (r1 > r2) {
-        let t = r1
-        r1 = r2
-        r2 = t
-      }
-      if (r0 > r1) {
-        let t = r0
-        r0 = r1
-        r1 = t
-      }
-      if (Math.abs(raw_rate - r1) > 0.015)
-        return r1
-    } else if (w_cnt >= 4) {
-      if (r0 > r1) {
-        let t = r0
-        r0 = r1
-        r1 = t
-      }
-      if (r2 > r3) {
-        let t = r2
-        r2 = r3
-        r3 = t
-      }
-      if (r0 > r2) {
-        let t = r0
-        r0 = r2
-        r2 = t
-      }
-      if (r1 > r3) {
-        let t = r1
-        r1 = r3
-        r3 = t
-      }
-      if (r1 > r2) {
-        let t = r1
-        r1 = r2
-        r2 = t
-      }
-      let median_rate = 0.5*(r1 + r2)
-      if (Math.abs(raw_rate - median_rate) > 0.015)
-        return median_rate
-    } else if (idx === n - 1 && idx >= 2 && (y0 - years[off + idx - 2]) <= 2) {
-      let p_prev2 = vals[off + idx - 2] || 0
-      if (p_prev2 >= 0.01) {
-        let pdt = y0 - years[off + idx - 2]
-        let prev_rate = pdt === 1 ? (p0/p_prev2 - 1) : (Math.sqrt(p0/p_prev2) - 1)
-        if (Math.abs(raw_rate - prev_rate) > 0.015)
-          return prev_rate
-      }
-    }
-  }
-
-  //Return statement
-  return raw_rate
-}
-
-
-/**
- * Zero-allocation binary log-linear population interpolator producing bit-exact results to `interpolateBinaryPopulation`.
- *
- * @param {BinaryDatasetStore} arg0_store
- * @param {number} arg1_city_idx
- * @param {number} arg2_target_year
- *
- * @returns {number}
- */
-export function fastInterpolatePopulation (
-  arg0_store: BinaryDatasetStore,
-  arg1_city_idx: number,
-  arg2_target_year: number
-): number {
-  //Convert from parameters
-  let city_idx = arg1_city_idx
-  let store = arg0_store
-  let target_year = arg2_target_year
-
-  //Declare local instance variables
-  let len = store.pop_len[city_idx]
-
-  //Guard clauses
-  if (len === 0)
-    return 0
-
-  //Function body
-  let off = store.pop_offset[city_idx]
-  let vals = store.pop_vals
-  let years = store.pop_years
-
-  if (target_year <= years[off])
-    return vals[off] || 0
-  if (target_year >= years[off + len - 1])
-    return vals[off + len - 1] || 0
-  if (len >= 2 && years[off + len - 2] === target_year)
-    return vals[off + len - 2] || 0
-
-  let hi = len
-  let lo = 0
-  for (let z = 0; z < 32 && lo < hi; z++) {
-    let mid = (lo + hi) >>> 1
-    if (years[off + mid] < target_year)
-      lo = mid + 1
-    else
-      hi = mid
-  }
-
-  if (lo < len && years[off + lo] === target_year)
-    return vals[off + lo] || 0
-
-  let pop_idx = lo < 1 ? 1 : (lo >= len ? len - 1 : lo)
-  let y0 = years[off + pop_idx - 1]
-  let y1 = years[off + pop_idx]
-  let p0 = vals[off + pop_idx - 1] || 0
-  let p1 = vals[off + pop_idx] || 0
-  let dt = y1 - y0
-
-  if (dt > 200) {
-    let i0 = y0 < 0 ? 1000 : (y0 < 1700 ? 100 : 10)
-    let i1 = y1 < 0 ? 1000 : (y1 < 1700 ? 100 : 10)
-    let ym = (y0 + y1)*0.5
-    let im = ym < 0 ? 1000 : (ym < 1700 ? 100 : 10)
-    if (dt > Math.max(200, i0, i1, im) && target_year > y0 && target_year < y1)
-      return 0
-  }
-
-  if (p0 >= 0.01 && p1 >= 0.01 && dt > 0) {
-    let calc_pop = p0*Math.pow(p1/p0, (target_year - y0)/dt)
-    return calc_pop >= 1 ? Math.round(calc_pop) : Math.round(calc_pop*1000)/1000
-  }
-  if (p1 >= 0.01)
-    return p1
-  if (p0 >= 0.01)
-    return p0
-
-  //Return statement
-  return 0
-}
-
-
-/**
  * Performs Pass 1 selection directly against flat `BinaryDatasetStore` TypedArrays with zero JS object allocations.
  *
  * @param {BinaryDatasetStore} arg0_store
@@ -471,23 +231,24 @@ export function selectBinaryCitiesForWire (
   let cap_candidates: number[] = []
   let cap_pops: number[] = []
 
+  let use_snapshot_bbox = Boolean(bbox && preserve_capitals)
   let use_heap = max_cities > 0
-  let heap_idxs = use_heap ? new Uint32Array(max_cities) : new Uint32Array(0)
+  let heap_idxs = (!use_snapshot_bbox && use_heap) ? new Uint32Array(max_cities) : new Uint32Array(0)
   let heap_len = 0
-  let heap_pops = use_heap ? new Float64Array(max_cities) : new Float64Array(0)
+  let heap_pops = (!use_snapshot_bbox && use_heap) ? new Float64Array(max_cities) : new Float64Array(0)
 
   let est_flat_cap = 16384
-  if (!use_heap && !bbox) {
+  if (!use_snapshot_bbox && !use_heap && !bbox) {
     let era_idx_est = getEraBandIndex(target_year)
     if (era_idx_est >= 0 && store.era_band_offs && store.era_band_offs.length > era_idx_est + 1)
       est_flat_cap = Math.min(count, Math.max(16384, store.era_band_offs[era_idx_est + 1] - store.era_band_offs[era_idx_est]))
     else
       est_flat_cap = Math.min(count, Math.max(16384, count))
   }
-  let flat_cap = use_heap ? 0 : est_flat_cap
-  let flat_idxs = use_heap ? new Uint32Array(0) : new Uint32Array(flat_cap)
+  let flat_cap = (use_snapshot_bbox || use_heap) ? 0 : est_flat_cap
+  let flat_idxs = (use_snapshot_bbox || use_heap) ? new Uint32Array(0) : new Uint32Array(flat_cap)
   let flat_len = 0
-  let flat_pops = use_heap ? new Float64Array(0) : new Float64Array(flat_cap)
+  let flat_pops = (use_snapshot_bbox || use_heap) ? new Float64Array(0) : new Float64Array(flat_cap)
 
   let pushNonCap = function (arg0_idx: number, arg1_pop: number): void {
     if (heap_stamp[arg0_idx] === heap_gen)
@@ -653,6 +414,87 @@ export function selectBinaryCitiesForWire (
     for (let idx of auth_cap_by_idx.keys())
       checkCandidate(idx)
   }
+
+  //1a-fast. Per-year lazy spatial snapshot fast path for zoomed bbox queries (O(K log C) k-way max-heap, zero sort)
+  if (has_bbox && bbox && preserve_capitals) {
+    let snap = getOrCreateYearSpatialSnapshot(store, target_year)
+    scheduleYearSpatialPrewarm(store, target_year)
+
+    let cap_n = cap_candidates.length
+    let cap_ord = new Uint32Array(cap_n)
+    for (let i = 0; i < cap_n; i++)
+      cap_ord[i] = i
+    if (cap_n > 1)
+      cap_ord.sort((arg0_a, arg1_b) => cap_pops[arg1_b] - cap_pops[arg0_a])
+
+    let non_cap_res = (max_cities > 0 && cap_n >= max_cities)
+      ? { count: 0, idxs: new Uint32Array(0), pops: new Float64Array(0) }
+      : selectBBoxNonCapsFromSnapshot(
+          snap,
+          bbox,
+          min_pop,
+          max_cities > 0 ? (max_cities - cap_n) : 0,
+          cap_stamp,
+          cap_gen
+        )
+
+    let nc_n = non_cap_res.count
+    let nc_idxs = non_cap_res.idxs
+    let nc_pops = non_cap_res.pops
+    let final_n = cap_n + nc_n
+    let out_idxs = new Uint32Array(final_n)
+    let out_pops = new Float64Array(final_n)
+    let out_caps = new Uint8Array(final_n)
+
+    let c_ptr = 0
+    let n_ptr = 0
+    let w_ptr = 0
+    for (; c_ptr < cap_n && n_ptr < nc_n;) {
+      let co = cap_ord[c_ptr]
+      let cp = cap_pops[co]
+      let np = nc_pops[n_ptr]
+      if (cp >= np) {
+        out_idxs[w_ptr] = cap_candidates[co]
+        out_pops[w_ptr] = cp
+        out_caps[w_ptr] = 1
+        c_ptr++
+      } else {
+        out_idxs[w_ptr] = nc_idxs[n_ptr]
+        out_pops[w_ptr] = np
+        out_caps[w_ptr] = 0
+        n_ptr++
+      }
+      w_ptr++
+    }
+    for (; c_ptr < cap_n;) {
+      let co = cap_ord[c_ptr++]
+      out_idxs[w_ptr] = cap_candidates[co]
+      out_pops[w_ptr] = cap_pops[co]
+      out_caps[w_ptr] = 1
+      w_ptr++
+    }
+    for (; n_ptr < nc_n;) {
+      out_idxs[w_ptr] = nc_idxs[n_ptr]
+      out_pops[w_ptr] = nc_pops[n_ptr]
+      out_caps[w_ptr] = 0
+      n_ptr++
+      w_ptr++
+    }
+
+    //Return statement
+    return {
+      auth_cap_by_idx,
+      count: final_n,
+      idxs: out_idxs,
+      is_cap: out_caps,
+      pops: out_pops,
+      sid_by_idx,
+    }
+  }
+
+  //Schedule idle-delayed background prewarm after global queries so subsequent viewport zooms hit warm cells
+  if (!has_bbox)
+    scheduleYearSpatialPrewarm(store, target_year)
 
   //1b. Scan 2-level spatial cells (bbox) or era peak-pop index (!bbox)
   if (has_bbox && bbox) {

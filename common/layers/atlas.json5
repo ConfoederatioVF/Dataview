@@ -104,7 +104,13 @@
     property_fields: {
       endonym: { "en-GB": "Endonym", fr: "Endonyme", de: "Endonym" },
       adm_level: { "en-GB": "Admin Level", fr: "Niveau administratif", de: "Verwaltungsebene" },
-      state_id: { "en-GB": "Parent State", fr: "État parent", de: "Mutterstaat" }
+      state_id: {
+        "en-GB": "Parent State",
+        fr: "État parent",
+        de: "Mutterstaat",
+        bracket_property: "parent_state_name",
+        show_in_brackets: true,
+      }
     },
     display_options: {
       stroke_colour: "#ffffff",

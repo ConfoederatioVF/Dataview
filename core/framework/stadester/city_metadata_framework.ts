@@ -1,5 +1,5 @@
 import { UfDate } from '../utils/uf_date.ts'
-import { stripBracketedPostfixes } from './city_name_framework.ts'
+import { isCorruptedCityName, isNonLatinCanonicalName, stripBracketedPostfixes } from './city_name_framework.ts'
 
 export interface AliasStemSet {
   aliases: string[]
@@ -373,8 +373,44 @@ export let parseYearMonthDay = function (arg0_date_val: string | number): Parsed
 }
 
 /**
+ * Returns the maximum allowed temporal interpolation gap between two strictly positive population anchor years.
+ * Preserves continuous visibility across historical archaeological and census spacing (e.g. Mesoamerican 750->1200,
+ * Early Modern 1500->1750, Bronze Age -2500->-1000) while still breaking multi-millennium abandonment hiatuses.
+ * Explicit non-existence / pre-reclamation dates are represented by zero anchors (`pop < 0.01`).
+ *
+ * @param {number} arg0_y0
+ * @param {number} arg1_y1
+ *
+ * @returns {number}
+ */
+export let getMaxTemporalInterpolationGap = function (arg0_y0: number, arg1_y1?: number): number {
+  //Convert from parameters
+  let y0 = Number(arg0_y0)
+  let y1 = (arg1_y1 !== undefined) ? Number(arg1_y1) : y0
+
+  //Guard clauses
+  if (!Number.isFinite(y0) || !Number.isFinite(y1))
+    return 1000
+
+  //Function body
+  let lo = Math.min(y0, y1)
+  let hi = Math.max(y0, y1)
+
+  if (hi <= 0)
+    return 2000
+  if (lo < 0)
+    return 1500
+  if (lo < 1900)
+    return 1000
+
+  //Return statement
+  return 200
+}
+
+/**
  * Resolves the historical city name at a specified historical year or date.
- * Iterates through sorted name changes to find the latest valid historical name on or before target year.
+ * Iterates through sorted name changes to find the latest valid historical name on or before target year,
+ * falling back to the earliest clean historical name whenever a settlement has population prior to its first attested name.
  *
  * @param {{ name: string; historical_names?: HistoricalNameRecord[] }} arg0_city - City index entry
  * @param {number | string} [arg1_year_or_date] - Target year or date string (year.month.day)
@@ -435,12 +471,14 @@ export let resolveHistoricalCityName = function (
         ? hist[i].year_frac
         : parseYearMonthDay(hist[i].date).year_frac
 
-      if (target_frac >= rec_frac)
+      if (target_frac >= rec_frac && hist[i].name && !isCorruptedCityName(hist[i].name) && !isNonLatinCanonicalName(hist[i].name))
         return hist[i].name
     }
 
-    if (hist.length > 0)
-      return hist[0].name
+    for (let i = 0; i < hist.length; i++) {
+      if (hist[i].name && !isCorruptedCityName(hist[i].name) && !isNonLatinCanonicalName(hist[i].name))
+        return hist[i].name
+    }
 
     //Return statement
     return default_name

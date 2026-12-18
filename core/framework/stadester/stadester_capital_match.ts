@@ -48,10 +48,20 @@ export interface CandidateCityMeta {
   short_stem?: string
 }
 
+interface FlatGeoJsonCache {
+  coords: Float32Array
+  poly_bboxes: Float32Array
+  poly_ring_ends: Uint32Array
+  ring_ends: Uint32Array
+}
+
+let MAX_CANDIDATE_META_CACHE = 16384
 let MAX_NORM_CACHE_SIZE = 4096
 let MAX_PIP_CACHE_PER_GEOM = 4096
 let NON_ASCII_RE = /[^\u0020-\u007E]/
 let cache_short_label = new Map<string, string>()
+let candidate_meta_global_cache = new Map<string, CandidateCityMeta>()
+let geojson_flat_cache = new WeakMap<object, FlatGeoJsonCache>()
 let pip_geom_cache = new WeakMap<object, Map<string, boolean>>()
 
 
@@ -103,27 +113,6 @@ export function getShortCityLabel (arg0_name: string): string {
 }
 
 
-function isPointInRing (arg0_lon: number, arg1_lat: number, arg2_ring: number[][]): boolean {
-  let inside = false
-  let lat = arg1_lat
-  let lon = arg0_lon
-  let ring = arg2_ring
-
-  if (!ring || ring.length < 3)
-    return false
-
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    let xi = ring[i][0]
-    let yi = ring[i][1]
-    let xj = ring[j][0]
-    let yj = ring[j][1]
-    if (((yi > lat) !== (yj > lat)) && (lon < ((xj - xi)*(lat - yi))/((yj - yi) || 1e-12) + xi))
-      inside = !inside
-  }
-  return inside
-}
-
-
 function isPointInFlatRing (
   arg0_lon: number,
   arg1_lat: number,
@@ -151,6 +140,133 @@ function isPointInFlatRing (
 }
 
 
+function isPointInFlatPolys (
+  arg0_lon: number,
+  arg1_lat: number,
+  arg2_coords: Float32Array,
+  arg3_ring_ends: Uint32Array,
+  arg4_poly_ring_ends: Uint32Array,
+  arg5_poly_bboxes?: Float32Array
+): boolean {
+  let coords = arg2_coords
+  let lat = arg1_lat
+  let lon = arg0_lon
+  let poly_bboxes = arg5_poly_bboxes
+  let poly_ring_ends = arg4_poly_ring_ends
+  let ring_ends = arg3_ring_ends
+  let r_start = 0
+
+  for (let p = 0; p < poly_ring_ends.length; p++) {
+    let r_end = poly_ring_ends[p]
+    if (poly_bboxes && (p*4 + 3) < poly_bboxes.length) {
+      if (
+        lon < poly_bboxes[p*4] ||
+        lon > poly_bboxes[p*4 + 2] ||
+        lat < poly_bboxes[p*4 + 1] ||
+        lat > poly_bboxes[p*4 + 3]
+      ) {
+        r_start = r_end
+        continue
+      }
+    }
+    if (r_end > r_start) {
+      let ov0 = r_start === 0 ? 0 : ring_ends[r_start - 1]
+      let ov1 = ring_ends[r_start]
+      if (isPointInFlatRing(lon, lat, coords, ov0, ov1)) {
+        let in_hole = false
+        for (let r = r_start + 1; r < r_end; r++) {
+          let hv0 = ring_ends[r - 1]
+          let hv1 = ring_ends[r]
+          if (isPointInFlatRing(lon, lat, coords, hv0, hv1)) {
+            in_hole = true
+            break
+          }
+        }
+        if (!in_hole)
+          return true
+      }
+    }
+    r_start = r_end
+  }
+  return false
+}
+
+
+function getOrBuildFlatGeoJson (arg0_geometry: any): FlatGeoJsonCache | null {
+  let hit = geojson_flat_cache.get(arg0_geometry)
+  if (hit)
+    return hit
+  if (!arg0_geometry || !Array.isArray(arg0_geometry.coordinates))
+    return null
+
+  let polys: number[][][][] = arg0_geometry.type === 'Polygon'
+    ? [arg0_geometry.coordinates]
+    : (arg0_geometry.type === 'MultiPolygon' ? arg0_geometry.coordinates : [])
+  if (polys.length === 0)
+    return null
+
+  let total_rings = 0
+  let total_verts = 0
+  for (let p = 0; p < polys.length; p++) {
+    let rings = polys[p]
+    if (!rings)
+      continue
+    total_rings += rings.length
+    for (let r = 0; r < rings.length; r++)
+      total_verts += rings[r] ? rings[r].length : 0
+  }
+
+  let coords = new Float32Array(total_verts*2)
+  let poly_bboxes = new Float32Array(polys.length*4)
+  let poly_ring_ends = new Uint32Array(polys.length)
+  let ring_ends = new Uint32Array(total_rings)
+  let r_cur = 0
+  let v_cur = 0
+
+  for (let p = 0; p < polys.length; p++) {
+    let rings = polys[p]
+    let min_x = Infinity
+    let min_y = Infinity
+    let max_x = -Infinity
+    let max_y = -Infinity
+    if (rings) {
+      for (let r = 0; r < rings.length; r++) {
+        let ring = rings[r]
+        if (ring) {
+          for (let k = 0; k < ring.length; k++) {
+            let rx = ring[k][0]
+            let ry = ring[k][1]
+            coords[v_cur*2] = rx
+            coords[v_cur*2 + 1] = ry
+            v_cur++
+            if (r === 0) {
+              if (rx < min_x)
+                min_x = rx
+              if (rx > max_x)
+                max_x = rx
+              if (ry < min_y)
+                min_y = ry
+              if (ry > max_y)
+                max_y = ry
+            }
+          }
+        }
+        ring_ends[r_cur++] = v_cur
+      }
+    }
+    poly_bboxes[p*4] = min_x
+    poly_bboxes[p*4 + 1] = min_y
+    poly_bboxes[p*4 + 2] = max_x
+    poly_bboxes[p*4 + 3] = max_y
+    poly_ring_ends[p] = r_cur
+  }
+
+  let flat: FlatGeoJsonCache = { coords, poly_bboxes, poly_ring_ends, ring_ends }
+  geojson_flat_cache.set(arg0_geometry, flat)
+  return flat
+}
+
+
 function isPointInGeoJsonGeometry (arg0_lon: number, arg1_lat: number, arg2_geometry: any): boolean {
   let geometry = arg2_geometry
   let lat = arg1_lat
@@ -159,79 +275,16 @@ function isPointInGeoJsonGeometry (arg0_lon: number, arg1_lat: number, arg2_geom
   if (!geometry || !geometry.type)
     return true
 
-  if (geometry.type === 'FlatMultiPolygon' && geometry.coords && geometry.ring_ends && geometry.poly_ring_ends) {
-    let coords: Float32Array = geometry.coords
-    let poly_bboxes: Float32Array | undefined = geometry.poly_bboxes
-    let poly_ring_ends: Uint32Array = geometry.poly_ring_ends
-    let ring_ends: Uint32Array = geometry.ring_ends
-    let r_start = 0
-
-    for (let p = 0; p < poly_ring_ends.length; p++) {
-      let r_end = poly_ring_ends[p]
-      if (poly_bboxes && (p*4 + 3) < poly_bboxes.length) {
-        if (
-          lon < poly_bboxes[p*4] ||
-          lon > poly_bboxes[p*4 + 2] ||
-          lat < poly_bboxes[p*4 + 1] ||
-          lat > poly_bboxes[p*4 + 3]
-        ) {
-          r_start = r_end
-          continue
-        }
-      }
-      if (r_end > r_start) {
-        let ov0 = r_start === 0 ? 0 : ring_ends[r_start - 1]
-        let ov1 = ring_ends[r_start]
-        if (isPointInFlatRing(lon, lat, coords, ov0, ov1)) {
-          let in_hole = false
-          for (let r = r_start + 1; r < r_end; r++) {
-            let hv0 = ring_ends[r - 1]
-            let hv1 = ring_ends[r]
-            if (isPointInFlatRing(lon, lat, coords, hv0, hv1)) {
-              in_hole = true
-              break
-            }
-          }
-          if (!in_hole)
-            return true
-        }
-      }
-      r_start = r_end
-    }
-    return false
-  }
+  if (geometry.type === 'FlatMultiPolygon' && geometry.coords && geometry.ring_ends && geometry.poly_ring_ends)
+    return isPointInFlatPolys(lon, lat, geometry.coords, geometry.ring_ends, geometry.poly_ring_ends, geometry.poly_bboxes)
 
   if (!geometry.coordinates)
     return true
 
-  let checkPolygonCoords = function (arg0_rings: number[][][]): boolean {
-    if (!arg0_rings || arg0_rings.length === 0 || !isPointInRing(lon, lat, arg0_rings[0]))
-      return false
-    for (let h = 1; h < arg0_rings.length; h++) {
-      if (isPointInRing(lon, lat, arg0_rings[h]))
-        return false
-    }
-    return true
-  }
-
-  if (geometry.type === 'Polygon')
-    return checkPolygonCoords(geometry.coordinates)
-  if (geometry.type === 'MultiPolygon') {
-    let poly_bboxes: Float32Array | undefined = geometry.poly_bboxes
-    for (let p = 0; p < geometry.coordinates.length; p++) {
-      if (poly_bboxes && (p*4 + 3) < poly_bboxes.length) {
-        if (
-          lon < poly_bboxes[p*4] ||
-          lon > poly_bboxes[p*4 + 2] ||
-          lat < poly_bboxes[p*4 + 1] ||
-          lat > poly_bboxes[p*4 + 3]
-        ) {
-          continue
-        }
-      }
-      if (checkPolygonCoords(geometry.coordinates[p]))
-        return true
-    }
+  if (geometry.type === 'Polygon' || geometry.type === 'MultiPolygon') {
+    let flat = getOrBuildFlatGeoJson(geometry)
+    if (flat)
+      return isPointInFlatPolys(lon, lat, flat.coords, flat.ring_ends, flat.poly_ring_ends, flat.poly_bboxes)
     return false
   }
   return true
@@ -663,8 +716,20 @@ export function buildCandidateMeta (
   let country_l = (cid !== 65535 && cid < arg2_country_dict_lower.length)
     ? arg2_country_dict_lower[cid]
     : ''
+  let other_names = getColumnarOtherNames(slice, idx)
+  let cache_key = other_names && other_names.length > 0
+    ? `${key}\0${name}\0${country_l}\0${other_names.join('\x01')}`
+    : `${key}\0${name}\0${country_l}`
 
-  return {
+  let hit = candidate_meta_global_cache.get(cache_key)
+  if (hit) {
+    hit.lat = slice.coords[idx*2]
+    hit.lon = slice.coords[idx*2 + 1]
+    hit.pop = slice.pops[idx]
+    return hit
+  }
+
+  let created: CandidateCityMeta = {
     country_l,
     id: key,
     key,
@@ -673,7 +738,11 @@ export function buildCandidateMeta (
     lon: slice.coords[idx*2 + 1],
     name,
     name_lower: name.toLowerCase().trim(),
-    other_names: getColumnarOtherNames(slice, idx),
+    other_names,
     pop: slice.pops[idx],
   }
+  if (candidate_meta_global_cache.size >= MAX_CANDIDATE_META_CACHE)
+    candidate_meta_global_cache.clear()
+  candidate_meta_global_cache.set(cache_key, created)
+  return created
 }

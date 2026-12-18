@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import { onBordersUpdate } from '@framework/config/config_hot_reload'
 import { binRasterByCountryMemoized, type CountryFeature, type CountryStats } from '@framework/geopng/polygon_binning.ts'
 import { calculateFeatureArea } from '@framework/geopng/polygon_area.ts'
 import type { BorderPropertyFields, DecodedRaster, CityPoint } from '@framework/geopng/types.ts'
@@ -204,6 +205,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
 
   //Hooks
   let active_keyframe_ref = useRef<HTMLDivElement | null>(null)
+  let [borders_refresh_nonce, set_borders_refresh_nonce] = useState<number>(0)
   let [fetched_description, set_fetched_description] = useState<string | null>(null)
   let [hydrated_entity_details, set_hydrated_entity_details] = useState<any | null>(null)
   let [is_desc_collapsed, set_is_desc_collapsed] = useState<boolean>(isPolityDescriptionCollapsed)
@@ -310,6 +312,18 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     return active_idx
   }, [keyframes_list, current_ts])
 
+  //Invalidate cached entity details whenever Atlas border or source archives update
+  useEffect(() => {
+    let unsubscribe = onBordersUpdate(() => {
+      entity_details_cache.clear()
+      set_hydrated_entity_details(null)
+      set_borders_refresh_nonce((arg0_prev) => arg0_prev + 1)
+    })
+    return () => {
+      unsubscribe()
+    }
+  }, [])
+
   //Lazily fetch full entity details (description + subadmin keyframes + resolved_sources) when clicked
   useEffect(() => {
     let current_id = current_feature_id
@@ -340,7 +354,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
 
     let controller = new AbortController()
     let is_cancelled = false
-    fetch(`/api/atlas/entity?id=${encodeURIComponent(clean_id)}`, { signal: controller.signal })
+    fetch(`/api/atlas/entity?id=${encodeURIComponent(clean_id)}`, { cache: 'no-cache', signal: controller.signal })
       .then((arg0_res) => (arg0_res.ok ? arg0_res.json() : null))
       .then((arg0_data) => {
         if (is_cancelled || !arg0_data)
@@ -364,7 +378,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
       set_hydrated_entity_details(null)
       set_fetched_description(null)
     }
-  }, [current_feature_id, hide_description, is_subadmin_feature, feature?.properties?.description, feature?.properties?.keyframes, feature?.properties?.metadata?.description, (feature as any)?.description, (feature as any)?.metadata?.description])
+  }, [borders_refresh_nonce, current_feature_id, hide_description, is_subadmin_feature, feature?.properties?.description, feature?.properties?.keyframes, feature?.properties?.metadata?.description, (feature as any)?.description, (feature as any)?.metadata?.description])
 
   //Scroll keyframes list to current keyframe
   useEffect(() => {
@@ -450,15 +464,20 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     (Number.isFinite(adm_level_num) && adm_level_num >= 1) ||
     /^adm[123]_/.test(String(feature?.id || ''))
   )
-  let resolved_sources: string[] = (Array.isArray(feature?.properties?.resolved_sources) && feature.properties.resolved_sources.length > 0)
-    ? feature.properties.resolved_sources
-    : (Array.isArray(hydrated_entity_details?.resolved_sources) ? hydrated_entity_details.resolved_sources : [])
+  let active_kf_props = active_kf_index >= 0 ? keyframes_list[active_kf_index]?.properties : undefined
+  let resolved_sources: string[] = (Array.isArray(active_kf_props?.resolved_sources) && active_kf_props.resolved_sources.length > 0)
+    ? active_kf_props.resolved_sources
+    : ((Array.isArray(feature?.properties?.resolved_sources) && feature.properties.resolved_sources.length > 0)
+      ? feature.properties.resolved_sources
+      : (Array.isArray(hydrated_entity_details?.resolved_sources) ? hydrated_entity_details.resolved_sources : []))
+  let resolved_source_ids = String(active_kf_props?.source ?? feature?.properties?.source ?? '')
   let effective_parent_state_name = feature.properties?.parent_state_name || hydrated_entity_details?.parent_state_name
   let polity_description: string | undefined
   let raster_detail_str: string | undefined
   let raster_metric_str: string
   let raster_metric_tooltip: string
   let raw_description: any
+  let resolved_property_values = feature.properties
   let rsna_row_slot: React.ReactNode = null
   let source_label: string
   let start_year: number | undefined
@@ -470,6 +489,12 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let vertices_count: number
 
   //Function body
+  if (effective_parent_state_name && !feature.properties?.parent_state_name) {
+    resolved_property_values = {
+      ...feature.properties,
+      parent_state_name: effective_parent_state_name,
+    }
+  }
   cap_name = feature.properties?.capname
   country_name = feature.properties?.name || t.mapPanels.historicalBorders.historicalEntity
   display_year = (current_year !== Math.floor(current_year))
@@ -668,20 +693,10 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
-            {is_subadmin && (
-              <span className="px-1 py-0.2 text-[9px] font-mono font-bold bg-primary/20 text-primary border border-primary/40 shrink-0">
-                ADM{feature.properties?.adm_level ?? 1}
-              </span>
-            )}
             <h3 className="text-sm font-bold text-foreground truncate" title={country_name}>
               {country_name}
             </h3>
           </div>
-          {is_subadmin && feature.properties?.endonym && feature.properties.endonym !== country_name && (
-            <div className="text-[11px] text-muted-foreground italic truncate">
-              {feature.properties.endonym}
-            </div>
-          )}
           <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground font-mono">
             {is_subadmin ? (
               <span className="text-foreground font-semibold truncate">
@@ -852,7 +867,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
               asFragment={true}
               beforeKeySlot={rsna_row_slot ? { content: rsna_row_slot, targetKey: 'link' } : undefined}
               fields={property_fields}
-              properties={feature.properties}
+              properties={resolved_property_values}
               showDivider={true}
             />
           </div>
@@ -923,16 +938,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         </>
       )}
 
-      {/* 2. Sources Collapsible */}
-      {is_subadmin && resolved_sources.length > 0 && (
-        <SourcesSection
-          label={(t as any).subadmin?.sources || t.mapPanels.historicalBorders.sources || 'Sources'}
-          sourceIds={String(feature?.properties?.source ?? '')}
-          sources={resolved_sources}
-        />
-      )}
-
-      {/* 3. Keyframes Collapsible */}
+      {/* 2. Keyframes Collapsible */}
       <button
         type="button"
         onClick={handle_toggle_keyframes}
@@ -1082,7 +1088,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         )
       )}
 
-      {/* 4. Description Collapsible */}
+      {/* 3. Description Collapsible */}
       {!hide_description && polity_description && (
         <>
           <button
@@ -1113,6 +1119,15 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
             </div>
           )}
         </>
+      )}
+
+      {/* 4. Sources Collapsible */}
+      {is_subadmin && resolved_sources.length > 0 && (
+        <SourcesSection
+          label={(t as any).subadmin?.sources || t.mapPanels.historicalBorders.sources || 'Sources'}
+          sourceIds={resolved_source_ids}
+          sources={resolved_sources}
+        />
       )}
       </div>
     </DraggableInfoPopup>

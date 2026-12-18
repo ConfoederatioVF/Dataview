@@ -322,12 +322,15 @@ async function compileAtlasSubadmin (): Promise<void> {
   let source_files = fs.readdirSync(atlas_dir).filter((arg0_f) => arg0_f.endsWith('_subadmin_sources.json')).sort()
   let merged_sources: Record<string, string> = {}
   let source_conflicts: any[] = []
+  let seen_source_hashes = new Set<string>()
   man.pruneKeys((arg0_k) => arg0_k.endsWith('_subadmin_sources.json'))
 
   for (let i = 0; i < source_files.length; i++) {
     let fp = path.join(atlas_dir, source_files[i])
     man.recordFileSig(fp)
     let obj = JSON.parse(fs.readFileSync(fp, 'utf8'))
+    if (obj.global_source_hash)
+      seen_source_hashes.add(String(obj.global_source_hash))
     let entries = Object.entries(obj.sources || {}) as [string, string][]
     for (let k = 0; k < entries.length; k++) {
       let [sid, label] = entries[k]
@@ -337,9 +340,14 @@ async function compileAtlasSubadmin (): Promise<void> {
         merged_sources[sid] = label
     }
   }
+  if (seen_source_hashes.size > 1)
+    console.warn(`[CompileAtlas] WARNING: Mixed global_source_hash across *_subadmin_sources.json: ${Array.from(seen_source_hashes).join(', ')}`)
+  if (source_conflicts.length > 0)
+    console.warn(`[CompileAtlas] WARNING: ${source_conflicts.length} source ID citation conflict(s) detected across *_subadmin_sources.json!`)
   let sources_payload = JSON.stringify({
     citation_format: 'MLA-9-Markdown',
     conflict_count: source_conflicts.length,
+    global_source_hash: seen_source_hashes.size === 1 ? Array.from(seen_source_hashes)[0] : undefined,
     schema_version: '2.0',
     sources: merged_sources,
     total_sources: Object.keys(merged_sources).length,
@@ -369,18 +377,19 @@ async function compileAtlasSubadmin (): Promise<void> {
     return
   }
 
-  //2. ADM3 Pass 1: Cross-macroregion spatial joins & seam overlaps
+  //2. ADM3 spatial join state (run immediately before ADM3 so ADM1/ADM2 become live within seconds)
   let adm3_files = fs.readdirSync(atlas_dir).filter((arg0_f) => /^atlas_adm3_.+\.naissance$/.test(arg0_f)).sort()
-  let seam_metas: CompactSeamMeta[] = []
-  let by_norm_name = new Map<string, CompactSeamMeta[]>()
-  let state_sets_by_id = new Map<string, Set<number>>()
-  let adm3_id_count = 0
   let join_target_by_id = new Map<string, { joined_id: string; is_primary: boolean }>()
   let skip_duplicate_ids = new Set<string>()
-  let joined_groups_report: any[] = []
-  let dedup_report: any[] = []
 
-  if (requested_levels.has('adm3')) {
+  let runAdm3SpatialJoinScan = async function (): Promise<void> {
+    let seam_metas: CompactSeamMeta[] = []
+    let by_norm_name = new Map<string, CompactSeamMeta[]>()
+    let state_sets_by_id = new Map<string, Set<number>>()
+    let adm3_id_count = 0
+    let joined_groups_report: any[] = []
+    let dedup_report: any[] = []
+
     man.pruneKeys((arg0_k) => /^atlas_adm3_.+\.naissance$/.test(arg0_k))
     for (let i = 0; i < adm3_files.length; i++) {
       let fn = adm3_files[i]
@@ -896,6 +905,26 @@ async function compileAtlasSubadmin (): Promise<void> {
         man.states_sig = { mtime_ms: st_stat.mtimeMs, size: st_stat.size }
       } catch {}
     }
+    if (requested_levels.has('adm1')) {
+      await compileLevelV3('adm1', [{ file: defines.filepaths.atlas_adm1, prefix: 'adm1_' }])
+      man.recordFileSig(defines.filepaths.atlas_adm1)
+      man.recordLevelMeta('adm1', globe_subdivision_deg, skerry_lods, tol_lods)
+    }
+    if (requested_levels.has('adm2')) {
+      await compileLevelV3('adm2', [{ file: defines.filepaths.atlas_adm2, prefix: 'adm2_' }])
+      man.recordFileSig(defines.filepaths.atlas_adm2)
+      man.recordLevelMeta('adm2', globe_subdivision_deg, skerry_lods, tol_lods)
+    }
+    if (requested_levels.has('adm3')) {
+      await runAdm3SpatialJoinScan()
+      await compileLevelV3('adm3', adm3_files.map((arg0_f) => ({
+        file: path.join(atlas_dir, arg0_f),
+        prefix: `adm3_${arg0_f.replace(/^atlas_adm3_/, '').replace(/\.naissance$/, '')}_`,
+      })))
+      for (let i = 0; i < adm3_files.length; i++)
+        man.recordFileSig(path.join(atlas_dir, adm3_files[i]))
+      man.recordLevelMeta('adm3', globe_subdivision_deg, skerry_lods, tol_lods)
+    }
     if (requested_levels.has('adm0_defacto')) {
       let mt = await compileAdm0LevelV3({
         compile_concurrency,
@@ -935,25 +964,6 @@ async function compileAtlasSubadmin (): Promise<void> {
         man.recordFileSig(defines.filepaths.atlas_dejure)
         man.recordLevelMeta('adm0_dejure', globe_subdivision_deg, skerry_lods, tol_lods)
       }
-    }
-    if (requested_levels.has('adm1')) {
-      await compileLevelV3('adm1', [{ file: defines.filepaths.atlas_adm1, prefix: 'adm1_' }])
-      man.recordFileSig(defines.filepaths.atlas_adm1)
-      man.recordLevelMeta('adm1', globe_subdivision_deg, skerry_lods, tol_lods)
-    }
-    if (requested_levels.has('adm2')) {
-      await compileLevelV3('adm2', [{ file: defines.filepaths.atlas_adm2, prefix: 'adm2_' }])
-      man.recordFileSig(defines.filepaths.atlas_adm2)
-      man.recordLevelMeta('adm2', globe_subdivision_deg, skerry_lods, tol_lods)
-    }
-    if (requested_levels.has('adm3')) {
-      await compileLevelV3('adm3', adm3_files.map((arg0_f) => ({
-        file: path.join(atlas_dir, arg0_f),
-        prefix: `adm3_${arg0_f.replace(/^atlas_adm3_/, '').replace(/\.naissance$/, '')}_`,
-      })))
-      for (let i = 0; i < adm3_files.length; i++)
-        man.recordFileSig(path.join(atlas_dir, adm3_files[i]))
-      man.recordLevelMeta('adm3', globe_subdivision_deg, skerry_lods, tol_lods)
     }
   } finally {
     await pool.close()

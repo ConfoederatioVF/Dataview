@@ -26,6 +26,7 @@ import {
 } from './atlas_subadmin_matcher.ts'
 import {
   getLoadedSubadminLevel,
+  isSubadminLevelArchiveAvailable,
   isSubadminV3Available,
   type LoadedGeomPage,
   type LoadedSubadminLevel,
@@ -128,7 +129,7 @@ function resolveRequestedLevelSpec (arg0_opts: {
   } else if (ds === 'adm_unified_borders' || ds === 'subadmin_borders') {
     if (zoom >= (arg0_opts.minZoomAdm0 ?? 0)) {
       include_adm0 = true
-      if (has_v3) {
+      if (has_v3 && isSubadminLevelArchiveAvailable('adm0_defacto')) {
         adm0_compiled_in_v3 = true
         pushLevel('adm0_defacto')
       }

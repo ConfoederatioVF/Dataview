@@ -551,8 +551,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     projection,
   ])
 
-  //Return statement
-  return useMemo(() => {
+  //Memoise all non-Stadestér layers independently so high-frequency Stadestér label/point updates never recreate basemap/raster/border layer instances
+  let non_stadester_layers = useMemo(() => {
     //Declare local instance variables
     let basemap = options.basemap
     let circle_overlay_config = options.circleOverlayConfig
@@ -1009,10 +1009,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     for (let i = 0; i < draw_tool_layers.length; i++)
       layers_array.push(draw_tool_layers[i])
 
-    //9. Stadestér Historical Cities (independently memoised so mouse moves & border hovers never rebuild city GPU buffers)
-    for (let i = 0; i < stadester_city_layers.length; i++)
-      layers_array.push(stadester_city_layers[i])
-
     //Return statement
     return layers_array
   }, [
@@ -1038,7 +1034,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.selectedCountries,
     options.countriesMode,
     options.hoveredCountry,
-    stadester_city_layers,
     historical_borders_base_layers,
     historical_borders_overlay_layers,
     options.timelineYear,
@@ -1068,4 +1063,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.rsnaSlice,
     options.hoveredRsnaTerritoryId,
   ])
+
+  //Return statement
+  return useMemo(() => {
+    if (stadester_city_layers.length === 0)
+      return non_stadester_layers
+    return [...non_stadester_layers, ...stadester_city_layers]
+  }, [non_stadester_layers, stadester_city_layers])
 }

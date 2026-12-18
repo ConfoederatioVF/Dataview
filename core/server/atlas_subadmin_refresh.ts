@@ -247,16 +247,27 @@ export function checkSubadminFreshness (arg0_options?: { force?: boolean }): Sub
   let v3_root = getSubadminV3Root()
 
   //Guard clauses
-  if (last_applied_manifest_sig && current_sig !== 'missing' && current_sig !== last_applied_manifest_sig && !active_compile_promise) {
-    last_applied_manifest_sig = current_sig
-    void reloadSubadminRuntimeCaches('external-manifest-update')
+  if (!active_compile_promise) {
+    if (last_applied_manifest_sig && last_applied_manifest_sig !== 'missing' && current_sig === 'missing') {
+      //Cache directory was deleted externally while server was running; immediately evict stale RAM/LRU handles
+      last_applied_manifest_sig = 'missing'
+      cached_report = null
+      clearSubadminBinaryStore()
+      void reloadSubadminRuntimeCaches('external-cache-deleted')
+    } else if (last_applied_manifest_sig && current_sig !== 'missing' && current_sig !== last_applied_manifest_sig) {
+      //Manifest appeared after missing state or changed externally; clear RAM store synchronously so this request sees v3 immediately
+      last_applied_manifest_sig = current_sig
+      cached_report = null
+      clearSubadminBinaryStore()
+      void reloadSubadminRuntimeCaches('external-manifest-update')
+    }
   }
   if (!options.force && cached_report && cached_report.manifest_sig === current_sig && (now_ms - last_check_ms) < ttl_ms)
     return cached_report
 
   //Function body
   last_check_ms = now_ms
-  if (!last_applied_manifest_sig && current_sig !== 'missing')
+  if (!last_applied_manifest_sig)
     last_applied_manifest_sig = current_sig
 
   atlas_dir = defines.root_folders.l_atlas

@@ -24,6 +24,74 @@ export { getGrowthRgb, getPopRgb }
 let binary_scatterplot_data_cache = new WeakMap<WorkerBinaryAttributes, any>()
 let EMPTY_EXTENSIONS: any[] = []
 let GLOBE_ANTIPODE_EXTENSIONS: any[] = [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })]
+let persistent_label_charset: string[] | null = null
+let persistent_label_charset_set: Set<string> | null = null
+
+
+/**
+ * Returns a persistent, monotonically growing character set array for Deck.gl `TextLayer`
+ * pre-seeded with ASCII, Latin-1, and Latin Extended-A/B/Additional glyphs.
+ * Preserves exact array reference identity across pan/zoom frames unless a genuinely unseen glyph appears,
+ * eliminating per-frame FontAtlas rebuilds and synchronous canvas `fillText`/`getImageData` stalls.
+ *
+ * @param {any[]} arg0_labels
+ *
+ * @returns {string[]}
+ */
+function getPersistentLabelCharacterSet (arg0_labels: any[]): string[] {
+  //Convert from parameters
+  let labels = arg0_labels
+
+  //Function body
+  if (!persistent_label_charset || !persistent_label_charset_set) {
+    let chars: string[] = []
+    let char_set = new Set<string>()
+    for (let cp = 0x0020; cp <= 0x007E; cp++) {
+      let ch = String.fromCharCode(cp)
+      chars.push(ch)
+      char_set.add(ch)
+    }
+    for (let cp = 0x00A0; cp <= 0x024F; cp++) {
+      let ch = String.fromCharCode(cp)
+      chars.push(ch)
+      char_set.add(ch)
+    }
+    for (let cp = 0x1E00; cp <= 0x1EFF; cp++) {
+      let ch = String.fromCharCode(cp)
+      chars.push(ch)
+      char_set.add(ch)
+    }
+    persistent_label_charset = chars
+    persistent_label_charset_set = char_set
+  }
+
+  let c_set = persistent_label_charset_set
+  let extra: string[] | null = null
+  for (let i = 0; i < labels.length; i++) {
+    let s = labels[i]?.shortName
+    if (!s)
+      continue
+    for (let c = 0; c < s.length; c++) {
+      let ch = s[c]
+      let code = ch.charCodeAt(0)
+      if (code >= 0xD800 && code <= 0xDBFF && c + 1 < s.length) {
+        ch = s.slice(c, c + 2)
+        c++
+      }
+      if (!c_set.has(ch)) {
+        c_set.add(ch)
+        if (!extra)
+          extra = []
+        extra.push(ch)
+      }
+    }
+  }
+  if (extra)
+    persistent_label_charset = [...persistent_label_charset, ...extra]
+
+  //Return statement
+  return persistent_label_charset
+}
 
 
 /**
@@ -48,8 +116,8 @@ function getStableBinaryScatterplotData (arg0_attrs: WorkerBinaryAttributes): an
   //Function body
   cached = {
     attributes: {
-      getFillColor: { size: 4, value: attrs.fillColors },
-      getLineColor: { size: 4, value: attrs.lineColors },
+      getFillColor: { normalized: true, size: 4, value: attrs.fillColors },
+      getLineColor: { normalized: true, size: 4, value: attrs.lineColors },
       getPosition: { size: 3, value: attrs.positions },
       getRadius: { size: 1, value: attrs.radii },
     },
@@ -545,18 +613,25 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
     }
 
     if (visible_label_cities && visible_label_cities.length > 0) {
+      let enable_underlines = Boolean(
+        options.stadesterConfig?.showCapitals !== false &&
+        options.stadesterConfig?.showCapitalUnderlines !== false
+      )
+      let label_charset = getPersistentLabelCharacterSet(visible_label_cities)
+
       layers_array.push(
         new UnderlinedTextLayer({
           id: `stadester-labels-${projection}`,
           data: visible_label_cities,
+          enableUnderlines: enable_underlines,
           getPosition: (d: any) => d.position,
           getText: (d: any) => d.shortName,
           getSize: (d: any) => Math.max(10, Math.min(15, 9 + Math.log10(Math.max(1000, d.population))*0.9)),
           sizeUnits: 'pixels',
           sizeMinPixels: 9,
-          isUnderlined: (d: any) => Boolean(d.isCapital && options.stadesterConfig?.showCapitals !== false && options.stadesterConfig?.showCapitalUnderlines !== false),
+          isUnderlined: (d: any) => Boolean(d.isCapital && enable_underlines),
           getUnderlineColor: (d: any) => {
-            if (!d.isCapital || options.stadesterConfig?.showCapitals === false || options.stadesterConfig?.showCapitalUnderlines === false)
+            if (!d.isCapital || !enable_underlines)
               return [0, 0, 0, 0]
 
             return getCapitalColorRgba(d, options.stadesterConfig)
@@ -574,28 +649,16 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               options.stadesterConfig?.showCapitals,
               options.stadesterConfig?.capitalColorMode,
               options.stadesterConfig?.capitalConstantColor,
-              options.reconciled_labels,
               options.polity_features,
-              visible_label_cities,
             ],
-            getPixelOffset: [visible_label_cities],
-            getPosition: [visible_label_cities],
-            getSize: [visible_label_cities],
-            getText: [visible_label_cities],
             getUnderlineColor: [
-              options.stadesterConfig?.showCapitals,
-              options.stadesterConfig?.showCapitalUnderlines,
+              enable_underlines,
               options.stadesterConfig?.capitalColorMode,
               options.stadesterConfig?.capitalConstantColor,
-              options.reconciled_labels,
               options.polity_features,
-              visible_label_cities,
             ],
             isUnderlined: [
-              options.stadesterConfig?.showCapitals,
-              options.stadesterConfig?.showCapitalUnderlines,
-              options.reconciled_labels,
-              visible_label_cities,
+              enable_underlines,
             ],
           },
           getPixelOffset: (d: any) => [d.pixelRadius + 8, 0],
@@ -607,7 +670,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           fontWeight: 600,
           billboard: true,
           coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-          characterSet: 'auto',
+          characterSet: label_charset,
           pickable: !is_drawing,
           autoHighlight: !is_drawing,
           highlightColor: [255, 255, 255, 60],

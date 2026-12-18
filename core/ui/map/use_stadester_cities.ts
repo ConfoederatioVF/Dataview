@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
+import { onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, CityFullRecord, StadesterConfig, StadesterDatasetId } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { resolveStadesterDateQuery, computeUpcomingPlaybackYears, type StadesterDateQuery } from '@framework/stadester/stadester_utils.ts'
@@ -59,6 +60,24 @@ let MAX_RAW_WIRE_CACHE_ENTRIES = 256
 let in_flight_city_fetches = new Map<string, Promise<CityPoint[]>>()
 let in_flight_wire_fetches = new Map<string, InFlightWireEntry>()
 let raw_wire_cache = new Map<string, ArrayBuffer>()
+
+
+/**
+ * Clears all module-level Stadestér binary wire and in-flight query caches so live viewers
+ * fetch fresh data immediately after a binary cache recompilation.
+ *
+ * @returns {void}
+ */
+export function clearStadesterClientCaches (): void {
+  raw_wire_cache.clear()
+  in_flight_city_fetches.clear()
+  in_flight_wire_fetches.forEach((arg0_entry) => {
+    try {
+      arg0_entry.controller.abort()
+    } catch {}
+  })
+  in_flight_wire_fetches.clear()
+}
 
 
 /**
@@ -503,9 +522,11 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   let set_is_loading: React.Dispatch<React.SetStateAction<boolean>>
   let set_selected_city: React.Dispatch<React.SetStateAction<CityFullRecord | null>>
   let set_selected_city_key: React.Dispatch<React.SetStateAction<string | null>>
+  let set_stadester_revision: React.Dispatch<React.SetStateAction<number>>
   let set_wire_buffer: React.Dispatch<React.SetStateAction<ArrayBuffer | null>>
   let set_wire_meta: React.Dispatch<React.SetStateAction<StadesterWireMeta | null>>
   let snap_to_keyframes_ref = useRef<boolean>(snap_to_keyframes)
+  let stadester_revision: number
   let wire_buffer: ArrayBuffer | null
   let wire_meta: StadesterWireMeta | null
 
@@ -517,6 +538,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   ;[error, set_error] = useState<string | null>(null)
   ;[selected_city, set_selected_city] = useState<CityFullRecord | null>(null)
   ;[selected_city_key, set_selected_city_key] = useState<string | null>(null)
+  ;[stadester_revision, set_stadester_revision] = useState<number>(0)
 
   abort_controller_ref = useRef<AbortController | null>(null)
   available_keyframes_ref.current = available_keyframes
@@ -538,6 +560,23 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
       }
       active_fetch_key_ref.current = ''
     }
+  }, [])
+
+  //Invalidate all client Stadestér caches automatically when the backend binary cache recompiles
+  useEffect(() => {
+    return onStadesterUpdate(() => {
+      clearStadesterClientCaches()
+      client_cache_ref.current.clear()
+      full_city_cache_ref.current.clear()
+      prefetch_in_flight_ref.current.clear()
+      request_epoch_ref.current++
+      if (abort_controller_ref.current) {
+        abort_controller_ref.current.abort()
+        abort_controller_ref.current = null
+      }
+      active_fetch_key_ref.current = ''
+      set_stadester_revision((arg0_prev) => arg0_prev + 1)
+    })
   }, [])
 
   //Clear cached city points when dataset/filter configuration changes or layer is disabled
@@ -783,7 +822,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     }
 
     pumpWireFetch()
-  }, [enabled, dataset, date_query.dateKey, min_pop, base_max_cities, include_aliases, pumpWireFetch])
+  }, [enabled, dataset, date_query.dateKey, min_pop, base_max_cities, include_aliases, pumpWireFetch, stadester_revision])
 
   //Lazily decode JS CityPoint[] fallback list only when paused/idle so playback stays 100% columnar
   useEffect(() => {
@@ -864,7 +903,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
       console.error('[useStadesterCities] Failed to fetch full city record:', arg0_e)
       return null
     }
-  }, [dataset, year, options.month, options.day])
+  }, [dataset, year, options.month, options.day, stadester_revision])
 
   useEffect(() => {
     if (!effective_city_key) {

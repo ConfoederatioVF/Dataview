@@ -225,9 +225,21 @@ export interface CityFullRecord {
 }
 
 /**
- * Infobox property label: a plain string or an object keyed by locale (en-GB, fr, de).
+ * Structured infobox property field descriptor: locale labels plus optional formatting flags.
  */
-export type BorderPropertyFieldLabel = string | Record<string, string>
+export interface BorderPropertyFieldConfig {
+  'en-GB'?: string
+  bracket_property?: string
+  de?: string
+  fr?: string
+  show_in_brackets?: boolean
+  [key: string]: boolean | string | undefined
+}
+
+/**
+ * Infobox property label or field descriptor: a plain string, locale map, or structured field config.
+ */
+export type BorderPropertyFieldLabel = string | BorderPropertyFieldConfig
 
 /**
  * Keyframe [2] property keys mapped to infobox labels, in display order. Configured per layer in common/layers/atlas.json5.

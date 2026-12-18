@@ -118,10 +118,18 @@ function dataviewBackendPlugin (): Plugin {
         })
       })
 
+      let stadester_fs_watchers: fs.FSWatcher[] = []
+
       if (server.httpServer) {
         server.httpServer.once('close', () => {
           clearInterval(heartbeat_interval)
           unsubscribe_subadmin()
+          for (let i = 0; i < stadester_fs_watchers.length; i++) {
+            try {
+              stadester_fs_watchers[i].close()
+            } catch {}
+          }
+          stadester_fs_watchers = []
         })
       }
 
@@ -170,7 +178,8 @@ function dataviewBackendPlugin (): Plugin {
           for (let i = 0; i < cache_dirs.length; i++) {
             if (!cache_dirs[i].isDirectory())
               continue
-            let manifest_file = path.join(stadester_cache_root, cache_dirs[i].name, 'build_manifest.json')
+            let cache_dir_path = path.join(stadester_cache_root, cache_dirs[i].name)
+            let manifest_file = path.join(cache_dir_path, 'build_manifest.json')
             if (fs.existsSync(manifest_file)) {
               let norm_man = manifest_file.replace(/\\/g, '/')
               try {
@@ -178,6 +187,15 @@ function dataviewBackendPlugin (): Plugin {
                 server.watcher.add(manifest_file)
               } catch {}
             }
+            try {
+              let dir_watcher = fs.watch(cache_dir_path, (arg0_evt, arg1_filename) => {
+                if (arg1_filename && String(arg1_filename).replace(/\\/g, '/') !== 'build_manifest.json')
+                  return
+                if (fs.existsSync(manifest_file))
+                  debouncedHandleDataviewHotUpdate(manifest_file, server)
+              })
+              stadester_fs_watchers.push(dir_watcher)
+            } catch {}
           }
         }
       } catch {}
@@ -381,11 +399,18 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
 
       let config_dir = path.resolve(import.meta.dirname, './common')
       let registry = loadAndParseLayers(config_dir)
+      let dataset_dir_name = path.basename(path.dirname(file))
       broadcastHotMessage(server, 'dataview:layers-update', {
         layers: registry.layers,
         total: Object.keys(registry.layers).length,
       })
-      console.log(`[HMR] Cleared Stadester caches and broadcasted dataview:layers-update for: ${normalized_file}`)
+      broadcastHotMessage(server, 'dataview:stadester-update', {
+        dataset: dataset_dir_name,
+        file: normalized_file,
+        filename: path.basename(file),
+        timestamp: Date.now(),
+      })
+      console.log(`[HMR] Cleared Stadester caches and broadcasted dataview:stadester-update for: ${normalized_file}`)
     } catch (arg0_err) {
       console.error('[HMR] Error reloading Stadester cache:', arg0_err)
     }

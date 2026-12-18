@@ -3,7 +3,7 @@ import path from 'path'
 import { FilepathDefines } from './filepath_defines.ts'
 import { clearStateCapitalsCache } from './stadester_capitals.ts'
 import { getDefaultStadesterDatasetId, resolveStadesterVersionPaths } from './stadester_config_loader.ts'
-import { isCorruptedCityName } from '../framework/stadester/city_name_framework.ts'
+import { isCorruptedCityName, isNonLatinCanonicalName } from '../framework/stadester/city_name_framework.ts'
 import {
   buildAliasStemSet,
   computeHaversineDistanceKm,
@@ -346,13 +346,14 @@ export function bindCityMetadataOverlay (
 
     // Nearest-point overlay application: Tier-0 capitals enforce capital city name (Structural Rule #3),
     // respecting existing closer Tier-0 capital locks (strictly closer or same-city primary match wins)
+    let meta_name_is_clean = Boolean(meta.name && !isCorruptedCityName(meta.name) && !isNonLatinCanonicalName(meta.name))
     let should_set_name = false
-    if (meta.name && !is_ghsl_city && !is_synthetic_stub) {
+    if (meta_name_is_clean && !is_ghsl_city && !is_synthetic_stub) {
       if (is_cap_meta) {
         if (!prev_binding?.is_capital_locked || min_dist + 0.5 < prev_binding.dist_km)
           should_set_name = true
       } else if (!prev_binding) {
-        should_set_name = min_dist <= 0.15 || is_name_match
+        should_set_name = min_dist <= 0.15 || is_name_match || isCorruptedCityName(best_city.name || '') || isNonLatinCanonicalName(best_city.name || '')
       } else if (!prev_binding.is_capital_locked) {
         if (is_primary_name_match && !prev_binding.has_primary_name_match)
           should_set_name = true
@@ -362,8 +363,13 @@ export function bindCityMetadataOverlay (
     }
 
     let meta_extra_aliases: string[] = []
-    if (Array.isArray((meta as any).other_names))
-      meta_extra_aliases.push(...(meta as any).other_names)
+    if (Array.isArray((meta as any).other_names)) {
+      for (let a = 0; a < (meta as any).other_names.length; a++) {
+        let on_s = String((meta as any).other_names[a] || '').trim()
+        if (on_s && !isCorruptedCityName(on_s))
+          meta_extra_aliases.push(on_s)
+      }
+    }
 
     if (should_set_name && meta.name) {
       if (
@@ -381,6 +387,11 @@ export function bindCityMetadataOverlay (
         city_alias_cache.delete(best_city.key)
         primary_alias_cache.delete(best_city.key)
       }
+    } else if (isCorruptedCityName(best_city.name || '') && meta_extra_aliases.length > 0) {
+      best_city.name = meta_extra_aliases[0]
+      best_city.metadata_name = meta_extra_aliases[0]
+      city_alias_cache.delete(best_city.key)
+      primary_alias_cache.delete(best_city.key)
     }
 
     if (meta_extra_aliases.length > 0) {
@@ -389,10 +400,13 @@ export function bindCityMetadataOverlay (
     }
 
     if (meta_hist && meta_hist.length > 0) {
-      if (is_cap_meta && !prev_binding?.is_capital_locked)
-        best_city.historical_names = mergeHistoricalNames(meta_hist, best_city.historical_names)
-      else
-        best_city.historical_names = mergeHistoricalNames(best_city.historical_names, meta_hist)
+      let clean_meta_hist = meta_hist.filter((arg0_h: HistoricalNameRecord) => Boolean(arg0_h.name && !isCorruptedCityName(arg0_h.name) && !isNonLatinCanonicalName(arg0_h.name)))
+      if (clean_meta_hist.length > 0) {
+        if (is_cap_meta && !prev_binding?.is_capital_locked)
+          best_city.historical_names = mergeHistoricalNames(clean_meta_hist, best_city.historical_names)
+        else
+          best_city.historical_names = mergeHistoricalNames(best_city.historical_names, clean_meta_hist)
+      }
     }
 
     binding_state.set(best_city.key, {
@@ -503,7 +517,7 @@ export function bindCityMetadataOverlay (
     let bstate = binding_state.get(city.key)
     if (!bstate?.is_capital_locked && (city.max_year ?? 0) >= 1950 && city.historical_names && city.historical_names.length > 0) {
       let last_hn = city.historical_names[city.historical_names.length - 1]
-      if (last_hn.name && !isCorruptedCityName(last_hn.name)) {
+      if (last_hn.name && !isCorruptedCityName(last_hn.name) && !isNonLatinCanonicalName(last_hn.name)) {
         let last_low = last_hn.name.trim().toLowerCase()
         let name_low = (city.name || '').trim().toLowerCase()
         if (last_low !== name_low) {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
-import { UfDate, TIMELINE_MILESTONES, type UfDateObject } from '@framework/utils/uf_date.ts'
+import { UfDate, type TimelineMilestone, type UfDateObject } from '@framework/utils/uf_date.ts'
 import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { Icon } from '@ui/components/icon'
 import { NumberInput } from '@ui/components/number_input'
@@ -43,7 +43,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
     isLoading: is_loading = false,
     isMobile: is_mobile = false,
     isPlaying: is_playing,
-    maxYear: max_year = 2025,
+    maxYear: raw_max_year,
     minYear: min_year = -10000,
     onChangePlaybackSpeed: on_change_playback_speed,
     onChangeYear: on_change_year,
@@ -60,8 +60,10 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   let current_year_ref = useRef<number>(current_year)
   let custom_speed_input: string
   let date_obj: { day: number; month: number; year: number }
+  let effective_max_year: number
   let format_string: (template: string, ...args: any[]) => string
   let formatted_date: string
+  let gmt_day_key: string
   let handle_custom_speed_blur: () => void
   let handle_custom_speed_change: (arg0_val: string) => void
   let handle_jump_year: (arg0_year: number) => void
@@ -90,6 +92,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   let on_toggle_play_ref = useRef(on_toggle_play)
   let render_speed_controls: () => React.ReactNode
   let set_custom_speed_input: React.Dispatch<React.SetStateAction<string>>
+  let set_gmt_day_key: React.Dispatch<React.SetStateAction<string>>
   let set_is_collapsed: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_date_picker_open: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_looping: React.Dispatch<React.SetStateAction<boolean>>
@@ -104,12 +107,15 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   let speed_options = [0.5, 1, 2, 5, 10]
   let sync_wait_start_ref = useRef<number>(0)
   let t: ReturnType<typeof useLocalisation>['t']
+  let timeline_milestones: TimelineMilestone[]
+  let today_gmt_year: number
 
   //Function body
   localisation = useLocalisation()
   format_string = localisation.formatString
   t = localisation.t
   ;[custom_speed_input, set_custom_speed_input] = useState(String(playback_speed))
+  ;[gmt_day_key, set_gmt_day_key] = useState<string>(() => UfDate.getCurrentGmtDayKey())
   ;[is_collapsed, set_is_collapsed] = useState(false)
   ;[is_date_picker_open, set_is_date_picker_open] = useState(false)
   ;[is_looping, set_is_looping] = useState(false)
@@ -189,6 +195,26 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
     }
   }, [is_settings_open])
 
+  //Refresh timeline upper cap automatically when GMT+0 date rolls over midnight
+  useEffect(() => {
+    let now = new Date()
+    let next_utc_midnight_ms = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)
+    let delay_ms = Math.max(1000, next_utc_midnight_ms - now.getTime() + 1000)
+    let midnight_timer = setTimeout(() => {
+      set_gmt_day_key(UfDate.getCurrentGmtDayKey())
+    }, delay_ms)
+
+    return () => {
+      clearTimeout(midnight_timer)
+    }
+  }, [gmt_day_key])
+
+  timeline_milestones = useMemo(() => {
+    return UfDate.getTimelineMilestones(new Date(`${gmt_day_key}T00:00:00Z`))
+  }, [gmt_day_key])
+  today_gmt_year = timeline_milestones[timeline_milestones.length - 1].year
+  effective_max_year = Math.max(today_gmt_year, raw_max_year !== undefined ? raw_max_year : today_gmt_year)
+
   date_obj = useMemo(() => {
     return UfDate.fromFractionalYear(current_year)
   }, [current_year])
@@ -198,20 +224,20 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   }, [date_obj])
 
   slider_normalised_val = useMemo(() => {
-    return Math.round(UfDate.yearToTimelinePosition(current_year)*100000)
-  }, [current_year])
+    return Math.round(UfDate.yearToTimelinePosition(current_year, timeline_milestones)*100000)
+  }, [current_year, timeline_milestones])
 
   keyframe_positions = useMemo(() => {
     let list: { left_pct: number; year: number }[] = []
     for (let i = 0; i < available_keyframes.length; i++) {
       let yr = available_keyframes[i]
-      if (yr >= min_year && yr <= max_year) {
-        let pct = UfDate.yearToTimelinePosition(yr)*100
+      if (yr >= min_year && yr <= effective_max_year) {
+        let pct = UfDate.yearToTimelinePosition(yr, timeline_milestones)*100
         list.push({ left_pct: pct, year: yr })
       }
     }
     return list
-  }, [available_keyframes, min_year, max_year])
+  }, [available_keyframes, effective_max_year, min_year, timeline_milestones])
 
   useEffect(() => {
     set_custom_speed_input(String(playback_speed))
@@ -242,12 +268,12 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   handle_jump_year = useCallback(
     function (arg0_year: number) {
       let yr = Math.abs(arg0_year) < 0.001 ? 1 : arg0_year
-      yr = Math.max(min_year, Math.min(max_year, yr))
+      yr = Math.max(min_year, Math.min(effective_max_year, yr))
       if (Math.abs(yr) < 0.001)
         yr = 1
       on_change_year(yr)
     },
-    [min_year, max_year, on_change_year]
+    [effective_max_year, min_year, on_change_year]
   )
 
   handle_select_exact_date = useCallback(
@@ -297,7 +323,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   handle_slider_change = useCallback(
     function (arg0_val: number[]) {
       let norm_val = Math.max(0, Math.min(100000, arg0_val[0]))/100000
-      let mapped_year = UfDate.timelinePositionToYear(norm_val)
+      let mapped_year = UfDate.timelinePositionToYear(norm_val, timeline_milestones)
       if (Math.abs(mapped_year) < 0.001)
         mapped_year = 1
 
@@ -319,7 +345,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
         on_change_year(mapped_year)
       }
     },
-    [snap_to_keyframes, available_keyframes, on_change_year]
+    [available_keyframes, on_change_year, snap_to_keyframes, timeline_milestones]
   )
 
   //Animation playback loop: decoupled from React state closure to eliminate race conditions
@@ -692,7 +718,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
               <HistoricalDatePicker
                 currentYear={current_year}
                 isOpen={is_date_picker_open}
-                maxYear={max_year}
+                maxYear={effective_max_year}
                 minYear={min_year}
                 onClose={() => set_is_date_picker_open(false)}
                 onSelectDate={handle_select_exact_date}
@@ -848,7 +874,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
               <HistoricalDatePicker
                 currentYear={current_year}
                 isOpen={is_date_picker_open}
-                maxYear={max_year}
+                maxYear={effective_max_year}
                 minYear={min_year}
                 onClose={() => set_is_date_picker_open(false)}
                 onSelectDate={handle_select_exact_date}
@@ -909,27 +935,28 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
 
             {/* Labels under slider track: positioned according to milestone percentages */}
             <div className="relative h-4 mt-1 text-[10px] text-muted-foreground font-mono">
-              {TIMELINE_MILESTONES.map((arg0_m, arg0_idx) => {
+              {timeline_milestones.map((arg0_m, arg0_idx) => {
                 let align_class = arg0_idx === 0
                   ? 'left-0 text-left'
-                  : arg0_idx === TIMELINE_MILESTONES.length - 1
+                  : arg0_idx === timeline_milestones.length - 1
                   ? 'right-0 text-right'
                   : '-translate-x-1/2 text-center'
+                let display_label = arg0_m.isNow ? (t.timeline.now || 'Now') : arg0_m.label
                 return (
                   <span
-                    key={arg0_m.label}
+                    key={arg0_m.isNow ? 'now' : arg0_m.label}
                     style={
-                      arg0_idx > 0 && arg0_idx < TIMELINE_MILESTONES.length - 1
+                      arg0_idx > 0 && arg0_idx < timeline_milestones.length - 1
                         ? { left: `${arg0_m.pos*100}%` }
                         : undefined
                     }
                     className={`absolute top-0 cursor-pointer hover:text-foreground transition-colors ${align_class} ${
-                      arg0_idx > 0 && arg0_idx < TIMELINE_MILESTONES.length - 1 ? 'hidden sm:inline-block' : ''
+                      arg0_idx > 0 && arg0_idx < timeline_milestones.length - 1 ? 'hidden sm:inline-block' : ''
                     }`}
-                    onClick={() => handle_jump_year(arg0_m.year)}
-                    title={format_string(t.timeline.jumpToMilestone, arg0_m.label)}
+                    onClick={() => handle_jump_year(arg0_m.isNow ? UfDate.getCurrentGmtFractionalYear() : arg0_m.year)}
+                    title={format_string(t.timeline.jumpToMilestone, display_label)}
                   >
-                    {arg0_m.label}
+                    {display_label}
                   </span>
                 )
               })}

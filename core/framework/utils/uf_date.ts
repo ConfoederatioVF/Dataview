@@ -529,14 +529,14 @@ export let UfDate = {
 
     //Return statement
     return [
-      { label: '10000BC', pos: 0/7, year: -10000 },
+      { label: '10000BC', pos: 0, year: -10000 },
       { label: '1000BC', pos: 1/7, year: -1000 },
       { label: '1AD', pos: 2/7, year: 1 },
       { label: '1000AD', pos: 3/7, year: 1000 },
       { label: '1800AD', pos: 4/7, year: 1800 },
       { label: '1900AD', pos: 5/7, year: 1900 },
       { label: '1950AD', pos: 6/7, year: 1950 },
-      { isNow: true, label: 'Now', pos: 7/7, year: now_year },
+      { isNow: true, label: 'Now', pos: 1, year: now_year },
     ]
   },
 

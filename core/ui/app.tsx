@@ -964,7 +964,10 @@ export let App: React.FC = function () {
           isLoading={is_loading_raster || (stadester_config.enabled && stadester_result.isLoading && !is_playing)}
           isMobile={is_mobile}
           isPlaying={is_playing}
-          maxYear={available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : 2025}
+          maxYear={Math.max(
+            UfDate.getCurrentGmtFractionalYear(),
+            available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : UfDate.getCurrentGmtFractionalYear()
+          )}
           minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
           onChangePlaybackSpeed={set_playback_speed}
           onChangeYear={handle_change_year}
@@ -1075,7 +1078,10 @@ export let App: React.FC = function () {
           legendSubtitle={legend_subtitle}
           legendTitle={legend_title}
           maxVal={max_val}
-          maxYear={available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : 2025}
+          maxYear={Math.max(
+            UfDate.getCurrentGmtDate().year,
+            available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : UfDate.getCurrentGmtDate().year
+          )}
           minVal={min_val}
           minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
           onClose={() => set_video_export_open(false)}

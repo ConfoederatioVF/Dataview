@@ -27,7 +27,8 @@ export let HistoricalDatePicker: React.FC<HistoricalDatePickerProps> = function 
   let props = arg0_props
   let current_year = props.currentYear
   let is_open = props.isOpen
-  let max_year = props.maxYear !== undefined ? props.maxYear : 2026
+  let max_year = props.maxYear !== undefined ? props.maxYear : UfDate.getCurrentGmtFractionalYear()
+  let max_year_int = Math.floor(max_year)
   let min_year = props.minYear !== undefined ? props.minYear : -10000
   let on_close = props.onClose
   let on_select_date = props.onSelectDate
@@ -226,7 +227,7 @@ export let HistoricalDatePicker: React.FC<HistoricalDatePickerProps> = function 
       next_effective = next_effective + 1
     }
 
-    next_effective = Math.max(min_year, Math.min(max_year, next_effective))
+    next_effective = Math.max(min_year, Math.min(max_year_int, next_effective))
     if (next_effective === 0)
       next_effective = 1
 

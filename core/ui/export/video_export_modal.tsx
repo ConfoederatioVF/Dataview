@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import { ParsedDataLayer } from '@server/layer_parser'
+import { UfDate } from '@framework/utils/uf_date.ts'
 import { Icon } from '@ui/components/icon'
 import { Label } from '@ui/components/label'
 import { useLocalisation } from '@localisation'
@@ -145,7 +146,7 @@ export let VideoExportModal: React.FC<VideoExportModalProps> = function (arg0_pr
   ;[keyframes_only, set_keyframes_only] = useState<boolean>(true)
   ;[legend_position, set_legend_position] = useState<'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'>('bottom-center')
   ;[start_year, set_start_year] = useState<number>(1800)
-  ;[end_year, set_end_year] = useState<number>(2025)
+  ;[end_year, set_end_year] = useState<number>(() => UfDate.getCurrentGmtDate().year)
   ;[fps, set_fps] = useState<number>(30)
   ;[projection, set_projection] = useState<string>(props.currentProjection || 'EqualEarth')
   ;[zoom, set_zoom] = useState<number>(() => {

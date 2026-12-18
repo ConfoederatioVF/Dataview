@@ -126,9 +126,10 @@ export let computeUpcomingPlaybackYears = function (
       upcoming.push(cand_yr)
     }
   }
+  let max_prefetch_yr = UfDate.getCurrentGmtDate().year
   for (let step = 1; upcoming.length < count; step++) {
     let cand_yr = (year + step) === 0 ? 1 : (year + step)
-    if (cand_yr > 2026)
+    if (cand_yr > max_prefetch_yr)
       break
     if (!seen_yrs.has(cand_yr)) {
       seen_yrs.add(cand_yr)

@@ -771,7 +771,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           years = [min_domain, max_domain]
           file_cache.set(k, resolved_template)
         } else if (layer_type.startsWith('vector.')) {
-          years = [-10000, 2025]
+          years = [-10000, new Date().getUTCFullYear()]
           if (resolved_template)
             file_cache.set(k, resolved_template)
         } else if (has_filepath) {

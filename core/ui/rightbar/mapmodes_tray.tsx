@@ -215,7 +215,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     stadesterCityCount: stadester_city_count = 0,
     stadesterConfig: stadester_config,
     syncMonthWithTimeline: sync_month_with_timeline = true,
-    timelineYear: timeline_year = 2025,
+    timelineYear: timeline_year = new Date().getUTCFullYear(),
     userRole: user_role = 'default',
   } = props
 

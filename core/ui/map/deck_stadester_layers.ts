@@ -61,6 +61,14 @@ function getPersistentLabelCharacterSet (arg0_labels: any[]): string[] {
       chars.push(ch)
       char_set.add(ch)
     }
+    let extra_punct = '–—’‘ʻʼ·•'
+    for (let i = 0; i < extra_punct.length; i++) {
+      let ch = extra_punct[i]
+      if (!char_set.has(ch)) {
+        chars.push(ch)
+        char_set.add(ch)
+      }
+    }
     persistent_label_charset = chars
     persistent_label_charset_set = char_set
   }
@@ -287,6 +295,7 @@ export interface BuildStadesterCityLayersOptions {
   is_cartesian: boolean
   is_drawing: boolean
   is_mobile: boolean
+  is_playing?: boolean
   onHoverCity?: (city: CityPoint | null, x?: number, y?: number) => void
   onSelectCity?: (city: CityPoint, coord?: [number, number], screen_x?: number, screen_y?: number) => void
   pick_table?: WorkerPickTable
@@ -323,6 +332,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
   let is_cartesian = arg0_options.is_cartesian
   let is_drawing = arg0_options.is_drawing
   let is_mobile = arg0_options.is_mobile
+  let is_playing = Boolean(arg0_options.is_playing)
+  let is_pickable = !is_drawing && !is_playing
   let options = arg0_options
   let projection = arg0_options.projection
 
@@ -381,8 +392,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         sizeMaxPixels: is_mobile ? 65.0 : 130.0,
         coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
         billboard: true,
-        pickable: !is_drawing,
-        autoHighlight: !is_drawing,
+        pickable: is_pickable,
+        autoHighlight: is_pickable,
         highlightColor: [255, 255, 255, 100],
         background: false,
         onClick: (info: any) => {
@@ -470,8 +481,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         radiusMaxPixels: is_mobile ? 32.0 : 65.0,
         coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
         billboard: true,
-        pickable: !is_drawing,
-        autoHighlight: !is_drawing,
+        pickable: is_pickable,
+        autoHighlight: is_pickable,
         highlightColor: [255, 255, 255, 100],
         onClick: (info: any) => {
           if (is_drawing || !options.onSelectCity)
@@ -649,13 +660,13 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               options.stadesterConfig?.showCapitals,
               options.stadesterConfig?.capitalColorMode,
               options.stadesterConfig?.capitalConstantColor,
-              options.polity_features,
+              is_playing ? null : options.polity_features,
             ],
             getUnderlineColor: [
               enable_underlines,
               options.stadesterConfig?.capitalColorMode,
               options.stadesterConfig?.capitalConstantColor,
-              options.polity_features,
+              is_playing ? null : options.polity_features,
             ],
             isUnderlined: [
               enable_underlines,
@@ -671,8 +682,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           billboard: true,
           coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
           characterSet: label_charset,
-          pickable: !is_drawing,
-          autoHighlight: !is_drawing,
+          pickable: is_pickable,
+          autoHighlight: is_pickable,
           highlightColor: [255, 255, 255, 60],
           onClick: (info: any) => {
             if (is_drawing || !options.onSelectCity)

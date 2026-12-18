@@ -68,7 +68,7 @@ export interface AnalyticsDrawerProps {
  */
 let EMPTY_ARRAY: CountryFeature[] = []
 
-export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_props) {
+export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function (arg0_props) {
   //Convert from parameters
   let props = arg0_props
   let {
@@ -714,6 +714,6 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = function (arg0_prop
       </div>
     </>
   )
-}
+})
 
 export default AnalyticsDrawer

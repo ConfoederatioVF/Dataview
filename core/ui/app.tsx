@@ -31,6 +31,7 @@ import { MobileNavBar } from '@ui/bottombar/mobile_nav_bar'
 import { VideoExportModal } from '@ui/export/video_export_modal'
 import { Icon } from '@ui/components/icon'
 import { useStadesterCities } from '@ui/map/use_stadester_cities'
+import { isStadesterTimelineWindowCovered } from '@framework/stadester/stadester_timeline_registry.ts'
 import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
 import { useRasterPipeline } from '@framework/raster/use_raster_pipeline.ts'
 import { useRasterRenderer } from '@framework/raster/use_raster_renderer.ts'
@@ -426,12 +427,25 @@ export let App: React.FC = function () {
     year: timeline_year,
   })
   let expected_stadester_date = resolveStadesterDateQuery(timeline_year, is_playing, playback_speed)
-  stadester_frame_sync_ref.current = Boolean(
-    stadester_config.enabled && (
-      stadester_result.isLoading ||
-      (stadester_result.wireMeta !== null && stadester_result.wireMeta.year !== expected_stadester_date.year)
+  let stadester_tl_covered = Boolean(
+    is_playing &&
+    playback_speed > 0.1 &&
+    isStadesterTimelineWindowCovered(
+      stadester_config.dataset || resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester),
+      expected_stadester_date.year,
+      Math.max(0.01, stadester_config.minPop ?? 0.01),
+      stadester_config.maxCities !== undefined ? stadester_config.maxCities : 4000,
+      Boolean(stadester_config.display_options?.prefer_least_diacritics)
     )
   )
+  if (!stadester_tl_covered) {
+    stadester_frame_sync_ref.current = Boolean(
+      stadester_config.enabled && (
+        stadester_result.isLoading ||
+        (stadester_result.wireMeta !== null && stadester_result.wireMeta.year !== expected_stadester_date.year)
+      )
+    )
+  }
   let stadester_cities: CityPoint[] = stadester_result.cities
   let selected_city_record: CityFullRecord | null = stadester_result.selectedCity
   let effective_selected_city = useMemo<CityFullRecord | null>(() => {
@@ -566,6 +580,64 @@ export let App: React.FC = function () {
     let yr = arg0_year === 0 ? 1 : arg0_year
     set_timeline_year(yr)
   }, [])
+
+  let handle_toggle_analytics = useCallback(() => {
+    if (is_mobile)
+      set_active_mobile_tab((arg0_prev) => arg0_prev === 'analytics' ? null : 'analytics')
+    else
+      set_analytics_open((arg0_prev) => !arg0_prev)
+  }, [is_mobile])
+
+  let handle_close_analytics = useCallback(() => {
+    set_analytics_open(false)
+    if (is_mobile)
+      set_active_mobile_tab(null)
+  }, [is_mobile])
+
+  let handle_toggle_settings_drawer = useCallback((arg0_open: boolean) => {
+    set_settings_drawer_open(arg0_open)
+    if (is_mobile)
+      set_active_mobile_tab(arg0_open ? 'settings' : null)
+  }, [is_mobile])
+
+  let handle_toggle_info_panel = useCallback(() => {
+    set_info_panel_open((arg0_prev) => !arg0_prev)
+  }, [])
+
+  let handle_close_info_panel = useCallback(() => {
+    set_info_panel_open(false)
+  }, [])
+
+  let handle_toggle_ui = useCallback(() => {
+    set_ui_visible((arg0_prev) => !arg0_prev)
+  }, [])
+
+  let handle_close_mobile_tab = useCallback(() => {
+    set_active_mobile_tab(null)
+  }, [])
+
+  let handle_close_all_floating = useCallback(() => {
+    close_all_floating_panels_ref.current()
+  }, [])
+
+  let handle_open_video_export = useCallback(() => {
+    if (!isPublicBuild() && user_role === 'developer')
+      set_video_export_open(true)
+  }, [user_role])
+
+  let handle_select_city_key = useCallback((arg0_key: string) => {
+    set_selected_city_key(arg0_key)
+  }, [])
+
+  let map_timeline_year = (
+    is_playing &&
+    playback_speed > 0.1 &&
+    active_layer?.type === 'vector.basemap' &&
+    !(sync_month_with_timeline && active_layer?.sync_month_with_timeline)
+  )
+    ? ((timeline_year < 0 ? Math.ceil(timeline_year) : Math.floor(timeline_year)) || 1)
+    : timeline_year
+  let is_analytics_visible = !is_headless_export && ui_visible && !is_timelapse_exporting && (is_mobile ? active_mobile_tab === 'analytics' : analytics_open)
 
   let handle_change_user_role = useCallback((arg0_role: UserRole) => {
     let role = arg0_role
@@ -837,13 +909,7 @@ export let App: React.FC = function () {
           onSetCursorLngLat={set_cursor_lng_lat}
           onToggleDraw={handle_toggle_draw}
           analyticsOpen={is_mobile ? active_mobile_tab === 'analytics' : analytics_open}
-          onToggleAnalytics={() => {
-            if (is_mobile) {
-              set_active_mobile_tab((arg0_prev) => arg0_prev === 'analytics' ? null : 'analytics')
-            } else {
-              set_analytics_open((arg0_prev) => !arg0_prev)
-            }
-          }}
+          onToggleAnalytics={handle_toggle_analytics}
           selectedCountry={selected_countries[0] || null}
           selectedCountries={selected_countries}
           deferredSelectedCountries={deferred_selected_countries}
@@ -859,17 +925,13 @@ export let App: React.FC = function () {
           hoveredCountry={hovered_country}
           onHoverCountry={set_hovered_country}
           settingsDrawerOpen={is_mobile ? (active_mobile_tab === 'settings' || settings_drawer_open) : settings_drawer_open}
-          onToggleSettingsDrawer={(arg0_open) => {
-            set_settings_drawer_open(arg0_open)
-            if (is_mobile)
-              set_active_mobile_tab(arg0_open ? 'settings' : null)
-          }}
+          onToggleSettingsDrawer={handle_toggle_settings_drawer}
           sidebarWidth={sidebar_width}
           colourbarWidth={colourbar_width}
           onResizeColourbarWidth={set_colourbar_width}
           infoPanelOpen={info_panel_open}
-          onToggleInfoPanel={() => set_info_panel_open((arg0_prev) => !arg0_prev)}
-          onCloseInfoPanel={() => set_info_panel_open(false)}
+          onToggleInfoPanel={handle_toggle_info_panel}
+          onCloseInfoPanel={handle_close_info_panel}
           activeLayerId={active_layer_id}
           activeVariableSelectors={active_variable_selectors}
           dataLayers={layers}
@@ -886,7 +948,7 @@ export let App: React.FC = function () {
           rasterVersion={raster_version}
           rsnaConfig={rsna_config}
           syncMonthWithTimeline={sync_month_with_timeline}
-          onToggleUi={() => set_ui_visible((arg0_prev) => !arg0_prev)}
+          onToggleUi={handle_toggle_ui}
           uiVisible={!is_headless_export && ui_visible && !is_timelapse_exporting}
           isTimelapseExporting={is_timelapse_exporting || is_headless_export}
           legendPosition={legend_position}
@@ -908,20 +970,16 @@ export let App: React.FC = function () {
           isPlaying={is_playing}
           playbackSpeed={playback_speed}
           snapToKeyframes={snap_to_keyframes}
-          timelineYear={timeline_year}
+          timelineYear={map_timeline_year}
           userRole={user_role}
           onChangeYear={handle_change_year}
         />
 
         {/* ECharts Analytical View Panel (Top Right) */}
         <AnalyticsDrawer
-          isOpen={!is_headless_export && ui_visible && !is_timelapse_exporting && (is_mobile ? active_mobile_tab === 'analytics' : analytics_open)}
+          isOpen={is_analytics_visible}
           isMobile={is_mobile}
-          onToggleOpen={() => {
-            set_analytics_open(false)
-            if (is_mobile)
-              set_active_mobile_tab(null)
-          }}
+          onToggleOpen={handle_close_analytics}
           raster={display_raster || active_raster}
           scaleType={scale_type}
           logSigma={log_sigma}
@@ -942,12 +1000,10 @@ export let App: React.FC = function () {
           activeLayer={active_layer}
           activeVariableSelectors={active_variable_selectors}
           citiesMode={stadester_config.enabled}
-          currentYear={timeline_year}
+          currentYear={is_analytics_visible ? map_timeline_year : 1950}
           inspectData={inspect_data}
           isPlaying={is_playing}
-          onSelectCity={(arg0_key) => {
-            set_selected_city_key(arg0_key)
-          }}
+          onSelectCity={handle_select_city_key}
           onChangeYear={handle_change_year}
           stadesterDataset={stadester_config.dataset}
           stadesterRegionPalette={stadester_config.regionPalette}
@@ -1025,17 +1081,14 @@ export let App: React.FC = function () {
           minValOverride={min_val_override}
           onChangeUserRole={handle_change_user_role}
           onChangeVariableSelector={handle_change_variable_selector}
-          onClose={() => set_active_mobile_tab(null)}
-          onCloseAllFloatingPanels={() => close_all_floating_panels_ref.current()}
+          onClose={handle_close_mobile_tab}
+          onCloseAllFloatingPanels={handle_close_all_floating}
           onFileUpload={handle_file_upload}
-          onOpenVideoExport={() => {
-            if (!isPublicBuild() && user_role === 'developer')
-              set_video_export_open(true)
-          }}
+          onOpenVideoExport={handle_open_video_export}
           onRemoveCustomVector={handle_remove_custom_vector}
           onSelectLayer={handle_select_layer}
           onToggleCustomVectorVisible={set_custom_vector_visible}
-          onToggleInfoPanel={() => set_info_panel_open((arg0_prev) => !arg0_prev)}
+          onToggleInfoPanel={handle_toggle_info_panel}
           onToggleMapMode={handle_toggle_map_mode}
           onUploadCustomVector={handle_upload_custom_vector}
           onWidthChange={set_sidebar_width}
@@ -1067,7 +1120,7 @@ export let App: React.FC = function () {
       )}
 
       {/* Developer Video Export Modal */}
-      {!isPublicBuild() && user_role === 'developer' && (
+      {!isPublicBuild() && user_role === 'developer' && video_export_open && (
         <VideoExportModal
           activeLayerId={active_layer_id}
           availableKeyframes={available_keyframes}

@@ -10,6 +10,11 @@ import {
 } from '@framework/atlas/dvsb_format.ts'
 import { projectEqualEarth, transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { sanitizePolygonGeometry } from '@framework/geopng/polygon_sanitizer.ts'
+import {
+  createGpuPoolFillLayer,
+  createGpuPoolStrokeLayer,
+  getStandbyGpuTimelinePool,
+} from './historical_borders_gpu_pool.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
@@ -449,6 +454,11 @@ function buildHistoricalBordersLayersInternal (
     let bin_base_id = `${base_layer_id}-bin`
 
     if (include_base) {
+      let standby_tag = (typeof data_tag === 'string' && data_tag.includes(':'))
+        ? `${config?.dataset || 'defacto_borders'}:${data_tag.split(':')[2] || 'z0'}`
+        : `${config?.dataset || 'defacto_borders'}:z0`
+      let standby_pool = getStandbyGpuTimelinePool(standby_tag)
+
       let pushBinaryStrokeLayer = (
         arg0_id: string,
         arg1_tier_idx: number,
@@ -459,23 +469,63 @@ function buildHistoricalBordersLayersInternal (
         let tier = slice.tiers[arg1_tier_idx]
         if (tier.ring_count === 0 || arg2_width <= 0)
           return
-        let stroke_data = getBinaryTierStrokeData(slice, arg1_tier_idx, is_equal_earth)
+        let gpu_pool = (arg1_tier_idx === 0 && slice.gpu_timeline_pool && slice.gpu_timeline_frame_idx !== undefined && slice.gpu_timeline_frame_idx >= 0)
+          ? slice.gpu_timeline_pool
+          : null
         let has_dash = Boolean(arg4_dash && arg4_dash.length >= 2)
+        let use_round_joins = arg2_width > 2.0
+
+        if (gpu_pool) {
+          layers_array.push(createGpuPoolStrokeLayer({
+            base_rgba,
+            coord_sys,
+            dash: arg4_dash,
+            frame_idx: slice.gpu_timeline_frame_idx!,
+            id: arg0_id,
+            is_equal_earth,
+            line_alpha: arg3_line_alpha,
+            pool: gpu_pool,
+            projection,
+            stroke_color,
+            visible: true,
+            width: arg2_width,
+          }))
+          return
+        }
+
+        //Keep resident GPU timeline stroke layer mounted (hidden) when paused on a non-pool date so Play resumes with zero GPU re-upload
+        if (arg1_tier_idx === 0 && standby_pool) {
+          layers_array.push(createGpuPoolStrokeLayer({
+            base_rgba,
+            coord_sys,
+            dash: arg4_dash,
+            frame_idx: 0,
+            id: arg0_id,
+            is_equal_earth,
+            line_alpha: arg3_line_alpha,
+            pool: standby_pool,
+            projection,
+            stroke_color,
+            visible: false,
+            width: arg2_width,
+          }))
+        }
+
+        let stroke_data = getBinaryTierStrokeData(slice, arg1_tier_idx, is_equal_earth)
         let exts = projection === 'Globe'
           ? (has_dash ? EXT_GLOBE_DASH : EXT_GLOBE)
           : (has_dash ? EXT_DASH : EXT_NONE)
-
         let path_props: any = {
           _pathType: 'open',
           autoHighlight: false,
-          capRounded: true,
+          capRounded: use_round_joins,
           coordinateSystem: coord_sys,
           data: stroke_data,
           extensions: exts,
           getColor: [base_rgba[0], base_rgba[1], base_rgba[2], arg3_line_alpha],
           getWidth: arg2_width,
           id: arg0_id,
-          jointRounded: true,
+          jointRounded: use_round_joins,
           parameters: { depthTest: false },
           pickable: false,
           updateTriggers: {
@@ -494,9 +544,39 @@ function buildHistoricalBordersLayersInternal (
       }
 
       let pushBinaryFillLayer = (arg0_id: string, arg1_tier_idx: number) => {
+        if (fill_opacity <= 0)
+          return
         let tier = slice.tiers[arg1_tier_idx]
         if (tier.poly_count === 0)
           return
+        let gpu_pool = (arg1_tier_idx === 0 && slice.gpu_timeline_pool && slice.gpu_timeline_frame_idx !== undefined && slice.gpu_timeline_frame_idx >= 0)
+          ? slice.gpu_timeline_pool
+          : null
+        if (gpu_pool) {
+          layers_array.push(createGpuPoolFillLayer({
+            coord_sys,
+            fill_opacity,
+            frame_idx: slice.gpu_timeline_frame_idx!,
+            id: arg0_id,
+            is_equal_earth,
+            pool: gpu_pool,
+            projection,
+            visible: fill_opacity > 0,
+          }))
+          return
+        }
+        if (arg1_tier_idx === 0 && standby_pool) {
+          layers_array.push(createGpuPoolFillLayer({
+            coord_sys,
+            fill_opacity,
+            frame_idx: 0,
+            id: arg0_id,
+            is_equal_earth,
+            pool: standby_pool,
+            projection,
+            visible: false,
+          }))
+        }
         let fill_desc = getBinaryTierFillData(slice, arg1_tier_idx, is_equal_earth)
         let fill_props: any = {
           _normalize: !fill_desc.is_pretriangulated,

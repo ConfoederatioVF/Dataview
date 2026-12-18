@@ -1,11 +1,17 @@
 import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
-import { gzip } from 'node:zlib'
+import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 import { AtlasBordersService, registerAtlasCacheClearer } from '../AtlasBordersService.ts'
+import {
+  buildAtlasTimelinePackAsync,
+  buildAtlasTimelinePackKey,
+  clearAtlasTimelinePackCache,
+  getCachedAtlasTimelinePack,
+} from '../atlas_timeline_pack.ts'
 import {
   ensureSubadminFreshness,
   getSubadminManifestSignature,
@@ -21,6 +27,7 @@ import { isSubadminDatasetId } from '../AtlasSubadminService.ts'
 import { isBinaryBorderDatasetId, normaliseBorderDatasetId } from '../../framework/geopng/types.ts'
 import { UfDate } from '../../framework/utils/uf_date.ts'
 
+let brotli_async = promisify(brotliCompress)
 let gzip_async = promisify(gzip)
 
 interface CachedBordersEntry {
@@ -49,6 +56,7 @@ export function clearCompressedBordersCache (): void {
   //Function body
   atlas_response_lru.clear()
   atlas_response_lru_bytes = 0
+  clearAtlasTimelinePackCache()
 }
 
 registerAtlasCacheClearer(() => {
@@ -247,6 +255,152 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
     res.end(JSON.stringify(status))
+    return
+  }
+
+  //Route 15c: GET /api/atlas/borders_timeline.bin (Deduplicated multi-year DVTL1 binary pack for zero-stutter timelapse playback)
+  if (
+    pathname === '/atlas/borders_timeline.bin' ||
+    pathname === '/api/atlas/borders_timeline.bin' ||
+    pathname === '/gis/borders_timeline.bin' ||
+    pathname === '/api/gis/borders_timeline.bin'
+  ) {
+    let dataset = normaliseBorderDatasetId(query.dataset as string, 'defacto_borders')
+    let start_year = Math.max(-3500, Math.min(2026, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
+    let end_year = Math.max(-3500, Math.min(2026, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
+    let step = Math.max(1, Math.min(50, parseInt(String(query.step ?? '1'), 10) || 1))
+    let zoom_raw = query.zoom !== undefined ? parseFloat(String(query.zoom)) : 0
+    let zoom = Number.isFinite(zoom_raw) ? zoom_raw : 0
+    let min_zoom_adm0 = query.min_zoom_adm0 !== undefined ? parseFloat(String(query.min_zoom_adm0)) : undefined
+    let min_zoom_adm1 = query.min_zoom_adm1 !== undefined ? parseFloat(String(query.min_zoom_adm1)) : undefined
+    let min_zoom_adm2 = query.min_zoom_adm2 !== undefined ? parseFloat(String(query.min_zoom_adm2)) : undefined
+    let min_zoom_adm3 = query.min_zoom_adm3 !== undefined ? parseFloat(String(query.min_zoom_adm3)) : undefined
+    let bbox: [number, number, number, number] | undefined = undefined
+    if (query.bbox) {
+      let parts = String(query.bbox).split(',').map(Number)
+      if (parts.length === 4 && parts.every(Number.isFinite)) {
+        let bx0 = Math.max(-180, Math.min(180, parts[0]))
+        let by0 = Math.max(-90, Math.min(90, parts[1]))
+        let bx1 = Math.max(-180, Math.min(180, parts[2]))
+        let by1 = Math.max(-90, Math.min(90, parts[3]))
+        bbox = (bx0 < bx1 && by0 < by1) ? [bx0, by0, bx1, by1] : [-180, -90, 180, 90]
+      }
+    }
+
+    let refresh_status = ensureSubadminFreshness(dataset)
+    let manifest_sig = refresh_status.manifest_sig
+    let accept_encoding = String(req.headers['accept-encoding'] || '')
+    let is_local = isLocalhostRequest(req)
+    let enc_mode: 'br' | 'gzip' | 'raw' = is_local
+      ? 'raw'
+      : (accept_encoding.includes('br') ? 'br' : (accept_encoding.includes('gzip') ? 'gzip' : 'raw'))
+    let zoom_tag = resolveCanonicalBordersZoomTag(dataset, zoom, min_zoom_adm0, min_zoom_adm1, min_zoom_adm2, min_zoom_adm3)
+    let tl_cache_key = `dvtl:${dataset}:${enc_mode}:${start_year}-${end_year}:s${step}:${zoom_tag}:${bbox ? bbox.join(',') : ''}`
+    let tl_cc = (process.env.NODE_ENV === 'production' && process.env.VITE_PUBLIC_BUILD)
+      ? 'public, max-age=86400, stale-while-revalidate=604800'
+      : 'no-cache, must-revalidate'
+
+    let sendTimelineBuffer = (arg0_payload: Buffer, arg1_enc: 'br' | 'gzip' | 'raw') => {
+      if (res.writableEnded || res.destroyed)
+        return
+      req.socket?.setNoDelay?.(true)
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/octet-stream')
+      res.setHeader('X-Atlas-Format', 'dvtl-v1')
+      res.setHeader('X-Atlas-Cache-Status', 'fresh')
+      res.setHeader('X-Atlas-Manifest-Sig', manifest_sig)
+      res.setHeader('Cache-Control', tl_cc)
+      res.setHeader('Vary', 'Accept-Encoding')
+      if (arg1_enc !== 'raw')
+        res.setHeader('Content-Encoding', arg1_enc)
+      res.setHeader('Content-Length', arg0_payload.byteLength)
+      res.end(arg0_payload)
+    }
+
+    if (atlas_response_lru.has(tl_cache_key)) {
+      let hit = atlas_response_lru.get(tl_cache_key)!
+      atlas_response_lru.delete(tl_cache_key)
+      atlas_response_lru.set(tl_cache_key, hit)
+      sendTimelineBuffer(hit.payload, enc_mode)
+      return
+    }
+
+    if (enc_mode === 'raw') {
+      let lod_num = parseInt(zoom_tag.slice(1), 10) || 0
+      let raw_pack_key = buildAtlasTimelinePackKey({
+        bbox,
+        dataset,
+        endYear: end_year,
+        minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
+        minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
+        minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
+        minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
+        startYear: start_year,
+        step,
+        zoom,
+      }, lod_num)
+      let prewarmed_raw = getCachedAtlasTimelinePack(raw_pack_key)
+      if (prewarmed_raw) {
+        sendTimelineBuffer(prewarmed_raw, 'raw')
+        return
+      }
+    }
+
+    let controller = new AbortController()
+    let onReqClose = () => {
+      if (!res.writableEnded)
+        controller.abort()
+    }
+    req.once('close', onReqClose)
+
+    void buildAtlasTimelinePackAsync({
+      bbox,
+      dataset,
+      endYear: end_year,
+      getFullStateById: AtlasBordersService.getStateById,
+      getStateById: AtlasBordersService.getStateById,
+      minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
+      minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
+      minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
+      minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
+      signal: controller.signal,
+      startYear: start_year,
+      step,
+      zoom,
+    })
+      .then(async (arg0_raw) => {
+        req.removeListener('close', onReqClose)
+        if (res.writableEnded || res.destroyed)
+          return
+        if (!arg0_raw) {
+          res.statusCode = 404
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: 'Compiled timeline archive unavailable for dataset' }))
+          return
+        }
+        let wire_buf = arg0_raw
+        if (enc_mode === 'br')
+          wire_buf = await brotli_async(arg0_raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } })
+        else if (enc_mode === 'gzip')
+          wire_buf = await gzip_async(arg0_raw, { level: 4 })
+        if (wire_buf.byteLength <= 48*1024*1024) {
+          setAtlasResponseLru(tl_cache_key, {
+            content_type: 'application/octet-stream',
+            encoding: enc_mode === 'gzip' ? 'gzip' : undefined,
+            is_empty_warning: false,
+            payload: wire_buf,
+          })
+        }
+        sendTimelineBuffer(wire_buf, enc_mode)
+      })
+      .catch((arg0_err: any) => {
+        req.removeListener('close', onReqClose)
+        if (!res.writableEnded && !res.destroyed) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: arg0_err?.message || 'Error building Atlas timeline pack' }))
+        }
+      })
     return
   }
 

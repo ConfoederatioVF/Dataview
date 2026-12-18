@@ -1,0 +1,411 @@
+import { SmoothGlobeViewport } from './SmoothGlobeViewport.ts'
+import type { ColumnarCapitalReconciliationResult } from './stadester_columnar_reconcile.ts'
+import { getRegisteredSliceSpatialGrid } from './stadester_layout_accel.ts'
+import {
+  materializeStadesterTimelineFrame,
+  parseStadesterTimelinePacket,
+} from './stadester_timeline_format.ts'
+import type { StadesterColumnarSlice } from './stadester_wire_decoder.ts'
+import { parseHexColorToRgba } from './stadester_worker_cache.ts'
+import {
+  buildColumnarSpatialGrid,
+  type WorkerBinaryAttributes,
+  type WorkerPlacedLabel,
+} from './stadester_worker_columnar.ts'
+import {
+  runColumnarViewportLayout,
+  type ColumnarLayoutRequest,
+} from './stadester_worker_layout.ts'
+import {
+  buildCitiesQueryParams,
+  type WorkerInMessage,
+  type WorkerOutMessage,
+} from './stadester_worker_protocol.ts'
+import {
+  parseBinaryCitiesWireColumnar,
+} from './stadester_wire_decoder.ts'
+import { saveViewportCacheEntry, type WorkerViewportCacheEntry } from './stadester_worker_cache.ts'
+
+/**
+ * Constructs a `SmoothGlobeViewport` when Globe projection is active with a valid view state.
+ *
+ * @param {string} arg0_projection
+ * @param {any} arg1_view_state
+ * @param {number} arg2_window_w
+ * @param {number} arg3_window_h
+ *
+ * @returns {SmoothGlobeViewport | null}
+ */
+export function buildGlobeViewportIfNeeded (
+  arg0_projection: string,
+  arg1_view_state: any,
+  arg2_window_w: number,
+  arg3_window_h: number
+): SmoothGlobeViewport | null {
+  if (arg0_projection !== 'Globe' || !arg1_view_state)
+    return null
+  return new SmoothGlobeViewport({
+    altitude: arg1_view_state.altitude ?? 1.5,
+    bearing: arg1_view_state.bearing ?? 0,
+    height: arg3_window_h,
+    latitude: arg1_view_state.latitude ?? 20,
+    longitude: arg1_view_state.longitude ?? 0,
+    pitch: arg1_view_state.pitch ?? 0,
+    position: arg1_view_state.position,
+    width: arg2_window_w,
+    zoom: arg1_view_state.zoom ?? 2,
+  })
+}
+
+/**
+ * Fetches full-world city data for a single idle `PREWARM_YEAR` request, caching it in `worker_viewport_cache` and invoking `on_ready`.
+ */
+export function fetchAndCachePrewarmYear (
+  arg0_msg: Extract<WorkerInMessage, { type: 'PREWARM_YEAR' }>,
+  arg1_cache: Map<string, WorkerViewportCacheEntry>,
+  arg2_cache_key: string,
+  arg3_meta_key: string,
+  arg4_controller: AbortController,
+  arg5_is_current: () => boolean,
+  arg6_on_ready: (arg0_slice: StadesterColumnarSlice) => void,
+  arg7_on_finally: () => void
+): void {
+  let url_params = buildCitiesQueryParams({
+    dataset: arg0_msg.dataset,
+    day: arg0_msg.day,
+    includeAliases: arg0_msg.includeAliases,
+    maxCities: 0,
+    minPop: arg0_msg.minPop,
+    month: arg0_msg.month,
+    year: arg0_msg.year,
+  })
+  fetch(`/api/stadester/cities?${url_params.toString()}`, { signal: arg4_controller.signal })
+    .then((arg0_res) => (arg0_res.ok ? arg0_res.arrayBuffer() : null))
+    .then((arg0_ab) => {
+      if (!arg0_ab || arg4_controller.signal.aborted || !arg5_is_current())
+        return
+      let parsed = parseBinaryCitiesWireColumnar(arg0_ab)
+      if (!parsed || parsed.count === 0)
+        return
+      saveViewportCacheEntry(arg1_cache, arg2_cache_key, {
+        bbox: null,
+        dataset: arg0_msg.dataset,
+        exact_area: 360*180,
+        exhausted: true,
+        meta_key: arg3_meta_key,
+        min_pop: arg0_msg.minPop,
+        requested_max: 0,
+        slice: parsed,
+        viewport_max_cities: 0,
+        year: arg0_msg.year,
+      })
+      arg6_on_ready(parsed)
+    })
+    .catch(() => {})
+    .finally(arg7_on_finally)
+}
+
+export interface PrebuiltTimelineFrame {
+  binaryAttributes: WorkerBinaryAttributes
+  labels: WorkerPlacedLabel[]
+  renderedMaxCities: number
+  renderedYear: number
+  visibleCount: number
+}
+
+export interface TimelineWorkerContext {
+  maxYearSlices: number
+  postMessage: (arg0_msg: WorkerOutMessage, arg1_transfers?: Transferable[]) => void
+  yearSliceCache: Map<string, StadesterColumnarSlice>
+}
+
+let active_timeline_controller: AbortController | null = null
+let active_timeline_job_id = 0
+
+
+/**
+ * Cancels any in-flight `STADTL01` timeline fetch or background frame baking loop.
+ *
+ * @returns {void}
+ */
+export function cancelActiveTimelinePackJob (): void {
+  active_timeline_job_id++
+  if (active_timeline_controller) {
+    active_timeline_controller.abort()
+    active_timeline_controller = null
+  }
+}
+
+
+/**
+ * Collects zero-copy Transferable buffers from a batch of pre-baked Stadestér GPU frames.
+ *
+ * @param {PrebuiltTimelineFrame[]} arg0_frames
+ *
+ * @returns {Transferable[]}
+ */
+function collectPrebuiltFrameTransferables (arg0_frames: PrebuiltTimelineFrame[]): Transferable[] {
+  let seen = new Set<ArrayBuffer>()
+  let add = (arg0_v: ArrayBufferView | undefined) => {
+    if (arg0_v && arg0_v.buffer && arg0_v.buffer.byteLength > 0)
+      seen.add(arg0_v.buffer as ArrayBuffer)
+  }
+  for (let i = 0; i < arg0_frames.length; i++) {
+    let ba = arg0_frames[i].binaryAttributes
+    if (!ba)
+      continue
+    add(ba.positions)
+    add(ba.fillColors)
+    add(ba.lineColors)
+    add(ba.radii)
+  }
+  return Array.from(seen)
+}
+
+
+/**
+ * Stores a `StadesterColumnarSlice` in the worker's LRU per-year slice cache.
+ *
+ * @param {Map<string, StadesterColumnarSlice>} arg0_cache
+ * @param {string} arg1_key
+ * @param {StadesterColumnarSlice} arg2_slice
+ * @param {number} arg3_max_entries
+ *
+ * @returns {void}
+ */
+export function putYearSliceCache (
+  arg0_cache: Map<string, StadesterColumnarSlice>,
+  arg1_key: string,
+  arg2_slice: StadesterColumnarSlice,
+  arg3_max_entries: number
+): void {
+  if (arg0_cache.has(arg1_key))
+    arg0_cache.delete(arg1_key)
+  for (; arg0_cache.size >= arg3_max_entries;) {
+    let oldest = arg0_cache.keys().next().value
+    if (oldest !== undefined)
+      arg0_cache.delete(oldest)
+    else
+      break
+  }
+  arg0_cache.set(arg1_key, arg2_slice)
+}
+
+
+/**
+ * Fetches (unless already cached in `worker_year_slice_cache`) a deduplicated `STADTL01` timeline pack,
+ * materialises each year into `worker_year_slice_cache`, and progressively bakes & transfers GPU-ready
+ * frames so `useStadesterWorker` commits each playback year synchronously in `< 0,05 ms`.
+ *
+ * @param {Extract<WorkerInMessage, { type: 'LOAD_TIMELINE_PACK' }>} arg0_msg
+ * @param {TimelineWorkerContext} arg1_ctx
+ *
+ * @returns {Promise<void>}
+ */
+export async function handleLoadTimelinePack (
+  arg0_msg: Extract<WorkerInMessage, { type: 'LOAD_TIMELINE_PACK' }>,
+  arg1_ctx: TimelineWorkerContext
+): Promise<void> {
+  //Convert from parameters
+  let ctx = arg1_ctx
+  let msg = arg0_msg
+
+  //Function body
+  cancelActiveTimelinePackJob()
+  let my_job_id = ++active_timeline_job_id
+  let controller = new AbortController()
+  active_timeline_controller = controller
+
+  let step = Math.max(1, Math.min(50, Math.round(msg.step || 1)))
+  let years: number[] = []
+  for (let y = msg.startYear; y <= msg.endYear; y += step) {
+    let adj = (y === 0) ? 1 : y
+    if (years.length === 0 || years[years.length - 1] !== adj)
+      years.push(adj)
+  }
+  if (years.length === 0)
+    return
+
+  //Check if all requested years are already resident in `worker_year_slice_cache` (0 HTTP calls on replay / camera change!)
+  let missing_any = false
+  for (let i = 0; i < years.length; i++) {
+    let yk = `${msg.dataset}:${years[i]}:${msg.minPop}:${msg.maxCities}`
+    if (!ctx.yearSliceCache.has(yk)) {
+      missing_any = true
+      break
+    }
+  }
+
+  let parsed_tl: ReturnType<typeof parseStadesterTimelinePacket> | null = null
+  let tl_year_to_idx: Map<number, number> | null = null
+
+  try {
+    if (missing_any) {
+      let url_params = new URLSearchParams({
+        dataset: msg.dataset,
+        endYear: String(msg.endYear),
+        maxCities: String(msg.maxCities),
+        minPop: String(msg.minPop),
+        startYear: String(msg.startYear),
+        step: String(step),
+      })
+      if (msg.includeAliases)
+        url_params.set('includeAliases', '1')
+
+      let res = await fetch(`/api/stadester/timeline.bin?${url_params.toString()}`, {
+        signal: controller.signal,
+      })
+      if (!res.ok)
+        throw new Error(`HTTP ${res.status} loading Stadestér timeline pack`)
+      let ab = await res.arrayBuffer()
+      if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
+        return
+
+      parsed_tl = parseStadesterTimelinePacket(ab)
+      tl_year_to_idx = new Map<number, number>()
+      for (let fi = 0; fi < parsed_tl.num_frames; fi++)
+        tl_year_to_idx.set(parsed_tl.frame_years[fi], fi)
+    }
+
+    if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
+      return
+
+    let tpl = msg.layoutTemplate
+    let view_state = tpl.viewState || null
+    let window_h = tpl.windowH || 1080
+    let window_w = tpl.windowW || 1920
+    let globe_viewport = buildGlobeViewportIfNeeded(tpl.projection, view_state, window_w, window_h)
+
+    let layout_req: ColumnarLayoutRequest = {
+      bleedScale: msg.maxCities <= 0 ? 1.50 : 1.08,
+      bubbleSize: tpl.bubbleSize ?? 1.0,
+      colorMode: tpl.colorMode || 'growth',
+      displayOptions: tpl.displayOptions,
+      forceEmit: true,
+      globeViewport: globe_viewport,
+      growthPalette: tpl.growthPalette || 'Rainbow',
+      heuristicCulling: tpl.heuristicCulling !== undefined ? Boolean(tpl.heuristicCulling) : true,
+      includePointsArray: false,
+      isMobile: Boolean(tpl.isMobile),
+      labelCollision: tpl.labelCollision !== false,
+      largeCityContrast: tpl.largeCityContrast ?? 1.0,
+      maxCities: msg.maxCities,
+      opacity: tpl.opacity !== undefined ? tpl.opacity : 0.7,
+      populationPalette: tpl.populationPalette || 'Plasma',
+      projection: tpl.projection,
+      regionPalette: tpl.regionPalette || 'Default',
+      selectedCityKey: tpl.selectedCityKey || null,
+      showCapitals: tpl.showCapitals !== false,
+      showLabels: tpl.showLabels !== false,
+      viewState: view_state,
+      windowH: window_h,
+      windowW: window_w,
+    }
+
+    //Order baking starting from the user's current playback year forward, then wrapping earlier years in window
+    let start_idx = 0
+    if (msg.priorityYear !== undefined) {
+      for (let i = 0; i < years.length; i++) {
+        if (years[i] >= msg.priorityYear) {
+          start_idx = i
+          break
+        }
+      }
+    }
+    let ordered_years: number[] = []
+    for (let i = start_idx; i < years.length; i++)
+      ordered_years.push(years[i])
+    for (let i = 0; i < start_idx; i++)
+      ordered_years.push(years[i])
+
+    let year_ref = { current_year: ordered_years[0] }
+    let idx = 0
+    let batch_num = 0
+
+    for (; idx < ordered_years.length;) {
+      if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
+        return
+
+      let batch_size = (batch_num === 0) ? 4 : 8
+      let batch_end = Math.min(ordered_years.length, idx + batch_size)
+      let batch_frames: PrebuiltTimelineFrame[] = []
+
+      for (; idx < batch_end; idx++) {
+        let yr = ordered_years[idx]
+        let yk = `${msg.dataset}:${yr}:${msg.minPop}:${msg.maxCities}`
+        let slice = ctx.yearSliceCache.get(yk)
+        if (!slice && parsed_tl && tl_year_to_idx) {
+          let fi = tl_year_to_idx.get(yr)
+          if (fi !== undefined) {
+            slice = materializeStadesterTimelineFrame(parsed_tl, fi)
+            putYearSliceCache(ctx.yearSliceCache, yk, slice, ctx.maxYearSlices)
+          }
+        }
+        if (!slice || slice.count === 0)
+          continue
+
+        year_ref.current_year = yr
+        let reconciled: ColumnarCapitalReconciliationResult = {
+          cap_color_by_idx: slice.cap_color_by_idx,
+          cap_name_by_idx: slice.cap_name_by_idx,
+          cap_state_id_by_idx: slice.cap_state_id_by_idx || new Map(),
+          is_capital: slice.capitals,
+        }
+        let grid = getRegisteredSliceSpatialGrid(slice, reconciled.is_capital)
+          || buildColumnarSpatialGrid(slice, reconciled.is_capital)
+
+        let out = runColumnarViewportLayout(
+          slice,
+          reconciled,
+          grid,
+          layout_req,
+          parseHexColorToRgba,
+          year_ref,
+          { omitPickBase: true }
+        )
+        if (out.binaryAttributes) {
+          batch_frames.push({
+            binaryAttributes: out.binaryAttributes,
+            labels: out.labels,
+            renderedMaxCities: msg.maxCities,
+            renderedYear: yr,
+            visibleCount: out.visibleCount,
+          })
+        }
+      }
+
+      if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
+        return
+
+      let is_final = idx >= ordered_years.length
+      let transfers = collectPrebuiltFrameTransferables(batch_frames)
+      ctx.postMessage(
+        {
+          frames: batch_frames,
+          isFinal: is_final,
+          packKey: msg.packKey,
+          projection: tpl.projection,
+          styleViewKey: msg.styleViewKey,
+          type: 'TIMELINE_FRAMES_BATCH',
+        },
+        transfers
+      )
+      batch_num++
+
+      //Yield briefly between batches so pause / camera / interactive messages preempt smoothly
+      if (!is_final)
+        await new Promise<void>((arg0_r) => setTimeout(arg0_r, 0))
+    }
+  } catch (arg0_err: any) {
+    if (arg0_err?.name === 'AbortError' || my_job_id !== active_timeline_job_id)
+      return
+    ctx.postMessage({
+      error: arg0_err?.message || String(arg0_err),
+      packKey: msg.packKey,
+      type: 'TIMELINE_PACK_ERROR',
+    })
+  } finally {
+    if (active_timeline_controller === controller)
+      active_timeline_controller = null
+  }
+}

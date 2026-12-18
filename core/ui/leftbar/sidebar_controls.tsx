@@ -107,7 +107,7 @@ export interface SidebarControlsProps {
  *
  * @returns {React.ReactElement}
  */
-export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_props) {
+export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function (arg0_props) {
   //Convert from parameters
   let props = arg0_props
 
@@ -535,6 +535,6 @@ export let SidebarControls: React.FC<SidebarControlsProps> = function (arg0_prop
       </div>
     </>
   )
-}
+})
 
 export default SidebarControls

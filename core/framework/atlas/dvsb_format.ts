@@ -50,7 +50,29 @@ export interface SubadminBinarySlice {
   feature_count: number
   feature_fill_rgba: Uint32Array
   feature_poly_starts: Uint32Array
+  gpu_timeline_frame_idx?: number
+  gpu_timeline_pool?: {
+    equal_earth_fill_positions: Float32Array | null
+    equal_earth_stroke_positions: Float32Array | null
+    fill_frame_masks: Uint32Array
+    fill_poly_count: number
+    fill_poly_vert_starts: Uint32Array
+    fill_positions: Float32Array
+    fill_rgba_u8: Uint8Array
+    fill_tri_indices: Uint32Array
+    num_frames: number
+    stroke_frame_masks: Uint32Array
+    stroke_positions: Float32Array
+    stroke_ring_count: number
+    stroke_start_indices: Uint32Array
+  } | null
   id_to_index_map: Map<string, number> | null
+  lazy_adm0_meta?: {
+    date_str: string
+    json_bytes: Uint8Array
+    json_offsets: Uint32Array
+    meta_ids: Uint32Array
+  } | null
   materialized_cache: Map<number, HistoricalBorderFeature>
   month: number
   poly_count: number
@@ -539,7 +561,27 @@ export function materializeBinaryFeature (
     ? `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
     : undefined
 
-  let adm0_extra = (adm_lvl === 0 && f_idx < slice.adm0_meta.length) ? slice.adm0_meta[f_idx] : null
+  let adm0_extra: any = null
+  if (adm_lvl === 0) {
+    if (f_idx < slice.adm0_meta.length && slice.adm0_meta[f_idx] !== undefined) {
+      adm0_extra = slice.adm0_meta[f_idx]
+    } else if (slice.lazy_adm0_meta && f_idx < slice.lazy_adm0_meta.meta_ids.length) {
+      let mid = slice.lazy_adm0_meta.meta_ids[f_idx]
+      let j_start = slice.lazy_adm0_meta.json_offsets[mid]
+      let j_end = slice.lazy_adm0_meta.json_offsets[mid + 1]
+      if (j_end > j_start) {
+        try {
+          let raw_obj = JSON.parse(decodeUtf8Slice(slice.lazy_adm0_meta.json_bytes, j_start, j_end))
+          if (raw_obj && raw_obj.properties && !raw_obj.properties.date)
+            raw_obj.properties.date = slice.lazy_adm0_meta.date_str
+          adm0_extra = raw_obj
+        } catch {
+          adm0_extra = null
+        }
+      }
+      slice.adm0_meta[f_idx] = adm0_extra
+    }
+  }
   let base_props: Record<string, any> = adm0_extra?.properties ? { ...adm0_extra.properties } : {}
 
   let start_year_val = adm0_extra?.properties?.startYear ?? (start_y > -30000 ? start_y : slice.year)

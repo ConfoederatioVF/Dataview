@@ -3,6 +3,7 @@ import { onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, CityFullRecord, StadesterConfig, StadesterDatasetId } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { resolveStadesterDateQuery, computeUpcomingPlaybackYears, type StadesterDateQuery } from '@framework/stadester/stadester_utils.ts'
+import { isStadesterTimelineWindowCovered } from '@framework/stadester/stadester_timeline_registry.ts'
 import { decodeBinaryCitiesWire } from '@framework/stadester/stadester_wire_decoder.ts'
 import { STADESTER_CONFIG } from '@common'
 
@@ -604,6 +605,8 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   ): void {
     if (!is_playing_ref.current || performant_mode_ref.current)
       return
+    if (playback_speed_ref.current > 0.1 && isStadesterTimelineWindowCovered(arg0_dataset, arg1_year, arg3_min_pop, arg4_max_cities, arg5_include_aliases))
+      return
 
     let prefetch_years = computeUpcomingPlaybackYears(
       arg1_year,
@@ -641,6 +644,15 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     let target = latest_target_ref.current
     if (!is_mounted_ref.current || !target || !target.enabled)
       return
+
+    if (
+      is_playing_ref.current &&
+      playback_speed_ref.current > 0.1 &&
+      isStadesterTimelineWindowCovered(target.dataset, target.date_query.year, target.min_pop, target.max_cities, target.include_aliases)
+    ) {
+      set_is_loading(false)
+      return
+    }
 
     let cached_now = raw_wire_cache.get(target.cache_key)
     if (cached_now) {

@@ -1,4 +1,3 @@
-import { SmoothGlobeViewport } from './SmoothGlobeViewport.ts'
 import {
   reconcileColumnarCapitals,
   type ColumnarCapitalReconciliationResult,
@@ -11,6 +10,13 @@ import {
 } from './stadester_layout_accel.ts'
 import { ensureSliceMacroGrid } from './stadester_macro_grid.ts'
 import { isZoomedViewportBBox } from './stadester_screenspace_cull.ts'
+import {
+  buildGlobeViewportIfNeeded,
+  cancelActiveTimelinePackJob,
+  fetchAndCachePrewarmYear,
+  handleLoadTimelinePack,
+  putYearSliceCache,
+} from './stadester_timeline_worker.ts'
 import {
   buildBorderLookup,
   getBBoxLonSpan,
@@ -106,6 +112,8 @@ let state_year_ref = { current_year: 1950 }
 let viewport_prefetch_in_flight = new Set<string>()
 let viewport_stream_controller: AbortController | null = null
 let worker_viewport_cache = new Map<string, WorkerViewportCacheEntry>()
+let worker_year_slice_cache = new Map<string, StadesterColumnarSlice>()
+let MAX_WORKER_YEAR_SLICES = 128
 
 
 /**
@@ -218,21 +226,7 @@ function executeAndPostLayout (
   let view_state = msg.viewState || null
   let window_h = msg.windowH || 1080
   let window_w = msg.windowW || 1920
-  let globe_viewport: SmoothGlobeViewport | null = null
-
-  if (msg.projection === 'Globe' && view_state) {
-    globe_viewport = new SmoothGlobeViewport({
-      altitude: view_state.altitude ?? 1.5,
-      bearing: view_state.bearing ?? 0,
-      height: window_h,
-      latitude: view_state.latitude ?? 20,
-      longitude: view_state.longitude ?? 0,
-      pitch: view_state.pitch ?? 0,
-      position: view_state.position,
-      width: window_w,
-      zoom: view_state.zoom ?? 2,
-    })
-  }
+  let globe_viewport = buildGlobeViewportIfNeeded(msg.projection, view_state, window_w, window_h)
 
   let max_cities_val = msg.maxCities !== undefined ? msg.maxCities : 4000
   let bleed_scale = max_cities_val <= 0 ? 1.50 : 1.08
@@ -285,7 +279,7 @@ function executeAndPostLayout (
     )
   )
 
-  let need_pick_base = !can_skip_points && !layout_req.includePointsArray && (
+  let need_pick_base = !msg.isPlaying && !can_skip_points && !layout_req.includePointsArray && (
     active_slice_gen !== sent_pick_base_gen ||
     (msg.knownPickBaseGen !== undefined && msg.knownPickBaseGen !== active_slice_gen)
   )
@@ -340,9 +334,10 @@ function executeAndPostLayout (
   last_emitted_data_gen = active_data_gen
 
   let border_matches_year = Boolean(
-    active_border_lookup &&
-    active_border_lookup.active_capitals_list.length > 0 &&
-    (active_border_year === null || active_border_year === current_year)
+    msg.isPlaying ||
+    (active_border_lookup &&
+      active_border_lookup.active_capitals_list.length > 0 &&
+      (active_border_year === null || active_border_year === current_year))
   )
   let response: WorkerOutMessage = {
     binaryAttributes: out.pointsChanged ? out.binaryAttributes : undefined,
@@ -404,7 +399,16 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     let next_date_key = msg.dateKey || String(msg.year)
     let next_dataset = msg.dataset !== undefined ? msg.dataset : active_base_dataset
     let next_min_pop = msg.minPop !== undefined ? msg.minPop : active_base_min_pop
-    let parsed = parseBinaryCitiesWireColumnar(msg.buffer) || createEmptyColumnarSlice()
+    let next_max_cities = msg.maxCities ?? 4000
+    let slice_cache_k = `${next_dataset}:${next_date_key}:${next_min_pop}:${next_max_cities}`
+    let parsed = worker_year_slice_cache.get(slice_cache_k)
+    if (!parsed) {
+      parsed = parseBinaryCitiesWireColumnar(msg.buffer) || createEmptyColumnarSlice()
+      if (parsed.count > 0)
+        putYearSliceCache(worker_year_slice_cache, slice_cache_k, parsed, MAX_WORKER_YEAR_SLICES)
+    } else {
+      putYearSliceCache(worker_year_slice_cache, slice_cache_k, parsed, MAX_WORKER_YEAR_SLICES)
+    }
 
     if (!msg.preserveBase) {
       base_slice = parsed
@@ -545,8 +549,31 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     last_completed_stream_id = 0
     abortActivePrewarm()
     abortActiveViewportStream()
+    cancelActiveTimelinePackJob()
     worker_viewport_cache.clear()
+    worker_year_slice_cache.clear()
     viewport_prefetch_in_flight.clear()
+    return
+  }
+
+  if (msg.type === 'CANCEL_TIMELINE_PACK') {
+    cancelActiveTimelinePackJob()
+    return
+  }
+
+  if (msg.type === 'LOAD_TIMELINE_PACK') {
+    let worker_self = self as unknown as Worker
+    void handleLoadTimelinePack(msg, {
+      maxYearSlices: MAX_WORKER_YEAR_SLICES,
+      postMessage: (arg0_out, arg1_transfers) => {
+        if (arg1_transfers && arg1_transfers.length > 0) {
+          worker_self.postMessage(arg0_out, arg1_transfers)
+        } else {
+          worker_self.postMessage(arg0_out)
+        }
+      },
+      yearSliceCache: worker_year_slice_cache,
+    })
     return
   }
 
@@ -623,45 +650,21 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     prewarm_controller = controller
     prewarm_in_flight_key = meta_key
 
-    let url_params = buildCitiesQueryParams({
-      dataset: msg.dataset,
-      day: msg.day,
-      includeAliases: msg.includeAliases,
-      maxCities: 0,
-      minPop: msg.minPop,
-      month: msg.month,
-      year: msg.year,
-    })
-
-    fetch(`/api/stadester/cities?${url_params.toString()}`, { signal: controller.signal })
-      .then((arg0_res) => (arg0_res.ok ? arg0_res.arrayBuffer() : null))
-      .then((arg0_ab) => {
-        if (!arg0_ab || controller.signal.aborted || prewarm_controller !== controller)
-          return
-        let parsed = parseBinaryCitiesWireColumnar(arg0_ab)
-        if (!parsed || parsed.count === 0)
-          return
-        saveViewportCacheEntry(worker_viewport_cache, cache_key, {
-          bbox: null,
-          dataset: msg.dataset,
-          exact_area: 360*180,
-          exhausted: true,
-          meta_key,
-          min_pop: msg.minPop,
-          requested_max: 0,
-          slice: parsed,
-          viewport_max_cities: 0,
-          year: msg.year,
-        })
-        promotePrewarmedSlice(parsed)
-      })
-      .catch(() => {})
-      .finally(() => {
+    fetchAndCachePrewarmYear(
+      msg,
+      worker_viewport_cache,
+      cache_key,
+      meta_key,
+      controller,
+      () => prewarm_controller === controller,
+      promotePrewarmedSlice,
+      () => {
         if (prewarm_controller === controller) {
           prewarm_controller = null
           prewarm_in_flight_key = ''
         }
-      })
+      }
+    )
     return
   }
 
@@ -954,6 +957,25 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       )
       if ((msg.isPlaying && stream_running_for_target) || !vp_matches_target)
         return
+    }
+    if (!msg.expectViewportStream && msg.targetYear !== undefined && msg.targetYear !== current_year) {
+      let target_date_key = msg.dateKey || String(msg.targetYear)
+      let target_ds = msg.dataset !== undefined ? msg.dataset : active_base_dataset
+      let target_min_pop = msg.minPop !== undefined ? msg.minPop : active_base_min_pop
+      let target_max_c = msg.maxCities ?? 4000
+      let hit_slice = worker_year_slice_cache.get(`${target_ds}:${target_date_key}:${target_min_pop}:${target_max_c}`)
+      if (hit_slice) {
+        active_base_dataset = target_ds
+        active_base_min_pop = target_min_pop
+        active_base_year = msg.targetYear
+        active_date_key = target_date_key
+        active_viewport_meta = null
+        active_viewport_slice = null
+        current_year = msg.targetYear
+        state_year_ref.current_year = msg.targetYear
+        base_slice = hit_slice
+        activateColumnarSlice(hit_slice, true)
+      }
     }
     try {
       executeAndPostLayout(msg)

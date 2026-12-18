@@ -381,7 +381,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
       }
       sync_wait_start_ref.current = 0
 
-      let delta_ms = arg0_now - last_tick_ref.current
+      let delta_ms = Math.min(500, Math.max(0, arg0_now - last_tick_ref.current))
       last_tick_ref.current = arg0_now
 
       if (snap_ref.current && keyframes_ref.current.length > 0) {

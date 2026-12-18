@@ -1,9 +1,24 @@
 import type { DvsbTierSlice, SubadminBinarySlice } from '../../framework/atlas/dvsb_format.ts'
+import {
+  rehydrateDvtlFrameSlice,
+  type DvtlGpuTimelinePool,
+  type DvtlSerializedFrame,
+} from '../../framework/atlas/dvsb_timeline_format.ts'
 import { notifyBordersUpdate } from '../../framework/config/config_hot_reload.ts'
 import type { ProjectionType } from '../../framework/geopng/types.ts'
+import { UfDate } from '../../framework/utils/uf_date.ts'
 
 export interface WorkerBordersFetchOptions {
   deduplicateStrokes?: boolean
+  projection: ProjectionType
+  signal?: AbortSignal
+  skipSpatialIndex?: boolean
+  strokeColorRgba?: [number, number, number, number]
+  url: string
+}
+
+export interface WorkerTimelineFetchOptions {
+  onBatch: (arg0_slices: SubadminBinarySlice[]) => void
   projection: ProjectionType
   signal?: AbortSignal
   strokeColorRgba?: [number, number, number, number]
@@ -14,9 +29,19 @@ export type WorkerBordersFetchResult =
   | { binary: SubadminBinarySlice; cache_status?: string; is_json: false; manifest_sig?: string }
   | { cache_status?: string; is_json: true; json_payload: any; manifest_sig?: string }
 
+interface PendingTimelineEntry {
+  gpu_timeline_pool: DvtlGpuTimelinePool | null
+  onBatch: (arg0_slices: SubadminBinarySlice[]) => void
+  reject: (arg0_e: any) => void
+  resolve: (arg0_count: number) => void
+  shared_meta: { json_bytes: Uint8Array; json_offsets: Uint32Array } | null
+  total_frames: number
+}
+
 let next_req_id = 1
 let poll_timer_id: ReturnType<typeof setTimeout> | null = null
 let pending_requests = new Map<number, { reject: (arg0_e: any) => void; resolve: (arg0_r: WorkerBordersFetchResult) => void }>()
+let pending_timeline_requests = new Map<number, PendingTimelineEntry>()
 let shared_worker: Worker | null = null
 
 /**
@@ -213,6 +238,12 @@ function resetBordersWorker (arg0_reason: unknown): void {
     for (let i = 0; i < entries.length; i++)
       entries[i].reject(reason instanceof Error ? reason : new Error(String(reason)))
   }
+  if (pending_timeline_requests.size > 0) {
+    let tl_entries = Array.from(pending_timeline_requests.values())
+    pending_timeline_requests.clear()
+    for (let i = 0; i < tl_entries.length; i++)
+      tl_entries[i].reject(reason instanceof Error ? reason : new Error(String(reason)))
+  }
 }
 
 /**
@@ -238,6 +269,43 @@ function ensureBordersWorker (): Worker | null {
     let msg = arg0_e.data
     if (!msg || msg.request_id === undefined)
       return
+
+    if (msg.type === 'timeline_meta' || msg.type === 'timeline_batch' || msg.type === 'timeline_error') {
+      let tl_entry = pending_timeline_requests.get(msg.request_id)
+      if (!tl_entry)
+        return
+      if (msg.type === 'timeline_error' || !msg.ok) {
+        pending_timeline_requests.delete(msg.request_id)
+        if (msg.aborted)
+          tl_entry.reject(new DOMException('Aborted', 'AbortError'))
+        else
+          tl_entry.reject(new Error(msg.error || 'Borders timeline worker error'))
+        return
+      }
+      if (msg.type === 'timeline_meta') {
+        tl_entry.gpu_timeline_pool = msg.gpu_timeline_pool || null
+        tl_entry.shared_meta = (msg.meta_adm0_json_bytes && msg.meta_adm0_json_offsets)
+          ? { json_bytes: msg.meta_adm0_json_bytes, json_offsets: msg.meta_adm0_json_offsets }
+          : null
+        return
+      }
+      let raw_frames: DvtlSerializedFrame[] = Array.isArray(msg.frames) ? msg.frames : []
+      let slices: SubadminBinarySlice[] = new Array(raw_frames.length)
+      for (let i = 0; i < raw_frames.length; i++) {
+        let rf = raw_frames[i]
+        let date_str = UfDate.formatDate({ day: rf.day, month: rf.month, year: rf.year })
+        slices[i] = rehydrateDvtlFrameSlice(rf, tl_entry.shared_meta, date_str, tl_entry.gpu_timeline_pool)
+      }
+      tl_entry.total_frames += slices.length
+      if (slices.length > 0)
+        tl_entry.onBatch(slices)
+      if (msg.is_final) {
+        pending_timeline_requests.delete(msg.request_id)
+        tl_entry.resolve(tl_entry.total_frames)
+      }
+      return
+    }
+
     let entry = pending_requests.get(msg.request_id)
     if (!entry)
       return
@@ -357,6 +425,7 @@ export function fetchAndDecodeBordersInWorker (
         deduplicate_strokes: arg0_opts.deduplicateStrokes !== false,
         projection: arg0_opts.projection,
         request_id: req_id,
+        skip_spatial_index: Boolean(arg0_opts.skipSpatialIndex),
         stroke_color_rgba: arg0_opts.strokeColorRgba || [212, 175, 55, 255],
         type: 'fetch_and_decode',
         url: abs_url,
@@ -365,6 +434,108 @@ export function fetchAndDecodeBordersInWorker (
       if (!settled) {
         settled = true
         pending_requests.delete(req_id)
+        cleanup()
+        resetBordersWorker(arg0_post_err)
+        arg1_reject(arg0_post_err)
+      }
+    }
+  })
+}
+
+/**
+ * Fetches and decodes a deduplicated `DVTL1` multi-year timeline pack off-thread in streaming batches,
+ * invoking `onBatch` as soon as the first frames decode so timelapse playback begins immediately.
+ *
+ * @param {WorkerTimelineFetchOptions} arg0_opts
+ *
+ * @returns {Promise<number>}
+ */
+export function fetchAndDecodeTimelineInWorker (
+  arg0_opts: WorkerTimelineFetchOptions
+): Promise<number> {
+  if (arg0_opts.signal?.aborted)
+    return Promise.reject(new DOMException('Aborted', 'AbortError'))
+
+  let worker = ensureBordersWorker()
+  if (!worker)
+    return Promise.resolve(0)
+
+  let abs_url = (typeof window !== 'undefined' && window.location)
+    ? new URL(arg0_opts.url, window.location.href).href
+    : arg0_opts.url
+  let req_id = next_req_id++
+
+  return new Promise((arg0_resolve, arg1_reject) => {
+    let settled = false
+    let timeout_id: ReturnType<typeof setTimeout> | null = setTimeout(() => {
+      if (settled || !pending_timeline_requests.has(req_id))
+        return
+      pending_timeline_requests.delete(req_id)
+      arg0_opts.signal?.removeEventListener('abort', onAbort)
+      settled = true
+      try {
+        worker?.postMessage({ request_id: req_id, type: 'cancel' })
+      } catch {}
+      arg1_reject(new Error('Borders timeline worker timed out'))
+    }, 30000)
+
+    let cleanup = () => {
+      if (timeout_id !== null) {
+        clearTimeout(timeout_id)
+        timeout_id = null
+      }
+      arg0_opts.signal?.removeEventListener('abort', onAbort)
+    }
+
+    let onAbort = () => {
+      if (settled)
+        return
+      settled = true
+      cleanup()
+      if (pending_timeline_requests.has(req_id)) {
+        pending_timeline_requests.delete(req_id)
+        try {
+          worker?.postMessage({ request_id: req_id, type: 'cancel' })
+        } catch {}
+      }
+      arg1_reject(new DOMException('Aborted', 'AbortError'))
+    }
+    if (arg0_opts.signal)
+      arg0_opts.signal.addEventListener('abort', onAbort, { once: true })
+
+    pending_timeline_requests.set(req_id, {
+      gpu_timeline_pool: null,
+      onBatch: arg0_opts.onBatch,
+      reject: (arg0_e) => {
+        if (settled)
+          return
+        settled = true
+        cleanup()
+        arg1_reject(arg0_e)
+      },
+      resolve: (arg0_cnt) => {
+        if (settled)
+          return
+        settled = true
+        cleanup()
+        arg0_resolve(arg0_cnt)
+      },
+      shared_meta: null,
+      total_frames: 0,
+    })
+
+    try {
+      worker!.postMessage({
+        projection: arg0_opts.projection,
+        request_id: req_id,
+        stroke_color_rgba: arg0_opts.strokeColorRgba || [212, 175, 55, 255],
+        type: 'fetch_and_decode_timeline',
+        url: abs_url,
+      })
+    } catch (arg0_post_err) {
+      if (!settled) {
+        settled = true
+        pending_timeline_requests.delete(req_id)
         cleanup()
         resetBordersWorker(arg0_post_err)
         arg1_reject(arg0_post_err)

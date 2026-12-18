@@ -41,7 +41,7 @@ let tmp_hist_rec = new Int32Array(8192)
  * Resolves the active historical name record index at `target_frac` without decoding strings.
  * Returns `-1` when the settlement's default `name_buf` entry is identical or applies unchanged.
  */
-function resolveHistNameIdxIfDifferent (
+export function resolveHistNameIdxIfDifferent (
   arg0_store: BinaryDatasetStore,
   arg1_idx: number,
   arg2_target_frac: number
@@ -131,7 +131,7 @@ function resolveHistNameIdxIfDifferent (
  *
  * @returns {{ cap_color: string | null; cap_name: string | null; cap_sid: number }}
  */
-function resolveCapitalAttributesForWire (
+export function resolveCapitalAttributesForWire (
   arg0_store: BinaryDatasetStore,
   arg1_accel: StadesterStoreAccel,
   arg2_city_idx: number,

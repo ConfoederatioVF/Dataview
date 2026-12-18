@@ -114,6 +114,7 @@ export interface UseDeckLayersParams {
   isDrawing?: boolean
   isEditingShape?: boolean
   isMobile?: boolean
+  isPlaying?: boolean
   isolatedCategoryId?: number | null
   landGeoJson: any
   landSurfaceRenderMode?: 'raster' | 'vector'
@@ -246,7 +247,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   )
 
   let border_lookup = useMemo((): BorderLookup => {
-    if (!is_cities_enabled || is_reconciled_in_worker || is_pure_subadmin_dataset)
+    if (!is_cities_enabled || is_worker_binary_ready || is_reconciled_in_worker || is_pure_subadmin_dataset)
       return EMPTY_BORDER_LOOKUP
     let bin = options.historicalBordersData?.binary
     if (bin && bin.tiers[0].feat_count > 0)
@@ -258,23 +259,23 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       return buildBorderLookup(adm0_feats)
     }
     return buildBorderLookup(options.historicalBordersData?.features)
-  }, [is_cities_enabled, is_reconciled_in_worker, is_pure_subadmin_dataset, border_ds, options.historicalBordersData])
+  }, [is_cities_enabled, is_worker_binary_ready, is_reconciled_in_worker, is_pure_subadmin_dataset, border_ds, options.historicalBordersData])
 
   let capital_source_points = (stadester_cities && stadester_cities.length > 0) ? stadester_cities : effective_points
 
   let authoritative_capitals_by_city = useMemo(() => {
-    if (is_reconciled_in_worker)
+    if (!is_cities_enabled || is_worker_binary_ready || is_reconciled_in_worker)
       return EMPTY_CAPITALS_MAP
     return buildAuthoritativeCapitalsByCity(
       border_lookup.active_capitals_list,
       capital_source_points,
       options.timelineYear
     )
-  }, [is_reconciled_in_worker, border_lookup.active_capitals_list, capital_source_points, options.timelineYear])
+  }, [is_cities_enabled, is_worker_binary_ready, is_reconciled_in_worker, border_lookup.active_capitals_list, capital_source_points, options.timelineYear])
 
   let reconciled_capital_patch_map = useMemo(() => {
     let patch_map = new Map<string, any>()
-    if (is_reconciled_in_worker)
+    if (!is_cities_enabled || is_worker_binary_ready || is_reconciled_in_worker)
       return patch_map
     if (!capital_source_points || capital_source_points.length === 0)
       return patch_map
@@ -412,6 +413,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
   let is_cartesian_proj = projection === 'Equirectangular' || projection === 'EqualEarth'
   let is_drawing_active = Boolean(options.isDrawing)
+  let is_playing_active = Boolean(options.isPlaying)
   let stadester_city_layers = useMemo(() => {
     return buildStadesterCityLayers({
       acapital_state_ids: border_lookup.acapital_state_ids,
@@ -428,6 +430,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       is_cartesian: is_cartesian_proj,
       is_drawing: is_drawing_active,
       is_mobile,
+      is_playing: is_playing_active,
       onHoverCity: options.onHoverCity,
       onSelectCity: options.onSelectCity,
       pick_table: options.stadesterPickTable,
@@ -447,6 +450,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     is_cartesian_proj,
     is_drawing_active,
     is_mobile,
+    is_playing_active,
     options.onHoverCity,
     options.onSelectCity,
     options.selectedCityKey,
@@ -550,7 +554,21 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   ])
 
   //Memoise all non-Stadestér layers independently so high-frequency Stadestér label/point updates never recreate basemap/raster/border layer instances
-  let non_stadester_layers = useMemo(() => {
+  let is_land_surface_vector_dep = Boolean(
+    options.activeLayerId === 'land_surface' &&
+    options.landSurfaceRenderMode === 'vector' &&
+    land_surface_vector_feats
+  )
+  let has_active_custom_vector = Boolean(
+    options.customVectorVisible !== false &&
+    options.customVectorFeatures &&
+    options.customVectorFeatures.length > 0
+  )
+  let non_stadester_timeline_year = (is_land_surface_vector_dep || has_active_custom_vector)
+    ? options.timelineYear
+    : 0
+
+  let static_layer_buckets = useMemo(() => {
     //Declare local instance variables
     let basemap = options.basemap
     let circle_overlay_config = options.circleOverlayConfig
@@ -926,17 +944,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     for (let i = 0; i < circle_layers.length; i++)
       layers_array.push(circle_layers[i])
 
-    //6. Historical Statistical Borders (base layers & lightweight hover overlay independently memoised)
-    if (historical_borders_base_layers) {
-      for (let i = 0; i < historical_borders_base_layers.length; i++)
-        if (historical_borders_base_layers[i])
-          layers_array.push(historical_borders_base_layers[i])
-    }
-    if (historical_borders_overlay_layers) {
-      for (let i = 0; i < historical_borders_overlay_layers.length; i++)
-        if (historical_borders_overlay_layers[i])
-          layers_array.push(historical_borders_overlay_layers[i])
-    }
+    let before_borders = layers_array
+    let after_borders: any[] = []
+    layers_array = after_borders
 
     //6b. rSNA Vector Explorer Layer (rendered above borders with authentic corpus areal masks)
     if (is_rsna_active && options.rsnaConfig) {
@@ -1012,7 +1022,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       layers_array.push(draw_tool_layers[i])
 
     //Return statement
-    return layers_array
+    return { after_borders, before_borders }
   }, [
     options.projection,
     options.basemap,
@@ -1036,9 +1046,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.selectedCountries,
     options.countriesMode,
     options.hoveredCountry,
-    historical_borders_base_layers,
-    historical_borders_overlay_layers,
-    options.timelineYear,
+    non_stadester_timeline_year,
     options.activeLayerId,
     options.rasterVersion,
     options.customVectorDatasetId,
@@ -1068,8 +1076,21 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
   //Return statement
   return useMemo(() => {
-    if (stadester_city_layers.length === 0)
-      return non_stadester_layers
-    return [...non_stadester_layers, ...stadester_city_layers]
-  }, [non_stadester_layers, stadester_city_layers])
+    let combined: any[] = [...static_layer_buckets.before_borders]
+    if (historical_borders_base_layers) {
+      for (let i = 0; i < historical_borders_base_layers.length; i++)
+        if (historical_borders_base_layers[i])
+          combined.push(historical_borders_base_layers[i])
+    }
+    if (historical_borders_overlay_layers) {
+      for (let i = 0; i < historical_borders_overlay_layers.length; i++)
+        if (historical_borders_overlay_layers[i])
+          combined.push(historical_borders_overlay_layers[i])
+    }
+    for (let i = 0; i < static_layer_buckets.after_borders.length; i++)
+      combined.push(static_layer_buckets.after_borders[i])
+    for (let i = 0; i < stadester_city_layers.length; i++)
+      combined.push(stadester_city_layers[i])
+    return combined
+  }, [static_layer_buckets, historical_borders_base_layers, historical_borders_overlay_layers, stadester_city_layers])
 }

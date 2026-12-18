@@ -67,6 +67,42 @@ export type WorkerInMessage =
       type: 'CLEAR_CACHE'
     }
   | {
+      type: 'CANCEL_TIMELINE_PACK'
+    }
+  | {
+      dataset: string
+      endYear: number
+      includeAliases?: boolean
+      layoutTemplate: {
+        bubbleSize: number
+        colorMode: 'growth' | 'population' | 'region' | 'continent'
+        displayOptions?: StadesterDisplayOptions
+        growthPalette: string
+        heuristicCulling?: boolean
+        isMobile?: boolean
+        labelCollision: boolean
+        largeCityContrast?: number
+        opacity?: number
+        populationPalette?: string
+        projection: string
+        regionPalette?: string
+        selectedCityKey?: string | null
+        showCapitals?: boolean
+        showLabels: boolean
+        viewState: any
+        windowH: number
+        windowW: number
+      }
+      maxCities: number
+      minPop: number
+      packKey: string
+      priorityYear?: number
+      startYear: number
+      step?: number
+      styleViewKey: string
+      type: 'LOAD_TIMELINE_PACK'
+    }
+  | {
       contextSignature?: string
       features: CompactBorderFeature[]
       type: 'SET_BORDERS_CONTEXT'
@@ -213,6 +249,25 @@ export type WorkerOutMessage =
   | {
       streamId: number
       type: 'STREAM_ERROR'
+    }
+  | {
+      frames: Array<{
+        binaryAttributes: WorkerBinaryAttributes
+        labels: WorkerPlacedLabel[]
+        renderedMaxCities: number
+        renderedYear: number
+        visibleCount: number
+      }>
+      isFinal: boolean
+      packKey: string
+      projection: string
+      styleViewKey: string
+      type: 'TIMELINE_FRAMES_BATCH'
+    }
+  | {
+      error: string
+      packKey: string
+      type: 'TIMELINE_PACK_ERROR'
     }
 
 export let EMPTY_GRID: ColumnarSpatialGrid = {

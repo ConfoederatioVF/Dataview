@@ -1,6 +1,60 @@
 import type { HistoricalBorderFeature, HistoricalBordersResponse } from '@server/AtlasBordersService'
 import type { SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { isBinaryBorderDatasetId, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
+import { UfDate } from '@framework/utils/uf_date.ts'
+
+/**
+ * Parses a hex colour string into a 4-tuple RGBA array for worker vertex colouring.
+ *
+ * @param {string} [arg0_hex='#d4af37']
+ *
+ * @returns {[number, number, number, number]}
+ */
+export function parseStrokeHexRgba (arg0_hex?: string): [number, number, number, number] {
+  let hex = (arg0_hex || '#d4af37').replace('#', '')
+  if (hex.length === 3)
+    hex = hex.split('').map((arg0_c) => arg0_c + arg0_c).join('')
+  let hex_num = parseInt(hex, 16)
+  return Number.isNaN(hex_num)
+    ? [212, 175, 55, 255]
+    : [(hex_num >> 16) & 255, (hex_num >> 8) & 255, hex_num & 255, 255]
+}
+
+/**
+ * Wraps a decoded `SubadminBinarySlice` in a standard `HistoricalBordersCollection` shell.
+ *
+ * @param {SubadminBinarySlice} arg0_slice
+ * @param {string} arg1_cache_key
+ *
+ * @returns {HistoricalBordersCollection}
+ */
+export function wrapBinarySliceAsBordersCollection (
+  arg0_slice: SubadminBinarySlice,
+  arg1_cache_key: string
+): HistoricalBordersCollection {
+  let formatted_date = UfDate.formatDate({ day: arg0_slice.day, month: arg0_slice.month, year: arg0_slice.year })
+  let coll = {
+    binary: arg0_slice,
+    count: arg0_slice.feature_count,
+    date: formatted_date,
+    features: [] as HistoricalBorderFeature[],
+    source: 'naissance' as const,
+    tag: arg1_cache_key,
+    type: 'FeatureCollection' as const,
+    year: arg0_slice.year,
+  }
+  return {
+    binary: arg0_slice,
+    collection: coll,
+    count: arg0_slice.feature_count,
+    date: formatted_date,
+    domain: arg0_slice.domain,
+    features: [],
+    source: 'naissance',
+    timestamp: arg0_slice.timestamp,
+    year: arg0_slice.year,
+  }
+}
 
 export type HistoricalBordersCollection = HistoricalBordersResponse & {
   binary?: SubadminBinarySlice
@@ -411,8 +465,8 @@ export function setClientBordersCacheEntry (
   //Declare local instance variables
   let constrained = isConstrainedClientDevice()
   let entry_bytes = estimateBordersCollectionBytes(value)
-  let max_binary_entries = constrained ? 12 : 64
-  let max_bytes = constrained ? 48*1024*1024 : 256*1024*1024
+  let max_binary_entries = constrained ? 12 : 192
+  let max_bytes = constrained ? 48*1024*1024 : 384*1024*1024
   let max_total_entries = constrained ? 64 : 500
 
   //Function body

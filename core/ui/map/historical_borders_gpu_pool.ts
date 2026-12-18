@@ -1,0 +1,298 @@
+import { PathStyleExtension } from '@deck.gl/extensions'
+import { PathLayer } from '@deck.gl/layers'
+import type { DvtlGpuTimelinePool } from '@framework/atlas/dvsb_timeline_format.ts'
+import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
+import type { ProjectionType } from '@framework/geopng/types.ts'
+import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
+import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
+import { TimelineBitmaskCullExtension } from './layers/TimelineBitmaskCullExtension'
+
+let GLOBE_CULL_EXT = new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })
+let DASH_PATH_EXT = new PathStyleExtension({ dash: true })
+let TIMELINE_BITMASK_EXT = new TimelineBitmaskCullExtension()
+let EXT_TIMELINE: any[] = [TIMELINE_BITMASK_EXT]
+let EXT_GLOBE_TIMELINE: any[] = [GLOBE_CULL_EXT, TIMELINE_BITMASK_EXT]
+let EXT_DASH_TIMELINE: any[] = [DASH_PATH_EXT, TIMELINE_BITMASK_EXT]
+let EXT_GLOBE_DASH_TIMELINE: any[] = [GLOBE_CULL_EXT, DASH_PATH_EXT, TIMELINE_BITMASK_EXT]
+
+let cached_gpu_pool_fill_map: WeakMap<DvtlGpuTimelinePool, Map<string, any>> = new WeakMap()
+let cached_gpu_pool_stroke_map: WeakMap<DvtlGpuTimelinePool, Map<string, any>> = new WeakMap()
+let standby_gpu_pool_by_key: Map<string, DvtlGpuTimelinePool> = new Map()
+
+/**
+ * Stores a `DvtlGpuTimelinePool` in a bounded standby registry so `-tl` Deck.gl layers remain mounted
+ * (`visible: false`) while paused on sub-annual dates and resume playback with zero GPU re-uploads.
+ *
+ * @param {string} arg0_key
+ * @param {DvtlGpuTimelinePool} arg1_pool
+ *
+ * @returns {void}
+ */
+export function setStandbyGpuTimelinePool (arg0_key: string, arg1_pool: DvtlGpuTimelinePool): void {
+  //Convert from parameters
+  let key = arg0_key
+  let pool = arg1_pool
+
+  //Function body
+  if (standby_gpu_pool_by_key.has(key))
+    standby_gpu_pool_by_key.delete(key)
+  for (; standby_gpu_pool_by_key.size >= 4;) {
+    let oldest = standby_gpu_pool_by_key.keys().next().value
+    if (oldest !== undefined)
+      standby_gpu_pool_by_key.delete(oldest)
+    else
+      break
+  }
+  standby_gpu_pool_by_key.set(key, pool)
+}
+
+/**
+ * Looks up a cached standby `DvtlGpuTimelinePool` for a `(dataset, zoom_tag)` key.
+ *
+ * @param {string} arg0_key
+ *
+ * @returns {DvtlGpuTimelinePool | null}
+ */
+export function getStandbyGpuTimelinePool (arg0_key: string): DvtlGpuTimelinePool | null {
+  //Convert from parameters
+  let key = arg0_key
+
+  //Return statement
+  return standby_gpu_pool_by_key.get(key) || null
+}
+
+/**
+ * Clears all standby GPU timeline pool references (called on hot-reload / cache clear).
+ *
+ * @returns {void}
+ */
+export function clearStandbyGpuTimelinePools (): void {
+  //Function body
+  standby_gpu_pool_by_key.clear()
+}
+
+/**
+ * Resolves cached immutable binary PathLayer `data` object for a GPU-resident deduplicated timeline pool.
+ *
+ * @param {DvtlGpuTimelinePool} arg0_pool
+ * @param {boolean} arg1_equal_earth
+ *
+ * @returns {any}
+ */
+export function getGpuPoolStrokeData (arg0_pool: DvtlGpuTimelinePool, arg1_equal_earth: boolean): any {
+  //Convert from parameters
+  let is_equal_earth = arg1_equal_earth
+  let pool = arg0_pool
+
+  //Declare local instance variables
+  let key = is_equal_earth ? 'ee' : 'll'
+  let map = cached_gpu_pool_stroke_map.get(pool)
+
+  //Function body
+  if (!map) {
+    map = new Map()
+    cached_gpu_pool_stroke_map.set(pool, map)
+  }
+  let hit = map.get(key)
+  if (hit)
+    return hit
+
+  let pos: Float32Array
+  if (is_equal_earth) {
+    if (!pool.equal_earth_stroke_positions) {
+      let src = pool.stroke_positions
+      let out = new Float32Array(src.length)
+      for (let i = 0; i < src.length; i += 2) {
+        let pr = projectEqualEarth(src[i], src[i + 1])
+        out[i] = pr[0]
+        out[i + 1] = pr[1]
+      }
+      pool.equal_earth_stroke_positions = out
+    }
+    pos = pool.equal_earth_stroke_positions
+  } else {
+    pos = pool.stroke_positions
+  }
+
+  let built = {
+    attributes: {
+      getPath: { size: 2, value: pos },
+      timelineFrameMask: { size: 4, value: pool.stroke_frame_masks },
+    },
+    length: pool.stroke_ring_count,
+    startIndices: pool.stroke_start_indices,
+  }
+  map.set(key, built)
+
+  //Return statement
+  return built
+}
+
+/**
+ * Resolves cached immutable SafeSolidPolygonLayer `data` object for a GPU-resident deduplicated timeline pool.
+ *
+ * @param {DvtlGpuTimelinePool} arg0_pool
+ * @param {boolean} arg1_equal_earth
+ *
+ * @returns {any}
+ */
+export function getGpuPoolFillData (arg0_pool: DvtlGpuTimelinePool, arg1_equal_earth: boolean): any {
+  //Convert from parameters
+  let is_equal_earth = arg1_equal_earth
+  let pool = arg0_pool
+
+  //Declare local instance variables
+  let key = is_equal_earth ? 'ee' : 'll'
+  let map = cached_gpu_pool_fill_map.get(pool)
+
+  //Function body
+  if (!map) {
+    map = new Map()
+    cached_gpu_pool_fill_map.set(pool, map)
+  }
+  let hit = map.get(key)
+  if (hit)
+    return hit
+
+  let pos: Float32Array
+  if (is_equal_earth) {
+    if (!pool.equal_earth_fill_positions) {
+      let src = pool.fill_positions
+      let out = new Float32Array(src.length)
+      for (let i = 0; i < src.length; i += 2) {
+        let pr = projectEqualEarth(src[i], src[i + 1])
+        out[i] = pr[0]
+        out[i + 1] = pr[1]
+      }
+      pool.equal_earth_fill_positions = out
+    }
+    pos = pool.equal_earth_fill_positions
+  } else {
+    pos = pool.fill_positions
+  }
+
+  let built = {
+    attributes: {
+      fillColors: { normalized: true, size: 4, value: pool.fill_rgba_u8 },
+      getPolygon: { size: 2, value: pos },
+      indices: { size: 1, value: pool.fill_tri_indices },
+      timelineFrameMask: { size: 4, value: pool.fill_frame_masks },
+    },
+    length: pool.fill_poly_count,
+    startIndices: pool.fill_poly_vert_starts,
+  }
+  map.set(key, built)
+
+  //Return statement
+  return built
+}
+
+export interface GpuPoolStrokeLayerOptions {
+  base_rgba: [number, number, number, number]
+  coord_sys: any
+  dash: [number, number] | null
+  frame_idx: number
+  id: string
+  is_equal_earth: boolean
+  line_alpha: number
+  pool: DvtlGpuTimelinePool
+  projection: ProjectionType
+  stroke_color: string
+  visible: boolean
+  width: number
+}
+
+/**
+ * Creates a GPU-resident deduplicated timeline stroke `PathLayer` backed by `TimelineBitmaskCullExtension`.
+ *
+ * @param {GpuPoolStrokeLayerOptions} arg0_opts
+ *
+ * @returns {any}
+ */
+export function createGpuPoolStrokeLayer (arg0_opts: GpuPoolStrokeLayerOptions): any {
+  //Convert from parameters
+  let o = arg0_opts
+
+  //Declare local instance variables
+  let has_dash = Boolean(o.dash && o.dash.length >= 2)
+  let pool_exts = o.projection === 'Globe'
+    ? (has_dash ? EXT_GLOBE_DASH_TIMELINE : EXT_GLOBE_TIMELINE)
+    : (has_dash ? EXT_DASH_TIMELINE : EXT_TIMELINE)
+  let pool_stroke_data = getGpuPoolStrokeData(o.pool, o.is_equal_earth)
+  let use_round_joins = o.width > 2.0
+
+  //Function body
+  let props: any = {
+    _pathType: 'open',
+    autoHighlight: false,
+    capRounded: use_round_joins,
+    coordinateSystem: o.coord_sys,
+    data: pool_stroke_data,
+    extensions: pool_exts,
+    getColor: [o.base_rgba[0], o.base_rgba[1], o.base_rgba[2], o.line_alpha],
+    getWidth: o.width,
+    id: `${o.id}-tl`,
+    jointRounded: use_round_joins,
+    parameters: { depthTest: false },
+    pickable: false,
+    timelineFrameIndex: o.frame_idx,
+    updateTriggers: {
+      getColor: [o.stroke_color, o.line_alpha],
+      getWidth: [o.width],
+    },
+    visible: o.visible,
+    widthMinPixels: Math.min(0.75, o.width),
+    widthUnits: 'pixels',
+  }
+  if (has_dash) {
+    props.dashJustified = true
+    props.dashUnits = 'pixels'
+    props.getDashArray = o.dash
+  }
+
+  //Return statement
+  return new PathLayer(props)
+}
+
+export interface GpuPoolFillLayerOptions {
+  coord_sys: any
+  fill_opacity: number
+  frame_idx: number
+  id: string
+  is_equal_earth: boolean
+  pool: DvtlGpuTimelinePool
+  projection: ProjectionType
+  visible: boolean
+}
+
+/**
+ * Creates a GPU-resident deduplicated timeline fill `SafeSolidPolygonLayer` backed by `TimelineBitmaskCullExtension`.
+ *
+ * @param {GpuPoolFillLayerOptions} arg0_opts
+ *
+ * @returns {any}
+ */
+export function createGpuPoolFillLayer (arg0_opts: GpuPoolFillLayerOptions): any {
+  //Convert from parameters
+  let o = arg0_opts
+
+  //Declare local instance variables
+  let pool_fill_data = getGpuPoolFillData(o.pool, o.is_equal_earth)
+
+  //Return statement
+  return new SafeSolidPolygonLayer({
+    _normalize: false,
+    autoHighlight: false,
+    coordinateSystem: o.coord_sys,
+    data: pool_fill_data,
+    extensions: o.projection === 'Globe' ? EXT_GLOBE_TIMELINE : EXT_TIMELINE,
+    filled: true,
+    id: `${o.id}-tl`,
+    opacity: o.fill_opacity,
+    parameters: { depthTest: false },
+    pickable: false,
+    positionFormat: 'XY',
+    timelineFrameIndex: o.frame_idx,
+    visible: o.visible,
+  } as any)
+}

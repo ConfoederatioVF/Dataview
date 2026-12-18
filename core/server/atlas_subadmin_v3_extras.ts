@@ -7,6 +7,7 @@ import { decodeDeltaInt16ToFloat32 } from '../framework/atlas/dvsb_format.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import type { HistoricalBorderFeature, HistoricalBorderKeyframe } from './atlas_naissance_loader.ts'
 import { getStateCapitalInfo, prewarmCityResolverAsync } from './atlas_city_resolver.ts'
+import { prewarmDefaultAtlasTimelinePackAsync } from './atlas_timeline_pack.ts'
 import {
   DVE1_HEADER_BYTES,
   DVE1_MAGIC,
@@ -359,6 +360,7 @@ export async function prewarmSubadminV3Async (): Promise<void> {
         `[SubadminStore] Prewarmed meta + LOD0 in ${(performance.now() - t0).toFixed(1)} ms: ${loaded_names.join(', ')}`
       )
     }
+    void prewarmDefaultAtlasTimelinePackAsync()
     void startHighLodBackgroundPrewarm(target_levels)
   })()
 

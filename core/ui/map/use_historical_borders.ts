@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { useState, useEffect, useLayoutEffect, useMemo, useRef, useCallback } from 'react'
 import type { HistoricalBorderFeature, HistoricalBordersResponse } from '@server/AtlasBordersService'
 import { parseDvsbWirePacket, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { onBordersUpdate } from '@framework/config/config_hot_reload'
@@ -16,12 +16,22 @@ import {
   type HistoricalBordersCollection,
   isBinaryBorderDataset,
   isSubadminBorderDataset,
+  parseStrokeHexRgba,
   resolveCanonicalSubadminQueryZoom,
   resolveSubadminZoomTag,
   setClientBordersCacheEntry,
   type SubadminLoadedState,
+  wrapBinarySliceAsBordersCollection,
 } from './historical_borders_cache.ts'
-import { fetchAndDecodeBordersInWorker, scheduleSubadminRefreshPoll } from './use_atlas_borders_worker.ts'
+import {
+  clearStandbyGpuTimelinePools,
+  setStandbyGpuTimelinePool,
+} from './historical_borders_gpu_pool.ts'
+import {
+  fetchAndDecodeBordersInWorker,
+  fetchAndDecodeTimelineInWorker,
+  scheduleSubadminRefreshPoll,
+} from './use_atlas_borders_worker.ts'
 
 export {
   clearClientBordersCache,
@@ -68,6 +78,7 @@ export let fetchHistoricalBordersAsync = async function (
   arg4_signal?: AbortSignal,
   arg5_subadmin_opts?: {
     bbox?: [number, number, number, number]
+    isPlaying?: boolean
     minZoomAdm0?: number
     minZoomAdm1?: number
     minZoomAdm2?: number
@@ -148,30 +159,8 @@ export let fetchHistoricalBordersAsync = async function (
     }
     let promise = (async (): Promise<HistoricalBordersCollection> => {
       try {
-        let toCollectionFromBinary = (arg0_slice: SubadminBinarySlice): HistoricalBordersCollection => {
-          let formatted_date = UfDate.formatDate({ day: arg0_slice.day, month: arg0_slice.month, year: arg0_slice.year })
-          let coll = {
-            binary: arg0_slice,
-            count: arg0_slice.feature_count,
-            date: formatted_date,
-            features: [] as HistoricalBorderFeature[],
-            source: 'naissance' as const,
-            tag: cache_key,
-            type: 'FeatureCollection' as const,
-            year: arg0_slice.year,
-          }
-          return {
-            binary: arg0_slice,
-            collection: coll,
-            count: arg0_slice.feature_count,
-            date: formatted_date,
-            domain: arg0_slice.domain,
-            features: [],
-            source: 'naissance',
-            timestamp: arg0_slice.timestamp,
-            year: arg0_slice.year,
-          }
-        }
+        let toCollectionFromBinary = (arg0_slice: SubadminBinarySlice): HistoricalBordersCollection =>
+          wrapBinarySliceAsBordersCollection(arg0_slice, cache_key)
         let toCollectionFromJson = (arg0_raw: HistoricalBordersResponse): HistoricalBordersCollection => {
           let coll = {
             count: arg0_raw.count,
@@ -192,19 +181,14 @@ export let fetchHistoricalBordersAsync = async function (
         let data: HistoricalBordersCollection | null = null
         let manifest_sig = ''
         if (is_bin) {
-          let hex = (sub_opts.strokeColor || '#d4af37').replace('#', '')
-          if (hex.length === 3)
-            hex = hex.split('').map((arg0_c) => arg0_c + arg0_c).join('')
-          let hex_num = parseInt(hex, 16)
-          let stroke_rgba: [number, number, number, number] = Number.isNaN(hex_num)
-            ? [212, 175, 55, 255]
-            : [(hex_num >> 16) & 255, (hex_num >> 8) & 255, hex_num & 255, 255]
+          let stroke_rgba = parseStrokeHexRgba(sub_opts.strokeColor)
 
           try {
             let worker_res = await fetchAndDecodeBordersInWorker({
               deduplicateStrokes: is_sub,
               projection: sub_opts.projection || 'Mercator',
               signal: controller.signal,
+              skipSpatialIndex: Boolean(sub_opts.isPlaying),
               strokeColorRgba: stroke_rgba,
               url,
             })
@@ -335,6 +319,7 @@ export let useHistoricalBorders = function (
     bbox?: [number, number, number, number]
     isMobile?: boolean
     isPlaying?: boolean
+    playbackSpeed?: number
     projection?: ProjectionType
     snapToKeyframes?: boolean
     strokeColor?: string
@@ -370,6 +355,10 @@ export let useHistoricalBorders = function (
   let is_loading: boolean
   let is_mobile = Boolean(options.isMobile)
   let is_playing = Boolean(options.isPlaying)
+  let playback_speed = options.playbackSpeed ?? 1
+  let active_timeline_window_ref = useRef<{ dataset: string; end: number; key: string; start: number; zoom_tag: string } | null>(null)
+  let timeline_in_flight_ref = useRef<Set<string>>(new Set())
+  let timeline_ctrl_ref = useRef<AbortController | null>(null)
   let latest_target_ref = useRef<{
     bbox?: [number, number, number, number]
     cache_key: string
@@ -441,14 +430,15 @@ export let useHistoricalBorders = function (
   let quant_zoom = is_binary_ds ? resolveCanonicalSubadminQueryZoom(dataset, raw_zoom, min_z0, min_z1, min_z2, min_z3) : undefined
   let overscan_bbox = is_binary_ds ? computeOverscanBBox(options.bbox, dataset, raw_zoom) : undefined
 
+  let is_annual_playback = Boolean(is_playing && playback_speed > 0.1)
   let date_fields = useMemo(() => {
     let d_obj = UfDate.fromFractionalYear(timeline_year)
     let e_year = d_obj.year
-    let e_month = is_subadmin ? d_obj.month : ((e_year < 1886) ? 1 : d_obj.month)
-    let e_day = is_subadmin ? d_obj.day : ((e_year < 1886) ? 1 : d_obj.day)
+    let e_month = is_annual_playback ? 1 : (is_subadmin ? d_obj.month : ((e_year < 1886) ? 1 : d_obj.month))
+    let e_day = is_annual_playback ? 1 : (is_subadmin ? d_obj.day : ((e_year < 1886) ? 1 : d_obj.day))
     let t_ts = UfDate.getTimestamp({ day: e_day, hour: 0, minute: 0, month: e_month, year: e_year })
     return { e_day, e_month, e_year, t_ts }
-  }, [is_subadmin, timeline_year])
+  }, [is_annual_playback, is_subadmin, timeline_year])
   effective_year = date_fields.e_year
   effective_month = date_fields.e_month
   effective_day = date_fields.e_day
@@ -529,14 +519,32 @@ export let useHistoricalBorders = function (
             zoom_tag: target.zoom_tag,
           }
         }
-        set_borders_data(coll)
-        set_domain(cached_hit.domain)
-        set_source(cached_hit.source)
-        set_is_loading(false)
-        set_error(null)
+        //During playback, resolved_borders_data already returned the cached slice synchronously during render; skip redundant setState churn
+        if (!target.is_playing || !cached_hit.binary) {
+          set_borders_data(coll)
+          set_domain(cached_hit.domain)
+          set_source(cached_hit.source)
+          set_is_loading(false)
+          set_error(null)
+        }
         return
       }
       deleteClientBordersCacheEntry(resolved_key)
+    }
+
+    //1b. If a deduplicated DVTL1 timeline pack fetch is actively streaming this playback year, wait for its batch instead of firing duplicate per-year fetches
+    let active_tl = active_timeline_window_ref.current
+    if (
+      is_bin &&
+      has_loaded_ref.current &&
+      target.is_playing &&
+      active_tl &&
+      active_tl.dataset === target.dataset &&
+      active_tl.zoom_tag === target.zoom_tag &&
+      target.year >= active_tl.start &&
+      target.year <= active_tl.end
+    ) {
+      return
     }
 
     //2. Deduplicate or cancel in-flight fetch safely via monotonic epoch
@@ -575,6 +583,7 @@ export let useHistoricalBorders = function (
       controller.signal,
       {
         bbox: current_target.bbox,
+        isPlaying: current_target.is_playing,
         minZoomAdm0: current_target.minZoomAdm0,
         minZoomAdm1: current_target.minZoomAdm1,
         minZoomAdm2: current_target.minZoomAdm2,
@@ -765,6 +774,134 @@ export let useHistoricalBorders = function (
     }
   }, [cache_key, dataset, is_active, effective_year, effective_month, effective_day, is_mobile, is_playing, viewport_bbox_key, pump_queue])
 
+  //Proactively stream deduplicated DVTL1 timeline windows (1 HTTP request for up to 80 years)
+  let overscan_bbox_key = overscan_bbox ? overscan_bbox.join(',') : ''
+  let request_timeline_window = useCallback((arg0_start: number, arg1_end: number) => {
+    let s_y = Math.max(-3500, Math.min(2026, arg0_start))
+    let e_y = Math.max(s_y, Math.min(2026, arg1_end))
+    let check_mid = Math.min(e_y, s_y + Math.min(6, Math.floor((e_y - s_y)/2)))
+    let k_start = `${dataset}:${s_y}-1-1:${zoom_tag}:${overscan_bbox_key}`
+    let k_mid = `${dataset}:${check_mid}-1-1:${zoom_tag}:${overscan_bbox_key}`
+    let k_end = `${dataset}:${e_y}-1-1:${zoom_tag}:${overscan_bbox_key}`
+    if (client_borders_cache.has(k_start) && client_borders_cache.has(k_mid) && client_borders_cache.has(k_end))
+      return
+
+    let tl_key = `${dataset}:${s_y}-${e_y}:${zoom_tag}:${overscan_bbox_key}:${options.projection || 'Mercator'}`
+    if (timeline_in_flight_ref.current.has(tl_key))
+      return
+    timeline_in_flight_ref.current.add(tl_key)
+
+    let url = `/api/atlas/borders_timeline.bin?dataset=${dataset}&startYear=${s_y}&endYear=${e_y}&step=1`
+    if (quant_zoom !== undefined)
+      url += `&zoom=${quant_zoom}`
+    if (overscan_bbox)
+      url += `&bbox=${overscan_bbox_key}`
+    if (is_subadmin) {
+      if (min_z0 !== undefined) url += `&min_zoom_adm0=${min_z0}`
+      if (min_z1 !== undefined) url += `&min_zoom_adm1=${min_z1}`
+      if (min_z2 !== undefined) url += `&min_zoom_adm2=${min_z2}`
+      if (min_z3 !== undefined) url += `&min_zoom_adm3=${min_z3}`
+    }
+
+    let stroke_rgba = parseStrokeHexRgba(options.strokeColor)
+    let ctrl = new AbortController()
+    timeline_ctrl_ref.current = ctrl
+    let my_epoch = request_epoch_ref.current
+    let win_bbox: [number, number, number, number] = overscan_bbox ? [...overscan_bbox] as [number, number, number, number] : [-180, -90, 180, 90]
+    active_timeline_window_ref.current = { dataset, end: e_y, key: tl_key, start: s_y, zoom_tag }
+
+    void fetchAndDecodeTimelineInWorker({
+      onBatch: (arg0_slices) => {
+        if (request_epoch_ref.current !== my_epoch)
+          return
+        if (arg0_slices.length > 0 && arg0_slices[0].gpu_timeline_pool)
+          setStandbyGpuTimelinePool(`${dataset}:${zoom_tag}`, arg0_slices[0].gpu_timeline_pool)
+        let matched_target = false
+        let target_key_now = latest_target_ref.current.cache_key
+        for (let i = 0; i < arg0_slices.length; i++) {
+          let sl = arg0_slices[i]
+          let f_key = `${dataset}:${sl.year}-${sl.month}-${sl.day}:${zoom_tag}:${overscan_bbox_key}`
+          let entry = wrapBinarySliceAsBordersCollection(sl, f_key)
+          setClientBordersCacheEntry(f_key, entry, {
+            dataset,
+            loaded_bbox: win_bbox,
+            slice_key: f_key,
+            valid_from_ts: sl.valid_from_ts,
+            valid_until_ts: sl.valid_until_ts,
+            zoom_tag,
+          })
+          if (f_key === target_key_now)
+            matched_target = true
+        }
+        if (matched_target || rendered_key_ref.current !== latest_target_ref.current.cache_key) {
+          let cur_entry = client_borders_cache.get(latest_target_ref.current.cache_key)
+          if (cur_entry && (cur_entry as any).collection) {
+            rendered_key_ref.current = latest_target_ref.current.cache_key
+            set_borders_data((cur_entry as any).collection)
+          } else {
+            pump_queue()
+          }
+        }
+      },
+      projection: options.projection || 'Mercator',
+      signal: ctrl.signal,
+      strokeColorRgba: stroke_rgba,
+      url,
+    })
+      .catch(() => {})
+      .finally(() => {
+        timeline_in_flight_ref.current.delete(tl_key)
+        if (active_timeline_window_ref.current?.key === tl_key)
+          active_timeline_window_ref.current = null
+      })
+  }, [
+    dataset,
+    is_subadmin,
+    min_z0,
+    min_z1,
+    min_z2,
+    min_z3,
+    options.projection,
+    options.strokeColor,
+    overscan_bbox,
+    overscan_bbox_key,
+    pump_queue,
+    quant_zoom,
+    zoom_tag,
+  ])
+
+  useLayoutEffect(() => {
+    if (!is_active || !is_binary_ds || !is_annual_playback)
+      return
+
+    let win_len = is_mobile ? 16 : 80
+    let win_start = (!is_mobile && effective_year >= 1950 && effective_year <= 2026)
+      ? 1950
+      : effective_year
+    let win_end = (!is_mobile && effective_year >= 1950 && effective_year <= 2026)
+      ? 2026
+      : Math.min(2026, win_start + win_len - 1)
+    request_timeline_window(win_start, win_end)
+
+    if (win_end < 2026 && (win_end - effective_year) <= 12)
+      request_timeline_window(win_end + 1, Math.min(2026, win_end + win_len))
+  }, [effective_year, is_active, is_annual_playback, is_binary_ds, is_mobile, request_timeline_window])
+
+  //Idle background prewarm for desktop modern ADM0 timeline window (1950..2026) after initial paint settles
+  let has_borders_loaded = Boolean(borders_data)
+  useEffect(() => {
+    if (is_playing || is_mobile || !is_active || !is_binary_ds || is_subadmin || !has_borders_loaded)
+      return
+    if (effective_year < 1950 || effective_year > 2026)
+      return
+    let timer_id = setTimeout(() => {
+      request_timeline_window(1950, 2026)
+    }, 150)
+    return () => {
+      clearTimeout(timer_id)
+    }
+  }, [effective_year, has_borders_loaded, is_active, is_binary_ds, is_mobile, is_playing, is_subadmin, request_timeline_window])
+
   useEffect(() => {
     let unsubscribe = onBordersUpdate(() => {
       request_epoch_ref.current++
@@ -774,9 +911,18 @@ export let useHistoricalBorders = function (
         } catch {}
         active_controller_ref.current = null
       }
+      if (timeline_ctrl_ref.current) {
+        try {
+          timeline_ctrl_ref.current.abort()
+        } catch {}
+        timeline_ctrl_ref.current = null
+      }
+      active_timeline_window_ref.current = null
+      timeline_in_flight_ref.current.clear()
       active_fetch_ref.current = false
       in_flight_target_key_ref.current = ''
       clearClientBordersCache()
+      clearStandbyGpuTimelinePools()
       loaded_state_ref.current = null
       rendered_key_ref.current = ''
       has_loaded_ref.current = false
@@ -789,13 +935,33 @@ export let useHistoricalBorders = function (
     }
   }, [is_active, pump_queue])
 
+  //Zero-stall synchronous render-pass cache lookup so borders swap on the exact same React frame as Stadestér
+  let resolved_borders_data = borders_data
+  let resolved_domain = domain
+  let resolved_source = source
+  if (is_active && is_binary_ds && borders_data?.tag !== cache_key) {
+    let sync_hit = client_borders_cache.get(cache_key)
+    if (!sync_hit) {
+      let covering = findCoveringClientBordersEntry(dataset, zoom_tag, options.bbox, target_ts)
+      if (covering)
+        sync_hit = covering.coll
+    }
+    if (sync_hit && sync_hit.binary) {
+      resolved_borders_data = (sync_hit as any).collection || borders_data
+      if (sync_hit.domain)
+        resolved_domain = sync_hit.domain
+      if (sync_hit.source)
+        resolved_source = sync_hit.source
+    }
+  }
+
   //Return statement
   return useMemo(() => ({
-    bordersData: borders_data,
-    domain,
+    bordersData: resolved_borders_data,
+    domain: resolved_domain,
     error,
     isLoading: is_loading,
-    source,
+    source: resolved_source,
     year: timeline_year,
-  }), [borders_data, domain, error, is_loading, source, timeline_year])
+  }), [resolved_borders_data, resolved_domain, error, is_loading, resolved_source, timeline_year])
 }

@@ -178,6 +178,7 @@
     filepath: "${hollinger_landarea}/elevation_${year}.png",
     legend: {
       colourscheme: "brbg",
+      inverted: true,
       midpoint: 0,
     },
     midpoint: 0,

@@ -8,13 +8,28 @@ import {
   parseDvsbWirePacket,
   type SubadminBinarySlice,
 } from './dvsb_format.ts'
+import {
+  buildDvtlGpuTimelinePool,
+  buildDvtlSerializedFrame,
+  parseDvtlTimelinePacket,
+  type DvtlSerializedFrame,
+} from './dvsb_timeline_format.ts'
 
 export interface WorkerDecodeRequest {
   deduplicate_strokes: boolean
   projection: ProjectionType
   request_id: number
+  skip_spatial_index?: boolean
   stroke_color_rgba: [number, number, number, number]
   type: 'fetch_and_decode'
+  url: string
+}
+
+export interface WorkerTimelineDecodeRequest {
+  projection: ProjectionType
+  request_id: number
+  stroke_color_rgba: [number, number, number, number]
+  type: 'fetch_and_decode_timeline'
   url: string
 }
 
@@ -398,7 +413,51 @@ function transferDecodedSlice (
   )
 }
 
-self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerCancelRequest>) => {
+/**
+ * Collects all standalone Transferable `ArrayBuffer`s belonging to a batch of serialized `DVTL1` frames.
+ *
+ * @param {DvtlSerializedFrame[]} arg0_frames
+ *
+ * @returns {ArrayBuffer[]}
+ */
+function collectDvtlBatchTransferables (arg0_frames: DvtlSerializedFrame[]): ArrayBuffer[] {
+  let seen = new Set<ArrayBuffer>()
+  let add = (arg0_v: ArrayBufferView | null | undefined) => {
+    if (arg0_v && arg0_v.buffer && arg0_v.buffer.byteLength > 0)
+      seen.add(arg0_v.buffer as ArrayBuffer)
+  }
+  for (let i = 0; i < arg0_frames.length; i++) {
+    let f = arg0_frames[i]
+    add(f.positions)
+    add(f.poly_ring_starts)
+    add(f.ring_vert_starts)
+    add(f.feature_poly_starts)
+    add(f.poly_to_feature)
+    add(f.ring_to_feature)
+    add(f.bboxes)
+    add(f.feature_adm_levels)
+    add(f.state_ids)
+    add(f.start_years)
+    add(f.end_years)
+    add(f.feature_fill_rgba)
+    add(f.str_offsets)
+    add(f.str_bytes)
+    add(f.frame_meta_ids)
+    add(f.fill_positions)
+    add(f.fill_rgba_u8)
+    add(f.fill_poly_vert_starts)
+    add(f.fill_poly_to_feature)
+    add(f.tri_indices)
+    add(f.equal_earth_fill_positions)
+    for (let t = 0; t < f.equal_earth_tier_positions.length; t++)
+      add(f.equal_earth_tier_positions[t])
+    for (let t = 0; t < f.tier_counts.length; t++)
+      add(f.tier_counts[t].path_start_indices)
+  }
+  return Array.from(seen)
+}
+
+self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelineDecodeRequest | WorkerCancelRequest>) => {
   let msg = arg0_e.data
   if (!msg)
     return
@@ -415,6 +474,99 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerCancelR
   let req_id = msg.request_id
   let controller = new AbortController()
   in_flight_controllers.set(req_id, controller)
+
+  if (msg.type === 'fetch_and_decode_timeline') {
+    try {
+      let res = await fetch(msg.url, { signal: controller.signal })
+      if (!res.ok)
+        throw new Error(`HTTP error ${res.status}`)
+      let ab = await res.arrayBuffer()
+      if (controller.signal.aborted)
+        return
+
+      let tl = parseDvtlTimelinePacket(ab, msg.projection)
+      let gpu_timeline_pool = buildDvtlGpuTimelinePool(tl, msg.stroke_color_rgba)
+      let meta_bytes_copy = tl.meta_adm0_json_bytes.slice()
+      let meta_offs_copy = tl.meta_adm0_json_offsets.slice()
+      let meta_transfers: ArrayBuffer[] = [meta_bytes_copy.buffer, meta_offs_copy.buffer]
+      if (gpu_timeline_pool) {
+        meta_transfers.push(
+          gpu_timeline_pool.stroke_positions.buffer as ArrayBuffer,
+          gpu_timeline_pool.stroke_start_indices.buffer as ArrayBuffer,
+          gpu_timeline_pool.stroke_frame_masks.buffer as ArrayBuffer,
+          gpu_timeline_pool.fill_positions.buffer as ArrayBuffer,
+          gpu_timeline_pool.fill_rgba_u8.buffer as ArrayBuffer,
+          gpu_timeline_pool.fill_poly_vert_starts.buffer as ArrayBuffer,
+          gpu_timeline_pool.fill_tri_indices.buffer as ArrayBuffer,
+          gpu_timeline_pool.fill_frame_masks.buffer as ArrayBuffer
+        )
+        if (gpu_timeline_pool.equal_earth_stroke_positions)
+          meta_transfers.push(gpu_timeline_pool.equal_earth_stroke_positions.buffer as ArrayBuffer)
+        if (gpu_timeline_pool.equal_earth_fill_positions)
+          meta_transfers.push(gpu_timeline_pool.equal_earth_fill_positions.buffer as ArrayBuffer)
+      }
+      ;(self as any).postMessage(
+        {
+          gpu_timeline_pool,
+          meta_adm0_json_bytes: meta_bytes_copy,
+          meta_adm0_json_offsets: meta_offs_copy,
+          num_frames: tl.num_frames,
+          ok: true,
+          request_id: req_id,
+          type: 'timeline_meta',
+        },
+        meta_transfers
+      )
+
+      let has_gpu_pool = Boolean(gpu_timeline_pool)
+      let fi = 0
+      let batch_idx = 0
+      while (fi < tl.num_frames) {
+        if (controller.signal.aborted)
+          return
+        let batch_limit = (batch_idx === 0) ? 8 : 16
+        let batch_end = Math.min(tl.num_frames, fi + batch_limit)
+        let batch_frames: DvtlSerializedFrame[] = []
+        for (; fi < batch_end; fi++)
+          batch_frames.push(buildDvtlSerializedFrame(tl, fi, msg.stroke_color_rgba, has_gpu_pool))
+        let transfers = collectDvtlBatchTransferables(batch_frames)
+        ;(self as any).postMessage(
+          {
+            frames: batch_frames,
+            is_final: fi >= tl.num_frames,
+            ok: true,
+            request_id: req_id,
+            type: 'timeline_batch',
+          },
+          transfers
+        )
+        batch_idx++
+      }
+      if (tl.num_frames === 0) {
+        ;(self as any).postMessage({
+          frames: [],
+          is_final: true,
+          ok: true,
+          request_id: req_id,
+          type: 'timeline_batch',
+        })
+      }
+    } catch (arg0_err: any) {
+      if (arg0_err?.name === 'AbortError' || controller.signal.aborted) {
+        ;(self as any).postMessage({ aborted: true, ok: false, request_id: req_id, type: 'timeline_error' })
+        return
+      }
+      ;(self as any).postMessage({
+        error: arg0_err?.message || String(arg0_err),
+        ok: false,
+        request_id: req_id,
+        type: 'timeline_error',
+      })
+    } finally {
+      in_flight_controllers.delete(req_id)
+    }
+    return
+  }
 
   try {
     let res = await fetch(msg.url, { signal: controller.signal })
@@ -476,8 +628,9 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerCancelR
       }
     }
 
-    //Prebuild 5° spatial hash grid off-thread (compact Stadestér ADM0 features extract lazily on demand)
-    slice.spatial_index = buildBinarySliceSpatialIndex(slice)
+    //Prebuild 5° spatial hash grid off-thread unless playback skips it (built lazily on first hover/click)
+    if (!msg.skip_spatial_index)
+      slice.spatial_index = buildBinarySliceSpatialIndex(slice)
 
     if (controller.signal.aborted)
       return

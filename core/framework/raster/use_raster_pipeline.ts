@@ -180,8 +180,10 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
 
   //Fetch raster keyframes on year/layer/selector update
   useEffect(() => {
-    if (!active_layer)
+    if (!active_layer || String(active_layer.type || '').startsWith('vector.')) {
+      set_is_loading_raster(false)
       return
+    }
 
     let requested_layer_id = active_layer_id
     if (!requested_layer_id)

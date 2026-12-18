@@ -13,10 +13,13 @@ import { clearRsnaCache } from './RsnaService.ts'
 import { handleRasterBounding, handleRasterBreakdown, handleRasterFile } from './routes/raster_routes.ts'
 import { handleStadesterRoute } from './routes/stadester_routes.ts'
 import { isBinaryDatasetFresh } from './stadester_compiler.ts'
+import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
 import { StadesterService } from './stadester_service.ts'
+import { prewarmDefaultStadesterTimelinePackAsync } from './stadester_timeline_pack.ts'
 import { AtlasBordersService } from './AtlasBordersService.ts'
 import { registerSubadminRuntimeReloader, startSubadminRefreshMonitor } from './atlas_subadmin_refresh.ts'
 import { prewarmSubadminV3Async } from './atlas_subadmin_store.ts'
+import { prewarmDefaultAtlasTimelinePackAsync } from './atlas_timeline_pack.ts'
 
 let has_scheduled_stadester_prewarm = false
 let has_scheduled_subadmin_prewarm = false
@@ -170,7 +173,13 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
             AtlasBordersService.ensureStateNamesFastAsync(),
           ])
           AtlasBordersService.getStateById(1)
-          await AtlasBordersService.getBordersBinaryAsync(1950, { dataset: 'adm_unified_borders', zoom: 1.5 })
+          await Promise.all([
+            AtlasBordersService.getBordersBinaryAsync(1950, { dataset: 'adm_unified_borders', zoom: 1.5 }),
+            prewarmDefaultAtlasTimelinePackAsync(),
+            isBinaryDatasetFresh(getDefaultStadesterDatasetId())
+              ? prewarmDefaultStadesterTimelinePackAsync()
+              : Promise.resolve(),
+          ])
         } catch {}
       })()
     }, 100)

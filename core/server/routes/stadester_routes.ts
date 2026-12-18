@@ -14,6 +14,10 @@ import { AtlasBordersService, registerAtlasCacheClearer } from '../AtlasBordersS
 import { packBinaryCitiesResponse } from '../stadester_binary_queries.ts'
 import { getDefaultStadesterDatasetId } from '../stadester_config_loader.ts'
 import { StadesterService } from '../stadester_service.ts'
+import {
+  buildStadesterTimelinePackAsync,
+  clearStadesterTimelinePackCache,
+} from '../stadester_timeline_pack.ts'
 
 export interface StadesterRouteContext {
   pathname: string
@@ -116,6 +120,7 @@ export function clearCompressedCitiesCache (arg0_dataset_stem?: string): void {
   if (!dataset_stem) {
     http_response_cache.clear()
     http_response_cache_bytes = 0
+    clearStadesterTimelinePackCache()
     return
   }
 
@@ -387,6 +392,51 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
 
   //Function body
   req.socket?.setNoDelay?.(true)
+
+  //Route 11b: GET /api/stadester/timeline.bin (Deduplicated multi-year STADTL01 binary pack for zero-stutter timelapse)
+  if (pathname === '/stadester/timeline.bin' || pathname === '/api/stadester/timeline.bin') {
+    let dataset = (query.dataset as string) || getDefaultStadesterDatasetId()
+    let start_year = Math.max(-3500, Math.min(2026, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
+    let end_year = Math.max(-3500, Math.min(2026, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
+    let step = Math.max(1, Math.min(50, parseInt(String(query.step ?? '1'), 10) || 1))
+    let min_pop = Math.max(0.01, parseFloat(String(query.minPop ?? '0.01')) || 0.01)
+    let raw_max = query.maxCities !== undefined ? parseInt(String(query.maxCities), 10) : 4000
+    let max_cities = Number.isFinite(raw_max) ? Math.max(0, raw_max) : 4000
+    let include_aliases = query.includeAliases === '1' || query.includeAliases === 'true'
+    let encoding = selectTransportEncoding(req)
+    let cache_key = `tl:${dataset}:${start_year}:${end_year}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${encoding}:a${atlas_cache_gen}`
+    let cached = getHttpResponseCache(cache_key)
+    if (cached) {
+      sendBufferSync(res, cached, 'application/octet-stream', encoding, false)
+      return
+    }
+    void buildStadesterTimelinePackAsync({
+      dataset,
+      endYear: end_year,
+      includeAliases: include_aliases,
+      maxCities: max_cities,
+      minPop: min_pop,
+      startYear: start_year,
+      step,
+    }).then((arg0_buf) => {
+      if (!arg0_buf) {
+        if (!res.writableEnded && !res.destroyed) {
+          res.statusCode = 404
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: 'Binary Stadestér dataset store unavailable' }))
+        }
+        return
+      }
+      sendRawOrCompressed(res, cache_key, arg0_buf, 'application/octet-stream', encoding, true, false)
+    }).catch((arg0_err: any) => {
+      if (!res.writableEnded && !res.destroyed) {
+        res.statusCode = 500
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ error: arg0_err?.message || 'Error building Stadestér timeline pack' }))
+      }
+    })
+    return
+  }
 
   //Route 12: GET /api/stadester/lite
   if (pathname === '/stadester/lite' || pathname === '/api/stadester/lite') {

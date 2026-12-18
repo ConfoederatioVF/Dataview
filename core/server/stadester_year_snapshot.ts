@@ -1,3 +1,4 @@
+import os from 'os'
 import {
   FINE_GRID_CELLS,
   FINE_GRID_COLS,
@@ -31,7 +32,7 @@ export interface YearSpatialSnapshot {
   target_year: number
 }
 
-let MAX_CACHED_YEAR_SNAPSHOTS = 8
+let MAX_CACHED_YEAR_SNAPSHOTS = (os.totalmem() >= 16*1024*1024*1024) ? 80 : 16
 let PREWARM_CELLS_PER_TICK = 1200
 let PREWARM_IDLE_DELAY_MS = 20
 

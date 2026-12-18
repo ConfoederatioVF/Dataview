@@ -44,9 +44,11 @@ import type { MapViewerProps } from './map_viewer_types.ts'
 
 export type { MapViewerProps }
 
+let DECK_CONTAINER_STYLE: React.CSSProperties = { imageRendering: 'pixelated', touchAction: 'none' }
 let DECK_DESKTOP_EVENT_RECOGNIZER_OPTIONS = {
   click: { threshold: 8, time: 1500 },
 }
+let DECK_GL_STYLE: Partial<CSSStyleDeclaration> = { touchAction: 'none' }
 let DECK_TOUCH_EVENT_RECOGNIZER_OPTIONS = {
   click: { threshold: 14, time: 2500 },
 }
@@ -101,7 +103,7 @@ function normaliseViewportBBox (arg0_bounds: number[]): [number, number, number,
  *
  * @returns {React.ReactElement}
  */
-export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewerProps) {
+export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props: MapViewerProps) {
   //Convert from parameters
   let props = (arg0_props) ? arg0_props : ({} as MapViewerProps)
   let analytics_open = props.analyticsOpen
@@ -368,6 +370,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       bbox: viewport_bbox,
       isMobile: is_mobile,
       isPlaying: is_playing,
+      playbackSpeed: playback_speed,
       projection,
       snapToKeyframes: snap_to_keyframes,
       strokeColor: historical_borders_config?.strokeColor,
@@ -922,9 +925,16 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
   }
   let expected_stadester_date = resolveStadesterDateQuery(timeline_year || 1950, is_playing, playback_speed)
   let expected_stadester_max_cities = (stadester_config?.maxCities !== undefined) ? stadester_config.maxCities : 4000
+  let worker_rendered_target = Boolean(
+    worker_result.hasResult &&
+    !worker_result.isCalculating &&
+    worker_result.renderedYear === expected_stadester_date.year &&
+    (worker_result.renderedDateKey === null || worker_result.renderedDateKey === expected_stadester_date.dateKey) &&
+    (worker_result.renderedMaxCities === null || worker_result.renderedMaxCities === expected_stadester_max_cities)
+  )
   if (frame_sync_pending_ref) {
     frame_sync_pending_ref.current = Boolean(
-      stadester_config?.enabled && (
+      stadester_config?.enabled && !worker_rendered_target && (
         stadester_is_loading ||
         worker_result.isCalculating ||
         !worker_result.hasResult ||
@@ -1170,6 +1180,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     isDrawing: is_drawing,
     isEditingShape: is_editing_shape,
     isMobile: is_mobile,
+    isPlaying: is_playing,
     isolatedCategoryId: props.isolatedCategoryId,
     landGeoJson: land_geo_json,
     landSurfaceRenderMode: props.landSurfaceMode,
@@ -1226,14 +1237,50 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     }
   }
 
+  let handle_deck_interaction_state_change = useCallback((arg0_state: any) => {
+    let state = arg0_state
+    let is_active = Boolean(state.isDragging || state.isPanning || state.isRotating || state.isZooming)
+    is_interacting_ref.current = is_active
+    if (is_active) {
+      if (hover_raf_ref.current !== null) {
+        cancelAnimationFrame(hover_raf_ref.current)
+        hover_raf_ref.current = null
+      }
+    }
+  }, [hover_raf_ref, is_interacting_ref])
+
+  let handle_deck_after_render = useCallback(() => {
+    if (typeof window !== 'undefined') {
+      ;(window as any).__deckRendered = true
+      ;(window as any).__deckRenderedStadesterDateKey = stadester_render_meta_ref.current.dateKey
+      ;(window as any).__deckRenderedStadesterYear = stadester_render_meta_ref.current.year
+      ;(window as any).deck = deck_ref.current
+    }
+  }, [])
+
+  let handle_deck_get_cursor = useCallback(({ isHovering }: { isHovering: boolean }) => {
+    if (dragged_vertex_idx !== null)
+      return 'grabbing'
+    if (is_drawing) {
+      if (hovered_vertex_idx !== null && hovered_vertex_idx >= 0)
+        return 'grab'
+      return is_editing_shape ? 'default' : 'crosshair'
+    }
+    return isHovering ? 'crosshair' : 'grab'
+  }, [dragged_vertex_idx, hovered_vertex_idx, is_drawing, is_editing_shape])
+
+  let handle_prevent_context_menu = useCallback((arg0_e: React.MouseEvent) => {
+    arg0_e.preventDefault()
+  }, [])
+
   //Return statement
   return (
     <div
       ref={container_ref}
       id="dataview-map-container"
       className="relative w-full h-full overflow-hidden select-none bg-background font-sans"
-      style={{ imageRendering: 'pixelated', touchAction: 'none' }}
-      onContextMenu={(e) => e.preventDefault()}
+      style={DECK_CONTAINER_STYLE}
+      onContextMenu={handle_prevent_context_menu}
       onPointerDownCapture={handlePointerDownCapture}
       onPointerDown={on_pointer_down}
       onTouchStartCapture={handleTouchStartCapture}
@@ -1250,45 +1297,19 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       <DeckGL
         ref={deck_ref}
         id="deckgl-overlay"
-        style={{ touchAction: 'none' }}
+        style={DECK_GL_STYLE}
         views={views}
         viewState={effective_view_state}
         onViewStateChange={safe_handle_view_state_change}
-        onInteractionStateChange={(arg0_state: any) => {
-          let state = arg0_state
-          let is_active = Boolean(state.isDragging || state.isPanning || state.isRotating || state.isZooming)
-          is_interacting_ref.current = is_active
-          if (is_active) {
-            if (hover_raf_ref.current !== null) {
-              cancelAnimationFrame(hover_raf_ref.current)
-              hover_raf_ref.current = null
-            }
-          }
-        }}
+        onInteractionStateChange={handle_deck_interaction_state_change}
         controller={false}
         eventRecognizerOptions={event_recognizer_options}
         layers={layers}
         onClick={handle_click}
         onHover={handle_hover}
         pickingRadius={effective_pick_radius}
-        onAfterRender={() => {
-          if (typeof window !== 'undefined') {
-            ; (window as any).__deckRendered = true
-              ; (window as any).__deckRenderedStadesterDateKey = stadester_render_meta_ref.current.dateKey
-              ; (window as any).__deckRenderedStadesterYear = stadester_render_meta_ref.current.year
-              ; (window as any).deck = deck_ref.current
-          }
-        }}
-        getCursor={({ isHovering }) => {
-          if (dragged_vertex_idx !== null)
-            return 'grabbing'
-          if (is_drawing) {
-            if (hovered_vertex_idx !== null && hovered_vertex_idx >= 0)
-              return 'grab'
-            return is_editing_shape ? 'default' : 'crosshair'
-          }
-          return isHovering ? 'crosshair' : 'grab'
-        }}
+        onAfterRender={handle_deck_after_render}
+        getCursor={handle_deck_get_cursor}
       />
 
       {/* Unified Floating Tooltip Container (HUD Inspector & Stadestér City) */}
@@ -1584,6 +1605,6 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
       )}
     </div>
   )
-}
+})
 
 export default MapViewer

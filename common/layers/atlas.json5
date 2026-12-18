@@ -17,7 +17,7 @@
       stroke_colour: "#ffffff",
       stroke_width: 0.75,
       stroke_width_range: [0, 5.0],
-      fill_opacity: 0.25,
+      fill_opacity: 0.10,
       fill_opacity_range: [0.0, 1.0],
     },
     description: [
@@ -59,7 +59,7 @@
       stroke_colour: "#ffffff",
       stroke_width: 0.75,
       stroke_width_range: [0, 5.0],
-      fill_opacity: 0.25,
+      fill_opacity: 0.10,
       fill_opacity_range: [0.0, 1.0],
     },
     description: [
@@ -116,7 +116,7 @@
       stroke_colour: "#ffffff",
       stroke_width: 1.0,
       stroke_width_range: [0, 5.0],
-      fill_opacity: 0.15,
+      fill_opacity: 0.10,
       fill_opacity_range: [0.0, 1.0],
     },
     filepaths: [

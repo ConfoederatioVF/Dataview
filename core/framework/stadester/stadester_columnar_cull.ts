@@ -111,7 +111,6 @@ let cull_heap_cls = new Uint8Array(16384)
 let cull_heap_end = new Int32Array(16384)
 let cull_heap_pop = new Float32Array(16384)
 let cull_heap_pos = new Int32Array(16384)
-let cull_heap_sidx = new Int32Array(16384)
 let cull_out_buf = new Uint32Array(0)
 let cull_sel_gen = 1
 let cull_sel_stamp = new Uint32Array(0)
@@ -467,19 +466,16 @@ function ensureCullHeapCapacity (arg0_cap: number): void {
   let n_end = new Int32Array(next_sz)
   let n_pop = new Float32Array(next_sz)
   let n_pos = new Int32Array(next_sz)
-  let n_sidx = new Int32Array(next_sz)
   n_cap.set(cull_heap_cap)
   n_cls.set(cull_heap_cls)
   n_end.set(cull_heap_end)
   n_pop.set(cull_heap_pop)
   n_pos.set(cull_heap_pos)
-  n_sidx.set(cull_heap_sidx)
   cull_heap_cap = n_cap
   cull_heap_cls = n_cls
   cull_heap_end = n_end
   cull_heap_pop = n_pop
   cull_heap_pos = n_pos
-  cull_heap_sidx = n_sidx
 }
 
 
@@ -493,10 +489,9 @@ function siftDownCullHeap (
   arg1_heap_size: number,
   arg2_pos: number,
   arg3_end: number,
-  arg4_sidx: number,
-  arg5_cap: number,
-  arg6_pop: number,
-  arg7_cls: number
+  arg4_cap: number,
+  arg5_pop: number,
+  arg6_cls: number
 ): void {
   let cur = arg0_start
   let h_cap = cull_heap_cap
@@ -504,7 +499,6 @@ function siftDownCullHeap (
   let h_end = cull_heap_end
   let h_pop = cull_heap_pop
   let h_pos = cull_heap_pos
-  let h_sidx = cull_heap_sidx
   let heap_size = arg1_heap_size
 
   for (;;) {
@@ -520,11 +514,10 @@ function siftDownCullHeap (
         best = right
     }
     let bc = h_cap[best]
-    if (arg5_cap > bc || (arg5_cap === bc && arg6_pop >= h_pop[best]))
+    if (arg4_cap > bc || (arg4_cap === bc && arg5_pop >= h_pop[best]))
       break
     h_pos[cur] = h_pos[best]
     h_end[cur] = h_end[best]
-    h_sidx[cur] = h_sidx[best]
     h_cap[cur] = bc
     h_pop[cur] = h_pop[best]
     h_cls[cur] = h_cls[best]
@@ -532,10 +525,9 @@ function siftDownCullHeap (
   }
   h_pos[cur] = arg2_pos
   h_end[cur] = arg3_end
-  h_sidx[cur] = arg4_sidx
-  h_cap[cur] = arg5_cap
-  h_pop[cur] = arg6_pop
-  h_cls[cur] = arg7_cls
+  h_cap[cur] = arg4_cap
+  h_pop[cur] = arg5_pop
+  h_cls[cur] = arg6_cls
 }
 
 
@@ -805,6 +797,151 @@ export function selectColumnarScreenspaceIndices (
     let min_my = (min_cy*0.2) | 0
     let max_my = (max_cy*0.2) | 0
     let range_count = lon_r1_min <= lon_r1_max ? 2 : 1
+
+    //Fast macro-cell density pre-check for bounded max_cities > 0:
+    //jumps straight into L1 sequential scan without classifying hundreds of fine cells!
+    let seq_frac = (is_flat_merc || (is_cartesian && !is_equal_earth)) ? 0.055 : 0.11
+    let macro_cand_pts = 0
+    if (max_cities > 0 && preserve_capitals && grid.is_non_cap_desc) {
+      for (let my = min_my; my <= max_my; my++) {
+        for (let r = 0; r < range_count; r++) {
+          let min_mx = ((r === 0 ? lon_r0_min : lon_r1_min)*0.2) | 0
+          let max_mx = ((r === 0 ? lon_r0_max : lon_r1_max)*0.2) | 0
+          for (let mx = min_mx; mx <= max_mx; mx++) {
+            let mid = my*CULL_MACRO_COLS + mx
+            let mc = macro_counts[mid]
+            if (mc === 0)
+              continue
+            if (m_xyz) {
+              let mo = mid*3
+              if ((m_xyz[mo]*cam_nx + m_xyz[mo + 1]*cam_ny + m_xyz[mo + 2]*cam_nz - horizon_dot) < -0.17)
+                continue
+            }
+            macro_cand_pts += mc
+          }
+        }
+      }
+    }
+
+    let max_total = max_cities > 0 ? (max_cities + max_bleed) : n
+    let seq_out_idxs: Uint32Array | null = null
+    let seq_out_len = 0
+    let seq_bleed_count = 0
+    let seq_cap_run_end = 0
+    let seq_scan_i = -1
+    let did_seq_scan = false
+
+    if (max_cities > 0 && preserve_capitals && grid.is_non_cap_desc && macro_cand_pts > max_cities && macro_cand_pts >= n*seq_frac) {
+      did_seq_scan = true
+      seq_out_idxs = new Uint32Array(Math.min(n, max_total))
+      let caps = grid.cap_indices
+      for (let i = 0; i < caps.length && on_screen_count < max_cities; i++) {
+        let ci = caps[i]
+        let cls = classifyPointInCull(st, ci, coords[ci*2], coords[ci*2 + 1])
+        if (cls === 2) {
+          seq_out_idxs[seq_out_len++] = ci
+          on_screen_count++
+        } else if (cls === 1 && seq_bleed_count < max_bleed) {
+          seq_out_idxs[seq_out_len++] = ci
+          seq_bleed_count++
+        }
+      }
+      seq_cap_run_end = seq_out_len
+
+      let scan_limit = Math.min(n, max_cities*11)
+      if (on_screen_count < max_cities) {
+        if (is_flat_merc) {
+          for (let i = 0; i < scan_limit; i++) {
+            seq_scan_i = i
+            if (is_cap[i] === 1)
+              continue
+            let clat = coords[i*2]
+            if (!(clat >= bs && clat <= bn))
+              continue
+            let clon = coords[i*2 + 1]
+            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+              continue
+            if (!(pops[i] >= 0.01))
+              continue
+            if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee))) {
+              seq_out_idxs[seq_out_len++] = i
+              on_screen_count++
+              if (on_screen_count >= max_cities)
+                break
+            } else if (seq_bleed_count < max_bleed) {
+              seq_out_idxs[seq_out_len++] = i
+              seq_bleed_count++
+            }
+          }
+        } else if (is_cartesian && !is_equal_earth) {
+          for (let i = 0; i < scan_limit; i++) {
+            seq_scan_i = i
+            if (is_cap[i] === 1)
+              continue
+            let clat = coords[i*2]
+            if (!(clat >= bs && clat <= bn))
+              continue
+            let clon = coords[i*2 + 1]
+            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+              continue
+            if (!(pops[i] >= 0.01))
+              continue
+            let sx = half_w + (clon - target_x)*scale
+            let sy = half_h - (clat - target_y)*scale
+            if (sx < -bleed_px_x || sx > window_w + bleed_px_x || sy < -bleed_px_y || sy > window_h + bleed_px_y)
+              continue
+            if (sx >= 0 && sx <= window_w && sy >= 0 && sy <= window_h) {
+              seq_out_idxs[seq_out_len++] = i
+              on_screen_count++
+              if (on_screen_count >= max_cities)
+                break
+            } else if (seq_bleed_count < max_bleed) {
+              seq_out_idxs[seq_out_len++] = i
+              seq_bleed_count++
+            }
+          }
+        } else {
+          let do_bbox_pre = !(is_globe && skip_globe_bbox_precheck)
+          for (let i = 0; i < scan_limit; i++) {
+            seq_scan_i = i
+            if (is_cap[i] === 1)
+              continue
+            let clat = coords[i*2]
+            let clon = coords[i*2 + 1]
+            if (do_bbox_pre) {
+              if (!(clat >= bs && clat <= bn))
+                continue
+              if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
+                continue
+            } else if (!(clat === clat && clon === clon)) {
+              continue
+            }
+            if (!(pops[i] >= 0.01))
+              continue
+            let cls = classifyPointInCull(st, i, clat, clon)
+            if (cls === 2) {
+              seq_out_idxs[seq_out_len++] = i
+              on_screen_count++
+              if (on_screen_count >= max_cities)
+                break
+            } else if (cls === 1 && seq_bleed_count < max_bleed) {
+              seq_out_idxs[seq_out_len++] = i
+              seq_bleed_count++
+            }
+          }
+        }
+      }
+
+      if (on_screen_count >= max_cities || seq_scan_i >= n - 1) {
+        return {
+          cap_run_end: seq_cap_run_end,
+          is_two_desc_runs: true,
+          on_screen_count,
+          selected_idxs: seq_out_idxs.subarray(0, seq_out_len),
+        }
+      }
+    }
+
     let cell_count = 0
     let interior_pts = 0
     let total_cand_pts = 0
@@ -856,7 +993,7 @@ export function selectColumnarScreenspaceIndices (
     }
 
     //Unbounded (maxCities <= 0) OR trivially below both budgets: direct zero-heap bulk copy!
-    let fits_all_without_cap = Boolean(max_cities <= 0 || (total_cand_pts <= max_cities && (total_cand_pts - interior_pts) <= max_bleed))
+    let fits_all_without_cap = Boolean(max_cities <= 0 || (!did_seq_scan && total_cand_pts <= max_cities && (total_cand_pts - interior_pts) <= max_bleed))
     if (fits_all_without_cap) {
       if (cull_out_buf.length < n)
         cull_out_buf = new Uint32Array(Math.max(n, cull_out_buf.length*2))
@@ -908,13 +1045,11 @@ export function selectColumnarScreenspaceIndices (
       }
     }
 
-    //Bounded max_cities > 0: collect exact top `max_cities` on-screen cities plus all bleed-ring cities
-    //at or above the exact on-screen population cutoff (stopping immediately once on_screen_count === max_cities).
-    let max_total = max_cities + max_bleed
-    let out_idxs = new Uint32Array(Math.min(n, max_total))
-    let out_len = 0
-    let bleed_count = 0
-    let cap_run_end = 0
+    //Bounded max_cities > 0: finish via root-batched k-way fine-cell max-heap!
+    let out_idxs = seq_out_idxs ?? new Uint32Array(Math.min(n, max_total))
+    let out_len = seq_out_len
+    let bleed_count = seq_bleed_count
+    let cap_run_end = seq_cap_run_end
     let heap_size = 0
     ensureCullHeapCapacity(Math.max(4096, cell_count*2 + 16))
     let h_cap = cull_heap_cap
@@ -922,136 +1057,18 @@ export function selectColumnarScreenspaceIndices (
     let h_end = cull_heap_end
     let h_pop = cull_heap_pop
     let h_pos = cull_heap_pos
-    let h_sidx = cull_heap_sidx
 
-    let seq_frac = (is_flat_merc || (is_cartesian && !is_equal_earth)) ? 0.08 : 0.14
-    let use_seq_scan = Boolean(
-      preserve_capitals &&
-      grid.is_non_cap_desc &&
-      total_cand_pts > max_cities &&
-      total_cand_pts >= n*seq_frac
-    )
-
-    if (use_seq_scan) {
-      let caps = grid.cap_indices
-      for (let i = 0; i < caps.length && on_screen_count < max_cities; i++) {
-        let ci = caps[i]
-        let cls = classifyPointInCull(st, ci, coords[ci*2], coords[ci*2 + 1])
-        if (cls === 2) {
-          out_idxs[out_len++] = ci
-          on_screen_count++
-        } else if (cls === 1 && bleed_count < max_bleed) {
-          out_idxs[out_len++] = ci
-          bleed_count++
-        }
-      }
-      cap_run_end = out_len
-
-      let scan_limit = Math.min(n, max_cities*10)
-      let scan_i = -1
-      if (on_screen_count < max_cities) {
-        if (is_flat_merc) {
-          for (let i = 0; i < scan_limit; i++) {
-            scan_i = i
-            if (is_cap[i] === 1)
-              continue
-            let clat = coords[i*2]
-            if (!(clat >= bs && clat <= bn))
-              continue
-            let clon = coords[i*2 + 1]
-            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
-              continue
-            if (!(pops[i] >= 0.01))
-              continue
-            if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee))) {
-              out_idxs[out_len++] = i
-              on_screen_count++
-              if (on_screen_count >= max_cities)
-                break
-            } else if (bleed_count < max_bleed) {
-              out_idxs[out_len++] = i
-              bleed_count++
-            }
-          }
-        } else if (is_cartesian && !is_equal_earth) {
-          for (let i = 0; i < scan_limit; i++) {
-            scan_i = i
-            if (is_cap[i] === 1)
-              continue
-            let clat = coords[i*2]
-            if (!(clat >= bs && clat <= bn))
-              continue
-            let clon = coords[i*2 + 1]
-            if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
-              continue
-            if (!(pops[i] >= 0.01))
-              continue
-            let sx = half_w + (clon - target_x)*scale
-            let sy = half_h - (clat - target_y)*scale
-            if (sx < -bleed_px_x || sx > window_w + bleed_px_x || sy < -bleed_px_y || sy > window_h + bleed_px_y)
-              continue
-            if (sx >= 0 && sx <= window_w && sy >= 0 && sy <= window_h) {
-              out_idxs[out_len++] = i
-              on_screen_count++
-              if (on_screen_count >= max_cities)
-                break
-            } else if (bleed_count < max_bleed) {
-              out_idxs[out_len++] = i
-              bleed_count++
-            }
-          }
-        } else {
-          let do_bbox_pre = !(is_globe && skip_globe_bbox_precheck)
-          for (let i = 0; i < scan_limit; i++) {
-            scan_i = i
-            if (is_cap[i] === 1)
-              continue
-            let clat = coords[i*2]
-            let clon = coords[i*2 + 1]
-            if (do_bbox_pre) {
-              if (!(clat >= bs && clat <= bn))
-                continue
-              if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
-                continue
-            } else if (!(clat === clat && clon === clon)) {
-              continue
-            }
-            if (!(pops[i] >= 0.01))
-              continue
-            let cls = classifyPointInCull(st, i, clat, clon)
-            if (cls === 2) {
-              out_idxs[out_len++] = i
-              on_screen_count++
-              if (on_screen_count >= max_cities)
-                break
-            } else if (cls === 1 && bleed_count < max_bleed) {
-              out_idxs[out_len++] = i
-              bleed_count++
-            }
-          }
-        }
-      }
-
-      if (on_screen_count >= max_cities || scan_i >= n - 1) {
-        return {
-          cap_run_end,
-          is_two_desc_runs: true,
-          on_screen_count,
-          selected_idxs: out_idxs.subarray(0, out_len),
-        }
-      }
-
+    if (did_seq_scan) {
       for (let c = 0; c < cell_count; c++) {
         let fid = cull_cell_fid[c]
         let fo = fine_offs[fid]
         let fe = fo + fine_lens[fid]
-        let pos = advanceNonCapCellPos(gi, is_cap, fo, fe, scan_i)
+        let pos = advanceNonCapCellPos(gi, is_cap, fo, fe, seq_scan_i)
         if (pos >= fe)
           continue
         let s0 = gi[pos]
         h_pos[heap_size] = pos
         h_end[heap_size] = fe
-        h_sidx[heap_size] = s0
         h_cap[heap_size] = 0
         h_pop[heap_size] = pops[s0]
         h_cls[heap_size] = cull_cell_cls[c]
@@ -1071,7 +1088,6 @@ export function selectColumnarScreenspaceIndices (
             let s0 = gi[fo]
             h_pos[heap_size] = fo
             h_end[heap_size] = split
-            h_sidx[heap_size] = s0
             h_cap[heap_size] = 0
             h_pop[heap_size] = pops[s0]
             h_cls[heap_size] = cell_cls
@@ -1081,7 +1097,6 @@ export function selectColumnarScreenspaceIndices (
             let s1 = gi[split]
             h_pos[heap_size] = split
             h_end[heap_size] = fe
-            h_sidx[heap_size] = s1
             h_cap[heap_size] = 0
             h_pop[heap_size] = pops[s1]
             h_cls[heap_size] = cell_cls
@@ -1091,7 +1106,6 @@ export function selectColumnarScreenspaceIndices (
           let s0 = gi[fo]
           h_pos[heap_size] = fo
           h_end[heap_size] = fe
-          h_sidx[heap_size] = s0
           h_cap[heap_size] = preserve_capitals ? is_cap[s0] : 0
           h_pop[heap_size] = pops[s0]
           h_cls[heap_size] = cell_cls
@@ -1101,9 +1115,9 @@ export function selectColumnarScreenspaceIndices (
     }
 
     for (let start = (heap_size >>> 1) - 1; start >= 0; start--)
-      siftDownCullHeap(start, heap_size, h_pos[start], h_end[start], h_sidx[start], h_cap[start], h_pop[start], h_cls[start])
+      siftDownCullHeap(start, heap_size, h_pos[start], h_end[start], h_cap[start], h_pop[start], h_cls[start])
 
-    let heap_has_caps = Boolean(preserve_capitals && !use_seq_scan)
+    let heap_has_caps = Boolean(preserve_capitals && !did_seq_scan)
     for (; heap_size > 0 && on_screen_count < max_cities;) {
       let cell_cls = h_cls[0]
       let cur_pos = h_pos[0]
@@ -1195,12 +1209,12 @@ export function selectColumnarScreenspaceIndices (
 
       if (cur_pos < end_pos) {
         let ns = gi[cur_pos]
-        siftDownCullHeap(0, heap_size, cur_pos, end_pos, ns, heap_has_caps ? is_cap[ns] : 0, pops[ns], cell_cls)
+        siftDownCullHeap(0, heap_size, cur_pos, end_pos, heap_has_caps ? is_cap[ns] : 0, pops[ns], cell_cls)
       } else {
         heap_size--
         if (heap_size === 0)
           break
-        siftDownCullHeap(0, heap_size, h_pos[heap_size], h_end[heap_size], h_sidx[heap_size], h_cap[heap_size], h_pop[heap_size], h_cls[heap_size])
+        siftDownCullHeap(0, heap_size, h_pos[heap_size], h_end[heap_size], h_cap[heap_size], h_pop[heap_size], h_cls[heap_size])
       }
     }
 

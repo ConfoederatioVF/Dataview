@@ -584,13 +584,18 @@ function tryPlaceLabelCandidate (
   let rad = calcRadForPop(st, pop)
   let box_x1 = sx + rad + 4
 
-  //L1 exact 2x2px Minkowski dead-zone single-bit reject
+  //L1 exact 2x2px Minkowski dead-zone single-bit reject (left anchor)
+  let dty = 0
+  let dead_row_off = -1
   if (st.use_dead_bits && st.placed_n > 0) {
-    let dtx = Math.floor((box_x1 + 80)*0.5)
-    let dty = Math.floor((sy + 40)*0.5)
-    if (dtx >= 0 && dtx < st.dead_cols && dty >= 0 && dty < st.dead_rows) {
-      if ((st.dead_bits[dty*st.dead_row_words + (dtx >>> 5)] & (1 << (dtx & 31))) !== 0)
-        return false
+    dty = Math.floor((sy + 40)*0.5)
+    if (dty >= 0 && dty < st.dead_rows) {
+      dead_row_off = dty*st.dead_row_words
+      let dtx = Math.floor((box_x1 + 80)*0.5)
+      if (dtx >= 0 && dtx < st.dead_cols) {
+        if ((st.dead_bits[dead_row_off + (dtx >>> 5)] & (1 << (dtx & 31))) !== 0)
+          return false
+      }
     }
   }
 
@@ -604,6 +609,16 @@ function tryPlaceLabelCandidate (
   let box_x2: number
   if (cached_sl > 0 && cached_sl < 254) {
     box_x2 = box_x1 + cached_sl*(font_size*0.58) + 12
+    if (dead_row_off >= 0) {
+      let dtx2 = Math.floor((box_x2 - 17.8 + 80)*0.5)
+      if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
+        return false
+      if (box_x2 - box_x1 > 52) {
+        let dtxm = Math.floor(((box_x1 + box_x2 - 17.8)*0.5 + 80)*0.5)
+        if (dtxm >= 0 && dtxm < st.dead_cols && (st.dead_bits[dead_row_off + (dtxm >>> 5)] & (1 << (dtxm & 31))) !== 0)
+          return false
+      }
+    }
     if (st.use_collision && st.placed_n > 0) {
       if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
         return false
@@ -620,6 +635,11 @@ function tryPlaceLabelCandidate (
     if (slen === 0)
       return false
     box_x2 = box_x1 + slen*(font_size*0.58) + 12
+    if (dead_row_off >= 0) {
+      let dtx2 = Math.floor((box_x2 - 17.8 + 80)*0.5)
+      if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
+        return false
+    }
     if (st.use_collision && st.placed_n > 0) {
       if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
         return false

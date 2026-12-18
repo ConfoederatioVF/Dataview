@@ -823,6 +823,8 @@ export function buildRsnaDeckLayers (arg0_params: BuildRsnaLayersParams): any[] 
           return 2.0
         return 0.75
       },
+      lineCapRounded: true,
+      lineJointRounded: true,
       lineWidthMinPixels: 0.6,
       lineWidthUnits: 'pixels',
       onClick: (arg0_info: any) => {

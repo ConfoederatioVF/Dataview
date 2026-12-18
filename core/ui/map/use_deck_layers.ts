@@ -661,6 +661,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             stroked: true,
             getLineColor: [55, 62, 78, 255],
             getLineWidth: 1,
+            lineCapRounded: true,
+            lineJointRounded: true,
             lineWidthUnits: 'pixels',
             parameters: { depthTest: false },
             extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
@@ -848,6 +850,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             return [20, 32, 42, target_alpha]
           },
           getLineWidth: 0.75,
+          lineCapRounded: true,
+          lineJointRounded: true,
           lineWidthMinPixels: 0.5,
           lineWidthUnits: 'pixels',
           parameters: { depthTest: false },

@@ -248,6 +248,8 @@ export function buildCustomVectorLayer (arg0_options: BuildCustomVectorOptions):
       return [56, 189, 248, 220]
     },
     getLineWidth: 1.5,
+    lineCapRounded: true,
+    lineJointRounded: true,
     lineWidthUnits: 'pixels',
     updateTriggers: {
       getFillColor: [clean_dataset_tag, clean_slice_tag, custom_vector_features.length],
@@ -348,6 +350,8 @@ export function buildDrawnPolygonLayer (arg0_options: BuildDrawnPolygonOptions):
     getFillColor: [200, 40, 40, 45],
     getLineColor: [200, 40, 40, 255],
     getLineWidth: 2,
+    lineCapRounded: true,
+    lineJointRounded: true,
     lineWidthUnits: 'pixels',
     coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
     onClick: (arg0_info: any) => {
@@ -457,6 +461,8 @@ export function buildCountryHighlightLayers (arg0_options: BuildCountryHighlight
         stroked: true,
         getLineColor: [200, 40, 40, 255],
         getLineWidth: 2.5,
+        lineCapRounded: true,
+        lineJointRounded: true,
         lineWidthUnits: 'pixels',
         lineWidthMinPixels: 2,
         updateTriggers: {
@@ -519,6 +525,8 @@ export function buildCountryHighlightLayers (arg0_options: BuildCountryHighlight
         stroked: true,
         getLineColor: [255, 255, 255, 220],
         getLineWidth: 1.5,
+        lineCapRounded: true,
+        lineJointRounded: true,
         lineWidthUnits: 'pixels',
         _subLayerProps: {
           'polygons-fill': {
@@ -628,6 +636,8 @@ export function buildDrawToolLayers (arg0_options: BuildDrawToolLayersOptions): 
       data: [{ path: path_data }],
       getColor: [200, 40, 40, 220],
       getWidth: 2,
+      capRounded: true,
+      jointRounded: true,
       widthUnits: 'pixels',
       pickable: false,
       coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,

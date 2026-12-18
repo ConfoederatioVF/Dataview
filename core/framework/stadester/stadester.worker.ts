@@ -1,4 +1,3 @@
-import type { StadesterDisplayOptions } from '../geopng/types.ts'
 import { SmoothGlobeViewport } from './SmoothGlobeViewport.ts'
 import {
   reconcileColumnarCapitals,
@@ -14,18 +13,15 @@ import { ensureSliceMacroGrid } from './stadester_macro_grid.ts'
 import { isZoomedViewportBBox } from './stadester_screenspace_cull.ts'
 import {
   buildBorderLookup,
-  decodeColumnarUtf8String,
   getBBoxLonSpan,
   isGeoBBoxContained,
   parseBinaryCitiesWireColumnar,
   scaleGeoBBox,
   snapGeoBBoxToGrid,
   type BorderLookup,
-  type CompactBorderFeature,
   type StadesterColumnarSlice,
 } from './stadester_wire_decoder.ts'
 import {
-  appendStreamBytes,
   findMatchingViewportCacheEntry,
   parseHexColorToRgba,
   resolveViewportMaxCities,
@@ -53,216 +49,31 @@ import {
   runColumnarViewportLayout,
   type ColumnarLayoutRequest,
 } from './stadester_worker_layout.ts'
+import {
+  buildCitiesQueryParams,
+  EMPTY_GRID,
+  EMPTY_RECONCILED,
+  readBinaryCitiesStreamResponse,
+  runPrefetchViewport,
+  runPrewarmJitPasses,
+  type ActiveViewportMeta,
+  type LastGpuPointsState,
+  type WorkerInMessage,
+  type WorkerOutMessage,
+} from './stadester_worker_protocol.ts'
 
 export type {
   WorkerBinaryAttributes,
   WorkerCityInput,
+  WorkerInMessage,
+  WorkerOutMessage,
   WorkerPickBase,
   WorkerPickTable,
   WorkerPlacedLabel,
   WorkerProcessedPoint,
 }
 
-export type WorkerInMessage =
-  | {
-      cities: WorkerCityInput[]
-      type: 'APPEND_DATA'
-      year: number
-    }
-  | {
-      restoreBase: boolean
-      type: 'CANCEL_VIEWPORT'
-    }
-  | {
-      type: 'CLEAR_CACHE'
-    }
-  | {
-      contextSignature?: string
-      features: CompactBorderFeature[]
-      type: 'SET_BORDERS_CONTEXT'
-      year: number
-    }
-  | {
-      cities: WorkerCityInput[]
-      dataset?: string
-      dateKey?: string
-      expectViewportStream?: boolean
-      maxCities?: number
-      minPop?: number
-      preserveBase?: boolean
-      type: 'SET_DATA'
-      year: number
-    }
-  | {
-      buffer: ArrayBuffer
-      dataset?: string
-      dateKey?: string
-      expectViewportStream?: boolean
-      maxCities?: number
-      minPop?: number
-      preserveBase?: boolean
-      type: 'SET_DATA_BIN'
-      year: number
-    }
-  | {
-      dataset: string
-      day?: number
-      includeAliases?: boolean
-      minPop: number
-      month?: number
-      type: 'PREWARM_YEAR'
-      year: number
-    }
-  | {
-      bbox?: [number, number, number, number]
-      dataset: string
-      day?: number
-      exactArea?: number
-      exactBbox?: [number, number, number, number]
-      includeAliases?: boolean
-      maxCities: number
-      minPop: number
-      month?: number
-      type: 'PREFETCH_VIEWPORT'
-      viewportMaxCities?: number
-      year: number
-    }
-  | {
-      dataset: string
-      day?: number
-      includeAliases?: boolean
-      minPop: number
-      month?: number
-      type: 'PREWARM_YEAR'
-      year: number
-    }
-  | {
-      bbox?: [number, number, number, number]
-      coalesceMs?: number
-      colorMode?: string
-      dataset: string
-      day?: number
-      exactArea?: number
-      exactBbox?: [number, number, number, number]
-      includeAliases?: boolean
-      isPlaying?: boolean
-      maxCities: number
-      minPop: number
-      month?: number
-      normZoom: number
-      streamId: number
-      streamMinCitiesThreshold?: number
-      type: 'STREAM_VIEWPORT'
-      viewportMaxCities?: number
-      year: number
-    }
-  | {
-      bubbleSize: number
-      colorMode: 'growth' | 'population' | 'region' | 'continent'
-      dataset?: string
-      dateKey?: string
-      displayOptions?: StadesterDisplayOptions
-      expectViewportStream?: boolean
-      expectWorldStream?: boolean
-      forceEmit?: boolean
-      growthPalette: string
-      heuristicCulling?: boolean
-      includePointsArray?: boolean
-      isHalo: boolean
-      isMobile?: boolean
-      isPlaying?: boolean
-      knownPickBaseGen?: number
-      labelCollision: boolean
-      largeCityContrast?: number
-      maxCities?: number
-      minPop?: number
-      opacity?: number
-      populationPalette?: string
-      projection: string
-      regionPalette?: string
-      reqId: number
-      selectedCityKey?: string | null
-      showCapitals?: boolean
-      showLabels: boolean
-      targetYear?: number
-      type: 'LAYOUT_VIEWPORT'
-      viewState: any
-      windowH: number
-      windowW: number
-    }
-
-export type WorkerOutMessage =
-  | {
-      binaryAttributes?: WorkerBinaryAttributes
-      completedStreamId?: number
-      dataGen: number
-      isFromStream?: boolean
-      labels?: WorkerPlacedLabel[]
-      labelsChanged: boolean
-      pickTable?: WorkerPickTable
-      points?: WorkerProcessedPoint[]
-      pointsChanged: boolean
-      projection?: string
-      reconciledInWorker: boolean
-      renderedDateKey?: string
-      renderedMaxCities: number
-      renderedYear: number
-      reqId: number
-      selectedCityPoint?: WorkerProcessedPoint | null
-      streamComplete?: boolean
-      streamId?: number
-      streamRequestedMax?: number
-      streamResultCount?: number
-      streamWorldExhausted?: boolean
-      totalCount: number
-      type: 'LAYOUT_RESULT'
-      visibleCount: number
-      workerDebug?: string
-      workerMs?: number
-    }
-  | {
-      pickBase?: WorkerPickBase
-      pickBaseGen?: number
-      prewarmKey: string
-      type: 'PREWARM_READY'
-    }
-  | {
-      error: string
-      reqId: number
-      type: 'LAYOUT_ERROR'
-    }
-  | {
-      streamId: number
-      type: 'STREAM_ERROR'
-    }
-
-let EMPTY_RECONCILED: ColumnarCapitalReconciliationResult = {
-  cap_color_by_idx: new Map(),
-  cap_name_by_idx: new Map(),
-  cap_state_id_by_idx: new Map(),
-  is_capital: new Uint8Array(0),
-}
-let EMPTY_GRID: ColumnarSpatialGrid = {
-  cap_indices: new Uint32Array(0),
-  fine_has_cap: new Uint8Array(16200),
-  fine_lens: new Uint32Array(16200),
-  fine_max_lat: new Float32Array(16200),
-  fine_max_lon: new Float32Array(16200),
-  fine_max_pop: new Float64Array(16200),
-  fine_min_lat: new Float32Array(16200),
-  fine_min_len: new Uint8Array(16200),
-  fine_min_lon: new Float32Array(16200),
-  fine_offs: new Uint32Array(16200),
-  grid_coords: new Float32Array(0),
-  grid_indices: new Uint32Array(0),
-  grid_pops: new Float32Array(0),
-  is_non_cap_desc: true,
-  macro_counts: new Uint32Array(648),
-  macro_has_cap: new Uint8Array(648),
-  macro_max_pop: new Float64Array(648),
-}
 let active_base_dataset = ''
-let active_base_max_cities = 4000
 let active_base_min_pop = 0.01
 let active_base_year = 1950
 let active_border_lookup: BorderLookup | null = null
@@ -277,31 +88,10 @@ let active_stream_id = 0
 let active_stream_is_world = false
 let active_stream_meta_key = ''
 let active_stream_year: number | null = null
-let active_viewport_meta: {
-  dataset: string
-  date_key: string
-  exhausted: boolean
-  is_complete: boolean
-  is_world: boolean
-  max_cities: number
-  min_pop: number
-  requested_max: number
-  year: number
-} | null = null
+let active_viewport_meta: ActiveViewportMeta | null = null
 let active_viewport_slice: StadesterColumnarSlice | null = null
 let base_slice: StadesterColumnarSlice | null = null
 let current_year = 1950
-interface LastGpuPointsState {
-  all_slice_packed: boolean
-  bleed_bbox: [number, number, number, number]
-  is_world_unfiltered: boolean
-  max_cities: number
-  packed_exhaustive: boolean
-  style_sig: string
-  total_count: number
-  visible_count: number
-}
-
 let last_borders_sig = ''
 let last_completed_stream_id = 0
 let last_emitted_data_gen = -1
@@ -424,7 +214,6 @@ function executeAndPostLayout (
   arg0_msg: Extract<WorkerInMessage, { type: 'LAYOUT_VIEWPORT' }>,
   arg1_stream_meta?: Record<string, any>
 ): void {
-  let t_exec0 = performance.now()
   let msg = arg0_msg
   let view_state = msg.viewState || null
   let window_h = msg.windowH || 1080
@@ -574,8 +363,6 @@ function executeAndPostLayout (
     totalCount: out.totalCount,
     type: 'LAYOUT_RESULT',
     visibleCount: out.visibleCount,
-    workerDebug: `${out.debugBreakdown || `skipPack=1 n=${active_slice.count}`} tw0=${(performance.timeOrigin + t_exec0).toFixed(2)} tw1=${(performance.timeOrigin + performance.now()).toFixed(2)}`,
-    workerMs: +(performance.now() - t_exec0).toFixed(3),
     ...(arg1_stream_meta || {}),
   }
 
@@ -623,8 +410,6 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       base_slice = parsed
       if (msg.dataset !== undefined)
         active_base_dataset = msg.dataset
-      if (msg.maxCities !== undefined)
-        active_base_max_cities = msg.maxCities
       if (msg.minPop !== undefined)
         active_base_min_pop = msg.minPop
       active_base_year = msg.year
@@ -694,8 +479,6 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       base_slice = converted
       if (msg.dataset !== undefined)
         active_base_dataset = msg.dataset
-      if (msg.maxCities !== undefined)
-        active_base_max_cities = msg.maxCities
       if (msg.minPop !== undefined)
         active_base_min_pop = msg.minPop
       active_base_year = msg.year
@@ -785,38 +568,8 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
         ensureSliceMacroGrid(arg0_slice, getSliceRenderCache(arg0_slice, last_layout_msg?.displayOptions), grid, rec.is_capital)
 
       //Silent TurboFan JIT warmup for macro + fine viewport hot paths while worker is idle
-      if (last_layout_msg && arg0_slice.count >= 20000) {
-        let warm_req: ColumnarLayoutRequest = {
-          bubbleSize: last_layout_msg.bubbleSize ?? 0.4,
-          colorMode: last_layout_msg.colorMode ?? 'growth',
-          displayOptions: last_layout_msg.displayOptions,
-          forceEmit: false,
-          globeViewport: null,
-          growthPalette: last_layout_msg.growthPalette ?? 'Rainbow',
-          heuristicCulling: last_layout_msg.heuristicCulling !== false,
-          includePointsArray: false,
-          isMobile: Boolean(last_layout_msg.isMobile),
-          labelCollision: last_layout_msg.labelCollision !== false,
-          largeCityContrast: last_layout_msg.largeCityContrast ?? 1.0,
-          maxCities: (last_layout_msg.maxCities && last_layout_msg.maxCities > 0) ? last_layout_msg.maxCities : 4000,
-          opacity: last_layout_msg.opacity ?? 0.7,
-          populationPalette: last_layout_msg.populationPalette ?? 'Plasma',
-          projection: 'Mercator',
-          regionPalette: last_layout_msg.regionPalette ?? 'Default',
-          selectedCityKey: null,
-          showCapitals: last_layout_msg.showCapitals !== false,
-          showLabels: last_layout_msg.showLabels !== false,
-          viewState: { bearing: 0, latitude: 48.5, longitude: 10, pitch: 0, zoom: 4.5 },
-          windowH: last_layout_msg.windowH || 900,
-          windowW: last_layout_msg.windowW || 1440,
-        }
-        for (let w = 0; w < 8; w++) {
-          warm_req.viewState = { bearing: 0, latitude: 48.5, longitude: 10, pitch: 0, zoom: 4.5 }
-          runColumnarViewportLayout(arg0_slice, rec, grid, warm_req, parseHexColorToRgba, { current_year: msg.year }, { omitPickBase: true, pickBaseGen: 0 })
-          warm_req.viewState = { bearing: 0, latitude: 50.5, longitude: 9.5, pitch: 0, zoom: 6.2 }
-          runColumnarViewportLayout(arg0_slice, rec, grid, warm_req, parseHexColorToRgba, { current_year: msg.year }, { omitPickBase: true, pickBaseGen: 0 })
-        }
-      }
+      if (last_layout_msg && arg0_slice.count >= 20000)
+        runPrewarmJitPasses(arg0_slice, rec, grid, last_layout_msg, msg.year)
 
       let matches_active = Boolean(
         !viewport_stream_controller &&
@@ -870,19 +623,15 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     prewarm_controller = controller
     prewarm_in_flight_key = meta_key
 
-    let url_params = new URLSearchParams({
+    let url_params = buildCitiesQueryParams({
       dataset: msg.dataset,
-      format: 'bin',
-      maxCities: '0',
-      minPop: String(msg.minPop),
-      year: String(msg.year),
+      day: msg.day,
+      includeAliases: msg.includeAliases,
+      maxCities: 0,
+      minPop: msg.minPop,
+      month: msg.month,
+      year: msg.year,
     })
-    if (msg.month !== undefined)
-      url_params.set('month', String(msg.month))
-    if (msg.day !== undefined)
-      url_params.set('day', String(msg.day))
-    if (msg.includeAliases)
-      url_params.set('includeAliases', '1')
 
     fetch(`/api/stadester/cities?${url_params.toString()}`, { signal: controller.signal })
       .then((arg0_res) => (arg0_res.ok ? arg0_res.arrayBuffer() : null))
@@ -917,69 +666,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
   }
 
   if (msg.type === 'PREFETCH_VIEWPORT') {
-    if (msg.maxCities === 0 || msg.maxCities > 20000 || viewport_prefetch_in_flight.size >= 2)
-      return
-
-    let viewport_max_cities = resolveViewportMaxCities(msg.viewportMaxCities, msg.maxCities)
-    let meta_key = `${msg.dataset}:${msg.year}:${msg.month ?? 1}:${msg.day ?? 1}:${msg.minPop}:${msg.includeAliases ? 1 : 0}`
-    let snapped_bbox = msg.bbox
-      ? snapGeoBBoxToGrid(msg.bbox, getBBoxLonSpan(msg.bbox[0], msg.bbox[2]))
-      : undefined
-    let cache_bbox = snapped_bbox ? scaleGeoBBox(snapped_bbox, 1.0) : null
-    let exact_cache_key = `${meta_key}:${cache_bbox ? cache_bbox.join(',') : 'world'}:${msg.maxCities}`
-    if (
-      viewport_prefetch_in_flight.has(exact_cache_key) ||
-      findMatchingViewportCacheEntry(worker_viewport_cache, meta_key, msg.exactBbox || msg.bbox, msg.maxCities, viewport_max_cities)
-    ) {
-      return
-    }
-
-    let raw_area = msg.exactBbox
-      ? Math.max(1e-6, (msg.exactBbox[3] - msg.exactBbox[1])*getBBoxLonSpan(msg.exactBbox[0], msg.exactBbox[2]))
-      : (msg.exactArea || (360*180))
-    let url_params = new URLSearchParams({
-      dataset: msg.dataset,
-      format: 'bin',
-      maxCities: String(msg.maxCities),
-      minPop: String(msg.minPop),
-      year: String(msg.year),
-    })
-    if (msg.month !== undefined)
-      url_params.set('month', String(msg.month))
-    if (msg.day !== undefined)
-      url_params.set('day', String(msg.day))
-    if (msg.includeAliases)
-      url_params.set('includeAliases', '1')
-    if (snapped_bbox)
-      url_params.set('bbox', snapped_bbox.join(','))
-
-    viewport_prefetch_in_flight.add(exact_cache_key)
-    fetch(`/api/stadester/cities?${url_params.toString()}`)
-      .then((arg0_res) => (arg0_res.ok ? arg0_res.arrayBuffer() : null))
-      .then((arg0_ab) => {
-        if (!arg0_ab)
-          return
-        let parsed = parseBinaryCitiesWireColumnar(arg0_ab)
-        if (!parsed)
-          return
-        let is_exhausted = parsed.count > 0 && parsed.count < msg.maxCities
-        saveViewportCacheEntry(worker_viewport_cache, exact_cache_key, {
-          bbox: cache_bbox,
-          dataset: msg.dataset,
-          exact_area: raw_area,
-          exhausted: is_exhausted,
-          meta_key,
-          min_pop: msg.minPop,
-          requested_max: msg.maxCities,
-          slice: parsed,
-          viewport_max_cities,
-          year: msg.year,
-        })
-      })
-      .catch(() => {})
-      .finally(() => {
-        viewport_prefetch_in_flight.delete(exact_cache_key)
-      })
+    runPrefetchViewport(msg, worker_viewport_cache, viewport_prefetch_in_flight)
     return
   }
 
@@ -1159,28 +846,17 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       return
     }
 
-    let url_params = new URLSearchParams({
+    let url_params = buildCitiesQueryParams({
+      bbox: snapped_bbox,
       dataset: msg.dataset,
-      format: 'bin',
-      maxCities: String(requested_max),
-      minPop: String(msg.minPop),
-      year: String(msg.year),
+      day: msg.day,
+      includeAliases: msg.includeAliases,
+      maxCities: requested_max,
+      minPop: msg.minPop,
+      month: msg.month,
+      stream: !msg.isPlaying && (requested_max === 0 || requested_max >= stream_min_thresh),
+      year: msg.year,
     })
-    if (msg.month !== undefined)
-      url_params.set('month', String(msg.month))
-    if (msg.day !== undefined)
-      url_params.set('day', String(msg.day))
-    if (msg.includeAliases)
-      url_params.set('includeAliases', '1')
-    if (snapped_bbox)
-      url_params.set('bbox', snapped_bbox.join(','))
-    if (!msg.isPlaying && (requested_max === 0 || requested_max >= stream_min_thresh))
-      url_params.set('stream', '1')
-
-    let fetched_chunks: StadesterColumnarSlice[] = []
-    let pending_chunks: StadesterColumnarSlice[] = []
-    let last_flush_ms = performance.now()
-    let has_emitted_first = false
 
     let fallbackToBaseOnStreamError = function (): void {
       if (stream_id !== active_stream_id || controller.signal.aborted)
@@ -1195,18 +871,17 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       }
     }
 
-    let flushChunks = function (arg0_is_complete: boolean): void {
+    let handleStreamFlush = function (
+      arg0_all_chunks: StadesterColumnarSlice[],
+      arg1_is_complete: boolean
+    ): void {
       if (stream_id !== active_stream_id || controller.signal.aborted)
         return
-      if (pending_chunks.length === 0 && !arg0_is_complete)
-        return
-      pending_chunks = []
-
-      let combined_viewport = mergeOrderedColumnarSlices(fetched_chunks)
-      let is_exhausted = arg0_is_complete
+      let combined_viewport = mergeOrderedColumnarSlices(arg0_all_chunks)
+      let is_exhausted = arg1_is_complete
         ? (requested_max === 0 || combined_viewport.count < requested_max)
         : false
-      if (arg0_is_complete) {
+      if (arg1_is_complete) {
         saveViewportCacheEntry(worker_viewport_cache, exact_cache_key, {
           bbox: cache_bbox,
           dataset: msg.dataset,
@@ -1220,9 +895,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
           year: msg.year,
         })
       }
-      commitViewportSlice(combined_viewport, arg0_is_complete, is_exhausted)
-      has_emitted_first = true
-      last_flush_ms = performance.now()
+      commitViewportSlice(combined_viewport, arg1_is_complete, is_exhausted)
     }
 
     try {
@@ -1234,57 +907,12 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       if (stream_id !== active_stream_id || controller.signal.aborted)
         return
 
-      let is_stream_resp = res.headers.get('X-Stadwire-Stream') === '1'
-      if (!is_stream_resp || !res.body) {
-        let ab = await res.arrayBuffer()
-        if (stream_id !== active_stream_id || controller.signal.aborted)
-          return
-        let parsed_single = parseBinaryCitiesWireColumnar(ab)
-        if (parsed_single) {
-          fetched_chunks.push(parsed_single)
-          pending_chunks.push(parsed_single)
-        }
-        flushChunks(true)
-        return
-      }
-
-      let reader = res.body.getReader()
-      let acc: Uint8Array = new Uint8Array(0)
-
-      for (;;) {
-        let read_res = await reader.read()
-        if (stream_id !== active_stream_id || controller.signal.aborted) {
-          reader.cancel().catch(() => {})
-          return
-        }
-        if (read_res.value && read_res.value.byteLength > 0) {
-          acc = appendStreamBytes(acc, read_res.value)
-          let cursor = 0
-          for (; cursor + 4 <= acc.byteLength;) {
-            let dv = new DataView(acc.buffer, acc.byteOffset + cursor, 4)
-            let frame_len = dv.getUint32(0, true)
-            if (cursor + 4 + frame_len > acc.byteLength)
-              break
-            let frame_ab = acc.slice(cursor + 4, cursor + 4 + frame_len).buffer
-            let frame_slice = parseBinaryCitiesWireColumnar(frame_ab)
-            if (frame_slice) {
-              fetched_chunks.push(frame_slice)
-              pending_chunks.push(frame_slice)
-            }
-            cursor += 4 + frame_len
-          }
-          if (cursor > 0)
-            acc = cursor < acc.byteLength ? acc.slice(cursor) : new Uint8Array(0)
-
-          let now_ms = performance.now()
-          if (!msg.isPlaying && pending_chunks.length > 0 && (!has_emitted_first || (now_ms - last_flush_ms) >= coalesce_ms))
-            flushChunks(Boolean(read_res.done))
-        }
-        if (read_res.done) {
-          flushChunks(true)
-          break
-        }
-      }
+      await readBinaryCitiesStreamResponse(
+        res,
+        () => stream_id !== active_stream_id || controller.signal.aborted,
+        { coalesce_ms, is_playing: Boolean(msg.isPlaying) },
+        handleStreamFlush
+      )
     } catch (arg0_err: any) {
       if (arg0_err?.name === 'AbortError')
         return

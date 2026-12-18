@@ -61,7 +61,6 @@ export interface ColumnarLayoutRequest {
 
 export interface ColumnarLayoutOutput {
   binaryAttributes?: WorkerBinaryAttributes
-  debugBreakdown?: string
   labels: WorkerPlacedLabel[]
   labelsChanged: boolean
   pickTable?: WorkerPickTable
@@ -514,7 +513,6 @@ export function runColumnarViewportLayout (
   let fill_alpha = Math.round(255*req.opacity)
   let growth = slice.growth
   let half_contrast = 0.5*contrast
-  let inv_100k = 1/100000
   let is_cartesian = (req.projection === 'EqualEarth' || req.projection === 'Equirectangular')
   let is_equal_earth = req.projection === 'EqualEarth'
   let is_globe = (req.projection === 'Globe')
@@ -568,10 +566,7 @@ export function runColumnarViewportLayout (
   }
 
   //Function body
-  let t0 = performance.now()
   let sel = selectColumnarScreenspaceIndices(slice, reconciled.is_capital, req, grid)
-  let t_cull = performance.now() - t0
-  let t_s0 = performance.now()
   let raw_selected_idxs = sel.selected_idxs
   let selected_idxs = raw_selected_idxs
   let p_len = selected_idxs.length
@@ -652,8 +647,6 @@ export function runColumnarViewportLayout (
     selected_idxs.sort((arg0_a, arg1_b) => (pops[arg0_a] || 0) - (pops[arg1_b] || 0))
   }
 
-  let t_sort = performance.now() - t_s0
-  let t_p0 = performance.now()
   let has_labels = Boolean(req.showLabels && p_len > 0)
   let render_cache = getSliceRenderCache(slice, req.displayOptions)
 
@@ -663,8 +656,6 @@ export function runColumnarViewportLayout (
   let growth_lut = is_growth_mode && !growth_u32_luts && req.growthPalette !== 'Rainbow'
     ? getOptionalPaletteLut(req.growthPalette)
     : null
-  let growth_lut_max = growth_u32_luts ? growth_u32_luts.max_idx : (growth_lut ? 255 : 1023)
-  let inv_growth_span = growth_lut_max/0.13
   let is_region_mode = (req.colorMode === 'region' || req.colorMode === 'continent')
   let pop_lut = req.colorMode === 'population' ? getOptionalPaletteLut(req.populationPalette) : null
   let region_rgb_lut: Array<[number, number, number]> = []
@@ -880,8 +871,6 @@ export function runColumnarViewportLayout (
     transfers.push(slice_indices.buffer)
   }
 
-  let t_pack = performance.now() - t_p0
-  let t_l0 = performance.now()
   let placed_labels = has_labels
     ? placeColumnarViewportLabels(slice, reconciled, grid, req, parseHexColorToRgba, {
       all_visible_selected: all_slice_selected,
@@ -903,7 +892,6 @@ export function runColumnarViewportLayout (
       zoom_factor,
     })
     : []
-  let t_lbl = performance.now() - t_l0
 
   let selected_city_point = req.selectedCityKey
     ? resolveSelectedCityPoint(
@@ -920,7 +908,6 @@ export function runColumnarViewportLayout (
       positions: bin_positions,
       radii: bin_radii,
     },
-    debugBreakdown: `cull=${t_cull.toFixed(2)} sort=${t_sort.toFixed(2)} pack=${t_pack.toFixed(2)} lbl=${t_lbl.toFixed(2)} n=${slice.count} p=${p_len} 2r=${is_two_desc_runs ? 1 : 0} nd=${grid.is_non_cap_desc ? 1 : 0} gf=${is_growth_fast ? 1 : 0} pb=${layout_opts?.omitPickBase ? 0 : 1} inc=${req.includePointsArray ? 1 : 0}`,
     labels: placed_labels,
     labelsChanged: true,
     pickTable: pick_table,

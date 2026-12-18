@@ -220,6 +220,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   } = props
 
   //Declare local instance variables
+  let active_badge_class = 'inline-flex items-center text-[10px] leading-tight px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 font-mono font-medium rounded-none shrink-0'
   let active_layers_count: number
   let all_layer_entries: ParsedDataLayer[]
   let dataset_folders: Record<string, ParsedDataLayer[]>
@@ -239,6 +240,8 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   let localisation: ReturnType<typeof useLocalisation>
   let max_height_style: string
   let mobile_view_mode: 'details' | 'mapmodes'
+  let open_tabs_badge_class = 'inline-flex items-center text-[10px] leading-tight px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30 hover:border-primary/60 active:bg-primary/35 font-mono font-medium rounded-none cursor-pointer shrink-0 transition-colors touch-manipulation'
+  let open_tabs_label: string
   let search_query: string
   let set_expanded_nodes: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   let set_is_tray_collapsed: React.Dispatch<React.SetStateAction<boolean>>
@@ -254,6 +257,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     localisation = useLocalisation()
     format_string = localisation.formatString
     t = localisation.t
+    open_tabs_label = format_string((t.mapPanels as any)?.window?.openTabsCount || '£1£ Open', open_panels.length)
     last_panel_trigger_ref = useRef<number>(0)
     ;[mobile_view_mode, set_mobile_view_mode] = useState<'details' | 'mapmodes'>('mapmodes')
     ;[is_tray_collapsed, set_is_tray_collapsed] = useState<boolean>(false)
@@ -519,39 +523,44 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
           }}
           className={is_mobile ? 'fixed z-30' : 'absolute z-30'}
         >
-          <div className="w-full flex items-center justify-between px-2.5 py-1.5 bg-card/95 border border-border hover:border-primary text-card-foreground shadow-2xl rounded-none select-none font-sans group">
+          <div className="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-card/95 border border-border hover:border-primary text-card-foreground shadow-2xl rounded-none select-none font-sans group">
             <button
               type="button"
               onClick={() => set_is_tray_collapsed(false)}
-              className="flex-1 flex items-center justify-between cursor-pointer transition-colors min-w-0"
+              className="flex-1 flex items-center gap-2 cursor-pointer transition-colors min-w-0 text-left"
               title={t.mapmodes.expand}
             >
-              <div className="flex items-center gap-2">
-                <Icon name="layers" className="text-primary text-sm group-hover:scale-105 transition-transform" />
-                <span className="font-bold text-foreground text-xs uppercase tracking-wider">
-                  {t.mapmodes.title}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 font-mono font-medium">
+              <Icon name="layers" className="text-primary text-sm group-hover:scale-105 transition-transform shrink-0" />
+              <span className="font-bold text-foreground text-xs uppercase tracking-wider truncate">
+                {t.mapmodes.title}
+              </span>
+            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {is_mobile && open_panels.length > 0 && (
+                <button
+                  type="button"
+                  id="dataview-mobile-restore-tabs-btn"
+                  onClick={() => {
+                    set_mobile_view_mode('details')
+                    set_is_tray_collapsed(false)
+                  }}
+                  className={open_tabs_badge_class}
+                >
+                  {open_tabs_label}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => set_is_tray_collapsed(false)}
+                className="flex items-center gap-1.5 cursor-pointer transition-colors"
+                title={t.mapmodes.expand}
+              >
+                <span className={active_badge_class}>
                   {format_string(t.mapmodes.activeCount, active_layers_count)}
                 </span>
                 <Icon name="expand_less" className="text-sm text-muted-foreground group-hover:text-foreground transition-colors ml-0.5" />
-              </div>
-            </button>
-            {is_mobile && open_panels.length > 0 && (
-              <button
-                type="button"
-                id="dataview-mobile-restore-tabs-btn"
-                onClick={() => {
-                  set_mobile_view_mode('details')
-                  set_is_tray_collapsed(false)
-                }}
-                className="ml-1.5 px-1.5 py-0.5 text-[10px] font-mono font-semibold border border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white hover:bg-[rgb(200,40,40)]/35 cursor-pointer shrink-0 transition-colors touch-manipulation"
-              >
-                {format_string((t.mapPanels as any)?.window?.openTabsCount || '£1£ Open', open_panels.length)}
               </button>
-            )}
+            </div>
           </div>
         </div>
       </TooltipProvider>
@@ -640,25 +649,25 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
             timelineYear={timeline_year}
           />
         ) : (
-          <div className="flex items-center justify-between border-b border-border pb-1.5 shrink-0">
-            <div className="flex items-center gap-2">
-              <Icon name="layers" className="text-primary text-sm" />
-              <span className="font-bold text-foreground text-xs uppercase tracking-wider">
+          <div className="flex items-center justify-between gap-1.5 border-b border-border pb-1.5 shrink-0">
+            <div className="flex items-center gap-2 min-w-0">
+              <Icon name="layers" className="text-primary text-sm shrink-0" />
+              <span className="font-bold text-foreground text-xs uppercase tracking-wider truncate">
                 {t.mapmodes.title}
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 shrink-0">
               {is_mobile && open_panels.length > 0 && (
                 <button
                   type="button"
                   id="dataview-mobile-view-tabs-btn"
                   onClick={() => set_mobile_view_mode('details')}
-                  className="px-1.5 py-0.5 text-[10px] font-mono font-semibold border border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white hover:bg-[rgb(200,40,40)]/35 cursor-pointer transition-colors touch-manipulation"
+                  className={open_tabs_badge_class}
                 >
-                  {format_string((t.mapPanels as any)?.window?.openTabsCount || '£1£ Open', open_panels.length)}
+                  {open_tabs_label}
                 </button>
               )}
-              <span className="text-[10px] px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 font-mono font-medium">
+              <span className={active_badge_class}>
                 {format_string(t.mapmodes.activeCount, active_layers_count)}
               </span>
               <button

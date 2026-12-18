@@ -220,7 +220,6 @@ export function hasColumnarOtherNames (arg0_slice: StadesterColumnarSlice, arg1_
   return arg0_slice.other_by_idx.has(idx)
 }
 
-let NON_ASCII_RE = /[^\u0020-\u007E]/
 let utf8_decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null
 let utf8_encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null
 

@@ -59,7 +59,7 @@ export interface UseMapViewerSamplingOptions {
   projection: ProjectionType
   raster: DecodedRaster | null
   rsna_features?: any[]
-  set_cursor_pos: React.Dispatch<React.SetStateAction<{ x: number; y: number } | null>>
+  set_cursor_pos: (arg0_pos: { x: number; y: number } | null) => void
   set_hovered_city: React.Dispatch<React.SetStateAction<any>>
   set_hovered_city_pos: React.Dispatch<React.SetStateAction<{ x: number; y: number } | null>>
   set_hovered_historical_feature: React.Dispatch<React.SetStateAction<HistoricalBorderFeature | null>>
@@ -147,7 +147,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         raster,
         projection,
         effective_country_features,
-        Boolean((countries_mode || is_historical_borders_active) && !is_subadmin_borders_active),
+        Boolean((countries_mode || is_historical_borders_active) && !is_subadmin_borders_active && !historical_borders_binary),
         last_country_ref.current,
         {
           clipMax: clip_max,
@@ -156,7 +156,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         }
       )
     },
-    [raster, effective_country_features, projection, countries_mode, is_historical_borders_active, is_subadmin_borders_active, clip_max, max_val, min_val]
+    [raster, effective_country_features, projection, countries_mode, historical_borders_binary, is_historical_borders_active, is_subadmin_borders_active, clip_max, max_val, min_val]
   )
 
   let sample_pointer_at = useCallback(
@@ -216,10 +216,11 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         hover_lng >= -180 && hover_lng <= 180 &&
         hover_lat >= -90 && hover_lat <= 90
 
-      //CPU O(1) spatial-grid hover picking for binary Subadmin/Unified layers (eliminates picking FBO over 0.8M+ tris)
-      let handled_binary_subadmin = false
-      if (is_subadmin_borders_active && historical_borders_binary && has_valid_hover_geo) {
-        handled_binary_subadmin = true
+      //CPU O(1) spatial-grid hover picking for all binary border layers (ADM0 de facto/de jure & Subadmin/Unified)
+      let handled_binary_borders = false
+      let binary_hovered_feature: HistoricalBorderFeature | null = null
+      if (is_historical_borders_active && historical_borders_binary && has_valid_hover_geo) {
+        handled_binary_borders = true
         let is_unified = historical_borders_dataset === 'adm_unified_borders' || historical_borders_dataset === 'subadmin_borders'
         let visible_mask = (is_unified && unified_tiers)
           ? {
@@ -230,14 +231,15 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
           }
           : undefined
         let pick_res = pickBinarySliceAtLngLat(historical_borders_binary, hover_lng!, hover_lat!, visible_mask)
+        if (pick_res.primary >= 0)
+          binary_hovered_feature = materializeBinaryFeature(historical_borders_binary, pick_res.primary)
         if (
           pick_res.primary !== last_hovered_binary_idx_ref.current ||
           historical_borders_binary !== last_hovered_binary_slice_ref.current
         ) {
           last_hovered_binary_idx_ref.current = pick_res.primary
           last_hovered_binary_slice_ref.current = historical_borders_binary
-          let next_feat = pick_res.primary >= 0 ? materializeBinaryFeature(historical_borders_binary, pick_res.primary) : null
-          set_hovered_historical_feature(next_feat)
+          set_hovered_historical_feature(binary_hovered_feature)
         }
       } else {
         last_hovered_binary_idx_ref.current = -1
@@ -245,14 +247,14 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       }
 
       //Only invoke Deck.gl GPU pickObject when non-binary pickable overlays (cities, rSNA, custom vectors, drawn) are active
-      let needs_gpu_pick = !handled_binary_subadmin ||
+      let needs_gpu_pick = !handled_binary_borders ||
         stadester_enabled ||
         is_rsna_active ||
         (custom_vector_visible && custom_vector_features.length > 0) ||
         Boolean(drawn_polygon_feature)
       let pick_info = needs_gpu_pick ? deck_ref.current.pickObject({ x, y }) : null
 
-      if (!handled_binary_subadmin) {
+      if (!handled_binary_borders) {
         if (pick_info) {
           if (pick_info.coordinate && !unprojected_coord) {
             if (projection === 'EqualEarth') {
@@ -315,13 +317,18 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       }
 
       if ((countries_mode || is_historical_borders_active) && !is_subadmin_borders_active && on_hover_country) {
-        let has_valid_hover_geo = hover_lng !== null && hover_lat !== null &&
-          Number.isFinite(hover_lng) && Number.isFinite(hover_lat) &&
-          hover_lng >= -180 && hover_lng <= 180 &&
-          hover_lat >= -90 && hover_lat <= 90
-        let local_country = (has_valid_hover_geo && effective_country_features.length > 0)
-          ? findCountryAtLngLat(hover_lng!, hover_lat!, effective_country_features)
-          : null
+        let local_country: CountryFeature | null = null
+        if (handled_binary_borders) {
+          local_country = binary_hovered_feature as unknown as CountryFeature | null
+        } else {
+          let has_valid_hover_geo_country = hover_lng !== null && hover_lat !== null &&
+            Number.isFinite(hover_lng) && Number.isFinite(hover_lat) &&
+            hover_lng >= -180 && hover_lng <= 180 &&
+            hover_lat >= -90 && hover_lat <= 90
+          local_country = (has_valid_hover_geo_country && effective_country_features.length > 0)
+            ? findCountryAtLngLat(hover_lng!, hover_lat!, effective_country_features)
+            : null
+        }
         let next_code = local_country?.properties?.name || insp?.countryName || null
         if (last_hovered_country_code_ref.current !== next_code) {
           last_hovered_country_code_ref.current = next_code
@@ -348,7 +355,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         on_hover_rsna_feature(null, null)
       }
 
-      if (is_subadmin_borders_active && historical_borders_binary)
+      if (is_historical_borders_active && historical_borders_binary)
         return
 
       if (
@@ -370,7 +377,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         set_hovered_historical_feature((arg0_prev) => (arg0_prev ? null : null))
       }
     },
-    [historical_borders_binary, is_drawing, is_subadmin_borders_active, on_hover_rsna_feature, set_hovered_historical_feature]
+    [historical_borders_binary, is_drawing, is_historical_borders_active, on_hover_rsna_feature, set_hovered_historical_feature]
   )
 
   let handle_click = useCallback(

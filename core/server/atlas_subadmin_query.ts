@@ -1,14 +1,11 @@
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
 import {
-  decodeDeltaInt16ToFloat32,
-  DVSB_HEADER_BYTES,
   DVSB_HEADER_BYTES_V3,
   DVSB_MAGIC,
-  DVSB_VERSION,
   DVSB_VERSION_V3,
 } from '../framework/atlas/dvsb_format.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
-import { getStateCapitalInfo } from './atlas_city_resolver.ts'
+import { getStateCapitalInfo, type StateCapitalInfo } from './atlas_city_resolver.ts'
 import {
   type Adm0PackedEntry,
   type Adm0PrepackedYear,
@@ -32,9 +29,7 @@ import {
   type LoadedSubadminLevel,
   loadSubadminLevelAsync,
   packHexColorUint32,
-  registerSubadminStoreClearer,
   resolveNeededPagesAsync,
-  resolveSubadminCitationsCached,
   type SubadminArchiveLevel,
 } from './atlas_subadmin_store.ts'
 
@@ -71,17 +66,52 @@ export interface SubadminBinaryQueryInput {
 interface Adm0MetaTemplate {
   fallback_name: string
   has_fill: boolean
-  prefix: string
+  prefix_buf: Buffer
   raw_fallback: any
-  suffix: string
+  suffix_buf: Buffer
 }
 
+interface CachedCapitalDynStrings {
+  dyn_base_buf: Buffer
+  dyn_with_fill_buf: Buffer
+  packed_rgba: number
+}
+
+let EMPTY_META_BUF = Buffer.alloc(0)
 let adm0_meta_template_cache = new WeakMap<LoadedSubadminLevel, Array<Adm0MetaTemplate | null | undefined>>()
+let cap_dyn_str_cache = new WeakMap<StateCapitalInfo, CachedCapitalDynStrings>()
+
+/**
+ * Formats and caches reusable UTF-8 Buffer property fragments for a `StateCapitalInfo` object.
+ */
+function getCachedCapitalDynStrings (arg0_cap: StateCapitalInfo): CachedCapitalDynStrings {
+  let hit = cap_dyn_str_cache.get(arg0_cap)
+  if (hit)
+    return hit
+  let base = `,"is_acapital":${arg0_cap.is_acapital ? 'true' : 'false'}`
+  if (arg0_cap.cap_coords)
+    base += `,"cap_coords":[${arg0_cap.cap_coords[0]},${arg0_cap.cap_coords[1]}],"caplat":${arg0_cap.cap_coords[1]},"caplong":${arg0_cap.cap_coords[0]}`
+  if (arg0_cap.capkey !== undefined)
+    base += `,"capkey":${JSON.stringify(arg0_cap.capkey)}`
+  if (arg0_cap.capname !== undefined)
+    base += `,"capname":${JSON.stringify(arg0_cap.capname)}`
+  let dyn_base_buf = Buffer.from(base, 'utf8')
+  let dyn_with_fill_buf = dyn_base_buf
+  let packed_rgba = 0
+  if (arg0_cap.fill_color) {
+    let fc_j = JSON.stringify(arg0_cap.fill_color)
+    dyn_with_fill_buf = Buffer.from(`${base},"polygonFill":${fc_j},"fillColor":${fc_j},"fill_color":${fc_j},"color":${fc_j}`, 'utf8')
+    packed_rgba = packHexColorUint32(arg0_cap.fill_color)
+  }
+  let entry: CachedCapitalDynStrings = { dyn_base_buf, dyn_with_fill_buf, packed_rgba }
+  cap_dyn_str_cache.set(arg0_cap, entry)
+  return entry
+}
 
 /**
  * Resolves which archive level names, max feature limits, and LOD index apply to a query dataset + zoom.
  */
-function resolveRequestedLevelSpec (arg0_opts: {
+export function resolveRequestedLevelSpec (arg0_opts: {
   bbox?: [number, number, number, number]
   dataset: string
   minZoomAdm0?: number
@@ -113,14 +143,26 @@ function resolveRequestedLevelSpec (arg0_opts: {
   let adm0_compiled_in_v3 = false
 
   let pushLevel = (arg0_lvl_name: SubadminArchiveLevel) => {
-    let max_f = arg0_lvl_name === 'adm0_defacto'
+    let max_f = (arg0_lvl_name === 'adm0_defacto' || arg0_lvl_name === 'adm0_dejure')
       ? 4000
       : ((arg0_lvl_name === 'adm3' && !arg0_opts.bbox) ? 4500 : 12000)
     level_names.push(arg0_lvl_name)
     max_per_level.push(max_f)
   }
 
-  if (ds === 'adm1_borders') {
+  if (ds === 'defacto_borders' || ds === 'detailed_borders') {
+    include_adm0 = true
+    if (has_v3 && isSubadminLevelArchiveAvailable('adm0_defacto')) {
+      adm0_compiled_in_v3 = true
+      pushLevel('adm0_defacto')
+    }
+  } else if (ds === 'dejure_borders' || ds === 'simplified_borders' || ds === 'statistical_borders') {
+    include_adm0 = true
+    if (has_v3 && isSubadminLevelArchiveAvailable('adm0_dejure')) {
+      adm0_compiled_in_v3 = true
+      pushLevel('adm0_dejure')
+    }
+  } else if (ds === 'adm1_borders') {
     pushLevel('adm1')
   } else if (ds === 'adm2_borders') {
     pushLevel('adm2')
@@ -221,7 +263,7 @@ function buildAdm0QuerySlice (
 /**
  * Ensures requested subadmin levels are loaded asynchronously (instant synchronous hit when warm).
  */
-async function ensureSubadminLevelsAsync (
+export async function ensureSubadminLevelsAsync (
   arg0_names: SubadminArchiveLevel[],
   arg1_max_per_level: number[]
 ): Promise<{ levels: LoadedSubadminLevel[]; max_per_level: number[] }> {
@@ -277,9 +319,9 @@ function getAdm0MetaTemplateCached (arg0_lvl: LoadedSubadminLevel, arg1_kidx: nu
     let tpl: Adm0MetaTemplate = {
       fallback_name: '',
       has_fill: raw.includes('"polygonFill":"'),
-      prefix: raw.slice(0, split_idx),
+      prefix_buf: Buffer.from(raw.slice(0, split_idx), 'utf8'),
       raw_fallback: null,
-      suffix: raw.slice(split_idx),
+      suffix_buf: Buffer.from(raw.slice(split_idx), 'utf8'),
     }
     arr[arg1_kidx] = tpl
     return tpl
@@ -290,9 +332,9 @@ function getAdm0MetaTemplateCached (arg0_lvl: LoadedSubadminLevel, arg1_kidx: nu
     let tpl: Adm0MetaTemplate = {
       fallback_name: String(parsed?.properties?.name || ''),
       has_fill: Boolean(parsed?.properties?.polygonFill),
-      prefix: '',
+      prefix_buf: EMPTY_META_BUF,
       raw_fallback: parsed,
-      suffix: '',
+      suffix_buf: EMPTY_META_BUF,
     }
     arr[arg1_kidx] = tpl
     return tpl
@@ -328,7 +370,9 @@ function assembleDvsbV2Buffer (
   let tri_index_cnt = 0
   let has_compiled_adm0 = false
   let formatted_date = UfDate.formatDate(arg2_date_obj)
-  let v3_adm0_meta_parts: string[] = []
+  let formatted_date_frag_buf = Buffer.from(`,"date":${JSON.stringify(formatted_date)}`, 'utf8')
+  let v3_adm0_meta_segs: Array<{ dyn: Buffer; prefix: Buffer; suffix: Buffer }> = []
+  let v3_adm0_meta_len = 0
   let v3_adm0_rgba_override: Map<number, number> | null = null
   let tier_poly_cnts: [number, number, number, number] = [arg5_adm0.polys, 0, 0, 0]
   let tier_ring_cnts: [number, number, number, number] = [arg5_adm0.rings, 0, 0, 0]
@@ -366,26 +410,18 @@ function assembleDvsbV2Buffer (
       let n_si = lvl.kf_name_str_idx[kidx]
       let feat_name = lvl.str_bytes.toString('utf8', lvl.str_offsets[n_si], lvl.str_offsets[n_si + 1]) || tpl?.fallback_name || ''
       let cap_info = getStateCapitalInfo(st_id, arg2_date_obj.year, feat_name, arg8_get_full_state_by_id)
+      let cap_dyn = getCachedCapitalDynStrings(cap_info)
 
-      if (arg6_snap.fill_rgba[i] === 0 && cap_info.fill_color) {
+      if (arg6_snap.fill_rgba[i] === 0 && cap_dyn.packed_rgba !== 0) {
         if (!v3_adm0_rgba_override)
           v3_adm0_rgba_override = new Map()
-        v3_adm0_rgba_override.set(i, packHexColorUint32(cap_info.fill_color))
+        v3_adm0_rgba_override.set(i, cap_dyn.packed_rgba)
       }
 
-      if (tpl && tpl.prefix.length > 0) {
-        let dyn = `,"date":${JSON.stringify(formatted_date)},"is_acapital":${cap_info.is_acapital ? 'true' : 'false'}`
-        if (cap_info.cap_coords)
-          dyn += `,"cap_coords":[${cap_info.cap_coords[0]},${cap_info.cap_coords[1]}],"caplat":${cap_info.cap_coords[1]},"caplong":${cap_info.cap_coords[0]}`
-        if (cap_info.capkey !== undefined)
-          dyn += `,"capkey":${JSON.stringify(cap_info.capkey)}`
-        if (cap_info.capname !== undefined)
-          dyn += `,"capname":${JSON.stringify(cap_info.capname)}`
-        if (!tpl.has_fill && cap_info.fill_color) {
-          let fc_j = JSON.stringify(cap_info.fill_color)
-          dyn += `,"polygonFill":${fc_j},"fillColor":${fc_j},"fill_color":${fc_j},"color":${fc_j}`
-        }
-        v3_adm0_meta_parts.push(`${tpl.prefix}${dyn}${tpl.suffix}`)
+      if (tpl && tpl.prefix_buf.length > 0) {
+        let dyn_buf = (!tpl.has_fill && cap_info.fill_color) ? cap_dyn.dyn_with_fill_buf : cap_dyn.dyn_base_buf
+        v3_adm0_meta_segs.push({ dyn: dyn_buf, prefix: tpl.prefix_buf, suffix: tpl.suffix_buf })
+        v3_adm0_meta_len += tpl.prefix_buf.length + formatted_date_frag_buf.length + dyn_buf.length + tpl.suffix_buf.length
       } else {
         let base_props = tpl?.raw_fallback?.properties ? { ...tpl.raw_fallback.properties } : { adm_level: 0, is_subadmin: false }
         base_props.cap_coords = cap_info.cap_coords
@@ -401,14 +437,17 @@ function assembleDvsbV2Buffer (
           base_props.fill_color = base_props.fill_color || cap_info.fill_color
           base_props.color = base_props.color || cap_info.fill_color
         }
-        v3_adm0_meta_parts.push(JSON.stringify({ properties: base_props, raw_id: tpl?.raw_fallback?.raw_id }))
+        let fb_buf = Buffer.from(JSON.stringify({ properties: base_props, raw_id: tpl?.raw_fallback?.raw_id }), 'utf8')
+        v3_adm0_meta_segs.push({ dyn: EMPTY_META_BUF, prefix: fb_buf, suffix: EMPTY_META_BUF })
+        v3_adm0_meta_len += fb_buf.length
       }
     }
   }
 
-  let v3_adm0_meta_buf = has_compiled_adm0 && v3_adm0_meta_parts.length > 0
-    ? Buffer.from(`[${v3_adm0_meta_parts.join(',')}]`, 'utf8')
-    : arg5_adm0.meta_json_buf
+  let use_v3_meta_segs = has_compiled_adm0 && v3_adm0_meta_segs.length > 0
+  let adm0_meta_len = use_v3_meta_segs
+    ? (2 + (v3_adm0_meta_segs.length - 1) + v3_adm0_meta_len)
+    : arg5_adm0.meta_json_buf.length
 
   let adm0_cnt = arg5_adm0.entries.length
   let total_feats = adm0_cnt + f_cnt
@@ -436,7 +475,6 @@ function assembleDvsbV2Buffer (
   let rgba_bytes = total_feats * 4
   let str_off_bytes = (total_feats * 4 + 1) * 4
   let aligned_str_bytes = (total_str_bytes + 3) & ~3
-  let adm0_meta_len = v3_adm0_meta_buf.length
   let aligned_adm0_bytes = (adm0_meta_len + 3) & ~3
 
   let has_tri_tail = tri_index_cnt > 0 && fill_vert_cnt > 0 && fill_poly_cnt > 0
@@ -535,8 +573,24 @@ function assembleDvsbV2Buffer (
     out.fill(0, str_cursor + total_str_bytes, str_cursor + aligned_str_bytes)
   off += aligned_str_bytes
 
-  if (adm0_meta_len > 0)
-    v3_adm0_meta_buf.copy(out, off)
+  if (use_v3_meta_segs) {
+    let mc = off
+    out[mc++] = 91 //'['
+    for (let i = 0; i < v3_adm0_meta_segs.length; i++) {
+      if (i > 0)
+        out[mc++] = 44 //','
+      let seg = v3_adm0_meta_segs[i]
+      seg.prefix.copy(out, mc); mc += seg.prefix.length
+      if (seg.suffix.length > 0) {
+        formatted_date_frag_buf.copy(out, mc); mc += formatted_date_frag_buf.length
+        seg.dyn.copy(out, mc); mc += seg.dyn.length
+        seg.suffix.copy(out, mc); mc += seg.suffix.length
+      }
+    }
+    out[mc++] = 93 //']'
+  } else if (adm0_meta_len > 0) {
+    arg5_adm0.meta_json_buf.copy(out, off)
+  }
   if (aligned_adm0_bytes > adm0_meta_len)
     out.fill(0, off + adm0_meta_len, off + aligned_adm0_bytes)
   off += aligned_adm0_bytes
@@ -576,9 +630,10 @@ function assembleDvsbV2Buffer (
     }
   }
 
+  let adm0_pack_lod: 0 | 1 | 2 = lod_idx >= 2 ? 2 : (lod_idx as 0 | 1)
   for (let i = 0; i < adm0_cnt; i++) {
     let e = arg5_adm0.entries[i]
-    let g = e.lods[lod_idx >= 2 ? 2 : lod_idx]
+    let g = e.lods[adm0_pack_lod]
     let f_i = f_cursor++
     feat_poly[f_i] = p_cursor
     bboxes[f_i * 4 + 0] = e.bbox[0]
@@ -859,127 +914,4 @@ export async function querySubadminBinaryV2Async (arg0_opts: SubadminBinaryQuery
   )
 }
 
-/**
- * Reconstructs GeoJSON features directly from compiled subadmin archive asynchronously (for `.json` route compatibility).
- *
- * @param {SubadminBinaryQueryInput} arg0_opts
- *
- * @returns {Promise<HistoricalBorderFeature[]>}
- */
-export async function querySubadminGeoJsonV2Async (arg0_opts: SubadminBinaryQueryInput): Promise<HistoricalBorderFeature[]> {
-  let opts = arg0_opts
-  let { adm0_compiled_in_v3, include_adm0, level_names, lod_idx, max_per_level: raw_max } = resolveRequestedLevelSpec(opts)
-  let sub_level_names = adm0_compiled_in_v3 ? level_names.slice(1) : level_names
-  let sub_max = adm0_compiled_in_v3 ? raw_max.slice(1) : raw_max
-  let { levels: levels_to_query, max_per_level } = await ensureSubadminLevelsAsync(sub_level_names, sub_max)
-  let out: HistoricalBorderFeature[] = []
-
-  if (include_adm0 && opts.adm0Features) {
-    let bb = opts.bbox
-    for (let i = 0; i < opts.adm0Features.length; i++) {
-      let f = opts.adm0Features[i]
-      if (bb && Array.isArray(f.bbox) && f.bbox.length >= 4) {
-        if (f.bbox[2] < bb[0] || f.bbox[0] > bb[2] || f.bbox[3] < bb[1] || f.bbox[1] > bb[3])
-          continue
-      }
-      out.push({
-        ...f,
-        properties: {
-          ...f.properties,
-          adm_level: 0,
-          is_subadmin: false,
-        },
-      })
-    }
-  }
-
-  let match_summary = matchSubadminEntitiesIntoScratch(levels_to_query, opts.ts, opts.bbox, max_per_level, opts.getStateById)
-  if (match_summary.f_cnt === 0)
-    return out
-
-  let snap = snapshotScratchBatch(match_summary)
-  let page_maps = await resolveNeededPagesAsync(levels_to_query, lod_idx, snap.lvl_idx, snap.geom_id, snap.f_cnt, opts.signal)
-  for (let i = 0; i < snap.f_cnt; i++) {
-    let li = snap.lvl_idx[i]
-    let lvl = levels_to_query[li]
-    let eidx = snap.ent_idx[i]
-    let kidx = snap.kf_idx[i]
-    let gid = snap.geom_id[i]
-    let arch = lvl.geom_archives[lod_idx] || lvl.geom_archives[lvl.geom_archives.length - 1]
-    let pid = arch.geom_page_id[gid]
-    let page = page_maps[li].get(pid)!
-    let word_off = arch.geom_page_off[gid] >>> 2
-    let pc = arch.geom_poly_count[gid]
-    let rc = arch.geom_ring_count[gid]
-    let vc = arch.geom_vert_count[gid]
-    let d_bytes = arch.geom_delta_bytes[gid]
-
-    let r_word = word_off + pc
-    let v_i16_start = (r_word + rc) << 1
-    let delta_i16 = page.i16.subarray(v_i16_start, v_i16_start + (d_bytes >>> 1))
-    let decoded_verts = decodeDeltaInt16ToFloat32(delta_i16, vc)
-    let v_cursor = 0
-
-    let polys: number[][][][] = new Array(pc)
-    for (let p = 0; p < pc; p++) {
-      let num_rings = page.u32[word_off + p]
-      let rings: number[][][] = new Array(num_rings)
-      for (let r = 0; r < num_rings; r++) {
-        let nv = page.u32[r_word++]
-        let ring: number[][] = new Array(nv)
-        for (let v = 0; v < nv; v++) {
-          ring[v] = [decoded_verts[v_cursor++], decoded_verts[v_cursor++]]
-        }
-        rings[r] = ring
-      }
-      polys[p] = rings
-    }
-
-    let geometry: { coordinates: any; type: 'Polygon' | 'MultiPolygon' } = (pc === 1)
-      ? { coordinates: polys[0] || [], type: 'Polygon' }
-      : { coordinates: polys, type: 'MultiPolygon' }
-
-    let id_si = lvl.ent_id_str_idx[eidx]
-    let eid = lvl.str_bytes.toString('utf8', lvl.str_offsets[id_si], lvl.str_offsets[id_si + 1])
-    let s_name_idx = lvl.kf_name_str_idx[kidx]
-    let s_endo_idx = lvl.kf_endonym_str_idx[kidx]
-    let s_src_idx = lvl.kf_source_str_idx[kidx]
-    let name = lvl.str_bytes.toString('utf8', lvl.str_offsets[s_name_idx], lvl.str_offsets[s_name_idx + 1]) || eid
-    let endonym = lvl.str_bytes.toString('utf8', lvl.str_offsets[s_endo_idx], lvl.str_offsets[s_endo_idx + 1])
-    let src_str = lvl.str_bytes.toString('utf8', lvl.str_offsets[s_src_idx], lvl.str_offsets[s_src_idx + 1])
-    let st_id = lvl.kf_state_id[kidx] >= 0 ? lvl.kf_state_id[kidx] : undefined
-    let parent_st = (st_id !== undefined && opts.getStateById) ? opts.getStateById(st_id) : null
-    let start_d = UfDate.convertTimestampToDate(lvl.ent_start_ts[eidx])
-    let end_ts = lvl.ent_end_ts[eidx]
-    let end_d = end_ts < 999999999990 ? UfDate.convertTimestampToDate(end_ts) : null
-
-    out.push({
-      bbox: [
-        arch.geom_bbox[gid * 4 + 0],
-        arch.geom_bbox[gid * 4 + 1],
-        arch.geom_bbox[gid * 4 + 2],
-        arch.geom_bbox[gid * 4 + 3],
-      ],
-      geometry,
-      id: eid,
-      properties: {
-        _sanitized: true,
-        adm_level: lvl.adm_num,
-        endDate: end_d ? UfDate.formatDate(end_d) : 'Present',
-        endYear: end_d ? end_d.year : 2026,
-        endonym: endonym || undefined,
-        id: eid,
-        is_subadmin: true,
-        name,
-        parent_state_name: parent_st?.name || undefined,
-        resolved_sources: resolveSubadminCitationsCached(src_str),
-        source: src_str || undefined,
-        startDate: UfDate.formatDate(start_d),
-        startYear: start_d.year,
-        state_id: st_id,
-      },
-      type: 'Feature',
-    })
-  }
-  return out
-}
+export { querySubadminGeoJsonV2Async } from './atlas_subadmin_geojson.ts'

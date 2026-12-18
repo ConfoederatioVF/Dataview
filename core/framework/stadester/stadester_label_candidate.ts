@@ -1,0 +1,729 @@
+import {
+  collidesInFlatGrid,
+  getFlatCollisionNodes,
+  insertPlacedBoxFlat,
+  markDead4Box,
+} from './stadester_collision_grid.ts'
+import {
+  ensureCachedEqualEarthXY,
+  ensureCachedGlobeXYZ,
+  getCachedLabelMeta,
+  getCachedShortNameLen,
+  type SliceRenderCache,
+} from './stadester_layout_accel.ts'
+import { calcMercatorYFast } from './stadester_subquad.ts'
+import type { StadesterColumnarSlice } from './stadester_wire_decoder.ts'
+import type {
+  ColumnarSpatialGrid,
+  WorkerPlacedLabel,
+} from './stadester_worker_columnar.ts'
+import type { ColumnarLayoutRequest } from './stadester_worker_layout.ts'
+
+export interface LabelPlacementContext {
+  all_visible_selected: boolean
+  current_year: number
+  half_contrast: number
+  is_pop_asc?: boolean
+  is_two_desc_runs: boolean
+  is_unit_contrast: boolean
+  max_radius: number
+  min_radius: number
+  p_len: number
+  rad_mul: number
+  raw_selected_idxs: Uint32Array | null
+  sel_pos_gen: Uint32Array | null
+  sel_pos_gen_val: number
+  selected_caps?: Uint32Array | null
+  selected_idxs: Uint32Array | null
+  zoom: number
+  zoom_factor: number
+}
+
+export interface PlacerState {
+  apply_pop_floor: boolean
+  cam_len: number
+  cam_nx: number
+  cam_ny: number
+  cam_nz: number
+  can_drop_dead_cells: boolean
+  cap_arr: Uint8Array
+  cap_col_map: Map<number, string>
+  cap_name_map: Map<number, string>
+  cap_sid_map: Map<number, number | string>
+  cart_target_x: number
+  cart_target_y: number
+  coll_cell_gen: Uint32Array
+  coll_cell_head: Int32Array
+  coll_cols: number
+  coll_gen: number
+  coll_rows: number
+  coords: Float32Array
+  country_dict: string[]
+  country_dict_len: number
+  country_ids: Uint16Array | Uint8Array
+  dead_bits: Uint32Array
+  dead_cols: number
+  dead_row_words: number
+  dead_rows: number
+  dead_tile_rows: number
+  dead4_bits: Uint32Array
+  dead4_cols: number
+  dead4_row_words: number
+  dead4_rows: number
+  east_bound: number
+  effective_max_labels: number
+  g_p0: number
+  g_p1: number
+  g_p11: number
+  g_p12: number
+  g_p13: number
+  g_p15: number
+  g_p3: number
+  g_p4: number
+  g_p5: number
+  g_p7: number
+  g_p8: number
+  g_p9: number
+  globe_viewport: any
+  grid: ColumnarSpatialGrid
+  half_contrast: number
+  half_h: number
+  half_w: number
+  has_globe_mat: boolean
+  heap_size: number
+  horizon_dot: number
+  hot_f32: Float32Array
+  hot_f64: Float64Array
+  hot_u32: Uint32Array
+  is_cartesian: boolean
+  is_equal_earth: boolean
+  is_globe: boolean
+  is_unit_contrast: boolean
+  lbl_wrap: boolean
+  m_c_lng: number
+  m_c_merc_y: number
+  m_cos_b: number
+  m_cos_p: number
+  m_d: number
+  m_sin_b: number
+  m_sin_p: number
+  m_world_size: number
+  m_ws_over_360: number
+  max_candidates: number
+  max_radius: number
+  max_x_lim: number
+  max_y_lim: number
+  merc_is_flat: boolean
+  min_pop_floor: number
+  min_radius: number
+  min_x_lim: number
+  min_y_lim: number
+  n_bound: number
+  parseHexColorToRgba: (arg0_hex?: string, arg1_alpha?: number) => [number, number, number, number] | undefined
+  placed_labels: WorkerPlacedLabel[]
+  placed_n: number
+  placed_x1: Float32Array
+  placed_x2: Float32Array
+  placed_y1: Float32Array
+  placed_y2: Float32Array
+  pops: Float32Array
+  projection: string
+  rad_mul: number
+  render_cache: SliceRenderCache
+  req: ColumnarLayoutRequest
+  s: number
+  scale: number
+  slice: StadesterColumnarSlice
+  stream_count: number
+  use_collision: boolean
+  use_dead_bits: boolean
+  w: number
+  window_h: number
+  window_w: number
+  zoom_factor: number
+}
+
+let INV_100K = 1/100000
+let cap_rgba_cache = new Map<string, [number, number, number, number]>()
+
+
+/**
+ * Computes pixel bubble radius for a settlement population using hoisted layout constants.
+ *
+ * @param {PlacerState} arg0_st
+ * @param {number} arg1_pop
+ *
+ * @returns {number}
+ */
+export function calcRadForPop (arg0_st: PlacerState, arg1_pop: number): number {
+  let base_r = arg1_pop > 0 ? arg1_pop*INV_100K : 0
+  let scaled_pow = arg0_st.is_unit_contrast ? Math.sqrt(base_r) : Math.pow(base_r, arg0_st.half_contrast)
+  let raw_rad = (arg0_st.min_radius + scaled_pow*arg0_st.rad_mul)*arg0_st.zoom_factor
+
+  //Return statement
+  return Math.max(arg0_st.min_radius, Math.min(arg0_st.max_radius, raw_rad))
+}
+
+
+/**
+ * Commits a collision-free candidate settlement label into `arg0_st.placed_labels` and the flat collision grid.
+ * Returns `true` when `effective_max_labels` has been reached.
+ *
+ * @returns {boolean}
+ */
+export function commitPlacedLabel (
+  arg0_st: PlacerState,
+  arg1_s_idx: number,
+  arg2_is_c: boolean,
+  arg3_pop: number,
+  arg4_px: number,
+  arg5_py: number,
+  arg6_rad: number,
+  arg7_box_x1: number,
+  arg8_box_y1: number,
+  arg9_box_x2: number,
+  arg10_box_y2: number
+): boolean {
+  let st = arg0_st
+  let s_idx = arg1_s_idx
+  let is_c = arg2_is_c
+  let meta = getCachedLabelMeta(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+  let short_name = meta.short_name
+  if (!short_name)
+    return false
+
+  let box_idx = st.placed_n
+  st.placed_x1[box_idx] = arg7_box_x1
+  st.placed_y1[box_idx] = arg8_box_y1
+  st.placed_x2[box_idx] = arg9_box_x2
+  st.placed_y2[box_idx] = arg10_box_y2
+  st.placed_n = box_idx + 1
+
+  if (st.use_collision) {
+    insertPlacedBoxFlat(box_idx, arg7_box_x1, arg8_box_y1, arg9_box_x2, arg10_box_y2, st.coll_cols, st.coll_rows, st.coll_gen, st.dead_cols, st.dead_rows, st.dead_row_words, st.use_dead_bits)
+    if (!st.use_dead_bits)
+      markDead4Box(arg7_box_x1, arg8_box_y1, arg9_box_x2, arg10_box_y2)
+  }
+
+  let cap_rgba: [number, number, number, number] | undefined = undefined
+  if (is_c) {
+    let raw_cap_c = st.cap_col_map.get(s_idx)
+    if (raw_cap_c) {
+      cap_rgba = cap_rgba_cache.get(raw_cap_c)
+      if (!cap_rgba) {
+        let parsed = st.parseHexColorToRgba(raw_cap_c)
+        if (parsed) {
+          if (cap_rgba_cache.size > 512)
+            cap_rgba_cache.clear()
+          cap_rgba_cache.set(raw_cap_c, parsed)
+          cap_rgba = parsed
+        }
+      }
+    }
+  }
+
+  st.placed_labels.push({
+    capitalColor: cap_rgba,
+    capitalOf: is_c ? st.cap_name_map.get(s_idx) : undefined,
+    capitalStateId: is_c ? st.cap_sid_map.get(s_idx) : undefined,
+    country: meta.country,
+    isCapital: is_c,
+    key: meta.key,
+    keyShortHash: meta.key_short_hash,
+    name: meta.full_name,
+    other_names: meta.other_names,
+    pixelRadius: arg6_rad,
+    population: arg3_pop,
+    position: st.is_equal_earth ? [arg4_px, arg5_py, 0] : meta.pos_geo,
+    projection: st.projection,
+    rawCoords: meta.raw_coords,
+    shortName: short_name,
+  })
+
+  //Return statement
+  return st.placed_labels.length >= st.effective_max_labels
+}
+
+
+/**
+ * Sorts `arg0_labels` ascending by population in O(L) when already ordered as `(capitals desc, non-capitals desc)`,
+ * falling back to standard sort otherwise.
+ *
+ * @param {WorkerPlacedLabel[]} arg0_labels
+ *
+ * @returns {WorkerPlacedLabel[]}
+ */
+export function sortPlacedLabelsAsc (arg0_labels: WorkerPlacedLabel[]): WorkerPlacedLabel[] {
+  let labels = arg0_labels
+  let n = labels.length
+  if (n <= 1)
+    return labels
+
+  let cap_end = 0
+  for (; cap_end < n && labels[cap_end].isCapital;)
+    cap_end++
+  let ok = true
+  for (let i = 1; i < cap_end; i++) {
+    if ((labels[i - 1].population || 0) < (labels[i].population || 0)) {
+      ok = false
+      break
+    }
+  }
+  if (ok) {
+    for (let i = cap_end + 1; i < n; i++) {
+      if ((labels[i - 1].population || 0) < (labels[i].population || 0)) {
+        ok = false
+        break
+      }
+    }
+  }
+  if (!ok) {
+    labels.sort((arg0_a, arg1_b) => (arg0_a.population || 0) - (arg1_b.population || 0))
+    return labels
+  }
+  if (cap_end === 0 || cap_end === n) {
+    labels.reverse()
+    return labels
+  }
+  let out: WorkerPlacedLabel[] = new Array(n)
+  let c = cap_end - 1
+  let k = n - 1
+  let w = 0
+  for (; c >= 0 && k >= cap_end;) {
+    if ((labels[c].population || 0) <= (labels[k].population || 0))
+      out[w++] = labels[c--]
+    else
+      out[w++] = labels[k--]
+  }
+  for (; c >= 0;)
+    out[w++] = labels[c--]
+  for (; k >= cap_end;)
+    out[w++] = labels[k--]
+
+  //Return statement
+  return out
+}
+
+
+/**
+ * Ultra-tight flat-Mercator candidate sweep reading ONLY the single L2-hot 32-byte city record
+ * (`hot_f32`/`hot_u32`/`hot_f64`) warmed moments earlier by `packGrowthPointsFlat`:
+ * ZERO `pops` reads, ZERO `cap_arr` reads, ZERO `Math.sqrt`, ZERO `Math.log10` for rejected candidates.
+ *
+ * @returns {boolean}
+ */
+export function sweepFlatMercatorCandidates (
+  arg0_st: PlacerState,
+  arg1_idxs: Uint32Array,
+  arg2_start: number,
+  arg3_end: number,
+  arg4_step: number,
+  arg5_force_cap: number,
+  arg6_skip_caps: boolean,
+  arg7_apply_floor: boolean,
+  arg8_scanned_ref: { n: number }
+): boolean {
+  let st = arg0_st
+  let idxs = arg1_idxs
+  let coll_cell_gen = st.coll_cell_gen
+  let coll_cell_head = st.coll_cell_head
+  let coll_cols = st.coll_cols
+  let coll_gen = st.coll_gen
+  let coll_rows = st.coll_rows
+  let nodes = getFlatCollisionNodes()
+  let n_box = nodes.node_box
+  let n_next = nodes.node_next
+  let px1 = st.placed_x1
+  let py1 = st.placed_y1
+  let px2 = st.placed_x2
+  let py2 = st.placed_y2
+  let inv72 = 1/72
+  let inv32 = 1/32
+  let d4 = st.dead4_bits
+  let d4_cols = st.dead4_cols
+  let d4_rows = st.dead4_rows
+  let d4_rw = st.dead4_row_words
+  let east = st.east_bound
+  let half_h = st.half_h
+  let half_w = st.half_w
+  let hf = st.hot_f32
+  let h64 = st.hot_f64
+  let hu = st.hot_u32
+  let lbl_wrap = st.lbl_wrap
+  let m_c_lng = st.m_c_lng
+  let m_c_my = st.m_c_merc_y
+  let m_ws = st.m_world_size
+  let m_ws360 = st.m_ws_over_360
+  let max_cand = st.max_candidates
+  let max_r = st.max_radius
+  let max_x = st.max_x_lim
+  let max_y = st.max_y_lim
+  let min_r = st.min_radius
+  let min_sqrt_floor = arg7_apply_floor ? Math.sqrt(st.min_pop_floor*INV_100K) : 0
+  let min_x = st.min_x_lim
+  let min_y = st.min_y_lim
+  let north = st.n_bound
+  let pops = st.pops
+  let rad_base = min_r*st.zoom_factor
+  let rad_scale = st.rad_mul*st.zoom_factor
+  let scanned = arg8_scanned_ref.n
+  let south = st.s
+  let use_coll = st.use_collision
+  let west = st.w
+
+  for (let i = arg2_start; arg4_step > 0 ? i < arg3_end : i >= arg3_end; i += arg4_step) {
+    if (scanned >= max_cand) {
+      arg8_scanned_ref.n = scanned
+      return true
+    }
+    let s_idx = idxs[i]
+    let o8 = s_idx*8
+    let is_c = arg5_force_cap === 1 ? true : (arg5_force_cap === 0 ? false : ((hu[o8 + 3] & 0x80000000) !== 0))
+    if (arg6_skip_caps && is_c)
+      continue
+    let sp = hf[o8 + 2]
+    if (arg7_apply_floor && !is_c && sp < min_sqrt_floor && pops[s_idx] < st.min_pop_floor)
+      break
+    let c_lon = hf[o8]
+    let c_lat = hf[o8 + 1]
+    if (c_lat < south || c_lat > north)
+      continue
+    if (!lbl_wrap ? (c_lon < west || c_lon > east) : (c_lon < west && c_lon > east))
+      continue
+
+    scanned++
+    let d_lon = c_lon - m_c_lng
+    if (d_lon > 180)
+      d_lon -= 360
+    else if (d_lon < -180)
+      d_lon += 360
+    let sx = half_w + d_lon*m_ws360
+    if (sx < min_x || sx > max_x)
+      continue
+    let my_v = h64[s_idx*4 + 3]
+    if (my_v !== my_v) {
+      my_v = calcMercatorYFast(c_lat)
+      h64[s_idx*4 + 3] = my_v
+    }
+    let sy = half_h + (my_v - m_c_my)*m_ws
+    if (sy < min_y || sy > max_y)
+      continue
+
+    let raw_r = rad_base + sp*rad_scale
+    let rad = raw_r > max_r ? max_r : raw_r
+    let box_x1 = sx + rad + 4
+    let d4_row_off = -1
+    if (use_coll && st.placed_n > 0) {
+      let d4y = Math.floor((sy + 40)*0.25)
+      if (d4y >= 0 && d4y < d4_rows) {
+        d4_row_off = d4y*d4_rw
+        let d4x = Math.floor((box_x1 + 80)*0.25)
+        if (d4x >= 0 && d4x < d4_cols && (d4[d4_row_off + (d4x >>> 5)] & (1 << (d4x & 31))) !== 0)
+          continue
+      }
+    }
+    let tw = hf[o8 + 4]
+    if (tw === 0)
+      continue
+    let hh = hf[o8 + 5]
+    if (hh === 0) {
+      let pop_v = pops[s_idx]
+      let fs_v = 9 + Math.log10(pop_v > 1000 ? pop_v : 1000)*0.9
+      if (fs_v < 10)
+        fs_v = 10
+      else if (fs_v > 15)
+        fs_v = 15
+      hh = (fs_v + 4)*0.5
+      hf[o8 + 5] = hh
+    }
+    let box_y1 = sy - hh
+    let box_y2 = sy + hh
+
+    let box_x2: number
+    if (tw > 0) {
+      box_x2 = box_x1 + tw
+      if (d4_row_off >= 0) {
+        let d4x2 = Math.floor((box_x2 + 62.2)*0.25)
+        if (d4x2 >= 0 && d4x2 < d4_cols && (d4[d4_row_off + (d4x2 >>> 5)] & (1 << (d4x2 & 31))) !== 0)
+          continue
+        if (tw > 52) {
+          let d4xm = Math.floor(((box_x1 + box_x2 - 17.8)*0.5 + 80)*0.25)
+          if (d4xm >= 0 && d4xm < d4_cols && (d4[d4_row_off + (d4xm >>> 5)] & (1 << (d4xm & 31))) !== 0)
+            continue
+        }
+      }
+      if (use_coll && st.placed_n > 0) {
+        let gx1 = Math.floor((box_x1 + 140)*inv72)
+        if (gx1 < 0)
+          gx1 = 0
+        let gx2 = Math.floor((box_x2 + 148)*inv72)
+        if (gx2 >= coll_cols)
+          gx2 = coll_cols - 1
+        let gy1 = Math.floor((box_y1 + 62)*inv32)
+        if (gy1 < 0)
+          gy1 = 0
+        let gy2 = Math.floor((box_y2 + 66)*inv32)
+        if (gy2 >= coll_rows)
+          gy2 = coll_rows - 1
+        let hit = false
+        for (let y = gy1; y <= gy2 && !hit; y++) {
+          let row_off = y*coll_cols
+          for (let x = gx1; x <= gx2; x++) {
+            let cell = row_off + x
+            if (coll_cell_gen[cell] !== coll_gen)
+              continue
+            for (let k = coll_cell_head[cell]; k !== -1; k = n_next[k]) {
+              let bi = n_box[k]
+              if (box_x1 < px2[bi] + 4 && box_x2 > px1[bi] - 4 && box_y1 < py2[bi] + 2 && box_y2 > py1[bi] - 2) {
+                hit = true
+                break
+              }
+            }
+            if (hit)
+              break
+          }
+        }
+        if (hit)
+          continue
+      }
+    } else {
+      let fs = hh*2 - 4
+      if (use_coll && st.placed_n > 0) {
+        if (collidesInFlatGrid(box_x1, box_y1, box_x1 + fs*0.58 + 12, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
+          continue
+      }
+      let slen = getCachedShortNameLen(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+      if (slen === 0) {
+        hf[o8 + 4] = 0
+        continue
+      }
+      tw = slen*(fs*0.58) + 12
+      hf[o8 + 4] = tw
+      box_x2 = box_x1 + tw
+      if (use_coll && st.placed_n > 0) {
+        if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
+          continue
+      }
+    }
+
+    let prev_n = st.placed_n
+    let reached = commitPlacedLabel(st, s_idx, is_c, pops[s_idx], c_lon, c_lat, rad, box_x1, box_y1, box_x2, box_y2)
+    if (st.placed_n !== prev_n) {
+      let cur_nodes = getFlatCollisionNodes()
+      n_box = cur_nodes.node_box
+      n_next = cur_nodes.node_next
+    }
+    if (reached) {
+      arg8_scanned_ref.n = scanned
+      return true
+    }
+  }
+
+  arg8_scanned_ref.n = scanned
+
+  //Return statement
+  return false
+}
+
+
+/**
+ * Projects, collision-tests, and (if clear) places one candidate settlement label with zero nested closures.
+ * Returns `true` when `effective_max_labels` has been reached.
+ *
+ * @param {PlacerState} arg0_st
+ * @param {number} arg1_s_idx
+ * @param {boolean} arg2_is_c
+ * @param {number} arg3_pop
+ *
+ * @returns {boolean}
+ */
+export function tryPlaceLabelCandidate (
+  arg0_st: PlacerState,
+  arg1_s_idx: number,
+  arg2_is_c: boolean,
+  arg3_pop: number
+): boolean {
+  let st = arg0_st
+  let s_idx = arg1_s_idx
+  let is_c = arg2_is_c
+  let pop = arg3_pop
+  let hf = st.hot_f32
+  let o8 = s_idx*8
+  let c_lon = hf[o8]
+  let c_lat = hf[o8 + 1]
+  let coords = st.coords
+  let o2 = s_idx*2
+
+  let px = c_lon
+  let py = c_lat
+  let sx: number
+  let sy: number
+  if (st.is_globe) {
+    let g_arr = st.render_cache.globe_xyz
+    let o3 = s_idx*3
+    let ux: number
+    let uy: number
+    let uz: number
+    if (g_arr && g_arr[o3] === g_arr[o3]) {
+      ux = g_arr[o3]
+      uy = g_arr[o3 + 1]
+      uz = g_arr[o3 + 2]
+    } else {
+      g_arr = ensureCachedGlobeXYZ(st.render_cache, coords, s_idx)
+      ux = g_arr[o3]
+      uy = g_arr[o3 + 1]
+      uz = g_arr[o3 + 2]
+    }
+    if (st.cam_len > 0.001 && (ux*st.cam_nx + uy*st.cam_ny + uz*st.cam_nz - st.horizon_dot) < -0.005)
+      return false
+    if (st.has_globe_mat) {
+      let w_clip = st.g_p3*ux + st.g_p7*uy + st.g_p11*uz + st.g_p15
+      if (w_clip === 0)
+        return false
+      let inv_w = 1/w_clip
+      sx = (st.g_p0*ux + st.g_p4*uy + st.g_p8*uz + st.g_p12)*inv_w
+      sy = (st.g_p1*ux + st.g_p5*uy + st.g_p9*uz + st.g_p13)*inv_w
+    } else if (st.globe_viewport) {
+      let gp = st.globe_viewport.project([c_lon, c_lat])
+      sx = gp[0]
+      sy = gp[1]
+    } else {
+      return false
+    }
+  } else if (st.is_cartesian) {
+    if (st.is_equal_earth) {
+      let ee_arr = st.render_cache.ee_xy
+      if (ee_arr && ee_arr[o2] === ee_arr[o2]) {
+        px = ee_arr[o2]
+        py = ee_arr[o2 + 1]
+      } else {
+        ee_arr = ensureCachedEqualEarthXY(st.render_cache, coords, s_idx)
+        px = ee_arr[o2]
+        py = ee_arr[o2 + 1]
+      }
+    }
+    sx = st.half_w + (px - st.cart_target_x)*st.scale
+    sy = st.half_h - (py - st.cart_target_y)*st.scale
+  } else if (st.merc_is_flat) {
+    let d_lon = c_lon - st.m_c_lng
+    if (d_lon > 180)
+      d_lon -= 360
+    else if (d_lon < -180)
+      d_lon += 360
+    let my_v = st.hot_f64[s_idx*4 + 3]
+    if (my_v !== my_v) {
+      my_v = calcMercatorYFast(c_lat)
+      st.hot_f64[s_idx*4 + 3] = my_v
+    }
+    sx = st.half_w + d_lon*st.m_ws_over_360
+    sy = st.half_h + (my_v - st.m_c_merc_y)*st.m_world_size
+  } else {
+    let d_lon = c_lon - st.m_c_lng
+    if (d_lon > 180)
+      d_lon -= 360
+    else if (d_lon < -180)
+      d_lon += 360
+    let my_v = st.hot_f64[s_idx*4 + 3]
+    if (my_v !== my_v) {
+      my_v = calcMercatorYFast(c_lat)
+      st.hot_f64[s_idx*4 + 3] = my_v
+    }
+    let dx = d_lon*st.m_ws_over_360
+    let dy = (my_v - st.m_c_merc_y)*st.m_world_size
+    let x_rot = dx*st.m_cos_b + dy*st.m_sin_b
+    let y_rot = -dx*st.m_sin_b + dy*st.m_cos_b
+    let z_cam = st.m_d - y_rot*st.m_sin_p
+    if (z_cam <= 1.0)
+      return false
+    let inv_z = st.m_d/z_cam
+    sx = st.half_w + x_rot*inv_z
+    sy = st.half_h + y_rot*st.m_cos_p*inv_z
+  }
+
+  if (sx < st.min_x_lim || sx > st.max_x_lim || sy < st.min_y_lim || sy > st.max_y_lim || sx !== sx || sy !== sy)
+    return false
+
+  let rad: number
+  if (st.is_unit_contrast) {
+    let raw_r = (st.min_radius + hf[o8 + 2]*st.rad_mul)*st.zoom_factor
+    rad = raw_r > st.max_radius ? st.max_radius : raw_r
+  } else {
+    rad = calcRadForPop(st, pop)
+  }
+  let box_x1 = sx + rad + 4
+
+  //L1 exact 2x2px Minkowski dead-zone single-bit reject (left anchor)
+  let dty = 0
+  let dead_row_off = -1
+  if (st.use_dead_bits && st.placed_n > 0) {
+    dty = Math.floor((sy + 40)*0.5)
+    if (dty >= 0 && dty < st.dead_rows) {
+      dead_row_off = dty*st.dead_row_words
+      let dtx = Math.floor((box_x1 + 80)*0.5)
+      if (dtx >= 0 && dtx < st.dead_cols) {
+        if ((st.dead_bits[dead_row_off + (dtx >>> 5)] & (1 << (dtx & 31))) !== 0)
+          return false
+      }
+    }
+  }
+
+  let tw = hf[o8 + 4]
+  if (tw === 0)
+    return false
+  let hh = hf[o8 + 5]
+  if (hh === 0) {
+    let fs_v = 9 + Math.log10(pop > 1000 ? pop : 1000)*0.9
+    if (fs_v < 10)
+      fs_v = 10
+    else if (fs_v > 15)
+      fs_v = 15
+    hh = (fs_v + 4)*0.5
+    hf[o8 + 5] = hh
+  }
+  let box_y1 = sy - hh
+  let box_y2 = sy + hh
+  let box_x2: number
+  if (tw > 0) {
+    box_x2 = box_x1 + tw
+    if (dead_row_off >= 0) {
+      let dtx2 = Math.floor((box_x2 - 17.8 + 80)*0.5)
+      if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
+        return false
+      if (tw > 52) {
+        let dtxm = Math.floor(((box_x1 + box_x2 - 17.8)*0.5 + 80)*0.5)
+        if (dtxm >= 0 && dtxm < st.dead_cols && (st.dead_bits[dead_row_off + (dtxm >>> 5)] & (1 << (dtxm & 31))) !== 0)
+          return false
+      }
+    }
+    if (st.use_collision && st.placed_n > 0) {
+      if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+        return false
+    }
+  } else {
+    let fs = hh*2 - 4
+    if (st.use_collision && st.placed_n > 0) {
+      if (collidesInFlatGrid(box_x1, box_y1, box_x1 + fs*0.58 + 12, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+        return false
+    }
+    let slen = getCachedShortNameLen(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+    if (slen === 0) {
+      hf[o8 + 4] = 0
+      return false
+    }
+    tw = slen*(fs*0.58) + 12
+    hf[o8 + 4] = tw
+    box_x2 = box_x1 + tw
+    if (dead_row_off >= 0) {
+      let dtx2 = Math.floor((box_x2 - 17.8 + 80)*0.5)
+      if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
+        return false
+    }
+    if (st.use_collision && st.placed_n > 0) {
+      if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+        return false
+    }
+  }
+
+  //Return statement
+  return commitPlacedLabel(st, s_idx, is_c, pop, px, py, rad, box_x1, box_y1, box_x2, box_y2)
+}

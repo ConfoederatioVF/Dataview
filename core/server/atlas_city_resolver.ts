@@ -1,15 +1,19 @@
 import fs from 'fs'
-import path from 'path'
+import fsp from 'fs/promises'
 import { FilepathDefines } from './filepath_defines.ts'
 import { normalizeCapitalNameStem } from '../framework/stadester/city_metadata_framework.ts'
+import {
+  type CityCoordRecord,
+  city_coords_by_key,
+  city_coords_by_norm_name,
+  city_coords_spatial_grid,
+  ensureCityCoordsLoaded,
+  isCityCoordsMetaLoaded,
+  NON_ASCII_RE,
+  startCityCoordsBackgroundLoad,
+} from './atlas_city_coords_store.ts'
 
-export interface CityCoordRecord {
-  coords: [number, number]
-  country?: string
-  key: string
-  name: string
-  other_names?: string[]
-}
+export { type CityCoordRecord, ensureCityCoordsLoaded }
 
 export interface StateCapitalInfo {
   cap_coords?: [number, number]
@@ -20,11 +24,8 @@ export interface StateCapitalInfo {
   state_id?: number
 }
 
+let cached_states_raw_list: any[] | null = null
 let capital_info_cache: Map<string, StateCapitalInfo> = new Map()
-let city_coords_by_key: Map<string, CityCoordRecord> = new Map()
-let city_coords_by_norm_name: Map<string, CityCoordRecord[]> = new Map()
-let city_coords_loaded = false
-let city_coords_spatial_grid: Map<string, CityCoordRecord[]> = new Map()
 let city_name_coords_cache: Map<string, { coords?: [number, number]; key?: string } | null> = new Map()
 let contemp_city_cache: Map<string, { coords?: [number, number]; key: string }> = new Map()
 let state_capitals_data: Record<number, { acapital: boolean; fill?: string; timeline?: Array<{ city: string; coords?: [number, number]; key?: string; start: string; start_frac: number; stop: string; stop_frac: number }> }> | null = null
@@ -34,6 +35,16 @@ let states_base_entries: Array<{ base_s: string; list: Array<{ start_year: numbe
 let states_by_clean_name: Map<string, Array<{ start_year: number; state_id: number; stop_year: number }>> = new Map()
 let states_by_edge_word: Map<string, number[]> = new Map()
 let states_name_map: Map<string, Array<{ start_year: number; state_id: number; stop_year: number }>> | null = null
+
+/**
+ * Returns the parsed `states.json` array once loaded by `atlas_city_resolver` so downstream
+ * services avoid re-reading and re-parsing `states.json` synchronously on the hot request path.
+ *
+ * @returns {any[] | null}
+ */
+export function getCachedStatesList (): any[] | null {
+  return cached_states_raw_list
+}
 
 let STATIC_CSHAPES_ALIAS_MAP: Record<string, string[]> = {
   argentina: ['argentine republic'],
@@ -125,57 +136,7 @@ function ensureStatesNameMapLoaded (): void {
   if (!fs.existsSync(states_path))
     return
   try {
-    let raw_states = JSON.parse(fs.readFileSync(states_path, 'utf-8'))
-    let all_keys = Object.keys(raw_states)
-    let base_map = new Map<string, Array<{ start_year: number; state_id: number; stop_year: number }>>()
-    let addEdgeWord = (arg0_word: string, arg1_idx: number) => {
-      if (!arg0_word)
-        return
-      let arr_w = states_by_edge_word.get(arg0_word)
-      if (!arr_w) {
-        states_by_edge_word.set(arg0_word, [arg1_idx])
-      } else if (arr_w[arr_w.length - 1] !== arg1_idx) {
-        arr_w.push(arg1_idx)
-      }
-    }
-    for (let i = 0; i < all_keys.length; i++) {
-      let s = raw_states[all_keys[i]]
-      if (s && s.state_id !== undefined) {
-        let entry = {
-          start_year: s.start_year ?? -99999,
-          state_id: Number(s.state_id),
-          stop_year: s.stop_year ?? 99999,
-        }
-        let s_name = (s.name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim()
-        let arr = states_name_map.get(s_name)
-        if (!arr) {
-          arr = []
-          states_name_map.set(s_name, arr)
-        }
-        arr.push(entry)
-
-        let base_s = s_name.replace(/\(.*?\)/g, '').trim()
-        if (!states_by_clean_name.has(base_s))
-          states_by_clean_name.set(base_s, [])
-        states_by_clean_name.get(base_s)!.push(entry)
-
-        if (!base_map.has(base_s)) {
-          let base_arr: Array<{ start_year: number; state_id: number; stop_year: number }> = []
-          base_map.set(base_s, base_arr)
-          let idx = states_base_entries.length
-          states_base_entries.push({ base_s, list: base_arr })
-          let sp0 = base_s.indexOf(' ')
-          if (sp0 < 0) {
-            addEdgeWord(base_s, idx)
-          } else {
-            let sp1 = base_s.lastIndexOf(' ')
-            addEdgeWord(base_s.slice(0, sp0), idx)
-            addEdgeWord(base_s.slice(sp1 + 1), idx)
-          }
-        }
-        base_map.get(base_s)!.push(entry)
-      }
-    }
+    indexStatesRawObject(JSON.parse(fs.readFileSync(states_path, 'utf-8')))
   } catch {
     //Ignore parsing error
   }
@@ -191,219 +152,106 @@ export function prewarmCityResolver (): void {
 }
 
 /**
- * Loads and indexes all city coordinates from data/stadester/all_cities_coords.json.
- *
- * @returns {void}
+ * Indexes parsed `states.json` objects into `states_name_map`, `states_by_clean_name`, and `states_by_edge_word`.
  */
-export let ensureCityCoordsLoaded = function (): void {
-  //Guard clauses
-  if (city_coords_loaded)
-    return
-
-  city_coords_loaded = true
-
-  //Declare local instance variables
-  let coords_path = FilepathDefines.get().filepaths.stadester_coords
-  let list: any[]
-  let raw: any
-
-  //Guard clauses
-  if (!fs.existsSync(coords_path))
-    return
-
-  //Function body
-  try {
-    raw = JSON.parse(fs.readFileSync(coords_path, 'utf-8'))
-    list = Object.values(raw)
-
-    for (let i = 0; i < list.length; i++) {
-      let item = list[i]
-      if (!item || !item.key || !Array.isArray(item.coords) || item.coords.length < 2)
-        continue
-
-      let rec: CityCoordRecord = {
-        coords: [item.coords[0], item.coords[1]],
-        country: item.country,
-        key: item.key,
-        name: item.name || '',
-        other_names: item.other_names,
-      }
-
-      city_coords_by_key.set(item.key, rec)
-      city_coords_by_key.set(item.key.toLowerCase().trim(), rec)
-
-      let norm_key = item.key.replace(/^(stadester|ghsl|oxford)-/i, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
-      if (norm_key && !city_coords_by_key.has(norm_key))
-        city_coords_by_key.set(norm_key, rec)
-
-      let names_to_index: string[] = []
-      if (item.name)
-        names_to_index.push(item.name)
-      if (Array.isArray(item.other_names)) {
-        for (let x = 0; x < item.other_names.length; x++)
-          names_to_index.push(item.other_names[x])
-      }
-
-      for (let x = 0; x < names_to_index.length; x++) {
-        let n_str = names_to_index[x]
-        let n_clean = n_str.replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').trim().toLowerCase()
-        let n_norm = n_clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
-        let n_strip = n_norm.replace(/^(al|ar|ash|az|an|at|ad|el|er)/, '').replace(/h$/, '')
-
-        let add_name = function (arg0_key: string) {
-          if (!arg0_key)
-            return
-          let arr = city_coords_by_norm_name.get(arg0_key)
-          if (!arr) {
-            arr = []
-            city_coords_by_norm_name.set(arg0_key, arr)
-          }
-          if (!arr.includes(rec))
-            arr.push(rec)
-        }
-
-        add_name(n_clean)
-        add_name(n_norm)
-        add_name(n_strip)
-      }
-
-      let cell_x = Math.floor(rec.coords[0])
-      let cell_y = Math.floor(rec.coords[1])
-      let cell_key = `${cell_x}_${cell_y}`
-      let cell_bucket = city_coords_spatial_grid.get(cell_key)
-      if (!cell_bucket) {
-        cell_bucket = []
-        city_coords_spatial_grid.set(cell_key, cell_bucket)
-      }
-      cell_bucket.push(rec)
+function indexStatesRawObject (arg0_raw_states: any): void {
+  if (Array.isArray(arg0_raw_states))
+    cached_states_raw_list = arg0_raw_states
+  states_name_map = new Map()
+  states_base_entries = []
+  states_by_clean_name.clear()
+  states_by_edge_word.clear()
+  let all_keys = Object.keys(arg0_raw_states || {})
+  let base_map = new Map<string, Array<{ start_year: number; state_id: number; stop_year: number }>>()
+  let addEdgeWord = (arg0_word: string, arg1_idx: number) => {
+    if (!arg0_word)
+      return
+    let arr_w = states_by_edge_word.get(arg0_word)
+    if (!arr_w) {
+      states_by_edge_word.set(arg0_word, [arg1_idx])
+    } else if (arr_w[arr_w.length - 1] !== arg1_idx) {
+      arr_w.push(arg1_idx)
     }
-
-    if (!city_coords_by_key.has('stadester-Macau-Macao')) {
-      let macau_rec: CityCoordRecord = {
-        coords: [113.5439, 22.1987],
-        country: 'Macao',
-        key: 'stadester-Macau-Macao',
-        name: 'Macau',
-        other_names: ['Macao', 'Aomen'],
-      }
-      city_coords_by_key.set('stadester-Macau-Macao', macau_rec)
-      city_coords_by_key.set('stadester-macau-macao', macau_rec)
-      city_coords_by_key.set('stadester-Macau-Macau', macau_rec)
-      city_coords_by_key.set('macaumacao', macau_rec)
-
-      let m_bucket = city_coords_spatial_grid.get('113_22')
-      if (!m_bucket) {
-        m_bucket = []
-        city_coords_spatial_grid.set('113_22', m_bucket)
-      }
-      m_bucket.push(macau_rec)
-    }
-
-    if (!city_coords_by_key.has('stadester-Vaduz-Liechtenstein')) {
-      let vaduz_rec: CityCoordRecord = {
-        coords: [9.521, 47.141],
-        country: 'Liechtenstein',
-        key: 'stadester-Vaduz-Liechtenstein',
-        name: 'Vaduz',
-        other_names: ['Vaduz'],
-      }
-      city_coords_by_key.set('stadester-Vaduz-Liechtenstein', vaduz_rec)
-      city_coords_by_key.set('stadester-vaduz-liechtenstein', vaduz_rec)
-      city_coords_by_key.set('vaduzliechtenstein', vaduz_rec)
-
-      let v_bucket = city_coords_spatial_grid.get('9_47')
-      if (!v_bucket) {
-        v_bucket = []
-        city_coords_spatial_grid.set('9_47', v_bucket)
-      }
-      v_bucket.push(vaduz_rec)
-    }
-
-    if (!city_coords_by_key.has('stadester-Saint Helier-Jersey')) {
-      let helier_rec: CityCoordRecord = {
-        coords: [-2.11, 49.1858],
-        country: 'Jersey',
-        key: 'stadester-Saint Helier-Jersey',
-        name: 'Saint Helier',
-        other_names: ['Saint Helier', 'St. Helier', 'St Helier'],
-      }
-      city_coords_by_key.set('stadester-Saint Helier-Jersey', helier_rec)
-      city_coords_by_key.set('stadester-saint helier-jersey', helier_rec)
-      city_coords_by_key.set('sainthelierjersey', helier_rec)
-
-      let h_bucket = city_coords_spatial_grid.get('-3_49')
-      if (!h_bucket) {
-        h_bucket = []
-        city_coords_spatial_grid.set('-3_49', h_bucket)
-      }
-      h_bucket.push(helier_rec)
-    }
-
-    let capitals_meta_path = FilepathDefines.get().root_folders.l_stad
-      ? path.join(FilepathDefines.get().root_folders.l_stad, 'stadester_2.0', 'city_metadata', '00_capitals.json')
-      : ''
-    let meta_path = FilepathDefines.get().filepaths.stadester_metadata
-    let meta_sources = [capitals_meta_path, meta_path]
-
-    for (let i = 0; i < meta_sources.length; i++) {
-      let src_path = meta_sources[i]
-      if (!src_path || !fs.existsSync(src_path))
-        continue
-      let raw_meta = JSON.parse(fs.readFileSync(src_path, 'utf-8'))
-      let meta_arr = Array.isArray(raw_meta) ? raw_meta : Object.values(raw_meta)
-      for (let x = 0; x < meta_arr.length; x++) {
-        let m = meta_arr[x]
-        if (!m || !m.name || !Array.isArray(m.coords) || m.coords.length < 2)
-          continue
-        let m_key = m.key ? String(m.key) : `meta-${x}`
-        let m_rec: CityCoordRecord = {
-          coords: [Number(m.coords[0]), Number(m.coords[1])],
-          country: m.country ? String(m.country) : undefined,
-          key: m_key,
-          name: String(m.name),
-          other_names: Array.isArray(m.other_names) ? m.other_names : undefined,
-        }
-        if (m.key) {
-          city_coords_by_key.set(m_key, m_rec)
-          city_coords_by_key.set(m_key.toLowerCase().trim(), m_rec)
-
-          let norm_key = m_key.replace(/^(stadester|ghsl|oxford)-/i, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
-          if (norm_key && !city_coords_by_key.has(norm_key))
-            city_coords_by_key.set(norm_key, m_rec)
-        }
-        let m_names: string[] = [m_rec.name, ...(m_rec.other_names || [])]
-        if (Array.isArray(m.historical_names)) {
-          for (let y = 0; y < m.historical_names.length; y++) {
-            let h_entry = m.historical_names[y]
-            let h_name = typeof h_entry === 'string' ? h_entry : h_entry?.name
-            if (h_name)
-              m_names.push(String(h_name))
-          }
-        }
-        for (let z = 0; z < m_names.length; z++) {
-          let n_clean = String(m_names[z] || '').replace(/\(.*?\)/g, '').replace(/\(s\)/gi, '').trim().toLowerCase()
-          let n_norm = n_clean.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '')
-          let n_stem = normalizeCapitalNameStem(m_names[z] || '')
-          for (let k_cand of [n_clean, n_norm, n_stem]) {
-            if (!k_cand)
-              continue
-            let arr = city_coords_by_norm_name.get(k_cand)
-            if (!arr) {
-              arr = []
-              city_coords_by_norm_name.set(k_cand, arr)
-            }
-            if (!arr.includes(m_rec))
-              arr.push(m_rec)
-          }
-        }
-      }
-    }
-  } catch (arg0_err) {
-    console.error('[AtlasBordersService] Error indexing all_cities_coords.json:', arg0_err)
   }
+  for (let i = 0; i < all_keys.length; i++) {
+    let s = arg0_raw_states[all_keys[i]]
+    if (s && s.state_id !== undefined) {
+      let entry = {
+        start_year: s.start_year ?? -99999,
+        state_id: Number(s.state_id),
+        stop_year: s.stop_year ?? 99999,
+      }
+      let raw_n = String(s.name || '')
+      let s_name = (NON_ASCII_RE.test(raw_n) ? raw_n.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : raw_n).toLowerCase().trim()
+      let arr = states_name_map.get(s_name)
+      if (!arr) {
+        arr = []
+        states_name_map.set(s_name, arr)
+      }
+      arr.push(entry)
 
-  //Return statement
-  return
+      let base_s = s_name.replace(/\(.*?\)/g, '').trim()
+      if (!states_by_clean_name.has(base_s))
+        states_by_clean_name.set(base_s, [])
+      states_by_clean_name.get(base_s)!.push(entry)
+
+      if (!base_map.has(base_s)) {
+        let base_arr: Array<{ start_year: number; state_id: number; stop_year: number }> = []
+        base_map.set(base_s, base_arr)
+        let idx = states_base_entries.length
+        states_base_entries.push({ base_s, list: base_arr })
+        let sp0 = base_s.indexOf(' ')
+        if (sp0 < 0) {
+          addEdgeWord(base_s, idx)
+        } else {
+          let sp1 = base_s.lastIndexOf(' ')
+          addEdgeWord(base_s.slice(0, sp0), idx)
+          addEdgeWord(base_s.slice(sp1 + 1), idx)
+        }
+      }
+      base_map.get(base_s)!.push(entry)
+    }
+  }
+}
+
+/**
+ * Non-blocking asynchronous prewarm of state capitals and state names (Phase 1, < 50 ms),
+ * followed by chunked background indexing of city coordinate & metadata dictionaries without blocking boot.
+ *
+ * @returns {Promise<void>}
+ */
+export async function prewarmCityResolverAsync (): Promise<void> {
+  let defines = FilepathDefines.get()
+  let caps_path = defines.filepaths.stadester_capitals
+  let states_path = defines.filepaths.atlas_states
+
+  await Promise.all([
+    (async () => {
+      if (state_capitals_data)
+        return
+      try {
+        let [st, raw] = await Promise.all([fsp.stat(caps_path), fsp.readFile(caps_path, 'utf-8')])
+        state_capitals_mtime = st.mtimeMs
+        state_capitals_last_check_ms = Date.now()
+        state_capitals_data = JSON.parse(raw)
+      } catch {
+        state_capitals_data = state_capitals_data || {}
+      }
+    })(),
+    (async () => {
+      if (states_name_map)
+        return
+      try {
+        let raw = await fsp.readFile(states_path, 'utf-8')
+        indexStatesRawObject(JSON.parse(raw))
+      } catch {
+        states_name_map = states_name_map || new Map()
+      }
+    })(),
+  ])
+
+  //Kick off non-blocking background indexing of city coordinate tables so boot resolves immediately
+  startCityCoordsBackgroundLoad()
 }
 
 
@@ -478,15 +326,20 @@ export let getContemporaneousCityKey = function (
   if (contemp_city_cache.has(cache_k))
     return contemp_city_cache.get(cache_k)!
 
-  //Function body
-  ensureCityCoordsLoaded()
-
+  //Function body: return immediately without parsing 50 MB city tables when caller already supplied matching coordinates
   is_ghsl = key.startsWith('ghsl-')
   is_stadester = key.startsWith('stadester-')
+  let is_legacy_prefixed = is_ghsl || is_stadester || key.startsWith('oxford-')
+  if (coords && (!is_legacy_prefixed || (is_ghsl && year >= 1975) || (is_stadester && year < 1975))) {
+    final_result = { coords, key }
+    contemp_city_cache.set(cache_k, final_result)
+    return final_result
+  }
+
+  ensureCityCoordsLoaded()
+
   direct_rec = city_coords_by_key.get(key) || city_coords_by_key.get(key.toLowerCase().trim())
   direct_coords = coords || (direct_rec ? direct_rec.coords : null)
-
-  let is_legacy_prefixed = is_ghsl || is_stadester || key.startsWith('oxford-')
 
   if (direct_coords && (!is_legacy_prefixed || (is_ghsl && year >= 1975) || (is_stadester && year < 1975))) {
     final_result = { coords: direct_coords, key }
@@ -730,6 +583,10 @@ export let findCityCoordsByName = function (
   }
 
   result = best_match ? { coords: best_match.coords, key: best_match.key } : null
+  if (!result && !isCityCoordsMetaLoaded()) {
+    ensureCityCoordsLoaded(true)
+    return findCityCoordsByName(city_name, country)
+  }
   city_name_coords_cache.set(cache_k, result)
 
   //Return statement
@@ -751,7 +608,7 @@ export let getStateCapitalInfo = function (
   arg0_state_id: number | undefined,
   arg1_year_frac: number,
   arg2_entity_name?: string,
-  arg3_get_state_by_id?: (state_id: string | number) => any
+  arg3_get_state_by_id?: (state_id: number) => any
 ): StateCapitalInfo {
   //Convert from parameters
   let entity_name = arg2_entity_name
@@ -762,7 +619,9 @@ export let getStateCapitalInfo = function (
   //Declare local instance variables
   let best_diff: number
   let best_iv: any
-  let cache_k = `${state_id ?? 'none'}_${year_frac.toFixed(4)}_${entity_name || ''}`
+  let cache_k = Number.isInteger(year_frac)
+    ? `${state_id ?? 'none'}_${year_frac}_${entity_name || ''}`
+    : `${state_id ?? 'none'}_${year_frac.toFixed(4)}_${entity_name || ''}`
   let candidates: Array<{ start_year: number; state_id: number; stop_year: number }>
   let clean_e: string
   let diff: number

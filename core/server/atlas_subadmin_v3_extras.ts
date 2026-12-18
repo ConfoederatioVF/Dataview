@@ -1,23 +1,35 @@
 import fs from 'fs'
+import os from 'os'
 import path from 'path'
 import { performance } from 'perf_hooks'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
-import { UfDate } from '../framework/utils/uf_date.ts'
-import type { HistoricalBorderKeyframe } from './atlas_naissance_loader.ts'
-import { prewarmCityResolver } from './atlas_city_resolver.ts'
+import { decodeDeltaInt16ToFloat32 } from '../framework/atlas/dvsb_format.ts'
+import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
+import type { HistoricalBorderFeature, HistoricalBorderKeyframe } from './atlas_naissance_loader.ts'
+import { getStateCapitalInfo, prewarmCityResolverAsync } from './atlas_city_resolver.ts'
 import {
   DVE1_HEADER_BYTES,
   DVE1_MAGIC,
+  ensureArchiveFileHandle,
   ensureEntityIdMap,
+  type GeomLodArchive,
+  getLoadedSubadminLevel,
+  getSubadminStoreGeneration,
   getSubadminV3Root,
+  isForegroundDiskIoActive,
+  isSubadminLevelArchiveAvailable,
   isSubadminV3Available,
+  type LoadedGeomPage,
   loadSubadminLevel,
   loadSubadminLevelAsync,
   registerSubadminStoreClearer,
+  releaseArchiveLruEntries,
   resolveSubadminCitationsCached,
   type SubadminArchiveLevel,
+  wrapLoadedPage,
 } from './atlas_subadmin_store.ts'
 
+let high_lod_prewarm_promise: Promise<void> | null = null
 let prewarm_promise: Promise<void> | null = null
 let entity_detail_fds = new Map<string, { ent_count: number; fd: number }>()
 
@@ -36,6 +48,7 @@ export function closeAdm0EntityDetailFds (): void {
 }
 
 registerSubadminStoreClearer(() => {
+  high_lod_prewarm_promise = null
   prewarm_promise = null
   closeAdm0EntityDetailFds()
 })
@@ -141,8 +154,173 @@ export function getAdm0EntityDetailsV3 (arg0_entity_id: string): any | null {
 }
 
 /**
+ * Sequentially streams a single LOD geometry archive into `arch.resident_pages` in 4 MiB chunks,
+ * yielding immediately whenever foreground disk queries are active so HDD head seeks never contend.
+ *
+ * @param {SubadminArchiveLevel} arg0_level
+ * @param {GeomLodArchive} arg1_arch
+ * @param {number} arg2_gen
+ *
+ * @returns {Promise<number>} Bytes streamed into RAM (0 if skipped or aborted).
+ */
+async function prewarmSingleArchiveSequentialAsync (
+  arg0_level: SubadminArchiveLevel,
+  arg1_arch: GeomLodArchive,
+  arg2_gen: number
+): Promise<number> {
+  //Convert from parameters
+  let arch = arg1_arch
+  let expected_gen = arg2_gen
+  let level = arg0_level
+
+  //Guard clauses
+  if (arch.resident_pages || arch.page_count === 0)
+    return 0
+  if (getSubadminStoreGeneration() !== expected_gen)
+    return 0
+
+  //Declare local instance variables
+  let chunk_size = 4*1024*1024
+  let data_start = arch.page_file_off[0]
+  let last_end = arch.page_file_off[arch.page_count - 1] + arch.page_byte_len[arch.page_count - 1]
+  let total_bytes = last_end - data_start
+
+  //Guard clauses
+  if (total_bytes <= 0)
+    return 0
+
+  //Function body
+  let all_buf = Buffer.from(new ArrayBuffer(total_bytes))
+  let fh = await ensureArchiveFileHandle(arch)
+  let total_read = 0
+
+  while (total_read < total_bytes) {
+    if (getSubadminStoreGeneration() !== expected_gen)
+      return 0
+    while (isForegroundDiskIoActive()) {
+      if (getSubadminStoreGeneration() !== expected_gen)
+        return 0
+      await new Promise<void>((arg0_r) => setTimeout(arg0_r, 15))
+    }
+    let to_read = Math.min(chunk_size, total_bytes - total_read)
+    let res = await fh.read(all_buf, total_read, to_read, data_start + total_read)
+    if (res.bytesRead <= 0)
+      break
+    total_read += res.bytesRead
+    await new Promise<void>((arg0_r) => setImmediate(arg0_r))
+  }
+
+  if (getSubadminStoreGeneration() !== expected_gen || total_read < total_bytes)
+    return 0
+
+  let resident_pages = new Array<LoadedGeomPage>(arch.page_count)
+  for (let p = 0; p < arch.page_count; p++) {
+    let rel = arch.page_file_off[p] - data_start
+    let p_len = arch.page_byte_len[p]
+    let wrapped = wrapLoadedPage(all_buf.subarray(rel, rel + p_len))
+    resident_pages[p] = wrapped
+    arch.loaded_pages[p] = wrapped
+    if ((p & 255) === 255)
+      await new Promise<void>((arg0_r) => setImmediate(arg0_r))
+  }
+  arch.resident_pages = resident_pages
+  releaseArchiveLruEntries(level, arch.lod_idx)
+
+  if (arch.fh) {
+    let closing = arch.fh
+    arch.fh = null
+    arch.fh_promise = null
+    await closing.close().catch(() => {})
+  }
+
+  //Return statement
+  return total_bytes
+}
+
+/**
+ * Phase 2 background sequential prewarm: streams LOD1–LOD3 archives sequentially into native Buffer RAM
+ * on high-RAM hosts so zoomed viewport pans and date jumps execute in `< 10 ms` with zero HDD seeks.
+ *
+ * @param {SubadminArchiveLevel[]} arg0_levels
+ *
+ * @returns {Promise<void>}
+ */
+function startHighLodBackgroundPrewarm (arg0_levels: SubadminArchiveLevel[]): Promise<void> {
+  if (high_lod_prewarm_promise)
+    return high_lod_prewarm_promise
+
+  let cfg = getOptimisationConfig().config.atlas_subadmin_scaling
+  if (cfg?.prewarm_background_lods === false)
+    return Promise.resolve()
+
+  let min_ram_gb = cfg?.prewarm_high_lods_min_ram_gb ?? 24
+  let total_gb = os.totalmem()/(1024*1024*1024)
+  if (total_gb < min_ram_gb)
+    return Promise.resolve()
+
+  let expected_gen = getSubadminStoreGeneration()
+  //Stream smaller high-hit levels first (adm1..3 + adm0_dejure = ~550 MB), then adm0_defacto LOD1->3
+  let priority_order: SubadminArchiveLevel[] = ['adm1', 'adm2', 'adm3', 'adm0_dejure', 'adm0_defacto']
+  let ordered_levels = priority_order.filter((arg0_l) => arg0_levels.includes(arg0_l))
+
+  high_lod_prewarm_promise = (async () => {
+    let t0 = performance.now()
+    let total_streamed_bytes = 0
+    let streamed_count = 0
+
+    for (let i = 0; i < ordered_levels.length; i++) {
+      if (getSubadminStoreGeneration() !== expected_gen)
+        return
+      let lvl = getLoadedSubadminLevel(ordered_levels[i])
+      if (!lvl)
+        continue
+      for (let lod = 1; lod < lvl.geom_archives.length; lod++) {
+        if (getSubadminStoreGeneration() !== expected_gen)
+          return
+        let free_gb = os.freemem()/(1024*1024*1024)
+        if (free_gb < 4)
+          return
+        let arch = lvl.geom_archives[lod]
+        if (!arch || arch.resident_pages)
+          continue
+        try {
+          let bytes = await prewarmSingleArchiveSequentialAsync(lvl.level, arch, expected_gen)
+          if (bytes > 0) {
+            total_streamed_bytes += bytes
+            streamed_count++
+          }
+        } catch {
+          //Non-fatal background prewarm error; on-demand elevator I/O remains available
+        }
+      }
+    }
+
+    if (streamed_count > 0 && getSubadminStoreGeneration() === expected_gen) {
+      console.log(
+        `[SubadminStore] Background sequential prewarm cached ${streamed_count} LOD1-3 archives (${(total_streamed_bytes/1048576).toFixed(1)} MB) in ${(performance.now() - t0).toFixed(1)} ms`
+      )
+    }
+  })()
+
+  return high_lod_prewarm_promise
+}
+
+/**
+ * Awaits completion of both Phase 1 (meta + LOD0) and Phase 2 (background sequential LOD1–LOD3) prewarm.
+ *
+ * @returns {Promise<void>}
+ */
+export async function waitForSubadminFullPrewarmAsync (): Promise<void> {
+  if (prewarm_promise)
+    await prewarm_promise
+  if (high_lod_prewarm_promise)
+    await high_lod_prewarm_promise
+}
+
+/**
  * Asynchronously prewarms `meta.dvsb` and `geom_lod0.dvsb` for configured subadmin & ADM0 levels on server startup
- * so the user's first Unified Subadmin request hits warm RAM in `< 5 ms` without blocking boot.
+ * so the user's first request hits warm RAM in `< 5 ms` without blocking boot, then schedules Phase 2 sequential
+ * background prewarming for LOD1–LOD3 on high-RAM hosts.
  *
  * @returns {Promise<void>}
  */
@@ -156,33 +334,32 @@ export async function prewarmSubadminV3Async (): Promise<void> {
 
   let target_levels = (Array.isArray(cfg?.prewarm_levels) && cfg.prewarm_levels.length > 0)
     ? cfg.prewarm_levels as SubadminArchiveLevel[]
-    : (['adm0_defacto', 'adm1', 'adm2', 'adm3'] as SubadminArchiveLevel[])
+    : (['adm0_defacto', 'adm0_dejure', 'adm1', 'adm2', 'adm3'] as SubadminArchiveLevel[])
 
   prewarm_promise = (async () => {
     let t0 = performance.now()
     let loaded_names: string[] = []
-    await Promise.all(target_levels.map(async (arg0_lvl) => {
-      try {
-        let res = await loadSubadminLevelAsync(arg0_lvl)
-        if (res) {
-          if (res.adm_num === 0 || res.adm_num === 1)
-            ensureEntityIdMap(res)
-          loaded_names.push(`${arg0_lvl}(${res.ent_count})`)
+    await Promise.all([
+      ...target_levels.map(async (arg0_lvl) => {
+        try {
+          let res = await loadSubadminLevelAsync(arg0_lvl)
+          if (res) {
+            if (res.adm_num === 0 || res.adm_num === 1)
+              ensureEntityIdMap(res)
+            loaded_names.push(`${arg0_lvl}(${res.ent_count})`)
+          }
+        } catch {
+          //Ignore missing optional level during startup prewarm
         }
-      } catch {
-        //Ignore missing optional level during startup prewarm
-      }
-    }))
-    try {
-      prewarmCityResolver()
-    } catch {
-      //Non-fatal city prewarm fallback
-    }
+      }),
+      prewarmCityResolverAsync().catch(() => {}),
+    ])
     if (loaded_names.length > 0) {
       console.log(
         `[SubadminStore] Prewarmed meta + LOD0 in ${(performance.now() - t0).toFixed(1)} ms: ${loaded_names.join(', ')}`
       )
     }
+    void startHighLodBackgroundPrewarm(target_levels)
   })()
 
   return prewarm_promise
@@ -272,5 +449,302 @@ export function getSubadminEntityDetailsV2 (
     name: first_name,
     parent_state_name: parent_state?.name || undefined,
     resolved_sources: resolveSubadminCitationsCached(first_src),
+  }
+}
+
+/**
+ * Reconstructs lightweight ADM0 border metadata directly from resident `meta.dvsb` in `< 0,5 ms`
+ * without touching disk JSON caches or the 599 MiB `.naissance` file.
+ *
+ * @param {'defacto_borders' | 'dejure_borders'} arg0_dataset
+ * @param {UfDateObject} arg1_date_obj
+ * @param {number} arg2_ts
+ * @param {(arg0_sid: number) => any} [arg3_get_state_by_id]
+ *
+ * @returns {Array<{ bbox?: number[]; id?: any; properties: Record<string, any> }> | null}
+ */
+export function queryAdm0MetadataFromV3Sync (
+  arg0_dataset: string,
+  arg1_date_obj: UfDateObject,
+  arg2_ts: number,
+  arg3_get_state_by_id?: (arg0_sid: number) => any
+): Array<{ bbox?: number[]; id?: any; properties: Record<string, any> }> | null {
+  let lvl_name: 'adm0_defacto' | 'adm0_dejure' | null = arg0_dataset === 'defacto_borders'
+    ? 'adm0_defacto'
+    : (arg0_dataset === 'dejure_borders' ? 'adm0_dejure' : null)
+  if (!lvl_name || !isSubadminV3Available() || !isSubadminLevelArchiveAvailable(lvl_name))
+    return null
+
+  let lvl = getLoadedSubadminLevel(lvl_name) || loadSubadminLevel(lvl_name)
+  if (!lvl)
+    return null
+
+  let n_ent = lvl.ent_count
+  let ent_start = lvl.ent_start_ts
+  let ent_end = lvl.ent_end_ts
+  let ent_kf_s = lvl.ent_kf_start
+  let kf_s_arr = lvl.kf_start_ts
+  let kf_g_arr = lvl.kf_geom_idx
+  let kf_n_arr = lvl.kf_name_str_idx
+  let kf_st_arr = lvl.kf_state_id
+  let kf_rgb_arr = lvl.kf_fill_rgba
+  let arch0 = lvl.geom_archives[0]
+  let str_bytes = lvl.str_bytes
+  let str_offs = lvl.str_offsets
+  let out: Array<{ bbox?: number[]; id?: any; properties: Record<string, any> }> = []
+
+  for (let eidx = 0; eidx < n_ent; eidx++) {
+    if (arg2_ts < ent_start[eidx] || arg2_ts >= ent_end[eidx])
+      continue
+    let kf0 = ent_kf_s[eidx]
+    let kf1 = ent_kf_s[eidx + 1]
+    let active_k = -1
+    for (let k = kf1 - 1; k >= kf0; k--) {
+      if (kf_s_arr[k] <= arg2_ts) {
+        active_k = k
+        break
+      }
+    }
+    if (active_k === -1)
+      continue
+    let gid = kf_g_arr[active_k]
+    if (gid < 0)
+      continue
+
+    let id_si = lvl.ent_id_str_idx[eidx]
+    let eid = str_bytes.toString('utf8', str_offs[id_si], str_offs[id_si + 1])
+    let n_si = kf_n_arr[active_k]
+    let name = str_bytes.toString('utf8', str_offs[n_si], str_offs[n_si + 1]) || eid
+    let st_id = kf_st_arr[active_k] >= 0 ? kf_st_arr[active_k] : undefined
+    let cap_info = getStateCapitalInfo(st_id, arg1_date_obj.year, name, arg3_get_state_by_id)
+    let rgba = kf_rgb_arr[active_k]
+    let fill_hex = cap_info.fill_color || (rgba !== 0
+      ? `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
+      : undefined)
+    let gb4 = gid*4
+    let bbox: [number, number, number, number] = [
+      arch0.geom_bbox[gb4 + 0],
+      arch0.geom_bbox[gb4 + 1],
+      arch0.geom_bbox[gb4 + 2],
+      arch0.geom_bbox[gb4 + 3],
+    ]
+
+    out.push({
+      bbox,
+      id: eid,
+      properties: {
+        cap_coords: cap_info.cap_coords,
+        capkey: cap_info.capkey,
+        caplat: cap_info.cap_coords ? cap_info.cap_coords[1] : undefined,
+        caplong: cap_info.cap_coords ? cap_info.cap_coords[0] : undefined,
+        capname: cap_info.capname,
+        fill_color: fill_hex,
+        id: eid,
+        is_acapital: cap_info.is_acapital,
+        name,
+        name_long: name,
+        polygonFill: fill_hex,
+        state_id: st_id ?? cap_info.state_id,
+      },
+    })
+  }
+
+  return out
+}
+
+/**
+ * Looks up a single historical ADM0 border feature directly from compiled `subadmin_v3` archives
+ * in `< 1 ms` (never parsing 599 MiB `.naissance` files on `/api/atlas/border`).
+ *
+ * @param {string} arg0_dataset
+ * @param {UfDateObject} arg1_date_obj
+ * @param {number} arg2_ts
+ * @param {string | undefined} arg3_state_id
+ * @param {string | undefined} arg4_name
+ * @param {(arg0_sid: number) => any} [arg5_get_state_by_id]
+ *
+ * @returns {HistoricalBorderFeature | null}
+ */
+export function queryAdm0SingleFeatureFromV3Sync (
+  arg0_dataset: string,
+  arg1_date_obj: UfDateObject,
+  arg2_ts: number,
+  arg3_state_id?: string,
+  arg4_name?: string,
+  arg5_get_state_by_id?: (arg0_sid: number) => any
+): HistoricalBorderFeature | null {
+  let lvl_name: 'adm0_defacto' | 'adm0_dejure' | null = arg0_dataset === 'defacto_borders'
+    ? 'adm0_defacto'
+    : (arg0_dataset === 'dejure_borders' ? 'adm0_dejure' : null)
+  if (!lvl_name || !isSubadminV3Available() || !isSubadminLevelArchiveAvailable(lvl_name))
+    return null
+
+  let lvl = getLoadedSubadminLevel(lvl_name) || loadSubadminLevel(lvl_name)
+  if (!lvl)
+    return null
+
+  let clean_sid = arg3_state_id !== undefined ? String(arg3_state_id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '') : undefined
+  let q_name_lower = arg4_name ? arg4_name.toLowerCase().trim() : ''
+  let n_ent = lvl.ent_count
+  let str_bytes = lvl.str_bytes
+  let str_offs = lvl.str_offsets
+
+  let matched_eidx = -1
+  let matched_kidx = -1
+  let partial_eidx = -1
+  let partial_kidx = -1
+
+  for (let eidx = 0; eidx < n_ent; eidx++) {
+    if (arg2_ts < lvl.ent_start_ts[eidx] || arg2_ts >= lvl.ent_end_ts[eidx])
+      continue
+    let kf0 = lvl.ent_kf_start[eidx]
+    let kf1 = lvl.ent_kf_start[eidx + 1]
+    let active_k = -1
+    for (let k = kf1 - 1; k >= kf0; k--) {
+      if (lvl.kf_start_ts[k] <= arg2_ts) {
+        active_k = k
+        break
+      }
+    }
+    if (active_k === -1 || lvl.kf_geom_idx[active_k] < 0)
+      continue
+
+    let id_si = lvl.ent_id_str_idx[eidx]
+    let eid = str_bytes.toString('utf8', str_offs[id_si], str_offs[id_si + 1])
+    let clean_eid = eid.replace(/^(naissance_|detailed_|defacto_|dejure_)/, '')
+    let n_si = lvl.kf_name_str_idx[active_k]
+    let nm = str_bytes.toString('utf8', str_offs[n_si], str_offs[n_si + 1])
+    let nm_lower = nm.toLowerCase().trim()
+    let st_id = lvl.kf_state_id[active_k] >= 0 ? String(lvl.kf_state_id[active_k]) : ''
+
+    let id_hit = Boolean(clean_sid !== undefined && (clean_eid === clean_sid || st_id === clean_sid))
+    let exact_name_hit = Boolean(q_name_lower && nm_lower === q_name_lower)
+
+    if ((clean_sid !== undefined && !q_name_lower && id_hit) || (q_name_lower && exact_name_hit && (clean_sid === undefined || id_hit))) {
+      matched_eidx = eidx
+      matched_kidx = active_k
+      break
+    }
+    if (partial_eidx === -1 && q_name_lower && nm_lower && (nm_lower.includes(q_name_lower) || q_name_lower.includes(nm_lower))) {
+      partial_eidx = eidx
+      partial_kidx = active_k
+    }
+  }
+
+  let final_eidx = matched_eidx !== -1 ? matched_eidx : partial_eidx
+  let final_kidx = matched_eidx !== -1 ? matched_kidx : partial_kidx
+  if (final_eidx === -1 || final_kidx === -1)
+    return null
+
+  let gid = lvl.kf_geom_idx[final_kidx]
+  //Prefer highest resident LOD (falls back to resident LOD0 for instant < 0,5 ms sync decode)
+  let arch = lvl.geom_archives[0]
+  for (let l = lvl.geom_archives.length - 1; l >= 0; l--) {
+    let cand = lvl.geom_archives[l]
+    if (cand && cand.loaded_pages[cand.geom_page_id[gid]]) {
+      arch = cand
+      break
+    }
+  }
+  let pid = arch.geom_page_id[gid]
+  let page = arch.loaded_pages[pid]
+  if (!page) {
+    let p_len = arch.page_byte_len[pid]
+    let p_off = arch.page_file_off[pid]
+    let raw = Buffer.from(new ArrayBuffer(p_len))
+    let fd = fs.openSync(arch.file_path, 'r')
+    try {
+      fs.readSync(fd, raw, 0, p_len, p_off)
+    } finally {
+      fs.closeSync(fd)
+    }
+    page = wrapLoadedPage(raw)
+  }
+
+  let word_off = arch.geom_page_off[gid] >>> 2
+  let pc = arch.geom_poly_count[gid]
+  let rc = arch.geom_ring_count[gid]
+  let vc = arch.geom_vert_count[gid]
+  let d_bytes = arch.geom_delta_bytes[gid]
+  let r_word = word_off + pc
+  let v_i16_start = (r_word + rc) << 1
+  let delta_i16 = page.i16.subarray(v_i16_start, v_i16_start + (d_bytes >>> 1))
+  let decoded_verts = decodeDeltaInt16ToFloat32(delta_i16, vc)
+  let v_cursor = 0
+  let polys: number[][][][] = new Array(pc)
+  for (let p = 0; p < pc; p++) {
+    let num_rings = page.u32[word_off + p]
+    let rings: number[][][] = new Array(num_rings)
+    for (let r = 0; r < num_rings; r++) {
+      let nv = page.u32[r_word++]
+      let ring: number[][] = new Array(nv)
+      for (let v = 0; v < nv; v++)
+        ring[v] = [decoded_verts[v_cursor++], decoded_verts[v_cursor++]]
+      rings[r] = ring
+    }
+    polys[p] = rings
+  }
+  let geometry: { coordinates: any; type: 'Polygon' | 'MultiPolygon' } = (pc === 1)
+    ? { coordinates: polys[0] || [], type: 'Polygon' }
+    : { coordinates: polys, type: 'MultiPolygon' }
+
+  let id_si = lvl.ent_id_str_idx[final_eidx]
+  let eid = str_bytes.toString('utf8', str_offs[id_si], str_offs[id_si + 1])
+  let n_si = lvl.kf_name_str_idx[final_kidx]
+  let name = str_bytes.toString('utf8', str_offs[n_si], str_offs[n_si + 1]) || eid
+  let sym_si = lvl.kf_sym_str_idx[final_kidx]
+  let raw_sym = str_bytes.toString('utf8', str_offs[sym_si], str_offs[sym_si + 1])
+  let parsed_meta: any = null
+  if (raw_sym) {
+    try {
+      parsed_meta = JSON.parse(raw_sym)
+    } catch {}
+  }
+  let base_props: Record<string, any> = parsed_meta?.properties ? { ...parsed_meta.properties } : {}
+  let st_id = lvl.kf_state_id[final_kidx] >= 0 ? lvl.kf_state_id[final_kidx] : undefined
+  let cap_info = getStateCapitalInfo(st_id, arg1_date_obj.year, name, arg5_get_state_by_id)
+  let rgba = lvl.kf_fill_rgba[final_kidx]
+  let fill_hex = base_props.polygonFill || cap_info.fill_color || (rgba !== 0
+    ? `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
+    : undefined)
+  let start_d = UfDate.convertTimestampToDate(lvl.ent_start_ts[final_eidx])
+  let end_ts = lvl.ent_end_ts[final_eidx]
+  let end_d = end_ts < 999999999990 ? UfDate.convertTimestampToDate(end_ts) : null
+
+  return {
+    bbox: [
+      arch.geom_bbox[gid*4 + 0],
+      arch.geom_bbox[gid*4 + 1],
+      arch.geom_bbox[gid*4 + 2],
+      arch.geom_bbox[gid*4 + 3],
+    ],
+    geometry,
+    id: parsed_meta?.raw_id || eid,
+    properties: {
+      ...base_props,
+      _sanitized: true,
+      adm_level: 0,
+      cap_coords: cap_info.cap_coords,
+      capkey: cap_info.capkey,
+      caplat: cap_info.cap_coords ? cap_info.cap_coords[1] : undefined,
+      caplong: cap_info.cap_coords ? cap_info.cap_coords[0] : undefined,
+      capname: cap_info.capname,
+      color: base_props.color || fill_hex,
+      date: UfDate.formatDate(arg1_date_obj),
+      endDate: end_d ? UfDate.formatDate(end_d) : 'Present',
+      endYear: end_d ? end_d.year : 2026,
+      fillColor: base_props.fillColor || fill_hex,
+      fill_color: base_props.fill_color || fill_hex,
+      id: base_props.id ?? eid,
+      is_acapital: cap_info.is_acapital,
+      is_subadmin: false,
+      keyframes: [],
+      name,
+      polygonFill: base_props.polygonFill || fill_hex,
+      startDate: UfDate.formatDate(start_d),
+      startYear: start_d.year,
+      state_id: st_id ?? base_props.state_id,
+    },
+    type: 'Feature',
   }
 }

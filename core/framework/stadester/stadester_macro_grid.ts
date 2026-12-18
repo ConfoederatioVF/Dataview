@@ -266,7 +266,6 @@ export function ensureSliceMacroGrid (
     //Fallback: populate from fine grid and sort each non-empty macro bucket
     let gi = grid.grid_indices
     let g_coords = grid.grid_coords
-    let g_pops = grid.grid_pops
     for (let i = 0; i < gi.length; i++) {
       let s_idx = gi[i]
       let lat = g_coords[i*2]

@@ -307,7 +307,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
 
   let current_zoom = Number((effective_view_state as any)?.zoom ?? (proj_view_states[projection] as any)?.zoom ?? 1.5)
   let viewport_bbox = useMemo<[number, number, number, number] | undefined>(() => {
-    if (!is_subadmin_borders_active)
+    if (!is_historical_borders_active)
       return undefined
 
     let vp_el = container_ref.current
@@ -357,7 +357,7 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     let span_lng = Math.min(180, 360/Math.pow(2, Math.max(0, current_zoom)))
     let span_lat = Math.min(90, (180*aspect_h)/Math.pow(2, Math.max(0, current_zoom)))
     return normaliseViewportBBox([cx - span_lng, cy - span_lat, cx + span_lng, cy + span_lat]) || [-180, -90, 180, 90]
-  }, [is_subadmin_borders_active, projection, proj_view_states, effective_view_state, current_zoom, viewport_dims])
+  }, [is_historical_borders_active, projection, proj_view_states, effective_view_state, current_zoom, viewport_dims])
 
   let historical_borders_result = useHistoricalBorders(
     props.activeLayerId,
@@ -819,21 +819,24 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
     })
   }, [custom_vector_features, custom_vector_visible])
 
-  let sovereign_adm0_cache_ref = useRef<{ data: any; date_key: string } | null>(null)
+  let sovereign_adm0_cache_ref = useRef<{ data: any; slice_key: string } | null>(null)
   let needs_materialized_adm0 = floating_panels.openPanels.length > 0 || Boolean(selected_city) || Boolean(countries_mode)
   let sovereign_borders_data = useMemo(() => {
     if (!is_historical_borders_active || !historical_borders_result.bordersData)
       return null
-    if (!is_subadmin_borders_active)
-      return historical_borders_result.bordersData
-    if (border_dataset === 'adm_unified_borders' && (historical_borders_config?.unifiedTiers?.adm0Visible ?? true)) {
-      let bd = historical_borders_result.bordersData
+    let bd = historical_borders_result.bordersData
+    let is_unified_adm0 = Boolean(
+      is_subadmin_borders_active &&
+      (border_dataset === 'adm_unified_borders' || border_dataset === 'subadmin_borders') &&
+      (historical_borders_config?.unifiedTiers?.adm0Visible ?? true)
+    )
+    if (!is_subadmin_borders_active || is_unified_adm0) {
       if (bd.binary && bd.binary.tiers[0].feat_count > 0) {
         if (!needs_materialized_adm0)
           return null
         let bin = bd.binary
-        let date_key = `${bin.year}-${bin.month}-${bin.day}`
-        if (sovereign_adm0_cache_ref.current && sovereign_adm0_cache_ref.current.date_key === date_key)
+        let slice_key = `${border_dataset}:${bd.tag || `${bin.year}-${bin.month}-${bin.day}`}`
+        if (sovereign_adm0_cache_ref.current && sovereign_adm0_cache_ref.current.slice_key === slice_key)
           return sovereign_adm0_cache_ref.current.data
         let n0 = bin.tiers[0].feat_count
         let adm0_features: HistoricalBorderFeature[] = new Array(n0)
@@ -847,9 +850,11 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
           source: 'naissance' as const,
           year: bd.year,
         }
-        sovereign_adm0_cache_ref.current = { data: built, date_key }
+        sovereign_adm0_cache_ref.current = { data: built, slice_key }
         return built
       }
+      if (!is_subadmin_borders_active)
+        return bd
       let adm0_features = bd.features.filter(
         (arg0_f) => Number(arg0_f.properties?.adm_level) === 0 || (!arg0_f.properties?.is_subadmin && arg0_f.properties?.adm_level === undefined)
       )
@@ -1503,7 +1508,11 @@ export let MapViewer: React.FC<MapViewerProps> = function (arg0_props: MapViewer
         <MapmodesTray
           activeLayerId={props.activeLayerId}
           activeVariableSelectors={props.activeVariableSelectors}
-          allCountries={effective_country_features.length > 0 ? effective_country_features : country_features}
+          allCountries={
+            (sovereign_borders_data?.features && sovereign_borders_data.features.length > 0)
+              ? (sovereign_borders_data.features as unknown as CountryFeature[])
+              : (effective_country_features.length > 0 ? effective_country_features : country_features)
+          }
           analyticsOpen={props.analyticsOpen}
           bordersData={sovereign_borders_data || historical_borders_result.bordersData}
           bottomClearance={effective_mapmodes_bottom}

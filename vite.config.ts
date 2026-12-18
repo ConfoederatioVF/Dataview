@@ -188,7 +188,7 @@ function dataviewBackendPlugin (): Plugin {
               } catch {}
             }
             try {
-              let dir_watcher = fs.watch(cache_dir_path, (arg0_evt, arg1_filename) => {
+              let dir_watcher = fs.watch(cache_dir_path, (_arg0_evt, arg1_filename) => {
                 if (arg1_filename && String(arg1_filename).replace(/\\/g, '/') !== 'build_manifest.json')
                   return
                 if (fs.existsSync(manifest_file))

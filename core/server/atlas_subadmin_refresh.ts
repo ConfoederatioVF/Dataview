@@ -47,6 +47,8 @@ let last_check_ms = 0
 let last_completed_at: string | null = null
 let last_error: string | null = null
 let last_failed_ms = 0
+let last_manifest_sig_check_ms = 0
+let last_manifest_sig_value = ''
 let monitor_cleanup: (() => void) | null = null
 let monitor_started = false
 let pending_recheck = false
@@ -187,7 +189,7 @@ async function reloadSubadminRuntimeCaches (arg0_reason: string, arg1_levels?: s
   let reason = arg0_reason
 
   //Declare local instance variables
-  let next_sig = getSubadminManifestSignature()
+  let next_sig = getSubadminManifestSignature(true)
 
   //Function body
   clearSubadminBinaryStore()
@@ -233,7 +235,7 @@ export function checkSubadminFreshness (arg0_options?: { force?: boolean }): Sub
   //Declare local instance variables
   let atlas_dir: string
   let cfg = getOptimisationConfig().config.atlas_subadmin_scaling || DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG
-  let current_sig = getSubadminManifestSignature()
+  let current_sig = getSubadminManifestSignature(Boolean(options.force))
   let defines = FilepathDefines.get()
   let globe_deg = cfg.globe_subdivision_deg ?? DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG.globe_subdivision_deg
   let manifest: any = null
@@ -469,21 +471,27 @@ export function ensureSubadminFreshness (
 }
 
 /**
- * Computes a compact filesystem signature (`size:mtimeMs`) for `data/atlas/cache/subadmin_v3/manifest.json`.
+ * Computes a compact filesystem signature (`size:mtimeMs`) for `data/atlas/cache/subadmin_v3/manifest.json`,
+ * cached for 2 s on hot paths to eliminate redundant per-request NTFS `statSync` calls.
+ *
+ * @param {boolean} [arg0_force=false]
  *
  * @returns {string}
  */
-export function getSubadminManifestSignature (): string {
+export function getSubadminManifestSignature (arg0_force: boolean = false): string {
+  let now_ms = Date.now()
+  if (!arg0_force && last_manifest_sig_value && (now_ms - last_manifest_sig_check_ms) < 2000)
+    return last_manifest_sig_value
+
   //Declare local instance variables
   let manifest_fp = path.join(getSubadminV3Root(), 'manifest.json')
   let sig = readFileSig(manifest_fp)
-
-  //Guard clauses
-  if (!sig)
-    return 'missing'
+  let computed = sig ? `${sig.size}:${Math.round(sig.mtime_ms)}` : 'missing'
+  last_manifest_sig_check_ms = now_ms
+  last_manifest_sig_value = computed
 
   //Return statement
-  return `${sig.size}:${Math.round(sig.mtime_ms)}`
+  return computed
 }
 
 /**

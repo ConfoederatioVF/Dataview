@@ -10,12 +10,18 @@ export interface AtlasSubadminScalingConfig {
   enable_binary_wire?: boolean
   enable_v3_archive?: boolean
   globe_subdivision_deg?: number
+  io_concurrency?: number
+  io_gap_bridge_bytes?: number
+  io_max_run_bytes?: number
   lod_simplify_deg?: [number, number, number, number]
   lod_skerry_deg?: [number, number, number, number]
   lod_zoom_thresholds?: [number, number, number]
   max_geometry_pages_in_ram?: number
   max_response_cache_entries?: number
+  max_response_cache_mb?: number
   overscan_pad_factor?: number
+  prewarm_background_lods?: boolean
+  prewarm_high_lods_min_ram_gb?: number
   prewarm_levels?: string[]
   prewarm_lod0?: boolean
   prewarm_on_boot?: boolean
@@ -97,13 +103,19 @@ export let DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG: Required<AtlasSubadminScalingC
   enable_binary_wire: true,
   enable_v3_archive: true,
   globe_subdivision_deg: 10,
+  io_concurrency: 2,
+  io_gap_bridge_bytes: 1572864,
+  io_max_run_bytes: 8388608,
   lod_simplify_deg: [0.14, 0.045, 0.008, 0.0008],
   lod_skerry_deg: [0.15, 0.04, 0.008, 0.001],
   lod_zoom_thresholds: [2.8, 4.5, 7.0],
-  max_geometry_pages_in_ram: 1024,
-  max_response_cache_entries: 300,
+  max_geometry_pages_in_ram: 12000,
+  max_response_cache_entries: 600,
+  max_response_cache_mb: 256,
   overscan_pad_factor: 0.5,
-  prewarm_levels: ['adm0_defacto', 'adm1', 'adm2', 'adm3'],
+  prewarm_background_lods: true,
+  prewarm_high_lods_min_ram_gb: 24,
+  prewarm_levels: ['adm0_defacto', 'adm0_dejure', 'adm1', 'adm2', 'adm3'],
   prewarm_lod0: true,
   prewarm_on_boot: true,
   refresh_check_interval_ms: 60000,

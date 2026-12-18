@@ -3,8 +3,18 @@ import fsp from 'fs/promises'
 import path from 'path'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
 import { UfDate } from '../framework/utils/uf_date.ts'
-import type { HistoricalBorderKeyframe } from './atlas_naissance_loader.ts'
 import { FilepathDefines } from './filepath_defines.ts'
+import {
+  clearSubadminPageLru,
+  ensureArchiveFileHandle,
+  isForegroundDiskIoActive,
+  loadGeomPageAsync,
+  loadMissingPagesAsync,
+  releaseArchiveLruEntries,
+  resolveAdaptiveMaxGeometryPages,
+  resolveNeededPagesAsync,
+  wrapLoadedPage,
+} from './atlas_subadmin_page_io.ts'
 
 export let DVM2_MAGIC = 0x324D5644
 export let DVM2_HEADER_BYTES = 64
@@ -85,14 +95,8 @@ export interface LoadedSubadminLevel {
   str_offsets: Uint32Array
 }
 
-interface PageLruEntry {
-  arch: GeomLodArchive
-  page: LoadedGeomPage
-  pid: number
-}
-
-let EMPTY_U32 = new Uint32Array(0)
 let ALL_ARCHIVE_LEVELS: SubadminArchiveLevel[] = ['adm0_defacto', 'adm0_dejure', 'adm1', 'adm2', 'adm3']
+let EMPTY_U32 = new Uint32Array(0)
 let YEAR_SENTINEL = -2147483648
 let cached_levels: Partial<Record<SubadminArchiveLevel, LoadedSubadminLevel>> = {}
 let cached_sources_map: Record<string, string> | null = null
@@ -100,7 +104,16 @@ let cached_sources_last_check_ms = 0
 let cached_sources_mtime = 0
 let cached_v3_avail: { checked_ms: number; ok: boolean } | null = null
 let loading_level_promises: Partial<Record<SubadminArchiveLevel, Promise<LoadedSubadminLevel | null>>> = {}
-let page_lru = new Map<string, PageLruEntry>()
+let store_generation = 0
+
+/**
+ * Returns the current binary store generation counter (incremented on clear/reload).
+ *
+ * @returns {number}
+ */
+export function getSubadminStoreGeneration (): number {
+  return store_generation
+}
 
 function getStoreClearers (): Array<() => void> {
   let g = globalThis as any
@@ -318,6 +331,7 @@ export function closeSubadminFileHandles (arg0_levels?: SubadminArchiveLevel[]):
 }
 
 export function clearSubadminBinaryStore (): void {
+  store_generation++
   closeSubadminFileHandles()
   for (let i = 0; i < ALL_ARCHIVE_LEVELS.length; i++) {
     let lvl = cached_levels[ALL_ARCHIVE_LEVELS[i]]
@@ -337,7 +351,7 @@ export function clearSubadminBinaryStore (): void {
   cached_sources_last_check_ms = 0
   cached_sources_mtime = 0
   cached_v3_avail = null
-  page_lru.clear()
+  clearSubadminPageLru()
 
   let clearers = getStoreClearers()
   for (let i = 0; i < clearers.length; i++) {
@@ -400,24 +414,6 @@ export function ensureEntityIdMap (arg0_lvl: LoadedSubadminLevel): Map<string, n
   arg0_lvl.ent_id_by_idx = id_by_idx
   arg0_lvl.ent_id_map = id_map
   return id_map
-}
-
-/**
- * Wraps a raw Buffer into an 8-byte-aligned TypedArray page (`u32`, `i16`).
- */
-function wrapLoadedPage (arg0_buf: Buffer): LoadedGeomPage {
-  let buf = arg0_buf
-  if ((buf.byteOffset & 7) !== 0) {
-    let aligned = Buffer.from(new ArrayBuffer(buf.length))
-    buf.copy(aligned)
-    buf = aligned
-  }
-  return {
-    buf,
-    i16: new Int16Array(buf.buffer, buf.byteOffset, buf.byteLength >>> 1),
-    u16: new Uint16Array(buf.buffer, buf.byteOffset, buf.byteLength >>> 1),
-    u32: new Uint32Array(buf.buffer, buf.byteOffset, buf.byteLength >>> 2),
-  }
 }
 
 /**
@@ -766,258 +762,23 @@ export async function loadSubadminLevelAsync (arg0_level: SubadminArchiveLevel):
   return promise
 }
 
-/**
- * Ensures an async `FileHandle` is open for a geometry archive with single-flight protection.
- */
-async function ensureArchiveFileHandle (arg0_arch: GeomLodArchive): Promise<fsp.FileHandle> {
-  if (arg0_arch.fh)
-    return arg0_arch.fh
-  if (!arg0_arch.fh_promise) {
-    arg0_arch.fh_promise = fsp.open(arg0_arch.file_path, 'r').then((arg0_fh) => {
-      arg0_arch.fh = arg0_fh
-      return arg0_fh
-    }).catch((arg0_err) => {
-      arg0_arch.fh_promise = null
-      throw arg0_err
-    })
-  }
-  return arg0_arch.fh_promise
+export {
+  ensureArchiveFileHandle,
+  isForegroundDiskIoActive,
+  loadGeomPageAsync,
+  loadMissingPagesAsync,
+  releaseArchiveLruEntries,
+  resolveAdaptiveMaxGeometryPages,
+  resolveNeededPagesAsync,
+  wrapLoadedPage,
 }
 
-/**
- * Asynchronously fetches a geometry page from resident RAM, global LRU, or async disk read with single-flight deduplication.
- *
- * @param {'adm1' | 'adm2' | 'adm3'} arg0_level
- * @param {GeomLodArchive} arg1_arch
- * @param {number} arg2_page_id
- * @param {AbortSignal} [arg3_signal]
- *
- * @returns {Promise<LoadedGeomPage>}
- */
-export async function loadGeomPageAsync (
-  arg0_level: SubadminArchiveLevel,
-  arg1_arch: GeomLodArchive,
-  arg2_page_id: number,
-  arg3_signal?: AbortSignal
-): Promise<LoadedGeomPage> {
-  if (arg3_signal?.aborted)
-    throw new DOMException('Aborted', 'AbortError')
-
-  if (arg1_arch.loaded_pages[arg2_page_id])
-    return arg1_arch.loaded_pages[arg2_page_id]!
-
-  let cache_key = `${arg0_level}:${arg1_arch.lod_idx}:${arg2_page_id}`
-  let hit = page_lru.get(cache_key)
-  if (hit) {
-    page_lru.delete(cache_key)
-    page_lru.set(cache_key, hit)
-    arg1_arch.loaded_pages[arg2_page_id] = hit.page
-    return hit.page
-  }
-
-  let existing_flight = arg1_arch.in_flight_pages.get(arg2_page_id)
-  if (existing_flight)
-    return existing_flight
-
-  let p_len = arg1_arch.page_byte_len[arg2_page_id]
-  let p_off = arg1_arch.page_file_off[arg2_page_id]
-
-  let promise = (async () => {
-    try {
-      let fh = await ensureArchiveFileHandle(arg1_arch)
-      if (arg3_signal?.aborted)
-        throw new DOMException('Aborted', 'AbortError')
-      let raw = Buffer.from(new ArrayBuffer(p_len))
-      let total_read = 0
-      while (total_read < p_len) {
-        let res = await fh.read(raw, total_read, p_len - total_read, p_off + total_read)
-        if (res.bytesRead <= 0)
-          break
-        total_read += res.bytesRead
-      }
-      let page = wrapLoadedPage(raw)
-      let max_pages = getOptimisationConfig().config.atlas_subadmin_scaling?.max_geometry_pages_in_ram ?? 512
-      while (page_lru.size >= max_pages) {
-        let oldest = page_lru.keys().next().value
-        if (oldest !== undefined) {
-          let ev = page_lru.get(oldest)
-          if (ev)
-            ev.arch.loaded_pages[ev.pid] = undefined
-          page_lru.delete(oldest)
-        } else {
-          break
-        }
-      }
-      page_lru.set(cache_key, { arch: arg1_arch, page, pid: arg2_page_id })
-      arg1_arch.loaded_pages[arg2_page_id] = page
-      return page
-    } finally {
-      arg1_arch.in_flight_pages.delete(arg2_page_id)
-    }
-  })()
-
-  arg1_arch.in_flight_pages.set(arg2_page_id, promise)
-  return promise
-}
-
-/**
- * Ensures any non-resident geometry pages needed by the current batch are loaded into `arch.loaded_pages[pid]`.
- */
-export async function loadMissingPagesAsync (
-  arg0_levels: LoadedSubadminLevel[],
-  arg1_lod: 0 | 1 | 2 | 3,
-  arg2_lvl_idxs: Uint8Array,
-  arg3_geom_ids: Uint32Array,
-  arg4_f_cnt: number,
-  arg5_signal?: AbortSignal
-): Promise<void> {
-  await resolveNeededPagesAsync(arg0_levels, arg1_lod, arg2_lvl_idxs, arg3_geom_ids, arg4_f_cnt, arg5_signal)
-}
-
-/**
- * Ensures all geometry pages needed for a matched feature batch are loaded concurrently with contiguous
- * page-run coalescing (turning dozens of random 256 KB reads into sequential multi-MB transfers) while
- * pinning references into `page_maps` against LRU eviction.
- */
-export async function resolveNeededPagesAsync (
-  arg0_levels: LoadedSubadminLevel[],
-  arg1_lod: 0 | 1 | 2 | 3,
-  arg2_lvl_idxs: Uint8Array,
-  arg3_geom_ids: Uint32Array,
-  arg4_f_cnt: number,
-  arg5_signal?: AbortSignal
-): Promise<Map<number, LoadedGeomPage>[]> {
-  let page_maps: Map<number, LoadedGeomPage>[] = arg0_levels.map(() => new Map<number, LoadedGeomPage>())
-  let missing_pids: number[][] = arg0_levels.map(() => [])
-  let max_pages = getOptimisationConfig().config.atlas_subadmin_scaling?.max_geometry_pages_in_ram ?? 1024
-
-  for (let i = 0; i < arg4_f_cnt; i++) {
-    let li = arg2_lvl_idxs[i]
-    let gid = arg3_geom_ids[i]
-    let lvl = arg0_levels[li]
-    let arch = lvl.geom_archives[arg1_lod] || lvl.geom_archives[lvl.geom_archives.length - 1]
-    let pid = arch.geom_page_id[gid]
-    let map_for_lvl = page_maps[li]
-    if (map_for_lvl.has(pid))
-      continue
-
-    let loaded_hit = arch.loaded_pages[pid]
-    if (loaded_hit) {
-      map_for_lvl.set(pid, loaded_hit)
-      continue
-    }
-
-    let cache_key = `${lvl.level}:${arch.lod_idx}:${pid}`
-    let lru_hit = page_lru.get(cache_key)
-    if (lru_hit) {
-      page_lru.delete(cache_key)
-      page_lru.set(cache_key, lru_hit)
-      arch.loaded_pages[pid] = lru_hit.page
-      map_for_lvl.set(pid, lru_hit.page)
-      continue
-    }
-
-    map_for_lvl.set(pid, undefined as unknown as LoadedGeomPage)
-    missing_pids[li].push(pid)
-  }
-
-  let pending: Promise<void>[] = []
-  let MAX_RUN_BYTES = 4 * 1024 * 1024
-
-  for (let li = 0; li < arg0_levels.length; li++) {
-    let pids = missing_pids[li]
-    if (pids.length === 0)
-      continue
-    pids.sort((arg0_a, arg1_b) => arg0_a - arg1_b)
-    let lvl = arg0_levels[li]
-    let arch = lvl.geom_archives[arg1_lod] || lvl.geom_archives[lvl.geom_archives.length - 1]
-    let map_for_lvl = page_maps[li]
-
-    //Handle in-flight pages individually, coalesce everything else into contiguous disk read runs
-    let batch_pids: number[] = []
-    for (let k = 0; k < pids.length; k++) {
-      let pid = pids[k]
-      if (arch.in_flight_pages.has(pid)) {
-        pending.push(
-          loadGeomPageAsync(lvl.level, arch, pid, arg5_signal).then((arg0_p) => {
-            map_for_lvl.set(pid, arg0_p)
-          })
-        )
-      } else {
-        batch_pids.push(pid)
-      }
-    }
-
-    let r_i = 0
-    while (r_i < batch_pids.length) {
-      let run_start_idx = r_i
-      let first_pid = batch_pids[r_i]
-      let run_bytes = arch.page_byte_len[first_pid]
-      r_i++
-      while (r_i < batch_pids.length) {
-        let next_pid = batch_pids[r_i]
-        let prev_pid = batch_pids[r_i - 1]
-        let next_len = arch.page_byte_len[next_pid]
-        if (next_pid !== prev_pid + 1 || (run_bytes + next_len) > MAX_RUN_BYTES)
-          break
-        run_bytes += next_len
-        r_i++
-      }
-
-      if (r_i - run_start_idx === 1) {
-        pending.push(
-          loadGeomPageAsync(lvl.level, arch, first_pid, arg5_signal).then((arg0_p) => {
-            map_for_lvl.set(first_pid, arg0_p)
-          })
-        )
-        continue
-      }
-
-      let run_pids = batch_pids.slice(run_start_idx, r_i)
-      let run_off = arch.page_file_off[first_pid]
-      pending.push((async () => {
-        if (arg5_signal?.aborted)
-          throw new DOMException('Aborted', 'AbortError')
-        let fh = await ensureArchiveFileHandle(arch)
-        let raw_run = Buffer.from(new ArrayBuffer(run_bytes))
-        let total_read = 0
-        while (total_read < run_bytes) {
-          let res = await fh.read(raw_run, total_read, run_bytes - total_read, run_off + total_read)
-          if (res.bytesRead <= 0)
-            break
-          total_read += res.bytesRead
-        }
-        let cursor = 0
-        for (let k = 0; k < run_pids.length; k++) {
-          let pid = run_pids[k]
-          let p_len = arch.page_byte_len[pid]
-          let page_buf = Buffer.from(new ArrayBuffer(p_len))
-          raw_run.copy(page_buf, 0, cursor, cursor + p_len)
-          let page = wrapLoadedPage(page_buf)
-          cursor += p_len
-          let cache_key = `${lvl.level}:${arch.lod_idx}:${pid}`
-          while (page_lru.size >= max_pages) {
-            let oldest = page_lru.keys().next().value
-            if (oldest !== undefined) {
-              let ev = page_lru.get(oldest)
-              if (ev)
-                ev.arch.loaded_pages[ev.pid] = undefined
-              page_lru.delete(oldest)
-            } else {
-              break
-            }
-          }
-          page_lru.set(cache_key, { arch, page, pid })
-          arch.loaded_pages[pid] = page
-          map_for_lvl.set(pid, page)
-        }
-      })())
-    }
-  }
-
-  if (pending.length > 0)
-    await Promise.all(pending)
-  return page_maps
-}
-
-export { closeAdm0EntityDetailFds, getAdm0EntityDetailsV3, getSubadminEntityDetailsV2, prewarmSubadminV3Async } from './atlas_subadmin_v3_extras.ts'
+export {
+  closeAdm0EntityDetailFds,
+  getAdm0EntityDetailsV3,
+  getSubadminEntityDetailsV2,
+  prewarmSubadminV3Async,
+  queryAdm0MetadataFromV3Sync,
+  queryAdm0SingleFeatureFromV3Sync,
+  waitForSubadminFullPrewarmAsync,
+} from './atlas_subadmin_v3_extras.ts'

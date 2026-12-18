@@ -246,19 +246,19 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   )
 
   let border_lookup = useMemo((): BorderLookup => {
-    if (is_reconciled_in_worker || is_pure_subadmin_dataset)
+    if (!is_cities_enabled || is_reconciled_in_worker || is_pure_subadmin_dataset)
       return EMPTY_BORDER_LOOKUP
+    let bin = options.historicalBordersData?.binary
+    if (bin && bin.tiers[0].feat_count > 0)
+      return buildBorderLookup(extractCompactBorderFeaturesFromBinary(bin))
     if (border_ds === 'adm_unified_borders' || border_ds === 'subadmin_borders') {
-      let bin = options.historicalBordersData?.binary
-      if (bin && bin.tiers[0].feat_count > 0)
-        return buildBorderLookup(extractCompactBorderFeaturesFromBinary(bin))
       let adm0_feats = (options.historicalBordersData?.features || []).filter(
         (arg0_f: any) => Number(arg0_f.properties?.adm_level) === 0 || (!arg0_f.properties?.is_subadmin && arg0_f.properties?.adm_level === undefined)
       )
       return buildBorderLookup(adm0_feats)
     }
     return buildBorderLookup(options.historicalBordersData?.features)
-  }, [is_reconciled_in_worker, is_pure_subadmin_dataset, border_ds, options.historicalBordersData])
+  }, [is_cities_enabled, is_reconciled_in_worker, is_pure_subadmin_dataset, border_ds, options.historicalBordersData])
 
   let capital_source_points = (stadester_cities && stadester_cities.length > 0) ? stadester_cities : effective_points
 
@@ -478,7 +478,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     }))
   }, [options.activeLayerId, options.landSurfaceRenderMode, options.landSurfaceVectorData, projection])
 
-  //Memoise static base Historical Borders / Unified Subadmin layers independently of hover, cursor, or Stadestér updates
+  //Memoise static base Historical Borders / Unified Subadmin layers independently of hover, cursor, timeline ticks, or Stadestér updates
   let historical_borders_base_layers = useMemo(() => {
     return createHistoricalBordersBaseLayers({
       config: options.historicalBordersConfig,
@@ -487,7 +487,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       onHoverHistoricalFeature: options.onHoverHistoricalFeature,
       onSelectHistoricalFeature: options.onSelectHistoricalFeature,
       projection,
-      timelineYear: options.timelineYear || 1950,
+      timelineYear: options.historicalBordersData?.year ?? 1950,
     })
   }, [
     options.historicalBordersConfig,
@@ -495,7 +495,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.isDrawing,
     options.onHoverHistoricalFeature,
     options.onSelectHistoricalFeature,
-    options.timelineYear,
     projection,
   ])
 
@@ -537,7 +536,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       isDrawing: Boolean(options.isDrawing),
       projection,
       selectedHistoricalId: null,
-      timelineYear: options.timelineYear || 1950,
+      timelineYear: options.historicalBordersData?.year ?? 1950,
     })
   }, [
     options.historicalBordersConfig,
@@ -547,7 +546,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.selectedCountries,
     options.selectedCountry,
     options.selectedHistoricalFeature,
-    options.timelineYear,
     projection,
   ])
 

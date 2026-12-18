@@ -475,7 +475,7 @@ export function collectMapClickCandidates (
     }
 
     if (geo_samples.length > 0) {
-      if (opts.is_subadmin_borders_active && opts.historical_borders_binary && opts.historical_borders_binary.feature_count > 0) {
+      if (opts.is_historical_borders_active && opts.historical_borders_binary && opts.historical_borders_binary.feature_count > 0) {
         let slice = opts.historical_borders_binary
         let is_unified = opts.historical_borders_dataset === 'adm_unified_borders' || opts.historical_borders_dataset === 'subadmin_borders'
         let tiers = opts.unified_tiers

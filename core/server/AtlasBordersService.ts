@@ -6,7 +6,7 @@ import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts
 import { normaliseBorderDatasetId } from '../framework/geopng/types.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import { cullAndSimplifyGeometry } from './atlas_geometry_utils.ts'
-import { clearCityResolverCache, findCityCoordsByName, getStateCapitalInfo, type StateCapitalInfo } from './atlas_city_resolver.ts'
+import { clearCityResolverCache, findCityCoordsByName, getCachedStatesList, getStateCapitalInfo, type StateCapitalInfo } from './atlas_city_resolver.ts'
 import {
   clearSubadminCache,
   getSubadminBordersAtYear,
@@ -17,7 +17,14 @@ import {
   tryGetSubadminBordersBinarySync,
 } from './AtlasSubadminService.ts'
 import { ensureSubadminFreshness } from './atlas_subadmin_refresh.ts'
-import { getActiveSubadminRoot, getAdm0EntityDetailsV3 } from './atlas_subadmin_store.ts'
+import {
+  getActiveSubadminRoot,
+  getAdm0EntityDetailsV3,
+  isSubadminLevelArchiveAvailable,
+  isSubadminV3Available,
+  queryAdm0MetadataFromV3Sync,
+  queryAdm0SingleFeatureFromV3Sync,
+} from './atlas_subadmin_store.ts'
 import { clearAtlasConfigCache, getAtlasDatasetPaths, type AtlasDatasetPaths } from './atlas_config_loader.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import {
@@ -77,7 +84,8 @@ function ensureFallbackStatesIndexed (): any[] {
 
   let list = cached_fallback_states
   if (!list) {
-    list = JSON.parse(fs.readFileSync(states_path, 'utf-8'))
+    let prewarmed_list = getCachedStatesList()
+    list = prewarmed_list || JSON.parse(fs.readFileSync(states_path, 'utf-8'))
     if (!Array.isArray(list))
       list = []
     cached_fallback_states = list
@@ -324,9 +332,23 @@ export class AtlasBordersService {
       return Boolean(q_name_lower)
     }
 
+    let target_date_obj: UfDateObject = (options.day !== undefined && options.month !== undefined)
+      ? { day: options.day, hour: 0, minute: 0, month: options.month, year: (target_year < 0 ? Math.ceil(target_year) : Math.floor(target_year)) }
+      : (target_year !== Math.floor(target_year)
+        ? UfDate.fromFractionalYear(target_year)
+        : { day: 1, hour: 0, minute: 0, month: 1, year: target_year })
+    let target_ts = UfDate.getTimestamp(target_date_obj)
+
     for (let i = 0; i < datasets_to_search.length; i++) {
       let ds = datasets_to_search[i]
       try {
+        if (ds === 'defacto_borders' || ds === 'dejure_borders') {
+          let v3_feat = queryAdm0SingleFeatureFromV3Sync(ds, target_date_obj, target_ts, state_id, name, AtlasBordersService.getStateById)
+          if (v3_feat) {
+            target_feature = v3_feat
+            break
+          }
+        }
         let borders_res = AtlasBordersService.getBordersAtYear(target_year, { dataset: ds, day: options.day, month: options.month })
         if (borders_res && Array.isArray(borders_res.features)) {
           for (let x = 0; x < borders_res.features.length; x++) {
@@ -432,15 +454,18 @@ export class AtlasBordersService {
       zoom?: number
     } | string
   ): Buffer | null {
-    if (!state_names_fast && !AtlasBordersService.states_by_id)
-      return null
     let options = typeof arg1_options === 'string' ? { dataset: arg1_options } : (arg1_options || {})
     let target_year = arg0_year
     let dataset = normaliseBorderDatasetId(options.dataset, 'adm_unified_borders')
+    let is_pure_adm0 = dataset === 'defacto_borders' || dataset === 'dejure_borders'
+    if (!is_pure_adm0 && !state_names_fast && !AtlasBordersService.states_by_id)
+      return null
     let is_unified = dataset === 'adm_unified_borders' || dataset === 'subadmin_borders'
-    if (isSubadminDatasetId(dataset))
+    if (isSubadminDatasetId(dataset) || is_pure_adm0)
       ensureSubadminFreshness(dataset)
     if (is_unified && AtlasBordersService.ensureDatasetFreshness('defacto_borders', target_year))
+      return null
+    if (is_pure_adm0 && AtlasBordersService.ensureDatasetFreshness(dataset, target_year))
       return null
 
     return tryGetSubadminBordersBinarySync(
@@ -462,7 +487,7 @@ export class AtlasBordersService {
   }
 
   /**
-   * Asynchronously builds a zero-JSON DVSB binary border packet for subadmin or Unified datasets.
+   * Asynchronously builds a zero-JSON DVSB binary border packet for subadmin, Unified, de facto, or de jure datasets.
    *
    * @param {number} arg0_year
    * @param {object} [arg1_options]
@@ -487,13 +512,16 @@ export class AtlasBordersService {
     let options = typeof arg1_options === 'string' ? { dataset: arg1_options } : (arg1_options || {})
     let target_year = arg0_year
     let dataset = normaliseBorderDatasetId(options.dataset, 'adm_unified_borders')
+    let is_pure_adm0 = dataset === 'defacto_borders' || dataset === 'dejure_borders'
     let is_unified = dataset === 'adm_unified_borders' || dataset === 'subadmin_borders'
 
     if (is_unified)
       AtlasBordersService.ensureDatasetFreshness('defacto_borders', target_year)
-    if (isSubadminDatasetId(dataset))
+    else if (is_pure_adm0)
+      AtlasBordersService.ensureDatasetFreshness(dataset, target_year)
+    if (isSubadminDatasetId(dataset) || is_pure_adm0)
       ensureSubadminFreshness(dataset)
-    if (!state_names_fast)
+    if (!is_pure_adm0 && !state_names_fast)
       await AtlasBordersService.ensureStateNamesFastAsync()
 
     let adm0_source_mtime = 0
@@ -682,9 +710,32 @@ export class AtlasBordersService {
     let target_year = arg0_year
     let dataset = normaliseBorderDatasetId(options.dataset, 'dejure_borders')
 
+    let has_v3_defacto = Boolean(isSubadminV3Available() && isSubadminLevelArchiveAvailable('adm0_defacto'))
+    let has_v3_dejure = Boolean(isSubadminV3Available() && isSubadminLevelArchiveAvailable('adm0_dejure'))
+
+    if (
+      (dataset === 'defacto_borders' && has_v3_defacto) ||
+      (dataset === 'dejure_borders' && has_v3_dejure)
+    ) {
+      AtlasBordersService.ensureDatasetFreshness(dataset, target_year)
+      ensureSubadminFreshness(dataset)
+      return getSubadminBordersAtYearAsync(
+        target_year,
+        {
+          bbox: options.bbox,
+          dataset,
+          day: options.day,
+          month: options.month,
+          signal: options.signal,
+          zoom: options.zoom ?? 4.8,
+        },
+        AtlasBordersService.getStateById
+      )
+    }
+
     if (isSubadminDatasetId(dataset)) {
       AtlasBordersService.ensureDatasetFreshness(dataset, target_year)
-      let adm0_provider = (dataset === 'adm_unified_borders' || dataset === 'subadmin_borders')
+      let adm0_provider = ((dataset === 'adm_unified_borders' || dataset === 'subadmin_borders') && !has_v3_defacto)
         ? () => {
           let defacto_res = AtlasBordersService.getBordersAtYear(target_year, {
             dataset: 'defacto_borders',
@@ -1043,6 +1094,20 @@ export class AtlasBordersService {
       return { features: meta, year: yr }
     }
 
+    //Zero-disk < 0,5 ms fast path directly from compiled DVSB v3 resident meta.dvsb
+    if (dataset === 'defacto_borders' || dataset === 'dejure_borders') {
+      let v3_meta = queryAdm0MetadataFromV3Sync(
+        dataset,
+        target_date_obj,
+        UfDate.getTimestamp(target_date_obj),
+        AtlasBordersService.getStateById
+      )
+      if (v3_meta) {
+        setBoundedMetaLru(lru_key, v3_meta)
+        return { features: v3_meta, year: yr }
+      }
+    }
+
     let is_whole_year = Boolean(target_date_obj.day === 1 && target_date_obj.month === 1 && Number.isInteger(arg0_year))
     let meta_cache_path = path.join(dataset_paths.cacheDir, `borders_meta_${dataset}_${yr}.json`)
     let full_cache_path = path.join(dataset_paths.cacheDir, `borders_${dataset}_${yr}.json`)
@@ -1251,7 +1316,7 @@ export class AtlasBordersService {
    */
   static getEntityDetails (arg0_id: string): any {
     //Convert from parameters
-    let target_id = arg0_id.replace(/^(naissance_|detailed_|defacto_)/, '')
+    let target_id = arg0_id.replace(/^(naissance_|detailed_|defacto_|dejure_)/, '')
 
     //Delegate subadmin entity lookup to compiled spatial-temporal cache
     if (/^adm[123]_/.test(target_id))
@@ -1485,9 +1550,9 @@ export class AtlasBordersService {
       return false
     }
 
-    //TTL fast path avoids repeated statSync calls during warm border requests
+    //TTL fast path avoids repeated statSync calls during warm border requests & year jumps
     let ttl_ms = getOptimisationConfig().config.atlas_subadmin_scaling?.source_mtime_ttl_ms ?? 30000
-    let ttl_key = `${dataset}_${year ?? 'all'}`
+    let ttl_key = dataset
     let now = Date.now()
     let prev_check = last_freshness_check_ms.get(ttl_key)
     if (prev_check !== undefined && (now - prev_check) < ttl_ms)
@@ -1588,7 +1653,7 @@ export class AtlasBordersService {
 
     //Guard clauses
     let ttl_ms = getOptimisationConfig().config.atlas_subadmin_scaling?.source_mtime_ttl_ms ?? 30000
-    let ttl_key = `${dataset}_${year ?? 'all'}`
+    let ttl_key = dataset
     let now_ms = Date.now()
     let ttl_hit = source_mtime_ttl_cache.get(ttl_key)
     if (ttl_hit && (now_ms - ttl_hit.checked_ms) < ttl_ms)

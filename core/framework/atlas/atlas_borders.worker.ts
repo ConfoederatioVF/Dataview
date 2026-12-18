@@ -1,6 +1,5 @@
 import { projectEqualEarth } from '../geopng/equal_earth.ts'
 import type { ProjectionType } from '../geopng/types.ts'
-import { extractCompactBorderFeaturesFromBinary } from '../stadester/stadester_border_context.ts'
 import { buildBinarySliceSpatialIndex } from './binary_slice_spatial_index.ts'
 import {
   DVSB_HEADER_BYTES,
@@ -25,6 +24,24 @@ export interface WorkerCancelRequest {
 }
 
 let in_flight_controllers = new Map<number, AbortController>()
+let dedup_gen = 1
+let dedup_table_cap = 0
+let dedup_seen_a = new Int32Array(0)
+let dedup_seen_b = new Int32Array(0)
+let dedup_seen_gen = new Uint32Array(0)
+
+/**
+ * Ensures reusable generation-stamped open-addressing scratch tables have capacity >= `arg0_cap`.
+ */
+function ensureDedupScratchTables (arg0_cap: number): void {
+  if (dedup_table_cap >= arg0_cap)
+    return
+  dedup_table_cap = arg0_cap
+  dedup_seen_a = new Int32Array(arg0_cap)
+  dedup_seen_b = new Int32Array(arg0_cap)
+  dedup_seen_gen = new Uint32Array(arg0_cap)
+  dedup_gen = 1
+}
 
 /**
  * Deduplicates shared interior boundary segments across rings of a single tier using an
@@ -59,10 +76,17 @@ function deduplicateTierStrokes (
   let cap = 64
   while (cap < total_segs * 2)
     cap <<= 1
+  ensureDedupScratchTables(cap)
+  dedup_gen++
+  if (dedup_gen >= 0xFFFFFFFE) {
+    dedup_seen_gen.fill(0)
+    dedup_gen = 1
+  }
+  let cur_gen = dedup_gen
   let mask = cap - 1
-  let seen_a = new Int32Array(cap)
-  let seen_b = new Int32Array(cap)
-  let occupied = new Uint8Array(cap)
+  let seen_a = dedup_seen_a
+  let seen_b = dedup_seen_b
+  let seen_gen = dedup_seen_gen
 
   let pos = arg0_slice.positions
   let r_start = tier.ring_start
@@ -75,44 +99,6 @@ function deduplicateTierStrokes (
   let chain_len = 0
   let scale = 10000
 
-  let pushCoord = (arg0_x: number, arg1_y: number) => {
-    if (out_len + 2 > out_coords.length) {
-      let next_coords = new Float32Array(out_coords.length*2)
-      next_coords.set(out_coords)
-      out_coords = next_coords
-    }
-    out_coords[out_len++] = arg0_x
-    out_coords[out_len++] = arg1_y
-  }
-  let pushChainStart = (arg0_idx: number) => {
-    if (chain_len + 1 > chain_starts.length) {
-      let next_starts = new Uint32Array(chain_starts.length*2)
-      next_starts.set(chain_starts)
-      chain_starts = next_starts
-    }
-    chain_starts[chain_len++] = arg0_idx
-  }
-
-  let insertEdge = function (arg0_a: number, arg1_b: number): boolean {
-    let a = arg0_a
-    let b = arg1_b
-    if (a > b) {
-      let t = a
-      a = b
-      b = t
-    }
-    let h = ((Math.imul(a, 0x9E3779B1) ^ Math.imul(b, 0x85EBCA6B)) >>> 0) & mask
-    while (occupied[h]) {
-      if (seen_a[h] === a && seen_b[h] === b)
-        return false
-      h = (h + 1) & mask
-    }
-    occupied[h] = 1
-    seen_a[h] = a
-    seen_b[h] = b
-    return true
-  }
-
   for (let r = r_start; r < r_end; r++) {
     let v0 = ring_starts[r]
     let v1 = ring_starts[r + 1]
@@ -120,40 +106,91 @@ function deduplicateTierStrokes (
       continue
 
     let in_chain = false
-    for (let v = v0; v < v1 - 1; v++) {
-      let x0 = pos[v * 2]
-      let y0 = pos[v * 2 + 1]
-      let x1 = pos[(v + 1) * 2]
-      let y1 = pos[(v + 1) * 2 + 1]
-      let qx0 = Math.round(x0 * scale)
-      let qy0 = Math.round(y0 * scale)
-      let qx1 = Math.round(x1 * scale)
-      let qy1 = Math.round(y1 * scale)
-      if (qx0 === qx1 && qy0 === qy1)
+    let x0 = pos[v0*2]
+    let y0 = pos[v0*2 + 1]
+    let qx0 = (x0*scale + (x0 >= 0 ? 0.5 : -0.5)) | 0
+    let qy0 = (y0*scale + (y0 >= 0 ? 0.5 : -0.5)) | 0
+    let k0 = ((qx0 + 2000000)*1800001 + (qy0 + 1000000)) | 0
+
+    for (let v = v0 + 1; v < v1; v++) {
+      let x1 = pos[v*2]
+      let y1 = pos[v*2 + 1]
+      let qx1 = (x1*scale + (x1 >= 0 ? 0.5 : -0.5)) | 0
+      let qy1 = (y1*scale + (y1 >= 0 ? 0.5 : -0.5)) | 0
+      if (qx0 === qx1 && qy0 === qy1) {
+        x0 = x1
+        y0 = y1
         continue
+      }
 
-      //Unique packed vertex keys within safe 32-bit stride
-      let k0 = ((qx0 + 2000000) * 1800001 + (qy0 + 1000000)) | 0
-      let k1 = ((qx1 + 2000000) * 1800001 + (qy1 + 1000000)) | 0
+      //Unique packed vertex key within safe 32-bit stride
+      let k1 = ((qx1 + 2000000)*1800001 + (qy1 + 1000000)) | 0
+      let ea = k0 <= k1 ? k0 : k1
+      let eb = k0 <= k1 ? k1 : k0
 
-      if (insertEdge(k0, k1)) {
-        if (!in_chain) {
-          pushChainStart(out_len >>> 1)
-          pushCoord(x0, y0)
-          in_chain = true
+      let h = ((Math.imul(ea, 0x9E3779B1) ^ Math.imul(eb, 0x85EBCA6B)) >>> 0) & mask
+      let is_new = true
+      while (seen_gen[h] === cur_gen) {
+        if (seen_a[h] === ea && seen_b[h] === eb) {
+          is_new = false
+          break
         }
-        pushCoord(x1, y1)
+        h = (h + 1) & mask
+      }
+
+      if (is_new) {
+        seen_gen[h] = cur_gen
+        seen_a[h] = ea
+        seen_b[h] = eb
+
+        if (!in_chain) {
+          if (chain_len + 1 > chain_starts.length) {
+            let next_starts = new Uint32Array(chain_starts.length*2)
+            next_starts.set(chain_starts)
+            chain_starts = next_starts
+          }
+          chain_starts[chain_len++] = out_len >>> 1
+          if (out_len + 4 > out_coords.length) {
+            let next_coords = new Float32Array(out_coords.length*2)
+            next_coords.set(out_coords)
+            out_coords = next_coords
+          }
+          out_coords[out_len++] = x0
+          out_coords[out_len++] = y0
+          out_coords[out_len++] = x1
+          out_coords[out_len++] = y1
+          in_chain = true
+        } else {
+          if (out_len + 2 > out_coords.length) {
+            let next_coords = new Float32Array(out_coords.length*2)
+            next_coords.set(out_coords)
+            out_coords = next_coords
+          }
+          out_coords[out_len++] = x1
+          out_coords[out_len++] = y1
+        }
       } else {
         in_chain = false
       }
+
+      x0 = x1
+      y0 = y1
+      qx0 = qx1
+      qy0 = qy1
+      k0 = k1
     }
   }
 
-  pushChainStart(out_len >>> 1)
+  if (chain_len + 1 > chain_starts.length) {
+    let next_starts = new Uint32Array(chain_starts.length*2)
+    next_starts.set(chain_starts)
+    chain_starts = next_starts
+  }
+  chain_starts[chain_len++] = out_len >>> 1
   return {
-    stroke_positions: out_coords.slice(0, out_len),
+    stroke_positions: out_coords.subarray(0, out_len).slice(),
     stroke_ring_count: Math.max(0, chain_len - 1),
-    stroke_start_indices: chain_starts.slice(0, chain_len),
+    stroke_start_indices: chain_starts.subarray(0, chain_len).slice(),
   }
 }
 
@@ -308,18 +345,6 @@ function transferDecodedSlice (
     }
   })
 
-  if (Array.isArray(slice.stadester_compact_features)) {
-    for (let i = 0; i < slice.stadester_compact_features.length; i++) {
-      let g = slice.stadester_compact_features[i]?.geometry
-      if (g) {
-        addBuf(g.coords)
-        addBuf(g.poly_bboxes)
-        addBuf(g.poly_ring_ends)
-        addBuf(g.ring_ends)
-      }
-    }
-  }
-
   ;(self as any).postMessage(
     {
       adm0_meta: slice.adm0_meta,
@@ -340,7 +365,7 @@ function transferDecodedSlice (
       ring_count: slice.ring_count,
       ring_to_feature: slice.ring_to_feature,
       spatial_index: slice.spatial_index || null,
-      stadester_compact_features: slice.stadester_compact_features || null,
+      stadester_compact_features: null,
       tier_payloads,
       timestamp: slice.timestamp,
       valid_from_ts: slice.valid_from_ts,
@@ -451,10 +476,8 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerCancelR
       }
     }
 
-    //Prebuild 5° spatial hash grid and compact Stadestér ADM0 features off-thread
+    //Prebuild 5° spatial hash grid off-thread (compact Stadestér ADM0 features extract lazily on demand)
     slice.spatial_index = buildBinarySliceSpatialIndex(slice)
-    if (slice.tiers[0].feat_count > 0)
-      slice.stadester_compact_features = extractCompactBorderFeaturesFromBinary(slice)
 
     if (controller.signal.aborted)
       return

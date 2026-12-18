@@ -385,6 +385,7 @@ export async function getSubadminBordersAtYearAsync (
     bbox: opts.bbox,
     dataset: ds,
     dateObj: date_obj,
+    getFullStateById: arg2_get_state_by_id,
     getStateById: arg2_get_state_by_id,
     minZoomAdm0: opts.minZoomAdm0,
     minZoomAdm1: opts.minZoomAdm1,

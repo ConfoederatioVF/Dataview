@@ -483,7 +483,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       let current_id = selected_historical_feature.id || selected_historical_feature.properties?.id
       let current_name = selected_historical_feature.properties?.name
       let clean_current_id = (current_id !== undefined && current_id !== null)
-        ? String(current_id).replace(/^naissance_/, '')
+        ? String(current_id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '')
         : ''
 
       let updated_feat: HistoricalBorderFeature | undefined

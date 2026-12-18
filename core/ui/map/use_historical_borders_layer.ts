@@ -344,7 +344,11 @@ function getBinaryFeaturePathData (
   }
   starts[r_cur] = v_cur
 
-  let built = {
+  let built: {
+    attributes: { getPath: { size: 2; value: Float32Array } }
+    length: number
+    startIndices: Uint32Array
+  } = {
     attributes: {
       getPath: { size: 2, value: pos_out },
     },
@@ -473,7 +477,7 @@ function buildHistoricalBordersLayersInternal (
           parameters: { depthTest: false },
           pickable: false,
           updateTriggers: {
-            getColor: [stroke_color, arg3_line_alpha, clean_tag],
+            getColor: [stroke_color, arg3_line_alpha],
             getWidth: [arg2_width],
           },
           widthMinPixels: Math.min(0.75, arg2_width),
@@ -550,15 +554,23 @@ function buildHistoricalBordersLayersInternal (
         if (show_adm0 && tier_widths.adm0 > 0)
           pushBinaryStrokeLayer(`${bin_base_id}-adm0-stroke`, 0, tier_widths.adm0, 255, null)
       } else {
-        let active_tier = config?.dataset === 'adm1_borders'
+        let ds_norm = String(config?.dataset || '').toLowerCase()
+        let active_tier = ds_norm === 'adm1_borders'
           ? 1
-          : (config?.dataset === 'adm2_borders' ? 2 : (config?.dataset === 'adm3_borders' ? 3 : 1))
+          : (ds_norm === 'adm2_borders'
+            ? 2
+            : (ds_norm === 'adm3_borders'
+              ? 3
+              : (slice.tiers[0].feat_count > 0 ? 0 : 1)))
         let single_dash: [number, number] | null = (active_tier === 2)
           ? [6, 4]
           : (active_tier === 3 ? [2, 3] : null)
-        if (fill_alpha > 0)
+        if (active_tier === 0 || fill_alpha > 0)
           pushBinaryFillLayer(`${bin_base_id}-adm${active_tier}-fill`, active_tier)
-        pushBinaryStrokeLayer(`${bin_base_id}-adm${active_tier}`, active_tier, stroke_width, 200, single_dash)
+        let stroke_id = active_tier === 0
+          ? `${bin_base_id}-adm0-stroke`
+          : `${bin_base_id}-adm${active_tier}`
+        pushBinaryStrokeLayer(stroke_id, active_tier, stroke_width, 200, single_dash)
       }
     }
 

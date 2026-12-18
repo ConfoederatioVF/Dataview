@@ -342,6 +342,27 @@ export let isSubadminBorderDatasetId = function (arg0_dataset?: string): boolean
 
 
 /**
+ * Checks whether a historical or subadmin border dataset is backed by compiled DVSB binary streaming
+ * (`defacto_borders`, `dejure_borders`, `subadmin_borders`, `adm_unified_borders`, and `adm1_borders`–`adm3_borders`).
+ *
+ * @param {string} [arg0_dataset]
+ *
+ * @returns {boolean}
+ */
+export let isBinaryBorderDatasetId = function (arg0_dataset?: string): boolean {
+  //Convert from parameters
+  let dataset = normaliseBorderDatasetId(arg0_dataset, '')
+
+  //Return statement
+  return (
+    dataset === 'defacto_borders' ||
+    dataset === 'dejure_borders' ||
+    isSubadminBorderDatasetId(dataset)
+  )
+}
+
+
+/**
  * Normalises a historical or subadmin border dataset identifier while preserving subadmin keys.
  *
  * @param {string} [arg0_dataset]

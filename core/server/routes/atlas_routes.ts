@@ -11,9 +11,14 @@ import {
   getSubadminManifestSignature,
   triggerSubadminRefreshAsync,
 } from '../atlas_subadmin_refresh.ts'
-import { isSubadminV2Available, isSubadminV3Available, type SubadminArchiveLevel } from '../atlas_subadmin_store.ts'
+import {
+  isSubadminLevelArchiveAvailable,
+  isSubadminV2Available,
+  isSubadminV3Available,
+  type SubadminArchiveLevel,
+} from '../atlas_subadmin_store.ts'
 import { isSubadminDatasetId } from '../AtlasSubadminService.ts'
-import { normaliseBorderDatasetId } from '../../framework/geopng/types.ts'
+import { isBinaryBorderDatasetId, normaliseBorderDatasetId } from '../../framework/geopng/types.ts'
 import { UfDate } from '../../framework/utils/uf_date.ts'
 
 let gzip_async = promisify(gzip)
@@ -32,6 +37,7 @@ interface InFlightBordersEntry {
 }
 
 let atlas_response_lru = new Map<string, CachedBordersEntry>()
+let atlas_response_lru_bytes = 0
 let in_flight_atlas_requests = new Map<string, InFlightBordersEntry>()
 
 /**
@@ -42,6 +48,7 @@ let in_flight_atlas_requests = new Map<string, InFlightBordersEntry>()
 export function clearCompressedBordersCache (): void {
   //Function body
   atlas_response_lru.clear()
+  atlas_response_lru_bytes = 0
 }
 
 registerAtlasCacheClearer(() => {
@@ -67,7 +74,7 @@ function resolveCanonicalBordersZoomTag (
   arg4_min_z2: number | undefined,
   arg5_min_z3: number | undefined
 ): string {
-  if (!isSubadminDatasetId(arg0_dataset))
+  if (!isBinaryBorderDatasetId(arg0_dataset))
     return `z${arg1_zoom ?? 'none'}`
   let z = arg1_zoom ?? 2
   let lod: number
@@ -88,20 +95,34 @@ function resolveCanonicalBordersZoomTag (
 }
 
 /**
- * Inserts an entry into the bounded server response LRU cache.
+ * Inserts an entry into the count-and-byte bounded server response LRU cache.
  */
 function setAtlasResponseLru (arg0_key: string, arg1_entry: CachedBordersEntry): void {
-  let max_entries = getOptimisationConfig().config.atlas_subadmin_scaling?.max_response_cache_entries ?? 300
-  if (atlas_response_lru.has(arg0_key))
+  let cfg = getOptimisationConfig().config.atlas_subadmin_scaling
+  let max_entries = cfg?.max_response_cache_entries ?? 600
+  let max_bytes = Math.max(32, cfg?.max_response_cache_mb ?? 256)*1024*1024
+  let existing = atlas_response_lru.get(arg0_key)
+  if (existing) {
+    atlas_response_lru_bytes = Math.max(0, atlas_response_lru_bytes - existing.payload.length)
     atlas_response_lru.delete(arg0_key)
-  while (atlas_response_lru.size >= max_entries) {
+  }
+  let entry_len = arg1_entry.payload.length
+  while (
+    atlas_response_lru.size >= max_entries ||
+    (atlas_response_lru.size > 0 && (atlas_response_lru_bytes + entry_len) > max_bytes)
+  ) {
     let oldest = atlas_response_lru.keys().next().value
-    if (oldest !== undefined)
+    if (oldest !== undefined) {
+      let ev = atlas_response_lru.get(oldest)
+      if (ev)
+        atlas_response_lru_bytes = Math.max(0, atlas_response_lru_bytes - ev.payload.length)
       atlas_response_lru.delete(oldest)
-    else
+    } else {
       break
+    }
   }
   atlas_response_lru.set(arg0_key, arg1_entry)
+  atlas_response_lru_bytes += entry_len
 }
 
 /**
@@ -313,15 +334,23 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     let atlas_cache_status: 'fresh' | 'stale-revalidating' | 'compiling' = 'fresh'
     let has_missing_subadmin_levels = false
     let manifest_sig = getSubadminManifestSignature()
-    if (isSubadminDatasetId(dataset)) {
+    let is_binary_ds = isBinaryBorderDatasetId(dataset)
+    let is_adm0_ds = dataset === 'defacto_borders' || dataset === 'dejure_borders'
+    if (is_binary_ds) {
       let refresh_status = ensureSubadminFreshness(dataset)
       manifest_sig = refresh_status.manifest_sig
-      let needed_levels: SubadminArchiveLevel[] = dataset === 'adm1_borders'
-        ? ['adm1']
-        : (dataset === 'adm2_borders'
-          ? ['adm2']
-          : (dataset === 'adm3_borders' ? ['adm3'] : ['adm0_defacto', 'adm1', 'adm2', 'adm3']))
-      let has_missing = !isSubadminV2Available() || needed_levels.some((arg0_l) => refresh_status.missing_levels.includes(arg0_l))
+      let needed_levels: SubadminArchiveLevel[] = dataset === 'defacto_borders'
+        ? ['adm0_defacto']
+        : (dataset === 'dejure_borders'
+          ? ['adm0_dejure']
+          : (dataset === 'adm1_borders'
+            ? ['adm1']
+            : (dataset === 'adm2_borders'
+              ? ['adm2']
+              : (dataset === 'adm3_borders' ? ['adm3'] : ['adm0_defacto', 'adm1', 'adm2', 'adm3']))))
+      let has_missing = is_adm0_ds
+        ? (!isSubadminV3Available() || !isSubadminLevelArchiveAvailable(needed_levels[0]))
+        : (!isSubadminV2Available() || needed_levels.some((arg0_l) => refresh_status.missing_levels.includes(arg0_l)))
       let has_stale = refresh_status.sources_stale || needed_levels.some((arg0_l) => refresh_status.stale_levels.includes(arg0_l))
       has_missing_subadmin_levels = has_missing
       if (has_missing)
@@ -330,10 +359,12 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
         atlas_cache_status = 'stale-revalidating'
     }
 
+    let can_serve_binary = is_adm0_ds
+      ? Boolean(isSubadminV3Available() && isSubadminLevelArchiveAvailable(dataset === 'defacto_borders' ? 'adm0_defacto' : 'adm0_dejure'))
+      : Boolean(isSubadminDatasetId(dataset) && isSubadminV2Available())
     let wants_binary = Boolean(
       (pathname.endsWith('.bin') || query.format === 'bin') &&
-      isSubadminDatasetId(dataset) &&
-      isSubadminV2Available()
+      can_serve_binary
     )
 
     let supports_gzip = accept_encoding.includes('gzip')

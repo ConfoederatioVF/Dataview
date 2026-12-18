@@ -489,10 +489,13 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let vertices_count: number
 
   //Function body
-  if (effective_parent_state_name && !feature.properties?.parent_state_name) {
+  if (active_kf_props || (effective_parent_state_name && !feature.properties?.parent_state_name)) {
     resolved_property_values = {
+      ...(active_kf_props || {}),
       ...feature.properties,
-      parent_state_name: effective_parent_state_name,
+      ...(effective_parent_state_name && !feature.properties?.parent_state_name
+        ? { parent_state_name: effective_parent_state_name }
+        : {}),
     }
   }
   cap_name = feature.properties?.capname

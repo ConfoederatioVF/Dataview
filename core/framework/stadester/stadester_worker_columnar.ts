@@ -760,14 +760,23 @@ export function refreshColumnarGridCapitalFlags (
   grid.macro_has_cap.fill(0)
 
   let coords = slice.coords
+  let is_non_cap_desc = true
   let pops = slice.pops
+  let prev_non_cap_pop = Infinity
   for (let i = 0; i < n; i++) {
-    if (is_cap[i] !== 1 || pops[i] < 0.01)
+    let pop = pops[i]
+    if (!Number.isFinite(pop) || pop < 0.01)
       continue
     let lat = coords[i*2]
     let lon = coords[i*2 + 1]
     if (!Number.isFinite(lat) || !Number.isFinite(lon))
       continue
+    if (is_cap[i] !== 1) {
+      if (pop > prev_non_cap_pop)
+        is_non_cap_desc = false
+      prev_non_cap_pop = pop
+      continue
+    }
     cap_list.push(i)
     let cx = Math.max(0, Math.min(FINE_COLS - 1, Math.floor((lon + 180)/2)))
     let cy = Math.max(0, Math.min(FINE_ROWS - 1, Math.floor((lat + 90)/2)))
@@ -779,6 +788,7 @@ export function refreshColumnarGridCapitalFlags (
       dirty_fids.push(fid)
     }
   }
+  grid.is_non_cap_desc = is_non_cap_desc
   if (cap_list.length > 1) {
     cap_list.sort((arg0_a, arg1_b) => {
       let diff = pops[arg1_b] - pops[arg0_a]
@@ -808,10 +818,18 @@ export function refreshColumnarGridCapitalFlags (
       else
         non_items.push(idx)
     }
-    if (cap_items.length > 1)
-      cap_items.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
-    if (non_items.length > 1)
-      non_items.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
+    if (cap_items.length > 1) {
+      cap_items.sort((arg0_a, arg1_b) => {
+        let diff = pops[arg1_b] - pops[arg0_a]
+        return diff !== 0 ? diff : arg0_a - arg1_b
+      })
+    }
+    if (non_items.length > 1) {
+      non_items.sort((arg0_a, arg1_b) => {
+        let diff = pops[arg1_b] - pops[arg0_a]
+        return diff !== 0 ? diff : arg0_a - arg1_b
+      })
+    }
     let pos_w = fo
     for (let k = 0; k < cap_items.length; k++)
       gi[pos_w++] = cap_items[k]

@@ -26,6 +26,7 @@ export interface SliceRenderCache {
   label_meta: Map<number, CachedLabelMeta>
   merc_y: Float64Array | null
   n: number
+  short_len: Uint8Array | null
   spatial_grid: ColumnarSpatialGrid | null
   spatial_grid_cap_ref: Uint8Array | null
   sub_quad_by_fid: Map<number, FlatFineSubQuad>
@@ -305,19 +306,114 @@ export function getCachedLabelMeta (
   else
     short_name = pickBestCityDisplayName(full_name, other_list ?? getColumnarOtherNames(slice, idx), display_opts)
 
-  if (!prefer_least_diacritics && short_name && short_name.trim().length > 0)
+  let clean_short = (short_name && short_name.trim().length > 0) ? short_name : ''
+  if (!prefer_least_diacritics && clean_short.length > 0)
     other_list = getColumnarOtherNames(slice, idx)
 
   let meta: CachedLabelMeta = {
     full_name,
     key: decodeColumnarUtf8String(slice.key_buf, slice.key_offsets, idx),
     other_names: other_list,
-    short_name: short_name || '',
+    short_name: clean_short,
   }
   cache.label_meta.set(idx, meta)
+  if (cache.short_len)
+    cache.short_len[idx] = clean_short.length === 0 ? 255 : (clean_short.length < 254 ? clean_short.length : 254)
 
   //Return statement
   return meta
+}
+
+
+/**
+ * Returns the exact UTF-16 `short_name.length` for slice index `arg2_idx` (`0` if empty),
+ * caching into a flat `Uint8Array` directly from raw UTF-8 bytes for clean names without string allocation.
+ *
+ * @param {StadesterColumnarSlice} arg0_slice
+ * @param {SliceRenderCache} arg1_cache
+ * @param {number} arg2_idx
+ * @param {StadesterDisplayOptions} [arg3_display_opts]
+ *
+ * @returns {number}
+ */
+export function getCachedShortNameLen (
+  arg0_slice: StadesterColumnarSlice,
+  arg1_cache: SliceRenderCache,
+  arg2_idx: number,
+  arg3_display_opts?: StadesterDisplayOptions
+): number {
+  //Convert from parameters
+  let cache = arg1_cache
+  let display_opts = arg3_display_opts
+  let idx = arg2_idx
+  let slice = arg0_slice
+
+  //Function body
+  let sl = cache.short_len
+  if (!sl) {
+    sl = new Uint8Array(cache.n)
+    cache.short_len = sl
+  }
+  let cached = sl[idx]
+  if (cached > 0) {
+    if (cached === 255)
+      return 0
+    if (cached < 254)
+      return cached
+    return getCachedLabelMeta(slice, cache, idx, display_opts).short_name.length
+  }
+
+  let prefer_ld = Boolean(display_opts?.prefer_least_diacritics)
+  let name_buf = slice.name_buf
+  let ns = slice.name_offsets[idx]
+  let ne = slice.name_offsets[idx + 1]
+  let byte_len = ne - ns
+  if (byte_len > 0 && (!prefer_ld || !slice.other_by_idx.has(idx))) {
+    let b0 = name_buf[ns]
+    let b_last = name_buf[ne - 1]
+    let maybe_clean = Boolean(
+      b0 > 32 && b_last > 32 &&
+      b0 !== 45 && b0 !== 46 && b0 !== 44 && b0 !== 95 &&
+      !(byte_len === 1 && b0 === 48) &&
+      !(byte_len === 7 && b0 === 85 && name_buf[ns + 1] === 110 && name_buf[ns + 2] === 107) &&
+      !(byte_len === 10 && b0 === 83 && name_buf[ns + 1] === 101 && name_buf[ns + 2] === 116)
+    )
+    if (maybe_clean) {
+      let u16_len = 0
+      let clean = true
+      for (let i = ns; i < ne; i++) {
+        let ch = name_buf[i]
+        if (ch < 0x80) {
+          if (ch === 59 || ch === 40 || ch === 91 || ch === 63) {
+            clean = false
+            break
+          }
+          u16_len++
+        } else if ((ch & 0xC0) !== 0x80) {
+          if (ch === 0xEF && i + 2 < ne && name_buf[i + 1] === 0xBF && name_buf[i + 2] === 0xBD) {
+            clean = false
+            break
+          }
+          if (ch === 0xC3 && i + 5 < ne && name_buf[i + 1] === 0xAF && name_buf[i + 2] === 0xC2 && name_buf[i + 3] === 0xBF && name_buf[i + 4] === 0xC2 && name_buf[i + 5] === 0xBD) {
+            clean = false
+            break
+          }
+          u16_len += (ch & 0xF8) === 0xF0 ? 2 : 1
+        }
+      }
+      if (clean && u16_len > 0) {
+        sl[idx] = u16_len < 254 ? u16_len : 254
+        return u16_len
+      }
+    }
+  }
+
+  let meta = getCachedLabelMeta(slice, cache, idx, display_opts)
+  let len = meta.short_name.length
+  sl[idx] = len === 0 ? 255 : (len < 254 ? len : 254)
+
+  //Return statement
+  return len
 }
 
 
@@ -467,6 +563,7 @@ export function getSliceRenderCache (
       label_meta: new Map(),
       merc_y: null,
       n: slice.count,
+      short_len: null,
       spatial_grid: null,
       spatial_grid_cap_ref: null,
       sub_quad_by_fid: new Map(),
@@ -479,6 +576,8 @@ export function getSliceRenderCache (
   if (cached.display_opts_key !== opts_key) {
     cached.display_opts_key = opts_key
     cached.label_meta.clear()
+    if (cached.short_len)
+      cached.short_len.fill(0)
   }
 
   //Return statement

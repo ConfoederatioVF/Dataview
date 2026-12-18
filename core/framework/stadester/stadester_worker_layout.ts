@@ -82,6 +82,27 @@ export interface ColumnarLayoutRunOptions {
 
 
 /**
+ * Computes pixel bubble radius from population without allocating a closure per layout call.
+ *
+ * @returns {number}
+ */
+function calcBubblePixelRadius (
+  arg0_pop: number,
+  arg1_is_unit_contrast: boolean,
+  arg2_half_contrast: number,
+  arg3_min_radius: number,
+  arg4_max_radius: number,
+  arg5_rad_mul: number,
+  arg6_zoom_factor: number
+): number {
+  let ratio = arg0_pop > 0 ? arg0_pop*(1/100000) : 0
+  let scaled_pow = arg1_is_unit_contrast ? Math.sqrt(ratio) : Math.pow(ratio, arg2_half_contrast)
+  let raw_rad = (arg3_min_radius + scaled_pow*arg5_rad_mul)*arg6_zoom_factor
+  return raw_rad < arg3_min_radius ? arg3_min_radius : (raw_rad > arg4_max_radius ? arg4_max_radius : raw_rad)
+}
+
+
+/**
  * Resolves the highlighted `selectedCityKey` into a `WorkerProcessedPoint` for tooltip/selection ring display.
  *
  * @param {StadesterColumnarSlice} arg0_slice
@@ -101,7 +122,7 @@ function resolveSelectedCityPoint (
   arg1_reconciled: ColumnarCapitalReconciliationResult,
   arg2_req: ColumnarLayoutRequest,
   arg3_parse_rgba: (arg0_hex?: string, arg1_alpha?: number) => [number, number, number, number] | undefined,
-  arg4_calc_radius: (arg0_pop: number) => number,
+  arg4_rad_cfg: { half_contrast: number; is_unit_contrast: boolean; max_radius: number; min_radius: number; rad_mul: number; zoom_factor: number },
   arg5_bin_fill_colors: Uint8Array | null,
   arg6_sel_gen_arr: Uint32Array | null,
   arg7_sel_gen_val: number,
@@ -109,8 +130,8 @@ function resolveSelectedCityPoint (
 ): WorkerProcessedPoint | null {
   //Convert from parameters
   let bin_fill_colors = arg5_bin_fill_colors
-  let calcRadius = arg4_calc_radius
   let parseHexColorToRgba = arg3_parse_rgba
+  let rad_cfg = arg4_rad_cfg
   let reconciled = arg1_reconciled
   let req = arg2_req
   let sel_gen_arr = arg6_sel_gen_arr
@@ -147,7 +168,7 @@ function resolveSelectedCityPoint (
     py = ee_arr[found_s_idx*2 + 1]
   }
   let pop = slice.pops[found_s_idx]
-  let rad = calcRadius(pop)
+  let rad = calcBubblePixelRadius(pop, rad_cfg.is_unit_contrast, rad_cfg.half_contrast, rad_cfg.min_radius, rad_cfg.max_radius, rad_cfg.rad_mul, rad_cfg.zoom_factor)
   let sel_p = (bin_fill_colors && sel_gen_arr && sel_val_arr && sel_gen_arr[found_s_idx] === sel_gen_val)
     ? sel_val_arr[found_s_idx]
     : -1
@@ -239,13 +260,6 @@ export function runColumnarViewportLayout (
   let zoom_factor = Math.max(1.0, Math.min(1.8, 1.0 + (is_cartesian ? (zoom - 2.8)*0.12 : (is_globe ? (zoom - 3.0)*0.08 : (zoom - 1.2)*0.08))))
   let min_radius = (req.isMobile ? 2.0 : 3.25)*req.bubbleSize*Math.min(1.4, zoom_factor)
 
-  let calcRadius = function (arg0_pop: number): number {
-    let ratio = arg0_pop > 0 ? arg0_pop*inv_100k : 0
-    let scaled_pow = is_unit_contrast ? Math.sqrt(ratio) : Math.pow(ratio, half_contrast)
-    let raw_rad = (min_radius + scaled_pow*rad_mul)*zoom_factor
-    return raw_rad < min_radius ? min_radius : (raw_rad > max_radius ? max_radius : raw_rad)
-  }
-
   //Fast path: GPU point buffers unchanged (pure pan within covered/global slice) -> label placement ONLY!
   if (layout_opts?.skipPointsPack) {
     let cached_total = layout_opts.cachedTotalCount ?? slice.count
@@ -267,7 +281,9 @@ export function runColumnarViewportLayout (
       zoom,
       zoom_factor,
     })
-    let selected_city_point = resolveSelectedCityPoint(slice, reconciled, req, parseHexColorToRgba, calcRadius, null, null, 0, null)
+    let selected_city_point = req.selectedCityKey
+      ? resolveSelectedCityPoint(slice, reconciled, req, parseHexColorToRgba, { half_contrast, is_unit_contrast, max_radius, min_radius, rad_mul, zoom_factor }, null, null, 0, null)
+      : null
 
     //Return statement
     return {
@@ -292,46 +308,60 @@ export function runColumnarViewportLayout (
   let cap_run_end = 0
   let did_merge_own_buf = false
   let non_run_start = 0
-  let is_two_desc_runs = true
-  for (; cap_run_end < p_len && cap_arr[selected_idxs[cap_run_end]] === 1;)
-    cap_run_end++
-  non_run_start = cap_run_end
+  let is_two_desc_runs = false
+  if (sel.is_two_desc_runs === true) {
+    is_two_desc_runs = true
+    cap_run_end = sel.cap_run_end ?? 0
+    non_run_start = cap_run_end
+  } else if (sel.is_two_desc_runs === false) {
+    is_two_desc_runs = false
+  } else {
+    is_two_desc_runs = true
+    for (; cap_run_end < p_len && cap_arr[selected_idxs[cap_run_end]] === 1;)
+      cap_run_end++
+    non_run_start = cap_run_end
 
-  for (let i = 1; i < cap_run_end; i++) {
-    if (pops[selected_idxs[i - 1]] < pops[selected_idxs[i]]) {
-      is_two_desc_runs = false
-      break
-    }
-  }
-  if (is_two_desc_runs) {
-    for (let i = non_run_start + 1; i < p_len; i++) {
+    for (let i = 1; i < cap_run_end; i++) {
       if (pops[selected_idxs[i - 1]] < pops[selected_idxs[i]]) {
         is_two_desc_runs = false
         break
+      }
+    }
+    if (is_two_desc_runs) {
+      for (let i = non_run_start + 1; i < p_len; i++) {
+        if (pops[selected_idxs[i - 1]] < pops[selected_idxs[i]]) {
+          is_two_desc_runs = false
+          break
+        }
       }
     }
   }
 
   if (is_two_desc_runs && p_len > 1) {
     let merged_order = new Uint32Array(p_len)
-    let c_ptr = cap_run_end - 1
-    let n_ptr = p_len - 1
-    let w_ptr = 0
-    for (; c_ptr >= 0 && n_ptr >= non_run_start;) {
-      let ci = selected_idxs[c_ptr]
-      let ni = selected_idxs[n_ptr]
-      if (pops[ci] <= pops[ni]) {
-        merged_order[w_ptr++] = ci
-        c_ptr--
-      } else {
-        merged_order[w_ptr++] = ni
-        n_ptr--
+    if (cap_run_end === 0) {
+      for (let i = 0; i < p_len; i++)
+        merged_order[i] = selected_idxs[p_len - 1 - i]
+    } else {
+      let c_ptr = cap_run_end - 1
+      let n_ptr = p_len - 1
+      let w_ptr = 0
+      for (; c_ptr >= 0 && n_ptr >= non_run_start;) {
+        let ci = selected_idxs[c_ptr]
+        let ni = selected_idxs[n_ptr]
+        if (pops[ci] <= pops[ni]) {
+          merged_order[w_ptr++] = ci
+          c_ptr--
+        } else {
+          merged_order[w_ptr++] = ni
+          n_ptr--
+        }
       }
+      for (; c_ptr >= 0;)
+        merged_order[w_ptr++] = selected_idxs[c_ptr--]
+      for (; n_ptr >= non_run_start;)
+        merged_order[w_ptr++] = selected_idxs[n_ptr--]
     }
-    for (; c_ptr >= 0;)
-      merged_order[w_ptr++] = selected_idxs[c_ptr--]
-    for (; n_ptr >= non_run_start;)
-      merged_order[w_ptr++] = selected_idxs[n_ptr--]
     selected_idxs = merged_order
     did_merge_own_buf = true
   } else if (p_len > 1024) {
@@ -377,9 +407,10 @@ export function runColumnarViewportLayout (
   let k_offs = slice.key_offsets
   let n_offs = slice.name_offsets
 
-  //O(1) generation-stamped selected-index map (zero per-frame `.fill(-1)` across 543k entries!)
+  //O(1) generation-stamped selected-index map: skip completely when label placement sweeps raw_selected_idxs linearly!
   let all_slice_selected = Boolean(p_len === slice.count)
-  let need_sel_pos = Boolean((has_labels && !all_slice_selected) || req.selectedCityKey)
+  let labels_need_sel_pos = Boolean(has_labels && !all_slice_selected && (!req.heuristicCulling || !is_two_desc_runs))
+  let need_sel_pos = Boolean(labels_need_sel_pos || req.selectedCityKey)
   let sel_stamp = need_sel_pos ? acquireSelPosStamp(slice.count) : null
   let sel_gen_arr = sel_stamp ? sel_stamp.gen_arr : null
   let sel_gen_val = sel_stamp ? sel_stamp.gen : 0
@@ -508,7 +539,7 @@ export function runColumnarViewportLayout (
         py = ee_arr[s_idx*2 + 1]
       }
 
-      let rad = calcRadius(pop)
+      let rad = calcBubblePixelRadius(pop, is_unit_contrast, half_contrast, min_radius, max_radius, rad_mul, zoom_factor)
       let r = 255
       let g = 255
       let b = 255
@@ -697,9 +728,11 @@ export function runColumnarViewportLayout (
     })
     : []
 
-  let selected_city_point = resolveSelectedCityPoint(
-    slice, reconciled, req, parseHexColorToRgba, calcRadius, bin_fill_colors, sel_gen_arr, sel_gen_val, sel_val_arr
-  )
+  let selected_city_point = req.selectedCityKey
+    ? resolveSelectedCityPoint(
+      slice, reconciled, req, parseHexColorToRgba, { half_contrast, is_unit_contrast, max_radius, min_radius, rad_mul, zoom_factor }, bin_fill_colors, sel_gen_arr, sel_gen_val, sel_val_arr
+    )
+    : null
 
   //Return statement
   return {

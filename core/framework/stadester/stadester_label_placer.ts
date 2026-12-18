@@ -16,6 +16,7 @@ import {
   ensureCachedGlobeXYZ,
   getCachedLabelMeta,
   getCachedMercatorY,
+  getCachedShortNameLen,
   getGlobeGridCellCentres,
   getSliceRenderCache,
   type SliceRenderCache,
@@ -144,6 +145,7 @@ interface PlacerState {
   slice: StadesterColumnarSlice
   stream_count: number
   use_collision: boolean
+  use_dead_bits: boolean
   w: number
   window_h: number
   window_w: number
@@ -583,7 +585,7 @@ function tryPlaceLabelCandidate (
   let box_x1 = sx + rad + 4
 
   //L1 exact 2x2px Minkowski dead-zone single-bit reject
-  if (st.can_drop_dead_cells && st.placed_n > 0) {
+  if (st.use_dead_bits && st.placed_n > 0) {
     let dtx = Math.floor((box_x1 + 80)*0.5)
     let dty = Math.floor((sy + 40)*0.5)
     if (dtx >= 0 && dtx < st.dead_cols && dty >= 0 && dty < st.dead_rows) {
@@ -597,22 +599,37 @@ function tryPlaceLabelCandidate (
   let box_y1 = sy - text_h*0.5
   let box_y2 = box_y1 + text_h
 
-  if (st.use_collision && st.placed_n > 0) {
-    let min_x2 = box_x1 + font_size*0.58 + 12
-    if (collidesInFlatGrid(box_x1, box_y1, min_x2, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+  let sl_arr = st.render_cache.short_len
+  let cached_sl = sl_arr ? sl_arr[s_idx] : 0
+  let box_x2: number
+  if (cached_sl > 0 && cached_sl < 254) {
+    box_x2 = box_x1 + cached_sl*(font_size*0.58) + 12
+    if (st.use_collision && st.placed_n > 0) {
+      if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+        return false
+    }
+  } else if (cached_sl === 255) {
+    return false
+  } else {
+    if (st.use_collision && st.placed_n > 0) {
+      let min_x2 = box_x1 + font_size*0.58 + 12
+      if (collidesInFlatGrid(box_x1, box_y1, min_x2, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+        return false
+    }
+    let slen = getCachedShortNameLen(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+    if (slen === 0)
       return false
+    box_x2 = box_x1 + slen*(font_size*0.58) + 12
+    if (st.use_collision && st.placed_n > 0) {
+      if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+        return false
+    }
   }
 
   let meta = getCachedLabelMeta(st.slice, st.render_cache, s_idx, st.req.displayOptions)
   let short_name = meta.short_name
-  if (!short_name || short_name.trim().length === 0)
+  if (!short_name)
     return false
-
-  let box_x2 = box_x1 + short_name.length*(font_size*0.58) + 12
-  if (st.use_collision && st.placed_n > 0) {
-    if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, placed_x1, placed_y1, placed_x2, placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
-      return false
-  }
 
   let box_idx = st.placed_n
   placed_x1[box_idx] = box_x1
@@ -622,7 +639,7 @@ function tryPlaceLabelCandidate (
   st.placed_n = box_idx + 1
 
   if (st.use_collision)
-    insertPlacedBoxFlat(box_idx, box_x1, box_y1, box_x2, box_y2, st.coll_cols, st.coll_rows, st.coll_gen, st.dead_cols, st.dead_rows, st.dead_row_words, st.can_drop_dead_cells)
+    insertPlacedBoxFlat(box_idx, box_x1, box_y1, box_x2, box_y2, st.coll_cols, st.coll_rows, st.coll_gen, st.dead_cols, st.dead_rows, st.dead_row_words, st.use_dead_bits)
 
   let cid = st.country_ids[s_idx]
   let raw_cap_c = is_c ? st.cap_col_map.get(s_idx) : undefined
@@ -1391,7 +1408,8 @@ export function placeColumnarViewportLabels (
   }
 
   let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling)
-  let coll_state = resetFlatCollisionState(window_w, window_h, can_drop_dead_cells)
+  let use_dead_bits = Boolean(req.labelCollision && (can_drop_dead_cells || ctx.p_len >= 1200))
+  let coll_state = resetFlatCollisionState(window_w, window_h, use_dead_bits)
 
   let st: PlacerState = {
     apply_pop_floor: false,
@@ -1477,6 +1495,7 @@ export function placeColumnarViewportLabels (
     slice,
     stream_count: 0,
     use_collision: req.labelCollision,
+    use_dead_bits,
     w: label_bbox[0],
     window_h,
     window_w,

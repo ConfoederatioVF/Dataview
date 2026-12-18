@@ -89,8 +89,8 @@ function sortCellOrderDescByPop (arg0_order: Uint32Array, arg1_pops: Float64Arra
   }
 
   let counts = cell_radix_counts
-  let dst_keys = cell_radix_tmp_keys.subarray(0, n)
-  let dst_ord = cell_radix_tmp_ord.subarray(0, n)
+  let dst_keys: Uint32Array = cell_radix_tmp_keys.subarray(0, n)
+  let dst_ord: Uint32Array = cell_radix_tmp_ord.subarray(0, n)
   let src_keys: Uint32Array = keys
   let src_ord: Uint32Array = order
 

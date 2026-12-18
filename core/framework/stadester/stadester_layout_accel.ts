@@ -46,6 +46,7 @@ export interface SliceRenderCache {
   merc_y: Float64Array | null
   n: number
   short_len: Uint8Array | null
+  short_len_populated: boolean
   spatial_grid: ColumnarSpatialGrid | null
   spatial_grid_cap_ref: Uint8Array | null
   sub_quad_by_fid: Map<number, FlatFineSubQuad>
@@ -718,6 +719,7 @@ export function getSliceRenderCache (
       merc_y: null,
       n: slice.count,
       short_len: null,
+      short_len_populated: false,
       spatial_grid: null,
       spatial_grid_cap_ref: null,
       sub_quad_by_fid: new Map(),
@@ -732,6 +734,7 @@ export function getSliceRenderCache (
     cached.hot_label_dirty = true
     cached.label_meta.clear()
     cached.sub_quad_by_fid.clear()
+    cached.short_len_populated = false
     if (cached.short_len)
       cached.short_len.fill(0)
   }
@@ -906,17 +909,8 @@ function populateSliceShortLen (
   arg2_display_opts?: StadesterDisplayOptions
 ): Uint8Array {
   let cache = arg1_cache
-  if (cache.short_len) {
-    let has_any = false
-    for (let i = 0; i < Math.min(32, cache.n); i++) {
-      if (cache.short_len[i] !== 0) {
-        has_any = true
-        break
-      }
-    }
-    if (has_any)
-      return cache.short_len
-  }
+  if (cache.short_len && cache.short_len_populated)
+    return cache.short_len
   let slice = arg0_slice
   let n = slice.count
   let sl = cache.short_len || new Uint8Array(n)
@@ -924,48 +918,70 @@ function populateSliceShortLen (
   let name_offsets = slice.name_offsets
   let prefer_ld = Boolean(arg2_display_opts?.prefer_least_diacritics)
   for (let i = 0; i < n; i++) {
+    if (sl[i] !== 0)
+      continue
     let ns = name_offsets[i]
     let ne = name_offsets[i + 1]
     let byte_len = ne - ns
-    if (byte_len <= 0 || (prefer_ld && hasColumnarOtherNames(slice, i)))
+    if (byte_len <= 0) {
+      sl[i] = 255
+      continue
+    }
+    if (prefer_ld && hasColumnarOtherNames(slice, i))
       continue
     let b0 = name_buf[ns]
     let b_last = name_buf[ne - 1]
-    if (
+    let maybe_clean = !(
       b0 <= 32 || b_last <= 32 ||
       b0 === 45 || b0 === 46 || b0 === 44 || b0 === 95 ||
       (byte_len === 1 && b0 === 48) ||
       (byte_len === 7 && b0 === 85 && name_buf[ns + 1] === 110 && name_buf[ns + 2] === 107) ||
       (byte_len === 10 && b0 === 83 && name_buf[ns + 1] === 101 && name_buf[ns + 2] === 116)
-    ) {
-      continue
-    }
+    )
     let u16_len = 0
-    let clean = true
-    for (let k = ns; k < ne; k++) {
-      let ch = name_buf[k]
-      if (ch < 0x80) {
-        if (ch === 59 || ch === 40 || ch === 91 || ch === 63) {
-          clean = false
-          break
+    let clean = maybe_clean
+    if (clean) {
+      for (let k = ns; k < ne; k++) {
+        let ch = name_buf[k]
+        if (ch < 0x80) {
+          if (ch === 59 || ch === 40 || ch === 91 || ch === 63) {
+            clean = false
+            break
+          }
+          u16_len++
+        } else if ((ch & 0xC0) !== 0x80) {
+          if (ch === 0xEF && k + 2 < ne && name_buf[k + 1] === 0xBF && name_buf[k + 2] === 0xBD) {
+            clean = false
+            break
+          }
+          if (ch === 0xC3 && k + 5 < ne && name_buf[k + 1] === 0xAF && name_buf[k + 2] === 0xC2 && name_buf[k + 3] === 0xBF && name_buf[k + 4] === 0xC2 && name_buf[k + 5] === 0xBD) {
+            clean = false
+            break
+          }
+          u16_len += (ch & 0xF8) === 0xF0 ? 2 : 1
         }
-        u16_len++
-      } else if ((ch & 0xC0) !== 0x80) {
-        if (ch === 0xEF && k + 2 < ne && name_buf[k + 1] === 0xBF && name_buf[k + 2] === 0xBD) {
-          clean = false
-          break
-        }
-        if (ch === 0xC3 && k + 5 < ne && name_buf[k + 1] === 0xAF && name_buf[k + 2] === 0xC2 && name_buf[k + 3] === 0xBF && name_buf[k + 4] === 0xC2 && name_buf[k + 5] === 0xBD) {
-          clean = false
-          break
-        }
-        u16_len += (ch & 0xF8) === 0xF0 ? 2 : 1
       }
     }
-    if (clean && u16_len > 0)
+    if (clean && u16_len > 0) {
       sl[i] = u16_len < 254 ? u16_len : 254
+    } else if (!prefer_ld) {
+      let full_nm = decodeColumnarUtf8String(name_buf, name_offsets, i)
+      let direct_nm = pickBestCityDisplayName(full_nm, undefined, arg2_display_opts)
+      let direct_ok = Boolean(
+        direct_nm &&
+        direct_nm.trim().length > 0 &&
+        !direct_nm.includes('?') &&
+        !direct_nm.includes('\uFFFD') &&
+        !direct_nm.includes('\u00EF\u00BF\u00BD')
+      )
+      if (direct_ok) {
+        let d_len = direct_nm.length
+        sl[i] = d_len < 254 ? d_len : 254
+      }
+    }
   }
   cache.short_len = sl
+  cache.short_len_populated = true
   return sl
 }
 

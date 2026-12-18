@@ -48,6 +48,9 @@ export interface ColumnarScreenspaceResult {
 //Reusable module-scoped scratch buffers (zero per-frame heap allocations)
 let cull_bleed_buf: Uint32Array = new Uint32Array(8192)
 let cull_bleed_key: Uint32Array = new Uint32Array(8192)
+let cull_bs_cut = new Int32Array(32768)
+let cull_bs_hi = new Int32Array(32768)
+let cull_bs_lo = new Int32Array(32768)
 let cull_cap_buf: Uint32Array = new Uint32Array(512)
 let cull_cell_cls = new Uint8Array(16384)
 let cull_cell_fid = new Int32Array(16384)
@@ -563,29 +566,42 @@ function selectTopKByPopThreshold (
 
   //FAST CANONICAL PATH (is_non_cap_desc && preserve_capitals):
   //Every non-capital run is strictly ascending by s_idx (== exact descending pop)!
-  //ZERO g_pops_u32 reads, ZERO key arrays, 1-pass 2.4KB L1 bucket sort, O(caps log K) merge!
+  //Bracket-narrowing parallel binary search keeps every run's [lo, hi) shrinking each step & eliminates Pass-0 BS!
   if (use_sidx_key) {
     let target_w_256 = Math.round(rem_on*1.12)*256
+    for (let r = 0; r < run_count; r++) {
+      cull_bs_lo[r] = cull_run_pos[r]
+      cull_bs_hi[r] = cull_run_end[r]
+    }
     let s_lo = s_min
     let s_hi = s_max
-    for (let step = 0; step < 12 && s_lo < s_hi; step++) {
+    for (let step = 0; step < 10 && s_lo < s_hi; step++) {
       let s_mid = (s_lo + s_hi) >>> 1
       let est_w256 = 0
       for (let r = 0; r < run_count; r++) {
+        let lo = cull_bs_lo[r]
+        let hi = cull_bs_hi[r]
+        let cut: number
+        if (lo >= hi || gi[lo] > s_mid)
+          cut = lo
+        else if (gi[hi - 1] <= s_mid)
+          cut = hi
+        else
+          cut = upperBoundSidxAsc(gi, lo, hi, s_mid)
+        cull_bs_cut[r] = cut
         let w = cull_run_w[r]
-        if (w === 0)
-          continue
-        let p0 = cull_run_pos[r]
-        let p1 = cull_run_end[r]
-        if (gi[p0] > s_mid)
-          continue
-        let cut = gi[p1 - 1] <= s_mid ? p1 : upperBoundSidxAsc(gi, p0, p1, s_mid)
-        est_w256 += (cut - p0)*w
+        if (w !== 0)
+          est_w256 += (cut - cull_run_pos[r])*w
       }
-      if (est_w256 >= target_w_256)
+      if (est_w256 >= target_w_256) {
         s_hi = s_mid
-      else
+        for (let r = 0; r < run_count; r++)
+          cull_bs_hi[r] = cull_bs_cut[r]
+      } else {
         s_lo = s_mid + 1
+        for (let r = 0; r < run_count; r++)
+          cull_bs_lo[r] = cull_bs_cut[r]
+      }
     }
 
     let on_len = 0
@@ -611,9 +627,14 @@ function selectTopKByPopThreshold (
       for (let r = 0; r < run_count; r++) {
         let p0 = cull_run_pos[r]
         let p1 = cull_run_end[r]
-        if (p0 >= p1 || gi[p0] > s_thresh)
-          continue
-        let cut = gi[p1 - 1] <= s_thresh ? p1 : upperBoundSidxAsc(gi, p0, p1, s_thresh)
+        let cut: number
+        if (pass === 0) {
+          cut = cull_bs_hi[r]
+        } else {
+          if (p0 >= p1 || gi[p0] > s_thresh)
+            continue
+          cut = gi[p1 - 1] <= s_thresh ? p1 : upperBoundSidxAsc(gi, p0, p1, s_thresh)
+        }
         let cnt = cut - p0
         if (cnt <= 0)
           continue

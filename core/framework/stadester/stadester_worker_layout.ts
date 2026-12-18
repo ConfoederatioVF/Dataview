@@ -31,6 +31,7 @@ import type {
 } from './stadester_worker_columnar.ts'
 
 export interface ColumnarLayoutRequest {
+  bleedScale?: number
   bubbleSize: number
   colorMode: 'growth' | 'population' | 'region' | 'continent'
   displayOptions?: StadesterDisplayOptions
@@ -78,6 +79,59 @@ export interface ColumnarLayoutRunOptions {
   reuseSelPosGen?: Uint32Array | null
   reuseSelPosGenVal?: number
   skipPointsPack?: boolean
+}
+
+
+/**
+ * Copies a `StadesterColumnarSlice`'s static pick metadata into transferable buffers for main-thread tooltip picking.
+ *
+ * @param {StadesterColumnarSlice} arg0_slice
+ *
+ * @returns {{ pickBase: WorkerPickBase; transfers: Transferable[] }}
+ */
+export function buildTransferablePickBase (
+  arg0_slice: StadesterColumnarSlice
+): { pickBase: WorkerPickBase; transfers: Transferable[] } {
+  let slice = arg0_slice
+  let base_coords = new Float32Array(slice.coords)
+  let base_cids = slice.country_ids instanceof Uint8Array
+    ? new Uint8Array(slice.country_ids)
+    : new Uint16Array(slice.country_ids)
+  let base_growth = new Float32Array(slice.growth)
+  let base_kbuf = new Uint8Array(slice.key_buf)
+  let base_koffs = new Uint32Array(slice.key_offsets)
+  let base_nbuf = new Uint8Array(slice.name_buf)
+  let base_noffs = new Uint32Array(slice.name_offsets)
+  let base_pops = new Float32Array(slice.pops)
+  let base_rids = slice.region_ids instanceof Uint8Array
+    ? new Uint8Array(slice.region_ids)
+    : new Uint16Array(slice.region_ids)
+  return {
+    pickBase: {
+      coords: base_coords,
+      countryDict: slice.country_dict,
+      countryIds: base_cids,
+      growthRates: base_growth,
+      keyBuf: base_kbuf,
+      keyOffsets: base_koffs,
+      nameBuf: base_nbuf,
+      nameOffsets: base_noffs,
+      populations: base_pops,
+      regionDict: slice.region_dict,
+      regionIds: base_rids,
+    },
+    transfers: [
+      base_coords.buffer,
+      base_cids.buffer,
+      base_growth.buffer,
+      base_kbuf.buffer,
+      base_koffs.buffer,
+      base_nbuf.buffer,
+      base_noffs.buffer,
+      base_pops.buffer,
+      base_rids.buffer,
+    ],
+  }
 }
 
 
@@ -653,43 +707,10 @@ export function runColumnarViewportLayout (
   if (!req.includePointsArray && slice_indices && pt_is_caps && pt_cap_sids) {
     let pick_base: WorkerPickBase | undefined = undefined
     if (!layout_opts?.omitPickBase) {
-      let base_coords = new Float32Array(slice.coords)
-      let base_cids = slice.country_ids instanceof Uint8Array
-        ? new Uint8Array(slice.country_ids)
-        : new Uint16Array(slice.country_ids)
-      let base_growth = new Float32Array(slice.growth)
-      let base_kbuf = new Uint8Array(slice.key_buf)
-      let base_koffs = new Uint32Array(slice.key_offsets)
-      let base_nbuf = new Uint8Array(slice.name_buf)
-      let base_noffs = new Uint32Array(slice.name_offsets)
-      let base_pops = new Float32Array(slice.pops)
-      let base_rids = slice.region_ids instanceof Uint8Array
-        ? new Uint8Array(slice.region_ids)
-        : new Uint16Array(slice.region_ids)
-      pick_base = {
-        coords: base_coords,
-        countryDict: slice.country_dict,
-        countryIds: base_cids,
-        growthRates: base_growth,
-        keyBuf: base_kbuf,
-        keyOffsets: base_koffs,
-        nameBuf: base_nbuf,
-        nameOffsets: base_noffs,
-        populations: base_pops,
-        regionDict: slice.region_dict,
-        regionIds: base_rids,
-      }
-      transfers.push(
-        base_coords.buffer,
-        base_cids.buffer,
-        base_growth.buffer,
-        base_kbuf.buffer,
-        base_koffs.buffer,
-        base_nbuf.buffer,
-        base_noffs.buffer,
-        base_pops.buffer,
-        base_rids.buffer
-      )
+      let pb = buildTransferablePickBase(slice)
+      pick_base = pb.pickBase
+      for (let i = 0; i < pb.transfers.length; i++)
+        transfers.push(pb.transfers[i])
     }
 
     pick_table = {

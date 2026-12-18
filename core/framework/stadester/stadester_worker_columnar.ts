@@ -1,4 +1,5 @@
 export {
+  buildTransferablePickBase,
   runColumnarViewportLayout,
   type ColumnarLayoutOutput,
   type ColumnarLayoutRequest,
@@ -138,7 +139,9 @@ export interface ColumnarSpatialGrid {
   fine_min_len: Uint8Array
   fine_min_lon: Float32Array
   fine_offs: Uint32Array
+  grid_coords: Float32Array
   grid_indices: Uint32Array
+  grid_pops: Float32Array
   is_non_cap_desc: boolean
   macro_counts: Uint32Array
   macro_has_cap: Uint8Array
@@ -709,6 +712,15 @@ export function buildColumnarSpatialGrid (
       grid_indices[pos_w++] = non_items[k]
   }
 
+  let grid_coords = new Float32Array(valid_count*2)
+  let grid_pops = new Float32Array(valid_count)
+  for (let k = 0; k < valid_count; k++) {
+    let idx = grid_indices[k]
+    grid_pops[k] = pops[idx]
+    grid_coords[k*2] = coords[idx*2]
+    grid_coords[k*2 + 1] = coords[idx*2 + 1]
+  }
+
   let grid_out: ColumnarSpatialGrid = {
     cap_indices,
     fine_has_cap,
@@ -720,7 +732,9 @@ export function buildColumnarSpatialGrid (
     fine_min_len,
     fine_min_lon,
     fine_offs,
+    grid_coords,
     grid_indices,
+    grid_pops,
     is_non_cap_desc,
     macro_counts,
     macro_has_cap,
@@ -803,6 +817,8 @@ export function refreshColumnarGridCapitalFlags (
   }
 
   let gi = grid.grid_indices
+  let g_coords = grid.grid_coords
+  let g_pops = grid.grid_pops
   for (let u = 0; u < dirty_fids.length; u++) {
     let fid = dirty_fids[u]
     let fl = grid.fine_lens[fid]
@@ -831,10 +847,22 @@ export function refreshColumnarGridCapitalFlags (
       })
     }
     let pos_w = fo
-    for (let k = 0; k < cap_items.length; k++)
-      gi[pos_w++] = cap_items[k]
-    for (let k = 0; k < non_items.length; k++)
-      gi[pos_w++] = non_items[k]
+    for (let k = 0; k < cap_items.length; k++) {
+      let idx = cap_items[k]
+      gi[pos_w] = idx
+      g_pops[pos_w] = pops[idx]
+      g_coords[pos_w*2] = coords[idx*2]
+      g_coords[pos_w*2 + 1] = coords[idx*2 + 1]
+      pos_w++
+    }
+    for (let k = 0; k < non_items.length; k++) {
+      let idx = non_items[k]
+      gi[pos_w] = idx
+      g_pops[pos_w] = pops[idx]
+      g_coords[pos_w*2] = coords[idx*2]
+      g_coords[pos_w*2 + 1] = coords[idx*2 + 1]
+      pos_w++
+    }
   }
 
   if (dirty_fids.length > 0)

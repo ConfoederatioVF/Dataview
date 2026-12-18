@@ -44,6 +44,7 @@ import {
   type WorkerProcessedPoint,
 } from './stadester_worker_columnar.ts'
 import {
+  buildTransferablePickBase,
   runColumnarViewportLayout,
   type ColumnarLayoutRequest,
 } from './stadester_worker_layout.ts'
@@ -213,6 +214,8 @@ export type WorkerOutMessage =
       visibleCount: number
     }
   | {
+      pickBase?: WorkerPickBase
+      pickBaseGen?: number
       prewarmKey: string
       type: 'PREWARM_READY'
     }
@@ -243,7 +246,9 @@ let EMPTY_GRID: ColumnarSpatialGrid = {
   fine_min_len: new Uint8Array(16200),
   fine_min_lon: new Float32Array(16200),
   fine_offs: new Uint32Array(16200),
+  grid_coords: new Float32Array(0),
   grid_indices: new Uint32Array(0),
+  grid_pops: new Float32Array(0),
   is_non_cap_desc: true,
   macro_counts: new Uint32Array(648),
   macro_has_cap: new Uint8Array(648),
@@ -431,7 +436,10 @@ function executeAndPostLayout (
     })
   }
 
+  let max_cities_val = msg.maxCities !== undefined ? msg.maxCities : 4000
+  let bleed_scale = max_cities_val <= 0 ? 1.50 : 1.08
   let layout_req: ColumnarLayoutRequest = {
+    bleedScale: bleed_scale,
     bubbleSize: msg.bubbleSize ?? 1.0,
     colorMode: msg.colorMode || 'growth',
     displayOptions: msg.displayOptions,
@@ -443,7 +451,7 @@ function executeAndPostLayout (
     isMobile: Boolean(msg.isMobile),
     labelCollision: msg.labelCollision !== false,
     largeCityContrast: msg.largeCityContrast ?? 1.0,
-    maxCities: msg.maxCities !== undefined ? msg.maxCities : 4000,
+    maxCities: max_cities_val,
     opacity: msg.opacity !== undefined ? msg.opacity : 0.7,
     populationPalette: msg.populationPalette || 'Plasma',
     projection: msg.projection,
@@ -505,7 +513,7 @@ function executeAndPostLayout (
   if (!can_skip_points) {
     if (need_pick_base)
       sent_pick_base_gen = active_slice_gen
-    let packed_bleed_bbox = computeViewportBoundingBox(view_state, msg.projection, window_w, window_h, 1.08)
+    let packed_bleed_bbox = computeViewportBoundingBox(view_state, msg.projection, window_w, window_h, bleed_scale)
     let packed_exhaustive = Boolean(
       layout_req.maxCities <= 0 ||
       active_slice.count <= layout_req.maxCities ||
@@ -624,6 +632,10 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
         active_stream_meta_key.startsWith(`${next_dataset}:${msg.year}:`)
       )
 
+      let prewarm_matches_bin = Boolean(
+        prewarm_in_flight_key &&
+        prewarm_in_flight_key.startsWith(`${next_dataset}:${msg.year}:`)
+      )
       if (same_year_vp_ready && active_viewport_slice && active_viewport_meta) {
         active_date_key = next_date_key
         current_year = msg.year
@@ -647,7 +659,8 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
         active_viewport_slice = null
         active_viewport_meta = null
         last_completed_stream_id = 0
-        abortActivePrewarm()
+        if (!prewarm_matches_bin)
+          abortActivePrewarm()
         abortActiveViewportStream()
         activateColumnarSlice(parsed, true)
       }
@@ -758,27 +771,41 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
 
       let matches_active = Boolean(
         !viewport_stream_controller &&
-        current_year === msg.year &&
-        active_date_key === date_key &&
-        active_base_dataset === msg.dataset &&
-        Math.abs(active_base_min_pop - msg.minPop) < 1e-6
+        (current_year === msg.year || active_slice.count === 0) &&
+        (active_date_key === date_key || active_slice.count === 0) &&
+        (active_base_dataset === '' || active_base_dataset === msg.dataset) &&
+        (active_slice.count === 0 || Math.abs(active_base_min_pop - msg.minPop) < 1e-6)
       )
-      if (matches_active && active_slice !== arg0_slice) {
-        active_viewport_slice = arg0_slice
-        active_viewport_meta = {
-          dataset: msg.dataset,
-          date_key,
-          exhausted: true,
-          is_complete: true,
-          is_world: true,
-          max_cities: 0,
-          min_pop: msg.minPop,
-          requested_max: 0,
-          year: msg.year,
+      let ready_msg: WorkerOutMessage = { prewarmKey: prewarm_key, type: 'PREWARM_READY' }
+      let ready_transfers: Transferable[] = []
+      if (matches_active) {
+        if (active_slice !== arg0_slice) {
+          current_year = msg.year
+          state_year_ref.current_year = msg.year
+          active_date_key = date_key
+          active_viewport_slice = arg0_slice
+          active_viewport_meta = {
+            dataset: msg.dataset,
+            date_key,
+            exhausted: true,
+            is_complete: true,
+            is_world: true,
+            max_cities: 0,
+            min_pop: msg.minPop,
+            requested_max: 0,
+            year: msg.year,
+          }
+          activateColumnarSlice(arg0_slice, true)
         }
-        activateColumnarSlice(arg0_slice, true)
+        if (active_slice_gen !== sent_pick_base_gen) {
+          let pb = buildTransferablePickBase(arg0_slice)
+          ready_msg.pickBase = pb.pickBase
+          ready_msg.pickBaseGen = active_slice_gen
+          ready_transfers = pb.transfers
+          sent_pick_base_gen = active_slice_gen
+        }
       }
-      ;(self as unknown as Worker).postMessage({ prewarmKey: prewarm_key, type: 'PREWARM_READY' } as WorkerOutMessage)
+      ;(self as unknown as Worker).postMessage(ready_msg, ready_transfers)
     }
 
     let existing_world = worker_viewport_cache.get(cache_key)

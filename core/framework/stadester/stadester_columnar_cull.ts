@@ -19,6 +19,7 @@ import {
 import type { ColumnarSpatialGrid } from './stadester_worker_columnar.ts'
 
 export interface ColumnarScreenspaceOptions {
+  bleedScale?: number
   globeViewport?: any
   maxCities: number
   projection: string
@@ -644,9 +645,10 @@ export function selectColumnarScreenspaceIndices (
     }
   }
 
-  let bleed_bbox = computeViewportBoundingBox(view_state, projection, window_w, window_h, 1.08)
-  let bleed_px_x = window_w*0.08
-  let bleed_px_y = window_h*0.08
+  let bleed_scale = (req.bleedScale && req.bleedScale > 1.0) ? req.bleedScale : 1.08
+  let bleed_bbox = computeViewportBoundingBox(view_state, projection, window_w, window_h, bleed_scale)
+  let bleed_px_x = window_w*Math.max(0.08, (bleed_scale - 1.0)*0.5)
+  let bleed_px_y = window_h*Math.max(0.08, (bleed_scale - 1.0)*0.5)
   let bw = bleed_bbox[0]
   let bs = bleed_bbox[1]
   let be = bleed_bbox[2]
@@ -759,6 +761,8 @@ export function selectColumnarScreenspaceIndices (
   //Spatial-grid accelerated screenspace selection
   if (grid && grid.grid_indices.length > 0 && n > 512) {
     let gi = grid.grid_indices
+    let g_coords = grid.grid_coords
+    let g_pops = grid.grid_pops
     let fine_offs = grid.fine_offs
     let fine_lens = grid.fine_lens
     let fine_has_cap = grid.fine_has_cap
@@ -798,11 +802,12 @@ export function selectColumnarScreenspaceIndices (
     let max_my = (max_cy*0.2) | 0
     let range_count = lon_r1_min <= lon_r1_max ? 2 : 1
 
-    //Fast macro-cell density pre-check for bounded max_cities > 0:
-    //jumps straight into L1 sequential scan without classifying hundreds of fine cells!
-    let seq_frac = (is_flat_merc || (is_cartesian && !is_equal_earth)) ? 0.055 : 0.11
+    //Fast macro-cell density pre-check ONLY for wide/continental viewports (>= 450 sq deg) where
+    //10x10 macro cells approximate viewport area accurately: avoids classifying 500-2000 fine cells!
+    let vp_area_deg = (is_globe && skip_globe_bbox_precheck) ? 64800 : (Math.max(0, bn - bs)*getBBoxLonSpan(bw, be))
+    let seq_frac = (is_flat_merc || (is_cartesian && !is_equal_earth)) ? 0.12 : 0.16
     let macro_cand_pts = 0
-    if (max_cities > 0 && preserve_capitals && grid.is_non_cap_desc) {
+    if (max_cities > 0 && preserve_capitals && grid.is_non_cap_desc && vp_area_deg >= 450) {
       for (let my = min_my; my <= max_my; my++) {
         for (let r = 0; r < range_count; r++) {
           let min_mx = ((r === 0 ? lon_r0_min : lon_r1_min)*0.2) | 0
@@ -831,7 +836,7 @@ export function selectColumnarScreenspaceIndices (
     let seq_scan_i = -1
     let did_seq_scan = false
 
-    if (max_cities > 0 && preserve_capitals && grid.is_non_cap_desc && macro_cand_pts > max_cities && macro_cand_pts >= n*seq_frac) {
+    if (max_cities > 0 && preserve_capitals && grid.is_non_cap_desc && vp_area_deg >= 450 && macro_cand_pts > max_cities && macro_cand_pts >= n*seq_frac) {
       did_seq_scan = true
       seq_out_idxs = new Uint32Array(Math.min(n, max_total))
       let caps = grid.cap_indices
@@ -848,7 +853,7 @@ export function selectColumnarScreenspaceIndices (
       }
       seq_cap_run_end = seq_out_len
 
-      let scan_limit = Math.min(n, max_cities*11)
+      let scan_limit = Math.min(n, max_cities*9)
       if (on_screen_count < max_cities) {
         if (is_flat_merc) {
           for (let i = 0; i < scan_limit; i++) {
@@ -1012,22 +1017,21 @@ export function selectColumnarScreenspaceIndices (
           continue
         }
         if (is_flat_merc) {
-          for (let k = 0; k < fl; k++) {
-            let s_idx = gi[fo + k]
-            let clat = coords[s_idx*2]
-            let clon = coords[s_idx*2 + 1]
+          for (let k = fo, ke = fo + fl; k < ke; k++) {
+            let clat = g_coords[k*2]
+            let clon = g_coords[k*2 + 1]
             if (clat < bs || clat > bn)
               continue
             if (!b_wrap ? (clon < bw || clon > be) : (clon < bw && clon > be))
               continue
-            out_buf[out_len++] = s_idx
+            out_buf[out_len++] = gi[k]
             if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee)))
               on_screen_count++
           }
         } else {
-          for (let k = 0; k < fl; k++) {
-            let s_idx = gi[fo + k]
-            let cls = classifyPointInCull(st, s_idx, coords[s_idx*2], coords[s_idx*2 + 1])
+          for (let k = fo, ke = fo + fl; k < ke; k++) {
+            let s_idx = gi[k]
+            let cls = classifyPointInCull(st, s_idx, g_coords[k*2], g_coords[k*2 + 1])
             if (cls === 2) {
               out_buf[out_len++] = s_idx
               on_screen_count++
@@ -1066,11 +1070,10 @@ export function selectColumnarScreenspaceIndices (
         let pos = advanceNonCapCellPos(gi, is_cap, fo, fe, seq_scan_i)
         if (pos >= fe)
           continue
-        let s0 = gi[pos]
         h_pos[heap_size] = pos
         h_end[heap_size] = fe
         h_cap[heap_size] = 0
-        h_pop[heap_size] = pops[s0]
+        h_pop[heap_size] = g_pops[pos]
         h_cls[heap_size] = cull_cell_cls[c]
         heap_size++
       }
@@ -1080,25 +1083,24 @@ export function selectColumnarScreenspaceIndices (
         let cell_cls = cull_cell_cls[c]
         let fo = fine_offs[fid]
         let fe = fo + fine_lens[fid]
-        if (!preserve_capitals && fine_has_cap[fid] === 1) {
+        let has_c = fine_has_cap[fid] === 1
+        if (!preserve_capitals && has_c) {
           let split = fo
           for (; split < fe && is_cap[gi[split]] === 1;)
             split++
           if (split > fo) {
-            let s0 = gi[fo]
             h_pos[heap_size] = fo
             h_end[heap_size] = split
             h_cap[heap_size] = 0
-            h_pop[heap_size] = pops[s0]
+            h_pop[heap_size] = g_pops[fo]
             h_cls[heap_size] = cell_cls
             heap_size++
           }
           if (split < fe) {
-            let s1 = gi[split]
             h_pos[heap_size] = split
             h_end[heap_size] = fe
             h_cap[heap_size] = 0
-            h_pop[heap_size] = pops[s1]
+            h_pop[heap_size] = g_pops[split]
             h_cls[heap_size] = cell_cls
             heap_size++
           }
@@ -1106,9 +1108,9 @@ export function selectColumnarScreenspaceIndices (
           let s0 = gi[fo]
           h_pos[heap_size] = fo
           h_end[heap_size] = fe
-          h_cap[heap_size] = preserve_capitals ? is_cap[s0] : 0
-          h_pop[heap_size] = pops[s0]
-          h_cls[heap_size] = cell_cls
+          h_cap[heap_size] = (preserve_capitals && has_c) ? is_cap[s0] : 0
+          h_pop[heap_size] = g_pops[fo]
+          h_cls[heap_size] = cell_cls | ((preserve_capitals && has_c) ? 4 : 0)
           heap_size++
         }
       }
@@ -1117,9 +1119,10 @@ export function selectColumnarScreenspaceIndices (
     for (let start = (heap_size >>> 1) - 1; start >= 0; start--)
       siftDownCullHeap(start, heap_size, h_pos[start], h_end[start], h_cap[start], h_pop[start], h_cls[start])
 
-    let heap_has_caps = Boolean(preserve_capitals && !did_seq_scan)
     for (; heap_size > 0 && on_screen_count < max_cities;) {
-      let cell_cls = h_cls[0]
+      let raw_cls = h_cls[0]
+      let cell_cls = raw_cls & 3
+      let cell_has_c = (raw_cls & 4) !== 0
       let cur_pos = h_pos[0]
       let end_pos = h_end[0]
 
@@ -1139,34 +1142,43 @@ export function selectColumnarScreenspaceIndices (
       }
 
       if (cell_cls === 2) {
-        for (; cur_pos < end_pos && on_screen_count < max_cities;) {
-          let s_idx = gi[cur_pos]
-          if (heap_has_caps && is_cap[s_idx] === 1)
-            cap_run_end = out_len + 1
-          out_idxs[out_len++] = s_idx
-          on_screen_count++
-          cur_pos++
-          if (cur_pos >= end_pos || on_screen_count >= max_cities)
-            break
-          let ns = gi[cur_pos]
-          let nc = heap_has_caps ? is_cap[ns] : 0
-          let np = pops[ns]
-          if (nc < next_cap || (nc === next_cap && np < next_pop))
-            break
+        if (!cell_has_c) {
+          for (; cur_pos < end_pos && on_screen_count < max_cities;) {
+            out_idxs[out_len++] = gi[cur_pos]
+            on_screen_count++
+            cur_pos++
+            if (cur_pos >= end_pos || on_screen_count >= max_cities || next_cap > 0 || g_pops[cur_pos] < next_pop)
+              break
+          }
+        } else {
+          for (; cur_pos < end_pos && on_screen_count < max_cities;) {
+            let s_idx = gi[cur_pos]
+            if (is_cap[s_idx] === 1)
+              cap_run_end = out_len + 1
+            out_idxs[out_len++] = s_idx
+            on_screen_count++
+            cur_pos++
+            if (cur_pos >= end_pos || on_screen_count >= max_cities)
+              break
+            let nc = is_cap[gi[cur_pos]]
+            let np = g_pops[cur_pos]
+            if (nc < next_cap || (nc === next_cap && np < next_pop))
+              break
+          }
         }
       } else if (is_flat_merc) {
         for (; cur_pos < end_pos && on_screen_count < max_cities;) {
-          let s_idx = gi[cur_pos]
-          let clat = coords[s_idx*2]
-          let clon = coords[s_idx*2 + 1]
+          let clat = g_coords[cur_pos*2]
+          let clon = g_coords[cur_pos*2 + 1]
           if (clat >= bs && clat <= bn && (!b_wrap ? (clon >= bw && clon <= be) : (clon >= bw || clon <= be))) {
+            let s_idx = gi[cur_pos]
             if (clat >= es && clat <= en && (!e_wrap ? (clon >= ew && clon <= ee) : (clon >= ew || clon <= ee))) {
-              if (heap_has_caps && is_cap[s_idx] === 1)
+              if (cell_has_c && is_cap[s_idx] === 1)
                 cap_run_end = out_len + 1
               out_idxs[out_len++] = s_idx
               on_screen_count++
             } else if (bleed_count < max_bleed) {
-              if (heap_has_caps && is_cap[s_idx] === 1)
+              if (cell_has_c && is_cap[s_idx] === 1)
                 cap_run_end = out_len + 1
               out_idxs[out_len++] = s_idx
               bleed_count++
@@ -1175,23 +1187,22 @@ export function selectColumnarScreenspaceIndices (
           cur_pos++
           if (cur_pos >= end_pos || on_screen_count >= max_cities)
             break
-          let ns = gi[cur_pos]
-          let nc = heap_has_caps ? is_cap[ns] : 0
-          let np = pops[ns]
+          let nc = cell_has_c ? is_cap[gi[cur_pos]] : 0
+          let np = g_pops[cur_pos]
           if (nc < next_cap || (nc === next_cap && np < next_pop))
             break
         }
       } else {
         for (; cur_pos < end_pos && on_screen_count < max_cities;) {
           let s_idx = gi[cur_pos]
-          let cls = classifyPointInCull(st, s_idx, coords[s_idx*2], coords[s_idx*2 + 1])
+          let cls = classifyPointInCull(st, s_idx, g_coords[cur_pos*2], g_coords[cur_pos*2 + 1])
           if (cls === 2) {
-            if (heap_has_caps && is_cap[s_idx] === 1)
+            if (cell_has_c && is_cap[s_idx] === 1)
               cap_run_end = out_len + 1
             out_idxs[out_len++] = s_idx
             on_screen_count++
           } else if (cls === 1 && bleed_count < max_bleed) {
-            if (heap_has_caps && is_cap[s_idx] === 1)
+            if (cell_has_c && is_cap[s_idx] === 1)
               cap_run_end = out_len + 1
             out_idxs[out_len++] = s_idx
             bleed_count++
@@ -1199,17 +1210,16 @@ export function selectColumnarScreenspaceIndices (
           cur_pos++
           if (cur_pos >= end_pos || on_screen_count >= max_cities)
             break
-          let ns = gi[cur_pos]
-          let nc = heap_has_caps ? is_cap[ns] : 0
-          let np = pops[ns]
+          let nc = cell_has_c ? is_cap[gi[cur_pos]] : 0
+          let np = g_pops[cur_pos]
           if (nc < next_cap || (nc === next_cap && np < next_pop))
             break
         }
       }
 
       if (cur_pos < end_pos) {
-        let ns = gi[cur_pos]
-        siftDownCullHeap(0, heap_size, cur_pos, end_pos, heap_has_caps ? is_cap[ns] : 0, pops[ns], cell_cls)
+        let nc = cell_has_c ? is_cap[gi[cur_pos]] : 0
+        siftDownCullHeap(0, heap_size, cur_pos, end_pos, nc, g_pops[cur_pos], raw_cls)
       } else {
         heap_size--
         if (heap_size === 0)

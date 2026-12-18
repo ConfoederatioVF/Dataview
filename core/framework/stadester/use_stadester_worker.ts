@@ -293,6 +293,15 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
         if (msg.type === 'PREWARM_READY') {
           prewarmed_key_ref.current = msg.prewarmKey
+          if (msg.pickBase && msg.pickBaseGen !== undefined) {
+            pick_base_ref.current = msg.pickBase
+            pick_base_gen_ref.current = msg.pickBaseGen
+          }
+          if (stream_debounce_ref.current) {
+            clearTimeout(stream_debounce_ref.current)
+            stream_debounce_ref.current = null
+          }
+          set_is_stream_pending(false)
           return
         }
 
@@ -794,6 +803,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       !config?.enabled ||
       !enable_viewport_streaming ||
       !CLIENT_STADESTER_SCALING.enable_viewport_tiles ||
+      !has_result ||
       is_playing
     ) {
       return
@@ -813,7 +823,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         type: 'PREWARM_YEAR',
         year: effective_year,
       } as WorkerInMessage)
-    }, 180)
+    }, 100)
 
     return () => {
       if (prewarm_timer_ref.current) {
@@ -829,6 +839,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     effective_date_key,
     effective_year,
     enable_viewport_streaming,
+    has_result,
     is_playing,
     stadester_revision,
   ])

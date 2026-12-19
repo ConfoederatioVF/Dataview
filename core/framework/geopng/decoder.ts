@@ -5,7 +5,9 @@ import { DataFormat, DecodedRaster } from './types.ts'
 let shared_float_buffer = new ArrayBuffer(4)
 let shared_view = new DataView(shared_float_buffer)
 
-let decoder_worker: Worker | null = null
+let DECODER_POOL_SIZE = 3
+let decoder_worker_pool: Worker[] = []
+let decoder_worker_rr = 0
 let next_decoder_req_id = 1
 let pending_decoder_requests = new Map<
   number,
@@ -551,36 +553,43 @@ export function getDecoderWorker (): Worker | null {
     return null
 
   //Function body
-  if (!decoder_worker) {
+  if (decoder_worker_pool.length < DECODER_POOL_SIZE) {
     try {
-      decoder_worker = new Worker(new URL('./png_decoder.worker.ts', import.meta.url), {
-        type: 'module',
-      })
-      decoder_worker.onmessage = (arg0_e: MessageEvent<any>) => {
-        let msg = arg0_e.data
-        if (!msg)
-          return
-        let handlers = pending_decoder_requests.get(msg.reqId)
-        if (!handlers)
-          return
-        pending_decoder_requests.delete(msg.reqId)
-        if (msg.type === 'PNG_DECODE_SUCCESS') {
-          handlers.resolve(msg.raster)
-        } else {
-          handlers.reject(new Error(msg.error || 'Worker decoding failed'))
+      for (; decoder_worker_pool.length < DECODER_POOL_SIZE;) {
+        let w = new Worker(new URL('./png_decoder.worker.ts', import.meta.url), {
+          type: 'module',
+        })
+        w.onmessage = (arg0_e: MessageEvent<any>) => {
+          let msg = arg0_e.data
+          if (!msg)
+            return
+          let handlers = pending_decoder_requests.get(msg.reqId)
+          if (!handlers)
+            return
+          pending_decoder_requests.delete(msg.reqId)
+          if (msg.type === 'PNG_DECODE_SUCCESS') {
+            handlers.resolve(msg.raster)
+          } else {
+            handlers.reject(new Error(msg.error || 'Worker decoding failed'))
+          }
         }
-      }
-      decoder_worker.onerror = (arg0_err) => {
-        console.warn('PNG decoder worker error, will fall back to sync:', arg0_err)
+        w.onerror = (arg0_err) => {
+          console.warn('PNG decoder worker error, will fall back to sync:', arg0_err)
+        }
+        decoder_worker_pool.push(w)
       }
     } catch (arg0_err) {
       console.warn('Could not spawn PNG decoder worker:', arg0_err)
-      return null
+      if (decoder_worker_pool.length === 0)
+        return null
     }
   }
 
+  let selected = decoder_worker_pool[decoder_worker_rr % decoder_worker_pool.length]
+  decoder_worker_rr = (decoder_worker_rr + 1) % decoder_worker_pool.length
+
   //Return statement
-  return decoder_worker
+  return selected
 }
 
 /**

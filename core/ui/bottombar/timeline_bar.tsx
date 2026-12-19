@@ -427,7 +427,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
       } else {
         let elapsed_sec = Math.max(0, (now_ms - anchor_wall_ref.current)/1000)
         let next_pos = anchor_pos_ref.current + elapsed_sec*(1/25)*playback_speed
-        if (next_pos >= 1) {
+        if (next_pos >= 0.9999) {
           if (is_looping_ref.current) {
             next_pos = next_pos % 1
             anchor_pos_ref.current = next_pos

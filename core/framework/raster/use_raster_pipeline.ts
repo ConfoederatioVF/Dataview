@@ -358,15 +358,17 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
       let pumpPredictivePlayback = () => {
         if (!latest_is_playing_ref.current || active_layer_id_ref.current !== requested_layer_id || latest_sel_part_ref.current !== sel_part)
           return
-        let lead_yrs = Math.max(1, Math.min(24, Math.round((avg_decode_ms_ref.current/1000)*yrs_per_sec_ref.current)))
+        let lead_yrs = Math.max(2, Math.min(20, Math.round((avg_decode_ms_ref.current/1000)*yrs_per_sec_ref.current)))
+        let step_yrs = Math.max(1, Math.round(lead_yrs/2))
         let cur_ty = latest_timeline_year_ref.current
         let max_y = years[years.length - 1]
         let cand_years = [
+          findNearestYear(Math.min(max_y, cur_ty + step_yrs)),
           findNearestYear(Math.min(max_y, cur_ty + lead_yrs)),
-          findNearestYear(Math.min(max_y, cur_ty + lead_yrs*2)),
+          findNearestYear(Math.min(max_y, cur_ty + lead_yrs + step_yrs)),
         ]
         for (let i = 0; i < cand_years.length; i++) {
-          if (playback_pump_in_flight_ref.current.size >= 2)
+          if (playback_pump_in_flight_ref.current.size >= 3)
             break
           let fy = cand_years[i]
           let fk = buildKeyForYear(fy)
@@ -394,8 +396,8 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
                 return
               let live_ty = latest_timeline_year_ref.current
               let disp_yr = displayed_year_ref.current ?? -Infinity
-              let lead_now = Math.max(2, Math.round((avg_decode_ms_ref.current/1000)*yrs_per_sec_ref.current))
-              if (latest_is_playing_ref.current && fy > disp_yr && fy <= live_ty + lead_now*0.75) {
+              let lead_now = Math.max(3, Math.round((avg_decode_ms_ref.current/1000)*yrs_per_sec_ref.current))
+              if (latest_is_playing_ref.current && fy > disp_yr && fy <= live_ty + lead_now) {
                 displayed_year_ref.current = fy
                 last_applied_pair_key_ref.current = fk
                 set_raster_a(arg0_fetched)
@@ -420,7 +422,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     }
 
     let playback_stride = 1
-    let lookahead_count = 3
+    let lookahead_count = 1
     let upcoming_years: number[] = []
     let upcoming_keys: string[] = []
     if (!performant_mode && !is_headless_export && curr_next_idx !== -1) {

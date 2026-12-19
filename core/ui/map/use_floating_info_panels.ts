@@ -287,6 +287,8 @@ export function useFloatingInfoPanels (arg0_options?: {
 
   //Sync open historical country panels cleanly when borders refresh across timeline years
   useEffect(() => {
+    if (open_panels_ref.current.length === 0 || !open_panels_ref.current.some((arg0_p) => arg0_p.type === 'country'))
+      return
     let bin = borders_data?.binary
     let feats = borders_data?.features
     if ((!bin || bin.feature_count === 0) && (!Array.isArray(feats) || feats.length === 0))

@@ -59,6 +59,7 @@ export interface TimelineLayoutTemplate {
   displayOptions?: StadesterDisplayOptions
   growthPalette: string
   heuristicCulling?: boolean
+  includePointsArray?: boolean
   isMobile?: boolean
   labelCollision: boolean
   largeCityContrast?: number

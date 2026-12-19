@@ -655,7 +655,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     if (
       is_playing_ref.current &&
       playback_speed_ref.current > 0.1 &&
-      (!snap_to_keyframes_ref.current || isStadesterTimelineWindowCovered(target.dataset, target.date_query.year, target.min_pop, target.max_cities, target.include_aliases))
+      isStadesterTimelineWindowCovered(target.dataset, target.date_query.year, target.min_pop, target.max_cities, target.include_aliases)
     ) {
       set_loading_safe(false)
       return

@@ -78,8 +78,7 @@ export function useStadesterTimelinePrebake (
   let can_use_timeline = Boolean(
     p.config?.enabled &&
     p.isPlaying &&
-    p.playbackSpeed > 0.1 &&
-    !p.includePointsArray
+    p.playbackSpeed > 0.1
   )
 
   //Use regional/local bbox STADTL01 packs only when genuinely zoomed in (`z >= ~3.2`); global pack covers wide/low-zoom views with zero HTTP on pan/zoom
@@ -92,8 +91,9 @@ export function useStadesterTimelinePrebake (
   )
   let effective_bbox: [number, number, number, number] | undefined = use_local_bbox ? vb!.fetchBbox : undefined
   let effective_bbox_key = effective_bbox ? effective_bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
+  let global_cap = p.maxCities > 0 ? Math.min(p.maxCities, 16000) : 12000
   let timeline_bbox_cap = p.maxCities > 0 ? Math.min(vb?.serverMax ?? p.maxCities, p.maxCities) : Math.min(vb?.serverMax ?? 6000, 6000)
-  let fetch_max_cities = use_local_bbox ? timeline_bbox_cap : p.maxCities
+  let fetch_max_cities = use_local_bbox ? timeline_bbox_cap : global_cap
   let aligned_win: AlignedTimelineWindow = resolveStadesterPlaybackWindow(p.effectiveYear, is_mobile, use_local_bbox)
   let snapped_year = snapYearToAlignedWindow(p.effectiveYear, aligned_win)
   current_year_ref.current = snapped_year
@@ -103,7 +103,7 @@ export function useStadesterTimelinePrebake (
     ? buildStadesterOptsKey(p.config, {
       expectViewportStream: false,
       expectWorldStream: false,
-      includePointsArray: false,
+      includePointsArray: p.includePointsArray,
       maxCities: p.maxCities,
       minPop: p.minPop,
       projection: p.projection,
@@ -166,13 +166,57 @@ export function useStadesterTimelinePrebake (
     }
 
     //Wake React immediately whenever the current playback year OR a fresher monotonic catch-up frame arrives
-    if (needed_cur_yr && should_wake)
+    if (should_wake && (needed_cur_yr || prev_served < cur_yr))
       set_prebuilt_tick((arg0_prev) => arg0_prev + 1)
     return true
   }, [is_mobile])
 
   let effective_bbox_ref = useRef<[number, number, number, number] | undefined>(effective_bbox)
   effective_bbox_ref.current = effective_bbox
+
+  let build_layout_template = useCallback(() => {
+    let vs = p.viewState
+    let serialisable_view_state = vs
+      ? {
+          altitude: vs.altitude,
+          bearing: vs.bearing,
+          latitude: vs.latitude,
+          longitude: vs.longitude,
+          pitch: vs.pitch,
+          position: Array.isArray(vs.position) ? [...vs.position] : undefined,
+          rotationOrbit: vs.rotationOrbit,
+          rotationX: vs.rotationX,
+          target: Array.isArray(vs.target) ? [...vs.target] : undefined,
+          zoom: vs.zoom,
+        }
+      : null
+    let serialisable_display_options = p.config?.display_options
+      ? Object.fromEntries(
+          Object.entries(p.config.display_options).filter(([, arg0_val]) => typeof arg0_val !== 'function')
+        )
+      : undefined
+    return {
+      bubbleSize: p.config?.bubbleSize ?? 1.0,
+      colorMode: p.config?.colorMode || 'growth',
+      displayOptions: serialisable_display_options,
+      growthPalette: p.config?.growthPalette || 'Rainbow',
+      heuristicCulling: p.config?.heuristicCulling !== undefined ? Boolean(p.config.heuristicCulling) : true,
+      includePointsArray: p.includePointsArray,
+      isMobile: is_mobile,
+      labelCollision: p.config?.labelCollision !== false,
+      largeCityContrast: p.config?.largeCityContrast ?? 1.0,
+      opacity: p.config?.opacity !== undefined ? p.config.opacity : 0.7,
+      populationPalette: p.config?.populationPalette || 'Plasma',
+      projection: p.projection,
+      regionPalette: p.config?.regionPalette || 'Default',
+      selectedCityKey: p.selectedCityKey,
+      showCapitals: p.config?.showCapitals !== false,
+      showLabels: p.config?.showLabels !== false,
+      viewState: serialisable_view_state,
+      windowH: p.windowH,
+      windowW: p.windowW,
+    }
+  }, [is_mobile, p.config, p.includePointsArray, p.projection, p.selectedCityKey, p.viewState, p.windowH, p.windowW])
 
   let dispatch_timeline_window = useCallback((arg0_win: AlignedTimelineWindow, arg1_register_active: boolean) => {
     if (!p.workerRef.current || !p.config)
@@ -223,26 +267,7 @@ export function useStadesterTimelinePrebake (
       dataset: p.dataset,
       endYear: e_y,
       includeAliases: p.includeAliases,
-      layoutTemplate: {
-        bubbleSize: p.config.bubbleSize ?? 1.0,
-        colorMode: p.config.colorMode || 'growth',
-        displayOptions: p.config.display_options,
-        growthPalette: p.config.growthPalette || 'Rainbow',
-        heuristicCulling: p.config.heuristicCulling !== undefined ? Boolean(p.config.heuristicCulling) : true,
-        isMobile: is_mobile,
-        labelCollision: p.config.labelCollision !== false,
-        largeCityContrast: p.config.largeCityContrast ?? 1.0,
-        opacity: p.config.opacity !== undefined ? p.config.opacity : 0.7,
-        populationPalette: p.config.populationPalette || 'Plasma',
-        projection: p.projection,
-        regionPalette: p.config.regionPalette || 'Default',
-        selectedCityKey: p.selectedCityKey,
-        showCapitals: p.config.showCapitals !== false,
-        showLabels: p.config.showLabels !== false,
-        viewState: p.viewState,
-        windowH: p.windowH,
-        windowW: p.windowW,
-      },
+      layoutTemplate: build_layout_template(),
       maxCities: fetch_max_cities,
       minPop: p.minPop,
       packKey: pack_key,
@@ -254,20 +279,15 @@ export function useStadesterTimelinePrebake (
       viewportMaxCities: p.maxCities,
     } as WorkerInMessage)
   }, [
+    build_layout_template,
     cur_style_view_key,
     effective_bbox_key,
     fetch_max_cities,
-    is_mobile,
     p.config,
     p.dataset,
     p.includeAliases,
     p.maxCities,
     p.minPop,
-    p.projection,
-    p.selectedCityKey,
-    p.viewState,
-    p.windowH,
-    p.windowW,
     p.workerRef,
   ])
 
@@ -284,39 +304,24 @@ export function useStadesterTimelinePrebake (
     if (!p.workerRef.current || !p.config)
       return
 
+    if (prebuilt_style_key_ref.current !== cur_style_view_key) {
+      prebuilt_frames_ref.current.clear()
+      in_flight_packs_ref.current.clear()
+      last_served_year_ref.current = -Infinity
+      prebuilt_style_key_ref.current = cur_style_view_key
+    }
+
     if (in_flight_packs_ref.current.size > 0)
       p.workerRef.current.postMessage({ priorityYear: snapped_year, type: 'UPDATE_TIMELINE_PRIORITY_YEAR' } as WorkerInMessage)
 
     //If the exact playhead year is not yet baked (e.g. cold start or mid-play pan/zoom), immediately run a
     //single-flight direct load on the parallel worker thread so Stadestér updates smoothly without waiting for a full pack
-    if (
-      prebuilt_style_key_ref.current !== cur_style_view_key ||
-      !prebuilt_frames_ref.current.has(snapped_year)
-    ) {
+    if (!prebuilt_frames_ref.current.has(snapped_year)) {
       p.workerRef.current.postMessage({
         bbox: effective_bbox_ref.current,
         dataset: p.dataset,
         includeAliases: p.includeAliases,
-        layoutTemplate: {
-          bubbleSize: p.config.bubbleSize ?? 1.0,
-          colorMode: p.config.colorMode || 'growth',
-          displayOptions: p.config.display_options,
-          growthPalette: p.config.growthPalette || 'Rainbow',
-          heuristicCulling: p.config.heuristicCulling !== undefined ? Boolean(p.config.heuristicCulling) : true,
-          isMobile: is_mobile,
-          labelCollision: p.config.labelCollision !== false,
-          largeCityContrast: p.config.largeCityContrast ?? 1.0,
-          opacity: p.config.opacity !== undefined ? p.config.opacity : 0.7,
-          populationPalette: p.config.populationPalette || 'Plasma',
-          projection: p.projection,
-          regionPalette: p.config.regionPalette || 'Default',
-          selectedCityKey: p.selectedCityKey,
-          showCapitals: p.config.showCapitals !== false,
-          showLabels: p.config.showLabels !== false,
-          viewState: p.viewState,
-          windowH: p.windowH,
-          windowW: p.windowW,
-        },
+        layoutTemplate: build_layout_template(),
         maxCities: fetch_max_cities,
         minPop: p.minPop,
         styleViewKey: cur_style_view_key,
@@ -332,11 +337,11 @@ export function useStadesterTimelinePrebake (
       let next_win = resolveStadesterPlaybackWindow(aligned_win.endYear + 1, is_mobile, use_local_bbox)
       dispatch_timeline_window(next_win, true)
     }
-  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, can_use_timeline, dispatch_timeline_window, is_mobile, p.config, p.effectiveYear, p.workerRef, snapped_year, use_local_bbox])
+  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, build_layout_template, can_use_timeline, cur_style_view_key, dispatch_timeline_window, fetch_max_cities, is_mobile, p.config, p.dataset, p.effectiveYear, p.includeAliases, p.maxCities, p.minPop, p.workerRef, snapped_year, use_local_bbox])
 
   //Idle background pre-bake for current aligned desktop window (any era, global or local viewport) so Play starts immediately
   useEffect(() => {
-    if (p.isPlaying || is_mobile || !p.config?.enabled || p.includePointsArray || !p.workerRef.current)
+    if (p.isPlaying || is_mobile || !p.config?.enabled || !p.workerRef.current)
       return
     let timer_id = setTimeout(() => {
       dispatch_timeline_window(aligned_win, false)

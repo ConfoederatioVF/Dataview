@@ -96,6 +96,35 @@
     // Maximum V8 heap allocated to dev/preview/build server processes (MB)
     server_max_heap_mb: 16384
   },
+  // Multi-resolution binary numeric raster pyramid, GPU colourmapping, and progressive wire streaming
+  raster_streaming: {
+    // Serve existing stale .dvras pyramids immediately while recompiling updates in the background
+    background_recompile: true,
+    // Number of worker_threads used for native-zlib PNG decoding and .dvras pyramid compilation
+    compile_concurrency: 6,
+    // Serve compact binary DVRS frames over /api/raster/bin instead of raw 4K GeoPNGs
+    enable_binary_wire: true,
+    // Colourmap numeric Float32 rasters directly on the GPU via WebGL2 R32F fragment shaders
+    enable_gpu_shader: true,
+    // Stream compact LOD0 numeric preview immediately, then seamlessly hydrate exact full-resolution 4K data
+    enable_lod_progressive: true,
+    // Master toggle for high-speed numeric raster streaming
+    enabled: true,
+    // Max concurrent source PNG disk reads during background prewarming to prevent USB HDD thrashing
+    io_concurrency: 2,
+    // Target dimensions [width, height] for instant LOD0 numeric preview
+    lod0_resolution: [540, 270],
+    // Maximum RAM budget (MB) for cached full-resolution DVRS buffers in server memory
+    max_full_ram_mb: 512,
+    // Maximum RAM budget (MB) for cached LOD0 DVRS buffers in server memory
+    max_lod0_ram_mb: 128,
+    // Trigger non-blocking background prewarm of hot default-year raster pyramids on server boot
+    prewarm_on_boot: true,
+    // Keyframe years prewarmed asynchronously on server boot for instant mapmode switching
+    prewarm_years: [1950],
+    // TTL (ms) for caching source GeoPNG mtime freshness probes
+    source_mtime_ttl_ms: 30000
+  },
   // Stadestér multi-million settlement scaling & culling configuration
   stadester_scaling: {
     // Serve existing stale hot_index.bin immediately while recompiling updates in a background worker

@@ -102,7 +102,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let last_dispatched_wire_ref = useRef<ArrayBuffer | null>(null)
   let last_dispatched_year_ref = useRef<number>(effective_year)
   let force_next_emit_ref = useRef<boolean>(true)
-  let last_rendered_frame_ref = useRef<{ binaryAttributes: WorkerBinaryAttributes | undefined; labels: WorkerPlacedLabel[]; projection: ProjectionType; renderedMaxCities: number | null; renderedYear: number; visibleCount: number | undefined } | null>(null)
+  let last_rendered_frame_ref = useRef<{ binaryAttributes: WorkerBinaryAttributes | undefined; labels: WorkerPlacedLabel[]; points?: WorkerProcessedPoint[]; projection: ProjectionType; renderedMaxCities: number | null; renderedYear: number; visibleCount: number | undefined } | null>(null)
   let last_projection_ref = useRef<ProjectionType>(projection)
   let last_sent_bin_key_ref = useRef<string>('')
   let last_sent_borders_ref = useRef<any>(undefined)
@@ -937,6 +937,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     let cur_snap = {
       binaryAttributes: prebuilt_frame.binaryAttributes,
       labels: prebuilt_frame.labels,
+      points: prebuilt_frame.points,
       projection,
       renderedMaxCities: prebuilt_frame.renderedMaxCities,
       renderedYear: prebuilt_frame.renderedYear,
@@ -945,7 +946,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     last_rendered_frame_ref.current = cur_snap
     return {
       binaryAttributes: cur_snap.binaryAttributes, hasResult: true, isCalculating: false,
-      labels: cur_snap.labels, pickTable: undefined, points: EMPTY_WORKER_POINTS,
+      labels: cur_snap.labels, pickTable: undefined, points: cur_snap.points || EMPTY_WORKER_POINTS,
       reconciledInWorker: true, renderedDateKey: effective_date_key,
       renderedMaxCities: cur_snap.renderedMaxCities, renderedYear: cur_snap.renderedYear,
       selectedCityPoint: null, visibleCount: cur_snap.visibleCount,
@@ -954,8 +955,9 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
   let held_frame = last_rendered_frame_ref.current
   let can_hold_frame = Boolean(
-    held_frame && config?.enabled && !include_points_array &&
+    held_frame && config?.enabled &&
     held_frame.projection === projection &&
+    (!include_points_array || (held_frame.points && held_frame.points.length > 0)) &&
     (is_playing || rendered_year !== effective_year || is_calculating)
   )
   if (can_hold_frame && held_frame) {
@@ -963,16 +965,16 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     return {
       binaryAttributes: held_frame.binaryAttributes, hasResult: true,
       isCalculating: !is_playing && (is_calculating || is_stream_pending),
-      labels: held_frame.labels, pickTable: undefined, points: EMPTY_WORKER_POINTS,
+      labels: held_frame.labels, pickTable: undefined, points: held_frame.points || EMPTY_WORKER_POINTS,
       reconciledInWorker: true, renderedDateKey: effective_date_key,
       renderedMaxCities: held_frame.renderedMaxCities, renderedYear: held_frame.renderedYear,
       selectedCityPoint: null, visibleCount: held_frame.visibleCount,
     }
   }
 
-  if (config?.enabled && has_result && rendered_year !== null && binary_attributes) {
+  if (config?.enabled && has_result && rendered_year !== null && (binary_attributes || (include_points_array && points.length > 0))) {
     last_rendered_frame_ref.current = {
-      binaryAttributes: binary_attributes, labels, projection,
+      binaryAttributes: binary_attributes, labels, points: include_points_array ? points : undefined, projection,
       renderedMaxCities: rendered_max_cities, renderedYear: rendered_year, visibleCount: visible_count,
     }
   }

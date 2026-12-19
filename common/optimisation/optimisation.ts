@@ -43,6 +43,22 @@ export interface DemographicsScalingConfig {
   source_mtime_ttl_ms?: number
 }
 
+export interface RasterStreamingConfig {
+  background_recompile?: boolean
+  compile_concurrency?: number
+  enable_binary_wire?: boolean
+  enable_gpu_shader?: boolean
+  enable_lod_progressive?: boolean
+  enabled?: boolean
+  io_concurrency?: number
+  lod0_resolution?: [number, number]
+  max_full_ram_mb?: number
+  max_lod0_ram_mb?: number
+  prewarm_on_boot?: boolean
+  prewarm_years?: number[]
+  source_mtime_ttl_ms?: number
+}
+
 export interface ResourceLimitsConfig {
   compiler_below_normal_priority?: boolean
   compiler_max_heap_mb?: number
@@ -82,6 +98,7 @@ export interface OptimisationConfig {
   downsampling_method?: 'average' | 'sum'
   downsampling_resolution?: [number, number]
   enabled?: boolean
+  raster_streaming?: RasterStreamingConfig
   resource_limits?: ResourceLimitsConfig
   stadester_scaling?: StadesterScalingConfig
 }
@@ -136,6 +153,22 @@ export let DEFAULT_DEMOGRAPHICS_SCALING_CONFIG: Required<DemographicsScalingConf
   source_mtime_ttl_ms: 30000,
 }
 
+export let DEFAULT_RASTER_STREAMING_CONFIG: Required<RasterStreamingConfig> = {
+  background_recompile: true,
+  compile_concurrency: 6,
+  enable_binary_wire: true,
+  enable_gpu_shader: true,
+  enable_lod_progressive: true,
+  enabled: true,
+  io_concurrency: 2,
+  lod0_resolution: [540, 270],
+  max_full_ram_mb: 512,
+  max_lod0_ram_mb: 128,
+  prewarm_on_boot: true,
+  prewarm_years: [1950],
+  source_mtime_ttl_ms: 30000,
+}
+
 export let DEFAULT_RESOURCE_LIMITS_CONFIG: Required<ResourceLimitsConfig> = {
   compiler_below_normal_priority: true,
   compiler_max_heap_mb: 2048,
@@ -175,6 +208,7 @@ export let DEFAULT_OPTIMISATION_CONFIG: OptimisationConfig = {
   downsampling_method: 'sum',
   downsampling_resolution: [1920, 1080],
   enabled: true,
+  raster_streaming: DEFAULT_RASTER_STREAMING_CONFIG,
   resource_limits: DEFAULT_RESOURCE_LIMITS_CONFIG,
   stadester_scaling: DEFAULT_STADESTER_SCALING_CONFIG,
 }

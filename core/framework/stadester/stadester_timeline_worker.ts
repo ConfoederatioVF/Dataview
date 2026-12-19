@@ -11,6 +11,7 @@ import {
   buildColumnarSpatialGrid,
   type WorkerBinaryAttributes,
   type WorkerPlacedLabel,
+  type WorkerProcessedPoint,
 } from './stadester_worker_columnar.ts'
 import {
   runColumnarViewportLayout,
@@ -108,6 +109,7 @@ export function fetchAndCachePrewarmYear (
 export interface PrebuiltTimelineFrame {
   binaryAttributes: WorkerBinaryAttributes
   labels: WorkerPlacedLabel[]
+  points?: WorkerProcessedPoint[]
   renderedMaxCities: number
   renderedYear: number
   visibleCount: number
@@ -281,6 +283,7 @@ export async function handleLiveDirectSync (
             radii: new Float32Array(0),
           },
           labels: [],
+          points: tpl.includePointsArray ? [] : undefined,
           renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
           renderedYear: yr,
           visibleCount: 0,
@@ -299,7 +302,7 @@ export async function handleLiveDirectSync (
           globeViewport: globe_viewport,
           growthPalette: tpl.growthPalette || 'Rainbow',
           heuristicCulling: tpl.heuristicCulling !== undefined ? Boolean(tpl.heuristicCulling) : true,
-          includePointsArray: false,
+          includePointsArray: Boolean(tpl.includePointsArray),
           isMobile: Boolean(tpl.isMobile),
           labelCollision: tpl.labelCollision !== false,
           largeCityContrast: tpl.largeCityContrast ?? 1.0,
@@ -341,6 +344,7 @@ export async function handleLiveDirectSync (
             radii: new Float32Array(0),
           },
           labels: out.labels || [],
+          points: tpl.includePointsArray ? (out.points || []) : undefined,
           renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
           renderedYear: yr,
           visibleCount: out.visibleCount || 0,
@@ -528,7 +532,7 @@ export async function handleLoadTimelinePack (
       globeViewport: globe_viewport,
       growthPalette: tpl.growthPalette || 'Rainbow',
       heuristicCulling: tpl.heuristicCulling !== undefined ? Boolean(tpl.heuristicCulling) : true,
-      includePointsArray: false,
+      includePointsArray: Boolean(tpl.includePointsArray),
       isMobile: Boolean(tpl.isMobile),
       labelCollision: tpl.labelCollision !== false,
       largeCityContrast: tpl.largeCityContrast ?? 1.0,
@@ -612,6 +616,7 @@ export async function handleLoadTimelinePack (
               radii: new Float32Array(0),
             },
             labels: [],
+            points: tpl.includePointsArray ? [] : undefined,
             renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
             renderedYear: yr,
             visibleCount: 0,
@@ -647,6 +652,7 @@ export async function handleLoadTimelinePack (
             radii: new Float32Array(0),
           },
           labels: out.labels || [],
+          points: tpl.includePointsArray ? (out.points || []) : undefined,
           renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
           renderedYear: yr,
           visibleCount: out.visibleCount || 0,

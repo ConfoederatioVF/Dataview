@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
+import type { ScreenspaceFetchBudget } from './stadester_screenspace_cull.ts'
 import {
   buildStadesterTimelineWindowKey,
   clearStadesterTimelineWindows,
   registerStadesterTimelineWindow,
   resolveStadesterPlaybackWindow,
+  snapYearToAlignedWindow,
   unregisterStadesterTimelineWindow,
+  type AlignedTimelineWindow,
   type StadesterTimelineWindowSpec,
 } from './stadester_timeline_registry.ts'
 import type { PrebuiltTimelineFrame } from './stadester_timeline_worker.ts'
@@ -27,6 +30,7 @@ export interface UseStadesterTimelinePrebakeParams {
   selectedCityKey: string | null
   stadesterRevision: number
   viewState: any
+  viewportBudget?: ScreenspaceFetchBudget
   windowH: number
   windowW: number
   workerRef: React.MutableRefObject<Worker | null>
@@ -39,8 +43,8 @@ export interface UseStadesterTimelinePrebakeResult {
   prebuiltFrame: PrebuiltTimelineFrame | undefined
 }
 
-let MAX_PREBUILT_DESKTOP_FRAMES = 96
-let MAX_PREBUILT_MOBILE_FRAMES = 24
+let MAX_PREBUILT_DESKTOP_FRAMES = 168
+let MAX_PREBUILT_MOBILE_FRAMES = 32
 
 
 /**
@@ -61,10 +65,12 @@ export function useStadesterTimelinePrebake (
   let [, set_prebuilt_tick] = useState<number>(0)
   let current_year_ref = useRef<number>(p.effectiveYear)
   let in_flight_packs_ref = useRef<Map<string, StadesterTimelineWindowSpec>>(new Map())
+  let last_served_year_ref = useRef<number>(-Infinity)
   let prebuilt_frames_ref = useRef<Map<number, PrebuiltTimelineFrame>>(new Map())
   let prebuilt_style_key_ref = useRef<string>('')
   let active_window_range_ref = useRef<{ end: number; key: string; start: number } | null>(null)
   let is_mobile = typeof window !== 'undefined' && window.innerWidth < 768
+  let was_playing_ref = useRef<boolean>(false)
 
   //Function body
   current_year_ref.current = p.effectiveYear
@@ -73,9 +79,22 @@ export function useStadesterTimelinePrebake (
     p.config?.enabled &&
     p.isPlaying &&
     p.playbackSpeed > 0.1 &&
-    !p.isViewportActive &&
     !p.includePointsArray
   )
+
+  //Use regional/local bbox STADTL01 packs when genuinely zoomed in; use prewarmed global STADTL01 pack for wide/global views
+  let vb = p.viewportBudget
+  let use_local_bbox = Boolean(
+    vb &&
+    vb.isZoomedViewport &&
+    (vb.exactLonSpan < 200 || vb.exactLatSpan < 100)
+  )
+  let effective_bbox: [number, number, number, number] | undefined = use_local_bbox ? vb!.fetchBbox : undefined
+  let effective_bbox_key = effective_bbox ? effective_bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
+  let fetch_max_cities = use_local_bbox ? vb!.serverMax : p.maxCities
+  let aligned_win: AlignedTimelineWindow = resolveStadesterPlaybackWindow(p.effectiveYear, is_mobile)
+  let snapped_year = snapYearToAlignedWindow(p.effectiveYear, aligned_win)
+  current_year_ref.current = snapped_year
 
   let view_key = buildStadesterViewKey(p.viewState, p.windowW, p.windowH)
   let opts_key = p.config
@@ -89,13 +108,14 @@ export function useStadesterTimelinePrebake (
       selectedCityKey: p.selectedCityKey,
     })
     : ''
-  let cur_style_view_key = `${p.dataset}:${p.minPop}:${p.maxCities}:${p.includeAliases ? 1 : 0}:${p.stadesterRevision}:${opts_key}:${view_key}`
+  let cur_style_view_key = `${p.dataset}:${p.minPop}:${fetch_max_cities}:${p.maxCities}:${p.includeAliases ? 1 : 0}:${effective_bbox_key}:${p.stadesterRevision}:${opts_key}:${view_key}`
 
   let clearPrebuilt = useCallback(() => {
     prebuilt_frames_ref.current.clear()
     prebuilt_style_key_ref.current = ''
     in_flight_packs_ref.current.clear()
     active_window_range_ref.current = null
+    last_served_year_ref.current = -Infinity
     clearStadesterTimelineWindows()
     p.workerRef.current?.postMessage({ type: 'CANCEL_TIMELINE_PACK' } as WorkerInMessage)
   }, [p.workerRef])
@@ -124,7 +144,8 @@ export function useStadesterTimelinePrebake (
     let map = prebuilt_frames_ref.current
     let cur_yr = current_year_ref.current
     let needed_cur_yr = !map.has(cur_yr)
-    let cur_yr_arrived = false
+    let should_wake = false
+    let prev_served = last_served_year_ref.current
 
     for (let i = 0; i < arg0_msg.frames.length; i++) {
       let fr = arg0_msg.frames[i]
@@ -138,42 +159,49 @@ export function useStadesterTimelinePrebake (
           break
       }
       map.set(fr.renderedYear, fr)
-      if (fr.renderedYear === cur_yr)
-        cur_yr_arrived = true
+      if (fr.renderedYear === cur_yr || (fr.renderedYear <= cur_yr && fr.renderedYear > prev_served))
+        should_wake = true
     }
 
-    //Only trigger a React render if the currently awaited playback year just arrived
-    if (needed_cur_yr && cur_yr_arrived)
+    //Wake React immediately whenever the current playback year OR a fresher monotonic catch-up frame arrives
+    if (needed_cur_yr && should_wake)
       set_prebuilt_tick((arg0_prev) => arg0_prev + 1)
     return true
   }, [is_mobile])
 
-  let dispatch_timeline_window = useCallback((arg0_start: number, arg1_end: number, arg2_register_active: boolean) => {
+  let effective_bbox_ref = useRef<[number, number, number, number] | undefined>(effective_bbox)
+  effective_bbox_ref.current = effective_bbox
+
+  let dispatch_timeline_window = useCallback((arg0_win: AlignedTimelineWindow, arg1_register_active: boolean) => {
     if (!p.workerRef.current || !p.config)
       return
 
     if (prebuilt_style_key_ref.current !== cur_style_view_key) {
       prebuilt_frames_ref.current.clear()
       in_flight_packs_ref.current.clear()
+      last_served_year_ref.current = -Infinity
       prebuilt_style_key_ref.current = cur_style_view_key
     }
 
-    let s_y = Math.max(-3500, Math.min(2026, arg0_start))
-    let e_y = Math.max(s_y, Math.min(2026, arg1_end))
-    let mid_y = Math.min(e_y, s_y + Math.min(6, Math.floor((e_y - s_y)/2)))
+    let s_y = Math.max(-3500, Math.min(2026, arg0_win.startYear))
+    let e_y = Math.max(s_y, Math.min(2026, arg0_win.endYear))
+    let step = Math.max(1, arg0_win.step)
+    let mid_y = snapYearToAlignedWindow(Math.floor((s_y + e_y)/2), arg0_win)
     let map = prebuilt_frames_ref.current
     let spec: StadesterTimelineWindowSpec = {
+      bboxKey: effective_bbox_key || undefined,
       dataset: p.dataset,
       endYear: e_y,
       includeAliases: p.includeAliases,
-      maxCities: p.maxCities,
+      maxCities: fetch_max_cities,
       minPop: p.minPop,
       startYear: s_y,
+      step,
     }
-    if (arg2_register_active)
+    if (arg1_register_active)
       registerStadesterTimelineWindow(spec)
     if (map.has(s_y) && map.has(mid_y) && map.has(e_y)) {
-      if (arg2_register_active)
+      if (arg1_register_active)
         active_window_range_ref.current = { end: e_y, key: `${buildStadesterTimelineWindowKey(spec)}:${cur_style_view_key}`, start: s_y }
       return
     }
@@ -182,11 +210,14 @@ export function useStadesterTimelinePrebake (
     if (in_flight_packs_ref.current.has(pack_key))
       return
 
+    //Worker cancels any previous LOAD_TIMELINE_PACK job; clear superseded in-flight entries so prefetch never stalls
+    in_flight_packs_ref.current.clear()
     in_flight_packs_ref.current.set(pack_key, spec)
-    if (arg2_register_active)
+    if (arg1_register_active)
       active_window_range_ref.current = { end: e_y, key: pack_key, start: s_y }
 
     p.workerRef.current.postMessage({
+      bbox: effective_bbox_ref.current,
       dataset: p.dataset,
       endYear: e_y,
       includeAliases: p.includeAliases,
@@ -210,21 +241,23 @@ export function useStadesterTimelinePrebake (
         windowH: p.windowH,
         windowW: p.windowW,
       },
-      maxCities: p.maxCities,
+      maxCities: fetch_max_cities,
       minPop: p.minPop,
       packKey: pack_key,
-      priorityYear: p.effectiveYear,
+      priorityYear: current_year_ref.current,
       startYear: s_y,
-      step: 1,
+      step,
       styleViewKey: cur_style_view_key,
       type: 'LOAD_TIMELINE_PACK',
+      viewportMaxCities: p.maxCities,
     } as WorkerInMessage)
   }, [
     cur_style_view_key,
+    effective_bbox_key,
+    fetch_max_cities,
     is_mobile,
     p.config,
     p.dataset,
-    p.effectiveYear,
     p.includeAliases,
     p.maxCities,
     p.minPop,
@@ -236,37 +269,62 @@ export function useStadesterTimelinePrebake (
     p.workerRef,
   ])
 
-  //Dispatch `LOAD_TIMELINE_PACK` synchronously before paint when playback begins so `useStadesterCities` skips redundant per-year HTTP calls
+  //Dispatch `LOAD_TIMELINE_PACK` synchronously before paint when playback begins (aligned buckets prevent sliding-window storms)
   useLayoutEffect(() => {
-    if (!can_use_timeline || !p.workerRef.current || !p.config)
+    if (!can_use_timeline) {
+      was_playing_ref.current = false
+      return
+    }
+    if (!was_playing_ref.current) {
+      was_playing_ref.current = true
+      last_served_year_ref.current = -Infinity
+    }
+    if (!p.workerRef.current || !p.config)
       return
 
-    let win = resolveStadesterPlaybackWindow(p.effectiveYear, is_mobile)
-    dispatch_timeline_window(win.startYear, win.endYear, true)
-    if (win.endYear < 2026 && (win.endYear - p.effectiveYear) <= 12)
-      dispatch_timeline_window(win.endYear + 1, Math.min(2026, win.endYear + win.windowLen), true)
-  }, [can_use_timeline, dispatch_timeline_window, is_mobile, p.config, p.effectiveYear, p.workerRef])
+    if (in_flight_packs_ref.current.size > 0)
+      p.workerRef.current.postMessage({ priorityYear: snapped_year, type: 'UPDATE_TIMELINE_PRIORITY_YEAR' } as WorkerInMessage)
 
-  //Idle background pre-bake for desktop modern timeline window (1950..2026) so initial Play starts with zero buffering
+    dispatch_timeline_window(aligned_win, true)
+    let span_yrs = Math.max(1, aligned_win.endYear - aligned_win.startYear)
+    if (aligned_win.endYear < 2026 && (aligned_win.endYear - p.effectiveYear) <= Math.max(12, span_yrs*0.2) && in_flight_packs_ref.current.size === 0) {
+      let next_win = resolveStadesterPlaybackWindow(aligned_win.endYear + 1, is_mobile)
+      dispatch_timeline_window(next_win, true)
+    }
+  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, can_use_timeline, dispatch_timeline_window, is_mobile, p.config, p.effectiveYear, p.workerRef, snapped_year])
+
+  //Idle background pre-bake for current aligned desktop window (any era, global or local viewport) so Play starts immediately
   useEffect(() => {
-    if (p.isPlaying || is_mobile || !p.config?.enabled || p.isViewportActive || p.includePointsArray || !p.workerRef.current)
-      return
-    if (p.effectiveYear < 1950 || p.effectiveYear > 2026)
+    if (p.isPlaying || is_mobile || !p.config?.enabled || p.includePointsArray || !p.workerRef.current)
       return
     let timer_id = setTimeout(() => {
-      dispatch_timeline_window(1950, 2026, false)
+      dispatch_timeline_window(aligned_win, false)
     }, 180)
     return () => {
       clearTimeout(timer_id)
     }
-  }, [dispatch_timeline_window, is_mobile, p.config?.enabled, p.effectiveYear, p.includePointsArray, p.isPlaying, p.isViewportActive, p.workerRef])
+  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, dispatch_timeline_window, is_mobile, p.config?.enabled, p.includePointsArray, p.isPlaying, p.workerRef])
 
-  let prebuilt_frame = (
-    can_use_timeline &&
-    prebuilt_style_key_ref.current === cur_style_view_key
-  )
-    ? prebuilt_frames_ref.current.get(p.effectiveYear)
-    : undefined
+  let prebuilt_frame: PrebuiltTimelineFrame | undefined = undefined
+  if (can_use_timeline && prebuilt_style_key_ref.current === cur_style_view_key) {
+    let exact = prebuilt_frames_ref.current.get(snapped_year)
+    if (exact) {
+      prebuilt_frame = exact
+      last_served_year_ref.current = snapped_year
+    } else {
+      //Monotonic forward fallback: if the exact year is still baking, serve the freshest baked year <= snapped_year (NEVER snapping backward)
+      let min_allowed = (snapped_year >= last_served_year_ref.current) ? last_served_year_ref.current : aligned_win.startYear
+      let best_yr = -Infinity
+      for (let [yr, fr] of prebuilt_frames_ref.current.entries()) {
+        if (yr <= snapped_year && yr >= min_allowed && yr > best_yr) {
+          best_yr = yr
+          prebuilt_frame = fr
+        }
+      }
+      if (prebuilt_frame)
+        last_served_year_ref.current = best_yr
+    }
+  }
 
   let aw = active_window_range_ref.current
   let is_timeline_active_for_year = Boolean(

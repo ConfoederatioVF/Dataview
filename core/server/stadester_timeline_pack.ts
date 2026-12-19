@@ -31,6 +31,7 @@ import {
 } from './stadester_wire_v3_pack.ts'
 
 export interface StadesterTimelinePackInput {
+  bbox?: [number, number, number, number]
   dataset?: string
   endYear: number
   includeAliases?: boolean
@@ -247,7 +248,8 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
   if (years.length === 0)
     return null
 
-  let cache_key = `${dataset}:${years[0]}:${years[years.length - 1]}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}`
+  let bbox_tag = opts.bbox ? opts.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
+  let cache_key = `${dataset}:${years[0]}:${years[years.length - 1]}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${bbox_tag}`
   let cached = getCachedStadesterTimelinePack(cache_key)
   if (cached)
     return cached
@@ -357,6 +359,7 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
       store,
       yr,
       {
+        bbox: opts.bbox,
         dataset: 'defacto_borders',
         include_other_names: include_aliases,
         max_cities,

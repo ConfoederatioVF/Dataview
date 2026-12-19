@@ -19,6 +19,7 @@ export interface WorkerBordersFetchOptions {
 
 export interface WorkerTimelineFetchOptions {
   onBatch: (arg0_slices: SubadminBinarySlice[]) => void
+  priorityYear?: number
   projection: ProjectionType
   signal?: AbortSignal
   strokeColorRgba?: [number, number, number, number]
@@ -526,6 +527,7 @@ export function fetchAndDecodeTimelineInWorker (
 
     try {
       worker!.postMessage({
+        priority_year: arg0_opts.priorityYear,
         projection: arg0_opts.projection,
         request_id: req_id,
         stroke_color_rgba: arg0_opts.strokeColorRgba || [212, 175, 55, 255],

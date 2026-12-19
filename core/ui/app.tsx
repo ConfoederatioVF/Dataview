@@ -416,6 +416,23 @@ export let App: React.FC = function () {
     setVideoExportOpen: set_video_export_open,
   })
 
+  let integer_playback_year = (is_playing && playback_speed > 0.1)
+    ? ((timeline_year < 0 ? Math.ceil(timeline_year) : Math.floor(timeline_year)) || 1)
+    : timeline_year
+  let is_vector_annual_layer = Boolean(
+    active_layer?.type === 'vector.basemap' ||
+    active_layer?.type === 'vector.rsna' ||
+    (active_layer_id === 'land_surface' && land_surface_mode === 'vector')
+  )
+  let map_timeline_year = (
+    is_playing &&
+    playback_speed > 0.1 &&
+    is_vector_annual_layer &&
+    !(sync_month_with_timeline && active_layer?.sync_month_with_timeline)
+  )
+    ? integer_playback_year
+    : timeline_year
+
   let stadester_result = useStadesterCities({
     availableKeyframes: available_keyframes,
     config: stadester_config,
@@ -424,9 +441,9 @@ export let App: React.FC = function () {
     playbackSpeed: playback_speed,
     selectedCityKey: selected_city_key,
     snapToKeyframes: snap_to_keyframes,
-    year: timeline_year,
+    year: integer_playback_year,
   })
-  let expected_stadester_date = resolveStadesterDateQuery(timeline_year, is_playing, playback_speed)
+  let expected_stadester_date = resolveStadesterDateQuery(integer_playback_year, is_playing, playback_speed)
   let stadester_tl_covered = Boolean(
     is_playing &&
     playback_speed > 0.1 &&
@@ -438,12 +455,12 @@ export let App: React.FC = function () {
       Boolean(stadester_config.display_options?.prefer_least_diacritics)
     )
   )
-  if (!stadester_tl_covered) {
+  if (stadester_tl_covered || !stadester_config.enabled) {
+    stadester_frame_sync_ref.current = false
+  } else {
     stadester_frame_sync_ref.current = Boolean(
-      stadester_config.enabled && (
-        stadester_result.isLoading ||
-        (stadester_result.wireMeta !== null && stadester_result.wireMeta.year !== expected_stadester_date.year)
-      )
+      stadester_result.isLoading ||
+      (stadester_result.wireMeta !== null && stadester_result.wireMeta.year !== expected_stadester_date.year)
     )
   }
   let stadester_cities: CityPoint[] = stadester_result.cities
@@ -629,14 +646,6 @@ export let App: React.FC = function () {
     set_selected_city_key(arg0_key)
   }, [])
 
-  let map_timeline_year = (
-    is_playing &&
-    playback_speed > 0.1 &&
-    active_layer?.type === 'vector.basemap' &&
-    !(sync_month_with_timeline && active_layer?.sync_month_with_timeline)
-  )
-    ? ((timeline_year < 0 ? Math.ceil(timeline_year) : Math.floor(timeline_year)) || 1)
-    : timeline_year
   let is_analytics_visible = !is_headless_export && ui_visible && !is_timelapse_exporting && (is_mobile ? active_mobile_tab === 'analytics' : analytics_open)
 
   let handle_change_user_role = useCallback((arg0_role: UserRole) => {
@@ -1016,8 +1025,8 @@ export let App: React.FC = function () {
         <TimelineBar
           availableKeyframes={available_keyframes}
           currentYear={timeline_year}
-          frameSyncPendingRef={stadester_frame_sync_ref}
-          isLoading={is_loading_raster || (stadester_config.enabled && stadester_result.isLoading && !is_playing)}
+          frameSyncPendingRef={(is_headless_export || is_timelapse_exporting) ? stadester_frame_sync_ref : undefined}
+          isLoading={(is_headless_export || is_timelapse_exporting) ? (is_loading_raster || (stadester_config.enabled && stadester_result.isLoading)) : (is_loading_raster && !is_playing)}
           isMobile={is_mobile}
           isPlaying={is_playing}
           maxYear={Math.max(

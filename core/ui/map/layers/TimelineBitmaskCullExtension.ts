@@ -86,6 +86,38 @@ export class TimelineBitmaskCullExtension extends LayerExtension<TimelineBitmask
   static extensionName = 'TimelineBitmaskCullExtension'
 
   /**
+   * Synchronises the 16-byte active frame bitmask uniform and forces a Deck.gl redraw whenever
+   * `timelineFrameIndex` changes — essential when no other layer (e.g. Cities) is mutating buffers.
+   *
+   * @param {any} arg0_params
+   *
+   * @returns {void}
+   */
+  updateState (arg0_params: any): void {
+    //Convert from parameters
+    let old_props = arg0_params?.oldProps
+    let props = arg0_params?.props
+
+    //Guard clauses
+    if (!props || (old_props && props.timelineFrameIndex === old_props.timelineFrameIndex))
+      return
+
+    //Declare local instance variables
+    let frame_idx = props.timelineFrameIndex
+    let is_enabled = (typeof frame_idx === 'number' && frame_idx >= 0 && frame_idx < 128)
+    let mask = is_enabled ? FRAME_MASKS_U32[frame_idx] : ALL_ONES_U32
+
+    //Function body
+    ;(this as any).setShaderModuleProps({
+      timelineBitmask: {
+        activeFrameMask: mask,
+        enabled: is_enabled,
+      },
+    })
+    ;(this as any).setNeedsRedraw?.()
+  }
+
+  /**
    * Updates the 16-byte active frame bitmask uniform prior to drawing.
    *
    * @returns {void}

@@ -1,10 +1,19 @@
 export interface StadesterTimelineWindowSpec {
+  bboxKey?: string
   dataset: string
   endYear: number
   includeAliases: boolean
   maxCities: number
   minPop: number
   startYear: number
+  step?: number
+}
+
+export interface AlignedTimelineWindow {
+  endYear: number
+  startYear: number
+  step: number
+  windowLen: number
 }
 
 let active_windows = new Map<string, StadesterTimelineWindowSpec>()
@@ -22,7 +31,7 @@ export function buildStadesterTimelineWindowKey (arg0_spec: StadesterTimelineWin
   let s = arg0_spec
 
   //Return statement
-  return `${s.dataset}:${s.startYear}:${s.endYear}:${s.minPop}:${s.maxCities}:${s.includeAliases ? 1 : 0}`
+  return `${s.dataset}:${s.startYear}:${s.endYear}:s${s.step ?? 1}:${s.minPop}:${s.maxCities}:${s.includeAliases ? 1 : 0}:${s.bboxKey || ''}`
 }
 
 
@@ -85,7 +94,7 @@ export function isStadesterTimelineWindowCovered (
       arg1_year >= w.startYear &&
       arg1_year <= w.endYear &&
       Math.abs(w.minPop - arg2_min_pop) < 1e-6 &&
-      w.maxCities === arg3_max_cities &&
+      (w.maxCities === arg3_max_cities || Boolean(w.bboxKey)) &&
       w.includeAliases === arg4_include_aliases
     ) {
       return true
@@ -96,21 +105,95 @@ export function isStadesterTimelineWindowCovered (
 
 
 /**
- * Computes canonical rolling playback window `[startYear, endYear]` aligned to the server's prewarmed `1950..2025` pack on desktop.
+ * Computes fixed, aligned playback bucket `[startYear, endYear]` with adaptive `step` for ancient eras
+ * so playback across any century never slides or re-requests overlapping packs on every year tick.
  *
  * @param {number} arg0_year
  * @param {boolean} arg1_is_mobile
  *
- * @returns {{ endYear: number; startYear: number; windowLen: number }}
+ * @returns {AlignedTimelineWindow}
  */
 export function resolveStadesterPlaybackWindow (
   arg0_year: number,
   arg1_is_mobile: boolean
-): { endYear: number; startYear: number; windowLen: number } {
-  let win_len = arg1_is_mobile ? 16 : 80
-  if (!arg1_is_mobile && arg0_year >= 1950 && arg0_year <= 2026)
-    return { endYear: 2026, startYear: 1950, windowLen: win_len }
-  let start_y = Math.max(-3500, Math.min(2026, Math.floor(arg0_year)))
-  let end_y = Math.min(2026, start_y + win_len - 1)
-  return { endYear: end_y, startYear: start_y, windowLen: win_len }
+): AlignedTimelineWindow {
+  //Convert from parameters
+  let is_mobile = arg1_is_mobile
+  let y = Math.max(-3500, Math.min(2026, Math.floor(arg0_year)))
+
+  //Declare local instance variables
+  let frames_per_bucket = is_mobile ? 16 : 80
+
+  //Function body
+  if (y >= 1950) {
+    if (!is_mobile)
+      return { endYear: 2026, startYear: 1950, step: 1, windowLen: 80 }
+    let idx = Math.floor((y - 1950)/frames_per_bucket)
+    let start_y = 1950 + idx*frames_per_bucket
+    let end_y = Math.min(2026, start_y + frames_per_bucket - 1)
+    return { endYear: end_y, startYear: start_y, step: 1, windowLen: frames_per_bucket }
+  }
+
+  if (y >= 1790) {
+    let idx = Math.floor((1949 - y)/frames_per_bucket)
+    let end_y = 1949 - idx*frames_per_bucket
+    let start_y = Math.max(1790, end_y - frames_per_bucket + 1)
+    return { endYear: end_y, startYear: start_y, step: 1, windowLen: frames_per_bucket }
+  }
+
+  if (y >= 1000) {
+    let step = 5
+    let span = frames_per_bucket*step
+    let idx = Math.floor((1789 - y)/span)
+    let end_y = 1789 - idx*span
+    let start_y = Math.max(1000, end_y - span + 1)
+    return { endYear: end_y, startYear: start_y, step, windowLen: frames_per_bucket }
+  }
+
+  if (y >= -1000) {
+    let step = 10
+    let span = frames_per_bucket*step
+    let idx = Math.floor((999 - y)/span)
+    let end_y = 999 - idx*span
+    let start_y = Math.max(-1000, end_y - span + 1)
+    return { endYear: end_y, startYear: start_y, step, windowLen: frames_per_bucket }
+  }
+
+  let step = 50
+  let span = frames_per_bucket*step
+  let idx = Math.floor((-1001 - y)/span)
+  let end_y = -1001 - idx*span
+  let start_y = Math.max(-3500, end_y - span + 1)
+
+  //Return statement
+  return { endYear: end_y, startYear: start_y, step, windowLen: frames_per_bucket }
+}
+
+
+/**
+ * Snaps an arbitrary playback year to the nearest valid frame year produced by `arg1_win` (`step >= 1`).
+ *
+ * @param {number} arg0_year
+ * @param {AlignedTimelineWindow} arg1_win
+ *
+ * @returns {number}
+ */
+export function snapYearToAlignedWindow (arg0_year: number, arg1_win: AlignedTimelineWindow): number {
+  //Convert from parameters
+  let win = arg1_win
+  let y = Math.floor(arg0_year)
+
+  //Guard clauses
+  if (win.step <= 1)
+    return y === 0 ? 1 : Math.max(win.startYear, Math.min(win.endYear, y))
+
+  //Function body
+  let clamped = Math.max(win.startYear, Math.min(win.endYear, y))
+  let offset = Math.round((clamped - win.startYear)/win.step)*win.step
+  let snapped = Math.min(win.endYear, win.startYear + offset)
+  if (snapped === 0)
+    snapped = 1
+
+  //Return statement
+  return snapped
 }

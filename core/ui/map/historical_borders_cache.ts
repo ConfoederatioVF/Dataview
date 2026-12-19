@@ -465,9 +465,9 @@ export function setClientBordersCacheEntry (
   //Declare local instance variables
   let constrained = isConstrainedClientDevice()
   let entry_bytes = estimateBordersCollectionBytes(value)
-  let max_binary_entries = constrained ? 12 : 192
-  let max_bytes = constrained ? 48*1024*1024 : 384*1024*1024
-  let max_total_entries = constrained ? 64 : 500
+  let max_binary_entries = constrained ? 16 : 260
+  let max_bytes = constrained ? 48*1024*1024 : 448*1024*1024
+  let max_total_entries = constrained ? 64 : 600
 
   //Function body
   deleteClientBordersCacheEntry(key)
@@ -497,4 +497,51 @@ export function setClientBordersCacheEntry (
   if (meta)
     client_borders_cache_meta.set(key, meta)
   client_borders_cache_bytes += entry_bytes
+}
+
+/**
+ * Finds the freshest cached binary border slice for `(dataset, zoom_tag, overscan_bbox_key)` whose year is
+ * `<= arg3_target_year` and `>= arg4_min_year` (monotonic forward lookup preventing playback snapbacks).
+ *
+ * @param {string} arg0_dataset
+ * @param {string} arg1_zoom_tag
+ * @param {string} arg2_overscan_bbox_key
+ * @param {number} arg3_target_year
+ * @param {number} arg4_min_year
+ *
+ * @returns {HistoricalBordersCollection | null}
+ */
+export function findBestMonotonicCachedBorder (
+  arg0_dataset: string,
+  arg1_zoom_tag: string,
+  arg2_overscan_bbox_key: string,
+  arg3_target_year: number,
+  arg4_min_year: number
+): HistoricalBordersCollection | null {
+  //Convert from parameters
+  let bbox_key = arg2_overscan_bbox_key
+  let dataset = arg0_dataset
+  let min_year = arg4_min_year
+  let target_year = arg3_target_year
+  let zoom_tag = arg1_zoom_tag
+
+  //Declare local instance variables
+  let best_entry: HistoricalBordersCollection | null = null
+  let best_year = -Infinity
+  let prefix = `${dataset}:`
+  let suffix = `:${zoom_tag}:${bbox_key}`
+
+  //Function body
+  for (let [k, entry] of client_borders_cache.entries()) {
+    if (!entry?.binary || !k.startsWith(prefix) || !k.endsWith(suffix))
+      continue
+    let yr = entry.binary.year
+    if (yr <= target_year && yr >= min_year && yr > best_year) {
+      best_year = yr
+      best_entry = entry
+    }
+  }
+
+  //Return statement
+  return best_entry
 }

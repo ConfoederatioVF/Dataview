@@ -6,43 +6,20 @@ import { CityPoint, ProjectionType } from '@framework/geopng/types.ts'
 import { computeViewportFetchBudget } from './stadester_screenspace_cull.ts'
 import { computeUpcomingPlaybackYears, resolveStadesterDateQuery } from './stadester_utils.ts'
 import { resolveDefaultStadesterDataset } from './stadester_versions.ts'
-import {
-  computeBordersContextSignature,
-  extractCompactBorderFeatures,
-} from './stadester_wire_decoder.ts'
+import { computeBordersContextSignature, extractCompactBorderFeatures } from './stadester_wire_decoder.ts'
 import { isStadesterTimelineWindowCovered } from './stadester_timeline_registry.ts'
+import { useStadesterIdleYearPrewarm, useStadesterTimelinePrebake } from './use_stadester_timeline_prebake.ts'
 import {
-  useStadesterIdleYearPrewarm,
-  useStadesterTimelinePrebake,
-} from './use_stadester_timeline_prebake.ts'
-import {
-  buildLayoutViewportMessage,
-  buildPrefetchViewportMessage,
-  buildStadesterOptsKey,
-  buildStadesterPrewarmKey,
-  buildStadesterViewKey,
-  buildStreamViewportMessage,
-  canAppendCityDelta,
-  clearRefTimeout,
-  doesWireMetaMatch,
-  isSameSelectedCityPoint,
-  isStreamRequestCovered,
-  mergePendingLayoutResult,
-  resolveWorkerPickTable,
-  updateStreamCompletionState,
-  type LastStreamRequestState,
-  type LayoutResultMessage,
-  type UseStadesterWorkerParams,
-  type UseStadesterWorkerResult,
+  buildLayoutViewportMessage, buildPrefetchViewportMessage, buildStadesterOptsKey,
+  buildStadesterPrewarmKey, buildStadesterViewKey, buildStreamViewportMessage,
+  canAppendCityDelta, clearRefTimeout, doesWireMetaMatch, isSameSelectedCityPoint,
+  isStreamRequestCovered, mergePendingLayoutResult, resolveWorkerPickTable,
+  updateStreamCompletionState, type LastStreamRequestState, type LayoutResultMessage,
+  type UseStadesterWorkerParams, type UseStadesterWorkerResult,
 } from './stadester_worker_client.ts'
 import type {
-  WorkerBinaryAttributes,
-  WorkerInMessage,
-  WorkerOutMessage,
-  WorkerPickBase,
-  WorkerPickTable,
-  WorkerPlacedLabel,
-  WorkerProcessedPoint,
+  WorkerBinaryAttributes, WorkerInMessage, WorkerOutMessage, WorkerPickBase,
+  WorkerPickTable, WorkerPlacedLabel, WorkerProcessedPoint,
 } from './stadester.worker.ts'
 
 export type { UseStadesterWorkerParams, UseStadesterWorkerResult }
@@ -118,6 +95,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let last_dispatched_wire_ref = useRef<ArrayBuffer | null>(null)
   let last_dispatched_year_ref = useRef<number>(effective_year)
   let force_next_emit_ref = useRef<boolean>(true)
+  let last_rendered_frame_ref = useRef<{ binaryAttributes: WorkerBinaryAttributes | undefined; labels: WorkerPlacedLabel[]; projection: ProjectionType; renderedMaxCities: number | null; renderedYear: number; visibleCount: number | undefined } | null>(null)
   let last_projection_ref = useRef<ProjectionType>(projection)
   let last_sent_bin_key_ref = useRef<string>('')
   let last_sent_borders_ref = useRef<any>(undefined)
@@ -192,6 +170,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     selectedCityKey: selected_city_key,
     stadesterRevision: stadester_revision,
     viewState: view_state,
+    viewportBudget: viewport_budget,
     windowH: window_h,
     windowW: window_w,
     workerRef: worker_ref,
@@ -600,6 +579,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       cancelStream(false)
       return
     }
+    if (is_playing && (prebuilt_frame || is_timeline_active_for_year)) {
+      clearRefTimeout(stream_debounce_ref)
+      set_is_stream_pending(false)
+      return
+    }
 
     let cur_prewarm_key = buildStadesterPrewarmKey(effective_dataset, effective_date_key, effective_min_pop, effective_include_aliases)
     if (prewarmed_key_ref.current === cur_prewarm_key) {
@@ -705,7 +689,9 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     effective_year,
     enable_viewport_streaming,
     is_playing,
+    is_timeline_active_for_year,
     playback_speed,
+    prebuilt_frame,
     projection,
     stadester_revision,
     view_state,
@@ -796,10 +782,12 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
     if (last_projection_ref.current !== projection) {
       last_projection_ref.current = projection
+      last_rendered_frame_ref.current = null
       resetLayoutState()
     }
 
     if (!config?.enabled) {
+      last_rendered_frame_ref.current = null
       resetLayoutState()
       set_visible_count(undefined)
       set_is_calculating(false)
@@ -928,71 +916,64 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       clearRefTimeout(debounce_timer_ref)
     }
   }, [
-    borders_data,
-    cities,
-    wire_buffer,
-    wire_meta,
-    effective_year,
-    effective_date_key,
-    playback_speed,
-    config?.enabled,
-    config?.bubbleSize,
-    config?.colorMode,
-    config?.dataset,
-    config?.display_options,
-    config?.growthPalette,
-    config?.halo,
-    config?.heuristicCulling,
-    config?.filled,
-    config?.labelCollision,
-    config?.largeCityContrast,
-    config?.maxCities,
-    config?.minPop,
-    config?.opacity,
-    config?.populationPalette,
-    config?.regionPalette,
-    config?.showCapitals,
-    config?.showLabels,
-    enable_viewport_streaming,
-    include_points_array,
-    is_playing,
-    is_timeline_active_for_year,
-    prebuilt_frame,
-    selected_city_key,
-    projection,
-    view_state,
+    borders_data, cities, wire_buffer, wire_meta, effective_year, effective_date_key, playback_speed,
+    config?.enabled, config?.bubbleSize, config?.colorMode, config?.dataset, config?.display_options,
+    config?.growthPalette, config?.halo, config?.heuristicCulling, config?.filled, config?.labelCollision,
+    config?.largeCityContrast, config?.maxCities, config?.minPop, config?.opacity, config?.populationPalette,
+    config?.regionPalette, config?.showCapitals, config?.showLabels, enable_viewport_streaming,
+    include_points_array, is_playing, is_timeline_active_for_year, prebuilt_frame, selected_city_key,
+    projection, view_state,
   ])
 
   //Return statement
   if (prebuilt_frame) {
-    return {
+    let cur_snap = {
       binaryAttributes: prebuilt_frame.binaryAttributes,
-      hasResult: true,
-      isCalculating: false,
       labels: prebuilt_frame.labels,
-      pickTable: undefined,
-      points: EMPTY_WORKER_POINTS,
-      reconciledInWorker: true,
-      renderedDateKey: effective_date_key,
+      projection,
       renderedMaxCities: prebuilt_frame.renderedMaxCities,
-      renderedYear: effective_year,
-      selectedCityPoint: null,
+      renderedYear: prebuilt_frame.renderedYear,
       visibleCount: prebuilt_frame.visibleCount,
+    }
+    last_rendered_frame_ref.current = cur_snap
+    return {
+      binaryAttributes: cur_snap.binaryAttributes, hasResult: true, isCalculating: false,
+      labels: cur_snap.labels, pickTable: undefined, points: EMPTY_WORKER_POINTS,
+      reconciledInWorker: true, renderedDateKey: effective_date_key,
+      renderedMaxCities: cur_snap.renderedMaxCities, renderedYear: cur_snap.renderedYear,
+      selectedCityPoint: null, visibleCount: cur_snap.visibleCount,
+    }
+  }
+
+  let held_frame = last_rendered_frame_ref.current
+  let can_hold_frame = Boolean(
+    held_frame && config?.enabled && !include_points_array &&
+    held_frame.projection === projection &&
+    (is_playing || rendered_year !== effective_year || is_calculating)
+  )
+  if (can_hold_frame && held_frame) {
+    //Preserve the present rendered keyframe during buffering or pause instead of snapping back to the pre-playback start frame
+    return {
+      binaryAttributes: held_frame.binaryAttributes, hasResult: true,
+      isCalculating: !is_playing && (is_calculating || is_stream_pending),
+      labels: held_frame.labels, pickTable: undefined, points: EMPTY_WORKER_POINTS,
+      reconciledInWorker: true, renderedDateKey: effective_date_key,
+      renderedMaxCities: held_frame.renderedMaxCities, renderedYear: held_frame.renderedYear,
+      selectedCityPoint: null, visibleCount: held_frame.visibleCount,
+    }
+  }
+
+  if (config?.enabled && has_result && rendered_year !== null && binary_attributes) {
+    last_rendered_frame_ref.current = {
+      binaryAttributes: binary_attributes, labels, projection,
+      renderedMaxCities: rendered_max_cities, renderedYear: rendered_year, visibleCount: visible_count,
     }
   }
 
   return {
-    binaryAttributes: binary_attributes,
-    hasResult: has_result,
-    isCalculating: is_calculating || is_stream_pending,
-    labels,
-    pickTable: pick_table,
-    points,
-    reconciledInWorker: reconciled_in_worker,
-    renderedDateKey: rendered_date_key,
-    renderedMaxCities: rendered_max_cities,
-    renderedYear: rendered_year,
-    selectedCityPoint: selected_city_point,
-    visibleCount: visible_count,
+    binaryAttributes: binary_attributes, hasResult: has_result, isCalculating: is_calculating || is_stream_pending,
+    labels, pickTable: pick_table, points, reconciledInWorker: reconciled_in_worker,
+    renderedDateKey: rendered_date_key, renderedMaxCities: rendered_max_cities,
+    renderedYear: rendered_year, selectedCityPoint: selected_city_point, visibleCount: visible_count,
   }
 }

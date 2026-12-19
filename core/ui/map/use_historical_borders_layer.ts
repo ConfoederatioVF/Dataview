@@ -455,8 +455,8 @@ function buildHistoricalBordersLayersInternal (
 
     if (include_base) {
       let standby_tag = (typeof data_tag === 'string' && data_tag.includes(':'))
-        ? `${config?.dataset || 'defacto_borders'}:${data_tag.split(':')[2] || 'z0'}`
-        : `${config?.dataset || 'defacto_borders'}:z0`
+        ? `${config?.dataset || 'defacto_borders'}:${data_tag.split(':').slice(2).join(':') || 'z0:'}`
+        : `${config?.dataset || 'defacto_borders'}:z0:`
       let standby_pool = getStandbyGpuTimelinePool(standby_tag)
 
       let pushBinaryStrokeLayer = (

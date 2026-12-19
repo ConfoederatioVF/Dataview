@@ -121,6 +121,21 @@ export interface TimelineWorkerContext {
 
 let active_timeline_controller: AbortController | null = null
 let active_timeline_job_id = 0
+let latest_timeline_priority_year: number | null = null
+
+
+/**
+ * Updates the live playback target year so an active background `STADTL01` bake job always
+ * prioritises the exact year the user is viewing right now instead of baking already-passed years.
+ *
+ * @param {number} arg0_year
+ *
+ * @returns {void}
+ */
+export function updateTimelinePriorityYear (arg0_year: number): void {
+  if (Number.isFinite(arg0_year))
+    latest_timeline_priority_year = arg0_year
+}
 
 
 /**
@@ -226,10 +241,13 @@ export async function handleLoadTimelinePack (
   if (years.length === 0)
     return
 
+  let bbox_key = msg.bbox ? msg.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
+  let slice_suffix = bbox_key ? `:${bbox_key}` : ''
+
   //Check if all requested years are already resident in `worker_year_slice_cache` (0 HTTP calls on replay / camera change!)
   let missing_any = false
   for (let i = 0; i < years.length; i++) {
-    let yk = `${msg.dataset}:${years[i]}:${msg.minPop}:${msg.maxCities}`
+    let yk = `${msg.dataset}:${years[i]}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
     if (!ctx.yearSliceCache.has(yk)) {
       missing_any = true
       break
@@ -249,6 +267,8 @@ export async function handleLoadTimelinePack (
         startYear: String(msg.startYear),
         step: String(step),
       })
+      if (bbox_key)
+        url_params.set('bbox', bbox_key)
       if (msg.includeAliases)
         url_params.set('includeAliases', '1')
 
@@ -289,7 +309,7 @@ export async function handleLoadTimelinePack (
       isMobile: Boolean(tpl.isMobile),
       labelCollision: tpl.labelCollision !== false,
       largeCityContrast: tpl.largeCityContrast ?? 1.0,
-      maxCities: msg.maxCities,
+      maxCities: msg.viewportMaxCities ?? msg.maxCities,
       opacity: tpl.opacity !== undefined ? tpl.opacity : 0.7,
       populationPalette: tpl.populationPalette || 'Plasma',
       projection: tpl.projection,
@@ -302,37 +322,55 @@ export async function handleLoadTimelinePack (
       windowW: window_w,
     }
 
-    //Order baking starting from the user's current playback year forward, then wrapping earlier years in window
-    let start_idx = 0
-    if (msg.priorityYear !== undefined) {
+    //Dynamic priority queue: always bake the user's LIVE playback year first (even if playback moved while HTTP was in flight)
+    if (msg.priorityYear !== undefined)
+      latest_timeline_priority_year = msg.priorityYear
+    let remaining_years = new Set<number>(years)
+    let pickNextBatchYears = (arg0_limit: number): number[] => {
+      let target_yr = (latest_timeline_priority_year !== null && latest_timeline_priority_year >= years[0] && latest_timeline_priority_year <= years[years.length - 1])
+        ? latest_timeline_priority_year
+        : (msg.priorityYear ?? years[0])
+      let start_idx = 0
       for (let i = 0; i < years.length; i++) {
-        if (years[i] >= msg.priorityYear) {
+        if (years[i] >= target_yr) {
           start_idx = i
           break
         }
       }
+      let batch: number[] = []
+      for (let i = start_idx; i < years.length && batch.length < arg0_limit; i++) {
+        let yr = years[i]
+        if (remaining_years.has(yr)) {
+          remaining_years.delete(yr)
+          batch.push(yr)
+        }
+      }
+      for (let i = 0; i < start_idx && batch.length < arg0_limit; i++) {
+        let yr = years[i]
+        if (remaining_years.has(yr)) {
+          remaining_years.delete(yr)
+          batch.push(yr)
+        }
+      }
+      return batch
     }
-    let ordered_years: number[] = []
-    for (let i = start_idx; i < years.length; i++)
-      ordered_years.push(years[i])
-    for (let i = 0; i < start_idx; i++)
-      ordered_years.push(years[i])
 
-    let year_ref = { current_year: ordered_years[0] }
-    let idx = 0
+    let year_ref = { current_year: years[0] }
     let batch_num = 0
 
-    for (; idx < ordered_years.length;) {
+    for (; remaining_years.size > 0;) {
       if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
         return
 
       let batch_size = (batch_num === 0) ? 4 : 8
-      let batch_end = Math.min(ordered_years.length, idx + batch_size)
+      let batch_years = pickNextBatchYears(batch_size)
+      if (batch_years.length === 0)
+        break
       let batch_frames: PrebuiltTimelineFrame[] = []
 
-      for (; idx < batch_end; idx++) {
-        let yr = ordered_years[idx]
-        let yk = `${msg.dataset}:${yr}:${msg.minPop}:${msg.maxCities}`
+      for (let bi = 0; bi < batch_years.length; bi++) {
+        let yr = batch_years[bi]
+        let yk = `${msg.dataset}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
         let slice = ctx.yearSliceCache.get(yk)
         if (!slice && parsed_tl && tl_year_to_idx) {
           let fi = tl_year_to_idx.get(yr)
@@ -341,8 +379,22 @@ export async function handleLoadTimelinePack (
             putYearSliceCache(ctx.yearSliceCache, yk, slice, ctx.maxYearSlices)
           }
         }
-        if (!slice || slice.count === 0)
+        if (!slice || slice.count === 0) {
+          batch_frames.push({
+            binaryAttributes: {
+              fillColors: new Uint8Array(0),
+              length: 0,
+              lineColors: new Uint8Array(0),
+              positions: new Float32Array(0),
+              radii: new Float32Array(0),
+            },
+            labels: [],
+            renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
+            renderedYear: yr,
+            visibleCount: 0,
+          })
           continue
+        }
 
         year_ref.current_year = yr
         let reconciled: ColumnarCapitalReconciliationResult = {
@@ -363,21 +415,25 @@ export async function handleLoadTimelinePack (
           year_ref,
           { omitPickBase: true }
         )
-        if (out.binaryAttributes) {
-          batch_frames.push({
-            binaryAttributes: out.binaryAttributes,
-            labels: out.labels,
-            renderedMaxCities: msg.maxCities,
-            renderedYear: yr,
-            visibleCount: out.visibleCount,
-          })
-        }
+        batch_frames.push({
+          binaryAttributes: out.binaryAttributes || {
+            fillColors: new Uint8Array(0),
+            length: 0,
+            lineColors: new Uint8Array(0),
+            positions: new Float32Array(0),
+            radii: new Float32Array(0),
+          },
+          labels: out.labels || [],
+          renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
+          renderedYear: yr,
+          visibleCount: out.visibleCount || 0,
+        })
       }
 
       if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
         return
 
-      let is_final = idx >= ordered_years.length
+      let is_final = remaining_years.size === 0
       let transfers = collectPrebuiltFrameTransferables(batch_frames)
       ctx.postMessage(
         {

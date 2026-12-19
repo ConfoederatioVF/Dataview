@@ -403,14 +403,21 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     let raw_max = query.maxCities !== undefined ? parseInt(String(query.maxCities), 10) : 4000
     let max_cities = Number.isFinite(raw_max) ? Math.max(0, raw_max) : 4000
     let include_aliases = query.includeAliases === '1' || query.includeAliases === 'true'
+    let bbox: [number, number, number, number] | undefined = undefined
+    if (query.bbox) {
+      let b_parts = String(query.bbox).split(',').map(Number)
+      if (b_parts.length === 4 && !b_parts.some(Number.isNaN))
+        bbox = [b_parts[0], b_parts[1], b_parts[2], b_parts[3]]
+    }
     let encoding = selectTransportEncoding(req)
-    let cache_key = `tl:${dataset}:${start_year}:${end_year}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${encoding}:a${atlas_cache_gen}`
+    let cache_key = `tl:${dataset}:${start_year}:${end_year}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${bbox ? bbox.join(',') : ''}:${encoding}:a${atlas_cache_gen}`
     let cached = getHttpResponseCache(cache_key)
     if (cached) {
       sendBufferSync(res, cached, 'application/octet-stream', encoding, false)
       return
     }
     void buildStadesterTimelinePackAsync({
+      bbox,
       dataset,
       endYear: end_year,
       includeAliases: include_aliases,

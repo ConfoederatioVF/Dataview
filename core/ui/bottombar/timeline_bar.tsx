@@ -56,6 +56,8 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   } = props
 
   //Declare local instance variables
+  let anchor_pos_ref = useRef<number>(0)
+  let anchor_wall_ref = useRef<number>(0)
   let anim_frame_ref = useRef<number | null>(null)
   let current_year_ref = useRef<number>(current_year)
   let custom_speed_input: string
@@ -79,6 +81,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   let is_settings_open: boolean
   let keyframe_positions: { left_pct: number; year: number }[]
   let keyframes_ref = useRef<number[]>(available_keyframes)
+  let last_emitted_year_ref = useRef<number>(current_year)
   let last_snap_time_ref = useRef<number>(0)
   let last_tick_ref = useRef<number>(performance.now())
   let legend_bottom_clearance: number
@@ -348,7 +351,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
     [available_keyframes, on_change_year, snap_to_keyframes, timeline_milestones]
   )
 
-  //Animation playback loop: decoupled from React state closure to eliminate race conditions
+  //Animation playback loop: wall-clock anchored and decoupled from React state closure to eliminate drift and race conditions
   useEffect(() => {
     if (!is_playing) {
       if (anim_frame_ref.current)
@@ -356,72 +359,87 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
       return
     }
 
-    last_tick_ref.current = performance.now()
-    last_snap_time_ref.current = performance.now()
+    let reanchor = function (arg0_now_ms: number, arg1_sync_snap: boolean = false) {
+      anchor_wall_ref.current = arg0_now_ms
+      anchor_pos_ref.current = UfDate.yearToTimelinePosition(current_year_ref.current)
+      last_emitted_year_ref.current = current_year_ref.current
+      last_tick_ref.current = arg0_now_ms
+      if (arg1_sync_snap)
+        last_snap_time_ref.current = arg0_now_ms
+    }
+    let emitYear = function (arg0_year: number) {
+      current_year_ref.current = arg0_year
+      last_emitted_year_ref.current = arg0_year
+      on_change_year_ref.current(arg0_year)
+    }
+
+    reanchor(performance.now(), true)
     sync_wait_start_ref.current = 0
 
-    let tick = function (arg0_now: number) {
+    let tick = function () {
+      let now_ms = performance.now()
+
       if (is_loading_ref.current) {
         sync_wait_start_ref.current = 0
-        last_tick_ref.current = arg0_now
-        last_snap_time_ref.current = arg0_now
+        reanchor(now_ms, true)
         anim_frame_ref.current = requestAnimationFrame(tick)
         return
       }
 
       if (frame_sync_pending_ref?.current) {
         if (sync_wait_start_ref.current === 0)
-          sync_wait_start_ref.current = arg0_now
-        if ((arg0_now - sync_wait_start_ref.current) < 12000) {
-          last_tick_ref.current = arg0_now
-          last_snap_time_ref.current = arg0_now
+          sync_wait_start_ref.current = now_ms
+        if ((now_ms - sync_wait_start_ref.current) < 12000) {
+          reanchor(now_ms, true)
           anim_frame_ref.current = requestAnimationFrame(tick)
           return
         }
       }
       sync_wait_start_ref.current = 0
 
-      let delta_ms = Math.min(500, Math.max(0, arg0_now - last_tick_ref.current))
-      last_tick_ref.current = arg0_now
+      //Protect against background-tab suspension teleports without losing normal frame-drop catch-up
+      let raw_step_ms = now_ms - last_tick_ref.current
+      if (raw_step_ms > 1000)
+        anchor_wall_ref.current += raw_step_ms - 16.67
+      last_tick_ref.current = now_ms
+
+      //Re-anchor smoothly if the user manually scrubbed or jumped to a new date while playing
+      if (Math.abs(current_year_ref.current - last_emitted_year_ref.current) > 1e-4)
+        reanchor(now_ms)
 
       if (snap_ref.current && keyframes_ref.current.length > 0) {
         let snap_interval = Math.max(100, 400/playback_speed)
-        if (arg0_now - last_snap_time_ref.current >= snap_interval) {
-          last_snap_time_ref.current = arg0_now
+        if (now_ms - last_snap_time_ref.current >= snap_interval) {
+          last_snap_time_ref.current = now_ms
           let curr = current_year_ref.current
           let kfs = keyframes_ref.current
           let next_candidates = kfs.filter((arg0_y) => arg0_y > curr + 0.05)
           if (next_candidates.length > 0) {
-            on_change_year_ref.current(next_candidates[0])
+            emitYear(next_candidates[0])
           } else if (is_looping_ref.current) {
-            on_change_year_ref.current(kfs[0])
+            emitYear(kfs[0])
           } else {
-            on_change_year_ref.current(kfs[kfs.length - 1])
+            emitYear(kfs[kfs.length - 1])
             on_toggle_play_ref.current()
             return
           }
         }
       } else {
-        let delta_pos = (delta_ms/1000)*(1/25)*playback_speed
-        let curr_pos = UfDate.yearToTimelinePosition(current_year_ref.current)
-        let next_pos = curr_pos + delta_pos
+        let elapsed_sec = Math.max(0, (now_ms - anchor_wall_ref.current)/1000)
+        let next_pos = anchor_pos_ref.current + elapsed_sec*(1/25)*playback_speed
         if (next_pos >= 1) {
           if (is_looping_ref.current) {
-            next_pos = 0
-            let next_year = UfDate.timelinePositionToYear(next_pos)
-            current_year_ref.current = next_year
-            on_change_year_ref.current(next_year)
+            next_pos = next_pos % 1
+            anchor_pos_ref.current = next_pos
+            anchor_wall_ref.current = now_ms
+            emitYear(UfDate.timelinePositionToYear(next_pos))
           } else {
-            let end_year = UfDate.timelinePositionToYear(1)
-            current_year_ref.current = end_year
-            on_change_year_ref.current(end_year)
+            emitYear(UfDate.timelinePositionToYear(1))
             on_toggle_play_ref.current()
             return
           }
         } else {
-          let next_year = UfDate.timelinePositionToYear(next_pos)
-          current_year_ref.current = next_year
-          on_change_year_ref.current(next_year)
+          emitYear(UfDate.timelinePositionToYear(next_pos))
         }
       }
 

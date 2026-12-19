@@ -16,6 +16,7 @@ import {
   fetchAndCachePrewarmYear,
   handleLoadTimelinePack,
   putYearSliceCache,
+  updateTimelinePriorityYear,
 } from './stadester_timeline_worker.ts'
 import {
   buildBorderLookup,
@@ -558,6 +559,11 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
 
   if (msg.type === 'CANCEL_TIMELINE_PACK') {
     cancelActiveTimelinePackJob()
+    return
+  }
+
+  if (msg.type === 'UPDATE_TIMELINE_PRIORITY_YEAR') {
+    updateTimelinePriorityYear(msg.priorityYear)
     return
   }
 

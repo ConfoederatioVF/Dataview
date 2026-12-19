@@ -925,25 +925,32 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   }
   let expected_stadester_date = resolveStadesterDateQuery(timeline_year || 1950, is_playing, playback_speed)
   let expected_stadester_max_cities = (stadester_config?.maxCities !== undefined) ? stadester_config.maxCities : 4000
+  let max_cities_matches = (
+    worker_result.renderedMaxCities === null ||
+    worker_result.renderedMaxCities === expected_stadester_max_cities ||
+    worker_result.renderedMaxCities >= expected_stadester_max_cities
+  )
   let worker_rendered_target = Boolean(
     worker_result.hasResult &&
     !worker_result.isCalculating &&
     worker_result.renderedYear === expected_stadester_date.year &&
     (worker_result.renderedDateKey === null || worker_result.renderedDateKey === expected_stadester_date.dateKey) &&
-    (worker_result.renderedMaxCities === null || worker_result.renderedMaxCities === expected_stadester_max_cities)
+    max_cities_matches
   )
   if (frame_sync_pending_ref) {
-    frame_sync_pending_ref.current = Boolean(
-      stadester_config?.enabled && !worker_rendered_target && (
+    if (!stadester_config?.enabled || worker_rendered_target) {
+      frame_sync_pending_ref.current = false
+    } else {
+      frame_sync_pending_ref.current = Boolean(
         stadester_is_loading ||
         worker_result.isCalculating ||
         !worker_result.hasResult ||
         worker_result.renderedYear !== expected_stadester_date.year ||
         (worker_result.renderedDateKey !== null && worker_result.renderedDateKey !== expected_stadester_date.dateKey) ||
-        (worker_result.renderedMaxCities !== null && worker_result.renderedMaxCities !== expected_stadester_max_cities) ||
+        !max_cities_matches ||
         (stadester_wire_meta !== null && stadester_wire_meta !== undefined && stadester_wire_meta.year !== expected_stadester_date.year)
       )
-    )
+    }
   }
   if (typeof window !== 'undefined') {
     ; (window as any).__stadesterCalculating = Boolean(stadester_config?.enabled && (stadester_is_loading || worker_result.isCalculating))
@@ -958,7 +965,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       set_hovered_city(null)
       set_hovered_city_pos(null)
     }
-  }, [is_playing, worker_result.renderedYear])
+  }, [is_playing])
   stadester_pick_ctx_ref.current = {
     binary_attributes: worker_result.binaryAttributes,
     pick_table: worker_result.pickTable,

@@ -70,6 +70,10 @@ export type WorkerInMessage =
       type: 'CANCEL_TIMELINE_PACK'
     }
   | {
+      priorityYear: number
+      type: 'UPDATE_TIMELINE_PRIORITY_YEAR'
+    }
+  | {
       dataset: string
       endYear: number
       includeAliases?: boolean
@@ -93,6 +97,7 @@ export type WorkerInMessage =
         windowH: number
         windowW: number
       }
+      bbox?: [number, number, number, number]
       maxCities: number
       minPop: number
       packKey: string
@@ -101,6 +106,7 @@ export type WorkerInMessage =
       step?: number
       styleViewKey: string
       type: 'LOAD_TIMELINE_PACK'
+      viewportMaxCities?: number
     }
   | {
       contextSignature?: string

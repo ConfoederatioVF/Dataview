@@ -26,6 +26,7 @@ export interface WorkerDecodeRequest {
 }
 
 export interface WorkerTimelineDecodeRequest {
+  priority_year?: number
   projection: ProjectionType
   request_id: number
   stroke_color_rgba: [number, number, number, number]
@@ -519,21 +520,37 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
       )
 
       let has_gpu_pool = Boolean(gpu_timeline_pool)
-      let fi = 0
+      let start_fi = 0
+      if (msg.priority_year !== undefined && tl.num_frames > 0) {
+        for (let i = 0; i < tl.num_frames; i++) {
+          if (tl.frame_years[i] >= msg.priority_year) {
+            start_fi = i
+            break
+          }
+        }
+      }
+      let ordered_fis: number[] = new Array(tl.num_frames)
+      let o_ptr = 0
+      for (let i = start_fi; i < tl.num_frames; i++)
+        ordered_fis[o_ptr++] = i
+      for (let i = 0; i < start_fi; i++)
+        ordered_fis[o_ptr++] = i
+
+      let fi_cursor = 0
       let batch_idx = 0
-      while (fi < tl.num_frames) {
+      while (fi_cursor < tl.num_frames) {
         if (controller.signal.aborted)
           return
         let batch_limit = (batch_idx === 0) ? 8 : 16
-        let batch_end = Math.min(tl.num_frames, fi + batch_limit)
+        let batch_end = Math.min(tl.num_frames, fi_cursor + batch_limit)
         let batch_frames: DvtlSerializedFrame[] = []
-        for (; fi < batch_end; fi++)
-          batch_frames.push(buildDvtlSerializedFrame(tl, fi, msg.stroke_color_rgba, has_gpu_pool))
+        for (; fi_cursor < batch_end; fi_cursor++)
+          batch_frames.push(buildDvtlSerializedFrame(tl, ordered_fis[fi_cursor], msg.stroke_color_rgba, has_gpu_pool))
         let transfers = collectDvtlBatchTransferables(batch_frames)
         ;(self as any).postMessage(
           {
             frames: batch_frames,
-            is_final: fi >= tl.num_frames,
+            is_final: fi_cursor >= tl.num_frames,
             ok: true,
             request_id: req_id,
             type: 'timeline_batch',

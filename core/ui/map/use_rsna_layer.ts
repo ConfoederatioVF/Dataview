@@ -583,6 +583,35 @@ export function useRsnaInteraction (arg0_options: {
 }
 
 
+let MAX_RSNA_GEOM_CACHE = 32
+let MAX_RSNA_SLICE_CACHE = 128
+let rsna_geom_cache = new Map<string, any>()
+let rsna_slice_cache = new Map<string, RsnaSliceData>()
+
+/**
+ * Inserts a value into a bounded LRU Map cache.
+ *
+ * @param {Map<string, T>} arg0_map
+ * @param {string} arg1_key
+ * @param {T} arg2_val
+ * @param {number} arg3_limit
+ *
+ * @returns {void}
+ */
+function setBoundedRsnaCache<T> (arg0_map: Map<string, T>, arg1_key: string, arg2_val: T, arg3_limit: number): void {
+  if (arg0_map.has(arg1_key))
+    arg0_map.delete(arg1_key)
+  for (; arg0_map.size >= arg3_limit;) {
+    let oldest = arg0_map.keys().next().value
+    if (oldest !== undefined)
+      arg0_map.delete(oldest)
+    else
+      break
+  }
+  arg0_map.set(arg1_key, arg2_val)
+}
+
+
 /**
  * React hook managing rSNA_Eoscala catalog metadata, non-overlapping territory geometries, and year-sliced indicators.
  *
@@ -621,14 +650,21 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
   useEffect(() => {
     if (!enabled)
       return
+    let geom_url = `/api/rsna/geometries?lod=1&granularity=${encodeURIComponent(config.granularity || 'active')}&year=${rounded_year}&section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&source=${encodeURIComponent(config.source)}`
+    let cached_geom = rsna_geom_cache.get(geom_url)
+    if (cached_geom) {
+      set_geometries(cached_geom)
+      return
+    }
     let controller = new AbortController()
     let active = true
-    let geom_url = `/api/rsna/geometries?lod=1&granularity=${encodeURIComponent(config.granularity || 'active')}&year=${rounded_year}&section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&source=${encodeURIComponent(config.source)}`
     fetch(geom_url, {
       signal: controller.signal,
     })
       .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
       .then((arg0_data) => {
+        if (arg0_data)
+          setBoundedRsnaCache(rsna_geom_cache, geom_url, arg0_data, MAX_RSNA_GEOM_CACHE)
         if (active && arg0_data)
           set_geometries(arg0_data)
       })
@@ -645,13 +681,21 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
   useEffect(() => {
     if (!enabled)
       return
+    let url = `/api/rsna/slice?section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&year=${rounded_year}&source=${encodeURIComponent(config.source)}`
+    let cached_slice = rsna_slice_cache.get(url)
+    if (cached_slice) {
+      set_slice(cached_slice)
+      set_is_loading(false)
+      return
+    }
     let controller = new AbortController()
     let active = true
     set_is_loading(true)
-    let url = `/api/rsna/slice?section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&year=${rounded_year}&source=${encodeURIComponent(config.source)}`
     fetch(url, { signal: controller.signal })
       .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
       .then((arg0_data) => {
+        if (arg0_data)
+          setBoundedRsnaCache(rsna_slice_cache, url, arg0_data, MAX_RSNA_SLICE_CACHE)
         if (active) {
           if (arg0_data)
             set_slice(arg0_data)

@@ -415,8 +415,8 @@ export function selectBinaryCitiesForWire (
       checkCandidate(idx)
   }
 
-  //1a-fast. Per-year lazy spatial snapshot fast path for zoomed bbox queries (O(K log C) k-way max-heap, zero sort)
-  if (has_bbox && bbox && preserve_capitals) {
+  //1a-fast. Per-year lazy spatial snapshot fast path for interactive zoomed bbox queries (skipped in multi-year timeline packs so 80-year builds only scan visible cells)
+  if (has_bbox && bbox && preserve_capitals && !options.skip_spatial_snapshot) {
     let snap = getOrCreateYearSpatialSnapshot(store, target_year)
     scheduleYearSpatialPrewarm(store, target_year)
 
@@ -492,8 +492,8 @@ export function selectBinaryCitiesForWire (
     }
   }
 
-  //Schedule idle-delayed background prewarm after global queries so subsequent viewport zooms hit warm cells
-  if (!has_bbox)
+  //Schedule idle-delayed background prewarm after interactive global queries (skipped in multi-year timeline packs)
+  if (!has_bbox && !options.skip_spatial_snapshot)
     scheduleYearSpatialPrewarm(store, target_year)
 
   //1b. Scan 2-level spatial cells (bbox) or era peak-pop index (!bbox)

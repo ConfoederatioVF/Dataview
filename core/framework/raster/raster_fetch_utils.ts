@@ -110,16 +110,8 @@ export function shiftRasterNorth (
  *
  * @param {Map<string, DecodedRaster>} arg0_cache
  * @param {boolean} [arg1_performant_mode=false]
- * @param {string} [arg2_preserve_key]
- *
- * @returns {void}
- */
-/**
- * Culls the in-memory raster cache dynamically based on memory pressure and performant mode.
- *
- * @param {Map<string, DecodedRaster>} arg0_cache
- * @param {boolean} [arg1_performant_mode=false]
  * @param {string | string[]} [arg2_preserve_keys]
+ * @param {boolean} [arg3_is_playing=false]
  *
  * @returns {void}
  */
@@ -157,9 +149,10 @@ export function cullRasterCache (
   }
 
   min_required = Math.max(1, preserve_set.size)
-  max_allowed_entries = (performant_mode || is_playing)
+  let playback_budget = is_memory_pressured ? 8 : 18
+  max_allowed_entries = performant_mode
     ? min_required
-    : (is_memory_pressured ? Math.max(2, min_required) : Math.max(3, min_required))
+    : (is_playing ? Math.max(playback_budget, min_required) : (is_memory_pressured ? Math.max(4, min_required) : Math.max(8, min_required)))
 
   if (cache.size > max_allowed_entries) {
     let all_keys = Array.from(cache.keys())

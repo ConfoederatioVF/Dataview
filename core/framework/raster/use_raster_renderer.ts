@@ -70,9 +70,12 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
 
   //Declare local instance variables
   let active_canvas_ref = useRef<HTMLCanvasElement | null>(null)
+  let canvas_cache_ref = useRef<Map<string, HTMLCanvasElement>>(new Map())
   let effective_active_countries = countries_mode ? active_countries : null
   let effective_country_stats = countries_mode ? country_stats : null
   let prev_bounds_ref = useRef<[number, number, number, number] | null>(null)
+  let raster_id_map_ref = useRef<WeakMap<DecodedRaster, number>>(new WeakMap())
+  let next_raster_id_ref = useRef<number>(1)
 
   //Function body
   let result = useMemo(() => {
@@ -124,46 +127,81 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
       effective_min = min_val
     }
 
-    //Allocate a fresh canvas instance per render so Deck.gl never sees a reused reference across same-frame updates
-    let legend_type = active_layer?.legend?.type
-    let render_res: { bounds: [number, number, number, number]; canvas: HTMLCanvasElement }
-
-    if (legend_type === 'categorical' && active_layer?.legend?.categories) {
-      render_res = renderCategoricalRasterToCanvas(
-        r.data,
-        r.width,
-        r.height,
-        active_layer.legend.categories,
-        isolated_category_id
-      )
-    } else if (legend_type === 'land_surface_triphase') {
-      render_res = renderLandSurfaceToCanvas(
-        r.data,
-        r.width,
-        r.height,
-        isolated_category_id
-      )
-    } else {
-      render_res = renderRasterToCanvas(
-        r.data,
-        r.width,
-        r.height,
-        {
-          activeCountries: is_country_isolated ? effective_active_countries : null,
-          breaks,
-          clipMax: clip_max,
-          invertPalette: invert_palette,
-          logSigma: log_sigma,
-          maxVal: effective_max,
-          midpoint,
-          minVal: effective_min,
-          palette: color_palette,
-          projection,
-          scaleType: scale_type,
-        }
-      )
+    //Cache exact keyframe canvases (skipping reused in-place interpolation buffers) for < 0,05 ms playback replays
+    let r_id = raster_id_map_ref.current.get(r)
+    if (r_id === undefined) {
+      r_id = next_raster_id_ref.current++
+      raster_id_map_ref.current.set(r, r_id)
     }
-    canvas = render_res.canvas
+    let breaks_sig = breaks && breaks.length > 0 ? breaks.join(',') : ''
+    let can_cache_canvas = !is_country_isolated && !(r as any).isInterpolated
+    let canvas_cache_key = can_cache_canvas
+      ? `${r_id}:${active_layer_id || ''}:${color_palette}:${invert_palette ? 1 : 0}:${scale_type}:${log_sigma}:${effective_min}:${effective_max}:${midpoint ?? ''}:${clip_max ? 1 : 0}:${isolated_category_id ?? ''}:${projection}:${breaks_sig}`
+      : ''
+
+    let cached_canvas = canvas_cache_key ? canvas_cache_ref.current.get(canvas_cache_key) : undefined
+    if (cached_canvas && cached_canvas.width > 0 && cached_canvas.height > 0) {
+      canvas_cache_ref.current.delete(canvas_cache_key)
+      canvas_cache_ref.current.set(canvas_cache_key, cached_canvas)
+      canvas = cached_canvas
+    } else {
+      let legend_type = active_layer?.legend?.type
+      let render_res: { bounds: [number, number, number, number]; canvas: HTMLCanvasElement }
+
+      if (legend_type === 'categorical' && active_layer?.legend?.categories) {
+        render_res = renderCategoricalRasterToCanvas(
+          r.data,
+          r.width,
+          r.height,
+          active_layer.legend.categories,
+          isolated_category_id
+        )
+      } else if (legend_type === 'land_surface_triphase') {
+        render_res = renderLandSurfaceToCanvas(
+          r.data,
+          r.width,
+          r.height,
+          isolated_category_id
+        )
+      } else {
+        render_res = renderRasterToCanvas(
+          r.data,
+          r.width,
+          r.height,
+          {
+            activeCountries: is_country_isolated ? effective_active_countries : null,
+            breaks,
+            clipMax: clip_max,
+            invertPalette: invert_palette,
+            logSigma: log_sigma,
+            maxVal: effective_max,
+            midpoint,
+            minVal: effective_min,
+            palette: color_palette,
+            projection,
+            scaleType: scale_type,
+          }
+        )
+      }
+      canvas = render_res.canvas
+      if (canvas_cache_key) {
+        ;(canvas as any).__dataviewCachedCanvas = true
+        let c_map = canvas_cache_ref.current
+        for (; c_map.size >= 20;) {
+          let oldest_k = c_map.keys().next().value
+          if (oldest_k === undefined)
+            break
+          let evicted = c_map.get(oldest_k)
+          c_map.delete(oldest_k)
+          if (evicted && evicted !== active_canvas_ref.current) {
+            ;(evicted as any).__dataviewCachedCanvas = false
+            evicted.width = 0
+            evicted.height = 0
+          }
+        }
+        c_map.set(canvas_cache_key, canvas)
+      }
+    }
 
     pixel_height = 180/r.height
     pixel_offset = getPixelOffset(projection)
@@ -212,27 +250,38 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     let prev_canvas = active_canvas_ref.current
     active_canvas_ref.current = result.renderedCanvas
 
-    if (prev_canvas && prev_canvas !== result.renderedCanvas) {
+    if (prev_canvas && prev_canvas !== result.renderedCanvas && !(prev_canvas as any).__dataviewCachedCanvas) {
       let raf_a = 0
       let raf_b = 0
       raf_a = requestAnimationFrame(() => {
         raf_b = requestAnimationFrame(() => {
-          prev_canvas.width = 0
-          prev_canvas.height = 0
+          if (!(prev_canvas as any).__dataviewCachedCanvas) {
+            prev_canvas.width = 0
+            prev_canvas.height = 0
+          }
         })
       })
       return () => {
         cancelAnimationFrame(raf_a)
         cancelAnimationFrame(raf_b)
-        prev_canvas.width = 0
-        prev_canvas.height = 0
+        if (!(prev_canvas as any).__dataviewCachedCanvas) {
+          prev_canvas.width = 0
+          prev_canvas.height = 0
+        }
       }
     }
   }, [result.renderedCanvas])
 
-  //Clean up active canvas when component unmounts
+  //Clean up active and cached canvases when component unmounts
   useEffect(() => {
+    let cache_map = canvas_cache_ref.current
     return () => {
+      cache_map.forEach((arg0_c) => {
+        ;(arg0_c as any).__dataviewCachedCanvas = false
+        arg0_c.width = 0
+        arg0_c.height = 0
+      })
+      cache_map.clear()
       if (active_canvas_ref.current) {
         active_canvas_ref.current.width = 0
         active_canvas_ref.current.height = 0

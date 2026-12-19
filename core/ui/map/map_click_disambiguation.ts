@@ -598,3 +598,318 @@ export function collectMapClickCandidates (
   //Return statement
   return candidates
 }
+
+
+export interface CountMapHoverClickableTierOptions {
+  binary_pick_hits?: number[] | null
+  countries_mode?: boolean
+  country_features: CountryFeature[]
+  custom_vector_features: CountryFeature[]
+  custom_vector_visible: boolean
+  deck_ref: React.RefObject<any>
+  disambiguation_radius?: number
+  drawn_polygon_feature?: CountryFeature | null
+  effective_country_features: CountryFeature[]
+  has_valid_geo: boolean
+  historical_borders_binary?: SubadminBinarySlice
+  historical_borders_dataset?: string
+  historical_borders_features?: any[]
+  hover_lat: number | null
+  hover_lng: number | null
+  is_historical_borders_active: boolean
+  is_playing?: boolean
+  is_rsna_active: boolean
+  is_subadmin_borders_active: boolean
+  pick_info?: any
+  pick_radius: number
+  rsna_features: any[]
+  screen_x: number | undefined
+  screen_y: number | undefined
+  stadester_enabled: boolean
+  stadester_pick_table?: WorkerPickTable
+  stadester_points?: any[]
+  t: any
+  unified_tiers?: {
+    adm0Visible?: boolean
+    adm1Visible?: boolean
+    adm2Visible?: boolean
+    adm3Visible?: boolean
+  }
+}
+
+/**
+ * Classifies how many distinct clickable entities lie under a desktop hover position using the same
+ * rules and deduplication keys as `collectMapClickCandidates`, short-circuiting at 2:
+ * - `0`: nothing clickable (`default` cursor)
+ * - `1`: single entity selected directly on click (`pointer` cursor)
+ * - `2`: multiple entities opening the disambiguation dropdown (`crosshair` cursor)
+ *
+ * @param {CountMapHoverClickableTierOptions} arg0_options
+ *
+ * @returns {0 | 1 | 2}
+ */
+export function countMapHoverClickableTier (
+  arg0_options: CountMapHoverClickableTierOptions
+): 0 | 1 | 2 {
+  //Convert from parameters
+  let opts = arg0_options
+  let has_geo = Boolean(
+    opts.has_valid_geo &&
+    opts.hover_lng !== null &&
+    opts.hover_lat !== null &&
+    Number.isFinite(opts.hover_lng) &&
+    Number.isFinite(opts.hover_lat)
+  )
+  let hover_lat = opts.hover_lat
+  let hover_lng = opts.hover_lng
+  let t = opts.t
+
+  //Declare local instance variables
+  let allow_direct_iso3_mask: boolean
+  let deck_inst: any
+  let disambiguation_radius = Math.max(opts.disambiguation_radius ?? 0, opts.pick_radius, 3)
+  let has_non_city_entity = false
+  let has_screen = Boolean(
+    opts.screen_x !== undefined &&
+    opts.screen_y !== undefined &&
+    Number.isFinite(opts.screen_x) &&
+    Number.isFinite(opts.screen_y)
+  )
+  let pick_info = opts.pick_info
+  let seen_keys = new Set<string>()
+  let should_collect_borders = !opts.is_rsna_active || opts.is_historical_borders_active || Boolean(opts.countries_mode)
+
+  //Function body
+  let registerBorderFeat = function (arg0_feat: any, arg1_allow_iso3_mask: boolean = false): boolean {
+    let feat = arg0_feat?.raw_feature || arg0_feat
+    if (!feat)
+      return false
+    if (!arg1_allow_iso3_mask && isIso3MaskFeature(feat))
+      return false
+    let f_key = getCountryFeaturePanelKey(feat)
+    let meta = resolveBorderCandidateMeta(feat, opts.is_historical_borders_active, opts.is_subadmin_borders_active, t)
+    let adm_tag = feat.properties?.adm_level !== undefined ? `:adm${feat.properties.adm_level}` : ''
+    seen_keys.add(`country:${meta.typeTag}:${adm_tag}:${f_key}`)
+    has_non_city_entity = true
+    return seen_keys.size >= 2
+  }
+
+  let registerRsnaFeat = function (arg0_feat: any): boolean {
+    let feat = arg0_feat?.raw_feature || arg0_feat
+    if (!feat)
+      return false
+    let tid = String(feat.id || feat.properties?.id || '').trim()
+    if (!tid)
+      return false
+    seen_keys.add(`rsna:${tid}`)
+    has_non_city_entity = true
+    return seen_keys.size >= 2
+  }
+
+  let registerCityHit = function (arg0_hit: any): boolean {
+    let lid = String(arg0_hit?.layer?.id || '')
+    let is_city_hit = (
+      lid.includes('stadester-cities') ||
+      lid.includes('stadester-labels') ||
+      Boolean(arg0_hit?.object && (arg0_hit.object.coords || arg0_hit.object.rawCoords))
+    )
+    if (!is_city_hit)
+      return false
+    let city_obj = arg0_hit.object || resolvePickedCity(arg0_hit.index, opts.stadester_points || [], opts.stadester_pick_table)
+    if (!city_obj)
+      return false
+    let c_key = String(city_obj.key || city_obj.id || '')
+    if (!c_key)
+      return false
+    seen_keys.add(`city:${c_key}`)
+    return seen_keys.size >= 2
+  }
+
+  //1. Fast CPU checks first: binary DVSB borders, GeoJSON borders, rSNA, custom vectors, drawn polygon
+  if (should_collect_borders) {
+    if (opts.is_historical_borders_active && opts.historical_borders_binary && opts.historical_borders_binary.feature_count > 0 && has_geo) {
+      let slice = opts.historical_borders_binary
+      let bin_hits = opts.binary_pick_hits
+      if (!bin_hits) {
+        let is_unified = opts.historical_borders_dataset === 'adm_unified_borders' || opts.historical_borders_dataset === 'subadmin_borders'
+        let tiers = opts.unified_tiers
+        let visible_mask = (is_unified && tiers)
+          ? {
+            adm0: tiers.adm0Visible,
+            adm1: tiers.adm1Visible,
+            adm2: tiers.adm2Visible,
+            adm3: tiers.adm3Visible,
+          }
+          : undefined
+        bin_hits = pickBinarySliceAtLngLat(slice, hover_lng!, hover_lat!, visible_mask).hits
+      }
+      for (let i = 0; i < bin_hits.length; i++) {
+        let feat = materializeBinaryFeature(slice, bin_hits[i])
+        if (feat && registerBorderFeat(feat))
+          return 2
+      }
+    } else if (has_geo && opts.is_subadmin_borders_active && opts.historical_borders_features && opts.historical_borders_features.length > 0) {
+      let is_unified = opts.historical_borders_dataset === 'adm_unified_borders'
+      let tiers = opts.unified_tiers
+      for (let i = 0; i < opts.historical_borders_features.length; i++) {
+        let feat = opts.historical_borders_features[i]
+        if (is_unified && tiers) {
+          let raw_lvl = feat?.properties?.adm_level
+          let lvl = raw_lvl !== undefined ? Number(raw_lvl) : (feat?.properties?.is_subadmin ? 1 : 0)
+          if (lvl === 0 && tiers.adm0Visible === false) continue
+          if (lvl === 3 && tiers.adm3Visible === false) continue
+          if (lvl === 2 && tiers.adm2Visible === false) continue
+          if (lvl === 1 && tiers.adm1Visible === false) continue
+        }
+        if (featureContainsLngLat(hover_lng!, hover_lat!, feat) && registerBorderFeat(feat))
+          return 2
+      }
+    } else if (has_geo && opts.is_historical_borders_active && !opts.is_subadmin_borders_active) {
+      let hist_feats = (opts.historical_borders_features && opts.historical_borders_features.length > 0)
+        ? opts.historical_borders_features
+        : opts.effective_country_features
+      for (let i = 0; i < hist_feats.length; i++) {
+        let feat = hist_feats[i]
+        if (isIso3MaskFeature(feat))
+          continue
+        if (featureContainsLngLat(hover_lng!, hover_lat!, feat) && registerBorderFeat(feat))
+          return 2
+      }
+    }
+
+    if (pick_info && !(opts.is_historical_borders_active && opts.historical_borders_binary)) {
+      let p_lid = String(pick_info?.layer?.id || '')
+      if (
+        p_lid.includes('historical-borders') ||
+        (pick_info.object && (
+          pick_info.object.properties?.gwcode !== undefined ||
+          pick_info.object.properties?.keyframes !== undefined ||
+          pick_info.object.properties?.adm_level !== undefined
+        ))
+      ) {
+        if (pick_info.object && pick_info.object.feature_idx === undefined && registerBorderFeat(pick_info.object))
+          return 2
+      }
+    }
+  }
+
+  if (opts.is_rsna_active) {
+    if (pick_info) {
+      let p_lid = String(pick_info?.layer?.id || '')
+      if ((p_lid.startsWith('rsna-') || pick_info?.object?.properties?.is_rsna) && registerRsnaFeat(pick_info.object))
+        return 2
+    }
+    if (has_geo) {
+      for (let i = 0; i < opts.rsna_features.length; i++) {
+        if (featureContainsLngLat(hover_lng!, hover_lat!, opts.rsna_features[i]) && registerRsnaFeat(opts.rsna_features[i]))
+          return 2
+      }
+    }
+  }
+
+  if (opts.custom_vector_visible && opts.custom_vector_features.length > 0) {
+    if (pick_info && String(pick_info?.layer?.id || '').includes('custom-vector') && pick_info.object) {
+      if (registerBorderFeat(pick_info.object))
+        return 2
+    }
+    if (has_geo) {
+      for (let i = 0; i < opts.custom_vector_features.length; i++) {
+        if (featureContainsLngLat(hover_lng!, hover_lat!, opts.custom_vector_features[i]) && registerBorderFeat(opts.custom_vector_features[i]))
+          return 2
+      }
+    }
+  }
+
+  if (opts.drawn_polygon_feature) {
+    let drawn_hit = Boolean(pick_info && String(pick_info?.layer?.id || '').includes('drawn-polygon'))
+    if ((drawn_hit || (has_geo && featureContainsLngLat(hover_lng!, hover_lat!, opts.drawn_polygon_feature))) && registerBorderFeat(opts.drawn_polygon_feature))
+      return 2
+  }
+
+  //Early ISO3 mask attachment short-circuit before GPU city picking when Country Statistics mode is on
+  let has_iso3_mask_at_point: boolean | null = null
+  let checkIso3MaskContains = function (): boolean {
+    if (has_iso3_mask_at_point !== null)
+      return has_iso3_mask_at_point
+    if (!has_geo || opts.country_features.length === 0) {
+      has_iso3_mask_at_point = false
+      return false
+    }
+    for (let i = 0; i < opts.country_features.length; i++) {
+      if (featureContainsLngLat(hover_lng!, hover_lat!, opts.country_features[i])) {
+        has_iso3_mask_at_point = true
+        return true
+      }
+    }
+    has_iso3_mask_at_point = false
+    return false
+  }
+
+  if (seen_keys.size === 1 && opts.countries_mode && checkIso3MaskContains())
+    return 2
+
+  //2. Stadestér cities & labels via layer-filtered GPU pick (matches desktop disambiguation radius)
+  if (opts.stadester_enabled && !opts.is_playing) {
+    if (pick_info && registerCityHit(pick_info))
+      return 2
+
+    deck_inst = opts.deck_ref.current?.deck || opts.deck_ref.current
+    if (deck_inst && has_screen && typeof deck_inst.pickMultipleObjects === 'function') {
+      let stadester_layer_ids: string[] = []
+      let all_layers = deck_inst.layerManager?.getLayers ? deck_inst.layerManager.getLayers() : []
+      for (let i = 0; i < all_layers.length; i++) {
+        let lyr = all_layers[i]
+        if (lyr?.parent)
+          continue
+        let lid = String(lyr?.id || '')
+        if (lyr?.props?.pickable && (lid.includes('stadester-cities') || lid.includes('stadester-labels')))
+          stadester_layer_ids.push(lid)
+      }
+
+      if (stadester_layer_ids.length > 0) {
+        try {
+          let city_hits = deck_inst.pickMultipleObjects({
+            depth: has_non_city_entity ? 1 : 4,
+            layerIds: stadester_layer_ids,
+            radius: disambiguation_radius,
+            x: opts.screen_x,
+            y: opts.screen_y,
+          })
+          if (Array.isArray(city_hits)) {
+            for (let i = 0; i < city_hits.length; i++) {
+              if (registerCityHit(city_hits[i]))
+                return 2
+            }
+          }
+        } catch {
+          //Ignore Deck.gl picking errors under WebGL context transitions
+        }
+      }
+    }
+  }
+
+  //3. Final ISO3 country mask evaluation matching collectMapClickCandidates + handle_click rules
+  if (seen_keys.size >= 2)
+    return 2
+
+  if (seen_keys.size === 1) {
+    if (opts.countries_mode && checkIso3MaskContains())
+      return 2
+
+    //Return statement
+    return 1
+  }
+
+  allow_direct_iso3_mask = Boolean(opts.countries_mode && !opts.is_historical_borders_active && !opts.is_subadmin_borders_active)
+  if (allow_direct_iso3_mask && has_geo && opts.country_features.length > 0) {
+    for (let i = 0; i < opts.country_features.length; i++) {
+      if (featureContainsLngLat(hover_lng!, hover_lat!, opts.country_features[i]) && registerBorderFeat(opts.country_features[i], true))
+        return 2
+    }
+    if (seen_keys.size === 1)
+      return 1
+  }
+
+  //Return statement
+  return 0
+}

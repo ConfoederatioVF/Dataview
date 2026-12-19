@@ -290,7 +290,7 @@ export function getAuthoritativeCapitalsAtYear (
 
   if (binary_store) {
     capitals_by_city = getBinaryAuthoritativeCapitalsAtYear(binary_store, year, month, day, border_dataset)
-    if (_cache_authoritative_capitals_by_year.size >= 100) {
+    if (_cache_authoritative_capitals_by_year.size >= 512) {
       let oldest_cap_key = _cache_authoritative_capitals_by_year.keys().next().value
       if (oldest_cap_key !== undefined)
         _cache_authoritative_capitals_by_year.delete(oldest_cap_key)

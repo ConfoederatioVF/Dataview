@@ -43,8 +43,8 @@ export interface UseStadesterTimelinePrebakeResult {
   prebuiltFrame: PrebuiltTimelineFrame | undefined
 }
 
-let MAX_PREBUILT_DESKTOP_FRAMES = 168
-let MAX_PREBUILT_MOBILE_FRAMES = 32
+let MAX_PREBUILT_DESKTOP_FRAMES = 256
+let MAX_PREBUILT_MOBILE_FRAMES = 48
 
 
 /**
@@ -82,12 +82,13 @@ export function useStadesterTimelinePrebake (
     !p.includePointsArray
   )
 
-  //Use regional/local bbox STADTL01 packs when genuinely zoomed in; use prewarmed global STADTL01 pack for wide/global views
+  //Use regional/local bbox STADTL01 packs only when genuinely zoomed in (`z >= ~3.2`); global pack covers wide/low-zoom views with zero HTTP on pan/zoom
   let vb = p.viewportBudget
   let use_local_bbox = Boolean(
     vb &&
     vb.isZoomedViewport &&
-    (vb.exactLonSpan < 200 || vb.exactLatSpan < 100)
+    vb.exactLonSpan < 110 &&
+    vb.exactLatSpan < 60
   )
   let effective_bbox: [number, number, number, number] | undefined = use_local_bbox ? vb!.fetchBbox : undefined
   let effective_bbox_key = effective_bbox ? effective_bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
@@ -287,7 +288,7 @@ export function useStadesterTimelinePrebake (
 
     dispatch_timeline_window(aligned_win, true)
     let span_yrs = Math.max(1, aligned_win.endYear - aligned_win.startYear)
-    if (aligned_win.endYear < 2026 && (aligned_win.endYear - p.effectiveYear) <= Math.max(12, span_yrs*0.2) && in_flight_packs_ref.current.size === 0) {
+    if (aligned_win.endYear < 2026 && (aligned_win.endYear - p.effectiveYear) <= Math.max(20, span_yrs*0.65) && in_flight_packs_ref.current.size === 0) {
       let next_win = resolveStadesterPlaybackWindow(aligned_win.endYear + 1, is_mobile)
       dispatch_timeline_window(next_win, true)
     }
@@ -299,7 +300,7 @@ export function useStadesterTimelinePrebake (
       return
     let timer_id = setTimeout(() => {
       dispatch_timeline_window(aligned_win, false)
-    }, 180)
+    }, 60)
     return () => {
       clearTimeout(timer_id)
     }

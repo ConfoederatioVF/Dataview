@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { COORDINATE_SYSTEM } from '@deck.gl/core'
 import { GeoJsonLayer, ScatterplotLayer } from '@deck.gl/layers'
 import { projectEqualEarth, transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
@@ -103,6 +103,7 @@ export interface UseRsnaLayerOptions {
   catalogRequested?: boolean
   config: RsnaConfig
   enabled: boolean
+  isPlaying?: boolean
   timelineYear: number
 }
 
@@ -393,6 +394,7 @@ function resolveRsnaShortSourceLabel (arg0_feat: any): string | undefined {
 export function useRsnaInteraction (arg0_options: {
   activeLayer: any
   deckRef: React.RefObject<any>
+  isPlaying?: boolean
   isRsnaActive: boolean
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onOpenRsnaPanel?: (arg0_id: string, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null, arg3_label?: string, arg4_source_label?: string, arg5_focus?: { bucket?: string; indicator?: string }) => void
@@ -436,6 +438,7 @@ export function useRsnaInteraction (arg0_options: {
     catalogRequested: is_catalog_browser_open,
     config: effective_rsna_cfg,
     enabled: is_rsna_active,
+    isPlaying: Boolean(arg0_options.isPlaying),
     timelineYear: arg0_options.timelineYear || 1950,
   })
 
@@ -624,12 +627,15 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
   let catalog_requested = Boolean(options.catalogRequested)
   let config = options.config
   let enabled = options.enabled
+  let is_playing = Boolean(options.isPlaying)
   let timeline_year = options.timelineYear
 
   let [catalog, set_catalog] = useState<any | null>(null)
   let [geometries, set_geometries] = useState<any | null>(null)
   let [slice, set_slice] = useState<RsnaSliceData | null>(null)
   let [is_loading, set_is_loading] = useState<boolean>(false)
+  let last_geom_ref = useRef<any | null>(null)
+  let last_slice_ref = useRef<RsnaSliceData | null>(null)
 
   useEffect(() => {
     if ((!enabled && !catalog_requested) || catalog?.ready)
@@ -646,27 +652,30 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
   }, [enabled, catalog_requested, catalog?.ready])
 
   let rounded_year = Math.round(timeline_year || 1950)
+  let geom_url = `/api/rsna/geometries?lod=1&granularity=${encodeURIComponent(config.granularity || 'active')}&year=${rounded_year}&section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&source=${encodeURIComponent(config.source)}`
+  let slice_url = `/api/rsna/slice?section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&year=${rounded_year}&source=${encodeURIComponent(config.source)}`
 
   useEffect(() => {
     if (!enabled)
       return
-    let geom_url = `/api/rsna/geometries?lod=1&granularity=${encodeURIComponent(config.granularity || 'active')}&year=${rounded_year}&section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&source=${encodeURIComponent(config.source)}`
     let cached_geom = rsna_geom_cache.get(geom_url)
     if (cached_geom) {
-      set_geometries(cached_geom)
+      last_geom_ref.current = cached_geom
+      if (!is_playing)
+        set_geometries(cached_geom)
       return
     }
     let controller = new AbortController()
     let active = true
-    fetch(geom_url, {
-      signal: controller.signal,
-    })
+    fetch(geom_url, { signal: controller.signal })
       .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
       .then((arg0_data) => {
         if (arg0_data)
           setBoundedRsnaCache(rsna_geom_cache, geom_url, arg0_data, MAX_RSNA_GEOM_CACHE)
-        if (active && arg0_data)
+        if (active && arg0_data) {
+          last_geom_ref.current = arg0_data
           set_geometries(arg0_data)
+        }
       })
       .catch((arg0_err) => {
         if (arg0_err?.name !== 'AbortError')
@@ -674,53 +683,84 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
       })
     return () => {
       active = false
-      controller.abort()
+      if (!is_playing)
+        controller.abort()
     }
-  }, [enabled, config.granularity, config.bucket, config.indicator, config.source, rounded_year])
+  }, [enabled, geom_url, is_playing])
 
   useEffect(() => {
     if (!enabled)
       return
-    let url = `/api/rsna/slice?section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&year=${rounded_year}&source=${encodeURIComponent(config.source)}`
-    let cached_slice = rsna_slice_cache.get(url)
-    if (cached_slice) {
-      set_slice(cached_slice)
-      set_is_loading(false)
-      return
-    }
-    let controller = new AbortController()
+    let cached_slice = rsna_slice_cache.get(slice_url)
     let active = true
-    set_is_loading(true)
-    fetch(url, { signal: controller.signal })
-      .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
-      .then((arg0_data) => {
-        if (arg0_data)
-          setBoundedRsnaCache(rsna_slice_cache, url, arg0_data, MAX_RSNA_SLICE_CACHE)
-        if (active) {
-          if (arg0_data)
-            set_slice(arg0_data)
-          set_is_loading(false)
-        }
-      })
-      .catch((arg0_err) => {
-        if (!active || arg0_err?.name === 'AbortError')
-          return
-        console.warn('[rSNA] Failed to load indicator slice:', arg0_err)
+    if (cached_slice) {
+      last_slice_ref.current = cached_slice
+      if (!is_playing) {
+        set_slice(cached_slice)
         set_is_loading(false)
-      })
-    return () => {
-      active = false
-      controller.abort()
+      }
+    } else {
+      let controller = new AbortController()
+      set_is_loading(true)
+      fetch(slice_url, { signal: controller.signal })
+        .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
+        .then((arg0_data) => {
+          if (arg0_data)
+            setBoundedRsnaCache(rsna_slice_cache, slice_url, arg0_data, MAX_RSNA_SLICE_CACHE)
+          if (active) {
+            if (arg0_data) {
+              last_slice_ref.current = arg0_data
+              set_slice(arg0_data)
+            }
+            set_is_loading(false)
+          }
+        })
+        .catch((arg0_err) => {
+          if (!active || arg0_err?.name === 'AbortError')
+            return
+          console.warn('[rSNA] Failed to load indicator slice:', arg0_err)
+          set_is_loading(false)
+        })
+      if (!is_playing) {
+        return () => {
+          active = false
+          controller.abort()
+        }
+      }
     }
-  }, [enabled, config.bucket, config.indicator, config.source, rounded_year])
+
+    //Lookahead prefetch next 4 years during playback so rSNA stays in sync
+    if (is_playing) {
+      for (let i = 1; i <= 4; i++) {
+        let ny = Math.min(2026, rounded_year + i)
+        let pf_url = `/api/rsna/slice?section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&year=${ny}&source=${encodeURIComponent(config.source)}`
+        if (!rsna_slice_cache.has(pf_url)) {
+          fetch(pf_url)
+            .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
+            .then((arg0_d) => { if (arg0_d) setBoundedRsnaCache(rsna_slice_cache, pf_url, arg0_d, MAX_RSNA_SLICE_CACHE) })
+            .catch(() => {})
+        }
+      }
+    }
+    return () => { active = false }
+  }, [enabled, config.bucket, config.indicator, config.source, is_playing, rounded_year, slice_url])
+
+  let sync_geom = enabled ? rsna_geom_cache.get(geom_url) : undefined
+  let sync_slice = enabled ? rsna_slice_cache.get(slice_url) : undefined
+  if (sync_geom)
+    last_geom_ref.current = sync_geom
+  if (sync_slice)
+    last_slice_ref.current = sync_slice
+  let resolved_geom = sync_geom || last_geom_ref.current || geometries
+  let resolved_slice = sync_slice || last_slice_ref.current || slice
 
   //Return statement
   return useMemo(() => ({
     catalog: (enabled || catalog_requested) ? catalog : null,
-    geometries: enabled ? geometries : null,
-    isLoading: enabled && is_loading,
-    slice: enabled ? slice : null,
-  }), [catalog, catalog_requested, enabled, geometries, is_loading, slice])
+    geometries: enabled ? resolved_geom : null,
+    isLoading: enabled && !sync_slice && is_loading,
+    slice: enabled ? resolved_slice : null,
+  }), [catalog, catalog_requested, enabled, is_loading, resolved_geom, resolved_slice, sync_slice])
 }
 
 export interface BuildRsnaLayersParams {

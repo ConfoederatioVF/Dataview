@@ -63,8 +63,8 @@ interface PackedFrameData {
 }
 
 let MAX_STADESTER_TL_FRAMES = 128
-let MAX_TL_CACHE_BYTES = 128*1024*1024
-let MAX_TL_CACHE_ENTRIES = 24
+let MAX_TL_CACHE_BYTES = 256*1024*1024
+let MAX_TL_CACHE_ENTRIES = 48
 let timeline_pack_lru = new Map<string, Buffer>()
 let timeline_pack_lru_bytes = 0
 let default_prewarm_promise: Promise<void> | null = null
@@ -365,6 +365,7 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
         max_cities,
         min_pop,
         preserve_capitals: true,
+        skip_spatial_snapshot: true,
       },
       auth_caps
     )
@@ -679,19 +680,45 @@ export function prewarmDefaultStadesterTimelinePackAsync (): Promise<void> {
         endYear: 2026,
         includeAliases: false,
         maxCities: 4000,
-        minPop: 1000,
-        startYear: 1950,
-        step: 1,
-      })
-      await buildStadesterTimelinePackAsync({
-        dataset: ds,
-        endYear: 2026,
-        includeAliases: false,
-        maxCities: 4000,
         minPop: 0.01,
         startYear: 1950,
         step: 1,
       })
+
+      //Background-warm remaining aligned global eras with event-loop yields so ALL 5.526 years hit < 1 ms server RAM
+      let bg_windows: Array<{ endYear: number; minPop: number; startYear: number; step: number }> = [
+        { endYear: 2026, minPop: 1000, startYear: 1950, step: 1 },
+        { endYear: 1949, minPop: 0.01, startYear: 1870, step: 1 },
+        { endYear: 1869, minPop: 0.01, startYear: 1790, step: 1 },
+        { endYear: 1789, minPop: 0.01, startYear: 1390, step: 5 },
+        { endYear: 1389, minPop: 0.01, startYear: 1000, step: 5 },
+        { endYear: 999, minPop: 0.01, startYear: 200, step: 10 },
+        { endYear: 199, minPop: 0.01, startYear: -600, step: 10 },
+        { endYear: -601, minPop: 0.01, startYear: -1000, step: 10 },
+        { endYear: -1001, minPop: 0.01, startYear: -3500, step: 50 },
+      ]
+      let runNextBg = (arg0_idx: number) => {
+        if (arg0_idx >= bg_windows.length)
+          return
+        let t = setTimeout(async () => {
+          try {
+            let w = bg_windows[arg0_idx]
+            await buildStadesterTimelinePackAsync({
+              dataset: ds,
+              endYear: w.endYear,
+              includeAliases: false,
+              maxCities: 4000,
+              minPop: w.minPop,
+              startYear: w.startYear,
+              step: w.step,
+            })
+          } catch {}
+          runNextBg(arg0_idx + 1)
+        }, 40)
+        if (typeof t.unref === 'function')
+          t.unref()
+      }
+      runNextBg(0)
     } catch {
       //Non-fatal background prewarm error
     }

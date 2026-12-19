@@ -122,6 +122,25 @@ export interface TimelineWorkerContext {
 let active_timeline_controller: AbortController | null = null
 let active_timeline_job_id = 0
 let latest_timeline_priority_year: number | null = null
+let yield_channel: MessageChannel | null = null
+
+/**
+ * Yields to the worker message queue in `< 0,1 ms` without Chrome's 4 ms nested `setTimeout(0)` clamp.
+ *
+ * @returns {Promise<void>}
+ */
+function yieldWorkerMacrotask (): Promise<void> {
+  if (typeof MessageChannel !== 'undefined') {
+    if (!yield_channel)
+      yield_channel = new MessageChannel()
+    let ch = yield_channel
+    return new Promise<void>((arg0_resolve) => {
+      ch.port1.onmessage = () => arg0_resolve()
+      ch.port2.postMessage(0)
+    })
+  }
+  return new Promise<void>((arg0_resolve) => setTimeout(arg0_resolve, 0))
+}
 
 
 /**
@@ -448,9 +467,9 @@ export async function handleLoadTimelinePack (
       )
       batch_num++
 
-      //Yield briefly between batches so pause / camera / interactive messages preempt smoothly
+      //Yield cleanly without Chrome's 4 ms setTimeout clamp so interactive/priority messages preempt in < 0,1 ms
       if (!is_final)
-        await new Promise<void>((arg0_r) => setTimeout(arg0_r, 0))
+        await yieldWorkerMacrotask()
     }
   } catch (arg0_err: any) {
     if (arg0_err?.name === 'AbortError' || my_job_id !== active_timeline_job_id)

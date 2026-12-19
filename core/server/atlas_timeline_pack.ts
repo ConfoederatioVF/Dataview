@@ -85,8 +85,8 @@ interface FrameMatchRecord {
 
 let EMPTY_BUF = Buffer.alloc(0)
 let MAX_TIMELINE_FRAMES = 128
-let MAX_TIMELINE_PACK_CACHE_BYTES = 128*1024*1024
-let MAX_TIMELINE_PACK_CACHE_ENTRIES = 24
+let MAX_TIMELINE_PACK_CACHE_BYTES = 256*1024*1024
+let MAX_TIMELINE_PACK_CACHE_ENTRIES = 48
 
 let adm0_meta_template_cache = new WeakMap<LoadedSubadminLevel, Array<Adm0MetaTemplate | null | undefined>>()
 let cap_dyn_by_sig = new Map<string, CachedCapitalDyn>()
@@ -895,6 +895,42 @@ export async function prewarmDefaultAtlasTimelinePackAsync (): Promise<void> {
       step: 1,
       zoom: 0,
     })
+
+    //Background-warm historical & de jure global timeline buckets with event-loop yields for < 1 ms era transitions
+    let bg_packs: Array<{ dataset: string; endYear: number; startYear: number; step: number; zoom: number }> = [
+      { dataset: 'defacto_borders', endYear: 1949, startYear: 1870, step: 1, zoom: 0 },
+      { dataset: 'defacto_borders', endYear: 1869, startYear: 1790, step: 1, zoom: 0 },
+      { dataset: 'dejure_borders', endYear: 2026, startYear: 1950, step: 1, zoom: 0 },
+      { dataset: 'dejure_borders', endYear: 1949, startYear: 1870, step: 1, zoom: 0 },
+      { dataset: 'dejure_borders', endYear: 1869, startYear: 1790, step: 1, zoom: 0 },
+      { dataset: 'defacto_borders', endYear: 1789, startYear: 1390, step: 5, zoom: 0 },
+      { dataset: 'defacto_borders', endYear: 1389, startYear: 1000, step: 5, zoom: 0 },
+      { dataset: 'defacto_borders', endYear: 999, startYear: 200, step: 10, zoom: 0 },
+      { dataset: 'defacto_borders', endYear: 199, startYear: -600, step: 10, zoom: 0 },
+      { dataset: 'defacto_borders', endYear: -601, startYear: -1000, step: 10, zoom: 0 },
+      { dataset: 'defacto_borders', endYear: -1001, startYear: -3500, step: 50, zoom: 0 },
+    ]
+    let runNextBg = (arg0_idx: number) => {
+      if (arg0_idx >= bg_packs.length)
+        return
+      let t = setTimeout(async () => {
+        try {
+          let p = bg_packs[arg0_idx]
+          await buildAtlasTimelinePackAsync({
+            bbox: [-180, -90, 180, 90],
+            dataset: p.dataset,
+            endYear: p.endYear,
+            startYear: p.startYear,
+            step: p.step,
+            zoom: p.zoom,
+          })
+        } catch {}
+        runNextBg(arg0_idx + 1)
+      }, 30)
+      if (typeof t.unref === 'function')
+        t.unref()
+    }
+    runNextBg(0)
   } catch {
     //Non-fatal startup prewarm error
   }

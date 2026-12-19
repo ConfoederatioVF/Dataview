@@ -10,6 +10,7 @@ export interface UseMapViewerContainerEventsOptions {
   is_drawing: boolean
   is_interacting_ref: React.MutableRefObject<boolean>
   last_pointer_type_ref?: React.MutableRefObject<string | null>
+  on_hover_clickable_tier_change?: (arg0_tier: 0 | 1 | 2) => void
   on_hover_country?: (arg0_c: any) => void
   pending_pointer_pos_ref: React.MutableRefObject<{ x: number; y: number } | null>
   pending_touch_pos_ref: React.MutableRefObject<{ x: number; y: number } | null>
@@ -40,6 +41,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
   let is_drawing = arg0_options.is_drawing
   let is_interacting_ref = arg0_options.is_interacting_ref
   let last_pointer_type_ref = arg0_options.last_pointer_type_ref
+  let on_hover_clickable_tier_change = arg0_options.on_hover_clickable_tier_change
   let on_hover_country = arg0_options.on_hover_country
   let pending_pointer_pos_ref = arg0_options.pending_pointer_pos_ref
   let pending_touch_pos_ref = arg0_options.pending_touch_pos_ref
@@ -116,9 +118,11 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
     set_hovered_city_pos(null)
     set_hovered_historical_feature(null)
     set_inspect_data(null)
+    if (on_hover_clickable_tier_change)
+      on_hover_clickable_tier_change(0)
     if (countries_mode && on_hover_country)
       on_hover_country(null)
-  }, [countries_mode, hover_raf_ref, on_hover_country, pending_pointer_pos_ref, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data])
+  }, [countries_mode, hover_raf_ref, on_hover_clickable_tier_change, on_hover_country, pending_pointer_pos_ref, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data])
 
   let on_pointer_move = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
     let e = arg0_e
@@ -127,7 +131,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
     let y = e.clientY - rect.top
 
     let target_el = e.target as HTMLElement | null
-    let is_over_map = target_el ? Boolean(target_el.closest('#deckgl-overlay') || target_el.id === 'dataview-map-container') : true
+    let is_over_map = target_el ? Boolean(target_el.closest('#deckgl-overlay, #deckgl-overlay-wrapper') || target_el.id === 'dataview-map-container') : true
 
     if (!is_over_map) {
       if (hover_raf_ref.current !== null) {
@@ -140,6 +144,8 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
       set_hovered_city_pos(null)
       set_hovered_historical_feature(null)
       set_inspect_data(null)
+      if (on_hover_clickable_tier_change)
+        on_hover_clickable_tier_change(0)
       return
     }
 
@@ -148,7 +154,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
     if (drawing_system.handlePointerMove(e, x, y))
       return
 
-    if (e.buttons !== 0 || is_interacting_ref.current || (!show_tooltips && !is_drawing))
+    if (e.pointerType === 'touch' || e.buttons !== 0 || is_interacting_ref.current)
       return
 
     pending_pointer_pos_ref.current = { x, y }
@@ -163,7 +169,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
       if (cur_pos)
         sample_pointer_at(cur_pos.x, cur_pos.y)
     })
-  }, [drawing_system, hover_raf_ref, is_drawing, is_interacting_ref, pending_pointer_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data, show_tooltips])
+  }, [drawing_system, hover_raf_ref, is_interacting_ref, on_hover_clickable_tier_change, pending_pointer_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data])
 
   let on_pointer_down = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
     let e = arg0_e

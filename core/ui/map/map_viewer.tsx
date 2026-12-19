@@ -391,6 +391,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
 
   let hollinger_vector = useHollingerVector({
     enabled: Boolean(props.activeLayerId === 'land_surface' && props.landSurfaceMode === 'vector'),
+    isPlaying: is_playing,
     timelineYear: timeline_year ?? 1950,
   })
 
@@ -526,6 +527,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let rsna_ui = useRsnaInteraction({
     activeLayer: active_layer_obj,
     deckRef: deck_ref,
+    isPlaying: is_playing,
     isRsnaActive: is_rsna_active,
     onChangeRsnaConfig: props.onChangeRsnaConfig,
     onOpenRsnaPanel: floating_panels.openRsnaPanel,
@@ -661,7 +663,47 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     arg1_coord: [number, number] | null,
     arg2_screen: { x: number; y: number } | null
   ) => void) | null>(null)
+  let hover_clickable_tier_ref = useRef<0 | 1 | 2>(0)
   let stadester_pick_ctx_ref = useRef<{ binary_attributes?: any; pick_table?: any; points?: any[] }>({})
+
+  let resolve_map_cursor = useCallback(() => {
+    if (dragged_vertex_idx !== null)
+      return 'grabbing'
+    if (is_drawing) {
+      if (hovered_vertex_idx !== null && hovered_vertex_idx >= 0)
+        return 'grab'
+      return is_editing_shape ? 'default' : 'crosshair'
+    }
+    if (hover_clickable_tier_ref.current >= 2)
+      return 'crosshair'
+    if (hover_clickable_tier_ref.current === 1)
+      return 'pointer'
+    return 'default'
+  }, [dragged_vertex_idx, hovered_vertex_idx, is_drawing, is_editing_shape])
+
+  let sync_map_cursor = useCallback(() => {
+    let next_cursor = resolve_map_cursor()
+    let deck_inst = deck_ref.current?.deck || deck_ref.current
+    let target = (
+      deck_inst?.props?.parent ||
+      deck_inst?.canvas ||
+      container_ref.current?.querySelector('#deckgl-overlay-wrapper') ||
+      container_ref.current?.querySelector('#deckgl-overlay')
+    ) as HTMLElement | null
+    if (target && target.style && target.style.cursor !== next_cursor)
+      target.style.cursor = next_cursor
+  }, [resolve_map_cursor])
+
+  let handle_hover_clickable_tier_change = useCallback((arg0_tier: 0 | 1 | 2) => {
+    if (hover_clickable_tier_ref.current !== arg0_tier) {
+      hover_clickable_tier_ref.current = arg0_tier
+      sync_map_cursor()
+    }
+  }, [sync_map_cursor])
+
+  useEffect(() => {
+    sync_map_cursor()
+  }, [sync_map_cursor])
 
   let sampling_system = useMapViewerSampling({
     clip_max,
@@ -680,11 +722,13 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     is_editing_shape,
     is_historical_borders_active,
     is_mobile,
+    is_playing,
     is_rsna_active,
     is_subadmin_borders_active,
     last_pointer_type_ref,
     max_val: sample_max_val,
     min_val: sample_min_val,
+    on_hover_clickable_tier_change: handle_hover_clickable_tier_change,
     on_hover_country,
     on_hover_rsna_feature: rsna_ui.handleHoverRsnaTerritory,
     on_inspect,
@@ -702,6 +746,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     set_hovered_city_pos,
     set_hovered_historical_feature,
     set_inspect_data,
+    show_tooltips,
     stadester_enabled: Boolean(stadester_config?.enabled),
     stadester_pick_ctx_ref,
     t,
@@ -727,6 +772,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     is_drawing,
     is_interacting_ref,
     last_pointer_type_ref,
+    on_hover_clickable_tier_change: handle_hover_clickable_tier_change,
     on_hover_country,
     pending_pointer_pos_ref,
     pending_touch_pos_ref,
@@ -770,9 +816,10 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     set_hovered_city(null)
     set_hovered_city_pos(null)
     set_hovered_historical_feature(null)
+    handle_hover_clickable_tier_change(0)
     rsna_ui.clearHoveredRsna()
     raw_handle_reset_view()
-  }, [hover_raf_ref, is_interacting_ref, pending_pointer_pos_ref, pending_touch_pos_ref, raw_handle_reset_view, touch_pick_raf_ref])
+  }, [handle_hover_clickable_tier_change, hover_raf_ref, is_interacting_ref, pending_pointer_pos_ref, pending_touch_pos_ref, raw_handle_reset_view, touch_pick_raf_ref])
 
   elevation_spikes_data = useElevationSpikes({
     clipMax: clip_max,
@@ -953,12 +1000,21 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }
   if (typeof window !== 'undefined') {
-    ; (window as any).__stadesterCalculating = Boolean(stadester_config?.enabled && (stadester_is_loading || worker_result.isCalculating))
-      ; (window as any).__stadesterLabelCount = worker_result.labels.length
-      ; (window as any).__stadesterPointCount = worker_result.binaryAttributes?.length ?? worker_result.points.length
-      ; (window as any).__stadesterRenderedDateKey = worker_result.renderedDateKey
-      ; (window as any).__stadesterRenderedMaxCities = worker_result.renderedMaxCities
-      ; (window as any).__stadesterRenderedYear = worker_result.renderedYear
+    ;(window as any).__borderDataset = is_historical_borders_active ? border_dataset : null
+    ;(window as any).__borderRenderedYear = is_historical_borders_active
+      ? (historical_borders_result.bordersData?.year ?? historical_borders_result.bordersData?.binary?.year ?? null)
+      : null
+    ;(window as any).__hollingerVectorSnapYear = (props.activeLayerId === 'land_surface' && props.landSurfaceMode === 'vector')
+      ? (hollinger_vector.snapYear ?? null)
+      : null
+    ;(window as any).__rsnaRenderedYear = is_rsna_active ? (rsna_result.slice?.year ?? null) : null
+    ;(window as any).__stadesterCalculating = Boolean(stadester_config?.enabled && (stadester_is_loading || worker_result.isCalculating))
+    ;(window as any).__stadesterLabelCount = worker_result.labels.length
+    ;(window as any).__stadesterPointCount = worker_result.binaryAttributes?.length ?? worker_result.points.length
+    ;(window as any).__stadesterRenderedDateKey = worker_result.renderedDateKey
+    ;(window as any).__stadesterRenderedMaxCities = worker_result.renderedMaxCities
+    ;(window as any).__stadesterRenderedYear = worker_result.renderedYear
+    ;(window as any).__timelineCurrentYear = timeline_year ?? null
   }
   useEffect(() => {
     if (is_playing) {
@@ -1244,17 +1300,60 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }
 
+  useEffect(() => {
+    if (is_drawing || is_interacting_ref.current)
+      return
+    let cur_pos = cursor_pos_store.get()
+    if (!cur_pos) {
+      handle_hover_clickable_tier_change(0)
+      return
+    }
+    let raf_id = requestAnimationFrame(() => {
+      if (!is_interacting_ref.current && !is_drawing)
+        sample_pointer_at(cur_pos.x, cur_pos.y)
+    })
+    return () => cancelAnimationFrame(raf_id)
+  }, [
+    countries_mode,
+    cursor_pos_store,
+    custom_vector_features,
+    custom_vector_visible,
+    drawn_polygon_feature,
+    handle_hover_clickable_tier_change,
+    historical_borders_config?.unifiedTiers,
+    historical_borders_result.bordersData,
+    is_drawing,
+    is_historical_borders_active,
+    is_interacting_ref,
+    is_playing,
+    is_rsna_active,
+    projection,
+    rsna_result.geometries,
+    sample_pointer_at,
+    stadester_config?.enabled,
+  ])
+
   let handle_deck_interaction_state_change = useCallback((arg0_state: any) => {
     let state = arg0_state
     let is_active = Boolean(state.isDragging || state.isPanning || state.isRotating || state.isZooming)
+    let was_active = is_interacting_ref.current
     is_interacting_ref.current = is_active
     if (is_active) {
       if (hover_raf_ref.current !== null) {
         cancelAnimationFrame(hover_raf_ref.current)
         hover_raf_ref.current = null
       }
+    } else if (was_active && !is_drawing) {
+      let cur_pos = cursor_pos_store.get()
+      if (cur_pos && hover_raf_ref.current === null) {
+        hover_raf_ref.current = requestAnimationFrame(() => {
+          hover_raf_ref.current = null
+          if (!is_interacting_ref.current)
+            sample_pointer_at(cur_pos.x, cur_pos.y)
+        })
+      }
     }
-  }, [hover_raf_ref, is_interacting_ref])
+  }, [cursor_pos_store, hover_raf_ref, is_drawing, is_interacting_ref, sample_pointer_at])
 
   let handle_deck_after_render = useCallback(() => {
     if (typeof window !== 'undefined') {
@@ -1265,16 +1364,9 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }, [])
 
-  let handle_deck_get_cursor = useCallback(({ isHovering }: { isHovering: boolean }) => {
-    if (dragged_vertex_idx !== null)
-      return 'grabbing'
-    if (is_drawing) {
-      if (hovered_vertex_idx !== null && hovered_vertex_idx >= 0)
-        return 'grab'
-      return is_editing_shape ? 'default' : 'crosshair'
-    }
-    return isHovering ? 'crosshair' : 'grab'
-  }, [dragged_vertex_idx, hovered_vertex_idx, is_drawing, is_editing_shape])
+  let handle_deck_get_cursor = useCallback(() => {
+    return resolve_map_cursor()
+  }, [resolve_map_cursor])
 
   let handle_prevent_context_menu = useCallback((arg0_e: React.MouseEvent) => {
     arg0_e.preventDefault()

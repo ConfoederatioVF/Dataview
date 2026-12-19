@@ -390,13 +390,16 @@ export let App: React.FC = function () {
   useEffect(() => {
     if (!sync_month_with_timeline || !active_layer?.sync_month_with_timeline)
       return
+    //During fast playback (> 0,25x), avoid mutating month selector 60x/s which abort-starves monthly rasters
+    if (is_playing && playback_speed > 0.25)
+      return
     let parsed_date = UfDate.fromFractionalYear(timeline_year)
     let month_str = String(Math.max(1, Math.min(12, parsed_date.month))).padStart(2, '0')
     let curr_month = active_variable_selectors?.month
     let curr_val = Array.isArray(curr_month) ? curr_month[0] : curr_month
     if (curr_val !== month_str)
       handle_change_variable_selector('month', month_str)
-  }, [sync_month_with_timeline, active_layer?.sync_month_with_timeline, timeline_year, active_variable_selectors?.month, handle_change_variable_selector])
+  }, [sync_month_with_timeline, active_layer?.sync_month_with_timeline, is_playing, playback_speed, timeline_year, active_variable_selectors?.month, handle_change_variable_selector])
 
   let {
     cancelTimelapseExport: handle_stop_timelapse_export,

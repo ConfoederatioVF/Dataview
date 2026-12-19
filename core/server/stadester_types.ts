@@ -120,6 +120,7 @@ export interface StadesterQueryOptions {
   min_pop?: number
   month?: number
   preserve_capitals?: boolean
+  skip_spatial_snapshot?: boolean
 }
 
 export interface CompactCitiesPayload {

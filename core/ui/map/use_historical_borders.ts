@@ -873,9 +873,10 @@ export let useHistoricalBorders = function (
     let win = resolveStadesterPlaybackWindow(effective_year, is_mobile)
     request_timeline_window(win.startYear, win.endYear, win.step)
 
+    let win_span = Math.max(1, win.endYear - win.startYear)
     if (
       win.endYear < 2026 &&
-      (win.endYear - effective_year) <= Math.max(12, win.step*12) &&
+      (win.endYear - effective_year) <= Math.max(20, win_span*0.65) &&
       timeline_in_flight_ref.current.size === 0
     ) {
       let next_win = resolveStadesterPlaybackWindow(win.endYear + 1, is_mobile)
@@ -883,19 +884,19 @@ export let useHistoricalBorders = function (
     }
   }, [effective_year, is_active, is_annual_playback, is_binary_ds, is_mobile, request_timeline_window])
 
-  //Idle background prewarm for desktop ADM0 timeline window after initial paint settles (global AND zoomed-in)
+  //Idle background prewarm for desktop binary timeline window (ADM0 and Subadmin, global AND zoomed-in) after initial paint settles
   let has_borders_loaded = Boolean(borders_data)
   useEffect(() => {
-    if (is_playing || is_mobile || !is_active || !is_binary_ds || is_subadmin || !has_borders_loaded)
+    if (is_playing || is_mobile || !is_active || !is_binary_ds || !has_borders_loaded)
       return
     let win = resolveStadesterPlaybackWindow(effective_year, false)
     let timer_id = setTimeout(() => {
       request_timeline_window(win.startYear, win.endYear, win.step)
-    }, 150)
+    }, 60)
     return () => {
       clearTimeout(timer_id)
     }
-  }, [effective_year, has_borders_loaded, is_active, is_binary_ds, is_mobile, is_playing, is_subadmin, request_timeline_window])
+  }, [effective_year, has_borders_loaded, is_active, is_binary_ds, is_mobile, is_playing, request_timeline_window])
 
   useEffect(() => {
     let unsubscribe = onBordersUpdate(() => {

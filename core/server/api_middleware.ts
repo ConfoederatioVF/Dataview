@@ -4,10 +4,14 @@ import JSON5 from 'json5'
 import path from 'path'
 import type { ParsedUrlQuery } from 'querystring'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { isShareableMapPathname } from '../framework/utils/url_state.ts'
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
+import { buildOgMetaForUrl, injectOgMetaIntoHtml, loadOgConfig } from './og_meta_service.ts'
+import { prewarmOgPreview, readRootBannerBuffer } from './og_preview_service.ts'
 import { handleAtlasRoute } from './routes/atlas_routes.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
+import { handleOgRoute } from './routes/og_routes.ts'
 import { handleRsnaRoute } from './routes/rsna_routes.ts'
 import { clearRsnaCache } from './RsnaService.ts'
 import {
@@ -35,8 +39,13 @@ let has_scheduled_subadmin_prewarm = false
 export interface ApiMiddlewareOptions {
   configDir: string
   exportsDir: string
+  getLocalOrigin?: () => string
   isPreview?: boolean
+  rootDir?: string
+  transformHtml?: (arg0_url: string, arg1_html: string) => Promise<string>
 }
+
+let SOCIAL_BOT_UA_REGEX = /(discordbot|twitterbot|slackbot|facebookexternalhit|facebot|whatsapp|telegrambot|linkedinbot|embedly|applebot|bluesky|mastodon|synapse|matrix|redditbot|pinterest|vkshare|skypeuripreview|bingpreview|googlebot|baiduspider|crawler|spider|preview)/i
 
 
 /**
@@ -98,7 +107,12 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   let cached_permissions_public = process.env.VITE_PUBLIC_BUILD === 'true'
   let config_dir = path.resolve(options.configDir)
   let exports_dir = path.resolve(options.exportsDir)
+  let get_local_origin = options.getLocalOrigin || (() => 'http://127.0.0.1:15000')
   let is_preview = Boolean(options.isPreview)
+  let root_dir = path.resolve(options.rootDir || path.dirname(config_dir))
+  let transform_html = options.transformHtml
+  let cached_preview_html = ''
+  let cached_preview_html_mtime = -1
   let is_public_instance: () => boolean
   let permissions_path = fs.existsSync(path.join(config_dir, 'permissions', 'permissions.json5'))
     ? path.join(config_dir, 'permissions', 'permissions.json5')
@@ -224,7 +238,100 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
   //Return statement
   return function (req: IncomingMessage, res: ServerResponse, next: () => void) {
-    let raw_url = req.url || ''
+    let raw_url = req.url || '/'
+    let parsed_url = new URL(raw_url, 'http://localhost')
+    let pathname = parsed_url.pathname
+    let og_cfg = loadOgConfig(config_dir)
+    let banner_route = `/${og_cfg.banner_filename}`
+
+    //Route 0a: Serve root generic OG banner JPEG directly from repository root (with dist/ fallback)
+    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === banner_route) {
+      let banner_buf = readRootBannerBuffer(root_dir, og_cfg.banner_filename)
+      if (banner_buf.length > 0) {
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'image/jpeg')
+        res.setHeader('Content-Length', String(banner_buf.length))
+        res.setHeader('Cache-Control', 'public, max-age=86400')
+        if (req.method === 'HEAD') {
+          res.end()
+        } else {
+          res.end(banner_buf)
+        }
+        return
+      }
+    }
+
+    //Route 0b: Serve SPA index.html with enforced base or dynamic OpenGraph/Twitter meta tags for `/` and `/@lat,lng,zoomz`
+    let is_html_navigation = (
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      (pathname === '/' || pathname === '/index.html' || isShareableMapPathname(pathname))
+    )
+    if (is_html_navigation) {
+      let current_sig = computeLayersConfigSignature(config_dir)
+      if (current_sig !== cached_layers_sig)
+        reloadRegistry()
+
+      let og_result = buildOgMetaForUrl(raw_url, registry.layers, config_dir, req)
+
+      //Pre-warm dynamic OG preview JPEG in background for social media crawlers so the follow-up image fetch is instantaneous
+      let ua = String(req.headers['user-agent'] || '')
+      if (
+        og_result.meta.is_dynamic &&
+        !og_result.parsed.isOgCapture &&
+        !og_result.parsed.isHeadlessExport &&
+        SOCIAL_BOT_UA_REGEX.test(ua)
+      ) {
+        prewarmOgPreview({
+          config_dir: config_dir,
+          local_origin: get_local_origin(),
+          root_dir: root_dir,
+          target_path: og_result.meta.canonical_path,
+        })
+      }
+
+      if (req.method === 'HEAD') {
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.setHeader('Cache-Control', 'no-cache')
+        res.end()
+        return
+      }
+
+      void (async () => {
+        try {
+          let base_html = ''
+          if (is_preview) {
+            let dist_html_path = path.join(root_dir, 'dist', 'index.html')
+            let html_path = fs.existsSync(dist_html_path) ? dist_html_path : path.join(root_dir, 'index.html')
+            let st = fs.statSync(html_path)
+            let mtime = Math.round(st.mtimeMs)
+            if (mtime !== cached_preview_html_mtime || !cached_preview_html) {
+              cached_preview_html = fs.readFileSync(html_path, 'utf-8')
+              cached_preview_html_mtime = mtime
+            }
+            base_html = cached_preview_html
+          } else {
+            let dev_html_path = path.join(root_dir, 'index.html')
+            let raw_html = fs.readFileSync(dev_html_path, 'utf-8')
+            base_html = transform_html ? await transform_html(raw_url, raw_html) : raw_html
+          }
+
+          let final_html = injectOgMetaIntoHtml(base_html, og_result.meta)
+          if (!res.writableEnded) {
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'text/html; charset=utf-8')
+            res.setHeader('Cache-Control', 'no-cache')
+            res.end(final_html)
+          }
+        } catch (arg0_err) {
+          console.error('[ApiMiddleware] Failed rendering HTML with OG tags:', arg0_err)
+          if (!res.writableEnded)
+            next()
+        }
+      })()
+      return
+    }
+
     if (
       !raw_url.startsWith('/api/') &&
       !raw_url.startsWith('/layers') &&
@@ -234,14 +341,13 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       !raw_url.startsWith('/export/') &&
       !raw_url.startsWith('/stadester/') &&
       !raw_url.startsWith('/atlas/') &&
-      !raw_url.startsWith('/gis/')
+      !raw_url.startsWith('/gis/') &&
+      !raw_url.startsWith('/og/')
     ) {
       next()
       return
     }
 
-    let parsed_url = new URL(raw_url, 'http://localhost')
-    let pathname = parsed_url.pathname
     let query: ParsedUrlQuery = {}
     parsed_url.searchParams.forEach((arg0_val, arg1_key) => {
       let existing = query[arg1_key]
@@ -351,6 +457,20 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     //Route 20: rSNA National Accounting Explorer routes
     if (pathname.startsWith('/rsna/') || pathname.startsWith('/api/rsna/')) {
       handleRsnaRoute({ pathname, query, req, res })
+      return
+    }
+
+    //Route 21: OpenGraph dynamic preview image and cache pre-warming routes
+    if (pathname.startsWith('/og/') || pathname.startsWith('/api/og/')) {
+      handleOgRoute({
+        config_dir: config_dir,
+        get_local_origin: get_local_origin,
+        pathname: pathname,
+        query: query,
+        req: req,
+        res: res,
+        root_dir: root_dir,
+      })
       return
     }
 

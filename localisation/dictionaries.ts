@@ -248,9 +248,11 @@ export interface LocalisationConfig {
     hideTooltips: string
     hideUi: string
     inspect: string
+    linkCopied?: string
     resetView: string
     resizeColourbar: string
     settings: string
+    shareLink?: string
     showTooltips: string
     showUi: string
     tooltips: string

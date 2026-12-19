@@ -190,6 +190,8 @@
     inspect: 'Inspecter la valeur du pixel',
     graticule: 'Basculer la grille de coordonnées',
     resetView: 'Réinitialiser la vue (Centre et zoom)',
+    shareLink: 'Copier le lien de partage',
+    linkCopied: 'Lien de partage copié',
     hideUi: "Masquer l'interface (Plein écran)",
     showUi: "Afficher l'interface",
     settings: "Paramètres d'affichage",

@@ -131,6 +131,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let is_drawing = Boolean(props.isDrawing)
   let is_editing_shape = Boolean(props.isEditingShape)
   let is_mobile = props.isMobile ?? false
+  let is_og_capture = Boolean(props.isOgCapture)
   let is_playing = props.isPlaying ?? false
   let is_timelapse_exporting = props.isTimelapseExporting ?? false
   let legend_position = ((props.legendPosition || 'top-left') as string).replace('centre', 'center') as 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
@@ -278,8 +279,12 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let is_rsna_active = Boolean(active_layer_obj?.type === 'vector.rsna')
 
   let view_state_mgmt = useMapViewState({
+    cameraStateRef: props.cameraStateRef,
     heightmapConfig: heightmap_config,
+    initialCamera: props.initialCamera,
+    onCameraCommit: props.onCameraCommit,
     projection,
+    registerCameraSetter: props.registerCameraSetter,
   })
   let {
     cameraTilt: camera_tilt,
@@ -499,9 +504,15 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     set_selected_historical_feature,
   } = details_nav
 
-  let [basemap, set_basemap] = useState<string>(MAP_CONFIG.basemapLayers[0]?.id || 'dark')
-  let [show_graticule, set_show_graticule] = useState(true)
-  let [show_tooltips, set_show_tooltips] = useState(true)
+  let [internal_basemap, set_internal_basemap] = useState<string>(MAP_CONFIG.basemapLayers[0]?.id || 'dark')
+  let [internal_show_graticule, set_internal_show_graticule] = useState(true)
+  let [internal_show_tooltips, set_internal_show_tooltips] = useState(true)
+  let basemap = (props.basemap !== undefined) ? props.basemap : internal_basemap
+  let set_basemap = props.setBasemap || set_internal_basemap
+  let show_graticule = (props.showGraticule !== undefined) ? props.showGraticule : internal_show_graticule
+  let set_show_graticule = props.setShowGraticule || set_internal_show_graticule
+  let show_tooltips = (props.showTooltips !== undefined) ? props.showTooltips : internal_show_tooltips
+  let set_show_tooltips = props.setShowTooltips || set_internal_show_tooltips
   let [inspect_data, set_inspect_data] = useState<any>(null)
   let cursor_pos_val_ref = useRef<{ x: number; y: number } | null>(null)
   let cursor_pos_listeners_ref = useRef<Set<(arg0_pos: { x: number; y: number } | null) => void>>(new Set())
@@ -641,6 +652,25 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       return historical_borders_result.bordersData.features as unknown as CountryFeature[]
     return country_features
   }, [is_historical_borders_active, is_subadmin_borders_active, historical_borders_result.bordersData, country_features])
+
+  let applied_url_countries_ref = useRef<boolean>(false)
+  useEffect(() => {
+    if (applied_url_countries_ref.current || !props.initialSelectedCountryKeys || props.initialSelectedCountryKeys.length === 0)
+      return
+    let pool = effective_country_features.length > 0 ? effective_country_features : country_features
+    if (pool.length === 0 || !on_add_country)
+      return
+    applied_url_countries_ref.current = true
+    let wanted = new Set(props.initialSelectedCountryKeys.map((arg0_k) => arg0_k.toLowerCase().trim()))
+    for (let i = 0; i < pool.length; i++) {
+      let feat = pool[i]
+      let iso = String(feat.properties?.iso_a3 || '').toLowerCase().trim()
+      let name = String(feat.properties?.name || '').toLowerCase().trim()
+      let fid = (feat.id !== undefined && feat.id !== null) ? String(feat.id).replace(/^naissance_/, '').toLowerCase().trim() : ''
+      if ((iso && wanted.has(iso)) || (name && wanted.has(name)) || (fid && wanted.has(fid)))
+        on_add_country(feat)
+    }
+  }, [country_features, effective_country_features, on_add_country, props.initialSelectedCountryKeys])
 
   let is_categorical_or_triphase = Boolean(
     active_layer_obj?.legend?.type === 'categorical' ||
@@ -1050,21 +1080,84 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }
   if (typeof window !== 'undefined') {
-    ;(window as any).__borderDataset = is_historical_borders_active ? border_dataset : null
-    ;(window as any).__borderRenderedYear = is_historical_borders_active
+    let win_any = window as any
+    let og_layers_loaded = Boolean(win_any.__layersLoaded)
+    let is_hollinger_vec_mode = Boolean(props.activeLayerId === 'land_surface' && props.landSurfaceMode === 'vector')
+    let is_raster_layer_needed = Boolean(
+      props.activeLayerId &&
+      props.activeLayerId !== 'default_basemap' &&
+      active_layer_obj?.type !== 'vector.basemap' &&
+      !is_rsna_active &&
+      !is_hollinger_vec_mode
+    )
+    let og_raster_ready = !is_raster_layer_needed || Boolean(
+      !props.isLoadingRaster &&
+      raster &&
+      raster.width > 0 &&
+      raster.height > 0 &&
+      !raster.isLodPreview
+    )
+    let og_borders_ready = !is_historical_borders_active || Boolean(
+      !historical_borders_result.isLoading &&
+      historical_borders_result.bordersData
+    )
+    let og_stadester_ready = !stadester_config?.enabled || Boolean(
+      worker_rendered_target &&
+      !stadester_is_loading &&
+      (stadester_wire_meta === null || stadester_wire_meta === undefined || stadester_wire_meta.year === expected_stadester_date.year)
+    )
+    let og_rsna_ready = !is_rsna_active || Boolean(
+      !rsna_result.isLoading &&
+      rsna_result.slice &&
+      rsna_result.geometries
+    )
+    let og_hollinger_vec_ready = !is_hollinger_vec_mode || Boolean(
+      !hollinger_vector.isLoading &&
+      hollinger_vector.geojson
+    )
+    let og_basemap_ready = (basemap === 'none' || projection === 'EqualEarth')
+      ? Boolean(projection === 'EqualEarth' ? equal_earth_land_geo_json : land_geo_json)
+      : (win_any.__basemapViewportLoadedKey === `${projection}:${basemap}`)
+    let og_countries_ready = !countries_mode || Boolean(country_features.length > 0 && !is_calculating_stats)
+    let og_data_ready = Boolean(
+      og_layers_loaded &&
+      og_raster_ready &&
+      og_borders_ready &&
+      og_stadester_ready &&
+      og_rsna_ready &&
+      og_hollinger_vec_ready &&
+      og_countries_ready
+    )
+
+    win_any.__borderDataset = is_historical_borders_active ? border_dataset : null
+    win_any.__borderRenderedYear = is_historical_borders_active
       ? (historical_borders_result.bordersData?.year ?? historical_borders_result.bordersData?.binary?.year ?? null)
       : null
-    ;(window as any).__hollingerVectorSnapYear = (props.activeLayerId === 'land_surface' && props.landSurfaceMode === 'vector')
+    win_any.__hollingerVectorSnapYear = is_hollinger_vec_mode
       ? (hollinger_vector.snapYear ?? null)
       : null
-    ;(window as any).__rsnaRenderedYear = is_rsna_active ? (rsna_result.slice?.year ?? null) : null
-    ;(window as any).__stadesterCalculating = Boolean(stadester_config?.enabled && (stadester_is_loading || worker_result.isCalculating))
-    ;(window as any).__stadesterLabelCount = worker_result.labels.length
-    ;(window as any).__stadesterPointCount = worker_result.binaryAttributes?.length ?? worker_result.points.length
-    ;(window as any).__stadesterRenderedDateKey = worker_result.renderedDateKey
-    ;(window as any).__stadesterRenderedMaxCities = worker_result.renderedMaxCities
-    ;(window as any).__stadesterRenderedYear = worker_result.renderedYear
-    ;(window as any).__timelineCurrentYear = timeline_year ?? null
+    win_any.__ogCaptureStatus = {
+      allReady: Boolean(og_data_ready && og_basemap_ready && win_any.__deckRendered),
+      basemapReady: og_basemap_ready,
+      bordersReady: og_borders_ready,
+      countriesReady: og_countries_ready,
+      dataReady: og_data_ready,
+      deckRenderCount: win_any.__deckRenderCount || 0,
+      deckRendered: Boolean(win_any.__deckRendered),
+      hollingerVectorReady: og_hollinger_vec_ready,
+      layersLoaded: og_layers_loaded,
+      rasterReady: og_raster_ready,
+      rsnaReady: og_rsna_ready,
+      stadesterReady: og_stadester_ready,
+    }
+    win_any.__rsnaRenderedYear = is_rsna_active ? (rsna_result.slice?.year ?? null) : null
+    win_any.__stadesterCalculating = Boolean(stadester_config?.enabled && (stadester_is_loading || worker_result.isCalculating))
+    win_any.__stadesterLabelCount = worker_result.labels.length
+    win_any.__stadesterPointCount = worker_result.binaryAttributes?.length ?? worker_result.points.length
+    win_any.__stadesterRenderedDateKey = worker_result.renderedDateKey
+    win_any.__stadesterRenderedMaxCities = worker_result.renderedMaxCities
+    win_any.__stadesterRenderedYear = worker_result.renderedYear
+    win_any.__timelineCurrentYear = timeline_year ?? null
   }
   useEffect(() => {
     if (is_playing) {
@@ -1437,10 +1530,19 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
 
   let handle_deck_after_render = useCallback(() => {
     if (typeof window !== 'undefined') {
-      ;(window as any).__deckRendered = true
-      ;(window as any).__deckRenderedStadesterDateKey = stadester_render_meta_ref.current.dateKey
-      ;(window as any).__deckRenderedStadesterYear = stadester_render_meta_ref.current.year
-      ;(window as any).deck = deck_ref.current
+      let win_any = window as any
+      win_any.__deckRenderCount = (win_any.__deckRenderCount || 0) + 1
+      win_any.__deckRendered = true
+      win_any.__deckRenderedStadesterDateKey = stadester_render_meta_ref.current.dateKey
+      win_any.__deckRenderedStadesterYear = stadester_render_meta_ref.current.year
+      win_any.deck = deck_ref.current
+      if (win_any.__ogCaptureStatus) {
+        win_any.__ogCaptureStatus.deckRenderCount = win_any.__deckRenderCount
+        win_any.__ogCaptureStatus.deckRendered = true
+        win_any.__ogCaptureStatus.allReady = Boolean(
+          win_any.__ogCaptureStatus.dataReady && win_any.__ogCaptureStatus.basemapReady
+        )
+      }
     }
   }, [])
 
@@ -1645,6 +1747,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             isDrawing={is_drawing}
             isEditingShape={is_editing_shape}
             isMobile={is_mobile}
+            isOgCapture={is_og_capture}
             isTimelapseExporting={is_timelapse_exporting}
             isolatedCategoryId={props.isolatedCategoryId}
             legendBreaks={legend_breaks}
@@ -1673,6 +1776,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             onFinishDraw={on_finish_draw}
             onIsolateCategory={props.onIsolateCategory}
             onResizeColourbarWidth={on_resize_colourbar_width}
+            onShareLink={props.onShareLink}
             onToggleAnalytics={on_toggle_analytics}
             onToggleDraw={on_toggle_draw}
             onTogglePerformantMode={on_toggle_performant_mode}
@@ -1689,6 +1793,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             setFlyoutOpen={set_flyout_open}
             setProjection={set_projection}
             setShowGraticule={set_show_graticule}
+            shareCopied={props.shareCopied}
             showGraticule={show_graticule}
             showTooltips={show_tooltips}
             stadesterCities={stadester_cities}

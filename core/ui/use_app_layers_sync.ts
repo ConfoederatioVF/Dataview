@@ -13,6 +13,7 @@ import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_v
 import { onConfigUpdate, onLayersUpdate } from '@framework/config/config_hot_reload'
 import { STADESTER_CONFIG } from '@common'
 import type { ColorPalette, DataFormat, MapModeItem, ScaleType } from '@framework/geopng/types.ts'
+import type { ParsedUrlState } from '@framework/utils/url_state.ts'
 
 /**
  * Resolves the default variable selectors for a given data layer, preserving valid existing options.
@@ -69,6 +70,7 @@ export function getDefaultSelectorsForLayer (
 export interface UseAppLayersSyncOptions {
   default_data_layers: string[]
   default_stadester_enabled: boolean
+  initial_url_state?: ParsedUrlState
   is_mobile: boolean
   raster_pipeline_ref?: React.MutableRefObject<any>
   set_color_palette: React.Dispatch<React.SetStateAction<ColorPalette>>
@@ -96,6 +98,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   //Convert from parameters
   let default_data_layers = arg0_options.default_data_layers
   let default_stadester_enabled = arg0_options.default_stadester_enabled
+  let initial_url_state = arg0_options.initial_url_state
   let is_mobile = arg0_options.is_mobile
   let raster_pipeline_ref = arg0_options.raster_pipeline_ref
   let set_color_palette = arg0_options.set_color_palette
@@ -113,12 +116,17 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
 
   //Declare local instance variables
   let [layers, set_layers] = useState<Record<string, ParsedDataLayer>>({})
-  let [active_layer_id, set_active_layer_id] = useState<string | null>('default_basemap')
-  let [active_variable_selectors, set_active_variable_selectors] = useState<Record<string, string | string[]>>({
+  let [active_layer_id, set_active_layer_id] = useState<string | null>(
+    initial_url_state?.activeLayerId || 'default_basemap'
+  )
+  let [active_variable_selectors, set_active_variable_selectors] = useState<Record<string, string | string[]>>(() => ({
     gender: ['t'],
     profession: ['agriculture'],
-  })
+    ...(initial_url_state?.activeVariableSelectors || {}),
+  }))
+  let [is_layers_hydrated, set_is_layers_hydrated] = useState<boolean>(false)
   let [is_loading_layers, set_is_loading_layers] = useState<boolean>(false)
+  let pending_vis_url_overrides_ref = useRef(initial_url_state?.visualisation ? { ...initial_url_state.visualisation } : null)
   let stadester_defaults_applied_ref = useRef<boolean>(false)
 
   //Function body
@@ -288,6 +296,20 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
       )
       if (active_layer.encoding)
         set_data_format(active_layer.encoding)
+
+      //Re-apply explicit URL visualisation overrides once on initial layer hydration so layer defaults do not clobber shared styling
+      let pending_vis = pending_vis_url_overrides_ref.current
+      if (pending_vis) {
+        pending_vis_url_overrides_ref.current = null
+        if (pending_vis.colorPalette)
+          set_color_palette(pending_vis.colorPalette)
+        if (pending_vis.invertPalette !== undefined)
+          set_invert_palette(pending_vis.invertPalette)
+        if (pending_vis.scaleType)
+          set_scale_type(pending_vis.scaleType)
+        if (pending_vis.logSigma !== undefined)
+          set_log_sigma(pending_vis.logSigma)
+      }
     }
   }, [
     active_layer,
@@ -344,20 +366,31 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             let layer_keys = Object.keys(data.layers)
 
             set_historical_borders_config((arg0_prev) => {
-              let norm_ds = normaliseBorderDatasetId(arg0_prev.dataset, 'defacto_borders')
+              let url_b = initial_url_state?.borders
+              let norm_ds = normaliseBorderDatasetId(url_b?.dataset || arg0_prev.dataset, 'defacto_borders')
               let border_layer = isSubadminBorderDatasetId(norm_ds)
                 ? data.layers.subadmin_borders
                 : (norm_ds === 'dejure_borders'
                   ? (data.layers.dejure_borders || data.layers.simplified_borders || data.layers.statistical_borders)
                   : (data.layers.defacto_borders || data.layers.detailed_borders))
-              if (!border_layer)
-                return { ...arg0_prev, dataset: norm_ds }
-              let resolved_appearance = resolveHistoricalBordersAppearance(border_layer, arg0_prev)
+              let base_next = (!border_layer)
+                ? { ...arg0_prev, dataset: norm_ds }
+                : {
+                    ...arg0_prev,
+                    ...resolveHistoricalBordersAppearance(border_layer, arg0_prev),
+                    dataset: norm_ds,
+                    display_options: border_layer.display_options || arg0_prev.display_options,
+                  }
+              if (!url_b)
+                return base_next
               return {
-                ...arg0_prev,
-                ...resolved_appearance,
-                dataset: norm_ds,
-                display_options: border_layer.display_options || arg0_prev.display_options,
+                ...base_next,
+                enabled: (url_b.enabled !== undefined) ? url_b.enabled : base_next.enabled,
+                fillOpacity: (url_b.fillOpacity !== undefined) ? url_b.fillOpacity : base_next.fillOpacity,
+                lineStyle: (url_b.lineStyle !== undefined) ? url_b.lineStyle : base_next.lineStyle,
+                strokeColor: (url_b.strokeColor !== undefined) ? url_b.strokeColor : base_next.strokeColor,
+                strokeWidth: (url_b.strokeWidth !== undefined) ? url_b.strokeWidth : base_next.strokeWidth,
+                unifiedTiers: (url_b.unifiedTiers !== undefined) ? url_b.unifiedTiers : base_next.unifiedTiers,
               }
             })
 
@@ -367,43 +400,83 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             if (stadester_layer && stadester_layer.display_options) {
               let opts = stadester_layer.display_options
               let apply_initial_defaults = !stadester_defaults_applied_ref.current
+              let url_s = initial_url_state?.stadester
               stadester_defaults_applied_ref.current = true
-              set_stadester_config((arg0_prev) => ({
-                ...arg0_prev,
-                bubbleSize: apply_initial_defaults ? (opts.bubble_size ?? opts.bubbleSize ?? arg0_prev.bubbleSize) : arg0_prev.bubbleSize,
-                capitalColorMode: apply_initial_defaults ? (opts.capital_color_mode ?? opts.capitalColorMode ?? arg0_prev.capitalColorMode) : arg0_prev.capitalColorMode,
-                capitalConstantColor: apply_initial_defaults ? (opts.capital_constant_color ?? opts.capitalConstantColor ?? arg0_prev.capitalConstantColor) : arg0_prev.capitalConstantColor,
-                colorMode: apply_initial_defaults ? (opts.color_mode ?? opts.colorMode ?? arg0_prev.colorMode) : arg0_prev.colorMode,
-                dataset: apply_initial_defaults ? resolveDefaultStadesterDataset(stadester_layer, arg0_prev.dataset) : arg0_prev.dataset,
-                display_options: opts,
-                enabled: arg0_prev.enabled ?? default_stadester_enabled,
-                filled: apply_initial_defaults ? (opts.filled ?? arg0_prev.filled) : arg0_prev.filled,
-                growthPalette: apply_initial_defaults ? (opts.growth_palette ?? opts.growthPalette ?? arg0_prev.growthPalette) : arg0_prev.growthPalette,
-                halo: apply_initial_defaults ? (opts.halo ?? arg0_prev.halo) : arg0_prev.halo,
-                heuristicCulling: apply_initial_defaults
-                  ? (is_mobile
-                    ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
-                    : (opts.heuristic_culling ?? opts.heuristicCulling ?? arg0_prev.heuristicCulling ?? true))
-                  : arg0_prev.heuristicCulling,
-                labelCollision: apply_initial_defaults ? (opts.label_collision ?? opts.labelCollision ?? arg0_prev.labelCollision) : arg0_prev.labelCollision,
-                largeCityContrast: apply_initial_defaults ? (opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast) : arg0_prev.largeCityContrast,
-                maxCities: apply_initial_defaults ? (opts.max_cities ?? opts.maxCities ?? arg0_prev.maxCities) : arg0_prev.maxCities,
-                minPop: apply_initial_defaults ? (opts.min_pop ?? opts.minPop ?? arg0_prev.minPop) : arg0_prev.minPop,
-                opacity: apply_initial_defaults ? (opts.opacity ?? arg0_prev.opacity) : arg0_prev.opacity,
-                populationPalette: apply_initial_defaults ? (opts.population_palette ?? opts.populationPalette ?? arg0_prev.populationPalette) : arg0_prev.populationPalette,
-                regionPalette: apply_initial_defaults ? (opts.region_palette ?? opts.regionPalette ?? arg0_prev.regionPalette) : arg0_prev.regionPalette,
-                showCapitals: apply_initial_defaults ? (opts.show_capitals ?? opts.showCapitals ?? arg0_prev.showCapitals) : arg0_prev.showCapitals,
-                showCapitalUnderlines: apply_initial_defaults ? (opts.show_capital_underlines ?? opts.showCapitalUnderlines ?? arg0_prev.showCapitalUnderlines) : arg0_prev.showCapitalUnderlines,
-                showLabels: apply_initial_defaults ? (opts.show_labels ?? opts.showLabels ?? arg0_prev.showLabels) : arg0_prev.showLabels,
-              }))
+              set_stadester_config((arg0_prev) => {
+                let merged_stad: StadesterConfig = {
+                  ...arg0_prev,
+                  bubbleSize: apply_initial_defaults ? (opts.bubble_size ?? opts.bubbleSize ?? arg0_prev.bubbleSize) : arg0_prev.bubbleSize,
+                  capitalColorMode: apply_initial_defaults ? (opts.capital_color_mode ?? opts.capitalColorMode ?? arg0_prev.capitalColorMode) : arg0_prev.capitalColorMode,
+                  capitalConstantColor: apply_initial_defaults ? (opts.capital_constant_color ?? opts.capitalConstantColor ?? arg0_prev.capitalConstantColor) : arg0_prev.capitalConstantColor,
+                  colorMode: apply_initial_defaults ? (opts.color_mode ?? opts.colorMode ?? arg0_prev.colorMode) : arg0_prev.colorMode,
+                  dataset: apply_initial_defaults ? resolveDefaultStadesterDataset(stadester_layer, url_s?.dataset || arg0_prev.dataset) : arg0_prev.dataset,
+                  display_options: opts,
+                  enabled: (url_s?.enabled !== undefined) ? url_s.enabled : (arg0_prev.enabled ?? default_stadester_enabled),
+                  filled: apply_initial_defaults ? (opts.filled ?? arg0_prev.filled) : arg0_prev.filled,
+                  growthPalette: apply_initial_defaults ? (opts.growth_palette ?? opts.growthPalette ?? arg0_prev.growthPalette) : arg0_prev.growthPalette,
+                  halo: apply_initial_defaults ? (opts.halo ?? arg0_prev.halo) : arg0_prev.halo,
+                  heuristicCulling: apply_initial_defaults
+                    ? (is_mobile
+                      ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
+                      : (opts.heuristic_culling ?? opts.heuristicCulling ?? arg0_prev.heuristicCulling ?? true))
+                    : arg0_prev.heuristicCulling,
+                  labelCollision: apply_initial_defaults ? (opts.label_collision ?? opts.labelCollision ?? arg0_prev.labelCollision) : arg0_prev.labelCollision,
+                  largeCityContrast: apply_initial_defaults ? (opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast) : arg0_prev.largeCityContrast,
+                  maxCities: apply_initial_defaults ? (opts.max_cities ?? opts.maxCities ?? arg0_prev.maxCities) : arg0_prev.maxCities,
+                  minPop: apply_initial_defaults ? (opts.min_pop ?? opts.minPop ?? arg0_prev.minPop) : arg0_prev.minPop,
+                  opacity: apply_initial_defaults ? (opts.opacity ?? arg0_prev.opacity) : arg0_prev.opacity,
+                  populationPalette: apply_initial_defaults ? (opts.population_palette ?? opts.populationPalette ?? arg0_prev.populationPalette) : arg0_prev.populationPalette,
+                  regionPalette: apply_initial_defaults ? (opts.region_palette ?? opts.regionPalette ?? arg0_prev.regionPalette) : arg0_prev.regionPalette,
+                  showCapitals: apply_initial_defaults ? (opts.show_capitals ?? opts.showCapitals ?? arg0_prev.showCapitals) : arg0_prev.showCapitals,
+                  showCapitalUnderlines: apply_initial_defaults ? (opts.show_capital_underlines ?? opts.showCapitalUnderlines ?? arg0_prev.showCapitalUnderlines) : arg0_prev.showCapitalUnderlines,
+                  showLabels: apply_initial_defaults ? (opts.show_labels ?? opts.showLabels ?? arg0_prev.showLabels) : arg0_prev.showLabels,
+                }
+                if (!apply_initial_defaults || !url_s)
+                  return merged_stad
+                return {
+                  ...merged_stad,
+                  bubbleSize: url_s.bubbleSize ?? merged_stad.bubbleSize,
+                  capitalColorMode: url_s.capitalColorMode ?? merged_stad.capitalColorMode,
+                  capitalConstantColor: url_s.capitalConstantColor ?? merged_stad.capitalConstantColor,
+                  colorMode: url_s.colorMode ?? merged_stad.colorMode,
+                  dataset: url_s.dataset ? resolveDefaultStadesterDataset(stadester_layer, url_s.dataset) : merged_stad.dataset,
+                  enabled: url_s.enabled ?? merged_stad.enabled,
+                  filled: url_s.filled ?? merged_stad.filled,
+                  growthPalette: url_s.growthPalette ?? merged_stad.growthPalette,
+                  halo: url_s.halo ?? merged_stad.halo,
+                  heuristicCulling: url_s.heuristicCulling ?? merged_stad.heuristicCulling,
+                  labelCollision: url_s.labelCollision ?? merged_stad.labelCollision,
+                  largeCityContrast: url_s.largeCityContrast ?? merged_stad.largeCityContrast,
+                  maxCities: url_s.maxCities ?? merged_stad.maxCities,
+                  minPop: url_s.minPop ?? merged_stad.minPop,
+                  opacity: url_s.opacity ?? merged_stad.opacity,
+                  populationPalette: url_s.populationPalette ?? merged_stad.populationPalette,
+                  regionPalette: url_s.regionPalette ?? merged_stad.regionPalette,
+                  showCapitals: url_s.showCapitals ?? merged_stad.showCapitals,
+                  showCapitalUnderlines: url_s.showCapitalUnderlines ?? merged_stad.showCapitalUnderlines,
+                  showLabels: url_s.showLabels ?? merged_stad.showLabels,
+                }
+              })
             }
             if (layer_keys.length > 0) {
               let configured_default_raster = default_data_layers.find((arg0_k) =>
                 layer_keys.includes(arg0_k) && !arg0_k.includes('border') && !arg0_k.includes('stadester')
               )
               let default_key = configured_default_raster || (layer_keys.includes('GDP_nominal_pc') ? 'GDP_nominal_pc' : layer_keys[0])
-              set_active_layer_id((arg0_prev) => (arg0_prev && data.layers[arg0_prev] ? arg0_prev : default_key))
+              let isLayerValid = (arg0_id: string | null): boolean => {
+                if (!arg0_id)
+                  return false
+                if (data.layers[arg0_id])
+                  return true
+                if (arg0_id.includes('.')) {
+                  let parent = data.layers[arg0_id.split('.')[0]]
+                  return Boolean(parent?.sub_layers?.some((arg0_s: any) => arg0_s.id === arg0_id))
+                }
+                return false
+              }
+              set_active_layer_id((arg0_prev) => (isLayerValid(arg0_prev) ? arg0_prev : default_key))
             }
+            set_is_layers_hydrated(true)
           }
         }
       } catch (arg0_err) {
@@ -514,6 +587,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     available_keyframes,
     handle_change_variable_selector,
     handle_select_layer,
+    is_layers_hydrated,
     is_loading_layers,
     layers,
     set_active_layer_id,

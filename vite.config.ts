@@ -20,6 +20,7 @@ import { clearStadesterConfigCache } from './core/server/stadester_config_loader
 import { clearStadesterLoaderCache } from './core/server/stadester_loader.ts'
 import { clearCityMetadataCache } from './core/server/stadester_metadata.ts'
 import { clearStadesterQueryCaches } from './core/server/stadester_queries.ts'
+import { shutdownOgPreviewService } from './core/server/og_preview_service.ts'
 
 let atlas_file_mtimes = new Map<string, number>()
 let dataview_hot_timeouts = new Map<string, NodeJS.Timeout>()
@@ -73,16 +74,42 @@ function dataviewBackendPlugin (): Plugin {
   return {
     name: 'dataview-backend',
     enforce: 'pre',
+    closeBundle () {
+      let banner_src = path.resolve(import.meta.dirname, './og_banner.jpg')
+      let banner_dst = path.resolve(import.meta.dirname, './dist/og_banner.jpg')
+      if (fs.existsSync(banner_src) && fs.existsSync(path.dirname(banner_dst))) {
+        try {
+          fs.copyFileSync(banner_src, banner_dst)
+        } catch (arg0_err) {
+          console.error('[Build] Failed copying og_banner.jpg into dist/:', arg0_err)
+        }
+      }
+    },
     configurePreviewServer (arg0_server) {
       //Convert from parameters
       let server = arg0_server
 
+      //Declare local instance variables
+      let get_local_origin = () => {
+        let addr = server.httpServer?.address()
+        let port = (addr && typeof addr === 'object' && addr.port) ? addr.port : 15000
+        return `http://127.0.0.1:${port}`
+      }
+
       //Function body
+      if (server.httpServer) {
+        server.httpServer.once('close', () => {
+          void shutdownOgPreviewService()
+        })
+      }
+
       server.middlewares.use(
         createApiMiddleware({
           configDir: path.resolve(import.meta.dirname, './common'),
           exportsDir: path.resolve(import.meta.dirname, './exports'),
+          getLocalOrigin: get_local_origin,
           isPreview: true,
+          rootDir: import.meta.dirname,
         })
       )
     },
@@ -125,6 +152,7 @@ function dataviewBackendPlugin (): Plugin {
         server.httpServer.once('close', () => {
           clearInterval(heartbeat_interval)
           unsubscribe_subadmin()
+          void shutdownOgPreviewService()
           for (let i = 0; i < stadester_fs_watchers.length; i++) {
             try {
               stadester_fs_watchers[i].close()
@@ -206,11 +234,20 @@ function dataviewBackendPlugin (): Plugin {
           debouncedHandleDataviewHotUpdate(arg1_file_path, server)
       })
 
+      let get_dev_local_origin = () => {
+        let addr = server.httpServer?.address()
+        let port = (addr && typeof addr === 'object' && addr.port) ? addr.port : 15000
+        return `http://127.0.0.1:${port}`
+      }
+
       server.middlewares.use(
         createApiMiddleware({
           configDir: path.resolve(import.meta.dirname, './common'),
           exportsDir: path.resolve(import.meta.dirname, './exports'),
+          getLocalOrigin: get_dev_local_origin,
           isPreview: false,
+          rootDir: import.meta.dirname,
+          transformHtml: (arg0_url, arg1_html) => server.transformIndexHtml(arg0_url, arg1_html),
         })
       )
     },

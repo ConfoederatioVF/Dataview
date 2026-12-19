@@ -706,6 +706,10 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             maxCacheSize: 60,
             maxZoom: 18,
             minZoom: 0,
+            onViewportLoad: () => {
+              if (typeof window !== 'undefined')
+                (window as any).__basemapViewportLoadedKey = `Mercator:${basemap}`
+            },
             refinementStrategy: 'no-overlap',
             tileSize: 256,
             renderSubLayers: (props: any) => {
@@ -731,6 +735,10 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             maxCacheSize: 60,
             maxZoom: 18,
             minZoom: 0,
+            onViewportLoad: () => {
+              if (typeof window !== 'undefined')
+                (window as any).__basemapViewportLoadedKey = `Globe:${basemap}`
+            },
             refinementStrategy: 'no-overlap',
             tileSize: 256,
             renderSubLayers: (props: any) => {
@@ -758,6 +766,10 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             maxCacheSize: 60,
             maxZoom: 18,
             minZoom: 0,
+            onViewportLoad: () => {
+              if (typeof window !== 'undefined')
+                (window as any).__basemapViewportLoadedKey = `Equirectangular:${basemap}`
+            },
             refinementStrategy: 'no-overlap',
             tileSize: 256,
             renderSubLayers: (props: any) => {

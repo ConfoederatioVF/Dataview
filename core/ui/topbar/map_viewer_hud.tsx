@@ -56,6 +56,7 @@ export interface MapViewerHUDProps {
   isDrawing?: boolean
   isEditingShape?: boolean
   isMobile?: boolean
+  isOgCapture?: boolean
   isTimelapseExporting?: boolean
   isolatedCategoryId?: number | null
   effectiveMapmodesBottom?: number
@@ -83,6 +84,7 @@ export interface MapViewerHUDProps {
   onFinishDraw?: () => void
   onIsolateCategory?: (arg0_id: number | null) => void
   onResizeColourbarWidth?: (arg0_w: number) => void
+  onShareLink?: () => void
   onToggleAnalytics: () => void
   onToggleDraw?: () => void
   onTogglePerformantMode?: (arg0_enabled: boolean) => void
@@ -99,6 +101,7 @@ export interface MapViewerHUDProps {
   setFlyoutOpen: (arg0_open: boolean) => void
   setProjection: (arg0_p: ProjectionType) => void
   setShowGraticule: React.Dispatch<React.SetStateAction<boolean>>
+  shareCopied?: boolean
   showGraticule: boolean
   showTooltips?: boolean
   stadesterCities?: CityPoint[]
@@ -180,6 +183,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let invert_palette = props.invertPalette
   let is_drawing = Boolean(props.isDrawing)
   let is_editing_shape = Boolean(props.isEditingShape)
+  let is_og_capture = Boolean(props.isOgCapture)
   let is_timelapse_exporting = props.isTimelapseExporting
   let isolated_category_id = props.isolatedCategoryId ?? null
   let legend_breaks = props.legendBreaks
@@ -206,6 +210,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let on_finish_draw = props.onFinishDraw
   let on_isolate_category = props.onIsolateCategory
   let on_resize_colourbar_width = props.onResizeColourbarWidth
+  let on_share_link = props.onShareLink
   let on_toggle_analytics = props.onToggleAnalytics
   let on_toggle_draw = props.onToggleDraw
   let on_toggle_performant_mode = props.onTogglePerformantMode
@@ -222,6 +227,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let set_flyout_open = props.setFlyoutOpen
   let set_projection = props.setProjection
   let set_show_graticule = props.setShowGraticule
+  let share_copied = Boolean(props.shareCopied)
   let show_graticule = props.showGraticule
   let show_tooltips = props.showTooltips ?? true
   let stadester_cities = props.stadesterCities
@@ -374,6 +380,9 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
     container_style.maxHeight = effective_max_height
 
   //Return statement
+  if (is_og_capture)
+    return null
+
   return (
     <>
       {/* Standalone Drawing Mode Floating Action Banner (Top Center of Map) */}
@@ -633,6 +642,26 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
 
             {/* View Options Container */}
             <div className="flex flex-col gap-[var(--cell-padding)] bg-card/95 backdrop-blur-md p-[var(--cell-padding)] rounded-none border border-border shadow-md">
+              {/* Share Link */}
+              {on_share_link && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant={share_copied ? 'secondary' : 'ghost'}
+                      size="icon"
+                      onClick={on_share_link}
+                      className={`h-7 w-7 rounded-none cursor-pointer transition-colors ${share_copied ? 'bg-[rgb(60,150,60)] hover:bg-[rgb(60,150,60)] text-white' : 'text-white'}`}
+                      aria-label={share_copied ? (t.hud.linkCopied || 'Shareable link copied') : (t.hud.shareLink || 'Copy Shareable Link')}
+                    >
+                      <Icon name={share_copied ? 'check' : 'share'} className="text-white" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="left">
+                    <span>{share_copied ? (t.hud.linkCopied || 'Shareable link copied') : (t.hud.shareLink || 'Copy Shareable Link')}</span>
+                  </TooltipContent>
+                </Tooltip>
+              )}
+
               {/* Reset Map View */}
               <Tooltip>
                 <TooltipTrigger asChild>

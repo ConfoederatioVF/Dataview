@@ -8,6 +8,11 @@ import { MAP_CONFIG } from '@common'
 import type { HeightmapConfig, ProjectionType } from '@framework/geopng/types.ts'
 import { emitStadesterViewStateSync } from '@framework/stadester/use_stadester_worker.ts'
 import {
+  applyCameraLngLatToViewState,
+  extractCameraLngLat,
+  type UrlCameraState,
+} from '@framework/utils/url_state.ts'
+import {
   SmoothGlobeController,
   SmoothGlobeView,
   SmoothMapController,
@@ -16,8 +21,12 @@ import {
 } from './smooth_controllers'
 
 export interface MapViewStateOptions {
+  cameraStateRef?: React.MutableRefObject<UrlCameraState>
   heightmapConfig: HeightmapConfig
+  initialCamera?: Partial<UrlCameraState>
+  onCameraCommit?: (arg0_camera: UrlCameraState) => void
   projection: ProjectionType
+  registerCameraSetter?: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
 }
 
 export interface MapViewStateResult {
@@ -44,8 +53,12 @@ export interface MapViewStateResult {
  */
 export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStateResult {
   //Convert from parameters
+  let camera_state_ref = arg0_options.cameraStateRef
   let heightmap_config = arg0_options.heightmapConfig
+  let initial_camera = arg0_options.initialCamera
+  let on_camera_commit = arg0_options.onCameraCommit
   let projection = arg0_options.projection
+  let register_camera_setter = arg0_options.registerCameraSetter
 
   //Declare local instance variables
   let camera_tilt: number
@@ -56,53 +69,61 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   let handle_view_state_change: (arg0_e: any) => void
   let handle_zoom_in: () => void
   let handle_zoom_out: () => void
-  let [proj_view_states, set_proj_view_states] = useState<Record<ProjectionType, any>>({
-    EqualEarth: {
-      maxRotationX: 0,
-      maxZoom: 10,
-      minRotationX: -85,
-      minZoom: 0.2,
-      rotationOrbit: 0,
-      rotationX: 0,
-      target: [0, 0, 0],
-      zoom: typeof window !== 'undefined'
-        ? Math.max(1.5, parseFloat(Math.log2((window.innerHeight*0.96)/180).toFixed(2)))
-        : 2.80,
-    },
-    Equirectangular: {
-      maxRotationX: 0,
-      maxZoom: 10,
-      minRotationX: -85,
-      minZoom: 0.2,
-      rotationOrbit: 0,
-      rotationX: 0,
-      target: [0, 0, 0],
-      zoom: typeof window !== 'undefined'
-        ? Math.max(1.5, parseFloat(Math.log2(window.innerWidth/360).toFixed(2)))
-        : 2.83,
-    },
-    Globe: MAP_CONFIG.mapDefines?.initialGlobe || {
-      bearing: 0,
-      latitude: 20,
-      longitude: 0,
-      maxPitch: 85,
-      maxZoom: 18,
-      minPitch: 0,
-      minZoom: 0,
-      pitch: 0,
-      zoom: 0,
-    },
-    Mercator: MAP_CONFIG.mapDefines?.initialMercator || {
-      bearing: 0,
-      latitude: 20,
-      longitude: 0,
-      maxPitch: 85,
-      maxZoom: 18,
-      minPitch: 0,
-      minZoom: 0,
-      pitch: 0,
-      zoom: 1.2,
-    },
+  let has_applied_initial_heightmap_ref = useRef<boolean>(false)
+  let on_camera_commit_ref = useRef(on_camera_commit)
+  on_camera_commit_ref.current = on_camera_commit
+  let [proj_view_states, set_proj_view_states] = useState<Record<ProjectionType, any>>(() => {
+    let base_states: Record<ProjectionType, any> = {
+      EqualEarth: {
+        maxRotationX: 0,
+        maxZoom: 10,
+        minRotationX: -85,
+        minZoom: 0.2,
+        rotationOrbit: 0,
+        rotationX: 0,
+        target: [0, 0, 0],
+        zoom: typeof window !== 'undefined'
+          ? Math.max(1.5, parseFloat(Math.log2((window.innerHeight*0.96)/180).toFixed(2)))
+          : 2.80,
+      },
+      Equirectangular: {
+        maxRotationX: 0,
+        maxZoom: 10,
+        minRotationX: -85,
+        minZoom: 0.2,
+        rotationOrbit: 0,
+        rotationX: 0,
+        target: [0, 0, 0],
+        zoom: typeof window !== 'undefined'
+          ? Math.max(1.5, parseFloat(Math.log2(window.innerWidth/360).toFixed(2)))
+          : 2.83,
+      },
+      Globe: MAP_CONFIG.mapDefines?.initialGlobe || {
+        bearing: 0,
+        latitude: 20,
+        longitude: 0,
+        maxPitch: 85,
+        maxZoom: 18,
+        minPitch: 0,
+        minZoom: 0,
+        pitch: 0,
+        zoom: 0,
+      },
+      Mercator: MAP_CONFIG.mapDefines?.initialMercator || {
+        bearing: 0,
+        latitude: 20,
+        longitude: 0,
+        maxPitch: 85,
+        maxZoom: 18,
+        minPitch: 0,
+        minZoom: 0,
+        pitch: 0,
+        zoom: 1.2,
+      },
+    }
+    if (initial_camera && Object.keys(initial_camera).length > 0)
+      base_states[projection] = applyCameraLngLatToViewState(projection, initial_camera, base_states[projection])
+    return base_states
   })
   let proj_view_states_ref = useRef(proj_view_states)
   proj_view_states_ref.current = proj_view_states
@@ -110,6 +131,11 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
 
   //Function body
   useEffect(() => {
+    if (!has_applied_initial_heightmap_ref.current) {
+      has_applied_initial_heightmap_ref.current = true
+      if (heightmap_config.enabled && initial_camera?.pitch !== undefined)
+        return
+    }
     if (heightmap_config.enabled) {
       set_proj_view_states((arg0_prev) => ({
         ...arg0_prev,
@@ -119,20 +145,27 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
         Mercator: { ...arg0_prev.Mercator, pitch: Math.max(35, arg0_prev.Mercator?.pitch || 45) },
       }))
     }
-  }, [heightmap_config.enabled, set_proj_view_states])
+  }, [heightmap_config.enabled, initial_camera?.pitch, set_proj_view_states])
 
   useEffect(() => {
-    let params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
-    let url_zoom = params?.get('zoom') ? parseFloat(params.get('zoom')!) : null
-    if (url_zoom && !Number.isNaN(url_zoom)) {
-      set_proj_view_states((arg0_prev) => ({
-        ...arg0_prev,
-        [projection]: {
-          ...arg0_prev[projection],
-          zoom: url_zoom,
-        },
-      }))
+    if (!register_camera_setter)
+      return
+    register_camera_setter((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => {
+      set_proj_view_states((arg0_prev) => {
+        let next_vs = applyCameraLngLatToViewState(arg0_proj, arg1_cam, arg0_prev[arg0_proj])
+        emitStadesterViewStateSync(arg0_proj, next_vs)
+        return {
+          ...arg0_prev,
+          [arg0_proj]: next_vs,
+        }
+      })
+    })
+    return () => {
+      register_camera_setter(null)
     }
+  }, [register_camera_setter, set_proj_view_states])
+
+  useEffect(() => {
     ;(window as any).__setMapZoom = (arg0_new_zoom: number) => {
       let next_vs = {
         ...proj_view_states_ref.current[projection],
@@ -371,6 +404,22 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
     : Math.abs(proj_view_states[projection]?.rotationX || 0)
 
   effective_view_state = proj_view_states[projection]
+
+  let current_geo_camera = extractCameraLngLat(projection, effective_view_state)
+  if (camera_state_ref)
+    camera_state_ref.current = current_geo_camera
+
+  useEffect(() => {
+    if (on_camera_commit_ref.current)
+      on_camera_commit_ref.current(current_geo_camera)
+  }, [
+    current_geo_camera.bearing,
+    current_geo_camera.lat,
+    current_geo_camera.lng,
+    current_geo_camera.pitch,
+    current_geo_camera.zoom,
+    projection,
+  ])
 
   //Return statement
   return {

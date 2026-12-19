@@ -11,6 +11,7 @@ import { createDrawnPolygonFeature } from '@framework/geopng/polygon_draw_tool.t
 import type { MapModeItem } from '@framework/geopng/types.ts'
 
 export interface UseAppDrawStateOptions {
+  initial_countries_mode?: boolean
   set_inspect_data: React.Dispatch<React.SetStateAction<any>>
   set_map_modes?: React.Dispatch<React.SetStateAction<MapModeItem[]>>
   set_selected_city_key: React.Dispatch<React.SetStateAction<string | null>>
@@ -65,6 +66,7 @@ export function matchesCountryFeature (arg0_a: CountryFeature, arg1_b: CountryFe
  */
 export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
   //Convert from parameters
+  let initial_countries_mode = Boolean(arg0_options.initial_countries_mode)
   let set_inspect_data = arg0_options.set_inspect_data
   let set_map_modes = arg0_options.set_map_modes
   let set_selected_city_key = arg0_options.set_selected_city_key
@@ -72,7 +74,7 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
   let timeline_year = arg0_options.timeline_year
 
   //Declare local instance variables
-  let [countries_mode, set_countries_mode] = useState<boolean>(false)
+  let [countries_mode, set_countries_mode] = useState<boolean>(initial_countries_mode)
   let [cursor_lng_lat, set_cursor_lng_lat] = useState<[number, number] | null>(null)
   let [custom_vector_dataset, set_custom_vector_dataset] = useState<CustomVectorDataset | null>(null)
   let [custom_vector_visible, set_custom_vector_visible] = useState<boolean>(true)

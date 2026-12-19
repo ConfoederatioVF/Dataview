@@ -190,6 +190,8 @@
     inspect: 'Pixelwert inspizieren',
     graticule: 'Koordinatengitter umschalten',
     resetView: 'Kartenansicht zurücksetzen (Mitte & Zoom)',
+    shareLink: 'Teilbaren Link kopieren',
+    linkCopied: 'Teilbarer Link kopiert',
     hideUi: 'UI ausblenden (Vollbild)',
     showUi: 'UI einblenden',
     settings: 'Kartenanzeige-Einstellungen',

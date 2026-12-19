@@ -1,0 +1,25 @@
+{
+  // =========================================================================
+  // Confoederatio Dataview OpenGraph & Social Embed Configuration (JSON5)
+  // =========================================================================
+  banner_filename: "og_banner.jpg",
+  banner_height: 656,
+  banner_width: 1280,
+  base_description: "All Confoederatio datasets from 10000BC to Now. The world at 5-arcmin.",
+  base_site_name: "Confoederatio",
+  base_title: "Confoederatio Dataview",
+  base_url: "https://dataview.confoederatio.org",
+  cache_dir: "data/og_cache",
+  cache_max_entries: 400,
+  cache_ttl_historical_ms: 86400000,
+  cache_ttl_now_ms: 1800000,
+  capture_browser_idle_ms: 300000,
+  capture_concurrency: 2,
+  capture_height: 630,
+  capture_jpeg_quality: 82,
+  capture_timeout_ms: 14000,
+  capture_width: 1200,
+  dynamic_site_name: "Confoederatio Dataview",
+  theme_color: "#2f45bf",
+  twitter_card: "summary_large_image",
+}

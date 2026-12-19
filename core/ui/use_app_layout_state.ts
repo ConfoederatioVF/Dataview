@@ -8,6 +8,7 @@ import { useState, useEffect } from 'react'
 
 import { getAppViewportSize } from '../framework/utils/mobile_viewport'
 import { UI_BREAKPOINTS } from '../framework/utils/ui_layout'
+import type { ParsedUrlState } from '../framework/utils/url_state'
 
 export type MobileTab = 'sidebar' | 'timeline' | 'analytics' | 'settings' | null
 
@@ -16,6 +17,7 @@ export interface AppLayoutStateResult {
   colourbarWidth: number
   isHeadlessExport: boolean
   isMobile: boolean
+  isOgCapture: boolean
   isSmallScreen: boolean
   isTablet: boolean
   isTouch: boolean
@@ -37,13 +39,17 @@ export interface AppLayoutStateResult {
  *
  * @returns {AppLayoutStateResult}
  */
-export function useAppLayoutState (): AppLayoutStateResult {
+export function useAppLayoutState (arg0_initial_url_state?: ParsedUrlState): AppLayoutStateResult {
+  //Convert from parameters
+  let initial_url_state = arg0_initial_url_state
+
   //Declare local instance variables
   let [active_mobile_tab, set_active_mobile_tab] = useState<MobileTab>(null)
   let [colourbar_width, set_colourbar_width] = useState<number>(336)
   let search_params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
 
-  let is_headless_export = search_params?.get('export_mode') === '1'
+  let is_headless_export = initial_url_state ? initial_url_state.isHeadlessExport : (search_params?.get('export_mode') === '1')
+  let is_og_capture = initial_url_state ? initial_url_state.isOgCapture : (search_params?.get('og_capture') === '1')
   let [is_mobile, set_is_mobile] = useState<boolean>(() => {
     if (typeof window !== 'undefined')
       return window.innerWidth < UI_BREAKPOINTS.mobile
@@ -65,6 +71,8 @@ export function useAppLayoutState (): AppLayoutStateResult {
     return false
   })
   let [legend_position, set_legend_position] = useState<'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'>(() => {
+    if (initial_url_state?.display?.legendPosition)
+      return initial_url_state.display.legendPosition
     let url_leg = search_params?.get('legend_position')
     if (url_leg) {
       let normalized = url_leg.replace('centre', 'center') as any
@@ -76,7 +84,13 @@ export function useAppLayoutState (): AppLayoutStateResult {
   let [sidebar_bottom_clearance, set_sidebar_bottom_clearance] = useState<number | undefined>(undefined)
   let [sidebar_top_clearance, set_sidebar_top_clearance] = useState<number | undefined>(undefined)
   let [sidebar_width, set_sidebar_width] = useState<number>(336)
-  let [ui_visible, set_ui_visible] = useState<boolean>(true)
+  let [ui_visible, set_ui_visible] = useState<boolean>(() => {
+    if (is_og_capture)
+      return false
+    if (initial_url_state?.display?.uiVisible !== undefined)
+      return initial_url_state.display.uiVisible
+    return true
+  })
 
   //Function body
   useEffect(() => {
@@ -213,6 +227,7 @@ export function useAppLayoutState (): AppLayoutStateResult {
     colourbarWidth: colourbar_width,
     isHeadlessExport: is_headless_export,
     isMobile: is_mobile,
+    isOgCapture: is_og_capture,
     isSmallScreen: is_small_screen,
     isTablet: is_tablet,
     isTouch: is_touch,

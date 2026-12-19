@@ -190,6 +190,8 @@
     inspect: 'Inspect Pixel Value',
     graticule: 'Toggle Graticule Grid',
     resetView: 'Reset Map View (Centre & Zoom)',
+    shareLink: 'Copy Shareable Link',
+    linkCopied: 'Shareable link copied',
     hideUi: 'Hide UI (Full Map View)',
     showUi: 'Show UI',
     settings: 'Map Display Settings',

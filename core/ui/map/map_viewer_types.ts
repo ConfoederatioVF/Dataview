@@ -18,6 +18,7 @@ import type {
   CountryStats,
 } from '@framework/geopng/polygon_binning.ts'
 import type { ParsedDataLayer } from '@server/layer_parser.ts'
+import type { UrlCameraState } from '@framework/utils/url_state.ts'
 import type { UserRole } from '@common'
 import type { RsnaConfig } from './use_rsna_layer'
 
@@ -25,7 +26,9 @@ export interface MapViewerProps {
   activeLayerId?: string | null
   activeVariableSelectors?: Record<string, string | string[]>
   analyticsOpen: boolean
+  basemap?: string
   breaks?: number[]
+  cameraStateRef?: React.MutableRefObject<UrlCameraState>
   circleOverlayConfig: CircleOverlayConfig
   clipMax?: boolean
   colourbarWidth?: number
@@ -47,12 +50,16 @@ export interface MapViewerProps {
   historicalBordersEnabled?: boolean
   hoveredCountry?: CountryFeature | null
   infoPanelOpen?: boolean
+  initialCamera?: Partial<UrlCameraState>
+  initialSelectedCountryKeys?: string[]
   invertPalette?: boolean
   isCalculatingStats?: boolean
   isDrawing?: boolean
   isEditingShape?: boolean
   isLoadingLayers?: boolean
+  isLoadingRaster?: boolean
   isMobile?: boolean
+  isOgCapture?: boolean
   isPlaying?: boolean
   isTimelapseExporting?: boolean
   isolatedCategoryId?: number | null
@@ -67,6 +74,7 @@ export interface MapViewerProps {
   minVal: number
   onAddCountry?: (arg0_country: CountryFeature) => void
   onAddDrawPoint?: (arg0_point: [number, number]) => void
+  onCameraCommit?: (arg0_camera: UrlCameraState) => void
   onCancelDraw?: () => void
   onChangeLegendPosition?: (pos: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right') => void
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
@@ -95,6 +103,7 @@ export interface MapViewerProps {
   onSelectCountry?: (country: CountryFeature | null) => void
   onSelectLayer?: (arg0_layer_id: string) => void
   onSetCursorLngLat?: (arg0_coord: [number, number] | null) => void
+  onShareLink?: () => void
   onToggleAnalytics: () => void
   onToggleCountriesMode?: (enabled: boolean) => void
   onToggleCountry?: (country: CountryFeature) => void
@@ -116,6 +125,7 @@ export interface MapViewerProps {
   raster: DecodedRaster | null
   rasterBounds: [number, number, number, number]
   rasterVersion?: number
+  registerCameraSetter?: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
   renderedCanvas: HTMLCanvasElement | null
   rsnaConfig?: RsnaConfig
   scaleType: string
@@ -123,12 +133,18 @@ export interface MapViewerProps {
   selectedCityKey?: string | null
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
+  setBasemap?: (arg0_id: string) => void
   setCircleOverlayConfig?: React.Dispatch<React.SetStateAction<CircleOverlayConfig>>
   setHeightmapConfig?: React.Dispatch<React.SetStateAction<HeightmapConfig>>
   setHistoricalBordersConfig?: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
   setProjection: (p: ProjectionType) => void
+  setShowGraticule?: React.Dispatch<React.SetStateAction<boolean>>
+  setShowTooltips?: React.Dispatch<React.SetStateAction<boolean>>
   setStadesterConfig?: React.Dispatch<React.SetStateAction<StadesterConfig>>
   settingsDrawerOpen?: boolean
+  shareCopied?: boolean
+  showGraticule?: boolean
+  showTooltips?: boolean
   sidebarWidth?: number
   snapToKeyframes?: boolean
   stadesterCities?: CityPoint[]

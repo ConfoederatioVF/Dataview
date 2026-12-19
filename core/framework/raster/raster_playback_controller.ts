@@ -181,7 +181,8 @@ export function createRasterPlaybackState (): RasterPlaybackState {
 
 
 /**
- * Selects the best single uncached lookahead keyframe ahead of the current playhead.
+ * Selects the immediately next uncached keyframe ahead of the current playhead so lookahead
+ * frames are seamlessly adopted when the playhead advances instead of being aborted.
  *
  * @param {PlaybackTarget} arg0_target
  * @param {RasterPlaybackState} arg1_state
@@ -200,31 +201,23 @@ function pickLookaheadKeyframe (
   let target = arg0_target
 
   //Declare local instance variables
-  let max_scan = Math.min(target.years.length - 1, target.targetIdx + 8)
-  let yrs_per_sec = Math.max(0.5, callbacks.getYrsPerSec())
+  let max_scan = Math.min(target.years.length - 1, target.targetIdx + 4)
 
   //Guard clauses
   if (target.targetIdx < 0 || target.targetIdx >= target.years.length - 1)
     return null
 
   //Function body
-  let lead_yrs = (state.avg_frame_ms/1000)*yrs_per_sec
-  let desired_yr = target.timelineYear + lead_yrs
-  let fallback: { cacheKey: string; year: number } | null = null
-
   for (let i = target.targetIdx + 1; i <= max_scan; i++) {
     let fy = target.years[i]
     let fk = buildCacheKeyForYear(target, fy)
     if (callbacks.cache.has(fk) || fk === state.live_target_key || fk === state.lookahead_target_key)
       continue
-    if (!fallback)
-      fallback = { cacheKey: fk, year: fy }
-    if (fy >= desired_yr)
-      return { cacheKey: fk, year: fy }
+    return { cacheKey: fk, year: fy }
   }
 
   //Return statement
-  return fallback
+  return null
 }
 
 
@@ -382,8 +375,9 @@ function pumpLiveHead (arg0_state: RasterPlaybackState, arg1_callbacks: Playback
 
 
 /**
- * Pumps at most ONE low-priority lookahead prefetch ahead of the playhead without starving
- * cold-disk live-head compiles.
+ * Pumps at most ONE low-priority lookahead prefetch ahead of the playhead, strictly ONLY when
+ * the live playhead is already cached and no live-head stream is active (100% mutually exclusive,
+ * guaranteeing <= 1 concurrent raster HTTP request and zero abort-thrashing on Drive F:).
  *
  * @param {RasterPlaybackState} arg0_state
  * @param {PlaybackCallbacks} arg1_callbacks
@@ -396,15 +390,11 @@ function pumpLookahead (arg0_state: RasterPlaybackState, arg1_callbacks: Playbac
   let state = arg0_state
 
   //Guard clauses
-  if (!state.is_active || !state.latest_target || state.lookahead_in_flight)
+  if (!state.is_active || !state.latest_target || state.live_in_flight || state.lookahead_in_flight)
     return
 
   let target = state.latest_target
-  if (target.performantMode)
-    return
-
-  //Never compete with a slow cold-disk live-head compile (> 200 ms avg); dedicate 100% of disk/workers to LIVE_HEAD
-  if (state.live_in_flight && state.avg_frame_ms > 200)
+  if (target.performantMode || !callbacks.cache.has(target.cacheKey))
     return
 
   //Declare local instance variables
@@ -586,7 +576,7 @@ export function syncRasterPlaybackTarget (
   )
     abortLookahead(state)
 
-  //Cache hit at the exact live playhead: render pass displays synchronously in < 0,05 ms; only warm lookahead
+  //Cache hit at the exact live playhead: render pass displays synchronously in < 0,05 ms; warm next uncached keyframe
   if (callbacks.cache.has(target.cacheKey)) {
     state.last_displayed_year = target.targetYear
     state.last_displayed_sel_part = target.selPart
@@ -594,6 +584,9 @@ export function syncRasterPlaybackTarget (
     return
   }
 
+  //Live playhead is uncached: dedicate 100% of bandwidth exclusively to single-flight LIVE_HEAD
+  if (state.lookahead_in_flight && state.lookahead_target_key !== target.cacheKey)
+    abortLookahead(state)
+
   pumpLiveHead(state, callbacks)
-  pumpLookahead(state, callbacks)
 }

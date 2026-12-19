@@ -38,6 +38,7 @@ import { useRasterRenderer } from '@framework/raster/use_raster_renderer.ts'
 import { useTimelapseExportOrchestrator } from '@ui/export/use_timelapse_export_orchestrator.ts'
 import { useLocalisation } from '@localisation'
 import { UfDate } from '@framework/utils/uf_date'
+import '@common/url/url_ids_client'
 import { getAppViewportSize, installMobileDesktopViewportReset } from '@framework/utils/mobile_viewport.ts'
 import {
   isDateLockedToNow,

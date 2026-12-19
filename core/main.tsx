@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client'
+import '@common/url/url_ids_client'
 import { LocalisationProvider } from '@localisation'
 import './index.css'
 import App from './ui/app.tsx'

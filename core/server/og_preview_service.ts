@@ -1,23 +1,47 @@
 /**
- * Dynamic server-side compressed JPEG screenshot capture and caching service for OpenGraph embeds.
+ * Dynamic server-side compressed JPEG screenshot capture service for OpenGraph embeds (`/og/<hash>.jpg`).
  *
- * Maintains a lazy, idle-expiring headless Chromium instance via `puppeteer-core` with bounded
- * concurrency, single-flight deduplication, two-tier RAM/disk caching, and authoritative Deck.gl
- * layer readiness checks.
+ * Maintains a warm, idle-expiring headless Chromium instance via `puppeteer-core`
+ * with bounded concurrency, single-flight deduplication, request interception
+ * (blocking external fonts/analytics during capture), tight basemap tile grace,
+ * and a strict synchronous crawler deadline guard.
  *
  * @module core/server/og_preview_service
  */
 
 import fs from 'fs'
 import path from 'path'
-import puppeteer, { type Browser, type Page } from 'puppeteer-core'
+import puppeteer, { type Browser, type HTTPRequest, type Page } from 'puppeteer-core'
 import { buildCanonicalCapturePath, parseUrlState } from '../framework/utils/url_state.ts'
+import {
+  ensureOgHashIndexLoaded,
+  flushOgHashIndexToDisk,
+  getCachedOgPreviewHead,
+  getOgCachedJpeg,
+  getOgHashIndexRecord,
+  readRootBannerBuffer,
+  registerOgPreviewTarget,
+  resolveOgPreviewTargetByHash,
+  setOgRamCacheEntry,
+  writeOgDiskCache,
+  type OgPreviewHeadInfo,
+} from './og_cache_store.ts'
 import { computePreviewHash, loadOgConfig, type OgConfig } from './og_meta_service.ts'
+import { ensureServerUrlIdRegistryLoaded } from './url_ids_server.ts'
+
+export {
+  getCachedOgPreviewHead,
+  readRootBannerBuffer,
+  registerOgPreviewTarget,
+  resolveOgPreviewTargetByHash,
+  type OgPreviewHeadInfo,
+}
 
 export interface OgPreviewResult {
   buffer: Buffer
   cache_hit: boolean
   etag: string
+  hash: string
   is_fallback: boolean
   is_now: boolean
 }
@@ -25,18 +49,26 @@ export interface OgPreviewResult {
 export interface OgPreviewRequestOptions {
   config_dir: string
   local_origin: string
+  preview_hash?: string
   root_dir: string
-  target_path: string
+  sync_budget_ms?: number
+  target_path?: string
 }
 
-let MAX_RAM_CACHE_ENTRIES = 64
+let BLOCKED_CAPTURE_HOST_SNIPPETS = [
+  'fonts.googleapis.com',
+  'fonts.gstatic.com',
+  'cloudflareinsights.com',
+  'google-analytics.com',
+  'googletagmanager.com',
+]
 
 let active_capture_count = 0
+let browser_boot_scheduled = false
 let browser_idle_timer: NodeJS.Timeout | null = null
 let browser_launch_promise: Promise<Browser | null> | null = null
 let capture_wait_queue: Array<() => void> = []
 let in_flight_captures = new Map<string, Promise<Buffer | null>>()
-let ram_jpeg_cache = new Map<string, { buffer: Buffer; cached_at_ms: number; etag: string }>()
 let warm_browser: Browser | null = null
 
 
@@ -68,7 +100,7 @@ function acquireCaptureSlot (arg0_max_concurrency: number): Promise<void> {
 
 
 /**
- * Captures a single compressed 1200x630 JPEG screenshot of a canonical Dataview URL using headless Chrome.
+ * Captures a single compressed 1200x630 JPEG screenshot of a canonical Dataview URL using warm headless Chromium.
  *
  * @param {string} arg0_canonical_path
  * @param {string} arg1_local_origin
@@ -94,6 +126,7 @@ async function capturePreviewBufferAsync (
   let page: Page | null = null
   let separator = canonical_path.includes('?') ? '&' : '?'
   let target_url = `${local_origin}${canonical_path}${separator}og_capture=1`
+  let tile_grace_ms = Math.max(300, Math.min(4000, og_cfg.capture_tile_grace_ms || 1200))
   let timeout_ms = Math.max(5000, og_cfg.capture_timeout_ms || 14000)
 
   //Function body
@@ -112,44 +145,53 @@ async function capturePreviewBufferAsync (
       width: capture_w,
     })
 
-    //Suppress verbose console spam but surface fatal WebGL errors in server logs
+    //Abort non-essential external font/analytics requests so headless captures never stall on external CDNs
+    await page.setRequestInterception(true)
+    page.on('request', (arg0_req: HTTPRequest) => {
+      let req_url = arg0_req.url()
+      for (let i = 0; i < BLOCKED_CAPTURE_HOST_SNIPPETS.length; i++) {
+        if (req_url.includes(BLOCKED_CAPTURE_HOST_SNIPPETS[i])) {
+          void arg0_req.abort().catch(() => {})
+          return
+        }
+      }
+      void arg0_req.continue().catch(() => {})
+    })
+
     page.on('pageerror', (arg0_err) => {
       console.warn('[OgPreviewService] Capture page error:', arg0_err)
     })
 
     let start_ms = Date.now()
     await page.goto(target_url, {
-      timeout: Math.min(9000, timeout_ms),
+      timeout: Math.min(8000, timeout_ms),
       waitUntil: 'domcontentloaded',
     })
 
-    //Wait for DeckGL canvas and initial layers registry
-    let elapsed_after_goto = Date.now() - start_ms
-    let remain_ms = Math.max(1500, timeout_ms - elapsed_after_goto - 1500)
+    //Step 1: Wait for DeckGL canvas and readiness hook
+    let remain_ms = Math.max(1500, timeout_ms - (Date.now() - start_ms) - 1500)
     await page.waitForFunction(
       'Boolean(document.querySelector("#deckgl-overlay")) && Boolean(window.__ogCaptureStatus)',
-      { timeout: Math.min(6000, remain_ms) }
+      { polling: 40, timeout: Math.min(5500, remain_ms) }
     ).catch(() => {})
 
-    //Phase 1: Wait for all active data layers AND basemap tiles AND DeckGL render
-    let phase1_budget = Math.max(1500, timeout_ms - (Date.now() - start_ms) - 1800)
+    //Step 2: Wait for core data layers (raster, Atlas borders, Stadestér) + DeckGL render
+    let data_budget = Math.max(1200, timeout_ms - (Date.now() - start_ms) - tile_grace_ms - 600)
+    await page.waitForFunction(
+      'Boolean(window.__ogCaptureStatus && window.__ogCaptureStatus.dataReady === true && window.__ogCaptureStatus.deckRendered === true)',
+      { polling: 50, timeout: data_budget }
+    ).catch(() => {})
+
+    //Step 3: Tight grace window for external ArcGIS basemap tiles (defaults to 1 200 ms)
     let all_ready = false
     try {
+      let grace_budget = Math.min(tile_grace_ms, Math.max(300, timeout_ms - (Date.now() - start_ms) - 500))
       await page.waitForFunction(
         'Boolean(window.__ogCaptureStatus && window.__ogCaptureStatus.allReady === true)',
-        { polling: 60, timeout: phase1_budget }
+        { polling: 50, timeout: grace_budget }
       )
       all_ready = true
-    } catch {
-      //Phase 2: If only external basemap tiles were slow, wait briefly for core data layers to finish
-      let phase2_budget = Math.max(500, timeout_ms - (Date.now() - start_ms) - 800)
-      if (phase2_budget > 300) {
-        await page.waitForFunction(
-          'Boolean(window.__ogCaptureStatus && window.__ogCaptureStatus.dataReady === true && window.__ogCaptureStatus.deckRendered === true)',
-          { polling: 60, timeout: phase2_budget }
-        ).catch(() => {})
-      }
-    }
+    } catch {}
 
     //Force final WebGL redraw and allow two composited frames so labels, rasters, and borders settle cleanly
     await page.evaluate(`(function () {
@@ -167,7 +209,7 @@ async function capturePreviewBufferAsync (
     })()`).catch(() => {})
 
     await new Promise<void>((arg0_resolve) => {
-      setTimeout(arg0_resolve, all_ready ? 120 : 250)
+      setTimeout(arg0_resolve, all_ready ? 80 : 160)
     })
 
     let shot = await page.screenshot({
@@ -184,11 +226,10 @@ async function capturePreviewBufferAsync (
     console.error(`[OgPreviewService] Failed capturing preview for ${canonical_path}:`, arg0_err)
     return null
   } finally {
-    if (page) {
+    if (page)
       await page.close().catch(() => {})
-    }
     releaseCaptureSlot()
-    scheduleBrowserIdleShutdown(og_cfg.capture_browser_idle_ms || 300000)
+    scheduleBrowserIdleShutdown(og_cfg.capture_browser_idle_ms || 1800000)
   }
 }
 
@@ -242,8 +283,8 @@ export function findPreviewBrowserExecutable (): string {
 
 
 /**
- * Returns the cached or freshly rendered compressed JPEG preview for a dynamic Dataview URL,
- * gracefully falling back to the root banner JPEG on capture failure.
+ * Returns the cached or freshly rendered compressed JPEG preview for a dynamic Dataview URL or hash,
+ * honouring an optional synchronous crawler deadline guard and gracefully falling back to `og_banner.jpg`.
  *
  * @param {OgPreviewRequestOptions} arg0_options
  *
@@ -255,63 +296,86 @@ export async function getOrCaptureOgPreviewAsync (
   //Convert from parameters
   let config_dir = arg0_options.config_dir
   let local_origin = arg0_options.local_origin
+  let requested_hash = (arg0_options.preview_hash || '').trim().toLowerCase()
   let root_dir = arg0_options.root_dir
-  let target_path = arg0_options.target_path || '/'
+  let sync_budget_ms = arg0_options.sync_budget_ms
+  let target_path = (arg0_options.target_path || '').trim()
 
   //Declare local instance variables
+  ensureServerUrlIdRegistryLoaded(config_dir)
   let now = new Date()
   let og_cfg = loadOgConfig(config_dir)
-  let parsed_url = new URL(target_path, 'http://localhost')
-  let parsed_state = parseUrlState(parsed_url.pathname, parsed_url.search, now)
-  let canonical_path = buildCanonicalCapturePath(parsed_state)
-  let is_now = Boolean(parsed_state.isNow)
-  let preview_hash = computePreviewHash(canonical_path, is_now, now)
-  let ttl_ms = is_now ? (og_cfg.cache_ttl_now_ms || 1800000) : (og_cfg.cache_ttl_historical_ms || 86400000)
   let cache_dir = path.resolve(root_dir, og_cfg.cache_dir || 'data/og_cache')
-  let disk_path = path.join(cache_dir, `${preview_hash}.jpg`)
-  let etag = `"og-${preview_hash}"`
+  let canonical_path = ''
+  let is_now = false
+  let preview_hash = ''
 
   //Function body
-  //1. Check in-memory LRU cache
-  let mem_entry = ram_jpeg_cache.get(preview_hash)
-  if (mem_entry && (Date.now() - mem_entry.cached_at_ms) < ttl_ms) {
-    ram_jpeg_cache.delete(preview_hash)
-    ram_jpeg_cache.set(preview_hash, mem_entry)
+  ensureOgHashIndexLoaded(cache_dir)
+
+  if (target_path) {
+    let parsed_url = new URL(target_path, 'http://localhost')
+    let parsed_state = parseUrlState(parsed_url.pathname, parsed_url.search, now)
+    canonical_path = buildCanonicalCapturePath(parsed_state)
+    is_now = Boolean(parsed_state.isNow)
+    preview_hash = computePreviewHash(canonical_path, is_now, now)
+    registerOgPreviewTarget(root_dir, config_dir, preview_hash, canonical_path, is_now)
+  } else if (requested_hash) {
+    preview_hash = requested_hash
+    let index_rec = getOgHashIndexRecord(cache_dir, preview_hash)
+    if (index_rec) {
+      canonical_path = index_rec.canonical_path
+      is_now = index_rec.is_now
+    }
+  } else {
+    let fallback_buf = readRootBannerBuffer(root_dir, og_cfg.banner_filename)
     return {
-      buffer: mem_entry.buffer,
+      buffer: fallback_buf,
+      cache_hit: false,
+      etag: '"og-fallback"',
+      hash: '',
+      is_fallback: true,
+      is_now: false,
+    }
+  }
+
+  let ttl_ms = is_now ? (og_cfg.cache_ttl_now_ms || 1800000) : (og_cfg.cache_ttl_historical_ms || 86400000)
+  let etag = `"og-${preview_hash}"`
+
+  //1. Check two-tier RAM LRU + persistent disk cache
+  let cached = getOgCachedJpeg(cache_dir, preview_hash, ttl_ms)
+  if (cached) {
+    return {
+      buffer: cached.buffer,
       cache_hit: true,
-      etag: mem_entry.etag,
+      etag: cached.etag,
+      hash: preview_hash,
       is_fallback: false,
       is_now: is_now,
     }
   }
 
-  //2. Check persistent disk cache
-  try {
-    if (fs.existsSync(disk_path)) {
-      let st = fs.statSync(disk_path)
-      if (st.size > 512 && (Date.now() - st.mtimeMs) < ttl_ms) {
-        let disk_buf = fs.readFileSync(disk_path)
-        setRamCacheEntry(preview_hash, disk_buf, etag)
-        return {
-          buffer: disk_buf,
-          cache_hit: true,
-          etag: etag,
-          is_fallback: false,
-          is_now: is_now,
-        }
-      }
+  //2. If hash was unknown and uncached on disk, return fallback cleanly
+  if (!canonical_path) {
+    let fallback_buf = readRootBannerBuffer(root_dir, og_cfg.banner_filename)
+    return {
+      buffer: fallback_buf,
+      cache_hit: false,
+      etag: '"og-fallback"',
+      hash: preview_hash,
+      is_fallback: true,
+      is_now: is_now,
     }
-  } catch {}
+  }
 
-  //3. Single-flight deduplicated capture
+  //3. Single-flight deduplicated capture (continues populating cache even if crawler deadline expires)
   let capture_promise = in_flight_captures.get(preview_hash)
   if (!capture_promise) {
     capture_promise = capturePreviewBufferAsync(canonical_path, local_origin, og_cfg)
       .then((arg0_buf) => {
         if (arg0_buf && arg0_buf.length > 512) {
-          setRamCacheEntry(preview_hash, arg0_buf, etag)
-          writeDiskCacheAsync(cache_dir, disk_path, arg0_buf, og_cfg.cache_max_entries || 400)
+          setOgRamCacheEntry(preview_hash, arg0_buf, etag)
+          writeOgDiskCache(cache_dir, preview_hash, arg0_buf, og_cfg.cache_max_entries || 400)
         }
         return arg0_buf
       })
@@ -321,18 +385,35 @@ export async function getOrCaptureOgPreviewAsync (
     in_flight_captures.set(preview_hash, capture_promise)
   }
 
-  let captured_buf = await capture_promise
+  let captured_buf: Buffer | null = null
+  if (sync_budget_ms !== undefined && sync_budget_ms > 0) {
+    let budget_timer: NodeJS.Timeout | null = null
+    captured_buf = await Promise.race<Buffer | null>([
+      capture_promise,
+      new Promise<null>((arg0_resolve) => {
+        budget_timer = setTimeout(() => {
+          arg0_resolve(null)
+        }, sync_budget_ms)
+      }),
+    ])
+    if (budget_timer)
+      clearTimeout(budget_timer)
+  } else {
+    captured_buf = await capture_promise
+  }
+
   if (captured_buf && captured_buf.length > 512) {
     return {
       buffer: captured_buf,
       cache_hit: false,
       etag: etag,
+      hash: preview_hash,
       is_fallback: false,
       is_now: is_now,
     }
   }
 
-  //4. Graceful fallback to root banner JPEG
+  //4. Graceful fallback to root banner JPEG (non-cached so next retry serves the warmed capture)
   let fallback_buf = readRootBannerBuffer(root_dir, og_cfg.banner_filename)
 
   //Return statement
@@ -340,6 +421,7 @@ export async function getOrCaptureOgPreviewAsync (
     buffer: fallback_buf,
     cache_hit: false,
     etag: '"og-fallback"',
+    hash: preview_hash,
     is_fallback: true,
     is_now: is_now,
   }
@@ -421,7 +503,7 @@ async function getOrLaunchBrowserAsync (arg0_og_cfg: OgConfig): Promise<Browser 
 
 
 /**
- * Triggers a non-blocking background capture to warm the cache for a dynamic shareable link.
+ * Triggers a non-blocking background capture to warm the cache for a dynamic shareable link or hash.
  *
  * @param {OgPreviewRequestOptions} arg0_options
  *
@@ -436,37 +518,10 @@ export function prewarmOgPreview (arg0_options: OgPreviewRequestOptions): void {
     return
 
   //Function body
-  void getOrCaptureOgPreviewAsync(options).catch(() => {})
-}
-
-
-/**
- * Reads the root generic banner JPEG from the repository root (or `dist/` fallback).
- *
- * @param {string} arg0_root_dir
- * @param {string} [arg1_filename='og_banner.jpg']
- *
- * @returns {Buffer}
- */
-export function readRootBannerBuffer (arg0_root_dir: string, arg1_filename: string = 'og_banner.jpg'): Buffer {
-  //Convert from parameters
-  let filename = arg1_filename
-  let root_dir = arg0_root_dir
-
-  //Declare local instance variables
-  let root_path = path.join(root_dir, filename)
-  let dist_path = path.join(root_dir, 'dist', filename)
-
-  //Function body
-  try {
-    if (fs.existsSync(root_path))
-      return fs.readFileSync(root_path)
-    if (fs.existsSync(dist_path))
-      return fs.readFileSync(dist_path)
-  } catch {}
-
-  //Return statement
-  return Buffer.alloc(0)
+  void getOrCaptureOgPreviewAsync({
+    ...options,
+    sync_budget_ms: 0,
+  }).catch(() => {})
 }
 
 
@@ -517,101 +572,55 @@ function scheduleBrowserIdleShutdown (arg0_idle_ms: number): void {
 
 
 /**
- * Inserts a JPEG buffer into the bounded in-memory LRU preview cache.
+ * Schedules a non-blocking background warm-up of headless Chromium shortly after server boot
+ * so the first real Discord / social bot share avoids cold browser startup latency.
  *
- * @param {string} arg0_key
- * @param {Buffer} arg1_buffer
- * @param {string} arg2_etag
+ * @param {string} arg0_config_dir
  *
  * @returns {void}
  */
-function setRamCacheEntry (arg0_key: string, arg1_buffer: Buffer, arg2_etag: string): void {
+export function scheduleWarmBrowserBoot (arg0_config_dir: string): void {
   //Convert from parameters
-  let buffer = arg1_buffer
-  let etag = arg2_etag
-  let key = arg0_key
+  let config_dir = arg0_config_dir
+
+  //Guard clauses
+  if (browser_boot_scheduled)
+    return
+
+  //Declare local instance variables
+  let og_cfg = loadOgConfig(config_dir)
+
+  //Guard clauses
+  if (!og_cfg.capture_prewarm_browser_on_boot)
+    return
 
   //Function body
-  if (ram_jpeg_cache.has(key))
-    ram_jpeg_cache.delete(key)
-  for (; ram_jpeg_cache.size >= MAX_RAM_CACHE_ENTRIES;) {
-    let oldest = ram_jpeg_cache.keys().next().value
-    if (oldest !== undefined)
-      ram_jpeg_cache.delete(oldest)
-    else
-      break
-  }
-  ram_jpeg_cache.set(key, { buffer, cached_at_ms: Date.now(), etag })
+  browser_boot_scheduled = true
+  let boot_timer = setTimeout(() => {
+    void getOrLaunchBrowserAsync(og_cfg)
+      .then((arg0_b) => {
+        if (arg0_b)
+          scheduleBrowserIdleShutdown(og_cfg.capture_browser_idle_ms || 1800000)
+      })
+      .catch(() => {})
+  }, 5000)
+  if (typeof boot_timer.unref === 'function')
+    boot_timer.unref()
 }
 
 
 /**
- * Cleanly shuts down any running headless preview browser instance (called on HTTP server close).
+ * Cleanly shuts down any running headless preview browser instance and flushes pending hash index state.
  *
  * @returns {Promise<void>}
  */
 export async function shutdownOgPreviewService (): Promise<void> {
   //Function body
   clearBrowserIdleTimer()
+  flushOgHashIndexToDisk()
   if (warm_browser) {
     let closing = warm_browser
     warm_browser = null
     await closing.close().catch(() => {})
-  }
-}
-
-
-/**
- * Writes a rendered JPEG buffer to the persistent disk cache and prunes the oldest files beyond `arg3_max_entries`.
- *
- * @param {string} arg0_cache_dir
- * @param {string} arg1_disk_path
- * @param {Buffer} arg2_buffer
- * @param {number} arg3_max_entries
- *
- * @returns {void}
- */
-function writeDiskCacheAsync (
-  arg0_cache_dir: string,
-  arg1_disk_path: string,
-  arg2_buffer: Buffer,
-  arg3_max_entries: number
-): void {
-  //Convert from parameters
-  let buffer = arg2_buffer
-  let cache_dir = arg0_cache_dir
-  let disk_path = arg1_disk_path
-  let max_entries = Math.max(20, arg3_max_entries)
-
-  //Function body
-  try {
-    if (!fs.existsSync(cache_dir))
-      fs.mkdirSync(cache_dir, { recursive: true })
-    let tmp_path = `${disk_path}.${process.pid}.${Date.now()}.tmp`
-    fs.writeFileSync(tmp_path, buffer)
-    fs.renameSync(tmp_path, disk_path)
-
-    let files = fs.readdirSync(cache_dir).filter((arg0_f) => arg0_f.endsWith('.jpg'))
-    if (files.length > max_entries) {
-      let stats_array = files
-        .map((arg0_f) => {
-          let full_p = path.join(cache_dir, arg0_f)
-          try {
-            return { mtime: fs.statSync(full_p).mtimeMs, path: full_p }
-          } catch {
-            return { mtime: 0, path: full_p }
-          }
-        })
-        .sort((arg0_a, arg1_b) => arg0_a.mtime - arg1_b.mtime)
-
-      let remove_count = stats_array.length - max_entries
-      for (let i = 0; i < remove_count; i++) {
-        try {
-          fs.unlinkSync(stats_array[i].path)
-        } catch {}
-      }
-    }
-  } catch (arg0_err) {
-    console.warn('[OgPreviewService] Disk cache write failed:', arg0_err)
   }
 }

@@ -6,8 +6,14 @@ import type { ParsedUrlQuery } from 'querystring'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
 import { isShareableMapPathname } from '../framework/utils/url_state.ts'
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
-import { buildOgMetaForUrl, injectOgMetaIntoHtml, loadOgConfig } from './og_meta_service.ts'
-import { prewarmOgPreview, readRootBannerBuffer } from './og_preview_service.ts'
+import { buildOgMetaForUrl, injectOgMetaIntoHtml, loadOgConfig, renderBotOgHtml } from './og_meta_service.ts'
+import {
+  prewarmOgPreview,
+  readRootBannerBuffer,
+  registerOgPreviewTarget,
+  scheduleWarmBrowserBoot,
+} from './og_preview_service.ts'
+import { validateServerUrlIdRegistry } from './url_ids_server.ts'
 import { handleAtlasRoute } from './routes/atlas_routes.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
@@ -169,9 +175,11 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     }
     cached_layers_sig = computeLayersConfigSignature(config_dir)
     cached_layers_json = JSON.stringify({ layers: registry.layers, total: Object.keys(registry.layers).length })
+    validateServerUrlIdRegistry(config_dir, registry.layers)
   }
   reloadRegistry()
   refresh_permissions_cache()
+  scheduleWarmBrowserBoot(config_dir)
 
   //Ensure exports directory exists
   if (!fs.existsSync(exports_dir))
@@ -239,60 +247,115 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   //Return statement
   return function (req: IncomingMessage, res: ServerResponse, next: () => void) {
     let raw_url = req.url || '/'
+
+    //Fast-path bypass for Vite dev modules, HMR internals, and static assets (zero URL parsing or disk stat)
+    if (
+      raw_url.startsWith('/core/') ||
+      raw_url.startsWith('/node_modules/') ||
+      raw_url.startsWith('/assets/') ||
+      raw_url.startsWith('/gfx/') ||
+      raw_url.startsWith('/data/') ||
+      raw_url.startsWith('/common/') ||
+      raw_url.startsWith('/localisation/') ||
+      raw_url.startsWith('/@vite/') ||
+      raw_url.startsWith('/@react-refresh') ||
+      raw_url.startsWith('/@fs/') ||
+      raw_url.startsWith('/@id/') ||
+      raw_url.startsWith('/favicon') ||
+      raw_url.startsWith('/icons')
+    ) {
+      next()
+      return
+    }
+
     let parsed_url = new URL(raw_url, 'http://localhost')
     let pathname = parsed_url.pathname
-    let og_cfg = loadOgConfig(config_dir)
-    let banner_route = `/${og_cfg.banner_filename}`
 
     //Route 0a: Serve root generic OG banner JPEG directly from repository root (with dist/ fallback)
-    if ((req.method === 'GET' || req.method === 'HEAD') && pathname === banner_route) {
-      let banner_buf = readRootBannerBuffer(root_dir, og_cfg.banner_filename)
-      if (banner_buf.length > 0) {
-        res.statusCode = 200
-        res.setHeader('Content-Type', 'image/jpeg')
-        res.setHeader('Content-Length', String(banner_buf.length))
-        res.setHeader('Cache-Control', 'public, max-age=86400')
-        if (req.method === 'HEAD') {
-          res.end()
-        } else {
-          res.end(banner_buf)
+    if (
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      pathname.endsWith('.jpg') &&
+      pathname.indexOf('/', 1) === -1
+    ) {
+      let og_cfg = loadOgConfig(config_dir)
+      if (pathname === `/${og_cfg.banner_filename}`) {
+        let banner_buf = readRootBannerBuffer(root_dir, og_cfg.banner_filename)
+        if (banner_buf.length > 0) {
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'image/jpeg')
+          res.setHeader('Content-Length', String(banner_buf.length))
+          res.setHeader('Cache-Control', 'public, max-age=86400')
+          if (req.method === 'HEAD') {
+            res.end()
+          } else {
+            res.end(banner_buf)
+          }
+          return
         }
-        return
       }
     }
 
-    //Route 0b: Serve SPA index.html with enforced base or dynamic OpenGraph/Twitter meta tags for `/` and `/@lat,lng,zoomz`
+    //Route 0b: Serve SPA index.html (or minimal zero-script HTML for social bots) with enforced base or dynamic OpenGraph/Twitter meta tags
     let is_html_navigation = (
       (req.method === 'GET' || req.method === 'HEAD') &&
       (pathname === '/' || pathname === '/index.html' || isShareableMapPathname(pathname))
     )
     if (is_html_navigation) {
-      let current_sig = computeLayersConfigSignature(config_dir)
-      if (current_sig !== cached_layers_sig)
-        reloadRegistry()
-
+      let nav_start_ms = Date.now()
       let og_result = buildOgMetaForUrl(raw_url, registry.layers, config_dir, req)
+      let ua = String(req.headers['user-agent'] || '')
+      let is_social_bot = SOCIAL_BOT_UA_REGEX.test(ua)
+
+      //Register <hash> -> canonical_path immediately so clean `/og/<hash>.jpg` resolves before the HTML response completes
+      if (og_result.meta.is_dynamic && og_result.meta.preview_hash) {
+        registerOgPreviewTarget(
+          root_dir,
+          config_dir,
+          og_result.meta.preview_hash,
+          og_result.meta.canonical_path,
+          Boolean(og_result.parsed.isNow)
+        )
+      }
 
       //Pre-warm dynamic OG preview JPEG in background for social media crawlers so the follow-up image fetch is instantaneous
-      let ua = String(req.headers['user-agent'] || '')
       if (
         og_result.meta.is_dynamic &&
         !og_result.parsed.isOgCapture &&
         !og_result.parsed.isHeadlessExport &&
-        SOCIAL_BOT_UA_REGEX.test(ua)
+        is_social_bot
       ) {
         prewarmOgPreview({
           config_dir: config_dir,
           local_origin: get_local_origin(),
+          preview_hash: og_result.meta.preview_hash,
           root_dir: root_dir,
           target_path: og_result.meta.canonical_path,
         })
+      }
+
+      //Dedicated bot-only minimal static HTML fast-path (< 1,2 kB, <meta charset> first, zero <script> preamble, exact Content-Length)
+      if (is_social_bot && !og_result.parsed.isOgCapture && !og_result.parsed.isHeadlessExport) {
+        let bot_html = renderBotOgHtml(og_result.meta)
+        let bot_buf = Buffer.from(bot_html, 'utf-8')
+        let short_ua = ua.replace(/[\r\n]+/g, ' ').trim().slice(0, 64)
+        console.log(`[OG] html bot="${short_ua}" path=${og_result.meta.canonical_path} hash=${og_result.meta.preview_hash || 'base'} status=200 bytes=${bot_buf.length} ms=${Date.now() - nav_start_ms}`)
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'text/html; charset=utf-8')
+        res.setHeader('Content-Length', String(bot_buf.length))
+        res.setHeader('Cache-Control', 'public, max-age=300')
+        res.setHeader('Vary', 'User-Agent')
+        if (req.method === 'HEAD')
+          res.end()
+        else
+          res.end(bot_buf)
+        return
       }
 
       if (req.method === 'HEAD') {
         res.statusCode = 200
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         res.setHeader('Cache-Control', 'no-cache')
+        res.setHeader('Vary', 'User-Agent')
         res.end()
         return
       }
@@ -313,7 +376,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
           } else {
             let dev_html_path = path.join(root_dir, 'index.html')
             let raw_html = fs.readFileSync(dev_html_path, 'utf-8')
-            base_html = transform_html ? await transform_html(raw_url, raw_html) : raw_html
+            base_html = transform_html ? await transform_html('/', raw_html) : raw_html
           }
 
           let final_html = injectOgMetaIntoHtml(base_html, og_result.meta)
@@ -321,6 +384,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
             res.statusCode = 200
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
             res.setHeader('Cache-Control', 'no-cache')
+            res.setHeader('Vary', 'User-Agent')
             res.end(final_html)
           }
         } catch (arg0_err) {
@@ -460,11 +524,12 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       return
     }
 
-    //Route 21: OpenGraph dynamic preview image and cache pre-warming routes
+    //Route 21: OpenGraph dynamic preview image, diagnostics, and cache pre-warming routes
     if (pathname.startsWith('/og/') || pathname.startsWith('/api/og/')) {
       handleOgRoute({
         config_dir: config_dir,
         get_local_origin: get_local_origin,
+        layers: registry.layers,
         pathname: pathname,
         query: query,
         req: req,

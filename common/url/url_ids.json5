@@ -1,0 +1,370 @@
+{
+  // =========================================================================
+  // Confoederatio Dataview Permanent Numeric URL ID Registry (JSON5)
+  // =========================================================================
+  // IMMUTABILITY POLICY:
+  //   1. Once an integer `id` is assigned inside a namespace, NEVER reassign
+  //      that integer to a different semantic entity.
+  //   2. When renaming a key in `common/layers/*.json5`, update `key` in place
+  //      and append the previous string key to `legacy_keys`.
+  //   3. When retiring or merging an entry, change `status` to "retired" and
+  //      optionally set `redirect_to` to the successor numeric ID. Keep the
+  //      entry in this file permanently so the integer is never reused.
+  //   4. New dataset domains must claim an unused block in `taken_ranges`.
+  // =========================================================================
+
+  schema_version: 1,
+
+  // Master ledger of allocated and reserved numeric blocks across all namespaces.
+  taken_ranges: {
+    layers: [
+      { min: 0, max: 99, owner: "default.json5", status: "active", allocated_date: "2026-12-19", notes: "Default basemap and system views" },
+      { min: 100, max: 199, owner: "eoscala.json5", status: "active", allocated_date: "2026-12-19", notes: "Eoscala Economics rasters and sub-layers" },
+      { min: 200, max: 299, owner: "eoscala_rsna.json5", status: "active", allocated_date: "2026-12-19", notes: "Eoscala rSNA vector economic accounts" },
+      { min: 300, max: 399, owner: "velkscala.json5", status: "active", allocated_date: "2026-12-19", notes: "Velkscala Demographics rasters" },
+      { min: 400, max: 499, owner: "velkscala_landuse.json5", status: "active", allocated_date: "2026-12-19", notes: "Velkscala Land Use rasters" },
+      { min: 500, max: 599, owner: "hollinger.json5", status: "active", allocated_date: "2026-12-19", notes: "Hollinger Ecology, Climate, Elevation, and Land Surface layers" },
+      { min: 600, max: 899, owner: "unallocated", status: "reserved", allocated_date: "2026-12-19", notes: "Reserved 100-ID blocks for future dataset domains" },
+      { min: 900, max: 949, owner: "atlas.json5", status: "active", allocated_date: "2026-12-19", notes: "Atlas border vector layers when referenced as primary IDs" },
+      { min: 950, max: 999, owner: "stadester.json5", status: "active", allocated_date: "2026-12-19", notes: "Stadestér city vector layers when referenced as primary IDs" },
+    ],
+    projections: [
+      { min: 0, max: 99, owner: "map.json5", status: "active", allocated_date: "2026-12-19", notes: "Map projection identifiers (0 = Mercator protocol v1 baseline)" },
+    ],
+    stadester_datasets: [
+      { min: 0, max: 99, owner: "stadester.json5", status: "active", allocated_date: "2026-12-19", notes: "Stadestér version identifiers (0 = disabled sentinel)" },
+    ],
+    border_datasets: [
+      { min: 0, max: 99, owner: "atlas.json5", status: "active", allocated_date: "2026-12-19", notes: "Atlas border and subadmin dataset identifiers (0 = disabled sentinel)" },
+    ],
+    palettes: [
+      { min: 0, max: 0, owner: "system", status: "active", allocated_date: "2026-12-19", notes: "Default palette sentinel" },
+      { min: 1, max: 39, owner: "types.ts", status: "active", allocated_date: "2026-12-19", notes: "Sequential Multi-Hue palettes" },
+      { min: 40, max: 59, owner: "types.ts", status: "active", allocated_date: "2026-12-19", notes: "Sequential Single-Hue palettes" },
+      { min: 60, max: 79, owner: "types.ts", status: "active", allocated_date: "2026-12-19", notes: "Diverging palettes" },
+      { min: 80, max: 99, owner: "types.ts", status: "active", allocated_date: "2026-12-19", notes: "Cyclical palettes" },
+    ],
+    basemaps: [
+      { min: 0, max: 99, owner: "map.json5", status: "active", allocated_date: "2026-12-19", notes: "Basemap tile style identifiers" },
+    ],
+    variable_selector_keys: [
+      { min: 0, max: 99, owner: "layers/*.json5", status: "active", allocated_date: "2026-12-19", notes: "Variable selector dimension keys" },
+    ],
+    variable_selector_options: [
+      { min: 0, max: 99, owner: "layers/*.json5", status: "active", allocated_date: "2026-12-19", notes: "Per-dimension selector option IDs (scoped by selector key)" },
+    ],
+    display_enums: [
+      { min: 0, max: 99, owner: "types.ts", status: "active", allocated_date: "2026-12-19", notes: "Scale types, bounds modes, legend positions, line styles, rSNA enums" },
+    ],
+  },
+
+  namespaces: {
+    layers: [
+      // 0-99: Default / System
+      { id: 0, key: "default_basemap", status: "active", since: "2026-12-19" },
+
+      // 100-199: Eoscala (Economics)
+      { id: 100, key: "GDP_nominal", status: "active", since: "2026-12-19" },
+      { id: 101, key: "GDP_nominal_pc", status: "active", since: "2026-12-19" },
+      { id: 102, key: "GDP_PPP", status: "active", since: "2026-12-19" },
+      { id: 103, key: "GDP_PPP_pc", status: "active", since: "2026-12-19" },
+      { id: 104, key: "gini", status: "active", since: "2026-12-19" },
+      { id: 105, key: "labourforce", status: "active", since: "2026-12-19" },
+      { id: 106, key: "labourforce.labourforce_total", status: "active", since: "2026-12-19" },
+      { id: 107, key: "labourforce.labourforce_female", status: "active", since: "2026-12-19" },
+      { id: 108, key: "labourforce.labourforce_male", status: "active", since: "2026-12-19" },
+      { id: 109, key: "lfpr", status: "active", since: "2026-12-19" },
+      { id: 110, key: "lfpr.lfpr_female", status: "active", since: "2026-12-19" },
+      { id: 111, key: "lfpr.lfpr_male", status: "active", since: "2026-12-19" },
+      { id: 112, key: "professions_percentage", status: "active", since: "2026-12-19" },
+      { id: 113, key: "professions_total", status: "active", since: "2026-12-19" },
+      { id: 114, key: "wealth_income", status: "active", since: "2026-12-19" },
+
+      // 200-299: Eoscala (rSNA)
+      { id: 200, key: "rsna_explorer", status: "active", since: "2026-12-19" },
+      { id: 201, key: "rsna_br_mitchell", status: "active", since: "2026-12-19" },
+      { id: 202, key: "rsna_global_collaboratory", status: "active", since: "2026-12-19" },
+      { id: 203, key: "rsna_wid", status: "active", since: "2026-12-19" },
+
+      // 300-399: Velkscala (Demographics)
+      { id: 300, key: "population_total", status: "active", since: "2026-12-19" },
+      { id: 301, key: "population_density", status: "active", since: "2026-12-19" },
+      { id: 302, key: "population_urban", status: "active", since: "2026-12-19" },
+      { id: 303, key: "population_rural", status: "active", since: "2026-12-19" },
+      { id: 304, key: "age_sex", status: "active", since: "2026-12-19" },
+      { id: 305, key: "births", status: "active", since: "2026-12-19" },
+      { id: 306, key: "deaths", status: "active", since: "2026-12-19" },
+      { id: 307, key: "net_migration", status: "active", since: "2026-12-19" },
+      { id: 308, key: "migration_gender", status: "active", since: "2026-12-19" },
+
+      // 400-499: Velkscala (Land Use)
+      { id: 400, key: "alcc", status: "active", since: "2026-12-19" },
+      { id: 401, key: "conv_rangeland", status: "active", since: "2026-12-19" },
+      { id: 402, key: "cropland", status: "active", since: "2026-12-19" },
+      { id: 403, key: "grazing", status: "active", since: "2026-12-19" },
+      { id: 404, key: "ir_norice", status: "active", since: "2026-12-19" },
+      { id: 405, key: "ir_rice", status: "active", since: "2026-12-19" },
+      { id: 406, key: "pasture", status: "active", since: "2026-12-19" },
+      { id: 407, key: "rangeland", status: "active", since: "2026-12-19" },
+      { id: 408, key: "rf_norice", status: "active", since: "2026-12-19" },
+      { id: 409, key: "rf_rice", status: "active", since: "2026-12-19" },
+      { id: 410, key: "shifting", status: "active", since: "2026-12-19" },
+      { id: 411, key: "tot_irri", status: "active", since: "2026-12-19" },
+      { id: 412, key: "tot_rainfed", status: "active", since: "2026-12-19" },
+      { id: 413, key: "tot_rice", status: "active", since: "2026-12-19" },
+
+      // 500-599: Hollinger (Ecology)
+      { id: 500, key: "anthromes", status: "active", since: "2026-12-19" },
+      { id: 501, key: "carrying_capacity", status: "active", since: "2026-12-19" },
+      { id: 502, key: "climate_koeppen_geiger", status: "active", since: "2026-12-19" },
+      { id: 503, key: "climate_trewartha", status: "active", since: "2026-12-19" },
+      { id: 504, key: "elevation", status: "active", since: "2026-12-19" },
+      { id: 505, key: "evapotranspiration", status: "active", since: "2026-12-19" },
+      { id: 506, key: "holdridge_lifezones", status: "active", since: "2026-12-19" },
+      { id: 507, key: "land_surface", status: "active", since: "2026-12-19" },
+      { id: 508, key: "precipitation", status: "active", since: "2026-12-19" },
+      { id: 509, key: "temperature", status: "active", since: "2026-12-19" },
+      { id: 510, key: "water_availability", status: "active", since: "2026-12-19" },
+
+      // 900-949: Atlas Vector Layers
+      { id: 900, key: "defacto_borders", status: "active", since: "2026-12-19", legacy_keys: ["detailed_borders", "simplified_borders"] },
+      { id: 901, key: "dejure_borders", status: "active", since: "2026-12-19", legacy_keys: ["statistical_borders"] },
+      { id: 902, key: "subadmin_borders", status: "active", since: "2026-12-19", legacy_keys: ["adm_unified_borders"] },
+
+      // 950-999: Stadestér Vector Layers
+      { id: 950, key: "stadester", status: "active", since: "2026-12-19", legacy_keys: ["stadester_cities"] },
+    ],
+
+    projections: [
+      { id: 0, key: "Mercator", status: "active", since: "2026-12-19", legacy_keys: ["mercator", "m"] },
+      { id: 1, key: "Globe", status: "active", since: "2026-12-19", legacy_keys: ["globe", "g"] },
+      { id: 2, key: "EqualEarth", status: "active", since: "2026-12-19", legacy_keys: ["equalearth", "ee"] },
+      { id: 3, key: "Equirectangular", status: "active", since: "2026-12-19", legacy_keys: ["equirectangular", "eq"] },
+    ],
+
+    stadester_datasets: [
+      { id: 0, key: "off", status: "active", since: "2026-12-19", legacy_keys: ["false", "none"] },
+      { id: 1, key: "stadester_1.0", status: "active", since: "2026-12-19" },
+      { id: 2, key: "stadester_1.1", status: "active", since: "2026-12-19" },
+      { id: 3, key: "stadester_2.0", status: "active", since: "2026-12-19" },
+    ],
+
+    border_datasets: [
+      { id: 0, key: "off", status: "active", since: "2026-12-19", legacy_keys: ["false", "none"] },
+      { id: 1, key: "defacto_borders", status: "active", since: "2026-12-19", legacy_keys: ["detailed_borders", "simplified_borders"] },
+      { id: 2, key: "dejure_borders", status: "active", since: "2026-12-19", legacy_keys: ["statistical_borders"] },
+      { id: 3, key: "adm_unified_borders", status: "active", since: "2026-12-19", legacy_keys: ["subadmin_borders"] },
+      { id: 4, key: "adm1_borders", status: "active", since: "2026-12-19" },
+      { id: 5, key: "adm2_borders", status: "active", since: "2026-12-19" },
+      { id: 6, key: "adm3_borders", status: "active", since: "2026-12-19" },
+    ],
+
+    palettes: [
+      // 0: Sentinel
+      { id: 0, key: "Default", status: "active", since: "2026-12-19" },
+
+      // 1-39: Sequential Multi-Hue
+      { id: 1, key: "Viridis", status: "active", since: "2026-12-19" },
+      { id: 2, key: "Plasma", status: "active", since: "2026-12-19" },
+      { id: 3, key: "Inferno", status: "active", since: "2026-12-19" },
+      { id: 4, key: "Magma", status: "active", since: "2026-12-19" },
+      { id: 5, key: "Cividis", status: "active", since: "2026-12-19" },
+      { id: 6, key: "Turbo", status: "active", since: "2026-12-19" },
+      { id: 7, key: "Warm", status: "active", since: "2026-12-19" },
+      { id: 8, key: "Cool", status: "active", since: "2026-12-19" },
+      { id: 9, key: "CubehelixDefault", status: "active", since: "2026-12-19" },
+      { id: 10, key: "BuGn", status: "active", since: "2026-12-19" },
+      { id: 11, key: "BuPu", status: "active", since: "2026-12-19" },
+      { id: 12, key: "GnBu", status: "active", since: "2026-12-19" },
+      { id: 13, key: "OrRd", status: "active", since: "2026-12-19" },
+      { id: 14, key: "PuBu", status: "active", since: "2026-12-19" },
+      { id: 15, key: "PuBuGn", status: "active", since: "2026-12-19" },
+      { id: 16, key: "PuRd", status: "active", since: "2026-12-19" },
+      { id: 17, key: "RdPu", status: "active", since: "2026-12-19" },
+      { id: 18, key: "YlGn", status: "active", since: "2026-12-19" },
+      { id: 19, key: "YlGnBu", status: "active", since: "2026-12-19" },
+      { id: 20, key: "YlOrBr", status: "active", since: "2026-12-19" },
+      { id: 21, key: "YlOrRd", status: "active", since: "2026-12-19" },
+
+      // 40-59: Sequential Single-Hue
+      { id: 40, key: "Blues", status: "active", since: "2026-12-19" },
+      { id: 41, key: "Greens", status: "active", since: "2026-12-19" },
+      { id: 42, key: "Greys", status: "active", since: "2026-12-19" },
+      { id: 43, key: "Oranges", status: "active", since: "2026-12-19" },
+      { id: 44, key: "Purples", status: "active", since: "2026-12-19" },
+      { id: 45, key: "Reds", status: "active", since: "2026-12-19" },
+
+      // 60-79: Diverging
+      { id: 60, key: "BrBG", status: "active", since: "2026-12-19" },
+      { id: 61, key: "PRGn", status: "active", since: "2026-12-19" },
+      { id: 62, key: "PiYG", status: "active", since: "2026-12-19" },
+      { id: 63, key: "PuOr", status: "active", since: "2026-12-19" },
+      { id: 64, key: "RdBu", status: "active", since: "2026-12-19" },
+      { id: 65, key: "RdGy", status: "active", since: "2026-12-19" },
+      { id: 66, key: "RdYlBu", status: "active", since: "2026-12-19" },
+      { id: 67, key: "RdYlGn", status: "active", since: "2026-12-19" },
+      { id: 68, key: "Spectral", status: "active", since: "2026-12-19" },
+
+      // 80-99: Cyclical
+      { id: 80, key: "Rainbow", status: "active", since: "2026-12-19" },
+      { id: 81, key: "Sinebow", status: "active", since: "2026-12-19" },
+    ],
+
+    basemaps: [
+      { id: 0, key: "dark", status: "active", since: "2026-12-19" },
+      { id: 1, key: "light", status: "active", since: "2026-12-19" },
+      { id: 2, key: "satellite", status: "active", since: "2026-12-19" },
+      { id: 3, key: "topo", status: "active", since: "2026-12-19" },
+      { id: 4, key: "none", status: "active", since: "2026-12-19" },
+    ],
+
+    variable_selector_keys: [
+      { id: 0, key: "gender", status: "active", since: "2026-12-19" },
+      { id: 1, key: "age", status: "active", since: "2026-12-19" },
+      { id: 2, key: "profession", status: "active", since: "2026-12-19" },
+      { id: 3, key: "indicator", status: "active", since: "2026-12-19" },
+      { id: 4, key: "metric", status: "active", since: "2026-12-19" },
+      { id: 5, key: "month", status: "active", since: "2026-12-19" },
+    ],
+
+    scale_types: [
+      { id: 0, key: "linear", status: "active", since: "2026-12-19" },
+      { id: 1, key: "pseudo-log", status: "active", since: "2026-12-19" },
+    ],
+
+    bounds_modes: [
+      { id: 0, key: "Manual", status: "active", since: "2026-12-19" },
+      { id: 1, key: "Percentile", status: "active", since: "2026-12-19" },
+      { id: 2, key: "Absolute", status: "active", since: "2026-12-19" },
+    ],
+
+    downsample_methods: [
+      { id: 0, key: "average", status: "active", since: "2026-12-19" },
+      { id: 1, key: "minimum", status: "active", since: "2026-12-19" },
+      { id: 2, key: "maximum", status: "active", since: "2026-12-19" },
+      { id: 3, key: "near", status: "active", since: "2026-12-19" },
+    ],
+
+    legend_positions: [
+      { id: 0, key: "top-left", status: "active", since: "2026-12-19" },
+      { id: 1, key: "top-center", status: "active", since: "2026-12-19", legacy_keys: ["top-centre"] },
+      { id: 2, key: "top-right", status: "active", since: "2026-12-19" },
+      { id: 3, key: "bottom-left", status: "active", since: "2026-12-19" },
+      { id: 4, key: "bottom-center", status: "active", since: "2026-12-19", legacy_keys: ["bottom-centre"] },
+      { id: 5, key: "bottom-right", status: "active", since: "2026-12-19" },
+    ],
+
+    stadester_color_modes: [
+      { id: 0, key: "growth", status: "active", since: "2026-12-19" },
+      { id: 1, key: "population", status: "active", since: "2026-12-19" },
+      { id: 2, key: "region", status: "active", since: "2026-12-19" },
+      { id: 3, key: "continent", status: "active", since: "2026-12-19" },
+    ],
+
+    capital_color_modes: [
+      { id: 0, key: "state", status: "active", since: "2026-12-19" },
+      { id: 1, key: "constant", status: "active", since: "2026-12-19" },
+    ],
+
+    border_line_styles: [
+      { id: 0, key: "solid", status: "active", since: "2026-12-19" },
+      { id: 1, key: "dashed", status: "active", since: "2026-12-19" },
+      { id: 2, key: "dotted", status: "active", since: "2026-12-19" },
+    ],
+
+    spike_scale_modes: [
+      { id: 0, key: "linear", status: "active", since: "2026-12-19" },
+      { id: 1, key: "percentile", status: "active", since: "2026-12-19" },
+      { id: 2, key: "blend", status: "active", since: "2026-12-19" },
+    ],
+
+    render_modes: [
+      { id: 0, key: "raster", status: "active", since: "2026-12-19" },
+      { id: 1, key: "vector", status: "active", since: "2026-12-19" },
+    ],
+
+    rsna_sources: [
+      { id: 0, key: "all", status: "active", since: "2026-12-19" },
+      { id: 1, key: "harmonised", status: "active", since: "2026-12-19" },
+      { id: 2, key: "br_mitchell", status: "active", since: "2026-12-19" },
+      { id: 3, key: "wid", status: "active", since: "2026-12-19" },
+      { id: 4, key: "global_collaboratory", status: "active", since: "2026-12-19" },
+    ],
+
+    rsna_granularities: [
+      { id: 0, key: "active", status: "active", since: "2026-12-19" },
+      { id: 1, key: "country", status: "active", since: "2026-12-19" },
+      { id: 2, key: "subadmin", status: "active", since: "2026-12-19" },
+      { id: 3, key: "city", status: "active", since: "2026-12-19" },
+    ],
+
+    rsna_buckets: [
+      { id: 0, key: "J_NATIONAL_ACCOUNTS", status: "active", since: "2026-12-19" },
+      { id: 1, key: "GC_LABOUR_REL", status: "active", since: "2026-12-19" },
+      { id: 2, key: "WID_DINA", status: "active", since: "2026-12-19" },
+    ],
+  },
+
+  // Per-dimension permanent numeric IDs for variable_selectors option values.
+  variable_selector_options: {
+    gender: [
+      { id: 0, key: "f", status: "active", since: "2026-12-19" },
+      { id: 1, key: "m", status: "active", since: "2026-12-19" },
+      { id: 2, key: "t", status: "active", since: "2026-12-19" },
+      { id: 3, key: "female", status: "active", since: "2026-12-19" },
+      { id: 4, key: "male", status: "active", since: "2026-12-19" },
+    ],
+    age: [
+      { id: 0, key: "00", status: "active", since: "2026-12-19" },
+      { id: 1, key: "01", status: "active", since: "2026-12-19" },
+      { id: 2, key: "05", status: "active", since: "2026-12-19" },
+      { id: 3, key: "10", status: "active", since: "2026-12-19" },
+      { id: 4, key: "15", status: "active", since: "2026-12-19" },
+      { id: 5, key: "20", status: "active", since: "2026-12-19" },
+      { id: 6, key: "25", status: "active", since: "2026-12-19" },
+      { id: 7, key: "30", status: "active", since: "2026-12-19" },
+      { id: 8, key: "35", status: "active", since: "2026-12-19" },
+      { id: 9, key: "40", status: "active", since: "2026-12-19" },
+      { id: 10, key: "45", status: "active", since: "2026-12-19" },
+      { id: 11, key: "50", status: "active", since: "2026-12-19" },
+      { id: 12, key: "55", status: "active", since: "2026-12-19" },
+      { id: 13, key: "60", status: "active", since: "2026-12-19" },
+      { id: 14, key: "65", status: "active", since: "2026-12-19" },
+      { id: 15, key: "70", status: "active", since: "2026-12-19" },
+      { id: 16, key: "75", status: "active", since: "2026-12-19" },
+      { id: 17, key: "80", status: "active", since: "2026-12-19" },
+    ],
+    profession: [
+      { id: 0, key: "agriculture", status: "active", since: "2026-12-19" },
+      { id: 1, key: "informal_labour", status: "active", since: "2026-12-19" },
+      { id: 2, key: "manufacturing", status: "active", since: "2026-12-19" },
+      { id: 3, key: "not_in_work", status: "active", since: "2026-12-19" },
+      { id: 4, key: "services", status: "active", since: "2026-12-19" },
+    ],
+    indicator: [
+      { id: 0, key: "net_wealth", status: "active", since: "2026-12-19" },
+      { id: 1, key: "net_income", status: "active", since: "2026-12-19" },
+      { id: 2, key: "disposable_income", status: "active", since: "2026-12-19" },
+      { id: 3, key: "discretionary_income", status: "active", since: "2026-12-19" },
+    ],
+    metric: [
+      { id: 0, key: "aet", status: "active", since: "2026-12-19" },
+      { id: 1, key: "pet", status: "active", since: "2026-12-19" },
+    ],
+    month: [
+      { id: 0, key: "annual", status: "active", since: "2026-12-19" },
+      { id: 1, key: "01", status: "active", since: "2026-12-19" },
+      { id: 2, key: "02", status: "active", since: "2026-12-19" },
+      { id: 3, key: "03", status: "active", since: "2026-12-19" },
+      { id: 4, key: "04", status: "active", since: "2026-12-19" },
+      { id: 5, key: "05", status: "active", since: "2026-12-19" },
+      { id: 6, key: "06", status: "active", since: "2026-12-19" },
+      { id: 7, key: "07", status: "active", since: "2026-12-19" },
+      { id: 8, key: "08", status: "active", since: "2026-12-19" },
+      { id: 9, key: "09", status: "active", since: "2026-12-19" },
+      { id: 10, key: "10", status: "active", since: "2026-12-19" },
+      { id: 11, key: "11", status: "active", since: "2026-12-19" },
+      { id: 12, key: "12", status: "active", since: "2026-12-19" },
+    ],
+  },
+}

@@ -25,6 +25,7 @@ import {
   type ParsedUrlState,
 } from '../framework/utils/url_state.ts'
 import type { ParsedDataLayer } from './layer_parser.ts'
+import { ensureServerUrlIdRegistryLoaded } from './url_ids_server.ts'
 
 export interface OgConfig {
   banner_filename: string
@@ -42,6 +43,9 @@ export interface OgConfig {
   capture_concurrency: number
   capture_height: number
   capture_jpeg_quality: number
+  capture_prewarm_browser_on_boot: boolean
+  capture_sync_budget_ms: number
+  capture_tile_grace_ms: number
   capture_timeout_ms: number
   capture_width: number
   dynamic_site_name: string
@@ -78,10 +82,13 @@ let DEFAULT_OG_CONFIG: OgConfig = {
   cache_max_entries: 400,
   cache_ttl_historical_ms: 86400000,
   cache_ttl_now_ms: 1800000,
-  capture_browser_idle_ms: 300000,
+  capture_browser_idle_ms: 1800000,
   capture_concurrency: 2,
   capture_height: 630,
   capture_jpeg_quality: 82,
+  capture_prewarm_browser_on_boot: true,
+  capture_sync_budget_ms: 4500,
+  capture_tile_grace_ms: 1200,
   capture_timeout_ms: 14000,
   capture_width: 1200,
   dynamic_site_name: 'Confoederatio Dataview',
@@ -89,20 +96,23 @@ let DEFAULT_OG_CONFIG: OgConfig = {
   twitter_card: 'summary_large_image',
 }
 
-let cached_map_defaults: { default_data_layers: string[]; mtime: number } = {
+let cached_map_defaults: { default_data_layers: string[]; last_check_ms: number; mtime: number } = {
   default_data_layers: ['defacto_borders', 'stadester'],
+  last_check_ms: 0,
   mtime: -1,
 }
-let cached_mapmode_labels: { labels: Record<string, string>; mtime: number } = {
+let cached_mapmode_labels: { labels: Record<string, string>; last_check_ms: number; mtime: number } = {
   labels: {
     circle_sizing: 'Outlier View',
     country_analysis: 'Country Statistics',
     spike_map: '3D Elevation',
   },
+  last_check_ms: 0,
   mtime: -1,
 }
-let cached_og_config: { config: OgConfig; mtime: number } = {
+let cached_og_config: { config: OgConfig; last_check_ms: number; mtime: number } = {
   config: DEFAULT_OG_CONFIG,
+  last_check_ms: 0,
   mtime: -1,
 }
 
@@ -133,6 +143,7 @@ export function buildOgMetaForUrl (
   let req = arg3_req
 
   //Declare local instance variables
+  ensureServerUrlIdRegistryLoaded(config_dir)
   let og_cfg = loadOgConfig(config_dir)
   let parsed_url = new URL(raw_url, 'http://localhost')
   let parsed_state = parseUrlState(parsed_url.pathname, parsed_url.search, now)
@@ -170,7 +181,7 @@ export function buildOgMetaForUrl (
   let preview_hash = computePreviewHash(canonical_path, Boolean(parsed_state.isNow), now)
   let og_title = formatDynamicOgTitle(parsed_state, now)
   let og_description = formatDynamicOgDescription(parsed_state, layers, config_dir)
-  let image_url = `${public_origin}/api/og/preview/${preview_hash}.jpg?target=${encodeURIComponent(canonical_path)}`
+  let image_url = `${public_origin}/og/${preview_hash}.jpg`
   let page_url = `${public_origin}${canonical_path}`
 
   //Return statement
@@ -360,6 +371,18 @@ export function formatDynamicOgTitle (arg0_parsed: ParsedUrlState, arg1_now?: Da
   let timeline_year = (parsed.timelineYear !== undefined) ? parsed.timelineYear : 1950
 
   //Function body
+  if (parsed.ufTimestamp !== undefined && Number.isFinite(parsed.ufTimestamp)) {
+    let ts_date = UfDate.convertTimestampToDate(parsed.ufTimestamp)
+    let today = UfDate.getCurrentGmtDate(now)
+    let today_ts = UfDate.getTimestamp(today)
+    if (
+      parsed.ufTimestamp >= today_ts ||
+      (ts_date.year === today.year && ts_date.month === today.month && ts_date.day === today.day)
+    )
+      return 'Now'
+    return UfDate.formatDate(ts_date)
+  }
+
   if (isDateLockedToNow(timeline_year, now))
     return 'Now'
 
@@ -487,7 +510,10 @@ export function injectOgMetaIntoHtml (arg0_html: string, arg1_meta: OgMetaBundle
   let escaped_title = escapeHtmlAttr(meta.title)
   let escaped_twitter_card = escapeHtmlAttr(meta.twitter_card)
   let escaped_url = escapeHtmlAttr(meta.url)
-  let og_block = [
+  let escaped_img_secure = meta.image_url.startsWith('https://')
+    ? `  <meta property="og:image:secure_url" content="${escaped_img}">`
+    : ''
+  let og_block_lines = [
     '<!-- DATAVIEW_OG_START -->',
     `  <meta property="og:type" content="website">`,
     `  <meta property="og:site_name" content="${escaped_site}">`,
@@ -495,6 +521,7 @@ export function injectOgMetaIntoHtml (arg0_html: string, arg1_meta: OgMetaBundle
     `  <meta property="og:title" content="${escaped_title}">`,
     `  <meta property="og:description" content="${escaped_desc}">`,
     `  <meta property="og:image" content="${escaped_img}">`,
+    ...(escaped_img_secure ? [escaped_img_secure] : []),
     `  <meta property="og:image:type" content="image/jpeg">`,
     `  <meta property="og:image:width" content="${meta.image_width}">`,
     `  <meta property="og:image:height" content="${meta.image_height}">`,
@@ -504,10 +531,12 @@ export function injectOgMetaIntoHtml (arg0_html: string, arg1_meta: OgMetaBundle
     `  <meta name="twitter:title" content="${escaped_title}">`,
     `  <meta name="twitter:description" content="${escaped_desc}">`,
     `  <meta name="twitter:image" content="${escaped_img}">`,
+    `  <meta name="twitter:image:alt" content="${escaped_img_alt}">`,
     `  <meta name="description" content="${escaped_desc}">`,
     `  <link rel="canonical" href="${escaped_url}">`,
     '  <!-- DATAVIEW_OG_END -->',
-  ].join('\n')
+  ]
+  let og_block = og_block_lines.join('\n')
   let result = html
 
   //Function body
@@ -546,8 +575,14 @@ function loadDefaultDataLayers (arg0_config_dir: string): string[] {
 
   //Declare local instance variables
   let map_path = path.join(config_dir, 'map', 'map.json5')
+  let now_ms = Date.now()
+
+  //Guard clauses
+  if (cached_map_defaults.mtime >= 0 && (now_ms - cached_map_defaults.last_check_ms) < 2000)
+    return cached_map_defaults.default_data_layers
 
   //Function body
+  cached_map_defaults.last_check_ms = now_ms
   try {
     if (fs.existsSync(map_path)) {
       let st = fs.statSync(map_path)
@@ -558,6 +593,7 @@ function loadDefaultDataLayers (arg0_config_dir: string): string[] {
           default_data_layers: Array.isArray(parsed?.defaultDataLayers)
             ? parsed.defaultDataLayers
             : ['defacto_borders', 'stadester'],
+          last_check_ms: now_ms,
           mtime: mtime,
         }
       }
@@ -582,8 +618,14 @@ function loadMapmodeLabels (arg0_config_dir: string): Record<string, string> {
 
   //Declare local instance variables
   let mapmodes_path = path.join(config_dir, 'panes', 'mapmodes.json5')
+  let now_ms = Date.now()
+
+  //Guard clauses
+  if (cached_mapmode_labels.mtime >= 0 && (now_ms - cached_mapmode_labels.last_check_ms) < 2000)
+    return cached_mapmode_labels.labels
 
   //Function body
+  cached_mapmode_labels.last_check_ms = now_ms
   try {
     if (fs.existsSync(mapmodes_path)) {
       let st = fs.statSync(mapmodes_path)
@@ -598,7 +640,7 @@ function loadMapmodeLabels (arg0_config_dir: string): Record<string, string> {
               next_labels[m.id] = String(m.label)
           }
         }
-        cached_mapmode_labels = { labels: next_labels, mtime: mtime }
+        cached_mapmode_labels = { labels: next_labels, last_check_ms: now_ms, mtime: mtime }
       }
     }
   } catch {}
@@ -621,8 +663,14 @@ export function loadOgConfig (arg0_config_dir: string): OgConfig {
 
   //Declare local instance variables
   let cfg_path = path.join(config_dir, 'og', 'og.json5')
+  let now_ms = Date.now()
+
+  //Guard clauses
+  if (cached_og_config.mtime >= 0 && (now_ms - cached_og_config.last_check_ms) < 2000)
+    return cached_og_config.config
 
   //Function body
+  cached_og_config.last_check_ms = now_ms
   try {
     if (fs.existsSync(cfg_path)) {
       let st = fs.statSync(cfg_path)
@@ -634,6 +682,7 @@ export function loadOgConfig (arg0_config_dir: string): OgConfig {
             ...DEFAULT_OG_CONFIG,
             ...(parsed && typeof parsed === 'object' ? parsed : {}),
           },
+          last_check_ms: now_ms,
           mtime: mtime,
         }
       }
@@ -644,6 +693,69 @@ export function loadOgConfig (arg0_config_dir: string): OgConfig {
 
   //Return statement
   return cached_og_config.config
+}
+
+
+/**
+ * Renders a minimal, zero-script HTML5 document (< 1,2 kB) tailored for social media embed crawlers
+ * (`Discordbot`, `Twitterbot`, `Slackbot`, `TelegramBot`, `WhatsApp`, `facebookexternalhit`, etc.).
+ * Places `<meta charset="utf-8">` and OpenGraph/Twitter tags immediately inside `<head>` with no JS preamble.
+ *
+ * @param {OgMetaBundle} arg0_meta
+ *
+ * @returns {string}
+ */
+export function renderBotOgHtml (arg0_meta: OgMetaBundle): string {
+  //Convert from parameters
+  let meta = arg0_meta
+
+  //Declare local instance variables
+  let escaped_desc = escapeHtmlAttr(meta.description)
+  let escaped_doc_title = escapeHtmlAttr(meta.document_title)
+  let escaped_img = escapeHtmlAttr(meta.image_url)
+  let escaped_img_alt = escapeHtmlAttr(meta.image_alt)
+  let escaped_site = escapeHtmlAttr(meta.site_name)
+  let escaped_theme = escapeHtmlAttr(meta.theme_color)
+  let escaped_title = escapeHtmlAttr(meta.title)
+  let escaped_twitter_card = escapeHtmlAttr(meta.twitter_card)
+  let escaped_url = escapeHtmlAttr(meta.url)
+  let secure_img_line = meta.image_url.startsWith('https://')
+    ? `  <meta property="og:image:secure_url" content="${escaped_img}">`
+    : ''
+
+  //Return statement
+  return [
+    '<!DOCTYPE html>',
+    '<html lang="en">',
+    '<head>',
+    '  <meta charset="utf-8">',
+    `  <title>${escaped_doc_title}</title>`,
+    `  <meta name="theme-color" content="${escaped_theme}">`,
+    `  <meta name="description" content="${escaped_desc}">`,
+    '  <meta property="og:type" content="website">',
+    `  <meta property="og:site_name" content="${escaped_site}">`,
+    `  <meta property="og:title" content="${escaped_title}">`,
+    `  <meta property="og:description" content="${escaped_desc}">`,
+    `  <meta property="og:image" content="${escaped_img}">`,
+    ...(secure_img_line ? [secure_img_line] : []),
+    '  <meta property="og:image:type" content="image/jpeg">',
+    `  <meta property="og:image:width" content="${meta.image_width}">`,
+    `  <meta property="og:image:height" content="${meta.image_height}">`,
+    `  <meta property="og:image:alt" content="${escaped_img_alt}">`,
+    `  <meta property="og:url" content="${escaped_url}">`,
+    `  <meta name="twitter:card" content="${escaped_twitter_card}">`,
+    `  <meta name="twitter:title" content="${escaped_title}">`,
+    `  <meta name="twitter:description" content="${escaped_desc}">`,
+    `  <meta name="twitter:image" content="${escaped_img}">`,
+    `  <meta name="twitter:image:alt" content="${escaped_img_alt}">`,
+    `  <link rel="canonical" href="${escaped_url}">`,
+    '</head>',
+    '<body>',
+    `  <h1>${escaped_title}</h1>`,
+    `  <p>${escaped_desc}</p>`,
+    '</body>',
+    '</html>',
+  ].join('\n')
 }
 
 

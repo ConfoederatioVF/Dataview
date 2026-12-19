@@ -21,6 +21,7 @@ import {
   type StadesterStoreAccel,
 } from './stadester_store_accel.ts'
 import {
+  buildWindowBBoxCandidates,
   fastComputeGrowthRate,
   selectBinaryCitiesForWire,
   type BinaryCitySelection,
@@ -35,6 +36,7 @@ export interface StadesterTimelinePackInput {
   dataset?: string
   endYear: number
   includeAliases?: boolean
+  isCancelled?: () => boolean
   maxCities?: number
   minPop?: number
   startYear: number
@@ -352,7 +354,17 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
   let total_name_overrides = 0
   let override_str_bytes_len = 0
 
+  let window_candidates = (opts.bbox && years.length > 1)
+    ? buildWindowBBoxCandidates(store, opts.bbox, years[0], years[years.length - 1], min_pop)
+    : undefined
+
   for (let fi = 0; fi < years.length; fi++) {
+    if (opts.isCancelled && opts.isCancelled())
+      return null
+    if (fi > 0 && (fi & 15) === 0 && years.length > 20)
+      await new Promise<void>((arg0_r) => setImmediate(arg0_r))
+    if (opts.isCancelled && opts.isCancelled())
+      return null
     let yr = years[fi]
     let auth_caps = getAuthoritativeCapitalsAtYear(dataset, yr, undefined, undefined, 'defacto_borders')
     let sel: BinaryCitySelection = selectBinaryCitiesForWire(
@@ -366,6 +378,7 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
         min_pop,
         preserve_capitals: true,
         skip_spatial_snapshot: true,
+        window_candidates,
       },
       auth_caps
     )

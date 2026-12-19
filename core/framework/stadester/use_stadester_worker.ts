@@ -81,6 +81,13 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let [has_result, set_has_result] = useState<boolean>(false)
   let [is_calculating, set_is_calculating] = useState<boolean>(false)
   let [is_stream_pending, set_is_stream_pending] = useState<boolean>(false)
+  let is_stream_pending_ref = useRef<boolean>(false)
+  let set_stream_pending_safe = (arg0_v: boolean): void => {
+    if (is_stream_pending_ref.current !== arg0_v) {
+      is_stream_pending_ref.current = arg0_v
+      set_is_stream_pending(arg0_v)
+    }
+  }
   let is_firefox = typeof navigator !== 'undefined' && /firefox|fxios/i.test(navigator.userAgent)
   let [labels, set_labels] = useState<WorkerPlacedLabel[]>([])
   let last_borders_sig_ref = useRef<string>('')
@@ -562,7 +569,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
     let cancelStream = function (arg0_restore_base: boolean): void {
       clearRefTimeout(stream_debounce_ref)
-      set_is_stream_pending(false)
+      set_stream_pending_safe(false)
       if (viewport_active_sent_ref.current) {
         viewport_active_sent_ref.current = false
         last_stream_req_ref.current = null
@@ -581,14 +588,14 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     }
     if (is_playing && (prebuilt_frame || is_timeline_active_for_year)) {
       clearRefTimeout(stream_debounce_ref)
-      set_is_stream_pending(false)
+      set_stream_pending_safe(false)
       return
     }
 
     let cur_prewarm_key = buildStadesterPrewarmKey(effective_dataset, effective_date_key, effective_min_pop, effective_include_aliases)
     if (prewarmed_key_ref.current === cur_prewarm_key) {
       clearRefTimeout(stream_debounce_ref)
-      set_is_stream_pending(false)
+      set_stream_pending_safe(false)
       return
     }
 
@@ -628,7 +635,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         stream_id: next_stream_id,
       }
       viewport_active_sent_ref.current = true
-      set_is_stream_pending(true)
+      set_stream_pending_safe(true)
       worker_ref.current?.postMessage(buildStreamViewportMessage({
         bbox: is_zoomed_viewport ? budget.fetchBbox : undefined,
         coalesceMs: CLIENT_STADESTER_SCALING.worker_chunk_coalesce_ms,

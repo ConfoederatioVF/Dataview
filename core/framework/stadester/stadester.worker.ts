@@ -14,6 +14,7 @@ import {
   buildGlobeViewportIfNeeded,
   cancelActiveTimelinePackJob,
   fetchAndCachePrewarmYear,
+  handleLiveDirectSync,
   handleLoadTimelinePack,
   putYearSliceCache,
   updateTimelinePriorityYear,
@@ -567,19 +568,19 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     return
   }
 
-  if (msg.type === 'LOAD_TIMELINE_PACK') {
+  if (msg.type === 'LOAD_TIMELINE_PACK' || msg.type === 'LIVE_DIRECT_SYNC') {
     let worker_self = self as unknown as Worker
-    void handleLoadTimelinePack(msg, {
+    let tl_ctx = {
       maxYearSlices: MAX_WORKER_YEAR_SLICES,
-      postMessage: (arg0_out, arg1_transfers) => {
-        if (arg1_transfers && arg1_transfers.length > 0) {
+      postMessage: (arg0_out: WorkerOutMessage, arg1_transfers?: Transferable[]) => {
+        if (arg1_transfers && arg1_transfers.length > 0)
           worker_self.postMessage(arg0_out, arg1_transfers)
-        } else {
+        else
           worker_self.postMessage(arg0_out)
-        }
       },
       yearSliceCache: worker_year_slice_cache,
-    })
+    }
+    void (msg.type === 'LOAD_TIMELINE_PACK' ? handleLoadTimelinePack(msg, tl_ctx) : handleLiveDirectSync(msg, tl_ctx))
     return
   }
 

@@ -14,7 +14,7 @@ import {
 } from './historical_borders_cache.ts'
 import { clearStandbyGpuTimelinePools, setStandbyGpuTimelinePool } from './historical_borders_gpu_pool.ts'
 import {
-  fetchAndDecodeBordersInWorker, fetchAndDecodeTimelineInWorker, scheduleSubadminRefreshPoll,
+  fetchAndDecodeBordersInWorker, fetchAndDecodeTimelineInWorker, scheduleSubadminRefreshPoll, updateBordersTimelinePriorityYear,
 } from './use_atlas_borders_worker.ts'
 
 export { clearClientBordersCache, type HistoricalBordersCollection, isBinaryBorderDataset, isSubadminBorderDataset }
@@ -785,7 +785,14 @@ export let useHistoricalBorders = function (
     let tl_key = `${dataset}:${s_y}-${e_y}:s${step}:${zoom_tag}:${overscan_bbox_key}:${options.projection || 'Mercator'}`
     if (timeline_in_flight_ref.current.has(tl_key))
       return
+    //Cancel any superseded DVTL1 timeline pack so stale windows/viewports never pile up behind the playhead
+    if (timeline_ctrl_ref.current) {
+      try { timeline_ctrl_ref.current.abort() } catch {}
+      timeline_ctrl_ref.current = null
+    }
+    timeline_in_flight_ref.current.clear()
     timeline_in_flight_ref.current.add(tl_key)
+    let my_tl_epoch = ++timeline_epoch_ref.current
 
     let cur_overscan = overscan_bbox_ref.current
     let url = `/api/atlas/borders_timeline.bin?dataset=${dataset}&startYear=${s_y}&endYear=${e_y}&step=${step}`
@@ -803,7 +810,6 @@ export let useHistoricalBorders = function (
     let stroke_rgba = parseStrokeHexRgba(options.strokeColor)
     let ctrl = new AbortController()
     timeline_ctrl_ref.current = ctrl
-    let my_tl_epoch = timeline_epoch_ref.current
     let win_bbox: [number, number, number, number] = cur_overscan ? [...cur_overscan] as [number, number, number, number] : [-180, -90, 180, 90]
     active_timeline_window_ref.current = { dataset, end: e_y, key: tl_key, start: s_y, zoom_tag }
 
@@ -844,8 +850,6 @@ export let useHistoricalBorders = function (
             rendered_key_ref.current = (cur_entry as any).collection.tag || latest_target_ref.current.cache_key
             has_loaded_ref.current = true
             set_borders_data((cur_entry as any).collection)
-          } else {
-            pump_queue()
           }
         }
       },
@@ -869,6 +873,9 @@ export let useHistoricalBorders = function (
   useLayoutEffect(() => {
     if (!is_active || !is_binary_ds || !is_annual_playback)
       return
+
+    if (timeline_in_flight_ref.current.size > 0)
+      updateBordersTimelinePriorityYear(effective_year)
 
     let win = resolveStadesterPlaybackWindow(effective_year, is_mobile)
     request_timeline_window(win.startYear, win.endYear, win.step)

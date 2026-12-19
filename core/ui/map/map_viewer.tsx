@@ -666,7 +666,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let hover_clickable_tier_ref = useRef<0 | 1 | 2>(0)
   let stadester_pick_ctx_ref = useRef<{ binary_attributes?: any; pick_table?: any; points?: any[] }>({})
 
-  let resolve_map_cursor = useCallback(() => {
+  let resolve_map_cursor = useCallback((arg0_is_dragging?: boolean) => {
     if (dragged_vertex_idx !== null)
       return 'grabbing'
     if (is_drawing) {
@@ -674,16 +674,18 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
         return 'grab'
       return is_editing_shape ? 'default' : 'crosshair'
     }
+    if (arg0_is_dragging)
+      return 'grabbing'
     if (hover_clickable_tier_ref.current >= 2)
       return 'crosshair'
     if (hover_clickable_tier_ref.current === 1)
       return 'pointer'
-    return 'default'
+    return 'grab'
   }, [dragged_vertex_idx, hovered_vertex_idx, is_drawing, is_editing_shape])
 
   let sync_map_cursor = useCallback(() => {
-    let next_cursor = resolve_map_cursor()
     let deck_inst = deck_ref.current?.deck || deck_ref.current
+    let next_cursor = resolve_map_cursor(Boolean(deck_inst?.cursorState?.isDragging))
     let target = (
       deck_inst?.props?.parent ||
       deck_inst?.canvas ||
@@ -1364,8 +1366,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }, [])
 
-  let handle_deck_get_cursor = useCallback(() => {
-    return resolve_map_cursor()
+  let handle_deck_get_cursor = useCallback(({ isDragging }: { isDragging?: boolean }) => {
+    return resolve_map_cursor(Boolean(isDragging))
   }, [resolve_map_cursor])
 
   let handle_prevent_context_menu = useCallback((arg0_e: React.MouseEvent) => {

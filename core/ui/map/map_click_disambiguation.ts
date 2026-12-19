@@ -640,7 +640,7 @@ export interface CountMapHoverClickableTierOptions {
 /**
  * Classifies how many distinct clickable entities lie under a desktop hover position using the same
  * rules and deduplication keys as `collectMapClickCandidates`, short-circuiting at 2:
- * - `0`: nothing clickable (`default` cursor)
+ * - `0`: nothing clickable (`grab` cursor for panning)
  * - `1`: single entity selected directly on click (`pointer` cursor)
  * - `2`: multiple entities opening the disambiguation dropdown (`crosshair` cursor)
  *

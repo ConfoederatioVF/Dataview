@@ -115,18 +115,20 @@ export function isStadesterTimelineWindowCovered (
  */
 export function resolveStadesterPlaybackWindow (
   arg0_year: number,
-  arg1_is_mobile: boolean
+  arg1_is_mobile: boolean,
+  arg2_is_zoomed_bbox?: boolean
 ): AlignedTimelineWindow {
   //Convert from parameters
   let is_mobile = arg1_is_mobile
+  let is_zoomed_bbox = Boolean(arg2_is_zoomed_bbox)
   let y = Math.max(-3500, Math.min(2026, Math.floor(arg0_year)))
 
   //Declare local instance variables
-  let frames_per_bucket = is_mobile ? 16 : 80
+  let frames_per_bucket = is_mobile ? 16 : (is_zoomed_bbox ? 20 : 80)
 
   //Function body
   if (y >= 1950) {
-    if (!is_mobile)
+    if (!is_mobile && !is_zoomed_bbox)
       return { endYear: 2026, startYear: 1950, step: 1, windowLen: 80 }
     let idx = Math.floor((y - 1950)/frames_per_bucket)
     let start_y = 1950 + idx*frames_per_bucket

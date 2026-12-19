@@ -121,7 +121,11 @@ export interface TimelineWorkerContext {
 
 let active_timeline_controller: AbortController | null = null
 let active_timeline_job_id = 0
+let direct_sync_controller: AbortController | null = null
+let direct_sync_gen = 0
+let direct_sync_in_flight = false
 let latest_timeline_priority_year: number | null = null
+let pending_direct_sync_msg: Extract<WorkerInMessage, { type: 'LIVE_DIRECT_SYNC' }> | null = null
 let yield_channel: MessageChannel | null = null
 
 /**
@@ -158,15 +162,215 @@ export function updateTimelinePriorityYear (arg0_year: number): void {
 
 
 /**
- * Cancels any in-flight `STADTL01` timeline fetch or background frame baking loop.
+ * Cancels any in-flight parallel-thread single-year direct-load pump.
  *
  * @returns {void}
  */
-export function cancelActiveTimelinePackJob (): void {
+export function cancelLiveDirectSync (): void {
+  direct_sync_gen++
+  pending_direct_sync_msg = null
+  if (direct_sync_controller) {
+    try {
+      direct_sync_controller.abort()
+    } catch {}
+    direct_sync_controller = null
+  }
+}
+
+
+/**
+ * Cancels any in-flight `STADTL01` timeline fetch or background frame baking loop.
+ *
+ * @param {boolean} [arg0_keep_direct=false]
+ *
+ * @returns {void}
+ */
+export function cancelActiveTimelinePackJob (arg0_keep_direct?: boolean): void {
   active_timeline_job_id++
   if (active_timeline_controller) {
     active_timeline_controller.abort()
     active_timeline_controller = null
+  }
+  if (!arg0_keep_direct)
+    cancelLiveDirectSync()
+}
+
+
+/**
+ * Single-flight parallel-thread direct-load pump for Stadestér playback:
+ * loads ONE live playhead year directly on the worker thread without blocking playback,
+ * transfers the GPU frame immediately, and upon completion immediately launches ONE
+ * fresh direct load for the latest playhead year (zero stale backlog!).
+ *
+ * @param {Extract<WorkerInMessage, { type: 'LIVE_DIRECT_SYNC' }>} arg0_msg
+ * @param {TimelineWorkerContext} arg1_ctx
+ *
+ * @returns {Promise<void>}
+ */
+export async function handleLiveDirectSync (
+  arg0_msg: Extract<WorkerInMessage, { type: 'LIVE_DIRECT_SYNC' }>,
+  arg1_ctx: TimelineWorkerContext
+): Promise<void> {
+  let ctx = arg1_ctx
+  pending_direct_sync_msg = arg0_msg
+  if (direct_sync_in_flight)
+    return
+
+  direct_sync_in_flight = true
+  let my_gen = direct_sync_gen
+
+  try {
+    for (; pending_direct_sync_msg !== null && my_gen === direct_sync_gen;) {
+      let msg = pending_direct_sync_msg
+      pending_direct_sync_msg = null
+
+      let yr = msg.targetYear
+      let bbox_key = msg.bbox ? msg.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
+      let slice_suffix = bbox_key ? `:${bbox_key}` : ''
+      let yk = `${msg.dataset}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
+      let slice = ctx.yearSliceCache.get(yk)
+
+      if (!slice) {
+        let controller = new AbortController()
+        direct_sync_controller = controller
+        let url_params = buildCitiesQueryParams({
+          bbox: msg.bbox,
+          dataset: msg.dataset,
+          includeAliases: msg.includeAliases,
+          maxCities: msg.maxCities,
+          minPop: msg.minPop,
+          year: yr,
+        })
+        try {
+          let res = await fetch(`/api/stadester/cities.json?${url_params.toString()}`, {
+            signal: controller.signal,
+          })
+          if (my_gen !== direct_sync_gen || controller.signal.aborted)
+            break
+          if (res.ok) {
+            let ab = await res.arrayBuffer()
+            if (my_gen !== direct_sync_gen || controller.signal.aborted)
+              break
+            let parsed = parseBinaryCitiesWireColumnar(ab)
+            if (parsed) {
+              slice = parsed
+              putYearSliceCache(ctx.yearSliceCache, yk, parsed, ctx.maxYearSlices)
+            }
+          }
+        } catch (arg0_err: any) {
+          if (arg0_err?.name === 'AbortError' || my_gen !== direct_sync_gen)
+            break
+        } finally {
+          if (direct_sync_controller === controller)
+            direct_sync_controller = null
+        }
+      }
+
+      if (my_gen !== direct_sync_gen)
+        break
+
+      let tpl = msg.layoutTemplate
+      let frame: PrebuiltTimelineFrame
+      if (!slice || slice.count === 0) {
+        frame = {
+          binaryAttributes: {
+            fillColors: new Uint8Array(0),
+            length: 0,
+            lineColors: new Uint8Array(0),
+            positions: new Float32Array(0),
+            radii: new Float32Array(0),
+          },
+          labels: [],
+          renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
+          renderedYear: yr,
+          visibleCount: 0,
+        }
+      } else {
+        let view_state = tpl.viewState || null
+        let window_h = tpl.windowH || 1080
+        let window_w = tpl.windowW || 1920
+        let globe_viewport = buildGlobeViewportIfNeeded(tpl.projection, view_state, window_w, window_h)
+        let layout_req: ColumnarLayoutRequest = {
+          bleedScale: msg.maxCities <= 0 ? 1.50 : 1.08,
+          bubbleSize: tpl.bubbleSize ?? 1.0,
+          colorMode: tpl.colorMode || 'growth',
+          displayOptions: tpl.displayOptions,
+          forceEmit: true,
+          globeViewport: globe_viewport,
+          growthPalette: tpl.growthPalette || 'Rainbow',
+          heuristicCulling: tpl.heuristicCulling !== undefined ? Boolean(tpl.heuristicCulling) : true,
+          includePointsArray: false,
+          isMobile: Boolean(tpl.isMobile),
+          labelCollision: tpl.labelCollision !== false,
+          largeCityContrast: tpl.largeCityContrast ?? 1.0,
+          maxCities: msg.viewportMaxCities ?? msg.maxCities,
+          opacity: tpl.opacity !== undefined ? tpl.opacity : 0.7,
+          populationPalette: tpl.populationPalette || 'Plasma',
+          projection: tpl.projection,
+          regionPalette: tpl.regionPalette || 'Default',
+          selectedCityKey: tpl.selectedCityKey || null,
+          showCapitals: tpl.showCapitals !== false,
+          showLabels: tpl.showLabels !== false,
+          viewState: view_state,
+          windowH: window_h,
+          windowW: window_w,
+        }
+        let reconciled: ColumnarCapitalReconciliationResult = {
+          cap_color_by_idx: slice.cap_color_by_idx,
+          cap_name_by_idx: slice.cap_name_by_idx,
+          cap_state_id_by_idx: slice.cap_state_id_by_idx || new Map(),
+          is_capital: slice.capitals,
+        }
+        let grid = getRegisteredSliceSpatialGrid(slice, reconciled.is_capital)
+          || buildColumnarSpatialGrid(slice, reconciled.is_capital)
+        let out = runColumnarViewportLayout(
+          slice,
+          reconciled,
+          grid,
+          layout_req,
+          parseHexColorToRgba,
+          { current_year: yr },
+          { omitPickBase: true }
+        )
+        frame = {
+          binaryAttributes: out.binaryAttributes || {
+            fillColors: new Uint8Array(0),
+            length: 0,
+            lineColors: new Uint8Array(0),
+            positions: new Float32Array(0),
+            radii: new Float32Array(0),
+          },
+          labels: out.labels || [],
+          renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
+          renderedYear: yr,
+          visibleCount: out.visibleCount || 0,
+        }
+      }
+
+      if (my_gen !== direct_sync_gen)
+        break
+
+      let transfers = collectPrebuiltFrameTransferables([frame])
+      ctx.postMessage(
+        {
+          frames: [frame],
+          isFinal: false,
+          packKey: 'direct_sync',
+          projection: tpl.projection,
+          styleViewKey: msg.styleViewKey,
+          type: 'TIMELINE_FRAMES_BATCH',
+        },
+        transfers
+      )
+      await yieldWorkerMacrotask()
+    }
+  } finally {
+    direct_sync_in_flight = false
+    if (pending_direct_sync_msg !== null && my_gen === direct_sync_gen) {
+      let next_msg = pending_direct_sync_msg
+      pending_direct_sync_msg = null
+      void handleLiveDirectSync(next_msg, ctx)
+    }
   }
 }
 
@@ -245,7 +449,7 @@ export async function handleLoadTimelinePack (
   let msg = arg0_msg
 
   //Function body
-  cancelActiveTimelinePackJob()
+  cancelActiveTimelinePackJob(true)
   let my_job_id = ++active_timeline_job_id
   let controller = new AbortController()
   active_timeline_controller = controller
@@ -381,7 +585,7 @@ export async function handleLoadTimelinePack (
       if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
         return
 
-      let batch_size = (batch_num === 0) ? 4 : 8
+      let batch_size = (batch_num === 0) ? 2 : 6
       let batch_years = pickNextBatchYears(batch_size)
       if (batch_years.length === 0)
         break

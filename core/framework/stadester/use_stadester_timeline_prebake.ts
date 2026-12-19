@@ -92,8 +92,9 @@ export function useStadesterTimelinePrebake (
   )
   let effective_bbox: [number, number, number, number] | undefined = use_local_bbox ? vb!.fetchBbox : undefined
   let effective_bbox_key = effective_bbox ? effective_bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
-  let fetch_max_cities = use_local_bbox ? vb!.serverMax : p.maxCities
-  let aligned_win: AlignedTimelineWindow = resolveStadesterPlaybackWindow(p.effectiveYear, is_mobile)
+  let timeline_bbox_cap = p.maxCities > 0 ? Math.min(vb?.serverMax ?? p.maxCities, p.maxCities) : Math.min(vb?.serverMax ?? 6000, 6000)
+  let fetch_max_cities = use_local_bbox ? timeline_bbox_cap : p.maxCities
+  let aligned_win: AlignedTimelineWindow = resolveStadesterPlaybackWindow(p.effectiveYear, is_mobile, use_local_bbox)
   let snapped_year = snapYearToAlignedWindow(p.effectiveYear, aligned_win)
   current_year_ref.current = snapped_year
 
@@ -286,13 +287,52 @@ export function useStadesterTimelinePrebake (
     if (in_flight_packs_ref.current.size > 0)
       p.workerRef.current.postMessage({ priorityYear: snapped_year, type: 'UPDATE_TIMELINE_PRIORITY_YEAR' } as WorkerInMessage)
 
+    //If the exact playhead year is not yet baked (e.g. cold start or mid-play pan/zoom), immediately run a
+    //single-flight direct load on the parallel worker thread so Stadestér updates smoothly without waiting for a full pack
+    if (
+      prebuilt_style_key_ref.current !== cur_style_view_key ||
+      !prebuilt_frames_ref.current.has(snapped_year)
+    ) {
+      p.workerRef.current.postMessage({
+        bbox: effective_bbox_ref.current,
+        dataset: p.dataset,
+        includeAliases: p.includeAliases,
+        layoutTemplate: {
+          bubbleSize: p.config.bubbleSize ?? 1.0,
+          colorMode: p.config.colorMode || 'growth',
+          displayOptions: p.config.display_options,
+          growthPalette: p.config.growthPalette || 'Rainbow',
+          heuristicCulling: p.config.heuristicCulling !== undefined ? Boolean(p.config.heuristicCulling) : true,
+          isMobile: is_mobile,
+          labelCollision: p.config.labelCollision !== false,
+          largeCityContrast: p.config.largeCityContrast ?? 1.0,
+          opacity: p.config.opacity !== undefined ? p.config.opacity : 0.7,
+          populationPalette: p.config.populationPalette || 'Plasma',
+          projection: p.projection,
+          regionPalette: p.config.regionPalette || 'Default',
+          selectedCityKey: p.selectedCityKey,
+          showCapitals: p.config.showCapitals !== false,
+          showLabels: p.config.showLabels !== false,
+          viewState: p.viewState,
+          windowH: p.windowH,
+          windowW: p.windowW,
+        },
+        maxCities: fetch_max_cities,
+        minPop: p.minPop,
+        styleViewKey: cur_style_view_key,
+        targetYear: snapped_year,
+        type: 'LIVE_DIRECT_SYNC',
+        viewportMaxCities: p.maxCities,
+      } as WorkerInMessage)
+    }
+
     dispatch_timeline_window(aligned_win, true)
     let span_yrs = Math.max(1, aligned_win.endYear - aligned_win.startYear)
     if (aligned_win.endYear < 2026 && (aligned_win.endYear - p.effectiveYear) <= Math.max(20, span_yrs*0.65) && in_flight_packs_ref.current.size === 0) {
-      let next_win = resolveStadesterPlaybackWindow(aligned_win.endYear + 1, is_mobile)
+      let next_win = resolveStadesterPlaybackWindow(aligned_win.endYear + 1, is_mobile, use_local_bbox)
       dispatch_timeline_window(next_win, true)
     }
-  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, can_use_timeline, dispatch_timeline_window, is_mobile, p.config, p.effectiveYear, p.workerRef, snapped_year])
+  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, can_use_timeline, dispatch_timeline_window, is_mobile, p.config, p.effectiveYear, p.workerRef, snapped_year, use_local_bbox])
 
   //Idle background pre-bake for current aligned desktop window (any era, global or local viewport) so Play starts immediately
   useEffect(() => {

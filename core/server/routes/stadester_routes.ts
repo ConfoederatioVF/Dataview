@@ -421,11 +421,14 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
       dataset,
       endYear: end_year,
       includeAliases: include_aliases,
+      isCancelled: () => Boolean(req.destroyed || res.destroyed || res.writableEnded),
       maxCities: max_cities,
       minPop: min_pop,
       startYear: start_year,
       step,
     }).then((arg0_buf) => {
+      if (req.destroyed || res.destroyed || res.writableEnded)
+        return
       if (!arg0_buf) {
         if (!res.writableEnded && !res.destroyed) {
           res.statusCode = 404

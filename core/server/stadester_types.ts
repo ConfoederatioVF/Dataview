@@ -121,6 +121,7 @@ export interface StadesterQueryOptions {
   month?: number
   preserve_capitals?: boolean
   skip_spatial_snapshot?: boolean
+  window_candidates?: { count: number; idxs: Uint32Array; peaks: Float64Array }
 }
 
 export interface CompactCitiesPayload {

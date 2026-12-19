@@ -53,6 +53,27 @@ export interface LastGpuPointsState {
   visible_count: number
 }
 
+export interface TimelineLayoutTemplate {
+  bubbleSize: number
+  colorMode: 'growth' | 'population' | 'region' | 'continent'
+  displayOptions?: StadesterDisplayOptions
+  growthPalette: string
+  heuristicCulling?: boolean
+  isMobile?: boolean
+  labelCollision: boolean
+  largeCityContrast?: number
+  opacity?: number
+  populationPalette?: string
+  projection: string
+  regionPalette?: string
+  selectedCityKey?: string | null
+  showCapitals?: boolean
+  showLabels: boolean
+  viewState: any
+  windowH: number
+  windowW: number
+}
+
 export type WorkerInMessage =
   | {
       cities: WorkerCityInput[]
@@ -74,30 +95,23 @@ export type WorkerInMessage =
       type: 'UPDATE_TIMELINE_PRIORITY_YEAR'
     }
   | {
+      bbox?: [number, number, number, number]
+      dataset: string
+      includeAliases?: boolean
+      layoutTemplate: TimelineLayoutTemplate
+      maxCities: number
+      minPop: number
+      styleViewKey: string
+      targetYear: number
+      type: 'LIVE_DIRECT_SYNC'
+      viewportMaxCities?: number
+    }
+  | {
+      bbox?: [number, number, number, number]
       dataset: string
       endYear: number
       includeAliases?: boolean
-      layoutTemplate: {
-        bubbleSize: number
-        colorMode: 'growth' | 'population' | 'region' | 'continent'
-        displayOptions?: StadesterDisplayOptions
-        growthPalette: string
-        heuristicCulling?: boolean
-        isMobile?: boolean
-        labelCollision: boolean
-        largeCityContrast?: number
-        opacity?: number
-        populationPalette?: string
-        projection: string
-        regionPalette?: string
-        selectedCityKey?: string | null
-        showCapitals?: boolean
-        showLabels: boolean
-        viewState: any
-        windowH: number
-        windowW: number
-      }
-      bbox?: [number, number, number, number]
+      layoutTemplate: TimelineLayoutTemplate
       maxCities: number
       minPop: number
       packKey: string

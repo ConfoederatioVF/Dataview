@@ -412,6 +412,12 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
 
   //Pass 1: match all years synchronously against resident metadata & deduplicate geometries + metadata
   for (let fi = 0; fi < years.length; fi++) {
+    if (opts.signal?.aborted)
+      return null
+    if (fi > 0 && (fi & 15) === 0 && years.length > 20)
+      await new Promise<void>((arg0_r) => setImmediate(arg0_r))
+    if (opts.signal?.aborted)
+      return null
     let yr = years[fi]
     let date_obj: UfDateObject = { day: 1, hour: 0, minute: 0, month: 1, year: yr }
     let ts = UfDate.getTimestamp(date_obj)

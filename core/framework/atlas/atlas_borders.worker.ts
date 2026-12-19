@@ -39,7 +39,26 @@ export interface WorkerCancelRequest {
   type: 'cancel'
 }
 
+export interface WorkerPriorityYearRequest {
+  priority_year: number
+  type: 'update_priority_year'
+}
+
 let in_flight_controllers = new Map<number, AbortController>()
+let latest_priority_year: number | null = null
+let yield_channel: MessageChannel | null = null
+
+function yieldWorkerMacrotask (): Promise<void> {
+  if (typeof MessageChannel === 'undefined')
+    return new Promise((arg0_r) => setTimeout(arg0_r, 0))
+  if (!yield_channel)
+    yield_channel = new MessageChannel()
+  let ch = yield_channel
+  return new Promise((arg0_resolve) => {
+    ch.port1.onmessage = () => arg0_resolve()
+    ch.port2.postMessage(0)
+  })
+}
 let dedup_gen = 1
 let dedup_table_cap = 0
 let dedup_seen_a = new Int32Array(0)
@@ -458,10 +477,15 @@ function collectDvtlBatchTransferables (arg0_frames: DvtlSerializedFrame[]): Arr
   return Array.from(seen)
 }
 
-self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelineDecodeRequest | WorkerCancelRequest>) => {
+self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelineDecodeRequest | WorkerCancelRequest | WorkerPriorityYearRequest>) => {
   let msg = arg0_e.data
   if (!msg)
     return
+
+  if (msg.type === 'update_priority_year') {
+    latest_priority_year = msg.priority_year
+    return
+  }
 
   if (msg.type === 'cancel') {
     let ctrl = in_flight_controllers.get(msg.request_id)
@@ -520,37 +544,52 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
       )
 
       let has_gpu_pool = Boolean(gpu_timeline_pool)
-      let start_fi = 0
-      if (msg.priority_year !== undefined && tl.num_frames > 0) {
+      if (msg.priority_year !== undefined)
+        latest_priority_year = msg.priority_year
+      let remaining = new Uint8Array(tl.num_frames)
+      remaining.fill(1)
+      let remaining_count = tl.num_frames
+      let batch_idx = 0
+
+      for (; remaining_count > 0;) {
+        if (controller.signal.aborted)
+          return
+        let min_y = tl.frame_years[0]
+        let max_y = tl.frame_years[tl.num_frames - 1]
+        let target_yr = (latest_priority_year !== null && latest_priority_year >= min_y && latest_priority_year <= max_y)
+          ? latest_priority_year
+          : (msg.priority_year ?? min_y)
+        let start_fi = 0
         for (let i = 0; i < tl.num_frames; i++) {
-          if (tl.frame_years[i] >= msg.priority_year) {
+          if (tl.frame_years[i] >= target_yr) {
             start_fi = i
             break
           }
         }
-      }
-      let ordered_fis: number[] = new Array(tl.num_frames)
-      let o_ptr = 0
-      for (let i = start_fi; i < tl.num_frames; i++)
-        ordered_fis[o_ptr++] = i
-      for (let i = 0; i < start_fi; i++)
-        ordered_fis[o_ptr++] = i
-
-      let fi_cursor = 0
-      let batch_idx = 0
-      while (fi_cursor < tl.num_frames) {
+        let batch_limit = (batch_idx === 0) ? 4 : 10
+        let batch_frames: DvtlSerializedFrame[] = []
+        for (let i = start_fi; i < tl.num_frames && batch_frames.length < batch_limit; i++) {
+          if (remaining[i] === 1) {
+            remaining[i] = 0
+            remaining_count--
+            batch_frames.push(buildDvtlSerializedFrame(tl, i, msg.stroke_color_rgba, has_gpu_pool))
+          }
+        }
+        for (let i = 0; i < start_fi && batch_frames.length < batch_limit; i++) {
+          if (remaining[i] === 1) {
+            remaining[i] = 0
+            remaining_count--
+            batch_frames.push(buildDvtlSerializedFrame(tl, i, msg.stroke_color_rgba, has_gpu_pool))
+          }
+        }
         if (controller.signal.aborted)
           return
-        let batch_limit = (batch_idx === 0) ? 8 : 16
-        let batch_end = Math.min(tl.num_frames, fi_cursor + batch_limit)
-        let batch_frames: DvtlSerializedFrame[] = []
-        for (; fi_cursor < batch_end; fi_cursor++)
-          batch_frames.push(buildDvtlSerializedFrame(tl, ordered_fis[fi_cursor], msg.stroke_color_rgba, has_gpu_pool))
+        let is_final = remaining_count === 0
         let transfers = collectDvtlBatchTransferables(batch_frames)
         ;(self as any).postMessage(
           {
             frames: batch_frames,
-            is_final: fi_cursor >= tl.num_frames,
+            is_final,
             ok: true,
             request_id: req_id,
             type: 'timeline_batch',
@@ -558,6 +597,8 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
           transfers
         )
         batch_idx++
+        if (!is_final)
+          await yieldWorkerMacrotask()
       }
       if (tl.num_frames === 0) {
         ;(self as any).postMessage({

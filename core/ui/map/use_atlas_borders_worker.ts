@@ -444,6 +444,22 @@ export function fetchAndDecodeBordersInWorker (
 }
 
 /**
+ * Updates the borders worker's live playback priority year so in-flight `DVTL1` timeline decoding
+ * always emits frames at or immediately ahead of the playhead next.
+ *
+ * @param {number} arg0_year
+ *
+ * @returns {void}
+ */
+export function updateBordersTimelinePriorityYear (arg0_year: number): void {
+  if (shared_worker) {
+    try {
+      shared_worker.postMessage({ priority_year: arg0_year, type: 'update_priority_year' })
+    } catch {}
+  }
+}
+
+/**
  * Fetches and decodes a deduplicated `DVTL1` multi-year timeline pack off-thread in streaming batches,
  * invoking `onBatch` as soon as the first frames decode so timelapse playback begins immediately.
  *

@@ -118,6 +118,53 @@ let REGION_ALIAS_TO_INDEX = new Map<string, number>([
   ['sub_saharan_africa', 0],
 ])
 
+
+/**
+ * Returns whether a raw region string resolves directly to a canonical Eoscala region alias.
+ *
+ * @param {string} [arg0_region]
+ *
+ * @returns {boolean}
+ */
+export function isKnownRegionAlias (arg0_region?: string): boolean {
+  //Convert from parameters
+  let region = arg0_region
+
+  //Guard clauses
+  if (!region)
+    return false
+
+  //Declare local instance variables
+  let norm = region.toLowerCase().trim().replace(/[\s-]+/g, '_')
+
+  //Return statement
+  return REGION_ALIAS_TO_INDEX.has(norm)
+}
+
+
+/**
+ * Formats a canonical region key (or alias) into its human-readable display name.
+ *
+ * @param {string} [arg0_region]
+ *
+ * @returns {string}
+ */
+export function resolveRegionDisplayName (arg0_region?: string): string {
+  //Convert from parameters
+  let region = arg0_region
+
+  //Guard clauses
+  if (!region)
+    return ''
+
+  //Declare local instance variables
+  let norm = region.toLowerCase().trim().replace(/[\s-]+/g, '_')
+  let alias_idx = REGION_ALIAS_TO_INDEX.get(norm)
+
+  //Return statement
+  return (alias_idx !== undefined) ? REGION_DEFINITIONS[alias_idx].name : region
+}
+
 /**
  * Retrieves or generates a cached 256-entry RGB lookup table for a D3 palette.
  *

@@ -22,6 +22,7 @@ import {
   createHistoricalBordersOverlayLayers,
 } from './use_historical_borders_layer'
 import { buildRsnaDeckLayers, type RsnaConfig, type RsnaSliceData } from './use_rsna_layer'
+import { getActiveFastGpuOverride } from '@framework/raster/gpu_fast_push.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import {
@@ -42,9 +43,11 @@ import {
 import { MAP_CONFIG } from '@common'
 import {
   EquirectangularTileset2D,
+  GpuNumericRasterLayer,
   WarpedTileBitmapLayer,
   TesselatedBitmapLayer,
 } from './deck_layers'
+import type { ParsedDataLayer } from '@server/layer_parser.ts'
 import { ElevationSpikePoint } from './use_elevation_spikes'
 import { CirclePixelPoint } from './use_circle_overlay'
 import type {
@@ -78,11 +81,15 @@ for (let i = 0; i < MAP_CONFIG.basemapLayers.length; i++) {
 }
 
 export interface UseDeckLayersParams {
+  activeLayer?: ParsedDataLayer | null
   activeLayerId?: string | null
   basemap: string
+  breaks?: number[]
   circleOverlayConfig: CircleOverlayConfig
   circlePixelData: CirclePixelPoint[]
+  clipMax?: boolean
   countriesMode?: boolean
+  countryStats?: { max: number; min: number; validCount: number } | null
   cursorLngLat?: [number, number] | null
   customVectorDatasetId?: string
   customVectorFeatures?: CountryFeature[]
@@ -119,7 +126,9 @@ export interface UseDeckLayersParams {
   landGeoJson: any
   landSurfaceRenderMode?: 'raster' | 'vector'
   landSurfaceVectorData?: any | null
+  logSigma?: number
   maxVal: number
+  midpoint?: number | null
   minVal: number
   onFinishDraw?: () => void
   onHoverCity?: (city: CityPoint | null, x?: number, y?: number) => void
@@ -143,6 +152,7 @@ export interface UseDeckLayersParams {
   rsnaGeometries?: any | null
   rsnaOpenTerritoryIds?: string[]
   rsnaSlice?: RsnaSliceData | null
+  scaleType?: string
   selectedCityKey?: string | null
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
@@ -890,7 +900,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     } else if (rendered_canvas) {
       layers_array.push(
         new TesselatedBitmapLayer({
-          id: `geopng-raster-${projection}-${options.activeLayerId ?? 'default'}-${options.rasterVersion ?? 0}-${heightmap_config.enabled ? '3d' : '2d'}-${heightmap_config.elevationScale}`,
+          id: `geopng-raster-cpu-${projection}`,
           bounds: raster_bounds,
           image: rendered_canvas,
           opacity: opacity,
@@ -914,6 +924,73 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             magFilter: 'nearest',
             mipmapFilter: 'nearest',
           },
+        })
+      )
+    } else {
+      let fast_ov = getActiveFastGpuOverride(options.activeLayerId, raster, projection, is_playing_active)
+      let eff_raster = fast_ov ? fast_ov.raster : raster
+      let has_gpu_raster = Boolean(eff_raster && eff_raster.width > 0 && eff_raster.height > 0)
+      let c_stats = options.countryStats
+      let is_country_isolated = Boolean(
+        !fast_ov &&
+        has_gpu_raster &&
+        countries_mode &&
+        effective_selected_array.length > 0 &&
+        c_stats &&
+        c_stats.validCount > 0 &&
+        Number.isFinite(c_stats.min) &&
+        Number.isFinite(c_stats.max)
+      )
+      let gpu_min = fast_ov ? fast_ov.minVal : min_val
+      let gpu_max = fast_ov ? fast_ov.maxVal : max_val
+      let eff_midpoint = fast_ov
+        ? fast_ov.midpoint
+        : (options.midpoint !== null && options.midpoint !== undefined ? options.midpoint : undefined)
+      if (is_country_isolated) {
+        gpu_min = c_stats!.min
+        gpu_max = c_stats!.max
+        if (eff_midpoint === 0) {
+          let abs_m = Math.max(Math.abs(gpu_min), Math.abs(gpu_max)) || 1
+          gpu_min = -abs_m
+          gpu_max = abs_m
+        }
+      }
+
+      //Keep GpuNumericRasterLayer permanently mounted so WebGL2 shader & mesh VAO compile once during idle boot
+      layers_array.push(
+        new GpuNumericRasterLayer({
+          id: `geopng-raster-${projection}`,
+          activeCountries: is_country_isolated ? effective_selected_array : null,
+          bounds: fast_ov ? fast_ov.bounds : raster_bounds,
+          breaks: fast_ov ? fast_ov.breaks : options.breaks,
+          categories: fast_ov ? fast_ov.categories : options.activeLayer?.legend?.categories,
+          clipMax: Boolean(options.clipMax),
+          colorPalette: fast_ov ? fast_ov.colorPalette : palette,
+          coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+          elevationScale: heightmap_config.elevationScale,
+          heightmapEnabled: heightmap_config.enabled,
+          image: null,
+          invertPalette: fast_ov ? fast_ov.invertPalette : Boolean(invert_palette),
+          isolatedCategoryId: fast_ov ? null : (options.isolatedCategoryId ?? null),
+          legendType: fast_ov ? fast_ov.legendType : (options.activeLayer?.legend?.type || ''),
+          logSigma: fast_ov ? fast_ov.logSigma : (options.logSigma ?? 1.0),
+          maxVal: gpu_max,
+          midpoint: eff_midpoint,
+          minVal: gpu_min,
+          opacity: opacity,
+          parameters: {
+            depthTest: true,
+            polygonOffset: [-2, -2],
+          } as any,
+          pickable: has_gpu_raster && !is_drawing,
+          projection,
+          raster: has_gpu_raster ? eff_raster : null,
+          rasterData: (has_gpu_raster && heightmap_config.enabled) ? eff_raster!.data : null,
+          rasterHeight: has_gpu_raster ? eff_raster!.height : 0,
+          rasterWidth: has_gpu_raster ? eff_raster!.width : 0,
+          scaleType: (fast_ov ? fast_ov.scaleType : (options.scaleType || 'pseudo-log')) as any,
+          visible: true,
+          _imageCoordinateSystem: (projection === 'Globe') ? 'lnglat' : undefined,
         })
       )
     }
@@ -1047,8 +1124,15 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.countriesMode,
     options.hoveredCountry,
     non_stadester_timeline_year,
+    options.activeLayer,
     options.activeLayerId,
+    options.breaks,
+    options.clipMax,
+    options.countryStats,
+    options.logSigma,
+    options.midpoint,
     options.rasterVersion,
+    options.scaleType,
     options.customVectorDatasetId,
     options.customVectorFeatures,
     options.customVectorVisible,
@@ -1059,6 +1143,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.hoveredVertexIndex,
     options.isDrawing,
     options.isEditingShape,
+    is_playing_active,
     options.onFinishDraw,
     options.onSelectCustomVectorFeature,
     options.onHoverCustomVectorFeature,

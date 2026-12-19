@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { ColorPalette, StadesterConfig } from '@framework/geopng/types.ts'
 import { getPaletteCssGradient } from '@framework/geopng/palettes.ts'
-import { RAINBOW_GROWTH_GRADIENT, resolveRegionChipColours } from '@framework/stadester/stadester_colours.ts'
+import { RAINBOW_GROWTH_GRADIENT, REGION_DEFINITIONS, resolveRegionChipColours, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
 import { Icon } from '@ui/components/icon'
 import { useLocalisation } from '@localisation'
 
@@ -149,26 +149,29 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
           <div className="space-y-1">
             {colour_mode === 'region' || colour_mode === 'continent' ? (
               <div className="flex flex-wrap gap-1 pt-0.5">
-                {region_chips.map((chip) => {
-                  let is_active = Boolean(
-                    hovered_city?.region && (
-                      chip.name.toLowerCase().includes(hovered_city.region.toLowerCase()) ||
-                      hovered_city.region.toLowerCase().includes(chip.name.toLowerCase().split(' ')[0])
+                {(() => {
+                  let hovered_coords: [number, number] | undefined = Array.isArray(hovered_city?.coords) && hovered_city.coords.length >= 2
+                    ? [hovered_city.coords[0], hovered_city.coords[1]]
+                    : (typeof hovered_city?.lat === 'number' && typeof hovered_city?.lon === 'number' ? [hovered_city.lat, hovered_city.lon] : undefined)
+                  let active_region_key = (hovered_city && (hovered_city.region || hovered_coords))
+                    ? REGION_DEFINITIONS[resolveRegionIndex(hovered_city.region, hovered_coords)]?.key
+                    : null
+                  return region_chips.map((chip) => {
+                    let is_active = Boolean(active_region_key && chip.key === active_region_key)
+                    return (
+                      <span
+                        key={chip.key}
+                        className={`flex items-center gap-1 text-[9px] px-1 py-0.5 border transition-all ${is_active
+                          ? 'bg-white/20 border-white font-bold text-white shadow-xs scale-105'
+                          : 'bg-background border-border text-white'
+                          }`}
+                      >
+                        <span className="w-1.5 h-1.5 rounded-none shrink-0" style={{ backgroundColor: chip.colour }} />
+                        {chip.name}
+                      </span>
                     )
-                  )
-                  return (
-                    <span
-                      key={chip.name}
-                      className={`flex items-center gap-1 text-[9px] px-1 py-0.5 border transition-all ${is_active
-                        ? 'bg-white/20 border-white font-bold text-white shadow-xs scale-105'
-                        : 'bg-background border-border text-white'
-                        }`}
-                    >
-                      <span className="w-1.5 h-1.5 rounded-none shrink-0" style={{ backgroundColor: chip.colour }} />
-                      {chip.name}
-                    </span>
-                  )
-                })}
+                  })
+                })()}
               </div>
             ) : (
               <div className="space-y-1">

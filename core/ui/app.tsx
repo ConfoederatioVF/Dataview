@@ -311,6 +311,7 @@ export let App: React.FC = function () {
     rasterVersion: raster_version,
     rawBytesA: raw_bytes_a,
     rawBytesB: raw_bytes_b,
+    selectLayerFast: select_layer_fast,
     setActiveFileName: set_active_file_name,
     setDiffNameA: set_diff_name_a,
     setDiffNameB: set_diff_name_b,
@@ -320,21 +321,28 @@ export let App: React.FC = function () {
     setRawBytesA: set_raw_bytes_a,
     setRawBytesB: set_raw_bytes_b,
   } = useRasterPipeline({
+    absoluteBreaks: absolute_breaks,
     activeLayer: active_layer,
     activeLayerId: active_layer_id,
     activeVariableSelectors: active_variable_selectors,
     appMode: app_mode,
+    boundsMode: bounds_mode,
     dataFormat: data_format,
+    disableFastGpuPush: Boolean(video_export_open || countries_mode || binning_config.enabled || land_surface_mode === 'vector'),
     isHeadlessExport: is_headless_export,
     isPlaying: is_playing,
+    percentileList: percentile_list,
     performantMode: performant_mode,
+    projection: projection,
     snapToKeyframes: snap_to_keyframes,
+    syncMonthWithTimeline: sync_month_with_timeline,
     timelineYear: timeline_year,
   })
   raster_pipeline_ref.current = {
     activeFileName: active_file_name,
     diffNameA: diff_name_a,
     diffNameB: diff_name_b,
+    selectLayerFast: select_layer_fast,
     setActiveFileName: set_active_file_name,
     setDiffNameA: set_diff_name_a,
     setDiffNameB: set_diff_name_b,
@@ -366,7 +374,7 @@ export let App: React.FC = function () {
 
   useEffect(() => {
     clear_raster_cache()
-  }, [performant_mode, active_layer_id, clear_raster_cache])
+  }, [performant_mode, clear_raster_cache])
 
   useEffect(() => {
     set_isolated_category_id(null)
@@ -510,13 +518,14 @@ export let App: React.FC = function () {
   }, [selected_city_record, selected_city_point])
 
   useEffect(() => {
-    ; (window as any).setStadesterConfig = set_stadester_config
+    ; (window as any).clearRasterCache = clear_raster_cache
+      ; (window as any).setStadesterConfig = set_stadester_config
       ; (window as any).stadesterConfig = stadester_config
-      ; (window as any).setActiveLayerId = set_active_layer_id
+      ; (window as any).setActiveLayerId = handle_select_layer
       ; (window as any).setSelectedCityKey = set_selected_city_key
       ; (window as any).selectedCityRecord = effective_selected_city
       ; (window as any).selectedCityKey = selected_city_key
-  }, [set_stadester_config, stadester_config, set_active_layer_id, set_selected_city_key, effective_selected_city, selected_city_key])
+  }, [clear_raster_cache, set_stadester_config, stadester_config, handle_select_layer, set_selected_city_key, effective_selected_city, selected_city_key])
 
   let handle_close_city_details = useCallback(() => {
     set_selected_city_key(null)
@@ -594,6 +603,7 @@ export let App: React.FC = function () {
     projection: projection,
     rasterVersion: raster_version,
     scaleType: scale_type,
+    skipCpuCanvas: !video_export_open,
   })
 
   let handle_change_year = useCallback((arg0_year: number) => {

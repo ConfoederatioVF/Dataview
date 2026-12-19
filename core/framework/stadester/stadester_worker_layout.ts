@@ -4,6 +4,7 @@ import {
   getGrowthRgbaU32Luts,
   getOptionalPaletteLut,
   getPopRgb,
+  isKnownRegionAlias,
   resolveRegionColorRgb,
   writeGrowthRgba,
 } from './stadester_colours.ts'
@@ -658,10 +659,14 @@ export function runColumnarViewportLayout (
     : null
   let is_region_mode = (req.colorMode === 'region' || req.colorMode === 'continent')
   let pop_lut = req.colorMode === 'population' ? getOptionalPaletteLut(req.populationPalette) : null
-  let region_rgb_lut: Array<[number, number, number]> = []
+  let region_rgb_lut: Array<[number, number, number] | null> = []
   if (is_region_mode) {
-    for (let r = 0; r < slice.region_dict.length; r++)
-      region_rgb_lut.push(resolveRegionColorRgb(slice.region_dict[r], [0, 0], req.regionPalette))
+    for (let r = 0; r < slice.region_dict.length; r++) {
+      let reg_str = slice.region_dict[r]
+      region_rgb_lut.push(
+        isKnownRegionAlias(reg_str) ? resolveRegionColorRgb(reg_str, undefined, req.regionPalette) : null
+      )
+    }
   }
 
   //Single contiguous GPU slab (positions 12B + radii 4B + fill 4B + line 4B = 24B/city):
@@ -776,9 +781,8 @@ export function runColumnarViewportLayout (
         bin_line_colors[col_off + 3] = stroke_alpha
       } else if (is_region_mode) {
         let rid = slice.region_ids[s_idx]
-        let rgb = (rid !== 65535 && rid < region_rgb_lut.length)
-          ? region_rgb_lut[rid]
-          : resolveRegionColorRgb(undefined, [c_lat, c_lon], req.regionPalette)
+        let lut_rgb = (rid !== 65535 && rid < region_rgb_lut.length) ? region_rgb_lut[rid] : null
+        let rgb = lut_rgb || resolveRegionColorRgb(undefined, [c_lat, c_lon], req.regionPalette)
         r = rgb[0]
         g = rgb[1]
         b = rgb[2]

@@ -408,7 +408,7 @@ export function renderRasterToCanvas (
  *
  * @returns {Float64Array}
  */
-function computeWgs84RowAreaKm2 (arg0_width: number, arg1_height: number): Float64Array {
+export function computeWgs84RowAreaKm2 (arg0_width: number, arg1_height: number): Float64Array {
   //Convert from parameters
   let height = arg1_height
   let width = arg0_width

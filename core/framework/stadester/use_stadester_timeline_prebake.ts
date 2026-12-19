@@ -6,6 +6,7 @@ import {
   clearStadesterTimelineWindows,
   registerStadesterTimelineWindow,
   resolveStadesterPlaybackWindow,
+  setStadesterLivePlaybackOwner,
   snapYearToAlignedWindow,
   unregisterStadesterTimelineWindow,
   type AlignedTimelineWindow,
@@ -290,6 +291,13 @@ export function useStadesterTimelinePrebake (
     p.minPop,
     p.workerRef,
   ])
+
+  useLayoutEffect(() => {
+    setStadesterLivePlaybackOwner(can_use_timeline ? p.dataset : null)
+    return () => {
+      setStadesterLivePlaybackOwner(null)
+    }
+  }, [can_use_timeline, p.dataset])
 
   //Dispatch `LOAD_TIMELINE_PACK` synchronously before paint when playback begins (aligned buckets prevent sliding-window storms)
   useLayoutEffect(() => {

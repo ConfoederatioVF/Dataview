@@ -216,35 +216,45 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
 
     let next_selectors = getDefaultSelectorsForLayer(target_layer, active_variable_selectors)
 
-    set_active_layer_id(layer_id)
-    set_active_variable_selectors(next_selectors)
+    let commitLayerSelection = (arg0_skip_clear_raster?: boolean) => {
+      set_active_layer_id(layer_id)
+      set_active_variable_selectors(next_selectors)
 
-    if (target_layer) {
-      applyLayerLegend(
-        target_layer,
-        next_selectors,
-        set_color_palette,
-        set_invert_palette,
-        set_scale_type,
-        set_legend_title,
-        set_legend_subtitle,
-        set_log_sigma
-      )
-      if (target_layer.encoding)
-        set_data_format(target_layer.encoding)
+      if (target_layer) {
+        applyLayerLegend(
+          target_layer,
+          next_selectors,
+          set_color_palette,
+          set_invert_palette,
+          set_scale_type,
+          set_legend_title,
+          set_legend_subtitle,
+          set_log_sigma
+        )
+        if (target_layer.encoding)
+          set_data_format(target_layer.encoding)
+      }
+
+      if (raster_pipeline_ref?.current) {
+        if (!arg0_skip_clear_raster && (target_layer?.type === 'vector.basemap' || layer_id === 'default_basemap' || layer_id === 'basemap_only'))
+          raster_pipeline_ref.current.setRasterA(null)
+        raster_pipeline_ref.current.setActiveFileName('')
+        raster_pipeline_ref.current.setDiffNameA('')
+        raster_pipeline_ref.current.setDiffNameB('')
+        raster_pipeline_ref.current.setRasterVersion((arg0_v: number) => arg0_v + 1)
+      }
+
+      set_max_val_override('')
+      set_min_val_override('')
     }
 
-    if (raster_pipeline_ref?.current) {
-      if (target_layer?.type === 'vector.basemap' || layer_id === 'default_basemap' || layer_id === 'basemap_only')
-        raster_pipeline_ref.current.setRasterA(null)
-      raster_pipeline_ref.current.setActiveFileName('')
-      raster_pipeline_ref.current.setDiffNameA('')
-      raster_pipeline_ref.current.setDiffNameB('')
-      raster_pipeline_ref.current.setRasterVersion((arg0_v: number) => arg0_v + 1)
+    if (raster_pipeline_ref?.current?.selectLayerFast) {
+      let handled_fast = raster_pipeline_ref.current.selectLayerFast(target_layer || null, next_selectors, () => commitLayerSelection(true))
+      if (handled_fast)
+        return
     }
 
-    set_max_val_override('')
-    set_min_val_override('')
+    commitLayerSelection(false)
   }, [
     active_variable_selectors,
     layers,

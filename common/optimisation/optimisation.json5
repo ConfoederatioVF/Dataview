@@ -96,34 +96,44 @@
     // Maximum V8 heap allocated to dev/preview/build server processes (MB)
     server_max_heap_mb: 16384
   },
-  // Multi-resolution binary numeric raster pyramid, GPU colourmapping, and progressive wire streaming
+  // Full-resolution binary numeric raster streaming, contiguous packed archive, and GPU colourmapping
   raster_streaming: {
-    // Serve existing stale .dvras pyramids immediately while recompiling updates in the background
+    // Serve existing cached full-4K frames immediately while checking source freshness asynchronously
     background_recompile: true,
-    // Number of worker_threads used for native-zlib PNG decoding and .dvras pyramid compilation
+    // Number of worker_threads used for native-zlib PNG decoding and DVRS v2 stripe compilation
     compile_concurrency: 6,
     // Serve compact binary DVRS frames over /api/raster/bin instead of raw 4K GeoPNGs
     enable_binary_wire: true,
-    // Colourmap numeric Float32 rasters directly on the GPU via WebGL2 R32F fragment shaders
+    // Colourmap numeric Float32/Uint8 rasters directly on the GPU via WebGL2 fragment shaders
     enable_gpu_shader: true,
-    // Stream compact LOD0 numeric preview immediately, then seamlessly hydrate exact full-resolution 4K data
-    enable_lod_progressive: true,
+    // Disabled: deliver exact full-resolution 4320x2160 frames directly with zero intermediate downsampled previews
+    enable_lod_progressive: false,
+    // Store compiled DVRS v2 full-4K frames contiguously in a persistent single-fd pack archive (.dvpk + .toc)
+    enable_pack_archive: true,
+    // Stream pre-compressed 16-stripe 0-ULP DVRS v2 frames directly from disk to parallel browser workers
+    enable_striped_wire_v2: true,
     // Master toggle for high-speed numeric raster streaming
     enabled: true,
-    // Max concurrent source PNG disk reads during background prewarming to prevent USB HDD thrashing
+    // Max concurrent source PNG disk reads during offline/background compilation to prevent USB HDD thrashing
     io_concurrency: 2,
-    // Target dimensions [width, height] for instant LOD0 numeric preview
-    lod0_resolution: [540, 270],
+    // Target dimensions [width, height] if LOD0 fallback is ever explicitly enabled
+    lod0_resolution: [240, 120],
     // Maximum RAM budget (MB) for cached full-resolution DVRS buffers in server memory
     max_full_ram_mb: 512,
     // Maximum RAM budget (MB) for cached LOD0 DVRS buffers in server memory
     max_lod0_ram_mb: 128,
-    // Trigger non-blocking background prewarm of hot default-year raster pyramids on server boot
-    prewarm_on_boot: true,
-    // Keyframe years prewarmed asynchronously on server boot for instant mapmode switching
+    // Keep boot I/O silent on spinning HDDs; only load the lightweight pack TOC (< 1 ms) on startup
+    prewarm_on_boot: false,
+    // Keyframe years used when running offline pack compilation or explicit prewarm
     prewarm_years: [1950],
     // TTL (ms) for caching source GeoPNG mtime freshness probes
-    source_mtime_ttl_ms: 30000
+    source_mtime_ttl_ms: 30000,
+    // Read chunk size (bytes) for 3-deep overlapped zero-copy disk-to-socket pack streaming (4 MiB)
+    stream_chunk_bytes: 4194304,
+    // Number of independent horizontal stripes per DVRS v2 frame (16 evenly divides 2160 -> 135 rows/stripe)
+    stripe_count: 16,
+    // Max browser Web Workers used for parallel native DecompressionStream stripe decoding
+    worker_decode_threads: 12
   },
   // Stadestér multi-million settlement scaling & culling configuration
   stadester_scaling: {

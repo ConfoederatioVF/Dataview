@@ -80,6 +80,13 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let defer_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let [has_result, set_has_result] = useState<boolean>(false)
   let [is_calculating, set_is_calculating] = useState<boolean>(false)
+  let is_calculating_ref = useRef<boolean>(false)
+  let set_calculating_safe = (arg0_v: boolean): void => {
+    if (is_calculating_ref.current !== arg0_v) {
+      is_calculating_ref.current = arg0_v
+      set_is_calculating(arg0_v)
+    }
+  }
   let [is_stream_pending, set_is_stream_pending] = useState<boolean>(false)
   let is_stream_pending_ref = useRef<boolean>(false)
   let set_stream_pending_safe = (arg0_v: boolean): void => {
@@ -237,12 +244,12 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         set_rendered_year(msg.renderedYear)
         set_rendered_date_key(msg.renderedDateKey ?? String(msg.renderedYear))
         set_rendered_max_cities(msg.renderedMaxCities ?? null)
-        set_is_calculating(msg.reqId < req_id_ref.current)
+        set_calculating_safe(msg.reqId < req_id_ref.current)
         if (
           (msg.isFromStream && msg.streamComplete && msg.streamId === stream_id_ref.current) ||
           (msg.completedStreamId !== undefined && msg.completedStreamId === stream_id_ref.current)
         )
-          set_is_stream_pending(false)
+          set_stream_pending_safe(false)
       }
 
       if (msg.isFromStream && !msg.streamComplete)
@@ -267,7 +274,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         if (msg.type === 'LAYOUT_ERROR') {
           if (msg.reqId === req_id_ref.current) {
             console.error('[useStadesterWorker] Worker error:', msg.error)
-            set_is_calculating(false)
+            set_calculating_safe(false)
           }
           return
         }
@@ -279,14 +286,14 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
             pick_base_gen_ref.current = msg.pickBaseGen
           }
           clearRefTimeout(stream_debounce_ref)
-          set_is_stream_pending(false)
+          set_stream_pending_safe(false)
           return
         }
 
         if (msg.type === 'STREAM_ERROR') {
           if (msg.streamId === stream_id_ref.current) {
-            set_is_stream_pending(false)
-            set_is_calculating(false)
+            set_stream_pending_safe(false)
+            set_calculating_safe(false)
           }
           return
         }
@@ -797,8 +804,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       last_rendered_frame_ref.current = null
       resetLayoutState()
       set_visible_count(undefined)
-      set_is_calculating(false)
-      set_is_stream_pending(false)
+      set_calculating_safe(false)
+      set_stream_pending_safe(false)
       last_dispatched_cities_ref.current = null
       return
     }
@@ -879,7 +886,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       last_dispatched_opts_key_ref.current = opts_key
       last_dispatched_view_key_ref.current = view_key
       if (is_non_view_change)
-        set_is_calculating(true)
+        set_calculating_safe(true)
 
       worker_ref.current?.postMessage(buildLayoutViewportMessage({
         config,

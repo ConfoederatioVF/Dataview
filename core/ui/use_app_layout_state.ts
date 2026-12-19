@@ -155,22 +155,40 @@ export function useAppLayoutState (): AppLayoutStateResult {
       set_sidebar_top_clearance((arg0_prev) => (arg0_prev === next_top_val ? arg0_prev : next_top_val))
     }
 
+    let last_legend_el: HTMLElement | null = null
+    let last_timeline_el: HTMLElement | null = null
+    let raf_id = 0
+    let scheduleClearanceUpdate = () => {
+      if (raf_id)
+        return
+      raf_id = requestAnimationFrame(() => {
+        raf_id = 0
+        updateSidebarClearance()
+      })
+    }
+
     updateSidebarClearance()
-    window.addEventListener('resize', updateSidebarClearance)
+    window.addEventListener('resize', scheduleClearanceUpdate)
     if (typeof window !== 'undefined' && window.visualViewport)
-      window.visualViewport.addEventListener('resize', updateSidebarClearance)
-    let ro = new ResizeObserver(updateSidebarClearance)
+      window.visualViewport.addEventListener('resize', scheduleClearanceUpdate)
+    let ro = new ResizeObserver(scheduleClearanceUpdate)
     let mo = new MutationObserver(() => {
-      updateSidebarClearance()
       let l_el = document.getElementById('dataview-legend-card-container')
       let t_el = document.getElementById('dataview-timelinebar-container')
-      if (l_el)
-        ro.observe(l_el)
-      if (t_el)
-        ro.observe(t_el)
+      if (l_el !== last_legend_el || t_el !== last_timeline_el) {
+        last_legend_el = l_el
+        last_timeline_el = t_el
+        if (l_el)
+          ro.observe(l_el)
+        if (t_el)
+          ro.observe(t_el)
+        scheduleClearanceUpdate()
+      }
     })
     let legend_el = document.getElementById('dataview-legend-card-container')
     let timeline_el = document.getElementById('dataview-timelinebar-container')
+    last_legend_el = legend_el
+    last_timeline_el = timeline_el
     if (legend_el)
       ro.observe(legend_el)
     if (timeline_el)
@@ -179,9 +197,11 @@ export function useAppLayoutState (): AppLayoutStateResult {
       mo.observe(document.body, { childList: true, subtree: true })
 
     return () => {
-      window.removeEventListener('resize', updateSidebarClearance)
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
+      window.removeEventListener('resize', scheduleClearanceUpdate)
       if (typeof window !== 'undefined' && window.visualViewport)
-        window.visualViewport.removeEventListener('resize', updateSidebarClearance)
+        window.visualViewport.removeEventListener('resize', scheduleClearanceUpdate)
       ro.disconnect()
       mo.disconnect()
     }

@@ -1,0 +1,645 @@
+import fs from 'fs'
+import type { ServerResponse } from 'http'
+import path from 'path'
+import { FilepathDefines } from './filepath_defines.ts'
+import { DVRS_HEADER_BYTES } from './raster_pyramid_format.ts'
+import { decodeDvrsV2StripeToFloat32, parseDvrsV2HeaderTable } from './raster_v2_codec.ts'
+
+export interface RasterPackEntry {
+  cache_key: string
+  codec: number
+  etag: string
+  length: number
+  mask_mtime_ms: number
+  offset: number
+  source_mtime_ms: number
+}
+
+let PACK_ACTIVE_FILENAME = 'raster_v2.active'
+let PACK_ALIGNMENT_BYTES = 4096
+let PACK_DATA_FILENAME = 'raster_v2.dvpk'
+let PACK_TOC_FILENAME = 'raster_v2.toc'
+
+let initial_defines = FilepathDefines.get()
+let pack_dir =
+  initial_defines.root_folders.l_raster_packs ||
+  path.join(initial_defines.root_folders.l_raster_cache, 'packs')
+let pack_active_path = path.join(pack_dir, PACK_ACTIVE_FILENAME)
+let pack_data_path = path.join(pack_dir, PACK_DATA_FILENAME)
+let pack_toc_path = path.join(pack_dir, PACK_TOC_FILENAME)
+
+let is_toc_loaded = false
+let pack_read_fd: number | null = null
+let pack_toc_map = new Map<string, RasterPackEntry>()
+let pack_write_tail_offset = 0
+let write_serial_chain: Promise<void> = Promise.resolve()
+
+/**
+ * Aligns a byte offset upward to the 4 KiB disk sector boundary.
+ *
+ * @param {number} arg0_bytes
+ *
+ * @returns {number}
+ */
+function align4096 (arg0_bytes: number): number {
+  //Convert from parameters
+  let bytes = arg0_bytes
+
+  //Return statement
+  return Math.ceil(bytes/PACK_ALIGNMENT_BYTES)*PACK_ALIGNMENT_BYTES
+}
+
+
+/**
+ * Appends a compiled DVRS v2 frame contiguously (4 KiB aligned) to the pack archive and records its TOC entry.
+ *
+ * @param {string} arg0_cache_key
+ * @param {Buffer} arg1_v2_buf
+ * @param {object} arg2_meta
+ * @param {number} arg2_meta.codec
+ * @param {string} arg2_meta.etag
+ * @param {number} arg2_meta.mask_mtime_ms
+ * @param {number} arg2_meta.source_mtime_ms
+ *
+ * @returns {Promise<RasterPackEntry>}
+ */
+export function appendRasterPackEntryAsync (
+  arg0_cache_key: string,
+  arg1_v2_buf: Buffer,
+  arg2_meta: {
+    codec: number
+    etag: string
+    mask_mtime_ms: number
+    source_mtime_ms: number
+  }
+): Promise<RasterPackEntry> {
+  //Convert from parameters
+  let cache_key = arg0_cache_key
+  let meta = arg2_meta
+  let v2_buf = arg1_v2_buf
+
+  //Declare local instance variables
+  let result_promise: Promise<RasterPackEntry>
+
+  //Function body
+  ensureRasterPackLoaded()
+
+  result_promise = new Promise<RasterPackEntry>((arg0_resolve, arg1_reject) => {
+    write_serial_chain = write_serial_chain.then(async () => {
+      try {
+        await fs.promises.mkdir(pack_dir, { recursive: true })
+
+        let aligned_offset = align4096(pack_write_tail_offset)
+        let pad_before = aligned_offset - pack_write_tail_offset
+        let padded_len = align4096(v2_buf.length)
+        let pad_after = padded_len - v2_buf.length
+
+        let out_fh = await fs.promises.open(pack_data_path, fs.existsSync(pack_data_path) ? 'r+' : 'w+')
+        try {
+          if (pad_before > 0) {
+            let pre_pad = Buffer.alloc(pad_before)
+            await out_fh.write(pre_pad, 0, pad_before, pack_write_tail_offset)
+          }
+          await out_fh.write(v2_buf, 0, v2_buf.length, aligned_offset)
+          if (pad_after > 0) {
+            let post_pad = Buffer.alloc(pad_after)
+            await out_fh.write(post_pad, 0, pad_after, aligned_offset + v2_buf.length)
+          }
+        } finally {
+          await out_fh.close()
+        }
+
+        pack_write_tail_offset = aligned_offset + padded_len
+
+        let entry: RasterPackEntry = {
+          cache_key,
+          codec: meta.codec,
+          etag: meta.etag,
+          length: v2_buf.length,
+          mask_mtime_ms: meta.mask_mtime_ms,
+          offset: aligned_offset,
+          source_mtime_ms: meta.source_mtime_ms,
+        }
+
+        let toc_line = `${JSON.stringify(entry)}\n`
+        await fs.promises.appendFile(pack_toc_path, toc_line, 'utf8')
+        pack_toc_map.set(cache_key, entry)
+
+        if (pack_read_fd === null && fs.existsSync(pack_data_path))
+          pack_read_fd = fs.openSync(pack_data_path, 'r')
+
+        arg0_resolve(entry)
+      } catch (arg0_err) {
+        arg1_reject(arg0_err)
+      }
+    })
+  })
+
+  //Return statement
+  return result_promise
+}
+
+
+/**
+ * Compacts and rewrites the pack archive into a single preallocated contiguous NTFS extent,
+ * eliminating fragmentation and superseded entries on spinning HDDs.
+ *
+ * @returns {Promise<{ bytes: number; entry_count: number }>}
+ */
+export async function compactRasterPackContiguousAsync (): Promise<{ bytes: number; entry_count: number }> {
+  //Function body
+  ensureRasterPackLoaded()
+
+  let entries = Array.from(pack_toc_map.values())
+  if (entries.length === 0 || pack_read_fd === null)
+    return { bytes: 0, entry_count: 0 }
+
+  //Sort by year first, then layer priority/name so all mapmodes for a given year sit inside one contiguous ~57 MB HDD cylinder
+  let priority_layers = [
+    'anthromes',
+    'land_surface',
+    'GDP_nominal_pc',
+    'GDP_PPP_pc',
+    'population_total',
+    'precipitation',
+    'temperature',
+    'elevation',
+  ]
+  entries.sort((arg0_a, arg1_b) => {
+    let pa = arg0_a.cache_key.split('|')
+    let pb = arg1_b.cache_key.split('|')
+    let yr_a = pa[3] || ''
+    let yr_b = pb[3] || ''
+    if (yr_a !== yr_b)
+      return yr_a.localeCompare(yr_b)
+    let ia = priority_layers.indexOf(pa[1] || '')
+    let ib = priority_layers.indexOf(pb[1] || '')
+    if (ia !== -1 && ib !== -1 && ia !== ib)
+      return ia - ib
+    if (ia !== -1 && ib === -1)
+      return -1
+    if (ib !== -1 && ia === -1)
+      return 1
+    return arg0_a.cache_key.localeCompare(arg1_b.cache_key)
+  })
+
+  let total_bytes = 0
+  let plan: Array<{ entry: RasterPackEntry; new_offset: number; padded_len: number }> = []
+  for (let i = 0; i < entries.length; i++) {
+    let e = entries[i]
+    let padded_len = align4096(e.length)
+    plan.push({ entry: e, new_offset: total_bytes, padded_len })
+    total_bytes += padded_len
+  }
+
+  let next_pack_filename = `raster_v2_g${Date.now()}.dvpk`
+  let next_pack_path = path.join(pack_dir, next_pack_filename)
+  let prev_pack_path = pack_data_path
+  let new_toc_lines: string[] = []
+  let out_fh = await fs.promises.open(next_pack_path, 'w')
+
+  try {
+    //Preallocate full contiguous file extent upfront to prevent NTFS cluster fragmentation
+    await out_fh.truncate(total_bytes)
+    for (let i = 0; i < plan.length; i++) {
+      let item = plan[i]
+      let src_buf = await readFdSpanAsync(pack_read_fd, item.entry.offset, item.entry.length)
+      if (!src_buf)
+        throw new Error(`Failed to read pack entry during compaction: ${item.entry.cache_key}`)
+      await out_fh.write(src_buf, 0, src_buf.length, item.new_offset)
+      let pad = item.padded_len - src_buf.length
+      if (pad > 0)
+        await out_fh.write(Buffer.alloc(pad), 0, pad, item.new_offset + src_buf.length)
+      let next_entry: RasterPackEntry = {
+        ...item.entry,
+        offset: item.new_offset,
+      }
+      new_toc_lines.push(JSON.stringify(next_entry))
+    }
+    await out_fh.sync()
+  } finally {
+    await out_fh.close()
+  }
+
+  let toc_text = `${new_toc_lines.join('\n')}\n`
+  let tmp_toc = `${pack_toc_path}.${process.pid}.tmp`
+  await fs.promises.writeFile(tmp_toc, toc_text, 'utf8')
+  try {
+    await fs.promises.rename(tmp_toc, pack_toc_path)
+  } catch {
+    await fs.promises.writeFile(pack_toc_path, toc_text, 'utf8')
+    await fs.promises.unlink(tmp_toc).catch(() => {})
+  }
+  await fs.promises.writeFile(pack_active_path, next_pack_filename, 'utf8')
+
+  //Swap active pack pointer cleanly and reopen persistent read fd (never blocked by external file locks on Windows)
+  closeRasterPackStore()
+  pack_data_path = next_pack_path
+  ensureRasterPackLoaded()
+
+  //Best-effort cleanup of superseded pack files
+  if (prev_pack_path !== next_pack_path)
+    await fs.promises.unlink(prev_pack_path).catch(() => {})
+  try {
+    let files = await fs.promises.readdir(pack_dir)
+    for (let i = 0; i < files.length; i++) {
+      let f = files[i]
+      if (f.startsWith('raster_v2') && f.endsWith('.dvpk') && f !== next_pack_filename)
+        await fs.promises.unlink(path.join(pack_dir, f)).catch(() => {})
+    }
+  } catch {}
+
+  //Return statement
+  return { bytes: total_bytes, entry_count: pack_toc_map.size }
+}
+
+
+/**
+ * Closes the persistent read file descriptor and resets in-memory pack TOC state.
+ *
+ * @returns {void}
+ */
+export function closeRasterPackStore (): void {
+  //Function body
+  if (pack_read_fd !== null) {
+    try {
+      fs.closeSync(pack_read_fd)
+    } catch {}
+    pack_read_fd = null
+  }
+  is_toc_loaded = false
+  pack_toc_map.clear()
+  pack_write_tail_offset = 0
+}
+
+
+/**
+ * Lazily loads the lightweight pack TOC into RAM (< 1 ms) and opens the persistent read-only pack file descriptor.
+ *
+ * @returns {void}
+ */
+export function ensureRasterPackLoaded (): void {
+  //Guard clauses
+  if (is_toc_loaded)
+    return
+
+  //Function body
+  is_toc_loaded = true
+  pack_toc_map.clear()
+  pack_write_tail_offset = 0
+
+  try {
+    if (!fs.existsSync(pack_dir))
+      fs.mkdirSync(pack_dir, { recursive: true })
+
+    if (fs.existsSync(pack_active_path)) {
+      let active_name = fs.readFileSync(pack_active_path, 'utf8').trim()
+      if (active_name) {
+        let candidate = path.join(pack_dir, active_name)
+        if (fs.existsSync(candidate))
+          pack_data_path = candidate
+      }
+    }
+
+    let file_size = 0
+    if (fs.existsSync(pack_data_path)) {
+      let st = fs.statSync(pack_data_path)
+      file_size = st.size
+      pack_write_tail_offset = file_size
+      pack_read_fd = fs.openSync(pack_data_path, 'r')
+    }
+
+    if (fs.existsSync(pack_toc_path) && file_size > 0) {
+      let raw = fs.readFileSync(pack_toc_path, 'utf8')
+      let lines = raw.split('\n')
+      for (let i = 0; i < lines.length; i++) {
+        let line = lines[i].trim()
+        if (!line)
+          continue
+        try {
+          let parsed = JSON.parse(line) as RasterPackEntry
+          if (
+            parsed &&
+            typeof parsed.cache_key === 'string' &&
+            Number.isFinite(parsed.offset) &&
+            Number.isFinite(parsed.length) &&
+            parsed.offset >= 0 &&
+            parsed.length >= DVRS_HEADER_BYTES &&
+            parsed.offset + parsed.length <= file_size
+          ) {
+            pack_toc_map.set(parsed.cache_key, parsed)
+            let end_aligned = align4096(parsed.offset + parsed.length)
+            if (end_aligned > pack_write_tail_offset)
+              pack_write_tail_offset = end_aligned
+          }
+        } catch {}
+      }
+    }
+  } catch (arg0_err) {
+    console.warn('[RasterPackStore] Failed to load pack TOC:', arg0_err)
+  }
+}
+
+
+/**
+ * Returns the current pack archive directory and data file paths.
+ *
+ * @returns {{ data_path: string; dir: string; entry_count: number; toc_path: string }}
+ */
+export function getRasterPackPaths (): {
+  data_path: string
+  dir: string
+  entry_count: number
+  toc_path: string
+} {
+  //Function body
+  ensureRasterPackLoaded()
+
+  //Return statement
+  return {
+    data_path: pack_data_path,
+    dir: pack_dir,
+    entry_count: pack_toc_map.size,
+    toc_path: pack_toc_path,
+  }
+}
+
+
+/**
+ * Looks up a packed DVRS v2 entry in O(1) from the in-RAM TOC without touching disk.
+ *
+ * @param {string} arg0_cache_key
+ *
+ * @returns {RasterPackEntry | null}
+ */
+export function lookupRasterPackEntry (arg0_cache_key: string): RasterPackEntry | null {
+  //Convert from parameters
+  let cache_key = arg0_cache_key
+
+  //Function body
+  ensureRasterPackLoaded()
+
+  //Return statement
+  return pack_toc_map.get(cache_key) || null
+}
+
+
+/**
+ * Reads an entire packed DVRS v2 frame into a Buffer using the persistent file descriptor.
+ *
+ * @param {RasterPackEntry} arg0_entry
+ *
+ * @returns {Promise<Buffer | null>}
+ */
+export async function readRasterPackBufferAsync (arg0_entry: RasterPackEntry): Promise<Buffer | null> {
+  //Convert from parameters
+  let entry = arg0_entry
+
+  //Function body
+  ensureRasterPackLoaded()
+  if (pack_read_fd === null)
+    return null
+
+  let fd = pack_read_fd
+  let out = Buffer.allocUnsafe(entry.length)
+  let total_read = 0
+
+  //Return statement
+  return new Promise<Buffer | null>((arg0_resolve) => {
+    function readNext () {
+      if (total_read >= entry.length) {
+        arg0_resolve(out)
+        return
+      }
+      fs.read(fd, out, total_read, entry.length - total_read, entry.offset + total_read, (arg0_err, arg1_bytes) => {
+        if (arg0_err || arg1_bytes <= 0) {
+          arg0_resolve(null)
+          return
+        }
+        total_read += arg1_bytes
+        if (total_read >= entry.length)
+          arg0_resolve(out)
+        else
+          readNext()
+      })
+    }
+    readNext()
+  })
+}
+
+
+/**
+ * Refreshes the pack store paths from common/layers/filepath_defines.json5.
+ *
+ * @param {string} [arg0_config_dir]
+ *
+ * @returns {void}
+ */
+export function refreshRasterPackPaths (arg0_config_dir?: string): void {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+
+  //Declare local instance variables
+  let defines = FilepathDefines.get(config_dir)
+
+  //Function body
+  closeRasterPackStore()
+  pack_dir =
+    defines.root_folders.l_raster_packs ||
+    path.join(defines.root_folders.l_raster_cache, 'packs')
+  pack_active_path = path.join(pack_dir, PACK_ACTIVE_FILENAME)
+  pack_data_path = path.join(pack_dir, PACK_DATA_FILENAME)
+  pack_toc_path = path.join(pack_dir, PACK_TOC_FILENAME)
+  ensureRasterPackLoaded()
+}
+
+
+/**
+ * Samples a single full-resolution pixel directly from disk by reading only the 1024-byte header
+ * and the single matching compressed stripe from the persistent pack file descriptor.
+ *
+ * @param {RasterPackEntry} arg0_entry
+ * @param {number} arg1_pixel_x
+ * @param {number} arg2_pixel_y
+ *
+ * @returns {Promise<{ height: number; value: number | null; width: number } | null>}
+ */
+export async function sampleRasterPackPixelAsync (
+  arg0_entry: RasterPackEntry,
+  arg1_pixel_x: number,
+  arg2_pixel_y: number
+): Promise<{ height: number; value: number | null; width: number } | null> {
+  //Convert from parameters
+  let entry = arg0_entry
+  let px = arg1_pixel_x
+  let py = arg2_pixel_y
+
+  //Function body
+  ensureRasterPackLoaded()
+  if (pack_read_fd === null)
+    return null
+
+  let fd = pack_read_fd
+  let hdr_buf = await readFdSpanAsync(fd, entry.offset, DVRS_HEADER_BYTES)
+  if (!hdr_buf)
+    return null
+
+  let table = parseDvrsV2HeaderTable(hdr_buf)
+  if (!table || px < 0 || px >= table.width || py < 0 || py >= table.height)
+    return null
+
+  for (let s = 0; s < table.stripes.length; s++) {
+    let st = table.stripes[s]
+    if (py >= st.y0 && py < st.y0 + st.rows) {
+      let comp = await readFdSpanAsync(fd, entry.offset + st.offset, st.comp_len)
+      if (!comp)
+        return null
+      let stripe_f32 = decodeDvrsV2StripeToFloat32(comp, table.width, st.rows, table.codec)
+      let val = stripe_f32[(py - st.y0)*table.width + px]
+      return {
+        height: table.height,
+        value: Number.isFinite(val) ? val : null,
+        width: table.width,
+      }
+    }
+  }
+
+  //Return statement
+  return null
+}
+
+
+/**
+ * Helper to read an exact byte span from an open file descriptor.
+ *
+ * @param {number} arg0_fd
+ * @param {number} arg1_offset
+ * @param {number} arg2_length
+ *
+ * @returns {Promise<Buffer | null>}
+ */
+function readFdSpanAsync (arg0_fd: number, arg1_offset: number, arg2_length: number): Promise<Buffer | null> {
+  //Convert from parameters
+  let fd = arg0_fd
+  let length = arg2_length
+  let offset = arg1_offset
+
+  //Declare local instance variables
+  let out = Buffer.allocUnsafe(length)
+  let total = 0
+
+  //Return statement
+  return new Promise<Buffer | null>((arg0_resolve) => {
+    function step () {
+      fs.read(fd, out, total, length - total, offset + total, (arg0_err, arg1_bytes) => {
+        if (arg0_err || arg1_bytes <= 0) {
+          arg0_resolve(null)
+          return
+        }
+        total += arg1_bytes
+        if (total >= length)
+          arg0_resolve(out)
+        else
+          step()
+      })
+    }
+    step()
+  })
+}
+
+
+/**
+ * Streams a contiguous DVRS v2 pack entry directly from the persistent pack file descriptor
+ * to an HTTP ServerResponse using double-buffered pipelined pread chunks (zero open/stat/decompress).
+ *
+ * @param {RasterPackEntry} arg0_entry
+ * @param {ServerResponse} arg1_res
+ * @param {AbortSignal} [arg2_signal]
+ * @param {number} [arg3_chunk_bytes=1048576]
+ *
+ * @returns {Promise<boolean>}
+ */
+export async function streamRasterPackEntryToResponseAsync (
+  arg0_entry: RasterPackEntry,
+  arg1_res: ServerResponse,
+  arg2_signal?: AbortSignal,
+  arg3_chunk_bytes?: number
+): Promise<boolean> {
+  //Convert from parameters
+  let chunk_bytes = Math.max(262144, arg3_chunk_bytes || 1048576)
+  let entry = arg0_entry
+  let res = arg1_res
+  let signal = arg2_signal
+
+  //Function body
+  ensureRasterPackLoaded()
+  if (pack_read_fd === null || signal?.aborted || res.writableEnded)
+    return false
+
+  let fd = pack_read_fd
+
+  //Single-read fast path for compact frames (e.g. anthromes, land_surface <= chunk_bytes)
+  if (entry.length <= chunk_bytes) {
+    let buf = await readFdSpanAsync(fd, entry.offset, entry.length)
+    if (!buf || signal?.aborted || res.writableEnded)
+      return false
+    res.end(buf)
+    return true
+  }
+
+  //3-deep UASP-friendly overlapped streaming:
+  //Send a 1 MiB head chunk immediately for fast TTFB while queuing two 4 MiB body reads concurrently
+  let file_cursor = entry.offset
+  let head_bytes = Math.min(1048576, chunk_bytes, entry.length)
+  let remaining = entry.length
+  let queue: Array<Promise<Buffer | null>> = []
+
+  let enqueueNextRead = (arg0_max_len: number): void => {
+    if (remaining <= 0)
+      return
+    let want = Math.min(arg0_max_len, remaining)
+    let off = file_cursor
+    file_cursor += want
+    remaining -= want
+    queue.push(readFdSpanAsync(fd, off, want))
+  }
+
+  //Keep 3 contiguous reads in flight at all times so spinning HDD UASP NCQ never misses a platter rotation
+  enqueueNextRead(head_bytes)
+  enqueueNextRead(chunk_bytes)
+  enqueueNextRead(chunk_bytes)
+
+  for (; queue.length > 0; ) {
+    let chunk = await queue.shift()!
+    if (!chunk || signal?.aborted || res.writableEnded)
+      return false
+
+    if (remaining > 0)
+      enqueueNextRead(chunk_bytes)
+
+    if (queue.length === 0) {
+      res.end(chunk)
+      return true
+    }
+
+    let ok = res.write(chunk)
+    if (!ok) {
+      await new Promise<void>((arg0_resolve) => {
+        if (res.writableEnded || signal?.aborted) {
+          arg0_resolve()
+          return
+        }
+        let on_finish = () => {
+          res.off('drain', on_finish)
+          res.off('close', on_finish)
+          arg0_resolve()
+        }
+        res.once('drain', on_finish)
+        res.once('close', on_finish)
+      })
+    }
+  }
+
+  //Return statement
+  return true
+}

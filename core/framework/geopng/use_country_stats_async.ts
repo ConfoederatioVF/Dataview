@@ -100,7 +100,9 @@ export function useCountryStatsAsync (arg0_options: UseCountryStatsAsyncOptions)
 
   //Declare local instance variables
   let country_stats: CountryStats | null
+  let has_country_stats_ref = useRef<boolean>(false)
   let is_calculating_stats: boolean
+  let is_calculating_stats_ref = useRef<boolean>(false)
   let last_raster_ref = useRef<DecodedRaster | null>(null)
   let req_id_ref = useRef<number>(0)
   let set_country_stats: React.Dispatch<React.SetStateAction<CountryStats | null>>
@@ -110,6 +112,20 @@ export function useCountryStatsAsync (arg0_options: UseCountryStatsAsyncOptions)
   //Function body
   ;[country_stats, set_country_stats] = useState<CountryStats | null>(null)
   ;[is_calculating_stats, set_is_calculating_stats] = useState<boolean>(false)
+
+  let set_country_stats_safe = (arg0_next: CountryStats | null): void => {
+    let next_has = arg0_next !== null
+    if (next_has || has_country_stats_ref.current) {
+      has_country_stats_ref.current = next_has
+      set_country_stats(arg0_next)
+    }
+  }
+  let set_is_calculating_safe = (arg0_next: boolean): void => {
+    if (is_calculating_stats_ref.current !== arg0_next) {
+      is_calculating_stats_ref.current = arg0_next
+      set_is_calculating_stats(arg0_next)
+    }
+  }
 
   //Initialise Web Worker
   useEffect(() => {
@@ -125,12 +141,12 @@ export function useCountryStatsAsync (arg0_options: UseCountryStatsAsyncOptions)
           return
         if (msg.reqId === req_id_ref.current) {
           if (msg.type === 'COUNTRY_STATS_RESULT') {
-            set_country_stats(msg.stats)
-            set_is_calculating_stats(false)
+            set_country_stats_safe(msg.stats)
+            set_is_calculating_safe(false)
           } else if (msg.type === 'COUNTRY_STATS_ERROR') {
             console.error('Country stats worker error:', msg.error)
-            set_country_stats(null)
-            set_is_calculating_stats(false)
+            set_country_stats_safe(null)
+            set_is_calculating_safe(false)
           }
         }
       }
@@ -138,7 +154,7 @@ export function useCountryStatsAsync (arg0_options: UseCountryStatsAsyncOptions)
       worker.onerror = (arg0_err: ErrorEvent) => {
         console.warn('Web Worker error in country stats, falling back to sync:', arg0_err)
         worker_ref.current = null
-        set_is_calculating_stats(false)
+        set_is_calculating_safe(false)
       }
 
       worker_ref.current = worker
@@ -157,11 +173,11 @@ export function useCountryStatsAsync (arg0_options: UseCountryStatsAsyncOptions)
   useEffect(() => {
     if (!isSameRaster(last_raster_ref.current, active_raster)) {
       req_id_ref.current++
-      set_country_stats(null)
+      set_country_stats_safe(null)
       last_raster_ref.current = null
 
       if (!active_raster)
-        set_is_calculating_stats(false)
+        set_is_calculating_safe(false)
     }
   }, [active_raster])
 
@@ -169,13 +185,13 @@ export function useCountryStatsAsync (arg0_options: UseCountryStatsAsyncOptions)
   useEffect(() => {
     if (!active_raster || active_countries.length === 0) {
       req_id_ref.current++
-      set_country_stats(null)
-      set_is_calculating_stats(false)
+      set_country_stats_safe(null)
+      set_is_calculating_safe(false)
       return
     }
 
     let current_req_id = ++req_id_ref.current
-    set_is_calculating_stats(true)
+    set_is_calculating_safe(true)
 
     let delay = is_hover_only ? 150 : 0
     let timeout_id: number | null = null
@@ -185,14 +201,14 @@ export function useCountryStatsAsync (arg0_options: UseCountryStatsAsyncOptions)
       try {
         let stats = binRasterByMultipleCountries(active_raster, active_countries)
         if (current_req_id === req_id_ref.current) {
-          set_country_stats(stats)
-          set_is_calculating_stats(false)
+          set_country_stats_safe(stats)
+          set_is_calculating_safe(false)
         }
       } catch (arg0_err) {
         if (current_req_id === req_id_ref.current) {
           console.error('Country stats calculation fallback failed:', arg0_err)
-          set_country_stats(null)
-          set_is_calculating_stats(false)
+          set_country_stats_safe(null)
+          set_is_calculating_safe(false)
         }
       }
     }

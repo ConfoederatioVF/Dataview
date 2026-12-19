@@ -188,32 +188,56 @@ export function useMapClearance (arg0_options?: MapClearanceOptions): MapClearan
       set_top_right_taken((arg0_prev) => (arg0_prev === current_top_right ? arg0_prev : current_top_right))
     }
 
-    updateClearance()
-    window.addEventListener('resize', updateClearance)
-    if (typeof window !== 'undefined' && window.visualViewport)
-      window.visualViewport.addEventListener('resize', updateClearance)
+    let last_legend_el: HTMLElement | null = null
+    let last_mapmodes_el: HTMLElement | null = null
+    let last_timeline_el: HTMLElement | null = null
+    let last_toolbar_el: HTMLElement | null = null
+    let raf_id = 0
+    let scheduleUpdate = () => {
+      if (raf_id)
+        return
+      raf_id = requestAnimationFrame(() => {
+        raf_id = 0
+        updateClearance()
+      })
+    }
 
-    let ro = new ResizeObserver(updateClearance)
+    updateClearance()
+    window.addEventListener('resize', scheduleUpdate)
+    if (typeof window !== 'undefined' && window.visualViewport)
+      window.visualViewport.addEventListener('resize', scheduleUpdate)
+
+    let ro = new ResizeObserver(scheduleUpdate)
     let mo = new MutationObserver(() => {
-      updateClearance()
       let l_el = document.getElementById('dataview-legend-card-container')
       let m_el = document.getElementById('dataview-mapmodes-tray')
       let t_el = document.getElementById('dataview-timelinebar-container')
       let tb_el = document.getElementById('dataview-top-right-toolbar')
-      if (l_el)
-        ro.observe(l_el)
-      if (m_el)
-        ro.observe(m_el)
-      if (t_el)
-        ro.observe(t_el)
-      if (tb_el)
-        ro.observe(tb_el)
+      if (l_el !== last_legend_el || m_el !== last_mapmodes_el || t_el !== last_timeline_el || tb_el !== last_toolbar_el) {
+        last_legend_el = l_el
+        last_mapmodes_el = m_el
+        last_timeline_el = t_el
+        last_toolbar_el = tb_el
+        if (l_el)
+          ro.observe(l_el)
+        if (m_el)
+          ro.observe(m_el)
+        if (t_el)
+          ro.observe(t_el)
+        if (tb_el)
+          ro.observe(tb_el)
+        scheduleUpdate()
+      }
     })
 
     let legend_el = document.getElementById('dataview-legend-card-container')
     let mapmodes_el = document.getElementById('dataview-mapmodes-tray')
     let timeline_el = document.getElementById('dataview-timelinebar-container')
     let toolbar_el = document.getElementById('dataview-top-right-toolbar')
+    last_legend_el = legend_el
+    last_mapmodes_el = mapmodes_el
+    last_timeline_el = timeline_el
+    last_toolbar_el = toolbar_el
     if (legend_el)
       ro.observe(legend_el)
     if (mapmodes_el)
@@ -227,11 +251,13 @@ export function useMapClearance (arg0_options?: MapClearanceOptions): MapClearan
       mo.observe(document.body, { childList: true, subtree: true })
 
     return () => {
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
       mo.disconnect()
       ro.disconnect()
-      window.removeEventListener('resize', updateClearance)
+      window.removeEventListener('resize', scheduleUpdate)
       if (typeof window !== 'undefined' && window.visualViewport)
-        window.visualViewport.removeEventListener('resize', updateClearance)
+        window.visualViewport.removeEventListener('resize', scheduleUpdate)
     }
   }, [flyout_open, analytics_open, ui_visible, map_modes])
 

@@ -672,6 +672,9 @@ export interface DecodedRaster {
   data: Float32Array
   width: number
   height: number
+  fullWidth?: number
+  fullHeight?: number
+  isLodPreview?: boolean
   bounds: [number, number, number, number] // [west, south, east, north] (e.g. [-180, -90, 180, 90])
   min: number
   max: number
@@ -682,6 +685,12 @@ export interface DecodedRaster {
   total?: number // Sum of all valid raster cell values
   histogram?: { bins: number[]; counts: number[]; min: number; max: number }
   quantiles?: Record<number, number>
+  percentiles101?: Float32Array
+  gpuPreUploadedTexture?: any
+  gpuTextureFormat?: 'r32float' | 'r8unorm'
+  gpuUploadToken?: number
+  rawUint8Data?: Uint8Array
+  stripeViews?: Array<{ f32?: Float32Array; rows: number; u8?: Uint8Array; y0: number }>
 }
 
 export interface InspectionData {

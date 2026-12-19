@@ -10,7 +10,14 @@ import { handleExportRoute } from './routes/export_routes.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
 import { handleRsnaRoute } from './routes/rsna_routes.ts'
 import { clearRsnaCache } from './RsnaService.ts'
-import { handleRasterBounding, handleRasterBreakdown, handleRasterFile } from './routes/raster_routes.ts'
+import {
+  handleRasterBin,
+  handleRasterBounding,
+  handleRasterBreakdown,
+  handleRasterFile,
+  handleRasterSample,
+} from './routes/raster_routes.ts'
+import { getLod0RamEntryCount, prewarmDefaultRasterPyramidsAsync } from './raster_pyramid_service.ts'
 import { handleStadesterRoute } from './routes/stadester_routes.ts'
 import { isBinaryDatasetFresh } from './stadester_compiler.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
@@ -21,6 +28,7 @@ import { registerSubadminRuntimeReloader, startSubadminRefreshMonitor } from './
 import { prewarmSubadminV3Async } from './atlas_subadmin_store.ts'
 import { prewarmDefaultAtlasTimelinePackAsync } from './atlas_timeline_pack.ts'
 
+let has_scheduled_raster_prewarm = false
 let has_scheduled_stadester_prewarm = false
 let has_scheduled_subadmin_prewarm = false
 
@@ -187,6 +195,16 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       sub_prewarm_timer.unref()
   }
 
+  //Schedule non-blocking background prewarm of default-year raster pyramids (also re-runs if Vite restarted with empty RAM LRU)
+  if (!has_scheduled_raster_prewarm || getLod0RamEntryCount() === 0) {
+    has_scheduled_raster_prewarm = true
+    let raster_prewarm_timer = setTimeout(() => {
+      void prewarmDefaultRasterPyramidsAsync(registry).catch(() => {})
+    }, 200)
+    if (typeof raster_prewarm_timer.unref === 'function')
+      raster_prewarm_timer.unref()
+  }
+
   //In production preview mode only, asynchronously load already-fresh binary stores after startup settles (never block dev startup or spawn compilers)
   if (is_preview && !has_scheduled_stadester_prewarm) {
     has_scheduled_stadester_prewarm = true
@@ -273,6 +291,18 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     //Route 4: GET /api/raster/file
     if (pathname === '/raster/file' || pathname === '/api/raster/file') {
       handleRasterFile({ breakdown_cache, query, registry, req, res })
+      return
+    }
+
+    //Route 4b: GET /api/raster/bin (DVRS binary numeric pyramid wire stream)
+    if (pathname === '/raster/bin' || pathname === '/api/raster/bin') {
+      handleRasterBin({ breakdown_cache, query, registry, req, res })
+      return
+    }
+
+    //Route 4c: GET /api/raster/sample (exact full-resolution single-pixel query)
+    if (pathname === '/raster/sample' || pathname === '/api/raster/sample') {
+      handleRasterSample({ breakdown_cache, query, registry, req, res })
       return
     }
 

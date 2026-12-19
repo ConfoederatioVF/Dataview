@@ -12,6 +12,7 @@ export interface UseMapViewerContainerEventsOptions {
   last_pointer_type_ref?: React.MutableRefObject<string | null>
   on_hover_clickable_tier_change?: (arg0_tier: 0 | 1 | 2) => void
   on_hover_country?: (arg0_c: any) => void
+  on_hover_raster_data_change?: (arg0_has_data: boolean) => void
   pending_pointer_pos_ref: React.MutableRefObject<{ x: number; y: number } | null>
   pending_touch_pos_ref: React.MutableRefObject<{ x: number; y: number } | null>
   sample_pointer_at: (arg0_x: number, arg1_y: number) => void
@@ -43,6 +44,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
   let last_pointer_type_ref = arg0_options.last_pointer_type_ref
   let on_hover_clickable_tier_change = arg0_options.on_hover_clickable_tier_change
   let on_hover_country = arg0_options.on_hover_country
+  let on_hover_raster_data_change = arg0_options.on_hover_raster_data_change
   let pending_pointer_pos_ref = arg0_options.pending_pointer_pos_ref
   let pending_touch_pos_ref = arg0_options.pending_touch_pos_ref
   let sample_pointer_at = arg0_options.sample_pointer_at
@@ -120,9 +122,11 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
     set_inspect_data(null)
     if (on_hover_clickable_tier_change)
       on_hover_clickable_tier_change(0)
+    if (on_hover_raster_data_change)
+      on_hover_raster_data_change(false)
     if (countries_mode && on_hover_country)
       on_hover_country(null)
-  }, [countries_mode, hover_raf_ref, on_hover_clickable_tier_change, on_hover_country, pending_pointer_pos_ref, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data])
+  }, [countries_mode, hover_raf_ref, on_hover_clickable_tier_change, on_hover_country, on_hover_raster_data_change, pending_pointer_pos_ref, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data])
 
   let on_pointer_move = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
     let e = arg0_e
@@ -146,6 +150,8 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
       set_inspect_data(null)
       if (on_hover_clickable_tier_change)
         on_hover_clickable_tier_change(0)
+      if (on_hover_raster_data_change)
+        on_hover_raster_data_change(false)
       return
     }
 
@@ -169,7 +175,7 @@ export function useMapViewerContainerEvents (arg0_options: UseMapViewerContainer
       if (cur_pos)
         sample_pointer_at(cur_pos.x, cur_pos.y)
     })
-  }, [drawing_system, hover_raf_ref, is_interacting_ref, on_hover_clickable_tier_change, pending_pointer_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data])
+  }, [drawing_system, hover_raf_ref, is_interacting_ref, on_hover_clickable_tier_change, on_hover_raster_data_change, pending_pointer_pos_ref, sample_pointer_at, set_cursor_pos, set_hovered_city, set_hovered_city_pos, set_hovered_historical_feature, set_inspect_data])
 
   let on_pointer_down = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
     let e = arg0_e

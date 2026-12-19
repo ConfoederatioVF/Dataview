@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WebMercatorViewport } from '@deck.gl/core'
 import DeckGL from '@deck.gl/react'
 import {
@@ -335,15 +335,15 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
 
     if (deck_ref.current) {
-      let deck_inst = deck_ref.current?.deck || deck_ref.current
-      let vp = deck_inst?.getViewports ? deck_inst.getViewports()[0] : null
-      if (vp && typeof vp.getBounds === 'function') {
-        try {
+      try {
+        let deck_inst = deck_ref.current?.deck || deck_ref.current
+        let vp = deck_inst?.getViewports ? deck_inst.getViewports()[0] : null
+        if (vp && typeof vp.getBounds === 'function') {
           let norm_vp = normaliseViewportBBox(vp.getBounds())
           if (norm_vp)
             return norm_vp
-        } catch {}
-      }
+        }
+      } catch {}
     }
 
     let cx = Number(vs.longitude ?? (Array.isArray(vs.target) ? vs.target[0] : 0))
@@ -642,6 +642,10 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     return country_features
   }, [is_historical_borders_active, is_subadmin_borders_active, historical_borders_result.bordersData, country_features])
 
+  let is_categorical_or_triphase = Boolean(
+    active_layer_obj?.legend?.type === 'categorical' ||
+    active_layer_obj?.legend?.type === 'land_surface_triphase'
+  )
   let is_country_isolated = Boolean(
     countries_mode &&
     selected_countries &&
@@ -651,19 +655,43 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     Number.isFinite(country_stats.min) &&
     Number.isFinite(country_stats.max)
   )
-  let sample_min_val = is_country_isolated
-    ? country_stats!.min
-    : (breaks && breaks.length >= 2 ? Math.min(...breaks) : min_val)
-  let sample_max_val = is_country_isolated
-    ? country_stats!.max
-    : (breaks && breaks.length >= 2 ? Math.max(...breaks) : max_val)
+  let is_land_surface_vector = Boolean(
+    props.activeLayerId === 'land_surface' &&
+    props.landSurfaceMode === 'vector' &&
+    Array.isArray(hollinger_vector.geojson?.features)
+  )
+  let is_raster_displayed = Boolean(
+    !is_rsna_active &&
+    !is_land_surface_vector &&
+    raster &&
+    raster.data &&
+    raster.width > 0 &&
+    raster.height > 0 &&
+    (opacity === undefined || opacity > 0)
+  )
+  let sample_max_val: number | undefined
+  let sample_min_val: number | undefined
+  if (is_categorical_or_triphase) {
+    sample_max_val = undefined
+    sample_min_val = undefined
+  } else if (is_country_isolated) {
+    sample_max_val = country_stats!.max
+    sample_min_val = country_stats!.min
+  } else if (breaks && breaks.length >= 2) {
+    sample_max_val = Math.max(...breaks)
+    sample_min_val = Math.min(...breaks)
+  } else {
+    sample_max_val = max_val
+    sample_min_val = min_val
+  }
 
+  let hover_clickable_tier_ref = useRef<0 | 1 | 2>(0)
+  let hover_raster_data_ref = useRef<boolean>(false)
   let resolve_candidate_ref = useRef<((
     arg0_candidate: MapDisambiguationCandidate,
     arg1_coord: [number, number] | null,
     arg2_screen: { x: number; y: number } | null
   ) => void) | null>(null)
-  let hover_clickable_tier_ref = useRef<0 | 1 | 2>(0)
   let stadester_pick_ctx_ref = useRef<{ binary_attributes?: any; pick_table?: any; points?: any[] }>({})
 
   let resolve_map_cursor = useCallback((arg0_is_dragging?: boolean) => {
@@ -680,6 +708,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       return 'crosshair'
     if (hover_clickable_tier_ref.current === 1)
       return 'pointer'
+    if (hover_raster_data_ref.current)
+      return 'crosshair'
     return 'grab'
   }, [dragged_vertex_idx, hovered_vertex_idx, is_drawing, is_editing_shape])
 
@@ -703,9 +733,21 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }, [sync_map_cursor])
 
+  let handle_hover_raster_data_change = useCallback((arg0_has_data: boolean) => {
+    if (hover_raster_data_ref.current !== arg0_has_data) {
+      hover_raster_data_ref.current = arg0_has_data
+      sync_map_cursor()
+    }
+  }, [sync_map_cursor])
+
   useEffect(() => {
     sync_map_cursor()
   }, [sync_map_cursor])
+
+  useEffect(() => {
+    if (!is_raster_displayed)
+      handle_hover_raster_data_change(false)
+  }, [handle_hover_raster_data_change, is_raster_displayed])
 
   let sampling_system = useMapViewerSampling({
     clip_max,
@@ -720,11 +762,13 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     historical_borders_binary: historical_borders_result.bordersData?.binary,
     historical_borders_dataset: border_dataset,
     historical_borders_features: historical_borders_result.bordersData?.features,
+    is_country_isolated,
     is_drawing,
     is_editing_shape,
     is_historical_borders_active,
     is_mobile,
     is_playing,
+    is_raster_displayed,
     is_rsna_active,
     is_subadmin_borders_active,
     last_pointer_type_ref,
@@ -732,6 +776,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     min_val: sample_min_val,
     on_hover_clickable_tier_change: handle_hover_clickable_tier_change,
     on_hover_country,
+    on_hover_raster_data_change: handle_hover_raster_data_change,
     on_hover_rsna_feature: rsna_ui.handleHoverRsnaTerritory,
     on_inspect,
     on_resolve_candidate: (arg0_cand, arg1_coord, arg2_screen) => {
@@ -743,6 +788,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     projection,
     raster,
     rsna_features: rsna_result.geometries?.features,
+    selected_countries,
     set_cursor_pos,
     set_hovered_city,
     set_hovered_city_pos,
@@ -776,6 +822,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     last_pointer_type_ref,
     on_hover_clickable_tier_change: handle_hover_clickable_tier_change,
     on_hover_country,
+    on_hover_raster_data_change: handle_hover_raster_data_change,
     pending_pointer_pos_ref,
     pending_touch_pos_ref,
     sample_pointer_at,
@@ -819,9 +866,10 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     set_hovered_city_pos(null)
     set_hovered_historical_feature(null)
     handle_hover_clickable_tier_change(0)
+    handle_hover_raster_data_change(false)
     rsna_ui.clearHoveredRsna()
     raw_handle_reset_view()
-  }, [handle_hover_clickable_tier_change, hover_raf_ref, is_interacting_ref, pending_pointer_pos_ref, pending_touch_pos_ref, raw_handle_reset_view, touch_pick_raf_ref])
+  }, [handle_hover_clickable_tier_change, handle_hover_raster_data_change, hover_raf_ref, is_interacting_ref, pending_pointer_pos_ref, pending_touch_pos_ref, raw_handle_reset_view, touch_pick_raf_ref])
 
   elevation_spikes_data = useElevationSpikes({
     clipMax: clip_max,
@@ -1217,12 +1265,27 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       .map((arg0_p) => arg0_p.territoryId)
   }, [floating_panels.openPanels])
 
+  if (props.activeLayerId && props.dataLayers) {
+    active_layer = props.dataLayers[props.activeLayerId] || null
+    if (!active_layer && props.activeLayerId.includes('.')) {
+      let parent_id = props.activeLayerId.split('.')[0]
+      let parent = props.dataLayers[parent_id]
+      if (parent && parent.sub_layers) {
+        active_layer = parent.sub_layers.find((arg0_sub: any) => arg0_sub.id === props.activeLayerId) || null
+      }
+    }
+  }
+
   layers = useDeckLayers({
+    activeLayer: active_layer,
     activeLayerId: props.activeLayerId,
     basemap,
+    breaks,
     circleOverlayConfig: circle_overlay_config,
     circlePixelData: circle_pixel_data,
+    clipMax: clip_max,
     countriesMode: countries_mode,
+    countryStats: country_stats,
     cursorLngLat: cursor_lng_lat,
     customVectorDatasetId: custom_vector_dataset_id,
     customVectorFeatures: custom_vector_features,
@@ -1250,7 +1313,9 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     landGeoJson: land_geo_json,
     landSurfaceRenderMode: props.landSurfaceMode,
     landSurfaceVectorData: hollinger_vector.geojson,
+    logSigma: log_sigma,
     maxVal: max_val,
+    midpoint,
     minVal: min_val,
     onFinishDraw: on_finish_draw,
     onHoverCity: handle_deck_hover_city,
@@ -1274,6 +1339,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     rsnaGeometries: rsna_result.geometries,
     rsnaOpenTerritoryIds: open_rsna_ids,
     rsnaSlice: rsna_result.slice,
+    scaleType: scale_type,
     selectedCityKey: selected_city_key,
     selectedCountries: selected_countries,
     selectedCountry: selected_country,
@@ -1291,23 +1357,13 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     timelineYear: timeline_year ?? 1950,
   })
 
-  if (props.activeLayerId && props.dataLayers) {
-    active_layer = props.dataLayers[props.activeLayerId] || null
-    if (!active_layer && props.activeLayerId.includes('.')) {
-      let parent_id = props.activeLayerId.split('.')[0]
-      let parent = props.dataLayers[parent_id]
-      if (parent && parent.sub_layers) {
-        active_layer = parent.sub_layers.find((arg0_sub: any) => arg0_sub.id === props.activeLayerId) || null
-      }
-    }
-  }
-
   useEffect(() => {
     if (is_drawing || is_interacting_ref.current)
       return
     let cur_pos = cursor_pos_store.get()
     if (!cur_pos) {
       handle_hover_clickable_tier_change(0)
+      handle_hover_raster_data_change(false)
       return
     }
     let raf_id = requestAnimationFrame(() => {
@@ -1316,22 +1372,32 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     })
     return () => cancelAnimationFrame(raf_id)
   }, [
+    clip_max,
     countries_mode,
     cursor_pos_store,
     custom_vector_features,
     custom_vector_visible,
     drawn_polygon_feature,
     handle_hover_clickable_tier_change,
+    handle_hover_raster_data_change,
     historical_borders_config?.unifiedTiers,
     historical_borders_result.bordersData,
+    is_country_isolated,
     is_drawing,
     is_historical_borders_active,
     is_interacting_ref,
     is_playing,
+    is_raster_displayed,
     is_rsna_active,
+    opacity,
     projection,
+    raster,
+    raster_version,
     rsna_result.geometries,
+    sample_max_val,
+    sample_min_val,
     sample_pointer_at,
+    selected_countries,
     stadester_config?.enabled,
   ])
 
@@ -1356,6 +1422,18 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       }
     }
   }, [cursor_pos_store, hover_raf_ref, is_drawing, is_interacting_ref, sample_pointer_at])
+
+  //Flush WebGL2 raster upload & draw immediately after React commits a new raster frame (skipping already fast-pushed frames)
+  useLayoutEffect(() => {
+    if (!props.raster || (typeof window !== 'undefined' && (window as any).__lastFastPushedRaster === props.raster))
+      return
+    let deck_inst = (deck_ref.current as any)?.deck
+    if (deck_inst && typeof deck_inst.redraw === 'function') {
+      try {
+        deck_inst.redraw('raster-update')
+      } catch {}
+    }
+  }, [props.raster, props.rasterVersion])
 
   let handle_deck_after_render = useCallback(() => {
     if (typeof window !== 'undefined') {

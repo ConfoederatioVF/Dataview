@@ -97,7 +97,19 @@ export function useAppRasterBounds (arg0_options: UseAppRasterBoundsOptions): Us
         .map((arg0_p) => arg0_p / 100)
 
       if (parts.length > 0) {
-        let q_breaks = computeQuantiles(r.data, parts)
+        let q_breaks: number[]
+        if (r.percentiles101 && r.percentiles101.length >= 101) {
+          let p101 = r.percentiles101
+          q_breaks = parts.map((arg0_p) => {
+            let clamped = Math.max(0, Math.min(100, arg0_p*100))
+            let lo = Math.floor(clamped)
+            let hi = Math.min(100, Math.ceil(clamped))
+            let frac = clamped - lo
+            return p101[lo] + frac*(p101[hi] - p101[lo])
+          })
+        } else {
+          q_breaks = computeQuantiles(r.data, parts)
+        }
         let p_max = Math.max(...q_breaks)
         let p_min = Math.min(...q_breaks)
         if (active_midpoint === 0) {

@@ -17,6 +17,19 @@ export interface AlignedTimelineWindow {
 }
 
 let active_windows = new Map<string, StadesterTimelineWindowSpec>()
+let live_playback_owner_dataset: string | null = null
+
+
+/**
+ * Marks whether `useStadesterTimelinePrebake` (pack + parallel `LIVE_DIRECT_SYNC`) currently owns live playback for a dataset.
+ *
+ * @param {string | null} arg0_dataset
+ *
+ * @returns {void}
+ */
+export function setStadesterLivePlaybackOwner (arg0_dataset: string | null): void {
+  live_playback_owner_dataset = arg0_dataset
+}
 
 
 /**
@@ -88,6 +101,8 @@ export function isStadesterTimelineWindowCovered (
   arg3_max_cities: number,
   arg4_include_aliases: boolean
 ): boolean {
+  if (live_playback_owner_dataset !== null && live_playback_owner_dataset === arg0_dataset)
+    return true
   for (let w of active_windows.values()) {
     if (
       w.dataset === arg0_dataset &&

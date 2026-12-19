@@ -8,6 +8,17 @@ import {
   prewarmCubeAsync,
 } from '../raster_cube_service.ts'
 import {
+  buildLookupOptionsFromLayer,
+  getRasterBinaryWireAsync,
+  getRasterStreamingConfig,
+  sampleRasterExactPixelAsync,
+} from '../raster_pyramid_service.ts'
+import {
+  sampleRasterV2ExactPixelAsync,
+  serveRasterV2ToHttpAsync,
+} from '../raster_v2_service.ts'
+import type { RasterEncodingName } from '../raster_pyramid_format.ts'
+import {
   calculateDemographicPyramidAsync,
   calculateSectorBreakdownAsync,
   findClosestYear,
@@ -117,35 +128,50 @@ export function handleRasterBounding (arg0_context: RasterRouteContext): void {
 }
 
 /**
- * Handles streaming static GeoPNG raster file assets and optionally prewarms matching .dvcube caches.
+ * Resolves the concrete GeoPNG file path and cleaned selector map for a raster query.
  *
- * @param {RasterRouteContext} arg0_context
+ * @param {LayerRegistryCache} arg0_registry
+ * @param {string} arg1_layer
+ * @param {string} arg2_year
+ * @param {ParsedUrlQuery} arg3_query
  *
- * @returns {void}
+ * @returns {{ file_path: string | undefined; selectors: Record<string, string>; target_layer: ParsedDataLayer | undefined }}
  */
-export function handleRasterFile (arg0_context: RasterRouteContext): void {
+function resolveRasterRequestTarget (
+  arg0_registry: LayerRegistryCache,
+  arg1_layer: string,
+  arg2_year: string,
+  arg3_query: ParsedUrlQuery
+): {
+  file_path: string | undefined
+  selectors: Record<string, string>
+  target_layer: ParsedDataLayer | undefined
+} {
   //Convert from parameters
-  let context = arg0_context
+  let layer = arg1_layer
+  let query = arg3_query
+  let registry = arg0_registry
+  let year = arg2_year
 
   //Declare local instance variables
-  let layer = context.query.layer as string
-  let query = context.query
-  let registry = context.registry
-  let res = context.res
-  let req = context.req
-  let year = context.query.year as string
-
-  //Guard clauses
-  if (!layer || !year) {
-    res.statusCode = 400
-    res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify({ error: 'Missing layer or year parameter' }))
-    return
-  }
+  let file_path: string | undefined = undefined
+  let reserved_keys = new Set([
+    'bypass_ram',
+    'can_be_uninhabited',
+    'format',
+    'lat',
+    'layer',
+    'lng',
+    'lod',
+    'priority',
+    'threshold',
+    'v',
+    'year',
+  ])
+  let selectors: Record<string, string> = {}
+  let target_layer: ParsedDataLayer | undefined = registry.layers[layer]
 
   //Function body
-  let file_path: string | undefined = undefined
-  let target_layer: ParsedDataLayer | undefined = registry.layers[layer]
   if (!target_layer && layer.includes('.')) {
     let parent_id = layer.split('.')[0]
     let parent = registry.layers[parent_id]
@@ -153,14 +179,18 @@ export function handleRasterFile (arg0_context: RasterRouteContext): void {
       target_layer = parent.sub_layers.find((arg0_sub: any) => arg0_sub.id === layer)
   }
 
-  //Collect selector query parameters
   let selector_param_keys = Object.keys(query).filter(
-    (arg0_k) => arg0_k !== 'layer' && arg0_k !== 'year' && typeof query[arg0_k] === 'string'
+    (arg0_k) => !reserved_keys.has(arg0_k) && typeof query[arg0_k] === 'string'
   ).sort()
 
   if (target_layer?.variable_selectors) {
     let valid_keys = Object.keys(target_layer.variable_selectors)
     selector_param_keys = selector_param_keys.filter((arg0_k) => valid_keys.includes(arg0_k))
+  }
+
+  for (let i = 0; i < selector_param_keys.length; i++) {
+    let k = selector_param_keys[i]
+    selectors[k] = query[k] as string
   }
 
   //Strategy 1: Canonical sorted key
@@ -221,6 +251,266 @@ export function handleRasterFile (arg0_context: RasterRouteContext): void {
     if (!file_path && year === '0')
       file_path = registry.file_cache.get(`${layer}:agriculture:t:1`)
   }
+
+  //Return statement
+  return { file_path, selectors, target_layer }
+}
+
+
+/**
+ * Handles streaming compact binary DVRS raster wire frames (LOD0 preview or full-resolution exact Float32).
+ *
+ * @param {RasterRouteContext} arg0_context
+ *
+ * @returns {void}
+ */
+export function handleRasterBin (arg0_context: RasterRouteContext): void {
+  //Convert from parameters
+  let context = arg0_context
+
+  //Declare local instance variables
+  let abort_controller = new AbortController()
+  let cfg = getRasterStreamingConfig()
+  let layer = context.query.layer as string
+  let lod_param = String(context.query.lod || '0').toLowerCase()
+  let lod: '0' | 'full' = lod_param === 'full' ? 'full' : '0'
+  let query = context.query
+  let registry = context.registry
+  let req = context.req
+  let res = context.res
+  let year = context.query.year as string
+
+  //Guard clauses
+  if (!cfg.enabled || !cfg.enable_binary_wire) {
+    res.statusCode = 404
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ error: 'Binary raster streaming disabled' }))
+    return
+  }
+
+  if (!layer || !year) {
+    res.statusCode = 400
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ error: 'Missing layer or year parameter' }))
+    return
+  }
+
+  //Function body
+  req.on('aborted', () => {
+    abort_controller.abort()
+  })
+  res.on('close', () => {
+    if (!res.writableFinished)
+      abort_controller.abort()
+  })
+
+  if (req.socket && typeof req.socket.setNoDelay === 'function')
+    req.socket.setNoDelay(true)
+
+  let { file_path, selectors } = resolveRasterRequestTarget(registry, layer, year, query)
+  if (!file_path) {
+    res.statusCode = 404
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ error: `GeoPNG raster file not found for layer: ${layer}, year: ${year}`, query }))
+    return
+  }
+
+  //Prewarm matching binary cube asynchronously when serving age_sex or professions layers
+  if (getDemographicsScalingConfig().prewarm_on_raster_file) {
+    let yr_num = parseInt(year, 10)
+    if (!Number.isNaN(yr_num)) {
+      if (layer === 'age_sex')
+        void prewarmCubeAsync('demographics', yr_num).catch(() => {})
+      else if (layer.includes('profession'))
+        void prewarmCubeAsync('sectors', yr_num).catch(() => {})
+    }
+  }
+
+  let lookup = buildLookupOptionsFromLayer(registry, layer, year, selectors, file_path)
+  lookup.lod = cfg.enable_lod_progressive ? lod : 'full'
+  lookup.priority = String(query.priority || '').toLowerCase() === 'low' ? 'low' : 'high'
+  lookup.signal = abort_controller.signal
+
+  if (typeof query.format === 'string') {
+    let fmt = query.format as RasterEncodingName
+    if (fmt === 'float32' || fmt === 'float32_preserve_zero' || fmt === 'int32' || fmt === 'uint32')
+      lookup.encoding = fmt
+  }
+  if (typeof query.can_be_uninhabited === 'string')
+    lookup.can_be_uninhabited = query.can_be_uninhabited === '1' || query.can_be_uninhabited === 'true'
+  if (typeof query.threshold === 'string' && query.threshold.length > 0) {
+    let parsed_thr = Number(query.threshold)
+    if (Number.isFinite(parsed_thr)) {
+      lookup.min_threshold = parsed_thr
+      lookup.mask_threshold = parsed_thr
+    }
+  }
+
+  let use_v2_striped = Boolean(
+    cfg.enable_striped_wire_v2 &&
+    lookup.lod === 'full' &&
+    String(query.v || '2') !== '1'
+  )
+
+  if (use_v2_striped) {
+    let bypass_ram = query.bypass_ram === '1' || query.bypass_ram === 'true'
+    void serveRasterV2ToHttpAsync(lookup, req, res, bypass_ram)
+      .then((arg0_served) => {
+        if (!arg0_served && !abort_controller.signal.aborted && !res.writableEnded) {
+          res.statusCode = 404
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ error: `Failed to build binary v2 raster for ${layer}:${year}` }))
+        }
+      })
+      .catch((arg0_err) => {
+        if (abort_controller.signal.aborted || res.writableEnded)
+          return
+        console.error('[ApiMiddleware] Failed to serve binary v2 raster:', arg0_err)
+        res.statusCode = 500
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ error: 'Internal server error serving binary v2 raster' }))
+      })
+    return
+  }
+
+  void getRasterBinaryWireAsync(lookup)
+    .then((arg0_wire) => {
+      if (abort_controller.signal.aborted || res.writableEnded)
+        return
+      if (!arg0_wire) {
+        res.statusCode = 404
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ error: `Failed to build binary raster for ${layer}:${year}` }))
+        return
+      }
+
+      if (req.headers['if-none-match'] === arg0_wire.etag) {
+        res.statusCode = 304
+        res.end()
+        return
+      }
+
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/octet-stream')
+      res.setHeader('Content-Length', arg0_wire.buffer.length)
+      res.setHeader('ETag', arg0_wire.etag)
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+      res.setHeader('X-Raster-Lod', lod)
+      res.end(arg0_wire.buffer)
+    })
+    .catch((arg0_err) => {
+      if (abort_controller.signal.aborted || res.writableEnded)
+        return
+      console.error('[ApiMiddleware] Failed to serve binary raster:', arg0_err)
+      res.statusCode = 500
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: 'Internal server error serving binary raster' }))
+    })
+
+  //Return statement
+  return
+}
+
+
+/**
+ * Handles exact full-resolution single-pixel sampling queries directly against cached full DVRS data.
+ *
+ * @param {RasterRouteContext} arg0_context
+ *
+ * @returns {void}
+ */
+export function handleRasterSample (arg0_context: RasterRouteContext): void {
+  //Convert from parameters
+  let context = arg0_context
+
+  //Declare local instance variables
+  let lat = parseFloat(context.query.lat as string)
+  let layer = context.query.layer as string
+  let lng = parseFloat(context.query.lng as string)
+  let query = context.query
+  let registry = context.registry
+  let res = context.res
+  let year = context.query.year as string
+
+  //Guard clauses
+  if (!layer || !year || !Number.isFinite(lng) || !Number.isFinite(lat)) {
+    res.statusCode = 400
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ error: 'Missing or invalid layer, year, lng, or lat parameter' }))
+    return
+  }
+
+  //Function body
+  let { file_path, selectors } = resolveRasterRequestTarget(registry, layer, year, query)
+  if (!file_path) {
+    res.statusCode = 404
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ error: `Raster not found for ${layer}:${year}` }))
+    return
+  }
+
+  let cfg = getRasterStreamingConfig()
+  let lookup = buildLookupOptionsFromLayer(registry, layer, year, selectors, file_path)
+  let sample_promise = cfg.enable_striped_wire_v2
+    ? sampleRasterV2ExactPixelAsync(lookup, lng, lat)
+    : sampleRasterExactPixelAsync(lookup, lng, lat)
+  void sample_promise
+    .then((arg0_res) => {
+      if (res.writableEnded)
+        return
+      if (!arg0_res) {
+        res.statusCode = 404
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ error: 'Pixel sample unavailable' }))
+        return
+      }
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify(arg0_res))
+    })
+    .catch((arg0_err) => {
+      if (res.writableEnded)
+        return
+      console.error('[ApiMiddleware] Raster sample error:', arg0_err)
+      res.statusCode = 500
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: 'Internal server error sampling raster' }))
+    })
+
+  //Return statement
+  return
+}
+
+
+/**
+ * Handles streaming static GeoPNG raster file assets and optionally prewarms matching .dvcube caches.
+ *
+ * @param {RasterRouteContext} arg0_context
+ *
+ * @returns {void}
+ */
+export function handleRasterFile (arg0_context: RasterRouteContext): void {
+  //Convert from parameters
+  let context = arg0_context
+
+  //Declare local instance variables
+  let layer = context.query.layer as string
+  let query = context.query
+  let registry = context.registry
+  let res = context.res
+  let req = context.req
+  let year = context.query.year as string
+
+  //Guard clauses
+  if (!layer || !year) {
+    res.statusCode = 400
+    res.setHeader('Content-Type', 'application/json')
+    res.end(JSON.stringify({ error: 'Missing layer or year parameter' }))
+    return
+  }
+
+  //Function body
+  let { file_path } = resolveRasterRequestTarget(registry, layer, year, query)
 
   if (!file_path || !fs.existsSync(file_path)) {
     res.statusCode = 404

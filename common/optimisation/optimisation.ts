@@ -49,6 +49,8 @@ export interface RasterStreamingConfig {
   enable_binary_wire?: boolean
   enable_gpu_shader?: boolean
   enable_lod_progressive?: boolean
+  enable_pack_archive?: boolean
+  enable_striped_wire_v2?: boolean
   enabled?: boolean
   io_concurrency?: number
   lod0_resolution?: [number, number]
@@ -57,6 +59,9 @@ export interface RasterStreamingConfig {
   prewarm_on_boot?: boolean
   prewarm_years?: number[]
   source_mtime_ttl_ms?: number
+  stream_chunk_bytes?: number
+  stripe_count?: number
+  worker_decode_threads?: number
 }
 
 export interface ResourceLimitsConfig {
@@ -158,15 +163,20 @@ export let DEFAULT_RASTER_STREAMING_CONFIG: Required<RasterStreamingConfig> = {
   compile_concurrency: 6,
   enable_binary_wire: true,
   enable_gpu_shader: true,
-  enable_lod_progressive: true,
+  enable_lod_progressive: false,
+  enable_pack_archive: true,
+  enable_striped_wire_v2: true,
   enabled: true,
   io_concurrency: 2,
-  lod0_resolution: [540, 270],
+  lod0_resolution: [240, 120],
   max_full_ram_mb: 512,
   max_lod0_ram_mb: 128,
-  prewarm_on_boot: true,
+  prewarm_on_boot: false,
   prewarm_years: [1950],
   source_mtime_ttl_ms: 30000,
+  stream_chunk_bytes: 4194304,
+  stripe_count: 16,
+  worker_decode_threads: 12,
 }
 
 export let DEFAULT_RESOURCE_LIMITS_CONFIG: Required<ResourceLimitsConfig> = {

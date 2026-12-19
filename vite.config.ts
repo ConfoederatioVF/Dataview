@@ -12,6 +12,7 @@ import { ensureSubadminFreshness, registerSubadminRefreshListener } from './core
 import { FilepathDefines } from './core/server/filepath_defines.ts'
 import { loadAndParseLayers } from './core/server/layer_parser.ts'
 import { refreshRasterCubePaths } from './core/server/raster_cube_service.ts'
+import { clearRasterPyramidCaches, refreshRasterPyramidPaths } from './core/server/raster_pyramid_service.ts'
 import { clearDemographicsServiceCaches } from './core/server/raster_demographics_service.ts'
 import { clearCompressedBordersCache } from './core/server/routes/atlas_routes.ts'
 import { clearCompressedCitiesCache } from './core/server/routes/stadester_routes.ts'
@@ -492,6 +493,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
           clearCompressedCitiesCache()
         }
         refreshRasterCubePaths(config_dir)
+        refreshRasterPyramidPaths(config_dir)
         clearDemographicsServiceCaches()
 
         let registry = loadAndParseLayers(config_dir)
@@ -543,6 +545,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
         if (normalized_file.endsWith('/optimisation.json5')) {
           clearOptimisationConfigCache()
           clearDemographicsServiceCaches()
+          clearRasterPyramidCaches()
           ensureSubadminFreshness('optimisation-config-change', { force: true })
         }
 

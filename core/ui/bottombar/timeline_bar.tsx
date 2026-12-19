@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react'
+import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react'
 import { UfDate, type TimelineMilestone, type UfDateObject } from '@framework/utils/uf_date.ts'
 import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { Icon } from '@ui/components/icon'
@@ -33,7 +33,7 @@ export interface TimelineBarProps {
  *
  * @returns {React.ReactElement}
  */
-export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
+export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_props) {
   //Convert from parameters
   let props = arg0_props
   let {
@@ -79,7 +79,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   let is_looping: boolean
   let is_looping_ref = useRef<boolean>(false)
   let is_settings_open: boolean
-  let keyframe_positions: { left_pct: number; year: number }[]
+  let keyframe_svg_path: string
   let keyframes_ref = useRef<number[]>(available_keyframes)
   let last_emitted_year_ref = useRef<number>(current_year)
   let last_snap_time_ref = useRef<number>(0)
@@ -230,16 +230,21 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
     return Math.round(UfDate.yearToTimelinePosition(current_year, timeline_milestones)*100000)
   }, [current_year, timeline_milestones])
 
-  keyframe_positions = useMemo(() => {
-    let list: { left_pct: number; year: number }[] = []
+  keyframe_svg_path = useMemo(() => {
+    let last_bucket = -1
+    let parts: string[] = []
     for (let i = 0; i < available_keyframes.length; i++) {
       let yr = available_keyframes[i]
       if (yr >= min_year && yr <= effective_max_year) {
-        let pct = UfDate.yearToTimelinePosition(yr, timeline_milestones)*100
-        list.push({ left_pct: pct, year: yr })
+        let x_pos = UfDate.yearToTimelinePosition(yr, timeline_milestones)*1000
+        let bucket = Math.round(x_pos*2)
+        if (bucket !== last_bucket) {
+          last_bucket = bucket
+          parts.push(`M${(bucket/2).toFixed(1)} 0V8`)
+        }
       }
     }
-    return list
+    return parts.join('')
   }, [available_keyframes, effective_max_year, min_year, timeline_milestones])
 
   useEffect(() => {
@@ -352,7 +357,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
   )
 
   //Animation playback loop: wall-clock anchored and decoupled from React state closure to eliminate drift and race conditions
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!is_playing) {
       if (anim_frame_ref.current)
         cancelAnimationFrame(anim_frame_ref.current)
@@ -427,7 +432,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
       } else {
         let elapsed_sec = Math.max(0, (now_ms - anchor_wall_ref.current)/1000)
         let next_pos = anchor_pos_ref.current + elapsed_sec*(1/25)*playback_speed
-        if (next_pos >= 0.9999) {
+        if (next_pos >= 0.999) {
           if (is_looping_ref.current) {
             next_pos = next_pos % 1
             anchor_pos_ref.current = next_pos
@@ -454,47 +459,49 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
     }
   }, [is_playing, playback_speed])
 
-  //Track bottom clearance above legend card when docked at bottom
+  //Track bottom clearance above legend card when docked at bottom on mobile
   useEffect(() => {
-    let updateLegendClearance = () => {
-      //Declare local instance variables
-      let legend_el: HTMLElement | null
-      let next_clearance: number
-      let rect: DOMRect
-      let vp_height: number
-
-      legend_el = document.getElementById('dataview-legend-card-container')
-      if (is_mobile && legend_el) {
-        rect = legend_el.getBoundingClientRect()
-        vp_height = getAppViewportSize().height
-        if (rect.height > 0 && rect.top > vp_height / 2) {
-          next_clearance = Math.max(0, vp_height - rect.top) + 8
-          set_legend_bottom_clearance((arg0_prev) => (Math.abs(arg0_prev - next_clearance) > 1 ? next_clearance : arg0_prev))
+    if (!is_mobile) {
+      set_legend_bottom_clearance((arg0_prev) => (arg0_prev === 0 ? 0 : 0))
+      return
+    }
+    let last_el: HTMLElement | null = null
+    let raf_id = 0
+    let update = () => {
+      let el = document.getElementById('dataview-legend-card-container')
+      if (el) {
+        let rect = el.getBoundingClientRect()
+        let vp_h = getAppViewportSize().height
+        if (rect.height > 0 && rect.top > vp_h/2) {
+          let next = Math.max(0, vp_h - rect.top) + 8
+          set_legend_bottom_clearance((arg0_prev) => (Math.abs(arg0_prev - next) > 1 ? next : arg0_prev))
           return
         }
       }
       set_legend_bottom_clearance((arg0_prev) => (arg0_prev === 0 ? 0 : 0))
     }
-
-    updateLegendClearance()
-    window.addEventListener('resize', updateLegendClearance)
-    let ro = new ResizeObserver(updateLegendClearance)
+    let schedule = () => {
+      if (!raf_id)
+        raf_id = requestAnimationFrame(() => { raf_id = 0; update() })
+    }
+    update()
+    window.addEventListener('resize', schedule)
+    let ro = new ResizeObserver(schedule)
     let mo = new MutationObserver(() => {
-      updateLegendClearance()
-      let l_el = document.getElementById('dataview-legend-card-container')
-      if (l_el)
-        ro.observe(l_el)
+      let el = document.getElementById('dataview-legend-card-container')
+      if (el !== last_el) { last_el = el; if (el) ro.observe(el); schedule() }
     })
-    let legend_el = document.getElementById('dataview-legend-card-container')
-    if (legend_el)
-      ro.observe(legend_el)
+    last_el = document.getElementById('dataview-legend-card-container')
+    if (last_el)
+      ro.observe(last_el)
     if (typeof document !== 'undefined' && document.body)
       mo.observe(document.body, { childList: true, subtree: true })
-
     return () => {
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
       mo.disconnect()
       ro.disconnect()
-      window.removeEventListener('resize', updateLegendClearance)
+      window.removeEventListener('resize', schedule)
     }
   }, [is_mobile])
 
@@ -928,16 +935,18 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
         {!is_collapsed && (
           <div className="pt-2 px-1">
             <div className="relative flex items-center h-6">
-              {/* Keyframe tick marks */}
+              {/* Keyframe tick marks rendered in a single vector path to avoid thousands of DOM nodes */}
               <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-2 pointer-events-none z-0">
-                {keyframe_positions.map((arg0_kf) => (
-                  <div
-                    key={arg0_kf.year}
-                    style={{ left: `${arg0_kf.left_pct}%` }}
-                    className="absolute top-0 bottom-0 w-[1px] bg-primary/40 hover:bg-primary z-0"
-                    title={`Raster Keyframe: ${UfDate.formatYear(arg0_kf.year)}`}
-                  />
-                ))}
+                {keyframe_svg_path && (
+                  <svg
+                    viewBox="0 0 1000 8"
+                    preserveAspectRatio="none"
+                    className="w-full h-full text-primary/40 overflow-visible"
+                    aria-hidden="true"
+                  >
+                    <path d={keyframe_svg_path} stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" fill="none" />
+                  </svg>
+                )}
               </div>
 
               {/* Logarithmic Range Slider */}
@@ -984,6 +993,6 @@ export let TimelineBar: React.FC<TimelineBarProps> = function (arg0_props) {
       </div>
     </div>
   )
-}
+})
 
 export default TimelineBar

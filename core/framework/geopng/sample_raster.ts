@@ -69,7 +69,7 @@ export let sampleRasterAt = function (
   if (lng < -180 || lng > 180 || lat < -90 || lat > 90)
     return null
 
-  pixel_height = 180/raster.height
+  pixel_height = 180/(raster.fullHeight || raster.height)
   pixel_x = Math.floor(((lng + 180)/360)*raster.width)
   pixel_offset = getPixelOffset(projection)
   offset = pixel_offset*pixel_height

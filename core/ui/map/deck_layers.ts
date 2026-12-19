@@ -1,4 +1,6 @@
 export { EquirectangularTileset2D } from './layers/EquirectangularTileset2D'
+export { GpuNumericRasterLayer } from './layers/GpuNumericRasterLayer'
+export type { GpuNumericRasterLayerProps } from './layers/GpuNumericRasterLayer'
 export { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 export type { SafeSolidPolygonLayerProps } from './layers/SafeSolidPolygonLayer'
 export { TesselatedBitmapLayer } from './layers/TesselatedBitmapLayer'

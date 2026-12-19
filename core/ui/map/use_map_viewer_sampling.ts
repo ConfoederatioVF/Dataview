@@ -23,7 +23,9 @@ import {
   type MapDisambiguationCandidate,
   type MapDisambiguationState,
 } from './map_click_disambiguation.ts'
-import { isIso3MaskFeature } from './map_click_disambiguation_helpers.ts'
+import { featureContainsLngLat, isIso3MaskFeature } from './map_click_disambiguation_helpers.ts'
+
+let EMPTY_COUNTRY_ARRAY: CountryFeature[] = []
 
 export interface UseMapViewerSamplingOptions {
   clip_max?: boolean
@@ -38,11 +40,13 @@ export interface UseMapViewerSamplingOptions {
   historical_borders_binary?: SubadminBinarySlice
   historical_borders_dataset?: string
   historical_borders_features?: any[]
+  is_country_isolated?: boolean
   is_drawing: boolean
   is_editing_shape: boolean
   is_historical_borders_active: boolean
   is_mobile?: boolean
   is_playing?: boolean
+  is_raster_displayed?: boolean
   is_rsna_active?: boolean
   is_subadmin_borders_active?: boolean
   last_pointer_type_ref?: React.MutableRefObject<string | null>
@@ -50,6 +54,7 @@ export interface UseMapViewerSamplingOptions {
   min_val?: number
   on_hover_clickable_tier_change?: (arg0_tier: 0 | 1 | 2) => void
   on_hover_country?: (country: CountryFeature | null) => void
+  on_hover_raster_data_change?: (arg0_has_data: boolean) => void
   on_hover_rsna_feature?: (arg0_feat: any | null, arg1_pos?: { x: number; y: number } | null) => void
   on_inspect?: (data: InspectionData | null) => void
   on_resolve_candidate?: (
@@ -62,6 +67,7 @@ export interface UseMapViewerSamplingOptions {
   projection: ProjectionType
   raster: DecodedRaster | null
   rsna_features?: any[]
+  selected_countries?: CountryFeature[]
   set_cursor_pos: (arg0_pos: { x: number; y: number } | null) => void
   set_hovered_city: React.Dispatch<React.SetStateAction<any>>
   set_hovered_city_pos: React.Dispatch<React.SetStateAction<{ x: number; y: number } | null>>
@@ -102,10 +108,12 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let historical_borders_binary = arg0_options.historical_borders_binary
   let historical_borders_dataset = arg0_options.historical_borders_dataset
   let historical_borders_features = arg0_options.historical_borders_features
+  let is_country_isolated = Boolean(arg0_options.is_country_isolated)
   let is_drawing = arg0_options.is_drawing
   let is_historical_borders_active = arg0_options.is_historical_borders_active
   let is_mobile = Boolean(arg0_options.is_mobile)
   let is_playing = Boolean(arg0_options.is_playing)
+  let is_raster_displayed = Boolean(arg0_options.is_raster_displayed)
   let is_rsna_active = Boolean(arg0_options.is_rsna_active)
   let is_subadmin_borders_active = Boolean(arg0_options.is_subadmin_borders_active)
   let last_pointer_type_ref = arg0_options.last_pointer_type_ref
@@ -113,6 +121,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let min_val = arg0_options.min_val
   let on_hover_clickable_tier_change = arg0_options.on_hover_clickable_tier_change
   let on_hover_country = arg0_options.on_hover_country
+  let on_hover_raster_data_change = arg0_options.on_hover_raster_data_change
   let on_hover_rsna_feature = arg0_options.on_hover_rsna_feature
   let on_inspect = arg0_options.on_inspect
   let on_resolve_candidate = arg0_options.on_resolve_candidate
@@ -121,6 +130,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let projection = arg0_options.projection
   let raster = arg0_options.raster
   let rsna_features = arg0_options.rsna_features || []
+  let selected_countries = arg0_options.selected_countries || EMPTY_COUNTRY_ARRAY
   let set_cursor_pos = arg0_options.set_cursor_pos
   let set_hovered_city = arg0_options.set_hovered_city
   let set_hovered_city_pos = arg0_options.set_hovered_city_pos
@@ -200,6 +210,8 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
           on_hover_country(null)
         if (on_hover_clickable_tier_change)
           on_hover_clickable_tier_change(0)
+        if (on_hover_raster_data_change)
+          on_hover_raster_data_change(false)
         return
       }
 
@@ -217,6 +229,17 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         if (show_tooltips) {
           insp = sample_raster_at(unprojected_coord[0], unprojected_coord[1])
           set_inspect_data(insp)
+        } else if (is_raster_displayed) {
+          insp = sampleRasterAt(
+            unprojected_coord[0],
+            unprojected_coord[1],
+            raster,
+            projection,
+            EMPTY_COUNTRY_ARRAY,
+            false,
+            null,
+            { clipMax: clip_max, maxVal: max_val, minVal: min_val }
+          )
         }
       } else if (show_tooltips) {
         set_inspect_data(null)
@@ -281,6 +304,17 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
             if (show_tooltips) {
               insp = sample_raster_at(pick_info.coordinate[0], pick_info.coordinate[1])
               set_inspect_data(insp)
+            } else if (is_raster_displayed) {
+              insp = sampleRasterAt(
+                pick_info.coordinate[0],
+                pick_info.coordinate[1],
+                raster,
+                projection,
+                EMPTY_COUNTRY_ARRAY,
+                false,
+                null,
+                { clipMax: clip_max, maxVal: max_val, minVal: min_val }
+              )
             }
           }
           let has_valid_hover_pick_geo = hover_lng !== null && hover_lat !== null &&
@@ -351,7 +385,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
         }
       }
 
-      if (on_hover_clickable_tier_change) {
+      if (on_hover_clickable_tier_change || on_hover_raster_data_change) {
         let final_valid_geo = Boolean(
           hover_lng !== null &&
           hover_lat !== null &&
@@ -362,42 +396,59 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
           hover_lat >= -90 &&
           hover_lat <= 90
         )
-        let desktop_disambig_radius = Math.max(pick_radius, MAP_CONFIG.desktopDisambiguationRadius ?? 4)
-        let clickable_tier = countMapHoverClickableTier({
-          binary_pick_hits,
-          countries_mode,
-          country_features,
-          custom_vector_features,
-          custom_vector_visible,
-          deck_ref,
-          disambiguation_radius: desktop_disambig_radius,
-          drawn_polygon_feature,
-          effective_country_features,
-          has_valid_geo: final_valid_geo,
-          historical_borders_binary,
-          historical_borders_dataset,
-          historical_borders_features,
-          hover_lat,
-          hover_lng,
-          is_historical_borders_active,
-          is_playing,
-          is_rsna_active,
-          is_subadmin_borders_active,
-          pick_info,
-          pick_radius,
-          rsna_features,
-          screen_x: x,
-          screen_y: y,
-          stadester_enabled,
-          stadester_pick_table: stadester_pick_ctx_ref?.current?.pick_table ?? stadester_pick_table,
-          stadester_points: stadester_pick_ctx_ref?.current?.points ?? stadester_points,
-          t,
-          unified_tiers,
-        })
-        on_hover_clickable_tier_change(clickable_tier)
+
+        if (on_hover_raster_data_change) {
+          let has_raster_data_cell = Boolean(
+            is_raster_displayed &&
+            insp &&
+            insp.value !== null &&
+            Number.isFinite(insp.value)
+          )
+          if (has_raster_data_cell && is_country_isolated && selected_countries.length > 0 && final_valid_geo) {
+            has_raster_data_cell = selected_countries.some((arg0_c) => featureContainsLngLat(hover_lng!, hover_lat!, arg0_c))
+          }
+          on_hover_raster_data_change(has_raster_data_cell)
+        }
+
+        if (on_hover_clickable_tier_change) {
+          let desktop_disambig_radius = Math.max(pick_radius, MAP_CONFIG.desktopDisambiguationRadius ?? 4)
+          let clickable_tier = countMapHoverClickableTier({
+            binary_pick_hits,
+            countries_mode,
+            country_features,
+            custom_vector_features,
+            custom_vector_visible,
+            deck_ref,
+            disambiguation_radius: desktop_disambig_radius,
+            drawn_polygon_feature,
+            effective_country_features,
+            has_valid_geo: final_valid_geo,
+            historical_borders_binary,
+            historical_borders_dataset,
+            historical_borders_features,
+            hover_lat,
+            hover_lng,
+            is_historical_borders_active,
+            is_playing,
+            is_rsna_active,
+            is_subadmin_borders_active,
+            pick_info,
+            pick_radius,
+            rsna_features,
+            screen_x: x,
+            screen_y: y,
+            stadester_enabled,
+            stadester_pick_table: stadester_pick_ctx_ref?.current?.pick_table ?? stadester_pick_table,
+            stadester_points: stadester_pick_ctx_ref?.current?.points ?? stadester_points,
+            t,
+            unified_tiers,
+          })
+          on_hover_clickable_tier_change(clickable_tier)
+        }
       }
     },
     [
+      clip_max,
       countries_mode,
       country_features,
       custom_vector_features,
@@ -408,17 +459,24 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       historical_borders_binary,
       historical_borders_dataset,
       historical_borders_features,
+      is_country_isolated,
       is_drawing,
       is_historical_borders_active,
       is_playing,
+      is_raster_displayed,
       is_rsna_active,
       is_subadmin_borders_active,
+      max_val,
+      min_val,
       on_hover_clickable_tier_change,
       on_hover_country,
+      on_hover_raster_data_change,
       pick_radius,
       projection,
+      raster,
       rsna_features,
       sample_raster_at,
+      selected_countries,
       set_hovered_city,
       set_hovered_city_pos,
       set_hovered_historical_feature,

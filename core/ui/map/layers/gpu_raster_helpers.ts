@@ -1,0 +1,507 @@
+import { computeWgs84RowAreaKm2, getPaletteLUT } from '@framework/geopng/palettes.ts'
+import type { CountryFeature } from '@framework/geopng/polygon_binning.ts'
+import type { ColorPalette } from '@framework/geopng/types.ts'
+import type { CategoricalLegendEntry } from '@server/layer_parser.ts'
+
+export interface GpuStreamingUploadTarget {
+  gl: WebGL2RenderingContext
+  height: number
+  is_u8: boolean
+  texture: any
+  upload_token: number
+  width: number
+}
+
+interface DoubleBufferedTexturePair {
+  a: any
+  b: any
+  format: 'r32float' | 'r8unorm'
+  height: number
+  width: number
+}
+
+let TEXTURE_USAGE_SAMPLE_COPY_DST = 0x04 | 0x02 //Texture.SAMPLE | Texture.COPY_DST
+let active_displayed_texture: any = null
+let active_gpu_device: any = null
+let cached_palette_rgba_luts = new Map<string, Uint8Array>()
+let cached_row_area_f32 = new Map<string, Float32Array>()
+let double_buffer_pairs = new Map<string, DoubleBufferedTexturePair>()
+let next_upload_token = 1
+let texture_upload_tokens = new WeakMap<object, number>()
+
+/**
+ * Acquires the inactive back-buffer WebGL2 texture for tear-free incremental stripe uploads.
+ *
+ * @param {number} arg0_width
+ * @param {number} arg1_height
+ * @param {boolean} arg2_is_u8
+ *
+ * @returns {GpuStreamingUploadTarget | null}
+ */
+export function beginGpuStreamingTarget (
+  arg0_width: number,
+  arg1_height: number,
+  arg2_is_u8: boolean
+): GpuStreamingUploadTarget | null {
+  //Convert from parameters
+  let height = arg1_height
+  let is_u8 = arg2_is_u8
+  let width = arg0_width
+
+  //Guard clauses
+  if (!active_gpu_device || width <= 0 || height <= 0)
+    return null
+
+  let gl: WebGL2RenderingContext | undefined = active_gpu_device.gl
+  if (!gl || typeof gl.texSubImage2D !== 'function')
+    return null
+
+  //Declare local instance variables
+  let format: 'r32float' | 'r8unorm' = is_u8 ? 'r8unorm' : 'r32float'
+  let pair = getOrCreateDoubleBufferPair(active_gpu_device, width, height, format)
+
+  if (!pair)
+    return null
+
+  //Function body
+  //Always write into the back buffer that is NOT currently displayed on screen
+  let target_tex = (active_displayed_texture === pair.a) ? pair.b : pair.a
+  if (!target_tex || !target_tex.handle)
+    return null
+
+  let upload_token = ++next_upload_token
+  texture_upload_tokens.set(target_tex, upload_token)
+
+  //Return statement
+  return {
+    gl,
+    height,
+    is_u8,
+    texture: target_tex,
+    upload_token,
+    width,
+  }
+}
+
+
+/**
+ * Builds a 256-entry RGBA8 lookup table for discrete categorical layers, baking optional isolation dimming into alpha.
+ *
+ * @param {CategoricalLegendEntry[]} arg0_categories
+ * @param {number | null | undefined} arg1_isolated_id
+ *
+ * @returns {Uint8Array}
+ */
+export function buildCategoricalRgbaLut (
+  arg0_categories: CategoricalLegendEntry[],
+  arg1_isolated_id: number | null | undefined
+): Uint8Array {
+  //Convert from parameters
+  let categories = arg0_categories || []
+  let isolated_id = arg1_isolated_id
+
+  //Declare local instance variables
+  let default_alpha: number
+  let has_isolation = isolated_id !== null && isolated_id !== undefined
+  let rgba = new Uint8Array(256*4)
+
+  //Function body
+  default_alpha = has_isolation ? 55 : 255
+  for (let i = 0; i < 256; i++) {
+    rgba[i*4 + 0] = 37
+    rgba[i*4 + 1] = 47
+    rgba[i*4 + 2] = 84
+    rgba[i*4 + 3] = default_alpha
+  }
+
+  for (let i = 0; i < categories.length; i++) {
+    let cat = categories[i]
+    let cid = cat.id | 0
+    if (cid < 0 || cid > 255)
+      continue
+    let [r, g, b] = cat.rgb
+    rgba[cid*4 + 0] = r
+    rgba[cid*4 + 1] = g
+    rgba[cid*4 + 2] = b
+    rgba[cid*4 + 3] = (has_isolation && cid !== isolated_id) ? 55 : 255
+  }
+
+  //Return statement
+  return rgba
+}
+
+
+/**
+ * Rasterises selected country polygons into a compact equirectangular alpha mask canvas for GPU clipping.
+ *
+ * @param {CountryFeature[]} arg0_countries
+ * @param {number} arg1_width
+ * @param {number} arg2_height
+ *
+ * @returns {Uint8Array}
+ */
+export function buildCountryMaskRgba (
+  arg0_countries: CountryFeature[],
+  arg1_width: number,
+  arg2_height: number
+): Uint8Array {
+  //Convert from parameters
+  let countries = arg0_countries
+  let out_height = arg2_height
+  let out_width = arg1_width
+
+  //Declare local instance variables
+  let canvas = document.createElement('canvas')
+  let ctx: CanvasRenderingContext2D | null
+
+  //Function body
+  canvas.width = out_width
+  canvas.height = out_height
+  ctx = canvas.getContext('2d')
+  if (!ctx)
+    return new Uint8Array(out_width*out_height*4).fill(255)
+
+  ctx.clearRect(0, 0, out_width, out_height)
+  ctx.beginPath()
+  for (let i = 0; i < countries.length; i++) {
+    let geometry = countries[i]?.geometry
+    if (!geometry)
+      continue
+    let polygons: number[][][][] =
+      geometry.type === 'Polygon'
+        ? [geometry.coordinates as number[][][]]
+        : geometry.type === 'MultiPolygon'
+          ? (geometry.coordinates as number[][][][])
+          : []
+    for (let x = 0; x < polygons.length; x++) {
+      let poly = polygons[x]
+      for (let y = 0; y < poly.length; y++) {
+        let ring = poly[y]
+        for (let z = 0; z < ring.length; z++) {
+          let [lng, lat] = ring[z]
+          let px = ((lng + 180)/360)*out_width
+          let py = ((90 - lat)/180)*out_height
+          if (z === 0)
+            ctx.moveTo(px, py)
+          else
+            ctx.lineTo(px, py)
+        }
+        ctx.closePath()
+      }
+    }
+  }
+  ctx.fillStyle = '#ffffff'
+  ctx.fill('evenodd')
+
+  let img = ctx.getImageData(0, 0, out_width, out_height)
+  canvas.width = 0
+  canvas.height = 0
+
+  //Return statement
+  return new Uint8Array(img.data.buffer)
+}
+
+
+/**
+ * Returns a cached 256-entry RGBA8 lookup table for a continuous D3 colour palette.
+ *
+ * @param {ColorPalette} arg0_palette
+ * @param {boolean} arg1_invert
+ *
+ * @returns {Uint8Array}
+ */
+export function getCachedPaletteRgbaLut (arg0_palette: ColorPalette, arg1_invert: boolean): Uint8Array {
+  //Convert from parameters
+  let invert = arg1_invert
+  let palette = arg0_palette
+
+  //Declare local instance variables
+  let key = `${palette}:${invert ? 1 : 0}`
+  let cached = cached_palette_rgba_luts.get(key)
+
+  //Guard clauses
+  if (cached)
+    return cached
+
+  //Function body
+  let rgb = getPaletteLUT(palette, invert)
+  let rgba = new Uint8Array(256*4)
+  for (let i = 0; i < 256; i++) {
+    rgba[i*4 + 0] = rgb[i*3 + 0]
+    rgba[i*4 + 1] = rgb[i*3 + 1]
+    rgba[i*4 + 2] = rgb[i*3 + 2]
+    rgba[i*4 + 3] = 255
+  }
+  cached_palette_rgba_luts.set(key, rgba)
+
+  //Return statement
+  return rgba
+}
+
+
+/**
+ * Returns cached WGS84 cell areas (km²) as Float32Array for Land Surface tri-phase coastal blending.
+ *
+ * @param {number} arg0_width
+ * @param {number} arg1_height
+ *
+ * @returns {Float32Array}
+ */
+export function getCachedRowAreaF32 (arg0_width: number, arg1_height: number): Float32Array {
+  //Convert from parameters
+  let h = arg1_height
+  let w = arg0_width
+
+  //Declare local instance variables
+  let key = `${w}x${h}`
+  let cached = cached_row_area_f32.get(key)
+
+  //Guard clauses
+  if (cached)
+    return cached
+
+  //Function body
+  let area64 = computeWgs84RowAreaKm2(w, h)
+  let area32 = new Float32Array(h)
+  for (let y = 0; y < h; y++)
+    area32[y] = area64[y]
+  cached_row_area_f32.set(key, area32)
+
+  //Return statement
+  return area32
+}
+
+
+/**
+ * Allocates or retrieves a persistent double-buffered pair of WebGL2 textures for a given dimension and format.
+ *
+ * @param {any} arg0_device
+ * @param {number} arg1_width
+ * @param {number} arg2_height
+ * @param {'r32float' | 'r8unorm'} arg3_format
+ *
+ * @returns {DoubleBufferedTexturePair | null}
+ */
+export function getOrCreateDoubleBufferPair (
+  arg0_device: any,
+  arg1_width: number,
+  arg2_height: number,
+  arg3_format: 'r32float' | 'r8unorm'
+): DoubleBufferedTexturePair | null {
+  //Convert from parameters
+  let device = arg0_device
+  let format = arg3_format
+  let height = arg2_height
+  let width = arg1_width
+
+  //Guard clauses
+  if (!device || width <= 0 || height <= 0)
+    return null
+
+  //Declare local instance variables
+  let key = `${format}:${width}x${height}`
+  let existing = double_buffer_pairs.get(key)
+
+  if (existing)
+    return existing
+
+  //Function body
+  //Bound VRAM strictly to at most 2 format/dimension pairs (e.g. 4320x2160 r32float + 4320x2160 r8unorm)
+  if (double_buffer_pairs.size >= 2) {
+    let oldest_k = double_buffer_pairs.keys().next().value
+    if (oldest_k !== undefined) {
+      let old_pair = double_buffer_pairs.get(oldest_k)!
+      double_buffer_pairs.delete(oldest_k)
+      if (active_displayed_texture === old_pair.a || active_displayed_texture === old_pair.b)
+        active_displayed_texture = null
+      old_pair.a?.destroy?.()
+      old_pair.b?.destroy?.()
+    }
+  }
+
+  let sampler = {
+    addressModeU: 'clamp-to-edge',
+    addressModeV: 'clamp-to-edge',
+    magFilter: 'nearest',
+    minFilter: 'nearest',
+  }
+
+  let tex_a = device.createTexture({
+    dimension: '2d',
+    format,
+    height,
+    mipLevels: 1,
+    sampler,
+    usage: TEXTURE_USAGE_SAMPLE_COPY_DST,
+    width,
+  })
+  let tex_b = device.createTexture({
+    dimension: '2d',
+    format,
+    height,
+    mipLevels: 1,
+    sampler,
+    usage: TEXTURE_USAGE_SAMPLE_COPY_DST,
+    width,
+  })
+
+  let pair: DoubleBufferedTexturePair = {
+    a: tex_a,
+    b: tex_b,
+    format,
+    height,
+    width,
+  }
+  double_buffer_pairs.set(key, pair)
+
+  //Return statement
+  return pair
+}
+
+
+/**
+ * Verifies that a pre-uploaded WebGL2 streaming texture still holds the exact raster for the given token.
+ *
+ * @param {any} arg0_texture
+ * @param {number | undefined} arg1_token
+ *
+ * @returns {boolean}
+ */
+export function isGpuStreamingTargetValid (arg0_texture: any, arg1_token: number | undefined): boolean {
+  //Convert from parameters
+  let texture = arg0_texture
+  let token = arg1_token
+
+  //Guard clauses
+  if (!texture || !token)
+    return false
+
+  //Return statement
+  return texture_upload_tokens.get(texture) === token
+}
+
+
+/**
+ * Marks a texture as the currently displayed front buffer so subsequent streams write to the other slot.
+ *
+ * @param {any} arg0_texture
+ *
+ * @returns {void}
+ */
+export function markGpuTextureDisplayed (arg0_texture: any): void {
+  //Convert from parameters
+  let texture = arg0_texture
+
+  //Function body
+  active_displayed_texture = texture
+}
+
+
+/**
+ * Registers the active Deck.gl WebGL2 device for direct worker-to-GPU stripe streaming uploads.
+ *
+ * @param {any} arg0_device
+ *
+ * @returns {void}
+ */
+export function registerGpuRasterDevice (arg0_device: any): void {
+  //Convert from parameters
+  let device = arg0_device
+
+  //Function body
+  if (active_gpu_device && active_gpu_device !== device)
+    unregisterGpuRasterDevice(active_gpu_device)
+  active_gpu_device = device
+}
+
+
+/**
+ * Releases double-buffered streaming textures when the owning WebGL2 device or layer is finalised.
+ *
+ * @param {any} arg0_device
+ *
+ * @returns {void}
+ */
+export function unregisterGpuRasterDevice (arg0_device: any): void {
+  //Convert from parameters
+  let device = arg0_device
+
+  //Guard clauses
+  if (active_gpu_device !== device)
+    return
+
+  //Function body
+  double_buffer_pairs.forEach((arg0_pair) => {
+    arg0_pair.a?.destroy?.()
+    arg0_pair.b?.destroy?.()
+  })
+  double_buffer_pairs.clear()
+  active_displayed_texture = null
+  active_gpu_device = null
+}
+
+
+/**
+ * Uploads a single decoded horizontal raster stripe directly to the back-buffer WebGL2 texture via texSubImage2D,
+ * restoring prior WebGL binding and pixel-unpack alignment state cleanly.
+ *
+ * @param {GpuStreamingUploadTarget} arg0_target
+ * @param {number} arg1_y0
+ * @param {number} arg2_rows
+ * @param {Float32Array | Uint8Array} arg3_stripe_data
+ *
+ * @returns {void}
+ */
+export function uploadGpuStripe (
+  arg0_target: GpuStreamingUploadTarget,
+  arg1_y0: number,
+  arg2_rows: number,
+  arg3_stripe_data: Float32Array | Uint8Array
+): void {
+  //Convert from parameters
+  let rows = arg2_rows
+  let stripe_data = arg3_stripe_data
+  let target = arg0_target
+  let y0 = arg1_y0
+
+  //Guard clauses
+  if (!target || !target.gl || !target.texture || !target.texture.handle)
+    return
+
+  //Declare local instance variables
+  let gl = target.gl
+
+  //Function body
+  //Avoid synchronous gl.getParameter(TEXTURE_BINDING_2D) GPU-process IPC stalls;
+  //luma.gl always rebinds its sampler texture units explicitly before every model.draw()
+  gl.activeTexture(gl.TEXTURE0)
+  gl.bindTexture(gl.TEXTURE_2D, target.texture.handle)
+  if (target.is_u8) {
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      y0,
+      target.width,
+      rows,
+      gl.RED,
+      gl.UNSIGNED_BYTE,
+      stripe_data as Uint8Array
+    )
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+  } else {
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      y0,
+      target.width,
+      rows,
+      gl.RED,
+      gl.FLOAT,
+      stripe_data as Float32Array
+    )
+  }
+  gl.bindTexture(gl.TEXTURE_2D, null)
+}

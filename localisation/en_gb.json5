@@ -1,7 +1,7 @@
 {
   app: {
     title: 'DATAVIEW',
-    subtitle: 'Historical statistics from 10000BC to Now.\nProduced by [Confoederatio](https://confoederatio.org).',
+    subtitle: 'Historical statistics from 10000BC to Now.\nProduced by [Confoederatio](https://confoederatio.org).\n> [!WARNING]\n> This website is in **beta**. Check back **31 January 2027**.',
     badge: 'NWM2',
   },
   settings: {

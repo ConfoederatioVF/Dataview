@@ -544,7 +544,23 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     }
   }, [])
   ;[error, set_error] = useState<string | null>(null)
+  let has_error_ref = useRef<boolean>(false)
+  let set_error_safe = useCallback((arg0_next: string | null) => {
+    let next_has = arg0_next !== null
+    if (next_has || has_error_ref.current) {
+      has_error_ref.current = next_has
+      set_error(arg0_next)
+    }
+  }, [])
   ;[selected_city, set_selected_city] = useState<CityFullRecord | null>(null)
+  let has_selected_city_ref = useRef<boolean>(false)
+  let set_selected_city_safe = useCallback((arg0_next: CityFullRecord | null) => {
+    let next_has = arg0_next !== null
+    if (next_has || has_selected_city_ref.current) {
+      has_selected_city_ref.current = next_has
+      set_selected_city(arg0_next)
+    }
+  }, [])
   ;[selected_city_key, set_selected_city_key] = useState<string | null>(null)
   ;[stadester_revision, set_stadester_revision] = useState<number>(0)
 
@@ -665,17 +681,15 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     if (cached_now) {
       raw_wire_cache.delete(target.cache_key)
       raw_wire_cache.set(target.cache_key, cached_now)
-      set_wire_meta(target.meta)
-      set_wire_buffer(cached_now)
-      set_error(null)
+      //During live playback, render-pass lookup serves raw_wire_cache synchronously with zero passive-effect setState churn
+      if (!is_playing_ref.current) {
+        set_wire_meta(target.meta)
+        set_wire_buffer(cached_now)
+      }
+      set_error_safe(null)
       set_loading_safe(false)
       triggerTrajectoryPrefetch(
-        target.dataset,
-        target.date_query.year,
-        target.frac_year,
-        target.min_pop,
-        target.max_cities,
-        target.include_aliases
+        target.dataset, target.date_query.year, target.frac_year, target.min_pop, target.max_cities, target.include_aliases
       )
       return
     }
@@ -701,19 +715,13 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     active_fetch_key_ref.current = target.cache_key
     let fetch_target = target
 
-    set_loading_safe(true)
-    set_error(null)
+    if (!is_playing_ref.current)
+      set_loading_safe(true)
+    set_error_safe(null)
 
     fetchStadesterWireBufferAsync(
-      fetch_target.dataset,
-      fetch_target.date_query.year,
-      fetch_target.min_pop,
-      fetch_target.max_cities,
-      undefined,
-      fetch_target.include_aliases,
-      controller.signal,
-      fetch_target.date_query.month,
-      fetch_target.date_query.day
+      fetch_target.dataset, fetch_target.date_query.year, fetch_target.min_pop, fetch_target.max_cities,
+      undefined, fetch_target.include_aliases, controller.signal, fetch_target.date_query.month, fetch_target.date_query.day
     )
       .then((arg0_ab) => {
         if (!is_mounted_ref.current || request_epoch_ref.current !== my_epoch)
@@ -772,10 +780,10 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
         active_fetch_key_ref.current = ''
         if (abort_controller_ref.current === controller)
           abort_controller_ref.current = null
-        set_error(arg0_err?.message || 'Error loading cities')
+        set_error_safe(arg0_err?.message || 'Error loading cities')
         set_loading_safe(false)
       })
-  }, [set_loading_safe, triggerTrajectoryPrefetch])
+  }, [set_error_safe, set_loading_safe, triggerTrajectoryPrefetch])
 
   //Fetch raw wire buffer for active date/year without abort starvation during playback
   useEffect(() => {
@@ -926,21 +934,43 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
 
   useEffect(() => {
     if (!effective_city_key) {
-      set_selected_city(null)
+      set_selected_city_safe(null)
       return
     }
 
     let is_cancelled = false
-    set_selected_city((arg0_prev) => (arg0_prev?.key === effective_city_key ? arg0_prev : null))
+    set_selected_city((arg0_prev) => {
+      let next_val = arg0_prev?.key === effective_city_key ? arg0_prev : null
+      has_selected_city_ref.current = next_val !== null
+      return next_val
+    })
     fetch_full_city_record(effective_city_key).then((arg0_data) => {
       if (!is_cancelled && arg0_data)
-        set_selected_city(arg0_data)
+        set_selected_city_safe(arg0_data)
     })
 
     return () => {
       is_cancelled = true
     }
-  }, [effective_city_key, fetch_full_city_record])
+  }, [effective_city_key, fetch_full_city_record, set_selected_city_safe])
+
+  let render_cache_key = (enabled && is_playing)
+    ? buildWireCacheKey(dataset, date_query.year, min_pop, base_max_cities, '', include_aliases, date_query.month, date_query.day)
+    : ''
+  let sync_cached_wire = render_cache_key ? raw_wire_cache.get(render_cache_key) : undefined
+  let resolved_wire_buffer = sync_cached_wire || wire_buffer
+  let resolved_wire_meta = sync_cached_wire
+    ? {
+        dataset,
+        dateKey: date_query.dateKey,
+        day: date_query.day,
+        includeAliases: include_aliases,
+        maxCities: base_max_cities,
+        minPop: min_pop,
+        month: date_query.month,
+        year: date_query.year,
+      }
+    : wire_meta
 
   //Return statement
   return {
@@ -950,9 +980,9 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     isLoading: is_loading,
     selectedCity: selected_city,
     selectedCityKey: selected_city_key,
-    setSelectedCity: set_selected_city,
+    setSelectedCity: set_selected_city_safe,
     setSelectedCityKey: set_selected_city_key,
-    wireBuffer: wire_buffer,
-    wireMeta: wire_meta,
+    wireBuffer: resolved_wire_buffer,
+    wireMeta: resolved_wire_meta,
   }
 }

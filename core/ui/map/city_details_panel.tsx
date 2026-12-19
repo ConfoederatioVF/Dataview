@@ -8,6 +8,7 @@ import { Icon } from '@ui/components/icon'
 import { SourcesSection } from '@ui/components/sources_section'
 import { UfDate } from '@framework/utils/uf_date'
 import { getMaxTemporalInterpolationGap, isCityCapitalAtYear, resolveHistoricalCityName } from '@framework/stadester/city_metadata_framework.ts'
+import { resolveRegionDisplayName } from '@framework/stadester/stadester_colours.ts'
 import { useLocalisation } from '@localisation'
 
 export interface CityDetailsPanelProps {
@@ -630,7 +631,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             )}
           </div>
           <div className="text-[11px] text-muted-foreground truncate mt-0.5">
-            {[city.country, city.region].filter(Boolean).join(' • ') || t.mapPanels.cityDetails.urbanSettlement}
+            {[city.country, resolveRegionDisplayName(city.region)].filter(Boolean).join(' • ') || t.mapPanels.cityDetails.urbanSettlement}
             {city.coords && ` [${city.coords[0].toFixed(2)}°, ${city.coords[1].toFixed(2)}°]`}
           </div>
         </div>
@@ -692,7 +693,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
               </button>
             )}
             <div className="truncate">
-              {[city.country, city.region].filter(Boolean).join(' • ') || t.mapPanels.cityDetails.urbanSettlement}
+              {[city.country, resolveRegionDisplayName(city.region)].filter(Boolean).join(' • ') || t.mapPanels.cityDetails.urbanSettlement}
               {city.coords && ` [${city.coords[0].toFixed(2)}°, ${city.coords[1].toFixed(2)}°]`}
             </div>
           </div>

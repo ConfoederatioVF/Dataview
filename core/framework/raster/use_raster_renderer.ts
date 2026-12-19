@@ -33,6 +33,7 @@ export interface UseRasterRendererParams {
   projection: ProjectionType
   rasterVersion?: number
   scaleType: ScaleType
+  skipCpuCanvas?: boolean
 }
 
 export interface UseRasterRendererResult {
@@ -67,6 +68,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
   let projection = arg0_params.projection
   let raster_version = arg0_params.rasterVersion
   let scale_type = arg0_params.scaleType
+  let skip_cpu_canvas = Boolean(arg0_params.skipCpuCanvas)
 
   //Declare local instance variables
   let active_canvas_ref = useRef<HTMLCanvasElement | null>(null)
@@ -93,12 +95,40 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     let target_north: number
     let target_south: number
 
+    //Compute exact geographic pixel-offset bounds even before first raster loads so boot GPU mesh matches 4K rasters
+    let full_h = r ? (r.fullHeight || r.height) : 2160
+    pixel_height = 180/full_h
+    pixel_offset = getPixelOffset(projection)
+    offset = pixel_offset*pixel_height
+    target_south = -90 + offset
+    target_north = 90 + offset
+    prev_bounds = prev_bounds_ref.current
+
+    if (
+      prev_bounds &&
+      prev_bounds[0] === -180 &&
+      prev_bounds[1] === target_south &&
+      prev_bounds[2] === 180 &&
+      prev_bounds[3] === target_north
+    ) {
+      final_bounds = prev_bounds
+    } else {
+      final_bounds = [-180, target_south, 180, target_north]
+      prev_bounds_ref.current = final_bounds
+    }
+
     //Guard clauses
     if (!r) {
       return {
-        rasterBounds: [-180, -90, 180, 90] as [number, number, number, number],
+        rasterBounds: final_bounds,
         renderedCanvas: null,
       }
+    }
+
+    //Fast path: GPU WebGL2 fragment shader handles colourmapping directly without 4K CPU canvas loops
+    let exceeds_gpu_breaks = Boolean(breaks && breaks.length > 32)
+    if (skip_cpu_canvas && !exceeds_gpu_breaks) {
+      return { rasterBounds: final_bounds, renderedCanvas: null }
     }
 
     //Function body
@@ -203,26 +233,6 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
       }
     }
 
-    pixel_height = 180/r.height
-    pixel_offset = getPixelOffset(projection)
-    offset = pixel_offset*pixel_height
-    target_south = -90 + offset
-    target_north = 90 + offset
-    prev_bounds = prev_bounds_ref.current
-
-    if (
-      prev_bounds &&
-      prev_bounds[0] === -180 &&
-      prev_bounds[1] === target_south &&
-      prev_bounds[2] === 180 &&
-      prev_bounds[3] === target_north
-    ) {
-      final_bounds = prev_bounds
-    } else {
-      final_bounds = [-180, target_south, 180, target_north]
-      prev_bounds_ref.current = final_bounds
-    }
-
     return { rasterBounds: final_bounds, renderedCanvas: canvas }
   }, [
     active_layer,
@@ -243,6 +253,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     projection,
     raster_version,
     scale_type,
+    skip_cpu_canvas,
   ])
 
   //Release superseded canvas backing buffers after Deck.gl finishes uploading the new texture

@@ -1,7 +1,7 @@
 import { COORDINATE_SYSTEM } from '@deck.gl/core'
 import { ScatterplotLayer, TextLayer } from '@deck.gl/layers'
 import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
-import { getGrowthRgb, getPopRgb, resolveRegionColorRgb } from '@framework/stadester/stadester_colours.ts'
+import { getGrowthRgb, getPopRgb, isKnownRegionAlias, resolveRegionColorRgb, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
 import type { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
 import { resolveColumnarPickedCity } from '@framework/stadester/stadester_worker_columnar.ts'
 import type {
@@ -154,11 +154,12 @@ function isCityRegionHighlighted (arg0_city_region: string | undefined, arg1_hov
   if (!hovered_region || !city_region)
     return false
 
-  //Declare local instance variables
-  let c_reg = city_region.toLowerCase()
+  //Function body
+  if (isKnownRegionAlias(city_region) && isKnownRegionAlias(hovered_region))
+    return resolveRegionIndex(city_region) === resolveRegionIndex(hovered_region)
 
   //Return statement
-  return c_reg === hovered_region || c_reg.includes(hovered_region) || hovered_region.includes(c_reg)
+  return city_region.toLowerCase().trim() === hovered_region.toLowerCase().trim()
 }
 
 

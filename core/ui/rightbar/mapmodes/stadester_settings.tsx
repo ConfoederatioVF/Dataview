@@ -8,6 +8,7 @@ import {
 } from '@framework/stadester/stadester_versions.ts'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { STADESTER_CONFIG } from '@common'
+import { ColorPicker } from '@ui/components/color_picker'
 import { Icon } from '@ui/components/icon'
 import { NumberInput } from '@ui/components/number_input'
 import { Slider } from '@ui/components/slider'
@@ -586,16 +587,17 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
                 <div className="flex items-center justify-between gap-2 text-xs">
                   <span className="text-muted-foreground">{t.mapmodes.stadester.customColour || 'Custom Colour'}</span>
                   <div className="flex items-center gap-1.5 shrink-0">
-                    <input
-                      type="color"
+                    <ColorPicker
+                      label={t.mapmodes.stadester.customColour || 'Custom Colour'}
+                      triggerVariant="swatch"
+                      triggerClassName="w-6 h-6"
                       value={config.capitalConstantColor || '#FFDC00'}
-                      onChange={(arg0_e) =>
+                      onChange={(arg0_hex) =>
                         on_change_config((arg0_prev) => ({
                           ...arg0_prev,
-                          capitalConstantColor: arg0_e.target.value,
+                          capitalConstantColor: arg0_hex,
                         }))
                       }
-                      className="w-6 h-6 p-0 border border-input cursor-pointer bg-transparent"
                     />
                     <input
                       type="text"

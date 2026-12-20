@@ -8,6 +8,7 @@ import {
   normaliseBorderDatasetId,
   resolveHistoricalBordersAppearance,
 } from '@framework/geopng/types.ts'
+import { ColorPicker } from '@ui/components/color_picker'
 import { Icon } from '@ui/components/icon'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
 import { Slider } from '@ui/components/slider'
@@ -131,20 +132,21 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
         <div className="flex items-center justify-between">
           <label className="text-muted-foreground block text-[11px]">{t.mapmodes.borders.strokeColour}</label>
           <div className="flex items-center gap-1">
-            <input
-              type="color"
+            <ColorPicker
+              label={t.mapmodes.borders.strokeColour}
+              title={t.mapmodes.borders.colourPicker}
+              triggerVariant="swatch"
+              triggerClassName="w-5 h-5"
               value={stroke_color}
-              onChange={(arg0_e) => {
-                let next_color = arg0_e.target.value
-                let is_custom = next_color.toLowerCase() !== default_stroke_color.toLowerCase()
+              presets={PRESET_COLOURS.map((arg0_c) => ({ hex: arg0_c.colour, label: t.mapmodes.borders.colours[arg0_c.key] || arg0_c.label }))}
+              onChange={(arg0_next_color) => {
+                let is_custom = arg0_next_color.toLowerCase() !== default_stroke_color.toLowerCase()
                 on_change_config((arg0_prev) => ({
                   ...arg0_prev,
                   hasCustomStrokeColor: is_custom,
-                  strokeColor: next_color,
+                  strokeColor: arg0_next_color,
                 }))
               }}
-              className="w-4 h-4 rounded-none cursor-pointer border border-border bg-transparent p-0"
-              title={t.mapmodes.borders.colourPicker}
             />
             <span className="text-[10px] font-mono text-muted-foreground">{stroke_color}</span>
           </div>

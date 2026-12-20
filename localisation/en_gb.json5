@@ -303,7 +303,7 @@
       cityLabels: 'City Labels (Names)',
       cityLabelSettings: 'City Label Settings',
       heuristicCulling: 'Cull Labels',
-      heuristicCullingDesc: 'Dynamically thins settlement labels at low zoom levels to prevent screen overcrowding.',
+      heuristicCullingDesc: 'Reduces crowded settlement labels.',
       labelCollision: 'Label Collision Culling',
       labelFontSize: 'Font Size',
       labelOpacity: 'Label Opacity',

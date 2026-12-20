@@ -24,6 +24,7 @@ import {
   type OverlayGraphAppearanceConfig,
   type OverlayGraphBorderMode,
   type OverlayGraphCountsConfig,
+  type OverlayGraphFontColourMode,
   type OverlayGraphGiniSortMode,
   type OverlayGraphScaleMode,
   type OverlayGraphStrokeColourMode,
@@ -761,8 +762,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       if (Object.keys(c_ov).length > 0) og.counts = c_ov
     }
     if (rog.size && typeof rog.size === 'object') {
-      let sw = clampFiniteNumber(rog.size.width, 360, 1600)
-      let sh = clampFiniteNumber(rog.size.height, 240, 1000)
+      let sw = clampFiniteNumber(rog.size.width, 360, 3840)
+      let sh = clampFiniteNumber(rog.size.height, 240, 2000)
       if (sw !== undefined || sh !== undefined) {
         og.size = {}
         if (sw !== undefined) og.size.width = Math.round(sw)
@@ -785,6 +786,12 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
         let fc = parseHexColourToken(ra.fontColour)
         if (fc) app.fontColour = fc
       }
+      if (ra.fontColourMode === 'polity' || ra.fontColourMode === 'constant')
+        app.fontColourMode = ra.fontColourMode as OverlayGraphFontColourMode
+      else if (app.fontColour && app.fontColour !== 'auto')
+        app.fontColourMode = 'constant'
+      let gwp = clampFiniteNumber(ra.graphWidthPct, 45, 85)
+      if (gwp !== undefined) app.graphWidthPct = Math.round(gwp)
       if (ra.strokeColourMode === 'polity' || ra.strokeColourMode === 'custom')
         app.strokeColourMode = ra.strokeColourMode as OverlayGraphStrokeColourMode
       let csc = parseHexColourToken(ra.customStrokeColour)

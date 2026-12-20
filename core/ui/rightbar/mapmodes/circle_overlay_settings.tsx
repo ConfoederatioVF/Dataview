@@ -59,7 +59,7 @@ export function CircleOverlaySettings (arg0_props: CircleOverlaySettingsProps) {
                     percentileCutoff: Math.max(0, Math.min(100, val)),
                   }));
               }}
-              containerClassName="w-20 shrink-0"
+              containerClassName="w-20 h-6 shrink-0"
               className="font-bold text-center text-[var(--body-font-size)]"
             />
           </div>
@@ -69,17 +69,19 @@ export function CircleOverlaySettings (arg0_props: CircleOverlaySettingsProps) {
         <div className="grid grid-cols-5 gap-1">
           {[90, 95, 98, 99, 99.5].map((arg0_p) => {
             let p = arg0_p;
+            let is_active = circle_overlay_config.percentileCutoff === p;
             return (
               <button
                 key={p}
                 type="button"
+                data-flat-control={is_active ? undefined : 'true'}
                 onClick={() =>
                   set_circle_overlay_config((arg0_prev) => ({ ...arg0_prev, percentileCutoff: p }))
                 }
                 className={`h-6 px-1 inline-flex items-center justify-center text-[var(--body-font-size)] leading-none font-medium border rounded-none text-center cursor-pointer transition-colors ${
-                  circle_overlay_config.percentileCutoff === p
+                  is_active
                     ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
+                    : 'bg-background hover:bg-muted text-muted-foreground border-border'
                 }`}
               >
                 P{p}

@@ -114,9 +114,18 @@ export function renderOverlayGraphCanvas (
   let sw_box: QuadrantBox = { h: h - pad_outer*2 - gap_y - half_h, w: half_w, x: pad_outer, y: pad_outer + half_h + gap_y }
   let se_box: QuadrantBox = { h: h - pad_outer*2 - gap_y - half_h, w: w - pad_outer*2 - gap_x - half_w, x: pad_outer + half_w + gap_x, y: pad_outer + half_h + gap_y }
 
+  //Shared column axis alignments so NW/SW and NE/SE align pixel-for-pixel vertically
+  let left_axis_pad = Math.round(38*scale)
+  let right_axis_pad = Math.min(Math.floor(ne_box.w*0.26), Math.max(70, Math.round(88*scale)))
+  let graph_width_ratio = Math.max(0.45, Math.min(0.85, (app.graphWidthPct ?? 66)/100))
+  let ne_avail_w = Math.max(60, ne_box.w - right_axis_pad - 6)
+  let ne_plot_w = Math.max(40, Math.round(ne_avail_w*graph_width_ratio))
+
   //1. NW: Top N Economy (GDP PPP) line graph
   renderLineQuadrant(ctx, nw_box, frame.gdp_nw, {
+    axisPadLeft: left_axis_pad,
     config: opts.config,
+    graphWidthRatio: graph_width_ratio,
     hitTargets: hit_targets,
     isLightMode: opts.isLightMode,
     noDataLabel: opts.titles.noData,
@@ -131,7 +140,9 @@ export function renderOverlayGraphCanvas (
 
   //2. NE: Top N Population line graph
   renderLineQuadrant(ctx, ne_box, frame.pop_ne, {
+    axisPadLeft: right_axis_pad,
     config: opts.config,
+    graphWidthRatio: graph_width_ratio,
     hitTargets: hit_targets,
     isLightMode: opts.isLightMode,
     noDataLabel: opts.titles.noData,
@@ -144,8 +155,9 @@ export function renderOverlayGraphCanvas (
     windowStart: frame.window_start,
   })
 
-  //3. SW: Gini of Top N by total GDP PPP bar chart
+  //3. SW: Gini of Top N by total GDP PPP bar chart (aligned to NW axis)
   renderGiniBarQuadrant(ctx, sw_box, frame.gini_sw, {
+    axisPadLeft: left_axis_pad,
     config: opts.config,
     hitTargets: hit_targets,
     isLightMode: opts.isLightMode,
@@ -155,8 +167,10 @@ export function renderOverlayGraphCanvas (
     title: opts.titles.sw,
   })
 
-  //4. SE: Top N Largest Cities horizontal ranked bar chart
+  //4. SE: Top N Largest Cities horizontal ranked bar chart (aligned to NE Population axis & plot width)
   renderCitiesBarQuadrant(ctx, se_box, frame.cities_se, {
+    alignedBarMaxW: ne_plot_w,
+    axisPadLeft: right_axis_pad,
     config: opts.config,
     hitTargets: hit_targets,
     isLightMode: opts.isLightMode,
@@ -372,6 +386,8 @@ function renderCitiesBarQuadrant (
   arg1_box: QuadrantBox,
   arg2_cities: OverlayCityBarItem[],
   arg3_opts: {
+    alignedBarMaxW: number
+    axisPadLeft: number
     config: OverlayGraphConfig
     hitTargets: OverlayGraphHitTarget[]
     isLightMode: boolean
@@ -394,13 +410,14 @@ function renderCitiesBarQuadrant (
   let scale = opts.scale
   let title_sz = Math.round(11*scale)
   let label_sz = Math.round(9.5*scale)
-  let top_y = box.y + title_sz + 8
+  let top_y = box.y + title_sz + 10
+  let bar_x0 = box.x + opts.axisPadLeft
 
   //Function body
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
   ctx.font = `700 ${title_sz}px ${FONT_FAMILY}`
-  drawCrispText(ctx, opts.title, box.x + 2, box.y + 1, palette.font_css, palette, halo)
+  drawCrispText(ctx, opts.title, bar_x0, box.y + 1, palette.font_css, palette, halo)
 
   if (cities.length === 0) {
     ctx.font = `500 ${label_sz}px ${FONT_FAMILY}`
@@ -417,10 +434,10 @@ function renderCitiesBarQuadrant (
   let bar_h = Math.max(2, Math.min(row_h*0.72, row_h - 1.5))
   let fit_font = Math.max(7.5, Math.min(label_sz, row_h*0.86))
 
-  let label_col_w = Math.min(Math.floor(box.w*0.36), Math.max(58, Math.round(88*scale)))
+  let label_col_w = Math.max(40, opts.axisPadLeft - 4)
   let val_col_w = Math.max(34, Math.round(42*scale))
-  let bar_x0 = box.x + label_col_w + 4
-  let bar_max_w = Math.max(20, box.w - label_col_w - val_col_w - 10)
+  let max_fit_w = Math.max(20, box.x + box.w - bar_x0 - val_col_w - 6)
+  let bar_max_w = Math.max(20, Math.min(max_fit_w, opts.alignedBarMaxW))
 
   //Subtle vertical gridlines behind bars
   if (app.showGridlines && bar_max_w >= 40) {
@@ -503,6 +520,7 @@ function renderGiniBarQuadrant (
   arg1_box: QuadrantBox,
   arg2_items: OverlayGiniBarItem[],
   arg3_opts: {
+    axisPadLeft: number
     config: OverlayGraphConfig
     hitTargets: OverlayGraphHitTarget[]
     isLightMode: boolean
@@ -521,6 +539,7 @@ function renderGiniBarQuadrant (
   //Declare local instance variables
   let app = opts.config.appearance
   let halo = app.showTextHalo
+  let pad_left = opts.axisPadLeft
   let palette = opts.palette
   let scale = opts.scale
   let title_sz = Math.round(11*scale)
@@ -530,7 +549,7 @@ function renderGiniBarQuadrant (
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
   ctx.font = `700 ${title_sz}px ${FONT_FAMILY}`
-  drawCrispText(ctx, opts.title, box.x + 2, box.y + 1, palette.font_css, palette, halo)
+  drawCrispText(ctx, opts.title, box.x + pad_left, box.y + 1, palette.font_css, palette, halo)
 
   if (items.length === 0) {
     ctx.font = `500 ${tick_sz}px ${FONT_FAMILY}`
@@ -540,13 +559,31 @@ function renderGiniBarQuadrant (
     return
   }
 
-  let pad_left = Math.round(30*scale)
   let pad_right = 6
   let pad_top = title_sz + 10
-  let pad_bottom = Math.round(52*scale)
   let plot_x = box.x + pad_left
   let plot_y = box.y + pad_top
   let plot_w = Math.max(40, box.w - pad_left - pad_right)
+  let n = items.length
+  let slot_w = plot_w/n
+  let bar_font = Math.max(7.2, Math.min(Math.round(8.5*scale), slot_w*0.92))
+
+  //Measure longest slanted polity label so NO ellipsis truncation is needed
+  ctx.font = `600 ${bar_font}px ${FONT_FAMILY}`
+  let max_lbl_px = 0
+  for (let i = 0; i < n; i++) {
+    let mw = ctx.measureText(items[i].short_name).width
+    if (mw > max_lbl_px)
+      max_lbl_px = mw
+  }
+  let max_allowed_bottom = Math.max(36, Math.round((box.h - pad_top)*0.44))
+  let needed_bottom = Math.ceil(max_lbl_px*0.707) + Math.round(10*scale)
+  if (needed_bottom > max_allowed_bottom && max_lbl_px > 0) {
+    let shrink = (max_allowed_bottom - Math.round(10*scale))/(max_lbl_px*0.707)
+    bar_font = Math.max(6.2, bar_font*Math.min(1, Math.max(0.65, shrink)))
+    needed_bottom = max_allowed_bottom
+  }
+  let pad_bottom = Math.max(Math.round(38*scale), Math.min(max_allowed_bottom, needed_bottom))
   let plot_h = Math.max(30, box.h - pad_top - pad_bottom)
 
   let max_gini = 0
@@ -588,11 +625,8 @@ function renderGiniBarQuadrant (
   ctx.lineTo(plot_x + plot_w, Math.round(plot_y + plot_h) + 0.5)
   ctx.stroke()
 
-  let n = items.length
-  let slot_w = plot_w/n
   let bar_w = Math.max(2, Math.min(26, slot_w*0.74))
-  let label_stride = slot_w < 11 ? Math.ceil(11/Math.max(1, slot_w)) : 1
-  let bar_font = Math.max(7.5, Math.min(Math.round(8.5*scale), slot_w*0.95))
+  let label_stride = slot_w < 10 ? Math.ceil(10/Math.max(1, slot_w)) : 1
 
   for (let i = 0; i < n; i++) {
     let it = items[i]
@@ -620,7 +654,7 @@ function renderGiniBarQuadrant (
       drawCrispText(ctx, `${Math.round(it.gini)}`, bx + bar_w/2, by - 1, palette.muted_font_css, palette, halo)
     }
 
-    //Angled X-axis polity label
+    //Angled X-axis polity label (full untruncated name — zero ellipses)
     if (i%label_stride === 0) {
       ctx.save()
       ctx.translate(bx + bar_w/2, plot_y + plot_h + 4)
@@ -628,8 +662,7 @@ function renderGiniBarQuadrant (
       ctx.font = `600 ${bar_font}px ${FONT_FAMILY}`
       ctx.textAlign = 'right'
       ctx.textBaseline = 'top'
-      let lbl = truncateTextToWidth(ctx, it.short_name, Math.round(52*scale))
-      drawCrispText(ctx, lbl, 0, 0, palette.font_css, palette, halo)
+      drawCrispText(ctx, it.short_name, 0, 0, palette.font_css, palette, halo)
       ctx.restore()
     }
 
@@ -663,7 +696,9 @@ function renderLineQuadrant (
   arg1_box: QuadrantBox,
   arg2_series: OverlayLineSeries[],
   arg3_opts: {
+    axisPadLeft: number
     config: OverlayGraphConfig
+    graphWidthRatio: number
     hitTargets: OverlayGraphHitTarget[]
     isLightMode: boolean
     noDataLabel: string
@@ -686,6 +721,7 @@ function renderLineQuadrant (
   let app = opts.config.appearance
   let halo = app.showTextHalo
   let is_log = app.yScale === 'log'
+  let pad_left = opts.axisPadLeft
   let palette = opts.palette
   let scale = opts.scale
   let title_sz = Math.round(11*scale)
@@ -695,7 +731,7 @@ function renderLineQuadrant (
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
   ctx.font = `700 ${title_sz}px ${FONT_FAMILY}`
-  drawCrispText(ctx, opts.title, box.x + 2, box.y + 1, palette.font_css, palette, halo)
+  drawCrispText(ctx, opts.title, box.x + pad_left, box.y + 1, palette.font_css, palette, halo)
 
   if (series.length === 0) {
     ctx.font = `500 ${tick_sz}px ${FONT_FAMILY}`
@@ -705,13 +741,13 @@ function renderLineQuadrant (
     return
   }
 
-  let pad_left = Math.round(38*scale)
-  let pad_right = Math.min(Math.floor(box.w*0.32), Math.max(70, Math.round(98*scale)))
+  let avail_w = Math.max(60, box.w - pad_left - 6)
+  let plot_w = Math.max(40, Math.round(avail_w*opts.graphWidthRatio))
+  let pad_right = Math.max(24, avail_w - plot_w)
   let pad_top = title_sz + 11
   let pad_bottom = Math.round(16*scale)
   let plot_x = box.x + pad_left
   let plot_y = box.y + pad_top
-  let plot_w = Math.max(40, box.w - pad_left - pad_right)
   let plot_h = Math.max(30, box.h - pad_top - pad_bottom)
 
   let max_val = 0
@@ -797,9 +833,10 @@ function renderLineQuadrant (
   let base_lw = Math.max(0.5, Math.min(5, app.lineWidth || 1.6))
   let label_candidates: Array<{
     color: string
+    name_text: string
     raw_y: number
     rank: number
-    text: string
+    val_text: string
     y: number
   }> = []
 
@@ -848,9 +885,10 @@ function renderLineQuadrant (
 
     label_candidates.push({
       color: stroke_colour,
+      name_text: ser.short_name,
       raw_y: ty,
       rank: ser.rank,
-      text: `${ser.short_name} ${formatEuropeanAbbrev(ser.current_value, 1)}`,
+      val_text: formatEuropeanAbbrev(ser.current_value, 1),
       y: ty,
     })
 
@@ -907,6 +945,7 @@ function renderLineQuadrant (
   ctx.textBaseline = 'middle'
   let label_x = plot_x + plot_w + 5
   let max_lbl_w = Math.max(20, box.x + box.w - label_x - 2)
+  let use_constant_text = app.fontColourMode === 'constant' || app.fontColour !== 'auto'
 
   for (let i = 0; i < kept.length; i++) {
     let lb = kept[i]
@@ -920,8 +959,15 @@ function renderLineQuadrant (
     ctx.stroke()
     ctx.globalAlpha = 1
 
-    let txt = truncateTextToWidth(ctx, lb.text, max_lbl_w)
-    drawCrispText(ctx, txt, label_x, lb.y, app.fontColour === 'auto' ? lb.color : palette.font_css, palette, halo)
+    let lbl_colour = use_constant_text ? palette.font_css : lb.color
+    //Number on the left, followed by polity name so truncation never drops the data value
+    let val_prefix = `${lb.val_text} `
+    let val_w = ctx.measureText(val_prefix).width
+    let remaining_w = max_lbl_w - val_w
+    let final_txt = remaining_w > 12
+      ? `${val_prefix}${truncateTextToWidth(ctx, lb.name_text, remaining_w)}`
+      : lb.val_text
+    drawCrispText(ctx, final_txt, label_x, lb.y, lbl_colour, palette, halo)
   }
 }
 

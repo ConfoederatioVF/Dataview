@@ -719,7 +719,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
             onClick={() => set_active_country_name(null)}
             className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium border rounded-none cursor-pointer transition-colors shrink-0 ${!active_country_name
               ? 'bg-primary text-primary-foreground border-primary'
-              : 'bg-background/60 text-muted-foreground hover:text-foreground border-foreground/25'
+              : 'bg-background/60 text-muted-foreground hover:text-foreground border-border'
               }`}
           >
             {t.analytics.global}
@@ -734,7 +734,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
                 onClick={() => set_active_country_name(name)}
                 className={`h-5 px-1.5 text-[10px] leading-none font-medium border rounded-none cursor-pointer transition-colors truncate max-w-[130px] inline-flex items-center gap-1 shrink-0 ${is_active
                   ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-background/60 text-muted-foreground hover:text-foreground border-foreground/25'
+                  : 'bg-background/60 text-muted-foreground hover:text-foreground border-border'
                   }`}
                 title={format(t.analytics.pyramidTitle, name)}
               >

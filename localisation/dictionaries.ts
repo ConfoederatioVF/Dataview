@@ -758,6 +758,7 @@ export interface LocalisationConfig {
     chartSwTitle: string
     citiesUnit: string
     closeAppearance: string
+    constantTextColour?: string
     customColour: string
     customStroke: string
     dragToMove: string
@@ -768,6 +769,7 @@ export interface LocalisationConfig {
     giniSortByGdp: string
     giniSortByGini: string
     giniUnit: string
+    graphWidth?: string
     gridColour: string
     gridlines: string
     lineWidth: string
@@ -781,6 +783,7 @@ export interface LocalisationConfig {
     noDataAtYear: string
     openAppearance: string
     polityColours: string
+    polityTextColour?: string
     popUnit: string
     resetAppearance: string
     resetLayout: string

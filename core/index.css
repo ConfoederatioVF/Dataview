@@ -587,12 +587,6 @@ kbd {
   border-radius: 0px !important;
 }
 
-/* -- Opaque GPU-promoted panel surface so Chromium/DirectWrite preserves LCD ClearType gamma over WebGL -- */
-.ui-lcd-surface {
-  background-color: var(--card);
-  transform: translateZ(0);
-}
-
 /* -- Mobile tooltip scaling (mobile viewports < 768px: UI tooltips at 75%, ECharts at 100%) -- */
 @media (max-width: 767px) {
   .dataview-tooltip-content,

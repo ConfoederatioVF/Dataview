@@ -104,10 +104,10 @@ export let D3ColorPaletteSelector: React.FC<D3ColorPaletteSelectorProps> = funct
 
   //Return statement
   return (
-    <div className={`space-y-1.5 relative ${class_name}`} ref={picker_ref}>
+    <div className={`${compact ? 'space-y-1' : 'space-y-1.5'} relative ${class_name}`} ref={picker_ref}>
       {label && (
         <div className="flex items-center justify-between gap-2">
-          <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">{label}</Label>
+          <Label className={`${compact ? 'text-xs' : 'text-[var(--body-font-size)]'} text-muted-foreground font-normal`}>{label}</Label>
           {((show_clip_max && on_clip_max_change) || (show_invert && on_invert_change)) && (
             <div className="flex items-center gap-2.5 shrink-0">
               {show_clip_max && on_clip_max_change && (

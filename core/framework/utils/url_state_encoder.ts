@@ -760,6 +760,10 @@ function serialiseOverlayGraphOverrides (
     let a = og.appearance
     if (a.fontColour && a.fontColour !== def_app.fontColour)
       parts.push(`fc:${a.fontColour.replace(/^#/, '').toLowerCase()}`)
+    if (a.fontColourMode && a.fontColourMode !== def_app.fontColourMode)
+      parts.push(`fcm:${a.fontColourMode}`)
+    if (a.graphWidthPct !== undefined && Math.round(a.graphWidthPct) !== def_app.graphWidthPct)
+      parts.push(`gw:${Math.round(a.graphWidthPct)}`)
     if (a.strokeColourMode && a.strokeColourMode !== def_app.strokeColourMode)
       parts.push(`scm:${a.strokeColourMode}`)
     if (a.customStrokeColour && a.customStrokeColour.toLowerCase() !== def_app.customStrokeColour.toLowerCase())

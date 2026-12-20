@@ -335,7 +335,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
                 className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium whitespace-nowrap shrink-0 rounded-none border transition-colors cursor-pointer ${
                   limit === arg0_n
                     ? 'bg-primary text-primary-foreground border-primary'
-                    : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
+                    : 'bg-background hover:bg-muted text-muted-foreground border-border'
                 }`}
               >
                 {format(t.analytics.topN, arg0_n)}

@@ -678,6 +678,7 @@ export interface CircleOverlayConfig {
 }
 
 export type OverlayGraphBorderMode = 'defacto' | 'dejure'
+export type OverlayGraphFontColourMode = 'polity' | 'constant'
 export type OverlayGraphGiniSortMode = 'gdp_rank' | 'gini_desc'
 export type OverlayGraphScaleMode = 'linear' | 'log'
 export type OverlayGraphStrokeColourMode = 'polity' | 'custom'
@@ -689,8 +690,10 @@ export interface OverlayGraphAppearanceConfig {
   barOpacity: number
   customStrokeColour: string
   fontColour: string
+  fontColourMode: OverlayGraphFontColourMode
   fontScale: number
   giniSortMode: OverlayGraphGiniSortMode
+  graphWidthPct: number
   gridColour: string
   lineWidth: number
   showGridlines: boolean
@@ -733,8 +736,10 @@ export let DEFAULT_OVERLAY_GRAPH_APPEARANCE: OverlayGraphAppearanceConfig = {
   barOpacity: 0.85,
   customStrokeColour: '#c82828',
   fontColour: 'auto',
+  fontColourMode: 'polity',
   fontScale: 1.0,
   giniSortMode: 'gdp_rank',
+  graphWidthPct: 66,
   gridColour: 'auto',
   lineWidth: 1.6,
   showGridlines: true,
@@ -758,7 +763,7 @@ export let DEFAULT_OVERLAY_GRAPH_CONFIG: OverlayGraphConfig = {
   position: null,
   size: {
     height: 400,
-    width: 680,
+    width: 740,
   },
 }
 

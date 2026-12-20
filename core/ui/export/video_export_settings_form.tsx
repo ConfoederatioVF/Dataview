@@ -4,7 +4,6 @@ import { Input } from '@ui/components/input'
 import { Label } from '@ui/components/label'
 import { NumberInput } from '@ui/components/number_input'
 import { Slider } from '@ui/components/slider'
-import { Switch } from '@ui/components/switch'
 import { useLocalisation } from '@localisation'
 import { getDefaultExportZoom } from './video_export_utils'
 import type { TimestepUnit, VideoExportMode } from './video_export_utils'
@@ -240,7 +239,7 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
                     onClick={() => set_timestep_unit(arg0_u)}
                     className={`capitalize text-xs font-medium border cursor-pointer transition-colors ${timestep_unit === arg0_u
                         ? 'bg-primary text-primary-foreground border-primary'
-                        : 'bg-background text-muted-foreground hover:text-foreground border-foreground/25'
+                        : 'bg-background text-muted-foreground hover:text-foreground border-border'
                       }`}
                   >
                     {arg0_u}
@@ -359,7 +358,7 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
               onClick={() => set_legend_position(arg0_pos.id as any)}
               className={`h-7 text-xs font-medium border cursor-pointer transition-colors ${legend_position === arg0_pos.id
                   ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-card border-foreground/25 text-muted-foreground hover:text-foreground'
+                  : 'bg-card border-border text-muted-foreground hover:text-foreground'
                 }`}
             >
               {arg0_pos.label}
@@ -376,10 +375,20 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
             {t.videoExport.includeOverlayGraph || 'Include Overlay Graph'}
           </span>
         </div>
-        <Switch
-          checked={include_overlay_graph}
-          onCheckedChange={(arg0_checked: boolean) => set_include_overlay_graph(arg0_checked)}
-        />
+        <button
+          type="button"
+          role="switch"
+          aria-checked={include_overlay_graph}
+          data-flat-control={include_overlay_graph ? undefined : 'true'}
+          onClick={() => set_include_overlay_graph(!include_overlay_graph)}
+          className={`h-6 min-w-[44px] px-2 inline-flex items-center justify-center text-xs leading-none font-bold uppercase rounded-none border cursor-pointer transition-colors ${
+            include_overlay_graph
+              ? 'bg-[var(--toggled-on-colour)] text-white border-[var(--toggled-on-colour)] hover:brightness-110'
+              : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+          }`}
+        >
+          {include_overlay_graph ? t.mapmodes.on : t.mapmodes.off}
+        </button>
       </div>
 
       {/* Concurrency Threads Control */}
@@ -407,7 +416,7 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
               onClick={() => set_concurrency(arg0_t.count)}
               className={`h-7 text-xs font-medium border cursor-pointer transition-colors ${concurrency === arg0_t.count
                   ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-card border-foreground/25 text-muted-foreground hover:text-foreground'
+                  : 'bg-card border-border text-muted-foreground hover:text-foreground'
                 }`}
             >
               {arg0_t.label}
@@ -461,7 +470,7 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
               onClick={() => set_max_ram_per_thread_mb(arg0_ram.mb)}
               className={`h-7 text-xs font-medium border cursor-pointer transition-colors ${max_ram_per_thread_mb === arg0_ram.mb
                   ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-card border-foreground/25 text-muted-foreground hover:text-foreground'
+                  : 'bg-card border-border text-muted-foreground hover:text-foreground'
                 }`}
             >
               {arg0_ram.label}

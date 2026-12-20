@@ -283,6 +283,7 @@ export function SpikeMapSettings (arg0_props: SpikeMapSettingsProps) {
               <button
                 key={opt.value}
                 type="button"
+                data-flat-control={(!isSelected && !is5Arcmin) ? 'true' : undefined}
                 onClick={() =>
                   set_heightmap_config((arg0_prev) => ({
                     ...arg0_prev,
@@ -297,7 +298,7 @@ export function SpikeMapSettings (arg0_props: SpikeMapSettingsProps) {
                       : 'bg-primary text-primary-foreground border-primary'
                     : is5Arcmin
                       ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/40'
-                      : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
+                      : 'bg-background hover:bg-muted text-muted-foreground border-border'
                 }`}
               >
                 {opt.label}
@@ -434,6 +435,7 @@ export function SpikeMapSettings (arg0_props: SpikeMapSettingsProps) {
                   <button
                     key={preset.label}
                     type="button"
+                    data-flat-control={isSelected ? undefined : 'true'}
                     onClick={() =>
                       set_heightmap_config((arg0_prev) => ({
                         ...arg0_prev,
@@ -443,7 +445,7 @@ export function SpikeMapSettings (arg0_props: SpikeMapSettingsProps) {
                     className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium rounded-none border transition-colors cursor-pointer ${
                       isSelected
                         ? 'bg-primary text-primary-foreground border-primary'
-                        : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
+                        : 'bg-background hover:bg-muted text-muted-foreground border-border'
                     }`}
                   >
                     {preset.label}

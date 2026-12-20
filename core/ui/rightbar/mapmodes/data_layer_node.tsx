@@ -175,7 +175,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   })
                 }
               }}
-              className={`flex items-center justify-between px-2 py-1.5 text-left cursor-pointer border transition-colors ${is_overlay_active
+              className={`flex items-center justify-between gap-2 px-2 py-1.5 text-left cursor-pointer border transition-colors ${is_overlay_active
                   ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
                   : 'hover:bg-muted/40 text-foreground border-transparent'
                 }`}

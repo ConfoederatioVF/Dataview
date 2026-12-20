@@ -854,7 +854,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium rounded-none border transition-colors cursor-pointer ${
               active_metric_tab === 'population'
                 ? 'bg-primary text-primary-foreground border-primary'
-                : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-foreground/25'
+                : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
             }`}
           >
             {t.mapPanels.cityDetails.population}
@@ -866,7 +866,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
               className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium rounded-none border transition-colors cursor-pointer ${
                 active_metric_tab === 'area'
                   ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-foreground/25'
+                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
               }`}
             >
               {t.mapPanels.cityDetails.area}
@@ -879,7 +879,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
               className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium rounded-none border transition-colors cursor-pointer ${
                 active_metric_tab === 'density'
                   ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-foreground/25'
+                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
               }`}
             >
               {t.mapPanels.cityDetails.density}

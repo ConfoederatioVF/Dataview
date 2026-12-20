@@ -1,7 +1,6 @@
 /**
  * Floating draggable Appearance panel opened by right-clicking the transparent Overlay Graph
- * (or from the Analysis settings tray). Controls colours, typography, line/bar styling,
- * border dataset (De facto / De jure), Top-N counts, and position locking.
+ * (or from the Analysis settings tray). Styled uniformly with Dataview's settings controls.
  *
  * @module core/ui/map/overlay_graph_appearance_panel
  */
@@ -14,6 +13,7 @@ import {
   type OverlayGraphAppearanceConfig,
   type OverlayGraphBorderMode,
   type OverlayGraphConfig,
+  type OverlayGraphFontColourMode,
   type OverlayGraphGiniSortMode,
   type OverlayGraphScaleMode,
   type OverlayGraphStrokeColourMode,
@@ -22,7 +22,6 @@ import {
 import { Icon } from '@ui/components/icon'
 import { NumberInput } from '@ui/components/number_input'
 import { Slider } from '@ui/components/slider'
-import { Switch } from '@ui/components/switch'
 import { useLocalisation } from '@localisation'
 
 export interface OverlayGraphAppearancePanelProps {
@@ -32,8 +31,11 @@ export interface OverlayGraphAppearancePanelProps {
   setConfig: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
 }
 
+let ACTIVE_BTN_CLASS = 'bg-primary text-primary-foreground border-primary font-bold'
+let INACTIVE_BTN_CLASS = 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+let PANEL_MAX_EST_HEIGHT = 600
 let PANEL_WIDTH = 324
-let PANEL_MAX_EST_HEIGHT = 560
+let SEGMENTED_BTN_BASE = 'h-6 px-1.5 inline-flex items-center justify-center text-xs leading-none font-medium rounded-none border whitespace-nowrap truncate transition-colors cursor-pointer'
 let TIME_WINDOW_OPTIONS: OverlayGraphTimeWindow[] = ['auto', '50', '100', '250', '500', 'all']
 
 
@@ -47,7 +49,7 @@ let TIME_WINDOW_OPTIONS: OverlayGraphTimeWindow[] = ['auto', '50', '100', '250',
 function ColourPickerRow (arg0_props: {
   allowAuto?: boolean
   autoLabel: string
-  label: string
+  label?: string
   onChange: (arg0_hex: string) => void
   value: string
 }): React.ReactElement {
@@ -66,21 +68,22 @@ function ColourPickerRow (arg0_props: {
   //Return statement
   return (
     <div className="space-y-1">
-      <div className="flex items-center justify-between text-[var(--body-font-size)]">
-        <span className="text-muted-foreground">{label}</span>
-        <span className="text-foreground/80 font-medium text-xs uppercase">
-          {is_auto ? auto_label : picker_hex}
-        </span>
-      </div>
+      {label && (
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-muted-foreground">{label}</span>
+          <span className="text-foreground/80 font-medium uppercase tabular-nums">
+            {is_auto ? auto_label : picker_hex}
+          </span>
+        </div>
+      )}
       <div className="flex items-center gap-1 flex-wrap">
         {allow_auto && (
           <button
             type="button"
+            data-flat-control={is_auto ? undefined : 'true'}
             onClick={() => on_change('auto')}
-            className={`h-6 px-1.5 text-[11px] font-medium border rounded-none cursor-pointer transition-colors ${
-              is_auto
-                ? 'bg-primary text-primary-foreground border-primary'
-                : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
+            className={`h-6 px-1.5 inline-flex items-center justify-center text-xs leading-none font-medium border rounded-none cursor-pointer transition-colors ${
+              is_auto ? ACTIVE_BTN_CLASS : INACTIVE_BTN_CLASS
             }`}
           >
             {auto_label}
@@ -112,6 +115,45 @@ function ColourPickerRow (arg0_props: {
         </label>
       </div>
     </div>
+  )
+}
+
+
+/**
+ * Uniform Dataview rectangular ON/OFF boolean toggle button.
+ *
+ * @param {any} arg0_props
+ *
+ * @returns {React.ReactElement}
+ */
+function DataviewToggleButton (arg0_props: {
+  checked: boolean
+  offLabel: string
+  onLabel: string
+  onToggle: (arg0_next: boolean) => void
+}): React.ReactElement {
+  //Convert from parameters
+  let checked = arg0_props.checked
+  let off_label = arg0_props.offLabel
+  let on_label = arg0_props.onLabel
+  let on_toggle = arg0_props.onToggle
+
+  //Return statement
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      data-flat-control={checked ? undefined : 'true'}
+      onClick={() => on_toggle(!checked)}
+      className={`h-6 min-w-[44px] px-2 inline-flex items-center justify-center text-xs leading-none font-bold uppercase rounded-none border whitespace-nowrap shrink-0 cursor-pointer transition-colors ${
+        checked
+          ? 'bg-[var(--toggled-on-colour)] text-white border-[var(--toggled-on-colour)] hover:brightness-110'
+          : INACTIVE_BTN_CLASS
+      }`}
+    >
+      {checked ? on_label : off_label}
+    </button>
   )
 }
 
@@ -222,6 +264,10 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
 
   let app = config.appearance
   let counts = config.counts
+  let font_colour_mode: OverlayGraphFontColourMode = app.fontColourMode === 'constant' || app.fontColour !== 'auto'
+    ? 'constant'
+    : 'polity'
+  let graph_width_pct = Math.max(45, Math.min(85, Math.round(app.graphWidthPct ?? 66)))
 
   //Return statement
   return (
@@ -229,7 +275,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
       ref={panel_ref}
       onContextMenu={(arg0_e) => arg0_e.stopPropagation()}
       onMouseDown={(arg0_e) => arg0_e.stopPropagation()}
-      className="fixed z-[65] ui-lcd-surface border border-border shadow-2xl flex flex-col select-none font-sans text-foreground"
+      className="fixed z-[65] bg-background/95 backdrop-blur-md border border-border shadow-2xl flex flex-col select-none font-sans text-foreground"
       style={{
         left: `${pos.x}px`,
         maxHeight: 'calc(100vh - 24px)',
@@ -258,31 +304,28 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
       </div>
 
       {/* Scrollable Body */}
-      <div className="p-2.5 space-y-3 bg-card overflow-y-auto text-[var(--body-font-size)]">
-        {/* Lock into Place */}
-        <div className="p-2 border border-border/80 bg-card/50 space-y-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 font-bold text-foreground">
-              <Icon name={config.locked ? 'lock' : 'lock_open'} className="text-sm text-primary" />
-              <span>{og_t.lockPosition}</span>
-            </div>
-            <Switch
-              checked={config.locked}
-              onCheckedChange={(arg0_checked: boolean) =>
-                set_config((arg0_prev) => ({ ...arg0_prev, locked: arg0_checked }))
-              }
-            />
+      <div className="p-2.5 space-y-2.5 overflow-y-auto text-xs">
+        {/* Lock into Place (clean single row, no description) */}
+        <div className="flex items-center justify-between gap-2 pb-2 border-b border-border/60">
+          <div className="flex items-center gap-1.5 font-medium text-foreground min-w-0">
+            <Icon name={config.locked ? 'lock' : 'lock_open'} className="text-sm text-primary shrink-0" />
+            <span className="truncate">{og_t.lockPosition}</span>
           </div>
-          <p className="text-xs text-muted-foreground leading-snug">
-            {og_t.lockDesc}
-          </p>
+          <DataviewToggleButton
+            checked={config.locked}
+            offLabel={t.mapmodes.off}
+            onLabel={t.mapmodes.on}
+            onToggle={(arg0_next) =>
+              set_config((arg0_prev) => ({ ...arg0_prev, locked: arg0_next }))
+            }
+          />
         </div>
 
-        {/* Border Dataset: De facto vs De jure */}
-        <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground font-medium">{og_t.borderMode}</span>
-            <span className="text-[11px] text-muted-foreground/80">{og_t.militaryExcludedNote}</span>
+        {/* Border Dataset: De facto vs De jure (Red active selection matching Dataview UI) */}
+        <div className="space-y-1">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-muted-foreground">{og_t.borderMode}</span>
+            <span className="text-[11px] text-muted-foreground/80 truncate">{og_t.militaryExcludedNote}</span>
           </div>
           <div className="grid grid-cols-2 gap-1">
             {(['defacto', 'dejure'] as OverlayGraphBorderMode[]).map((arg0_bm) => {
@@ -291,12 +334,9 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                 <button
                   key={arg0_bm}
                   type="button"
+                  data-flat-control={active ? undefined : 'true'}
                   onClick={() => set_config((arg0_prev) => ({ ...arg0_prev, borderMode: arg0_bm }))}
-                  className={`h-7 px-2 text-xs font-bold border rounded-none cursor-pointer transition-colors ${
-                    active
-                      ? 'bg-[var(--toggled-on-colour)] text-white border-[var(--toggled-on-colour)]'
-                      : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
-                  }`}
+                  className={`${SEGMENTED_BTN_BASE} ${active ? ACTIVE_BTN_CLASS : INACTIVE_BTN_CLASS}`}
                 >
                   {arg0_bm === 'defacto' ? og_t.bordersDefacto : og_t.bordersDejure}
                 </button>
@@ -306,8 +346,8 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
         </div>
 
         {/* Top-N Counts (2x2) */}
-        <div className="space-y-1.5 pt-1 border-t border-border/60">
-          <span className="text-muted-foreground font-medium block">{og_t.chartCounts}</span>
+        <div className="space-y-1 pt-1.5 border-t border-border/60">
+          <span className="text-muted-foreground block">{og_t.chartCounts}</span>
           <div className="grid grid-cols-2 gap-1.5">
             {([
               { key: 'nw' as const, label: og_t.chartNwCount },
@@ -316,7 +356,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
               { key: 'se' as const, label: og_t.chartSeCount },
             ]).map((arg0_item) => (
               <div key={arg0_item.key} className="flex items-center justify-between gap-1 bg-card/40 border border-border/60 px-1.5 py-1">
-                <span className="text-xs text-muted-foreground truncate">{arg0_item.label}</span>
+                <span className="text-xs text-muted-foreground whitespace-nowrap">{arg0_item.label}</span>
                 <NumberInput
                   compact
                   min={1}
@@ -326,23 +366,58 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                   value={counts[arg0_item.key]}
                   onChange={(arg0_v) => updateCount(arg0_item.key, arg0_v)}
                   containerClassName="w-16 h-6 shrink-0"
-                  className="font-bold text-center text-xs"
+                  className="font-bold text-center text-xs tabular-nums"
                 />
               </div>
             ))}
           </div>
         </div>
 
-        {/* Stroke & Font Colours */}
-        <div className="space-y-2.5 pt-1 border-t border-border/60">
-          <ColourPickerRow
-            allowAuto
-            autoLabel={og_t.autoTheme}
-            label={og_t.fontColour}
-            value={app.fontColour}
-            onChange={(arg0_hex) => updateAppearance({ fontColour: arg0_hex })}
-          />
+        {/* Font Colour (Polity / Theme vs Constant Text Colour) */}
+        <div className="space-y-2 pt-1.5 border-t border-border/60">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">{og_t.fontColour}</span>
+              <span className="text-foreground/80 font-medium uppercase tabular-nums">
+                {font_colour_mode === 'polity'
+                  ? og_t.autoTheme
+                  : (app.fontColour === 'auto' ? og_t.autoTheme : app.fontColour)}
+              </span>
+            </div>
+            <div className="grid grid-cols-2 gap-1">
+              {(['polity', 'constant'] as OverlayGraphFontColourMode[]).map((arg0_fm) => {
+                let active = font_colour_mode === arg0_fm
+                return (
+                  <button
+                    key={arg0_fm}
+                    type="button"
+                    data-flat-control={active ? undefined : 'true'}
+                    onClick={() => {
+                      if (arg0_fm === 'polity')
+                        updateAppearance({ fontColour: 'auto', fontColourMode: 'polity' })
+                      else
+                        updateAppearance({ fontColourMode: 'constant' })
+                    }}
+                    className={`${SEGMENTED_BTN_BASE} ${active ? ACTIVE_BTN_CLASS : INACTIVE_BTN_CLASS}`}
+                  >
+                    {arg0_fm === 'polity'
+                      ? (og_t.polityTextColour || 'Polity / Theme')
+                      : (og_t.constantTextColour || 'Constant')}
+                  </button>
+                )
+              })}
+            </div>
+            {font_colour_mode === 'constant' && (
+              <ColourPickerRow
+                allowAuto
+                autoLabel={og_t.autoTheme}
+                value={app.fontColour}
+                onChange={(arg0_hex) => updateAppearance({ fontColour: arg0_hex, fontColourMode: 'constant' })}
+              />
+            )}
+          </div>
 
+          {/* Stroke Colour */}
           <div className="space-y-1.5">
             <span className="text-muted-foreground block">{og_t.strokeColourMode}</span>
             <div className="grid grid-cols-2 gap-1">
@@ -352,12 +427,9 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                   <button
                     key={arg0_mode}
                     type="button"
+                    data-flat-control={active ? undefined : 'true'}
                     onClick={() => updateAppearance({ strokeColourMode: arg0_mode })}
-                    className={`h-6 px-2 text-xs font-medium border rounded-none cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-primary text-primary-foreground border-primary font-bold'
-                        : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
-                    }`}
+                    className={`${SEGMENTED_BTN_BASE} ${active ? ACTIVE_BTN_CLASS : INACTIVE_BTN_CLASS}`}
                   >
                     {arg0_mode === 'polity' ? og_t.polityColours : og_t.customColour}
                   </button>
@@ -391,12 +463,26 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
           />
         </div>
 
-        {/* Sliders: Line Width, Bar Opacity, Font Scale, Background Opacity */}
-        <div className="space-y-2.5 pt-1 border-t border-border/60">
+        {/* Sliders: Graph Width, Line Width, Bar Opacity, Font Scale, Background Opacity */}
+        <div className="space-y-2 pt-1.5 border-t border-border/60">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between">
+              <span className="text-muted-foreground">{og_t.graphWidth || 'Graph Width'}</span>
+              <span className="font-bold tabular-nums">{graph_width_pct}%</span>
+            </div>
+            <Slider
+              value={[graph_width_pct]}
+              min={45}
+              max={85}
+              step={1}
+              onValueChange={(arg0_v: number[]) => updateAppearance({ graphWidthPct: arg0_v[0] })}
+            />
+          </div>
+
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{og_t.lineWidth}</span>
-              <span className="font-bold">{app.lineWidth.toFixed(1).replace('.', ',')} px</span>
+              <span className="font-bold tabular-nums">{app.lineWidth.toFixed(1).replace('.', ',')} px</span>
             </div>
             <Slider
               value={[Math.round(app.lineWidth*10)]}
@@ -410,7 +496,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{og_t.barOpacity}</span>
-              <span className="font-bold">{Math.round(app.barOpacity*100)}%</span>
+              <span className="font-bold tabular-nums">{Math.round(app.barOpacity*100)}%</span>
             </div>
             <Slider
               value={[Math.round(app.barOpacity*100)]}
@@ -424,7 +510,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{og_t.fontScale}</span>
-              <span className="font-bold">{app.fontScale.toFixed(2).replace('.', ',')}×</span>
+              <span className="font-bold tabular-nums">{app.fontScale.toFixed(2).replace('.', ',')}×</span>
             </div>
             <Slider
               value={[Math.round(app.fontScale*100)]}
@@ -438,7 +524,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
           <div className="space-y-1">
             <div className="flex items-center justify-between">
               <span className="text-muted-foreground">{og_t.backgroundOpacity}</span>
-              <span className="font-bold">{Math.round(app.backgroundOpacity*100)}%</span>
+              <span className="font-bold tabular-nums">{Math.round(app.backgroundOpacity*100)}%</span>
             </div>
             <Slider
               value={[Math.round(app.backgroundOpacity*100)]}
@@ -450,61 +536,65 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
           </div>
         </div>
 
-        {/* Toggles & Scales */}
-        <div className="space-y-2 pt-1 border-t border-border/60">
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">{og_t.textHalo}</span>
-            <Switch
+        {/* Toggles & Scales (Uniform Dataview ON/OFF buttons) */}
+        <div className="space-y-2 pt-1.5 border-t border-border/60">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-foreground font-medium">{og_t.textHalo}</span>
+            <DataviewToggleButton
               checked={app.showTextHalo}
-              onCheckedChange={(arg0_v: boolean) => updateAppearance({ showTextHalo: arg0_v })}
+              offLabel={t.mapmodes.off}
+              onLabel={t.mapmodes.on}
+              onToggle={(arg0_v) => updateAppearance({ showTextHalo: arg0_v })}
             />
           </div>
 
-          <div className="flex items-center justify-between">
-            <span className="text-muted-foreground">{og_t.gridlines}</span>
-            <Switch
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-foreground font-medium">{og_t.gridlines}</span>
+            <DataviewToggleButton
               checked={app.showGridlines}
-              onCheckedChange={(arg0_v: boolean) => updateAppearance({ showGridlines: arg0_v })}
+              offLabel={t.mapmodes.off}
+              onLabel={t.mapmodes.on}
+              onToggle={(arg0_v) => updateAppearance({ showGridlines: arg0_v })}
             />
           </div>
 
           <div className="space-y-1">
             <span className="text-muted-foreground block">{og_t.yScale}</span>
             <div className="grid grid-cols-2 gap-1">
-              {(['linear', 'log'] as OverlayGraphScaleMode[]).map((arg0_sc) => (
-                <button
-                  key={arg0_sc}
-                  type="button"
-                  onClick={() => updateAppearance({ yScale: arg0_sc })}
-                  className={`h-6 px-2 text-xs font-medium border rounded-none cursor-pointer transition-colors ${
-                    app.yScale === arg0_sc
-                      ? 'bg-primary text-primary-foreground border-primary font-bold'
-                      : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
-                  }`}
-                >
-                  {arg0_sc === 'linear' ? og_t.linearScale : og_t.logScale}
-                </button>
-              ))}
+              {(['linear', 'log'] as OverlayGraphScaleMode[]).map((arg0_sc) => {
+                let active = app.yScale === arg0_sc
+                return (
+                  <button
+                    key={arg0_sc}
+                    type="button"
+                    data-flat-control={active ? undefined : 'true'}
+                    onClick={() => updateAppearance({ yScale: arg0_sc })}
+                    className={`${SEGMENTED_BTN_BASE} ${active ? ACTIVE_BTN_CLASS : INACTIVE_BTN_CLASS}`}
+                  >
+                    {arg0_sc === 'linear' ? og_t.linearScale : og_t.logScale}
+                  </button>
+                )
+              })}
             </div>
           </div>
 
           <div className="space-y-1">
             <span className="text-muted-foreground block">{og_t.giniSort}</span>
             <div className="grid grid-cols-2 gap-1">
-              {(['gdp_rank', 'gini_desc'] as OverlayGraphGiniSortMode[]).map((arg0_gs) => (
-                <button
-                  key={arg0_gs}
-                  type="button"
-                  onClick={() => updateAppearance({ giniSortMode: arg0_gs })}
-                  className={`h-6 px-2 text-xs font-medium border rounded-none cursor-pointer transition-colors ${
-                    app.giniSortMode === arg0_gs
-                      ? 'bg-primary text-primary-foreground border-primary font-bold'
-                      : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
-                  }`}
-                >
-                  {arg0_gs === 'gdp_rank' ? og_t.giniSortByGdp : og_t.giniSortByGini}
-                </button>
-              ))}
+              {(['gdp_rank', 'gini_desc'] as OverlayGraphGiniSortMode[]).map((arg0_gs) => {
+                let active = app.giniSortMode === arg0_gs
+                return (
+                  <button
+                    key={arg0_gs}
+                    type="button"
+                    data-flat-control={active ? undefined : 'true'}
+                    onClick={() => updateAppearance({ giniSortMode: arg0_gs })}
+                    className={`${SEGMENTED_BTN_BASE} ${active ? ACTIVE_BTN_CLASS : INACTIVE_BTN_CLASS}`}
+                  >
+                    {arg0_gs === 'gdp_rank' ? og_t.giniSortByGdp : og_t.giniSortByGini}
+                  </button>
+                )
+              })}
             </div>
           </div>
 
@@ -512,6 +602,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
             <span className="text-muted-foreground block">{og_t.timeWindow}</span>
             <div className="grid grid-cols-6 gap-1">
               {TIME_WINDOW_OPTIONS.map((arg0_tw) => {
+                let active = app.timeWindow === arg0_tw
                 let lbl = arg0_tw === 'auto'
                   ? og_t.timeWindowAuto
                   : (arg0_tw === 'all' ? og_t.allTime : format(og_t.timeWindowYears, arg0_tw))
@@ -519,12 +610,9 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                   <button
                     key={arg0_tw}
                     type="button"
+                    data-flat-control={active ? undefined : 'true'}
                     onClick={() => updateAppearance({ timeWindow: arg0_tw })}
-                    className={`h-6 px-1 text-[11px] font-medium border rounded-none cursor-pointer transition-colors ${
-                      app.timeWindow === arg0_tw
-                        ? 'bg-primary text-primary-foreground border-primary font-bold'
-                        : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
-                    }`}
+                    className={`${SEGMENTED_BTN_BASE} ${active ? ACTIVE_BTN_CLASS : INACTIVE_BTN_CLASS}`}
                   >
                     {lbl}
                   </button>
@@ -538,6 +626,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
         <div className="grid grid-cols-2 gap-1.5 pt-2 border-t border-border/60">
           <button
             type="button"
+            data-flat-control="true"
             onClick={() =>
               set_config((arg0_prev) => ({
                 ...arg0_prev,
@@ -545,7 +634,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                 size: { ...DEFAULT_OVERLAY_GRAPH_CONFIG.size },
               }))
             }
-            className="h-7 px-2 text-xs font-medium border border-foreground/25 bg-card hover:bg-muted text-foreground cursor-pointer transition-colors"
+            className="h-7 px-2 inline-flex items-center justify-center text-xs font-medium whitespace-nowrap border border-border bg-background hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
           >
             {og_t.resetLayout}
           </button>
@@ -557,7 +646,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                 appearance: { ...DEFAULT_OVERLAY_GRAPH_APPEARANCE },
               }))
             }
-            className="h-7 px-2 text-xs font-medium border border-primary/70 bg-primary/15 hover:bg-primary/25 text-foreground cursor-pointer transition-colors"
+            className="h-7 px-2 inline-flex items-center justify-center text-xs font-medium whitespace-nowrap border border-primary/70 bg-primary/15 hover:bg-primary/25 text-foreground rounded-none cursor-pointer transition-colors"
           >
             {og_t.resetAppearance}
           </button>

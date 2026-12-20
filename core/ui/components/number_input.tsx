@@ -162,8 +162,9 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     //Return statement
     return (
       <div
+        data-number-input="true"
         className={cn(
-          'relative flex items-center h-[var(--ui-control-height)] min-h-[var(--ui-control-height-sm)] w-full rounded-none border border-foreground/25 bg-background bg-clip-padding transition-colors focus-within:ring-1 focus-within:ring-ring overflow-hidden',
+          'relative flex items-center h-[var(--ui-control-height)] min-h-[var(--ui-control-height-sm)] w-full rounded-none border border-input bg-background bg-clip-padding transition-colors focus-within:ring-1 focus-within:ring-ring overflow-hidden',
           disabled && 'opacity-50 cursor-not-allowed',
           container_class_name
         )}
@@ -195,7 +196,7 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
         {/* Custom Stepper Buttons */}
         <div
           className={cn(
-            'flex flex-col h-full border-l border-foreground/20 bg-muted/30 shrink-0',
+            'flex flex-col h-full border-l border-input/60 bg-muted/30 shrink-0',
             compact ? 'w-4' : 'w-5'
           )}
         >
@@ -206,7 +207,7 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
             onMouseDown={(arg0_e) => arg0_e.preventDefault()}
             onClick={() => handle_step(1)}
             aria-label="Increase value"
-            className="flex-1 min-h-0 flex items-center justify-center hover:bg-muted/80 text-foreground transition-colors cursor-pointer border-b border-foreground/15 select-none disabled:opacity-35"
+            className="flex-1 min-h-0 flex items-center justify-center hover:bg-muted/80 text-foreground transition-colors cursor-pointer border-b border-input/40 select-none disabled:opacity-35"
           >
             <ChevronUp className="w-2.5 h-2.5 shrink-0 text-current" />
           </button>

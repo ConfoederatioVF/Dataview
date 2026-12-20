@@ -191,7 +191,7 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
                       className={`h-[var(--ui-control-height)] px-1.5 inline-flex items-center justify-center text-xs leading-none font-medium rounded-none border text-center whitespace-nowrap transition-colors cursor-pointer ${
                         is_preset_selected
                           ? 'bg-primary text-primary-foreground border-primary'
-                          : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-foreground/25'
+                          : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
                       }`}
                     >
                       {arg0_spd}×

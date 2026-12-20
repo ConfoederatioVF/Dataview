@@ -501,7 +501,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                         onClick={() => on_select_layer(arg0_sub.id)}
                         className={`text-[10px] px-1.5 py-0.5 border font-medium cursor-pointer transition-colors flex items-center gap-1.5 ${sub_active
                             ? 'bg-primary text-primary-foreground border-primary'
-                            : 'bg-background hover:bg-muted text-foreground border-foreground/25'
+                            : 'bg-background hover:bg-muted text-foreground border-border'
                           }`}
                       >
                         <span className={`w-2 h-2 rounded-full border shrink-0 ${sub_active ? 'border-primary-foreground bg-primary-foreground' : 'border-muted-foreground/60'}`} />
@@ -680,7 +680,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                             }}
                             className={`px-2 py-0.5 text-[10px] border font-medium transition-colors cursor-pointer flex items-center gap-1 ${is_opt_active
                                 ? 'bg-primary text-primary-foreground border-primary'
-                                : 'bg-background text-muted-foreground hover:text-foreground border-foreground/25'
+                                : 'bg-background text-muted-foreground hover:text-foreground border-border'
                               }`}
                           >
                             <span className={`w-2.5 h-2.5 border ${is_discrete ? 'rounded-full' : 'rounded-none'} flex items-center justify-center shrink-0 ${is_opt_active ? (is_discrete ? 'bg-primary border-primary-foreground' : 'bg-primary-foreground/20 border-primary-foreground') : 'border-muted-foreground/60'

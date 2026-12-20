@@ -129,7 +129,7 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
             onClick={on_toggle_info_panel}
             className={`px-2 py-1 text-xs font-medium rounded-none border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${info_panel_open
               ? 'bg-primary text-primary-foreground border-primary'
-              : 'bg-background hover:bg-muted text-foreground border-foreground/25'
+              : 'bg-background hover:bg-muted text-foreground border-border'
               }`}
             title={t.sidebar.toolbar.infoTooltip}
           >

@@ -169,7 +169,7 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
                     onClick={() => set_log_sigma(arg0_preset.value)}
                     className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium tabular-nums rounded-none border transition-colors cursor-pointer ${Math.abs(log_sigma - arg0_preset.value) < 0.001
                       ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
+                      : 'bg-background hover:bg-muted text-muted-foreground border-border'
                       }`}
                   >
                     {arg0_preset.label}

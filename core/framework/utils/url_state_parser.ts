@@ -21,6 +21,7 @@ import {
   type OverlayGraphAppearanceConfig,
   type OverlayGraphBorderMode,
   type OverlayGraphCountsConfig,
+  type OverlayGraphFontColourMode,
   type OverlayGraphGiniSortMode,
   type OverlayGraphScaleMode,
   type OverlayGraphStrokeColourMode,
@@ -630,8 +631,8 @@ export function parseUrlState (
       if (Object.keys(counts_ov).length > 0)
         og_ov.counts = counts_ov
 
-      let size_w = parseNumberToken(ogm.w, 360, 1600)
-      let size_h = parseNumberToken(ogm.h, 240, 1000)
+      let size_w = parseNumberToken(ogm.w, 360, 3840)
+      let size_h = parseNumberToken(ogm.h, 240, 2000)
       if (size_w !== undefined || size_h !== undefined) {
         og_ov.size = {}
         if (size_w !== undefined) og_ov.size.width = Math.round(size_w)
@@ -649,6 +650,10 @@ export function parseUrlState (
         let fc_hex = parseHexColourToken(ogm.fc)
         if (fc_hex) app_ov.fontColour = fc_hex
       }
+      if (ogm.fcm === 'polity' || ogm.fcm === 'constant')
+        app_ov.fontColourMode = ogm.fcm as OverlayGraphFontColourMode
+      let gwp = parseNumberToken(ogm.gw, 45, 85)
+      if (gwp !== undefined) app_ov.graphWidthPct = Math.round(gwp)
       if (ogm.scm === 'polity' || ogm.scm === 'custom')
         app_ov.strokeColourMode = ogm.scm as OverlayGraphStrokeColourMode
       let csc_hex = parseHexColourToken(ogm.csc)

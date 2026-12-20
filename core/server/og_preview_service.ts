@@ -126,7 +126,7 @@ async function capturePreviewBufferAsync (
   let separator = canonical_path.includes('?') ? '&' : '?'
   let target_url = `${local_origin}${canonical_path}${separator}og_capture=1`
   let tile_grace_ms = Math.max(1000, Math.min(8000, og_cfg.capture_tile_grace_ms || 4500))
-  let timeout_ms = Math.max(5000, og_cfg.capture_timeout_ms || 14000)
+  let timeout_ms = Math.max(8000, og_cfg.capture_timeout_ms || 22000)
   let vp_h = og_cfg.capture_viewport_height || 1008
   let vp_w = og_cfg.capture_viewport_width || 1920
 
@@ -173,7 +173,7 @@ async function capturePreviewBufferAsync (
     ).catch(() => {})
 
     //Step 2: Wait for core data layers (raster, Atlas borders, Stadestér + city labels, Karla webfont) AND a committed DeckGL WebGL frame
-    let data_budget = Math.max(2000, timeout_ms - (Date.now() - start_ms) - Math.min(tile_grace_ms, 3000) - 500)
+    let data_budget = Math.max(4000, timeout_ms - (Date.now() - start_ms) - Math.min(tile_grace_ms, 3000) - 500)
     let data_committed = false
     try {
       await page.waitForFunction(

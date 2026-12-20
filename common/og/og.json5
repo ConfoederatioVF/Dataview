@@ -20,7 +20,7 @@
   capture_prewarm_browser_on_boot: true,
   capture_sync_budget_ms: 4800,
   capture_tile_grace_ms: 4500,
-  capture_timeout_ms: 14000,
+  capture_timeout_ms: 22000,
   // Logical desktop CSS viewport rendered by Chromium before downsampling to
   // `capture_width x capture_height` (exact 1200:630 aspect ratio = 1,9048:1)
   // so Deck.gl zoom, geographic framing, and city label density match desktop.

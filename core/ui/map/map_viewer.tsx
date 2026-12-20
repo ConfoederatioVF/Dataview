@@ -244,6 +244,20 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let [viewport_dims, set_viewport_dims] = useState<{ height: number; width: number }>(() => getAppViewportSize())
   let { t } = useLocalisation()
 
+  let handle_toggle_stadester_region = useCallback((arg0_region_key: string | null) => {
+    if (!set_stadester_config)
+      return
+    set_stadester_config((arg0_prev) => {
+      if (arg0_region_key === null)
+        return { ...arg0_prev, selectedRegions: [] }
+      let prev_list = Array.isArray(arg0_prev.selectedRegions) ? arg0_prev.selectedRegions : []
+      let next_list = prev_list.includes(arg0_region_key)
+        ? prev_list.filter((arg0_r) => arg0_r !== arg0_region_key)
+        : [...prev_list, arg0_region_key]
+      return { ...arg0_prev, selectedRegions: next_list }
+    })
+  }, [set_stadester_config])
+
   useEffect(() => {
     set_disambiguation_state(null)
   }, [is_drawing, props.activeLayerId, projection])
@@ -1444,11 +1458,15 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     [floating_panels]
   )
 
-  let handle_close_all_floating_panels = useCallback(() => {
+  let close_all_floating_panels_impl_ref = useRef<() => void>(() => {})
+  close_all_floating_panels_impl_ref.current = () => {
     floating_panels.closeAllPanels()
     handle_close_all_details()
     rsna_ui.handleCloseRsnaPanel()
-  }, [floating_panels, handle_close_all_details, rsna_ui])
+  }
+  let handle_close_all_floating_panels = useCallback(() => {
+    close_all_floating_panels_impl_ref.current()
+  }, [])
 
   useEffect(() => {
     if (on_floating_panels_state_change)
@@ -1506,7 +1524,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     isEditingShape: is_editing_shape,
     isMobile: is_mobile,
     isPlaying: is_playing,
-    isolatedCategoryId: props.isolatedCategoryId,
+    isolatedCategoryIds: props.isolatedCategoryIds,
     landGeoJson: land_geo_json,
     landSurfaceRenderMode: props.landSurfaceMode,
     landSurfaceVectorData: hollinger_vector.geojson,
@@ -1905,7 +1923,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             isMobile={is_mobile}
             isOgCapture={is_og_capture}
             isTimelapseExporting={is_timelapse_exporting}
-            isolatedCategoryId={props.isolatedCategoryId}
+            isolatedCategoryIds={props.isolatedCategoryIds}
             legendBreaks={legend_breaks}
             legendCountryName={legend_country_name || undefined}
             legendMax={(is_rsna_active && rsna_result.slice) ? rsna_result.slice.max : legend_max}
@@ -1916,6 +1934,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
               ? (rsna_result.slice?.unit || rsna_result.catalog?.indicator_meta?.[effective_rsna_cfg.bucket]?.[effective_rsna_cfg.indicator]?.unit || legend_subtitle)
               : legend_subtitle}
             legendTitle={(is_rsna_active && rsna_result.slice?.indicator_name) ? rsna_result.slice.indicator_name : legend_title}
+            lightMode={props.lightMode}
             logSigma={log_sigma}
             mapModes={map_modes}
             mapmodesBounds={mapmodes_bounds}
@@ -1936,6 +1955,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             onShareLink={props.onShareLink}
             onToggleAnalytics={on_toggle_analytics}
             onToggleDraw={on_toggle_draw}
+            onToggleLightMode={props.onToggleLightMode}
+            onToggleStadesterRegion={handle_toggle_stadester_region}
             onToggleTooltips={() => set_show_tooltips((arg0_prev) => !arg0_prev)}
             onToggleUi={on_toggle_ui}
             onUpdateBreaks={on_update_breaks}

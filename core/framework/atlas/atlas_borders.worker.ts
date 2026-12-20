@@ -502,7 +502,7 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
 
   if (msg.type === 'fetch_and_decode_timeline') {
     try {
-      let res = await fetch(msg.url, { signal: controller.signal })
+      let res = await fetch(msg.url, { priority: 'low', signal: controller.signal } as RequestInit)
       if (!res.ok)
         throw new Error(`HTTP error ${res.status}`)
       let ab = await res.arrayBuffer()
@@ -627,7 +627,7 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
   }
 
   try {
-    let res = await fetch(msg.url, { signal: controller.signal })
+    let res = await fetch(msg.url, { priority: 'high', signal: controller.signal } as RequestInit)
     if (!res.ok)
       throw new Error(`HTTP error ${res.status}`)
 

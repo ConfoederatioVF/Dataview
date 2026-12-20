@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { CityPoint, StadesterDatasetId } from '@framework/geopng/types.ts'
-import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip, getDataviewEChartsTheme, useDataviewIsLightMode } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { UfDate } from '@framework/utils/uf_date'
 import { getPrimaryCityName } from '@framework/stadester/city_name_framework'
@@ -60,9 +60,12 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
   let total_pages: number
 
   //Function body
+  let is_light_mode = useDataviewIsLightMode()
+  let last_size_ref = useRef<{ h: number; w: number }>({ h: 0, w: 0 })
   localisation = useLocalisation()
   format = localisation.format
   t = localisation.t
+  let formatted_year = UfDate.formatYear(UfDate.fromFractionalYear(current_year).year, localisation.locale)
 
   ;[cities_list, set_cities_list] = useState<CityPoint[]>([])
   ;[container_height, set_container_height] = useState<number>(240)
@@ -71,49 +74,51 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
   ;[limit, set_limit] = useState<number>(15)
   ;[page, set_page] = useState<number>(0)
 
-  //Resize observer to dynamically adapt page size and bar dimensions to container height
+  //Resize observer to dynamically adapt page size and bar dimensions with integer delta threshold (no 1-2px static jitter)
   useEffect(() => {
     let container = container_ref.current
     if (!container)
       return
 
-    let trigger_resize = function () {
-      if (echart_ref.current) {
-        let instance = echart_ref.current.getEchartsInstance?.()
+    let raf_id = 0
+    let apply_size = function (arg0_w: number, arg1_h: number) {
+      if (arg0_w <= 0 || arg1_h <= 0)
+        return
+      let prev = last_size_ref.current
+      if (prev.w > 0 && Math.abs(arg0_w - prev.w) < 2 && Math.abs(arg1_h - prev.h) < 2)
+        return
+      last_size_ref.current = { h: arg1_h, w: arg0_w }
+      set_container_width(arg0_w)
+      set_container_height(arg1_h)
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
+      raf_id = requestAnimationFrame(() => {
+        raf_id = 0
+        let instance = echart_ref.current?.getEchartsInstance?.()
         if (instance && !instance.isDisposed?.())
-          instance.resize()
-      }
+          instance.resize({ height: arg1_h, width: arg0_w })
+      })
     }
 
     let observer = new ResizeObserver((arg0_entries) => {
       for (let i = 0; i < arg0_entries.length; i++) {
         let entry = arg0_entries[i]
-        let width = entry.contentRect.width
-        let height = entry.contentRect.height
-        if (width > 0)
-          set_container_width(Math.round(width))
-        if (height > 0)
-          set_container_height(Math.round(height))
+        apply_size(Math.floor(entry.contentRect.width), Math.floor(entry.contentRect.height))
       }
-      requestAnimationFrame(trigger_resize)
     })
     observer.observe(container)
+    apply_size(Math.floor(container.clientWidth), Math.floor(container.clientHeight))
 
-    if (container.clientWidth > 0)
-      set_container_width(container.clientWidth)
-    if (container.clientHeight > 0)
-      set_container_height(container.clientHeight)
-
-    trigger_resize()
-    let t1 = setTimeout(trigger_resize, 100)
-    let t2 = setTimeout(trigger_resize, 300)
-
-    window.addEventListener('resize', trigger_resize)
+    let handle_window_resize = function () {
+      if (container_ref.current)
+        apply_size(Math.floor(container_ref.current.clientWidth), Math.floor(container_ref.current.clientHeight))
+    }
+    window.addEventListener('resize', handle_window_resize)
     return () => {
       observer.disconnect()
-      window.removeEventListener('resize', trigger_resize)
-      clearTimeout(t1)
-      clearTimeout(t2)
+      window.removeEventListener('resize', handle_window_resize)
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
     }
   }, [])
 
@@ -166,6 +171,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
 
   //Build horizontal bar chart option for ECharts
   echart_option = useMemo(() => {
+    let theme = getDataviewEChartsTheme(is_light_mode)
     let available_plot_height = Math.max(60, container_height - 30)
     let bar_max_width = Math.max(6, Math.min(18, Math.round((available_plot_height / Math.max(1, paged_cities.length)) * 0.55)))
     let label_font_size = Math.max(8.5, Math.min(11, Math.round((available_plot_height / Math.max(1, paged_cities.length)) * 0.45)))
@@ -216,7 +222,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
             },
           },
           label: {
-            color: 'rgba(255, 255, 255, 0.85)',
+            color: theme.textPrimary,
             fontFamily: '"Karla", sans-serif',
             fontSize: Math.max(8.5, label_font_size - 0.5),
             formatter: (arg0_p: any) => {
@@ -271,7 +277,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
       }),
       xAxis: {
         axisLabel: {
-          color: 'rgba(255, 255, 255, 0.65)',
+          color: theme.textMuted,
           fontSize: 8.5,
           formatter: (arg0_v: number) => {
             if (arg0_v >= 1000000)
@@ -281,27 +287,27 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
             return String(arg0_v)
           },
         },
-        axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.15)' } },
-        splitLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.06)' } },
+        axisLine: { lineStyle: { color: theme.axisLineColor } },
+        splitLine: { lineStyle: { color: theme.axisSplitLineColor } },
         type: 'value',
       },
       yAxis: {
         axisLabel: {
-          color: '#ffffff',
+          color: theme.textPrimary,
           ellipsis: '...',
           fontSize: label_font_size,
           interval: 0,
           overflow: 'truncate',
           width: Math.max(70, Math.min(140, Math.round(container_width * 0.22))),
         },
-        axisLine: { lineStyle: { color: 'rgba(255, 255, 255, 0.15)' } },
+        axisLine: { lineStyle: { color: theme.axisLineColor } },
         axisTick: { show: false },
         data: y_names,
         inverse: true,
         type: 'category',
       },
     }
-  }, [container_height, container_width, effective_cities, paged_cities, region_palette, t])
+  }, [container_height, container_width, effective_cities, is_light_mode, paged_cities, region_palette, t])
 
   //Return statement
   return (
@@ -309,7 +315,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
       {/* Top Controls: Ranking limits & pagination */}
       <div className="flex items-center justify-between border-b border-border/60 pb-1 shrink-0">
         <div className="flex items-center gap-1.5 min-w-0">
-          <Icon name="leaderboard" className="text-white text-xs shrink-0" />
+          <Icon name="leaderboard" className="text-foreground text-xs shrink-0" />
           <span className="font-bold text-foreground text-xs uppercase tracking-wider truncate">
             {t.analytics.largestCitiesTitle}
           </span>
@@ -369,7 +375,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
       <div ref={container_ref} className="flex-1 min-h-0 relative w-full overflow-hidden">
         {is_loading && (
           <div className="absolute inset-0 z-10 flex items-center justify-center bg-background/60 backdrop-blur-xs text-xs text-muted-foreground animate-pulse">
-            {format(t.analytics.rankingUrbanSettlements, UfDate.formatYear(current_year))}
+            {format(t.analytics.rankingUrbanSettlements, formatted_year)}
           </div>
         )}
 
@@ -377,7 +383,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
           <ReactECharts
             ref={echart_ref}
             option={echart_option}
-            style={{ height: '100%', width: '100%' }}
+            style={{ bottom: 0, height: '100%', left: 0, position: 'absolute', right: 0, top: 0, width: '100%' }}
             notMerge={true}
             onEvents={{
               click: function (arg0_params: any) {
@@ -389,7 +395,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
           />
         ) : (
           <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-            {format(t.analytics.noSettlementsRecorded, UfDate.formatYear(current_year))}
+            {format(t.analytics.noSettlementsRecorded, formatted_year)}
           </div>
         )}
       </div>

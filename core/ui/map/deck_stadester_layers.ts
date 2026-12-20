@@ -1,7 +1,7 @@
 import { COORDINATE_SYSTEM } from '@deck.gl/core'
 import { ScatterplotLayer, TextLayer } from '@deck.gl/layers'
 import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
-import { getGrowthRgb, getPopRgb, isKnownRegionAlias, resolveRegionColorRgb, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
+import { getGrowthRgb, getPopRgb, isKnownRegionAlias, REGION_DEFINITIONS, resolveRegionColorRgb, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
 import type { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
 import { resolveColumnarPickedCity } from '@framework/stadester/stadester_worker_columnar.ts'
 import type {
@@ -172,6 +172,7 @@ export interface BuildStadesterPointsOptions {
   population_palette?: string
   projection: ProjectionType
   region_palette?: string
+  selected_regions?: string[]
   stadester_cities?: CityPoint[]
 }
 
@@ -192,6 +193,7 @@ export function buildStadesterCityPoints (arg0_options: BuildStadesterPointsOpti
   let population_palette = arg0_options.population_palette || 'Plasma'
   let projection = arg0_options.projection
   let region_palette = arg0_options.region_palette || 'Default'
+  let selected_regions = arg0_options.selected_regions
   let stadester_cities = arg0_options.stadester_cities
 
   //Guard clauses
@@ -199,7 +201,18 @@ export function buildStadesterCityPoints (arg0_options: BuildStadesterPointsOpti
     return []
 
   //Function body
-  let city_points: any[] = stadester_cities.map((city) => {
+  let source_cities = stadester_cities
+  if ((color_mode === 'region' || color_mode === 'continent') && Array.isArray(selected_regions) && selected_regions.length > 0) {
+    let region_set = new Set<string>(selected_regions)
+    source_cities = stadester_cities.filter((arg0_city) => {
+      let c_lat = (arg0_city.lat !== undefined) ? arg0_city.lat : arg0_city.coords[0]
+      let c_lon = (arg0_city.lon !== undefined) ? arg0_city.lon : arg0_city.coords[1]
+      let r_idx = resolveRegionIndex(arg0_city.region, [c_lat, c_lon])
+      let r_key = REGION_DEFINITIONS[r_idx]?.key
+      return Boolean(r_key && region_set.has(r_key))
+    })
+  }
+  let city_points: any[] = source_cities.map((city) => {
     let c_lat = (city.lat !== undefined) ? city.lat : city.coords[0]
     let c_lon = (city.lon !== undefined) ? city.lon : city.coords[1]
     let fill_color: [number, number, number, number] = [255, 255, 255, 220]

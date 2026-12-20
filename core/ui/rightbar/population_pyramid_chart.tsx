@@ -7,7 +7,7 @@ import {
   getCachedDemographicPyramid,
   snapToClosestKeyframe,
 } from '@framework/raster/breakdown_client.ts'
-import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip, getDataviewEChartsTheme, useDataviewIsLightMode } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { formatLegendValue } from '@ui/topbar/color_bar_legend'
 import { UfDate } from '@framework/utils/uf_date'
@@ -92,6 +92,8 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
   let is_loading: boolean
   let is_narrow: boolean
   let is_refining: boolean
+  let is_light_mode = useDataviewIsLightMode()
+  let last_size_ref = useRef<{ h: number; w: number }>({ h: 0, w: 0 })
   let last_refresh_nonce_ref = useRef<number>(refresh_nonce)
   let last_snapped_year_ref = useRef<number | null>(null)
   let localisation: ReturnType<typeof useLocalisation>
@@ -125,12 +127,12 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
   let total_male: number
 
   //Function body
-  display_year = UfDate.fromFractionalYear(current_year).year
-  snapped_year = snapToClosestKeyframe(display_year, available_keyframes)
-  formatted_year = UfDate.formatYear(display_year)
   localisation = useLocalisation()
   format = localisation.format
   t = localisation.t
+  display_year = UfDate.fromFractionalYear(current_year).year
+  snapped_year = snapToClosestKeyframe(display_year, available_keyframes)
+  formatted_year = UfDate.formatYear(display_year, localisation.locale)
   effective_countries = useMemo(() => {
     if (selected_countries && selected_countries.length > 0)
       return selected_countries
@@ -319,59 +321,52 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
     }
   }, [active_country_name, countries_key, snapped_year, is_playing, refresh_nonce])
 
-  //Resize observer for responsive panel updates
+  //Resize observer for responsive panel updates with integer delta threshold to eliminate 1-2px static jitter
   useEffect(() => {
     let container = container_ref.current
     if (!container)
       return
 
-    let trigger_resize = function () {
-      if (echart_ref.current) {
-        let instance = echart_ref.current.getEchartsInstance?.()
+    let raf_id = 0
+    let apply_size = function (arg0_w: number, arg1_h: number) {
+      if (arg0_w <= 0 || arg1_h <= 0)
+        return
+      let prev = last_size_ref.current
+      if (prev.w > 0 && Math.abs(arg0_w - prev.w) < 2 && Math.abs(arg1_h - prev.h) < 2)
+        return
+      last_size_ref.current = { h: arg1_h, w: arg0_w }
+      set_container_width(arg0_w)
+      set_container_height(arg1_h)
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
+      raf_id = requestAnimationFrame(() => {
+        raf_id = 0
+        let instance = echart_ref.current?.getEchartsInstance?.()
         if (instance && !instance.isDisposed?.())
-          instance.resize()
-      }
+          instance.resize({ height: arg1_h, width: arg0_w })
+      })
     }
 
     let observer = new ResizeObserver((arg0_entries) => {
       for (let i = 0; i < arg0_entries.length; i++) {
         let entry = arg0_entries[i]
-        let width = entry.contentRect.width
-        let height = entry.contentRect.height
-        if (width > 0)
-          set_container_width(Math.round(width))
-        if (height > 0)
-          set_container_height(Math.round(height))
+        apply_size(Math.floor(entry.contentRect.width), Math.floor(entry.contentRect.height))
       }
-      requestAnimationFrame(trigger_resize)
     })
     observer.observe(container)
-
-    if (container.clientWidth > 0)
-      set_container_width(container.clientWidth)
-    if (container.clientHeight > 0)
-      set_container_height(container.clientHeight)
-
-    trigger_resize()
-    let t1 = setTimeout(trigger_resize, 100)
-    let t2 = setTimeout(trigger_resize, 300)
+    apply_size(Math.floor(container.clientWidth), Math.floor(container.clientHeight))
 
     let handle_window_resize = function () {
-      if (container_ref.current) {
-        if (container_ref.current.clientWidth > 0)
-          set_container_width(container_ref.current.clientWidth)
-        if (container_ref.current.clientHeight > 0)
-          set_container_height(container_ref.current.clientHeight)
-      }
-      trigger_resize()
+      if (container_ref.current)
+        apply_size(Math.floor(container_ref.current.clientWidth), Math.floor(container_ref.current.clientHeight))
     }
 
     window.addEventListener('resize', handle_window_resize)
     return () => {
       observer.disconnect()
       window.removeEventListener('resize', handle_window_resize)
-      clearTimeout(t1)
-      clearTimeout(t2)
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
     }
   }, [])
 
@@ -410,6 +405,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
   }, [pyramid_data, raw_old_age_dependency_ratio])
 
   option = useMemo(() => {
+    let theme = getDataviewEChartsTheme(is_light_mode)
     let active_gender = Array.isArray(active_variable_selectors.gender)
       ? active_variable_selectors.gender[0] || 't'
       : active_variable_selectors.gender || 't'
@@ -499,7 +495,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
         itemHeight: 8,
         itemWidth: 10,
         right: '3%',
-        textStyle: { color: '#a1a1aa', fontSize: 9.5 },
+        textStyle: { color: theme.axisLabelColor, fontSize: 9.5 },
         top: '1px',
       },
       series: [
@@ -593,7 +589,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
       xAxis: [
         {
           axisLabel: {
-            color: '#71717a',
+            color: theme.textMuted,
             fontSize: is_narrow ? 7.5 : 8,
             formatter: (arg0_val: number) => {
               if (arg0_val === 0)
@@ -603,18 +599,18 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
               return `${Math.round(arg0_val)}k`
             },
           },
-          axisLine: { lineStyle: { color: '#27272a' } },
+          axisLine: { lineStyle: { color: theme.axisLineColor } },
           gridIndex: 0,
           inverse: true, //Male points to the left
           max: axis_limit,
           min: 0,
-          splitLine: { lineStyle: { color: 'rgba(255,255,255,0.06)' } },
+          splitLine: { lineStyle: { color: theme.axisSplitLineColor } },
           splitNumber: is_narrow ? 3 : 4,
           type: 'value',
         },
         {
           axisLabel: {
-            color: '#71717a',
+            color: theme.textMuted,
             fontSize: is_narrow ? 7.5 : 8,
             formatter: (arg0_val: number) => {
               if (arg0_val === 0)
@@ -624,11 +620,11 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
               return `${Math.round(arg0_val)}k`
             },
           },
-          axisLine: { lineStyle: { color: '#27272a' } },
+          axisLine: { lineStyle: { color: theme.axisLineColor } },
           gridIndex: 1,
           max: axis_limit,
           min: 0,
-          splitLine: { lineStyle: { color: 'rgba(255,255,255,0.06)' } },
+          splitLine: { lineStyle: { color: theme.axisSplitLineColor } },
           splitNumber: is_narrow ? 3 : 4,
           type: 'value',
         },
@@ -636,7 +632,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
       yAxis: [
         {
           axisLabel: { show: false },
-          axisLine: { lineStyle: { color: '#3f3f46' } },
+          axisLine: { lineStyle: { color: theme.axisLineColor } },
           axisTick: { show: false },
           data: y_labels,
           gridIndex: 0,
@@ -646,7 +642,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
         {
           axisLabel: {
             align: 'center',
-            color: '#e4e4e7',
+            color: theme.textPrimary,
             fontFamily: 'sans-serif',
             fontSize: label_font_size,
             formatter: (arg0_val: string, arg1_idx: number) => {
@@ -662,7 +658,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
             lineHeight: label_line_height,
             margin: label_margin,
           },
-          axisLine: { lineStyle: { color: '#3f3f46' } },
+          axisLine: { lineStyle: { color: theme.axisLineColor } },
           axisTick: { show: false },
           data: y_labels,
           gridIndex: 1,
@@ -678,6 +674,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
     container_width,
     effective_countries.length,
     female_values,
+    is_light_mode,
     is_narrow,
     male_values,
     t,
@@ -685,7 +682,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
 
   //Return statement
   return (
-    <div className="h-full w-full flex flex-col min-h-0 select-none">
+    <div className="h-full w-full flex flex-col min-h-0 overflow-hidden select-none">
       {/* Header bar with demographic summary metrics */}
       <div className="flex flex-wrap sm:flex-nowrap items-center justify-between px-2 py-0.5 border-b border-border/40 text-[10px] bg-muted/20 gap-x-2 gap-y-0.5 shrink-0">
         <div className="flex items-center gap-2 truncate min-w-0">
@@ -754,7 +751,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
         <ReactECharts
           ref={echart_ref}
           option={option}
-          style={{ height: '100%', width: '100%' }}
+          style={{ bottom: 0, height: '100%', left: 0, position: 'absolute', right: 0, top: 0, width: '100%' }}
           opts={{ renderer: 'canvas' }}
           notMerge={true}
         />

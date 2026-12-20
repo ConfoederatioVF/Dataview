@@ -442,7 +442,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           ) : (
             <div
               ref={scroll_container_ref}
-              className="flex-initial min-h-0 p-[var(--padding)] space-y-[var(--padding)] overflow-y-auto mr-2.5 custom-scrollbar"
+              className={`flex-initial min-h-0 p-[var(--padding)] space-y-[var(--padding)] overflow-y-auto custom-scrollbar ${!is_mobile ? 'mr-2.5' : ''}`}
             >
               {/* SECTION 0: MAPMODE DESCRIPTION(S) */}
               {active_descriptions && active_descriptions.map((arg0_entry) => {

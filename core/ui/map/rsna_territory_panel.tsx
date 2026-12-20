@@ -224,7 +224,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
     <div className="flex items-start justify-between border-b border-border/70 px-2.5 pt-2.5 pb-2 shrink-0 gap-2">
       <div className="flex items-center gap-2 min-w-0">
         <div className="w-8 h-8 rounded-none bg-muted/40 border border-border flex items-center justify-center shrink-0">
-          <Icon name="texture" className="text-white text-base" />
+          <Icon name="texture" className="text-foreground text-base" />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -347,7 +347,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
               <span>{t.rsna?.globalExplorer || 'Global Explorer'}</span>
             </button>
             <Icon name="chevron_right" size={12} className="text-muted-foreground shrink-0" />
-            <span className="px-1.5 h-[20px] inline-flex items-center text-[10px] border border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold truncate">
+            <span className="px-1.5 h-[20px] inline-flex items-center text-[10px] border border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold truncate">
               {meta.name || territory_id}
             </span>
           </div>
@@ -379,7 +379,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                 key={arg0_rel.id}
                 type="button"
                 onClick={(arg0_e) => props.onSelectTerritoryId!(arg0_rel.id, { x: arg0_e.clientX, y: arg0_e.clientY }, arg0_rel.name, short_rel_src)}
-                className="px-1.5 py-0.5 text-[10px] border border-border/60 bg-background/60 hover:border-[rgb(200,40,40)] hover:text-white cursor-pointer shrink-0 transition-colors"
+                className="px-1.5 py-0.5 text-[10px] border border-border/60 bg-background/60 hover:border-[rgb(200,40,40)] hover:text-foreground cursor-pointer shrink-0 transition-colors"
               >
                 {arg0_rel.name}{short_rel_src ? ` · ${short_rel_src}` : ''}
               </button>
@@ -422,7 +422,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                 set_selected_section('ALL')
               }}
               className={`px-1.5 py-0.5 text-[10px] border cursor-pointer shrink-0 ${selected_section === 'ALL'
-                ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
+                ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold'
                 : 'border-border/50 text-muted-foreground hover:text-foreground'
                 }`}
             >
@@ -436,7 +436,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                   set_selected_section(arg0_sec)
                 }}
                 className={`px-1.5 py-0.5 text-[10px] border cursor-pointer shrink-0 ${selected_section === arg0_sec
-                  ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold'
+                  ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold'
                   : 'border-border/50 text-muted-foreground hover:text-foreground'
                   }`}
               >

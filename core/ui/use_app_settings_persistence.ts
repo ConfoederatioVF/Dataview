@@ -56,9 +56,10 @@ export interface UseAppSettingsPersistenceOptions {
   is_layers_hydrated: boolean
   is_og_capture: boolean
   is_sidebar_collapsed: boolean
-  isolated_category_id: number | null
+  isolated_category_ids: number[]
   land_surface_mode: 'raster' | 'vector'
   legend_position: LegendPosition
+  light_mode: boolean
   log_sigma: number
   manual_upload_tab: 'raster' | 'vector'
   map_modes: MapModeItem[]
@@ -235,6 +236,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
     display: {
       basemap: opts.basemap,
       legendPosition: opts.legend_position,
+      lightMode: opts.light_mode,
       projection: opts.projection,
       showGraticule: opts.show_graticule,
       showTooltips: opts.show_tooltips,
@@ -249,7 +251,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       opacityByPercentileStrength: opts.heightmap_config.opacityByPercentileStrength,
       resolutionArcmin: opts.heightmap_config.resolutionArcmin,
     },
-    isolatedCategoryId: opts.isolated_category_id,
+    isolatedCategoryIds: opts.isolated_category_ids,
     landSurfaceMode: opts.land_surface_mode,
     layout: {
       colourbarWidth: opts.colourbar_width,
@@ -295,6 +297,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       opacity: opts.stadester_config.opacity,
       populationPalette: opts.stadester_config.populationPalette,
       regionPalette: opts.stadester_config.regionPalette,
+      selectedRegions: opts.stadester_config.selectedRegions,
       showCapitalUnderlines: opts.stadester_config.showCapitalUnderlines,
       showCapitals: opts.stadester_config.showCapitals,
       showLabels: opts.stadester_config.showLabels,

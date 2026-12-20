@@ -11,7 +11,7 @@ import {
   type BinaryDatasetStore,
 } from './stadester_binary_format.ts'
 import { registerBinaryStoreSwapListener } from './stadester_compiler.ts'
-import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
+import { getDefaultStadesterDatasetId, getStadesterConfig } from './stadester_config_loader.ts'
 import { getBinaryDatasetStoreAsync } from './stadester_loader.ts'
 import { getAuthoritativeCapitalsAtYear } from './stadester_queries.ts'
 import {
@@ -475,6 +475,7 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
 
   let a4 = (arg0_n: number) => (arg0_n + 3) & ~3
   let pool_idx_bytes = (num_pool_cities <= 65535) ? a4(total_frame_entries*2) : total_frame_entries*4
+  let pop_growth_bytes = a4(total_frame_entries*2)*2
 
   let total_bytes =
     STADTL_HEADER_BYTES +
@@ -489,7 +490,7 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
     num_frames*4 +
     (num_frames + 1)*4 +
     pool_idx_bytes +
-    total_frame_entries*4*2 +
+    pop_growth_bytes +
     4 + a4(cap_col_dict_buf.byteLength) +
     4 + a4(cap_nm_dict_buf.byteLength) +
     (num_frames + 1)*4 +
@@ -590,10 +591,18 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
   if (e_pool_u16 && pool_idx_bytes > total_frame_entries*2)
     out.fill(0, off + total_frame_entries*2, off + pool_idx_bytes)
   off += pool_idx_bytes
-  let e_pop = new Float32Array(ab, bo + off, total_frame_entries); off += total_frame_entries*4
-  let e_growth = new Float32Array(ab, bo + off, total_frame_entries); off += total_frame_entries*4
+  let pop_u16_bytes = a4(total_frame_entries*2)
+  let e_pop_delta = new Uint16Array(ab, bo + off, total_frame_entries)
+  if (pop_u16_bytes > total_frame_entries*2)
+    out.fill(0, off + total_frame_entries*2, off + pop_u16_bytes)
+  off += pop_u16_bytes
+  let e_growth_i16 = new Int16Array(ab, bo + off, total_frame_entries)
+  if (pop_u16_bytes > total_frame_entries*2)
+    out.fill(0, off + total_frame_entries*2, off + pop_u16_bytes)
+  off += pop_u16_bytes
 
   let ent_cur = 0
+  let log2_inv = 2048/Math.LN2
   for (let fi = 0; fi < num_frames; fi++) {
     let fr = frames[fi]
     f_years[fi] = fr.year
@@ -605,8 +614,15 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
     } else {
       e_pool_u32!.set(fr.pool_idxs, ent_cur)
     }
-    e_pop.set(fr.pops, ent_cur)
-    e_growth.set(fr.growths, ent_cur)
+    let prev_q = 0
+    for (let i = 0; i < n; i++) {
+      let pv = fr.pops[i]
+      let q = pv > 0 ? Math.max(1, Math.min(65535, Math.round(Math.log(Math.max(1e-3, pv)*1000)*log2_inv))) : 0
+      e_pop_delta[ent_cur + i] = (i === 0) ? q : ((prev_q - q) & 0xFFFF)
+      prev_q = q
+      let gv = fr.growths[i]
+      e_growth_i16[ent_cur + i] = Number.isFinite(gv) ? Math.max(-32767, Math.min(32767, Math.round(gv*20))) : 0
+    }
     ent_cur += n
   }
   f_ent_starts[num_frames] = ent_cur
@@ -688,28 +704,36 @@ export function prewarmDefaultStadesterTimelinePackAsync (): Promise<void> {
   default_prewarm_promise = (async () => {
     try {
       let ds = getDefaultStadesterDatasetId()
+      let st_cfg = getStadesterConfig()
+      let raw_mp = st_cfg.displayOptions?.min_pop ?? st_cfg.displayOptions?.minPop ?? 1000
+      let default_mp = Math.max(0.01, Number(raw_mp) || 1000)
       await buildStadesterTimelinePackAsync({
         dataset: ds,
         endYear: 2026,
         includeAliases: false,
         maxCities: 4000,
-        minPop: 0.01,
+        minPop: default_mp,
         startYear: 1950,
         step: 1,
       })
 
       //Background-warm remaining aligned global eras with event-loop yields so ALL 5.526 years hit < 1 ms server RAM
       let bg_windows: Array<{ endYear: number; minPop: number; startYear: number; step: number }> = [
-        { endYear: 2026, minPop: 1000, startYear: 1950, step: 1 },
-        { endYear: 1949, minPop: 0.01, startYear: 1870, step: 1 },
-        { endYear: 1869, minPop: 0.01, startYear: 1790, step: 1 },
-        { endYear: 1789, minPop: 0.01, startYear: 1390, step: 5 },
-        { endYear: 1389, minPop: 0.01, startYear: 1000, step: 5 },
-        { endYear: 999, minPop: 0.01, startYear: 200, step: 10 },
-        { endYear: 199, minPop: 0.01, startYear: -600, step: 10 },
-        { endYear: -601, minPop: 0.01, startYear: -1000, step: 10 },
-        { endYear: -1001, minPop: 0.01, startYear: -3500, step: 50 },
+        { endYear: 1949, minPop: default_mp, startYear: 1870, step: 1 },
+        { endYear: 1869, minPop: default_mp, startYear: 1790, step: 1 },
+        { endYear: 1789, minPop: default_mp, startYear: 1390, step: 5 },
+        { endYear: 1389, minPop: default_mp, startYear: 1000, step: 5 },
+        { endYear: 999, minPop: default_mp, startYear: 200, step: 10 },
+        { endYear: 199, minPop: default_mp, startYear: -600, step: 10 },
+        { endYear: -601, minPop: default_mp, startYear: -1000, step: 10 },
+        { endYear: -1001, minPop: default_mp, startYear: -3500, step: 50 },
       ]
+      if (Math.abs(default_mp - 0.01) > 1e-6) {
+        bg_windows.push(
+          { endYear: 2026, minPop: 0.01, startYear: 1950, step: 1 },
+          { endYear: 1949, minPop: 0.01, startYear: 1870, step: 1 }
+        )
+      }
       let runNextBg = (arg0_idx: number) => {
         if (arg0_idx >= bg_windows.length)
           return

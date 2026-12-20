@@ -266,8 +266,8 @@ export function getRsnaActionButtonClass (arg0_is_active: boolean = false): stri
 
   //Return statement
   return is_active
-    ? `${base_cls} border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white font-bold`
-    : `${base_cls} border-border/60 bg-card/40 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-white`
+    ? `${base_cls} border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold`
+    : `${base_cls} border-border/60 bg-card/40 text-muted-foreground hover:border-[rgb(200,40,40)] hover:text-foreground`
 }
 
 

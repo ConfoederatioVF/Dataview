@@ -85,7 +85,7 @@ export interface PersistedUserSettings {
   countriesMode?: boolean
   display?: UrlDisplayOverride & { projection?: ProjectionType }
   heightmap?: Partial<HeightmapConfig>
-  isolatedCategoryId?: number | null
+  isolatedCategoryIds?: number[]
   landSurfaceMode?: 'raster' | 'vector'
   layout?: PersistedLayoutSettings
   manualUpload?: PersistedManualUploadSettings
@@ -281,8 +281,8 @@ export function mergeInitialStateWithSavedSettings (
   if (merged.landSurfaceMode === undefined && saved.landSurfaceMode && !url_changed_layer)
     merged.landSurfaceMode = saved.landSurfaceMode
 
-  if (merged.isolatedCategoryId === undefined && saved.isolatedCategoryId !== undefined && !url_changed_layer)
-    merged.isolatedCategoryId = saved.isolatedCategoryId
+  if (merged.isolatedCategoryIds === undefined && saved.isolatedCategoryIds !== undefined && !url_changed_layer)
+    merged.isolatedCategoryIds = saved.isolatedCategoryIds
 
   if (saved.rsna && !url_changed_layer)
     merged.rsna = { ...saved.rsna, ...(url_state.rsna || {}) }
@@ -334,6 +334,7 @@ export function mergeInitialStateWithSavedSettings (
     let saved_disp: UrlDisplayOverride = {
       basemap: saved.display.basemap,
       legendPosition: saved.display.legendPosition,
+      lightMode: saved.display.lightMode,
       showGraticule: saved.display.showGraticule,
       showTooltips: saved.display.showTooltips,
     }
@@ -505,10 +506,20 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
   if (raw.landSurfaceMode === 'raster' || raw.landSurfaceMode === 'vector')
     out.landSurfaceMode = raw.landSurfaceMode
 
-  if (raw.isolatedCategoryId === null)
-    out.isolatedCategoryId = null
-  else if (typeof raw.isolatedCategoryId === 'number' && Number.isFinite(raw.isolatedCategoryId))
-    out.isolatedCategoryId = Math.trunc(raw.isolatedCategoryId)
+  if (Array.isArray(raw.isolatedCategoryIds)) {
+    let clean_iso: number[] = []
+    for (let i = 0; i < raw.isolatedCategoryIds.length; i++) {
+      let n = raw.isolatedCategoryIds[i]
+      if (typeof n === 'number' && Number.isFinite(n)) {
+        let t = Math.trunc(n)
+        if (!clean_iso.includes(t))
+          clean_iso.push(t)
+      }
+    }
+    out.isolatedCategoryIds = clean_iso
+  } else if (typeof raw.isolatedCategoryId === 'number' && Number.isFinite(raw.isolatedCategoryId)) {
+    out.isolatedCategoryIds = [Math.trunc(raw.isolatedCategoryId)]
+  }
 
   if (raw.rsna && typeof raw.rsna === 'object') {
     let r: UrlRsnaOverride = {}
@@ -591,6 +602,11 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (op !== undefined) s.opacity = op
     if (typeof rs.populationPalette === 'string' && VALID_PALETTES.has(rs.populationPalette)) s.populationPalette = rs.populationPalette
     if (typeof rs.regionPalette === 'string' && (rs.regionPalette === 'Default' || VALID_PALETTES.has(rs.regionPalette))) s.regionPalette = rs.regionPalette
+    if (Array.isArray(rs.selectedRegions)) {
+      let clean_sr = rs.selectedRegions
+        .filter((arg0_r: any) => typeof arg0_r === 'string' && /^[A-Za-z0-9_-]+$/.test(arg0_r))
+      s.selectedRegions = Array.from(new Set(clean_sr))
+    }
     if (typeof rs.showCapitals === 'boolean') s.showCapitals = rs.showCapitals
     if (typeof rs.showCapitalUnderlines === 'boolean') s.showCapitalUnderlines = rs.showCapitalUnderlines
     if (typeof rs.showLabels === 'boolean') s.showLabels = rs.showLabels
@@ -664,6 +680,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       if (VALID_LEGEND_POSITIONS.has(norm_leg))
         d.legendPosition = norm_leg as LegendPosition
     }
+    if (typeof rd.lightMode === 'boolean')
+      d.lightMode = rd.lightMode
     if (typeof rd.projection === 'string') {
       let resolved_proj = VALID_PROJECTIONS[rd.projection.toLowerCase()]
       if (resolved_proj)

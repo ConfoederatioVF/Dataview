@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
 import { ECHARTS_MINIMAP_SHADOW_SERIES_NAME, buildUniformMinimapShadowSeries } from '@ui/components/echarts_minimap'
-import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip, getDataviewEChartsTheme, useDataviewIsLightMode } from '@ui/components/echarts_tooltip'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { SourcesSection } from '@ui/components/sources_section'
@@ -169,9 +169,10 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
     return valid_hydrated || prop_city
   }, [hydrated_city, prop_city, resolved_city_key])
 
+  let is_light_mode = useDataviewIsLightMode()
   full_record = city ? (city as CityFullRecord) : null
   resolved_sources = Array.isArray(full_record?.resolved_sources) ? full_record.resolved_sources : []
-  formatted_current_year = UfDate.formatYear(current_year)
+  formatted_current_year = UfDate.formatYear(current_year, localisation.locale)
   display_city_name = city
     ? formatPanelCityName(
         city.historical_names && city.historical_names.length > 0
@@ -420,6 +421,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
     if (!city)
       return {}
 
+    let theme = getDataviewEChartsTheme(is_light_mode)
     let line_color = '#ef4444'
     let metric_label = active_metric_tab === 'population'
       ? t.mapPanels.cityDetails.population
@@ -438,8 +440,8 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
           xAxisIndex: [1, 0],
         },
         {
-          backgroundColor: 'rgba(15, 23, 42, 0.6)',
-          borderColor: '#334155',
+          backgroundColor: is_light_mode ? 'rgba(0, 0, 0, 0.05)' : 'rgba(15, 23, 42, 0.6)',
+          borderColor: theme.axisLineColor,
           bottom: 2,
           brushSelect: false,
           fillerColor: 'rgba(239, 68, 68, 0.3)',
@@ -449,13 +451,13 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             color: '#ef4444',
           },
           height: 14,
-          labelFormatter: (arg0_v: number) => UfDate.formatYear(Math.round(arg0_v)),
+          labelFormatter: (arg0_v: number) => UfDate.formatYear(Math.round(arg0_v), localisation.locale),
           moveHandleStyle: {
             color: '#ef4444',
           },
           showDataShadow: true,
           textStyle: {
-            color: '#94a3b8',
+            color: theme.textMuted,
             fontSize: 9,
           },
           type: 'slider',
@@ -495,9 +497,9 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             data: is_current_in_domain ? [
               {
                 label: {
-                  color: '#ffffff',
+                  color: theme.textPrimary,
                   fontSize: 10,
-                  formatter: `${UfDate.formatYear(current_year)}`,
+                  formatter: `${UfDate.formatYear(current_year, localisation.locale)}`,
                   position: 'insideEndTop',
                 },
                 lineStyle: {
@@ -543,7 +545,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             return ''
           let yr = p.data[0]
           let v = p.data[1]
-          let yr_str = UfDate.formatYear(yr)
+          let yr_str = UfDate.formatYear(yr, localisation.locale)
           let v_str = Math.round(v).toLocaleString('de-DE')
           return buildDataviewTooltipHtml({
             rows: [{ label: metric_label, value: v_str }],
@@ -555,11 +557,11 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
       xAxis: [
         {
           axisLabel: {
-            color: '#94a3b8',
+            color: theme.textMuted,
             fontSize: 10,
-            formatter: (arg0_v: number) => UfDate.formatYear(arg0_v),
+            formatter: (arg0_v: number) => UfDate.formatYear(arg0_v, localisation.locale),
           },
-          axisLine: { lineStyle: { color: '#334155' } },
+          axisLine: { lineStyle: { color: theme.axisLineColor } },
           max: x_max,
           min: x_min,
           splitLine: { show: false },
@@ -577,7 +579,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
       yAxis: [
         {
           axisLabel: {
-            color: '#94a3b8',
+            color: theme.textMuted,
             fontSize: 10,
             formatter: (arg0_v: number) => {
               if (arg0_v >= 1000000)
@@ -587,8 +589,8 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
               return String(arg0_v)
             },
           },
-          axisLine: { lineStyle: { color: '#334155' } },
-          splitLine: { lineStyle: { color: '#1e293b' } },
+          axisLine: { lineStyle: { color: theme.axisLineColor } },
+          splitLine: { lineStyle: { color: theme.axisSplitLineColor } },
           type: 'value',
         },
         {
@@ -599,7 +601,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
         },
       ],
     }
-  }, [timeseries_data, shadow_series_data, x_min, x_max, active_metric_tab, current_year, city, t])
+  }, [timeseries_data, shadow_series_data, x_min, x_max, active_metric_tab, current_year, city, is_light_mode, localisation.locale, t])
 
   //Guard clauses
   if (!city)
@@ -612,7 +614,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
           <button
             type="button"
             onClick={on_back}
-            className="w-7 h-7 rounded-none bg-muted/40 border border-border hover:bg-muted/80 hover:border-primary/60 flex items-center justify-center shrink-0 text-muted-foreground hover:text-white cursor-pointer transition-colors"
+            className="w-7 h-7 rounded-none bg-muted/40 border border-border hover:bg-muted/80 hover:border-primary/60 flex items-center justify-center shrink-0 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
             title={t.mapPanels.cityDetails.back || 'Back'}
           >
             <Icon name="arrow_back" className="text-sm" />
@@ -621,7 +623,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 flex-wrap">
             <Icon name="location_city" className="text-primary text-base shrink-0" />
-            <span className="font-bold text-sm truncate text-white" title={city.name}>
+            <span className="font-bold text-sm truncate text-foreground" title={city.name}>
               {display_city_name}
             </span>
             {is_capital && (
@@ -641,7 +643,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
           <button
             type="button"
             onClick={on_center_city}
-            className="p-1 text-muted-foreground hover:text-white transition-colors cursor-pointer"
+            className="p-1 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
             title={(t.mapPanels.cityDetails as any).centerOnMap || 'Center on map'}
           >
             <Icon name="my_location" className="text-sm" />
@@ -686,7 +688,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
               <button
                 type="button"
                 onClick={on_back}
-                className="p-0.5 text-muted-foreground hover:text-white cursor-pointer shrink-0 transition-colors"
+                className="p-0.5 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 transition-colors"
                 title={t.mapPanels.cityDetails.back || 'Back'}
               >
                 <Icon name="arrow_back" className="text-xs" />
@@ -713,13 +715,13 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             <button
               type="button"
               onClick={() => on_select_country((city as any)?.capital_state_id || (city as any)?.capitalStateId, polity_name)}
-              className="text-white font-medium underline hover:text-primary cursor-pointer transition-colors"
+              className="text-foreground font-medium underline hover:text-primary cursor-pointer transition-colors"
               title={`View ${polity_name} details`}
             >
               {polity_name}
             </button>
           ) : (
-            <span className="text-white font-medium">{polity_name}</span>
+            <span className="text-foreground font-medium">{polity_name}</span>
           )}
         </div>
       )}
@@ -730,7 +732,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
           {city && (city as any).historical_names && (city as any).historical_names.length > 0 && (
             <div>
               <span className="text-muted-foreground font-semibold">{t.mapPanels.cityDetails.historicalNames} </span>
-              <span className="text-white/90">
+              <span className="text-foreground/90">
                 {((city as any).historical_names as Array<{ date: string; name: string }>).map((arg0_h) => `${arg0_h.name} (${arg0_h.date})`).join(' • ')}
               </span>
             </div>
@@ -749,7 +751,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
       <div className="grid grid-cols-3 gap-1.5 my-2">
         <div className="bg-muted/30 border border-border/50 p-1.5 text-center">
           <div className="text-[9px] text-muted-foreground uppercase tracking-wider">{t.mapPanels.cityDetails.population}</div>
-          <div className="text-xs font-bold font-mono text-white truncate mt-0.5">
+          <div className="text-xs font-bold font-mono text-foreground truncate mt-0.5">
             {pop_at_year >= 0.01 ? Math.round(pop_at_year).toLocaleString('de-DE') : '–'}
           </div>
           <div className="text-[9px] text-muted-foreground/70 mt-0.2">{formatted_current_year}</div>
@@ -757,7 +759,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
 
         <div className="bg-muted/30 border border-border/50 p-1.5 text-center">
           <div className="text-[9px] text-muted-foreground uppercase tracking-wider">{t.mapPanels.cityDetails.areaKm2}</div>
-          <div className="text-xs font-bold font-mono text-white truncate mt-0.5">
+          <div className="text-xs font-bold font-mono text-foreground truncate mt-0.5">
             {area_at_year !== undefined && !Number.isNaN(area_at_year) && area_at_year > 0
               ? `${Math.round(area_at_year).toLocaleString('de-DE')} km²`
               : '–'}
@@ -767,7 +769,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
 
         <div className="bg-muted/30 border border-border/50 p-1.5 text-center">
           <div className="text-[9px] text-muted-foreground uppercase tracking-wider">{t.mapPanels.cityDetails.density}</div>
-          <div className="text-xs font-bold font-mono text-white truncate mt-0.5">
+          <div className="text-xs font-bold font-mono text-foreground truncate mt-0.5">
             {density_at_year !== undefined && !Number.isNaN(density_at_year) && density_at_year > 0
               ? `${Math.round(density_at_year).toLocaleString('de-DE')}/km²`
               : '–'}
@@ -786,7 +788,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             className={`px-1.5 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer ${
               active_metric_tab === 'population'
                 ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
-                : 'bg-background hover:bg-muted text-muted-foreground hover:text-white border-border'
+                : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
             }`}
           >
             {t.mapPanels.cityDetails.population}
@@ -798,7 +800,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
               className={`px-1.5 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer ${
                 active_metric_tab === 'area'
                   ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
-                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-white border-border'
+                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
               }`}
             >
               {t.mapPanels.cityDetails.area}
@@ -811,7 +813,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
               className={`px-1.5 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer ${
                 active_metric_tab === 'density'
                   ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
-                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-white border-border'
+                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
               }`}
             >
               {t.mapPanels.cityDetails.density}

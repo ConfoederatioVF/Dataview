@@ -68,6 +68,7 @@ export interface TimelineLayoutTemplate {
   projection: string
   regionPalette?: string
   selectedCityKey?: string | null
+  selectedRegions?: string[]
   showCapitals?: boolean
   showLabels: boolean
   viewState: any
@@ -112,6 +113,7 @@ export type WorkerInMessage =
       dataset: string
       endYear: number
       includeAliases?: boolean
+      isPlaying?: boolean
       layoutTemplate: TimelineLayoutTemplate
       maxCities: number
       minPop: number
@@ -220,6 +222,7 @@ export type WorkerInMessage =
       regionPalette?: string
       reqId: number
       selectedCityKey?: string | null
+      selectedRegions?: string[]
       showCapitals?: boolean
       showLabels: boolean
       targetYear?: number

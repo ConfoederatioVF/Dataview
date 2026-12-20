@@ -1,3 +1,4 @@
+import { snapYearToAlignedWindow } from '@framework/stadester/stadester_timeline_registry.ts'
 import type { HistoricalBorderFeature, HistoricalBordersResponse } from '@server/AtlasBordersService'
 import type { SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { isBinaryBorderDatasetId, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
@@ -544,4 +545,171 @@ export function findBestMonotonicCachedBorder (
 
   //Return statement
   return best_entry
+}
+
+
+/**
+ * Builds the `/api/atlas/borders_timeline.bin` request URL for a deduplicated DVTL1 playback window.
+ *
+ * @param {object} arg0_opts
+ *
+ * @returns {string}
+ */
+export function buildAtlasTimelineUrl (arg0_opts: {
+  dataset: string
+  end_y: number
+  is_subadmin: boolean
+  min_z0?: number
+  min_z1?: number
+  min_z2?: number
+  min_z3?: number
+  overscan_bbox_key: string
+  quant_zoom?: number
+  start_y: number
+  step: number
+}): string {
+  //Convert from parameters
+  let o = arg0_opts
+
+  //Function body
+  let url = `/api/atlas/borders_timeline.bin?dataset=${o.dataset}&startYear=${o.start_y}&endYear=${o.end_y}&step=${o.step}`
+  if (o.quant_zoom !== undefined)
+    url += `&zoom=${o.quant_zoom}`
+  if (o.overscan_bbox_key)
+    url += `&bbox=${o.overscan_bbox_key}`
+  if (o.is_subadmin) {
+    if (o.min_z0 !== undefined) url += `&min_zoom_adm0=${o.min_z0}`
+    if (o.min_z1 !== undefined) url += `&min_zoom_adm1=${o.min_z1}`
+    if (o.min_z2 !== undefined) url += `&min_zoom_adm2=${o.min_z2}`
+    if (o.min_z3 !== undefined) url += `&min_zoom_adm3=${o.min_z3}`
+  }
+
+  //Return statement
+  return url
+}
+
+
+/**
+ * Checks whether a DVTL1 playback window is already covered in `client_borders_cache` from the
+ * active playhead forward so LRU eviction of already-passed years never triggers re-fetch loops.
+ *
+ * @param {object} arg0_opts
+ *
+ * @returns {boolean}
+ */
+export function isAtlasTimelineWindowCached (arg0_opts: {
+  completed_keys: Set<string>
+  current_year: number
+  dataset: string
+  end_y: number
+  overscan_bbox_key: string
+  start_y: number
+  step: number
+  tl_key: string
+  zoom_tag: string
+}): boolean {
+  //Convert from parameters
+  let o = arg0_opts
+
+  //Declare local instance variables
+  let win_check = { endYear: o.end_y, startYear: o.start_y, step: o.step, windowLen: 80 }
+  let check_cur = snapYearToAlignedWindow(Math.max(o.start_y, Math.min(o.end_y, o.current_year)), win_check)
+  let check_end = snapYearToAlignedWindow(o.end_y, win_check)
+  let check_mid = snapYearToAlignedWindow(o.start_y + Math.floor((o.end_y - o.start_y)/2), win_check)
+  let check_start = snapYearToAlignedWindow(o.start_y, win_check)
+  let k_cur = `${o.dataset}:${check_cur}-1-1:${o.zoom_tag}:${o.overscan_bbox_key}`
+  let k_end = `${o.dataset}:${check_end}-1-1:${o.zoom_tag}:${o.overscan_bbox_key}`
+  let k_mid = `${o.dataset}:${check_mid}-1-1:${o.zoom_tag}:${o.overscan_bbox_key}`
+  let k_start = `${o.dataset}:${check_start}-1-1:${o.zoom_tag}:${o.overscan_bbox_key}`
+
+  //Return statement
+  return Boolean(
+    (o.completed_keys.has(o.tl_key) && client_borders_cache.has(k_cur) && client_borders_cache.has(k_end)) ||
+    (client_borders_cache.has(k_start) && client_borders_cache.has(k_mid) && client_borders_cache.has(k_end))
+  )
+}
+
+
+/**
+ * Builds the `/api/atlas/borders.bin` or `/api/atlas/borders.json` query URL for one historical date slice.
+ *
+ * @param {object} arg0_opts
+ *
+ * @returns {string}
+ */
+export function buildAtlasSingleBorderUrl (arg0_opts: {
+  bbox?: [number, number, number, number]
+  dataset: string
+  day: number
+  is_bin: boolean
+  is_sub: boolean
+  minZoomAdm0?: number
+  minZoomAdm1?: number
+  minZoomAdm2?: number
+  minZoomAdm3?: number
+  month: number
+  year: number
+  zoom?: number
+}): string {
+  //Convert from parameters
+  let o = arg0_opts
+
+  //Function body
+  let endpoint = o.is_bin ? '/api/atlas/borders.bin' : '/api/atlas/borders.json'
+  let url = `${endpoint}?year=${o.year}&dataset=${o.dataset}&day=${o.day}&month=${o.month}`
+  if (o.is_bin) {
+    if (o.zoom !== undefined) url += `&zoom=${o.zoom}`
+    if (o.bbox) url += `&bbox=${o.bbox.join(',')}`
+    if (o.is_sub) {
+      if (o.minZoomAdm0 !== undefined) url += `&min_zoom_adm0=${o.minZoomAdm0}`
+      if (o.minZoomAdm1 !== undefined) url += `&min_zoom_adm1=${o.minZoomAdm1}`
+      if (o.minZoomAdm2 !== undefined) url += `&min_zoom_adm2=${o.minZoomAdm2}`
+      if (o.minZoomAdm3 !== undefined) url += `&min_zoom_adm3=${o.minZoomAdm3}`
+    }
+  }
+
+  //Return statement
+  return url
+}
+
+
+/**
+ * Checks whether an already-loaded binary border state covers the requested dataset, zoom tier, viewport bbox, and timestamp.
+ *
+ * @param {SubadminLoadedState | null} arg0_loaded
+ * @param {string} arg1_dataset
+ * @param {string} arg2_zoom_tag
+ * @param {[number, number, number, number] | undefined} arg3_viewport_bbox
+ * @param {number} arg4_target_ts
+ *
+ * @returns {boolean}
+ */
+export function isLoadedBorderStateCovering (
+  arg0_loaded: SubadminLoadedState | null,
+  arg1_dataset: string,
+  arg2_zoom_tag: string,
+  arg3_viewport_bbox: [number, number, number, number] | undefined,
+  arg4_target_ts: number
+): boolean {
+  //Convert from parameters
+  let loaded = arg0_loaded
+  let vp = arg3_viewport_bbox
+
+  //Guard clauses
+  if (!loaded)
+    return false
+
+  //Function body
+  let lb = loaded.loaded_bbox
+  let bbox_covered = !vp || (vp[0] >= lb[0] && vp[1] >= lb[1] && vp[2] <= lb[2] && vp[3] <= lb[3])
+
+  //Return statement
+  return Boolean(
+    loaded.dataset === arg1_dataset &&
+    loaded.zoom_tag === arg2_zoom_tag &&
+    bbox_covered &&
+    arg4_target_ts >= loaded.valid_from_ts &&
+    arg4_target_ts < loaded.valid_until_ts &&
+    client_borders_cache.has(loaded.slice_key)
+  )
 }

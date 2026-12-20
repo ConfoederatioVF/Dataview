@@ -516,7 +516,7 @@ export let HistoricalDatePicker: React.FC<HistoricalDatePickerProps> = function 
       {/* Bottom Bar: Preview and Apply Action (Pinned) */}
       <div className="flex items-center justify-between p-3 pt-2.5 shrink-0 border-t border-border/70 bg-card/90">
         <div className="flex items-center gap-1.5 min-w-0 pr-2">
-          <Icon name="schedule" className="text-xs text-white shrink-0" />
+          <Icon name="schedule" className="text-xs text-foreground shrink-0" />
           <span className="text-xs font-bold font-mono text-primary truncate" title={preview_date_str}>
             {preview_date_str}
           </span>

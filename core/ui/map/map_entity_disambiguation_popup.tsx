@@ -155,10 +155,10 @@ export let MapEntityDisambiguationPopup: React.FC<MapEntityDisambiguationPopupPr
           >
             <Icon
               name={arg0_cand.icon}
-              className={arg0_cand.kind === 'city' ? 'text-sm text-primary shrink-0' : 'text-sm text-white shrink-0'}
+              className={arg0_cand.kind === 'city' ? 'text-sm text-primary shrink-0' : 'text-sm text-foreground shrink-0'}
             />
             <div className="min-w-0 flex-1 text-xs leading-snug whitespace-normal break-words">
-              <span className="text-white font-medium">{arg0_cand.displayName}</span>
+              <span className="text-foreground font-medium">{arg0_cand.displayName}</span>
               <span className="text-muted-foreground"> ({arg0_cand.categoryLabel})</span>
             </div>
           </button>

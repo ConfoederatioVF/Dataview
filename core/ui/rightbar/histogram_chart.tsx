@@ -1,7 +1,7 @@
 import React, { useMemo, useState, useRef, useEffect } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { DecodedRaster, ScaleType } from '@framework/geopng/types.ts'
-import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip, getDataviewEChartsTheme, useDataviewIsLightMode } from '@ui/components/echarts_tooltip'
 import { useLocalisation } from '@localisation'
 
 export interface HistogramChartProps {
@@ -40,6 +40,8 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
   let container_ref = useRef<HTMLDivElement>(null)
   let echart_ref = useRef<any>(null)
   let format: ReturnType<typeof useLocalisation>['format']
+  let is_light_mode = useDataviewIsLightMode()
+  let last_size_ref = useRef<{ h: number; w: number }>({ h: 0, w: 0 })
   let localisation: ReturnType<typeof useLocalisation>
   let option: any
   let scale_mode: 'log' | 'linear'
@@ -61,49 +63,56 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
     return Number.isFinite(val) && val !== 0 ? val : 1.0
   }, [steepness_input])
 
-  //Robust resize listener using ResizeObserver and animation frame dispatching
+  //Robust resize listener using thresholded integer dimensions to avoid 1-2px static feedback jitter
   useEffect(() => {
     let container = container_ref.current
     if (!container)
       return
 
-    let trigger_resize = function () {
-      if (echart_ref.current) {
-        let instance = echart_ref.current.getEchartsInstance?.()
-        if (instance)
-          if (!instance.isDisposed?.())
-            instance.resize()
-      }
+    let raf_id = 0
+    let resize_to = function (arg0_w: number, arg1_h: number) {
+      if (arg0_w <= 0 || arg1_h <= 0)
+        return
+      let prev = last_size_ref.current
+      if (prev.w > 0 && Math.abs(arg0_w - prev.w) < 2 && Math.abs(arg1_h - prev.h) < 2)
+        return
+      last_size_ref.current = { h: arg1_h, w: arg0_w }
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
+      raf_id = requestAnimationFrame(() => {
+        raf_id = 0
+        let instance = echart_ref.current?.getEchartsInstance?.()
+        if (instance && !instance.isDisposed?.())
+          instance.resize({ height: arg1_h, width: arg0_w })
+      })
     }
 
     let observer = new ResizeObserver((arg0_entries) => {
       for (let i = 0; i < arg0_entries.length; i++) {
         let entry = arg0_entries[i]
-        if (entry.contentRect.width > 0 && entry.contentRect.height > 0)
-          requestAnimationFrame(trigger_resize)
+        resize_to(Math.floor(entry.contentRect.width), Math.floor(entry.contentRect.height))
       }
     })
 
     observer.observe(container)
+    resize_to(Math.floor(container.clientWidth), Math.floor(container.clientHeight))
 
-    //Fire immediately and at staggered intervals to catch CSS transition settling
-    trigger_resize()
-    let t1 = setTimeout(trigger_resize, 60)
-    let t2 = setTimeout(trigger_resize, 220)
-    let t3 = setTimeout(trigger_resize, 350)
-
-    window.addEventListener('resize', trigger_resize)
+    let handle_window_resize = function () {
+      if (container_ref.current)
+        resize_to(Math.floor(container_ref.current.clientWidth), Math.floor(container_ref.current.clientHeight))
+    }
+    window.addEventListener('resize', handle_window_resize)
 
     return () => {
       observer.disconnect()
-      window.removeEventListener('resize', trigger_resize)
-      clearTimeout(t1)
-      clearTimeout(t2)
-      clearTimeout(t3)
+      window.removeEventListener('resize', handle_window_resize)
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
     }
   }, [])
 
   option = useMemo(() => {
+    let theme = getDataviewEChartsTheme(is_light_mode)
     let active_histogram = country_stats ? country_stats.histogram : raster?.histogram
     let active_quantiles = country_stats ? country_stats.quantiles : raster?.quantiles
 
@@ -310,19 +319,19 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
       }),
       xAxis: {
         axisLabel: {
-          color: '#a1a1aa',
+          color: theme.axisLabelColor,
           fontFamily: 'Karla, sans-serif',
           fontSize: 11,
           interval: Math.floor(bin_labels.length/6),
         },
-        axisLine: { lineStyle: { color: '#3f3f46' } },
+        axisLine: { lineStyle: { color: theme.axisLineColor } },
         data: bin_labels,
         splitLine: { show: false },
         type: 'category',
       },
       yAxis: {
         axisLabel: {
-          color: '#a1a1aa',
+          color: theme.axisLabelColor,
           fontFamily: 'Karla, sans-serif',
           fontSize: 11,
           formatter: (arg0_v: number) => {
@@ -344,22 +353,22 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
             return Math.round(actual).toLocaleString()
           },
         },
-        axisLine: { lineStyle: { color: '#3f3f46' } },
+        axisLine: { lineStyle: { color: theme.axisLineColor } },
         logBase: 10,
         min: scale_mode === 'log' ? 1 : 0,
         name: scale_mode === 'log' ? `${t.analytics.frequencyCells} (log)` : t.analytics.frequencyCells,
-        nameTextStyle: { color: '#71717a', fontFamily: 'Karla, sans-serif', fontSize: 11 },
-        splitLine: { lineStyle: { color: '#27272a', type: 'dashed' } },
+        nameTextStyle: { color: theme.textMuted, fontFamily: 'Karla, sans-serif', fontSize: 11 },
+        splitLine: { lineStyle: { color: theme.axisSplitLineColor, type: 'dashed' } },
         type: scale_mode === 'log' ? 'log' : 'value',
       },
     }
-  }, [raster, country_stats, scale_type, min_override, max_override, scale_mode, steepness, t])
+  }, [raster, country_stats, is_light_mode, scale_type, min_override, max_override, scale_mode, steepness, t])
 
   //Return statement
   return (
-    <div className="relative w-full h-full flex flex-col justify-between font-sans">
+    <div className="relative w-full h-full flex flex-col justify-between min-h-0 overflow-hidden font-sans">
       {/* Top Controls: Scope Title, Log Steepness Adjuster & Scale Mode Switch */}
-      <div className="flex items-center justify-between px-[var(--cell-padding)] pt-0.5 pb-[var(--cell-padding)] select-none gap-[var(--padding)]">
+      <div className="flex items-center justify-between px-[var(--cell-padding)] pt-0.5 pb-[var(--cell-padding)] select-none gap-[var(--padding)] shrink-0">
         <span className="text-[var(--body-font-size)] font-light text-muted-foreground truncate">
           {country_stats ? format(t.analytics.distributionCountry, country_stats.name) : t.analytics.globalDistribution}
         </span>
@@ -453,7 +462,7 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
       </div>
 
       {/* Chart Canvas */}
-      <div ref={container_ref} className="flex-1 w-full min-h-0 relative">
+      <div ref={container_ref} className="flex-1 w-full min-h-0 relative overflow-hidden">
         <ReactECharts
           ref={echart_ref}
           option={option}

@@ -369,7 +369,7 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
       {/* 1. Raster Inspection Section */}
       {has_raster && info && (
         <>
-          <div className="font-bold text-white mb-1 flex items-baseline gap-1.5 whitespace-nowrap leading-snug">
+          <div className="font-bold text-foreground mb-1 flex items-baseline gap-1.5 whitespace-nowrap leading-snug">
             <span>X: {info.pixelX.toLocaleString()},</span>
             <span>Y: {info.pixelY.toLocaleString()}</span>
           </div>
@@ -429,7 +429,7 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
       {/* 2. Appended Stadestér City Section */}
       {has_stadester && hovered_city && hovered_city.population >= 0.01 && (
         <div className={has_raster ? 'pt-1.5 mt-1.5 border-t border-border/60' : ''}>
-          <div className="font-semibold text-white flex items-center gap-1.5">
+          <div className="font-semibold text-foreground flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-primary shrink-0" />
             <span className="truncate">{city_display_name}</span>
             {hovered_city.country && (
@@ -437,9 +437,9 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
             )}
           </div>
           <div className="flex items-center gap-3 text-[11px] text-muted-foreground font-mono mt-0.5">
-            <span>{t.mapPanels.clickInfo.pop} <strong className="text-white">{Math.round(hovered_city.population).toLocaleString('de-DE')}</strong></span>
+            <span>{t.mapPanels.clickInfo.pop} <strong className="text-foreground">{Math.round(hovered_city.population).toLocaleString('de-DE')}</strong></span>
             {hovered_city.growthRate !== undefined && (
-              <span className="text-white">
+              <span className="text-foreground">
                 {(hovered_city.growthRate >= 0) ? '+' : ''}{(hovered_city.growthRate * 100).toFixed(2)}{t.mapPanels.clickInfo.perYear}
               </span>
             )}
@@ -470,7 +470,7 @@ export let ClickInfoPanel: React.FC<ClickInfoPanelProps> = React.memo(function (
       {/* 4. rSNA National Jurisdiction Tooltip Section */}
       {has_rsna && hovered_rsna && (
         <div className={(has_raster || has_historical || (has_stadester && hovered_city)) ? 'pt-1.5 mt-1.5 border-t border-border/60' : ''}>
-          <div className="font-semibold text-white flex items-center gap-1.5">
+          <div className="font-semibold text-foreground flex items-center gap-1.5">
             <span className="w-2 h-2 bg-[rgb(200,40,40)] shrink-0" />
             <span className="truncate">{hovered_rsna.name}</span>
             {hovered_rsna.iso2 && (

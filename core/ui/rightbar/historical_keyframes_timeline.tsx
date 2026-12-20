@@ -45,7 +45,7 @@ export let HistoricalKeyframesTimeline: React.FC<HistoricalKeyframesTimelineProp
   return (
     <div className="flex items-center gap-2 px-[var(--padding)] py-1 bg-card/90 border-b border-border text-xs shrink-0 select-none overflow-x-auto custom-scrollbar">
       <div className="flex items-center gap-1 text-[11px] font-semibold text-foreground shrink-0">
-        <Icon name="history" className="text-white text-xs" />
+        <Icon name="history" className="text-foreground text-xs" />
         <span>{format(t.analytics.keyframesCount, keyframes_count)}</span>
       </div>
 
@@ -53,7 +53,7 @@ export let HistoricalKeyframesTimeline: React.FC<HistoricalKeyframesTimelineProp
         {keyframes.map((arg0_kf: HistoricalBorderKeyframe, arg1_idx: number) => {
           let kf = arg0_kf
           let is_active = Math.abs(kf.year - current_year) <= 1
-          let label = kf.label || UfDate.formatYear(kf.year)
+          let label = kf.label || UfDate.formatYear(kf.year, localisation.locale)
 
           return (
             <button

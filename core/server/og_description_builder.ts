@@ -537,9 +537,9 @@ function resolveActiveSettingClauses (
     })
   }
 
-  if (parsed.isolatedCategoryId !== undefined && parsed.isolatedCategoryId !== null && clauses.isolated_category) {
-    let cat_name = resolveCategoryName(primary_layer, parsed.isolatedCategoryId)
-    out.isolated_category = interpolateTemplate(clauses.isolated_category, { category: cat_name })
+  if (parsed.isolatedCategoryIds && parsed.isolatedCategoryIds.length > 0 && clauses.isolated_category) {
+    let cat_names = parsed.isolatedCategoryIds.map((arg0_id) => resolveCategoryName(primary_layer, arg0_id)).join(', ')
+    out.isolated_category = interpolateTemplate(clauses.isolated_category, { category: cat_names })
   }
 
   if (parsed.syncMonthWithTimeline === false && clauses.manual_month)

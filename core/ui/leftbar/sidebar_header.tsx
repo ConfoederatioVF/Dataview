@@ -80,7 +80,7 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
 
   //Return statement
   return (
-    <div className={`p-[var(--padding)] ${is_sidebar_collapsed ? '' : 'border-b border-border'} bg-card/60 shrink-0`}>
+    <div className={`p-[var(--padding)] ${!is_mobile && !is_sidebar_collapsed ? 'pr-[calc(var(--padding)+0.625rem)]' : ''} ${is_sidebar_collapsed ? '' : 'border-b border-border'} bg-card/60 shrink-0`}>
       <div className="flex items-center justify-between">
         <h1 className="text-[var(--header-font-size)] font-bold tracking-tight text-foreground flex items-center gap-2">
           <img
@@ -142,7 +142,7 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
               id="dataview-close-all-popups-btn"
               type="button"
               onClick={on_close_all_floating_panels}
-              className="px-2 py-1 text-xs font-medium rounded-none border border-[rgb(200,40,40)]/70 bg-background hover:bg-[rgb(200,40,40)] text-white transition-colors cursor-pointer inline-flex items-center gap-1"
+              className="px-2 py-1 text-xs font-medium rounded-none border border-[rgb(200,40,40)]/70 bg-background hover:bg-[rgb(200,40,40)] text-foreground hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1"
               title={close_all_label}
             >
               <Icon name="close" className="text-xs shrink-0" />

@@ -58,7 +58,7 @@ export interface MapViewerHUDProps {
   isMobile?: boolean
   isOgCapture?: boolean
   isTimelapseExporting?: boolean
-  isolatedCategoryId?: number | null
+  isolatedCategoryIds?: number[]
   effectiveMapmodesBottom?: number
   legendBreaks?: number[]
   legendCountryName?: string
@@ -68,6 +68,7 @@ export interface MapViewerHUDProps {
   legendPosition: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
   legendSubtitle?: string
   legendTitle: string
+  lightMode?: boolean
   logSigma: number
   mapModes: MapModeItem[]
   mapmodesBounds?: { height?: number; left: number; right: number; top: number; width?: number } | null
@@ -88,6 +89,8 @@ export interface MapViewerHUDProps {
   onShareLink?: () => void
   onToggleAnalytics: () => void
   onToggleDraw?: () => void
+  onToggleLightMode?: () => void
+  onToggleStadesterRegion?: (arg0_region_key: string | null) => void
   onToggleTooltips?: () => void
   onToggleUi?: () => void
   onUpdateBreaks?: (arg0_breaks: number[]) => void
@@ -184,7 +187,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let is_editing_shape = Boolean(props.isEditingShape)
   let is_og_capture = Boolean(props.isOgCapture)
   let is_timelapse_exporting = props.isTimelapseExporting
-  let isolated_category_id = props.isolatedCategoryId ?? null
+  let isolated_category_ids = props.isolatedCategoryIds || []
   let legend_breaks = props.legendBreaks
   let legend_country_name = props.legendCountryName
   let legend_max = props.legendMax
@@ -192,6 +195,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let legend_position = props.legendPosition
   let legend_subtitle = props.legendSubtitle
   let legend_title = props.legendTitle
+  let light_mode = Boolean(props.lightMode)
   let log_sigma = props.logSigma
   let midpoint = props.midpoint
   let map_modes = props.mapModes
@@ -213,6 +217,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let on_share_link = props.onShareLink
   let on_toggle_analytics = props.onToggleAnalytics
   let on_toggle_draw = props.onToggleDraw
+  let on_toggle_light_mode = props.onToggleLightMode
   let on_toggle_tooltips = props.onToggleTooltips
   let on_toggle_ui = props.onToggleUi
   let on_update_breaks = props.onUpdateBreaks
@@ -475,7 +480,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                 categories={active_layer.legend.categories}
                 groups={active_layer.legend.groups}
                 isLandSurface={active_layer.legend.type === 'land_surface_triphase'}
-                isolatedClassId={isolated_category_id}
+                isolatedClassIds={isolated_category_ids}
                 legendTitle={legend_title || active_layer.name}
                 onToggleIsolateClass={on_isolate_category}
                 width={is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width}
@@ -515,6 +520,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                 config={stadester_config}
                 hoveredCity={hovered_city}
                 isMobile={is_mobile}
+                onToggleRegion={props.onToggleStadesterRegion}
                 settlementCount={stadester_city_count !== undefined ? stadester_city_count : (stadester_cities?.length ?? 0)}
                 width={is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width}
               />
@@ -565,10 +571,10 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                     variant={flyout_open ? 'secondary' : 'ghost'}
                     size="icon"
                     onClick={() => set_flyout_open(!flyout_open)}
-                    className="h-7 w-7 rounded-none text-white cursor-pointer"
+                    className="h-7 w-7 rounded-none text-foreground cursor-pointer"
                     aria-label={t.settings.title}
                   >
-                    <Icon name="settings" className="text-white" />
+                    <Icon name="settings" className="text-current" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="left">
@@ -583,10 +589,10 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                     variant={analytics_open ? 'secondary' : 'ghost'}
                     size="icon"
                     onClick={on_toggle_analytics}
-                    className="h-7 w-7 rounded-none text-white cursor-pointer"
+                    className="h-7 w-7 rounded-none text-foreground cursor-pointer"
                     aria-label={t.analytics.title}
                   >
-                    <Icon name="analytics" className="text-white" />
+                    <Icon name="analytics" className="text-current" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="left">
@@ -605,8 +611,8 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                       is_drawing
                         ? 'bg-[rgb(200,40,40)] hover:bg-[rgb(220,50,50)] text-white shadow-md'
                         : has_drawn_polygon
-                          ? 'text-red-400 hover:text-red-300 hover:bg-red-500/20'
-                          : 'text-white'
+                          ? 'text-red-500 hover:text-red-400 hover:bg-red-500/20'
+                          : 'text-foreground'
                     }`}
                     aria-label={
                       is_drawing
@@ -622,7 +628,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                           ? 'delete_sweep'
                           : 'polyline'
                       }
-                      className={has_drawn_polygon && !is_drawing ? 'text-red-400' : 'text-white'}
+                      className={has_drawn_polygon && !is_drawing ? 'text-red-500' : 'text-current'}
                     />
                   </Button>
                 </TooltipTrigger>
@@ -648,10 +654,10 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                       variant={share_copied ? 'secondary' : 'ghost'}
                       size="icon"
                       onClick={on_share_link}
-                      className={`h-7 w-7 rounded-none cursor-pointer transition-colors ${share_copied ? 'bg-[rgb(60,150,60)] hover:bg-[rgb(60,150,60)] text-white' : 'text-white'}`}
+                      className={`h-7 w-7 rounded-none cursor-pointer transition-colors ${share_copied ? 'bg-[rgb(60,150,60)] hover:bg-[rgb(60,150,60)] text-white' : 'text-foreground'}`}
                       aria-label={share_copied ? (t.hud.linkCopied || 'Shareable link copied') : (t.hud.shareLink || 'Copy Shareable Link')}
                     >
-                      <Icon name={share_copied ? 'check' : 'share'} className="text-white" />
+                      <Icon name={share_copied ? 'check' : 'share'} className="text-current" />
                     </Button>
                   </TooltipTrigger>
                   <TooltipContent side="left">
@@ -667,10 +673,10 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                     variant="ghost"
                     size="icon"
                     onClick={on_double_click}
-                    className="h-7 w-7 rounded-none text-white cursor-pointer"
+                    className="h-7 w-7 rounded-none text-foreground cursor-pointer"
                     aria-label={t.hud.resetView}
                   >
-                    <Icon name="restart_alt" className="text-white" />
+                    <Icon name="restart_alt" className="text-current" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="left">
@@ -685,10 +691,10 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                     variant={ui_visible ? 'ghost' : 'secondary'}
                     size="icon"
                     onClick={on_toggle_ui}
-                    className="h-7 w-7 rounded-none text-white cursor-pointer"
+                    className="h-7 w-7 rounded-none text-foreground cursor-pointer"
                     aria-label={ui_visible ? t.hud.hideUi : t.hud.showUi}
                   >
-                    <Icon name={ui_visible ? 'visibility' : 'visibility_off'} className="text-white" />
+                    <Icon name={ui_visible ? 'visibility' : 'visibility_off'} className="text-current" />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="left">
@@ -862,6 +868,31 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                     {t.settings.tooltipsDesc || (t.hud.hideTooltips || 'Disable Tooltips')}
                   </span>
                 </div>
+
+                {/* Light Mode */}
+                {on_toggle_light_mode && (
+                  <div className="space-y-1.5 pt-1 border-t border-border">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
+                        <span>{t.settings.lightMode || 'Light Mode'}</span>
+                      </span>
+                      <button
+                        id="dataview-light-mode-toggle"
+                        type="button"
+                        onClick={on_toggle_light_mode}
+                        className={`px-2 py-0.5 rounded-none text-[10px] font-mono font-bold cursor-pointer transition-colors ${light_mode
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-xs'
+                          : 'bg-muted text-muted-foreground hover:text-foreground'
+                          }`}
+                      >
+                        {light_mode ? t.settings.enabled : t.settings.disabled}
+                      </button>
+                    </div>
+                    <span className="text-[10px] text-muted-foreground block leading-normal">
+                      {t.settings.lightModeDesc || 'Switch interface panels, legends, and charts to a high-contrast light theme.'}
+                    </span>
+                  </div>
+                )}
 
                 {/* Reset Default Settings */}
                 {on_reset_defaults && (

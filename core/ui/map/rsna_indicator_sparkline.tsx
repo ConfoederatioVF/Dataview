@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import ReactECharts from 'echarts-for-react'
-import { createDataviewEChartsTooltip, formatDataviewAxisSeriesTooltip } from '@ui/components/echarts_tooltip'
+import { createDataviewEChartsTooltip, formatDataviewAxisSeriesTooltip, getDataviewEChartsTheme, useDataviewIsLightMode } from '@ui/components/echarts_tooltip'
 import { extractRsnaPointRawValue, formatRsnaNumber } from './use_rsna_layer'
 
 export interface RsnaIndicatorSparklineProps {
@@ -19,10 +19,12 @@ export interface RsnaIndicatorSparklineProps {
 export let RsnaIndicatorSparkline: React.FC<RsnaIndicatorSparklineProps> = function (arg0_props) {
   let props = arg0_props
   let current_year = props.currentYear
+  let is_light_mode = useDataviewIsLightMode()
   let show_raw = props.showRaw
   let src_map = props.srcMap
 
   let option = useMemo(() => {
+    let theme = getDataviewEChartsTheme(is_light_mode)
     let series: any[] = []
     let colours: Record<string, string> = {
       br_mitchell: '#f59e0b',
@@ -68,7 +70,7 @@ export let RsnaIndicatorSparkline: React.FC<RsnaIndicatorSparklineProps> = funct
       legend: {
         itemHeight: 6,
         itemWidth: 10,
-        textStyle: { color: '#cbd5e1', fontFamily: 'Karla, sans-serif', fontSize: 9 },
+        textStyle: { color: theme.axisLabelColor, fontFamily: 'Karla, sans-serif', fontSize: 9 },
         top: 0,
       },
       tooltip: createDataviewEChartsTooltip({
@@ -80,11 +82,12 @@ export let RsnaIndicatorSparkline: React.FC<RsnaIndicatorSparklineProps> = funct
       }),
       xAxis: {
         axisLabel: {
-          color: '#94a3b8',
+          color: theme.textMuted,
           fontFamily: 'Fira Code, monospace',
           fontSize: 9,
           formatter: (arg0_v: number) => String(Math.round(arg0_v)),
         },
+        axisLine: { lineStyle: { color: theme.axisLineColor } },
         max: 'dataMax',
         min: 'dataMin',
         minInterval: 1,
@@ -93,12 +96,13 @@ export let RsnaIndicatorSparkline: React.FC<RsnaIndicatorSparklineProps> = funct
       },
       yAxis: {
         axisLabel: {
-          color: '#94a3b8',
+          color: theme.textMuted,
           fontFamily: 'Fira Code, monospace',
           fontSize: 9,
           formatter: (arg0_v: number) => formatRsnaNumber(arg0_v),
         },
-        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.08)' } },
+        axisLine: { lineStyle: { color: theme.axisLineColor } },
+        splitLine: { lineStyle: { color: theme.axisSplitLineColor } },
         type: 'value',
       },
       series: series.length > 0 ? series.map((arg0_s, arg1_idx) => (
@@ -115,7 +119,7 @@ export let RsnaIndicatorSparkline: React.FC<RsnaIndicatorSparklineProps> = funct
           : arg0_s
       )) : [],
     }
-  }, [src_map, current_year, show_raw])
+  }, [src_map, current_year, is_light_mode, show_raw])
 
   //Return statement
   return (

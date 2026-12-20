@@ -85,28 +85,45 @@ export function beginGpuStreamingTarget (
 
 
 /**
- * Builds a 256-entry RGBA8 lookup table for discrete categorical layers, baking optional isolation dimming into alpha.
+ * Builds a 256-entry RGBA8 lookup table for discrete categorical layers, baking optional multi-class isolation dimming and non-land opacity into alpha.
  *
  * @param {CategoricalLegendEntry[]} arg0_categories
- * @param {number | null | undefined} arg1_isolated_id
+ * @param {number[] | number | null | undefined} arg1_isolated_ids
+ * @param {number} [arg2_non_land_opacity=1]
  *
  * @returns {Uint8Array}
  */
 export function buildCategoricalRgbaLut (
   arg0_categories: CategoricalLegendEntry[],
-  arg1_isolated_id: number | null | undefined
+  arg1_isolated_ids: number[] | number | null | undefined,
+  arg2_non_land_opacity?: number
 ): Uint8Array {
   //Convert from parameters
   let categories = arg0_categories || []
-  let isolated_id = arg1_isolated_id
+  let isolated_raw = arg1_isolated_ids
+  let non_land_opacity = (arg2_non_land_opacity !== undefined && Number.isFinite(arg2_non_land_opacity))
+    ? Math.max(0, Math.min(1, arg2_non_land_opacity))
+    : 1
 
   //Declare local instance variables
   let default_alpha: number
-  let has_isolation = isolated_id !== null && isolated_id !== undefined
+  let isolated_set = new Set<number>()
+  let non_land_alpha = Math.round(non_land_opacity*255)
+  let non_land_dim_alpha = Math.round(55*non_land_opacity)
   let rgba = new Uint8Array(256*4)
 
   //Function body
-  default_alpha = has_isolation ? 55 : 255
+  if (Array.isArray(isolated_raw)) {
+    for (let i = 0; i < isolated_raw.length; i++) {
+      if (Number.isFinite(isolated_raw[i]))
+        isolated_set.add(Math.trunc(isolated_raw[i]))
+    }
+  } else if (isolated_raw !== null && isolated_raw !== undefined && Number.isFinite(isolated_raw)) {
+    isolated_set.add(Math.trunc(isolated_raw))
+  }
+
+  let has_isolation = isolated_set.size > 0
+  default_alpha = (has_isolation && !isolated_set.has(0)) ? non_land_dim_alpha : non_land_alpha
   for (let i = 0; i < 256; i++) {
     rgba[i*4 + 0] = 37
     rgba[i*4 + 1] = 47
@@ -120,10 +137,18 @@ export function buildCategoricalRgbaLut (
     if (cid < 0 || cid > 255)
       continue
     let [r, g, b] = cat.rgb
+    let is_water = cid === 0
+    let is_dimmed = has_isolation && !isolated_set.has(cid)
+    let alpha: number
+    if (is_water)
+      alpha = is_dimmed ? non_land_dim_alpha : non_land_alpha
+    else
+      alpha = is_dimmed ? 55 : 255
+
     rgba[cid*4 + 0] = r
     rgba[cid*4 + 1] = g
     rgba[cid*4 + 2] = b
-    rgba[cid*4 + 3] = (has_isolation && cid !== isolated_id) ? 55 : 255
+    rgba[cid*4 + 3] = alpha
   }
 
   //Return statement

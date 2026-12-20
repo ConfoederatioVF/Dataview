@@ -458,13 +458,17 @@ export function renderCategoricalRasterToCanvas (
   arg1_src_width: number,
   arg2_src_height: number,
   arg3_categories: Array<{ id: number; rgb: [number, number, number] }>,
-  arg4_isolated_id?: number | null,
-  arg5_target_canvas?: HTMLCanvasElement
+  arg4_isolated_ids?: number[] | number | null,
+  arg5_target_canvas?: HTMLCanvasElement,
+  arg6_non_land_opacity?: number
 ): { bounds: [number, number, number, number]; canvas: HTMLCanvasElement } {
   //Convert from parameters
   let categories = arg3_categories || []
   let data = arg0_data
-  let isolated_id = arg4_isolated_id
+  let isolated_raw = arg4_isolated_ids
+  let non_land_opacity = (arg6_non_land_opacity !== undefined && Number.isFinite(arg6_non_land_opacity))
+    ? Math.max(0, Math.min(1, arg6_non_land_opacity))
+    : 1
   let src_height = arg2_src_height
   let src_width = arg1_src_width
   let target_canvas = arg5_target_canvas
@@ -472,11 +476,23 @@ export function renderCategoricalRasterToCanvas (
   //Declare local instance variables
   let canvas = target_canvas ? target_canvas : document.createElement('canvas')
   let ctx: CanvasRenderingContext2D | null
-  let has_isolation = isolated_id !== null && isolated_id !== undefined
+  let isolated_set = new Set<number>()
   let lut_map = new Map<number, number>()
   let lut_dim_map = new Map<number, number>()
+  let non_land_alpha = Math.round(non_land_opacity*255)
+  let non_land_dim_alpha = Math.round(55*non_land_opacity)
 
   //Function body
+  if (Array.isArray(isolated_raw)) {
+    for (let i = 0; i < isolated_raw.length; i++) {
+      if (Number.isFinite(isolated_raw[i]))
+        isolated_set.add(Math.trunc(isolated_raw[i]))
+    }
+  } else if (isolated_raw !== null && isolated_raw !== undefined && Number.isFinite(isolated_raw)) {
+    isolated_set.add(Math.trunc(isolated_raw))
+  }
+  let has_isolation = isolated_set.size > 0
+
   if (canvas.width !== src_width)
     canvas.width = src_width
   if (canvas.height !== src_height)
@@ -489,13 +505,17 @@ export function renderCategoricalRasterToCanvas (
   for (let i = 0; i < categories.length; i++) {
     let cat = categories[i]
     let [r, g, b] = cat.rgb
-    let full_abgr = (255 << 24) | (b << 16) | (g << 8) | r
-    let dim_abgr = (55 << 24) | (b << 16) | (g << 8) | r
+    let is_water = (cat.id | 0) === 0
+    let full_a = is_water ? non_land_alpha : 255
+    let dim_a = is_water ? non_land_dim_alpha : 55
+    let full_abgr = (full_a << 24) | (b << 16) | (g << 8) | r
+    let dim_abgr = (dim_a << 24) | (b << 16) | (g << 8) | r
     lut_map.set(cat.id, full_abgr)
     lut_dim_map.set(cat.id, dim_abgr)
   }
 
-  let default_ocean = (255 << 24) | (84 << 16) | (47 << 8) | 37
+  let default_ocean = (non_land_alpha << 24) | (84 << 16) | (47 << 8) | 37
+  let default_ocean_dim = (non_land_dim_alpha << 24) | (84 << 16) | (47 << 8) | 37
   let img_data = ctx.createImageData(src_width, src_height)
   let pixels32 = new Uint32Array(img_data.data.buffer)
   let total_pixels = src_width*src_height
@@ -507,8 +527,8 @@ export function renderCategoricalRasterToCanvas (
       continue
     }
     let cid = raw | 0
-    if (has_isolation && cid !== isolated_id) {
-      pixels32[i] = lut_dim_map.get(cid) ?? ((55 << 24) | (84 << 16) | (47 << 8) | 37)
+    if (has_isolation && !isolated_set.has(cid)) {
+      pixels32[i] = lut_dim_map.get(cid) ?? default_ocean_dim
     } else {
       pixels32[i] = lut_map.get(cid) ?? default_ocean
     }
@@ -537,12 +557,16 @@ export function renderLandSurfaceToCanvas (
   arg0_data: Float32Array,
   arg1_src_width: number,
   arg2_src_height: number,
-  arg3_isolated_phase?: number | null,
-  arg4_target_canvas?: HTMLCanvasElement
+  arg3_isolated_phases?: number[] | number | null,
+  arg4_target_canvas?: HTMLCanvasElement,
+  arg5_non_land_opacity?: number
 ): { bounds: [number, number, number, number]; canvas: HTMLCanvasElement } {
   //Convert from parameters
   let data = arg0_data
-  let isolated_phase = arg3_isolated_phase
+  let isolated_raw = arg3_isolated_phases
+  let non_land_opacity = (arg5_non_land_opacity !== undefined && Number.isFinite(arg5_non_land_opacity))
+    ? Math.max(0, Math.min(1, arg5_non_land_opacity))
+    : 1
   let src_height = arg2_src_height
   let src_width = arg1_src_width
   let target_canvas = arg4_target_canvas
@@ -550,9 +574,21 @@ export function renderLandSurfaceToCanvas (
   //Declare local instance variables
   let canvas = target_canvas ? target_canvas : document.createElement('canvas')
   let ctx: CanvasRenderingContext2D | null
-  let has_isolation = isolated_phase !== null && isolated_phase !== undefined
+  let isolated_set = new Set<number>()
 
   //Function body
+  if (Array.isArray(isolated_raw)) {
+    for (let i = 0; i < isolated_raw.length; i++) {
+      if (Number.isFinite(isolated_raw[i]))
+        isolated_set.add(Math.trunc(isolated_raw[i]))
+    }
+  } else if (isolated_raw !== null && isolated_raw !== undefined && Number.isFinite(isolated_raw)) {
+    isolated_set.add(Math.trunc(isolated_raw))
+  }
+  let has_isolation = isolated_set.size > 0
+  let sea_full_a = Math.round(255*non_land_opacity)
+  let sea_dim_a = Math.round(55*non_land_opacity)
+
   if (canvas.width !== src_width)
     canvas.width = src_width
   if (canvas.height !== src_height)
@@ -584,7 +620,7 @@ export function renderLandSurfaceToCanvas (
       let val = data[i]
 
       if (Number.isNaN(val) || val === 0) {
-        let a = (has_isolation && isolated_phase !== 0) ? 55 : 255
+        let a = (has_isolation && !isolated_set.has(0)) ? sea_dim_a : sea_full_a
         pixels32[i] = (a << 24) | (sea_b << 16) | (sea_g << 8) | sea_r
         continue
       }
@@ -594,14 +630,16 @@ export function renderLandSurfaceToCanvas (
         let r = Math.round(sea_r + frac*(land_r - sea_r))
         let g = Math.round(sea_g + frac*(land_g - sea_g))
         let b = Math.round(sea_b + frac*(land_b - sea_b))
-        let a = (has_isolation && isolated_phase !== 1) ? 55 : 255
+        let base_a = non_land_opacity + frac*(1.0 - non_land_opacity)
+        let a = (has_isolation && !isolated_set.has(1)) ? Math.round(55*base_a) : Math.round(255*base_a)
         pixels32[i] = (a << 24) | (b << 16) | (g << 8) | r
       } else {
         let frac = Math.min(1.0, (-val)*inv_area)
         let r = Math.round(sea_r + frac*(ice_r - sea_r))
         let g = Math.round(sea_g + frac*(ice_g - sea_g))
         let b = Math.round(sea_b + frac*(ice_b - sea_b))
-        let a = (has_isolation && isolated_phase !== -1) ? 55 : 255
+        let base_a = non_land_opacity + frac*(1.0 - non_land_opacity)
+        let a = (has_isolation && !isolated_set.has(-1)) ? Math.round(55*base_a) : Math.round(255*base_a)
         pixels32[i] = (a << 24) | (b << 16) | (g << 8) | r
       }
     }

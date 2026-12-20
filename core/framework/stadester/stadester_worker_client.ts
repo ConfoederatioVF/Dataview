@@ -170,6 +170,7 @@ export function buildLayoutViewportMessage (arg0_options: StadesterLayoutPayload
     regionPalette: config.regionPalette || 'Default',
     reqId: options.reqId,
     selectedCityKey: options.selectedCityKey,
+    selectedRegions: Array.isArray(config.selectedRegions) && config.selectedRegions.length > 0 ? [...config.selectedRegions] : undefined,
     showCapitals: config.showCapitals !== false,
     showLabels: config.showLabels !== false,
     targetYear: options.targetYear,
@@ -287,6 +288,7 @@ export function buildStadesterOptsKey (
     config.growthPalette || 'Rainbow',
     config.populationPalette || 'Plasma',
     config.regionPalette || 'Default',
+    Array.isArray(config.selectedRegions) && config.selectedRegions.length > 0 ? [...config.selectedRegions].sort().join(',') : '',
     config.halo !== false && !config.filled,
     config.heuristicCulling !== undefined ? Boolean(config.heuristicCulling) : true,
     config.labelCollision !== false,
@@ -409,6 +411,8 @@ export function clearRefTimeout (arg0_timer_ref: { current: ReturnType<typeof se
 
 /**
  * Checks whether an already-fetched STADWIR3 wire metadata block matches the active query parameters.
+ * When `arg6_allow_playback_lag` is enabled, accepts slightly trailing playback dates on the same dataset and filter
+ * so slow-speed sub-annual playback renders live wire arrivals without waiting for exact playhead-day equality.
  *
  * @param {UseStadesterWorkerParams['wireMeta']} arg0_wire_meta
  * @param {string} arg1_dataset
@@ -416,6 +420,7 @@ export function clearRefTimeout (arg0_timer_ref: { current: ReturnType<typeof se
  * @param {string} arg3_date_key
  * @param {number} arg4_min_pop
  * @param {boolean} arg5_include_aliases
+ * @param {boolean} [arg6_allow_playback_lag=false]
  *
  * @returns {boolean}
  */
@@ -425,7 +430,8 @@ export function doesWireMetaMatch (
   arg2_year: number,
   arg3_date_key: string,
   arg4_min_pop: number,
-  arg5_include_aliases: boolean
+  arg5_include_aliases: boolean,
+  arg6_allow_playback_lag: boolean = false
 ): boolean {
   //Convert from parameters
   let wire_meta = arg0_wire_meta
@@ -434,6 +440,7 @@ export function doesWireMetaMatch (
   let date_key = arg3_date_key
   let min_pop = arg4_min_pop
   let include_aliases = arg5_include_aliases
+  let allow_playback_lag = arg6_allow_playback_lag
 
   //Guard clauses
   if (!wire_meta)
@@ -442,10 +449,12 @@ export function doesWireMetaMatch (
   //Return statement
   return (
     wire_meta.dataset === dataset &&
-    wire_meta.year === year &&
     Math.abs(wire_meta.minPop - min_pop) < 1e-6 &&
     (wire_meta.includeAliases === undefined || wire_meta.includeAliases === include_aliases) &&
-    (!wire_meta.dateKey || wire_meta.dateKey === date_key)
+    (
+      allow_playback_lag ||
+      (wire_meta.year === year && (!wire_meta.dateKey || wire_meta.dateKey === date_key))
+    )
   )
 }
 

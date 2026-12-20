@@ -18,6 +18,7 @@ export interface FastGpuLayerOverride {
   maxVal: number
   midpoint: number | undefined
   minVal: number
+  nonLandOpacity: number
   projection: ProjectionType
   raster: DecodedRaster
   scaleType: ScaleType
@@ -413,6 +414,7 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
     maxVal,
     midpoint,
     minVal,
+    nonLandOpacity: layer.non_land_opacity !== undefined ? layer.non_land_opacity : 1.0,
     projection: options.projection,
     raster,
     scaleType: scale_type,
@@ -435,12 +437,13 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
     categories: layer.legend?.categories,
     colorPalette: color_palette,
     invertPalette: invert_palette,
-    isolatedCategoryId: null,
+    isolatedCategoryIds: [],
     legendType: layer.legend?.type || '',
     logSigma: log_sigma,
     maxVal,
     midpoint,
     minVal,
+    nonLandOpacity: layer.non_land_opacity !== undefined ? layer.non_land_opacity : 1.0,
     pickable: true,
     raster,
     rasterHeight: raster.height,

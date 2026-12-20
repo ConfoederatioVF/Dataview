@@ -153,6 +153,7 @@ export interface StadesterConfig {
   opacity?: number
   populationPalette?: string
   regionPalette?: string
+  selectedRegions?: string[]
   showCapitals?: boolean
   showCapitalUnderlines?: boolean
   showLabels: boolean

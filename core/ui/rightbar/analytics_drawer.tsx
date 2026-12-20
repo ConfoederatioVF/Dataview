@@ -41,7 +41,7 @@ export interface AnalyticsDrawerProps {
   isOpen: boolean
   isPlaying?: boolean
   isSettingsDrawerOpen?: boolean
-  isolatedCategoryId?: number | null
+  isolatedCategoryIds?: number[]
   logSigma: number
   maxOverride?: number
   minOverride?: number
@@ -81,13 +81,12 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
     citiesMode: cities_mode = false,
     countryStats: country_stats,
     currentYear: current_year = 1950,
-    inspectData: inspect_data = null,
     isCalculatingStats: is_calculating_stats = false,
     isMobile: is_mobile = false,
     isOpen: is_open,
     isPlaying: is_playing = false,
     isSettingsDrawerOpen: is_settings_drawer_open = false,
-    isolatedCategoryId: isolated_category_id = null,
+    isolatedCategoryIds: isolated_category_ids = [],
     logSigma: log_sigma,
     maxOverride: max_override,
     minOverride: min_override,
@@ -370,8 +369,13 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
     <>
       <div
         id="dataview-analytics-drawer"
-        onTransitionEnd={() => {
-          window.dispatchEvent(new Event('resize'))
+        onTransitionEnd={(arg0_e) => {
+          if (
+            arg0_e.target === arg0_e.currentTarget &&
+            (arg0_e.propertyName === 'width' || arg0_e.propertyName === 'height' || arg0_e.propertyName === 'right')
+          ) {
+            window.dispatchEvent(new Event('resize'))
+          }
         }}
         style={is_mobile ? {
           bottom: '0px',
@@ -387,7 +391,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
         }}
         className={is_mobile
           ? 'fixed z-50 w-full max-w-none h-[380px] max-h-[calc(var(--app-height,100dvh)-54px)] pb-3 bg-card/95 backdrop-blur-md border-t border-border rounded-t-lg text-card-foreground shadow-2xl flex flex-col font-sans transition-transform duration-200 ease-out'
-          : `absolute z-40 bg-card/95 backdrop-blur-md border border-border rounded-none text-card-foreground shadow-2xl flex flex-col font-sans ${is_resizing ? '' : 'transition-all duration-150 ease-out animate-in fade-in-0 zoom-in-95'}`
+          : `absolute z-40 bg-card/95 backdrop-blur-md border border-border rounded-none text-card-foreground shadow-2xl flex flex-col font-sans ${is_resizing ? '' : 'transition-[right] duration-150 ease-out'}`
         }
       >
         {/* Resize Handles (Active when not mobile) */}
@@ -416,7 +420,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
           </>
         )}
         {/* Panel Header */}
-        <div className="px-[var(--padding)] py-1.5 flex flex-col border-b border-border select-none gap-1.5 bg-card/90">
+        <div className="px-[var(--padding)] py-1.5 flex flex-col border-b border-border select-none gap-1.5 bg-card/90 shrink-0">
           <div className="flex items-center justify-between w-full gap-2">
             <span className="text-[var(--header-font-size)] font-bold text-foreground flex items-center gap-1.5 shrink-0">
               <Icon name="bar_chart" />
@@ -438,7 +442,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                 title={t.analytics.refresh}
                 aria-label={t.analytics.refresh}
               >
-                <Icon name="refresh" className="text-white text-xs" />
+                <Icon name="refresh" className="text-current text-xs" />
               </Button>
 
               <Button
@@ -448,7 +452,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                 onClick={on_toggle_open}
                 title={t.analytics.summary}
               >
-                <Icon name="close" className="text-white" />
+                <Icon name="close" className="text-current" />
               </Button>
             </div>
           </div>
@@ -465,7 +469,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                   : 'text-muted-foreground hover:text-foreground font-light'
                   }`}
               >
-                <Icon name="location_city" className="text-white text-xs" />
+                <Icon name="location_city" className="text-current text-xs" />
                 {t.analytics.largestCities}
               </button>
             )}
@@ -480,7 +484,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                   : 'text-muted-foreground hover:text-foreground font-light'
                   }`}
               >
-                <Icon name="people" className="text-white text-xs" />
+                <Icon name="people" className="text-current text-xs" />
                 {t.analytics.pyramid}
               </button>
             )}
@@ -495,7 +499,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                   : 'text-muted-foreground hover:text-foreground font-light'
                   }`}
               >
-                <Icon name="account_balance" className="text-white text-xs" />
+                <Icon name="account_balance" className="text-current text-xs" />
                 {t.rsna?.title || 'rSNA Accounts'}
               </button>
             )}
@@ -510,8 +514,8 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                   : 'text-muted-foreground hover:text-foreground font-light'
                   }`}
               >
-                <Icon name="category" className="text-white text-xs" />
-                {t.hollinger?.categoryCount ? 'Categories' : 'Categories'}
+                <Icon name="category" className="text-current text-xs" />
+                {t.analytics.categories || 'Categories'}
               </button>
             )}
 
@@ -525,7 +529,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                   : 'text-muted-foreground hover:text-foreground font-light'
                   }`}
               >
-                <Icon name="work" className="text-white text-xs" />
+                <Icon name="work" className="text-current text-xs" />
                 {t.analytics.breakdown}
               </button>
             )}
@@ -538,7 +542,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                 : 'text-muted-foreground hover:text-foreground font-light'
                 }`}
             >
-              <Icon name="bar_chart" className="text-white text-xs" />
+              <Icon name="bar_chart" className="text-current text-xs" />
               {t.analytics.histogram}
             </button>
 
@@ -550,7 +554,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                 : 'text-muted-foreground hover:text-foreground font-light'
                 }`}
             >
-              <Icon name="info" className="text-white text-xs" />
+              <Icon name="info" className="text-current text-xs" />
               {t.analytics.summary}
             </button>
           </div>
@@ -589,7 +593,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
         <div className="flex-1 p-[var(--padding)] overflow-hidden bg-background/50 flex flex-col min-h-0">
           {active_tab === 'cities' ? (
             <LargestCitiesChart
-              key={`cities-${stadester_dataset}-${current_year}`}
+              key={`cities-${stadester_dataset}`}
               currentYear={current_year}
               dataset={stadester_dataset}
               onSelectCity={on_select_city}
@@ -603,7 +607,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
             />
           ) : !raster ? (
             <div className="h-full flex flex-col items-center justify-center text-center text-muted-foreground text-[var(--body-font-size)] space-y-1 px-4">
-              <Icon name="upload_file" className="text-white/60 mb-1" />
+              <Icon name="upload_file" className="text-muted-foreground mb-1" />
               <span className="font-medium text-foreground">{t.analytics.noRasterLoaded ?? 'No raster loaded.'}</span>
               <span className="text-[var(--body-font-size)] text-muted-foreground/70 text-center max-w-sm">
                 {t.analytics.noRasterDesc ?? 'Select a mapmode or upload a GeoPNG file in the sidebar to inspect statistics & distributions.'}
@@ -651,7 +655,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                       countryStats={effective_country_stats}
                       currentYear={current_year}
                       isLandSurface={active_layer?.legend?.type === 'land_surface_triphase'}
-                      isolatedCategoryId={isolated_category_id}
+                      isolatedCategoryIds={isolated_category_ids}
                       legendTitle={active_layer?.name}
                       onToggleIsolateCategory={on_isolate_category}
                       raster={raster}

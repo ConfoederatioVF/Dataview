@@ -192,7 +192,7 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
             aria-label="Increase value"
             className="flex-1 flex items-center justify-center hover:bg-muted/80 text-foreground transition-colors cursor-pointer border-b border-input/40 select-none"
           >
-            <ChevronUp className="w-2.5 h-2.5 text-white" />
+            <ChevronUp className="w-2.5 h-2.5 text-current" />
           </button>
           <button
             type="button"
@@ -203,7 +203,7 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
             aria-label="Decrease value"
             className="flex-1 flex items-center justify-center hover:bg-muted/80 text-foreground transition-colors cursor-pointer select-none"
           >
-            <ChevronDown className="w-2.5 h-2.5 text-white" />
+            <ChevronDown className="w-2.5 h-2.5 text-current" />
           </button>
         </div>
       </div>

@@ -324,7 +324,7 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
               {scale_type}
             </span>
             {country_name && (
-              <span className="text-[10px] font-bold text-white bg-primary/20 border border-primary/40 px-1.5 py-0.5 flex items-center gap-1 shrink-0 truncate max-w-[100px]">
+              <span className="text-[10px] font-bold text-foreground bg-primary/20 border border-primary/40 px-1.5 py-0.5 flex items-center gap-1 shrink-0 truncate max-w-[100px]">
                 <span className="w-1 h-1 bg-primary shrink-0" />
                 <span className="truncate">{country_name}</span>
               </span>
@@ -354,7 +354,7 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
                 {scale_type}
               </span>
               {country_name && (
-                <span className="text-[var(--body-font-size)] font-bold text-white bg-primary/20 border border-primary/40 px-2 py-0.5 rounded-none flex items-center gap-1 shrink-0">
+                <span className="text-[var(--body-font-size)] font-bold text-foreground bg-primary/20 border border-primary/40 px-2 py-0.5 rounded-none flex items-center gap-1 shrink-0">
                   <span className="w-1.5 h-1.5 rounded-none bg-primary animate-pulse" />
                   {country_name}
                 </span>

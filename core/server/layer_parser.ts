@@ -82,6 +82,7 @@ export interface ParsedDataLayer {
   }
   midpoint?: number
   name: string
+  non_land_opacity?: number
   parent_id?: string
   permissions: string[]
   pixel_offset?: number | { covariate?: string; x?: number; y?: number }
@@ -523,6 +524,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
         'filepath',
         'min_threshold',
         'name',
+        'non_land_opacity',
         'open',
         'property_fields',
         'root_folders',
@@ -559,6 +561,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
       'log_sigma',
       'midpoint',
       'name',
+      'non_land_opacity',
       'open',
       'palette',
       'permissions',
@@ -827,6 +830,11 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             legend: sub_item.legend,
             midpoint: sub_item.midpoint !== undefined ? Number(sub_item.midpoint) : (sub_item.legend?.midpoint !== undefined ? Number(sub_item.legend.midpoint) : undefined),
             name: sub_item.name || sub_k,
+            non_land_opacity: sub_item.non_land_opacity !== undefined
+              ? Number(sub_item.non_land_opacity)
+              : (item.non_land_opacity !== undefined
+                ? Number(item.non_land_opacity)
+                : (parsed_json.non_land_opacity !== undefined ? Number(parsed_json.non_land_opacity) : undefined)),
             parent_id: k,
             permissions: sub_item.permissions ? (Array.isArray(sub_item.permissions) ? sub_item.permissions : [sub_item.permissions]) : ['default'],
             pixel_offset: sub_item.pixel_offset ?? item.pixel_offset,
@@ -906,6 +914,9 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           legend: item.legend,
           midpoint: item.midpoint !== undefined ? Number(item.midpoint) : (item.legend?.midpoint !== undefined ? Number(item.legend.midpoint) : undefined),
           name: item.name || k,
+          non_land_opacity: item.non_land_opacity !== undefined
+            ? Number(item.non_land_opacity)
+            : (parsed_json.non_land_opacity !== undefined ? Number(parsed_json.non_land_opacity) : undefined),
           permissions: item.permissions ? (Array.isArray(item.permissions) ? item.permissions : [item.permissions]) : ['default'],
           pixel_offset: item.pixel_offset,
           property_fields: item.property_fields || parsed_json.property_fields,

@@ -62,11 +62,12 @@ export interface MapViewerProps {
   isOgCapture?: boolean
   isPlaying?: boolean
   isTimelapseExporting?: boolean
-  isolatedCategoryId?: number | null
+  isolatedCategoryIds?: number[]
   landSurfaceMode?: 'raster' | 'vector'
   legendPosition?: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-centre' | 'bottom-centre'
   legendSubtitle?: string
   legendTitle: string
+  lightMode?: boolean
   logSigma: number
   mapModes: MapModeItem[]
   mapmodesCollapsed?: boolean
@@ -114,6 +115,7 @@ export interface MapViewerProps {
   onToggleDraw?: () => void
   onToggleHistoricalBorders?: (arg0_enabled: boolean) => void
   onToggleInfoPanel?: () => void
+  onToggleLightMode?: () => void
   onToggleMapMode: (id: MapModeId) => void
   onToggleMapmodesCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
   onToggleSettingsDrawer?: (open: boolean) => void

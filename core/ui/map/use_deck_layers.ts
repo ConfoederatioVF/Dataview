@@ -160,7 +160,7 @@ export interface UseDeckLayersParams {
   isEditingShape?: boolean
   isMobile?: boolean
   isPlaying?: boolean
-  isolatedCategoryId?: number | null
+  isolatedCategoryIds?: number[]
   landGeoJson: any
   landSurfaceRenderMode?: 'raster' | 'vector'
   landSurfaceVectorData?: any | null
@@ -267,6 +267,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       population_palette,
       projection,
       region_palette,
+      selected_regions: options.stadesterConfig?.selectedRegions,
       stadester_cities: fallback_cities,
     })
   }, [
@@ -274,6 +275,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     is_cities_enabled,
     stadester_cities,
     options.stadesterConfig?.maxCities,
+    options.stadesterConfig?.selectedRegions,
     b_scale,
     color_mode,
     growth_palette,
@@ -868,7 +870,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     if (is_rsna_active) {
       //Rendered above borders in Section 6b so historical borders do not occlude or hijack rSNA clicks
     } else if (is_land_surface_vector) {
-      let isolated_cat = options.isolatedCategoryId ?? null
+      let isolated_ids = Array.isArray(options.isolatedCategoryIds) ? options.isolatedCategoryIds : []
+      let isolated_set = new Set<number>(isolated_ids)
+      let has_iso = isolated_set.size > 0
+      let iso_key = isolated_ids.join(',')
+      let non_land_op = (options.activeLayer?.non_land_opacity !== undefined && Number.isFinite(options.activeLayer.non_land_opacity))
+        ? Math.max(0, Math.min(1, options.activeLayer.non_land_opacity))
+        : 1.0
       let alpha_full = Math.round(opacity * 255)
       let vector_feats = land_surface_vector_feats
       let ocean_poly: [number, number][] = []
@@ -911,7 +919,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             37,
             47,
             84,
-            (isolated_cat !== null && isolated_cat !== 0) ? 45 : alpha_full,
+            (has_iso && !isolated_set.has(0)) ? Math.round(45 * non_land_op) : Math.round(alpha_full * non_land_op),
           ],
           getPolygon: (arg0_d: any) => arg0_d.polygon,
           parameters: { depthTest: false },
@@ -938,7 +946,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           getFillColor: (arg0_f: any) => {
             let phase = arg0_f.properties?.phase
             let phase_id = (phase === 'glacier') ? -1 : 1
-            let is_dimmed = (isolated_cat !== null && isolated_cat !== phase_id)
+            let is_dimmed = (has_iso && !isolated_set.has(phase_id))
             let target_alpha = is_dimmed ? 40 : alpha_full
             if (phase === 'glacier')
               return [255, 255, 225, target_alpha]
@@ -947,7 +955,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           getLineColor: (arg0_f: any) => {
             let phase = arg0_f.properties?.phase
             let phase_id = (phase === 'glacier') ? -1 : 1
-            let is_dimmed = (isolated_cat !== null && isolated_cat !== phase_id)
+            let is_dimmed = (has_iso && !isolated_set.has(phase_id))
             let target_alpha = is_dimmed ? 35 : Math.round(alpha_full * 0.65)
             return [20, 32, 42, target_alpha]
           },
@@ -960,8 +968,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           pickable: !is_drawing,
           stroked: true,
           updateTriggers: {
-            getFillColor: [opacity, isolated_cat],
-            getLineColor: [opacity, isolated_cat],
+            getFillColor: [opacity, iso_key],
+            getLineColor: [opacity, iso_key],
           },
           _subLayerProps: {
             'polygons-fill': {
@@ -1047,12 +1055,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           heightmapEnabled: heightmap_config.enabled,
           image: null,
           invertPalette: fast_ov ? fast_ov.invertPalette : Boolean(invert_palette),
-          isolatedCategoryId: fast_ov ? null : (options.isolatedCategoryId ?? null),
+          isolatedCategoryIds: fast_ov ? [] : (options.isolatedCategoryIds || []),
           legendType: fast_ov ? fast_ov.legendType : (options.activeLayer?.legend?.type || ''),
           logSigma: fast_ov ? fast_ov.logSigma : (options.logSigma ?? 1.0),
           maxVal: gpu_max,
           midpoint: eff_midpoint,
           minVal: gpu_min,
+          nonLandOpacity: fast_ov ? fast_ov.nonLandOpacity : (options.activeLayer?.non_land_opacity !== undefined ? options.activeLayer.non_land_opacity : 1.0),
           opacity: opacity,
           parameters: {
             depthTest: true,
@@ -1224,7 +1233,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.onSelectCustomVectorFeature,
     options.onHoverCustomVectorFeature,
     options.onSelectDrawnPolygon,
-    options.isolatedCategoryId,
+    options.isolatedCategoryIds,
     options.landSurfaceRenderMode,
     land_surface_vector_feats,
     options.rsnaEnabled,

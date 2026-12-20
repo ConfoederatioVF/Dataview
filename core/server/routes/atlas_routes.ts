@@ -32,7 +32,7 @@ let gzip_async = promisify(gzip)
 
 interface CachedBordersEntry {
   content_type: string
-  encoding?: 'gzip'
+  encoding?: 'br' | 'gzip'
   is_empty_warning: boolean
   payload: Buffer
 }
@@ -134,13 +134,31 @@ function setAtlasResponseLru (arg0_key: string, arg1_entry: CachedBordersEntry):
 }
 
 /**
- * Checks whether an incoming HTTP request originates from localhost loopback.
+ * Checks whether an incoming HTTP request originates directly from localhost loopback without a proxy or forced compression.
+ *
+ * @param {IncomingMessage} arg0_req
+ *
+ * @returns {boolean}
  */
 function isLocalhostRequest (arg0_req: IncomingMessage): boolean {
-  if (process.env.NODE_ENV === 'production' && process.env.VITE_PUBLIC_BUILD)
+  //Convert from parameters
+  let req = arg0_req
+
+  //Guard clauses
+  if (
+    (process.env.NODE_ENV === 'production' && process.env.VITE_PUBLIC_BUILD) ||
+    req.headers['x-forwarded-for'] ||
+    req.headers['cf-ray'] ||
+    req.headers['force-compression']
+  ) {
     return false
-  let host = String(arg0_req.headers.host || '').toLowerCase()
-  let addr = String(arg0_req.socket?.remoteAddress || '')
+  }
+
+  //Declare local instance variables
+  let addr = String(req.socket?.remoteAddress || '')
+  let host = String(req.headers.host || '').toLowerCase()
+
+  //Return statement
   return (
     host.startsWith('localhost') ||
     host.startsWith('127.0.0.1') ||
@@ -386,7 +404,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
         if (wire_buf.byteLength <= 48*1024*1024) {
           setAtlasResponseLru(tl_cache_key, {
             content_type: 'application/octet-stream',
-            encoding: enc_mode === 'gzip' ? 'gzip' : undefined,
+            encoding: enc_mode === 'raw' ? undefined : enc_mode,
             is_empty_warning: false,
             payload: wire_buf,
           })
@@ -521,12 +539,13 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       can_serve_binary
     )
 
+    let supports_br = accept_encoding.includes('br')
     let supports_gzip = accept_encoding.includes('gzip')
     let is_local = isLocalhostRequest(req)
-    let send_gzip = wants_binary
-      ? Boolean(!is_local && supports_gzip)
-      : supports_gzip
-    let fmt_tag = wants_binary ? (send_gzip ? 'bin-gz' : 'bin-raw') : (send_gzip ? 'json-gz' : 'json-raw')
+    let enc_mode: 'br' | 'gzip' | 'raw' = is_local
+      ? 'raw'
+      : (supports_br ? 'br' : (supports_gzip ? 'gzip' : 'raw'))
+    let fmt_tag = wants_binary ? `bin-${enc_mode}` : `json-${enc_mode}`
     let zoom_tag = resolveCanonicalBordersZoomTag(dataset, zoom, min_zoom_adm0, min_zoom_adm1, min_zoom_adm2, min_zoom_adm3)
     let cache_key = `${dataset}:${fmt_tag}:${year}-${month || 1}-${day || 1}:${zoom_tag}:${bbox ? bbox.join(',') : ''}`
     let cache_control_header = (process.env.NODE_ENV === 'production' && process.env.VITE_PUBLIC_BUILD)
@@ -542,7 +561,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       res.setHeader('X-Atlas-Cache-Status', atlas_cache_status)
       res.setHeader('X-Atlas-Manifest-Sig', manifest_sig)
       if (wants_binary) {
-        let ver = (arg0_entry.encoding !== 'gzip' && arg0_entry.payload.length >= 8)
+        let ver = (!arg0_entry.encoding && arg0_entry.payload.length >= 8)
           ? arg0_entry.payload.readUInt32LE(4)
           : (isSubadminV3Available() ? 3 : 2)
         res.setHeader('X-Atlas-Format', ver === 3 ? 'dvsb-v3' : 'dvsb-v2')
@@ -552,8 +571,8 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
         (arg0_entry.is_empty_warning || atlas_cache_status !== 'fresh') ? 'no-store, no-cache, must-revalidate' : cache_control_header
       )
       res.setHeader('Vary', 'Accept-Encoding')
-      if (arg0_entry.encoding === 'gzip')
-        res.setHeader('Content-Encoding', 'gzip')
+      if (arg0_entry.encoding)
+        res.setHeader('Content-Encoding', arg0_entry.encoding)
       res.setHeader('Content-Length', arg0_entry.payload.length)
       res.end(arg0_entry.payload)
     }
@@ -570,7 +589,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     }
 
     //Synchronous warm fast path bypasses Promises/AbortController when DVSB v2 caches are hot in RAM
-    if (wants_binary && !send_gzip && !in_flight_atlas_requests.has(cache_key)) {
+    if (wants_binary && enc_mode === 'raw' && !in_flight_atlas_requests.has(cache_key)) {
       let sync_buf = AtlasBordersService.tryGetBordersBinarySync(year, {
         bbox,
         dataset,
@@ -623,10 +642,12 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
               signal: controller.signal,
               zoom,
             })
-            let payload_buf = send_gzip ? await gzip_async(bin_buf, { level: 1 }) : bin_buf
+            let payload_buf = enc_mode === 'br'
+              ? await brotli_async(bin_buf, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } })
+              : (enc_mode === 'gzip' ? await gzip_async(bin_buf, { level: 1 }) : bin_buf)
             let entry: CachedBordersEntry = {
               content_type: 'application/octet-stream',
-              encoding: send_gzip ? 'gzip' : undefined,
+              encoding: enc_mode === 'raw' ? undefined : enc_mode,
               is_empty_warning: has_missing_subadmin_levels,
               payload: payload_buf,
             }
@@ -650,13 +671,15 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
 
           let json_str = JSON.stringify(borders_payload)
           let raw_buf = Buffer.from(json_str, 'utf8')
-          let payload_buf = send_gzip ? await gzip_async(raw_buf, { level: 1 }) : raw_buf
+          let payload_buf = enc_mode === 'br'
+            ? await brotli_async(raw_buf, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } })
+            : (enc_mode === 'gzip' ? await gzip_async(raw_buf, { level: 1 }) : raw_buf)
           let is_empty_json = isSubadminDatasetId(dataset)
             ? (borders_payload.features.length === 0 || has_missing_subadmin_levels)
             : (borders_payload.features.length === 0 && year >= -3000)
           let entry: CachedBordersEntry = {
             content_type: 'application/json',
-            encoding: send_gzip ? 'gzip' : undefined,
+            encoding: enc_mode === 'raw' ? undefined : enc_mode,
             is_empty_warning: is_empty_json,
             payload: payload_buf,
           }

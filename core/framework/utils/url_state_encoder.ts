@@ -137,8 +137,8 @@ export function buildCanonicalCapturePath (arg0_parsed: ParsedUrlState): string 
     if (lm_id !== undefined && lm_id !== 0)
       params_array.push(`lm=${lm_id}`)
   }
-  if (parsed.isolatedCategoryId !== undefined && parsed.isolatedCategoryId !== null)
-    params_array.push(`iso=${Math.trunc(parsed.isolatedCategoryId)}`)
+  if (parsed.isolatedCategoryIds && parsed.isolatedCategoryIds.length > 0)
+    params_array.push(`iso=${parsed.isolatedCategoryIds.map((arg0_n) => Math.trunc(arg0_n)).join(',')}`)
 
   if (parsed.rsna) {
     let rp: string[] = []
@@ -235,6 +235,8 @@ export function buildCanonicalCapturePath (arg0_parsed: ParsedUrlState): string 
       dp_parts.push('grat:0')
     if (parsed.display.legendPosition && parsed.display.legendPosition !== 'top-left')
       dp_parts.push(`leg:${encodeIdOrFallback('legend_positions', parsed.display.legendPosition)}`)
+    if (parsed.display.lightMode === true)
+      dp_parts.push('lm:1')
     if (parsed.display.showTooltips === false)
       dp_parts.push('tip:0')
     if (parsed.display.uiVisible === false)
@@ -314,8 +316,8 @@ export function buildShareUrl (
       params_array.push(`lm=${encodeIdOrFallback('render_modes', snap.landSurfaceMode)}`)
   }
 
-  if (snap.isolatedCategoryId !== null && snap.isolatedCategoryId !== undefined && Number.isFinite(snap.isolatedCategoryId))
-    params_array.push(`iso=${Math.trunc(snap.isolatedCategoryId)}`)
+  if (snap.isolatedCategoryIds && snap.isolatedCategoryIds.length > 0)
+    params_array.push(`iso=${snap.isolatedCategoryIds.filter((arg0_n) => Number.isFinite(arg0_n)).map((arg0_n) => Math.trunc(arg0_n)).join(',')}`)
 
   if (l_defaults.isRsna && snap.rsnaConfig) {
     let rsna_parts: string[] = []
@@ -397,6 +399,8 @@ export function buildShareUrl (
     let cur_ccc = (snap.stadesterConfig.capitalConstantColor || '#FFDC00').replace(/^#/, '').toLowerCase()
     if (cur_ccc !== def_ccc && /^[0-9a-f]{6}$/.test(cur_ccc))
       st_diff.capitalConstantColor = `#${cur_ccc}`
+    if (Array.isArray(snap.stadesterConfig.selectedRegions) && snap.stadesterConfig.selectedRegions.length > 0)
+      st_diff.selectedRegions = snap.stadesterConfig.selectedRegions
 
     let so_parts = serialiseStadesterOverrides(st_diff)
     if (so_parts.length > 0)
@@ -551,6 +555,8 @@ export function buildShareUrl (
     dp_parts.push('grat:0')
   if (snap.legendPosition && snap.legendPosition !== 'top-left')
     dp_parts.push(`leg:${encodeIdOrFallback('legend_positions', snap.legendPosition)}`)
+  if (snap.lightMode)
+    dp_parts.push('lm:1')
   if (!snap.showTooltips)
     dp_parts.push('tip:0')
   if (!snap.uiVisible)
@@ -726,6 +732,8 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`ccm:${encodeIdOrFallback('capital_color_modes', s.capitalColorMode)}`)
   if (s.capitalConstantColor)
     parts.push(`ccc:${s.capitalConstantColor.replace(/^#/, '').toLowerCase()}`)
+  if (Array.isArray(s.selectedRegions) && s.selectedRegions.length > 0)
+    parts.push(`sr:${s.selectedRegions.map((arg0_r) => encodeQueryToken(arg0_r)).join(',')}`)
 
   //Return statement
   return parts

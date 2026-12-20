@@ -677,14 +677,14 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
           <button
             type="button"
             onClick={on_back}
-            className="w-8 h-8 rounded-none bg-muted/40 border border-border hover:bg-muted/80 hover:border-primary/60 flex items-center justify-center shrink-0 text-muted-foreground hover:text-white cursor-pointer transition-colors"
+            className="w-8 h-8 rounded-none bg-muted/40 border border-border hover:bg-muted/80 hover:border-primary/60 flex items-center justify-center shrink-0 text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
             title={t.mapPanels.historicalBorders.back || 'Back'}
           >
             <Icon name="arrow_back" className="text-sm" />
           </button>
         )}
         <div className="w-8 h-8 rounded-none bg-muted/40 border border-border flex items-center justify-center shrink-0">
-          <Icon name="flag" className="text-white text-base" />
+          <Icon name="flag" className="text-foreground text-base" />
         </div>
         <div className="min-w-0">
           <div className="flex items-center gap-1.5 min-w-0">
@@ -709,7 +709,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
                       <button
                         type="button"
                         onClick={(arg0_e) => handle_single_capital_click(single_cap, arg0_e)}
-                        className="underline text-foreground hover:text-white cursor-pointer transition-colors"
+                        className="underline text-foreground hover:text-primary cursor-pointer transition-colors"
                         title={single_cap}
                       >
                         {single_cap}
@@ -764,7 +764,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
             <button
               type="button"
               onClick={on_back}
-              className="p-0.5 text-muted-foreground hover:text-white cursor-pointer shrink-0 transition-colors"
+              className="p-0.5 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 transition-colors"
               title={t.mapPanels.historicalBorders.back || 'Back'}
             >
               <Icon name="arrow_back" className="text-xs" />
@@ -816,12 +816,12 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         }
       >
         <div className="flex items-center gap-2">
-          <Icon name="info" className="text-sm text-white" />
+          <Icon name="info" className="text-sm text-foreground" />
           <span className="uppercase tracking-wider font-mono text-[11px]">
             {t.mapPanels.historicalBorders.information || 'Information'}
           </span>
         </div>
-        <div className="flex items-center gap-1 text-muted-foreground group-hover:text-white">
+        <div className="flex items-center gap-1 text-muted-foreground group-hover:text-foreground">
           <Icon
             name={is_info_collapsed ? 'expand_more' : 'expand_less'}
             className="text-base transition-transform"
@@ -944,7 +944,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         }
       >
         <div className="flex items-center gap-2 min-w-0">
-          <Icon name={is_drawn_feature ? 'polyline' : 'timeline'} className="text-sm text-white shrink-0" />
+          <Icon name={is_drawn_feature ? 'polyline' : 'timeline'} className="text-sm text-foreground shrink-0" />
           <span className="uppercase tracking-wider font-mono text-[11px] truncate">
             {is_drawn_feature
               ? `${t.mapPanels.historicalBorders.polygonActions || 'Polygon Actions'} (${vertices_count})`
@@ -972,7 +972,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
               {t.mapPanels.historicalBorders.analyticsDrawer || 'Statistics'}
             </span>
           )}
-          <div className="flex items-center gap-1 text-muted-foreground group-hover:text-white">
+          <div className="flex items-center gap-1 text-muted-foreground group-hover:text-foreground">
             <Icon
               name={is_keyframes_collapsed ? 'expand_more' : 'expand_less'}
               className="text-base transition-transform"
@@ -1096,12 +1096,12 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
             }
           >
             <div className="flex items-center gap-2">
-              <Icon name="description" className="text-sm text-white" />
+              <Icon name="description" className="text-sm text-foreground" />
               <span className="uppercase tracking-wider font-mono text-[11px]">
                 {t.mapPanels.historicalBorders.description || 'Description'}
               </span>
             </div>
-            <div className="flex items-center gap-1 text-muted-foreground group-hover:text-white">
+            <div className="flex items-center gap-1 text-muted-foreground group-hover:text-foreground">
               <Icon
                 name={is_desc_collapsed ? 'expand_more' : 'expand_less'}
                 className="text-base transition-transform"

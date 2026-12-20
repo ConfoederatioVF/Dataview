@@ -63,10 +63,11 @@ export interface UseAppUrlSyncOptions {
   is_locked_to_now: boolean
   is_og_capture: boolean
   is_playing: boolean
-  isolated_category_id: number | null
+  isolated_category_ids: number[]
   land_surface_mode: 'raster' | 'vector'
   layers: Record<string, ParsedDataLayer>
   legend_position: LegendPosition
+  light_mode: boolean
   log_sigma: number
   max_val_override: string
   min_val_override: string
@@ -89,9 +90,10 @@ export interface UseAppUrlSyncOptions {
   set_historical_borders_config: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
   set_invert_palette: React.Dispatch<React.SetStateAction<boolean>>
   set_is_locked_to_now: React.Dispatch<React.SetStateAction<boolean>>
-  set_isolated_category_id: React.Dispatch<React.SetStateAction<number | null>>
+  set_isolated_category_ids: React.Dispatch<React.SetStateAction<number[]>>
   set_land_surface_mode: React.Dispatch<React.SetStateAction<'raster' | 'vector'>>
   set_legend_position: React.Dispatch<React.SetStateAction<LegendPosition>>
+  set_light_mode: React.Dispatch<React.SetStateAction<boolean>>
   set_log_sigma: React.Dispatch<React.SetStateAction<number>>
   set_map_modes: React.Dispatch<React.SetStateAction<MapModeItem[]>>
   set_max_val_override: React.Dispatch<React.SetStateAction<string>>
@@ -296,9 +298,10 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       historicalBordersConfig: cur.historical_borders_config,
       invertPalette: cur.invert_palette,
       isNow: cur.is_locked_to_now || isDateLockedToNow(cur.timeline_year),
-      isolatedCategoryId: cur.isolated_category_id,
+      isolatedCategoryIds: cur.isolated_category_ids,
       landSurfaceMode: cur.land_surface_mode,
       legendPosition: cur.legend_position,
+      lightMode: cur.light_mode,
       logSigma: cur.log_sigma,
       maxValOverride: cur.max_val_override,
       minValOverride: cur.min_val_override,
@@ -341,13 +344,9 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       }
     }
 
-    //Update browser tab title to match snapshot date
-    if (typeof document !== 'undefined') {
-      let date_label = (cur.is_locked_to_now || isDateLockedToNow(cur.timeline_year))
-        ? 'Now'
-        : UfDate.formatFractionalYear(cur.timeline_year)
-      document.title = `${date_label} — Confoederatio Dataview`
-    }
+    //Keep browser tab title static
+    if (typeof document !== 'undefined' && document.title !== 'Confoederatio Dataview')
+      document.title = 'Confoederatio Dataview'
 
     return share_url
   }, [computeCurrentShareUrl])
@@ -393,9 +392,10 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     opts.is_locked_to_now,
     opts.is_og_capture,
     opts.is_playing,
-    opts.isolated_category_id,
+    opts.isolated_category_ids,
     opts.land_surface_mode,
     opts.legend_position,
+    opts.light_mode,
     opts.log_sigma,
     opts.max_val_override,
     opts.min_val_override,
@@ -455,8 +455,8 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
         cur.set_sync_month_with_timeline(parsed.syncMonthWithTimeline)
       if (parsed.landSurfaceMode)
         cur.set_land_surface_mode(parsed.landSurfaceMode)
-      if (parsed.isolatedCategoryId !== undefined)
-        cur.set_isolated_category_id(parsed.isolatedCategoryId)
+      if (parsed.isolatedCategoryIds !== undefined)
+        cur.set_isolated_category_ids(parsed.isolatedCategoryIds)
       if (parsed.rsna)
         cur.set_rsna_config((arg0_prev) => ({ ...arg0_prev, ...parsed.rsna }))
       if (parsed.stadester)
@@ -507,6 +507,7 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
         if (d.basemap) cur.set_basemap(d.basemap)
         if (d.showGraticule !== undefined) cur.set_show_graticule(d.showGraticule)
         if (d.legendPosition) cur.set_legend_position(d.legendPosition)
+        if (d.lightMode !== undefined) cur.set_light_mode(d.lightMode)
         if (d.showTooltips !== undefined) cur.set_show_tooltips(d.showTooltips)
         if (d.uiVisible !== undefined) cur.set_ui_visible(d.uiVisible)
       }

@@ -80,6 +80,8 @@ export interface LocalisationConfig {
     graticules?: string
     graticulesDesc?: string
     language: string
+    lightMode?: string
+    lightModeDesc?: string
     positions: {
       bottomCenter: string
       bottomLeft: string
@@ -419,6 +421,8 @@ export interface LocalisationConfig {
     agglomerationIncludes: string
     area: string
     breakdown: string
+    categories?: string
+    categoryShare?: string
     categorySplitSelected: string
     clearFilter: string
     clickToInspectCity: string
@@ -450,6 +454,7 @@ export interface LocalisationConfig {
     median: string
     minValue: string
     mostRepresented: string
+    noCategoricalRaster?: string
     noRasterDesc: string
     noRasterLoaded: string
     noSettlementsRecorded: string
@@ -638,6 +643,7 @@ export interface LocalisationConfig {
       displaying: string
       expandLegend: string
       fill: string
+      filterRegion?: string
       labelsActive: string
       logarithmicScale: string
       loss: string
@@ -650,6 +656,7 @@ export interface LocalisationConfig {
       regionalCategoricalPalette: string
       settlements: string
       settlementsCount: string
+      showAllRegions?: string
       small: string
       stable: string
       surge: string

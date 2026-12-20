@@ -203,7 +203,7 @@ export function buildOgMetaForUrl (
     meta: {
       canonical_path: canonical_path,
       description: og_description,
-      document_title: `${og_title} — ${og_cfg.dynamic_site_name}`,
+      document_title: og_cfg.base_title,
       image_alt: og_cfg.image_alt,
       image_height: og_cfg.capture_height,
       image_url: image_url,

@@ -103,12 +103,12 @@ export function SourcesSection (arg0_props: SourcesSectionProps): React.ReactEle
         title={is_collapsed ? expand_title : collapse_title}
       >
         <div className="flex items-center gap-2 min-w-0">
-          <Icon name="menu_book" className="text-sm text-white shrink-0" />
+          <Icon name="menu_book" className="text-sm text-foreground shrink-0" />
           <span className="uppercase tracking-wider font-mono text-[11px] truncate">
             {resolved_label} ({sources.length})
           </span>
         </div>
-        <div className="flex items-center gap-1 text-muted-foreground group-hover:text-white shrink-0">
+        <div className="flex items-center gap-1 text-muted-foreground group-hover:text-foreground shrink-0">
           <Icon
             name={is_collapsed ? 'expand_more' : 'expand_less'}
             className="text-base transition-transform"

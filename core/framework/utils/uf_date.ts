@@ -349,22 +349,44 @@ export let UfDate = {
 
 
   /**
-   * Formats a year number into standard UF year notation (e.g. 10000BC, 351AD, 2025AD).
+   * Formats a year number into localised UF year notation (e.g. 10000BC, 351AD, 500 av. J.-C., 500 v. Chr.).
    *
    * @param {number} arg0_year
+   * @param {string} [arg1_locale]
    *
    * @returns {string}
    */
-  formatYear: function (arg0_year: number): string {
+  formatYear: function (arg0_year: number, arg1_locale?: string): string {
     //Convert from parameters
+    let locale = arg1_locale ? String(arg1_locale).toLowerCase() : 'en-gb'
     let year = Math.floor(arg0_year)
+
+    //Declare local instance variables
+    let ad_suffix = 'AD'
+    let bc_suffix = 'BC'
+    let separator = ''
+
+    //Guard clauses
+    if (!Number.isFinite(year))
+      return ''
+
+    //Function body
+    if (locale.startsWith('fr')) {
+      ad_suffix = 'ap. J.-C.'
+      bc_suffix = 'av. J.-C.'
+      separator = ' '
+    } else if (locale.startsWith('de')) {
+      ad_suffix = 'n. Chr.'
+      bc_suffix = 'v. Chr.'
+      separator = ' '
+    }
 
     //Return statement
     if (year === 0)
-      return '1AD'
+      return `1${separator}${ad_suffix}`
     if (year < 0)
-      return `${Math.abs(year)}BC`
-    return `${year}AD`
+      return `${Math.abs(year)}${separator}${bc_suffix}`
+    return `${year}${separator}${ad_suffix}`
   },
 
 

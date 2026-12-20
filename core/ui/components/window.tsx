@@ -449,8 +449,8 @@ export let Window: React.FC<WindowProps> = function (arg0_props) {
         >
           {/* Left: Icon, Title */}
           <div className="flex items-center gap-1.5 leading-none min-w-0">
-            <Icon name={icon} className="text-white text-base shrink-0" />
-            <span className="font-bold text-white text-[var(--header-font-size)] tracking-tight truncate">
+            <Icon name={icon} className="text-foreground text-base shrink-0" />
+            <span className="font-bold text-foreground text-[var(--header-font-size)] tracking-tight truncate">
               {title}
             </span>
           </div>
@@ -466,21 +466,21 @@ export let Window: React.FC<WindowProps> = function (arg0_props) {
                   set_pinned(true)
                 }
               }}
-              className="text-white/80 hover:text-white cursor-pointer p-1 rounded-none hover:bg-muted/50 transition-colors flex items-center justify-center"
+              className="text-muted-foreground hover:text-foreground cursor-pointer p-1 rounded-none hover:bg-muted/50 transition-colors flex items-center justify-center"
               title={is_pinned ? 'Unpin into floating window' : 'Dock under Value colourbar'}
               aria-label={is_pinned ? 'Unpin window' : 'Dock window'}
             >
-              <PushpinIcon isPinned={is_pinned} className="text-white w-3.5 h-3.5" />
+              <PushpinIcon isPinned={is_pinned} className="text-current w-3.5 h-3.5" />
             </button>
 
             <button
               type="button"
               onClick={on_close}
-              className="text-white/80 hover:text-white cursor-pointer p-1 rounded-none hover:bg-muted/50 transition-colors flex items-center justify-center"
+              className="text-muted-foreground hover:text-foreground cursor-pointer p-1 rounded-none hover:bg-muted/50 transition-colors flex items-center justify-center"
               aria-label="Close window"
               title="Close window"
             >
-              <Icon name="close" className="text-white text-sm" />
+              <Icon name="close" className="text-current text-sm" />
             </button>
           </div>
         </div>

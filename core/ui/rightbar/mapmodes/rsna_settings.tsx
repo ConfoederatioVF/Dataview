@@ -85,7 +85,7 @@ export let RsnaSettings: React.FC<RsnaSettingsProps> = function (arg0_props) {
           {bucket_label}
         </div>
         <div className="flex items-center justify-between gap-1.5 pt-0.5 border-t border-border/40">
-          <span className="text-[11px] text-white font-medium truncate" title={indicator_label}>
+          <span className="text-[11px] text-foreground font-medium truncate" title={indicator_label}>
             {indicator_label}
           </span>
           {unit_label && (
@@ -100,7 +100,7 @@ export let RsnaSettings: React.FC<RsnaSettingsProps> = function (arg0_props) {
           type="button"
           onClick={on_toggle_browser}
           className={`w-full flex items-center justify-between px-2 py-1.5 border text-[11px] font-bold cursor-pointer transition-colors ${is_browser_open
-            ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-white'
+            ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground'
             : 'border-border bg-card hover:border-[rgb(200,40,40)] text-foreground'
             }`}
         >

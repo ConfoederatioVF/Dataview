@@ -1,8 +1,29 @@
 import type { StadesterColumnarSlice } from './stadester_wire_decoder.ts'
 
 export let STADTL_MAGIC = 'STADTL01'
-export let STADTL_VERSION = 1
+export let STADTL_VERSION = 2
 export let STADTL_HEADER_BYTES = 64
+
+let log_pop_decode_lut: Float32Array | null = null
+
+/**
+ * Returns a lazy 65536-entry `Float32Array` lookup table mapping `STADTL v2` quantised log2-population
+ * codes (`0,034%` relative precision across `1` to `4 B` people) back to population in thousands.
+ *
+ * @returns {Float32Array}
+ */
+function getLogPopDecodeLut (): Float32Array {
+  if (!log_pop_decode_lut) {
+    let lut = new Float32Array(65536)
+    lut[0] = 0
+    for (let q = 1; q < 65536; q++)
+      lut[q] = Math.pow(2, q/2048)/1000
+    log_pop_decode_lut = lut
+  }
+
+  //Return statement
+  return log_pop_decode_lut
+}
 
 export interface ParsedStadesterTimeline {
   cap_color_dict: string[]
@@ -102,7 +123,7 @@ export function parseStadesterTimelinePacket (arg0_ab: ArrayBuffer): ParsedStade
   if (magic !== STADTL_MAGIC)
     throw new Error(`Invalid STADTL magic: ${magic}`)
   let version = dv.getUint32(8, true)
-  if (version !== STADTL_VERSION)
+  if (version !== 1 && version !== STADTL_VERSION)
     throw new Error(`Unsupported STADTL version: ${version}`)
 
   //Declare local instance variables
@@ -149,8 +170,32 @@ export function parseStadesterTimelinePacket (arg0_ab: ArrayBuffer): ParsedStade
     entry_pool_idx = new Uint32Array(ab, off, total_frame_entries)
     off += total_frame_entries*4
   }
-  let entry_pop = new Float32Array(ab, off, total_frame_entries); off += total_frame_entries*4
-  let entry_growth = new Float32Array(ab, off, total_frame_entries); off += total_frame_entries*4
+  let entry_pop: Float32Array
+  let entry_growth: Float32Array
+  if (version === 2) {
+    let pop_deltas = new Uint16Array(ab, off, total_frame_entries)
+    off += (total_frame_entries*2 + 3) & ~3
+    let growth_i16 = new Int16Array(ab, off, total_frame_entries)
+    off += (total_frame_entries*2 + 3) & ~3
+
+    let lut = getLogPopDecodeLut()
+    entry_pop = new Float32Array(total_frame_entries)
+    entry_growth = new Float32Array(total_frame_entries)
+    for (let fi = 0; fi < num_frames; fi++) {
+      let e0 = frame_entry_starts[fi]
+      let e1 = frame_entry_starts[fi + 1]
+      let prev_q = 0
+      for (let i = e0; i < e1; i++) {
+        let q = (i === e0) ? pop_deltas[i] : ((prev_q - pop_deltas[i]) & 0xFFFF)
+        prev_q = q
+        entry_pop[i] = lut[q]
+        entry_growth[i] = growth_i16[i]*0.05
+      }
+    }
+  } else {
+    entry_pop = new Float32Array(ab, off, total_frame_entries); off += total_frame_entries*4
+    entry_growth = new Float32Array(ab, off, total_frame_entries); off += total_frame_entries*4
+  }
 
   //Section 3: Sparse capitals
   let cap_col_res = readStringDict(ab, dv, off)

@@ -64,6 +64,7 @@ export interface UrlVisualisationOverride {
 export interface UrlDisplayOverride {
   basemap?: string
   legendPosition?: LegendPosition
+  lightMode?: boolean
   showGraticule?: boolean
   showTooltips?: boolean
   uiVisible?: boolean
@@ -85,7 +86,7 @@ export interface ParsedUrlState {
   isHeadlessExport: boolean
   isNow?: boolean
   isOgCapture: boolean
-  isolatedCategoryId?: number | null
+  isolatedCategoryIds?: number[]
   landSurfaceMode?: 'raster' | 'vector'
   projection?: ProjectionType
   rsna?: UrlRsnaOverride
@@ -113,9 +114,10 @@ export interface ShareUrlSnapshot {
   historicalBordersConfig: HistoricalBordersConfig
   invertPalette: boolean
   isNow: boolean
-  isolatedCategoryId: number | null
+  isolatedCategoryIds: number[]
   landSurfaceMode: 'raster' | 'vector'
   legendPosition: LegendPosition
+  lightMode: boolean
   logSigma: number
   maxValOverride: string
   minValOverride: string

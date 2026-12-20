@@ -423,17 +423,28 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
     let wire_matches = Boolean(
       wire_buffer &&
-      doesWireMetaMatch(wire_meta, dataset, effective_year, effective_date_key, min_pop, include_aliases)
+      doesWireMetaMatch(wire_meta, dataset, effective_year, effective_date_key, min_pop, include_aliases, is_playing)
     )
 
     if (wire_matches && wire_buffer && wire_meta) {
-      let bin_key = `${dataset}:${effective_date_key}:${min_pop}:${wire_meta.maxCities}:${include_aliases ? 1 : 0}`
+      let wire_year = is_playing ? wire_meta.year : effective_year
+      let wire_date_key = is_playing ? (wire_meta.dateKey || String(wire_meta.year)) : effective_date_key
+      let is_stale_play_wire = Boolean(
+        is_playing &&
+        last_sent_enabled_ref.current &&
+        dataset === last_sent_dataset_ref.current &&
+        wire_year < last_sent_year_ref.current &&
+        effective_year >= last_sent_year_ref.current
+      )
+      if (is_stale_play_wire)
+        return
+      let bin_key = `${dataset}:${wire_date_key}:${min_pop}:${wire_meta.maxCities}:${include_aliases ? 1 : 0}`
       let is_new_wire = wire_buffer !== last_sent_wire_buf_ref.current || !last_sent_enabled_ref.current
       if (is_new_wire) {
         if (
           last_sent_enabled_ref.current &&
           (
-            effective_year !== last_sent_year_ref.current ||
+            wire_year !== last_sent_year_ref.current ||
             dataset !== last_sent_dataset_ref.current ||
             min_pop !== last_sent_min_pop_ref.current ||
             include_aliases !== last_sent_include_aliases_ref.current
@@ -452,19 +463,19 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         last_sent_include_aliases_ref.current = include_aliases
         last_sent_max_cities_ref.current = max_cities
         last_sent_min_pop_ref.current = min_pop
-        last_sent_year_ref.current = effective_year
+        last_sent_year_ref.current = wire_year
 
         let xfer_buf = wire_buffer.slice(0)
         worker_ref.current.postMessage({
           buffer: xfer_buf,
           dataset,
-          dateKey: effective_date_key,
+          dateKey: wire_date_key,
           expectViewportStream: expect_vp_stream,
           maxCities: max_cities,
           minPop: min_pop,
           preserveBase: false,
           type: 'SET_DATA_BIN',
-          year: effective_year,
+          year: wire_year,
         } as WorkerInMessage, [xfer_buf])
         return
       }
@@ -553,17 +564,9 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       year: effective_year,
     } as WorkerInMessage)
   }, [
-    cities,
-    wire_buffer,
-    wire_meta,
-    effective_year,
-    effective_date_key,
-    config?.enabled,
-    config?.dataset,
-    config?.display_options?.prefer_least_diacritics,
-    config?.maxCities,
-    config?.minPop,
-    stadester_revision,
+    cities, wire_buffer, wire_meta, effective_year, effective_date_key, is_playing,
+    config?.enabled, config?.dataset, config?.display_options?.prefer_least_diacritics,
+    config?.maxCities, config?.minPop, stadester_revision,
   ])
 
   //4. Off-thread screenspace viewport streaming (and high-cap/All world streaming) inside the Web Worker
@@ -590,9 +593,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       cancelStream(false)
       return
     }
-    if (is_playing && (prebuilt_frame || is_timeline_active_for_year)) {
-      clearRefTimeout(stream_debounce_ref)
-      set_stream_pending_safe(false)
+    if (is_playing && (playback_speed > 0.1 || prebuilt_frame || is_timeline_active_for_year)) {
+      cancelStream(false)
       return
     }
 
@@ -691,21 +693,10 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       clearRefTimeout(stream_debounce_ref)
     }
   }, [
-    config?.dataset,
-    config?.display_options?.prefer_least_diacritics,
-    config?.enabled,
-    config?.maxCities,
-    config?.minPop,
-    effective_date_key,
-    effective_year,
-    enable_viewport_streaming,
-    is_playing,
-    is_timeline_active_for_year,
-    playback_speed,
-    prebuilt_frame,
-    projection,
-    stadester_revision,
-    view_state,
+    config?.dataset, config?.display_options?.prefer_least_diacritics, config?.enabled,
+    config?.maxCities, config?.minPop, effective_date_key, effective_year, enable_viewport_streaming,
+    is_playing, is_timeline_active_for_year, playback_speed, prebuilt_frame, projection,
+    stadester_revision, view_state,
   ])
 
   //4b. Idle off-thread full-year spatial prewarm so every subsequent pan/zoom/projection jump resolves in <1ms with zero HTTP
@@ -829,7 +820,13 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     let data_ver_changed = last_dispatched_data_ver_ref.current !== data_version_ref.current
     let borders_ver_changed = last_dispatched_borders_ver_ref.current !== borders_version_ref.current
     let cities_changed_fallback = !wire_buffer && !has_prewarmed_world && last_dispatched_cities_ref.current !== cities
-    let is_waiting_for_wire = Boolean(!is_viewport_active && !has_prewarmed_world && !has_timeline_slice && wire_meta && (wire_meta.year !== effective_year || (wire_meta.dateKey && wire_meta.dateKey !== effective_date_key)))
+    let wire_matches_play = Boolean(
+      is_playing && wire_buffer && !is_viewport_active && !has_prewarmed_world && !has_timeline_slice &&
+      doesWireMetaMatch(wire_meta, effective_dataset, effective_year, effective_date_key, effective_min_pop, effective_include_aliases, true)
+    )
+    let layout_year = (wire_matches_play && wire_meta) ? wire_meta.year : effective_year
+    let layout_date_key = (wire_matches_play && wire_meta) ? (wire_meta.dateKey || String(wire_meta.year)) : effective_date_key
+    let is_waiting_for_wire = Boolean(!is_viewport_active && !has_prewarmed_world && !has_timeline_slice && !wire_matches_play && wire_meta && (wire_meta.year !== effective_year || (wire_meta.dateKey && wire_meta.dateKey !== effective_date_key)))
 
     //Do not dispatch a redundant layout on the old year's wire while the new year's STADWIR3 fetch is still in flight
     if (
@@ -850,8 +847,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       data_ver_changed ||
       borders_ver_changed ||
       cities_changed_fallback ||
-      last_dispatched_year_ref.current !== effective_year ||
-      last_dispatched_date_key_ref.current !== effective_date_key ||
+      last_dispatched_year_ref.current !== layout_year ||
+      last_dispatched_date_key_ref.current !== layout_date_key ||
       last_dispatched_opts_key_ref.current !== opts_key
     )
 
@@ -869,8 +866,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       last_dispatched_data_ver_ref.current = data_version_ref.current
       last_dispatched_cities_ref.current = cities
       last_dispatched_wire_ref.current = wire_buffer
-      last_dispatched_year_ref.current = effective_year
-      last_dispatched_date_key_ref.current = effective_date_key
+      last_dispatched_year_ref.current = layout_year
+      last_dispatched_date_key_ref.current = layout_date_key
       last_dispatched_opts_key_ref.current = opts_key
       last_dispatched_view_key_ref.current = view_key
       if (is_non_view_change)
@@ -879,7 +876,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       worker_ref.current?.postMessage(buildLayoutViewportMessage({
         config,
         dataset: effective_dataset,
-        dateKey: effective_date_key,
+        dateKey: layout_date_key,
         expectViewportStream: is_viewport_active && !has_prewarmed_world,
         expectWorldStream: needs_world_worker_fetch && !has_prewarmed_world,
         forceEmit: force_for_data,
@@ -891,7 +888,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         projection,
         reqId: current_req_id,
         selectedCityKey: selected_city_key,
-        targetYear: effective_year,
+        targetYear: layout_year,
         viewState: view_state,
         windowH: window_h,
         windowW: window_w,
@@ -922,7 +919,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     config?.enabled, config?.bubbleSize, config?.colorMode, config?.dataset, config?.display_options,
     config?.growthPalette, config?.halo, config?.heuristicCulling, config?.filled, config?.labelCollision,
     config?.largeCityContrast, config?.maxCities, config?.minPop, config?.opacity, config?.populationPalette,
-    config?.regionPalette, config?.showCapitals, config?.showLabels, enable_viewport_streaming,
+    config?.regionPalette, config?.selectedRegions, config?.showCapitals, config?.showLabels, enable_viewport_streaming,
     include_points_array, is_playing, is_timeline_active_for_year, prebuilt_frame, selected_city_key,
     projection, view_state,
   ])
@@ -949,11 +946,15 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   }
 
   let held_frame = last_rendered_frame_ref.current
+  let has_live_frame = Boolean(has_result && rendered_year !== null && (binary_attributes || (include_points_array && points.length > 0)))
+  let live_is_stale_vs_held = Boolean(
+    held_frame && (!has_live_frame || (rendered_year! < held_frame.renderedYear && held_frame.renderedYear <= effective_year))
+  )
   let can_hold_frame = Boolean(
     held_frame && config?.enabled &&
     held_frame.projection === projection &&
     (!include_points_array || (held_frame.points && held_frame.points.length > 0)) &&
-    (is_playing || rendered_year !== effective_year || is_calculating)
+    (live_is_stale_vs_held || (!is_playing && (rendered_year !== effective_year || is_calculating)))
   )
   if (can_hold_frame && held_frame) {
     //Preserve the present rendered keyframe during buffering or pause instead of snapping back to the pre-playback start frame

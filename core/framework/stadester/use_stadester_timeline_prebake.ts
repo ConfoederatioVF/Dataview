@@ -65,7 +65,9 @@ export function useStadesterTimelinePrebake (
 
   //Declare local instance variables
   let [, set_prebuilt_tick] = useState<number>(0)
+  let completed_packs_ref = useRef<Set<string>>(new Set())
   let current_year_ref = useRef<number>(p.effectiveYear)
+  let failed_packs_ref = useRef<Set<string>>(new Set())
   let in_flight_packs_ref = useRef<Map<string, StadesterTimelineWindowSpec>>(new Map())
   let last_served_year_ref = useRef<number>(-Infinity)
   let prebuilt_frames_ref = useRef<Map<number, PrebuiltTimelineFrame>>(new Map())
@@ -117,6 +119,8 @@ export function useStadesterTimelinePrebake (
   let clearPrebuilt = useCallback(() => {
     prebuilt_frames_ref.current.clear()
     prebuilt_style_key_ref.current = ''
+    completed_packs_ref.current.clear()
+    failed_packs_ref.current.clear()
     in_flight_packs_ref.current.clear()
     active_window_range_ref.current = null
     last_served_year_ref.current = -Infinity
@@ -128,6 +132,7 @@ export function useStadesterTimelinePrebake (
     if (arg0_msg.type === 'TIMELINE_PACK_ERROR') {
       let failed_spec = in_flight_packs_ref.current.get(arg0_msg.packKey)
       in_flight_packs_ref.current.delete(arg0_msg.packKey)
+      failed_packs_ref.current.add(arg0_msg.packKey)
       if (failed_spec)
         unregisterStadesterTimelineWindow(failed_spec)
       if (active_window_range_ref.current?.key === arg0_msg.packKey)
@@ -138,8 +143,11 @@ export function useStadesterTimelinePrebake (
     if (arg0_msg.type !== 'TIMELINE_FRAMES_BATCH')
       return false
 
-    if (arg0_msg.isFinal)
+    if (arg0_msg.isFinal) {
       in_flight_packs_ref.current.delete(arg0_msg.packKey)
+      if (arg0_msg.styleViewKey === prebuilt_style_key_ref.current)
+        completed_packs_ref.current.add(arg0_msg.packKey)
+    }
 
     if (arg0_msg.styleViewKey !== prebuilt_style_key_ref.current)
       return true
@@ -212,6 +220,7 @@ export function useStadesterTimelinePrebake (
       projection: p.projection,
       regionPalette: p.config?.regionPalette || 'Default',
       selectedCityKey: p.selectedCityKey,
+      selectedRegions: Array.isArray(p.config?.selectedRegions) && p.config!.selectedRegions.length > 0 ? [...p.config!.selectedRegions] : undefined,
       showCapitals: p.config?.showCapitals !== false,
       showLabels: p.config?.showLabels !== false,
       viewState: serialisable_view_state,
@@ -220,12 +229,18 @@ export function useStadesterTimelinePrebake (
     }
   }, [is_mobile, p.config, p.includePointsArray, p.projection, p.selectedCityKey, p.viewState, p.windowH, p.windowW])
 
-  let dispatch_timeline_window = useCallback((arg0_win: AlignedTimelineWindow, arg1_register_active: boolean) => {
+  let dispatch_timeline_window = useCallback((
+    arg0_win: AlignedTimelineWindow,
+    arg1_register_active: boolean,
+    arg2_is_prefetch: boolean = false
+  ) => {
     if (!p.workerRef.current || !p.config)
       return
 
     if (prebuilt_style_key_ref.current !== cur_style_view_key) {
       prebuilt_frames_ref.current.clear()
+      completed_packs_ref.current.clear()
+      failed_packs_ref.current.clear()
       in_flight_packs_ref.current.clear()
       last_served_year_ref.current = -Infinity
       prebuilt_style_key_ref.current = cur_style_view_key
@@ -234,6 +249,8 @@ export function useStadesterTimelinePrebake (
     let s_y = Math.max(-3500, Math.min(2026, arg0_win.startYear))
     let e_y = Math.max(s_y, Math.min(2026, arg0_win.endYear))
     let step = Math.max(1, arg0_win.step)
+    let cur_check_y = snapYearToAlignedWindow(Math.max(s_y, Math.min(e_y, current_year_ref.current)), arg0_win)
+    let end_check_y = snapYearToAlignedWindow(e_y, arg0_win)
     let mid_y = snapYearToAlignedWindow(Math.floor((s_y + e_y)/2), arg0_win)
     let map = prebuilt_frames_ref.current
     let spec: StadesterTimelineWindowSpec = {
@@ -246,22 +263,31 @@ export function useStadesterTimelinePrebake (
       startYear: s_y,
       step,
     }
+    let pack_key = `${buildStadesterTimelineWindowKey(spec)}:${cur_style_view_key}`
+    if (failed_packs_ref.current.has(pack_key))
+      return
     if (arg1_register_active)
       registerStadesterTimelineWindow(spec)
-    if (map.has(s_y) && map.has(mid_y) && map.has(e_y)) {
-      if (arg1_register_active)
-        active_window_range_ref.current = { end: e_y, key: `${buildStadesterTimelineWindowKey(spec)}:${cur_style_view_key}`, start: s_y }
+
+    let is_covered = Boolean(
+      (completed_packs_ref.current.has(pack_key) && map.has(cur_check_y) && map.has(end_check_y)) ||
+      (map.has(s_y) && map.has(mid_y) && map.has(end_check_y))
+    )
+    if (is_covered) {
+      if (arg1_register_active && !arg2_is_prefetch)
+        active_window_range_ref.current = { end: e_y, key: pack_key, start: s_y }
       return
     }
 
-    let pack_key = `${buildStadesterTimelineWindowKey(spec)}:${cur_style_view_key}`
     if (in_flight_packs_ref.current.has(pack_key))
+      return
+    if (arg2_is_prefetch && in_flight_packs_ref.current.size > 0)
       return
 
     //Worker cancels any previous LOAD_TIMELINE_PACK job; clear superseded in-flight entries so prefetch never stalls
     in_flight_packs_ref.current.clear()
     in_flight_packs_ref.current.set(pack_key, spec)
-    if (arg1_register_active)
+    if (arg1_register_active && (!arg2_is_prefetch || !active_window_range_ref.current))
       active_window_range_ref.current = { end: e_y, key: pack_key, start: s_y }
 
     p.workerRef.current.postMessage({
@@ -269,6 +295,7 @@ export function useStadesterTimelinePrebake (
       dataset: p.dataset,
       endYear: e_y,
       includeAliases: p.includeAliases,
+      isPlaying: Boolean(p.isPlaying && p.playbackSpeed > 0.1),
       layoutTemplate: build_layout_template(),
       maxCities: fetch_max_cities,
       minPop: p.minPop,
@@ -288,8 +315,10 @@ export function useStadesterTimelinePrebake (
     p.config,
     p.dataset,
     p.includeAliases,
+    p.isPlaying,
     p.maxCities,
     p.minPop,
+    p.playbackSpeed,
     p.workerRef,
   ])
 
@@ -315,6 +344,8 @@ export function useStadesterTimelinePrebake (
 
     if (prebuilt_style_key_ref.current !== cur_style_view_key) {
       prebuilt_frames_ref.current.clear()
+      completed_packs_ref.current.clear()
+      failed_packs_ref.current.clear()
       in_flight_packs_ref.current.clear()
       last_served_year_ref.current = -Infinity
       prebuilt_style_key_ref.current = cur_style_view_key
@@ -340,11 +371,11 @@ export function useStadesterTimelinePrebake (
       } as WorkerInMessage)
     }
 
-    dispatch_timeline_window(aligned_win, true)
+    dispatch_timeline_window(aligned_win, true, false)
     let span_yrs = Math.max(1, aligned_win.endYear - aligned_win.startYear)
     if (aligned_win.endYear < 2026 && (aligned_win.endYear - p.effectiveYear) <= Math.max(20, span_yrs*0.65) && in_flight_packs_ref.current.size === 0) {
       let next_win = resolveStadesterPlaybackWindow(aligned_win.endYear + 1, is_mobile, use_local_bbox)
-      dispatch_timeline_window(next_win, true)
+      dispatch_timeline_window(next_win, true, true)
     }
   }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, build_layout_template, can_use_timeline, cur_style_view_key, dispatch_timeline_window, fetch_max_cities, is_mobile, p.config, p.dataset, p.effectiveYear, p.includeAliases, p.maxCities, p.minPop, p.workerRef, snapped_year, use_local_bbox])
 

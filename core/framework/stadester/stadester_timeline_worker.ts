@@ -123,12 +123,36 @@ export interface TimelineWorkerContext {
 
 let active_timeline_controller: AbortController | null = null
 let active_timeline_job_id = 0
+let active_tl_pack: {
+  bbox_key: string
+  dataset: string
+  include_aliases: boolean
+  max_cities: number
+  min_pop: number
+  parsed: ReturnType<typeof parseStadesterTimelinePacket>
+  year_to_idx: Map<number, number>
+} | null = null
 let direct_sync_controller: AbortController | null = null
 let direct_sync_gen = 0
 let direct_sync_in_flight = false
+let in_flight_tl_fetch: { controller: AbortController; promise: Promise<ArrayBuffer>; url: string } | null = null
 let latest_timeline_priority_year: number | null = null
 let pending_direct_sync_msg: Extract<WorkerInMessage, { type: 'LIVE_DIRECT_SYNC' }> | null = null
 let yield_channel: MessageChannel | null = null
+
+
+/**
+ * Clears the cached parsed `STADTL01` timeline packet held in worker RAM (e.g. on cache rebuild).
+ *
+ * @returns {void}
+ */
+export function clearTimelineWorkerPackCache (): void {
+  active_tl_pack = null
+  if (in_flight_tl_fetch) {
+    try { in_flight_tl_fetch.controller.abort() } catch {}
+    in_flight_tl_fetch = null
+  }
+}
 
 /**
  * Yields to the worker message queue in `< 0,1 ms` without Chrome's 4 ms nested `setTimeout(0)` clamp.
@@ -187,11 +211,15 @@ export function cancelLiveDirectSync (): void {
  *
  * @returns {void}
  */
-export function cancelActiveTimelinePackJob (arg0_keep_direct?: boolean): void {
+export function cancelActiveTimelinePackJob (arg0_keep_direct?: boolean, arg1_keep_fetch_url?: string): void {
   active_timeline_job_id++
   if (active_timeline_controller) {
     active_timeline_controller.abort()
     active_timeline_controller = null
+  }
+  if (in_flight_tl_fetch && (!arg1_keep_fetch_url || in_flight_tl_fetch.url !== arg1_keep_fetch_url)) {
+    try { in_flight_tl_fetch.controller.abort() } catch {}
+    in_flight_tl_fetch = null
   }
   if (!arg0_keep_direct)
     cancelLiveDirectSync()
@@ -231,8 +259,27 @@ export async function handleLiveDirectSync (
       let slice_suffix = bbox_key ? `:${bbox_key}` : ''
       let yk = `${msg.dataset}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
       let slice = ctx.yearSliceCache.get(yk)
+      let fetch_ok = Boolean(slice)
 
-      if (!slice) {
+      //Fast-path RAM materialisation when LOAD_TIMELINE_PACK already downloaded STADTL01 (0 HTTP, < 0,5 ms)
+      if (
+        !slice &&
+        active_tl_pack &&
+        active_tl_pack.dataset === msg.dataset &&
+        active_tl_pack.bbox_key === bbox_key &&
+        active_tl_pack.max_cities === msg.maxCities &&
+        active_tl_pack.include_aliases === Boolean(msg.includeAliases) &&
+        Math.abs(active_tl_pack.min_pop - msg.minPop) < 1e-6
+      ) {
+        let fi = active_tl_pack.year_to_idx.get(yr)
+        if (fi !== undefined) {
+          slice = materializeStadesterTimelineFrame(active_tl_pack.parsed, fi)
+          putYearSliceCache(ctx.yearSliceCache, yk, slice, ctx.maxYearSlices)
+          fetch_ok = true
+        }
+      }
+
+      if (!slice && !fetch_ok) {
         let controller = new AbortController()
         direct_sync_controller = controller
         let url_params = buildCitiesQueryParams({
@@ -245,8 +292,9 @@ export async function handleLiveDirectSync (
         })
         try {
           let res = await fetch(`/api/stadester/cities.json?${url_params.toString()}`, {
+            priority: 'high',
             signal: controller.signal,
-          })
+          } as RequestInit)
           if (my_gen !== direct_sync_gen || controller.signal.aborted)
             break
           if (res.ok) {
@@ -256,6 +304,7 @@ export async function handleLiveDirectSync (
             let parsed = parseBinaryCitiesWireColumnar(ab)
             if (parsed) {
               slice = parsed
+              fetch_ok = true
               putYearSliceCache(ctx.yearSliceCache, yk, parsed, ctx.maxYearSlices)
             }
           }
@@ -270,6 +319,8 @@ export async function handleLiveDirectSync (
 
       if (my_gen !== direct_sync_gen)
         break
+      if (!fetch_ok)
+        continue
 
       let tpl = msg.layoutTemplate
       let frame: PrebuiltTimelineFrame
@@ -312,6 +363,7 @@ export async function handleLiveDirectSync (
           projection: tpl.projection,
           regionPalette: tpl.regionPalette || 'Default',
           selectedCityKey: tpl.selectedCityKey || null,
+          selectedRegions: tpl.selectedRegions,
           showCapitals: tpl.showCapitals !== false,
           showLabels: tpl.showLabels !== false,
           viewState: view_state,
@@ -453,58 +505,96 @@ export async function handleLoadTimelinePack (
   let msg = arg0_msg
 
   //Function body
-  cancelActiveTimelinePackJob(true)
+  let step = Math.max(1, Math.min(50, Math.round(msg.step || 1)))
+  let bbox_key = msg.bbox ? msg.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
+  let url_params = new URLSearchParams({
+    dataset: msg.dataset,
+    endYear: String(msg.endYear),
+    maxCities: String(msg.maxCities),
+    minPop: String(msg.minPop),
+    startYear: String(msg.startYear),
+    step: String(step),
+  })
+  if (bbox_key)
+    url_params.set('bbox', bbox_key)
+  if (msg.includeAliases)
+    url_params.set('includeAliases', '1')
+  let pack_url = `/api/stadester/timeline.bin?${url_params.toString()}`
+
+  //Preserve an already-downloading identical STADTL pack so style/play transitions never discard 95%-done WAN transfers
+  cancelActiveTimelinePackJob(true, pack_url)
   let my_job_id = ++active_timeline_job_id
   let controller = new AbortController()
   active_timeline_controller = controller
 
-  let step = Math.max(1, Math.min(50, Math.round(msg.step || 1)))
   let years: number[] = []
   for (let y = msg.startYear; y <= msg.endYear; y += step) {
     let adj = (y === 0) ? 1 : y
     if (years.length === 0 || years[years.length - 1] !== adj)
       years.push(adj)
   }
+  if (years.length > 0 && years[years.length - 1] < msg.endYear) {
+    let last_y = (msg.endYear === 0) ? 1 : msg.endYear
+    if (years[years.length - 1] !== last_y)
+      years.push(last_y)
+  }
   if (years.length === 0)
     return
 
-  let bbox_key = msg.bbox ? msg.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
   let slice_suffix = bbox_key ? `:${bbox_key}` : ''
+  let parsed_tl: ReturnType<typeof parseStadesterTimelinePacket> | null = null
+  let tl_year_to_idx: Map<number, number> | null = null
 
-  //Check if all requested years are already resident in `worker_year_slice_cache` (0 HTTP calls on replay / camera change!)
+  //Reuse resident STADTL01 pack in RAM if it already covers this exact query window (0 HTTP on replay / LRU roll)
+  let resident_matches = Boolean(
+    active_tl_pack &&
+    active_tl_pack.dataset === msg.dataset &&
+    active_tl_pack.bbox_key === bbox_key &&
+    active_tl_pack.max_cities === msg.maxCities &&
+    active_tl_pack.include_aliases === Boolean(msg.includeAliases) &&
+    Math.abs(active_tl_pack.min_pop - msg.minPop) < 1e-6
+  )
+
+  //Check if all requested years are already resident in `worker_year_slice_cache` or `active_tl_pack`
   let missing_any = false
   for (let i = 0; i < years.length; i++) {
     let yk = `${msg.dataset}:${years[i]}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
     if (!ctx.yearSliceCache.has(yk)) {
+      if (resident_matches && active_tl_pack!.year_to_idx.has(years[i]))
+        continue
       missing_any = true
       break
     }
   }
-
-  let parsed_tl: ReturnType<typeof parseStadesterTimelinePacket> | null = null
-  let tl_year_to_idx: Map<number, number> | null = null
+  if (!missing_any && resident_matches && active_tl_pack) {
+    parsed_tl = active_tl_pack.parsed
+    tl_year_to_idx = active_tl_pack.year_to_idx
+  }
 
   try {
     if (missing_any) {
-      let url_params = new URLSearchParams({
-        dataset: msg.dataset,
-        endYear: String(msg.endYear),
-        maxCities: String(msg.maxCities),
-        minPop: String(msg.minPop),
-        startYear: String(msg.startYear),
-        step: String(step),
-      })
-      if (bbox_key)
-        url_params.set('bbox', bbox_key)
-      if (msg.includeAliases)
-        url_params.set('includeAliases', '1')
+      let fetch_entry = (in_flight_tl_fetch && in_flight_tl_fetch.url === pack_url && !in_flight_tl_fetch.controller.signal.aborted)
+        ? in_flight_tl_fetch
+        : null
+      if (!fetch_entry) {
+        let fetch_ctrl = new AbortController()
+        let fetch_promise = fetch(pack_url, {
+          priority: 'low',
+          signal: fetch_ctrl.signal,
+        } as RequestInit).then((arg0_res) => {
+          if (!arg0_res.ok)
+            throw new Error(`HTTP ${arg0_res.status} loading Stadestér timeline pack`)
+          return arg0_res.arrayBuffer()
+        })
+        fetch_entry = { controller: fetch_ctrl, promise: fetch_promise, url: pack_url }
+        in_flight_tl_fetch = fetch_entry
+        void fetch_promise.finally(() => {
+          if (in_flight_tl_fetch === fetch_entry)
+            in_flight_tl_fetch = null
+        }).catch(() => {})
+      }
 
-      let res = await fetch(`/api/stadester/timeline.bin?${url_params.toString()}`, {
-        signal: controller.signal,
-      })
-      if (!res.ok)
-        throw new Error(`HTTP ${res.status} loading Stadestér timeline pack`)
-      let ab = await res.arrayBuffer()
+      let ab = await fetch_entry.promise
       if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
         return
 
@@ -512,6 +602,18 @@ export async function handleLoadTimelinePack (
       tl_year_to_idx = new Map<number, number>()
       for (let fi = 0; fi < parsed_tl.num_frames; fi++)
         tl_year_to_idx.set(parsed_tl.frame_years[fi], fi)
+      active_tl_pack = {
+        bbox_key,
+        dataset: msg.dataset,
+        include_aliases: Boolean(msg.includeAliases),
+        max_cities: msg.maxCities,
+        min_pop: msg.minPop,
+        parsed: parsed_tl,
+        year_to_idx: tl_year_to_idx,
+      }
+      //Abort redundant per-year HTTP direct-sync now that the full STADTL01 window is resident in RAM
+      if (latest_timeline_priority_year !== null && tl_year_to_idx.has(latest_timeline_priority_year))
+        cancelLiveDirectSync()
     }
 
     if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
@@ -542,6 +644,7 @@ export async function handleLoadTimelinePack (
       projection: tpl.projection,
       regionPalette: tpl.regionPalette || 'Default',
       selectedCityKey: tpl.selectedCityKey || null,
+      selectedRegions: tpl.selectedRegions,
       showCapitals: tpl.showCapitals !== false,
       showLabels: tpl.showLabels !== false,
       viewState: view_state,
@@ -589,7 +692,9 @@ export async function handleLoadTimelinePack (
       if (my_job_id !== active_timeline_job_id || controller.signal.aborted)
         return
 
-      let batch_size = (batch_num === 0) ? 2 : 6
+      let batch_size = msg.isPlaying
+        ? ((batch_num === 0) ? 1 : 3)
+        : ((batch_num === 0) ? 2 : 6)
       let batch_years = pickNextBatchYears(batch_size)
       if (batch_years.length === 0)
         break

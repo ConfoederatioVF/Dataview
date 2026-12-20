@@ -97,8 +97,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
             href={local_link_match[2]}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary hover:underline font-medium align-[-1px]"
-            style={{ verticalAlign: '-1px' }}
+            className="text-primary hover:underline font-medium"
           >
             {parseInline(local_link_match[1])}
           </a>
@@ -148,8 +147,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
             href={a_match[1]}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary hover:underline font-medium align-[-1px]"
-            style={{ verticalAlign: '-1px' }}
+            className="text-primary hover:underline font-medium"
           >
             {parseInline(a_match[2])}
           </a>

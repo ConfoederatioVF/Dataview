@@ -7,7 +7,7 @@ import {
   getCachedSectorBreakdown,
   snapToClosestKeyframe,
 } from '@framework/raster/breakdown_client.ts'
-import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
+import { buildDataviewTooltipHtml, createDataviewEChartsTooltip, getDataviewEChartsTheme, useDataviewIsLightMode } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { UfDate } from '@framework/utils/uf_date'
 import { useLocalisation } from '@localisation'
@@ -81,6 +81,8 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   let is_loading: boolean
   let is_percentage_mode = !layer_id.includes('total')
   let is_refining: boolean
+  let is_light_mode = useDataviewIsLightMode()
+  let last_size_ref = useRef<{ h: number; w: number }>({ h: 0, w: 0 })
   let last_refresh_nonce_ref = useRef<number>(refresh_nonce)
   let last_snapped_year_ref = useRef<number | null>(null)
   let localisation: ReturnType<typeof useLocalisation>
@@ -108,12 +110,12 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   let total_pages: number
 
   //Function body
-  display_year = UfDate.fromFractionalYear(current_year).year
-  snapped_year = snapToClosestKeyframe(display_year, available_keyframes)
-  formatted_year = UfDate.formatYear(display_year)
   localisation = useLocalisation()
   format = localisation.format
   t = localisation.t
+  display_year = UfDate.fromFractionalYear(current_year).year
+  snapped_year = snapToClosestKeyframe(display_year, available_keyframes)
+  formatted_year = UfDate.formatYear(display_year, localisation.locale)
   effective_countries = useMemo(() => {
     if (selected_countries && selected_countries.length > 0)
       return selected_countries
@@ -284,54 +286,57 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
     }
   }, [countries_key, snapped_year, is_playing, layer_id, refresh_nonce])
 
-  //Resize observer for responsive panel updates
+  //Resize observer for responsive panel updates with integer delta threshold to eliminate 1-2px static jitter
   useEffect(() => {
     let container = container_ref.current
     if (!container)
       return
 
-    let trigger_resize = function () {
-      if (echart_ref.current) {
-        let instance = echart_ref.current.getEchartsInstance?.()
+    let raf_id = 0
+    let apply_size = function (arg0_w: number, arg1_h: number) {
+      if (arg0_w <= 0 || arg1_h <= 0)
+        return
+      let prev = last_size_ref.current
+      if (prev.w > 0 && Math.abs(arg0_w - prev.w) < 2 && Math.abs(arg1_h - prev.h) < 2)
+        return
+      last_size_ref.current = { h: arg1_h, w: arg0_w }
+      set_container_width(arg0_w)
+      set_container_height(arg1_h)
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
+      raf_id = requestAnimationFrame(() => {
+        raf_id = 0
+        let instance = echart_ref.current?.getEchartsInstance?.()
         if (instance && !instance.isDisposed?.())
-          instance.resize()
-      }
+          instance.resize({ height: arg1_h, width: arg0_w })
+      })
     }
 
     let observer = new ResizeObserver((arg0_entries) => {
       for (let i = 0; i < arg0_entries.length; i++) {
         let entry = arg0_entries[i]
-        let width = entry.contentRect.width
-        let height = entry.contentRect.height
-        if (width > 0)
-          set_container_width(Math.round(width))
-        if (height > 0)
-          set_container_height(Math.round(height))
+        apply_size(Math.floor(entry.contentRect.width), Math.floor(entry.contentRect.height))
       }
-      requestAnimationFrame(trigger_resize)
     })
     observer.observe(container)
+    apply_size(Math.floor(container.clientWidth), Math.floor(container.clientHeight))
 
-    if (container.clientWidth > 0)
-      set_container_width(container.clientWidth)
-    if (container.clientHeight > 0)
-      set_container_height(container.clientHeight)
-
-    trigger_resize()
-    let t1 = setTimeout(trigger_resize, 100)
-    let t2 = setTimeout(trigger_resize, 300)
-
-    window.addEventListener('resize', trigger_resize)
+    let handle_window_resize = function () {
+      if (container_ref.current)
+        apply_size(Math.floor(container_ref.current.clientWidth), Math.floor(container_ref.current.clientHeight))
+    }
+    window.addEventListener('resize', handle_window_resize)
     return () => {
       observer.disconnect()
-      window.removeEventListener('resize', trigger_resize)
-      clearTimeout(t1)
-      clearTimeout(t2)
+      window.removeEventListener('resize', handle_window_resize)
+      if (raf_id)
+        cancelAnimationFrame(raf_id)
     }
   }, [])
 
   //Build ECharts 100% split-bar configuration
   option = useMemo(() => {
+    let theme = getDataviewEChartsTheme(is_light_mode)
     let active_prof = active_variable_selectors.profession || 'agriculture'
     let entity_labels = paged_country_names
     let normalized_entities: Record<string, number>[]
@@ -393,7 +398,7 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
           },
         },
         itemStyle: {
-          borderColor: '#18181b',
+          borderColor: is_light_mode ? '#ffffff' : '#18181b',
           borderWidth: 0.5,
           color: arg0_sector.color,
           opacity: is_active_prof ? 1 : 0.88,
@@ -429,7 +434,7 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
         itemHeight: 9,
         itemWidth: 12,
         right: '4%',
-        textStyle: { color: '#a1a1aa', fontSize: 10 },
+        textStyle: { color: theme.axisLabelColor, fontSize: 10 },
         top: '2px',
       },
       series: series_list,
@@ -453,19 +458,19 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
       }),
       xAxis: {
         axisLabel: {
-          color: '#71717a',
+          color: theme.textMuted,
           fontSize: 8.5,
           formatter: '{value}%',
         },
-        axisLine: { lineStyle: { color: '#27272a' } },
+        axisLine: { lineStyle: { color: theme.axisLineColor } },
         max: 100,
         min: 0,
-        splitLine: { lineStyle: { color: 'rgba(255,255,255,0.06)' } },
+        splitLine: { lineStyle: { color: theme.axisSplitLineColor } },
         type: 'value',
       },
       yAxis: {
         axisLabel: {
-          color: '#d4d4d8',
+          color: theme.textPrimary,
           ellipsis: '...',
           fontSize: 10,
           fontWeight: 'bold',
@@ -473,7 +478,7 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
           overflow: 'truncate',
           width: 140,
         },
-        axisLine: { lineStyle: { color: '#3f3f46' } },
+        axisLine: { lineStyle: { color: theme.axisLineColor } },
         axisTick: { show: false },
         data: entity_labels,
         inverse: true,
@@ -483,16 +488,18 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   }, [
     active_variable_selectors.profession,
     by_country_data,
+    container_height,
     formatted_year,
     global_sector_data,
     has_countries,
+    is_light_mode,
     paged_country_names,
   ])
 
   //Return statement
   return (
-    <div className="h-full w-full flex flex-col min-h-0 select-none">
-      <div className="flex items-center justify-between px-2 pt-1 pb-1 border-b border-border/40 text-[11px] bg-muted/20">
+    <div className="h-full w-full flex flex-col min-h-0 overflow-hidden select-none">
+      <div className="flex items-center justify-between px-2 pt-1 pb-1 border-b border-border/40 text-[11px] bg-muted/20 shrink-0">
         <div className="flex items-center gap-2 truncate">
           <span className="font-bold text-foreground flex items-center gap-1">
             <Icon name="work" className="text-primary text-xs" />
@@ -550,7 +557,7 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
         <ReactECharts
           ref={echart_ref}
           option={option}
-          style={{ height: '100%', width: '100%' }}
+          style={{ bottom: 0, height: '100%', left: 0, position: 'absolute', right: 0, top: 0, width: '100%' }}
           opts={{ renderer: 'canvas' }}
           notMerge={true}
         />

@@ -5,7 +5,9 @@ import {
   getOptionalPaletteLut,
   getPopRgb,
   isKnownRegionAlias,
+  REGION_DEFINITIONS,
   resolveRegionColorRgb,
+  resolveRegionIndex,
   writeGrowthRgba,
 } from './stadester_colours.ts'
 import { placeColumnarViewportLabels } from './stadester_label_placer.ts'
@@ -53,6 +55,7 @@ export interface ColumnarLayoutRequest {
   projection: string
   regionPalette: string
   selectedCityKey: string | null
+  selectedRegions?: string[]
   showCapitals: boolean
   showLabels: boolean
   viewState: any
@@ -567,8 +570,76 @@ export function runColumnarViewportLayout (
   }
 
   //Function body
-  let sel = selectColumnarScreenspaceIndices(slice, reconciled.is_capital, req, grid)
+  let is_region_mode = (req.colorMode === 'region' || req.colorMode === 'continent')
+  let region_filter_mask = 0
+  if (is_region_mode && Array.isArray(req.selectedRegions) && req.selectedRegions.length > 0) {
+    for (let i = 0; i < req.selectedRegions.length; i++) {
+      let rk = req.selectedRegions[i]
+      for (let d = 0; d < REGION_DEFINITIONS.length; d++) {
+        if (REGION_DEFINITIONS[d].key === rk) {
+          region_filter_mask |= (1 << d)
+          break
+        }
+      }
+    }
+  }
+  let has_region_filter = region_filter_mask !== 0
+
+  let sel = selectColumnarScreenspaceIndices(
+    slice,
+    reconciled.is_capital,
+    has_region_filter ? { ...req, maxCities: 0 } : req,
+    grid
+  )
   let raw_selected_idxs = sel.selected_idxs
+  let visible_count = sel.on_screen_count
+  let sel_is_pop_asc = Boolean(sel.is_pop_asc)
+  let sel_is_two_desc_runs = sel.is_two_desc_runs
+  let sel_cap_run_end = sel.cap_run_end ?? 0
+  let sel_selected_caps = sel.selected_caps ?? null
+
+  if (has_region_filter) {
+    let reg_idx_lut = new Int8Array(slice.region_dict.length)
+    for (let r = 0; r < slice.region_dict.length; r++) {
+      let reg_str = slice.region_dict[r]
+      reg_idx_lut[r] = isKnownRegionAlias(reg_str) ? resolveRegionIndex(reg_str) : -1
+    }
+    let rids = slice.region_ids
+    let cap_arr_f = reconciled.is_capital
+    let filtered_caps: number[] = []
+    let filtered_rest: number[] = []
+    for (let i = 0; i < raw_selected_idxs.length; i++) {
+      let s_idx = raw_selected_idxs[i]
+      let rid = rids[s_idx]
+      let r_idx = (rid !== 65535 && rid < reg_idx_lut.length) ? reg_idx_lut[rid] : -1
+      if (r_idx === -1)
+        r_idx = resolveRegionIndex(undefined, [coords[s_idx*2], coords[s_idx*2 + 1]])
+      if ((region_filter_mask & (1 << r_idx)) === 0)
+        continue
+      if (cap_arr_f[s_idx] === 1)
+        filtered_caps.push(s_idx)
+      else
+        filtered_rest.push(s_idx)
+    }
+    visible_count = filtered_caps.length + filtered_rest.length
+    if (req.maxCities > 0 && visible_count > req.maxCities) {
+      filtered_caps.sort((arg0_a, arg1_b) => (pops[arg1_b] || 0) - (pops[arg0_a] || 0))
+      filtered_rest.sort((arg0_a, arg1_b) => (pops[arg1_b] || 0) - (pops[arg0_a] || 0))
+    }
+    let target_len = (req.maxCities > 0 && visible_count > req.maxCities) ? req.maxCities : visible_count
+    let next_raw = new Uint32Array(target_len)
+    let w = 0
+    for (let i = 0; i < filtered_caps.length && w < target_len; i++)
+      next_raw[w++] = filtered_caps[i]
+    for (let i = 0; i < filtered_rest.length && w < target_len; i++)
+      next_raw[w++] = filtered_rest[i]
+    raw_selected_idxs = next_raw
+    sel_is_pop_asc = false
+    sel_is_two_desc_runs = false
+    sel_cap_run_end = 0
+    sel_selected_caps = null
+  }
+
   let selected_idxs = raw_selected_idxs
   let p_len = selected_idxs.length
   let cap_arr = reconciled.is_capital
@@ -576,16 +647,16 @@ export function runColumnarViewportLayout (
   //Painter's order: ascending by population (equivalent to ascending pixelRadius since calcRadius is monotonic in pop)
   let cap_run_end = 0
   let did_merge_own_buf = false
-  let is_pop_asc = Boolean(sel.is_pop_asc)
+  let is_pop_asc = sel_is_pop_asc
   let non_run_start = 0
   let is_two_desc_runs = false
   if (is_pop_asc) {
     did_merge_own_buf = true
-  } else if (sel.is_two_desc_runs === true) {
+  } else if (sel_is_two_desc_runs === true) {
     is_two_desc_runs = true
-    cap_run_end = sel.cap_run_end ?? 0
+    cap_run_end = sel_cap_run_end
     non_run_start = cap_run_end
-  } else if (sel.is_two_desc_runs === false) {
+  } else if (sel_is_two_desc_runs === false) {
     is_two_desc_runs = false
   } else {
     is_two_desc_runs = true
@@ -657,7 +728,6 @@ export function runColumnarViewportLayout (
   let growth_lut = is_growth_mode && !growth_u32_luts && req.growthPalette !== 'Rainbow'
     ? getOptionalPaletteLut(req.growthPalette)
     : null
-  let is_region_mode = (req.colorMode === 'region' || req.colorMode === 'continent')
   let pop_lut = req.colorMode === 'population' ? getOptionalPaletteLut(req.populationPalette) : null
   let region_rgb_lut: Array<[number, number, number] | null> = []
   if (is_region_mode) {
@@ -685,7 +755,7 @@ export function runColumnarViewportLayout (
 
   //O(1) generation-stamped selected-index map: skip completely when all visible cities are selected (maxCities <= 0)
   //or when label placement sweeps selected indices linearly!
-  let all_slice_selected = Boolean(p_len === slice.count || req.maxCities <= 0)
+  let all_slice_selected = Boolean(!has_region_filter && (p_len === slice.count || req.maxCities <= 0))
   let labels_need_sel_pos = Boolean(has_labels && !all_slice_selected && (!req.heuristicCulling || (!is_two_desc_runs && !is_pop_asc)))
   let need_sel_pos = Boolean(labels_need_sel_pos || req.selectedCityKey)
   let sel_stamp = need_sel_pos ? acquireSelPosStamp(slice.count) : null
@@ -890,7 +960,7 @@ export function runColumnarViewportLayout (
       raw_selected_idxs,
       sel_pos_gen: sel_gen_arr,
       sel_pos_gen_val: sel_gen_val,
-      selected_caps: sel.selected_caps ?? null,
+      selected_caps: sel_selected_caps,
       selected_idxs,
       zoom,
       zoom_factor,
@@ -920,6 +990,6 @@ export function runColumnarViewportLayout (
     selectedCityPoint: selected_city_point,
     totalCount: p_len,
     transfers,
-    visibleCount: sel.on_screen_count,
+    visibleCount: visible_count,
   }
 }

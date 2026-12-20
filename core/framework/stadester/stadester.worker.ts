@@ -11,13 +11,9 @@ import {
 import { ensureSliceMacroGrid } from './stadester_macro_grid.ts'
 import { isZoomedViewportBBox } from './stadester_screenspace_cull.ts'
 import {
-  buildGlobeViewportIfNeeded,
-  cancelActiveTimelinePackJob,
-  fetchAndCachePrewarmYear,
-  handleLiveDirectSync,
-  handleLoadTimelinePack,
-  putYearSliceCache,
-  updateTimelinePriorityYear,
+  buildGlobeViewportIfNeeded, cancelActiveTimelinePackJob, clearTimelineWorkerPackCache,
+  fetchAndCachePrewarmYear, handleLiveDirectSync, handleLoadTimelinePack,
+  putYearSliceCache, updateTimelinePriorityYear,
 } from './stadester_timeline_worker.ts'
 import {
   buildBorderLookup,
@@ -251,6 +247,7 @@ function executeAndPostLayout (
     projection: msg.projection,
     regionPalette: msg.regionPalette || 'Default',
     selectedCityKey: msg.selectedCityKey || null,
+    selectedRegions: Array.isArray(msg.selectedRegions) && msg.selectedRegions.length > 0 ? msg.selectedRegions : undefined,
     showCapitals: msg.showCapitals !== false,
     showLabels: msg.showLabels !== false,
     viewState: view_state,
@@ -263,7 +260,8 @@ function executeAndPostLayout (
   let is_globe = msg.projection === 'Globe'
   let zoom = view_state?.zoom ?? (is_globe ? 3 : 1.2)
   let zoom_factor = Math.max(1.0, Math.min(1.8, 1.0 + (is_cartesian ? (zoom - 2.8)*0.12 : (is_globe ? (zoom - 3.0)*0.08 : (zoom - 1.2)*0.08))))
-  let cur_style_sig = `${active_slice_gen}:${active_data_gen}:${current_year}:${msg.projection}:${layout_req.bubbleSize}:${layout_req.colorMode}:${layout_req.growthPalette}:${layout_req.populationPalette}:${layout_req.regionPalette}:${layout_req.largeCityContrast}:${layout_req.opacity}:${layout_req.isMobile ? 1 : 0}:${layout_req.showCapitals ? 1 : 0}:${layout_req.maxCities}:${Math.round(zoom_factor*10000)}`
+  let sel_reg_sig = (layout_req.selectedRegions && layout_req.selectedRegions.length > 0) ? layout_req.selectedRegions.join(',') : ''
+  let cur_style_sig = `${active_slice_gen}:${active_data_gen}:${current_year}:${msg.projection}:${layout_req.bubbleSize}:${layout_req.colorMode}:${layout_req.growthPalette}:${layout_req.populationPalette}:${layout_req.regionPalette}:${sel_reg_sig}:${layout_req.largeCityContrast}:${layout_req.opacity}:${layout_req.isMobile ? 1 : 0}:${layout_req.showCapitals ? 1 : 0}:${layout_req.maxCities}:${Math.round(zoom_factor*10000)}`
   let cur_exact_bbox = computeViewportBoundingBox(view_state, msg.projection, window_w, window_h, 1.0)
   let cur_is_zoomed = Boolean(view_state && isZoomedViewportBBox(cur_exact_bbox))
   let is_flat_2d = Boolean(!is_globe && (view_state?.pitch ?? 0) <= 0.5 && Math.abs(view_state?.bearing ?? 0) <= 0.5)
@@ -272,6 +270,7 @@ function executeAndPostLayout (
     !msg.forceEmit &&
     !arg1_stream_meta &&
     !layout_req.includePointsArray &&
+    sel_reg_sig === '' &&
     active_slice.count > 0 &&
     last_gpu_points_state !== null &&
     last_gpu_points_state.style_sig === cur_style_sig &&
@@ -552,6 +551,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     abortActivePrewarm()
     abortActiveViewportStream()
     cancelActiveTimelinePackJob()
+    clearTimelineWorkerPackCache()
     worker_viewport_cache.clear()
     worker_year_slice_cache.clear()
     viewport_prefetch_in_flight.clear()
@@ -569,14 +569,15 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
   }
 
   if (msg.type === 'LOAD_TIMELINE_PACK' || msg.type === 'LIVE_DIRECT_SYNC') {
+    if (msg.type === 'LIVE_DIRECT_SYNC' || msg.isPlaying) {
+      abortActivePrewarm()
+      abortActiveViewportStream()
+    }
     let worker_self = self as unknown as Worker
     let tl_ctx = {
       maxYearSlices: MAX_WORKER_YEAR_SLICES,
       postMessage: (arg0_out: WorkerOutMessage, arg1_transfers?: Transferable[]) => {
-        if (arg1_transfers && arg1_transfers.length > 0)
-          worker_self.postMessage(arg0_out, arg1_transfers)
-        else
-          worker_self.postMessage(arg0_out)
+        worker_self.postMessage(arg0_out, arg1_transfers && arg1_transfers.length > 0 ? arg1_transfers : [])
       },
       yearSliceCache: worker_year_slice_cache,
     }

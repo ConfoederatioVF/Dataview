@@ -113,7 +113,7 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
       {/* Header */}
       <div className="flex items-center justify-between pb-1 border-b border-border/40">
         <div className="flex items-center gap-1.5">
-          <Icon name="flag" className="text-white text-xs" />
+          <Icon name="flag" className="text-foreground text-xs" />
           <span className="font-semibold text-foreground">{t.mapmodes.borders.appearance}</span>
         </div>
         <span className="text-[10px] px-1.5 py-0.2 bg-muted/40 text-foreground border border-border font-mono">

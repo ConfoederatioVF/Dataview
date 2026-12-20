@@ -256,9 +256,15 @@ export function parseUrlState (
 
   let raw_iso = params.get('iso')
   if (raw_iso !== null && raw_iso !== '') {
-    let parsed_iso = parseInt(raw_iso, 10)
-    if (Number.isFinite(parsed_iso)) {
-      result.isolatedCategoryId = parsed_iso
+    let iso_tokens = raw_iso.split(',')
+    let parsed_iso_list: number[] = []
+    for (let i = 0; i < iso_tokens.length; i++) {
+      let parsed_iso = parseInt(iso_tokens[i].trim(), 10)
+      if (Number.isFinite(parsed_iso) && !parsed_iso_list.includes(parsed_iso))
+        parsed_iso_list.push(parsed_iso)
+    }
+    if (parsed_iso_list.length > 0) {
+      result.isolatedCategoryIds = parsed_iso_list
       result.hasAnyState = true
     }
   }
@@ -375,6 +381,14 @@ export function parseUrlState (
       let ccc = parseHexColourToken(sm.ccc)
       if (ccc)
         stad_ov.capitalConstantColor = ccc
+      if (sm.sr) {
+        let sr_list = sm.sr
+          .split(',')
+          .map((arg0_tok) => arg0_tok.trim())
+          .filter((arg0_tok) => /^[A-Za-z0-9_-]+$/.test(arg0_tok))
+        if (sr_list.length > 0)
+          stad_ov.selectedRegions = Array.from(new Set(sr_list))
+      }
     }
     if (Object.keys(stad_ov).length > 0) {
       result.stadester = stad_ov
@@ -629,6 +643,9 @@ export function parseUrlState (
       if (VALID_LEGEND_POSITIONS.has(resolved_leg))
         disp_ov.legendPosition = resolved_leg as LegendPosition
     }
+    let lm = parseBoolToken(dm.lm)
+    if (lm !== undefined)
+      disp_ov.lightMode = lm
     let tip = parseBoolToken(dm.tip)
     if (tip !== undefined)
       disp_ov.showTooltips = tip

@@ -185,7 +185,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
         <button
           type="button"
           onClick={on_back_to_mapmodes}
-          className="flex items-center gap-1 text-xs font-semibold text-[rgb(200,40,40)] hover:text-white transition-colors cursor-pointer px-1 py-0.5 touch-manipulation shrink-0"
+          className="flex items-center gap-1 text-xs font-semibold text-[rgb(200,40,40)] hover:text-foreground transition-colors cursor-pointer px-1 py-0.5 touch-manipulation shrink-0"
           title={t.mapPanels.window?.backToMapmodes || 'Mapmodes'}
         >
           <Icon name="arrow_back" className="text-sm" />
@@ -204,7 +204,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
             <button
               type="button"
               onClick={() => stepTab(-1)}
-              className="p-0.5 border border-border/60 text-muted-foreground hover:text-white hover:border-[rgb(200,40,40)] cursor-pointer transition-colors touch-manipulation"
+              className="p-0.5 border border-border/60 text-muted-foreground hover:text-foreground hover:border-[rgb(200,40,40)] cursor-pointer transition-colors touch-manipulation"
               title={t.mapPanels.window?.previousTab || 'Previous tab'}
             >
               <Icon name="chevron_left" className="text-sm" />
@@ -215,7 +215,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
             <button
               type="button"
               onClick={() => stepTab(1)}
-              className="p-0.5 border border-border/60 text-muted-foreground hover:text-white hover:border-[rgb(200,40,40)] cursor-pointer transition-colors touch-manipulation"
+              className="p-0.5 border border-border/60 text-muted-foreground hover:text-foreground hover:border-[rgb(200,40,40)] cursor-pointer transition-colors touch-manipulation"
               title={t.mapPanels.window?.nextTab || 'Next tab'}
             >
               <Icon name="chevron_right" className="text-sm" />
@@ -229,7 +229,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
               type="button"
               id="dataview-mobile-close-all-btn"
               onClick={on_close_all_panels}
-              className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold border border-[rgb(200,40,40)]/60 bg-[rgb(200,40,40)]/15 text-white hover:bg-[rgb(200,40,40)]/30 cursor-pointer transition-colors touch-manipulation"
+              className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold border border-[rgb(200,40,40)]/60 bg-[rgb(200,40,40)]/15 text-foreground hover:bg-[rgb(200,40,40)]/30 cursor-pointer transition-colors touch-manipulation"
               title={t.mapPanels.window?.closeAll || 'Close All'}
             >
               <Icon name="close" className="text-xs" />
@@ -280,7 +280,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
                 onClick={() => on_focus_panel(arg0_panel.id)}
                 className={`flex items-center gap-1 px-2 py-1 border text-[11px] shrink-0 max-w-[160px] cursor-pointer transition-colors touch-manipulation ${
                   is_active
-                    ? 'bg-[rgb(200,40,40)]/20 border-[rgb(200,40,40)] text-white font-semibold'
+                    ? 'bg-[rgb(200,40,40)]/20 border-[rgb(200,40,40)] text-foreground font-semibold'
                     : 'bg-muted/25 border-border/60 text-muted-foreground hover:text-foreground'
                 }`}
                 title={tab_title}
@@ -294,7 +294,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
                     on_close_panel(arg0_panel.id)
                   }}
                   data-mobile-tab-close={arg0_panel.id}
-                  className="ml-0.5 p-0.5 text-muted-foreground hover:text-white cursor-pointer shrink-0 touch-manipulation"
+                  className="ml-0.5 p-0.5 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 touch-manipulation"
                   title={t.mapPanels.window?.closeTab || 'Close tab'}
                 >
                   <Icon name="close" className="text-[11px]" />

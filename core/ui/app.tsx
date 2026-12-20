@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AppMode,
   BinningConfig,
@@ -179,9 +179,13 @@ export let App: React.FC = function () {
   }))
   let [reset_nonce, set_reset_nonce] = useState<number>(0)
   let close_all_floating_panels_ref = useRef<() => void>(() => {})
+  let floating_panels_count_ref = useRef<number>(0)
 
   let handle_floating_panels_state_change = useCallback((arg0_count: number, arg1_close_all: () => void) => {
-    set_floating_panels_count(arg0_count)
+    if (floating_panels_count_ref.current !== arg0_count) {
+      floating_panels_count_ref.current = arg0_count
+      set_floating_panels_count(arg0_count)
+    }
     close_all_floating_panels_ref.current = arg1_close_all
   }, [])
 
@@ -249,6 +253,12 @@ export let App: React.FC = function () {
   let [is_playing, set_is_playing] = useState<boolean>(false)
   let [legend_subtitle, set_legend_subtitle] = useState<string>('')
   let [legend_title, set_legend_title] = useState<string>('Value')
+  let [light_mode, set_light_mode] = useState<boolean>(() => {
+    let init_light = Boolean(effective_initial_state.display?.lightMode)
+    if (typeof document !== 'undefined')
+      document.documentElement.setAttribute('data-theme', init_light ? 'light' : 'dark')
+    return init_light
+  })
   let [log_sigma, set_log_sigma] = useState<number>(effective_initial_state.visualisation?.logSigma ?? 1.0)
   let [map_modes, set_map_modes] = useState<MapModeItem[]>(() =>
     buildInitialMapModes(
@@ -298,6 +308,7 @@ export let App: React.FC = function () {
       opacity: effective_initial_state.stadester?.opacity ?? opts.opacity ?? 0.7,
       populationPalette: effective_initial_state.stadester?.populationPalette ?? opts.population_palette ?? opts.populationPalette ?? 'Plasma',
       regionPalette: effective_initial_state.stadester?.regionPalette ?? opts.region_palette ?? opts.regionPalette ?? 'Default',
+      selectedRegions: Array.isArray(effective_initial_state.stadester?.selectedRegions) ? effective_initial_state.stadester!.selectedRegions : [],
       showCapitals: effective_initial_state.stadester?.showCapitals ?? opts.show_capitals ?? opts.showCapitals ?? true,
       showCapitalUnderlines: effective_initial_state.stadester?.showCapitalUnderlines ?? opts.show_capital_underlines ?? opts.showCapitalUnderlines ?? false,
       showLabels: effective_initial_state.stadester?.showLabels ?? opts.show_labels ?? opts.showLabels ?? true,
@@ -314,8 +325,8 @@ export let App: React.FC = function () {
       return effective_initial_state.timelineYear
     return 1950
   })
-  let [isolated_category_id, set_isolated_category_id] = useState<number | null>(
-    effective_initial_state.isolatedCategoryId !== undefined ? effective_initial_state.isolatedCategoryId : null
+  let [isolated_category_ids, set_isolated_category_ids] = useState<number[]>(
+    Array.isArray(effective_initial_state.isolatedCategoryIds) ? effective_initial_state.isolatedCategoryIds : []
   )
   let [land_surface_mode, set_land_surface_mode] = useState<'raster' | 'vector'>(
     effective_initial_state.landSurfaceMode || 'raster'
@@ -340,13 +351,13 @@ export let App: React.FC = function () {
     zoom: effective_initial_state.camera?.zoom ?? (MAP_CONFIG.mapDefines?.initialMercator?.zoom ?? 0.95),
   })
   let pending_initial_layer_opts_ref = useRef<{
-    isolatedCategoryId?: number | null
+    isolatedCategoryIds?: number[]
     landSurfaceMode?: 'raster' | 'vector'
     rsna?: ParsedUrlState['rsna']
   } | null>(
-    (effective_initial_state.isolatedCategoryId !== undefined || effective_initial_state.landSurfaceMode || effective_initial_state.rsna)
+    (effective_initial_state.isolatedCategoryIds !== undefined || effective_initial_state.landSurfaceMode || effective_initial_state.rsna)
       ? {
-          isolatedCategoryId: effective_initial_state.isolatedCategoryId,
+          isolatedCategoryIds: effective_initial_state.isolatedCategoryIds,
           landSurfaceMode: effective_initial_state.landSurfaceMode,
           rsna: effective_initial_state.rsna,
         }
@@ -558,10 +569,10 @@ export let App: React.FC = function () {
     let pending = pending_initial_layer_opts_ref.current
     if (pending) {
       pending_initial_layer_opts_ref.current = null
-      if (pending.isolatedCategoryId !== undefined)
-        set_isolated_category_id(pending.isolatedCategoryId)
+      if (Array.isArray(pending.isolatedCategoryIds))
+        set_isolated_category_ids(pending.isolatedCategoryIds)
       else
-        set_isolated_category_id(null)
+        set_isolated_category_ids([])
 
       if (pending.landSurfaceMode)
         set_land_surface_mode(pending.landSurfaceMode)
@@ -584,7 +595,7 @@ export let App: React.FC = function () {
       return
     }
 
-    set_isolated_category_id(null)
+    set_isolated_category_ids([])
     if (active_layer.default_render_mode === 'vector' || active_layer.default_render_mode === 'raster')
       set_land_surface_mode(active_layer.default_render_mode)
     else
@@ -800,7 +811,7 @@ export let App: React.FC = function () {
     countriesMode: countries_mode,
     countryStats: country_stats,
     invertPalette: invert_palette,
-    isolatedCategoryId: isolated_category_id,
+    isolatedCategoryIds: isolated_category_ids,
     logSigma: log_sigma,
     maxVal: max_val,
     midpoint: active_midpoint,
@@ -810,6 +821,27 @@ export let App: React.FC = function () {
     scaleType: scale_type,
     skipCpuCanvas: !video_export_open,
   })
+
+  useLayoutEffect(() => {
+    if (typeof document !== 'undefined')
+      document.documentElement.setAttribute('data-theme', light_mode ? 'light' : 'dark')
+  }, [light_mode])
+
+  let handle_toggle_light_mode = useCallback(() => {
+    set_light_mode((arg0_prev) => !arg0_prev)
+  }, [])
+
+  let handle_toggle_isolate_category = useCallback((arg0_id: number | null) => {
+    if (arg0_id === null) {
+      set_isolated_category_ids([])
+      return
+    }
+    set_isolated_category_ids((arg0_prev) => {
+      if (arg0_prev.includes(arg0_id))
+        return arg0_prev.filter((arg0_item) => arg0_item !== arg0_id)
+      return [...arg0_prev, arg0_id]
+    })
+  }, [])
 
   let handle_change_year = useCallback((arg0_year: number) => {
     let yr = arg0_year === 0 ? 1 : arg0_year
@@ -844,10 +876,11 @@ export let App: React.FC = function () {
     is_locked_to_now,
     is_og_capture,
     is_playing,
-    isolated_category_id,
+    isolated_category_ids,
     land_surface_mode,
     layers,
     legend_position,
+    light_mode,
     log_sigma,
     max_val_override,
     min_val_override,
@@ -870,9 +903,10 @@ export let App: React.FC = function () {
     set_historical_borders_config,
     set_invert_palette,
     set_is_locked_to_now,
-    set_isolated_category_id,
+    set_isolated_category_ids,
     set_land_surface_mode,
     set_legend_position,
+    set_light_mode,
     set_log_sigma,
     set_map_modes,
     set_max_val_override,
@@ -1029,9 +1063,10 @@ export let App: React.FC = function () {
     is_layers_hydrated,
     is_og_capture,
     is_sidebar_collapsed,
-    isolated_category_id,
+    isolated_category_ids,
     land_surface_mode,
     legend_position,
+    light_mode,
     log_sigma,
     manual_upload_tab,
     map_modes,
@@ -1092,7 +1127,7 @@ export let App: React.FC = function () {
     set_active_variable_selectors({ gender: ['t'], profession: ['agriculture'] })
     set_sync_month_with_timeline(true)
     set_land_surface_mode('raster')
-    set_isolated_category_id(null)
+    set_isolated_category_ids([])
     set_rsna_config({
       bucket: 'J_NATIONAL_ACCOUNTS',
       granularity: 'active',
@@ -1133,6 +1168,7 @@ export let App: React.FC = function () {
       opacity: stad_opts.opacity ?? 0.7,
       populationPalette: stad_opts.population_palette ?? stad_opts.populationPalette ?? 'Plasma',
       regionPalette: stad_opts.region_palette ?? stad_opts.regionPalette ?? 'Default',
+      selectedRegions: [],
       showCapitalUnderlines: stad_opts.show_capital_underlines ?? stad_opts.showCapitalUnderlines ?? false,
       showCapitals: stad_opts.show_capitals ?? stad_opts.showCapitals ?? true,
       showLabels: stad_opts.show_labels ?? stad_opts.showLabels ?? true,
@@ -1161,6 +1197,7 @@ export let App: React.FC = function () {
     set_basemap(MAP_CONFIG.basemapLayers[0]?.id || 'dark')
     set_projection('Mercator')
     set_legend_position('top-left')
+    set_light_mode(false)
     set_show_graticule(true)
     set_show_tooltips(true)
     set_ui_visible(true)
@@ -1472,12 +1509,12 @@ export let App: React.FC = function () {
           activeVariableSelectors={active_variable_selectors}
           dataLayers={layers}
           isLoadingLayers={is_loading_layers}
-          isolatedCategoryId={isolated_category_id}
+          isolatedCategoryIds={isolated_category_ids}
           landSurfaceMode={land_surface_mode}
           onChangeLandSurfaceMode={set_land_surface_mode}
           onChangeRsnaConfig={set_rsna_config}
           onChangeVariableSelector={handle_change_variable_selector}
-          onIsolateCategory={set_isolated_category_id}
+          onIsolateCategory={handle_toggle_isolate_category}
           onInspect={handle_app_inspect}
           onSelectLayer={handle_select_layer}
           onToggleSyncMonth={set_sync_month_with_timeline}
@@ -1488,7 +1525,9 @@ export let App: React.FC = function () {
           uiVisible={!is_headless_export && !is_og_capture && ui_visible && !is_timelapse_exporting}
           isTimelapseExporting={is_timelapse_exporting || is_headless_export}
           legendPosition={legend_position}
+          lightMode={light_mode}
           onChangeLegendPosition={set_legend_position}
+          onToggleLightMode={handle_toggle_light_mode}
           onCloseCityDetails={handle_close_city_details}
           onSelectCity={handle_select_city}
           fetchFullCityRecord={stadester_result.fetchFullCityRecord}
@@ -1526,17 +1565,16 @@ export let App: React.FC = function () {
           countryStats={selected_countries.length > 0 ? country_stats : null}
           isCalculatingStats={selected_countries.length > 0 && is_calculating_stats}
           isSettingsDrawerOpen={settings_drawer_open}
-          isolatedCategoryId={isolated_category_id}
+          isolatedCategoryIds={isolated_category_ids}
           rasterKey={raster_version}
           resetNonce={reset_nonce}
           rsnaConfig={rsna_config}
           onForceRefresh={handle_force_refresh_analytics}
-          onIsolateCategory={set_isolated_category_id}
+          onIsolateCategory={handle_toggle_isolate_category}
           activeLayer={active_layer}
           activeVariableSelectors={active_variable_selectors}
           citiesMode={stadester_config.enabled}
           currentYear={is_analytics_visible ? map_timeline_year : 1950}
-          inspectData={inspect_data}
           isPlaying={is_playing}
           onSelectCity={handle_select_city_key}
           onChangeYear={handle_change_year}

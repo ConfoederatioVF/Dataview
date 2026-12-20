@@ -185,7 +185,7 @@ export let InfoFlyoutPanel: React.FC<InfoFlyoutPanelProps> = function (arg0_prop
             value={tab.id}
             className="flex-1 text-[var(--body-font-size)] h-full flex items-center justify-center gap-1.5 rounded-none font-medium data-[state=active]:bg-primary data-[state=active]:text-primary-foreground data-[state=active]:font-bold transition-colors cursor-pointer truncate"
           >
-            {tab.icon && <Icon name={tab.icon} size={14} className="shrink-0 text-white" />}
+            {tab.icon && <Icon name={tab.icon} size={14} className="shrink-0 text-current" />}
             <span className="truncate">{tab.label}</span>
           </TabsTrigger>
         ))}

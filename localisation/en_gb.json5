@@ -34,7 +34,7 @@
       topLeft: 'Top Left',
       topCenter: 'Top Centre',
       topRight: 'Top Right',
-      bottomLeft: 'Bottom Left',
+      bottomLeft: 'Bottom L.',
       bottomCenter: 'Bottom C.',
       bottomRight: 'Bottom R.',
     },

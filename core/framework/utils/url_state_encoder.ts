@@ -375,6 +375,7 @@ export function buildShareUrl (
     let def_bs = s_defaults.bubbleSize ?? 0.4
     let def_lc = s_defaults.largeCityContrast ?? 1.0
     let def_lb = s_defaults.showLabels ?? true
+    let def_lbg = s_defaults.labelBackgroundColor ?? '#000000'
     let def_col = s_defaults.labelCollision ?? true
     let def_lfs = s_defaults.labelFontSize ?? 1.0
     let def_lo = s_defaults.labelOpacity ?? 1.0
@@ -408,6 +409,9 @@ export function buildShareUrl (
       st_diff.largeCityContrast = snap.stadesterConfig.largeCityContrast
     if (snap.stadesterConfig.showLabels !== def_lb)
       st_diff.showLabels = snap.stadesterConfig.showLabels
+    let cur_lbg_tok = encodeColourUrlToken(snap.stadesterConfig.labelBackgroundColor || '#000000')
+    if (cur_lbg_tok && !areCssColoursEqual(snap.stadesterConfig.labelBackgroundColor || '#000000', def_lbg))
+      st_diff.labelBackgroundColor = `#${cur_lbg_tok}`
     if (snap.stadesterConfig.labelCollision !== def_col)
       st_diff.labelCollision = snap.stadesterConfig.labelCollision
     if (snap.stadesterConfig.labelFontSize !== undefined && Math.abs(snap.stadesterConfig.labelFontSize - def_lfs) > 0.005)
@@ -873,6 +877,11 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`lc:${formatCompactNumber(s.largeCityContrast, 2)}`)
   if (s.showLabels !== undefined)
     parts.push(`lb:${s.showLabels ? 1 : 0}`)
+  if (s.labelBackgroundColor) {
+    let lbg_tok = encodeColourUrlToken(s.labelBackgroundColor)
+    if (lbg_tok)
+      parts.push(`lbg:${lbg_tok}`)
+  }
   if (s.labelCollision !== undefined)
     parts.push(`col:${s.labelCollision ? 1 : 0}`)
   if (s.labelFontSize !== undefined)

@@ -107,6 +107,8 @@ export interface StadesterDisplayOptions {
   halo?: boolean
   heuristic_culling?: boolean
   heuristicCulling?: boolean
+  label_background_color?: string
+  labelBackgroundColor?: string
   label_collision?: boolean
   labelCollision?: boolean
   label_font_size?: number
@@ -151,6 +153,7 @@ export interface StadesterConfig {
   growthPalette?: string
   halo?: boolean
   heuristicCulling?: boolean
+  labelBackgroundColor?: string
   labelCollision: boolean
   labelFontSize?: number
   labelOpacity?: number

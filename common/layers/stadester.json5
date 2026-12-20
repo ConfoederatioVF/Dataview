@@ -66,6 +66,7 @@
             growth_palette: "Rainbow",
             halo: false,
             heuristic_culling: true,
+            label_background_color: "#000000",
             label_collision: true,
             label_font_size: 1.0,
             label_opacity: 1.0,

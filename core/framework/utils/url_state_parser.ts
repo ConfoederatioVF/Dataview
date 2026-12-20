@@ -390,6 +390,9 @@ export function parseUrlState (
       let lb = parseBoolToken(sm.lb)
       if (lb !== undefined)
         stad_ov.showLabels = lb
+      let lbg = parseHexColourToken(sm.lbg)
+      if (lbg)
+        stad_ov.labelBackgroundColor = lbg
       let col = parseBoolToken(sm.col)
       if (col !== undefined)
         stad_ov.labelCollision = col

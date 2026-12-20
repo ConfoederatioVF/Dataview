@@ -68,23 +68,70 @@ export function ensureContrastAgainstDark (
 
 
 /**
- * Resolves a capital city's RGBA label colour, ensuring minimum luminance contrast against dark backgrounds.
+ * Ensures an RGB colour meets a maximum luminance threshold against light backgrounds
+ * by smoothly shading towards black whilst preserving the original hue.
+ *
+ * @param {[number, number, number]} arg0_rgb
+ * @param {number} [arg1_max_luminance=105]
+ *
+ * @returns {[number, number, number]}
+ */
+export function ensureContrastAgainstLight (
+  arg0_rgb: [number, number, number],
+  arg1_max_luminance?: number
+): [number, number, number] {
+  //Convert from parameters
+  let max_luminance = (arg1_max_luminance !== undefined) ? arg1_max_luminance : 105
+  let rgb = arg0_rgb
+
+  //Declare local instance variables
+  let b = rgb[2]
+  let current_lum: number
+  let g = rgb[1]
+  let r = rgb[0]
+  let scale: number
+
+  //Guard clauses
+  if (!rgb || rgb.length < 3 || isNaN(r) || isNaN(g) || isNaN(b))
+    return [127, 109, 0]
+
+  //Function body
+  current_lum = 0.2126*r + 0.7152*g + 0.0722*b
+  if (current_lum <= max_luminance)
+    return [r, g, b]
+
+  scale = Math.max(0, Math.min(1, max_luminance/current_lum))
+
+  r = Math.round(r*scale)
+  g = Math.round(g*scale)
+  b = Math.round(b*scale)
+
+  //Return statement
+  return [r, g, b]
+}
+
+
+/**
+ * Resolves a capital city's RGBA label colour, ensuring legible luminance contrast against dark or light backgrounds.
  *
  * @param {any} arg0_city - City object containing capitalColor or capital_color metadata
  * @param {any} [arg1_config] - Stadester configuration with capitalColorMode and capitalConstantColor
- * @param {number} [arg2_min_luminance=155] - Minimum luminance threshold to enforce
+ * @param {number} [arg2_min_luminance] - Luminance threshold to enforce (defaults to 155 on dark backgrounds, 105 on light backgrounds)
+ * @param {boolean} [arg3_is_light_bg=false] - Whether the label background is light
  *
  * @returns {[number, number, number, number]}
  */
 export function getCapitalColorRgba (
   arg0_city: any,
   arg1_config?: any,
-  arg2_min_luminance?: number
+  arg2_min_luminance?: number,
+  arg3_is_light_bg?: boolean
 ): [number, number, number, number] {
   //Convert from parameters
   let city = arg0_city
   let config = arg1_config
-  let min_luminance = (arg2_min_luminance !== undefined) ? arg2_min_luminance : 155
+  let is_light_bg = Boolean(arg3_is_light_bg)
+  let min_luminance = arg2_min_luminance
 
   //Declare local instance variables
   let cap_alpha = 255
@@ -92,13 +139,17 @@ export function getCapitalColorRgba (
   let color_mode = config?.capitalColorMode || 'state'
   let constant_color = config?.capitalConstantColor || '#FFDC00'
   let contrast_rgb: [number, number, number]
+  let contrast_threshold = is_light_bg ? 105 : 155
   let raw_cap_color: any
 
   //Guard clauses
   if (!city)
-    return [255, 220, 0, 255]
+    return is_light_bg ? [127, 109, 0, 255] : [255, 220, 0, 255]
 
   //Function body
+  if (min_luminance !== undefined)
+    contrast_threshold = min_luminance
+
   raw_cap_color = city.capitalColor || city.capital_color
 
   if (color_mode === 'constant') {
@@ -117,7 +168,9 @@ export function getCapitalColorRgba (
     cap_rgb = hexToRgb(constant_color)
   }
 
-  contrast_rgb = ensureContrastAgainstDark(cap_rgb, min_luminance)
+  contrast_rgb = is_light_bg
+    ? ensureContrastAgainstLight(cap_rgb, contrast_threshold)
+    : ensureContrastAgainstDark(cap_rgb, contrast_threshold)
 
   //Return statement
   return [contrast_rgb[0], contrast_rgb[1], contrast_rgb[2], cap_alpha]

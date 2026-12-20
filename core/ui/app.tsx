@@ -418,6 +418,7 @@ export let App: React.FC = function () {
       growthPalette: effective_initial_state.stadester?.growthPalette ?? opts.growth_palette ?? opts.growthPalette ?? 'Rainbow',
       halo: effective_initial_state.stadester?.halo ?? opts.halo ?? false,
       heuristicCulling: effective_initial_state.stadester?.heuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true,
+      labelBackgroundColor: effective_initial_state.stadester?.labelBackgroundColor ?? opts.label_background_color ?? opts.labelBackgroundColor ?? '#000000',
       labelCollision: effective_initial_state.stadester?.labelCollision ?? opts.label_collision ?? opts.labelCollision ?? true,
       labelFontSize: effective_initial_state.stadester?.labelFontSize ?? opts.label_font_size ?? opts.labelFontSize ?? 1.0,
       labelOpacity: effective_initial_state.stadester?.labelOpacity ?? opts.label_opacity ?? opts.labelOpacity ?? 1.0,
@@ -1421,6 +1422,7 @@ export let App: React.FC = function () {
       heuristicCulling: is_mobile
         ? (stad_opts.mobile_heuristic_culling ?? stad_opts.mobileHeuristicCulling ?? stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true)
         : (stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true),
+      labelBackgroundColor: stad_opts.label_background_color ?? stad_opts.labelBackgroundColor ?? '#000000',
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
       labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
       labelOpacity: stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,

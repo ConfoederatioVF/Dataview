@@ -30,6 +30,11 @@ export interface StadesterSettingsProps {
   onChangeConfig: React.Dispatch<React.SetStateAction<StadesterConfig>>
 }
 
+let LABEL_BG_PRESETS = [
+  { hex: '#000000', key: 'black', label: 'Black' },
+  { hex: '#ffffff', key: 'white', label: 'White' },
+]
+
 let MIN_POP_PRESETS = [
   { label: 'All', value: 0 },
   { label: '5k+', value: 5000 },
@@ -72,6 +77,7 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   let dataset = resolveDefaultStadesterDataset(layer || STADESTER_CONFIG?.stadester, config.dataset)
   let heuristic_culling = (config.heuristicCulling !== undefined) ? Boolean(config.heuristicCulling) : true
   let inactive_btn_class = 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+  let label_bg_color = config.labelBackgroundColor || '#000000'
   let label_font_size = (config.labelFontSize !== undefined && Number.isFinite(config.labelFontSize)) ? config.labelFontSize : 1.0
   let label_opacity = (config.labelOpacity !== undefined && Number.isFinite(config.labelOpacity)) ? config.labelOpacity : 1.0
   let large_city_contrast = (config.largeCityContrast !== undefined) ? config.largeCityContrast : 1.0
@@ -447,6 +453,61 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
             id="dataview-city-labels-settings-panel"
             className="space-y-2 pl-2.5 pt-1.5 pb-1 border-l-2 border-border/60"
           >
+            {/* Label Background Colour */}
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center gap-2 text-xs">
+                <span className="text-muted-foreground">{t.mapmodes.stadester.labelBackgroundColour || 'Background Colour'}</span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <ColorPicker
+                    label={t.mapmodes.stadester.labelBackgroundColour || 'Background Colour'}
+                    title={t.mapmodes.borders.colourPicker || 'Custom colour picker'}
+                    triggerVariant="swatch"
+                    triggerClassName="w-4 h-4"
+                    value={label_bg_color}
+                    onChange={(arg0_rgba) => {
+                      on_change_config((arg0_prev) => ({
+                        ...arg0_prev,
+                        labelBackgroundColor: arg0_rgba,
+                      }))
+                    }}
+                  />
+                  <span className="text-foreground tabular-nums uppercase font-bold shrink-0">
+                    {formatHexColour(label_bg_color, '#000000')}
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                {LABEL_BG_PRESETS.map((arg0_preset) => {
+                  let is_active = areCssColoursEqual(label_bg_color, arg0_preset.hex)
+                  let preset_label = (t.mapmodes.borders.colours as any)?.[arg0_preset.key] || arg0_preset.label
+                  return (
+                    <button
+                      key={arg0_preset.key}
+                      type="button"
+                      data-flat-control={is_active ? undefined : 'true'}
+                      data-label-bg-preset={arg0_preset.key}
+                      onClick={() =>
+                        on_change_config((arg0_prev) => ({
+                          ...arg0_prev,
+                          labelBackgroundColor: normaliseCssColourToRgba(arg0_preset.hex),
+                        }))
+                      }
+                      className={`${segmented_btn_base} gap-1.5 ${is_active
+                        ? 'border-primary bg-primary/20 text-foreground'
+                        : inactive_btn_class
+                      }`}
+                    >
+                      <span
+                        className="w-2.5 h-2.5 inline-block border border-border shrink-0"
+                        style={{ backgroundColor: arg0_preset.hex }}
+                      />
+                      <span>{preset_label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
+
             {/* Label Opacity Slider */}
             <div className="space-y-1.5">
               <div className="flex justify-between items-center gap-2 text-xs">

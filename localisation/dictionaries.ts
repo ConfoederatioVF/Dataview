@@ -376,6 +376,7 @@ export interface LocalisationConfig {
       halo: string
       heuristicCulling: string
       heuristicCullingDesc?: string
+      labelBackgroundColour?: string
       labelCollision: string
       labelFontSize?: string
       labelOpacity?: string
@@ -637,6 +638,7 @@ export interface LocalisationConfig {
       analyticsDrawer: string
       areaKm2: string
       back: string
+      boundaryUnrecorded?: string
       boundaryUpdated: string
       calculateArea: string
       calculated: string
@@ -678,11 +680,15 @@ export interface LocalisationConfig {
       noRasterData: string
       polygonActions?: string
       rasterSum: string
+      recordedKeyframe?: string
+      renamedTo?: string
       sources?: string
+      sovereigntyUpdated?: string
       statisticsAt: string
       stdDev: string
       sum: string
       territorial: string
+      transferredTo?: string
       unrecorded: string
       validCells: string
       vertices?: string

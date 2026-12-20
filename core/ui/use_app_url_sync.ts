@@ -217,6 +217,7 @@ function buildDefaultsContext (
       growthPalette: stad_opts.growth_palette ?? stad_opts.growthPalette ?? 'Rainbow',
       halo: stad_opts.halo ?? false,
       heuristicCulling: stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true,
+      labelBackgroundColor: stad_opts.label_background_color ?? stad_opts.labelBackgroundColor ?? '#000000',
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
       labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
       labelOpacity: stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,

@@ -28,7 +28,7 @@ import {
 import { clearAtlasConfigCache, getAtlasDatasetPaths, type AtlasDatasetPaths } from './atlas_config_loader.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import {
-  clearNaissanceCache, defacto_borders_slices, getNaissanceFileMtime,
+  clearNaissanceCache, defacto_borders_slices, getEntityKeyframesSummary, getNaissanceFileMtime,
   type HistoricalBorderFeature, type HistoricalBorderKeyframe, isNaissanceCacheStale,
   loadNaissance, type NaissanceEntityRecord, parseNaissanceKeyframes, sliceNaissanceEntities,
 } from './atlas_naissance_loader.ts'
@@ -1344,15 +1344,20 @@ export class AtlasBordersService {
       if (entities.has(target_id)) {
         let ent = entities.get(target_id)!
         let keyframes_detail: any[] = []
+        let keyframes_summary = getEntityKeyframesSummary(ent)
 
         for (let x = 0; x < ent.sorted_timestamps.length; x++) {
           let ts = ent.sorted_timestamps[x]
           let kf = ent.keyframes.get(ts)
           let date_obj = UfDate.convertTimestampToDate(ts)
+          let summary_item = keyframes_summary[x]
 
           keyframes_detail.push({
             date: UfDate.formatDate(date_obj),
+            day: date_obj.day,
             hasGeometry: Boolean(kf && kf[0] && kf[0] !== null && kf[0] !== 'undefined'),
+            label: summary_item?.label || (x === 0 ? 'Recorded keyframe' : 'Boundary updated'),
+            month: date_obj.month,
             properties: kf?.[2] || {},
             symbol: kf?.[1] || {},
             timestamp: ts,
@@ -1366,6 +1371,7 @@ export class AtlasBordersService {
           description: ent.description || ent.metadata?.description || (ent as any).descriptions,
           id: ent.id,
           keyframes: keyframes_detail,
+          keyframes_summary,
           metadata: ent.metadata,
           name: ent.name,
           source: 'naissance',

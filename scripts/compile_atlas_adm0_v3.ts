@@ -227,13 +227,18 @@ export async function compileAdm0LevelV3 (arg0_opts: CompileAdm0LevelV3Options):
 
     //Pack full keyframe history for instant <1 ms /api/atlas/entity hydration
     let keyframes_detail: any[] = []
+    let keyframes_summary = getEntityKeyframesSummary(ent)
     for (let x = 0; x < ent.sorted_timestamps.length; x++) {
       let k_ts = ent.sorted_timestamps[x]
       let raw_kf = ent.keyframes.get(k_ts)
       let date_obj = UfDate.convertTimestampToDate(k_ts)
+      let summary_item = keyframes_summary[x]
       keyframes_detail.push({
         date: UfDate.formatDate(date_obj),
+        day: date_obj.day,
         hasGeometry: Boolean(raw_kf && raw_kf[0] && raw_kf[0] !== null && raw_kf[0] !== 'undefined'),
+        label: summary_item?.label || (x === 0 ? 'Recorded keyframe' : 'Boundary updated'),
+        month: date_obj.month,
         properties: raw_kf?.[2] || {},
         symbol: raw_kf?.[1] || {},
         timestamp: k_ts,
@@ -245,7 +250,7 @@ export async function compileAdm0LevelV3 (arg0_opts: CompileAdm0LevelV3Options):
       description: ent.description || ent.metadata?.description || (ent as any).descriptions,
       id: ent.id,
       keyframes: keyframes_detail,
-      keyframes_summary: getEntityKeyframesSummary(ent),
+      keyframes_summary,
       metadata: ent.metadata,
       name: ent.name,
       source: 'naissance',

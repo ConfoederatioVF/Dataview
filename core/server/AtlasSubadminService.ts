@@ -5,6 +5,7 @@ import { isSubadminBorderDatasetId } from '../framework/geopng/types.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import type { HistoricalBorderFeature, HistoricalBorderKeyframe, HistoricalBordersResponse } from './AtlasBordersService.ts'
+import { buildSubadminKeyframeLabel } from './atlas_naissance_loader.ts'
 import {
   clearSubadminBinaryStore,
   getSubadminEntityDetailsV2,
@@ -226,21 +227,52 @@ function querySubadminLevelLegacy (
       let parent_state = (st_id !== undefined && arg4_get_state_by_id) ? arg4_get_state_by_id(st_id) : null
       let resolved_citations = resolveSubadminSourceCitations(props.source)
 
-      let kf_summary: HistoricalBorderKeyframe[] = kfs.map((arg0_kf: any) => {
-        let d = UfDate.convertTimestampToDate(arg0_kf.start_ts ?? arg0_kf.ts ?? 0)
-        return {
+      let kf_summary: HistoricalBorderKeyframe[] = []
+      let prev_geom_key: string | undefined = undefined
+      let prev_kf_name = ''
+      let prev_kf_parent_state: any = null
+      let prev_kf_state_id: number | undefined = undefined
+      for (let x = 0; x < kfs.length; x++) {
+        let cur_kf = kfs[x]
+        let d = UfDate.convertTimestampToDate(cur_kf.start_ts ?? cur_kf.ts ?? 0)
+        let cur_props = cur_kf.props || {}
+        let cur_sid = cur_props.state_id !== undefined ? Number(cur_props.state_id) : undefined
+        let cur_parent = (cur_sid !== undefined && arg4_get_state_by_id) ? arg4_get_state_by_id(cur_sid) : null
+        let cur_name = cur_props.name || ''
+        let has_geom = Boolean(cur_kf.geom_key)
+        let kf_label = buildSubadminKeyframeLabel({
+          geom_changed: prev_geom_key !== undefined && cur_kf.geom_key !== prev_geom_key,
+          has_geometry: has_geom,
+          hidden: cur_props.hidden === true,
+          index: x,
+          name: cur_name,
+          parent_state: cur_parent,
+          prev_name: prev_kf_name,
+          prev_parent_state: prev_kf_parent_state,
+          prev_state_id: prev_kf_state_id,
+          state_id: cur_sid,
+        })
+        kf_summary.push({
           date: UfDate.formatDate(d),
           day: d.day,
-          label: UfDate.formatDate(d),
+          hasGeometry: has_geom,
+          label: kf_label,
           month: d.month,
           properties: {
-            ...arg0_kf.props,
-            resolved_sources: resolveSubadminSourceCitations(arg0_kf.props?.source),
+            ...cur_props,
+            resolved_sources: resolveSubadminSourceCitations(cur_props.source),
           },
-          timestamp: arg0_kf.start_ts ?? arg0_kf.ts,
+          timestamp: cur_kf.start_ts ?? cur_kf.ts,
           year: d.year,
+        })
+        prev_geom_key = cur_kf.geom_key
+        if (cur_name)
+          prev_kf_name = cur_name
+        if (cur_sid !== undefined) {
+          prev_kf_state_id = cur_sid
+          prev_kf_parent_state = cur_parent
         }
-      })
+      }
 
       let start_d = UfDate.convertTimestampToDate(ent.start_ts)
       let end_d = ent.end_ts < 999999999990 ? UfDate.convertTimestampToDate(ent.end_ts) : null
@@ -529,25 +561,58 @@ export function getSubadminEntityDetails (
   let st_id = first_props.state_id !== undefined ? Number(first_props.state_id) : undefined
   let parent_state = (st_id !== undefined && arg1_get_state_by_id) ? arg1_get_state_by_id(st_id) : null
 
+  let tile_kfs: HistoricalBorderKeyframe[] = []
+  let prev_geom_key: string | undefined = undefined
+  let prev_kf_name = ''
+  let prev_kf_parent_state: any = null
+  let prev_kf_state_id: number | undefined = undefined
+  for (let x = 0; x < ent.kfs.length; x++) {
+    let cur_kf = ent.kfs[x]
+    let d = UfDate.convertTimestampToDate(cur_kf.start_ts ?? cur_kf.ts ?? 0)
+    let cur_props = cur_kf.props || {}
+    let cur_sid = cur_props.state_id !== undefined ? Number(cur_props.state_id) : undefined
+    let cur_parent = (cur_sid !== undefined && arg1_get_state_by_id) ? arg1_get_state_by_id(cur_sid) : null
+    let cur_name = cur_props.name || ''
+    let has_geom = Boolean(cur_kf.geom_key)
+    let kf_label = buildSubadminKeyframeLabel({
+      geom_changed: prev_geom_key !== undefined && cur_kf.geom_key !== prev_geom_key,
+      has_geometry: has_geom,
+      hidden: cur_props.hidden === true,
+      index: x,
+      name: cur_name,
+      parent_state: cur_parent,
+      prev_name: prev_kf_name,
+      prev_parent_state: prev_kf_parent_state,
+      prev_state_id: prev_kf_state_id,
+      state_id: cur_sid,
+    })
+    tile_kfs.push({
+      date: UfDate.formatDate(d),
+      day: d.day,
+      hasGeometry: has_geom,
+      label: kf_label,
+      month: d.month,
+      properties: {
+        ...cur_props,
+        resolved_sources: resolveSubadminSourceCitations(cur_props.source),
+      },
+      timestamp: cur_kf.start_ts ?? cur_kf.ts,
+      year: d.year,
+    })
+    prev_geom_key = cur_kf.geom_key
+    if (cur_name)
+      prev_kf_name = cur_name
+    if (cur_sid !== undefined) {
+      prev_kf_state_id = cur_sid
+      prev_kf_parent_state = cur_parent
+    }
+  }
+
   return {
     adm_level: level === 'adm1' ? 1 : (level === 'adm2' ? 2 : 3),
     id: ent.id,
     is_subadmin: true,
-    keyframes: ent.kfs.map((arg0_kf: any) => {
-      let d = UfDate.convertTimestampToDate(arg0_kf.start_ts ?? arg0_kf.ts ?? 0)
-      return {
-        date: UfDate.formatDate(d),
-        day: d.day,
-        label: UfDate.formatDate(d),
-        month: d.month,
-        properties: {
-          ...arg0_kf.props,
-          resolved_sources: resolveSubadminSourceCitations(arg0_kf.props?.source),
-        },
-        timestamp: arg0_kf.start_ts ?? arg0_kf.ts,
-        year: d.year,
-      }
-    }),
+    keyframes: tile_kfs,
     name: first_props.name || first_props.endonym || ent.id,
     parent_state_name: parent_state?.name,
     resolved_sources: resolveSubadminSourceCitations(first_props.source),

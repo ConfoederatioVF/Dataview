@@ -684,6 +684,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (typeof rs.growthPalette === 'string' && VALID_PALETTES.has(rs.growthPalette)) s.growthPalette = rs.growthPalette
     if (typeof rs.halo === 'boolean') s.halo = rs.halo
     if (typeof rs.heuristicCulling === 'boolean') s.heuristicCulling = rs.heuristicCulling
+    let lbg = parseHexColourToken(rs.labelBackgroundColor)
+    if (lbg) s.labelBackgroundColor = lbg
     if (typeof rs.labelCollision === 'boolean') s.labelCollision = rs.labelCollision
     let lfs = clampFiniteNumber(rs.labelFontSize, 0.5, 2.0)
     if (lfs !== undefined) s.labelFontSize = lfs

@@ -5,7 +5,7 @@ import { performance } from 'perf_hooks'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
 import { decodeDeltaInt16ToFloat32 } from '../framework/atlas/dvsb_format.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
-import type { HistoricalBorderFeature, HistoricalBorderKeyframe } from './atlas_naissance_loader.ts'
+import { buildSubadminKeyframeLabel, type HistoricalBorderFeature, type HistoricalBorderKeyframe } from './atlas_naissance_loader.ts'
 import { getStateCapitalInfo, prewarmCityResolverAsync } from './atlas_city_resolver.ts'
 import { prewarmDefaultAtlasTimelinePackAsync } from './atlas_timeline_pack.ts'
 import {
@@ -145,7 +145,42 @@ export function getAdm0EntityDetailsV3 (arg0_entity_id: string): any | null {
           break
         total_read += r
       }
-      return JSON.parse(json_buf.toString('utf8', 0, total_read))
+      let parsed = JSON.parse(json_buf.toString('utf8', 0, total_read))
+      if (parsed && Array.isArray(parsed.keyframes)) {
+        let summary_list: any[] = Array.isArray(parsed.keyframes_summary) ? parsed.keyframes_summary : []
+        let summary_by_ts = new Map<number, any>()
+        for (let s = 0; s < summary_list.length; s++) {
+          if (summary_list[s]?.timestamp !== undefined)
+            summary_by_ts.set(Number(summary_list[s].timestamp), summary_list[s])
+        }
+        for (let x = 0; x < parsed.keyframes.length; x++) {
+          let kf = parsed.keyframes[x]
+          if (!kf)
+            continue
+          let match = (summary_list[x] && summary_list[x].timestamp === kf.timestamp)
+            ? summary_list[x]
+            : summary_by_ts.get(Number(kf.timestamp))
+          if (match) {
+            if (!kf.label && match.label)
+              kf.label = String(match.label).replace(/\s*\/\s*/g, '/')
+            if (kf.day === undefined && match.day !== undefined)
+              kf.day = match.day
+            if (kf.month === undefined && match.month !== undefined)
+              kf.month = match.month
+          }
+          if (!kf.label) {
+            if (kf.hasGeometry === false || kf.properties?.hidden === true)
+              kf.label = 'Boundary unrecorded/hidden'
+            else if (x === 0)
+              kf.label = 'Recorded keyframe'
+            else if (kf.properties?.name)
+              kf.label = `Renamed to ${String(kf.properties.name).replace(/\n+/g, ' ')}`
+            else
+              kf.label = 'Boundary updated'
+          }
+        }
+      }
+      return parsed
     } catch {
       return null
     }
@@ -401,10 +436,16 @@ export function getSubadminEntityDetailsV2 (
   let first_endo = ''
   let first_src = ''
   let first_state_id: number | undefined = undefined
+  let prev_geom_idx: number | undefined = undefined
+  let prev_name = ''
+  let prev_parent_state: any = null
+  let prev_state_id: number | undefined = undefined
 
   for (let k = kf0; k < kf1; k++) {
     let ts = lvl.kf_start_ts[k]
     let d = UfDate.convertTimestampToDate(ts)
+    let geom_idx = lvl.kf_geom_idx[k]
+    let has_geometry = geom_idx >= 0
     let n_si = lvl.kf_name_str_idx[k]
     let e_si = lvl.kf_endonym_str_idx[k]
     let s_si = lvl.kf_source_str_idx[k]
@@ -412,6 +453,20 @@ export function getSubadminEntityDetailsV2 (
     let endonym = lvl.str_bytes.toString('utf8', lvl.str_offsets[e_si], lvl.str_offsets[e_si + 1])
     let source = lvl.str_bytes.toString('utf8', lvl.str_offsets[s_si], lvl.str_offsets[s_si + 1])
     let state_id = lvl.kf_state_id[k] >= 0 ? lvl.kf_state_id[k] : undefined
+    let cur_parent_state = (state_id !== undefined && arg1_get_state_by_id)
+      ? arg1_get_state_by_id(state_id)
+      : null
+    let kf_label = buildSubadminKeyframeLabel({
+      geom_changed: prev_geom_idx !== undefined && geom_idx !== prev_geom_idx,
+      has_geometry,
+      index: k - kf0,
+      name,
+      parent_state: cur_parent_state,
+      prev_name,
+      prev_parent_state,
+      prev_state_id,
+      state_id,
+    })
 
     if (k === kf0) {
       first_name = name || endonym || clean_id
@@ -423,7 +478,8 @@ export function getSubadminEntityDetailsV2 (
     keyframes.push({
       date: UfDate.formatDate(d),
       day: d.day,
-      label: UfDate.formatDate(d),
+      hasGeometry: has_geometry,
+      label: kf_label,
       month: d.month,
       properties: {
         adm_level: lvl.adm_num,
@@ -436,6 +492,14 @@ export function getSubadminEntityDetailsV2 (
       timestamp: ts,
       year: d.year,
     })
+
+    prev_geom_idx = geom_idx
+    if (name)
+      prev_name = name
+    if (state_id !== undefined) {
+      prev_state_id = state_id
+      prev_parent_state = cur_parent_state
+    }
   }
 
   let parent_state = (first_state_id !== undefined && arg1_get_state_by_id)

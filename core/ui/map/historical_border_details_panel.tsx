@@ -9,6 +9,11 @@ import { Icon } from '@ui/components/icon'
 import { MarkdownRenderer } from '@ui/components/markdown_renderer'
 import { SourcesSection } from '@ui/components/sources_section'
 import { resolveCapitalCityClick } from './historical_border_capital_utils'
+import {
+  isUnrecordedKeyframe,
+  mergeHydratedKeyframes,
+  resolveKeyframeDescriptor,
+} from './historical_border_keyframe_utils'
 import { HistoricalBorderPropertyList } from './historical_border_property_list'
 import { UfDate } from '@framework/utils/uf_date'
 import {
@@ -278,7 +283,9 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     if (feature?.properties?.keyframes && feature.properties.keyframes.length > 0)
       return feature.properties.keyframes
     if (hydrated_entity_details?.keyframes && hydrated_entity_details.keyframes.length > 0)
-      return hydrated_entity_details.keyframes
+      return mergeHydratedKeyframes(hydrated_entity_details.keyframes, hydrated_entity_details.keyframes_summary)
+    if (hydrated_entity_details?.keyframes_summary && hydrated_entity_details.keyframes_summary.length > 0)
+      return hydrated_entity_details.keyframes_summary
     return []
   }, [feature, hydrated_entity_details])
 
@@ -1016,10 +1023,10 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
           >
             {keyframes_list.map((arg0_kf: any, arg1_idx: number) => {
               let is_curr = arg1_idx === active_kf_index
-              let is_unrecorded = Boolean(arg0_kf.label?.toLowerCase().includes('unrecorded') || arg0_kf.label?.toLowerCase().includes('hidden') || arg0_kf.label?.toLowerCase().includes('dissolved') || arg0_kf.label?.toLowerCase().includes('deleted'))
+              let is_unrecorded = isUnrecordedKeyframe(arg0_kf)
               let kf = arg0_kf
               let kf_date_str = kf.date || UfDate.formatYear(kf.year)
-              let kf_label = kf.label || t.mapPanels.historicalBorders.boundaryUpdated
+              let kf_label = resolveKeyframeDescriptor(kf, kf_date_str, arg1_idx, t.mapPanels.historicalBorders, format)
 
               return (
                 <div
@@ -1038,7 +1045,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
                         }`}
                     />
                     <span className="font-mono font-semibold shrink-0 text-foreground text-[var(--body-font-size)]">{kf_date_str}</span>
-                    <span className="truncate text-muted-foreground ml-1 text-[var(--body-font-size)]">{kf_label}</span>
+                    <span className="truncate text-muted-foreground ml-1 text-[var(--body-font-size)]" title={kf_label}>{kf_label}</span>
                   </div>
 
                   <div className="flex items-center gap-1.5 shrink-0 ml-2">

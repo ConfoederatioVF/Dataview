@@ -8,11 +8,25 @@ export interface HistoricalBorderKeyframe {
   date: string
   day?: number
   description?: string
+  hasGeometry?: boolean
   label: string
   month?: number
   properties?: Record<string, any>
   timestamp?: number
   year: number
+}
+
+export interface SubadminKeyframeLabelInput {
+  geom_changed?: boolean
+  has_geometry: boolean
+  hidden?: boolean
+  index: number
+  name?: string
+  parent_state?: any | null
+  prev_name?: string
+  prev_parent_state?: any | null
+  prev_state_id?: number
+  state_id?: number
 }
 
 export interface HistoricalBorderFeature {
@@ -123,6 +137,64 @@ export let isNaissanceCacheStale = function (arg0_file_path: string): boolean {
 }
 
 /**
+ * Derives a concise semantic descriptor for a subadmin (ADM1-ADM3) keyframe transition.
+ *
+ * @param {SubadminKeyframeLabelInput} arg0_input
+ *
+ * @returns {string}
+ */
+export let buildSubadminKeyframeLabel = function (arg0_input: SubadminKeyframeLabelInput): string {
+  //Convert from parameters
+  let input = arg0_input
+
+  //Declare local instance variables
+  let clean_name = (input.name || '').replace(/\n+/g, ' ').trim()
+  let clean_prev_name = (input.prev_name || '').replace(/\n+/g, ' ').trim()
+  let label = 'Boundary updated'
+  let next_state_name = (input.parent_state?.name || '').replace(/\n+/g, ' ').trim()
+  let prev_state_name = (input.prev_parent_state?.name || '').replace(/\n+/g, ' ').trim()
+
+  //Guard clauses
+  if (!input.has_geometry || input.hidden === true)
+    return 'Boundary unrecorded/hidden'
+  if (input.index === 0)
+    return 'Recorded keyframe'
+
+  //Function body
+  if (clean_name && clean_prev_name && clean_name !== clean_prev_name) {
+    label = `Renamed to ${clean_name}`
+  } else if (
+    input.state_id !== undefined &&
+    input.prev_state_id !== undefined &&
+    input.state_id !== input.prev_state_id
+  ) {
+    if (next_state_name && next_state_name !== prev_state_name) {
+      label = `Transferred to ${next_state_name}`
+    } else {
+      let next_alt = Array.isArray(input.parent_state?.other_names)
+        ? String(input.parent_state.other_names[0] || '').trim()
+        : ''
+      let prev_alt = Array.isArray(input.prev_parent_state?.other_names)
+        ? String(input.prev_parent_state.other_names[0] || '').trim()
+        : ''
+      if (next_alt && next_alt !== prev_alt) {
+        label = `Transferred to ${next_alt}`
+      } else if (input.geom_changed) {
+        label = 'Boundary updated'
+      } else {
+        label = 'Sovereignty updated'
+      }
+    }
+  } else {
+    label = 'Boundary updated'
+  }
+
+  //Return statement
+  return label
+}
+
+
+/**
  * Generates or retrieves cached keyframes summary for a Naissance entity.
  *
  * @param {NaissanceEntityRecord} arg0_ent
@@ -147,7 +219,7 @@ export let getEntityKeyframesSummary = function (arg0_ent: NaissanceEntityRecord
     let k_val = ent.keyframes.get(k_ts)
     let label = 'Boundary keyframe'
     if (k_val && (k_val[0] === null || k_val[2]?.hidden === true)) {
-      label = 'Boundary unrecorded / hidden'
+      label = 'Boundary unrecorded/hidden'
     } else if (k === 0) {
       label = 'Recorded keyframe'
     } else if (k_val && k_val[2] && k_val[2].name) {

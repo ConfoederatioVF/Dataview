@@ -7,6 +7,7 @@ import {
   compareLabelsByPriorityAsc,
   LABEL_DOT_GAP_PX,
 } from '@framework/stadester/stadester_label_metrics.ts'
+import { computeCssColourLuminance, parseCssColour } from '@framework/utils/colour_utils.ts'
 import type { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
 import { resolveColumnarPickedCity } from '@framework/stadester/stadester_worker_columnar.ts'
 import type {
@@ -649,6 +650,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         options.stadesterConfig?.showCapitals !== false &&
         options.stadesterConfig?.showCapitalUnderlines !== false
       )
+      let label_bg_color = options.stadesterConfig?.labelBackgroundColor || '#000000'
+      let label_bg_lum = computeCssColourLuminance(label_bg_color, 0)
       let label_charset = getPersistentLabelCharacterSet(visible_label_cities)
       let label_font_scale = (options.stadesterConfig?.labelFontSize !== undefined && Number.isFinite(options.stadesterConfig.labelFontSize))
         ? Math.max(0.5, Math.min(2.0, options.stadesterConfig.labelFontSize))
@@ -659,6 +662,10 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         : 1.0
       let label_pad_x = 4*label_font_scale
       let label_pad_y = 2*label_font_scale
+      let parsed_bg = parseCssColour(label_bg_color) || { a: 1, b: 0, g: 0, has_explicit_alpha: false, r: 0 }
+      let is_light_label_bg = parsed_bg.a >= 0.35 && label_bg_lum >= 140
+      let label_bg_alpha = Math.max(0, Math.min(255, Math.round(230*parsed_bg.a*label_opacity)))
+      let label_bg_rgba: [number, number, number, number] = [parsed_bg.r, parsed_bg.g, parsed_bg.b, label_bg_alpha]
 
       layers_array.push(
         new UnderlinedTextLayer({
@@ -676,7 +683,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             if (!d.isCapital || !enable_underlines || label_opacity <= 0)
               return [0, 0, 0, 0]
 
-            let rgba = getCapitalColorRgba(d, options.stadesterConfig)
+            let rgba = getCapitalColorRgba(d, options.stadesterConfig, undefined, is_light_label_bg)
             return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
           },
           getColor: (d: any) => {
@@ -685,21 +692,23 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
 
             let alpha = Math.round(255*label_opacity)
             if (!d.isCapital || options.stadesterConfig?.showCapitals === false)
-              return [255, 255, 255, alpha]
+              return is_light_label_bg ? [15, 15, 15, alpha] : [255, 255, 255, alpha]
 
-            let rgba = getCapitalColorRgba(d, options.stadesterConfig)
+            let rgba = getCapitalColorRgba(d, options.stadesterConfig, undefined, is_light_label_bg)
             return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
           },
           getTextAnchor: (d: any) => d.labelAnchor || 'start',
           getAlignmentBaseline: (d: any) => d.labelBaseline || 'center',
           updateTriggers: {
             getBackgroundColor: [
+              label_bg_color,
               label_opacity,
             ],
             getColor: [
               options.stadesterConfig?.showCapitals,
               options.stadesterConfig?.capitalColorMode,
               options.stadesterConfig?.capitalConstantColor,
+              label_bg_color,
               label_opacity,
               is_playing ? null : options.polity_features,
             ],
@@ -713,6 +722,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               enable_underlines,
               options.stadesterConfig?.capitalColorMode,
               options.stadesterConfig?.capitalConstantColor,
+              label_bg_color,
               label_opacity,
               is_playing ? null : options.polity_features,
             ],
@@ -725,8 +735,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               ? [d.labelOffsetX, d.labelOffsetY]
               : [d.pixelRadius + LABEL_DOT_GAP_PX + label_pad_x, 0]
           ),
-          background: true,
-          getBackgroundColor: [10, 15, 25, Math.round(220*label_opacity)],
+          background: label_bg_alpha > 0,
+          getBackgroundColor: label_bg_rgba,
           backgroundPadding: [label_pad_x, label_pad_y],
           backgroundBorderRadius: label_border_radius,
           fontFamily: options.font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
@@ -736,7 +746,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           characterSet: label_charset,
           pickable: is_pickable,
           autoHighlight: is_pickable,
-          highlightColor: [255, 255, 255, 60],
+          highlightColor: is_light_label_bg ? [0, 0, 0, 45] : [255, 255, 255, 60],
           onClick: (info: any) => {
             if (is_drawing || !options.onSelectCity)
               return false

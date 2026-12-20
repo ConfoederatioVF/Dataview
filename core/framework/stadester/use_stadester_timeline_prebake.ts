@@ -335,7 +335,8 @@ export function useStadesterTimelinePrebake (
       was_playing_ref.current = false
       return
     }
-    if (!was_playing_ref.current) {
+    let just_started_playing = !was_playing_ref.current
+    if (just_started_playing) {
       was_playing_ref.current = true
       last_served_year_ref.current = -Infinity
     }
@@ -351,7 +352,7 @@ export function useStadesterTimelinePrebake (
       prebuilt_style_key_ref.current = cur_style_view_key
     }
 
-    if (in_flight_packs_ref.current.size > 0)
+    if (just_started_playing || in_flight_packs_ref.current.size > 0)
       p.workerRef.current.postMessage({ priorityYear: snapped_year, type: 'UPDATE_TIMELINE_PRIORITY_YEAR' } as WorkerInMessage)
 
     //If the exact playhead year is not yet baked (e.g. cold start or mid-play pan/zoom), immediately run a
@@ -471,7 +472,7 @@ export function useStadesterIdleYearPrewarm (arg0_params: {
         type: 'PREWARM_YEAR',
         year: p.year,
       } as WorkerInMessage)
-    }, 100)
+    }, 1200)
     return () => {
       if (p.prewarmTimerRef.current) {
         clearTimeout(p.prewarmTimerRef.current)

@@ -80,7 +80,10 @@ export function fetchAndCachePrewarmYear (
     month: arg0_msg.month,
     year: arg0_msg.year,
   })
-  fetch(`/api/stadester/cities?${url_params.toString()}`, { signal: arg4_controller.signal })
+  fetch(`/api/stadester/cities?${url_params.toString()}`, {
+    priority: 'low',
+    signal: arg4_controller.signal,
+  } as RequestInit)
     .then((arg0_res) => (arg0_res.ok ? arg0_res.arrayBuffer() : null))
     .then((arg0_ab) => {
       if (!arg0_ab || arg4_controller.signal.aborted || !arg5_is_current())

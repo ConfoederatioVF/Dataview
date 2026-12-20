@@ -23,6 +23,9 @@ export { getGrowthRgb, getPopRgb }
 
 let binary_scatterplot_data_cache = new WeakMap<WorkerBinaryAttributes, any>()
 let EMPTY_EXTENSIONS: any[] = []
+let FIREFOX_CITY_CHARSET: string[] = ['●', '○']
+let FIREFOX_FONT_SETTINGS = { buffer: 8, fontSize: 128, sdf: true }
+let FIREFOX_RING_CHARSET: string[] = ['○']
 let GLOBE_ANTIPODE_EXTENSIONS: any[] = [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })]
 let persistent_label_charset: string[] | null = null
 let persistent_label_charset_set: Set<string> | null = null
@@ -378,12 +381,12 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
   if (is_firefox) {
     layers_array.push(
       new TextLayer({
-        id: `stadester-cities-${projection}`,
+        id: `stadester-cities-ff-${projection}`,
         data: sorted_city_points,
         getText: () => (is_halo) ? '○' : '●',
-        characterSet: ['●', '○'],
+        characterSet: FIREFOX_CITY_CHARSET,
         fontFamily: 'Segoe UI Symbol, Arial, sans-serif',
-        fontSettings: { buffer: 8, fontSize: 128, sdf: true },
+        fontSettings: FIREFOX_FONT_SETTINGS,
         getPosition: (d: any) => d.position,
         getSize: (d: any) => d.pixelRadius * 2,
         getColor: (d: any) => {
@@ -540,12 +543,12 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
       if (is_firefox) {
         layers_array.push(
           new TextLayer({
-            id: `stadester-selected-ring-${projection}`,
+            id: `stadester-selected-ring-ff-${projection}`,
             data: [selected_city_item],
             getText: () => '○',
-            characterSet: ['○'],
+            characterSet: FIREFOX_RING_CHARSET,
             fontFamily: 'Segoe UI Symbol, Arial, sans-serif',
-            fontSettings: { buffer: 8, fontSize: 128, sdf: true },
+            fontSettings: FIREFOX_FONT_SETTINGS,
             getPosition: (d: any) => d.position,
             getSize: (d: any) => (is_mobile ? (d.pixelRadius * 0.70 + 2.5) : (d.pixelRadius + 4)) * 2,
             getColor: [239, 68, 68, 255],

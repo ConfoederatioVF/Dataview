@@ -60,13 +60,14 @@
 :root[data-theme="light"] {
   --accent-primary-colour: rgb(200, 40, 40);
   --accent-secondary-colour: rgb(180, 32, 32);
-  --accent-tertiary-colour: rgba(0, 0, 0, 0.16);
-  --bg-primary-colour: rgba(235, 235, 235, 0.85);
-  --bg-secondary-colour: rgb(252, 252, 252);
-  --hover-colour: rgba(0, 0, 0, 0.08);
+  --accent-tertiary-colour: rgba(15, 23, 42, 0.20);
+  --bg-primary-colour: rgba(242, 243, 245, 0.96);
+  --bg-secondary-colour: rgb(255, 255, 255);
+  --hover-colour: rgba(15, 23, 42, 0.08);
 
-  --header-colour: rgb(20, 20, 20);
-  --body-colour: rgb(28, 28, 28);
+  --header-colour: rgb(15, 15, 15);
+  --body-colour: rgb(15, 15, 15);
+  --body-font-weight: 400;
   --image-filter: none;
 
   --background: var(--bg-primary-colour);
@@ -77,16 +78,16 @@
   --popover-foreground: var(--body-colour);
   --primary: var(--accent-primary-colour);
   --primary-foreground: #ffffff;
-  --secondary: rgba(0, 0, 0, 0.08);
-  --secondary-foreground: rgb(24, 24, 24);
-  --muted: rgba(0, 0, 0, 0.06);
-  --muted-foreground: rgba(20, 20, 20, 0.65);
+  --secondary: rgba(15, 23, 42, 0.12);
+  --secondary-foreground: rgb(22, 24, 28);
+  --muted: rgba(15, 23, 42, 0.06);
+  --muted-foreground: rgb(72, 77, 86);
   --accent: var(--accent-secondary-colour);
   --accent-foreground: #ffffff;
   --destructive: var(--accent-primary-colour);
   --destructive-foreground: #ffffff;
   --border: var(--accent-tertiary-colour);
-  --input: rgba(0, 0, 0, 0.18);
+  --input: rgba(15, 23, 42, 0.24);
   --ring: var(--accent-secondary-colour);
   --toggled-on-colour: rgb(60, 150, 60);
 }
@@ -116,102 +117,100 @@
   --color-toggled: var(--toggled-on-colour);
 }
 
-@layer base {
-  html,
-  head,
-  body {
-    height: 100%;
-    height: var(--app-height, 100dvh);
-    max-height: var(--app-height, 100dvh);
-    margin: 0px;
-    overflow: hidden;
-    width: 100%;
-  }
+html,
+head,
+body {
+  height: 100%;
+  height: var(--app-height, 100dvh);
+  max-height: var(--app-height, 100dvh);
+  margin: 0px;
+  overflow: hidden;
+  width: 100%;
+}
 
-  *,
-  ::before,
-  ::after {
-    font-family: var(--body-font-family), sans-serif;
-    border-color: var(--border);
-    box-sizing: border-box;
-    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-    scrollbar-width: thin;
-  }
+*,
+::before,
+::after {
+  font-family: var(--body-font-family), sans-serif;
+  border-color: var(--border);
+  box-sizing: border-box;
+  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  scrollbar-width: thin;
+}
 
-  :root[data-theme="light"] *,
-  :root[data-theme="light"] ::before,
-  :root[data-theme="light"] ::after {
-    scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
-  }
+:root[data-theme="light"] *,
+:root[data-theme="light"] ::before,
+:root[data-theme="light"] ::after {
+  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+}
 
-  body {
-    font-family: var(--body-font-family), sans-serif;
-    font-size: var(--body-font-size);
-    font-weight: var(--body-font-weight);
-    color: var(--body-colour);
-    background-color: var(--bg-primary-colour);
-    -webkit-font-smoothing: antialiased;
-  }
+body {
+  font-family: var(--body-font-family), sans-serif;
+  font-size: var(--body-font-size);
+  font-weight: var(--body-font-weight);
+  color: var(--body-colour);
+  background-color: var(--bg-primary-colour);
+  -webkit-font-smoothing: antialiased;
+}
 
-  h1,
-  h2,
-  h3,
-  h4,
-  h5,
-  h6 {
-    font-family: var(--header-font-family), sans-serif;
-    font-size: var(--header-font-size);
-    font-weight: var(--header-font-weight);
-    color: var(--header-colour);
-  }
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  font-family: var(--header-font-family), sans-serif;
+  font-size: var(--header-font-size);
+  font-weight: var(--header-font-weight);
+  color: var(--header-colour);
+}
 
-  b,
-  strong {
-    font-weight: 700;
-  }
+b,
+strong {
+  font-weight: 700;
+}
 
-  button,
-  input,
-  select,
-  textarea {
-    font-size: inherit;
-  }
+button,
+input,
+select,
+textarea {
+  font-size: inherit;
+}
 
-  /* -- Rem fix -- */
+/* -- Rem fix -- */
 
-  button,
-  [role="button"] {
-    cursor: pointer;
-  }
+button,
+[role="button"] {
+  cursor: pointer;
+}
 
-  button:disabled,
-  [role="button"][aria-disabled="true"] {
-    cursor: not-allowed;
-  }
+button:disabled,
+[role="button"][aria-disabled="true"] {
+  cursor: not-allowed;
+}
 
-  canvas,
-  iframe {
-    user-select: none;
-  }
+canvas,
+iframe {
+  user-select: none;
+}
 
-  input[type="number"]::-webkit-inner-spin-button,
-  input[type="number"]::-webkit-outer-spin-button {
-    margin-left: var(--cell-padding);
-  }
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  margin-left: var(--cell-padding);
+}
 
-  input[type="checkbox"] {
-    width: var(--body-font-size);
-    height: var(--body-font-size);
-    min-width: var(--body-font-size);
-    min-height: var(--body-font-size);
-    margin: 0;
-    vertical-align: middle;
-  }
+input[type="checkbox"] {
+  width: var(--body-font-size);
+  height: var(--body-font-size);
+  min-width: var(--body-font-size);
+  min-height: var(--body-font-size);
+  margin: 0;
+  vertical-align: middle;
+}
 
-  code,
-  pre {
-    font-family: var(--monospace-font-family), monospace !important;
-  }
+code,
+pre {
+  font-family: var(--monospace-font-family), monospace !important;
 }
 
 .tippy-box {
@@ -351,6 +350,129 @@ icon,
 
 :root[data-theme="light"] .custom-scrollbar {
   scrollbar-color: rgba(0, 0, 0, 0.32) rgba(0, 0, 0, 0.06);
+}
+
+/* -- Light mode control shadows: flat crisp borders without muddy shadows on buttons, selects, and inputs -- */
+:root[data-theme="light"] button,
+:root[data-theme="light"] [role="combobox"],
+:root[data-theme="light"] input,
+:root[data-theme="light"] select,
+:root[data-theme="light"] textarea,
+:root[data-theme="light"] .shadow-inner {
+  --tw-shadow: 0 0 #0000;
+  --tw-inset-shadow: 0 0 #0000;
+}
+
+/* -- Light mode slider thumb contrast -- */
+:root[data-theme="light"] [role="slider"] {
+  background-color: #ffffff;
+  border-color: rgb(200, 40, 40);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.24);
+}
+
+/* -- Light mode popover/dropdown menu shadow -- */
+:root[data-theme="light"] [role="listbox"],
+:root[data-theme="light"] [data-radix-popper-content-wrapper] > div {
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.14);
+}
+
+/* -- Light mode Markdown alert callout palettes (high-contrast tinted surfaces and 700-shade titles/icons) -- */
+:root[data-theme="light"] [data-alert-type="NOTE"],
+:root[data-theme="light"] [data-alert-type="INFO"] {
+  background-color: rgba(2, 132, 199, 0.10);
+  border-left-color: rgb(2, 132, 199);
+}
+
+:root[data-theme="light"] [data-alert-type="NOTE"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="NOTE"] [data-alert-header] .material-icons,
+:root[data-theme="light"] [data-alert-type="INFO"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="INFO"] [data-alert-header] .material-icons {
+  color: rgb(3, 105, 161);
+}
+
+:root[data-theme="light"] [data-alert-type="TIP"],
+:root[data-theme="light"] [data-alert-type="HINT"],
+:root[data-theme="light"] [data-alert-type="SUCCESS"] {
+  background-color: rgba(5, 150, 105, 0.10);
+  border-left-color: rgb(5, 150, 105);
+}
+
+:root[data-theme="light"] [data-alert-type="TIP"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="TIP"] [data-alert-header] .material-icons,
+:root[data-theme="light"] [data-alert-type="HINT"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="HINT"] [data-alert-header] .material-icons,
+:root[data-theme="light"] [data-alert-type="SUCCESS"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="SUCCESS"] [data-alert-header] .material-icons {
+  color: rgb(4, 120, 87);
+}
+
+:root[data-theme="light"] [data-alert-type="IMPORTANT"] {
+  background-color: rgba(147, 51, 234, 0.10);
+  border-left-color: rgb(147, 51, 234);
+}
+
+:root[data-theme="light"] [data-alert-type="IMPORTANT"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="IMPORTANT"] [data-alert-header] .material-icons {
+  color: rgb(126, 34, 206);
+}
+
+:root[data-theme="light"] [data-alert-type="WARNING"] {
+  background-color: rgba(217, 119, 6, 0.12);
+  border-left-color: rgb(217, 119, 6);
+}
+
+:root[data-theme="light"] [data-alert-type="WARNING"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="WARNING"] [data-alert-header] .material-icons {
+  color: rgb(180, 83, 9);
+}
+
+:root[data-theme="light"] [data-alert-type="CAUTION"],
+:root[data-theme="light"] [data-alert-type="DANGER"],
+:root[data-theme="light"] [data-alert-type="ERROR"] {
+  background-color: rgba(225, 29, 72, 0.10);
+  border-left-color: rgb(225, 29, 72);
+}
+
+:root[data-theme="light"] [data-alert-type="CAUTION"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="CAUTION"] [data-alert-header] .material-icons,
+:root[data-theme="light"] [data-alert-type="DANGER"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="DANGER"] [data-alert-header] .material-icons,
+:root[data-theme="light"] [data-alert-type="ERROR"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="ERROR"] [data-alert-header] .material-icons {
+  color: rgb(190, 18, 60);
+}
+
+:root[data-theme="light"] [data-alert-type="QUESTION"],
+:root[data-theme="light"] [data-alert-type="FAQ"] {
+  background-color: rgba(79, 70, 229, 0.10);
+  border-left-color: rgb(79, 70, 229);
+}
+
+:root[data-theme="light"] [data-alert-type="QUESTION"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="QUESTION"] [data-alert-header] .material-icons,
+:root[data-theme="light"] [data-alert-type="FAQ"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="FAQ"] [data-alert-header] .material-icons {
+  color: rgb(67, 56, 202);
+}
+
+:root[data-theme="light"] [data-alert-type="EXAMPLE"] {
+  background-color: rgba(8, 145, 178, 0.10);
+  border-left-color: rgb(8, 145, 178);
+}
+
+:root[data-theme="light"] [data-alert-type="EXAMPLE"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="EXAMPLE"] [data-alert-header] .material-icons {
+  color: rgb(14, 116, 144);
+}
+
+:root[data-theme="light"] [data-alert-type="QUOTE"] {
+  background-color: rgba(200, 40, 40, 0.08);
+  border-left-color: rgb(200, 40, 40);
+}
+
+:root[data-theme="light"] [data-alert-type="QUOTE"] [data-alert-header],
+:root[data-theme="light"] [data-alert-type="QUOTE"] [data-alert-header] .material-icons {
+  color: rgb(180, 32, 32);
 }
 
 /* -- Crisp pixel rendering without antialiasing / smoothing -- */

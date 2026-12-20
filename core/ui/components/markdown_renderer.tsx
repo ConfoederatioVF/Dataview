@@ -701,9 +701,11 @@ export let MarkdownRenderer: React.FC<MarkdownRendererProps> = function (arg0_pr
       elements_array.push(
         <div
           key={`alert-${block_key++}`}
+          data-alert-type={local_alert_key}
           className={`my-2.5 p-2.5 border-l-4 border ${local_cfg.borderColour} ${local_cfg.bgColour} rounded-none select-text`}
         >
           <div
+            data-alert-header=""
             className={`flex items-center gap-1.5 font-bold text-[var(--body-font-size)] mb-1 ${local_cfg.titleColour}`}
           >
             <Icon name={local_cfg.icon} size={15} className={local_cfg.iconColour} />

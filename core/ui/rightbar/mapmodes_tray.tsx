@@ -569,6 +569,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                 <button
                   type="button"
                   id="dataview-mobile-restore-tabs-btn"
+                  style={{ fontSize: '10px' }}
                   onClick={() => {
                     set_mobile_view_mode('details')
                     set_is_tray_collapsed(false)
@@ -690,6 +691,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                 <button
                   type="button"
                   id="dataview-mobile-view-tabs-btn"
+                  style={{ fontSize: '10px' }}
                   onClick={() => set_mobile_view_mode('details')}
                   className={open_tabs_badge_class}
                 >

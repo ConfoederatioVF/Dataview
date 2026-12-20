@@ -562,12 +562,12 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     cancelActiveTimelinePackJob()
     return
   }
-
   if (msg.type === 'UPDATE_TIMELINE_PRIORITY_YEAR') {
+    abortActivePrewarm()
+    abortActiveViewportStream()
     updateTimelinePriorityYear(msg.priorityYear)
     return
   }
-
   if (msg.type === 'LOAD_TIMELINE_PACK' || msg.type === 'LIVE_DIRECT_SYNC') {
     if (msg.type === 'LIVE_DIRECT_SYNC' || msg.isPlaying) {
       abortActivePrewarm()

@@ -34,6 +34,12 @@
   --padding: 0.5rem;
   --ui-margin: 0.75rem;
 
+  /* -- Canonical UI control sizing tokens (single source of truth; see .agents/rules/ui.md) -- */
+  --ui-control-height: 1.75rem;
+  --ui-control-height-sm: 1.5rem;
+  --ui-control-height-lg: 2rem;
+  --ui-text-sm: 0.9rem;
+
   /* -- shadcn-ui mappings -- */
   --background: var(--bg-primary-colour);
   --foreground: var(--body-colour);
@@ -46,7 +52,7 @@
   --secondary: var(--accent-tertiary-colour);
   --secondary-foreground: #ffffff;
   --muted: rgba(255, 255, 255, 0.08);
-  --muted-foreground: rgba(255, 255, 255, 0.65);
+  --muted-foreground: rgb(178, 178, 178);
   --accent: var(--accent-secondary-colour);
   --accent-foreground: #ffffff;
   --destructive: var(--accent-primary-colour);
@@ -98,6 +104,12 @@ html.light {
 @theme inline {
   --font-sans: 'Karla', sans-serif;
   --font-mono: 'Karla', sans-serif;
+  --text-xs: var(--body-font-size);
+  --text-xs--line-height: 1.3;
+  --text-sm: var(--ui-text-sm);
+  --text-sm--line-height: 1.35;
+  --text-base: var(--header-font-size);
+  --text-base--line-height: 1.4;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -178,6 +190,7 @@ html.light {
   input,
   select,
   textarea {
+    background-clip: padding-box;
     font-size: inherit;
   }
 
@@ -196,11 +209,6 @@ html.light {
   canvas,
   iframe {
     user-select: none;
-  }
-
-  input[type="number"]::-webkit-inner-spin-button,
-  input[type="number"]::-webkit-outer-spin-button {
-    margin-left: var(--cell-padding);
   }
 
   input[type="checkbox"] {
@@ -223,6 +231,69 @@ html.light {
 .font-mono:not(code):not(kbd):not(pre):not(code *):not(kbd *):not(pre *) {
   font-family: var(--body-font-family), sans-serif;
   font-variant-numeric: tabular-nums;
+}
+
+/* -- ARCHITECTURAL INVARIANT (ui.md rule 2): DO NOT WRAP IN @layer base -- */
+/* Keeps all interactive controls at or above var(--body-font-size) (0.85rem) so Tailwind v4 */
+/* @layer utilities (e.g. stray text-[10px]/text-[11px]) can never regress control sizes. */
+button:where(:not(.ve-icon):not(.material-icons):not([data-ui-micro="true"])),
+input:where(:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-ui-micro="true"])),
+select:where(:not([data-ui-micro="true"])),
+textarea:where(:not([data-ui-micro="true"])) {
+  font-size: var(--body-font-size);
+}
+
+button.text-sm,
+input.text-sm,
+select.text-sm,
+textarea.text-sm {
+  font-size: var(--ui-text-sm);
+}
+
+button.text-base,
+input.text-base,
+select.text-base,
+textarea.text-base {
+  font-size: var(--header-font-size);
+}
+
+button.h-5:where(:not(.w-5):not([role="switch"]):not([data-ui-micro="true"])),
+input.h-5:where(:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-ui-micro="true"])),
+select.h-5:where(:not([data-ui-micro="true"])) {
+  height: var(--ui-control-height-sm);
+}
+
+/* -- Mapmodes drawer compact sizing & flat dark-mode controls (matches 24h-ago drawer scale) -- */
+#dataview-mapmodes-tray .text-xs {
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+
+#dataview-mapmodes-tray button:not(.ve-icon):not(.material-icons):not([data-ui-micro="true"]),
+#dataview-mapmodes-tray input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-ui-micro="true"]),
+#dataview-mapmodes-tray select:not([data-ui-micro="true"]),
+#dataview-mapmodes-tray textarea:not([data-ui-micro="true"]) {
+  font-size: 0.75rem;
+}
+
+#dataview-mapmodes-tray button.h-5:not(.w-5):not([role="switch"]),
+#dataview-mapmodes-tray input.h-5:not([type="checkbox"]):not([type="radio"]):not([type="color"]),
+#dataview-mapmodes-tray select.h-5 {
+  height: 1.375rem;
+}
+
+:root:not([data-theme="light"]) #dataview-mapmodes-tray button,
+:root:not([data-theme="light"]) #dataview-mapmodes-tray input,
+:root:not([data-theme="light"]) #dataview-mapmodes-tray select,
+:root:not([data-theme="light"]) #dataview-mapmodes-tray textarea,
+:root:not([data-theme="light"]) #dataview-mapmodes-tray [data-number-input="true"] {
+  background-clip: border-box;
+}
+
+:root:not([data-theme="light"]) #dataview-mapmodes-tray button[data-flat-control="true"],
+:root:not([data-theme="light"]) #dataview-mapmodes-tray input[data-flat-control="true"],
+:root:not([data-theme="light"]) #dataview-mapmodes-tray [data-number-input="true"] {
+  border-color: transparent;
 }
 
 code,
@@ -384,13 +455,6 @@ icon,
   --tw-inset-shadow: 0 0 #0000;
 }
 
-/* -- Light mode slider thumb contrast -- */
-:root[data-theme="light"] [role="slider"] {
-  background-color: #ffffff;
-  border-color: rgb(200, 40, 40);
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.24);
-}
-
 /* -- Light mode popover/dropdown menu shadow -- */
 :root[data-theme="light"] [role="listbox"],
 :root[data-theme="light"] [data-radix-popper-content-wrapper] > div {
@@ -511,7 +575,8 @@ pre code {
   line-height: 1.35;
 }
 
-code:not(pre code) {
+code:not(pre code),
+kbd {
   font-family: var(--monospace-font-family), monospace;
   font-size: 0.8em;
 }
@@ -520,6 +585,12 @@ code:not(pre code) {
   font-family: var(--body-font-family), sans-serif !important;
   line-height: 1.35 !important;
   border-radius: 0px !important;
+}
+
+/* -- Opaque GPU-promoted panel surface so Chromium/DirectWrite preserves LCD ClearType gamma over WebGL -- */
+.ui-lcd-surface {
+  background-color: var(--card);
+  transform: translateZ(0);
 }
 
 /* -- Mobile tooltip scaling (mobile viewports < 768px: UI tooltips at 75%, ECharts at 100%) -- */

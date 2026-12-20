@@ -257,7 +257,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                   type="button"
                   onClick={() => handle_role_change(arg0_r.id)}
                   className={`py-1 px-1.5 text-center text-[11px] font-medium transition-colors cursor-pointer ${active
-                      ? 'bg-primary text-primary-foreground font-bold shadow-xs'
+                      ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                     }`}
                   title={arg0_r.description}
@@ -293,8 +293,8 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
           <button
             type="button"
             onClick={() => set_selected_category('all')}
-            className={`px-2 py-0.5 border whitespace-nowrap cursor-pointer ${selected_category === 'all'
-                ? 'bg-primary text-primary-foreground border-primary font-bold'
+            className={`px-2 py-0.5 border font-medium whitespace-nowrap cursor-pointer transition-colors ${selected_category === 'all'
+                ? 'bg-primary text-primary-foreground border-primary'
                 : 'bg-muted/30 border-border text-muted-foreground hover:text-foreground'
               }`}
           >
@@ -305,8 +305,8 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
               key={arg0_cat}
               type="button"
               onClick={() => set_selected_category(arg0_cat)}
-              className={`px-2 py-0.5 border whitespace-nowrap cursor-pointer ${selected_category === arg0_cat
-                  ? 'bg-primary text-primary-foreground border-primary font-bold'
+              className={`px-2 py-0.5 border font-medium whitespace-nowrap cursor-pointer transition-colors ${selected_category === arg0_cat
+                  ? 'bg-primary text-primary-foreground border-primary'
                   : 'bg-muted/30 border-border text-muted-foreground hover:text-foreground'
                 }`}
             >
@@ -499,9 +499,9 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                         key={arg0_sub.id}
                         type="button"
                         onClick={() => on_select_layer(arg0_sub.id)}
-                        className={`text-[10px] px-1.5 py-0.5 border cursor-pointer transition-colors flex items-center gap-1.5 ${sub_active
-                            ? 'bg-primary text-primary-foreground border-primary font-bold'
-                            : 'bg-background hover:bg-muted text-foreground border-border'
+                        className={`text-[10px] px-1.5 py-0.5 border font-medium cursor-pointer transition-colors flex items-center gap-1.5 ${sub_active
+                            ? 'bg-primary text-primary-foreground border-primary'
+                            : 'bg-background hover:bg-muted text-foreground border-foreground/25'
                           }`}
                       >
                         <span className={`w-2 h-2 rounded-full border shrink-0 ${sub_active ? 'border-primary-foreground bg-primary-foreground' : 'border-muted-foreground/60'}`} />
@@ -678,9 +678,9 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                                   on_change_variable_selector(arg0_sel_key, next_vals)
                               }
                             }}
-                            className={`px-2 py-0.5 text-[10px] border transition-colors cursor-pointer flex items-center gap-1 ${is_opt_active
-                                ? 'bg-primary text-primary-foreground border-primary font-bold shadow-xs'
-                                : 'bg-background text-muted-foreground hover:text-foreground border-border'
+                            className={`px-2 py-0.5 text-[10px] border font-medium transition-colors cursor-pointer flex items-center gap-1 ${is_opt_active
+                                ? 'bg-primary text-primary-foreground border-primary'
+                                : 'bg-background text-muted-foreground hover:text-foreground border-foreground/25'
                               }`}
                           >
                             <span className={`w-2.5 h-2.5 border ${is_discrete ? 'rounded-full' : 'rounded-none'} flex items-center justify-center shrink-0 ${is_opt_active ? (is_discrete ? 'bg-primary border-primary-foreground' : 'bg-primary-foreground/20 border-primary-foreground') : 'border-muted-foreground/60'

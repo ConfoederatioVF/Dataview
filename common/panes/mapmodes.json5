@@ -34,6 +34,13 @@
       controlDescription: "High-value circle sizing with equal-area scaling",
     },
     {
+      id: "overlay_graph",
+      label: "Overlay Graph",
+      description: "Transparent 2x2 cinematic statistics overlay optimised for Timelapse playbacks",
+      active: false,
+      controlDescription: "Draggable, resizable transparent 2x2 economy, inequality, population, and city overlay",
+    },
+    {
       id: "historical_borders",
       label: "Historical Borders",
       description: "Temporally sliced historical borders from Svea atlas_dejure.naissance and atlas_defacto.naissance",

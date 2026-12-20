@@ -365,8 +365,8 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
               <button
                 type="button"
                 onClick={() => set_view_mode('catalog')}
-                className={`px-2 py-0.5 text-[11px] border cursor-pointer flex items-center gap-1.5 transition-colors ${view_mode === 'catalog'
-                  ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold'
+                className={`px-2 py-0.5 text-[11px] font-medium border cursor-pointer flex items-center gap-1.5 transition-colors ${view_mode === 'catalog'
+                  ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground'
                   : 'border-border/60 text-muted-foreground hover:text-foreground bg-card/40'
                   }`}
               >
@@ -376,8 +376,8 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
               <button
                 type="button"
                 onClick={() => set_view_mode('territories')}
-                className={`px-2 py-0.5 text-[11px] border cursor-pointer flex items-center gap-1.5 transition-colors ${view_mode === 'territories'
-                  ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold'
+                className={`px-2 py-0.5 text-[11px] font-medium border cursor-pointer flex items-center gap-1.5 transition-colors ${view_mode === 'territories'
+                  ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground'
                   : 'border-border/60 text-muted-foreground hover:text-foreground bg-card/40'
                   }`}
               >
@@ -394,8 +394,8 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                     set_territory_mode('ranking')
                     set_territory_sort({ dir: 'desc', key: 'value' })
                   }}
-                  className={`px-2 py-0.5 text-[10px] border cursor-pointer transition-colors ${territory_mode === 'ranking'
-                    ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold'
+                  className={`px-2 py-0.5 text-[10px] font-medium border cursor-pointer transition-colors ${territory_mode === 'ranking'
+                    ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground'
                     : 'border-border/60 text-muted-foreground hover:text-foreground'
                     }`}
                 >
@@ -407,8 +407,8 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                     set_territory_mode('directory')
                     set_territory_sort({ dir: 'asc', key: 'name' })
                   }}
-                  className={`px-2 py-0.5 text-[10px] border cursor-pointer transition-colors ${territory_mode === 'directory'
-                    ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold'
+                  className={`px-2 py-0.5 text-[10px] font-medium border cursor-pointer transition-colors ${territory_mode === 'directory'
+                    ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground'
                     : 'border-border/60 text-muted-foreground hover:text-foreground'
                     }`}
                 >
@@ -453,8 +453,8 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                     if (on_change_source)
                       on_change_source(arg0_tab.id)
                   }}
-                  className={`px-2 py-0.5 text-[10px] border cursor-pointer shrink-0 transition-colors ${is_active
-                    ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold'
+                  className={`px-2 py-0.5 text-[10px] font-medium border cursor-pointer shrink-0 transition-colors ${is_active
+                    ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground'
                     : 'border-border/60 text-muted-foreground hover:text-foreground bg-card/40'
                     }`}
                 >
@@ -639,9 +639,9 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                 onClick={() => {
                   set_active_section('ALL')
                 }}
-                className={`w-full flex items-center justify-between px-2 py-1 text-left text-[11px] leading-tight cursor-pointer transition-colors ${active_section === 'ALL'
-                  ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)] text-foreground font-bold'
-                  : 'text-foreground hover:bg-muted/40'
+                className={`w-full flex items-center justify-between px-2 py-1 text-left text-[11px] leading-tight font-medium border-l-2 cursor-pointer transition-colors ${active_section === 'ALL'
+                  ? 'bg-[rgb(200,40,40)]/20 border-l-[rgb(200,40,40)] text-foreground'
+                  : 'border-l-transparent text-foreground hover:bg-muted/40'
                   }`}
               >
                 <span className="truncate">{t.rsna?.allSections || 'All Sections'}</span>
@@ -660,9 +660,9 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                     onClick={() => {
                       set_active_section(arg0_sec.id)
                     }}
-                    className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 text-left text-[11px] leading-tight cursor-pointer transition-colors ${is_sec_active
-                      ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)] text-foreground font-bold'
-                      : 'text-foreground hover:bg-muted/40'
+                    className={`w-full flex items-center justify-between gap-1.5 px-2 py-1 text-left text-[11px] leading-tight font-medium border-l-2 cursor-pointer transition-colors ${is_sec_active
+                      ? 'bg-[rgb(200,40,40)]/20 border-l-[rgb(200,40,40)] text-foreground'
+                      : 'border-l-transparent text-foreground hover:bg-muted/40'
                       }`}
                   >
                     <span className="truncate" title={arg0_sec.name}>{arg0_sec.name}</span>
@@ -697,12 +697,12 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                       onClick={() => {
                         set_selected_table_id(arg0_tbl.id)
                       }}
-                      className={`w-full px-2 py-1 text-left cursor-pointer transition-colors ${is_selected
-                        ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)] text-foreground font-bold'
-                        : 'text-foreground hover:bg-muted/40'
+                      className={`w-full px-2 py-1 text-left border-l-2 cursor-pointer transition-colors ${is_selected
+                        ? 'bg-[rgb(200,40,40)]/20 border-l-[rgb(200,40,40)] text-foreground'
+                        : 'border-l-transparent text-foreground hover:bg-muted/40'
                         }`}
                     >
-                      <div className={`text-[11px] leading-tight truncate ${is_selected ? 'font-bold text-foreground' : 'font-semibold text-foreground'}`} title={arg0_tbl.name}>
+                      <div className="text-[11px] leading-tight truncate font-medium text-foreground" title={arg0_tbl.name}>
                         {arg0_tbl.name}
                       </div>
                       <div className="mt-0.5 flex items-center justify-between gap-1 text-[9px] text-muted-foreground font-mono leading-none">

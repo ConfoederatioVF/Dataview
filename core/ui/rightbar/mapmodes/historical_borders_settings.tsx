@@ -167,8 +167,8 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
                     strokeColor: arg0_item.colour,
                   }))
                 }}
-                className={`flex items-center gap-1.5 px-1.5 py-1 border text-[10px] cursor-pointer transition-colors ${is_active
-                  ? 'border-primary bg-primary/20 font-bold text-foreground shadow-xs'
+                className={`flex items-center gap-1.5 px-1.5 py-1 border text-[10px] font-medium cursor-pointer transition-colors ${is_active
+                  ? 'border-primary bg-primary/20 text-foreground'
                   : 'border-border/60 bg-muted/20 hover:bg-muted/60 text-muted-foreground hover:text-foreground'
                   }`}
                 title={label}

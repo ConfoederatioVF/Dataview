@@ -1,0 +1,71 @@
+{
+  // =========================================================================
+  // GeoPNG Dataview Overlay Graph Configuration (JSON5 format)
+  // Default layout, chart counts, appearance tokens, and prebaked cache grid.
+  // =========================================================================
+  defaultBorderMode: 'defacto',
+  defaultCounts: {
+    maxCount: 50,
+    minCount: 1,
+    ne: 20,
+    nw: 20,
+    se: 10,
+    sw: 20,
+  },
+  defaultLayout: {
+    bottomOffset: 112,
+    bottomOffsetCollapsed: 20,
+    height: 400,
+    leftOffset: 16,
+    maxHeight: 1000,
+    maxWidth: 1600,
+    minHeight: 240,
+    minWidth: 360,
+    width: 680,
+  },
+  defaultAppearance: {
+    axisColour: 'auto',
+    backgroundOpacity: 0,
+    barOpacity: 0.85,
+    customStrokeColour: '#c82828',
+    fontColour: 'auto',
+    fontScale: 1.0,
+    giniSortMode: 'gdp_rank',
+    gridColour: 'auto',
+    lineWidth: 1.6,
+    showGridlines: true,
+    showTextHalo: true,
+    strokeColourMode: 'polity',
+    timeWindow: 'auto',
+    yScale: 'linear',
+  },
+  colourPresets: [
+    { hex: '#ffffff', key: 'white' },
+    { hex: '#0f0f0f', key: 'black' },
+    { hex: '#facc15', key: 'yellow' },
+    { hex: '#fb923c', key: 'orange' },
+    { hex: '#c82828', key: 'red' },
+    { hex: '#38bdf8', key: 'cyan' },
+    { hex: '#a78bfa', key: 'mauve' },
+    { hex: '#3c963c', key: 'green' },
+    { hex: '#9ca3af', key: 'grey' },
+  ],
+  prebake: {
+    defaultStadesterDataset: 'stadester_2.0',
+    lodLevel: 1,
+    maxCitiesPerYear: 60,
+    minPolityGdp: 0,
+    minPolityPop: 100,
+    rasterLayers: {
+      gdp: 'GDP_PPP',
+      gini: 'gini',
+      population: 'population_total',
+    },
+    timelineSegments: [
+      { citiesOnly: true, end: -3600, start: -10000, step: 100 },
+      { citiesOnly: false, end: 1450, start: -3500, step: 50 },
+      { citiesOnly: false, end: 1790, start: 1500, step: 10 },
+      { citiesOnly: false, end: 2026, start: 1800, step: 1 },
+    ],
+  },
+}

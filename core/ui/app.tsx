@@ -9,12 +9,15 @@ import {
   ColorPalette,
   DataFormat,
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
+  DEFAULT_OVERLAY_GRAPH_APPEARANCE,
+  DEFAULT_OVERLAY_GRAPH_CONFIG,
   DecodedRaster,
   HeightmapConfig,
   HistoricalBordersConfig,
   MapModeId,
   MapModeItem,
   normaliseBorderDatasetId,
+  OverlayGraphConfig,
   ProjectionType,
   resolveHistoricalBordersAppearance,
   ScaleType,
@@ -23,9 +26,10 @@ import {
 import { useCountryStatsAsync } from '@framework/geopng/use_country_stats_async.ts'
 import { normaliseStadesterVersions, resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { onConfigUpdate } from '@framework/config/config_hot_reload'
-import { ATLAS_CONFIG, MAP_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, getDefaultBorderColourForBasemap, isPublicBuild, isRoleAllowed } from '@common'
+import { ATLAS_CONFIG, MAP_CONFIG, OVERLAY_GRAPH_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, getDefaultBorderColourForBasemap, isPublicBuild, isRoleAllowed } from '@common'
 import { SidebarControls } from '@ui/leftbar/sidebar_controls'
 import { MapViewer } from '@ui/map/map_viewer'
+import { OverlayGraphPanel } from '@ui/map/overlay_graph_panel'
 import { AnalyticsDrawer } from '@ui/rightbar/analytics_drawer'
 import { TimelineBar, type CustomSpeedIncrement, type PlaybackSchedulerConfig, type PlaybackSpeedMode } from '@ui/bottombar/timeline_bar'
 import {
@@ -94,6 +98,53 @@ function applyDocumentTheme (arg0_light_mode: boolean): void {
   root_el.classList.toggle('dark', !light_mode)
   root_el.classList.toggle('light', light_mode)
   root_el.style.colorScheme = light_mode ? 'light' : 'dark'
+}
+
+
+/**
+ * Builds a complete `OverlayGraphConfig` by merging static defaults with optional partial overrides.
+ *
+ * @param {ParsedUrlState['overlayGraph']} [arg0_override]
+ *
+ * @returns {OverlayGraphConfig}
+ */
+function buildOverlayGraphConfig (arg0_override?: ParsedUrlState['overlayGraph']): OverlayGraphConfig {
+  //Convert from parameters
+  let override = arg0_override
+
+  //Declare local instance variables
+  let default_appearance = OVERLAY_GRAPH_CONFIG?.defaultAppearance || DEFAULT_OVERLAY_GRAPH_APPEARANCE
+  let default_border_mode = OVERLAY_GRAPH_CONFIG?.defaultBorderMode || DEFAULT_OVERLAY_GRAPH_CONFIG.borderMode
+  let default_counts = OVERLAY_GRAPH_CONFIG?.defaultCounts || DEFAULT_OVERLAY_GRAPH_CONFIG.counts
+  let default_layout = OVERLAY_GRAPH_CONFIG?.defaultLayout || DEFAULT_OVERLAY_GRAPH_CONFIG.size
+  let position: OverlayGraphConfig['position'] = null
+
+  //Function body
+  if (override?.position)
+    position = { ...override.position }
+
+  //Return statement
+  return {
+    appearance: {
+      ...DEFAULT_OVERLAY_GRAPH_APPEARANCE,
+      ...default_appearance,
+      ...(override?.appearance || {}),
+    },
+    borderMode: override?.borderMode || default_border_mode,
+    counts: {
+      ne: override?.counts?.ne ?? default_counts.ne ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.ne,
+      nw: override?.counts?.nw ?? default_counts.nw ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.nw,
+      se: override?.counts?.se ?? default_counts.se ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.se,
+      sw: override?.counts?.sw ?? default_counts.sw ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.sw,
+    },
+    enabled: Boolean(override?.enabled),
+    locked: Boolean(override?.locked),
+    position: position,
+    size: {
+      height: override?.size?.height ?? default_layout.height ?? DEFAULT_OVERLAY_GRAPH_CONFIG.size.height,
+      width: override?.size?.width ?? default_layout.width ?? DEFAULT_OVERLAY_GRAPH_CONFIG.size.width,
+    },
+  }
 }
 
 
@@ -307,6 +358,10 @@ export let App: React.FC = function () {
   let [max_val_override, set_max_val_override] = useState<string>(effective_initial_state.visualisation?.maxValOverride || '')
   let [min_val_override, set_min_val_override] = useState<string>(effective_initial_state.visualisation?.minValOverride || '')
   let [opacity, set_opacity] = useState<number>(effective_initial_state.visualisation?.opacity ?? 0.85)
+  let [overlay_graph_appearance_nonce, set_overlay_graph_appearance_nonce] = useState<number>(0)
+  let [overlay_graph_config, set_overlay_graph_config] = useState<OverlayGraphConfig>(() =>
+    buildOverlayGraphConfig(effective_initial_state.overlayGraph)
+  )
   let [percentile_list, set_percentile_list] = useState<string>(
     effective_initial_state.visualisation?.percentileList || MAP_CONFIG.defaultPercentileBreaks || '0, 1, 5, 25, 50, 75, 95, 99, 100'
   )
@@ -749,6 +804,7 @@ export let App: React.FC = function () {
     activeVariableSelectors: active_variable_selectors,
     layers: layers,
     legendPosition: legend_position,
+    overlayGraphConfig: overlay_graph_config,
     projection: projection,
     setIsPlaying: set_is_playing,
     setVideoExportOpen: set_video_export_open,
@@ -909,6 +965,7 @@ export let App: React.FC = function () {
     dataFormat: server_layer_format,
     isHeadlessExport: is_headless_export,
     layers: layers,
+    overlayGraphEnabled: overlay_graph_config.enabled,
     rasterCacheRef: raster_cache_ref,
     setActiveLayerId: set_active_layer_id,
     setActiveVariableSelectors: set_active_variable_selectors,
@@ -1024,10 +1081,8 @@ export let App: React.FC = function () {
 
   let {
     handleCameraCommit: handle_camera_commit,
-    handleShareLink: handle_share_link,
     registerCameraSetter: register_camera_setter,
     resetUrlToDefault: reset_url_to_default,
-    shareCopied: share_copied,
   } = useAppUrlSync({
     absolute_breaks,
     active_layer,
@@ -1059,6 +1114,7 @@ export let App: React.FC = function () {
     max_val_override,
     min_val_override,
     opacity,
+    overlay_graph_config,
     percentile_list,
     projection,
     rsna_config,
@@ -1087,6 +1143,7 @@ export let App: React.FC = function () {
     set_max_val_override,
     set_min_val_override,
     set_opacity,
+    set_overlay_graph_config,
     set_percentile_list,
     set_projection,
     set_rsna_config,
@@ -1253,6 +1310,7 @@ export let App: React.FC = function () {
     min_val_override,
     opacity,
     open_folders,
+    overlay_graph_config,
     percentile_list,
     playback_scheduler,
     playback_speed,
@@ -1378,6 +1436,7 @@ export let App: React.FC = function () {
       percentileCutoff: 99,
       strokeWidth: 2,
     })
+    set_overlay_graph_config(buildOverlayGraphConfig())
     handle_clear_countries()
     handle_toggle_countries_mode(false)
     set_map_modes(buildInitialMapModes(null, undefined, default_borders_enabled, false))
@@ -1496,6 +1555,10 @@ export let App: React.FC = function () {
     )
   }, [historical_borders_config.enabled])
 
+  let handle_open_overlay_graph_appearance = useCallback(() => {
+    set_overlay_graph_appearance_nonce((arg0_n) => arg0_n + 1)
+  }, [])
+
   let handle_toggle_map_mode = useCallback((arg0_id: MapModeId) => {
     let id = arg0_id
     if (id === 'historical_borders') {
@@ -1507,16 +1570,19 @@ export let App: React.FC = function () {
     set_map_modes((arg0_prev) => {
       let circle_active: boolean
       let country_active: boolean
+      let overlay_graph_active: boolean
       let spike_active: boolean
       let updated = arg0_prev.map((arg0_m) => (arg0_m.id === id ? { ...arg0_m, active: !arg0_m.active } : arg0_m))
 
       country_active = updated.find((arg0_m) => arg0_m.id === 'country_analysis')?.active ?? false
       spike_active = updated.find((arg0_m) => arg0_m.id === 'spike_map')?.active ?? false
       circle_active = updated.find((arg0_m) => arg0_m.id === 'circle_sizing')?.active ?? false
+      overlay_graph_active = updated.find((arg0_m) => arg0_m.id === 'overlay_graph')?.active ?? false
 
       handle_toggle_countries_mode(country_active)
       set_heightmap_config((arg0_h) => ({ ...arg0_h, enabled: spike_active }))
       set_circle_overlay_config((arg0_c) => ({ ...arg0_c, enabled: circle_active }))
+      set_overlay_graph_config((arg0_og) => ({ ...arg0_og, enabled: overlay_graph_active }))
       return updated
     })
   }, [handle_toggle_countries_mode])
@@ -1551,7 +1617,7 @@ export let App: React.FC = function () {
     >
       {/* Live Timelapse Recording HUD */}
       {!is_headless_export && is_timelapse_exporting && (
-        <div id="timelapse-recording-hud" className="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3.5 px-5 py-2.5 rounded-full bg-card/95 backdrop-blur-md border border-red-500/50 shadow-2xl text-foreground select-none">
+        <div id="timelapse-recording-hud" className="fixed top-5 left-1/2 -translate-x-1/2 z-50 flex items-center gap-3.5 px-5 py-2.5 rounded-full bg-card border border-red-500/50 shadow-2xl text-foreground select-none">
           <span className="relative flex h-3 w-3 shrink-0">
             <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
             <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500" />
@@ -1580,7 +1646,7 @@ export let App: React.FC = function () {
 
       {/* Export Result Toast Banner */}
       {!is_headless_export && timelapse_export_result && (
-        <div className="fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg bg-card/95 backdrop-blur-md border border-emerald-500/40 shadow-2xl text-foreground max-w-md">
+        <div className="fixed top-5 right-5 z-50 flex items-center gap-3 px-4 py-3 rounded-lg bg-card border border-emerald-500/40 shadow-2xl text-foreground max-w-md">
           <Icon name="check_circle" className="text-emerald-400 text-xl flex-shrink-0" />
           <div className="flex-1 min-w-0">
             <div className="text-xs font-bold text-emerald-400">Timelapse Saved to Server!</div>
@@ -1619,13 +1685,11 @@ export let App: React.FC = function () {
           onCameraCommit={handle_camera_commit}
           onChangeMapmodesExpandedNodes={set_mapmodes_expanded_nodes}
           onResetDefaults={handle_reset_defaults}
-          onShareLink={handle_share_link}
           onToggleMapmodesCollapsed={set_mapmodes_collapsed}
           registerCameraSetter={register_camera_setter}
           resetNonce={reset_nonce}
           setShowGraticule={set_show_graticule}
           setShowTooltips={set_show_tooltips}
-          shareCopied={share_copied}
           showGraticule={show_graticule}
           showTooltips={show_tooltips}
           projection={projection}
@@ -1651,6 +1715,9 @@ export let App: React.FC = function () {
           setHeightmapConfig={set_heightmap_config}
           circleOverlayConfig={circle_overlay_config}
           setCircleOverlayConfig={set_circle_overlay_config}
+          overlayGraphConfig={overlay_graph_config}
+          setOverlayGraphConfig={set_overlay_graph_config}
+          onOpenOverlayGraphAppearance={handle_open_overlay_graph_appearance}
           cursorLngLat={cursor_lng_lat}
           customVectorDatasetId={custom_vector_dataset?.datasetId}
           customVectorFeatures={custom_vector_features}
@@ -1778,6 +1845,24 @@ export let App: React.FC = function () {
           stadesterRegionPalette={stadester_config.regionPalette}
         />
       </div>
+
+      {/* Transparent 2x2 Cinematic Overlay Graph (Prioritised for Timelapse Playbacks & Hide UI) */}
+      {!is_og_capture && overlay_graph_config.enabled && (
+        <OverlayGraphPanel
+          appearanceOpenNonce={overlay_graph_appearance_nonce}
+          config={overlay_graph_config}
+          currentYear={timeline_year}
+          defaultLeftOffset={(ui_visible && !is_sidebar_collapsed && !is_headless_export && !is_timelapse_exporting && !is_mobile) ? (sidebar_width + 24) : undefined}
+          isHeadlessExport={is_headless_export}
+          isLightMode={light_mode}
+          isPlaying={is_playing}
+          isTimelineBarVisible={(ui_visible || is_timelapse_exporting || is_headless_export) && !timeline_collapsed}
+          isTimelapseExporting={is_timelapse_exporting}
+          setConfig={set_overlay_graph_config}
+          showTooltips={show_tooltips}
+          stadesterDataset={stadester_config.dataset}
+        />
+      )}
 
       {/* Historical Timeline Scrubber Bar */}
       {!is_og_capture && (ui_visible || is_timelapse_exporting || is_headless_export) && (!is_mobile || active_mobile_tab === 'timeline' || is_timelapse_exporting || is_headless_export) && (
@@ -1925,6 +2010,7 @@ export let App: React.FC = function () {
           minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
           onClose={() => set_video_export_open(false)}
           onStartTimelapseExport={handle_start_timelapse_export}
+          overlayGraphEnabled={overlay_graph_config.enabled}
           renderedCanvas={rendered_canvas}
           timelineYear={timeline_year}
         />

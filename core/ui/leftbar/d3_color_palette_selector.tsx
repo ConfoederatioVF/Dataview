@@ -182,9 +182,9 @@ export let D3ColorPaletteSelector: React.FC<D3ColorPaletteSelectorProps> = funct
                     on_change(default_option.id as ColorPalette)
                   set_is_open(false)
                 }}
-                className={`w-full flex items-center justify-between px-2 py-1.5 rounded-none text-left transition-colors cursor-pointer ${
+                className={`w-full flex items-center justify-between px-2 py-1.5 rounded-none text-left font-medium transition-colors cursor-pointer ${
                   is_default_selected
-                    ? 'bg-primary/20 text-primary font-bold shadow-xs'
+                    ? 'bg-primary/20 text-primary'
                     : 'hover:bg-muted text-foreground'
                 }`}
               >
@@ -208,9 +208,9 @@ export let D3ColorPaletteSelector: React.FC<D3ColorPaletteSelectorProps> = funct
                     on_change(arg0_scheme.id)
                     set_is_open(false)
                   }}
-                  className={`w-full flex items-center justify-between px-2 py-1.5 rounded-none text-left transition-colors cursor-pointer ${
+                  className={`w-full flex items-center justify-between px-2 py-1.5 rounded-none text-left font-medium transition-colors cursor-pointer ${
                     is_active
-                      ? 'bg-primary/20 text-primary font-bold shadow-xs'
+                      ? 'bg-primary/20 text-primary'
                       : 'hover:bg-muted text-foreground'
                   }`}
                 >

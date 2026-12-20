@@ -1,0 +1,102 @@
+/**
+ * Overlay Graph configuration loader with live Vite HMR hot-reload support.
+ *
+ * @module common/overlay_graph
+ */
+
+import { useEffect, useState } from 'react'
+import JSON5 from 'json5'
+import rawOverlayGraphConfig from './overlay_graph.json5?raw'
+import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import type {
+  OverlayGraphAppearanceConfig,
+  OverlayGraphBorderMode,
+  OverlayGraphCountsConfig,
+} from '@framework/geopng/types'
+
+export interface OverlayGraphColourPreset {
+  hex: string
+  key: string
+}
+
+export interface OverlayGraphLayoutDefaults {
+  bottomOffset: number
+  bottomOffsetCollapsed: number
+  height: number
+  leftOffset: number
+  maxHeight: number
+  maxWidth: number
+  minHeight: number
+  minWidth: number
+  width: number
+}
+
+export interface OverlayGraphPrebakeSegment {
+  citiesOnly?: boolean
+  end: number
+  start: number
+  step: number
+}
+
+export interface OverlayGraphPrebakeConfig {
+  defaultStadesterDataset: string
+  lodLevel: number
+  maxCitiesPerYear: number
+  minPolityGdp: number
+  minPolityPop: number
+  rasterLayers: {
+    gdp: string
+    gini: string
+    population: string
+  }
+  timelineSegments: OverlayGraphPrebakeSegment[]
+}
+
+export interface OverlayGraphStaticConfig {
+  colourPresets: OverlayGraphColourPreset[]
+  defaultAppearance: OverlayGraphAppearanceConfig
+  defaultBorderMode: OverlayGraphBorderMode
+  defaultCounts: OverlayGraphCountsConfig & {
+    maxCount: number
+    minCount: number
+  }
+  defaultLayout: OverlayGraphLayoutDefaults
+  prebake: OverlayGraphPrebakeConfig
+}
+
+export let OVERLAY_GRAPH_CONFIG: OverlayGraphStaticConfig = JSON5.parse(rawOverlayGraphConfig)
+
+//Keep in-place object reference synchronised on hot reload
+onConfigUpdate('overlay_graph', (arg0_next_config) => {
+  if (arg0_next_config && typeof arg0_next_config === 'object')
+    Object.assign(OVERLAY_GRAPH_CONFIG, arg0_next_config)
+})
+
+
+/**
+ * Hook to reactively consume OVERLAY_GRAPH_CONFIG with hot reloading support.
+ *
+ * @returns {OverlayGraphStaticConfig}
+ */
+export function useOverlayGraphConfig (): OverlayGraphStaticConfig {
+  //Declare local instance variables
+  let [config, set_config] = useState<OverlayGraphStaticConfig>(OVERLAY_GRAPH_CONFIG)
+
+  //Function body
+  useEffect(() => {
+    let unsubscribe = onConfigUpdate('overlay_graph', (arg0_next_config) => {
+      if (arg0_next_config && typeof arg0_next_config === 'object') {
+        Object.assign(OVERLAY_GRAPH_CONFIG, arg0_next_config)
+        set_config({ ...OVERLAY_GRAPH_CONFIG })
+      }
+    })
+
+    //Return statement
+    return () => {
+      unsubscribe()
+    }
+  }, [])
+
+  //Return statement
+  return config
+}

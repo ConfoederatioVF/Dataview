@@ -88,7 +88,6 @@ export interface MapViewerHUDProps {
   onResetDefaults?: () => void
   onResizeColourbarWidth?: (arg0_w: number) => void
   onSetLightMode?: (arg0_light: boolean) => void
-  onShareLink?: () => void
   onToggleAnalytics: () => void
   onToggleDraw?: () => void
   onToggleLightMode?: () => void
@@ -105,7 +104,6 @@ export interface MapViewerHUDProps {
   setFlyoutOpen: (arg0_open: boolean) => void
   setProjection: (arg0_p: ProjectionType) => void
   setShowGraticule: React.Dispatch<React.SetStateAction<boolean>>
-  shareCopied?: boolean
   showGraticule: boolean
   showTooltips?: boolean
   stadesterCities?: CityPoint[]
@@ -218,7 +216,6 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let on_reset_defaults = props.onResetDefaults
   let on_resize_colourbar_width = props.onResizeColourbarWidth
   let on_set_light_mode = props.onSetLightMode
-  let on_share_link = props.onShareLink
   let on_toggle_analytics = props.onToggleAnalytics
   let on_toggle_draw = props.onToggleDraw
   let on_toggle_light_mode = props.onToggleLightMode
@@ -234,7 +231,6 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let set_flyout_open = props.setFlyoutOpen
   let set_projection = props.setProjection
   let set_show_graticule = props.setShowGraticule
-  let share_copied = Boolean(props.shareCopied)
   let show_graticule = props.showGraticule
   let show_tooltips = props.showTooltips ?? true
   let stadester_cities = props.stadesterCities
@@ -396,7 +392,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
       {ui_visible && is_drawing && !is_timelapse_exporting && (
         <div
           id="dataview-drawing-hud-banner"
-          className="absolute top-3 left-1/2 -translate-x-1/2 z-40 pointer-events-auto bg-card/95 backdrop-blur-md border border-[rgb(200,40,40)] shadow-2xl py-1.5 px-3.5 flex items-center gap-3 text-[var(--body-font-size)] font-sans select-none min-w-max max-w-[calc(100vw-32px)]"
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-40 pointer-events-auto bg-card border border-[rgb(200,40,40)] shadow-2xl py-1.5 px-3.5 flex items-center gap-3 text-[var(--body-font-size)] font-sans select-none min-w-max max-w-[calc(100vw-32px)]"
         >
           <div className="flex items-center gap-2 min-w-0">
             <div className="w-5 h-5 flex items-center justify-center shrink-0">
@@ -568,7 +564,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
             className="absolute z-30 flex flex-col gap-2"
           >
             {/* Tools Container */}
-            <div className="flex flex-col gap-[var(--cell-padding)] bg-card/95 backdrop-blur-md p-[var(--cell-padding)] rounded-none border border-border shadow-md">
+            <div className="flex flex-col gap-[var(--cell-padding)] bg-card p-[var(--cell-padding)] rounded-none border border-border shadow-md">
               {/* Map Display Settings Toggle */}
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -650,27 +646,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
             </div>
 
             {/* View Options Container */}
-            <div className="flex flex-col gap-[var(--cell-padding)] bg-card/95 backdrop-blur-md p-[var(--cell-padding)] rounded-none border border-border shadow-md">
-              {/* Share Link */}
-              {on_share_link && (
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <Button
-                      variant={share_copied ? 'secondary' : 'ghost'}
-                      size="icon"
-                      onClick={on_share_link}
-                      className={`h-7 w-7 rounded-none cursor-pointer transition-colors ${share_copied ? 'bg-[rgb(60,150,60)] hover:bg-[rgb(60,150,60)] text-white' : 'text-foreground'}`}
-                      aria-label={share_copied ? (t.hud.linkCopied || 'Shareable link copied') : (t.hud.shareLink || 'Copy Shareable Link')}
-                    >
-                      <Icon name={share_copied ? 'check' : 'share'} className="text-current" />
-                    </Button>
-                  </TooltipTrigger>
-                  <TooltipContent side="left">
-                    <span>{share_copied ? (t.hud.linkCopied || 'Shareable link copied') : (t.hud.shareLink || 'Copy Shareable Link')}</span>
-                  </TooltipContent>
-                </Tooltip>
-              )}
-
+            <div className="flex flex-col gap-[var(--cell-padding)] bg-card p-[var(--cell-padding)] rounded-none border border-border shadow-md">
               {/* Reset Map View */}
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -726,8 +702,8 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                   width: `${UI_LAYOUT.settingsDrawerWidth}px`,
                 }}
                 className={is_mobile
-                  ? 'fixed z-50 bg-card/98 backdrop-blur-md border-t border-border rounded-t-lg p-[var(--padding)] pb-3 shadow-2xl text-[var(--body-font-size)] text-card-foreground font-sans space-y-[var(--padding)] overflow-y-auto custom-scrollbar'
-                  : 'absolute z-35 bg-card/98 backdrop-blur-md border border-border rounded-none p-[var(--padding)] shadow-2xl text-[var(--body-font-size)] text-card-foreground font-sans space-y-[var(--padding)] overflow-y-auto custom-scrollbar'
+                  ? 'fixed z-50 bg-card border-t border-border rounded-t-lg p-[var(--padding)] pb-3 shadow-2xl text-[var(--body-font-size)] text-card-foreground font-sans space-y-[var(--padding)] overflow-y-auto custom-scrollbar'
+                  : 'absolute z-35 bg-card border border-border rounded-none p-[var(--padding)] shadow-2xl text-[var(--body-font-size)] text-card-foreground font-sans space-y-[var(--padding)] overflow-y-auto custom-scrollbar'
                 }
               >
                 <div className="flex items-center justify-between pb-1.5 border-b border-border">
@@ -801,9 +777,9 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                         key={pos.id}
                         type="button"
                         onClick={() => on_change_legend_position && on_change_legend_position(pos.id as any)}
-                        className={`px-1.5 py-1 rounded-none text-[10px] transition-colors cursor-pointer text-center ${legend_position === pos.id
-                          ? 'bg-primary text-primary-foreground font-bold shadow-xs'
-                          : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground font-light'
+                        className={`px-1.5 py-1 rounded-none text-[10px] font-medium transition-colors cursor-pointer text-center ${legend_position === pos.id
+                          ? 'bg-primary text-primary-foreground'
+                          : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground'
                           }`}
                       >
                         {pos.label}

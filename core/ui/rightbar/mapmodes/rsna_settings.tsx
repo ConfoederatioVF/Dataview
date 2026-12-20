@@ -121,8 +121,8 @@ export let RsnaSettings: React.FC<RsnaSettingsProps> = function (arg0_props) {
               key={arg0_opt.id}
               type="button"
               onClick={() => on_change((arg0_prev) => ({ ...arg0_prev, source: arg0_opt.id }))}
-              className={`flex-1 py-0.5 px-1 text-[10px] whitespace-nowrap cursor-pointer transition-colors ${config.source === arg0_opt.id
-                ? 'bg-[rgb(200,40,40)] text-white font-bold'
+              className={`flex-1 py-0.5 px-1 text-[10px] font-medium whitespace-nowrap cursor-pointer transition-colors ${config.source === arg0_opt.id
+                ? 'bg-[rgb(200,40,40)] text-white'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
@@ -141,8 +141,8 @@ export let RsnaSettings: React.FC<RsnaSettingsProps> = function (arg0_props) {
               key={arg0_opt.id}
               type="button"
               onClick={() => on_change((arg0_prev) => ({ ...arg0_prev, granularity: arg0_opt.id }))}
-              className={`py-0.5 px-1 text-[10px] truncate cursor-pointer transition-colors ${config.granularity === arg0_opt.id
-                ? 'bg-[rgb(200,40,40)] text-white font-bold'
+              className={`py-0.5 px-1 text-[10px] font-medium truncate cursor-pointer transition-colors ${config.granularity === arg0_opt.id
+                ? 'bg-[rgb(200,40,40)] text-white'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >

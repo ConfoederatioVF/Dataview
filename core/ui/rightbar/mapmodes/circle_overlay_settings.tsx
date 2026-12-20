@@ -1,6 +1,7 @@
 import React from 'react';
 import { CircleOverlayConfig } from '@framework/geopng/types.ts';
 import { Icon } from '@ui/components/icon';
+import { NumberInput } from '@ui/components/number_input';
 import { Slider } from '@ui/components/slider';
 import { useLocalisation } from '@localisation';
 
@@ -43,21 +44,23 @@ export function CircleOverlaySettings (arg0_props: CircleOverlaySettingsProps) {
           <span className="text-muted-foreground">{t.mapmodes.circles.percentileCutoff}</span>
           <div className="flex items-center gap-1">
             <span className="text-muted-foreground font-medium">P</span>
-            <input
-              type="number"
+            <NumberInput
+              compact
               min={0}
               max={100}
               step={0.1}
+              precision={1}
               value={circle_overlay_config.percentileCutoff}
-              onChange={(arg0_e) => {
-                let val = parseFloat(arg0_e.target.value);
+              onChange={(arg0_raw) => {
+                let val = parseFloat(arg0_raw);
                 if (Number.isFinite(val))
                   set_circle_overlay_config((arg0_prev) => ({
                     ...arg0_prev,
                     percentileCutoff: Math.max(0, Math.min(100, val)),
                   }));
               }}
-              className="w-14 h-6 px-1 font-bold text-center bg-background border border-border text-foreground focus:outline-none focus:border-primary text-[var(--body-font-size)]"
+              containerClassName="w-20 shrink-0"
+              className="font-bold text-center text-[var(--body-font-size)]"
             />
           </div>
         </div>
@@ -73,10 +76,10 @@ export function CircleOverlaySettings (arg0_props: CircleOverlaySettingsProps) {
                 onClick={() =>
                   set_circle_overlay_config((arg0_prev) => ({ ...arg0_prev, percentileCutoff: p }))
                 }
-                className={`px-1 py-0.5 text-[var(--body-font-size)] border rounded-none text-center cursor-pointer transition-colors ${
+                className={`h-6 px-1 inline-flex items-center justify-center text-[var(--body-font-size)] leading-none font-medium border rounded-none text-center cursor-pointer transition-colors ${
                   circle_overlay_config.percentileCutoff === p
-                    ? 'bg-primary text-white font-bold border-accent shadow-sm'
-                    : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
                 }`}
               >
                 P{p}

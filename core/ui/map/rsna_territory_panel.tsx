@@ -421,8 +421,8 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
               onClick={() => {
                 set_selected_section('ALL')
               }}
-              className={`px-1.5 py-0.5 text-[10px] border cursor-pointer shrink-0 ${selected_section === 'ALL'
-                ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold'
+              className={`px-1.5 py-0.5 text-[10px] font-medium border cursor-pointer shrink-0 transition-colors ${selected_section === 'ALL'
+                ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground'
                 : 'border-border/50 text-muted-foreground hover:text-foreground'
                 }`}
             >
@@ -435,8 +435,8 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                 onClick={() => {
                   set_selected_section(arg0_sec)
                 }}
-                className={`px-1.5 py-0.5 text-[10px] border cursor-pointer shrink-0 ${selected_section === arg0_sec
-                  ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground font-bold'
+                className={`px-1.5 py-0.5 text-[10px] font-medium border cursor-pointer shrink-0 transition-colors ${selected_section === arg0_sec
+                  ? 'border-[rgb(200,40,40)] bg-[rgb(200,40,40)]/20 text-foreground'
                   : 'border-border/50 text-muted-foreground hover:text-foreground'
                   }`}
               >
@@ -461,7 +461,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
       </div>
 
       {/* Scrollable Collapsible Table Explorer */}
-      <div className={embedded ? 'p-1 space-y-1.5' : 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-2 space-y-1.5'}>
+      <div className={embedded ? 'p-1 space-y-1.5' : 'flex-1 min-h-0 bg-card overflow-y-auto overflow-x-hidden custom-scrollbar p-2 space-y-1.5'}>
         {is_loading ? (
           <div className="py-8 flex items-center justify-center gap-2 text-muted-foreground text-xs">
             <Icon name="sync" className="animate-spin text-sm" />

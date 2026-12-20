@@ -31,12 +31,14 @@ export interface TimelapseRenderOptions {
   endYear: number
   fps?: number
   height?: number
+  includeOverlayGraph?: boolean
   keepFrames?: boolean
   keyframesOnly?: boolean
   legendPosition?: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
   maxRamPerThreadMb?: number
   mode: 'sequential' | 'cycling' | 'stationary'
   outputFilename?: string
+  overlayGraphQuery?: string
   projection?: string
   resumeFolder?: string
   selectedLayers?: string[]
@@ -583,7 +585,10 @@ export let startTimelapseRenderJob = async function (
       }
 
       let pool_size = Math.min(concurrency, render_targets.length)
-      let target_url = `${client_url}/?export_mode=1&projection=${encodeURIComponent(projection)}&zoom=${export_zoom}&legend_position=${encodeURIComponent(legend_position)}`
+      let og_params = options.includeOverlayGraph
+        ? `&overlay_graph=1${options.overlayGraphQuery ? `&og=${encodeURIComponent(options.overlayGraphQuery)}` : ''}`
+        : ''
+      let target_url = `${client_url}/?export_mode=1&projection=${encodeURIComponent(projection)}&zoom=${export_zoom}&legend_position=${encodeURIComponent(legend_position)}${og_params}`
 
       launch_args = [
         '--no-sandbox',

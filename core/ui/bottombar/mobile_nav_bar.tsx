@@ -82,7 +82,7 @@ export function MobileNavBar (arg0_props: MobileNavBarProps) {
   return (
     <nav
       id="dataview-mobile-navbar"
-      className="fixed top-0 inset-x-0 h-12 bg-card/95 backdrop-blur-md border-b border-border z-40 flex items-stretch justify-around px-1 select-none pointer-events-auto"
+      className="fixed top-0 inset-x-0 h-12 bg-card border-b border-border z-40 flex items-stretch justify-around px-1 select-none pointer-events-auto"
       aria-label="Mobile Navigation"
     >
       {items.map((arg0_item) => {
@@ -92,10 +92,10 @@ export function MobileNavBar (arg0_props: MobileNavBarProps) {
           <button
             key={arg0_item.id ?? 'map'}
             type="button"
-            className={`flex flex-col items-center justify-center flex-1 py-1 h-full touch-manipulation cursor-pointer transition-colors ${
+            className={`flex flex-col items-center justify-center flex-1 py-1 h-full border-b-2 font-medium touch-manipulation cursor-pointer transition-colors ${
               is_active
-                ? 'text-[rgb(200,40,40)] font-semibold border-b-2 border-[rgb(200,40,40)]'
-                : 'text-muted-foreground hover:text-foreground active:text-[rgb(200,40,40)]'
+                ? 'text-[rgb(200,40,40)] border-[rgb(200,40,40)]'
+                : 'border-transparent text-muted-foreground hover:text-foreground active:text-[rgb(200,40,40)]'
             }`}
             onClick={() => handleTabClick(arg0_item.id)}
             aria-pressed={is_active}

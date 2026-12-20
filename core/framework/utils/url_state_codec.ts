@@ -16,6 +16,7 @@ import type {
   ColorPalette,
   HeightmapConfig,
   HistoricalBordersConfig,
+  OverlayGraphConfig,
   ProjectionType,
   ScaleType,
   StadesterConfig,
@@ -89,6 +90,11 @@ export interface ParsedUrlState {
   isOgCapture: boolean
   isolatedCategoryIds?: number[]
   landSurfaceMode?: 'raster' | 'vector'
+  overlayGraph?: Partial<Omit<OverlayGraphConfig, 'appearance' | 'counts' | 'size'>> & {
+    appearance?: Partial<OverlayGraphConfig['appearance']>
+    counts?: Partial<OverlayGraphConfig['counts']>
+    size?: Partial<OverlayGraphConfig['size']>
+  }
   projection?: ProjectionType
   rsna?: UrlRsnaOverride
   selectedCountryKeys?: string[]
@@ -124,6 +130,7 @@ export interface ShareUrlSnapshot {
   maxValOverride: string
   minValOverride: string
   opacity: number
+  overlayGraphConfig?: OverlayGraphConfig
   percentileList: string
   projection: ProjectionType
   rsnaConfig: {
@@ -177,6 +184,7 @@ export interface ParsedDateResult {
 
 export let ANALYTICAL_BIT_CIRCLE = 2
 export let ANALYTICAL_BIT_COUNTRY = 4
+export let ANALYTICAL_BIT_OVERLAY_GRAPH = 8
 export let ANALYTICAL_BIT_SPIKE = 1
 export let CAMERA_PATH_REGEX = /^\/@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?),(\d+(?:\.\d+)?)z(?:,(-?\d+(?:\.\d+)?)p)?(?:,(-?\d+(?:\.\d+)?)b)?\/?$/
 export let DEFAULT_PERCENTILE_LIST = '0, 1, 5, 25, 50, 75, 95, 99, 100'
@@ -208,6 +216,8 @@ export let STATE_QUERY_KEYS = [
   'lng',
   'lsm',
   'm',
+  'og',
+  'overlay_graph',
   'p',
   'proj',
   'projection',

@@ -18,6 +18,13 @@ import {
   type DownsampleMethod,
   type HeightmapConfig,
   type HistoricalBordersConfig,
+  type OverlayGraphAppearanceConfig,
+  type OverlayGraphBorderMode,
+  type OverlayGraphCountsConfig,
+  type OverlayGraphGiniSortMode,
+  type OverlayGraphScaleMode,
+  type OverlayGraphStrokeColourMode,
+  type OverlayGraphTimeWindow,
   type ScaleType,
   type SpikeHeightScaleMode,
   type StadesterColorMode,
@@ -32,6 +39,7 @@ import {
 import {
   ANALYTICAL_BIT_CIRCLE,
   ANALYTICAL_BIT_COUNTRY,
+  ANALYTICAL_BIT_OVERLAY_GRAPH,
   ANALYTICAL_BIT_SPIKE,
   CAMERA_PATH_REGEX,
   VALID_BASEMAPS,
@@ -587,6 +595,97 @@ export function parseUrlState (
       .filter((arg0_s) => arg0_s.length > 0)
     if (c_keys.length > 0) {
       result.selectedCountryKeys = c_keys
+      result.hasAnyState = true
+    }
+  }
+
+  let og_on = (mode_mask !== undefined && (mode_mask & ANALYTICAL_BIT_OVERLAY_GRAPH) !== 0)
+    ? true
+    : parseBoolToken(params.get('overlay_graph') || undefined)
+  let raw_og = params.get('og')
+  if (og_on !== undefined || raw_og !== null) {
+    let og_ov: NonNullable<ParsedUrlState['overlayGraph']> = {}
+    if (og_on !== undefined)
+      og_ov.enabled = og_on
+    if (raw_og) {
+      let ogm = parseCompoundMap(raw_og)
+      let og_en = parseBoolToken(ogm.en)
+      if (og_en !== undefined)
+        og_ov.enabled = og_en
+      if (ogm.bm === 'defacto' || ogm.bm === 'dejure')
+        og_ov.borderMode = ogm.bm as OverlayGraphBorderMode
+      let lk = parseBoolToken(ogm.lk)
+      if (lk !== undefined)
+        og_ov.locked = lk
+
+      let counts_ov: Partial<OverlayGraphCountsConfig> = {}
+      let c_nw = parseNumberToken(ogm.nw, 1, 50)
+      if (c_nw !== undefined) counts_ov.nw = Math.round(c_nw)
+      let c_sw = parseNumberToken(ogm.sw, 1, 50)
+      if (c_sw !== undefined) counts_ov.sw = Math.round(c_sw)
+      let c_ne = parseNumberToken(ogm.ne, 1, 50)
+      if (c_ne !== undefined) counts_ov.ne = Math.round(c_ne)
+      let c_se = parseNumberToken(ogm.se, 1, 50)
+      if (c_se !== undefined) counts_ov.se = Math.round(c_se)
+      if (Object.keys(counts_ov).length > 0)
+        og_ov.counts = counts_ov
+
+      let size_w = parseNumberToken(ogm.w, 360, 1600)
+      let size_h = parseNumberToken(ogm.h, 240, 1000)
+      if (size_w !== undefined || size_h !== undefined) {
+        og_ov.size = {}
+        if (size_w !== undefined) og_ov.size.width = Math.round(size_w)
+        if (size_h !== undefined) og_ov.size.height = Math.round(size_h)
+      }
+
+      let pos_l = parseNumberToken(ogm.lx, 0, 4000)
+      let pos_b = parseNumberToken(ogm.by, 0, 2500)
+      if (pos_l !== undefined && pos_b !== undefined)
+        og_ov.position = { bottom: Math.round(pos_b), left: Math.round(pos_l) }
+
+      let app_ov: Partial<OverlayGraphAppearanceConfig> = {}
+      if (ogm.fc === 'auto') app_ov.fontColour = 'auto'
+      else {
+        let fc_hex = parseHexColourToken(ogm.fc)
+        if (fc_hex) app_ov.fontColour = fc_hex
+      }
+      if (ogm.scm === 'polity' || ogm.scm === 'custom')
+        app_ov.strokeColourMode = ogm.scm as OverlayGraphStrokeColourMode
+      let csc_hex = parseHexColourToken(ogm.csc)
+      if (csc_hex) app_ov.customStrokeColour = csc_hex
+      if (ogm.ac === 'auto') app_ov.axisColour = 'auto'
+      else {
+        let ac_hex = parseHexColourToken(ogm.ac)
+        if (ac_hex) app_ov.axisColour = ac_hex
+      }
+      if (ogm.gc === 'auto') app_ov.gridColour = 'auto'
+      else {
+        let gc_hex = parseHexColourToken(ogm.gc)
+        if (gc_hex) app_ov.gridColour = gc_hex
+      }
+      let lw = parseNumberToken(ogm.lw, 0.5, 5.0)
+      if (lw !== undefined) app_ov.lineWidth = lw
+      let bo = parseNumberToken(ogm.bo, 0.1, 1.0)
+      if (bo !== undefined) app_ov.barOpacity = bo
+      let fs = parseNumberToken(ogm.fs, 0.7, 1.6)
+      if (fs !== undefined) app_ov.fontScale = fs
+      let bgo = parseNumberToken(ogm.bgo, 0, 0.95)
+      if (bgo !== undefined) app_ov.backgroundOpacity = bgo
+      let th = parseBoolToken(ogm.th)
+      if (th !== undefined) app_ov.showTextHalo = th
+      let gl = parseBoolToken(ogm.gl)
+      if (gl !== undefined) app_ov.showGridlines = gl
+      if (ogm.tw === 'auto' || ogm.tw === '50' || ogm.tw === '100' || ogm.tw === '250' || ogm.tw === '500' || ogm.tw === 'all')
+        app_ov.timeWindow = ogm.tw as OverlayGraphTimeWindow
+      if (ogm.ys === 'linear' || ogm.ys === 'log')
+        app_ov.yScale = ogm.ys as OverlayGraphScaleMode
+      if (ogm.gs === 'gdp_rank' || ogm.gs === 'gini_desc')
+        app_ov.giniSortMode = ogm.gs as OverlayGraphGiniSortMode
+      if (Object.keys(app_ov).length > 0)
+        og_ov.appearance = app_ov
+    }
+    if (Object.keys(og_ov).length > 0) {
+      result.overlayGraph = og_ov
       result.hasAnyState = true
     }
   }

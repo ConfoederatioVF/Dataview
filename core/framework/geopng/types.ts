@@ -71,7 +71,7 @@ export interface HeightmapConfig {
   blendWeight?: number // 0.0 (pure linear) to 1.0 (pure percentile), defaults to 0.5
 }
 
-export type MapModeId = 'default' | 'country_analysis' | 'spike_map' | 'circle_sizing' | 'historical_borders'
+export type MapModeId = 'default' | 'country_analysis' | 'spike_map' | 'circle_sizing' | 'overlay_graph' | 'historical_borders'
 
 export interface MapModeItem {
   id: MapModeId
@@ -675,6 +675,91 @@ export interface CircleOverlayConfig {
   baseRadius: number // base size scale
   strokeWidth: number // coloured stroke width in pixels
   haloWidth: number // black halo width in pixels
+}
+
+export type OverlayGraphBorderMode = 'defacto' | 'dejure'
+export type OverlayGraphGiniSortMode = 'gdp_rank' | 'gini_desc'
+export type OverlayGraphScaleMode = 'linear' | 'log'
+export type OverlayGraphStrokeColourMode = 'polity' | 'custom'
+export type OverlayGraphTimeWindow = 'auto' | '50' | '100' | '250' | '500' | 'all'
+
+export interface OverlayGraphAppearanceConfig {
+  axisColour: string
+  backgroundOpacity: number
+  barOpacity: number
+  customStrokeColour: string
+  fontColour: string
+  fontScale: number
+  giniSortMode: OverlayGraphGiniSortMode
+  gridColour: string
+  lineWidth: number
+  showGridlines: boolean
+  showTextHalo: boolean
+  strokeColourMode: OverlayGraphStrokeColourMode
+  timeWindow: OverlayGraphTimeWindow
+  yScale: OverlayGraphScaleMode
+}
+
+export interface OverlayGraphCountsConfig {
+  ne: number
+  nw: number
+  se: number
+  sw: number
+}
+
+export interface OverlayGraphPosition {
+  bottom: number
+  left: number
+}
+
+export interface OverlayGraphSize {
+  height: number
+  width: number
+}
+
+export interface OverlayGraphConfig {
+  appearance: OverlayGraphAppearanceConfig
+  borderMode: OverlayGraphBorderMode
+  counts: OverlayGraphCountsConfig
+  enabled: boolean
+  locked: boolean
+  position: OverlayGraphPosition | null
+  size: OverlayGraphSize
+}
+
+export let DEFAULT_OVERLAY_GRAPH_APPEARANCE: OverlayGraphAppearanceConfig = {
+  axisColour: 'auto',
+  backgroundOpacity: 0,
+  barOpacity: 0.85,
+  customStrokeColour: '#c82828',
+  fontColour: 'auto',
+  fontScale: 1.0,
+  giniSortMode: 'gdp_rank',
+  gridColour: 'auto',
+  lineWidth: 1.6,
+  showGridlines: true,
+  showTextHalo: true,
+  strokeColourMode: 'polity',
+  timeWindow: 'auto',
+  yScale: 'linear',
+}
+
+export let DEFAULT_OVERLAY_GRAPH_CONFIG: OverlayGraphConfig = {
+  appearance: { ...DEFAULT_OVERLAY_GRAPH_APPEARANCE },
+  borderMode: 'defacto',
+  counts: {
+    ne: 20,
+    nw: 20,
+    se: 10,
+    sw: 20,
+  },
+  enabled: false,
+  locked: false,
+  position: null,
+  size: {
+    height: 400,
+    width: 680,
+  },
 }
 
 export interface DecodedRaster {

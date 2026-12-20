@@ -91,7 +91,7 @@ export let SidebarManualUploadSection: React.FC<SidebarManualUploadSectionProps>
               type="button"
               onClick={() => set_manual_upload_tab('raster')}
               className={`h-7 text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${manual_upload_tab === 'raster'
-                ? 'bg-primary text-primary-foreground font-bold shadow-xs'
+                ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
@@ -102,7 +102,7 @@ export let SidebarManualUploadSection: React.FC<SidebarManualUploadSectionProps>
               type="button"
               onClick={() => set_manual_upload_tab('vector')}
               className={`h-7 text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${manual_upload_tab === 'vector'
-                ? 'bg-primary text-primary-foreground font-bold shadow-xs'
+                ? 'bg-primary text-primary-foreground'
                 : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
@@ -121,7 +121,7 @@ export let SidebarManualUploadSection: React.FC<SidebarManualUploadSectionProps>
                     type="button"
                     onClick={() => set_app_mode('Single Image')}
                     className={`h-7 text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${app_mode === 'Single Image'
-                      ? 'bg-primary text-primary-foreground font-bold shadow-xs'
+                      ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                       }`}
                   >
@@ -132,7 +132,7 @@ export let SidebarManualUploadSection: React.FC<SidebarManualUploadSectionProps>
                     type="button"
                     onClick={() => set_app_mode('Image Difference')}
                     className={`h-7 text-xs font-medium transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${app_mode === 'Image Difference'
-                      ? 'bg-primary text-primary-foreground font-bold shadow-xs'
+                      ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                       }`}
                   >

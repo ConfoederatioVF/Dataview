@@ -252,11 +252,9 @@ export interface LocalisationConfig {
     hideTooltips: string
     hideUi: string
     inspect: string
-    linkCopied?: string
     resetView: string
     resizeColourbar: string
     settings: string
-    shareLink?: string
     showTooltips: string
     showUi: string
     tooltips: string
@@ -422,33 +420,22 @@ export interface LocalisationConfig {
     rateMonthsPerSec?: string
     rateYearsPerSec?: string
     scheduler?: {
-      activeBadge: string
       addSegment: string
-      clearAll: string
       configure: string
-      dayShort: string
+      daysUnit: string
       description: string
       disabled: string
-      emptyDesc: string
       emptyTitle: string
       enabled: string
       endDate: string
       invalidRange: string
       invalidSpeed: string
-      jumpToStart: string
-      monthShort: string
-      moveDown: string
-      moveUp: string
-      openScheduler: string
+      monthsUnit: string
       removeSegment: string
-      segmentCount: string
-      sortByDate: string
       speedLabel: string
       startDate: string
       title: string
-      totalDuration: string
-      useCurrentDate: string
-      yearShort: string
+      yearsUnit: string
     }
     selectExactDate: string
     settings: string
@@ -563,6 +550,7 @@ export interface LocalisationConfig {
     exporting: string
     format: string
     framing: string
+    includeOverlayGraph?: string
     reorderHelp: string
     selectAll: string
     selectCohort: string
@@ -747,6 +735,64 @@ export interface LocalisationConfig {
     syncMonthWithTimeline: string
     vector: string
     water: string
+  }
+  overlayGraph?: {
+    allTime: string
+    appearance: string
+    appearanceTitle: string
+    autoTheme: string
+    axisColour: string
+    backgroundOpacity: string
+    barOpacity: string
+    borderMode: string
+    bordersDefacto: string
+    bordersDejure: string
+    chartCounts: string
+    chartNeCount: string
+    chartNeTitle: string
+    chartNwCount: string
+    chartNwTitle: string
+    chartSeCount: string
+    chartSeTitle: string
+    chartSwCount: string
+    chartSwTitle: string
+    citiesUnit: string
+    closeAppearance: string
+    customColour: string
+    customStroke: string
+    dragToMove: string
+    fontColour: string
+    fontScale: string
+    gdpUnit: string
+    giniSort: string
+    giniSortByGdp: string
+    giniSortByGini: string
+    giniUnit: string
+    gridColour: string
+    gridlines: string
+    lineWidth: string
+    loadingCache: string
+    lockDesc: string
+    lockPosition: string
+    locked: string
+    logScale: string
+    linearScale: string
+    militaryExcludedNote: string
+    noDataAtYear: string
+    openAppearance: string
+    polityColours: string
+    popUnit: string
+    resetAppearance: string
+    resetLayout: string
+    rightClickHint: string
+    strokeColourMode: string
+    textHalo: string
+    timeWindow: string
+    timeWindowAuto: string
+    timeWindowYears: string
+    title: string
+    unlocked: string
+    yScale: string
   }
   rsna?: {
     activeMasks?: string

@@ -273,31 +273,6 @@ export function computeScheduleDurationSec (arg0_compiled: CompiledScheduleSegme
 
 
 /**
- * Computes the real-time duration in seconds of a single playback schedule item, or `null` if invalid.
- *
- * @param {PlaybackScheduleItem} arg0_item
- *
- * @returns {number | null}
- */
-export function computeSegmentDurationSec (arg0_item: PlaybackScheduleItem): number | null {
-  //Convert from parameters
-  let item = arg0_item
-
-  //Declare local instance variables
-  let end_cont = toContinuousTimelineYear(UfDate.toFractionalYear(normaliseScheduleDate(item.endDate)))
-  let start_cont = toContinuousTimelineYear(UfDate.toFractionalYear(normaliseScheduleDate(item.startDate)))
-  let yps = computeCustomIncrementYearsPerSec(item.speed)
-
-  //Guard clauses
-  if (end_cont <= start_cont + 1e-7 || yps <= 0)
-    return null
-
-  //Return statement
-  return (end_cont - start_cont)/yps
-}
-
-
-/**
  * Creates a sensible default schedule item continuing from the last item or current timeline date.
  *
  * @param {PlaybackScheduleItem[]} arg0_existing_items

@@ -290,14 +290,14 @@ export function SpikeMapSettings (arg0_props: SpikeMapSettingsProps) {
                   }))
                 }
                 title={opt.title}
-                className={`px-1.5 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer ${
+                className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium rounded-none border transition-colors cursor-pointer ${
                   isSelected
                     ? is5Arcmin
-                      ? 'bg-amber-500 text-black border-amber-400 font-bold shadow-xs'
-                      : 'bg-primary text-primary-foreground border-primary font-bold shadow-xs'
+                      ? 'bg-amber-500 text-black border-amber-400'
+                      : 'bg-primary text-primary-foreground border-primary'
                     : is5Arcmin
                       ? 'bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border-amber-500/40'
-                      : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                      : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
                 }`}
               >
                 {opt.label}
@@ -440,10 +440,10 @@ export function SpikeMapSettings (arg0_props: SpikeMapSettingsProps) {
                         opacityByPercentileStrength: preset.val,
                       }))
                     }
-                    className={`px-1.5 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer ${
+                    className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium rounded-none border transition-colors cursor-pointer ${
                       isSelected
-                        ? 'bg-primary text-primary-foreground border-primary font-bold shadow-xs'
-                        : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
                     }`}
                   >
                     {preset.label}

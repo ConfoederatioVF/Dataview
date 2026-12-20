@@ -1,0 +1,100 @@
+/**
+ * HTTP API route handler for prebaked Overlay Graph data and cache status endpoints.
+ *
+ * Routes:
+ * - `GET /api/overlay-graph/data?borders=defacto|dejure&stadester=stadester_2.0`
+ * - `GET /api/overlay-graph/status`
+ *
+ * @module core/server/routes/overlay_graph_routes
+ */
+
+import type { IncomingMessage, ServerResponse } from 'http'
+import type { ParsedUrlQuery } from 'querystring'
+import type { OverlayGraphCacheBorderMode } from '../overlay_graph_cache_types.ts'
+import {
+  getOverlayGraphCacheStatus,
+  getOverlayGraphCombinedWireAsync,
+} from '../overlay_graph_service.ts'
+
+export interface OverlayGraphRouteContext {
+  pathname: string
+  query: ParsedUrlQuery
+  req: IncomingMessage
+  res: ServerResponse
+}
+
+
+/**
+ * Handles `/overlay-graph/*` and `/api/overlay-graph/*` API requests.
+ *
+ * @param {OverlayGraphRouteContext} arg0_ctx
+ *
+ * @returns {void}
+ */
+export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): void {
+  //Convert from parameters
+  let ctx = arg0_ctx
+  let pathname = ctx.pathname
+  let query = ctx.query
+  let req = ctx.req
+  let res = ctx.res
+
+  //Function body
+  if (pathname === '/overlay-graph/status' || pathname === '/api/overlay-graph/status') {
+    let raw_stad = Array.isArray(query.stadester) ? query.stadester[0] : query.stadester
+    let status = getOverlayGraphCacheStatus(typeof raw_stad === 'string' ? raw_stad : undefined)
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'application/json; charset=utf-8')
+    res.setHeader('Cache-Control', 'no-cache')
+    res.end(JSON.stringify(status))
+    return
+  }
+
+  if (pathname === '/overlay-graph/data' || pathname === '/api/overlay-graph/data') {
+    let raw_borders = Array.isArray(query.borders) ? query.borders[0] : query.borders
+    let border_mode: OverlayGraphCacheBorderMode = String(raw_borders || '').toLowerCase() === 'dejure' ? 'dejure' : 'defacto'
+    let raw_stad = Array.isArray(query.stadester) ? query.stadester[0] : query.stadester
+    let stadester_ds = (typeof raw_stad === 'string' && /^[A-Za-z0-9_.-]+$/.test(raw_stad)) ? raw_stad : undefined
+
+    void (async () => {
+      try {
+        let served = await getOverlayGraphCombinedWireAsync(border_mode, stadester_ds)
+        let if_none_match = req.headers['if-none-match']
+        if (if_none_match && if_none_match === served.etag) {
+          res.statusCode = 304
+          res.setHeader('ETag', served.etag)
+          res.end()
+          return
+        }
+
+        let accept_enc = String(req.headers['accept-encoding'] || '')
+        res.statusCode = 200
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.setHeader('ETag', served.etag)
+        res.setHeader('Cache-Control', 'public, max-age=300')
+        res.setHeader('Vary', 'Accept-Encoding')
+
+        if (accept_enc.includes('gzip')) {
+          res.setHeader('Content-Encoding', 'gzip')
+          res.setHeader('Content-Length', String(served.gzip_buf.length))
+          res.end(served.gzip_buf)
+        } else {
+          res.setHeader('Content-Length', String(served.raw_buf.length))
+          res.end(served.raw_buf)
+        }
+      } catch (arg0_err) {
+        console.error('[OverlayGraphRoutes] Failed serving overlay graph data:', arg0_err)
+        if (!res.writableEnded) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({ error: 'Failed loading Overlay Graph prebaked cache.' }))
+        }
+      }
+    })()
+    return
+  }
+
+  res.statusCode = 404
+  res.setHeader('Content-Type', 'application/json; charset=utf-8')
+  res.end(JSON.stringify({ error: `Unknown Overlay Graph route: ${pathname}` }))
+}

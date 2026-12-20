@@ -290,10 +290,10 @@ export let HistoricalDatePicker: React.FC<HistoricalDatePickerProps> = function 
       style={{
         maxHeight: 'calc(var(--app-height, 100dvh) - 180px)',
       }}
-      className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[min(360px,calc(100vw-24px))] max-w-[calc(100vw-24px)] flex flex-col bg-card/98 backdrop-blur-md border border-border shadow-2xl select-none font-sans z-50 text-foreground animate-in fade-in-0 zoom-in-95 duration-150 overflow-hidden"
+      className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 w-[min(360px,calc(100vw-24px))] max-w-[calc(100vw-24px)] flex flex-col bg-card border border-border shadow-2xl select-none font-sans z-50 text-foreground animate-in fade-in-0 zoom-in-95 duration-150 overflow-hidden"
     >
       {/* Header (Pinned) */}
-      <div className="flex items-center justify-between border-b border-border/70 p-3 pb-2.5 shrink-0 bg-card/90">
+      <div className="flex items-center justify-between border-b border-border/70 p-3 pb-2.5 shrink-0 bg-card">
         <div className="flex items-center gap-2">
           <Icon name="event" className="text-primary text-sm" />
           <span className="font-mono text-xs font-bold uppercase tracking-wider text-foreground">
@@ -311,7 +311,7 @@ export let HistoricalDatePicker: React.FC<HistoricalDatePickerProps> = function 
       </div>
 
       {/* Scrollable Body with Vertical Scrollbar System */}
-      <div className="flex-1 overflow-y-auto custom-scrollbar p-3 space-y-3 min-h-0">
+      <div className="flex-1 bg-card overflow-y-auto custom-scrollbar p-3 space-y-3 min-h-0">
         {/* Year & Era Input Section */}
         <div className="space-y-2">
           <div className="flex items-center justify-between">
@@ -410,8 +410,8 @@ export let HistoricalDatePicker: React.FC<HistoricalDatePickerProps> = function 
                   key={arg0_name}
                   type="button"
                   onClick={() => handle_month_select(m_num)}
-                  className={`py-1 text-center font-mono text-[11px] cursor-pointer transition-colors border ${is_sel
-                      ? 'bg-primary text-primary-foreground border-primary font-bold'
+                  className={`py-1 text-center font-mono text-[11px] font-medium cursor-pointer transition-colors border ${is_sel
+                      ? 'bg-primary text-primary-foreground border-primary'
                       : 'bg-muted/30 hover:bg-muted/60 text-muted-foreground hover:text-foreground border-border/40'
                     }`}
                 >
@@ -440,8 +440,8 @@ export let HistoricalDatePicker: React.FC<HistoricalDatePickerProps> = function 
                   key={arg0_d}
                   type="button"
                   onClick={() => handle_day_select(arg0_d)}
-                  className={`py-1 text-center font-mono text-[11px] cursor-pointer transition-colors border ${is_sel
-                      ? 'bg-primary text-primary-foreground border-primary font-bold shadow-xs'
+                  className={`py-1 text-center font-mono text-[11px] font-medium cursor-pointer transition-colors border ${is_sel
+                      ? 'bg-primary text-primary-foreground border-primary'
                       : 'bg-muted/20 hover:bg-muted/50 text-muted-foreground hover:text-foreground border-border/40'
                     }`}
                 >

@@ -192,7 +192,7 @@ export let InfoFlyoutPanel: React.FC<InfoFlyoutPanelProps> = function (arg0_prop
       </TabsList>
 
       {/* Tab Contents Scroll Area with Prominent Vertical Scrollbar */}
-      <div className="flex-1 min-h-0 overflow-y-auto mt-3 pr-2 space-y-3 custom-scrollbar">
+      <div className="flex-1 min-h-0 bg-card overflow-y-auto mt-3 pr-2 space-y-3 custom-scrollbar">
         {info_config.tabs.map((tab) => {
           let shortcuts_list = (device_mode === 'mobile')
             ? (tab.mobileShortcuts || tab.shortcuts || [])
@@ -218,9 +218,9 @@ export let InfoFlyoutPanel: React.FC<InfoFlyoutPanelProps> = function (arg0_prop
                         <button
                           type="button"
                           onClick={() => set_device_mode('desktop')}
-                          className={`px-2 py-0.5 text-[var(--body-font-size)] flex items-center gap-1 cursor-pointer transition-colors ${
+                          className={`px-2 py-0.5 text-[var(--body-font-size)] font-medium flex items-center gap-1 cursor-pointer transition-colors ${
                             (device_mode === 'desktop')
-                              ? 'bg-primary text-primary-foreground font-bold'
+                              ? 'bg-primary text-primary-foreground'
                               : 'text-muted-foreground hover:text-foreground'
                           }`}
                           title={t.infoPanel.desktopControls}
@@ -231,9 +231,9 @@ export let InfoFlyoutPanel: React.FC<InfoFlyoutPanelProps> = function (arg0_prop
                         <button
                           type="button"
                           onClick={() => set_device_mode('mobile')}
-                          className={`px-2 py-0.5 text-[var(--body-font-size)] flex items-center gap-1 cursor-pointer transition-colors ${
+                          className={`px-2 py-0.5 text-[var(--body-font-size)] font-medium flex items-center gap-1 cursor-pointer transition-colors ${
                             (device_mode === 'mobile')
-                              ? 'bg-primary text-primary-foreground font-bold'
+                              ? 'bg-primary text-primary-foreground'
                               : 'text-muted-foreground hover:text-foreground'
                           }`}
                           title={t.infoPanel.mobileControls}
@@ -250,7 +250,7 @@ export let InfoFlyoutPanel: React.FC<InfoFlyoutPanelProps> = function (arg0_prop
                           key={idx}
                           className="flex items-center justify-between gap-2 py-1.5 border-b border-border/40 last:border-0 text-[var(--body-font-size)]"
                         >
-                          <kbd className="inline-flex items-center justify-center px-2 py-0.5 bg-muted text-foreground border border-border text-[var(--body-font-size)] font-mono font-semibold shadow-sm shrink-0 leading-normal">
+                          <kbd className="inline-flex items-center justify-center px-2 py-0.5 bg-muted text-foreground border border-border text-[0.8em] font-mono font-semibold shadow-sm shrink-0 leading-normal">
                             {sc.key}
                           </kbd>
                           <span className="text-muted-foreground text-right text-[var(--body-font-size)] leading-normal">

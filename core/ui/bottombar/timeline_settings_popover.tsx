@@ -24,14 +24,12 @@ export interface TimelineSettingsPopoverProps {
   customYearsStr: string
   isLooping: boolean
   isMobile: boolean
-  isSchedulerEnabled?: boolean
   onBlurCustomField: (arg0_field: keyof CustomSpeedIncrement) => void
   onChangeCustomField: (arg0_field: keyof CustomSpeedIncrement, arg1_val: string) => void
   onClose: () => void
   onOpenScheduler?: () => void
   onSelectPresetSpeed: (arg0_speed: number) => void
   onToggleLoop: () => void
-  onToggleSchedulerEnabled?: () => void
   onToggleSnapToKeyframes?: (arg0_snap: boolean) => void
   playbackSpeed: number
   playbackSpeedMode: PlaybackSpeedMode
@@ -61,14 +59,12 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
     customYearsStr: custom_years_str,
     isLooping: is_looping,
     isMobile: is_mobile,
-    isSchedulerEnabled: is_scheduler_enabled = false,
     onBlurCustomField: on_blur_custom_field,
     onChangeCustomField: on_change_custom_field,
     onClose: on_close,
     onOpenScheduler: on_open_scheduler,
     onSelectPresetSpeed: on_select_preset_speed,
     onToggleLoop: on_toggle_loop,
-    onToggleSchedulerEnabled: on_toggle_scheduler_enabled,
     onToggleSnapToKeyframes: on_toggle_snap_to_keyframes,
     playbackSpeed: playback_speed,
     playbackSpeedMode: playback_speed_mode,
@@ -132,8 +128,8 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
   ]
 
   popover_class = is_mobile
-    ? 'absolute bottom-full mb-2 left-0 right-0 mx-auto z-50 bg-card/95 backdrop-blur-md border border-border p-3 shadow-2xl space-y-3'
-    : 'absolute bottom-9 left-0 z-50 bg-card/95 backdrop-blur-md border border-border p-3 shadow-2xl space-y-3'
+    ? 'absolute bottom-full mb-2 left-0 right-0 mx-auto z-50 ui-lcd-surface border border-border p-3 shadow-2xl space-y-2.5'
+    : 'absolute bottom-9 left-0 z-50 ui-lcd-surface border border-border p-3 shadow-2xl space-y-2.5'
   popover_style = {
     width: is_mobile ? 'min(360px, calc(100vw - 24px))' : 'min(340px, calc(100vw - 32px))',
   }
@@ -147,14 +143,14 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
     >
       {/* Header */}
       <div className="flex items-center justify-between gap-2 border-b border-border/60 pb-1.5">
-        <span className="text-xs font-bold text-foreground flex items-center gap-1.5 whitespace-nowrap">
+        <span className="text-sm font-bold text-foreground flex items-center gap-1.5 whitespace-nowrap">
           <Icon name="update" className="text-sm text-primary shrink-0" />
           <span>{t.timeline.settings}</span>
         </span>
         <button
           type="button"
           onClick={on_close}
-          className="text-muted-foreground hover:text-foreground text-xs cursor-pointer p-0.5 shrink-0"
+          className="text-muted-foreground hover:text-foreground cursor-pointer p-0.5 shrink-0"
           aria-label={t.timeline.closeTimeline}
         >
           <Icon name="close" className="text-xs" />
@@ -162,16 +158,16 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
       </div>
 
       {/* Playback Speed Presets & Custom Increment */}
-      <div className="space-y-2.5">
+      <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <span className="text-[11px] text-muted-foreground whitespace-nowrap">{t.timeline.speed}</span>
-          <span className="text-[11px] tabular-nums text-primary font-semibold whitespace-nowrap shrink-0">
+          <span className="text-xs font-medium text-foreground whitespace-nowrap">{t.timeline.speed}</span>
+          <span className="text-xs tabular-nums text-primary font-semibold whitespace-nowrap shrink-0">
             {active_speed_badge}
           </span>
         </div>
 
         <TooltipProvider delayDuration={120}>
-          <div className="grid grid-cols-5 gap-1 border border-border bg-muted/30 p-1 text-xs tabular-nums">
+          <div className="grid grid-cols-5 gap-1 tabular-nums">
             {speed_options.map((arg0_spd) => {
               let rate_str = (snap_to_keyframes && available_keyframes.length > 0)
                 ? format_string(
@@ -192,10 +188,10 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
                       type="button"
                       title={tip_text}
                       onClick={() => on_select_preset_speed(arg0_spd)}
-                      className={`py-1 px-1 text-center whitespace-nowrap transition-colors cursor-pointer ${
+                      className={`h-[var(--ui-control-height)] px-1.5 inline-flex items-center justify-center text-xs leading-none font-medium rounded-none border text-center whitespace-nowrap transition-colors cursor-pointer ${
                         is_preset_selected
-                          ? 'bg-primary text-primary-foreground font-bold shadow-xs'
-                          : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
+                          ? 'bg-primary text-primary-foreground border-primary'
+                          : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-foreground/25'
                       }`}
                     >
                       {arg0_spd}×
@@ -213,23 +209,24 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
         {/* Custom Speed: Day / Month / Year Boxes */}
         <div className="space-y-1.5 pt-1.5 border-t border-border/30">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] text-muted-foreground whitespace-nowrap">{t.timeline.customSpeed}</span>
-            <span className="text-[10px] text-muted-foreground whitespace-nowrap shrink-0">
+            <span className="text-xs font-medium text-foreground whitespace-nowrap">{t.timeline.customSpeed}</span>
+            <span className="text-xs text-muted-foreground whitespace-nowrap shrink-0">
               {t.timeline.perSecond || 'per sec'}
             </span>
           </div>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-1.5">
             {custom_fields.map((arg0_field) => (
               <div key={arg0_field.id} className="min-w-0 space-y-1">
                 <label
                   htmlFor={arg0_field.id}
-                  className="text-[10px] text-muted-foreground block whitespace-nowrap"
+                  className="text-xs text-muted-foreground block whitespace-nowrap leading-tight"
                 >
                   {arg0_field.label}
                 </label>
                 <NumberInput
                   id={arg0_field.id}
                   aria-label={arg0_field.label}
+                  compact
                   value={arg0_field.value}
                   onChange={(arg0_v) => on_change_custom_field(arg0_field.key, arg0_v)}
                   onBlur={() => on_blur_custom_field(arg0_field.key)}
@@ -241,8 +238,7 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
                   max={arg0_field.max}
                   step={1}
                   precision={0}
-                  className="text-xs tabular-nums py-0.5 px-2"
-                  containerClassName="h-8"
+                  className="tabular-nums text-right"
                 />
               </div>
             ))}
@@ -255,7 +251,7 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-xs font-medium text-foreground">{t.timeline.snap}</div>
-            <div className="text-[10px] text-muted-foreground leading-tight">{t.timeline.snapDescription}</div>
+            <div className="text-xs text-muted-foreground leading-tight">{t.timeline.snapDescription}</div>
           </div>
           <button
             type="button"
@@ -279,7 +275,7 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
         <div className="flex items-center justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="text-xs font-medium text-foreground">{t.timeline.loop}</div>
-            <div className="text-[10px] text-muted-foreground leading-tight">{t.timeline.loopDescription}</div>
+            <div className="text-xs text-muted-foreground leading-tight">{t.timeline.loopDescription}</div>
           </div>
           <button
             type="button"
@@ -306,41 +302,24 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
               <div className="text-xs font-medium text-foreground flex items-center gap-1.5">
                 <span>{(t.timeline as any)?.scheduler?.title || 'Playback Scheduler'}</span>
                 {scheduler_item_count > 0 && (
-                  <span className="text-[10px] text-muted-foreground">({scheduler_item_count})</span>
+                  <span className="text-xs text-muted-foreground">({scheduler_item_count})</span>
                 )}
               </div>
-              <div className="text-[10px] text-muted-foreground leading-tight">
-                {(t.timeline as any)?.scheduler?.description || 'Schedule custom start/end dates and speeds.'}
+              <div className="text-xs text-muted-foreground leading-tight">
+                {(t.timeline as any)?.scheduler?.description || 'Schedule custom date ranges and speeds'}
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => {
-                  on_close()
-                  on_open_scheduler()
-                }}
-                className="h-6 px-2 text-[11px] font-medium bg-muted/60 hover:bg-muted text-foreground border border-border cursor-pointer transition-colors"
-              >
-                {(t.timeline as any)?.scheduler?.configure || 'Open'}
-              </button>
-              {on_toggle_scheduler_enabled && (
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={is_scheduler_enabled}
-                  onClick={on_toggle_scheduler_enabled}
-                  style={{ minHeight: '1.25rem', minWidth: '2.25rem' }}
-                  className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-                    is_scheduler_enabled
-                      ? 'bg-[var(--toggled-on-colour)] justify-end'
-                      : 'bg-muted justify-start border border-border'
-                  }`}
-                >
-                  <div className="w-4 h-4 rounded-full bg-card shadow-xs transition-all shrink-0" />
-                </button>
-              )}
-            </div>
+            <button
+              id="dataview-timeline-open-scheduler-btn"
+              type="button"
+              onClick={() => {
+                on_close()
+                on_open_scheduler()
+              }}
+              className="h-[var(--ui-control-height)] inline-flex items-center justify-center px-2.5 text-xs leading-none rounded-none border font-medium bg-background hover:bg-muted text-foreground border-foreground/25 cursor-pointer transition-colors shrink-0"
+            >
+              {(t.timeline as any)?.scheduler?.configure || 'Open'}
+            </button>
           </div>
         </div>
       )}

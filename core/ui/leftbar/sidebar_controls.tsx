@@ -384,10 +384,10 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           width: `${current_width}px`,
         }}
         className={is_mobile
-          ? 'fixed left-0 z-50 flex flex-col bg-card/95 backdrop-blur-md border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-transform duration-200 ease-out max-h-[calc(var(--app-height,100dvh)-48px)]'
+          ? 'fixed left-0 z-50 flex flex-col bg-card border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-transform duration-200 ease-out max-h-[calc(var(--app-height,100dvh)-48px)]'
           : is_full_width
-          ? 'fixed left-0 top-0 z-40 flex flex-col bg-card/95 backdrop-blur-md border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
-          : 'absolute left-3 z-20 flex flex-col bg-card/95 backdrop-blur-md border border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
+          ? 'fixed left-0 top-0 z-40 flex flex-col bg-card border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
+          : 'absolute left-3 z-20 flex flex-col bg-card border border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
         }
       >
         {/* Draggable Right Border Resize Handle */}
@@ -425,7 +425,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
         {/* Main Scrollable Controls */}
         {!is_sidebar_collapsed && (
           (is_mobile && info_panel_open) ? (
-            <div className="flex-1 p-[var(--padding)] flex flex-col min-h-0 overflow-y-auto">
+            <div className="flex-1 p-[var(--padding)] flex flex-col min-h-0 bg-card overflow-y-auto">
               <InfoFlyoutPanel
                 isOpen={true}
                 isMobile={is_mobile}
@@ -442,7 +442,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           ) : (
             <div
               ref={scroll_container_ref}
-              className={`flex-initial min-h-0 p-[var(--padding)] space-y-[var(--padding)] overflow-y-auto custom-scrollbar ${!is_mobile ? 'mr-2.5' : ''}`}
+              className={`flex-initial min-h-0 p-[var(--padding)] space-y-[var(--padding)] bg-card overflow-y-auto custom-scrollbar ${!is_mobile ? 'mr-2.5' : ''}`}
             >
               {/* SECTION 0: MAPMODE DESCRIPTION(S) */}
               {active_descriptions && active_descriptions.map((arg0_entry) => {
@@ -454,7 +454,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
                   : `${t.sidebar.folders.description} (${entry.title})`
 
                 return (
-                  <div key={entry.id} className="border border-border bg-card/50">
+                  <div key={entry.id} className="border border-border bg-card">
                     <button
                       type="button"
                       onClick={() => toggle_folder(folder_key)}

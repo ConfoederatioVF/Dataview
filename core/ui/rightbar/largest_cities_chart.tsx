@@ -332,10 +332,10 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
                   set_limit(arg0_n)
                   set_page(0)
                 }}
-                className={`px-1.5 py-0.5 text-[10px] whitespace-nowrap shrink-0 rounded-none border transition-colors cursor-pointer ${
+                className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium whitespace-nowrap shrink-0 rounded-none border transition-colors cursor-pointer ${
                   limit === arg0_n
-                    ? 'bg-primary text-primary-foreground border-primary font-bold'
-                    : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                    ? 'bg-primary text-primary-foreground border-primary'
+                    : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
                 }`}
               >
                 {format(t.analytics.topN, arg0_n)}

@@ -167,9 +167,9 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
                     key={arg0_preset.label}
                     type="button"
                     onClick={() => set_log_sigma(arg0_preset.value)}
-                    className={`px-1 py-0.5 text-[10px] font-mono rounded-none border transition-colors cursor-pointer ${Math.abs(log_sigma - arg0_preset.value) < 0.001
-                      ? 'bg-primary text-primary-foreground border-primary font-bold shadow-xs'
-                      : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                    className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium tabular-nums rounded-none border transition-colors cursor-pointer ${Math.abs(log_sigma - arg0_preset.value) < 0.001
+                      ? 'bg-primary text-primary-foreground border-primary'
+                      : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
                       }`}
                   >
                     {arg0_preset.label}

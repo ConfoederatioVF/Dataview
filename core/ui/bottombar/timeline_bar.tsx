@@ -175,6 +175,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   let [internal_scheduler, set_internal_scheduler] = useState<PlaybackSchedulerConfig>(DEFAULT_PLAYBACK_SCHEDULER_CONFIG)
   let [internal_scheduler_open, set_internal_scheduler_open] = useState<boolean>(false)
   let [internal_speed_mode, set_internal_speed_mode] = useState<PlaybackSpeedMode>('preset')
+  let [scheduler_focus_pulse, set_scheduler_focus_pulse] = useState<number>(0)
   custom_speed_inc = custom_speed_increment_prop || internal_custom_inc
   playback_scheduler = playback_scheduler_prop || internal_scheduler
   playback_speed_mode = playback_speed_mode_prop || internal_speed_mode
@@ -682,13 +683,6 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   }, [is_mobile])
 
   let render_playback_toolbar_buttons = function (arg0_mobile: boolean) {
-    let is_sched_active = Boolean(playback_scheduler.enabled && compiled_schedule.length > 0)
-    let sched_btn_class = is_scheduler_open
-      ? 'bg-primary text-primary-foreground border-primary'
-      : is_sched_active
-        ? 'bg-toggled/20 text-foreground border-toggled hover:bg-toggled/30'
-        : 'bg-muted/60 hover:bg-muted text-foreground border-border'
-
     return (
       <>
         {/* Play/Pause Button */}
@@ -747,17 +741,15 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
               customYearsStr={custom_years_str}
               isLooping={is_looping}
               isMobile={arg0_mobile}
-              isSchedulerEnabled={playback_scheduler.enabled}
               onBlurCustomField={handle_custom_field_blur}
               onChangeCustomField={handle_custom_field_change}
               onClose={() => set_is_settings_open(false)}
-              onOpenScheduler={() => set_is_scheduler_open(true)}
+              onOpenScheduler={() => {
+                set_is_scheduler_open(true)
+                set_scheduler_focus_pulse((arg0_prev) => arg0_prev + 1)
+              }}
               onSelectPresetSpeed={handle_select_preset_speed}
               onToggleLoop={() => set_is_looping((arg0_prev) => !arg0_prev)}
-              onToggleSchedulerEnabled={() => set_playback_scheduler({
-                ...playback_scheduler,
-                enabled: !playback_scheduler.enabled,
-              })}
               onToggleSnapToKeyframes={on_toggle_snap_to_keyframes}
               playbackSpeed={playback_speed}
               playbackSpeedMode={playback_speed_mode}
@@ -767,18 +759,6 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
             />
           )}
         </div>
-
-        {/* Playback Scheduler Window Toggle */}
-        <button
-          id={arg0_mobile ? 'dataview-playback-scheduler-btn-mobile' : 'dataview-playback-scheduler-btn'}
-          type="button"
-          onClick={() => set_is_scheduler_open((arg0_prev) => !arg0_prev)}
-          className={`h-7 w-7 flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${sched_btn_class}`}
-          title={(t.timeline as any)?.scheduler?.openScheduler || 'Playback Scheduler'}
-          aria-pressed={is_scheduler_open}
-        >
-          <Icon name="schedule" className="text-sm" />
-        </button>
       </>
     )
   }
@@ -856,7 +836,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       style={container_style}
       className={`${is_mobile ? 'fixed' : 'absolute'} z-30 pointer-events-auto select-none font-sans`}
     >
-      <div className="relative bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 transition-all">
+      <div className="relative ui-lcd-surface border border-border shadow-2xl p-2.5 transition-all">
         {/* Top Header Row: Date Badge, Controls, & Settings */}
         {is_mobile ? (
           <div className="flex flex-col gap-2 pb-2 border-b border-border/60">
@@ -979,13 +959,11 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       {/* Draggable Playback Scheduler Window (portalled to document.body) */}
       <PlaybackSchedulerWindow
         currentYear={current_year}
+        focusPulse={scheduler_focus_pulse}
         isOpen={is_scheduler_open}
-        isPlaying={is_playing}
         maxYear={effective_max_year}
         onChangeConfig={set_playback_scheduler}
         onClose={() => set_is_scheduler_open(false)}
-        onJumpYear={handle_jump_year}
-        onTogglePlay={handle_toggle_play}
         schedulerConfig={playback_scheduler}
       />
     </div>

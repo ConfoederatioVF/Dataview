@@ -21,6 +21,7 @@ export interface StartTimelapseExportOptions {
   filename: string
   fps: number
   height?: number
+  includeOverlayGraph?: boolean
   keepFrames?: boolean
   keyframesOnly: boolean
   legendPosition?: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'

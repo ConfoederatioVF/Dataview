@@ -392,8 +392,8 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
           width: `${drawer_width}px`,
         }}
         className={is_mobile
-          ? 'fixed z-50 w-full max-w-none h-[380px] max-h-[calc(var(--app-height,100dvh)-54px)] pb-3 bg-card/95 backdrop-blur-md border-t border-border rounded-t-lg text-card-foreground shadow-2xl flex flex-col font-sans transition-transform duration-200 ease-out'
-          : `absolute z-40 bg-card/95 backdrop-blur-md border border-border rounded-none text-card-foreground shadow-2xl flex flex-col font-sans ${is_resizing ? '' : 'transition-[right] duration-150 ease-out'}`
+          ? 'fixed z-50 w-full max-w-none h-[380px] max-h-[calc(var(--app-height,100dvh)-54px)] pb-3 bg-card border-t border-border rounded-t-lg text-card-foreground shadow-2xl flex flex-col font-sans transition-transform duration-200 ease-out'
+          : `absolute z-40 ui-lcd-surface border border-border rounded-none text-card-foreground shadow-2xl flex flex-col font-sans ${is_resizing ? '' : 'transition-[right] duration-150 ease-out'}`
         }
       >
         {/* Resize Handles (Active when not mobile) */}
@@ -466,9 +466,9 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
               <button
                 type="button"
                 onClick={() => set_active_tab('cities')}
-                className={`px-2 py-0.5 text-[var(--body-font-size)] rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'cities'
-                  ? 'bg-background text-foreground shadow-sm font-bold'
-                  : 'text-muted-foreground hover:text-foreground font-light'
+                className={`px-2 py-0.5 text-[var(--body-font-size)] font-medium rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'cities'
+                  ? 'bg-background text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
                   }`}
               >
                 <Icon name="location_city" className="text-current text-xs" />
@@ -481,9 +481,9 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
               <button
                 type="button"
                 onClick={() => set_active_tab('pyramid')}
-                className={`px-2 py-0.5 text-[var(--body-font-size)] rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'pyramid'
-                  ? 'bg-background text-foreground shadow-sm font-bold'
-                  : 'text-muted-foreground hover:text-foreground font-light'
+                className={`px-2 py-0.5 text-[var(--body-font-size)] font-medium rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'pyramid'
+                  ? 'bg-background text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
                   }`}
               >
                 <Icon name="people" className="text-current text-xs" />
@@ -496,9 +496,9 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
               <button
                 type="button"
                 onClick={() => set_active_tab('rsna')}
-                className={`px-2 py-0.5 text-[var(--body-font-size)] rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'rsna'
-                  ? 'bg-background text-foreground shadow-sm font-bold'
-                  : 'text-muted-foreground hover:text-foreground font-light'
+                className={`px-2 py-0.5 text-[var(--body-font-size)] font-medium rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'rsna'
+                  ? 'bg-background text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
                   }`}
               >
                 <Icon name="account_balance" className="text-current text-xs" />
@@ -511,9 +511,9 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
               <button
                 type="button"
                 onClick={() => set_active_tab('categories')}
-                className={`px-2 py-0.5 text-[var(--body-font-size)] rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'categories'
-                  ? 'bg-background text-foreground shadow-sm font-bold'
-                  : 'text-muted-foreground hover:text-foreground font-light'
+                className={`px-2 py-0.5 text-[var(--body-font-size)] font-medium rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'categories'
+                  ? 'bg-background text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
                   }`}
               >
                 <Icon name="category" className="text-current text-xs" />
@@ -526,9 +526,9 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
               <button
                 type="button"
                 onClick={() => set_active_tab('breakdown')}
-                className={`px-2 py-0.5 text-[var(--body-font-size)] rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'breakdown'
-                  ? 'bg-background text-foreground shadow-sm font-bold'
-                  : 'text-muted-foreground hover:text-foreground font-light'
+                className={`px-2 py-0.5 text-[var(--body-font-size)] font-medium rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'breakdown'
+                  ? 'bg-background text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
                   }`}
               >
                 <Icon name="work" className="text-current text-xs" />
@@ -539,9 +539,9 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
             <button
               type="button"
               onClick={() => set_active_tab('histogram')}
-              className={`px-2 py-0.5 text-[var(--body-font-size)] rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'histogram'
-                ? 'bg-background text-foreground shadow-sm font-bold'
-                : 'text-muted-foreground hover:text-foreground font-light'
+              className={`px-2 py-0.5 text-[var(--body-font-size)] font-medium rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'histogram'
+                ? 'bg-background text-foreground'
+                : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
               <Icon name="bar_chart" className="text-current text-xs" />
@@ -551,9 +551,9 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
             <button
               type="button"
               onClick={() => set_active_tab('stats')}
-              className={`px-2 py-0.5 text-[var(--body-font-size)] rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'stats'
-                ? 'bg-background text-foreground shadow-sm font-bold'
-                : 'text-muted-foreground hover:text-foreground font-light'
+              className={`px-2 py-0.5 text-[var(--body-font-size)] font-medium rounded-none transition-colors flex items-center gap-1.5 cursor-pointer ${active_tab === 'stats'
+                ? 'bg-background text-foreground'
+                : 'text-muted-foreground hover:text-foreground'
                 }`}
             >
               <Icon name="info" className="text-current text-xs" />
@@ -694,7 +694,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                   )}
 
                   {active_tab === 'stats' && (
-                    <div className="h-full w-full p-[var(--padding)] overflow-y-auto">
+                    <div className="h-full w-full p-[var(--padding)] bg-card overflow-y-auto">
                       <StatsSummary key={`stats-${derived_key}`} raster={raster} countryStats={effective_country_stats} />
                     </div>
                   )}

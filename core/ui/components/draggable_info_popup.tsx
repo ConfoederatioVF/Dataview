@@ -401,7 +401,7 @@ export let DraggableInfoPopup: React.FC<DraggableInfoPopupProps> = function (arg
           width: `${Math.round(size.width)}px`,
           zIndex: effective_z,
         }}
-        className={`flex flex-col bg-card/95 backdrop-blur-md border shadow-2xl text-foreground select-none font-sans pointer-events-auto max-w-[calc(100vw-32px)] max-h-[calc(100vh-64px)] transition-colors duration-150 ${
+        className={`flex flex-col ui-lcd-surface border shadow-2xl text-foreground select-none font-sans pointer-events-auto max-w-[calc(100vw-32px)] max-h-[calc(100vh-64px)] transition-colors duration-150 ${
           is_pulsing ? 'border-[rgb(200,40,40)] shadow-[0_0_0_1px_rgba(200,40,40,0.45)]' : 'border-border'
         } ${class_name}`}
       >

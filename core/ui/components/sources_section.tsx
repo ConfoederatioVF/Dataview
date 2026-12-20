@@ -117,10 +117,10 @@ export function SourcesSection (arg0_props: SourcesSectionProps): React.ReactEle
       </button>
 
       {!is_collapsed && (
-        <div className="p-2.5 bg-muted/10 border border-border/40 animate-in fade-in-0 duration-150">
+        <div className="p-2.5 bg-card border border-border/40 animate-in fade-in-0 duration-150">
           <ol
             style={{ listStyleType: 'decimal' }}
-            className={`list-decimal list-outside pl-6 space-y-1.5 text-[11px] text-foreground/90 font-sans ${max_height_class} overflow-y-auto custom-scrollbar`}
+            className={`list-decimal list-outside pl-6 space-y-1.5 text-[11px] text-muted-foreground font-sans bg-card ${max_height_class} overflow-y-auto custom-scrollbar`}
             data-source-ids={source_ids}
           >
             {sources.map((arg0_src, arg1_i) => (

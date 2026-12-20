@@ -8,6 +8,7 @@ import {
   HistoricalBordersConfig,
   MapModeId,
   MapModeItem,
+  OverlayGraphConfig,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
@@ -31,6 +32,7 @@ import { CircleOverlaySettings } from './mapmodes/circle_overlay_settings'
 import { DatasetFolderNode } from './mapmodes/dataset_folder_node'
 import { HistoricalBordersSettings } from './mapmodes/historical_borders_settings'
 import { MapmodeTooltip } from './mapmodes/mapmode_tooltip'
+import { OverlayGraphSettings } from './mapmodes/overlay_graph_settings'
 import { MobileDetailsTabsTray } from './mobile_details_tabs_tray'
 import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
 import type { FetchFullCityHints } from '@ui/map/use_stadester_cities'
@@ -106,9 +108,12 @@ export interface MapmodesTrayProps {
   rsnaSliceCount?: number
   rsnaSliceUnit?: string
   selectedCountries: CountryFeature[]
+  onOpenOverlayGraphAppearance?: () => void
+  overlayGraphConfig?: OverlayGraphConfig
   setCircleOverlayConfig: React.Dispatch<React.SetStateAction<CircleOverlayConfig>>
   setHeightmapConfig: React.Dispatch<React.SetStateAction<HeightmapConfig>>
   setHistoricalBordersConfig?: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
+  setOverlayGraphConfig?: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
   setStadesterConfig?: React.Dispatch<React.SetStateAction<StadesterConfig>>
   settingsOpen?: boolean
   stadesterCities?: CityPoint[]
@@ -140,7 +145,7 @@ function areMapmodesTrayPropsEqual (arg0_prev: MapmodesTrayProps, arg1_next: Map
     return false
   for (let i = 0; i < prev_keys.length; i++) {
     let key = prev_keys[i]
-    if (key === 'onOpenAnalytics' || key === 'onOpenRsnaPanel' || key === 'onJumpToYear')
+    if (key === 'onOpenAnalytics' || key === 'onOpenOverlayGraphAppearance' || key === 'onOpenRsnaPanel' || key === 'onJumpToYear')
       continue
     if (!Object.is(prev_props[key], next_props[key]))
       return false
@@ -203,6 +208,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onMapRsnaIndicator: on_map_rsna_indicator,
     onOpenAnalytics: on_open_analytics,
     onOpenGlobalRsnaExplorer: on_open_global_rsna_explorer,
+    onOpenOverlayGraphAppearance: on_open_overlay_graph_appearance,
     onOpenRsnaPanel: on_open_rsna_panel,
     onReorderMapModes: on_reorder_map_modes,
     onSelectCity: on_select_city,
@@ -214,6 +220,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onToggleMapMode: on_toggle_map_mode,
     onToggleRsnaBrowser: on_toggle_rsna_browser,
     openPanels: open_panels = [],
+    overlayGraphConfig: overlay_graph_config,
     raster: raster = null,
     resetNonce: reset_nonce = 0,
     rsnaBrowserOpen: rsna_browser_open = false,
@@ -226,6 +233,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     setCircleOverlayConfig: set_circle_overlay_config,
     setHeightmapConfig: set_heightmap_config,
     setHistoricalBordersConfig: set_historical_borders_config,
+    setOverlayGraphConfig: set_overlay_graph_config,
     setStadesterConfig: set_stadester_config,
     settingsOpen: settings_open = false,
     stadesterCities: stadester_cities,
@@ -622,7 +630,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
         }}
         className={`${
           is_mobile ? 'fixed z-30' : 'absolute z-30'
-        } flex flex-col bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 space-y-2 text-[var(--body-font-size)] select-none font-sans overflow-hidden transition-colors duration-150 ease-out`}
+        } flex flex-col ui-lcd-surface border border-border shadow-2xl p-2.5 space-y-2 text-[var(--body-font-size)] select-none font-sans overflow-hidden transition-colors duration-150 ease-out`}
       >
         {/* Resize Handles (Active when tray is not collapsed and not mobile) */}
         {!is_mobile && (
@@ -743,7 +751,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
             </div>
 
             {/* Unified Flat Tree List */}
-            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
+            <div className="flex-1 bg-card overflow-y-auto space-y-1.5 pr-1">
               {is_loading_layers && (
                 <div className="p-2 text-center text-xs text-muted-foreground animate-pulse">
                   {t.mapmodes.loadingRaster}
@@ -852,10 +860,13 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                     <div className="p-1 space-y-1.5">
                       {filtered_overlays.map((arg0_mode) => {
                         let is_active = arg0_mode.active
+                        let display_label = (arg0_mode.id === 'overlay_graph' && t.overlayGraph?.title)
+                          ? t.overlayGraph.title
+                          : arg0_mode.label
 
                         return (
                           <div key={arg0_mode.id} className="space-y-1">
-                            <MapmodeTooltip name={arg0_mode.label}>
+                            <MapmodeTooltip name={display_label}>
                               <button
                                 type="button"
                                 onClick={() => on_toggle_map_mode(arg0_mode.id)}
@@ -869,9 +880,9 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                                     }`}>
                                     {is_active && <Icon name="check" className="text-[10px]" />}
                                   </span>
-                                  <span className="text-xs truncate">{arg0_mode.label}</span>
+                                  <span className="text-xs truncate">{display_label}</span>
                                 </div>
-                                <span className="text-[10px] text-muted-foreground uppercase font-mono">
+                                <span className="text-[10px] text-muted-foreground uppercase">
                                   {is_active ? t.mapmodes.on : t.mapmodes.off}
                                 </span>
                               </button>
@@ -909,6 +920,19 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                                 <CircleOverlaySettings
                                   circleOverlayConfig={circle_overlay_config}
                                   setCircleOverlayConfig={set_circle_overlay_config}
+                                />
+                              </div>
+                            )}
+
+                            {is_active && arg0_mode.id === 'overlay_graph' && overlay_graph_config && set_overlay_graph_config && (
+                              <div className="mt-0.5 p-1 border-t border-border/60 bg-card/40 space-y-1 text-xs">
+                                <OverlayGraphSettings
+                                  onOpenAppearance={() => {
+                                    if (on_open_overlay_graph_appearance)
+                                      on_open_overlay_graph_appearance()
+                                  }}
+                                  overlayGraphConfig={overlay_graph_config}
+                                  setOverlayGraphConfig={set_overlay_graph_config}
                                 />
                               </div>
                             )}

@@ -18,6 +18,7 @@ import { handleAtlasRoute } from './routes/atlas_routes.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
 import { handleOgRoute } from './routes/og_routes.ts'
+import { handleOverlayGraphRoute } from './routes/overlay_graph_routes.ts'
 import { handleRsnaRoute } from './routes/rsna_routes.ts'
 import { clearRsnaCache } from './RsnaService.ts'
 import {
@@ -406,7 +407,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       !raw_url.startsWith('/stadester/') &&
       !raw_url.startsWith('/atlas/') &&
       !raw_url.startsWith('/gis/') &&
-      !raw_url.startsWith('/og/')
+      !raw_url.startsWith('/og/') &&
+      !raw_url.startsWith('/overlay-graph/')
     ) {
       next()
       return
@@ -536,6 +538,12 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         res: res,
         root_dir: root_dir,
       })
+      return
+    }
+
+    //Route 22: Prebaked Overlay Graph cinematic statistics cache routes
+    if (pathname.startsWith('/overlay-graph/') || pathname.startsWith('/api/overlay-graph/')) {
+      handleOverlayGraphRoute({ pathname, query, req, res })
       return
     }
 

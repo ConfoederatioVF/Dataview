@@ -1,14 +1,13 @@
 /**
- * Client-side URL synchronisation, history hydration, and share-link hook for root App.
+ * Client-side URL synchronisation and history hydration hook for root App.
  *
  * Keeps the browser URL bar synchronised in Google Maps format (`/@lat,lng,zoomz?...`)
- * with active camera, date (or `now`), projection, mapmodes, and display settings,
- * while pre-warming the server OG screenshot cache when users copy a shareable link.
+ * with active camera, date (or `now`), projection, mapmodes, and display settings.
  *
  * @module core/ui/use_app_url_sync
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import { MAP_CONFIG, STADESTER_CONFIG, getDefaultBorderColourForBasemap } from '@common'
 import {
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
@@ -22,6 +21,7 @@ import {
   type HeightmapConfig,
   type HistoricalBordersConfig,
   type MapModeItem,
+  type OverlayGraphConfig,
   type ProjectionType,
   type ScaleType,
   type StadesterConfig,
@@ -73,6 +73,7 @@ export interface UseAppUrlSyncOptions {
   max_val_override: string
   min_val_override: string
   opacity: number
+  overlay_graph_config: OverlayGraphConfig
   percentile_list: string
   projection: ProjectionType
   rsna_config: RsnaConfig
@@ -101,6 +102,7 @@ export interface UseAppUrlSyncOptions {
   set_max_val_override: React.Dispatch<React.SetStateAction<string>>
   set_min_val_override: React.Dispatch<React.SetStateAction<string>>
   set_opacity: React.Dispatch<React.SetStateAction<number>>
+  set_overlay_graph_config: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
   set_percentile_list: React.Dispatch<React.SetStateAction<string>>
   set_projection: React.Dispatch<React.SetStateAction<ProjectionType>>
   set_rsna_config: React.Dispatch<React.SetStateAction<RsnaConfig>>
@@ -124,10 +126,8 @@ export interface UseAppUrlSyncOptions {
 
 export interface UseAppUrlSyncResult {
   handleCameraCommit: (arg0_camera: UrlCameraState) => void
-  handleShareLink: () => Promise<boolean>
   registerCameraSetter: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
   resetUrlToDefault: () => void
-  shareCopied: boolean
 }
 
 
@@ -266,7 +266,7 @@ function extractSelectedCountryKeys (arg0_countries: CountryFeature[]): string[]
 
 /**
  * Hook managing live URL bar synchronisation, `popstate` rehydration, `Now` day rollover,
- * document title updates, and one-click share link copying with OG preview pre-warming.
+ * and document title updates.
  *
  * @param {UseAppUrlSyncOptions} arg0_options
  *
@@ -278,10 +278,8 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
 
   //Declare local instance variables
   let camera_setter_ref = useRef<((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null>(null)
-  let copied_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let last_written_url_ref = useRef<string>('')
   let opts_ref = useRef(opts)
-  let [share_copied, set_share_copied] = useState<boolean>(false)
   let sync_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   //Function body
@@ -314,6 +312,7 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       maxValOverride: cur.max_val_override,
       minValOverride: cur.min_val_override,
       opacity: cur.opacity,
+      overlayGraphConfig: cur.overlay_graph_config,
       percentileList: cur.percentile_list,
       projection: cur.projection,
       rsnaConfig: cur.rsna_config,
@@ -410,6 +409,7 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     opts.max_val_override,
     opts.min_val_override,
     opts.opacity,
+    opts.overlay_graph_config,
     opts.percentile_list,
     opts.projection,
     opts.rsna_config,
@@ -520,6 +520,30 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
           arg0_prev.map((arg0_m) => arg0_m.id === 'country_analysis' ? { ...arg0_m, active: Boolean(parsed.countriesMode) } : arg0_m)
         )
       }
+      if (parsed.overlayGraph) {
+        let og_parsed = parsed.overlayGraph
+        cur.set_overlay_graph_config((arg0_prev) => ({
+          ...arg0_prev,
+          ...og_parsed,
+          appearance: {
+            ...arg0_prev.appearance,
+            ...(og_parsed.appearance || {}),
+          },
+          counts: {
+            ...arg0_prev.counts,
+            ...(og_parsed.counts || {}),
+          },
+          size: {
+            ...arg0_prev.size,
+            ...(og_parsed.size || {}),
+          },
+        }))
+        if (og_parsed.enabled !== undefined) {
+          cur.set_map_modes((arg0_prev) =>
+            arg0_prev.map((arg0_m) => arg0_m.id === 'overlay_graph' ? { ...arg0_m, active: Boolean(og_parsed.enabled) } : arg0_m)
+          )
+        }
+      }
       if (parsed.visualisation) {
         let v = parsed.visualisation
         if (v.opacity !== undefined) cur.set_opacity(v.opacity)
@@ -549,8 +573,6 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     return () => {
       if (sync_timer_ref.current)
         clearTimeout(sync_timer_ref.current)
-      if (copied_timer_ref.current)
-        clearTimeout(copied_timer_ref.current)
     }
   }, [])
 
@@ -565,54 +587,6 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     },
     []
   )
-
-  let handle_share_link = useCallback(async (): Promise<boolean> => {
-    let share_path = flushUrlNow()
-    let full_url = (typeof window !== 'undefined')
-      ? `${window.location.origin}${share_path}`
-      : share_path
-    let copied = false
-
-    try {
-      if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(full_url)
-        copied = true
-      }
-    } catch {}
-
-    if (!copied && typeof document !== 'undefined') {
-      try {
-        let textarea = document.createElement('textarea')
-        textarea.value = full_url
-        textarea.style.position = 'fixed'
-        textarea.style.opacity = '0'
-        document.body.appendChild(textarea)
-        textarea.select()
-        copied = document.execCommand('copy')
-        document.body.removeChild(textarea)
-      } catch {}
-    }
-
-    //Pre-warm server OG preview JPEG in the background so Discord / social bots receive a cached image immediately
-    try {
-      void fetch(`/api/og/prewarm?target=${encodeURIComponent(share_path)}`, {
-        keepalive: true,
-        method: 'GET',
-      }).catch(() => {})
-    } catch {}
-
-    if (copied) {
-      set_share_copied(true)
-      if (copied_timer_ref.current)
-        clearTimeout(copied_timer_ref.current)
-      copied_timer_ref.current = setTimeout(() => {
-        set_share_copied(false)
-      }, 2200)
-    }
-
-    //Return statement
-    return copied
-  }, [flushUrlNow])
 
   let reset_url_to_default = useCallback(() => {
     if (sync_timer_ref.current) {
@@ -630,9 +604,7 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
   //Return statement
   return {
     handleCameraCommit: handle_camera_commit,
-    handleShareLink: handle_share_link,
     registerCameraSetter: register_camera_setter,
     resetUrlToDefault: reset_url_to_default,
-    shareCopied: share_copied,
   }
 }

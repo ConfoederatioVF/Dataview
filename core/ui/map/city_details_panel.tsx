@@ -745,7 +745,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
       sidebarWidth={sidebar_width}
       zIndex={z_index}
     >
-      <div className={embedded ? 'w-full space-y-2' : 'flex-1 min-h-0 overflow-y-auto overflow-x-hidden custom-scrollbar p-3 pt-2'}>
+      <div className={embedded ? 'w-full space-y-2' : 'flex-1 min-h-0 bg-card overflow-y-auto overflow-x-hidden custom-scrollbar p-3 pt-2'}>
 
       {embedded && (
         <div className="pb-1 text-[11px] text-muted-foreground border-b border-border/60 flex items-center justify-between">
@@ -851,10 +851,10 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
           <button
             type="button"
             onClick={() => set_active_metric_tab('population')}
-            className={`px-1.5 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer ${
+            className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium rounded-none border transition-colors cursor-pointer ${
               active_metric_tab === 'population'
-                ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
-                : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+                ? 'bg-primary text-primary-foreground border-primary'
+                : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-foreground/25'
             }`}
           >
             {t.mapPanels.cityDetails.population}
@@ -863,10 +863,10 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             <button
               type="button"
               onClick={() => set_active_metric_tab('area')}
-              className={`px-1.5 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer ${
+              className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium rounded-none border transition-colors cursor-pointer ${
                 active_metric_tab === 'area'
-                  ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
-                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-foreground/25'
               }`}
             >
               {t.mapPanels.cityDetails.area}
@@ -876,10 +876,10 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             <button
               type="button"
               onClick={() => set_active_metric_tab('density')}
-              className={`px-1.5 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer ${
+              className={`h-5 px-1.5 inline-flex items-center justify-center text-[10px] leading-none font-medium rounded-none border transition-colors cursor-pointer ${
                 active_metric_tab === 'density'
-                  ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
-                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-foreground/25'
               }`}
             >
               {t.mapPanels.cityDetails.density}

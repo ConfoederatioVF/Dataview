@@ -7,19 +7,22 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react'
-import type {
-  AppMode,
-  BinningConfig,
-  BoundsMode,
-  CircleOverlayConfig,
-  ColorPalette,
-  DataFormat,
-  HeightmapConfig,
-  HistoricalBordersConfig,
-  MapModeItem,
-  ProjectionType,
-  ScaleType,
-  StadesterConfig,
+import {
+  DEFAULT_OVERLAY_GRAPH_APPEARANCE,
+  DEFAULT_OVERLAY_GRAPH_CONFIG,
+  type AppMode,
+  type BinningConfig,
+  type BoundsMode,
+  type CircleOverlayConfig,
+  type ColorPalette,
+  type DataFormat,
+  type HeightmapConfig,
+  type HistoricalBordersConfig,
+  type MapModeItem,
+  type OverlayGraphConfig,
+  type ProjectionType,
+  type ScaleType,
+  type StadesterConfig,
 } from '@framework/geopng/types.ts'
 import type { LegendPosition } from '@framework/utils/url_state.ts'
 import {
@@ -72,6 +75,7 @@ export interface UseAppSettingsPersistenceOptions {
   min_val_override: string
   opacity: number
   open_folders: Record<string, boolean>
+  overlay_graph_config: OverlayGraphConfig
   percentile_list: string
   playback_scheduler: PersistedPlaybackSchedulerConfig
   playback_speed: number
@@ -167,6 +171,10 @@ export function buildInitialMapModes (
       active_val = effective_state?.countriesMode !== undefined
         ? Boolean(effective_state.countriesMode)
         : (saved_entry ? saved_entry.active : active_val)
+    } else if (arg0_m.id === 'overlay_graph') {
+      active_val = effective_state?.overlayGraph?.enabled !== undefined
+        ? Boolean(effective_state.overlayGraph.enabled)
+        : (saved_entry ? saved_entry.active : active_val)
     } else if (arg0_m.id === 'historical_borders') {
       active_val = effective_state?.borders?.enabled !== undefined
         ? Boolean(effective_state.borders.enabled)
@@ -198,6 +206,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
 
   //Declare local instance variables
   let clean_selectors: Record<string, string[]> = {}
+  let og_cfg = opts.overlay_graph_config || DEFAULT_OVERLAY_GRAPH_CONFIG
   let sel_keys = Object.keys(opts.active_variable_selectors || {})
 
   //Function body
@@ -279,6 +288,24 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       active: Boolean(arg0_m.active),
       id: arg0_m.id,
     })),
+    overlayGraph: {
+      appearance: {
+        ...DEFAULT_OVERLAY_GRAPH_APPEARANCE,
+        ...(og_cfg.appearance || {}),
+      },
+      borderMode: og_cfg.borderMode || DEFAULT_OVERLAY_GRAPH_CONFIG.borderMode,
+      counts: {
+        ...DEFAULT_OVERLAY_GRAPH_CONFIG.counts,
+        ...(og_cfg.counts || {}),
+      },
+      enabled: Boolean(og_cfg.enabled),
+      locked: Boolean(og_cfg.locked),
+      position: og_cfg.position ? { ...og_cfg.position } : null,
+      size: {
+        ...DEFAULT_OVERLAY_GRAPH_CONFIG.size,
+        ...(og_cfg.size || {}),
+      },
+    },
     rsna: {
       bucket: opts.rsna_config.bucket,
       granularity: opts.rsna_config.granularity,

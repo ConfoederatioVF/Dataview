@@ -420,10 +420,10 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
                     key={arg0_preset}
                     type="button"
                     onClick={() => set_steepness_input(arg0_preset.toString())}
-                    className={`px-1.5 py-0.5 rounded-none text-[var(--body-font-size)] cursor-pointer transition-colors ${
+                    className={`px-1.5 py-0.5 rounded-none text-[var(--body-font-size)] font-medium cursor-pointer transition-colors ${
                       Math.abs(steepness - arg0_preset) < 0.01
-                        ? 'bg-primary text-primary-foreground font-bold'
-                        : 'text-muted-foreground hover:text-foreground font-light'
+                        ? 'bg-primary text-primary-foreground'
+                        : 'text-muted-foreground hover:text-foreground'
                     }`}
                   >
                     {arg0_preset}x
@@ -438,10 +438,10 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
             <button
               type="button"
               onClick={() => set_scale_mode('log')}
-              className={`px-2 py-0.5 rounded-none transition-colors cursor-pointer ${
+              className={`px-2 py-0.5 rounded-none font-medium transition-colors cursor-pointer ${
                 scale_mode === 'log'
-                  ? 'bg-background text-foreground shadow-sm font-bold'
-                  : 'text-muted-foreground hover:text-foreground font-light'
+                  ? 'bg-background text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {t.analytics.logarithmic}
@@ -449,10 +449,10 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
             <button
               type="button"
               onClick={() => set_scale_mode('linear')}
-              className={`px-2 py-0.5 rounded-none transition-colors cursor-pointer ${
+              className={`px-2 py-0.5 rounded-none font-medium transition-colors cursor-pointer ${
                 scale_mode === 'linear'
-                  ? 'bg-background text-foreground shadow-sm font-bold'
-                  : 'text-muted-foreground hover:text-foreground font-light'
+                  ? 'bg-background text-foreground'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {t.analytics.linear}

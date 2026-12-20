@@ -21,6 +21,13 @@ import {
   type HeightmapConfig,
   type HistoricalBordersConfig,
   type MapModeId,
+  type OverlayGraphAppearanceConfig,
+  type OverlayGraphBorderMode,
+  type OverlayGraphCountsConfig,
+  type OverlayGraphGiniSortMode,
+  type OverlayGraphScaleMode,
+  type OverlayGraphStrokeColourMode,
+  type OverlayGraphTimeWindow,
   type ProjectionType,
   type ScaleType,
   type SpikeHeightScaleMode,
@@ -122,6 +129,7 @@ export interface PersistedUserSettings {
   layout?: PersistedLayoutSettings
   manualUpload?: PersistedManualUploadSettings
   mapModes?: PersistedMapModeEntry[]
+  overlayGraph?: ParsedUrlState['overlayGraph']
   rsna?: UrlRsnaOverride
   stadester?: Partial<StadesterConfig> & { enabled?: boolean }
   syncMonthWithTimeline?: boolean
@@ -150,6 +158,7 @@ let VALID_MAP_MODE_IDS = new Set<string>([
   'country_analysis',
   'default',
   'historical_borders',
+  'overlay_graph',
   'spike_map',
 ])
 let VALID_USER_ROLES = new Set<string>(['default', 'developer', 'privileged'])
@@ -356,6 +365,25 @@ export function mergeInitialStateWithSavedSettings (
     merged.circleOverlay = {
       ...saved.circleOverlay,
       ...(url_state.circleOverlay || {}),
+    }
+  }
+
+  if (saved.overlayGraph) {
+    merged.overlayGraph = {
+      ...saved.overlayGraph,
+      ...(url_state.overlayGraph || {}),
+      appearance: {
+        ...(saved.overlayGraph.appearance || {}),
+        ...(url_state.overlayGraph?.appearance || {}),
+      },
+      counts: {
+        ...(saved.overlayGraph.counts || {}),
+        ...(url_state.overlayGraph?.counts || {}),
+      },
+      size: {
+        ...(saved.overlayGraph.size || {}),
+        ...(url_state.overlayGraph?.size || {}),
+      },
     }
   }
 
@@ -711,6 +739,86 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (sw !== undefined) c.strokeWidth = sw
     if (Object.keys(c).length > 0)
       out.circleOverlay = c
+  }
+
+  if (raw.overlayGraph && typeof raw.overlayGraph === 'object') {
+    let og: NonNullable<PersistedUserSettings['overlayGraph']> = {}
+    let rog = raw.overlayGraph
+    if (typeof rog.enabled === 'boolean') og.enabled = rog.enabled
+    if (rog.borderMode === 'defacto' || rog.borderMode === 'dejure')
+      og.borderMode = rog.borderMode as OverlayGraphBorderMode
+    if (typeof rog.locked === 'boolean') og.locked = rog.locked
+    if (rog.counts && typeof rog.counts === 'object') {
+      let c_ov: Partial<OverlayGraphCountsConfig> = {}
+      let c_nw = clampFiniteNumber(rog.counts.nw, 1, 50)
+      if (c_nw !== undefined) c_ov.nw = Math.round(c_nw)
+      let c_sw = clampFiniteNumber(rog.counts.sw, 1, 50)
+      if (c_sw !== undefined) c_ov.sw = Math.round(c_sw)
+      let c_ne = clampFiniteNumber(rog.counts.ne, 1, 50)
+      if (c_ne !== undefined) c_ov.ne = Math.round(c_ne)
+      let c_se = clampFiniteNumber(rog.counts.se, 1, 50)
+      if (c_se !== undefined) c_ov.se = Math.round(c_se)
+      if (Object.keys(c_ov).length > 0) og.counts = c_ov
+    }
+    if (rog.size && typeof rog.size === 'object') {
+      let sw = clampFiniteNumber(rog.size.width, 360, 1600)
+      let sh = clampFiniteNumber(rog.size.height, 240, 1000)
+      if (sw !== undefined || sh !== undefined) {
+        og.size = {}
+        if (sw !== undefined) og.size.width = Math.round(sw)
+        if (sh !== undefined) og.size.height = Math.round(sh)
+      }
+    }
+    if (rog.position === null) {
+      og.position = null
+    } else if (rog.position && typeof rog.position === 'object') {
+      let pl = clampFiniteNumber(rog.position.left, 0, 4000)
+      let pb = clampFiniteNumber(rog.position.bottom, 0, 2500)
+      if (pl !== undefined && pb !== undefined)
+        og.position = { bottom: Math.round(pb), left: Math.round(pl) }
+    }
+    if (rog.appearance && typeof rog.appearance === 'object') {
+      let ra = rog.appearance
+      let app: Partial<OverlayGraphAppearanceConfig> = {}
+      if (ra.fontColour === 'auto') app.fontColour = 'auto'
+      else {
+        let fc = parseHexColourToken(ra.fontColour)
+        if (fc) app.fontColour = fc
+      }
+      if (ra.strokeColourMode === 'polity' || ra.strokeColourMode === 'custom')
+        app.strokeColourMode = ra.strokeColourMode as OverlayGraphStrokeColourMode
+      let csc = parseHexColourToken(ra.customStrokeColour)
+      if (csc) app.customStrokeColour = csc
+      if (ra.axisColour === 'auto') app.axisColour = 'auto'
+      else {
+        let ac = parseHexColourToken(ra.axisColour)
+        if (ac) app.axisColour = ac
+      }
+      if (ra.gridColour === 'auto') app.gridColour = 'auto'
+      else {
+        let gc = parseHexColourToken(ra.gridColour)
+        if (gc) app.gridColour = gc
+      }
+      let lw = clampFiniteNumber(ra.lineWidth, 0.5, 5.0)
+      if (lw !== undefined) app.lineWidth = lw
+      let bo = clampFiniteNumber(ra.barOpacity, 0.1, 1.0)
+      if (bo !== undefined) app.barOpacity = bo
+      let fs = clampFiniteNumber(ra.fontScale, 0.7, 1.6)
+      if (fs !== undefined) app.fontScale = fs
+      let bgo = clampFiniteNumber(ra.backgroundOpacity, 0, 0.95)
+      if (bgo !== undefined) app.backgroundOpacity = bgo
+      if (typeof ra.showTextHalo === 'boolean') app.showTextHalo = ra.showTextHalo
+      if (typeof ra.showGridlines === 'boolean') app.showGridlines = ra.showGridlines
+      if (ra.timeWindow === 'auto' || ra.timeWindow === '50' || ra.timeWindow === '100' || ra.timeWindow === '250' || ra.timeWindow === '500' || ra.timeWindow === 'all')
+        app.timeWindow = ra.timeWindow as OverlayGraphTimeWindow
+      if (ra.yScale === 'linear' || ra.yScale === 'log')
+        app.yScale = ra.yScale as OverlayGraphScaleMode
+      if (ra.giniSortMode === 'gdp_rank' || ra.giniSortMode === 'gini_desc')
+        app.giniSortMode = ra.giniSortMode as OverlayGraphGiniSortMode
+      if (Object.keys(app).length > 0) og.appearance = app
+    }
+    if (Object.keys(og).length > 0)
+      out.overlayGraph = og
   }
 
   if (typeof raw.countriesMode === 'boolean')

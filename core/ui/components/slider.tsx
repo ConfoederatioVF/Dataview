@@ -217,7 +217,7 @@ export let Slider = React.forwardRef<HTMLDivElement, SliderProps>(function (arg0
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
       className={cn(
-        'relative flex w-full touch-none select-none items-center',
+        'relative flex w-full touch-none select-none items-center py-1',
         disabled && 'opacity-50 pointer-events-none',
         className
       )}
@@ -243,8 +243,8 @@ export let Slider = React.forwardRef<HTMLDivElement, SliderProps>(function (arg0
         aria-orientation={orientation}
         data-orientation={orientation}
         onKeyDown={handleKeyDown}
-        style={{ left: `${pct}%`, transform: 'translateX(-50%)' }}
-        className="absolute block h-3.5 w-3.5 rounded-none border border-primary/50 bg-background shadow transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-grab active:cursor-grabbing"
+        style={{ left: `calc(${pct}% + ${7 - 0.14*pct}px)`, transform: 'translateX(-50%)' }}
+        className="absolute block h-3.5 w-3.5 rounded-none border-0 bg-black transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 cursor-grab active:cursor-grabbing"
       />
       {name ? <input type="hidden" name={name} value={current_val} /> : null}
     </div>

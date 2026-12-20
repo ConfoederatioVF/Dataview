@@ -2,6 +2,10 @@ import React from 'react'
 import { Icon } from '@ui/components/icon'
 import { Input } from '@ui/components/input'
 import { Label } from '@ui/components/label'
+import { NumberInput } from '@ui/components/number_input'
+import { Slider } from '@ui/components/slider'
+import { Switch } from '@ui/components/switch'
+import { useLocalisation } from '@localisation'
 import { getDefaultExportZoom } from './video_export_utils'
 import type { TimestepUnit, VideoExportMode } from './video_export_utils'
 
@@ -12,6 +16,7 @@ export interface VideoExportSettingsFormProps {
   exportFilename: string
   fps: number
   handleZoomChange: (arg0_zoom: number) => void
+  includeOverlayGraph: boolean
   keepFrames: boolean
   keyframesOnly: boolean
   legendPosition: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
@@ -27,6 +32,7 @@ export interface VideoExportSettingsFormProps {
   setExportFilename: React.Dispatch<React.SetStateAction<string>>
   setExportMode: React.Dispatch<React.SetStateAction<VideoExportMode>>
   setFps: React.Dispatch<React.SetStateAction<number>>
+  setIncludeOverlayGraph: React.Dispatch<React.SetStateAction<boolean>>
   setKeepFrames: React.Dispatch<React.SetStateAction<boolean>>
   setKeyframesOnly: React.Dispatch<React.SetStateAction<boolean>>
   setLegendPosition: React.Dispatch<React.SetStateAction<'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'>>
@@ -60,6 +66,7 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
     exportFilename: export_filename,
     fps,
     handleZoomChange: handle_zoom_change,
+    includeOverlayGraph: include_overlay_graph,
     keepFrames: keep_frames,
     keyframesOnly: keyframes_only,
     legendPosition: legend_position,
@@ -75,6 +82,7 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
     setExportFilename: set_export_filename,
     setExportMode: set_export_mode,
     setFps: set_fps,
+    setIncludeOverlayGraph: set_include_overlay_graph,
     setKeepFrames: set_keep_frames,
     setKeyframesOnly: set_keyframes_only,
     setLegendPosition: set_legend_position,
@@ -90,6 +98,8 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
     timestepUnit: timestep_unit,
     zoom,
   } = props
+
+  let { t } = useLocalisation()
 
   //Function body
   //Return statement
@@ -166,23 +176,23 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
           </div>
 
           <div className="flex items-center gap-3">
-            <input
-              type="range"
-              min="0.4"
-              max="4.0"
-              step="0.05"
-              value={zoom}
-              onChange={(arg0_e) => handle_zoom_change(parseFloat(arg0_e.target.value))}
-              className="flex-1 accent-primary cursor-pointer h-1.5 bg-muted rounded-lg"
+            <Slider
+              min={0.4}
+              max={4.0}
+              step={0.05}
+              value={[zoom]}
+              onValueChange={(arg0_vals: number[]) => handle_zoom_change(arg0_vals[0])}
+              className="flex-1 cursor-pointer"
             />
-            <Input
-              type="number"
-              step="0.05"
-              min="0.1"
-              max="5.0"
+            <NumberInput
+              step={0.05}
+              min={0.1}
+              max={5.0}
+              precision={2}
               value={zoom}
-              onChange={(arg0_e) => handle_zoom_change(parseFloat(arg0_e.target.value) || 1.0)}
-              className="h-7 w-20 text-xs bg-background font-mono text-center"
+              onChange={(arg0_val) => handle_zoom_change(parseFloat(arg0_val) || 1.0)}
+              containerClassName="h-7 w-24 shrink-0"
+              className="text-xs text-center"
             />
           </div>
         </div>
@@ -210,12 +220,14 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
           <div className="grid grid-cols-2 gap-2 pt-1">
             <div className="space-y-1">
               <span className="text-[11px] text-muted-foreground">Timestep Step Size</span>
-              <Input
-                type="number"
+              <NumberInput
                 min={1}
+                step={1}
+                precision={0}
                 value={timestep_step}
-                onChange={(arg0_e) => set_timestep_step(Math.max(1, parseInt(arg0_e.target.value) || 1))}
-                className="h-7 text-xs bg-background"
+                onChange={(arg0_val) => set_timestep_step(Math.max(1, parseInt(arg0_val, 10) || 1))}
+                containerClassName="h-7"
+                className="text-xs"
               />
             </div>
             <div className="space-y-1">
@@ -226,9 +238,9 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
                     key={arg0_u}
                     type="button"
                     onClick={() => set_timestep_unit(arg0_u)}
-                    className={`capitalize text-xs border cursor-pointer ${timestep_unit === arg0_u
-                        ? 'bg-primary text-primary-foreground font-bold'
-                        : 'bg-background text-muted-foreground hover:text-foreground'
+                    className={`capitalize text-xs font-medium border cursor-pointer transition-colors ${timestep_unit === arg0_u
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-background text-muted-foreground hover:text-foreground border-foreground/25'
                       }`}
                   >
                     {arg0_u}
@@ -244,31 +256,37 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
       <div className="grid grid-cols-3 gap-2">
         <div className="space-y-1">
           <span className="text-[11px] text-muted-foreground">Start Year</span>
-          <Input
-            type="number"
+          <NumberInput
+            step={1}
+            precision={0}
             value={start_year}
-            onChange={(arg0_e) => set_start_year(parseInt(arg0_e.target.value) || min_year)}
-            className="h-7 text-xs bg-background"
+            onChange={(arg0_val) => set_start_year(parseInt(arg0_val, 10) || min_year)}
+            containerClassName="h-7"
+            className="text-xs"
           />
         </div>
         <div className="space-y-1">
           <span className="text-[11px] text-muted-foreground">End Year</span>
-          <Input
-            type="number"
+          <NumberInput
+            step={1}
+            precision={0}
             value={end_year}
-            onChange={(arg0_e) => set_end_year(parseInt(arg0_e.target.value) || max_year)}
-            className="h-7 text-xs bg-background"
+            onChange={(arg0_val) => set_end_year(parseInt(arg0_val, 10) || max_year)}
+            containerClassName="h-7"
+            className="text-xs"
           />
         </div>
         <div className="space-y-1">
           <span className="text-[11px] text-muted-foreground">Target FPS</span>
-          <Input
-            type="number"
+          <NumberInput
             min={1}
             max={60}
+            step={1}
+            precision={0}
             value={fps}
-            onChange={(arg0_e) => set_fps(parseInt(arg0_e.target.value) || 30)}
-            className="h-7 text-xs bg-background"
+            onChange={(arg0_val) => set_fps(parseInt(arg0_val, 10) || 30)}
+            containerClassName="h-7"
+            className="text-xs"
           />
         </div>
       </div>
@@ -339,15 +357,29 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
               key={arg0_pos.id}
               type="button"
               onClick={() => set_legend_position(arg0_pos.id as any)}
-              className={`h-7 text-xs border cursor-pointer transition-colors ${legend_position === arg0_pos.id
-                  ? 'bg-primary text-primary-foreground font-bold border-primary'
-                  : 'bg-card border-border text-muted-foreground hover:text-foreground'
+              className={`h-7 text-xs font-medium border cursor-pointer transition-colors ${legend_position === arg0_pos.id
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-card border-foreground/25 text-muted-foreground hover:text-foreground'
                 }`}
             >
               {arg0_pos.label}
             </button>
           ))}
         </div>
+      </div>
+
+      {/* Include Overlay Graph Toggle */}
+      <div className="flex items-center justify-between border border-border p-2.5 bg-muted/20">
+        <div className="flex items-center gap-1.5">
+          <Icon name="stacked_line_chart" className="text-primary text-xs" />
+          <span className="text-xs font-semibold text-foreground">
+            {t.videoExport.includeOverlayGraph || 'Include Overlay Graph'}
+          </span>
+        </div>
+        <Switch
+          checked={include_overlay_graph}
+          onCheckedChange={(arg0_checked: boolean) => set_include_overlay_graph(arg0_checked)}
+        />
       </div>
 
       {/* Concurrency Threads Control */}
@@ -373,9 +405,9 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
               key={arg0_t.count}
               type="button"
               onClick={() => set_concurrency(arg0_t.count)}
-              className={`h-7 text-xs border cursor-pointer transition-colors ${concurrency === arg0_t.count
-                  ? 'bg-primary text-primary-foreground font-bold border-primary'
-                  : 'bg-card border-border text-muted-foreground hover:text-foreground'
+              className={`h-7 text-xs font-medium border cursor-pointer transition-colors ${concurrency === arg0_t.count
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-card border-foreground/25 text-muted-foreground hover:text-foreground'
                 }`}
             >
               {arg0_t.label}
@@ -387,15 +419,18 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
           <span className="text-[10px] text-muted-foreground">
             Spawns parallel headless browser workers per indicator to speed up render.
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[10px] text-muted-foreground">Custom:</span>
-            <Input
-              type="number"
+            <NumberInput
+              compact
               min={1}
               max={16}
+              step={1}
+              precision={0}
               value={concurrency}
-              onChange={(arg0_e) => set_concurrency(Math.max(1, Math.min(16, parseInt(arg0_e.target.value) || 1)))}
-              className="h-6 w-14 text-xs bg-background font-mono text-center"
+              onChange={(arg0_val) => set_concurrency(Math.max(1, Math.min(16, parseInt(arg0_val, 10) || 1)))}
+              containerClassName="h-6 w-16 shrink-0"
+              className="text-xs text-center"
             />
           </div>
         </div>
@@ -424,9 +459,9 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
               key={arg0_ram.mb}
               type="button"
               onClick={() => set_max_ram_per_thread_mb(arg0_ram.mb)}
-              className={`h-7 text-xs border cursor-pointer transition-colors ${max_ram_per_thread_mb === arg0_ram.mb
-                  ? 'bg-primary text-primary-foreground font-bold border-primary'
-                  : 'bg-card border-border text-muted-foreground hover:text-foreground'
+              className={`h-7 text-xs font-medium border cursor-pointer transition-colors ${max_ram_per_thread_mb === arg0_ram.mb
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-card border-foreground/25 text-muted-foreground hover:text-foreground'
                 }`}
             >
               {arg0_ram.label}
@@ -438,16 +473,18 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
           <span className="text-[10px] text-muted-foreground">
             Sets V8 max heap space to prevent memory leaks during long multi-variable renders.
           </span>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-1.5 shrink-0">
             <span className="text-[10px] text-muted-foreground">Custom MB:</span>
-            <Input
-              type="number"
+            <NumberInput
+              compact
               min={0}
               step={512}
+              precision={0}
               value={max_ram_per_thread_mb || ''}
               placeholder="0 (uncapped)"
-              onChange={(arg0_e) => set_max_ram_per_thread_mb(Math.max(0, parseInt(arg0_e.target.value) || 0))}
-              className="h-6 w-24 text-xs bg-background font-mono text-center"
+              onChange={(arg0_val) => set_max_ram_per_thread_mb(Math.max(0, parseInt(arg0_val, 10) || 0))}
+              containerClassName="h-6 w-28 shrink-0"
+              className="text-xs text-center"
             />
           </div>
         </div>

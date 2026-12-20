@@ -9,6 +9,7 @@ import type {
   InspectionData,
   MapModeId,
   MapModeItem,
+  OverlayGraphConfig,
   ProjectionType,
   ScaleType,
   StadesterConfig,
@@ -103,6 +104,7 @@ export interface MapViewerProps {
   onInsertDrawPoint?: (arg0_index: number, arg1_point: [number, number]) => void
   onInspect?: (data: InspectionData | null) => void
   onMoveDrawPoint?: (arg0_index: number, arg1_point: [number, number]) => void
+  onOpenOverlayGraphAppearance?: () => void
   onReorderMapModes: (newModes: MapModeItem[]) => void
   onResetDefaults?: () => void
   onResizeColourbarWidth?: (width: number) => void
@@ -111,7 +113,6 @@ export interface MapViewerProps {
   onSelectLayer?: (arg0_layer_id: string) => void
   onSetCursorLngLat?: (arg0_coord: [number, number] | null) => void
   onSetLightMode?: (arg0_light: boolean) => void
-  onShareLink?: () => void
   onToggleAnalytics: () => void
   onToggleCountriesMode?: (enabled: boolean) => void
   onToggleCountry?: (country: CountryFeature) => void
@@ -126,6 +127,7 @@ export interface MapViewerProps {
   onToggleUi?: () => void
   onUpdateBreaks?: (breaks: number[]) => void
   opacity: number
+  overlayGraphConfig?: OverlayGraphConfig
   palette: any
   pickRadius?: number
   playbackSpeed?: number
@@ -146,12 +148,12 @@ export interface MapViewerProps {
   setCircleOverlayConfig?: React.Dispatch<React.SetStateAction<CircleOverlayConfig>>
   setHeightmapConfig?: React.Dispatch<React.SetStateAction<HeightmapConfig>>
   setHistoricalBordersConfig?: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
+  setOverlayGraphConfig?: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
   setProjection: (p: ProjectionType) => void
   setShowGraticule?: React.Dispatch<React.SetStateAction<boolean>>
   setShowTooltips?: React.Dispatch<React.SetStateAction<boolean>>
   setStadesterConfig?: React.Dispatch<React.SetStateAction<StadesterConfig>>
   settingsDrawerOpen?: boolean
-  shareCopied?: boolean
   showGraticule?: boolean
   showTooltips?: boolean
   sidebarWidth?: number

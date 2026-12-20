@@ -19,10 +19,10 @@ export let buttonVariants = cva(
         link: 'text-primary underline-offset-4 hover:underline',
       },
       size: {
-        default: 'h-8 px-3 py-1.5',
-        sm: 'h-7 rounded-none px-2 text-xs',
+        default: 'h-[var(--ui-control-height-lg)] px-3 py-1.5',
+        sm: 'h-[var(--ui-control-height)] rounded-none px-2 text-xs',
         lg: 'h-9 rounded-none px-6',
-        icon: 'h-7 w-7',
+        icon: 'h-[var(--ui-control-height)] w-[var(--ui-control-height)]',
       },
     },
     defaultVariants: {

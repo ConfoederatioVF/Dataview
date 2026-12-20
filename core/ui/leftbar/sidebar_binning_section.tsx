@@ -135,9 +135,9 @@ export let SidebarBinningSection: React.FC<SidebarBinningSectionProps> = functio
                           width: arg0_preset.w,
                         }))
                       }
-                      className={`px-1.5 py-1 text-[var(--body-font-size)] border rounded-none text-center truncate transition-colors cursor-pointer ${binning_config.width === arg0_preset.w && binning_config.height === arg0_preset.h
-                        ? 'bg-primary text-primary-foreground border-primary font-bold'
-                        : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                      className={`h-6 px-1.5 inline-flex items-center justify-center text-[var(--body-font-size)] leading-none font-medium border rounded-none text-center truncate transition-colors cursor-pointer ${binning_config.width === arg0_preset.w && binning_config.height === arg0_preset.h
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'bg-background hover:bg-muted text-muted-foreground border-foreground/25'
                         }`}
                     >
                       {arg0_preset.w}×{arg0_preset.h}

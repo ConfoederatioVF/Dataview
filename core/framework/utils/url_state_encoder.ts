@@ -11,11 +11,14 @@
 
 import {
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
+  DEFAULT_OVERLAY_GRAPH_APPEARANCE,
+  DEFAULT_OVERLAY_GRAPH_CONFIG,
   DEFAULT_UNIFIED_TIERS,
   normaliseBorderDatasetId,
   type CircleOverlayConfig,
   type HeightmapConfig,
   type HistoricalBordersConfig,
+  type OverlayGraphConfig,
   type StadesterConfig,
 } from '../geopng/types.ts'
 import {
@@ -26,6 +29,7 @@ import {
 import {
   ANALYTICAL_BIT_CIRCLE,
   ANALYTICAL_BIT_COUNTRY,
+  ANALYTICAL_BIT_OVERLAY_GRAPH,
   ANALYTICAL_BIT_SPIKE,
   DEFAULT_PERCENTILE_LIST,
   DEFAULT_UF_TIMESTAMP_1950,
@@ -195,6 +199,8 @@ export function buildCanonicalCapturePath (arg0_parsed: ParsedUrlState): string 
     mode_mask |= ANALYTICAL_BIT_CIRCLE
   if (parsed.countriesMode)
     mode_mask |= ANALYTICAL_BIT_COUNTRY
+  if (parsed.overlayGraph?.enabled)
+    mode_mask |= ANALYTICAL_BIT_OVERLAY_GRAPH
   if (mode_mask > 0)
     params_array.push(`m=${mode_mask}`)
 
@@ -212,6 +218,12 @@ export function buildCanonicalCapturePath (arg0_parsed: ParsedUrlState): string 
 
   if (parsed.countriesMode && parsed.selectedCountryKeys && parsed.selectedCountryKeys.length > 0)
     params_array.push(`cs=${parsed.selectedCountryKeys.map((arg0_c) => encodeURIComponent(arg0_c)).join(',')}`)
+
+  if (parsed.overlayGraph?.enabled) {
+    let og_parts = serialiseOverlayGraphOverrides(parsed.overlayGraph)
+    if (og_parts.length > 0)
+      params_array.push(`og=${og_parts.join('~')}`)
+  }
 
   //8. Visualisation overrides (`vi=`)
   if (parsed.visualisation) {
@@ -457,6 +469,8 @@ export function buildShareUrl (
     mode_mask |= ANALYTICAL_BIT_CIRCLE
   if (snap.countriesMode)
     mode_mask |= ANALYTICAL_BIT_COUNTRY
+  if (snap.overlayGraphConfig?.enabled)
+    mode_mask |= ANALYTICAL_BIT_OVERLAY_GRAPH
   if (mode_mask > 0)
     params_array.push(`m=${mode_mask}`)
 
@@ -504,6 +518,12 @@ export function buildShareUrl (
       .filter((arg0_c) => arg0_c.length > 0)
     if (clean_countries.length > 0)
       params_array.push(`cs=${clean_countries.join(',')}`)
+  }
+
+  if (snap.overlayGraphConfig?.enabled) {
+    let og_parts = serialiseOverlayGraphOverrides(snap.overlayGraphConfig)
+    if (og_parts.length > 0)
+      params_array.push(`og=${og_parts.join('~')}`)
   }
 
   //7. Visualisation overrides (`vi=`)
@@ -687,6 +707,86 @@ function serialiseHeightmapOverrides (arg0_heightmap: Partial<HeightmapConfig>):
     parts.push(`hsm:${encodeIdOrFallback('spike_scale_modes', h.heightScaleMode)}`)
   if (h.blendWeight !== undefined)
     parts.push(`bw:${formatCompactNumber(h.blendWeight, 2)}`)
+
+  //Return statement
+  return parts
+}
+
+
+/**
+ * Serialises partial Overlay Graph overrides into compound `k:v` tokens.
+ *
+ * @param {ParsedUrlState['overlayGraph'] | OverlayGraphConfig} arg0_overlay_graph
+ *
+ * @returns {string[]}
+ */
+function serialiseOverlayGraphOverrides (
+  arg0_overlay_graph: ParsedUrlState['overlayGraph'] | OverlayGraphConfig
+): string[] {
+  //Convert from parameters
+  let og = arg0_overlay_graph
+
+  //Guard clauses
+  if (!og)
+    return []
+
+  //Declare local instance variables
+  let def_app = DEFAULT_OVERLAY_GRAPH_APPEARANCE
+  let def_cfg = DEFAULT_OVERLAY_GRAPH_CONFIG
+  let parts: string[] = []
+
+  //Function body
+  if (og.borderMode && og.borderMode !== def_cfg.borderMode)
+    parts.push(`bm:${og.borderMode}`)
+  if (og.locked)
+    parts.push('lk:1')
+  if (og.counts) {
+    if (og.counts.nw !== undefined && og.counts.nw !== def_cfg.counts.nw) parts.push(`nw:${Math.round(og.counts.nw)}`)
+    if (og.counts.sw !== undefined && og.counts.sw !== def_cfg.counts.sw) parts.push(`sw:${Math.round(og.counts.sw)}`)
+    if (og.counts.ne !== undefined && og.counts.ne !== def_cfg.counts.ne) parts.push(`ne:${Math.round(og.counts.ne)}`)
+    if (og.counts.se !== undefined && og.counts.se !== def_cfg.counts.se) parts.push(`se:${Math.round(og.counts.se)}`)
+  }
+  if (og.size) {
+    if (og.size.width !== undefined && Math.round(og.size.width) !== def_cfg.size.width)
+      parts.push(`w:${Math.round(og.size.width)}`)
+    if (og.size.height !== undefined && Math.round(og.size.height) !== def_cfg.size.height)
+      parts.push(`h:${Math.round(og.size.height)}`)
+  }
+  if (og.position) {
+    parts.push(`lx:${Math.round(og.position.left)}`)
+    parts.push(`by:${Math.round(og.position.bottom)}`)
+  }
+  if (og.appearance) {
+    let a = og.appearance
+    if (a.fontColour && a.fontColour !== def_app.fontColour)
+      parts.push(`fc:${a.fontColour.replace(/^#/, '').toLowerCase()}`)
+    if (a.strokeColourMode && a.strokeColourMode !== def_app.strokeColourMode)
+      parts.push(`scm:${a.strokeColourMode}`)
+    if (a.customStrokeColour && a.customStrokeColour.toLowerCase() !== def_app.customStrokeColour.toLowerCase())
+      parts.push(`csc:${a.customStrokeColour.replace(/^#/, '').toLowerCase()}`)
+    if (a.axisColour && a.axisColour !== def_app.axisColour)
+      parts.push(`ac:${a.axisColour.replace(/^#/, '').toLowerCase()}`)
+    if (a.gridColour && a.gridColour !== def_app.gridColour)
+      parts.push(`gc:${a.gridColour.replace(/^#/, '').toLowerCase()}`)
+    if (a.lineWidth !== undefined && Math.abs(a.lineWidth - def_app.lineWidth) > 0.01)
+      parts.push(`lw:${formatCompactNumber(a.lineWidth, 2)}`)
+    if (a.barOpacity !== undefined && Math.abs(a.barOpacity - def_app.barOpacity) > 0.005)
+      parts.push(`bo:${formatCompactNumber(a.barOpacity, 2)}`)
+    if (a.fontScale !== undefined && Math.abs(a.fontScale - def_app.fontScale) > 0.005)
+      parts.push(`fs:${formatCompactNumber(a.fontScale, 2)}`)
+    if (a.backgroundOpacity !== undefined && Math.abs(a.backgroundOpacity - def_app.backgroundOpacity) > 0.005)
+      parts.push(`bgo:${formatCompactNumber(a.backgroundOpacity, 2)}`)
+    if (a.showTextHalo !== undefined && a.showTextHalo !== def_app.showTextHalo)
+      parts.push(`th:${a.showTextHalo ? 1 : 0}`)
+    if (a.showGridlines !== undefined && a.showGridlines !== def_app.showGridlines)
+      parts.push(`gl:${a.showGridlines ? 1 : 0}`)
+    if (a.timeWindow && a.timeWindow !== def_app.timeWindow)
+      parts.push(`tw:${a.timeWindow}`)
+    if (a.yScale && a.yScale !== def_app.yScale)
+      parts.push(`ys:${a.yScale}`)
+    if (a.giniSortMode && a.giniSortMode !== def_app.giniSortMode)
+      parts.push(`gs:${a.giniSortMode}`)
+  }
 
   //Return statement
   return parts

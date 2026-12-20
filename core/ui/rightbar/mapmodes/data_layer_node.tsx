@@ -564,8 +564,8 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   <button
                     type="button"
                     onClick={() => on_change_land_surface_mode!('raster')}
-                    className={`px-2 py-0.5 cursor-pointer transition-colors ${land_surface_mode === 'raster'
-                      ? 'bg-primary text-primary-foreground font-bold'
+                    className={`px-2 py-0.5 font-medium cursor-pointer transition-colors ${land_surface_mode === 'raster'
+                      ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                       }`}
                   >
@@ -574,8 +574,8 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   <button
                     type="button"
                     onClick={() => on_change_land_surface_mode!('vector')}
-                    className={`px-2 py-0.5 cursor-pointer transition-colors ${land_surface_mode === 'vector'
-                      ? 'bg-primary text-primary-foreground font-bold'
+                    className={`px-2 py-0.5 font-medium cursor-pointer transition-colors ${land_surface_mode === 'vector'
+                      ? 'bg-primary text-primary-foreground'
                       : 'text-muted-foreground hover:text-foreground'
                       }`}
                   >

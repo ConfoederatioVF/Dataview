@@ -17,6 +17,7 @@ export interface UseHeadlessExportParams {
   dataFormat: DataFormat
   isHeadlessExport: boolean
   layers: Record<string, ParsedDataLayer>
+  overlayGraphEnabled?: boolean
   rasterCacheRef: React.MutableRefObject<Map<string, DecodedRaster>>
   setActiveLayerId: (arg0_layer_id: string) => void
   setActiveVariableSelectors: React.Dispatch<React.SetStateAction<Record<string, string | string[]>>>
@@ -47,6 +48,7 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
   let data_format = arg0_params.dataFormat
   let is_headless_export = arg0_params.isHeadlessExport
   let layers = arg0_params.layers
+  let overlay_graph_enabled = Boolean(arg0_params.overlayGraphEnabled)
   let raster_cache_ref = arg0_params.rasterCacheRef
   let set_active_layer_id = arg0_params.setActiveLayerId
   let set_active_variable_selectors = arg0_params.setActiveVariableSelectors
@@ -187,7 +189,11 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
             win_any.__deckRenderedStadesterYear === stadester_target_year &&
             win_any.__deckRenderedStadesterDateKey === stadester_target_date_key
           )
-          if ((win_any.__deckRendered && stadester_ready) || check_count >= 600) {
+          let overlay_graph_ready = !overlay_graph_enabled || (
+            win_any.__overlayGraphReady === true &&
+            Math.abs((win_any.__overlayGraphYear ?? NaN) - yr) < 1e-4
+          )
+          if ((win_any.__deckRendered && stadester_ready && overlay_graph_ready) || check_count >= 600) {
             clearInterval(check_timer)
             requestAnimationFrame(() => requestAnimationFrame(arg0_res))
           }
@@ -196,5 +202,5 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
       await new Promise((arg0_res) => setTimeout(arg0_res, 40))
       return true
     }
-  }, [active_layer, data_format, is_headless_export, layers, raster_cache_ref, set_active_layer_id, set_active_variable_selectors, set_color_palette, set_invert_palette, set_legend_subtitle, set_legend_title, set_log_sigma, set_raster_a, set_raster_b, set_raster_version, set_scale_type, set_timeline_year, snap_to_keyframes, stadester_config])
+  }, [active_layer, data_format, is_headless_export, layers, overlay_graph_enabled, raster_cache_ref, set_active_layer_id, set_active_variable_selectors, set_color_palette, set_invert_palette, set_legend_subtitle, set_legend_title, set_log_sigma, set_raster_a, set_raster_b, set_raster_version, set_scale_type, set_timeline_year, snap_to_keyframes, stadester_config])
 }

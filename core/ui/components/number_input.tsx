@@ -4,12 +4,14 @@ import { cn } from '@framework/utils/utils.ts'
 
 export interface NumberInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'onChange'> {
+  compact?: boolean
   containerClassName?: string
   max?: number
   min?: number
   onChange: (value: string) => void
   precision?: number
   step?: number | string
+  suffix?: string
   value: number | string
 }
 
@@ -23,6 +25,7 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     let ref = arg1_ref
     let {
       className,
+      compact = false,
       containerClassName: container_class_name,
       disabled,
       max,
@@ -33,6 +36,7 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
       onKeyDown: on_key_down,
       precision,
       step = 1,
+      suffix,
       value,
       ...rest_props
     } = props
@@ -159,7 +163,7 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
     return (
       <div
         className={cn(
-          'relative flex items-center h-8 w-full rounded-none border border-input bg-background shadow-sm transition-colors focus-within:ring-1 focus-within:ring-ring overflow-hidden',
+          'relative flex items-center h-[var(--ui-control-height)] min-h-[var(--ui-control-height-sm)] w-full rounded-none border border-foreground/25 bg-background bg-clip-padding transition-colors focus-within:ring-1 focus-within:ring-ring overflow-hidden',
           disabled && 'opacity-50 cursor-not-allowed',
           container_class_name
         )}
@@ -175,14 +179,26 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           disabled={disabled}
           ref={ref}
           className={cn(
-            'flex-1 min-w-0 h-full w-full bg-transparent px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed',
+            'flex-1 min-w-0 h-full w-full bg-transparent tabular-nums text-xs leading-none text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed',
+            compact ? 'px-1.5 py-0' : 'px-2 py-1',
             className
           )}
           {...rest_props}
         />
 
+        {suffix && (
+          <span className="pr-1.5 text-xs leading-none text-muted-foreground font-medium select-none shrink-0 pointer-events-none">
+            {suffix}
+          </span>
+        )}
+
         {/* Custom Stepper Buttons */}
-        <div className="flex flex-col h-full border-l border-input/60 bg-muted/30 shrink-0 w-5">
+        <div
+          className={cn(
+            'flex flex-col h-full border-l border-foreground/20 bg-muted/30 shrink-0',
+            compact ? 'w-4' : 'w-5'
+          )}
+        >
           <button
             type="button"
             tabIndex={-1}
@@ -190,9 +206,9 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
             onMouseDown={(arg0_e) => arg0_e.preventDefault()}
             onClick={() => handle_step(1)}
             aria-label="Increase value"
-            className="flex-1 flex items-center justify-center hover:bg-muted/80 text-foreground transition-colors cursor-pointer border-b border-input/40 select-none"
+            className="flex-1 min-h-0 flex items-center justify-center hover:bg-muted/80 text-foreground transition-colors cursor-pointer border-b border-foreground/15 select-none disabled:opacity-35"
           >
-            <ChevronUp className="w-2.5 h-2.5 text-current" />
+            <ChevronUp className="w-2.5 h-2.5 shrink-0 text-current" />
           </button>
           <button
             type="button"
@@ -201,9 +217,9 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
             onMouseDown={(arg0_e) => arg0_e.preventDefault()}
             onClick={() => handle_step(-1)}
             aria-label="Decrease value"
-            className="flex-1 flex items-center justify-center hover:bg-muted/80 text-foreground transition-colors cursor-pointer select-none"
+            className="flex-1 min-h-0 flex items-center justify-center hover:bg-muted/80 text-foreground transition-colors cursor-pointer select-none disabled:opacity-35"
           >
-            <ChevronDown className="w-2.5 h-2.5 text-current" />
+            <ChevronDown className="w-2.5 h-2.5 shrink-0 text-current" />
           </button>
         </div>
       </div>

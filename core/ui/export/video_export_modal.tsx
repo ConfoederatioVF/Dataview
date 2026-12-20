@@ -34,6 +34,7 @@ export interface VideoExportModalProps {
   minYear: number
   onClose: () => void
   onStartTimelapseExport?: (arg0_options: StartTimelapseExportOptions) => Promise<void>
+  overlayGraphEnabled?: boolean
   renderedCanvas?: HTMLCanvasElement | null
   timelineYear?: number
 }
@@ -148,6 +149,7 @@ export let VideoExportModal: React.FC<VideoExportModalProps> = function (arg0_pr
   ;[start_year, set_start_year] = useState<number>(1800)
   ;[end_year, set_end_year] = useState<number>(() => UfDate.getCurrentGmtDate().year)
   ;[fps, set_fps] = useState<number>(30)
+  let [include_overlay_graph, set_include_overlay_graph] = useState<boolean>(Boolean(props.overlayGraphEnabled))
   ;[projection, set_projection] = useState<string>(props.currentProjection || 'EqualEarth')
   ;[zoom, set_zoom] = useState<number>(() => {
     return getDefaultExportZoom(props.currentProjection || 'EqualEarth')
@@ -342,6 +344,7 @@ export let VideoExportModal: React.FC<VideoExportModalProps> = function (arg0_pr
         filename: clean_filename,
         fps,
         height: h,
+        includeOverlayGraph: include_overlay_graph,
         keepFrames: keep_frames,
         keyframesOnly: keyframes_only,
         legendPosition: legend_position,
@@ -364,6 +367,7 @@ export let VideoExportModal: React.FC<VideoExportModalProps> = function (arg0_pr
     export_filename,
     export_mode,
     fps,
+    include_overlay_graph,
     keep_frames,
     keyframes_only,
     legend_position,
@@ -649,6 +653,7 @@ export let VideoExportModal: React.FC<VideoExportModalProps> = function (arg0_pr
             exportFilename={export_filename}
             fps={fps}
             handleZoomChange={handle_zoom_change}
+            includeOverlayGraph={include_overlay_graph}
             keepFrames={keep_frames}
             keyframesOnly={keyframes_only}
             legendPosition={legend_position}
@@ -664,6 +669,7 @@ export let VideoExportModal: React.FC<VideoExportModalProps> = function (arg0_pr
             setExportFilename={set_export_filename}
             setExportMode={set_export_mode}
             setFps={set_fps}
+            setIncludeOverlayGraph={set_include_overlay_graph}
             setKeepFrames={set_keep_frames}
             setKeyframesOnly={set_keyframes_only}
             setLegendPosition={set_legend_position}

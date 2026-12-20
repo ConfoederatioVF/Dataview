@@ -133,9 +133,9 @@ export let MapEntityDisambiguationPopup: React.FC<MapEntityDisambiguationPopupPr
         top: `${top}px`,
         width: `${popup_w}px`,
       }}
-      className="fixed z-[9000] bg-card/95 backdrop-blur-md border border-border shadow-2xl rounded-none text-foreground font-sans select-none pointer-events-auto animate-in fade-in-0 zoom-in-95 duration-100"
+      className="fixed z-[9000] bg-card border border-border shadow-2xl rounded-none text-foreground font-sans select-none pointer-events-auto animate-in fade-in-0 zoom-in-95 duration-100"
     >
-      <div className="max-h-[240px] overflow-y-auto custom-scrollbar divide-y divide-border/40">
+      <div className="max-h-[240px] bg-card overflow-y-auto custom-scrollbar divide-y divide-border/40">
         {state.candidates.map((arg0_cand) => (
           <button
             key={arg0_cand.id}

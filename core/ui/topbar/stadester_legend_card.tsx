@@ -107,7 +107,7 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
     <div
       id="dataview-stadester-legend-card"
       style={{ width: (typeof width === 'number') ? `${width}px` : width }}
-      className={`relative rounded-none border border-border bg-card/95 backdrop-blur-md px-[var(--padding)] ${is_minimised ? 'py-1.5' : 'pt-[var(--padding)] pb-2.5'} shadow-lg text-[var(--body-font-size)] text-card-foreground select-none font-sans`}
+      className={`relative rounded-none border border-border ui-lcd-surface px-[var(--padding)] ${is_minimised ? 'py-1.5' : 'pt-[var(--padding)] pb-2.5'} shadow-lg text-[var(--body-font-size)] text-card-foreground select-none font-sans`}
     >
       {/* Header: Title, Show All, Rendered Count, and Chevron Toggle */}
       <div

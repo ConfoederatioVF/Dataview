@@ -22,7 +22,7 @@ export let Switch = React.forwardRef<
   return (
     <SwitchPrimitives.Root
       className={cn(
-        'peer inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-none border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sky-400 disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-sky-500 data-[state=unchecked]:bg-slate-700',
+        'peer inline-flex h-4 w-7 shrink-0 cursor-pointer items-center rounded-none border-2 border-transparent transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50 data-[state=checked]:bg-[var(--toggled-on-colour)] data-[state=unchecked]:bg-muted-foreground/35',
         className
       )}
       {...props}

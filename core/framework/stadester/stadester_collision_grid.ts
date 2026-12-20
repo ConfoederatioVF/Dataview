@@ -1,3 +1,11 @@
+import {
+  LABEL_MIN_HALF_HEIGHT_PX,
+  LABEL_MIN_WIDTH_PX,
+  LABEL_MINKOWSKI_LEFT_PAD,
+  LABEL_MINKOWSKI_RIGHT_PAD,
+  LABEL_MINKOWSKI_Y_PAD,
+} from './stadester_label_metrics.ts'
+
 //Module-scoped reusable flat collision grid & L1 Minkowski dead-zone bitset (zero per-frame GC allocations)
 let coll_cell_gen = new Uint32Array(4096)
 let coll_cell_head = new Int32Array(4096)
@@ -45,10 +53,10 @@ export function markDead4Box (
   arg2_x2: number,
   arg3_y2: number
 ): void {
-  let tx_start = Math.max(0, Math.floor((arg0_x1 - 21.79 + 80)*0.25) + 1)
-  let tx_end = Math.min(dead4_cols - 1, Math.ceil((arg2_x2 + 3.99 + 80)*0.25) - 2)
-  let ty_start = Math.max(0, Math.floor((arg1_y1 - 8.99 + 40)*0.25) + 1)
-  let ty_end = Math.min(dead4_rows - 1, Math.ceil((arg3_y2 + 8.99 + 40)*0.25) - 2)
+  let tx_start = Math.max(0, Math.floor((arg0_x1 - LABEL_MINKOWSKI_LEFT_PAD + 80)*0.25) + 1)
+  let tx_end = Math.min(dead4_cols - 1, Math.ceil((arg2_x2 + LABEL_MINKOWSKI_RIGHT_PAD + 80)*0.25) - 2)
+  let ty_start = Math.max(0, Math.floor((arg1_y1 - LABEL_MINKOWSKI_Y_PAD + 40)*0.25) + 1)
+  let ty_end = Math.min(dead4_rows - 1, Math.ceil((arg3_y2 + LABEL_MINKOWSKI_Y_PAD + 40)*0.25) - 2)
   if (tx_start > tx_end || ty_start > ty_end)
     return
 
@@ -311,12 +319,12 @@ export function insertPlacedBoxFlat (
     return
 
   //Mark 2x2 screen tiles strictly enclosed inside the exact Minkowski exclusion zone:
-  //Any candidate anchor (ax = sx + rad + 4, sy) strictly inside (x1 - 21.8, x2 + 4) x (y1 - 9.0, y2 + 9.0)
-  //is guaranteed to collide with this placed label (since min text_w >= 17.8 and min text_h/2 >= 7.0).
-  let tx_start = Math.max(0, Math.floor((x1 - 21.79 + 80)*0.5) + 1)
-  let tx_end = Math.min(dead_cols - 1, Math.ceil((x2 + 3.99 + 80)*0.5) - 2)
-  let ty_start = Math.max(0, Math.floor((y1 - 8.99 + 40)*0.5) + 1)
-  let ty_end = Math.min(dead_rows - 1, Math.ceil((y2 + 8.99 + 40)*0.5) - 2)
+  //Any candidate anchor (ax = sx + rad + 4, sy) strictly inside (x1 - LEFT_PAD, x2 + RIGHT_PAD) x (y1 - Y_PAD, y2 + Y_PAD)
+  //is guaranteed to collide with this placed label (since min text_w >= LABEL_MIN_WIDTH_PX and min hh >= LABEL_MIN_HALF_HEIGHT_PX).
+  let tx_start = Math.max(0, Math.floor((x1 - LABEL_MINKOWSKI_LEFT_PAD + 80)*0.5) + 1)
+  let tx_end = Math.min(dead_cols - 1, Math.ceil((x2 + LABEL_MINKOWSKI_RIGHT_PAD + 80)*0.5) - 2)
+  let ty_start = Math.max(0, Math.floor((y1 - LABEL_MINKOWSKI_Y_PAD + 40)*0.5) + 1)
+  let ty_end = Math.min(dead_rows - 1, Math.ceil((y2 + LABEL_MINKOWSKI_Y_PAD + 40)*0.5) - 2)
 
   if (tx_start <= tx_end && ty_start <= ty_end) {
     let db = dead_bits
@@ -425,15 +433,15 @@ export function isCellBoxDeadEnhanced (
     let n_box = coll_node_box
     let n_next = coll_node_next
     let row_off = gy_mid*coll_cols
-    let sy2_m7 = sy2 - 7
-    let sy1_p7 = sy1 + 7
+    let sy2_m = sy2 - LABEL_MIN_HALF_HEIGHT_PX
+    let sy1_p = sy1 + LABEL_MIN_HALF_HEIGHT_PX
     for (let x = gx0; x <= gx1; x++) {
       let cell = row_off + x
       if (c_gen[cell] !== coll_gen)
         continue
       for (let i = c_head[cell]; i !== -1; i = n_next[i]) {
         let bi = n_box[i]
-        if (ax2 < px2[bi] + 4 && x_hi_probe > px1[bi] - 4 && sy2_m7 < py2[bi] + 2 && sy1_p7 > py1[bi] - 2)
+        if (ax2 < px2[bi] + 4 && x_hi_probe > px1[bi] - 4 && sy2_m < py2[bi] + 2 && sy1_p > py1[bi] - 2)
           return true
       }
     }
@@ -443,8 +451,8 @@ export function isCellBoxDeadEnhanced (
   if (isScreenBoxDeadInMinkowski(ax1, sy1, ax2, sy2, dead_cols, dead_rows, dead_row_words))
     return true
 
-  //3. Width-shifted multi-box union using exact cell min_text_w (>= 17.8px)
-  let shift_tiles = Math.floor((min_text_w - 17.8)*0.5)
+  //3. Width-shifted multi-box union using exact cell min_text_w (>= LABEL_MIN_WIDTH_PX)
+  let shift_tiles = Math.floor((min_text_w - LABEL_MIN_WIDTH_PX)*0.5)
   if (shift_tiles < 1)
     return false
 

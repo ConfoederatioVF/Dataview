@@ -71,9 +71,15 @@ export interface PersistedLayoutSettings {
 }
 
 export interface PersistedTimelineSettings {
+  customSpeedIncrement?: {
+    days: number
+    months: number
+    years: number
+  }
   isCollapsed?: boolean
   isLooping?: boolean
   playbackSpeed?: number
+  playbackSpeedMode?: 'preset' | 'custom'
 }
 
 export interface PersistedUserSettings {
@@ -598,6 +604,10 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (typeof rs.halo === 'boolean') s.halo = rs.halo
     if (typeof rs.heuristicCulling === 'boolean') s.heuristicCulling = rs.heuristicCulling
     if (typeof rs.labelCollision === 'boolean') s.labelCollision = rs.labelCollision
+    let lfs = clampFiniteNumber(rs.labelFontSize, 0.5, 2.0)
+    if (lfs !== undefined) s.labelFontSize = lfs
+    let lop = clampFiniteNumber(rs.labelOpacity, 0, 1.0)
+    if (lop !== undefined) s.labelOpacity = lop
     let lc = clampFiniteNumber(rs.largeCityContrast, 0.2, 5.0)
     if (lc !== undefined) s.largeCityContrast = lc
     let mc = clampFiniteNumber(rs.maxCities, 0, 250000)
@@ -741,7 +751,31 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (typeof rtl.isCollapsed === 'boolean') tl.isCollapsed = rtl.isCollapsed
     if (typeof rtl.isLooping === 'boolean') tl.isLooping = rtl.isLooping
     let spd = clampFiniteNumber(rtl.playbackSpeed, 0.001, 100)
-    if (spd !== undefined) tl.playbackSpeed = spd
+    if (spd !== undefined) {
+      let speed_presets = [0.5, 1, 2, 5, 10]
+      let nearest = speed_presets[0]
+      let best_diff = Math.abs(spd - nearest)
+      for (let i = 1; i < speed_presets.length; i++) {
+        let diff = Math.abs(spd - speed_presets[i])
+        if (diff < best_diff) {
+          best_diff = diff
+          nearest = speed_presets[i]
+        }
+      }
+      tl.playbackSpeed = nearest
+    }
+    if (rtl.playbackSpeedMode === 'preset' || rtl.playbackSpeedMode === 'custom')
+      tl.playbackSpeedMode = rtl.playbackSpeedMode
+    if (rtl.customSpeedIncrement && typeof rtl.customSpeedIncrement === 'object') {
+      let d_val = clampFiniteNumber(rtl.customSpeedIncrement.days, 0, 36500) ?? 0
+      let m_val = clampFiniteNumber(rtl.customSpeedIncrement.months, 0, 12000) ?? 0
+      let y_val = clampFiniteNumber(rtl.customSpeedIncrement.years, 0, 10000) ?? 0
+      tl.customSpeedIncrement = {
+        days: Math.round(d_val),
+        months: Math.round(m_val),
+        years: Math.round(y_val),
+      }
+    }
     if (Object.keys(tl).length > 0)
       out.timeline = tl
   }

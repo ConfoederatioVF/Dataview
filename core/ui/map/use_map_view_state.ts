@@ -45,6 +45,45 @@ export interface MapViewStateResult {
 }
 
 /**
+ * Clamps a Mercator viewState's latitude to Deck.gl's valid WebMercatorViewport bounds
+ * for the current window height and zoom so initial mount and view resets never trigger
+ * a post-mount camera bounceback.
+ *
+ * @param {any} arg0_vs
+ *
+ * @returns {any}
+ */
+function clampMercatorViewState (arg0_vs: any): any {
+  //Convert from parameters
+  let vs = arg0_vs
+
+  //Guard clauses
+  if (!vs || typeof window === 'undefined')
+    return vs
+  let vp_h = window.innerHeight || 0
+  if (vp_h <= 0)
+    return vs
+
+  //Declare local instance variables
+  let lat = Number.isFinite(vs.latitude) ? vs.latitude : 20
+  let zoom = Number.isFinite(vs.zoom) ? vs.zoom : 1.2
+  let world_size = 512*Math.pow(2, zoom)
+
+  //Function body
+  if (world_size <= vp_h)
+    return Math.abs(lat) < 1e-6 ? vs : { ...vs, latitude: 0 }
+
+  let max_merc_offset = Math.max(0, 0.5 - vp_h/(2*world_size))
+  let max_lat_rad = 2*Math.atan(Math.exp(2*Math.PI*max_merc_offset)) - Math.PI/2
+  let max_lat = Math.min(85.051129, (max_lat_rad*180)/Math.PI)
+  let clamped_lat = Math.max(-max_lat, Math.min(max_lat, lat))
+
+  //Return statement
+  return Math.abs(clamped_lat - lat) < 1e-6 ? vs : { ...vs, latitude: clamped_lat }
+}
+
+
+/**
  * Manages reactive view states across Mercator, Globe, Equirectangular, and Equal Earth projections.
  *
  * @param {MapViewStateOptions} arg0_options
@@ -109,7 +148,7 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
         pitch: 0,
         zoom: 0,
       },
-      Mercator: MAP_CONFIG.mapDefines?.initialMercator || {
+      Mercator: clampMercatorViewState(MAP_CONFIG.mapDefines?.initialMercator || {
         bearing: 0,
         latitude: 20,
         longitude: 0,
@@ -119,10 +158,12 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
         minZoom: 0,
         pitch: 0,
         zoom: 1.2,
-      },
+      }),
     }
-    if (initial_camera && Object.keys(initial_camera).length > 0)
-      base_states[projection] = applyCameraLngLatToViewState(projection, initial_camera, base_states[projection])
+    if (initial_camera && Object.keys(initial_camera).length > 0) {
+      let applied = applyCameraLngLatToViewState(projection, initial_camera, base_states[projection])
+      base_states[projection] = projection === 'Mercator' ? clampMercatorViewState(applied) : applied
+    }
     return base_states
   })
   let proj_view_states_ref = useRef(proj_view_states)
@@ -226,7 +267,7 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
             ? { maxRotationX: 0, maxZoom: 10, minRotationX: -85, minZoom: 0.2, rotationOrbit: 0, rotationX: 0, target: [0, 0, 0], zoom: equal_earth_zoom }
             : (projection === 'Globe')
               ? (MAP_CONFIG.mapDefines?.initialGlobe || { bearing: 0, latitude: 20, longitude: 0, maxPitch: 85, maxZoom: 18, minPitch: 0, minZoom: 0, pitch: 0, zoom: 3 })
-              : (MAP_CONFIG.mapDefines?.initialMercator || { bearing: 0, latitude: 20, longitude: 0, maxPitch: 85, maxZoom: 18, minPitch: 0, minZoom: 0, pitch: 0, zoom: 1.2 }),
+              : clampMercatorViewState(MAP_CONFIG.mapDefines?.initialMercator || { bearing: 0, latitude: 20, longitude: 0, maxPitch: 85, maxZoom: 18, minPitch: 0, minZoom: 0, pitch: 0, zoom: 1.2 }),
     }))
   }, [projection, set_proj_view_states])
 
@@ -308,12 +349,14 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
       let current = arg0_prev[projection] || {}
       let max_zoom = current.maxZoom ?? 18
       let new_zoom = Math.min(max_zoom, (current.zoom ?? 1) + 0.6)
+      let next_vs = {
+        ...current,
+        zoom: new_zoom,
+      }
+      emitStadesterViewStateSync(projection, next_vs)
       return {
         ...arg0_prev,
-        [projection]: {
-          ...current,
-          zoom: new_zoom,
-        },
+        [projection]: next_vs,
       }
     })
   }, [projection, set_proj_view_states])
@@ -323,12 +366,14 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
       let current = arg0_prev[projection] || {}
       let min_zoom = current.minZoom ?? 0
       let new_zoom = Math.max(min_zoom, (current.zoom ?? 1) - 0.6)
+      let next_vs = {
+        ...current,
+        zoom: new_zoom,
+      }
+      emitStadesterViewStateSync(projection, next_vs)
       return {
         ...arg0_prev,
-        [projection]: {
-          ...current,
-          zoom: new_zoom,
-        },
+        [projection]: next_vs,
       }
     })
   }, [projection, set_proj_view_states])

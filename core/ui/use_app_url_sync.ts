@@ -216,6 +216,8 @@ function buildDefaultsContext (
       halo: stad_opts.halo ?? false,
       heuristicCulling: stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true,
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
+      labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
+      labelOpacity: stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,
       largeCityContrast: stad_opts.large_city_contrast ?? stad_opts.largeCityContrast ?? 1.0,
       maxCities: stad_opts.max_cities ?? stad_opts.maxCities ?? 4000,
       minPop: stad_opts.min_pop ?? stad_opts.minPop ?? 1000,
@@ -470,9 +472,11 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
         if (d.basemap) cur.set_basemap(d.basemap)
         if (d.showGraticule !== undefined) cur.set_show_graticule(d.showGraticule)
         if (d.legendPosition) cur.set_legend_position(d.legendPosition)
-        if (d.lightMode !== undefined) cur.set_light_mode(d.lightMode)
+        cur.set_light_mode(Boolean(d.lightMode))
         if (d.showTooltips !== undefined) cur.set_show_tooltips(d.showTooltips)
         if (d.uiVisible !== undefined) cur.set_ui_visible(d.uiVisible)
+      } else {
+        cur.set_light_mode(false)
       }
       if (parsed.borders) {
         let next_basemap = parsed.display?.basemap || cur.basemap

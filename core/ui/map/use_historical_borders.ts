@@ -327,7 +327,7 @@ export let useHistoricalBorders = function (
   let is_og_capture = Boolean(options.isOgCapture)
   let is_playing = Boolean(options.isPlaying)
   let playback_speed = options.playbackSpeed ?? 1
-  let active_timeline_window_ref = useRef<{ dataset: string; end: number; key: string; received_first_batch: boolean; start: number; zoom_tag: string } | null>(null)
+  let active_timeline_window_ref = useRef<{ dataset: string; end: number; key: string; received_first_batch: boolean; start: number; started_ms: number; zoom_tag: string } | null>(null)
   let completed_timeline_keys_ref = useRef<Set<string>>(new Set())
   let failed_timeline_keys_ref = useRef<Set<string>>(new Set())
   let last_displayed_borders_ref = useRef<{ data: any; dataset: string; domain: any; source: any; year: number } | null>(null)
@@ -369,6 +369,8 @@ export let useHistoricalBorders = function (
   let pump_queue: () => void
   let rendered_key_ref = useRef<string>('')
   let request_epoch_ref = useRef<number>(0)
+  let schedule_tl_prefetch_ref = useRef<() => void>(() => {})
+  let tl_playback_state_ref = useRef<{ active: boolean; year: number }>({ active: false, year: 1950 })
   let set_borders_data: React.Dispatch<React.SetStateAction<HistoricalBordersHookResult['bordersData']>>
   let set_domain: React.Dispatch<React.SetStateAction<[number, number] | null>>
   let set_error: React.Dispatch<React.SetStateAction<string | null>>
@@ -429,6 +431,8 @@ export let useHistoricalBorders = function (
   effective_month = date_fields.e_month
   effective_day = date_fields.e_day
   let target_ts = date_fields.t_ts
+  tl_playback_state_ref.current.active = Boolean(is_active && is_binary_ds && is_annual_playback)
+  tl_playback_state_ref.current.year = effective_year
 
   cache_key = is_binary_ds
     ? `${dataset}:${effective_year}-${effective_month}-${effective_day}:${zoom_tag}:${overscan_bbox ? overscan_bbox.join(',') : ''}`
@@ -500,14 +504,15 @@ export let useHistoricalBorders = function (
       deleteClientBordersCacheEntry(resolved_key)
     }
 
-    //1b. Once a DVTL1 timeline pack has already arrived in worker RAM (first priority batch delivered), wait for its rapid RAM batches instead of firing duplicate per-year HTTP; while DVTL1 HTTP is still building/downloading, allow single-flight borders.bin so live head never freezes!
+    //1b. Skip duplicate per-year borders.bin once the covering DVTL1 pack has delivered batch 0 OR has already been streaming >= 600 ms (avoids starving nearly-finished prefetched packs on slow WAN)
     let active_tl = active_timeline_window_ref.current
+    let active_tl_age = active_tl ? (Date.now() - active_tl.started_ms) : 0
     if (
       is_bin &&
       has_loaded_ref.current &&
       target.is_playing &&
       active_tl &&
-      active_tl.received_first_batch &&
+      (active_tl.received_first_batch || (active_tl_age >= 600 && active_tl_age < 5000)) &&
       active_tl.dataset === target.dataset &&
       active_tl.zoom_tag === target.zoom_tag &&
       target.year >= active_tl.start &&
@@ -735,23 +740,23 @@ export let useHistoricalBorders = function (
   }, [cache_key, dataset, is_active, effective_year, effective_month, effective_day, is_mobile, is_playing, viewport_bbox_key, pump_queue])
 
   //Proactively stream deduplicated DVTL1 timeline windows (1 HTTP request for up to 80 years, 20 years when zoomed)
-  let request_timeline_window = useCallback((arg0_start: number, arg1_end: number, arg2_step: number = 1, arg3_is_prefetch: boolean = false) => {
-    let s_y = Math.max(-3500, Math.min(2026, arg0_start))
+  let request_timeline_window = useCallback((arg0_start: number, arg1_end: number, arg2_step: number = 1, arg3_is_prefetch: boolean = false): 'busy' | 'covered' | 'dispatched' => {
+    let s_y = Math.max(-10000, Math.min(2026, arg0_start))
     let e_y = Math.max(s_y, Math.min(2026, arg1_end))
-    let step = Math.max(1, Math.min(50, Math.round(arg2_step)))
+    let step = Math.max(1, Math.min(200, Math.round(arg2_step)))
     let tl_key = `${dataset}:${s_y}-${e_y}:s${step}:${zoom_tag}:${overscan_bbox_key}:${options.projection || 'Mercator'}`
     if (failed_timeline_keys_ref.current.has(tl_key))
-      return
+      return 'busy'
     if (isAtlasTimelineWindowCached({
-      completed_keys: completed_timeline_keys_ref.current, current_year: latest_target_ref.current.year,
+      completed_keys: completed_timeline_keys_ref.current, current_year: tl_playback_state_ref.current.year,
       dataset, end_y: e_y, overscan_bbox_key, start_y: s_y, step, tl_key, zoom_tag,
     })) {
-      return
+      return 'covered'
     }
     if (timeline_in_flight_ref.current.has(tl_key))
-      return
+      return 'busy'
     if (arg3_is_prefetch && timeline_in_flight_ref.current.size > 0)
-      return
+      return 'busy'
 
     //Cancel any superseded DVTL1 timeline pack so stale windows/viewports never pile up behind the playhead
     if (timeline_ctrl_ref.current) {
@@ -773,7 +778,7 @@ export let useHistoricalBorders = function (
     timeline_ctrl_ref.current = ctrl
     let win_bbox: [number, number, number, number] = cur_overscan ? [...cur_overscan] as [number, number, number, number] : [-180, -90, 180, 90]
     if (!arg3_is_prefetch || !active_timeline_window_ref.current)
-      active_timeline_window_ref.current = { dataset, end: e_y, key: tl_key, received_first_batch: false, start: s_y, zoom_tag }
+      active_timeline_window_ref.current = { dataset, end: e_y, key: tl_key, received_first_batch: false, start: s_y, started_ms: Date.now(), zoom_tag }
 
     void fetchAndDecodeTimelineInWorker({
       onBatch: (arg0_slices) => {
@@ -781,7 +786,7 @@ export let useHistoricalBorders = function (
           return
         if (active_timeline_window_ref.current?.key === tl_key)
           active_timeline_window_ref.current.received_first_batch = true
-        if (arg0_slices.length > 0 && arg0_slices[0].gpu_timeline_pool)
+        if (!arg3_is_prefetch && arg0_slices.length > 0 && arg0_slices[0].gpu_timeline_pool)
           setStandbyGpuTimelinePool(`${dataset}:${zoom_tag}:${overscan_bbox_key}`, arg0_slices[0].gpu_timeline_pool)
         let matched_target = false
         let target_now = latest_target_ref.current
@@ -804,20 +809,20 @@ export let useHistoricalBorders = function (
             freshest_slice_entry = entry
           }
         }
-        if (matched_target || rendered_key_ref.current !== latest_target_ref.current.cache_key) {
-          let cur_entry = client_borders_cache.get(latest_target_ref.current.cache_key) || freshest_slice_entry
+        if (matched_target || freshest_slice_entry !== null) {
+          let cur_entry = (matched_target ? client_borders_cache.get(target_key_now) : null) || freshest_slice_entry
           if (cur_entry && (cur_entry as any).collection) {
             let cur_yr = (cur_entry as any).collection.binary?.year ?? (cur_entry as any).collection.year ?? -Infinity
             let allow_batch_commit = !latest_target_ref.current.is_playing || cur_yr >= prev_shown_year || latest_target_ref.current.year < prev_shown_year
             if (allow_batch_commit) {
-              rendered_key_ref.current = (cur_entry as any).collection.tag || latest_target_ref.current.cache_key
+              rendered_key_ref.current = (cur_entry as any).collection.tag || target_key_now
               has_loaded_ref.current = true
               set_borders_data((cur_entry as any).collection)
             }
           }
         }
       },
-      priorityYear: latest_target_ref.current.year,
+      priorityYear: tl_playback_state_ref.current.year,
       projection: options.projection || 'Mercator',
       signal: ctrl.signal,
       strokeColorRgba: stroke_rgba,
@@ -835,31 +840,50 @@ export let useHistoricalBorders = function (
         timeline_in_flight_ref.current.delete(tl_key)
         if (active_timeline_window_ref.current?.key === tl_key)
           active_timeline_window_ref.current = null
+        if (timeline_epoch_ref.current === my_tl_epoch && tl_playback_state_ref.current.active)
+          schedule_tl_prefetch_ref.current()
       })
+    return 'dispatched'
   }, [
     dataset, is_subadmin, min_z0, min_z1, min_z2, min_z3,
     options.projection, options.strokeColor, overscan_bbox_key, quant_zoom, zoom_tag,
   ])
 
+  schedule_tl_prefetch_ref.current = () => {
+    if (!tl_playback_state_ref.current.active || timeline_in_flight_ref.current.size > 0)
+      return
+    let cur_yr = tl_playback_state_ref.current.year
+    let base_win = resolveStadesterPlaybackWindow(cur_yr, is_mobile, use_short_tl_window)
+    if (base_win.endYear >= 2026)
+      return
+    if (is_mobile || use_short_tl_window) {
+      let win_span = Math.max(1, base_win.endYear - base_win.startYear)
+      if ((base_win.endYear - cur_yr) > Math.max(20, win_span*0.65))
+        return
+      let next_win = resolveStadesterPlaybackWindow(base_win.endYear + 1, is_mobile, use_short_tl_window)
+      request_timeline_window(next_win.startYear, next_win.endYear, next_win.step, true)
+      return
+    }
+    //Desktop global: continuously pipeline up to 4 windows ahead (<= 400 frames <= 440 LRU) so heavy packs arrive early even on slow WAN
+    let cursor_end = base_win.endYear
+    for (let ahead = 0; ahead < 4 && cursor_end < 2026 && timeline_in_flight_ref.current.size === 0; ahead++) {
+      let next_win = resolveStadesterPlaybackWindow(cursor_end + 1, false, false)
+      let status = request_timeline_window(next_win.startYear, next_win.endYear, next_win.step, true)
+      if (status !== 'covered')
+        break
+      cursor_end = next_win.endYear
+    }
+  }
+
   useLayoutEffect(() => {
     if (!is_active || !is_binary_ds || !is_annual_playback)
       return
-
     if (timeline_in_flight_ref.current.size > 0)
       updateBordersTimelinePriorityYear(effective_year)
-
     let win = resolveStadesterPlaybackWindow(effective_year, is_mobile, use_short_tl_window)
-    request_timeline_window(win.startYear, win.endYear, win.step, false)
-
-    let win_span = Math.max(1, win.endYear - win.startYear)
-    if (
-      win.endYear < 2026 &&
-      (win.endYear - effective_year) <= Math.max(20, win_span*0.65) &&
-      timeline_in_flight_ref.current.size === 0
-    ) {
-      let next_win = resolveStadesterPlaybackWindow(win.endYear + 1, is_mobile, use_short_tl_window)
-      request_timeline_window(next_win.startYear, next_win.endYear, next_win.step, true)
-    }
+    let cur_status = request_timeline_window(win.startYear, win.endYear, win.step, false)
+    if (cur_status === 'covered' && timeline_in_flight_ref.current.size === 0)
+      schedule_tl_prefetch_ref.current()
   }, [effective_year, is_active, is_annual_playback, is_binary_ds, is_mobile, request_timeline_window, use_short_tl_window])
 
   //Idle background prewarm for desktop binary timeline window (ADM0 and Subadmin, global AND zoomed-in) after initial paint settles
@@ -868,8 +892,22 @@ export let useHistoricalBorders = function (
     if (is_og_capture || is_playing || is_mobile || !is_active || !is_binary_ds || !has_borders_loaded)
       return
     let win = resolveStadesterPlaybackWindow(effective_year, false, use_short_tl_window)
-    let timer_id = setTimeout(() => { request_timeline_window(win.startYear, win.endYear, win.step, false) }, 60)
-    return () => { clearTimeout(timer_id) }
+    let idle_id: number | null = null
+    let timer_id = setTimeout(() => {
+      let run_prewarm = () => {
+        idle_id = null
+        request_timeline_window(win.startYear, win.endYear, win.step, false)
+      }
+      if (typeof window !== 'undefined' && typeof (window as any).requestIdleCallback === 'function')
+        idle_id = (window as any).requestIdleCallback(run_prewarm, { timeout: 1500 })
+      else
+        run_prewarm()
+    }, 2400)
+    return () => {
+      clearTimeout(timer_id)
+      if (idle_id !== null && typeof window !== 'undefined' && typeof (window as any).cancelIdleCallback === 'function')
+        (window as any).cancelIdleCallback(idle_id)
+    }
   }, [effective_year, has_borders_loaded, is_active, is_binary_ds, is_mobile, is_og_capture, is_playing, request_timeline_window, use_short_tl_window])
 
   useEffect(() => {

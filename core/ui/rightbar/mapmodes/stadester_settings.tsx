@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { StadesterConfig, StadesterDatasetId } from '@framework/geopng/types.ts'
 import { REGION_DEFAULT_GRADIENT } from '@framework/stadester/stadester_colours.ts'
 import {
@@ -61,9 +61,12 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   let color_mode = config.colorMode
   let dataset = resolveDefaultStadesterDataset(layer || STADESTER_CONFIG?.stadester, config.dataset)
   let heuristic_culling = (config.heuristicCulling !== undefined) ? Boolean(config.heuristicCulling) : true
+  let label_font_size = (config.labelFontSize !== undefined && Number.isFinite(config.labelFontSize)) ? config.labelFontSize : 1.0
+  let label_opacity = (config.labelOpacity !== undefined && Number.isFinite(config.labelOpacity)) ? config.labelOpacity : 1.0
   let large_city_contrast = (config.largeCityContrast !== undefined) ? config.largeCityContrast : 1.0
   let max_cities = config.maxCities
   let min_pop = config.minPop
+  let [show_label_settings, set_show_label_settings] = useState<boolean>(false)
   let show_labels = config.showLabels
   let { locale, t } = useLocalisation()
 
@@ -405,25 +408,84 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
       </div>
 
       {/* Labels & Collision Filter Toggle */}
-      <div className="flex items-center justify-between pt-1 border-t border-border/40">
-        <div className="flex flex-col">
-          <span className="text-foreground text-[11px] font-medium">{t.mapmodes.stadester.cityLabels}</span>
+      <div className="space-y-1.5 pt-1 border-t border-border/40">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-1.5">
+            <span className="text-foreground text-[11px] font-medium">{t.mapmodes.stadester.cityLabels}</span>
+            <button
+              id="dataview-city-labels-settings-btn"
+              type="button"
+              onClick={() => set_show_label_settings((arg0_prev) => !arg0_prev)}
+              className={`h-5 w-5 inline-flex items-center justify-center rounded-none border transition-colors cursor-pointer ${show_label_settings
+                ? 'bg-primary text-primary-foreground border-primary'
+                : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border/60'
+                }`}
+              title={t.mapmodes.stadester.cityLabelSettings || 'City Label Settings'}
+              aria-label={t.mapmodes.stadester.cityLabelSettings || 'City Label Settings'}
+              aria-expanded={show_label_settings}
+            >
+              <Icon name="settings" size="0.8rem" />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() =>
+              on_change_config((arg0_prev) => ({
+                ...arg0_prev,
+                showLabels: !arg0_prev.showLabels,
+              }))
+            }
+            className={`px-2 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer font-bold ${show_labels
+                ? 'bg-primary text-primary-foreground border-primary'
+                : 'bg-background hover:bg-muted text-muted-foreground border-border'
+              }`}
+          >
+            {show_labels ? t.mapmodes.on : t.mapmodes.off}
+          </button>
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            on_change_config((arg0_prev) => ({
-              ...arg0_prev,
-              showLabels: !arg0_prev.showLabels,
-            }))
-          }
-          className={`px-2 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer font-bold ${show_labels
-              ? 'bg-primary text-primary-foreground border-primary'
-              : 'bg-background hover:bg-muted text-muted-foreground border-border'
-            }`}
-        >
-          {show_labels ? t.mapmodes.on : t.mapmodes.off}
-        </button>
+
+        {show_label_settings && (
+          <div
+            id="dataview-city-labels-settings-panel"
+            className="space-y-2 pl-2 pt-1.5 pb-1 border-l-2 border-border/60"
+          >
+            {/* Label Opacity Slider */}
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="text-muted-foreground">{t.mapmodes.stadester.labelOpacity || 'Label Opacity'}</span>
+                <span className="text-foreground tabular-nums font-bold">{Math.round(label_opacity*100)}%</span>
+              </div>
+              <Slider
+                aria-label={t.mapmodes.stadester.labelOpacity || 'Label Opacity'}
+                value={[label_opacity]}
+                min={0}
+                max={1}
+                step={0.05}
+                onValueChange={(arg0_vals: number[]) => {
+                  on_change_config((arg0_prev) => ({ ...arg0_prev, labelOpacity: arg0_vals[0] }))
+                }}
+              />
+            </div>
+
+            {/* Label Font Size Slider */}
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center text-[11px]">
+                <span className="text-muted-foreground">{t.mapmodes.stadester.labelFontSize || 'Font Size'}</span>
+                <span className="text-foreground tabular-nums font-bold">{label_font_size.toFixed(2).replace('.', ',')}×</span>
+              </div>
+              <Slider
+                aria-label={t.mapmodes.stadester.labelFontSize || 'Font Size'}
+                value={[label_font_size]}
+                min={0.5}
+                max={2.0}
+                step={0.05}
+                onValueChange={(arg0_vals: number[]) => {
+                  on_change_config((arg0_prev) => ({ ...arg0_prev, labelFontSize: arg0_vals[0] }))
+                }}
+              />
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Zoom Heuristic Culling Toggle */}

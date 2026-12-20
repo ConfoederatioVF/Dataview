@@ -2,7 +2,7 @@
  * Clearance and bounding rect calculation hook for MapViewer overlays and HUD elements.
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useLayoutEffect } from 'react'
 import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
 import type { MapModeItem } from '@framework/geopng/types.ts'
@@ -46,7 +46,16 @@ export function useMapClearance (arg0_options?: MapClearanceOptions): MapClearan
 
   //Declare local instance variables
   let [colourbar_clearance, set_colourbar_clearance] = useState<number>(0)
-  let [effective_mapmodes_bottom, set_effective_mapmodes_bottom] = useState<number>(UI_LAYOUT.margin)
+  let [effective_mapmodes_bottom, set_effective_mapmodes_bottom] = useState<number>(() => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 768) {
+      let tl_w = Math.min(1100, window.innerWidth - 64)
+      let tl_right = Math.round((window.innerWidth + tl_w)/2)
+      let tray_w = 340
+      if (tl_right > (window.innerWidth - tray_w - UI_LAYOUT.margin - UI_LAYOUT.gap))
+        return 128
+    }
+    return UI_LAYOUT.margin
+  })
   let [mapmodes_bounds, set_mapmodes_bounds] = useState<{ height: number; left: number; right: number; top: number; width: number } | null>(null)
   let [mapmodes_clearance, set_mapmodes_clearance] = useState<number>(UI_LAYOUT.margin)
   let [mapmodes_height, set_mapmodes_height] = useState<number>(0)
@@ -59,7 +68,7 @@ export function useMapClearance (arg0_options?: MapClearanceOptions): MapClearan
   let [topbar_clearance, set_topbar_clearance] = useState<number>(112)
 
   //Function body
-  useEffect(() => {
+  useLayoutEffect(() => {
     let updateClearance = () => {
       //Declare local instance variables
       let calculated_mapmodes_clearance: number

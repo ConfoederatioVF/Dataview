@@ -363,6 +363,7 @@ export interface LocalisationConfig {
       circleOpacity: string
       circleStyle: string
       cityLabels: string
+      cityLabelSettings?: string
       colorMode: string
       constant: string
       constantColour: string
@@ -378,6 +379,8 @@ export interface LocalisationConfig {
       heuristicCulling: string
       heuristicCullingDesc?: string
       labelCollision: string
+      labelFontSize?: string
+      labelOpacity?: string
       largeCityContrast: string
       maxCities: string
       maxSettlements: string
@@ -401,23 +404,36 @@ export interface LocalisationConfig {
     collapseScrubber: string
     currentYear?: string
     customSpeed: string
+    dayUnit?: string
     expandScrubber: string
     jumpToMilestone: string
     loadingRaster: string
     loop: string
     loopDescription: string
+    monthUnit?: string
     now: string
     pause: string
+    perSecShort?: string
+    perSecond?: string
     play: string
     rasterReady: string
+    rateDaysPerSec?: string
+    rateKeyframesPerSec?: string
+    rateMonthsPerSec?: string
+    rateYearsPerSec?: string
     selectExactDate: string
     settings: string
+    shortDay?: string
+    shortMonth?: string
+    shortYear?: string
     snap: string
     snapDescription: string
     speed: string
+    speedIncrementTooltip?: string
     stepBackward: string
     stepForward: string
     year: string
+    yearUnit?: string
   }
   analytics: {
     activeLabel: string

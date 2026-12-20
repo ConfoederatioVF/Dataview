@@ -109,6 +109,10 @@ export interface StadesterDisplayOptions {
   heuristicCulling?: boolean
   label_collision?: boolean
   labelCollision?: boolean
+  label_font_size?: number
+  labelFontSize?: number
+  label_opacity?: number
+  labelOpacity?: number
   large_city_contrast?: number
   largeCityContrast?: number
   max_cities?: number
@@ -147,6 +151,8 @@ export interface StadesterConfig {
   halo?: boolean
   heuristicCulling?: boolean
   labelCollision: boolean
+  labelFontSize?: number
+  labelOpacity?: number
   largeCityContrast?: number
   maxCities: number
   minPop: number

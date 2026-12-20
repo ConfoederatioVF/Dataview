@@ -34,6 +34,145 @@ let placed_y2 = new Float32Array(512)
 
 
 /**
+ * Determines whether strictly more than `arg3_max_labels` candidates in a descending non-capital slice
+ * (plus capitals) satisfy the heuristic population floor, keeping label culling strictly monotonic as
+ * the user lowers `minPop`.
+ *
+ * @param {Float32Array} arg0_pops
+ * @param {Uint8Array} arg1_cap_arr
+ * @param {number} arg2_slice_count
+ * @param {number} arg3_cap_count
+ * @param {number} arg4_min_pop_floor
+ * @param {number} arg5_max_labels
+ *
+ * @returns {boolean}
+ */
+function hasEnoughAboveFloorInDescSlice (
+  arg0_pops: Float32Array,
+  arg1_cap_arr: Uint8Array,
+  arg2_slice_count: number,
+  arg3_cap_count: number,
+  arg4_min_pop_floor: number,
+  arg5_max_labels: number
+): boolean {
+  //Convert from parameters
+  let cap_arr = arg1_cap_arr
+  let cap_count = arg3_cap_count
+  let max_labels = arg5_max_labels
+  let min_pop_floor = arg4_min_pop_floor
+  let pops = arg0_pops
+  let slice_count = arg2_slice_count
+
+  //Guard clauses
+  if (min_pop_floor <= 1)
+    return false
+  if (cap_count > max_labels)
+    return true
+
+  //Declare local instance variables
+  let above_floor = cap_count
+
+  //Function body
+  for (let i = 0; i < slice_count; i++) {
+    if (cap_arr[i] === 1)
+      continue
+    if (pops[i] < min_pop_floor)
+      break
+    above_floor++
+    if (above_floor > max_labels)
+      return true
+  }
+
+  //Return statement
+  return false
+}
+
+
+/**
+ * Determines whether strictly more than `arg5_max_labels` selected candidates are active capitals or
+ * meet `arg4_min_pop_floor`, guaranteeing monotonic label visibility when lowering `minPop`.
+ *
+ * @param {Float32Array} arg0_pops
+ * @param {Uint8Array} arg1_cap_arr
+ * @param {Uint32Array} arg2_idxs
+ * @param {number} arg3_len
+ * @param {number} arg4_min_pop_floor
+ * @param {number} arg5_max_labels
+ * @param {'asc' | 'two_desc' | 'unsorted'} arg6_order
+ * @param {number} [arg7_precounted_caps=0]
+ *
+ * @returns {boolean}
+ */
+function hasEnoughAboveFloorInSelection (
+  arg0_pops: Float32Array,
+  arg1_cap_arr: Uint8Array,
+  arg2_idxs: Uint32Array,
+  arg3_len: number,
+  arg4_min_pop_floor: number,
+  arg5_max_labels: number,
+  arg6_order: 'asc' | 'two_desc' | 'unsorted',
+  arg7_precounted_caps: number = 0
+): boolean {
+  //Convert from parameters
+  let cap_arr = arg1_cap_arr
+  let idxs = arg2_idxs
+  let len = arg3_len
+  let max_labels = arg5_max_labels
+  let min_pop_floor = arg4_min_pop_floor
+  let order = arg6_order
+  let pops = arg0_pops
+  let precounted_caps = arg7_precounted_caps
+
+  //Guard clauses
+  if (min_pop_floor <= 1 || len <= max_labels)
+    return false
+  if (precounted_caps > max_labels)
+    return true
+
+  //Declare local instance variables
+  let above_floor = precounted_caps
+
+  //Function body
+  if (order === 'asc') {
+    let skip_caps = precounted_caps > 0
+    for (let i = len - 1; i >= 0; i--) {
+      let s_idx = idxs[i]
+      let is_c = cap_arr[s_idx] === 1
+      if (skip_caps && is_c)
+        continue
+      if (!is_c && pops[s_idx] < min_pop_floor)
+        break
+      above_floor++
+      if (above_floor > max_labels)
+        return true
+    }
+  } else if (order === 'two_desc') {
+    for (let i = 0; i < len; i++) {
+      let s_idx = idxs[i]
+      let is_c = cap_arr[s_idx] === 1
+      if (!is_c && pops[s_idx] < min_pop_floor)
+        break
+      above_floor++
+      if (above_floor > max_labels)
+        return true
+    }
+  } else {
+    for (let i = len - 1; i >= 0; i--) {
+      let s_idx = idxs[i]
+      if (cap_arr[s_idx] === 1 || pops[s_idx] >= min_pop_floor) {
+        above_floor++
+        if (above_floor > max_labels)
+          return true
+      }
+    }
+  }
+
+  //Return statement
+  return false
+}
+
+
+/**
  * Places non-overlapping settlement labels for the active viewport using a true 2-stage lazy hierarchical
  * occlusion priority queue (`2° -> 0,5° -> 0,125°`) with zero-closure TurboFan hot loops.
  *
@@ -149,7 +288,11 @@ export function placeColumnarViewportLabels (
     placed_y2 = new Float32Array(cap_sz)
   }
 
-  let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling)
+  let label_font_scale = (req.labelFontSize !== undefined && Number.isFinite(req.labelFontSize))
+    ? Math.max(0.5, Math.min(2.0, req.labelFontSize))
+    : 1.0
+  let is_unit_font_scale = Math.abs(label_font_scale - 1.0) <= 1e-4
+  let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling && is_unit_font_scale)
   let use_dead_bits = can_drop_dead_cells
   let coll_state = resetFlatCollisionState(window_w, window_h, use_dead_bits)
   let render_cache = getSliceRenderCache(slice, req.displayOptions)
@@ -215,6 +358,7 @@ export function placeColumnarViewportLabels (
     is_equal_earth,
     is_globe,
     is_unit_contrast: ctx.is_unit_contrast,
+    label_font_scale: is_unit_font_scale ? 1.0 : label_font_scale,
     lbl_wrap: label_bbox[0] > label_bbox[2],
     m_c_lng: view_state?.longitude ?? 0,
     m_c_merc_y: (!is_cartesian && !is_globe) ? calcMercatorYFast(view_state?.latitude ?? 20) : 0,
@@ -261,10 +405,14 @@ export function placeColumnarViewportLabels (
 
   //Zero-heap direct global sweep for hc=on on non-regional global views
   if (req.heuristicCulling && ctx.all_visible_selected && grid.is_non_cap_desc && !is_regional_bbox && !is_globe) {
-    let apply_floor = Boolean(ctx.p_len > thresholds.maxLabels && thresholds.labelMinPop > 1)
+    let caps = grid.cap_indices
+    let apply_floor = Boolean(
+      ctx.p_len > thresholds.maxLabels &&
+      thresholds.labelMinPop > 1 &&
+      hasEnoughAboveFloorInDescSlice(st.pops, st.cap_arr, slice.count, caps.length, thresholds.labelMinPop, thresholds.maxLabels)
+    )
     let scanned = 0
     let done = false
-    let caps = grid.cap_indices
     for (let i = 0; i < caps.length && scanned < max_candidates; i++) {
       let s_idx = caps[i]
       let c_lat = st.coords[s_idx*2]
@@ -318,14 +466,28 @@ export function placeColumnarViewportLabels (
       (!req.heuristicCulling && (is_regional_bbox || ctx.p_len > 1024))
     )
   )
-  let use_flat_merc_fast = Boolean(merc_is_flat && ctx.is_unit_contrast && !use_dead_bits)
+  let use_flat_merc_fast = Boolean(merc_is_flat && ctx.is_unit_contrast && !use_dead_bits && is_unit_font_scale)
 
   if (use_kway_heap) {
     runLazyOcclusionHeap(st, ctx, is_regional_bbox, thresholds.maxLabels)
   } else if (ctx.is_pop_asc && ctx.selected_idxs) {
     let sel_idxs = ctx.selected_idxs
-    let apply_floor = Boolean(req.heuristicCulling && ctx.p_len > thresholds.maxLabels && thresholds.labelMinPop > 1)
     let skip_caps = Boolean(req.showCapitals && ctx.selected_caps && ctx.selected_caps.length > 0)
+    let apply_floor = Boolean(
+      req.heuristicCulling &&
+      ctx.p_len > thresholds.maxLabels &&
+      thresholds.labelMinPop > 1 &&
+      hasEnoughAboveFloorInSelection(
+        st.pops,
+        st.cap_arr,
+        sel_idxs,
+        ctx.p_len,
+        thresholds.labelMinPop,
+        thresholds.maxLabels,
+        'asc',
+        skip_caps && ctx.selected_caps ? ctx.selected_caps.length : 0
+      )
+    )
     if (use_flat_merc_fast) {
       let scanned_ref = { n: 0 }
       let done = false
@@ -380,7 +542,12 @@ export function placeColumnarViewportLabels (
     }
   } else if (ctx.raw_selected_idxs && ctx.is_two_desc_runs) {
     let raw_idxs = ctx.raw_selected_idxs
-    let apply_floor = Boolean(req.heuristicCulling && ctx.p_len > thresholds.maxLabels && thresholds.labelMinPop > 1)
+    let apply_floor = Boolean(
+      req.heuristicCulling &&
+      ctx.p_len > thresholds.maxLabels &&
+      thresholds.labelMinPop > 1 &&
+      hasEnoughAboveFloorInSelection(st.pops, st.cap_arr, raw_idxs, ctx.p_len, thresholds.labelMinPop, thresholds.maxLabels, 'two_desc')
+    )
     if (use_flat_merc_fast) {
       let scanned_ref = { n: 0 }
       sweepFlatMercatorCandidates(st, raw_idxs, 0, ctx.p_len, 1, -1, false, apply_floor, scanned_ref)
@@ -411,7 +578,12 @@ export function placeColumnarViewportLabels (
     }
   } else if (ctx.selected_idxs) {
     let sel_idxs = ctx.selected_idxs
-    let apply_floor = Boolean(req.heuristicCulling && ctx.p_len > thresholds.maxLabels && thresholds.labelMinPop > 1)
+    let apply_floor = Boolean(
+      req.heuristicCulling &&
+      ctx.p_len > thresholds.maxLabels &&
+      thresholds.labelMinPop > 1 &&
+      hasEnoughAboveFloorInSelection(st.pops, st.cap_arr, sel_idxs, ctx.p_len, thresholds.labelMinPop, thresholds.maxLabels, 'unsorted')
+    )
     let cap_cands: number[] = []
     let non_cands: number[] = []
     for (let i = ctx.p_len - 1; i >= 0; i--) {

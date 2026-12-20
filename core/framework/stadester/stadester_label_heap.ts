@@ -9,6 +9,7 @@ import {
   type LabelPlacementContext,
   type PlacerState,
 } from './stadester_label_candidate.ts'
+import { calcMinLabelWidthPxForLen } from './stadester_label_metrics.ts'
 import {
   acquireLabelHeapBuffers,
   getGlobeGridCellCentres,
@@ -356,7 +357,7 @@ function pushHeapStream (
     return
 
   let init_rev = -1
-  let min_tw = (arg9_min_len > 0 ? arg9_min_len : 1)*5.8 + 12
+  let min_tw = calcMinLabelWidthPxForLen(arg9_min_len)
   if (st.can_drop_dead_cells && arg4_has_box && st.placed_n >= 16 && (arg6_sx2 - arg5_sx1) <= 220 && (arg8_sy2 - arg7_sy1) <= 220) {
     let rad_max = calcRadForPop(st, c0 === 0 ? p0 : arg10_max_pop)
     let ax1 = arg5_sx1 + st.min_radius + 4
@@ -540,19 +541,86 @@ export function runLazyOcclusionHeap (
   let range_count = lon_r1_min <= lon_r1_max ? 2 : 1
 
   if (st.req.heuristicCulling && st.min_pop_floor > 1) {
+    let above_floor = 0
     if (!is_globe && st.slice.count > 1000 && arg2_is_regional) {
-      let intersecting_macro = 0
-      for (let y = min_my; y <= max_my; y++) {
-        for (let i = 0; i < range_count; i++) {
-          let min_mx = ((i === 0 ? lon_r0_min : lon_r1_min)*0.2) | 0
-          let max_mx = ((i === 0 ? lon_r0_max : lon_r1_max)*0.2) | 0
-          for (let x = min_mx; x <= max_mx; x++)
-            intersecting_macro += macro_counts[y*MACRO_COLS + x]
+      for (let y = min_my; y <= max_my && above_floor <= arg3_max_labels_thresh; y++) {
+        let fy_s = Math.max(min_cy, y*5)
+        let fy_e = Math.min(max_cy, y*5 + 4)
+        for (let i = 0; i < range_count && above_floor <= arg3_max_labels_thresh; i++) {
+          let rx0 = i === 0 ? lon_r0_min : lon_r1_min
+          let rx1 = i === 0 ? lon_r0_max : lon_r1_max
+          let min_mx = (rx0*0.2) | 0
+          let max_mx = (rx1*0.2) | 0
+          for (let x = min_mx; x <= max_mx && above_floor <= arg3_max_labels_thresh; x++) {
+            let mid = y*MACRO_COLS + x
+            if (macro_counts[mid] === 0)
+              continue
+            if (macro_has_cap[mid] === 0 && macro_max_pop[mid] < st.min_pop_floor)
+              continue
+            let fx_s = Math.max(rx0, x*5)
+            let fx_e = Math.min(rx1, x*5 + 4)
+            for (let cy = fy_s; cy <= fy_e && above_floor <= arg3_max_labels_thresh; cy++) {
+              let row_off = cy*FINE_COLS
+              for (let cx = fx_s; cx <= fx_e && above_floor <= arg3_max_labels_thresh; cx++) {
+                let fid = row_off + cx
+                let fl = fine_lens[fid]
+                if (fl === 0)
+                  continue
+                if (fine_has_cap[fid] === 0 && fine_max_pop[fid] < st.min_pop_floor)
+                  continue
+                let fo = fine_offs[fid]
+                let fe = fo + fl
+                for (let a = fo; a < fe; a++) {
+                  let s_idx = gi[a]
+                  if (check_sel && sel_gen && sel_gen[s_idx] !== sel_val)
+                    continue
+                  let is_c = cap_arr[s_idx] === 1
+                  if (!is_c && pops[s_idx] < st.min_pop_floor)
+                    break
+                  above_floor++
+                  if (above_floor > arg3_max_labels_thresh)
+                    break
+                }
+              }
+            }
+          }
         }
       }
-      st.apply_pop_floor = intersecting_macro > arg3_max_labels_thresh
-    } else {
-      st.apply_pop_floor = ctx.p_len > arg3_max_labels_thresh
+      st.apply_pop_floor = above_floor > arg3_max_labels_thresh
+    } else if (ctx.p_len > arg3_max_labels_thresh) {
+      if (ctx.all_visible_selected && grid.is_non_cap_desc) {
+        above_floor = grid.cap_indices.length
+        for (let i = 0; i < st.slice.count && above_floor <= arg3_max_labels_thresh; i++) {
+          if (cap_arr[i] === 1)
+            continue
+          if (pops[i] < st.min_pop_floor)
+            break
+          above_floor++
+        }
+      } else if (ctx.selected_idxs) {
+        let sel_idxs = ctx.selected_idxs
+        let has_sel_caps = Boolean(ctx.is_pop_asc && st.req.showCapitals && ctx.selected_caps && ctx.selected_caps.length > 0)
+        if (has_sel_caps && ctx.selected_caps)
+          above_floor = ctx.selected_caps.length
+        for (let i = ctx.p_len - 1; i >= 0 && above_floor <= arg3_max_labels_thresh; i--) {
+          let s_idx = sel_idxs[i]
+          let is_c = cap_arr[s_idx] === 1
+          if (has_sel_caps && is_c)
+            continue
+          if (ctx.is_pop_asc && !is_c && pops[s_idx] < st.min_pop_floor)
+            break
+          if (is_c || pops[s_idx] >= st.min_pop_floor)
+            above_floor++
+        }
+      } else {
+        for (let i = 0; i < st.slice.count && above_floor <= arg3_max_labels_thresh; i++) {
+          if (check_sel && sel_gen && sel_gen[i] !== sel_val)
+            continue
+          if (cap_arr[i] === 1 || pops[i] >= st.min_pop_floor)
+            above_floor++
+        }
+      }
+      st.apply_pop_floor = above_floor > arg3_max_labels_thresh
     }
   }
 

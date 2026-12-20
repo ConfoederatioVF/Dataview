@@ -3,6 +3,14 @@ import type { FlatFineSubQuad } from './stadester_subquad.ts'
 import type { ColumnarSpatialGrid } from './stadester_worker_columnar.ts'
 import type { StadesterDisplayOptions } from '../geopng/types.ts'
 import { EQUAL_EARTH_SCALE } from '../geopng/equal_earth.ts'
+import {
+  calcLabelFontSizeFromHalfHeight,
+  calcLabelFontSizePx,
+  calcLabelHalfHeightPx,
+  calcLabelWidthPxFromEm,
+  estimateStringLabelEm,
+  estimateUtf8LabelEm,
+} from './stadester_label_metrics.ts'
 import { pickBestCityDisplayName } from './stadester_utils.ts'
 import {
   decodeColumnarUtf8String,
@@ -54,6 +62,7 @@ export interface SliceRenderCache {
   macro_grid: SliceMacroGrid | null
   merc_y: Float64Array | null
   n: number
+  short_em: Float32Array | null
   short_len: Uint8Array | null
   short_len_populated: boolean
   spatial_grid: ColumnarSpatialGrid | null
@@ -278,13 +287,21 @@ export function getCachedLabelMeta (
     raw_coords: [c_lon, c_lat],
     short_name: clean_short,
   }
+  let em_val = clean_short.length === 0 ? 0 : estimateStringLabelEm(clean_short)
   cache.label_meta.set(idx, meta)
   if (cache.short_len)
     cache.short_len[idx] = clean_short.length === 0 ? 255 : (clean_short.length < 254 ? clean_short.length : 254)
+  if (cache.short_em)
+    cache.short_em[idx] = em_val
   if (cache.hot_f32) {
     let o8 = idx*8
-    let fs = cache.hot_f32[o8 + 5]*2 - 4
-    cache.hot_f32[o8 + 4] = clean_short.length === 0 ? 0 : clean_short.length*(fs*0.58) + 12
+    let hh = cache.hot_f32[o8 + 5]
+    if (hh > 0) {
+      let fs = calcLabelFontSizeFromHalfHeight(hh)
+      cache.hot_f32[o8 + 4] = clean_short.length === 0 ? 0 : calcLabelWidthPxFromEm(em_val, fs)
+    } else if (clean_short.length === 0) {
+      cache.hot_f32[o8 + 4] = 0
+    }
   }
 
   //Return statement
@@ -293,8 +310,8 @@ export function getCachedLabelMeta (
 
 
 /**
- * Returns the exact UTF-16 `short_name.length` for slice index `arg2_idx` (`0` if empty),
- * caching into a flat `Uint8Array` directly from raw UTF-8 bytes for clean names without string allocation.
+ * Returns the character-weighted label width in em units (`0` if empty) for slice index `arg2_idx`,
+ * caching into a flat `Float32Array` directly from raw UTF-8 bytes for clean names without string allocation.
  *
  * @param {StadesterColumnarSlice} arg0_slice
  * @param {SliceRenderCache} arg1_cache
@@ -303,7 +320,7 @@ export function getCachedLabelMeta (
  *
  * @returns {number}
  */
-export function getCachedShortNameLen (
+export function getCachedShortNameEm (
   arg0_slice: StadesterColumnarSlice,
   arg1_cache: SliceRenderCache,
   arg2_idx: number,
@@ -316,18 +333,20 @@ export function getCachedShortNameLen (
   let slice = arg0_slice
 
   //Function body
+  let sem = cache.short_em
+  if (!sem) {
+    sem = new Float32Array(cache.n)
+    sem.fill(-1)
+    cache.short_em = sem
+  }
+  let cached_em = sem[idx]
+  if (cached_em >= 0)
+    return cached_em
+
   let sl = cache.short_len
   if (!sl) {
     sl = new Uint8Array(cache.n)
     cache.short_len = sl
-  }
-  let cached = sl[idx]
-  if (cached > 0) {
-    if (cached === 255)
-      return 0
-    if (cached < 254)
-      return cached
-    return getCachedLabelMeta(slice, cache, idx, display_opts).short_name.length
   }
 
   let prefer_ld = Boolean(display_opts?.prefer_least_diacritics)
@@ -369,23 +388,65 @@ export function getCachedShortNameLen (
         }
       }
       if (clean && u16_len > 0) {
+        let em_v = estimateUtf8LabelEm(name_buf, ns, ne)
         sl[idx] = u16_len < 254 ? u16_len : 254
+        sem[idx] = em_v
         if (cache.hot_f32) {
           let o8 = idx*8
-          let fs = cache.hot_f32[o8 + 5]*2 - 4
-          cache.hot_f32[o8 + 4] = u16_len*(fs*0.58) + 12
+          let hh = cache.hot_f32[o8 + 5]
+          if (hh > 0)
+            cache.hot_f32[o8 + 4] = calcLabelWidthPxFromEm(em_v, calcLabelFontSizeFromHalfHeight(hh))
         }
-        return u16_len
+        return em_v
       }
     }
   }
 
   let meta = getCachedLabelMeta(slice, cache, idx, display_opts)
   let len = meta.short_name.length
+  let em_v = len === 0 ? 0 : estimateStringLabelEm(meta.short_name)
   sl[idx] = len === 0 ? 255 : (len < 254 ? len : 254)
+  sem[idx] = em_v
 
   //Return statement
-  return len
+  return em_v
+}
+
+
+/**
+ * Returns the exact UTF-16 `short_name.length` for slice index `arg2_idx` (`0` if empty),
+ * caching into a flat `Uint8Array` directly from raw UTF-8 bytes for clean names without string allocation.
+ *
+ * @param {StadesterColumnarSlice} arg0_slice
+ * @param {SliceRenderCache} arg1_cache
+ * @param {number} arg2_idx
+ * @param {StadesterDisplayOptions} [arg3_display_opts]
+ *
+ * @returns {number}
+ */
+export function getCachedShortNameLen (
+  arg0_slice: StadesterColumnarSlice,
+  arg1_cache: SliceRenderCache,
+  arg2_idx: number,
+  arg3_display_opts?: StadesterDisplayOptions
+): number {
+  //Convert from parameters
+  let cache = arg1_cache
+  let display_opts = arg3_display_opts
+  let idx = arg2_idx
+  let slice = arg0_slice
+
+  //Function body
+  getCachedShortNameEm(slice, cache, idx, display_opts)
+  let sl = cache.short_len
+  let cached = sl ? sl[idx] : 0
+  if (cached === 255 || cached === 0)
+    return 0
+  if (cached < 254)
+    return cached
+
+  //Return statement
+  return getCachedLabelMeta(slice, cache, idx, display_opts).short_name.length
 }
 
 
@@ -542,6 +603,7 @@ export function getSliceRenderCache (
       macro_grid: null,
       merc_y: null,
       n: slice.count,
+      short_em: null,
       short_len: null,
       short_len_populated: false,
       spatial_grid: null,
@@ -561,6 +623,8 @@ export function getSliceRenderCache (
     cached.short_len_populated = false
     if (cached.short_len)
       cached.short_len.fill(0)
+    if (cached.short_em)
+      cached.short_em.fill(-1)
   }
 
   //Return statement
@@ -650,14 +714,11 @@ export function ensureSliceHotArrays (
       u32[o8 + 3] = (li_1024 | (li_256 << 11) | cap_bit) >>> 0
 
       if (eager && sl) {
-        let fs = 9 + Math.log10(pop > 1000 ? pop : 1000)*0.9
-        if (fs < 10)
-          fs = 10
-        else if (fs > 15)
-          fs = 15
-        let len_v = sl[i]
-        f32[o8 + 4] = (len_v > 0 && len_v < 254) ? (len_v*(fs*0.58) + 12) : (len_v === 255 ? 0 : -1)
-        f32[o8 + 5] = (fs + 4)*0.5
+        let fs = calcLabelFontSizePx(pop)
+        let sem = cache.short_em
+        let em_v = sem ? sem[i] : -1
+        f32[o8 + 4] = em_v > 0 ? calcLabelWidthPxFromEm(em_v, fs) : (em_v === 0 ? 0 : -1)
+        f32[o8 + 5] = calcLabelHalfHeightPx(fs)
         if (my_existing && my_existing[i] === my_existing[i]) {
           f64[i*4 + 3] = my_existing[i]
         } else {
@@ -695,19 +756,16 @@ export function ensureSliceHotArrays (
   }
 
   if (eager && cache.hot_label_dirty) {
-    let sl = populateSliceShortLen(slice, cache, arg3_display_opts)
+    populateSliceShortLen(slice, cache, arg3_display_opts)
+    let sem = cache.short_em
     let pops = slice.pops
     for (let i = 0; i < n; i++) {
       let o8 = i*8
       let pop = pops[i]
-      let fs = 9 + Math.log10(pop > 1000 ? pop : 1000)*0.9
-      if (fs < 10)
-        fs = 10
-      else if (fs > 15)
-        fs = 15
-      let len_v = sl[i]
-      f32[o8 + 4] = (len_v > 0 && len_v < 254) ? (len_v*(fs*0.58) + 12) : (len_v === 255 ? 0 : -1)
-      f32[o8 + 5] = (fs + 4)*0.5
+      let fs = calcLabelFontSizePx(pop)
+      let em_v = sem ? sem[i] : -1
+      f32[o8 + 4] = em_v > 0 ? calcLabelWidthPxFromEm(em_v, fs) : (em_v === 0 ? 0 : -1)
+      f32[o8 + 5] = calcLabelHalfHeightPx(fs)
       let my_cur = f64[i*4 + 3]
       if (my_cur !== my_cur) {
         let lat = f32[o8 + 1]
@@ -738,17 +796,23 @@ function populateSliceShortLen (
   let slice = arg0_slice
   let n = slice.count
   let sl = cache.short_len || new Uint8Array(n)
+  let sem = cache.short_em
+  if (!sem) {
+    sem = new Float32Array(n)
+    sem.fill(-1)
+  }
   let name_buf = slice.name_buf
   let name_offsets = slice.name_offsets
   let prefer_ld = Boolean(arg2_display_opts?.prefer_least_diacritics)
   for (let i = 0; i < n; i++) {
-    if (sl[i] !== 0)
+    if (sl[i] !== 0 && sem[i] >= 0)
       continue
     let ns = name_offsets[i]
     let ne = name_offsets[i + 1]
     let byte_len = ne - ns
     if (byte_len <= 0) {
       sl[i] = 255
+      sem[i] = 0
       continue
     }
     if (prefer_ld && hasColumnarOtherNames(slice, i))
@@ -788,6 +852,7 @@ function populateSliceShortLen (
     }
     if (clean && u16_len > 0) {
       sl[i] = u16_len < 254 ? u16_len : 254
+      sem[i] = estimateUtf8LabelEm(name_buf, ns, ne)
     } else if (!prefer_ld) {
       let full_nm = decodeColumnarUtf8String(name_buf, name_offsets, i)
       let direct_nm = pickBestCityDisplayName(full_nm, undefined, arg2_display_opts)
@@ -801,9 +866,11 @@ function populateSliceShortLen (
       if (direct_ok) {
         let d_len = direct_nm.length
         sl[i] = d_len < 254 ? d_len : 254
+        sem[i] = estimateStringLabelEm(direct_nm)
       }
     }
   }
+  cache.short_em = sem
   cache.short_len = sl
   cache.short_len_populated = true
   return sl

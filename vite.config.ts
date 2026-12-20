@@ -26,6 +26,7 @@ let atlas_file_mtimes = new Map<string, number>()
 let dataview_hot_timeouts = new Map<string, NodeJS.Timeout>()
 let stadester_manifest_mtimes = new Map<string, number>()
 let subadmin_manifest_mtime = 0
+let tailwind_css_hmr_timeout: NodeJS.Timeout | null = null
 
 
 /**
@@ -122,12 +123,12 @@ function dataviewBackendPlugin (): Plugin {
       let heartbeat_interval: NodeJS.Timeout
 
       //Function body
-      patchHotChannelSend(server.ws)
-      patchHotChannelSend(server.hot)
+      patchHotChannelSend(server.ws, server)
+      patchHotChannelSend(server.hot, server)
       if (server.environments) {
         env_values = Object.values(server.environments)
         for (let i = 0; i < env_values.length; i++)
-          patchHotChannelSend(env_values[i]?.hot)
+          patchHotChannelSend(env_values[i]?.hot, server)
       }
 
       //Keep HMR WebSocket connections alive across reverse proxies and mobile NATs
@@ -151,6 +152,10 @@ function dataviewBackendPlugin (): Plugin {
       if (server.httpServer) {
         server.httpServer.once('close', () => {
           clearInterval(heartbeat_interval)
+          if (tailwind_css_hmr_timeout) {
+            clearTimeout(tailwind_css_hmr_timeout)
+            tailwind_css_hmr_timeout = null
+          }
           unsubscribe_subadmin()
           void shutdownOgPreviewService()
           for (let i = 0; i < stadester_fs_watchers.length; i++) {
@@ -230,8 +235,21 @@ function dataviewBackendPlugin (): Plugin {
       } catch {}
 
       server.watcher.on('all', (arg0_event, arg1_file_path) => {
-        if (arg0_event === 'change' || arg0_event === 'unlink' || arg0_event === 'add')
+        if (arg0_event === 'change' || arg0_event === 'unlink' || arg0_event === 'add') {
           debouncedHandleDataviewHotUpdate(arg1_file_path, server)
+          if (isTailwindSourceFile(arg1_file_path)) {
+            if (arg0_event === 'add' || arg0_event === 'unlink') {
+              scheduleTailwindCssHmr(server, `tailwind-source-${arg0_event}`)
+            } else {
+              let norm_fp = String(arg1_file_path).replace(/\\/g, '/')
+              let is_js_file = /\.[cm]?[jt]sx?$/i.test(norm_fp)
+              let client_graph = server.environments?.client?.moduleGraph || server.moduleGraph
+              let tracked_mods = client_graph?.getModulesByFile?.(norm_fp)
+              if (!is_js_file || !tracked_mods || tracked_mods.size === 0)
+                scheduleTailwindCssHmr(server, 'tailwind-source-change')
+            }
+          }
+        }
       })
 
       let get_dev_local_origin = () => {
@@ -631,15 +649,53 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
 
 
 /**
- * Patches a Vite hot/WebSocket channel's send method so `full-reload` payloads are suppressed.
+ * Checks whether a filesystem path falls inside any Tailwind `@source` scan root declared in `core/index.css`.
+ *
+ * @param {string} arg0_file_path
+ *
+ * @returns {boolean}
+ */
+function isTailwindSourceFile (arg0_file_path: string): boolean {
+  //Convert from parameters
+  let file_path = arg0_file_path
+
+  //Guard clauses
+  if (!file_path)
+    return false
+
+  //Declare local instance variables
+  let norm_path = path.resolve(file_path).replace(/\\/g, '/').toLowerCase()
+  let norm_root = import.meta.dirname.replace(/\\/g, '/').toLowerCase()
+
+  //Guard clauses
+  if (!norm_path.startsWith(norm_root + '/'))
+    return false
+
+  let rel = norm_path.slice(norm_root.length + 1)
+
+  //Return statement
+  return (
+    rel.startsWith('core/ui/') ||
+    rel.startsWith('common/panes/') ||
+    rel === 'core/main.tsx' ||
+    rel === 'index.html'
+  )
+}
+
+
+/**
+ * Patches a Vite hot/WebSocket channel's send method so `full-reload` payloads are suppressed
+ * while still ensuring `core/index.css` receives a fresh Tailwind CSS HMR update.
  *
  * @param {any} arg0_channel
+ * @param {any} [arg1_server]
  *
  * @returns {void}
  */
-function patchHotChannelSend (arg0_channel: any): void {
+function patchHotChannelSend (arg0_channel: any, arg1_server?: any): void {
   //Convert from parameters
   let channel = arg0_channel
+  let server = arg1_server
 
   //Declare local instance variables
   let original_send: any
@@ -653,10 +709,98 @@ function patchHotChannelSend (arg0_channel: any): void {
   channel.__dataview_patched = true
   channel.send = function (...arg0_args: any[]) {
     let first_arg = arg0_args[0]
-    if (first_arg && typeof first_arg === 'object' && first_arg.type === 'full-reload')
+    if (first_arg && typeof first_arg === 'object' && first_arg.type === 'full-reload') {
+      if (server)
+        scheduleTailwindCssHmr(server, 'suppressed-full-reload')
       return
+    }
     return original_send(...arg0_args)
   }
+}
+
+
+/**
+ * Debounces invalidation of `core/index.css` across Vite's module graph and pushes a CSS HMR
+ * update to connected clients so newly added files or suppressed full-reloads never leave stale Tailwind styles.
+ *
+ * @param {any} arg0_server
+ * @param {string} arg1_reason
+ *
+ * @returns {void}
+ */
+function scheduleTailwindCssHmr (arg0_server: any, arg1_reason: string): void {
+  //Convert from parameters
+  let reason = arg1_reason
+  let server = arg0_server
+
+  //Guard clauses
+  if (!server)
+    return
+
+  //Function body
+  if (tailwind_css_hmr_timeout)
+    clearTimeout(tailwind_css_hmr_timeout)
+
+  tailwind_css_hmr_timeout = setTimeout(() => {
+    tailwind_css_hmr_timeout = null
+    try {
+      let css_abs = path.resolve(import.meta.dirname, './core/index.css').replace(/\\/g, '/')
+      let client_env = server.environments?.client
+      let graphs: any[] = []
+      if (client_env?.moduleGraph)
+        graphs.push(client_env.moduleGraph)
+      if (server.moduleGraph && server.moduleGraph !== client_env?.moduleGraph)
+        graphs.push(server.moduleGraph)
+
+      let now = Date.now()
+      let seen_urls = new Set<string>()
+      let updates: any[] = []
+
+      for (let i = 0; i < graphs.length; i++) {
+        let g = graphs[i]
+        let mods = g.getModulesByFile?.(css_abs)
+        if (!mods)
+          continue
+        let invalidated = new Set()
+        for (let m of mods) {
+          g.invalidateModule(m, invalidated, now, true)
+          let mod_url = m.url || '/core/index.css'
+          if (!seen_urls.has(mod_url)) {
+            seen_urls.add(mod_url)
+            updates.push({
+              acceptedPath: mod_url,
+              explicitImportRequired: false,
+              isWithinCircularImport: false,
+              path: mod_url,
+              timestamp: now,
+              type: 'js-update',
+            })
+          }
+        }
+      }
+
+      if (updates.length === 0) {
+        updates.push({
+          acceptedPath: '/core/index.css',
+          explicitImportRequired: false,
+          isWithinCircularImport: false,
+          path: '/core/index.css',
+          timestamp: now,
+          type: 'js-update',
+        })
+      }
+
+      let hot_channel = client_env?.hot || server.hot || server.ws
+      if (hot_channel && typeof hot_channel.send === 'function') {
+        hot_channel.send({
+          type: 'update',
+          updates: updates,
+        })
+      }
+    } catch (arg0_err) {
+      console.error(`[HMR] Failed refreshing Tailwind CSS (${reason}):`, arg0_err)
+    }
+  }, 80)
 }
 
 // https://vite.dev/config/

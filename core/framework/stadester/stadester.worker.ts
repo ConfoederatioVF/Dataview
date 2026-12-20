@@ -51,10 +51,10 @@ import {
 import {
   buildTransferablePickBase,
   runColumnarViewportLayout,
-  type ColumnarLayoutRequest,
 } from './stadester_worker_layout.ts'
 import {
   buildCitiesQueryParams,
+  buildColumnarLayoutRequest,
   EMPTY_GRID,
   EMPTY_RECONCILED,
   readBinaryCitiesStreamResponse,
@@ -98,10 +98,11 @@ let base_slice: StadesterColumnarSlice | null = null
 let current_year = 1950
 let last_borders_sig = ''
 let last_completed_stream_id = 0
-let last_emitted_data_gen = -1
 let last_gpu_points_state: LastGpuPointsState | null = null
 let last_labels_sig = ''
 let last_layout_msg: Extract<WorkerInMessage, { type: 'LAYOUT_VIEWPORT' }> | null = null
+let last_stream_labels_key = ''
+let last_stream_labels_sig = ''
 let prewarm_controller: AbortController | null = null
 let prewarm_in_flight_key = ''
 let reconciled_by_slice = new WeakMap<StadesterColumnarSlice, { borders_sig: string; result: ColumnarCapitalReconciliationResult; year: number }>()
@@ -161,7 +162,7 @@ function getOrReconcileSliceCapitals (
     return {
       cap_color_by_idx: arg0_slice.cap_color_by_idx,
       cap_name_by_idx: arg0_slice.cap_name_by_idx,
-      cap_state_id_by_idx: new Map(),
+      cap_state_id_by_idx: arg0_slice.cap_state_id_by_idx || new Map(),
       is_capital: arg0_slice.capitals,
     }
   }
@@ -225,35 +226,8 @@ function executeAndPostLayout (
   let window_h = msg.windowH || 1080
   let window_w = msg.windowW || 1920
   let globe_viewport = buildGlobeViewportIfNeeded(msg.projection, view_state, window_w, window_h)
-
-  let max_cities_val = msg.maxCities !== undefined ? msg.maxCities : 4000
-  let bleed_scale = max_cities_val <= 0 ? 1.50 : 1.08
-  let layout_req: ColumnarLayoutRequest = {
-    bleedScale: bleed_scale,
-    bubbleSize: msg.bubbleSize ?? 1.0,
-    colorMode: msg.colorMode || 'growth',
-    displayOptions: msg.displayOptions,
-    forceEmit: Boolean(msg.forceEmit),
-    globeViewport: globe_viewport,
-    growthPalette: msg.growthPalette || 'Rainbow',
-    heuristicCulling: msg.heuristicCulling !== undefined ? Boolean(msg.heuristicCulling) : true,
-    includePointsArray: Boolean(msg.includePointsArray),
-    isMobile: Boolean(msg.isMobile),
-    labelCollision: msg.labelCollision !== false,
-    largeCityContrast: msg.largeCityContrast ?? 1.0,
-    maxCities: max_cities_val,
-    opacity: msg.opacity !== undefined ? msg.opacity : 0.7,
-    populationPalette: msg.populationPalette || 'Plasma',
-    projection: msg.projection,
-    regionPalette: msg.regionPalette || 'Default',
-    selectedCityKey: msg.selectedCityKey || null,
-    selectedRegions: Array.isArray(msg.selectedRegions) && msg.selectedRegions.length > 0 ? msg.selectedRegions : undefined,
-    showCapitals: msg.showCapitals !== false,
-    showLabels: msg.showLabels !== false,
-    viewState: view_state,
-    windowH: window_h,
-    windowW: window_w,
-  }
+  let layout_req = buildColumnarLayoutRequest(msg, globe_viewport, window_w, window_h)
+  let bleed_scale = layout_req.bleedScale ?? 1.08
 
   state_year_ref.current_year = current_year
   let is_cartesian = msg.projection === 'EqualEarth' || msg.projection === 'Equirectangular'
@@ -324,15 +298,17 @@ function executeAndPostLayout (
     }
   }
 
-  let next_labels_sig = computeFullLabelsSignature(out.labels, msg.projection, current_year, active_data_gen)
-  let labels_changed = Boolean(
-    msg.forceEmit ||
-    active_data_gen !== last_emitted_data_gen ||
-    !last_labels_sig ||
-    next_labels_sig !== last_labels_sig
-  )
+  let next_labels_sig = computeFullLabelsSignature(out.labels, msg.projection, current_year, 0)
+  let stream_dedup_key = arg1_stream_meta?.isFromStream ? `${arg1_stream_meta.streamId ?? 0}:${msg.reqId}` : ''
+  let known_sig = (arg1_stream_meta?.isFromStream && !arg1_stream_meta.streamComplete && stream_dedup_key === last_stream_labels_key)
+    ? last_stream_labels_sig
+    : (msg.knownLabelsSig !== undefined ? msg.knownLabelsSig : last_labels_sig)
+  let labels_changed = Boolean(msg.forceEmit || !next_labels_sig || known_sig !== next_labels_sig)
   last_labels_sig = next_labels_sig
-  last_emitted_data_gen = active_data_gen
+  if (arg1_stream_meta?.isFromStream) {
+    last_stream_labels_key = stream_dedup_key
+    last_stream_labels_sig = next_labels_sig
+  }
 
   let border_matches_year = Boolean(
     msg.isPlaying ||
@@ -346,6 +322,7 @@ function executeAndPostLayout (
     dataGen: active_data_gen,
     labels: labels_changed ? out.labels : undefined,
     labelsChanged: labels_changed,
+    labelsSig: next_labels_sig,
     pickTable: out.pointsChanged ? out.pickTable : undefined,
     points: out.pointsChanged ? out.points : undefined,
     pointsChanged: out.pointsChanged,
@@ -452,6 +429,14 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
         )
         activateColumnarSlice(merged_vp, true)
       } else if (msg.expectViewportStream || same_year_stream_running) {
+        if (current_year !== msg.year || active_date_key !== next_date_key || active_slice.count === 0) {
+          active_date_key = next_date_key
+          current_year = msg.year
+          state_year_ref.current_year = msg.year
+          activateColumnarSlice(parsed, true)
+          if (last_layout_msg && (!last_layout_msg.isPlaying || last_layout_msg.targetYear === msg.year))
+            executeAndPostLayout({ ...last_layout_msg, forceEmit: true })
+        }
         return
       } else {
         active_date_key = next_date_key
@@ -547,7 +532,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
   if (msg.type === 'CLEAR_CACHE') {
     active_viewport_slice = null
     active_viewport_meta = null
-    last_completed_stream_id = 0; last_emitted_data_gen = -1; last_gpu_points_state = null; last_labels_sig = ''; sent_pick_base_gen = -1
+    last_completed_stream_id = 0; last_gpu_points_state = null; last_labels_sig = ''; last_stream_labels_key = ''; last_stream_labels_sig = ''; sent_pick_base_gen = -1
     abortActivePrewarm()
     abortActiveViewportStream()
     cancelActiveTimelinePackJob()
@@ -748,7 +733,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
       activateColumnarSlice(merged_active, true)
       if (last_layout_msg) {
         executeAndPostLayout(
-          { ...last_layout_msg, forceEmit: true, maxCities: viewport_max_cities },
+          { ...last_layout_msg, forceEmit: false, maxCities: viewport_max_cities },
           {
             isFromStream: true,
             streamComplete: arg1_is_complete,
@@ -963,8 +948,18 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
           (target_max_cities > 0 && active_viewport_meta.requested_max >= target_max_cities)) &&
         (!msg.isPlaying || active_viewport_meta.is_complete)
       )
-      if ((msg.isPlaying && stream_running_for_target) || !vp_matches_target)
+      if (msg.isPlaying && stream_running_for_target && (current_year !== target_year || active_date_key !== target_date_key))
         return
+      if (!vp_matches_target && (current_year !== target_year || active_date_key !== target_date_key || active_slice.count === 0)) {
+        if (base_slice && active_base_year === target_year && active_base_dataset === target_dataset && Math.abs(active_base_min_pop - target_min_pop) < 1e-6) {
+          active_date_key = target_date_key
+          current_year = target_year
+          state_year_ref.current_year = target_year
+          activateColumnarSlice(base_slice, true)
+        } else {
+          return
+        }
+      }
     }
     if (!msg.expectViewportStream && msg.targetYear !== undefined && msg.targetYear !== current_year) {
       let target_date_key = msg.dateKey || String(msg.targetYear)

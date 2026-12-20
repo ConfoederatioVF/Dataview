@@ -128,9 +128,9 @@ export async function querySubadminGeoJsonV2Async (arg0_opts: SubadminBinaryQuer
       let base_props: Record<string, any> = parsed_meta?.properties ? { ...parsed_meta.properties } : {}
       let cap_info = getStateCapitalInfo(st_id, opts.dateObj.year, name, opts.getFullStateById || opts.getStateById)
       let rgba = lvl.kf_fill_rgba[kidx]
-      let fill_hex = base_props.polygonFill || cap_info.fill_color || (rgba !== 0
+      let fill_hex = (rgba !== 0)
         ? `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
-        : undefined)
+        : (base_props.polygonFill || cap_info.fill_color)
       out.push({
         bbox: feat_bbox,
         geometry,

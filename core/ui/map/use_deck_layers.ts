@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useRef } from 'react'
 import { COORDINATE_SYSTEM } from '@deck.gl/core'
 import {
   BitmapLayer,
@@ -31,6 +31,7 @@ import {
 } from '@framework/geopng/equal_earth.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
+import { compareLabelsByPriorityAsc } from '@framework/stadester/stadester_label_metrics.ts'
 import {
   buildBorderLookup,
   extractCompactBorderFeaturesFromBinary,
@@ -59,6 +60,7 @@ import {
   buildStadesterCityLayers,
   buildStadesterCityPoints,
 } from './deck_stadester_layers.ts'
+import { filterStadesterLabelsInScreenspace } from './stadester_label_screenspace_filter.ts'
 import {
   buildCircleOverlayLayers,
   buildCountryHighlightLayers,
@@ -443,11 +445,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       }
     }
 
-    visible_label_cities.sort((arg0_a: any, arg0_b: any) => {
-      let a_pop = (arg0_a.population !== undefined && !isNaN(arg0_a.population)) ? arg0_a.population : 0
-      let b_pop = (arg0_b.population !== undefined && !isNaN(arg0_b.population)) ? arg0_b.population : 0
-      return a_pop - b_pop
-    })
+    visible_label_cities.sort(compareLabelsByPriorityAsc)
 
     return visible_label_cities
   }, [
@@ -459,6 +457,40 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     border_lookup,
     authoritative_capitals_by_city,
     reconciled_capital_patch_map,
+  ])
+
+  let prev_screenspace_labels_ref = useRef<any[] | null>(null)
+  let enable_label_collision = options.stadesterConfig?.labelCollision !== false
+  let label_font_size = options.stadesterConfig?.labelFontSize ?? 1.0
+  let viewport_h = Number(options.viewport?.height) || 800
+  let viewport_w = Number(options.viewport?.width) || 1280
+  let screenspace_stadester_labels = useMemo(() => {
+    if (!reconciled_stadester_labels || reconciled_stadester_labels.length === 0) {
+      prev_screenspace_labels_ref.current = reconciled_stadester_labels
+      return reconciled_stadester_labels
+    }
+    let filtered = filterStadesterLabelsInScreenspace(
+      reconciled_stadester_labels,
+      projection,
+      options.viewState,
+      viewport_w,
+      viewport_h,
+      {
+        enableCollision: enable_label_collision,
+        labelFontSize: label_font_size,
+        previousOutput: prev_screenspace_labels_ref.current,
+      }
+    )
+    prev_screenspace_labels_ref.current = filtered
+    return filtered
+  }, [
+    enable_label_collision,
+    label_font_size,
+    options.viewState,
+    projection,
+    reconciled_stadester_labels,
+    viewport_h,
+    viewport_w,
   ])
 
   let is_cartesian_proj = projection === 'Equirectangular' || projection === 'EqualEarth'
@@ -487,7 +519,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       pick_table: options.stadesterPickTable,
       polity_features: border_lookup.polity_features,
       projection,
-      reconciled_labels: reconciled_stadester_labels,
+      reconciled_labels: screenspace_stadester_labels,
       selectedCityKey: options.selectedCityKey,
       selected_city_point: options.stadesterSelectedCityPoint,
       stadesterConfig: options.stadesterConfig,
@@ -512,7 +544,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.stadesterPickTable,
     options.stadesterSelectedCityPoint,
     projection,
-    reconciled_stadester_labels,
+    screenspace_stadester_labels,
   ])
 
   //Memoise Equal Earth reprojection of Hollinger Land Surface vectors independently of hover/opacity updates

@@ -175,7 +175,7 @@ export let NumberInput = React.forwardRef<HTMLInputElement, NumberInputProps>(
           disabled={disabled}
           ref={ref}
           className={cn(
-            'flex-1 h-full w-full bg-transparent px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed',
+            'flex-1 min-w-0 h-full w-full bg-transparent px-2.5 py-1 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none disabled:cursor-not-allowed',
             className
           )}
           {...rest_props}

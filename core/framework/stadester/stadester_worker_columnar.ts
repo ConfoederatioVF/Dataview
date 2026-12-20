@@ -674,10 +674,9 @@ export function computeFullLabelsSignature (
   arg0_labels: WorkerPlacedLabel[],
   arg1_projection: string,
   arg2_year: number,
-  arg3_data_gen: number
+  _arg3_data_gen?: number
 ): string {
   //Convert from parameters
-  let data_gen = arg3_data_gen
   let labels = arg0_labels
   let projection = arg1_projection
   let year = arg2_year
@@ -685,7 +684,7 @@ export function computeFullLabelsSignature (
   //Declare local instance variables
   let len = labels.length
   if (len === 0)
-    return `${data_gen}:${year}:${projection}:0`
+    return `${year}:${projection}:0`
 
   let hash = 2166136261 >>> 0
 
@@ -736,5 +735,5 @@ export function computeFullLabelsSignature (
   }
 
   //Return statement
-  return `${data_gen}:${year}:${projection}:${len}:${(hash >>> 0).toString(16)}`
+  return `${year}:${projection}:${len}:${(hash >>> 0).toString(16)}`
 }

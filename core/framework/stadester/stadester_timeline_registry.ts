@@ -1,5 +1,6 @@
 export interface StadesterTimelineWindowSpec {
   bboxKey?: string
+  borderDataset?: string
   dataset: string
   endYear: number
   includeAliases: boolean
@@ -44,7 +45,7 @@ export function buildStadesterTimelineWindowKey (arg0_spec: StadesterTimelineWin
   let s = arg0_spec
 
   //Return statement
-  return `${s.dataset}:${s.startYear}:${s.endYear}:s${s.step ?? 1}:${s.minPop}:${s.maxCities}:${s.includeAliases ? 1 : 0}:${s.bboxKey || ''}`
+  return `${s.dataset}:${s.borderDataset || 'defacto_borders'}:${s.startYear}:${s.endYear}:s${s.step ?? 1}:${s.minPop}:${s.maxCities}:${s.includeAliases ? 1 : 0}:${s.bboxKey || ''}`
 }
 
 
@@ -99,13 +100,16 @@ export function isStadesterTimelineWindowCovered (
   arg1_year: number,
   arg2_min_pop: number,
   arg3_max_cities: number,
-  arg4_include_aliases: boolean
+  arg4_include_aliases: boolean,
+  arg5_border_dataset?: string
 ): boolean {
-  if (live_playback_owner_dataset !== null && live_playback_owner_dataset === arg0_dataset)
+  let border_ds = arg5_border_dataset || 'defacto_borders'
+  if (live_playback_owner_dataset !== null && live_playback_owner_dataset === `${arg0_dataset}:${border_ds}`)
     return true
   for (let w of active_windows.values()) {
     if (
       w.dataset === arg0_dataset &&
+      (w.borderDataset || 'defacto_borders') === border_ds &&
       arg1_year >= w.startYear &&
       arg1_year <= w.endYear &&
       Math.abs(w.minPop - arg2_min_pop) < 1e-6 &&

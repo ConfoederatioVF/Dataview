@@ -4,7 +4,7 @@
  * @module core/ui/use_app_layout_state
  */
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useLayoutEffect } from 'react'
 
 import { getAppViewportSize } from '../framework/utils/mobile_viewport'
 import { UI_BREAKPOINTS } from '../framework/utils/ui_layout'
@@ -132,7 +132,7 @@ export function useAppLayoutState (
     }
   }, [])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let updateSidebarClearance = () => {
       //Declare local instance variables
       let from_bottom: number

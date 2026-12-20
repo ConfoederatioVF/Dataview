@@ -27,7 +27,8 @@ import { ATLAS_CONFIG, MAP_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRol
 import { SidebarControls } from '@ui/leftbar/sidebar_controls'
 import { MapViewer } from '@ui/map/map_viewer'
 import { AnalyticsDrawer } from '@ui/rightbar/analytics_drawer'
-import { TimelineBar } from '@ui/bottombar/timeline_bar'
+import { TimelineBar, type CustomSpeedIncrement, type PlaybackSpeedMode } from '@ui/bottombar/timeline_bar'
+import { DEFAULT_CUSTOM_SPEED_INCREMENT, computeEffectivePlaybackSpeed } from '@ui/bottombar/timeline_speed_utils'
 import { MobileNavBar } from '@ui/bottombar/mobile_nav_bar'
 import { VideoExportModal } from '@ui/export/video_export_modal'
 import { Icon } from '@ui/components/icon'
@@ -66,6 +67,30 @@ import { buildInitialMapModes, useAppSettingsPersistence } from './use_app_setti
 import { useAppUrlSync } from './use_app_url_sync'
 
 export { getDefaultSelectorsForLayer }
+
+/**
+ * Synchronises the root `<html>` element's theme attribute, class list, and native colour-scheme hint.
+ *
+ * @param {boolean} arg0_light_mode
+ *
+ * @returns {void}
+ */
+function applyDocumentTheme (arg0_light_mode: boolean): void {
+  //Convert from parameters
+  let light_mode = Boolean(arg0_light_mode)
+
+  //Guard clauses
+  if (typeof document === 'undefined')
+    return
+
+  //Function body
+  let root_el = document.documentElement
+  root_el.setAttribute('data-theme', light_mode ? 'light' : 'dark')
+  root_el.classList.toggle('dark', !light_mode)
+  root_el.classList.toggle('light', light_mode)
+  root_el.style.colorScheme = light_mode ? 'light' : 'dark'
+}
+
 
 /**
  * Main application root component managing raster datasets, map layers, and reactive view state.
@@ -262,8 +287,7 @@ export let App: React.FC = function () {
   let [legend_title, set_legend_title] = useState<string>('Value')
   let [light_mode, set_light_mode] = useState<boolean>(() => {
     let init_light = Boolean(effective_initial_state.display?.lightMode)
-    if (typeof document !== 'undefined')
-      document.documentElement.setAttribute('data-theme', init_light ? 'light' : 'dark')
+    applyDocumentTheme(init_light)
     return init_light
   })
   let [log_sigma, set_log_sigma] = useState<number>(effective_initial_state.visualisation?.logSigma ?? 1.0)
@@ -281,7 +305,13 @@ export let App: React.FC = function () {
   let [percentile_list, set_percentile_list] = useState<string>(
     effective_initial_state.visualisation?.percentileList || MAP_CONFIG.defaultPercentileBreaks || '0, 1, 5, 25, 50, 75, 95, 99, 100'
   )
+  let [custom_speed_increment, set_custom_speed_increment] = useState<CustomSpeedIncrement>(
+    () => saved_user_settings?.timeline?.customSpeedIncrement || DEFAULT_CUSTOM_SPEED_INCREMENT
+  )
   let [playback_speed, set_playback_speed] = useState<number>(saved_user_settings?.timeline?.playbackSpeed ?? 1)
+  let [playback_speed_mode, set_playback_speed_mode] = useState<PlaybackSpeedMode>(
+    saved_user_settings?.timeline?.playbackSpeedMode === 'custom' ? 'custom' : 'preset'
+  )
   let [projection, set_projection] = useState<ProjectionType>(effective_initial_state.projection || 'Mercator')
   let [scale_type, set_scale_type] = useState<ScaleType>(effective_initial_state.visualisation?.scaleType || 'pseudo-log')
   let [selected_city_key, set_selected_city_key] = useState<string | null>(null)
@@ -309,6 +339,8 @@ export let App: React.FC = function () {
       halo: effective_initial_state.stadester?.halo ?? opts.halo ?? false,
       heuristicCulling: effective_initial_state.stadester?.heuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true,
       labelCollision: effective_initial_state.stadester?.labelCollision ?? opts.label_collision ?? opts.labelCollision ?? true,
+      labelFontSize: effective_initial_state.stadester?.labelFontSize ?? opts.label_font_size ?? opts.labelFontSize ?? 1.0,
+      labelOpacity: effective_initial_state.stadester?.labelOpacity ?? opts.label_opacity ?? opts.labelOpacity ?? 1.0,
       largeCityContrast: effective_initial_state.stadester?.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
       maxCities: effective_initial_state.stadester?.maxCities ?? opts.max_cities ?? opts.maxCities ?? 4000,
       minPop: effective_initial_state.stadester?.minPop ?? opts.min_pop ?? opts.minPop ?? 1000,
@@ -696,7 +728,13 @@ export let App: React.FC = function () {
     setVideoExportOpen: set_video_export_open,
   })
 
-  let integer_playback_year = (is_playing && playback_speed > 0.1)
+  let effective_playback_speed = computeEffectivePlaybackSpeed(
+    playback_speed_mode,
+    playback_speed,
+    custom_speed_increment
+  )
+
+  let integer_playback_year = (is_playing && effective_playback_speed > 0.1)
     ? ((timeline_year < 0 ? Math.ceil(timeline_year) : Math.floor(timeline_year)) || 1)
     : timeline_year
   let is_vector_annual_layer = Boolean(
@@ -706,32 +744,40 @@ export let App: React.FC = function () {
   )
   let map_timeline_year = (
     is_playing &&
-    playback_speed > 0.1 &&
+    effective_playback_speed > 0.1 &&
     is_vector_annual_layer &&
     !(sync_month_with_timeline && active_layer?.sync_month_with_timeline)
   )
     ? integer_playback_year
     : timeline_year
 
+  let stadester_border_dataset = (
+    historical_borders_config.dataset === 'dejure_borders' ||
+    historical_borders_config.dataset === 'simplified_borders' ||
+    historical_borders_config.dataset === 'statistical_borders'
+  ) ? 'dejure_borders' : 'defacto_borders'
+
   let stadester_result = useStadesterCities({
     availableKeyframes: available_keyframes,
+    borderDataset: stadester_border_dataset,
     config: stadester_config,
     isPlaying: is_playing,
-    playbackSpeed: playback_speed,
+    playbackSpeed: effective_playback_speed,
     selectedCityKey: selected_city_key,
     snapToKeyframes: snap_to_keyframes,
     year: integer_playback_year,
   })
-  let expected_stadester_date = resolveStadesterDateQuery(integer_playback_year, is_playing, playback_speed)
+  let expected_stadester_date = resolveStadesterDateQuery(integer_playback_year, is_playing, effective_playback_speed)
   let stadester_tl_covered = Boolean(
     is_playing &&
-    playback_speed > 0.1 &&
+    effective_playback_speed > 0.1 &&
     isStadesterTimelineWindowCovered(
       stadester_config.dataset || resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester),
       expected_stadester_date.year,
       Math.max(0.01, stadester_config.minPop ?? 0.01),
       stadester_config.maxCities !== undefined ? stadester_config.maxCities : 4000,
-      Boolean(stadester_config.display_options?.prefer_least_diacritics)
+      Boolean(stadester_config.display_options?.prefer_least_diacritics),
+      stadester_border_dataset
     )
   )
   if (stadester_tl_covered || !stadester_config.enabled) {
@@ -874,12 +920,21 @@ export let App: React.FC = function () {
   })
 
   useLayoutEffect(() => {
-    if (typeof document !== 'undefined')
-      document.documentElement.setAttribute('data-theme', light_mode ? 'light' : 'dark')
+    applyDocumentTheme(light_mode)
   }, [light_mode])
 
+  let handle_set_light_mode = useCallback((arg0_light: boolean) => {
+    let next_light = Boolean(arg0_light)
+    applyDocumentTheme(next_light)
+    set_light_mode(next_light)
+  }, [])
+
   let handle_toggle_light_mode = useCallback(() => {
-    set_light_mode((arg0_prev) => !arg0_prev)
+    set_light_mode((arg0_prev) => {
+      let next_light = !arg0_prev
+      applyDocumentTheme(next_light)
+      return next_light
+    })
   }, [])
 
   let handle_toggle_isolate_category = useCallback((arg0_id: number | null) => {
@@ -1104,6 +1159,7 @@ export let App: React.FC = function () {
     color_palette,
     colourbar_width,
     countries_mode,
+    custom_speed_increment,
     custom_vector_visible,
     data_format,
     heightmap_config,
@@ -1129,6 +1185,7 @@ export let App: React.FC = function () {
     open_folders,
     percentile_list,
     playback_speed,
+    playback_speed_mode,
     projection,
     reset_nonce,
     rsna_config,
@@ -1218,6 +1275,8 @@ export let App: React.FC = function () {
         ? (stad_opts.mobile_heuristic_culling ?? stad_opts.mobileHeuristicCulling ?? stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true)
         : (stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true),
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
+      labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
+      labelOpacity: stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,
       largeCityContrast: stad_opts.large_city_contrast ?? stad_opts.largeCityContrast,
       maxCities: stad_opts.max_cities ?? stad_opts.maxCities ?? 4000,
       minPop: stad_opts.min_pop ?? stad_opts.minPop ?? 1000,
@@ -1281,7 +1340,9 @@ export let App: React.FC = function () {
       width: 720,
     })
 
+    set_custom_speed_increment(DEFAULT_CUSTOM_SPEED_INCREMENT)
     set_playback_speed(1)
+    set_playback_speed_mode('preset')
     set_timeline_looping(false)
     set_timeline_collapsed(false)
 
@@ -1584,6 +1645,7 @@ export let App: React.FC = function () {
           legendPosition={legend_position}
           lightMode={light_mode}
           onChangeLegendPosition={set_legend_position}
+          onSetLightMode={handle_set_light_mode}
           onToggleLightMode={handle_toggle_light_mode}
           onCloseCityDetails={handle_close_city_details}
           onSelectCity={handle_select_city}
@@ -1598,7 +1660,7 @@ export let App: React.FC = function () {
           stadesterWireBuffer={stadester_result.wireBuffer}
           stadesterWireMeta={stadester_result.wireMeta}
           isPlaying={is_playing}
-          playbackSpeed={playback_speed}
+          playbackSpeed={effective_playback_speed}
           snapToKeyframes={snap_to_keyframes}
           timelineYear={map_timeline_year}
           userRole={user_role}
@@ -1645,6 +1707,7 @@ export let App: React.FC = function () {
         <TimelineBar
           availableKeyframes={available_keyframes}
           currentYear={timeline_year}
+          customSpeedIncrement={custom_speed_increment}
           frameSyncPendingRef={(is_headless_export || is_timelapse_exporting) ? stadester_frame_sync_ref : undefined}
           isCollapsed={timeline_collapsed}
           isLoading={(is_headless_export || is_timelapse_exporting) ? (is_loading_raster || (stadester_config.enabled && stadester_result.isLoading)) : (is_loading_raster && !is_playing)}
@@ -1656,7 +1719,9 @@ export let App: React.FC = function () {
             available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : UfDate.getCurrentGmtFractionalYear()
           )}
           minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
+          onChangeCustomSpeedIncrement={set_custom_speed_increment}
           onChangePlaybackSpeed={set_playback_speed}
+          onChangePlaybackSpeedMode={set_playback_speed_mode}
           onChangeYear={handle_change_year}
           onClose={() => set_active_mobile_tab(null)}
           onToggleCollapsed={set_timeline_collapsed}
@@ -1664,6 +1729,7 @@ export let App: React.FC = function () {
           onTogglePlay={() => set_is_playing((arg0_prev) => !arg0_prev)}
           onToggleSnapToKeyframes={handle_toggle_snap_to_keyframes}
           playbackSpeed={playback_speed}
+          playbackSpeedMode={playback_speed_mode}
           snapToKeyframes={snap_to_keyframes}
           style={is_mobile ? {
             left: '8px',

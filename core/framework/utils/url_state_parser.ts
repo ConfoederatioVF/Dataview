@@ -366,6 +366,12 @@ export function parseUrlState (
       let col = parseBoolToken(sm.col)
       if (col !== undefined)
         stad_ov.labelCollision = col
+      let lfs = parseNumberToken(sm.lfs, 0.5, 2.0)
+      if (lfs !== undefined)
+        stad_ov.labelFontSize = lfs
+      let lo = parseNumberToken(sm.lo, 0, 1.0)
+      if (lo !== undefined)
+        stad_ov.labelOpacity = lo
       let hc = parseBoolToken(sm.hc)
       if (hc !== undefined)
         stad_ov.heuristicCulling = hc

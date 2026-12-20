@@ -237,7 +237,7 @@ export let HistogramChart: React.FC<HistogramChartProps> = function (arg0_props)
 
       mark_lines.push({
         label: {
-          backgroundColor: 'rgba(24, 24, 27, 0.95)',
+          backgroundColor: theme.background,
           borderColor: c.color,
           borderRadius: 0,
           borderWidth: 1,

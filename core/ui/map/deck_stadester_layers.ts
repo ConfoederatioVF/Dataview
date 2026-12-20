@@ -2,6 +2,10 @@ import { COORDINATE_SYSTEM } from '@deck.gl/core'
 import { ScatterplotLayer, TextLayer } from '@deck.gl/layers'
 import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { getGrowthRgb, getPopRgb, isKnownRegionAlias, REGION_DEFINITIONS, resolveRegionColorRgb, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
+import {
+  calcLabelFontSizePx,
+  compareLabelsByPriorityAsc,
+} from '@framework/stadester/stadester_label_metrics.ts'
 import type { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
 import { resolveColumnarPickedCity } from '@framework/stadester/stadester_worker_columnar.ts'
 import type {
@@ -26,6 +30,13 @@ let EMPTY_EXTENSIONS: any[] = []
 let FIREFOX_CITY_CHARSET: string[] = ['●', '○']
 let FIREFOX_FONT_SETTINGS = { buffer: 8, fontSize: 128, sdf: true }
 let FIREFOX_RING_CHARSET: string[] = ['○']
+let FLAT_LAYER_PARAMS: any = {
+  cullMode: 'none',
+  depthCompare: 'always',
+  depthMask: false,
+  depthTest: false,
+  depthWriteEnabled: false,
+}
 let GLOBE_ANTIPODE_EXTENSIONS: any[] = [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })]
 let persistent_label_charset: string[] | null = null
 let persistent_label_charset_set: Set<string> | null = null
@@ -434,11 +445,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           if (options.onHoverCity)
             options.onHoverCity(info.object || null, info.x, info.y)
         },
-        parameters: {
-          cullMode: 'none',
-          depthMask: false,
-          depthTest: false,
-        },
+        parameters: FLAT_LAYER_PARAMS,
         extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
       })
     )
@@ -524,11 +531,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           if (options.onHoverCity)
             options.onHoverCity(picked_obj || null, info.x, info.y)
         },
-        parameters: {
-          cullMode: 'none',
-          depthMask: false,
-          depthTest: false,
-        },
+        parameters: FLAT_LAYER_PARAMS,
         extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
       })
     )
@@ -559,11 +562,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
             billboard: true,
             background: false,
-            parameters: {
-              cullMode: 'none',
-              depthMask: false,
-              depthTest: false,
-            },
+            extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
+            parameters: FLAT_LAYER_PARAMS,
             pickable: false,
           })
         )
@@ -582,11 +582,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             radiusUnits: 'pixels',
             coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
             billboard: true,
-            parameters: {
-              cullMode: 'none',
-              depthMask: false,
-              depthTest: false,
-            },
+            extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
+            parameters: FLAT_LAYER_PARAMS,
             pickable: false,
           })
         )
@@ -632,12 +629,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           )
         }
 
-        //Sort labels ascending so smaller city labels render first and larger city labels render in front
-        visible_label_cities = [...visible_label_cities].sort((arg0_a: any, arg0_b: any) => {
-          let a_pop = (arg0_a.population !== undefined && !isNaN(arg0_a.population)) ? arg0_a.population : 0
-          let b_pop = (arg0_b.population !== undefined && !isNaN(arg0_b.population)) ? arg0_b.population : 0
-          return a_pop - b_pop
-        })
+        //Sort labels ascending by priority so non-capitals render first and capitals / larger cities render on top
+        visible_label_cities = [...visible_label_cities].sort(compareLabelsByPriorityAsc)
       }
     }
 
@@ -647,43 +640,64 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         options.stadesterConfig?.showCapitalUnderlines !== false
       )
       let label_charset = getPersistentLabelCharacterSet(visible_label_cities)
+      let label_font_scale = (options.stadesterConfig?.labelFontSize !== undefined && Number.isFinite(options.stadesterConfig.labelFontSize))
+        ? Math.max(0.5, Math.min(2.0, options.stadesterConfig.labelFontSize))
+        : 1.0
+      let label_opacity = (options.stadesterConfig?.labelOpacity !== undefined && Number.isFinite(options.stadesterConfig.labelOpacity))
+        ? Math.max(0, Math.min(1, options.stadesterConfig.labelOpacity))
+        : 1.0
 
       layers_array.push(
         new UnderlinedTextLayer({
           id: `stadester-labels-${projection}`,
           data: visible_label_cities,
           enableUnderlines: enable_underlines,
+          extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
           getPosition: (d: any) => d.position,
           getText: (d: any) => d.shortName,
-          getSize: (d: any) => Math.max(10, Math.min(15, 9 + Math.log10(Math.max(1000, d.population))*0.9)),
+          getSize: (d: any) => calcLabelFontSizePx(d.population, label_font_scale),
           sizeUnits: 'pixels',
-          sizeMinPixels: 9,
+          sizeMinPixels: Math.max(5, Math.round(9*label_font_scale)),
           isUnderlined: (d: any) => Boolean(d.isCapital && enable_underlines),
           getUnderlineColor: (d: any) => {
-            if (!d.isCapital || !enable_underlines)
+            if (!d.isCapital || !enable_underlines || label_opacity <= 0)
               return [0, 0, 0, 0]
 
-            return getCapitalColorRgba(d, options.stadesterConfig)
+            let rgba = getCapitalColorRgba(d, options.stadesterConfig)
+            return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
           },
           getColor: (d: any) => {
-            if (!d.isCapital || options.stadesterConfig?.showCapitals === false)
-              return [255, 255, 255, 255]
+            if (label_opacity <= 0)
+              return [0, 0, 0, 0]
 
-            return getCapitalColorRgba(d, options.stadesterConfig)
+            let alpha = Math.round(255*label_opacity)
+            if (!d.isCapital || options.stadesterConfig?.showCapitals === false)
+              return [255, 255, 255, alpha]
+
+            let rgba = getCapitalColorRgba(d, options.stadesterConfig)
+            return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
           },
           getTextAnchor: 'start',
           getAlignmentBaseline: 'center',
           updateTriggers: {
+            getBackgroundColor: [
+              label_opacity,
+            ],
             getColor: [
               options.stadesterConfig?.showCapitals,
               options.stadesterConfig?.capitalColorMode,
               options.stadesterConfig?.capitalConstantColor,
+              label_opacity,
               is_playing ? null : options.polity_features,
+            ],
+            getSize: [
+              label_font_scale,
             ],
             getUnderlineColor: [
               enable_underlines,
               options.stadesterConfig?.capitalColorMode,
               options.stadesterConfig?.capitalConstantColor,
+              label_opacity,
               is_playing ? null : options.polity_features,
             ],
             isUnderlined: [
@@ -692,7 +706,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           },
           getPixelOffset: (d: any) => [d.pixelRadius + 8, 0],
           background: true,
-          getBackgroundColor: [10, 15, 25, 220],
+          getBackgroundColor: [10, 15, 25, Math.round(220*label_opacity)],
           backgroundPadding: [4, 2],
           backgroundBorderRadius: 2,
           fontFamily: options.font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
@@ -723,11 +737,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             if (options.onHoverCity)
               options.onHoverCity(info.object || null, info.x, info.y)
           },
-          parameters: {
-            cullMode: 'none',
-            depthMask: false,
-            depthTest: false,
-          },
+          parameters: FLAT_LAYER_PARAMS,
         })
       )
     }

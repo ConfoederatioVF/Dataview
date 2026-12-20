@@ -1092,6 +1092,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     : null
 
   let worker_result = useStadesterWorker({
+    borderDataset: border_dataset,
     bordersData: active_borders_for_stadester,
     cities: stadester_cities || EMPTY_ARRAY,
     config: stadester_config,
@@ -1586,6 +1587,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     stadesterReconciledInWorker: worker_result.reconciledInWorker,
     stadesterSelectedCityPoint: worker_result.selectedCityPoint,
     timelineYear: timeline_year ?? 1950,
+    viewState: effective_view_state,
+    viewport: viewport_dims,
   })
 
   useEffect(() => {
@@ -1968,6 +1971,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             onIsolateCategory={props.onIsolateCategory}
             onResetDefaults={props.onResetDefaults}
             onResizeColourbarWidth={on_resize_colourbar_width}
+            onSetLightMode={props.onSetLightMode}
             onShareLink={props.onShareLink}
             onToggleAnalytics={on_toggle_analytics}
             onToggleDraw={on_toggle_draw}

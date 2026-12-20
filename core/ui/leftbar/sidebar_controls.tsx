@@ -386,8 +386,8 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
         className={is_mobile
           ? 'fixed left-0 z-50 flex flex-col bg-card/95 backdrop-blur-md border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-transform duration-200 ease-out max-h-[calc(var(--app-height,100dvh)-48px)]'
           : is_full_width
-          ? 'fixed left-0 top-0 z-40 flex flex-col bg-card/95 backdrop-blur-md border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-all duration-150 ease-out'
-          : 'absolute left-3 z-20 flex flex-col bg-card/95 backdrop-blur-md border border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-all duration-150 ease-out'
+          ? 'fixed left-0 top-0 z-40 flex flex-col bg-card/95 backdrop-blur-md border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
+          : 'absolute left-3 z-20 flex flex-col bg-card/95 backdrop-blur-md border border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
         }
       >
         {/* Draggable Right Border Resize Handle */}

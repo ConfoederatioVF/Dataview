@@ -29,6 +29,7 @@ export interface StadesterLayoutPayloadOptions {
   forceEmit: boolean
   includePointsArray: boolean
   isPlaying: boolean
+  knownLabelsSig?: string
   knownPickBaseGen: number
   maxCities: number
   minPop: number
@@ -61,6 +62,7 @@ export interface StadesterStreamPayloadOptions {
 }
 
 export interface UseStadesterWorkerParams {
+  borderDataset?: string
   bordersData?: { binary?: any; date?: any; features?: any[]; year?: number } | null
   cities: CityPoint[]
   config?: StadesterConfig
@@ -75,6 +77,7 @@ export interface UseStadesterWorkerParams {
   viewState: any
   wireBuffer?: ArrayBuffer | null
   wireMeta?: {
+    borderDataset?: string
     dataset: string
     dateKey?: string
     day?: number
@@ -159,8 +162,10 @@ export function buildLayoutViewportMessage (arg0_options: StadesterLayoutPayload
     isHalo: config.halo !== false && !config.filled,
     isMobile: Boolean(options.windowW < 768),
     isPlaying: options.isPlaying,
+    knownLabelsSig: options.knownLabelsSig,
     knownPickBaseGen: options.knownPickBaseGen,
     labelCollision: config.labelCollision !== false,
+    labelFontSize: config.labelFontSize ?? 1.0,
     largeCityContrast: config.largeCityContrast ?? 1.0,
     maxCities: options.maxCities,
     minPop: options.minPop,
@@ -292,6 +297,7 @@ export function buildStadesterOptsKey (
     config.halo !== false && !config.filled,
     config.heuristicCulling !== undefined ? Boolean(config.heuristicCulling) : true,
     config.labelCollision !== false,
+    config.labelFontSize ?? 1.0,
     config.largeCityContrast ?? 1.0,
     options.maxCities,
     options.minPop,
@@ -431,16 +437,18 @@ export function doesWireMetaMatch (
   arg3_date_key: string,
   arg4_min_pop: number,
   arg5_include_aliases: boolean,
-  arg6_allow_playback_lag: boolean = false
+  arg6_allow_playback_lag: boolean = false,
+  arg7_border_dataset?: string
 ): boolean {
   //Convert from parameters
-  let wire_meta = arg0_wire_meta
-  let dataset = arg1_dataset
-  let year = arg2_year
-  let date_key = arg3_date_key
-  let min_pop = arg4_min_pop
-  let include_aliases = arg5_include_aliases
   let allow_playback_lag = arg6_allow_playback_lag
+  let border_dataset = arg7_border_dataset
+  let dataset = arg1_dataset
+  let date_key = arg3_date_key
+  let include_aliases = arg5_include_aliases
+  let min_pop = arg4_min_pop
+  let wire_meta = arg0_wire_meta
+  let year = arg2_year
 
   //Guard clauses
   if (!wire_meta)
@@ -449,6 +457,7 @@ export function doesWireMetaMatch (
   //Return statement
   return (
     wire_meta.dataset === dataset &&
+    (!border_dataset || !wire_meta.borderDataset || wire_meta.borderDataset === border_dataset) &&
     Math.abs(wire_meta.minPop - min_pop) < 1e-6 &&
     (wire_meta.includeAliases === undefined || wire_meta.includeAliases === include_aliases) &&
     (
@@ -584,9 +593,16 @@ export function mergePendingLayoutResult (
       pickBase: prev_pending.pickTable.pickBase,
     }
   }
-  if (prev_pending.labelsChanged !== false && msg.labelsChanged === false && msg.dataGen === prev_pending.dataGen) {
+  if (
+    prev_pending.labelsChanged !== false &&
+    msg.labelsChanged === false &&
+    msg.renderedYear === prev_pending.renderedYear &&
+    msg.projection === prev_pending.projection
+  ) {
     merged_msg.labels = prev_pending.labels
     merged_msg.labelsChanged = true
+    if (prev_pending.labelsSig !== undefined)
+      merged_msg.labelsSig = prev_pending.labelsSig
   }
 
   //Return statement
@@ -758,6 +774,7 @@ export interface StadesterWorkerMirrorRefs {
   force_next_emit_ref: { current: boolean }
   has_worker_data_ref: { current: boolean }
   last_borders_sig_ref: { current: string }
+  last_committed_labels_sig_ref: { current: string }
   last_dispatched_borders_ver_ref: { current: number }
   last_dispatched_cities_ref: { current: CityPoint[] | null }
   last_dispatched_data_ver_ref: { current: number }
@@ -800,6 +817,7 @@ export function resetStadesterWorkerRefs (arg0_refs: StadesterWorkerMirrorRefs):
   refs.force_next_emit_ref.current = true
   refs.has_worker_data_ref.current = false
   refs.last_borders_sig_ref.current = ''
+  refs.last_committed_labels_sig_ref.current = ''
   refs.last_dispatched_borders_ver_ref.current = -1
   refs.last_dispatched_cities_ref.current = null
   refs.last_dispatched_data_ver_ref.current = -1

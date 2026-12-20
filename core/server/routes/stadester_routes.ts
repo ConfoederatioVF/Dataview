@@ -395,6 +395,12 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
 
   //Route 11b: GET /api/stadester/timeline.bin (Deduplicated multi-year STADTL01 binary pack for zero-stutter timelapse)
   if (pathname === '/stadester/timeline.bin' || pathname === '/api/stadester/timeline.bin') {
+    let raw_border_ds = String(query.borderDataset ?? query.border_dataset ?? '')
+    let border_dataset = (
+      raw_border_ds === 'dejure_borders' ||
+      raw_border_ds === 'simplified_borders' ||
+      raw_border_ds === 'statistical_borders'
+    ) ? 'dejure_borders' : 'defacto_borders'
     let dataset = (query.dataset as string) || getDefaultStadesterDatasetId()
     let start_year = Math.max(-10000, Math.min(2026, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
     let end_year = Math.max(-10000, Math.min(2026, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
@@ -410,7 +416,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
         bbox = [b_parts[0], b_parts[1], b_parts[2], b_parts[3]]
     }
     let encoding = selectTransportEncoding(req)
-    let cache_key = `tl:${dataset}:${start_year}:${end_year}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${bbox ? bbox.join(',') : ''}:${encoding}:a${atlas_cache_gen}`
+    let cache_key = `tl:${dataset}:${border_dataset}:${start_year}:${end_year}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${bbox ? bbox.join(',') : ''}:${encoding}:a${atlas_cache_gen}`
     let cached = getHttpResponseCache(cache_key)
     if (cached) {
       sendBufferSync(res, cached, 'application/octet-stream', encoding, false)
@@ -418,6 +424,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     }
     void buildStadesterTimelinePackAsync({
       bbox,
+      borderDataset: border_dataset,
       dataset,
       endYear: end_year,
       includeAliases: include_aliases,
@@ -501,6 +508,12 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
       if (parts.length === 4 && !parts.some(Number.isNaN))
         bbox = [parts[0], parts[1], parts[2], parts[3]]
     }
+    let raw_border_ds = String(query.borderDataset ?? query.border_dataset ?? '')
+    let border_dataset = (
+      raw_border_ds === 'dejure_borders' ||
+      raw_border_ds === 'simplified_borders' ||
+      raw_border_ds === 'statistical_borders'
+    ) ? 'dejure_borders' : 'defacto_borders'
     let dataset = (query.dataset as string) || getDefaultStadesterDatasetId()
     let day = query.day !== undefined ? parseInt(query.day as string, 10) : undefined
     let format = (query.format as string) || 'standard'
@@ -530,10 +543,10 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     ): void {
       let active_sig = arg0_sig
       let active_store = arg2_store
-      let base_key = `${dataset}:${active_sig}:a${atlas_cache_gen}:${year}:${month ?? 1}:${day ?? 1}:${min_pop}:${max_cities}:${wire_tag}:${include_aliases ? '1' : '0'}:${bbox ? bbox.join(',') : ''}`
+      let base_key = `${dataset}:${border_dataset}:${active_sig}:a${atlas_cache_gen}:${year}:${month ?? 1}:${day ?? 1}:${min_pop}:${max_cities}:${wire_tag}:${include_aliases ? '1' : '0'}:${bbox ? bbox.join(',') : ''}`
       let stream_cache_key = `stream:${base_key}:${best_encoding}`
       let single_cache_key = `${base_key}:${best_encoding}`
-      let etag = `"${dataset}-${active_sig}-a${atlas_cache_gen}-${year}-${month ?? 1}-${day ?? 1}-${wire_tag}-${min_pop}-${max_cities}-${include_aliases ? '1' : '0'}-${bbox ? bbox.join('_') : 'all'}-${best_encoding}"`
+      let etag = `"${dataset}-${border_dataset}-${active_sig}-a${atlas_cache_gen}-${year}-${month ?? 1}-${day ?? 1}-${wire_tag}-${min_pop}-${max_cities}-${include_aliases ? '1' : '0'}-${bbox ? bbox.join('_') : 'all'}-${best_encoding}"`
 
       res.setHeader('Vary', 'Accept-Encoding')
       res.setHeader('ETag', etag)
@@ -592,7 +605,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
             }
           }
 
-          let query_opts = { bbox, day, include_other_names: include_aliases, max_cities, min_pop, month }
+          let query_opts = { bbox, dataset: border_dataset, day, include_other_names: include_aliases, max_cities, min_pop, month }
           let collect_raw_cache = best_encoding === 'raw'
           let stream_promise = use_v3
             ? StadesterService.streamCompactBinaryV3CitiesAtYear(
@@ -640,7 +653,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
           return
         }
 
-        let query_opts = { bbox, day, include_other_names: include_aliases, max_cities, min_pop, month }
+        let query_opts = { bbox, dataset: border_dataset, day, include_other_names: include_aliases, max_cities, min_pop, month }
         if (active_store && active_store.count > 0 && use_v3) {
           let bin_buf = StadesterService.queryStadwir3Sync(active_store, dataset, year, query_opts)
           sendRawOrCompressed(
@@ -691,6 +704,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
 
         let compact_payload = StadesterService.getCompactCitiesAtYear(dataset, year, {
           bbox,
+          dataset: border_dataset,
           day,
           include_other_names: include_aliases,
           max_cities,
@@ -712,6 +726,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
 
       let cities = StadesterService.getCitiesAtYear(dataset, year, {
         bbox,
+        dataset: border_dataset,
         day,
         include_other_names: include_aliases,
         max_cities,

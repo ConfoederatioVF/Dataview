@@ -2,14 +2,25 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallba
 import { UfDate, type TimelineMilestone, type UfDateObject } from '@framework/utils/uf_date.ts'
 import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { Icon } from '@ui/components/icon'
-import { NumberInput } from '@ui/components/number_input'
 import { Slider } from '@ui/components/slider'
 import { HistoricalDatePicker } from './historical_date_picker'
+import { TimelineSettingsPopover } from './timeline_settings_popover'
 import { useLocalisation } from '@localisation'
+import {
+  DEFAULT_CUSTOM_SPEED_INCREMENT,
+  computeCustomIncrementYearsPerSec,
+  fromContinuousTimelineYear,
+  toContinuousTimelineYear,
+  type CustomSpeedIncrement,
+  type PlaybackSpeedMode,
+} from './timeline_speed_utils'
+
+export type { CustomSpeedIncrement, PlaybackSpeedMode }
 
 export interface TimelineBarProps {
   availableKeyframes?: number[]
   currentYear: number
+  customSpeedIncrement?: CustomSpeedIncrement
   frameSyncPendingRef?: React.MutableRefObject<boolean>
   isCollapsed?: boolean
   isLoading?: boolean
@@ -18,7 +29,9 @@ export interface TimelineBarProps {
   isPlaying: boolean
   maxYear?: number
   minYear?: number
+  onChangeCustomSpeedIncrement?: (arg0_inc: CustomSpeedIncrement) => void
   onChangePlaybackSpeed?: (arg0_speed: number) => void
+  onChangePlaybackSpeedMode?: (arg0_mode: PlaybackSpeedMode) => void
   onChangeYear: (arg0_year: number) => void
   onClose?: () => void
   onToggleCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
@@ -26,6 +39,7 @@ export interface TimelineBarProps {
   onTogglePlay: () => void
   onToggleSnapToKeyframes?: (arg0_snap: boolean) => void
   playbackSpeed?: number
+  playbackSpeedMode?: PlaybackSpeedMode
   snapToKeyframes?: boolean
   style?: React.CSSProperties
 }
@@ -43,6 +57,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   let {
     availableKeyframes: available_keyframes = [],
     currentYear: current_year,
+    customSpeedIncrement: custom_speed_increment_prop,
     frameSyncPendingRef: frame_sync_pending_ref,
     isCollapsed: is_collapsed_prop,
     isLoading: is_loading = false,
@@ -51,7 +66,9 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     isPlaying: is_playing,
     maxYear: raw_max_year,
     minYear: min_year = -10000,
+    onChangeCustomSpeedIncrement: on_change_custom_speed_increment,
     onChangePlaybackSpeed: on_change_playback_speed,
+    onChangePlaybackSpeedMode: on_change_playback_speed_mode,
     onChangeYear: on_change_year,
     onClose: on_close,
     onToggleCollapsed: on_toggle_collapsed,
@@ -59,25 +76,30 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     onTogglePlay: on_toggle_play,
     onToggleSnapToKeyframes: on_toggle_snap_to_keyframes,
     playbackSpeed: playback_speed = 1,
+    playbackSpeedMode: playback_speed_mode_prop,
     snapToKeyframes: snap_to_keyframes = false,
     style,
   } = props
 
   //Declare local instance variables
+  let anchor_cont_year_ref = useRef<number>(0)
   let anchor_pos_ref = useRef<number>(0)
   let anchor_wall_ref = useRef<number>(0)
   let anim_frame_ref = useRef<number | null>(null)
   let current_year_ref = useRef<number>(current_year)
-  let custom_speed_input: string
+  let custom_speed_inc: CustomSpeedIncrement
+  let custom_speed_inc_ref = useRef<CustomSpeedIncrement>(DEFAULT_CUSTOM_SPEED_INCREMENT)
   let date_obj: { day: number; month: number; year: number }
   let effective_max_year: number
+  let effective_max_year_ref = useRef<number>(2026)
   let format_string: (template: string, ...args: any[]) => string
   let formatted_date: string
   let gmt_day_key: string
-  let handle_custom_speed_blur: () => void
-  let handle_custom_speed_change: (arg0_val: string) => void
+  let handle_custom_field_blur: (arg0_field: keyof CustomSpeedIncrement) => void
+  let handle_custom_field_change: (arg0_field: keyof CustomSpeedIncrement, arg1_val: string) => void
   let handle_jump_year: (arg0_year: number) => void
   let handle_select_exact_date: (arg0_date: UfDateObject) => void
+  let handle_select_preset_speed: (arg0_speed: number) => void
   let handle_slider_change: (arg0_val: number[]) => void
   let handle_step_backward: () => void
   let handle_step_forward: () => void
@@ -99,10 +121,10 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   let loading_time_remaining: number
   let loading_visible: boolean
   let localisation: ReturnType<typeof useLocalisation>
+  let min_year_ref = useRef<number>(min_year)
   let on_change_year_ref = useRef(on_change_year)
   let on_toggle_play_ref = useRef(on_toggle_play)
-  let render_speed_controls: () => React.ReactNode
-  let set_custom_speed_input: React.Dispatch<React.SetStateAction<string>>
+  let playback_speed_mode: PlaybackSpeedMode
   let set_gmt_day_key: React.Dispatch<React.SetStateAction<string>>
   let set_is_collapsed: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_date_picker_open: React.Dispatch<React.SetStateAction<boolean>>
@@ -115,7 +137,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   let settings_popover_ref = useRef<HTMLDivElement | null>(null)
   let slider_normalised_val: number
   let snap_ref = useRef<boolean>(snap_to_keyframes)
-  let speed_options = [0.5, 1, 2, 5, 10]
+  let speed_mode_ref = useRef<PlaybackSpeedMode>('preset')
   let sync_wait_start_ref = useRef<number>(0)
   let t: ReturnType<typeof useLocalisation>['t']
   let timeline_milestones: TimelineMilestone[]
@@ -125,7 +147,15 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   localisation = useLocalisation()
   format_string = localisation.formatString
   t = localisation.t
-  ;[custom_speed_input, set_custom_speed_input] = useState(String(playback_speed))
+  let [internal_custom_inc, set_internal_custom_inc] = useState<CustomSpeedIncrement>(DEFAULT_CUSTOM_SPEED_INCREMENT)
+  let [internal_speed_mode, set_internal_speed_mode] = useState<PlaybackSpeedMode>('preset')
+  custom_speed_inc = custom_speed_increment_prop || internal_custom_inc
+  playback_speed_mode = playback_speed_mode_prop || internal_speed_mode
+  let set_custom_inc = on_change_custom_speed_increment || set_internal_custom_inc
+  let set_speed_mode = on_change_playback_speed_mode || set_internal_speed_mode
+  let [custom_days_str, set_custom_days_str] = useState<string>(String(custom_speed_inc.days))
+  let [custom_months_str, set_custom_months_str] = useState<string>(String(custom_speed_inc.months))
+  let [custom_years_str, set_custom_years_str] = useState<string>(String(custom_speed_inc.years))
   ;[gmt_day_key, set_gmt_day_key] = useState<string>(() => UfDate.getCurrentGmtDayKey())
   let [internal_is_collapsed, set_internal_is_collapsed] = useState(false)
   is_collapsed = (is_collapsed_prop !== undefined) ? is_collapsed_prop : internal_is_collapsed
@@ -141,12 +171,15 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   ;[loading_visible, set_loading_visible] = useState(false)
 
   current_year_ref.current = current_year
+  custom_speed_inc_ref.current = custom_speed_inc
   is_loading_ref.current = is_loading
   is_looping_ref.current = is_looping
   keyframes_ref.current = available_keyframes
+  min_year_ref.current = min_year
   on_change_year_ref.current = on_change_year
   on_toggle_play_ref.current = on_toggle_play
   snap_ref.current = snap_to_keyframes
+  speed_mode_ref.current = playback_speed_mode
 
   //Dynamic loading progress tracking and estimation
   useEffect(() => {
@@ -229,6 +262,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   }, [gmt_day_key])
   today_gmt_year = timeline_milestones[timeline_milestones.length - 1].year
   effective_max_year = Math.max(today_gmt_year, raw_max_year !== undefined ? raw_max_year : today_gmt_year)
+  effective_max_year_ref.current = effective_max_year
 
   date_obj = useMemo(() => {
     return UfDate.fromFractionalYear(current_year)
@@ -260,29 +294,50 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   }, [available_keyframes, effective_max_year, min_year, timeline_milestones])
 
   useEffect(() => {
-    set_custom_speed_input(String(playback_speed))
-  }, [playback_speed])
+    set_custom_days_str(String(custom_speed_inc.days))
+    set_custom_months_str(String(custom_speed_inc.months))
+    set_custom_years_str(String(custom_speed_inc.years))
+  }, [custom_speed_inc.days, custom_speed_inc.months, custom_speed_inc.years])
 
-  handle_custom_speed_blur = function () {
-    let parsed = parseFloat(custom_speed_input)
-    if (isNaN(parsed) || parsed <= 0 || parsed > 100) {
-      set_custom_speed_input(String(playback_speed))
-    } else {
-      set_custom_speed_input(String(parsed))
-      if (on_change_playback_speed)
-        on_change_playback_speed(parsed)
-    }
+  handle_custom_field_blur = function (arg0_field: keyof CustomSpeedIncrement) {
+    if (arg0_field === 'days')
+      set_custom_days_str(String(custom_speed_inc.days))
+    else if (arg0_field === 'months')
+      set_custom_months_str(String(custom_speed_inc.months))
+    else
+      set_custom_years_str(String(custom_speed_inc.years))
   }
 
-  handle_custom_speed_change = function (arg0_val: string) {
-    let parsed: number
-    let val = arg0_val
+  handle_custom_field_change = function (arg0_field: keyof CustomSpeedIncrement, arg1_val: string) {
+    let field = arg0_field
+    let val = arg1_val
+    let max_limit = field === 'days' ? 36500 : (field === 'months' ? 12000 : 10000)
 
-    set_custom_speed_input(val)
-    parsed = parseFloat(val)
-    if (!isNaN(parsed) && parsed > 0 && parsed <= 100)
-      if (on_change_playback_speed)
-        on_change_playback_speed(parsed)
+    if (field === 'days')
+      set_custom_days_str(val)
+    else if (field === 'months')
+      set_custom_months_str(val)
+    else
+      set_custom_years_str(val)
+
+    let parsed = val.trim() === '' ? 0 : Math.floor(Number(val))
+    if (Number.isNaN(parsed) || parsed < 0)
+      return
+
+    let clamped = Math.max(0, Math.min(max_limit, parsed))
+    let next_inc: CustomSpeedIncrement = {
+      ...custom_speed_inc,
+      [field]: clamped,
+    }
+    set_custom_inc(next_inc)
+    let total_yps = computeCustomIncrementYearsPerSec(next_inc)
+    set_speed_mode(total_yps > 0 ? 'custom' : 'preset')
+  }
+
+  handle_select_preset_speed = function (arg0_speed: number) {
+    set_speed_mode('preset')
+    if (on_change_playback_speed)
+      on_change_playback_speed(arg0_speed)
   }
 
   handle_jump_year = useCallback(
@@ -379,6 +434,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     let reanchor = function (arg0_now_ms: number, arg1_sync_snap: boolean = false) {
       anchor_wall_ref.current = arg0_now_ms
       anchor_pos_ref.current = UfDate.yearToTimelinePosition(current_year_ref.current)
+      anchor_cont_year_ref.current = toContinuousTimelineYear(current_year_ref.current)
       last_emitted_year_ref.current = current_year_ref.current
       last_tick_ref.current = arg0_now_ms
       if (arg1_sync_snap)
@@ -424,8 +480,15 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       if (Math.abs(current_year_ref.current - last_emitted_year_ref.current) > 1e-4)
         reanchor(now_ms)
 
+      let custom_yps = (speed_mode_ref.current === 'custom')
+        ? computeCustomIncrementYearsPerSec(custom_speed_inc_ref.current)
+        : 0
+
       if (snap_ref.current && keyframes_ref.current.length > 0) {
-        let snap_interval = Math.max(100, 400/playback_speed)
+        let snap_mult = (speed_mode_ref.current === 'custom' && custom_yps > 0)
+          ? Math.max(0.1, Math.min(10, custom_yps))
+          : playback_speed
+        let snap_interval = Math.max(100, 400/snap_mult)
         if (now_ms - last_snap_time_ref.current >= snap_interval) {
           last_snap_time_ref.current = now_ms
           let curr = current_year_ref.current
@@ -440,6 +503,26 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
             on_toggle_play_ref.current()
             return
           }
+        }
+      } else if (speed_mode_ref.current === 'custom' && custom_yps > 0) {
+        let elapsed_sec = Math.max(0, (now_ms - anchor_wall_ref.current)/1000)
+        let next_cont = anchor_cont_year_ref.current + elapsed_sec*custom_yps
+        let max_cont = toContinuousTimelineYear(effective_max_year_ref.current)
+        let min_cont = toContinuousTimelineYear(min_year_ref.current)
+        if (next_cont >= max_cont) {
+          if (is_looping_ref.current) {
+            let span_cont = Math.max(1e-6, max_cont - min_cont)
+            let wrapped = min_cont + ((next_cont - min_cont)%span_cont)
+            anchor_cont_year_ref.current = wrapped
+            anchor_wall_ref.current = now_ms
+            emitYear(fromContinuousTimelineYear(wrapped))
+          } else {
+            emitYear(effective_max_year_ref.current)
+            on_toggle_play_ref.current()
+            return
+          }
+        } else {
+          emitYear(fromContinuousTimelineYear(next_cont))
         }
       } else {
         let elapsed_sec = Math.max(0, (now_ms - anchor_wall_ref.current)/1000)
@@ -469,7 +552,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       if (anim_frame_ref.current)
         cancelAnimationFrame(anim_frame_ref.current)
     }
-  }, [is_playing, playback_speed])
+  }, [custom_speed_inc.days, custom_speed_inc.months, custom_speed_inc.years, is_playing, playback_speed, playback_speed_mode])
 
   //Track bottom clearance above legend card when docked at bottom on mobile
   useEffect(() => {
@@ -516,54 +599,6 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       window.removeEventListener('resize', schedule)
     }
   }, [is_mobile])
-
-  render_speed_controls = function () {
-    return (
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <label className="text-[11px] text-muted-foreground block">{t.timeline.speed}</label>
-          <span className="text-[11px] font-mono text-primary font-semibold">{playback_speed}×</span>
-        </div>
-        <div className="grid grid-cols-5 gap-1 border border-border bg-muted/30 p-0.5 text-xs font-mono">
-          {speed_options.map((arg0_spd) => (
-            <button
-              key={arg0_spd}
-              type="button"
-              onClick={() => on_change_playback_speed && on_change_playback_speed(arg0_spd)}
-              className={`py-1 text-center transition-colors cursor-pointer ${
-                playback_speed === arg0_spd
-                  ? 'bg-primary text-primary-foreground font-bold shadow-xs'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/50'
-              }`}
-            >
-              {arg0_spd}×
-            </button>
-          ))}
-        </div>
-        <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/30">
-          <span className="text-[11px] text-muted-foreground truncate">{t.timeline.customSpeed}</span>
-          <div className="w-24 shrink-0">
-            <NumberInput
-              aria-label={t.timeline.customSpeed}
-              value={custom_speed_input}
-              onChange={handle_custom_speed_change}
-              onBlur={handle_custom_speed_blur}
-              onKeyDown={(arg0_e) => {
-                if (arg0_e.key === 'Enter')
-                  (arg0_e.target as HTMLInputElement).blur()
-              }}
-              min={0.001}
-              max={100}
-              step={0.1}
-              precision={3}
-              className="text-xs font-mono py-1 px-2"
-              containerClassName="h-7"
-            />
-          </div>
-        </div>
-      </div>
-    )
-  }
 
   //Return statement
   return (
@@ -640,62 +675,26 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
 
                   {/* Settings Pop-out Dialog */}
                   {is_settings_open && (
-                    <div className="absolute bottom-full mb-2 left-0 right-0 mx-auto w-full max-w-sm z-50 bg-card/95 backdrop-blur-md border border-border p-3 shadow-2xl space-y-3">
-                      <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
-                        <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                          <Icon name="update" className="text-sm text-primary" />
-                          {t.timeline.settings}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => set_is_settings_open(false)}
-                          className="text-muted-foreground hover:text-foreground text-xs cursor-pointer p-0.5"
-                        >
-                          <Icon name="close" className="text-xs" />
-                        </button>
-                      </div>
-
-                      {/* Playback Speed */}
-                      {render_speed_controls()}
-
-                      {/* Keyframe Snapping */}
-                      <div className="pt-2 border-t border-border/40">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0 pr-2">
-                            <div className="text-xs font-medium text-foreground">{t.timeline.snap}</div>
-                            <div className="text-[10px] text-muted-foreground leading-tight">{t.timeline.snapDescription}</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => on_toggle_snap_to_keyframes && on_toggle_snap_to_keyframes(!snap_to_keyframes)}
-                            className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-                              snap_to_keyframes ? 'bg-primary justify-end' : 'bg-muted justify-start border border-border'
-                            }`}
-                          >
-                            <div className="w-4 h-4 rounded-full bg-card shadow-xs transition-all" />
-                          </button>
-                        </div>
-                      </div>
-
-                      {/* Loop Playback */}
-                      <div className="pt-2 border-t border-border/40">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0 pr-2">
-                            <div className="text-xs font-medium text-foreground">{t.timeline.loop}</div>
-                            <div className="text-[10px] text-muted-foreground leading-tight">{t.timeline.loopDescription}</div>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => set_is_looping((arg0_prev) => !arg0_prev)}
-                            className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-                              is_looping ? 'bg-primary justify-end' : 'bg-muted justify-start border border-border'
-                            }`}
-                          >
-                            <div className="w-4 h-4 rounded-full bg-card shadow-xs transition-all" />
-                          </button>
-                        </div>
-                      </div>
-                    </div>
+                    <TimelineSettingsPopover
+                      availableKeyframes={available_keyframes}
+                      currentYear={current_year}
+                      customDaysStr={custom_days_str}
+                      customMonthsStr={custom_months_str}
+                      customSpeedInc={custom_speed_inc}
+                      customYearsStr={custom_years_str}
+                      isLooping={is_looping}
+                      isMobile={true}
+                      onBlurCustomField={handle_custom_field_blur}
+                      onChangeCustomField={handle_custom_field_change}
+                      onClose={() => set_is_settings_open(false)}
+                      onSelectPresetSpeed={handle_select_preset_speed}
+                      onToggleLoop={() => set_is_looping((arg0_prev) => !arg0_prev)}
+                      onToggleSnapToKeyframes={on_toggle_snap_to_keyframes}
+                      playbackSpeed={playback_speed}
+                      playbackSpeedMode={playback_speed_mode}
+                      snapToKeyframes={snap_to_keyframes}
+                      timelineMilestones={timeline_milestones}
+                    />
                   )}
                 </div>
 
@@ -812,62 +811,26 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
 
                 {/* Settings Pop-out Dialog */}
                 {is_settings_open && (
-                  <div className="absolute bottom-9 left-0 z-50 w-72 max-w-[calc(100vw-32px)] bg-card/95 backdrop-blur-md border border-border p-3 shadow-2xl space-y-3">
-                    <div className="flex items-center justify-between border-b border-border/60 pb-1.5">
-                      <span className="text-xs font-bold text-foreground flex items-center gap-1.5">
-                        <Icon name="update" className="text-sm text-primary" />
-                        {t.timeline.settings}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => set_is_settings_open(false)}
-                        className="text-muted-foreground hover:text-foreground text-xs cursor-pointer"
-                      >
-                        <Icon name="close" className="text-xs" />
-                      </button>
-                    </div>
-
-                    {/* Playback Speed */}
-                    {render_speed_controls()}
-
-                    {/* Keyframe Snapping */}
-                    <div className="pt-2 border-t border-border/40">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="text-xs font-medium text-foreground">{t.timeline.snap}</div>
-                          <div className="text-[10px] text-muted-foreground">{t.timeline.snapDescription}</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => on_toggle_snap_to_keyframes && on_toggle_snap_to_keyframes(!snap_to_keyframes)}
-                          className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                            snap_to_keyframes ? 'bg-primary justify-end' : 'bg-muted justify-start border border-border'
-                          }`}
-                        >
-                          <div className="w-4 h-4 rounded-full bg-card shadow-xs transition-all" />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Loop Playback */}
-                    <div className="pt-2 border-t border-border/40">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <div className="text-xs font-medium text-foreground">{t.timeline.loop}</div>
-                          <div className="text-[10px] text-muted-foreground">{t.timeline.loopDescription}</div>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => set_is_looping((arg0_prev) => !arg0_prev)}
-                          className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer ${
-                            is_looping ? 'bg-primary justify-end' : 'bg-muted justify-start border border-border'
-                          }`}
-                        >
-                          <div className="w-4 h-4 rounded-full bg-card shadow-xs transition-all" />
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                  <TimelineSettingsPopover
+                    availableKeyframes={available_keyframes}
+                    currentYear={current_year}
+                    customDaysStr={custom_days_str}
+                    customMonthsStr={custom_months_str}
+                    customSpeedInc={custom_speed_inc}
+                    customYearsStr={custom_years_str}
+                    isLooping={is_looping}
+                    isMobile={false}
+                    onBlurCustomField={handle_custom_field_blur}
+                    onChangeCustomField={handle_custom_field_change}
+                    onClose={() => set_is_settings_open(false)}
+                    onSelectPresetSpeed={handle_select_preset_speed}
+                    onToggleLoop={() => set_is_looping((arg0_prev) => !arg0_prev)}
+                    onToggleSnapToKeyframes={on_toggle_snap_to_keyframes}
+                    playbackSpeed={playback_speed}
+                    playbackSpeedMode={playback_speed_mode}
+                    snapToKeyframes={snap_to_keyframes}
+                    timelineMilestones={timeline_milestones}
+                  />
                 )}
               </div>
 

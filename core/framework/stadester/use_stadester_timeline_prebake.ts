@@ -17,9 +17,11 @@ import { buildStadesterOptsKey, buildStadesterViewKey } from './stadester_worker
 import type { WorkerInMessage, WorkerOutMessage } from './stadester_worker_protocol.ts'
 
 export interface UseStadesterTimelinePrebakeParams {
+  borderDataset?: string
   config?: StadesterConfig
   dataset: string
   effectiveYear: number
+  hasResult?: boolean
   includeAliases: boolean
   includePointsArray: boolean
   isOgCapture?: boolean
@@ -45,7 +47,7 @@ export interface UseStadesterTimelinePrebakeResult {
   prebuiltFrame: PrebuiltTimelineFrame | undefined
 }
 
-let MAX_PREBUILT_DESKTOP_FRAMES = 256
+let MAX_PREBUILT_DESKTOP_FRAMES = 440
 let MAX_PREBUILT_MOBILE_FRAMES = 48
 
 
@@ -65,6 +67,7 @@ export function useStadesterTimelinePrebake (
 
   //Declare local instance variables
   let [, set_prebuilt_tick] = useState<number>(0)
+  let can_use_timeline_ref = useRef<boolean>(false)
   let completed_packs_ref = useRef<Set<string>>(new Set())
   let current_year_ref = useRef<number>(p.effectiveYear)
   let failed_packs_ref = useRef<Set<string>>(new Set())
@@ -72,6 +75,7 @@ export function useStadesterTimelinePrebake (
   let last_served_year_ref = useRef<number>(-Infinity)
   let prebuilt_frames_ref = useRef<Map<number, PrebuiltTimelineFrame>>(new Map())
   let prebuilt_style_key_ref = useRef<string>('')
+  let schedule_prefetch_ref = useRef<() => void>(() => {})
   let active_window_range_ref = useRef<{ end: number; key: string; start: number } | null>(null)
   let is_mobile = typeof window !== 'undefined' && window.innerWidth < 768
   let was_playing_ref = useRef<boolean>(false)
@@ -84,6 +88,7 @@ export function useStadesterTimelinePrebake (
     p.isPlaying &&
     p.playbackSpeed > 0.1
   )
+  can_use_timeline_ref.current = can_use_timeline
 
   //Use regional/local bbox STADTL01 packs only when genuinely zoomed in (`z >= ~3.2`); global pack covers wide/low-zoom views with zero HTTP on pan/zoom
   let vb = p.viewportBudget
@@ -114,7 +119,12 @@ export function useStadesterTimelinePrebake (
       selectedCityKey: p.selectedCityKey,
     })
     : ''
-  let cur_style_view_key = `${p.dataset}:${p.minPop}:${fetch_max_cities}:${p.maxCities}:${p.includeAliases ? 1 : 0}:${effective_bbox_key}:${p.stadesterRevision}:${opts_key}:${view_key}`
+  let border_dataset = (
+    p.borderDataset === 'dejure_borders' ||
+    p.borderDataset === 'simplified_borders' ||
+    p.borderDataset === 'statistical_borders'
+  ) ? 'dejure_borders' : 'defacto_borders'
+  let cur_style_view_key = `${p.dataset}:${border_dataset}:${p.minPop}:${fetch_max_cities}:${p.maxCities}:${p.includeAliases ? 1 : 0}:${effective_bbox_key}:${p.stadesterRevision}:${opts_key}:${view_key}`
 
   let clearPrebuilt = useCallback(() => {
     prebuilt_frames_ref.current.clear()
@@ -178,6 +188,10 @@ export function useStadesterTimelinePrebake (
     //Wake React immediately whenever the current playback year OR a fresher monotonic catch-up frame arrives
     if (should_wake && (needed_cur_yr || prev_served < cur_yr))
       set_prebuilt_tick((arg0_prev) => arg0_prev + 1)
+
+    //Chain the next lookahead pack immediately once this pack completes with zero idle gap
+    if (arg0_msg.isFinal && can_use_timeline_ref.current)
+      schedule_prefetch_ref.current()
     return true
   }, [is_mobile])
 
@@ -214,6 +228,7 @@ export function useStadesterTimelinePrebake (
       includePointsArray: p.includePointsArray,
       isMobile: is_mobile,
       labelCollision: p.config?.labelCollision !== false,
+      labelFontSize: p.config?.labelFontSize ?? 1.0,
       largeCityContrast: p.config?.largeCityContrast ?? 1.0,
       opacity: p.config?.opacity !== undefined ? p.config.opacity : 0.7,
       populationPalette: p.config?.populationPalette || 'Plasma',
@@ -233,11 +248,12 @@ export function useStadesterTimelinePrebake (
     arg0_win: AlignedTimelineWindow,
     arg1_register_active: boolean,
     arg2_is_prefetch: boolean = false
-  ) => {
+  ): 'busy' | 'covered' | 'dispatched' => {
     if (!p.workerRef.current || !p.config)
-      return
+      return 'busy'
 
     if (prebuilt_style_key_ref.current !== cur_style_view_key) {
+      active_window_range_ref.current = null
       prebuilt_frames_ref.current.clear()
       completed_packs_ref.current.clear()
       failed_packs_ref.current.clear()
@@ -246,15 +262,17 @@ export function useStadesterTimelinePrebake (
       prebuilt_style_key_ref.current = cur_style_view_key
     }
 
-    let s_y = Math.max(-3500, Math.min(2026, arg0_win.startYear))
+    let s_y = Math.max(-10000, Math.min(2026, arg0_win.startYear))
     let e_y = Math.max(s_y, Math.min(2026, arg0_win.endYear))
     let step = Math.max(1, arg0_win.step)
+    let start_check_y = snapYearToAlignedWindow(s_y, arg0_win)
     let cur_check_y = snapYearToAlignedWindow(Math.max(s_y, Math.min(e_y, current_year_ref.current)), arg0_win)
     let end_check_y = snapYearToAlignedWindow(e_y, arg0_win)
     let mid_y = snapYearToAlignedWindow(Math.floor((s_y + e_y)/2), arg0_win)
     let map = prebuilt_frames_ref.current
     let spec: StadesterTimelineWindowSpec = {
       bboxKey: effective_bbox_key || undefined,
+      borderDataset: border_dataset,
       dataset: p.dataset,
       endYear: e_y,
       includeAliases: p.includeAliases,
@@ -265,24 +283,24 @@ export function useStadesterTimelinePrebake (
     }
     let pack_key = `${buildStadesterTimelineWindowKey(spec)}:${cur_style_view_key}`
     if (failed_packs_ref.current.has(pack_key))
-      return
+      return 'busy'
     if (arg1_register_active)
       registerStadesterTimelineWindow(spec)
 
     let is_covered = Boolean(
       (completed_packs_ref.current.has(pack_key) && map.has(cur_check_y) && map.has(end_check_y)) ||
-      (map.has(s_y) && map.has(mid_y) && map.has(end_check_y))
+      (map.has(start_check_y) && map.has(mid_y) && map.has(end_check_y))
     )
     if (is_covered) {
       if (arg1_register_active && !arg2_is_prefetch)
         active_window_range_ref.current = { end: e_y, key: pack_key, start: s_y }
-      return
+      return 'covered'
     }
 
     if (in_flight_packs_ref.current.has(pack_key))
-      return
+      return 'busy'
     if (arg2_is_prefetch && in_flight_packs_ref.current.size > 0)
-      return
+      return 'busy'
 
     //Worker cancels any previous LOAD_TIMELINE_PACK job; clear superseded in-flight entries so prefetch never stalls
     in_flight_packs_ref.current.clear()
@@ -292,6 +310,7 @@ export function useStadesterTimelinePrebake (
 
     p.workerRef.current.postMessage({
       bbox: effective_bbox_ref.current,
+      borderDataset: border_dataset,
       dataset: p.dataset,
       endYear: e_y,
       includeAliases: p.includeAliases,
@@ -307,8 +326,10 @@ export function useStadesterTimelinePrebake (
       type: 'LOAD_TIMELINE_PACK',
       viewportMaxCities: p.maxCities,
     } as WorkerInMessage)
+    return 'dispatched'
   }, [
     build_layout_template,
+    border_dataset,
     cur_style_view_key,
     effective_bbox_key,
     fetch_max_cities,
@@ -322,17 +343,43 @@ export function useStadesterTimelinePrebake (
     p.workerRef,
   ])
 
+  schedule_prefetch_ref.current = () => {
+    if (!can_use_timeline_ref.current || in_flight_packs_ref.current.size > 0)
+      return
+    let base_win = resolveStadesterPlaybackWindow(current_year_ref.current, is_mobile, use_local_bbox)
+    if (base_win.endYear >= 2026)
+      return
+    if (is_mobile || use_local_bbox) {
+      let span_yrs = Math.max(1, base_win.endYear - base_win.startYear)
+      if ((base_win.endYear - current_year_ref.current) > Math.max(20, span_yrs*0.65))
+        return
+      let next_win = resolveStadesterPlaybackWindow(base_win.endYear + 1, is_mobile, use_local_bbox)
+      dispatch_timeline_window(next_win, true, true)
+      return
+    }
+    //Desktop global: continuously pipeline up to 4 windows ahead (<= 400 frames <= 440 LRU) so heavy packs arrive early even on slow WAN
+    let cursor_end = base_win.endYear
+    for (let ahead = 0; ahead < 4 && cursor_end < 2026 && in_flight_packs_ref.current.size === 0; ahead++) {
+      let next_win = resolveStadesterPlaybackWindow(cursor_end + 1, false, false)
+      let status = dispatch_timeline_window(next_win, true, true)
+      if (status !== 'covered')
+        break
+      cursor_end = next_win.endYear
+    }
+  }
+
   useLayoutEffect(() => {
-    setStadesterLivePlaybackOwner(can_use_timeline ? p.dataset : null)
+    setStadesterLivePlaybackOwner(can_use_timeline ? `${p.dataset}:${border_dataset}` : null)
     return () => {
       setStadesterLivePlaybackOwner(null)
     }
-  }, [can_use_timeline, p.dataset])
+  }, [border_dataset, can_use_timeline, p.dataset])
 
   //Dispatch `LOAD_TIMELINE_PACK` synchronously before paint when playback begins (aligned buckets prevent sliding-window storms)
   useLayoutEffect(() => {
     if (!can_use_timeline) {
       was_playing_ref.current = false
+      active_window_range_ref.current = null
       return
     }
     let just_started_playing = !was_playing_ref.current
@@ -344,6 +391,7 @@ export function useStadesterTimelinePrebake (
       return
 
     if (prebuilt_style_key_ref.current !== cur_style_view_key) {
+      active_window_range_ref.current = null
       prebuilt_frames_ref.current.clear()
       completed_packs_ref.current.clear()
       failed_packs_ref.current.clear()
@@ -360,6 +408,7 @@ export function useStadesterTimelinePrebake (
     if (!prebuilt_frames_ref.current.has(snapped_year)) {
       p.workerRef.current.postMessage({
         bbox: effective_bbox_ref.current,
+        borderDataset: border_dataset,
         dataset: p.dataset,
         includeAliases: p.includeAliases,
         layoutTemplate: build_layout_template(),
@@ -372,25 +421,32 @@ export function useStadesterTimelinePrebake (
       } as WorkerInMessage)
     }
 
-    dispatch_timeline_window(aligned_win, true, false)
-    let span_yrs = Math.max(1, aligned_win.endYear - aligned_win.startYear)
-    if (aligned_win.endYear < 2026 && (aligned_win.endYear - p.effectiveYear) <= Math.max(20, span_yrs*0.65) && in_flight_packs_ref.current.size === 0) {
-      let next_win = resolveStadesterPlaybackWindow(aligned_win.endYear + 1, is_mobile, use_local_bbox)
-      dispatch_timeline_window(next_win, true, true)
-    }
-  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, build_layout_template, can_use_timeline, cur_style_view_key, dispatch_timeline_window, fetch_max_cities, is_mobile, p.config, p.dataset, p.effectiveYear, p.includeAliases, p.maxCities, p.minPop, p.workerRef, snapped_year, use_local_bbox])
+    let cur_status = dispatch_timeline_window(aligned_win, true, false)
+    if (cur_status === 'covered' && in_flight_packs_ref.current.size === 0)
+      schedule_prefetch_ref.current()
+  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, border_dataset, build_layout_template, can_use_timeline, cur_style_view_key, dispatch_timeline_window, fetch_max_cities, is_mobile, p.config, p.dataset, p.effectiveYear, p.includeAliases, p.maxCities, p.minPop, p.workerRef, snapped_year, use_local_bbox])
 
-  //Idle background pre-bake for current aligned desktop window (any era, global or local viewport) so Play starts immediately
+  //Idle background pre-bake for current aligned desktop window after first cities render settles so cold boot stays stutter-free
   useEffect(() => {
-    if (p.isOgCapture || p.isPlaying || is_mobile || !p.config?.enabled || !p.workerRef.current)
+    if (p.isOgCapture || p.isPlaying || is_mobile || !p.config?.enabled || !p.workerRef.current || !p.hasResult)
       return
+    let idle_id: number | null = null
     let timer_id = setTimeout(() => {
-      dispatch_timeline_window(aligned_win, false)
-    }, 60)
+      let run_prebake = () => {
+        idle_id = null
+        dispatch_timeline_window(aligned_win, false)
+      }
+      if (typeof window !== 'undefined' && typeof (window as any).requestIdleCallback === 'function')
+        idle_id = (window as any).requestIdleCallback(run_prebake, { timeout: 1500 })
+      else
+        run_prebake()
+    }, 1800)
     return () => {
       clearTimeout(timer_id)
+      if (idle_id !== null && typeof window !== 'undefined' && typeof (window as any).cancelIdleCallback === 'function')
+        (window as any).cancelIdleCallback(idle_id)
     }
-  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, dispatch_timeline_window, is_mobile, p.config?.enabled, p.includePointsArray, p.isOgCapture, p.isPlaying, p.workerRef])
+  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, dispatch_timeline_window, is_mobile, p.config?.enabled, p.hasResult, p.includePointsArray, p.isOgCapture, p.isPlaying, p.workerRef])
 
   let prebuilt_frame: PrebuiltTimelineFrame | undefined = undefined
   if (can_use_timeline && prebuilt_style_key_ref.current === cur_style_view_key) {

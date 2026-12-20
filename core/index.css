@@ -7,6 +7,7 @@
 
 /* -- Vercengen themes & shadcn adaptation -- */
 :root {
+  color-scheme: dark;
   --navbar-height: 2rem;
 
   --accent-primary-colour: rgba(200, 40, 40);
@@ -57,7 +58,9 @@
   --radius: 0px;
 }
 
-:root[data-theme="light"] {
+:root[data-theme="light"],
+html.light {
+  color-scheme: light;
   --accent-primary-colour: rgb(200, 40, 40);
   --accent-secondary-colour: rgb(180, 32, 32);
   --accent-tertiary-colour: rgba(15, 23, 42, 0.20);
@@ -94,7 +97,7 @@
 
 @theme inline {
   --font-sans: 'Karla', sans-serif;
-  --font-mono: 'Fira Code', monospace;
+  --font-mono: 'Karla', sans-serif;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -117,99 +120,117 @@
   --color-toggled: var(--toggled-on-colour);
 }
 
-html,
-head,
-body {
-  height: 100%;
-  height: var(--app-height, 100dvh);
-  max-height: var(--app-height, 100dvh);
-  margin: 0px;
-  overflow: hidden;
-  width: 100%;
+@layer base {
+  html,
+  head,
+  body {
+    height: 100%;
+    height: var(--app-height, 100dvh);
+    max-height: var(--app-height, 100dvh);
+    margin: 0px;
+    overflow: hidden;
+    width: 100%;
+  }
+
+  *,
+  ::before,
+  ::after {
+    font-family: var(--body-font-family), sans-serif;
+    border-color: var(--border);
+    box-sizing: border-box;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+    scrollbar-width: thin;
+  }
+
+  :root[data-theme="light"] *,
+  :root[data-theme="light"] ::before,
+  :root[data-theme="light"] ::after {
+    scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
+  }
+
+  body {
+    font-family: var(--body-font-family), sans-serif;
+    font-size: var(--body-font-size);
+    font-weight: var(--body-font-weight);
+    color: var(--body-colour);
+    background-color: var(--bg-primary-colour);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--header-font-family), sans-serif;
+    font-size: var(--header-font-size);
+    font-weight: var(--header-font-weight);
+    color: var(--header-colour);
+  }
+
+  b,
+  strong {
+    font-weight: 700;
+  }
+
+  button,
+  input,
+  select,
+  textarea {
+    font-size: inherit;
+  }
+
+  /* -- Rem fix -- */
+
+  button,
+  [role="button"] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  [role="button"][aria-disabled="true"] {
+    cursor: not-allowed;
+  }
+
+  canvas,
+  iframe {
+    user-select: none;
+  }
+
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    margin-left: var(--cell-padding);
+  }
+
+  input[type="checkbox"] {
+    width: var(--body-font-size);
+    height: var(--body-font-size);
+    min-width: var(--body-font-size);
+    min-height: var(--body-font-size);
+    margin: 0;
+    vertical-align: middle;
+  }
+
+  code,
+  kbd,
+  pre {
+    font-family: var(--monospace-font-family), monospace !important;
+  }
 }
 
-*,
-::before,
-::after {
+/* -- Enforce ui.md rule 1: monospace strictly reserved for <code>, <kbd>, and <pre> -- */
+.font-mono:not(code):not(kbd):not(pre):not(code *):not(kbd *):not(pre *) {
   font-family: var(--body-font-family), sans-serif;
-  border-color: var(--border);
-  box-sizing: border-box;
-  scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
-  scrollbar-width: thin;
-}
-
-:root[data-theme="light"] *,
-:root[data-theme="light"] ::before,
-:root[data-theme="light"] ::after {
-  scrollbar-color: rgba(0, 0, 0, 0.25) transparent;
-}
-
-body {
-  font-family: var(--body-font-family), sans-serif;
-  font-size: var(--body-font-size);
-  font-weight: var(--body-font-weight);
-  color: var(--body-colour);
-  background-color: var(--bg-primary-colour);
-  -webkit-font-smoothing: antialiased;
-}
-
-h1,
-h2,
-h3,
-h4,
-h5,
-h6 {
-  font-family: var(--header-font-family), sans-serif;
-  font-size: var(--header-font-size);
-  font-weight: var(--header-font-weight);
-  color: var(--header-colour);
-}
-
-b,
-strong {
-  font-weight: 700;
-}
-
-button,
-input,
-select,
-textarea {
-  font-size: inherit;
-}
-
-/* -- Rem fix -- */
-
-button,
-[role="button"] {
-  cursor: pointer;
-}
-
-button:disabled,
-[role="button"][aria-disabled="true"] {
-  cursor: not-allowed;
-}
-
-canvas,
-iframe {
-  user-select: none;
-}
-
-input[type="number"]::-webkit-inner-spin-button,
-input[type="number"]::-webkit-outer-spin-button {
-  margin-left: var(--cell-padding);
-}
-
-input[type="checkbox"] {
-  width: var(--body-font-size);
-  height: var(--body-font-size);
-  min-width: var(--body-font-size);
-  min-height: var(--body-font-size);
-  margin: 0;
-  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
 }
 
 code,
-pre {
+kbd,
+pre,
+pre code,
+code *,
+kbd * {
   font-family: var(--monospace-font-family), monospace !important;
 }
 

@@ -7,12 +7,12 @@ export let badgeVariants = cva(
   {
     variants: {
       variant: {
-        default: 'border-transparent bg-sky-500/20 text-sky-300 border-sky-500/30',
-        secondary: 'border-transparent bg-slate-800 text-slate-300 border-slate-700',
-        destructive: 'border-transparent bg-red-500/20 text-red-300 border-red-500/30',
-        outline: 'text-slate-300 border-slate-700',
-        emerald: 'border-transparent bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
-        amber: 'border-transparent bg-amber-500/20 text-amber-300 border-amber-500/30',
+        default: 'border-transparent bg-sky-500/20 text-sky-500 border-sky-500/30',
+        secondary: 'border-border bg-secondary text-secondary-foreground',
+        destructive: 'border-transparent bg-primary/20 text-primary border-primary/30',
+        outline: 'text-foreground border-border',
+        emerald: 'border-transparent bg-[var(--toggled-on-colour)]/20 text-[var(--toggled-on-colour)] border-[var(--toggled-on-colour)]/30',
+        amber: 'border-transparent bg-amber-500/20 text-amber-500 border-amber-500/30',
       },
     },
     defaultVariants: {

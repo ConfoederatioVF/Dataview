@@ -16,6 +16,53 @@ import type { ColorPalette, DataFormat, MapModeItem, ScaleType } from '@framewor
 import type { ParsedUrlState } from '@framework/utils/url_state.ts'
 
 /**
+ * Shallow-compares two flat config records (treating nested plain objects by JSON equality)
+ * so `/api/layers` hydration never replaces state references with identical copies during boot.
+ *
+ * @param {Record<string, any>} arg0_prev
+ * @param {Record<string, any>} arg1_next
+ *
+ * @returns {boolean}
+ */
+function areHydratedConfigsEqual (arg0_prev: Record<string, any>, arg1_next: Record<string, any>): boolean {
+  //Convert from parameters
+  let next_cfg = arg1_next
+  let prev_cfg = arg0_prev
+
+  //Guard clauses
+  if (prev_cfg === next_cfg)
+    return true
+
+  //Declare local instance variables
+  let next_keys = Object.keys(next_cfg)
+  let prev_keys = Object.keys(prev_cfg)
+
+  //Guard clauses
+  if (prev_keys.length !== next_keys.length)
+    return false
+
+  //Function body
+  for (let i = 0; i < prev_keys.length; i++) {
+    let k = prev_keys[i]
+    let pv = prev_cfg[k]
+    let nv = next_cfg[k]
+    if (Object.is(pv, nv))
+      continue
+    if (pv && nv && typeof pv === 'object' && typeof nv === 'object') {
+      try {
+        if (JSON.stringify(pv) === JSON.stringify(nv))
+          continue
+      } catch {}
+    }
+    return false
+  }
+
+  //Return statement
+  return true
+}
+
+
+/**
  * Resolves the default variable selectors for a given data layer, preserving valid existing options.
  *
  * @param {ParsedDataLayer | null} arg0_layer
@@ -404,8 +451,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                     strokeColor: effective_stroke,
                   }
               if (!url_b)
-                return base_next
-              return {
+                return areHydratedConfigsEqual(arg0_prev, base_next) ? arg0_prev : base_next
+              let merged_b = {
                 ...base_next,
                 enabled: (url_b.enabled !== undefined) ? url_b.enabled : base_next.enabled,
                 fillOpacity: (url_b.fillOpacity !== undefined) ? url_b.fillOpacity : base_next.fillOpacity,
@@ -417,6 +464,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                 strokeWidth: (url_b.strokeWidth !== undefined) ? url_b.strokeWidth : base_next.strokeWidth,
                 unifiedTiers: (url_b.unifiedTiers !== undefined) ? url_b.unifiedTiers : base_next.unifiedTiers,
               }
+              return areHydratedConfigsEqual(arg0_prev, merged_b) ? arg0_prev : merged_b
             })
 
             let stadester_layer = data.layers.stadester || (Object.values(data.layers) as ParsedDataLayer[]).find((arg0_l) => arg0_l.id.includes('stadester'))
@@ -446,6 +494,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                       : (opts.heuristic_culling ?? opts.heuristicCulling ?? arg0_prev.heuristicCulling ?? true))
                     : arg0_prev.heuristicCulling,
                   labelCollision: apply_initial_defaults ? (opts.label_collision ?? opts.labelCollision ?? arg0_prev.labelCollision) : arg0_prev.labelCollision,
+                  labelFontSize: apply_initial_defaults ? (opts.label_font_size ?? opts.labelFontSize ?? arg0_prev.labelFontSize ?? 1.0) : arg0_prev.labelFontSize,
+                  labelOpacity: apply_initial_defaults ? (opts.label_opacity ?? opts.labelOpacity ?? arg0_prev.labelOpacity ?? 1.0) : arg0_prev.labelOpacity,
                   largeCityContrast: apply_initial_defaults ? (opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast) : arg0_prev.largeCityContrast,
                   maxCities: apply_initial_defaults ? (opts.max_cities ?? opts.maxCities ?? arg0_prev.maxCities) : arg0_prev.maxCities,
                   minPop: apply_initial_defaults ? (opts.min_pop ?? opts.minPop ?? arg0_prev.minPop) : arg0_prev.minPop,
@@ -457,8 +507,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                   showLabels: apply_initial_defaults ? (opts.show_labels ?? opts.showLabels ?? arg0_prev.showLabels) : arg0_prev.showLabels,
                 }
                 if (!apply_initial_defaults || !url_s)
-                  return merged_stad
-                return {
+                  return areHydratedConfigsEqual(arg0_prev, merged_stad) ? arg0_prev : merged_stad
+                let final_stad = {
                   ...merged_stad,
                   bubbleSize: url_s.bubbleSize ?? merged_stad.bubbleSize,
                   capitalColorMode: url_s.capitalColorMode ?? merged_stad.capitalColorMode,
@@ -471,6 +521,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                   halo: url_s.halo ?? merged_stad.halo,
                   heuristicCulling: url_s.heuristicCulling ?? merged_stad.heuristicCulling,
                   labelCollision: url_s.labelCollision ?? merged_stad.labelCollision,
+                  labelFontSize: url_s.labelFontSize ?? merged_stad.labelFontSize,
+                  labelOpacity: url_s.labelOpacity ?? merged_stad.labelOpacity,
                   largeCityContrast: url_s.largeCityContrast ?? merged_stad.largeCityContrast,
                   maxCities: url_s.maxCities ?? merged_stad.maxCities,
                   minPop: url_s.minPop ?? merged_stad.minPop,
@@ -481,6 +533,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                   showCapitalUnderlines: url_s.showCapitalUnderlines ?? merged_stad.showCapitalUnderlines,
                   showLabels: url_s.showLabels ?? merged_stad.showLabels,
                 }
+                return areHydratedConfigsEqual(arg0_prev, final_stad) ? arg0_prev : final_stad
               })
             }
             if (layer_keys.length > 0) {

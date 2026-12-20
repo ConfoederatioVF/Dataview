@@ -46,6 +46,7 @@ export interface UseAppSettingsPersistenceOptions {
   color_palette: ColorPalette
   colourbar_width: number
   countries_mode: boolean
+  custom_speed_increment: { days: number; months: number; years: number }
   custom_vector_visible: boolean
   data_format: DataFormat
   heightmap_config: HeightmapConfig
@@ -71,6 +72,7 @@ export interface UseAppSettingsPersistenceOptions {
   open_folders: Record<string, boolean>
   percentile_list: string
   playback_speed: number
+  playback_speed_mode: 'preset' | 'custom'
   projection: ProjectionType
   reset_nonce: number
   rsna_config: RsnaConfig
@@ -292,6 +294,8 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       halo: opts.stadester_config.halo,
       heuristicCulling: opts.stadester_config.heuristicCulling,
       labelCollision: opts.stadester_config.labelCollision,
+      labelFontSize: opts.stadester_config.labelFontSize,
+      labelOpacity: opts.stadester_config.labelOpacity,
       largeCityContrast: opts.stadester_config.largeCityContrast,
       maxCities: opts.stadester_config.maxCities,
       minPop: opts.stadester_config.minPop,
@@ -305,9 +309,15 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
     },
     syncMonthWithTimeline: opts.sync_month_with_timeline,
     timeline: {
+      customSpeedIncrement: {
+        days: opts.custom_speed_increment.days,
+        months: opts.custom_speed_increment.months,
+        years: opts.custom_speed_increment.years,
+      },
       isCollapsed: opts.timeline_collapsed,
       isLooping: opts.timeline_looping,
       playbackSpeed: opts.playback_speed,
+      playbackSpeedMode: opts.playback_speed_mode,
     },
     version: 1,
     visualisation: {

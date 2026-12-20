@@ -128,6 +128,7 @@ let active_timeline_controller: AbortController | null = null
 let active_timeline_job_id = 0
 let active_tl_pack: {
   bbox_key: string
+  border_dataset: string
   dataset: string
   include_aliases: boolean
   max_cities: number
@@ -265,9 +266,10 @@ export async function handleLiveDirectSync (
       pending_direct_sync_msg = null
 
       let yr = msg.targetYear
+      let border_ds = msg.borderDataset || 'defacto_borders'
       let bbox_key = msg.bbox ? msg.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
       let slice_suffix = bbox_key ? `:${bbox_key}` : ''
-      let yk = `${msg.dataset}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
+      let yk = `${msg.dataset}:${border_ds}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
       let slice = ctx.yearSliceCache.get(yk)
       let fetch_ok = Boolean(slice)
 
@@ -276,6 +278,7 @@ export async function handleLiveDirectSync (
         !slice &&
         active_tl_pack &&
         active_tl_pack.dataset === msg.dataset &&
+        active_tl_pack.border_dataset === border_ds &&
         active_tl_pack.bbox_key === bbox_key &&
         active_tl_pack.max_cities === msg.maxCities &&
         active_tl_pack.include_aliases === Boolean(msg.includeAliases) &&
@@ -299,6 +302,7 @@ export async function handleLiveDirectSync (
         direct_sync_controller = controller
         let url_params = buildCitiesQueryParams({
           bbox: msg.bbox,
+          borderDataset: border_ds,
           dataset: msg.dataset,
           includeAliases: msg.includeAliases,
           maxCities: msg.maxCities,
@@ -371,6 +375,7 @@ export async function handleLiveDirectSync (
           includePointsArray: Boolean(tpl.includePointsArray),
           isMobile: Boolean(tpl.isMobile),
           labelCollision: tpl.labelCollision !== false,
+          labelFontSize: tpl.labelFontSize ?? 1.0,
           largeCityContrast: tpl.largeCityContrast ?? 1.0,
           maxCities: msg.viewportMaxCities ?? msg.maxCities,
           opacity: tpl.opacity !== undefined ? tpl.opacity : 0.7,
@@ -520,6 +525,7 @@ export async function handleLoadTimelinePack (
   let msg = arg0_msg
 
   //Function body
+  let border_ds = msg.borderDataset || 'defacto_borders'
   let step = Math.max(1, Math.min(200, Math.round(msg.step || 1)))
   let bbox_key = msg.bbox ? msg.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
   let url_params = new URLSearchParams({
@@ -530,6 +536,8 @@ export async function handleLoadTimelinePack (
     startYear: String(msg.startYear),
     step: String(step),
   })
+  if (border_ds !== 'defacto_borders')
+    url_params.set('borderDataset', border_ds)
   if (bbox_key)
     url_params.set('bbox', bbox_key)
   if (msg.includeAliases)
@@ -566,6 +574,7 @@ export async function handleLoadTimelinePack (
   let resident_matches = Boolean(
     active_tl_pack &&
     active_tl_pack.dataset === msg.dataset &&
+    active_tl_pack.border_dataset === border_ds &&
     active_tl_pack.bbox_key === bbox_key &&
     active_tl_pack.max_cities === msg.maxCities &&
     active_tl_pack.include_aliases === Boolean(msg.includeAliases) &&
@@ -575,7 +584,7 @@ export async function handleLoadTimelinePack (
   //Check if all requested years are already resident in `worker_year_slice_cache` or `active_tl_pack`
   let missing_any = false
   for (let i = 0; i < years.length; i++) {
-    let yk = `${msg.dataset}:${years[i]}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
+    let yk = `${msg.dataset}:${border_ds}:${years[i]}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
     if (!ctx.yearSliceCache.has(yk)) {
       if (resident_matches && active_tl_pack!.year_to_idx.has(years[i]))
         continue
@@ -621,6 +630,7 @@ export async function handleLoadTimelinePack (
         tl_year_to_idx.set(parsed_tl.frame_years[fi], fi)
       active_tl_pack = {
         bbox_key,
+        border_dataset: border_ds,
         dataset: msg.dataset,
         include_aliases: Boolean(msg.includeAliases),
         max_cities: msg.maxCities,
@@ -654,6 +664,7 @@ export async function handleLoadTimelinePack (
       includePointsArray: Boolean(tpl.includePointsArray),
       isMobile: Boolean(tpl.isMobile),
       labelCollision: tpl.labelCollision !== false,
+      labelFontSize: tpl.labelFontSize ?? 1.0,
       largeCityContrast: tpl.largeCityContrast ?? 1.0,
       maxCities: msg.viewportMaxCities ?? msg.maxCities,
       opacity: tpl.opacity !== undefined ? tpl.opacity : 0.7,
@@ -717,7 +728,7 @@ export async function handleLoadTimelinePack (
 
       for (let bi = 0; bi < batch_years.length; bi++) {
         let yr = batch_years[bi]
-        let yk = `${msg.dataset}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
+        let yk = `${msg.dataset}:${border_ds}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
         let slice = ctx.yearSliceCache.get(yk)
         if (!slice && parsed_tl && tl_year_to_idx) {
           let fi = tl_year_to_idx.get(yr)

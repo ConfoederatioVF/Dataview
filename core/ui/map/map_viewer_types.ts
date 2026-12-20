@@ -109,6 +109,7 @@ export interface MapViewerProps {
   onSelectCountry?: (country: CountryFeature | null) => void
   onSelectLayer?: (arg0_layer_id: string) => void
   onSetCursorLngLat?: (arg0_coord: [number, number] | null) => void
+  onSetLightMode?: (arg0_light: boolean) => void
   onShareLink?: () => void
   onToggleAnalytics: () => void
   onToggleCountriesMode?: (enabled: boolean) => void

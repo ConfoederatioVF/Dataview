@@ -782,7 +782,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
                     <button
                       type="button"
                       onClick={(arg0_e) => handle_single_capital_click(single_cap, arg0_e)}
-                      className="underline text-foreground hover:text-white cursor-pointer transition-colors"
+                      className="underline text-foreground hover:text-primary cursor-pointer transition-colors"
                       title={single_cap}
                     >
                       {single_cap}

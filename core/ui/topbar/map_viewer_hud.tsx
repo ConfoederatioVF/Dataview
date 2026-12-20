@@ -86,6 +86,7 @@ export interface MapViewerHUDProps {
   onIsolateCategory?: (arg0_id: number | null) => void
   onResetDefaults?: () => void
   onResizeColourbarWidth?: (arg0_w: number) => void
+  onSetLightMode?: (arg0_light: boolean) => void
   onShareLink?: () => void
   onToggleAnalytics: () => void
   onToggleDraw?: () => void
@@ -214,6 +215,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let on_isolate_category = props.onIsolateCategory
   let on_reset_defaults = props.onResetDefaults
   let on_resize_colourbar_width = props.onResizeColourbarWidth
+  let on_set_light_mode = props.onSetLightMode
   let on_share_link = props.onShareLink
   let on_toggle_analytics = props.onToggleAnalytics
   let on_toggle_draw = props.onToggleDraw
@@ -826,7 +828,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                 </div>
 
                 {/* Theme */}
-                {on_toggle_light_mode && (
+                {(on_set_light_mode || on_toggle_light_mode) && (
                   <div className="space-y-1.5">
                     <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
                       <span>{t.settings.theme || 'Theme'}</span>
@@ -835,7 +837,9 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                       value={light_mode ? 'light' : 'dark'}
                       onValueChange={(arg0_val) => {
                         let wants_light = arg0_val === 'light'
-                        if (wants_light !== light_mode)
+                        if (on_set_light_mode)
+                          on_set_light_mode(wants_light)
+                        else if (wants_light !== light_mode && on_toggle_light_mode)
                           on_toggle_light_mode()
                       }}
                     >
@@ -862,8 +866,8 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                     <button
                       type="button"
                       onClick={() => set_show_graticule(!show_graticule)}
-                      className={`px-2 py-0.5 rounded-none text-[10px] font-mono font-bold cursor-pointer transition-colors ${show_graticule
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-xs'
+                      className={`px-2 py-0.5 rounded-none text-[10px] font-bold cursor-pointer transition-colors ${show_graticule
+                        ? 'bg-[var(--toggled-on-colour)] text-white hover:brightness-110 shadow-xs'
                         : 'bg-muted text-muted-foreground hover:text-foreground'
                         }`}
                     >
@@ -884,8 +888,8 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                     <button
                       type="button"
                       onClick={on_toggle_tooltips}
-                      className={`px-2 py-0.5 rounded-none text-[10px] font-mono font-bold cursor-pointer transition-colors ${show_tooltips
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-xs'
+                      className={`px-2 py-0.5 rounded-none text-[10px] font-bold cursor-pointer transition-colors ${show_tooltips
+                        ? 'bg-[var(--toggled-on-colour)] text-white hover:brightness-110 shadow-xs'
                         : 'bg-muted text-muted-foreground hover:text-foreground'
                         }`}
                     >

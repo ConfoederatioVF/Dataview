@@ -67,6 +67,8 @@
             halo: false,
             heuristic_culling: true,
             label_collision: true,
+            label_font_size: 1.0,
+            label_opacity: 1.0,
             large_city_contrast: 1.0,
             max_cities: 4000,
             min_pop: 1000,

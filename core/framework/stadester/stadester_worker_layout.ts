@@ -48,6 +48,7 @@ export interface ColumnarLayoutRequest {
   includePointsArray: boolean
   isMobile: boolean
   labelCollision: boolean
+  labelFontSize?: number
   largeCityContrast: number
   maxCities: number
   opacity: number

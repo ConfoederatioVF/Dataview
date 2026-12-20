@@ -356,6 +356,8 @@ export function buildShareUrl (
     let def_lc = s_defaults.largeCityContrast ?? 1.0
     let def_lb = s_defaults.showLabels ?? true
     let def_col = s_defaults.labelCollision ?? true
+    let def_lfs = s_defaults.labelFontSize ?? 1.0
+    let def_lo = s_defaults.labelOpacity ?? 1.0
     let def_hc = s_defaults.heuristicCulling ?? true
     let def_cap = s_defaults.showCapitals ?? true
     let def_cu = s_defaults.showCapitalUnderlines ?? false
@@ -388,6 +390,10 @@ export function buildShareUrl (
       st_diff.showLabels = snap.stadesterConfig.showLabels
     if (snap.stadesterConfig.labelCollision !== def_col)
       st_diff.labelCollision = snap.stadesterConfig.labelCollision
+    if (snap.stadesterConfig.labelFontSize !== undefined && Math.abs(snap.stadesterConfig.labelFontSize - def_lfs) > 0.005)
+      st_diff.labelFontSize = snap.stadesterConfig.labelFontSize
+    if (snap.stadesterConfig.labelOpacity !== undefined && Math.abs(snap.stadesterConfig.labelOpacity - def_lo) > 0.005)
+      st_diff.labelOpacity = snap.stadesterConfig.labelOpacity
     if (Boolean(snap.stadesterConfig.heuristicCulling ?? true) !== def_hc)
       st_diff.heuristicCulling = Boolean(snap.stadesterConfig.heuristicCulling ?? true)
     if ((snap.stadesterConfig.showCapitals ?? true) !== def_cap)
@@ -722,6 +728,10 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`lb:${s.showLabels ? 1 : 0}`)
   if (s.labelCollision !== undefined)
     parts.push(`col:${s.labelCollision ? 1 : 0}`)
+  if (s.labelFontSize !== undefined)
+    parts.push(`lfs:${formatCompactNumber(s.labelFontSize, 2)}`)
+  if (s.labelOpacity !== undefined)
+    parts.push(`lo:${formatCompactNumber(s.labelOpacity, 2)}`)
   if (s.heuristicCulling !== undefined)
     parts.push(`hc:${s.heuristicCulling ? 1 : 0}`)
   if (s.showCapitals !== undefined)

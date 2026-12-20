@@ -520,9 +520,9 @@ export function queryAdm0MetadataFromV3Sync (
     let st_id = kf_st_arr[active_k] >= 0 ? kf_st_arr[active_k] : undefined
     let cap_info = getStateCapitalInfo(st_id, arg1_date_obj.year, name, arg3_get_state_by_id)
     let rgba = kf_rgb_arr[active_k]
-    let fill_hex = cap_info.fill_color || (rgba !== 0
+    let fill_hex = (rgba !== 0)
       ? `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
-      : undefined)
+      : cap_info.fill_color
     let gb4 = gid*4
     let bbox: [number, number, number, number] = [
       arch0.geom_bbox[gb4 + 0],
@@ -706,9 +706,9 @@ export function queryAdm0SingleFeatureFromV3Sync (
   let st_id = lvl.kf_state_id[final_kidx] >= 0 ? lvl.kf_state_id[final_kidx] : undefined
   let cap_info = getStateCapitalInfo(st_id, arg1_date_obj.year, name, arg5_get_state_by_id)
   let rgba = lvl.kf_fill_rgba[final_kidx]
-  let fill_hex = base_props.polygonFill || cap_info.fill_color || (rgba !== 0
+  let fill_hex = (rgba !== 0)
     ? `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
-    : undefined)
+    : (base_props.polygonFill || cap_info.fill_color)
   let start_d = UfDate.convertTimestampToDate(lvl.ent_start_ts[final_eidx])
   let end_ts = lvl.ent_end_ts[final_eidx]
   let end_d = end_ts < 999999999990 ? UfDate.convertTimestampToDate(end_ts) : null

@@ -5,10 +5,18 @@ import {
   markDead4Box,
 } from './stadester_collision_grid.ts'
 import {
+  calcLabelFontSizeFromHalfHeight,
+  calcLabelFontSizePx,
+  calcLabelHalfHeightPx,
+  calcLabelWidthPxFromEm,
+  compareLabelsByPriorityAsc,
+  LABEL_MIN_WIDTH_PX,
+} from './stadester_label_metrics.ts'
+import {
   ensureCachedEqualEarthXY,
   ensureCachedGlobeXYZ,
   getCachedLabelMeta,
-  getCachedShortNameLen,
+  getCachedShortNameEm,
   type SliceRenderCache,
 } from './stadester_layout_accel.ts'
 import { calcMercatorYFast } from './stadester_subquad.ts'
@@ -99,6 +107,7 @@ export interface PlacerState {
   is_equal_earth: boolean
   is_globe: boolean
   is_unit_contrast: boolean
+  label_font_scale: number
   lbl_wrap: boolean
   m_c_lng: number
   m_c_merc_y: number
@@ -278,27 +287,20 @@ export function sortPlacedLabelsAsc (arg0_labels: WorkerPlacedLabel[]): WorkerPl
     }
   }
   if (!ok) {
-    labels.sort((arg0_a, arg1_b) => (arg0_a.population || 0) - (arg1_b.population || 0))
+    labels.sort(compareLabelsByPriorityAsc)
     return labels
   }
   if (cap_end === 0 || cap_end === n) {
     labels.reverse()
     return labels
   }
+  //Painter's order: non-capitals ascending first, then capitals ascending last so capitals always draw on top
   let out: WorkerPlacedLabel[] = new Array(n)
-  let c = cap_end - 1
-  let k = n - 1
   let w = 0
-  for (; c >= 0 && k >= cap_end;) {
-    if ((labels[c].population || 0) <= (labels[k].population || 0))
-      out[w++] = labels[c--]
-    else
-      out[w++] = labels[k--]
-  }
-  for (; c >= 0;)
-    out[w++] = labels[c--]
-  for (; k >= cap_end;)
-    out[w++] = labels[k--]
+  for (let i = n - 1; i >= cap_end; i--)
+    out[w++] = labels[i]
+  for (let i = cap_end - 1; i >= 0; i--)
+    out[w++] = labels[i]
 
   //Return statement
   return out
@@ -427,13 +429,8 @@ export function sweepFlatMercatorCandidates (
       continue
     let hh = hf[o8 + 5]
     if (hh === 0) {
-      let pop_v = pops[s_idx]
-      let fs_v = 9 + Math.log10(pop_v > 1000 ? pop_v : 1000)*0.9
-      if (fs_v < 10)
-        fs_v = 10
-      else if (fs_v > 15)
-        fs_v = 15
-      hh = (fs_v + 4)*0.5
+      let fs_v = calcLabelFontSizePx(pops[s_idx])
+      hh = calcLabelHalfHeightPx(fs_v)
       hf[o8 + 5] = hh
     }
     let box_y1 = sy - hh
@@ -443,11 +440,11 @@ export function sweepFlatMercatorCandidates (
     if (tw > 0) {
       box_x2 = box_x1 + tw
       if (d4_row_off >= 0) {
-        let d4x2 = Math.floor((box_x2 + 62.2)*0.25)
+        let d4x2 = Math.floor((box_x2 - LABEL_MIN_WIDTH_PX + 80)*0.25)
         if (d4x2 >= 0 && d4x2 < d4_cols && (d4[d4_row_off + (d4x2 >>> 5)] & (1 << (d4x2 & 31))) !== 0)
           continue
         if (tw > 52) {
-          let d4xm = Math.floor(((box_x1 + box_x2 - 17.8)*0.5 + 80)*0.25)
+          let d4xm = Math.floor(((box_x1 + box_x2 - LABEL_MIN_WIDTH_PX)*0.5 + 80)*0.25)
           if (d4xm >= 0 && d4xm < d4_cols && (d4[d4_row_off + (d4xm >>> 5)] & (1 << (d4xm & 31))) !== 0)
             continue
         }
@@ -487,17 +484,17 @@ export function sweepFlatMercatorCandidates (
           continue
       }
     } else {
-      let fs = hh*2 - 4
+      let fs = calcLabelFontSizeFromHalfHeight(hh)
       if (use_coll && st.placed_n > 0) {
-        if (collidesInFlatGrid(box_x1, box_y1, box_x1 + fs*0.58 + 12, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
+        if (collidesInFlatGrid(box_x1, box_y1, box_x1 + LABEL_MIN_WIDTH_PX, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
           continue
       }
-      let slen = getCachedShortNameLen(st.slice, st.render_cache, s_idx, st.req.displayOptions)
-      if (slen === 0) {
+      let em_w = getCachedShortNameEm(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+      if (em_w <= 0) {
         hf[o8 + 4] = 0
         continue
       }
-      tw = slen*(fs*0.58) + 12
+      tw = calcLabelWidthPxFromEm(em_w, fs)
       hf[o8 + 4] = tw
       box_x2 = box_x1 + tw
       if (use_coll && st.placed_n > 0) {
@@ -667,60 +664,76 @@ export function tryPlaceLabelCandidate (
     }
   }
 
-  let tw = hf[o8 + 4]
-  if (tw === 0)
-    return false
-  let hh = hf[o8 + 5]
-  if (hh === 0) {
-    let fs_v = 9 + Math.log10(pop > 1000 ? pop : 1000)*0.9
-    if (fs_v < 10)
-      fs_v = 10
-    else if (fs_v > 15)
-      fs_v = 15
-    hh = (fs_v + 4)*0.5
-    hf[o8 + 5] = hh
-  }
-  let box_y1 = sy - hh
-  let box_y2 = sy + hh
+  let tw: number
+  let hh: number
+  let box_y1: number
+  let box_y2: number
   let box_x2: number
-  if (tw > 0) {
+  if (st.label_font_scale !== 1) {
+    let em_w = getCachedShortNameEm(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+    if (em_w <= 0)
+      return false
+    let fs_v = calcLabelFontSizePx(pop, st.label_font_scale)
+    hh = calcLabelHalfHeightPx(fs_v)
+    tw = calcLabelWidthPxFromEm(em_w, fs_v)
+    box_y1 = sy - hh
+    box_y2 = sy + hh
     box_x2 = box_x1 + tw
-    if (dead_row_off >= 0) {
-      let dtx2 = Math.floor((box_x2 - 17.8 + 80)*0.5)
-      if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
-        return false
-      if (tw > 52) {
-        let dtxm = Math.floor(((box_x1 + box_x2 - 17.8)*0.5 + 80)*0.5)
-        if (dtxm >= 0 && dtxm < st.dead_cols && (st.dead_bits[dead_row_off + (dtxm >>> 5)] & (1 << (dtxm & 31))) !== 0)
-          return false
-      }
-    }
     if (st.use_collision && st.placed_n > 0) {
       if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
         return false
     }
   } else {
-    let fs = hh*2 - 4
-    if (st.use_collision && st.placed_n > 0) {
-      if (collidesInFlatGrid(box_x1, box_y1, box_x1 + fs*0.58 + 12, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
-        return false
-    }
-    let slen = getCachedShortNameLen(st.slice, st.render_cache, s_idx, st.req.displayOptions)
-    if (slen === 0) {
-      hf[o8 + 4] = 0
+    tw = hf[o8 + 4]
+    if (tw === 0)
       return false
+    hh = hf[o8 + 5]
+    if (hh === 0) {
+      let fs_v = calcLabelFontSizePx(pop)
+      hh = calcLabelHalfHeightPx(fs_v)
+      hf[o8 + 5] = hh
     }
-    tw = slen*(fs*0.58) + 12
-    hf[o8 + 4] = tw
-    box_x2 = box_x1 + tw
-    if (dead_row_off >= 0) {
-      let dtx2 = Math.floor((box_x2 - 17.8 + 80)*0.5)
-      if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
+    box_y1 = sy - hh
+    box_y2 = sy + hh
+    if (tw > 0) {
+      box_x2 = box_x1 + tw
+      if (dead_row_off >= 0) {
+        let dtx2 = Math.floor((box_x2 - LABEL_MIN_WIDTH_PX + 80)*0.5)
+        if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
+          return false
+        if (tw > 52) {
+          let dtxm = Math.floor(((box_x1 + box_x2 - LABEL_MIN_WIDTH_PX)*0.5 + 80)*0.5)
+          if (dtxm >= 0 && dtxm < st.dead_cols && (st.dead_bits[dead_row_off + (dtxm >>> 5)] & (1 << (dtxm & 31))) !== 0)
+            return false
+        }
+      }
+      if (st.use_collision && st.placed_n > 0) {
+        if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+          return false
+      }
+    } else {
+      let fs = calcLabelFontSizeFromHalfHeight(hh)
+      if (st.use_collision && st.placed_n > 0) {
+        if (collidesInFlatGrid(box_x1, box_y1, box_x1 + LABEL_MIN_WIDTH_PX, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+          return false
+      }
+      let em_w = getCachedShortNameEm(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+      if (em_w <= 0) {
+        hf[o8 + 4] = 0
         return false
-    }
-    if (st.use_collision && st.placed_n > 0) {
-      if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
-        return false
+      }
+      tw = calcLabelWidthPxFromEm(em_w, fs)
+      hf[o8 + 4] = tw
+      box_x2 = box_x1 + tw
+      if (dead_row_off >= 0) {
+        let dtx2 = Math.floor((box_x2 - LABEL_MIN_WIDTH_PX + 80)*0.5)
+        if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
+          return false
+      }
+      if (st.use_collision && st.placed_n > 0) {
+        if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+          return false
+      }
     }
   }
 

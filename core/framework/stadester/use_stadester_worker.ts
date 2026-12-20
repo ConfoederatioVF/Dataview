@@ -54,6 +54,12 @@ export function emitStadesterViewStateSync (arg0_projection: string, arg1_view_s
 export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): UseStadesterWorkerResult {
   //Convert from parameters
   let options = arg0_options
+  let raw_border_ds = options.borderDataset || 'defacto_borders'
+  let effective_border_dataset = (
+    raw_border_ds === 'dejure_borders' ||
+    raw_border_ds === 'simplified_borders' ||
+    raw_border_ds === 'statistical_borders'
+  ) ? 'dejure_borders' : 'defacto_borders'
   let borders_data = options.bordersData
   let cities = options.cities
   let config = options.config
@@ -106,6 +112,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let is_firefox = typeof navigator !== 'undefined' && /firefox|fxios/i.test(navigator.userAgent)
   let [labels, set_labels] = useState<WorkerPlacedLabel[]>([])
   let last_borders_sig_ref = useRef<string>('')
+  let last_committed_labels_sig_ref = useRef<string>('')
   let last_committed_req_id_ref = useRef<number>(0)
   let last_dispatch_ms_ref = useRef<number>(0)
   let last_dispatched_borders_ver_ref = useRef<number>(-1)
@@ -158,7 +165,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let worker_ref = useRef<Worker | null>(null)
   let mirror_refs_ref = useRef({
     borders_version_ref, data_version_ref, force_next_emit_ref, has_worker_data_ref,
-    last_borders_sig_ref, last_dispatched_borders_ver_ref, last_dispatched_cities_ref,
+    last_borders_sig_ref, last_committed_labels_sig_ref, last_dispatched_borders_ver_ref, last_dispatched_cities_ref,
     last_dispatched_data_ver_ref, last_dispatched_opts_key_ref, last_dispatched_view_key_ref,
     last_dispatched_wire_ref, last_sent_bin_key_ref, last_sent_borders_ref, last_sent_cities_ref,
     last_sent_dataset_ref, last_sent_enabled_ref, last_sent_include_aliases_ref,
@@ -188,7 +195,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   is_viewport_active_ref.current = is_viewport_active
 
   let timeline_prebake = useStadesterTimelinePrebake({
-    config, dataset: effective_dataset, effectiveYear: effective_year, includeAliases: effective_include_aliases,
+    borderDataset: effective_border_dataset, config, dataset: effective_dataset, effectiveYear: effective_year, hasResult: has_result, includeAliases: effective_include_aliases,
     includePointsArray: include_points_array, isOgCapture: is_og_capture, isPlaying: is_playing, isViewportActive: is_viewport_active,
     maxCities: effective_max_cities, minPop: effective_min_pop, playbackSpeed: playback_speed, projection,
     selectedCityKey: selected_city_key, stadesterRevision: stadester_revision + worker_epoch, viewState: view_state,
@@ -219,10 +226,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       if (!msg)
         return
 
-      //During active pan/zoom drags, defer non-critical background spatial stream GPU uploads briefly
+      //During active pan/zoom drags, defer only incomplete background spatial stream chunks briefly
       let defer_limit_ms = CLIENT_STADESTER_SCALING.worker_defer_during_interaction_ms
       if (
         msg.isFromStream &&
+        !msg.streamComplete &&
         is_interacting_ref?.current &&
         (performance.now() - pending_first_queued_ms_ref.current) < defer_limit_ms
       ) {
@@ -249,8 +257,12 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
           set_binary_attributes(msg.binaryAttributes)
           set_pick_table(resolveWorkerPickTable(msg.pickTable, pick_base_ref, pick_base_gen_ref))
         }
-        if (msg.labelsChanged !== false && msg.labels !== undefined)
+        if (msg.labelsChanged !== false && msg.labels !== undefined) {
           set_labels(msg.labels)
+          last_committed_labels_sig_ref.current = msg.labelsSig || ''
+        } else if (msg.labelsSig) {
+          last_committed_labels_sig_ref.current = msg.labelsSig
+        }
         let next_sel = msg.selectedCityPoint ?? null
         set_selected_city_point((arg0_prev) => isSameSelectedCityPoint(arg0_prev, next_sel) ? arg0_prev : next_sel)
         set_reconciled_in_worker(Boolean(msg.reconciledInWorker))
@@ -414,7 +426,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
     let wire_matches = Boolean(
       wire_buffer &&
-      doesWireMetaMatch(wire_meta, dataset, effective_year, effective_date_key, min_pop, include_aliases, is_playing)
+      doesWireMetaMatch(wire_meta, dataset, effective_year, effective_date_key, min_pop, include_aliases, is_playing, effective_border_dataset)
     )
 
     if (wire_matches && wire_buffer && wire_meta) {
@@ -429,7 +441,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       )
       if (is_stale_play_wire)
         return
-      let bin_key = `${dataset}:${wire_date_key}:${min_pop}:${wire_meta.maxCities}:${include_aliases ? 1 : 0}`
+      let bin_key = `${dataset}:${effective_border_dataset}:${wire_date_key}:${min_pop}:${wire_meta.maxCities}:${include_aliases ? 1 : 0}`
       let is_new_wire = wire_buffer !== last_sent_wire_buf_ref.current || !last_sent_enabled_ref.current
       if (is_new_wire) {
         if (
@@ -560,7 +572,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       year: effective_year,
     } as WorkerInMessage)
   }, [
-    cities, wire_buffer, wire_meta, effective_year, effective_date_key, is_playing,
+    cities, wire_buffer, wire_meta, effective_border_dataset, effective_year, effective_date_key, is_playing,
     config?.enabled, config?.dataset, config?.display_options?.prefer_least_diacritics,
     config?.maxCities, config?.minPop, stadester_revision, worker_epoch,
   ])
@@ -712,7 +724,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     if (!worker_ref.current || !has_worker_data_ref.current || !config?.enabled || !arg1_vs || arg0_proj !== projection || is_playing)
       return
     let cur_prewarm_key = buildStadesterPrewarmKey(effective_dataset, effective_date_key, effective_min_pop, effective_include_aliases)
-    if (prewarmed_key_ref.current !== cur_prewarm_key || last_dispatched_year_ref.current !== effective_year || last_dispatched_date_key_ref.current !== effective_date_key)
+    let has_prewarmed_world = prewarmed_key_ref.current === cur_prewarm_key
+    if (last_dispatched_year_ref.current !== effective_year || last_dispatched_date_key_ref.current !== effective_date_key)
       return
     if ((performance.now() - last_dispatch_ms_ref.current) < 16)
       return
@@ -729,8 +742,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     last_dispatch_ms_ref.current = performance.now()
     last_dispatched_view_key_ref.current = next_view_key
     worker_ref.current.postMessage(buildLayoutViewportMessage({
-      config, dataset: effective_dataset, dateKey: effective_date_key, expectViewportStream: false, expectWorldStream: false,
-      forceEmit: force_sync, includePointsArray: include_points_array, isPlaying: false, knownPickBaseGen: pick_base_gen_ref.current,
+      config, dataset: effective_dataset, dateKey: effective_date_key,
+      expectViewportStream: is_viewport_active_ref.current && !has_prewarmed_world,
+      expectWorldStream: needs_world_worker_fetch && !has_prewarmed_world,
+      forceEmit: force_sync, includePointsArray: include_points_array, isPlaying: false,
+      knownLabelsSig: last_committed_labels_sig_ref.current, knownPickBaseGen: pick_base_gen_ref.current,
       maxCities: effective_max_cities, minPop: effective_min_pop, projection, reqId: next_req_id,
       selectedCityKey: selected_city_key, targetYear: effective_year, viewState: arg1_vs, windowH: window_h, windowW: window_w,
     }))
@@ -751,6 +767,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   //5. Dispatch layout computation on camera/viewport/style/border changes BEFORE browser paint
   useLayoutEffect(() => {
     let resetLayoutState = function (): void {
+      last_committed_labels_sig_ref.current = ''
       last_dispatched_view_key_ref.current = ''
       last_dispatched_data_ver_ref.current = -1
       last_dispatched_borders_ver_ref.current = -1
@@ -877,7 +894,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         expectViewportStream: is_viewport_active && !has_prewarmed_world,
         expectWorldStream: needs_world_worker_fetch && !has_prewarmed_world,
         forceEmit: force_for_data, includePointsArray: include_points_array, isPlaying: is_playing,
-        knownPickBaseGen: pick_base_gen_ref.current, maxCities: max_cities, minPop: effective_min_pop,
+        knownLabelsSig: last_committed_labels_sig_ref.current, knownPickBaseGen: pick_base_gen_ref.current, maxCities: max_cities, minPop: effective_min_pop,
         projection, reqId: current_req_id, selectedCityKey: selected_city_key, targetYear: layout_year,
         viewState: view_state, windowH: window_h, windowW: window_w,
       }))
@@ -914,6 +931,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
   //Return statement
   if (prebuilt_frame) {
+    last_committed_labels_sig_ref.current = ''
     let cur_snap = {
       binaryAttributes: prebuilt_frame.binaryAttributes,
       labels: prebuilt_frame.labels,
@@ -942,9 +960,10 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     held_frame && config?.enabled &&
     held_frame.projection === projection &&
     (!include_points_array || (held_frame.points && held_frame.points.length > 0)) &&
-    (live_is_stale_vs_held || (!is_playing && (rendered_year !== effective_year || is_calculating)))
+    (live_is_stale_vs_held || (!is_playing && rendered_year !== effective_year))
   )
   if (can_hold_frame && held_frame) {
+    last_committed_labels_sig_ref.current = ''
     //Preserve the present rendered keyframe during buffering or pause instead of snapping back to the pre-playback start frame
     return {
       binaryAttributes: held_frame.binaryAttributes, hasResult: true,

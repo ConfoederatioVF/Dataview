@@ -622,7 +622,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
         }}
         className={`${
           is_mobile ? 'fixed z-30' : 'absolute z-30'
-        } flex flex-col bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 space-y-2 text-[var(--body-font-size)] select-none font-sans overflow-hidden transition-all duration-150 ease-out`}
+        } flex flex-col bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 space-y-2 text-[var(--body-font-size)] select-none font-sans overflow-hidden transition-colors duration-150 ease-out`}
       >
         {/* Resize Handles (Active when tray is not collapsed and not mobile) */}
         {!is_mobile && (

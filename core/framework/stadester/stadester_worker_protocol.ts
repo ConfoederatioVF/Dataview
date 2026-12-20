@@ -62,6 +62,7 @@ export interface TimelineLayoutTemplate {
   includePointsArray?: boolean
   isMobile?: boolean
   labelCollision: boolean
+  labelFontSize?: number
   largeCityContrast?: number
   opacity?: number
   populationPalette?: string
@@ -98,6 +99,7 @@ export type WorkerInMessage =
     }
   | {
       bbox?: [number, number, number, number]
+      borderDataset?: string
       dataset: string
       includeAliases?: boolean
       layoutTemplate: TimelineLayoutTemplate
@@ -110,6 +112,7 @@ export type WorkerInMessage =
     }
   | {
       bbox?: [number, number, number, number]
+      borderDataset?: string
       dataset: string
       endYear: number
       includeAliases?: boolean
@@ -211,8 +214,10 @@ export type WorkerInMessage =
       isHalo: boolean
       isMobile?: boolean
       isPlaying?: boolean
+      knownLabelsSig?: string
       knownPickBaseGen?: number
       labelCollision: boolean
+      labelFontSize?: number
       largeCityContrast?: number
       maxCities?: number
       minPop?: number
@@ -240,6 +245,7 @@ export type WorkerOutMessage =
       isFromStream?: boolean
       labels?: WorkerPlacedLabel[]
       labelsChanged: boolean
+      labelsSig?: string
       pickTable?: WorkerPickTable
       points?: WorkerProcessedPoint[]
       pointsChanged: boolean
@@ -331,6 +337,7 @@ export let EMPTY_RECONCILED: ColumnarCapitalReconciliationResult = {
  */
 export function buildCitiesQueryParams (arg0_opts: {
   bbox?: [number, number, number, number]
+  borderDataset?: string
   dataset: string
   day?: number
   includeAliases?: boolean
@@ -348,6 +355,8 @@ export function buildCitiesQueryParams (arg0_opts: {
     minPop: String(opts.minPop),
     year: String(opts.year),
   })
+  if (opts.borderDataset && opts.borderDataset !== 'defacto_borders')
+    url_params.set('borderDataset', opts.borderDataset)
   if (opts.month !== undefined)
     url_params.set('month', String(opts.month))
   if (opts.day !== undefined)
@@ -557,6 +566,7 @@ export function runPrewarmJitPasses (
     includePointsArray: false,
     isMobile: Boolean(last_msg.isMobile),
     labelCollision: last_msg.labelCollision !== false,
+    labelFontSize: last_msg.labelFontSize ?? 1.0,
     largeCityContrast: last_msg.largeCityContrast ?? 1.0,
     maxCities: (last_msg.maxCities && last_msg.maxCities > 0) ? last_msg.maxCities : 4000,
     opacity: last_msg.opacity ?? 0.7,
@@ -575,5 +585,62 @@ export function runPrewarmJitPasses (
     runColumnarViewportLayout(arg0_slice, arg1_rec, arg2_grid, warm_req, parseHexColorToRgba, { current_year: arg4_year }, { omitPickBase: true, pickBaseGen: 0 })
     warm_req.viewState = { bearing: 0, latitude: 50.5, longitude: 9.5, pitch: 0, zoom: 6.2 }
     runColumnarViewportLayout(arg0_slice, arg1_rec, arg2_grid, warm_req, parseHexColorToRgba, { current_year: arg4_year }, { omitPickBase: true, pickBaseGen: 0 })
+  }
+}
+
+
+/**
+ * Converts a `LAYOUT_VIEWPORT` worker message into a normalised `ColumnarLayoutRequest`.
+ *
+ * @param {Extract<WorkerInMessage, { type: 'LAYOUT_VIEWPORT' }>} arg0_msg
+ * @param {any} arg1_globe_viewport
+ * @param {number} arg2_window_w
+ * @param {number} arg3_window_h
+ *
+ * @returns {ColumnarLayoutRequest}
+ */
+export function buildColumnarLayoutRequest (
+  arg0_msg: Extract<WorkerInMessage, { type: 'LAYOUT_VIEWPORT' }>,
+  arg1_globe_viewport: any,
+  arg2_window_w: number,
+  arg3_window_h: number
+): ColumnarLayoutRequest {
+  //Convert from parameters
+  let globe_viewport = arg1_globe_viewport
+  let msg = arg0_msg
+  let window_h = arg3_window_h
+  let window_w = arg2_window_w
+
+  //Declare local instance variables
+  let max_cities_val = msg.maxCities !== undefined ? msg.maxCities : 4000
+  let bleed_scale = max_cities_val <= 0 ? 1.50 : 1.08
+
+  //Return statement
+  return {
+    bleedScale: bleed_scale,
+    bubbleSize: msg.bubbleSize ?? 1.0,
+    colorMode: msg.colorMode || 'growth',
+    displayOptions: msg.displayOptions,
+    forceEmit: Boolean(msg.forceEmit),
+    globeViewport: globe_viewport,
+    growthPalette: msg.growthPalette || 'Rainbow',
+    heuristicCulling: msg.heuristicCulling !== undefined ? Boolean(msg.heuristicCulling) : true,
+    includePointsArray: Boolean(msg.includePointsArray),
+    isMobile: Boolean(msg.isMobile),
+    labelCollision: msg.labelCollision !== false,
+    labelFontSize: msg.labelFontSize ?? 1.0,
+    largeCityContrast: msg.largeCityContrast ?? 1.0,
+    maxCities: max_cities_val,
+    opacity: msg.opacity !== undefined ? msg.opacity : 0.7,
+    populationPalette: msg.populationPalette || 'Plasma',
+    projection: msg.projection,
+    regionPalette: msg.regionPalette || 'Default',
+    selectedCityKey: msg.selectedCityKey || null,
+    selectedRegions: Array.isArray(msg.selectedRegions) && msg.selectedRegions.length > 0 ? msg.selectedRegions : undefined,
+    showCapitals: msg.showCapitals !== false,
+    showLabels: msg.showLabels !== false,
+    viewState: msg.viewState || null,
+    windowH: window_h,
+    windowW: window_w,
   }
 }

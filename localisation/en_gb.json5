@@ -277,7 +277,7 @@
       scalingMode: 'Scaling Mode',
       interpolated: 'Interpolated (Log + Linear)',
       pureLinear: 'Pure Linear Scale',
-      purePercentile: 'Percentile-Based Scale',
+      purePercentile: 'Percentile Scale',
       heightScale: 'Height Scale',
       blend: 'Blend',
       halfBlend: '50%',

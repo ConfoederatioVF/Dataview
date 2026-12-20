@@ -8,6 +8,11 @@ import {
   normaliseBorderDatasetId,
   resolveHistoricalBordersAppearance,
 } from '@framework/geopng/types.ts'
+import {
+  areCssColoursEqual,
+  formatHexColour,
+  normaliseCssColourToRgba,
+} from '@framework/utils/colour_utils.ts'
 import { ColorPicker } from '@ui/components/color_picker'
 import { Icon } from '@ui/components/icon'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
@@ -117,56 +122,54 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
       )}
 
       {/* Header */}
-      <div className="flex items-center justify-between pb-1 border-b border-border/40">
-        <div className="flex items-center gap-1.5">
-          <Icon name="flag" className="text-foreground text-xs" />
-          <span className="font-semibold text-foreground">{t.mapmodes.borders.appearance}</span>
+      <div className="flex items-center justify-between gap-2 pb-1 border-b border-border/40">
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Icon name="flag" className="text-foreground text-xs shrink-0" />
+          <span className="font-semibold text-foreground truncate">{t.mapmodes.borders.appearance}</span>
         </div>
-        <span className="text-[10px] px-1.5 py-0.2 bg-muted/40 text-foreground border border-border font-mono">
-          {stroke_color.toUpperCase()}
+        <span className="text-[10px] px-1.5 py-0.2 bg-muted/40 text-foreground border border-border font-mono shrink-0">
+          {formatHexColour(stroke_color)}
         </span>
       </div>
 
       {/* Stroke Colour Palette */}
       <div className="space-y-1">
-        <div className="flex items-center justify-between">
-          <label className="text-muted-foreground block text-[11px]">{t.mapmodes.borders.strokeColour}</label>
-          <div className="flex items-center gap-1">
-            <ColorPicker
-              label={t.mapmodes.borders.strokeColour}
-              title={t.mapmodes.borders.colourPicker}
-              triggerVariant="swatch"
-              triggerClassName="w-5 h-5"
-              value={stroke_color}
-              presets={PRESET_COLOURS.map((arg0_c) => ({ hex: arg0_c.colour, label: t.mapmodes.borders.colours[arg0_c.key] || arg0_c.label }))}
-              onChange={(arg0_next_color) => {
-                let is_custom = arg0_next_color.toLowerCase() !== default_stroke_color.toLowerCase()
-                on_change_config((arg0_prev) => ({
-                  ...arg0_prev,
-                  hasCustomStrokeColor: is_custom,
-                  strokeColor: arg0_next_color,
-                }))
-              }}
-            />
-            <span className="text-[10px] font-mono text-muted-foreground">{stroke_color}</span>
-          </div>
+        <div className="flex items-center justify-between gap-2">
+          <label className="text-muted-foreground block text-[11px] shrink-0">{t.mapmodes.borders.strokeColour}</label>
+          <ColorPicker
+            label={t.mapmodes.borders.strokeColour}
+            title={t.mapmodes.borders.colourPicker}
+            triggerVariant="swatch"
+            triggerClassName="w-4 h-4"
+            value={stroke_color}
+            presets={PRESET_COLOURS.map((arg0_c) => ({ hex: arg0_c.colour, label: t.mapmodes.borders.colours[arg0_c.key] || arg0_c.label }))}
+            onChange={(arg0_next_color) => {
+              let is_custom = !areCssColoursEqual(arg0_next_color, default_stroke_color)
+              on_change_config((arg0_prev) => ({
+                ...arg0_prev,
+                hasCustomStrokeColor: is_custom,
+                strokeColor: arg0_next_color,
+              }))
+            }}
+          />
         </div>
 
         {/* Preset Colour Chips */}
         <div className="grid grid-cols-4 gap-1">
           {PRESET_COLOURS.map((arg0_item) => {
-            let is_active = stroke_color.toLowerCase() === arg0_item.colour.toLowerCase()
+            let is_active = areCssColoursEqual(stroke_color, arg0_item.colour)
             let label = t.mapmodes.borders.colours[arg0_item.key] || arg0_item.label
             return (
               <button
                 key={arg0_item.colour}
                 type="button"
                 onClick={() => {
-                  let is_custom = arg0_item.colour.toLowerCase() !== default_stroke_color.toLowerCase()
+                  let next_rgba = normaliseCssColourToRgba(arg0_item.colour)
+                  let is_custom = !areCssColoursEqual(next_rgba, default_stroke_color)
                   on_change_config((arg0_prev) => ({
                     ...arg0_prev,
                     hasCustomStrokeColor: is_custom,
-                    strokeColor: arg0_item.colour,
+                    strokeColor: next_rgba,
                   }))
                 }}
                 className={`flex items-center gap-1.5 px-1.5 py-1 border text-[10px] font-medium cursor-pointer transition-colors ${is_active

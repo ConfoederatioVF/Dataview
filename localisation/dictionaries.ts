@@ -410,6 +410,20 @@ export interface LocalisationConfig {
     loopDescription: string
     monthUnit?: string
     now: string
+    overlayDate?: {
+      alignCentre?: string
+      alignJustified?: string
+      alignLeft?: string
+      alignRight?: string
+      appearanceTitle: string
+      dateFormat?: string
+      fontSize: string
+      justifiedPadding?: string
+      redockTimeline: string
+      rightClickHint: string
+      textAlignment?: string
+      undockToOverlay: string
+    }
     pause: string
     perSecShort?: string
     perSecond?: string
@@ -420,9 +434,13 @@ export interface LocalisationConfig {
     rateMonthsPerSec?: string
     rateYearsPerSec?: string
     scheduler?: {
+      addDelay?: string
+      addInterval?: string
       addSegment: string
       configure: string
       daysUnit: string
+      delayDuration?: string
+      delayLabel?: string
       description: string
       disabled: string
       emptyTitle: string
@@ -431,7 +449,11 @@ export interface LocalisationConfig {
       invalidRange: string
       invalidSpeed: string
       monthsUnit: string
+      moveDown?: string
+      moveUp?: string
+      onScreenCountdown?: string
       removeSegment: string
+      secondsShort?: string
       speedLabel: string
       startDate: string
       title: string
@@ -761,12 +783,19 @@ export interface LocalisationConfig {
     constantTextColour?: string
     customColour: string
     customStroke: string
+    displayAfter?: string
     dragToMove: string
     fontColour: string
     fontScale: string
     gdpUnit: string
     giniSort: string
     giniSortByGdp: string
+    chartGridDragHint?: string
+    chartGridOrder?: string
+    chartTileCities?: string
+    chartTileEconomy?: string
+    chartTileGini?: string
+    chartTilePopulation?: string
     giniSortByGini: string
     giniUnit: string
     graphWidth?: string
@@ -788,6 +817,9 @@ export interface LocalisationConfig {
     resetAppearance: string
     resetLayout: string
     rightClickHint: string
+    sectionColours?: string
+    sectionGeneral?: string
+    sectionLayout?: string
     strokeColourMode: string
     textHalo: string
     timeWindow: string
@@ -795,6 +827,17 @@ export interface LocalisationConfig {
     timeWindowYears: string
     title: string
     unlocked: string
+    worldGdpTitle?: string
+    worldGdpVisibility?: string
+    worldIndicatorSize?: string
+    worldIndicators?: string
+    worldModeAfterYear?: string
+    worldModeAlways?: string
+    worldModeFirstPolities?: string
+    worldModeOff?: string
+    worldPopTitle?: string
+    worldPopVisibility?: string
+    worldPrefix?: string
     yScale: string
   }
   rsna?: {

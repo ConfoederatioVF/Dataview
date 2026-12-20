@@ -225,6 +225,11 @@ html.light {
     vertical-align: middle;
   }
 
+  input[type="color"] {
+    min-width: 1rem;
+    min-height: 1rem;
+  }
+
   code,
   kbd,
   pre {
@@ -269,9 +274,13 @@ select.h-5:where(:not([data-ui-micro="true"])) {
 }
 
 /* -- Mapmodes drawer compact sizing & flat dark-mode controls (matches 24h-ago drawer scale) -- */
-#dataview-mapmodes-tray .text-xs {
+#dataview-mapmodes-tray .text-xs:not([data-mapmodes-search="true"]) {
   font-size: 0.75rem;
   line-height: 1rem;
+}
+
+#dataview-mapmodes-tray input[data-mapmodes-search="true"] {
+  font-size: var(--body-font-size);
 }
 
 #dataview-mapmodes-tray button:not(.ve-icon):not(.material-icons):not([data-ui-micro="true"]),

@@ -9,7 +9,9 @@ import {
   ColorPalette,
   DataFormat,
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
+  DEFAULT_OVERLAY_DATE_CONFIG,
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
+  DEFAULT_OVERLAY_GRAPH_CHART_ORDER,
   DEFAULT_OVERLAY_GRAPH_CONFIG,
   DecodedRaster,
   HeightmapConfig,
@@ -17,6 +19,7 @@ import {
   MapModeId,
   MapModeItem,
   normaliseBorderDatasetId,
+  OverlayDateConfig,
   OverlayGraphConfig,
   ProjectionType,
   resolveHistoricalBordersAppearance,
@@ -115,6 +118,7 @@ function buildOverlayGraphConfig (arg0_override?: ParsedUrlState['overlayGraph']
   //Declare local instance variables
   let default_appearance = OVERLAY_GRAPH_CONFIG?.defaultAppearance || DEFAULT_OVERLAY_GRAPH_APPEARANCE
   let default_border_mode = OVERLAY_GRAPH_CONFIG?.defaultBorderMode || DEFAULT_OVERLAY_GRAPH_CONFIG.borderMode
+  let default_chart_order = OVERLAY_GRAPH_CONFIG?.defaultChartOrder || DEFAULT_OVERLAY_GRAPH_CHART_ORDER
   let default_counts = OVERLAY_GRAPH_CONFIG?.defaultCounts || DEFAULT_OVERLAY_GRAPH_CONFIG.counts
   let default_layout = OVERLAY_GRAPH_CONFIG?.defaultLayout || DEFAULT_OVERLAY_GRAPH_CONFIG.size
   let position: OverlayGraphConfig['position'] = null
@@ -131,6 +135,9 @@ function buildOverlayGraphConfig (arg0_override?: ParsedUrlState['overlayGraph']
       ...(override?.appearance || {}),
     },
     borderMode: override?.borderMode || default_border_mode,
+    chartOrder: (Array.isArray(override?.chartOrder) && override.chartOrder.length === 4)
+      ? [...override.chartOrder]
+      : [...default_chart_order],
     counts: {
       ne: override?.counts?.ne ?? default_counts.ne ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.ne,
       nw: override?.counts?.nw ?? default_counts.nw ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.nw,
@@ -358,6 +365,14 @@ export let App: React.FC = function () {
   let [max_val_override, set_max_val_override] = useState<string>(effective_initial_state.visualisation?.maxValOverride || '')
   let [min_val_override, set_min_val_override] = useState<string>(effective_initial_state.visualisation?.minValOverride || '')
   let [opacity, set_opacity] = useState<number>(effective_initial_state.visualisation?.opacity ?? 0.85)
+  let [overlay_date_config, set_overlay_date_config] = useState<OverlayDateConfig>(() => {
+    let saved_od = saved_user_settings?.timeline?.overlayDate
+    return {
+      ...DEFAULT_OVERLAY_DATE_CONFIG,
+      ...(saved_od || {}),
+      position: saved_od?.position ? { ...saved_od.position } : null,
+    }
+  })
   let [overlay_graph_appearance_nonce, set_overlay_graph_appearance_nonce] = useState<number>(0)
   let [overlay_graph_config, set_overlay_graph_config] = useState<OverlayGraphConfig>(() =>
     buildOverlayGraphConfig(effective_initial_state.overlayGraph)
@@ -1310,6 +1325,7 @@ export let App: React.FC = function () {
     min_val_override,
     opacity,
     open_folders,
+    overlay_date_config,
     overlay_graph_config,
     percentile_list,
     playback_scheduler,
@@ -1479,6 +1495,7 @@ export let App: React.FC = function () {
     set_playback_speed_mode('preset')
     set_timeline_looping(false)
     set_timeline_collapsed(false)
+    set_overlay_date_config({ ...DEFAULT_OVERLAY_DATE_CONFIG })
 
     set_manual_upload_tab('raster')
     set_app_mode('Single Image')
@@ -1864,25 +1881,29 @@ export let App: React.FC = function () {
         />
       )}
 
-      {/* Historical Timeline Scrubber Bar */}
-      {!is_og_capture && (ui_visible || is_timelapse_exporting || is_headless_export) && (!is_mobile || active_mobile_tab === 'timeline' || is_timelapse_exporting || is_headless_export) && (
+      {/* Historical Timeline Scrubber Bar / Undocked Transparent Overlay Date */}
+      {!is_og_capture && (ui_visible || is_timelapse_exporting || is_headless_export || timeline_collapsed || is_playing) && (!is_mobile || active_mobile_tab === 'timeline' || timeline_collapsed || is_timelapse_exporting || is_headless_export) && (
         <TimelineBar
           availableKeyframes={available_keyframes}
           currentYear={timeline_year}
           customSpeedIncrement={custom_speed_increment}
           frameSyncPendingRef={(is_headless_export || is_timelapse_exporting) ? stadester_frame_sync_ref : undefined}
           isCollapsed={timeline_collapsed}
+          isHeadlessExport={is_headless_export}
+          isLightMode={light_mode}
           isLoading={(is_headless_export || is_timelapse_exporting) ? (is_loading_raster || (stadester_config.enabled && stadester_result.isLoading)) : (is_loading_raster && !is_playing)}
           isLooping={timeline_looping}
           isMobile={is_mobile}
           isPlaying={is_playing}
           isSchedulerOpen={is_scheduler_open}
+          isTimelapseExporting={is_timelapse_exporting}
           maxYear={Math.max(
             UfDate.getCurrentGmtFractionalYear(),
             available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : UfDate.getCurrentGmtFractionalYear()
           )}
           minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
           onChangeCustomSpeedIncrement={set_custom_speed_increment}
+          onChangeOverlayDateConfig={set_overlay_date_config}
           onChangePlaybackScheduler={set_playback_scheduler}
           onChangePlaybackSpeed={set_playback_speed}
           onChangePlaybackSpeedMode={set_playback_speed_mode}
@@ -1893,10 +1914,12 @@ export let App: React.FC = function () {
           onTogglePlay={() => set_is_playing((arg0_prev) => !arg0_prev)}
           onToggleSchedulerOpen={set_is_scheduler_open}
           onToggleSnapToKeyframes={handle_toggle_snap_to_keyframes}
+          overlayDateConfig={overlay_date_config}
           playbackScheduler={playback_scheduler}
           playbackSpeed={playback_speed}
           playbackSpeedMode={playback_speed_mode}
           snapToKeyframes={snap_to_keyframes}
+          uiVisible={ui_visible}
           style={is_mobile ? {
             left: '8px',
             right: '8px',

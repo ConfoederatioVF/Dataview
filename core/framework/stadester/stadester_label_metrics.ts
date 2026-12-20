@@ -1,6 +1,24 @@
-//Shared Stadestér label typography metrics, collision padding, and priority comparators
+//Shared Stadestér label typography metrics, collision padding, viewport alignment, and priority comparators
+export type LabelHorizontalAnchor = 'start' | 'end'
+export type LabelVerticalBaseline = 'top' | 'center' | 'bottom'
+
+export interface ViewportAlignedLabelBox {
+  alignment_baseline: LabelVerticalBaseline
+  box_x1: number
+  box_x2: number
+  box_y1: number
+  box_y2: number
+  is_aligned: boolean
+  offset_x: number
+  offset_y: number
+  text_anchor: LabelHorizontalAnchor
+}
+
 export let LABEL_COLLISION_PAD_X = 4
 export let LABEL_COLLISION_PAD_Y = 2
+export let LABEL_DOT_GAP_PX = 4
+export let LABEL_EDGE_REALIGN_X_GUARD_PX = 420
+export let LABEL_EDGE_REALIGN_Y_GUARD_PX = 32
 export let LABEL_FONT_MAX_PX = 15
 export let LABEL_FONT_MIN_PX = 10
 export let LABEL_HEIGHT_PAD_PX = 5
@@ -12,6 +30,7 @@ export let LABEL_MINKOWSKI_LEFT_PAD = LABEL_MIN_WIDTH_PX + LABEL_COLLISION_PAD_X
 export let LABEL_MINKOWSKI_RIGHT_PAD = LABEL_COLLISION_PAD_X - 0.01
 export let LABEL_MINKOWSKI_Y_PAD = LABEL_MIN_HALF_HEIGHT_PX + LABEL_COLLISION_PAD_Y - 0.01
 export let LABEL_PILL_PAD_X = 12
+export let LABEL_VIEWPORT_EDGE_PAD_PX = 4
 
 //Per-ASCII-byte advance width table in em units calibrated for Karla semibold (fontWeight: 600)
 let ASCII_CHAR_EM = new Float32Array(128)
@@ -220,6 +239,153 @@ export function compareLabelsByPriorityDesc (arg0_a: any, arg1_b: any): number {
 
 
 /**
+ * Computes viewport-aligned screen-space bounds, Deck.gl text anchor/baseline, and pixel offsets
+ * for a settlement label so labels that would clip past any viewport edge are aligned cleanly back
+ * inside `[edge_pad, viewport_w - edge_pad] x [edge_pad, viewport_h - edge_pad]`.
+ *
+ * Writes directly into `arg9_out` to avoid per-candidate allocations in worker and 60fps main-thread loops.
+ *
+ * @param {number} arg0_sx
+ * @param {number} arg1_sy
+ * @param {number} arg2_rad
+ * @param {number} arg3_tw
+ * @param {number} arg4_hh
+ * @param {number} arg5_pad_x
+ * @param {number} arg6_pad_y
+ * @param {number} arg7_viewport_w
+ * @param {number} arg8_viewport_h
+ * @param {ViewportAlignedLabelBox} arg9_out
+ *
+ * @returns {ViewportAlignedLabelBox}
+ */
+export function computeViewportAlignedLabelLayout (
+  arg0_sx: number,
+  arg1_sy: number,
+  arg2_rad: number,
+  arg3_tw: number,
+  arg4_hh: number,
+  arg5_pad_x: number,
+  arg6_pad_y: number,
+  arg7_viewport_w: number,
+  arg8_viewport_h: number,
+  arg9_out: ViewportAlignedLabelBox
+): ViewportAlignedLabelBox {
+  //Convert from parameters
+  let hh = arg4_hh
+  let out = arg9_out
+  let pad_x = arg5_pad_x
+  let pad_y = arg6_pad_y
+  let rad = arg2_rad
+  let sx = arg0_sx
+  let sy = arg1_sy
+  let tw = arg3_tw
+  let viewport_h = arg8_viewport_h
+  let viewport_w = arg7_viewport_w
+
+  //Declare local instance variables
+  let aligned_x = false
+  let aligned_y = false
+  let alignment_baseline: LabelVerticalBaseline = 'center'
+  let default_x1 = sx + rad + LABEL_DOT_GAP_PX
+  let default_x2 = default_x1 + tw
+  let default_y1 = sy - hh
+  let default_y2 = sy + hh
+  let box_x1 = default_x1
+  let box_x2 = default_x2
+  let box_y1 = default_y1
+  let box_y2 = default_y2
+  let offset_x = rad + LABEL_DOT_GAP_PX + pad_x
+  let offset_y = 0
+  let text_anchor: LabelHorizontalAnchor = 'start'
+
+  //Guard clauses
+  if (!(viewport_w > 0) || !(viewport_h > 0)) {
+    out.alignment_baseline = alignment_baseline
+    out.box_x1 = box_x1
+    out.box_x2 = box_x2
+    out.box_y1 = box_y1
+    out.box_y2 = box_y2
+    out.is_aligned = false
+    out.offset_x = offset_x
+    out.offset_y = offset_y
+    out.text_anchor = text_anchor
+    return out
+  }
+
+  //Function body
+  let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
+  let max_x = viewport_w - edge_pad
+  let max_y = viewport_h - edge_pad
+  let min_x = edge_pad
+  let min_y = edge_pad
+
+  //1. Horizontal viewport alignment: flip left of marker ('end') when clipping right edge; clamp inside [min_x, max_x]
+  if (default_x2 > max_x) {
+    aligned_x = true
+    let flip_x2 = Math.min(sx - rad - LABEL_DOT_GAP_PX, max_x)
+    let flip_x1 = flip_x2 - tw
+    if (flip_x1 >= min_x) {
+      text_anchor = 'end'
+      box_x1 = flip_x1
+      box_x2 = flip_x2
+      offset_x = (flip_x2 - pad_x) - sx
+    } else if (max_x - tw >= min_x) {
+      text_anchor = 'end'
+      box_x1 = max_x - tw
+      box_x2 = max_x
+      offset_x = (max_x - pad_x) - sx
+    } else {
+      text_anchor = 'start'
+      box_x1 = min_x
+      box_x2 = min_x + tw
+      offset_x = (min_x + pad_x) - sx
+    }
+  } else if (default_x1 < min_x) {
+    aligned_x = true
+    text_anchor = 'start'
+    box_x1 = min_x
+    box_x2 = min_x + tw
+    offset_x = (min_x + pad_x) - sx
+  }
+
+  //2. Vertical viewport alignment: lock top/bottom edge cleanly inside [min_y, max_y] when clipping
+  if (default_y1 < min_y) {
+    aligned_y = true
+    alignment_baseline = 'top'
+    box_y1 = min_y
+    box_y2 = min_y + hh*2
+    offset_y = (min_y + pad_y) - sy
+  } else if (default_y2 > max_y) {
+    aligned_y = true
+    if (max_y - hh*2 >= min_y) {
+      alignment_baseline = 'bottom'
+      box_y1 = max_y - hh*2
+      box_y2 = max_y
+      offset_y = (max_y - pad_y) - sy
+    } else {
+      alignment_baseline = 'top'
+      box_y1 = min_y
+      box_y2 = min_y + hh*2
+      offset_y = (min_y + pad_y) - sy
+    }
+  }
+
+  out.alignment_baseline = alignment_baseline
+  out.box_x1 = box_x1
+  out.box_x2 = box_x2
+  out.box_y1 = box_y1
+  out.box_y2 = box_y2
+  out.is_aligned = aligned_x || aligned_y
+  out.offset_x = offset_x
+  out.offset_y = offset_y
+  out.text_anchor = text_anchor
+
+  //Return statement
+  return out
+}
+
+
+/**
  * Estimates advance width in em units for a JS UTF-16 string in Karla semibold.
  *
  * @param {string} arg0_text
@@ -333,4 +499,40 @@ export function estimateUtf8LabelEm (
 
   //Return statement
   return em_sum
+}
+
+
+/**
+ * Tests whether a city marker circle `(arg0_sx, arg1_sy, arg2_rad)` intersects the visible viewport
+ * `[0, arg3_viewport_w] x [0, arg4_viewport_h]`, preventing off-screen cities from spawning clipped or detached edge labels.
+ *
+ * @param {number} arg0_sx
+ * @param {number} arg1_sy
+ * @param {number} arg2_rad
+ * @param {number} arg3_viewport_w
+ * @param {number} arg4_viewport_h
+ *
+ * @returns {boolean}
+ */
+export function isCityMarkerInViewport (
+  arg0_sx: number,
+  arg1_sy: number,
+  arg2_rad: number,
+  arg3_viewport_w: number,
+  arg4_viewport_h: number
+): boolean {
+  //Convert from parameters
+  let rad = arg2_rad
+  let sx = arg0_sx
+  let sy = arg1_sy
+  let viewport_h = arg4_viewport_h
+  let viewport_w = arg3_viewport_w
+
+  //Return statement
+  return (
+    sx + rad >= 0 &&
+    sx - rad <= viewport_w &&
+    sy + rad >= 0 &&
+    sy - rad <= viewport_h
+  )
 }

@@ -1,8 +1,9 @@
 import React from 'react'
 import { BinningConfig, DownsampleMethod } from '@framework/geopng/types.ts'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
-import { NumberInput } from '@ui/components/number_input'
 import { Icon } from '@ui/components/icon'
+import { OnOffToggle } from '@ui/components/on_off_toggle'
+import { NumberInput } from '@ui/components/number_input'
 
 export interface SidebarBinningSectionProps {
   binningConfig: BinningConfig
@@ -65,24 +66,16 @@ export let SidebarBinningSection: React.FC<SidebarBinningSectionProps> = functio
 
       {is_open && (
         <div className="p-[var(--padding)] space-y-[var(--padding)] text-[var(--body-font-size)] border-t border-border">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[var(--body-font-size)] text-muted-foreground">{t.sidebar.binning.downsampleGrid}</span>
-            <label className="flex items-center gap-1.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={binning_config.enabled}
-                onChange={(arg0_e) =>
-                  set_binning_config((arg0_prev) => ({ ...arg0_prev, enabled: arg0_e.target.checked }))
-                }
-                className="w-3.5 h-3.5 rounded-none accent-emerald-500 cursor-pointer"
-              />
-              <span
-                className={`text-xs font-bold uppercase ${binning_config.enabled ? 'text-emerald-400 font-bold' : 'text-muted-foreground'
-                  }`}
-              >
-                {binning_config.enabled ? t.sidebar.binning.on : t.sidebar.binning.off}
-              </span>
-            </label>
+            <OnOffToggle
+              checked={binning_config.enabled}
+              offLabel={t.sidebar.binning.off}
+              onLabel={t.sidebar.binning.on}
+              onToggle={(arg0_next) =>
+                set_binning_config((arg0_prev) => ({ ...arg0_prev, enabled: arg0_next }))
+              }
+            />
           </div>
 
           {binning_config.enabled && (

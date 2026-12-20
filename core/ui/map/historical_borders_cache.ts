@@ -2,23 +2,22 @@ import { snapYearToAlignedWindow } from '@framework/stadester/stadester_timeline
 import type { HistoricalBorderFeature, HistoricalBordersResponse } from '@server/AtlasBordersService'
 import type { SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { isBinaryBorderDatasetId, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
+import { parseCssColourToRgbaBytes } from '@framework/utils/colour_utils.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
 
 /**
- * Parses a hex colour string into a 4-tuple RGBA array for worker vertex colouring.
+ * Parses a hex or RGBA colour string into a 4-tuple RGBA array for worker vertex colouring.
  *
- * @param {string} [arg0_hex='#d4af37']
+ * @param {string} [arg0_colour='#d4af37']
  *
  * @returns {[number, number, number, number]}
  */
-export function parseStrokeHexRgba (arg0_hex?: string): [number, number, number, number] {
-  let hex = (arg0_hex || '#d4af37').replace('#', '')
-  if (hex.length === 3)
-    hex = hex.split('').map((arg0_c) => arg0_c + arg0_c).join('')
-  let hex_num = parseInt(hex, 16)
-  return Number.isNaN(hex_num)
-    ? [212, 175, 55, 255]
-    : [(hex_num >> 16) & 255, (hex_num >> 8) & 255, hex_num & 255, 255]
+export function parseStrokeHexRgba (arg0_colour?: string): [number, number, number, number] {
+  //Convert from parameters
+  let colour = arg0_colour || '#d4af37'
+
+  //Return statement
+  return parseCssColourToRgbaBytes(colour, 255, [212, 175, 55, 255])
 }
 
 /**

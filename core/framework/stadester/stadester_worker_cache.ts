@@ -1,3 +1,4 @@
+import { parseCssColour } from '../utils/colour_utils.ts'
 import type { ColumnarCapitalReconciliationResult } from './stadester_columnar_reconcile.ts'
 import {
   getBBoxLonSpan,
@@ -150,19 +151,12 @@ export function parseHexColorToRgba (
   if (cached)
     return cached
 
-  let clean = hex.trim().replace('#', '')
-  if (clean.length === 3)
-    clean = `${clean[0]}${clean[0]}${clean[1]}${clean[1]}${clean[2]}${clean[2]}`
-  if (clean.length < 6)
+  let parsed = parseCssColour(hex)
+  if (!parsed)
     return undefined
 
-  let r = parseInt(clean.slice(0, 2), 16)
-  let g = parseInt(clean.slice(2, 4), 16)
-  let b = parseInt(clean.slice(4, 6), 16)
-  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b))
-    return undefined
-
-  let rgba: [number, number, number, number] = [r, g, b, alpha]
+  let effective_alpha = Math.max(0, Math.min(255, Math.round(alpha*parsed.a)))
+  let rgba: [number, number, number, number] = [parsed.r, parsed.g, parsed.b, effective_alpha]
   hex_rgba_cache.set(cache_key, rgba)
 
   //Return statement

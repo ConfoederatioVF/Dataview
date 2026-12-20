@@ -22,6 +22,10 @@ import {
   type StadesterConfig,
 } from '../geopng/types.ts'
 import {
+  areCssColoursEqual,
+  encodeColourUrlToken,
+} from './colour_utils.ts'
+import {
   resolveSelectorOptionKeyToId,
   resolveUrlKeyToId,
   type UrlIdNamespace,
@@ -378,7 +382,7 @@ export function buildShareUrl (
     let def_cap = s_defaults.showCapitals ?? true
     let def_cu = s_defaults.showCapitalUnderlines ?? false
     let def_ccm = s_defaults.capitalColorMode ?? 'state'
-    let def_ccc = (s_defaults.capitalConstantColor ?? '#FFDC00').replace(/^#/, '').toLowerCase()
+    let def_ccc = s_defaults.capitalConstantColor ?? '#FFDC00'
 
     if (snap.stadesterConfig.colorMode !== def_cm)
       st_diff.colorMode = snap.stadesterConfig.colorMode
@@ -418,9 +422,9 @@ export function buildShareUrl (
       st_diff.showCapitalUnderlines = Boolean(snap.stadesterConfig.showCapitalUnderlines)
     if ((snap.stadesterConfig.capitalColorMode ?? 'state') !== def_ccm)
       st_diff.capitalColorMode = snap.stadesterConfig.capitalColorMode
-    let cur_ccc = (snap.stadesterConfig.capitalConstantColor || '#FFDC00').replace(/^#/, '').toLowerCase()
-    if (cur_ccc !== def_ccc && /^[0-9a-f]{6}$/.test(cur_ccc))
-      st_diff.capitalConstantColor = `#${cur_ccc}`
+    let cur_ccc_tok = encodeColourUrlToken(snap.stadesterConfig.capitalConstantColor || '#FFDC00')
+    if (cur_ccc_tok && !areCssColoursEqual(snap.stadesterConfig.capitalConstantColor || '#FFDC00', def_ccc))
+      st_diff.capitalConstantColor = `#${cur_ccc_tok}`
     if (Array.isArray(snap.stadesterConfig.selectedRegions) && snap.stadesterConfig.selectedRegions.length > 0)
       st_diff.selectedRegions = snap.stadesterConfig.selectedRegions
     if (Array.isArray(snap.stadesterConfig.excludedRegions) && snap.stadesterConfig.excludedRegions.length > 0)
@@ -439,14 +443,14 @@ export function buildShareUrl (
     params_array.push(`b=${encodeIdOrFallback('border_datasets', bord_ds, true)}`)
 
     let b_diff: Partial<HistoricalBordersConfig> = {}
-    let def_sc = (b_defaults.strokeColor || DEFAULT_HISTORICAL_BORDERS_CONFIG.strokeColor).replace(/^#/, '').toLowerCase()
+    let def_sc = b_defaults.strokeColor || DEFAULT_HISTORICAL_BORDERS_CONFIG.strokeColor
     let def_sw = b_defaults.strokeWidth ?? 0.75
     let def_fo = b_defaults.fillOpacity ?? 0.1
     let def_ls = b_defaults.lineStyle ?? 'solid'
 
-    let cur_sc = (snap.historicalBordersConfig.strokeColor || '#ffffff').replace(/^#/, '').toLowerCase()
-    if (cur_sc !== def_sc && /^[0-9a-f]{6}$/.test(cur_sc))
-      b_diff.strokeColor = `#${cur_sc}`
+    let cur_sc_tok = encodeColourUrlToken(snap.historicalBordersConfig.strokeColor || '#ffffff')
+    if (cur_sc_tok && !areCssColoursEqual(snap.historicalBordersConfig.strokeColor || '#ffffff', def_sc))
+      b_diff.strokeColor = `#${cur_sc_tok}`
     if (Math.abs((snap.historicalBordersConfig.strokeWidth ?? def_sw) - def_sw) > 0.005)
       b_diff.strokeWidth = snap.historicalBordersConfig.strokeWidth
     if (Math.abs((snap.historicalBordersConfig.fillOpacity ?? def_fo) - def_fo) > 0.005)
@@ -616,8 +620,11 @@ function serialiseBorderOverrides (arg0_borders: Partial<HistoricalBordersConfig
   let parts: string[] = []
 
   //Function body
-  if (b.strokeColor)
-    parts.push(`sc:${b.strokeColor.replace(/^#/, '').toLowerCase()}`)
+  if (b.strokeColor) {
+    let sc_tok = encodeColourUrlToken(b.strokeColor)
+    if (sc_tok)
+      parts.push(`sc:${sc_tok}`)
+  }
   if (b.strokeWidth !== undefined)
     parts.push(`sw:${formatCompactNumber(b.strokeWidth, 2)}`)
   if (b.fillOpacity !== undefined)
@@ -740,6 +747,12 @@ function serialiseOverlayGraphOverrides (
     parts.push(`bm:${og.borderMode}`)
   if (og.locked)
     parts.push('lk:1')
+  if (og.chartOrder && og.chartOrder.length === 4) {
+    let code_map: Record<string, string> = { cities: 'c', economy: 'e', gini: 'g', population: 'p' }
+    let ord_str = og.chartOrder.map((arg0_id) => code_map[arg0_id] || '').join('')
+    if (ord_str.length === 4 && ord_str !== 'epgc')
+      parts.push(`ord:${ord_str}`)
+  }
   if (og.counts) {
     if (og.counts.nw !== undefined && og.counts.nw !== def_cfg.counts.nw) parts.push(`nw:${Math.round(og.counts.nw)}`)
     if (og.counts.sw !== undefined && og.counts.sw !== def_cfg.counts.sw) parts.push(`sw:${Math.round(og.counts.sw)}`)
@@ -758,20 +771,32 @@ function serialiseOverlayGraphOverrides (
   }
   if (og.appearance) {
     let a = og.appearance
-    if (a.fontColour && a.fontColour !== def_app.fontColour)
-      parts.push(`fc:${a.fontColour.replace(/^#/, '').toLowerCase()}`)
+    if (a.fontColour && !areCssColoursEqual(a.fontColour, def_app.fontColour)) {
+      let fc_tok = a.fontColour === 'auto' ? 'auto' : encodeColourUrlToken(a.fontColour)
+      if (fc_tok)
+        parts.push(`fc:${fc_tok}`)
+    }
     if (a.fontColourMode && a.fontColourMode !== def_app.fontColourMode)
       parts.push(`fcm:${a.fontColourMode}`)
     if (a.graphWidthPct !== undefined && Math.round(a.graphWidthPct) !== def_app.graphWidthPct)
       parts.push(`gw:${Math.round(a.graphWidthPct)}`)
     if (a.strokeColourMode && a.strokeColourMode !== def_app.strokeColourMode)
       parts.push(`scm:${a.strokeColourMode}`)
-    if (a.customStrokeColour && a.customStrokeColour.toLowerCase() !== def_app.customStrokeColour.toLowerCase())
-      parts.push(`csc:${a.customStrokeColour.replace(/^#/, '').toLowerCase()}`)
-    if (a.axisColour && a.axisColour !== def_app.axisColour)
-      parts.push(`ac:${a.axisColour.replace(/^#/, '').toLowerCase()}`)
-    if (a.gridColour && a.gridColour !== def_app.gridColour)
-      parts.push(`gc:${a.gridColour.replace(/^#/, '').toLowerCase()}`)
+    if (a.customStrokeColour && !areCssColoursEqual(a.customStrokeColour, def_app.customStrokeColour)) {
+      let csc_tok = encodeColourUrlToken(a.customStrokeColour)
+      if (csc_tok)
+        parts.push(`csc:${csc_tok}`)
+    }
+    if (a.axisColour && !areCssColoursEqual(a.axisColour, def_app.axisColour)) {
+      let ac_tok = a.axisColour === 'auto' ? 'auto' : encodeColourUrlToken(a.axisColour)
+      if (ac_tok)
+        parts.push(`ac:${ac_tok}`)
+    }
+    if (a.gridColour && !areCssColoursEqual(a.gridColour, def_app.gridColour)) {
+      let gc_tok = a.gridColour === 'auto' ? 'auto' : encodeColourUrlToken(a.gridColour)
+      if (gc_tok)
+        parts.push(`gc:${gc_tok}`)
+    }
     if (a.lineWidth !== undefined && Math.abs(a.lineWidth - def_app.lineWidth) > 0.01)
       parts.push(`lw:${formatCompactNumber(a.lineWidth, 2)}`)
     if (a.barOpacity !== undefined && Math.abs(a.barOpacity - def_app.barOpacity) > 0.005)
@@ -784,6 +809,18 @@ function serialiseOverlayGraphOverrides (
       parts.push(`th:${a.showTextHalo ? 1 : 0}`)
     if (a.showGridlines !== undefined && a.showGridlines !== def_app.showGridlines)
       parts.push(`gl:${a.showGridlines ? 1 : 0}`)
+    if (a.showWorldIndicators !== undefined && a.showWorldIndicators !== def_app.showWorldIndicators)
+      parts.push(`wi:${a.showWorldIndicators ? 1 : 0}`)
+    if (a.worldGdpMode && a.worldGdpMode !== def_app.worldGdpMode)
+      parts.push(`wgm:${a.worldGdpMode}`)
+    if (a.worldGdpAfterYear !== undefined && a.worldGdpAfterYear !== null && a.worldGdpAfterYear !== def_app.worldGdpAfterYear)
+      parts.push(`wga:${Math.round(a.worldGdpAfterYear)}`)
+    if (a.worldPopMode && a.worldPopMode !== def_app.worldPopMode)
+      parts.push(`wpm:${a.worldPopMode}`)
+    if (a.worldPopAfterYear !== undefined && a.worldPopAfterYear !== null && a.worldPopAfterYear !== def_app.worldPopAfterYear)
+      parts.push(`wpa:${Math.round(a.worldPopAfterYear)}`)
+    if (a.worldIndicatorScale !== undefined && Math.abs(a.worldIndicatorScale - def_app.worldIndicatorScale) > 0.01)
+      parts.push(`wis:${formatCompactNumber(a.worldIndicatorScale, 2)}`)
     if (a.timeWindow && a.timeWindow !== def_app.timeWindow)
       parts.push(`tw:${a.timeWindow}`)
     if (a.yScale && a.yScale !== def_app.yScale)
@@ -850,8 +887,11 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`cu:${s.showCapitalUnderlines ? 1 : 0}`)
   if (s.capitalColorMode)
     parts.push(`ccm:${encodeIdOrFallback('capital_color_modes', s.capitalColorMode)}`)
-  if (s.capitalConstantColor)
-    parts.push(`ccc:${s.capitalConstantColor.replace(/^#/, '').toLowerCase()}`)
+  if (s.capitalConstantColor) {
+    let ccc_tok = encodeColourUrlToken(s.capitalConstantColor)
+    if (ccc_tok)
+      parts.push(`ccc:${ccc_tok}`)
+  }
   if (Array.isArray(s.selectedRegions) && s.selectedRegions.length > 0)
     parts.push(`sr:${s.selectedRegions.map((arg0_r) => encodeQueryToken(arg0_r)).join(',')}`)
   if (Array.isArray(s.excludedRegions) && s.excludedRegions.length > 0)

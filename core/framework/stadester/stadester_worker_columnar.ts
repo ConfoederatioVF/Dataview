@@ -75,6 +75,10 @@ export interface WorkerPlacedLabel {
   isCapital?: boolean
   key: string
   keyShortHash?: number
+  labelAnchor?: 'start' | 'end'
+  labelBaseline?: 'top' | 'center' | 'bottom'
+  labelOffsetX?: number
+  labelOffsetY?: number
   name: string
   other_names?: string | string[]
   pixelRadius: number
@@ -724,6 +728,10 @@ export function computeFullLabelsSignature (
     let qpy = Math.round((lbl.position[1] || 0)*1000)
     let qrad = Math.round((lbl.pixelRadius || 0)*10)
     let qpop = Math.round(lbl.population || 0)
+    let qanc = lbl.labelAnchor === 'end' ? 1 : 0
+    let qbase = lbl.labelBaseline === 'top' ? 1 : (lbl.labelBaseline === 'bottom' ? 2 : 0)
+    let qox = lbl.labelOffsetX !== undefined ? Math.round(lbl.labelOffsetX*2) : 0x7FFFF
+    let qoy = lbl.labelOffsetY !== undefined ? Math.round(lbl.labelOffsetY*2) : 0x7FFFF
     hash ^= qpx
     hash = Math.imul(hash, 16777619)
     hash ^= qpy
@@ -731,6 +739,12 @@ export function computeFullLabelsSignature (
     hash ^= qrad
     hash = Math.imul(hash, 16777619)
     hash ^= qpop
+    hash = Math.imul(hash, 16777619)
+    hash ^= (qanc | (qbase << 2))
+    hash = Math.imul(hash, 16777619)
+    hash ^= qox
+    hash = Math.imul(hash, 16777619)
+    hash ^= qoy
     hash = Math.imul(hash, 16777619)
   }
 

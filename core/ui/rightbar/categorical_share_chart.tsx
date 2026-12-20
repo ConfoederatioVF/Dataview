@@ -153,8 +153,9 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
           {has_filter && on_toggle_isolate && (
             <button
               type="button"
+              data-ui-micro="true"
               onClick={() => on_toggle_isolate(null)}
-              className="inline-flex items-center justify-center h-[18px] px-1.5 text-[10px] leading-none bg-primary/20 text-primary border border-primary/50 hover:bg-primary/30 cursor-pointer font-medium transition-colors"
+              className="inline-flex items-center justify-center h-[18px] px-1.5 text-[11px] leading-none bg-primary/20 text-primary border border-primary/50 hover:bg-primary/30 cursor-pointer font-medium transition-colors"
               title={t.hollinger?.showAllClasses || 'Show All'}
             >
               {t.hollinger?.showAllClasses || 'Show All'}

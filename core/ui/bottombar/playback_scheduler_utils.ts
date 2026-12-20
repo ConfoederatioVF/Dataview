@@ -6,11 +6,16 @@ import {
   type CustomSpeedIncrement,
 } from './timeline_speed_utils'
 
+export type PlaybackScheduleItemType = 'delay' | 'interval'
+
 export interface PlaybackScheduleItem {
+  delaySeconds?: number
   endDate: UfDateObject
   id: string
+  showCountdown?: boolean
   speed: CustomSpeedIncrement
   startDate: UfDateObject
+  type?: PlaybackScheduleItemType
 }
 
 export interface PlaybackSchedulerConfig {
@@ -19,9 +24,14 @@ export interface PlaybackSchedulerConfig {
 }
 
 export interface CompiledScheduleSegment {
+  durationSec: number
   endCont: number
   endYear: number
   id: string
+  kind: PlaybackScheduleItemType
+  realEndSec: number
+  realStartSec: number
+  showCountdown: boolean
   speed: CustomSpeedIncrement
   startCont: number
   startYear: number
@@ -36,6 +46,18 @@ export interface AdvanceScheduleResult {
   nextCont: number
 }
 
+export interface EvaluatedScheduleTick {
+  activeItemId: string | null
+  activeKind: PlaybackScheduleItemType | null
+  activeYps: number
+  countdownRemainingSec: number | null
+  countdownTotalSec: number
+  finished: boolean
+  looped: boolean
+  nextCont: number
+  wrappedElapsedSec: number
+}
+
 export let DEFAULT_PLAYBACK_SCHEDULER_CONFIG: PlaybackSchedulerConfig = {
   enabled: false,
   items: [],
@@ -44,7 +66,7 @@ export let DEFAULT_PLAYBACK_SCHEDULER_CONFIG: PlaybackSchedulerConfig = {
 
 /**
  * Advances a continuous astronomical timeline year forward by `arg1_dt_sec` real seconds
- * along a sorted list of compiled playback schedule segments.
+ * along a list of compiled interval segments (legacy compatibility helper for interval-only schedules).
  *
  * @param {number} arg0_start_cont
  * @param {number} arg1_dt_sec
@@ -60,13 +82,13 @@ export function advanceScheduledContinuousYear (
   arg3_is_looping: boolean
 ): AdvanceScheduleResult {
   //Convert from parameters
-  let compiled = arg2_compiled
+  let compiled = (arg2_compiled || []).filter((arg0_s) => arg0_s.kind === 'interval')
   let dt_sec = Math.max(0, Number.isFinite(arg1_dt_sec) ? arg1_dt_sec : 0)
   let is_looping = Boolean(arg3_is_looping)
   let start_cont = arg0_start_cont
 
   //Guard clauses
-  if (!compiled || compiled.length === 0) {
+  if (compiled.length === 0) {
     return {
       activeItemId: null,
       activeYps: 0,
@@ -97,7 +119,6 @@ export function advanceScheduledContinuousYear (
     }
   }
 
-  //Snap before-start position to the first segment's start
   if (cont < first_start - 1e-7)
     cont = first_start
 
@@ -112,7 +133,6 @@ export function advanceScheduledContinuousYear (
     }
 
     if (!seg) {
-      //Check for next upcoming segment across a gap
       let next_seg: CompiledScheduleSegment | null = null
       for (let x = 0; x < compiled.length; x++) {
         if (compiled[x].startCont > cont - 1e-7 && compiled[x].endCont > cont + 1e-7) {
@@ -193,22 +213,85 @@ export function advanceScheduledContinuousYear (
 
 
 /**
- * Compiles raw schedule items into chronologically ordered, valid playback segments.
+ * Compiles raw schedule items (intervals and delay blocks) into an ordered real-time execution plan.
  *
  * @param {PlaybackScheduleItem[]} arg0_items
+ * @param {number} [arg1_fallback_year=1950]
  *
  * @returns {CompiledScheduleSegment[]}
  */
-export function compilePlaybackSchedule (arg0_items: PlaybackScheduleItem[]): CompiledScheduleSegment[] {
+export function compilePlaybackSchedule (
+  arg0_items: PlaybackScheduleItem[],
+  arg1_fallback_year: number = 1950
+): CompiledScheduleSegment[] {
   //Convert from parameters
+  let fallback_year = Number.isFinite(arg1_fallback_year) ? arg1_fallback_year : 1950
   let items = Array.isArray(arg0_items) ? arg0_items : []
 
   //Declare local instance variables
-  let compiled: Array<CompiledScheduleSegment & { order: number }> = []
+  let compiled: CompiledScheduleSegment[] = []
+  let has_any_delay = false
+  let first_interval_year = fallback_year
 
   //Function body
   for (let i = 0; i < items.length; i++) {
-    let item = items[i]
+    let it = items[i]
+    if (it.type === 'delay') {
+      has_any_delay = true
+    } else {
+      let s_norm = normaliseScheduleDate(it.startDate)
+      let e_norm = normaliseScheduleDate(it.endDate)
+      let s_yr = UfDate.toFractionalYear(s_norm)
+      let e_yr = UfDate.toFractionalYear(e_norm)
+      let yps = computeCustomIncrementYearsPerSec(it.speed)
+      if (toContinuousTimelineYear(e_yr) > toContinuousTimelineYear(s_yr) + 1e-7 && yps > 0) {
+        if (first_interval_year === fallback_year)
+          first_interval_year = s_yr
+      }
+    }
+  }
+
+  let cursor_year = first_interval_year
+  let cursor_cont = toContinuousTimelineYear(cursor_year)
+  let real_cursor = 0
+
+  //When no delays are present, keep chronological interval sorting for legacy predictability;
+  //when delays exist, preserve the user's explicit item order so delays execute exactly where placed.
+  let ordered_items = items
+  if (!has_any_delay) {
+    ordered_items = [...items].sort((arg0_a, arg1_b) => {
+      let a_cont = toContinuousTimelineYear(UfDate.toFractionalYear(normaliseScheduleDate(arg0_a.startDate)))
+      let b_cont = toContinuousTimelineYear(UfDate.toFractionalYear(normaliseScheduleDate(arg1_b.startDate)))
+      return a_cont - b_cont
+    })
+  }
+
+  for (let i = 0; i < ordered_items.length; i++) {
+    let item = ordered_items[i]
+    let kind: PlaybackScheduleItemType = item.type === 'delay' ? 'delay' : 'interval'
+
+    if (kind === 'delay') {
+      let dur = Number.isFinite(Number(item.delaySeconds)) ? Math.max(0, Math.min(300, Number(item.delaySeconds))) : 0
+      if (dur > 0) {
+        compiled.push({
+          durationSec: dur,
+          endCont: cursor_cont,
+          endYear: cursor_year,
+          id: item.id,
+          kind: 'delay',
+          realEndSec: real_cursor + dur,
+          realStartSec: real_cursor,
+          showCountdown: item.showCountdown !== false,
+          speed: { days: 0, months: 0, years: 0 },
+          startCont: cursor_cont,
+          startYear: cursor_year,
+          yps: 0,
+        })
+        real_cursor += dur
+      }
+      continue
+    }
+
     let start_norm = normaliseScheduleDate(item.startDate)
     let end_norm = normaliseScheduleDate(item.endDate)
     let start_year = UfDate.toFractionalYear(start_norm)
@@ -218,32 +301,34 @@ export function compilePlaybackSchedule (arg0_items: PlaybackScheduleItem[]): Co
     let yps = computeCustomIncrementYearsPerSec(item.speed)
 
     if (end_cont > start_cont + 1e-7 && yps > 0) {
+      let dur = (end_cont - start_cont)/yps
       compiled.push({
+        durationSec: dur,
         endCont: end_cont,
         endYear: end_year,
         id: item.id,
-        order: i,
+        kind: 'interval',
+        realEndSec: real_cursor + dur,
+        realStartSec: real_cursor,
+        showCountdown: false,
         speed: item.speed,
         startCont: start_cont,
         startYear: start_year,
         yps,
       })
+      real_cursor += dur
+      cursor_cont = end_cont
+      cursor_year = end_year
     }
   }
 
-  compiled.sort((arg0_a, arg1_b) => {
-    if (Math.abs(arg0_a.startCont - arg1_b.startCont) > 1e-7)
-      return arg0_a.startCont - arg1_b.startCont
-    return arg0_a.order - arg1_b.order
-  })
-
   //Return statement
-  return compiled.map(({ order: _order, ...arg0_seg }) => arg0_seg)
+  return compiled
 }
 
 
 /**
- * Computes the total real-time playback duration in seconds across all compiled schedule segments.
+ * Computes the total real-time playback duration in seconds across all compiled schedule segments (intervals + delays).
  *
  * @param {CompiledScheduleSegment[]} arg0_compiled
  *
@@ -253,27 +338,44 @@ export function computeScheduleDurationSec (arg0_compiled: CompiledScheduleSegme
   //Convert from parameters
   let compiled = Array.isArray(arg0_compiled) ? arg0_compiled : []
 
-  //Declare local instance variables
-  let cursor_cont = -Infinity
-  let total_sec = 0
-
-  //Function body
-  for (let i = 0; i < compiled.length; i++) {
-    let seg = compiled[i]
-    let eff_start = Math.max(seg.startCont, cursor_cont)
-    if (seg.endCont > eff_start + 1e-7 && seg.yps > 0) {
-      total_sec += (seg.endCont - eff_start)/seg.yps
-      cursor_cont = seg.endCont
-    }
-  }
+  //Guard clauses
+  if (compiled.length === 0)
+    return 0
 
   //Return statement
-  return total_sec
+  return compiled[compiled.length - 1].realEndSec
 }
 
 
 /**
- * Creates a sensible default schedule item continuing from the last item or current timeline date.
+ * Creates a default Delay block item with a 3-second countdown enabled.
+ *
+ * @param {number} arg0_current_year
+ *
+ * @returns {PlaybackScheduleItem}
+ */
+export function createDefaultDelayItem (arg0_current_year: number): PlaybackScheduleItem {
+  //Convert from parameters
+  let cur_date = normaliseScheduleDate(UfDate.fromFractionalYear(arg0_current_year))
+
+  //Declare local instance variables
+  let uid = `delay_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
+
+  //Return statement
+  return {
+    delaySeconds: 3,
+    endDate: { ...cur_date },
+    id: uid,
+    showCountdown: true,
+    speed: { days: 0, months: 0, years: 0 },
+    startDate: { ...cur_date },
+    type: 'delay',
+  }
+}
+
+
+/**
+ * Creates a sensible default interval item continuing from the last interval item or current timeline date.
  *
  * @param {PlaybackScheduleItem[]} arg0_existing_items
  * @param {number} arg1_current_year
@@ -292,14 +394,15 @@ export function createDefaultScheduleItem (
   let max_year = arg2_max_year
 
   //Declare local instance variables
+  let existing_intervals = existing.filter((arg0_it) => arg0_it.type !== 'delay')
   let max_date = UfDate.fromFractionalYear(max_year)
   let max_cont = toContinuousTimelineYear(max_year)
   let start_date: UfDateObject
   let uid = `sched_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`
 
   //Function body
-  if (existing.length > 0) {
-    let last_end = normaliseScheduleDate(existing[existing.length - 1].endDate)
+  if (existing_intervals.length > 0) {
+    let last_end = normaliseScheduleDate(existing_intervals[existing_intervals.length - 1].endDate)
     let last_cont = toContinuousTimelineYear(UfDate.toFractionalYear(last_end))
     if (last_cont < max_cont - 1)
       start_date = { ...last_end }
@@ -338,6 +441,109 @@ export function createDefaultScheduleItem (
       years: 10,
     },
     startDate: start_date,
+    type: 'interval',
+  }
+}
+
+
+/**
+ * Evaluates a compiled schedule (with delays and intervals) at real elapsed playback time `arg0_elapsed_sec`.
+ *
+ * @param {number} arg0_elapsed_sec
+ * @param {CompiledScheduleSegment[]} arg1_compiled
+ * @param {boolean} arg2_is_looping
+ *
+ * @returns {EvaluatedScheduleTick}
+ */
+export function evaluateScheduleAtElapsedSec (
+  arg0_elapsed_sec: number,
+  arg1_compiled: CompiledScheduleSegment[],
+  arg2_is_looping: boolean
+): EvaluatedScheduleTick {
+  //Convert from parameters
+  let compiled = Array.isArray(arg1_compiled) ? arg1_compiled : []
+  let elapsed = Math.max(0, Number.isFinite(arg0_elapsed_sec) ? arg0_elapsed_sec : 0)
+  let is_looping = Boolean(arg2_is_looping)
+
+  //Guard clauses
+  if (compiled.length === 0) {
+    return {
+      activeItemId: null,
+      activeKind: null,
+      activeYps: 0,
+      countdownRemainingSec: null,
+      countdownTotalSec: 0,
+      finished: true,
+      looped: false,
+      nextCont: 0,
+      wrappedElapsedSec: 0,
+    }
+  }
+
+  //Declare local instance variables
+  let last_seg = compiled[compiled.length - 1]
+  let looped = false
+  let total_dur = Math.max(1e-6, last_seg.realEndSec)
+  let t = elapsed
+
+  //Function body
+  if (t >= total_dur - 1e-7) {
+    if (is_looping) {
+      t = t%total_dur
+      looped = true
+    } else {
+      return {
+        activeItemId: last_seg.id,
+        activeKind: last_seg.kind,
+        activeYps: last_seg.yps,
+        countdownRemainingSec: null,
+        countdownTotalSec: 0,
+        finished: true,
+        looped: false,
+        nextCont: last_seg.endCont,
+        wrappedElapsedSec: total_dur,
+      }
+    }
+  }
+
+  let seg = compiled[0]
+  for (let i = 0; i < compiled.length; i++) {
+    let cand = compiled[i]
+    if (t >= cand.realStartSec - 1e-7 && t < cand.realEndSec - 1e-7) {
+      seg = cand
+      break
+    }
+  }
+
+  if (seg.kind === 'delay') {
+    let rem = Math.max(0, seg.realEndSec - t)
+    return {
+      activeItemId: seg.id,
+      activeKind: 'delay',
+      activeYps: 0,
+      countdownRemainingSec: seg.showCountdown ? rem : null,
+      countdownTotalSec: seg.durationSec,
+      finished: false,
+      looped,
+      nextCont: seg.startCont,
+      wrappedElapsedSec: t,
+    }
+  }
+
+  let local_t = Math.max(0, Math.min(seg.durationSec, t - seg.realStartSec))
+  let next_cont = Math.min(seg.endCont, seg.startCont + local_t*seg.yps)
+
+  //Return statement
+  return {
+    activeItemId: seg.id,
+    activeKind: 'interval',
+    activeYps: seg.yps,
+    countdownRemainingSec: null,
+    countdownTotalSec: 0,
+    finished: false,
+    looped,
+    nextCont: next_cont,
+    wrappedElapsedSec: t,
   }
 }
 
@@ -379,7 +585,7 @@ export function normaliseScheduleDate (arg0_date: UfDateObject): UfDateObject {
 
 
 /**
- * Finds the compiled schedule segment active at `arg0_current_year`, or `null` if none covers it.
+ * Finds the compiled interval segment active at `arg0_current_year`, or `null` if none covers it.
  *
  * @param {number} arg0_current_year
  * @param {CompiledScheduleSegment[]} arg1_compiled
@@ -404,7 +610,7 @@ export function resolveActiveScheduleSegment (
   //Function body
   for (let i = 0; i < compiled.length; i++) {
     let seg = compiled[i]
-    if (cont >= seg.startCont - 1e-6 && cont <= seg.endCont + 1e-6)
+    if (seg.kind === 'interval' && cont >= seg.startCont - 1e-6 && cont <= seg.endCont + 1e-6)
       return seg
   }
 
@@ -414,11 +620,60 @@ export function resolveActiveScheduleSegment (
 
 
 /**
- * Determines whether playback starting from `arg0_current_year` should jump before advancing:
- * - Before the first scheduled segment: jumps to the beginning of the Playback Scheduler.
- * - At or past the end of the Playback Scheduler: jumps back to the beginning to replay.
- * - Inside a gap between segments: jumps to the start of the next segment.
- * - Already within an active segment: returns `null` to continue smoothly from the current date.
+ * Resolves the starting elapsed offset (in real seconds) and optional initial jump year when
+ * starting playback with a compiled schedule that may include leading or intermediate delays.
+ *
+ * @param {number} arg0_current_year
+ * @param {CompiledScheduleSegment[]} arg1_compiled
+ *
+ * @returns {{ initialElapsedSec: number; jumpYear: number | null }}
+ */
+export function resolveScheduleInitialElapsedSec (
+  arg0_current_year: number,
+  arg1_compiled: CompiledScheduleSegment[]
+): { initialElapsedSec: number; jumpYear: number | null } {
+  //Convert from parameters
+  let compiled = arg1_compiled
+  let current_year = arg0_current_year
+
+  //Guard clauses
+  if (!compiled || compiled.length === 0)
+    return { initialElapsedSec: 0, jumpYear: null }
+
+  //Declare local instance variables
+  let cur_cont = toContinuousTimelineYear(current_year)
+  let first_seg = compiled[0]
+
+  //Function body
+  //If user is strictly inside an interval (not at the very start where a leading delay belongs), resume smoothly from there
+  for (let i = 0; i < compiled.length; i++) {
+    let seg = compiled[i]
+    if (seg.kind !== 'interval')
+      continue
+    let strictly_inside = cur_cont > seg.startCont + 1e-5 && cur_cont < seg.endCont - 1e-5
+    let at_start_without_leading_delay = Math.abs(cur_cont - seg.startCont) <= 1e-5 && (i === 0 || compiled[i - 1].kind !== 'delay')
+    if (strictly_inside || at_start_without_leading_delay) {
+      let local_elapsed = Math.max(0, (cur_cont - seg.startCont)/seg.yps)
+      return {
+        initialElapsedSec: seg.realStartSec + local_elapsed,
+        jumpYear: null,
+      }
+    }
+  }
+
+  //Otherwise start from the beginning of the schedule (running any leading Delay first)
+  let needs_jump = Math.abs(cur_cont - first_seg.startCont) > 1e-5
+
+  //Return statement
+  return {
+    initialElapsedSec: 0,
+    jumpYear: needs_jump ? first_seg.startYear : null,
+  }
+}
+
+
+/**
+ * Legacy helper returning the start jump year if playback should snap before advancing.
  *
  * @param {number} arg0_current_year
  * @param {CompiledScheduleSegment[]} arg1_compiled
@@ -429,48 +684,8 @@ export function resolveSchedulerStartJumpYear (
   arg0_current_year: number,
   arg1_compiled: CompiledScheduleSegment[]
 ): number | null {
-  //Convert from parameters
-  let compiled = arg1_compiled
-  let current_year = arg0_current_year
-
-  //Guard clauses
-  if (!compiled || compiled.length === 0)
-    return null
-
-  //Declare local instance variables
-  let cur_cont = toContinuousTimelineYear(current_year)
-  let first_seg = compiled[0]
-  let last_end = first_seg.endCont
-
-  //Function body
-  for (let i = 1; i < compiled.length; i++) {
-    if (compiled[i].endCont > last_end)
-      last_end = compiled[i].endCont
-  }
-
-  //Before schedule begins -> jump to beginning of Playback Scheduler
-  if (cur_cont < first_seg.startCont - 1e-6)
-    return first_seg.startYear
-
-  //Already at or past the end -> restart from beginning of Playback Scheduler
-  if (cur_cont >= last_end - 1e-6)
-    return first_seg.startYear
-
-  //Check if already inside an active segment
-  for (let i = 0; i < compiled.length; i++) {
-    let seg = compiled[i]
-    if (cur_cont >= seg.startCont - 1e-6 && cur_cont < seg.endCont - 1e-6)
-      return null
-  }
-
-  //Inside a gap -> jump to the next segment's start
-  for (let i = 0; i < compiled.length; i++) {
-    if (compiled[i].startCont > cur_cont - 1e-6)
-      return compiled[i].startYear
-  }
-
   //Return statement
-  return first_seg.startYear
+  return resolveScheduleInitialElapsedSec(arg0_current_year, arg1_compiled).jumpYear
 }
 
 
@@ -513,16 +728,24 @@ export function sanitisePlaybackSchedulerConfig (arg0_raw: any): PlaybackSchedul
       let d_val = typeof raw_spd.days === 'number' && Number.isFinite(raw_spd.days) ? Math.max(0, Math.min(36500, Math.round(raw_spd.days))) : 0
       let m_val = typeof raw_spd.months === 'number' && Number.isFinite(raw_spd.months) ? Math.max(0, Math.min(12000, Math.round(raw_spd.months))) : 0
       let y_val = typeof raw_spd.years === 'number' && Number.isFinite(raw_spd.years) ? Math.max(0, Math.min(10000, Math.round(raw_spd.years))) : 0
+      let item_type: PlaybackScheduleItemType = it.type === 'delay' ? 'delay' : 'interval'
+      let delay_sec = typeof it.delaySeconds === 'number' && Number.isFinite(it.delaySeconds)
+        ? Math.max(1, Math.min(300, Math.round(it.delaySeconds)))
+        : 3
+      let show_cd = typeof it.showCountdown === 'boolean' ? it.showCountdown : true
 
       clean_items.push({
+        delaySeconds: delay_sec,
         endDate: end_date,
         id: id_str,
+        showCountdown: show_cd,
         speed: {
           days: d_val,
           months: m_val,
           years: y_val,
         },
         startDate: start_date,
+        type: item_type,
       })
     }
   }

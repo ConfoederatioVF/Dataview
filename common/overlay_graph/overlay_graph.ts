@@ -11,6 +11,7 @@ import { onConfigUpdate } from '@framework/config/config_hot_reload'
 import type {
   OverlayGraphAppearanceConfig,
   OverlayGraphBorderMode,
+  OverlayGraphChartOrder,
   OverlayGraphCountsConfig,
 } from '@framework/geopng/types'
 
@@ -56,6 +57,7 @@ export interface OverlayGraphStaticConfig {
   colourPresets: OverlayGraphColourPreset[]
   defaultAppearance: OverlayGraphAppearanceConfig
   defaultBorderMode: OverlayGraphBorderMode
+  defaultChartOrder?: OverlayGraphChartOrder
   defaultCounts: OverlayGraphCountsConfig & {
     maxCount: number
     minCount: number

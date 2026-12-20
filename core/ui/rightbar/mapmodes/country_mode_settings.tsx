@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts';
 import { Icon } from '@ui/components/icon';
+import { OnOffToggle } from '@ui/components/on_off_toggle';
 import { formatLocalisedString, useLocalisation } from '@localisation';
 
 export interface CountryModeSettingsProps {
@@ -126,8 +127,8 @@ export function CountryModeSettings (arg0_props: CountryModeSettingsProps) {
       </div>
 
       {/* Bitmap Isolation Mode Toggle */}
-      <div className="flex items-center justify-between p-[var(--cell-padding)] bg-background border border-border">
-        <div className="flex flex-col">
+      <div className="flex items-center justify-between gap-2 p-[var(--cell-padding)] bg-muted/20 border border-border">
+        <div className="flex flex-col min-w-0">
           <span className="font-bold text-foreground text-[var(--body-font-size)]">
             {t.mapmodes.country.isolationMode}
           </span>
@@ -135,24 +136,14 @@ export function CountryModeSettings (arg0_props: CountryModeSettingsProps) {
             {t.mapmodes.country.isolationDesc}
           </span>
         </div>
-        <label className="flex items-center gap-1.5 cursor-pointer">
-          <input
-            type="checkbox"
-            checked={countries_mode}
-            onChange={(arg0_e) => {
-              if (on_toggle_countries_mode)
-                on_toggle_countries_mode(arg0_e.target.checked);
-            }}
-            className="w-[var(--body-font-size)] h-[var(--body-font-size)] rounded-none accent-emerald-500 cursor-pointer"
-          />
-          <span
-            className={`text-[var(--body-font-size)] font-bold uppercase ${
-              countries_mode ? 'text-emerald-400' : 'text-muted-foreground'
-            }`}
-          >
-            {countries_mode ? t.mapmodes.on : t.mapmodes.off}
-          </span>
-        </label>
+        <OnOffToggle
+          checked={countries_mode}
+          compact
+          onToggle={(arg0_next) => {
+            if (on_toggle_countries_mode)
+              on_toggle_countries_mode(arg0_next);
+          }}
+        />
       </div>
 
       {/* Country Search */}

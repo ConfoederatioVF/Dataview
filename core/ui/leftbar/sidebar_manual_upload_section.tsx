@@ -4,6 +4,7 @@ import { CustomVectorDataset } from '@framework/geopng/custom_vector_service.ts'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
 import { Label } from '@ui/components/label'
 import { Icon } from '@ui/components/icon'
+import { OnOffToggle } from '@ui/components/on_off_toggle'
 import { formatString } from '@localisation'
 
 export interface SidebarManualUploadSectionProps {
@@ -298,28 +299,19 @@ export let SidebarManualUploadSection: React.FC<SidebarManualUploadSectionProps>
                     </p>
                   )}
 
-                  <div className="flex items-center justify-between pt-1">
+                  <div className="flex items-center justify-between gap-2 pt-1">
                     <span className="text-[var(--body-font-size)] text-muted-foreground">
                       {t.sidebar.vectorUpload.showLayer}
                     </span>
-                    <label className="flex items-center gap-1.5 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={custom_vector_visible}
-                        onChange={(arg0_e) => {
-                          if (on_toggle_custom_vector_visible)
-                            on_toggle_custom_vector_visible(arg0_e.target.checked)
-                        }}
-                        className="w-3.5 h-3.5 rounded-none accent-emerald-500 cursor-pointer"
-                      />
-                      <span
-                        className={`text-xs font-bold uppercase ${
-                          custom_vector_visible ? 'text-emerald-400 font-bold' : 'text-muted-foreground'
-                        }`}
-                      >
-                        {custom_vector_visible ? t.sidebar.binning.on : t.sidebar.binning.off}
-                      </span>
-                    </label>
+                    <OnOffToggle
+                      checked={Boolean(custom_vector_visible)}
+                      offLabel={t.sidebar.binning.off}
+                      onLabel={t.sidebar.binning.on}
+                      onToggle={(arg0_next) => {
+                        if (on_toggle_custom_vector_visible)
+                          on_toggle_custom_vector_visible(arg0_next)
+                      }}
+                    />
                   </div>
 
                   <div className="pt-1">

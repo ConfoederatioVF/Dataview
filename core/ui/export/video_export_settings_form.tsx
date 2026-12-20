@@ -3,6 +3,7 @@ import { Icon } from '@ui/components/icon'
 import { Input } from '@ui/components/input'
 import { Label } from '@ui/components/label'
 import { NumberInput } from '@ui/components/number_input'
+import { OnOffToggle } from '@ui/components/on_off_toggle'
 import { Slider } from '@ui/components/slider'
 import { useLocalisation } from '@localisation'
 import { getDefaultExportZoom } from './video_export_utils'
@@ -375,20 +376,10 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
             {t.videoExport.includeOverlayGraph || 'Include Overlay Graph'}
           </span>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={include_overlay_graph}
-          data-flat-control={include_overlay_graph ? undefined : 'true'}
-          onClick={() => set_include_overlay_graph(!include_overlay_graph)}
-          className={`h-6 min-w-[44px] px-2 inline-flex items-center justify-center text-xs leading-none font-bold uppercase rounded-none border cursor-pointer transition-colors ${
-            include_overlay_graph
-              ? 'bg-[var(--toggled-on-colour)] text-white border-[var(--toggled-on-colour)] hover:brightness-110'
-              : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
-          }`}
-        >
-          {include_overlay_graph ? t.mapmodes.on : t.mapmodes.off}
-        </button>
+        <OnOffToggle
+          checked={include_overlay_graph}
+          onToggle={(arg0_next) => set_include_overlay_graph(arg0_next)}
+        />
       </div>
 
       {/* Concurrency Threads Control */}

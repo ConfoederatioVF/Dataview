@@ -20,12 +20,15 @@ import {
   type HistoricalBordersConfig,
   type OverlayGraphAppearanceConfig,
   type OverlayGraphBorderMode,
+  type OverlayGraphChartId,
+  type OverlayGraphChartOrder,
   type OverlayGraphCountsConfig,
   type OverlayGraphFontColourMode,
   type OverlayGraphGiniSortMode,
   type OverlayGraphScaleMode,
   type OverlayGraphStrokeColourMode,
   type OverlayGraphTimeWindow,
+  type OverlayGraphWorldIndicatorMode,
   type ScaleType,
   type SpikeHeightScaleMode,
   type StadesterColorMode,
@@ -618,6 +621,21 @@ export function parseUrlState (
       let lk = parseBoolToken(ogm.lk)
       if (lk !== undefined)
         og_ov.locked = lk
+      if (ogm.ord && ogm.ord.length === 4) {
+        let code_map: Record<string, OverlayGraphChartId> = { c: 'cities', e: 'economy', g: 'gini', p: 'population' }
+        let decoded: OverlayGraphChartId[] = []
+        let seen_ord = new Set<string>()
+        for (let k = 0; k < 4; k++) {
+          let ch = ogm.ord[k]
+          let mapped = code_map[ch]
+          if (mapped && !seen_ord.has(mapped)) {
+            seen_ord.add(mapped)
+            decoded.push(mapped)
+          }
+        }
+        if (decoded.length === 4)
+          og_ov.chartOrder = decoded as OverlayGraphChartOrder
+      }
 
       let counts_ov: Partial<OverlayGraphCountsConfig> = {}
       let c_nw = parseNumberToken(ogm.nw, 1, 50)
@@ -680,6 +698,18 @@ export function parseUrlState (
       if (th !== undefined) app_ov.showTextHalo = th
       let gl = parseBoolToken(ogm.gl)
       if (gl !== undefined) app_ov.showGridlines = gl
+      let wi = parseBoolToken(ogm.wi)
+      if (wi !== undefined) app_ov.showWorldIndicators = wi
+      if (ogm.wgm === 'always' || ogm.wgm === 'first_polities' || ogm.wgm === 'after_year' || ogm.wgm === 'off')
+        app_ov.worldGdpMode = ogm.wgm as OverlayGraphWorldIndicatorMode
+      let wga = parseNumberToken(ogm.wga, -10000, 9999)
+      if (wga !== undefined) app_ov.worldGdpAfterYear = Math.round(wga)
+      if (ogm.wpm === 'always' || ogm.wpm === 'first_polities' || ogm.wpm === 'after_year' || ogm.wpm === 'off')
+        app_ov.worldPopMode = ogm.wpm as OverlayGraphWorldIndicatorMode
+      let wpa = parseNumberToken(ogm.wpa, -10000, 9999)
+      if (wpa !== undefined) app_ov.worldPopAfterYear = Math.round(wpa)
+      let wis = parseNumberToken(ogm.wis, 1.0, 2.4)
+      if (wis !== undefined) app_ov.worldIndicatorScale = wis
       if (ogm.tw === 'auto' || ogm.tw === '50' || ogm.tw === '100' || ogm.tw === '250' || ogm.tw === '500' || ogm.tw === 'all')
         app_ov.timeWindow = ogm.tw as OverlayGraphTimeWindow
       if (ogm.ys === 'linear' || ogm.ys === 'log')

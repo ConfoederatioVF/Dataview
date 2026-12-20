@@ -20,6 +20,10 @@ import {
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
+import {
+  parseCssColour,
+  parseCssColourToRgbaBytes,
+} from '@framework/utils/colour_utils.ts'
 import { DEFAULT_UNIFIED_TIERS, type HistoricalBordersConfig, type ProjectionType } from '@framework/geopng/types.ts'
 import { ATLAS_CONFIG } from '@common'
 
@@ -56,25 +60,20 @@ let EXT_GLOBE_DASH: any[] = [GLOBE_CULL_EXTENSION, DASH_PATH_EXTENSION]
 let cached_layer_data_map: WeakMap<object, Map<string, any[]>> = new WeakMap()
 
 /**
- * Parses a hex colour string into an [r, g, b, a] tuple.
+ * Parses a hex or RGBA colour string into an [r, g, b, a] tuple, scaling `arg1_alpha` by explicit alpha when present.
  *
- * @param {string} arg0_hex
+ * @param {string} arg0_colour
  * @param {number} [arg1_alpha=255]
  *
  * @returns {[number, number, number, number]}
  */
-function parseHexToRgba (arg0_hex: string, arg1_alpha: number = 255): [number, number, number, number] {
+function parseHexToRgba (arg0_colour: string, arg1_alpha: number = 255): [number, number, number, number] {
+  //Convert from parameters
   let alpha = arg1_alpha
-  let hex = (arg0_hex || '#d4af37').replace('#', '')
+  let colour = arg0_colour || '#d4af37'
 
-  if (hex.length === 3)
-    hex = hex.split('').map((arg0_c) => arg0_c + arg0_c).join('')
-
-  let num = parseInt(hex, 16)
-  if (Number.isNaN(num))
-    return [212, 175, 55, alpha]
-
-  return [(num >> 16) & 255, (num >> 8) & 255, num & 255, alpha]
+  //Return statement
+  return parseCssColourToRgbaBytes(colour, alpha, [212, 175, 55, alpha])
 }
 
 /**
@@ -206,6 +205,8 @@ function buildHistoricalBordersLayersInternal (
   let is_equal_earth = (projection === 'EqualEarth')
   let is_drawing = Boolean(options.isDrawing)
   let stroke_color = config?.strokeColor || '#d4af37'
+  let parsed_stroke = parseCssColour(stroke_color)
+  let stroke_alpha_scale = parsed_stroke ? parsed_stroke.a : 1
   let stroke_width = (config?.strokeWidth !== undefined) ? config.strokeWidth : 1.25
   let base_rgba = parseHexToRgba(stroke_color, 200)
   let base_layer_id = `historical-borders-${projection}${config?.dataset ? `-${config.dataset}` : ''}`
@@ -236,6 +237,7 @@ function buildHistoricalBordersLayersInternal (
         let gpu_pool = (arg1_tier_idx === 0 && slice.gpu_timeline_pool && slice.gpu_timeline_frame_idx !== undefined && slice.gpu_timeline_frame_idx >= 0)
           ? slice.gpu_timeline_pool
           : null
+        let effective_line_alpha = Math.max(0, Math.min(255, Math.round(arg3_line_alpha*stroke_alpha_scale)))
         let has_dash = Boolean(arg4_dash && arg4_dash.length >= 2)
         let use_round_joins = arg2_width > 2.0
 
@@ -247,7 +249,7 @@ function buildHistoricalBordersLayersInternal (
             frame_idx: slice.gpu_timeline_frame_idx!,
             id: arg0_id,
             is_equal_earth,
-            line_alpha: arg3_line_alpha,
+            line_alpha: effective_line_alpha,
             pool: gpu_pool,
             projection,
             stroke_color,
@@ -266,7 +268,7 @@ function buildHistoricalBordersLayersInternal (
             frame_idx: 0,
             id: arg0_id,
             is_equal_earth,
-            line_alpha: arg3_line_alpha,
+            line_alpha: effective_line_alpha,
             pool: standby_pool,
             projection,
             stroke_color,
@@ -286,14 +288,14 @@ function buildHistoricalBordersLayersInternal (
           coordinateSystem: coord_sys,
           data: stroke_data,
           extensions: exts,
-          getColor: [base_rgba[0], base_rgba[1], base_rgba[2], arg3_line_alpha],
+          getColor: [base_rgba[0], base_rgba[1], base_rgba[2], effective_line_alpha],
           getWidth: arg2_width,
           id: arg0_id,
           jointRounded: use_round_joins,
           parameters: { depthTest: false },
           pickable: false,
           updateTriggers: {
-            getColor: [stroke_color, arg3_line_alpha],
+            getColor: [stroke_color, effective_line_alpha],
             getWidth: [arg2_width],
           },
           widthMinPixels: Math.min(0.75, arg2_width),
@@ -526,7 +528,7 @@ function buildHistoricalBordersLayersInternal (
     let tier_opts = arg4_tier_opts || {}
     let tier_fill = tier_opts.fillEnabled !== undefined ? tier_opts.fillEnabled : (fill_alpha > 0)
     let tier_line_rgba: [number, number, number, number] = tier_opts.lineAlpha !== undefined
-      ? [base_rgba[0], base_rgba[1], base_rgba[2], tier_opts.lineAlpha]
+      ? [base_rgba[0], base_rgba[1], base_rgba[2], Math.max(0, Math.min(255, Math.round(tier_opts.lineAlpha*stroke_alpha_scale)))]
       : base_rgba
     let tier_pickable = tier_opts.pickable !== undefined ? (tier_opts.pickable && !is_drawing) : !is_drawing
     let tier_stroked = tier_opts.strokeEnabled !== undefined ? (tier_opts.strokeEnabled && arg2_width > 0) : (arg2_width > 0)

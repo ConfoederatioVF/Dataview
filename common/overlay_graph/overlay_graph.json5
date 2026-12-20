@@ -4,6 +4,7 @@
   // Default layout, chart counts, appearance tokens, and prebaked cache grid.
   // =========================================================================
   defaultBorderMode: 'defacto',
+  defaultChartOrder: ['economy', 'population', 'gini', 'cities'],
   defaultCounts: {
     maxCount: 50,
     minCount: 1,
@@ -37,8 +38,14 @@
     lineWidth: 1.6,
     showGridlines: true,
     showTextHalo: true,
+    showWorldIndicators: true,
     strokeColourMode: 'polity',
     timeWindow: 'auto',
+    worldGdpAfterYear: null,
+    worldGdpMode: 'first_polities',
+    worldIndicatorScale: 1.45,
+    worldPopAfterYear: null,
+    worldPopMode: 'always',
     yScale: 'linear',
   },
   colourPresets: [

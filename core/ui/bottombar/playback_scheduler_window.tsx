@@ -4,9 +4,11 @@ import { UfDate, type UfDateObject } from '@framework/utils/uf_date.ts'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { NumberInput } from '@ui/components/number_input'
+import { OnOffToggle } from '@ui/components/on_off_toggle'
 import { useLocalisation } from '@localisation'
 import {
   compilePlaybackSchedule,
+  createDefaultDelayItem,
   createDefaultScheduleItem,
   normaliseScheduleDate,
   resolveActiveScheduleSegment,
@@ -20,8 +22,8 @@ import {
 } from './timeline_speed_utils'
 
 export interface PlaybackSchedulerWindowProps {
+  activeItemId?: string | null
   currentYear: number
-  focusPulse?: number
   isOpen: boolean
   maxYear: number
   onChangeConfig: (arg0_next: PlaybackSchedulerConfig) => void
@@ -53,7 +55,7 @@ interface CompactSpeedFieldsProps {
 
 
 /**
- * Compact structured DD / MM / YYYY + BC/AD date editor for a Playback Scheduler item boundary.
+ * Compact structured DD/MM/YYYY + BC/AD date editor for a Playback Scheduler interval boundary.
  *
  * @param {CompactDateFieldsProps} arg0_props
  *
@@ -157,7 +159,7 @@ let CompactDateFields: React.FC<CompactDateFieldsProps> = function (arg0_props) 
           type="button"
           onClick={handle_toggle_era}
           className="h-[var(--ui-control-height)] px-2 text-xs leading-none font-bold bg-background hover:bg-muted text-foreground border border-border rounded-none cursor-pointer transition-colors whitespace-nowrap shrink-0"
-          title={`${bc_label} / ${ad_label}`}
+          title={`${bc_label}/${ad_label}`}
         >
           {era === 'BC' ? bc_label : ad_label}
         </button>
@@ -168,7 +170,7 @@ let CompactDateFields: React.FC<CompactDateFieldsProps> = function (arg0_props) 
 
 
 /**
- * Compact per-second speed editor (`Days`, `Months`, `Years`) for a Playback Scheduler item.
+ * Compact per-second speed editor (`Days`, `Months`, `Years`) for a Playback Scheduler interval.
  *
  * @param {CompactSpeedFieldsProps} arg0_props
  *
@@ -247,7 +249,7 @@ let CompactSpeedFields: React.FC<CompactSpeedFieldsProps> = function (arg0_props
 
 /**
  * Separate draggable & resizable Playback Scheduler window portalled to `document.body`.
- * Allows users to schedule date ranges with a Start Date, End Date, and `dd/mm/yy` per-second speed.
+ * Allows users to schedule date intervals and Delay blocks (with optional on-screen countdowns).
  *
  * @param {PlaybackSchedulerWindowProps} arg0_props
  *
@@ -256,8 +258,8 @@ let CompactSpeedFields: React.FC<CompactSpeedFieldsProps> = function (arg0_props
 export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = function (arg0_props) {
   //Convert from parameters
   let {
+    activeItemId: active_item_id = null,
     currentYear: current_year,
-    focusPulse: focus_pulse = 0,
     isOpen: is_open,
     maxYear: max_year,
     onChangeConfig: on_change_config,
@@ -266,7 +268,10 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
   } = arg0_props
 
   //Declare local instance variables
-  let compiled = useMemo(() => compilePlaybackSchedule(scheduler_config.items), [scheduler_config.items])
+  let compiled = useMemo(
+    () => compilePlaybackSchedule(scheduler_config.items, current_year),
+    [current_year, scheduler_config.items]
+  )
   let active_segment = useMemo(
     () => (scheduler_config.enabled ? resolveActiveScheduleSegment(current_year, compiled) : null),
     [compiled, current_year, scheduler_config.enabled]
@@ -284,11 +289,33 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
     return null
 
   //Function body
-  let handle_add_item = function () {
+  let handle_add_delay = function () {
+    let next_delay = createDefaultDelayItem(current_year)
+    on_change_config({
+      ...scheduler_config,
+      items: [...scheduler_config.items, next_delay],
+    })
+  }
+
+  let handle_add_interval = function () {
     let next_item = createDefaultScheduleItem(scheduler_config.items, current_year, max_year)
     on_change_config({
       ...scheduler_config,
       items: [...scheduler_config.items, next_item],
+    })
+  }
+
+  let handle_move_item = function (arg0_idx: number, arg1_delta: -1 | 1) {
+    let target = arg0_idx + arg1_delta
+    if (target < 0 || target >= scheduler_config.items.length)
+      return
+    let next_items = [...scheduler_config.items]
+    let tmp = next_items[arg0_idx]
+    next_items[arg0_idx] = next_items[target]
+    next_items[target] = tmp
+    on_change_config({
+      ...scheduler_config,
+      items: next_items,
     })
   }
 
@@ -367,32 +394,145 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
       id="dataview-playback-scheduler-window"
       centerOnScreen={true}
       defaultWidth={590}
-      focusPulse={focus_pulse}
       minWidth={360}
       minHeight={180}
       maxHeight={560}
       header={window_header}
       resizable={true}
     >
-      {/* Scrollable Schedule Items */}
+      {/* Scrollable Schedule Items (Delays & Intervals) */}
       <div className="flex-1 bg-card overflow-y-auto p-2.5 space-y-2 custom-scrollbar min-h-0">
         {scheduler_config.items.length === 0 ? (
           <div className="border border-dashed border-border bg-muted/15 px-4 py-6 text-center text-xs text-muted-foreground">
             {sched_t.emptyTitle || 'No items scheduled.'}
           </div>
         ) : (
-          scheduler_config.items.map((arg0_item) => {
+          scheduler_config.items.map((arg0_item, arg1_idx) => {
+            let is_delay = arg0_item.type === 'delay'
+            let is_active = Boolean(
+              scheduler_config.enabled && (
+                (active_item_id !== null && active_item_id === arg0_item.id) ||
+                (active_item_id === null && active_segment && active_segment.id === arg0_item.id)
+              )
+            )
+
+            let reorder_controls = (
+              <div className="flex items-center gap-0.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={arg1_idx === 0}
+                  onClick={() => handle_move_item(arg1_idx, -1)}
+                  className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  title={sched_t.moveUp || 'Move up'}
+                  aria-label={sched_t.moveUp || 'Move up'}
+                >
+                  <Icon name="arrow_upward" size={13} />
+                </button>
+                <button
+                  type="button"
+                  disabled={arg1_idx === scheduler_config.items.length - 1}
+                  onClick={() => handle_move_item(arg1_idx, 1)}
+                  className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                  title={sched_t.moveDown || 'Move down'}
+                  aria-label={sched_t.moveDown || 'Move down'}
+                >
+                  <Icon name="arrow_downward" size={13} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handle_remove_item(arg0_item.id)}
+                  className="h-6 w-6 flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/15 cursor-pointer transition-colors"
+                  title={sched_t.removeSegment || 'Remove item'}
+                  aria-label={sched_t.removeSegment || 'Remove item'}
+                >
+                  <Icon name="delete" size={14} />
+                </button>
+              </div>
+            )
+
+            if (is_delay) {
+              let delay_sec = Math.max(1, Math.min(300, Math.round(Number(arg0_item.delaySeconds) || 3)))
+              let show_cd = arg0_item.showCountdown !== false
+
+              return (
+                <div
+                  key={arg0_item.id}
+                  data-scheduler-item-id={arg0_item.id}
+                  data-scheduler-item-type="delay"
+                  className={`border p-2.5 space-y-2 transition-colors ${
+                    is_active
+                      ? 'border-toggled/70 bg-toggled/5'
+                      : 'border-border bg-background/50'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5 font-semibold text-xs text-foreground">
+                      <Icon name="schedule" size={15} className="text-primary shrink-0" />
+                      <span>{sched_t.delayLabel || 'Delay'}</span>
+                    </div>
+                    {reorder_controls}
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground whitespace-nowrap">
+                        {sched_t.delayDuration || 'Duration'}
+                      </span>
+                      <NumberInput
+                        compact
+                        min={1}
+                        max={300}
+                        step={1}
+                        precision={0}
+                        suffix={sched_t.secondsShort || 's'}
+                        value={delay_sec}
+                        onChange={(arg0_v) => {
+                          let parsed = parseInt(arg0_v.trim(), 10)
+                          if (!Number.isFinite(parsed) || parsed < 1)
+                            return
+                          let clamped = Math.max(1, Math.min(300, parsed))
+                          handle_update_item(arg0_item.id, (arg0_prev) => ({
+                            ...arg0_prev,
+                            delaySeconds: clamped,
+                          }))
+                        }}
+                        aria-label={sched_t.delayDuration || 'Delay duration'}
+                        containerClassName="w-[88px] h-6"
+                        className="text-right tabular-nums"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs text-muted-foreground whitespace-nowrap">
+                        {sched_t.onScreenCountdown || 'On-Screen Countdown'}
+                      </span>
+                      <OnOffToggle
+                        checked={show_cd}
+                        dataTestAttr="data-scheduler-countdown-toggle"
+                        onToggle={(arg0_next) =>
+                          handle_update_item(arg0_item.id, (arg0_prev) => ({
+                            ...arg0_prev,
+                            showCountdown: arg0_next,
+                          }))
+                        }
+                      />
+                    </div>
+                  </div>
+                </div>
+              )
+            }
+
             let start_cont = toContinuousTimelineYear(UfDate.toFractionalYear(normaliseScheduleDate(arg0_item.startDate)))
             let end_cont = toContinuousTimelineYear(UfDate.toFractionalYear(normaliseScheduleDate(arg0_item.endDate)))
             let yps = computeCustomIncrementYearsPerSec(arg0_item.speed)
             let is_range_invalid = end_cont <= start_cont + 1e-7
             let is_speed_invalid = yps <= 0
-            let is_active = Boolean(active_segment && active_segment.id === arg0_item.id)
 
             return (
               <div
                 key={arg0_item.id}
                 data-scheduler-item-id={arg0_item.id}
+                data-scheduler-item-type="interval"
                 className={`border p-2.5 space-y-2 transition-colors ${
                   is_active
                     ? 'border-toggled/70 bg-toggled/5'
@@ -401,7 +541,7 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
                       : 'border-border bg-background/50'
                 }`}
               >
-                {/* Start Date, End Date & Remove Action */}
+                {/* Start Date, End Date & Reorder/Remove Actions */}
                 <div className="flex items-start gap-2">
                   <div className="@container flex-1 min-w-0">
                     <div className="grid grid-cols-1 @[490px]:grid-cols-2 gap-2">
@@ -424,18 +564,12 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => handle_remove_item(arg0_item.id)}
-                    className="mt-5 h-[var(--ui-control-height)] w-[var(--ui-control-height)] flex items-center justify-center text-muted-foreground hover:text-primary hover:bg-primary/15 cursor-pointer transition-colors shrink-0"
-                    title={sched_t.removeSegment || 'Remove item'}
-                    aria-label={sched_t.removeSegment || 'Remove item'}
-                  >
-                    <Icon name="delete" className="text-sm" />
-                  </button>
+                  <div className="mt-5 shrink-0">
+                    {reorder_controls}
+                  </div>
                 </div>
 
-                {/* Speed (Days / Months / Years per sec) */}
+                {/* Speed (Days/Months/Years per sec) */}
                 <CompactSpeedFields
                   daySingular={t.timeline.dayUnit || 'Day'}
                   daysPlural={sched_t.daysUnit || 'Days'}
@@ -466,16 +600,25 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
         )}
       </div>
 
-      {/* Footer Action */}
-      <div className="px-2.5 py-2 border-t border-border bg-card/90 flex items-center justify-start shrink-0">
+      {/* Footer Actions: Add Delay (with clock icon) to the left of Add Interval */}
+      <div className="px-2.5 py-2 border-t border-border bg-card/90 flex items-center justify-start gap-1.5 shrink-0">
+        <button
+          id="dataview-playback-scheduler-add-delay-btn"
+          type="button"
+          onClick={handle_add_delay}
+          className="inline-flex items-center gap-1.5 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-border rounded-none text-xs font-medium cursor-pointer transition-colors"
+        >
+          <Icon name="schedule" size={14} />
+          <span>{sched_t.addDelay || 'Add Delay'}</span>
+        </button>
         <button
           id="dataview-playback-scheduler-add-btn"
           type="button"
-          onClick={handle_add_item}
+          onClick={handle_add_interval}
           className="inline-flex items-center gap-1 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-border rounded-none text-xs font-medium cursor-pointer transition-colors"
         >
-          <Icon name="add" className="text-xs" />
-          <span>{sched_t.addSegment || 'Add Item'}</span>
+          <Icon name="add" size={14} />
+          <span>{sched_t.addInterval || sched_t.addSegment || 'Add Interval'}</span>
         </button>
       </div>
     </DraggableInfoPopup>

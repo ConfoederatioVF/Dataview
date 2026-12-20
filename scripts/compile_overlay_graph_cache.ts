@@ -13,6 +13,7 @@ import {
   compileOverlayGraphAll,
   type CompileOverlayGraphOptions,
 } from '../core/server/overlay_graph_compiler.ts'
+import { compileOverlayGraphWorldTotals } from '../core/server/overlay_graph_world_totals_compiler.ts'
 import type { OverlayGraphCacheBorderMode } from '../core/server/overlay_graph_cache_types.ts'
 
 
@@ -30,6 +31,7 @@ function main (arg0_argv: string[]): void {
   //Declare local instance variables
   let opts: CompileOverlayGraphOptions = {}
   let start_ms = Date.now()
+  let world_only = false
 
   //Function body
   for (let i = 0; i < argv.length; i++) {
@@ -48,13 +50,21 @@ function main (arg0_argv: string[]): void {
       opts.cities_only = true
     } else if (tok === '--polities-only') {
       opts.polities_only = true
+    } else if (tok === '--world-only') {
+      world_only = true
     } else if (tok === '--force') {
       opts.force = true
     }
   }
 
   console.log('[OverlayGraphCLI] Starting prebaked Overlay Graph compilation...')
-  compileOverlayGraphAll(opts)
+  if (world_only) {
+    compileOverlayGraphWorldTotals()
+  } else {
+    compileOverlayGraphAll(opts)
+    if (!opts.cities_only && !opts.polities_only)
+      compileOverlayGraphWorldTotals()
+  }
   console.log(`[OverlayGraphCLI] Complete in ${((Date.now() - start_ms)/1000).toFixed(1)}s.`)
 }
 

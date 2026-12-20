@@ -678,11 +678,14 @@ export interface CircleOverlayConfig {
 }
 
 export type OverlayGraphBorderMode = 'defacto' | 'dejure'
+export type OverlayGraphChartId = 'economy' | 'population' | 'gini' | 'cities'
+export type OverlayGraphChartOrder = [OverlayGraphChartId, OverlayGraphChartId, OverlayGraphChartId, OverlayGraphChartId]
 export type OverlayGraphFontColourMode = 'polity' | 'constant'
 export type OverlayGraphGiniSortMode = 'gdp_rank' | 'gini_desc'
 export type OverlayGraphScaleMode = 'linear' | 'log'
 export type OverlayGraphStrokeColourMode = 'polity' | 'custom'
 export type OverlayGraphTimeWindow = 'auto' | '50' | '100' | '250' | '500' | 'all'
+export type OverlayGraphWorldIndicatorMode = 'always' | 'first_polities' | 'after_year' | 'off'
 
 export interface OverlayGraphAppearanceConfig {
   axisColour: string
@@ -698,8 +701,14 @@ export interface OverlayGraphAppearanceConfig {
   lineWidth: number
   showGridlines: boolean
   showTextHalo: boolean
+  showWorldIndicators: boolean
   strokeColourMode: OverlayGraphStrokeColourMode
   timeWindow: OverlayGraphTimeWindow
+  worldGdpAfterYear: number | null
+  worldGdpMode: OverlayGraphWorldIndicatorMode
+  worldIndicatorScale: number
+  worldPopAfterYear: number | null
+  worldPopMode: OverlayGraphWorldIndicatorMode
   yScale: OverlayGraphScaleMode
 }
 
@@ -723,12 +732,56 @@ export interface OverlayGraphSize {
 export interface OverlayGraphConfig {
   appearance: OverlayGraphAppearanceConfig
   borderMode: OverlayGraphBorderMode
+  chartOrder: OverlayGraphChartOrder
   counts: OverlayGraphCountsConfig
   enabled: boolean
   locked: boolean
   position: OverlayGraphPosition | null
   size: OverlayGraphSize
 }
+
+export type OverlayDateFormat =
+  | 'd_mmmm_yyyy_era'
+  | 'd_mmm_yyyy_era'
+  | 'dd_dot_mm_dot_yyyy'
+  | 'dd_sp_mm_sp_yyyy'
+  | 'dd_slash_mm_yyyy'
+  | 'yyyy_mm_dd'
+  | 'mmmm_yyyy_era'
+  | 'yyyy_era'
+
+export type OverlayDateTextAlign = 'center' | 'justified' | 'left' | 'right'
+
+export interface OverlayDateConfig {
+  backgroundOpacity: number
+  dateFormat: OverlayDateFormat
+  fontColour: string
+  fontSize: number
+  justifiedPadding: number
+  locked: boolean
+  position: OverlayGraphPosition | null
+  showTextHalo: boolean
+  textAlign: OverlayDateTextAlign
+}
+
+export let DEFAULT_OVERLAY_DATE_CONFIG: OverlayDateConfig = {
+  backgroundOpacity: 0,
+  dateFormat: 'd_mmmm_yyyy_era',
+  fontColour: 'auto',
+  fontSize: 28,
+  justifiedPadding: 10,
+  locked: false,
+  position: null,
+  showTextHalo: true,
+  textAlign: 'justified',
+}
+
+export let DEFAULT_OVERLAY_GRAPH_CHART_ORDER: OverlayGraphChartOrder = [
+  'economy',
+  'population',
+  'gini',
+  'cities',
+]
 
 export let DEFAULT_OVERLAY_GRAPH_APPEARANCE: OverlayGraphAppearanceConfig = {
   axisColour: 'auto',
@@ -744,14 +797,21 @@ export let DEFAULT_OVERLAY_GRAPH_APPEARANCE: OverlayGraphAppearanceConfig = {
   lineWidth: 1.6,
   showGridlines: true,
   showTextHalo: true,
+  showWorldIndicators: true,
   strokeColourMode: 'polity',
   timeWindow: 'auto',
+  worldGdpAfterYear: null,
+  worldGdpMode: 'first_polities',
+  worldIndicatorScale: 1.45,
+  worldPopAfterYear: null,
+  worldPopMode: 'always',
   yScale: 'linear',
 }
 
 export let DEFAULT_OVERLAY_GRAPH_CONFIG: OverlayGraphConfig = {
   appearance: { ...DEFAULT_OVERLAY_GRAPH_APPEARANCE },
   borderMode: 'defacto',
+  chartOrder: [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER] as OverlayGraphChartOrder,
   counts: {
     ne: 20,
     nw: 20,

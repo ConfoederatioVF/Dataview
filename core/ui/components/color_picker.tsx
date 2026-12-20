@@ -1,12 +1,19 @@
 /**
  * Uniform Dataview custom colour picker replacing native `<input type="color">`.
- * Renders an anchored floating popover on desktop and a touch-friendly themed modal on mobile.
+ * Renders an anchored floating popover on desktop and a touch-friendly themed modal on mobile,
+ * with a left-hand vertical opacity slider, 2D saturation/value pad, hue bar, and RGBA input/output.
  *
  * @module core/ui/components/color_picker
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import {
+  areCssColoursEqual,
+  formatRgbaColour,
+  parseCssColour,
+  type RgbaColour,
+} from '@framework/utils/colour_utils.ts'
 import { Icon } from '@ui/components/icon'
 
 export interface ColorPickerPreset {
@@ -21,7 +28,7 @@ export interface ColorPickerProps {
   doneLabel?: string
   isAuto?: boolean
   label?: string
-  onChange: (arg0_hex: string) => void
+  onChange: (arg0_rgba: string) => void
   presets?: ColorPickerPreset[]
   title?: string
   triggerClassName?: string
@@ -29,10 +36,58 @@ export interface ColorPickerProps {
   value: string
 }
 
-interface HsvColour {
+interface HsvaColour {
+  a: number // 0..1
   h: number // 0..360
   s: number // 0..1
   v: number // 0..1
+}
+
+let CHECKERBOARD_GRADIENTS = 'linear-gradient(45deg, #5a5a5a 25%, transparent 25%), linear-gradient(-45deg, #5a5a5a 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #5a5a5a 75%), linear-gradient(-45deg, transparent 75%, #5a5a5a 75%)'
+
+let CHECKERBOARD_STYLE: React.CSSProperties = {
+  backgroundClip: 'padding-box',
+  backgroundColor: '#2a2a2a',
+  backgroundImage: CHECKERBOARD_GRADIENTS,
+  backgroundPosition: '0 0, 0 4px, 4px -4px, -4px 0',
+  backgroundSize: '8px 8px',
+}
+
+/**
+ * Builds flush CSS background styling for a colour swatch without inner 1px checkerboard bleed.
+ *
+ * @param {RgbaColour} arg0_rgba
+ * @param {string} arg1_rgba_str
+ * @param {'border-box' | 'padding-box'} [arg2_clip='padding-box']
+ *
+ * @returns {React.CSSProperties}
+ */
+function buildSwatchStyle (
+  arg0_rgba: RgbaColour,
+  arg1_rgba_str: string,
+  arg2_clip: 'border-box' | 'padding-box' = 'padding-box'
+): React.CSSProperties {
+  //Convert from parameters
+  let clip = arg2_clip
+  let rgba = arg0_rgba
+  let rgba_str = arg1_rgba_str
+
+  //Guard clauses
+  if (rgba.a >= 0.995) {
+    return {
+      backgroundClip: clip,
+      backgroundColor: rgba_str,
+    }
+  }
+
+  //Return statement
+  return {
+    backgroundClip: clip,
+    backgroundColor: '#2a2a2a',
+    backgroundImage: `linear-gradient(${rgba_str}, ${rgba_str}), ${CHECKERBOARD_GRADIENTS}`,
+    backgroundPosition: '0 0, 0 0, 0 4px, 4px -4px, -4px 0',
+    backgroundSize: '100% 100%, 8px 8px, 8px 8px, 8px 8px, 8px 8px',
+  }
 }
 
 let DEFAULT_COLOR_PICKER_PRESETS: ColorPickerPreset[] = [
@@ -47,95 +102,34 @@ let DEFAULT_COLOR_PICKER_PRESETS: ColorPickerPreset[] = [
   { hex: '#9ca3af', label: 'Grey' },
 ]
 
-let POPOVER_EST_HEIGHT = 278
-let POPOVER_WIDTH = 248
+let POPOVER_EST_HEIGHT = 286
+let POPOVER_WIDTH = 296
 
 
 /**
- * Normalises a 3- or 6-digit hex colour string into lowercase `#rrggbb`, returning `null` if invalid.
- *
- * @param {string} arg0_raw
- *
- * @returns {string | null}
- */
-function normaliseHexInput (arg0_raw: string): string | null {
-  //Convert from parameters
-  let cleaned = String(arg0_raw || '').trim().replace(/^#/, '')
-
-  //Guard clauses
-  if (/^[0-9a-fA-F]{3}$/.test(cleaned)) {
-    let expanded = `${cleaned[0]}${cleaned[0]}${cleaned[1]}${cleaned[1]}${cleaned[2]}${cleaned[2]}`
-    return `#${expanded.toLowerCase()}`
-  }
-  if (!/^[0-9a-fA-F]{6}$/.test(cleaned))
-    return null
-
-  //Return statement
-  return `#${cleaned.toLowerCase()}`
-}
-
-
-/**
- * Converts a `#rrggbb` hex colour string into HSV (`h` in 0..360, `s` and `v` in 0..1).
- *
- * @param {string} arg0_hex
- *
- * @returns {HsvColour}
- */
-function hexToHsv (arg0_hex: string): HsvColour {
-  //Convert from parameters
-  let norm = normaliseHexInput(arg0_hex) || '#ffffff'
-
-  //Declare local instance variables
-  let b = parseInt(norm.slice(5, 7), 16)/255
-  let g = parseInt(norm.slice(3, 5), 16)/255
-  let r = parseInt(norm.slice(1, 3), 16)/255
-  let max_c = Math.max(r, g, b)
-  let min_c = Math.min(r, g, b)
-  let delta = max_c - min_c
-  let h = 0
-  let s = max_c === 0 ? 0 : delta/max_c
-  let v = max_c
-
-  //Function body
-  if (delta > 0) {
-    if (max_c === r)
-      h = 60*(((g - b)/delta)%6)
-    else if (max_c === g)
-      h = 60*((b - r)/delta + 2)
-    else
-      h = 60*((r - g)/delta + 4)
-    if (h < 0)
-      h += 360
-  }
-
-  //Return statement
-  return { h, s, v }
-}
-
-
-/**
- * Converts an HSV colour into a lowercase `#rrggbb` hex string.
+ * Converts an HSVA colour into an integer-channel `RgbaColour` object.
  *
  * @param {number} arg0_h
  * @param {number} arg1_s
  * @param {number} arg2_v
+ * @param {number} arg3_a
  *
- * @returns {string}
+ * @returns {RgbaColour}
  */
-function hsvToHex (arg0_h: number, arg1_s: number, arg2_v: number): string {
+function hsvaToRgba (arg0_h: number, arg1_s: number, arg2_v: number, arg3_a: number): RgbaColour {
   //Convert from parameters
+  let a = Math.max(0, Math.min(1, Math.round(arg3_a*100)/100))
   let h = ((arg0_h%360) + 360)%360
   let s = Math.max(0, Math.min(1, arg1_s))
   let v = Math.max(0, Math.min(1, arg2_v))
 
   //Declare local instance variables
-  let c = v*s
-  let m = v - c
-  let x = c*(1 - Math.abs(((h/60)%2) - 1))
-  let r1 = 0
-  let g1 = 0
   let b1 = 0
+  let c = v*s
+  let g1 = 0
+  let m = v - c
+  let r1 = 0
+  let x = c*(1 - Math.abs(((h/60)%2) - 1))
 
   //Function body
   if (h < 60) {
@@ -158,15 +152,59 @@ function hsvToHex (arg0_h: number, arg1_s: number, arg2_v: number): string {
     b1 = x
   }
 
-  let toHex = (arg0_ch: number) => Math.max(0, Math.min(255, Math.round((arg0_ch + m)*255))).toString(16).padStart(2, '0')
-
   //Return statement
-  return `#${toHex(r1)}${toHex(g1)}${toHex(b1)}`
+  return {
+    a,
+    b: Math.max(0, Math.min(255, Math.round((b1 + m)*255))),
+    g: Math.max(0, Math.min(255, Math.round((g1 + m)*255))),
+    r: Math.max(0, Math.min(255, Math.round((r1 + m)*255))),
+  }
 }
 
 
 /**
- * Custom Dataview colour picker component supporting desktop popovers and mobile modals.
+ * Converts a parsed `RgbaColour` into HSVA (`h` in 0..360, `s`, `v`, `a` in 0..1).
+ *
+ * @param {RgbaColour} arg0_rgba
+ *
+ * @returns {HsvaColour}
+ */
+function rgbaToHsva (arg0_rgba: RgbaColour): HsvaColour {
+  //Convert from parameters
+  let rgba = arg0_rgba
+
+  //Declare local instance variables
+  let a = Math.max(0, Math.min(1, Math.round(rgba.a*100)/100))
+  let b = Math.max(0, Math.min(255, rgba.b))/255
+  let g = Math.max(0, Math.min(255, rgba.g))/255
+  let r = Math.max(0, Math.min(255, rgba.r))/255
+  let max_c = Math.max(r, g, b)
+  let min_c = Math.min(r, g, b)
+  let delta = max_c - min_c
+  let h = 0
+  let s = max_c === 0 ? 0 : delta/max_c
+  let v = max_c
+
+  //Function body
+  if (delta > 0) {
+    if (max_c === r)
+      h = 60*(((g - b)/delta)%6)
+    else if (max_c === g)
+      h = 60*((b - r)/delta + 2)
+    else
+      h = 60*((r - g)/delta + 4)
+    if (h < 0)
+      h += 360
+  }
+
+  //Return statement
+  return { a, h, s, v }
+}
+
+
+/**
+ * Custom Dataview colour picker component supporting desktop popovers, mobile modals,
+ * a left-hand opacity slider, and canonical RGBA formatting.
  *
  * @param {ColorPickerProps} arg0_props
  *
@@ -185,27 +223,31 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
   let title = arg0_props.title || label
   let trigger_class = arg0_props.triggerClassName || ''
   let trigger_variant = arg0_props.triggerVariant || 'swatch'
-  let safe_hex = normaliseHexInput(arg0_props.value) || '#ffffff'
+  let safe_rgba: RgbaColour = parseCssColour(arg0_props.value) || { a: 1, b: 255, g: 255, r: 255 }
+  let safe_rgba_str = formatRgbaColour(safe_rgba)
 
   //Declare local instance variables
-  let [hex_draft, set_hex_draft] = useState<string>(safe_hex.toUpperCase())
-  let [hsv, set_hsv] = useState<HsvColour>(() => hexToHsv(safe_hex))
+  let alpha_bar_ref = useRef<HTMLDivElement>(null)
+  let [hsva, set_hsva] = useState<HsvaColour>(() => rgbaToHsva(safe_rgba))
   let hue_bar_ref = useRef<HTMLDivElement>(null)
   let [is_mobile, set_is_mobile] = useState<boolean>(() => typeof window !== 'undefined' ? window.innerWidth < 768 : false)
   let [is_open, set_is_open] = useState<boolean>(false)
   let popover_ref = useRef<HTMLDivElement>(null)
   let [popover_pos, set_popover_pos] = useState<{ left: number; top: number }>({ left: 16, top: 16 })
+  let [rgba_draft, set_rgba_draft] = useState<string>(safe_rgba_str)
   let sv_pad_ref = useRef<HTMLDivElement>(null)
   let trigger_ref = useRef<HTMLButtonElement>(null)
 
   //Function body
-  let syncFromExternalHex = useCallback((arg0_hex: string) => {
-    let norm = normaliseHexInput(arg0_hex) || '#ffffff'
-    let current_hex = hsvToHex(hsv.h, hsv.s, hsv.v)
-    if (norm !== current_hex)
-      set_hsv(hexToHsv(norm))
-    set_hex_draft(norm.toUpperCase())
-  }, [hsv.h, hsv.s, hsv.v])
+  let syncFromExternalColour = useCallback((arg0_raw: string) => {
+    let parsed = parseCssColour(arg0_raw) || { a: 1, b: 255, g: 255, r: 255 }
+    let formatted = formatRgbaColour(parsed)
+    let current_rgba = hsvaToRgba(hsva.h, hsva.s, hsva.v, hsva.a)
+    let current_formatted = formatRgbaColour(current_rgba)
+    if (formatted !== current_formatted)
+      set_hsva(rgbaToHsva(parsed))
+    set_rgba_draft(formatted)
+  }, [hsva.a, hsva.h, hsva.s, hsva.v])
 
   let recomputePopoverPos = useCallback(() => {
     if (typeof window === 'undefined')
@@ -228,15 +270,10 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
     set_popover_pos({ left: Math.round(left), top: Math.round(top) })
   }, [])
 
-  useLayoutEffect(() => {
-    if (!is_open)
-      return
-    recomputePopoverPos()
-  }, [is_open, recomputePopoverPos])
-
   useEffect(() => {
     if (!is_open)
       return
+    let raf_id = requestAnimationFrame(() => recomputePopoverPos())
     let handle_resize = () => recomputePopoverPos()
     let handle_keydown = (arg0_e: KeyboardEvent) => {
       if (arg0_e.key === 'Escape')
@@ -257,17 +294,29 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
       window.addEventListener('pointerdown', handle_pointer_down, true)
 
     return () => {
+      cancelAnimationFrame(raf_id)
       window.removeEventListener('resize', handle_resize)
       window.removeEventListener('keydown', handle_keydown)
       window.removeEventListener('pointerdown', handle_pointer_down, true)
     }
   }, [is_mobile, is_open, recomputePopoverPos])
 
-  let emitHsv = (arg0_next: HsvColour) => {
-    let next_hex = hsvToHex(arg0_next.h, arg0_next.s, arg0_next.v)
-    set_hsv(arg0_next)
-    set_hex_draft(next_hex.toUpperCase())
-    on_change(next_hex)
+  let emitHsva = (arg0_next: HsvaColour) => {
+    let next_rgba = hsvaToRgba(arg0_next.h, arg0_next.s, arg0_next.v, arg0_next.a)
+    let next_str = formatRgbaColour(next_rgba)
+    set_hsva(arg0_next)
+    set_rgba_draft(next_str)
+    on_change(next_str)
+  }
+
+  let updateAlphaFromClient = (arg0_client_y: number) => {
+    let bar = alpha_bar_ref.current
+    if (!bar)
+      return
+    let rect = bar.getBoundingClientRect()
+    let frac = Math.max(0, Math.min(1, 1 - (arg0_client_y - rect.top)/Math.max(1, rect.height)))
+    let next_a = Math.round(frac*100)/100
+    emitHsva({ a: next_a, h: hsva.h, s: hsva.s, v: hsva.v })
   }
 
   let updateSvFromClient = (arg0_client_x: number, arg1_client_y: number) => {
@@ -277,7 +326,7 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
     let rect = pad.getBoundingClientRect()
     let next_s = Math.max(0, Math.min(1, (arg0_client_x - rect.left)/Math.max(1, rect.width)))
     let next_v = Math.max(0, Math.min(1, 1 - (arg1_client_y - rect.top)/Math.max(1, rect.height)))
-    emitHsv({ h: hsv.h, s: next_s, v: next_v })
+    emitHsva({ a: hsva.a, h: hsva.h, s: next_s, v: next_v })
   }
 
   let updateHueFromClient = (arg0_client_x: number) => {
@@ -286,7 +335,21 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
       return
     let rect = bar.getBoundingClientRect()
     let frac = Math.max(0, Math.min(1, (arg0_client_x - rect.left)/Math.max(1, rect.width)))
-    emitHsv({ h: frac*360, s: hsv.s, v: hsv.v })
+    emitHsva({ a: hsva.a, h: frac*360, s: hsva.s, v: hsva.v })
+  }
+
+  let handleAlphaPointerDown = (arg0_e: React.PointerEvent<HTMLDivElement>) => {
+    arg0_e.preventDefault()
+    arg0_e.stopPropagation()
+    arg0_e.currentTarget.setPointerCapture(arg0_e.pointerId)
+    updateAlphaFromClient(arg0_e.clientY)
+  }
+
+  let handleAlphaPointerMove = (arg0_e: React.PointerEvent<HTMLDivElement>) => {
+    if (!arg0_e.currentTarget.hasPointerCapture(arg0_e.pointerId))
+      return
+    arg0_e.preventDefault()
+    updateAlphaFromClient(arg0_e.clientY)
   }
 
   let handleSvPointerDown = (arg0_e: React.PointerEvent<HTMLDivElement>) => {
@@ -317,60 +380,112 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
     updateHueFromClient(arg0_e.clientX)
   }
 
-  let handleHexInputChange = (arg0_raw: string) => {
-    set_hex_draft(arg0_raw)
-    let norm = normaliseHexInput(arg0_raw)
-    if (norm) {
-      set_hsv(hexToHsv(norm))
-      on_change(norm)
+  let handleRgbaInputChange = (arg0_raw: string) => {
+    set_rgba_draft(arg0_raw)
+    let parsed = parseCssColour(arg0_raw)
+    if (parsed) {
+      let next_str = formatRgbaColour(parsed)
+      set_hsva(rgbaToHsva(parsed))
+      on_change(next_str)
     }
   }
 
-  let handleHexInputBlur = () => {
-    let norm = normaliseHexInput(hex_draft)
-    if (norm)
-      set_hex_draft(norm.toUpperCase())
+  let handleRgbaInputBlur = () => {
+    let parsed = parseCssColour(rgba_draft)
+    if (parsed)
+      set_rgba_draft(formatRgbaColour(parsed))
     else
-      set_hex_draft(safe_hex.toUpperCase())
+      set_rgba_draft(safe_rgba_str)
   }
 
   let handleToggleOpen = (arg0_e: React.MouseEvent<HTMLButtonElement>) => {
     arg0_e.stopPropagation()
-    if (!is_open)
-      syncFromExternalHex(safe_hex)
+    if (!is_open) {
+      syncFromExternalColour(safe_rgba_str)
+      recomputePopoverPos()
+    }
     set_is_open((arg0_prev) => !arg0_prev)
   }
 
-  let active_hex = hsvToHex(hsv.h, hsv.s, hsv.v)
-  let pure_hue_css = `hsl(${Math.round(hsv.h)}, 100%, 50%)`
+  let active_rgba = hsvaToRgba(hsva.h, hsva.s, hsva.v, hsva.a)
+  let active_rgba_str = formatRgbaColour(active_rgba)
+  let active_opaque_css = `rgb(${active_rgba.r}, ${active_rgba.g}, ${active_rgba.b})`
+  let active_transparent_css = `rgba(${active_rgba.r}, ${active_rgba.g}, ${active_rgba.b}, 0)`
+  let alpha_pct = Math.round(hsva.a*100)
+  let pure_hue_css = `hsl(${Math.round(hsva.h)}, 100%, 50%)`
+  let preset_cols = Math.max(1, Math.min(9, presets.length))
+
+  let default_trigger_size = trigger_variant === 'icon' ? 'w-5 h-5' : 'w-4 h-4'
+  let trigger_size_class = trigger_class ? trigger_class : default_trigger_size
 
   let picker_body = (
     <div className="space-y-2.5 select-none font-sans">
-      {/* 2D Saturation/Value Pad */}
-      <div
-        ref={sv_pad_ref}
-        onPointerDown={handleSvPointerDown}
-        onPointerMove={handleSvPointerMove}
-        className={`relative w-full border border-border cursor-crosshair overflow-hidden ${is_mobile ? 'h-44' : 'h-32'}`}
-        style={{
-          backgroundColor: pure_hue_css,
-          backgroundImage: 'linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent)',
-          touchAction: 'none',
-        }}
-      >
+      {/* Left-Hand Vertical Opacity Slider + 2D Saturation/Value Pad */}
+      <div className="flex items-stretch gap-2">
         <div
-          className="pointer-events-none"
+          ref={alpha_bar_ref}
+          data-color-picker-alpha-bar="true"
+          role="slider"
+          aria-label="Opacity"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={alpha_pct}
+          title={`Opacity: ${alpha_pct}%`}
+          onPointerDown={handleAlphaPointerDown}
+          onPointerMove={handleAlphaPointerMove}
+          className={`relative ${is_mobile ? 'w-6 h-44' : 'w-4 h-32'} border border-border cursor-ns-resize shrink-0`}
           style={{
-            border: '2px solid #ffffff',
-            boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.85)',
-            height: '12px',
-            left: `${hsv.s*100}%`,
-            position: 'absolute',
-            top: `${(1 - hsv.v)*100}%`,
-            transform: 'translate(-50%, -50%)',
-            width: '12px',
+            ...CHECKERBOARD_STYLE,
+            touchAction: 'none',
           }}
-        />
+        >
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{
+              background: `linear-gradient(to bottom, ${active_opaque_css} 0%, ${active_transparent_css} 100%)`,
+            }}
+          />
+          <div
+            className="pointer-events-none"
+            style={{
+              backgroundColor: '#ffffff',
+              border: '1px solid rgba(0, 0, 0, 0.85)',
+              height: '6px',
+              left: '-1px',
+              position: 'absolute',
+              right: '-1px',
+              top: `${(1 - hsva.a)*100}%`,
+              transform: 'translateY(-50%)',
+            }}
+          />
+        </div>
+
+        <div
+          ref={sv_pad_ref}
+          onPointerDown={handleSvPointerDown}
+          onPointerMove={handleSvPointerMove}
+          className={`relative flex-1 min-w-0 border border-border cursor-crosshair overflow-hidden ${is_mobile ? 'h-44' : 'h-32'}`}
+          style={{
+            backgroundClip: 'padding-box',
+            backgroundColor: pure_hue_css,
+            backgroundImage: 'linear-gradient(to top, #000000, transparent), linear-gradient(to right, #ffffff, transparent)',
+            touchAction: 'none',
+          }}
+        >
+          <div
+            className="pointer-events-none"
+            style={{
+              border: '2px solid #ffffff',
+              boxShadow: '0 0 0 1px rgba(0, 0, 0, 0.85)',
+              height: '12px',
+              left: `${hsva.s*100}%`,
+              position: 'absolute',
+              top: `${(1 - hsva.v)*100}%`,
+              transform: 'translate(-50%, -50%)',
+              width: '12px',
+            }}
+          />
+        </div>
       </div>
 
       {/* Hue Slider Bar */}
@@ -381,6 +496,7 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
         className={`relative w-full border border-border cursor-ew-resize ${is_mobile ? 'h-6' : 'h-4'}`}
         style={{
           background: 'linear-gradient(to right, #ff0000 0%, #ffff00 17%, #00ff00 33%, #00ffff 50%, #0000ff 67%, #ff00ff 83%, #ff0000 100%)',
+          backgroundClip: 'padding-box',
           touchAction: 'none',
         }}
       >
@@ -390,7 +506,7 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
             backgroundColor: '#ffffff',
             border: '1px solid rgba(0, 0, 0, 0.85)',
             bottom: '-1px',
-            left: `${(hsv.h/360)*100}%`,
+            left: `${(hsva.h/360)*100}%`,
             position: 'absolute',
             top: '-1px',
             transform: 'translateX(-50%)',
@@ -399,22 +515,24 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
         />
       </div>
 
-      {/* Live Preview Swatch + Hex Input + Optional Auto */}
+      {/* Live Preview Swatch + RGBA Input + Optional Auto */}
       <div className="flex items-center gap-1.5">
         <div
+          data-color-picker-preview-swatch="true"
           className={`${is_mobile ? 'w-8 h-8' : 'w-7 h-7'} border border-border shrink-0`}
-          style={{ backgroundColor: active_hex }}
-          title={active_hex.toUpperCase()}
+          style={buildSwatchStyle(active_rgba, active_rgba_str, 'padding-box')}
+          title={active_rgba_str}
         />
         <input
           type="text"
-          value={hex_draft}
-          onChange={(arg0_e) => handleHexInputChange(arg0_e.target.value)}
-          onBlur={handleHexInputBlur}
-          maxLength={7}
+          data-color-picker-rgba-input="true"
+          value={rgba_draft}
+          onChange={(arg0_e) => handleRgbaInputChange(arg0_e.target.value)}
+          onBlur={handleRgbaInputBlur}
+          maxLength={32}
           spellCheck={false}
-          aria-label="Hex colour"
-          className={`flex-1 min-w-0 ${is_mobile ? 'h-8' : 'h-7'} px-2 bg-background border border-border rounded-none text-xs font-medium uppercase tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring`}
+          aria-label="RGBA colour"
+          className={`flex-1 min-w-0 ${is_mobile ? 'h-8' : 'h-7'} px-2 bg-background border border-border rounded-none text-xs font-medium tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring`}
         />
         {allow_auto && (
           <button
@@ -434,25 +552,31 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
         )}
       </div>
 
-      {/* Preset Swatches */}
-      <div className={`grid ${is_mobile ? 'grid-cols-9 gap-1.5' : 'grid-cols-9 gap-1'}`}>
+      {/* Preset Swatches (1:1 squares) */}
+      <div
+        className={`grid ${is_mobile ? 'gap-1.5' : (preset_cols <= 8 ? 'gap-1.5' : 'gap-1')}`}
+        style={{ gridTemplateColumns: `repeat(${preset_cols}, minmax(0, 1fr))` }}
+      >
         {presets.map((arg0_p) => {
-          let norm_p = normaliseHexInput(arg0_p.hex) || arg0_p.hex
-          let selected = !is_auto && active_hex.toLowerCase() === norm_p.toLowerCase()
+          let parsed_p = parseCssColour(arg0_p.hex) || { a: 1, b: 255, g: 255, r: 255 }
+          let rgba_p = formatRgbaColour(parsed_p)
+          let selected = !is_auto && areCssColoursEqual(active_rgba_str, rgba_p)
           return (
             <button
               key={arg0_p.hex}
               type="button"
-              title={arg0_p.label || norm_p.toUpperCase()}
+              data-color-picker-preset="true"
+              data-ui-micro="true"
+              title={arg0_p.label || rgba_p}
               onClick={() => {
-                set_hsv(hexToHsv(norm_p))
-                set_hex_draft(norm_p.toUpperCase())
-                on_change(norm_p)
+                set_hsva(rgbaToHsva(parsed_p))
+                set_rgba_draft(rgba_p)
+                on_change(rgba_p)
               }}
-              className={`${is_mobile ? 'h-7' : 'h-6'} w-full border rounded-none cursor-pointer transition-opacity ${
+              className={`aspect-square w-full border rounded-none cursor-pointer p-0 transition-opacity ${
                 selected ? 'border-primary ring-1 ring-primary' : 'border-foreground/30 hover:opacity-85'
               }`}
-              style={{ backgroundColor: norm_p }}
+              style={buildSwatchStyle(parsed_p, rgba_p, 'padding-box')}
             />
           )
         })}
@@ -549,10 +673,10 @@ export let ColorPicker: React.FC<ColorPickerProps> = function (arg0_props) {
         aria-expanded={is_open}
         className={
           trigger_variant === 'icon'
-            ? `w-5 h-5 border border-border bg-background hover:bg-muted rounded-none cursor-pointer shrink-0 flex items-center justify-center transition-colors ${trigger_class}`
-            : `w-6 h-6 border border-border rounded-none cursor-pointer shrink-0 transition-opacity hover:opacity-90 ${trigger_class}`
+            ? `${trigger_size_class} min-w-[1rem] min-h-[1rem] border border-border bg-background hover:bg-muted rounded-none cursor-pointer shrink-0 flex items-center justify-center transition-colors`
+            : `${trigger_size_class} min-w-[1rem] min-h-[1rem] border border-border rounded-none cursor-pointer shrink-0 p-0 transition-opacity hover:opacity-90`
         }
-        style={trigger_variant === 'swatch' ? { backgroundColor: safe_hex } : undefined}
+        style={trigger_variant === 'swatch' ? buildSwatchStyle(safe_rgba, safe_rgba_str, 'border-box') : undefined}
       >
         {trigger_variant === 'icon' && (
           <Icon name="colorize" size={13} className="text-foreground pointer-events-none" />

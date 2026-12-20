@@ -1,14 +1,21 @@
 import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallback } from 'react'
+import {
+  DEFAULT_OVERLAY_DATE_CONFIG,
+  type OverlayDateConfig,
+} from '@framework/geopng/types.ts'
 import { UfDate, type TimelineMilestone, type UfDateObject } from '@framework/utils/uf_date.ts'
 import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { Icon } from '@ui/components/icon'
 import { Slider } from '@ui/components/slider'
 import { HistoricalDatePicker } from './historical_date_picker'
+import { OverlayDatePanel } from './overlay_date_panel'
+import { PlaybackCountdownOverlay } from './playback_countdown_overlay'
 import { PlaybackSchedulerWindow } from './playback_scheduler_window'
 import {
   DEFAULT_PLAYBACK_SCHEDULER_CONFIG,
-  advanceScheduledContinuousYear,
   compilePlaybackSchedule,
+  evaluateScheduleAtElapsedSec,
+  resolveScheduleInitialElapsedSec,
   resolveSchedulerStartJumpYear,
   type CompiledScheduleSegment,
   type PlaybackSchedulerConfig,
@@ -32,14 +39,18 @@ export interface TimelineBarProps {
   customSpeedIncrement?: CustomSpeedIncrement
   frameSyncPendingRef?: React.MutableRefObject<boolean>
   isCollapsed?: boolean
+  isHeadlessExport?: boolean
+  isLightMode?: boolean
   isLoading?: boolean
   isLooping?: boolean
   isMobile?: boolean
   isPlaying: boolean
   isSchedulerOpen?: boolean
+  isTimelapseExporting?: boolean
   maxYear?: number
   minYear?: number
   onChangeCustomSpeedIncrement?: (arg0_inc: CustomSpeedIncrement) => void
+  onChangeOverlayDateConfig?: React.Dispatch<React.SetStateAction<OverlayDateConfig>>
   onChangePlaybackScheduler?: (arg0_cfg: PlaybackSchedulerConfig) => void
   onChangePlaybackSpeed?: (arg0_speed: number) => void
   onChangePlaybackSpeedMode?: (arg0_mode: PlaybackSpeedMode) => void
@@ -50,11 +61,13 @@ export interface TimelineBarProps {
   onTogglePlay: () => void
   onToggleSchedulerOpen?: React.Dispatch<React.SetStateAction<boolean>>
   onToggleSnapToKeyframes?: (arg0_snap: boolean) => void
+  overlayDateConfig?: OverlayDateConfig
   playbackScheduler?: PlaybackSchedulerConfig
   playbackSpeed?: number
   playbackSpeedMode?: PlaybackSpeedMode
   snapToKeyframes?: boolean
   style?: React.CSSProperties
+  uiVisible?: boolean
 }
 
 /**
@@ -73,14 +86,18 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     customSpeedIncrement: custom_speed_increment_prop,
     frameSyncPendingRef: frame_sync_pending_ref,
     isCollapsed: is_collapsed_prop,
+    isHeadlessExport: is_headless_export = false,
+    isLightMode: is_light_mode = false,
     isLoading: is_loading = false,
     isLooping: is_looping_prop,
     isMobile: is_mobile = false,
     isPlaying: is_playing,
     isSchedulerOpen: is_scheduler_open_prop,
+    isTimelapseExporting: is_timelapse_exporting = false,
     maxYear: raw_max_year,
     minYear: min_year = -10000,
     onChangeCustomSpeedIncrement: on_change_custom_speed_increment,
+    onChangeOverlayDateConfig: on_change_overlay_date_config,
     onChangePlaybackScheduler: on_change_playback_scheduler,
     onChangePlaybackSpeed: on_change_playback_speed,
     onChangePlaybackSpeedMode: on_change_playback_speed_mode,
@@ -91,11 +108,13 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     onTogglePlay: on_toggle_play,
     onToggleSchedulerOpen: on_toggle_scheduler_open,
     onToggleSnapToKeyframes: on_toggle_snap_to_keyframes,
+    overlayDateConfig: overlay_date_config_prop,
     playbackScheduler: playback_scheduler_prop,
     playbackSpeed: playback_speed = 1,
     playbackSpeedMode: playback_speed_mode_prop,
     snapToKeyframes: snap_to_keyframes = false,
     style,
+    uiVisible: ui_visible = true,
   } = props
 
   //Declare local instance variables
@@ -147,6 +166,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   let on_toggle_play_ref = useRef(on_toggle_play)
   let playback_scheduler: PlaybackSchedulerConfig
   let playback_speed_mode: PlaybackSpeedMode
+  let sched_elapsed_anchor_ref = useRef<number>(0)
   let scheduler_enabled_ref = useRef<boolean>(false)
   let set_gmt_day_key: React.Dispatch<React.SetStateAction<string>>
   let set_is_collapsed: React.Dispatch<React.SetStateAction<boolean>>
@@ -172,11 +192,26 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   format_string = localisation.formatString
   t = localisation.t
   let [internal_custom_inc, set_internal_custom_inc] = useState<CustomSpeedIncrement>(DEFAULT_CUSTOM_SPEED_INCREMENT)
+  let [internal_overlay_date, set_internal_overlay_date] = useState<OverlayDateConfig>(DEFAULT_OVERLAY_DATE_CONFIG)
   let [internal_scheduler, set_internal_scheduler] = useState<PlaybackSchedulerConfig>(DEFAULT_PLAYBACK_SCHEDULER_CONFIG)
   let [internal_scheduler_open, set_internal_scheduler_open] = useState<boolean>(false)
   let [internal_speed_mode, set_internal_speed_mode] = useState<PlaybackSpeedMode>('preset')
-  let [scheduler_focus_pulse, set_scheduler_focus_pulse] = useState<number>(0)
+  let [sched_live_state, set_sched_live_state] = useState<{
+    activeItemId: string | null
+    countdownRemainingSec: number | null
+    countdownTotalSec: number
+  }>({
+    activeItemId: null,
+    countdownRemainingSec: null,
+    countdownTotalSec: 0,
+  })
+  let last_sched_ui_ref = useRef<{ activeItemId: string | null; remainingBucket: number | null }>({
+    activeItemId: null,
+    remainingBucket: null,
+  })
   custom_speed_inc = custom_speed_increment_prop || internal_custom_inc
+  let overlay_date_config = overlay_date_config_prop || internal_overlay_date
+  let set_overlay_date_config = on_change_overlay_date_config || set_internal_overlay_date
   playback_scheduler = playback_scheduler_prop || internal_scheduler
   playback_speed_mode = playback_speed_mode_prop || internal_speed_mode
   let set_custom_inc = on_change_custom_speed_increment || set_internal_custom_inc
@@ -206,7 +241,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     [playback_scheduler.items]
   )
   compiled_schedule_sig = useMemo(
-    () => compiled_schedule.map((arg0_s) => `${arg0_s.id}:${arg0_s.startCont.toFixed(4)}:${arg0_s.endCont.toFixed(4)}:${arg0_s.yps.toFixed(6)}`).join('|'),
+    () => compiled_schedule.map((arg0_s) => `${arg0_s.id}:${arg0_s.kind}:${arg0_s.durationSec.toFixed(3)}:${arg0_s.showCountdown ? 1 : 0}:${arg0_s.startCont.toFixed(4)}:${arg0_s.endCont.toFixed(4)}:${arg0_s.yps.toFixed(6)}`).join('|'),
     [compiled_schedule]
   )
   compiled_schedule_ref.current = compiled_schedule
@@ -275,6 +310,44 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
         clearTimeout(fade_timeout)
     }
   }, [is_loading])
+
+  //Desktop Spacebar play/pause shortcut (works when docked, undocked in Overlay Date, and during Hide UI)
+  useEffect(() => {
+    if (is_mobile || is_headless_export || is_timelapse_exporting)
+      return
+
+    let handle_space_keydown = function (arg0_e: KeyboardEvent) {
+      if (arg0_e.code !== 'Space' && arg0_e.key !== ' ')
+        return
+      if (arg0_e.ctrlKey || arg0_e.metaKey || arg0_e.altKey || arg0_e.repeat)
+        return
+
+      let active_el = document.activeElement as HTMLElement | null
+      if (active_el) {
+        let tag = active_el.tagName
+        if (
+          tag === 'INPUT' ||
+          tag === 'TEXTAREA' ||
+          tag === 'SELECT' ||
+          tag === 'BUTTON' ||
+          tag === 'A' ||
+          active_el.isContentEditable ||
+          active_el.getAttribute('role') === 'textbox' ||
+          active_el.getAttribute('role') === 'combobox' ||
+          active_el.getAttribute('role') === 'slider'
+        )
+          return
+      }
+
+      arg0_e.preventDefault()
+      handle_toggle_play()
+    }
+
+    window.addEventListener('keydown', handle_space_keydown, true)
+    return () => {
+      window.removeEventListener('keydown', handle_space_keydown, true)
+    }
+  }, [handle_toggle_play, is_headless_export, is_mobile, is_timelapse_exporting])
 
   //Close settings pop-out on click outside
   useEffect(() => {
@@ -500,9 +573,12 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     }
 
     if (scheduler_enabled_ref.current && compiled_schedule_ref.current.length > 0) {
-      let start_jump_year = resolveSchedulerStartJumpYear(current_year_ref.current, compiled_schedule_ref.current)
-      if (start_jump_year !== null)
-        emitYear(start_jump_year)
+      let init_sched = resolveScheduleInitialElapsedSec(current_year_ref.current, compiled_schedule_ref.current)
+      sched_elapsed_anchor_ref.current = init_sched.initialElapsedSec
+      if (init_sched.jumpYear !== null)
+        emitYear(init_sched.jumpYear)
+    } else {
+      sched_elapsed_anchor_ref.current = 0
     }
 
     reanchor(performance.now(), true)
@@ -536,8 +612,11 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       last_tick_ref.current = now_ms
 
       //Re-anchor smoothly if the user manually scrubbed or jumped to a new date while playing
-      if (Math.abs(current_year_ref.current - last_emitted_year_ref.current) > 1e-4)
+      if (Math.abs(current_year_ref.current - last_emitted_year_ref.current) > 1e-4) {
         reanchor(now_ms)
+        if (scheduler_enabled_ref.current && compiled_schedule_ref.current.length > 0)
+          sched_elapsed_anchor_ref.current = resolveScheduleInitialElapsedSec(current_year_ref.current, compiled_schedule_ref.current).initialElapsedSec
+      }
 
       let custom_yps = (speed_mode_ref.current === 'custom')
         ? computeCustomIncrementYearsPerSec(custom_speed_inc_ref.current)
@@ -547,22 +626,44 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
 
       if (use_scheduler) {
         let elapsed_sec = Math.max(0, (now_ms - anchor_wall_ref.current)/1000)
-        let sched_res = advanceScheduledContinuousYear(
-          anchor_cont_year_ref.current,
-          elapsed_sec,
+        let sched_res = evaluateScheduleAtElapsedSec(
+          sched_elapsed_anchor_ref.current + elapsed_sec,
           compiled_schedule_ref.current,
           is_looping_ref.current
         )
-        let target_yr = Math.max(
-          min_year_ref.current,
-          Math.min(effective_max_year_ref.current, fromContinuousTimelineYear(sched_res.nextCont))
-        )
+        let has_intervals = compiled_schedule_ref.current.some((arg0_s) => arg0_s.kind === 'interval')
+        let target_yr = has_intervals
+          ? Math.max(
+              min_year_ref.current,
+              Math.min(effective_max_year_ref.current, fromContinuousTimelineYear(sched_res.nextCont))
+            )
+          : current_year_ref.current
         if (sched_res.looped) {
-          anchor_cont_year_ref.current = sched_res.nextCont
+          sched_elapsed_anchor_ref.current = sched_res.wrappedElapsedSec
           anchor_wall_ref.current = now_ms
         }
-        emitYear(target_yr)
+        let rem_bucket = sched_res.countdownRemainingSec !== null
+          ? Math.round(sched_res.countdownRemainingSec*30)
+          : null
+        if (
+          last_sched_ui_ref.current.activeItemId !== sched_res.activeItemId ||
+          last_sched_ui_ref.current.remainingBucket !== rem_bucket
+        ) {
+          last_sched_ui_ref.current = {
+            activeItemId: sched_res.activeItemId,
+            remainingBucket: rem_bucket,
+          }
+          set_sched_live_state({
+            activeItemId: sched_res.activeItemId,
+            countdownRemainingSec: sched_res.countdownRemainingSec,
+            countdownTotalSec: sched_res.countdownTotalSec,
+          })
+        }
+        if (Math.abs(target_yr - last_emitted_year_ref.current) > 1e-7)
+          emitYear(target_yr)
         if (sched_res.finished) {
+          last_sched_ui_ref.current = { activeItemId: null, remainingBucket: null }
+          set_sched_live_state({ activeItemId: null, countdownRemainingSec: null, countdownTotalSec: 0 })
           on_toggle_play_ref.current()
           return
         }
@@ -689,7 +790,10 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
         <button
           id={arg0_mobile ? undefined : 'dataview-timeline-play-btn'}
           type="button"
-          onClick={handle_toggle_play}
+          onClick={(arg0_e) => {
+            arg0_e.currentTarget.blur()
+            handle_toggle_play()
+          }}
           className="h-7 w-7 flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm cursor-pointer shrink-0"
           title={is_playing ? t.timeline.pause : t.timeline.play}
         >
@@ -746,7 +850,6 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
               onClose={() => set_is_settings_open(false)}
               onOpenScheduler={() => {
                 set_is_scheduler_open(true)
-                set_scheduler_focus_pulse((arg0_prev) => arg0_prev + 1)
               }}
               onSelectPresetSpeed={handle_select_preset_speed}
               onToggleLoop={() => set_is_looping((arg0_prev) => !arg0_prev)}
@@ -796,15 +899,21 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   }
 
   let render_right_controls = function (arg0_show_close: boolean) {
+    let od_t = (t.timeline as any)?.overlayDate || {}
     return (
       <div className="flex items-center gap-1 shrink-0">
         <button
+          id="dataview-timeline-undock-btn"
           type="button"
-          onClick={() => set_is_collapsed((arg0_prev) => !arg0_prev)}
+          onClick={(arg0_e) => {
+            arg0_e.currentTarget.blur()
+            set_is_collapsed(true)
+          }}
           className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-          title={is_collapsed ? t.timeline.expandScrubber : t.timeline.collapseScrubber}
+          title={od_t.undockToOverlay || 'Undock to Overlay Date'}
+          aria-label={od_t.undockToOverlay || 'Undock to Overlay Date'}
         >
-          <Icon name={is_collapsed ? 'expand_less' : 'expand_more'} />
+          <Icon name="open_in_new" size={16} />
         </button>
         {arg0_show_close && on_close && (
           <button
@@ -821,6 +930,10 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     )
   }
 
+  let effective_active_sched_id = is_playing ? sched_live_state.activeItemId : null
+  let effective_countdown_rem = is_playing ? sched_live_state.countdownRemainingSec : null
+  let effective_countdown_total = is_playing ? sched_live_state.countdownTotalSec : 0
+
   let container_style: React.CSSProperties = {
     ...(is_mobile
       ? { left: '8px', right: '8px', width: 'calc(100vw - 16px)' }
@@ -829,7 +942,49 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     bottom: `${Math.max(12, legend_bottom_clearance)}px`,
   }
 
+  let shared_overlays = (
+    <>
+      {/* Draggable Playback Scheduler Window (portalled to document.body, no popout pulse) */}
+      <PlaybackSchedulerWindow
+        activeItemId={effective_active_sched_id}
+        currentYear={current_year}
+        isOpen={is_scheduler_open}
+        maxYear={effective_max_year}
+        onChangeConfig={set_playback_scheduler}
+        onClose={() => set_is_scheduler_open(false)}
+        schedulerConfig={playback_scheduler}
+      />
+
+      {/* On-Screen Countdown Overlay for Playback Scheduler Delay Blocks */}
+      <PlaybackCountdownOverlay
+        remainingSec={effective_countdown_rem}
+        totalSec={effective_countdown_total}
+      />
+    </>
+  )
+
   //Return statement
+  if (is_collapsed) {
+    return (
+      <>
+        <OverlayDatePanel
+          config={overlay_date_config}
+          currentYear={current_year}
+          isHeadlessExport={is_headless_export}
+          isLightMode={is_light_mode}
+          isPlaying={is_playing}
+          isTimelapseExporting={is_timelapse_exporting}
+          onRedock={() => set_is_collapsed(false)}
+          setConfig={set_overlay_date_config}
+        />
+        {shared_overlays}
+      </>
+    )
+  }
+
+  if (!ui_visible && !is_timelapse_exporting && !is_headless_export)
+    return shared_overlays
+
   return (
     <div
       id="dataview-timelinebar-container"
@@ -896,76 +1051,65 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
         )}
 
         {/* Scrubber Track and Keyframe Ticks */}
-        {!is_collapsed && (
-          <div className="pt-2 px-1">
-            <div className="relative flex items-center h-6">
-              {/* Keyframe tick marks rendered in a single vector path to avoid thousands of DOM nodes */}
-              <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-2 pointer-events-none z-0">
-                {keyframe_svg_path && (
-                  <svg
-                    viewBox="0 0 1000 8"
-                    preserveAspectRatio="none"
-                    className="w-full h-full text-primary/40 overflow-visible"
-                    aria-hidden="true"
-                  >
-                    <path d={keyframe_svg_path} stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" fill="none" />
-                  </svg>
-                )}
-              </div>
-
-              {/* Logarithmic Range Slider */}
-              <Slider
-                min={0}
-                max={100000}
-                step={1}
-                value={[slider_normalised_val]}
-                onValueChange={handle_slider_change}
-                className="w-full relative z-10 cursor-pointer"
-              />
+        <div className="pt-2 px-1">
+          <div className="relative flex items-center h-6">
+            {/* Keyframe tick marks rendered in a single vector path to avoid thousands of DOM nodes */}
+            <div className="absolute inset-x-0 top-1/2 -translate-y-1/2 h-2 pointer-events-none z-0">
+              {keyframe_svg_path && (
+                <svg
+                  viewBox="0 0 1000 8"
+                  preserveAspectRatio="none"
+                  className="w-full h-full text-primary/40 overflow-visible"
+                  aria-hidden="true"
+                >
+                  <path d={keyframe_svg_path} stroke="currentColor" strokeWidth="1" vectorEffect="non-scaling-stroke" fill="none" />
+                </svg>
+              )}
             </div>
 
-            {/* Labels under slider track: positioned according to milestone percentages */}
-            <div className="relative h-4 mt-1 text-[10px] text-muted-foreground font-mono">
-              {timeline_milestones.map((arg0_m, arg0_idx) => {
-                let align_class = arg0_idx === 0
-                  ? 'left-0 text-left'
-                  : arg0_idx === timeline_milestones.length - 1
-                  ? 'right-0 text-right'
-                  : '-translate-x-1/2 text-center'
-                let display_label = arg0_m.isNow ? (t.timeline.now || 'Now') : arg0_m.label
-                return (
-                  <span
-                    key={arg0_m.isNow ? 'now' : arg0_m.label}
-                    style={
-                      arg0_idx > 0 && arg0_idx < timeline_milestones.length - 1
-                        ? { left: `${arg0_m.pos*100}%` }
-                        : undefined
-                    }
-                    className={`absolute top-0 cursor-pointer hover:text-foreground transition-colors ${align_class} ${
-                      arg0_idx > 0 && arg0_idx < timeline_milestones.length - 1 ? 'hidden sm:inline-block' : ''
-                    }`}
-                    onClick={() => handle_jump_year(arg0_m.isNow ? UfDate.getCurrentGmtFractionalYear() : arg0_m.year)}
-                    title={format_string(t.timeline.jumpToMilestone, display_label)}
-                  >
-                    {display_label}
-                  </span>
-                )
-              })}
-            </div>
+            {/* Logarithmic Range Slider */}
+            <Slider
+              min={0}
+              max={100000}
+              step={1}
+              value={[slider_normalised_val]}
+              onValueChange={handle_slider_change}
+              className="w-full relative z-10 cursor-pointer"
+            />
           </div>
-        )}
+
+          {/* Labels under slider track: positioned according to milestone percentages */}
+          <div className="relative h-4 mt-1 text-[10px] text-muted-foreground font-mono">
+            {timeline_milestones.map((arg0_m, arg0_idx) => {
+              let align_class = arg0_idx === 0
+                ? 'left-0 text-left'
+                : arg0_idx === timeline_milestones.length - 1
+                ? 'right-0 text-right'
+                : '-translate-x-1/2 text-center'
+              let display_label = arg0_m.isNow ? (t.timeline.now || 'Now') : arg0_m.label
+              return (
+                <span
+                  key={arg0_m.isNow ? 'now' : arg0_m.label}
+                  style={
+                    arg0_idx > 0 && arg0_idx < timeline_milestones.length - 1
+                      ? { left: `${arg0_m.pos*100}%` }
+                      : undefined
+                  }
+                  className={`absolute top-0 cursor-pointer hover:text-foreground transition-colors ${align_class} ${
+                    arg0_idx > 0 && arg0_idx < timeline_milestones.length - 1 ? 'hidden sm:inline-block' : ''
+                  }`}
+                  onClick={() => handle_jump_year(arg0_m.isNow ? UfDate.getCurrentGmtFractionalYear() : arg0_m.year)}
+                  title={format_string(t.timeline.jumpToMilestone, display_label)}
+                >
+                  {display_label}
+                </span>
+              )
+            })}
+          </div>
+        </div>
       </div>
 
-      {/* Draggable Playback Scheduler Window (portalled to document.body) */}
-      <PlaybackSchedulerWindow
-        currentYear={current_year}
-        focusPulse={scheduler_focus_pulse}
-        isOpen={is_scheduler_open}
-        maxYear={effective_max_year}
-        onChangeConfig={set_playback_scheduler}
-        onClose={() => set_is_scheduler_open(false)}
-        schedulerConfig={playback_scheduler}
-      />
+      {shared_overlays}
     </div>
   )
 })

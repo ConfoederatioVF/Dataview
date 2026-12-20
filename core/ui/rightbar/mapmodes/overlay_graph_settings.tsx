@@ -1,16 +1,19 @@
 /**
  * Compact inline settings subpanel rendered inside `MapmodesTray` under Analysis -> Overlay Graph.
+ * Controls the 2x2 quadrant placement order via a draggable grid (avoiding duplication with
+ * Overlay Graph Appearance controls).
  *
  * @module core/ui/rightbar/mapmodes/overlay_graph_settings
  */
 
-import React from 'react'
-import type {
-  OverlayGraphBorderMode,
-  OverlayGraphConfig,
+import React, { useState } from 'react'
+import {
+  DEFAULT_OVERLAY_GRAPH_CHART_ORDER,
+  type OverlayGraphChartId,
+  type OverlayGraphChartOrder,
+  type OverlayGraphConfig,
 } from '@framework/geopng/types.ts'
 import { Icon } from '@ui/components/icon'
-import { NumberInput } from '@ui/components/number_input'
 import { useLocalisation } from '@localisation'
 
 export interface OverlayGraphSettingsProps {
@@ -19,9 +22,11 @@ export interface OverlayGraphSettingsProps {
   setOverlayGraphConfig: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
 }
 
+let QUADRANT_SLOTS = ['NW', 'NE', 'SW', 'SE']
+
 
 /**
- * Inline MapmodesTray Analysis settings for the Overlay Graph mode.
+ * Inline MapmodesTray Analysis settings for arranging the Overlay Graph 2x2 chart grid.
  *
  * @param {OverlayGraphSettingsProps} arg0_props
  *
@@ -34,114 +39,163 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
   let set_config = arg0_props.setOverlayGraphConfig
 
   //Declare local instance variables
-  let active_btn_class = 'bg-primary text-primary-foreground border-primary font-bold'
-  let inactive_btn_class = 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+  let [drag_idx, set_drag_idx] = useState<number | null>(null)
+  let [over_idx, set_over_idx] = useState<number | null>(null)
+  let [selected_idx, set_selected_idx] = useState<number | null>(null)
   let { t } = useLocalisation()
   let og_t = t.overlayGraph!
 
+  let chart_order: OverlayGraphChartOrder = (Array.isArray(config.chartOrder) && config.chartOrder.length === 4)
+    ? config.chartOrder
+    : DEFAULT_OVERLAY_GRAPH_CHART_ORDER
+
+  let is_default_order = chart_order.every((arg0_id, arg1_i) => arg0_id === DEFAULT_OVERLAY_GRAPH_CHART_ORDER[arg1_i])
+
+  let chart_meta: Record<OverlayGraphChartId, { icon: string; label: string }> = {
+    cities: { icon: 'location_city', label: og_t.chartTileCities || 'Largest Settlements' },
+    economy: { icon: 'trending_up', label: og_t.chartTileEconomy || 'Economies (GDP)' },
+    gini: { icon: 'bar_chart', label: og_t.chartTileGini || 'Gini (GDP PPP)' },
+    population: { icon: 'groups', label: og_t.chartTilePopulation || 'Population' },
+  }
+
   //Function body
-  let updateCount = (arg0_key: 'ne' | 'nw' | 'se' | 'sw', arg1_raw: string) => {
-    let val = parseInt(arg1_raw, 10)
-    if (!Number.isFinite(val))
+  let swapSlots = (arg0_from: number, arg1_to: number) => {
+    if (arg0_from === arg1_to || arg0_from < 0 || arg1_to < 0 || arg0_from > 3 || arg1_to > 3)
       return
-    let clamped = Math.max(1, Math.min(50, val))
-    set_config((arg0_prev) => ({
-      ...arg0_prev,
-      counts: {
-        ...arg0_prev.counts,
-        [arg0_key]: clamped,
-      },
-    }))
+    set_config((arg0_prev) => {
+      let base = (Array.isArray(arg0_prev.chartOrder) && arg0_prev.chartOrder.length === 4)
+        ? [...arg0_prev.chartOrder] as OverlayGraphChartOrder
+        : [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER] as OverlayGraphChartOrder
+      let tmp = base[arg0_from]
+      base[arg0_from] = base[arg1_to]
+      base[arg1_to] = tmp
+      return {
+        ...arg0_prev,
+        chartOrder: base,
+      }
+    })
+  }
+
+  let handleTileClick = (arg0_idx: number) => {
+    if (selected_idx === null) {
+      set_selected_idx(arg0_idx)
+      return
+    }
+    if (selected_idx === arg0_idx) {
+      set_selected_idx(null)
+      return
+    }
+    swapSlots(selected_idx, arg0_idx)
+    set_selected_idx(null)
   }
 
   //Return statement
   return (
     <div className="w-full space-y-2 animate-in fade-in-0 duration-100 font-sans">
-      {/* Border Mode Toggle (De facto / De jure — Red active selection matching Dataview UI) */}
+      {/* Draggable 2x2 Quadrant Order Grid */}
       <div className="space-y-1">
-        <div className="flex items-center justify-between text-xs">
-          <span className="text-muted-foreground">{og_t.borderMode}</span>
-          <span className="text-[11px] text-muted-foreground/80">{og_t.militaryExcludedNote}</span>
+        <div className="flex items-center justify-between gap-2 text-xs">
+          <span className="text-muted-foreground font-medium">{og_t.chartGridOrder || 'Graph Layout Order'}</span>
+          {!is_default_order && (
+            <button
+              type="button"
+              onClick={() => {
+                set_selected_idx(null)
+                set_config((arg0_prev) => ({
+                  ...arg0_prev,
+                  chartOrder: [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER] as OverlayGraphChartOrder,
+                }))
+              }}
+              className="h-6 px-1.5 inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground border border-border bg-background hover:bg-muted rounded-none cursor-pointer transition-colors"
+            >
+              <Icon name="restart_alt" size={12} />
+              <span>{og_t.resetLayout || 'Reset'}</span>
+            </button>
+          )}
         </div>
-        <div className="grid grid-cols-2 gap-1">
-          {(['defacto', 'dejure'] as OverlayGraphBorderMode[]).map((arg0_bm) => {
-            let active = config.borderMode === arg0_bm
+
+        <div className="grid grid-cols-2 gap-1.5" data-overlay-graph-order-grid="true">
+          {chart_order.map((arg0_chart_id, arg1_idx) => {
+            let meta = chart_meta[arg0_chart_id]
+            let is_dragging_this = drag_idx === arg1_idx
+            let is_drop_target = over_idx === arg1_idx && drag_idx !== null && drag_idx !== arg1_idx
+            let is_selected = selected_idx === arg1_idx
+
             return (
-              <button
-                key={arg0_bm}
-                type="button"
-                data-flat-control={active ? undefined : 'true'}
-                onClick={() => set_config((arg0_prev) => ({ ...arg0_prev, borderMode: arg0_bm }))}
-                className={`h-6 px-2 inline-flex items-center justify-center text-xs leading-none border rounded-none cursor-pointer transition-colors ${
-                  active ? active_btn_class : inactive_btn_class
+              <div
+                key={`${QUADRANT_SLOTS[arg1_idx]}_${arg0_chart_id}`}
+                data-overlay-grid-slot={QUADRANT_SLOTS[arg1_idx]}
+                data-overlay-grid-chart={arg0_chart_id}
+                draggable={true}
+                onClick={() => handleTileClick(arg1_idx)}
+                onDragStart={(arg0_e) => {
+                  set_drag_idx(arg1_idx)
+                  set_selected_idx(null)
+                  arg0_e.dataTransfer.effectAllowed = 'move'
+                  arg0_e.dataTransfer.setData('text/plain', String(arg1_idx))
+                }}
+                onDragOver={(arg0_e) => {
+                  arg0_e.preventDefault()
+                  arg0_e.dataTransfer.dropEffect = 'move'
+                  if (over_idx !== arg1_idx)
+                    set_over_idx(arg1_idx)
+                }}
+                onDragLeave={() => {
+                  if (over_idx === arg1_idx)
+                    set_over_idx(null)
+                }}
+                onDrop={(arg0_e) => {
+                  arg0_e.preventDefault()
+                  let raw_from = arg0_e.dataTransfer.getData('text/plain')
+                  let from_idx = drag_idx !== null ? drag_idx : parseInt(raw_from, 10)
+                  if (Number.isFinite(from_idx))
+                    swapSlots(from_idx, arg1_idx)
+                  set_drag_idx(null)
+                  set_over_idx(null)
+                }}
+                onDragEnd={() => {
+                  set_drag_idx(null)
+                  set_over_idx(null)
+                }}
+                className={`p-1.5 border rounded-none select-none cursor-grab active:cursor-grabbing transition-colors flex flex-col gap-1 ${
+                  is_drop_target || is_selected
+                    ? 'border-primary bg-primary/15 text-foreground'
+                    : is_dragging_this
+                      ? 'border-primary/60 bg-background/40 opacity-60'
+                      : 'border-border bg-background/60 hover:bg-muted/60 text-foreground'
                 }`}
+                title={og_t.chartGridDragHint || 'Drag or click two charts to swap quadrants'}
               >
-                {arg0_bm === 'defacto' ? og_t.bordersDefacto : og_t.bordersDejure}
-              </button>
+                <div className="flex items-center justify-between gap-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    {QUADRANT_SLOTS[arg1_idx]}
+                  </span>
+                  <Icon name="drag_indicator" size={13} className="text-muted-foreground/80 shrink-0" />
+                </div>
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <Icon name={meta.icon} size={14} className="text-primary shrink-0" />
+                  <span className="text-xs font-medium truncate">{meta.label}</span>
+                </div>
+              </div>
             )
           })}
         </div>
       </div>
 
-      {/* Top-N Counts (2x2) */}
-      <div className="grid grid-cols-2 gap-1">
-        {([
-          { key: 'nw' as const, label: og_t.chartNwCount },
-          { key: 'ne' as const, label: og_t.chartNeCount },
-          { key: 'sw' as const, label: og_t.chartSwCount },
-          { key: 'se' as const, label: og_t.chartSeCount },
-        ]).map((arg0_item) => (
-          <div key={arg0_item.key} className="flex items-center justify-between gap-1 bg-background/50 border border-border/60 px-1.5 py-0.5">
-            <span className="text-xs text-muted-foreground whitespace-nowrap">{arg0_item.label}</span>
-            <NumberInput
-              compact
-              min={1}
-              max={50}
-              step={1}
-              precision={0}
-              value={config.counts[arg0_item.key]}
-              onChange={(arg0_v) => updateCount(arg0_item.key, arg0_v)}
-              containerClassName="w-16 h-6 shrink-0"
-              className="font-bold text-center text-xs tabular-nums"
-            />
-          </div>
-        ))}
-      </div>
-
-      {/* Lock into Place + Open Appearance Panel */}
+      {/* Quick Open Appearance Button + Right-Click Hint */}
       <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/50">
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs text-foreground font-medium">{og_t.lockPosition}</span>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={config.locked}
-            data-flat-control={config.locked ? undefined : 'true'}
-            onClick={() =>
-              set_config((arg0_prev) => ({ ...arg0_prev, locked: !arg0_prev.locked }))
-            }
-            className={`h-6 min-w-[42px] px-2 inline-flex items-center justify-center text-xs leading-none font-bold uppercase rounded-none border cursor-pointer transition-colors ${
-              config.locked
-                ? 'bg-[var(--toggled-on-colour)] text-white border-[var(--toggled-on-colour)] hover:brightness-110'
-                : inactive_btn_class
-            }`}
-          >
-            {config.locked ? t.mapmodes.on : t.mapmodes.off}
-          </button>
-        </div>
+        <span className="text-[11px] text-muted-foreground/80 leading-tight truncate">
+          {og_t.rightClickHint}
+        </span>
         <button
           type="button"
           onClick={on_open_appearance}
-          className="h-6 px-2 inline-flex items-center gap-1 text-xs font-bold bg-primary text-primary-foreground border border-primary hover:opacity-90 rounded-none cursor-pointer transition-opacity"
+          className="h-6 px-2 inline-flex items-center gap-1 text-xs font-bold bg-primary text-primary-foreground border border-primary hover:brightness-110 rounded-none cursor-pointer transition-all shrink-0"
         >
-          <Icon name="tune" className="text-xs" />
+          <Icon name="tune" size={13} />
           <span>{og_t.openAppearance}</span>
         </button>
       </div>
-
-      <p className="text-[11px] text-muted-foreground/80 leading-tight">
-        {og_t.rightClickHint}
-      </p>
     </div>
   )
 }

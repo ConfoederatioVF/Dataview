@@ -14,6 +14,7 @@ import type {
   OverlayGraphCityCache,
   OverlayGraphCombinedPayload,
   OverlayGraphPolityCache,
+  OverlayGraphWorldTotalsCache,
 } from '../../server/overlay_graph_cache_types.ts'
 import { resolveRegionColorRgb } from '../stadester/stadester_colours.ts'
 
@@ -33,9 +34,12 @@ export interface IndexedPolitySeries {
 export interface IndexedOverlayGraphStore {
   border_mode: OverlayGraphBorderMode
   cities: OverlayGraphCityCache
+  first_gdp_polity_year: number | null
+  first_pop_polity_year: number | null
   polities: OverlayGraphPolityCache
   series_by_entity: IndexedPolitySeries[]
   stadester_dataset: string
+  world_totals?: OverlayGraphWorldTotalsCache
 }
 
 export interface OverlayLinePoint {
@@ -76,11 +80,15 @@ export interface OverlayCityBarItem {
 export interface EvaluatedOverlayGraphFrame {
   cities_se: OverlayCityBarItem[]
   current_year: number
+  first_gdp_polity_year: number | null
+  first_pop_polity_year: number | null
   gdp_nw: OverlayLineSeries[]
   gini_sw: OverlayGiniBarItem[]
   pop_ne: OverlayLineSeries[]
   window_end: number
   window_start: number
+  world_gdp: number
+  world_pop: number
 }
 
 interface ActivePolitySnapshot {
@@ -273,6 +281,10 @@ export function buildIndexedOverlayGraphStore (
   }
 
   //Pass 2: populate per-entity trajectories in chronological order
+  let first_gdp_polity_year: number | null = null
+  let first_pop_polity_year: number | null = null
+  let pol_years = payload.polities.years
+
   for (let f = 0; f < frames.length; f++) {
     let fr = frames[f]
     let fe = fr.e
@@ -290,6 +302,11 @@ export function buildIndexedOverlayGraphStore (
       ser.gdp[pos] = fg[j]
       ser.pop[pos] = fp[j]
       ser.gini[pos] = fi[j]
+
+      if (first_gdp_polity_year === null && fg[j] > 0 && pol_years[f] !== undefined)
+        first_gdp_polity_year = pol_years[f]
+      if (first_pop_polity_year === null && fp[j] > 0 && pol_years[f] !== undefined)
+        first_pop_polity_year = pol_years[f]
 
       if (fn) {
         let s_idx = fn[String(j)]
@@ -314,9 +331,12 @@ export function buildIndexedOverlayGraphStore (
   return {
     border_mode: payload.border_mode,
     cities: payload.cities,
+    first_gdp_polity_year,
+    first_pop_polity_year,
     polities: payload.polities,
     series_by_entity,
     stadester_dataset: payload.stadester_dataset,
+    world_totals: payload.world_totals,
   }
 }
 
@@ -348,6 +368,17 @@ export function evaluateOverlayGraphFrame (
 
   //Function body
   let active_polities = samplePolitiesAtYear(store, current_year)
+  let world_totals = sampleWorldTotalsAtYear(store.world_totals, current_year)
+  let world_gdp = world_totals.gdp
+  let world_pop = world_totals.pop
+  if (!store.world_totals || store.world_totals.years.length === 0) {
+    for (let i = 0; i < active_polities.length; i++) {
+      if (active_polities[i].gdp > 0)
+        world_gdp += active_polities[i].gdp
+      if (active_polities[i].pop > 0)
+        world_pop += active_polities[i].pop
+    }
+  }
 
   //1. NW: Top N Economy (GDP PPP), line graph
   let by_gdp = active_polities
@@ -432,11 +463,15 @@ export function evaluateOverlayGraphFrame (
   return {
     cities_se,
     current_year,
+    first_gdp_polity_year: store.first_gdp_polity_year,
+    first_pop_polity_year: store.first_pop_polity_year,
     gdp_nw,
     gini_sw,
     pop_ne,
     window_end,
     window_start,
+    world_gdp,
+    world_pop,
   }
 }
 
@@ -1086,4 +1121,46 @@ function samplePolitiesAtYear (
 
   //Return statement
   return out
+}
+
+
+/**
+ * Samples and smoothly interpolates global raster GDP and population totals at `arg1_year`.
+ *
+ * @param {OverlayGraphWorldTotalsCache | undefined} arg0_totals
+ * @param {number} arg1_year
+ *
+ * @returns {{ gdp: number; pop: number }}
+ */
+function sampleWorldTotalsAtYear (
+  arg0_totals: OverlayGraphWorldTotalsCache | undefined,
+  arg1_year: number
+): { gdp: number; pop: number } {
+  //Convert from parameters
+  let totals = arg0_totals
+  let year = arg1_year
+
+  //Guard clauses
+  if (!totals || !Array.isArray(totals.years) || totals.years.length === 0)
+    return { gdp: 0, pop: 0 }
+
+  //Declare local instance variables
+  let bracket = bracketYearIndex(totals.years, year)
+
+  //Guard clauses
+  if (bracket.i0 < 0)
+    return { gdp: 0, pop: 0 }
+
+  //Function body
+  let inv_t = 1 - bracket.t
+  let g0 = totals.gdp[bracket.i0] || 0
+  let g1 = totals.gdp[bracket.i1] || 0
+  let p0 = totals.pop[bracket.i0] || 0
+  let p1 = totals.pop[bracket.i1] || 0
+
+  //Return statement
+  return {
+    gdp: g0*inv_t + g1*bracket.t,
+    pop: p0*inv_t + p1*bracket.t,
+  }
 }

@@ -193,7 +193,9 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                     )
                   )}
                 </span>
-                <Icon name={is_borders ? 'flag' : 'location_city'} className="text-primary text-xs shrink-0" />
+                {is_borders && (
+                  <Icon name="flag" className="text-primary text-xs shrink-0" />
+                )}
                 <span className="text-xs truncate">{layer.name}</span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">

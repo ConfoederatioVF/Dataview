@@ -738,7 +738,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                 placeholder={t.mapmodes.searchPlaceholder}
                 value={search_query}
                 onChange={(arg0_e) => set_search_query(arg0_e.target.value)}
-                className="w-full h-7 pl-7 pr-6 bg-background border border-input rounded-none text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                className="w-full h-7 pl-7 pr-6 bg-background border border-input rounded-none text-[var(--body-font-size)] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-ring"
               />
               {search_query && (
                 <button

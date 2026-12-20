@@ -8,7 +8,9 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import {
+  DEFAULT_OVERLAY_DATE_CONFIG,
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
+  DEFAULT_OVERLAY_GRAPH_CHART_ORDER,
   DEFAULT_OVERLAY_GRAPH_CONFIG,
   type AppMode,
   type BinningConfig,
@@ -19,6 +21,7 @@ import {
   type HeightmapConfig,
   type HistoricalBordersConfig,
   type MapModeItem,
+  type OverlayDateConfig,
   type OverlayGraphConfig,
   type ProjectionType,
   type ScaleType,
@@ -75,6 +78,7 @@ export interface UseAppSettingsPersistenceOptions {
   min_val_override: string
   opacity: number
   open_folders: Record<string, boolean>
+  overlay_date_config: OverlayDateConfig
   overlay_graph_config: OverlayGraphConfig
   percentile_list: string
   playback_scheduler: PersistedPlaybackSchedulerConfig
@@ -294,6 +298,9 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
         ...(og_cfg.appearance || {}),
       },
       borderMode: og_cfg.borderMode || DEFAULT_OVERLAY_GRAPH_CONFIG.borderMode,
+      chartOrder: (Array.isArray(og_cfg.chartOrder) && og_cfg.chartOrder.length === 4)
+        ? [...og_cfg.chartOrder]
+        : [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER],
       counts: {
         ...DEFAULT_OVERLAY_GRAPH_CONFIG.counts,
         ...(og_cfg.counts || {}),
@@ -348,13 +355,21 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       },
       isCollapsed: opts.timeline_collapsed,
       isLooping: opts.timeline_looping,
+      overlayDate: {
+        ...DEFAULT_OVERLAY_DATE_CONFIG,
+        ...(opts.overlay_date_config || {}),
+        position: opts.overlay_date_config?.position ? { ...opts.overlay_date_config.position } : null,
+      },
       playbackScheduler: {
         enabled: Boolean(opts.playback_scheduler.enabled),
         items: opts.playback_scheduler.items.map((arg0_it) => ({
+          delaySeconds: arg0_it.delaySeconds,
           endDate: { ...arg0_it.endDate },
           id: arg0_it.id,
+          showCountdown: arg0_it.showCountdown,
           speed: { ...arg0_it.speed },
           startDate: { ...arg0_it.startDate },
+          type: arg0_it.type || 'interval',
         })),
       },
       playbackSpeed: opts.playback_speed,

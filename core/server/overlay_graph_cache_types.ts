@@ -66,12 +66,21 @@ export interface OverlayGraphCityCache {
   years: number[]
 }
 
+export interface OverlayGraphWorldTotalsCache {
+  compiled_at: string
+  gdp: number[]
+  pop: number[]
+  version: 1
+  years: number[]
+}
+
 export interface OverlayGraphCombinedPayload {
   border_mode: OverlayGraphCacheBorderMode
   cities: OverlayGraphCityCache
   polities: OverlayGraphPolityCache
   stadester_dataset: string
   version: 1
+  world_totals?: OverlayGraphWorldTotalsCache
 }
 
 export interface OverlayGraphCacheStatusEntry {

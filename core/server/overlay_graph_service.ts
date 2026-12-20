@@ -14,6 +14,10 @@ import {
   getPolityCachePath,
   loadOverlayGraphPrebakeSettings,
 } from './overlay_graph_compiler.ts'
+import {
+  compileOverlayGraphWorldTotals,
+  getWorldTotalsCachePath,
+} from './overlay_graph_world_totals_compiler.ts'
 import type {
   OverlayGraphCacheBorderMode,
   OverlayGraphCacheStatus,
@@ -21,6 +25,7 @@ import type {
   OverlayGraphCityCache,
   OverlayGraphCombinedPayload,
   OverlayGraphPolityCache,
+  OverlayGraphWorldTotalsCache,
 } from './overlay_graph_cache_types.ts'
 
 export interface ServedOverlayGraphPayload {
@@ -38,6 +43,7 @@ let cities_ram_cache = new Map<string, CachedJsonEntry<OverlayGraphCityCache>>()
 let combined_wire_cache = new Map<string, { etag: string; gzip_buf: Buffer; raw_buf: Buffer; sig: string }>()
 let in_flight_compiles = new Map<string, Promise<void>>()
 let polities_ram_cache = new Map<string, CachedJsonEntry<OverlayGraphPolityCache>>()
+let world_totals_ram_cache = new Map<string, CachedJsonEntry<OverlayGraphWorldTotalsCache>>()
 
 
 /**
@@ -50,6 +56,7 @@ export function clearOverlayGraphServerCache (): void {
   cities_ram_cache.clear()
   combined_wire_cache.clear()
   polities_ram_cache.clear()
+  world_totals_ram_cache.clear()
 }
 
 
@@ -75,6 +82,7 @@ export async function getOverlayGraphCombinedWireAsync (
   let cities_path = getCitiesCachePath(stadester_dataset)
   let polities_path = getPolityCachePath(border_mode)
   let wire_key = `${border_mode}|${stadester_dataset}`
+  let world_totals_path = getWorldTotalsCachePath()
 
   //Function body
   if (!fs.existsSync(polities_path))
@@ -83,9 +91,14 @@ export async function getOverlayGraphCombinedWireAsync (
   if (!fs.existsSync(cities_path))
     await ensureCitiesCompiledSingleFlight(stadester_dataset)
 
+  if (!fs.existsSync(world_totals_path))
+    await ensureWorldTotalsCompiledSingleFlight()
+
   let pol_stat = fs.statSync(polities_path)
   let cit_stat = fs.statSync(cities_path)
-  let sig = `${Math.round(pol_stat.mtimeMs)}:${pol_stat.size}|${Math.round(cit_stat.mtimeMs)}:${cit_stat.size}`
+  let wt_stat = fs.existsSync(world_totals_path) ? fs.statSync(world_totals_path) : null
+  let wt_sig = wt_stat ? `${Math.round(wt_stat.mtimeMs)}:${wt_stat.size}` : 'none'
+  let sig = `${Math.round(pol_stat.mtimeMs)}:${pol_stat.size}|${Math.round(cit_stat.mtimeMs)}:${cit_stat.size}|${wt_sig}`
 
   let existing_wire = combined_wire_cache.get(wire_key)
   if (existing_wire && existing_wire.sig === sig) {
@@ -99,6 +112,7 @@ export async function getOverlayGraphCombinedWireAsync (
 
   let polities = readCachedGzipJson(polities_path, polities_ram_cache)
   let cities = readCachedGzipJson(cities_path, cities_ram_cache)
+  let world_totals = wt_stat ? readCachedGzipJson(world_totals_path, world_totals_ram_cache) : undefined
 
   let payload: OverlayGraphCombinedPayload = {
     border_mode,
@@ -106,11 +120,12 @@ export async function getOverlayGraphCombinedWireAsync (
     polities,
     stadester_dataset,
     version: 1,
+    world_totals,
   }
 
   let raw_buf = Buffer.from(JSON.stringify(payload), 'utf-8')
   let gzip_buf = zlib.gzipSync(raw_buf, { level: 6 })
-  let etag = `"og-${border_mode}-${Math.round(pol_stat.mtimeMs)}-${Math.round(cit_stat.mtimeMs)}"`
+  let etag = `"og-${border_mode}-${Math.round(pol_stat.mtimeMs)}-${Math.round(cit_stat.mtimeMs)}-${wt_stat ? Math.round(wt_stat.mtimeMs) : 0}"`
 
   if (combined_wire_cache.size >= 8) {
     let oldest = combined_wire_cache.keys().next().value
@@ -205,6 +220,33 @@ function ensurePolitiesCompiledSingleFlight (arg0_border_mode: OverlayGraphCache
   //Function body
   let promise = Promise.resolve().then(() => {
     compileOverlayGraphPolities([border_mode])
+  }).finally(() => {
+    in_flight_compiles.delete(key)
+  })
+  in_flight_compiles.set(key, promise)
+
+  //Return statement
+  return promise
+}
+
+
+/**
+ * Single-flight wrapper ensuring concurrent requests do not compile world totals twice.
+ *
+ * @returns {Promise<void>}
+ */
+function ensureWorldTotalsCompiledSingleFlight (): Promise<void> {
+  //Declare local instance variables
+  let key = 'world_totals'
+  let existing = in_flight_compiles.get(key)
+
+  //Guard clauses
+  if (existing)
+    return existing
+
+  //Function body
+  let promise = Promise.resolve().then(() => {
+    compileOverlayGraphWorldTotals()
   }).finally(() => {
     in_flight_compiles.delete(key)
   })

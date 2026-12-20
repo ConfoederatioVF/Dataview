@@ -116,18 +116,19 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <Icon name="location_city" className="text-primary text-xs shrink-0" />
-          <span className="font-bold text-foreground text-xs leading-none truncate">{t.mapPanels.stadesterLegend.settlements}</span>
+          <span className="font-bold text-foreground text-xs leading-snug truncate">{t.mapPanels.stadesterLegend.settlements}</span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           {has_region_filter && on_toggle_region && (
             <button
               type="button"
+              data-ui-micro="true"
               onClick={(arg0_e) => {
                 arg0_e.stopPropagation()
                 on_toggle_region(null)
               }}
-              className="inline-flex items-center justify-center h-[18px] px-1.5 text-[10px] leading-none bg-primary/20 text-primary border border-primary/50 hover:bg-primary/30 rounded-none cursor-pointer font-medium transition-colors shrink-0"
+              className="inline-flex items-center justify-center h-[18px] px-1.5 text-[11px] leading-none bg-primary/20 text-primary border border-primary/50 hover:bg-primary/30 rounded-none cursor-pointer font-medium transition-colors shrink-0"
               title={t.mapPanels.stadesterLegend.showAllRegions || 'Show All'}
             >
               {t.mapPanels.stadesterLegend.showAllRegions || 'Show All'}

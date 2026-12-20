@@ -195,6 +195,10 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       if (down && Math.hypot(arg0_e.clientX - down.x, arg0_e.clientY - down.y) > 6)
         return
 
+      let target_el = arg0_e.target as HTMLElement | null
+      if (target_el && typeof target_el.closest === 'function' && target_el.closest('[data-overlay-date-panel="true"]'))
+        return
+
       let rect = el.getBoundingClientRect()
       let inside =
         arg0_e.clientX >= rect.left &&
@@ -227,6 +231,9 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       nw: format(og_t.chartNwTitle, String(config.counts.nw)),
       se: format(og_t.chartSeTitle, String(config.counts.se)),
       sw: format(og_t.chartSwTitle, String(config.counts.sw)),
+      worldGdpTitle: og_t.worldGdpTitle || 'GDP (PPP)',
+      worldPopTitle: og_t.worldPopTitle || 'Population',
+      worldPrefix: og_t.worldPrefix || '(World)',
     }
   }, [config.counts.ne, config.counts.nw, config.counts.se, config.counts.sw, current_year, format, locale, og_t])
 
@@ -475,7 +482,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
         }}
         onPointerDown={handleBodyPointerDown}
         onPointerMove={handlePointerMove}
-        className={`fixed z-[35] select-none font-sans ${
+        className={`fixed z-[25] select-none font-sans ${
           config.locked ? 'pointer-events-none' : (is_dragging ? 'cursor-grabbing' : 'cursor-grab')
         }`}
         style={{

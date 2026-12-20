@@ -21,6 +21,7 @@ import type {
   ScaleType,
   StadesterConfig,
 } from '../geopng/types.ts'
+import { formatRgbaColour, parseCssColour } from './colour_utils.ts'
 import { UfDate, type UfDateObject } from './uf_date.ts'
 
 export type LegendPosition =
@@ -736,7 +737,7 @@ export function parseCompoundMap (arg0_raw: string | null): Record<string, strin
 
 
 /**
- * Parses a raw hex colour token (with or without leading `#`) into a lowercase `#rrggbb` string.
+ * Parses a raw hex (6/8-digit, with or without leading `#`) or `rgb(...)`/`rgba(...)` colour token into canonical RGBA notation.
  *
  * @param {string | undefined} arg0_raw
  *
@@ -744,10 +745,14 @@ export function parseCompoundMap (arg0_raw: string | null): Record<string, strin
  */
 export function parseHexColourToken (arg0_raw: string | undefined): string | undefined {
   //Convert from parameters
-  let raw = (arg0_raw || '').trim().replace(/^#/, '').toLowerCase()
+  let parsed = parseCssColour(arg0_raw)
+
+  //Guard clauses
+  if (!parsed)
+    return undefined
 
   //Return statement
-  return /^[0-9a-f]{6}$/.test(raw) ? `#${raw}` : undefined
+  return formatRgbaColour(parsed)
 }
 
 

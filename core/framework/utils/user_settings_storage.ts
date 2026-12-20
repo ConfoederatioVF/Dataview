@@ -21,14 +21,20 @@ import {
   type HeightmapConfig,
   type HistoricalBordersConfig,
   type MapModeId,
+  type OverlayDateConfig,
+  type OverlayDateFormat,
+  type OverlayDateTextAlign,
   type OverlayGraphAppearanceConfig,
   type OverlayGraphBorderMode,
+  type OverlayGraphChartId,
+  type OverlayGraphChartOrder,
   type OverlayGraphCountsConfig,
   type OverlayGraphFontColourMode,
   type OverlayGraphGiniSortMode,
   type OverlayGraphScaleMode,
   type OverlayGraphStrokeColourMode,
   type OverlayGraphTimeWindow,
+  type OverlayGraphWorldIndicatorMode,
   type ProjectionType,
   type ScaleType,
   type SpikeHeightScaleMode,
@@ -87,14 +93,17 @@ export interface PersistedPlaybackScheduleDate {
 }
 
 export interface PersistedPlaybackScheduleItem {
+  delaySeconds?: number
   endDate: PersistedPlaybackScheduleDate
   id: string
+  showCountdown?: boolean
   speed: {
     days: number
     months: number
     years: number
   }
   startDate: PersistedPlaybackScheduleDate
+  type?: 'delay' | 'interval'
 }
 
 export interface PersistedPlaybackSchedulerConfig {
@@ -110,6 +119,7 @@ export interface PersistedTimelineSettings {
   }
   isCollapsed?: boolean
   isLooping?: boolean
+  overlayDate?: Partial<OverlayDateConfig>
   playbackScheduler?: PersistedPlaybackSchedulerConfig
   playbackSpeed?: number
   playbackSpeedMode?: 'preset' | 'custom'
@@ -749,6 +759,20 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (rog.borderMode === 'defacto' || rog.borderMode === 'dejure')
       og.borderMode = rog.borderMode as OverlayGraphBorderMode
     if (typeof rog.locked === 'boolean') og.locked = rog.locked
+    if (Array.isArray(rog.chartOrder) && rog.chartOrder.length === 4) {
+      let valid_ids = new Set<string>(['economy', 'population', 'gini', 'cities'])
+      let clean_ord: OverlayGraphChartId[] = []
+      let seen_ord = new Set<string>()
+      for (let k = 0; k < 4; k++) {
+        let cid = rog.chartOrder[k]
+        if (typeof cid === 'string' && valid_ids.has(cid) && !seen_ord.has(cid)) {
+          seen_ord.add(cid)
+          clean_ord.push(cid as OverlayGraphChartId)
+        }
+      }
+      if (clean_ord.length === 4)
+        og.chartOrder = clean_ord as OverlayGraphChartOrder
+    }
     if (rog.counts && typeof rog.counts === 'object') {
       let c_ov: Partial<OverlayGraphCountsConfig> = {}
       let c_nw = clampFiniteNumber(rog.counts.nw, 1, 50)
@@ -816,6 +840,23 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       if (bgo !== undefined) app.backgroundOpacity = bgo
       if (typeof ra.showTextHalo === 'boolean') app.showTextHalo = ra.showTextHalo
       if (typeof ra.showGridlines === 'boolean') app.showGridlines = ra.showGridlines
+      if (typeof ra.showWorldIndicators === 'boolean') app.showWorldIndicators = ra.showWorldIndicators
+      if (ra.worldGdpMode === 'always' || ra.worldGdpMode === 'first_polities' || ra.worldGdpMode === 'after_year' || ra.worldGdpMode === 'off')
+        app.worldGdpMode = ra.worldGdpMode as OverlayGraphWorldIndicatorMode
+      if (ra.worldGdpAfterYear === null) app.worldGdpAfterYear = null
+      else {
+        let wga = clampFiniteNumber(ra.worldGdpAfterYear, -10000, 9999)
+        if (wga !== undefined) app.worldGdpAfterYear = Math.round(wga)
+      }
+      if (ra.worldPopMode === 'always' || ra.worldPopMode === 'first_polities' || ra.worldPopMode === 'after_year' || ra.worldPopMode === 'off')
+        app.worldPopMode = ra.worldPopMode as OverlayGraphWorldIndicatorMode
+      if (ra.worldPopAfterYear === null) app.worldPopAfterYear = null
+      else {
+        let wpa = clampFiniteNumber(ra.worldPopAfterYear, -10000, 9999)
+        if (wpa !== undefined) app.worldPopAfterYear = Math.round(wpa)
+      }
+      let wis = clampFiniteNumber(ra.worldIndicatorScale, 1.0, 2.4)
+      if (wis !== undefined) app.worldIndicatorScale = wis
       if (ra.timeWindow === 'auto' || ra.timeWindow === '50' || ra.timeWindow === '100' || ra.timeWindow === '250' || ra.timeWindow === '500' || ra.timeWindow === 'all')
         app.timeWindow = ra.timeWindow as OverlayGraphTimeWindow
       if (ra.yScale === 'linear' || ra.yScale === 'log')
@@ -967,11 +1008,17 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
           let spd_d = Math.round(clampFiniteNumber(it.speed?.days, 0, 36500) ?? 0)
           let spd_m = Math.round(clampFiniteNumber(it.speed?.months, 0, 12000) ?? 0)
           let spd_y = Math.round(clampFiniteNumber(it.speed?.years, 0, 10000) ?? 0)
+          let item_type: 'delay' | 'interval' = it.type === 'delay' ? 'delay' : 'interval'
+          let delay_sec = Math.round(clampFiniteNumber(it.delaySeconds, 1, 300) ?? 3)
+          let show_cd = typeof it.showCountdown === 'boolean' ? it.showCountdown : true
           clean_items.push({
+            delaySeconds: delay_sec,
             endDate: ed,
             id: id_str,
+            showCountdown: show_cd,
             speed: { days: spd_d, months: spd_m, years: spd_y },
             startDate: sd,
+            type: item_type,
           })
         }
       }
@@ -979,6 +1026,47 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
         enabled: Boolean(raw_ps.enabled),
         items: clean_items,
       }
+    }
+    if (rtl.overlayDate && typeof rtl.overlayDate === 'object') {
+      let rod = rtl.overlayDate
+      let od: Partial<OverlayDateConfig> = {}
+      let valid_formats = new Set<string>([
+        'd_mmmm_yyyy_era',
+        'd_mmm_yyyy_era',
+        'dd_dot_mm_dot_yyyy',
+        'dd_sp_mm_sp_yyyy',
+        'dd_slash_mm_yyyy',
+        'yyyy_mm_dd',
+        'mmmm_yyyy_era',
+        'yyyy_era',
+      ])
+      let od_bg = clampFiniteNumber(rod.backgroundOpacity, 0, 0.95)
+      if (od_bg !== undefined) od.backgroundOpacity = od_bg
+      if (typeof rod.dateFormat === 'string' && valid_formats.has(rod.dateFormat))
+        od.dateFormat = rod.dateFormat as OverlayDateFormat
+      if (rod.fontColour === 'auto') od.fontColour = 'auto'
+      else {
+        let fc = parseHexColourToken(rod.fontColour)
+        if (fc) od.fontColour = fc
+      }
+      let od_fs = clampFiniteNumber(rod.fontSize, 14, 72)
+      if (od_fs !== undefined) od.fontSize = Math.round(od_fs)
+      let od_pad = clampFiniteNumber(rod.justifiedPadding, 0, 48)
+      if (od_pad !== undefined) od.justifiedPadding = Math.round(od_pad)
+      if (typeof rod.locked === 'boolean') od.locked = rod.locked
+      if (typeof rod.showTextHalo === 'boolean') od.showTextHalo = rod.showTextHalo
+      if (rod.textAlign === 'left' || rod.textAlign === 'center' || rod.textAlign === 'right' || rod.textAlign === 'justified')
+        od.textAlign = rod.textAlign as OverlayDateTextAlign
+      if (rod.position === null) {
+        od.position = null
+      } else if (rod.position && typeof rod.position === 'object') {
+        let pl = clampFiniteNumber(rod.position.left, 0, 4000)
+        let pb = clampFiniteNumber(rod.position.bottom, 0, 2500)
+        if (pl !== undefined && pb !== undefined)
+          od.position = { bottom: Math.round(pb), left: Math.round(pl) }
+      }
+      if (Object.keys(od).length > 0)
+        tl.overlayDate = od
     }
     if (Object.keys(tl).length > 0)
       out.timeline = tl

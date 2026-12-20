@@ -8,12 +8,19 @@ import {
 } from '@framework/stadester/stadester_versions.ts'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { STADESTER_CONFIG } from '@common'
+import {
+  areCssColoursEqual,
+  formatHexColour,
+  normaliseCssColourToRgba,
+  parseCssColour,
+} from '@framework/utils/colour_utils.ts'
 import { ColorPicker } from '@ui/components/color_picker'
 import { Icon } from '@ui/components/icon'
 import { NumberInput } from '@ui/components/number_input'
+import { OnOffToggle } from '@ui/components/on_off_toggle'
 import { Slider } from '@ui/components/slider'
 import { Select, SelectTrigger, SelectValue, SelectContent, SelectItem } from '@ui/components/select'
-import { formatLocalisedString, useLocalisation } from '@localisation'
+import { useLocalisation } from '@localisation'
 import { D3ColorPaletteSelector } from '@ui/leftbar/d3_color_palette_selector'
 
 export interface StadesterSettingsProps {
@@ -52,7 +59,6 @@ let MAX_CITIES_PRESETS = [
 export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_props) {
   //Convert from parameters
   let props = arg0_props
-  let city_count = props.cityCount
   let config = props.config
   let layer = props.layer
   let on_change_config = props.onChangeConfig
@@ -75,8 +81,6 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   let [show_label_settings, set_show_label_settings] = useState<boolean>(false)
   let show_labels = config.showLabels
   let { locale, t } = useLocalisation()
-  let toggle_width_class = locale === 'fr' ? 'min-w-[80px]' : 'min-w-[42px]'
-  let toggle_btn_base = `h-[22px] ${toggle_width_class} px-2 inline-flex items-center justify-center text-xs leading-none font-bold rounded-none border whitespace-nowrap shrink-0 transition-colors cursor-pointer`
 
   let is_all_max = max_cities <= 0
   let is_capital_constant = config.capitalColorMode === 'constant'
@@ -93,17 +97,12 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   //Return statement
   return (
     <div className="space-y-2.5 pt-1 text-xs">
-      {/* City count & status header */}
+      {/* Status header */}
       <div className="flex items-center justify-between gap-2 pb-1 border-b border-border/40">
         <div className="flex items-center gap-1.5 min-w-0">
           <Icon name="location_city" className="text-primary text-xs shrink-0" />
           <span className="text-xs font-semibold text-foreground truncate">{t.mapmodes.stadester.title}</span>
         </div>
-        {city_count !== undefined && (
-          <span className="text-[10px] leading-none px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 tabular-nums shrink-0">
-            {formatLocalisedString(t.mapmodes.stadester.renderedCount, city_count.toLocaleString('de-DE'))}
-          </span>
-        )}
       </div>
 
       {/* Dataset Version Selector */}
@@ -430,19 +429,16 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
             >
               <Icon name="settings" size="0.8rem" />
             </button>
-            <button
-              type="button"
-              data-flat-control={show_labels ? undefined : 'true'}
-              onClick={() =>
+            <OnOffToggle
+              checked={show_labels}
+              compact
+              onToggle={(arg0_next) =>
                 on_change_config((arg0_prev) => ({
                   ...arg0_prev,
-                  showLabels: !arg0_prev.showLabels,
+                  showLabels: arg0_next,
                 }))
               }
-              className={`${toggle_btn_base} ${show_labels ? active_btn_class : inactive_btn_class}`}
-            >
-              {show_labels ? t.mapmodes.on : t.mapmodes.off}
-            </button>
+            />
           </div>
         </div>
 
@@ -500,57 +496,48 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
             <span className="text-xs leading-snug text-muted-foreground">{t.mapmodes.stadester.heuristicCullingDesc}</span>
           )}
         </div>
-        <button
-          type="button"
-          data-flat-control={heuristic_culling ? undefined : 'true'}
-          onClick={() =>
+        <OnOffToggle
+          checked={heuristic_culling}
+          compact
+          onToggle={(arg0_next) =>
             on_change_config((arg0_prev) => ({
               ...arg0_prev,
-              heuristicCulling: !(arg0_prev.heuristicCulling ?? true),
+              heuristicCulling: arg0_next,
             }))
           }
-          className={`${toggle_btn_base} ${heuristic_culling ? active_btn_class : inactive_btn_class}`}
-        >
-          {heuristic_culling ? t.mapmodes.on : t.mapmodes.off}
-        </button>
+        />
       </div>
 
       {/* Capital Cities Display & Colour Settings */}
       <div className="space-y-1.5 pt-2 border-t border-border/40">
         <div className="flex items-center justify-between gap-3">
           <span className="text-foreground text-xs font-medium min-w-0">{t.mapmodes.stadester.capitalMarkers}</span>
-          <button
-            type="button"
-            data-flat-control={is_show_capitals ? undefined : 'true'}
-            onClick={() =>
+          <OnOffToggle
+            checked={is_show_capitals}
+            compact
+            onToggle={(arg0_next) =>
               on_change_config((arg0_prev) => ({
                 ...arg0_prev,
-                showCapitals: arg0_prev.showCapitals === false ? true : false,
+                showCapitals: arg0_next,
               }))
             }
-            className={`${toggle_btn_base} ${is_show_capitals ? active_btn_class : inactive_btn_class}`}
-          >
-            {is_show_capitals ? t.mapmodes.on : t.mapmodes.off}
-          </button>
+          />
         </div>
 
         {is_show_capitals && (
           <div className="space-y-1.5 pt-0.5">
             <div className="flex items-center justify-between gap-3">
               <span className="text-muted-foreground text-xs min-w-0">{t.mapmodes.stadester.capitalUnderlines}</span>
-              <button
-                type="button"
-                data-flat-control={is_show_capital_underlines ? undefined : 'true'}
-                onClick={() =>
+              <OnOffToggle
+                checked={is_show_capital_underlines}
+                compact
+                onToggle={(arg0_next) =>
                   on_change_config((arg0_prev) => ({
                     ...arg0_prev,
-                    showCapitalUnderlines: arg0_prev.showCapitalUnderlines === false ? true : false,
+                    showCapitalUnderlines: arg0_next,
                   }))
                 }
-                className={`${toggle_btn_base} ${is_show_capital_underlines ? active_btn_class : inactive_btn_class}`}
-              >
-                {is_show_capital_underlines ? t.mapmodes.on : t.mapmodes.off}
-              </button>
+              />
             </div>
 
             <div className="grid grid-cols-2 gap-1">
@@ -585,31 +572,37 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
             {is_capital_constant && (
               <div className="space-y-1.5 pt-1">
                 <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="text-muted-foreground">{t.mapmodes.stadester.customColour || 'Custom Colour'}</span>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <span className="text-muted-foreground shrink-0">{t.mapmodes.stadester.customColour || 'Custom Colour'}</span>
+                  <div className="flex items-center gap-1.5 min-w-0">
                     <ColorPicker
                       label={t.mapmodes.stadester.customColour || 'Custom Colour'}
                       triggerVariant="swatch"
-                      triggerClassName="w-6 h-6"
+                      triggerClassName="w-4 h-4"
                       value={config.capitalConstantColor || '#FFDC00'}
-                      onChange={(arg0_hex) =>
+                      onChange={(arg0_rgba) =>
                         on_change_config((arg0_prev) => ({
                           ...arg0_prev,
-                          capitalConstantColor: arg0_hex,
+                          capitalConstantColor: arg0_rgba,
                         }))
                       }
                     />
                     <input
                       type="text"
                       data-flat-control="true"
-                      value={config.capitalConstantColor || '#FFDC00'}
+                      value={
+                        config.capitalConstantColor
+                          ? (parseCssColour(config.capitalConstantColor)
+                            ? formatHexColour(config.capitalConstantColor)
+                            : config.capitalConstantColor)
+                          : '#FFDC00'
+                      }
                       onChange={(arg0_e) =>
                         on_change_config((arg0_prev) => ({
                           ...arg0_prev,
                           capitalConstantColor: arg0_e.target.value,
                         }))
                       }
-                      className="w-20 h-6 px-1.5 bg-background border border-input rounded-none text-right text-xs leading-none tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                      className="w-24 h-6 px-1.5 bg-background border border-input rounded-none text-right text-xs leading-none uppercase tabular-nums text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
                     />
                   </div>
                 </div>
@@ -622,7 +615,7 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
                     { key: 'grey', label: 'Grey', value: '#969696' },
                     { key: 'cyan', label: 'Cyan', value: '#7FDBFF' },
                   ].map((arg0_preset) => {
-                    let is_active = (config.capitalConstantColor || '#FFDC00').toLowerCase() === arg0_preset.value.toLowerCase()
+                    let is_active = areCssColoursEqual(config.capitalConstantColor || '#FFDC00', arg0_preset.value)
                     let chip_label = (t.mapmodes.borders.colours as any)?.[arg0_preset.key] || arg0_preset.label
                     return (
                       <button
@@ -632,7 +625,7 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
                         onClick={() =>
                           on_change_config((arg0_prev) => ({
                             ...arg0_prev,
-                            capitalConstantColor: arg0_preset.value,
+                            capitalConstantColor: normaliseCssColourToRgba(arg0_preset.value),
                           }))
                         }
                         className={`h-[22px] px-1.5 inline-flex items-center gap-1 text-xs leading-none font-medium rounded-none border transition-colors cursor-pointer ${is_active
@@ -640,7 +633,7 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
                             : 'border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground'
                           }`}
                       >
-                        <span className="w-2 h-2 inline-block border border-black/30 shrink-0" style={{ backgroundColor: arg0_preset.value }} />
+                        <span className="w-2.5 h-2.5 inline-block border border-black/30 shrink-0" style={{ backgroundColor: arg0_preset.value }} />
                         {chip_label}
                       </button>
                     )

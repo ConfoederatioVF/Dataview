@@ -21,8 +21,11 @@
     graticulesDesc: 'Koordinatengitterlinien auf der Karte ein- oder ausblenden.',
     tooltips: 'Karten-Tooltips',
     tooltipsDesc: 'Inspektionswerte und Metadaten direkt am Mauszeiger auf der Karte anzeigen.',
-    lightMode: 'Heller Modus',
-    lightModeDesc: 'Oberflächenpanels, Legenden und Diagramme auf ein kontrastreiches helles Design umstellen.',
+    theme: 'Design',
+    themes: {
+      dark: 'Dunkler Modus',
+      light: 'Heller Modus',
+    },
     resetDefault: 'Standard wiederherstellen',
     enabled: 'AKTIVIERT',
     disabled: 'DEAKTIVIERT',

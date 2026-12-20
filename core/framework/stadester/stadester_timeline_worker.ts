@@ -529,6 +529,8 @@ export async function handleLoadTimelinePack (
   let my_job_id = ++active_timeline_job_id
   let controller = new AbortController()
   active_timeline_controller = controller
+  if (msg.priorityYear !== undefined && (latest_timeline_priority_year === null || msg.isPlaying))
+    latest_timeline_priority_year = msg.priorityYear
 
   let years: number[] = []
   for (let y = msg.startYear; y <= msg.endYear; y += step) {
@@ -655,9 +657,7 @@ export async function handleLoadTimelinePack (
       windowW: window_w,
     }
 
-    //Dynamic priority queue: always bake the user's LIVE playback year first (even if playback moved while HTTP was in flight)
-    if (msg.priorityYear !== undefined)
-      latest_timeline_priority_year = msg.priorityYear
+    //Dynamic priority queue: always bake the user's LIVE playback year first (never overwrite live priority updates that arrived while HTTP was in flight!)
     let remaining_years = new Set<number>(years)
     let pickNextBatchYears = (arg0_limit: number): number[] => {
       let target_yr = (latest_timeline_priority_year !== null && latest_timeline_priority_year >= years[0] && latest_timeline_priority_year <= years[years.length - 1])

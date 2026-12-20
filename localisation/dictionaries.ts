@@ -80,8 +80,6 @@ export interface LocalisationConfig {
     graticules?: string
     graticulesDesc?: string
     language: string
-    lightMode?: string
-    lightModeDesc?: string
     positions: {
       bottomCenter: string
       bottomLeft: string
@@ -98,6 +96,11 @@ export interface LocalisationConfig {
       mercator: string
     }
     resetDefault?: string
+    theme?: string
+    themes?: {
+      dark: string
+      light: string
+    }
     title: string
     tooltips?: string
     tooltipsDesc?: string

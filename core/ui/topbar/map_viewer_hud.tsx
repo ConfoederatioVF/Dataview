@@ -825,6 +825,34 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                   </Select>
                 </div>
 
+                {/* Theme */}
+                {on_toggle_light_mode && (
+                  <div className="space-y-1.5">
+                    <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
+                      <span>{t.settings.theme || 'Theme'}</span>
+                    </span>
+                    <Select
+                      value={light_mode ? 'light' : 'dark'}
+                      onValueChange={(arg0_val) => {
+                        let wants_light = arg0_val === 'light'
+                        if (wants_light !== light_mode)
+                          on_toggle_light_mode()
+                      }}
+                    >
+                      <SelectTrigger
+                        id="dataview-theme-select"
+                        className="w-full rounded-none h-8 text-[var(--body-font-size)] bg-background/80 border border-border"
+                      >
+                        <SelectValue placeholder={t.settings.theme || 'Theme'} />
+                      </SelectTrigger>
+                      <SelectContent className="rounded-none border border-border bg-card">
+                        <SelectItem value="dark">{t.settings.themes?.dark || 'Dark Mode'}</SelectItem>
+                        <SelectItem value="light">{t.settings.themes?.light || 'Light Mode'}</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                )}
+
                 {/* Graticule Grid Lines */}
                 <div className="space-y-1.5 pt-1 border-t border-border">
                   <div className="flex items-center justify-between">
@@ -868,31 +896,6 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                     {t.settings.tooltipsDesc || (t.hud.hideTooltips || 'Disable Tooltips')}
                   </span>
                 </div>
-
-                {/* Light Mode */}
-                {on_toggle_light_mode && (
-                  <div className="space-y-1.5 pt-1 border-t border-border">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-                        <span>{t.settings.lightMode || 'Light Mode'}</span>
-                      </span>
-                      <button
-                        id="dataview-light-mode-toggle"
-                        type="button"
-                        onClick={on_toggle_light_mode}
-                        className={`px-2 py-0.5 rounded-none text-[10px] font-mono font-bold cursor-pointer transition-colors ${light_mode
-                          ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-xs'
-                          : 'bg-muted text-muted-foreground hover:text-foreground'
-                          }`}
-                      >
-                        {light_mode ? t.settings.enabled : t.settings.disabled}
-                      </button>
-                    </div>
-                    <span className="text-[10px] text-muted-foreground block leading-normal">
-                      {t.settings.lightModeDesc || 'Switch interface panels, legends, and charts to a high-contrast light theme.'}
-                    </span>
-                  </div>
-                )}
 
                 {/* Reset Default Settings */}
                 {on_reset_defaults && (

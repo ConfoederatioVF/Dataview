@@ -278,6 +278,10 @@ export function findCoveringClientBordersEntry (
   let viewport_bbox = arg2_viewport_bbox
   let zoom_tag = arg1_zoom_tag
 
+  //Declare local instance variables
+  let best_hit: { coll: HistoricalBordersCollection; key: string; meta: SubadminLoadedState } | null = null
+  let best_year = -Infinity
+
   //Function body
   for (let [key, meta] of client_borders_cache_meta.entries()) {
     if (meta.dataset !== dataset || meta.zoom_tag !== zoom_tag)
@@ -299,10 +303,17 @@ export function findCoveringClientBordersEntry (
     }
     let hit = client_borders_cache.get(key)
     if (hit && hit.binary) {
-      client_borders_cache.delete(key)
-      client_borders_cache.set(key, hit)
-      return { coll: hit, meta }
+      let yr = hit.binary.year ?? hit.year ?? -Infinity
+      if (yr >= best_year) {
+        best_year = yr
+        best_hit = { coll: hit, key, meta }
+      }
     }
+  }
+  if (best_hit) {
+    client_borders_cache.delete(best_hit.key)
+    client_borders_cache.set(best_hit.key, best_hit.coll)
+    return { coll: best_hit.coll, meta: best_hit.meta }
   }
 
   //Return statement

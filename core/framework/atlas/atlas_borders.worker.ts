@@ -501,6 +501,8 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
   in_flight_controllers.set(req_id, controller)
 
   if (msg.type === 'fetch_and_decode_timeline') {
+    if (msg.priority_year !== undefined)
+      latest_priority_year = msg.priority_year
     try {
       let res = await fetch(msg.url, { priority: 'low', signal: controller.signal } as RequestInit)
       if (!res.ok)
@@ -544,8 +546,6 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
       )
 
       let has_gpu_pool = Boolean(gpu_timeline_pool)
-      if (msg.priority_year !== undefined)
-        latest_priority_year = msg.priority_year
       let remaining = new Uint8Array(tl.num_frames)
       remaining.fill(1)
       let remaining_count = tl.num_frames

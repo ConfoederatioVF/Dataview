@@ -21,8 +21,11 @@
     graticulesDesc: 'Toggle coordinate graticule grid lines over the map.',
     tooltips: 'Tooltips',
     tooltipsDesc: 'Display hover inspect values and metadata directly on the map cursor.',
-    lightMode: 'Light Mode',
-    lightModeDesc: 'Switch interface panels, legends, and charts to a high-contrast light theme.',
+    theme: 'Theme',
+    themes: {
+      dark: 'Dark Mode',
+      light: 'Light Mode',
+    },
     resetDefault: 'Reset Default',
     enabled: 'ENABLED',
     disabled: 'DISABLED',

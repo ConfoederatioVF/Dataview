@@ -517,6 +517,7 @@ export interface LocalisationConfig {
     mostRepresented: string
     name: string
     noCategoricalRaster?: string
+    noCategoryDataInArea?: string
     noRasterDesc: string
     noRasterLoaded: string
     noSettlementsRecorded: string

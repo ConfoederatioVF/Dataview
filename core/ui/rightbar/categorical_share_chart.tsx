@@ -56,6 +56,8 @@ let formatKm2 = function (arg0_val: number): string {
     return `${(val/1e6).toFixed(2).replace('.', ',')}M km²`
   if (val >= 1e3)
     return `${(val/1e3).toFixed(1).replace('.', ',')}k km²`
+  if (val > 0 && val < 10)
+    return `${val.toFixed(1).replace('.', ',')} km²`
 
   //Return statement
   return `${Math.round(val)} km²`
@@ -185,6 +187,59 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
     for (let i = 0; i < categories.length; i++)
       cat_map.set(categories[i].id, categories[i])
 
+    let result: CategoryShareRow[] = []
+
+    //Selected area filter: build rows from area-weighted polygon stats instead of global raster
+    if (country_stats) {
+      let area_by_id = new Map<number, number>()
+      let total_area_km2 = 0
+
+      if (is_land_surface && country_stats.triphaseAreaKm2) {
+        let tri = country_stats.triphaseAreaKm2
+        if (tri.neg > 0) {
+          area_by_id.set(-1, tri.neg)
+          total_area_km2 += tri.neg
+        }
+        if (tri.zero > 0) {
+          area_by_id.set(0, tri.zero)
+          total_area_km2 += tri.zero
+        }
+        if (tri.pos > 0) {
+          area_by_id.set(1, tri.pos)
+          total_area_km2 += tri.pos
+        }
+      } else if (!is_land_surface && country_stats.categoryAreaKm2) {
+        let cat_entries = Object.entries(country_stats.categoryAreaKm2)
+        for (let i = 0; i < cat_entries.length; i++) {
+          let cid = Number(cat_entries[i][0])
+          let km2 = cat_entries[i][1]
+          if (Number.isFinite(km2) && km2 > 0) {
+            area_by_id.set(cid, km2)
+            total_area_km2 += km2
+          }
+        }
+      }
+
+      if (total_area_km2 <= 0)
+        return result
+
+      area_by_id.forEach((arg0_km2, arg1_id) => {
+        let entry = cat_map.get(arg1_id)
+        let pct = (arg0_km2/total_area_km2)*100
+        let color_arr = entry?.rgb || [140, 140, 140]
+        result.push({
+          color: `rgb(${color_arr[0]}, ${color_arr[1]}, ${color_arr[2]})`,
+          id: arg1_id,
+          km2: arg0_km2,
+          name: entry?.name || `Class ${arg1_id}`,
+          pct,
+        })
+      })
+
+      result.sort((arg0_a, arg1_b) => arg1_b.pct - arg0_a.pct)
+      return result
+    }
+
     let weights_by_id = new Map<number, number>()
     let total_weight = 0
     let w = raster.width
@@ -224,7 +279,6 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
       }
     }
 
-    let result: CategoryShareRow[] = []
     if (total_weight <= 0)
       return result
 
@@ -243,7 +297,7 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
 
     result.sort((arg0_a, arg1_b) => arg1_b.pct - arg0_a.pct)
     return result
-  }, [raster, categories, is_land_surface])
+  }, [raster, categories, country_stats, is_land_surface])
   let sorted_rows = useMemo(
     () => sortCategoryShareRows(rows, sort_state, locale),
     [rows, sort_state, locale]
@@ -375,6 +429,13 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
             </tr>
           </thead>
           <tbody className="divide-y divide-border/35">
+            {sorted_rows.length === 0 && country_stats && (
+              <tr>
+                <td colSpan={3} className="p-4 text-center text-xs text-muted-foreground">
+                  {t.analytics.noCategoryDataInArea || 'No categorical data in selected area.'}
+                </td>
+              </tr>
+            )}
             {sorted_rows.map((arg0_row) => {
               let is_excluded = excluded_set.has(arg0_row.id)
               let is_isolated = !is_excluded && isolated_set.has(arg0_row.id)

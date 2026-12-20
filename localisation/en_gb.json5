@@ -431,6 +431,7 @@
     categories: 'Categories',
     categoryShare: 'Category Share',
     noCategoricalRaster: 'No categorical raster loaded.',
+    noCategoryDataInArea: 'No categorical data in selected area.',
     largestCities: 'Largest Cities',
     pyramid: 'Population Pyramid',
     keyframes: 'Keyframes',

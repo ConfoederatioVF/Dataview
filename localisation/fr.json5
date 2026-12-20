@@ -431,6 +431,7 @@
     categories: 'Catégories',
     categoryShare: 'Part par catégorie',
     noCategoricalRaster: 'Aucun raster catégoriel chargé.',
+    noCategoryDataInArea: 'Aucune donnée catégorielle dans la zone sélectionnée.',
     largestCities: 'Plus grandes villes',
     pyramid: 'Pyramide des âges',
     keyframes: 'Images clés',

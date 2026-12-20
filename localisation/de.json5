@@ -431,6 +431,7 @@
     categories: 'Kategorien',
     categoryShare: 'Kategorieanteil',
     noCategoricalRaster: 'Kein kategoriales Raster geladen.',
+    noCategoryDataInArea: 'Keine kategorialen Daten im ausgewählten Gebiet.',
     largestCities: 'Größte Städte',
     pyramid: 'Bevölkerungspyramide',
     keyframes: 'Keyframes',

@@ -1,3 +1,4 @@
+import { calculateFeatureArea } from './polygon_area.ts'
 import type { DecodedRaster } from './types.ts'
 
 export interface CountryProperties {
@@ -23,6 +24,7 @@ export interface CountryFeature {
 }
 
 export interface CountryStats {
+  categoryAreaKm2?: Record<number, number>
   histogram: {
     bins: number[]
     counts: number[]
@@ -39,9 +41,16 @@ export interface CountryStats {
   stdDev: number
   total: number //Sum of all valid cells
   totalCells: number
+  triphaseAreaKm2?: {
+    neg: number
+    pos: number
+    zero: number
+  }
   validCount: number
 }
 
+let EARTH_AREA_KM2 = 510072000
+let MAX_TRACKED_CATEGORIES = 512
 let cached_countries_geojson: { features: CountryFeature[]; type: string } | null = null
 let stats_cache = new Map<string, CountryStats>()
 let last_cached_raster: DecodedRaster | null = null
@@ -68,6 +77,9 @@ export function binRasterByCountry (
   let bin_counts: number[] = new Array(bin_count).fill(0)
   let bin_edges: number[] = []
   let bin_width: number
+  let category_area_km2: Record<number, number> | undefined
+  let category_area_map = new Map<number, number>()
+  let category_overflow = false
   let geometry = feature.geometry
   let h = raster.height
   let hole_bboxes: [number, number, number, number][]
@@ -82,6 +94,7 @@ export function binRasterByCountry (
       ? [geometry.coordinates as number[][][]]
       : (geometry.coordinates as number[][][][])
   let quantiles: Record<number, number> = {}
+  let row_area_factor: number
   let safe_max: number
   let safe_min: number
   let sample_values: number[]
@@ -89,12 +102,57 @@ export function binRasterByCountry (
   let stride: number
   let sum = 0
   let total_cells = 0
+  let triphase_neg = 0
+  let triphase_pos = 0
+  let triphase_zero = 0
   let valid_count = 0
   let values: number[] = []
   let variance_sum = 0
   let w = raster.width
 
+  let recordSample = function (arg0_val: number, arg1_weight: number, arg2_area_km2: number): void {
+    let area_km2 = arg2_area_km2
+    let val = arg0_val
+    let weight = arg1_weight
+
+    if (Number.isNaN(val) || !Number.isFinite(val))
+      return
+
+    if (val < min)
+      min = val
+    if (val > max)
+      max = val
+    sum += val*weight
+    valid_count += weight
+    values.push(val)
+
+    if (val > 0) {
+      triphase_pos += area_km2
+    } else if (val < 0) {
+      triphase_neg += area_km2
+    } else {
+      triphase_zero += area_km2
+    }
+
+    if (!category_overflow) {
+      let rounded_id = Math.round(val)
+      if (rounded_id !== 0) {
+        let prev_area = category_area_map.get(rounded_id)
+        if (prev_area !== undefined) {
+          category_area_map.set(rounded_id, prev_area + area_km2)
+        } else if (category_area_map.size < MAX_TRACKED_CATEGORIES) {
+          category_area_map.set(rounded_id, area_km2)
+        } else {
+          category_overflow = true
+          category_area_map.clear()
+        }
+      }
+    }
+  }
+
   //Function body
+  row_area_factor = (w > 0 && h > 0) ? (EARTH_AREA_KM2*Math.sin(Math.PI/(2*h)))/w : 0
+
   for (let i = 0; i < polygons.length; i++) {
     let exterior_ring = polygons[i][0]
     let hole_rings = polygons[i].slice(1)
@@ -147,6 +205,8 @@ export function binRasterByCountry (
 
     for (let r = min_row; r <= max_row; r += stride) {
       let lat = 90 - ((r + 0.5)/h)*180
+      let lat_rad = (lat*Math.PI)/180
+      let cell_area_km2 = Math.max(0, Math.cos(lat_rad))*row_area_factor*stride*stride
       let intersections: number[] = []
 
       for (let x = 0, y = exterior_ring.length - 1; x < exterior_ring.length; y = x++) {
@@ -164,8 +224,8 @@ export function binRasterByCountry (
       intersections.sort((arg0_a, arg0_b) => arg0_a - arg0_b)
 
       for (let k = 0; k < intersections.length - 1; k += 2) {
-        let c_end = Math.min(max_col, Math.ceil(((intersections[k + 1] + 180)/360)*w))
-        let c_start = Math.max(min_col, Math.floor(((intersections[k] + 180)/360)*w))
+        let c_end = Math.min(max_col, Math.floor(((intersections[k + 1] + 180)/360)*w - 0.5))
+        let c_start = Math.max(min_col, Math.ceil(((intersections[k] + 180)/360)*w - 0.5))
         let row_offset = r*w
 
         for (let c = c_start; c <= c_end; c += stride) {
@@ -187,19 +247,35 @@ export function binRasterByCountry (
             continue
 
           total_cells += stride*stride
-          let val = raster.data[row_offset + c]
-          if (!Number.isNaN(val) && Number.isFinite(val)) {
-            if (val < min)
-              min = val
-            if (val > max)
-              max = val
-            sum += val*stride*stride
-            valid_count += stride*stride
-            values.push(val)
-          }
+          recordSample(raster.data[row_offset + c], stride*stride, cell_area_km2)
         }
       }
     }
+  }
+
+  //Sub-pixel fallback when a tiny polygon falls completely between raster cell centres
+  if (total_cells === 0 && w > 0 && h > 0 && polygons.length > 0) {
+    let [b_min_x, b_min_y, b_max_x, b_max_y] = computeGeometryBBox(geometry)
+    if (Number.isFinite(b_min_x) && Number.isFinite(b_min_y) && Number.isFinite(b_max_x) && Number.isFinite(b_max_y)) {
+      let c_lng = (b_min_x + b_max_x)/2
+      let c_lat = (b_min_y + b_max_y)/2
+      let col = Math.max(0, Math.min(w - 1, Math.floor(((c_lng + 180)/360)*w)))
+      let row = Math.max(0, Math.min(h - 1, Math.floor(((90 - c_lat)/180)*h)))
+      let cell_lat_rad = ((90 - ((row + 0.5)/h)*180)*Math.PI)/180
+      let pixel_area_km2 = Math.max(0, Math.cos(cell_lat_rad))*row_area_factor
+      let feature_area_km2 = calculateFeatureArea(feature)
+      let fallback_area_km2 = (feature_area_km2 > 0) ? Math.min(pixel_area_km2, feature_area_km2) : pixel_area_km2
+
+      total_cells = 1
+      recordSample(raster.data[row*w + col], 1, fallback_area_km2)
+    }
+  }
+
+  if (!category_overflow) {
+    category_area_km2 = {}
+    category_area_map.forEach((arg0_area, arg1_id) => {
+      category_area_km2![arg1_id] = arg0_area
+    })
   }
 
   mean = valid_count > 0 ? sum/valid_count : 0
@@ -251,6 +327,7 @@ export function binRasterByCountry (
 
   //Return statement
   return {
+    categoryAreaKm2: category_area_km2,
     histogram: {
       bins: bin_edges,
       counts: bin_counts,
@@ -267,6 +344,11 @@ export function binRasterByCountry (
     stdDev: std_dev,
     total: valid_count > 0 ? sum : 0,
     totalCells: total_cells,
+    triphaseAreaKm2: {
+      neg: triphase_neg,
+      pos: triphase_pos,
+      zero: triphase_zero,
+    },
     validCount: valid_count,
   }
 }
@@ -350,9 +432,12 @@ export function binRasterByMultipleCountries (
   let bin_counts: number[] = new Array(bin_count).fill(0)
   let bin_edges: number[] = []
   let bin_width: number
+  let category_overflow = false
   let iso_a3 = features.map((arg0_f) => arg0_f.properties.iso_a3 || arg0_f.properties.adm0_a3 || '').join(', ')
   let max = -Infinity
   let mean: number
+  let merged_category_area: Record<number, number> | undefined
+  let merged_category_map = new Map<number, number>()
   let min = Infinity
   let name =
     features.length <= 2
@@ -366,6 +451,9 @@ export function binRasterByMultipleCountries (
   let target_idx = 1
   let target_percentiles = [0, 1, 5, 25, 50, 75, 95, 99, 100]
   let total_cells = 0
+  let triphase_neg = 0
+  let triphase_pos = 0
+  let triphase_zero = 0
   let valid_count = 0
 
   //Function body
@@ -378,6 +466,42 @@ export function binRasterByMultipleCountries (
     if (stats.max > max)
       max = stats.max
     sum += stats.mean*stats.validCount
+
+    if (stats.triphaseAreaKm2) {
+      triphase_neg += stats.triphaseAreaKm2.neg
+      triphase_pos += stats.triphaseAreaKm2.pos
+      triphase_zero += stats.triphaseAreaKm2.zero
+    }
+
+    if (!category_overflow) {
+      if (!stats.categoryAreaKm2) {
+        category_overflow = true
+        merged_category_map.clear()
+      } else {
+        let cat_entries = Object.entries(stats.categoryAreaKm2)
+        for (let x = 0; x < cat_entries.length; x++) {
+          let cid = Number(cat_entries[x][0])
+          let carea = cat_entries[x][1]
+          let prev = merged_category_map.get(cid)
+          if (prev !== undefined) {
+            merged_category_map.set(cid, prev + carea)
+          } else if (merged_category_map.size < MAX_TRACKED_CATEGORIES) {
+            merged_category_map.set(cid, carea)
+          } else {
+            category_overflow = true
+            merged_category_map.clear()
+            break
+          }
+        }
+      }
+    }
+  }
+
+  if (!category_overflow) {
+    merged_category_area = {}
+    merged_category_map.forEach((arg0_area, arg1_id) => {
+      merged_category_area![arg1_id] = arg0_area
+    })
   }
 
   mean = valid_count > 0 ? sum/valid_count : 0
@@ -426,6 +550,7 @@ export function binRasterByMultipleCountries (
 
   //Return statement
   return {
+    categoryAreaKm2: merged_category_area,
     histogram: {
       bins: bin_edges,
       counts: bin_counts,
@@ -442,6 +567,11 @@ export function binRasterByMultipleCountries (
     stdDev: 0,
     total: valid_count > 0 ? sum : 0,
     totalCells: total_cells,
+    triphaseAreaKm2: {
+      neg: triphase_neg,
+      pos: triphase_pos,
+      zero: triphase_zero,
+    },
     validCount: valid_count,
   }
 }

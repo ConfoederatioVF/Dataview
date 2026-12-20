@@ -34,18 +34,35 @@ export interface AppLayoutStateResult {
   uiVisible: boolean
 }
 
+export interface AppLayoutInitialWidths {
+  colourbarWidth?: number
+  sidebarWidth?: number
+}
+
 /**
  * Manages responsive sidebar clearance, colourbar bounds, headless export detection, and mobile navigation state.
  *
+ * @param {ParsedUrlState} [arg0_initial_url_state]
+ * @param {AppLayoutInitialWidths} [arg1_initial_widths]
+ *
  * @returns {AppLayoutStateResult}
  */
-export function useAppLayoutState (arg0_initial_url_state?: ParsedUrlState): AppLayoutStateResult {
+export function useAppLayoutState (
+  arg0_initial_url_state?: ParsedUrlState,
+  arg1_initial_widths?: AppLayoutInitialWidths
+): AppLayoutStateResult {
   //Convert from parameters
   let initial_url_state = arg0_initial_url_state
+  let initial_widths = arg1_initial_widths
 
   //Declare local instance variables
   let [active_mobile_tab, set_active_mobile_tab] = useState<MobileTab>(null)
-  let [colourbar_width, set_colourbar_width] = useState<number>(336)
+  let [colourbar_width, set_colourbar_width] = useState<number>(() => {
+    let saved_w = initial_widths?.colourbarWidth
+    if (typeof saved_w === 'number' && Number.isFinite(saved_w))
+      return Math.max(200, Math.min(1200, Math.round(saved_w)))
+    return 336
+  })
   let search_params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
 
   let is_headless_export = initial_url_state ? initial_url_state.isHeadlessExport : (search_params?.get('export_mode') === '1')
@@ -83,7 +100,12 @@ export function useAppLayoutState (arg0_initial_url_state?: ParsedUrlState): App
   })
   let [sidebar_bottom_clearance, set_sidebar_bottom_clearance] = useState<number | undefined>(undefined)
   let [sidebar_top_clearance, set_sidebar_top_clearance] = useState<number | undefined>(undefined)
-  let [sidebar_width, set_sidebar_width] = useState<number>(336)
+  let [sidebar_width, set_sidebar_width] = useState<number>(() => {
+    let saved_w = initial_widths?.sidebarWidth
+    if (typeof saved_w === 'number' && Number.isFinite(saved_w))
+      return Math.max(280, Math.min(1200, Math.round(saved_w)))
+    return 336
+  })
   let [ui_visible, set_ui_visible] = useState<boolean>(() => {
     if (is_og_capture)
       return false

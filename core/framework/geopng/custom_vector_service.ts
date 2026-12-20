@@ -1,5 +1,5 @@
-import { CountryFeature } from './polygon_binning.ts'
-import { UfDate, UfDateObject } from '../utils/uf_date.ts'
+import type { CountryFeature } from './polygon_binning.ts'
+import { UfDate, type UfDateObject } from '../utils/uf_date.ts'
 
 export interface NaissanceEntityHistoryItem {
   feature?: {
@@ -633,8 +633,6 @@ export let sliceCustomVectorDataset = function (
       month,
       year: (timeline_year < 0 ? Math.ceil(timeline_year) : Math.floor(timeline_year)),
     }
-  } else if (dataset.targetDate && Math.floor(timeline_year) === dataset.targetDate.year) {
-    target_date_obj = { ...dataset.targetDate }
   } else if (timeline_year !== Math.floor(timeline_year)) {
     target_date_obj = UfDate.fromFractionalYear(timeline_year)
   } else {

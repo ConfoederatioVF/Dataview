@@ -125,7 +125,7 @@ async function capturePreviewBufferAsync (
   let page: Page | null = null
   let separator = canonical_path.includes('?') ? '&' : '?'
   let target_url = `${local_origin}${canonical_path}${separator}og_capture=1`
-  let tile_grace_ms = Math.max(300, Math.min(4000, og_cfg.capture_tile_grace_ms || 1400))
+  let tile_grace_ms = Math.max(1000, Math.min(8000, og_cfg.capture_tile_grace_ms || 4500))
   let timeout_ms = Math.max(5000, og_cfg.capture_timeout_ms || 14000)
   let vp_h = og_cfg.capture_viewport_height || 1008
   let vp_w = og_cfg.capture_viewport_width || 1920
@@ -173,7 +173,7 @@ async function capturePreviewBufferAsync (
     ).catch(() => {})
 
     //Step 2: Wait for core data layers (raster, Atlas borders, Stadestér + city labels, Karla webfont) AND a committed DeckGL WebGL frame
-    let data_budget = Math.max(1500, timeout_ms - (Date.now() - start_ms) - tile_grace_ms - 500)
+    let data_budget = Math.max(2000, timeout_ms - (Date.now() - start_ms) - Math.min(tile_grace_ms, 3000) - 500)
     let data_committed = false
     try {
       await page.waitForFunction(
@@ -183,11 +183,11 @@ async function capturePreviewBufferAsync (
       data_committed = true
     } catch {}
 
-    //Step 3: Tight grace window for external ArcGIS basemap tiles (exits immediately when TileLayer.onViewportLoad marks basemapReady)
+    //Step 3: Wait for external ArcGIS basemap tiles (exits immediately when live TileLayer tileset reports all selected tiles loaded)
     let all_ready = false
     if (data_committed) {
       try {
-        let grace_budget = Math.min(tile_grace_ms, Math.max(300, timeout_ms - (Date.now() - start_ms) - 400))
+        let grace_budget = Math.min(tile_grace_ms, Math.max(1200, timeout_ms - (Date.now() - start_ms) - 400))
         await page.waitForFunction(
           'Boolean(window.__ogCaptureStatus && window.__ogCaptureStatus.allReady === true)',
           { polling: 40, timeout: grace_budget }
@@ -198,6 +198,9 @@ async function capturePreviewBufferAsync (
 
     //Force final WebGL redraw after font & basemap settlement, wait 2 rAFs, and verify capture completeness before caching
     let final_check: {
+      basemapLoadedCount: number
+      basemapReady: boolean
+      basemapTileCount: number
       dataReady: boolean
       frameCommitted: boolean
       labels: number
@@ -219,6 +222,9 @@ async function capturePreviewBufferAsync (
             requestAnimationFrame(function () {
               var st = window.__ogCaptureStatus || null;
               resolve({
+                basemapLoadedCount: (st && typeof st.basemapLoadedCount === 'number') ? st.basemapLoadedCount : 0,
+                basemapReady: Boolean(st && st.basemapReady === true),
+                basemapTileCount: (st && typeof st.basemapTileCount === 'number') ? st.basemapTileCount : 0,
                 dataReady: Boolean(st && st.dataReady === true),
                 frameCommitted: Boolean(st && st.frameCommitted === true),
                 labels: window.__stadesterLabelCount || 0,
@@ -231,8 +237,15 @@ async function capturePreviewBufferAsync (
       });
     })()`).catch(() => null) as any
 
-    //Never poison the persistent 24h cache with an incomplete, borderless, or labelless timeout frame
-    if (!final_check || !final_check.dataReady || !final_check.frameCommitted) {
+    //Never poison the persistent 24h cache with an incomplete, borderless, labelless, or partially-tiled basemap frame
+    let has_partial_basemap_tiles = Boolean(
+      final_check &&
+      !final_check.basemapReady &&
+      final_check.basemapTileCount > 0 &&
+      final_check.basemapLoadedCount > 0 &&
+      final_check.basemapLoadedCount < final_check.basemapTileCount
+    )
+    if (!final_check || !final_check.dataReady || !final_check.frameCommitted || has_partial_basemap_tiles) {
       console.warn(
         `[OgPreviewService] Aborting incomplete capture for ${canonical_path} after ${Date.now() - start_ms} ms:`,
         JSON.stringify(final_check ? final_check.status : null)

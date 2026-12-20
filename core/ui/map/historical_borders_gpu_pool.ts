@@ -6,6 +6,11 @@ import type { ProjectionType } from '@framework/geopng/types.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import { TimelineBitmaskCullExtension } from './layers/TimelineBitmaskCullExtension'
+import {
+  GLOBE_BORDER_GRID_STEP_DEG,
+  subdivideBinaryPathsForGlobe,
+  subdivideBinaryTrianglesForGlobe,
+} from './globe_geometry_subdivision.ts'
 
 let GLOBE_CULL_EXT = new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })
 let DASH_PATH_EXT = new PathStyleExtension({ dash: true })
@@ -75,17 +80,19 @@ export function clearStandbyGpuTimelinePools (): void {
  * Resolves cached immutable binary PathLayer `data` object for a GPU-resident deduplicated timeline pool.
  *
  * @param {DvtlGpuTimelinePool} arg0_pool
- * @param {boolean} arg1_equal_earth
+ * @param {ProjectionType} arg1_projection
  *
  * @returns {any}
  */
-export function getGpuPoolStrokeData (arg0_pool: DvtlGpuTimelinePool, arg1_equal_earth: boolean): any {
+export function getGpuPoolStrokeData (arg0_pool: DvtlGpuTimelinePool, arg1_projection: ProjectionType): any {
   //Convert from parameters
-  let is_equal_earth = arg1_equal_earth
   let pool = arg0_pool
+  let projection = arg1_projection
 
   //Declare local instance variables
-  let key = is_equal_earth ? 'ee' : 'll'
+  let is_equal_earth = projection === 'EqualEarth'
+  let is_globe = projection === 'Globe'
+  let key = is_equal_earth ? 'ee' : (is_globe ? 'gl' : 'll')
   let map = cached_gpu_pool_stroke_map.get(pool)
 
   //Function body
@@ -97,7 +104,10 @@ export function getGpuPoolStrokeData (arg0_pool: DvtlGpuTimelinePool, arg1_equal
   if (hit)
     return hit
 
+  let frame_masks = pool.stroke_frame_masks
+  let length = pool.stroke_ring_count
   let pos: Float32Array
+  let start_indices = pool.stroke_start_indices
   if (is_equal_earth) {
     if (!pool.equal_earth_stroke_positions) {
       let src = pool.stroke_positions
@@ -110,6 +120,18 @@ export function getGpuPoolStrokeData (arg0_pool: DvtlGpuTimelinePool, arg1_equal
       pool.equal_earth_stroke_positions = out
     }
     pos = pool.equal_earth_stroke_positions
+  } else if (is_globe) {
+    let sub = subdivideBinaryPathsForGlobe({
+      frame_masks: pool.stroke_frame_masks,
+      length: pool.stroke_ring_count,
+      positions: pool.stroke_positions,
+      start_indices: pool.stroke_start_indices,
+      step_deg: GLOBE_BORDER_GRID_STEP_DEG,
+    })
+    frame_masks = sub.frame_masks || pool.stroke_frame_masks
+    length = sub.length
+    pos = sub.positions
+    start_indices = sub.start_indices
   } else {
     pos = pool.stroke_positions
   }
@@ -117,10 +139,10 @@ export function getGpuPoolStrokeData (arg0_pool: DvtlGpuTimelinePool, arg1_equal
   let built = {
     attributes: {
       getPath: { size: 2, value: pos },
-      timelineFrameMask: { size: 4, value: pool.stroke_frame_masks },
+      timelineFrameMask: { size: 4, value: frame_masks },
     },
-    length: pool.stroke_ring_count,
-    startIndices: pool.stroke_start_indices,
+    length,
+    startIndices: start_indices,
   }
   map.set(key, built)
 
@@ -132,17 +154,19 @@ export function getGpuPoolStrokeData (arg0_pool: DvtlGpuTimelinePool, arg1_equal
  * Resolves cached immutable SafeSolidPolygonLayer `data` object for a GPU-resident deduplicated timeline pool.
  *
  * @param {DvtlGpuTimelinePool} arg0_pool
- * @param {boolean} arg1_equal_earth
+ * @param {ProjectionType} arg1_projection
  *
  * @returns {any}
  */
-export function getGpuPoolFillData (arg0_pool: DvtlGpuTimelinePool, arg1_equal_earth: boolean): any {
+export function getGpuPoolFillData (arg0_pool: DvtlGpuTimelinePool, arg1_projection: ProjectionType): any {
   //Convert from parameters
-  let is_equal_earth = arg1_equal_earth
   let pool = arg0_pool
+  let projection = arg1_projection
 
   //Declare local instance variables
-  let key = is_equal_earth ? 'ee' : 'll'
+  let is_equal_earth = projection === 'EqualEarth'
+  let is_globe = projection === 'Globe'
+  let key = is_equal_earth ? 'ee' : (is_globe ? 'gl' : 'll')
   let map = cached_gpu_pool_fill_map.get(pool)
 
   //Function body
@@ -154,6 +178,11 @@ export function getGpuPoolFillData (arg0_pool: DvtlGpuTimelinePool, arg1_equal_e
   if (hit)
     return hit
 
+  let fill_frame_masks = pool.fill_frame_masks
+  let fill_length = pool.fill_poly_count
+  let fill_rgba_u8 = pool.fill_rgba_u8
+  let fill_start_indices = pool.fill_poly_vert_starts
+  let fill_tri_indices = pool.fill_tri_indices
   let pos: Float32Array
   if (is_equal_earth) {
     if (!pool.equal_earth_fill_positions) {
@@ -167,19 +196,33 @@ export function getGpuPoolFillData (arg0_pool: DvtlGpuTimelinePool, arg1_equal_e
       pool.equal_earth_fill_positions = out
     }
     pos = pool.equal_earth_fill_positions
+  } else if (is_globe) {
+    let sub = subdivideBinaryTrianglesForGlobe({
+      fill_rgba_u8: pool.fill_rgba_u8,
+      frame_masks: pool.fill_frame_masks,
+      indices: pool.fill_tri_indices,
+      positions: pool.fill_positions,
+      step_deg: GLOBE_BORDER_GRID_STEP_DEG,
+    })
+    fill_frame_masks = sub.frame_masks || pool.fill_frame_masks
+    fill_length = sub.length
+    fill_rgba_u8 = sub.fill_rgba_u8
+    fill_start_indices = sub.start_indices
+    fill_tri_indices = sub.indices
+    pos = sub.positions
   } else {
     pos = pool.fill_positions
   }
 
   let built = {
     attributes: {
-      fillColors: { normalized: true, size: 4, value: pool.fill_rgba_u8 },
+      fillColors: { normalized: true, size: 4, value: fill_rgba_u8 },
       getPolygon: { size: 2, value: pos },
-      indices: { size: 1, value: pool.fill_tri_indices },
-      timelineFrameMask: { size: 4, value: pool.fill_frame_masks },
+      indices: { size: 1, value: fill_tri_indices },
+      timelineFrameMask: { size: 4, value: fill_frame_masks },
     },
-    length: pool.fill_poly_count,
-    startIndices: pool.fill_poly_vert_starts,
+    length: fill_length,
+    startIndices: fill_start_indices,
   }
   map.set(key, built)
 
@@ -218,7 +261,7 @@ export function createGpuPoolStrokeLayer (arg0_opts: GpuPoolStrokeLayerOptions):
   let pool_exts = o.projection === 'Globe'
     ? (has_dash ? EXT_GLOBE_DASH_TIMELINE : EXT_GLOBE_TIMELINE)
     : (has_dash ? EXT_DASH_TIMELINE : EXT_TIMELINE)
-  let pool_stroke_data = getGpuPoolStrokeData(o.pool, o.is_equal_earth)
+  let pool_stroke_data = getGpuPoolStrokeData(o.pool, o.projection)
   let use_round_joins = o.width > 2.0
 
   //Function body
@@ -277,7 +320,7 @@ export function createGpuPoolFillLayer (arg0_opts: GpuPoolFillLayerOptions): any
   let o = arg0_opts
 
   //Declare local instance variables
-  let pool_fill_data = getGpuPoolFillData(o.pool, o.is_equal_earth)
+  let pool_fill_data = getGpuPoolFillData(o.pool, o.projection)
 
   //Return statement
   return new SafeSolidPolygonLayer({

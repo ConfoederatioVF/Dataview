@@ -1172,9 +1172,35 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       !hollinger_vector.isLoading &&
       hollinger_vector.geojson
     )
+    let active_basemap_tile_count = 0
+    let active_basemap_loaded_count = 0
     let og_basemap_ready = (basemap === 'none' || projection === 'EqualEarth')
       ? Boolean(projection === 'EqualEarth' ? equal_earth_land_geo_json : land_geo_json)
-      : (win_any.__basemapViewportLoadedKey === `${projection}:${basemap}`)
+      : false
+    if (basemap !== 'none' && projection !== 'EqualEarth') {
+      let deck_inst_cur = (deck_ref.current as any)?.deck
+      let managed_layers_cur = deck_inst_cur?.layerManager?.getLayers?.()
+      let tile_layer_cur = Array.isArray(managed_layers_cur)
+        ? managed_layers_cur.find((arg0_l: any) =>
+            arg0_l &&
+            typeof arg0_l.id === 'string' &&
+            arg0_l.id.startsWith('esri-basemap-') &&
+            Boolean(arg0_l.state?.tileset)
+          )
+        : null
+      if (tile_layer_cur?.state?.tileset) {
+        let cur_tileset = tile_layer_cur.state.tileset
+        let cur_sel = Array.isArray(cur_tileset.selectedTiles) ? cur_tileset.selectedTiles : []
+        active_basemap_tile_count = cur_sel.length
+        for (let i = 0; i < cur_sel.length; i++) {
+          if (cur_sel[i]?.isLoaded)
+            active_basemap_loaded_count++
+        }
+        og_basemap_ready = Boolean(cur_sel.length > 0 && cur_tileset.isLoaded)
+      } else {
+        og_basemap_ready = (win_any.__basemapViewportLoadedKey === `${projection}:${basemap}`)
+      }
+    }
     let needs_url_countries = Boolean(props.initialSelectedCountryKeys && props.initialSelectedCountryKeys.length > 0)
     let og_countries_ready = !countries_mode || Boolean(
       country_features.length > 0 &&
@@ -1211,7 +1237,9 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     win_any.__ogExpectedLabelCount = worker_result.labels.length
     win_any.__ogCaptureStatus = {
       allReady: Boolean(og_data_ready && og_basemap_ready && win_any.__ogFrameCommitted),
+      basemapLoadedCount: active_basemap_loaded_count,
       basemapReady: og_basemap_ready,
+      basemapTileCount: active_basemap_tile_count,
       bordersReady: og_borders_ready,
       countriesReady: og_countries_ready,
       dataReady: og_data_ready,
@@ -1617,7 +1645,29 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       if (win_any.__ogCaptureStatus) {
         win_any.__ogCaptureStatus.deckRenderCount = win_any.__deckRenderCount
         win_any.__ogCaptureStatus.deckRendered = true
-        let rendered_layers = (deck_ref.current as any)?.deck?.props?.layers
+        let deck_inst = (deck_ref.current as any)?.deck
+        let rendered_layers = deck_inst?.props?.layers
+        let managed_layers = deck_inst?.layerManager?.getLayers?.()
+        let tile_layer = Array.isArray(managed_layers)
+          ? managed_layers.find((arg0_l: any) =>
+              arg0_l &&
+              typeof arg0_l.id === 'string' &&
+              arg0_l.id.startsWith('esri-basemap-') &&
+              Boolean(arg0_l.state?.tileset)
+            )
+          : null
+        if (tile_layer?.state?.tileset) {
+          let tileset = tile_layer.state.tileset
+          let sel_tiles = Array.isArray(tileset.selectedTiles) ? tileset.selectedTiles : []
+          let loaded_tiles = 0
+          for (let i = 0; i < sel_tiles.length; i++) {
+            if (sel_tiles[i]?.isLoaded)
+              loaded_tiles++
+          }
+          win_any.__ogCaptureStatus.basemapTileCount = sel_tiles.length
+          win_any.__ogCaptureStatus.basemapLoadedCount = loaded_tiles
+          win_any.__ogCaptureStatus.basemapReady = Boolean(sel_tiles.length > 0 && tileset.isLoaded)
+        }
         let has_labels_layer = !win_any.__ogExpectStadesterLabels || (
           Array.isArray(rendered_layers) &&
           rendered_layers.some((arg0_l: any) =>
@@ -1883,6 +1933,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             onDoubleClick={handle_reset_view}
             onFinishDraw={on_finish_draw}
             onIsolateCategory={props.onIsolateCategory}
+            onResetDefaults={props.onResetDefaults}
             onResizeColourbarWidth={on_resize_colourbar_width}
             onShareLink={props.onShareLink}
             onToggleAnalytics={on_toggle_analytics}
@@ -1933,20 +1984,24 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           circleOverlayConfig={circle_overlay_config}
           countriesMode={Boolean(countries_mode)}
           countryStats={country_stats}
+          expandedNodes={props.mapmodesExpandedNodes}
           fetchFullCityRecord={fetch_full_city_record}
           focusedPanelId={floating_panels.focusedPanelId}
           heightmapConfig={heightmap_config}
           historicalBordersConfig={historical_borders_config}
           setHistoricalBordersConfig={set_historical_borders_config}
           isCalculatingStats={is_calculating_stats}
+          isCollapsed={props.mapmodesCollapsed}
           isLoadingLayers={props.isLoadingLayers}
           isSubadminBordersActive={is_subadmin_borders_active && !sovereign_borders_data}
           landSurfaceMode={props.landSurfaceMode}
           layers={props.dataLayers}
           mapModes={map_modes}
+          onChangeExpandedNodes={props.onChangeMapmodesExpandedNodes}
           onChangeLandSurfaceMode={props.onChangeLandSurfaceMode}
           onChangeRsnaConfig={props.onChangeRsnaConfig}
           onChangeVariableSelector={props.onChangeVariableSelector}
+          onToggleCollapsed={props.onToggleMapmodesCollapsed}
           onCloseAllPanels={handle_close_all_floating_panels}
           onClosePanel={handle_close_floating_panel}
           onFocusPanel={floating_panels.focusPanel}
@@ -1967,6 +2022,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           rsnaSliceCount={rsna_result.slice?.count ?? 0}
           rsnaSliceUnit={rsna_result.slice?.unit}
           raster={raster}
+          resetNonce={props.resetNonce}
           onClearCountries={on_clear_countries || NOOP_FN}
           onClearPolygon={handle_clear_polygon}
           onEditPolygon={handle_edit_polygon}

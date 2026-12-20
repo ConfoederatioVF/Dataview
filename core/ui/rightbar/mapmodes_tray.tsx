@@ -14,6 +14,10 @@ import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.
 import { Icon } from '@ui/components/icon'
 import { TooltipProvider } from '@ui/components/tooltip'
 import { UserRole, isPublicBuild } from '@common'
+import {
+  readLocalStorageItem,
+  writeLocalStorageItem,
+} from '@framework/utils/user_settings_storage.ts'
 import { useLocalisation } from '@localisation'
 import { CountryModeSettings } from './mapmodes/country_mode_settings'
 import {
@@ -50,11 +54,13 @@ export interface MapmodesTrayProps {
   circleOverlayConfig: CircleOverlayConfig
   countriesMode: boolean
   countryStats?: CountryStats | null
+  expandedNodes?: Record<string, boolean>
   fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
   focusedPanelId?: string | null
   heightmapConfig: HeightmapConfig
   historicalBordersConfig?: HistoricalBordersConfig
   isCalculatingStats?: boolean
+  isCollapsed?: boolean
   isLoadingLayers?: boolean
   isMobile?: boolean
   isSubadminBordersActive?: boolean
@@ -63,8 +69,10 @@ export interface MapmodesTrayProps {
   legendPosition?: string
   mapModes: MapModeItem[]
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeExpandedNodes?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
+  onToggleCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
   onToggleSyncMonth?: (arg0_sync: boolean) => void
   onClearCountries: () => void
   onClearPolygon?: () => void
@@ -88,6 +96,7 @@ export interface MapmodesTrayProps {
   onToggleRsnaBrowser?: () => void
   openPanels?: FloatingInfoPanelItem[]
   raster?: DecodedRaster | null
+  resetNonce?: number
   rsnaBrowserOpen?: boolean
   rsnaCatalog?: any | null
   rsnaConfig?: RsnaConfig
@@ -161,11 +170,13 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     circleOverlayConfig: circle_overlay_config,
     countriesMode: countries_mode,
     countryStats: country_stats,
+    expandedNodes: expanded_nodes_prop,
     fetchFullCityRecord: fetch_full_city_record,
     focusedPanelId: focused_panel_id = null,
     heightmapConfig: heightmap_config,
     historicalBordersConfig: historical_borders_config,
     isCalculatingStats: is_calculating_stats,
+    isCollapsed: is_collapsed_prop,
     isLoadingLayers: is_loading_layers = false,
     isMobile: is_mobile = false,
     isSubadminBordersActive: is_subadmin_borders_active = false,
@@ -173,9 +184,11 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     layers = {},
     legendPosition: legend_position,
     mapModes: map_modes,
+    onChangeExpandedNodes: on_change_expanded_nodes,
     onChangeLandSurfaceMode: on_change_land_surface_mode,
     onChangeRsnaConfig: on_change_rsna_config,
     onChangeVariableSelector: on_change_variable_selector,
+    onToggleCollapsed: on_toggle_collapsed,
     onToggleSyncMonth: on_toggle_sync_month,
     onClearCountries: on_clear_countries,
     onClearPolygon: on_clear_polygon,
@@ -199,6 +212,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onToggleRsnaBrowser: on_toggle_rsna_browser,
     openPanels: open_panels = [],
     raster: raster = null,
+    resetNonce: reset_nonce = 0,
     rsnaBrowserOpen: rsna_browser_open = false,
     rsnaCatalog: rsna_catalog = null,
     rsnaConfig: rsna_config,
@@ -260,7 +274,9 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     open_tabs_label = format_string((t.mapPanels as any)?.window?.openTabsCount || '£1£ Open', open_panels.length)
     last_panel_trigger_ref = useRef<number>(0)
     ;[mobile_view_mode, set_mobile_view_mode] = useState<'details' | 'mapmodes'>('mapmodes')
-    ;[is_tray_collapsed, set_is_tray_collapsed] = useState<boolean>(false)
+    let [internal_is_tray_collapsed, set_internal_is_tray_collapsed] = useState<boolean>(false)
+    is_tray_collapsed = (is_collapsed_prop !== undefined) ? is_collapsed_prop : internal_is_tray_collapsed
+    set_is_tray_collapsed = on_toggle_collapsed || set_internal_is_tray_collapsed
     latest_panel_trigger = 0
     for (let i = 0; i < open_panels.length; i++) {
       let trig = open_panels[i].lastTriggeredAt || 0
@@ -278,20 +294,37 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
         set_mobile_view_mode('details')
         set_is_tray_collapsed(false)
       }
-    }, [is_mobile, open_panels.length, latest_panel_trigger])
+    }, [is_mobile, open_panels.length, latest_panel_trigger, set_is_tray_collapsed])
     is_mobile_details_active = Boolean(is_mobile && open_panels.length > 0 && mobile_view_mode === 'details')
     ;[search_query, set_search_query] = useState<string>('')
-    ;[expanded_nodes, set_expanded_nodes] = useState<Record<string, boolean>>({
+    let [internal_expanded_nodes, set_internal_expanded_nodes] = useState<Record<string, boolean>>({
       overlays: true,
     })
+    expanded_nodes = (expanded_nodes_prop !== undefined) ? expanded_nodes_prop : internal_expanded_nodes
+    set_expanded_nodes = on_change_expanded_nodes || set_internal_expanded_nodes
     ;[tray_width, set_tray_width] = useState<number>(() => {
-      let saved = typeof localStorage !== 'undefined' ? localStorage.getItem('dataview_mapmodes_width') : null
-      return saved ? parseInt(saved, 10) : 340
+      let saved = readLocalStorageItem('dataview_mapmodes_width')
+      let parsed = saved ? parseInt(saved, 10) : NaN
+      return Number.isFinite(parsed) ? Math.max(280, Math.min(800, parsed)) : 340
     })
     ;[tray_height, set_tray_height] = useState<number>(() => {
-      let saved = typeof localStorage !== 'undefined' ? localStorage.getItem('dataview_mapmodes_height') : null
-      return saved ? parseInt(saved, 10) : 520
+      let saved = readLocalStorageItem('dataview_mapmodes_height')
+      let parsed = saved ? parseInt(saved, 10) : NaN
+      return Number.isFinite(parsed) ? Math.max(260, Math.min(900, parsed)) : 520
     })
+    let last_reset_nonce_ref = useRef<number>(reset_nonce)
+    useEffect(() => {
+      if (reset_nonce !== last_reset_nonce_ref.current) {
+        last_reset_nonce_ref.current = reset_nonce
+        set_tray_width(340)
+        set_tray_height(520)
+        set_search_query('')
+        if (is_collapsed_prop === undefined)
+          set_internal_is_tray_collapsed(false)
+        if (expanded_nodes_prop === undefined)
+          set_internal_expanded_nodes({ overlays: true })
+      }
+    }, [expanded_nodes_prop, is_collapsed_prop, reset_nonce])
 
   handle_resize_left = function (e: React.MouseEvent) {
     e.preventDefault()
@@ -304,8 +337,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
       let max_w = Math.min(800, window.innerWidth - 40)
       let next_w = Math.max(280, Math.min(max_w, start_w + delta_x))
       set_tray_width(next_w)
-      if (typeof localStorage !== 'undefined')
-        localStorage.setItem('dataview_mapmodes_width', String(next_w))
+      writeLocalStorageItem('dataview_mapmodes_width', String(next_w))
     }
 
     let on_mouse_up = function () {
@@ -328,8 +360,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
       let max_h = Math.min(900, window.innerHeight - 60)
       let next_h = Math.max(260, Math.min(max_h, start_h + delta_y))
       set_tray_height(next_h)
-      if (typeof localStorage !== 'undefined')
-        localStorage.setItem('dataview_mapmodes_height', String(next_h))
+      writeLocalStorageItem('dataview_mapmodes_height', String(next_h))
     }
 
     let on_mouse_up = function () {
@@ -358,10 +389,8 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
       let next_w = Math.max(280, Math.min(max_w, start_w + delta_x))
       set_tray_width(next_w)
       set_tray_height(next_h)
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('dataview_mapmodes_width', String(next_w))
-        localStorage.setItem('dataview_mapmodes_height', String(next_h))
-      }
+      writeLocalStorageItem('dataview_mapmodes_width', String(next_w))
+      writeLocalStorageItem('dataview_mapmodes_height', String(next_h))
     }
 
     let on_mouse_up = function () {

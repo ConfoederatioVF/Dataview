@@ -3,6 +3,10 @@ import { DecodedRaster, ScaleType, StadesterDatasetId } from '@framework/geopng/
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
 import { clearBreakdownClientCache } from '@framework/raster/breakdown_client.ts'
 import { getAnalyticsPanelRightOffset, UI_LAYOUT } from '@framework/utils/ui_layout'
+import {
+  readLocalStorageItem,
+  writeLocalStorageItem,
+} from '@framework/utils/user_settings_storage.ts'
 import { HistogramChart } from './histogram_chart'
 import { StatsSummary } from './stats_summary'
 import { PopulationPyramidChart } from './population_pyramid_chart'
@@ -50,6 +54,7 @@ export interface AnalyticsDrawerProps {
   onToggleOpen: () => void
   raster: DecodedRaster | null
   rasterKey?: string | number
+  resetNonce?: number
   rsnaConfig?: RsnaConfig
   scaleType: ScaleType
   selectedCountries?: CountryFeature[]
@@ -96,6 +101,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
     onToggleOpen: on_toggle_open,
     raster,
     rasterKey: raster_key,
+    resetNonce: reset_nonce = 0,
     rsnaConfig: rsna_config,
     scaleType: scale_type,
     selectedCountries: selected_countries,
@@ -173,13 +179,23 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
 
     ;[active_tab, set_active_tab] = useState<'cities' | 'pyramid' | 'breakdown' | 'categories' | 'rsna' | 'histogram' | 'stats'>(initial_tab)
     ;[drawer_width, set_drawer_width] = useState<number>(() => {
-      let saved = typeof localStorage !== 'undefined' ? localStorage.getItem('dataview_analytics_width') : null
-      return saved ? parseInt(saved, 10) : 640
+      let saved = readLocalStorageItem('dataview_analytics_width')
+      let parsed = saved ? parseInt(saved, 10) : NaN
+      return Number.isFinite(parsed) ? Math.max(380, Math.min(1200, parsed)) : 640
     })
     ;[drawer_height, set_drawer_height] = useState<number>(() => {
-      let saved = typeof localStorage !== 'undefined' ? localStorage.getItem('dataview_analytics_height') : null
-      return saved ? parseInt(saved, 10) : 380
+      let saved = readLocalStorageItem('dataview_analytics_height')
+      let parsed = saved ? parseInt(saved, 10) : NaN
+      return Number.isFinite(parsed) ? Math.max(280, Math.min(1000, parsed)) : 380
     })
+    let last_reset_nonce_ref = useRef<number>(reset_nonce)
+    useEffect(() => {
+      if (reset_nonce !== last_reset_nonce_ref.current) {
+        last_reset_nonce_ref.current = reset_nonce
+        set_drawer_width(640)
+        set_drawer_height(380)
+      }
+    }, [reset_nonce])
     ;[is_resizing, set_is_resizing] = useState<boolean>(false)
     ;[refresh_nonce, set_refresh_nonce] = useState<number>(0)
     ;[use_placeholder_pyramid, set_use_placeholder_pyramid] = useState<boolean>(
@@ -295,8 +311,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
       let next_h = Math.max(280, Math.min(max_h, start_h + delta_y))
       set_drawer_height(next_h)
       window.dispatchEvent(new Event('resize'))
-      if (typeof localStorage !== 'undefined')
-        localStorage.setItem('dataview_analytics_height', String(next_h))
+      writeLocalStorageItem('dataview_analytics_height', String(next_h))
     }
 
     let on_mouse_up = function () {
@@ -329,10 +344,8 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
       set_drawer_width(next_w)
       set_drawer_height(next_h)
       window.dispatchEvent(new Event('resize'))
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('dataview_analytics_width', String(next_w))
-        localStorage.setItem('dataview_analytics_height', String(next_h))
-      }
+      writeLocalStorageItem('dataview_analytics_width', String(next_w))
+      writeLocalStorageItem('dataview_analytics_height', String(next_h))
     }
 
     let on_mouse_up = function () {
@@ -359,8 +372,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
       let next_w = Math.max(380, Math.min(max_w, start_w + delta_x))
       set_drawer_width(next_w)
       window.dispatchEvent(new Event('resize'))
-      if (typeof localStorage !== 'undefined')
-        localStorage.setItem('dataview_analytics_width', String(next_w))
+      writeLocalStorageItem('dataview_analytics_width', String(next_w))
     }
 
     let on_mouse_up = function () {

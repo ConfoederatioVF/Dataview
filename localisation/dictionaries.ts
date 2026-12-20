@@ -97,6 +97,8 @@ export interface LocalisationConfig {
       globe: string
       mercator: string
     }
+    resetDefault?: string
+    resetDefaultDesc?: string
     title: string
     tooltips?: string
     tooltipsDesc?: string

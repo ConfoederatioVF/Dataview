@@ -8,6 +8,7 @@ import { formatString } from '@localisation'
 
 export interface SidebarManualUploadSectionProps {
   activeFileName?: string
+  activeTab?: 'raster' | 'vector'
   appMode: AppMode
   customVectorDataset?: CustomVectorDataset | null
   customVectorVisible?: boolean
@@ -15,6 +16,7 @@ export interface SidebarManualUploadSectionProps {
   diffNameA?: string
   diffNameB?: string
   isOpen: boolean
+  onChangeTab?: (arg0_tab: 'raster' | 'vector') => void
   onFileUpload: (file: File, target: 'single' | 'diff_a' | 'diff_b') => void
   onRemoveCustomVector?: () => void
   onToggle: () => void
@@ -45,7 +47,9 @@ export let SidebarManualUploadSection: React.FC<SidebarManualUploadSectionProps>
   let diff_name_a = props.diffNameA
   let diff_name_b = props.diffNameB
   let is_open = props.isOpen
-  let [manual_upload_tab, set_manual_upload_tab] = useState<'raster' | 'vector'>('raster')
+  let [internal_upload_tab, set_internal_upload_tab] = useState<'raster' | 'vector'>('raster')
+  let manual_upload_tab = props.activeTab ?? internal_upload_tab
+  let set_manual_upload_tab = props.onChangeTab || set_internal_upload_tab
   let on_file_upload = props.onFileUpload
   let on_remove_custom_vector = props.onRemoveCustomVector
   let on_toggle = props.onToggle
@@ -226,7 +230,7 @@ export let SidebarManualUploadSection: React.FC<SidebarManualUploadSectionProps>
               {/* Encoding Format */}
               <div className="space-y-1">
                 <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">{t.sidebar.upload.encodingFormat}</Label>
-                <Select value={data_format} onValueChange={(arg0_v) => set_data_format(arg0_v as DataFormat)}>
+                <Select value={data_format === 'int32' ? 'int32' : 'float32'} onValueChange={(arg0_v) => set_data_format(arg0_v as DataFormat)}>
                   <SelectTrigger className="rounded-none h-7 text-[var(--body-font-size)]">
                     <SelectValue />
                   </SelectTrigger>

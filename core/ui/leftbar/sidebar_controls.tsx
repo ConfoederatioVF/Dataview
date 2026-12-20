@@ -53,13 +53,18 @@ export interface SidebarControlsProps {
   invertPalette: boolean
   isLoadingLayers?: boolean
   isMobile?: boolean
+  isSidebarCollapsed?: boolean
   layers?: Record<string, ParsedDataLayer>
   legendSubtitle?: string
   legendTitle: string
   logSigma: number
+  manualUploadTab?: 'raster' | 'vector'
   mapModes?: MapModeItem[]
   maxValOverride: string
   minValOverride: string
+  onChangeManualUploadTab?: (arg0_tab: 'raster' | 'vector') => void
+  onChangeOpenFolders?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
+  onChangeSidebarCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
   onChangeUserRole?: (role: UserRole) => void
   onChangeVariableSelector?: (key: string, option: string | string[]) => void
   onClose?: () => void
@@ -74,6 +79,7 @@ export interface SidebarControlsProps {
   onUploadCustomVector?: (arg0_file: File) => void
   onWidthChange?: (newWidth: number) => void
   opacity: number
+  openFolders?: Record<string, boolean>
   percentileList: string
   projection?: ProjectionType
   scaleType: ScaleType
@@ -190,13 +196,19 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
 
   let [current_width, set_current_width] = useState<number>(width || 384)
   let is_full_width = !is_mobile && current_width >= (typeof window !== 'undefined' ? window.innerWidth - 30 : 2500)
-  let [is_sidebar_collapsed, set_is_sidebar_collapsed] = useState<boolean>(false)
-  let [open_folders, set_open_folders] = useState<Record<string, boolean>>({
+  let [internal_sidebar_collapsed, set_internal_sidebar_collapsed] = useState<boolean>(false)
+  let is_sidebar_collapsed = props.isSidebarCollapsed !== undefined ? props.isSidebarCollapsed : internal_sidebar_collapsed
+  let set_is_sidebar_collapsed = props.onChangeSidebarCollapsed || set_internal_sidebar_collapsed
+  let [internal_open_folders, set_internal_open_folders] = useState<Record<string, boolean>>({
     binning: false,
     description: true,
     manual: false,
     visual: false,
   })
+  let open_folders = props.openFolders !== undefined ? props.openFolders : internal_open_folders
+  let set_open_folders = props.onChangeOpenFolders || set_internal_open_folders
+  let manual_upload_tab = props.manualUploadTab
+  let on_change_manual_upload_tab = props.onChangeManualUploadTab
   let scroll_container_ref = useRef<HTMLDivElement>(null)
   let { t } = useLocalisation()
 
@@ -513,6 +525,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
               {/* SECTION 3: MANUAL FILE UPLOAD */}
               <SidebarManualUploadSection
                 activeFileName={active_file_name}
+                activeTab={manual_upload_tab}
                 appMode={app_mode}
                 customVectorDataset={custom_vector_dataset}
                 customVectorVisible={custom_vector_visible}
@@ -520,6 +533,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
                 diffNameA={diff_name_a}
                 diffNameB={diff_name_b}
                 isOpen={open_folders.manual}
+                onChangeTab={on_change_manual_upload_tab}
                 onFileUpload={on_file_upload}
                 onRemoveCustomVector={on_remove_custom_vector}
                 onToggle={() => toggle_folder('manual')}

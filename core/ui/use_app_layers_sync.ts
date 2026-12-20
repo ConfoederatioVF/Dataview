@@ -74,7 +74,7 @@ export interface UseAppLayersSyncOptions {
   is_mobile: boolean
   raster_pipeline_ref?: React.MutableRefObject<any>
   set_color_palette: React.Dispatch<React.SetStateAction<ColorPalette>>
-  set_data_format: React.Dispatch<React.SetStateAction<DataFormat>>
+  set_data_format?: React.Dispatch<React.SetStateAction<DataFormat>>
   set_historical_borders_config: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
   set_invert_palette: React.Dispatch<React.SetStateAction<boolean>>
   set_legend_subtitle: React.Dispatch<React.SetStateAction<string>>
@@ -102,7 +102,6 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   let is_mobile = arg0_options.is_mobile
   let raster_pipeline_ref = arg0_options.raster_pipeline_ref
   let set_color_palette = arg0_options.set_color_palette
-  let set_data_format = arg0_options.set_data_format
   let set_historical_borders_config = arg0_options.set_historical_borders_config
   let set_invert_palette = arg0_options.set_invert_palette
   let set_legend_subtitle = arg0_options.set_legend_subtitle
@@ -239,16 +238,21 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           set_legend_subtitle,
           set_log_sigma
         )
-        if (target_layer.encoding)
-          set_data_format(target_layer.encoding)
       }
 
       if (raster_pipeline_ref?.current) {
-        if (!arg0_skip_clear_raster && (target_layer?.type === 'vector.basemap' || layer_id === 'default_basemap' || layer_id === 'basemap_only'))
+        if (!arg0_skip_clear_raster && (target_layer?.type === 'vector.basemap' || layer_id === 'default_basemap' || layer_id === 'basemap_only')) {
           raster_pipeline_ref.current.setRasterA(null)
-        raster_pipeline_ref.current.setActiveFileName('')
-        raster_pipeline_ref.current.setDiffNameA('')
-        raster_pipeline_ref.current.setDiffNameB('')
+          if (raster_pipeline_ref.current.setRasterB)
+            raster_pipeline_ref.current.setRasterB(null)
+        }
+        if (raster_pipeline_ref.current.clearManualRasters) {
+          raster_pipeline_ref.current.clearManualRasters()
+        } else {
+          raster_pipeline_ref.current.setActiveFileName('')
+          raster_pipeline_ref.current.setDiffNameA('')
+          raster_pipeline_ref.current.setDiffNameB('')
+        }
         raster_pipeline_ref.current.setRasterVersion((arg0_v: number) => arg0_v + 1)
       }
 
@@ -268,7 +272,6 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     layers,
     raster_pipeline_ref,
     set_color_palette,
-    set_data_format,
     set_historical_borders_config,
     set_invert_palette,
     set_legend_subtitle,
@@ -281,7 +284,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
 
   useEffect(() => {
     let p = raster_pipeline_ref?.current
-    if (p && (p.activeFileName || p.diffNameA || p.diffNameB))
+    if (p && (p.isManualRasterActive || p.activeFileName || p.diffNameA || p.diffNameB))
       return
     if (active_layer) {
       applyLayerLegend(
@@ -294,10 +297,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
         set_legend_subtitle,
         set_log_sigma
       )
-      if (active_layer.encoding)
-        set_data_format(active_layer.encoding)
 
-      //Re-apply explicit URL visualisation overrides once on initial layer hydration so layer defaults do not clobber shared styling
+      //Re-apply explicit URL or LocalStorage visualisation overrides once on initial layer hydration so layer defaults do not clobber preserved styling
       let pending_vis = pending_vis_url_overrides_ref.current
       if (pending_vis) {
         pending_vis_url_overrides_ref.current = null
@@ -319,7 +320,6 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     active_variable_selectors,
     raster_pipeline_ref,
     set_color_palette,
-    set_data_format,
     set_invert_palette,
     set_legend_subtitle,
     set_legend_title,

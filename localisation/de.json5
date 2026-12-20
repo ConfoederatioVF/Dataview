@@ -23,6 +23,8 @@
     graticulesDesc: 'Koordinatengitterlinien auf der Karte ein- oder ausblenden.',
     tooltips: 'Karten-Tooltips',
     tooltipsDesc: 'Inspektionswerte und Metadaten direkt am Mauszeiger auf der Karte anzeigen.',
+    resetDefault: 'Standard wiederherstellen',
+    resetDefaultDesc: 'Gespeicherte Einstellungen löschen und Standardanzeigeoptionen sowie Kartenmodi wiederherstellen.',
     enabled: 'AKTIVIERT',
     disabled: 'DEAKTIVIERT',
     close: 'Einstellungen schließen',

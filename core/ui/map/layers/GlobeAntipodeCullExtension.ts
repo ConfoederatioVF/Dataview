@@ -47,13 +47,13 @@ export class GlobeAntipodeCullExtension extends LayerExtension<GlobeAntipodeCull
         `,
         'vs:DECKGL_FILTER_GL_POSITION': `
           if (project.projectionMode == 2) {
-            // PROJECTION_MODE.GLOBE = 2
+            // PROJECTION_MODE.GLOBE = 2 (Deck.gl GLOBE_RADIUS = 256.0)
             float cam_len = length(project.cameraPosition);
             float p_len = length(geometry.position.xyz);
             if (cam_len > 0.001 && p_len > 0.001) {
               vec3 p_norm = geometry.position.xyz/p_len;
               vec3 cam_norm = project.cameraPosition/cam_len;
-              float horizon_dot = p_len/cam_len;
+              float horizon_dot = min(p_len, 256.0)/cam_len;
               v_globe_dot = dot(p_norm, cam_norm) - horizon_dot;
             } else {
               v_globe_dot = 1.0;

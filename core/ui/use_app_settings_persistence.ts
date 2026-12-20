@@ -6,7 +6,7 @@
  * @module core/ui/use_app_settings_persistence
  */
 
-import { useCallback, useEffect, useMemo, useRef } from 'react'
+import { useCallback, useEffect, useRef } from 'react'
 import type {
   AppMode,
   BinningConfig,
@@ -23,11 +23,14 @@ import type {
 } from '@framework/geopng/types.ts'
 import type { LegendPosition } from '@framework/utils/url_state.ts'
 import {
+  USER_SETTINGS_STORAGE_KEY,
   clearAllPersistedSettings,
-  saveUserSettings,
+  writeLocalStorageItem,
+  type PersistedMapModeEntry,
   type PersistedUserSettings,
 } from '@framework/utils/user_settings_storage.ts'
-import type { UserRole } from '@common'
+import type { ParsedUrlState } from '@framework/utils/url_state.ts'
+import { MAPMODES_CONFIG, type UserRole } from '@common'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 
 export interface UseAppSettingsPersistenceOptions {
@@ -86,6 +89,93 @@ export interface UseAppSettingsPersistenceOptions {
 export interface UseAppSettingsPersistenceResult {
   flushUserSettingsNow: () => void
   markResetSuppression: () => void
+}
+
+
+/**
+ * Builds the initial (or reset-default) mapmodes list, applying saved order when available
+ * and synchronising active states with the effective initial state.
+ *
+ * @param {ParsedUrlState | null} arg0_effective_state
+ * @param {PersistedMapModeEntry[] | undefined} arg1_saved_modes
+ * @param {boolean} arg2_default_borders_enabled
+ * @param {boolean} [arg3_is_full_share_url=false]
+ *
+ * @returns {MapModeItem[]}
+ */
+export function buildInitialMapModes (
+  arg0_effective_state: ParsedUrlState | null,
+  arg1_saved_modes: PersistedMapModeEntry[] | undefined,
+  arg2_default_borders_enabled: boolean,
+  arg3_is_full_share_url?: boolean
+): MapModeItem[] {
+  //Convert from parameters
+  let default_borders_enabled = Boolean(arg2_default_borders_enabled)
+  let effective_state = arg0_effective_state
+  let is_full_share_url = Boolean(arg3_is_full_share_url)
+  let saved_modes = arg1_saved_modes
+
+  //Declare local instance variables
+  let base_modes = MAPMODES_CONFIG.modes.map((arg0_m) => ({
+    active: arg0_m.active ?? false,
+    id: arg0_m.id,
+    label: arg0_m.label,
+  }))
+  let ordered_modes: MapModeItem[] = []
+  let saved_map = new Map<string, PersistedMapModeEntry>()
+
+  //Function body
+  if (Array.isArray(saved_modes) && saved_modes.length > 0) {
+    for (let i = 0; i < saved_modes.length; i++)
+      saved_map.set(saved_modes[i].id, saved_modes[i])
+
+    let added_ids = new Set<string>()
+    for (let i = 0; i < saved_modes.length; i++) {
+      let found = base_modes.find((arg0_m) => arg0_m.id === saved_modes[i].id)
+      if (found && !added_ids.has(found.id)) {
+        added_ids.add(found.id)
+        ordered_modes.push(found)
+      }
+    }
+    for (let i = 0; i < base_modes.length; i++) {
+      if (!added_ids.has(base_modes[i].id))
+        ordered_modes.push(base_modes[i])
+    }
+  } else {
+    ordered_modes = base_modes
+  }
+
+  //Return statement
+  return ordered_modes.map((arg0_m) => {
+    let active_val = arg0_m.active
+    let saved_entry = !is_full_share_url ? saved_map.get(arg0_m.id) : undefined
+
+    if (arg0_m.id === 'spike_map') {
+      active_val = effective_state?.heightmap?.enabled !== undefined
+        ? Boolean(effective_state.heightmap.enabled)
+        : (saved_entry ? saved_entry.active : active_val)
+    } else if (arg0_m.id === 'circle_sizing') {
+      active_val = effective_state?.circleOverlay?.enabled !== undefined
+        ? Boolean(effective_state.circleOverlay.enabled)
+        : (saved_entry ? saved_entry.active : active_val)
+    } else if (arg0_m.id === 'country_analysis') {
+      active_val = effective_state?.countriesMode !== undefined
+        ? Boolean(effective_state.countriesMode)
+        : (saved_entry ? saved_entry.active : active_val)
+    } else if (arg0_m.id === 'historical_borders') {
+      active_val = effective_state?.borders?.enabled !== undefined
+        ? Boolean(effective_state.borders.enabled)
+        : default_borders_enabled
+    } else if (saved_entry) {
+      active_val = saved_entry.active
+    }
+
+    return {
+      active: active_val,
+      id: arg0_m.id,
+      label: arg0_m.label,
+    }
+  })
 }
 
 
@@ -254,74 +344,25 @@ export function useAppSettingsPersistence (
   let has_pending_write_ref = useRef<boolean>(false)
   let is_disabled = opts.is_headless_export || opts.is_og_capture
   let last_reset_nonce_ref = useRef<number>(opts.reset_nonce)
-  let latest_payload_ref = useRef<PersistedUserSettings | null>(null)
+  let latest_serialised_ref = useRef<string | null>(null)
   let reset_pending_capture_ref = useRef<boolean>(false)
+  let reset_settling_ref = useRef<boolean>(false)
+  let reset_settling_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let save_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let suppressed_sig_ref = useRef<string | null>(null)
 
   //Function body
-  let payload = useMemo<PersistedUserSettings>(
-    () => buildPersistedSettingsPayload(opts),
-    [
-      opts.absolute_breaks,
-      opts.active_layer_id,
-      opts.active_variable_selectors,
-      opts.app_mode,
-      opts.basemap,
-      opts.binning_config,
-      opts.bounds_mode,
-      opts.circle_overlay_config,
-      opts.clip_max,
-      opts.color_palette,
-      opts.colourbar_width,
-      opts.countries_mode,
-      opts.custom_vector_visible,
-      opts.data_format,
-      opts.heightmap_config,
-      opts.historical_borders_config,
-      opts.invert_palette,
-      opts.is_sidebar_collapsed,
-      opts.isolated_category_id,
-      opts.land_surface_mode,
-      opts.legend_position,
-      opts.log_sigma,
-      opts.manual_upload_tab,
-      opts.map_modes,
-      opts.mapmodes_collapsed,
-      opts.mapmodes_expanded_nodes,
-      opts.max_val_override,
-      opts.min_val_override,
-      opts.opacity,
-      opts.open_folders,
-      opts.percentile_list,
-      opts.performant_mode,
-      opts.playback_speed,
-      opts.projection,
-      opts.rsna_config,
-      opts.scale_type,
-      opts.show_graticule,
-      opts.show_tooltips,
-      opts.sidebar_width,
-      opts.snap_to_keyframes,
-      opts.stadester_config,
-      opts.sync_month_with_timeline,
-      opts.timeline_collapsed,
-      opts.timeline_looping,
-      opts.user_role,
-    ]
-  )
-  let serialised = useMemo<string>(() => JSON.stringify(payload), [payload])
-  latest_payload_ref.current = payload
+  let serialised = is_disabled ? '' : JSON.stringify(buildPersistedSettingsPayload(opts))
 
   let flush_user_settings_now = useCallback(() => {
     if (save_timer_ref.current) {
       clearTimeout(save_timer_ref.current)
       save_timer_ref.current = null
     }
-    if (!has_pending_write_ref.current || !latest_payload_ref.current)
+    if (!has_pending_write_ref.current || !latest_serialised_ref.current)
       return
     has_pending_write_ref.current = false
-    saveUserSettings(latest_payload_ref.current)
+    writeLocalStorageItem(USER_SETTINGS_STORAGE_KEY, latest_serialised_ref.current)
   }, [])
 
   let mark_reset_suppression = useCallback(() => {
@@ -329,17 +370,28 @@ export function useAppSettingsPersistence (
       clearTimeout(save_timer_ref.current)
       save_timer_ref.current = null
     }
+    if (reset_settling_timer_ref.current) {
+      clearTimeout(reset_settling_timer_ref.current)
+      reset_settling_timer_ref.current = null
+    }
     has_pending_write_ref.current = false
     reset_pending_capture_ref.current = true
+    reset_settling_ref.current = true
     suppressed_sig_ref.current = null
     clearAllPersistedSettings()
+    reset_settling_timer_ref.current = setTimeout(() => {
+      reset_settling_timer_ref.current = null
+      reset_settling_ref.current = false
+    }, 80)
   }, [])
 
   useEffect(() => {
-    if (is_disabled || !opts.is_layers_hydrated)
+    if (is_disabled || !opts.is_layers_hydrated || !serialised)
       return
 
-    if (reset_pending_capture_ref.current || opts.reset_nonce !== last_reset_nonce_ref.current) {
+    latest_serialised_ref.current = serialised
+
+    if (reset_pending_capture_ref.current || reset_settling_ref.current || opts.reset_nonce !== last_reset_nonce_ref.current) {
       last_reset_nonce_ref.current = opts.reset_nonce
       reset_pending_capture_ref.current = false
       suppressed_sig_ref.current = serialised
@@ -368,10 +420,10 @@ export function useAppSettingsPersistence (
       clearTimeout(save_timer_ref.current)
     save_timer_ref.current = setTimeout(() => {
       save_timer_ref.current = null
-      if (!has_pending_write_ref.current || !latest_payload_ref.current)
+      if (!has_pending_write_ref.current || !latest_serialised_ref.current)
         return
       has_pending_write_ref.current = false
-      saveUserSettings(latest_payload_ref.current)
+      writeLocalStorageItem(USER_SETTINGS_STORAGE_KEY, latest_serialised_ref.current)
     }, 120)
   }, [is_disabled, opts.is_full_share_url, opts.is_layers_hydrated, opts.reset_nonce, serialised])
 
@@ -389,6 +441,10 @@ export function useAppSettingsPersistence (
     return () => {
       window.removeEventListener('beforeunload', handleFlush)
       window.removeEventListener('pagehide', handleFlush)
+      if (reset_settling_timer_ref.current) {
+        clearTimeout(reset_settling_timer_ref.current)
+        reset_settling_timer_ref.current = null
+      }
       flush_user_settings_now()
     }
   }, [flush_user_settings_now, is_disabled])

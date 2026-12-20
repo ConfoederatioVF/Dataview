@@ -69,6 +69,8 @@ export interface MapViewerProps {
   legendTitle: string
   logSigma: number
   mapModes: MapModeItem[]
+  mapmodesCollapsed?: boolean
+  mapmodesExpandedNodes?: Record<string, boolean>
   maxVal: number
   midpoint?: number | null
   minVal: number
@@ -78,6 +80,7 @@ export interface MapViewerProps {
   onCancelDraw?: () => void
   onChangeLegendPosition?: (pos: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right') => void
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeMapmodesExpandedNodes?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onChangeYear?: (arg0_year: number) => void
@@ -98,6 +101,7 @@ export interface MapViewerProps {
   onInspect?: (data: InspectionData | null) => void
   onMoveDrawPoint?: (arg0_index: number, arg1_point: [number, number]) => void
   onReorderMapModes: (newModes: MapModeItem[]) => void
+  onResetDefaults?: () => void
   onResizeColourbarWidth?: (width: number) => void
   onSelectCity?: (city: CityPoint) => void
   onSelectCountry?: (country: CountryFeature | null) => void
@@ -111,6 +115,7 @@ export interface MapViewerProps {
   onToggleHistoricalBorders?: (arg0_enabled: boolean) => void
   onToggleInfoPanel?: () => void
   onToggleMapMode: (id: MapModeId) => void
+  onToggleMapmodesCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
   onTogglePerformantMode?: (enabled: boolean) => void
   onToggleSettingsDrawer?: (open: boolean) => void
   onToggleSyncMonth?: (arg0_sync: boolean) => void
@@ -127,6 +132,7 @@ export interface MapViewerProps {
   rasterVersion?: number
   registerCameraSetter?: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
   renderedCanvas: HTMLCanvasElement | null
+  resetNonce?: number
   rsnaConfig?: RsnaConfig
   scaleType: string
   selectedCity?: CityFullRecord | null

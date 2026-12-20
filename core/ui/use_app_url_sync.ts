@@ -124,6 +124,7 @@ export interface UseAppUrlSyncResult {
   handleCameraCommit: (arg0_camera: UrlCameraState) => void
   handleShareLink: () => Promise<boolean>
   registerCameraSetter: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
+  resetUrlToDefault: () => void
   shareCopied: boolean
 }
 
@@ -591,11 +592,25 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     return copied
   }, [flushUrlNow])
 
+  let reset_url_to_default = useCallback(() => {
+    if (sync_timer_ref.current) {
+      clearTimeout(sync_timer_ref.current)
+      sync_timer_ref.current = null
+    }
+    last_written_url_ref.current = ''
+    if (typeof window !== 'undefined' && !opts_ref.current.is_headless_export && !opts_ref.current.is_og_capture) {
+      try {
+        window.history.replaceState(null, '', '/')
+      } catch {}
+    }
+  }, [])
+
   //Return statement
   return {
     handleCameraCommit: handle_camera_commit,
     handleShareLink: handle_share_link,
     registerCameraSetter: register_camera_setter,
+    resetUrlToDefault: reset_url_to_default,
     shareCopied: share_copied,
   }
 }

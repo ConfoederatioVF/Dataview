@@ -11,6 +11,10 @@ import { SourcesSection } from '@ui/components/sources_section'
 import { resolveCapitalCityClick } from './historical_border_capital_utils'
 import { HistoricalBorderPropertyList } from './historical_border_property_list'
 import { UfDate } from '@framework/utils/uf_date'
+import {
+  readLocalStorageItem,
+  writeLocalStorageItem,
+} from '@framework/utils/user_settings_storage.ts'
 import { useLocalisation } from '@localisation'
 
 export interface HistoricalBorderDetailsPanelProps {
@@ -39,11 +43,6 @@ export interface HistoricalBorderDetailsPanelProps {
   sidebarWidth?: number
   zIndex?: number
 }
-
-import {
-  readLocalStorageItem,
-  writeLocalStorageItem,
-} from '@framework/utils/user_settings_storage.ts'
 
 let entity_details_cache = new Map<string, any>()
 let global_is_description_collapsed = false

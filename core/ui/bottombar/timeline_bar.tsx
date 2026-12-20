@@ -11,7 +11,9 @@ export interface TimelineBarProps {
   availableKeyframes?: number[]
   currentYear: number
   frameSyncPendingRef?: React.MutableRefObject<boolean>
+  isCollapsed?: boolean
   isLoading?: boolean
+  isLooping?: boolean
   isMobile?: boolean
   isPlaying: boolean
   maxYear?: number
@@ -19,6 +21,8 @@ export interface TimelineBarProps {
   onChangePlaybackSpeed?: (arg0_speed: number) => void
   onChangeYear: (arg0_year: number) => void
   onClose?: () => void
+  onToggleCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
+  onToggleLoop?: React.Dispatch<React.SetStateAction<boolean>>
   onTogglePlay: () => void
   onToggleSnapToKeyframes?: (arg0_snap: boolean) => void
   playbackSpeed?: number
@@ -40,7 +44,9 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     availableKeyframes: available_keyframes = [],
     currentYear: current_year,
     frameSyncPendingRef: frame_sync_pending_ref,
+    isCollapsed: is_collapsed_prop,
     isLoading: is_loading = false,
+    isLooping: is_looping_prop,
     isMobile: is_mobile = false,
     isPlaying: is_playing,
     maxYear: raw_max_year,
@@ -48,6 +54,8 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     onChangePlaybackSpeed: on_change_playback_speed,
     onChangeYear: on_change_year,
     onClose: on_close,
+    onToggleCollapsed: on_toggle_collapsed,
+    onToggleLoop: on_toggle_loop,
     onTogglePlay: on_toggle_play,
     onToggleSnapToKeyframes: on_toggle_snap_to_keyframes,
     playbackSpeed: playback_speed = 1,
@@ -119,9 +127,13 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   t = localisation.t
   ;[custom_speed_input, set_custom_speed_input] = useState(String(playback_speed))
   ;[gmt_day_key, set_gmt_day_key] = useState<string>(() => UfDate.getCurrentGmtDayKey())
-  ;[is_collapsed, set_is_collapsed] = useState(false)
+  let [internal_is_collapsed, set_internal_is_collapsed] = useState(false)
+  is_collapsed = (is_collapsed_prop !== undefined) ? is_collapsed_prop : internal_is_collapsed
+  set_is_collapsed = on_toggle_collapsed || set_internal_is_collapsed
   ;[is_date_picker_open, set_is_date_picker_open] = useState(false)
-  ;[is_looping, set_is_looping] = useState(false)
+  let [internal_is_looping, set_internal_is_looping] = useState(false)
+  is_looping = (is_looping_prop !== undefined) ? is_looping_prop : internal_is_looping
+  set_is_looping = on_toggle_loop || set_internal_is_looping
   ;[is_settings_open, set_is_settings_open] = useState(false)
   ;[legend_bottom_clearance, set_legend_bottom_clearance] = useState(0)
   ;[loading_pct, set_loading_pct] = useState(0)

@@ -83,6 +83,7 @@ export interface MapViewerHUDProps {
   onDoubleClick?: () => void
   onFinishDraw?: () => void
   onIsolateCategory?: (arg0_id: number | null) => void
+  onResetDefaults?: () => void
   onResizeColourbarWidth?: (arg0_w: number) => void
   onShareLink?: () => void
   onToggleAnalytics: () => void
@@ -209,6 +210,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let on_double_click = props.onDoubleClick
   let on_finish_draw = props.onFinishDraw
   let on_isolate_category = props.onIsolateCategory
+  let on_reset_defaults = props.onResetDefaults
   let on_resize_colourbar_width = props.onResizeColourbarWidth
   let on_share_link = props.onShareLink
   let on_toggle_analytics = props.onToggleAnalytics
@@ -884,6 +886,24 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                     {t.settings.tooltipsDesc || (t.hud.hideTooltips || 'Disable Tooltips')}
                   </span>
                 </div>
+
+                {/* Reset Default Settings */}
+                {on_reset_defaults && (
+                  <div className="space-y-1.5 pt-2 border-t border-border">
+                    <button
+                      id="dataview-reset-defaults-btn"
+                      type="button"
+                      onClick={on_reset_defaults}
+                      className="w-full h-8 px-2.5 rounded-none border border-[rgb(200,40,40)]/70 bg-[rgb(200,40,40)]/15 hover:bg-[rgb(200,40,40)] text-white text-[var(--body-font-size)] font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <Icon name="restart_alt" className="text-sm" />
+                      <span>{t.settings.resetDefault || 'Reset Default'}</span>
+                    </button>
+                    <span className="text-[10px] text-muted-foreground block leading-normal">
+                      {t.settings.resetDefaultDesc || 'Clear saved settings and restore default display options and mapmodes.'}
+                    </span>
+                  </div>
+                )}
               </div>
             </>
           )}

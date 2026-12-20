@@ -9,6 +9,8 @@ import { isGlobePointVisible } from '@framework/stadester/stadester_heuristics'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 
+let EMPTY_RSNA_EXTENSIONS: any[] = []
+let GLOBE_RSNA_CULL_EXTENSIONS: any[] = [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })]
 let rsna_proj_geom_cache: WeakMap<object, Map<string, any[]>> = new WeakMap()
 
 export type RsnaDatasetMode = 'all' | 'harmonised' | 'br_mitchell' | 'wid' | 'global_collaboratory'
@@ -829,6 +831,7 @@ export function buildRsnaDeckLayers (arg0_params: BuildRsnaLayersParams): any[] 
         id: `rsna-cities-${params.projection}-${params.config.bucket}-${params.config.indicator}`,
         data: geoms.features,
         coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+        extensions: (params.projection === 'Globe') ? GLOBE_RSNA_CULL_EXTENSIONS : EMPTY_RSNA_EXTENSIONS,
         getFillColor: (arg0_f: any) => lookupRgba(arg0_f.id || arg0_f.properties?.id),
         getPosition: (arg0_f: any) => {
           let c = arg0_f.geometry.coordinates
@@ -880,7 +883,7 @@ export function buildRsnaDeckLayers (arg0_params: BuildRsnaLayersParams): any[] 
       id: `rsna-territories-${params.projection}-${params.config.granularity}-${params.config.bucket}-${params.config.indicator}-${params.config.source}-${geoms.features.length}`,
       data: feat_data,
       coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-      extensions: (params.projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+      extensions: (params.projection === 'Globe') ? GLOBE_RSNA_CULL_EXTENSIONS : EMPTY_RSNA_EXTENSIONS,
       filled: true,
       getFillColor: (arg0_f: any) => lookupRgba(arg0_f.id || arg0_f.properties?.id),
       getLineColor: (arg0_f: any) => {

@@ -23,6 +23,8 @@
     graticulesDesc: 'Toggle coordinate graticule grid lines over the map.',
     tooltips: 'Tooltips',
     tooltipsDesc: 'Display hover inspect values and metadata directly on the map cursor.',
+    resetDefault: 'Reset Default',
+    resetDefaultDesc: 'Clear saved settings and restore default display options and mapmodes.',
     enabled: 'ENABLED',
     disabled: 'DISABLED',
     close: 'Close settings',

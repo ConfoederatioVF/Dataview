@@ -70,7 +70,9 @@ import {
 
 let EMPTY_BORDER_LOOKUP: BorderLookup = buildBorderLookup()
 let EMPTY_CAPITALS_MAP = new Map<string, any>()
+let EMPTY_LAYER_EXTENSIONS: any[] = []
 let EMPTY_STADESTER_ARRAY: any[] = []
+let GLOBE_ANTIPODE_CULL_EXTENSIONS: any[] = [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })]
 
 
 /**
@@ -698,11 +700,20 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             ],
             coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
             _imageCoordinateSystem: (projection === 'Globe') ? 'lnglat' : undefined,
+            extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
             filled: true,
             getPolygon: (d: any) => d.polygon,
             getFillColor: [14, 18, 26, 255],
             stroked: false,
             parameters: { depthTest: false },
+            _subLayerProps: (projection === 'Globe')
+              ? {
+                  'polygons-fill': {
+                    tessellationResolution: 5,
+                    type: SafeSolidPolygonLayer as any,
+                  },
+                }
+              : undefined,
           })
         )
       }
@@ -723,7 +734,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             lineJointRounded: true,
             lineWidthUnits: 'pixels',
             parameters: { depthTest: false },
-            extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+            extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
           })
         )
       }
@@ -733,11 +744,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           new TileLayer({
             id: `esri-basemap-mercator-${basemap}`,
             data: esri_basemap_urls_obj[basemap],
-            maxCacheSize: 60,
+            maxCacheSize: 160,
+            maxRequests: 24,
             maxZoom: 18,
             minZoom: 0,
-            onViewportLoad: () => {
-              markBasemapViewportLoaded(`Mercator:${basemap}`)
+            onViewportLoad: (arg0_tiles?: any[]) => {
+              if (Array.isArray(arg0_tiles) && arg0_tiles.length > 0)
+                markBasemapViewportLoaded(`Mercator:${basemap}`)
             },
             refinementStrategy: 'no-overlap',
             tileSize: 256,
@@ -761,11 +774,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           new TileLayer({
             id: `esri-basemap-globe-${basemap}`,
             data: esri_basemap_urls_obj[basemap],
-            maxCacheSize: 60,
+            maxCacheSize: 256,
+            maxRequests: 24,
             maxZoom: 18,
             minZoom: 0,
-            onViewportLoad: () => {
-              markBasemapViewportLoaded(`Globe:${basemap}`)
+            onViewportLoad: (arg0_tiles?: any[]) => {
+              if (Array.isArray(arg0_tiles) && arg0_tiles.length > 0)
+                markBasemapViewportLoaded(`Globe:${basemap}`)
             },
             refinementStrategy: 'no-overlap',
             tileSize: 256,
@@ -791,11 +806,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             id: `esri-basemap-equirectangular-${basemap}`,
             data: esri_basemap_urls_obj[basemap],
             TilesetClass: EquirectangularTileset2D,
-            maxCacheSize: 60,
+            maxCacheSize: 160,
+            maxRequests: 24,
             maxZoom: 18,
             minZoom: 0,
-            onViewportLoad: () => {
-              markBasemapViewportLoaded(`Equirectangular:${basemap}`)
+            onViewportLoad: (arg0_tiles?: any[]) => {
+              if (Array.isArray(arg0_tiles) && arg0_tiles.length > 0)
+                markBasemapViewportLoaded(`Equirectangular:${basemap}`)
             },
             refinementStrategy: 'no-overlap',
             tileSize: 256,
@@ -820,6 +837,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         new PathLayer({
           id: `graticule-layer-${projection}`,
           data: graticule_paths,
+          extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
           getPath: (d: any) => d.path,
           getColor: [255, 255, 255, 38],
           coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
@@ -879,6 +897,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           id: `hollinger-land-surface-ocean-${projection}`,
           data: [{ polygon: ocean_poly }],
           coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+          extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
           filled: true,
           getFillColor: [
             37,
@@ -890,6 +909,14 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           parameters: { depthTest: false },
           pickable: false,
           stroked: false,
+          _subLayerProps: (projection === 'Globe')
+            ? {
+                'polygons-fill': {
+                  tessellationResolution: 5,
+                  type: SafeSolidPolygonLayer as any,
+                },
+              }
+            : undefined,
         })
       )
 
@@ -898,7 +925,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           id: `hollinger-land-surface-vector-${projection}-${options.timelineYear ?? 1950}`,
           data: vector_feats,
           coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-          extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+          extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
           filled: true,
           getFillColor: (arg0_f: any) => {
             let phase = arg0_f.properties?.phase
@@ -941,6 +968,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         new TesselatedBitmapLayer({
           id: `geopng-raster-cpu-${projection}`,
           bounds: raster_bounds,
+          extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
           image: rendered_canvas,
           opacity: opacity,
           pickable: !is_drawing,
@@ -1007,6 +1035,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           colorPalette: fast_ov ? fast_ov.colorPalette : palette,
           coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
           elevationScale: heightmap_config.elevationScale,
+          extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
           heightmapEnabled: heightmap_config.enabled,
           image: null,
           invertPalette: fast_ov ? fast_ov.invertPalette : Boolean(invert_palette),

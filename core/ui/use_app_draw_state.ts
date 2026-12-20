@@ -12,10 +12,10 @@ import type { MapModeItem } from '@framework/geopng/types.ts'
 
 export interface UseAppDrawStateOptions {
   initial_countries_mode?: boolean
+  initial_custom_vector_visible?: boolean
   set_inspect_data: React.Dispatch<React.SetStateAction<any>>
   set_map_modes?: React.Dispatch<React.SetStateAction<MapModeItem[]>>
   set_selected_city_key: React.Dispatch<React.SetStateAction<string | null>>
-  set_timeline_year: (arg0_yr: number) => void
   timeline_year: number
 }
 
@@ -67,17 +67,19 @@ export function matchesCountryFeature (arg0_a: CountryFeature, arg1_b: CountryFe
 export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
   //Convert from parameters
   let initial_countries_mode = Boolean(arg0_options.initial_countries_mode)
+  let initial_custom_vector_visible = arg0_options.initial_custom_vector_visible !== undefined
+    ? Boolean(arg0_options.initial_custom_vector_visible)
+    : true
   let set_inspect_data = arg0_options.set_inspect_data
   let set_map_modes = arg0_options.set_map_modes
   let set_selected_city_key = arg0_options.set_selected_city_key
-  let set_timeline_year = arg0_options.set_timeline_year
   let timeline_year = arg0_options.timeline_year
 
   //Declare local instance variables
   let [countries_mode, set_countries_mode] = useState<boolean>(initial_countries_mode)
   let [cursor_lng_lat, set_cursor_lng_lat] = useState<[number, number] | null>(null)
   let [custom_vector_dataset, set_custom_vector_dataset] = useState<CustomVectorDataset | null>(null)
-  let [custom_vector_visible, set_custom_vector_visible] = useState<boolean>(true)
+  let [custom_vector_visible, set_custom_vector_visible] = useState<boolean>(initial_custom_vector_visible)
   let [draw_points, set_draw_points] = useState<[number, number][]>([])
   let [drawn_polygon_feature, set_drawn_polygon_feature] = useState<CountryFeature | null>(null)
   let [hovered_country, set_hovered_country] = useState<CountryFeature | null>(null)
@@ -115,11 +117,6 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
             })
             set_custom_vector_dataset(dataset)
             set_custom_vector_visible(true)
-            if (dataset.targetYear !== undefined) {
-              set_timeline_year(dataset.targetYear)
-            } else if (dataset.maxYear !== undefined) {
-              set_timeline_year(dataset.maxYear)
-            }
           } catch (arg0_err) {
             console.error('[CustomVector] Failed to parse file:', arg0_err)
           }
@@ -127,7 +124,7 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
       }
       reader.readAsText(file)
     },
-    [set_timeline_year]
+    []
   )
 
   let handle_remove_custom_vector = useCallback(() => {

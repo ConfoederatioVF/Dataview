@@ -22,7 +22,7 @@ import {
 } from '@framework/geopng/types.ts'
 import { useCountryStatsAsync } from '@framework/geopng/use_country_stats_async.ts'
 import { normaliseStadesterVersions, resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
-import { ATLAS_CONFIG, MAP_CONFIG, MAPMODES_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, isPublicBuild, isRoleAllowed } from '@common'
+import { ATLAS_CONFIG, MAP_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, isPublicBuild, isRoleAllowed } from '@common'
 import { SidebarControls } from '@ui/leftbar/sidebar_controls'
 import { MapViewer } from '@ui/map/map_viewer'
 import { AnalyticsDrawer } from '@ui/rightbar/analytics_drawer'
@@ -30,6 +30,8 @@ import { TimelineBar } from '@ui/bottombar/timeline_bar'
 import { MobileNavBar } from '@ui/bottombar/mobile_nav_bar'
 import { VideoExportModal } from '@ui/export/video_export_modal'
 import { Icon } from '@ui/components/icon'
+import { resetSourcesCollapsedDefault } from '@ui/components/sources_section'
+import { resetPolitySectionCollapsedDefaults } from '@ui/map/historical_border_details_panel'
 import { useStadesterCities } from '@ui/map/use_stadester_cities'
 import { isStadesterTimelineWindowCovered } from '@framework/stadester/stadester_timeline_registry.ts'
 import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
@@ -42,10 +44,16 @@ import '@common/url/url_ids_client'
 import { getAppViewportSize, installMobileDesktopViewportReset } from '@framework/utils/mobile_viewport.ts'
 import {
   isDateLockedToNow,
+  isShareableMapPathname,
   parseUrlState,
   type ParsedUrlState,
   type UrlCameraState,
 } from '@framework/utils/url_state.ts'
+import {
+  loadUserSettings,
+  mergeInitialStateWithSavedSettings,
+  type PersistedUserSettings,
+} from '@framework/utils/user_settings_storage.ts'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { useAppLayoutState } from './use_app_layout_state'
 import { useHeadlessExport } from './export/use_headless_export'
@@ -53,6 +61,7 @@ import { getDefaultSelectorsForLayer, useAppLayersSync } from './use_app_layers_
 import { useAppDrawState } from './use_app_draw_state'
 import { useAppFileUpload } from './use_app_file_upload'
 import { useAppRasterBounds } from './use_app_raster_bounds'
+import { buildInitialMapModes, useAppSettingsPersistence } from './use_app_settings_persistence'
 import { useAppUrlSync } from './use_app_url_sync'
 
 export { getDefaultSelectorsForLayer }
@@ -64,19 +73,37 @@ export { getDefaultSelectorsForLayer }
  */
 export let App: React.FC = function () {
   //Function body
-  let initial_url_state = useMemo<ParsedUrlState>(() => {
-    if (typeof window !== 'undefined')
-      return parseUrlState(window.location.pathname, window.location.search)
+  let {
+    effective_initial_state,
+    is_full_share_url,
+    saved_user_settings,
+  } = useMemo<{
+    effective_initial_state: ParsedUrlState
+    is_full_share_url: boolean
+    saved_user_settings: PersistedUserSettings | null
+  }>(() => {
+    let url_state: ParsedUrlState = (typeof window !== 'undefined')
+      ? parseUrlState(window.location.pathname, window.location.search)
+      : {
+          hasAnyState: false,
+          isDynamicUrl: false,
+          isHeadlessExport: false,
+          isOgCapture: false,
+        }
+    let full_share = (typeof window !== 'undefined') ? isShareableMapPathname(window.location.pathname) : false
+    let saved = (url_state.isHeadlessExport || url_state.isOgCapture) ? null : loadUserSettings()
     return {
-      hasAnyState: false,
-      isDynamicUrl: false,
-      isHeadlessExport: false,
-      isOgCapture: false,
+      effective_initial_state: mergeInitialStateWithSavedSettings(url_state, saved, full_share),
+      is_full_share_url: full_share,
+      saved_user_settings: saved,
     }
   }, [])
 
-  let { t } = useLocalisation()
-  let layout_state = useAppLayoutState(initial_url_state)
+  let { resetLocale: reset_locale, t } = useLocalisation()
+  let layout_state = useAppLayoutState(effective_initial_state, {
+    colourbarWidth: saved_user_settings?.layout?.colourbarWidth,
+    sidebarWidth: saved_user_settings?.layout?.sidebarWidth,
+  })
   let {
     activeMobileTab: active_mobile_tab,
     colourbarWidth: colourbar_width,
@@ -96,35 +123,61 @@ export let App: React.FC = function () {
   } = layout_state
 
   let [absolute_breaks, set_absolute_breaks] = useState<string>(
-    initial_url_state.visualisation?.absoluteBreaks || '0, 10, 50, 100, 500, 1000'
+    effective_initial_state.visualisation?.absoluteBreaks || '0, 10, 50, 100, 500, 1000'
   )
   let [analytics_open, set_analytics_open] = useState<boolean>(false)
-  let [app_mode, set_app_mode] = useState<AppMode>('Single Image')
+  let [app_mode, set_app_mode] = useState<AppMode>(
+    saved_user_settings?.manualUpload?.appMode || 'Single Image'
+  )
   let [basemap, set_basemap] = useState<string>(
-    initial_url_state.display?.basemap || MAP_CONFIG.basemapLayers[0]?.id || 'dark'
+    effective_initial_state.display?.basemap || MAP_CONFIG.basemapLayers[0]?.id || 'dark'
   )
   let [binning_config, set_binning_config] = useState<BinningConfig>(() => ({
-    enabled: Boolean(initial_url_state.binning?.enabled),
-    height: initial_url_state.binning?.height ?? 360,
-    method: initial_url_state.binning?.method ?? 'average',
-    width: initial_url_state.binning?.width ?? 720,
+    enabled: Boolean(effective_initial_state.binning?.enabled),
+    height: effective_initial_state.binning?.height ?? 360,
+    method: effective_initial_state.binning?.method ?? 'average',
+    width: effective_initial_state.binning?.width ?? 720,
   }))
   let [bounds_mode, set_bounds_mode] = useState<BoundsMode>(
-    initial_url_state.visualisation?.boundsMode || 'Manual'
+    effective_initial_state.visualisation?.boundsMode || 'Manual'
   )
   let [circle_overlay_config, set_circle_overlay_config] = useState<CircleOverlayConfig>(() => ({
-    baseRadius: initial_url_state.circleOverlay?.baseRadius ?? 1.0,
-    enabled: Boolean(initial_url_state.circleOverlay?.enabled),
-    haloWidth: initial_url_state.circleOverlay?.haloWidth ?? 1,
-    percentileCutoff: initial_url_state.circleOverlay?.percentileCutoff ?? 99,
-    strokeWidth: initial_url_state.circleOverlay?.strokeWidth ?? 2,
+    baseRadius: effective_initial_state.circleOverlay?.baseRadius ?? 1.0,
+    enabled: Boolean(effective_initial_state.circleOverlay?.enabled),
+    haloWidth: effective_initial_state.circleOverlay?.haloWidth ?? 1,
+    percentileCutoff: effective_initial_state.circleOverlay?.percentileCutoff ?? 99,
+    strokeWidth: effective_initial_state.circleOverlay?.strokeWidth ?? 2,
   }))
-  let [clip_max, set_clip_max] = useState<boolean>(Boolean(initial_url_state.visualisation?.clipMax))
+  let [clip_max, set_clip_max] = useState<boolean>(Boolean(effective_initial_state.visualisation?.clipMax))
   let [color_palette, set_color_palette] = useState<ColorPalette>(
-    initial_url_state.visualisation?.colorPalette || 'Plasma'
+    effective_initial_state.visualisation?.colorPalette || 'Plasma'
   )
-  let [data_format, set_data_format] = useState<DataFormat>('float32')
+  let [data_format, set_data_format] = useState<DataFormat>(
+    saved_user_settings?.manualUpload?.dataFormat === 'int32' ? 'int32' : 'float32'
+  )
   let [floating_panels_count, set_floating_panels_count] = useState<number>(0)
+  let [is_manual_raster_active, set_is_manual_raster_active] = useState<boolean>(false)
+  let [is_sidebar_collapsed, set_is_sidebar_collapsed] = useState<boolean>(
+    Boolean(saved_user_settings?.layout?.isSidebarCollapsed)
+  )
+  let [manual_upload_tab, set_manual_upload_tab] = useState<'raster' | 'vector'>(
+    saved_user_settings?.manualUpload?.activeTab === 'vector' ? 'vector' : 'raster'
+  )
+  let [mapmodes_collapsed, set_mapmodes_collapsed] = useState<boolean>(
+    Boolean(saved_user_settings?.layout?.mapmodesCollapsed)
+  )
+  let [mapmodes_expanded_nodes, set_mapmodes_expanded_nodes] = useState<Record<string, boolean>>(() => ({
+    overlays: true,
+    ...(saved_user_settings?.layout?.mapmodesExpandedNodes || {}),
+  }))
+  let [open_folders, set_open_folders] = useState<Record<string, boolean>>(() => ({
+    binning: false,
+    description: true,
+    manual: false,
+    visual: false,
+    ...(saved_user_settings?.layout?.openFolders || {}),
+  }))
+  let [reset_nonce, set_reset_nonce] = useState<number>(0)
   let close_all_floating_panels_ref = useRef<() => void>(() => {})
 
   let handle_floating_panels_state_change = useCallback((arg0_count: number, arg1_close_all: () => void) => {
@@ -158,17 +211,17 @@ export let App: React.FC = function () {
     configured_stadester_versions.some((arg0_v) => default_data_layers.includes(arg0_v.id))
 
   let [heightmap_config, set_heightmap_config] = useState<HeightmapConfig>(() => ({
-    blendWeight: initial_url_state.heightmap?.blendWeight ?? 0.5,
-    elevationScale: initial_url_state.heightmap?.elevationScale ?? 800000,
-    enabled: Boolean(initial_url_state.heightmap?.enabled),
-    heightScaleMode: initial_url_state.heightmap?.heightScaleMode ?? 'linear',
-    opacity: initial_url_state.heightmap?.opacity ?? 0.9,
-    opacityByPercentile: Boolean(initial_url_state.heightmap?.opacityByPercentile),
-    opacityByPercentileStrength: initial_url_state.heightmap?.opacityByPercentileStrength ?? 1.0,
-    resolutionArcmin: initial_url_state.heightmap?.resolutionArcmin ?? 60,
+    blendWeight: effective_initial_state.heightmap?.blendWeight ?? 0.5,
+    elevationScale: effective_initial_state.heightmap?.elevationScale ?? 800000,
+    enabled: Boolean(effective_initial_state.heightmap?.enabled),
+    heightScaleMode: effective_initial_state.heightmap?.heightScaleMode ?? 'linear',
+    opacity: effective_initial_state.heightmap?.opacity ?? 0.9,
+    opacityByPercentile: Boolean(effective_initial_state.heightmap?.opacityByPercentile),
+    opacityByPercentileStrength: effective_initial_state.heightmap?.opacityByPercentileStrength ?? 1.0,
+    resolutionArcmin: effective_initial_state.heightmap?.resolutionArcmin ?? 60,
   }))
   let [historical_borders_config, set_historical_borders_config] = useState<HistoricalBordersConfig>(() => {
-    let url_b = initial_url_state.borders
+    let url_b = effective_initial_state.borders
     let init_ds = normaliseBorderDatasetId(url_b?.dataset, default_border_dataset)
     let atlas_layer = (init_ds === 'dejure_borders')
       ? (ATLAS_CONFIG?.dejure_borders || ATLAS_CONFIG?.simplified_borders)
@@ -191,116 +244,112 @@ export let App: React.FC = function () {
   })
   let [info_panel_open, set_info_panel_open] = useState<boolean>(false)
   let [inspect_data, set_inspect_data] = useState<any>(null)
-  let [invert_palette, set_invert_palette] = useState<boolean>(Boolean(initial_url_state.visualisation?.invertPalette))
-  let [is_locked_to_now, set_is_locked_to_now] = useState<boolean>(Boolean(initial_url_state.isNow))
+  let [invert_palette, set_invert_palette] = useState<boolean>(Boolean(effective_initial_state.visualisation?.invertPalette))
+  let [is_locked_to_now, set_is_locked_to_now] = useState<boolean>(Boolean(effective_initial_state.isNow))
   let [is_playing, set_is_playing] = useState<boolean>(false)
   let [legend_subtitle, set_legend_subtitle] = useState<string>('')
   let [legend_title, set_legend_title] = useState<string>('Value')
-  let [log_sigma, set_log_sigma] = useState<number>(initial_url_state.visualisation?.logSigma ?? 1.0)
+  let [log_sigma, set_log_sigma] = useState<number>(effective_initial_state.visualisation?.logSigma ?? 1.0)
   let [map_modes, set_map_modes] = useState<MapModeItem[]>(() =>
-    MAPMODES_CONFIG.modes.map((arg0_m) => {
-      let active_val = arg0_m.active ?? false
-      if (arg0_m.id === 'spike_map' && initial_url_state.heightmap?.enabled !== undefined)
-        active_val = Boolean(initial_url_state.heightmap.enabled)
-      else if (arg0_m.id === 'circle_sizing' && initial_url_state.circleOverlay?.enabled !== undefined)
-        active_val = Boolean(initial_url_state.circleOverlay.enabled)
-      else if (arg0_m.id === 'country_analysis' && initial_url_state.countriesMode !== undefined)
-        active_val = Boolean(initial_url_state.countriesMode)
-      else if (arg0_m.id === 'historical_borders')
-        active_val = initial_url_state.borders?.enabled !== undefined ? initial_url_state.borders.enabled : default_borders_enabled
-      return {
-        active: active_val,
-        id: arg0_m.id,
-        label: arg0_m.label,
-      }
-    })
+    buildInitialMapModes(
+      effective_initial_state,
+      saved_user_settings?.mapModes,
+      default_borders_enabled,
+      is_full_share_url
+    )
   )
-  let [max_val_override, set_max_val_override] = useState<string>(initial_url_state.visualisation?.maxValOverride || '')
-  let [min_val_override, set_min_val_override] = useState<string>(initial_url_state.visualisation?.minValOverride || '')
-  let [opacity, set_opacity] = useState<number>(initial_url_state.visualisation?.opacity ?? 0.85)
+  let [max_val_override, set_max_val_override] = useState<string>(effective_initial_state.visualisation?.maxValOverride || '')
+  let [min_val_override, set_min_val_override] = useState<string>(effective_initial_state.visualisation?.minValOverride || '')
+  let [opacity, set_opacity] = useState<number>(effective_initial_state.visualisation?.opacity ?? 0.85)
   let [percentile_list, set_percentile_list] = useState<string>(
-    initial_url_state.visualisation?.percentileList || MAP_CONFIG.defaultPercentileBreaks || '0, 1, 5, 25, 50, 75, 95, 99, 100'
+    effective_initial_state.visualisation?.percentileList || MAP_CONFIG.defaultPercentileBreaks || '0, 1, 5, 25, 50, 75, 95, 99, 100'
   )
-  let [performant_mode, set_performant_mode] = useState<boolean>(Boolean(initial_url_state.display?.performantMode))
-  let [playback_speed, set_playback_speed] = useState<number>(1)
-  let [projection, set_projection] = useState<ProjectionType>(initial_url_state.projection || 'Mercator')
-  let [scale_type, set_scale_type] = useState<ScaleType>(initial_url_state.visualisation?.scaleType || 'pseudo-log')
+  let [performant_mode, set_performant_mode] = useState<boolean>(Boolean(effective_initial_state.display?.performantMode))
+  let [playback_speed, set_playback_speed] = useState<number>(saved_user_settings?.timeline?.playbackSpeed ?? 1)
+  let [projection, set_projection] = useState<ProjectionType>(effective_initial_state.projection || 'Mercator')
+  let [scale_type, set_scale_type] = useState<ScaleType>(effective_initial_state.visualisation?.scaleType || 'pseudo-log')
   let [selected_city_key, set_selected_city_key] = useState<string | null>(null)
   let [selected_city_point, set_selected_city_point] = useState<CityPoint | null>(null)
   let [settings_drawer_open, set_settings_drawer_open] = useState<boolean>(false)
   let [show_graticule, set_show_graticule] = useState<boolean>(
-    initial_url_state.display?.showGraticule !== undefined ? initial_url_state.display.showGraticule : true
+    effective_initial_state.display?.showGraticule !== undefined ? effective_initial_state.display.showGraticule : true
   )
   let [show_tooltips, set_show_tooltips] = useState<boolean>(
-    initial_url_state.display?.showTooltips !== undefined ? initial_url_state.display.showTooltips : true
+    effective_initial_state.display?.showTooltips !== undefined ? effective_initial_state.display.showTooltips : true
   )
-  let [snap_to_keyframes, set_snap_to_keyframes] = useState<boolean>(Boolean(initial_url_state.visualisation?.snapToKeyframes))
+  let [snap_to_keyframes, set_snap_to_keyframes] = useState<boolean>(Boolean(effective_initial_state.visualisation?.snapToKeyframes))
   let [stadester_config, set_stadester_config] = useState<StadesterConfig>(() => {
     let opts = STADESTER_CONFIG?.stadester?.display_options || {}
     return {
-      bubbleSize: initial_url_state.stadester?.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize ?? 0.4,
-      capitalColorMode: initial_url_state.stadester?.capitalColorMode ?? opts.capital_color_mode ?? opts.capitalColorMode ?? 'state',
-      capitalConstantColor: initial_url_state.stadester?.capitalConstantColor ?? opts.capital_constant_color ?? opts.capitalConstantColor ?? '#FFDC00',
-      colorMode: initial_url_state.stadester?.colorMode ?? opts.color_mode ?? opts.colorMode ?? 'growth',
-      dataset: initial_url_state.stadester?.dataset || default_stadester_dataset,
+      bubbleSize: effective_initial_state.stadester?.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize ?? 0.4,
+      capitalColorMode: effective_initial_state.stadester?.capitalColorMode ?? opts.capital_color_mode ?? opts.capitalColorMode ?? 'state',
+      capitalConstantColor: effective_initial_state.stadester?.capitalConstantColor ?? opts.capital_constant_color ?? opts.capitalConstantColor ?? '#FFDC00',
+      colorMode: effective_initial_state.stadester?.colorMode ?? opts.color_mode ?? opts.colorMode ?? 'growth',
+      dataset: effective_initial_state.stadester?.dataset || default_stadester_dataset,
       display_options: opts,
-      enabled: initial_url_state.stadester?.enabled !== undefined ? initial_url_state.stadester.enabled : default_stadester_enabled,
-      filled: initial_url_state.stadester?.filled ?? opts.filled ?? true,
-      growthPalette: initial_url_state.stadester?.growthPalette ?? opts.growth_palette ?? opts.growthPalette ?? 'Rainbow',
-      halo: initial_url_state.stadester?.halo ?? opts.halo ?? false,
-      heuristicCulling: initial_url_state.stadester?.heuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true,
-      labelCollision: initial_url_state.stadester?.labelCollision ?? opts.label_collision ?? opts.labelCollision ?? true,
-      largeCityContrast: initial_url_state.stadester?.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
-      maxCities: initial_url_state.stadester?.maxCities ?? opts.max_cities ?? opts.maxCities ?? 4000,
-      minPop: initial_url_state.stadester?.minPop ?? opts.min_pop ?? opts.minPop ?? 1000,
-      opacity: initial_url_state.stadester?.opacity ?? opts.opacity ?? 0.7,
-      populationPalette: initial_url_state.stadester?.populationPalette ?? opts.population_palette ?? opts.populationPalette ?? 'Plasma',
-      regionPalette: initial_url_state.stadester?.regionPalette ?? opts.region_palette ?? opts.regionPalette ?? 'Default',
-      showCapitals: initial_url_state.stadester?.showCapitals ?? opts.show_capitals ?? opts.showCapitals ?? true,
-      showCapitalUnderlines: initial_url_state.stadester?.showCapitalUnderlines ?? opts.show_capital_underlines ?? opts.showCapitalUnderlines ?? false,
-      showLabels: initial_url_state.stadester?.showLabels ?? opts.show_labels ?? opts.showLabels ?? true,
+      enabled: effective_initial_state.stadester?.enabled !== undefined ? effective_initial_state.stadester.enabled : default_stadester_enabled,
+      filled: effective_initial_state.stadester?.filled ?? opts.filled ?? true,
+      growthPalette: effective_initial_state.stadester?.growthPalette ?? opts.growth_palette ?? opts.growthPalette ?? 'Rainbow',
+      halo: effective_initial_state.stadester?.halo ?? opts.halo ?? false,
+      heuristicCulling: effective_initial_state.stadester?.heuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true,
+      labelCollision: effective_initial_state.stadester?.labelCollision ?? opts.label_collision ?? opts.labelCollision ?? true,
+      largeCityContrast: effective_initial_state.stadester?.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
+      maxCities: effective_initial_state.stadester?.maxCities ?? opts.max_cities ?? opts.maxCities ?? 4000,
+      minPop: effective_initial_state.stadester?.minPop ?? opts.min_pop ?? opts.minPop ?? 1000,
+      opacity: effective_initial_state.stadester?.opacity ?? opts.opacity ?? 0.7,
+      populationPalette: effective_initial_state.stadester?.populationPalette ?? opts.population_palette ?? opts.populationPalette ?? 'Plasma',
+      regionPalette: effective_initial_state.stadester?.regionPalette ?? opts.region_palette ?? opts.regionPalette ?? 'Default',
+      showCapitals: effective_initial_state.stadester?.showCapitals ?? opts.show_capitals ?? opts.showCapitals ?? true,
+      showCapitalUnderlines: effective_initial_state.stadester?.showCapitalUnderlines ?? opts.show_capital_underlines ?? opts.showCapitalUnderlines ?? false,
+      showLabels: effective_initial_state.stadester?.showLabels ?? opts.show_labels ?? opts.showLabels ?? true,
     }
   })
+  let [timeline_collapsed, set_timeline_collapsed] = useState<boolean>(
+    Boolean(saved_user_settings?.timeline?.isCollapsed)
+  )
+  let [timeline_looping, set_timeline_looping] = useState<boolean>(
+    Boolean(saved_user_settings?.timeline?.isLooping)
+  )
   let [timeline_year, set_timeline_year] = useState<number>(() => {
-    if (initial_url_state.timelineYear !== undefined)
-      return initial_url_state.timelineYear
+    if (effective_initial_state.timelineYear !== undefined)
+      return effective_initial_state.timelineYear
     return 1950
   })
   let [isolated_category_id, set_isolated_category_id] = useState<number | null>(
-    initial_url_state.isolatedCategoryId !== undefined ? initial_url_state.isolatedCategoryId : null
+    effective_initial_state.isolatedCategoryId !== undefined ? effective_initial_state.isolatedCategoryId : null
   )
   let [land_surface_mode, set_land_surface_mode] = useState<'raster' | 'vector'>(
-    initial_url_state.landSurfaceMode || 'raster'
+    effective_initial_state.landSurfaceMode || 'raster'
   )
   let [sync_month_with_timeline, set_sync_month_with_timeline] = useState<boolean>(
-    initial_url_state.syncMonthWithTimeline !== undefined ? initial_url_state.syncMonthWithTimeline : true
+    effective_initial_state.syncMonthWithTimeline !== undefined ? effective_initial_state.syncMonthWithTimeline : true
   )
   let [rsna_config, set_rsna_config] = useState<RsnaConfig>(() => ({
-    bucket: initial_url_state.rsna?.bucket || 'J_NATIONAL_ACCOUNTS',
-    granularity: initial_url_state.rsna?.granularity || 'active',
-    indicator: initial_url_state.rsna?.indicator || 'gdp_fy2000',
+    bucket: effective_initial_state.rsna?.bucket || 'J_NATIONAL_ACCOUNTS',
+    granularity: effective_initial_state.rsna?.granularity || 'active',
+    indicator: effective_initial_state.rsna?.indicator || 'gdp_fy2000',
     pinnedTerritoryIds: [],
     selectedTerritoryId: null,
-    source: initial_url_state.rsna?.source || 'harmonised',
-    windowYears: initial_url_state.rsna?.windowYears || 5,
+    source: effective_initial_state.rsna?.source || 'harmonised',
+    windowYears: effective_initial_state.rsna?.windowYears || 5,
   }))
   let camera_state_ref = useRef<UrlCameraState>({
-    bearing: initial_url_state.camera?.bearing ?? 0,
-    lat: initial_url_state.camera?.lat ?? (MAP_CONFIG.mapDefines?.initialMercator?.latitude ?? 20),
-    lng: initial_url_state.camera?.lng ?? (MAP_CONFIG.mapDefines?.initialMercator?.longitude ?? 0),
-    pitch: initial_url_state.camera?.pitch ?? 0,
-    zoom: initial_url_state.camera?.zoom ?? (MAP_CONFIG.mapDefines?.initialMercator?.zoom ?? 0.95),
+    bearing: effective_initial_state.camera?.bearing ?? 0,
+    lat: effective_initial_state.camera?.lat ?? (MAP_CONFIG.mapDefines?.initialMercator?.latitude ?? 20),
+    lng: effective_initial_state.camera?.lng ?? (MAP_CONFIG.mapDefines?.initialMercator?.longitude ?? 0),
+    pitch: effective_initial_state.camera?.pitch ?? 0,
+    zoom: effective_initial_state.camera?.zoom ?? (MAP_CONFIG.mapDefines?.initialMercator?.zoom ?? 0.95),
   })
   let pending_initial_layer_opts_ref = useRef<{
     isolatedCategoryId?: number | null
     landSurfaceMode?: 'raster' | 'vector'
     rsna?: ParsedUrlState['rsna']
   } | null>(
-    (initial_url_state.isolatedCategoryId !== undefined || initial_url_state.landSurfaceMode || initial_url_state.rsna)
+    (effective_initial_state.isolatedCategoryId !== undefined || effective_initial_state.landSurfaceMode || effective_initial_state.rsna)
       ? {
-          isolatedCategoryId: initial_url_state.isolatedCategoryId,
-          landSurfaceMode: initial_url_state.landSurfaceMode,
-          rsna: initial_url_state.rsna,
+          isolatedCategoryId: effective_initial_state.isolatedCategoryId,
+          landSurfaceMode: effective_initial_state.landSurfaceMode,
+          rsna: effective_initial_state.rsna,
         }
       : null
   )
@@ -308,6 +357,9 @@ export let App: React.FC = function () {
   let [user_role, set_user_role] = useState<UserRole>(() => {
     if (isPublicBuild())
       return 'default'
+    let saved_role = saved_user_settings?.layout?.userRole
+    if (saved_role && isRoleAllowed(saved_role))
+      return saved_role
     return isRoleAllowed(default_app_role) ? default_app_role : 'default'
   })
   let [video_export_open, set_video_export_open] = useState<boolean>(false)
@@ -330,11 +382,10 @@ export let App: React.FC = function () {
   } = useAppLayersSync({
     default_data_layers,
     default_stadester_enabled,
-    initial_url_state,
+    initial_url_state: effective_initial_state,
     is_mobile,
     raster_pipeline_ref,
     set_color_palette,
-    set_data_format,
     set_historical_borders_config,
     set_invert_palette,
     set_legend_subtitle,
@@ -382,15 +433,19 @@ export let App: React.FC = function () {
     set_custom_vector_visible,
     set_hovered_country,
   } = useAppDrawState({
-    initial_countries_mode: Boolean(initial_url_state.countriesMode),
+    initial_countries_mode: Boolean(effective_initial_state.countriesMode),
+    initial_custom_vector_visible: saved_user_settings?.manualUpload?.customVectorVisible ?? true,
     set_inspect_data,
     set_map_modes,
     set_selected_city_key,
-    set_timeline_year,
     timeline_year,
   })
 
   let deferred_selected_countries = useDeferredValue(selected_countries)
+  let effective_raster_app_mode: AppMode = (is_manual_raster_active && app_mode === 'Image Difference')
+    ? 'Image Difference'
+    : 'Single Image'
+  let server_layer_format: DataFormat = (active_layer?.encoding as DataFormat) || (active_layer as any)?.format || 'float32'
 
   let {
     activeFileName: active_file_name,
@@ -403,8 +458,6 @@ export let App: React.FC = function () {
     rasterB: raster_b,
     rasterCacheRef: raster_cache_ref,
     rasterVersion: raster_version,
-    rawBytesA: raw_bytes_a,
-    rawBytesB: raw_bytes_b,
     selectLayerFast: select_layer_fast,
     setActiveFileName: set_active_file_name,
     setDiffNameA: set_diff_name_a,
@@ -419,9 +472,9 @@ export let App: React.FC = function () {
     activeLayer: active_layer,
     activeLayerId: active_layer_id,
     activeVariableSelectors: active_variable_selectors,
-    appMode: app_mode,
+    appMode: effective_raster_app_mode,
     boundsMode: bounds_mode,
-    dataFormat: data_format,
+    dataFormat: server_layer_format,
     disableFastGpuPush: Boolean(video_export_open || countries_mode || binning_config.enabled || land_surface_mode === 'vector'),
     isHeadlessExport: is_headless_export,
     isOgCapture: is_og_capture,
@@ -433,15 +486,48 @@ export let App: React.FC = function () {
     syncMonthWithTimeline: sync_month_with_timeline,
     timelineYear: timeline_year,
   })
+
+  let {
+    clear_manual_rasters,
+    handle_file_upload,
+  } = useAppFileUpload({
+    active_file_name,
+    active_layer_id,
+    app_mode,
+    data_format,
+    diff_name_a,
+    diff_name_b,
+    is_manual_raster_active,
+    set_active_file_name,
+    set_active_layer_id,
+    set_bounds_mode,
+    set_diff_name_a,
+    set_diff_name_b,
+    set_is_manual_raster_active,
+    set_legend_subtitle,
+    set_legend_title,
+    set_max_val_override,
+    set_min_val_override,
+    set_raster_a,
+    set_raster_b,
+    set_raster_version,
+    set_raw_bytes_a,
+    set_raw_bytes_b,
+    t,
+  })
+
   raster_pipeline_ref.current = {
     activeFileName: active_file_name,
+    clearManualRasters: clear_manual_rasters,
     diffNameA: diff_name_a,
     diffNameB: diff_name_b,
+    isManualRasterActive: is_manual_raster_active,
     selectLayerFast: select_layer_fast,
     setActiveFileName: set_active_file_name,
     setDiffNameA: set_diff_name_a,
     setDiffNameB: set_diff_name_b,
     setRasterA: set_raster_a,
+    setRasterB: set_raster_b,
     setRasterVersion: set_raster_version,
   }
 
@@ -456,7 +542,7 @@ export let App: React.FC = function () {
     absolute_breaks,
     active_layer,
     active_variable_selectors,
-    app_mode,
+    app_mode: effective_raster_app_mode,
     binning_config,
     bounds_mode,
     max_val_override,
@@ -684,7 +770,7 @@ export let App: React.FC = function () {
 
   useHeadlessExport({
     activeLayer: active_layer,
-    dataFormat: data_format,
+    dataFormat: server_layer_format,
     isHeadlessExport: is_headless_export,
     layers: layers,
     performantMode: performant_mode,
@@ -743,6 +829,7 @@ export let App: React.FC = function () {
     handleCameraCommit: handle_camera_commit,
     handleShareLink: handle_share_link,
     registerCameraSetter: register_camera_setter,
+    resetUrlToDefault: reset_url_to_default,
     shareCopied: share_copied,
   } = useAppUrlSync({
     absolute_breaks,
@@ -927,30 +1014,237 @@ export let App: React.FC = function () {
     }
   }, [])
 
-  let { handle_file_upload } = useAppFileUpload({
-    active_file_name,
+  let {
+    markResetSuppression: mark_reset_suppression,
+  } = useAppSettingsPersistence({
+    absolute_breaks,
+    active_layer_id,
+    active_variable_selectors,
     app_mode,
+    basemap,
+    binning_config,
+    bounds_mode,
+    circle_overlay_config,
+    clip_max,
+    color_palette,
+    colourbar_width,
+    countries_mode,
+    custom_vector_visible,
     data_format,
-    diff_name_a,
-    diff_name_b,
-    raw_bytes_a,
-    raw_bytes_b,
-    set_active_file_name,
+    heightmap_config,
+    historical_borders_config,
+    invert_palette,
+    is_full_share_url,
+    is_headless_export,
+    is_layers_hydrated,
+    is_og_capture,
+    is_sidebar_collapsed,
+    isolated_category_id,
+    land_surface_mode,
+    legend_position,
+    log_sigma,
+    manual_upload_tab,
+    map_modes,
+    mapmodes_collapsed,
+    mapmodes_expanded_nodes,
+    max_val_override,
+    min_val_override,
+    opacity,
+    open_folders,
+    percentile_list,
+    performant_mode,
+    playback_speed,
+    projection,
+    reset_nonce,
+    rsna_config,
+    scale_type,
+    show_graticule,
+    show_tooltips,
+    sidebar_width,
+    snap_to_keyframes,
+    stadester_config,
+    sync_month_with_timeline,
+    timeline_collapsed,
+    timeline_looping,
+    user_role,
+  })
+
+  let handle_reset_defaults = useCallback(() => {
+    mark_reset_suppression()
+    reset_locale()
+    resetSourcesCollapsedDefault()
+    resetPolitySectionCollapsedDefaults()
+    reset_url_to_default()
+    pending_initial_layer_opts_ref.current = null
+
+    clear_manual_rasters()
+    clear_raster_cache()
+    set_raster_a(null)
+    set_raster_b(null)
+    set_raster_version((arg0_v: number) => arg0_v + 1)
+
+    let layer_keys = Object.keys(layers)
+    let configured_default_raster = default_data_layers.find((arg0_k) =>
+      layer_keys.includes(arg0_k) && !arg0_k.includes('border') && !arg0_k.includes('stadester')
+    )
+    let default_layer_id = layers.default_basemap
+      ? 'default_basemap'
+      : (configured_default_raster || (layers.GDP_nominal_pc ? 'GDP_nominal_pc' : (layer_keys[0] || 'default_basemap')))
+
+    let border_layer = (default_border_dataset === 'dejure_borders')
+      ? (layers.dejure_borders || layers.simplified_borders || ATLAS_CONFIG?.dejure_borders || ATLAS_CONFIG?.simplified_borders)
+      : (layers.defacto_borders || layers.detailed_borders || ATLAS_CONFIG?.defacto_borders || ATLAS_CONFIG?.detailed_borders)
+    let resolved_border_appearance = resolveHistoricalBordersAppearance(border_layer, DEFAULT_HISTORICAL_BORDERS_CONFIG)
+
+    let stadester_layer = layers.stadester || STADESTER_CONFIG?.stadester
+    let stad_opts = stadester_layer?.display_options || {}
+
+    set_active_layer_id(default_layer_id)
+    set_active_variable_selectors({ gender: ['t'], profession: ['agriculture'] })
+    set_sync_month_with_timeline(true)
+    set_land_surface_mode('raster')
+    set_isolated_category_id(null)
+    set_rsna_config({
+      bucket: 'J_NATIONAL_ACCOUNTS',
+      granularity: 'active',
+      indicator: 'gdp_fy2000',
+      pinnedTerritoryIds: [],
+      selectedTerritoryId: null,
+      source: 'harmonised',
+      windowYears: 5,
+    })
+
+    set_historical_borders_config({
+      ...DEFAULT_HISTORICAL_BORDERS_CONFIG,
+      ...resolved_border_appearance,
+      dataset: default_border_dataset,
+      display_options: border_layer?.display_options,
+      enabled: default_borders_enabled,
+      lineStyle: DEFAULT_HISTORICAL_BORDERS_CONFIG.lineStyle,
+      unifiedTiers: DEFAULT_HISTORICAL_BORDERS_CONFIG.unifiedTiers,
+    })
+    set_stadester_config({
+      bubbleSize: stad_opts.bubble_size ?? stad_opts.bubbleSize ?? 0.4,
+      capitalColorMode: stad_opts.capital_color_mode ?? stad_opts.capitalColorMode ?? 'state',
+      capitalConstantColor: stad_opts.capital_constant_color ?? stad_opts.capitalConstantColor ?? '#FFDC00',
+      colorMode: stad_opts.color_mode ?? stad_opts.colorMode ?? 'growth',
+      dataset: resolveDefaultStadesterDataset(stadester_layer),
+      display_options: stad_opts,
+      enabled: default_stadester_enabled,
+      filled: stad_opts.filled ?? true,
+      growthPalette: stad_opts.growth_palette ?? stad_opts.growthPalette ?? 'Rainbow',
+      halo: stad_opts.halo ?? false,
+      heuristicCulling: is_mobile
+        ? (stad_opts.mobile_heuristic_culling ?? stad_opts.mobileHeuristicCulling ?? stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true)
+        : (stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true),
+      labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
+      largeCityContrast: stad_opts.large_city_contrast ?? stad_opts.largeCityContrast,
+      maxCities: stad_opts.max_cities ?? stad_opts.maxCities ?? 4000,
+      minPop: stad_opts.min_pop ?? stad_opts.minPop ?? 1000,
+      opacity: stad_opts.opacity ?? 0.7,
+      populationPalette: stad_opts.population_palette ?? stad_opts.populationPalette ?? 'Plasma',
+      regionPalette: stad_opts.region_palette ?? stad_opts.regionPalette ?? 'Default',
+      showCapitalUnderlines: stad_opts.show_capital_underlines ?? stad_opts.showCapitalUnderlines ?? false,
+      showCapitals: stad_opts.show_capitals ?? stad_opts.showCapitals ?? true,
+      showLabels: stad_opts.show_labels ?? stad_opts.showLabels ?? true,
+    })
+    set_heightmap_config({
+      blendWeight: 0.5,
+      elevationScale: 800000,
+      enabled: false,
+      heightScaleMode: 'linear',
+      opacity: 0.9,
+      opacityByPercentile: false,
+      opacityByPercentileStrength: 1.0,
+      resolutionArcmin: 60,
+    })
+    set_circle_overlay_config({
+      baseRadius: 1.0,
+      enabled: false,
+      haloWidth: 1,
+      percentileCutoff: 99,
+      strokeWidth: 2,
+    })
+    handle_clear_countries()
+    handle_toggle_countries_mode(false)
+    set_map_modes(buildInitialMapModes(null, undefined, default_borders_enabled, false))
+
+    set_basemap(MAP_CONFIG.basemapLayers[0]?.id || 'dark')
+    set_projection('Mercator')
+    set_legend_position('top-left')
+    set_performant_mode(false)
+    set_show_graticule(true)
+    set_show_tooltips(true)
+    set_ui_visible(true)
+
+    set_opacity(0.85)
+    set_color_palette('Plasma')
+    set_invert_palette(false)
+    set_clip_max(false)
+    set_scale_type('pseudo-log')
+    set_log_sigma(1.0)
+    set_bounds_mode('Manual')
+    set_min_val_override('')
+    set_max_val_override('')
+    set_percentile_list(MAP_CONFIG.defaultPercentileBreaks || '0, 1, 5, 25, 50, 75, 95, 99, 100')
+    set_absolute_breaks('0, 10, 50, 100, 500, 1000')
+    set_snap_to_keyframes(false)
+    set_legend_title('Value')
+    set_legend_subtitle('')
+
+    set_binning_config({
+      enabled: false,
+      height: 360,
+      method: 'average',
+      width: 720,
+    })
+
+    set_playback_speed(1)
+    set_timeline_looping(false)
+    set_timeline_collapsed(false)
+
+    set_manual_upload_tab('raster')
+    set_app_mode('Single Image')
+    set_data_format('float32')
+    set_custom_vector_visible(true)
+
+    set_sidebar_width(336)
+    set_colourbar_width(336)
+    set_is_sidebar_collapsed(false)
+    set_open_folders({ binning: false, description: true, manual: false, visual: false })
+    set_mapmodes_collapsed(false)
+    set_mapmodes_expanded_nodes({ overlays: true })
+
+    if (!isPublicBuild())
+      set_user_role(isRoleAllowed(default_app_role) ? default_app_role : 'default')
+
+    set_reset_nonce((arg0_n) => arg0_n + 1)
+  }, [
+    clear_manual_rasters,
+    clear_raster_cache,
+    default_app_role,
+    default_border_dataset,
+    default_borders_enabled,
+    default_data_layers,
+    default_stadester_enabled,
+    handle_clear_countries,
+    handle_toggle_countries_mode,
+    is_mobile,
+    layers,
+    mark_reset_suppression,
+    reset_locale,
+    reset_url_to_default,
     set_active_layer_id,
-    set_bounds_mode,
-    set_diff_name_a,
-    set_diff_name_b,
-    set_legend_subtitle,
-    set_legend_title,
-    set_max_val_override,
-    set_min_val_override,
+    set_active_variable_selectors,
+    set_colourbar_width,
+    set_custom_vector_visible,
+    set_legend_position,
     set_raster_a,
     set_raster_b,
     set_raster_version,
-    set_raw_bytes_a,
-    set_raw_bytes_b,
-    t,
-  })
+    set_sidebar_width,
+    set_ui_visible,
+  ])
 
   let handle_toggle_snap_to_keyframes = useCallback(
     function (arg0_snap: boolean) {
@@ -1098,13 +1392,19 @@ export let App: React.FC = function () {
           basemap={basemap}
           setBasemap={set_basemap}
           cameraStateRef={camera_state_ref}
-          initialCamera={initial_url_state.camera}
-          initialSelectedCountryKeys={initial_url_state.selectedCountryKeys}
+          initialCamera={effective_initial_state.camera}
+          initialSelectedCountryKeys={effective_initial_state.selectedCountryKeys}
           isLoadingRaster={is_loading_raster}
           isOgCapture={is_og_capture}
+          mapmodesCollapsed={mapmodes_collapsed}
+          mapmodesExpandedNodes={mapmodes_expanded_nodes}
           onCameraCommit={handle_camera_commit}
+          onChangeMapmodesExpandedNodes={set_mapmodes_expanded_nodes}
+          onResetDefaults={handle_reset_defaults}
           onShareLink={handle_share_link}
+          onToggleMapmodesCollapsed={set_mapmodes_collapsed}
           registerCameraSetter={register_camera_setter}
+          resetNonce={reset_nonce}
           setShowGraticule={set_show_graticule}
           setShowTooltips={set_show_tooltips}
           shareCopied={share_copied}
@@ -1242,6 +1542,7 @@ export let App: React.FC = function () {
           isSettingsDrawerOpen={settings_drawer_open}
           isolatedCategoryId={isolated_category_id}
           rasterKey={raster_version}
+          resetNonce={reset_nonce}
           rsnaConfig={rsna_config}
           onForceRefresh={handle_force_refresh_analytics}
           onIsolateCategory={set_isolated_category_id}
@@ -1265,7 +1566,9 @@ export let App: React.FC = function () {
           availableKeyframes={available_keyframes}
           currentYear={timeline_year}
           frameSyncPendingRef={(is_headless_export || is_timelapse_exporting) ? stadester_frame_sync_ref : undefined}
+          isCollapsed={timeline_collapsed}
           isLoading={(is_headless_export || is_timelapse_exporting) ? (is_loading_raster || (stadester_config.enabled && stadester_result.isLoading)) : (is_loading_raster && !is_playing)}
+          isLooping={timeline_looping}
           isMobile={is_mobile}
           isPlaying={is_playing}
           maxYear={Math.max(
@@ -1276,6 +1579,8 @@ export let App: React.FC = function () {
           onChangePlaybackSpeed={set_playback_speed}
           onChangeYear={handle_change_year}
           onClose={() => set_active_mobile_tab(null)}
+          onToggleCollapsed={set_timeline_collapsed}
+          onToggleLoop={set_timeline_looping}
           onTogglePlay={() => set_is_playing((arg0_prev) => !arg0_prev)}
           onToggleSnapToKeyframes={handle_toggle_snap_to_keyframes}
           playbackSpeed={playback_speed}
@@ -1320,13 +1625,18 @@ export let App: React.FC = function () {
           invertPalette={invert_palette}
           isMobile={is_mobile}
           isLoadingLayers={is_loading_layers}
+          isSidebarCollapsed={is_sidebar_collapsed}
           layers={layers}
           legendSubtitle={legend_subtitle}
           legendTitle={legend_title}
           logSigma={log_sigma}
+          manualUploadTab={manual_upload_tab}
           mapModes={map_modes}
           maxValOverride={max_val_override}
           minValOverride={min_val_override}
+          onChangeManualUploadTab={set_manual_upload_tab}
+          onChangeOpenFolders={set_open_folders}
+          onChangeSidebarCollapsed={set_is_sidebar_collapsed}
           onChangeUserRole={handle_change_user_role}
           onChangeVariableSelector={handle_change_variable_selector}
           onClose={handle_close_mobile_tab}
@@ -1341,6 +1651,7 @@ export let App: React.FC = function () {
           onUploadCustomVector={handle_upload_custom_vector}
           onWidthChange={set_sidebar_width}
           opacity={opacity}
+          openFolders={open_folders}
           percentileList={percentile_list}
           absoluteBreaks={absolute_breaks}
           scaleType={scale_type}

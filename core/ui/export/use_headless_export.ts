@@ -116,6 +116,7 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
         raster_cache_ref.current.clear()
 
       let available_years = target_layer?.available_years || (target_layer as any)?.years || []
+      let effective_format: DataFormat = (target_layer?.encoding as DataFormat) || (target_layer as any)?.format || data_format
       let decoded: DecodedRaster | null = null
 
       if (available_years.length > 0) {
@@ -124,7 +125,7 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
           yr,
           available_years,
           selectors,
-          data_format,
+          effective_format,
           raster_cache_ref.current,
           has_selectors,
           layer_pixel_offset,
@@ -139,7 +140,7 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
           layer_id,
           yr,
           selectors,
-          data_format,
+          effective_format,
           raster_cache_ref.current,
           has_selectors,
           layer_pixel_offset,

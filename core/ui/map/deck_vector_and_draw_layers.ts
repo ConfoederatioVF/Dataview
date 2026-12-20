@@ -20,6 +20,9 @@ import { hexToRgb } from './deck_layer_palette_utils'
 import { ElevationSpikePoint } from './use_elevation_spikes'
 import { CirclePixelPoint } from './use_circle_overlay'
 
+let EMPTY_LAYER_EXTENSIONS: any[] = []
+let GLOBE_ANTIPODE_CULL_EXTENSIONS: any[] = [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })]
+
 export interface BuildElevationSpikesOptions {
   countries_mode?: boolean
   effective_selected_array: CountryFeature[]
@@ -69,6 +72,7 @@ export function buildElevationSpikesLayer (arg0_options: BuildElevationSpikesOpt
     flatShading: true,
     opacity: 1,
     elevationScale: 1,
+    extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
     coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
     pickable: !is_drawing,
     material: {
@@ -119,6 +123,7 @@ export function buildCircleOverlayLayers (arg0_options: BuildCircleOverlayOption
       lineWidthUnits: 'pixels',
       radiusUnits: (is_cartesian) ? 'common' : 'meters',
       coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+      extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
       pickable: false,
       parameters: { depthTest: false },
     }),
@@ -134,6 +139,7 @@ export function buildCircleOverlayLayers (arg0_options: BuildCircleOverlayOption
       lineWidthUnits: 'pixels',
       radiusUnits: (is_cartesian) ? 'common' : 'meters',
       coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+      extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
       pickable: !is_drawing,
       parameters: { depthTest: false },
     }),
@@ -281,7 +287,7 @@ export function buildCustomVectorLayer (arg0_options: BuildCustomVectorOptions):
         onHoverCustomVectorFeature(raw_feat, arg0_info.x, arg0_info.y)
       }
     },
-    extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+    extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
     _subLayerProps: {
       'polygons-fill': {
         type: SafeSolidPolygonLayer as any,
@@ -354,6 +360,7 @@ export function buildDrawnPolygonLayer (arg0_options: BuildDrawnPolygonOptions):
     lineJointRounded: true,
     lineWidthUnits: 'pixels',
     coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+    extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
     onClick: (arg0_info: any) => {
       if (is_drawing || !onSelectDrawnPolygon)
         return false
@@ -475,7 +482,7 @@ export function buildCountryHighlightLayers (arg0_options: BuildCountryHighlight
           },
         },
         parameters: { depthTest: false },
-        extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+        extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
       })
     )
   }
@@ -534,7 +541,7 @@ export function buildCountryHighlightLayers (arg0_options: BuildCountryHighlight
           },
         },
         parameters: { depthTest: false },
-        extensions: (projection === 'Globe') ? [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })] : [],
+        extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
       })
     )
   }
@@ -601,6 +608,7 @@ export function buildDrawToolLayers (arg0_options: BuildDrawToolLayersOptions): 
         pickable: false,
         getFillColor: [200, 40, 40, 30],
         coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+        extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
         updateTriggers: {
           getFillColor: [draw_points.length, is_editing_shape],
         },
@@ -641,6 +649,7 @@ export function buildDrawToolLayers (arg0_options: BuildDrawToolLayersOptions): 
       widthUnits: 'pixels',
       pickable: false,
       coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+      extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
       parameters: {
         depthMask: false,
         depthTest: false,
@@ -693,6 +702,7 @@ export function buildDrawToolLayers (arg0_options: BuildDrawToolLayersOptions): 
         return false
       },
       coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+      extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
       parameters: {
         depthMask: false,
         depthTest: false,

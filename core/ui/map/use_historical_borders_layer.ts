@@ -2,14 +2,16 @@ import { COORDINATE_SYSTEM } from '@deck.gl/core'
 import { PathStyleExtension } from '@deck.gl/extensions'
 import { GeoJsonLayer, PathLayer } from '@deck.gl/layers'
 import {
-  buildBinaryTierSolidPolygons,
   getBinaryIdMap,
-  getTierEqualEarthPositions,
-  materializeBinaryFeature,
   type SubadminBinarySlice,
 } from '@framework/atlas/dvsb_format.ts'
-import { projectEqualEarth, transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
+import { transformGeometryToEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { sanitizePolygonGeometry } from '@framework/geopng/polygon_sanitizer.ts'
+import {
+  getBinaryFeaturePathData,
+  getBinaryTierFillData,
+  getBinaryTierStrokeData,
+} from './historical_borders_binary_data.ts'
 import {
   createGpuPoolFillLayer,
   createGpuPoolStrokeLayer,
@@ -52,9 +54,6 @@ let EXT_DASH: any[] = [DASH_PATH_EXTENSION]
 let EXT_GLOBE_DASH: any[] = [GLOBE_CULL_EXTENSION, DASH_PATH_EXTENSION]
 
 let cached_layer_data_map: WeakMap<object, Map<string, any[]>> = new WeakMap()
-let cached_binary_fill_map: WeakMap<SubadminBinarySlice, Map<string, any>> = new WeakMap()
-let cached_binary_stroke_map: WeakMap<SubadminBinarySlice, Map<string, any>> = new WeakMap()
-let cached_binary_feat_path_map: WeakMap<SubadminBinarySlice, Map<string, any>> = new WeakMap()
 
 /**
  * Parses a hex colour string into an [r, g, b, a] tuple.
@@ -129,241 +128,6 @@ function resolveUnifiedTierWidths (
     adm2: getTierWidth('adm2', 0.5),
     adm3: getTierWidth('adm3', 0.5),
   }
-}
-
-/**
- * Resolves cached immutable binary PathLayer `data` object for a tier so Deck.gl never sees a fresh reference across renders.
- */
-function getBinaryTierStrokeData (
-  arg0_slice: SubadminBinarySlice,
-  arg1_tier_idx: number,
-  arg2_equal_earth: boolean
-): any {
-  let proj_map = cached_binary_stroke_map.get(arg0_slice)
-  if (!proj_map) {
-    proj_map = new Map()
-    cached_binary_stroke_map.set(arg0_slice, proj_map)
-  }
-  let tier = arg0_slice.tiers[arg1_tier_idx] as any
-  let use_dedup = Boolean(tier.stroke_positions && tier.stroke_start_indices && tier.stroke_ring_count > 0)
-  let key = `${arg1_tier_idx}:${arg2_equal_earth ? 'ee' : 'll'}:${use_dedup ? 'd' : 'r'}`
-  let hit = proj_map.get(key)
-  if (hit)
-    return hit
-
-  let pos: Float32Array
-  let length: number
-  let start_indices: Uint32Array
-  if (use_dedup) {
-    if (arg2_equal_earth) {
-      let ee_strokes: Array<Float32Array | null> = (arg0_slice as any).equal_earth_stroke_positions || [null, null, null, null]
-      if (!ee_strokes[arg1_tier_idx]) {
-        let src = tier.stroke_positions as Float32Array
-        let out = new Float32Array(src.length)
-        for (let i = 0; i < src.length; i += 2) {
-          let pr = projectEqualEarth(src[i], src[i + 1])
-          out[i] = pr[0]
-          out[i + 1] = pr[1]
-        }
-        ee_strokes[arg1_tier_idx] = out
-        ;(arg0_slice as any).equal_earth_stroke_positions = ee_strokes
-      }
-      pos = ee_strokes[arg1_tier_idx]!
-    } else {
-      pos = tier.stroke_positions
-    }
-    length = tier.stroke_ring_count
-    start_indices = tier.stroke_start_indices
-  } else {
-    pos = arg2_equal_earth ? getTierEqualEarthPositions(arg0_slice, arg1_tier_idx) : tier.positions
-    length = tier.ring_count
-    start_indices = tier.path_start_indices
-  }
-
-  let built = {
-    attributes: {
-      getPath: { size: 2, value: pos },
-    },
-    length,
-    startIndices: start_indices,
-  }
-  proj_map.set(key, built)
-  return built
-}
-
-/**
- * Resolves cached SafeSolidPolygonLayer fill descriptor (pre-triangulated zero-copy when `tri_indices` exist,
- * or stride-2 polygon descriptors otherwise) with immutable reference identity.
- */
-function getBinaryTierFillData (
-  arg0_slice: SubadminBinarySlice,
-  arg1_tier_idx: number,
-  arg2_equal_earth: boolean
-): { data: any; is_pretriangulated: boolean } {
-  let proj_map = cached_binary_fill_map.get(arg0_slice)
-  if (!proj_map) {
-    proj_map = new Map()
-    cached_binary_fill_map.set(arg0_slice, proj_map)
-  }
-  let tier = arg0_slice.tiers[arg1_tier_idx] as any
-  if (tier.tri_indices && tier.tri_indices.length > 0 && !tier.fill_rgba_u8 && tier.fill_positions && tier.fill_poly_vert_starts && tier.fill_poly_to_feature) {
-    let f_pos: Float32Array = tier.fill_positions
-    let vc = f_pos.length >>> 1
-    let rgba_u8 = new Uint8Array(vc * 4)
-    let p_starts: Uint32Array = tier.fill_poly_vert_starts
-    let p_to_feat: Uint32Array = tier.fill_poly_to_feature
-    let pc = p_to_feat.length
-    for (let p = 0; p < pc; p++) {
-      let rgba = arg0_slice.feature_fill_rgba[p_to_feat[p]]
-      let r = rgba !== 0 ? ((rgba >>> 24) & 255) : 212
-      let g = rgba !== 0 ? ((rgba >>> 16) & 255) : 175
-      let b = rgba !== 0 ? ((rgba >>> 8) & 255) : 55
-      let a = rgba !== 0 ? (rgba & 255) : 255
-      let v0 = p_starts[p]
-      let v1 = p_starts[p + 1]
-      for (let v = v0; v < v1; v++) {
-        let off = v * 4
-        rgba_u8[off] = r
-        rgba_u8[off + 1] = g
-        rgba_u8[off + 2] = b
-        rgba_u8[off + 3] = a
-      }
-    }
-    tier.fill_rgba_u8 = rgba_u8
-  }
-  let has_pretri = Boolean(tier.tri_indices && tier.tri_indices.length > 0 && tier.fill_rgba_u8)
-  let key = `${arg1_tier_idx}:${arg2_equal_earth ? 'ee' : 'll'}:${has_pretri ? 'tri' : 'poly'}`
-  let hit = proj_map.get(key)
-  if (hit)
-    return hit
-
-  let built: { data: any; is_pretriangulated: boolean }
-  if (has_pretri) {
-    let base_fill_pos: Float32Array = tier.fill_positions || tier.positions
-    let fill_pos: Float32Array
-    if (arg2_equal_earth) {
-      if (!(arg0_slice as any).equal_earth_fill_positions) {
-        let ee_out = new Float32Array(base_fill_pos.length)
-        for (let i = 0; i < base_fill_pos.length; i += 2) {
-          let pr = projectEqualEarth(base_fill_pos[i], base_fill_pos[i + 1])
-          ee_out[i] = pr[0]
-          ee_out[i + 1] = pr[1]
-        }
-        ;(arg0_slice as any).equal_earth_fill_positions = ee_out
-      }
-      fill_pos = (arg0_slice as any).equal_earth_fill_positions
-    } else {
-      fill_pos = base_fill_pos
-    }
-    let start_idx = tier.fill_poly_vert_starts || tier.path_start_indices
-    let poly_len = tier.fill_poly_count || tier.poly_count
-    built = {
-      data: {
-        attributes: {
-          fillColors: { normalized: true, size: 4, value: tier.fill_rgba_u8 },
-          getPolygon: { size: 2, value: fill_pos },
-          indices: { size: 1, value: tier.tri_indices },
-        },
-        length: poly_len,
-        startIndices: start_idx,
-      },
-      is_pretriangulated: true,
-    }
-  } else {
-    built = {
-      data: buildBinaryTierSolidPolygons(arg0_slice, arg1_tier_idx, arg2_equal_earth),
-      is_pretriangulated: false,
-    }
-  }
-  proj_map.set(key, built)
-  return built
-}
-
-/**
- * Extracts and caches a tiny flat PathLayer data descriptor for a single binary feature (for zero-earcut hover/selection outlines).
- */
-function getBinaryFeaturePathData (
-  arg0_slice: SubadminBinarySlice,
-  arg1_f_idx: number,
-  arg2_equal_earth: boolean
-): { attributes: { getPath: { size: 2; value: Float32Array } }; length: number; startIndices: Uint32Array } | null {
-  let cache_map = cached_binary_feat_path_map.get(arg0_slice)
-  if (!cache_map) {
-    cache_map = new Map()
-    cached_binary_feat_path_map.set(arg0_slice, cache_map)
-  }
-  let key = `${arg1_f_idx}:${arg2_equal_earth ? 'ee' : 'll'}`
-  let hit = cache_map.get(key)
-  if (hit)
-    return hit
-
-  let p0 = arg0_slice.feature_poly_starts[arg1_f_idx]
-  let p1 = arg0_slice.feature_poly_starts[arg1_f_idx + 1]
-  if (p1 <= p0)
-    return null
-
-  let ring_count = 0
-  let total_verts = 0
-  for (let p = p0; p < p1; p++) {
-    let r0 = arg0_slice.poly_ring_starts[p]
-    let r1 = arg0_slice.poly_ring_starts[p + 1]
-    for (let r = r0; r < r1; r++) {
-      let nv = arg0_slice.ring_vert_starts[r + 1] - arg0_slice.ring_vert_starts[r]
-      if (nv >= 2) {
-        ring_count++
-        total_verts += nv
-      }
-    }
-  }
-  if (ring_count === 0 || total_verts === 0)
-    return null
-
-  let pos_out = new Float32Array(total_verts * 2)
-  let starts = new Uint32Array(ring_count + 1)
-  let src = arg0_slice.positions
-  let r_cur = 0
-  let v_cur = 0
-
-  for (let p = p0; p < p1; p++) {
-    let r0 = arg0_slice.poly_ring_starts[p]
-    let r1 = arg0_slice.poly_ring_starts[p + 1]
-    for (let r = r0; r < r1; r++) {
-      let v0 = arg0_slice.ring_vert_starts[r]
-      let v1 = arg0_slice.ring_vert_starts[r + 1]
-      if (v1 - v0 < 2)
-        continue
-      starts[r_cur++] = v_cur
-      if (arg2_equal_earth) {
-        for (let v = v0; v < v1; v++) {
-          let pr = projectEqualEarth(src[v * 2], src[v * 2 + 1])
-          pos_out[v_cur * 2] = pr[0]
-          pos_out[v_cur * 2 + 1] = pr[1]
-          v_cur++
-        }
-      } else {
-        let slice_len = (v1 - v0) * 2
-        pos_out.set(src.subarray(v0 * 2, v1 * 2), v_cur * 2)
-        v_cur += slice_len >>> 1
-      }
-    }
-  }
-  starts[r_cur] = v_cur
-
-  let built: {
-    attributes: { getPath: { size: 2; value: Float32Array } }
-    length: number
-    startIndices: Uint32Array
-  } = {
-    attributes: {
-      getPath: { size: 2, value: pos_out },
-    },
-    length: ring_count,
-    startIndices: starts,
-  }
-  if (cache_map.size > 64)
-    cache_map.clear()
-  cache_map.set(key, built)
-  return built
 }
 
 /**
@@ -511,7 +275,7 @@ function buildHistoricalBordersLayersInternal (
           }))
         }
 
-        let stroke_data = getBinaryTierStrokeData(slice, arg1_tier_idx, is_equal_earth)
+        let stroke_data = getBinaryTierStrokeData(slice, arg1_tier_idx, projection)
         let exts = projection === 'Globe'
           ? (has_dash ? EXT_GLOBE_DASH : EXT_GLOBE)
           : (has_dash ? EXT_DASH : EXT_NONE)
@@ -577,7 +341,7 @@ function buildHistoricalBordersLayersInternal (
             visible: false,
           }))
         }
-        let fill_desc = getBinaryTierFillData(slice, arg1_tier_idx, is_equal_earth)
+        let fill_desc = getBinaryTierFillData(slice, arg1_tier_idx, projection)
         let fill_props: any = {
           _normalize: !fill_desc.is_pretriangulated,
           autoHighlight: false,
@@ -665,7 +429,7 @@ function buildHistoricalBordersLayersInternal (
         let clean_sel = String(selected_id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '')
         let sel_idx = id_map.get(String(selected_id)) ?? id_map.get(clean_sel)
         if (sel_idx !== undefined) {
-          let sel_path = getBinaryFeaturePathData(slice, sel_idx, is_equal_earth)
+          let sel_path = getBinaryFeaturePathData(slice, sel_idx, projection)
           if (sel_path) {
             layers_array.push(
               new PathLayer({
@@ -692,7 +456,7 @@ function buildHistoricalBordersLayersInternal (
         let clean_hov = String(hovered_id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '')
         let hov_idx = id_map.get(String(hovered_id)) ?? id_map.get(clean_hov)
         if (hov_idx !== undefined) {
-          let hov_path = getBinaryFeaturePathData(slice, hov_idx, is_equal_earth)
+          let hov_path = getBinaryFeaturePathData(slice, hov_idx, projection)
           if (hov_path) {
             layers_array.push(
               new PathLayer({

@@ -97,7 +97,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
             href={local_link_match[2]}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary hover:underline"
+            className="text-primary hover:underline font-medium"
           >
             {parseInline(local_link_match[1])}
           </a>
@@ -105,7 +105,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
       }
     } else if (local_full_match.startsWith('***') || local_full_match.startsWith('___')) {
       parts_array.push(
-        <strong key={`bold-em-${local_match_index}`} className="font-semibold text-foreground">
+        <strong key={`bold-em-${local_match_index}`} className="font-bold text-foreground">
           <em className="italic">
             {parseInline(local_full_match.slice(3, -3))}
           </em>
@@ -113,7 +113,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
       )
     } else if (local_full_match.startsWith('**') || local_full_match.startsWith('__')) {
       parts_array.push(
-        <strong key={`bold-${local_match_index}`} className="font-semibold text-foreground">
+        <strong key={`bold-${local_match_index}`} className="font-bold text-foreground">
           {parseInline(local_full_match.slice(2, -2))}
         </strong>
       )
@@ -147,7 +147,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
             href={a_match[1]}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary hover:underline"
+            className="text-primary hover:underline font-medium"
           >
             {parseInline(a_match[2])}
           </a>
@@ -159,7 +159,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
       let b_match = local_full_match.match(/^<(?:b|strong)\b[^>]*>([\s\S]*?)<\/(?:b|strong)>$/i)
       if (b_match) {
         parts_array.push(
-          <strong key={`html-b-${local_match_index}`} className="font-semibold text-foreground">
+          <strong key={`html-b-${local_match_index}`} className="font-bold text-foreground">
             {parseInline(b_match[1])}
           </strong>
         )

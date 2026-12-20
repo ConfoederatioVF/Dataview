@@ -630,7 +630,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
         }}
         className={`${
           is_mobile ? 'fixed z-30' : 'absolute z-30'
-        } flex flex-col ui-lcd-surface border border-border shadow-2xl p-2.5 space-y-2 text-[var(--body-font-size)] select-none font-sans overflow-hidden transition-colors duration-150 ease-out`}
+        } flex flex-col bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 space-y-2 text-[var(--body-font-size)] select-none font-sans overflow-hidden transition-colors duration-150 ease-out`}
       >
         {/* Resize Handles (Active when tray is not collapsed and not mobile) */}
         {!is_mobile && (
@@ -734,6 +734,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
               />
               <input
                 type="text"
+                data-mapmodes-search="true"
                 placeholder={t.mapmodes.searchPlaceholder}
                 value={search_query}
                 onChange={(arg0_e) => set_search_query(arg0_e.target.value)}
@@ -751,7 +752,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
             </div>
 
             {/* Unified Flat Tree List */}
-            <div className="flex-1 bg-card overflow-y-auto space-y-1.5 pr-1">
+            <div className="flex-1 overflow-y-auto space-y-1.5 pr-1">
               {is_loading_layers && (
                 <div className="p-2 text-center text-xs text-muted-foreground animate-pulse">
                   {t.mapmodes.loadingRaster}

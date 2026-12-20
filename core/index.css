@@ -52,7 +52,7 @@
   --secondary: var(--accent-tertiary-colour);
   --secondary-foreground: #ffffff;
   --muted: rgba(255, 255, 255, 0.08);
-  --muted-foreground: rgb(178, 178, 178);
+  --muted-foreground: rgba(255, 255, 255, 0.65);
   --accent: var(--accent-secondary-colour);
   --accent-foreground: #ffffff;
   --destructive: var(--accent-primary-colour);
@@ -181,6 +181,10 @@ html.light {
     color: var(--header-colour);
   }
 
+  a {
+    font-weight: 500;
+  }
+
   b,
   strong {
     font-weight: 700;
@@ -192,6 +196,7 @@ html.light {
   textarea {
     background-clip: padding-box;
     font-size: inherit;
+    font-weight: 400;
   }
 
   /* -- Rem fix -- */
@@ -270,7 +275,7 @@ select.h-5:where(:not([data-ui-micro="true"])) {
 }
 
 #dataview-mapmodes-tray button:not(.ve-icon):not(.material-icons):not([data-ui-micro="true"]),
-#dataview-mapmodes-tray input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-ui-micro="true"]),
+#dataview-mapmodes-tray input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([data-ui-micro="true"]):not([data-mapmodes-search="true"]),
 #dataview-mapmodes-tray select:not([data-ui-micro="true"]),
 #dataview-mapmodes-tray textarea:not([data-ui-micro="true"]) {
   font-size: 0.75rem;

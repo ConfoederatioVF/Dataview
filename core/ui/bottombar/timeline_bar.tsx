@@ -836,7 +836,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       style={container_style}
       className={`${is_mobile ? 'fixed' : 'absolute'} z-30 pointer-events-auto select-none font-sans`}
     >
-      <div className="relative ui-lcd-surface border border-border shadow-2xl p-2.5 transition-all">
+      <div className="relative bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 transition-all">
         {/* Top Header Row: Date Badge, Controls, & Settings */}
         {is_mobile ? (
           <div className="flex flex-col gap-2 pb-2 border-b border-border/60">

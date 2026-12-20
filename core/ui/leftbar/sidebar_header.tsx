@@ -51,7 +51,7 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
   //Function body
   if (is_mobile && info_panel_open) {
     return (
-      <div className="p-[var(--padding)] border-b border-border ui-lcd-surface shrink-0 flex items-center justify-between">
+      <div className="p-[var(--padding)] border-b border-border bg-card/80 shrink-0 flex items-center justify-between">
         <button
           type="button"
           onClick={on_toggle_info_panel}
@@ -80,7 +80,7 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
 
   //Return statement
   return (
-    <div className={`p-[var(--padding)] ${!is_mobile && !is_sidebar_collapsed ? 'pr-[calc(var(--padding)+0.625rem)]' : ''} ${is_sidebar_collapsed ? '' : 'border-b border-border'} ui-lcd-surface shrink-0`}>
+    <div className={`p-[var(--padding)] ${!is_mobile && !is_sidebar_collapsed ? 'pr-[calc(var(--padding)+0.625rem)]' : ''} ${is_sidebar_collapsed ? '' : 'border-b border-border'} bg-card/60 shrink-0`}>
       <div className="flex items-center justify-between">
         <h1 className="text-[var(--header-font-size)] font-bold tracking-tight text-foreground flex items-center gap-2">
           <img

@@ -437,8 +437,8 @@ export let Window: React.FC<WindowProps> = function (arg0_props) {
         }
         className={
           is_pinned
-            ? `relative z-30 flex flex-col ui-lcd-surface border border-border shadow-2xl p-[var(--padding)] text-[var(--body-font-size)] font-sans select-none pointer-events-auto max-h-full flex-1 min-h-0 ${className}`
-            : `flex flex-col ui-lcd-surface border border-border shadow-2xl p-[var(--padding)] text-[var(--body-font-size)] font-sans select-none pointer-events-auto max-h-[calc(100vh-32px)] ${className}`
+            ? `relative z-30 flex flex-col bg-card/95 backdrop-blur-md border border-border shadow-2xl p-[var(--padding)] text-[var(--body-font-size)] font-sans select-none pointer-events-auto max-h-full flex-1 min-h-0 ${className}`
+            : `flex flex-col bg-card/95 backdrop-blur-md border border-border shadow-2xl p-[var(--padding)] text-[var(--body-font-size)] font-sans select-none pointer-events-auto max-h-[calc(100vh-32px)] ${className}`
         }
       >
         {/* Window Header (Draggable) */}

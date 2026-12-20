@@ -308,7 +308,7 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
     <div
       id="dataview-categorical-legend"
       style={{ width: (typeof width === 'number') ? `${width}px` : width }}
-      className={`relative rounded-none border border-border ui-lcd-surface px-[var(--padding)] ${collapsed ? 'py-1.5' : 'pt-[var(--padding)] pb-2.5'} shadow-lg text-[var(--body-font-size)] text-card-foreground select-none font-sans`}
+      className={`relative rounded-none border border-border bg-card/95 backdrop-blur-md px-[var(--padding)] ${collapsed ? 'py-1.5' : 'pt-[var(--padding)] pb-2.5'} shadow-lg text-[var(--body-font-size)] text-card-foreground select-none font-sans`}
     >
       {/* Header: Title, Class Count, Show All, and Chevron Toggle (matching Stadestér legend styling) */}
       <div

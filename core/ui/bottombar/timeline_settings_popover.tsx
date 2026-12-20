@@ -128,8 +128,8 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
   ]
 
   popover_class = is_mobile
-    ? 'absolute bottom-full mb-2 left-0 right-0 mx-auto z-50 ui-lcd-surface border border-border p-3 shadow-2xl space-y-2.5'
-    : 'absolute bottom-9 left-0 z-50 ui-lcd-surface border border-border p-3 shadow-2xl space-y-2.5'
+    ? 'absolute bottom-full mb-2 left-0 right-0 mx-auto z-50 bg-card/95 backdrop-blur-md border border-border p-3 shadow-2xl space-y-2.5'
+    : 'absolute bottom-9 left-0 z-50 bg-card/95 backdrop-blur-md border border-border p-3 shadow-2xl space-y-2.5'
   popover_style = {
     width: is_mobile ? 'min(360px, calc(100vw - 24px))' : 'min(340px, calc(100vw - 32px))',
   }

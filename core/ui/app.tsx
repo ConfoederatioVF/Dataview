@@ -2106,6 +2106,8 @@ export let App: React.FC = function () {
           activeTab={active_mobile_tab}
           onSelectTab={(arg0_tab) => {
             set_active_mobile_tab(arg0_tab)
+            if (arg0_tab === 'sidebar')
+              set_is_sidebar_collapsed(false)
             if (arg0_tab === 'analytics') {
               set_analytics_open(true)
               set_settings_drawer_open(false)

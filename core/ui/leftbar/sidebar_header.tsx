@@ -236,6 +236,7 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
         <ShareUrlPopover
           anchorRef={share_button_ref}
           getCurrentShareLinks={get_current_share_links}
+          isMobile={is_mobile}
           isOpen={share_panel_open}
           onClose={on_toggle_share_panel}
           pinCurrentShareUrlAsync={pin_current_share_url_async}

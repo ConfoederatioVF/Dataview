@@ -11,6 +11,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { UI_BREAKPOINTS } from '@framework/utils/ui_layout'
 import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
 import { Input } from '@ui/components/input'
@@ -22,6 +23,7 @@ export type ShareUrlMode = 'hash' | 'semantic'
 export interface ShareUrlPopoverProps {
   anchorRef: React.RefObject<HTMLButtonElement | null>
   getCurrentShareLinks?: () => ShareLinksBundle
+  isMobile?: boolean
   isOpen: boolean
   onClose: () => void
   pinCurrentShareUrlAsync?: () => Promise<PinShareUrlResult>
@@ -31,6 +33,7 @@ export interface ShareUrlPopoverProps {
 interface ShareUrlPopoverBodyProps {
   anchorRef: React.RefObject<HTMLButtonElement | null>
   getCurrentShareLinks?: () => ShareLinksBundle
+  isMobile?: boolean
   onClose: () => void
   pinCurrentShareUrlAsync?: () => Promise<PinShareUrlResult>
   subscribeShareLinksChange?: (arg0_listener: () => void) => () => void
@@ -90,6 +93,7 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
   //Convert from parameters
   let anchor_ref = arg0_props.anchorRef
   let get_current_share_links = arg0_props.getCurrentShareLinks
+  let is_mobile_prop = Boolean(arg0_props.isMobile)
   let on_close = arg0_props.onClose
   let pin_current_share_url_async = arg0_props.pinCurrentShareUrlAsync
   let subscribe_share_links_change = arg0_props.subscribeShareLinksChange
@@ -99,6 +103,9 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
   let copied_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let input_ref = useRef<HTMLInputElement | null>(null)
   let [is_copying, set_is_copying] = useState<boolean>(false)
+  let [is_viewport_mobile, set_is_viewport_mobile] = useState<boolean>(() => (
+    typeof window !== 'undefined' ? window.innerWidth < UI_BREAKPOINTS.mobile : is_mobile_prop
+  ))
   let [links, set_links] = useState<ShareLinksBundle | null>(() => (
     get_current_share_links ? get_current_share_links() : null
   ))
@@ -113,6 +120,7 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
     top: 84,
     width: 388,
   })
+  let is_mobile = is_mobile_prop || is_viewport_mobile
 
   //Function body
   let trigger_pin_async = useCallback((arg0_semantic_path?: string) => {
@@ -157,7 +165,7 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
     })
   }, [get_current_share_links, subscribe_share_links_change, trigger_pin_async])
 
-  //Compute anchored viewport-clamped position beneath the Share button
+  //Compute anchored viewport-clamped position beneath the Share button on desktop and track mobile breakpoint
   useLayoutEffect(() => {
     if (typeof window === 'undefined')
       return
@@ -165,6 +173,11 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
     let updatePosition = () => {
       let vw = window.innerWidth || 1024
       let vh = window.innerHeight || 768
+      let mobile_now = is_mobile_prop || vw < UI_BREAKPOINTS.mobile
+      set_is_viewport_mobile(vw < UI_BREAKPOINTS.mobile)
+      if (mobile_now)
+        return
+
       let pop_w = Math.min(388, Math.max(260, vw - 24))
       let pop_h = popover_ref.current?.offsetHeight || 190
       let rect = anchor_ref.current?.getBoundingClientRect()
@@ -193,9 +206,9 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
       window.removeEventListener('resize', updatePosition)
       window.removeEventListener('scroll', updatePosition, true)
     }
-  }, [anchor_ref, pin_error])
+  }, [anchor_ref, is_mobile_prop, pin_error])
 
-  //Dismiss on Escape key or click outside both popover and Share anchor button
+  //Dismiss on Escape key or click outside both popover and Share anchor button (desktop)
   useEffect(() => {
     if (typeof document === 'undefined')
       return
@@ -215,12 +228,13 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
     }
 
     document.addEventListener('keydown', handleKeyDown)
-    document.addEventListener('mousedown', handlePointerDown)
+    if (!is_mobile)
+      document.addEventListener('mousedown', handlePointerDown)
     return () => {
       document.removeEventListener('keydown', handleKeyDown)
       document.removeEventListener('mousedown', handlePointerDown)
     }
-  }, [anchor_ref, on_close])
+  }, [anchor_ref, is_mobile, on_close])
 
   useEffect(() => {
     return () => {
@@ -294,21 +308,8 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
     }
   }
 
-  let popover_element = (
-    <div
-      id="dataview-share-url-popover"
-      ref={popover_ref}
-      role="dialog"
-      aria-label={title_label}
-      style={{
-        left: `${position.left}px`,
-        position: 'fixed',
-        top: `${position.top}px`,
-        width: `${position.width}px`,
-        zIndex: 1200,
-      }}
-      className="bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 text-[var(--body-font-size)] font-sans text-card-foreground select-none rounded-none flex flex-col gap-2.5"
-    >
+  let dialog_contents = (
+    <>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border">
         <span className="font-bold text-foreground text-[var(--header-font-size)] truncate min-w-0">
@@ -414,6 +415,43 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
           <span>{pin_error_msg}</span>
         </div>
       )}
+    </>
+  )
+
+  let popover_element = is_mobile ? (
+    <div
+      id="dataview-share-url-modal-backdrop"
+      onClick={on_close}
+      className="fixed inset-0 z-[1200] bg-black/65 backdrop-blur-xs flex items-center justify-center p-4 font-sans"
+    >
+      <div
+        id="dataview-share-url-popover"
+        ref={popover_ref}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title_label}
+        onClick={(arg0_e) => arg0_e.stopPropagation()}
+        className="w-full max-w-[400px] bg-card/95 backdrop-blur-md border border-border shadow-2xl p-3 text-[var(--body-font-size)] font-sans text-card-foreground select-none rounded-none flex flex-col gap-2.5"
+      >
+        {dialog_contents}
+      </div>
+    </div>
+  ) : (
+    <div
+      id="dataview-share-url-popover"
+      ref={popover_ref}
+      role="dialog"
+      aria-label={title_label}
+      style={{
+        left: `${position.left}px`,
+        position: 'fixed',
+        top: `${position.top}px`,
+        width: `${position.width}px`,
+        zIndex: 1200,
+      }}
+      className="bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 text-[var(--body-font-size)] font-sans text-card-foreground select-none rounded-none flex flex-col gap-2.5"
+    >
+      {dialog_contents}
     </div>
   )
 
@@ -423,8 +461,9 @@ let ShareUrlPopoverBody: React.FC<ShareUrlPopoverBodyProps> = function (arg0_pro
 
 
 /**
- * Compact anchored popover for copying either the default Public Hash URL or the
- * shared-only Semantic URL without modifying the live browser display URL bar.
+ * Compact anchored popover (desktop) or centred modal (mobile) for copying either
+ * the default Public Hash URL or the shared-only Semantic URL without modifying
+ * the live browser display URL bar.
  *
  * @param {ShareUrlPopoverProps} arg0_props
  *
@@ -443,6 +482,7 @@ export let ShareUrlPopover: React.FC<ShareUrlPopoverProps> = function (arg0_prop
     <ShareUrlPopoverBody
       anchorRef={arg0_props.anchorRef}
       getCurrentShareLinks={arg0_props.getCurrentShareLinks}
+      isMobile={arg0_props.isMobile}
       onClose={arg0_props.onClose}
       pinCurrentShareUrlAsync={arg0_props.pinCurrentShareUrlAsync}
       subscribeShareLinksChange={arg0_props.subscribeShareLinksChange}

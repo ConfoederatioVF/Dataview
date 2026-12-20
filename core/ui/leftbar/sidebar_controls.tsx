@@ -363,15 +363,17 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let effective_top = (top_clearance !== undefined) ? top_clearance : 12
   let desktop_max_height = `calc(var(--app-height, 100dvh) - ${effective_top + effective_bottom}px)`
   let full_width_max_height = `calc(var(--app-height, 100dvh) - ${effective_bottom}px)`
-  let mobile_fill_height = Boolean(is_mobile && !is_sidebar_collapsed && info_panel_open)
+  let mobile_fill_height = Boolean(is_mobile && !is_sidebar_collapsed)
   let mobile_max_height = 'calc(var(--app-height, 100dvh) - 48px)'
 
   //Return statement
   return (
     <>
       <div
+        id="dataview-sidebar-panel"
         style={is_mobile ? {
           bottom: mobile_fill_height ? '0px' : 'auto',
+          height: mobile_fill_height ? mobile_max_height : 'auto',
           left: '0px',
           maxHeight: mobile_max_height,
           maxWidth: '100vw',
@@ -395,7 +397,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           width: `${current_width}px`,
         }}
         className={is_mobile
-          ? 'fixed left-0 z-50 flex flex-col bg-card border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-transform duration-200 ease-out max-h-[calc(var(--app-height,100dvh)-48px)]'
+          ? `fixed left-0 z-50 flex flex-col bg-card ${mobile_fill_height ? '' : 'border-b border-border '}text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-transform duration-200 ease-out max-h-[calc(var(--app-height,100dvh)-48px)]`
           : is_full_width
           ? 'fixed left-0 top-0 z-40 flex flex-col bg-card border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
           : 'absolute left-3 z-20 flex flex-col bg-card border border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
@@ -458,7 +460,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           ) : (
             <div
               ref={scroll_container_ref}
-              className={`flex-initial min-h-0 p-[var(--padding)] space-y-[var(--padding)] bg-card overflow-y-auto custom-scrollbar ${!is_mobile ? 'mr-2.5' : ''}`}
+              className={`${is_mobile ? 'flex-1' : 'flex-initial'} min-h-0 p-[var(--padding)] space-y-[var(--padding)] bg-card overflow-y-auto custom-scrollbar ${!is_mobile ? 'mr-2.5' : ''}`}
             >
               {/* SECTION 0: MAPMODE DESCRIPTION(S) */}
               {active_descriptions && active_descriptions.map((arg0_entry) => {

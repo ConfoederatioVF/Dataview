@@ -230,9 +230,9 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
                       className="absolute top-[-4px] bottom-[-4px] pointer-events-none transition-all duration-75 ease-out z-20 flex flex-col items-center justify-between"
                       style={{ left: `${indicator_pct}%` }}
                     >
-                      <div className="w-0 h-0 border-l-[4.5px] border-l-transparent border-r-[4.5px] border-r-transparent border-t-[6px] border-t-foreground drop-shadow-[0_1px_2px_rgba(0,0,0,0.6)]" />
-                      <div className="w-[2.5px] flex-1 bg-foreground rounded-none shadow-[0_0_6px_rgba(0,0,0,0.6)] border border-background/50" />
-                      <div className="w-0 h-0 border-l-[4.5px] border-l-transparent border-r-[4.5px] border-r-transparent border-b-[6px] border-b-foreground drop-shadow-[0_-1px_2px_rgba(0,0,0,0.6)]" />
+                      <div className="w-0 h-0 border-l-[4.5px] border-r-[4.5px] border-t-[6px] border-border drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]" />
+                      <div className="w-[2.5px] flex-1 bg-white rounded-none shadow-[0_0_6px_rgba(0,0,0,0.9)] border border-border" />
+                      <div className="w-0 h-0 border-l-[4.5px] border-r-[4.5px] border-b-[6px] border-border drop-shadow-[0_-1px_2px_rgba(0,0,0,0.9)]" />
                     </div>
                   )}
                 </div>

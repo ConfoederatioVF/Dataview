@@ -407,8 +407,8 @@ export let useHistoricalBorders = function (
   let overscan_bbox_key = overscan_bbox ? overscan_bbox.join(',') : ''
   let overscan_bbox_ref = useRef<[number, number, number, number] | undefined>(overscan_bbox)
   overscan_bbox_ref.current = overscan_bbox
-  //Use compact 20-year DVTL1 buckets on zoomed viewports so cold pan/zoom builds fast and Subadmin never self-evicts LRU
-  let use_short_tl_window = Boolean(overscan_bbox_key !== '' && overscan_bbox_key !== '-180,-90,180,90' && (is_subadmin || raw_zoom >= 2.8))
+  //Use compact 20-year DVTL1 buckets on zoomed Subadmin so multi-tier ADM1-3 packs stay under the 24 MB client LRU
+  let use_short_tl_window = Boolean(is_subadmin && overscan_bbox_key !== '' && overscan_bbox_key !== '-180,-90,180,90')
 
   let is_annual_playback = Boolean(is_playing && playback_speed > 0.1)
   let date_fields = useMemo(() => {
@@ -807,9 +807,13 @@ export let useHistoricalBorders = function (
         if (matched_target || rendered_key_ref.current !== latest_target_ref.current.cache_key) {
           let cur_entry = client_borders_cache.get(latest_target_ref.current.cache_key) || freshest_slice_entry
           if (cur_entry && (cur_entry as any).collection) {
-            rendered_key_ref.current = (cur_entry as any).collection.tag || latest_target_ref.current.cache_key
-            has_loaded_ref.current = true
-            set_borders_data((cur_entry as any).collection)
+            let cur_yr = (cur_entry as any).collection.binary?.year ?? (cur_entry as any).collection.year ?? -Infinity
+            let allow_batch_commit = !latest_target_ref.current.is_playing || cur_yr >= prev_shown_year || latest_target_ref.current.year < prev_shown_year
+            if (allow_batch_commit) {
+              rendered_key_ref.current = (cur_entry as any).collection.tag || latest_target_ref.current.cache_key
+              has_loaded_ref.current = true
+              set_borders_data((cur_entry as any).collection)
+            }
           }
         }
       },
@@ -918,8 +922,11 @@ export let useHistoricalBorders = function (
       : client_borders_cache.get(cache_key)
     if (!sync_hit && borders_data?.tag !== cache_key) {
       let covering = findCoveringClientBordersEntry(dataset, zoom_tag, options.bbox, target_ts)
-      if (covering)
-        sync_hit = covering.coll
+      if (covering) {
+        let cov_yr = covering.coll.binary?.year ?? covering.coll.year ?? -Infinity
+        if (!is_playing || !prev_disp || effective_year < prev_disp.year || cov_yr >= prev_disp.year)
+          sync_hit = covering.coll
+      }
     }
     if (!sync_hit && is_playing && borders_data?.tag !== cache_key) {
       let min_yr = (prev_disp && effective_year >= prev_disp.year) ? prev_disp.year : -Infinity

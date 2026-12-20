@@ -79,7 +79,7 @@
       video: 'Video',
       videoTooltip: 'Open Timelapse Video Export Modal',
       roles: {
-        default: 'Role: Default',
+        default: 'Role: Guest',
         developer: 'Role: Developer',
         privileged: 'Role: Privileged',
         lockedTooltip: 'Current instance role locked to Default',

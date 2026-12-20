@@ -32,7 +32,7 @@
     },
     default: {
       id: "default",
-      name: "Default",
+      name: "Guest",
       description: "Open access to all default historical GIS data layers.",
       features: [
         "view_default_layers",

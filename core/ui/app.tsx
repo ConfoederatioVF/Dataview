@@ -235,28 +235,32 @@ export let App: React.FC = function () {
     initial_url_state.display?.showTooltips !== undefined ? initial_url_state.display.showTooltips : true
   )
   let [snap_to_keyframes, set_snap_to_keyframes] = useState<boolean>(Boolean(initial_url_state.visualisation?.snapToKeyframes))
-  let [stadester_config, set_stadester_config] = useState<StadesterConfig>(() => ({
-    bubbleSize: initial_url_state.stadester?.bubbleSize ?? 0.4,
-    capitalColorMode: initial_url_state.stadester?.capitalColorMode ?? 'state',
-    capitalConstantColor: initial_url_state.stadester?.capitalConstantColor ?? '#FFDC00',
-    colorMode: initial_url_state.stadester?.colorMode ?? 'growth',
-    dataset: initial_url_state.stadester?.dataset || default_stadester_dataset,
-    enabled: initial_url_state.stadester?.enabled !== undefined ? initial_url_state.stadester.enabled : default_stadester_enabled,
-    filled: initial_url_state.stadester?.filled ?? true,
-    growthPalette: initial_url_state.stadester?.growthPalette ?? 'Rainbow',
-    halo: initial_url_state.stadester?.halo ?? false,
-    heuristicCulling: initial_url_state.stadester?.heuristicCulling ?? true,
-    labelCollision: initial_url_state.stadester?.labelCollision ?? true,
-    largeCityContrast: initial_url_state.stadester?.largeCityContrast,
-    maxCities: initial_url_state.stadester?.maxCities ?? 4000,
-    minPop: initial_url_state.stadester?.minPop ?? 0.01,
-    opacity: initial_url_state.stadester?.opacity ?? 0.7,
-    populationPalette: initial_url_state.stadester?.populationPalette ?? 'Plasma',
-    regionPalette: initial_url_state.stadester?.regionPalette ?? 'Default',
-    showCapitals: initial_url_state.stadester?.showCapitals ?? true,
-    showCapitalUnderlines: initial_url_state.stadester?.showCapitalUnderlines ?? true,
-    showLabels: initial_url_state.stadester?.showLabels ?? true,
-  }))
+  let [stadester_config, set_stadester_config] = useState<StadesterConfig>(() => {
+    let opts = STADESTER_CONFIG?.stadester?.display_options || {}
+    return {
+      bubbleSize: initial_url_state.stadester?.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize ?? 0.4,
+      capitalColorMode: initial_url_state.stadester?.capitalColorMode ?? opts.capital_color_mode ?? opts.capitalColorMode ?? 'state',
+      capitalConstantColor: initial_url_state.stadester?.capitalConstantColor ?? opts.capital_constant_color ?? opts.capitalConstantColor ?? '#FFDC00',
+      colorMode: initial_url_state.stadester?.colorMode ?? opts.color_mode ?? opts.colorMode ?? 'growth',
+      dataset: initial_url_state.stadester?.dataset || default_stadester_dataset,
+      display_options: opts,
+      enabled: initial_url_state.stadester?.enabled !== undefined ? initial_url_state.stadester.enabled : default_stadester_enabled,
+      filled: initial_url_state.stadester?.filled ?? opts.filled ?? true,
+      growthPalette: initial_url_state.stadester?.growthPalette ?? opts.growth_palette ?? opts.growthPalette ?? 'Rainbow',
+      halo: initial_url_state.stadester?.halo ?? opts.halo ?? false,
+      heuristicCulling: initial_url_state.stadester?.heuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true,
+      labelCollision: initial_url_state.stadester?.labelCollision ?? opts.label_collision ?? opts.labelCollision ?? true,
+      largeCityContrast: initial_url_state.stadester?.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
+      maxCities: initial_url_state.stadester?.maxCities ?? opts.max_cities ?? opts.maxCities ?? 4000,
+      minPop: initial_url_state.stadester?.minPop ?? opts.min_pop ?? opts.minPop ?? 1000,
+      opacity: initial_url_state.stadester?.opacity ?? opts.opacity ?? 0.7,
+      populationPalette: initial_url_state.stadester?.populationPalette ?? opts.population_palette ?? opts.populationPalette ?? 'Plasma',
+      regionPalette: initial_url_state.stadester?.regionPalette ?? opts.region_palette ?? opts.regionPalette ?? 'Default',
+      showCapitals: initial_url_state.stadester?.showCapitals ?? opts.show_capitals ?? opts.showCapitals ?? true,
+      showCapitalUnderlines: initial_url_state.stadester?.showCapitalUnderlines ?? opts.show_capital_underlines ?? opts.showCapitalUnderlines ?? false,
+      showLabels: initial_url_state.stadester?.showLabels ?? opts.show_labels ?? opts.showLabels ?? true,
+    }
+  })
   let [timeline_year, set_timeline_year] = useState<number>(() => {
     if (initial_url_state.timelineYear !== undefined)
       return initial_url_state.timelineYear
@@ -420,6 +424,7 @@ export let App: React.FC = function () {
     dataFormat: data_format,
     disableFastGpuPush: Boolean(video_export_open || countries_mode || binning_config.enabled || land_surface_mode === 'vector'),
     isHeadlessExport: is_headless_export,
+    isOgCapture: is_og_capture,
     isPlaying: is_playing,
     percentileList: percentile_list,
     performantMode: performant_mode,

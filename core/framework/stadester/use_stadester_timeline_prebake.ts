@@ -22,6 +22,7 @@ export interface UseStadesterTimelinePrebakeParams {
   effectiveYear: number
   includeAliases: boolean
   includePointsArray: boolean
+  isOgCapture?: boolean
   isPlaying: boolean
   isViewportActive: boolean
   maxCities: number
@@ -349,7 +350,7 @@ export function useStadesterTimelinePrebake (
 
   //Idle background pre-bake for current aligned desktop window (any era, global or local viewport) so Play starts immediately
   useEffect(() => {
-    if (p.isPlaying || is_mobile || !p.config?.enabled || !p.workerRef.current)
+    if (p.isOgCapture || p.isPlaying || is_mobile || !p.config?.enabled || !p.workerRef.current)
       return
     let timer_id = setTimeout(() => {
       dispatch_timeline_window(aligned_win, false)
@@ -357,7 +358,7 @@ export function useStadesterTimelinePrebake (
     return () => {
       clearTimeout(timer_id)
     }
-  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, dispatch_timeline_window, is_mobile, p.config?.enabled, p.includePointsArray, p.isPlaying, p.workerRef])
+  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, dispatch_timeline_window, is_mobile, p.config?.enabled, p.includePointsArray, p.isOgCapture, p.isPlaying, p.workerRef])
 
   let prebuilt_frame: PrebuiltTimelineFrame | undefined = undefined
   if (can_use_timeline && prebuilt_style_key_ref.current === cur_style_view_key) {
@@ -407,6 +408,7 @@ export function useStadesterIdleYearPrewarm (arg0_params: {
   enabled: boolean
   hasResult: boolean
   includeAliases: boolean
+  isOgCapture?: boolean
   isPlaying: boolean
   minPop: number
   month?: number
@@ -422,7 +424,7 @@ export function useStadesterIdleYearPrewarm (arg0_params: {
       clearTimeout(p.prewarmTimerRef.current)
       p.prewarmTimerRef.current = null
     }
-    if (!p.workerRef.current || !p.enabled || !p.enableViewportStreaming || !p.hasResult || p.isPlaying)
+    if (p.isOgCapture || !p.workerRef.current || !p.enabled || !p.enableViewportStreaming || !p.hasResult || p.isPlaying)
       return
     let cur_key = `${p.dataset}:${p.dateKey}:${p.minPop}:${p.includeAliases ? 1 : 0}`
     if (p.prewarmedKeyRef.current === cur_key)
@@ -453,6 +455,7 @@ export function useStadesterIdleYearPrewarm (arg0_params: {
     p.enabled,
     p.hasResult,
     p.includeAliases,
+    p.isOgCapture,
     p.isPlaying,
     p.minPop,
     p.month,

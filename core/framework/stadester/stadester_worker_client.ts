@@ -67,6 +67,7 @@ export interface UseStadesterWorkerParams {
   enableViewportStreaming?: boolean
   hoveredRegion?: string | null
   isInteractingRef?: React.MutableRefObject<boolean>
+  isOgCapture?: boolean
   isPlaying?: boolean
   playbackSpeed?: number
   projection: ProjectionType
@@ -89,7 +90,9 @@ export interface UseStadesterWorkerParams {
 export interface UseStadesterWorkerResult {
   binaryAttributes?: WorkerBinaryAttributes
   hasResult: boolean
+  isBordersPending?: boolean
   isCalculating: boolean
+  isViewportStreamPending?: boolean
   labels: WorkerPlacedLabel[]
   pickTable?: WorkerPickTable
   points: WorkerProcessedPoint[]

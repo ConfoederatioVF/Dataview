@@ -310,9 +310,12 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
         if (pending_vis.logSigma !== undefined)
           set_log_sigma(pending_vis.logSigma)
       }
+      if (typeof window !== 'undefined')
+        (window as any).__legendSyncedLayerId = active_layer_id
     }
   }, [
     active_layer,
+    active_layer_id,
     active_variable_selectors,
     raster_pipeline_ref,
     set_color_palette,

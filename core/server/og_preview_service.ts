@@ -11,7 +11,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import puppeteer, { type Browser, type HTTPRequest, type Page } from 'puppeteer-core'
+import puppeteer, { type Browser, type CDPSession, type Page } from 'puppeteer-core'
 import { buildCanonicalCapturePath, parseUrlState } from '../framework/utils/url_state.ts'
 import {
   ensureOgHashIndexLoaded,
@@ -55,12 +55,10 @@ export interface OgPreviewRequestOptions {
   target_path?: string
 }
 
-let BLOCKED_CAPTURE_HOST_SNIPPETS = [
-  'fonts.googleapis.com',
-  'fonts.gstatic.com',
-  'cloudflareinsights.com',
-  'google-analytics.com',
-  'googletagmanager.com',
+let BLOCKED_CAPTURE_URL_PATTERNS = [
+  '*cloudflareinsights.com*',
+  '*google-analytics.com*',
+  '*googletagmanager.com*',
 ]
 
 let active_capture_count = 0
@@ -121,13 +119,16 @@ async function capturePreviewBufferAsync (
   //Declare local instance variables
   let browser: Browser | null = null
   let capture_h = og_cfg.capture_height || 630
-  let capture_q = Math.max(40, Math.min(95, og_cfg.capture_jpeg_quality || 82))
+  let capture_q = Math.max(40, Math.min(95, og_cfg.capture_jpeg_quality || 84))
   let capture_w = og_cfg.capture_width || 1200
+  let cdp: CDPSession | null = null
   let page: Page | null = null
   let separator = canonical_path.includes('?') ? '&' : '?'
   let target_url = `${local_origin}${canonical_path}${separator}og_capture=1`
-  let tile_grace_ms = Math.max(300, Math.min(4000, og_cfg.capture_tile_grace_ms || 1200))
+  let tile_grace_ms = Math.max(300, Math.min(4000, og_cfg.capture_tile_grace_ms || 1400))
   let timeout_ms = Math.max(5000, og_cfg.capture_timeout_ms || 14000)
+  let vp_h = og_cfg.capture_viewport_height || 1008
+  let vp_w = og_cfg.capture_viewport_width || 1920
 
   //Function body
   await acquireCaptureSlot(og_cfg.capture_concurrency || 2)
@@ -141,22 +142,18 @@ async function capturePreviewBufferAsync (
     page = await browser.newPage()
     await page.setViewport({
       deviceScaleFactor: 1,
-      height: capture_h,
-      width: capture_w,
+      height: vp_h,
+      width: vp_w,
     })
 
-    //Abort non-essential external font/analytics requests so headless captures never stall on external CDNs
-    await page.setRequestInterception(true)
-    page.on('request', (arg0_req: HTTPRequest) => {
-      let req_url = arg0_req.url()
-      for (let i = 0; i < BLOCKED_CAPTURE_HOST_SNIPPETS.length; i++) {
-        if (req_url.includes(BLOCKED_CAPTURE_HOST_SNIPPETS[i])) {
-          void arg0_req.abort().catch(() => {})
-          return
-        }
-      }
-      void arg0_req.continue().catch(() => {})
-    })
+    //Block third-party analytics natively via CDP Network.setBlockedURLs (never use page.setRequestInterception, which deadlocks module Web Workers on 2nd+ pages in warm Chromium)
+    try {
+      cdp = await page.createCDPSession()
+      await cdp.send('Network.enable')
+      await cdp.send('Network.setBlockedURLs', { urls: BLOCKED_CAPTURE_URL_PATTERNS })
+    } catch (arg0_cdp_err) {
+      console.warn('[OgPreviewService] Could not configure CDP blocked URLs:', arg0_cdp_err)
+    }
 
     page.on('pageerror', (arg0_err) => {
       console.warn('[OgPreviewService] Capture page error:', arg0_err)
@@ -164,7 +161,7 @@ async function capturePreviewBufferAsync (
 
     let start_ms = Date.now()
     await page.goto(target_url, {
-      timeout: Math.min(8000, timeout_ms),
+      timeout: timeout_ms,
       waitUntil: 'domcontentloaded',
     })
 
@@ -175,44 +172,87 @@ async function capturePreviewBufferAsync (
       { polling: 40, timeout: Math.min(5500, remain_ms) }
     ).catch(() => {})
 
-    //Step 2: Wait for core data layers (raster, Atlas borders, Stadestér) + DeckGL render
-    let data_budget = Math.max(1200, timeout_ms - (Date.now() - start_ms) - tile_grace_ms - 600)
-    await page.waitForFunction(
-      'Boolean(window.__ogCaptureStatus && window.__ogCaptureStatus.dataReady === true && window.__ogCaptureStatus.deckRendered === true)',
-      { polling: 50, timeout: data_budget }
-    ).catch(() => {})
-
-    //Step 3: Tight grace window for external ArcGIS basemap tiles (defaults to 1 200 ms)
-    let all_ready = false
+    //Step 2: Wait for core data layers (raster, Atlas borders, Stadestér + city labels, Karla webfont) AND a committed DeckGL WebGL frame
+    let data_budget = Math.max(1500, timeout_ms - (Date.now() - start_ms) - tile_grace_ms - 500)
+    let data_committed = false
     try {
-      let grace_budget = Math.min(tile_grace_ms, Math.max(300, timeout_ms - (Date.now() - start_ms) - 500))
       await page.waitForFunction(
-        'Boolean(window.__ogCaptureStatus && window.__ogCaptureStatus.allReady === true)',
-        { polling: 50, timeout: grace_budget }
+        'Boolean(window.__ogCaptureStatus && window.__ogCaptureStatus.dataReady === true && window.__ogCaptureStatus.frameCommitted === true)',
+        { polling: 50, timeout: data_budget }
       )
-      all_ready = true
+      data_committed = true
     } catch {}
 
-    //Force final WebGL redraw and allow two composited frames so labels, rasters, and borders settle cleanly
-    await page.evaluate(`(function () {
+    //Step 3: Tight grace window for external ArcGIS basemap tiles (exits immediately when TileLayer.onViewportLoad marks basemapReady)
+    let all_ready = false
+    if (data_committed) {
       try {
-        var deck_wrap = window.deck;
-        var deck_inst = (deck_wrap && deck_wrap.deck) ? deck_wrap.deck : deck_wrap;
-        if (deck_inst && typeof deck_inst.redraw === 'function')
-          deck_inst.redraw('og-preview-final');
-      } catch (e) {}
-      return new Promise(function (resolve) {
-        requestAnimationFrame(function () {
-          requestAnimationFrame(function () { resolve(true); });
+        let grace_budget = Math.min(tile_grace_ms, Math.max(300, timeout_ms - (Date.now() - start_ms) - 400))
+        await page.waitForFunction(
+          'Boolean(window.__ogCaptureStatus && window.__ogCaptureStatus.allReady === true)',
+          { polling: 40, timeout: grace_budget }
+        )
+        all_ready = true
+      } catch {}
+    }
+
+    //Force final WebGL redraw after font & basemap settlement, wait 2 rAFs, and verify capture completeness before caching
+    let final_check: {
+      dataReady: boolean
+      frameCommitted: boolean
+      labels: number
+      points: number
+      status: any
+    } | null = await page.evaluate(`(function () {
+      var font_wait = (document.fonts && document.fonts.ready)
+        ? Promise.race([document.fonts.ready, new Promise(function (r) { setTimeout(r, 400); })])
+        : Promise.resolve();
+      return font_wait.then(function () {
+        try {
+          var deck_wrap = window.deck;
+          var deck_inst = (deck_wrap && deck_wrap.deck) ? deck_wrap.deck : deck_wrap;
+          if (deck_inst && typeof deck_inst.redraw === 'function')
+            deck_inst.redraw('og-preview-final');
+        } catch (e) {}
+        return new Promise(function (resolve) {
+          requestAnimationFrame(function () {
+            requestAnimationFrame(function () {
+              var st = window.__ogCaptureStatus || null;
+              resolve({
+                dataReady: Boolean(st && st.dataReady === true),
+                frameCommitted: Boolean(st && st.frameCommitted === true),
+                labels: window.__stadesterLabelCount || 0,
+                points: window.__stadesterPointCount || 0,
+                status: st,
+              });
+            });
+          });
         });
       });
-    })()`).catch(() => {})
+    })()`).catch(() => null) as any
+
+    //Never poison the persistent 24h cache with an incomplete, borderless, or labelless timeout frame
+    if (!final_check || !final_check.dataReady || !final_check.frameCommitted) {
+      console.warn(
+        `[OgPreviewService] Aborting incomplete capture for ${canonical_path} after ${Date.now() - start_ms} ms:`,
+        JSON.stringify(final_check ? final_check.status : null)
+      )
+      return null
+    }
 
     await new Promise<void>((arg0_resolve) => {
-      setTimeout(arg0_resolve, all_ready ? 80 : 160)
+      setTimeout(arg0_resolve, all_ready ? 60 : 120)
     })
 
+    let downscale_ratio = (vp_w > 0 && vp_h > 0) ? Math.min(capture_w/vp_w, capture_h/vp_h) : 1
     let shot = await page.screenshot({
+      clip: {
+        height: vp_h,
+        scale: downscale_ratio,
+        width: vp_w,
+        x: 0,
+        y: 0,
+      },
       encoding: 'binary',
       quality: capture_q,
       type: 'jpeg',
@@ -226,6 +266,8 @@ async function capturePreviewBufferAsync (
     console.error(`[OgPreviewService] Failed capturing preview for ${canonical_path}:`, arg0_err)
     return null
   } finally {
+    if (cdp)
+      await cdp.detach().catch(() => {})
     if (page)
       await page.close().catch(() => {})
     releaseCaptureSlot()
@@ -455,8 +497,8 @@ async function getOrLaunchBrowserAsync (arg0_og_cfg: OgConfig): Promise<Browser 
         return null
       }
 
-      let capture_w = og_cfg.capture_width || 1200
-      let capture_h = og_cfg.capture_height || 630
+      let vp_w = og_cfg.capture_viewport_width || 1920
+      let vp_h = og_cfg.capture_viewport_height || 1008
       let launched = await puppeteer.launch({
         args: [
           '--no-sandbox',
@@ -470,12 +512,12 @@ async function getOrLaunchBrowserAsync (arg0_og_cfg: OgConfig): Promise<Browser 
           '--disable-renderer-backgrounding',
           '--hide-scrollbars',
           '--mute-audio',
-          `--window-size=${capture_w},${capture_h}`,
+          `--window-size=${vp_w},${vp_h}`,
         ],
         defaultViewport: {
           deviceScaleFactor: 1,
-          height: capture_h,
-          width: capture_w,
+          height: vp_h,
+          width: vp_w,
         },
         executablePath: executable_path,
         headless: true,

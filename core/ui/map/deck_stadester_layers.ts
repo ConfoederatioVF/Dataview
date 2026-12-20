@@ -291,6 +291,7 @@ export interface BuildStadesterCityLayersOptions {
   authoritative_capitals_by_city: Map<string, any>
   binary_attributes?: WorkerBinaryAttributes
   effective_points: any[]
+  font_ready?: boolean
   hoveredCity?: CityPoint | null
   hovered_region?: string | null
   is_cartesian: boolean
@@ -678,7 +679,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           getBackgroundColor: [10, 15, 25, 220],
           backgroundPadding: [4, 2],
           backgroundBorderRadius: 2,
-          fontFamily: 'Karla, sans-serif',
+          fontFamily: options.font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
           fontWeight: 600,
           billboard: true,
           coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,

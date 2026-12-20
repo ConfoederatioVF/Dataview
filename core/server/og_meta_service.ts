@@ -25,6 +25,12 @@ import {
   type ParsedUrlState,
 } from '../framework/utils/url_state.ts'
 import type { ParsedDataLayer } from './layer_parser.ts'
+import {
+  buildModularOgDescription,
+  DEFAULT_OG_DESCRIPTION_FORMAT,
+  mergeDescriptionFormat,
+  type OgDescriptionFormatConfig,
+} from './og_description_builder.ts'
 import { ensureServerUrlIdRegistryLoaded } from './url_ids_server.ts'
 
 export interface OgConfig {
@@ -47,7 +53,10 @@ export interface OgConfig {
   capture_sync_budget_ms: number
   capture_tile_grace_ms: number
   capture_timeout_ms: number
+  capture_viewport_height: number
+  capture_viewport_width: number
   capture_width: number
+  description_format: OgDescriptionFormatConfig
   dynamic_site_name: string
   theme_color: string
   twitter_card: string
@@ -85,12 +94,15 @@ let DEFAULT_OG_CONFIG: OgConfig = {
   capture_browser_idle_ms: 1800000,
   capture_concurrency: 2,
   capture_height: 630,
-  capture_jpeg_quality: 82,
+  capture_jpeg_quality: 84,
   capture_prewarm_browser_on_boot: true,
-  capture_sync_budget_ms: 4500,
-  capture_tile_grace_ms: 1200,
+  capture_sync_budget_ms: 4800,
+  capture_tile_grace_ms: 1400,
   capture_timeout_ms: 14000,
+  capture_viewport_height: 1008,
+  capture_viewport_width: 1920,
   capture_width: 1200,
+  description_format: DEFAULT_OG_DESCRIPTION_FORMAT,
   dynamic_site_name: 'Confoederatio Dataview',
   theme_color: '#2f45bf',
   twitter_card: 'summary_large_image',
@@ -229,7 +241,7 @@ export function computePreviewHash (
 
   //Declare local instance variables
   let day_salt = is_now ? `|now:${UfDate.getCurrentGmtDayKey(now)}` : ''
-  let hash_input = `v1|${canonical_path}${day_salt}`
+  let hash_input = `v3|${canonical_path}${day_salt}`
 
   //Return statement
   return crypto.createHash('sha256').update(hash_input).digest('hex').slice(0, 16)
@@ -281,6 +293,7 @@ export function formatDynamicOgDescription (
   let default_data_layers = loadDefaultDataLayers(config_dir)
   let items_array: string[] = []
   let mapmode_labels = loadMapmodeLabels(config_dir)
+  let og_cfg = loadOgConfig(config_dir)
 
   //Function body
   //1. Primary data layer (omitting default basemap when overlays are active)
@@ -342,11 +355,13 @@ export function formatDynamicOgDescription (
   if (parsed.countriesMode)
     items_array.push(mapmode_labels.country_analysis || 'Country Statistics')
 
-  if (items_array.length === 0)
-    return primary_layer?.name || 'Default'
-
   //Return statement
-  return items_array.join(', ')
+  return buildModularOgDescription(
+    items_array,
+    parsed,
+    primary_layer,
+    og_cfg.description_format
+  )
 }
 
 
@@ -681,6 +696,7 @@ export function loadOgConfig (arg0_config_dir: string): OgConfig {
           config: {
             ...DEFAULT_OG_CONFIG,
             ...(parsed && typeof parsed === 'object' ? parsed : {}),
+            description_format: mergeDescriptionFormat(parsed?.description_format),
           },
           last_check_ms: now_ms,
           mtime: mtime,

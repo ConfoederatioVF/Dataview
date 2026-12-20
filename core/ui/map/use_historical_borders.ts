@@ -297,6 +297,7 @@ export let useHistoricalBorders = function (
   arg4_options?: {
     bbox?: [number, number, number, number]
     isMobile?: boolean
+    isOgCapture?: boolean
     isPlaying?: boolean
     playbackSpeed?: number
     projection?: ProjectionType
@@ -333,6 +334,7 @@ export let useHistoricalBorders = function (
   let is_active: boolean
   let is_loading: boolean
   let is_mobile = Boolean(options.isMobile)
+  let is_og_capture = Boolean(options.isOgCapture)
   let is_playing = Boolean(options.isPlaying)
   let playback_speed = options.playbackSpeed ?? 1
   let active_timeline_window_ref = useRef<{ dataset: string; end: number; key: string; start: number; zoom_tag: string } | null>(null)
@@ -894,16 +896,12 @@ export let useHistoricalBorders = function (
   //Idle background prewarm for desktop binary timeline window (ADM0 and Subadmin, global AND zoomed-in) after initial paint settles
   let has_borders_loaded = Boolean(borders_data)
   useEffect(() => {
-    if (is_playing || is_mobile || !is_active || !is_binary_ds || !has_borders_loaded)
+    if (is_og_capture || is_playing || is_mobile || !is_active || !is_binary_ds || !has_borders_loaded)
       return
     let win = resolveStadesterPlaybackWindow(effective_year, false)
-    let timer_id = setTimeout(() => {
-      request_timeline_window(win.startYear, win.endYear, win.step)
-    }, 60)
-    return () => {
-      clearTimeout(timer_id)
-    }
-  }, [effective_year, has_borders_loaded, is_active, is_binary_ds, is_mobile, is_playing, request_timeline_window])
+    let timer_id = setTimeout(() => { request_timeline_window(win.startYear, win.endYear, win.step) }, 60)
+    return () => { clearTimeout(timer_id) }
+  }, [effective_year, has_borders_loaded, is_active, is_binary_ds, is_mobile, is_og_capture, is_playing, request_timeline_window])
 
   useEffect(() => {
     let unsubscribe = onBordersUpdate(() => {

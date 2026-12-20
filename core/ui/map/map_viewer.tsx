@@ -275,8 +275,44 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }, [])
 
-  let active_layer_obj = (props.activeLayerId && props.dataLayers) ? props.dataLayers[props.activeLayerId] : null
+  let active_layer_obj: any = null
+  if (props.activeLayerId && props.dataLayers) {
+    active_layer_obj = props.dataLayers[props.activeLayerId] || null
+    if (!active_layer_obj && props.activeLayerId.includes('.')) {
+      let parent_id = props.activeLayerId.split('.')[0]
+      let parent = props.dataLayers[parent_id]
+      if (parent && parent.sub_layers)
+        active_layer_obj = parent.sub_layers.find((arg0_sub: any) => arg0_sub.id === props.activeLayerId) || null
+    }
+  }
   let is_rsna_active = Boolean(active_layer_obj?.type === 'vector.rsna')
+  let [fonts_ready, set_fonts_ready] = useState<boolean>(() => {
+    if (typeof document === 'undefined' || !document.fonts)
+      return true
+    return document.fonts.status === 'loaded'
+  })
+
+  useEffect(() => {
+    if (fonts_ready || typeof document === 'undefined' || !document.fonts)
+      return
+    let cancelled = false
+    let markReady = () => {
+      if (!cancelled)
+        set_fonts_ready(true)
+    }
+    let fallback_timer = setTimeout(markReady, 1500)
+    Promise.all([
+      document.fonts.ready,
+      document.fonts.load('600 14px Karla').catch(() => []),
+      document.fonts.load('700 14px Karla').catch(() => []),
+    ])
+      .then(markReady)
+      .catch(markReady)
+    return () => {
+      cancelled = true
+      clearTimeout(fallback_timer)
+    }
+  }, [fonts_ready])
 
   let view_state_mgmt = useMapViewState({
     cameraStateRef: props.cameraStateRef,
@@ -374,6 +410,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     {
       bbox: viewport_bbox,
       isMobile: is_mobile,
+      isOgCapture: Boolean(props.isOgCapture),
       isPlaying: is_playing,
       playbackSpeed: playback_speed,
       projection,
@@ -1033,6 +1070,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     enableViewportStreaming: true,
     hoveredRegion: hovered_city_region,
     isInteractingRef: is_interacting_ref,
+    isOgCapture: Boolean(props.isOgCapture),
     isPlaying: is_playing,
     playbackSpeed: playback_speed,
     projection,
@@ -1090,21 +1128,40 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       !is_rsna_active &&
       !is_hollinger_vec_mode
     )
+    let og_legend_ready = !active_layer_obj || (win_any.__legendSyncedLayerId === props.activeLayerId)
     let og_raster_ready = !is_raster_layer_needed || Boolean(
       !props.isLoadingRaster &&
       raster &&
       raster.width > 0 &&
       raster.height > 0 &&
-      !raster.isLodPreview
+      !raster.isLodPreview &&
+      win_any.__rasterLoadedLayerId === props.activeLayerId &&
+      !win_any.__rasterMorphPending
     )
     let og_borders_ready = !is_historical_borders_active || Boolean(
       !historical_borders_result.isLoading &&
       historical_borders_result.bordersData
     )
+    let stadester_point_count = worker_result.binaryAttributes?.length ?? worker_result.points.length
+    let stadester_labels_enabled = Boolean(stadester_config?.enabled && stadester_config?.showLabels !== false)
+    let og_stadester_labels_ready = !stadester_labels_enabled || stadester_point_count === 0 || worker_result.labels.length > 0
+    let expected_stadester_min_pop = Math.max(0.01, stadester_config?.minPop ?? 0)
+    let og_stadester_wire_matches = (
+      stadester_wire_meta === null ||
+      stadester_wire_meta === undefined ||
+      (
+        stadester_wire_meta.year === expected_stadester_date.year &&
+        Math.abs((stadester_wire_meta.minPop ?? 0) - expected_stadester_min_pop) < 1
+      )
+    )
     let og_stadester_ready = !stadester_config?.enabled || Boolean(
+      og_layers_loaded &&
       worker_rendered_target &&
       !stadester_is_loading &&
-      (stadester_wire_meta === null || stadester_wire_meta === undefined || stadester_wire_meta.year === expected_stadester_date.year)
+      !worker_result.isViewportStreamPending &&
+      !worker_result.isBordersPending &&
+      og_stadester_labels_ready &&
+      og_stadester_wire_matches
     )
     let og_rsna_ready = !is_rsna_active || Boolean(
       !rsna_result.isLoading &&
@@ -1118,9 +1175,17 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     let og_basemap_ready = (basemap === 'none' || projection === 'EqualEarth')
       ? Boolean(projection === 'EqualEarth' ? equal_earth_land_geo_json : land_geo_json)
       : (win_any.__basemapViewportLoadedKey === `${projection}:${basemap}`)
-    let og_countries_ready = !countries_mode || Boolean(country_features.length > 0 && !is_calculating_stats)
+    let needs_url_countries = Boolean(props.initialSelectedCountryKeys && props.initialSelectedCountryKeys.length > 0)
+    let og_countries_ready = !countries_mode || Boolean(
+      country_features.length > 0 &&
+      !is_calculating_stats &&
+      (!needs_url_countries || (selected_countries && selected_countries.length > 0))
+    )
+    let og_fonts_ready = !props.isOgCapture || fonts_ready
     let og_data_ready = Boolean(
       og_layers_loaded &&
+      og_legend_ready &&
+      og_fonts_ready &&
       og_raster_ready &&
       og_borders_ready &&
       og_stadester_ready &&
@@ -1136,18 +1201,30 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     win_any.__hollingerVectorSnapYear = is_hollinger_vec_mode
       ? (hollinger_vector.snapYear ?? null)
       : null
+    let expect_stadester_labels = Boolean(stadester_labels_enabled && worker_result.labels.length > 0)
+    let og_commit_sig = `${props.activeLayerId || ''}:${worker_result.labels.length}:${stadester_point_count}:${fonts_ready ? 1 : 0}:${raster?.width || 0}x${raster?.height || 0}:${historical_borders_result.bordersData?.tag || ''}`
+    if (!og_data_ready || win_any.__ogLastCommittedSig !== og_commit_sig)
+      win_any.__ogFrameCommitted = false
+    win_any.__ogCommitSig = og_commit_sig
+    win_any.__ogExpectRaster = is_raster_layer_needed
+    win_any.__ogExpectStadesterLabels = expect_stadester_labels
+    win_any.__ogExpectedLabelCount = worker_result.labels.length
     win_any.__ogCaptureStatus = {
-      allReady: Boolean(og_data_ready && og_basemap_ready && win_any.__deckRendered),
+      allReady: Boolean(og_data_ready && og_basemap_ready && win_any.__ogFrameCommitted),
       basemapReady: og_basemap_ready,
       bordersReady: og_borders_ready,
       countriesReady: og_countries_ready,
       dataReady: og_data_ready,
       deckRenderCount: win_any.__deckRenderCount || 0,
       deckRendered: Boolean(win_any.__deckRendered),
+      fontsReady: og_fonts_ready,
+      frameCommitted: Boolean(win_any.__ogFrameCommitted),
       hollingerVectorReady: og_hollinger_vec_ready,
       layersLoaded: og_layers_loaded,
+      legendReady: og_legend_ready,
       rasterReady: og_raster_ready,
       rsnaReady: og_rsna_ready,
+      stadesterLabelsReady: og_stadester_labels_ready,
       stadesterReady: og_stadester_ready,
     }
     win_any.__rsnaRenderedYear = is_rsna_active ? (rsna_result.slice?.year ?? null) : null
@@ -1388,6 +1465,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     drawnPolygonFeature: drawn_polygon_feature,
     elevationSpikesData: elevation_spikes_data,
     equalEarthLandGeoJson: equal_earth_land_geo_json,
+    fontReady: fonts_ready,
     graticulePaths: graticule_paths,
     heightmapConfig: heightmap_config,
     historicalBordersConfig: historical_borders_config,
@@ -1539,8 +1617,38 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       if (win_any.__ogCaptureStatus) {
         win_any.__ogCaptureStatus.deckRenderCount = win_any.__deckRenderCount
         win_any.__ogCaptureStatus.deckRendered = true
+        let rendered_layers = (deck_ref.current as any)?.deck?.props?.layers
+        let has_labels_layer = !win_any.__ogExpectStadesterLabels || (
+          Array.isArray(rendered_layers) &&
+          rendered_layers.some((arg0_l: any) =>
+            arg0_l &&
+            typeof arg0_l.id === 'string' &&
+            arg0_l.id.startsWith('stadester-labels-') &&
+            Array.isArray(arg0_l.props?.data) &&
+            arg0_l.props.data.length > 0
+          )
+        )
+        let has_raster_layer = !win_any.__ogExpectRaster || (
+          Array.isArray(rendered_layers) &&
+          rendered_layers.some((arg0_l: any) =>
+            arg0_l &&
+            typeof arg0_l.id === 'string' &&
+            (
+              (arg0_l.id.startsWith('geopng-raster-cpu-') && Boolean(arg0_l.props?.image)) ||
+              (arg0_l.id.startsWith('geopng-raster-') && Boolean(arg0_l.props?.raster))
+            )
+          )
+        )
+        if (win_any.__ogCaptureStatus.dataReady && has_labels_layer && has_raster_layer) {
+          win_any.__ogFrameCommitted = true
+          win_any.__ogLastCommittedSig = win_any.__ogCommitSig || ''
+          win_any.__ogLastCommittedLabelCount = win_any.__ogExpectedLabelCount || 0
+          win_any.__ogCaptureStatus.frameCommitted = true
+        }
         win_any.__ogCaptureStatus.allReady = Boolean(
-          win_any.__ogCaptureStatus.dataReady && win_any.__ogCaptureStatus.basemapReady
+          win_any.__ogCaptureStatus.dataReady &&
+          win_any.__ogCaptureStatus.basemapReady &&
+          win_any.__ogCaptureStatus.frameCommitted
         )
       }
     }

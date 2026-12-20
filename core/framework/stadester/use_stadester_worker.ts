@@ -59,6 +59,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let enable_viewport_streaming = Boolean(options.enableViewportStreaming)
   let hovered_region = options.hoveredRegion || null
   let is_interacting_ref = options.isInteractingRef
+  let is_og_capture = Boolean(options.isOgCapture)
   let is_playing = Boolean(options.isPlaying)
   let playback_speed = options.playbackSpeed ?? 1
   let projection = options.projection
@@ -140,6 +141,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let req_id_ref = useRef<number>(0)
   let [selected_city_point, set_selected_city_point] = useState<WorkerProcessedPoint | null | undefined>(null)
   let [stadester_revision, set_stadester_revision] = useState<number>(0)
+  let [stream_completed_key, set_stream_completed_key] = useState<string>('')
   let stream_debounce_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let stream_id_ref = useRef<number>(0)
   let timeline_msg_handler_ref = useRef<((arg0_msg: WorkerOutMessage) => boolean) | null>(null)
@@ -170,24 +172,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   is_viewport_active_ref.current = is_viewport_active
 
   let timeline_prebake = useStadesterTimelinePrebake({
-    config,
-    dataset: effective_dataset,
-    effectiveYear: effective_year,
-    includeAliases: effective_include_aliases,
-    includePointsArray: include_points_array,
-    isPlaying: is_playing,
-    isViewportActive: is_viewport_active,
-    maxCities: effective_max_cities,
-    minPop: effective_min_pop,
-    playbackSpeed: playback_speed,
-    projection,
-    selectedCityKey: selected_city_key,
-    stadesterRevision: stadester_revision,
-    viewState: view_state,
-    viewportBudget: viewport_budget,
-    windowH: window_h,
-    windowW: window_w,
-    workerRef: worker_ref,
+    config, dataset: effective_dataset, effectiveYear: effective_year, includeAliases: effective_include_aliases,
+    includePointsArray: include_points_array, isOgCapture: is_og_capture, isPlaying: is_playing, isViewportActive: is_viewport_active,
+    maxCities: effective_max_cities, minPop: effective_min_pop, playbackSpeed: playback_speed, projection,
+    selectedCityKey: selected_city_key, stadesterRevision: stadester_revision, viewState: view_state,
+    viewportBudget: viewport_budget, windowH: window_h, windowW: window_w, workerRef: worker_ref,
   })
   timeline_msg_handler_ref.current = timeline_prebake.handleTimelineWorkerMessage
   let prebuilt_frame = timeline_prebake.prebuiltFrame
@@ -248,8 +237,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         if (
           (msg.isFromStream && msg.streamComplete && msg.streamId === stream_id_ref.current) ||
           (msg.completedStreamId !== undefined && msg.completedStreamId === stream_id_ref.current)
-        )
+        ) {
           set_stream_pending_safe(false)
+          if (last_stream_req_ref.current?.base_meta_key)
+            set_stream_completed_key(last_stream_req_ref.current.base_meta_key)
+        }
       }
 
       if (msg.isFromStream && !msg.streamComplete)
@@ -376,8 +368,10 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       return
 
     let next_sig = computeBordersContextSignature(borders_data)
-    if (next_sig === last_borders_sig_ref.current && last_sent_year_ref.current === effective_year)
+    if (next_sig === last_borders_sig_ref.current && last_sent_year_ref.current === effective_year) {
+      last_sent_borders_ref.current = borders_data
       return
+    }
 
     last_borders_sig_ref.current = next_sig
     last_sent_borders_ref.current = borders_data
@@ -437,10 +431,13 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       let is_new_wire = wire_buffer !== last_sent_wire_buf_ref.current || !last_sent_enabled_ref.current
       if (is_new_wire) {
         if (
-          effective_year !== last_sent_year_ref.current ||
-          dataset !== last_sent_dataset_ref.current ||
-          min_pop !== last_sent_min_pop_ref.current ||
-          include_aliases !== last_sent_include_aliases_ref.current
+          last_sent_enabled_ref.current &&
+          (
+            effective_year !== last_sent_year_ref.current ||
+            dataset !== last_sent_dataset_ref.current ||
+            min_pop !== last_sent_min_pop_ref.current ||
+            include_aliases !== last_sent_include_aliases_ref.current
+          )
         ) {
           last_stream_req_ref.current = null
           viewport_active_sent_ref.current = false
@@ -713,21 +710,12 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
   //4b. Idle off-thread full-year spatial prewarm so every subsequent pan/zoom/projection jump resolves in <1ms with zero HTTP
   useStadesterIdleYearPrewarm({
-    dataset: effective_dataset,
-    dateKey: effective_date_key,
-    day: date_query.day,
+    dataset: effective_dataset, dateKey: effective_date_key, day: date_query.day,
     enableViewportStreaming: Boolean(enable_viewport_streaming && CLIENT_STADESTER_SCALING.enable_viewport_tiles),
-    enabled: Boolean(config?.enabled),
-    hasResult: has_result,
-    includeAliases: effective_include_aliases,
-    isPlaying: is_playing,
-    minPop: effective_min_pop,
-    month: date_query.month,
-    prewarmTimerRef: prewarm_timer_ref,
-    prewarmedKeyRef: prewarmed_key_ref,
-    stadesterRevision: stadester_revision,
-    workerRef: worker_ref,
-    year: effective_year,
+    enabled: Boolean(config?.enabled), hasResult: has_result, includeAliases: effective_include_aliases,
+    isOgCapture: is_og_capture, isPlaying: is_playing, minPop: effective_min_pop, month: date_query.month,
+    prewarmTimerRef: prewarm_timer_ref, prewarmedKeyRef: prewarmed_key_ref,
+    stadesterRevision: stadester_revision, workerRef: worker_ref, year: effective_year,
   })
 
   //4c. Synchronous pre-React viewport dispatch so pan/zoom runs in parallel with React + Deck.gl
@@ -986,8 +974,22 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     }
   }
 
+  let cur_prewarm_ret_key = buildStadesterPrewarmKey(effective_dataset, effective_date_key, effective_min_pop, effective_include_aliases)
+  let expected_stream_key = `${is_zoomed_viewport ? 'bbox' : 'world'}:${effective_dataset}:${effective_date_key}:${effective_min_pop}:${effective_include_aliases ? 1 : 0}`
+  let is_borders_pending = Boolean(
+    config?.enabled && !is_playing && borders_data &&
+    (borders_data.year === undefined || Math.floor(borders_data.year) === effective_year) &&
+    last_sent_borders_ref.current !== borders_data &&
+    computeBordersContextSignature(borders_data) !== last_borders_sig_ref.current
+  )
+  let is_vp_stream_pending = Boolean(
+    config?.enabled && is_viewport_active && prewarmed_key_ref.current !== cur_prewarm_ret_key &&
+    (is_stream_pending || stream_completed_key !== expected_stream_key)
+  )
+
   return {
-    binaryAttributes: binary_attributes, hasResult: has_result, isCalculating: is_calculating || is_stream_pending,
+    binaryAttributes: binary_attributes, hasResult: has_result, isBordersPending: is_borders_pending,
+    isCalculating: is_calculating || is_stream_pending, isViewportStreamPending: is_vp_stream_pending,
     labels, pickTable: pick_table, points, reconciledInWorker: reconciled_in_worker,
     renderedDateKey: rendered_date_key, renderedMaxCities: rendered_max_cities,
     renderedYear: rendered_year, selectedCityPoint: selected_city_point, visibleCount: visible_count,

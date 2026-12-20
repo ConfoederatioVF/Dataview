@@ -25,6 +25,7 @@ export interface UseRasterPipelineParams {
   dataFormat: DataFormat
   disableFastGpuPush?: boolean
   isHeadlessExport?: boolean
+  isOgCapture?: boolean
   isPlaying: boolean
   percentileList?: string
   performantMode: boolean
@@ -82,6 +83,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   let data_format = arg0_params.dataFormat
   let disable_fast_gpu_push = Boolean(arg0_params.disableFastGpuPush)
   let is_headless_export = Boolean(arg0_params.isHeadlessExport)
+  let is_og_capture = Boolean(arg0_params.isOgCapture)
   let is_playing = arg0_params.isPlaying
   let percentile_list = arg0_params.percentileList || '5, 25, 50, 75, 95'
   let performant_mode = arg0_params.performantMode
@@ -201,10 +203,11 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     loaded_layer_id_ref.current = null
   }, [])
 
-  //Pre-warm parallel DVRS v2 stripe decoder Web Workers on mount so first layer switch pays 0 ms spin-up
+  //Pre-warm parallel DVRS v2 stripe decoder Web Workers on mount (skipped during single-frame OG captures to avoid spawning unused workers on vector/basemap views)
   useLayoutEffect(() => {
-    warmupDvrsV2WorkerPool()
-  }, [])
+    if (!is_og_capture)
+      warmupDvrsV2WorkerPool()
+  }, [is_og_capture])
 
   //Abort in-flight raster fetches on unmount or layer switch and reset per-layer interpolation refs
   useLayoutEffect(() => {
@@ -443,7 +446,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     let lookahead_count = 1
     let upcoming_years: number[] = []
     let upcoming_keys: string[] = []
-    if (!performant_mode && !is_headless_export && curr_next_idx !== -1) {
+    if (!performant_mode && !is_headless_export && !is_og_capture && curr_next_idx !== -1) {
       for (let i = 1; i <= lookahead_count; i++) {
         let target_idx = curr_next_idx + i*playback_stride
         if (target_idx >= years.length)
@@ -487,6 +490,8 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     let fetch_signal = is_playing ? undefined : controller.signal
 
     let schedule_upcoming_prefetch = () => {
+      if (is_og_capture)
+        return
       if (idle_prefetch_controller_ref.current)
         idle_prefetch_controller_ref.current.abort()
       idle_prefetch_controller_ref.current = new AbortController()
@@ -699,6 +704,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     app_mode,
     data_format,
     is_headless_export,
+    is_og_capture,
     is_playing,
     performant_mode,
     snap_to_keyframes,
@@ -744,6 +750,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     }
   }
 
+  let is_raster_morph_pending = false
   if (sync_playback_raster) {
     display_raster = sync_playback_raster
   } else if (app_mode === 'Image Difference') {
@@ -780,6 +787,8 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
         let cached_morph = (interp_mode === 'phase_sdf' || interp_mode === 'categorical_sdf')
           ? getCachedMorphPlan(morph_plan_key)
           : null
+        if ((interp_mode === 'phase_sdf' || interp_mode === 'categorical_sdf') && !cached_morph && !performant_mode)
+          is_raster_morph_pending = true
         let last_interp = last_interp_pair_ref.current
         let same_dims = raster_a.width === raster_b.width && raster_a.height === raster_b.height
 
@@ -844,6 +853,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     ;(window as any).__rasterLayerId = active_layer_id || null
     ;(window as any).__rasterLoadedLayerId = loaded_layer_id_ref.current
     ;(window as any).__rasterLoading = is_loading_raster
+    ;(window as any).__rasterMorphPending = is_raster_morph_pending
     ;(window as any).__rasterWidth = is_current_layer_loaded ? display_raster!.width : 0
   }
 

@@ -16,13 +16,174 @@
   capture_browser_idle_ms: 1800000,
   capture_concurrency: 2,
   capture_height: 630,
-  capture_jpeg_quality: 82,
+  capture_jpeg_quality: 84,
   capture_prewarm_browser_on_boot: true,
-  capture_sync_budget_ms: 4500,
-  capture_tile_grace_ms: 1200,
+  capture_sync_budget_ms: 4800,
+  capture_tile_grace_ms: 1400,
   capture_timeout_ms: 14000,
+  // Logical desktop CSS viewport rendered by Chromium before downsampling to
+  // `capture_width x capture_height` (exact 1200:630 aspect ratio = 1,9048:1)
+  // so Deck.gl zoom, geographic framing, and city label density match desktop.
+  capture_viewport_height: 1008,
+  capture_viewport_width: 1920,
   capture_width: 1200,
   dynamic_site_name: "Confoederatio Dataview",
   theme_color: "#2f45bf",
   twitter_card: "summary_large_image",
+
+  // =========================================================================
+  // Modular OpenGraph Description Sentence Construction
+  // Placeholders use £token£ delimiters. Clauses with empty/unset values are
+  // omitted automatically; active clauses within each group are joined into
+  // grammatically natural sentences appended after the mapmodes sentence.
+  // =========================================================================
+  description_format: {
+    clause_separator: ", ",
+    fallback_mapmode: "Default",
+    final_clause_conjunction: " and ",
+    include_default_projection: false,
+    mapmodes_separator: ", ",
+    mapmodes_template: "£mapmodes£.",
+    max_description_length: 300,
+    sentence_separator: " ",
+    sentence_terminator: ".",
+
+    // Ordered groups: each group with >= 1 active clause emits one capitalised sentence.
+    sentence_groups: [
+      {
+        id: "view_and_projection",
+        prefix: "",
+        clauses: [
+          "projection",
+          "basemap",
+          "camera_tilt",
+          "graticule_off",
+          "performant_mode",
+          "ui_hidden",
+        ],
+      },
+      {
+        id: "visualisation_and_binning",
+        prefix: "",
+        clauses: [
+          "palette",
+          "scale",
+          "bounds",
+          "opacity",
+          "clip_max",
+          "binning",
+          "isolated_category",
+          "manual_month",
+          "snap_to_keyframes",
+        ],
+      },
+      {
+        id: "overlay_settings",
+        prefix: "",
+        clauses: [
+          "stadester_color_mode",
+          "stadester_min_pop",
+          "stadester_max_cities",
+          "stadester_style",
+          "stadester_labels_off",
+          "stadester_capitals",
+          "borders_style",
+          "spike_settings",
+          "outlier_settings",
+          "selected_countries",
+          "rsna_settings",
+        ],
+      },
+    ],
+
+    // Modular clause templates (edit text or set "" to suppress a clause).
+    clauses: {
+      basemap: "£basemap£ basemap",
+      basemap_none: "no basemap",
+      binning: "binned to £width£x£height£ (£method£)",
+      borders_style: "£style£ borders",
+      bounds_absolute: "absolute bounds",
+      bounds_manual: "manual bounds (£range£)",
+      bounds_percentile: "percentile bounds",
+      camera_bearing: "rotated £bearing£deg",
+      camera_tilt: "tilted £pitch£deg",
+      camera_tilt_bearing: "tilted £pitch£deg (bearing £bearing£deg)",
+      clip_max: "clipped upper bound",
+      graticule_off: "graticule hidden",
+      isolated_category: "isolating £category£",
+      manual_month: "manual month selection",
+      opacity: "£opacity£% opacity",
+      outlier_settings: "top £top_pct£% outliers",
+      palette: "£palette£ palette",
+      palette_inverted: "inverted £palette£ palette",
+      performant_mode: "performant mode",
+      projection: "£projection£ projection",
+      rsna_settings: "rSNA (£details£)",
+      scale_linear: "linear scale",
+      scale_pseudo_log: "pseudo-log scale",
+      selected_countries: "countries: £countries£",
+      snap_to_keyframes: "keyframe snapping",
+      spike_settings: "£details£ elevation",
+      stadester_capitals_off: "capitals hidden",
+      stadester_capitals_underlined: "underlined capitals",
+      stadester_color_mode: "cities by £mode£",
+      stadester_halo: "hollow city halos",
+      stadester_labels_off: "city labels hidden",
+      stadester_max_cities: "up to £count£ cities",
+      stadester_min_pop: "min. city pop. £pop£",
+      ui_hidden: "UI hidden",
+    },
+
+    // Friendly display labels used inside modular clauses.
+    labels: {
+      basemaps: {
+        dark: "Dark",
+        light: "Light",
+        none: "No",
+        satellite: "Satellite",
+        topo: "Topographic",
+      },
+      border_line_styles: {
+        dashed: "dashed",
+        dotted: "dotted",
+        solid: "solid",
+      },
+      downsample_methods: {
+        average: "average",
+        maximum: "maximum",
+        minimum: "minimum",
+        near: "nearest",
+      },
+      projections: {
+        EqualEarth: "Equal Earth",
+        Equirectangular: "Equirectangular",
+        Globe: "Globe",
+        Mercator: "Mercator",
+      },
+      rsna_granularities: {
+        active: "active",
+        city: "city",
+        country: "country",
+        subadmin: "subadmin",
+      },
+      rsna_sources: {
+        all: "all sources",
+        br_mitchell: "BR Mitchell",
+        global_collaboratory: "Global Collaboratory",
+        harmonised: "harmonised",
+        wid: "WID",
+      },
+      spike_scale_modes: {
+        blend: "blended",
+        linear: "linear",
+        percentile: "percentile",
+      },
+      stadester_color_modes: {
+        continent: "continent",
+        growth: "growth",
+        population: "population",
+        region: "region",
+      },
+    },
+  },
 }

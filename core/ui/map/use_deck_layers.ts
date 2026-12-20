@@ -72,6 +72,33 @@ let EMPTY_BORDER_LOOKUP: BorderLookup = buildBorderLookup()
 let EMPTY_CAPITALS_MAP = new Map<string, any>()
 let EMPTY_STADESTER_ARRAY: any[] = []
 
+
+/**
+ * Records that the active basemap viewport tiles have finished loading and notifies any active OG capture waiter.
+ *
+ * @param {string} arg0_key
+ *
+ * @returns {void}
+ */
+function markBasemapViewportLoaded (arg0_key: string): void {
+  //Convert from parameters
+  let key = arg0_key
+
+  //Function body
+  if (typeof window === 'undefined')
+    return
+  let win_any = window as any
+  win_any.__basemapViewportLoadedKey = key
+  if (win_any.__ogCaptureStatus) {
+    win_any.__ogCaptureStatus.basemapReady = true
+    win_any.__ogCaptureStatus.allReady = Boolean(
+      win_any.__ogCaptureStatus.dataReady &&
+      win_any.__ogCaptureStatus.basemapReady &&
+      win_any.__ogCaptureStatus.frameCommitted
+    )
+  }
+}
+
 //Basemaps driven by MAP_CONFIG (config/map.json5)
 let esri_basemap_urls_obj: Record<string, string> = {}
 for (let i = 0; i < MAP_CONFIG.basemapLayers.length; i++) {
@@ -99,6 +126,7 @@ export interface UseDeckLayersParams {
   drawnPolygonFeature?: CountryFeature | null
   elevationSpikesData: { points: ElevationSpikePoint[] }
   equalEarthLandGeoJson: any
+  fontReady?: boolean
   graticulePaths: { path: [number, number][] }[]
   heightmapConfig: HeightmapConfig
   historicalBordersConfig?: HistoricalBordersConfig
@@ -436,6 +464,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       authoritative_capitals_by_city,
       binary_attributes: options.stadesterBinaryAttributes,
       effective_points,
+      font_ready: Boolean(options.fontReady),
       hovered_region: hovered_city_region,
       is_cartesian: is_cartesian_proj,
       is_drawing: is_drawing_active,
@@ -463,6 +492,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     is_playing_active,
     options.onHoverCity,
     options.onSelectCity,
+    options.fontReady,
     options.selectedCityKey,
     options.stadesterBinaryAttributes,
     options.stadesterConfig,
@@ -707,8 +737,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             maxZoom: 18,
             minZoom: 0,
             onViewportLoad: () => {
-              if (typeof window !== 'undefined')
-                (window as any).__basemapViewportLoadedKey = `Mercator:${basemap}`
+              markBasemapViewportLoaded(`Mercator:${basemap}`)
             },
             refinementStrategy: 'no-overlap',
             tileSize: 256,
@@ -736,8 +765,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             maxZoom: 18,
             minZoom: 0,
             onViewportLoad: () => {
-              if (typeof window !== 'undefined')
-                (window as any).__basemapViewportLoadedKey = `Globe:${basemap}`
+              markBasemapViewportLoaded(`Globe:${basemap}`)
             },
             refinementStrategy: 'no-overlap',
             tileSize: 256,
@@ -767,8 +795,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             maxZoom: 18,
             minZoom: 0,
             onViewportLoad: () => {
-              if (typeof window !== 'undefined')
-                (window as any).__basemapViewportLoadedKey = `Equirectangular:${basemap}`
+              markBasemapViewportLoaded(`Equirectangular:${basemap}`)
             },
             refinementStrategy: 'no-overlap',
             tileSize: 256,

@@ -1,16 +1,20 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import type { TimelineMilestone } from '@framework/utils/uf_date.ts'
 import { Icon } from '@ui/components/icon'
 import { NumberInput } from '@ui/components/number_input'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@ui/components/tooltip'
 import { useLocalisation } from '@localisation'
 import {
-  SPEED_PRESET_OPTIONS,
+  MAX_PLAYBACK_SPEED,
+  MIN_PLAYBACK_SPEED,
+  buildSortedPlaybackSpeedOptions,
   computeCustomIncrementYearsPerSec,
   computeSegmentYearsPerSec,
   formatCustomSpeedBadge,
   formatEuropeanRateNumber,
+  formatPlaybackSpeedLabel,
   formatYearsPerSecIncrement,
+  normaliseCustomPlaybackSpeed,
   type CustomSpeedIncrement,
   type PlaybackSpeedMode,
 } from './timeline_speed_utils'
@@ -83,17 +87,36 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
     max: number
     value: string
   }>
+  let dblclick_armed_speed_ref = useRef<number | null>(null)
+  let double_click_hint: string
+  let edit_settled_ref = useRef<boolean>(false)
+  let [editing_speed_draft, set_editing_speed_draft] = useState<string>('')
+  let editing_speed_draft_ref = useRef<string>('')
+  let [editing_speed_target, set_editing_speed_target] = useState<number | null>(null)
+  let editing_speed_target_ref = useRef<number | null>(null)
+  let effective_editing_target: number | null
   let format_string: (arg0_template: string, ...arg1_args: any[]) => string
+  let handle_begin_speed_edit: (arg0_speed: number) => void
+  let handle_cancel_speed_edit: () => void
+  let handle_commit_speed_edit: (arg0_raw_value: string) => void
+  let is_compact_speed_row: boolean
   let localisation = useLocalisation()
+  let normalised_speed = normaliseCustomPlaybackSpeed(playback_speed) ?? 1
+  let on_select_preset_speed_ref = useRef(on_select_preset_speed)
+  let playback_speed_ref = useRef<number>(normalised_speed)
   let popover_class: string
   let popover_style: React.CSSProperties
-  let speed_options = SPEED_PRESET_OPTIONS
+  let speed_input_ref = useRef<HTMLInputElement | null>(null)
+  let speed_options = buildSortedPlaybackSpeedOptions(normalised_speed)
   let t: ReturnType<typeof useLocalisation>['t']
 
   //Function body
   format_string = localisation.formatString
   t = localisation.t
   custom_active = playback_speed_mode === 'custom' && computeCustomIncrementYearsPerSec(custom_speed_inc) > 0
+  double_click_hint = t.timeline.speedDoubleClickHint || 'Double-click to set custom speed'
+  effective_editing_target = custom_active ? null : editing_speed_target
+  is_compact_speed_row = speed_options.length > 5 || effective_editing_target !== null
   active_speed_badge = custom_active
     ? formatCustomSpeedBadge(custom_speed_inc, {
         perSecShort: t.timeline.perSecShort || '/s',
@@ -101,7 +124,57 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
         shortMonth: t.timeline.shortMonth || 'm',
         shortYear: t.timeline.shortYear || 'y',
       })
-    : `${playback_speed}×`
+    : formatPlaybackSpeedLabel(normalised_speed)
+
+  useEffect(() => {
+    editing_speed_target_ref.current = effective_editing_target
+    on_select_preset_speed_ref.current = on_select_preset_speed
+    playback_speed_ref.current = normalised_speed
+  }, [effective_editing_target, normalised_speed, on_select_preset_speed])
+
+  useEffect(() => {
+    if (effective_editing_target !== null && speed_input_ref.current) {
+      speed_input_ref.current.focus()
+      speed_input_ref.current.select()
+    }
+  }, [effective_editing_target])
+
+  useEffect(() => {
+    return () => {
+      if (editing_speed_target_ref.current !== null && !edit_settled_ref.current) {
+        let parsed = normaliseCustomPlaybackSpeed(editing_speed_draft_ref.current)
+        if (parsed !== null && Math.abs(parsed - playback_speed_ref.current) >= 1e-6)
+          on_select_preset_speed_ref.current(parsed)
+      }
+    }
+  }, [])
+
+  handle_begin_speed_edit = function (arg0_speed: number) {
+    let initial_draft = String(arg0_speed)
+    edit_settled_ref.current = false
+    editing_speed_draft_ref.current = initial_draft
+    editing_speed_target_ref.current = arg0_speed
+    set_editing_speed_draft(initial_draft)
+    set_editing_speed_target(arg0_speed)
+  }
+
+  handle_cancel_speed_edit = function () {
+    edit_settled_ref.current = true
+    editing_speed_target_ref.current = null
+    set_editing_speed_target(null)
+  }
+
+  handle_commit_speed_edit = function (arg0_raw_value: string) {
+    if (edit_settled_ref.current)
+      return
+    edit_settled_ref.current = true
+    editing_speed_target_ref.current = null
+    set_editing_speed_target(null)
+
+    let parsed = normaliseCustomPlaybackSpeed(arg0_raw_value)
+    if (parsed !== null && (custom_active || Math.abs(parsed - normalised_speed) >= 1e-6))
+      on_select_preset_speed(parsed)
+  }
 
   custom_fields = [
     {
@@ -167,8 +240,61 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
         </div>
 
         <TooltipProvider delayDuration={120}>
-          <div className="grid grid-cols-5 gap-1 tabular-nums">
+          <div className="flex items-center gap-1 tabular-nums" data-playback-speed-row="true">
             {speed_options.map((arg0_spd) => {
+              let is_preset_selected = !custom_active && Math.abs(normalised_speed - arg0_spd) < 1e-6
+              let is_editing_this = (
+                is_preset_selected &&
+                effective_editing_target !== null &&
+                Math.abs(effective_editing_target - arg0_spd) < 1e-6
+              )
+              if (is_editing_this) {
+                return (
+                  <NumberInput
+                    key={`edit-${arg0_spd}`}
+                    ref={speed_input_ref}
+                    id="dataview-playback-speed-custom-input"
+                    aria-label={t.timeline.speed}
+                    compact
+                    suffix="×"
+                    min={MIN_PLAYBACK_SPEED}
+                    max={MAX_PLAYBACK_SPEED}
+                    step={0.1}
+                    precision={3}
+                    value={editing_speed_draft}
+                    onInput={(arg0_e) => {
+                      editing_speed_draft_ref.current = (arg0_e.target as HTMLInputElement).value
+                    }}
+                    onChange={(arg0_val) => {
+                      editing_speed_draft_ref.current = arg0_val
+                      set_editing_speed_draft(arg0_val)
+                    }}
+                    onFocus={(arg0_e) => {
+                      arg0_e.currentTarget.select()
+                    }}
+                    onBlur={(arg0_e) => {
+                      let next_target = arg0_e.relatedTarget as HTMLElement | null
+                      if (next_target && next_target.closest('[data-speed-preset-btn="true"]')) {
+                        handle_cancel_speed_edit()
+                        return
+                      }
+                      handle_commit_speed_edit(arg0_e.currentTarget.value)
+                    }}
+                    onKeyDown={(arg0_e) => {
+                      if (arg0_e.key === 'Enter') {
+                        arg0_e.preventDefault()
+                        handle_commit_speed_edit(arg0_e.currentTarget.value)
+                      } else if (arg0_e.key === 'Escape') {
+                        arg0_e.preventDefault()
+                        arg0_e.stopPropagation()
+                        handle_cancel_speed_edit()
+                      }
+                    }}
+                    containerClassName="w-auto flex-[1.5_0_5.5rem] min-w-[5.5rem] max-w-[6.75rem] border-primary ring-1 ring-primary/50"
+                    className="tabular-nums text-center"
+                  />
+                )
+              }
               let rate_str = (snap_to_keyframes && available_keyframes.length > 0)
                 ? format_string(
                     t.timeline.rateKeyframesPerSec || '£1£ keyframes/sec',
@@ -180,25 +306,57 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
                     t.timeline
                   )
               let tip_text = format_string(t.timeline.speedIncrementTooltip || 'Increments by £1£', rate_str)
-              let is_preset_selected = !custom_active && playback_speed === arg0_spd
+              let btn_title = is_preset_selected ? `${tip_text} (${double_click_hint})` : tip_text
               return (
                 <Tooltip key={arg0_spd}>
                   <TooltipTrigger asChild>
                     <button
                       type="button"
-                      title={tip_text}
-                      onClick={() => on_select_preset_speed(arg0_spd)}
-                      className={`h-[var(--ui-control-height)] px-1.5 inline-flex items-center justify-center text-xs leading-none font-medium rounded-none border text-center whitespace-nowrap transition-colors cursor-pointer ${
+                      data-speed-preset-btn="true"
+                      data-speed-value={String(arg0_spd)}
+                      title={btn_title}
+                      onMouseDown={(arg0_e) => {
+                        if (effective_editing_target !== null) {
+                          arg0_e.preventDefault()
+                          handle_cancel_speed_edit()
+                          on_select_preset_speed(arg0_spd)
+                          return
+                        }
+                        if (arg0_e.detail === 1)
+                          dblclick_armed_speed_ref.current = is_preset_selected ? arg0_spd : null
+                      }}
+                      onClick={() => {
+                        if (effective_editing_target !== null)
+                          handle_cancel_speed_edit()
+                        on_select_preset_speed(arg0_spd)
+                      }}
+                      onDoubleClick={(arg0_e) => {
+                        if (
+                          is_preset_selected &&
+                          (dblclick_armed_speed_ref.current === arg0_spd || arg0_e.detail === 0)
+                        ) {
+                          arg0_e.preventDefault()
+                          handle_begin_speed_edit(arg0_spd)
+                        }
+                      }}
+                      className={`${
+                        is_compact_speed_row ? 'flex-auto px-1' : 'flex-1 px-1.5'
+                      } min-w-0 h-[var(--ui-control-height)] inline-flex items-center justify-center text-xs leading-none font-medium rounded-none border text-center whitespace-nowrap transition-colors cursor-pointer ${
                         is_preset_selected
                           ? 'bg-primary text-primary-foreground border-primary'
                           : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
                       }`}
                     >
-                      {arg0_spd}×
+                      {formatPlaybackSpeedLabel(arg0_spd)}
                     </button>
                   </TooltipTrigger>
                   <TooltipContent side="top" className="z-[120]">
-                    <span>{tip_text}</span>
+                    <div className="flex flex-col gap-0.5">
+                      <span>{tip_text}</span>
+                      {is_preset_selected && (
+                        <span className="text-muted-foreground">{double_click_hint}</span>
+                      )}
+                    </div>
                   </TooltipContent>
                 </Tooltip>
               )

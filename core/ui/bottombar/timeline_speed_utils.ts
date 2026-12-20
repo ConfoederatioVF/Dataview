@@ -14,7 +14,39 @@ export let DEFAULT_CUSTOM_SPEED_INCREMENT: CustomSpeedIncrement = {
   years: 0,
 }
 
+export let MAX_PLAYBACK_SPEED = 100
+export let MIN_PLAYBACK_SPEED = 0.001
+
 export let SPEED_PRESET_OPTIONS: number[] = [0.5, 1, 2, 5, 10]
+
+
+/**
+ * Builds the ascending sorted list of playback speed buttons, merging the active custom numeric
+ * multiplier (when distinct from built-in presets) alongside `SPEED_PRESET_OPTIONS`.
+ *
+ * @param {number} arg0_active_speed
+ *
+ * @returns {number[]}
+ */
+export function buildSortedPlaybackSpeedOptions (arg0_active_speed: number): number[] {
+  //Convert from parameters
+  let active_speed = arg0_active_speed
+
+  //Declare local instance variables
+  let normalised = normaliseCustomPlaybackSpeed(active_speed)
+  let options = SPEED_PRESET_OPTIONS.slice()
+
+  //Function body
+  if (normalised !== null) {
+    let already_present = options.some((arg0_spd) => Math.abs(arg0_spd - normalised) < 1e-6)
+    if (!already_present)
+      options.push(normalised)
+  }
+  options.sort((arg0_a, arg1_b) => arg0_a - arg1_b)
+
+  //Return statement
+  return options
+}
 
 
 /**
@@ -187,6 +219,22 @@ export function formatCustomSpeedBadge (
 
 
 /**
+ * Formats a playback speed multiplier using European decimal notation with a trailing `×`.
+ *
+ * @param {number} arg0_speed
+ *
+ * @returns {string}
+ */
+export function formatPlaybackSpeedLabel (arg0_speed: number): string {
+  //Convert from parameters
+  let speed = arg0_speed
+
+  //Return statement
+  return `${formatEuropeanRateNumber(speed, 3)}×`
+}
+
+
+/**
  * Formats an instantaneous years-per-second rate into a human-readable increment string.
  *
  * @param {number} arg0_years_per_sec
@@ -247,6 +295,49 @@ export function fromContinuousTimelineYear (arg0_cont_year: number): number {
     return Math.abs(bc) < 1e-6 ? -1e-6 : bc
   }
   return cont
+}
+
+
+/**
+ * Parses, validates, and clamps a custom numeric playback speed multiplier.
+ * Returns `null` when the input is empty, non-finite, or non-positive.
+ *
+ * @param {number | string} arg0_raw
+ *
+ * @returns {number | null}
+ */
+export function normaliseCustomPlaybackSpeed (arg0_raw: number | string): number | null {
+  //Convert from parameters
+  let raw = arg0_raw
+
+  //Declare local instance variables
+  let clamped: number
+  let parsed: number
+  let rounded: number
+
+  //Function body
+  if (typeof raw === 'string') {
+    let trimmed = raw.trim().replace(/,/g, '.')
+    if (trimmed === '')
+      return null
+    parsed = Number(trimmed)
+  } else {
+    parsed = raw
+  }
+
+  if (!Number.isFinite(parsed) || parsed <= 0)
+    return null
+
+  clamped = Math.max(MIN_PLAYBACK_SPEED, Math.min(MAX_PLAYBACK_SPEED, parsed))
+  rounded = Math.max(MIN_PLAYBACK_SPEED, Math.round(clamped*1000)/1000)
+
+  for (let i = 0; i < SPEED_PRESET_OPTIONS.length; i++) {
+    if (Math.abs(rounded - SPEED_PRESET_OPTIONS[i]) < 1e-6)
+      return SPEED_PRESET_OPTIONS[i]
+  }
+
+  //Return statement
+  return rounded
 }
 
 

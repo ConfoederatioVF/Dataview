@@ -375,6 +375,7 @@
     shortDay: 'd',
     shortMonth: 'm',
     shortYear: 'y',
+    speedDoubleClickHint: 'Double-click to set custom speed',
     speedIncrementTooltip: 'Increments by £1£',
     rateYearsPerSec: '+£1£ years/sec',
     rateMonthsPerSec: '+£1£ months/sec',

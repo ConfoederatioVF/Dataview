@@ -375,6 +375,7 @@
     shortDay: 'j',
     shortMonth: 'm',
     shortYear: 'a',
+    speedDoubleClickHint: 'Double-cliquer pour définir une vitesse personnalisée',
     speedIncrementTooltip: 'Avance de £1£',
     rateYearsPerSec: '+£1£ ans/s',
     rateMonthsPerSec: '+£1£ mois/s',

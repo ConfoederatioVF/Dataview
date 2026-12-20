@@ -467,6 +467,7 @@ export interface LocalisationConfig {
     snap: string
     snapDescription: string
     speed: string
+    speedDoubleClickHint?: string
     speedIncrementTooltip?: string
     stepBackward: string
     stepForward: string

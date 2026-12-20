@@ -954,19 +954,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (typeof rtl.isCollapsed === 'boolean') tl.isCollapsed = rtl.isCollapsed
     if (typeof rtl.isLooping === 'boolean') tl.isLooping = rtl.isLooping
     let spd = clampFiniteNumber(rtl.playbackSpeed, 0.001, 100)
-    if (spd !== undefined) {
-      let speed_presets = [0.5, 1, 2, 5, 10]
-      let nearest = speed_presets[0]
-      let best_diff = Math.abs(spd - nearest)
-      for (let i = 1; i < speed_presets.length; i++) {
-        let diff = Math.abs(spd - speed_presets[i])
-        if (diff < best_diff) {
-          best_diff = diff
-          nearest = speed_presets[i]
-        }
-      }
-      tl.playbackSpeed = nearest
-    }
+    if (spd !== undefined)
+      tl.playbackSpeed = Math.max(0.001, Math.round(spd*1000)/1000)
     if (rtl.playbackSpeedMode === 'preset' || rtl.playbackSpeedMode === 'custom')
       tl.playbackSpeedMode = rtl.playbackSpeedMode
     if (rtl.customSpeedIncrement && typeof rtl.customSpeedIncrement === 'object') {

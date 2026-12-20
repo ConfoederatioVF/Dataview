@@ -55,10 +55,16 @@ import { useTimelapseExportOrchestrator } from '@ui/export/use_timelapse_export_
 import { useLocalisation } from '@localisation'
 import { UfDate } from '@framework/utils/uf_date'
 import '@common/url/url_ids_client'
+import '@common/url/url_routing_client'
 import { getAppViewportSize, installMobileDesktopViewportReset } from '@framework/utils/mobile_viewport.ts'
 import {
+  resolveInitialClientUrl,
+  resolveShortUrlAsync,
+  splitRelativeUrl,
+  type InitialClientUrlResolution,
+} from '@framework/utils/url_hash_client.ts'
+import {
   isDateLockedToNow,
-  isShareableMapPathname,
   parseUrlState,
   type ParsedUrlState,
   type UrlCameraState,
@@ -164,25 +170,29 @@ export let App: React.FC = function () {
   //Function body
   let {
     effective_initial_state,
+    initial_url_resolution,
     is_full_share_url,
     saved_user_settings,
   } = useMemo<{
     effective_initial_state: ParsedUrlState
+    initial_url_resolution: InitialClientUrlResolution
     is_full_share_url: boolean
     saved_user_settings: PersistedUserSettings | null
   }>(() => {
+    let resolution = resolveInitialClientUrl()
     let url_state: ParsedUrlState = (typeof window !== 'undefined')
-      ? parseUrlState(window.location.pathname, window.location.search)
+      ? parseUrlState(resolution.pathname, resolution.search)
       : {
           hasAnyState: false,
           isDynamicUrl: false,
           isHeadlessExport: false,
           isOgCapture: false,
         }
-    let full_share = (typeof window !== 'undefined') ? isShareableMapPathname(window.location.pathname) : false
+    let full_share = resolution.isFullShareUrl
     let saved = (url_state.isHeadlessExport || url_state.isOgCapture) ? null : loadUserSettings()
     return {
       effective_initial_state: mergeInitialStateWithSavedSettings(url_state, saved, full_share),
+      initial_url_resolution: resolution,
       is_full_share_url: full_share,
       saved_user_settings: saved,
     }
@@ -342,6 +352,7 @@ export let App: React.FC = function () {
     }
   })
   let [info_panel_open, set_info_panel_open] = useState<boolean>(false)
+  let [share_panel_open, set_share_panel_open] = useState<boolean>(false)
   let [inspect_data, set_inspect_data] = useState<any>(null)
   let [invert_palette, set_invert_palette] = useState<boolean>(Boolean(effective_initial_state.visualisation?.invertPalette))
   let [is_locked_to_now, set_is_locked_to_now] = useState<boolean>(Boolean(effective_initial_state.isNow))
@@ -1096,9 +1107,13 @@ export let App: React.FC = function () {
   }, [])
 
   let {
+    applyParsedUrlState: apply_parsed_url_state,
+    getCurrentShareLinks: get_current_share_links,
     handleCameraCommit: handle_camera_commit,
+    pinCurrentShareUrlAsync: pin_current_share_url_async,
     registerCameraSetter: register_camera_setter,
     resetUrlToDefault: reset_url_to_default,
+    subscribeShareLinksChange: subscribe_share_links_change,
   } = useAppUrlSync({
     absolute_breaks,
     active_layer,
@@ -1121,6 +1136,7 @@ export let App: React.FC = function () {
     is_locked_to_now,
     is_og_capture,
     is_playing,
+    is_timelapse_exporting,
     isolated_category_ids,
     land_surface_mode,
     layers,
@@ -1207,6 +1223,44 @@ export let App: React.FC = function () {
   let handle_close_info_panel = useCallback(() => {
     set_info_panel_open(false)
   }, [])
+
+  let handle_toggle_share_panel = useCallback(() => {
+    set_share_panel_open((arg0_prev) => !arg0_prev)
+  }, [])
+
+  //Handle unknown or uninjected `/v/<hash>` routes gracefully on initial client boot
+  useEffect(() => {
+    if (typeof window === 'undefined' || is_headless_export || is_og_capture)
+      return
+
+    if (initial_url_resolution.hashNotFound) {
+      try {
+        window.history.replaceState(null, '', '/')
+      } catch {}
+      return
+    }
+
+    if (initial_url_resolution.needsAsyncResolve && initial_url_resolution.hash) {
+      let target_hash = initial_url_resolution.hash
+      void resolveShortUrlAsync(target_hash).then((arg0_semantic) => {
+        if (!arg0_semantic) {
+          try {
+            window.history.replaceState(null, '', '/')
+          } catch {}
+          return
+        }
+        let split = splitRelativeUrl(arg0_semantic)
+        apply_parsed_url_state(parseUrlState(split.pathname, split.search))
+      })
+    }
+  }, [
+    apply_parsed_url_state,
+    initial_url_resolution.hash,
+    initial_url_resolution.hashNotFound,
+    initial_url_resolution.needsAsyncResolve,
+    is_headless_export,
+    is_og_capture,
+  ])
 
   let handle_toggle_ui = useCallback(() => {
     set_ui_visible((arg0_prev) => !arg0_prev)
@@ -1956,6 +2010,7 @@ export let App: React.FC = function () {
           diffNameA={diff_name_a}
           diffNameB={diff_name_b}
           floatingPanelsCount={floating_panels_count}
+          getCurrentShareLinks={get_current_share_links}
           heightmapConfig={heightmap_config}
           historicalBordersConfig={historical_borders_config}
           infoPanelOpen={info_panel_open}
@@ -1985,11 +2040,13 @@ export let App: React.FC = function () {
           onToggleCustomVectorVisible={set_custom_vector_visible}
           onToggleInfoPanel={handle_toggle_info_panel}
           onToggleMapMode={handle_toggle_map_mode}
+          onToggleSharePanel={handle_toggle_share_panel}
           onUploadCustomVector={handle_upload_custom_vector}
           onWidthChange={set_sidebar_width}
           opacity={opacity}
           openFolders={open_folders}
           percentileList={percentile_list}
+          pinCurrentShareUrlAsync={pin_current_share_url_async}
           absoluteBreaks={absolute_breaks}
           scaleType={scale_type}
           selectedCountries={deferred_selected_countries}
@@ -2009,7 +2066,9 @@ export let App: React.FC = function () {
           setOpacity={set_opacity}
           setPercentileList={set_percentile_list}
           setScaleType={set_scale_type}
+          sharePanelOpen={share_panel_open}
           stadesterConfig={stadester_config}
+          subscribeShareLinksChange={subscribe_share_links_change}
           userRole={user_role}
           width={sidebar_width}
         />

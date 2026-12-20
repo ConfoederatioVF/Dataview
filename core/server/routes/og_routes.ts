@@ -8,6 +8,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
+import { extractHashFromPathname, formatHashUrlPath } from '../../framework/utils/url_state.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 import { buildOgMetaForUrl, loadOgConfig, renderBotOgHtml } from '../og_meta_service.ts'
 import {
@@ -16,6 +17,8 @@ import {
   prewarmOgPreview,
   registerOgPreviewTarget,
 } from '../og_preview_service.ts'
+import { resolveShortUrlMapping } from '../url_hash_store.ts'
+import { loadUrlRoutingConfig } from '../url_routing_server.ts'
 
 export interface OgRouteContext {
   config_dir: string
@@ -66,6 +69,48 @@ function shortUserAgent (arg0_req: IncomingMessage): string {
 
 
 /**
+ * Resolves a raw target URL (supporting both semantic `/@...` and short hash `/v/<hash>` paths)
+ * into a semantic target path and optional public path override for OG metadata building.
+ *
+ * @param {string} arg0_raw_url
+ * @param {string} arg1_root_dir
+ * @param {string} arg2_config_dir
+ *
+ * @returns {{ publicPathOverride?: string; targetUrl: string }}
+ */
+function resolveOgInspectTarget (
+  arg0_raw_url: string,
+  arg1_root_dir: string,
+  arg2_config_dir: string
+): { publicPathOverride?: string; targetUrl: string } {
+  //Convert from parameters
+  let config_dir = arg2_config_dir
+  let raw_url = String(arg0_raw_url || '/').trim() || '/'
+  let root_dir = arg1_root_dir
+
+  //Declare local instance variables
+  let parsed = new URL(raw_url, 'http://localhost')
+  let routing_cfg = loadUrlRoutingConfig(config_dir)
+  let hash_token = extractHashFromPathname(parsed.pathname, routing_cfg.hash_prefix)
+
+  //Guard clauses
+  if (!hash_token)
+    return { targetUrl: raw_url }
+
+  //Function body
+  let rec = resolveShortUrlMapping(root_dir, config_dir, hash_token, { promote_on_hit: false })
+  if (!rec)
+    return { targetUrl: '/' }
+
+  //Return statement
+  return {
+    publicPathOverride: formatHashUrlPath(hash_token, routing_cfg.hash_prefix),
+    targetUrl: rec.semantic_path,
+  }
+}
+
+
+/**
  * Handles `/og/<hash>.jpg`, `/api/og/preview/<hash>.jpg`, `/api/og/prewarm`, and `/api/og/inspect`.
  *
  * @param {OgRouteContext} arg0_context
@@ -93,7 +138,15 @@ export function handleOgRoute (arg0_context: OgRouteContext): void {
   //Route 1: GET /api/og/inspect?url=... (live OG metadata & cache diagnostics)
   if (pathname === '/og/inspect' || pathname === '/api/og/inspect') {
     let inspect_url = firstQueryString(query.url) || target_raw || '/'
-    let og_result = buildOgMetaForUrl(inspect_url, layers, config_dir, req)
+    let resolved_inspect = resolveOgInspectTarget(inspect_url, root_dir, config_dir)
+    let og_result = buildOgMetaForUrl(
+      resolved_inspect.targetUrl,
+      layers,
+      config_dir,
+      req,
+      undefined,
+      resolved_inspect.publicPathOverride ? { publicPathOverride: resolved_inspect.publicPathOverride } : undefined
+    )
     let bot_html = renderBotOgHtml(og_result.meta)
     let cached_head = og_result.meta.preview_hash
       ? getCachedOgPreviewHead(root_dir, config_dir, og_result.meta.preview_hash)
@@ -118,7 +171,15 @@ export function handleOgRoute (arg0_context: OgRouteContext): void {
     let hash = ''
     let image_url = ''
     if (target_raw) {
-      let og_result = buildOgMetaForUrl(target_raw, layers, config_dir, req)
+      let resolved_prewarm = resolveOgInspectTarget(target_raw, root_dir, config_dir)
+      let og_result = buildOgMetaForUrl(
+        resolved_prewarm.targetUrl,
+        layers,
+        config_dir,
+        req,
+        undefined,
+        resolved_prewarm.publicPathOverride ? { publicPathOverride: resolved_prewarm.publicPathOverride } : undefined
+      )
       hash = og_result.meta.preview_hash
       image_url = og_result.meta.image_url
       if (hash && og_result.meta.is_dynamic) {
@@ -135,7 +196,7 @@ export function handleOgRoute (arg0_context: OgRouteContext): void {
         local_origin: local_origin,
         preview_hash: hash || undefined,
         root_dir: root_dir,
-        target_path: og_result.meta.canonical_path || target_raw,
+        target_path: og_result.meta.canonical_path || resolved_prewarm.targetUrl,
       })
     }
     res.statusCode = 202

@@ -76,6 +76,8 @@
       expandSidebar: 'Expand sidebar content',
       info: 'Info',
       infoTooltip: 'Toggle Information & Controls flyout',
+      share: 'Share',
+      shareTooltip: 'Share link to current map view',
       video: 'Video',
       videoTooltip: 'Open Timelapse Video Export Modal',
       roles: {
@@ -920,6 +922,19 @@
     viewTerritoriesTable: 'Compare in National Accounts table',
     wid: 'WID',
     yearLabel: 'Year',
+  },
+  sharePanel: {
+    close: 'Close share menu',
+    copied: 'Copied',
+    copy: 'Copy',
+    copyTooltip: 'Copy link to clipboard',
+    pinError: 'Could not save short link on server. Use the Semantic link instead.',
+    publicHashDesc: 'Compact URL (≤64 characters) for public sharing.',
+    publicHashTab: 'Compact',
+    semanticDesc: 'Semantic URL for dynamic editing.',
+    semanticTab: 'Semantic',
+    title: 'Share Link',
+    urlLabel: 'Shareable URL',
   },
   subadmin: {
     adm0: 'ADM0 (De Facto States)',

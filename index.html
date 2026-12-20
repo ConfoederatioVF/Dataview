@@ -41,17 +41,31 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Karla:ital,wght@0,300;0,400;0,500;0,600;0,700;1,300;1,400;1,700&family=Material+Icons&family=Material+Icons+Sharp&display=swap"
     rel="stylesheet">
+  <!-- DATAVIEW_BOOT_STATE -->
   <script>
     (function () {
       try {
         var initLight = false;
-        var sp = new URLSearchParams(window.location.search || '');
+        var resolvedRaw = (typeof window.__DATAVIEW_RESOLVED_URL__ === 'string' && window.__DATAVIEW_RESOLVED_URL__)
+          ? window.__DATAVIEW_RESOLVED_URL__
+          : '';
+        var effectiveSearch = window.location.search || '';
+        var effectivePathname = window.location.pathname || '';
+        if (resolvedRaw) {
+          var qIdx = resolvedRaw.indexOf('?');
+          effectivePathname = qIdx >= 0 ? resolvedRaw.slice(0, qIdx) : resolvedRaw;
+          effectiveSearch = qIdx >= 0 ? resolvedRaw.slice(qIdx) : '';
+        }
+        var sp = new URLSearchParams(effectiveSearch);
         var rawDp = sp.get('dp') || sp.get('disp') || '';
         var lmMatch = rawDp.match(/(?:^|~)lm:(0|1|true|false)(?:~|$)/i);
         if (lmMatch) {
           initLight = lmMatch[1] === '1' || lmMatch[1].toLowerCase() === 'true';
         } else {
-          var isFullShare = /^\/@-?\d/.test(window.location.pathname || '');
+          var isFullShare = /^\/@-?\d/.test(effectivePathname) || (
+            !window.__DATAVIEW_HASH_NOT_FOUND__ &&
+            /^\/v\/[A-Za-z0-9]{8,24}\/?$/.test(window.location.pathname || '')
+          );
           if (!isFullShare && window.localStorage) {
             var rawSaved = window.localStorage.getItem('dataview_user_settings_v1');
             if (rawSaved) {

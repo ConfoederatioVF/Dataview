@@ -21,6 +21,7 @@ import { clearStadesterLoaderCache } from './core/server/stadester_loader.ts'
 import { clearCityMetadataCache } from './core/server/stadester_metadata.ts'
 import { clearStadesterQueryCaches } from './core/server/stadester_queries.ts'
 import { shutdownOgPreviewService } from './core/server/og_preview_service.ts'
+import { shutdownUrlHashStore } from './core/server/url_hash_store.ts'
 
 let atlas_file_mtimes = new Map<string, number>()
 let dataview_hot_timeouts = new Map<string, NodeJS.Timeout>()
@@ -100,6 +101,7 @@ function dataviewBackendPlugin (): Plugin {
       //Function body
       if (server.httpServer) {
         server.httpServer.once('close', () => {
+          shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
         })
       }
@@ -157,6 +159,7 @@ function dataviewBackendPlugin (): Plugin {
             tailwind_css_hmr_timeout = null
           }
           unsubscribe_subadmin()
+          shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
           for (let i = 0; i < stadester_fs_watchers.length; i++) {
             try {

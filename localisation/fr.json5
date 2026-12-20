@@ -76,6 +76,8 @@
       expandSidebar: 'Agrandir le contenu de la barre latérale',
       info: 'Info',
       infoTooltip: "Basculer le volet d'informations et contrôles",
+      share: 'Partager',
+      shareTooltip: 'Partager le lien vers la vue actuelle',
       video: 'Vidéo',
       videoTooltip: "Ouvrir l'exportation vidéo en timelapse",
       roles: {
@@ -920,6 +922,19 @@
     viewTerritoriesTable: 'Comparer dans le tableau des comptes nationaux',
     wid: 'WID',
     yearLabel: 'Année',
+  },
+  sharePanel: {
+    close: 'Fermer le menu de partage',
+    copied: 'Copié',
+    copy: 'Copier',
+    copyTooltip: 'Copier le lien dans le presse-papiers',
+    pinError: "Impossible d'enregistrer le lien court sur le serveur. Utilisez le lien sémantique.",
+    publicHashDesc: 'URL de hachage compacte par défaut (≤64 caractères) pour le partage public.',
+    publicHashTab: 'Hachage public',
+    semanticDesc: "URL de schéma complet (partage uniquement ; la barre d'adresse reste hachée).",
+    semanticTab: 'Sémantique',
+    title: 'Partager le lien',
+    urlLabel: 'URL partageable',
   },
   subadmin: {
     adm0: 'ADM0 (États de facto)',

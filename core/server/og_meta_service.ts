@@ -131,6 +131,17 @@ let cached_og_config: { config: OgConfig; last_check_ms: number; mtime: number }
 }
 
 
+export interface BuildOgMetaOptions {
+  publicPathOverride?: string
+}
+
+export interface BootUrlStateInjectionOptions {
+  hashNotFound?: boolean
+  resolvedHash?: string
+  resolvedSemanticPath?: string
+}
+
+
 /**
  * Builds the OpenGraph & Twitter Card metadata bundle for either the base root URL or a dynamic shareable link.
  *
@@ -139,6 +150,7 @@ let cached_og_config: { config: OgConfig; last_check_ms: number; mtime: number }
  * @param {string} arg2_config_dir
  * @param {IncomingMessage} [arg3_req]
  * @param {Date} [arg4_now]
+ * @param {BuildOgMetaOptions} [arg5_options]
  *
  * @returns {{ meta: OgMetaBundle; parsed: ParsedUrlState }}
  */
@@ -147,12 +159,14 @@ export function buildOgMetaForUrl (
   arg1_layers: Record<string, ParsedDataLayer>,
   arg2_config_dir: string,
   arg3_req?: IncomingMessage,
-  arg4_now?: Date
+  arg4_now?: Date,
+  arg5_options?: BuildOgMetaOptions
 ): { meta: OgMetaBundle; parsed: ParsedUrlState } {
   //Convert from parameters
   let config_dir = arg2_config_dir
   let layers = arg1_layers || {}
   let now = (arg4_now) ? arg4_now : new Date()
+  let options = (arg5_options) ? arg5_options : {}
   let raw_url = arg0_raw_url || '/'
   let req = arg3_req
 
@@ -196,7 +210,10 @@ export function buildOgMetaForUrl (
   let og_title = formatDynamicOgTitle(parsed_state, now)
   let og_description = formatDynamicOgDescription(parsed_state, layers, config_dir)
   let image_url = `${public_origin}/og/${preview_hash}.jpg`
-  let page_url = `${public_origin}${canonical_path}`
+  let public_path = (options.publicPathOverride && options.publicPathOverride.startsWith('/'))
+    ? options.publicPathOverride
+    : canonical_path
+  let page_url = `${public_origin}${public_path}`
 
   //Return statement
   return {
@@ -501,6 +518,74 @@ function formatPrimaryLayerDisplayName (
 
   //Return statement
   return base_name
+}
+
+
+/**
+ * Safely encodes a JS string literal for inline `<script>` injection, escaping `<`, `>`, `&`,
+ * and JS line separators so untrusted URL characters can never break out of a `<script>` tag.
+ *
+ * @param {string} arg0_value
+ *
+ * @returns {string}
+ */
+function serialiseSafeInlineJsString (arg0_value: string): string {
+  //Convert from parameters
+  let value = String(arg0_value || '')
+
+  //Return statement
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029')
+}
+
+
+/**
+ * Injects resolved server-side short-hash boot globals (`window.__DATAVIEW_RESOLVED_URL__`,
+ * `window.__DATAVIEW_RESOLVED_HASH__`, `window.__DATAVIEW_HASH_NOT_FOUND__`) before the inline
+ * boot theme script in `index.html` so shared `/v/<hash>` links hydrate synchronously with zero flash.
+ *
+ * @param {string} arg0_html
+ * @param {BootUrlStateInjectionOptions} arg1_options
+ *
+ * @returns {string}
+ */
+export function injectBootUrlStateIntoHtml (
+  arg0_html: string,
+  arg1_options: BootUrlStateInjectionOptions
+): string {
+  //Convert from parameters
+  let html = arg0_html
+  let options = (arg1_options) ? arg1_options : {}
+
+  //Declare local instance variables
+  let marker = '<!-- DATAVIEW_BOOT_STATE -->'
+  let statements: string[] = []
+
+  //Function body
+  if (options.resolvedSemanticPath)
+    statements.push(`window.__DATAVIEW_RESOLVED_URL__=${serialiseSafeInlineJsString(options.resolvedSemanticPath)};`)
+  if (options.resolvedHash)
+    statements.push(`window.__DATAVIEW_RESOLVED_HASH__=${serialiseSafeInlineJsString(options.resolvedHash)};`)
+  if (options.hashNotFound)
+    statements.push('window.__DATAVIEW_HASH_NOT_FOUND__=true;')
+
+  if (statements.length === 0)
+    return html
+
+  let script_tag = `<script>${statements.join('')}</script>`
+  if (html.includes(marker))
+    return html.replace(marker, script_tag)
+
+  let script_idx = html.search(/<script\b/i)
+  if (script_idx !== -1)
+    return `${html.slice(0, script_idx)}${script_tag}\n  ${html.slice(script_idx)}`
+
+  //Return statement
+  return html.replace(/<head([^>]*)>/i, `<head$1>\n  ${script_tag}`)
 }
 
 

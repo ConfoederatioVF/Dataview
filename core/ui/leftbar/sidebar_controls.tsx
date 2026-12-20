@@ -23,6 +23,7 @@ import { useLocalisation } from '@localisation'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { MarkdownRenderer } from '@ui/components/markdown_renderer'
 import { InfoFlyoutPanel } from '@ui/topbar/info_flyout_panel'
+import type { PinShareUrlResult, ShareLinksBundle } from '@ui/use_app_url_sync'
 import { SidebarBinningSection } from './sidebar_binning_section'
 import { SidebarHeader } from './sidebar_header'
 import { SidebarManualUploadSection } from './sidebar_manual_upload_section'
@@ -47,6 +48,7 @@ export interface SidebarControlsProps {
   diffNameA?: string
   diffNameB?: string
   floatingPanelsCount?: number
+  getCurrentShareLinks?: () => ShareLinksBundle
   heightmapConfig?: HeightmapConfig
   historicalBordersConfig?: HistoricalBordersConfig
   infoPanelOpen?: boolean
@@ -76,11 +78,13 @@ export interface SidebarControlsProps {
   onToggleCustomVectorVisible?: (arg0_visible: boolean) => void
   onToggleInfoPanel?: () => void
   onToggleMapMode?: (id: MapModeId) => void
+  onToggleSharePanel?: () => void
   onUploadCustomVector?: (arg0_file: File) => void
   onWidthChange?: (newWidth: number) => void
   opacity: number
   openFolders?: Record<string, boolean>
   percentileList: string
+  pinCurrentShareUrlAsync?: () => Promise<PinShareUrlResult>
   projection?: ProjectionType
   scaleType: ScaleType
   selectedCountries?: CountryFeature[]
@@ -100,7 +104,9 @@ export interface SidebarControlsProps {
   setOpacity: (o: number) => void
   setPercentileList: (p: string) => void
   setScaleType: (st: ScaleType) => void
+  sharePanelOpen?: boolean
   stadesterConfig?: StadesterConfig
+  subscribeShareLinksChange?: (arg0_listener: () => void) => () => void
   topClearance?: number
   userRole?: UserRole
   width?: number
@@ -136,6 +142,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let diff_name_a = props.diffNameA
   let diff_name_b = props.diffNameB
   let floating_panels_count = props.floatingPanelsCount
+  let get_current_share_links = props.getCurrentShareLinks
   let heightmap_config = props.heightmapConfig
   let historical_borders_config = props.historicalBordersConfig
   let info_config = useInfoPanelConfig()
@@ -166,10 +173,12 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let on_toggle_custom_vector_visible = props.onToggleCustomVectorVisible
   let on_toggle_info_panel = props.onToggleInfoPanel
   let on_toggle_map_mode = props.onToggleMapMode
+  let on_toggle_share_panel = props.onToggleSharePanel
   let on_upload_custom_vector = props.onUploadCustomVector
   let on_width_change = props.onWidthChange
   let opacity = props.opacity
   let percentile_list = props.percentileList
+  let pin_current_share_url_async = props.pinCurrentShareUrlAsync
   let projection = props.projection
   let scale_type = props.scaleType
   let selected_countries = props.selectedCountries
@@ -189,7 +198,9 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let set_opacity = props.setOpacity
   let set_percentile_list = props.setPercentileList
   let set_scale_type = props.setScaleType
+  let share_panel_open = props.sharePanelOpen
   let stadester_config = props.stadesterConfig
+  let subscribe_share_links_change = props.subscribeShareLinksChange
   let top_clearance = props.topClearance
   let user_role = props.userRole
   let width = props.width
@@ -408,6 +419,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
         {/* Top Header & Toolbar */}
         <SidebarHeader
           floatingPanelsCount={floating_panels_count}
+          getCurrentShareLinks={get_current_share_links}
           infoConfig={info_config}
           infoPanelOpen={info_panel_open}
           isMobile={is_mobile}
@@ -417,7 +429,11 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           onCloseAllFloatingPanels={on_close_all_floating_panels}
           onOpenVideoExport={on_open_video_export}
           onToggleInfoPanel={on_toggle_info_panel}
+          onToggleSharePanel={on_toggle_share_panel}
+          pinCurrentShareUrlAsync={pin_current_share_url_async}
           setIsSidebarCollapsed={set_is_sidebar_collapsed}
+          sharePanelOpen={share_panel_open}
+          subscribeShareLinksChange={subscribe_share_links_change}
           t={t}
           userRole={user_role}
         />

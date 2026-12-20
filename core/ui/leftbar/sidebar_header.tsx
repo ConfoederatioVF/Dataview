@@ -1,11 +1,14 @@
-import React from 'react'
+import React, { useRef } from 'react'
 import { Icon } from '@ui/components/icon'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
 import { MarkdownRenderer } from '@ui/components/markdown_renderer'
+import type { PinShareUrlResult, ShareLinksBundle } from '@ui/use_app_url_sync'
 import { isPublicBuild, isRoleAllowed, UserRole } from '@common'
+import { ShareUrlPopover } from './share_url_popover'
 
 export interface SidebarHeaderProps {
   floatingPanelsCount?: number
+  getCurrentShareLinks?: () => ShareLinksBundle
   infoConfig: { title?: string }
   infoPanelOpen?: boolean
   isMobile?: boolean
@@ -14,8 +17,12 @@ export interface SidebarHeaderProps {
   onCloseAllFloatingPanels?: () => void
   onOpenVideoExport?: () => void
   onToggleInfoPanel?: () => void
+  onToggleSharePanel?: () => void
   onChangeUserRole?: (role: UserRole) => void
+  pinCurrentShareUrlAsync?: () => Promise<PinShareUrlResult>
   setIsSidebarCollapsed: React.Dispatch<React.SetStateAction<boolean>>
+  sharePanelOpen?: boolean
+  subscribeShareLinksChange?: (arg0_listener: () => void) => () => void
   t: any
   userRole?: UserRole
 }
@@ -33,6 +40,7 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
 
   //Declare local instance variables
   let floating_panels_count = props.floatingPanelsCount ?? 0
+  let get_current_share_links = props.getCurrentShareLinks
   let info_config = props.infoConfig
   let info_panel_open = props.infoPanelOpen
   let is_mobile = props.isMobile
@@ -42,11 +50,18 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
   let on_close_all_floating_panels = props.onCloseAllFloatingPanels
   let on_open_video_export = props.onOpenVideoExport
   let on_toggle_info_panel = props.onToggleInfoPanel
+  let on_toggle_share_panel = props.onToggleSharePanel
+  let pin_current_share_url_async = props.pinCurrentShareUrlAsync
   let set_is_sidebar_collapsed = props.setIsSidebarCollapsed
+  let share_button_ref = useRef<HTMLButtonElement | null>(null)
+  let share_panel_open = Boolean(props.sharePanelOpen)
+  let subscribe_share_links_change = props.subscribeShareLinksChange
   let t = props.t
   let user_role = props.userRole
 
   let close_all_label = t.mapPanels?.window?.closeAll || 'Close All'
+  let share_label = t.sidebar?.toolbar?.share || 'Share'
+  let share_tooltip = t.sidebar?.toolbar?.shareTooltip || 'Share link to current map view'
 
   //Function body
   if (is_mobile && info_panel_open) {
@@ -137,6 +152,25 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
             <span>{t.sidebar.toolbar.info}</span>
           </button>
 
+          {on_toggle_share_panel && (
+            <button
+              id="dataview-share-url-btn"
+              ref={share_button_ref}
+              type="button"
+              onClick={on_toggle_share_panel}
+              aria-expanded={share_panel_open}
+              aria-haspopup="dialog"
+              className={`px-2 py-1 text-xs font-medium rounded-none border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${share_panel_open
+                ? 'bg-primary text-primary-foreground border-primary'
+                : 'bg-background hover:bg-muted text-foreground border-border'
+                }`}
+              title={share_tooltip}
+            >
+              <Icon name="ios_share" className={share_panel_open ? 'text-primary-foreground' : 'text-foreground'} />
+              <span>{share_label}</span>
+            </button>
+          )}
+
           {floating_panels_count >= 1 && on_close_all_floating_panels && (
             <button
               id="dataview-close-all-popups-btn"
@@ -197,6 +231,17 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
           )}
         </div>
       </div>
+
+      {on_toggle_share_panel && (
+        <ShareUrlPopover
+          anchorRef={share_button_ref}
+          getCurrentShareLinks={get_current_share_links}
+          isOpen={share_panel_open}
+          onClose={on_toggle_share_panel}
+          pinCurrentShareUrlAsync={pin_current_share_url_async}
+          subscribeShareLinksChange={subscribe_share_links_change}
+        />
+      )}
     </div>
   )
 }

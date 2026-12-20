@@ -1,14 +1,20 @@
 /**
- * Client-side URL synchronisation and history hydration hook for root App.
+ * Client-side dual-routing URL synchronisation, history hydration, and Share link
+ * pinning hook for root App.
  *
- * Keeps the browser URL bar synchronised in Google Maps format (`/@lat,lng,zoomz?...`)
- * with active camera, date (or `now`), projection, mapmodes, and display settings.
+ * Keeps the browser display URL bar strictly <= 64 characters using deterministic
+ * short hash paths (`/v/<12-char Base62>`), while preserving the full semantic
+ * schema (`/@lat,lng,zoomz?t=...`) for shared-only links, inbound deep links, and
+ * OpenGraph embeds. Strictly bypasses URL mutation and registration during headless
+ * video timelapse exports (`export_mode=1`) and OG captures (`og_capture=1`), and
+ * suppresses background POSTs during interactive timeline playback.
  *
  * @module core/ui/use_app_url_sync
  */
 
 import { useCallback, useEffect, useRef } from 'react'
 import { MAP_CONFIG, STADESTER_CONFIG, getDefaultBorderColourForBasemap } from '@common'
+import { URL_ROUTING_CONFIG } from '@common/url/url_routing_client'
 import {
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
   normaliseBorderDatasetId,
@@ -30,7 +36,19 @@ import type { CountryFeature } from '@framework/geopng/polygon_binning.ts'
 import { mapColourschemeToPalette, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
 import {
+  cacheClientHashMapping,
+  lookupCachedSemanticPath,
+  prewarmOgForShareUrl,
+  registerShortUrlAsync,
+  resolveShortUrlAsync,
+  sendBeaconRegisterShortUrl,
+  splitRelativeUrl,
+} from '@framework/utils/url_hash_client.ts'
+import {
   buildShareUrl,
+  computeShortUrlHash,
+  extractHashFromPathname,
+  formatHashUrlPath,
   isDateLockedToNow,
   parseUrlState,
   type LegendPosition,
@@ -41,6 +59,18 @@ import {
 } from '@framework/utils/url_state.ts'
 import type { ParsedDataLayer } from '@server/layer_parser.ts'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
+
+export interface ShareLinksBundle {
+  hash: string
+  hashPath: string
+  hashUrl: string
+  semanticPath: string
+  semanticUrl: string
+}
+
+export interface PinShareUrlResult extends ShareLinksBundle {
+  ok: boolean
+}
 
 export interface UseAppUrlSyncOptions {
   absolute_breaks: string
@@ -64,6 +94,7 @@ export interface UseAppUrlSyncOptions {
   is_locked_to_now: boolean
   is_og_capture: boolean
   is_playing: boolean
+  is_timelapse_exporting?: boolean
   isolated_category_ids: number[]
   land_surface_mode: 'raster' | 'vector'
   layers: Record<string, ParsedDataLayer>
@@ -125,9 +156,13 @@ export interface UseAppUrlSyncOptions {
 }
 
 export interface UseAppUrlSyncResult {
+  applyParsedUrlState: (arg0_parsed: ParsedUrlState) => void
+  getCurrentShareLinks: () => ShareLinksBundle
   handleCameraCommit: (arg0_camera: UrlCameraState) => void
+  pinCurrentShareUrlAsync: () => Promise<PinShareUrlResult>
   registerCameraSetter: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
   resetUrlToDefault: () => void
+  subscribeShareLinksChange: (arg0_listener: () => void) => () => void
 }
 
 
@@ -266,8 +301,23 @@ function extractSelectedCountryKeys (arg0_countries: CountryFeature[]): string[]
 
 
 /**
- * Hook managing live URL bar synchronisation, `popstate` rehydration, `Now` day rollover,
- * and document title updates.
+ * Returns the active browser origin (or configured public origin outside browser contexts).
+ *
+ * @returns {string}
+ */
+function getActiveOrigin (): string {
+  //Function body
+  if (typeof window !== 'undefined' && window.location?.origin)
+    return window.location.origin.replace(/\/+$/, '')
+
+  //Return statement
+  return URL_ROUTING_CONFIG.public_origin.replace(/\/+$/, '')
+}
+
+
+/**
+ * Hook managing live ≤ 64-character hash URL bar synchronisation, background server registration,
+ * Share link pinning, `popstate` rehydration, `Now` day rollover, and document title maintenance.
  *
  * @param {UseAppUrlSyncOptions} arg0_options
  *
@@ -279,14 +329,32 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
 
   //Declare local instance variables
   let camera_setter_ref = useRef<((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null>(null)
-  let last_written_url_ref = useRef<string>('')
+  let confirmed_semantic_to_hash_ref = useRef<Map<string, string>>(new Map())
+  let last_registered_semantic_ref = useRef<string>(
+    (typeof window !== 'undefined' && typeof window.__DATAVIEW_RESOLVED_URL__ === 'string')
+      ? window.__DATAVIEW_RESOLVED_URL__
+      : ''
+  )
+  let last_written_display_url_ref = useRef<string>('')
   let opts_ref = useRef(opts)
+  let pending_semantic_ref = useRef<string>('')
+  let reg_abort_ref = useRef<AbortController | null>(null)
+  let reg_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
+  let share_listeners_ref = useRef<Set<() => void>>(new Set())
   let sync_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   //Function body
   opts_ref.current = opts
 
-  let computeCurrentShareUrl = useCallback((): string => {
+  let notify_share_listeners = useCallback(() => {
+    share_listeners_ref.current.forEach((arg0_fn) => {
+      try {
+        arg0_fn()
+      } catch {}
+    })
+  }, [])
+
+  let compute_current_semantic_path = useCallback((): string => {
     let cur = opts_ref.current
     let snapshot: ShareUrlSnapshot = {
       absoluteBreaks: cur.absolute_breaks,
@@ -337,30 +405,153 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     return buildShareUrl(snapshot, defaults)
   }, [])
 
-  let flushUrlNow = useCallback((): string => {
-    let cur = opts_ref.current
-    let share_url = computeCurrentShareUrl()
-    if (typeof window === 'undefined' || cur.is_headless_export || cur.is_og_capture || !cur.is_layers_hydrated)
-      return share_url
+  let resolve_hash_for_semantic = useCallback((arg0_semantic_path: string): string => {
+    let semantic_path = arg0_semantic_path
+    let confirmed = confirmed_semantic_to_hash_ref.current.get(semantic_path)
+    if (confirmed)
+      return confirmed
+    return computeShortUrlHash(
+      semantic_path,
+      URL_ROUTING_CONFIG.hash_length,
+      URL_ROUTING_CONFIG.hash_version
+    )
+  }, [])
 
-    if (share_url !== last_written_url_ref.current) {
-      let current_loc = `${window.location.pathname}${window.location.search}`
-      last_written_url_ref.current = share_url
-      if (current_loc !== share_url) {
+  let build_share_bundle_from_semantic = useCallback(
+    (arg0_semantic_path: string, arg1_hash_override?: string): ShareLinksBundle => {
+      let semantic_path = arg0_semantic_path
+      let hash = arg1_hash_override || resolve_hash_for_semantic(semantic_path)
+      let hash_path = formatHashUrlPath(hash, URL_ROUTING_CONFIG.hash_prefix)
+      let origin = getActiveOrigin()
+      return {
+        hash: hash,
+        hashPath: hash_path,
+        hashUrl: `${origin}${hash_path}`,
+        semanticPath: semantic_path,
+        semanticUrl: `${origin}${semantic_path}`,
+      }
+    },
+    [resolve_hash_for_semantic]
+  )
+
+  let reconcile_server_hash = useCallback((arg0_semantic_path: string, arg1_server_hash: string) => {
+    let cur = opts_ref.current
+    let semantic_path = arg0_semantic_path
+    let server_hash = arg1_server_hash
+
+    if (confirmed_semantic_to_hash_ref.current.size >= 64) {
+      let oldest = confirmed_semantic_to_hash_ref.current.keys().next().value
+      if (oldest !== undefined)
+        confirmed_semantic_to_hash_ref.current.delete(oldest)
+    }
+    confirmed_semantic_to_hash_ref.current.set(semantic_path, server_hash)
+    cacheClientHashMapping(server_hash, semantic_path)
+
+    if (
+      typeof window !== 'undefined' &&
+      !cur.is_headless_export &&
+      !cur.is_og_capture &&
+      pending_semantic_ref.current === semantic_path
+    ) {
+      let next_display = formatHashUrlPath(server_hash, URL_ROUTING_CONFIG.hash_prefix)
+      if (next_display !== last_written_display_url_ref.current) {
+        last_written_display_url_ref.current = next_display
         try {
-          window.history.replaceState(null, '', share_url)
+          window.history.replaceState({ hash: server_hash, semanticPath: semantic_path }, '', next_display)
         } catch {}
+        notify_share_listeners()
       }
     }
+  }, [notify_share_listeners])
+
+  let schedule_server_registration = useCallback((arg0_semantic_path: string, arg1_delay_ms?: number) => {
+    let cur = opts_ref.current
+    let semantic_path = arg0_semantic_path
+
+    if (typeof window === 'undefined' || cur.is_headless_export || cur.is_og_capture || !cur.is_layers_hydrated)
+      return
+
+    pending_semantic_ref.current = semantic_path
+
+    //Defer background registration during active timeline playback or timelapse export
+    if (cur.is_playing || cur.is_timelapse_exporting)
+      return
+    if (semantic_path === last_registered_semantic_ref.current)
+      return
+
+    if (reg_timer_ref.current) {
+      clearTimeout(reg_timer_ref.current)
+      reg_timer_ref.current = null
+    }
+
+    let delay = arg1_delay_ms !== undefined ? arg1_delay_ms : URL_ROUTING_CONFIG.register_debounce_ms
+    reg_timer_ref.current = setTimeout(() => {
+      reg_timer_ref.current = null
+      let latest_cur = opts_ref.current
+      let target_semantic = pending_semantic_ref.current
+      if (
+        !target_semantic ||
+        latest_cur.is_headless_export ||
+        latest_cur.is_og_capture ||
+        latest_cur.is_playing ||
+        latest_cur.is_timelapse_exporting ||
+        target_semantic === last_registered_semantic_ref.current
+      )
+        return
+
+      if (reg_abort_ref.current) {
+        try {
+          reg_abort_ref.current.abort()
+        } catch {}
+      }
+      let controller = new AbortController()
+      reg_abort_ref.current = controller
+
+      void registerShortUrlAsync(target_semantic, {
+        pin: false,
+        signal: controller.signal,
+      }).then((arg0_res) => {
+        if (reg_abort_ref.current === controller)
+          reg_abort_ref.current = null
+        if (!arg0_res || !arg0_res.ok)
+          return
+        last_registered_semantic_ref.current = target_semantic
+        reconcile_server_hash(target_semantic, arg0_res.hash)
+      })
+    }, delay)
+  }, [reconcile_server_hash])
+
+  let flush_url_now = useCallback((): ShareLinksBundle => {
+    let cur = opts_ref.current
+    let semantic_path = compute_current_semantic_path()
+    let bundle = build_share_bundle_from_semantic(semantic_path)
+
+    if (typeof window === 'undefined' || cur.is_headless_export || cur.is_og_capture || !cur.is_layers_hydrated)
+      return bundle
+
+    cacheClientHashMapping(bundle.hash, semantic_path)
+
+    if (bundle.hashPath !== last_written_display_url_ref.current) {
+      let current_loc = `${window.location.pathname}${window.location.search}`
+      last_written_display_url_ref.current = bundle.hashPath
+      if (current_loc !== bundle.hashPath) {
+        try {
+          window.history.replaceState({ hash: bundle.hash, semanticPath: semantic_path }, '', bundle.hashPath)
+        } catch {}
+      }
+      notify_share_listeners()
+    }
+
+    schedule_server_registration(semantic_path)
 
     //Keep browser tab title static
     if (typeof document !== 'undefined' && document.title !== 'Confoederatio Dataview')
       document.title = 'Confoederatio Dataview'
 
-    return share_url
-  }, [computeCurrentShareUrl])
+    return bundle
+  }, [build_share_bundle_from_semantic, compute_current_semantic_path, notify_share_listeners, schedule_server_registration])
 
-  let scheduleUrlSync = useCallback((arg0_delay_ms?: number) => {
+  let schedule_url_sync = useCallback((arg0_delay_ms?: number) => {
     let cur = opts_ref.current
     if (typeof window === 'undefined' || cur.is_headless_export || cur.is_og_capture || !cur.is_layers_hydrated)
       return
@@ -373,15 +564,135 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     }
     sync_timer_ref.current = setTimeout(() => {
       sync_timer_ref.current = null
-      flushUrlNow()
+      flush_url_now()
     }, delay)
-  }, [flushUrlNow])
+  }, [flush_url_now])
 
-  //Sync URL whenever reactive application state changes (after layers finish hydrating)
+  let apply_parsed_url_state = useCallback((arg0_parsed: ParsedUrlState) => {
+    let cur = opts_ref.current
+    let parsed = arg0_parsed
+    if (!parsed || !parsed.hasAnyState)
+      return
+
+    if (parsed.projection)
+      cur.set_projection(parsed.projection)
+    if (parsed.camera && camera_setter_ref.current)
+      camera_setter_ref.current(parsed.projection || cur.projection, parsed.camera)
+    if (parsed.isNow !== undefined)
+      cur.set_is_locked_to_now(parsed.isNow)
+    if (parsed.timelineYear !== undefined)
+      cur.set_timeline_year(parsed.timelineYear)
+    if (parsed.activeLayerId)
+      cur.set_active_layer_id(parsed.activeLayerId)
+    if (parsed.activeVariableSelectors)
+      cur.set_active_variable_selectors(parsed.activeVariableSelectors)
+    if (parsed.syncMonthWithTimeline !== undefined)
+      cur.set_sync_month_with_timeline(parsed.syncMonthWithTimeline)
+    if (parsed.landSurfaceMode)
+      cur.set_land_surface_mode(parsed.landSurfaceMode)
+    if (parsed.isolatedCategoryIds !== undefined)
+      cur.set_isolated_category_ids(parsed.isolatedCategoryIds)
+    if (parsed.excludedCategoryIds !== undefined)
+      cur.set_excluded_category_ids(parsed.excludedCategoryIds)
+    if (parsed.rsna)
+      cur.set_rsna_config((arg0_prev) => ({ ...arg0_prev, ...parsed.rsna }))
+    if (parsed.stadester)
+      cur.set_stadester_config((arg0_prev) => ({ ...arg0_prev, ...parsed.stadester }))
+    if (parsed.display) {
+      let d = parsed.display
+      if (d.basemap) cur.set_basemap(d.basemap)
+      if (d.showGraticule !== undefined) cur.set_show_graticule(d.showGraticule)
+      if (d.legendPosition) cur.set_legend_position(d.legendPosition)
+      cur.set_light_mode(Boolean(d.lightMode))
+      if (d.showTooltips !== undefined) cur.set_show_tooltips(d.showTooltips)
+      if (d.uiVisible !== undefined) cur.set_ui_visible(d.uiVisible)
+    } else {
+      cur.set_light_mode(false)
+    }
+    if (parsed.borders) {
+      let next_basemap = parsed.display?.basemap || cur.basemap
+      let bm_default = getDefaultBorderColourForBasemap(next_basemap)
+      cur.set_historical_borders_config((arg0_prev) => {
+        let has_explicit_sc = Boolean(parsed.borders!.strokeColor)
+        let next_sc = has_explicit_sc ? parsed.borders!.strokeColor! : bm_default
+        return {
+          ...arg0_prev,
+          ...parsed.borders,
+          hasCustomStrokeColor: has_explicit_sc && next_sc.toLowerCase() !== bm_default.toLowerCase(),
+          strokeColor: next_sc,
+        }
+      })
+    }
+    if (parsed.heightmap) {
+      cur.set_heightmap_config((arg0_prev) => ({ ...arg0_prev, ...parsed.heightmap }))
+      if (parsed.heightmap.enabled !== undefined) {
+        cur.set_map_modes((arg0_prev) =>
+          arg0_prev.map((arg0_m) => arg0_m.id === 'spike_map' ? { ...arg0_m, active: Boolean(parsed.heightmap!.enabled) } : arg0_m)
+        )
+      }
+    }
+    if (parsed.circleOverlay) {
+      cur.set_circle_overlay_config((arg0_prev) => ({ ...arg0_prev, ...parsed.circleOverlay }))
+      if (parsed.circleOverlay.enabled !== undefined) {
+        cur.set_map_modes((arg0_prev) =>
+          arg0_prev.map((arg0_m) => arg0_m.id === 'circle_sizing' ? { ...arg0_m, active: Boolean(parsed.circleOverlay!.enabled) } : arg0_m)
+        )
+      }
+    }
+    if (parsed.countriesMode !== undefined) {
+      cur.toggle_countries_mode(parsed.countriesMode)
+      cur.set_map_modes((arg0_prev) =>
+        arg0_prev.map((arg0_m) => arg0_m.id === 'country_analysis' ? { ...arg0_m, active: Boolean(parsed.countriesMode) } : arg0_m)
+      )
+    }
+    if (parsed.overlayGraph) {
+      let og_parsed = parsed.overlayGraph
+      cur.set_overlay_graph_config((arg0_prev) => ({
+        ...arg0_prev,
+        ...og_parsed,
+        appearance: {
+          ...arg0_prev.appearance,
+          ...(og_parsed.appearance || {}),
+        },
+        counts: {
+          ...arg0_prev.counts,
+          ...(og_parsed.counts || {}),
+        },
+        size: {
+          ...arg0_prev.size,
+          ...(og_parsed.size || {}),
+        },
+      }))
+      if (og_parsed.enabled !== undefined) {
+        cur.set_map_modes((arg0_prev) =>
+          arg0_prev.map((arg0_m) => arg0_m.id === 'overlay_graph' ? { ...arg0_m, active: Boolean(og_parsed.enabled) } : arg0_m)
+        )
+      }
+    }
+    if (parsed.visualisation) {
+      let v = parsed.visualisation
+      if (v.opacity !== undefined) cur.set_opacity(v.opacity)
+      if (v.colorPalette) cur.set_color_palette(v.colorPalette)
+      if (v.invertPalette !== undefined) cur.set_invert_palette(v.invertPalette)
+      if (v.clipMax !== undefined) cur.set_clip_max(v.clipMax)
+      if (v.scaleType) cur.set_scale_type(v.scaleType)
+      if (v.logSigma !== undefined) cur.set_log_sigma(v.logSigma)
+      if (v.boundsMode) cur.set_bounds_mode(v.boundsMode)
+      if (v.minValOverride !== undefined) cur.set_min_val_override(v.minValOverride)
+      if (v.maxValOverride !== undefined) cur.set_max_val_override(v.maxValOverride)
+      if (v.percentileList) cur.set_percentile_list(v.percentileList)
+      if (v.absoluteBreaks) cur.set_absolute_breaks(v.absoluteBreaks)
+      if (v.snapToKeyframes !== undefined) cur.set_snap_to_keyframes(v.snapToKeyframes)
+    }
+    if (parsed.binning)
+      cur.set_binning_config((arg0_prev) => ({ ...arg0_prev, ...parsed.binning }))
+  }, [])
+
+  //Sync display hash URL whenever reactive application state changes (after layers finish hydrating)
   useEffect(() => {
     if (!opts.is_layers_hydrated || opts.is_headless_export || opts.is_og_capture)
       return
-    scheduleUrlSync()
+    schedule_url_sync()
   }, [
     opts.absolute_breaks,
     opts.active_layer_id,
@@ -402,6 +713,7 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     opts.is_locked_to_now,
     opts.is_og_capture,
     opts.is_playing,
+    opts.is_timelapse_exporting,
     opts.isolated_category_ids,
     opts.land_surface_mode,
     opts.legend_position,
@@ -423,8 +735,55 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     opts.sync_month_with_timeline,
     opts.timeline_year,
     opts.ui_visible,
-    scheduleUrlSync,
+    schedule_url_sync,
   ])
+
+  //Flush any deferred registration cleanly once timeline playback or timelapse export stops
+  useEffect(() => {
+    if (opts.is_headless_export || opts.is_og_capture || !opts.is_layers_hydrated)
+      return
+    if (!opts.is_playing && !opts.is_timelapse_exporting && pending_semantic_ref.current)
+      schedule_server_registration(pending_semantic_ref.current, 300)
+  }, [
+    opts.is_headless_export,
+    opts.is_layers_hydrated,
+    opts.is_og_capture,
+    opts.is_playing,
+    opts.is_timelapse_exporting,
+    schedule_server_registration,
+  ])
+
+  //Flush pending hash registration via sendBeacon/keepalive on tab hide or unload
+  useEffect(() => {
+    if (typeof window === 'undefined' || opts.is_headless_export || opts.is_og_capture)
+      return
+
+    let flushPendingBeacon = () => {
+      let cur = opts_ref.current
+      if (cur.is_headless_export || cur.is_og_capture || !cur.is_layers_hydrated)
+        return
+      let semantic = pending_semantic_ref.current || compute_current_semantic_path()
+      if (!semantic || semantic === last_registered_semantic_ref.current)
+        return
+      last_registered_semantic_ref.current = semantic
+      sendBeaconRegisterShortUrl(semantic, false)
+    }
+
+    let handleVisibilityChange = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+        flushPendingBeacon()
+    }
+
+    window.addEventListener('beforeunload', flushPendingBeacon)
+    window.addEventListener('pagehide', flushPendingBeacon)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+
+    return () => {
+      window.removeEventListener('beforeunload', flushPendingBeacon)
+      window.removeEventListener('pagehide', flushPendingBeacon)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+    }
+  }, [compute_current_semantic_path, opts.is_headless_export, opts.is_og_capture])
 
   //Keep locked-to-Now timeline synchronised across UTC midnight rollovers
   useEffect(() => {
@@ -439,148 +798,100 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     return () => clearTimeout(timer)
   }, [opts.is_locked_to_now, opts.is_playing, opts.timeline_year])
 
-  //Support browser back/forward navigation (`popstate`) cleanly without page reload
+  //Support browser back/forward navigation (`popstate`) cleanly for both hash and semantic routes
   useEffect(() => {
     if (typeof window === 'undefined' || opts.is_headless_export || opts.is_og_capture)
       return
 
-    let handlePopState = () => {
-      let cur = opts_ref.current
-      let parsed: ParsedUrlState = parseUrlState(window.location.pathname, window.location.search)
-      if (!parsed.hasAnyState)
-        return
+    let handlePopState = (arg0_event: PopStateEvent) => {
+      let pathname = window.location.pathname || '/'
+      let route_hash = extractHashFromPathname(pathname, URL_ROUTING_CONFIG.hash_prefix)
 
-      if (parsed.projection)
-        cur.set_projection(parsed.projection)
-      if (parsed.camera && camera_setter_ref.current)
-        camera_setter_ref.current(parsed.projection || cur.projection, parsed.camera)
-      if (parsed.isNow !== undefined)
-        cur.set_is_locked_to_now(parsed.isNow)
-      if (parsed.timelineYear !== undefined)
-        cur.set_timeline_year(parsed.timelineYear)
-      if (parsed.activeLayerId)
-        cur.set_active_layer_id(parsed.activeLayerId)
-      if (parsed.activeVariableSelectors)
-        cur.set_active_variable_selectors(parsed.activeVariableSelectors)
-      if (parsed.syncMonthWithTimeline !== undefined)
-        cur.set_sync_month_with_timeline(parsed.syncMonthWithTimeline)
-      if (parsed.landSurfaceMode)
-        cur.set_land_surface_mode(parsed.landSurfaceMode)
-      if (parsed.isolatedCategoryIds !== undefined)
-        cur.set_isolated_category_ids(parsed.isolatedCategoryIds)
-      if (parsed.excludedCategoryIds !== undefined)
-        cur.set_excluded_category_ids(parsed.excludedCategoryIds)
-      if (parsed.rsna)
-        cur.set_rsna_config((arg0_prev) => ({ ...arg0_prev, ...parsed.rsna }))
-      if (parsed.stadester)
-        cur.set_stadester_config((arg0_prev) => ({ ...arg0_prev, ...parsed.stadester }))
-      if (parsed.display) {
-        let d = parsed.display
-        if (d.basemap) cur.set_basemap(d.basemap)
-        if (d.showGraticule !== undefined) cur.set_show_graticule(d.showGraticule)
-        if (d.legendPosition) cur.set_legend_position(d.legendPosition)
-        cur.set_light_mode(Boolean(d.lightMode))
-        if (d.showTooltips !== undefined) cur.set_show_tooltips(d.showTooltips)
-        if (d.uiVisible !== undefined) cur.set_ui_visible(d.uiVisible)
-      } else {
-        cur.set_light_mode(false)
-      }
-      if (parsed.borders) {
-        let next_basemap = parsed.display?.basemap || cur.basemap
-        let bm_default = getDefaultBorderColourForBasemap(next_basemap)
-        cur.set_historical_borders_config((arg0_prev) => {
-          let has_explicit_sc = Boolean(parsed.borders!.strokeColor)
-          let next_sc = has_explicit_sc ? parsed.borders!.strokeColor! : bm_default
-          return {
-            ...arg0_prev,
-            ...parsed.borders,
-            hasCustomStrokeColor: has_explicit_sc && next_sc.toLowerCase() !== bm_default.toLowerCase(),
-            strokeColor: next_sc,
-          }
+      if (route_hash) {
+        let state_semantic = (arg0_event.state && typeof arg0_event.state.semanticPath === 'string')
+          ? arg0_event.state.semanticPath
+          : ''
+        let known_semantic = state_semantic || lookupCachedSemanticPath(route_hash) || ''
+
+        if (known_semantic) {
+          let split = splitRelativeUrl(known_semantic)
+          apply_parsed_url_state(parseUrlState(split.pathname, split.search))
+          return
+        }
+
+        void resolveShortUrlAsync(route_hash).then((arg0_resolved) => {
+          if (!arg0_resolved)
+            return
+          let split = splitRelativeUrl(arg0_resolved)
+          apply_parsed_url_state(parseUrlState(split.pathname, split.search))
         })
+        return
       }
-      if (parsed.heightmap) {
-        cur.set_heightmap_config((arg0_prev) => ({ ...arg0_prev, ...parsed.heightmap }))
-        if (parsed.heightmap.enabled !== undefined) {
-          cur.set_map_modes((arg0_prev) =>
-            arg0_prev.map((arg0_m) => arg0_m.id === 'spike_map' ? { ...arg0_m, active: Boolean(parsed.heightmap!.enabled) } : arg0_m)
-          )
-        }
-      }
-      if (parsed.circleOverlay) {
-        cur.set_circle_overlay_config((arg0_prev) => ({ ...arg0_prev, ...parsed.circleOverlay }))
-        if (parsed.circleOverlay.enabled !== undefined) {
-          cur.set_map_modes((arg0_prev) =>
-            arg0_prev.map((arg0_m) => arg0_m.id === 'circle_sizing' ? { ...arg0_m, active: Boolean(parsed.circleOverlay!.enabled) } : arg0_m)
-          )
-        }
-      }
-      if (parsed.countriesMode !== undefined) {
-        cur.toggle_countries_mode(parsed.countriesMode)
-        cur.set_map_modes((arg0_prev) =>
-          arg0_prev.map((arg0_m) => arg0_m.id === 'country_analysis' ? { ...arg0_m, active: Boolean(parsed.countriesMode) } : arg0_m)
-        )
-      }
-      if (parsed.overlayGraph) {
-        let og_parsed = parsed.overlayGraph
-        cur.set_overlay_graph_config((arg0_prev) => ({
-          ...arg0_prev,
-          ...og_parsed,
-          appearance: {
-            ...arg0_prev.appearance,
-            ...(og_parsed.appearance || {}),
-          },
-          counts: {
-            ...arg0_prev.counts,
-            ...(og_parsed.counts || {}),
-          },
-          size: {
-            ...arg0_prev.size,
-            ...(og_parsed.size || {}),
-          },
-        }))
-        if (og_parsed.enabled !== undefined) {
-          cur.set_map_modes((arg0_prev) =>
-            arg0_prev.map((arg0_m) => arg0_m.id === 'overlay_graph' ? { ...arg0_m, active: Boolean(og_parsed.enabled) } : arg0_m)
-          )
-        }
-      }
-      if (parsed.visualisation) {
-        let v = parsed.visualisation
-        if (v.opacity !== undefined) cur.set_opacity(v.opacity)
-        if (v.colorPalette) cur.set_color_palette(v.colorPalette)
-        if (v.invertPalette !== undefined) cur.set_invert_palette(v.invertPalette)
-        if (v.clipMax !== undefined) cur.set_clip_max(v.clipMax)
-        if (v.scaleType) cur.set_scale_type(v.scaleType)
-        if (v.logSigma !== undefined) cur.set_log_sigma(v.logSigma)
-        if (v.boundsMode) cur.set_bounds_mode(v.boundsMode)
-        if (v.minValOverride !== undefined) cur.set_min_val_override(v.minValOverride)
-        if (v.maxValOverride !== undefined) cur.set_max_val_override(v.maxValOverride)
-        if (v.percentileList) cur.set_percentile_list(v.percentileList)
-        if (v.absoluteBreaks) cur.set_absolute_breaks(v.absoluteBreaks)
-        if (v.snapToKeyframes !== undefined) cur.set_snap_to_keyframes(v.snapToKeyframes)
-      }
-      if (parsed.binning)
-        cur.set_binning_config((arg0_prev) => ({ ...arg0_prev, ...parsed.binning }))
+
+      let parsed: ParsedUrlState = parseUrlState(pathname, window.location.search)
+      apply_parsed_url_state(parsed)
     }
 
     window.addEventListener('popstate', handlePopState)
     return () => {
       window.removeEventListener('popstate', handlePopState)
     }
-  }, [opts.is_headless_export, opts.is_og_capture])
+  }, [apply_parsed_url_state, opts.is_headless_export, opts.is_og_capture])
 
   useEffect(() => {
     return () => {
       if (sync_timer_ref.current)
         clearTimeout(sync_timer_ref.current)
+      if (reg_timer_ref.current)
+        clearTimeout(reg_timer_ref.current)
+      if (reg_abort_ref.current) {
+        try {
+          reg_abort_ref.current.abort()
+        } catch {}
+      }
     }
   }, [])
 
+  let get_current_share_links = useCallback((): ShareLinksBundle => {
+    let semantic_path = compute_current_semantic_path()
+    return build_share_bundle_from_semantic(semantic_path)
+  }, [build_share_bundle_from_semantic, compute_current_semantic_path])
+
+  let pin_current_share_url_async = useCallback(async (): Promise<PinShareUrlResult> => {
+    let bundle = flush_url_now()
+    if (reg_timer_ref.current) {
+      clearTimeout(reg_timer_ref.current)
+      reg_timer_ref.current = null
+    }
+    if (reg_abort_ref.current) {
+      try {
+        reg_abort_ref.current.abort()
+      } catch {}
+      reg_abort_ref.current = null
+    }
+
+    let reg = await registerShortUrlAsync(bundle.semanticPath, { pin: true })
+    if (reg && reg.ok) {
+      last_registered_semantic_ref.current = bundle.semanticPath
+      reconcile_server_hash(bundle.semanticPath, reg.hash)
+      let final_bundle = build_share_bundle_from_semantic(bundle.semanticPath, reg.hash)
+      prewarmOgForShareUrl(final_bundle.hashPath)
+      return {
+        ...final_bundle,
+        ok: true,
+      }
+    }
+
+    return {
+      ...bundle,
+      ok: false,
+    }
+  }, [build_share_bundle_from_semantic, flush_url_now, reconcile_server_hash])
+
   let handle_camera_commit = useCallback((arg0_camera: UrlCameraState) => {
     opts_ref.current.camera_state_ref.current = arg0_camera
-    scheduleUrlSync(280)
-  }, [scheduleUrlSync])
+    schedule_url_sync(280)
+  }, [schedule_url_sync])
 
   let register_camera_setter = useCallback(
     (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => {
@@ -594,18 +905,36 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       clearTimeout(sync_timer_ref.current)
       sync_timer_ref.current = null
     }
-    last_written_url_ref.current = ''
+    if (reg_timer_ref.current) {
+      clearTimeout(reg_timer_ref.current)
+      reg_timer_ref.current = null
+    }
+    last_written_display_url_ref.current = ''
+    pending_semantic_ref.current = ''
     if (typeof window !== 'undefined' && !opts_ref.current.is_headless_export && !opts_ref.current.is_og_capture) {
       try {
         window.history.replaceState(null, '', '/')
       } catch {}
+      notify_share_listeners()
+    }
+  }, [notify_share_listeners])
+
+  let subscribe_share_links_change = useCallback((arg0_listener: () => void): (() => void) => {
+    let listener = arg0_listener
+    share_listeners_ref.current.add(listener)
+    return () => {
+      share_listeners_ref.current.delete(listener)
     }
   }, [])
 
   //Return statement
   return {
+    applyParsedUrlState: apply_parsed_url_state,
+    getCurrentShareLinks: get_current_share_links,
     handleCameraCommit: handle_camera_commit,
+    pinCurrentShareUrlAsync: pin_current_share_url_async,
     registerCameraSetter: register_camera_setter,
     resetUrlToDefault: reset_url_to_default,
+    subscribeShareLinksChange: subscribe_share_links_change,
   }
 }

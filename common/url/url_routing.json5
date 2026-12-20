@@ -1,0 +1,32 @@
+{
+  // =========================================================================
+  // Confoederatio Dataview Dual-Routing & Hash URL Configuration (JSON5)
+  // =========================================================================
+  // Display URLs default to `/v/<12-char Base62>` (41 chars with the 26-char
+  // `dataview.confoederatio.org` slug, 49 chars with `https://`, <= 64 chars
+  // even at the 16-char collision-extension ceiling).
+  //
+  // Storage architecture:
+  //   - Passive map pans (`pin: false`) stay purely in a bounded RAM-only LRU
+  //     (zero disk writes).
+  //   - Shared (`pin: true`) or externally visited (`GET /v/<hash>`) hashes
+  //     persist into 256 gzip-compressed shards under `data/url_hashes/shards/`
+  //     with an enforced 1 GiB (1 073 741 824 bytes) hard on-disk ceiling.
+  // =========================================================================
+  hash_length: 12,
+  hash_max_length: 16,
+  hash_min_length: 8,
+  hash_prefix: "/v/",
+  hash_version: "dv-url-v1",
+  max_display_url_length: 64,
+  max_semantic_path_length: 4096,
+  public_origin: "https://dataview.confoederatio.org",
+  rate_limit_max_per_minute: 120,
+  register_debounce_ms: 1200,
+  store_dir: "data/url_hashes",
+  store_disk_evict_target_ratio: 0.9,
+  store_max_disk_bytes: 1073741824,
+  store_ram_ephemeral_max_entries: 50000,
+  store_ram_persistent_cache_max_entries: 50000,
+  store_shard_count: 256,
+}

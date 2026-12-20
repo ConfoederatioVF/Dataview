@@ -4,22 +4,36 @@ import JSON5 from 'json5'
 import path from 'path'
 import type { ParsedUrlQuery } from 'querystring'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
-import { isShareableMapPathname } from '../framework/utils/url_state.ts'
+import {
+  extractHashFromPathname,
+  formatHashUrlPath,
+  isShareableMapPathname,
+} from '../framework/utils/url_state.ts'
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
-import { buildOgMetaForUrl, injectOgMetaIntoHtml, loadOgConfig, renderBotOgHtml } from './og_meta_service.ts'
+import {
+  buildOgMetaForUrl,
+  injectBootUrlStateIntoHtml,
+  injectOgMetaIntoHtml,
+  loadOgConfig,
+  renderBotOgHtml,
+  type BootUrlStateInjectionOptions,
+} from './og_meta_service.ts'
 import {
   prewarmOgPreview,
   readRootBannerBuffer,
   registerOgPreviewTarget,
   scheduleWarmBrowserBoot,
 } from './og_preview_service.ts'
+import { resolveShortUrlMapping } from './url_hash_store.ts'
 import { validateServerUrlIdRegistry } from './url_ids_server.ts'
+import { loadUrlRoutingConfig, validateServerUrlRoutingConfig } from './url_routing_server.ts'
 import { handleAtlasRoute } from './routes/atlas_routes.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
 import { handleOgRoute } from './routes/og_routes.ts'
 import { handleOverlayGraphRoute } from './routes/overlay_graph_routes.ts'
 import { handleRsnaRoute } from './routes/rsna_routes.ts'
+import { handleUrlRoute } from './routes/url_routes.ts'
 import { clearRsnaCache } from './RsnaService.ts'
 import {
   handleRasterBin,
@@ -177,6 +191,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     cached_layers_sig = computeLayersConfigSignature(config_dir)
     cached_layers_json = JSON.stringify({ layers: registry.layers, total: Object.keys(registry.layers).length })
     validateServerUrlIdRegistry(config_dir, registry.layers)
+    validateServerUrlRoutingConfig(config_dir)
   }
   reloadRegistry()
   refresh_permissions_cache()
@@ -297,18 +312,56 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     }
 
     //Route 0b: Serve SPA index.html (or minimal zero-script HTML for social bots) with enforced base or dynamic OpenGraph/Twitter meta tags
+    let routing_cfg = loadUrlRoutingConfig(config_dir)
+    let route_hash_token = extractHashFromPathname(pathname, routing_cfg.hash_prefix)
     let is_html_navigation = (
       (req.method === 'GET' || req.method === 'HEAD') &&
-      (pathname === '/' || pathname === '/index.html' || isShareableMapPathname(pathname))
+      (pathname === '/' || pathname === '/index.html' || isShareableMapPathname(pathname) || route_hash_token !== null)
     )
     if (is_html_navigation) {
       let nav_start_ms = Date.now()
-      let og_result = buildOgMetaForUrl(raw_url, registry.layers, config_dir, req)
+      let boot_injection: BootUrlStateInjectionOptions | null = null
+      let html_status_code = 200
+      let og_target_url = raw_url
+      let public_path_override: string | undefined = undefined
+
+      if (route_hash_token !== null) {
+        let resolved_rec = resolveShortUrlMapping(root_dir, config_dir, route_hash_token, { promote_on_hit: true })
+        if (resolved_rec) {
+          og_target_url = resolved_rec.semantic_path
+          public_path_override = formatHashUrlPath(route_hash_token, routing_cfg.hash_prefix)
+          boot_injection = {
+            resolvedHash: route_hash_token,
+            resolvedSemanticPath: resolved_rec.semantic_path,
+          }
+        } else {
+          og_target_url = '/'
+          html_status_code = 404
+          boot_injection = {
+            hashNotFound: true,
+            resolvedHash: route_hash_token,
+          }
+        }
+      }
+
+      let og_result = buildOgMetaForUrl(
+        og_target_url,
+        registry.layers,
+        config_dir,
+        req,
+        undefined,
+        public_path_override ? { publicPathOverride: public_path_override } : undefined
+      )
       let ua = String(req.headers['user-agent'] || '')
       let is_social_bot = SOCIAL_BOT_UA_REGEX.test(ua)
 
       //Register <hash> -> canonical_path immediately so clean `/og/<hash>.jpg` resolves before the HTML response completes
-      if (og_result.meta.is_dynamic && og_result.meta.preview_hash) {
+      if (
+        og_result.meta.is_dynamic &&
+        og_result.meta.preview_hash &&
+        !og_result.parsed.isOgCapture &&
+        !og_result.parsed.isHeadlessExport
+      ) {
         registerOgPreviewTarget(
           root_dir,
           config_dir,
@@ -339,11 +392,11 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         let bot_html = renderBotOgHtml(og_result.meta)
         let bot_buf = Buffer.from(bot_html, 'utf-8')
         let short_ua = ua.replace(/[\r\n]+/g, ' ').trim().slice(0, 64)
-        console.log(`[OG] html bot="${short_ua}" path=${og_result.meta.canonical_path} hash=${og_result.meta.preview_hash || 'base'} status=200 bytes=${bot_buf.length} ms=${Date.now() - nav_start_ms}`)
-        res.statusCode = 200
+        console.log(`[OG] html bot="${short_ua}" path=${og_result.meta.canonical_path} hash=${og_result.meta.preview_hash || 'base'} status=${html_status_code} bytes=${bot_buf.length} ms=${Date.now() - nav_start_ms}`)
+        res.statusCode = html_status_code
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         res.setHeader('Content-Length', String(bot_buf.length))
-        res.setHeader('Cache-Control', 'public, max-age=300')
+        res.setHeader('Cache-Control', html_status_code === 200 ? 'public, max-age=300' : 'no-store')
         res.setHeader('Vary', 'User-Agent')
         if (req.method === 'HEAD')
           res.end()
@@ -353,7 +406,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       }
 
       if (req.method === 'HEAD') {
-        res.statusCode = 200
+        res.statusCode = html_status_code
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         res.setHeader('Cache-Control', 'no-cache')
         res.setHeader('Vary', 'User-Agent')
@@ -381,8 +434,11 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
           }
 
           let final_html = injectOgMetaIntoHtml(base_html, og_result.meta)
+          if (boot_injection && !og_result.parsed.isHeadlessExport && !og_result.parsed.isOgCapture)
+            final_html = injectBootUrlStateIntoHtml(final_html, boot_injection)
+
           if (!res.writableEnded) {
-            res.statusCode = 200
+            res.statusCode = html_status_code
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
             res.setHeader('Cache-Control', 'no-cache')
             res.setHeader('Vary', 'User-Agent')
@@ -408,7 +464,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       !raw_url.startsWith('/atlas/') &&
       !raw_url.startsWith('/gis/') &&
       !raw_url.startsWith('/og/') &&
-      !raw_url.startsWith('/overlay-graph/')
+      !raw_url.startsWith('/overlay-graph/') &&
+      !raw_url.startsWith('/url/')
     ) {
       next()
       return
@@ -544,6 +601,18 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     //Route 22: Prebaked Overlay Graph cinematic statistics cache routes
     if (pathname.startsWith('/overlay-graph/') || pathname.startsWith('/api/overlay-graph/')) {
       handleOverlayGraphRoute({ pathname, query, req, res })
+      return
+    }
+
+    //Route 23: Dual-routing URL hash registration and resolution routes
+    if (pathname.startsWith('/url/') || pathname.startsWith('/api/url/')) {
+      handleUrlRoute({
+        config_dir: config_dir,
+        pathname: pathname,
+        req: req,
+        res: res,
+        root_dir: root_dir,
+      })
       return
     }
 

@@ -155,6 +155,8 @@ export interface LocalisationConfig {
         lockedTooltip: string
         privileged: string
       }
+      share?: string
+      shareTooltip?: string
       video: string
       videoTooltip: string
     }
@@ -918,6 +920,19 @@ export interface LocalisationConfig {
     viewTerritoriesTable?: string
     wid: string
     yearLabel?: string
+  }
+  sharePanel?: {
+    close: string
+    copied: string
+    copy: string
+    copyTooltip: string
+    pinError: string
+    publicHashDesc: string
+    publicHashTab: string
+    semanticDesc: string
+    semanticTab: string
+    title: string
+    urlLabel: string
   }
   subadmin?: {
     adm0?: string

@@ -76,6 +76,8 @@
       expandSidebar: 'Seitenleisten-Inhalt ausklappen',
       info: 'Info',
       infoTooltip: 'Info- und Steuerungsfenster umschalten',
+      share: 'Teilen',
+      shareTooltip: 'Link zur aktuellen Kartenansicht teilen',
       video: 'Video',
       videoTooltip: 'Zeitraffer-Videoexport öffnen',
       roles: {
@@ -920,6 +922,19 @@
     viewTerritoriesTable: 'In Tabelle der Volkswirtschaften vergleichen',
     wid: 'WID',
     yearLabel: 'Jahr',
+  },
+  sharePanel: {
+    close: 'Teilen-Menü schließen',
+    copied: 'Kopiert',
+    copy: 'Kopieren',
+    copyTooltip: 'Link in die Zwischenablage kopieren',
+    pinError: 'Kurzlink konnte nicht auf dem Server gespeichert werden. Nutzen Sie stattdessen den semantischen Link.',
+    publicHashDesc: 'Kompakte Standard-Hash-URL (≤64 Zeichen) zum öffentlichen Teilen.',
+    publicHashTab: 'Öffentlicher Hash',
+    semanticDesc: 'Vollständige Schema-URL (nur zum Teilen; Anzeige-URL bleibt gehasht).',
+    semanticTab: 'Semantisch',
+    title: 'Link teilen',
+    urlLabel: 'Teilbare URL',
   },
   subadmin: {
     adm0: 'ADM0 (De-facto-Staaten)',

@@ -7,12 +7,15 @@
 export type BordersUpdateListener = (arg0_data: any) => void
 export type ConfigUpdateListener = (arg0_data: any) => void
 export type LayersUpdateListener = (arg0_layers: Record<string, any>) => void
+export type ServerReconnectListener = () => void
 export type StadesterUpdateListener = (arg0_data: any) => void
 
 let all_borders_listeners: Set<BordersUpdateListener> = new Set()
 let all_config_listeners: Map<string, Set<ConfigUpdateListener>> = new Map()
 let all_layers_listeners: Set<LayersUpdateListener> = new Set()
+let all_server_reconnect_listeners: Set<ServerReconnectListener> = new Set()
 let all_stadester_listeners: Set<StadesterUpdateListener> = new Set()
+let ws_was_disconnected = false
 
 /**
  * Notifies all registered listeners for Atlas historical border updates.
@@ -84,6 +87,27 @@ export function notifyLayersUpdate (arg0_layers: Record<string, any>): void {
       arg0_cb(layers)
     } catch (arg0_err) {
       console.error('[ConfigHotReload] Error executing layers listener:', arg0_err)
+    }
+  })
+}
+
+
+/**
+ * Notifies all registered listeners that the dev server HMR WebSocket reconnected after a restart/reload.
+ *
+ * @returns {void}
+ */
+export function notifyServerReconnect (): void {
+  //Guard clauses
+  if (!all_server_reconnect_listeners || all_server_reconnect_listeners.size === 0)
+    return
+
+  //Function body
+  all_server_reconnect_listeners.forEach((arg0_cb) => {
+    try {
+      arg0_cb()
+    } catch (arg0_err) {
+      console.error('[ConfigHotReload] Error executing server reconnect listener:', arg0_err)
     }
   })
 }
@@ -189,6 +213,28 @@ export function onLayersUpdate (arg0_callback: LayersUpdateListener): () => void
 
 
 /**
+ * Subscribes a callback to dev server WebSocket reconnect events after a server-side reload/restart.
+ * Returns an unsubscribe function.
+ *
+ * @param {ServerReconnectListener} arg0_callback
+ *
+ * @returns {() => void}
+ */
+export function onServerReconnect (arg0_callback: ServerReconnectListener): () => void {
+  //Convert from parameters
+  let callback = arg0_callback
+
+  //Function body
+  all_server_reconnect_listeners.add(callback)
+
+  //Return statement
+  return function () {
+    all_server_reconnect_listeners.delete(callback)
+  }
+}
+
+
+/**
  * Subscribes a callback to hot updates for compiled Stadestér binary caches.
  * Returns an unsubscribe function.
  *
@@ -211,6 +257,16 @@ export function onStadesterUpdate (arg0_callback: StadesterUpdateListener): () =
 
 //Initialise Vite HMR listener if running in development environment
 if (import.meta.hot) {
+  import.meta.hot.on('vite:ws:disconnect', () => {
+    ws_was_disconnected = true
+  })
+  import.meta.hot.on('vite:ws:connect', () => {
+    if (ws_was_disconnected) {
+      ws_was_disconnected = false
+      console.log('[ConfigHotReload] Vite HMR WebSocket reconnected after server reload; notifying listeners.')
+      notifyServerReconnect()
+    }
+  })
   import.meta.hot.on('dataview:stadester-update', (arg0_payload: any) => {
     let payload = arg0_payload
     console.log(`[ConfigHotReload] Received dataview:stadester-update for: ${payload?.dataset || payload?.file || 'stadester cache'}.`)

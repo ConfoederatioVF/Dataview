@@ -640,6 +640,189 @@ export function resolveWorkerPickTable (
 }
 
 
+export interface StadesterWorkerMessageContext {
+  commitPendingResult: () => void
+  is_interacting_ref?: { current: boolean }
+  last_committed_req_id_ref: { current: number }
+  last_sent_dataset_ref: { current: string }
+  last_sent_include_aliases_ref: { current: boolean }
+  last_sent_min_pop_ref: { current: number }
+  last_stream_req_ref: { current: LastStreamRequestState | null }
+  min_accepted_req_id_ref: { current: number }
+  pending_first_queued_ms_ref: { current: number }
+  pending_microtask_ref: { current: boolean }
+  pending_raf_ref: { current: number | null }
+  pending_result_ref: { current: LayoutResultMessage | null }
+  pick_base_gen_ref: { current: number }
+  pick_base_ref: { current: WorkerPickBase | undefined }
+  prewarmed_key_ref: { current: string }
+  req_id_ref: { current: number }
+  set_calculating_safe: (arg0_v: boolean) => void
+  set_stream_pending_safe: (arg0_v: boolean) => void
+  stream_debounce_ref: { current: ReturnType<typeof setTimeout> | null }
+  stream_id_ref: { current: number }
+  timeline_msg_handler_ref: { current: ((arg0_msg: WorkerOutMessage) => boolean) | null }
+  viewport_active_sent_ref: { current: boolean }
+  worker_retry_count_ref: { current: number }
+}
+
+
+/**
+ * Handles an incoming Stadestér worker message (timeline prebake, prewarm, error recovery, or layout commit scheduling).
+ *
+ * @param {WorkerOutMessage | null | undefined} arg0_msg
+ * @param {StadesterWorkerMessageContext} arg1_ctx
+ *
+ * @returns {void}
+ */
+export function handleStadesterWorkerMessage (
+  arg0_msg: WorkerOutMessage | null | undefined,
+  arg1_ctx: StadesterWorkerMessageContext
+): void {
+  //Convert from parameters
+  let ctx = arg1_ctx
+  let msg = arg0_msg
+
+  //Guard clauses
+  if (!msg)
+    return
+  if (ctx.timeline_msg_handler_ref.current && ctx.timeline_msg_handler_ref.current(msg))
+    return
+
+  //Function body
+  if (msg.type === 'LAYOUT_ERROR') {
+    if (msg.reqId === ctx.req_id_ref.current) {
+      console.error('[useStadesterWorker] Worker error:', msg.error)
+      ctx.set_calculating_safe(false)
+    }
+    return
+  }
+
+  if (msg.type === 'PREWARM_READY') {
+    ctx.worker_retry_count_ref.current = 0
+    ctx.prewarmed_key_ref.current = msg.prewarmKey
+    if (msg.pickBase && msg.pickBaseGen !== undefined) {
+      ctx.pick_base_ref.current = msg.pickBase
+      ctx.pick_base_gen_ref.current = msg.pickBaseGen
+    }
+    clearRefTimeout(ctx.stream_debounce_ref)
+    ctx.set_stream_pending_safe(false)
+    return
+  }
+
+  if (msg.type === 'STREAM_ERROR') {
+    ctx.last_stream_req_ref.current = null
+    ctx.viewport_active_sent_ref.current = false
+    if (msg.streamId === ctx.stream_id_ref.current) {
+      ctx.set_stream_pending_safe(false)
+      ctx.set_calculating_safe(false)
+    }
+    return
+  }
+
+  if (msg.type === 'LAYOUT_RESULT') {
+    ctx.worker_retry_count_ref.current = 0
+    let next_prewarm = updateStreamCompletionState(
+      msg,
+      ctx.last_stream_req_ref.current,
+      ctx.last_sent_dataset_ref.current,
+      ctx.last_sent_min_pop_ref.current,
+      ctx.last_sent_include_aliases_ref.current
+    )
+    if (next_prewarm !== null)
+      ctx.prewarmed_key_ref.current = next_prewarm
+
+    let is_monotonic_req = msg.reqId >= ctx.min_accepted_req_id_ref.current && msg.reqId >= ctx.last_committed_req_id_ref.current
+    let is_current_stream = Boolean(msg.isFromStream && msg.streamId === ctx.stream_id_ref.current)
+    if (!is_monotonic_req && !is_current_stream)
+      return
+
+    ctx.pending_result_ref.current = mergePendingLayoutResult(ctx.pending_result_ref.current, msg)
+    if (ctx.pending_first_queued_ms_ref.current === 0)
+      ctx.pending_first_queued_ms_ref.current = performance.now()
+
+    if ((msg.isFromStream && !msg.streamComplete) || ctx.is_interacting_ref?.current) {
+      if (ctx.pending_raf_ref.current === null)
+        ctx.pending_raf_ref.current = requestAnimationFrame(ctx.commitPendingResult)
+    } else if (!ctx.pending_microtask_ref.current) {
+      ctx.pending_microtask_ref.current = true
+      queueMicrotask(ctx.commitPendingResult)
+    }
+  }
+}
+
+
+export interface StadesterWorkerMirrorRefs {
+  borders_version_ref: { current: number }
+  data_version_ref: { current: number }
+  force_next_emit_ref: { current: boolean }
+  has_worker_data_ref: { current: boolean }
+  last_borders_sig_ref: { current: string }
+  last_dispatched_borders_ver_ref: { current: number }
+  last_dispatched_cities_ref: { current: CityPoint[] | null }
+  last_dispatched_data_ver_ref: { current: number }
+  last_dispatched_opts_key_ref: { current: string }
+  last_dispatched_view_key_ref: { current: string }
+  last_dispatched_wire_ref: { current: ArrayBuffer | null }
+  last_sent_bin_key_ref: { current: string }
+  last_sent_borders_ref: { current: any }
+  last_sent_cities_ref: { current: CityPoint[] }
+  last_sent_dataset_ref: { current: string }
+  last_sent_enabled_ref: { current: boolean }
+  last_sent_include_aliases_ref: { current: boolean }
+  last_sent_wire_buf_ref: { current: ArrayBuffer | null }
+  last_stream_req_ref: { current: LastStreamRequestState | null }
+  pending_first_queued_ms_ref: { current: number }
+  pending_result_ref: { current: LayoutResultMessage | null }
+  pick_base_gen_ref: { current: number }
+  pick_base_ref: { current: WorkerPickBase | undefined }
+  prewarmed_key_ref: { current: string }
+  viewport_active_sent_ref: { current: boolean }
+}
+
+
+/**
+ * Resets all main-thread refs mirroring worker-internal state so a newly spawned or cache-cleared
+ * Web Worker (e.g. after Vite HMR / Fast Refresh or backend rebuild) is re-hydrated with borders,
+ * wire data, viewport streams, and layout parameters without losing the previously painted frame.
+ *
+ * @param {StadesterWorkerMirrorRefs} arg0_refs
+ *
+ * @returns {void}
+ */
+export function resetStadesterWorkerRefs (arg0_refs: StadesterWorkerMirrorRefs): void {
+  //Convert from parameters
+  let refs = arg0_refs
+
+  //Function body
+  refs.borders_version_ref.current++
+  refs.data_version_ref.current++
+  refs.force_next_emit_ref.current = true
+  refs.has_worker_data_ref.current = false
+  refs.last_borders_sig_ref.current = ''
+  refs.last_dispatched_borders_ver_ref.current = -1
+  refs.last_dispatched_cities_ref.current = null
+  refs.last_dispatched_data_ver_ref.current = -1
+  refs.last_dispatched_opts_key_ref.current = ''
+  refs.last_dispatched_view_key_ref.current = ''
+  refs.last_dispatched_wire_ref.current = null
+  refs.last_sent_bin_key_ref.current = ''
+  refs.last_sent_borders_ref.current = undefined
+  refs.last_sent_cities_ref.current = []
+  refs.last_sent_dataset_ref.current = ''
+  refs.last_sent_enabled_ref.current = false
+  refs.last_sent_include_aliases_ref.current = false
+  refs.last_sent_wire_buf_ref.current = null
+  refs.last_stream_req_ref.current = null
+  refs.pending_first_queued_ms_ref.current = 0
+  refs.pending_result_ref.current = null
+  refs.pick_base_gen_ref.current = -1
+  refs.pick_base_ref.current = undefined
+  refs.prewarmed_key_ref.current = ''
+  refs.viewport_active_sent_ref.current = false
+}
+
+
 /**
  * Updates cached viewport stream exhaustion and world-prewarm state upon receiving a completed stream layout frame.
  *

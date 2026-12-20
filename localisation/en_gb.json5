@@ -255,7 +255,7 @@
       colourPicker: 'Custom colour picker',
       strokeColour: 'Stroke Colour',
       strokeWidth: 'Stroke Width',
-      fillOpacity: 'Fill Opacity (Transparent to Tinted)',
+      fillOpacity: 'Fill Opacity',
       colours: {
         white: 'White',
         black: 'Black',

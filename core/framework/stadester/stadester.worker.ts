@@ -547,7 +547,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
   if (msg.type === 'CLEAR_CACHE') {
     active_viewport_slice = null
     active_viewport_meta = null
-    last_completed_stream_id = 0
+    last_completed_stream_id = 0; last_emitted_data_gen = -1; last_gpu_points_state = null; last_labels_sig = ''; sent_pick_base_gen = -1
     abortActivePrewarm()
     abortActiveViewportStream()
     cancelActiveTimelinePackJob()

@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { CLIENT_STADESTER_SCALING } from '../../../common/optimisation/stadester_scaling_client.ts'
 import { STADESTER_CONFIG } from '@common'
-import { onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
+import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, ProjectionType } from '@framework/geopng/types.ts'
 import { computeViewportFetchBudget } from './stadester_screenspace_cull.ts'
 import { computeUpcomingPlaybackYears, resolveStadesterDateQuery } from './stadester_utils.ts'
@@ -12,9 +12,9 @@ import { useStadesterIdleYearPrewarm, useStadesterTimelinePrebake } from './use_
 import {
   buildLayoutViewportMessage, buildPrefetchViewportMessage, buildStadesterOptsKey,
   buildStadesterPrewarmKey, buildStadesterViewKey, buildStreamViewportMessage,
-  canAppendCityDelta, clearRefTimeout, doesWireMetaMatch, isSameSelectedCityPoint,
-  isStreamRequestCovered, mergePendingLayoutResult, resolveWorkerPickTable,
-  updateStreamCompletionState, type LastStreamRequestState, type LayoutResultMessage,
+  canAppendCityDelta, clearRefTimeout, doesWireMetaMatch, handleStadesterWorkerMessage,
+  isSameSelectedCityPoint, isStreamRequestCovered, resetStadesterWorkerRefs, resolveWorkerPickTable,
+  type LastStreamRequestState, type LayoutResultMessage,
   type UseStadesterWorkerParams, type UseStadesterWorkerResult,
 } from './stadester_worker_client.ts'
 import type {
@@ -25,6 +25,7 @@ import type {
 export type { UseStadesterWorkerParams, UseStadesterWorkerResult }
 
 let EMPTY_WORKER_POINTS: WorkerProcessedPoint[] = []
+let WORKER_MODULE_EPOCH = Date.now()
 let active_sync_view_dispatcher: ((arg0_projection: string, arg1_view_state: any) => void) | null = null
 
 
@@ -80,6 +81,12 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let debounce_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let defer_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let [has_result, set_has_result] = useState<boolean>(false)
+  let has_worker_data_ref = useRef<boolean>(false)
+  let mounted_module_epoch_ref = useRef<number>(WORKER_MODULE_EPOCH)
+  let [worker_epoch, set_worker_epoch] = useState<number>(0)
+  let [worker_retry_nonce, set_worker_retry_nonce] = useState<number>(0)
+  let worker_retry_count_ref = useRef<number>(0)
+  let worker_retry_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let [is_calculating, set_is_calculating] = useState<boolean>(false)
   let is_calculating_ref = useRef<boolean>(false)
   let set_calculating_safe = (arg0_v: boolean): void => {
@@ -149,6 +156,15 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let [visible_count, set_visible_count] = useState<number | undefined>(undefined)
   let was_playing_layout_ref = useRef<boolean>(false)
   let worker_ref = useRef<Worker | null>(null)
+  let mirror_refs_ref = useRef({
+    borders_version_ref, data_version_ref, force_next_emit_ref, has_worker_data_ref,
+    last_borders_sig_ref, last_dispatched_borders_ver_ref, last_dispatched_cities_ref,
+    last_dispatched_data_ver_ref, last_dispatched_opts_key_ref, last_dispatched_view_key_ref,
+    last_dispatched_wire_ref, last_sent_bin_key_ref, last_sent_borders_ref, last_sent_cities_ref,
+    last_sent_dataset_ref, last_sent_enabled_ref, last_sent_include_aliases_ref,
+    last_sent_wire_buf_ref, last_stream_req_ref, pending_first_queued_ms_ref, pending_result_ref,
+    pick_base_gen_ref, pick_base_ref, prewarmed_key_ref, viewport_active_sent_ref,
+  })
 
   //Function body
   let effective_dataset = config?.dataset || resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester)
@@ -175,16 +191,26 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     config, dataset: effective_dataset, effectiveYear: effective_year, includeAliases: effective_include_aliases,
     includePointsArray: include_points_array, isOgCapture: is_og_capture, isPlaying: is_playing, isViewportActive: is_viewport_active,
     maxCities: effective_max_cities, minPop: effective_min_pop, playbackSpeed: playback_speed, projection,
-    selectedCityKey: selected_city_key, stadesterRevision: stadester_revision, viewState: view_state,
+    selectedCityKey: selected_city_key, stadesterRevision: stadester_revision + worker_epoch, viewState: view_state,
     viewportBudget: viewport_budget, windowH: window_h, windowW: window_w, workerRef: worker_ref,
   })
   timeline_msg_handler_ref.current = timeline_prebake.handleTimelineWorkerMessage
   let prebuilt_frame = timeline_prebake.prebuiltFrame
   let is_timeline_active_for_year = timeline_prebake.isTimelineActiveForYear
 
+  //1a. Detect Vite HMR reload of this module or worker dependency graph and respawn worker cleanly
+  useEffect(() => {
+    if (mounted_module_epoch_ref.current !== WORKER_MODULE_EPOCH) {
+      mounted_module_epoch_ref.current = WORKER_MODULE_EPOCH
+      set_worker_retry_nonce((arg0_prev) => arg0_prev + 1)
+    }
+  })
+
   //1. Initialise worker with rAF + startTransition commit pacing
   useEffect(() => {
     let worker: Worker | null = null
+    resetStadesterWorkerRefs(mirror_refs_ref.current)
+    clearRefTimeout(worker_retry_timer_ref)
 
     let commitPendingResult = function (): void {
       pending_raf_ref.current = null
@@ -256,73 +282,33 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       })
 
       worker.onmessage = (arg0_e: MessageEvent<WorkerOutMessage>) => {
-        let msg = arg0_e.data
-        if (!msg)
-          return
+        handleStadesterWorkerMessage(arg0_e.data, {
+          commitPendingResult, is_interacting_ref, last_committed_req_id_ref, last_sent_dataset_ref,
+          last_sent_include_aliases_ref, last_sent_min_pop_ref, last_stream_req_ref, min_accepted_req_id_ref,
+          pending_first_queued_ms_ref, pending_microtask_ref, pending_raf_ref, pending_result_ref,
+          pick_base_gen_ref, pick_base_ref, prewarmed_key_ref, req_id_ref, set_calculating_safe,
+          set_stream_pending_safe, stream_debounce_ref, stream_id_ref, timeline_msg_handler_ref,
+          viewport_active_sent_ref, worker_retry_count_ref,
+        })
+      }
 
-        if (timeline_msg_handler_ref.current && timeline_msg_handler_ref.current(msg))
-          return
-
-        if (msg.type === 'LAYOUT_ERROR') {
-          if (msg.reqId === req_id_ref.current) {
-            console.error('[useStadesterWorker] Worker error:', msg.error)
-            set_calculating_safe(false)
-          }
-          return
-        }
-
-        if (msg.type === 'PREWARM_READY') {
-          prewarmed_key_ref.current = msg.prewarmKey
-          if (msg.pickBase && msg.pickBaseGen !== undefined) {
-            pick_base_ref.current = msg.pickBase
-            pick_base_gen_ref.current = msg.pickBaseGen
-          }
-          clearRefTimeout(stream_debounce_ref)
-          set_stream_pending_safe(false)
-          return
-        }
-
-        if (msg.type === 'STREAM_ERROR') {
-          if (msg.streamId === stream_id_ref.current) {
-            set_stream_pending_safe(false)
-            set_calculating_safe(false)
-          }
-          return
-        }
-
-        if (msg.type === 'LAYOUT_RESULT') {
-          let next_prewarm = updateStreamCompletionState(
-            msg,
-            last_stream_req_ref.current,
-            last_sent_dataset_ref.current,
-            last_sent_min_pop_ref.current,
-            last_sent_include_aliases_ref.current
-          )
-          if (next_prewarm !== null)
-            prewarmed_key_ref.current = next_prewarm
-
-          let is_monotonic_req = msg.reqId >= min_accepted_req_id_ref.current && msg.reqId >= last_committed_req_id_ref.current
-          let is_current_stream = Boolean(msg.isFromStream && msg.streamId === stream_id_ref.current)
-          if (!is_monotonic_req && !is_current_stream)
-            return
-
-          //Preserve pointsChanged and same-generation labelsChanged if an earlier unread frame updated them before a no-op frame
-          pending_result_ref.current = mergePendingLayoutResult(pending_result_ref.current, msg)
-
-          if (pending_first_queued_ms_ref.current === 0)
-            pending_first_queued_ms_ref.current = performance.now()
-
-          if ((msg.isFromStream && !msg.streamComplete) || is_interacting_ref?.current) {
-            if (pending_raf_ref.current === null)
-              pending_raf_ref.current = requestAnimationFrame(commitPendingResult)
-          } else if (!pending_microtask_ref.current) {
-            pending_microtask_ref.current = true
-            queueMicrotask(commitPendingResult)
-          }
+      worker.onerror = (arg0_err) => {
+        console.warn('[useStadesterWorker] Worker runtime error (may be transient during HMR/server reload):', arg0_err?.message || arg0_err)
+        set_calculating_safe(false)
+        set_stream_pending_safe(false)
+        if (worker_retry_count_ref.current < 3 && worker_retry_timer_ref.current === null) {
+          worker_retry_count_ref.current++
+          let retry_ms = worker_retry_count_ref.current*800
+          worker_retry_timer_ref.current = setTimeout(() => {
+            worker_retry_timer_ref.current = null
+            set_worker_retry_nonce((arg0_prev) => arg0_prev + 1)
+          }, retry_ms)
         }
       }
 
       worker_ref.current = worker
+      set_stream_completed_key('')
+      set_worker_epoch((arg0_prev) => arg0_prev + 1)
     } catch (arg0_err) {
       console.warn('[useStadesterWorker] Failed to initialise worker:', arg0_err)
     }
@@ -333,28 +319,42 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       clearRefTimeout(stream_debounce_ref)
       clearRefTimeout(defer_timer_ref)
       clearRefTimeout(prewarm_timer_ref)
+      clearRefTimeout(worker_retry_timer_ref)
       if (pending_raf_ref.current !== null)
         cancelAnimationFrame(pending_raf_ref.current)
+      resetStadesterWorkerRefs(mirror_refs_ref.current)
       if (worker)
         worker.terminate()
       worker_ref.current = null
     }
-  }, [is_interacting_ref])
+  }, [is_interacting_ref, worker_retry_nonce])
 
-  //1b. Clear worker viewport cache and force fresh stream on backend Stadestér cache rebuild
+  //1b. Clear worker caches on backend rebuild or dev server reconnect without wiping displayed cities
   useEffect(() => {
-    return onStadesterUpdate(() => {
-      last_stream_req_ref.current = null
-      prewarmed_key_ref.current = ''
-      viewport_active_sent_ref.current = false
-      last_sent_wire_buf_ref.current = null
-      last_sent_bin_key_ref.current = ''
-      force_next_emit_ref.current = true
-      data_version_ref.current++
+    let unsub_stadester = onStadesterUpdate(() => {
+      resetStadesterWorkerRefs(mirror_refs_ref.current)
       timeline_prebake.clearPrebuilt()
       worker_ref.current?.postMessage({ type: 'CLEAR_CACHE' } as WorkerInMessage)
+      set_stream_completed_key('')
       set_stadester_revision((arg0_prev) => arg0_prev + 1)
     })
+    let unsub_reconnect = onServerReconnect(() => {
+      worker_retry_count_ref.current = 0
+      last_stream_req_ref.current = null
+      viewport_active_sent_ref.current = false
+      prewarmed_key_ref.current = ''
+      force_next_emit_ref.current = true
+      data_version_ref.current++
+      set_stream_completed_key('')
+      if (!worker_ref.current)
+        set_worker_retry_nonce((arg0_prev) => arg0_prev + 1)
+      else
+        set_stadester_revision((arg0_prev) => arg0_prev + 1)
+    })
+    return () => {
+      unsub_stadester()
+      unsub_reconnect()
+    }
   }, [timeline_prebake.clearPrebuilt])
 
   //2. Sync historical borders lookup context to worker synchronously before layout (skipped while playing since STADWIR3 already carries server-authoritative capitals)
@@ -383,11 +383,13 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       type: 'SET_BORDERS_CONTEXT',
       year: effective_year,
     } as WorkerInMessage)
-  }, [borders_data, config?.enabled, effective_year, is_playing])
+  }, [borders_data, config?.enabled, effective_year, is_playing, worker_epoch])
 
   //3. Update base dataset synchronously before Effect 5 LAYOUT_VIEWPORT so SET_DATA_BIN ALWAYS precedes layout (eliminates 12s stale-year deadlock)
   useLayoutEffect(() => {
     if (!worker_ref.current)
+      return
+    if (!has_worker_data_ref.current && !is_viewport_active)
       return
 
     let dataset = effective_dataset
@@ -397,16 +399,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     let expect_vp_stream = is_viewport_active_ref.current
 
     if (!config?.enabled) {
-      last_sent_bin_key_ref.current = ''
-      last_sent_cities_ref.current = []
-      last_sent_dataset_ref.current = ''
-      last_sent_enabled_ref.current = false
-      last_sent_include_aliases_ref.current = false
-      last_sent_wire_buf_ref.current = null
-      last_stream_req_ref.current = null
-      prewarmed_key_ref.current = ''
-      viewport_active_sent_ref.current = false
-      data_version_ref.current++
+      resetStadesterWorkerRefs(mirror_refs_ref.current)
       set_visible_count(undefined)
       worker_ref.current.postMessage({
         cities: [],
@@ -464,6 +457,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         last_sent_max_cities_ref.current = max_cities
         last_sent_min_pop_ref.current = min_pop
         last_sent_year_ref.current = wire_year
+        has_worker_data_ref.current = true
 
         let xfer_buf = wire_buffer.slice(0)
         worker_ref.current.postMessage({
@@ -536,6 +530,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       send_cities = []
       preserve_base = true
     } else if (!wire_buffer) {
+      if (cities.length === 0 && !has_worker_data_ref.current)
+        return
       send_cities = cities
       preserve_base = false
     } else {
@@ -551,6 +547,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     last_sent_max_cities_ref.current = max_cities
     last_sent_min_pop_ref.current = min_pop
     last_sent_year_ref.current = effective_year
+    if (send_cities.length > 0 || preserve_base)
+      has_worker_data_ref.current = true
 
     worker_ref.current.postMessage({
       cities: send_cities as any,
@@ -566,12 +564,14 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   }, [
     cities, wire_buffer, wire_meta, effective_year, effective_date_key, is_playing,
     config?.enabled, config?.dataset, config?.display_options?.prefer_least_diacritics,
-    config?.maxCities, config?.minPop, stadester_revision,
+    config?.maxCities, config?.minPop, stadester_revision, worker_epoch,
   ])
 
   //4. Off-thread screenspace viewport streaming (and high-cap/All world streaming) inside the Web Worker
   useEffect(() => {
     if (!worker_ref.current)
+      return
+    if (!has_worker_data_ref.current && !is_viewport_active)
       return
 
     let cancelStream = function (arg0_restore_base: boolean): void {
@@ -641,6 +641,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         stream_id: next_stream_id,
       }
       viewport_active_sent_ref.current = true
+      has_worker_data_ref.current = true
       set_stream_pending_safe(true)
       worker_ref.current?.postMessage(buildStreamViewportMessage({
         bbox: is_zoomed_viewport ? budget.fetchBbox : undefined,
@@ -696,7 +697,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     config?.dataset, config?.display_options?.prefer_least_diacritics, config?.enabled,
     config?.maxCities, config?.minPop, effective_date_key, effective_year, enable_viewport_streaming,
     is_playing, is_timeline_active_for_year, playback_speed, prebuilt_frame, projection,
-    stadester_revision, view_state,
+    stadester_revision, view_state, worker_epoch,
   ])
 
   //4b. Idle off-thread full-year spatial prewarm so every subsequent pan/zoom/projection jump resolves in <1ms with zero HTTP
@@ -706,13 +707,13 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     enabled: Boolean(config?.enabled), hasResult: has_result, includeAliases: effective_include_aliases,
     isOgCapture: is_og_capture, isPlaying: is_playing, minPop: effective_min_pop, month: date_query.month,
     prewarmTimerRef: prewarm_timer_ref, prewarmedKeyRef: prewarmed_key_ref,
-    stadesterRevision: stadester_revision, workerRef: worker_ref, year: effective_year,
+    stadesterRevision: stadester_revision + worker_epoch, workerRef: worker_ref, year: effective_year,
   })
 
   //4c. Synchronous pre-React viewport dispatch so pan/zoom runs in parallel with React + Deck.gl
   let sync_dispatch_fn_ref = useRef<((arg0_proj: string, arg1_vs: any) => void) | null>(null)
   sync_dispatch_fn_ref.current = (arg0_proj: string, arg1_vs: any): void => {
-    if (!worker_ref.current || !config?.enabled || !arg1_vs || arg0_proj !== projection || is_playing)
+    if (!worker_ref.current || !has_worker_data_ref.current || !config?.enabled || !arg1_vs || arg0_proj !== projection || is_playing)
       return
     let cur_prewarm_key = buildStadesterPrewarmKey(effective_dataset, effective_date_key, effective_min_pop, effective_include_aliases)
     if (prewarmed_key_ref.current !== cur_prewarm_key || last_dispatched_year_ref.current !== effective_year || last_dispatched_date_key_ref.current !== effective_date_key)
@@ -790,6 +791,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     }
 
     if (!worker_ref.current)
+      return
+    if (!has_worker_data_ref.current && !is_viewport_active)
       return
 
     let just_stopped_playing = was_playing_layout_ref.current && !is_playing
@@ -921,7 +924,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     config?.largeCityContrast, config?.maxCities, config?.minPop, config?.opacity, config?.populationPalette,
     config?.regionPalette, config?.selectedRegions, config?.showCapitals, config?.showLabels, enable_viewport_streaming,
     include_points_array, is_playing, is_timeline_active_for_year, prebuilt_frame, selected_city_key,
-    projection, view_state,
+    stadester_revision, projection, view_state, worker_epoch,
   ])
 
   //Return statement

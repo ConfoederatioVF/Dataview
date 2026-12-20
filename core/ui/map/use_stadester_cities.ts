@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
-import { onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
+import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, CityFullRecord, StadesterConfig, StadesterDatasetId } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { resolveStadesterDateQuery, computeUpcomingPlaybackYears, type StadesterDateQuery } from '@framework/stadester/stadester_utils.ts'
@@ -510,6 +510,8 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   let playback_speed_ref = useRef<number>(playback_speed)
   let prefetch_in_flight_ref = useRef<Set<string>>(new Set())
   let request_epoch_ref = useRef<number>(0)
+  let retry_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
+  let wire_retry_count_ref = useRef<number>(0)
   let selected_city: CityFullRecord | null
   let selected_city_key: string | null
   let set_cities: React.Dispatch<React.SetStateAction<CityPoint[]>>
@@ -571,6 +573,10 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     return () => {
       is_mounted_ref.current = false
       request_epoch_ref.current++
+      if (retry_timer_ref.current) {
+        clearTimeout(retry_timer_ref.current)
+        retry_timer_ref.current = null
+      }
       if (abort_controller_ref.current) {
         abort_controller_ref.current.abort()
         abort_controller_ref.current = null
@@ -579,13 +585,20 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     }
   }, [])
 
-  //Invalidate all client Stadestér caches automatically when the backend binary cache recompiles
+  //Invalidate client Stadestér caches on backend binary rebuild or server reconnect without wiping displayed cities
   useEffect(() => {
-    return onStadesterUpdate(() => {
+    let resetActiveFetches = (arg0_clear_decoded: boolean): void => {
       clearStadesterClientCaches()
-      client_cache_ref.current.clear()
-      full_city_cache_ref.current.clear()
+      if (arg0_clear_decoded) {
+        client_cache_ref.current.clear()
+        full_city_cache_ref.current.clear()
+      }
       prefetch_in_flight_ref.current.clear()
+      wire_retry_count_ref.current = 0
+      if (retry_timer_ref.current) {
+        clearTimeout(retry_timer_ref.current)
+        retry_timer_ref.current = null
+      }
       request_epoch_ref.current++
       if (abort_controller_ref.current) {
         abort_controller_ref.current.abort()
@@ -593,7 +606,13 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
       }
       active_fetch_key_ref.current = ''
       set_stadester_revision((arg0_prev) => arg0_prev + 1)
-    })
+    }
+    let unsub_stadester = onStadesterUpdate(() => resetActiveFetches(true))
+    let unsub_reconnect = onServerReconnect(() => resetActiveFetches(false))
+    return () => {
+      unsub_stadester()
+      unsub_reconnect()
+    }
   }, [])
 
   //Clear cached city points when dataset/filter configuration changes or layer is disabled
@@ -727,6 +746,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
         let same_config = Boolean(latest && latest.enabled && latest.config_key === fetch_target.config_key)
 
         if (arg0_ab && same_config) {
+          wire_retry_count_ref.current = 0
           let latest_cached = latest ? raw_wire_cache.get(latest.cache_key) : undefined
           if (latest && latest_cached) {
             raw_wire_cache.delete(latest.cache_key)
@@ -734,14 +754,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
             set_wire_meta(latest.meta)
             set_wire_buffer(latest_cached)
             set_loading_safe(false)
-            triggerTrajectoryPrefetch(
-              latest.dataset,
-              latest.date_query.year,
-              latest.frac_year,
-              latest.min_pop,
-              latest.max_cities,
-              latest.include_aliases
-            )
+            triggerTrajectoryPrefetch(latest.dataset, latest.date_query.year, latest.frac_year, latest.min_pop, latest.max_cities, latest.include_aliases)
             return
           }
 
@@ -749,14 +762,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
           set_wire_buffer(arg0_ab)
           if (!latest || latest.cache_key === fetch_target.cache_key) {
             set_loading_safe(false)
-            triggerTrajectoryPrefetch(
-              fetch_target.dataset,
-              fetch_target.date_query.year,
-              fetch_target.frac_year,
-              fetch_target.min_pop,
-              fetch_target.max_cities,
-              fetch_target.include_aliases
-            )
+            triggerTrajectoryPrefetch(fetch_target.dataset, fetch_target.date_query.year, fetch_target.frac_year, fetch_target.min_pop, fetch_target.max_cities, fetch_target.include_aliases)
             return
           }
           pumpWireFetch()
@@ -764,8 +770,19 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
         }
 
         set_loading_safe(false)
-        if (same_config && latest && latest.cache_key !== fetch_target.cache_key)
+        if (same_config && latest && latest.cache_key !== fetch_target.cache_key) {
           pumpWireFetch()
+        } else if (!arg0_ab && same_config && wire_retry_count_ref.current < 3) {
+          wire_retry_count_ref.current++
+          let retry_delay_ms = wire_retry_count_ref.current*800
+          if (retry_timer_ref.current)
+            clearTimeout(retry_timer_ref.current)
+          retry_timer_ref.current = setTimeout(() => {
+            retry_timer_ref.current = null
+            if (is_mounted_ref.current)
+              pumpWireFetch()
+          }, retry_delay_ms)
+        }
       })
       .catch((arg0_err) => {
         if (!is_mounted_ref.current || request_epoch_ref.current !== my_epoch)
@@ -807,16 +824,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     }
     active_config_key_ref.current = cfg_key
 
-    let cache_key = buildWireCacheKey(
-      dataset,
-      date_query.year,
-      min_pop,
-      base_max_cities,
-      '',
-      include_aliases,
-      date_query.month,
-      date_query.day
-    )
+    let cache_key = buildWireCacheKey(dataset, date_query.year, min_pop, base_max_cities, '', include_aliases, date_query.month, date_query.day)
     let next_meta: StadesterWireMeta = {
       dataset,
       dateKey: date_query.dateKey,
@@ -849,16 +857,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     if (!enabled || is_playing || !wire_buffer || !wire_meta)
       return
 
-    let cache_key = buildWireCacheKey(
-      wire_meta.dataset,
-      wire_meta.year,
-      wire_meta.minPop,
-      wire_meta.maxCities,
-      '',
-      wire_meta.includeAliases,
-      wire_meta.month,
-      wire_meta.day
-    )
+    let cache_key = buildWireCacheKey(wire_meta.dataset, wire_meta.year, wire_meta.minPop, wire_meta.maxCities, '', wire_meta.includeAliases, wire_meta.month, wire_meta.day)
 
     if (client_cache_ref.current.has(cache_key)) {
       let cached_list = client_cache_ref.current.get(cache_key)!

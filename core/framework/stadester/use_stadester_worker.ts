@@ -877,24 +877,13 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         set_calculating_safe(true)
 
       worker_ref.current?.postMessage(buildLayoutViewportMessage({
-        config,
-        dataset: effective_dataset,
-        dateKey: layout_date_key,
+        config, dataset: effective_dataset, dateKey: layout_date_key,
         expectViewportStream: is_viewport_active && !has_prewarmed_world,
         expectWorldStream: needs_world_worker_fetch && !has_prewarmed_world,
-        forceEmit: force_for_data,
-        includePointsArray: include_points_array,
-        isPlaying: is_playing,
-        knownPickBaseGen: pick_base_gen_ref.current,
-        maxCities: max_cities,
-        minPop: effective_min_pop,
-        projection,
-        reqId: current_req_id,
-        selectedCityKey: selected_city_key,
-        targetYear: layout_year,
-        viewState: view_state,
-        windowH: window_h,
-        windowW: window_w,
+        forceEmit: force_for_data, includePointsArray: include_points_array, isPlaying: is_playing,
+        knownPickBaseGen: pick_base_gen_ref.current, maxCities: max_cities, minPop: effective_min_pop,
+        projection, reqId: current_req_id, selectedCityKey: selected_city_key, targetYear: layout_year,
+        viewState: view_state, windowH: window_h, windowW: window_w,
       }))
     }
 

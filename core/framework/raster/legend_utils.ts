@@ -44,6 +44,22 @@ let COLOURSCHEME_MAP: Record<string, ColorPalette> = {
 }
 
 /**
+ * Returns whether a layer legend type renders using the categorical legend card.
+ *
+ * @param {string} [arg0_type]
+ *
+ * @returns {boolean}
+ */
+export let isCategoricalLegendType = function (arg0_type?: string): boolean {
+  //Convert from parameters
+  let legend_type = arg0_type
+
+  //Return statement
+  return legend_type === 'categorical' || legend_type === 'land_surface_triphase'
+}
+
+
+/**
  * Maps raw JSON5 colourscheme strings to the corresponding D3 ColorPalette enum name.
  *
  * @param {string} [arg0_scheme]
@@ -108,6 +124,7 @@ export let sortVariableSelectorOptionKeys = function (arg0_keys: string[]): stri
  * @param {(arg0_subtitle: string) => void} arg6_set_subtitle
  * @param {(arg0_sigma: number) => void} [arg7_set_log_sigma]
  * @param {(arg0_midpoint: number | undefined) => void} [arg8_set_midpoint]
+ * @param {string} [arg9_default_categorical_subtitle]
  */
 export let applyLayerLegend = function (
   arg0_layer: ParsedDataLayer | null,
@@ -118,7 +135,8 @@ export let applyLayerLegend = function (
   arg5_set_title: (arg0_title: string) => void,
   arg6_set_subtitle: (arg0_subtitle: string) => void,
   arg7_set_log_sigma?: (arg0_sigma: number) => void,
-  arg8_set_midpoint?: (arg0_midpoint: number | undefined) => void
+  arg8_set_midpoint?: (arg0_midpoint: number | undefined) => void,
+  arg9_default_categorical_subtitle?: string
 ) {
   //Convert from parameters
   let layer = arg0_layer
@@ -130,6 +148,9 @@ export let applyLayerLegend = function (
   let set_subtitle = arg6_set_subtitle
   let set_log_sigma = arg7_set_log_sigma
   let set_midpoint = arg8_set_midpoint
+  let default_categorical_subtitle = (arg9_default_categorical_subtitle !== undefined)
+    ? arg9_default_categorical_subtitle
+    : 'classes'
 
   //Guard clauses
   if (!layer)
@@ -219,6 +240,9 @@ export let applyLayerLegend = function (
 
   if (!candidate_legend)
     candidate_legend = layer.legend
+
+  if (isCategoricalLegendType(candidate_legend?.type) || isCategoricalLegendType(layer.legend?.type))
+    candidate_unit = default_categorical_subtitle
 
   if (candidate_legend?.colourscheme) {
     mapped_palette = mapColourschemeToPalette(candidate_legend.colourscheme)

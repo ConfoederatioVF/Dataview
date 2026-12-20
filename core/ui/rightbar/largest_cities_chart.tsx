@@ -1,11 +1,13 @@
 import React, { useMemo, useState, useEffect, useRef } from 'react'
 import ReactECharts from 'echarts-for-react'
+import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, StadesterDatasetId } from '@framework/geopng/types.ts'
 import { buildDataviewTooltipHtml, createDataviewEChartsTooltip, getDataviewEChartsTheme, useDataviewIsLightMode } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { UfDate } from '@framework/utils/uf_date'
 import { getPrimaryCityName } from '@framework/stadester/city_name_framework'
 import { REGION_DEFINITIONS, resolveRegionCssColour, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
+import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { STADESTER_CONFIG } from '@common'
 import { useLocalisation } from '@localisation'
@@ -13,7 +15,9 @@ import { useLocalisation } from '@localisation'
 export interface LargestCitiesChartProps {
   currentYear: number
   dataset?: StadesterDatasetId
+  isPlaying?: boolean
   onSelectCity?: (arg0_key: string) => void
+  refreshNonce?: number
   regionPalette?: string
 }
 
@@ -29,7 +33,9 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
   let props = arg0_props
   let current_year = props.currentYear
   let dataset = props.dataset || resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester)
+  let is_playing = Boolean(props.isPlaying)
   let on_select_city = props.onSelectCity
+  let refresh_nonce = props.refreshNonce ?? 0
   let region_palette = props.regionPalette || 'Default'
 
   //Declare local instance variables
@@ -38,6 +44,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
   let container_ref = useRef<HTMLDivElement>(null)
   let container_width: number
   let current_page: number
+  let date_query = resolveStadesterDateQuery(current_year, is_playing)
   let echart_option: any
   let echart_ref = useRef<any>(null)
   let effective_cities: CityPoint[]
@@ -46,6 +53,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
   let handle_prev_page: () => void
   let is_loading: boolean
   let limit: number
+  let live_rev: number
   let localisation: ReturnType<typeof useLocalisation>
   let page: number
   let page_size: number
@@ -55,6 +63,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
   let set_container_width: React.Dispatch<React.SetStateAction<number>>
   let set_is_loading: React.Dispatch<React.SetStateAction<boolean>>
   let set_limit: React.Dispatch<React.SetStateAction<number>>
+  let set_live_rev: React.Dispatch<React.SetStateAction<number>>
   let set_page: React.Dispatch<React.SetStateAction<number>>
   let t: ReturnType<typeof useLocalisation>['t']
   let total_pages: number
@@ -65,14 +74,29 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
   localisation = useLocalisation()
   format = localisation.format
   t = localisation.t
-  let formatted_year = UfDate.formatYear(UfDate.fromFractionalYear(current_year).year, localisation.locale)
+  let formatted_year = UfDate.formatYear(date_query.year, localisation.locale)
 
   ;[cities_list, set_cities_list] = useState<CityPoint[]>([])
   ;[container_height, set_container_height] = useState<number>(240)
   ;[container_width, set_container_width] = useState<number>(640)
   ;[is_loading, set_is_loading] = useState<boolean>(false)
   ;[limit, set_limit] = useState<number>(15)
+  ;[live_rev, set_live_rev] = useState<number>(0)
   ;[page, set_page] = useState<number>(0)
+
+  //Refresh automatically when the backend Stadestér store updates or reconnects
+  useEffect(() => {
+    let unsub_update = onStadesterUpdate(() => {
+      set_live_rev((arg0_v) => arg0_v + 1)
+    })
+    let unsub_reconnect = onServerReconnect(() => {
+      set_live_rev((arg0_v) => arg0_v + 1)
+    })
+    return () => {
+      unsub_update()
+      unsub_reconnect()
+    }
+  }, [])
 
   //Resize observer to dynamically adapt page size and bar dimensions with integer delta threshold (no 1-2px static jitter)
   useEffect(() => {
@@ -138,14 +162,24 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
       set_page(page - 1)
   }
 
-  //Fetch largest cities whenever year, dataset or limit changes
+  //Fetch largest cities whenever canonical calendar date, dataset, limit, or refresh signal changes
   useEffect(() => {
     let controller = new AbortController()
-    let rounded_year = Math.round(current_year)
+    let is_active = true
+    let url_params = new URLSearchParams({
+      dataset,
+      limit: String(limit),
+      year: String(date_query.year),
+    })
+
+    if (date_query.month !== undefined)
+      url_params.set('month', String(date_query.month))
+    if (date_query.day !== undefined)
+      url_params.set('day', String(date_query.day))
 
     set_is_loading(true)
     set_page(0)
-    fetch(`/api/stadester/largest?dataset=${dataset}&year=${rounded_year}&limit=${limit}`, {
+    fetch(`/api/stadester/largest?${url_params.toString()}`, {
       signal: controller.signal,
     })
       .then((arg0_res) => {
@@ -154,20 +188,23 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
         return arg0_res.json()
       })
       .then((arg0_data) => {
+        if (!is_active)
+          return
         set_cities_list(arg0_data.cities || [])
         set_is_loading(false)
       })
       .catch((arg0_err) => {
-        if (arg0_err.name !== 'AbortError') {
+        if (is_active && arg0_err.name !== 'AbortError') {
           console.error('[LargestCitiesChart] Error fetching largest cities:', arg0_err)
           set_is_loading(false)
         }
       })
 
     return () => {
+      is_active = false
       controller.abort()
     }
-  }, [current_year, dataset, limit])
+  }, [date_query.dateKey, date_query.day, date_query.month, date_query.year, dataset, limit, live_rev, refresh_nonce])
 
   //Build horizontal bar chart option for ECharts
   echart_option = useMemo(() => {
@@ -379,7 +416,7 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
           </div>
         )}
 
-        {paged_cities.length > 0 ? (
+        {paged_cities.length > 0 && (
           <ReactECharts
             ref={echart_ref}
             option={echart_option}
@@ -393,7 +430,9 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
               },
             }}
           />
-        ) : (
+        )}
+
+        {paged_cities.length === 0 && !is_loading && (
           <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
             {format(t.analytics.noSettlementsRecorded, formatted_year)}
           </div>

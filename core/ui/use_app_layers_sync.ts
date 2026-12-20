@@ -8,7 +8,7 @@ import {
   resolveHistoricalBordersAppearance,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
-import { applyLayerLegend, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
+import { applyLayerLegend, isCategoricalLegendType, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { onConfigUpdate, onLayersUpdate } from '@framework/config/config_hot_reload'
 import { STADESTER_CONFIG, resolveEffectiveBorderStrokeColour } from '@common'
@@ -116,6 +116,7 @@ export function getDefaultSelectorsForLayer (
 
 export interface UseAppLayersSyncOptions {
   basemap?: string
+  default_categorical_subtitle?: string
   default_data_layers: string[]
   default_stadester_enabled: boolean
   initial_url_state?: ParsedUrlState
@@ -145,6 +146,7 @@ export interface UseAppLayersSyncOptions {
 export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   //Convert from parameters
   let basemap = arg0_options.basemap
+  let default_categorical_subtitle = arg0_options.default_categorical_subtitle || 'classes'
   let default_data_layers = arg0_options.default_data_layers
   let default_stadester_enabled = arg0_options.default_stadester_enabled
   let initial_url_state = arg0_options.initial_url_state
@@ -174,9 +176,12 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   }))
   let basemap_ref = useRef<string | undefined>(basemap)
   basemap_ref.current = basemap
+  let default_categorical_subtitle_ref = useRef<string>(default_categorical_subtitle)
+  default_categorical_subtitle_ref.current = default_categorical_subtitle
   let [is_layers_hydrated, set_is_layers_hydrated] = useState<boolean>(false)
   let [is_loading_layers, set_is_loading_layers] = useState<boolean>(false)
   let pending_vis_url_overrides_ref = useRef(initial_url_state?.visualisation ? { ...initial_url_state.visualisation } : null)
+  let prev_default_categorical_subtitle_ref = useRef<string>(default_categorical_subtitle)
   let stadester_defaults_applied_ref = useRef<boolean>(false)
 
   //Function body
@@ -294,7 +299,9 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           set_scale_type,
           set_legend_title,
           set_legend_subtitle,
-          set_log_sigma
+          set_log_sigma,
+          undefined,
+          default_categorical_subtitle_ref.current
         )
       }
 
@@ -353,7 +360,9 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
         set_scale_type,
         set_legend_title,
         set_legend_subtitle,
-        set_log_sigma
+        set_log_sigma,
+        undefined,
+        default_categorical_subtitle_ref.current
       )
 
       //Re-apply explicit URL or LocalStorage visualisation overrides once on initial layer hydration so layer defaults do not clobber preserved styling
@@ -384,6 +393,19 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     set_log_sigma,
     set_scale_type,
   ])
+
+  useEffect(() => {
+    let prev_default = prev_default_categorical_subtitle_ref.current
+    prev_default_categorical_subtitle_ref.current = default_categorical_subtitle
+    if (prev_default === default_categorical_subtitle)
+      return
+    if (!active_layer || !isCategoricalLegendType(active_layer.legend?.type))
+      return
+
+    set_legend_subtitle((arg0_curr) => {
+      return (arg0_curr === prev_default) ? default_categorical_subtitle : arg0_curr
+    })
+  }, [active_layer, default_categorical_subtitle, set_legend_subtitle])
 
   useEffect(() => {
     if (active_layer && active_layer.variable_selectors) {

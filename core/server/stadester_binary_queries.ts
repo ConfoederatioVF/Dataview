@@ -41,6 +41,7 @@ import {
   getBinaryCityHistoricalNames,
   getBinaryMaxTemporalGap,
   getEraBandIndex,
+  getStadesterModernMaxYear,
   hasBinaryCityCapitalState,
   readPackedString,
   resolveBinaryCityNameAtFrac,
@@ -668,11 +669,13 @@ function createBinaryYearQueryExecutor (
   let count = store.count
   let max_cities = options.max_cities !== undefined ? options.max_cities : 4000
   let min_pop = options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01
+  let modern_max_year = getStadesterModernMaxYear()
   let name_target_frac = (options.month !== undefined || options.day !== undefined)
     ? parseYearMonthDay(`${Math.floor(target_year)}.${options.month || 1}.${options.day || 1}`).year_frac
     : target_year
   let preserve_capitals = options.preserve_capitals !== false
   let state_lookup_cache = new Map<string | number, any>()
+  let target_cal_year = Math.floor(target_year)
 
   let getCachedState = function (arg0_sid: string | number): any {
     if (state_lookup_cache.has(arg0_sid))
@@ -802,8 +805,8 @@ function createBinaryYearQueryExecutor (
     let start_yr = store.min_year[idx]
     let end_yr = store.max_year[idx]
     let is_in_range = (target_year >= start_yr && target_year <= end_yr) ||
-      (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026) ||
-      ((store.flags[idx] & FLAG_HAS_CAPITALS) !== 0 && end_yr >= 2008 && target_year >= 2008 && target_year <= 2026) ||
+      (end_yr >= 2015 && target_cal_year >= 2015 && target_cal_year <= modern_max_year) ||
+      ((store.flags[idx] & FLAG_HAS_CAPITALS) !== 0 && end_yr >= 2008 && target_cal_year >= 2008 && target_cal_year <= modern_max_year) ||
       is_auth_cap
     if (!is_in_range)
       return

@@ -32,7 +32,11 @@ import {
   queryBinaryCitiesAtYear,
   streamBinaryCitiesAtYear,
 } from './stadester_binary_queries.ts'
-import type { BinaryDatasetStore } from './stadester_binary_format.ts'
+import {
+  getStadesterModernMaxYear,
+  normalizeStadesterCalendarYear,
+  type BinaryDatasetStore,
+} from './stadester_binary_format.ts'
 import { queryStadwir3Buffer, streamStadwir3AtYear } from './stadester_wire_v3.ts'
 import { clearYearSpatialSnapshots } from './stadester_year_snapshot.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
@@ -538,7 +542,9 @@ export function getCitiesAtYear (
   let indexed: Record<string, CityIndexEntry>
   let max_cities = options.max_cities !== undefined ? options.max_cities : 4000
   let min_pop = options.min_pop !== undefined ? Math.max(0.01, options.min_pop) : 0.01
+  let modern_max_year = getStadesterModernMaxYear()
   let result_cities: CityRenderPoint[] = []
+  let target_cal_year = Math.floor(target_year)
 
   //Guard clauses
   if (_cache_cities_at_year.has(cache_key))
@@ -618,7 +624,7 @@ export function getCitiesAtYear (
 
     //Allow cities alive at target_year (with 1975+ extension for modern metropolitan entries)
     let is_in_range = (target_year >= start_yr && target_year <= end_yr) ||
-      (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026) ||
+      (end_yr >= 2015 && target_cal_year >= 2015 && target_cal_year <= modern_max_year) ||
       cshapes_capitals_by_city_key.has(city.key)
 
     if (!is_in_range)
@@ -852,26 +858,31 @@ export function getCitiesAtYear (
  * @param {string} [arg0_dataset_name='stadester_2.0']
  * @param {number} [arg1_year=1950]
  * @param {number} [arg2_limit=20]
+ * @param {{ day?: number; month?: number }} [arg3_options]
  *
  * @returns {CityRenderPoint[]}
  */
 export function getLargestCitiesAtYear (
   arg0_dataset_name?: string,
   arg1_year?: number,
-  arg2_limit?: number
+  arg2_limit?: number,
+  arg3_options?: { day?: number; month?: number }
 ): CityRenderPoint[] {
   //Convert from parameters
   let dataset_name = (arg0_dataset_name) ? arg0_dataset_name : getDefaultStadesterDatasetId()
-  let limit = arg2_limit !== undefined ? arg2_limit : 20
-  let year = arg1_year !== undefined ? arg1_year : 1950
+  let limit = arg2_limit !== undefined ? Math.max(1, arg2_limit) : 20
+  let options = (arg3_options) ? arg3_options : {}
+  let year = normalizeStadesterCalendarYear(arg1_year !== undefined ? arg1_year : 1950, 1950)
 
   //Declare local instance variables
   let raw_cities: CityRenderPoint[]
 
   //Function body
   raw_cities = getCitiesAtYear(dataset_name, year, {
+    day: options.day,
     max_cities: limit,
     min_pop: 0.01,
+    month: options.month,
     preserve_capitals: false,
   })
   raw_cities.sort((arg0_a, arg0_b) => arg0_b.population - arg0_a.population)

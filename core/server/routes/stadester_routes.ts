@@ -11,6 +11,7 @@ import {
 } from 'node:zlib'
 import { DEFAULT_STADESTER_SCALING_CONFIG, getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import { AtlasBordersService, registerAtlasCacheClearer } from '../AtlasBordersService.ts'
+import { getStadesterModernMaxYear, normalizeStadesterCalendarYear } from '../stadester_binary_format.ts'
 import { packBinaryCitiesResponse } from '../stadester_binary_queries.ts'
 import { getDefaultStadesterDatasetId } from '../stadester_config_loader.ts'
 import { StadesterService } from '../stadester_service.ts'
@@ -402,8 +403,9 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
       raw_border_ds === 'statistical_borders'
     ) ? 'dejure_borders' : 'defacto_borders'
     let dataset = (query.dataset as string) || getDefaultStadesterDatasetId()
-    let start_year = Math.max(-10000, Math.min(2026, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
-    let end_year = Math.max(-10000, Math.min(2026, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
+    let modern_max_year = getStadesterModernMaxYear()
+    let start_year = Math.max(-10000, Math.min(modern_max_year, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
+    let end_year = Math.max(-10000, Math.min(modern_max_year, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
     let step = Math.max(1, Math.min(200, parseInt(String(query.step ?? '1'), 10) || 1))
     let min_pop = Math.max(0.01, parseFloat(String(query.minPop ?? '0.01')) || 0.01)
     let raw_max = query.maxCities !== undefined ? parseInt(String(query.maxCities), 10) : 4000
@@ -967,21 +969,30 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
   //Route 15: GET /api/stadester/largest
   if (pathname === '/stadester/largest' || pathname === '/api/stadester/largest') {
     let dataset = (query.dataset as string) || getDefaultStadesterDatasetId()
-    let limit = query.limit !== undefined ? parseInt(query.limit as string, 10) : 20
+    let day = query.day !== undefined ? parseInt(query.day as string, 10) : undefined
+    let parsed_limit = query.limit !== undefined ? parseInt(query.limit as string, 10) : 20
+    let limit = Math.max(1, Math.min(200, Number.isFinite(parsed_limit) ? parsed_limit : 20))
+    let month = query.month !== undefined ? parseInt(query.month as string, 10) : undefined
     let raw_year = parseFloat(query.year as string)
-    let year = Number.isNaN(raw_year) ? 1950 : raw_year
+    let year = normalizeStadesterCalendarYear(raw_year, 1950)
+    let safe_day = (day !== undefined && Number.isFinite(day)) ? day : undefined
+    let safe_month = (month !== undefined && Number.isFinite(month)) ? month : undefined
     let hot = StadesterService.getHotBinaryStoreSync(dataset)
 
     let serveLargest = function (arg0_sig: string, arg1_cache_status: string): void {
+      res.setHeader('Cache-Control', 'no-cache')
       res.setHeader('X-Stadester-Cache', arg1_cache_status)
-      let largest_cache_key = `largest:${dataset}:${arg0_sig}:a${atlas_cache_gen}:${year}:${limit}`
+      let largest_cache_key = `largest:${dataset}:${arg0_sig}:a${atlas_cache_gen}:${year}:${safe_month ?? 1}:${safe_day ?? 1}:${limit}`
       let cached_largest = getHttpResponseCache(largest_cache_key)
       if (cached_largest) {
         sendBufferSync(res, cached_largest, 'application/json', 'raw', false)
         return
       }
 
-      let largest = StadesterService.getLargestCitiesAtYear(dataset, year, limit)
+      let largest = StadesterService.getLargestCitiesAtYear(dataset, year, limit, {
+        day: safe_day,
+        month: safe_month,
+      })
       let out_buf = Buffer.from(JSON.stringify({ cities: largest, dataset, limit, year }), 'utf-8')
       putHttpResponseCache(largest_cache_key, out_buf)
       sendBufferSync(res, out_buf, 'application/json', 'raw', false)
@@ -1004,5 +1015,6 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
         res.end(JSON.stringify({ error: arg0_err?.message || 'Error fetching largest cities' }))
       }
     })
+    return
   }
 }

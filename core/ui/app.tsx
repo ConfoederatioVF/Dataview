@@ -575,6 +575,7 @@ export let App: React.FC = function () {
     set_active_variable_selectors,
   } = useAppLayersSync({
     basemap,
+    default_categorical_subtitle: t.hollinger?.categoryUnit || 'classes',
     default_data_layers,
     default_stadester_enabled,
     initial_url_state: effective_initial_state,

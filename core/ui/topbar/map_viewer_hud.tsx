@@ -482,6 +482,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                 groups={active_layer.legend.groups}
                 isLandSurface={active_layer.legend.type === 'land_surface_triphase'}
                 isolatedClassIds={isolated_category_ids}
+                legendSubtitle={legend_subtitle}
                 legendTitle={legend_title || active_layer.name}
                 onToggleIsolateClass={on_isolate_category}
                 width={is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width}

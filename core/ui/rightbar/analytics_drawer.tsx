@@ -598,7 +598,9 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
               key={`cities-${stadester_dataset}`}
               currentYear={current_year}
               dataset={stadester_dataset}
+              isPlaying={is_playing}
               onSelectCity={on_select_city}
+              refreshNonce={refresh_nonce}
               regionPalette={stadester_region_palette}
             />
           ) : active_tab === 'rsna' && rsna_config ? (
@@ -652,7 +654,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
 
                   {active_tab === 'categories' && (
                     <CategoricalShareChart
-                      key={`categories-${derived_key}`}
+                      key={`categories-${active_layer?.id ?? 'default'}`}
                       activeLayerCategories={active_layer?.legend?.categories}
                       countryStats={effective_country_stats}
                       currentYear={current_year}

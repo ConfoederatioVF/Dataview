@@ -144,6 +144,46 @@ export function fnv1a32 (arg0_str: string): number {
 
 
 /**
+ * Returns the inclusive upper calendar-year bound for modern Stadestér settlement carry-forward
+ * (at least 2026, advancing automatically with the current UTC calendar year).
+ *
+ * @returns {number}
+ */
+export function getStadesterModernMaxYear (): number {
+  //Return statement
+  return Math.max(2026, new Date().getUTCFullYear())
+}
+
+
+/**
+ * Normalises a raw or fractional year into an integer calendar year matching UfDate (skipping year 0).
+ *
+ * @param {number} arg0_year
+ * @param {number} [arg1_fallback=1950]
+ *
+ * @returns {number}
+ */
+export function normalizeStadesterCalendarYear (
+  arg0_year: number,
+  arg1_fallback: number = 1950
+): number {
+  //Convert from parameters
+  let fallback = arg1_fallback
+  let raw_year = arg0_year
+
+  //Guard clauses
+  if (!Number.isFinite(raw_year))
+    return fallback
+
+  //Declare local instance variables
+  let cal_year = Math.floor(raw_year)
+
+  //Return statement
+  return (cal_year === 0) ? 1 : cal_year
+}
+
+
+/**
  * Returns the era band index for a historical year, or -1 if modern (> 1950) where global max_pop applies.
  *
  * @param {number} arg0_year

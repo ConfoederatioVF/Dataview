@@ -16,6 +16,7 @@ export interface CategoricalLegendProps {
   groups?: CategoricalLegendGroup[]
   isLandSurface?: boolean
   isolatedClassIds?: number[]
+  legendSubtitle?: string
   legendTitle: string
   onToggleIsolateClass?: (arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => void
   onResizeWidth?: (arg0_width: number) => void
@@ -74,6 +75,7 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
   let groups = arg0_props.groups || EMPTY_GROUPS
   let is_land_surface = Boolean(arg0_props.isLandSurface)
   let isolated_class_ids = arg0_props.isolatedClassIds || EMPTY_NUMBER_ARRAY
+  let legend_subtitle = arg0_props.legendSubtitle
   let legend_title = arg0_props.legendTitle
   let on_toggle_isolate_class = arg0_props.onToggleIsolateClass
   let width = arg0_props.width ?? 336
@@ -132,6 +134,7 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
   let has_filter = isolated_class_ids.length > 0 || has_exclusion
   let has_isolation = isolated_class_ids.length > 0
   let isolated_set = useMemo(() => new Set<number>(isolated_class_ids), [isolated_class_ids])
+  let resolved_count_label: string | null = null
   let section_rows_map = useMemo(() => {
     let measure_text = createCanvasTextMeasurer(layout_metrics.font)
     let rows_by_section = new Map<string, LegendLayoutRow<CategoricalLegendEntry>[]>()
@@ -165,6 +168,14 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
   let { t } = useLocalisation()
 
   //Function body
+  if (legend_subtitle === undefined) {
+    resolved_count_label = formatLocalisedString(t.hollinger?.categoryCount || '£1£ classes', categories.length)
+  } else {
+    let trimmed_subtitle = legend_subtitle.replace(/\s+/g, ' ').trim()
+    if (trimmed_subtitle.length > 0)
+      resolved_count_label = `${categories.length} ${trimmed_subtitle}`
+  }
+
   if (active_val !== null && active_val !== undefined && Number.isFinite(active_val)) {
     if (is_land_surface) {
       active_class_id = active_val > 0 ? 1 : (active_val < 0 ? -1 : 0)
@@ -335,9 +346,14 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
               {t.hollinger?.showAllClasses || 'Show All'}
             </button>
           )}
-          <span className="inline-flex items-center h-[18px] text-foreground text-[11px] leading-none font-mono font-normal shrink-0">
-            {formatLocalisedString(t.hollinger?.categoryCount || '£1£ classes', categories.length)}
-          </span>
+          {resolved_count_label && (
+            <span
+              className="inline-flex items-center h-[18px] max-w-[160px] text-foreground text-[11px] leading-none font-mono font-normal shrink-0"
+              title={resolved_count_label}
+            >
+              <span className="truncate">{resolved_count_label}</span>
+            </span>
+          )}
           <button
             type="button"
             onClick={(arg0_e) => {

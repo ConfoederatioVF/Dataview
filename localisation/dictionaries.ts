@@ -515,6 +515,7 @@ export interface LocalisationConfig {
     median: string
     minValue: string
     mostRepresented: string
+    name: string
     noCategoricalRaster?: string
     noRasterDesc: string
     noRasterLoaded: string
@@ -532,6 +533,7 @@ export interface LocalisationConfig {
     resolution: string
     scope: string
     sexRatio: string
+    share: string
     stdDev: string
     steepness: string
     steepnessLabel: string
@@ -735,6 +737,7 @@ export interface LocalisationConfig {
     aet: string
     annual: string
     categoryCount: string
+    categoryUnit: string
     collapseLegend: string
     expandLegend: string
     filterClass: string

@@ -6,6 +6,7 @@ import {
   FLAG_HAS_CAPITALS,
   FLAG_IS_BUGGED,
   MACRO_GRID_COLS,
+  getStadesterModernMaxYear,
   type BinaryDatasetStore,
 } from './stadester_binary_format.ts'
 import {
@@ -193,7 +194,9 @@ export function ensureFineCellEvaluated (
   let max_pop_arr = store.max_pop
   let max_yr_arr = store.max_year
   let min_yr_arr = store.min_year
+  let modern_max_year = getStadesterModernMaxYear()
   let pop_len_arr = store.pop_len
+  let target_cal_year = Math.floor(target_year)
   let i = start_scan
 
   for (; i < cell_len; i++) {
@@ -207,8 +210,8 @@ export function ensureFineCellEvaluated (
     let end_yr = max_yr_arr[idx]
     let is_in_range = (
       (target_year >= start_yr && target_year <= end_yr) ||
-      (end_yr >= 2015 && target_year >= 2015 && target_year <= 2026) ||
-      ((flags_arr[idx] & FLAG_HAS_CAPITALS) !== 0 && end_yr >= 2008 && target_year >= 2008 && target_year <= 2026)
+      (end_yr >= 2015 && target_cal_year >= 2015 && target_cal_year <= modern_max_year) ||
+      ((flags_arr[idx] & FLAG_HAS_CAPITALS) !== 0 && end_yr >= 2008 && target_cal_year >= 2008 && target_cal_year <= modern_max_year)
     )
     if (!is_in_range)
       continue

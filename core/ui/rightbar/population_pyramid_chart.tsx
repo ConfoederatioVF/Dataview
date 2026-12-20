@@ -10,7 +10,6 @@ import {
 import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
 import { formatLegendValue } from '@ui/topbar/color_bar_legend'
-import { computeSyntheticDemographicPyramid } from '@framework/raster/synthetic_demographics'
 import { UfDate } from '@framework/utils/uf_date'
 import { useLocalisation } from '@localisation'
 
@@ -21,13 +20,10 @@ export interface PopulationPyramidChartProps {
   currentYear?: number
   isMobile?: boolean
   isPlaying?: boolean
-  onTogglePlaceholder?: (arg0_val: boolean) => void
   raster: DecodedRaster | null
   refreshNonce?: number
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
-  syntheticByDefault?: boolean
-  usePlaceholder?: boolean
 }
 
 export interface AgeCohortItem {
@@ -75,13 +71,10 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
     currentYear: current_year = 1950,
     isMobile: is_mobile_prop = false,
     isPlaying: is_playing = false,
-    onTogglePlaceholder: on_toggle_placeholder,
     raster,
     refreshNonce: refresh_nonce = 0,
     selectedCountries: selected_countries = [],
     selectedCountry: selected_country = null,
-    syntheticByDefault: synthetic_by_default = true,
-    usePlaceholder: controlled_use_placeholder,
   } = props
 
   //Declare local instance variables
@@ -93,15 +86,12 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
   let display_year: number
   let echart_ref = useRef<any>(null)
   let effective_countries: CountryFeature[]
-  let effective_use_placeholder: boolean
   let female_values: number[]
   let format: ReturnType<typeof useLocalisation>['format']
   let formatted_year: string
-  let handle_toggle_placeholder: (arg0_val: boolean) => void
   let is_loading: boolean
   let is_narrow: boolean
   let is_refining: boolean
-  let is_use_placeholder: boolean
   let last_refresh_nonce_ref = useRef<number>(refresh_nonce)
   let last_snapped_year_ref = useRef<number | null>(null)
   let localisation: ReturnType<typeof useLocalisation>
@@ -117,7 +107,6 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
   let set_active_country_name: React.Dispatch<React.SetStateAction<string | null>>
   let set_container_height: React.Dispatch<React.SetStateAction<number>>
   let set_container_width: React.Dispatch<React.SetStateAction<number>>
-  let set_internal_use_placeholder: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_loading: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_refining: React.Dispatch<React.SetStateAction<boolean>>
   let set_pyramid_data: React.Dispatch<React.SetStateAction<{ female: Record<string, number>; male: Record<string, number> } | null>>
@@ -160,9 +149,6 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
         return window.innerWidth < 768 ? window.innerWidth : 640
       return 640
     })
-    ;[is_use_placeholder, set_internal_use_placeholder] = useState<boolean>(
-      controlled_use_placeholder !== undefined ? controlled_use_placeholder : synthetic_by_default
-    )
     ;[pyramid_data, set_pyramid_data] = useState<{ female: Record<string, number>; male: Record<string, number> } | null>(null)
     ;[is_loading, set_is_loading] = useState<boolean>(false)
     ;[is_refining, set_is_refining] = useState<boolean>(false)
@@ -171,17 +157,10 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
     ;[refining_time_remaining, set_refining_time_remaining] = useState<number>(3.5)
     ;[total_male, set_total_male] = useState<number>(0)
     ;[total_female, set_total_female] = useState<number>(0)
-    ;[sex_ratio, set_sex_ratio] = useState<number>(1.0)
-    ;[raw_old_age_dependency_ratio, set_raw_old_age_dependency_ratio] = useState<number>(15.0)
+    ;[sex_ratio, set_sex_ratio] = useState<number>(0)
+    ;[raw_old_age_dependency_ratio, set_raw_old_age_dependency_ratio] = useState<number>(0)
 
-  effective_use_placeholder = controlled_use_placeholder !== undefined ? controlled_use_placeholder : is_use_placeholder
   is_narrow = Boolean(is_mobile_prop || container_width < 500)
-
-  handle_toggle_placeholder = function (arg0_val: boolean) {
-    if (on_toggle_placeholder)
-      on_toggle_placeholder(arg0_val)
-    set_internal_use_placeholder(arg0_val)
-  }
 
   //Auto-synchronize active country selection when user selects or clicks countries
   useEffect(() => {
@@ -231,19 +210,6 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
       }
     }
 
-    //If placeholder is enabled, compute synthetic demographic model and do not query backend
-    if (effective_use_placeholder) {
-      let synthetic = computeSyntheticDemographicPyramid(target_country, display_year)
-      apply_payload(synthetic)
-      set_is_loading(false)
-      set_is_refining(false)
-      set_show_refining_overlay(false)
-      last_snapped_year_ref.current = current_yr
-      return () => {
-        cancelled = true
-      }
-    }
-
     let active_feat = effective_countries.find(
       (arg0_c) => getFeatureEntityName(arg0_c) === active_country_name
     ) || (effective_countries.length > 0 ? effective_countries[effective_countries.length - 1] : null)
@@ -261,12 +227,6 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
           cancelled = true
         }
       }
-    }
-
-    //2. Seed with synthetic only on very first load when no pyramid is rendered yet; keep previous authentic data otherwise
-    if (!pyramid_data) {
-      let synthetic = computeSyntheticDemographicPyramid(target_country, display_year)
-      apply_payload(synthetic)
     }
 
     let year_changed = last_snapped_year_ref.current !== null && last_snapped_year_ref.current !== current_yr
@@ -357,7 +317,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
       if (interval)
         clearInterval(interval)
     }
-  }, [active_country_name, countries_key, snapped_year, effective_use_placeholder, is_playing, refresh_nonce])
+  }, [active_country_name, countries_key, snapped_year, is_playing, refresh_nonce])
 
   //Resize observer for responsive panel updates
   useEffect(() => {
@@ -740,41 +700,14 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
 
         <div className="flex items-center gap-2 text-[9.5px] font-mono text-muted-foreground shrink-0 flex-wrap">
           <span>
-            {t.analytics.totalLabel} <b className="text-foreground">{formatLegendValue((total_male + total_female)*1000)}</b>
+            {t.analytics.totalLabel} <b className="text-foreground">{pyramid_data ? formatLegendValue((total_male + total_female)*1000) : '—'}</b>
           </span>
           <span>
-            {t.analytics.sexRatio} <b className="text-foreground">{sex_ratio.toFixed(2)}</b> M/F
+            {t.analytics.sexRatio} <b className="text-foreground">{pyramid_data ? sex_ratio.toFixed(2) : '—'}</b>{pyramid_data ? ' M/F' : ''}
           </span>
           <span title={t.analytics.oldAgeDependencyTooltip}>
-            {t.analytics.oldAgeDependencyRatio} <b className="text-foreground">{old_age_dependency_ratio.toFixed(1)}%</b>
+            {t.analytics.oldAgeDependencyRatio} <b className="text-foreground">{pyramid_data ? `${old_age_dependency_ratio.toFixed(1)}%` : '—'}</b>
           </span>
-        </div>
-      </div>
-
-      {/* Secondary Controls Bar */}
-      <div className="flex items-center justify-between px-2 py-0.5 bg-muted/35 border-b border-border/40 text-[10px] font-mono shrink-0">
-        <div className="flex items-center gap-2.5">
-          <label className="flex items-center gap-1.5 cursor-pointer select-none text-foreground/80 hover:text-foreground">
-            <input
-              type="checkbox"
-              checked={effective_use_placeholder}
-              onChange={(arg0_e) => handle_toggle_placeholder(arg0_e.target.checked)}
-              className="h-3 w-3 rounded border-border text-primary accent-primary cursor-pointer"
-            />
-            <span>{t.analytics.usePlaceholder}</span>
-          </label>
-          {effective_use_placeholder ? (
-            <span
-              className="px-1.5 py-0.2 text-[9px] text-muted-foreground bg-muted/50 border border-border/50 rounded cursor-help"
-              title="Showing instantaneous synthetic demographic proxy. Uncheck 'Use Placeholder' to compute from authentic rasters."
-            >
-              {t.analytics.syntheticProxy}
-            </span>
-          ) : (
-            <span className="px-1.5 py-0.2 text-[9px] font-semibold bg-primary/20 text-primary border border-primary/30 rounded">
-              {t.analytics.exact}
-            </span>
-          )}
         </div>
       </div>
 

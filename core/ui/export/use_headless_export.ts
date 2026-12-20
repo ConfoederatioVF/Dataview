@@ -17,7 +17,6 @@ export interface UseHeadlessExportParams {
   dataFormat: DataFormat
   isHeadlessExport: boolean
   layers: Record<string, ParsedDataLayer>
-  performantMode: boolean
   rasterCacheRef: React.MutableRefObject<Map<string, DecodedRaster>>
   setActiveLayerId: (arg0_layer_id: string) => void
   setActiveVariableSelectors: React.Dispatch<React.SetStateAction<Record<string, string | string[]>>>
@@ -48,7 +47,6 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
   let data_format = arg0_params.dataFormat
   let is_headless_export = arg0_params.isHeadlessExport
   let layers = arg0_params.layers
-  let performant_mode = arg0_params.performantMode
   let raster_cache_ref = arg0_params.rasterCacheRef
   let set_active_layer_id = arg0_params.setActiveLayerId
   let set_active_variable_selectors = arg0_params.setActiveVariableSelectors
@@ -129,7 +127,6 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
           raster_cache_ref.current,
           has_selectors,
           layer_pixel_offset,
-          performant_mode,
           snap_to_keyframes,
           undefined,
           can_be_uninhabited,
@@ -144,7 +141,6 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
           raster_cache_ref.current,
           has_selectors,
           layer_pixel_offset,
-          performant_mode,
           undefined,
           can_be_uninhabited,
           layer_threshold
@@ -200,5 +196,5 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
       await new Promise((arg0_res) => setTimeout(arg0_res, 40))
       return true
     }
-  }, [active_layer, data_format, is_headless_export, layers, performant_mode, raster_cache_ref, set_active_layer_id, set_active_variable_selectors, set_color_palette, set_invert_palette, set_legend_subtitle, set_legend_title, set_log_sigma, set_raster_a, set_raster_b, set_raster_version, set_scale_type, set_timeline_year, snap_to_keyframes, stadester_config])
+  }, [active_layer, data_format, is_headless_export, layers, raster_cache_ref, set_active_layer_id, set_active_variable_selectors, set_color_palette, set_invert_palette, set_legend_subtitle, set_legend_title, set_log_sigma, set_raster_a, set_raster_b, set_raster_version, set_scale_type, set_timeline_year, snap_to_keyframes, stadester_config])
 }

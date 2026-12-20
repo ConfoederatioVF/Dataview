@@ -80,8 +80,6 @@ export interface LocalisationConfig {
     graticules?: string
     graticulesDesc?: string
     language: string
-    performantDesc: string
-    performantMode: string
     positions: {
       bottomCenter: string
       bottomLeft: string
@@ -98,7 +96,6 @@ export interface LocalisationConfig {
       mercator: string
     }
     resetDefault?: string
-    resetDefaultDesc?: string
     title: string
     tooltips?: string
     tooltipsDesc?: string
@@ -430,7 +427,6 @@ export interface LocalisationConfig {
     density: string
     dependencyRatio: string
     distributionCountry: string
-    exact: string
     femaleCohorts: string
     filter: string
     frequencyCells: string
@@ -474,7 +470,6 @@ export interface LocalisationConfig {
     steepness: string
     steepnessLabel: string
     summary: string
-    syntheticProxy: string
     title: string
     top1City: string
     topN: string
@@ -482,7 +477,6 @@ export interface LocalisationConfig {
     totalCells: string
     totalLabel: string
     totalSum: string
-    usePlaceholder: string
     validCells: string
     valueRange: string
     viewPyramid: string

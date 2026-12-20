@@ -239,8 +239,6 @@ export function buildCanonicalCapturePath (arg0_parsed: ParsedUrlState): string 
       dp_parts.push('tip:0')
     if (parsed.display.uiVisible === false)
       dp_parts.push('ui:0')
-    if (parsed.display.performantMode === true)
-      dp_parts.push('perf:1')
     if (dp_parts.length > 0)
       params_array.push(`dp=${dp_parts.join('~')}`)
   }
@@ -557,8 +555,6 @@ export function buildShareUrl (
     dp_parts.push('tip:0')
   if (!snap.uiVisible)
     dp_parts.push('ui:0')
-  if (snap.performantMode)
-    dp_parts.push('perf:1')
   if (dp_parts.length > 0)
     params_array.push(`dp=${dp_parts.join('~')}`)
 

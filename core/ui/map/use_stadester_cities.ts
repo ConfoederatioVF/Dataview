@@ -31,7 +31,6 @@ export interface UseStadesterCitiesParams {
   maxCities?: number
   minPop?: number
   month?: number
-  performantMode?: boolean
   playbackSpeed?: number
   selectedCityKey?: string | null
   snapToKeyframes?: boolean
@@ -276,11 +275,10 @@ export async function fetchStadesterWireBufferAsync (
  * @param {string} [arg4_color_mode='growth']
  * @param {Map<string, CityPoint[]>} [arg5_cache]
  * @param {boolean} [arg6_is_playing]
- * @param {boolean} [arg7_performant_mode]
- * @param {AbortSignal} [arg8_signal]
- * @param {(arg0_cities: CityPoint[], arg1_is_done: boolean) => void} [arg9_on_progress]
- * @param {[number, number, number, number]} [arg10_bbox]
- * @param {boolean} [arg11_include_aliases=false]
+ * @param {AbortSignal} [arg7_signal]
+ * @param {(arg0_cities: CityPoint[], arg1_is_done: boolean) => void} [arg8_on_progress]
+ * @param {[number, number, number, number]} [arg9_bbox]
+ * @param {boolean} [arg10_include_aliases=false]
  *
  * @returns {Promise<CityPoint[]>}
  */
@@ -292,23 +290,21 @@ export async function fetchStadesterCitiesAsync (
   arg4_color_mode?: string,
   arg5_cache?: Map<string, CityPoint[]>,
   arg6_is_playing?: boolean,
-  arg7_performant_mode?: boolean,
-  arg8_signal?: AbortSignal,
-  arg9_on_progress?: (arg0_cities: CityPoint[], arg1_is_done: boolean) => void,
-  arg10_bbox?: [number, number, number, number],
-  arg11_include_aliases?: boolean
+  arg7_signal?: AbortSignal,
+  arg8_on_progress?: (arg0_cities: CityPoint[], arg1_is_done: boolean) => void,
+  arg9_bbox?: [number, number, number, number],
+  arg10_include_aliases?: boolean
 ): Promise<CityPoint[]> {
   //Convert from parameters
-  let bbox = arg10_bbox
+  let bbox = arg9_bbox
   let cache = arg5_cache
   let dataset = arg0_dataset || resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester)
-  let include_aliases = Boolean(arg11_include_aliases)
+  let include_aliases = Boolean(arg10_include_aliases)
   let is_playing = Boolean(arg6_is_playing)
   let max_cities = (arg3_max_cities !== undefined) ? arg3_max_cities : 4000
   let min_pop = (arg2_min_pop !== undefined) ? Math.max(0.01, arg2_min_pop) : 0.01
-  let on_progress = arg9_on_progress
-  let performant_mode = Boolean(arg7_performant_mode)
-  let signal = arg8_signal
+  let on_progress = arg8_on_progress
+  let signal = arg7_signal
   let year = arg1_year
   void arg4_color_mode
 
@@ -325,7 +321,7 @@ export async function fetchStadesterCitiesAsync (
 
   let storeCityCache = function (arg0_list: CityPoint[]): void {
     if (cache && !signal?.aborted) {
-      let max_cache_size = (performant_mode || is_playing) ? 5 : 15
+      let max_cache_size = is_playing ? 5 : 15
       for (; cache.size >= max_cache_size;) {
         let first_key = cache.keys().next().value
         if (first_key)
@@ -480,7 +476,6 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   let include_aliases = Boolean(cfg?.display_options?.prefer_least_diacritics)
   let is_playing = Boolean(options.isPlaying)
   let min_pop = (cfg?.minPop !== undefined) ? Math.max(0.01, cfg.minPop) : ((options.minPop !== undefined) ? Math.max(0.01, options.minPop) : 0.01)
-  let performant_mode = Boolean(options.performantMode)
   let playback_speed = options.playbackSpeed ?? 1
   let snap_to_keyframes = Boolean(options.snapToKeyframes)
   let year = (options.year !== undefined) ? options.year : 1950
@@ -512,7 +507,6 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     meta: StadesterWireMeta
     min_pop: number
   } | null>(null)
-  let performant_mode_ref = useRef<boolean>(performant_mode)
   let playback_speed_ref = useRef<number>(playback_speed)
   let prefetch_in_flight_ref = useRef<Set<string>>(new Set())
   let request_epoch_ref = useRef<number>(0)
@@ -569,7 +563,6 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   client_cache_ref = useRef<Map<string, CityPoint[]>>(new Map())
   full_city_cache_ref = useRef<Map<string, CityFullRecord>>(new Map())
   is_playing_ref.current = is_playing
-  performant_mode_ref.current = performant_mode
   playback_speed_ref.current = playback_speed
   snap_to_keyframes_ref.current = snap_to_keyframes
 
@@ -626,7 +619,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     arg4_max_cities: number,
     arg5_include_aliases: boolean
   ): void {
-    if (!is_playing_ref.current || performant_mode_ref.current)
+    if (!is_playing_ref.current)
       return
     if (playback_speed_ref.current > 0.1 && isStadesterTimelineWindowCovered(arg0_dataset, arg1_year, arg3_min_pop, arg4_max_cities, arg5_include_aliases))
       return
@@ -880,7 +873,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
       let decoded = decodeBinaryCitiesWire(wire_buffer) || []
       if (is_cancelled || is_playing_ref.current)
         return
-      if (client_cache_ref.current.size >= (performant_mode_ref.current ? 5 : 15)) {
+      if (client_cache_ref.current.size >= 15) {
         let first_k = client_cache_ref.current.keys().next().value
         if (first_k)
           client_cache_ref.current.delete(first_k)

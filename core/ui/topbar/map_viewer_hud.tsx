@@ -88,11 +88,9 @@ export interface MapViewerHUDProps {
   onShareLink?: () => void
   onToggleAnalytics: () => void
   onToggleDraw?: () => void
-  onTogglePerformantMode?: (arg0_enabled: boolean) => void
   onToggleTooltips?: () => void
   onToggleUi?: () => void
   onUpdateBreaks?: (arg0_breaks: number[]) => void
-  performantMode: boolean
   projection: ProjectionType
   raster?: any
   rasterVersion?: number
@@ -215,11 +213,9 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let on_share_link = props.onShareLink
   let on_toggle_analytics = props.onToggleAnalytics
   let on_toggle_draw = props.onToggleDraw
-  let on_toggle_performant_mode = props.onTogglePerformantMode
   let on_toggle_tooltips = props.onToggleTooltips
   let on_toggle_ui = props.onToggleUi
   let on_update_breaks = props.onUpdateBreaks
-  let performant_mode = props.performantMode
   let projection = props.projection
   let raster = props.raster
   let raster_version = props.rasterVersion ?? 0
@@ -845,26 +841,6 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                   </span>
                 </div>
 
-                {/* Performant Mode (Optimization Logic) */}
-                <div className="space-y-1.5 pt-1 border-t border-border">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--body-font-size)] font-bold text-foreground">{t.settings.performantMode}</span>
-                    <button
-                      type="button"
-                      onClick={() => on_toggle_performant_mode && on_toggle_performant_mode(!performant_mode)}
-                      className={`px-2 py-0.5 rounded-none text-[10px] font-mono font-bold cursor-pointer transition-colors ${performant_mode
-                        ? 'bg-emerald-600 text-white hover:bg-emerald-500 shadow-xs'
-                        : 'bg-muted text-muted-foreground hover:text-foreground'
-                        }`}
-                    >
-                      {performant_mode ? t.settings.enabled : t.settings.disabled}
-                    </button>
-                  </div>
-                  <span className="text-[10px] text-muted-foreground block leading-normal">
-                    {t.settings.performantDesc}
-                  </span>
-                </div>
-
                 {/* On-Map Inspection Tooltips */}
                 <div className="space-y-1.5 pt-1 border-t border-border">
                   <div className="flex items-center justify-between">
@@ -889,19 +865,17 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
 
                 {/* Reset Default Settings */}
                 {on_reset_defaults && (
-                  <div className="space-y-1.5 pt-2 border-t border-border">
-                    <button
+                  <div className="pt-2 border-t border-border">
+                    <Button
                       id="dataview-reset-defaults-btn"
                       type="button"
+                      variant="outline"
                       onClick={on_reset_defaults}
-                      className="w-full h-8 px-2.5 rounded-none border border-[rgb(200,40,40)]/70 bg-[rgb(200,40,40)]/15 hover:bg-[rgb(200,40,40)] text-white text-[var(--body-font-size)] font-bold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                      className="w-full h-8 rounded-none border-border bg-background/80 hover:bg-muted text-[var(--body-font-size)] text-foreground gap-1.5"
                     >
-                      <Icon name="restart_alt" className="text-sm" />
+                      <Icon name="restart_alt" />
                       <span>{t.settings.resetDefault || 'Reset Default'}</span>
-                    </button>
-                    <span className="text-[10px] text-muted-foreground block leading-normal">
-                      {t.settings.resetDefaultDesc || 'Clear saved settings and restore default display options and mapmodes.'}
-                    </span>
+                    </Button>
                   </div>
                 )}
               </div>

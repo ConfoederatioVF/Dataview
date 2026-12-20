@@ -1,7 +1,6 @@
 {
     name: "Eoscala (Economics)",
     open: false,
-    synthetic_by_default: true,
     GDP_nominal: {
         name: "GDP (Nominal)",
         unit: "FY$2000",
@@ -240,7 +239,6 @@
     professions_percentage: {
         name: "Professions (%)",
         unit: "%",
-        synthetic_by_default: true,
         filepath: "${prof_per}/${profession}_${gender}_${year}.png",
         description: [
             "### Professions (Percentage)",
@@ -336,7 +334,6 @@
     },
     professions_total: {
         name: "Professions",
-        synthetic_by_default: true,
         filepath: "${prof_tot}/${profession}_${gender}_${year}.png",
         description: [
             "### Professions (Total)",

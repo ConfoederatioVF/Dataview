@@ -264,7 +264,6 @@ export let App: React.FC = function () {
   let [percentile_list, set_percentile_list] = useState<string>(
     effective_initial_state.visualisation?.percentileList || MAP_CONFIG.defaultPercentileBreaks || '0, 1, 5, 25, 50, 75, 95, 99, 100'
   )
-  let [performant_mode, set_performant_mode] = useState<boolean>(Boolean(effective_initial_state.display?.performantMode))
   let [playback_speed, set_playback_speed] = useState<number>(saved_user_settings?.timeline?.playbackSpeed ?? 1)
   let [projection, set_projection] = useState<ProjectionType>(effective_initial_state.projection || 'Mercator')
   let [scale_type, set_scale_type] = useState<ScaleType>(effective_initial_state.visualisation?.scaleType || 'pseudo-log')
@@ -480,7 +479,6 @@ export let App: React.FC = function () {
     isOgCapture: is_og_capture,
     isPlaying: is_playing,
     percentileList: percentile_list,
-    performantMode: performant_mode,
     projection: projection,
     snapToKeyframes: snap_to_keyframes,
     syncMonthWithTimeline: sync_month_with_timeline,
@@ -552,10 +550,6 @@ export let App: React.FC = function () {
     raster_a,
     raster_b,
   })
-
-  useEffect(() => {
-    clear_raster_cache()
-  }, [performant_mode, clear_raster_cache])
 
   useEffect(() => {
     if (!active_layer)
@@ -661,7 +655,6 @@ export let App: React.FC = function () {
     availableKeyframes: available_keyframes,
     config: stadester_config,
     isPlaying: is_playing,
-    performantMode: performant_mode,
     playbackSpeed: playback_speed,
     selectedCityKey: selected_city_key,
     snapToKeyframes: snap_to_keyframes,
@@ -773,7 +766,6 @@ export let App: React.FC = function () {
     dataFormat: server_layer_format,
     isHeadlessExport: is_headless_export,
     layers: layers,
-    performantMode: performant_mode,
     rasterCacheRef: raster_cache_ref,
     setActiveLayerId: set_active_layer_id,
     setActiveVariableSelectors: set_active_variable_selectors,
@@ -861,7 +853,6 @@ export let App: React.FC = function () {
     min_val_override,
     opacity,
     percentile_list,
-    performant_mode,
     projection,
     rsna_config,
     scale_type,
@@ -888,7 +879,6 @@ export let App: React.FC = function () {
     set_min_val_override,
     set_opacity,
     set_percentile_list,
-    set_performant_mode,
     set_projection,
     set_rsna_config,
     set_scale_type,
@@ -1052,7 +1042,6 @@ export let App: React.FC = function () {
     opacity,
     open_folders,
     percentile_list,
-    performant_mode,
     playback_speed,
     projection,
     reset_nonce,
@@ -1172,7 +1161,6 @@ export let App: React.FC = function () {
     set_basemap(MAP_CONFIG.basemapLayers[0]?.id || 'dark')
     set_projection('Mercator')
     set_legend_position('top-left')
-    set_performant_mode(false)
     set_show_graticule(true)
     set_show_tooltips(true)
     set_ui_visible(true)
@@ -1503,8 +1491,6 @@ export let App: React.FC = function () {
           onChangeLegendPosition={set_legend_position}
           onCloseCityDetails={handle_close_city_details}
           onSelectCity={handle_select_city}
-          performantMode={performant_mode}
-          onTogglePerformantMode={set_performant_mode}
           fetchFullCityRecord={stadester_result.fetchFullCityRecord}
           frameSyncPendingRef={stadester_frame_sync_ref}
           selectedCity={effective_selected_city}
@@ -1556,7 +1542,6 @@ export let App: React.FC = function () {
           onChangeYear={handle_change_year}
           stadesterDataset={stadester_config.dataset}
           stadesterRegionPalette={stadester_config.regionPalette}
-          userRole={user_role}
         />
       </div>
 

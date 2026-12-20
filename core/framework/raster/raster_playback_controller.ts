@@ -24,7 +24,6 @@ export interface PlaybackTarget {
   layerId: string
   layerPixelOffset: number | { covariate?: string; x?: number; y?: number } | undefined
   layerThreshold: number | undefined
-  performantMode: boolean
   poKey: string
   selPart: string
   targetIdx: number
@@ -300,7 +299,6 @@ function pumpLiveHead (arg0_state: RasterPlaybackState, arg1_callbacks: Playback
     callbacks.cache,
     target.hasSelectors,
     target.layerPixelOffset,
-    target.performantMode,
     controller.signal,
     target.canBeUninhabited,
     target.layerThreshold,
@@ -343,7 +341,7 @@ function pumpLiveHead (arg0_state: RasterPlaybackState, arg1_callbacks: Playback
         state.last_displayed_year = target.targetYear
         state.last_displayed_sel_part = target.selPart
         let preserve = buildPreserveKeys(state, target.cacheKey)
-        cullRasterCache(callbacks.cache, target.performantMode, preserve, true)
+        cullRasterCache(callbacks.cache, preserve, true)
         callbacks.onCommitFrame(
           arg0_fetched,
           target.targetYear,
@@ -394,7 +392,7 @@ function pumpLookahead (arg0_state: RasterPlaybackState, arg1_callbacks: Playbac
     return
 
   let target = state.latest_target
-  if (target.performantMode || !callbacks.cache.has(target.cacheKey))
+  if (!callbacks.cache.has(target.cacheKey))
     return
 
   //Declare local instance variables
@@ -422,7 +420,6 @@ function pumpLookahead (arg0_state: RasterPlaybackState, arg1_callbacks: Playbac
     callbacks.cache,
     target.hasSelectors,
     target.layerPixelOffset,
-    target.performantMode,
     controller.signal,
     target.canBeUninhabited,
     target.layerThreshold,
@@ -459,7 +456,7 @@ function pumpLookahead (arg0_state: RasterPlaybackState, arg1_callbacks: Playbac
         )
           abortLiveHead(state)
         let preserve = buildPreserveKeys(state, pf_key)
-        cullRasterCache(callbacks.cache, target.performantMode, preserve, true)
+        cullRasterCache(callbacks.cache, preserve, true)
         callbacks.onCommitFrame(
           arg0_fetched,
           pf_year,

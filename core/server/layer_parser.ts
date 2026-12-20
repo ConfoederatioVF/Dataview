@@ -90,7 +90,6 @@ export interface ParsedDataLayer {
   requires_spatial_join?: boolean
   sub_layers?: ParsedDataLayer[]
   sync_month_with_timeline?: boolean
-  synthetic_by_default?: boolean
   threshold?: number
   type: string
   unit?: string
@@ -527,7 +526,6 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
         'open',
         'property_fields',
         'root_folders',
-        'synthetic_by_default',
         'threshold',
       ].includes(arg0_k))
       .sort((arg0_a, arg1_b) => arg0_a.localeCompare(arg1_b))
@@ -578,7 +576,6 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
       'stroke_width',
       'stroke_width_range',
       'sync_month_with_timeline',
-      'synthetic_by_default',
       'type',
       'unit',
       'variable_selectors',
@@ -834,11 +831,6 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             permissions: sub_item.permissions ? (Array.isArray(sub_item.permissions) ? sub_item.permissions : [sub_item.permissions]) : ['default'],
             pixel_offset: sub_item.pixel_offset ?? item.pixel_offset,
             property_fields: sub_item.property_fields || item.property_fields || parsed_json.property_fields,
-            synthetic_by_default: sub_item.synthetic_by_default !== undefined
-              ? Boolean(sub_item.synthetic_by_default)
-              : (item.synthetic_by_default !== undefined
-                ? Boolean(item.synthetic_by_default)
-                : (parsed_json.synthetic_by_default !== undefined ? Boolean(parsed_json.synthetic_by_default) : undefined)),
             threshold: sub_item.threshold !== undefined
               ? Number(sub_item.threshold)
               : (sub_item.min_threshold !== undefined
@@ -921,9 +913,6 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           requires_spatial_join: item.requires_spatial_join !== undefined ? Boolean(item.requires_spatial_join) : undefined,
           sub_layers: sub_layer_list.length > 0 ? sub_layer_list : undefined,
           sync_month_with_timeline: item.sync_month_with_timeline !== undefined ? Boolean(item.sync_month_with_timeline) : undefined,
-          synthetic_by_default: item.synthetic_by_default !== undefined
-            ? Boolean(item.synthetic_by_default)
-            : (parsed_json.synthetic_by_default !== undefined ? Boolean(parsed_json.synthetic_by_default) : undefined),
           threshold: item.threshold !== undefined
             ? Number(item.threshold)
             : (item.min_threshold !== undefined

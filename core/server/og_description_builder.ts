@@ -64,7 +64,6 @@ export let DEFAULT_OG_DESCRIPTION_FORMAT: OgDescriptionFormatConfig = {
     outlier_settings: 'top £top_pct£% outliers',
     palette: '£palette£ palette',
     palette_inverted: 'inverted £palette£ palette',
-    performant_mode: 'performant mode',
     projection: '£projection£ projection',
     rsna_settings: 'rSNA (£details£)',
     scale_linear: 'linear scale',
@@ -140,7 +139,7 @@ export let DEFAULT_OG_DESCRIPTION_FORMAT: OgDescriptionFormatConfig = {
   max_description_length: 300,
   sentence_groups: [
     {
-      clauses: ['projection', 'basemap', 'camera_tilt', 'graticule_off', 'performant_mode', 'ui_hidden'],
+      clauses: ['projection', 'basemap', 'camera_tilt', 'graticule_off', 'ui_hidden'],
       id: 'view_and_projection',
       prefix: '',
     },
@@ -493,8 +492,6 @@ function resolveActiveSettingClauses (
 
   if (parsed.display?.showGraticule === false && clauses.graticule_off)
     out.graticule_off = clauses.graticule_off
-  if (parsed.display?.performantMode === true && clauses.performant_mode)
-    out.performant_mode = clauses.performant_mode
   if (parsed.display?.uiVisible === false && clauses.ui_hidden)
     out.ui_hidden = clauses.ui_hidden
 

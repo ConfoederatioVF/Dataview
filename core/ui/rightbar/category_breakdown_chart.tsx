@@ -9,7 +9,6 @@ import {
 } from '@framework/raster/breakdown_client.ts'
 import { buildDataviewTooltipHtml, createDataviewEChartsTooltip } from '@ui/components/echarts_tooltip'
 import { Icon } from '@ui/components/icon'
-import { computeSyntheticSectorBreakdown } from '@framework/raster/synthetic_demographics'
 import { UfDate } from '@framework/utils/uf_date'
 import { useLocalisation } from '@localisation'
 
@@ -20,13 +19,10 @@ export interface CategoryBreakdownChartProps {
   currentYear?: number
   isPlaying?: boolean
   layerId?: string
-  onTogglePlaceholder?: (arg0_val: boolean) => void
   raster: DecodedRaster | null
   refreshNonce?: number
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
-  syntheticByDefault?: boolean
-  usePlaceholder?: boolean
 }
 
 export interface SectorItem {
@@ -60,13 +56,10 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
     currentYear: current_year = 1950,
     isPlaying: is_playing = false,
     layerId: layer_id = 'professions_percentage',
-    onTogglePlaceholder: on_toggle_placeholder,
     raster,
     refreshNonce: refresh_nonce = 0,
     selectedCountries: selected_countries = [],
     selectedCountry: selected_country = null,
-    syntheticByDefault: synthetic_by_default = true,
-    usePlaceholder: controlled_use_placeholder,
   } = props
 
   //Declare local instance variables
@@ -79,19 +72,15 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   let display_year: number
   let echart_ref = useRef<any>(null)
   let effective_countries: CountryFeature[]
-  let effective_use_placeholder: boolean
   let format: ReturnType<typeof useLocalisation>['format']
   let formatted_year: string
   let global_sector_data: Record<string, number>
   let handle_next_page: () => void
   let handle_prev_page: () => void
-  let handle_toggle_placeholder: (arg0_val: boolean) => void
-  let has_authentic_data_ref = useRef<boolean>(false)
   let has_countries: boolean
   let is_loading: boolean
   let is_percentage_mode = !layer_id.includes('total')
   let is_refining: boolean
-  let is_use_placeholder: boolean
   let last_refresh_nonce_ref = useRef<number>(refresh_nonce)
   let last_snapped_year_ref = useRef<number | null>(null)
   let localisation: ReturnType<typeof useLocalisation>
@@ -107,7 +96,6 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   let set_container_height: React.Dispatch<React.SetStateAction<number>>
   let set_container_width: React.Dispatch<React.SetStateAction<number>>
   let set_global_sector_data: React.Dispatch<React.SetStateAction<Record<string, number>>>
-  let set_internal_use_placeholder: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_loading: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_refining: React.Dispatch<React.SetStateAction<boolean>>
   let set_page: React.Dispatch<React.SetStateAction<number>>
@@ -139,16 +127,8 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
 
   ;[container_height, set_container_height] = useState<number>(240)
   ;[container_width, set_container_width] = useState<number>(640)
-  ;[global_sector_data, set_global_sector_data] = useState<Record<string, number>>({
-    agriculture: 25.0,
-    informal_labour: 15.0,
-    manufacturing: 35.0,
-    services: 25.0,
-  })
+  ;[global_sector_data, set_global_sector_data] = useState<Record<string, number>>({})
   ;[by_country_data, set_by_country_data] = useState<Record<string, Record<string, number>>>({})
-  ;[is_use_placeholder, set_internal_use_placeholder] = useState<boolean>(
-    controlled_use_placeholder !== undefined ? controlled_use_placeholder : synthetic_by_default
-  )
   ;[is_loading, set_is_loading] = useState<boolean>(false)
   ;[is_refining, set_is_refining] = useState<boolean>(false)
   ;[show_refining_overlay, set_show_refining_overlay] = useState<boolean>(false)
@@ -156,7 +136,6 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
   ;[refining_pct, set_refining_pct] = useState<number>(0)
   ;[refining_time_remaining, set_refining_time_remaining] = useState<number>(3.0)
 
-  effective_use_placeholder = controlled_use_placeholder !== undefined ? controlled_use_placeholder : is_use_placeholder
   page_size = Math.max(2, Math.min(8, Math.floor(Math.max(60, container_height - 56) / 30)))
   total_pages = Math.max(1, Math.ceil((has_countries ? effective_countries.length : 1) / page_size))
   current_page = Math.min(page, Math.max(0, total_pages - 1))
@@ -174,12 +153,6 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
       set_page(page - 1)
   }
 
-  handle_toggle_placeholder = function (arg0_val: boolean) {
-    if (on_toggle_placeholder)
-      on_toggle_placeholder(arg0_val)
-    set_internal_use_placeholder(arg0_val)
-  }
-
   //Fetch breakdown from backend API with client LRU cache, keyframe snapping & abort control
   useEffect(() => {
     let abort_controller = new AbortController()
@@ -193,21 +166,6 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
     last_refresh_nonce_ref.current = refresh_nonce
     let country_names = effective_countries.map((arg0_c) => getFeatureEntityName(arg0_c)).filter(Boolean)
 
-    //If placeholder is enabled, use synthetic sector model and do not query backend
-    if (effective_use_placeholder) {
-      let synthetic = computeSyntheticSectorBreakdown(country_names, display_year)
-      set_global_sector_data(synthetic.global)
-      if (country_names.length > 0)
-        set_by_country_data(synthetic.byCountry)
-      set_is_loading(false)
-      set_is_refining(false)
-      set_show_refining_overlay(false)
-      last_snapped_year_ref.current = current_yr
-      return () => {
-        cancelled = true
-      }
-    }
-
     let geometries = effective_countries
       .filter((arg0_c) => arg0_c.geometry && getFeatureEntityName(arg0_c))
       .map((arg0_c) => ({ geometry: arg0_c.geometry, name: getFeatureEntityName(arg0_c) }))
@@ -220,7 +178,6 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
           set_global_sector_data(cached_hit.global)
         if (cached_hit.by_country)
           set_by_country_data(cached_hit.by_country)
-        has_authentic_data_ref.current = true
         set_is_loading(false)
         set_is_refining(false)
         set_show_refining_overlay(false)
@@ -229,14 +186,6 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
           cancelled = true
         }
       }
-    }
-
-    //2. Seed with synthetic only before initial authentic data arrives; retain previous data during transitions
-    if (!has_authentic_data_ref.current) {
-      let synthetic = computeSyntheticSectorBreakdown(country_names, display_year)
-      set_global_sector_data(synthetic.global)
-      if (country_names.length > 0)
-        set_by_country_data(synthetic.byCountry)
     }
 
     let year_changed = last_snapped_year_ref.current !== null && last_snapped_year_ref.current !== current_yr
@@ -298,7 +247,6 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
 
             if (arg0_json.by_country)
               set_by_country_data(arg0_json.by_country)
-            has_authentic_data_ref.current = true
           }
           set_refining_pct(100)
           set_refining_time_remaining(0)
@@ -334,7 +282,7 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
       if (interval)
         clearInterval(interval)
     }
-  }, [countries_key, snapped_year, effective_use_placeholder, is_playing, layer_id, refresh_nonce])
+  }, [countries_key, snapped_year, is_playing, layer_id, refresh_nonce])
 
   //Resize observer for responsive panel updates
   useEffect(() => {
@@ -403,10 +351,16 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
           c_dict = by_country_data[found_k]
       }
       let raw_vals = PROFESSION_SECTORS.map((arg0_s) =>
-        c_dict && c_dict[arg0_s.id] !== undefined ? Math.max(0, c_dict[arg0_s.id]) : (global_sector_data[arg0_s.id] ?? 25.0)
+        c_dict && c_dict[arg0_s.id] !== undefined ? Math.max(0, c_dict[arg0_s.id]) : 0
       )
       let sum = raw_vals.reduce((arg0_a, arg0_b) => arg0_a + arg0_b, 0)
-      let norm_vals = raw_vals.map((arg0_v) => (sum > 0 ? (arg0_v / sum) * 100 : 25.0))
+      if (sum <= 0) {
+        let empty_res: Record<string, number> = {}
+        for (let s = 0; s < PROFESSION_SECTORS.length; s++)
+          empty_res[PROFESSION_SECTORS[s].id] = 0
+        return empty_res
+      }
+      let norm_vals = raw_vals.map((arg0_v) => (arg0_v / sum) * 100)
       let last_idx = norm_vals.length - 1
       let lead_sum = 0
       for (let s = 0; s < last_idx; s++) {
@@ -423,7 +377,7 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
 
     series_list = PROFESSION_SECTORS.map((arg0_sector) => {
       let is_active_prof = arg0_sector.id === active_prof
-      let sector_data_points = normalized_entities.map((arg0_dict) => arg0_dict[arg0_sector.id] ?? 25.0)
+      let sector_data_points = normalized_entities.map((arg0_dict) => arg0_dict[arg0_sector.id] ?? 0)
 
       return {
         barCategoryGap: '20%',
@@ -563,34 +517,10 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
         </div>
       </div>
 
-      {/* Secondary Controls Bar & Pagination */}
-      <div className="flex items-center justify-between px-2 py-0.5 bg-muted/35 border-b border-border/40 text-[10px] font-mono shrink-0">
-        <div className="flex items-center gap-2">
-          <label className="flex items-center gap-1.5 cursor-pointer select-none text-foreground/80 hover:text-foreground">
-            <input
-              type="checkbox"
-              checked={effective_use_placeholder}
-              onChange={(arg0_e) => handle_toggle_placeholder(arg0_e.target.checked)}
-              className="h-3 w-3 rounded border-border text-primary accent-primary cursor-pointer"
-            />
-            <span>{t.analytics.usePlaceholder}</span>
-          </label>
-          {effective_use_placeholder ? (
-            <span
-              className="px-1.5 py-0.2 text-[9px] text-muted-foreground bg-muted/50 border border-border/50 rounded cursor-help"
-              title="Showing instantaneous synthetic sector proxy. Uncheck 'Use Placeholder' to compute from authentic rasters."
-            >
-              {t.analytics.syntheticProxy}
-            </span>
-          ) : (
-            <span className="px-1.5 py-0.2 text-[9px] font-semibold bg-primary/20 text-primary border border-primary/30 rounded">
-              {t.analytics.exact}
-            </span>
-          )}
-        </div>
-
-        {total_pages > 1 && (
-          <div className="flex items-center gap-1 border-l border-border/60 pl-2">
+      {/* Pagination Bar */}
+      {total_pages > 1 && (
+        <div className="flex items-center justify-end px-2 py-0.5 bg-muted/35 border-b border-border/40 text-[10px] font-mono shrink-0">
+          <div className="flex items-center gap-1">
             <button
               type="button"
               disabled={page <= 0}
@@ -613,8 +543,8 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
               <Icon name="chevron_right" className="text-xs" />
             </button>
           </div>
-        )}
-      </div>
+        </div>
+      )}
 
       <div ref={container_ref} className="flex-1 min-h-0 relative w-full overflow-hidden">
         <ReactECharts

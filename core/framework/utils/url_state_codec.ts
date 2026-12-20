@@ -64,7 +64,6 @@ export interface UrlVisualisationOverride {
 export interface UrlDisplayOverride {
   basemap?: string
   legendPosition?: LegendPosition
-  performantMode?: boolean
   showGraticule?: boolean
   showTooltips?: boolean
   uiVisible?: boolean
@@ -122,7 +121,6 @@ export interface ShareUrlSnapshot {
   minValOverride: string
   opacity: number
   percentileList: string
-  performantMode: boolean
   projection: ProjectionType
   rsnaConfig: {
     bucket: string

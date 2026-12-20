@@ -472,7 +472,6 @@ export interface FastLayerSelectionContext {
   onStartFastPush: (arg0_layer_id: string, arg1_key: string, arg2_year: number, arg3_is_lod: boolean) => void
   onStopPending: () => void
   percentileList: string
-  performantMode: boolean
   projection: ProjectionType
   selectors: Record<string, string | string[]>
   snapToKeyframes: boolean
@@ -546,7 +545,7 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
       if (arg0_r.isLodPreview && !ctx.isPlaying()) {
         void fetchRasterKeyframe(
           target_layer.id, primary_y, eff_sels, eff_fmt, ctx.cache,
-          has_sels, po, ctx.performantMode, undefined, can_un, thr, 'full'
+          has_sels, po, undefined, can_un, thr, 'full'
         ).then((arg0_full) => {
           ctx.onFullHydrationDone(ck)
           if (!arg0_full || !ctx.isCurrentToken() || ctx.isPlaying())
@@ -562,7 +561,7 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
             selectors: eff_sels,
           })
           ctx.onCommitRaster(arg0_full, false)
-          cullRasterCache(ctx.cache, ctx.performantMode, [ck], false)
+          cullRasterCache(ctx.cache, [ck], false)
         }).catch(() => {
           ctx.onFullHydrationDone(ck)
         })
@@ -592,7 +591,7 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
 
   void fetchRasterKeyframe(
     target_layer.id, primary_y, eff_sels, eff_fmt, ctx.cache,
-    has_sels, po, ctx.performantMode, undefined, can_un, thr, 'full', true
+    has_sels, po, undefined, can_un, thr, 'full', true
   ).then((arg0_full) => {
     clearTimeout(fallback_timer)
     if (!ctx.isCurrentToken() || !arg0_full)

@@ -10,7 +10,6 @@ export interface MorphPlanBuildContext {
   morphPlanKey: string
   nextYear: number
   onMorphPlanReady: () => void
-  performantMode: boolean
   prevYear: number
   requestedLayerId: string
   signal: AbortSignal
@@ -36,7 +35,6 @@ export interface UpcomingPrefetchContext {
   layerPixelOffset: any
   layerThreshold: number | undefined
   onApplyPrefetched: (arg0_fetched: DecodedRaster, arg1_year: number, arg2_key: string, arg3_layer_id: string) => void
-  performantMode: boolean
   poKey: string
   prefetchInFlightRef: React.MutableRefObject<Set<string>>
   requestedLayerId: string
@@ -89,8 +87,8 @@ export function buildMorphPlanIfNeeded (
   } else if (ctx.interpMode === 'categorical_sdf') {
     let land_lod: '0' | 'full' = r_a.isLodPreview ? '0' : 'full'
     Promise.all([
-      fetchRasterKeyframe('land_surface', ctx.prevYear, {}, 'float32_preserve_zero', ctx.cache, false, ctx.layerPixelOffset, ctx.performantMode, ctx.signal, true, undefined, land_lod),
-      fetchRasterKeyframe('land_surface', ctx.nextYear, {}, 'float32_preserve_zero', ctx.cache, false, ctx.layerPixelOffset, ctx.performantMode, ctx.signal, true, undefined, land_lod),
+      fetchRasterKeyframe('land_surface', ctx.prevYear, {}, 'float32_preserve_zero', ctx.cache, false, ctx.layerPixelOffset, ctx.signal, true, undefined, land_lod),
+      fetchRasterKeyframe('land_surface', ctx.nextYear, {}, 'float32_preserve_zero', ctx.cache, false, ctx.layerPixelOffset, ctx.signal, true, undefined, land_lod),
     ])
       .then(([arg0_land0, arg1_land1]) => {
         if (!arg0_land0 || !arg1_land1 || ctx.signal.aborted)
@@ -128,7 +126,7 @@ export function scheduleUpcomingPrefetch (arg0_ctx: UpcomingPrefetchContext): vo
   let ctx = arg0_ctx
 
   //Guard clauses
-  if (ctx.performantMode || ctx.isHeadlessExport || ctx.isPlaying || ctx.upcomingYears.length === 0)
+  if (ctx.isHeadlessExport || ctx.isPlaying || ctx.upcomingYears.length === 0)
     return
   if (ctx.activeLayerIdRef.current !== ctx.requestedLayerId || ctx.latestSelPartRef.current !== ctx.selPart)
     return
@@ -160,7 +158,7 @@ export function scheduleUpcomingPrefetch (arg0_ctx: UpcomingPrefetchContext): vo
       let pf_t0 = performance.now()
       fetchRasterKeyframe(
         ctx.requestedLayerId, future_year, ctx.effectiveSelectors, ctx.effectiveFormat, ctx.cache,
-        ctx.hasSelectors, ctx.layerPixelOffset, ctx.performantMode, ctx.signal, ctx.canBeUninhabited, ctx.layerThreshold, 'full', false, 'low'
+        ctx.hasSelectors, ctx.layerPixelOffset, ctx.signal, ctx.canBeUninhabited, ctx.layerThreshold, 'full', false, 'low'
       )
         .then((arg0_fetched) => {
           let dt_ms = Math.max(5, performance.now() - pf_t0)

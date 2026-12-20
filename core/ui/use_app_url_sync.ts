@@ -72,7 +72,6 @@ export interface UseAppUrlSyncOptions {
   min_val_override: string
   opacity: number
   percentile_list: string
-  performant_mode: boolean
   projection: ProjectionType
   rsna_config: RsnaConfig
   scale_type: ScaleType
@@ -99,7 +98,6 @@ export interface UseAppUrlSyncOptions {
   set_min_val_override: React.Dispatch<React.SetStateAction<string>>
   set_opacity: React.Dispatch<React.SetStateAction<number>>
   set_percentile_list: React.Dispatch<React.SetStateAction<string>>
-  set_performant_mode: React.Dispatch<React.SetStateAction<boolean>>
   set_projection: React.Dispatch<React.SetStateAction<ProjectionType>>
   set_rsna_config: React.Dispatch<React.SetStateAction<RsnaConfig>>
   set_scale_type: React.Dispatch<React.SetStateAction<ScaleType>>
@@ -306,7 +304,6 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       minValOverride: cur.min_val_override,
       opacity: cur.opacity,
       percentileList: cur.percentile_list,
-      performantMode: cur.performant_mode,
       projection: cur.projection,
       rsnaConfig: cur.rsna_config,
       scaleType: cur.scale_type,
@@ -404,7 +401,6 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     opts.min_val_override,
     opts.opacity,
     opts.percentile_list,
-    opts.performant_mode,
     opts.projection,
     opts.rsna_config,
     opts.scale_type,
@@ -513,7 +509,6 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
         if (d.legendPosition) cur.set_legend_position(d.legendPosition)
         if (d.showTooltips !== undefined) cur.set_show_tooltips(d.showTooltips)
         if (d.uiVisible !== undefined) cur.set_ui_visible(d.uiVisible)
-        if (d.performantMode !== undefined) cur.set_performant_mode(d.performantMode)
       }
     }
 

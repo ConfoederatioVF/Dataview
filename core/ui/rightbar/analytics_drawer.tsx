@@ -20,7 +20,7 @@ import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
 import { useLocalisation } from '@localisation'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
-import { STADESTER_CONFIG, UserRole, isPublicBuild } from '@common'
+import { STADESTER_CONFIG } from '@common'
 
 export interface AnalyticsDrawerProps {
   activeLayer?: ParsedDataLayer | null
@@ -61,7 +61,6 @@ export interface AnalyticsDrawerProps {
   selectedCountry?: CountryFeature | null
   stadesterDataset?: StadesterDatasetId
   stadesterRegionPalette?: string
-  userRole?: UserRole
 }
 
 /**
@@ -108,7 +107,6 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
     selectedCountry: selected_country,
     stadesterDataset: stadester_dataset = resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester),
     stadesterRegionPalette: stadester_region_palette = 'Default',
-    userRole: user_role = 'default',
   } = props
 
   //Declare local instance variables
@@ -139,7 +137,6 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
     active_layer?.id === 'age_sex'
   )
   let has_rsna_explorer = Boolean(active_layer?.type === 'vector.rsna')
-  let is_dev = user_role === 'developer' && !isPublicBuild()
   let is_resizing: boolean
   let localisation: ReturnType<typeof useLocalisation>
   let right_offset = getAnalyticsPanelRightOffset(is_settings_drawer_open)
@@ -151,15 +148,11 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
   let set_refresh_nonce: React.Dispatch<React.SetStateAction<number>>
   let set_stats_progress_pct: React.Dispatch<React.SetStateAction<number>>
   let set_stats_time_remaining: React.Dispatch<React.SetStateAction<number>>
-  let set_use_placeholder_breakdown: React.Dispatch<React.SetStateAction<boolean>>
-  let set_use_placeholder_pyramid: React.Dispatch<React.SetStateAction<boolean>>
   let stats_duration_estimate_ref = useRef<number>(1.5)
   let stats_progress_pct: number
   let stats_start_time_ref = useRef<number>(0)
   let stats_time_remaining: number
   let t: ReturnType<typeof useLocalisation>['t']
-  let use_placeholder_breakdown: boolean
-  let use_placeholder_pyramid: boolean
 
   //Function body
   localisation = useLocalisation()
@@ -198,22 +191,8 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
     }, [reset_nonce])
     ;[is_resizing, set_is_resizing] = useState<boolean>(false)
     ;[refresh_nonce, set_refresh_nonce] = useState<number>(0)
-    ;[use_placeholder_pyramid, set_use_placeholder_pyramid] = useState<boolean>(
-      is_dev ? false : (active_layer?.synthetic_by_default !== false)
-    )
-    ;[use_placeholder_breakdown, set_use_placeholder_breakdown] = useState<boolean>(
-      is_dev ? false : (active_layer?.synthetic_by_default !== false)
-    )
     ;[stats_progress_pct, set_stats_progress_pct] = useState<number>(0)
     ;[stats_time_remaining, set_stats_time_remaining] = useState<number>(1.5)
-
-  //Synchronise placeholder defaults when user role changes
-  useEffect(() => {
-    if (user_role === 'developer') {
-      set_use_placeholder_pyramid(false)
-      set_use_placeholder_breakdown(false)
-    }
-  }, [user_role])
 
   //Track stats calculation progress and time remaining
   useEffect(() => {
@@ -662,9 +641,6 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                       isMobile={is_mobile}
                       isPlaying={is_playing}
                       refreshNonce={refresh_nonce}
-                      usePlaceholder={use_placeholder_pyramid}
-                      onTogglePlaceholder={set_use_placeholder_pyramid}
-                      syntheticByDefault={active_layer?.synthetic_by_default}
                     />
                   )}
 
@@ -695,9 +671,6 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                       layerId={active_layer?.id}
                       refreshNonce={refresh_nonce}
                       activeVariableSelectors={active_variable_selectors}
-                      usePlaceholder={use_placeholder_breakdown}
-                      onTogglePlaceholder={set_use_placeholder_breakdown}
-                      syntheticByDefault={active_layer?.synthetic_by_default}
                     />
                   )}
 

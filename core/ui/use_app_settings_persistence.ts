@@ -69,7 +69,6 @@ export interface UseAppSettingsPersistenceOptions {
   opacity: number
   open_folders: Record<string, boolean>
   percentile_list: string
-  performant_mode: boolean
   playback_speed: number
   projection: ProjectionType
   reset_nonce: number
@@ -236,7 +235,6 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
     display: {
       basemap: opts.basemap,
       legendPosition: opts.legend_position,
-      performantMode: opts.performant_mode,
       projection: opts.projection,
       showGraticule: opts.show_graticule,
       showTooltips: opts.show_tooltips,

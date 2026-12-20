@@ -116,14 +116,12 @@ export interface MapViewerProps {
   onToggleInfoPanel?: () => void
   onToggleMapMode: (id: MapModeId) => void
   onToggleMapmodesCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
-  onTogglePerformantMode?: (enabled: boolean) => void
   onToggleSettingsDrawer?: (open: boolean) => void
   onToggleSyncMonth?: (arg0_sync: boolean) => void
   onToggleUi?: () => void
   onUpdateBreaks?: (breaks: number[]) => void
   opacity: number
   palette: any
-  performantMode?: boolean
   pickRadius?: number
   playbackSpeed?: number
   projection: ProjectionType

@@ -1,7 +1,6 @@
 {
     name: "Velkscala (Demographics)",
     open: false,
-    synthetic_by_default: true,
     age_sex: {
         name: "Age/Sex",
         category_type: "continuous",
@@ -42,7 +41,6 @@
         filepath: "${age_sex}/${gender}_${age}_${year}.png",
         type: "raster.age_sex", //This needs to be displayed as a population pyramid in tooltips/raster analysis somehow
         unit: "Total",
-        synthetic_by_default: true,
         gender: {
             name: "Gender",
             category_type: "continuous",

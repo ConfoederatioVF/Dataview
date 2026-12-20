@@ -334,7 +334,6 @@ export function mergeInitialStateWithSavedSettings (
     let saved_disp: UrlDisplayOverride = {
       basemap: saved.display.basemap,
       legendPosition: saved.display.legendPosition,
-      performantMode: saved.display.performantMode,
       showGraticule: saved.display.showGraticule,
       showTooltips: saved.display.showTooltips,
     }
@@ -665,8 +664,6 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       if (VALID_LEGEND_POSITIONS.has(norm_leg))
         d.legendPosition = norm_leg as LegendPosition
     }
-    if (typeof rd.performantMode === 'boolean')
-      d.performantMode = rd.performantMode
     if (typeof rd.projection === 'string') {
       let resolved_proj = VALID_PROJECTIONS[rd.projection.toLowerCase()]
       if (resolved_proj)

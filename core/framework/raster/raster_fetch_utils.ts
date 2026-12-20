@@ -107,26 +107,23 @@ export function shiftRasterNorth (
 }
 
 /**
- * Culls the in-memory raster cache dynamically based on memory pressure and performant mode.
+ * Culls the in-memory raster cache dynamically based on memory pressure.
  *
  * @param {Map<string, DecodedRaster>} arg0_cache
- * @param {boolean} [arg1_performant_mode=false]
- * @param {string | string[]} [arg2_preserve_keys]
- * @param {boolean} [arg3_is_playing=false]
+ * @param {string | string[]} [arg1_preserve_keys]
+ * @param {boolean} [arg2_is_playing=false]
  *
  * @returns {void}
  */
 export function cullRasterCache (
   arg0_cache: Map<string, DecodedRaster>,
-  arg1_performant_mode?: boolean,
-  arg2_preserve_keys?: string | string[],
-  arg3_is_playing?: boolean
+  arg1_preserve_keys?: string | string[],
+  arg2_is_playing?: boolean
 ): void {
   //Convert from parameters
   let cache = arg0_cache
-  let is_playing = Boolean(arg3_is_playing)
-  let performant_mode = Boolean(arg1_performant_mode)
-  let preserve_keys_raw = arg2_preserve_keys
+  let is_playing = Boolean(arg2_is_playing)
+  let preserve_keys_raw = arg1_preserve_keys
 
   //Declare local instance variables
   let is_memory_pressured = false
@@ -150,12 +147,8 @@ export function cullRasterCache (
   }
 
   min_required = Math.max(1, preserve_set.size)
-  let max_full_entries = performant_mode
-    ? min_required
-    : (is_playing ? (is_memory_pressured ? 6 : 12) : (is_memory_pressured ? 4 : 12))
-  let max_lod0_entries = performant_mode
-    ? min_required
-    : (is_memory_pressured ? 30 : 90)
+  let max_full_entries = is_playing ? (is_memory_pressured ? 6 : 12) : (is_memory_pressured ? 4 : 12)
+  let max_lod0_entries = is_memory_pressured ? 30 : 90
   max_allowed_entries = Math.max(max_full_entries, min_required)
 
   let full_keys: string[] = []
@@ -224,10 +217,9 @@ let in_flight_fetches = new Map<string, InFlightRasterFetch>()
  * @param {Map<string, DecodedRaster>} arg4_cache
  * @param {boolean} [arg5_has_selectors]
  * @param {number | { covariate?: string; x?: number; y?: number }} [arg6_pixel_offset]
- * @param {boolean} [arg7_performant_mode]
- * @param {AbortSignal} [arg8_signal]
- * @param {boolean} [arg9_can_be_uninhabited]
- * @param {number} [arg10_threshold]
+ * @param {AbortSignal} [arg7_signal]
+ * @param {boolean} [arg8_can_be_uninhabited]
+ * @param {number} [arg9_threshold]
  *
  * @returns {Promise<DecodedRaster | null>}
  */
@@ -239,28 +231,26 @@ export async function fetchSingleDecodedRasterAsync (
   arg4_cache: Map<string, DecodedRaster>,
   arg5_has_selectors?: boolean,
   arg6_pixel_offset?: number | { covariate?: string; x?: number; y?: number },
-  arg7_performant_mode?: boolean,
-  arg8_signal?: AbortSignal,
-  arg9_can_be_uninhabited?: boolean,
-  arg10_threshold?: number,
-  arg11_lod?: '0' | 'full',
-  arg12_enable_direct_gpu?: boolean,
-  arg13_priority?: 'high' | 'low'
+  arg7_signal?: AbortSignal,
+  arg8_can_be_uninhabited?: boolean,
+  arg9_threshold?: number,
+  arg10_lod?: '0' | 'full',
+  arg11_enable_direct_gpu?: boolean,
+  arg12_priority?: 'high' | 'low'
 ): Promise<DecodedRaster | null> {
   //Convert from parameters
   let cache = arg4_cache
-  let can_be_uninhabited = Boolean(arg9_can_be_uninhabited)
-  let enable_direct_gpu = arg12_enable_direct_gpu !== false
+  let can_be_uninhabited = Boolean(arg8_can_be_uninhabited)
+  let enable_direct_gpu = arg11_enable_direct_gpu !== false
   let format = arg3_format
   let has_selectors = Boolean(arg5_has_selectors)
   let layer_id = arg0_layer_id
   let lod: '0' | 'full' = 'full'
-  let performant_mode = Boolean(arg7_performant_mode)
   let pixel_offset = arg6_pixel_offset
-  let priority: 'high' | 'low' = arg13_priority === 'low' ? 'low' : 'high'
+  let priority: 'high' | 'low' = arg12_priority === 'low' ? 'low' : 'high'
   let selectors = arg2_selectors
-  let signal = arg8_signal
-  let threshold = (arg10_threshold !== undefined) ? Number(arg10_threshold) : undefined
+  let signal = arg7_signal
+  let threshold = (arg9_threshold !== undefined) ? Number(arg9_threshold) : undefined
   let year = arg1_year
 
   //Declare local instance variables
@@ -327,7 +317,7 @@ export async function fetchSingleDecodedRasterAsync (
         })
         if (parsed && parsed.isServerProcessed) {
           cache.set(cache_key, parsed.raster)
-          cullRasterCache(cache, performant_mode, cache_key)
+          cullRasterCache(cache, cache_key)
           return parsed.raster
         }
       }
@@ -376,8 +366,7 @@ export async function fetchSingleDecodedRasterAsync (
                 covariate_id.includes('stadester')
               let cov_threshold = is_cov_stadester ? 0.01 : undefined
               raw_covariate = await decodeRawGeoPngBufferAsync(new Uint8Array(cov_buf), format, cov_threshold)
-              if (!performant_mode)
-                cache.set(raw_key, raw_covariate)
+              cache.set(raw_key, raw_covariate)
             }
           } catch (arg0_cov_err) {
             console.error(`Failed to fetch raw covariate ${covariate_id}:`, arg0_cov_err)
@@ -466,7 +455,6 @@ export async function fetchSingleDecodedRasterAsync (
           cache,
           false,
           undefined,
-          performant_mode,
           signal,
           true,
           threshold !== undefined ? threshold : 0.01
@@ -486,7 +474,7 @@ export async function fetchSingleDecodedRasterAsync (
       }
 
       cache.set(cache_key, decoded)
-      cullRasterCache(cache, performant_mode, cache_key)
+      cullRasterCache(cache, cache_key)
       return decoded
     } catch (arg0_e: any) {
       if (arg0_e?.name !== 'AbortError')
@@ -518,10 +506,9 @@ export async function fetchSingleDecodedRasterAsync (
  * @param {Map<string, DecodedRaster>} arg4_cache
  * @param {boolean} [arg5_has_selectors]
  * @param {number | { covariate?: string; x?: number; y?: number }} [arg6_pixel_offset]
- * @param {boolean} [arg7_performant_mode]
- * @param {AbortSignal} [arg8_signal]
- * @param {boolean} [arg9_can_be_uninhabited]
- * @param {number} [arg10_threshold]
+ * @param {AbortSignal} [arg7_signal]
+ * @param {boolean} [arg8_can_be_uninhabited]
+ * @param {number} [arg9_threshold]
  *
  * @returns {Promise<DecodedRaster | null>}
  */
@@ -533,28 +520,26 @@ export async function fetchRasterKeyframe (
   arg4_cache: Map<string, DecodedRaster>,
   arg5_has_selectors?: boolean,
   arg6_pixel_offset?: number | { covariate?: string; x?: number; y?: number },
-  arg7_performant_mode?: boolean,
-  arg8_signal?: AbortSignal,
-  arg9_can_be_uninhabited?: boolean,
-  arg10_threshold?: number,
-  arg11_lod?: '0' | 'full',
-  arg12_enable_direct_gpu?: boolean,
-  arg13_priority?: 'high' | 'low'
+  arg7_signal?: AbortSignal,
+  arg8_can_be_uninhabited?: boolean,
+  arg9_threshold?: number,
+  arg10_lod?: '0' | 'full',
+  arg11_enable_direct_gpu?: boolean,
+  arg12_priority?: 'high' | 'low'
 ): Promise<DecodedRaster | null> {
   //Convert from parameters
   let cache = arg4_cache
-  let can_be_uninhabited = Boolean(arg9_can_be_uninhabited)
-  let enable_direct_gpu = arg12_enable_direct_gpu !== false
+  let can_be_uninhabited = Boolean(arg8_can_be_uninhabited)
+  let enable_direct_gpu = arg11_enable_direct_gpu !== false
   let format = arg3_format
   let has_selectors = Boolean(arg5_has_selectors)
   let layer_id = arg0_layer_id
   let lod: '0' | 'full' = 'full'
-  let performant_mode = Boolean(arg7_performant_mode)
   let pixel_offset = arg6_pixel_offset
-  let priority: 'high' | 'low' = arg13_priority === 'low' ? 'low' : 'high'
+  let priority: 'high' | 'low' = arg12_priority === 'low' ? 'low' : 'high'
   let selectors = arg2_selectors
-  let signal = arg8_signal
-  let threshold = (arg10_threshold !== undefined) ? Number(arg10_threshold) : undefined
+  let signal = arg7_signal
+  let threshold = (arg9_threshold !== undefined) ? Number(arg9_threshold) : undefined
   let year = arg1_year
 
   //Declare local instance variables
@@ -601,7 +586,6 @@ export async function fetchRasterKeyframe (
       cache,
       has_selectors,
       pixel_offset,
-      performant_mode,
       signal,
       can_be_uninhabited,
       threshold,
@@ -623,7 +607,6 @@ export async function fetchRasterKeyframe (
           cache,
           has_selectors,
           pixel_offset,
-          performant_mode,
           signal,
           can_be_uninhabited,
           threshold,
@@ -669,7 +652,7 @@ export async function fetchRasterKeyframe (
       }
 
       cache.set(composite_cache_key, composite)
-      cullRasterCache(cache, performant_mode, composite_cache_key)
+      cullRasterCache(cache, composite_cache_key)
       return composite
     } catch (arg0_err: any) {
       if (arg0_err?.name !== 'AbortError')
@@ -702,11 +685,10 @@ export async function fetchRasterKeyframe (
  * @param {Map<string, DecodedRaster>} arg5_cache
  * @param {boolean} [arg6_has_selectors]
  * @param {number | { covariate?: string; x?: number; y?: number }} [arg7_pixel_offset]
- * @param {boolean} [arg8_performant_mode]
- * @param {boolean} [arg9_snap_to_keyframes]
- * @param {AbortSignal} [arg10_signal]
- * @param {boolean} [arg11_can_be_uninhabited]
- * @param {number} [arg12_threshold]
+ * @param {boolean} [arg8_snap_to_keyframes]
+ * @param {AbortSignal} [arg9_signal]
+ * @param {boolean} [arg10_can_be_uninhabited]
+ * @param {number} [arg11_threshold]
  *
  * @returns {Promise<DecodedRaster | null>}
  */
@@ -719,30 +701,28 @@ export async function fetchInterpolatedRasterAsync (
   arg5_cache: Map<string, DecodedRaster>,
   arg6_has_selectors?: boolean,
   arg7_pixel_offset?: number | { covariate?: string; x?: number; y?: number },
-  arg8_performant_mode?: boolean,
-  arg9_snap_to_keyframes?: boolean,
-  arg10_signal?: AbortSignal,
-  arg11_can_be_uninhabited?: boolean,
-  arg12_threshold?: number
+  arg8_snap_to_keyframes?: boolean,
+  arg9_signal?: AbortSignal,
+  arg10_can_be_uninhabited?: boolean,
+  arg11_threshold?: number
 ): Promise<DecodedRaster | null> {
   //Convert from parameters
   let cache = arg5_cache
-  let can_be_uninhabited = Boolean(arg11_can_be_uninhabited)
+  let can_be_uninhabited = Boolean(arg10_can_be_uninhabited)
   let format = arg4_format
   let has_selectors = Boolean(arg6_has_selectors)
   let layer_id = arg0_layer_id
-  let performant_mode = Boolean(arg8_performant_mode)
   let pixel_offset = arg7_pixel_offset
   let selectors = arg3_selectors
-  let signal = arg10_signal
-  let snap_to_keyframes = Boolean(arg9_snap_to_keyframes)
-  let threshold = (arg12_threshold !== undefined) ? Number(arg12_threshold) : undefined
+  let signal = arg9_signal
+  let snap_to_keyframes = Boolean(arg8_snap_to_keyframes)
+  let threshold = (arg11_threshold !== undefined) ? Number(arg11_threshold) : undefined
   let timeline_year = arg1_timeline_year
   let years = arg2_available_years
 
   //Guard clauses
   if (!years || years.length === 0)
-    return fetchRasterKeyframe(layer_id, timeline_year, selectors, format, cache, has_selectors, pixel_offset, performant_mode, signal, can_be_uninhabited, threshold)
+    return fetchRasterKeyframe(layer_id, timeline_year, selectors, format, cache, has_selectors, pixel_offset, signal, can_be_uninhabited, threshold)
 
   //Declare local instance variables
   let next_year = years[years.length - 1]
@@ -763,12 +743,12 @@ export async function fetchInterpolatedRasterAsync (
     primary_year = snap_to_keyframes
       ? (Math.abs(timeline_year - prev_year) <= Math.abs(timeline_year - next_year) ? prev_year : next_year)
       : prev_year
-    return fetchRasterKeyframe(layer_id, primary_year, selectors, format, cache, has_selectors, pixel_offset, performant_mode, signal, can_be_uninhabited, threshold)
+    return fetchRasterKeyframe(layer_id, primary_year, selectors, format, cache, has_selectors, pixel_offset, signal, can_be_uninhabited, threshold)
   }
 
   let [r_a, r_b] = await Promise.all([
-    fetchRasterKeyframe(layer_id, prev_year, selectors, format, cache, has_selectors, pixel_offset, performant_mode, signal, can_be_uninhabited, threshold),
-    fetchRasterKeyframe(layer_id, next_year, selectors, format, cache, has_selectors, pixel_offset, performant_mode, signal, can_be_uninhabited, threshold),
+    fetchRasterKeyframe(layer_id, prev_year, selectors, format, cache, has_selectors, pixel_offset, signal, can_be_uninhabited, threshold),
+    fetchRasterKeyframe(layer_id, next_year, selectors, format, cache, has_selectors, pixel_offset, signal, can_be_uninhabited, threshold),
   ])
 
   if (r_a && r_b) {

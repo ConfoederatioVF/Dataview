@@ -635,9 +635,6 @@ export function parseUrlState (
     let ui = parseBoolToken(dm.ui)
     if (ui !== undefined)
       disp_ov.uiVisible = ui
-    let perf = parseBoolToken(dm.perf)
-    if (perf !== undefined)
-      disp_ov.performantMode = perf
   }
 
   let legacy_leg = params.get('legend_position')

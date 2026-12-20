@@ -28,7 +28,6 @@ export interface UseRasterPipelineParams {
   isOgCapture?: boolean
   isPlaying: boolean
   percentileList?: string
-  performantMode: boolean
   projection?: ProjectionType
   snapToKeyframes: boolean
   syncMonthWithTimeline?: boolean
@@ -86,7 +85,6 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   let is_og_capture = Boolean(arg0_params.isOgCapture)
   let is_playing = arg0_params.isPlaying
   let percentile_list = arg0_params.percentileList || '5, 25, 50, 75, 95'
-  let performant_mode = arg0_params.performantMode
   let projection: ProjectionType = arg0_params.projection || 'Mercator'
   let snap_to_keyframes = arg0_params.snapToKeyframes
   let sync_month_with_timeline = Boolean(arg0_params.syncMonthWithTimeline)
@@ -242,19 +240,6 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     }
   }, [active_layer_id])
 
-  //Clear cache when performant mode is toggled
-  useLayoutEffect(() => {
-    stopRasterPlayback(playback_state_ref.current)
-    raster_cache_ref.current.clear()
-    current_interp_years_ref.current = null
-    in_flight_full_key_ref.current = ''
-    in_flight_pair_key_ref.current = ''
-    last_applied_pair_key_ref.current = ''
-    last_interp_pair_ref.current = null
-    last_interp_raster_ref.current = null
-    last_sync_raster_ref.current = null
-  }, [performant_mode])
-
   //Fetch raster keyframes immediately before paint on year/layer/selector update
   useLayoutEffect(() => {
     if (!active_layer || String(active_layer.type || '').startsWith('vector.')) {
@@ -397,7 +382,6 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
           layerId: requested_layer_id,
           layerPixelOffset: layer_pixel_offset,
           layerThreshold: layer_threshold,
-          performantMode: performant_mode,
           poKey: po_key,
           selPart: sel_part,
           targetIdx: target_idx,
@@ -446,7 +430,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     let lookahead_count = 1
     let upcoming_years: number[] = []
     let upcoming_keys: string[] = []
-    if (!performant_mode && !is_headless_export && !is_og_capture && curr_next_idx !== -1) {
+    if (!is_headless_export && !is_og_capture && curr_next_idx !== -1) {
       for (let i = 1; i <= lookahead_count; i++) {
         let target_idx = curr_next_idx + i*playback_stride
         if (target_idx >= years.length)
@@ -523,7 +507,6 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
           set_active_file_name('')
           set_raster_version((arg0_v) => arg0_v + 1)
         },
-        performantMode: performant_mode,
         poKey: po_key,
         prefetchInFlightRef: prefetch_in_flight_ref,
         requestedLayerId: requested_layer_id,
@@ -550,7 +533,6 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
           morphPlanKey: morph_plan_key,
           nextYear: next_year,
           onMorphPlanReady: () => set_morph_plan_version((arg0_v) => arg0_v + 1),
-          performantMode: performant_mode,
           prevYear: prev_year,
           requestedLayerId: requested_layer_id,
           signal: controller.signal,
@@ -569,7 +551,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
           set_raster_b(cached_b)
           set_active_file_name('')
           set_raster_version((arg0_v) => arg0_v + 1)
-          cullRasterCache(raster_cache_ref.current, performant_mode, preserve_keys_list, is_playing)
+          cullRasterCache(raster_cache_ref.current, preserve_keys_list, is_playing)
           triggerMorphPlanBuild(cached_a, cached_b)
         }
         set_loading_raster_safe(false)
@@ -580,8 +562,8 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
         let fetch_t0 = performance.now()
 
         Promise.all([
-          fetchRasterKeyframe(requested_layer_id, prev_year, effective_selectors, effective_format, raster_cache_ref.current, has_selectors, layer_pixel_offset, performant_mode, fetch_signal, can_be_uninhabited, layer_threshold, 'full'),
-          fetchRasterKeyframe(requested_layer_id, next_year, effective_selectors, effective_format, raster_cache_ref.current, has_selectors, layer_pixel_offset, performant_mode, fetch_signal, can_be_uninhabited, layer_threshold, 'full'),
+          fetchRasterKeyframe(requested_layer_id, prev_year, effective_selectors, effective_format, raster_cache_ref.current, has_selectors, layer_pixel_offset, fetch_signal, can_be_uninhabited, layer_threshold, 'full'),
+          fetchRasterKeyframe(requested_layer_id, next_year, effective_selectors, effective_format, raster_cache_ref.current, has_selectors, layer_pixel_offset, fetch_signal, can_be_uninhabited, layer_threshold, 'full'),
         ])
           .then(([arg0_primary, arg0_secondary]) => {
             let dt_ms = Math.max(5, performance.now() - fetch_t0)
@@ -614,7 +596,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
               }
               set_active_file_name('')
               set_raster_version((arg0_v) => arg0_v + 1)
-              cullRasterCache(raster_cache_ref.current, performant_mode, preserve_keys_list, is_playing)
+              cullRasterCache(raster_cache_ref.current, preserve_keys_list, is_playing)
               schedule_upcoming_prefetch()
             }
           })
@@ -653,7 +635,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
 
         fetchRasterKeyframe(
           requested_layer_id, primary_year, effective_selectors, effective_format, raster_cache_ref.current,
-          has_selectors, layer_pixel_offset, performant_mode, fetch_signal, can_be_uninhabited, layer_threshold, 'full'
+          has_selectors, layer_pixel_offset, fetch_signal, can_be_uninhabited, layer_threshold, 'full'
         )
           .then((arg0_primary) => {
             let dt_ms = Math.max(5, performance.now() - fetch_t0)
@@ -682,7 +664,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
               set_raster_b(null)
               set_active_file_name('')
               set_raster_version((arg0_v) => arg0_v + 1)
-              cullRasterCache(raster_cache_ref.current, performant_mode, preserve_keys_list, is_playing)
+              cullRasterCache(raster_cache_ref.current, preserve_keys_list, is_playing)
               schedule_upcoming_prefetch()
             }
           })
@@ -706,7 +688,6 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     is_headless_export,
     is_og_capture,
     is_playing,
-    performant_mode,
     snap_to_keyframes,
     sync_month_with_timeline,
     timeline_year,
@@ -787,7 +768,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
         let cached_morph = (interp_mode === 'phase_sdf' || interp_mode === 'categorical_sdf')
           ? getCachedMorphPlan(morph_plan_key)
           : null
-        if ((interp_mode === 'phase_sdf' || interp_mode === 'categorical_sdf') && !cached_morph && !performant_mode)
+        if ((interp_mode === 'phase_sdf' || interp_mode === 'categorical_sdf') && !cached_morph)
           is_raster_morph_pending = true
         let last_interp = last_interp_pair_ref.current
         let same_dims = raster_a.width === raster_b.width && raster_a.height === raster_b.height
@@ -911,14 +892,13 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
         fast_push_pending_ref.current = false
       },
       percentileList: percentile_list,
-      performantMode: performant_mode,
       projection,
       selectors: arg1_selectors,
       snapToKeyframes: snap_to_keyframes,
       syncMonthWithTimeline: sync_month_with_timeline,
       timelineYear: latest_timeline_year_ref.current,
     })
-  }, [absolute_breaks, app_mode, bounds_mode, data_format, disable_fast_gpu_push, is_headless_export, percentile_list, performant_mode, projection, snap_to_keyframes, sync_month_with_timeline])
+  }, [absolute_breaks, app_mode, bounds_mode, data_format, disable_fast_gpu_push, is_headless_export, percentile_list, projection, snap_to_keyframes, sync_month_with_timeline])
 
   //Return statement
   return {

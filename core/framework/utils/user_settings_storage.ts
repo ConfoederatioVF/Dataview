@@ -550,8 +550,14 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (raw.borders.lineStyle === 'solid' || raw.borders.lineStyle === 'dashed' || raw.borders.lineStyle === 'dotted')
       b.lineStyle = raw.borders.lineStyle
     let sc = parseHexColourToken(raw.borders.strokeColor)
-    if (sc)
+    if (typeof raw.borders.hasCustomStrokeColor === 'boolean') {
+      b.hasCustomStrokeColor = raw.borders.hasCustomStrokeColor
+      if (raw.borders.hasCustomStrokeColor && sc)
+        b.strokeColor = sc
+    } else if (sc && sc.toLowerCase() !== '#ffffff') {
+      b.hasCustomStrokeColor = true
       b.strokeColor = sc
+    }
     let sw = clampFiniteNumber(raw.borders.strokeWidth, 0, 10)
     if (sw !== undefined)
       b.strokeWidth = sw

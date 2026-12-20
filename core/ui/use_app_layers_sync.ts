@@ -11,7 +11,7 @@ import {
 import { applyLayerLegend, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { onConfigUpdate, onLayersUpdate } from '@framework/config/config_hot_reload'
-import { STADESTER_CONFIG } from '@common'
+import { STADESTER_CONFIG, resolveEffectiveBorderStrokeColour } from '@common'
 import type { ColorPalette, DataFormat, MapModeItem, ScaleType } from '@framework/geopng/types.ts'
 import type { ParsedUrlState } from '@framework/utils/url_state.ts'
 
@@ -68,6 +68,7 @@ export function getDefaultSelectorsForLayer (
 
 
 export interface UseAppLayersSyncOptions {
+  basemap?: string
   default_data_layers: string[]
   default_stadester_enabled: boolean
   initial_url_state?: ParsedUrlState
@@ -96,6 +97,7 @@ export interface UseAppLayersSyncOptions {
  */
 export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   //Convert from parameters
+  let basemap = arg0_options.basemap
   let default_data_layers = arg0_options.default_data_layers
   let default_stadester_enabled = arg0_options.default_stadester_enabled
   let initial_url_state = arg0_options.initial_url_state
@@ -123,6 +125,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     profession: ['agriculture'],
     ...(initial_url_state?.activeVariableSelectors || {}),
   }))
+  let basemap_ref = useRef<string | undefined>(basemap)
+  basemap_ref.current = basemap
   let [is_layers_hydrated, set_is_layers_hydrated] = useState<boolean>(false)
   let [is_loading_layers, set_is_loading_layers] = useState<boolean>(false)
   let pending_vis_url_overrides_ref = useRef(initial_url_state?.visualisation ? { ...initial_url_state.visualisation } : null)
@@ -195,7 +199,13 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             enabled: false,
           }
         }
-        let resolved_appearance = border_layer ? resolveHistoricalBordersAppearance(border_layer, arg0_prev) : {}
+        let resolved_appearance: Partial<HistoricalBordersConfig> = border_layer ? resolveHistoricalBordersAppearance(border_layer, arg0_prev) : {}
+        let next_stroke = resolveEffectiveBorderStrokeColour(
+          basemap_ref.current,
+          resolved_appearance.strokeColor,
+          arg0_prev.strokeColor,
+          arg0_prev.hasCustomStrokeColor
+        )
         let next_dataset = (layer_id === 'subadmin_borders' && isSubadminBorderDatasetId(arg0_prev.dataset))
           ? normaliseBorderDatasetId(arg0_prev.dataset)
           : norm_id
@@ -205,6 +215,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           dataset: next_dataset,
           display_options: border_layer?.display_options || arg0_prev.display_options,
           enabled: true,
+          strokeColor: next_stroke,
         }
       })
       return
@@ -376,13 +387,21 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                 : (norm_ds === 'dejure_borders'
                   ? (data.layers.dejure_borders || data.layers.simplified_borders || data.layers.statistical_borders)
                   : (data.layers.defacto_borders || data.layers.detailed_borders))
+              let resolved_appearance = border_layer ? resolveHistoricalBordersAppearance(border_layer, arg0_prev) : undefined
+              let effective_stroke = resolveEffectiveBorderStrokeColour(
+                basemap_ref.current,
+                resolved_appearance?.strokeColor,
+                arg0_prev.strokeColor,
+                arg0_prev.hasCustomStrokeColor
+              )
               let base_next = (!border_layer)
-                ? { ...arg0_prev, dataset: norm_ds }
+                ? { ...arg0_prev, dataset: norm_ds, strokeColor: effective_stroke }
                 : {
                     ...arg0_prev,
-                    ...resolveHistoricalBordersAppearance(border_layer, arg0_prev),
+                    ...resolved_appearance,
                     dataset: norm_ds,
                     display_options: border_layer.display_options || arg0_prev.display_options,
+                    strokeColor: effective_stroke,
                   }
               if (!url_b)
                 return base_next
@@ -390,6 +409,9 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                 ...base_next,
                 enabled: (url_b.enabled !== undefined) ? url_b.enabled : base_next.enabled,
                 fillOpacity: (url_b.fillOpacity !== undefined) ? url_b.fillOpacity : base_next.fillOpacity,
+                hasCustomStrokeColor: (url_b.hasCustomStrokeColor !== undefined)
+                  ? Boolean(url_b.hasCustomStrokeColor)
+                  : (url_b.strokeColor !== undefined ? url_b.strokeColor.toLowerCase() !== effective_stroke.toLowerCase() : base_next.hasCustomStrokeColor),
                 lineStyle: (url_b.lineStyle !== undefined) ? url_b.lineStyle : base_next.lineStyle,
                 strokeColor: (url_b.strokeColor !== undefined) ? url_b.strokeColor : base_next.strokeColor,
                 strokeWidth: (url_b.strokeWidth !== undefined) ? url_b.strokeWidth : base_next.strokeWidth,
@@ -516,6 +538,12 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             ...resolved_appearance,
             dataset: norm_ds,
             display_options: border_layer.display_options || arg0_prev.display_options,
+            strokeColor: resolveEffectiveBorderStrokeColour(
+              basemap_ref.current,
+              resolved_appearance.strokeColor,
+              arg0_prev.strokeColor,
+              arg0_prev.hasCustomStrokeColor
+            ),
           }
         })
 

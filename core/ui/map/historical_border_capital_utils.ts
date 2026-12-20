@@ -178,8 +178,10 @@ export let resolveCapitalCityClick = function (arg0_options: ResolveCapitalCityO
       query_params.set('lon', String(cap_coords[0]))
     }
 
+    let opened_initial_key = ''
     if (cap_coords) {
       let synth_init_color = polygon_color || '#FFDC00'
+      opened_initial_key = cap_key || single_name
       let initial_synth_city: CityPoint = {
         capitalColor: synth_init_color,
         capitalOf: feature.properties?.name || country_name,
@@ -189,17 +191,17 @@ export let resolveCapitalCityClick = function (arg0_options: ResolveCapitalCityO
         capital_state_name: feature.properties?.name || country_name,
         coords: [cap_coords[1], cap_coords[0]],
         country: feature.properties?.name || country_name,
-        id: cap_key || single_name,
+        id: opened_initial_key,
         isCapital: true,
         is_capital: true,
-        key: cap_key || single_name,
+        key: opened_initial_key,
         name: single_name,
         population: 0,
       }
       if (on_select_city)
         on_select_city(initial_synth_city)
       if ((window as any).setSelectedCityKey)
-        (window as any).setSelectedCityKey(cap_key || single_name)
+        (window as any).setSelectedCityKey(opened_initial_key)
       if ((window as any).selectedCityRecord !== undefined)
         (window as any).selectedCityRecord = initial_synth_city
     }
@@ -209,8 +211,9 @@ export let resolveCapitalCityClick = function (arg0_options: ResolveCapitalCityO
       .then((arg0_data) => {
         if (arg0_data && arg0_data.key) {
           let resolved_fetched_color = polygon_color || arg0_data.capitalColor || arg0_data.capital_color || '#FFDC00'
+          let resolved_panel_key = opened_initial_key || arg0_data.key
           let synth_city: CityPoint = {
-            area: arg0_data.area ? (typeof arg0_data.area === 'object' ? Object.values(arg0_data.area)[0] as number : arg0_data.area) : undefined,
+            ...arg0_data,
             capitalColor: resolved_fetched_color,
             capitalOf: arg0_data.capitalOf || arg0_data.capital_state_name || feature.properties?.name || country_name,
             capitalStateId: arg0_data.capitalStateId || arg0_data.capital_state_id || state_id,
@@ -219,17 +222,15 @@ export let resolveCapitalCityClick = function (arg0_options: ResolveCapitalCityO
             capital_state_name: arg0_data.capital_state_name || arg0_data.capitalOf || feature.properties?.name || country_name,
             coords: arg0_data.coords || [0, 0],
             country: arg0_data.country || feature.properties?.name || country_name,
-            id: arg0_data.key,
+            id: resolved_panel_key,
             isCapital: true,
             is_capital: true,
-            key: arg0_data.key,
+            key: resolved_panel_key,
             name: arg0_data.name || single_name,
-            population: typeof arg0_data.population === 'number'
+            population: (arg0_data.population && typeof arg0_data.population === 'object')
               ? arg0_data.population
-              : (arg0_data.population && typeof arg0_data.population === 'object'
-                ? (arg0_data.population[String(current_year)] || Object.values(arg0_data.population)[0] || 0)
-                : 0),
-          }
+              : (typeof arg0_data.population === 'number' ? arg0_data.population : 0),
+          } as unknown as CityPoint
           if (on_select_city)
             on_select_city(synth_city)
           if ((window as any).setSelectedCityKey)

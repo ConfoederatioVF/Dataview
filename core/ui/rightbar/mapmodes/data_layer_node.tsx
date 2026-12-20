@@ -11,6 +11,7 @@ import {
 } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
+import { resolveEffectiveBorderStrokeColour } from '@common'
 import { Icon } from '@ui/components/icon'
 import { formatLocalisedString, useLocalisation } from '@localisation'
 import { HistoricalBordersSettings } from './historical_borders_settings'
@@ -22,6 +23,7 @@ import { StadesterSettings } from './stadester_settings'
 export interface DataLayerNodeProps {
   activeLayerId: string | null
   activeVariableSelectors: Record<string, string | string[]>
+  basemap?: string
   depth?: number
   expandedNodes: Record<string, boolean>
   historicalBordersConfig?: HistoricalBordersConfig
@@ -59,6 +61,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
   //Convert from parameters
   let active_layer_id = arg0_props.activeLayerId
   let active_variable_selectors = arg0_props.activeVariableSelectors
+  let basemap = arg0_props.basemap
   let depth = arg0_props.depth || 0
   let expanded_nodes = arg0_props.expandedNodes
   let historical_borders_config = arg0_props.historicalBordersConfig
@@ -133,6 +136,12 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                         }
                       }
                       let resolved_appearance = resolveHistoricalBordersAppearance(layer, arg0_prev)
+                      let next_stroke = resolveEffectiveBorderStrokeColour(
+                        basemap,
+                        resolved_appearance.strokeColor,
+                        arg0_prev.strokeColor,
+                        arg0_prev.hasCustomStrokeColor
+                      )
                       let next_dataset = (layer.id === 'subadmin_borders' && isSubadminBorderDatasetId(arg0_prev.dataset))
                         ? normaliseBorderDatasetId(arg0_prev.dataset)
                         : normaliseBorderDatasetId(layer.id)
@@ -142,6 +151,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                         dataset: next_dataset,
                         display_options: layer.display_options || arg0_prev.display_options,
                         enabled: true,
+                        strokeColor: next_stroke,
                       }
                     })
                   } else if (on_select_layer) {
@@ -203,6 +213,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
           {is_borders && is_overlay_active && historical_borders_config && set_historical_borders_config && (
             <div className="p-2 border-t border-border/60 bg-card/60 space-y-1 text-xs">
               <HistoricalBordersSettings
+                basemap={basemap}
                 config={historical_borders_config}
                 displayOptions={layer.display_options}
                 onChangeConfig={set_historical_borders_config}
@@ -254,6 +265,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   key={arg0_sub.id}
                   activeLayerId={active_layer_id}
                   activeVariableSelectors={active_variable_selectors}
+                  basemap={basemap}
                   depth={0}
                   expandedNodes={expanded_nodes}
                   historicalBordersConfig={historical_borders_config}

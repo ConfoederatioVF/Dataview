@@ -11,6 +11,7 @@ import { CityDetailsPanel } from '@ui/map/city_details_panel'
 import { HistoricalBorderDetailsPanel } from '@ui/map/historical_border_details_panel'
 import { RsnaTerritoryPanel } from '@ui/map/rsna_territory_panel'
 import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
+import type { FetchFullCityHints } from '@ui/map/use_stadester_cities'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { useLocalisation } from '@localisation'
 import type { ParsedDataLayer } from '@server/layer_parser'
@@ -18,7 +19,7 @@ import type { ParsedDataLayer } from '@server/layer_parser'
 export interface MobileDetailsTabsTrayProps {
   bordersData?: { features?: any[] } | null
   countryStats?: CountryStats | null
-  fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
+  fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   focusedPanelId: string | null
   historicalBordersConfig?: { dataset?: string } | null
   isCalculatingStats?: boolean

@@ -285,6 +285,7 @@ export interface HistoricalBordersConfig {
   fillOpacity: number
   fillOpacityRange?: [number, number]
   fillOpacityStep?: number
+  hasCustomStrokeColor?: boolean
   lineStyle?: 'solid' | 'dashed' | 'dotted'
   strokeColor: string
   strokeWidth: number

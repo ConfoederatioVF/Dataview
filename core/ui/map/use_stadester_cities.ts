@@ -9,6 +9,12 @@ import { STADESTER_CONFIG } from '@common'
 
 export { decodeBinaryCitiesWire }
 
+export interface FetchFullCityHints {
+  coords?: [number, number]
+  country?: string
+  name?: string
+}
+
 export interface StadesterWireMeta {
   dataset: string
   dateKey: string
@@ -40,7 +46,7 @@ export interface UseStadesterCitiesParams {
 export interface UseStadesterCitiesResult {
   cities: CityPoint[]
   error: string | null
-  fetchFullCityRecord: (arg0_key: string) => Promise<CityFullRecord | null>
+  fetchFullCityRecord: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   isLoading: boolean
   selectedCity: CityFullRecord | null
   selectedCityKey: string | null
@@ -337,15 +343,7 @@ export async function fetchStadesterCitiesAsync (
   if (!on_progress) {
     let fast_promise = (async () => {
       try {
-        let ab = await fetchStadesterWireBufferAsync(
-          dataset,
-          year,
-          min_pop,
-          max_cities,
-          bbox,
-          include_aliases,
-          signal
-        )
+        let ab = await fetchStadesterWireBufferAsync(dataset, year, min_pop, max_cities, bbox, include_aliases, signal)
         if (!ab || signal?.aborted)
           return []
         let decoded = decodeBinaryCitiesWire(ab) || []
@@ -489,9 +487,11 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   let cities: CityPoint[]
   let client_cache_ref: React.MutableRefObject<Map<string, CityPoint[]>>
   let date_query = resolveStadesterDateQuery(year, is_playing, playback_speed, options.month, options.day)
+  let day_ref = useRef<number | undefined>(options.day)
   let error: string | null
-  let fetch_full_city_record: (arg0_key: string) => Promise<CityFullRecord | null>
+  let fetch_full_city_record: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   let full_city_cache_ref: React.MutableRefObject<Map<string, CityFullRecord>>
+  let in_flight_full_city_ref = useRef<Map<string, Promise<CityFullRecord | null>>>(new Map())
   let is_loading: boolean
   let is_mounted_ref = useRef<boolean>(true)
   let is_playing_ref = useRef<boolean>(is_playing)
@@ -507,6 +507,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
     meta: StadesterWireMeta
     min_pop: number
   } | null>(null)
+  let month_ref = useRef<number | undefined>(options.month)
   let playback_speed_ref = useRef<number>(playback_speed)
   let prefetch_in_flight_ref = useRef<Set<string>>(new Set())
   let request_epoch_ref = useRef<number>(0)
@@ -526,6 +527,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   let stadester_revision: number
   let wire_buffer: ArrayBuffer | null
   let wire_meta: StadesterWireMeta | null
+  let year_ref = useRef<number>(year)
 
   //Function body
   ;[cities, set_cities] = useState<CityPoint[]>([])
@@ -563,10 +565,13 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   abort_controller_ref = useRef<AbortController | null>(null)
   available_keyframes_ref.current = available_keyframes
   client_cache_ref = useRef<Map<string, CityPoint[]>>(new Map())
+  day_ref.current = options.day
   full_city_cache_ref = useRef<Map<string, CityFullRecord>>(new Map())
   is_playing_ref.current = is_playing
+  month_ref.current = options.month
   playback_speed_ref.current = playback_speed
   snap_to_keyframes_ref.current = snap_to_keyframes
+  year_ref.current = year
 
   useEffect(() => {
     is_mounted_ref.current = true
@@ -592,6 +597,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
       if (arg0_clear_decoded) {
         client_cache_ref.current.clear()
         full_city_cache_ref.current.clear()
+        in_flight_full_city_ref.current.clear()
       }
       prefetch_in_flight_ref.current.clear()
       wire_retry_count_ref.current = 0
@@ -889,40 +895,51 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
 
   let effective_city_key = (options.selectedCityKey !== undefined) ? options.selectedCityKey : selected_city_key
 
-  //Fetch full city details when selected
-  fetch_full_city_record = useCallback(async function (arg0_key: string) {
-    let key = arg0_key
-    if (!key)
-      return null
+  //Fetch full city details when selected (stable across timeline ticks so playback never aborts hydration)
+  fetch_full_city_record = useCallback(function (arg0_key: string, arg1_hints?: FetchFullCityHints): Promise<CityFullRecord | null> {
+    if (!arg0_key)
+      return Promise.resolve(null)
 
-    let day = options.day
-    let month = options.month
-    let full_cache_key = `${dataset}:${key}:${year}:${month ?? ''}:${day ?? ''}`
-    if (full_city_cache_ref.current.has(full_cache_key))
-      return full_city_cache_ref.current.get(full_cache_key)!
+    let full_cache_key = `${dataset}:${arg0_key}`
+    let cached = full_city_cache_ref.current.get(full_cache_key)
+    if (cached)
+      return Promise.resolve(cached)
+    let pending = in_flight_full_city_ref.current.get(full_cache_key)
+    if (pending)
+      return pending
 
-    try {
-      let url = `/api/stadester/city?dataset=${encodeURIComponent(dataset)}&key=${encodeURIComponent(key)}&year=${encodeURIComponent(String(year))}`
-      if (month !== undefined)
-        url += `&month=${encodeURIComponent(String(month))}`
-      if (day !== undefined)
-        url += `&day=${encodeURIComponent(String(day))}`
-      let resp = await fetch(url)
-      if (!resp.ok)
+    let req_promise = (async () => {
+      try {
+        let params = new URLSearchParams({ dataset, key: arg0_key, year: String(year_ref.current) })
+        if (month_ref.current !== undefined) params.set('month', String(month_ref.current))
+        if (day_ref.current !== undefined) params.set('day', String(day_ref.current))
+        if (arg1_hints?.name) params.set('name', arg1_hints.name)
+        if (arg1_hints?.country) params.set('country', arg1_hints.country)
+        if (arg1_hints?.coords && Number.isFinite(arg1_hints.coords[0]) && Number.isFinite(arg1_hints.coords[1])) {
+          params.set('lat', String(arg1_hints.coords[0]))
+          params.set('lon', String(arg1_hints.coords[1]))
+        }
+        let resp = await fetch(`/api/stadester/city?${params.toString()}`)
+        if (!resp.ok)
+          return null
+        let data: CityFullRecord = await resp.json()
+        if (full_city_cache_ref.current.size >= 64) {
+          let first_key = full_city_cache_ref.current.keys().next().value
+          if (first_key) full_city_cache_ref.current.delete(first_key)
+        }
+        full_city_cache_ref.current.set(full_cache_key, data)
+        return data
+      } catch (arg0_e) {
+        console.error('[useStadesterCities] Failed to fetch full city record:', arg0_e)
         return null
-      let data: CityFullRecord = await resp.json()
-      if (full_city_cache_ref.current.size >= 64) {
-        let first_key = full_city_cache_ref.current.keys().next().value
-        if (first_key)
-          full_city_cache_ref.current.delete(first_key)
+      } finally {
+        in_flight_full_city_ref.current.delete(full_cache_key)
       }
-      full_city_cache_ref.current.set(full_cache_key, data)
-      return data
-    } catch (arg0_e) {
-      console.error('[useStadesterCities] Failed to fetch full city record:', arg0_e)
-      return null
-    }
-  }, [dataset, year, options.month, options.day, stadester_revision])
+    })()
+
+    in_flight_full_city_ref.current.set(full_cache_key, req_promise)
+    return req_promise
+  }, [dataset, stadester_revision])
 
   useEffect(() => {
     if (!effective_city_key) {

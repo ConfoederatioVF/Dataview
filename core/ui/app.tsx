@@ -22,7 +22,8 @@ import {
 } from '@framework/geopng/types.ts'
 import { useCountryStatsAsync } from '@framework/geopng/use_country_stats_async.ts'
 import { normaliseStadesterVersions, resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
-import { ATLAS_CONFIG, MAP_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, isPublicBuild, isRoleAllowed } from '@common'
+import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import { ATLAS_CONFIG, MAP_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, getDefaultBorderColourForBasemap, isPublicBuild, isRoleAllowed } from '@common'
 import { SidebarControls } from '@ui/leftbar/sidebar_controls'
 import { MapViewer } from '@ui/map/map_viewer'
 import { AnalyticsDrawer } from '@ui/rightbar/analytics_drawer'
@@ -233,6 +234,11 @@ export let App: React.FC = function () {
         ? ATLAS_CONFIG?.subadmin_borders
         : (ATLAS_CONFIG?.defacto_borders || ATLAS_CONFIG?.detailed_borders)
     let resolved_appearance = resolveHistoricalBordersAppearance(atlas_layer, DEFAULT_HISTORICAL_BORDERS_CONFIG)
+    let basemap_default_stroke = getDefaultBorderColourForBasemap(basemap, resolved_appearance.strokeColor)
+    let init_stroke_color = url_b?.strokeColor ?? basemap_default_stroke
+    let has_custom_stroke = (url_b?.hasCustomStrokeColor !== undefined)
+      ? Boolean(url_b.hasCustomStrokeColor)
+      : Boolean(url_b?.strokeColor && url_b.strokeColor.toLowerCase() !== basemap_default_stroke.toLowerCase())
     return {
       ...DEFAULT_HISTORICAL_BORDERS_CONFIG,
       ...resolved_appearance,
@@ -240,8 +246,9 @@ export let App: React.FC = function () {
       display_options: atlas_layer?.display_options,
       enabled: url_b?.enabled !== undefined ? url_b.enabled : default_borders_enabled,
       fillOpacity: url_b?.fillOpacity ?? resolved_appearance.fillOpacity,
+      hasCustomStrokeColor: has_custom_stroke,
       lineStyle: url_b?.lineStyle ?? DEFAULT_HISTORICAL_BORDERS_CONFIG.lineStyle,
-      strokeColor: url_b?.strokeColor ?? resolved_appearance.strokeColor,
+      strokeColor: init_stroke_color,
       strokeWidth: url_b?.strokeWidth ?? resolved_appearance.strokeWidth,
       unifiedTiers: url_b?.unifiedTiers ?? DEFAULT_HISTORICAL_BORDERS_CONFIG.unifiedTiers,
     }
@@ -374,6 +381,49 @@ export let App: React.FC = function () {
   })
   let [video_export_open, set_video_export_open] = useState<boolean>(false)
 
+  let basemap_ref = useRef<string>(basemap)
+  basemap_ref.current = basemap
+
+  let handle_set_basemap = useCallback<React.Dispatch<React.SetStateAction<string>>>((arg0_next) => {
+    let resolved_next = (typeof arg0_next === 'function')
+      ? arg0_next(basemap_ref.current)
+      : arg0_next
+    basemap_ref.current = resolved_next
+    set_basemap(resolved_next)
+    set_historical_borders_config((arg0_prev) => {
+      if (arg0_prev.hasCustomStrokeColor)
+        return arg0_prev
+      let next_stroke = getDefaultBorderColourForBasemap(resolved_next, arg0_prev.strokeColor)
+      if (arg0_prev.strokeColor && arg0_prev.strokeColor.toLowerCase() === next_stroke.toLowerCase())
+        return arg0_prev
+      return {
+        ...arg0_prev,
+        strokeColor: next_stroke,
+      }
+    })
+  }, [])
+
+  useEffect(() => {
+    let unsub = onConfigUpdate('map', (arg0_next_config) => {
+      if (arg0_next_config && typeof arg0_next_config === 'object')
+        Object.assign(MAP_CONFIG, arg0_next_config)
+      set_historical_borders_config((arg0_prev) => {
+        if (arg0_prev.hasCustomStrokeColor)
+          return arg0_prev
+        let next_stroke = getDefaultBorderColourForBasemap(basemap_ref.current, arg0_prev.strokeColor)
+        if (arg0_prev.strokeColor && arg0_prev.strokeColor.toLowerCase() === next_stroke.toLowerCase())
+          return arg0_prev
+        return {
+          ...arg0_prev,
+          strokeColor: next_stroke,
+        }
+      })
+    })
+    return () => {
+      unsub()
+    }
+  }, [])
+
   let raster_pipeline_ref = useRef<any>(null)
   let stadester_frame_sync_ref = useRef<boolean>(false)
 
@@ -390,6 +440,7 @@ export let App: React.FC = function () {
     set_active_layer_id,
     set_active_variable_selectors,
   } = useAppLayersSync({
+    basemap,
     default_data_layers,
     default_stadester_enabled,
     initial_url_state: effective_initial_state,
@@ -893,7 +944,7 @@ export let App: React.FC = function () {
     set_absolute_breaks,
     set_active_layer_id,
     set_active_variable_selectors,
-    set_basemap,
+    set_basemap: handle_set_basemap,
     set_binning_config,
     set_bounds_mode,
     set_circle_overlay_config,
@@ -1138,13 +1189,18 @@ export let App: React.FC = function () {
       windowYears: 5,
     })
 
+    let default_basemap = MAP_CONFIG.basemapLayers[0]?.id || 'dark'
+    let default_border_stroke = getDefaultBorderColourForBasemap(default_basemap, resolved_border_appearance.strokeColor)
+
     set_historical_borders_config({
       ...DEFAULT_HISTORICAL_BORDERS_CONFIG,
       ...resolved_border_appearance,
       dataset: default_border_dataset,
       display_options: border_layer?.display_options,
       enabled: default_borders_enabled,
+      hasCustomStrokeColor: false,
       lineStyle: DEFAULT_HISTORICAL_BORDERS_CONFIG.lineStyle,
+      strokeColor: default_border_stroke,
       unifiedTiers: DEFAULT_HISTORICAL_BORDERS_CONFIG.unifiedTiers,
     })
     set_stadester_config({
@@ -1194,7 +1250,8 @@ export let App: React.FC = function () {
     handle_toggle_countries_mode(false)
     set_map_modes(buildInitialMapModes(null, undefined, default_borders_enabled, false))
 
-    set_basemap(MAP_CONFIG.basemapLayers[0]?.id || 'dark')
+    basemap_ref.current = default_basemap
+    set_basemap(default_basemap)
     set_projection('Mercator')
     set_legend_position('top-left')
     set_light_mode(false)
@@ -1415,7 +1472,7 @@ export let App: React.FC = function () {
           renderedCanvas={rendered_canvas}
           rasterBounds={raster_bounds}
           basemap={basemap}
-          setBasemap={set_basemap}
+          setBasemap={handle_set_basemap}
           cameraStateRef={camera_state_ref}
           initialCamera={effective_initial_state.camera}
           initialSelectedCountryKeys={effective_initial_state.selectedCountryKeys}

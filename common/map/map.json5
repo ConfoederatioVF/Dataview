@@ -66,25 +66,30 @@
       id: "dark",
       label: "Dark",
       url: "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      defaultBorderColour: "#ffffff",
     },
     {
       id: "light",
       label: "Light",
       url: "https://services.arcgisonline.com/arcgis/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}",
+      defaultBorderColour: "#000000",
     },
     {
       id: "satellite",
       label: "Satellite",
       url: "https://services.arcgisonline.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}",
+      defaultBorderColour: "#ffffff",
     },
     {
       id: "topo",
       label: "Topographic",
       url: "https://services.arcgisonline.com/arcgis/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}",
+      defaultBorderColour: "#000000",
     },
     {
       id: "none",
       label: "No Basemap (Land/Sea)",
+      defaultBorderColour: "#ffffff",
     },
   ],
 }

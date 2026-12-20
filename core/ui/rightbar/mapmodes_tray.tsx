@@ -33,6 +33,7 @@ import { HistoricalBordersSettings } from './mapmodes/historical_borders_setting
 import { MapmodeTooltip } from './mapmodes/mapmode_tooltip'
 import { MobileDetailsTabsTray } from './mobile_details_tabs_tray'
 import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
+import type { FetchFullCityHints } from '@ui/map/use_stadester_cities'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { ParsedDataLayer } from '@server/layer_parser'
 
@@ -48,6 +49,7 @@ export interface MapmodesTrayProps {
   activeVariableSelectors?: Record<string, string | string[]>
   allCountries: CountryFeature[]
   analyticsOpen?: boolean
+  basemap?: string
   bordersData?: { features?: any[] } | null
   bottomClearance?: number
   cameraTilt?: number
@@ -55,7 +57,7 @@ export interface MapmodesTrayProps {
   countriesMode: boolean
   countryStats?: CountryStats | null
   expandedNodes?: Record<string, boolean>
-  fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
+  fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   focusedPanelId?: string | null
   heightmapConfig: HeightmapConfig
   historicalBordersConfig?: HistoricalBordersConfig
@@ -164,6 +166,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     activeVariableSelectors: active_variable_selectors = {},
     allCountries: all_countries,
     analyticsOpen: analytics_open = false,
+    basemap,
     bordersData: borders_data = null,
     bottomClearance: bottom_clearance,
     cameraTilt: camera_tilt,
@@ -793,6 +796,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                   key={`dataset_${arg0_folder_name}`}
                   activeLayerId={active_layer_id}
                   activeVariableSelectors={active_variable_selectors}
+                  basemap={basemap}
                   expandedNodes={expanded_nodes}
                   folderLayers={arg0_folder_layers}
                   folderName={arg0_folder_name}

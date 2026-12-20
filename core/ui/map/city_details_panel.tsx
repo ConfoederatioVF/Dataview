@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import ReactECharts from 'echarts-for-react'
 import { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
+import type { FetchFullCityHints } from './use_stadester_cities'
 import { ECHARTS_MINIMAP_SHADOW_SERIES_NAME, buildUniformMinimapShadowSeries } from '@ui/components/echarts_minimap'
 import { buildDataviewTooltipHtml, createDataviewEChartsTooltip, getDataviewEChartsTheme, useDataviewIsLightMode } from '@ui/components/echarts_tooltip'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
@@ -19,7 +20,7 @@ export interface CityDetailsPanelProps {
   cityKey?: string
   currentYear: number
   embedded?: boolean
-  fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
+  fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   focusPulse?: number
   onBack?: () => void
   onCenterCity?: () => void
@@ -94,27 +95,37 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   let z_index = props.zIndex
 
   //Declare local instance variables
+  let active_metric_label: string
   let active_metric_tab: 'population' | 'area' | 'density'
   let area_at_year: number | undefined
   let borders_data: { features?: any[] } | null | undefined
   let chart_option: any
   let city: CityFullRecord | CityPoint | null
+  let completed_fetch: { fetcher: CityDetailsPanelProps['fetchFullCityRecord']; key: string } | null
   let density_at_year: number | undefined
   let display_city_name: string
   let explicit_is_cap: boolean | undefined
   let format: ReturnType<typeof useLocalisation>['format']
   let formatted_current_year: string
   let full_record: CityFullRecord | null
-  let hydrated_city: CityFullRecord | null
+  let has_prop_series: boolean
+  let hydrated_state: { data: CityFullRecord; requested_key: string } | null
   let is_capital: boolean
+  let is_current_fetch_done: boolean
+  let is_loading_city: boolean
+  let is_loading_series: boolean
   let localisation: ReturnType<typeof useLocalisation>
+  let needs_fetch: boolean
   let other_names_list: string[]
   let polity_name: string | undefined
   let pop_at_year: number
+  let prop_hints_ref = useRef<FetchFullCityHints | undefined>(undefined)
   let resolved_city_key: string | null
   let resolved_sources: string[]
   let set_active_metric_tab: React.Dispatch<React.SetStateAction<'population' | 'area' | 'density'>>
-  let set_hydrated_city: React.Dispatch<React.SetStateAction<CityFullRecord | null>>
+  let set_completed_fetch: React.Dispatch<React.SetStateAction<{ fetcher: CityDetailsPanelProps['fetchFullCityRecord']; key: string } | null>>
+  let set_hydrated_state: React.Dispatch<React.SetStateAction<{ data: CityFullRecord; requested_key: string } | null>>
+  let set_is_loading_city: React.Dispatch<React.SetStateAction<boolean>>
   let shadow_series_data: Array<[number, number]>
   let t: ReturnType<typeof useLocalisation>['t']
   let timeseries_data: Array<[number, number]>
@@ -128,34 +139,81 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   t = localisation.t
 
   ;[active_metric_tab, set_active_metric_tab] = useState<'population' | 'area' | 'density'>('population')
-  ;[hydrated_city, set_hydrated_city] = useState<CityFullRecord | null>(null)
+  ;[completed_fetch, set_completed_fetch] = useState<{ fetcher: CityDetailsPanelProps['fetchFullCityRecord']; key: string } | null>(null)
+  ;[hydrated_state, set_hydrated_state] = useState<{ data: CityFullRecord; requested_key: string } | null>(null)
+  ;[is_loading_city, set_is_loading_city] = useState<boolean>(false)
 
   resolved_city_key = prop_city_key || (prop_city ? String(prop_city.key || prop_city.id || '') : null)
 
+  let prop_raw_coords = (prop_city as any)?.rawCoords
+  let prop_coords = (prop_city as any)?.coords
+  let resolved_hint_coords: [number, number] | undefined
+  if (prop_raw_coords && Number.isFinite(prop_raw_coords[0]) && Number.isFinite(prop_raw_coords[1])) {
+    resolved_hint_coords = [prop_raw_coords[1], prop_raw_coords[0]]
+  } else if (prop_coords && Number.isFinite(prop_coords[0]) && Number.isFinite(prop_coords[1])) {
+    resolved_hint_coords = (Math.abs(prop_coords[0]) > 90 && Math.abs(prop_coords[1]) <= 90)
+      ? [prop_coords[1], prop_coords[0]]
+      : [prop_coords[0], prop_coords[1]]
+  }
+  prop_hints_ref.current = prop_city
+    ? {
+        coords: resolved_hint_coords,
+        country: prop_city.country || undefined,
+        name: prop_city.name || undefined,
+      }
+    : undefined
+
+  let prop_pop = (prop_city as any)?.population
+  has_prop_series = Boolean(
+    prop_city &&
+    prop_pop &&
+    typeof prop_pop === 'object' &&
+    Object.keys(prop_pop).length > 0 &&
+    ((prop_city as any).resolved_sources !== undefined || (prop_city as any).source === undefined)
+  )
+  needs_fetch = Boolean(resolved_city_key && fetch_full_city_record && !has_prop_series)
+  is_current_fetch_done = Boolean(
+    completed_fetch &&
+    completed_fetch.key === resolved_city_key &&
+    completed_fetch.fetcher === fetch_full_city_record
+  )
+  is_loading_series = Boolean(needs_fetch && (is_loading_city || !is_current_fetch_done))
+
   useEffect(() => {
-    if (!resolved_city_key || !fetch_full_city_record)
+    if (!resolved_city_key || !fetch_full_city_record || has_prop_series) {
+      set_is_loading_city(false)
       return
-    let has_full_series = Boolean(
-      prop_city &&
-      typeof (prop_city as any).population === 'object' &&
-      (prop_city as any).population &&
-      ((prop_city as any).resolved_sources !== undefined || (prop_city as any).source === undefined)
-    )
-    if (has_full_series)
-      return
+    }
     let active = true
-    fetch_full_city_record(resolved_city_key).then((arg0_rec) => {
-      if (active && arg0_rec)
-        set_hydrated_city(arg0_rec)
-    })
+    set_is_loading_city(true)
+    fetch_full_city_record(resolved_city_key, prop_hints_ref.current)
+      .then((arg0_rec) => {
+        if (!active)
+          return
+        if (arg0_rec)
+          set_hydrated_state({ data: arg0_rec, requested_key: resolved_city_key! })
+        set_completed_fetch({ fetcher: fetch_full_city_record, key: resolved_city_key! })
+        set_is_loading_city(false)
+      })
+      .catch(() => {
+        if (!active)
+          return
+        set_completed_fetch({ fetcher: fetch_full_city_record, key: resolved_city_key! })
+        set_is_loading_city(false)
+      })
     return () => {
       active = false
     }
-  }, [resolved_city_key, fetch_full_city_record, prop_city, Math.round(current_year)])
+  }, [resolved_city_key, fetch_full_city_record, has_prop_series])
 
   city = useMemo(() => {
-    let valid_hydrated = hydrated_city && (!resolved_city_key || hydrated_city.key === resolved_city_key || String(hydrated_city.id) === resolved_city_key)
-      ? hydrated_city
+    let valid_hydrated = hydrated_state && (
+      !resolved_city_key ||
+      hydrated_state.requested_key === resolved_city_key ||
+      hydrated_state.data.key === resolved_city_key ||
+      String(hydrated_state.data.id) === resolved_city_key
+    )
+      ? hydrated_state.data
       : null
     if (valid_hydrated && prop_city) {
       return {
@@ -167,7 +225,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
       } as CityFullRecord
     }
     return valid_hydrated || prop_city
-  }, [hydrated_city, prop_city, resolved_city_key])
+  }, [hydrated_state, prop_city, resolved_city_key])
 
   let is_light_mode = useDataviewIsLightMode()
   full_record = city ? (city as CityFullRecord) : null
@@ -399,15 +457,17 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
     if (!target_obj)
       return []
 
-    let keys = Object.keys(target_obj).map(Number).sort((arg0_a, arg0_b) => arg0_a - arg0_b)
+    let entries = Object.entries(target_obj)
     let points: Array<[number, number]> = []
 
-    for (let i = 0; i < keys.length; i++) {
-      let yr = keys[i]
-      let val = target_obj[String(yr)]
-      if (val !== undefined && typeof val === 'number' && !Number.isNaN(val))
+    for (let i = 0; i < entries.length; i++) {
+      let yr = Number(entries[i][0])
+      let raw_val = entries[i][1]
+      let val = typeof raw_val === 'number' ? raw_val : Number(raw_val)
+      if (Number.isFinite(yr) && Number.isFinite(val))
         points.push([yr, val])
     }
+    points.sort((arg0_a, arg0_b) => arg0_a[0] - arg0_b[0])
 
     return points
   }, [full_record, active_metric_tab])
@@ -661,6 +721,12 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
     </div>
   ) : null
 
+  active_metric_label = active_metric_tab === 'population'
+    ? t.mapPanels.cityDetails.population
+    : active_metric_tab === 'area'
+      ? t.mapPanels.cityDetails.area
+      : t.mapPanels.cityDetails.density
+
   //Return statement
   return (
     <DraggableInfoPopup
@@ -831,9 +897,14 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
             option={chart_option}
             style={{ height: '100%', width: '100%' }}
           />
+        ) : is_loading_series ? (
+          <div className="h-full flex items-center justify-center gap-2 text-xs text-muted-foreground">
+            <Icon name="sync" className="animate-spin text-sm text-primary" />
+            <span>{format(t.mapPanels.cityDetails.loadingRecords || 'Loading historical £1£ records...', active_metric_label)}</span>
+          </div>
         ) : (
           <div className="h-full flex items-center justify-center text-xs text-muted-foreground">
-            {format(t.mapPanels.cityDetails.noHistoricalRecords, active_metric_tab === 'population' ? t.mapPanels.cityDetails.population : active_metric_tab === 'area' ? t.mapPanels.cityDetails.area : t.mapPanels.cityDetails.density)}
+            {format(t.mapPanels.cityDetails.noHistoricalRecords, active_metric_label)}
           </div>
         )}
       </div>

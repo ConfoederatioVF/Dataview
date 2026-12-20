@@ -21,6 +21,7 @@ import {
   type RsnaDatasetMode,
 } from './use_rsna_layer'
 import type { FloatingInfoPanelItem } from './use_floating_info_panels'
+import type { FetchFullCityHints } from './use_stadester_cities'
 
 export interface FloatingInfoPanelsOverlayProps {
   activeRsnaBucket: string
@@ -32,7 +33,7 @@ export interface FloatingInfoPanelsOverlayProps {
   currentYear: number
   dataLayers?: Record<string, any> | null
   deckRef: React.RefObject<any>
-  fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
+  fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   historicalBordersConfig?: { dataset?: string } | null
   isCalculatingStats?: boolean
   isSubadminBordersActive?: boolean

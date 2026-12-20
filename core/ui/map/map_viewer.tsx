@@ -11,7 +11,7 @@ import {
   transformGeometryToEqualEarth,
 } from '@framework/geopng/equal_earth.ts'
 import { type CityPoint, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
-import { MAP_CONFIG } from '@common'
+import { MAP_CONFIG, getDefaultBorderColourForBasemap } from '@common'
 import { getAppViewportSize, getTouchCssPixelScale, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
 import { ClickInfoPanel, type CursorPosStore } from './click_info_panel'
@@ -557,7 +557,23 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let [internal_show_graticule, set_internal_show_graticule] = useState(true)
   let [internal_show_tooltips, set_internal_show_tooltips] = useState(true)
   let basemap = (props.basemap !== undefined) ? props.basemap : internal_basemap
-  let set_basemap = props.setBasemap || set_internal_basemap
+  let handle_internal_set_basemap = useCallback<React.Dispatch<React.SetStateAction<string>>>((arg0_next) => {
+    set_internal_basemap((arg0_prev_bm) => {
+      let resolved_next = (typeof arg0_next === 'function') ? arg0_next(arg0_prev_bm) : arg0_next
+      if (set_historical_borders_config) {
+        set_historical_borders_config((arg0_prev) => {
+          if (arg0_prev.hasCustomStrokeColor)
+            return arg0_prev
+          let next_stroke = getDefaultBorderColourForBasemap(resolved_next, arg0_prev.strokeColor)
+          if (arg0_prev.strokeColor && arg0_prev.strokeColor.toLowerCase() === next_stroke.toLowerCase())
+            return arg0_prev
+          return { ...arg0_prev, strokeColor: next_stroke }
+        })
+      }
+      return resolved_next
+    })
+  }, [set_historical_borders_config])
+  let set_basemap = props.setBasemap || handle_internal_set_basemap
   let show_graticule = (props.showGraticule !== undefined) ? props.showGraticule : internal_show_graticule
   let set_show_graticule = props.setShowGraticule || set_internal_show_graticule
   let show_tooltips = (props.showTooltips !== undefined) ? props.showTooltips : internal_show_tooltips
@@ -1995,6 +2011,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
               : (effective_country_features.length > 0 ? effective_country_features : country_features)
           }
           analyticsOpen={props.analyticsOpen}
+          basemap={basemap}
           bordersData={sovereign_borders_data || historical_borders_result.bordersData}
           bottomClearance={effective_mapmodes_bottom}
           legendPosition={legend_position}

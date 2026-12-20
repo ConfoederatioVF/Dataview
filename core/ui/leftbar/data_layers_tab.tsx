@@ -14,12 +14,13 @@ import { HistoricalBordersSettings } from '@ui/rightbar/mapmodes/historical_bord
 import { StadesterSettings } from '@ui/rightbar/mapmodes/stadester_settings'
 import { useLocalisation } from '@localisation'
 
-import { UserRole, isPublicBuild, isRoleAllowed } from '@common'
+import { UserRole, isPublicBuild, isRoleAllowed, resolveEffectiveBorderStrokeColour } from '@common'
 export type { UserRole }
 
 export interface DataLayersTabProps {
   activeLayerId: string | null
   activeVariableSelectors: Record<string, string | string[]>
+  basemap?: string
   historicalBordersConfig?: HistoricalBordersConfig
   isLoadingLayers?: boolean
   layers: Record<string, ParsedDataLayer>
@@ -40,15 +41,18 @@ export interface DataLayersTabProps {
  * @param {HistoricalBordersConfig} arg0_prev
  * @param {ParsedDataLayer} arg1_layer
  * @param {boolean} arg2_toggle_if_active
+ * @param {string} [arg3_basemap]
  *
  * @returns {HistoricalBordersConfig}
  */
 function applyBorderLayerSelection (
   arg0_prev: HistoricalBordersConfig,
   arg1_layer: ParsedDataLayer,
-  arg2_toggle_if_active: boolean
+  arg2_toggle_if_active: boolean,
+  arg3_basemap?: string
 ): HistoricalBordersConfig {
   //Convert from parameters
+  let basemap = arg3_basemap
   let layer = arg1_layer
   let prev = arg0_prev
   let toggle_if_active = arg2_toggle_if_active
@@ -56,6 +60,7 @@ function applyBorderLayerSelection (
   //Declare local instance variables
   let is_currently_active = prev.enabled && isBorderDatasetMatch(prev.dataset, layer.id)
   let next_dataset: string
+  let next_stroke: string
   let resolved_appearance: Partial<HistoricalBordersConfig>
 
   //Guard clauses
@@ -71,6 +76,12 @@ function applyBorderLayerSelection (
     ? normaliseBorderDatasetId(prev.dataset)
     : normaliseBorderDatasetId(layer.id)
   resolved_appearance = resolveHistoricalBordersAppearance(layer, prev)
+  next_stroke = resolveEffectiveBorderStrokeColour(
+    basemap,
+    resolved_appearance.strokeColor,
+    prev.strokeColor,
+    prev.hasCustomStrokeColor
+  )
 
   //Return statement
   return {
@@ -79,6 +90,7 @@ function applyBorderLayerSelection (
     dataset: next_dataset,
     display_options: layer.display_options || prev.display_options,
     enabled: true,
+    strokeColor: next_stroke,
   }
 }
 
@@ -95,6 +107,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
   let {
     activeLayerId: active_layer_id,
     activeVariableSelectors: active_variable_selectors,
+    basemap,
     historicalBordersConfig: historical_borders_config,
     isLoadingLayers: is_loading_layers = false,
     layers,
@@ -354,7 +367,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                 onClick={() => {
                   if (accessible) {
                     if (is_borders && on_change_historical_borders_config) {
-                      on_change_historical_borders_config((arg0_prev) => applyBorderLayerSelection(arg0_prev, arg0_layer, true))
+                      on_change_historical_borders_config((arg0_prev) => applyBorderLayerSelection(arg0_prev, arg0_layer, true, basemap))
                     } else if (is_vector_overlay && is_stadester && on_change_stadester_config) {
                       on_change_stadester_config((arg0_prev) => ({
                         ...arg0_prev,
@@ -418,7 +431,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                         checked={is_overlay_active}
                         onChange={() => {
                           if (is_borders && on_change_historical_borders_config) {
-                            on_change_historical_borders_config((arg0_prev) => applyBorderLayerSelection(arg0_prev, arg0_layer, false))
+                            on_change_historical_borders_config((arg0_prev) => applyBorderLayerSelection(arg0_prev, arg0_layer, false, basemap))
                           } else if (is_stadester && on_change_stadester_config) {
                             on_change_stadester_config((arg0_prev) => ({
                               ...arg0_prev,
@@ -456,6 +469,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
               {is_borders && is_overlay_active && historical_borders_config && on_change_historical_borders_config && (
                 <div className="px-3 pb-3 pt-1 border-t border-border/40 bg-card/60">
                   <HistoricalBordersSettings
+                    basemap={basemap}
                     config={historical_borders_config}
                     onChangeConfig={on_change_historical_borders_config}
                   />

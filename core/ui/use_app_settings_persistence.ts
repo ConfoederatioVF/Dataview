@@ -218,6 +218,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       dataset: opts.historical_borders_config.dataset,
       enabled: opts.historical_borders_config.enabled,
       fillOpacity: opts.historical_borders_config.fillOpacity,
+      hasCustomStrokeColor: Boolean(opts.historical_borders_config.hasCustomStrokeColor),
       lineStyle: opts.historical_borders_config.lineStyle,
       strokeColor: opts.historical_borders_config.strokeColor,
       strokeWidth: opts.historical_borders_config.strokeWidth,

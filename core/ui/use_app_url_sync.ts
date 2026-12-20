@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { MAP_CONFIG, STADESTER_CONFIG } from '@common'
+import { MAP_CONFIG, STADESTER_CONFIG, getDefaultBorderColourForBasemap } from '@common'
 import {
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
   normaliseBorderDatasetId,
@@ -136,6 +136,7 @@ export interface UseAppUrlSyncResult {
  * @param {Record<string, string | string[]>} arg1_selectors
  * @param {Record<string, ParsedDataLayer>} arg2_layers
  * @param {HistoricalBordersConfig} arg3_borders_config
+ * @param {string} [arg4_basemap]
  *
  * @returns {ShareUrlDefaultsContext}
  */
@@ -143,10 +144,12 @@ function buildDefaultsContext (
   arg0_active_layer: ParsedDataLayer | null,
   arg1_selectors: Record<string, string | string[]>,
   arg2_layers: Record<string, ParsedDataLayer>,
-  arg3_borders_config: HistoricalBordersConfig
+  arg3_borders_config: HistoricalBordersConfig,
+  arg4_basemap?: string
 ): ShareUrlDefaultsContext {
   //Convert from parameters
   let active_layer = arg0_active_layer
+  let basemap = arg4_basemap
   let borders_config = arg3_borders_config
   let layers = arg2_layers
   let selectors = arg1_selectors
@@ -186,7 +189,7 @@ function buildDefaultsContext (
     borderDefaults: {
       fillOpacity: resolved_border.fillOpacity,
       lineStyle: 'solid',
-      strokeColor: resolved_border.strokeColor,
+      strokeColor: getDefaultBorderColourForBasemap(basemap, resolved_border.strokeColor),
       strokeWidth: resolved_border.strokeWidth,
     },
     defaultPercentileBreaks: MAP_CONFIG.defaultPercentileBreaks,
@@ -323,7 +326,8 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       cur.active_layer,
       cur.active_variable_selectors,
       cur.layers,
-      cur.historical_borders_config
+      cur.historical_borders_config,
+      cur.basemap
     )
     return buildShareUrl(snapshot, defaults)
   }, [])
@@ -461,8 +465,29 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
         cur.set_rsna_config((arg0_prev) => ({ ...arg0_prev, ...parsed.rsna }))
       if (parsed.stadester)
         cur.set_stadester_config((arg0_prev) => ({ ...arg0_prev, ...parsed.stadester }))
-      if (parsed.borders)
-        cur.set_historical_borders_config((arg0_prev) => ({ ...arg0_prev, ...parsed.borders }))
+      if (parsed.display) {
+        let d = parsed.display
+        if (d.basemap) cur.set_basemap(d.basemap)
+        if (d.showGraticule !== undefined) cur.set_show_graticule(d.showGraticule)
+        if (d.legendPosition) cur.set_legend_position(d.legendPosition)
+        if (d.lightMode !== undefined) cur.set_light_mode(d.lightMode)
+        if (d.showTooltips !== undefined) cur.set_show_tooltips(d.showTooltips)
+        if (d.uiVisible !== undefined) cur.set_ui_visible(d.uiVisible)
+      }
+      if (parsed.borders) {
+        let next_basemap = parsed.display?.basemap || cur.basemap
+        let bm_default = getDefaultBorderColourForBasemap(next_basemap)
+        cur.set_historical_borders_config((arg0_prev) => {
+          let has_explicit_sc = Boolean(parsed.borders!.strokeColor)
+          let next_sc = has_explicit_sc ? parsed.borders!.strokeColor! : bm_default
+          return {
+            ...arg0_prev,
+            ...parsed.borders,
+            hasCustomStrokeColor: has_explicit_sc && next_sc.toLowerCase() !== bm_default.toLowerCase(),
+            strokeColor: next_sc,
+          }
+        })
+      }
       if (parsed.heightmap) {
         cur.set_heightmap_config((arg0_prev) => ({ ...arg0_prev, ...parsed.heightmap }))
         if (parsed.heightmap.enabled !== undefined) {
@@ -502,15 +527,6 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       }
       if (parsed.binning)
         cur.set_binning_config((arg0_prev) => ({ ...arg0_prev, ...parsed.binning }))
-      if (parsed.display) {
-        let d = parsed.display
-        if (d.basemap) cur.set_basemap(d.basemap)
-        if (d.showGraticule !== undefined) cur.set_show_graticule(d.showGraticule)
-        if (d.legendPosition) cur.set_legend_position(d.legendPosition)
-        if (d.lightMode !== undefined) cur.set_light_mode(d.lightMode)
-        if (d.showTooltips !== undefined) cur.set_show_tooltips(d.showTooltips)
-        if (d.uiVisible !== undefined) cur.set_ui_visible(d.uiVisible)
-      }
     }
 
     window.addEventListener('popstate', handlePopState)

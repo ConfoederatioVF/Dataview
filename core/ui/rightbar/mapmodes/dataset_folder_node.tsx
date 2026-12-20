@@ -9,6 +9,7 @@ import { DataLayerNode } from './data_layer_node'
 export interface DatasetFolderNodeProps {
   activeLayerId: string | null
   activeVariableSelectors: Record<string, string | string[]>
+  basemap?: string
   expandedNodes: Record<string, boolean>
   folderLayers: ParsedDataLayer[]
   folderName: string
@@ -46,6 +47,7 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
   //Convert from parameters
   let active_layer_id = arg0_props.activeLayerId
   let active_variable_selectors = arg0_props.activeVariableSelectors
+  let basemap = arg0_props.basemap
   let expanded_nodes = arg0_props.expandedNodes
   let folder_layers = arg0_props.folderLayers
   let folder_name = arg0_props.folderName
@@ -118,6 +120,7 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
               key={arg0_layer.id}
               activeLayerId={active_layer_id}
               activeVariableSelectors={active_variable_selectors}
+              basemap={basemap}
               depth={0}
               expandedNodes={expanded_nodes}
               historicalBordersConfig={historical_borders_config}

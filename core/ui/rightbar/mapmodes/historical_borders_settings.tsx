@@ -11,9 +11,11 @@ import {
 import { Icon } from '@ui/components/icon'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
 import { Slider } from '@ui/components/slider'
+import { getDefaultBorderColourForBasemap } from '@common'
 import { useLocalisation } from '@localisation'
 
 export interface HistoricalBordersSettingsProps {
+  basemap?: string
   config: HistoricalBordersConfig
   displayOptions?: HistoricalBordersDisplayOptions
   onChangeConfig: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
@@ -40,12 +42,14 @@ let PRESET_COLOURS = [
 export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> = function (arg0_props) {
   //Convert from parameters
   let props = arg0_props
+  let basemap = props.basemap
   let config = props.config
   let display_options = props.displayOptions
   let on_change_config = props.onChangeConfig
 
   //Declare local instance variables
   let active_subadmin_dataset = normaliseBorderDatasetId(config.dataset, 'adm_unified_borders')
+  let default_stroke_color: string
   let fill_opacity: number
   let fill_opacity_range: [number, number]
   let fill_opacity_step: number
@@ -63,7 +67,8 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
   fill_opacity = (config.fillOpacity !== undefined)
     ? Math.min(fill_opacity_range[1], Math.max(fill_opacity_range[0], config.fillOpacity))
     : resolved_appearance.fillOpacity
-  stroke_color = config.strokeColor || resolved_appearance.strokeColor || '#ffffff'
+  default_stroke_color = getDefaultBorderColourForBasemap(basemap, resolved_appearance.strokeColor)
+  stroke_color = config.strokeColor || default_stroke_color
   stroke_width = (config.strokeWidth !== undefined)
     ? Math.min(stroke_width_range[1], Math.max(stroke_width_range[0], config.strokeWidth))
     : resolved_appearance.strokeWidth
@@ -131,8 +136,10 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
               value={stroke_color}
               onChange={(arg0_e) => {
                 let next_color = arg0_e.target.value
+                let is_custom = next_color.toLowerCase() !== default_stroke_color.toLowerCase()
                 on_change_config((arg0_prev) => ({
                   ...arg0_prev,
+                  hasCustomStrokeColor: is_custom,
                   strokeColor: next_color,
                 }))
               }}
@@ -153,8 +160,10 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
                 key={arg0_item.colour}
                 type="button"
                 onClick={() => {
+                  let is_custom = arg0_item.colour.toLowerCase() !== default_stroke_color.toLowerCase()
                   on_change_config((arg0_prev) => ({
                     ...arg0_prev,
+                    hasCustomStrokeColor: is_custom,
                     strokeColor: arg0_item.colour,
                   }))
                 }}

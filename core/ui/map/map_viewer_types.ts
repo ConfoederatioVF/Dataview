@@ -21,6 +21,7 @@ import type { ParsedDataLayer } from '@server/layer_parser.ts'
 import type { UrlCameraState } from '@framework/utils/url_state.ts'
 import type { UserRole } from '@common'
 import type { RsnaConfig } from './use_rsna_layer'
+import type { FetchFullCityHints } from './use_stadester_cities'
 
 export interface MapViewerProps {
   activeLayerId?: string | null
@@ -42,7 +43,7 @@ export interface MapViewerProps {
   deferredSelectedCountries?: CountryFeature[]
   drawPoints?: [number, number][]
   drawnPolygonFeature?: CountryFeature | null
-  fetchFullCityRecord?: (arg0_key: string) => Promise<CityFullRecord | null>
+  fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   frameSyncPendingRef?: React.MutableRefObject<boolean>
   heightmapConfig: HeightmapConfig
   hideColourbar?: boolean

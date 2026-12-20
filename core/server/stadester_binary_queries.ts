@@ -1553,7 +1553,7 @@ export function queryBinaryCityByKey (
     let r_idx = store.region_idx[idx]
     let reg_str = (r_idx !== 65535 && r_idx < store.regions.length) ? store.regions[r_idx] : undefined
 
-    if (!detail) {
+    let buildStorePopulation = function (): { population: Record<string, number>; years: number[] } {
       let pop_obj: Record<string, number> = {}
       let yrs: number[] = []
       let p_off = store.pop_offset[idx]
@@ -1563,6 +1563,11 @@ export function queryBinaryCityByKey (
         yrs.push(yr)
         pop_obj[String(yr)] = store.pop_vals[p_off + x]
       }
+      return { population: pop_obj, years: yrs }
+    }
+
+    if (!detail) {
+      let built = buildStorePopulation()
       detail = {
         coords: [store.lat[idx], store.lon[idx]],
         country: country_str || undefined,
@@ -1573,10 +1578,18 @@ export function queryBinaryCityByKey (
         min_year: store.min_year[idx],
         name: name_str,
         other_names: other_str ? other_str.split('\x1f') : undefined,
-        population: pop_obj,
+        population: built.population,
         region: reg_str,
-        years: yrs,
+        years: built.years,
       }
+    } else if (
+      store.pop_len[idx] > 0 &&
+      (!detail.population || typeof detail.population !== 'object' || Object.keys(detail.population).length === 0)
+    ) {
+      let built = buildStorePopulation()
+      detail.population = built.population
+      if (!Array.isArray(detail.years) || detail.years.length === 0)
+        detail.years = built.years
     }
 
     detail.name = name_str || detail.name

@@ -389,8 +389,6 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   useLayoutEffect(() => {
     if (!worker_ref.current)
       return
-    if (!has_worker_data_ref.current && !is_viewport_active)
-      return
 
     let dataset = effective_dataset
     let include_aliases = effective_include_aliases
@@ -570,8 +568,6 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   //4. Off-thread screenspace viewport streaming (and high-cap/All world streaming) inside the Web Worker
   useEffect(() => {
     if (!worker_ref.current)
-      return
-    if (!has_worker_data_ref.current && !is_viewport_active)
       return
 
     let cancelStream = function (arg0_restore_base: boolean): void {

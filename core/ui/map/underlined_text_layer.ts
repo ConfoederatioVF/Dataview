@@ -277,6 +277,8 @@ export class UnderlinedTextLayer<DataT = any, ExtraPropsT extends {} = {}> exten
             update_triggers?.getUnderlineColor,
             update_triggers?.getText,
             update_triggers?.getSize,
+            update_triggers?.getTextAnchor,
+            update_triggers?.getAlignmentBaseline,
           ],
           getFillColor: update_triggers?.getUnderlineColor || update_triggers?.getColor,
           getLabelDepthOrder: [data_len],

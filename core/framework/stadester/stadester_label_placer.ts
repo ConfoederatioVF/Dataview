@@ -292,6 +292,7 @@ export function placeColumnarViewportLabels (
     ? Math.max(0.5, Math.min(2.0, req.labelFontSize))
     : 1.0
   let is_unit_font_scale = Math.abs(label_font_scale - 1.0) <= 1e-4
+  let eff_font_scale = is_unit_font_scale ? 1.0 : label_font_scale
   let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling && is_unit_font_scale)
   let use_dead_bits = can_drop_dead_cells
   let coll_state = resetFlatCollisionState(window_w, window_h, use_dead_bits)
@@ -358,7 +359,9 @@ export function placeColumnarViewportLabels (
     is_equal_earth,
     is_globe,
     is_unit_contrast: ctx.is_unit_contrast,
-    label_font_scale: is_unit_font_scale ? 1.0 : label_font_scale,
+    label_font_scale: eff_font_scale,
+    label_pad_x: 4*eff_font_scale,
+    label_pad_y: 2*eff_font_scale,
     lbl_wrap: label_bbox[0] > label_bbox[2],
     m_c_lng: view_state?.longitude ?? 0,
     m_c_merc_y: (!is_cartesian && !is_globe) ? calcMercatorYFast(view_state?.latitude ?? 20) : 0,
@@ -371,13 +374,13 @@ export function placeColumnarViewportLabels (
     m_ws_over_360: m_world_size/360,
     max_candidates,
     max_radius: ctx.max_radius,
-    max_x_lim: window_w + 80,
-    max_y_lim: window_h + 40,
+    max_x_lim: window_w + ctx.max_radius,
+    max_y_lim: window_h + ctx.max_radius,
     merc_is_flat,
     min_pop_floor: thresholds.labelMinPop,
     min_radius: ctx.min_radius,
-    min_x_lim: -80,
-    min_y_lim: -40,
+    min_x_lim: -ctx.max_radius,
+    min_y_lim: -ctx.max_radius,
     n_bound: label_bbox[3],
     parseHexColorToRgba,
     placed_labels: [],

@@ -41,6 +41,8 @@ export interface OverlayGraphChartTitles {
   nw: string
   se: string
   sw: string
+  worldGdpTitle?: string
+  worldPopTitle?: string
   worldPrefix?: string
 }
 
@@ -193,6 +195,7 @@ export function renderOverlayGraphCanvas (
         windowStart: frame.window_start,
         worldIndicator: shouldShowWorldOnChart('economy')
           ? {
+              fallbackTitle: opts.titles.worldGdpTitle || 'GDP PPP, FY$2000',
               fontSize: world_val_sz,
               text: `${opts.titles.worldPrefix || '(World)'} ${formatEuropeanInteger(frame.world_gdp)}`,
             }
@@ -216,6 +219,7 @@ export function renderOverlayGraphCanvas (
         windowStart: frame.window_start,
         worldIndicator: shouldShowWorldOnChart('population')
           ? {
+              fallbackTitle: opts.titles.worldPopTitle || 'Population',
               fontSize: world_val_sz,
               text: `${opts.titles.worldPrefix || '(World)'} ${formatEuropeanInteger(frame.world_pop)}`,
             }
@@ -626,6 +630,7 @@ function renderLineQuadrant (
     windowEnd: number
     windowStart: number
     worldIndicator?: {
+      fallbackTitle: string
       fontSize: number
       text: string
     }
@@ -649,6 +654,13 @@ function renderLineQuadrant (
   let tick_sz = Math.round(9*scale)
 
   //Function body
+  let is_empty_series = series.length === 0
+  let world_block_top = box.y
+  if (is_empty_series && opts.worldIndicator) {
+    let block_h = opts.worldIndicator.fontSize + 5 + title_sz
+    world_block_top = Math.max(box.y, box.y + box.h - block_h - 4)
+  }
+
   if (opts.worldIndicator) {
     let wi = opts.worldIndicator
     let eff_sz = wi.fontSize
@@ -661,12 +673,20 @@ function renderLineQuadrant (
     }
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
-    let baseline_y = box.y + wi.fontSize
+    let baseline_y = world_block_top + wi.fontSize
     drawCrispText(ctx, wi.text, box.x + pad_left, baseline_y, palette.font_css, palette, halo)
   }
 
-  if (series.length === 0)
+  if (is_empty_series) {
+    if (opts.worldIndicator) {
+      ctx.textBaseline = 'top'
+      ctx.textAlign = 'left'
+      ctx.font = `700 ${title_sz}px ${FONT_FAMILY}`
+      let subtitle_y = world_block_top + opts.worldIndicator.fontSize + 6
+      drawCrispText(ctx, opts.worldIndicator.fallbackTitle, box.x + pad_left, subtitle_y, palette.font_css, palette, halo)
+    }
     return
+  }
 
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
@@ -765,6 +785,8 @@ function renderLineQuadrant (
   let base_lw = Math.max(0.5, Math.min(5, app.lineWidth || 1.6))
   let label_candidates: Array<{
     color: string
+    current_value: number
+    full_name: string
     name_text: string
     raw_y: number
     rank: number
@@ -817,6 +839,8 @@ function renderLineQuadrant (
 
     label_candidates.push({
       color: stroke_colour,
+      current_value: ser.current_value,
+      full_name: ser.full_name,
       name_text: ser.short_name,
       raw_y: ty,
       rank: ser.rank,
@@ -836,14 +860,15 @@ function renderLineQuadrant (
   }
   ctx.restore()
 
-  //Collision-resolved direct right-side labels (top-ranked prioritised to fit available height)
+  //Collision-resolved direct right-side labels (top-ranked prioritised; overflow moves inside left plot area)
   let lbl_font = Math.max(7.5, Math.round(8.8*scale))
   let min_gap = lbl_font + 3.2
   let max_labels = Math.max(1, Math.floor((plot_h + 6)/min_gap))
-  let kept = label_candidates
-    .sort((arg0_a, arg1_b) => arg0_a.rank - arg1_b.rank)
+  let ranked = [...label_candidates].sort((arg0_a, arg1_b) => arg0_a.rank - arg1_b.rank)
+  let kept = ranked
     .slice(0, max_labels)
     .sort((arg0_a, arg1_b) => arg0_a.raw_y - arg1_b.raw_y)
+  let overflow = ranked.slice(max_labels)
 
   //Iterative relaxation to resolve overlaps while staying inside [plot_y, plot_y + plot_h]
   for (let pass = 0; pass < 6; pass++) {
@@ -900,5 +925,48 @@ function renderLineQuadrant (
       ? `${val_prefix}${truncateOverlayText(ctx, lb.name_text, remaining_w)}`
       : lb.val_text
     drawCrispText(ctx, final_txt, label_x, lb.y, lbl_colour, palette, halo)
+  }
+
+  //Overflow polity list placed cleanly inside the left side of the line plot (never occluding Y-axis number breaks)
+  if (overflow.length > 0 && plot_w >= 64) {
+    let ov_gap = lbl_font + 2.8
+    let col_rows = Math.max(1, Math.floor((plot_h - 6)/ov_gap))
+    let inner_x0 = plot_x + 6
+    let inner_w = Math.max(24, plot_w - 14)
+    let col_gap_ov = 8
+    let min_col_w = Math.max(44, Math.round(54*scale))
+    let max_cols = Math.max(1, Math.floor((inner_w + col_gap_ov)/(min_col_w + col_gap_ov)))
+    let eff_cols = Math.min(Math.max(1, Math.ceil(overflow.length/col_rows)), max_cols)
+    let col_w = eff_cols === 1
+      ? Math.max(28, Math.min(inner_w, Math.max(max_lbl_w, Math.round(inner_w*0.62))))
+      : Math.max(28, (inner_w - col_gap_ov*(eff_cols - 1))/eff_cols)
+    let max_ov = Math.min(overflow.length, eff_cols*col_rows)
+    let start_y = plot_y + Math.max(5, lbl_font*0.6)
+
+    for (let i = 0; i < max_ov; i++) {
+      let lb = overflow[i]
+      let col_idx = Math.floor(i/col_rows)
+      let row_idx = i%col_rows
+      let ox = inner_x0 + col_idx*(col_w + col_gap_ov)
+      let oy = start_y + row_idx*ov_gap
+      let lbl_colour = use_constant_text ? palette.font_css : lb.color
+      let val_prefix = `${lb.val_text} `
+      let val_w = ctx.measureText(val_prefix).width
+      let remaining_w = col_w - val_w
+      let final_txt = remaining_w > 12
+        ? `${val_prefix}${truncateOverlayText(ctx, lb.name_text, remaining_w)}`
+        : lb.val_text
+      drawCrispText(ctx, final_txt, ox, oy, lbl_colour, palette, halo)
+
+      opts.hitTargets.push({
+        color: lb.color,
+        detailLines: [
+          `#${lb.rank} · ${formatEuropeanAbbrev(lb.current_value, 2)}${opts.unitSuffix}`,
+        ],
+        quadrant: opts.quadrant,
+        rect: { h: ov_gap, w: Math.min(col_w, ctx.measureText(final_txt).width + 4), x: ox, y: oy - ov_gap*0.5 },
+        title: lb.full_name,
+      })
+    }
   }
 }

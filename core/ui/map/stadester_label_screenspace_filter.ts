@@ -1,34 +1,67 @@
-import { _GlobeViewport as GlobeViewport, WebMercatorViewport } from '@deck.gl/core'
+import { OrbitViewport, WebMercatorViewport } from '@deck.gl/core'
+import { SmoothGlobeViewport } from '@framework/stadester/SmoothGlobeViewport.ts'
 import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
   compareLabelsByPriorityAsc,
+  computeViewportAlignedLabelLayout,
   estimateStringLabelWidthPx,
+  isCityMarkerInViewport,
   LABEL_COLLISION_PAD_X,
   LABEL_COLLISION_PAD_Y,
+  type LabelHorizontalAnchor,
+  type LabelVerticalBaseline,
+  type ViewportAlignedLabelBox,
 } from '@framework/stadester/stadester_label_metrics.ts'
 import { calcMercatorYFast } from '@framework/stadester/stadester_subquad.ts'
 
 export interface ScreenspaceLabelFilterOptions {
   enableCollision?: boolean
+  fontReady?: boolean
   labelFontSize?: number
   previousOutput?: any[] | null
 }
 
 let DEG_TO_RAD = Math.PI/180
+let MEASURE_FONT_SIZE = 64
 
-//Reusable zero-GC scratch arrays for synchronous per-frame collision filtering
+//Reusable zero-GC scratch arrays for synchronous per-frame collision filtering and viewport alignment
 let acc_x1 = new Float32Array(512)
 let acc_x2 = new Float32Array(512)
 let acc_y1 = new Float32Array(512)
 let acc_y2 = new Float32Array(512)
+let align_anchor = new Uint8Array(512)
+let align_baseline = new Uint8Array(512)
+let align_flag = new Uint8Array(512)
+let align_offset_x = new Float32Array(512)
+let align_offset_y = new Float32Array(512)
 let keep_mask = new Uint8Array(512)
+
+let tmp_aligned_box: ViewportAlignedLabelBox = {
+  alignment_baseline: 'center',
+  box_x1: 0,
+  box_x2: 0,
+  box_y1: 0,
+  box_y2: 0,
+  is_aligned: false,
+  offset_x: 0,
+  offset_y: 0,
+  text_anchor: 'start',
+}
 
 //Cached Deck.gl viewport instances to avoid allocation churn across identical camera frames
 let cached_globe_key = ''
 let cached_globe_vp: any = null
 let cached_merc_key = ''
 let cached_merc_vp: any = null
+let cached_orbit_key = ''
+let cached_orbit_vp: any = null
+
+//Cached Canvas2D glyph advance metrics matching Deck.gl FontAtlasManager (weight 600, 64px)
+let char_advance_em_cache = new Map<string, number>()
+let char_advance_font_family = ''
+let measure_ctx: CanvasRenderingContext2D | null = null
+let measure_ctx_unavailable = false
 
 
 /**
@@ -49,13 +82,19 @@ function ensureFilterScratchCapacity (arg0_needed: number): void {
     acc_x2 = new Float32Array(next_cap)
     acc_y1 = new Float32Array(next_cap)
     acc_y2 = new Float32Array(next_cap)
+    align_anchor = new Uint8Array(next_cap)
+    align_baseline = new Uint8Array(next_cap)
+    align_flag = new Uint8Array(next_cap)
+    align_offset_x = new Float32Array(next_cap)
+    align_offset_y = new Float32Array(next_cap)
     keep_mask = new Uint8Array(next_cap)
   }
 }
 
 
 /**
- * Returns a cached Deck.gl `GlobeViewport` for the given live camera state and viewport size.
+ * Returns a cached `SmoothGlobeViewport` for the given live camera state and viewport size,
+ * matching Deck.gl's `SmoothGlobeView` latitude zoom adjustment and 3D bearing/pitch.
  *
  * @param {any} arg0_view_state
  * @param {number} arg1_width
@@ -70,20 +109,27 @@ function getCachedGlobeViewport (arg0_view_state: any, arg1_width: number, arg2_
   let width = arg1_width
 
   //Declare local instance variables
+  let altitude = Number.isFinite(view_state?.altitude) ? view_state.altitude : 1.5
+  let bearing = Number.isFinite(view_state?.bearing) ? view_state.bearing : 0
   let lat = Number.isFinite(view_state?.latitude) ? view_state.latitude : 20
   let lon = Number.isFinite(view_state?.longitude) ? view_state.longitude : 0
+  let pitch = Number.isFinite(view_state?.pitch) ? view_state.pitch : 0
   let zoom = Number.isFinite(view_state?.zoom) ? view_state.zoom : 1.2
-  let key = `${width}:${height}:${lon}:${lat}:${zoom}`
+  let key = `${width}:${height}:${lon}:${lat}:${zoom}:${pitch}:${bearing}:${altitude}`
 
   //Function body
   if (cached_globe_vp && cached_globe_key === key)
     return cached_globe_vp
 
   cached_globe_key = key
-  cached_globe_vp = new GlobeViewport({
+  cached_globe_vp = new SmoothGlobeViewport({
+    altitude,
+    bearing,
     height,
     latitude: lat,
     longitude: lon,
+    pitch,
+    position: view_state?.position,
     width,
     zoom,
   })
@@ -137,13 +183,208 @@ function getCachedMercatorViewport (arg0_view_state: any, arg1_width: number, ar
 
 
 /**
- * Synchronously filters already-placed Stadestér labels against the live camera `viewState`
- * so rapid zoom-out, pinch inertia, streaming chunks, and Globe rotation can never render
- * colliding labels or back-hemisphere bleed-through on any frame.
+ * Returns a cached Deck.gl `OrbitViewport` for tilted or rotated cartesian (`EqualEarth`/`Equirectangular`) cameras.
+ *
+ * @param {any} arg0_view_state
+ * @param {number} arg1_width
+ * @param {number} arg2_height
+ *
+ * @returns {any}
+ */
+function getCachedOrbitViewport (arg0_view_state: any, arg1_width: number, arg2_height: number): any {
+  //Convert from parameters
+  let height = arg2_height
+  let view_state = arg0_view_state
+  let width = arg1_width
+
+  //Declare local instance variables
+  let raw_zoom = Array.isArray(view_state?.zoom) ? view_state.zoom[0] : view_state?.zoom
+  let rot_orbit = Number.isFinite(view_state?.rotationOrbit) ? view_state.rotationOrbit : 0
+  let rot_x = Number.isFinite(view_state?.rotationX) ? view_state.rotationX : 0
+  let tx = Number.isFinite(view_state?.target?.[0]) ? view_state.target[0] : 0
+  let ty = Number.isFinite(view_state?.target?.[1]) ? view_state.target[1] : 0
+  let tz = Number.isFinite(view_state?.target?.[2]) ? view_state.target[2] : 0
+  let zoom = Number.isFinite(raw_zoom) ? raw_zoom : 1
+  let key = `${width}:${height}:${tx}:${ty}:${tz}:${zoom}:${rot_x}:${rot_orbit}`
+
+  //Function body
+  if (cached_orbit_vp && cached_orbit_key === key)
+    return cached_orbit_vp
+
+  cached_orbit_key = key
+  cached_orbit_vp = new OrbitViewport({
+    height,
+    orbitAxis: 'Y',
+    rotationOrbit: rot_orbit,
+    rotationX: rot_x,
+    target: [tx, ty, tz],
+    width,
+    zoom,
+  })
+
+  //Return statement
+  return cached_orbit_vp
+}
+
+
+/**
+ * Checks whether a label object already carries the exact target viewport-alignment properties
+ * (within 0,25 px tolerance for dynamic boundary offsets).
+ *
+ * @param {any} arg0_label
+ * @param {boolean} arg1_is_aligned
+ * @param {LabelHorizontalAnchor} arg2_anchor
+ * @param {LabelVerticalBaseline} arg3_baseline
+ * @param {number} arg4_offset_x
+ * @param {number} arg5_offset_y
+ *
+ * @returns {boolean}
+ */
+function hasMatchingLabelAlignment (
+  arg0_label: any,
+  arg1_is_aligned: boolean,
+  arg2_anchor: LabelHorizontalAnchor,
+  arg3_baseline: LabelVerticalBaseline,
+  arg4_offset_x: number,
+  arg5_offset_y: number
+): boolean {
+  //Convert from parameters
+  let anchor = arg2_anchor
+  let baseline = arg3_baseline
+  let is_aligned = arg1_is_aligned
+  let label = arg0_label
+  let offset_x = arg4_offset_x
+  let offset_y = arg5_offset_y
+
+  //Guard clauses
+  if (!is_aligned) {
+    return (
+      label.labelAnchor === undefined &&
+      label.labelBaseline === undefined &&
+      label.labelOffsetX === undefined &&
+      label.labelOffsetY === undefined
+    )
+  }
+
+  //Return statement
+  return (
+    label.labelAnchor === anchor &&
+    label.labelBaseline === baseline &&
+    label.labelOffsetX !== undefined &&
+    label.labelOffsetY !== undefined &&
+    Math.abs(label.labelOffsetX - offset_x) < 0.25 &&
+    Math.abs(label.labelOffsetY - offset_y) < 0.25
+  )
+}
+
+
+/**
+ * Checks whether two label entries represent the same underlying settlement datum (ignoring alignment fields).
+ *
+ * @param {any} arg0_a
+ * @param {any} arg1_b
+ *
+ * @returns {boolean}
+ */
+function isSameBaseLabelDatum (arg0_a: any, arg1_b: any): boolean {
+  //Convert from parameters
+  let a = arg0_a
+  let b = arg1_b
+
+  //Guard clauses
+  if (a === b)
+    return true
+  if (!a || !b)
+    return false
+
+  //Return statement
+  return (
+    a.key === b.key &&
+    a.shortName === b.shortName &&
+    a.isCapital === b.isCapital &&
+    a.population === b.population &&
+    a.pixelRadius === b.pixelRadius &&
+    a.position === b.position &&
+    a.capitalColor === b.capitalColor
+  )
+}
+
+
+/**
+ * Measures the rendered Deck.gl `TextLayer` pill width in CSS pixels by summing cached Canvas 2D
+ * per-glyph advance widths (matching `FontAtlasManager` at `600 64px`), plus horizontal pill padding.
+ * Returns `0` in non-DOM environments so callers fall back cleanly to `estimateStringLabelWidthPx`.
+ *
+ * @param {string} arg0_text
+ * @param {number} arg1_font_size
+ * @param {number} arg2_pad_x
+ * @param {string} arg3_font_family
+ *
+ * @returns {number}
+ */
+function measureRenderedLabelPillWidthPx (
+  arg0_text: string,
+  arg1_font_size: number,
+  arg2_pad_x: number,
+  arg3_font_family: string
+): number {
+  //Convert from parameters
+  let font_family = arg3_font_family
+  let font_size = arg1_font_size
+  let pad_x = arg2_pad_x
+  let text = arg0_text
+
+  //Guard clauses
+  if (!text || text.length === 0 || measure_ctx_unavailable || typeof document === 'undefined')
+    return 0
+
+  //Function body
+  if (!measure_ctx) {
+    let canvas = document.createElement('canvas')
+    let ctx = canvas.getContext('2d')
+    if (!ctx) {
+      measure_ctx_unavailable = true
+      return 0
+    }
+    measure_ctx = ctx
+  }
+
+  if (char_advance_font_family !== font_family) {
+    char_advance_font_family = font_family
+    char_advance_em_cache.clear()
+    measure_ctx.font = `600 ${MEASURE_FONT_SIZE}px ${font_family}`
+  }
+
+  let em_sum = 0
+  let n = text.length
+  for (let i = 0; i < n; i++) {
+    let ch = text[i]
+    let code = ch.charCodeAt(0)
+    if (code >= 0xD800 && code <= 0xDBFF && i + 1 < n) {
+      ch = text.slice(i, i + 2)
+      i++
+    }
+    let adv = char_advance_em_cache.get(ch)
+    if (adv === undefined) {
+      adv = measure_ctx.measureText(ch).width/MEASURE_FONT_SIZE
+      char_advance_em_cache.set(ch, adv)
+    }
+    em_sum += adv
+  }
+
+  //Return statement
+  return em_sum*font_size + pad_x*2 + 2
+}
+
+
+/**
+ * Synchronously aligns and filters already-placed Stadestér labels against the live camera `viewState`
+ * and viewport dimensions so city labels never clip past any viewport edge, collide on rapid zoom/pan,
+ * or bleed through from the back hemisphere of the Globe.
  *
  * Preserves ascending painter's order (`non-capitals asc, capitals asc`) and returns the
- * original array reference (or `previousOutput`) whenever the surviving label set is unchanged,
- * avoiding unnecessary Deck.gl GPU buffer re-uploads during panning and zoom-in.
+ * original array reference (or `previousOutput`) whenever the surviving label set and alignments
+ * are unchanged, avoiding unnecessary Deck.gl GPU buffer re-uploads during panning and zoom-in.
  *
  * @param {any[]} arg0_labels
  * @param {string} arg1_projection
@@ -176,6 +417,7 @@ export function filterStadesterLabelsInScreenspace (
 
   //Declare local instance variables
   let enable_collision = options.enableCollision !== false
+  let font_family = options.fontReady ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif'
   let half_h = viewport_h*0.5
   let half_w = viewport_w*0.5
   let is_cartesian = projection === 'EqualEarth' || projection === 'Equirectangular'
@@ -184,13 +426,9 @@ export function filterStadesterLabelsInScreenspace (
     ? Math.max(0.5, Math.min(2.0, options.labelFontSize))
     : 1.0
   let n = labels.length
+  let pad_x = 4*label_font_scale
+  let pad_y = 2*label_font_scale
   let prev_out = options.previousOutput
-
-  //Guard clauses
-  if (!enable_collision && !is_globe)
-    return labels
-  if (n === 1 && !is_globe)
-    return labels
 
   //Function body
   //Ensure ascending priority order (non-capitals ascending first, then capitals ascending last)
@@ -208,6 +446,7 @@ export function filterStadesterLabelsInScreenspace (
   let cam_nx = 0
   let cam_ny = 0
   let cam_nz = 0
+  let cart_is_flat = true
   let cart_scale = 1
   let cart_tx = 0
   let cart_ty = 0
@@ -232,7 +471,7 @@ export function filterStadesterLabelsInScreenspace (
   let m_ws_over_360 = 512/360
   let merc_is_flat = false
   let merc_vp: any = null
-  let wrap_world_check = false
+  let orbit_vp: any = null
 
   if (is_globe) {
     globe_vp = getCachedGlobeViewport(view_state, viewport_w, viewport_h)
@@ -264,9 +503,16 @@ export function filterStadesterLabelsInScreenspace (
     }
   } else if (is_cartesian) {
     let raw_zoom = Array.isArray(view_state.zoom) ? view_state.zoom[0] : view_state.zoom
-    cart_scale = Math.pow(2, Number.isFinite(raw_zoom) ? raw_zoom : 1)
-    cart_tx = Number.isFinite(view_state.target?.[0]) ? view_state.target[0] : 0
-    cart_ty = Number.isFinite(view_state.target?.[1]) ? view_state.target[1] : 0
+    let rot_orbit = Number.isFinite(view_state.rotationOrbit) ? view_state.rotationOrbit : 0
+    let rot_x = Number.isFinite(view_state.rotationX) ? view_state.rotationX : 0
+    cart_is_flat = (Math.abs(rot_x) <= 1e-4 && Math.abs(rot_orbit) <= 1e-4)
+    if (cart_is_flat) {
+      cart_scale = Math.pow(2, Number.isFinite(raw_zoom) ? raw_zoom : 1)
+      cart_tx = Number.isFinite(view_state.target?.[0]) ? view_state.target[0] : 0
+      cart_ty = Number.isFinite(view_state.target?.[1]) ? view_state.target[1] : 0
+    } else {
+      orbit_vp = getCachedOrbitViewport(view_state, viewport_w, viewport_h)
+    }
   } else {
     let pitch = Math.max(0, Math.min(85, Number.isFinite(view_state.pitch) ? view_state.pitch : 0))
     let bearing = Number.isFinite(view_state.bearing) ? view_state.bearing : 0
@@ -276,26 +522,30 @@ export function filterStadesterLabelsInScreenspace (
     m_c_lng = Number.isFinite(view_state.longitude) ? view_state.longitude : 0
     m_c_merc_y = calcMercatorYFast(Number.isFinite(view_state.latitude) ? view_state.latitude : 20)
     merc_is_flat = (pitch === 0 && bearing === 0)
-    wrap_world_check = merc_is_flat && m_world_size < (viewport_w + 300)
     if (!merc_is_flat)
       merc_vp = getCachedMercatorViewport(view_state, viewport_w, viewport_h)
   }
 
   ensureFilterScratchCapacity(n)
   let acc_count = 0
+  let all_source_unchanged = is_sorted_asc
   let kept_count = 0
 
   //Evaluate descending by priority (highest-priority capitals & largest cities first)
   for (let i = n - 1; i >= 0; i--) {
     let lbl = ordered_labels[i]
     keep_mask[i] = 0
-    if (!lbl || !lbl.position)
+    if (!lbl || !lbl.position) {
+      all_source_unchanged = false
       continue
+    }
 
     let px = lbl.position[0]
     let py = lbl.position[1]
-    if (!Number.isFinite(px) || !Number.isFinite(py))
+    if (!Number.isFinite(px) || !Number.isFinite(py)) {
+      all_source_unchanged = false
       continue
+    }
 
     let sx = 0
     let sy = 0
@@ -308,12 +558,16 @@ export function filterStadesterLabelsInScreenspace (
       let ux = Math.sin(lambda)*cos_phi
       let uy = -Math.cos(lambda)*cos_phi
       let uz = Math.sin(phi)
-      if (cam_len > 0.001 && (ux*cam_nx + uy*cam_ny + uz*cam_nz - horizon_dot) < -0.005)
+      if (cam_len > 0.001 && (ux*cam_nx + uy*cam_ny + uz*cam_nz - horizon_dot) < -0.005) {
+        all_source_unchanged = false
         continue
+      }
       if (has_globe_mat) {
         let w_clip = g_p3*ux + g_p7*uy + g_p11*uz + g_p15
-        if (w_clip <= 0)
+        if (w_clip <= 0) {
+          all_source_unchanged = false
           continue
+        }
         let inv_w = 1/w_clip
         sx = (g_p0*ux + g_p4*uy + g_p8*uz + g_p12)*inv_w
         sy = (g_p1*ux + g_p5*uy + g_p9*uz + g_p13)*inv_w
@@ -322,43 +576,67 @@ export function filterStadesterLabelsInScreenspace (
         sx = gp[0]
         sy = gp[1]
       } else {
+        all_source_unchanged = false
         continue
       }
     } else if (is_cartesian) {
-      sx = half_w + (px - cart_tx)*cart_scale
-      sy = half_h - (py - cart_ty)*cart_scale
+      if (cart_is_flat) {
+        sx = half_w + (px - cart_tx)*cart_scale
+        sy = half_h - (py - cart_ty)*cart_scale
+      } else if (orbit_vp) {
+        let op = orbit_vp.project([px, py, 0])
+        if (!op || op.length < 2 || (op.length >= 3 && op[2] >= 1.0)) {
+          all_source_unchanged = false
+          continue
+        }
+        sx = op[0]
+        sy = op[1]
+      } else {
+        all_source_unchanged = false
+        continue
+      }
     } else if (merc_is_flat) {
-      let d_lon = px - m_c_lng
-      if (d_lon > 180)
-        d_lon -= 360
-      else if (d_lon < -180)
-        d_lon += 360
-      sx = half_w + d_lon*m_ws_over_360
+      sx = half_w + (px - m_c_lng)*m_ws_over_360
       sy = half_h + (calcMercatorYFast(py) - m_c_merc_y)*m_world_size
     } else if (merc_vp) {
       let mp = merc_vp.project([px, py, 0])
-      if (!mp || mp.length < 2 || (mp.length >= 3 && mp[2] >= 1.0))
+      if (!mp || mp.length < 2 || (mp.length >= 3 && mp[2] >= 1.0)) {
+        all_source_unchanged = false
         continue
+      }
       sx = mp[0]
       sy = mp[1]
     }
 
-    if (!Number.isFinite(sx) || !Number.isFinite(sy))
+    if (!Number.isFinite(sx) || !Number.isFinite(sy)) {
+      all_source_unchanged = false
       continue
+    }
+
+    let rad = Number.isFinite(lbl.pixelRadius) ? lbl.pixelRadius : 3.25
+    if (!isCityMarkerInViewport(sx, sy, rad, viewport_w, viewport_h)) {
+      all_source_unchanged = false
+      continue
+    }
+
+    let label_text = typeof lbl.shortName === 'string' ? lbl.shortName : ''
+    let fs = calcLabelFontSizePx(lbl.population, label_font_scale)
+    let hh = calcLabelHalfHeightPx(fs, label_font_scale)
+    let est_tw = estimateStringLabelWidthPx(label_text, fs, label_font_scale)
+    let meas_tw = measureRenderedLabelPillWidthPx(label_text, fs, pad_x, font_family)
+    let tw = meas_tw > est_tw ? meas_tw : est_tw
+    if (tw <= 0) {
+      all_source_unchanged = false
+      continue
+    }
+
+    computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box)
+    let box_x1 = tmp_aligned_box.box_x1
+    let box_x2 = tmp_aligned_box.box_x2
+    let box_y1 = tmp_aligned_box.box_y1
+    let box_y2 = tmp_aligned_box.box_y2
 
     if (enable_collision) {
-      let rad = Number.isFinite(lbl.pixelRadius) ? lbl.pixelRadius : 3.25
-      let fs = calcLabelFontSizePx(lbl.population, label_font_scale)
-      let hh = calcLabelHalfHeightPx(fs, label_font_scale)
-      let tw = estimateStringLabelWidthPx(lbl.shortName || '', fs, label_font_scale)
-      if (tw <= 0)
-        continue
-
-      let box_x1 = sx + rad + 4
-      let box_x2 = box_x1 + tw
-      let box_y1 = sy - hh
-      let box_y2 = sy + hh
-
       let collides = false
       for (let a = 0; a < acc_count; a++) {
         if (box_y1 >= acc_y2[a] + LABEL_COLLISION_PAD_Y || box_y2 <= acc_y1[a] - LABEL_COLLISION_PAD_Y)
@@ -367,18 +645,11 @@ export function filterStadesterLabelsInScreenspace (
           collides = true
           break
         }
-        if (wrap_world_check) {
-          if (
-            (box_x1 + m_world_size < acc_x2[a] + LABEL_COLLISION_PAD_X && box_x2 + m_world_size > acc_x1[a] - LABEL_COLLISION_PAD_X) ||
-            (box_x1 - m_world_size < acc_x2[a] + LABEL_COLLISION_PAD_X && box_x2 - m_world_size > acc_x1[a] - LABEL_COLLISION_PAD_X)
-          ) {
-            collides = true
-            break
-          }
-        }
       }
-      if (collides)
+      if (collides) {
+        all_source_unchanged = false
         continue
+      }
 
       acc_x1[acc_count] = box_x1
       acc_x2[acc_count] = box_x2
@@ -388,31 +659,94 @@ export function filterStadesterLabelsInScreenspace (
     }
 
     keep_mask[i] = 1
+    align_flag[i] = tmp_aligned_box.is_aligned ? 1 : 0
+    align_anchor[i] = tmp_aligned_box.text_anchor === 'end' ? 1 : 0
+    align_baseline[i] = tmp_aligned_box.alignment_baseline === 'top'
+      ? 1
+      : (tmp_aligned_box.alignment_baseline === 'bottom' ? 2 : 0)
+    align_offset_x[i] = tmp_aligned_box.offset_x
+    align_offset_y[i] = tmp_aligned_box.offset_y
+
+    if (all_source_unchanged) {
+      if (!hasMatchingLabelAlignment(
+        lbl,
+        tmp_aligned_box.is_aligned,
+        tmp_aligned_box.text_anchor,
+        tmp_aligned_box.alignment_baseline,
+        tmp_aligned_box.offset_x,
+        tmp_aligned_box.offset_y
+      ))
+        all_source_unchanged = false
+    }
+
     kept_count++
   }
 
-  //Preserve reference identity when all labels survive unchanged
-  if (kept_count === n && is_sorted_asc)
+  //Preserve reference identity when all labels survive with unchanged alignment
+  if (all_source_unchanged && kept_count === n)
     return labels
+
+  //Check if surviving set + alignments match previousOutput identically (avoids GPU re-upload during smooth pan)
+  if (prev_out && prev_out.length === kept_count) {
+    let matches_prev = true
+    let p_idx = 0
+    for (let i = 0; i < n; i++) {
+      if (keep_mask[i] !== 1)
+        continue
+      let prev_lbl = prev_out[p_idx++]
+      let src_lbl = ordered_labels[i]
+      let next_is_aligned = align_flag[i] === 1
+      let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1 ? 'end' : 'start'
+      let next_baseline: LabelVerticalBaseline = align_baseline[i] === 1
+        ? 'top'
+        : (align_baseline[i] === 2 ? 'bottom' : 'center')
+      if (
+        !isSameBaseLabelDatum(prev_lbl, src_lbl) ||
+        !hasMatchingLabelAlignment(prev_lbl, next_is_aligned, next_anchor, next_baseline, align_offset_x[i], align_offset_y[i])
+      ) {
+        matches_prev = false
+        break
+      }
+    }
+    if (matches_prev)
+      return prev_out
+  }
 
   let out: any[] = new Array(kept_count)
   let write_idx = 0
   for (let i = 0; i < n; i++) {
-    if (keep_mask[i] === 1)
-      out[write_idx++] = ordered_labels[i]
-  }
+    if (keep_mask[i] !== 1)
+      continue
+    let src_lbl = ordered_labels[i]
+    let next_is_aligned = align_flag[i] === 1
+    let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1 ? 'end' : 'start'
+    let next_baseline: LabelVerticalBaseline = align_baseline[i] === 1
+      ? 'top'
+      : (align_baseline[i] === 2 ? 'bottom' : 'center')
+    let next_ox = align_offset_x[i]
+    let next_oy = align_offset_y[i]
 
-  //Preserve reference identity against previous frame when exact surviving subset is identical
-  if (prev_out && prev_out.length === kept_count) {
-    let same = true
-    for (let i = 0; i < kept_count; i++) {
-      if (prev_out[i] !== out[i]) {
-        same = false
-        break
+    if (hasMatchingLabelAlignment(src_lbl, next_is_aligned, next_anchor, next_baseline, next_ox, next_oy)) {
+      out[write_idx++] = src_lbl
+    } else if (!next_is_aligned) {
+      let default_rad = Number.isFinite(src_lbl.pixelRadius) ? src_lbl.pixelRadius : 3.25
+      let cleared = { ...src_lbl }
+      delete cleared.labelAnchor
+      delete cleared.labelBaseline
+      delete cleared.labelOffsetX
+      delete cleared.labelOffsetY
+      if (!Number.isFinite(cleared.pixelRadius))
+        cleared.pixelRadius = default_rad
+      out[write_idx++] = cleared
+    } else {
+      out[write_idx++] = {
+        ...src_lbl,
+        labelAnchor: next_anchor,
+        labelBaseline: next_baseline,
+        labelOffsetX: next_ox,
+        labelOffsetY: next_oy,
       }
     }
-    if (same)
-      return prev_out
   }
 
   //Return statement

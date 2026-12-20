@@ -10,7 +10,14 @@ import {
   calcLabelHalfHeightPx,
   calcLabelWidthPxFromEm,
   compareLabelsByPriorityAsc,
+  computeViewportAlignedLabelLayout,
+  isCityMarkerInViewport,
+  LABEL_DOT_GAP_PX,
+  LABEL_EDGE_REALIGN_X_GUARD_PX,
+  LABEL_EDGE_REALIGN_Y_GUARD_PX,
   LABEL_MIN_WIDTH_PX,
+  LABEL_VIEWPORT_EDGE_PAD_PX,
+  type ViewportAlignedLabelBox,
 } from './stadester_label_metrics.ts'
 import {
   ensureCachedEqualEarthXY,
@@ -108,6 +115,8 @@ export interface PlacerState {
   is_globe: boolean
   is_unit_contrast: boolean
   label_font_scale: number
+  label_pad_x: number
+  label_pad_y: number
   lbl_wrap: boolean
   m_c_lng: number
   m_c_merc_y: number
@@ -154,6 +163,17 @@ export interface PlacerState {
 
 let INV_100K = 1/100000
 let cap_rgba_cache = new Map<string, [number, number, number, number]>()
+let tmp_aligned_box: ViewportAlignedLabelBox = {
+  alignment_baseline: 'center',
+  box_x1: 0,
+  box_x2: 0,
+  box_y1: 0,
+  box_y2: 0,
+  is_aligned: false,
+  offset_x: 0,
+  offset_y: 0,
+  text_anchor: 'start',
+}
 
 
 /**
@@ -191,7 +211,8 @@ export function commitPlacedLabel (
   arg7_box_x1: number,
   arg8_box_y1: number,
   arg9_box_x2: number,
-  arg10_box_y2: number
+  arg10_box_y2: number,
+  arg11_aligned?: ViewportAlignedLabelBox
 ): boolean {
   let st = arg0_st
   let s_idx = arg1_s_idx
@@ -231,7 +252,7 @@ export function commitPlacedLabel (
     }
   }
 
-  st.placed_labels.push({
+  let placed_entry: WorkerPlacedLabel = {
     capitalColor: cap_rgba,
     capitalOf: is_c ? st.cap_name_map.get(s_idx) : undefined,
     capitalStateId: is_c ? st.cap_sid_map.get(s_idx) : undefined,
@@ -247,7 +268,14 @@ export function commitPlacedLabel (
     projection: st.projection,
     rawCoords: meta.raw_coords,
     shortName: short_name,
-  })
+  }
+  if (arg11_aligned && arg11_aligned.is_aligned) {
+    placed_entry.labelAnchor = arg11_aligned.text_anchor
+    placed_entry.labelBaseline = arg11_aligned.alignment_baseline
+    placed_entry.labelOffsetX = arg11_aligned.offset_x
+    placed_entry.labelOffsetY = arg11_aligned.offset_y
+  }
+  st.placed_labels.push(placed_entry)
 
   //Return statement
   return st.placed_labels.length >= st.effective_max_labels
@@ -372,6 +400,16 @@ export function sweepFlatMercatorCandidates (
   let south = st.s
   let use_coll = st.use_collision
   let west = st.w
+  let win_h = st.window_h
+  let win_w = st.window_w
+  let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, win_w*0.1, win_h*0.1)
+  let max_vp_x = win_w - edge_pad
+  let max_vp_y = win_h - edge_pad
+  let pad_x = st.label_pad_x
+  let pad_y = st.label_pad_y
+  let x_guard_lim = win_w - LABEL_EDGE_REALIGN_X_GUARD_PX
+  let y_guard_lo = LABEL_EDGE_REALIGN_Y_GUARD_PX
+  let y_guard_hi = win_h - LABEL_EDGE_REALIGN_Y_GUARD_PX
 
   for (let i = arg2_start; arg4_step > 0 ? i < arg3_end : i >= arg3_end; i += arg4_step) {
     if (scanned >= max_cand) {
@@ -395,10 +433,6 @@ export function sweepFlatMercatorCandidates (
 
     scanned++
     let d_lon = c_lon - m_c_lng
-    if (d_lon > 180)
-      d_lon -= 360
-    else if (d_lon < -180)
-      d_lon += 360
     let sx = half_w + d_lon*m_ws360
     if (sx < min_x || sx > max_x)
       continue
@@ -413,9 +447,13 @@ export function sweepFlatMercatorCandidates (
 
     let raw_r = rad_base + sp*rad_scale
     let rad = raw_r > max_r ? max_r : raw_r
-    let box_x1 = sx + rad + 4
+    if (!isCityMarkerInViewport(sx, sy, rad, win_w, win_h))
+      continue
+
+    let box_x1 = sx + rad + LABEL_DOT_GAP_PX
+    let is_interior_safe = box_x1 >= edge_pad && sx < x_guard_lim && sy >= y_guard_lo && sy <= y_guard_hi
     let d4_row_off = -1
-    if (use_coll && st.placed_n > 0) {
+    if (is_interior_safe && use_coll && st.placed_n > 0) {
       let d4y = Math.floor((sy + 40)*0.25)
       if (d4y >= 0 && d4y < d4_rows) {
         d4_row_off = d4y*d4_rw
@@ -436,10 +474,18 @@ export function sweepFlatMercatorCandidates (
     let box_y1 = sy - hh
     let box_y2 = sy + hh
 
+    let aligned_ref: ViewportAlignedLabelBox | undefined = undefined
     let box_x2: number
     if (tw > 0) {
       box_x2 = box_x1 + tw
-      if (d4_row_off >= 0) {
+      if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
+        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, win_w, win_h, tmp_aligned_box)
+        box_x1 = tmp_aligned_box.box_x1
+        box_x2 = tmp_aligned_box.box_x2
+        box_y1 = tmp_aligned_box.box_y1
+        box_y2 = tmp_aligned_box.box_y2
+        aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
+      } else if (d4_row_off >= 0) {
         let d4x2 = Math.floor((box_x2 - LABEL_MIN_WIDTH_PX + 80)*0.25)
         if (d4x2 >= 0 && d4x2 < d4_cols && (d4[d4_row_off + (d4x2 >>> 5)] & (1 << (d4x2 & 31))) !== 0)
           continue
@@ -485,7 +531,7 @@ export function sweepFlatMercatorCandidates (
       }
     } else {
       let fs = calcLabelFontSizeFromHalfHeight(hh)
-      if (use_coll && st.placed_n > 0) {
+      if (is_interior_safe && use_coll && st.placed_n > 0) {
         if (collidesInFlatGrid(box_x1, box_y1, box_x1 + LABEL_MIN_WIDTH_PX, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
           continue
       }
@@ -497,6 +543,14 @@ export function sweepFlatMercatorCandidates (
       tw = calcLabelWidthPxFromEm(em_w, fs)
       hf[o8 + 4] = tw
       box_x2 = box_x1 + tw
+      if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
+        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, win_w, win_h, tmp_aligned_box)
+        box_x1 = tmp_aligned_box.box_x1
+        box_x2 = tmp_aligned_box.box_x2
+        box_y1 = tmp_aligned_box.box_y1
+        box_y2 = tmp_aligned_box.box_y2
+        aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
+      }
       if (use_coll && st.placed_n > 0) {
         if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
           continue
@@ -504,7 +558,7 @@ export function sweepFlatMercatorCandidates (
     }
 
     let prev_n = st.placed_n
-    let reached = commitPlacedLabel(st, s_idx, is_c, pops[s_idx], c_lon, c_lat, rad, box_x1, box_y1, box_x2, box_y2)
+    let reached = commitPlacedLabel(st, s_idx, is_c, pops[s_idx], c_lon, c_lat, rad, box_x1, box_y1, box_x2, box_y2, aligned_ref)
     if (st.placed_n !== prev_n) {
       let cur_nodes = getFlatCollisionNodes()
       n_box = cur_nodes.node_box
@@ -603,10 +657,6 @@ export function tryPlaceLabelCandidate (
     sy = st.half_h - (py - st.cart_target_y)*st.scale
   } else if (st.merc_is_flat) {
     let d_lon = c_lon - st.m_c_lng
-    if (d_lon > 180)
-      d_lon -= 360
-    else if (d_lon < -180)
-      d_lon += 360
     let my_v = st.hot_f64[s_idx*4 + 3]
     if (my_v !== my_v) {
       my_v = calcMercatorYFast(c_lat)
@@ -616,10 +666,6 @@ export function tryPlaceLabelCandidate (
     sy = st.half_h + (my_v - st.m_c_merc_y)*st.m_world_size
   } else {
     let d_lon = c_lon - st.m_c_lng
-    if (d_lon > 180)
-      d_lon -= 360
-    else if (d_lon < -180)
-      d_lon += 360
     let my_v = st.hot_f64[s_idx*4 + 3]
     if (my_v !== my_v) {
       my_v = calcMercatorYFast(c_lat)
@@ -647,12 +693,26 @@ export function tryPlaceLabelCandidate (
   } else {
     rad = calcRadForPop(st, pop)
   }
-  let box_x1 = sx + rad + 4
+  let win_w = st.window_w
+  let win_h = st.window_h
+  if (!isCityMarkerInViewport(sx, sy, rad, win_w, win_h))
+    return false
 
-  //L1 exact 2x2px Minkowski dead-zone single-bit reject (left anchor)
+  let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, win_w*0.1, win_h*0.1)
+  let max_vp_x = win_w - edge_pad
+  let max_vp_y = win_h - edge_pad
+  let box_x1 = sx + rad + LABEL_DOT_GAP_PX
+  let is_interior_safe = (
+    box_x1 >= edge_pad &&
+    sx < win_w - LABEL_EDGE_REALIGN_X_GUARD_PX &&
+    sy >= LABEL_EDGE_REALIGN_Y_GUARD_PX &&
+    sy <= win_h - LABEL_EDGE_REALIGN_Y_GUARD_PX
+  )
+
+  //L1 exact 2x2px Minkowski dead-zone single-bit reject (left anchor, interior candidates only)
   let dty = 0
   let dead_row_off = -1
-  if (st.use_dead_bits && st.placed_n > 0) {
+  if (is_interior_safe && st.use_dead_bits && st.placed_n > 0) {
     dty = Math.floor((sy + 40)*0.5)
     if (dty >= 0 && dty < st.dead_rows) {
       dead_row_off = dty*st.dead_row_words
@@ -664,6 +724,7 @@ export function tryPlaceLabelCandidate (
     }
   }
 
+  let aligned_ref: ViewportAlignedLabelBox | undefined = undefined
   let tw: number
   let hh: number
   let box_y1: number
@@ -679,6 +740,14 @@ export function tryPlaceLabelCandidate (
     box_y1 = sy - hh
     box_y2 = sy + hh
     box_x2 = box_x1 + tw
+    if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
+      computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
+      box_x1 = tmp_aligned_box.box_x1
+      box_x2 = tmp_aligned_box.box_x2
+      box_y1 = tmp_aligned_box.box_y1
+      box_y2 = tmp_aligned_box.box_y2
+      aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
+    }
     if (st.use_collision && st.placed_n > 0) {
       if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
         return false
@@ -697,7 +766,14 @@ export function tryPlaceLabelCandidate (
     box_y2 = sy + hh
     if (tw > 0) {
       box_x2 = box_x1 + tw
-      if (dead_row_off >= 0) {
+      if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
+        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
+        box_x1 = tmp_aligned_box.box_x1
+        box_x2 = tmp_aligned_box.box_x2
+        box_y1 = tmp_aligned_box.box_y1
+        box_y2 = tmp_aligned_box.box_y2
+        aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
+      } else if (dead_row_off >= 0) {
         let dtx2 = Math.floor((box_x2 - LABEL_MIN_WIDTH_PX + 80)*0.5)
         if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
           return false
@@ -713,7 +789,7 @@ export function tryPlaceLabelCandidate (
       }
     } else {
       let fs = calcLabelFontSizeFromHalfHeight(hh)
-      if (st.use_collision && st.placed_n > 0) {
+      if (is_interior_safe && st.use_collision && st.placed_n > 0) {
         if (collidesInFlatGrid(box_x1, box_y1, box_x1 + LABEL_MIN_WIDTH_PX, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
           return false
       }
@@ -725,7 +801,14 @@ export function tryPlaceLabelCandidate (
       tw = calcLabelWidthPxFromEm(em_w, fs)
       hf[o8 + 4] = tw
       box_x2 = box_x1 + tw
-      if (dead_row_off >= 0) {
+      if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
+        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
+        box_x1 = tmp_aligned_box.box_x1
+        box_x2 = tmp_aligned_box.box_x2
+        box_y1 = tmp_aligned_box.box_y1
+        box_y2 = tmp_aligned_box.box_y2
+        aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
+      } else if (dead_row_off >= 0) {
         let dtx2 = Math.floor((box_x2 - LABEL_MIN_WIDTH_PX + 80)*0.5)
         if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
           return false
@@ -738,5 +821,5 @@ export function tryPlaceLabelCandidate (
   }
 
   //Return statement
-  return commitPlacedLabel(st, s_idx, is_c, pop, px, py, rad, box_x1, box_y1, box_x2, box_y2)
+  return commitPlacedLabel(st, s_idx, is_c, pop, px, py, rad, box_x1, box_y1, box_x2, box_y2, aligned_ref)
 }

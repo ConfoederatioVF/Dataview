@@ -9,7 +9,12 @@ import {
   type LabelPlacementContext,
   type PlacerState,
 } from './stadester_label_candidate.ts'
-import { calcMinLabelWidthPxForLen } from './stadester_label_metrics.ts'
+import {
+  calcMinLabelWidthPxForLen,
+  LABEL_EDGE_REALIGN_X_GUARD_PX,
+  LABEL_EDGE_REALIGN_Y_GUARD_PX,
+  LABEL_VIEWPORT_EDGE_PAD_PX,
+} from './stadester_label_metrics.ts'
 import {
   acquireLabelHeapBuffers,
   getGlobeGridCellCentres,
@@ -233,17 +238,7 @@ function projectPrecomputedBox (
 
   if (st.merc_is_flat && arg5_merc_y) {
     let dl0 = arg1_lon0 - st.m_c_lng
-    if (dl0 > 180)
-      dl0 -= 360
-    else if (dl0 < -180)
-      dl0 += 360
     let dl1 = arg3_lon1 - st.m_c_lng
-    if (dl1 > 180)
-      dl1 -= 360
-    else if (dl1 < -180)
-      dl1 += 360
-    if (dl1 < dl0)
-      return 0
     let mo = arg8_idx*2
     csx1 = st.half_w + dl0*st.m_ws_over_360
     csx2 = st.half_w + dl1*st.m_ws_over_360
@@ -315,7 +310,7 @@ function projectPrecomputedBox (
     return 0
   }
 
-  if (csx2 < -85 || csx1 > st.window_w + 85 || csy2 < -45 || csy1 > st.window_h + 45)
+  if (csx2 < -85 || csx1 > st.window_w + 85 || csy2 < -70 || csy1 > st.window_h + 70)
     return -1
   tmp_box_out[0] = csx1
   tmp_box_out[1] = csx2
@@ -358,7 +353,17 @@ function pushHeapStream (
 
   let init_rev = -1
   let min_tw = calcMinLabelWidthPxForLen(arg9_min_len)
-  if (st.can_drop_dead_cells && arg4_has_box && st.placed_n >= 16 && (arg6_sx2 - arg5_sx1) <= 220 && (arg8_sy2 - arg7_sy1) <= 220) {
+  if (
+    st.can_drop_dead_cells &&
+    arg4_has_box &&
+    st.placed_n >= 16 &&
+    (arg6_sx2 - arg5_sx1) <= 220 &&
+    (arg8_sy2 - arg7_sy1) <= 220 &&
+    arg5_sx1 >= LABEL_VIEWPORT_EDGE_PAD_PX &&
+    arg6_sx2 <= st.window_w - LABEL_EDGE_REALIGN_X_GUARD_PX &&
+    arg7_sy1 >= LABEL_EDGE_REALIGN_Y_GUARD_PX &&
+    arg8_sy2 <= st.window_h - LABEL_EDGE_REALIGN_Y_GUARD_PX
+  ) {
     let rad_max = calcRadForPop(st, c0 === 0 ? p0 : arg10_max_pop)
     let ax1 = arg5_sx1 + st.min_radius + 4
     let ax2 = arg6_sx2 + rad_max + 4
@@ -663,21 +668,17 @@ export function runLazyOcclusionHeap (
         }
         if (can_prune_macro) {
           let dl0 = (-180 + mx*10) - st.m_c_lng
-          if (dl0 > 180)
-            dl0 -= 360
-          else if (dl0 < -180)
-            dl0 += 360
           let dl1 = (-170 + mx*10) - st.m_c_lng
-          if (dl1 > 180)
-            dl1 -= 360
-          else if (dl1 < -180)
-            dl1 += 360
-          if (dl1 >= dl0) {
-            let msx1 = st.half_w + dl0*st.m_ws_over_360
-            let msx2 = st.half_w + dl1*st.m_ws_over_360
-            if (isScreenBoxDeadInMinkowski(msx1 + st.min_radius + 4, m_sy1, msx2 + st.max_radius + 4, m_sy2, st.dead_cols, st.dead_rows, st.dead_row_words))
-              continue
-          }
+          let msx1 = st.half_w + dl0*st.m_ws_over_360
+          let msx2 = st.half_w + dl1*st.m_ws_over_360
+          if (
+            msx1 >= LABEL_VIEWPORT_EDGE_PAD_PX &&
+            msx2 <= st.window_w - LABEL_EDGE_REALIGN_X_GUARD_PX &&
+            m_sy1 >= LABEL_EDGE_REALIGN_Y_GUARD_PX &&
+            m_sy2 <= st.window_h - LABEL_EDGE_REALIGN_Y_GUARD_PX &&
+            isScreenBoxDeadInMinkowski(msx1 + st.min_radius + 4, m_sy1, msx2 + st.max_radius + 4, m_sy2, st.dead_cols, st.dead_rows, st.dead_row_words)
+          )
+            continue
         }
         let fx_s = Math.max(rx0, mx*5)
         let fx_e = Math.min(rx1, mx*5 + 4)
@@ -744,7 +745,14 @@ export function runLazyOcclusionHeap (
       let csx2 = stream_sx2[sid]
       let csy1 = stream_sy1[sid]
       let csy2 = stream_sy2[sid]
-      if ((csx2 - csx1) <= 220 && (csy2 - csy1) <= 220) {
+      if (
+        (csx2 - csx1) <= 220 &&
+        (csy2 - csy1) <= 220 &&
+        csx1 >= LABEL_VIEWPORT_EDGE_PAD_PX &&
+        csx2 <= st.window_w - LABEL_EDGE_REALIGN_X_GUARD_PX &&
+        csy1 >= LABEL_EDGE_REALIGN_Y_GUARD_PX &&
+        csy2 <= st.window_h - LABEL_EDGE_REALIGN_Y_GUARD_PX
+      ) {
         let rad_max = calcRadForPop(st, c_flag === 0 ? pop : stream_max_pop[sid])
         let ax1 = csx1 + st.min_radius + 4
         let ax2 = csx2 + rad_max + 4

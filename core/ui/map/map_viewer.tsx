@@ -1139,6 +1139,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     projection,
     selectedCityKey: selected_city_key,
     viewState: proj_view_states[projection],
+    viewport: viewport_dims,
     wireBuffer: stadester_wire_buffer,
     wireMeta: stadester_wire_meta,
     year: timeline_year || 1950,

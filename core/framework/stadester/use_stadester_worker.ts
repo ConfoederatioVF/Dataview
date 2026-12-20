@@ -179,8 +179,12 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let effective_max_cities = (config?.maxCities !== undefined) ? config.maxCities : 4000
   let effective_min_pop = (config?.minPop !== undefined) ? Math.max(0.01, config.minPop) : 0.01
   let include_points_array = Boolean(is_firefox || hovered_region)
-  let window_h = (typeof window !== 'undefined') ? window.innerHeight : 1080
-  let window_w = (typeof window !== 'undefined') ? window.innerWidth : 1920
+  let window_h = (options.viewport && Number.isFinite(options.viewport.height) && options.viewport.height > 0)
+    ? options.viewport.height
+    : ((typeof window !== 'undefined') ? window.innerHeight : 1080)
+  let window_w = (options.viewport && Number.isFinite(options.viewport.width) && options.viewport.width > 0)
+    ? options.viewport.width
+    : ((typeof window !== 'undefined') ? window.innerWidth : 1920)
   let viewport_budget = computeViewportFetchBudget(view_state, projection, window_w, window_h, effective_max_cities)
   let is_zoomed_viewport = viewport_budget.isZoomedViewport
   let needs_world_worker_fetch = Boolean(!is_zoomed_viewport && (effective_max_cities === 0 || effective_max_cities > 4000))
@@ -923,10 +927,10 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     borders_data, cities, wire_buffer, wire_meta, effective_year, effective_date_key, playback_speed,
     config?.enabled, config?.bubbleSize, config?.colorMode, config?.dataset, config?.display_options,
     config?.growthPalette, config?.halo, config?.heuristicCulling, config?.filled, config?.labelCollision,
-    config?.largeCityContrast, config?.maxCities, config?.minPop, config?.opacity, config?.populationPalette,
+    config?.labelFontSize, config?.largeCityContrast, config?.maxCities, config?.minPop, config?.opacity, config?.populationPalette,
     config?.regionPalette, config?.selectedRegions, config?.excludedRegions, config?.showCapitals, config?.showLabels, enable_viewport_streaming,
     include_points_array, is_playing, is_timeline_active_for_year, prebuilt_frame, selected_city_key,
-    stadester_revision, projection, view_state, worker_epoch,
+    stadester_revision, projection, view_state, window_h, window_w, worker_epoch,
   ])
 
   //Return statement

@@ -75,6 +75,7 @@ export interface UseStadesterWorkerParams {
   projection: ProjectionType
   selectedCityKey?: string | null
   viewState: any
+  viewport?: { height: number; width: number }
   wireBuffer?: ArrayBuffer | null
   wireMeta?: {
     borderDataset?: string
@@ -139,6 +140,8 @@ export function buildLayoutViewportMessage (arg0_options: StadesterLayoutPayload
         latitude: view_state.latitude,
         longitude: view_state.longitude,
         pitch: view_state.pitch,
+        rotationOrbit: view_state.rotationOrbit,
+        rotationX: view_state.rotationX,
         target: Array.isArray(view_state.target) ? [...view_state.target] : undefined,
         zoom: view_state.zoom,
       }

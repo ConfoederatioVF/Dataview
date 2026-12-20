@@ -480,6 +480,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       viewport_h,
       {
         enableCollision: enable_label_collision,
+        fontReady: Boolean(options.fontReady),
         labelFontSize: label_font_size,
         previousOutput: prev_screenspace_labels_ref.current,
       }
@@ -489,6 +490,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   }, [
     enable_label_collision,
     label_font_size,
+    options.fontReady,
     options.viewState,
     projection,
     reconciled_stadester_labels,

@@ -5,6 +5,7 @@ import { getGrowthRgb, getPopRgb, isKnownRegionAlias, REGION_DEFINITIONS, resolv
 import {
   calcLabelFontSizePx,
   compareLabelsByPriorityAsc,
+  LABEL_DOT_GAP_PX,
 } from '@framework/stadester/stadester_label_metrics.ts'
 import type { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
 import { resolveColumnarPickedCity } from '@framework/stadester/stadester_worker_columnar.ts'
@@ -689,8 +690,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             let rgba = getCapitalColorRgba(d, options.stadesterConfig)
             return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
           },
-          getTextAnchor: 'start',
-          getAlignmentBaseline: 'center',
+          getTextAnchor: (d: any) => d.labelAnchor || 'start',
+          getAlignmentBaseline: (d: any) => d.labelBaseline || 'center',
           updateTriggers: {
             getBackgroundColor: [
               label_opacity,
@@ -719,7 +720,11 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               enable_underlines,
             ],
           },
-          getPixelOffset: (d: any) => [d.pixelRadius + 4 + label_pad_x, 0],
+          getPixelOffset: (d: any) => (
+            d.labelOffsetX !== undefined && d.labelOffsetY !== undefined
+              ? [d.labelOffsetX, d.labelOffsetY]
+              : [d.pixelRadius + LABEL_DOT_GAP_PX + label_pad_x, 0]
+          ),
           background: true,
           getBackgroundColor: [10, 15, 25, Math.round(220*label_opacity)],
           backgroundPadding: [label_pad_x, label_pad_y],

@@ -231,7 +231,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       nw: format(og_t.chartNwTitle, String(config.counts.nw)),
       se: format(og_t.chartSeTitle, String(config.counts.se)),
       sw: format(og_t.chartSwTitle, String(config.counts.sw)),
-      worldGdpTitle: og_t.worldGdpTitle || 'GDP (PPP)',
+      worldGdpTitle: og_t.worldGdpTitle || 'GDP PPP, FY$2000',
       worldPopTitle: og_t.worldPopTitle || 'Population',
       worldPrefix: og_t.worldPrefix || '(World)',
     }

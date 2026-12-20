@@ -10,12 +10,12 @@ trigger: always_on
   2. Monospace font (code and keybinds only): Fira Code, 0.85-1rem
 2. Your colour palette is restricted to the following palette for Dark Mode:
   1. Primary text colour: White (255,255,255). Opacity adjustments are okay: 0.65 for non-emphasised body text, 1 for header, subheader, and bolded text.
-  2. Secondary UI colour, interactive elements (incl. off toggles): Red (200,40,40)
-  3. Tertiary UI colour, interactive elements (on toggle only): Green (60,150,60)
+  2. Secondary UI colour, interactive elements (incl. ON toggle): Red (200,40,40)
+  3. Tertiary UI colour, interactive elements (enabled toggle only): Green (60,150,60)
 3. Your colour palette is restricted to the following palette for Light Mode:
   1. Primary text colour: Black (15,15,15). Opacity and adjustments are okay: 0.65 for non-emphasised body text, 1 for header, subheader, and bolded text.
-  2. Secondary UI colour, interactive elements (incl. off toggles): Red (200,40,40)
-  3. Tertiary UI colour, interactive elements (on toggle only): Green (60,150,60)
+  2. Secondary UI colour, interactive elements (incl. ON toggle): Red (200,40,40)
+  3. Tertiary UI colour, interactive elements (enabled toggle only): Green (60,150,60)
 4. When in doubt, refer to the colour palettes and style rules established in `/core/index.css` at the `:root` scope.
 5. Material Icons should be used for icons.
 

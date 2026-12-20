@@ -132,7 +132,7 @@ let CompactDateFields: React.FC<CompactDateFieldsProps> = function (arg0_props) 
           value={date.month}
           onChange={(arg0_e) => handle_month_change(parseInt(arg0_e.target.value, 10))}
           aria-label={`${label} MM`}
-          className="h-[var(--ui-control-height)] px-1.5 text-xs bg-background border border-foreground/25 text-foreground rounded-none focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer shrink-0"
+          className="h-[var(--ui-control-height)] px-1.5 text-xs bg-background border border-border text-foreground rounded-none focus:outline-none focus:ring-1 focus:ring-ring cursor-pointer shrink-0"
         >
           {month_short_names.map((arg0_name, arg1_idx) => (
             <option key={arg1_idx + 1} value={arg1_idx + 1} className="bg-card text-foreground">
@@ -156,7 +156,7 @@ let CompactDateFields: React.FC<CompactDateFieldsProps> = function (arg0_props) 
         <button
           type="button"
           onClick={handle_toggle_era}
-          className="h-[var(--ui-control-height)] px-2 text-xs leading-none font-bold bg-background hover:bg-muted text-foreground border border-foreground/25 rounded-none cursor-pointer transition-colors whitespace-nowrap shrink-0"
+          className="h-[var(--ui-control-height)] px-2 text-xs leading-none font-bold bg-background hover:bg-muted text-foreground border border-border rounded-none cursor-pointer transition-colors whitespace-nowrap shrink-0"
           title={`${bc_label} / ${ad_label}`}
         >
           {era === 'BC' ? bc_label : ad_label}
@@ -472,7 +472,7 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
           id="dataview-playback-scheduler-add-btn"
           type="button"
           onClick={handle_add_item}
-          className="inline-flex items-center gap-1 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-foreground/25 rounded-none text-xs font-medium cursor-pointer transition-colors"
+          className="inline-flex items-center gap-1 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-border rounded-none text-xs font-medium cursor-pointer transition-colors"
         >
           <Icon name="add" className="text-xs" />
           <span>{sched_t.addSegment || 'Add Item'}</span>

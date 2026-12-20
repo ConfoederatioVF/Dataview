@@ -60,7 +60,7 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   let active_btn_class = 'bg-primary text-primary-foreground border-primary'
   let available_versions = getAvailableStadesterVersions(layer || STADESTER_CONFIG?.stadester)
   let bubble_size = config.bubbleSize
-  let chip_btn_base = 'h-[22px] px-1 inline-flex items-center justify-center text-xs leading-none font-medium tabular-nums rounded-none border whitespace-nowrap transition-colors cursor-pointer'
+  let chip_btn_base = 'h-[22px] px-1 inline-flex items-center justify-center text-xs leading-none font-light tabular-nums rounded-none border whitespace-nowrap transition-colors cursor-pointer'
   let color_mode = config.colorMode
   let dataset = resolveDefaultStadesterDataset(layer || STADESTER_CONFIG?.stadester, config.dataset)
   let heuristic_culling = (config.heuristicCulling !== undefined) ? Boolean(config.heuristicCulling) : true

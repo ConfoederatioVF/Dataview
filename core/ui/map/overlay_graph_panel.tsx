@@ -459,6 +459,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     return null
 
   let show_edit_chrome = !config.locked && !is_playing && !is_headless_export && !is_timelapse_exporting && (is_hovered || is_dragging)
+  let panel_top = viewport.h - panel_bottom - panel_h
+  let place_handle_inside = panel_top < 28
 
   //Return statement
   return (
@@ -493,21 +495,40 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
 
         {/* Loading / Error Indicator */}
         {(show_loading_banner || load_error) && (
-          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-            <div className="px-2.5 py-1 bg-background/85 border border-border text-xs text-foreground flex items-center gap-1.5">
-              <Icon name={load_error ? 'error_outline' : 'hourglass_empty'} className="text-sm text-primary" />
+          <div
+            className="flex items-center justify-center pointer-events-none"
+            style={{ inset: '0px', position: 'absolute' }}
+          >
+            <div className="px-2.5 py-1 bg-card/95 backdrop-blur-md border border-border shadow-md text-xs text-card-foreground flex items-center gap-1.5">
+              <Icon name={load_error ? 'error_outline' : 'hourglass_empty'} size={14} className="text-primary" />
               <span>{load_error || og_t.loadingCache}</span>
             </div>
           </div>
         )}
 
-        {/* Hover-Only Subtle Outline & Corner/Edge Resize Handles (Never visible during playback or when locked) */}
+        {/* Hover-Only Subtle Outline & Top-Right Handle (Never visible during playback or when locked) */}
         {show_edit_chrome && (
           <>
-            <div className="absolute inset-0 border border-dashed border-foreground/35 pointer-events-none" />
-            <div className="absolute -top-5 left-0 flex items-center gap-1.5 px-1.5 py-0.5 bg-background/85 border border-border/80 text-[11px] text-muted-foreground pointer-events-none">
-              <Icon name="drag_indicator" className="text-[12px] text-primary" />
-              <span>{config.borderMode === 'defacto' ? og_t.bordersDefacto : og_t.bordersDejure}</span>
+            <div
+              className="border border-dashed border-foreground/35 pointer-events-none"
+              style={{ inset: '0px', position: 'absolute' }}
+            />
+            <div
+              data-overlay-graph-handle="true"
+              onPointerDown={handleBodyPointerDown}
+              className={`z-20 flex items-center gap-1.5 px-2 h-6 bg-card/95 backdrop-blur-md border border-border shadow-md text-xs text-muted-foreground whitespace-nowrap select-none ${
+                is_dragging ? 'cursor-grabbing' : 'cursor-grab'
+              }`}
+              style={{
+                position: 'absolute',
+                right: place_handle_inside ? '14px' : '0px',
+                top: place_handle_inside ? '6px' : '-24px',
+              }}
+            >
+              <Icon name="drag_indicator" size={14} className="text-primary shrink-0" />
+              <span className="text-foreground font-medium">
+                {config.borderMode === 'defacto' ? og_t.bordersDefacto : og_t.bordersDejure}
+              </span>
               <span className="opacity-60">·</span>
               <span>{og_t.rightClickHint}</span>
             </div>
@@ -516,19 +537,76 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
 
         {!config.locked && !is_headless_export && (
           <>
-            {/* Edge Resize Handles */}
-            <div onPointerDown={(arg0_e) => startResize('n', arg0_e)} className="absolute -top-1 left-2 right-2 h-2 cursor-ns-resize" />
-            <div onPointerDown={(arg0_e) => startResize('s', arg0_e)} className="absolute -bottom-1 left-2 right-2 h-2 cursor-ns-resize" />
-            <div onPointerDown={(arg0_e) => startResize('w', arg0_e)} className="absolute top-2 bottom-2 -left-1 w-2 cursor-ew-resize" />
-            <div onPointerDown={(arg0_e) => startResize('e', arg0_e)} className="absolute top-2 bottom-2 -right-1 w-2 cursor-ew-resize" />
-            {/* Corner Resize Handles */}
-            <div onPointerDown={(arg0_e) => startResize('nw', arg0_e)} className="absolute -top-1.5 -left-1.5 w-3 h-3 cursor-nwse-resize" />
-            <div onPointerDown={(arg0_e) => startResize('ne', arg0_e)} className="absolute -top-1.5 -right-1.5 w-3 h-3 cursor-nesw-resize">
-              {show_edit_chrome && <span className="block w-2 h-2 border-t-2 border-r-2 border-primary ml-0.5 mt-0.5 pointer-events-none" />}
+            {/* Edge Resize Handles (explicit coordinates immune to utility purging) */}
+            <div
+              onPointerDown={(arg0_e) => startResize('n', arg0_e)}
+              className="cursor-ns-resize"
+              style={{ height: '8px', left: '10px', position: 'absolute', right: '10px', top: '-4px' }}
+            />
+            <div
+              onPointerDown={(arg0_e) => startResize('s', arg0_e)}
+              className="cursor-ns-resize"
+              style={{ bottom: '-4px', height: '8px', left: '10px', position: 'absolute', right: '10px' }}
+            />
+            <div
+              onPointerDown={(arg0_e) => startResize('w', arg0_e)}
+              className="cursor-ew-resize"
+              style={{ bottom: '10px', left: '-4px', position: 'absolute', top: '10px', width: '8px' }}
+            />
+            <div
+              onPointerDown={(arg0_e) => startResize('e', arg0_e)}
+              className="cursor-ew-resize"
+              style={{ bottom: '10px', position: 'absolute', right: '-4px', top: '10px', width: '8px' }}
+            />
+
+            {/* Corner Resize Handles (4 symmetric crisp corner marks aligned to dashed frame) */}
+            <div
+              onPointerDown={(arg0_e) => startResize('nw', arg0_e)}
+              className="cursor-nwse-resize"
+              style={{ height: '12px', left: '-4px', position: 'absolute', top: '-4px', width: '12px' }}
+            >
+              {show_edit_chrome && (
+                <span
+                  className="block border-t-2 border-l-2 border-primary pointer-events-none"
+                  style={{ height: '8px', left: '4px', position: 'absolute', top: '4px', width: '8px' }}
+                />
+              )}
             </div>
-            <div onPointerDown={(arg0_e) => startResize('sw', arg0_e)} className="absolute -bottom-1.5 -left-1.5 w-3 h-3 cursor-nesw-resize" />
-            <div onPointerDown={(arg0_e) => startResize('se', arg0_e)} className="absolute -bottom-1.5 -right-1.5 w-3 h-3 cursor-nwse-resize">
-              {show_edit_chrome && <span className="block w-2 h-2 border-b-2 border-r-2 border-primary ml-0.5 mt-0.5 pointer-events-none" />}
+            <div
+              onPointerDown={(arg0_e) => startResize('ne', arg0_e)}
+              className="cursor-nesw-resize"
+              style={{ height: '12px', position: 'absolute', right: '-4px', top: '-4px', width: '12px' }}
+            >
+              {show_edit_chrome && (
+                <span
+                  className="block border-t-2 border-r-2 border-primary pointer-events-none"
+                  style={{ height: '8px', position: 'absolute', right: '4px', top: '4px', width: '8px' }}
+                />
+              )}
+            </div>
+            <div
+              onPointerDown={(arg0_e) => startResize('sw', arg0_e)}
+              className="cursor-nesw-resize"
+              style={{ bottom: '-4px', height: '12px', left: '-4px', position: 'absolute', width: '12px' }}
+            >
+              {show_edit_chrome && (
+                <span
+                  className="block border-b-2 border-l-2 border-primary pointer-events-none"
+                  style={{ bottom: '4px', height: '8px', left: '4px', position: 'absolute', width: '8px' }}
+                />
+              )}
+            </div>
+            <div
+              onPointerDown={(arg0_e) => startResize('se', arg0_e)}
+              className="cursor-nwse-resize"
+              style={{ bottom: '-4px', height: '12px', position: 'absolute', right: '-4px', width: '12px' }}
+            >
+              {show_edit_chrome && (
+                <span
+                  className="block border-b-2 border-r-2 border-primary pointer-events-none"
+                  style={{ bottom: '4px', height: '8px', position: 'absolute', right: '4px', width: '8px' }}
+                />
+              )}
             </div>
           </>
         )}
@@ -537,7 +615,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       {/* Interactive Hover Tooltip (unlocked & idle) */}
       {effective_hover_tip && (
         <div
-          className="fixed z-[60] pointer-events-none bg-background/95 border border-border px-2 py-1.5 shadow-xl text-xs font-sans text-foreground max-w-[240px]"
+          className="fixed z-[60] pointer-events-none bg-card/95 backdrop-blur-md border border-border px-2 py-1.5 shadow-xl text-xs font-sans text-card-foreground max-w-[240px]"
           style={{
             left: `${Math.min(viewport.w - 250, effective_hover_tip.x + 14)}px`,
             top: `${Math.max(8, effective_hover_tip.y - 44)}px`,

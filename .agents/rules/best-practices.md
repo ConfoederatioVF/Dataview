@@ -35,4 +35,4 @@ Prioritise long-term human maintainability. DO NOT USE /scratch/. Always use /te
 
 Use non-Oxford British English (EN-GB). Ensure that all human-readable strings are properly localised into British English, French, and German with language settings, variable delimiters in localisation use the £ sign, i.e. £1£. Timezones are GMT+0.
 
-Numbers should use European decimals: 58,88. Use semantic abbreviations for numbers: k, M, B, T.
+Numbers should use European decimals: 58,88. Use semantic abbreviations for numbers: k, M, B, T. In prose, do not surround / with spaces. 'Polity/Theme', not 'Polity / Theme'.

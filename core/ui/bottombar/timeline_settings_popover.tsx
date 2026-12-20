@@ -316,7 +316,7 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
                 on_close()
                 on_open_scheduler()
               }}
-              className="h-[var(--ui-control-height)] inline-flex items-center justify-center px-2.5 text-xs leading-none rounded-none border font-medium bg-background hover:bg-muted text-foreground border-foreground/25 cursor-pointer transition-colors shrink-0"
+              className="h-[var(--ui-control-height)] inline-flex items-center justify-center px-2.5 text-xs leading-none rounded-none border font-medium bg-background hover:bg-muted text-foreground border-border cursor-pointer transition-colors shrink-0"
             >
               {(t.timeline as any)?.scheduler?.configure || 'Open'}
             </button>

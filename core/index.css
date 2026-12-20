@@ -96,7 +96,7 @@ html.light {
   --destructive: var(--accent-primary-colour);
   --destructive-foreground: #ffffff;
   --border: var(--accent-tertiary-colour);
-  --input: rgba(15, 23, 42, 0.24);
+  --input: var(--accent-tertiary-colour);
   --ring: var(--accent-secondary-colour);
   --toggled-on-colour: rgb(60, 150, 60);
 }

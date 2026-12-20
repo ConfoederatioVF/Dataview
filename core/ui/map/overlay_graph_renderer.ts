@@ -118,6 +118,8 @@ export function renderOverlayGraphCanvas (
   let left_axis_pad = Math.round(38*scale)
   let right_axis_pad = Math.min(Math.floor(ne_box.w*0.26), Math.max(70, Math.round(88*scale)))
   let graph_width_ratio = Math.max(0.45, Math.min(0.85, (app.graphWidthPct ?? 66)/100))
+  let nw_avail_w = Math.max(60, nw_box.w - left_axis_pad - 6)
+  let nw_plot_w = Math.max(40, Math.round(nw_avail_w*graph_width_ratio))
   let ne_avail_w = Math.max(60, ne_box.w - right_axis_pad - 6)
   let ne_plot_w = Math.max(40, Math.round(ne_avail_w*graph_width_ratio))
 
@@ -155,8 +157,9 @@ export function renderOverlayGraphCanvas (
     windowStart: frame.window_start,
   })
 
-  //3. SW: Gini of Top N by total GDP PPP bar chart (aligned to NW axis)
+  //3. SW: Gini of Top N by total GDP PPP bar chart (aligned to NW Economy axis & plot width)
   renderGiniBarQuadrant(ctx, sw_box, frame.gini_sw, {
+    alignedPlotW: nw_plot_w,
     axisPadLeft: left_axis_pad,
     config: opts.config,
     hitTargets: hit_targets,
@@ -410,7 +413,7 @@ function renderCitiesBarQuadrant (
   let scale = opts.scale
   let title_sz = Math.round(11*scale)
   let label_sz = Math.round(9.5*scale)
-  let top_y = box.y + title_sz + 10
+  let top_y = box.y + title_sz + 11
   let bar_x0 = box.x + opts.axisPadLeft
 
   //Function body
@@ -520,6 +523,7 @@ function renderGiniBarQuadrant (
   arg1_box: QuadrantBox,
   arg2_items: OverlayGiniBarItem[],
   arg3_opts: {
+    alignedPlotW: number
     axisPadLeft: number
     config: OverlayGraphConfig
     hitTargets: OverlayGraphHitTarget[]
@@ -560,13 +564,14 @@ function renderGiniBarQuadrant (
   }
 
   let pad_right = 6
-  let pad_top = title_sz + 10
+  let pad_top = title_sz + 11
   let plot_x = box.x + pad_left
   let plot_y = box.y + pad_top
-  let plot_w = Math.max(40, box.w - pad_left - pad_right)
+  let max_fit_w = Math.max(40, box.w - pad_left - pad_right)
+  let plot_w = Math.max(40, Math.min(max_fit_w, opts.alignedPlotW))
   let n = items.length
   let slot_w = plot_w/n
-  let bar_font = Math.max(7.2, Math.min(Math.round(8.5*scale), slot_w*0.92))
+  let bar_font = Math.max(6.4, Math.min(Math.round(8.5*scale), slot_w*0.85))
 
   //Measure longest slanted polity label so NO ellipsis truncation is needed
   ctx.font = `600 ${bar_font}px ${FONT_FAMILY}`
@@ -626,7 +631,7 @@ function renderGiniBarQuadrant (
   ctx.stroke()
 
   let bar_w = Math.max(2, Math.min(26, slot_w*0.74))
-  let label_stride = slot_w < 10 ? Math.ceil(10/Math.max(1, slot_w)) : 1
+  let label_stride = slot_w < 7.5 ? Math.ceil(7.5/Math.max(1, slot_w)) : 1
 
   for (let i = 0; i < n; i++) {
     let it = items[i]
@@ -647,8 +652,9 @@ function renderGiniBarQuadrant (
     }
 
     //Compact value above bar when slot is wide enough
-    if (slot_w >= 20 && it.gini > 0) {
-      ctx.font = `600 ${Math.max(7.5, Math.round(8*scale))}px ${FONT_FAMILY}`
+    if (slot_w >= 15 && it.gini > 0) {
+      let val_font = Math.max(7, Math.min(Math.round(8*scale), slot_w*0.52))
+      ctx.font = `600 ${val_font}px ${FONT_FAMILY}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'bottom'
       drawCrispText(ctx, `${Math.round(it.gini)}`, bx + bar_w/2, by - 1, palette.muted_font_css, palette, halo)

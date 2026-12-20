@@ -104,13 +104,23 @@ function ColourPickerRow (arg0_props: {
             />
           )
         })}
-        <label className="relative w-5 h-5 border border-foreground/30 cursor-pointer shrink-0 flex items-center justify-center bg-card hover:bg-muted">
-          <Icon name="colorize" className="text-[12px] text-foreground pointer-events-none" />
+        <label
+          className="w-5 h-5 border border-border cursor-pointer shrink-0 flex items-center justify-center bg-background hover:bg-muted transition-colors"
+          style={{ position: 'relative' }}
+        >
+          <Icon name="colorize" size={13} className="text-foreground pointer-events-none" />
           <input
             type="color"
             value={picker_hex}
             onChange={(arg0_e) => on_change(arg0_e.target.value)}
-            className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+            className="cursor-pointer"
+            style={{
+              height: '100%',
+              inset: '0px',
+              opacity: 0,
+              position: 'absolute',
+              width: '100%',
+            }}
           />
         </label>
       </div>
@@ -275,7 +285,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
       ref={panel_ref}
       onContextMenu={(arg0_e) => arg0_e.stopPropagation()}
       onMouseDown={(arg0_e) => arg0_e.stopPropagation()}
-      className="fixed z-[65] bg-background/95 backdrop-blur-md border border-border shadow-2xl flex flex-col select-none font-sans text-foreground"
+      className="fixed z-[65] bg-card/95 backdrop-blur-md border border-border shadow-2xl flex flex-col select-none font-sans text-card-foreground"
       style={{
         left: `${pos.x}px`,
         maxHeight: 'calc(100vh - 24px)',
@@ -286,7 +296,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
       {/* Draggable Header */}
       <div
         onPointerDown={handleHeaderPointerDown}
-        className="flex items-center justify-between px-2.5 py-2 bg-card border-b border-border cursor-move shrink-0"
+        className="flex items-center justify-between px-2.5 py-2 border-b border-border cursor-move shrink-0"
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <Icon name="tune" className="text-primary text-sm shrink-0" />
@@ -355,7 +365,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
               { key: 'sw' as const, label: og_t.chartSwCount },
               { key: 'se' as const, label: og_t.chartSeCount },
             ]).map((arg0_item) => (
-              <div key={arg0_item.key} className="flex items-center justify-between gap-1 bg-card/40 border border-border/60 px-1.5 py-1">
+              <div key={arg0_item.key} className="flex items-center justify-between gap-1 bg-background/50 border border-border/60 px-1.5 py-1">
                 <span className="text-xs text-muted-foreground whitespace-nowrap">{arg0_item.label}</span>
                 <NumberInput
                   compact

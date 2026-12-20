@@ -512,6 +512,7 @@
       historicalPeak: 'Historischer Höchststand:',
       historicalPeakIn: 'im Jahr',
       historicalTrajectory: 'Historischer Verlauf',
+      loadingRecords: 'Historische £1£-Aufzeichnungen werden geladen...',
       noHistoricalRecords: 'Keine historischen £1£-Aufzeichnungen für diese Siedlung.',
       peoplePerKm2: 'Einwohner/km²',
       population: 'Bevölkerung',

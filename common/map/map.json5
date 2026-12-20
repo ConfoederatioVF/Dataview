@@ -41,22 +41,14 @@
       pixelOffset: 0,
     },
     initialEquirectangular: {
-      target: [
-        0,
-        0,
-        0
-      ],
+      target: [0, 0, 0],
       zoom: 2.83,
       minZoom: 0.2,
       maxZoom: 10,
       pixelOffset: 0,
     },
     initialEqualEarth: {
-      target: [
-        0,
-        0,
-        0
-      ],
+      target: [0, 0, 0],
       zoom: 2.80,
       minZoom: 0.2,
       maxZoom: 10,
@@ -65,12 +57,7 @@
     graticule: {
       latInterval: 10,
       lngInterval: 20,
-      color: [
-        255,
-        255,
-        255,
-        40
-      ],
+      color: [255, 255, 255, 40],
     },
   },
   // Basemap Tile Layers

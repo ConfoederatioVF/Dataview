@@ -566,6 +566,7 @@ export interface LocalisationConfig {
       historicalPeak: string
       historicalPeakIn: string
       historicalTrajectory: string
+      loadingRecords?: string
       noHistoricalRecords: string
       peoplePerKm2: string
       population: string

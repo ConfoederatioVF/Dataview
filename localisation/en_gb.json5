@@ -515,6 +515,7 @@
       historicalPeak: 'Historical Peak:',
       historicalPeakIn: 'in',
       historicalTrajectory: 'Historical Trajectory',
+      loadingRecords: 'Loading historical £1£ records...',
       noHistoricalRecords: 'No historical £1£ records for this settlement.',
       peoplePerKm2: 'People/km²',
       population: 'Population',

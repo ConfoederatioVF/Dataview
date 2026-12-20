@@ -512,6 +512,7 @@
       historicalPeak: 'Pic historique :',
       historicalPeakIn: 'en',
       historicalTrajectory: 'Trajectoire historique',
+      loadingRecords: 'Chargement des enregistrements historiques de £1£...',
       noHistoricalRecords: 'Aucun enregistrement historique de £1£ pour cette colonie.',
       peoplePerKm2: 'Habitants/km²',
       population: 'Population',

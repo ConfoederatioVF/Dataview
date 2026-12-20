@@ -98,7 +98,7 @@ let DEFAULT_OG_CONFIG: OgConfig = {
   capture_jpeg_quality: 84,
   capture_prewarm_browser_on_boot: true,
   capture_sync_budget_ms: 4800,
-  capture_tile_grace_ms: 4500,
+  capture_tile_grace_ms: 7500,
   capture_timeout_ms: 22000,
   capture_viewport_height: 1008,
   capture_viewport_width: 1920,

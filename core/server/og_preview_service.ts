@@ -125,7 +125,7 @@ async function capturePreviewBufferAsync (
   let page: Page | null = null
   let separator = canonical_path.includes('?') ? '&' : '?'
   let target_url = `${local_origin}${canonical_path}${separator}og_capture=1`
-  let tile_grace_ms = Math.max(1000, Math.min(8000, og_cfg.capture_tile_grace_ms || 4500))
+  let tile_grace_ms = Math.max(1000, Math.min(10000, og_cfg.capture_tile_grace_ms || 7500))
   let timeout_ms = Math.max(8000, og_cfg.capture_timeout_ms || 22000)
   let vp_h = og_cfg.capture_viewport_height || 1008
   let vp_w = og_cfg.capture_viewport_width || 1920

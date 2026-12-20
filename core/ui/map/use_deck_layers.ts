@@ -101,12 +101,20 @@ function markBasemapViewportLoaded (arg0_key: string): void {
   }
 }
 
-//Basemaps driven by MAP_CONFIG (config/map.json5)
-let esri_basemap_urls_obj: Record<string, string> = {}
+//Basemaps driven by MAP_CONFIG (config/map.json5); pair services/server.arcgisonline.com mirrors to double HTTP/1.1 tile concurrency
+let esri_basemap_urls_obj: Record<string, string | string[]> = {}
 for (let i = 0; i < MAP_CONFIG.basemapLayers.length; i++) {
   let local_layer = MAP_CONFIG.basemapLayers[i]
-  if (local_layer.url)
-    esri_basemap_urls_obj[local_layer.id] = local_layer.url
+  if (local_layer.url) {
+    if (local_layer.url.startsWith('https://services.arcgisonline.com/')) {
+      esri_basemap_urls_obj[local_layer.id] = [
+        local_layer.url,
+        local_layer.url.replace('https://services.arcgisonline.com/', 'https://server.arcgisonline.com/'),
+      ]
+    } else {
+      esri_basemap_urls_obj[local_layer.id] = local_layer.url
+    }
+  }
 }
 
 export interface UseDeckLayersParams {

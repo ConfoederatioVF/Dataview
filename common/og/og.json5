@@ -28,6 +28,7 @@
   capture_viewport_width: 1920,
   capture_width: 1200,
   dynamic_site_name: "Confoederatio Dataview",
+  image_alt: "Naissance World Model by Confoederatio",
   theme_color: "#2f45bf",
   twitter_card: "summary_large_image",
 
@@ -98,7 +99,7 @@
 
     // Modular clause templates (edit text or set "" to suppress a clause).
     clauses: {
-      basemap: "£basemap£ basemap",
+      basemap: "£basemap£",
       basemap_none: "no basemap",
       binning: "binned to £width£x£height£ (£method£)",
       borders_style: "£style£ borders",
@@ -108,7 +109,7 @@
       camera_bearing: "rotated £bearing£deg",
       camera_tilt: "tilted £pitch£deg",
       camera_tilt_bearing: "tilted £pitch£deg (bearing £bearing£deg)",
-      clip_max: "clipped upper bound",
+      clip_max: "capped",
       graticule_off: "graticule hidden",
       isolated_category: "isolating £category£",
       manual_month: "manual month selection",
@@ -124,11 +125,12 @@
       selected_countries: "countries: £countries£",
       snap_to_keyframes: "keyframe snapping",
       spike_settings: "£details£ elevation",
-      stadester_capitals_off: "capitals hidden",
-      stadester_capitals_underlined: "underlined capitals",
+      stadester_all_cities: "with all settlements displayed",
+      stadester_capitals_off: "capitals off",
+      stadester_capitals_underlined: "capitals underlined",
       stadester_color_mode: "cities by £mode£",
-      stadester_halo: "hollow city halos",
-      stadester_labels_off: "city labels hidden",
+      stadester_halo: "city outlines",
+      stadester_labels_off: "city labels off",
       stadester_max_cities: "up to £count£ cities",
       stadester_min_pop: "min. city pop. £pop£",
       ui_hidden: "UI hidden",
@@ -157,7 +159,7 @@
       projections: {
         EqualEarth: "Equal Earth",
         Equirectangular: "Equirectangular",
-        Globe: "Globe",
+        Globe: "Orthographic",
         Mercator: "Mercator",
       },
       rsna_granularities: {

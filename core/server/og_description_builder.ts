@@ -72,6 +72,7 @@ export let DEFAULT_OG_DESCRIPTION_FORMAT: OgDescriptionFormatConfig = {
     selected_countries: 'countries: £countries£',
     snap_to_keyframes: 'keyframe snapping',
     spike_settings: '£details£ elevation',
+    stadester_all_cities: 'with all settlements displayed',
     stadester_capitals_off: 'capitals hidden',
     stadester_capitals_underlined: 'underlined capitals',
     stadester_color_mode: 'cities by £mode£',
@@ -373,11 +374,21 @@ function joinClausesNaturally (
     return ''
   if (clauses.length === 1)
     return clauses[0]
+
+  //Function body
+  let last_clause = clauses[clauses.length - 1]
+  let is_prepositional_tail = /^(?:with|without)\s+/i.test(last_clause)
+  if (is_prepositional_tail) {
+    if (clauses.length === 2)
+      return `${clauses[0]} ${last_clause}`
+    return `${joinClausesNaturally(clauses.slice(0, -1), sep, conjunction)}${sep}${last_clause}`
+  }
+
   if (clauses.length === 2)
-    return `${clauses[0]}${conjunction}${clauses[1]}`
+    return `${clauses[0]}${conjunction}${last_clause}`
 
   //Return statement
-  return `${clauses.slice(0, -1).join(sep)}${conjunction}${clauses[clauses.length - 1]}`
+  return `${clauses.slice(0, -1).join(sep)}${conjunction}${last_clause}`
 }
 
 
@@ -546,8 +557,14 @@ function resolveActiveSettingClauses (
     }
     if (stad.minPop !== undefined && clauses.stadester_min_pop)
       out.stadester_min_pop = interpolateTemplate(clauses.stadester_min_pop, { pop: formatSemanticNumber(stad.minPop) })
-    if (stad.maxCities !== undefined && clauses.stadester_max_cities)
-      out.stadester_max_cities = interpolateTemplate(clauses.stadester_max_cities, { count: formatSemanticNumber(stad.maxCities) })
+    if (stad.maxCities !== undefined) {
+      if (stad.maxCities <= 0) {
+        if (clauses.stadester_all_cities)
+          out.stadester_max_cities = clauses.stadester_all_cities
+      } else if (clauses.stadester_max_cities) {
+        out.stadester_max_cities = interpolateTemplate(clauses.stadester_max_cities, { count: formatSemanticNumber(stad.maxCities) })
+      }
+    }
     if ((stad.filled === false || stad.halo === true) && clauses.stadester_halo)
       out.stadester_style = clauses.stadester_halo
     if (stad.showLabels === false && clauses.stadester_labels_off)

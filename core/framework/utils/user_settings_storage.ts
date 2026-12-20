@@ -1,0 +1,821 @@
+/**
+ * Cross-session LocalStorage persistence, permission probing, sanitisation, and
+ * startup hydration merging for Confoederatio Dataview user settings and active mapmodes.
+ *
+ * Gracefully degrades to no-op when browser storage permissions are unavailable
+ * (e.g. strict privacy modes, sandboxed iframes, or quota exhaustion).
+ *
+ * @module core/framework/utils/user_settings_storage
+ */
+
+import {
+  DEFAULT_UNIFIED_TIERS,
+  normaliseBorderDatasetId,
+  type AppMode,
+  type BinningConfig,
+  type BoundsMode,
+  type CircleOverlayConfig,
+  type ColorPalette,
+  type DataFormat,
+  type DownsampleMethod,
+  type HeightmapConfig,
+  type HistoricalBordersConfig,
+  type MapModeId,
+  type ProjectionType,
+  type ScaleType,
+  type SpikeHeightScaleMode,
+  type StadesterColorMode,
+  type StadesterConfig,
+  type UnifiedBorderTierConfig,
+} from '../geopng/types.ts'
+import type { UserRole } from '@common'
+import {
+  VALID_BASEMAPS,
+  VALID_BOUNDS_MODES,
+  VALID_DOWNSAMPLE_METHODS,
+  VALID_LEGEND_POSITIONS,
+  VALID_PALETTES,
+  VALID_PROJECTIONS,
+  VALID_RSNA_GRANULARITIES,
+  VALID_RSNA_SOURCES,
+  VALID_SPIKE_MODES,
+  VALID_STADESTER_COLOR_MODES,
+  parseHexColourToken,
+  type LegendPosition,
+  type ParsedUrlState,
+  type UrlDisplayOverride,
+  type UrlRsnaOverride,
+  type UrlVisualisationOverride,
+} from './url_state_codec.ts'
+
+export interface PersistedMapModeEntry {
+  active: boolean
+  id: MapModeId
+}
+
+export interface PersistedManualUploadSettings {
+  activeTab?: 'raster' | 'vector'
+  appMode?: AppMode
+  customVectorVisible?: boolean
+  dataFormat?: DataFormat
+}
+
+export interface PersistedLayoutSettings {
+  colourbarWidth?: number
+  isSidebarCollapsed?: boolean
+  mapmodesCollapsed?: boolean
+  mapmodesExpandedNodes?: Record<string, boolean>
+  openFolders?: Record<string, boolean>
+  sidebarWidth?: number
+  userRole?: UserRole
+}
+
+export interface PersistedTimelineSettings {
+  isCollapsed?: boolean
+  isLooping?: boolean
+  playbackSpeed?: number
+}
+
+export interface PersistedUserSettings {
+  activeLayerId?: string | null
+  activeVariableSelectors?: Record<string, string[]>
+  binning?: Partial<BinningConfig>
+  borders?: Partial<HistoricalBordersConfig> & { enabled?: boolean }
+  circleOverlay?: Partial<CircleOverlayConfig>
+  countriesMode?: boolean
+  display?: UrlDisplayOverride & { projection?: ProjectionType }
+  heightmap?: Partial<HeightmapConfig>
+  isolatedCategoryId?: number | null
+  landSurfaceMode?: 'raster' | 'vector'
+  layout?: PersistedLayoutSettings
+  manualUpload?: PersistedManualUploadSettings
+  mapModes?: PersistedMapModeEntry[]
+  rsna?: UrlRsnaOverride
+  stadester?: Partial<StadesterConfig> & { enabled?: boolean }
+  syncMonthWithTimeline?: boolean
+  timeline?: PersistedTimelineSettings
+  version: 1
+  visualisation?: UrlVisualisationOverride
+}
+
+export let LEGACY_STORAGE_KEYS: string[] = [
+  'dataview_analytics_height',
+  'dataview_analytics_width',
+  'dataview_locale',
+  'dataview_mapmodes_height',
+  'dataview_mapmodes_width',
+  'dataview_polity_desc_collapsed',
+  'dataview_polity_info_collapsed',
+  'dataview_polity_keyframes_collapsed',
+  'dataview_sources_collapsed',
+]
+
+export let USER_SETTINGS_STORAGE_KEY = 'dataview_user_settings_v1'
+
+let STORAGE_PROBE_KEY = '__dataview_ls_probe__'
+let VALID_MAP_MODE_IDS = new Set<string>([
+  'circle_sizing',
+  'country_analysis',
+  'default',
+  'historical_borders',
+  'spike_map',
+])
+let VALID_USER_ROLES = new Set<string>(['default', 'developer', 'privileged'])
+
+
+/**
+ * Clamps a finite numeric candidate to `[arg1_min, arg2_max]`, returning `undefined` if invalid.
+ *
+ * @param {any} arg0_raw
+ * @param {number} arg1_min
+ * @param {number} arg2_max
+ *
+ * @returns {number | undefined}
+ */
+function clampFiniteNumber (arg0_raw: any, arg1_min: number, arg2_max: number): number | undefined {
+  //Convert from parameters
+  let max_val = arg2_max
+  let min_val = arg1_min
+  let raw = arg0_raw
+
+  //Guard clauses
+  if (typeof raw !== 'number' || !Number.isFinite(raw))
+    return undefined
+
+  //Return statement
+  return Math.max(min_val, Math.min(max_val, raw))
+}
+
+
+/**
+ * Removes the main settings blob and every Dataview legacy LocalStorage key if storage permissions allow.
+ *
+ * @returns {boolean}
+ */
+export function clearAllPersistedSettings (): boolean {
+  //Declare local instance variables
+  let storage = getAccessibleLocalStorage()
+
+  //Guard clauses
+  if (!storage)
+    return false
+
+  //Function body
+  try {
+    storage.removeItem(USER_SETTINGS_STORAGE_KEY)
+    for (let i = 0; i < LEGACY_STORAGE_KEYS.length; i++)
+      storage.removeItem(LEGACY_STORAGE_KEYS[i])
+  } catch {
+    return false
+  }
+
+  //Return statement
+  return true
+}
+
+
+/**
+ * Returns `window.localStorage` only when browser permissions permit reading and writing to it.
+ *
+ * @returns {Storage | null}
+ */
+export function getAccessibleLocalStorage (): Storage | null {
+  //Guard clauses
+  if (typeof window === 'undefined')
+    return null
+
+  //Function body
+  try {
+    let storage = window.localStorage
+    if (!storage)
+      return null
+    storage.setItem(STORAGE_PROBE_KEY, '1')
+    storage.removeItem(STORAGE_PROBE_KEY)
+    return storage
+  } catch {
+    return null
+  }
+}
+
+
+/**
+ * Returns whether the current browser context permits reading and writing to `localStorage`.
+ *
+ * @returns {boolean}
+ */
+export function hasLocalStoragePermission (): boolean {
+  //Return statement
+  return getAccessibleLocalStorage() !== null
+}
+
+
+/**
+ * Reads and sanitises persisted user settings and active mapmodes from `localStorage`.
+ * Returns `null` when unavailable, blocked by permissions, empty, or malformed.
+ *
+ * @returns {PersistedUserSettings | null}
+ */
+export function loadUserSettings (): PersistedUserSettings | null {
+  //Declare local instance variables
+  let raw_str = readLocalStorageItem(USER_SETTINGS_STORAGE_KEY)
+
+  //Guard clauses
+  if (!raw_str)
+    return null
+
+  //Function body
+  try {
+    let parsed = JSON.parse(raw_str)
+    return sanitisePersistedUserSettings(parsed)
+  } catch (arg0_err) {
+    console.error('[UserSettingsStorage] Failed to parse saved settings:', arg0_err)
+    return null
+  }
+}
+
+
+/**
+ * Merges URL-derived state with LocalStorage-persisted settings using strict precedence:
+ * - Headless export / OG capture: ignores LocalStorage completely.
+ * - Full shareable snapshot URL (`/@lat,lng,zoomz?...`): URL governs all URL-tracked map/display state.
+ * - Base URL (`/`) or partial query URL: explicit URL tokens win, falling back to saved LocalStorage settings.
+ *
+ * @param {ParsedUrlState} arg0_url_state
+ * @param {PersistedUserSettings | null} arg1_saved
+ * @param {boolean} arg2_is_full_share_url
+ *
+ * @returns {ParsedUrlState}
+ */
+export function mergeInitialStateWithSavedSettings (
+  arg0_url_state: ParsedUrlState,
+  arg1_saved: PersistedUserSettings | null,
+  arg2_is_full_share_url: boolean
+): ParsedUrlState {
+  //Convert from parameters
+  let is_full_share_url = Boolean(arg2_is_full_share_url)
+  let saved = arg1_saved
+  let url_state = arg0_url_state
+
+  //Guard clauses
+  if (!saved || url_state.isHeadlessExport || url_state.isOgCapture || is_full_share_url)
+    return url_state
+
+  //Declare local instance variables
+  let merged: ParsedUrlState = { ...url_state }
+  let url_changed_layer = Boolean(
+    url_state.activeLayerId &&
+    saved.activeLayerId &&
+    url_state.activeLayerId !== saved.activeLayerId
+  )
+
+  //Function body
+  if (merged.activeLayerId === undefined && saved.activeLayerId)
+    merged.activeLayerId = saved.activeLayerId
+
+  if (merged.activeVariableSelectors === undefined && saved.activeVariableSelectors && !url_changed_layer)
+    merged.activeVariableSelectors = saved.activeVariableSelectors
+
+  if (merged.syncMonthWithTimeline === undefined && saved.syncMonthWithTimeline !== undefined)
+    merged.syncMonthWithTimeline = saved.syncMonthWithTimeline
+
+  if (merged.landSurfaceMode === undefined && saved.landSurfaceMode && !url_changed_layer)
+    merged.landSurfaceMode = saved.landSurfaceMode
+
+  if (merged.isolatedCategoryId === undefined && saved.isolatedCategoryId !== undefined && !url_changed_layer)
+    merged.isolatedCategoryId = saved.isolatedCategoryId
+
+  if (saved.rsna && !url_changed_layer)
+    merged.rsna = { ...saved.rsna, ...(url_state.rsna || {}) }
+
+  if (saved.borders) {
+    let url_changed_border_ds = Boolean(
+      url_state.borders?.dataset &&
+      saved.borders.dataset &&
+      normaliseBorderDatasetId(url_state.borders.dataset) !== normaliseBorderDatasetId(saved.borders.dataset)
+    )
+    if (url_changed_border_ds) {
+      merged.borders = { ...url_state.borders }
+    } else {
+      merged.borders = {
+        ...saved.borders,
+        ...(url_state.borders || {}),
+      }
+    }
+  }
+
+  if (saved.stadester) {
+    merged.stadester = {
+      ...saved.stadester,
+      ...(url_state.stadester || {}),
+    }
+  }
+
+  if (saved.heightmap) {
+    merged.heightmap = {
+      ...saved.heightmap,
+      ...(url_state.heightmap || {}),
+    }
+  }
+
+  if (saved.circleOverlay) {
+    merged.circleOverlay = {
+      ...saved.circleOverlay,
+      ...(url_state.circleOverlay || {}),
+    }
+  }
+
+  if (merged.countriesMode === undefined && saved.countriesMode !== undefined)
+    merged.countriesMode = saved.countriesMode
+
+  if (merged.projection === undefined && saved.display?.projection)
+    merged.projection = saved.display.projection
+
+  if (saved.display) {
+    let saved_disp: UrlDisplayOverride = {
+      basemap: saved.display.basemap,
+      legendPosition: saved.display.legendPosition,
+      performantMode: saved.display.performantMode,
+      showGraticule: saved.display.showGraticule,
+      showTooltips: saved.display.showTooltips,
+    }
+    merged.display = {
+      ...saved_disp,
+      ...(url_state.display || {}),
+    }
+  }
+
+  if (saved.binning) {
+    merged.binning = {
+      ...saved.binning,
+      ...(url_state.binning || {}),
+    }
+  }
+
+  if (saved.visualisation) {
+    let base_vis: UrlVisualisationOverride = url_changed_layer
+      ? {
+          absoluteBreaks: saved.visualisation.absoluteBreaks,
+          boundsMode: saved.visualisation.boundsMode,
+          clipMax: saved.visualisation.clipMax,
+          opacity: saved.visualisation.opacity,
+          percentileList: saved.visualisation.percentileList,
+          snapToKeyframes: saved.visualisation.snapToKeyframes,
+        }
+      : { ...saved.visualisation }
+    merged.visualisation = {
+      ...base_vis,
+      ...(url_state.visualisation || {}),
+    }
+  }
+
+  //Return statement
+  return merged
+}
+
+
+/**
+ * Safely reads a single string item from `localStorage`, returning `null` if denied or unavailable.
+ *
+ * @param {string} arg0_key
+ *
+ * @returns {string | null}
+ */
+export function readLocalStorageItem (arg0_key: string): string | null {
+  //Convert from parameters
+  let key = arg0_key
+
+  //Guard clauses
+  if (typeof window === 'undefined' || !key)
+    return null
+
+  //Function body
+  try {
+    let storage = window.localStorage
+    if (!storage)
+      return null
+    return storage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+
+/**
+ * Safely removes a single key from `localStorage`, returning whether the operation succeeded.
+ *
+ * @param {string} arg0_key
+ *
+ * @returns {boolean}
+ */
+export function removeLocalStorageItem (arg0_key: string): boolean {
+  //Convert from parameters
+  let key = arg0_key
+
+  //Guard clauses
+  if (typeof window === 'undefined' || !key)
+    return false
+
+  //Function body
+  try {
+    let storage = window.localStorage
+    if (!storage)
+      return false
+    storage.removeItem(key)
+    return true
+  } catch {
+    return false
+  }
+}
+
+
+/**
+ * Sanitises a record of boolean flags (e.g. open folders or expanded tree nodes).
+ *
+ * @param {any} arg0_raw
+ *
+ * @returns {Record<string, boolean> | undefined}
+ */
+function sanitiseBoolRecord (arg0_raw: any): Record<string, boolean> | undefined {
+  //Convert from parameters
+  let raw = arg0_raw
+
+  //Guard clauses
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    return undefined
+
+  //Declare local instance variables
+  let keys = Object.keys(raw)
+  let out: Record<string, boolean> = {}
+
+  //Function body
+  for (let i = 0; i < keys.length; i++) {
+    let k = keys[i]
+    if (typeof raw[k] === 'boolean' && k.length > 0 && k.length <= 128)
+      out[k] = raw[k]
+  }
+
+  //Return statement
+  return Object.keys(out).length > 0 ? out : undefined
+}
+
+
+/**
+ * Sanitises a raw parsed JSON object into a safe `PersistedUserSettings` object.
+ *
+ * @param {any} arg0_raw
+ *
+ * @returns {PersistedUserSettings | null}
+ */
+export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSettings | null {
+  //Convert from parameters
+  let raw = arg0_raw
+
+  //Guard clauses
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    return null
+
+  //Declare local instance variables
+  let out: PersistedUserSettings = { version: 1 }
+
+  //Function body
+  if (typeof raw.activeLayerId === 'string' && /^[A-Za-z0-9_.-]+$/.test(raw.activeLayerId))
+    out.activeLayerId = raw.activeLayerId
+  else if (raw.activeLayerId === null)
+    out.activeLayerId = null
+
+  if (raw.activeVariableSelectors && typeof raw.activeVariableSelectors === 'object' && !Array.isArray(raw.activeVariableSelectors)) {
+    let sel_keys = Object.keys(raw.activeVariableSelectors)
+    let clean_sels: Record<string, string[]> = {}
+    for (let i = 0; i < sel_keys.length; i++) {
+      let sk = sel_keys[i]
+      if (!/^[A-Za-z0-9_-]+$/.test(sk))
+        continue
+      let raw_val = raw.activeVariableSelectors[sk]
+      let raw_arr = Array.isArray(raw_val) ? raw_val : (typeof raw_val === 'string' ? [raw_val] : [])
+      let clean_arr = raw_arr.filter((arg0_v: any) => typeof arg0_v === 'string' && /^[A-Za-z0-9_.-]+$/.test(arg0_v))
+      if (clean_arr.length > 0)
+        clean_sels[sk] = clean_arr
+    }
+    if (Object.keys(clean_sels).length > 0)
+      out.activeVariableSelectors = clean_sels
+  }
+
+  if (typeof raw.syncMonthWithTimeline === 'boolean')
+    out.syncMonthWithTimeline = raw.syncMonthWithTimeline
+
+  if (raw.landSurfaceMode === 'raster' || raw.landSurfaceMode === 'vector')
+    out.landSurfaceMode = raw.landSurfaceMode
+
+  if (raw.isolatedCategoryId === null)
+    out.isolatedCategoryId = null
+  else if (typeof raw.isolatedCategoryId === 'number' && Number.isFinite(raw.isolatedCategoryId))
+    out.isolatedCategoryId = Math.trunc(raw.isolatedCategoryId)
+
+  if (raw.rsna && typeof raw.rsna === 'object') {
+    let r: UrlRsnaOverride = {}
+    if (typeof raw.rsna.bucket === 'string' && /^[A-Za-z0-9_.-]+$/.test(raw.rsna.bucket))
+      r.bucket = raw.rsna.bucket
+    if (typeof raw.rsna.indicator === 'string' && /^[A-Za-z0-9_.-]+$/.test(raw.rsna.indicator))
+      r.indicator = raw.rsna.indicator
+    if (typeof raw.rsna.source === 'string' && VALID_RSNA_SOURCES.has(raw.rsna.source))
+      r.source = raw.rsna.source as UrlRsnaOverride['source']
+    if (typeof raw.rsna.granularity === 'string' && VALID_RSNA_GRANULARITIES.has(raw.rsna.granularity))
+      r.granularity = raw.rsna.granularity as UrlRsnaOverride['granularity']
+    let rw = clampFiniteNumber(raw.rsna.windowYears, 1, 100)
+    if (rw !== undefined)
+      r.windowYears = Math.round(rw)
+    if (Object.keys(r).length > 0)
+      out.rsna = r
+  }
+
+  if (raw.borders && typeof raw.borders === 'object') {
+    let b: Partial<HistoricalBordersConfig> & { enabled?: boolean } = {}
+    if (typeof raw.borders.enabled === 'boolean')
+      b.enabled = raw.borders.enabled
+    if (typeof raw.borders.dataset === 'string' && /^[A-Za-z0-9_.-]+$/.test(raw.borders.dataset))
+      b.dataset = normaliseBorderDatasetId(raw.borders.dataset, 'defacto_borders')
+    let fo = clampFiniteNumber(raw.borders.fillOpacity, 0, 1)
+    if (fo !== undefined)
+      b.fillOpacity = fo
+    if (raw.borders.lineStyle === 'solid' || raw.borders.lineStyle === 'dashed' || raw.borders.lineStyle === 'dotted')
+      b.lineStyle = raw.borders.lineStyle
+    let sc = parseHexColourToken(raw.borders.strokeColor)
+    if (sc)
+      b.strokeColor = sc
+    let sw = clampFiniteNumber(raw.borders.strokeWidth, 0, 10)
+    if (sw !== undefined)
+      b.strokeWidth = sw
+    if (raw.borders.unifiedTiers && typeof raw.borders.unifiedTiers === 'object') {
+      let ut = raw.borders.unifiedTiers
+      let tiers: UnifiedBorderTierConfig = { ...DEFAULT_UNIFIED_TIERS }
+      if (typeof ut.adm0Visible === 'boolean') tiers.adm0Visible = ut.adm0Visible
+      let z0 = clampFiniteNumber(ut.adm0MinZoom, 0, 18)
+      if (z0 !== undefined) tiers.adm0MinZoom = z0
+      if (typeof ut.adm1Visible === 'boolean') tiers.adm1Visible = ut.adm1Visible
+      let z1 = clampFiniteNumber(ut.adm1MinZoom, 0, 18)
+      if (z1 !== undefined) tiers.adm1MinZoom = z1
+      if (typeof ut.adm2Visible === 'boolean') tiers.adm2Visible = ut.adm2Visible
+      let z2 = clampFiniteNumber(ut.adm2MinZoom, 0, 18)
+      if (z2 !== undefined) tiers.adm2MinZoom = z2
+      if (typeof ut.adm3Visible === 'boolean') tiers.adm3Visible = ut.adm3Visible
+      let z3 = clampFiniteNumber(ut.adm3MinZoom, 0, 18)
+      if (z3 !== undefined) tiers.adm3MinZoom = z3
+      b.unifiedTiers = tiers
+    }
+    if (Object.keys(b).length > 0)
+      out.borders = b
+  }
+
+  if (raw.stadester && typeof raw.stadester === 'object') {
+    let s: Partial<StadesterConfig> & { enabled?: boolean } = {}
+    let rs = raw.stadester
+    if (typeof rs.enabled === 'boolean') s.enabled = rs.enabled
+    if (typeof rs.dataset === 'string' && /^[A-Za-z0-9_.-]+$/.test(rs.dataset)) s.dataset = rs.dataset
+    let bs = clampFiniteNumber(rs.bubbleSize, 0.1, 5.0)
+    if (bs !== undefined) s.bubbleSize = bs
+    if (rs.capitalColorMode === 'state' || rs.capitalColorMode === 'constant') s.capitalColorMode = rs.capitalColorMode
+    let ccc = parseHexColourToken(rs.capitalConstantColor)
+    if (ccc) s.capitalConstantColor = ccc
+    if (typeof rs.colorMode === 'string' && VALID_STADESTER_COLOR_MODES.has(rs.colorMode)) s.colorMode = rs.colorMode as StadesterColorMode
+    if (typeof rs.filled === 'boolean') s.filled = rs.filled
+    if (typeof rs.growthPalette === 'string' && VALID_PALETTES.has(rs.growthPalette)) s.growthPalette = rs.growthPalette
+    if (typeof rs.halo === 'boolean') s.halo = rs.halo
+    if (typeof rs.heuristicCulling === 'boolean') s.heuristicCulling = rs.heuristicCulling
+    if (typeof rs.labelCollision === 'boolean') s.labelCollision = rs.labelCollision
+    let lc = clampFiniteNumber(rs.largeCityContrast, 0.2, 5.0)
+    if (lc !== undefined) s.largeCityContrast = lc
+    let mc = clampFiniteNumber(rs.maxCities, 0, 250000)
+    if (mc !== undefined) s.maxCities = Math.round(mc)
+    let mp = clampFiniteNumber(rs.minPop, 0, 50000000)
+    if (mp !== undefined) s.minPop = mp
+    let op = clampFiniteNumber(rs.opacity, 0.1, 1.0)
+    if (op !== undefined) s.opacity = op
+    if (typeof rs.populationPalette === 'string' && VALID_PALETTES.has(rs.populationPalette)) s.populationPalette = rs.populationPalette
+    if (typeof rs.regionPalette === 'string' && (rs.regionPalette === 'Default' || VALID_PALETTES.has(rs.regionPalette))) s.regionPalette = rs.regionPalette
+    if (typeof rs.showCapitals === 'boolean') s.showCapitals = rs.showCapitals
+    if (typeof rs.showCapitalUnderlines === 'boolean') s.showCapitalUnderlines = rs.showCapitalUnderlines
+    if (typeof rs.showLabels === 'boolean') s.showLabels = rs.showLabels
+    if (Object.keys(s).length > 0)
+      out.stadester = s
+  }
+
+  if (raw.heightmap && typeof raw.heightmap === 'object') {
+    let h: Partial<HeightmapConfig> = {}
+    let rh = raw.heightmap
+    if (typeof rh.enabled === 'boolean') h.enabled = rh.enabled
+    let bw = clampFiniteNumber(rh.blendWeight, 0, 1)
+    if (bw !== undefined) h.blendWeight = bw
+    let es = clampFiniteNumber(rh.elevationScale, 1000, 10000000)
+    if (es !== undefined) h.elevationScale = es
+    if (typeof rh.heightScaleMode === 'string' && VALID_SPIKE_MODES.has(rh.heightScaleMode)) h.heightScaleMode = rh.heightScaleMode as SpikeHeightScaleMode
+    let op = clampFiniteNumber(rh.opacity, 0.05, 1.0)
+    if (op !== undefined) h.opacity = op
+    if (typeof rh.opacityByPercentile === 'boolean') h.opacityByPercentile = rh.opacityByPercentile
+    let obps = clampFiniteNumber(rh.opacityByPercentileStrength, 0, 10)
+    if (obps !== undefined) h.opacityByPercentileStrength = obps
+    let res = clampFiniteNumber(rh.resolutionArcmin, 5, 120)
+    if (res !== undefined) h.resolutionArcmin = Math.round(res)
+    if (Object.keys(h).length > 0)
+      out.heightmap = h
+  }
+
+  if (raw.circleOverlay && typeof raw.circleOverlay === 'object') {
+    let c: Partial<CircleOverlayConfig> = {}
+    let rc = raw.circleOverlay
+    if (typeof rc.enabled === 'boolean') c.enabled = rc.enabled
+    let br = clampFiniteNumber(rc.baseRadius, 0.1, 10)
+    if (br !== undefined) c.baseRadius = br
+    let hw = clampFiniteNumber(rc.haloWidth, 0, 10)
+    if (hw !== undefined) c.haloWidth = hw
+    let pc = clampFiniteNumber(rc.percentileCutoff, 0, 100)
+    if (pc !== undefined) c.percentileCutoff = pc
+    let sw = clampFiniteNumber(rc.strokeWidth, 1, 10)
+    if (sw !== undefined) c.strokeWidth = sw
+    if (Object.keys(c).length > 0)
+      out.circleOverlay = c
+  }
+
+  if (typeof raw.countriesMode === 'boolean')
+    out.countriesMode = raw.countriesMode
+
+  if (Array.isArray(raw.mapModes)) {
+    let clean_modes: PersistedMapModeEntry[] = []
+    let seen_ids = new Set<string>()
+    for (let i = 0; i < raw.mapModes.length; i++) {
+      let m = raw.mapModes[i]
+      if (m && typeof m.id === 'string' && VALID_MAP_MODE_IDS.has(m.id) && !seen_ids.has(m.id)) {
+        seen_ids.add(m.id)
+        clean_modes.push({
+          active: Boolean(m.active),
+          id: m.id as MapModeId,
+        })
+      }
+    }
+    if (clean_modes.length > 0)
+      out.mapModes = clean_modes
+  }
+
+  if (raw.display && typeof raw.display === 'object') {
+    let d: UrlDisplayOverride & { projection?: ProjectionType } = {}
+    let rd = raw.display
+    if (typeof rd.basemap === 'string' && (VALID_BASEMAPS.has(rd.basemap) || /^[A-Za-z0-9_-]+$/.test(rd.basemap)))
+      d.basemap = rd.basemap
+    if (typeof rd.legendPosition === 'string') {
+      let norm_leg = rd.legendPosition.replace('centre', 'center')
+      if (VALID_LEGEND_POSITIONS.has(norm_leg))
+        d.legendPosition = norm_leg as LegendPosition
+    }
+    if (typeof rd.performantMode === 'boolean')
+      d.performantMode = rd.performantMode
+    if (typeof rd.projection === 'string') {
+      let resolved_proj = VALID_PROJECTIONS[rd.projection.toLowerCase()]
+      if (resolved_proj)
+        d.projection = resolved_proj
+    }
+    if (typeof rd.showGraticule === 'boolean')
+      d.showGraticule = rd.showGraticule
+    if (typeof rd.showTooltips === 'boolean')
+      d.showTooltips = rd.showTooltips
+    if (Object.keys(d).length > 0)
+      out.display = d
+  }
+
+  if (raw.binning && typeof raw.binning === 'object') {
+    let bn: Partial<BinningConfig> = {}
+    let rbn = raw.binning
+    if (typeof rbn.enabled === 'boolean') bn.enabled = rbn.enabled
+    let bh = clampFiniteNumber(rbn.height, 30, 2160)
+    if (bh !== undefined) bn.height = Math.round(bh)
+    if (typeof rbn.method === 'string' && VALID_DOWNSAMPLE_METHODS.has(rbn.method)) bn.method = rbn.method as DownsampleMethod
+    let bw = clampFiniteNumber(rbn.width, 60, 4320)
+    if (bw !== undefined) bn.width = Math.round(bw)
+    if (Object.keys(bn).length > 0)
+      out.binning = bn
+  }
+
+  if (raw.visualisation && typeof raw.visualisation === 'object') {
+    let v: UrlVisualisationOverride = {}
+    let rv = raw.visualisation
+    if (typeof rv.absoluteBreaks === 'string' && rv.absoluteBreaks.length <= 256) v.absoluteBreaks = rv.absoluteBreaks
+    if (typeof rv.boundsMode === 'string' && VALID_BOUNDS_MODES.has(rv.boundsMode)) v.boundsMode = rv.boundsMode as BoundsMode
+    if (typeof rv.clipMax === 'boolean') v.clipMax = rv.clipMax
+    if (typeof rv.colorPalette === 'string' && VALID_PALETTES.has(rv.colorPalette)) v.colorPalette = rv.colorPalette as ColorPalette
+    if (typeof rv.invertPalette === 'boolean') v.invertPalette = rv.invertPalette
+    let sig = clampFiniteNumber(rv.logSigma, 0.0001, 100000000)
+    if (sig !== undefined) v.logSigma = sig
+    if (typeof rv.maxValOverride === 'string' && rv.maxValOverride.length <= 64) v.maxValOverride = rv.maxValOverride
+    if (typeof rv.minValOverride === 'string' && rv.minValOverride.length <= 64) v.minValOverride = rv.minValOverride
+    let op = clampFiniteNumber(rv.opacity, 0.05, 1.0)
+    if (op !== undefined) v.opacity = op
+    if (typeof rv.percentileList === 'string' && rv.percentileList.length <= 256) v.percentileList = rv.percentileList
+    if (rv.scaleType === 'linear' || rv.scaleType === 'pseudo-log') v.scaleType = rv.scaleType as ScaleType
+    if (typeof rv.snapToKeyframes === 'boolean') v.snapToKeyframes = rv.snapToKeyframes
+    if (Object.keys(v).length > 0)
+      out.visualisation = v
+  }
+
+  if (raw.timeline && typeof raw.timeline === 'object') {
+    let tl: PersistedTimelineSettings = {}
+    let rtl = raw.timeline
+    if (typeof rtl.isCollapsed === 'boolean') tl.isCollapsed = rtl.isCollapsed
+    if (typeof rtl.isLooping === 'boolean') tl.isLooping = rtl.isLooping
+    let spd = clampFiniteNumber(rtl.playbackSpeed, 0.001, 100)
+    if (spd !== undefined) tl.playbackSpeed = spd
+    if (Object.keys(tl).length > 0)
+      out.timeline = tl
+  }
+
+  if (raw.manualUpload && typeof raw.manualUpload === 'object') {
+    let mu: PersistedManualUploadSettings = {}
+    let rmu = raw.manualUpload
+    if (rmu.activeTab === 'raster' || rmu.activeTab === 'vector')
+      mu.activeTab = rmu.activeTab
+    if (rmu.appMode === 'Single Image' || rmu.appMode === 'Image Difference')
+      mu.appMode = rmu.appMode
+    if (typeof rmu.customVectorVisible === 'boolean')
+      mu.customVectorVisible = rmu.customVectorVisible
+    if (rmu.dataFormat === 'float32' || rmu.dataFormat === 'int32')
+      mu.dataFormat = rmu.dataFormat
+    if (Object.keys(mu).length > 0)
+      out.manualUpload = mu
+  }
+
+  if (raw.layout && typeof raw.layout === 'object') {
+    let lay: PersistedLayoutSettings = {}
+    let rl = raw.layout
+    let cw = clampFiniteNumber(rl.colourbarWidth, 200, 1200)
+    if (cw !== undefined) lay.colourbarWidth = Math.round(cw)
+    if (typeof rl.isSidebarCollapsed === 'boolean') lay.isSidebarCollapsed = rl.isSidebarCollapsed
+    if (typeof rl.mapmodesCollapsed === 'boolean') lay.mapmodesCollapsed = rl.mapmodesCollapsed
+    let exp_nodes = sanitiseBoolRecord(rl.mapmodesExpandedNodes)
+    if (exp_nodes) lay.mapmodesExpandedNodes = exp_nodes
+    let open_folders = sanitiseBoolRecord(rl.openFolders)
+    if (open_folders) lay.openFolders = open_folders
+    let sw = clampFiniteNumber(rl.sidebarWidth, 280, 1200)
+    if (sw !== undefined) lay.sidebarWidth = Math.round(sw)
+    if (typeof rl.userRole === 'string' && VALID_USER_ROLES.has(rl.userRole)) lay.userRole = rl.userRole as UserRole
+    if (Object.keys(lay).length > 0)
+      out.layout = lay
+  }
+
+  //Return statement
+  return out
+}
+
+
+/**
+ * Serialises and saves user settings and active mapmodes into `localStorage` if permissions allow.
+ *
+ * @param {PersistedUserSettings} arg0_settings
+ *
+ * @returns {boolean}
+ */
+export function saveUserSettings (arg0_settings: PersistedUserSettings): boolean {
+  //Convert from parameters
+  let settings = arg0_settings
+
+  //Guard clauses
+  if (!settings || typeof settings !== 'object') {
+    console.error('[UserSettingsStorage] Invalid settings payload supplied to saveUserSettings.')
+    return false
+  }
+
+  //Function body
+  try {
+    let serialised = JSON.stringify(settings)
+    return writeLocalStorageItem(USER_SETTINGS_STORAGE_KEY, serialised)
+  } catch (arg0_err) {
+    console.error('[UserSettingsStorage] Failed to serialise settings:', arg0_err)
+    return false
+  }
+}
+
+
+/**
+ * Safely writes a single string item to `localStorage`, returning whether the write succeeded.
+ *
+ * @param {string} arg0_key
+ * @param {string} arg1_value
+ *
+ * @returns {boolean}
+ */
+export function writeLocalStorageItem (arg0_key: string, arg1_value: string): boolean {
+  //Convert from parameters
+  let key = arg0_key
+  let value = arg1_value
+
+  //Guard clauses
+  if (typeof window === 'undefined' || !key)
+    return false
+
+  //Function body
+  try {
+    let storage = window.localStorage
+    if (!storage)
+      return false
+    storage.setItem(key, value)
+    return true
+  } catch {
+    return false
+  }
+}

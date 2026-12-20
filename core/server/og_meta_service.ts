@@ -58,6 +58,7 @@ export interface OgConfig {
   capture_width: number
   description_format: OgDescriptionFormatConfig
   dynamic_site_name: string
+  image_alt: string
   theme_color: string
   twitter_card: string
 }
@@ -104,6 +105,7 @@ let DEFAULT_OG_CONFIG: OgConfig = {
   capture_width: 1200,
   description_format: DEFAULT_OG_DESCRIPTION_FORMAT,
   dynamic_site_name: 'Confoederatio Dataview',
+  image_alt: 'Naissance World Model by Confoederatio',
   theme_color: '#2f45bf',
   twitter_card: 'summary_large_image',
 }
@@ -172,7 +174,7 @@ export function buildOgMetaForUrl (
         canonical_path: '/',
         description: og_cfg.base_description,
         document_title: og_cfg.base_title,
-        image_alt: og_cfg.base_title,
+        image_alt: og_cfg.image_alt,
         image_height: og_cfg.banner_height,
         image_url: banner_url,
         image_width: og_cfg.banner_width,
@@ -202,7 +204,7 @@ export function buildOgMetaForUrl (
       canonical_path: canonical_path,
       description: og_description,
       document_title: `${og_title} — ${og_cfg.dynamic_site_name}`,
-      image_alt: `${og_title} — ${og_description}`,
+      image_alt: og_cfg.image_alt,
       image_height: og_cfg.capture_height,
       image_url: image_url,
       image_width: og_cfg.capture_width,

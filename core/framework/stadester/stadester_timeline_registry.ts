@@ -136,7 +136,7 @@ export function resolveStadesterPlaybackWindow (
   //Convert from parameters
   let is_mobile = arg1_is_mobile
   let is_zoomed_bbox = Boolean(arg2_is_zoomed_bbox)
-  let y = Math.max(-3500, Math.min(2026, Math.floor(arg0_year)))
+  let y = Math.max(-10000, Math.min(2026, Math.floor(arg0_year)))
 
   //Declare local instance variables
   let frames_per_bucket = is_mobile ? 16 : (is_zoomed_bbox ? 20 : 80)
@@ -176,11 +176,20 @@ export function resolveStadesterPlaybackWindow (
     return { endYear: end_y, startYear: start_y, step, windowLen: frames_per_bucket }
   }
 
-  let step = 50
+  if (y >= -3500) {
+    let step = 50
+    let span = frames_per_bucket*step
+    let idx = Math.floor((-1001 - y)/span)
+    let end_y = -1001 - idx*span
+    let start_y = Math.max(-3500, end_y - span + 1)
+    return { endYear: end_y, startYear: start_y, step, windowLen: frames_per_bucket }
+  }
+
+  let step = 100
   let span = frames_per_bucket*step
-  let idx = Math.floor((-1001 - y)/span)
-  let end_y = -1001 - idx*span
-  let start_y = Math.max(-3500, end_y - span + 1)
+  let idx = Math.floor((-3501 - y)/span)
+  let end_y = -3501 - idx*span
+  let start_y = Math.max(-10000, end_y - span + 1)
 
   //Return statement
   return { endYear: end_y, startYear: start_y, step, windowLen: frames_per_bucket }

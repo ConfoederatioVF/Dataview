@@ -47,15 +47,22 @@ export interface WorkerPriorityYearRequest {
 let in_flight_controllers = new Map<number, AbortController>()
 let latest_priority_year: number | null = null
 let yield_channel: MessageChannel | null = null
+let yield_queue: Array<() => void> = []
 
 function yieldWorkerMacrotask (): Promise<void> {
   if (typeof MessageChannel === 'undefined')
     return new Promise((arg0_r) => setTimeout(arg0_r, 0))
-  if (!yield_channel)
+  if (!yield_channel) {
     yield_channel = new MessageChannel()
+    yield_channel.port1.onmessage = () => {
+      let next_resolve = yield_queue.shift()
+      if (next_resolve)
+        next_resolve()
+    }
+  }
   let ch = yield_channel
   return new Promise((arg0_resolve) => {
-    ch.port1.onmessage = () => arg0_resolve()
+    yield_queue.push(arg0_resolve)
     ch.port2.postMessage(0)
   })
 }

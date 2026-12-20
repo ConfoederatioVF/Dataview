@@ -477,7 +477,7 @@ export function setClientBordersCacheEntry (
   //Declare local instance variables
   let constrained = isConstrainedClientDevice()
   let entry_bytes = estimateBordersCollectionBytes(value)
-  let max_binary_entries = constrained ? 16 : 260
+  let max_binary_entries = constrained ? 16 : 380
   let max_bytes = constrained ? 48*1024*1024 : 448*1024*1024
   let max_total_entries = constrained ? 64 : 600
 

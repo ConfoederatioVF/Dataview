@@ -284,9 +284,9 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     pathname === '/api/gis/borders_timeline.bin'
   ) {
     let dataset = normaliseBorderDatasetId(query.dataset as string, 'defacto_borders')
-    let start_year = Math.max(-3500, Math.min(2026, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
-    let end_year = Math.max(-3500, Math.min(2026, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
-    let step = Math.max(1, Math.min(50, parseInt(String(query.step ?? '1'), 10) || 1))
+    let start_year = Math.max(-10000, Math.min(2026, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
+    let end_year = Math.max(-10000, Math.min(2026, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
+    let step = Math.max(1, Math.min(200, parseInt(String(query.step ?? '1'), 10) || 1))
     let zoom_raw = query.zoom !== undefined ? parseFloat(String(query.zoom)) : 0
     let zoom = Number.isFinite(zoom_raw) ? zoom_raw : 0
     let min_zoom_adm0 = query.min_zoom_adm0 !== undefined ? parseFloat(String(query.min_zoom_adm0)) : undefined

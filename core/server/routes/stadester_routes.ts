@@ -396,9 +396,9 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
   //Route 11b: GET /api/stadester/timeline.bin (Deduplicated multi-year STADTL01 binary pack for zero-stutter timelapse)
   if (pathname === '/stadester/timeline.bin' || pathname === '/api/stadester/timeline.bin') {
     let dataset = (query.dataset as string) || getDefaultStadesterDatasetId()
-    let start_year = Math.max(-3500, Math.min(2026, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
-    let end_year = Math.max(-3500, Math.min(2026, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
-    let step = Math.max(1, Math.min(50, parseInt(String(query.step ?? '1'), 10) || 1))
+    let start_year = Math.max(-10000, Math.min(2026, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
+    let end_year = Math.max(-10000, Math.min(2026, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
+    let step = Math.max(1, Math.min(200, parseInt(String(query.step ?? '1'), 10) || 1))
     let min_pop = Math.max(0.01, parseFloat(String(query.minPop ?? '0.01')) || 0.01)
     let raw_max = query.maxCities !== undefined ? parseInt(String(query.maxCities), 10) : 4000
     let max_cities = Number.isFinite(raw_max) ? Math.max(0, raw_max) : 4000

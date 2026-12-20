@@ -169,9 +169,9 @@ function putStadesterTimelinePackCache (arg0_key: string, arg1_buf: Buffer): voi
  */
 function buildYearList (arg0_start_year: number, arg1_end_year: number, arg2_step: number): number[] {
   //Convert from parameters
-  let end_y = Math.max(-3500, Math.min(2026, Math.floor(arg1_end_year)))
-  let start_y = Math.max(-3500, Math.min(2026, Math.floor(arg0_start_year)))
-  let step = Math.max(1, Math.min(50, Math.round(arg2_step)))
+  let end_y = Math.max(-10000, Math.min(2026, Math.floor(arg1_end_year)))
+  let start_y = Math.max(-10000, Math.min(2026, Math.floor(arg0_start_year)))
+  let step = Math.max(1, Math.min(200, Math.round(arg2_step)))
 
   //Guard clauses
   if (end_y < start_y) {
@@ -243,7 +243,7 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
   let include_aliases = Boolean(opts.includeAliases)
   let max_cities = (opts.maxCities !== undefined) ? Math.max(0, Math.floor(opts.maxCities)) : 4000
   let min_pop = (opts.minPop !== undefined) ? Math.max(0.01, opts.minPop) : 0.01
-  let step = Math.max(1, Math.min(50, Math.round(opts.step ?? 1)))
+  let step = Math.max(1, Math.min(200, Math.round(opts.step ?? 1)))
   let years = buildYearList(opts.startYear, opts.endYear, step)
 
   //Guard clauses
@@ -727,6 +727,7 @@ export function prewarmDefaultStadesterTimelinePackAsync (): Promise<void> {
         { endYear: 199, minPop: default_mp, startYear: -600, step: 10 },
         { endYear: -601, minPop: default_mp, startYear: -1000, step: 10 },
         { endYear: -1001, minPop: default_mp, startYear: -3500, step: 50 },
+        { endYear: -3501, minPop: default_mp, startYear: -10000, step: 100 },
       ]
       if (Math.abs(default_mp - 0.01) > 1e-6) {
         bg_windows.push(

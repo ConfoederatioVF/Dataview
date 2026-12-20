@@ -142,6 +142,7 @@ let in_flight_tl_fetch: { controller: AbortController; promise: Promise<ArrayBuf
 let latest_timeline_priority_year: number | null = null
 let pending_direct_sync_msg: Extract<WorkerInMessage, { type: 'LIVE_DIRECT_SYNC' }> | null = null
 let yield_channel: MessageChannel | null = null
+let yield_queue: Array<() => void> = []
 
 
 /**
@@ -164,11 +165,17 @@ export function clearTimelineWorkerPackCache (): void {
  */
 function yieldWorkerMacrotask (): Promise<void> {
   if (typeof MessageChannel !== 'undefined') {
-    if (!yield_channel)
+    if (!yield_channel) {
       yield_channel = new MessageChannel()
+      yield_channel.port1.onmessage = () => {
+        let next_resolve = yield_queue.shift()
+        if (next_resolve)
+          next_resolve()
+      }
+    }
     let ch = yield_channel
     return new Promise<void>((arg0_resolve) => {
-      ch.port1.onmessage = () => arg0_resolve()
+      yield_queue.push(arg0_resolve)
       ch.port2.postMessage(0)
     })
   }
@@ -276,6 +283,11 @@ export async function handleLiveDirectSync (
       ) {
         let fi = active_tl_pack.year_to_idx.get(yr)
         if (fi !== undefined) {
+          //If LOAD_TIMELINE_PACK is actively baking this exact pack right now, defer to its priority-first batch instead of duplicating layout work
+          if (active_timeline_controller !== null) {
+            latest_timeline_priority_year = yr
+            continue
+          }
           slice = materializeStadesterTimelineFrame(active_tl_pack.parsed, fi)
           putYearSliceCache(ctx.yearSliceCache, yk, slice, ctx.maxYearSlices)
           fetch_ok = true
@@ -508,7 +520,7 @@ export async function handleLoadTimelinePack (
   let msg = arg0_msg
 
   //Function body
-  let step = Math.max(1, Math.min(50, Math.round(msg.step || 1)))
+  let step = Math.max(1, Math.min(200, Math.round(msg.step || 1)))
   let bbox_key = msg.bbox ? msg.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
   let url_params = new URLSearchParams({
     dataset: msg.dataset,

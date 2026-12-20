@@ -196,7 +196,7 @@ export function buildAtlasTimelinePackKey (arg0_opts: AtlasTimelinePackInput, ar
   let m_tag = (ds === 'adm_unified_borders' || ds === 'subadmin_borders')
     ? `:${opts.minZoomAdm0 ?? 0},${opts.minZoomAdm1 ?? 0},${opts.minZoomAdm2 ?? 3.5},${opts.minZoomAdm3 ?? 6}`
     : ''
-  let step = Math.max(1, Math.min(50, Math.round(opts.step ?? 1)))
+  let step = Math.max(1, Math.min(200, Math.round(opts.step ?? 1)))
 
   //Return statement
   return `${ds}:l${lod}${m_tag}:${opts.startYear}:${opts.endYear}:${step}:${bbox_tag}`
@@ -326,9 +326,9 @@ function getAdm0MetaTemplateCached (arg0_lvl: LoadedSubadminLevel, arg1_kidx: nu
  */
 function buildTimelineYearList (arg0_start_year: number, arg1_end_year: number, arg2_step: number): number[] {
   //Convert from parameters
-  let end_y = Math.max(-3500, Math.min(2026, Math.floor(arg1_end_year)))
-  let start_y = Math.max(-3500, Math.min(2026, Math.floor(arg0_start_year)))
-  let step = Math.max(1, Math.min(50, Math.round(arg2_step)))
+  let end_y = Math.max(-10000, Math.min(2026, Math.floor(arg1_end_year)))
+  let start_y = Math.max(-10000, Math.min(2026, Math.floor(arg0_start_year)))
+  let step = Math.max(1, Math.min(200, Math.round(arg2_step)))
 
   //Guard clauses
   if (end_y < start_y) {
@@ -373,7 +373,7 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
   let dataset = normaliseBorderDatasetId(opts.dataset, 'defacto_borders')
   let get_full_state_by_id = opts.getFullStateById || getStateById
   let get_state_by_id = opts.getStateById || getStateById
-  let step = Math.max(1, Math.min(50, Math.round(opts.step ?? 1)))
+  let step = Math.max(1, Math.min(200, Math.round(opts.step ?? 1)))
   let zoom = opts.zoom ?? 0
 
   //Function body
@@ -915,6 +915,7 @@ export async function prewarmDefaultAtlasTimelinePackAsync (): Promise<void> {
       { dataset: 'defacto_borders', endYear: 199, startYear: -600, step: 10, zoom: 0 },
       { dataset: 'defacto_borders', endYear: -601, startYear: -1000, step: 10, zoom: 0 },
       { dataset: 'defacto_borders', endYear: -1001, startYear: -3500, step: 50, zoom: 0 },
+      { dataset: 'defacto_borders', endYear: -3501, startYear: -10000, step: 100, zoom: 0 },
     ]
     let runNextBg = (arg0_idx: number) => {
       if (arg0_idx >= bg_packs.length)

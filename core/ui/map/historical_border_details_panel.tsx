@@ -40,6 +40,11 @@ export interface HistoricalBorderDetailsPanelProps {
   zIndex?: number
 }
 
+import {
+  readLocalStorageItem,
+  writeLocalStorageItem,
+} from '@framework/utils/user_settings_storage.ts'
+
 let entity_details_cache = new Map<string, any>()
 let global_is_description_collapsed = false
 let global_is_info_collapsed = false
@@ -52,11 +57,9 @@ let rsna_state_link_cache = new Map<string, any>()
  * @returns {boolean}
  */
 export let isPolityDescriptionCollapsed = function (): boolean {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    let stored = window.localStorage.getItem('dataview_polity_desc_collapsed')
-    if (stored !== null)
-      return stored === 'true'
-  }
+  let stored = readLocalStorageItem('dataview_polity_desc_collapsed')
+  if (stored !== null)
+    return stored === 'true'
 
   //Return statement
   return global_is_description_collapsed
@@ -69,11 +72,9 @@ export let isPolityDescriptionCollapsed = function (): boolean {
  * @returns {boolean}
  */
 export let isPolityInfoCollapsed = function (): boolean {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    let stored = window.localStorage.getItem('dataview_polity_info_collapsed')
-    if (stored !== null)
-      return stored === 'true'
-  }
+  let stored = readLocalStorageItem('dataview_polity_info_collapsed')
+  if (stored !== null)
+    return stored === 'true'
 
   //Return statement
   return global_is_info_collapsed
@@ -86,14 +87,24 @@ export let isPolityInfoCollapsed = function (): boolean {
  * @returns {boolean}
  */
 export let isPolityKeyframesCollapsed = function (): boolean {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    let stored = window.localStorage.getItem('dataview_polity_keyframes_collapsed')
-    if (stored !== null)
-      return stored === 'true'
-  }
+  let stored = readLocalStorageItem('dataview_polity_keyframes_collapsed')
+  if (stored !== null)
+    return stored === 'true'
 
   //Return statement
   return global_is_keyframes_collapsed
+}
+
+
+/**
+ * Resets in-memory global collapse flags for polity details panel sections.
+ *
+ * @returns {void}
+ */
+export let resetPolitySectionCollapsedDefaults = function (): void {
+  global_is_description_collapsed = false
+  global_is_info_collapsed = false
+  global_is_keyframes_collapsed = false
 }
 
 
@@ -110,13 +121,7 @@ export let setPolityDescriptionCollapsed = function (arg0_collapsed: boolean): v
 
   //Function body
   global_is_description_collapsed = collapsed
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem('dataview_polity_desc_collapsed', String(collapsed))
-    } catch {
-      //Ignore storage errors
-    }
-  }
+  writeLocalStorageItem('dataview_polity_desc_collapsed', String(collapsed))
 }
 
 
@@ -133,13 +138,7 @@ export let setPolityInfoCollapsed = function (arg0_collapsed: boolean): void {
 
   //Function body
   global_is_info_collapsed = collapsed
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem('dataview_polity_info_collapsed', String(collapsed))
-    } catch {
-      //Ignore storage errors
-    }
-  }
+  writeLocalStorageItem('dataview_polity_info_collapsed', String(collapsed))
 }
 
 
@@ -156,13 +155,7 @@ export let setPolityKeyframesCollapsed = function (arg0_collapsed: boolean): voi
 
   //Function body
   global_is_keyframes_collapsed = collapsed
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem('dataview_polity_keyframes_collapsed', String(collapsed))
-    } catch {
-      //Ignore storage errors
-    }
-  }
+  writeLocalStorageItem('dataview_polity_keyframes_collapsed', String(collapsed))
 }
 
 

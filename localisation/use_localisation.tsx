@@ -7,11 +7,17 @@ import {
   updateLocalisationDictionary,
 } from './dictionaries'
 import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import {
+  readLocalStorageItem,
+  removeLocalStorageItem,
+  writeLocalStorageItem,
+} from '@framework/utils/user_settings_storage.ts'
 
 export interface LocalisationContextValue {
   format: (arg0_template: string, arg1_params?: Record<string, string | number> | Array<string | number> | string | number, ...arg2_rest: Array<string | number>) => string
   formatString: (arg0_template: string, ...arg1_args: any[]) => string
   locale: SupportedLocale
+  resetLocale: () => void
   setLocale: (arg0_locale: SupportedLocale) => void
   t: LocalisationConfig
 }
@@ -20,6 +26,7 @@ let default_context_value: LocalisationContextValue = {
   format: formatLocalisedString,
   formatString: formatLocalisedString,
   locale: 'en-GB',
+  resetLocale: () => {},
   setLocale: () => {},
   t: LOCALISATION_DICTIONARIES['en-GB'],
 }
@@ -41,7 +48,7 @@ export function getInitialLocale (): SupportedLocale {
     return 'en-GB'
 
   //Function body
-  saved = localStorage.getItem('dataview_locale')
+  saved = readLocalStorageItem('dataview_locale')
   if (saved && (saved === 'en-GB' || saved === 'fr' || saved === 'de'))
     return saved as SupportedLocale
 
@@ -71,6 +78,7 @@ export function LocalisationProvider (arg0_props: { children: React.ReactNode })
   let [version, set_version] = useState<number>(0)
   let active_dictionary: LocalisationConfig
   let context_value: LocalisationContextValue
+  let handle_reset_locale: () => void
   let handle_set_locale: (arg0_next_locale: SupportedLocale) => void
 
   //Function body
@@ -99,14 +107,18 @@ export function LocalisationProvider (arg0_props: { children: React.ReactNode })
     }
   }, [])
 
+  handle_reset_locale = useCallback(function () {
+    removeLocalStorageItem('dataview_locale')
+    set_current_locale(getInitialLocale())
+  }, [])
+
   handle_set_locale = useCallback(function (arg0_next_locale: SupportedLocale) {
     //Convert from parameters
     let next_locale = arg0_next_locale
 
     //Function body
     set_current_locale(next_locale)
-    if (typeof localStorage !== 'undefined')
-      localStorage.setItem('dataview_locale', next_locale)
+    writeLocalStorageItem('dataview_locale', next_locale)
   }, [])
 
   active_dictionary = useMemo(() => {
@@ -118,10 +130,11 @@ export function LocalisationProvider (arg0_props: { children: React.ReactNode })
       format: formatLocalisedString,
       formatString: formatLocalisedString,
       locale: current_locale,
+      resetLocale: handle_reset_locale,
       setLocale: handle_set_locale,
       t: active_dictionary,
     }
-  }, [active_dictionary, current_locale, handle_set_locale])
+  }, [active_dictionary, current_locale, handle_reset_locale, handle_set_locale])
 
   //Return statement
   return (

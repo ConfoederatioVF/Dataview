@@ -2,6 +2,10 @@ import React, { useState } from 'react'
 import { Icon } from '@ui/components/icon'
 import { MarkdownRenderer } from '@ui/components/markdown_renderer'
 import { useLocalisation } from '@localisation'
+import {
+  readLocalStorageItem,
+  writeLocalStorageItem,
+} from '@framework/utils/user_settings_storage.ts'
 
 export interface SourcesSectionProps {
   className?: string
@@ -19,14 +23,22 @@ let global_is_sources_collapsed = false
  * @returns {boolean}
  */
 function isSourcesCollapsed (): boolean {
-  if (typeof window !== 'undefined' && window.localStorage) {
-    let stored = window.localStorage.getItem('dataview_sources_collapsed')
-    if (stored !== null)
-      return stored === 'true'
-  }
+  let stored = readLocalStorageItem('dataview_sources_collapsed')
+  if (stored !== null)
+    return stored === 'true'
 
   //Return statement
   return global_is_sources_collapsed
+}
+
+
+/**
+ * Resets the in-memory collapsed default for citation source sections across details panels.
+ *
+ * @returns {void}
+ */
+export function resetSourcesCollapsedDefault (): void {
+  global_is_sources_collapsed = false
 }
 
 
@@ -43,13 +55,7 @@ function setSourcesCollapsed (arg0_collapsed: boolean): void {
 
   //Function body
   global_is_sources_collapsed = collapsed
-  if (typeof window !== 'undefined' && window.localStorage) {
-    try {
-      window.localStorage.setItem('dataview_sources_collapsed', String(collapsed))
-    } catch {
-      //Ignore storage errors
-    }
-  }
+  writeLocalStorageItem('dataview_sources_collapsed', String(collapsed))
 }
 
 

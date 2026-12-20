@@ -146,6 +146,7 @@ export interface StadesterConfig {
   dataset: StadesterDatasetId
   display_options?: StadesterDisplayOptions
   enabled: boolean
+  excludedRegions?: string[]
   filled?: boolean
   growthPalette?: string
   halo?: boolean

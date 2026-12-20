@@ -409,9 +409,9 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
 
       {/* Labels & Collision Filter Toggle */}
       <div className="space-y-1.5 pt-1 border-t border-border/40">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5">
-            <span className="text-foreground text-[11px] font-medium">{t.mapmodes.stadester.cityLabels}</span>
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-foreground text-[11px] font-medium">{t.mapmodes.stadester.cityLabels}</span>
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               id="dataview-city-labels-settings-btn"
               type="button"
@@ -426,22 +426,22 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
             >
               <Icon name="settings" size="0.8rem" />
             </button>
+            <button
+              type="button"
+              onClick={() =>
+                on_change_config((arg0_prev) => ({
+                  ...arg0_prev,
+                  showLabels: !arg0_prev.showLabels,
+                }))
+              }
+              className={`h-5 inline-flex items-center justify-center px-2 text-[10px] leading-none rounded-none border transition-colors cursor-pointer font-bold ${show_labels
+                  ? 'bg-primary text-primary-foreground border-primary'
+                  : 'bg-background hover:bg-muted text-muted-foreground border-border'
+                }`}
+            >
+              {show_labels ? t.mapmodes.on : t.mapmodes.off}
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={() =>
-              on_change_config((arg0_prev) => ({
-                ...arg0_prev,
-                showLabels: !arg0_prev.showLabels,
-              }))
-            }
-            className={`px-2 py-0.5 text-[10px] rounded-none border transition-colors cursor-pointer font-bold ${show_labels
-                ? 'bg-primary text-primary-foreground border-primary'
-                : 'bg-background hover:bg-muted text-muted-foreground border-border'
-              }`}
-          >
-            {show_labels ? t.mapmodes.on : t.mapmodes.off}
-          </button>
         </div>
 
         {show_label_settings && (

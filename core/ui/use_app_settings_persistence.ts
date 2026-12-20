@@ -27,6 +27,7 @@ import {
   clearAllPersistedSettings,
   writeLocalStorageItem,
   type PersistedMapModeEntry,
+  type PersistedPlaybackSchedulerConfig,
   type PersistedUserSettings,
 } from '@framework/utils/user_settings_storage.ts'
 import type { ParsedUrlState } from '@framework/utils/url_state.ts'
@@ -49,6 +50,7 @@ export interface UseAppSettingsPersistenceOptions {
   custom_speed_increment: { days: number; months: number; years: number }
   custom_vector_visible: boolean
   data_format: DataFormat
+  excluded_category_ids: number[]
   heightmap_config: HeightmapConfig
   historical_borders_config: HistoricalBordersConfig
   invert_palette: boolean
@@ -71,6 +73,7 @@ export interface UseAppSettingsPersistenceOptions {
   opacity: number
   open_folders: Record<string, boolean>
   percentile_list: string
+  playback_scheduler: PersistedPlaybackSchedulerConfig
   playback_speed: number
   playback_speed_mode: 'preset' | 'custom'
   projection: ProjectionType
@@ -244,6 +247,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       showGraticule: opts.show_graticule,
       showTooltips: opts.show_tooltips,
     },
+    excludedCategoryIds: opts.excluded_category_ids,
     heightmap: {
       blendWeight: opts.heightmap_config.blendWeight,
       elevationScale: opts.heightmap_config.elevationScale,
@@ -289,6 +293,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       colorMode: opts.stadester_config.colorMode,
       dataset: opts.stadester_config.dataset,
       enabled: opts.stadester_config.enabled,
+      excludedRegions: opts.stadester_config.excludedRegions,
       filled: opts.stadester_config.filled,
       growthPalette: opts.stadester_config.growthPalette,
       halo: opts.stadester_config.halo,
@@ -316,6 +321,15 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       },
       isCollapsed: opts.timeline_collapsed,
       isLooping: opts.timeline_looping,
+      playbackScheduler: {
+        enabled: Boolean(opts.playback_scheduler.enabled),
+        items: opts.playback_scheduler.items.map((arg0_it) => ({
+          endDate: { ...arg0_it.endDate },
+          id: arg0_it.id,
+          speed: { ...arg0_it.speed },
+          startDate: { ...arg0_it.startDate },
+        })),
+      },
       playbackSpeed: opts.playback_speed,
       playbackSpeedMode: opts.playback_speed_mode,
     },

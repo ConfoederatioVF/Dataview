@@ -24,6 +24,7 @@ export interface UseRasterRendererParams {
   colorPalette: ColorPalette
   countriesMode: boolean
   countryStats?: { max: number; min: number; validCount: number } | null
+  excludedCategoryIds?: number[]
   invertPalette: boolean
   isolatedCategoryIds?: number[]
   logSigma: number
@@ -59,6 +60,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
   let color_palette = arg0_params.colorPalette
   let countries_mode = arg0_params.countriesMode
   let country_stats = arg0_params.countryStats
+  let excluded_category_ids = arg0_params.excludedCategoryIds || []
   let invert_palette = arg0_params.invertPalette
   let isolated_category_ids = arg0_params.isolatedCategoryIds || []
   let log_sigma = arg0_params.logSigma
@@ -164,11 +166,12 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
       raster_id_map_ref.current.set(r, r_id)
     }
     let breaks_sig = breaks && breaks.length > 0 ? breaks.join(',') : ''
+    let exc_sig = excluded_category_ids.length > 0 ? excluded_category_ids.join(',') : ''
     let iso_sig = isolated_category_ids.length > 0 ? isolated_category_ids.join(',') : ''
     let non_land_op = active_layer?.non_land_opacity !== undefined ? active_layer.non_land_opacity : 1.0
     let can_cache_canvas = !is_country_isolated && !(r as any).isInterpolated
     let canvas_cache_key = can_cache_canvas
-      ? `${r_id}:${active_layer_id || ''}:${color_palette}:${invert_palette ? 1 : 0}:${scale_type}:${log_sigma}:${effective_min}:${effective_max}:${midpoint ?? ''}:${clip_max ? 1 : 0}:${iso_sig}:${non_land_op}:${projection}:${breaks_sig}`
+      ? `${r_id}:${active_layer_id || ''}:${color_palette}:${invert_palette ? 1 : 0}:${scale_type}:${log_sigma}:${effective_min}:${effective_max}:${midpoint ?? ''}:${clip_max ? 1 : 0}:${iso_sig}:${exc_sig}:${non_land_op}:${projection}:${breaks_sig}`
       : ''
 
     let cached_canvas = canvas_cache_key ? canvas_cache_ref.current.get(canvas_cache_key) : undefined
@@ -188,7 +191,8 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
           active_layer.legend.categories,
           isolated_category_ids,
           undefined,
-          non_land_op
+          non_land_op,
+          excluded_category_ids
         )
       } else if (legend_type === 'land_surface_triphase') {
         render_res = renderLandSurfaceToCanvas(
@@ -197,7 +201,8 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
           r.height,
           isolated_category_ids,
           undefined,
-          non_land_op
+          non_land_op,
+          excluded_category_ids
         )
       } else {
         render_res = renderRasterToCanvas(
@@ -250,6 +255,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     countries_mode,
     effective_active_countries,
     effective_country_stats,
+    excluded_category_ids,
     invert_palette,
     isolated_category_ids,
     log_sigma,

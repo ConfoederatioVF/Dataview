@@ -41,6 +41,7 @@ export interface ColumnarLayoutRequest {
   bubbleSize: number
   colorMode: 'growth' | 'population' | 'region' | 'continent'
   displayOptions?: StadesterDisplayOptions
+  excludedRegions?: string[]
   forceEmit?: boolean
   globeViewport: any
   growthPalette: string
@@ -572,6 +573,7 @@ export function runColumnarViewportLayout (
 
   //Function body
   let is_region_mode = (req.colorMode === 'region' || req.colorMode === 'continent')
+  let region_exclude_mask = 0
   let region_filter_mask = 0
   if (is_region_mode && Array.isArray(req.selectedRegions) && req.selectedRegions.length > 0) {
     for (let i = 0; i < req.selectedRegions.length; i++) {
@@ -584,7 +586,18 @@ export function runColumnarViewportLayout (
       }
     }
   }
-  let has_region_filter = region_filter_mask !== 0
+  if (is_region_mode && Array.isArray(req.excludedRegions) && req.excludedRegions.length > 0) {
+    for (let i = 0; i < req.excludedRegions.length; i++) {
+      let rk = req.excludedRegions[i]
+      for (let d = 0; d < REGION_DEFINITIONS.length; d++) {
+        if (REGION_DEFINITIONS[d].key === rk) {
+          region_exclude_mask |= (1 << d)
+          break
+        }
+      }
+    }
+  }
+  let has_region_filter = region_filter_mask !== 0 || region_exclude_mask !== 0
 
   let sel = selectColumnarScreenspaceIndices(
     slice,
@@ -615,7 +628,10 @@ export function runColumnarViewportLayout (
       let r_idx = (rid !== 65535 && rid < reg_idx_lut.length) ? reg_idx_lut[rid] : -1
       if (r_idx === -1)
         r_idx = resolveRegionIndex(undefined, [coords[s_idx*2], coords[s_idx*2 + 1]])
-      if ((region_filter_mask & (1 << r_idx)) === 0)
+      let r_bit = 1 << r_idx
+      if ((region_exclude_mask & r_bit) !== 0)
+        continue
+      if (region_filter_mask !== 0 && (region_filter_mask & r_bit) === 0)
         continue
       if (cap_arr_f[s_idx] === 1)
         filtered_caps.push(s_idx)

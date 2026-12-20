@@ -10,10 +10,11 @@ export interface CategoricalShareChartProps {
   activeLayerCategories?: CategoricalLegendEntry[]
   countryStats?: CountryStats | null
   currentYear?: number
+  excludedCategoryIds?: number[]
   isLandSurface?: boolean
   isolatedCategoryIds?: number[]
   legendTitle?: string
-  onToggleIsolateCategory?: (arg0_id: number | null) => void
+  onToggleIsolateCategory?: (arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => void
   raster: DecodedRaster | null
 }
 
@@ -51,6 +52,7 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
   let props = arg0_props
   let categories = props.activeLayerCategories || []
   let country_stats = props.countryStats
+  let excluded_category_ids = props.excludedCategoryIds || []
   let is_land_surface = Boolean(props.isLandSurface)
   let isolated_category_ids = props.isolatedCategoryIds || []
   let on_toggle_isolate = props.onToggleIsolateCategory
@@ -59,7 +61,9 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
   //Declare local instance variables
   let { locale, t } = useLocalisation()
   let display_year = UfDate.fromFractionalYear(props.currentYear ?? 1950).year
+  let excluded_set = useMemo(() => new Set<number>(excluded_category_ids), [excluded_category_ids])
   let formatted_year = UfDate.formatYear(display_year, locale)
+  let has_filter = isolated_category_ids.length > 0 || excluded_category_ids.length > 0
   let has_isolation = isolated_category_ids.length > 0
   let isolated_set = useMemo(() => new Set<number>(isolated_category_ids), [isolated_category_ids])
   let rows = useMemo(() => {
@@ -146,17 +150,17 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
           {country_stats?.name ? ` (${country_stats.name})` : ''}
         </span>
         <div className="flex items-center gap-2 shrink-0">
-          {has_isolation && on_toggle_isolate && (
+          {has_filter && on_toggle_isolate && (
             <button
               type="button"
               onClick={() => on_toggle_isolate(null)}
-              className="px-1.5 py-0.5 text-[10px] bg-primary/20 text-primary border border-primary/50 hover:bg-primary/30 cursor-pointer font-medium transition-colors"
+              className="inline-flex items-center justify-center h-[18px] px-1.5 text-[10px] leading-none bg-primary/20 text-primary border border-primary/50 hover:bg-primary/30 cursor-pointer font-medium transition-colors"
               title={t.hollinger?.showAllClasses || 'Show All'}
             >
               {t.hollinger?.showAllClasses || 'Show All'}
             </button>
           )}
-          <span className="font-mono text-[11px] shrink-0">{formatted_year}</span>
+          <span className="inline-flex items-center h-[18px] leading-none font-mono font-normal text-[11px] shrink-0">{formatted_year}</span>
         </div>
       </div>
 
@@ -164,15 +168,21 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
       {rows.length > 0 && (
         <div className="w-full h-4 flex overflow-hidden border border-border bg-muted/40 shrink-0">
           {rows.map((arg0_r) => {
-            let is_dimmed = has_isolation && !isolated_set.has(arg0_r.id)
+            let is_excluded = excluded_set.has(arg0_r.id)
+            let is_dimmed = is_excluded || (has_isolation && !isolated_set.has(arg0_r.id))
             return (
               <div
                 key={arg0_r.id}
                 title={`${arg0_r.name}: ${arg0_r.pct.toFixed(1).replace('.', ',')}%`}
-                onClick={() => on_toggle_isolate && on_toggle_isolate(arg0_r.id)}
+                onClick={() => on_toggle_isolate && on_toggle_isolate(arg0_r.id, 'cycle')}
+                onContextMenu={(arg0_e) => {
+                  arg0_e.preventDefault()
+                  if (on_toggle_isolate)
+                    on_toggle_isolate(arg0_r.id, 'exclude')
+                }}
                 style={{
                   backgroundColor: arg0_r.color,
-                  opacity: is_dimmed ? 0.25 : 1,
+                  opacity: is_excluded ? 0.15 : (is_dimmed ? 0.25 : 1),
                   width: `${Math.max(0.4, arg0_r.pct)}%`,
                 }}
                 className="h-full cursor-pointer transition-opacity"
@@ -185,17 +195,25 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
       {/* Ranked category table */}
       <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-1.5 pr-1">
         {rows.map((arg0_row) => {
-          let is_isolated = isolated_set.has(arg0_row.id)
-          let is_dimmed = has_isolation && !is_isolated
+          let is_excluded = excluded_set.has(arg0_row.id)
+          let is_isolated = !is_excluded && isolated_set.has(arg0_row.id)
+          let is_dimmed = has_isolation && !is_isolated && !is_excluded
+          let row_cls = is_isolated
+            ? 'border-toggled bg-toggled/20'
+            : is_excluded
+              ? 'border-primary bg-primary/20'
+              : 'border-border/40 bg-muted/20 hover:bg-muted/40'
           return (
             <button
               key={arg0_row.id}
               type="button"
-              onClick={() => on_toggle_isolate && on_toggle_isolate(arg0_row.id)}
-              className={`w-full flex items-center justify-between gap-2 px-2 py-1 text-left border transition-colors cursor-pointer ${is_isolated
-                ? 'border-primary bg-primary/15'
-                : 'border-border/40 bg-muted/20 hover:bg-muted/40'
-                } ${is_dimmed ? 'opacity-45' : ''}`}
+              onClick={() => on_toggle_isolate && on_toggle_isolate(arg0_row.id, 'cycle')}
+              onContextMenu={(arg0_e) => {
+                arg0_e.preventDefault()
+                if (on_toggle_isolate)
+                  on_toggle_isolate(arg0_row.id, 'exclude')
+              }}
+              className={`w-full flex items-center justify-between gap-2 px-2 py-1 text-left border transition-colors cursor-pointer ${row_cls} ${is_dimmed ? 'opacity-50' : ''}`}
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span

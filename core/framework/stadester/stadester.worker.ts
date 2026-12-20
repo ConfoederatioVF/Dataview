@@ -234,8 +234,9 @@ function executeAndPostLayout (
   let is_globe = msg.projection === 'Globe'
   let zoom = view_state?.zoom ?? (is_globe ? 3 : 1.2)
   let zoom_factor = Math.max(1.0, Math.min(1.8, 1.0 + (is_cartesian ? (zoom - 2.8)*0.12 : (is_globe ? (zoom - 3.0)*0.08 : (zoom - 1.2)*0.08))))
+  let exc_reg_sig = (layout_req.excludedRegions && layout_req.excludedRegions.length > 0) ? layout_req.excludedRegions.join(',') : ''
   let sel_reg_sig = (layout_req.selectedRegions && layout_req.selectedRegions.length > 0) ? layout_req.selectedRegions.join(',') : ''
-  let cur_style_sig = `${active_slice_gen}:${active_data_gen}:${current_year}:${msg.projection}:${layout_req.bubbleSize}:${layout_req.colorMode}:${layout_req.growthPalette}:${layout_req.populationPalette}:${layout_req.regionPalette}:${sel_reg_sig}:${layout_req.largeCityContrast}:${layout_req.opacity}:${layout_req.isMobile ? 1 : 0}:${layout_req.showCapitals ? 1 : 0}:${layout_req.maxCities}:${Math.round(zoom_factor*10000)}`
+  let cur_style_sig = `${active_slice_gen}:${active_data_gen}:${current_year}:${msg.projection}:${layout_req.bubbleSize}:${layout_req.colorMode}:${layout_req.growthPalette}:${layout_req.populationPalette}:${layout_req.regionPalette}:${sel_reg_sig}:${exc_reg_sig}:${layout_req.largeCityContrast}:${layout_req.opacity}:${layout_req.isMobile ? 1 : 0}:${layout_req.showCapitals ? 1 : 0}:${layout_req.maxCities}:${Math.round(zoom_factor*10000)}`
   let cur_exact_bbox = computeViewportBoundingBox(view_state, msg.projection, window_w, window_h, 1.0)
   let cur_is_zoomed = Boolean(view_state && isZoomedViewportBBox(cur_exact_bbox))
   let is_flat_2d = Boolean(!is_globe && (view_state?.pitch ?? 0) <= 0.5 && Math.abs(view_state?.bearing ?? 0) <= 0.5)
@@ -245,6 +246,7 @@ function executeAndPostLayout (
     !arg1_stream_meta &&
     !layout_req.includePointsArray &&
     sel_reg_sig === '' &&
+    exc_reg_sig === '' &&
     active_slice.count > 0 &&
     last_gpu_points_state !== null &&
     last_gpu_points_state.style_sig === cur_style_sig &&

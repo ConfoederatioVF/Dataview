@@ -139,6 +139,8 @@ export function buildCanonicalCapturePath (arg0_parsed: ParsedUrlState): string 
   }
   if (parsed.isolatedCategoryIds && parsed.isolatedCategoryIds.length > 0)
     params_array.push(`iso=${parsed.isolatedCategoryIds.map((arg0_n) => Math.trunc(arg0_n)).join(',')}`)
+  if (parsed.excludedCategoryIds && parsed.excludedCategoryIds.length > 0)
+    params_array.push(`exc=${parsed.excludedCategoryIds.map((arg0_n) => Math.trunc(arg0_n)).join(',')}`)
 
   if (parsed.rsna) {
     let rp: string[] = []
@@ -318,6 +320,8 @@ export function buildShareUrl (
 
   if (snap.isolatedCategoryIds && snap.isolatedCategoryIds.length > 0)
     params_array.push(`iso=${snap.isolatedCategoryIds.filter((arg0_n) => Number.isFinite(arg0_n)).map((arg0_n) => Math.trunc(arg0_n)).join(',')}`)
+  if (snap.excludedCategoryIds && snap.excludedCategoryIds.length > 0)
+    params_array.push(`exc=${snap.excludedCategoryIds.filter((arg0_n) => Number.isFinite(arg0_n)).map((arg0_n) => Math.trunc(arg0_n)).join(',')}`)
 
   if (l_defaults.isRsna && snap.rsnaConfig) {
     let rsna_parts: string[] = []
@@ -407,6 +411,8 @@ export function buildShareUrl (
       st_diff.capitalConstantColor = `#${cur_ccc}`
     if (Array.isArray(snap.stadesterConfig.selectedRegions) && snap.stadesterConfig.selectedRegions.length > 0)
       st_diff.selectedRegions = snap.stadesterConfig.selectedRegions
+    if (Array.isArray(snap.stadesterConfig.excludedRegions) && snap.stadesterConfig.excludedRegions.length > 0)
+      st_diff.excludedRegions = snap.stadesterConfig.excludedRegions
 
     let so_parts = serialiseStadesterOverrides(st_diff)
     if (so_parts.length > 0)
@@ -744,6 +750,8 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`ccc:${s.capitalConstantColor.replace(/^#/, '').toLowerCase()}`)
   if (Array.isArray(s.selectedRegions) && s.selectedRegions.length > 0)
     parts.push(`sr:${s.selectedRegions.map((arg0_r) => encodeQueryToken(arg0_r)).join(',')}`)
+  if (Array.isArray(s.excludedRegions) && s.excludedRegions.length > 0)
+    parts.push(`er:${s.excludedRegions.map((arg0_r) => encodeQueryToken(arg0_r)).join(',')}`)
 
   //Return statement
   return parts

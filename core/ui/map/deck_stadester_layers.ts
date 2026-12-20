@@ -180,6 +180,7 @@ function isCityRegionHighlighted (arg0_city_region: string | undefined, arg1_hov
 export interface BuildStadesterPointsOptions {
   b_scale: number
   color_mode: string
+  excluded_regions?: string[]
   growth_palette: string
   is_cities_enabled: boolean
   is_mobile: boolean
@@ -201,6 +202,7 @@ export function buildStadesterCityPoints (arg0_options: BuildStadesterPointsOpti
   //Convert from parameters
   let b_scale = arg0_options.b_scale
   let color_mode = arg0_options.color_mode
+  let excluded_regions = arg0_options.excluded_regions
   let growth_palette = arg0_options.growth_palette
   let is_cities_enabled = arg0_options.is_cities_enabled
   let is_mobile = arg0_options.is_mobile
@@ -216,14 +218,21 @@ export function buildStadesterCityPoints (arg0_options: BuildStadesterPointsOpti
 
   //Function body
   let source_cities = stadester_cities
-  if ((color_mode === 'region' || color_mode === 'continent') && Array.isArray(selected_regions) && selected_regions.length > 0) {
-    let region_set = new Set<string>(selected_regions)
+  let has_included_regions = Array.isArray(selected_regions) && selected_regions.length > 0
+  let has_excluded_regions = Array.isArray(excluded_regions) && excluded_regions.length > 0
+  if ((color_mode === 'region' || color_mode === 'continent') && (has_included_regions || has_excluded_regions)) {
+    let excluded_set = new Set<string>(has_excluded_regions ? excluded_regions! : [])
+    let region_set = new Set<string>(has_included_regions ? selected_regions! : [])
     source_cities = stadester_cities.filter((arg0_city) => {
       let c_lat = (arg0_city.lat !== undefined) ? arg0_city.lat : arg0_city.coords[0]
       let c_lon = (arg0_city.lon !== undefined) ? arg0_city.lon : arg0_city.coords[1]
       let r_idx = resolveRegionIndex(arg0_city.region, [c_lat, c_lon])
       let r_key = REGION_DEFINITIONS[r_idx]?.key
-      return Boolean(r_key && region_set.has(r_key))
+      if (!r_key)
+        return !has_included_regions
+      if (excluded_set.has(r_key))
+        return false
+      return !has_included_regions || region_set.has(r_key)
     })
   }
   let city_points: any[] = source_cities.map((city) => {
@@ -643,9 +652,12 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
       let label_font_scale = (options.stadesterConfig?.labelFontSize !== undefined && Number.isFinite(options.stadesterConfig.labelFontSize))
         ? Math.max(0.5, Math.min(2.0, options.stadesterConfig.labelFontSize))
         : 1.0
+      let label_border_radius = 2*label_font_scale
       let label_opacity = (options.stadesterConfig?.labelOpacity !== undefined && Number.isFinite(options.stadesterConfig.labelOpacity))
         ? Math.max(0, Math.min(1, options.stadesterConfig.labelOpacity))
         : 1.0
+      let label_pad_x = 4*label_font_scale
+      let label_pad_y = 2*label_font_scale
 
       layers_array.push(
         new UnderlinedTextLayer({
@@ -690,6 +702,9 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               label_opacity,
               is_playing ? null : options.polity_features,
             ],
+            getPixelOffset: [
+              label_font_scale,
+            ],
             getSize: [
               label_font_scale,
             ],
@@ -704,11 +719,11 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               enable_underlines,
             ],
           },
-          getPixelOffset: (d: any) => [d.pixelRadius + 8, 0],
+          getPixelOffset: (d: any) => [d.pixelRadius + 4 + label_pad_x, 0],
           background: true,
           getBackgroundColor: [10, 15, 25, Math.round(220*label_opacity)],
-          backgroundPadding: [4, 2],
-          backgroundBorderRadius: 2,
+          backgroundPadding: [label_pad_x, label_pad_y],
+          backgroundBorderRadius: label_border_radius,
           fontFamily: options.font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
           fontWeight: 600,
           billboard: true,

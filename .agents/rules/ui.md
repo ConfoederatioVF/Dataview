@@ -28,3 +28,4 @@ trigger: always_on
 # Layout Rules.
 
 1. Layouts should be simple and organised; do not lose feature depth.
+2. Do not add excessive feature creep or feature bloat (adding things the user did not ask for). Satisfy user requirements.

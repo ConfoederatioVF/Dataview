@@ -43,6 +43,7 @@ export interface MapViewerProps {
   deferredSelectedCountries?: CountryFeature[]
   drawPoints?: [number, number][]
   drawnPolygonFeature?: CountryFeature | null
+  excludedCategoryIds?: number[]
   fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   frameSyncPendingRef?: React.MutableRefObject<boolean>
   heightmapConfig: HeightmapConfig
@@ -96,7 +97,7 @@ export interface MapViewerProps {
   onEditPolygon?: (arg0_feature: CountryFeature) => void
   onFinishDraw?: () => void
   onFloatingPanelsStateChange?: (arg0_count: number, arg1_close_all: () => void) => void
-  onIsolateCategory?: (arg0_id: number | null) => void
+  onIsolateCategory?: (arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => void
   onHoverCity?: (city: CityPoint | null, x?: number, y?: number) => void
   onHoverCountry?: (country: CountryFeature | null) => void
   onInsertDrawPoint?: (arg0_index: number, arg1_point: [number, number]) => void

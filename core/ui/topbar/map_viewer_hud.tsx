@@ -44,6 +44,7 @@ export interface MapViewerHUDProps {
   colourbarLeft?: number
   colourbarWidth?: number
   drawPointsCount?: number
+  excludedCategoryIds?: number[]
   flyoutOpen: boolean
   hasCanvas?: boolean
   hasDrawnPolygon?: boolean
@@ -83,7 +84,7 @@ export interface MapViewerHUDProps {
   onDeleteLastDrawPoint?: () => void
   onDoubleClick?: () => void
   onFinishDraw?: () => void
-  onIsolateCategory?: (arg0_id: number | null) => void
+  onIsolateCategory?: (arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => void
   onResetDefaults?: () => void
   onResizeColourbarWidth?: (arg0_w: number) => void
   onSetLightMode?: (arg0_light: boolean) => void
@@ -91,7 +92,7 @@ export interface MapViewerHUDProps {
   onToggleAnalytics: () => void
   onToggleDraw?: () => void
   onToggleLightMode?: () => void
-  onToggleStadesterRegion?: (arg0_region_key: string | null) => void
+  onToggleStadesterRegion?: (arg0_region_key: string | null, arg1_mode?: 'cycle' | 'exclude') => void
   onToggleTooltips?: () => void
   onToggleUi?: () => void
   onUpdateBreaks?: (arg0_breaks: number[]) => void
@@ -175,6 +176,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
     : (props.colourbarWidth ?? 336)
   let draw_points_count = props.drawPointsCount ?? 0
   let effective_mapmodes_bottom = props.effectiveMapmodesBottom
+  let excluded_category_ids = props.excludedCategoryIds || []
   let flyout_open = props.flyoutOpen
   let has_canvas = Boolean(props.hasCanvas)
   let has_drawn_polygon = Boolean(props.hasDrawnPolygon)
@@ -480,6 +482,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
               <CategoricalLegend
                 activeValue={inspect_data?.value ?? null}
                 categories={active_layer.legend.categories}
+                excludedClassIds={excluded_category_ids}
                 groups={active_layer.legend.groups}
                 isLandSurface={active_layer.legend.type === 'land_surface_triphase'}
                 isolatedClassIds={isolated_category_ids}

@@ -27,7 +27,12 @@ import { ATLAS_CONFIG, MAP_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRol
 import { SidebarControls } from '@ui/leftbar/sidebar_controls'
 import { MapViewer } from '@ui/map/map_viewer'
 import { AnalyticsDrawer } from '@ui/rightbar/analytics_drawer'
-import { TimelineBar, type CustomSpeedIncrement, type PlaybackSpeedMode } from '@ui/bottombar/timeline_bar'
+import { TimelineBar, type CustomSpeedIncrement, type PlaybackSchedulerConfig, type PlaybackSpeedMode } from '@ui/bottombar/timeline_bar'
+import {
+  DEFAULT_PLAYBACK_SCHEDULER_CONFIG,
+  compilePlaybackSchedule,
+  resolveActiveScheduleSegment,
+} from '@ui/bottombar/playback_scheduler_utils'
 import { DEFAULT_CUSTOM_SPEED_INCREMENT, computeEffectivePlaybackSpeed } from '@ui/bottombar/timeline_speed_utils'
 import { MobileNavBar } from '@ui/bottombar/mobile_nav_bar'
 import { VideoExportModal } from '@ui/export/video_export_modal'
@@ -308,6 +313,10 @@ export let App: React.FC = function () {
   let [custom_speed_increment, set_custom_speed_increment] = useState<CustomSpeedIncrement>(
     () => saved_user_settings?.timeline?.customSpeedIncrement || DEFAULT_CUSTOM_SPEED_INCREMENT
   )
+  let [is_scheduler_open, set_is_scheduler_open] = useState<boolean>(false)
+  let [playback_scheduler, set_playback_scheduler] = useState<PlaybackSchedulerConfig>(
+    () => saved_user_settings?.timeline?.playbackScheduler || DEFAULT_PLAYBACK_SCHEDULER_CONFIG
+  )
   let [playback_speed, set_playback_speed] = useState<number>(saved_user_settings?.timeline?.playbackSpeed ?? 1)
   let [playback_speed_mode, set_playback_speed_mode] = useState<PlaybackSpeedMode>(
     saved_user_settings?.timeline?.playbackSpeedMode === 'custom' ? 'custom' : 'preset'
@@ -334,6 +343,7 @@ export let App: React.FC = function () {
       dataset: effective_initial_state.stadester?.dataset || default_stadester_dataset,
       display_options: opts,
       enabled: effective_initial_state.stadester?.enabled !== undefined ? effective_initial_state.stadester.enabled : default_stadester_enabled,
+      excludedRegions: Array.isArray(effective_initial_state.stadester?.excludedRegions) ? effective_initial_state.stadester!.excludedRegions : [],
       filled: effective_initial_state.stadester?.filled ?? opts.filled ?? true,
       growthPalette: effective_initial_state.stadester?.growthPalette ?? opts.growth_palette ?? opts.growthPalette ?? 'Rainbow',
       halo: effective_initial_state.stadester?.halo ?? opts.halo ?? false,
@@ -364,6 +374,9 @@ export let App: React.FC = function () {
       return effective_initial_state.timelineYear
     return 1950
   })
+  let [excluded_category_ids, set_excluded_category_ids] = useState<number[]>(
+    Array.isArray(effective_initial_state.excludedCategoryIds) ? effective_initial_state.excludedCategoryIds : []
+  )
   let [isolated_category_ids, set_isolated_category_ids] = useState<number[]>(
     Array.isArray(effective_initial_state.isolatedCategoryIds) ? effective_initial_state.isolatedCategoryIds : []
   )
@@ -390,12 +403,19 @@ export let App: React.FC = function () {
     zoom: effective_initial_state.camera?.zoom ?? (MAP_CONFIG.mapDefines?.initialMercator?.zoom ?? 0.95),
   })
   let pending_initial_layer_opts_ref = useRef<{
+    excludedCategoryIds?: number[]
     isolatedCategoryIds?: number[]
     landSurfaceMode?: 'raster' | 'vector'
     rsna?: ParsedUrlState['rsna']
   } | null>(
-    (effective_initial_state.isolatedCategoryIds !== undefined || effective_initial_state.landSurfaceMode || effective_initial_state.rsna)
+    (
+      effective_initial_state.excludedCategoryIds !== undefined ||
+      effective_initial_state.isolatedCategoryIds !== undefined ||
+      effective_initial_state.landSurfaceMode ||
+      effective_initial_state.rsna
+    )
       ? {
+          excludedCategoryIds: effective_initial_state.excludedCategoryIds,
           isolatedCategoryIds: effective_initial_state.isolatedCategoryIds,
           landSurfaceMode: effective_initial_state.landSurfaceMode,
           rsna: effective_initial_state.rsna,
@@ -657,6 +677,11 @@ export let App: React.FC = function () {
       else
         set_isolated_category_ids([])
 
+      if (Array.isArray(pending.excludedCategoryIds))
+        set_excluded_category_ids(pending.excludedCategoryIds)
+      else
+        set_excluded_category_ids([])
+
       if (pending.landSurfaceMode)
         set_land_surface_mode(pending.landSurfaceMode)
       else if (active_layer.default_render_mode === 'vector' || active_layer.default_render_mode === 'raster')
@@ -679,6 +704,7 @@ export let App: React.FC = function () {
     }
 
     set_isolated_category_ids([])
+    set_excluded_category_ids([])
     if (active_layer.default_render_mode === 'vector' || active_layer.default_render_mode === 'raster')
       set_land_surface_mode(active_layer.default_render_mode)
     else
@@ -728,11 +754,20 @@ export let App: React.FC = function () {
     setVideoExportOpen: set_video_export_open,
   })
 
-  let effective_playback_speed = computeEffectivePlaybackSpeed(
-    playback_speed_mode,
-    playback_speed,
-    custom_speed_increment
+  let compiled_playback_schedule = useMemo(
+    () => compilePlaybackSchedule(playback_scheduler.items),
+    [playback_scheduler.items]
   )
+  let active_scheduled_segment = playback_scheduler.enabled
+    ? (resolveActiveScheduleSegment(timeline_year, compiled_playback_schedule) || compiled_playback_schedule[0] || null)
+    : null
+  let effective_playback_speed = active_scheduled_segment
+    ? computeEffectivePlaybackSpeed('custom', playback_speed, active_scheduled_segment.speed)
+    : computeEffectivePlaybackSpeed(
+        playback_speed_mode,
+        playback_speed,
+        custom_speed_increment
+      )
 
   let integer_playback_year = (is_playing && effective_playback_speed > 0.1)
     ? ((timeline_year < 0 ? Math.ceil(timeline_year) : Math.floor(timeline_year)) || 1)
@@ -907,6 +942,7 @@ export let App: React.FC = function () {
     colorPalette: color_palette,
     countriesMode: countries_mode,
     countryStats: country_stats,
+    excludedCategoryIds: excluded_category_ids,
     invertPalette: invert_palette,
     isolatedCategoryIds: isolated_category_ids,
     logSigma: log_sigma,
@@ -937,16 +973,47 @@ export let App: React.FC = function () {
     })
   }, [])
 
-  let handle_toggle_isolate_category = useCallback((arg0_id: number | null) => {
+  let excluded_category_ids_ref = useRef<number[]>(excluded_category_ids)
+  excluded_category_ids_ref.current = excluded_category_ids
+  let isolated_category_ids_ref = useRef<number[]>(isolated_category_ids)
+  isolated_category_ids_ref.current = isolated_category_ids
+
+  let handle_toggle_isolate_category = useCallback((arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => {
     if (arg0_id === null) {
+      isolated_category_ids_ref.current = []
+      excluded_category_ids_ref.current = []
       set_isolated_category_ids([])
+      set_excluded_category_ids([])
       return
     }
-    set_isolated_category_ids((arg0_prev) => {
-      if (arg0_prev.includes(arg0_id))
-        return arg0_prev.filter((arg0_item) => arg0_item !== arg0_id)
-      return [...arg0_prev, arg0_id]
-    })
+
+    let cur_excluded = excluded_category_ids_ref.current
+    let cur_isolated = isolated_category_ids_ref.current
+    let is_excluded = cur_excluded.includes(arg0_id)
+    let is_isolated = cur_isolated.includes(arg0_id)
+    let next_excluded = cur_excluded
+    let next_isolated = cur_isolated
+
+    if (arg1_mode === 'exclude') {
+      if (is_excluded) {
+        next_excluded = cur_excluded.filter((arg0_item) => arg0_item !== arg0_id)
+      } else {
+        next_excluded = [...cur_excluded, arg0_id]
+        next_isolated = cur_isolated.filter((arg0_item) => arg0_item !== arg0_id)
+      }
+    } else if (is_isolated) {
+      next_isolated = cur_isolated.filter((arg0_item) => arg0_item !== arg0_id)
+      next_excluded = is_excluded ? cur_excluded : [...cur_excluded, arg0_id]
+    } else if (is_excluded) {
+      next_excluded = cur_excluded.filter((arg0_item) => arg0_item !== arg0_id)
+    } else {
+      next_isolated = [...cur_isolated, arg0_id]
+    }
+
+    isolated_category_ids_ref.current = next_isolated
+    excluded_category_ids_ref.current = next_excluded
+    set_isolated_category_ids(next_isolated)
+    set_excluded_category_ids(next_excluded)
   }, [])
 
   let handle_change_year = useCallback((arg0_year: number) => {
@@ -974,6 +1041,7 @@ export let App: React.FC = function () {
     clip_max,
     color_palette,
     countries_mode,
+    excluded_category_ids,
     heightmap_config,
     historical_borders_config,
     invert_palette,
@@ -1005,6 +1073,7 @@ export let App: React.FC = function () {
     set_circle_overlay_config,
     set_clip_max,
     set_color_palette,
+    set_excluded_category_ids,
     set_heightmap_config,
     set_historical_borders_config,
     set_invert_palette,
@@ -1162,6 +1231,7 @@ export let App: React.FC = function () {
     custom_speed_increment,
     custom_vector_visible,
     data_format,
+    excluded_category_ids,
     heightmap_config,
     historical_borders_config,
     invert_palette,
@@ -1184,6 +1254,7 @@ export let App: React.FC = function () {
     opacity,
     open_folders,
     percentile_list,
+    playback_scheduler,
     playback_speed,
     playback_speed_mode,
     projection,
@@ -1236,6 +1307,7 @@ export let App: React.FC = function () {
     set_sync_month_with_timeline(true)
     set_land_surface_mode('raster')
     set_isolated_category_ids([])
+    set_excluded_category_ids([])
     set_rsna_config({
       bucket: 'J_NATIONAL_ACCOUNTS',
       granularity: 'active',
@@ -1268,6 +1340,7 @@ export let App: React.FC = function () {
       dataset: resolveDefaultStadesterDataset(stadester_layer),
       display_options: stad_opts,
       enabled: default_stadester_enabled,
+      excludedRegions: [],
       filled: stad_opts.filled ?? true,
       growthPalette: stad_opts.growth_palette ?? stad_opts.growthPalette ?? 'Rainbow',
       halo: stad_opts.halo ?? false,
@@ -1341,6 +1414,8 @@ export let App: React.FC = function () {
     })
 
     set_custom_speed_increment(DEFAULT_CUSTOM_SPEED_INCREMENT)
+    set_is_scheduler_open(false)
+    set_playback_scheduler(DEFAULT_PLAYBACK_SCHEDULER_CONFIG)
     set_playback_speed(1)
     set_playback_speed_mode('preset')
     set_timeline_looping(false)
@@ -1626,6 +1701,7 @@ export let App: React.FC = function () {
           activeLayerId={active_layer_id}
           activeVariableSelectors={active_variable_selectors}
           dataLayers={layers}
+          excludedCategoryIds={excluded_category_ids}
           isLoadingLayers={is_loading_layers}
           isolatedCategoryIds={isolated_category_ids}
           landSurfaceMode={land_surface_mode}
@@ -1684,6 +1760,7 @@ export let App: React.FC = function () {
           countryStats={selected_countries.length > 0 ? country_stats : null}
           isCalculatingStats={selected_countries.length > 0 && is_calculating_stats}
           isSettingsDrawerOpen={settings_drawer_open}
+          excludedCategoryIds={excluded_category_ids}
           isolatedCategoryIds={isolated_category_ids}
           rasterKey={raster_version}
           resetNonce={reset_nonce}
@@ -1714,12 +1791,14 @@ export let App: React.FC = function () {
           isLooping={timeline_looping}
           isMobile={is_mobile}
           isPlaying={is_playing}
+          isSchedulerOpen={is_scheduler_open}
           maxYear={Math.max(
             UfDate.getCurrentGmtFractionalYear(),
             available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : UfDate.getCurrentGmtFractionalYear()
           )}
           minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
           onChangeCustomSpeedIncrement={set_custom_speed_increment}
+          onChangePlaybackScheduler={set_playback_scheduler}
           onChangePlaybackSpeed={set_playback_speed}
           onChangePlaybackSpeedMode={set_playback_speed_mode}
           onChangeYear={handle_change_year}
@@ -1727,7 +1806,9 @@ export let App: React.FC = function () {
           onToggleCollapsed={set_timeline_collapsed}
           onToggleLoop={set_timeline_looping}
           onTogglePlay={() => set_is_playing((arg0_prev) => !arg0_prev)}
+          onToggleSchedulerOpen={set_is_scheduler_open}
           onToggleSnapToKeyframes={handle_toggle_snap_to_keyframes}
+          playbackScheduler={playback_scheduler}
           playbackSpeed={playback_speed}
           playbackSpeedMode={playback_speed_mode}
           snapToKeyframes={snap_to_keyframes}

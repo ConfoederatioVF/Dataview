@@ -269,6 +269,21 @@ export function parseUrlState (
     }
   }
 
+  let raw_exc = params.get('exc')
+  if (raw_exc !== null && raw_exc !== '') {
+    let exc_tokens = raw_exc.split(',')
+    let parsed_exc_list: number[] = []
+    for (let i = 0; i < exc_tokens.length; i++) {
+      let parsed_exc = parseInt(exc_tokens[i].trim(), 10)
+      if (Number.isFinite(parsed_exc) && !parsed_exc_list.includes(parsed_exc))
+        parsed_exc_list.push(parsed_exc)
+    }
+    if (parsed_exc_list.length > 0) {
+      result.excludedCategoryIds = parsed_exc_list
+      result.hasAnyState = true
+    }
+  }
+
   let raw_rsna = params.get('r') || params.get('rsna')
   if (raw_rsna) {
     let rm = parseCompoundMap(raw_rsna)
@@ -394,6 +409,14 @@ export function parseUrlState (
           .filter((arg0_tok) => /^[A-Za-z0-9_-]+$/.test(arg0_tok))
         if (sr_list.length > 0)
           stad_ov.selectedRegions = Array.from(new Set(sr_list))
+      }
+      if (sm.er) {
+        let er_list = sm.er
+          .split(',')
+          .map((arg0_tok) => arg0_tok.trim())
+          .filter((arg0_tok) => /^[A-Za-z0-9_-]+$/.test(arg0_tok))
+        if (er_list.length > 0)
+          stad_ov.excludedRegions = Array.from(new Set(er_list))
       }
     }
     if (Object.keys(stad_ov).length > 0) {

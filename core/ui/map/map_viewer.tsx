@@ -244,17 +244,49 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let [viewport_dims, set_viewport_dims] = useState<{ height: number; width: number }>(() => getAppViewportSize())
   let { t } = useLocalisation()
 
-  let handle_toggle_stadester_region = useCallback((arg0_region_key: string | null) => {
+  let handle_toggle_stadester_region = useCallback((arg0_region_key: string | null, arg1_mode?: 'cycle' | 'exclude') => {
     if (!set_stadester_config)
       return
     set_stadester_config((arg0_prev) => {
       if (arg0_region_key === null)
-        return { ...arg0_prev, selectedRegions: [] }
-      let prev_list = Array.isArray(arg0_prev.selectedRegions) ? arg0_prev.selectedRegions : []
-      let next_list = prev_list.includes(arg0_region_key)
-        ? prev_list.filter((arg0_r) => arg0_r !== arg0_region_key)
-        : [...prev_list, arg0_region_key]
-      return { ...arg0_prev, selectedRegions: next_list }
+        return { ...arg0_prev, excludedRegions: [], selectedRegions: [] }
+      let prev_excluded = Array.isArray(arg0_prev.excludedRegions) ? arg0_prev.excludedRegions : []
+      let prev_selected = Array.isArray(arg0_prev.selectedRegions) ? arg0_prev.selectedRegions : []
+      let is_excluded = prev_excluded.includes(arg0_region_key)
+      let is_selected = prev_selected.includes(arg0_region_key)
+
+      if (arg1_mode === 'exclude') {
+        if (is_excluded) {
+          return {
+            ...arg0_prev,
+            excludedRegions: prev_excluded.filter((arg0_r) => arg0_r !== arg0_region_key),
+          }
+        }
+        return {
+          ...arg0_prev,
+          excludedRegions: [...prev_excluded, arg0_region_key],
+          selectedRegions: prev_selected.filter((arg0_r) => arg0_r !== arg0_region_key),
+        }
+      }
+
+      //Default tri-state cycle: neutral -> include (green) -> exclude (red) -> neutral
+      if (is_selected) {
+        return {
+          ...arg0_prev,
+          excludedRegions: is_excluded ? prev_excluded : [...prev_excluded, arg0_region_key],
+          selectedRegions: prev_selected.filter((arg0_r) => arg0_r !== arg0_region_key),
+        }
+      }
+      if (is_excluded) {
+        return {
+          ...arg0_prev,
+          excludedRegions: prev_excluded.filter((arg0_r) => arg0_r !== arg0_region_key),
+        }
+      }
+      return {
+        ...arg0_prev,
+        selectedRegions: [...prev_selected, arg0_region_key],
+      }
     })
   }, [set_stadester_config])
 
@@ -1526,6 +1558,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     drawnPolygonFeature: drawn_polygon_feature,
     elevationSpikesData: elevation_spikes_data,
     equalEarthLandGeoJson: equal_earth_land_geo_json,
+    excludedCategoryIds: props.excludedCategoryIds,
     fontReady: fonts_ready,
     graticulePaths: graticule_paths,
     heightmapConfig: heightmap_config,
@@ -1928,6 +1961,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             colourbarWidth={current_colourbar_width}
             drawPointsCount={draw_points.length}
             effectiveMapmodesBottom={effective_mapmodes_bottom}
+            excludedCategoryIds={props.excludedCategoryIds}
             flyoutOpen={flyout_open}
             hasCanvas={has_canvas || (is_rsna_active && Boolean(rsna_result.slice))}
             hasDrawnPolygon={Boolean(drawn_polygon_feature)}

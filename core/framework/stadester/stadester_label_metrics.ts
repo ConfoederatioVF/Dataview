@@ -78,18 +78,22 @@ export function calcLabelFontSizePx (arg0_population: number, arg1_font_scale?: 
 
 /**
  * Computes the visual label pill half-height in CSS pixels (including Karla line height,
- * vertical `backgroundPadding`, and capital underline clearance).
+ * proportional vertical `backgroundPadding`, and capital underline clearance).
  *
  * @param {number} arg0_font_size
+ * @param {number} [arg1_font_scale=1.0]
  *
  * @returns {number}
  */
-export function calcLabelHalfHeightPx (arg0_font_size: number): number {
+export function calcLabelHalfHeightPx (arg0_font_size: number, arg1_font_scale?: number): number {
   //Convert from parameters
+  let font_scale = (arg1_font_scale !== undefined && Number.isFinite(arg1_font_scale) && arg1_font_scale > 0)
+    ? Math.max(0.5, Math.min(2.0, arg1_font_scale))
+    : 1.0
   let font_size = (Number.isFinite(arg0_font_size) && arg0_font_size > 0) ? arg0_font_size : LABEL_FONT_MIN_PX
 
   //Return statement
-  return (font_size*LABEL_HEIGHT_SCALE + LABEL_HEIGHT_PAD_PX)*0.5
+  return (font_size*LABEL_HEIGHT_SCALE + LABEL_HEIGHT_PAD_PX*font_scale)*0.5
 }
 
 
@@ -113,17 +117,25 @@ export function calcLabelFontSizeFromHalfHeight (arg0_half_height: number): numb
 
 
 /**
- * Computes the horizontal label pill width in CSS pixels from a pre-measured em width and font size,
- * clamped below by `LABEL_MIN_WIDTH_PX` to preserve Minkowski dead-zone invariants.
+ * Computes the horizontal label pill width in CSS pixels from a pre-measured em width, font size,
+ * and proportional font scale, clamped below by `LABEL_MIN_WIDTH_PX` to preserve Minkowski dead-zone invariants.
  *
  * @param {number} arg0_em_width
  * @param {number} arg1_font_size
+ * @param {number} [arg2_font_scale=1.0]
  *
  * @returns {number}
  */
-export function calcLabelWidthPxFromEm (arg0_em_width: number, arg1_font_size: number): number {
+export function calcLabelWidthPxFromEm (
+  arg0_em_width: number,
+  arg1_font_size: number,
+  arg2_font_scale?: number
+): number {
   //Convert from parameters
   let em_width = arg0_em_width
+  let font_scale = (arg2_font_scale !== undefined && Number.isFinite(arg2_font_scale) && arg2_font_scale > 0)
+    ? Math.max(0.5, Math.min(2.0, arg2_font_scale))
+    : 1.0
   let font_size = arg1_font_size
 
   //Guard clauses
@@ -134,7 +146,7 @@ export function calcLabelWidthPxFromEm (arg0_em_width: number, arg1_font_size: n
   let min_width = font_size < LABEL_FONT_MIN_PX
     ? Math.max(8, Math.round(LABEL_MIN_WIDTH_PX*(font_size/LABEL_FONT_MIN_PX)))
     : LABEL_MIN_WIDTH_PX
-  let width_px = em_width*font_size + LABEL_PILL_PAD_X
+  let width_px = em_width*font_size + LABEL_PILL_PAD_X*font_scale
 
   //Return statement
   return Math.max(min_width, width_px)
@@ -252,15 +264,21 @@ export function estimateStringLabelEm (arg0_text: string): number {
 
 
 /**
- * Estimates rendered horizontal label pill width in CSS pixels for a JS string and font size.
+ * Estimates rendered horizontal label pill width in CSS pixels for a JS string, font size, and optional font scale.
  *
  * @param {string} arg0_text
  * @param {number} arg1_font_size
+ * @param {number} [arg2_font_scale=1.0]
  *
  * @returns {number}
  */
-export function estimateStringLabelWidthPx (arg0_text: string, arg1_font_size: number): number {
+export function estimateStringLabelWidthPx (
+  arg0_text: string,
+  arg1_font_size: number,
+  arg2_font_scale?: number
+): number {
   //Convert from parameters
+  let font_scale = arg2_font_scale
   let font_size = arg1_font_size
   let text = arg0_text
 
@@ -268,7 +286,7 @@ export function estimateStringLabelWidthPx (arg0_text: string, arg1_font_size: n
   let em_sum = estimateStringLabelEm(text)
 
   //Return statement
-  return calcLabelWidthPxFromEm(em_sum, font_size)
+  return calcLabelWidthPxFromEm(em_sum, font_size, font_scale)
 }
 
 

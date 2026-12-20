@@ -55,6 +55,7 @@ export interface UseAppUrlSyncOptions {
   clip_max: boolean
   color_palette: ColorPalette
   countries_mode: boolean
+  excluded_category_ids: number[]
   heightmap_config: HeightmapConfig
   historical_borders_config: HistoricalBordersConfig
   invert_palette: boolean
@@ -86,6 +87,7 @@ export interface UseAppUrlSyncOptions {
   set_circle_overlay_config: React.Dispatch<React.SetStateAction<CircleOverlayConfig>>
   set_clip_max: React.Dispatch<React.SetStateAction<boolean>>
   set_color_palette: React.Dispatch<React.SetStateAction<ColorPalette>>
+  set_excluded_category_ids: React.Dispatch<React.SetStateAction<number[]>>
   set_heightmap_config: React.Dispatch<React.SetStateAction<HeightmapConfig>>
   set_historical_borders_config: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
   set_invert_palette: React.Dispatch<React.SetStateAction<boolean>>
@@ -299,6 +301,7 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       clipMax: cur.clip_max,
       colorPalette: cur.color_palette,
       countriesMode: cur.countries_mode,
+      excludedCategoryIds: cur.excluded_category_ids,
       heightmapConfig: cur.heightmap_config,
       historicalBordersConfig: cur.historical_borders_config,
       invertPalette: cur.invert_palette,
@@ -390,6 +393,7 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     opts.clip_max,
     opts.color_palette,
     opts.countries_mode,
+    opts.excluded_category_ids,
     opts.heightmap_config,
     opts.historical_borders_config,
     opts.invert_palette,
@@ -463,6 +467,8 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
         cur.set_land_surface_mode(parsed.landSurfaceMode)
       if (parsed.isolatedCategoryIds !== undefined)
         cur.set_isolated_category_ids(parsed.isolatedCategoryIds)
+      if (parsed.excludedCategoryIds !== undefined)
+        cur.set_excluded_category_ids(parsed.excludedCategoryIds)
       if (parsed.rsna)
         cur.set_rsna_config((arg0_prev) => ({ ...arg0_prev, ...parsed.rsna }))
       if (parsed.stadester)

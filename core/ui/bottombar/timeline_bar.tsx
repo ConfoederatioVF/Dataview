@@ -4,6 +4,15 @@ import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { Icon } from '@ui/components/icon'
 import { Slider } from '@ui/components/slider'
 import { HistoricalDatePicker } from './historical_date_picker'
+import { PlaybackSchedulerWindow } from './playback_scheduler_window'
+import {
+  DEFAULT_PLAYBACK_SCHEDULER_CONFIG,
+  advanceScheduledContinuousYear,
+  compilePlaybackSchedule,
+  resolveSchedulerStartJumpYear,
+  type CompiledScheduleSegment,
+  type PlaybackSchedulerConfig,
+} from './playback_scheduler_utils'
 import { TimelineSettingsPopover } from './timeline_settings_popover'
 import { useLocalisation } from '@localisation'
 import {
@@ -15,7 +24,7 @@ import {
   type PlaybackSpeedMode,
 } from './timeline_speed_utils'
 
-export type { CustomSpeedIncrement, PlaybackSpeedMode }
+export type { CustomSpeedIncrement, PlaybackSchedulerConfig, PlaybackSpeedMode }
 
 export interface TimelineBarProps {
   availableKeyframes?: number[]
@@ -27,9 +36,11 @@ export interface TimelineBarProps {
   isLooping?: boolean
   isMobile?: boolean
   isPlaying: boolean
+  isSchedulerOpen?: boolean
   maxYear?: number
   minYear?: number
   onChangeCustomSpeedIncrement?: (arg0_inc: CustomSpeedIncrement) => void
+  onChangePlaybackScheduler?: (arg0_cfg: PlaybackSchedulerConfig) => void
   onChangePlaybackSpeed?: (arg0_speed: number) => void
   onChangePlaybackSpeedMode?: (arg0_mode: PlaybackSpeedMode) => void
   onChangeYear: (arg0_year: number) => void
@@ -37,7 +48,9 @@ export interface TimelineBarProps {
   onToggleCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
   onToggleLoop?: React.Dispatch<React.SetStateAction<boolean>>
   onTogglePlay: () => void
+  onToggleSchedulerOpen?: React.Dispatch<React.SetStateAction<boolean>>
   onToggleSnapToKeyframes?: (arg0_snap: boolean) => void
+  playbackScheduler?: PlaybackSchedulerConfig
   playbackSpeed?: number
   playbackSpeedMode?: PlaybackSpeedMode
   snapToKeyframes?: boolean
@@ -64,9 +77,11 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     isLooping: is_looping_prop,
     isMobile: is_mobile = false,
     isPlaying: is_playing,
+    isSchedulerOpen: is_scheduler_open_prop,
     maxYear: raw_max_year,
     minYear: min_year = -10000,
     onChangeCustomSpeedIncrement: on_change_custom_speed_increment,
+    onChangePlaybackScheduler: on_change_playback_scheduler,
     onChangePlaybackSpeed: on_change_playback_speed,
     onChangePlaybackSpeedMode: on_change_playback_speed_mode,
     onChangeYear: on_change_year,
@@ -74,7 +89,9 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     onToggleCollapsed: on_toggle_collapsed,
     onToggleLoop: on_toggle_loop,
     onTogglePlay: on_toggle_play,
+    onToggleSchedulerOpen: on_toggle_scheduler_open,
     onToggleSnapToKeyframes: on_toggle_snap_to_keyframes,
+    playbackScheduler: playback_scheduler_prop,
     playbackSpeed: playback_speed = 1,
     playbackSpeedMode: playback_speed_mode_prop,
     snapToKeyframes: snap_to_keyframes = false,
@@ -86,6 +103,9 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   let anchor_pos_ref = useRef<number>(0)
   let anchor_wall_ref = useRef<number>(0)
   let anim_frame_ref = useRef<number | null>(null)
+  let compiled_schedule: CompiledScheduleSegment[]
+  let compiled_schedule_ref = useRef<CompiledScheduleSegment[]>([])
+  let compiled_schedule_sig: string
   let current_year_ref = useRef<number>(current_year)
   let custom_speed_inc: CustomSpeedIncrement
   let custom_speed_inc_ref = useRef<CustomSpeedIncrement>(DEFAULT_CUSTOM_SPEED_INCREMENT)
@@ -108,6 +128,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   let is_loading_ref = useRef<boolean>(is_loading)
   let is_looping: boolean
   let is_looping_ref = useRef<boolean>(false)
+  let is_scheduler_open: boolean
   let is_settings_open: boolean
   let keyframe_svg_path: string
   let keyframes_ref = useRef<number[]>(available_keyframes)
@@ -124,11 +145,14 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   let min_year_ref = useRef<number>(min_year)
   let on_change_year_ref = useRef(on_change_year)
   let on_toggle_play_ref = useRef(on_toggle_play)
+  let playback_scheduler: PlaybackSchedulerConfig
   let playback_speed_mode: PlaybackSpeedMode
+  let scheduler_enabled_ref = useRef<boolean>(false)
   let set_gmt_day_key: React.Dispatch<React.SetStateAction<string>>
   let set_is_collapsed: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_date_picker_open: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_looping: React.Dispatch<React.SetStateAction<boolean>>
+  let set_is_scheduler_open: React.Dispatch<React.SetStateAction<boolean>>
   let set_is_settings_open: React.Dispatch<React.SetStateAction<boolean>>
   let set_legend_bottom_clearance: React.Dispatch<React.SetStateAction<number>>
   let set_loading_pct: React.Dispatch<React.SetStateAction<number>>
@@ -148,11 +172,17 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   format_string = localisation.formatString
   t = localisation.t
   let [internal_custom_inc, set_internal_custom_inc] = useState<CustomSpeedIncrement>(DEFAULT_CUSTOM_SPEED_INCREMENT)
+  let [internal_scheduler, set_internal_scheduler] = useState<PlaybackSchedulerConfig>(DEFAULT_PLAYBACK_SCHEDULER_CONFIG)
+  let [internal_scheduler_open, set_internal_scheduler_open] = useState<boolean>(false)
   let [internal_speed_mode, set_internal_speed_mode] = useState<PlaybackSpeedMode>('preset')
   custom_speed_inc = custom_speed_increment_prop || internal_custom_inc
+  playback_scheduler = playback_scheduler_prop || internal_scheduler
   playback_speed_mode = playback_speed_mode_prop || internal_speed_mode
   let set_custom_inc = on_change_custom_speed_increment || set_internal_custom_inc
+  let set_playback_scheduler = on_change_playback_scheduler || set_internal_scheduler
   let set_speed_mode = on_change_playback_speed_mode || set_internal_speed_mode
+  is_scheduler_open = (is_scheduler_open_prop !== undefined) ? is_scheduler_open_prop : internal_scheduler_open
+  set_is_scheduler_open = on_toggle_scheduler_open || set_internal_scheduler_open
   let [custom_days_str, set_custom_days_str] = useState<string>(String(custom_speed_inc.days))
   let [custom_months_str, set_custom_months_str] = useState<string>(String(custom_speed_inc.months))
   let [custom_years_str, set_custom_years_str] = useState<string>(String(custom_speed_inc.years))
@@ -170,6 +200,15 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   ;[loading_time_remaining, set_loading_time_remaining] = useState(1.8)
   ;[loading_visible, set_loading_visible] = useState(false)
 
+  compiled_schedule = useMemo(
+    () => compilePlaybackSchedule(playback_scheduler.items),
+    [playback_scheduler.items]
+  )
+  compiled_schedule_sig = useMemo(
+    () => compiled_schedule.map((arg0_s) => `${arg0_s.id}:${arg0_s.startCont.toFixed(4)}:${arg0_s.endCont.toFixed(4)}:${arg0_s.yps.toFixed(6)}`).join('|'),
+    [compiled_schedule]
+  )
+  compiled_schedule_ref.current = compiled_schedule
   current_year_ref.current = current_year
   custom_speed_inc_ref.current = custom_speed_inc
   is_loading_ref.current = is_loading
@@ -178,8 +217,21 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   min_year_ref.current = min_year
   on_change_year_ref.current = on_change_year
   on_toggle_play_ref.current = on_toggle_play
+  scheduler_enabled_ref.current = Boolean(playback_scheduler.enabled)
   snap_ref.current = snap_to_keyframes
   speed_mode_ref.current = playback_speed_mode
+
+  let handle_toggle_play = useCallback(() => {
+    if (!is_playing && playback_scheduler.enabled && compiled_schedule.length > 0) {
+      let jump_year = resolveSchedulerStartJumpYear(current_year_ref.current, compiled_schedule)
+      if (jump_year !== null) {
+        current_year_ref.current = jump_year
+        last_emitted_year_ref.current = jump_year
+        on_change_year(jump_year)
+      }
+    }
+    on_toggle_play()
+  }, [compiled_schedule, is_playing, on_change_year, on_toggle_play, playback_scheduler.enabled])
 
   //Dynamic loading progress tracking and estimation
   useEffect(() => {
@@ -446,6 +498,12 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       on_change_year_ref.current(arg0_year)
     }
 
+    if (scheduler_enabled_ref.current && compiled_schedule_ref.current.length > 0) {
+      let start_jump_year = resolveSchedulerStartJumpYear(current_year_ref.current, compiled_schedule_ref.current)
+      if (start_jump_year !== null)
+        emitYear(start_jump_year)
+    }
+
     reanchor(performance.now(), true)
     sync_wait_start_ref.current = 0
 
@@ -484,7 +542,30 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
         ? computeCustomIncrementYearsPerSec(custom_speed_inc_ref.current)
         : 0
 
-      if (snap_ref.current && keyframes_ref.current.length > 0) {
+      let use_scheduler = scheduler_enabled_ref.current && compiled_schedule_ref.current.length > 0
+
+      if (use_scheduler) {
+        let elapsed_sec = Math.max(0, (now_ms - anchor_wall_ref.current)/1000)
+        let sched_res = advanceScheduledContinuousYear(
+          anchor_cont_year_ref.current,
+          elapsed_sec,
+          compiled_schedule_ref.current,
+          is_looping_ref.current
+        )
+        let target_yr = Math.max(
+          min_year_ref.current,
+          Math.min(effective_max_year_ref.current, fromContinuousTimelineYear(sched_res.nextCont))
+        )
+        if (sched_res.looped) {
+          anchor_cont_year_ref.current = sched_res.nextCont
+          anchor_wall_ref.current = now_ms
+        }
+        emitYear(target_yr)
+        if (sched_res.finished) {
+          on_toggle_play_ref.current()
+          return
+        }
+      } else if (snap_ref.current && keyframes_ref.current.length > 0) {
         let snap_mult = (speed_mode_ref.current === 'custom' && custom_yps > 0)
           ? Math.max(0.1, Math.min(10, custom_yps))
           : playback_speed
@@ -552,7 +633,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       if (anim_frame_ref.current)
         cancelAnimationFrame(anim_frame_ref.current)
     }
-  }, [custom_speed_inc.days, custom_speed_inc.months, custom_speed_inc.years, is_playing, playback_speed, playback_speed_mode])
+  }, [compiled_schedule_sig, custom_speed_inc.days, custom_speed_inc.months, custom_speed_inc.years, is_playing, playback_scheduler.enabled, playback_speed, playback_speed_mode])
 
   //Track bottom clearance above legend card when docked at bottom on mobile
   useEffect(() => {
@@ -600,25 +681,179 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     }
   }, [is_mobile])
 
+  let render_playback_toolbar_buttons = function (arg0_mobile: boolean) {
+    let is_sched_active = Boolean(playback_scheduler.enabled && compiled_schedule.length > 0)
+    let sched_btn_class = is_scheduler_open
+      ? 'bg-primary text-primary-foreground border-primary'
+      : is_sched_active
+        ? 'bg-toggled/20 text-foreground border-toggled hover:bg-toggled/30'
+        : 'bg-muted/60 hover:bg-muted text-foreground border-border'
+
+    return (
+      <>
+        {/* Play/Pause Button */}
+        <button
+          id={arg0_mobile ? undefined : 'dataview-timeline-play-btn'}
+          type="button"
+          onClick={handle_toggle_play}
+          className="h-7 w-7 flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm cursor-pointer shrink-0"
+          title={is_playing ? t.timeline.pause : t.timeline.play}
+        >
+          <Icon name={is_playing ? 'pause' : 'play_arrow'} />
+        </button>
+
+        {/* Step Backward */}
+        <button
+          type="button"
+          onClick={handle_step_backward}
+          className="h-7 w-7 flex items-center justify-center bg-muted/60 hover:bg-muted text-foreground border border-border transition-colors cursor-pointer shrink-0"
+          title={t.timeline.stepBackward}
+        >
+          <Icon name="skip_previous" />
+        </button>
+
+        {/* Step Forward */}
+        <button
+          type="button"
+          onClick={handle_step_forward}
+          className="h-7 w-7 flex items-center justify-center bg-muted/60 hover:bg-muted text-foreground border border-border transition-colors cursor-pointer shrink-0"
+          title={t.timeline.stepForward}
+        >
+          <Icon name="skip_next" />
+        </button>
+
+        {/* Settings Pop-out Toggle */}
+        <div className={arg0_mobile ? 'shrink-0' : 'relative'} ref={settings_popover_ref}>
+          <button
+            type="button"
+            onClick={() => set_is_settings_open((arg0_prev) => !arg0_prev)}
+            className={`h-7 w-7 flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
+              is_settings_open
+                ? 'bg-primary text-primary-foreground border-primary'
+                : 'bg-muted/60 hover:bg-muted text-foreground border-border'
+            }`}
+            title={t.timeline.settings}
+          >
+            <Icon name="update" className="text-sm" />
+          </button>
+
+          {is_settings_open && (
+            <TimelineSettingsPopover
+              availableKeyframes={available_keyframes}
+              currentYear={current_year}
+              customDaysStr={custom_days_str}
+              customMonthsStr={custom_months_str}
+              customSpeedInc={custom_speed_inc}
+              customYearsStr={custom_years_str}
+              isLooping={is_looping}
+              isMobile={arg0_mobile}
+              isSchedulerEnabled={playback_scheduler.enabled}
+              onBlurCustomField={handle_custom_field_blur}
+              onChangeCustomField={handle_custom_field_change}
+              onClose={() => set_is_settings_open(false)}
+              onOpenScheduler={() => set_is_scheduler_open(true)}
+              onSelectPresetSpeed={handle_select_preset_speed}
+              onToggleLoop={() => set_is_looping((arg0_prev) => !arg0_prev)}
+              onToggleSchedulerEnabled={() => set_playback_scheduler({
+                ...playback_scheduler,
+                enabled: !playback_scheduler.enabled,
+              })}
+              onToggleSnapToKeyframes={on_toggle_snap_to_keyframes}
+              playbackSpeed={playback_speed}
+              playbackSpeedMode={playback_speed_mode}
+              schedulerItemCount={playback_scheduler.items.length}
+              snapToKeyframes={snap_to_keyframes}
+              timelineMilestones={timeline_milestones}
+            />
+          )}
+        </div>
+
+        {/* Playback Scheduler Window Toggle */}
+        <button
+          id={arg0_mobile ? 'dataview-playback-scheduler-btn-mobile' : 'dataview-playback-scheduler-btn'}
+          type="button"
+          onClick={() => set_is_scheduler_open((arg0_prev) => !arg0_prev)}
+          className={`h-7 w-7 flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${sched_btn_class}`}
+          title={(t.timeline as any)?.scheduler?.openScheduler || 'Playback Scheduler'}
+          aria-pressed={is_scheduler_open}
+        >
+          <Icon name="schedule" className="text-sm" />
+        </button>
+      </>
+    )
+  }
+
+  let render_date_picker_badge = function (arg0_full_width: boolean) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => set_is_date_picker_open((arg0_prev) => !arg0_prev)}
+          className={`${arg0_full_width ? 'w-full justify-center ' : ''}flex items-center gap-2 bg-background/90 hover:bg-background border px-4 py-1 shadow-inner pointer-events-auto cursor-pointer transition-colors group ${
+            is_date_picker_open ? 'border-primary ring-1 ring-primary/40' : 'border-border hover:border-primary/50'
+          }`}
+          title={t.timeline.selectExactDate}
+        >
+          <Icon name="event" className="text-primary text-sm group-hover:scale-105 transition-transform" />
+          <span className="text-sm font-bold tracking-tight text-foreground font-mono">
+            {formatted_date}
+          </span>
+          <Icon
+            name={is_date_picker_open ? 'expand_less' : 'expand_more'}
+            className="text-muted-foreground text-xs group-hover:text-primary transition-colors ml-0.5"
+          />
+        </button>
+        <HistoricalDatePicker
+          currentYear={current_year}
+          isOpen={is_date_picker_open}
+          maxYear={effective_max_year}
+          minYear={min_year}
+          onClose={() => set_is_date_picker_open(false)}
+          onSelectDate={handle_select_exact_date}
+        />
+      </>
+    )
+  }
+
+  let render_right_controls = function (arg0_show_close: boolean) {
+    return (
+      <div className="flex items-center gap-1 shrink-0">
+        <button
+          type="button"
+          onClick={() => set_is_collapsed((arg0_prev) => !arg0_prev)}
+          className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+          title={is_collapsed ? t.timeline.expandScrubber : t.timeline.collapseScrubber}
+        >
+          <Icon name={is_collapsed ? 'expand_less' : 'expand_more'} />
+        </button>
+        {arg0_show_close && on_close && (
+          <button
+            type="button"
+            onClick={on_close}
+            className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer touch-manipulation"
+            title={t.timeline.closeTimeline}
+            aria-label={t.timeline.closeTimeline}
+          >
+            <Icon name="close" size="1.1rem" />
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  let container_style: React.CSSProperties = {
+    ...(is_mobile
+      ? { left: '8px', right: '8px', width: 'calc(100vw - 16px)' }
+      : { left: 0, marginLeft: 'auto', marginRight: 'auto', right: 0, width: 'min(1100px, calc(100vw - 64px))' }),
+    ...style,
+    bottom: `${Math.max(12, legend_bottom_clearance)}px`,
+  }
+
   //Return statement
   return (
     <div
       id="dataview-timelinebar-container"
-      style={is_mobile ? {
-        left: '8px',
-        right: '8px',
-        width: 'calc(100vw - 16px)',
-        ...style,
-        bottom: `${Math.max(12, legend_bottom_clearance)}px`,
-      } : {
-        left: 0,
-        marginLeft: 'auto',
-        marginRight: 'auto',
-        right: 0,
-        width: 'min(1100px, calc(100vw - 64px))',
-        ...style,
-        bottom: `${Math.max(12, legend_bottom_clearance)}px`,
-      }}
+      style={container_style}
       className={`${is_mobile ? 'fixed' : 'absolute'} z-30 pointer-events-auto select-none font-sans`}
     >
       <div className="relative bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 transition-all">
@@ -628,75 +863,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
             {/* Row 1: Play/Timelapse controls on the left, Chevron & Close on the right */}
             <div className="flex items-center justify-between w-full">
               <div className="flex items-center gap-1.5 min-w-0">
-                {/* Play/Pause Button */}
-                <button
-                  type="button"
-                  onClick={on_toggle_play}
-                  className="h-7 w-7 flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm cursor-pointer shrink-0"
-                  title={is_playing ? t.timeline.pause : t.timeline.play}
-                >
-                  <Icon name={is_playing ? 'pause' : 'play_arrow'} />
-                </button>
-
-                {/* Step Backward */}
-                <button
-                  type="button"
-                  onClick={handle_step_backward}
-                  className="h-7 w-7 flex items-center justify-center bg-muted/60 hover:bg-muted text-foreground border border-border transition-colors cursor-pointer shrink-0"
-                  title={t.timeline.stepBackward}
-                >
-                  <Icon name="skip_previous" />
-                </button>
-
-                {/* Step Forward */}
-                <button
-                  type="button"
-                  onClick={handle_step_forward}
-                  className="h-7 w-7 flex items-center justify-center bg-muted/60 hover:bg-muted text-foreground border border-border transition-colors cursor-pointer shrink-0"
-                  title={t.timeline.stepForward}
-                >
-                  <Icon name="skip_next" />
-                </button>
-
-                {/* Settings Pop-out Toggle */}
-                <div className="shrink-0" ref={settings_popover_ref}>
-                  <button
-                    type="button"
-                    onClick={() => set_is_settings_open((arg0_prev) => !arg0_prev)}
-                    className={`h-7 w-7 flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
-                      is_settings_open
-                        ? 'bg-primary text-primary-foreground border-primary'
-                        : 'bg-muted/60 hover:bg-muted text-foreground border border-border'
-                    }`}
-                    title={t.timeline.settings}
-                  >
-                    <Icon name="update" className="text-sm" />
-                  </button>
-
-                  {/* Settings Pop-out Dialog */}
-                  {is_settings_open && (
-                    <TimelineSettingsPopover
-                      availableKeyframes={available_keyframes}
-                      currentYear={current_year}
-                      customDaysStr={custom_days_str}
-                      customMonthsStr={custom_months_str}
-                      customSpeedInc={custom_speed_inc}
-                      customYearsStr={custom_years_str}
-                      isLooping={is_looping}
-                      isMobile={true}
-                      onBlurCustomField={handle_custom_field_blur}
-                      onChangeCustomField={handle_custom_field_change}
-                      onClose={() => set_is_settings_open(false)}
-                      onSelectPresetSpeed={handle_select_preset_speed}
-                      onToggleLoop={() => set_is_looping((arg0_prev) => !arg0_prev)}
-                      onToggleSnapToKeyframes={on_toggle_snap_to_keyframes}
-                      playbackSpeed={playback_speed}
-                      playbackSpeedMode={playback_speed_mode}
-                      snapToKeyframes={snap_to_keyframes}
-                      timelineMilestones={timeline_milestones}
-                    />
-                  )}
-                </div>
+                {render_playback_toolbar_buttons(true)}
 
                 {/* Loading Indicator */}
                 {loading_visible && (
@@ -708,131 +875,18 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
               </div>
 
               {/* Right Controls: Chevron and Close */}
-              <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => set_is_collapsed((arg0_prev) => !arg0_prev)}
-                  className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-                  title={is_collapsed ? t.timeline.expandScrubber : t.timeline.collapseScrubber}
-                >
-                  <Icon name={is_collapsed ? 'expand_less' : 'expand_more'} />
-                </button>
-                {on_close && (
-                  <button
-                    type="button"
-                    onClick={on_close}
-                    className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer touch-manipulation"
-                    title={t.timeline.closeTimeline}
-                    aria-label={t.timeline.closeTimeline}
-                  >
-                    <Icon name="close" size="1.1rem" />
-                  </button>
-                )}
-              </div>
+              {render_right_controls(true)}
             </div>
 
             {/* Row 2: Date Picker full-width underneath */}
             <div className="relative flex items-center justify-center w-full">
-              <button
-                type="button"
-                onClick={() => set_is_date_picker_open((arg0_prev) => !arg0_prev)}
-                className={`w-full flex items-center justify-center gap-2 bg-background/90 hover:bg-background border px-4 py-1 shadow-inner pointer-events-auto cursor-pointer transition-colors group ${
-                  is_date_picker_open ? 'border-primary ring-1 ring-primary/40' : 'border-border hover:border-primary/50'
-                }`}
-                title={t.timeline.selectExactDate}
-              >
-                <Icon name="event" className="text-primary text-sm group-hover:scale-105 transition-transform" />
-                <span className="text-sm font-bold tracking-tight text-foreground font-mono">
-                  {formatted_date}
-                </span>
-                <Icon
-                  name={is_date_picker_open ? 'expand_less' : 'expand_more'}
-                  className="text-muted-foreground text-xs group-hover:text-primary transition-colors ml-0.5"
-                />
-              </button>
-
-              <HistoricalDatePicker
-                currentYear={current_year}
-                isOpen={is_date_picker_open}
-                maxYear={effective_max_year}
-                minYear={min_year}
-                onClose={() => set_is_date_picker_open(false)}
-                onSelectDate={handle_select_exact_date}
-              />
+              {render_date_picker_badge(true)}
             </div>
           </div>
         ) : (
           <div className="relative flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 pb-2 border-b border-border/60 min-h-[36px]">
             <div className="flex items-center gap-2">
-              {/* Play/Pause Button */}
-              <button
-                type="button"
-                onClick={on_toggle_play}
-                className="h-7 w-7 flex items-center justify-center bg-primary text-primary-foreground hover:bg-primary/90 transition-colors shadow-sm cursor-pointer"
-                title={is_playing ? t.timeline.pause : t.timeline.play}
-              >
-                <Icon name={is_playing ? 'pause' : 'play_arrow'} />
-              </button>
-
-              {/* Step Backward */}
-              <button
-                type="button"
-                onClick={handle_step_backward}
-                className="h-7 w-7 flex items-center justify-center bg-muted/60 hover:bg-muted text-foreground border border-border transition-colors cursor-pointer"
-                title={t.timeline.stepBackward}
-              >
-                <Icon name="skip_previous" />
-              </button>
-
-              {/* Step Forward */}
-              <button
-                type="button"
-                onClick={handle_step_forward}
-                className="h-7 w-7 flex items-center justify-center bg-muted/60 hover:bg-muted text-foreground border border-border transition-colors cursor-pointer"
-                title={t.timeline.stepForward}
-              >
-                <Icon name="skip_next" />
-              </button>
-
-              {/* Settings Pop-out Toggle */}
-              <div className="relative" ref={settings_popover_ref}>
-                <button
-                  type="button"
-                  onClick={() => set_is_settings_open((arg0_prev) => !arg0_prev)}
-                  className={`h-7 w-7 flex items-center justify-center border transition-colors cursor-pointer ${
-                    is_settings_open
-                      ? 'bg-primary text-primary-foreground border-primary'
-                      : 'bg-muted/60 hover:bg-muted text-foreground border border-border'
-                  }`}
-                  title={t.timeline.settings}
-                >
-                  <Icon name="update" className="text-sm" />
-                </button>
-
-                {/* Settings Pop-out Dialog */}
-                {is_settings_open && (
-                  <TimelineSettingsPopover
-                    availableKeyframes={available_keyframes}
-                    currentYear={current_year}
-                    customDaysStr={custom_days_str}
-                    customMonthsStr={custom_months_str}
-                    customSpeedInc={custom_speed_inc}
-                    customYearsStr={custom_years_str}
-                    isLooping={is_looping}
-                    isMobile={false}
-                    onBlurCustomField={handle_custom_field_blur}
-                    onChangeCustomField={handle_custom_field_change}
-                    onClose={() => set_is_settings_open(false)}
-                    onSelectPresetSpeed={handle_select_preset_speed}
-                    onToggleLoop={() => set_is_looping((arg0_prev) => !arg0_prev)}
-                    onToggleSnapToKeyframes={on_toggle_snap_to_keyframes}
-                    playbackSpeed={playback_speed}
-                    playbackSpeedMode={playback_speed_mode}
-                    snapToKeyframes={snap_to_keyframes}
-                    timelineMilestones={timeline_milestones}
-                  />
-                )}
-              </div>
+              {render_playback_toolbar_buttons(false)}
 
               {/* Loading Indicator with Percentage and Estimated Remaining Time */}
               {loading_visible && (
@@ -853,56 +907,11 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
 
             {/* Centre Date Badge with Interactive Historical Date Picker */}
             <div className="sm:absolute sm:left-1/2 sm:-translate-x-1/2 flex items-center justify-center">
-              <button
-                type="button"
-                onClick={() => set_is_date_picker_open((arg0_prev) => !arg0_prev)}
-                className={`flex items-center gap-2 bg-background/90 hover:bg-background border px-4 py-1 shadow-inner pointer-events-auto cursor-pointer transition-colors group ${
-                  is_date_picker_open ? 'border-primary ring-1 ring-primary/40' : 'border-border hover:border-primary/50'
-                }`}
-                title={t.timeline.selectExactDate}
-              >
-                <Icon name="event" className="text-primary text-sm group-hover:scale-105 transition-transform" />
-                <span className="text-sm font-bold tracking-tight text-foreground font-mono">
-                  {formatted_date}
-                </span>
-                <Icon
-                  name={is_date_picker_open ? 'expand_less' : 'expand_more'}
-                  className="text-muted-foreground text-xs group-hover:text-primary transition-colors ml-0.5"
-                />
-              </button>
-
-              <HistoricalDatePicker
-                currentYear={current_year}
-                isOpen={is_date_picker_open}
-                maxYear={effective_max_year}
-                minYear={min_year}
-                onClose={() => set_is_date_picker_open(false)}
-                onSelectDate={handle_select_exact_date}
-              />
+              {render_date_picker_badge(false)}
             </div>
 
             {/* Right Controls: Collapse Toggle */}
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() => set_is_collapsed((arg0_prev) => !arg0_prev)}
-                className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-                title={is_collapsed ? t.timeline.expandScrubber : t.timeline.collapseScrubber}
-              >
-                <Icon name={is_collapsed ? 'expand_less' : 'expand_more'} />
-              </button>
-              {is_mobile && on_close && (
-                <button
-                  type="button"
-                  onClick={on_close}
-                  className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer touch-manipulation"
-                  title={t.timeline.closeTimeline}
-                  aria-label={t.timeline.closeTimeline}
-                >
-                  <Icon name="close" size="1.1rem" />
-                </button>
-              )}
-            </div>
+            {render_right_controls(is_mobile)}
           </div>
         )}
 
@@ -966,6 +975,19 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
           </div>
         )}
       </div>
+
+      {/* Draggable Playback Scheduler Window (portalled to document.body) */}
+      <PlaybackSchedulerWindow
+        currentYear={current_year}
+        isOpen={is_scheduler_open}
+        isPlaying={is_playing}
+        maxYear={effective_max_year}
+        onChangeConfig={set_playback_scheduler}
+        onClose={() => set_is_scheduler_open(false)}
+        onJumpYear={handle_jump_year}
+        onTogglePlay={handle_toggle_play}
+        schedulerConfig={playback_scheduler}
+      />
     </div>
   )
 })

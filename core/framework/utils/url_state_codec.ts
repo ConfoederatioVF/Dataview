@@ -80,6 +80,7 @@ export interface ParsedUrlState {
   countriesMode?: boolean
   dateObj?: UfDateObject
   display?: UrlDisplayOverride
+  excludedCategoryIds?: number[]
   hasAnyState: boolean
   heightmap?: Partial<HeightmapConfig>
   isDynamicUrl: boolean
@@ -110,6 +111,7 @@ export interface ShareUrlSnapshot {
   clipMax: boolean
   colorPalette: ColorPalette
   countriesMode: boolean
+  excludedCategoryIds: number[]
   heightmapConfig: HeightmapConfig
   historicalBordersConfig: HistoricalBordersConfig
   invertPalette: boolean
@@ -196,6 +198,7 @@ export let STATE_QUERY_KEYS = [
   'date',
   'disp',
   'dp',
+  'exc',
   'iso',
   'l',
   'lat',

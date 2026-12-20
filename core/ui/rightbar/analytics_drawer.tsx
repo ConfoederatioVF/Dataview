@@ -41,6 +41,7 @@ export interface AnalyticsDrawerProps {
   isOpen: boolean
   isPlaying?: boolean
   isSettingsDrawerOpen?: boolean
+  excludedCategoryIds?: number[]
   isolatedCategoryIds?: number[]
   logSigma: number
   maxOverride?: number
@@ -48,7 +49,7 @@ export interface AnalyticsDrawerProps {
   onClearCountries?: () => void
   onForceRefresh?: () => void
   onChangeYear?: (arg0_year: number) => void
-  onIsolateCategory?: (arg0_id: number | null) => void
+  onIsolateCategory?: (arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => void
   onSelectCity?: (arg0_key: string) => void
   onSelectCountry?: (country: CountryFeature | null) => void
   onToggleOpen: () => void
@@ -86,6 +87,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
     isOpen: is_open,
     isPlaying: is_playing = false,
     isSettingsDrawerOpen: is_settings_drawer_open = false,
+    excludedCategoryIds: excluded_category_ids = [],
     isolatedCategoryIds: isolated_category_ids = [],
     logSigma: log_sigma,
     maxOverride: max_override,
@@ -654,6 +656,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
                       activeLayerCategories={active_layer?.legend?.categories}
                       countryStats={effective_country_stats}
                       currentYear={current_year}
+                      excludedCategoryIds={excluded_category_ids}
                       isLandSurface={active_layer?.legend?.type === 'land_surface_triphase'}
                       isolatedCategoryIds={isolated_category_ids}
                       legendTitle={active_layer?.name}

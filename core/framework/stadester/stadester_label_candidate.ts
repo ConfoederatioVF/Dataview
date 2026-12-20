@@ -674,8 +674,8 @@ export function tryPlaceLabelCandidate (
     if (em_w <= 0)
       return false
     let fs_v = calcLabelFontSizePx(pop, st.label_font_scale)
-    hh = calcLabelHalfHeightPx(fs_v)
-    tw = calcLabelWidthPxFromEm(em_w, fs_v)
+    hh = calcLabelHalfHeightPx(fs_v, st.label_font_scale)
+    tw = calcLabelWidthPxFromEm(em_w, fs_v, st.label_font_scale)
     box_y1 = sy - hh
     box_y2 = sy + hh
     box_x2 = box_x1 + tw

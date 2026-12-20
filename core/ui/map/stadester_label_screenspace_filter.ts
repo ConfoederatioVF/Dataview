@@ -349,8 +349,8 @@ export function filterStadesterLabelsInScreenspace (
     if (enable_collision) {
       let rad = Number.isFinite(lbl.pixelRadius) ? lbl.pixelRadius : 3.25
       let fs = calcLabelFontSizePx(lbl.population, label_font_scale)
-      let hh = calcLabelHalfHeightPx(fs)
-      let tw = estimateStringLabelWidthPx(lbl.shortName || '', fs)
+      let hh = calcLabelHalfHeightPx(fs, label_font_scale)
+      let tw = estimateStringLabelWidthPx(lbl.shortName || '', fs, label_font_scale)
       if (tw <= 0)
         continue
 

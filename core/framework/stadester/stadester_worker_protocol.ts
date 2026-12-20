@@ -57,6 +57,7 @@ export interface TimelineLayoutTemplate {
   bubbleSize: number
   colorMode: 'growth' | 'population' | 'region' | 'continent'
   displayOptions?: StadesterDisplayOptions
+  excludedRegions?: string[]
   growthPalette: string
   heuristicCulling?: boolean
   includePointsArray?: boolean
@@ -205,6 +206,7 @@ export type WorkerInMessage =
       dataset?: string
       dateKey?: string
       displayOptions?: StadesterDisplayOptions
+      excludedRegions?: string[]
       expectViewportStream?: boolean
       expectWorldStream?: boolean
       forceEmit?: boolean
@@ -621,6 +623,7 @@ export function buildColumnarLayoutRequest (
     bubbleSize: msg.bubbleSize ?? 1.0,
     colorMode: msg.colorMode || 'growth',
     displayOptions: msg.displayOptions,
+    excludedRegions: Array.isArray(msg.excludedRegions) && msg.excludedRegions.length > 0 ? msg.excludedRegions : undefined,
     forceEmit: Boolean(msg.forceEmit),
     globeViewport: globe_viewport,
     growthPalette: msg.growthPalette || 'Rainbow',

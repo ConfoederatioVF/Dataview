@@ -421,6 +421,35 @@ export interface LocalisationConfig {
     rateKeyframesPerSec?: string
     rateMonthsPerSec?: string
     rateYearsPerSec?: string
+    scheduler?: {
+      activeBadge: string
+      addSegment: string
+      clearAll: string
+      configure: string
+      dayShort: string
+      description: string
+      disabled: string
+      emptyDesc: string
+      emptyTitle: string
+      enabled: string
+      endDate: string
+      invalidRange: string
+      invalidSpeed: string
+      jumpToStart: string
+      monthShort: string
+      moveDown: string
+      moveUp: string
+      openScheduler: string
+      removeSegment: string
+      segmentCount: string
+      sortByDate: string
+      speedLabel: string
+      startDate: string
+      title: string
+      totalDuration: string
+      useCurrentDate: string
+      yearShort: string
+    }
     selectExactDate: string
     settings: string
     shortDay?: string
@@ -664,6 +693,7 @@ export interface LocalisationConfig {
       expandLegend: string
       fill: string
       filterRegion?: string
+      filterRegionTriState?: string
       labelsActive: string
       logarithmicScale: string
       loss: string
@@ -689,6 +719,7 @@ export interface LocalisationConfig {
     collapseLegend: string
     expandLegend: string
     filterClass: string
+    filterClassTriState?: string
     glaciated: string
     isolateClass: string
     land: string

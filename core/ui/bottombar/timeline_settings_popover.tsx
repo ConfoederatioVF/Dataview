@@ -24,14 +24,18 @@ export interface TimelineSettingsPopoverProps {
   customYearsStr: string
   isLooping: boolean
   isMobile: boolean
+  isSchedulerEnabled?: boolean
   onBlurCustomField: (arg0_field: keyof CustomSpeedIncrement) => void
   onChangeCustomField: (arg0_field: keyof CustomSpeedIncrement, arg1_val: string) => void
   onClose: () => void
+  onOpenScheduler?: () => void
   onSelectPresetSpeed: (arg0_speed: number) => void
   onToggleLoop: () => void
+  onToggleSchedulerEnabled?: () => void
   onToggleSnapToKeyframes?: (arg0_snap: boolean) => void
   playbackSpeed: number
   playbackSpeedMode: PlaybackSpeedMode
+  schedulerItemCount?: number
   snapToKeyframes: boolean
   timelineMilestones: TimelineMilestone[]
 }
@@ -57,14 +61,18 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
     customYearsStr: custom_years_str,
     isLooping: is_looping,
     isMobile: is_mobile,
+    isSchedulerEnabled: is_scheduler_enabled = false,
     onBlurCustomField: on_blur_custom_field,
     onChangeCustomField: on_change_custom_field,
     onClose: on_close,
+    onOpenScheduler: on_open_scheduler,
     onSelectPresetSpeed: on_select_preset_speed,
     onToggleLoop: on_toggle_loop,
+    onToggleSchedulerEnabled: on_toggle_scheduler_enabled,
     onToggleSnapToKeyframes: on_toggle_snap_to_keyframes,
     playbackSpeed: playback_speed,
     playbackSpeedMode: playback_speed_mode,
+    schedulerItemCount: scheduler_item_count = 0,
     snapToKeyframes: snap_to_keyframes,
     timelineMilestones: timeline_milestones,
   } = props
@@ -289,6 +297,53 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
           </button>
         </div>
       </div>
+
+      {/* Playback Scheduler */}
+      {on_open_scheduler && (
+        <div className="pt-2 border-t border-border/40">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium text-foreground flex items-center gap-1.5">
+                <span>{(t.timeline as any)?.scheduler?.title || 'Playback Scheduler'}</span>
+                {scheduler_item_count > 0 && (
+                  <span className="text-[10px] text-muted-foreground">({scheduler_item_count})</span>
+                )}
+              </div>
+              <div className="text-[10px] text-muted-foreground leading-tight">
+                {(t.timeline as any)?.scheduler?.description || 'Schedule custom start/end dates and speeds.'}
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  on_close()
+                  on_open_scheduler()
+                }}
+                className="h-6 px-2 text-[11px] font-medium bg-muted/60 hover:bg-muted text-foreground border border-border cursor-pointer transition-colors"
+              >
+                {(t.timeline as any)?.scheduler?.configure || 'Open'}
+              </button>
+              {on_toggle_scheduler_enabled && (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={is_scheduler_enabled}
+                  onClick={on_toggle_scheduler_enabled}
+                  style={{ minHeight: '1.25rem', minWidth: '2.25rem' }}
+                  className={`w-9 h-5 flex items-center rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
+                    is_scheduler_enabled
+                      ? 'bg-[var(--toggled-on-colour)] justify-end'
+                      : 'bg-muted justify-start border border-border'
+                  }`}
+                >
+                  <div className="w-4 h-4 rounded-full bg-card shadow-xs transition-all shrink-0" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

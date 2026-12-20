@@ -9,7 +9,7 @@ export interface StadesterLegendCardProps {
   config: StadesterConfig
   hoveredCity?: any | null
   isMobile?: boolean
-  onToggleRegion?: (arg0_region_key: string | null) => void
+  onToggleRegion?: (arg0_region_key: string | null, arg1_mode?: 'cycle' | 'exclude') => void
   settlementCount?: number
   width?: number | string
 }
@@ -48,11 +48,14 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
   let metric_title: string
   let population_palette = config.populationPalette || 'Plasma'
   let prev_is_mobile_ref = useRef(is_mobile)
+  let excluded_regions = Array.isArray(config.excludedRegions) ? config.excludedRegions : []
+  let excluded_region_set = useMemo(() => new Set<string>(excluded_regions), [excluded_regions])
   let region_chips: Array<{ colour: string; key: string; name: string }>
   let region_palette = config.regionPalette || 'Default'
   let selected_regions = Array.isArray(config.selectedRegions) ? config.selectedRegions : []
   let selected_region_set = useMemo(() => new Set<string>(selected_regions), [selected_regions])
-  let has_region_filter = is_region_mode && selected_regions.length > 0
+  let has_include_filter = is_region_mode && selected_regions.length > 0
+  let has_region_filter = is_region_mode && (selected_regions.length > 0 || excluded_regions.length > 0)
   let t: ReturnType<typeof useLocalisation>['t']
 
   //Function body
@@ -113,26 +116,25 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <Icon name="location_city" className="text-primary text-xs shrink-0" />
-          <span className="font-bold text-foreground text-xs truncate">{t.mapPanels.stadesterLegend.settlements}</span>
+          <span className="font-bold text-foreground text-xs leading-none truncate">{t.mapPanels.stadesterLegend.settlements}</span>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           {has_region_filter && on_toggle_region && (
             <button
               type="button"
-              style={{ fontSize: '10px' }}
               onClick={(arg0_e) => {
                 arg0_e.stopPropagation()
                 on_toggle_region(null)
               }}
-              className="px-1.5 py-0.5 text-[10px] leading-tight bg-primary/20 text-primary border border-primary/50 hover:bg-primary/30 rounded-none cursor-pointer font-medium transition-colors"
+              className="inline-flex items-center justify-center h-[18px] px-1.5 text-[10px] leading-none bg-primary/20 text-primary border border-primary/50 hover:bg-primary/30 rounded-none cursor-pointer font-medium transition-colors shrink-0"
               title={t.mapPanels.stadesterLegend.showAllRegions || 'Show All'}
             >
               {t.mapPanels.stadesterLegend.showAllRegions || 'Show All'}
             </button>
           )}
           {settlement_count !== undefined && (
-            <span className="text-foreground text-[11px] font-mono shrink-0">
+            <span className="inline-flex items-center h-[18px] text-foreground text-[11px] leading-none font-mono font-normal shrink-0">
               {format(t.mapPanels.stadesterLegend.settlementsCount, settlement_count.toLocaleString('de-DE'))}
             </span>
           )}
@@ -142,7 +144,7 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
               arg0_e.stopPropagation()
               set_is_minimised(!is_minimised)
             }}
-            className="flex items-center justify-center p-0.5 text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-none transition-colors cursor-pointer"
+            className="flex items-center justify-center h-5 w-5 text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-none transition-colors cursor-pointer shrink-0"
             title={is_minimised ? t.mapPanels.stadesterLegend.expandLegend : t.mapPanels.stadesterLegend.collapseLegend}
             aria-expanded={!is_minimised}
             aria-label={is_minimised ? t.mapPanels.stadesterLegend.expandLegend : t.mapPanels.stadesterLegend.collapseLegend}
@@ -177,28 +179,38 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
                     ? REGION_DEFINITIONS[resolveRegionIndex(hovered_city.region, hovered_coords)]?.key
                     : null
                   return region_chips.map((arg0_chip) => {
+                    let is_excluded = excluded_region_set.has(arg0_chip.key)
                     let is_hovered = Boolean(active_region_key && arg0_chip.key === active_region_key)
-                    let is_selected = selected_region_set.has(arg0_chip.key)
-                    let is_dimmed = has_region_filter && !is_selected
+                    let is_selected = !is_excluded && selected_region_set.has(arg0_chip.key)
+                    let is_dimmed = has_include_filter && !is_selected && !is_excluded
+                    let filter_state = is_selected ? 'include' : (is_excluded ? 'exclude' : 'neutral')
                     let chip_state_class = is_selected
-                      ? 'border-primary bg-primary/20 text-foreground ring-1 ring-inset ring-primary/60'
-                      : is_hovered
-                        ? 'border-foreground/80 bg-muted/80 text-foreground ring-1 ring-inset ring-foreground/40'
-                        : 'border-border bg-background text-foreground hover:bg-muted/70'
+                      ? 'border-toggled bg-toggled/20 text-foreground shadow-xs'
+                      : is_excluded
+                        ? 'border-primary bg-primary/20 text-foreground shadow-xs'
+                        : is_hovered
+                          ? 'border-foreground/75 bg-muted/60 text-foreground'
+                          : 'border-border/60 bg-muted/20 hover:bg-muted/60 text-muted-foreground hover:text-foreground'
 
                     return (
                       <button
                         key={arg0_chip.key}
                         type="button"
-                        aria-pressed={is_selected}
+                        aria-pressed={is_selected || is_excluded}
+                        data-filter-state={filter_state}
                         onClick={() => {
                           if (on_toggle_region)
-                            on_toggle_region(arg0_chip.key)
+                            on_toggle_region(arg0_chip.key, 'cycle')
                         }}
-                        title={`${arg0_chip.name} - ${t.mapPanels.stadesterLegend.filterRegion || 'Click to toggle region filter'}`}
-                        className={`flex items-center gap-1.5 text-[11px] leading-tight font-medium px-1.5 py-0.5 border rounded-none cursor-pointer transition-colors ${chip_state_class} ${is_dimmed ? 'opacity-45 hover:opacity-85' : ''}`}
+                        onContextMenu={(arg0_e) => {
+                          arg0_e.preventDefault()
+                          if (on_toggle_region)
+                            on_toggle_region(arg0_chip.key, 'exclude')
+                        }}
+                        title={`${arg0_chip.name} — ${t.mapPanels.stadesterLegend.filterRegionTriState || t.mapPanels.stadesterLegend.filterRegion || 'Click: Show only (green) → Hide (red) → Neutral (grey)'}`}
+                        className={`flex items-center gap-1.5 text-[11px] leading-tight font-medium px-1.5 py-0.5 border rounded-none cursor-pointer transition-colors ${chip_state_class} ${is_dimmed ? 'opacity-50 hover:opacity-90' : ''}`}
                       >
-                        <span className="w-2 h-2 rounded-none shrink-0 border border-foreground/20" style={{ backgroundColor: arg0_chip.colour }} />
+                        <span className="w-2 h-2 rounded-none shrink-0 border border-border" style={{ backgroundColor: arg0_chip.colour }} />
                         <span>{arg0_chip.name}</span>
                       </button>
                     )

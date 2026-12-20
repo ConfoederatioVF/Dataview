@@ -223,6 +223,7 @@ export function useStadesterTimelinePrebake (
       bubbleSize: p.config?.bubbleSize ?? 1.0,
       colorMode: p.config?.colorMode || 'growth',
       displayOptions: serialisable_display_options,
+      excludedRegions: Array.isArray(p.config?.excludedRegions) && p.config!.excludedRegions.length > 0 ? [...p.config!.excludedRegions] : undefined,
       growthPalette: p.config?.growthPalette || 'Rainbow',
       heuristicCulling: p.config?.heuristicCulling !== undefined ? Boolean(p.config.heuristicCulling) : true,
       includePointsArray: p.includePointsArray,

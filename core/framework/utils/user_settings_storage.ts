@@ -70,6 +70,30 @@ export interface PersistedLayoutSettings {
   userRole?: UserRole
 }
 
+export interface PersistedPlaybackScheduleDate {
+  day: number
+  hour?: number
+  minute?: number
+  month: number
+  year: number
+}
+
+export interface PersistedPlaybackScheduleItem {
+  endDate: PersistedPlaybackScheduleDate
+  id: string
+  speed: {
+    days: number
+    months: number
+    years: number
+  }
+  startDate: PersistedPlaybackScheduleDate
+}
+
+export interface PersistedPlaybackSchedulerConfig {
+  enabled: boolean
+  items: PersistedPlaybackScheduleItem[]
+}
+
 export interface PersistedTimelineSettings {
   customSpeedIncrement?: {
     days: number
@@ -78,6 +102,7 @@ export interface PersistedTimelineSettings {
   }
   isCollapsed?: boolean
   isLooping?: boolean
+  playbackScheduler?: PersistedPlaybackSchedulerConfig
   playbackSpeed?: number
   playbackSpeedMode?: 'preset' | 'custom'
 }
@@ -90,6 +115,7 @@ export interface PersistedUserSettings {
   circleOverlay?: Partial<CircleOverlayConfig>
   countriesMode?: boolean
   display?: UrlDisplayOverride & { projection?: ProjectionType }
+  excludedCategoryIds?: number[]
   heightmap?: Partial<HeightmapConfig>
   isolatedCategoryIds?: number[]
   landSurfaceMode?: 'raster' | 'vector'
@@ -289,6 +315,9 @@ export function mergeInitialStateWithSavedSettings (
 
   if (merged.isolatedCategoryIds === undefined && saved.isolatedCategoryIds !== undefined && !url_changed_layer)
     merged.isolatedCategoryIds = saved.isolatedCategoryIds
+
+  if (merged.excludedCategoryIds === undefined && saved.excludedCategoryIds !== undefined && !url_changed_layer)
+    merged.excludedCategoryIds = saved.excludedCategoryIds
 
   if (saved.rsna && !url_changed_layer)
     merged.rsna = { ...saved.rsna, ...(url_state.rsna || {}) }
@@ -527,6 +556,19 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     out.isolatedCategoryIds = [Math.trunc(raw.isolatedCategoryId)]
   }
 
+  if (Array.isArray(raw.excludedCategoryIds)) {
+    let clean_exc: number[] = []
+    for (let i = 0; i < raw.excludedCategoryIds.length; i++) {
+      let n = raw.excludedCategoryIds[i]
+      if (typeof n === 'number' && Number.isFinite(n)) {
+        let t = Math.trunc(n)
+        if (!clean_exc.includes(t))
+          clean_exc.push(t)
+      }
+    }
+    out.excludedCategoryIds = clean_exc
+  }
+
   if (raw.rsna && typeof raw.rsna === 'object') {
     let r: UrlRsnaOverride = {}
     if (typeof raw.rsna.bucket === 'string' && /^[A-Za-z0-9_.-]+$/.test(raw.rsna.bucket))
@@ -622,6 +664,11 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       let clean_sr = rs.selectedRegions
         .filter((arg0_r: any) => typeof arg0_r === 'string' && /^[A-Za-z0-9_-]+$/.test(arg0_r))
       s.selectedRegions = Array.from(new Set(clean_sr))
+    }
+    if (Array.isArray(rs.excludedRegions)) {
+      let clean_er = rs.excludedRegions
+        .filter((arg0_r: any) => typeof arg0_r === 'string' && /^[A-Za-z0-9_-]+$/.test(arg0_r))
+      s.excludedRegions = Array.from(new Set(clean_er))
     }
     if (typeof rs.showCapitals === 'boolean') s.showCapitals = rs.showCapitals
     if (typeof rs.showCapitalUnderlines === 'boolean') s.showCapitalUnderlines = rs.showCapitalUnderlines
@@ -774,6 +821,48 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
         days: Math.round(d_val),
         months: Math.round(m_val),
         years: Math.round(y_val),
+      }
+    }
+    if (rtl.playbackScheduler && typeof rtl.playbackScheduler === 'object' && !Array.isArray(rtl.playbackScheduler)) {
+      let raw_ps = rtl.playbackScheduler
+      let clean_items: PersistedPlaybackScheduleItem[] = []
+      let seen_ids = new Set<string>()
+      if (Array.isArray(raw_ps.items)) {
+        for (let i = 0; i < raw_ps.items.length && clean_items.length < 64; i++) {
+          let it = raw_ps.items[i]
+          if (!it || typeof it !== 'object')
+            continue
+          let id_str = (typeof it.id === 'string' && it.id.trim().length > 0 && it.id.length <= 64)
+            ? it.id.trim()
+            : `sched_item_${i + 1}`
+          if (seen_ids.has(id_str))
+            id_str = `${id_str}_${i + 1}`
+          seen_ids.add(id_str)
+          let parseDateObj = (arg0_d: any, arg1_fallback_year: number): PersistedPlaybackScheduleDate => {
+            let y_raw = clampFiniteNumber(arg0_d?.year, -10000, 9999)
+            let y = y_raw !== undefined ? Math.trunc(y_raw) : arg1_fallback_year
+            if (y === 0)
+              y = 1
+            let m = Math.round(clampFiniteNumber(arg0_d?.month, 1, 12) ?? 1)
+            let d = Math.round(clampFiniteNumber(arg0_d?.day, 1, 31) ?? 1)
+            return { day: d, hour: 0, minute: 0, month: m, year: y }
+          }
+          let sd = parseDateObj(it.startDate, 1900)
+          let ed = parseDateObj(it.endDate, 1950)
+          let spd_d = Math.round(clampFiniteNumber(it.speed?.days, 0, 36500) ?? 0)
+          let spd_m = Math.round(clampFiniteNumber(it.speed?.months, 0, 12000) ?? 0)
+          let spd_y = Math.round(clampFiniteNumber(it.speed?.years, 0, 10000) ?? 0)
+          clean_items.push({
+            endDate: ed,
+            id: id_str,
+            speed: { days: spd_d, months: spd_m, years: spd_y },
+            startDate: sd,
+          })
+        }
+      }
+      tl.playbackScheduler = {
+        enabled: Boolean(raw_ps.enabled),
+        items: clean_items,
       }
     }
     if (Object.keys(tl).length > 0)

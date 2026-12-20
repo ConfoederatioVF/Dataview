@@ -231,13 +231,13 @@ void main(void) {
     vec3 seaRgb = vec3(37.0, 47.0, 84.0);
     vec3 landRgb = vec3(174.0, 255.0, 176.0);
     vec3 iceRgb = vec3(255.0, 255.0, 225.0);
-    bool hasIso = numericRaster.params2.z > 0.5;
-    int isoMask = int(floor(numericRaster.params2.w + 0.5));
+    bool hasFilter = numericRaster.params2.z > 0.5;
+    int phaseMask = int(floor(numericRaster.params2.w + 0.5));
     float nonLandOp = clamp(numericRaster.params3.z, 0.0, 1.0);
 
     if (isNonFinite || val == 0.0) {
-      bool allowSea = !hasIso || ((isoMask & 1) != 0);
-      float a = allowSea ? nonLandOp : ((55.0 / 255.0) * nonLandOp);
+      int seaVis = hasFilter ? (phaseMask & 3) : 2;
+      float a = seaVis == 0 ? 0.0 : (seaVis == 1 ? ((55.0 / 255.0) * nonLandOp) : nonLandOp);
       mappedColor = vec4(seaRgb / 255.0, a);
     } else {
       float cellArea = texture(rowAreaTexture, vec2(0.5, uv.y)).r;
@@ -246,15 +246,15 @@ void main(void) {
         float frac = min(1.0, val * invArea);
         vec3 rgb = floor(seaRgb + frac * (landRgb - seaRgb) + 0.5) / 255.0;
         float baseA = mix(nonLandOp, 1.0, frac);
-        bool allowLand = !hasIso || ((isoMask & 2) != 0);
-        float a = allowLand ? baseA : ((55.0 / 255.0) * baseA);
+        int landVis = hasFilter ? ((phaseMask >> 2) & 3) : 2;
+        float a = landVis == 0 ? 0.0 : (landVis == 1 ? ((55.0 / 255.0) * baseA) : baseA);
         mappedColor = vec4(rgb, a);
       } else {
         float frac = min(1.0, (-val) * invArea);
         vec3 rgb = floor(seaRgb + frac * (iceRgb - seaRgb) + 0.5) / 255.0;
         float baseA = mix(nonLandOp, 1.0, frac);
-        bool allowIce = !hasIso || ((isoMask & 4) != 0);
-        float a = allowIce ? baseA : ((55.0 / 255.0) * baseA);
+        int iceVis = hasFilter ? ((phaseMask >> 4) & 3) : 2;
+        float a = iceVis == 0 ? 0.0 : (iceVis == 1 ? ((55.0 / 255.0) * baseA) : baseA);
         mappedColor = vec4(rgb, a);
       }
     }
@@ -337,6 +337,7 @@ export interface GpuNumericRasterLayerProps extends TesselatedBitmapLayerProps {
   categories?: CategoricalLegendEntry[]
   clipMax?: boolean
   colorPalette?: ColorPalette
+  excludedCategoryIds?: number[]
   invertPalette?: boolean
   isolatedCategoryIds?: number[]
   legendType?: string
@@ -363,6 +364,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     categories: { compare: false, type: 'array', value: [] },
     clipMax: false,
     colorPalette: 'Plasma',
+    excludedCategoryIds: { compare: false, type: 'array', value: [] },
     invertPalette: false,
     isolatedCategoryIds: { compare: false, type: 'array', value: [] },
     legendType: '',
@@ -573,14 +575,16 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
 
     if (is_categorical) {
       let cats = props.categories!
+      let exc_ids = Array.isArray(props.excludedCategoryIds) ? props.excludedCategoryIds : []
       let iso_ids = Array.isArray(props.isolatedCategoryIds) ? props.isolatedCategoryIds : []
       let non_land_op = (props.nonLandOpacity !== undefined && Number.isFinite(props.nonLandOpacity))
         ? Math.max(0, Math.min(1, props.nonLandOpacity))
         : 1.0
+      let exc_sig = exc_ids.length > 0 ? exc_ids.join(',') : ''
       let iso_sig = iso_ids.length > 0 ? iso_ids.join(',') : ''
-      let cat_sig = `cat:${cats.length}:${cats[0]?.id ?? ''}:${cats[cats.length - 1]?.id ?? ''}:${iso_sig}:${non_land_op}`
+      let cat_sig = `cat:${cats.length}:${cats[0]?.id ?? ''}:${cats[cats.length - 1]?.id ?? ''}:${iso_sig}:${exc_sig}:${non_land_op}`
       if (cat_sig !== state.lutSig && state.paletteLutTexture) {
-        let cat_lut = buildCategoricalRgbaLut(cats, iso_ids, non_land_op)
+        let cat_lut = buildCategoricalRgbaLut(cats, iso_ids, non_land_op, exc_ids)
         state.paletteLutTexture.copyImageData({ data: cat_lut, height: 1, width: 256 })
         state.lutSig = cat_sig
       }
@@ -761,18 +765,20 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     let clip_max = Boolean(props.clipMax)
     let has_breaks = breaks_raw.length >= 2 && breaks_raw.length <= MAX_GPU_BREAKS
     let has_country_mask = Boolean(props.activeCountries && props.activeCountries.length > 0 && state.countryMaskTexture)
+    let exc_ids = Array.isArray(props.excludedCategoryIds) ? props.excludedCategoryIds : []
     let iso_ids = Array.isArray(props.isolatedCategoryIds) ? props.isolatedCategoryIds : []
     let has_isolation = iso_ids.length > 0
-    let iso_mask = 0
-    for (let i = 0; i < iso_ids.length; i++) {
-      let id = Math.trunc(iso_ids[i])
-      if (id === 0)
-        iso_mask |= 1
-      else if (id === 1)
-        iso_mask |= 2
-      else if (id === -1)
-        iso_mask |= 4
+    let has_filter = has_isolation || exc_ids.length > 0
+    let exc_set = new Set<number>(exc_ids.map((arg0_n) => Math.trunc(arg0_n)))
+    let iso_set = new Set<number>(iso_ids.map((arg0_n) => Math.trunc(arg0_n)))
+    let getPhaseVis = (arg0_phase_id: number): number => {
+      if (exc_set.has(arg0_phase_id))
+        return 0
+      if (has_isolation && !iso_set.has(arg0_phase_id))
+        return 1
+      return 2
     }
+    let phase_mask = getPhaseVis(0) | (getPhaseVis(1) << 2) | (getPhaseVis(-1) << 4)
     let non_land_op = (props.nonLandOpacity !== undefined && Number.isFinite(props.nonLandOpacity))
       ? Math.max(0, Math.min(1, props.nonLandOpacity))
       : 1.0
@@ -845,7 +851,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
         paletteLutTexture: state.paletteLutTexture,
         params0: [render_mode, scale_mode, t_min, inv_range],
         params1: [inv_two_sigma, has_clip_min ? clip_min_threshold : 0, has_clip_max ? clip_max_threshold : 0, has_clip_min ? 1 : 0],
-        params2: [has_clip_max ? 1 : 0, has_country_mask ? 1 : 0, has_isolation ? 1 : 0, has_isolation ? iso_mask : 0],
+        params2: [has_clip_max ? 1 : 0, has_country_mask ? 1 : 0, has_filter ? 1 : 0, has_filter ? phase_mask : 0],
         params3: [num_segments, state.activeTextureIsUnormU8 ? 1 : 0, non_land_op, props.raster.fullHeight || props.raster.height],
         rowAreaTexture: state.rowAreaTexture || state.dummyF32Texture,
       },

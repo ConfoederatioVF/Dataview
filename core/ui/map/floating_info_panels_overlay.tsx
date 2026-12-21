@@ -2,6 +2,7 @@ import React from 'react'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
 import {
+  resolveBorderFeatureHideDescription,
   resolveBorderLayerFromDataset,
   type CityFullRecord,
   type CityPoint,
@@ -130,7 +131,6 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
 
   //Function body
   let active_border_layer = resolveBorderLayerFromDataset(data_layers, historical_borders_config?.dataset)
-  let border_hide_desc = active_border_layer?.hide_description
   let border_prop_fields = active_border_layer?.property_fields
 
   //Return statement
@@ -181,6 +181,12 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
             selected_historical_feature: arg0_panel.feature as HistoricalBorderFeature,
           }) || null
 
+          let feature_hide_desc = resolveBorderFeatureHideDescription(
+            data_layers,
+            historical_borders_config?.dataset,
+            arg0_panel.feature
+          )
+
           return (
             <HistoricalBorderDetailsPanel
               key={arg0_panel.id}
@@ -191,7 +197,7 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
               currentYear={current_year}
               feature={arg0_panel.feature}
               focusPulse={arg0_panel.focusPulse}
-              hideDescription={border_hide_desc}
+              hideDescription={feature_hide_desc}
               isCalculatingStats={is_calculating_stats}
               onClearPolygon={on_clear_polygon}
               onClose={() => on_close_panel(arg0_panel.id)}

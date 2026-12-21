@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react'
 import type { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
 import {
+  resolveBorderFeatureHideDescription,
   resolveBorderLayerFromDataset,
   type CityFullRecord,
   type CityPoint,
@@ -168,7 +169,9 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
 
   let active_meta = tab_metas[active_index]
   let active_border_layer = resolveBorderLayerFromDataset(layers, historical_borders_config?.dataset)
-  let border_hide_desc = active_border_layer?.hide_description
+  let border_hide_desc = (active_panel.type === 'country')
+    ? resolveBorderFeatureHideDescription(layers, historical_borders_config?.dataset, active_panel.feature)
+    : Boolean(active_border_layer?.hide_description)
   let border_prop_fields = active_border_layer?.property_fields
 
   let stepTab = function (arg0_delta: number) {

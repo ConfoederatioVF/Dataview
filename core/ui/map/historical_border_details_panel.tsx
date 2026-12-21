@@ -216,8 +216,14 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
   let current_date = useMemo(() => UfDate.fromFractionalYear(current_year), [current_year])
   let current_ts = useMemo(() => UfDate.getTimestamp(current_date), [current_date])
   let current_feature_id = useMemo(() => {
-    return feature ? String(feature.id || feature.properties?.id || feature.properties?.name || '') : null
+    if (!feature)
+      return null
+    let fallback_state_id = (feature.properties?.state_id !== undefined && feature.properties?.state_id !== null)
+      ? String(feature.properties.state_id)
+      : ''
+    return String(feature.id || feature.properties?.id || fallback_state_id || feature.properties?.name || '')
   }, [feature])
+  let has_inline_kfs = Boolean(feature?.properties?.keyframes && feature.properties.keyframes.length > 0)
   let is_subadmin_feature = Boolean(
     feature?.properties?.is_subadmin ||
     (feature?.properties?.adm_level !== undefined && Number(feature.properties.adm_level) >= 1) ||
@@ -332,17 +338,16 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
       (feature as any)?.description ||
       (feature as any)?.metadata?.description
     )
-    let has_kfs = Boolean(feature?.properties?.keyframes && feature.properties.keyframes.length > 0)
-    let needs_entity_hydration = !has_kfs
+    let needs_entity_hydration = !has_inline_kfs
     let needs_desc = !has_desc && !hide_description
     if (!current_id || (!needs_entity_hydration && !needs_desc))
       return
 
-    let clean_id = current_id.replace(/^(naissance_|detailed_|defacto_)/, '')
+    let clean_id = current_id.replace(/^(naissance_|detailed_|adm0_defacto_|defacto_)/, '')
     if (entity_details_cache.has(clean_id)) {
       let cached = entity_details_cache.get(clean_id)
       set_hydrated_entity_details(cached)
-      let c_desc = cached?.description || cached?.metadata?.description
+      let c_desc = cached?.description || cached?.metadata?.description || cached?.descriptions
       if (c_desc)
         set_fetched_description(typeof c_desc === 'string' ? c_desc : Array.isArray(c_desc) ? c_desc.join('\n') : JSON.stringify(c_desc))
       return () => {
@@ -365,7 +370,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         }
         entity_details_cache.set(clean_id, arg0_data)
         set_hydrated_entity_details(arg0_data)
-        let desc = arg0_data?.description || arg0_data?.metadata?.description
+        let desc = arg0_data?.description || arg0_data?.metadata?.description || arg0_data?.descriptions
         if (desc)
           set_fetched_description(typeof desc === 'string' ? desc : Array.isArray(desc) ? desc.join('\n') : JSON.stringify(desc))
       })
@@ -377,7 +382,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
       set_hydrated_entity_details(null)
       set_fetched_description(null)
     }
-  }, [borders_refresh_nonce, current_feature_id, hide_description, is_subadmin_feature, feature?.properties?.description, feature?.properties?.keyframes, feature?.properties?.metadata?.description, (feature as any)?.description, (feature as any)?.metadata?.description])
+  }, [borders_refresh_nonce, current_feature_id, has_inline_kfs, hide_description, is_subadmin_feature, feature?.properties?.description, feature?.properties?.metadata?.description, (feature as any)?.description, (feature as any)?.metadata?.description])
 
   //Scroll keyframes list to current keyframe
   useEffect(() => {
@@ -573,6 +578,9 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     feature.properties?.descriptions ||
     (feature as any)?.descriptions ||
     (keyframes_list[active_kf_index] && ((keyframes_list[active_kf_index] as any).description || (keyframes_list[active_kf_index] as any).properties?.description)) ||
+    hydrated_entity_details?.description ||
+    hydrated_entity_details?.metadata?.description ||
+    hydrated_entity_details?.descriptions ||
     fetched_description
 
   if (Array.isArray(raw_description)) {
@@ -659,6 +667,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
         <span className="text-muted-foreground">{t.rsna?.rowLabel || 'rSNA'}</span>
         <button
           type="button"
+          data-ui-micro="true"
           onClick={(arg0_e) => {
             on_open_rsna_panel(
               linked_rsna_primary.id,
@@ -667,7 +676,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
               linked_rsna_primary.short_source_label
             )
           }}
-          className="inline-flex items-center gap-0.5 text-[rgb(200,40,40)] hover:underline cursor-pointer min-w-0 text-left"
+          className="inline-flex items-center gap-0.5 text-[11px] font-medium leading-tight text-[rgb(200,40,40)] hover:underline cursor-pointer min-w-0 text-left"
           title={`${linked_rsna_primary.name}${linked_rsna_primary.mask_source_label ? ` (${linked_rsna_primary.mask_source_label})` : ''}`}
         >
           <span className="truncate">{t.rsna?.browseTables || 'Launch Accounts Explorer'}</span>
@@ -715,8 +724,9 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
                       {idx > 0 && <span className="text-muted-foreground font-normal">, </span>}
                       <button
                         type="button"
+                        data-ui-micro="true"
                         onClick={(arg0_e) => handle_single_capital_click(single_cap, arg0_e)}
-                        className="underline text-foreground hover:text-primary cursor-pointer transition-colors"
+                        className="text-[11px] font-semibold underline text-foreground hover:text-primary cursor-pointer transition-colors"
                         title={single_cap}
                       >
                         {single_cap}
@@ -788,8 +798,9 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
                     {idx > 0 && <span className="text-muted-foreground font-normal">, </span>}
                     <button
                       type="button"
+                      data-ui-micro="true"
                       onClick={(arg0_e) => handle_single_capital_click(single_cap, arg0_e)}
-                      className="underline text-foreground hover:text-primary cursor-pointer transition-colors"
+                      className="text-[11px] font-semibold underline text-foreground hover:text-primary cursor-pointer transition-colors"
                       title={single_cap}
                     >
                       {single_cap}
@@ -885,8 +896,9 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
                 {on_open_analytics && (
                   <button
                     type="button"
+                    data-ui-micro="true"
                     onClick={on_open_analytics}
-                    className="p-0 m-0 text-[11px] text-red-500 hover:text-red-400 hover:underline cursor-pointer"
+                    className="p-0 m-0 text-[11px] font-medium leading-tight text-red-500 hover:text-red-400 hover:underline cursor-pointer"
                   >
                     {t.mapPanels.historicalBorders.fullCalculator}
                   </button>

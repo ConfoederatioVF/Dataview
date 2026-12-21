@@ -419,6 +419,64 @@ export let normaliseBorderDatasetId = function (
 
 
 /**
+ * Resolves whether the polity Description section should be hidden for a specific border feature.
+ * Unified Subadmin datasets (`subadmin_borders` / `adm_unified_borders`) set `hide_description: true`
+ * for ADM1–ADM3 divisions, while ADM0 de facto polities rendered inside them inherit `defacto_borders`.
+ *
+ * @param {Record<string, any> | null | undefined} arg0_layers
+ * @param {string | undefined} arg1_dataset
+ * @param {any} arg2_feature
+ *
+ * @returns {boolean}
+ */
+export let resolveBorderFeatureHideDescription = function (
+  arg0_layers: Record<string, any> | null | undefined,
+  arg1_dataset: string | undefined,
+  arg2_feature: any
+): boolean {
+  //Convert from parameters
+  let layers = arg0_layers
+  let dataset = arg1_dataset
+  let feature = arg2_feature
+
+  //Declare local instance variables
+  let active_layer = resolveBorderLayerFromDataset(layers, dataset)
+  let adm_level_raw = feature?.properties?.adm_level
+  let adm_level_num = (adm_level_raw !== undefined && adm_level_raw !== null) ? Number(adm_level_raw) : NaN
+  let defacto_layer = resolveBorderLayerFromDataset(layers, 'defacto_borders')
+  let dejure_layer = resolveBorderLayerFromDataset(layers, 'dejure_borders')
+  let feat_id = String(feature?.id || feature?.properties?.id || '')
+  let is_drawn = Boolean(feature?.properties?.is_drawn)
+  let is_explicit_defacto = Boolean(feature?.properties?.dejure === false || /^defacto_/.test(feat_id))
+  let norm_dataset = normaliseBorderDatasetId(dataset, '')
+  let is_dejure = Boolean(
+    feature?.properties?.dejure === true ||
+    /^dejure_/.test(feat_id) ||
+    (!is_explicit_defacto && norm_dataset === 'dejure_borders')
+  )
+  let is_subadmin = Boolean(
+    feature?.properties?.is_subadmin ||
+    (Number.isFinite(adm_level_num) && adm_level_num >= 1) ||
+    /^adm[123]_/.test(feat_id)
+  )
+  let subadmin_layer = resolveBorderLayerFromDataset(layers, 'subadmin_borders')
+
+  //Guard clauses
+  if (!feature || is_drawn)
+    return Boolean(active_layer?.hide_description)
+
+  //Return statement
+  if (is_subadmin) {
+    return Boolean(active_layer?.hide_description ?? subadmin_layer?.hide_description ?? true)
+  } else if (is_dejure) {
+    return Boolean(dejure_layer?.hide_description ?? active_layer?.hide_description ?? true)
+  } else {
+    return Boolean(defacto_layer?.hide_description)
+  }
+}
+
+
+/**
  * Resolves the parsed layer metadata entry corresponding to a border dataset identifier,
  * distinguishing Subadmin (`adm_unified_borders`, `adm1_borders`–`adm3_borders`) from
  * `dejure_borders` and `defacto_borders`.

@@ -21,8 +21,10 @@ interface DoubleBufferedTexturePair {
 }
 
 let TEXTURE_USAGE_SAMPLE_COPY_DST = 0x04 | 0x02 //Texture.SAMPLE | Texture.COPY_DST
+let active_device_owners = new Set<object>()
 let active_displayed_texture: any = null
 let active_gpu_device: any = null
+let active_gpu_device_anon_refs = 0
 let cached_palette_rgba_luts = new Map<string, Uint8Array>()
 let cached_row_area_f32 = new Map<string, Float32Array>()
 let double_buffer_pairs = new Map<string, DoubleBufferedTexturePair>()
@@ -358,6 +360,10 @@ export function getOrCreateDoubleBufferPair (
       double_buffer_pairs.delete(oldest_k)
       if (active_displayed_texture === old_pair.a || active_displayed_texture === old_pair.b)
         active_displayed_texture = null
+      if (old_pair.a)
+        texture_upload_tokens.delete(old_pair.a)
+      if (old_pair.b)
+        texture_upload_tokens.delete(old_pair.b)
       old_pair.a?.destroy?.()
       old_pair.b?.destroy?.()
     }
@@ -404,7 +410,8 @@ export function getOrCreateDoubleBufferPair (
 
 
 /**
- * Verifies that a pre-uploaded WebGL2 streaming texture still holds the exact raster for the given token.
+ * Verifies that a pre-uploaded WebGL2 streaming texture is still alive on the active device
+ * and holds the exact raster for the given upload token.
  *
  * @param {any} arg0_texture
  * @param {number | undefined} arg1_token
@@ -419,9 +426,35 @@ export function isGpuStreamingTargetValid (arg0_texture: any, arg1_token: number
   //Guard clauses
   if (!texture || !token)
     return false
+  if (!isGpuTextureAlive(texture, active_gpu_device))
+    return false
 
   //Return statement
   return texture_upload_tokens.get(texture) === token
+}
+
+
+/**
+ * Returns whether a luma.gl WebGL2 Texture object is still alive, undestroyed, and belongs to the expected device.
+ *
+ * @param {any} arg0_texture
+ * @param {any} [arg1_device]
+ *
+ * @returns {boolean}
+ */
+export function isGpuTextureAlive (arg0_texture: any, arg1_device?: any): boolean {
+  //Convert from parameters
+  let device = arg1_device
+  let texture = arg0_texture
+
+  //Guard clauses
+  if (!texture || texture.destroyed || !texture.handle)
+    return false
+  if (device && texture.device && texture.device !== device)
+    return false
+
+  //Return statement
+  return true
 }
 
 
@@ -442,40 +475,69 @@ export function markGpuTextureDisplayed (arg0_texture: any): void {
 
 
 /**
- * Registers the active Deck.gl WebGL2 device for direct worker-to-GPU stripe streaming uploads.
+ * Registers an active Deck.gl WebGL2 device and layer owner for direct worker-to-GPU stripe streaming uploads.
+ * Reference-counting owners prevents projection switches (where the new layer initialises before the previous
+ * layer finalises on the same device) from destroying shared double-buffered textures in use.
  *
  * @param {any} arg0_device
+ * @param {object} [arg1_owner]
  *
  * @returns {void}
  */
-export function registerGpuRasterDevice (arg0_device: any): void {
+export function registerGpuRasterDevice (arg0_device: any, arg1_owner?: object): void {
   //Convert from parameters
   let device = arg0_device
+  let owner = arg1_owner
+
+  //Guard clauses
+  if (!device)
+    return
 
   //Function body
-  if (active_gpu_device && active_gpu_device !== device)
+  if (active_gpu_device && active_gpu_device !== device) {
+    active_device_owners.clear()
+    active_gpu_device_anon_refs = 0
     unregisterGpuRasterDevice(active_gpu_device)
+  }
   active_gpu_device = device
+  if (owner)
+    active_device_owners.add(owner)
+  else
+    active_gpu_device_anon_refs++
 }
 
 
 /**
- * Releases double-buffered streaming textures when the owning WebGL2 device or layer is finalised.
+ * Releases double-buffered streaming textures only once the last owning layer on the WebGL2 device is finalised.
  *
  * @param {any} arg0_device
+ * @param {object} [arg1_owner]
  *
  * @returns {void}
  */
-export function unregisterGpuRasterDevice (arg0_device: any): void {
+export function unregisterGpuRasterDevice (arg0_device: any, arg1_owner?: object): void {
   //Convert from parameters
   let device = arg0_device
+  let owner = arg1_owner
 
   //Guard clauses
-  if (active_gpu_device !== device)
+  if (!device || active_gpu_device !== device)
     return
 
   //Function body
+  if (owner)
+    active_device_owners.delete(owner)
+  else
+    active_gpu_device_anon_refs = Math.max(0, active_gpu_device_anon_refs - 1)
+
+  if (active_device_owners.size > 0 || active_gpu_device_anon_refs > 0)
+    return
+
   double_buffer_pairs.forEach((arg0_pair) => {
+    if (arg0_pair.a)
+      texture_upload_tokens.delete(arg0_pair.a)
+    if (arg0_pair.b)
+      texture_upload_tokens.delete(arg0_pair.b)
     arg0_pair.a?.destroy?.()
     arg0_pair.b?.destroy?.()
   })

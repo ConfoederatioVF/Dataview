@@ -11,6 +11,7 @@ import {
   getCachedRowAreaF32,
   getOrCreateDoubleBufferPair,
   isGpuStreamingTargetValid,
+  isGpuTextureAlive,
   markGpuTextureDisplayed,
   registerGpuRasterDevice,
   unregisterGpuRasterDevice,
@@ -398,7 +399,8 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     //Function body
     super.initializeState()
     let device = this.context.device
-    registerGpuRasterDevice(device)
+    let device_owner = {}
+    registerGpuRasterDevice(device, device_owner)
     //Preallocate the 4320x2160 R32F double-buffer pair once on boot so the first 4K raster load pays 0 ms texStorage2D cost
     getOrCreateDoubleBufferPair(device, 4320, 2160, 'r32float')
 
@@ -442,6 +444,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
       countryMaskTexture: null,
       dummyF32Texture: dummy_f32,
       dummyWhiteTexture: dummy_white,
+      gpuDeviceOwner: device_owner,
       lastRasterData: null,
       lastRasterToken: null,
       lutSig: '',
@@ -486,7 +489,13 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
         state.lastRasterData = null
         markGpuTextureDisplayed(raster.gpuPreUploadedTexture)
       } else {
-        let is_same_raster = raster === state.lastRasterToken && Boolean(state.activeNumericTexture)
+        let active_tex_valid = Boolean(
+          isGpuTextureAlive(state.activeNumericTexture, device) &&
+          (!raster.gpuPreUploadedTexture ||
+            state.activeNumericTexture !== raster.gpuPreUploadedTexture ||
+            isGpuStreamingTargetValid(state.activeNumericTexture, raster.gpuUploadToken))
+        )
+        let is_same_raster = raster === state.lastRasterToken && active_tex_valid
         if (!is_same_raster) {
           let is_u8_tex = raster.gpuTextureFormat === 'r8unorm' && Boolean(raster.rawUint8Data || raster.stripeViews)
           let target = beginGpuStreamingTarget(raster.width, raster.height, is_u8_tex)
@@ -521,6 +530,10 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
             let dim_key = `${raster.width}x${raster.height}`
             let pool: Map<string, any> = state.numericTexturePool
             let tex = pool.get(dim_key)
+            if (tex && !isGpuTextureAlive(tex, device)) {
+              pool.delete(dim_key)
+              tex = null
+            }
             if (!tex) {
               if (pool.size >= 2) {
                 let oldest_k = pool.keys().next().value
@@ -723,7 +736,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
       return
     if (!state.model)
       return
-    if (!state.activeNumericTexture || !props.raster) {
+    if (!isGpuTextureAlive(state.activeNumericTexture, this.context?.device) || !props.raster) {
       //Run one invisible dummy draw on boot so ANGLE/D3D11 compiles & links the shader before first raster selection
       if (!state.shaderWarmed && !shader_module_props?.picking?.isActive && state.dummyF32Texture && state.paletteLutTexture) {
         state.shaderWarmed = true
@@ -872,7 +885,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     let state = this.state as any
 
     //Function body
-    unregisterGpuRasterDevice(this.context?.device)
+    unregisterGpuRasterDevice(this.context?.device, state?.gpuDeviceOwner)
     if (state) {
       if (state.numericTexturePool instanceof Map) {
         state.numericTexturePool.forEach((arg0_tex: any) => arg0_tex?.destroy?.())

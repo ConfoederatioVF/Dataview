@@ -50,8 +50,9 @@ import { StadesterService } from './stadester_service.ts'
 import { prewarmDefaultStadesterTimelinePackAsync } from './stadester_timeline_pack.ts'
 import { AtlasBordersService } from './AtlasBordersService.ts'
 import { registerSubadminRuntimeReloader, startSubadminRefreshMonitor } from './atlas_subadmin_refresh.ts'
-import { prewarmSubadminV3Async } from './atlas_subadmin_store.ts'
-import { prewarmDefaultAtlasTimelinePackAsync } from './atlas_timeline_pack.ts'
+import { prewarmSubadminV3Async, startHighLodBackgroundPrewarm } from './atlas_subadmin_store.ts'
+import { prewarmDefaultAtlasTimelinePackAsync, startBackgroundAtlasTimelinePacks } from './atlas_timeline_pack.ts'
+import { beginForegroundHttpRequest, waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
 
 let has_scheduled_raster_prewarm = false
 let has_scheduled_stadester_prewarm = false
@@ -123,6 +124,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   let breakdown_cache = new Map<string, { etag?: string; mtime: number; payload: any; payload_json?: string }>()
   let cached_layers_json = ''
   let cached_layers_sig = ''
+  let cached_layers_sig_checked_ms = 0
   let cached_permissions_json = JSON.stringify({ default_role: 'default', roles: {} })
   let cached_permissions_mtime = -1
   let cached_permissions_public = process.env.VITE_PUBLIC_BUILD === 'true'
@@ -189,6 +191,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       }
     }
     cached_layers_sig = computeLayersConfigSignature(config_dir)
+    cached_layers_sig_checked_ms = Date.now()
     cached_layers_json = JSON.stringify({ layers: registry.layers, total: Object.keys(registry.layers).length })
     validateServerUrlIdRegistry(config_dir, registry.layers)
     validateServerUrlRoutingConfig(config_dir)
@@ -214,21 +217,23 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     let sub_prewarm_timer = setTimeout(() => {
       void (async () => {
         try {
-          await Promise.all([
-            prewarmSubadminV3Async(),
-            AtlasBordersService.ensureStateNamesFastAsync(),
-          ])
+          await AtlasBordersService.ensureStateNamesFastAsync()
           AtlasBordersService.getStateById(1)
-          await Promise.all([
-            AtlasBordersService.getBordersBinaryAsync(1950, { dataset: 'adm_unified_borders', zoom: 1.5 }),
-            prewarmDefaultAtlasTimelinePackAsync(),
-            isBinaryDatasetFresh(getDefaultStadesterDatasetId())
-              ? prewarmDefaultStadesterTimelinePackAsync()
-              : Promise.resolve(),
-          ])
+          await prewarmSubadminV3Async({ defer_high_lods: true })
+          await waitForBackgroundIoSlotAsync()
+          await AtlasBordersService.getBordersBinaryAsync(1950, { dataset: 'adm_unified_borders', zoom: 1.5 })
+          await waitForBackgroundIoSlotAsync()
+          await prewarmDefaultAtlasTimelinePackAsync({ defer_historical: true })
+          //Finish Phase 2 LOD1-3 background streaming completely uncontended before background Stadester/historical era packs run
+          await startHighLodBackgroundPrewarm()
+          startBackgroundAtlasTimelinePacks()
+          if (isBinaryDatasetFresh(getDefaultStadesterDatasetId())) {
+            await waitForBackgroundIoSlotAsync()
+            void prewarmDefaultStadesterTimelinePackAsync()
+          }
         } catch {}
       })()
-    }, 100)
+    }, 150)
     if (typeof sub_prewarm_timer.unref === 'function')
       sub_prewarm_timer.unref()
   }
@@ -263,6 +268,16 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   //Return statement
   return function (req: IncomingMessage, res: ServerResponse, next: () => void) {
     let raw_url = req.url || '/'
+    let release_http_fg = beginForegroundHttpRequest()
+    res.once('finish', release_http_fg)
+    res.once('close', release_http_fg)
+
+    //Immutable long-lived caching for self-hosted static font files
+    if (raw_url.startsWith('/fonts/')) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+      next()
+      return
+    }
 
     //Fast-path bypass for Vite dev modules, HMR internals, and static assets (zero URL parsing or disk stat)
     if (
@@ -484,9 +499,13 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
     //Route 1: GET /api/layers
     if (pathname === '/layers' || pathname === '/api/layers') {
-      let current_sig = computeLayersConfigSignature(config_dir)
-      if (query.refresh === '1' || current_sig !== cached_layers_sig)
-        reloadRegistry()
+      let now_ms = Date.now()
+      if (query.refresh === '1' || (now_ms - cached_layers_sig_checked_ms) > 2000) {
+        let current_sig = computeLayersConfigSignature(config_dir)
+        cached_layers_sig_checked_ms = now_ms
+        if (query.refresh === '1' || current_sig !== cached_layers_sig)
+          reloadRegistry()
+      }
       res.setHeader('Content-Type', 'application/json')
       res.statusCode = 200
       res.end(cached_layers_json)

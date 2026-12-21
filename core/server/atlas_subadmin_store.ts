@@ -4,6 +4,7 @@ import path from 'path'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
 import { UfDate } from '../framework/utils/uf_date.ts'
 import { FilepathDefines } from './filepath_defines.ts'
+import { allocAlignedBuffer, waitForBackgroundIoSlotAsync, wakeBackgroundIoWaiters } from './server_io_priority.ts'
 import {
   clearSubadminPageLru,
   ensureArchiveFileHandle,
@@ -103,7 +104,12 @@ let cached_sources_map: Record<string, string> | null = null
 let cached_sources_last_check_ms = 0
 let cached_sources_mtime = 0
 let cached_v3_avail: { checked_ms: number; ok: boolean } | null = null
-let loading_level_promises: Partial<Record<SubadminArchiveLevel, Promise<LoadedSubadminLevel | null>>> = {}
+interface LoadingLevelState {
+  promise: Promise<LoadedSubadminLevel | null>
+  promoted_to_foreground: boolean
+}
+
+let loading_level_states: Partial<Record<SubadminArchiveLevel, LoadingLevelState>> = {}
 let store_generation = 0
 
 /**
@@ -346,7 +352,8 @@ export function clearSubadminBinaryStore (): void {
     }
   }
   cached_levels = {}
-  loading_level_promises = {}
+  loading_level_states = {}
+  wakeBackgroundIoWaiters()
   cached_sources_map = null
   cached_sources_last_check_ms = 0
   cached_sources_mtime = 0
@@ -537,9 +544,29 @@ function openGeomArchive (arg0_file_path: string, arg1_lod_idx: 0 | 1 | 2 | 3, a
 
 /**
  * Asynchronously opens and parses the directory header of a `geom_lod{0..3}.dvsb` archive,
- * keeping its async FileHandle ready without blocking the event loop.
+ * reading resident LOD0 data in yieldable chunks so libuv threads and HDD heads never starve HTTP requests.
  */
-async function openGeomArchiveAsync (arg0_file_path: string, arg1_lod_idx: 0 | 1 | 2 | 3, arg2_prewarm_lod0: boolean): Promise<GeomLodArchive> {
+async function openGeomArchiveAsync (
+  arg0_file_path: string,
+  arg1_lod_idx: 0 | 1 | 2 | 3,
+  arg2_prewarm_lod0: boolean,
+  arg3_options?: { should_yield?: () => boolean }
+): Promise<GeomLodArchive> {
+  let cfg = getOptimisationConfig().config.atlas_subadmin_scaling
+  let chunk_bytes = Math.max(512*1024, (cfg?.prewarm_background_chunk_kb ?? 2048)*1024)
+  let grace_ms = cfg?.prewarm_foreground_grace_ms ?? 400
+  let should_yield = arg3_options?.should_yield
+  let maybeYieldToForeground = async () => {
+    if (!should_yield || !should_yield())
+      return
+    await waitForBackgroundIoSlotAsync({
+      grace_ms,
+      should_abort: () => !should_yield(),
+    })
+  }
+
+  await maybeYieldToForeground()
+
   let fh = await fsp.open(arg0_file_path, 'r')
   try {
     let buf_header = Buffer.allocUnsafe(DVG2_HEADER_BYTES)
@@ -553,10 +580,12 @@ async function openGeomArchiveAsync (arg0_file_path: string, arg1_lod_idx: 0 | 1
     let page_count = buf_header.readUInt32LE(16)
     let dir_stride = version >= DVG3_VERSION ? DVG3_DIR_ENTRY_BYTES : 40
     let dir_bytes = geom_count * dir_stride + page_count * 12
-    let dir_buf = Buffer.from(new ArrayBuffer(dir_bytes))
+    let dir_buf = allocAlignedBuffer(dir_bytes)
     let dir_read = 0
     while (dir_read < dir_bytes) {
-      let r = await fh.read(dir_buf, dir_read, dir_bytes - dir_read, DVG2_HEADER_BYTES + dir_read)
+      await maybeYieldToForeground()
+      let to_read = Math.min(chunk_bytes, dir_bytes - dir_read)
+      let r = await fh.read(dir_buf, dir_read, to_read, DVG2_HEADER_BYTES + dir_read)
       if (r.bytesRead <= 0)
         break
       dir_read += r.bytesRead
@@ -567,22 +596,26 @@ async function openGeomArchiveAsync (arg0_file_path: string, arg1_lod_idx: 0 | 1
       let data_start = arch.page_file_off[0]
       let last_end = arch.page_file_off[page_count - 1] + arch.page_byte_len[page_count - 1]
       let all_len = last_end - data_start
-      let all_buf = Buffer.from(new ArrayBuffer(all_len))
+      let all_buf = allocAlignedBuffer(all_len)
       let total_read = 0
       while (total_read < all_len) {
-        let r = await fh.read(all_buf, total_read, all_len - total_read, data_start + total_read)
+        await maybeYieldToForeground()
+        let to_read = Math.min(chunk_bytes, all_len - total_read)
+        let r = await fh.read(all_buf, total_read, to_read, data_start + total_read)
         if (r.bytesRead <= 0)
           break
         total_read += r.bytesRead
+        await new Promise<void>((arg0_resolve) => setImmediate(arg0_resolve))
       }
       let resident_pages = new Array<LoadedGeomPage>(page_count)
-      await new Promise<void>((arg0_resolve) => setImmediate(arg0_resolve))
       for (let p = 0; p < page_count; p++) {
         let rel = arch.page_file_off[p] - data_start
         let p_len = arch.page_byte_len[p]
         let wrapped = wrapLoadedPage(all_buf.subarray(rel, rel + p_len))
         resident_pages[p] = wrapped
         arch.loaded_pages[p] = wrapped
+        if ((p & 511) === 511)
+          await new Promise<void>((arg0_resolve) => setImmediate(arg0_resolve))
       }
       arch.resident_pages = resident_pages
       arch.fh = null
@@ -724,27 +757,68 @@ export function loadSubadminLevel (arg0_level: SubadminArchiveLevel): LoadedSuba
 
 /**
  * Asynchronously loads `meta.dvsb` and opens all LOD archives with single-flight deduplication (zero event-loop stall).
+ * In `background` mode, files are read sequentially in yieldable chunks to prevent HDD head thrashing and HTTP stalls.
  */
-export async function loadSubadminLevelAsync (arg0_level: SubadminArchiveLevel): Promise<LoadedSubadminLevel | null> {
+export async function loadSubadminLevelAsync (
+  arg0_level: SubadminArchiveLevel,
+  arg1_options?: { background?: boolean }
+): Promise<LoadedSubadminLevel | null> {
   if (cached_levels[arg0_level])
     return cached_levels[arg0_level]!
-  if (loading_level_promises[arg0_level])
-    return loading_level_promises[arg0_level]!
+
+  let is_bg = Boolean(arg1_options?.background)
+  let existing_state = loading_level_states[arg0_level]
+  if (existing_state) {
+    if (!is_bg && !existing_state.promoted_to_foreground) {
+      existing_state.promoted_to_foreground = true
+      wakeBackgroundIoWaiters()
+    }
+    return existing_state.promise
+  }
+
+  let state: LoadingLevelState = {
+    promise: Promise.resolve(null),
+    promoted_to_foreground: !is_bg,
+  }
+  let shouldYield = () => !state.promoted_to_foreground
 
   let promise = (async () => {
     try {
+      let cfg = getOptimisationConfig().config.atlas_subadmin_scaling
+      let grace_ms = cfg?.prewarm_foreground_grace_ms ?? 400
       let lvl_dir = path.join(getActiveSubadminRoot(), arg0_level)
       let meta_path = path.join(lvl_dir, 'meta.dvsb')
-      let prewarm_lod0 = getOptimisationConfig().config.atlas_subadmin_scaling?.prewarm_lod0 ?? true
+      let prewarm_lod0 = cfg?.prewarm_lod0 ?? true
       let lod3_path = path.join(lvl_dir, 'geom_lod3.dvsb')
       let has_lod3 = fs.existsSync(lod3_path)
-      let [meta_buf, a0, a1, a2, a3] = await Promise.all([
-        fsp.readFile(meta_path),
-        openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod0.dvsb'), 0, prewarm_lod0),
-        openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod1.dvsb'), 1, false),
-        openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod2.dvsb'), 2, false),
-        has_lod3 ? openGeomArchiveAsync(lod3_path, 3, false) : Promise.resolve(null),
-      ])
+      let a0: GeomLodArchive
+      let a1: GeomLodArchive
+      let a2: GeomLodArchive
+      let a3: GeomLodArchive | null
+      let meta_buf: Buffer
+
+      if (shouldYield()) {
+        await waitForBackgroundIoSlotAsync({
+          grace_ms,
+          should_abort: () => !shouldYield(),
+        })
+        meta_buf = await fsp.readFile(meta_path)
+        a0 = await openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod0.dvsb'), 0, prewarm_lod0, { should_yield: shouldYield })
+        a1 = await openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod1.dvsb'), 1, false, { should_yield: shouldYield })
+        a2 = await openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod2.dvsb'), 2, false, { should_yield: shouldYield })
+        a3 = has_lod3
+          ? await openGeomArchiveAsync(lod3_path, 3, false, { should_yield: shouldYield })
+          : null
+      } else {
+        ;[meta_buf, a0, a1, a2, a3] = await Promise.all([
+          fsp.readFile(meta_path),
+          openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod0.dvsb'), 0, prewarm_lod0),
+          openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod1.dvsb'), 1, false),
+          openGeomArchiveAsync(path.join(lvl_dir, 'geom_lod2.dvsb'), 2, false),
+          has_lod3 ? openGeomArchiveAsync(lod3_path, 3, false) : Promise.resolve(null),
+        ])
+      }
+
       let archives: GeomLodArchive[] = a3 ? [a0, a1, a2, a3] : [a0, a1, a2]
       let loaded = parseMetaArchiveBuffer(meta_buf, meta_path, arg0_level, archives)
       cached_levels[arg0_level] = loaded
@@ -754,11 +828,13 @@ export async function loadSubadminLevelAsync (arg0_level: SubadminArchiveLevel):
         return null
       throw arg0_err
     } finally {
-      delete loading_level_promises[arg0_level]
+      if (loading_level_states[arg0_level] === state)
+        delete loading_level_states[arg0_level]
     }
   })()
 
-  loading_level_promises[arg0_level] = promise
+  state.promise = promise
+  loading_level_states[arg0_level] = state
   return promise
 }
 
@@ -780,5 +856,6 @@ export {
   prewarmSubadminV3Async,
   queryAdm0MetadataFromV3Sync,
   queryAdm0SingleFeatureFromV3Sync,
+  startHighLodBackgroundPrewarm,
   waitForSubadminFullPrewarmAsync,
 } from './atlas_subadmin_v3_extras.ts'

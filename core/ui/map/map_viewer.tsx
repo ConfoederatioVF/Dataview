@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { WebMercatorViewport } from '@deck.gl/core'
 import DeckGL from '@deck.gl/react'
 import {
@@ -28,7 +28,6 @@ import { useStadesterWorker } from '@framework/stadester/use_stadester_worker'
 import { useHistoricalBorders } from './use_historical_borders'
 import { useHollingerVector } from './use_hollinger_vector'
 import { type RsnaConfig, useRsnaInteraction } from './use_rsna_layer'
-import { RsnaCatalogBrowser } from './rsna_catalog_browser'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { materializeBinaryFeature } from '@framework/atlas/dvsb_format.ts'
 import { FloatingInfoPanelsOverlay } from './floating_info_panels_overlay'
@@ -44,6 +43,10 @@ import type { MapViewerProps } from './map_viewer_types.ts'
 
 export type { MapViewerProps }
 
+let RsnaCatalogBrowser = lazy(() =>
+  import('./rsna_catalog_browser').then((arg0_m) => ({ default: arg0_m.RsnaCatalogBrowser }))
+)
+
 let DECK_CONTAINER_STYLE: React.CSSProperties = { imageRendering: 'pixelated', touchAction: 'none' }
 let DECK_DESKTOP_EVENT_RECOGNIZER_OPTIONS = {
   click: { threshold: 8, time: 1500 },
@@ -54,6 +57,9 @@ let DECK_TOUCH_EVENT_RECOGNIZER_OPTIONS = {
 }
 let EMPTY_ARRAY: any[] = []
 let NOOP_FN = () => { }
+let cached_equal_earth_land_geo_json: any = null
+let cached_land_geo_json: any = null
+let land_geo_json_promise: Promise<any> | null = null
 
 /**
  * Normalises and clamps raw viewport bounds into a valid lon/lat bbox, falling back to full longitudinal span on antimeridian straddles.
@@ -693,33 +699,72 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     handle_map_rsna_indicator_raw(arg0_bucket, arg1_indicator, arg2_source)
   }, [handle_map_rsna_indicator_raw, is_rsna_active, on_select_layer])
 
-  let [land_geo_json, set_land_geo_json] = useState<any>(null)
+  let [land_geo_json, set_land_geo_json] = useState<any>(() => cached_land_geo_json)
   let [country_features, set_country_features] = useState<CountryFeature[]>([])
+  let needs_land_geo_json = basemap === 'none' || projection === 'EqualEarth'
+  let needs_country_features = Boolean(
+    countries_mode ||
+    !is_historical_borders_active ||
+    (props.initialSelectedCountryKeys && props.initialSelectedCountryKeys.length > 0)
+  )
 
   useEffect(() => {
-    fetch('/data/ne_50m_land.geojson')
-      .then((r) => r.json())
-      .then((data) => set_land_geo_json(data))
-      .catch((err) => console.error('Failed to load land geojson:', err))
+    if (!needs_land_geo_json || land_geo_json)
+      return
+    let cancelled = false
+    if (!land_geo_json_promise) {
+      land_geo_json_promise = fetch('/data/ne_50m_land.geojson')
+        .then((arg0_r) => arg0_r.json())
+        .then((arg0_data) => {
+          cached_land_geo_json = arg0_data
+          return arg0_data
+        })
+        .catch((arg0_err) => {
+          land_geo_json_promise = null
+          console.error('Failed to load land geojson:', arg0_err)
+          return null
+        })
+    }
+    void land_geo_json_promise.then((arg0_data) => {
+      if (!cancelled && arg0_data)
+        set_land_geo_json(arg0_data)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [land_geo_json, needs_land_geo_json])
 
-    loadCountriesGeoJson().then((feats) => set_country_features(feats))
-  }, [])
+  useEffect(() => {
+    if (!needs_country_features || country_features.length > 0)
+      return
+    let cancelled = false
+    void loadCountriesGeoJson().then((arg0_feats) => {
+      if (!cancelled && arg0_feats.length > 0)
+        set_country_features(arg0_feats)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [country_features.length, needs_country_features])
 
   equal_earth_land_geo_json = useMemo(() => {
-    if (!land_geo_json)
+    if (projection !== 'EqualEarth' || !land_geo_json)
       return null
+    if (cached_equal_earth_land_geo_json)
+      return cached_equal_earth_land_geo_json
     try {
-      return {
-        features: land_geo_json.features.map((f: any) => ({
-          ...f,
-          geometry: transformGeometryToEqualEarth(f.geometry),
+      cached_equal_earth_land_geo_json = {
+        features: land_geo_json.features.map((arg0_f: any) => ({
+          ...arg0_f,
+          geometry: transformGeometryToEqualEarth(arg0_f.geometry),
         })),
         type: 'FeatureCollection',
       }
+      return cached_equal_earth_land_geo_json
     } catch {
       return land_geo_json
     }
-  }, [land_geo_json])
+  }, [land_geo_json, projection])
 
   graticule_paths = useMemo(() => {
     if (projection === 'EqualEarth')
@@ -1899,24 +1944,26 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
 
       {/* rSNA Draggable Section/Table/Indicator Catalog Window */}
       {ui_visible && rsna_ui.isCatalogBrowserOpen && (
-        <RsnaCatalogBrowser
-          catalog={rsna_result.catalog}
-          config={effective_rsna_cfg}
-          currentYear={Math.round(timeline_year || 1950)}
-          highlightTerritoryId={rsna_ui.catalogBrowserTarget?.territoryId}
-          initialBucket={rsna_ui.catalogBrowserTarget?.bucket}
-          initialIndicator={rsna_ui.catalogBrowserTarget?.indicator}
-          initialTab={rsna_ui.catalogBrowserTarget?.tab}
-          isOpen={rsna_ui.isCatalogBrowserOpen}
-          navigationNonce={rsna_ui.catalogBrowserTarget?.nonce}
-          onChangeSource={rsna_ui.handleChangeRsnaSource}
-          onClose={() => rsna_ui.setCatalogBrowserOpen(false)}
-          onOpenTerritory={(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus) => {
-            rsna_ui.handleSelectRsnaId(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus)
-          }}
-          onSelectIndicator={handle_map_rsna_indicator_with_layer}
-          sidebarWidth={sidebar_width}
-        />
+        <Suspense fallback={null}>
+          <RsnaCatalogBrowser
+            catalog={rsna_result.catalog}
+            config={effective_rsna_cfg}
+            currentYear={Math.round(timeline_year || 1950)}
+            highlightTerritoryId={rsna_ui.catalogBrowserTarget?.territoryId}
+            initialBucket={rsna_ui.catalogBrowserTarget?.bucket}
+            initialIndicator={rsna_ui.catalogBrowserTarget?.indicator}
+            initialTab={rsna_ui.catalogBrowserTarget?.tab}
+            isOpen={rsna_ui.isCatalogBrowserOpen}
+            navigationNonce={rsna_ui.catalogBrowserTarget?.nonce}
+            onChangeSource={rsna_ui.handleChangeRsnaSource}
+            onClose={() => rsna_ui.setCatalogBrowserOpen(false)}
+            onOpenTerritory={(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus) => {
+              rsna_ui.handleSelectRsnaId(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus)
+            }}
+            onSelectIndicator={handle_map_rsna_indicator_with_layer}
+            sidebarWidth={sidebar_width}
+          />
+        </Suspense>
       )}
 
       {/* Top Left: Value Colourbar & Information Flyout Container, Top Right Tools */}

@@ -28,6 +28,7 @@ import {
 } from './og_cache_store.ts'
 import { computePreviewHash, loadOgConfig, type OgConfig } from './og_meta_service.ts'
 import { ensureServerUrlIdRegistryLoaded } from './url_ids_server.ts'
+import { waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
 
 export {
   getCachedOgPreviewHead,
@@ -652,12 +653,14 @@ export function scheduleWarmBrowserBoot (arg0_config_dir: string): void {
   //Function body
   browser_boot_scheduled = true
   let boot_timer = setTimeout(() => {
-    void getOrLaunchBrowserAsync(og_cfg)
-      .then((arg0_b) => {
-        if (arg0_b)
+    void (async () => {
+      try {
+        await waitForBackgroundIoSlotAsync({ grace_ms: 1500 })
+        let b = await getOrLaunchBrowserAsync(og_cfg)
+        if (b)
           scheduleBrowserIdleShutdown(og_cfg.capture_browser_idle_ms || 1800000)
-      })
-      .catch(() => {})
+      } catch {}
+    })()
   }, 5000)
   if (typeof boot_timer.unref === 'function')
     boot_timer.unref()

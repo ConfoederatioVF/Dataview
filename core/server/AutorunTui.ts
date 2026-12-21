@@ -134,7 +134,7 @@ let DEFAULT_AUTORUN_CONFIG: AutorunConfig = {
   port: 15000,
   port_wait_timeout_ms: 10000,
   restart_delay_ms: 2000,
-  uv_threadpool_size: 4,
+  uv_threadpool_size: 12,
 }
 
 let DEFAULT_AUTORUN_DICTIONARY: AutorunDictionary = {

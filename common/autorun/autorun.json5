@@ -51,5 +51,5 @@
   restart_delay_ms: 2000,
 
   // Libuv threadpool cap for child Node/Vite I/O & zlib threads
-  uv_threadpool_size: 4,
+  uv_threadpool_size: 12,
 }

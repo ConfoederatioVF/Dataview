@@ -20,7 +20,10 @@ export interface AtlasSubadminScalingConfig {
   max_response_cache_entries?: number
   max_response_cache_mb?: number
   overscan_pad_factor?: number
+  prewarm_background_chunk_kb?: number
+  prewarm_background_idle_delay_ms?: number
   prewarm_background_lods?: boolean
+  prewarm_foreground_grace_ms?: number
   prewarm_high_lods_min_ram_gb?: number
   prewarm_levels?: string[]
   prewarm_lod0?: boolean
@@ -135,7 +138,10 @@ export let DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG: Required<AtlasSubadminScalingC
   max_response_cache_entries: 600,
   max_response_cache_mb: 256,
   overscan_pad_factor: 0.5,
+  prewarm_background_chunk_kb: 2048,
+  prewarm_background_idle_delay_ms: 2000,
   prewarm_background_lods: true,
+  prewarm_foreground_grace_ms: 400,
   prewarm_high_lods_min_ram_gb: 24,
   prewarm_levels: ['adm0_defacto', 'adm0_dejure', 'adm1', 'adm2', 'adm3'],
   prewarm_lod0: true,

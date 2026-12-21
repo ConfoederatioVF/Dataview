@@ -30,8 +30,10 @@ import {
   resolveCapitalAttributesForWire,
   resolveHistNameIdxIfDifferent,
 } from './stadester_wire_v3_pack.ts'
+import { isForegroundIoBusy, waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
 
 export interface StadesterTimelinePackInput {
+  background?: boolean
   bbox?: [number, number, number, number]
   borderDataset?: string
   dataset?: string
@@ -367,8 +369,16 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
   for (let fi = 0; fi < years.length; fi++) {
     if (opts.isCancelled && opts.isCancelled())
       return null
-    if (fi > 0 && (fi & 15) === 0 && years.length > 20)
-      await new Promise<void>((arg0_r) => setImmediate(arg0_r))
+    if (fi > 0) {
+      if (opts.background) {
+        if (isForegroundIoBusy())
+          await waitForBackgroundIoSlotAsync({ should_abort: opts.isCancelled })
+        else
+          await new Promise<void>((arg0_r) => setImmediate(arg0_r))
+      } else if ((fi & 3) === 0 && years.length > 8) {
+        await new Promise<void>((arg0_r) => setImmediate(arg0_r))
+      }
+    }
     if (opts.isCancelled && opts.isCancelled())
       return null
     let yr = years[fi]
@@ -713,7 +723,9 @@ export function prewarmDefaultStadesterTimelinePackAsync (): Promise<void> {
       let st_cfg = getStadesterConfig()
       let raw_mp = st_cfg.displayOptions?.min_pop ?? st_cfg.displayOptions?.minPop ?? 1000
       let default_mp = Math.max(0.01, Number(raw_mp) || 1000)
+      await waitForBackgroundIoSlotAsync()
       await buildStadesterTimelinePackAsync({
+        background: true,
         dataset: ds,
         endYear: 2026,
         includeAliases: false,
@@ -746,8 +758,10 @@ export function prewarmDefaultStadesterTimelinePackAsync (): Promise<void> {
           return
         let t = setTimeout(async () => {
           try {
+            await waitForBackgroundIoSlotAsync()
             let w = bg_windows[arg0_idx]
             await buildStadesterTimelinePackAsync({
+              background: true,
               dataset: ds,
               endYear: w.endYear,
               includeAliases: false,

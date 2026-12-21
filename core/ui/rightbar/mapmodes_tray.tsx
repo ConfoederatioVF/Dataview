@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback, useEffect, useRef } from 'react'
+import React, { Suspense, lazy, useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import {
   CircleOverlayConfig,
   CityFullRecord,
@@ -33,7 +33,6 @@ import { DatasetFolderNode } from './mapmodes/dataset_folder_node'
 import { HistoricalBordersSettings } from './mapmodes/historical_borders_settings'
 import { MapmodeTooltip } from './mapmodes/mapmode_tooltip'
 import { OverlayGraphSettings } from './mapmodes/overlay_graph_settings'
-import { MobileDetailsTabsTray } from './mobile_details_tabs_tray'
 import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
 import type { FetchFullCityHints } from '@ui/map/use_stadester_cities'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
@@ -45,6 +44,10 @@ export {
   strengthToSliderPos,
   sliderPosToStrength,
 }
+
+let MobileDetailsTabsTray = lazy(() =>
+  import('./mobile_details_tabs_tray').then((arg0_m) => ({ default: arg0_m.MobileDetailsTabsTray }))
+)
 
 export interface MapmodesTrayProps {
   activeLayerId?: string | null
@@ -659,36 +662,38 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
         )}
         {/* Tray Header & Body */}
         {is_mobile_details_active ? (
-          <MobileDetailsTabsTray
-            bordersData={borders_data}
-            countryStats={country_stats}
-            fetchFullCityRecord={fetch_full_city_record}
-            focusedPanelId={focused_panel_id}
-            historicalBordersConfig={historical_borders_config}
-            isCalculatingStats={is_calculating_stats}
-            isSubadminBordersActive={is_subadmin_borders_active}
-            layers={layers}
-            onBackToMapmodes={() => set_mobile_view_mode('mapmodes')}
-            onClearPolygon={on_clear_polygon}
-            onCloseAllPanels={on_close_all_panels || (() => {})}
-            onClosePanel={on_close_panel || (() => {})}
-            onCollapseTray={() => set_is_tray_collapsed(true)}
-            onEditPolygon={on_edit_polygon}
-            onFocusPanel={on_focus_panel || (() => {})}
-            onJumpToYear={on_jump_to_year}
-            onMapRsnaIndicator={on_map_rsna_indicator}
-            onOpenAnalytics={on_open_analytics}
-            onOpenGlobalRsnaExplorer={on_open_global_rsna_explorer}
-            onOpenRsnaPanel={on_open_rsna_panel}
-            onSelectCity={on_select_city}
-            onSelectCountry={on_select_country}
-            openPanels={open_panels}
-            raster={raster}
-            rsnaConfig={rsna_config}
-            rsnaGeometries={rsna_geometries}
-            stadesterCities={stadester_cities}
-            timelineYear={timeline_year}
-          />
+          <Suspense fallback={null}>
+            <MobileDetailsTabsTray
+              bordersData={borders_data}
+              countryStats={country_stats}
+              fetchFullCityRecord={fetch_full_city_record}
+              focusedPanelId={focused_panel_id}
+              historicalBordersConfig={historical_borders_config}
+              isCalculatingStats={is_calculating_stats}
+              isSubadminBordersActive={is_subadmin_borders_active}
+              layers={layers}
+              onBackToMapmodes={() => set_mobile_view_mode('mapmodes')}
+              onClearPolygon={on_clear_polygon}
+              onCloseAllPanels={on_close_all_panels || (() => {})}
+              onClosePanel={on_close_panel || (() => {})}
+              onCollapseTray={() => set_is_tray_collapsed(true)}
+              onEditPolygon={on_edit_polygon}
+              onFocusPanel={on_focus_panel || (() => {})}
+              onJumpToYear={on_jump_to_year}
+              onMapRsnaIndicator={on_map_rsna_indicator}
+              onOpenAnalytics={on_open_analytics}
+              onOpenGlobalRsnaExplorer={on_open_global_rsna_explorer}
+              onOpenRsnaPanel={on_open_rsna_panel}
+              onSelectCity={on_select_city}
+              onSelectCountry={on_select_country}
+              openPanels={open_panels}
+              raster={raster}
+              rsnaConfig={rsna_config}
+              rsnaGeometries={rsna_geometries}
+              stadesterCities={stadester_cities}
+              timelineYear={timeline_year}
+            />
+          </Suspense>
         ) : (
           <div className="flex items-center justify-between gap-1.5 border-b border-border pb-1.5 shrink-0">
             <div className="flex items-center gap-2 min-w-0">

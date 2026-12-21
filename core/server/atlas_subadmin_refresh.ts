@@ -12,6 +12,7 @@ import {
   type SubadminArchiveLevel,
 } from './atlas_subadmin_store.ts'
 import { FilepathDefines } from './filepath_defines.ts'
+import { waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
 
 export interface SubadminFreshnessReport {
   is_fresh: boolean
@@ -576,8 +577,8 @@ export function startSubadminRefreshMonitor (): () => void {
   let boot_timer = setTimeout(() => {
     void (async () => {
       try {
+        await waitForBackgroundIoSlotAsync()
         let report = checkSubadminFreshness({ force: true })
-        await prewarmSubadminV3Async()
         if (
           !report.is_fresh &&
           cfg.auto_refresh_stale_caches !== false &&
@@ -589,7 +590,7 @@ export function startSubadminRefreshMonitor (): () => void {
         console.warn('[SubadminAutoRefresh] Boot freshness check error:', arg0_err)
       }
     })()
-  }, 1200)
+  }, 1800)
   if (typeof boot_timer.unref === 'function')
     boot_timer.unref()
 

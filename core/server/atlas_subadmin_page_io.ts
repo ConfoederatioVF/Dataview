@@ -1,6 +1,11 @@
 import fsp from 'fs/promises'
 import os from 'os'
 import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import {
+  allocAlignedBuffer,
+  beginForegroundDiskIo,
+  isForegroundIoBusy,
+} from './server_io_priority.ts'
 import type {
   GeomLodArchive,
   LoadedGeomPage,
@@ -14,7 +19,6 @@ interface PageLruEntry {
   pid: number
 }
 
-let active_foreground_io_count = 0
 let page_lru = new Map<string, PageLruEntry>()
 
 /**
@@ -57,13 +61,17 @@ export async function ensureArchiveFileHandle (arg0_arch: GeomLodArchive): Promi
 }
 
 /**
- * Reports whether any foreground DVSB page disk read is currently active so background prewarm yields immediately.
+ * Reports whether any foreground HTTP request or DVSB page disk read is currently active
+ * so background prewarm yields immediately.
  *
  * @returns {boolean}
  */
 export function isForegroundDiskIoActive (): boolean {
+  //Declare local instance variables
+  let grace_ms = getOptimisationConfig().config.atlas_subadmin_scaling?.prewarm_foreground_grace_ms ?? 400
+
   //Return statement
-  return active_foreground_io_count > 0
+  return isForegroundIoBusy(grace_ms)
 }
 
 /**
@@ -113,11 +121,12 @@ export async function loadGeomPageAsync (
     return existing_flight
 
   let promise = (async () => {
+    let release_fg = beginForegroundDiskIo()
     try {
       let fh = await ensureArchiveFileHandle(arch)
       if (signal?.aborted)
         throw new DOMException('Aborted', 'AbortError')
-      let raw = Buffer.from(new ArrayBuffer(p_len))
+      let raw = allocAlignedBuffer(p_len)
       let total_read = 0
       while (total_read < p_len) {
         let res = await fh.read(raw, total_read, p_len - total_read, p_off + total_read)
@@ -142,6 +151,7 @@ export async function loadGeomPageAsync (
       arch.loaded_pages[page_id] = page
       return page
     } finally {
+      release_fg()
       arch.in_flight_pages.delete(page_id)
     }
   })()
@@ -399,7 +409,7 @@ export async function resolveNeededPagesAsync (
     let fh = await ensureArchiveFileHandle(arch)
     if (signal?.aborted)
       throw new DOMException('Aborted', 'AbortError')
-    let raw_run = Buffer.from(new ArrayBuffer(arg0_run.run_bytes))
+    let raw_run = allocAlignedBuffer(arg0_run.run_bytes)
     let total_read = 0
     while (total_read < arg0_run.run_bytes) {
       let res = await fh.read(raw_run, total_read, arg0_run.run_bytes - total_read, arg0_run.run_off + total_read)
@@ -421,7 +431,7 @@ export async function resolveNeededPagesAsync (
       let p_len = arch.page_byte_len[pid]
       if (rel_off < 0 || rel_off + p_len > total_read)
         continue
-      let page_buf = Buffer.from(new ArrayBuffer(p_len))
+      let page_buf = allocAlignedBuffer(p_len)
       raw_run.copy(page_buf, 0, rel_off, rel_off + p_len)
       let page = wrapLoadedPage(page_buf)
       insertLruPage(arg0_run.lvl, arch, pid, page, is_needed)
@@ -431,7 +441,7 @@ export async function resolveNeededPagesAsync (
   }
 
   if (read_runs.length > 0 || in_flight_waits.length > 0) {
-    active_foreground_io_count++
+    let release_fg = beginForegroundDiskIo()
     try {
       let run_cursor = 0
       let worker_cnt = Math.min(io_concurrency, read_runs.length)
@@ -446,7 +456,7 @@ export async function resolveNeededPagesAsync (
       }
       await Promise.all(workers)
     } finally {
-      active_foreground_io_count = Math.max(0, active_foreground_io_count - 1)
+      release_fg()
     }
   }
 

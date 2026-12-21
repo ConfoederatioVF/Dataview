@@ -89,14 +89,15 @@ export function cacheClientHashMapping (arg0_hash: string, arg1_semantic_path: s
     return
 
   try {
-    let storage = window.sessionStorage
-    if (!storage)
-      return
     let entries: Array<[string, string]> = []
     memory_hash_cache.forEach((arg0_p, arg1_h) => {
       entries.push([arg1_h, arg0_p])
     })
-    storage.setItem(SESSION_CACHE_KEY, JSON.stringify(entries))
+    let serialized = JSON.stringify(entries)
+    if (window.sessionStorage)
+      window.sessionStorage.setItem(SESSION_CACHE_KEY, serialized)
+    if (window.localStorage)
+      window.localStorage.setItem(SESSION_CACHE_KEY, serialized)
   } catch {}
 }
 
@@ -125,20 +126,23 @@ export function lookupCachedSemanticPath (arg0_hash: string): string | null {
     return null
 
   try {
-    let storage = window.sessionStorage
-    if (!storage)
-      return null
-    let raw = storage.getItem(SESSION_CACHE_KEY)
-    if (!raw)
-      return null
-    let parsed = JSON.parse(raw)
-    if (Array.isArray(parsed)) {
-      for (let i = 0; i < parsed.length; i++) {
-        let pair = parsed[i]
-        if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string') {
-          memory_hash_cache.set(pair[0], pair[1])
-          if (pair[0] === hash)
-            return pair[1]
+    let storages: Array<Storage | undefined> = [window.sessionStorage, window.localStorage]
+    for (let s_idx = 0; s_idx < storages.length; s_idx++) {
+      let storage = storages[s_idx]
+      if (!storage)
+        continue
+      let raw = storage.getItem(SESSION_CACHE_KEY)
+      if (!raw)
+        continue
+      let parsed = JSON.parse(raw)
+      if (Array.isArray(parsed)) {
+        for (let i = 0; i < parsed.length; i++) {
+          let pair = parsed[i]
+          if (Array.isArray(pair) && typeof pair[0] === 'string' && typeof pair[1] === 'string') {
+            memory_hash_cache.set(pair[0], pair[1])
+            if (pair[0] === hash)
+              return pair[1]
+          }
         }
       }
     }

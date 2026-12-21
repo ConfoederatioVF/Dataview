@@ -7,7 +7,7 @@ import { decodeDeltaInt16ToFloat32 } from '../framework/atlas/dvsb_format.ts'
 import { UfDate, type UfDateObject } from '../framework/utils/uf_date.ts'
 import { buildSubadminKeyframeLabel, type HistoricalBorderFeature, type HistoricalBorderKeyframe } from './atlas_naissance_loader.ts'
 import { getStateCapitalInfo, prewarmCityResolverAsync } from './atlas_city_resolver.ts'
-import { prewarmDefaultAtlasTimelinePackAsync } from './atlas_timeline_pack.ts'
+import { allocAlignedBuffer, isForegroundIoBusy, waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
 import {
   DVE1_HEADER_BYTES,
   DVE1_MAGIC,
@@ -17,7 +17,6 @@ import {
   getLoadedSubadminLevel,
   getSubadminStoreGeneration,
   getSubadminV3Root,
-  isForegroundDiskIoActive,
   isSubadminLevelArchiveAvailable,
   isSubadminV3Available,
   type LoadedGeomPage,
@@ -190,20 +189,20 @@ export function getAdm0EntityDetailsV3 (arg0_entity_id: string): any | null {
 }
 
 /**
- * Sequentially streams a single LOD geometry archive into `arch.resident_pages` in 4 MiB chunks,
- * yielding immediately whenever foreground disk queries are active so HDD head seeks never contend.
+ * Sequentially streams a single LOD geometry archive into `arch.resident_pages` in yieldable chunks,
+ * pausing immediately whenever any HTTP request or foreground disk read is active.
  *
  * @param {SubadminArchiveLevel} arg0_level
  * @param {GeomLodArchive} arg1_arch
  * @param {number} arg2_gen
  *
- * @returns {Promise<number>} Bytes streamed into RAM (0 if skipped or aborted).
+ * @returns {Promise<{ active_io_ms: number; bytes: number; paused_ms: number }>}
  */
 async function prewarmSingleArchiveSequentialAsync (
   arg0_level: SubadminArchiveLevel,
   arg1_arch: GeomLodArchive,
   arg2_gen: number
-): Promise<number> {
+): Promise<{ active_io_ms: number; bytes: number; paused_ms: number }> {
   //Convert from parameters
   let arch = arg1_arch
   let expected_gen = arg2_gen
@@ -211,35 +210,46 @@ async function prewarmSingleArchiveSequentialAsync (
 
   //Guard clauses
   if (arch.resident_pages || arch.page_count === 0)
-    return 0
+    return { active_io_ms: 0, bytes: 0, paused_ms: 0 }
   if (getSubadminStoreGeneration() !== expected_gen)
-    return 0
+    return { active_io_ms: 0, bytes: 0, paused_ms: 0 }
 
   //Declare local instance variables
-  let chunk_size = 4*1024*1024
+  let active_io_ms = 0
+  let cfg = getOptimisationConfig().config.atlas_subadmin_scaling
+  let chunk_size = Math.max(512*1024, (cfg?.prewarm_background_chunk_kb ?? 2048)*1024)
   let data_start = arch.page_file_off[0]
+  let grace_ms = cfg?.prewarm_foreground_grace_ms ?? 400
   let last_end = arch.page_file_off[arch.page_count - 1] + arch.page_byte_len[arch.page_count - 1]
+  let paused_ms = 0
   let total_bytes = last_end - data_start
 
   //Guard clauses
   if (total_bytes <= 0)
-    return 0
+    return { active_io_ms: 0, bytes: 0, paused_ms: 0 }
 
   //Function body
-  let all_buf = Buffer.from(new ArrayBuffer(total_bytes))
+  let all_buf = allocAlignedBuffer(total_bytes)
   let fh = await ensureArchiveFileHandle(arch)
   let total_read = 0
 
   while (total_read < total_bytes) {
     if (getSubadminStoreGeneration() !== expected_gen)
-      return 0
-    while (isForegroundDiskIoActive()) {
-      if (getSubadminStoreGeneration() !== expected_gen)
-        return 0
-      await new Promise<void>((arg0_r) => setTimeout(arg0_r, 15))
+      return { active_io_ms, bytes: 0, paused_ms }
+    if (isForegroundIoBusy(grace_ms)) {
+      let pause_t0 = performance.now()
+      let ok = await waitForBackgroundIoSlotAsync({
+        grace_ms,
+        should_abort: () => getSubadminStoreGeneration() !== expected_gen,
+      })
+      paused_ms += performance.now() - pause_t0
+      if (!ok)
+        return { active_io_ms, bytes: 0, paused_ms }
     }
     let to_read = Math.min(chunk_size, total_bytes - total_read)
+    let read_t0 = performance.now()
     let res = await fh.read(all_buf, total_read, to_read, data_start + total_read)
+    active_io_ms += performance.now() - read_t0
     if (res.bytesRead <= 0)
       break
     total_read += res.bytesRead
@@ -247,8 +257,9 @@ async function prewarmSingleArchiveSequentialAsync (
   }
 
   if (getSubadminStoreGeneration() !== expected_gen || total_read < total_bytes)
-    return 0
+    return { active_io_ms, bytes: 0, paused_ms }
 
+  let wrap_t0 = performance.now()
   let resident_pages = new Array<LoadedGeomPage>(arch.page_count)
   for (let p = 0; p < arch.page_count; p++) {
     let rel = arch.page_file_off[p] - data_start
@@ -256,9 +267,10 @@ async function prewarmSingleArchiveSequentialAsync (
     let wrapped = wrapLoadedPage(all_buf.subarray(rel, rel + p_len))
     resident_pages[p] = wrapped
     arch.loaded_pages[p] = wrapped
-    if ((p & 255) === 255)
+    if ((p & 511) === 511)
       await new Promise<void>((arg0_r) => setImmediate(arg0_r))
   }
+  active_io_ms += performance.now() - wrap_t0
   arch.resident_pages = resident_pages
   releaseArchiveLruEntries(level, arch.lod_idx)
 
@@ -270,18 +282,19 @@ async function prewarmSingleArchiveSequentialAsync (
   }
 
   //Return statement
-  return total_bytes
+  return { active_io_ms, bytes: total_bytes, paused_ms }
 }
 
 /**
- * Phase 2 background sequential prewarm: streams LOD1–LOD3 archives sequentially into native Buffer RAM
- * on high-RAM hosts so zoomed viewport pans and date jumps execute in `< 10 ms` with zero HDD seeks.
+ * Phase 2 background sequential prewarm: waits for boot/HTTP traffic to settle, then streams
+ * LOD1 -> LOD2 -> LOD3 archives breadth-first into native Buffer RAM on high-RAM hosts while
+ * immediately yielding on every chunk whenever an incoming HTTP or foreground disk request arrives.
  *
- * @param {SubadminArchiveLevel[]} arg0_levels
+ * @param {SubadminArchiveLevel[]} [arg0_levels]
  *
  * @returns {Promise<void>}
  */
-function startHighLodBackgroundPrewarm (arg0_levels: SubadminArchiveLevel[]): Promise<void> {
+export function startHighLodBackgroundPrewarm (arg0_levels?: SubadminArchiveLevel[]): Promise<void> {
   if (high_lod_prewarm_promise)
     return high_lod_prewarm_promise
 
@@ -294,25 +307,42 @@ function startHighLodBackgroundPrewarm (arg0_levels: SubadminArchiveLevel[]): Pr
   if (total_gb < min_ram_gb)
     return Promise.resolve()
 
+  let target_levels = (Array.isArray(arg0_levels) && arg0_levels.length > 0)
+    ? arg0_levels
+    : ((Array.isArray(cfg?.prewarm_levels) && cfg.prewarm_levels.length > 0)
+      ? cfg.prewarm_levels as SubadminArchiveLevel[]
+      : (['adm0_defacto', 'adm0_dejure', 'adm1', 'adm2', 'adm3'] as SubadminArchiveLevel[]))
+
   let expected_gen = getSubadminStoreGeneration()
-  //Stream smaller high-hit levels first (adm1..3 + adm0_dejure = ~550 MB), then adm0_defacto LOD1->3
+  let idle_delay_ms = Math.max(0, cfg?.prewarm_background_idle_delay_ms ?? 2000)
+  //Stream breadth-first by LOD tier (LOD1 across all levels first, then LOD2, then LOD3), smaller levels first within each tier
   let priority_order: SubadminArchiveLevel[] = ['adm1', 'adm2', 'adm3', 'adm0_dejure', 'adm0_defacto']
-  let ordered_levels = priority_order.filter((arg0_l) => arg0_levels.includes(arg0_l))
+  let ordered_levels = priority_order.filter((arg0_l) => target_levels.includes(arg0_l))
 
   high_lod_prewarm_promise = (async () => {
+    if (idle_delay_ms > 0) {
+      let ok_idle = await waitForBackgroundIoSlotAsync({
+        grace_ms: idle_delay_ms,
+        poll_ms: 50,
+        should_abort: () => getSubadminStoreGeneration() !== expected_gen,
+      })
+      if (!ok_idle)
+        return
+    }
+
     let t0 = performance.now()
+    let total_active_io_ms = 0
+    let total_paused_ms = 0
     let total_streamed_bytes = 0
     let streamed_count = 0
 
-    for (let i = 0; i < ordered_levels.length; i++) {
-      if (getSubadminStoreGeneration() !== expected_gen)
-        return
-      let lvl = getLoadedSubadminLevel(ordered_levels[i])
-      if (!lvl)
-        continue
-      for (let lod = 1; lod < lvl.geom_archives.length; lod++) {
+    for (let lod = 1; lod <= 3; lod++) {
+      for (let i = 0; i < ordered_levels.length; i++) {
         if (getSubadminStoreGeneration() !== expected_gen)
           return
+        let lvl = getLoadedSubadminLevel(ordered_levels[i])
+        if (!lvl || lod >= lvl.geom_archives.length)
+          continue
         let free_gb = os.freemem()/(1024*1024*1024)
         if (free_gb < 4)
           return
@@ -320,9 +350,11 @@ function startHighLodBackgroundPrewarm (arg0_levels: SubadminArchiveLevel[]): Pr
         if (!arch || arch.resident_pages)
           continue
         try {
-          let bytes = await prewarmSingleArchiveSequentialAsync(lvl.level, arch, expected_gen)
-          if (bytes > 0) {
-            total_streamed_bytes += bytes
+          let stats = await prewarmSingleArchiveSequentialAsync(lvl.level, arch, expected_gen)
+          total_active_io_ms += stats.active_io_ms
+          total_paused_ms += stats.paused_ms
+          if (stats.bytes > 0) {
+            total_streamed_bytes += stats.bytes
             streamed_count++
           }
         } catch {
@@ -332,8 +364,10 @@ function startHighLodBackgroundPrewarm (arg0_levels: SubadminArchiveLevel[]): Pr
     }
 
     if (streamed_count > 0 && getSubadminStoreGeneration() === expected_gen) {
+      let wall_ms = performance.now() - t0
+      let pause_note = total_paused_ms >= 50 ? `, yielded ${total_paused_ms.toFixed(0)} ms to HTTP` : ''
       console.log(
-        `[SubadminStore] Background sequential prewarm cached ${streamed_count} LOD1-3 archives (${(total_streamed_bytes/1048576).toFixed(1)} MB) in ${(performance.now() - t0).toFixed(1)} ms`
+        `[SubadminStore] Background sequential prewarm cached ${streamed_count} LOD1-3 archives (${(total_streamed_bytes/1048576).toFixed(1)} MB) in ${total_active_io_ms.toFixed(1)} ms I/O (${wall_ms.toFixed(1)} ms wall${pause_note})`
       )
     }
   })()
@@ -354,13 +388,14 @@ export async function waitForSubadminFullPrewarmAsync (): Promise<void> {
 }
 
 /**
- * Asynchronously prewarms `meta.dvsb` and `geom_lod0.dvsb` for configured subadmin & ADM0 levels on server startup
- * so the user's first request hits warm RAM in `< 5 ms` without blocking boot, then schedules Phase 2 sequential
- * background prewarming for LOD1–LOD3 on high-RAM hosts.
+ * Asynchronously prewarms `meta.dvsb` and `geom_lod0.dvsb` sequentially (prioritising `adm0_defacto` first)
+ * in yieldable chunks so incoming HTTP requests are never starved by parallel HDD seek storms.
+ *
+ * @param {{ defer_high_lods?: boolean }} [arg0_options]
  *
  * @returns {Promise<void>}
  */
-export async function prewarmSubadminV3Async (): Promise<void> {
+export async function prewarmSubadminV3Async (arg0_options?: { defer_high_lods?: boolean }): Promise<void> {
   if (prewarm_promise)
     return prewarm_promise
 
@@ -368,35 +403,48 @@ export async function prewarmSubadminV3Async (): Promise<void> {
   if (cfg?.prewarm_on_boot === false)
     return
 
+  let defer_high_lods = Boolean(arg0_options?.defer_high_lods)
   let target_levels = (Array.isArray(cfg?.prewarm_levels) && cfg.prewarm_levels.length > 0)
     ? cfg.prewarm_levels as SubadminArchiveLevel[]
     : (['adm0_defacto', 'adm0_dejure', 'adm1', 'adm2', 'adm3'] as SubadminArchiveLevel[])
 
+  //Always prioritise adm0_defacto first so default global view hits warm RAM immediately
+  let ordered_targets: SubadminArchiveLevel[] = []
+  if (target_levels.includes('adm0_defacto'))
+    ordered_targets.push('adm0_defacto')
+  for (let i = 0; i < target_levels.length; i++) {
+    if (!ordered_targets.includes(target_levels[i]))
+      ordered_targets.push(target_levels[i])
+  }
+
   prewarm_promise = (async () => {
     let t0 = performance.now()
     let loaded_names: string[] = []
-    await Promise.all([
-      ...target_levels.map(async (arg0_lvl) => {
-        try {
-          let res = await loadSubadminLevelAsync(arg0_lvl)
-          if (res) {
-            if (res.adm_num === 0 || res.adm_num === 1)
-              ensureEntityIdMap(res)
-            loaded_names.push(`${arg0_lvl}(${res.ent_count})`)
-          }
-        } catch {
-          //Ignore missing optional level during startup prewarm
+    for (let i = 0; i < ordered_targets.length; i++) {
+      let lvl_name = ordered_targets[i]
+      try {
+        let res = await loadSubadminLevelAsync(lvl_name, { background: true })
+        if (res) {
+          if (res.adm_num === 0 || res.adm_num === 1)
+            ensureEntityIdMap(res)
+          loaded_names.push(`${lvl_name}(${res.ent_count})`)
         }
-      }),
-      prewarmCityResolverAsync().catch(() => {}),
-    ])
+      } catch {
+        //Ignore missing optional level during startup prewarm
+      }
+      if (lvl_name === 'adm0_defacto')
+        await prewarmCityResolverAsync().catch(() => {})
+    }
+    if (!ordered_targets.includes('adm0_defacto'))
+      await prewarmCityResolverAsync().catch(() => {})
+
     if (loaded_names.length > 0) {
       console.log(
         `[SubadminStore] Prewarmed meta + LOD0 in ${(performance.now() - t0).toFixed(1)} ms: ${loaded_names.join(', ')}`
       )
     }
-    void prewarmDefaultAtlasTimelinePackAsync()
-    void startHighLodBackgroundPrewarm(target_levels)
+    if (!defer_high_lods)
+      void startHighLodBackgroundPrewarm(ordered_targets)
   })()
 
   return prewarm_promise

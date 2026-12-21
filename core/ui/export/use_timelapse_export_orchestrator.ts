@@ -1,5 +1,5 @@
 import React, { useState, useRef, useCallback } from 'react'
-import { StartTimelapseExportOptions } from './video_export_modal'
+import type { StartTimelapseExportOptions } from './video_export_modal'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { type OverlayGraphConfig, type ProjectionType } from '@framework/geopng/types.ts'
 import { buildCanonicalCapturePath } from '@framework/utils/url_state.ts'

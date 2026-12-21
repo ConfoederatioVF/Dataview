@@ -35,8 +35,14 @@
     max_response_cache_mb: 256,
     // Viewport bbox overscan pad factor (0.5 = +50% on each axis) to skip redundant edge pans
     overscan_pad_factor: 0.5,
+    // Read chunk size (KiB) used during background LOD prewarm so chunks yield promptly to incoming HTTP requests
+    prewarm_background_chunk_kb: 2048,
+    // Idle grace delay (ms) after boot before starting background LOD1-LOD3 streaming so initial pageloads stay uncontended
+    prewarm_background_idle_delay_ms: 2000,
     // Sequentially stream LOD1-LOD3 archives into RAM in the background after boot on high-RAM hosts
     prewarm_background_lods: true,
+    // Minimum idle window (ms) after any foreground HTTP/disk request completes before background prewarm resumes
+    prewarm_foreground_grace_ms: 400,
     // Minimum total system RAM (GiB) required before enabling background LOD1-LOD3 sequential prewarming
     prewarm_high_lods_min_ram_gb: 24,
     // Subadmin/ADM0 levels prewarmed asynchronously on server boot (meta.dvsb + geom_lod0.dvsb)

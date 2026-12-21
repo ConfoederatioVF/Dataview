@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { Suspense, lazy } from 'react'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
 import {
@@ -9,9 +9,7 @@ import {
   type DecodedRaster,
   type ProjectionType,
 } from '@framework/geopng/types.ts'
-import { CityDetailsPanel } from './city_details_panel'
 import { HistoricalBorderDetailsPanel } from './historical_border_details_panel'
-import { RsnaTerritoryPanel } from './rsna_territory_panel'
 import {
   calculateSelectedCityAnchor,
   calculateSelectedHistoricalAnchor,
@@ -23,6 +21,13 @@ import {
 } from './use_rsna_layer'
 import type { FloatingInfoPanelItem } from './use_floating_info_panels'
 import type { FetchFullCityHints } from './use_stadester_cities'
+
+let CityDetailsPanel = lazy(() =>
+  import('./city_details_panel').then((arg0_m) => ({ default: arg0_m.CityDetailsPanel }))
+)
+let RsnaTerritoryPanel = lazy(() =>
+  import('./rsna_territory_panel').then((arg0_m) => ({ default: arg0_m.RsnaTerritoryPanel }))
+)
 
 export interface FloatingInfoPanelsOverlayProps {
   activeRsnaBucket: string
@@ -135,7 +140,7 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
 
   //Return statement
   return (
-    <>
+    <Suspense fallback={null}>
       {open_panels.map((arg0_panel) => {
         if (arg0_panel.type === 'city') {
           let anchor_pos = arg0_panel.anchorScreen || calculateSelectedCityAnchor({
@@ -253,6 +258,6 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
           />
         )
       })}
-    </>
+    </Suspense>
   )
 }

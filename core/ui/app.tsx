@@ -1,4 +1,4 @@
-import React, { useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { Suspense, lazy, useCallback, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AppMode,
   BinningConfig,
@@ -32,8 +32,6 @@ import { onConfigUpdate } from '@framework/config/config_hot_reload'
 import { ATLAS_CONFIG, MAP_CONFIG, OVERLAY_GRAPH_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, getDefaultBorderColourForBasemap, isPublicBuild, isRoleAllowed } from '@common'
 import { SidebarControls } from '@ui/leftbar/sidebar_controls'
 import { MapViewer } from '@ui/map/map_viewer'
-import { OverlayGraphPanel } from '@ui/map/overlay_graph_panel'
-import { AnalyticsDrawer } from '@ui/rightbar/analytics_drawer'
 import { TimelineBar, type CustomSpeedIncrement, type PlaybackSchedulerConfig, type PlaybackSpeedMode } from '@ui/bottombar/timeline_bar'
 import {
   DEFAULT_PLAYBACK_SCHEDULER_CONFIG,
@@ -42,7 +40,6 @@ import {
 } from '@ui/bottombar/playback_scheduler_utils'
 import { DEFAULT_CUSTOM_SPEED_INCREMENT, computeEffectivePlaybackSpeed } from '@ui/bottombar/timeline_speed_utils'
 import { MobileNavBar } from '@ui/bottombar/mobile_nav_bar'
-import { VideoExportModal } from '@ui/export/video_export_modal'
 import { Icon } from '@ui/components/icon'
 import { resetSourcesCollapsedDefault } from '@ui/components/sources_section'
 import { resetPolitySectionCollapsedDefaults } from '@ui/map/historical_border_details_panel'
@@ -85,6 +82,16 @@ import { buildInitialMapModes, useAppSettingsPersistence } from './use_app_setti
 import { useAppUrlSync } from './use_app_url_sync'
 
 export { getDefaultSelectorsForLayer }
+
+let AnalyticsDrawer = lazy(() =>
+  import('@ui/rightbar/analytics_drawer').then((arg0_m) => ({ default: arg0_m.AnalyticsDrawer }))
+)
+let OverlayGraphPanel = lazy(() =>
+  import('@ui/map/overlay_graph_panel').then((arg0_m) => ({ default: arg0_m.OverlayGraphPanel }))
+)
+let VideoExportModal = lazy(() =>
+  import('@ui/export/video_export_modal').then((arg0_m) => ({ default: arg0_m.VideoExportModal }))
+)
 
 /**
  * Synchronises the root `<html>` element's theme attribute, class list, and native colour-scheme hint.
@@ -1885,57 +1892,63 @@ export let App: React.FC = function () {
         />
 
         {/* ECharts Analytical View Panel (Top Right) */}
-        <AnalyticsDrawer
-          isOpen={is_analytics_visible}
-          isMobile={is_mobile}
-          onToggleOpen={handle_close_analytics}
-          raster={display_raster || active_raster}
-          scaleType={scale_type}
-          logSigma={log_sigma}
-          minOverride={min_val_override !== '' ? parseFloat(min_val_override) : undefined}
-          maxOverride={max_val_override !== '' ? parseFloat(max_val_override) : undefined}
-          selectedCountry={selected_countries[0] || null}
-          selectedCountries={selected_countries}
-          onSelectCountry={handle_select_country}
-          onClearCountries={handle_clear_countries}
-          countryStats={selected_countries.length > 0 ? country_stats : null}
-          isCalculatingStats={selected_countries.length > 0 && is_calculating_stats}
-          isSettingsDrawerOpen={settings_drawer_open}
-          excludedCategoryIds={excluded_category_ids}
-          isolatedCategoryIds={isolated_category_ids}
-          rasterKey={raster_version}
-          resetNonce={reset_nonce}
-          rsnaConfig={rsna_config}
-          onForceRefresh={handle_force_refresh_analytics}
-          onIsolateCategory={handle_toggle_isolate_category}
-          activeLayer={active_layer}
-          activeVariableSelectors={active_variable_selectors}
-          citiesMode={stadester_config.enabled}
-          currentYear={is_analytics_visible ? map_timeline_year : 1950}
-          isPlaying={is_playing}
-          onSelectCity={handle_select_city_key}
-          onChangeYear={handle_change_year}
-          stadesterDataset={stadester_config.dataset}
-          stadesterRegionPalette={stadester_config.regionPalette}
-        />
+        {is_analytics_visible && (
+          <Suspense fallback={null}>
+            <AnalyticsDrawer
+              isOpen={is_analytics_visible}
+              isMobile={is_mobile}
+              onToggleOpen={handle_close_analytics}
+              raster={display_raster || active_raster}
+              scaleType={scale_type}
+              logSigma={log_sigma}
+              minOverride={min_val_override !== '' ? parseFloat(min_val_override) : undefined}
+              maxOverride={max_val_override !== '' ? parseFloat(max_val_override) : undefined}
+              selectedCountry={selected_countries[0] || null}
+              selectedCountries={selected_countries}
+              onSelectCountry={handle_select_country}
+              onClearCountries={handle_clear_countries}
+              countryStats={selected_countries.length > 0 ? country_stats : null}
+              isCalculatingStats={selected_countries.length > 0 && is_calculating_stats}
+              isSettingsDrawerOpen={settings_drawer_open}
+              excludedCategoryIds={excluded_category_ids}
+              isolatedCategoryIds={isolated_category_ids}
+              rasterKey={raster_version}
+              resetNonce={reset_nonce}
+              rsnaConfig={rsna_config}
+              onForceRefresh={handle_force_refresh_analytics}
+              onIsolateCategory={handle_toggle_isolate_category}
+              activeLayer={active_layer}
+              activeVariableSelectors={active_variable_selectors}
+              citiesMode={stadester_config.enabled}
+              currentYear={is_analytics_visible ? map_timeline_year : 1950}
+              isPlaying={is_playing}
+              onSelectCity={handle_select_city_key}
+              onChangeYear={handle_change_year}
+              stadesterDataset={stadester_config.dataset}
+              stadesterRegionPalette={stadester_config.regionPalette}
+            />
+          </Suspense>
+        )}
       </div>
 
       {/* Transparent 2x2 Cinematic Overlay Graph (Prioritised for Timelapse Playbacks & Hide UI) */}
       {!is_og_capture && overlay_graph_config.enabled && (
-        <OverlayGraphPanel
-          appearanceOpenNonce={overlay_graph_appearance_nonce}
-          config={overlay_graph_config}
-          currentYear={timeline_year}
-          defaultLeftOffset={(ui_visible && !is_sidebar_collapsed && !is_headless_export && !is_timelapse_exporting && !is_mobile) ? (sidebar_width + 24) : undefined}
-          isHeadlessExport={is_headless_export}
-          isLightMode={light_mode}
-          isPlaying={is_playing}
-          isTimelineBarVisible={(ui_visible || is_timelapse_exporting || is_headless_export) && !timeline_collapsed}
-          isTimelapseExporting={is_timelapse_exporting}
-          setConfig={set_overlay_graph_config}
-          showTooltips={show_tooltips}
-          stadesterDataset={stadester_config.dataset}
-        />
+        <Suspense fallback={null}>
+          <OverlayGraphPanel
+            appearanceOpenNonce={overlay_graph_appearance_nonce}
+            config={overlay_graph_config}
+            currentYear={timeline_year}
+            defaultLeftOffset={(ui_visible && !is_sidebar_collapsed && !is_headless_export && !is_timelapse_exporting && !is_mobile) ? (sidebar_width + 24) : undefined}
+            isHeadlessExport={is_headless_export}
+            isLightMode={light_mode}
+            isPlaying={is_playing}
+            isTimelineBarVisible={(ui_visible || is_timelapse_exporting || is_headless_export) && !timeline_collapsed}
+            isTimelapseExporting={is_timelapse_exporting}
+            setConfig={set_overlay_graph_config}
+            showTooltips={show_tooltips}
+            stadesterDataset={stadester_config.dataset}
+          />
+        </Suspense>
       )}
 
       {/* Historical Timeline Scrubber Bar / Undocked Transparent Overlay Date */}
@@ -2077,28 +2090,30 @@ export let App: React.FC = function () {
 
       {/* Developer Video Export Modal */}
       {!isPublicBuild() && user_role === 'developer' && video_export_open && (
-        <VideoExportModal
-          activeLayerId={active_layer_id}
-          availableKeyframes={available_keyframes}
-          availableLayers={layers}
-          colorPalette={color_palette}
-          currentProjection={projection}
-          isOpen={video_export_open}
-          legendSubtitle={legend_subtitle}
-          legendTitle={legend_title}
-          maxVal={max_val}
-          maxYear={Math.max(
-            UfDate.getCurrentGmtDate().year,
-            available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : UfDate.getCurrentGmtDate().year
-          )}
-          minVal={min_val}
-          minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
-          onClose={() => set_video_export_open(false)}
-          onStartTimelapseExport={handle_start_timelapse_export}
-          overlayGraphEnabled={overlay_graph_config.enabled}
-          renderedCanvas={rendered_canvas}
-          timelineYear={timeline_year}
-        />
+        <Suspense fallback={null}>
+          <VideoExportModal
+            activeLayerId={active_layer_id}
+            availableKeyframes={available_keyframes}
+            availableLayers={layers}
+            colorPalette={color_palette}
+            currentProjection={projection}
+            isOpen={video_export_open}
+            legendSubtitle={legend_subtitle}
+            legendTitle={legend_title}
+            maxVal={max_val}
+            maxYear={Math.max(
+              UfDate.getCurrentGmtDate().year,
+              available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : UfDate.getCurrentGmtDate().year
+            )}
+            minVal={min_val}
+            minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
+            onClose={() => set_video_export_open(false)}
+            onStartTimelapseExport={handle_start_timelapse_export}
+            overlayGraphEnabled={overlay_graph_config.enabled}
+            renderedCanvas={rendered_canvas}
+            timelineYear={timeline_year}
+          />
+        </Suspense>
       )}
 
       {/* Mobile Bottom Navigation Bar */}

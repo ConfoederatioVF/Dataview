@@ -3,7 +3,6 @@
 @source "./main.tsx";
 @source "../common/panes";
 @source "../index.html";
-@import "maplibre-gl/dist/maplibre-gl.css";
 
 /* -- Vercengen themes & shadcn adaptation -- */
 :root {
@@ -372,7 +371,7 @@ icon,
 .material-icons,
 .ve-icon,
 [class*="material-icons"] {
-  font-family: 'Material Icons', sans-serif !important;
+  font-family: 'Material Icons' !important;
   font-weight: normal;
   font-style: normal;
   font-size: 1rem;
@@ -384,6 +383,10 @@ icon,
   white-space: nowrap;
   word-wrap: normal;
   direction: ltr;
+  overflow: hidden;
+  font-feature-settings: 'liga';
+  -webkit-font-feature-settings: 'liga';
+  text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   display: inline-flex;

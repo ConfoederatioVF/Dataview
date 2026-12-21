@@ -808,6 +808,26 @@ function scheduleTailwindCssHmr (arg0_server: any, arg1_reason: string): void {
 
 // https://vite.dev/config/
 export default defineConfig({
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks (arg0_id) {
+          let norm = arg0_id.replace(/\\/g, '/')
+          if (!norm.includes('/node_modules/'))
+            return undefined
+          if (norm.includes('/@deck.gl/') || norm.includes('/@luma.gl/') || norm.includes('/@loaders.gl/') || norm.includes('/@math.gl/'))
+            return 'vendor-deckgl'
+          if (norm.includes('/react-dom/') || norm.includes('/react/') || norm.includes('/scheduler/'))
+            return 'vendor-react'
+          if (norm.includes('/@radix-ui/') || norm.includes('/@floating-ui/'))
+            return 'vendor-radix'
+          if (norm.includes('/d3-'))
+            return 'vendor-d3'
+          return undefined
+        },
+      },
+    },
+  },
   optimizeDeps: {
     entries: ['index.html'],
   },
@@ -818,6 +838,14 @@ export default defineConfig({
     allowedHosts: true,
     hmr: {
       timeout: 30000,
+    },
+    warmup: {
+      clientFiles: [
+        './index.html',
+        './core/main.tsx',
+        './core/ui/app.tsx',
+        './core/ui/map/map_viewer.tsx',
+      ],
     },
     watch: {
       ignored: [

@@ -173,12 +173,6 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   )
     ? ((window as any).__DATAVIEW_INITIAL_LAYERS__ as Record<string, ParsedDataLayer>)
     : null
-  if (preloaded_layers && typeof window !== 'undefined') {
-    ;(window as any).__layersLoaded = true
-    let pre_stad = preloaded_layers.stadester || (Object.values(preloaded_layers) as ParsedDataLayer[]).find((arg0_l) => arg0_l.id.includes('stadester'))
-    if (pre_stad)
-      STADESTER_CONFIG.stadester = pre_stad
-  }
 
   let [layers, set_layers] = useState<Record<string, ParsedDataLayer>>(() => preloaded_layers || {})
   let [active_layer_id, set_active_layer_id] = useState<string | null>(

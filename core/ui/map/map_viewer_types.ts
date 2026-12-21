@@ -19,6 +19,7 @@ import type {
   CountryStats,
 } from '@framework/geopng/polygon_binning.ts'
 import type { ParsedDataLayer } from '@server/layer_parser.ts'
+import type { LandMaskData } from '@framework/raster/land_mask_client.ts'
 import type { UrlCameraState } from '@framework/utils/url_state.ts'
 import type { UserRole } from '@common'
 import type { RsnaConfig } from './use_rsna_layer'
@@ -66,6 +67,9 @@ export interface MapViewerProps {
   isPlaying?: boolean
   isTimelapseExporting?: boolean
   isolatedCategoryIds?: number[]
+  landMask?: LandMaskData | null
+  landMaskLoading?: boolean
+  landMaskNeeded?: boolean
   landSurfaceMode?: 'raster' | 'vector'
   legendPosition?: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-centre' | 'bottom-centre'
   legendSubtitle?: string

@@ -179,6 +179,7 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
                   let active_region_key = (hovered_city && (hovered_city.region || hovered_coords))
                     ? REGION_DEFINITIONS[resolveRegionIndex(hovered_city.region, hovered_coords)]?.key
                     : null
+                  let filter_hint = t.mapPanels.stadesterLegend.filterRegionTriState || t.mapPanels.stadesterLegend.filterRegion || 'Toggle status. Green: Filter for. Red: Filter against'
                   return region_chips.map((arg0_chip) => {
                     let is_excluded = excluded_region_set.has(arg0_chip.key)
                     let is_hovered = Boolean(active_region_key && arg0_chip.key === active_region_key)
@@ -197,6 +198,7 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
                       <button
                         key={arg0_chip.key}
                         type="button"
+                        aria-label={`${arg0_chip.name}: ${filter_hint}`}
                         aria-pressed={is_selected || is_excluded}
                         data-filter-state={filter_state}
                         onClick={() => {
@@ -208,7 +210,7 @@ export let StadesterLegendCard: React.FC<StadesterLegendCardProps> = React.memo(
                           if (on_toggle_region)
                             on_toggle_region(arg0_chip.key, 'exclude')
                         }}
-                        title={`${arg0_chip.name} — ${t.mapPanels.stadesterLegend.filterRegionTriState || t.mapPanels.stadesterLegend.filterRegion || 'Click: Show only (green) → Hide (red) → Neutral (grey)'}`}
+                        title={filter_hint}
                         className={`flex items-center gap-1.5 text-[11px] leading-tight font-medium px-1.5 py-0.5 border rounded-none cursor-pointer transition-colors ${chip_state_class} ${is_dimmed ? 'opacity-50 hover:opacity-90' : ''}`}
                       >
                         <span className="w-2 h-2 rounded-none shrink-0 border border-border" style={{ backgroundColor: arg0_chip.colour }} />

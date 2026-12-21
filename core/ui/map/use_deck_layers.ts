@@ -23,6 +23,7 @@ import {
 } from './use_historical_borders_layer'
 import { buildRsnaDeckLayers, type RsnaConfig, type RsnaSliceData } from './use_rsna_layer'
 import { getActiveFastGpuOverride } from '@framework/raster/gpu_fast_push.ts'
+import type { LandMaskData } from '@framework/raster/land_mask_client.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import {
@@ -165,6 +166,7 @@ export interface UseDeckLayersParams {
   isPlaying?: boolean
   isolatedCategoryIds?: number[]
   landGeoJson: any
+  landMask?: LandMaskData | null
   landSurfaceRenderMode?: 'raster' | 'vector'
   landSurfaceVectorData?: any | null
   logSigma?: number
@@ -1101,6 +1103,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           image: null,
           invertPalette: fast_ov ? fast_ov.invertPalette : Boolean(invert_palette),
           isolatedCategoryIds: fast_ov ? [] : (options.isolatedCategoryIds || []),
+          landMask: fast_ov ? fast_ov.landMask : (options.landMask ?? null),
           legendType: fast_ov ? fast_ov.legendType : (options.activeLayer?.legend?.type || ''),
           logSigma: fast_ov ? fast_ov.logSigma : (options.logSigma ?? 1.0),
           maxVal: gpu_max,
@@ -1280,6 +1283,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.onSelectDrawnPolygon,
     options.excludedCategoryIds,
     options.isolatedCategoryIds,
+    options.landMask,
     options.landSurfaceRenderMode,
     land_surface_vector_feats,
     options.rsnaEnabled,

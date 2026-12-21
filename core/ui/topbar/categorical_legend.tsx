@@ -407,7 +407,7 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
                           >
                             {arg0_row.items.map((arg0_row_item) => {
                               let cat = arg0_row_item.data
-                              let filter_hint = t.hollinger?.filterClassTriState || t.hollinger?.filterClass || 'Click: Show only (green) → Hide (red) → Neutral (grey)'
+                              let filter_hint = t.hollinger?.filterClassTriState || t.hollinger?.filterClass || 'Toggle status. Green: Filter for. Red: Filter against'
                               let full_label = arg0_row_item.full_label
                               let is_excluded = excluded_set.has(cat.id)
                               let is_hovered = active_class_id === cat.id
@@ -430,7 +430,7 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
                                 <button
                                   key={is_truncated ? undefined : `${arg0_sec.id}_${cat.id}`}
                                   type="button"
-                                  aria-label={`${full_label} — ${filter_hint}`}
+                                  aria-label={`${full_label}: ${filter_hint}`}
                                   aria-pressed={is_isolated || is_excluded}
                                   data-filter-state={filter_state}
                                   data-legend-chip="true"
@@ -447,7 +447,7 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
                                     if (on_toggle_isolate_class)
                                       on_toggle_isolate_class(cat.id, 'exclude')
                                   }}
-                                  title={is_truncated ? undefined : `${full_label} — ${filter_hint}`}
+                                  title={is_truncated ? undefined : filter_hint}
                                   className={`flex items-center gap-1.5 px-1.5 py-0.5 text-[11px] leading-tight font-medium border rounded-none cursor-pointer transition-colors whitespace-nowrap ${is_truncated ? 'min-w-0 shrink' : 'shrink-0'} ${chip_state_class} ${is_dimmed ? 'opacity-50 hover:opacity-90' : ''}`}
                                 >
                                   <span
@@ -471,12 +471,15 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
                                       sideOffset={6}
                                       className="z-[60] max-w-[calc(100vw-24px)] whitespace-normal sm:whitespace-nowrap"
                                     >
-                                      <div className="flex items-center gap-1.5">
-                                        <span
-                                          className="w-2 h-2 rounded-none shrink-0 border border-border"
-                                          style={{ backgroundColor: swatch_rgb }}
-                                        />
-                                        <span className="font-medium text-popover-foreground">{full_label}</span>
+                                      <div className="flex flex-col gap-0.5">
+                                        <div className="flex items-center gap-1.5">
+                                          <span
+                                            className="w-2 h-2 rounded-none shrink-0 border border-border"
+                                            style={{ backgroundColor: swatch_rgb }}
+                                          />
+                                          <span className="font-medium text-popover-foreground">{full_label}</span>
+                                        </div>
+                                        <span className="text-muted-foreground">{filter_hint}</span>
                                       </div>
                                     </TooltipContent>
                                   </Tooltip>

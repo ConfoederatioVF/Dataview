@@ -100,10 +100,12 @@ export interface RenderRasterOptions {
   breaks?: number[]
   clipMax?: boolean
   invertPalette?: boolean
+  landMask?: { bits: Uint8Array; height: number; width: number } | null
   logSigma: number
   maxVal: number
   midpoint?: number
   minVal: number
+  nonLandOpacity?: number
   opacity?: number
   palette: ColorPalette
   projection?: ProjectionType
@@ -247,12 +249,24 @@ export function renderRasterToCanvas (
   let lut = getPaletteLUT(options.palette, Boolean(options.invertPalette))
 
   //Precompute 32-bit packed ABGR color table for 4x faster writes
+  let land_mask = options.landMask || null
+  let non_land_opacity = (options.nonLandOpacity !== undefined && Number.isFinite(options.nonLandOpacity))
+    ? Math.max(0, Math.min(1, options.nonLandOpacity))
+    : 1
+  let apply_land_mask = Boolean(land_mask && land_mask.width > 0 && land_mask.height > 0 && non_land_opacity < 0.999)
+  let land_mask_bits = apply_land_mask ? land_mask!.bits : null
+  let land_mask_h = apply_land_mask ? land_mask!.height : 0
+  let land_mask_same_dims = Boolean(apply_land_mask && land_mask!.width === out_width && land_mask!.height === out_height)
+  let land_mask_w = apply_land_mask ? land_mask!.width : 0
+  let non_land_alpha = Math.round(non_land_opacity*255)
   let lut32 = new Uint32Array(256)
+  let lut32_non_land = new Uint32Array(256)
   for (let i = 0; i < 256; i++) {
     let b = lut[i*3 + 2]
     let g = lut[i*3 + 1]
     let r = lut[i*3]
     lut32[i] = (255 << 24) | (b << 16) | (g << 8) | r
+    lut32_non_land[i] = (non_land_alpha << 24) | (b << 16) | (g << 8) | r
   }
 
   let clip_max = Boolean(options.clipMax)
@@ -302,7 +316,22 @@ export function renderRasterToCanvas (
       }
 
       let lut_idx = Math.floor(norm*255)
-      pixels32[i] = lut32[lut_idx]
+      if (apply_land_mask && land_mask_bits) {
+        let mask_idx: number
+        if (land_mask_same_dims) {
+          mask_idx = i
+        } else {
+          let py = Math.floor(i/out_width)
+          let px = i - py*out_width
+          let my = Math.min(land_mask_h - 1, Math.floor((py/out_height)*land_mask_h))
+          let mx = Math.min(land_mask_w - 1, Math.floor((px/out_width)*land_mask_w))
+          mask_idx = my*land_mask_w + mx
+        }
+        let is_land = ((land_mask_bits[mask_idx >>> 3] >>> (mask_idx & 7)) & 1) !== 0
+        pixels32[i] = is_land ? lut32[lut_idx] : lut32_non_land[lut_idx]
+      } else {
+        pixels32[i] = lut32[lut_idx]
+      }
     }
   } else {
     //General path: custom breaks or pseudo-log transformation
@@ -346,7 +375,22 @@ export function renderRasterToCanvas (
       }
 
       let lut_idx = Math.floor(norm*255)
-      pixels32[i] = lut32[lut_idx]
+      if (apply_land_mask && land_mask_bits) {
+        let mask_idx: number
+        if (land_mask_same_dims) {
+          mask_idx = i
+        } else {
+          let py = Math.floor(i/out_width)
+          let px = i - py*out_width
+          let my = Math.min(land_mask_h - 1, Math.floor((py/out_height)*land_mask_h))
+          let mx = Math.min(land_mask_w - 1, Math.floor((px/out_width)*land_mask_w))
+          mask_idx = my*land_mask_w + mx
+        }
+        let is_land = ((land_mask_bits[mask_idx >>> 3] >>> (mask_idx & 7)) & 1) !== 0
+        pixels32[i] = is_land ? lut32[lut_idx] : lut32_non_land[lut_idx]
+      } else {
+        pixels32[i] = lut32[lut_idx]
+      }
     }
   }
 

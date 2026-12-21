@@ -35,6 +35,7 @@ import { handleOverlayGraphRoute } from './routes/overlay_graph_routes.ts'
 import { handleRsnaRoute } from './routes/rsna_routes.ts'
 import { handleUrlRoute } from './routes/url_routes.ts'
 import { clearRsnaCache } from './RsnaService.ts'
+import { handleRasterLandMask } from './routes/raster_land_mask_route.ts'
 import {
   handleRasterBin,
   handleRasterBounding,
@@ -551,6 +552,12 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     //Route 4c: GET /api/raster/sample (exact full-resolution single-pixel query)
     if (pathname === '/raster/sample' || pathname === '/api/raster/sample') {
       handleRasterSample({ breakdown_cache, query, registry, req, res })
+      return
+    }
+
+    //Route 4d: GET /api/raster/land_mask (1-bit packed land/ocean mask for continuous non-land opacity)
+    if (pathname === '/raster/land_mask' || pathname === '/api/raster/land_mask') {
+      handleRasterLandMask({ query, registry, req, res })
       return
     }
 

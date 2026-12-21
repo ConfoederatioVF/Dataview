@@ -185,6 +185,65 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
 
   let skip_blur_ref = useRef<boolean>(false)
 
+  let commit_break_edit = function (arg0_index: number) {
+    let parsed = parseFloat(editing_value.trim().replace(/,/g, '.'))
+    if (Number.isFinite(parsed) && on_update_breaks) {
+      let current_breaks = break_points.map((b) => b.val)
+      let new_breaks = current_breaks.map((b, idx) => ((idx === arg0_index) ? parsed : b))
+      new_breaks.sort((a, b) => a - b)
+      on_update_breaks(new_breaks)
+    }
+    set_editing_index(null)
+  }
+
+  let render_break_control = function (arg0_bp: { label: string; pct: number; val: number }, arg1_index: number) {
+    let is_editing = (editing_index === arg1_index)
+    if (is_editing) {
+      return (
+        <input
+          type="text"
+          inputMode="decimal"
+          autoFocus
+          value={editing_value}
+          onChange={(e) => set_editing_value(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              skip_blur_ref.current = true
+              commit_break_edit(arg1_index)
+            } else if (e.key === 'Escape') {
+              skip_blur_ref.current = true
+              set_editing_index(null)
+            }
+          }}
+          onBlur={() => {
+            if (skip_blur_ref.current) {
+              skip_blur_ref.current = false
+              return
+            }
+            commit_break_edit(arg1_index)
+          }}
+          className={`${is_mobile ? 'w-14 h-[var(--body-font-size)] text-[var(--body-font-size)] leading-none' : 'w-16 h-6 text-[var(--body-font-size)]'} px-1 font-bold bg-background border border-primary text-foreground text-center rounded-none z-30 shadow-lg focus:outline-none`}
+          title={t.hud.enterAbsoluteBreak}
+        />
+      )
+    }
+
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          skip_blur_ref.current = false
+          set_editing_index(arg1_index)
+          set_editing_value(arg0_bp.val.toString())
+        }}
+        className={`whitespace-nowrap ${is_mobile ? 'block p-0 text-[var(--body-font-size)] leading-none' : 'px-1 py-0.2 text-[var(--body-font-size)]'} cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted rounded-none transition-colors underline decoration-dotted decoration-muted-foreground/60 underline-offset-2`}
+        title={t.hud.clickToSetBreak}
+      >
+        {arg0_bp.label}
+      </button>
+    )
+  }
+
   handle_resize_mouse_down = function (e: React.MouseEvent) {
     e.preventDefault()
     e.stopPropagation()
@@ -300,7 +359,7 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
   return (
     <div
       style={{ width: (typeof current_width === 'number') ? `${current_width}px` : current_width }}
-      className={`relative w-full rounded-none border border-border bg-card/95 backdrop-blur-md ${is_mobile ? 'p-1.5 px-2 pb-1.5 shadow-md' : 'p-[var(--padding)] pb-3 shadow-lg'} text-[var(--body-font-size)] text-card-foreground select-none font-sans`}
+      className={`relative w-full rounded-none border border-border bg-card/95 backdrop-blur-md ${is_mobile ? 'px-2 py-0 shadow-md' : 'p-[var(--padding)] pb-3 shadow-lg'} text-[var(--body-font-size)] text-card-foreground select-none font-sans`}
     >
       {/* Draggable Right Border Resize Handle */}
       {(!is_mobile && on_resize_width && typeof current_width === 'number') && (
@@ -315,29 +374,29 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
 
       {/* Legend Title, Subtitle & Hover Value Readout */}
       {is_mobile ? (
-        <div className="flex items-center justify-between mb-1 gap-1.5 text-[11px] leading-none">
-          <div className="flex items-center gap-1.5 min-w-0 overflow-hidden">
-            <span className="font-bold text-foreground truncate max-w-[150px]">
+        <div className="flex items-center justify-between gap-1.5 py-1.5 text-[var(--body-font-size)] leading-none">
+          <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-hidden">
+            <span className="font-bold text-foreground text-[var(--body-font-size)] leading-none truncate">
               {legend_title}
             </span>
-            <span className="text-[10px] text-muted-foreground capitalize bg-muted px-1.5 py-0.5 shrink-0">
+            <span className="text-[10px] leading-none text-muted-foreground capitalize bg-muted px-1.5 py-[2px] shrink-0">
               {scale_type}
             </span>
             {country_name && (
-              <span className="text-[10px] font-bold text-foreground bg-primary/20 border border-primary/40 px-1.5 py-0.5 flex items-center gap-1 shrink-0 truncate max-w-[100px]">
+              <span className="text-[10px] leading-none font-bold text-foreground bg-primary/20 border border-primary/40 px-1.5 py-[2px] flex items-center gap-1 shrink-0 truncate max-w-[100px]">
                 <span className="w-1 h-1 bg-primary shrink-0" />
                 <span className="truncate">{country_name}</span>
               </span>
             )}
           </div>
 
-          <div className="shrink-0 text-right">
+          <div className="shrink-0 text-right leading-none">
             {current_val !== null && current_val !== undefined && Number.isFinite(current_val) ? (
-              <span className="font-bold text-primary bg-primary/10 px-1.5 py-0.5 text-[11px]">
+              <span className="font-bold text-primary bg-primary/10 px-1.5 py-[2px] text-[var(--body-font-size)] leading-none">
                 {formatLegendValue(current_val)}
               </span>
             ) : (
-              <span className="text-[10px] text-muted-foreground font-light">
+              <span className="text-[10px] leading-none text-muted-foreground font-light">
                 {formatLegendValue(min_val)} → {formatLegendValue(max_val)}
               </span>
             )}
@@ -382,7 +441,7 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
       )}
 
       {/* Gradient Bar with Breaks & Active Value Needle */}
-      <div className={`relative w-full ${is_mobile ? 'my-1' : 'my-1.5'}`}>
+      <div className={`relative w-full ${is_mobile ? 'my-0' : 'my-1.5'}`}>
         <div
           className={`relative ${is_mobile ? 'h-2.5' : 'h-4.5'} w-full rounded-none border border-border/80 shadow-inner overflow-hidden`}
           style={{ background: gradient }}
@@ -413,84 +472,71 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
       </div>
 
       {/* Ticks and aligned break values with click-to-edit */}
-      <div className={`relative w-full ${is_mobile ? 'h-4 mt-0.5' : 'h-7 mt-1'}`}>
-        {break_points.map((bp, i) => {
-          let is_editing = (editing_index === i)
-          let is_first = (i === 0)
-          let is_last = (i === break_points.length - 1)
-          if (is_mobile && !is_first && !is_last && i !== Math.floor(break_points.length / 2))
-            return null
-          let alignment = (is_first)
-            ? 'items-start -translate-x-0'
-            : (is_last)
-              ? 'items-end -translate-x-full'
-              : 'items-center -translate-x-1/2'
+      {is_mobile ? (
+        <div className="relative w-full py-1.5 text-[var(--body-font-size)] leading-none">
+          {break_points.map((bp, i) => {
+            let is_first = (i === 0)
+            let is_last = (i === break_points.length - 1)
+            if (!is_first && !is_last && i !== Math.floor(break_points.length/2))
+              return null
+            let tick_align = is_first ? '' : (is_last ? '-translate-x-full' : '-translate-x-1/2')
+            return (
+              <div
+                key={`tick-${i}`}
+                className={`absolute top-[1px] w-[1px] h-[3px] bg-border/80 pointer-events-none ${tick_align}`}
+                style={{ left: `${bp.pct}%` }}
+              />
+            )
+          })}
+          <div className="relative w-full leading-none">
+            <span aria-hidden="true" className="invisible block text-[var(--body-font-size)] leading-none">&nbsp;</span>
+            {break_points.map((bp, i) => {
+              let is_first = (i === 0)
+              let is_last = (i === break_points.length - 1)
+              if (!is_first && !is_last && i !== Math.floor(break_points.length/2))
+                return null
+              let alignment = (is_first)
+                ? '-translate-x-0'
+                : (is_last)
+                  ? '-translate-x-full'
+                  : '-translate-x-1/2'
 
-          return (
-            <div
-              key={i}
-              className={`absolute top-0 flex flex-col ${is_mobile ? 'text-[9px]' : 'text-[var(--body-font-size)]'} text-muted-foreground font-light ${alignment}`}
-              style={{ left: `${bp.pct}%` }}
-            >
-              <div className={`w-[1px] ${is_mobile ? 'h-0.5 mb-0' : 'h-1 mb-0.5'} bg-border/80`} />
-              {is_editing ? (
-                <input
-                  type="text"
-                  inputMode="decimal"
-                  autoFocus
-                  value={editing_value}
-                  onChange={(e) => set_editing_value(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      skip_blur_ref.current = true
-                      let parsed = parseFloat(editing_value.trim().replace(/,/g, '.'))
-                      if (Number.isFinite(parsed) && on_update_breaks) {
-                        let current_breaks = break_points.map((b) => b.val)
-                        let new_breaks = current_breaks.map((b, idx) => ((idx === i) ? parsed : b))
-                        new_breaks.sort((a, b) => a - b)
-                        on_update_breaks(new_breaks)
-                      }
-                      set_editing_index(null)
-                    } else if (e.key === 'Escape') {
-                      skip_blur_ref.current = true
-                      set_editing_index(null)
-                    }
-                  }}
-                  onBlur={() => {
-                    if (skip_blur_ref.current) {
-                      skip_blur_ref.current = false
-                      return
-                    }
-                    let parsed = parseFloat(editing_value.trim().replace(/,/g, '.'))
-                    if (Number.isFinite(parsed) && on_update_breaks) {
-                      let current_breaks = break_points.map((b) => b.val)
-                      let new_breaks = current_breaks.map((b, idx) => ((idx === i) ? parsed : b))
-                      new_breaks.sort((a, b) => a - b)
-                      on_update_breaks(new_breaks)
-                    }
-                    set_editing_index(null)
-                  }}
-                  className={`${is_mobile ? 'w-12 h-4 text-[9px]' : 'w-16 h-6 text-[var(--body-font-size)]'} px-1 font-bold bg-background border border-primary text-foreground text-center rounded-none z-30 shadow-lg focus:outline-none`}
-                  title={t.hud.enterAbsoluteBreak}
-                />
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => {
-                    skip_blur_ref.current = false
-                    set_editing_index(i)
-                    set_editing_value(bp.val.toString())
-                  }}
-                  className={`whitespace-nowrap ${is_mobile ? 'px-0.5 text-[9px]' : 'px-1 py-0.2 text-[var(--body-font-size)]'} cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted rounded-none transition-colors underline decoration-dotted decoration-muted-foreground/60 underline-offset-2`}
-                  title={t.hud.clickToSetBreak}
+              return (
+                <div
+                  key={i}
+                  className={`absolute top-0 flex items-center text-[var(--body-font-size)] leading-none text-muted-foreground font-light ${alignment}`}
+                  style={{ left: `${bp.pct}%` }}
                 >
-                  {bp.label}
-                </button>
-              )}
-            </div>
-          )
-        })}
-      </div>
+                  {render_break_control(bp, i)}
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      ) : (
+        <div className="relative w-full h-7 mt-1">
+          {break_points.map((bp, i) => {
+            let is_first = (i === 0)
+            let is_last = (i === break_points.length - 1)
+            let alignment = (is_first)
+              ? 'items-start -translate-x-0'
+              : (is_last)
+                ? 'items-end -translate-x-full'
+                : 'items-center -translate-x-1/2'
+
+            return (
+              <div
+                key={i}
+                className={`absolute top-0 flex flex-col text-[var(--body-font-size)] text-muted-foreground font-light ${alignment}`}
+                style={{ left: `${bp.pct}%` }}
+              >
+                <div className="w-[1px] h-1 mb-0.5 bg-border/80" />
+                {render_break_control(bp, i)}
+              </div>
+            )
+          })}
+        </div>
+      )}
     </div>
   )
 })

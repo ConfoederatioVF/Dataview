@@ -2,6 +2,7 @@ import { color as colorModule, Layer, picking, project32 } from '@deck.gl/core'
 import type { CountryFeature } from '@framework/geopng/polygon_binning.ts'
 import { transformValue } from '@framework/geopng/scales.ts'
 import type { ColorPalette, DecodedRaster, ProjectionType, ScaleType } from '@framework/geopng/types.ts'
+import { unpackLandMaskToU8, type LandMaskData } from '@framework/raster/land_mask_client.ts'
 import type { CategoricalLegendEntry } from '@server/layer_parser.ts'
 import {
   beginGpuStreamingTarget,
@@ -133,6 +134,7 @@ uniform sampler2D bitmapTexture;
 uniform sampler2D paletteLutTexture;
 uniform sampler2D rowAreaTexture;
 uniform sampler2D countryMaskTexture;
+uniform sampler2D landMaskTexture;
 
 in vec2 vTexCoord;
 in vec2 vTexPos;
@@ -318,6 +320,11 @@ void main(void) {
     norm = clamp(norm, 0.0, 1.0);
     int lutIdx = clamp(int(floor(norm * 255.0)), 0, 255);
     mappedColor = texelFetch(paletteLutTexture, ivec2(lutIdx, 0), 0);
+    if (numericRaster.params3.w > 0.5) {
+      float isLand = texture(landMaskTexture, uv).r;
+      float nonLandOp = clamp(numericRaster.params3.z, 0.0, 1.0);
+      mappedColor.a *= mix(nonLandOp, 1.0, isLand);
+    }
   }
 
   fragColor = vec4(mappedColor.rgb, mappedColor.a * layer.opacity);
@@ -341,6 +348,7 @@ export interface GpuNumericRasterLayerProps extends TesselatedBitmapLayerProps {
   excludedCategoryIds?: number[]
   invertPalette?: boolean
   isolatedCategoryIds?: number[]
+  landMask?: LandMaskData | null
   legendType?: string
   logSigma?: number
   midpoint?: number
@@ -368,6 +376,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     excludedCategoryIds: { compare: false, type: 'array', value: [] },
     invertPalette: false,
     isolatedCategoryIds: { compare: false, type: 'array', value: [] },
+    landMask: { compare: false, type: 'object', value: null },
     legendType: '',
     logSigma: 1.0,
     midpoint: undefined,
@@ -445,6 +454,9 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
       dummyF32Texture: dummy_f32,
       dummyWhiteTexture: dummy_white,
       gpuDeviceOwner: device_owner,
+      landMaskKey: '',
+      landMaskScratch: null,
+      landMaskTexture: null,
       lastRasterData: null,
       lastRasterToken: null,
       lutSig: '',
@@ -676,6 +688,47 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     } else if (state.countryMaskSig !== '') {
       state.countryMaskSig = ''
     }
+
+    //5. Upload reusable R8UNORM land mask texture for continuous layers with configured non-land opacity < 1
+    let land_mask = props.landMask
+    let non_land_op_state = (props.nonLandOpacity !== undefined && Number.isFinite(props.nonLandOpacity))
+      ? Math.max(0, Math.min(1, props.nonLandOpacity))
+      : 1.0
+    if (!is_categorical && !is_land_surface && non_land_op_state < 0.999 && land_mask && land_mask.width > 0 && land_mask.height > 0) {
+      let existing_alive = isGpuTextureAlive(state.landMaskTexture, device)
+      if (!existing_alive || land_mask.key !== state.landMaskKey) {
+        let mask_u8 = unpackLandMaskToU8(land_mask, state.landMaskScratch)
+        state.landMaskScratch = mask_u8
+        let needs_alloc = !existing_alive ||
+          state.landMaskTexture.width !== land_mask.width ||
+          state.landMaskTexture.height !== land_mask.height
+        if (needs_alloc) {
+          state.landMaskTexture?.destroy?.()
+          state.landMaskTexture = device.createTexture({
+            data: mask_u8,
+            dimension: '2d',
+            format: 'r8unorm',
+            height: land_mask.height,
+            mipLevels: 1,
+            sampler: {
+              addressModeU: 'clamp-to-edge',
+              addressModeV: 'clamp-to-edge',
+              magFilter: 'nearest',
+              minFilter: 'nearest',
+            },
+            usage: TEXTURE_USAGE_SAMPLE_COPY_DST,
+            width: land_mask.width,
+          })
+        } else {
+          state.landMaskTexture.copyImageData({
+            data: mask_u8,
+            height: land_mask.height,
+            width: land_mask.width,
+          })
+        }
+        state.landMaskKey = land_mask.key
+      }
+    }
   }
 
   /**
@@ -760,11 +813,12 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
             breaks6: [0, 0, 0, 0],
             breaks7: [0, 0, 0, 0],
             countryMaskTexture: state.dummyWhiteTexture,
+            landMaskTexture: state.dummyWhiteTexture,
             paletteLutTexture: state.paletteLutTexture,
             params0: [0, 0, 0, 1],
             params1: [1, 1e9, 0, 1],
             params2: [0, 0, 0, 0],
-            params3: [0, 0, 1, 1],
+            params3: [0, 0, 1, 0],
             rowAreaTexture: state.dummyF32Texture,
           },
         })
@@ -842,6 +896,13 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     for (let i = 0; i < sorted_breaks.length && i < 32; i++)
       b_arr[i] = sorted_breaks[i]
 
+    let has_land_mask = Boolean(
+      render_mode === 0 &&
+      non_land_op < 0.999 &&
+      props.landMask &&
+      isGpuTextureAlive(state.landMaskTexture, this.context?.device)
+    )
+
     model.shaderInputs.setProps({
       bitmap: {
         bitmapTexture: state.activeNumericTexture,
@@ -861,11 +922,12 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
         breaks6: [b_arr[24], b_arr[25], b_arr[26], b_arr[27]],
         breaks7: [b_arr[28], b_arr[29], b_arr[30], b_arr[31]],
         countryMaskTexture: has_country_mask ? state.countryMaskTexture : state.dummyWhiteTexture,
+        landMaskTexture: has_land_mask ? state.landMaskTexture : state.dummyWhiteTexture,
         paletteLutTexture: state.paletteLutTexture,
         params0: [render_mode, scale_mode, t_min, inv_range],
         params1: [inv_two_sigma, has_clip_min ? clip_min_threshold : 0, has_clip_max ? clip_max_threshold : 0, has_clip_min ? 1 : 0],
         params2: [has_clip_max ? 1 : 0, has_country_mask ? 1 : 0, has_filter ? 1 : 0, has_filter ? phase_mask : 0],
-        params3: [num_segments, state.activeTextureIsUnormU8 ? 1 : 0, non_land_op, props.raster.fullHeight || props.raster.height],
+        params3: [num_segments, state.activeTextureIsUnormU8 ? 1 : 0, non_land_op, has_land_mask ? 1 : 0],
         rowAreaTexture: state.rowAreaTexture || state.dummyF32Texture,
       },
     })
@@ -894,6 +956,8 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
       state.paletteLutTexture?.destroy?.()
       state.rowAreaTexture?.destroy?.()
       state.countryMaskTexture?.destroy?.()
+      state.landMaskTexture?.destroy?.()
+      state.landMaskScratch = null
       state.dummyF32Texture?.destroy?.()
       state.dummyWhiteTexture?.destroy?.()
     }

@@ -46,6 +46,7 @@ import { resetPolitySectionCollapsedDefaults } from '@ui/map/historical_border_d
 import { useStadesterCities } from '@ui/map/use_stadester_cities'
 import { isStadesterTimelineWindowCovered } from '@framework/stadester/stadester_timeline_registry.ts'
 import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
+import { useContinuousLandMask } from '@framework/raster/land_mask_client.ts'
 import { useRasterPipeline } from '@framework/raster/use_raster_pipeline.ts'
 import { useRasterRenderer } from '@framework/raster/use_raster_renderer.ts'
 import { useTimelapseExportOrchestrator } from '@ui/export/use_timelapse_export_orchestrator.ts'
@@ -1024,6 +1025,12 @@ export let App: React.FC = function () {
     isHoverOnly: false,
   })
 
+  let continuous_land_mask = useContinuousLandMask({
+    activeLayer: is_manual_raster_active ? null : active_layer,
+    isPlaying: is_playing,
+    timelineYear: map_timeline_year,
+  })
+
   let { rasterBounds: raster_bounds, renderedCanvas: rendered_canvas } = useRasterRenderer({
     activeCountries: active_countries,
     activeLayer: active_layer,
@@ -1037,6 +1044,7 @@ export let App: React.FC = function () {
     excludedCategoryIds: excluded_category_ids,
     invertPalette: invert_palette,
     isolatedCategoryIds: isolated_category_ids,
+    landMask: continuous_land_mask.landMask,
     logSigma: log_sigma,
     maxVal: max_val,
     midpoint: active_midpoint,
@@ -1852,6 +1860,9 @@ export let App: React.FC = function () {
           excludedCategoryIds={excluded_category_ids}
           isLoadingLayers={is_loading_layers}
           isolatedCategoryIds={isolated_category_ids}
+          landMask={continuous_land_mask.landMask}
+          landMaskLoading={continuous_land_mask.isLoading}
+          landMaskNeeded={continuous_land_mask.needed}
           landSurfaceMode={land_surface_mode}
           onChangeLandSurfaceMode={set_land_surface_mode}
           onChangeRsnaConfig={set_rsna_config}

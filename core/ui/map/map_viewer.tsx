@@ -1281,6 +1281,10 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       !hollinger_vector.isLoading &&
       hollinger_vector.geojson
     )
+    let og_land_mask_ready = !props.landMaskNeeded || Boolean(
+      !props.landMaskLoading &&
+      props.landMask
+    )
     let active_basemap_tile_count = 0
     let active_basemap_loaded_count = 0
     let og_basemap_ready = (basemap === 'none' || projection === 'EqualEarth')
@@ -1326,6 +1330,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       og_stadester_ready &&
       og_rsna_ready &&
       og_hollinger_vec_ready &&
+      og_land_mask_ready &&
       og_countries_ready
     )
 
@@ -1337,7 +1342,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       ? (hollinger_vector.snapYear ?? null)
       : null
     let expect_stadester_labels = Boolean(stadester_labels_enabled && worker_result.labels.length > 0)
-    let og_commit_sig = `${props.activeLayerId || ''}:${worker_result.labels.length}:${stadester_point_count}:${fonts_ready ? 1 : 0}:${raster?.width || 0}x${raster?.height || 0}:${historical_borders_result.bordersData?.tag || ''}`
+    let og_commit_sig = `${props.activeLayerId || ''}:${worker_result.labels.length}:${stadester_point_count}:${fonts_ready ? 1 : 0}:${raster?.width || 0}x${raster?.height || 0}:${props.landMask?.key || ''}:${historical_borders_result.bordersData?.tag || ''}`
     if (!og_data_ready || win_any.__ogLastCommittedSig !== og_commit_sig)
       win_any.__ogFrameCommitted = false
     win_any.__ogCommitSig = og_commit_sig
@@ -1357,6 +1362,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       fontsReady: og_fonts_ready,
       frameCommitted: Boolean(win_any.__ogFrameCommitted),
       hollingerVectorReady: og_hollinger_vec_ready,
+      landMaskReady: og_land_mask_ready,
       layersLoaded: og_layers_loaded,
       legendReady: og_legend_ready,
       rasterReady: og_raster_ready,
@@ -1624,6 +1630,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     isPlaying: is_playing,
     isolatedCategoryIds: props.isolatedCategoryIds,
     landGeoJson: land_geo_json,
+    landMask: props.landMask,
     landSurfaceRenderMode: props.landSurfaceMode,
     landSurfaceVectorData: hollinger_vector.geojson,
     logSigma: log_sigma,

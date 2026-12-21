@@ -1,6 +1,13 @@
 import { getPixelOffset } from '@config'
 import type { BoundsMode, ColorPalette, DataFormat, DecodedRaster, ProjectionType, ScaleType } from '@framework/geopng/types.ts'
 import { applyLayerLegend, getActiveLayerMidpoint } from '@framework/raster/legend_utils.ts'
+import {
+  fetchLandMaskAsync,
+  getCachedLandMaskSync,
+  resolveLandMaskLayerId,
+  shouldApplyContinuousLandMask,
+  type LandMaskData,
+} from '@framework/raster/land_mask_client.ts'
 import { cullRasterCache, fetchRasterKeyframe } from '@framework/raster/raster_fetch_utils.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
 import type { ParsedDataLayer } from '@server/layer_parser.ts'
@@ -12,6 +19,7 @@ export interface FastGpuLayerOverride {
   colorPalette: ColorPalette
   displayedYear: number
   invertPalette: boolean
+  landMask: LandMaskData | null
   layerId: string
   legendType: string
   logSigma: number
@@ -401,6 +409,9 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
       ? (prev_bounds as [number, number, number, number])
       : [-180, target_south, 180, target_north]
 
+  let mask_layer_id = shouldApplyContinuousLandMask(layer) ? resolveLandMaskLayerId(layer) : null
+  let cached_land_mask = mask_layer_id ? getCachedLandMaskSync(mask_layer_id, options.displayedYear) : null
+
   active_fast_gpu_override = {
     bounds,
     breaks,
@@ -408,6 +419,7 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
     colorPalette: color_palette,
     displayedYear: options.displayedYear,
     invertPalette: invert_palette,
+    landMask: cached_land_mask,
     layerId: layer.id,
     legendType: layer.legend?.type || '',
     logSigma: log_sigma,
@@ -438,6 +450,7 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
     colorPalette: color_palette,
     invertPalette: invert_palette,
     isolatedCategoryIds: [],
+    landMask: cached_land_mask,
     legendType: layer.legend?.type || '',
     logSigma: log_sigma,
     maxVal,
@@ -521,6 +534,12 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
     primaryYear: primary_y,
     threshold: thr,
   } = resolved
+
+  if (shouldApplyContinuousLandMask(target_layer)) {
+    let mask_layer_id = resolveLandMaskLayerId(target_layer)
+    if (mask_layer_id && !getCachedLandMaskSync(mask_layer_id, primary_y))
+      void fetchLandMaskAsync(mask_layer_id, primary_y)
+  }
 
   let applyFastAndReconcile = (arg0_r: DecodedRaster) => {
     if (!ctx.isCurrentToken())

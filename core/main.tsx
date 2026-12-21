@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client'
+import { STADESTER_CONFIG } from '@common'
 import '@common/url/url_ids_client'
 import { LocalisationProvider } from '@localisation'
 import './index.css'
@@ -73,6 +74,14 @@ async function waitForInitialBootReadinessAsync (): Promise<void> {
     Promise.all(boot_tasks),
     new Promise<void>((arg0_resolve) => setTimeout(arg0_resolve, 350)),
   ])
+
+  let preloaded = win_any.__DATAVIEW_INITIAL_LAYERS__
+  if (preloaded && typeof preloaded === 'object' && Object.keys(preloaded).length > 0) {
+    win_any.__layersLoaded = true
+    let pre_stad = preloaded.stadester || (Object.values(preloaded) as any[]).find((arg0_l) => String(arg0_l?.id || '').includes('stadester'))
+    if (pre_stad)
+      STADESTER_CONFIG.stadester = pre_stad
+  }
 }
 
 /**

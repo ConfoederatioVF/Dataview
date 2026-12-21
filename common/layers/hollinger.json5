@@ -1,6 +1,7 @@
 {
   can_be_uninhabited: true,
   name: "Hollinger (Ecology)",
+  non_land_mask_layer: "land_surface",
   non_land_opacity: 0.5,
   open: false,
 
@@ -184,6 +185,7 @@
     },
     midpoint: 0,
     name: "Elevation (metres)",
+    non_land_opacity: 1,
     type: "raster",
     unit: "m",
   },

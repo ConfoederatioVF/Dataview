@@ -75,7 +75,9 @@ export interface MapmodesTrayProps {
   layers?: Record<string, ParsedDataLayer>
   legendPosition?: string
   mapModes: MapModeItem[]
+  nonLandOpacityByLayer?: Record<string, number>
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeExpandedNodes?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
@@ -195,8 +197,10 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     layers = {},
     legendPosition: legend_position,
     mapModes: map_modes,
+    nonLandOpacityByLayer: non_land_opacity_by_layer,
     onChangeExpandedNodes: on_change_expanded_nodes,
     onChangeLandSurfaceMode: on_change_land_surface_mode,
+    onChangeNonLandOpacity: on_change_non_land_opacity,
     onChangeRsnaConfig: on_change_rsna_config,
     onChangeVariableSelector: on_change_variable_selector,
     onToggleCollapsed: on_toggle_collapsed,
@@ -817,7 +821,9 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                   isLayerAccessible={is_layer_accessible}
                   historicalBordersConfig={historical_borders_config}
                   landSurfaceMode={land_surface_mode}
+                  nonLandOpacityByLayer={non_land_opacity_by_layer}
                   onChangeLandSurfaceMode={on_change_land_surface_mode}
+                  onChangeNonLandOpacity={on_change_non_land_opacity}
                   onChangeRsnaConfig={on_change_rsna_config}
                   onChangeVariableSelector={on_change_variable_selector}
                   onSelectLayer={on_select_layer}

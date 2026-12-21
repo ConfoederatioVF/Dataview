@@ -16,7 +16,9 @@ export interface DatasetFolderNodeProps {
   historicalBordersConfig?: HistoricalBordersConfig
   isLayerAccessible: (arg0_layer: ParsedDataLayer) => boolean
   landSurfaceMode?: 'raster' | 'vector'
+  nonLandOpacityByLayer?: Record<string, number>
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onSelectLayer?: (arg0_layer_id: string) => void
@@ -54,7 +56,9 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
   let historical_borders_config = arg0_props.historicalBordersConfig
   let is_layer_accessible = arg0_props.isLayerAccessible
   let land_surface_mode = arg0_props.landSurfaceMode
+  let non_land_opacity_by_layer = arg0_props.nonLandOpacityByLayer
   let on_change_land_surface_mode = arg0_props.onChangeLandSurfaceMode
+  let on_change_non_land_opacity = arg0_props.onChangeNonLandOpacity
   let on_change_rsna_config = arg0_props.onChangeRsnaConfig
   let on_change_variable_selector = arg0_props.onChangeVariableSelector
   let on_select_layer = arg0_props.onSelectLayer
@@ -127,7 +131,9 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
               isLayerAccessible={is_layer_accessible}
               landSurfaceMode={land_surface_mode}
               layer={arg0_layer}
+              nonLandOpacityByLayer={non_land_opacity_by_layer}
               onChangeLandSurfaceMode={on_change_land_surface_mode}
+              onChangeNonLandOpacity={on_change_non_land_opacity}
               onChangeRsnaConfig={on_change_rsna_config}
               onChangeVariableSelector={on_change_variable_selector}
               onSelectLayer={on_select_layer}

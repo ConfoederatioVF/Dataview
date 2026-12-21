@@ -330,6 +330,7 @@ export interface LocalisationConfig {
     overlayOff: string
     overlayOn: string
     reset: string
+    seaborneOpacity?: string
     searchPlaceholder: string
     selectLayer: string
     spikes: {

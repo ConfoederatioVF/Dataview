@@ -185,7 +185,7 @@
     },
     midpoint: 0,
     name: "Elevation (metres)",
-    non_land_opacity: 1,
+    non_land_opacity: false,
     type: "raster",
     unit: "m",
   },

@@ -82,12 +82,15 @@ export interface MapViewerProps {
   maxVal: number
   midpoint?: number | null
   minVal: number
+  nonLandOpacity?: number
+  nonLandOpacityByLayer?: Record<string, number>
   onAddCountry?: (arg0_country: CountryFeature) => void
   onAddDrawPoint?: (arg0_point: [number, number]) => void
   onCameraCommit?: (arg0_camera: UrlCameraState) => void
   onCancelDraw?: () => void
   onChangeLegendPosition?: (pos: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right') => void
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeMapmodesExpandedNodes?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void

@@ -243,6 +243,7 @@
     haloDescription: '• Hollow circles with coloured outline and adjustable black halo border. Area linearly scales with value (A ∝ Value).',
     all: 'All',
     reset: 'Reset',
+    seaborneOpacity: 'Seaborne Opacity',
     selectLayer: 'Select £1£',
     varsCount: '£1£ vars',
     layerCount: '£1£ Layer',

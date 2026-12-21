@@ -48,6 +48,7 @@ export interface GpuFastPushOptions {
   boundsMode: BoundsMode
   displayedYear: number
   layer: ParsedDataLayer
+  nonLandOpacityOverride?: number
   percentileList: string
   projection: ProjectionType
   raster: DecodedRaster
@@ -409,7 +410,10 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
       ? (prev_bounds as [number, number, number, number])
       : [-180, target_south, 180, target_north]
 
-  let mask_layer_id = shouldApplyContinuousLandMask(layer) ? resolveLandMaskLayerId(layer) : null
+  let effective_non_land_op = (options.nonLandOpacityOverride !== undefined && Number.isFinite(options.nonLandOpacityOverride))
+    ? Math.max(0, Math.min(1, options.nonLandOpacityOverride))
+    : (layer.non_land_opacity !== undefined ? layer.non_land_opacity : 1.0)
+  let mask_layer_id = shouldApplyContinuousLandMask(layer, effective_non_land_op) ? resolveLandMaskLayerId(layer) : null
   let cached_land_mask = mask_layer_id ? getCachedLandMaskSync(mask_layer_id, options.displayedYear) : null
 
   active_fast_gpu_override = {
@@ -426,7 +430,7 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
     maxVal,
     midpoint,
     minVal,
-    nonLandOpacity: layer.non_land_opacity !== undefined ? layer.non_land_opacity : 1.0,
+    nonLandOpacity: effective_non_land_op,
     projection: options.projection,
     raster,
     scaleType: scale_type,
@@ -456,7 +460,7 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
     maxVal,
     midpoint,
     minVal,
-    nonLandOpacity: layer.non_land_opacity !== undefined ? layer.non_land_opacity : 1.0,
+    nonLandOpacity: effective_non_land_op,
     pickable: true,
     raster,
     rasterHeight: raster.height,
@@ -483,6 +487,7 @@ export interface FastLayerSelectionContext {
   isCurrentToken: () => boolean
   isPlaying: () => boolean
   layer: ParsedDataLayer
+  nonLandOpacityByLayer?: Record<string, number>
   onCommitRaster: (arg0_raster: DecodedRaster, arg1_with_react: boolean) => void
   onFullHydrationDone: (arg0_key: string) => void
   onStartFastPush: (arg0_layer_id: string, arg1_key: string, arg2_year: number, arg3_is_lod: boolean) => void
@@ -535,7 +540,16 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
     threshold: thr,
   } = resolved
 
-  if (shouldApplyContinuousLandMask(target_layer)) {
+  let non_land_op_override = (
+    typeof target_layer.non_land_opacity === 'number' &&
+    Number.isFinite(target_layer.non_land_opacity) &&
+    ctx.nonLandOpacityByLayer &&
+    ctx.nonLandOpacityByLayer[target_layer.id] !== undefined
+  )
+    ? ctx.nonLandOpacityByLayer[target_layer.id]
+    : undefined
+
+  if (shouldApplyContinuousLandMask(target_layer, non_land_op_override)) {
     let mask_layer_id = resolveLandMaskLayerId(target_layer)
     if (mask_layer_id && !getCachedLandMaskSync(mask_layer_id, primary_y))
       void fetchLandMaskAsync(mask_layer_id, primary_y)
@@ -551,6 +565,7 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
       boundsMode: ctx.boundsMode,
       displayedYear: primary_y,
       layer: target_layer,
+      nonLandOpacityOverride: non_land_op_override,
       percentileList: ctx.percentileList,
       projection: ctx.projection,
       raster: arg0_r,
@@ -577,6 +592,7 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
             boundsMode: ctx.boundsMode,
             displayedYear: primary_y,
             layer: target_layer,
+            nonLandOpacityOverride: non_land_op_override,
             percentileList: ctx.percentileList,
             projection: ctx.projection,
             raster: arg0_full,

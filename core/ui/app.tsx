@@ -473,6 +473,7 @@ export let App: React.FC = function () {
   let [land_surface_mode, set_land_surface_mode] = useState<'raster' | 'vector'>(
     effective_initial_state.landSurfaceMode || 'raster'
   )
+  let [non_land_opacity_by_layer, set_non_land_opacity_by_layer] = useState<Record<string, number>>({})
   let [sync_month_with_timeline, set_sync_month_with_timeline] = useState<boolean>(
     effective_initial_state.syncMonthWithTimeline !== undefined ? effective_initial_state.syncMonthWithTimeline : true
   )
@@ -683,6 +684,7 @@ export let App: React.FC = function () {
     isHeadlessExport: is_headless_export,
     isOgCapture: is_og_capture,
     isPlaying: is_playing,
+    nonLandOpacityByLayer: non_land_opacity_by_layer,
     percentileList: percentile_list,
     projection: projection,
     snapToKeyframes: snap_to_keyframes,
@@ -1025,9 +1027,19 @@ export let App: React.FC = function () {
     isHoverOnly: false,
   })
 
+  let effective_non_land_opacity = (
+    !is_manual_raster_active &&
+    active_layer &&
+    typeof active_layer.non_land_opacity === 'number' &&
+    Number.isFinite(active_layer.non_land_opacity)
+  )
+    ? Math.max(0, Math.min(1, non_land_opacity_by_layer[active_layer.id] ?? active_layer.non_land_opacity))
+    : 1.0
+
   let continuous_land_mask = useContinuousLandMask({
     activeLayer: is_manual_raster_active ? null : active_layer,
     isPlaying: is_playing,
+    nonLandOpacity: effective_non_land_opacity,
     timelineYear: map_timeline_year,
   })
 
@@ -1049,6 +1061,7 @@ export let App: React.FC = function () {
     maxVal: max_val,
     midpoint: active_midpoint,
     minVal: min_val,
+    nonLandOpacity: effective_non_land_opacity,
     projection: projection,
     rasterVersion: raster_version,
     scaleType: scale_type,
@@ -1114,6 +1127,18 @@ export let App: React.FC = function () {
     excluded_category_ids_ref.current = next_excluded
     set_isolated_category_ids(next_isolated)
     set_excluded_category_ids(next_excluded)
+  }, [])
+
+  let handle_change_non_land_opacity = useCallback((arg0_layer_id: string, arg1_opacity: number) => {
+    let clamped = Math.max(0, Math.min(1, Number.isFinite(arg1_opacity) ? arg1_opacity : 1))
+    set_non_land_opacity_by_layer((arg0_prev) => {
+      if (arg0_prev[arg0_layer_id] === clamped)
+        return arg0_prev
+      return {
+        ...arg0_prev,
+        [arg0_layer_id]: clamped,
+      }
+    })
   }, [])
 
   let handle_change_year = useCallback((arg0_year: number) => {
@@ -1539,6 +1564,7 @@ export let App: React.FC = function () {
     set_ui_visible(true)
 
     set_opacity(0.85)
+    set_non_land_opacity_by_layer({})
     set_color_palette('Plasma')
     set_invert_palette(false)
     set_clip_max(false)
@@ -1864,7 +1890,10 @@ export let App: React.FC = function () {
           landMaskLoading={continuous_land_mask.isLoading}
           landMaskNeeded={continuous_land_mask.needed}
           landSurfaceMode={land_surface_mode}
+          nonLandOpacity={effective_non_land_opacity}
+          nonLandOpacityByLayer={non_land_opacity_by_layer}
           onChangeLandSurfaceMode={set_land_surface_mode}
+          onChangeNonLandOpacity={handle_change_non_land_opacity}
           onChangeRsnaConfig={set_rsna_config}
           onChangeVariableSelector={handle_change_variable_selector}
           onIsolateCategory={handle_toggle_isolate_category}

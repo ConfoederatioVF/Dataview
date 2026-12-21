@@ -1637,6 +1637,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     maxVal: max_val,
     midpoint,
     minVal: min_val,
+    nonLandOpacity: props.nonLandOpacity,
     onFinishDraw: on_finish_draw,
     onHoverCity: handle_deck_hover_city,
     onHoverCustomVectorFeature: handle_hover_historical_feature,
@@ -2124,8 +2125,10 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           landSurfaceMode={props.landSurfaceMode}
           layers={props.dataLayers}
           mapModes={map_modes}
+          nonLandOpacityByLayer={props.nonLandOpacityByLayer}
           onChangeExpandedNodes={props.onChangeMapmodesExpandedNodes}
           onChangeLandSurfaceMode={props.onChangeLandSurfaceMode}
+          onChangeNonLandOpacity={props.onChangeNonLandOpacity}
           onChangeRsnaConfig={props.onChangeRsnaConfig}
           onChangeVariableSelector={props.onChangeVariableSelector}
           onToggleCollapsed={props.onToggleMapmodesCollapsed}

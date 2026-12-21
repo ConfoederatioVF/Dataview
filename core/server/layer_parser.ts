@@ -3,6 +3,7 @@ import path from 'path'
 import JSON5 from 'json5'
 import type { BorderPropertyFields, StadesterVersionDefinition } from '../framework/geopng/types.ts'
 import { FilepathDefines } from './filepath_defines.ts'
+import { resolveNonLandMaskLayerConfig, resolveNonLandOpacityConfig } from './layer_non_land_config.ts'
 import { resolveStadesterVersionsList } from './stadester_config_loader.ts'
 
 export interface LayerVariableOption {
@@ -833,18 +834,8 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             legend: sub_item.legend,
             midpoint: sub_item.midpoint !== undefined ? Number(sub_item.midpoint) : (sub_item.legend?.midpoint !== undefined ? Number(sub_item.legend.midpoint) : undefined),
             name: sub_item.name || sub_k,
-            non_land_mask_layer: sub_item.non_land_mask_layer !== undefined
-              ? (sub_item.non_land_mask_layer === false || sub_item.non_land_mask_layer === null ? null : String(sub_item.non_land_mask_layer))
-              : (item.non_land_mask_layer !== undefined
-                ? (item.non_land_mask_layer === false || item.non_land_mask_layer === null ? null : String(item.non_land_mask_layer))
-                : (parsed_json.non_land_mask_layer !== undefined
-                  ? (parsed_json.non_land_mask_layer === false || parsed_json.non_land_mask_layer === null ? null : String(parsed_json.non_land_mask_layer))
-                  : undefined)),
-            non_land_opacity: sub_item.non_land_opacity !== undefined
-              ? Number(sub_item.non_land_opacity)
-              : (item.non_land_opacity !== undefined
-                ? Number(item.non_land_opacity)
-                : (parsed_json.non_land_opacity !== undefined ? Number(parsed_json.non_land_opacity) : undefined)),
+            non_land_mask_layer: resolveNonLandMaskLayerConfig([sub_item.non_land_mask_layer, item.non_land_mask_layer, parsed_json.non_land_mask_layer]),
+            non_land_opacity: resolveNonLandOpacityConfig([sub_item.non_land_opacity, item.non_land_opacity, parsed_json.non_land_opacity]),
             parent_id: k,
             permissions: sub_item.permissions ? (Array.isArray(sub_item.permissions) ? sub_item.permissions : [sub_item.permissions]) : ['default'],
             pixel_offset: sub_item.pixel_offset ?? item.pixel_offset,
@@ -924,14 +915,8 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           legend: item.legend,
           midpoint: item.midpoint !== undefined ? Number(item.midpoint) : (item.legend?.midpoint !== undefined ? Number(item.legend.midpoint) : undefined),
           name: item.name || k,
-          non_land_mask_layer: item.non_land_mask_layer !== undefined
-            ? (item.non_land_mask_layer === false || item.non_land_mask_layer === null ? null : String(item.non_land_mask_layer))
-            : (parsed_json.non_land_mask_layer !== undefined
-              ? (parsed_json.non_land_mask_layer === false || parsed_json.non_land_mask_layer === null ? null : String(parsed_json.non_land_mask_layer))
-              : undefined),
-          non_land_opacity: item.non_land_opacity !== undefined
-            ? Number(item.non_land_opacity)
-            : (parsed_json.non_land_opacity !== undefined ? Number(parsed_json.non_land_opacity) : undefined),
+          non_land_mask_layer: resolveNonLandMaskLayerConfig([item.non_land_mask_layer, parsed_json.non_land_mask_layer]),
+          non_land_opacity: resolveNonLandOpacityConfig([item.non_land_opacity, parsed_json.non_land_opacity]),
           permissions: item.permissions ? (Array.isArray(item.permissions) ? item.permissions : [item.permissions]) : ['default'],
           pixel_offset: item.pixel_offset,
           property_fields: item.property_fields || parsed_json.property_fields,

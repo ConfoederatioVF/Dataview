@@ -243,6 +243,7 @@
     haloDescription: '• Hohle Kreise mit farbigem Rand und verstellbarem schwarzen Halo. Fläche skaliert linear mit Wert (A ∝ Wert).',
     all: 'Alle',
     reset: 'Zurücksetzen',
+    seaborneOpacity: 'Meeresdeckkraft',
     selectLayer: '£1£ auswählen',
     varsCount: '£1£ Variablen',
     layerCount: '£1£ Ebene',

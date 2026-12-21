@@ -13,6 +13,7 @@ export interface LandMaskData {
 export interface UseContinuousLandMaskOptions {
   activeLayer?: ParsedDataLayer | null
   isPlaying?: boolean
+  nonLandOpacity?: number
   timelineYear: number
 }
 
@@ -141,6 +142,26 @@ export function getCachedLandMaskSync (
 
 
 /**
+ * Returns whether a layer has seaborne / non-land opacity enabled as a numeric config option.
+ *
+ * @param {ParsedDataLayer | null | undefined} arg0_layer
+ *
+ * @returns {boolean}
+ */
+export function hasConfigurableNonLandOpacity (arg0_layer: ParsedDataLayer | null | undefined): boolean {
+  //Convert from parameters
+  let layer = arg0_layer
+
+  //Return statement
+  return Boolean(
+    layer &&
+    typeof layer.non_land_opacity === 'number' &&
+    Number.isFinite(layer.non_land_opacity)
+  )
+}
+
+
+/**
  * Resolves the configured land mask layer identifier for a parsed data layer.
  *
  * @param {ParsedDataLayer | null | undefined} arg0_layer
@@ -203,11 +224,16 @@ function setBoundedMapEntry (
  * Categorical and tri-phase layers encode water directly in their own pixel values and do not need an external mask.
  *
  * @param {ParsedDataLayer | null | undefined} arg0_layer
+ * @param {number} [arg1_effective_non_land_opacity]
  *
  * @returns {boolean}
  */
-export function shouldApplyContinuousLandMask (arg0_layer: ParsedDataLayer | null | undefined): boolean {
+export function shouldApplyContinuousLandMask (
+  arg0_layer: ParsedDataLayer | null | undefined,
+  arg1_effective_non_land_opacity?: number
+): boolean {
   //Convert from parameters
+  let effective_op_arg = arg1_effective_non_land_opacity
   let layer = arg0_layer
 
   //Guard clauses
@@ -218,13 +244,19 @@ export function shouldApplyContinuousLandMask (arg0_layer: ParsedDataLayer | nul
 
   //Declare local instance variables
   let legend_type = layer.legend?.type || ''
-  let non_land_op = layer.non_land_opacity
+  let config_non_land_op = layer.non_land_opacity
 
   if (legend_type === 'categorical' || legend_type === 'land_surface_triphase')
     return false
-  if (non_land_op === undefined || !Number.isFinite(non_land_op) || non_land_op >= 0.999)
+  if (config_non_land_op === undefined || !Number.isFinite(config_non_land_op))
     return false
   if (layer.non_land_mask_layer === null)
+    return false
+
+  let effective_op = (effective_op_arg !== undefined && Number.isFinite(effective_op_arg))
+    ? Math.max(0, Math.min(1, effective_op_arg))
+    : config_non_land_op
+  if (config_non_land_op >= 0.999 && effective_op >= 0.999)
     return false
 
   //Return statement
@@ -308,6 +340,7 @@ export function useContinuousLandMask (arg0_options: UseContinuousLandMaskOption
   //Convert from parameters
   let active_layer = arg0_options.activeLayer
   let is_playing = Boolean(arg0_options.isPlaying)
+  let non_land_opacity = arg0_options.nonLandOpacity
   let raw_year = Math.round(Number.isFinite(arg0_options.timelineYear) ? arg0_options.timelineYear : 1950)
   let rounded_year = (raw_year === 0) ? 1 : raw_year
 
@@ -316,7 +349,7 @@ export function useContinuousLandMask (arg0_options: UseContinuousLandMaskOption
   let [land_mask, set_land_mask] = useState<LandMaskData | null>(null)
   let last_mask_ref = useRef<LandMaskData | null>(null)
   let mask_layer_id = resolveLandMaskLayerId(active_layer)
-  let needed = Boolean(shouldApplyContinuousLandMask(active_layer) && mask_layer_id)
+  let needed = Boolean(shouldApplyContinuousLandMask(active_layer, non_land_opacity) && mask_layer_id)
 
   //Function body
   useEffect(() => {

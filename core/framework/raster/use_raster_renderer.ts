@@ -33,6 +33,7 @@ export interface UseRasterRendererParams {
   maxVal: number
   midpoint?: number
   minVal: number
+  nonLandOpacity?: number
   projection: ProjectionType
   rasterVersion?: number
   scaleType: ScaleType
@@ -70,6 +71,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
   let max_val = arg0_params.maxVal
   let midpoint = arg0_params.midpoint
   let min_val = arg0_params.minVal
+  let non_land_opacity_override = arg0_params.nonLandOpacity
   let projection = arg0_params.projection
   let raster_version = arg0_params.rasterVersion
   let scale_type = arg0_params.scaleType
@@ -172,7 +174,9 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     let exc_sig = excluded_category_ids.length > 0 ? excluded_category_ids.join(',') : ''
     let iso_sig = isolated_category_ids.length > 0 ? isolated_category_ids.join(',') : ''
     let land_mask_sig = land_mask ? land_mask.key : ''
-    let non_land_op = active_layer?.non_land_opacity !== undefined ? active_layer.non_land_opacity : 1.0
+    let non_land_op = (non_land_opacity_override !== undefined && Number.isFinite(non_land_opacity_override))
+      ? Math.max(0, Math.min(1, non_land_opacity_override))
+      : (active_layer?.non_land_opacity !== undefined ? active_layer.non_land_opacity : 1.0)
     let can_cache_canvas = !is_country_isolated && !(r as any).isInterpolated
     let canvas_cache_key = can_cache_canvas
       ? `${r_id}:${active_layer_id || ''}:${color_palette}:${invert_palette ? 1 : 0}:${scale_type}:${log_sigma}:${effective_min}:${effective_max}:${midpoint ?? ''}:${clip_max ? 1 : 0}:${iso_sig}:${exc_sig}:${non_land_op}:${land_mask_sig}:${projection}:${breaks_sig}`
@@ -269,6 +273,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     max_val,
     midpoint,
     min_val,
+    non_land_opacity_override,
     projection,
     raster_version,
     scale_type,

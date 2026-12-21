@@ -173,6 +173,7 @@ export interface UseDeckLayersParams {
   maxVal: number
   midpoint?: number | null
   minVal: number
+  nonLandOpacity?: number
   onFinishDraw?: () => void
   onHoverCity?: (city: CityPoint | null, x?: number, y?: number) => void
   onHoverCustomVectorFeature?: (arg0_feature: CountryFeature | null, arg1_x?: number, arg2_y?: number) => void
@@ -915,9 +916,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       let isolated_set = new Set<number>(isolated_ids)
       let has_iso = isolated_set.size > 0
       let iso_key = `${isolated_ids.join(',')}|${excluded_ids.join(',')}`
-      let non_land_op = (options.activeLayer?.non_land_opacity !== undefined && Number.isFinite(options.activeLayer.non_land_opacity))
-        ? Math.max(0, Math.min(1, options.activeLayer.non_land_opacity))
-        : 1.0
+      let non_land_op = (options.nonLandOpacity !== undefined && Number.isFinite(options.nonLandOpacity))
+        ? Math.max(0, Math.min(1, options.nonLandOpacity))
+        : ((options.activeLayer?.non_land_opacity !== undefined && Number.isFinite(options.activeLayer.non_land_opacity))
+          ? Math.max(0, Math.min(1, options.activeLayer.non_land_opacity))
+          : 1.0)
       let alpha_full = Math.round(opacity * 255)
       let ocean_alpha = excluded_set.has(0)
         ? 0
@@ -1109,7 +1112,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           maxVal: gpu_max,
           midpoint: eff_midpoint,
           minVal: gpu_min,
-          nonLandOpacity: fast_ov ? fast_ov.nonLandOpacity : (options.activeLayer?.non_land_opacity !== undefined ? options.activeLayer.non_land_opacity : 1.0),
+          nonLandOpacity: fast_ov
+            ? fast_ov.nonLandOpacity
+            : ((options.nonLandOpacity !== undefined && Number.isFinite(options.nonLandOpacity))
+              ? Math.max(0, Math.min(1, options.nonLandOpacity))
+              : (options.activeLayer?.non_land_opacity !== undefined ? options.activeLayer.non_land_opacity : 1.0)),
           opacity: opacity,
           parameters: {
             depthTest: true,
@@ -1285,6 +1292,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.isolatedCategoryIds,
     options.landMask,
     options.landSurfaceRenderMode,
+    options.nonLandOpacity,
     land_surface_vector_feats,
     options.rsnaEnabled,
     options.rsnaConfig,

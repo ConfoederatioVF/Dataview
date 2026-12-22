@@ -25,11 +25,11 @@ import { buildRsnaDeckLayers, type RsnaConfig, type RsnaSliceData } from './use_
 import { getActiveFastGpuOverride } from '@framework/raster/gpu_fast_push.ts'
 import type { LandMaskData } from '@framework/raster/land_mask_client.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
-import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import {
-  projectEqualEarth,
-  transformGeometryToEqualEarth,
-} from '@framework/geopng/equal_earth.ts'
+  HollingerLandSurfaceLayer,
+  type HollingerGpuRenderData,
+} from './layers/HollingerLandSurfaceLayer'
+import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { compareLabelsByPriorityAsc } from '@framework/stadester/stadester_label_metrics.ts'
@@ -168,7 +168,8 @@ export interface UseDeckLayersParams {
   landGeoJson: any
   landMask?: LandMaskData | null
   landSurfaceRenderMode?: 'raster' | 'vector'
-  landSurfaceVectorData?: any | null
+  landSurfaceVectorFrameIndex?: number
+  landSurfaceVectorMesh?: HollingerGpuRenderData | null
   logSigma?: number
   maxVal: number
   midpoint?: number | null
@@ -555,24 +556,66 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     screenspace_stadester_labels,
   ])
 
-  //Memoise Equal Earth reprojection of Hollinger Land Surface vectors independently of hover/opacity updates
-  let land_surface_vector_feats = useMemo(() => {
+  //Memoise bare-metal WebGL2 Hollinger Land Surface vector layers independently of basemap/borders/cities so playback never recreates sibling layers
+  let hollinger_land_surface_layers = useMemo(() => {
     if (
       options.activeLayerId !== 'land_surface' ||
       options.landSurfaceRenderMode !== 'vector' ||
-      !options.landSurfaceVectorData ||
-      !Array.isArray(options.landSurfaceVectorData.features)
+      !options.landSurfaceVectorMesh
     )
       return null
 
-    if (projection !== 'EqualEarth')
-      return options.landSurfaceVectorData.features
+    let excluded_ids = Array.isArray(options.excludedCategoryIds) ? options.excludedCategoryIds : []
+    let excluded_set = new Set<number>(excluded_ids)
+    let isolated_ids = Array.isArray(options.isolatedCategoryIds) ? options.isolatedCategoryIds : []
+    let isolated_set = new Set<number>(isolated_ids)
+    let has_iso = isolated_set.size > 0
+    let non_land_op = (options.nonLandOpacity !== undefined && Number.isFinite(options.nonLandOpacity))
+      ? Math.max(0, Math.min(1, options.nonLandOpacity))
+      : ((options.activeLayer?.non_land_opacity !== undefined && Number.isFinite(options.activeLayer.non_land_opacity))
+        ? Math.max(0, Math.min(1, options.activeLayer.non_land_opacity))
+        : 1.0)
+    let alpha_full = Math.round(options.opacity*255)
+    let ocean_alpha = excluded_set.has(0)
+      ? 0
+      : ((has_iso && !isolated_set.has(0)) ? Math.round(45*non_land_op) : Math.round(alpha_full*non_land_op))
 
-    return options.landSurfaceVectorData.features.map((arg0_f: any) => ({
-      ...arg0_f,
-      geometry: transformGeometryToEqualEarth(arg0_f.geometry),
-    }))
-  }, [options.activeLayerId, options.landSurfaceRenderMode, options.landSurfaceVectorData, projection])
+    let land_alpha = excluded_set.has(1) ? 0 : ((has_iso && !isolated_set.has(1)) ? 40 : alpha_full)
+    let glacier_alpha = excluded_set.has(-1) ? 0 : ((has_iso && !isolated_set.has(-1)) ? 40 : alpha_full)
+    let land_stroke_alpha = excluded_set.has(1) ? 0 : ((has_iso && !isolated_set.has(1)) ? 30 : Math.round(alpha_full*0.52))
+    let glacier_stroke_alpha = excluded_set.has(-1) ? 0 : ((has_iso && !isolated_set.has(-1)) ? 30 : Math.round(alpha_full*0.52))
+    let coord_sys = (projection === 'Equirectangular' || projection === 'EqualEarth')
+      ? COORDINATE_SYSTEM.CARTESIAN
+      : COORDINATE_SYSTEM.LNGLAT
+
+    return [
+      new HollingerLandSurfaceLayer({
+        coordinateSystem: coord_sys,
+        frameIndex: options.landSurfaceVectorFrameIndex ?? 0,
+        glacierFillColor: [255, 255, 225, glacier_alpha],
+        glacierStrokeColor: [20, 32, 42, glacier_stroke_alpha],
+        id: `hollinger-land-surface-vector-${projection}`,
+        landFillColor: [174, 255, 176, land_alpha],
+        landStrokeColor: [20, 32, 42, land_stroke_alpha],
+        meshData: options.landSurfaceVectorMesh,
+        oceanColor: [37, 47, 84, ocean_alpha],
+        parameters: { depthTest: false } as any,
+        pickable: false,
+        projection,
+      }),
+    ]
+  }, [
+    options.activeLayer?.non_land_opacity,
+    options.activeLayerId,
+    options.excludedCategoryIds,
+    options.isolatedCategoryIds,
+    options.landSurfaceRenderMode,
+    options.landSurfaceVectorFrameIndex,
+    options.landSurfaceVectorMesh,
+    options.nonLandOpacity,
+    options.opacity,
+    projection,
+  ])
 
   //Memoise static base Historical Borders / Unified Subadmin layers independently of hover, cursor, timeline ticks, or Stadestér updates
   let historical_borders_base_layers = useMemo(() => {
@@ -645,18 +688,18 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     projection,
   ])
 
-  //Memoise all non-Stadestér layers independently so high-frequency Stadestér label/point updates never recreate basemap/raster/border layer instances
-  let is_land_surface_vector_dep = Boolean(
+  //Memoise all non-Stadestér layers independently so high-frequency Stadestér or Hollinger timeline updates never recreate basemap/raster/border layer instances
+  let is_land_surface_vector_active = Boolean(
     options.activeLayerId === 'land_surface' &&
     options.landSurfaceRenderMode === 'vector' &&
-    land_surface_vector_feats
+    options.landSurfaceVectorMesh
   )
   let has_active_custom_vector = Boolean(
     options.customVectorVisible !== false &&
     options.customVectorFeatures &&
     options.customVectorFeatures.length > 0
   )
-  let non_stadester_timeline_year = (is_land_surface_vector_dep || has_active_custom_vector)
+  let non_stadester_timeline_year = has_active_custom_vector
     ? options.timelineYear
     : 0
 
@@ -769,7 +812,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       }
 
       land_data = (projection === 'EqualEarth') ? equal_earth_land_geo_json : land_geo_json
-      if (land_data) {
+      if (land_data && !(is_land_surface_vector_active && projection === 'EqualEarth')) {
         layers_array.push(
           new GeoJsonLayer({
             id: `ne-land-${projection}`,
@@ -902,132 +945,10 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
     //3. GeoPNG Raster Layer (or Land Surface Vector / rSNA Vector Explorer mode)
     let is_rsna_active = Boolean(options.rsnaEnabled && options.rsnaConfig && options.rsnaGeometries)
-    let is_land_surface_vector = Boolean(
-      options.activeLayerId === 'land_surface' &&
-      options.landSurfaceRenderMode === 'vector' &&
-      land_surface_vector_feats
-    )
     if (is_rsna_active) {
       //Rendered above borders in Section 6b so historical borders do not occlude or hijack rSNA clicks
-    } else if (is_land_surface_vector) {
-      let excluded_ids = Array.isArray(options.excludedCategoryIds) ? options.excludedCategoryIds : []
-      let excluded_set = new Set<number>(excluded_ids)
-      let isolated_ids = Array.isArray(options.isolatedCategoryIds) ? options.isolatedCategoryIds : []
-      let isolated_set = new Set<number>(isolated_ids)
-      let has_iso = isolated_set.size > 0
-      let iso_key = `${isolated_ids.join(',')}|${excluded_ids.join(',')}`
-      let non_land_op = (options.nonLandOpacity !== undefined && Number.isFinite(options.nonLandOpacity))
-        ? Math.max(0, Math.min(1, options.nonLandOpacity))
-        : ((options.activeLayer?.non_land_opacity !== undefined && Number.isFinite(options.activeLayer.non_land_opacity))
-          ? Math.max(0, Math.min(1, options.activeLayer.non_land_opacity))
-          : 1.0)
-      let alpha_full = Math.round(opacity * 255)
-      let ocean_alpha = excluded_set.has(0)
-        ? 0
-        : ((has_iso && !isolated_set.has(0)) ? Math.round(45 * non_land_op) : Math.round(alpha_full * non_land_op))
-      let vector_feats = land_surface_vector_feats
-      let ocean_poly: [number, number][] = []
-
-      if (projection === 'EqualEarth') {
-        for (let lng = -180; lng <= 180; lng += 2)
-          ocean_poly.push(projectEqualEarth(lng, 90))
-        for (let lat = 88; lat >= -90; lat -= 2)
-          ocean_poly.push(projectEqualEarth(180, lat))
-        for (let lng = 178; lng >= -180; lng -= 2)
-          ocean_poly.push(projectEqualEarth(lng, -90))
-        for (let lat = -88; lat <= 90; lat += 2)
-          ocean_poly.push(projectEqualEarth(-180, lat))
-      } else if (projection === 'Mercator') {
-        ocean_poly = [
-          [-180, -85.0511],
-          [180, -85.0511],
-          [180, 85.0511],
-          [-180, 85.0511],
-          [-180, -85.0511],
-        ]
-      } else {
-        ocean_poly = [
-          [-180, -90],
-          [180, -90],
-          [180, 90],
-          [-180, 90],
-          [-180, -90],
-        ]
-      }
-
-      layers_array.push(
-        new PolygonLayer({
-          id: `hollinger-land-surface-ocean-${projection}`,
-          data: [{ polygon: ocean_poly }],
-          coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-          extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
-          filled: true,
-          getFillColor: [
-            37,
-            47,
-            84,
-            ocean_alpha,
-          ],
-          getPolygon: (arg0_d: any) => arg0_d.polygon,
-          parameters: { depthTest: false },
-          pickable: false,
-          stroked: false,
-          _subLayerProps: (projection === 'Globe')
-            ? {
-                'polygons-fill': {
-                  tessellationResolution: 5,
-                  type: SafeSolidPolygonLayer as any,
-                },
-              }
-            : undefined,
-        })
-      )
-
-      layers_array.push(
-        new GeoJsonLayer({
-          id: `hollinger-land-surface-vector-${projection}-${options.timelineYear ?? 1950}`,
-          data: vector_feats,
-          coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-          extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
-          filled: true,
-          getFillColor: (arg0_f: any) => {
-            let phase = arg0_f.properties?.phase
-            let phase_id = (phase === 'glacier') ? -1 : 1
-            let is_excluded = excluded_set.has(phase_id)
-            let is_dimmed = (has_iso && !isolated_set.has(phase_id))
-            let target_alpha = is_excluded ? 0 : (is_dimmed ? 40 : alpha_full)
-            if (phase === 'glacier')
-              return [255, 255, 225, target_alpha]
-            return [174, 255, 176, target_alpha]
-          },
-          getLineColor: (arg0_f: any) => {
-            let phase = arg0_f.properties?.phase
-            let phase_id = (phase === 'glacier') ? -1 : 1
-            let is_excluded = excluded_set.has(phase_id)
-            let is_dimmed = (has_iso && !isolated_set.has(phase_id))
-            let target_alpha = is_excluded ? 0 : (is_dimmed ? 35 : Math.round(alpha_full * 0.65))
-            return [20, 32, 42, target_alpha]
-          },
-          getLineWidth: 0.75,
-          lineCapRounded: true,
-          lineJointRounded: true,
-          lineWidthMinPixels: 0.5,
-          lineWidthUnits: 'pixels',
-          parameters: { depthTest: false },
-          pickable: !is_drawing,
-          stroked: true,
-          updateTriggers: {
-            getFillColor: [opacity, iso_key],
-            getLineColor: [opacity, iso_key],
-          },
-          _subLayerProps: {
-            'polygons-fill': {
-              tessellationResolution: 5,
-              type: SafeSolidPolygonLayer as any,
-            },
-          },
-        })
-      )
+    } else if (is_land_surface_vector_active) {
+      //Rendered via dedicated hollinger_land_surface_layers memo directly before historical borders
     } else if (rendered_canvas) {
       layers_array.push(
         new TesselatedBitmapLayer({
@@ -1293,7 +1214,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.landMask,
     options.landSurfaceRenderMode,
     options.nonLandOpacity,
-    land_surface_vector_feats,
+    is_land_surface_vector_active,
     options.rsnaEnabled,
     options.rsnaConfig,
     options.rsnaGeometries,
@@ -1305,6 +1226,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   //Return statement
   return useMemo(() => {
     let combined: any[] = [...static_layer_buckets.before_borders]
+    if (hollinger_land_surface_layers) {
+      for (let i = 0; i < hollinger_land_surface_layers.length; i++)
+        if (hollinger_land_surface_layers[i])
+          combined.push(hollinger_land_surface_layers[i])
+    }
     if (historical_borders_base_layers) {
       for (let i = 0; i < historical_borders_base_layers.length; i++)
         if (historical_borders_base_layers[i])
@@ -1320,5 +1246,5 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     for (let i = 0; i < stadester_city_layers.length; i++)
       combined.push(stadester_city_layers[i])
     return combined
-  }, [static_layer_buckets, historical_borders_base_layers, historical_borders_overlay_layers, stadester_city_layers])
+  }, [static_layer_buckets, hollinger_land_surface_layers, historical_borders_base_layers, historical_borders_overlay_layers, stadester_city_layers])
 }

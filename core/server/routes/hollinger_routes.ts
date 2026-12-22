@@ -3,6 +3,10 @@ import path from 'path'
 import zlib from 'zlib'
 import type { IncomingMessage, ServerResponse } from 'http'
 import { FilepathDefines } from '../filepath_defines.ts'
+import {
+  getHollingerFrameBinaryPacket,
+  getHollingerTimelineBinaryPacket,
+} from '../hollinger_vector_store.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 
 let MAX_VECTOR_CACHE = 12
@@ -16,6 +20,76 @@ export interface HollingerRouteContext {
   res: ServerResponse
 }
 
+
+/**
+ * Finds the nearest available integer year in a sorted array of keyframe years.
+ *
+ * @param {number[]} arg0_years
+ * @param {number} arg1_target
+ *
+ * @returns {number | null}
+ */
+function findNearestYear (arg0_years: number[], arg1_target: number): number | null {
+  //Convert from parameters
+  let target = arg1_target
+  let years = arg0_years
+
+  //Guard clauses
+  if (!years || years.length === 0)
+    return null
+
+  //Declare local instance variables
+  let best = years[0]
+  let best_diff = Math.abs(target - best)
+
+  //Function body
+  for (let i = 1; i < years.length; i++) {
+    let diff = Math.abs(target - years[i])
+    if (diff < best_diff) {
+      best_diff = diff
+      best = years[i]
+    }
+  }
+
+  //Return statement
+  return best
+}
+
+
+/**
+ * Parses an optional `west,south,east,north` bounding box query string into a 4-tuple.
+ *
+ * @param {string} arg0_raw
+ *
+ * @returns {[number, number, number, number] | null}
+ */
+function parseBBoxParam (arg0_raw: string): [number, number, number, number] | null {
+  //Convert from parameters
+  let raw = (arg0_raw || '').trim()
+
+  //Guard clauses
+  if (!raw)
+    return null
+
+  //Declare local instance variables
+  let parts = raw.split(',').map((arg0_s) => Number(arg0_s.trim()))
+
+  //Guard clauses
+  if (parts.length !== 4 || parts.some((arg0_n) => !Number.isFinite(arg0_n)))
+    return null
+
+  let west = Math.max(-180, Math.min(180, parts[0]))
+  let south = Math.max(-90, Math.min(90, parts[1]))
+  let east = Math.max(-180, Math.min(180, parts[2]))
+  let north = Math.max(-90, Math.min(90, parts[3]))
+  if (south >= north)
+    return null
+
+  //Return statement
+  return [west, south, east, north]
+}
+
+
 /**
  * Extracts a single string parameter from either URLSearchParams or ParsedUrlQuery.
  *
@@ -25,15 +99,25 @@ export interface HollingerRouteContext {
  * @returns {string}
  */
 function readQueryParam (arg0_query: any, arg1_key: string): string {
-  if (!arg0_query)
+  //Convert from parameters
+  let key = arg1_key
+  let query = arg0_query
+
+  //Guard clauses
+  if (!query)
     return ''
-  if (typeof arg0_query.get === 'function')
-    return String(arg0_query.get(arg1_key) ?? '')
-  let v = arg0_query[arg1_key]
+
+  //Function body
+  if (typeof query.get === 'function')
+    return String(query.get(key) ?? '')
+  let v = query[key]
   if (Array.isArray(v))
     return String(v[0] ?? '')
+
+  //Return statement
   return v !== undefined && v !== null ? String(v) : ''
 }
+
 
 /**
  * Resolves the filesystem directory containing Hollinger vector GeoJSON keyframes.
@@ -43,11 +127,15 @@ function readQueryParam (arg0_query: any, arg1_key: string): string {
  * @returns {string | null}
  */
 function resolveHollingerVectorDir (arg0_layers: Record<string, ParsedDataLayer>): string | null {
+  //Convert from parameters
   let layers = arg0_layers || {}
+
+  //Declare local instance variables
   let defines = FilepathDefines.get()
   let land_layer = layers.land_surface
   let raw_dir = defines.root_folders.hollinger_vector
 
+  //Function body
   if (raw_dir && fs.existsSync(raw_dir))
     return raw_dir
 
@@ -64,41 +152,108 @@ function resolveHollingerVectorDir (arg0_layers: Record<string, ParsedDataLayer>
       return sibling
   }
 
+  //Return statement
   return null
 }
 
-/**
- * Finds the nearest available integer year in a sorted array of keyframe years.
- *
- * @param {number[]} arg0_years
- * @param {number} arg1_target
- *
- * @returns {number | null}
- */
-function findNearestYear (arg0_years: number[], arg1_target: number): number | null {
-  if (!arg0_years || arg0_years.length === 0)
-    return null
-  let best = arg0_years[0]
-  let best_diff = Math.abs(arg1_target - best)
-  for (let i = 1; i < arg0_years.length; i++) {
-    let diff = Math.abs(arg1_target - arg0_years[i])
-    if (diff < best_diff) {
-      best_diff = diff
-      best = arg0_years[i]
-    }
-  }
-  return best
-}
 
 /**
- * Handles Hollinger API and vector asset endpoints.
+ * Handles Hollinger API and vector asset endpoints (both binary DVHV/DVHT and legacy GeoJSON).
  *
  * @param {HollingerRouteContext} arg0_ctx
+ *
+ * @returns {void}
  */
 export function handleHollingerRoute (arg0_ctx: HollingerRouteContext): void {
+  //Convert from parameters
   let { layers, pathname, query, req, res } = arg0_ctx
-  let vector_dir = resolveHollingerVectorDir(layers)
 
+  //Function body
+  //Route 1: Zero-JSON pre-triangulated single-frame binary mesh (`DVHV1`)
+  if (pathname === '/api/hollinger/land_surface_vector.bin') {
+    let requested_year = parseInt(readQueryParam(query, 'year') || '1950', 10)
+    if (!Number.isFinite(requested_year))
+      requested_year = 1950
+    let requested_lod = parseInt(readQueryParam(query, 'lod') || '0', 10)
+    if (!Number.isFinite(requested_lod))
+      requested_lod = 0
+    let bbox = parseBBoxParam(readQueryParam(query, 'bbox'))
+
+    let packet = getHollingerFrameBinaryPacket(requested_year, requested_lod, bbox)
+    if (!packet) {
+      res.statusCode = 404
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: 'Hollinger binary vector archive not compiled yet.' }))
+      return
+    }
+
+    let accept_encoding = String(req.headers['accept-encoding'] || '')
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'application/octet-stream')
+    res.setHeader('Cache-Control', 'public, max-age=300')
+    res.setHeader('X-Hollinger-Format', 'dvhv-v1')
+    res.setHeader('X-Hollinger-Lod', String(packet.lod_idx))
+    res.setHeader('X-Hollinger-Snap-Year', String(packet.snap_year))
+    if (accept_encoding.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip')
+      res.setHeader('Content-Length', String(packet.gz.byteLength))
+      res.setHeader('Vary', 'Accept-Encoding')
+      res.end(packet.gz)
+    } else {
+      res.setHeader('Content-Length', String(packet.raw.byteLength))
+      res.end(packet.raw)
+    }
+    return
+  }
+
+  //Route 2: Deduplicated multi-frame binary timeline pool (`DVHT1`) for zero-upload GPU playback
+  if (pathname === '/api/hollinger/land_surface_timeline.bin') {
+    let requested_year = parseInt(readQueryParam(query, 'year') || '1950', 10)
+    if (!Number.isFinite(requested_year))
+      requested_year = 1950
+    let requested_lod = parseInt(readQueryParam(query, 'lod') || '0', 10)
+    if (!Number.isFinite(requested_lod))
+      requested_lod = 0
+    let requested_window = parseInt(readQueryParam(query, 'window') || '80', 10)
+    let bbox = parseBBoxParam(readQueryParam(query, 'bbox'))
+
+    let packet = getHollingerTimelineBinaryPacket(
+      requested_year,
+      requested_lod,
+      Number.isFinite(requested_window) ? requested_window : 80,
+      bbox
+    )
+    if (!packet) {
+      res.statusCode = 404
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: 'Hollinger binary timeline archive not compiled yet.' }))
+      return
+    }
+
+    let accept_encoding = String(req.headers['accept-encoding'] || '')
+    res.statusCode = 200
+    res.setHeader('Content-Type', 'application/octet-stream')
+    res.setHeader('Cache-Control', 'public, max-age=300')
+    res.setHeader('X-Hollinger-Format', 'dvht-v1')
+    res.setHeader('X-Hollinger-Lod', String(packet.lod_idx))
+    res.setHeader('X-Hollinger-Snap-Year', String(packet.snap_year))
+    res.setHeader('X-Hollinger-Start-Year', String(packet.start_year ?? packet.snap_year))
+    res.setHeader('X-Hollinger-End-Year', String(packet.end_year ?? packet.snap_year))
+    res.setHeader('X-Hollinger-Frame-Count', String(packet.frame_count ?? 1))
+    if (accept_encoding.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip')
+      res.setHeader('Content-Length', String(packet.gz.byteLength))
+      res.setHeader('Vary', 'Accept-Encoding')
+      res.end(packet.gz)
+    } else {
+      res.setHeader('Content-Length', String(packet.raw.byteLength))
+      res.end(packet.raw)
+    }
+    return
+  }
+
+  //Route 3: Legacy GeoJSON fallback endpoint
+  let vector_dir = resolveHollingerVectorDir(layers)
   if (!vector_dir) {
     res.statusCode = 404
     res.setHeader('Content-Type', 'application/json')

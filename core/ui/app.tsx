@@ -652,6 +652,16 @@ export let App: React.FC = function () {
     : 'Single Image'
   let server_layer_format: DataFormat = (active_layer?.encoding as DataFormat) || (active_layer as any)?.format || 'float32'
 
+  let is_hollinger_vector_only = Boolean(
+    active_layer_id === 'land_surface' &&
+    land_surface_mode === 'vector' &&
+    !analytics_open &&
+    !countries_mode &&
+    !binning_config.enabled &&
+    !heightmap_config.enabled &&
+    !circle_overlay_config.enabled
+  )
+
   let {
     activeFileName: active_file_name,
     clearCache: clear_raster_cache,
@@ -688,6 +698,7 @@ export let App: React.FC = function () {
     percentileList: percentile_list,
     projection: projection,
     snapToKeyframes: snap_to_keyframes,
+    suppressFetch: is_hollinger_vector_only,
     syncMonthWithTimeline: sync_month_with_timeline,
     timelineYear: timeline_year,
   })
@@ -1037,7 +1048,7 @@ export let App: React.FC = function () {
     : 1.0
 
   let continuous_land_mask = useContinuousLandMask({
-    activeLayer: is_manual_raster_active ? null : active_layer,
+    activeLayer: (is_manual_raster_active || is_hollinger_vector_only) ? null : active_layer,
     isPlaying: is_playing,
     nonLandOpacity: effective_non_land_opacity,
     timelineYear: map_timeline_year,

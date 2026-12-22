@@ -31,6 +31,7 @@ export interface UseRasterPipelineParams {
   percentileList?: string
   projection?: ProjectionType
   snapToKeyframes: boolean
+  suppressFetch?: boolean
   syncMonthWithTimeline?: boolean
   timelineYear: number
 }
@@ -89,6 +90,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   let percentile_list = arg0_params.percentileList || '5, 25, 50, 75, 95'
   let projection: ProjectionType = arg0_params.projection || 'Mercator'
   let snap_to_keyframes = arg0_params.snapToKeyframes
+  let suppress_fetch = Boolean(arg0_params.suppressFetch)
   let sync_month_with_timeline = Boolean(arg0_params.syncMonthWithTimeline)
   let timeline_year = arg0_params.timelineYear
 
@@ -244,7 +246,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
 
   //Fetch raster keyframes immediately before paint on year/layer/selector update
   useLayoutEffect(() => {
-    if (!active_layer || String(active_layer.type || '').startsWith('vector.')) {
+    if (suppress_fetch || !active_layer || String(active_layer.type || '').startsWith('vector.')) {
       stopRasterPlayback(playback_state_ref.current)
       if (abort_controller_ref.current) {
         abort_controller_ref.current.abort()
@@ -691,6 +693,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     is_og_capture,
     is_playing,
     snap_to_keyframes,
+    suppress_fetch,
     sync_month_with_timeline,
     timeline_year,
   ])
@@ -698,7 +701,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   //Compute active display raster based on app mode (Single Image or Image Difference)
   //During live playback, also perform synchronous render-pass cache lookup so cached keyframes swap in < 0,05 ms
   let sync_playback_raster: DecodedRaster | null = null
-  if (app_mode !== 'Image Difference' && is_playing && !is_headless_export && active_layer && active_layer_id && !String(active_layer.type || '').startsWith('vector.')) {
+  if (!suppress_fetch && app_mode !== 'Image Difference' && is_playing && !is_headless_export && active_layer && active_layer_id && !String(active_layer.type || '').startsWith('vector.')) {
     let render_sel_part = ''
     if (active_layer.variable_selectors && Object.keys(active_layer.variable_selectors).length > 0) {
       let r_keys = Object.keys(active_layer.variable_selectors).sort()

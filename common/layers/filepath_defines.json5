@@ -24,6 +24,7 @@
     l_bin: "./bin",
     l_data: "./data",
     l_exports: "./exports",
+    l_hollinger_cache: "${l_data}/hollinger",
     l_overlay_graph: "${l_data}/overlay_graph",
     l_public_data: "./public/data",
     l_raster_cache: "${l_data}/raster_cache",

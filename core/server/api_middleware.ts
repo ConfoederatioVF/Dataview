@@ -29,6 +29,7 @@ import { validateServerUrlIdRegistry } from './url_ids_server.ts'
 import { loadUrlRoutingConfig, validateServerUrlRoutingConfig } from './url_routing_server.ts'
 import { handleAtlasRoute } from './routes/atlas_routes.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
+import { prewarmHollingerVectorAsync } from './hollinger_vector_store.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
 import { handleOgRoute } from './routes/og_routes.ts'
 import { handleOverlayGraphRoute } from './routes/overlay_graph_routes.ts'
@@ -255,6 +256,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     has_scheduled_raster_prewarm = true
     let raster_prewarm_timer = setTimeout(() => {
       void prewarmDefaultRasterPyramidsAsync(registry).catch(() => {})
+      void prewarmHollingerVectorAsync().catch(() => {})
     }, 200)
     if (typeof raster_prewarm_timer.unref === 'function')
       raster_prewarm_timer.unref()

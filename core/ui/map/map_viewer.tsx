@@ -401,8 +401,9 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   )
 
   let current_zoom = Number((effective_view_state as any)?.zoom ?? (proj_view_states[projection] as any)?.zoom ?? 1.5)
+  let is_hollinger_vec_active = Boolean(props.activeLayerId === 'land_surface' && props.landSurfaceMode === 'vector')
   let viewport_bbox = useMemo<[number, number, number, number] | undefined>(() => {
-    if (!is_historical_borders_active)
+    if (!is_historical_borders_active && !is_hollinger_vec_active)
       return undefined
 
     let vp_el = container_ref.current
@@ -452,7 +453,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     let span_lng = Math.min(180, 360/Math.pow(2, Math.max(0, current_zoom)))
     let span_lat = Math.min(90, (180*aspect_h)/Math.pow(2, Math.max(0, current_zoom)))
     return normaliseViewportBBox([cx - span_lng, cy - span_lat, cx + span_lng, cy + span_lat]) || [-180, -90, 180, 90]
-  }, [is_historical_borders_active, projection, proj_view_states, effective_view_state, current_zoom, viewport_dims])
+  }, [is_historical_borders_active, is_hollinger_vec_active, projection, proj_view_states, effective_view_state, current_zoom, viewport_dims])
 
   let historical_borders_result = useHistoricalBorders(
     props.activeLayerId,
@@ -484,9 +485,12 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   })
 
   let hollinger_vector = useHollingerVector({
-    enabled: Boolean(props.activeLayerId === 'land_surface' && props.landSurfaceMode === 'vector'),
+    bbox: viewport_bbox,
+    enabled: is_hollinger_vec_active,
     isPlaying: is_playing,
+    projection,
     timelineYear: timeline_year ?? 1950,
+    zoom: current_zoom,
   })
 
   let drawing_system = useMapViewerDrawing({
@@ -834,7 +838,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let is_land_surface_vector = Boolean(
     props.activeLayerId === 'land_surface' &&
     props.landSurfaceMode === 'vector' &&
-    Array.isArray(hollinger_vector.geojson?.features)
+    hollinger_vector.meshData
   )
   let is_raster_displayed = Boolean(
     !is_rsna_active &&
@@ -1282,7 +1286,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     )
     let og_hollinger_vec_ready = !is_hollinger_vec_mode || Boolean(
       !hollinger_vector.isLoading &&
-      hollinger_vector.geojson
+      hollinger_vector.meshData
     )
     let og_land_mask_ready = !props.landMaskNeeded || Boolean(
       !props.landMaskLoading &&
@@ -1635,7 +1639,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     landGeoJson: land_geo_json,
     landMask: props.landMask,
     landSurfaceRenderMode: props.landSurfaceMode,
-    landSurfaceVectorData: hollinger_vector.geojson,
+    landSurfaceVectorFrameIndex: hollinger_vector.frameIndex,
+    landSurfaceVectorMesh: hollinger_vector.meshData,
     logSigma: log_sigma,
     maxVal: max_val,
     midpoint,

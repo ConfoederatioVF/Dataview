@@ -68,6 +68,37 @@
   downsampling_method: "sum",
   // Whether downsampling optimization is enabled
   enabled: true,
+  // Multi-LOD spatial-tiled binary archive and GPU streaming configuration for Hollinger Land Surface vectors
+  hollinger_vector_scaling: {
+    // Serve existing archive immediately while allowing background refresh if source GeoJSONs change
+    background_recompile: true,
+    // Number of worker_threads used during offline Hollinger DVHV binary archive compilation
+    compile_concurrency: 8,
+    // Serve pre-triangulated binary DVHV/DVHT streams over /api/hollinger/land_surface_vector.bin
+    enable_binary_wire: true,
+    // Grid subdivision resolution (degrees) used in Web Worker when rendering on 3D Globe
+    globe_subdivision_deg: 7.5,
+    // Per-LOD interior hole culling thresholds (degrees) across 4 tiers [LOD0..LOD3]
+    lod_hole_deg: [0.35, 0.10, 0.025, 0.0],
+    // Per-LOD Douglas-Peucker simplification tolerances (degrees) across 4 tiers [LOD0..LOD3]
+    lod_simplify_deg: [0.15, 0.045, 0.016, 0.0],
+    // Per-LOD small island/skerry culling thresholds (degrees) across 4 tiers [LOD0..LOD3]
+    lod_skerry_deg: [0.30, 0.08, 0.024, 0.0],
+    // Per-LOD spatial tile grid resolution (degrees) across 4 tiers [LOD0..LOD3]
+    lod_tile_deg: [15, 10, 10, 10],
+    // Viewport zoom thresholds selecting [LOD1, LOD2, LOD3] (zoom < 2.8 selects LOD0)
+    lod_zoom_thresholds: [2.8, 4.7, 6.6],
+    // Maximum RAM budget (MB) for cached binary HTTP responses in server memory
+    max_response_cache_mb: 128,
+    // Maximum RAM budget (MB) for decoded LOD1-LOD3 tile blobs retained in server LRU
+    max_tile_cache_mb: 256,
+    // Viewport bbox overscan pad factor (0.25 = +25% on each axis) to avoid redundant tile fetches during pans
+    overscan_pad_factor: 0.25,
+    // Keep compact LOD0 archive permanently resident in server RAM on startup for < 1 ms global responses
+    prewarm_lod0_on_boot: true,
+    // Number of keyframes packed per deduplicated DVHT1 timeline window for zero-upload GPU playback
+    timeline_window_frames: 80
+  },
   // Sparse binary cube scaling, concurrency, and caching configuration for demographic pyramids & sectoral breakdowns
   demographics_scaling: {
     // Wait for fresh compilation when source PNGs change (false = strict freshness; true = serve existing cube while revalidating)

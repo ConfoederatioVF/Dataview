@@ -10,6 +10,7 @@ import { clearAtlasConfigCache } from './core/server/atlas_config_loader.ts'
 import { AtlasBordersService } from './core/server/AtlasBordersService.ts'
 import { ensureSubadminFreshness, registerSubadminRefreshListener } from './core/server/atlas_subadmin_refresh.ts'
 import { FilepathDefines } from './core/server/filepath_defines.ts'
+import { clearHollingerVectorStore } from './core/server/hollinger_vector_store.ts'
 import { loadAndParseLayers } from './core/server/layer_parser.ts'
 import { refreshRasterCubePaths } from './core/server/raster_cube_service.ts'
 import { clearRasterPyramidCaches, refreshRasterPyramidPaths } from './core/server/raster_pyramid_service.ts'
@@ -583,6 +584,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
         FilepathDefines.clearCache()
         clearAtlasConfigCache()
         clearCompressedBordersCache()
+        clearHollingerVectorStore()
         if (is_stadester_cfg) {
           clearStadesterConfigCache()
           clearStadesterLoaderCache()
@@ -653,6 +655,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
         if (normalized_file.endsWith('/optimisation.json5')) {
           clearOptimisationConfigCache()
           clearDemographicsServiceCaches()
+          clearHollingerVectorStore()
           clearRasterPyramidCaches()
           ensureSubadminFreshness('optimisation-config-change', { force: true })
         }

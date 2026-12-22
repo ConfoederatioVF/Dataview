@@ -100,12 +100,30 @@ export interface StadesterScalingConfig {
   worker_defer_during_interaction_ms?: number
 }
 
+export interface HollingerVectorScalingConfig {
+  background_recompile?: boolean
+  compile_concurrency?: number
+  enable_binary_wire?: boolean
+  globe_subdivision_deg?: number
+  lod_hole_deg?: [number, number, number, number]
+  lod_simplify_deg?: [number, number, number, number]
+  lod_skerry_deg?: [number, number, number, number]
+  lod_tile_deg?: [number, number, number, number]
+  lod_zoom_thresholds?: [number, number, number]
+  max_response_cache_mb?: number
+  max_tile_cache_mb?: number
+  overscan_pad_factor?: number
+  prewarm_lod0_on_boot?: boolean
+  timeline_window_frames?: number
+}
+
 export interface OptimisationConfig {
   atlas_subadmin_scaling?: AtlasSubadminScalingConfig
   demographics_scaling?: DemographicsScalingConfig
   downsampling_method?: 'average' | 'sum'
   downsampling_resolution?: [number, number]
   enabled?: boolean
+  hollinger_vector_scaling?: HollingerVectorScalingConfig
   raster_streaming?: RasterStreamingConfig
   resource_limits?: ResourceLimitsConfig
   stadester_scaling?: StadesterScalingConfig
@@ -218,12 +236,30 @@ export let DEFAULT_STADESTER_SCALING_CONFIG: Required<StadesterScalingConfig> = 
   worker_defer_during_interaction_ms: 40,
 }
 
+export let DEFAULT_HOLLINGER_VECTOR_SCALING_CONFIG: Required<HollingerVectorScalingConfig> = {
+  background_recompile: true,
+  compile_concurrency: 8,
+  enable_binary_wire: true,
+  globe_subdivision_deg: 7.5,
+  lod_hole_deg: [0.35, 0.10, 0.025, 0.0],
+  lod_simplify_deg: [0.15, 0.045, 0.016, 0.0],
+  lod_skerry_deg: [0.30, 0.08, 0.024, 0.0],
+  lod_tile_deg: [15, 10, 10, 10],
+  lod_zoom_thresholds: [2.8, 4.7, 6.6],
+  max_response_cache_mb: 128,
+  max_tile_cache_mb: 256,
+  overscan_pad_factor: 0.25,
+  prewarm_lod0_on_boot: true,
+  timeline_window_frames: 80,
+}
+
 export let DEFAULT_OPTIMISATION_CONFIG: OptimisationConfig = {
   atlas_subadmin_scaling: DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG,
   demographics_scaling: DEFAULT_DEMOGRAPHICS_SCALING_CONFIG,
   downsampling_method: 'sum',
   downsampling_resolution: [1920, 1080],
   enabled: true,
+  hollinger_vector_scaling: DEFAULT_HOLLINGER_VECTOR_SCALING_CONFIG,
   raster_streaming: DEFAULT_RASTER_STREAMING_CONFIG,
   resource_limits: DEFAULT_RESOURCE_LIMITS_CONFIG,
   stadester_scaling: DEFAULT_STADESTER_SCALING_CONFIG,

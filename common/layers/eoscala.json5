@@ -194,6 +194,7 @@
     },
     lfpr: {
         name: "Labourforce Participation Rate (LFPR)",
+        short_name: "LFPR",
         category_type: "continuous",
         unit: "%",
         description: [
@@ -217,6 +218,7 @@
         ],
         lfpr_female: {
             name: "Labourforce Participation Rate (LFPR, Female)",
+            short_name: "LFPR (Female)",
             category_type: "continuous",
             unit: "%",
             filepath: "${h2}LFPR_OLS/3.lfpr_rates/lfpr_f_${year}.png",
@@ -227,6 +229,7 @@
         },
         lfpr_male: {
             name: "Labourforce Participation Rate (LFPR, Male)",
+            short_name: "LFPR (Male)",
             category_type: "continuous",
             unit: "%",
             filepath: "${h2}LFPR_OLS/3.lfpr_rates/lfpr_m_${year}.png",

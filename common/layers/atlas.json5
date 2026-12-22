@@ -7,6 +7,7 @@
 
   "defacto_borders": {
     name: "Borders (de facto)",
+    short_name: "Borders, de facto",
     property_fields: {
       control_type: { "en-GB": "Status", fr: "Statut", de: "Status" },
       parent: { "en-GB": "Overlord", fr: "Suzerain", de: "Oberherr" },
@@ -48,6 +49,7 @@
   "dejure_borders": {
     dejure: true,
     name: "Borders (de jure)",
+    short_name: "Borders, de jure",
     hide_description: true,
     property_fields: {
       atlas_id: { "en-GB": "Atlas ID", fr: "ID Atlas", de: "Atlas-ID" },

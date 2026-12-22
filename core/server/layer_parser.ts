@@ -91,6 +91,7 @@ export interface ParsedDataLayer {
   property_fields?: BorderPropertyFields
   render_modes?: Array<'raster' | 'vector'>
   requires_spatial_join?: boolean
+  short_name?: string
   sub_layers?: ParsedDataLayer[]
   sync_month_with_timeline?: boolean
   threshold?: number
@@ -531,6 +532,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
         'open',
         'property_fields',
         'root_folders',
+        'short_name',
         'threshold',
       ].includes(arg0_k))
       .sort((arg0_a, arg1_b) => arg0_a.localeCompare(arg1_b))
@@ -575,6 +577,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
       'requires_spatial_join',
       'root_folders',
       'scale',
+      'short_name',
       'show_colorbar',
       'show_colourbar',
       'slider_range',
@@ -790,6 +793,11 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           desc_text = item.description
         }
 
+        //Determine optional short name for sidebar description titles
+        let short_name_text: string | undefined = undefined
+        if (typeof item.short_name === 'string' && item.short_name.trim().length > 0)
+          short_name_text = item.short_name.trim()
+
         //Check for sub-layers (e.g. labourforce_female/male, lfpr_female/male)
         let sub_layer_list: ParsedDataLayer[] = []
 
@@ -816,6 +824,13 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             sub_desc_text = desc_text
           }
 
+          let sub_short_name: string | undefined = undefined
+          if (typeof sub_item.short_name === 'string' && sub_item.short_name.trim().length > 0) {
+            sub_short_name = sub_item.short_name.trim()
+          } else if (!sub_item.description && short_name_text) {
+            sub_short_name = short_name_text
+          }
+
           sub_layer_list.push({
             available_years: sub_years,
             can_be_uninhabited: Boolean(sub_item.can_be_uninhabited ?? item.can_be_uninhabited ?? parsed_json.can_be_uninhabited),
@@ -840,6 +855,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             permissions: sub_item.permissions ? (Array.isArray(sub_item.permissions) ? sub_item.permissions : [sub_item.permissions]) : ['default'],
             pixel_offset: sub_item.pixel_offset ?? item.pixel_offset,
             property_fields: sub_item.property_fields || item.property_fields || parsed_json.property_fields,
+            short_name: sub_short_name,
             threshold: sub_item.threshold !== undefined
               ? Number(sub_item.threshold)
               : (sub_item.min_threshold !== undefined
@@ -922,6 +938,7 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           property_fields: item.property_fields || parsed_json.property_fields,
           render_modes: Array.isArray(item.render_modes) ? item.render_modes : undefined,
           requires_spatial_join: item.requires_spatial_join !== undefined ? Boolean(item.requires_spatial_join) : undefined,
+          short_name: short_name_text,
           sub_layers: sub_layer_list.length > 0 ? sub_layer_list : undefined,
           sync_month_with_timeline: item.sync_month_with_timeline !== undefined ? Boolean(item.sync_month_with_timeline) : undefined,
           threshold: item.threshold !== undefined

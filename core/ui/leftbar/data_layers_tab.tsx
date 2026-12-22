@@ -214,6 +214,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
       let matches_q =
         !q ||
         l.name.toLowerCase().includes(q) ||
+        (l.short_name && l.short_name.toLowerCase().includes(q)) ||
         l.id.toLowerCase().includes(q) ||
         (l.description && l.description.toLowerCase().includes(q))
 

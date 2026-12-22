@@ -251,7 +251,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
       active_entries.push({
         id: active_layer.id,
         markdown: raw_md,
-        title: active_layer.name || active_layer.id,
+        title: active_layer.short_name || active_layer.name || active_layer.id,
       })
       added_ids.add(active_layer.id)
     }
@@ -262,7 +262,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
       active_entries.push({
         id: 'stadester',
         markdown: raw_md,
-        title: layers['stadester'].name || 'Stadestér (Cities)',
+        title: layers['stadester'].short_name || layers['stadester'].name || 'Stadestér (Cities)',
       })
       added_ids.add('stadester')
     }
@@ -277,7 +277,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
         active_entries.push({
           id: desc_id,
           markdown: raw_md,
-          title: border_layer.name || 'Historical Borders',
+          title: border_layer.short_name || border_layer.name || 'Historical Borders',
         })
         added_ids.add(desc_id)
       }
@@ -294,7 +294,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
             active_entries.push({
               id: mode.id,
               markdown: raw_md,
-              title: mode.label || layers?.[mode.id]?.name || mode.id,
+              title: (mode as any).short_name || layers?.[mode.id]?.short_name || mode.label || layers?.[mode.id]?.name || mode.id,
             })
             added_ids.add(mode.id)
           }
@@ -308,7 +308,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
       active_entries.push({
         id: active_layer.id || 'default_basemap',
         markdown: raw_md,
-        title: active_layer.name || 'Description',
+        title: active_layer.short_name || active_layer.name || 'Description',
       })
     }
 

@@ -467,9 +467,9 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     return all_layer_entries.filter((arg0_layer) => {
       let matches_category = arg0_layer.category?.toLowerCase().includes(q)
       let matches_id = arg0_layer.id.toLowerCase().includes(q)
-      let matches_name = arg0_layer.name.toLowerCase().includes(q)
+      let matches_name = arg0_layer.name.toLowerCase().includes(q) || Boolean(arg0_layer.short_name?.toLowerCase().includes(q))
       let matches_sub = arg0_layer.sub_layers?.some(
-        (arg0_sub: any) => arg0_sub.name.toLowerCase().includes(q) || arg0_sub.id.toLowerCase().includes(q)
+        (arg0_sub: any) => arg0_sub.name.toLowerCase().includes(q) || Boolean(arg0_sub.short_name?.toLowerCase().includes(q)) || arg0_sub.id.toLowerCase().includes(q)
       )
       let matches_selectors = false
       if (arg0_layer.variable_selectors) {

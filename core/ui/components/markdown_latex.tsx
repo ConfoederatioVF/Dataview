@@ -52,7 +52,7 @@ export let consumeDisplayMathBlock = function (
   //Single-line display block: $$...$$ or \[...\]
   if (first_trimmed.length > open_delim.length + close_delim.length && first_trimmed.endsWith(close_delim)) {
     let single_tex = first_trimmed.slice(open_delim.length, -close_delim.length).trim()
-    if (single_tex.length > 0) {
+    if (single_tex.length > 0 && !single_tex.includes(close_delim)) {
       //Return statement
       return {
         end_index: start_index,
@@ -84,59 +84,6 @@ export let consumeDisplayMathBlock = function (
 
   //Return statement
   return null
-}
-
-
-/**
- * Renders a LaTeX expression to HTML via KaTeX with a bounded cache and safe fallback.
- *
- * @param {string} arg0_tex
- * @param {boolean} [arg1_display_mode=false]
- *
- * @returns {string}
- */
-export let renderLatexToHtml = function (arg0_tex: string, arg1_display_mode?: boolean): string {
-  //Convert from parameters
-  let display_mode = Boolean(arg1_display_mode)
-  let tex = (arg0_tex) ? String(arg0_tex).trim() : ''
-
-  //Declare local instance variables
-  let cache_key: string
-  let cached: string | undefined
-  let html: string
-
-  //Guard clauses
-  if (!tex)
-    return ''
-
-  //Function body
-  cache_key = `${display_mode ? 'D' : 'I'}:${tex}`
-  cached = katex_html_cache.get(cache_key)
-  if (cached !== undefined)
-    return cached
-
-  try {
-    html = katex.renderToString(tex, {
-      displayMode: display_mode,
-      errorColor: '#c82828',
-      output: 'htmlAndMathml',
-      strict: 'ignore',
-      throwOnError: false,
-      trust: false,
-    })
-  } catch {
-    html = tex
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-  }
-
-  if (katex_html_cache.size >= MAX_KATEX_CACHE_SIZE)
-    katex_html_cache.clear()
-  katex_html_cache.set(cache_key, html)
-
-  //Return statement
-  return html
 }
 
 
@@ -175,4 +122,57 @@ export let LatexMath: React.FC<LatexMathProps> = function (arg0_props: LatexMath
       />
     )
   }
+}
+
+
+/**
+ * Renders a LaTeX expression to HTML via KaTeX with a bounded cache and safe fallback.
+ *
+ * @param {string} arg0_tex
+ * @param {boolean} [arg1_display_mode=false]
+ *
+ * @returns {string}
+ */
+export let renderLatexToHtml = function (arg0_tex: string, arg1_display_mode?: boolean): string {
+  //Convert from parameters
+  let tex = (arg0_tex) ? String(arg0_tex).trim() : ''
+  let display_mode = Boolean(arg1_display_mode)
+
+  //Declare local instance variables
+  let cache_key: string
+  let cached: string | undefined
+  let html: string
+
+  //Guard clauses
+  if (!tex)
+    return ''
+
+  //Function body
+  cache_key = `${display_mode ? 'D' : 'I'}:${tex}`
+  cached = katex_html_cache.get(cache_key)
+  if (cached !== undefined)
+    return cached
+
+  try {
+    html = katex.renderToString(tex, {
+      displayMode: display_mode,
+      errorColor: '#c82828',
+      output: 'htmlAndMathml',
+      strict: 'ignore',
+      throwOnError: false,
+      trust: false,
+    })
+  } catch {
+    html = tex
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+  }
+
+  if (katex_html_cache.size >= MAX_KATEX_CACHE_SIZE)
+    katex_html_cache.clear()
+  katex_html_cache.set(cache_key, html)
+
+  //Return statement
+  return html
 }

@@ -94,9 +94,9 @@
       "See **Water availability** for more information on assessed effective precipitation.",
       "<details>",
       "<summary>Methodology</summary>",
-      "Carrying capacity is zero unless the cell is ice-free land, the epoch is on or after archaeological human arrival for remote oceanic islands, the climate is not `EF`, and elevation lies below the latitude-dependent permanent snowline (LDPS), and Arctic warmth exceeds thermal viability (AWTV).",
+      "Carrying capacity is zero unless the cell is ice-free land, the epoch is on or after archaeological human arrival for remote oceanic islands, the climate is not `EF`, and elevation lies below the latitude-dependent permanent snowline (LDPS), and arctic warmth exceeds thermal viability (AWTV).",
       "- AWTV: $f_{\\mathrm{arc}} = \\mathrm{smoothstep}(T_{\\mathrm{hot}},\\, 2{,}0,\\, 5{,}5) \\cdot \\mathrm{smoothstep}(\\mathrm{GDD}_0,\\, 100,\\, 280) > 0{,}02$, where $T_\\mathrm{hot}$ is the warmest-month temperature, and $\\mathrm{GDD}_0$ are annual growing degree-days above >0C.",
-      "- LDPS: $z_{\\mathrm{mean}} < \\mathrm{clamp}(4900 - 70\\max(0,\\, \\lvert\\mathrm{lat}\rvert - 28),\\, 1400,\\, 4900)\\ \\mathrm{m}$",
+      "- LDPS: $z_{\\mathrm{mean}} < \\mathrm{clamp}(4900 - 70\\max(0,\\, \\lvert\\mathrm{lat}\\rvert - 28),\\, 1400,\\, 4900)$, where $z_{\\mathrm{mean}}$ is mean elevation. Units in metres.",
       "",
       "- Source code: [Github](https://github.com/ConfoederatioVF/Hollinger/)",
       "</details>"

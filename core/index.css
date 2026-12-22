@@ -614,6 +614,12 @@ kbd {
 }
 
 /* -- KaTeX math layout inside MarkdownRenderer -- */
+.dataview-katex-inline,
+.dataview-katex-display {
+  overflow-wrap: normal;
+  word-break: normal;
+}
+
 .dataview-katex-inline .katex {
   font-size: 1.05em;
   line-height: 1.35;

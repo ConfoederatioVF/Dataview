@@ -78,6 +78,7 @@ export interface UseMapViewerSamplingOptions {
   stadester_pick_ctx_ref?: React.MutableRefObject<{ binary_attributes?: WorkerBinaryAttributes; pick_table?: WorkerPickTable; points?: any[] }>
   stadester_pick_table?: WorkerPickTable
   stadester_points?: any[]
+  suppress_post_draw_click_until_ref?: React.MutableRefObject<number>
   t?: any
   unified_tiers?: {
     adm0Visible?: boolean
@@ -141,6 +142,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
   let stadester_pick_ctx_ref = arg0_options.stadester_pick_ctx_ref
   let stadester_pick_table = arg0_options.stadester_pick_table
   let stadester_points = arg0_options.stadester_points
+  let suppress_post_draw_click_until_ref = arg0_options.suppress_post_draw_click_until_ref
   let t = arg0_options.t
   let unified_tiers = arg0_options.unified_tiers
 
@@ -486,6 +488,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       stadester_pick_ctx_ref,
       stadester_pick_table,
       stadester_points,
+      suppress_post_draw_click_until_ref,
       t,
       unified_tiers,
     ]
@@ -534,6 +537,9 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
 
   let handle_click = useCallback(
     (arg0_info: any, arg1_event?: any) => {
+      if (suppress_post_draw_click_until_ref && Date.now() < suppress_post_draw_click_until_ref.current)
+        return
+
       let info = arg0_info
       if (is_drawing) {
         let click_x = info.x
@@ -711,6 +717,7 @@ export function useMapViewerSampling (arg0_options: UseMapViewerSamplingOptions)
       stadester_pick_ctx_ref,
       stadester_pick_table,
       stadester_points,
+      suppress_post_draw_click_until_ref,
       t,
       unified_tiers,
     ]

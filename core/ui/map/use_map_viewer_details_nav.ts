@@ -26,6 +26,7 @@ export interface UseMapViewerDetailsNavOptions {
   on_clear_countries?: () => void
   on_clear_drawn_polygon?: () => void
   on_close_city_details?: () => void
+  on_close_panel?: (arg0_id: string) => void
   on_edit_polygon?: (arg0_feature: CountryFeature) => void
   on_open_city_panel?: (arg0_city: CityPoint | CityFullRecord, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
   on_open_country_panel?: (arg0_feature: HistoricalBorderFeature, arg1_coord?: [number, number] | null, arg2_screen?: { x: number; y: number } | null) => void
@@ -62,6 +63,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   let on_clear_countries = arg0_options.on_clear_countries
   let on_clear_drawn_polygon = arg0_options.on_clear_drawn_polygon
   let on_close_city_details = arg0_options.on_close_city_details
+  let on_close_panel = arg0_options.on_close_panel
   let on_edit_polygon = arg0_options.on_edit_polygon
   let on_open_city_panel = arg0_options.on_open_city_panel
   let on_open_country_panel = arg0_options.on_open_country_panel
@@ -79,6 +81,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
 
   //Declare local instance variables
   let [active_panel_type, set_active_panel_type] = useState<'city' | 'country' | null>(null)
+  let last_auto_opened_drawn_id_ref = useRef<string | null>(null)
   let last_centered_city_key_ref = useRef<string | null>(null)
   let [nav_history, set_nav_history] = useState<MapDetailsNavEntry[]>([])
   let [selected_city_anchor_coord, set_selected_city_anchor_coord] = useState<[number, number] | null>(null)
@@ -183,16 +186,20 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   }, [on_clear_countries, on_close_city_details, on_select_country])
 
   let handle_clear_polygon = useCallback(() => {
+    if (on_close_panel)
+      on_close_panel('country:drawn_polygon')
     if (on_clear_drawn_polygon)
       on_clear_drawn_polygon()
     handle_close_all_details()
-  }, [on_clear_drawn_polygon, handle_close_all_details])
+  }, [on_clear_drawn_polygon, on_close_panel, handle_close_all_details])
 
   let handle_edit_polygon = useCallback((arg0_feat: CountryFeature) => {
+    if (on_close_panel)
+      on_close_panel('country:drawn_polygon')
     if (on_edit_polygon)
       on_edit_polygon(arg0_feat)
     handle_close_all_details()
-  }, [on_edit_polygon, handle_close_all_details])
+  }, [on_close_panel, on_edit_polygon, handle_close_all_details])
 
   let handle_nav_back = useCallback(() => {
     if (nav_history.length === 0)
@@ -455,7 +462,19 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   }, [is_drawing])
 
   useEffect(() => {
-    if (drawn_polygon_feature && !is_drawing) {
+    if (!drawn_polygon_feature) {
+      if (last_auto_opened_drawn_id_ref.current !== null && on_close_panel)
+        on_close_panel('country:drawn_polygon')
+      last_auto_opened_drawn_id_ref.current = null
+      return
+    }
+
+    if (!is_drawing) {
+      let drawn_id = String(drawn_polygon_feature.id || drawn_polygon_feature.properties?.id || 'drawn_polygon')
+      if (last_auto_opened_drawn_id_ref.current === drawn_id)
+        return
+      last_auto_opened_drawn_id_ref.current = drawn_id
+
       let hist_feat = drawn_polygon_feature as unknown as HistoricalBorderFeature
       set_selected_historical_feature(hist_feat)
       set_active_panel_type('country')
@@ -476,10 +495,10 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       if (on_open_country_panel)
         on_open_country_panel(hist_feat, coord, screen_pt)
     }
-  }, [drawn_polygon_feature, is_drawing, projection, deck_ref, on_open_country_panel])
+  }, [drawn_polygon_feature, is_drawing, projection, deck_ref, on_close_panel, on_open_country_panel])
 
   useEffect(() => {
-    if (selected_historical_feature && historical_borders_result.bordersData) {
+    if (selected_historical_feature && !selected_historical_feature.properties?.is_drawn && historical_borders_result.bordersData) {
       let current_id = selected_historical_feature.id || selected_historical_feature.properties?.id
       let current_name = selected_historical_feature.properties?.name
       let clean_current_id = (current_id !== undefined && current_id !== null)
@@ -528,12 +547,12 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   }, [selected_historical_feature, historical_borders_result.bordersData, on_add_country, on_select_country, on_toggle_country])
 
   useEffect(() => {
-    if (!selected_historical_feature || !selected_historical_feature.properties?.is_custom)
+    if (!selected_historical_feature || !selected_historical_feature.properties?.is_custom || selected_historical_feature.properties?.is_drawn)
       return
 
     let clearCustomSelection = () => {
       set_selected_historical_feature(null)
-      let has_non_custom = Boolean(selected_countries?.some((arg0_c) => !arg0_c.properties?.is_custom))
+      let has_non_custom = Boolean(selected_countries?.some((arg0_c) => !arg0_c.properties?.is_custom || arg0_c.properties?.is_drawn))
       if (!has_non_custom) {
         if (on_clear_countries) {
           on_clear_countries()

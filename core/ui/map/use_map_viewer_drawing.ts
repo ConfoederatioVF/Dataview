@@ -54,14 +54,38 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
   let drag_end_time_ref = useRef<number>(0)
   let drag_start_pos_ref = useRef<{ x: number; y: number } | null>(null)
   let dragged_vertex_idx_ref = useRef<number | null>(null)
+  let finish_in_flight_ref = useRef<boolean>(false)
   let has_dragged_ref = useRef<boolean>(false)
+  let last_added_vertex_time_ref = useRef<number>(0)
   let last_map_click_pos_ref = useRef<{ x: number; y: number } | null>(null)
   let last_map_click_time_ref = useRef<number>(0)
   let last_vertex_tap_ref = useRef<{ index: number; time: number; x: number; y: number } | null>(null)
   let point_just_deleted_ref = useRef<boolean>(false)
   let suppress_click_ref = useRef<boolean>(false)
+  let suppress_post_draw_click_until_ref = useRef<number>(0)
 
   //Function body
+  useEffect(() => {
+    if (is_drawing)
+      finish_in_flight_ref.current = false
+  }, [is_drawing])
+
+  let trigger_finish_draw = useCallback(() => {
+    if (finish_in_flight_ref.current)
+      return
+    finish_in_flight_ref.current = true
+    suppress_click_ref.current = true
+    suppress_post_draw_click_until_ref.current = Date.now() + 450
+    setTimeout(() => {
+      suppress_click_ref.current = false
+    }, 450)
+    dragged_vertex_idx_ref.current = null
+    drag_start_pos_ref.current = null
+    has_dragged_ref.current = false
+    set_dragged_vertex_idx(null)
+    if (on_finish_draw)
+      on_finish_draw()
+  }, [on_finish_draw])
   let get_vertex_at_screen_pos = useCallback(
     (arg0_x: number, arg1_y: number, arg2_threshold?: number): number => {
       let threshold = arg2_threshold ?? (is_mobile ? 28 : 14)
@@ -167,8 +191,8 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
           on_delete_last_draw_point()
       } else if (e.key === 'Enter') {
         e.preventDefault()
-        if (draw_points.length >= 3 && on_finish_draw)
-          on_finish_draw()
+        if (draw_points.length >= 3)
+          trigger_finish_draw()
       }
     }
 
@@ -176,7 +200,7 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
     return () => {
       window.removeEventListener('keydown', handleKeyDown)
     }
-  }, [is_drawing, draw_points.length, on_cancel_draw, on_delete_last_draw_point, on_finish_draw])
+  }, [is_drawing, draw_points.length, on_cancel_draw, on_delete_last_draw_point, trigger_finish_draw])
 
   let handlePointerDownCapture = useCallback(
     (e: React.PointerEvent<HTMLDivElement>) => {
@@ -193,6 +217,13 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
         let v_idx = get_vertex_at_screen_pos(x, y, hit_radius)
         if (v_idx >= 0) {
           if (!is_editing_shape && draw_points.length >= 3 && v_idx === 0)
+            return
+          if (
+            !is_editing_shape &&
+            draw_points.length >= 3 &&
+            v_idx === draw_points.length - 1 &&
+            (Date.now() - last_added_vertex_time_ref.current) < 450
+          )
             return
 
           e.stopPropagation()
@@ -264,7 +295,11 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
   let handleDoubleClickCapture = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {
       let now = Date.now()
-      if (point_just_deleted_ref.current || now - drag_end_time_ref.current < 450) {
+      if (
+        point_just_deleted_ref.current ||
+        now - drag_end_time_ref.current < 450 ||
+        now < suppress_post_draw_click_until_ref.current
+      ) {
         e.preventDefault()
         e.stopPropagation()
         return
@@ -276,6 +311,19 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
       let v_idx = get_vertex_at_screen_pos(x, y, is_mobile ? 28 : 16)
 
       if (is_drawing) {
+        let is_just_placed_last_vertex = (
+          !is_editing_shape &&
+          draw_points.length >= 3 &&
+          v_idx === draw_points.length - 1 &&
+          (now - last_added_vertex_time_ref.current) < 450
+        )
+        if (is_just_placed_last_vertex) {
+          e.preventDefault()
+          e.stopPropagation()
+          trigger_finish_draw()
+          return
+        }
+
         if (v_idx >= 0) {
           e.preventDefault()
           e.stopPropagation()
@@ -291,12 +339,11 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
         if (!is_editing_shape && draw_points.length >= 3) {
           e.preventDefault()
           e.stopPropagation()
-          if (on_finish_draw)
-            on_finish_draw()
+          trigger_finish_draw()
         }
       }
     },
-    [draw_points.length, get_vertex_at_screen_pos, is_drawing, is_editing_shape, is_mobile, on_delete_draw_point, on_finish_draw]
+    [draw_points.length, get_vertex_at_screen_pos, is_drawing, is_editing_shape, is_mobile, on_delete_draw_point, trigger_finish_draw]
   )
 
   let handlePointerMove = useCallback(
@@ -342,15 +389,7 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
       if (is_drawing && !is_editing_shape && draw_points.length >= 3 && !has_dragged_ref.current) {
         let origin_hit = get_vertex_at_screen_pos(x, y, is_touch ? 32 : 24) === 0 || dragged_vertex_idx_ref.current === 0
         if (origin_hit) {
-          suppress_click_ref.current = true
-          setTimeout(() => {
-            suppress_click_ref.current = false
-          }, 120)
-          dragged_vertex_idx_ref.current = null
-          drag_start_pos_ref.current = null
-          set_dragged_vertex_idx(null)
-          if (on_finish_draw)
-            on_finish_draw()
+          trigger_finish_draw()
           return
         }
       }
@@ -401,7 +440,7 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
         set_dragged_vertex_idx(null)
       }
     },
-    [draw_points.length, get_vertex_at_screen_pos, is_drawing, is_editing_shape, is_mobile, on_delete_draw_point, on_finish_draw]
+    [draw_points.length, get_vertex_at_screen_pos, is_drawing, is_editing_shape, is_mobile, on_delete_draw_point, trigger_finish_draw]
   )
 
   let handleTouchMove = useCallback(
@@ -444,15 +483,7 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
         let y = touch ? touch.clientY - rect.top : (drag_start_pos_ref.current?.y ?? 0)
         let origin_hit = get_vertex_at_screen_pos(x, y, 32) === 0 || dragged_vertex_idx_ref.current === 0
         if (origin_hit) {
-          suppress_click_ref.current = true
-          setTimeout(() => {
-            suppress_click_ref.current = false
-          }, 120)
-          dragged_vertex_idx_ref.current = null
-          drag_start_pos_ref.current = null
-          set_dragged_vertex_idx(null)
-          if (on_finish_draw)
-            on_finish_draw()
+          trigger_finish_draw()
           return
         }
       }
@@ -507,7 +538,7 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
         set_dragged_vertex_idx(null)
       }
     },
-    [draw_points.length, get_vertex_at_screen_pos, is_drawing, is_editing_shape, on_delete_draw_point, on_finish_draw]
+    [draw_points.length, get_vertex_at_screen_pos, is_drawing, is_editing_shape, on_delete_draw_point, trigger_finish_draw]
   )
 
   let handleMapClick = useCallback(
@@ -531,8 +562,7 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
         last_click_pos &&
         Math.hypot(click_x - last_click_pos.x, click_y - last_click_pos.y) < 25
       ) {
-        if (on_finish_draw)
-          on_finish_draw()
+        trigger_finish_draw()
         return true
       }
 
@@ -551,8 +581,7 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
           }
         }
         if (is_origin_hit) {
-          if (on_finish_draw)
-            on_finish_draw()
+          trigger_finish_draw()
           return true
         }
       }
@@ -572,11 +601,12 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
         }
       }
       if (map_pt && on_add_draw_point) {
+        last_added_vertex_time_ref.current = Date.now()
         on_add_draw_point(map_pt)
       }
       return true
     },
-    [deck_ref, draw_points.length, get_vertex_at_screen_pos, is_drawing, is_editing_shape, is_mobile, on_add_draw_point, on_finish_draw, projection]
+    [deck_ref, draw_points.length, get_vertex_at_screen_pos, is_drawing, is_editing_shape, is_mobile, on_add_draw_point, projection, trigger_finish_draw]
   )
 
   //Return statement
@@ -601,5 +631,6 @@ export function useMapViewerDrawing (arg0_options: UseMapViewerDrawingOptions) {
     set_dragged_vertex_idx,
     set_hovered_vertex_idx,
     suppress_click_ref,
+    suppress_post_draw_click_until_ref,
   }
 }

@@ -72,12 +72,12 @@
     "configSig": "1080x540:sum"
   },
   "800": {
-    "agriculture": 74,
-    "informal_labour": 5.5,
-    "manufacturing": 11.3,
-    "services": 9.1,
-    "not_in_work": 29,
-    "lastModified": 1797510472942.583,
+    "agriculture": 79.8,
+    "informal_labour": 6.8,
+    "manufacturing": 5.8,
+    "services": 7.5,
+    "not_in_work": 29.3,
+    "lastModified": 1797800402857.4817,
     "configSig": "1080x540:sum"
   },
   "900": {
@@ -252,12 +252,12 @@
     "configSig": "1080x540:sum"
   },
   "1810": {
-    "agriculture": 56.2,
-    "informal_labour": 2.5,
-    "manufacturing": 12.3,
-    "services": 29,
-    "not_in_work": 28.1,
-    "lastModified": 1797510580100.9138,
+    "agriculture": 70.4,
+    "informal_labour": 6.3,
+    "manufacturing": 13.1,
+    "services": 10.1,
+    "not_in_work": 29.9,
+    "lastModified": 1797800786317.5325,
     "configSig": "1080x540:sum"
   },
   "1820": {
@@ -1062,12 +1062,12 @@
     "configSig": "1080x540:sum"
   },
   "2026": {
-    "agriculture": 19.7,
-    "informal_labour": 5.7,
-    "manufacturing": 17.1,
-    "services": 57.5,
-    "not_in_work": 38.7,
-    "lastModified": 1797511159852.908,
+    "agriculture": 19.2,
+    "informal_labour": 7.8,
+    "manufacturing": 17,
+    "services": 56,
+    "not_in_work": 38.8,
+    "lastModified": 1797802559938.1384,
     "configSig": "1080x540:sum"
   },
   "-9000": {
@@ -1140,15 +1140,6 @@
     "services": 3.5,
     "not_in_work": 26.6,
     "lastModified": 1797510202048.3684,
-    "configSig": "1080x540:sum"
-  },
-  "-10000": {
-    "agriculture": 5,
-    "informal_labour": 90,
-    "manufacturing": 3,
-    "services": 2,
-    "not_in_work": 29.3,
-    "lastModified": 1797509856306.1255,
     "configSig": "1080x540:sum"
   },
   "-9900": {
@@ -1968,6 +1959,15 @@
     "services": 8.8,
     "not_in_work": 21.4,
     "lastModified": 1797510404111.4932,
+    "configSig": "1080x540:sum"
+  },
+  "-10000": {
+    "agriculture": 5,
+    "informal_labour": 90,
+    "manufacturing": 3,
+    "services": 2,
+    "not_in_work": 29,
+    "lastModified": 1797798638712.6875,
     "configSig": "1080x540:sum"
   }
 }

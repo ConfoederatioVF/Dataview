@@ -572,7 +572,6 @@ export function buildDrawToolLayers (arg0_options: BuildDrawToolLayersOptions): 
   let is_cartesian = arg0_options.is_cartesian
   let is_drawing = arg0_options.is_drawing
   let is_editing_shape = arg0_options.is_editing_shape
-  let onFinishDraw = arg0_options.onFinishDraw
   let projection = arg0_options.projection
 
   //Guard clauses
@@ -692,14 +691,6 @@ export function buildDrawToolLayers (arg0_options: BuildDrawToolLayersOptions): 
         getLineColor: [hovered_vertex_index, dragged_vertex_index],
         getLineWidth: [hovered_vertex_index, dragged_vertex_index],
         getRadius: [hovered_vertex_index, dragged_vertex_index],
-      },
-      onClick: (arg0_info: any) => {
-        if (is_drawing && draw_points.length >= 3 && !is_editing_shape && arg0_info.object?.idx === 0) {
-          if (onFinishDraw)
-            onFinishDraw()
-          return true
-        }
-        return false
       },
       coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
       extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,

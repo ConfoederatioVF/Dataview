@@ -137,32 +137,34 @@ function buildDemographicResultFromSums (
   let male_map: Record<string, number> = {}
   let num_cohorts = AGE_COHORTS.length
   let old_age_dependency_ratio: number
-  let old_count = 0
+  let raw_old_count = 0
+  let raw_total_female = 0
+  let raw_total_male = 0
+  let raw_working_count = 0
   let sex_ratio: number
-  let total_female = 0
-  let total_male = 0
-  let working_count = 0
 
   //Function body
   for (let i = 0; i < num_cohorts; i++) {
     let cid = AGE_COHORTS[i]
-    let f_thousands = Math.round(((sums[i] || 0)/1000)*10)/10
-    let m_thousands = Math.round(((sums[num_cohorts + i] || 0)/1000)*10)/10
+    let raw_f = Math.max(0, sums[i] || 0)
+    let raw_m = Math.max(0, sums[num_cohorts + i] || 0)
+    let f_thousands = Math.round((raw_f/1000)*1e6)/1e6
+    let m_thousands = Math.round((raw_m/1000)*1e6)/1e6
 
     female_map[cid] = f_thousands
     male_map[cid] = m_thousands
-    total_female += f_thousands
-    total_male += m_thousands
+    raw_total_female += raw_f
+    raw_total_male += raw_m
 
-    let cohort_total = f_thousands + m_thousands
+    let raw_cohort_total = raw_f + raw_m
     if (i >= 14)
-      old_count += cohort_total
+      raw_old_count += raw_cohort_total
     else if (i >= 4)
-      working_count += cohort_total
+      raw_working_count += raw_cohort_total
   }
 
-  sex_ratio = total_female > 0 ? Math.round((total_male/total_female)*1000)/1000 : 1.0
-  old_age_dependency_ratio = working_count > 0 ? Math.round((old_count/working_count)*1000)/10 : 15.0
+  sex_ratio = raw_total_female > 0 ? Math.round((raw_total_male/raw_total_female)*1000)/1000 : 0
+  old_age_dependency_ratio = raw_working_count > 0 ? Math.round((raw_old_count/raw_working_count)*1000)/10 : 0
 
   //Return statement
   return {
@@ -173,8 +175,8 @@ function buildDemographicResultFromSums (
     male: male_map,
     oldAgeDependencyRatio: old_age_dependency_ratio,
     sexRatio: sex_ratio,
-    totalFemale: Math.round(total_female*10)/10,
-    totalMale: Math.round(total_male*10)/10,
+    totalFemale: Math.round((raw_total_female/1000)*1e6)/1e6,
+    totalMale: Math.round((raw_total_male/1000)*1e6)/1e6,
   }
 }
 
@@ -202,7 +204,7 @@ function buildSectorSharesFromSums (
     } else {
       shares[s] = active_workforce > 0
         ? Math.round(((sums[i] || 0)/active_workforce)*1000)/10
-        : (fallback_shares?.[s] ?? 25.0)
+        : (fallback_shares?.[s] ?? 0)
     }
   }
 
@@ -432,7 +434,7 @@ export async function calculateSectorBreakdownAsync (arg0_options: {
     let geom_hash = entity.geom_hash || hashGeometry(entity.geometry)
     let packed_spans = getCachedPackedScanlineSpans(entity.geometry, geom_hash, cube.width, cube.height)
     let sums = queryRasterCubeSpans(cube, packed_spans)
-    by_country[entity.name] = buildSectorSharesFromSums(sums, global_shares)
+    by_country[entity.name] = buildSectorSharesFromSums(sums)
   }
 
   //Return statement

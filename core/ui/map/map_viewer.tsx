@@ -513,6 +513,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     handlePointerDownCapture,
     handleTouchStartCapture,
     hovered_vertex_idx,
+    suppress_post_draw_click_until_ref,
   } = drawing_system
 
   useEffect(() => {
@@ -561,6 +562,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     on_clear_countries,
     on_clear_drawn_polygon,
     on_close_city_details,
+    on_close_panel: floating_panels.closePanel,
     on_edit_polygon,
     on_open_city_panel: floating_panels.openCityPanel,
     on_open_country_panel: floating_panels.openCountryPanel,
@@ -971,6 +973,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     show_tooltips,
     stadester_enabled: Boolean(stadester_config?.enabled),
     stadester_pick_ctx_ref,
+    suppress_post_draw_click_until_ref,
     t,
     unified_tiers: historical_borders_config?.unifiedTiers,
   })
@@ -1079,7 +1082,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
 
   useEffect(() => {
     set_hovered_historical_feature((arg0_prev) => {
-      if (!arg0_prev || !arg0_prev.properties?.is_custom)
+      if (!arg0_prev || !arg0_prev.properties?.is_custom || arg0_prev.properties?.is_drawn)
         return arg0_prev
       if (!custom_vector_visible || custom_vector_features.length === 0)
         return null

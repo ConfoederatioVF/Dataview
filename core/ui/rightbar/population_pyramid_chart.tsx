@@ -4,6 +4,7 @@ import { DecodedRaster } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats, getFeatureEntityName } from '@framework/geopng/polygon_binning.ts'
 import {
   fetchDemographicPyramidAsync,
+  fingerprintGeometry,
   getCachedDemographicPyramid,
   snapToClosestKeyframe,
 } from '@framework/raster/breakdown_client.ts'
@@ -52,6 +53,153 @@ let AGE_COHORTS: AgeCohortItem[] = [
   { compactLabel: '75-80', id: '75', label: '75-80yo' },
   { compactLabel: '80+', id: '80', label: '80+, Seniors' },
 ]
+
+
+/**
+ * Computes evenly spaced human-readable axis step and maximum (in thousands) across any population scale.
+ *
+ * @param {number} arg0_max_val_k - Peak cohort value in thousands
+ * @param {number} arg1_tick_count - Number of non-zero tick intervals
+ *
+ * @returns {{ interval: number; max: number }}
+ */
+function computeNicePyramidAxis (
+  arg0_max_val_k: number,
+  arg1_tick_count: number
+): { interval: number; max: number } {
+  //Convert from parameters
+  let max_val_k = arg0_max_val_k
+  let tick_count = Math.max(1, arg1_tick_count)
+
+  //Guard clauses
+  if (!Number.isFinite(max_val_k) || max_val_k <= 0)
+    return { interval: 1, max: tick_count }
+
+  //Declare local instance variables
+  let mag: number
+  let nice_norm = 10
+  let norm: number
+  let raw_step: number
+  let step_k: number
+  let step_people: number
+  let target_people = max_val_k*1000*1.1
+
+  //Function body
+  raw_step = target_people/tick_count
+  mag = Math.pow(10, Math.floor(Math.log10(raw_step)))
+  norm = raw_step/mag
+
+  if (norm <= 1)
+    nice_norm = 1
+  else if (norm <= 1.5)
+    nice_norm = 1.5
+  else if (norm <= 2)
+    nice_norm = 2
+  else if (norm <= 2.5)
+    nice_norm = 2.5
+  else if (norm <= 3)
+    nice_norm = 3
+  else if (norm <= 5)
+    nice_norm = 5
+  else if (norm <= 7.5)
+    nice_norm = 7.5
+
+  step_people = nice_norm*mag
+  step_k = step_people/1000
+
+  //Return statement
+  return {
+    interval: step_k,
+    max: step_k*tick_count,
+  }
+}
+
+
+/**
+ * Formats a compact decimal scalar using European comma decimals without trailing zeros.
+ *
+ * @param {number} arg0_val
+ *
+ * @returns {string}
+ */
+function formatCompactAxisDecimal (arg0_val: number): string {
+  //Convert from parameters
+  let val = arg0_val
+
+  //Declare local instance variables
+  let abs_val = Math.abs(val)
+  let max_decimals = abs_val >= 10 ? 1 : 2
+  let rounded = Number(val.toFixed(max_decimals))
+
+  //Return statement
+  return rounded.toLocaleString('de-DE', {
+    maximumFractionDigits: max_decimals,
+    minimumFractionDigits: 0,
+  })
+}
+
+
+/**
+ * Formats a pyramid x-axis tick value (stored in thousands) without rounding collisions.
+ *
+ * @param {number} arg0_val_k
+ *
+ * @returns {string}
+ */
+function formatPyramidAxisTick (arg0_val_k: number): string {
+  //Convert from parameters
+  let val_k = arg0_val_k
+
+  //Declare local instance variables
+  let people = Math.abs(val_k)*1000
+
+  //Guard clauses
+  if (!Number.isFinite(people) || people < 1e-6)
+    return '0'
+
+  //Function body
+  if (people >= 1e9)
+    return `${formatCompactAxisDecimal(people/1e9)}B`
+  if (people >= 1e6)
+    return `${formatCompactAxisDecimal(people/1e6)}M`
+  if (people >= 1e3)
+    return `${formatCompactAxisDecimal(people/1e3)}k`
+
+  //Return statement
+  return formatCompactAxisDecimal(people)
+}
+
+
+/**
+ * Formats a cohort headcount (stored in thousands) for pyramid tooltips across small and large polities.
+ *
+ * @param {number} arg0_val_k
+ *
+ * @returns {string}
+ */
+function formatPyramidTooltipValue (arg0_val_k: number): string {
+  //Convert from parameters
+  let val_k = arg0_val_k
+
+  //Declare local instance variables
+  let people = Math.max(0, val_k*1000)
+
+  //Guard clauses
+  if (!Number.isFinite(people) || people <= 0)
+    return '0'
+
+  //Function body
+  if (people >= 1000)
+    return `${formatLegendValue(people)} (${Math.round(people).toLocaleString('de-DE')})`
+  if (people >= 10)
+    return Math.round(people).toLocaleString('de-DE')
+
+  //Return statement
+  return Number(people.toFixed(1)).toLocaleString('de-DE', {
+    maximumFractionDigits: 1,
+    minimumFractionDigits: 0,
+  })
+}
 
 /**
  * PopulationPyramidChart renders bidirectional population pyramids with support for
@@ -140,7 +288,11 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
       return [selected_country]
     return []
   }, [selected_countries, selected_country])
-  countries_key = effective_countries.map((arg0_c) => getFeatureEntityName(arg0_c)).filter(Boolean).sort().join(',')
+  countries_key = effective_countries
+    .map((arg0_c) => `${getFeatureEntityName(arg0_c)}:${arg0_c.geometry ? fingerprintGeometry(arg0_c.geometry) : 'nogeom'}`)
+    .filter(Boolean)
+    .sort()
+    .join('|')
 
     ;[active_country_name, set_active_country_name] = useState<string | null>(
       effective_countries.length > 0 ? getFeatureEntityName(effective_countries[effective_countries.length - 1]) : null
@@ -212,9 +364,9 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
       }
     }
 
-    let active_feat = effective_countries.find(
-      (arg0_c) => getFeatureEntityName(arg0_c) === active_country_name
-    ) || (effective_countries.length > 0 ? effective_countries[effective_countries.length - 1] : null)
+    let active_feat = active_country_name
+      ? (effective_countries.find((arg0_c) => getFeatureEntityName(arg0_c) === active_country_name) || null)
+      : null
 
     //1. Instant client-LRU cache hit check (0 ms, zero spinner, zero network)
     if (!is_force_refresh) {
@@ -409,6 +561,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
     let active_gender = Array.isArray(active_variable_selectors.gender)
       ? active_variable_selectors.gender[0] || 't'
       : active_variable_selectors.gender || 't'
+    let axis_interval: number
     let axis_limit: number
     let bar_max_width: number
     let chart_height = container_height > 0 ? container_height : 260
@@ -418,13 +571,14 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
     let label_font_size: number
     let label_line_height: number
     let label_margin = Math.max(14, Math.round(effective_width * 0.065))
-    let max_abs_val = 1
+    let max_abs_val = 0
     let min_step: number
     let non_terminal_span: number
     let num_steps: number
     let plot_height = Math.max(60, chart_height - (18 + grid_bottom))
     let required_pitch: number
     let slot_height = plot_height / AGE_COHORTS.length
+    let tick_count = is_narrow ? 3 : 4
     let total_cohorts = AGE_COHORTS.length
     let visible_indices = new Set<number>()
     let y_labels = AGE_COHORTS.map((arg0_c) => arg0_c.label)
@@ -468,7 +622,9 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
       if (f > max_abs_val)
         max_abs_val = f
     }
-    axis_limit = Math.ceil(max_abs_val * 1.15)
+    let axis_spec = computeNicePyramidAxis(max_abs_val, tick_count)
+    axis_interval = axis_spec.interval
+    axis_limit = axis_spec.max
 
     return {
       animationDuration: 250,
@@ -562,18 +718,18 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
                 color: '#60a5fa',
                 label: 'Male',
                 swatchColor: '#3b82f6',
-                value: `${Math.round(m).toLocaleString('de-DE')}k (${formatLegendValue(m * 1000)})`,
+                value: formatPyramidTooltipValue(m),
               },
               {
                 color: '#f472b6',
                 label: 'Female',
                 swatchColor: '#ec4899',
-                value: `${Math.round(f).toLocaleString('de-DE')}k (${formatLegendValue(f * 1000)})`,
+                value: formatPyramidTooltipValue(f),
               },
               {
                 dividerTop: true,
                 label: 'Cohort Total',
-                value: `${Math.round(m + f).toLocaleString('de-DE')}k (${formatLegendValue((m + f) * 1000)})`,
+                value: formatPyramidTooltipValue(m + f),
               },
               {
                 label: 'Sex Ratio (M/F)',
@@ -591,41 +747,31 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
           axisLabel: {
             color: theme.textMuted,
             fontSize: is_narrow ? 7.5 : 8,
-            formatter: (arg0_val: number) => {
-              if (arg0_val === 0)
-                return '0'
-              if (arg0_val >= 1000)
-                return `${(arg0_val / 1000).toFixed(0)}M`
-              return `${Math.round(arg0_val)}k`
-            },
+            formatter: formatPyramidAxisTick,
           },
           axisLine: { lineStyle: { color: theme.axisLineColor } },
           gridIndex: 0,
+          interval: axis_interval,
           inverse: true, //Male points to the left
           max: axis_limit,
           min: 0,
           splitLine: { lineStyle: { color: theme.axisSplitLineColor } },
-          splitNumber: is_narrow ? 3 : 4,
+          splitNumber: tick_count,
           type: 'value',
         },
         {
           axisLabel: {
             color: theme.textMuted,
             fontSize: is_narrow ? 7.5 : 8,
-            formatter: (arg0_val: number) => {
-              if (arg0_val === 0)
-                return '0'
-              if (arg0_val >= 1000)
-                return `${(arg0_val / 1000).toFixed(0)}M`
-              return `${Math.round(arg0_val)}k`
-            },
+            formatter: formatPyramidAxisTick,
           },
           axisLine: { lineStyle: { color: theme.axisLineColor } },
           gridIndex: 1,
+          interval: axis_interval,
           max: axis_limit,
           min: 0,
           splitLine: { lineStyle: { color: theme.axisSplitLineColor } },
-          splitNumber: is_narrow ? 3 : 4,
+          splitNumber: tick_count,
           type: 'value',
         },
       ],
@@ -700,10 +846,10 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
             {t.analytics.totalLabel} <b className="text-foreground">{pyramid_data ? formatLegendValue((total_male + total_female)*1000) : '—'}</b>
           </span>
           <span>
-            {t.analytics.sexRatio} <b className="text-foreground">{pyramid_data ? sex_ratio.toFixed(2) : '—'}</b>{pyramid_data ? ' M/F' : ''}
+            {t.analytics.sexRatio} <b className="text-foreground">{(pyramid_data && (total_male + total_female) > 0) ? sex_ratio.toFixed(2) : '—'}</b>{(pyramid_data && (total_male + total_female) > 0) ? ' M/F' : ''}
           </span>
           <span title={t.analytics.oldAgeDependencyTooltip}>
-            {t.analytics.oldAgeDependencyRatio} <b className="text-foreground">{pyramid_data ? `${old_age_dependency_ratio.toFixed(1)}%` : '—'}</b>
+            {t.analytics.oldAgeDependencyRatio} <b className="text-foreground">{(pyramid_data && (total_male + total_female) > 0) ? `${old_age_dependency_ratio.toFixed(1)}%` : '—'}</b>
           </span>
         </div>
       </div>
@@ -738,7 +884,7 @@ export let PopulationPyramidChart: React.FC<PopulationPyramidChartProps> = funct
                   }`}
                 title={format(t.analytics.pyramidTitle, name)}
               >
-                <Icon name="flag" className="text-[10px]" />
+                <Icon name={arg0_c.properties?.is_drawn ? 'polyline' : 'flag'} className="text-[10px]" />
                 <span className="truncate">{name}</span>
               </button>
             )

@@ -53,6 +53,8 @@ export type FloatingInfoPanelItem =
  * @returns {string}
  */
 export function getCountryFeaturePanelKey (arg0_feature: HistoricalBorderFeature): string {
+  if (arg0_feature.properties?.is_drawn)
+    return 'drawn_polygon'
   let raw_id = arg0_feature.id || arg0_feature.properties?.id || arg0_feature.properties?.name || ''
   let clean = String(raw_id).replace(/^(naissance_|detailed_|defacto_|dejure_)/, '').trim()
 
@@ -299,7 +301,7 @@ export function useFloatingInfoPanels (arg0_options?: {
       let id_map = bin ? getBinaryIdMap(bin) : null
       let changed = false
       let next = arg0_prev.map((arg0_p) => {
-        if (arg0_p.type !== 'country')
+        if (arg0_p.type !== 'country' || arg0_p.feature?.properties?.is_drawn)
           return arg0_p
         let updated: any = null
         if (bin && id_map) {

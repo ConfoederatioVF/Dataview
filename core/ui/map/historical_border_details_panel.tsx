@@ -340,7 +340,12 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
     )
     let needs_entity_hydration = !has_inline_kfs
     let needs_desc = !has_desc && !hide_description
-    if (!current_id || (!needs_entity_hydration && !needs_desc))
+    if (
+      !current_id ||
+      Boolean(feature?.properties?.is_drawn) ||
+      Boolean(feature?.properties?.is_custom) ||
+      (!needs_entity_hydration && !needs_desc)
+    )
       return
 
     let clean_id = current_id.replace(/^(naissance_|detailed_|adm0_defacto_|defacto_)/, '')
@@ -382,7 +387,7 @@ export let HistoricalBorderDetailsPanel: React.FC<HistoricalBorderDetailsPanelPr
       set_hydrated_entity_details(null)
       set_fetched_description(null)
     }
-  }, [borders_refresh_nonce, current_feature_id, has_inline_kfs, hide_description, is_subadmin_feature, feature?.properties?.description, feature?.properties?.metadata?.description, (feature as any)?.description, (feature as any)?.metadata?.description])
+  }, [borders_refresh_nonce, current_feature_id, has_inline_kfs, hide_description, is_subadmin_feature, feature?.properties?.is_custom, feature?.properties?.is_drawn, feature?.properties?.description, feature?.properties?.metadata?.description, (feature as any)?.description, (feature as any)?.metadata?.description])
 
   //Scroll keyframes list to current keyframe
   useEffect(() => {

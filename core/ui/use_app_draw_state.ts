@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import {
   CountryFeature,
 } from '@framework/geopng/polygon_binning.ts'
@@ -81,9 +81,13 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
   let [custom_vector_dataset, set_custom_vector_dataset] = useState<CustomVectorDataset | null>(null)
   let [custom_vector_visible, set_custom_vector_visible] = useState<boolean>(initial_custom_vector_visible)
   let [draw_points, set_draw_points] = useState<[number, number][]>([])
+  let draw_points_ref = useRef<[number, number][]>(draw_points)
+  draw_points_ref.current = draw_points
   let [drawn_polygon_feature, set_drawn_polygon_feature] = useState<CountryFeature | null>(null)
   let [hovered_country, set_hovered_country] = useState<CountryFeature | null>(null)
   let [is_drawing, set_is_drawing] = useState<boolean>(false)
+  let is_drawing_ref = useRef<boolean>(is_drawing)
+  is_drawing_ref.current = is_drawing
   let [is_editing_shape, set_is_editing_shape] = useState<boolean>(false)
   let [selected_countries, set_selected_countries] = useState<CountryFeature[]>([])
 
@@ -110,9 +114,9 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
         if (typeof text === 'string') {
           try {
             let dataset = parseCustomVectorText(text, file.name)
-            set_hovered_country((arg0_prev) => (arg0_prev?.properties?.is_custom ? null : arg0_prev))
+            set_hovered_country((arg0_prev) => ((arg0_prev?.properties?.is_custom && !arg0_prev?.properties?.is_drawn) ? null : arg0_prev))
             set_selected_countries((arg0_prev) => {
-              let filtered = arg0_prev.filter((arg0_f) => !arg0_f.properties?.is_custom)
+              let filtered = arg0_prev.filter((arg0_f) => !(arg0_f.properties?.is_custom && !arg0_f.properties?.is_drawn))
               return (filtered.length === arg0_prev.length) ? arg0_prev : filtered
             })
             set_custom_vector_dataset(dataset)
@@ -129,9 +133,9 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
 
   let handle_remove_custom_vector = useCallback(() => {
     set_custom_vector_dataset(null)
-    set_hovered_country((arg0_prev) => (arg0_prev?.properties?.is_custom ? null : arg0_prev))
+    set_hovered_country((arg0_prev) => ((arg0_prev?.properties?.is_custom && !arg0_prev?.properties?.is_drawn) ? null : arg0_prev))
     set_selected_countries((arg0_prev) => {
-      let filtered = arg0_prev.filter((arg0_f) => !arg0_f.properties?.is_custom)
+      let filtered = arg0_prev.filter((arg0_f) => !(arg0_f.properties?.is_custom && !arg0_f.properties?.is_drawn))
       return (filtered.length === arg0_prev.length) ? arg0_prev : filtered
     })
   }, [])
@@ -354,17 +358,21 @@ export function useAppDrawState (arg0_options: UseAppDrawStateOptions) {
   }, [drawn_polygon_feature])
 
   let handle_finish_draw = useCallback(() => {
-    if (draw_points.length < 3)
+    if (!is_drawing_ref.current || draw_points_ref.current.length < 3)
       return
 
-    let polygon_feat = createDrawnPolygonFeature(draw_points)
+    let points_snapshot = draw_points_ref.current
+    is_drawing_ref.current = false
+    draw_points_ref.current = []
+
+    let polygon_feat = createDrawnPolygonFeature(points_snapshot)
     set_drawn_polygon_feature(polygon_feat)
     set_is_drawing(false)
     set_is_editing_shape(false)
     set_draw_points([])
     set_cursor_lng_lat(null)
-    handle_select_country(polygon_feat)
-  }, [draw_points, handle_select_country])
+    set_selected_countries([polygon_feat])
+  }, [])
 
   let handle_clear_drawn_polygon = useCallback(() => {
     set_drawn_polygon_feature(null)

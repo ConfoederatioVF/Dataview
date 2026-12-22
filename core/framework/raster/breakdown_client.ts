@@ -321,12 +321,14 @@ export async function fetchSectorBreakdownAsync (arg0_options: {
     return arg0_a.name.localeCompare(arg1_b.name)
   })
 
-  let req_key = `${layer_id}:${kf_year}:${missing_countries.map((arg0_n) => arg0_n.toLowerCase()).join(',')}`
+  let missing_hashes = missing_geometries.map((arg0_g) => fingerprintGeometry(arg0_g.geometry))
+  let req_key = `${layer_id}:${kf_year}:${missing_countries.map((arg0_n) => arg0_n.toLowerCase()).join('|')}:${missing_hashes.join('|')}`
 
   let run_fetch = async (arg0_internal_signal: AbortSignal): Promise<SectorBreakdownPayload | null> => {
     let resp: Response | undefined = undefined
-    let missing_hashes = missing_geometries.map((arg0_g) => fingerprintGeometry(arg0_g.geometry))
-    let all_known = missing_geometries.length > 0 &&
+    let has_comma_in_geom_name = missing_geometries.some((arg0_g) => arg0_g.name.includes(','))
+    let all_known = !has_comma_in_geom_name &&
+      missing_geometries.length > 0 &&
       missing_geometries.length === missing_countries.length &&
       missing_hashes.every((arg0_h) => server_known_geom_hashes.has(arg0_h))
 
@@ -368,6 +370,18 @@ export async function fetchSectorBreakdownAsync (arg0_options: {
           for (let i = 0; i < missing_hashes.length; i++)
             server_known_geom_hashes.add(missing_hashes[i])
         }
+      } else if (missing_countries.some((arg0_c) => arg0_c.includes(','))) {
+        resp = await fetch('/api/raster/breakdown', {
+          body: JSON.stringify({
+            countries: missing_countries,
+            forceRefresh: force_refresh,
+            layer: layer_id,
+            year: kf_year,
+          }),
+          headers: { 'Content-Type': 'application/json' },
+          method: 'POST',
+          signal: arg0_internal_signal,
+        })
       } else {
         let url = `/api/raster/breakdown?layer=${encodeURIComponent(layer_id)}&year=${kf_year}`
         if (missing_countries.length > 0)

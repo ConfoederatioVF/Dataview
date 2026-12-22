@@ -420,7 +420,11 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={on_finish_draw}
+                onClick={(arg0_e) => {
+                  arg0_e.stopPropagation()
+                  if (on_finish_draw)
+                    on_finish_draw()
+                }}
                 className="h-7 px-3 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded-none cursor-pointer font-bold flex items-center gap-1.5 shadow-xs"
               >
                 <Icon name="check" className="text-sm" />

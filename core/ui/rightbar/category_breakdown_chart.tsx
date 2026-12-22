@@ -4,6 +4,7 @@ import { DecodedRaster } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats, getFeatureEntityName } from '@framework/geopng/polygon_binning.ts'
 import {
   fetchSectorBreakdownAsync,
+  fingerprintGeometry,
   getCachedSectorBreakdown,
   snapToClosestKeyframe,
 } from '@framework/raster/breakdown_client.ts'
@@ -123,7 +124,11 @@ export let CategoryBreakdownChart: React.FC<CategoryBreakdownChartProps> = funct
       return [selected_country]
     return []
   }, [selected_countries, selected_country])
-  countries_key = effective_countries.map((arg0_c) => getFeatureEntityName(arg0_c)).filter(Boolean).sort().join(',')
+  countries_key = effective_countries
+    .map((arg0_c) => `${getFeatureEntityName(arg0_c)}:${arg0_c.geometry ? fingerprintGeometry(arg0_c.geometry) : 'nogeom'}`)
+    .filter(Boolean)
+    .sort()
+    .join('|')
 
   has_countries = effective_countries.length > 0
 

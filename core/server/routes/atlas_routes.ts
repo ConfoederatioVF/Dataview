@@ -115,6 +115,8 @@ function setAtlasResponseLru (arg0_key: string, arg1_entry: CachedBordersEntry):
     atlas_response_lru.delete(arg0_key)
   }
   let entry_len = arg1_entry.payload.length
+  if (entry_len > Math.floor(max_bytes/4))
+    return
   while (
     atlas_response_lru.size >= max_entries ||
     (atlas_response_lru.size > 0 && (atlas_response_lru_bytes + entry_len) > max_bytes)

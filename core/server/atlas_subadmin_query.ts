@@ -143,11 +143,8 @@ export function resolveRequestedLevelSpec (arg0_opts: {
   let adm0_compiled_in_v3 = false
 
   let pushLevel = (arg0_lvl_name: SubadminArchiveLevel) => {
-    let max_f = (arg0_lvl_name === 'adm0_defacto' || arg0_lvl_name === 'adm0_dejure')
-      ? 4000
-      : ((arg0_lvl_name === 'adm3' && !arg0_opts.bbox) ? 4500 : 12000)
     level_names.push(arg0_lvl_name)
-    max_per_level.push(max_f)
+    max_per_level.push(0)
   }
 
   if (ds === 'defacto_borders' || ds === 'detailed_borders') {

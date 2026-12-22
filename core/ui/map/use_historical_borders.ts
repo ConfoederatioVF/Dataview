@@ -409,8 +409,8 @@ export let useHistoricalBorders = function (
   let overscan_bbox_key = overscan_bbox ? overscan_bbox.join(',') : ''
   let overscan_bbox_ref = useRef<[number, number, number, number] | undefined>(overscan_bbox)
   overscan_bbox_ref.current = overscan_bbox
-  //Use compact 20-year DVTL1 buckets on zoomed Subadmin so multi-tier ADM1-3 packs stay under the 24 MB client LRU
-  let use_short_tl_window = Boolean(is_subadmin && overscan_bbox_key !== '' && overscan_bbox_key !== '-180,-90,180,90')
+  //Use compact 20-year DVTL1 buckets on zoomed Subadmin or dense ADM2/ADM3 so packs stay within client LRU limits
+  let use_short_tl_window = Boolean(is_subadmin && (dataset === 'adm2_borders' || dataset === 'adm3_borders' || (overscan_bbox_key !== '' && overscan_bbox_key !== '-180,-90,180,90')))
 
   let is_annual_playback = Boolean(is_playing && playback_speed > 0.1)
   let date_fields = useMemo(() => {

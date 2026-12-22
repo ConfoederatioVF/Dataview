@@ -97,7 +97,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
             href={local_link_match[2]}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary hover:underline font-medium"
+            className="text-primary hover:underline font-medium [overflow-wrap:anywhere]"
           >
             {parseInline(local_link_match[1])}
           </a>
@@ -147,7 +147,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
             href={a_match[1]}
             target="_blank"
             rel="noopener noreferrer"
-            className="text-primary hover:underline font-medium"
+            className="text-primary hover:underline font-medium [overflow-wrap:anywhere]"
           >
             {parseInline(a_match[2])}
           </a>
@@ -385,7 +385,7 @@ let renderListTree = function (
         let idx = arg1_idx
         let item_key = `${key_prefix}-${idx}`
         return (
-          <li key={item_key} className="leading-snug select-text">
+          <li key={item_key} className="leading-snug select-text min-w-0 [overflow-wrap:anywhere]">
             <span>{parseInline(item.text)}</span>
             {item.children.length > 0 && renderListTree(item.children, depth + 1, `${item_key}-sub`)}
           </li>
@@ -427,7 +427,7 @@ export let MarkdownRenderer: React.FC<MarkdownRendererProps> = function (arg0_pr
   //Function body
   raw_text = (Array.isArray(content)) ? content.join('\n') : content
   if (is_inline)
-    return <span className={class_name || undefined}>{parseInline(raw_text)}</span>
+    return <span className={class_name ? `${class_name} [overflow-wrap:anywhere]` : '[overflow-wrap:anywhere]'}>{parseInline(raw_text)}</span>
   raw_text = raw_text.replace(/\r\n/g, '\n').replace(/\r/g, '\n')
   raw_text = raw_text.replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lvl, txt) => `\n${'#'.repeat(Number(lvl))} ${txt.trim()}\n\n`)
   raw_text = raw_text.replace(/<hr\s*\/?>/gi, '\n---\n')
@@ -628,18 +628,18 @@ export let MarkdownRenderer: React.FC<MarkdownRendererProps> = function (arg0_pr
         <details
           key={`details-${block_key++}`}
           open={is_open_by_default}
-          className="group border border-border/70 bg-background/60 rounded-none transition-colors my-2 select-text"
+          className="group min-w-0 border border-border/70 bg-background/60 rounded-none transition-colors my-2 select-text"
         >
           <summary className="cursor-pointer font-bold text-foreground text-[var(--body-font-size)] p-2 flex items-center justify-between hover:bg-muted/40 transition-colors select-none list-none [&::-webkit-details-marker]:hidden">
-            <span className="flex items-center gap-2">
+            <span className="flex items-center gap-2 min-w-0">
               <Icon
                 name="chevron_right"
                 className="transition-transform duration-200 group-open:rotate-90 text-primary shrink-0"
               />
-              <span>{parseInline(clean_summary_text)}</span>
+              <span className="min-w-0 [overflow-wrap:anywhere]">{parseInline(clean_summary_text)}</span>
             </span>
           </summary>
-          <div className="p-2.5 pt-1.5 border-t border-border/40 text-[var(--body-font-size)] space-y-1">
+          <div className="p-2.5 pt-1.5 border-t border-border/40 text-[var(--body-font-size)] space-y-1 min-w-0 [overflow-wrap:anywhere]">
             <MarkdownRenderer content={details_body_lines.join('\n')} isNested />
           </div>
         </details>
@@ -943,7 +943,7 @@ export let MarkdownRenderer: React.FC<MarkdownRendererProps> = function (arg0_pr
       elements_array.push(
         <p
           key={`p-${block_key++}`}
-          className="text-muted-foreground font-light leading-relaxed my-1.5 text-[var(--body-font-size)]"
+          className="text-muted-foreground font-light leading-relaxed my-1.5 text-[var(--body-font-size)] [overflow-wrap:anywhere]"
         >
           {parseInline(local_trimmed)}
         </p>
@@ -957,7 +957,7 @@ export let MarkdownRenderer: React.FC<MarkdownRendererProps> = function (arg0_pr
   //Return statement
   return (
     <div
-      className={`space-y-0.5 text-[var(--body-font-size)] ${(is_nested) ? '' : class_name}`}
+      className={`min-w-0 [overflow-wrap:anywhere] space-y-0.5 text-[var(--body-font-size)] ${(is_nested) ? '' : class_name}`}
     >
       {elements_array}
     </div>

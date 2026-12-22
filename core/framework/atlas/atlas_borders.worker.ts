@@ -68,9 +68,11 @@ function yieldWorkerMacrotask (): Promise<void> {
 }
 let dedup_gen = 1
 let dedup_table_cap = 0
-let dedup_seen_a = new Int32Array(0)
-let dedup_seen_b = new Int32Array(0)
+let dedup_seen_a = new Float64Array(0)
+let dedup_seen_b = new Float64Array(0)
 let dedup_seen_gen = new Uint32Array(0)
+let MAX_DEDUP_RETAIN_CAP = 1048576
+let MAX_DEDUP_SEGS = 2500000
 
 /**
  * Ensures reusable generation-stamped open-addressing scratch tables have capacity >= `arg0_cap`.
@@ -79,9 +81,22 @@ function ensureDedupScratchTables (arg0_cap: number): void {
   if (dedup_table_cap >= arg0_cap)
     return
   dedup_table_cap = arg0_cap
-  dedup_seen_a = new Int32Array(arg0_cap)
-  dedup_seen_b = new Int32Array(arg0_cap)
+  dedup_seen_a = new Float64Array(arg0_cap)
+  dedup_seen_b = new Float64Array(arg0_cap)
   dedup_seen_gen = new Uint32Array(arg0_cap)
+  dedup_gen = 1
+}
+
+/**
+ * Releases oversized deduplication scratch tables after unusually dense slices so worker memory stays compact.
+ */
+function trimDedupScratchTables (): void {
+  if (dedup_table_cap <= MAX_DEDUP_RETAIN_CAP)
+    return
+  dedup_table_cap = 0
+  dedup_seen_a = new Float64Array(0)
+  dedup_seen_b = new Float64Array(0)
+  dedup_seen_gen = new Uint32Array(0)
   dedup_gen = 1
 }
 
@@ -107,7 +122,7 @@ function deduplicateTierStrokes (
   }
 
   let total_segs = Math.max(16, tier.vert_count - tier.ring_count)
-  if (total_segs > 750000) {
+  if (total_segs > MAX_DEDUP_SEGS) {
     return {
       stroke_positions: new Float32Array(0),
       stroke_ring_count: 0,
@@ -152,7 +167,7 @@ function deduplicateTierStrokes (
     let y0 = pos[v0*2 + 1]
     let qx0 = (x0*scale + (x0 >= 0 ? 0.5 : -0.5)) | 0
     let qy0 = (y0*scale + (y0 >= 0 ? 0.5 : -0.5)) | 0
-    let k0 = ((qx0 + 2000000)*1800001 + (qy0 + 1000000)) | 0
+    let k0 = (qx0 + 2000000)*1800001 + (qy0 + 1000000)
 
     for (let v = v0 + 1; v < v1; v++) {
       let x1 = pos[v*2]
@@ -165,12 +180,14 @@ function deduplicateTierStrokes (
         continue
       }
 
-      //Unique packed vertex key within safe 32-bit stride
-      let k1 = ((qx1 + 2000000)*1800001 + (qy1 + 1000000)) | 0
+      //Lossless 43-bit packed coordinate key stored exactly in IEEE-754 Float64 (max 6,84e12 < 2^53)
+      let k1 = (qx1 + 2000000)*1800001 + (qy1 + 1000000)
       let ea = k0 <= k1 ? k0 : k1
       let eb = k0 <= k1 ? k1 : k0
+      let ea_h = (ea | 0) ^ ((ea/4294967296) | 0)
+      let eb_h = (eb | 0) ^ ((eb/4294967296) | 0)
 
-      let h = ((Math.imul(ea, 0x9E3779B1) ^ Math.imul(eb, 0x85EBCA6B)) >>> 0) & mask
+      let h = ((Math.imul(ea_h, 0x9E3779B1) ^ Math.imul(eb_h, 0x85EBCA6B)) >>> 0) & mask
       let is_new = true
       while (seen_gen[h] === cur_gen) {
         if (seen_a[h] === ea && seen_b[h] === eb) {
@@ -229,6 +246,7 @@ function deduplicateTierStrokes (
     chain_starts = next_starts
   }
   chain_starts[chain_len++] = out_len >>> 1
+  trimDedupScratchTables()
   return {
     stroke_positions: out_coords.subarray(0, out_len).slice(),
     stroke_ring_count: Math.max(0, chain_len - 1),

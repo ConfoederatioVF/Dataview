@@ -154,6 +154,7 @@ export function matchSubadminEntitiesIntoScratch (
   for (let li = 0; li < arg0_levels.length; li++) {
     let lvl = arg0_levels[li]
     let max_f = arg3_max_per_level[li]
+    let has_cap = Number.isFinite(max_f) && max_f > 0
     let gen = ++gen_counter
     let count_this_lvl = 0
     let str_offs = lvl.str_offsets
@@ -169,9 +170,12 @@ export function matchSubadminEntitiesIntoScratch (
     let kf_st_arr = lvl.kf_state_id
     let kf_rgb_arr = lvl.kf_fill_rgba
     let seen = lvl.seen_gen
-    ensureScratchCapacity(f_cnt + max_f + 8)
+    ensureScratchCapacity(f_cnt + (has_cap ? Math.min(max_f, 16384) : 16384) + 8)
 
     let recordMatch = function (arg0_eidx: number, arg1_active_k: number, arg2_gid: number) {
+      if (f_cnt >= SCRATCH_CAP)
+        ensureScratchCapacity(f_cnt + 1)
+
       let state_id = kf_st_arr[arg1_active_k]
       let pstate_buf = getParentStateNameBuf(state_id, arg4_get_state_by_id)
       let n_idx = kf_n_arr[arg1_active_k]
@@ -231,7 +235,7 @@ export function matchSubadminEntitiesIntoScratch (
         if (gid < 0)
           continue
         recordMatch(eidx, active_k, gid)
-        if (count_this_lvl >= max_f) {
+        if (has_cap && count_this_lvl >= max_f) {
           any_capped = true
           break
         }
@@ -284,7 +288,7 @@ export function matchSubadminEntitiesIntoScratch (
           return false
 
         recordMatch(arg0_eidx, active_k, gid)
-        if (count_this_lvl >= max_f) {
+        if (has_cap && count_this_lvl >= max_f) {
           any_capped = true
           return true
         }
@@ -295,7 +299,7 @@ export function matchSubadminEntitiesIntoScratch (
         if (visitEnt(lvl.large_ent_ids[i]))
           break
       }
-      if (count_this_lvl < max_f) {
+      if (!has_cap || count_this_lvl < max_f) {
         let cell_offs = lvl.cell_offsets
         let cell_ids = lvl.cell_ent_ids
         let gw = lvl.grid_w

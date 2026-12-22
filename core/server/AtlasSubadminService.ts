@@ -193,11 +193,8 @@ function querySubadminLevelLegacy (
   let seen = new Set<string>()
   let features: HistoricalBorderFeature[] = []
   let adm_num = arg0_level === 'adm1' ? 1 : (arg0_level === 'adm2' ? 2 : 3)
-  let max_feats = (arg0_level === 'adm3' && !arg2_bbox) ? 4500 : 12000
 
   for (let t = 0; t < tile_keys.length; t++) {
-    if (features.length >= max_feats)
-      break
     let entities = loadLevelTile(arg0_level, lod, tile_keys[t])
     for (let i = 0; i < entities.length; i++) {
       let ent = entities[i]
@@ -298,8 +295,6 @@ function querySubadminLevelLegacy (
         },
         type: 'Feature',
       })
-      if (features.length >= max_feats)
-        break
     }
   }
 

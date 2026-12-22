@@ -138,8 +138,7 @@ export function computeOverscanBBox (
   //Declare local instance variables
   let grid: number
   let h = bbox[3] - bbox[1]
-  let lod: number
-  let pad_factor = 0.5
+  let pad_factor: number
   let pad_x: number
   let pad_y: number
   let px0: number
@@ -166,8 +165,19 @@ export function computeOverscanBBox (
     return [-180, -90, 180, 90]
   }
 
-  lod = zoom >= 7 ? 2 : (zoom >= 4.5 ? 1 : 0)
-  grid = lod === 2 ? 4 : (lod === 1 ? 10 : 30)
+  if (zoom >= 8.5) {
+    grid = 2
+    pad_factor = 0.25
+  } else if (zoom >= 6.0) {
+    grid = 4
+    pad_factor = 0.3
+  } else if (zoom >= 4.5) {
+    grid = 8
+    pad_factor = 0.35
+  } else {
+    grid = 20
+    pad_factor = 0.45
+  }
   pad_x = Math.max(w*pad_factor, grid*0.5)
   pad_y = Math.max(h*pad_factor, grid*0.5)
   px0 = Math.max(-180, bbox[0] - pad_x)

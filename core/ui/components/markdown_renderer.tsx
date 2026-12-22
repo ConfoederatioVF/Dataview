@@ -1,5 +1,6 @@
 import React from 'react'
 import { Icon } from './icon'
+import { LatexMath, consumeDisplayMathBlock } from './markdown_latex'
 import { ALERT_CONFIGS, AlertStyle } from '@config'
 
 export interface MarkdownRendererProps {
@@ -32,7 +33,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
     return []
 
   //Function body
-  token_regex = /(\[!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|(?<![A-Za-z0-9])___([^_]+)___(?![A-Za-z0-9])|(?<![A-Za-z0-9])__([^_]+)__(?![A-Za-z0-9])|`([^`]+)`|\*([^*]+)\*|(?<![A-Za-z0-9])_([^_]+)_(?![A-Za-z0-9])|~~([^~]+)~~|<a\b[^>]*>[\s\S]*?<\/a>|<(?:b|strong)\b[^>]*>[\s\S]*?<\/(?:b|strong)>|<(?:i|em)\b[^>]*>[\s\S]*?<\/(?:i|em)>|<u\b[^>]*>[\s\S]*?<\/u>|<(?:s|del|strike)\b[^>]*>[\s\S]*?<\/(?:s|del|strike)>|<code\b[^>]*>[\s\S]*?<\/code>|<span\b[^>]*>[\s\S]*?<\/span>|<mark\b[^>]*>[\s\S]*?<\/mark>|<(?:sub|sup)\b[^>]*>[\s\S]*?<\/(?:sub|sup)>|<br\s*\/?>|<img\b[^>]*\/?>)/gi
+  token_regex = /(`([^`]+)`|\\\$|(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|(?<!\\)\\\[([\s\S]+?)(?<!\\)\\\]|(?<!\\)\\\(([\s\S]+?)(?<!\\)\\\)|(?<![\\A-Za-z0-9$])\$(?!\$)(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)\$(?![0-9])|\[!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|(?<![A-Za-z0-9])___([^_]+)___(?![A-Za-z0-9])|(?<![A-Za-z0-9])__([^_]+)__(?![A-Za-z0-9])|\*([^*]+)\*|(?<![A-Za-z0-9])_([^_]+)_(?![A-Za-z0-9])|~~([^~]+)~~|<a\b[^>]*>[\s\S]*?<\/a>|<(?:b|strong)\b[^>]*>[\s\S]*?<\/(?:b|strong)>|<(?:i|em)\b[^>]*>[\s\S]*?<\/(?:i|em)>|<u\b[^>]*>[\s\S]*?<\/u>|<(?:s|del|strike)\b[^>]*>[\s\S]*?<\/(?:s|del|strike)>|<code\b[^>]*>[\s\S]*?<\/code>|<span\b[^>]*>[\s\S]*?<\/span>|<mark\b[^>]*>[\s\S]*?<\/mark>|<(?:sub|sup)\b[^>]*>[\s\S]*?<\/(?:sub|sup)>|<br\s*\/?>|<img\b[^>]*\/?>)/gi
   all_matches_array = Array.from(text.matchAll(token_regex))
 
   for (let i = 0; i < all_matches_array.length; i++) {
@@ -44,7 +45,17 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
 
     let local_full_match = local_match[0]
 
-    if (local_full_match.startsWith('[![')) {
+    if (local_full_match === '\\$') {
+      parts_array.push('$')
+    } else if (local_full_match.startsWith('$$') && local_full_match.endsWith('$$')) {
+      parts_array.push(<LatexMath key={`math-disp-${local_match_index}`} tex={local_full_match.slice(2, -2)} displayMode />)
+    } else if (local_full_match.startsWith('\\[') && local_full_match.endsWith('\\]')) {
+      parts_array.push(<LatexMath key={`math-brk-${local_match_index}`} tex={local_full_match.slice(2, -2)} displayMode />)
+    } else if (local_full_match.startsWith('\\(') && local_full_match.endsWith('\\)')) {
+      parts_array.push(<LatexMath key={`math-par-${local_match_index}`} tex={local_full_match.slice(2, -2)} />)
+    } else if (local_full_match.startsWith('$') && local_full_match.endsWith('$')) {
+      parts_array.push(<LatexMath key={`math-inl-${local_match_index}`} tex={local_full_match.slice(1, -1)} />)
+    } else if (local_full_match.startsWith('[![')) {
       let local_img_match = local_full_match.match(/^\[!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\]\(([^)]+)\)$/)
       if (local_img_match) {
         let local_alt = local_img_match[1] || ''
@@ -528,6 +539,15 @@ export let MarkdownRenderer: React.FC<MarkdownRendererProps> = function (arg0_pr
       }
 
       flush_list()
+      continue
+    }
+
+    //2b. Display Math block ($$...$$ or \[...\])
+    let local_math_block = consumeDisplayMathBlock(lines_array, i)
+    if (local_math_block) {
+      flush_list()
+      elements_array.push(<LatexMath key={`math-block-${block_key++}`} tex={local_math_block.tex} displayMode />)
+      i = local_math_block.end_index
       continue
     }
 

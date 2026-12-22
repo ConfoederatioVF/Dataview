@@ -95,7 +95,7 @@
       "<details>",
       "<summary>Methodology</summary>",
       "Carrying capacity is zero unless the cell is ice-free land, the epoch is on or after archaeological human arrival for remote oceanic islands, the climate is not `EF`, and elevation lies below the latitude-dependent permanent snowline (LDPS), and Arctic warmth exceeds thermal viability (AWTV).",
-      "- AWTV: $f_{\\mathrm{arc}} = \\mathrm{smoothstep}(T_{\\mathrm{hot}},\\, 2{,}0,\\, 5{,}5) \\cdot \\mathrm{smoothstep}(\\mathrm{GDD}_0,\\, 100,\\, 280) > 0{,}02$, where $T_{hot}$ is the warmest-month temperature, and $GDD_0$ are annual growing degree-days above >0C.",
+      "- AWTV: $f_{\\mathrm{arc}} = \\mathrm{smoothstep}(T_{\\mathrm{hot}},\\, 2{,}0,\\, 5{,}5) \\cdot \\mathrm{smoothstep}(\\mathrm{GDD}_0,\\, 100,\\, 280) > 0{,}02$, where $T_\\mathrm{hot}$ is the warmest-month temperature, and $\\mathrm{GDD}_0$ are annual growing degree-days above >0C.",
       "- LDPS: $z_{\\mathrm{mean}} < \\mathrm{clamp}(4900 - 70\\max(0,\\, \\lvert\\mathrm{lat}\rvert - 28),\\, 1400,\\, 4900)\\ \\mathrm{m}$",
       "",
       "- Source code: [Github](https://github.com/ConfoederatioVF/Hollinger/)",

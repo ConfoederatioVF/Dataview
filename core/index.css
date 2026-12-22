@@ -153,6 +153,15 @@ html.light {
     scrollbar-width: thin;
   }
 
+  /* -- Preserve KaTeX math fonts and fraction/radical border colours inside @layer base -- */
+  .katex,
+  .katex *,
+  .katex ::before,
+  .katex ::after {
+    border-color: currentColor;
+    font-family: inherit;
+  }
+
   :root[data-theme="light"] *,
   :root[data-theme="light"] ::before,
   :root[data-theme="light"] ::after {
@@ -602,6 +611,20 @@ kbd {
   font-family: var(--body-font-family), sans-serif !important;
   line-height: 1.35 !important;
   border-radius: 0px !important;
+}
+
+/* -- KaTeX math layout inside MarkdownRenderer -- */
+.dataview-katex-inline .katex {
+  font-size: 1.05em;
+  line-height: 1.35;
+}
+
+.dataview-katex-display .katex-display {
+  margin: 0.35rem 0;
+}
+
+.dataview-katex-display .katex {
+  font-size: 1.1em;
 }
 
 /* -- Mobile tooltip scaling (mobile viewports < 768px: UI tooltips at 75%, ECharts at 100%) -- */

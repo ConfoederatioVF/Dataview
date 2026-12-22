@@ -151,11 +151,14 @@
       // Start fetching /api/layers immediately in parallel with JS bundle load so frame 1 hydrates without CLS bounceback
       try {
         if (!window.__DATAVIEW_LAYERS_PROMISE__ && typeof fetch === 'function') {
-          window.__DATAVIEW_LAYERS_PROMISE__ = fetch('/api/layers')
+          window.__DATAVIEW_LAYERS_PROMISE__ = fetch('/api/layers', { cache: 'no-store' })
             .then(function (resp) { return resp && resp.ok ? resp.json() : null; })
             .then(function (data) {
               if (data && data.layers) {
                 window.__DATAVIEW_INITIAL_LAYERS__ = data.layers;
+                if (typeof data.sig === 'string') {
+                  window.__DATAVIEW_INITIAL_LAYERS_SIG__ = data.sig;
+                }
                 return data.layers;
               }
               return null;

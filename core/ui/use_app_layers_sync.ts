@@ -10,7 +10,7 @@ import {
 } from '@framework/geopng/types.ts'
 import { applyLayerLegend, isCategoricalLegendType, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
-import { onConfigUpdate, onLayersUpdate } from '@framework/config/config_hot_reload'
+import { onConfigUpdate, onLayersUpdate, onServerReconnect } from '@framework/config/config_hot_reload'
 import { STADESTER_CONFIG, resolveEffectiveBorderStrokeColour } from '@common'
 import type { ColorPalette, DataFormat, MapModeItem, ScaleType } from '@framework/geopng/types.ts'
 import type { ParsedUrlState } from '@framework/utils/url_state.ts'
@@ -189,6 +189,12 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   default_categorical_subtitle_ref.current = default_categorical_subtitle
   let [is_layers_hydrated, set_is_layers_hydrated] = useState<boolean>(Boolean(preloaded_layers))
   let [is_loading_layers, set_is_loading_layers] = useState<boolean>(false)
+  let is_layers_revalidating_ref = useRef<boolean>(false)
+  let latest_layers_sig_ref = useRef<string>(
+    typeof window !== 'undefined' && typeof (window as any).__DATAVIEW_INITIAL_LAYERS_SIG__ === 'string'
+      ? (window as any).__DATAVIEW_INITIAL_LAYERS_SIG__
+      : ''
+  )
   let pending_vis_url_overrides_ref = useRef(initial_url_state?.visualisation ? { ...initial_url_state.visualisation } : null)
   let prev_default_categorical_subtitle_ref = useRef<string>(default_categorical_subtitle)
   let stadester_defaults_applied_ref = useRef<boolean>(false)
@@ -607,12 +613,22 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           } catch {}
         }
         if (!resolved_layers) {
-          let resp = await fetch('/api/layers')
+          let resp = await fetch('/api/layers', { cache: 'no-store' })
           if (resp.ok) {
             let data = await resp.json()
-            if (data && data.layers)
+            if (data && data.layers) {
               resolved_layers = data.layers
+              if (typeof data.sig === 'string') {
+                latest_layers_sig_ref.current = data.sig
+                if (win_any)
+                  win_any.__DATAVIEW_INITIAL_LAYERS_SIG__ = data.sig
+              }
+              if (win_any)
+                win_any.__DATAVIEW_INITIAL_LAYERS__ = data.layers
+            }
           }
+        } else if (win_any && typeof win_any.__DATAVIEW_INITIAL_LAYERS_SIG__ === 'string' && win_any.__DATAVIEW_INITIAL_LAYERS_SIG__) {
+          latest_layers_sig_ref.current = win_any.__DATAVIEW_INITIAL_LAYERS_SIG__
         }
         if (!cancelled && resolved_layers)
           hydrateFromLayersMap(resolved_layers)
@@ -629,76 +645,153 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     }
   }, [default_data_layers, default_stadester_enabled, is_mobile, set_historical_borders_config, set_stadester_config])
 
-  useEffect(() => {
-    let unsubscribe = onLayersUpdate((arg0_next_layers) => {
-      if (arg0_next_layers && typeof arg0_next_layers === 'object') {
-        console.log(`[useAppLayersSync] Live layers update applied: ${Object.keys(arg0_next_layers).length} layers.`)
-        set_layers(arg0_next_layers)
+  let apply_live_layers_update = useCallback((arg0_next_layers: Record<string, ParsedDataLayer>, arg1_sig?: string) => {
+    let next_layers = arg0_next_layers
+    let next_sig = arg1_sig
 
-        set_historical_borders_config((arg0_prev) => {
-          let norm_ds = normaliseBorderDatasetId(arg0_prev.dataset, 'defacto_borders')
-          let border_layer = isSubadminBorderDatasetId(norm_ds)
-            ? arg0_next_layers.subadmin_borders
-            : (norm_ds === 'dejure_borders'
-              ? (arg0_next_layers.dejure_borders || arg0_next_layers.simplified_borders || arg0_next_layers.statistical_borders)
-              : (arg0_next_layers.defacto_borders || arg0_next_layers.detailed_borders))
-          if (!border_layer)
-            return { ...arg0_prev, dataset: norm_ds }
-          let resolved_appearance = resolveHistoricalBordersAppearance(border_layer, arg0_prev)
-          return {
-            ...arg0_prev,
-            ...resolved_appearance,
-            dataset: norm_ds,
-            display_options: border_layer.display_options || arg0_prev.display_options,
-            strokeColor: resolveEffectiveBorderStrokeColour(
-              basemap_ref.current,
-              resolved_appearance.strokeColor,
-              arg0_prev.strokeColor,
-              arg0_prev.hasCustomStrokeColor
-            ),
-          }
-        })
+    if (!next_layers || typeof next_layers !== 'object')
+      return
 
-        let stadester_layer = arg0_next_layers.stadester || (Object.values(arg0_next_layers) as ParsedDataLayer[]).find((arg0_l) => arg0_l.id.includes('stadester'))
-        if (stadester_layer)
-          STADESTER_CONFIG.stadester = stadester_layer
-        if (stadester_layer && stadester_layer.display_options) {
-          let opts = stadester_layer.display_options
-          set_stadester_config((arg0_prev) => ({
-            ...arg0_prev,
-            bubbleSize: arg0_prev.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize,
-            capitalColorMode: arg0_prev.capitalColorMode ?? opts.capital_color_mode ?? opts.capitalColorMode,
-            capitalConstantColor: arg0_prev.capitalConstantColor ?? opts.capital_constant_color ?? opts.capitalConstantColor,
-            colorMode: arg0_prev.colorMode ?? opts.color_mode ?? opts.colorMode,
-            dataset: arg0_prev.dataset ?? resolveDefaultStadesterDataset(stadester_layer, opts.dataset),
-            display_options: opts,
-            filled: arg0_prev.filled ?? opts.filled,
-            growthPalette: arg0_prev.growthPalette ?? opts.growth_palette ?? opts.growthPalette,
-            halo: arg0_prev.halo ?? opts.halo,
-            heuristicCulling: arg0_prev.heuristicCulling ?? (
-              is_mobile
-                ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
-                : (opts.heuristic_culling ?? opts.heuristicCulling ?? true)
-            ),
-            labelCollision: arg0_prev.labelCollision ?? opts.label_collision ?? opts.labelCollision,
-            largeCityContrast: arg0_prev.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
-            maxCities: arg0_prev.maxCities ?? opts.max_cities ?? opts.maxCities,
-            minPop: arg0_prev.minPop ?? opts.min_pop ?? opts.minPop,
-            opacity: arg0_prev.opacity ?? opts.opacity,
-            populationPalette: arg0_prev.populationPalette ?? opts.population_palette ?? opts.populationPalette,
-            regionPalette: arg0_prev.regionPalette ?? opts.region_palette ?? opts.regionPalette,
-            showCapitals: arg0_prev.showCapitals ?? opts.show_capitals ?? opts.showCapitals,
-            showCapitalUnderlines: arg0_prev.showCapitalUnderlines ?? opts.show_capital_underlines ?? opts.showCapitalUnderlines,
-            showLabels: arg0_prev.showLabels ?? opts.show_labels ?? opts.showLabels,
-          }))
-        }
+    if (typeof window !== 'undefined') {
+      ;(window as any).__DATAVIEW_INITIAL_LAYERS__ = next_layers
+      if (typeof next_sig === 'string' && next_sig)
+        (window as any).__DATAVIEW_INITIAL_LAYERS_SIG__ = next_sig
+    }
+    if (typeof next_sig === 'string' && next_sig)
+      latest_layers_sig_ref.current = next_sig
+
+    console.log(`[useAppLayersSync] Live layers update applied: ${Object.keys(next_layers).length} layers.`)
+    set_layers(next_layers)
+
+    set_historical_borders_config((arg0_prev) => {
+      let norm_ds = normaliseBorderDatasetId(arg0_prev.dataset, 'defacto_borders')
+      let border_layer = isSubadminBorderDatasetId(norm_ds)
+        ? next_layers.subadmin_borders
+        : (norm_ds === 'dejure_borders'
+          ? (next_layers.dejure_borders || next_layers.simplified_borders || next_layers.statistical_borders)
+          : (next_layers.defacto_borders || next_layers.detailed_borders))
+      if (!border_layer)
+        return { ...arg0_prev, dataset: norm_ds }
+      let resolved_appearance = resolveHistoricalBordersAppearance(border_layer, arg0_prev)
+      let next_border_cfg = {
+        ...arg0_prev,
+        ...resolved_appearance,
+        dataset: norm_ds,
+        display_options: border_layer.display_options || arg0_prev.display_options,
+        strokeColor: resolveEffectiveBorderStrokeColour(
+          basemap_ref.current,
+          resolved_appearance.strokeColor,
+          arg0_prev.strokeColor,
+          arg0_prev.hasCustomStrokeColor
+        ),
       }
+      return areHydratedConfigsEqual(arg0_prev, next_border_cfg) ? arg0_prev : next_border_cfg
     })
 
-    return () => {
-      unsubscribe()
+    let stadester_layer = next_layers.stadester || (Object.values(next_layers) as ParsedDataLayer[]).find((arg0_l) => arg0_l.id.includes('stadester'))
+    if (stadester_layer)
+      STADESTER_CONFIG.stadester = stadester_layer
+    if (stadester_layer && stadester_layer.display_options) {
+      let opts = stadester_layer.display_options
+      set_stadester_config((arg0_prev) => {
+        let next_stad_cfg: StadesterConfig = {
+          ...arg0_prev,
+          bubbleSize: arg0_prev.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize,
+          capitalColorMode: arg0_prev.capitalColorMode ?? opts.capital_color_mode ?? opts.capitalColorMode,
+          capitalConstantColor: arg0_prev.capitalConstantColor ?? opts.capital_constant_color ?? opts.capitalConstantColor,
+          colorMode: arg0_prev.colorMode ?? opts.color_mode ?? opts.colorMode,
+          dataset: arg0_prev.dataset ?? resolveDefaultStadesterDataset(stadester_layer, opts.dataset),
+          display_options: opts,
+          filled: arg0_prev.filled ?? opts.filled,
+          growthPalette: arg0_prev.growthPalette ?? opts.growth_palette ?? opts.growthPalette,
+          halo: arg0_prev.halo ?? opts.halo,
+          heuristicCulling: arg0_prev.heuristicCulling ?? (
+            is_mobile
+              ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
+              : (opts.heuristic_culling ?? opts.heuristicCulling ?? true)
+          ),
+          labelCollision: arg0_prev.labelCollision ?? opts.label_collision ?? opts.labelCollision,
+          largeCityContrast: arg0_prev.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
+          maxCities: arg0_prev.maxCities ?? opts.max_cities ?? opts.maxCities,
+          minPop: arg0_prev.minPop ?? opts.min_pop ?? opts.minPop,
+          opacity: arg0_prev.opacity ?? opts.opacity,
+          populationPalette: arg0_prev.populationPalette ?? opts.population_palette ?? opts.populationPalette,
+          regionPalette: arg0_prev.regionPalette ?? opts.region_palette ?? opts.regionPalette,
+          showCapitals: arg0_prev.showCapitals ?? opts.show_capitals ?? opts.showCapitals,
+          showCapitalUnderlines: arg0_prev.showCapitalUnderlines ?? opts.show_capital_underlines ?? opts.showCapitalUnderlines,
+          showLabels: arg0_prev.showLabels ?? opts.show_labels ?? opts.showLabels,
+        }
+        return areHydratedConfigsEqual(arg0_prev, next_stad_cfg) ? arg0_prev : next_stad_cfg
+      })
     }
   }, [is_mobile, set_historical_borders_config, set_stadester_config])
+
+  let revalidate_layers_from_server = useCallback(async (arg0_force?: boolean) => {
+    if (typeof window === 'undefined' || is_layers_revalidating_ref.current)
+      return
+    let force = Boolean(arg0_force)
+    let cur_sig = latest_layers_sig_ref.current
+    let query_url = force
+      ? '/api/layers?refresh=1'
+      : (cur_sig ? `/api/layers?sig=${encodeURIComponent(cur_sig)}` : '/api/layers')
+
+    is_layers_revalidating_ref.current = true
+    try {
+      let resp = await fetch(query_url, { cache: 'no-store' })
+      if (resp.status === 304)
+        return
+      if (!resp.ok)
+        return
+      let data = await resp.json()
+      if (!data || !data.layers || typeof data.layers !== 'object')
+        return
+      let server_sig = typeof data.sig === 'string' ? data.sig : (resp.headers.get('X-Dataview-Layers-Sig') || '')
+      if (!force && server_sig && cur_sig && server_sig === cur_sig)
+        return
+      apply_live_layers_update(data.layers, server_sig)
+    } catch {
+      //Ignore transient network failures during background revalidation
+    } finally {
+      is_layers_revalidating_ref.current = false
+    }
+  }, [apply_live_layers_update])
+
+  useEffect(() => {
+    let unsubscribe_layers = onLayersUpdate((arg0_next_layers, arg1_sig) => {
+      apply_live_layers_update(arg0_next_layers, arg1_sig)
+    })
+    let unsubscribe_reconnect = onServerReconnect(() => {
+      void revalidate_layers_from_server(true)
+    })
+
+    //Keep descriptions and layer metadata fresh in preview/production builds and whenever returning to the tab
+    let handle_visibility_or_focus = function () {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+        return
+      void revalidate_layers_from_server(false)
+    }
+    let poll_interval_ms = import.meta.hot ? 5000 : 3000
+    let poll_handle = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden')
+        return
+      void revalidate_layers_from_server(false)
+    }, poll_interval_ms)
+
+    if (typeof window !== 'undefined')
+      window.addEventListener('focus', handle_visibility_or_focus)
+    if (typeof document !== 'undefined')
+      document.addEventListener('visibilitychange', handle_visibility_or_focus)
+
+    return () => {
+      unsubscribe_layers()
+      unsubscribe_reconnect()
+      clearInterval(poll_handle)
+      if (typeof window !== 'undefined')
+        window.removeEventListener('focus', handle_visibility_or_focus)
+      if (typeof document !== 'undefined')
+        document.removeEventListener('visibilitychange', handle_visibility_or_focus)
+    }
+  }, [apply_live_layers_update, revalidate_layers_from_server])
 
   useEffect(() => {
     let unsubscribe = onConfigUpdate('mapmodes', (arg0_next_mapmodes) => {

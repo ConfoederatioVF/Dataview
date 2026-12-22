@@ -22,7 +22,7 @@
     },
     description: [
       "### De Facto Borders",
-      "De facto territorial frontiers from 3500BC to 2026AD, as best we can.",
+      "De facto territorial frontiers from 3500BC to 2025AD, as best we can. Current cutoff date: 1 January 2025.",
       "<details>",
       "<summary>Data Caveats</summary>",
       "Regions outside of Europe, India, and Africa tend to be overly simplified (i.e. Warlord Era, Native American polities). We intend on improving these weakpoints via manual curation and adding diplomatic relations prior to a full release. Note that vassals, colonies, military occupations, parents, and state structures are already encoded.",
@@ -93,7 +93,14 @@
     
     description: [
       "### Subadministrative Divisions (ADM0-ADM3)",
-      "Historical subadministrative divisions from 3500BC-2026AD."
+      "Historical subadministrative divisions from 3500BC-2026AD. ADM0 data is equivalent to **Borders (de facto)**.",
+      "<details>",
+      "<summary>Methodology</summary>",
+      "",
+      "Recursive scrape of all publicly accessible HGIS datasets, with fallbacks from georeferenced SVGs, and custom computer vision models for deprojection and autotracing over historical map plates.",
+      "",
+      "Modern global baselines were derived from [GADM](https://gadm.org/), with historical subadministrative divisions taken from internal research ([Viscount](https://github.com/CAD-Preserves/Operation-VISCOUNT)), split by macroregion.",
+      "</details>"
     ],
     default_unified_tiers: {
       adm0: { visible: true, min_zoom: 0, line_style: "solid", stroke_width: 1.0 },

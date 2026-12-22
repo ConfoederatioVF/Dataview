@@ -23,6 +23,7 @@ import { clearStadesterQueryCaches } from './core/server/stadester_queries.ts'
 import { shutdownOgPreviewService } from './core/server/og_preview_service.ts'
 import { shutdownUrlHashStore } from './core/server/url_hash_store.ts'
 
+let active_dev_api_middleware: any = null
 let atlas_file_mtimes = new Map<string, number>()
 let dataview_hot_timeouts = new Map<string, NodeJS.Timeout>()
 let stadester_manifest_mtimes = new Map<string, number>()
@@ -54,10 +55,13 @@ function broadcastHotMessage (arg0_server: any, arg1_event: string, arg2_data: a
 
   //Function body
   try {
-    if (server.hot) {
-      server.hot.send(event, data)
-    } else if (server.ws) {
+    let client_hot = server.environments?.client?.hot
+    if (client_hot && typeof client_hot.send === 'function') {
+      client_hot.send(event, data)
+    } else if (server.ws && typeof server.ws.send === 'function') {
       server.ws.send(payload)
+    } else if (server.hot && typeof server.hot.send === 'function') {
+      server.hot.send(event, data)
     }
   } catch (arg0_err) {
     console.error(`[HMR] Failed to broadcast event '${event}':`, arg0_err)
@@ -149,6 +153,7 @@ function dataviewBackendPlugin (): Plugin {
         })
       })
 
+      let layers_fs_watcher: fs.FSWatcher | null = null
       let stadester_fs_watchers: fs.FSWatcher[] = []
 
       if (server.httpServer) {
@@ -161,18 +166,41 @@ function dataviewBackendPlugin (): Plugin {
           unsubscribe_subadmin()
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
+          if (layers_fs_watcher) {
+            try {
+              layers_fs_watcher.close()
+            } catch {}
+            layers_fs_watcher = null
+          }
           for (let i = 0; i < stadester_fs_watchers.length; i++) {
             try {
               stadester_fs_watchers[i].close()
             } catch {}
           }
           stadester_fs_watchers = []
+          active_dev_api_middleware = null
         })
       }
 
       //Explicitly watch common/ and localisation/ directories to ensure non-module JSON5 edits trigger HMR
+      let common_layers_dir = path.resolve(import.meta.dirname, './common/layers')
       server.watcher.add(path.resolve(import.meta.dirname, './common'))
+      server.watcher.add(common_layers_dir)
       server.watcher.add(path.resolve(import.meta.dirname, './localisation'))
+
+      //Direct fs.watch on common/layers guarantees instant Windows detection even on atomic editor saves
+      if (fs.existsSync(common_layers_dir)) {
+        try {
+          layers_fs_watcher = fs.watch(common_layers_dir, (_arg0_evt, arg1_filename) => {
+            if (!arg1_filename)
+              return
+            let fname = String(arg1_filename).replace(/\\/g, '/')
+            if (!fname.endsWith('.json5') && !fname.endsWith('.json'))
+              return
+            debouncedHandleDataviewHotUpdate(path.join(common_layers_dir, fname), server)
+          })
+        } catch {}
+      }
 
       try {
         let defines = FilepathDefines.get()
@@ -261,16 +289,16 @@ function dataviewBackendPlugin (): Plugin {
         return `http://127.0.0.1:${port}`
       }
 
-      server.middlewares.use(
-        createApiMiddleware({
-          configDir: path.resolve(import.meta.dirname, './common'),
-          exportsDir: path.resolve(import.meta.dirname, './exports'),
-          getLocalOrigin: get_dev_local_origin,
-          isPreview: false,
-          rootDir: import.meta.dirname,
-          transformHtml: (arg0_url, arg1_html) => server.transformIndexHtml(arg0_url, arg1_html),
-        })
-      )
+      let dev_api_middleware = createApiMiddleware({
+        configDir: path.resolve(import.meta.dirname, './common'),
+        exportsDir: path.resolve(import.meta.dirname, './exports'),
+        getLocalOrigin: get_dev_local_origin,
+        isPreview: false,
+        rootDir: import.meta.dirname,
+        transformHtml: (arg0_url, arg1_html) => server.transformIndexHtml(arg0_url, arg1_html),
+      })
+      active_dev_api_middleware = dev_api_middleware
+      server.middlewares.use(dev_api_middleware)
     },
     handleHotUpdate (arg0_ctx) {
       //Convert from parameters
@@ -337,19 +365,20 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
 
   //Declare local instance variables
   let existing_timeout: NodeJS.Timeout | undefined
-  let normalized_file = file.replace(/\\/g, '/')
+  let normalized_file = path.resolve(file).replace(/\\/g, '/')
+  let normalized_lower = normalized_file.toLowerCase()
   let is_atlas_file = Boolean(
-    !normalized_file.includes('/data/atlas/cache/') &&
-    !normalized_file.includes('/data/atlas/temp/') &&
+    !normalized_lower.includes('/data/atlas/cache/') &&
+    !normalized_lower.includes('/data/atlas/temp/') &&
     (
-      normalized_file.endsWith('.naissance') ||
-      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('.geojson')) ||
-      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('_subadmin_sources.json'))
+      normalized_lower.endsWith('.naissance') ||
+      (normalized_lower.includes('/data/atlas/') && normalized_lower.endsWith('.geojson')) ||
+      (normalized_lower.includes('/data/atlas/') && normalized_lower.endsWith('_subadmin_sources.json'))
     )
   )
-  let is_atlas_states = normalized_file.endsWith('/data/atlas/temp/states.json')
-  let is_subadmin_manifest = normalized_file.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
-  let is_stadester_cache = normalized_file.includes('/data/stadester/cache/') && normalized_file.endsWith('/build_manifest.json')
+  let is_atlas_states = normalized_lower.endsWith('/data/atlas/temp/states.json')
+  let is_subadmin_manifest = normalized_lower.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
+  let is_stadester_cache = normalized_lower.includes('/data/stadester/cache/') && normalized_lower.endsWith('/build_manifest.json')
   let timeout_handle: NodeJS.Timeout
 
   //Guard clauses
@@ -359,19 +388,19 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
     !is_subadmin_manifest &&
     !is_stadester_cache &&
     (
-      normalized_file.includes('/data/') ||
-      normalized_file.includes('/dist/') ||
-      normalized_file.includes('/exports/') ||
-      normalized_file.includes('/.agents/') ||
-      normalized_file.includes('/docs/') ||
-      normalized_file.includes('/tests/') ||
-      normalized_file.endsWith('.log') ||
-      normalized_file.includes('/.git/')
+      normalized_lower.includes('/data/') ||
+      normalized_lower.includes('/dist/') ||
+      normalized_lower.includes('/exports/') ||
+      normalized_lower.includes('/.agents/') ||
+      normalized_lower.includes('/docs/') ||
+      normalized_lower.includes('/tests/') ||
+      normalized_lower.endsWith('.log') ||
+      normalized_lower.includes('/.git/')
     )
   )
     return []
 
-  if (!is_atlas_file && !is_atlas_states && !is_subadmin_manifest && !is_stadester_cache && !normalized_file.includes('/common/') && !normalized_file.includes('/localisation/'))
+  if (!is_atlas_file && !is_atlas_states && !is_subadmin_manifest && !is_stadester_cache && !normalized_lower.includes('/common/') && !normalized_lower.includes('/localisation/'))
     return undefined
 
   //Function body
@@ -405,19 +434,20 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
   let server = arg1_server
 
   //Declare local instance variables
-  let normalized_file = file.replace(/\\/g, '/')
+  let normalized_file = path.resolve(file).replace(/\\/g, '/')
+  let normalized_lower = normalized_file.toLowerCase()
   let is_atlas_file = Boolean(
-    !normalized_file.includes('/data/atlas/cache/') &&
-    !normalized_file.includes('/data/atlas/temp/') &&
+    !normalized_lower.includes('/data/atlas/cache/') &&
+    !normalized_lower.includes('/data/atlas/temp/') &&
     (
-      normalized_file.endsWith('.naissance') ||
-      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('.geojson')) ||
-      (normalized_file.includes('/data/atlas/') && normalized_file.endsWith('_subadmin_sources.json'))
+      normalized_lower.endsWith('.naissance') ||
+      (normalized_lower.includes('/data/atlas/') && normalized_lower.endsWith('.geojson')) ||
+      (normalized_lower.includes('/data/atlas/') && normalized_lower.endsWith('_subadmin_sources.json'))
     )
   )
-  let is_atlas_states = normalized_file.endsWith('/data/atlas/temp/states.json')
-  let is_subadmin_manifest = normalized_file.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
-  let is_stadester_cache = normalized_file.includes('/data/stadester/cache/') && normalized_file.endsWith('/build_manifest.json')
+  let is_atlas_states = normalized_lower.endsWith('/data/atlas/temp/states.json')
+  let is_subadmin_manifest = normalized_lower.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
+  let is_stadester_cache = normalized_lower.includes('/data/stadester/cache/') && normalized_lower.endsWith('/build_manifest.json')
 
   //Guard clauses
   if (
@@ -426,14 +456,14 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
     !is_subadmin_manifest &&
     !is_stadester_cache &&
     (
-      normalized_file.includes('/data/') ||
-      normalized_file.includes('/dist/') ||
-      normalized_file.includes('/exports/') ||
-      normalized_file.includes('/.agents/') ||
-      normalized_file.includes('/docs/') ||
-      normalized_file.includes('/tests/') ||
-      normalized_file.endsWith('.log') ||
-      normalized_file.includes('/.git/')
+      normalized_lower.includes('/data/') ||
+      normalized_lower.includes('/dist/') ||
+      normalized_lower.includes('/exports/') ||
+      normalized_lower.includes('/.agents/') ||
+      normalized_lower.includes('/docs/') ||
+      normalized_lower.includes('/tests/') ||
+      normalized_lower.endsWith('.log') ||
+      normalized_lower.includes('/.git/')
     )
   )
     return []
@@ -457,11 +487,21 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
       clearCompressedCitiesCache()
 
       let config_dir = path.resolve(import.meta.dirname, './common')
-      let registry = loadAndParseLayers(config_dir)
+      let reloaded = (active_dev_api_middleware && typeof active_dev_api_middleware.reloadLayersRegistry === 'function')
+        ? active_dev_api_middleware.reloadLayersRegistry()
+        : (() => {
+            let registry = loadAndParseLayers(config_dir)
+            return {
+              layers: registry.layers,
+              sig: '',
+              total: Object.keys(registry.layers).length,
+            }
+          })()
       let dataset_dir_name = path.basename(path.dirname(file))
       broadcastHotMessage(server, 'dataview:layers-update', {
-        layers: registry.layers,
-        total: Object.keys(registry.layers).length,
+        layers: reloaded.layers,
+        sig: reloaded.sig,
+        total: reloaded.total,
       })
       broadcastHotMessage(server, 'dataview:stadester-update', {
         dataset: dataset_dir_name,
@@ -533,12 +573,12 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
   }
 
   //Handle common/ and localisation/ hot updates
-  if (normalized_file.includes('/common/') || normalized_file.includes('/localisation/')) {
+  if (normalized_lower.includes('/common/') || normalized_lower.includes('/localisation/')) {
     //1. Layers update: common/layers/ (including filepath_defines.json5 and individual layer configs)
-    if (normalized_file.includes('/common/layers/')) {
+    if (normalized_lower.includes('/common/layers/')) {
       try {
         let config_dir = path.resolve(import.meta.dirname, './common')
-        let is_stadester_cfg = normalized_file.endsWith('/stadester.json5') || normalized_file.endsWith('/filepath_defines.json5')
+        let is_stadester_cfg = normalized_lower.endsWith('/stadester.json5') || normalized_lower.endsWith('/filepath_defines.json5')
 
         FilepathDefines.clearCache()
         clearAtlasConfigCache()
@@ -554,13 +594,23 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
         refreshRasterPyramidPaths(config_dir)
         clearDemographicsServiceCaches()
 
-        let registry = loadAndParseLayers(config_dir)
+        let reloaded = (active_dev_api_middleware && typeof active_dev_api_middleware.reloadLayersRegistry === 'function')
+          ? active_dev_api_middleware.reloadLayersRegistry()
+          : (() => {
+              let registry = loadAndParseLayers(config_dir)
+              return {
+                layers: registry.layers,
+                sig: '',
+                total: Object.keys(registry.layers).length,
+              }
+            })()
 
         broadcastHotMessage(server, 'dataview:layers-update', {
-          layers: registry.layers,
-          total: Object.keys(registry.layers).length,
+          layers: reloaded.layers,
+          sig: reloaded.sig,
+          total: reloaded.total,
         })
-        console.log(`[HMR] Reloaded layers config and broadcasted dataview:layers-update (${Object.keys(registry.layers).length} layers) for: ${normalized_file}`)
+        console.log(`[HMR] Reloaded layers config and broadcasted dataview:layers-update (${reloaded.total} layers) for: ${normalized_file}`)
       } catch (arg0_err) {
         console.error('[HMR] Error reloading layers:', arg0_err)
       }
@@ -570,7 +620,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
     }
 
     //2. Localisation update: localisation/*.json5 or *.json
-    if (normalized_file.includes('/localisation/') && (normalized_file.endsWith('.json5') || normalized_file.endsWith('.json'))) {
+    if (normalized_lower.includes('/localisation/') && (normalized_lower.endsWith('.json5') || normalized_lower.endsWith('.json'))) {
       try {
         let base_name = path.basename(file, path.extname(file))
         let normalized_base = base_name.toLowerCase()

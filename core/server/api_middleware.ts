@@ -125,7 +125,6 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   let breakdown_cache = new Map<string, { etag?: string; mtime: number; payload: any; payload_json?: string }>()
   let cached_layers_json = ''
   let cached_layers_sig = ''
-  let cached_layers_sig_checked_ms = 0
   let cached_permissions_json = JSON.stringify({ default_role: 'default', roles: {} })
   let cached_permissions_mtime = -1
   let cached_permissions_public = process.env.VITE_PUBLIC_BUILD === 'true'
@@ -192,10 +191,22 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       }
     }
     cached_layers_sig = computeLayersConfigSignature(config_dir)
-    cached_layers_sig_checked_ms = Date.now()
-    cached_layers_json = JSON.stringify({ layers: registry.layers, total: Object.keys(registry.layers).length })
+    cached_layers_json = JSON.stringify({
+      layers: registry.layers,
+      sig: cached_layers_sig,
+      total: Object.keys(registry.layers).length,
+    })
     validateServerUrlIdRegistry(config_dir, registry.layers)
     validateServerUrlRoutingConfig(config_dir)
+  }
+
+  let ensureFreshLayersRegistry = function (arg0_force?: boolean): boolean {
+    let current_sig = computeLayersConfigSignature(config_dir)
+    if (arg0_force || current_sig !== cached_layers_sig) {
+      reloadRegistry()
+      return true
+    }
+    return false
   }
   reloadRegistry()
   refresh_permissions_cache()
@@ -266,8 +277,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       prewarm_timer.unref()
   }
 
-  //Return statement
-  return function (req: IncomingMessage, res: ServerResponse, next: () => void) {
+  //Middleware handler
+  let middleware = function (req: IncomingMessage, res: ServerResponse, next: () => void) {
     let raw_url = req.url || '/'
     let release_http_fg = beginForegroundHttpRequest()
     res.once('finish', release_http_fg)
@@ -335,6 +346,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       (pathname === '/' || pathname === '/index.html' || isShareableMapPathname(pathname) || route_hash_token !== null)
     )
     if (is_html_navigation) {
+      ensureFreshLayersRegistry()
       let nav_start_ms = Date.now()
       let boot_injection: BootUrlStateInjectionOptions | null = null
       let html_status_code = 200
@@ -500,13 +512,23 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
     //Route 1: GET /api/layers
     if (pathname === '/layers' || pathname === '/api/layers') {
-      let now_ms = Date.now()
-      if (query.refresh === '1' || (now_ms - cached_layers_sig_checked_ms) > 2000) {
-        let current_sig = computeLayersConfigSignature(config_dir)
-        cached_layers_sig_checked_ms = now_ms
-        if (query.refresh === '1' || current_sig !== cached_layers_sig)
-          reloadRegistry()
+      let force_refresh = query.refresh === '1'
+      ensureFreshLayersRegistry(force_refresh)
+
+      let req_etag_raw = String(req.headers['if-none-match'] || '').trim().replace(/^W\//, '').replace(/^"|"$/g, '')
+      let req_sig = typeof query.sig === 'string' ? query.sig.trim() : ''
+      let client_sig = req_sig || req_etag_raw
+
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
+      res.setHeader('ETag', `"${cached_layers_sig}"`)
+      res.setHeader('X-Dataview-Layers-Sig', cached_layers_sig)
+
+      if (!force_refresh && client_sig && client_sig === cached_layers_sig) {
+        res.statusCode = 304
+        res.end()
+        return
       }
+
       res.setHeader('Content-Type', 'application/json')
       res.statusCode = 200
       res.end(cached_layers_json)
@@ -645,4 +667,16 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     //Continue to next middleware
     next()
   }
+
+  ;(middleware as any).reloadLayersRegistry = function () {
+    reloadRegistry()
+    return {
+      layers: registry.layers,
+      sig: cached_layers_sig,
+      total: Object.keys(registry.layers).length,
+    }
+  }
+
+  //Return statement
+  return middleware
 }

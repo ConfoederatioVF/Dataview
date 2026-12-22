@@ -6,7 +6,7 @@
 
 export type BordersUpdateListener = (arg0_data: any) => void
 export type ConfigUpdateListener = (arg0_data: any) => void
-export type LayersUpdateListener = (arg0_layers: Record<string, any>) => void
+export type LayersUpdateListener = (arg0_layers: Record<string, any>, arg1_sig?: string) => void
 export type ServerReconnectListener = () => void
 export type StadesterUpdateListener = (arg0_data: any) => void
 
@@ -72,10 +72,12 @@ export function notifyConfigUpdate (arg0_category: string, arg1_data: any): void
  * Notifies all registered listeners for layers updates.
  *
  * @param {Record<string, any>} arg0_layers
+ * @param {string} [arg1_sig]
  */
-export function notifyLayersUpdate (arg0_layers: Record<string, any>): void {
+export function notifyLayersUpdate (arg0_layers: Record<string, any>, arg1_sig?: string): void {
   //Convert from parameters
   let layers = arg0_layers
+  let sig = arg1_sig
 
   //Guard clauses
   if (!all_layers_listeners || all_layers_listeners.size === 0)
@@ -84,7 +86,7 @@ export function notifyLayersUpdate (arg0_layers: Record<string, any>): void {
   //Function body
   all_layers_listeners.forEach((arg0_cb) => {
     try {
-      arg0_cb(layers)
+      arg0_cb(layers, sig)
     } catch (arg0_err) {
       console.error('[ConfigHotReload] Error executing layers listener:', arg0_err)
     }
@@ -275,9 +277,10 @@ if (import.meta.hot) {
   import.meta.hot.on('dataview:layers-update', (arg0_payload: any) => {
     let payload = arg0_payload
     let next_layers = payload?.layers || payload?.data?.layers || (payload && !payload.type ? payload : null)
+    let next_sig = typeof payload?.sig === 'string' ? payload.sig : undefined
     if (next_layers && typeof next_layers === 'object') {
       console.log(`[ConfigHotReload] Received dataview:layers-update for ${Object.keys(next_layers).length} layers.`)
-      notifyLayersUpdate(next_layers)
+      notifyLayersUpdate(next_layers, next_sig)
     }
   })
 

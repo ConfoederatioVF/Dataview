@@ -33,7 +33,7 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
     return []
 
   //Function body
-  token_regex = /(`([^`]+)`|\\\$|(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|(?<!\\)\\\[([\s\S]+?)(?<!\\)\\\]|(?<!\\)\\\(([\s\S]+?)(?<!\\)\\\)|(?<![\\A-Za-z0-9$])\$(?!\$)(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)\$(?![0-9])|\[!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|(?<![A-Za-z0-9])___([^_]+)___(?![A-Za-z0-9])|(?<![A-Za-z0-9])__([^_]+)__(?![A-Za-z0-9])|\*([^*]+)\*|(?<![A-Za-z0-9])_([^_]+)_(?![A-Za-z0-9])|~~([^~]+)~~|<a\b[^>]*>[\s\S]*?<\/a>|<(?:b|strong)\b[^>]*>[\s\S]*?<\/(?:b|strong)>|<(?:i|em)\b[^>]*>[\s\S]*?<\/(?:i|em)>|<u\b[^>]*>[\s\S]*?<\/u>|<(?:s|del|strike)\b[^>]*>[\s\S]*?<\/(?:s|del|strike)>|<code\b[^>]*>[\s\S]*?<\/code>|<span\b[^>]*>[\s\S]*?<\/span>|<mark\b[^>]*>[\s\S]*?<\/mark>|<(?:sub|sup)\b[^>]*>[\s\S]*?<\/(?:sub|sup)>|<br\s*\/?>|<img\b[^>]*\/?>)/gi
+  token_regex = /(`([^`]+)`|\\\$|(?<!\\)\$\$([\s\S]+?)(?<!\\)\$\$|(?<!\\)\\\[([\s\S]+?)(?<!\\)\\\]|(?<!\\)\\\(([\s\S]+?)(?<!\\)\\\)|(?<![\\A-Za-z0-9$])\$(?!\$)(?!\s)(?:\\.|[^$\\\n])+?(?<!\s)\$(?![0-9])|\[!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\]\(([^)]+)\)|!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)|\[([^\]]+)\]\(((?:[^()\s]+|\([^()\s]*\))+)\)|\*\*\*([^*]+)\*\*\*|\*\*([^*]+)\*\*|(?<![A-Za-z0-9_])___([^_]+)___(?![A-Za-z0-9_])|(?<![A-Za-z0-9_])__((?:_(?!_)|[^_])+?)__(?![A-Za-z0-9_])|\*([^*]+)\*|(?<![A-Za-z0-9_])_([^_]+)_(?![A-Za-z0-9_])|~~([^~]+)~~|<a\b[^>]*>[\s\S]*?<\/a>|<(?:b|strong)\b[^>]*>[\s\S]*?<\/(?:b|strong)>|<(?:i|em)\b[^>]*>[\s\S]*?<\/(?:i|em)>|<u\b[^>]*>[\s\S]*?<\/u>|<(?:s|del|strike)\b[^>]*>[\s\S]*?<\/(?:s|del|strike)>|<code\b[^>]*>[\s\S]*?<\/code>|<span\b[^>]*>[\s\S]*?<\/span>|<mark\b[^>]*>[\s\S]*?<\/mark>|<(?:sub|sup)\b[^>]*>[\s\S]*?<\/(?:sub|sup)>|<br\s*\/?>|<img\b[^>]*\/?>)/gi
   all_matches_array = Array.from(text.matchAll(token_regex))
 
   for (let i = 0; i < all_matches_array.length; i++) {
@@ -114,19 +114,29 @@ let parseInline = function (arg0_text: string): React.ReactNode[] {
           </a>
         )
       }
-    } else if (local_full_match.startsWith('***') || local_full_match.startsWith('___')) {
+    } else if (local_full_match.startsWith('***')) {
       parts_array.push(
         <strong key={`bold-em-${local_match_index}`} className="font-bold text-foreground">
-          <em className="italic">
-            {parseInline(local_full_match.slice(3, -3))}
-          </em>
+          <em className="italic">{parseInline(local_full_match.slice(3, -3))}</em>
         </strong>
       )
-    } else if (local_full_match.startsWith('**') || local_full_match.startsWith('__')) {
+    } else if (local_full_match.startsWith('___')) {
+      parts_array.push(
+        <u key={`underline-em-${local_match_index}`} className="underline underline-offset-2">
+          <em className="italic">{parseInline(local_full_match.slice(3, -3))}</em>
+        </u>
+      )
+    } else if (local_full_match.startsWith('**')) {
       parts_array.push(
         <strong key={`bold-${local_match_index}`} className="font-bold text-foreground">
           {parseInline(local_full_match.slice(2, -2))}
         </strong>
+      )
+    } else if (local_full_match.startsWith('__')) {
+      parts_array.push(
+        <u key={`underline-${local_match_index}`} className="underline underline-offset-2">
+          {parseInline(local_full_match.slice(2, -2))}
+        </u>
       )
     } else if (local_full_match.startsWith('`')) {
       parts_array.push(

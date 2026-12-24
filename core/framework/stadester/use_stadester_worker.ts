@@ -3,6 +3,7 @@ import { CLIENT_STADESTER_SCALING } from '../../../common/optimisation/stadester
 import { STADESTER_CONFIG } from '@common'
 import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, ProjectionType } from '@framework/geopng/types.ts'
+import { getStadesterCacheVersion } from './stadester_cache_version.ts'
 import { computeViewportFetchBudget } from './stadester_screenspace_cull.ts'
 import { computeUpcomingPlaybackYears, resolveStadesterDateQuery } from './stadester_utils.ts'
 import { resolveDefaultStadesterDataset } from './stadester_versions.ts'
@@ -361,6 +362,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       prewarmed_key_ref.current = ''
       force_next_emit_ref.current = true
       data_version_ref.current++
+      timeline_prebake.clearPrebuilt()
+      worker_ref.current?.postMessage({ type: 'CLEAR_CACHE' } as WorkerInMessage)
       set_stream_completed_key('')
       if (!worker_ref.current)
         set_worker_retry_nonce((arg0_prev) => arg0_prev + 1)
@@ -655,8 +658,10 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       viewport_active_sent_ref.current = true
       has_worker_data_ref.current = true
       set_stream_pending_safe(true)
+      let cache_version = getStadesterCacheVersion(dataset)
       worker_ref.current?.postMessage(buildStreamViewportMessage({
         bbox: is_zoomed_viewport ? budget.fetchBbox : undefined,
+        cacheVersion: cache_version,
         coalesceMs: CLIENT_STADESTER_SCALING.worker_chunk_coalesce_ms,
         dataset,
         day: date_query.day,
@@ -679,6 +684,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         for (let i = 0; i < next_years.length; i++) {
           worker_ref.current?.postMessage(buildPrefetchViewportMessage({
             bbox: is_zoomed_viewport ? budget.fetchBbox : undefined,
+            cacheVersion: cache_version,
             dataset,
             exactArea: budget.exactArea,
             exactBbox: is_zoomed_viewport ? budget.exactBbox : undefined,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
+import { getStadesterCacheVersion } from './stadester_cache_version.ts'
 import type { ScreenspaceFetchBudget } from './stadester_screenspace_cull.ts'
 import {
   buildStadesterTimelineWindowKey,
@@ -124,7 +125,8 @@ export function useStadesterTimelinePrebake (
     p.borderDataset === 'simplified_borders' ||
     p.borderDataset === 'statistical_borders'
   ) ? 'dejure_borders' : 'defacto_borders'
-  let cur_style_view_key = `${p.dataset}:${border_dataset}:${p.minPop}:${fetch_max_cities}:${p.maxCities}:${p.includeAliases ? 1 : 0}:${effective_bbox_key}:${p.stadesterRevision}:${opts_key}:${view_key}`
+  let cache_version = getStadesterCacheVersion(p.dataset)
+  let cur_style_view_key = `${p.dataset}:${border_dataset}:${cache_version}:${p.minPop}:${fetch_max_cities}:${p.maxCities}:${p.includeAliases ? 1 : 0}:${effective_bbox_key}:${p.stadesterRevision}:${opts_key}:${view_key}`
 
   let clearPrebuilt = useCallback(() => {
     prebuilt_frames_ref.current.clear()
@@ -312,6 +314,7 @@ export function useStadesterTimelinePrebake (
     p.workerRef.current.postMessage({
       bbox: effective_bbox_ref.current,
       borderDataset: border_dataset,
+      cacheVersion: cache_version,
       dataset: p.dataset,
       endYear: e_y,
       includeAliases: p.includeAliases,
@@ -331,6 +334,7 @@ export function useStadesterTimelinePrebake (
   }, [
     build_layout_template,
     border_dataset,
+    cache_version,
     cur_style_view_key,
     effective_bbox_key,
     fetch_max_cities,
@@ -410,6 +414,7 @@ export function useStadesterTimelinePrebake (
       p.workerRef.current.postMessage({
         bbox: effective_bbox_ref.current,
         borderDataset: border_dataset,
+        cacheVersion: cache_version,
         dataset: p.dataset,
         includeAliases: p.includeAliases,
         layoutTemplate: build_layout_template(),
@@ -425,7 +430,7 @@ export function useStadesterTimelinePrebake (
     let cur_status = dispatch_timeline_window(aligned_win, true, false)
     if (cur_status === 'covered' && in_flight_packs_ref.current.size === 0)
       schedule_prefetch_ref.current()
-  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, border_dataset, build_layout_template, can_use_timeline, cur_style_view_key, dispatch_timeline_window, fetch_max_cities, is_mobile, p.config, p.dataset, p.effectiveYear, p.includeAliases, p.maxCities, p.minPop, p.workerRef, snapped_year, use_local_bbox])
+  }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, border_dataset, build_layout_template, cache_version, can_use_timeline, cur_style_view_key, dispatch_timeline_window, fetch_max_cities, is_mobile, p.config, p.dataset, p.effectiveYear, p.includeAliases, p.maxCities, p.minPop, p.workerRef, snapped_year, use_local_bbox])
 
   //Idle background pre-bake for current aligned desktop window after first cities render settles so cold boot stays stutter-free
   useEffect(() => {
@@ -521,6 +526,7 @@ export function useStadesterIdleYearPrewarm (arg0_params: {
     p.prewarmTimerRef.current = setTimeout(() => {
       p.prewarmTimerRef.current = null
       p.workerRef.current?.postMessage({
+        cacheVersion: getStadesterCacheVersion(p.dataset),
         dataset: p.dataset,
         day: p.day,
         includeAliases: p.includeAliases,

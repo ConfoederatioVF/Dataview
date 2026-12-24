@@ -10,7 +10,10 @@ import {
   readPackedString,
   type BinaryDatasetStore,
 } from './stadester_binary_format.ts'
-import { registerBinaryStoreSwapListener } from './stadester_compiler.ts'
+import {
+  getBinaryStoreSignature,
+  registerBinaryStoreSwapListener,
+} from './stadester_compiler.ts'
 import { getDefaultStadesterDatasetId, getStadesterConfig } from './stadester_config_loader.ts'
 import { getBinaryDatasetStoreAsync } from './stadester_loader.ts'
 import { getAuthoritativeCapitalsAtYear } from './stadester_queries.ts'
@@ -259,15 +262,17 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
     opts.borderDataset === 'statistical_borders'
   ) ? 'dejure_borders' : 'defacto_borders'
   let bbox_tag = opts.bbox ? opts.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
-  let cache_key = `${dataset}:${border_dataset}:${years[0]}:${years[years.length - 1]}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${bbox_tag}`
-  let cached = getCachedStadesterTimelinePack(cache_key)
-  if (cached)
-    return cached
 
   let store_res = await getBinaryDatasetStoreAsync(dataset)
   let store = store_res?.store
   if (!store || store.count === 0)
     return null
+
+  let store_sig = getBinaryStoreSignature(dataset)
+  let cache_key = `${dataset}:${store_sig}:${border_dataset}:${years[0]}:${years[years.length - 1]}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${bbox_tag}`
+  let cached = getCachedStadesterTimelinePack(cache_key)
+  if (cached)
+    return cached
 
   //Function body
   let accel = getStoreAccel(store)

@@ -45,7 +45,9 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
     let status = getOverlayGraphCacheStatus(typeof raw_stad === 'string' ? raw_stad : undefined)
     res.statusCode = 200
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
-    res.setHeader('Cache-Control', 'no-cache')
+    res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')
+    res.setHeader('CDN-Cache-Control', 'no-store')
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
     res.end(JSON.stringify(status))
     return
   }
@@ -60,9 +62,14 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
       try {
         let served = await getOverlayGraphCombinedWireAsync(border_mode, stadester_ds)
         let if_none_match = req.headers['if-none-match']
+        res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')
+        res.setHeader('CDN-Cache-Control', 'no-store')
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
+        res.setHeader('ETag', served.etag)
+        res.setHeader('Vary', 'Accept-Encoding')
+
         if (if_none_match && if_none_match === served.etag) {
           res.statusCode = 304
-          res.setHeader('ETag', served.etag)
           res.end()
           return
         }
@@ -70,9 +77,6 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
         let accept_enc = String(req.headers['accept-encoding'] || '')
         res.statusCode = 200
         res.setHeader('Content-Type', 'application/json; charset=utf-8')
-        res.setHeader('ETag', served.etag)
-        res.setHeader('Cache-Control', 'public, max-age=300')
-        res.setHeader('Vary', 'Accept-Encoding')
 
         if (accept_enc.includes('gzip')) {
           res.setHeader('Content-Encoding', 'gzip')

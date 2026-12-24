@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, CityFullRecord, StadesterConfig, StadesterDatasetId } from '@framework/geopng/types.ts'
+import { getStadesterCacheVersion } from '@framework/stadester/stadester_cache_version.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { resolveStadesterDateQuery, computeUpcomingPlaybackYears, type StadesterDateQuery } from '@framework/stadester/stadester_utils.ts'
 import { isStadesterTimelineWindowCovered } from '@framework/stadester/stadester_timeline_registry.ts'
@@ -221,8 +222,12 @@ export async function fetchStadesterWireBufferAsync (
           url_params.set('bbox', bbox_param)
         if (include_aliases)
           url_params.set('includeAliases', '1')
+        let cache_ver = getStadesterCacheVersion(dataset)
+        if (cache_ver)
+          url_params.set('v', cache_ver)
 
         let res = await fetch(`/api/stadester/cities.json?${url_params.toString()}`, {
+          cache: 'no-cache',
           signal: internal_controller.signal,
         })
         if (!res.ok)
@@ -382,8 +387,11 @@ export async function fetchStadesterCitiesAsync (
         url_params.set('bbox', bbox_param)
       if (include_aliases)
         url_params.set('includeAliases', '1')
+      let cache_ver = getStadesterCacheVersion(dataset)
+      if (cache_ver)
+        url_params.set('v', cache_ver)
 
-      let res = await fetch(`/api/stadester/cities.json?${url_params.toString()}`, { signal })
+      let res = await fetch(`/api/stadester/cities.json?${url_params.toString()}`, { cache: 'no-cache', signal })
       if (!res.ok)
         return []
 
@@ -941,7 +949,10 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
           params.set('lat', String(arg1_hints.coords[0]))
           params.set('lon', String(arg1_hints.coords[1]))
         }
-        let resp = await fetch(`/api/stadester/city?${params.toString()}`)
+        let cache_ver = getStadesterCacheVersion(dataset)
+        if (cache_ver)
+          params.set('v', cache_ver)
+        let resp = await fetch(`/api/stadester/city?${params.toString()}`, { cache: 'no-cache' })
         if (!resp.ok)
           return null
         let data: CityFullRecord = await resp.json()

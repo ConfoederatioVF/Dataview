@@ -101,6 +101,7 @@ export type WorkerInMessage =
   | {
       bbox?: [number, number, number, number]
       borderDataset?: string
+      cacheVersion?: string
       dataset: string
       includeAliases?: boolean
       layoutTemplate: TimelineLayoutTemplate
@@ -114,6 +115,7 @@ export type WorkerInMessage =
   | {
       bbox?: [number, number, number, number]
       borderDataset?: string
+      cacheVersion?: string
       dataset: string
       endYear: number
       includeAliases?: boolean
@@ -158,6 +160,7 @@ export type WorkerInMessage =
       year: number
     }
   | {
+      cacheVersion?: string
       dataset: string
       day?: number
       includeAliases?: boolean
@@ -168,6 +171,7 @@ export type WorkerInMessage =
     }
   | {
       bbox?: [number, number, number, number]
+      cacheVersion?: string
       dataset: string
       day?: number
       exactArea?: number
@@ -182,6 +186,7 @@ export type WorkerInMessage =
     }
   | {
       bbox?: [number, number, number, number]
+      cacheVersion?: string
       coalesceMs?: number
       colorMode?: string
       dataset: string
@@ -340,6 +345,7 @@ export let EMPTY_RECONCILED: ColumnarCapitalReconciliationResult = {
 export function buildCitiesQueryParams (arg0_opts: {
   bbox?: [number, number, number, number]
   borderDataset?: string
+  cacheVersion?: string
   dataset: string
   day?: number
   includeAliases?: boolean
@@ -369,6 +375,8 @@ export function buildCitiesQueryParams (arg0_opts: {
     url_params.set('bbox', opts.bbox.join(','))
   if (opts.stream)
     url_params.set('stream', '1')
+  if (opts.cacheVersion)
+    url_params.set('v', opts.cacheVersion)
 
   //Return statement
   return url_params
@@ -499,6 +507,7 @@ export function runPrefetchViewport (
     : (msg.exactArea || (360*180))
   let url_params = buildCitiesQueryParams({
     bbox: snapped_bbox,
+    cacheVersion: msg.cacheVersion,
     dataset: msg.dataset,
     day: msg.day,
     includeAliases: msg.includeAliases,
@@ -509,7 +518,7 @@ export function runPrefetchViewport (
   })
 
   in_flight.add(exact_cache_key)
-  fetch(`/api/stadester/cities?${url_params.toString()}`)
+  fetch(`/api/stadester/cities?${url_params.toString()}`, { cache: 'no-cache' })
     .then((arg0_res) => (arg0_res.ok ? arg0_res.arrayBuffer() : null))
     .then((arg0_ab) => {
       if (!arg0_ab)

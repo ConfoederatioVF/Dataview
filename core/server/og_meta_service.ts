@@ -136,6 +136,11 @@ export interface BuildOgMetaOptions {
 }
 
 export interface BootUrlStateInjectionOptions {
+  dataVersions?: {
+    overlay_graph?: Record<string, string>
+    sig?: string
+    stadester?: Record<string, string>
+  }
   hashNotFound?: boolean
   resolvedHash?: string
   resolvedSemanticPath?: string
@@ -522,16 +527,16 @@ function formatPrimaryLayerDisplayName (
 
 
 /**
- * Safely encodes a JS string literal for inline `<script>` injection, escaping `<`, `>`, `&`,
- * and JS line separators so untrusted URL characters can never break out of a `<script>` tag.
+ * Safely encodes a JS value for inline `<script>` injection, escaping `<`, `>`, `&`,
+ * and JS line separators so untrusted characters can never break out of a `<script>` tag.
  *
- * @param {string} arg0_value
+ * @param {any} arg0_value
  *
  * @returns {string}
  */
-function serialiseSafeInlineJsString (arg0_value: string): string {
+function serialiseSafeInlineJs (arg0_value: any): string {
   //Convert from parameters
-  let value = String(arg0_value || '')
+  let value = arg0_value
 
   //Return statement
   return JSON.stringify(value)
@@ -544,9 +549,9 @@ function serialiseSafeInlineJsString (arg0_value: string): string {
 
 
 /**
- * Injects resolved server-side short-hash boot globals (`window.__DATAVIEW_RESOLVED_URL__`,
- * `window.__DATAVIEW_RESOLVED_HASH__`, `window.__DATAVIEW_HASH_NOT_FOUND__`) before the inline
- * boot theme script in `index.html` so shared `/v/<hash>` links hydrate synchronously with zero flash.
+ * Injects resolved server-side short-hash and data-version boot globals (`window.__DATAVIEW_RESOLVED_URL__`,
+ * `window.__DATAVIEW_RESOLVED_HASH__`, `window.__DATAVIEW_HASH_NOT_FOUND__`, `window.__DATAVIEW_DATA_VERSIONS__`)
+ * before the inline boot script in `index.html` so shared links and cache-busted API URLs hydrate synchronously.
  *
  * @param {string} arg0_html
  * @param {BootUrlStateInjectionOptions} arg1_options
@@ -567,11 +572,13 @@ export function injectBootUrlStateIntoHtml (
 
   //Function body
   if (options.resolvedSemanticPath)
-    statements.push(`window.__DATAVIEW_RESOLVED_URL__=${serialiseSafeInlineJsString(options.resolvedSemanticPath)};`)
+    statements.push(`window.__DATAVIEW_RESOLVED_URL__=${serialiseSafeInlineJs(String(options.resolvedSemanticPath))};`)
   if (options.resolvedHash)
-    statements.push(`window.__DATAVIEW_RESOLVED_HASH__=${serialiseSafeInlineJsString(options.resolvedHash)};`)
+    statements.push(`window.__DATAVIEW_RESOLVED_HASH__=${serialiseSafeInlineJs(String(options.resolvedHash))};`)
   if (options.hashNotFound)
     statements.push('window.__DATAVIEW_HASH_NOT_FOUND__=true;')
+  if (options.dataVersions)
+    statements.push(`window.__DATAVIEW_DATA_VERSIONS__=${serialiseSafeInlineJs(options.dataVersions)};`)
 
   if (statements.length === 0)
     return html

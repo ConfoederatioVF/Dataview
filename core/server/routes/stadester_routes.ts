@@ -129,6 +129,8 @@ export function clearCompressedCitiesCache (arg0_dataset_stem?: string): void {
   let prefixes = [
     `${clean_stem}:`,
     `${clean_stem}.json:`,
+    `tl:${clean_stem}:`,
+    `tl:${clean_stem}.json:`,
     `stream:${clean_stem}:`,
     `stream:${clean_stem}.json:`,
     `tile:${clean_stem}:`,
@@ -138,6 +140,8 @@ export function clearCompressedCitiesCache (arg0_dataset_stem?: string): void {
     `largest:${clean_stem}:`,
     `largest:${clean_stem}.json:`,
   ]
+
+  clearStadesterTimelinePackCache()
 
   for (let [key, val] of http_response_cache) {
     let hit = false
@@ -418,35 +422,56 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
         bbox = [b_parts[0], b_parts[1], b_parts[2], b_parts[3]]
     }
     let encoding = selectTransportEncoding(req)
-    let cache_key = `tl:${dataset}:${border_dataset}:${start_year}:${end_year}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${bbox ? bbox.join(',') : ''}:${encoding}:a${atlas_cache_gen}`
-    let cached = getHttpResponseCache(cache_key)
-    if (cached) {
-      sendBufferSync(res, cached, 'application/octet-stream', encoding, false)
-      return
-    }
-    void buildStadesterTimelinePackAsync({
-      bbox,
-      borderDataset: border_dataset,
-      dataset,
-      endYear: end_year,
-      includeAliases: include_aliases,
-      isCancelled: () => Boolean(req.destroyed || res.destroyed || res.writableEnded),
-      maxCities: max_cities,
-      minPop: min_pop,
-      startYear: start_year,
-      step,
-    }).then((arg0_buf) => {
+    void StadesterService.getBinaryDatasetStoreAsync(dataset).then((arg0_load_res) => {
       if (req.destroyed || res.destroyed || res.writableEnded)
         return
-      if (!arg0_buf) {
-        if (!res.writableEnded && !res.destroyed) {
-          res.statusCode = 404
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: 'Binary Stadestér dataset store unavailable' }))
-        }
+      let active_sig = StadesterService.getBinaryStoreSignature(dataset)
+      let cache_key = `tl:${dataset}:${active_sig}:${border_dataset}:${start_year}:${end_year}:s${step}:${min_pop}:${max_cities}:${include_aliases ? 1 : 0}:${bbox ? bbox.join(',') : ''}:${encoding}:a${atlas_cache_gen}`
+      let etag = `"tl-${dataset}-${active_sig}-a${atlas_cache_gen}-${border_dataset}-${start_year}-${end_year}-s${step}-${min_pop}-${max_cities}-${include_aliases ? 1 : 0}-${bbox ? bbox.join('_') : 'all'}-${encoding}"`
+
+      res.setHeader('Vary', 'Accept-Encoding')
+      res.setHeader('ETag', etag)
+      res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')
+      res.setHeader('CDN-Cache-Control', 'no-store')
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
+      res.setHeader('X-Stadester-Cache', arg0_load_res.cache_status)
+
+      if (req.headers['if-none-match'] === etag) {
+        res.statusCode = 304
+        res.end()
         return
       }
-      sendRawOrCompressed(res, cache_key, arg0_buf, 'application/octet-stream', encoding, true, false)
+
+      let cached = getHttpResponseCache(cache_key)
+      if (cached) {
+        sendBufferSync(res, cached, 'application/octet-stream', encoding, false)
+        return
+      }
+
+      return buildStadesterTimelinePackAsync({
+        bbox,
+        borderDataset: border_dataset,
+        dataset,
+        endYear: end_year,
+        includeAliases: include_aliases,
+        isCancelled: () => Boolean(req.destroyed || res.destroyed || res.writableEnded),
+        maxCities: max_cities,
+        minPop: min_pop,
+        startYear: start_year,
+        step,
+      }).then((arg0_buf) => {
+        if (req.destroyed || res.destroyed || res.writableEnded)
+          return
+        if (!arg0_buf) {
+          if (!res.writableEnded && !res.destroyed) {
+            res.statusCode = 404
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify({ error: 'Binary Stadestér dataset store unavailable' }))
+          }
+          return
+        }
+        sendRawOrCompressed(res, cache_key, arg0_buf, 'application/octet-stream', encoding, true, false)
+      })
     }).catch((arg0_err: any) => {
       if (!res.writableEnded && !res.destroyed) {
         res.statusCode = 500
@@ -552,7 +577,9 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
 
       res.setHeader('Vary', 'Accept-Encoding')
       res.setHeader('ETag', etag)
-      res.setHeader('Cache-Control', 'no-cache')
+      res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')
+      res.setHeader('CDN-Cache-Control', 'no-store')
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
       res.setHeader('X-Stadester-Cache', arg1_cache_status)
 
       if (!is_streaming && req.headers['if-none-match'] === etag) {
@@ -820,7 +847,9 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
 
       res.setHeader('Vary', 'Accept-Encoding')
       res.setHeader('ETag', etag)
-      res.setHeader('Cache-Control', 'no-cache')
+      res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')
+      res.setHeader('CDN-Cache-Control', 'no-store')
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
       res.setHeader('X-Stadester-Cache', arg1_cache_status)
 
       if (req.headers['if-none-match'] === etag) {
@@ -916,7 +945,9 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
 
     let serveCityDetail = function (arg0_sig: string, arg1_cache_status: string): void {
       res.setHeader('X-Stadester-Cache', arg1_cache_status)
-      res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate')
+      res.setHeader('Cache-Control', 'private, no-cache, no-store, must-revalidate')
+      res.setHeader('CDN-Cache-Control', 'no-store')
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
       res.setHeader('Pragma', 'no-cache')
       res.setHeader('Expires', '0')
 
@@ -980,7 +1011,9 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     let hot = StadesterService.getHotBinaryStoreSync(dataset)
 
     let serveLargest = function (arg0_sig: string, arg1_cache_status: string): void {
-      res.setHeader('Cache-Control', 'no-cache')
+      res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')
+      res.setHeader('CDN-Cache-Control', 'no-store')
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
       res.setHeader('X-Stadester-Cache', arg1_cache_status)
       let largest_cache_key = `largest:${dataset}:${arg0_sig}:a${atlas_cache_gen}:${year}:${safe_month ?? 1}:${safe_day ?? 1}:${limit}`
       let cached_largest = getHttpResponseCache(largest_cache_key)

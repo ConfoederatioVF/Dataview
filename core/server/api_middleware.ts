@@ -9,6 +9,7 @@ import {
   formatHashUrlPath,
   isShareableMapPathname,
 } from '../framework/utils/url_state.ts'
+import { FilepathDefines } from './filepath_defines.ts'
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
 import {
   buildOgMetaForUrl,
@@ -32,6 +33,7 @@ import { handleExportRoute } from './routes/export_routes.ts'
 import { prewarmHollingerVectorAsync } from './hollinger_vector_store.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
 import { handleOgRoute } from './routes/og_routes.ts'
+import { clearOverlayGraphServerCache, getOverlayGraphVersionTokens } from './overlay_graph_service.ts'
 import { handleOverlayGraphRoute } from './routes/overlay_graph_routes.ts'
 import { handleRsnaRoute } from './routes/rsna_routes.ts'
 import { handleUrlRoute } from './routes/url_routes.ts'
@@ -45,9 +47,12 @@ import {
   handleRasterSample,
 } from './routes/raster_routes.ts'
 import { getLod0RamEntryCount, prewarmDefaultRasterPyramidsAsync } from './raster_pyramid_service.ts'
-import { handleStadesterRoute } from './routes/stadester_routes.ts'
+import { clearCompressedCitiesCache, handleStadesterRoute } from './routes/stadester_routes.ts'
 import { isBinaryDatasetFresh } from './stadester_compiler.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
+import { clearStadesterLoaderCache } from './stadester_loader.ts'
+import { clearCityMetadataCache } from './stadester_metadata.ts'
+import { clearStadesterQueryCaches } from './stadester_queries.ts'
 import { StadesterService } from './stadester_service.ts'
 import { prewarmDefaultStadesterTimelinePackAsync } from './stadester_timeline_pack.ts'
 import { AtlasBordersService } from './AtlasBordersService.ts'
@@ -124,8 +129,16 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
   //Declare local instance variables
   let breakdown_cache = new Map<string, { etag?: string; mtime: number; payload: any; payload_json?: string }>()
+  let cached_data_versions: {
+    checked_at_ms: number
+    overlay_graph: Record<string, string>
+    sig: string
+    stadester: Record<string, string>
+  } | null = null
+  let cached_layers_combined_sig = ''
   let cached_layers_json = ''
   let cached_layers_sig = ''
+  let prev_stadester_tokens = new Map<string, string>()
   let cached_permissions_json = JSON.stringify({ default_role: 'default', roles: {} })
   let cached_permissions_mtime = -1
   let cached_permissions_public = process.env.VITE_PUBLIC_BUILD === 'true'
@@ -209,7 +222,120 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     }
     return false
   }
+  let getLiveDataCacheVersions = function (arg0_force?: boolean): {
+    overlay_graph: Record<string, string>
+    sig: string
+    stadester: Record<string, string>
+  } {
+    let now_ms = Date.now()
+    if (!arg0_force && cached_data_versions && (now_ms - cached_data_versions.checked_at_ms) < 1500) {
+      return {
+        overlay_graph: cached_data_versions.overlay_graph,
+        sig: cached_data_versions.sig,
+        stadester: cached_data_versions.stadester,
+      }
+    }
+
+    let stad_versions = registry?.layers?.stadester?.versions
+    let stems: string[] = []
+    if (Array.isArray(stad_versions)) {
+      for (let i = 0; i < stad_versions.length; i++) {
+        let raw_id = String(stad_versions[i]?.id || '').trim()
+        if (raw_id)
+          stems.push(raw_id.endsWith('.json') ? raw_id.slice(0, -5) : raw_id)
+      }
+    } else if (stad_versions && typeof stad_versions === 'object') {
+      let keys = Object.keys(stad_versions)
+      for (let i = 0; i < keys.length; i++) {
+        let raw_k = keys[i].trim()
+        if (raw_k)
+          stems.push(raw_k.endsWith('.json') ? raw_k.slice(0, -5) : raw_k)
+      }
+    }
+    if (stems.length === 0)
+      stems = ['stadester_2.0', 'stadester_1.1', 'stadester_1.0']
+    stems.sort()
+
+    let stad_cache_root = FilepathDefines.get(config_dir).root_folders.l_stad_cache
+    let stadester_map: Record<string, string> = {}
+    let sig_parts: string[] = []
+    let swapped_stems: string[] = []
+
+    for (let i = 0; i < stems.length; i++) {
+      let stem = stems[i]
+      let hot_fp = path.join(stad_cache_root, stem, 'hot_index.bin')
+      let token = '0'
+      try {
+        if (fs.existsSync(hot_fp)) {
+          let st = fs.statSync(hot_fp)
+          token = `${st.size}_${Math.round(st.mtimeMs)}`
+        }
+      } catch {
+        token = '0'
+      }
+      stadester_map[stem] = token
+      sig_parts.push(`s:${stem}=${token}`)
+      let prev_tok = prev_stadester_tokens.get(stem)
+      if (prev_tok !== undefined && prev_tok !== token)
+        swapped_stems.push(stem)
+      prev_stadester_tokens.set(stem, token)
+    }
+
+    if (swapped_stems.length > 0) {
+      clearStadesterLoaderCache()
+      clearStadesterQueryCaches()
+      clearCityMetadataCache()
+      clearOverlayGraphServerCache()
+      for (let i = 0; i < swapped_stems.length; i++)
+        clearCompressedCitiesCache(swapped_stems[i])
+    }
+
+    let overlay_graph_map = getOverlayGraphVersionTokens(stems)
+    let og_keys = Object.keys(overlay_graph_map).sort()
+    for (let i = 0; i < og_keys.length; i++)
+      sig_parts.push(`og:${og_keys[i]}=${overlay_graph_map[og_keys[i]]}`)
+
+    let sig = sig_parts.join('|')
+    cached_data_versions = {
+      checked_at_ms: now_ms,
+      overlay_graph: overlay_graph_map,
+      sig,
+      stadester: stadester_map,
+    }
+
+    return {
+      overlay_graph: overlay_graph_map,
+      sig,
+      stadester: stadester_map,
+    }
+  }
+
+  let getFreshLayersResponse = function (arg0_force?: boolean): {
+    combined_sig: string
+    data_versions: { overlay_graph: Record<string, string>; sig: string; stadester: Record<string, string> }
+    json: string
+  } {
+    ensureFreshLayersRegistry(arg0_force)
+    let data_versions = getLiveDataCacheVersions(arg0_force)
+    let combined_sig = `${cached_layers_sig}|dv:${data_versions.sig}`
+    if (arg0_force || combined_sig !== cached_layers_combined_sig || !cached_layers_json) {
+      cached_layers_combined_sig = combined_sig
+      cached_layers_json = JSON.stringify({
+        data_versions,
+        layers: registry.layers,
+        sig: combined_sig,
+        total: Object.keys(registry.layers).length,
+      })
+    }
+    return {
+      combined_sig,
+      data_versions,
+      json: cached_layers_json,
+    }
+  }
+
   reloadRegistry()
+  getLiveDataCacheVersions(true)
   refresh_permissions_cache()
   scheduleWarmBrowserBoot(config_dir)
 
@@ -439,6 +565,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         res.statusCode = html_status_code
         res.setHeader('Content-Type', 'text/html; charset=utf-8')
         res.setHeader('Cache-Control', 'no-cache')
+        res.setHeader('CDN-Cache-Control', 'no-store')
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
         res.setHeader('Vary', 'User-Agent')
         res.end()
         return
@@ -464,13 +592,18 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
           }
 
           let final_html = injectOgMetaIntoHtml(base_html, og_result.meta)
-          if (boot_injection && !og_result.parsed.isHeadlessExport && !og_result.parsed.isOgCapture)
-            final_html = injectBootUrlStateIntoHtml(final_html, boot_injection)
+          let live_versions = getLiveDataCacheVersions(false)
+          let effective_boot_injection: BootUrlStateInjectionOptions = (boot_injection && !og_result.parsed.isHeadlessExport && !og_result.parsed.isOgCapture)
+            ? { ...boot_injection, dataVersions: live_versions }
+            : { dataVersions: live_versions }
+          final_html = injectBootUrlStateIntoHtml(final_html, effective_boot_injection)
 
           if (!res.writableEnded) {
             res.statusCode = html_status_code
             res.setHeader('Content-Type', 'text/html; charset=utf-8')
             res.setHeader('Cache-Control', 'no-cache')
+            res.setHeader('CDN-Cache-Control', 'no-store')
+            res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
             res.setHeader('Vary', 'User-Agent')
             res.end(final_html)
           }
@@ -515,17 +648,19 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     //Route 1: GET /api/layers
     if (pathname === '/layers' || pathname === '/api/layers') {
       let force_refresh = query.refresh === '1'
-      ensureFreshLayersRegistry(force_refresh)
+      let layers_resp = getFreshLayersResponse(force_refresh)
 
       let req_etag_raw = String(req.headers['if-none-match'] || '').trim().replace(/^W\//, '').replace(/^"|"$/g, '')
       let req_sig = typeof query.sig === 'string' ? query.sig.trim() : ''
       let client_sig = req_sig || req_etag_raw
 
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
-      res.setHeader('ETag', `"${cached_layers_sig}"`)
-      res.setHeader('X-Dataview-Layers-Sig', cached_layers_sig)
+      res.setHeader('CDN-Cache-Control', 'no-store')
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
+      res.setHeader('ETag', `"${layers_resp.combined_sig}"`)
+      res.setHeader('X-Dataview-Layers-Sig', layers_resp.combined_sig)
 
-      if (!force_refresh && client_sig && client_sig === cached_layers_sig) {
+      if (!force_refresh && client_sig && client_sig === layers_resp.combined_sig) {
         res.statusCode = 304
         res.end()
         return
@@ -533,7 +668,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
       res.setHeader('Content-Type', 'application/json')
       res.statusCode = 200
-      res.end(cached_layers_json)
+      res.end(layers_resp.json)
       return
     }
 
@@ -671,10 +806,11 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   }
 
   ;(middleware as any).reloadLayersRegistry = function () {
-    reloadRegistry()
+    let layers_resp = getFreshLayersResponse(true)
     return {
+      data_versions: layers_resp.data_versions,
       layers: registry.layers,
-      sig: cached_layers_sig,
+      sig: layers_resp.combined_sig,
       total: Object.keys(registry.layers).length,
     }
   }

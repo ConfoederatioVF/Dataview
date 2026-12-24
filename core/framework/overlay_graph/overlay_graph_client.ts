@@ -16,7 +16,15 @@ import type {
   OverlayGraphPolityCache,
   OverlayGraphWorldTotalsCache,
 } from '../../server/overlay_graph_cache_types.ts'
+import { getOverlayGraphCacheVersion } from '../stadester/stadester_cache_version.ts'
 import { resolveRegionColorRgb } from '../stadester/stadester_colours.ts'
+import {
+  buildIndexedContinentSeries,
+  extractContinentLinePoints,
+  isContinentFallbackAllowed,
+  sampleContinentsAtYear,
+  type IndexedContinentSeries,
+} from './overlay_graph_continents.ts'
 
 export interface IndexedPolitySeries {
   color_overrides: Map<number, string> | null
@@ -34,6 +42,8 @@ export interface IndexedPolitySeries {
 export interface IndexedOverlayGraphStore {
   border_mode: OverlayGraphBorderMode
   cities: OverlayGraphCityCache
+  continent_series: IndexedContinentSeries[]
+  continent_years: number[]
   first_gdp_polity_year: number | null
   first_pop_polity_year: number | null
   polities: OverlayGraphPolityCache
@@ -82,9 +92,14 @@ export interface EvaluatedOverlayGraphFrame {
   current_year: number
   first_gdp_polity_year: number | null
   first_pop_polity_year: number | null
+  gdp_is_continent: boolean
   gdp_nw: OverlayLineSeries[]
+  gdp_window_start: number
+  gini_is_continent: boolean
   gini_sw: OverlayGiniBarItem[]
+  pop_is_continent: boolean
   pop_ne: OverlayLineSeries[]
+  pop_window_start: number
   window_end: number
   window_start: number
   world_gdp: number
@@ -327,10 +342,14 @@ export function buildIndexedOverlayGraphStore (
     }
   }
 
+  let indexed_continents = buildIndexedContinentSeries(payload.world_totals)
+
   //Return statement
   return {
     border_mode: payload.border_mode,
     cities: payload.cities,
+    continent_series: indexed_continents.series,
+    continent_years: indexed_continents.years,
     first_gdp_polity_year,
     first_pop_polity_year,
     polities: payload.polities,
@@ -343,28 +362,33 @@ export function buildIndexedOverlayGraphStore (
 
 /**
  * Evaluates all four Overlay Graph quadrants at fractional year `arg1_current_year`
- * with smooth sub-year interpolation and zero network I/O.
+ * with smooth sub-year interpolation, continental fallback when no extant polities exist
+ * (excluding Antarctica and respecting `Once Polities Exist` / `Display After Date` rules),
+ * and zero network I/O.
  *
  * @param {IndexedOverlayGraphStore} arg0_store
  * @param {number} arg1_current_year
  * @param {OverlayGraphConfig} arg2_config
+ * @param {Record<string, string>} [arg3_continent_names]
  *
  * @returns {EvaluatedOverlayGraphFrame}
  */
 export function evaluateOverlayGraphFrame (
   arg0_store: IndexedOverlayGraphStore,
   arg1_current_year: number,
-  arg2_config: OverlayGraphConfig
+  arg2_config: OverlayGraphConfig,
+  arg3_continent_names?: Record<string, string>
 ): EvaluatedOverlayGraphFrame {
   //Convert from parameters
   let config = arg2_config
+  let continent_names = arg3_continent_names
   let current_year = Number.isFinite(arg1_current_year) ? arg1_current_year : 1950
   let store = arg0_store
 
   //Declare local instance variables
   let pol_years = store.polities.years
+  let polity_window_start = resolveWindowStart(current_year, config.appearance.timeWindow, pol_years)
   let window_end = current_year
-  let window_start = resolveWindowStart(current_year, config.appearance.timeWindow, pol_years)
 
   //Function body
   let active_polities = samplePolitiesAtYear(store, current_year)
@@ -380,79 +404,185 @@ export function evaluateOverlayGraphFrame (
     }
   }
 
-  //1. NW: Top N Economy (GDP PPP), line graph
   let by_gdp = active_polities
     .filter((arg0_p) => arg0_p.gdp > 0)
     .sort((arg0_a, arg1_b) => arg1_b.gdp - arg0_a.gdp)
-
-  let nw_limit = Math.max(1, Math.min(50, Math.round(config.counts.nw)))
-  let gdp_nw: OverlayLineSeries[] = []
-  for (let i = 0; i < Math.min(nw_limit, by_gdp.length); i++) {
-    let p = by_gdp[i]
-    let pts = extractPolityLinePoints(
-      store.series_by_entity[p.entity_idx],
-      pol_years,
-      window_start,
-      current_year,
-      p.gdp,
-      'gdp'
-    )
-    gdp_nw.push({
-      color: p.color,
-      current_value: p.gdp,
-      entity_idx: p.entity_idx,
-      full_name: p.name,
-      points: pts,
-      rank: i + 1,
-      short_name: shortenPolityName(p.name),
-    })
-  }
-
-  //2. SW: Gini of Top N by total GDP PPP, bar chart
-  let sw_limit = Math.max(1, Math.min(50, Math.round(config.counts.sw)))
-  let gini_sw: OverlayGiniBarItem[] = []
-  for (let i = 0; i < Math.min(sw_limit, by_gdp.length); i++) {
-    let p = by_gdp[i]
-    gini_sw.push({
-      color: p.color,
-      entity_idx: p.entity_idx,
-      full_name: p.name,
-      gdp: p.gdp,
-      gdp_rank: i + 1,
-      gini: p.gini >= 0 ? p.gini : 0,
-      pop: p.pop,
-      short_name: shortenPolityName(p.name),
-    })
-  }
-  if (config.appearance.giniSortMode === 'gini_desc')
-    gini_sw.sort((arg0_a, arg1_b) => arg1_b.gini - arg0_a.gini)
-
-  //3. NE: Top N Population, line graph
   let by_pop = active_polities
     .filter((arg0_p) => arg0_p.pop > 0)
     .sort((arg0_a, arg1_b) => arg1_b.pop - arg0_a.pop)
 
-  let ne_limit = Math.max(1, Math.min(50, Math.round(config.counts.ne)))
-  let pop_ne: OverlayLineSeries[] = []
-  for (let i = 0; i < Math.min(ne_limit, by_pop.length); i++) {
-    let p = by_pop[i]
-    let pts = extractPolityLinePoints(
-      store.series_by_entity[p.entity_idx],
-      pol_years,
-      window_start,
+  let allow_gdp_continents =
+    by_gdp.length === 0 &&
+    store.continent_series.length > 0 &&
+    isContinentFallbackAllowed(
+      config.appearance.worldGdpMode,
+      config.appearance.worldGdpAfterYear,
       current_year,
-      p.pop,
-      'pop'
+      'first_polities'
     )
-    pop_ne.push({
-      color: p.color,
-      current_value: p.pop,
-      entity_idx: p.entity_idx,
-      full_name: p.name,
-      points: pts,
-      rank: i + 1,
-      short_name: shortenPolityName(p.name),
-    })
+  let allow_pop_continents =
+    by_pop.length === 0 &&
+    store.continent_series.length > 0 &&
+    isContinentFallbackAllowed(
+      config.appearance.worldPopMode,
+      config.appearance.worldPopAfterYear,
+      current_year,
+      'always'
+    )
+
+  let sampled_continents = (allow_gdp_continents || allow_pop_continents)
+    ? sampleContinentsAtYear(store.continent_series, store.continent_years, current_year, continent_names)
+    : []
+  let continent_window_start = (allow_gdp_continents || allow_pop_continents)
+    ? resolveWindowStart(current_year, config.appearance.timeWindow, store.continent_years)
+    : polity_window_start
+
+  //1. NW: Top N Economy (GDP PPP), line graph
+  let nw_limit = Math.max(1, Math.min(50, Math.round(config.counts.nw)))
+  let sw_limit = Math.max(1, Math.min(50, Math.round(config.counts.sw)))
+  let gdp_is_continent = false
+  let gdp_nw: OverlayLineSeries[] = []
+  let gdp_window_start = polity_window_start
+  let gini_is_continent = false
+  let gini_sw: OverlayGiniBarItem[] = []
+
+  if (by_gdp.length > 0) {
+    for (let i = 0; i < Math.min(nw_limit, by_gdp.length); i++) {
+      let p = by_gdp[i]
+      let pts = extractPolityLinePoints(
+        store.series_by_entity[p.entity_idx],
+        pol_years,
+        gdp_window_start,
+        current_year,
+        p.gdp,
+        'gdp'
+      )
+      gdp_nw.push({
+        color: p.color,
+        current_value: p.gdp,
+        entity_idx: p.entity_idx,
+        full_name: p.name,
+        points: pts,
+        rank: i + 1,
+        short_name: shortenPolityName(p.name),
+      })
+    }
+
+    //2. SW: Gini of Top N by total GDP PPP, bar chart
+    for (let i = 0; i < Math.min(sw_limit, by_gdp.length); i++) {
+      let p = by_gdp[i]
+      gini_sw.push({
+        color: p.color,
+        entity_idx: p.entity_idx,
+        full_name: p.name,
+        gdp: p.gdp,
+        gdp_rank: i + 1,
+        gini: p.gini >= 0 ? p.gini : 0,
+        pop: p.pop,
+        short_name: shortenPolityName(p.name),
+      })
+    }
+  } else if (allow_gdp_continents) {
+    let cont_by_gdp = sampled_continents
+      .filter((arg0_c) => arg0_c.gdp > 0)
+      .sort((arg0_a, arg1_b) => arg1_b.gdp - arg0_a.gdp)
+    gdp_window_start = continent_window_start
+    gdp_is_continent = cont_by_gdp.length > 0
+    gini_is_continent = cont_by_gdp.length > 0
+
+    for (let i = 0; i < Math.min(nw_limit, cont_by_gdp.length); i++) {
+      let c = cont_by_gdp[i]
+      let pts = extractContinentLinePoints(
+        store.continent_series[c.continent_idx],
+        store.continent_years,
+        gdp_window_start,
+        current_year,
+        c.gdp,
+        'gdp'
+      )
+      gdp_nw.push({
+        color: c.color,
+        current_value: c.gdp,
+        entity_idx: -(c.continent_idx + 1),
+        full_name: c.name,
+        points: pts,
+        rank: i + 1,
+        short_name: c.name,
+      })
+    }
+
+    for (let i = 0; i < Math.min(sw_limit, cont_by_gdp.length); i++) {
+      let c = cont_by_gdp[i]
+      gini_sw.push({
+        color: c.color,
+        entity_idx: -(c.continent_idx + 1),
+        full_name: c.name,
+        gdp: c.gdp,
+        gdp_rank: i + 1,
+        gini: c.gini >= 0 ? c.gini : 0,
+        pop: c.pop,
+        short_name: c.name,
+      })
+    }
+  }
+
+  if (config.appearance.giniSortMode === 'gini_desc')
+    gini_sw.sort((arg0_a, arg1_b) => arg1_b.gini - arg0_a.gini)
+
+  //3. NE: Top N Population, line graph
+  let ne_limit = Math.max(1, Math.min(50, Math.round(config.counts.ne)))
+  let pop_is_continent = false
+  let pop_ne: OverlayLineSeries[] = []
+  let pop_window_start = polity_window_start
+
+  if (by_pop.length > 0) {
+    for (let i = 0; i < Math.min(ne_limit, by_pop.length); i++) {
+      let p = by_pop[i]
+      let pts = extractPolityLinePoints(
+        store.series_by_entity[p.entity_idx],
+        pol_years,
+        pop_window_start,
+        current_year,
+        p.pop,
+        'pop'
+      )
+      pop_ne.push({
+        color: p.color,
+        current_value: p.pop,
+        entity_idx: p.entity_idx,
+        full_name: p.name,
+        points: pts,
+        rank: i + 1,
+        short_name: shortenPolityName(p.name),
+      })
+    }
+  } else if (allow_pop_continents) {
+    let cont_by_pop = sampled_continents
+      .filter((arg0_c) => arg0_c.pop > 0)
+      .sort((arg0_a, arg1_b) => arg1_b.pop - arg0_a.pop)
+    pop_window_start = continent_window_start
+    pop_is_continent = cont_by_pop.length > 0
+
+    for (let i = 0; i < Math.min(ne_limit, cont_by_pop.length); i++) {
+      let c = cont_by_pop[i]
+      let pts = extractContinentLinePoints(
+        store.continent_series[c.continent_idx],
+        store.continent_years,
+        pop_window_start,
+        current_year,
+        c.pop,
+        'pop'
+      )
+      pop_ne.push({
+        color: c.color,
+        current_value: c.pop,
+        entity_idx: -(c.continent_idx + 1),
+        full_name: c.name,
+        points: pts,
+        rank: i + 1,
+        short_name: c.name,
+      })
+    }
   }
 
   //4. SE: Top N Largest Cities by population, bar chart
@@ -465,14 +595,31 @@ export function evaluateOverlayGraphFrame (
     current_year,
     first_gdp_polity_year: store.first_gdp_polity_year,
     first_pop_polity_year: store.first_pop_polity_year,
+    gdp_is_continent,
     gdp_nw,
+    gdp_window_start,
+    gini_is_continent,
     gini_sw,
+    pop_is_continent,
     pop_ne,
+    pop_window_start,
     window_end,
-    window_start,
+    window_start: (pop_is_continent || gdp_is_continent) ? continent_window_start : polity_window_start,
     world_gdp,
     world_pop,
   }
+}
+
+
+/**
+ * Clears cached client Overlay Graph stores so refreshed server prebaked caches are re-fetched cleanly.
+ *
+ * @returns {void}
+ */
+export function clearOverlayGraphClientCache (): void {
+  //Function body
+  loaded_stores.clear()
+  in_flight_fetches.clear()
 }
 
 
@@ -505,8 +652,10 @@ export function fetchOverlayGraphStore (
     return existing
 
   //Function body
-  let url = `/api/overlay-graph/data?borders=${encodeURIComponent(border_mode)}&stadester=${encodeURIComponent(stadester_dataset)}`
-  let promise = fetch(url)
+  let og_ver = getOverlayGraphCacheVersion(border_mode, stadester_dataset)
+  let ver_suffix = og_ver ? `&v=${encodeURIComponent(og_ver)}` : ''
+  let url = `/api/overlay-graph/data?borders=${encodeURIComponent(border_mode)}&stadester=${encodeURIComponent(stadester_dataset)}${ver_suffix}`
+  let promise = fetch(url, { cache: 'no-cache' })
     .then((arg0_res) => {
       if (!arg0_res.ok)
         throw new Error(`HTTP ${arg0_res.status}`)
@@ -849,7 +998,7 @@ function resolveWindowStart (
 
   //Function body
   if (mode === 'all')
-    return Math.min(min_yr, current_year - 10)
+    return Math.min(min_yr, current_year)
   if (mode === '50') span = 50
   else if (mode === '100') span = 100
   else if (mode === '250') span = 250
@@ -863,7 +1012,7 @@ function resolveWindowStart (
   }
 
   //Return statement
-  return Math.max(min_yr, current_year - span)
+  return Math.min(current_year, Math.max(min_yr, current_year - span))
 }
 
 

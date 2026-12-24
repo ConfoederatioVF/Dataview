@@ -9,8 +9,9 @@ import {
   StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { applyLayerLegend, isCategoricalLegendType, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
+import { applyServerDataVersions } from '@framework/stadester/stadester_cache_version.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
-import { onConfigUpdate, onLayersUpdate, onServerReconnect } from '@framework/config/config_hot_reload'
+import { notifyStadesterUpdate, onConfigUpdate, onLayersUpdate, onServerReconnect } from '@framework/config/config_hot_reload'
 import { STADESTER_CONFIG, resolveEffectiveBorderStrokeColour } from '@common'
 import type { ColorPalette, DataFormat, MapModeItem, ScaleType } from '@framework/geopng/types.ts'
 import type { ParsedUrlState } from '@framework/utils/url_state.ts'
@@ -594,7 +595,11 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     }
 
     let win_any = typeof window !== 'undefined' ? (window as any) : null
+    if (win_any?.__DATAVIEW_DATA_VERSIONS__)
+      applyServerDataVersions(win_any.__DATAVIEW_DATA_VERSIONS__)
     if (win_any?.__DATAVIEW_INITIAL_LAYERS__ && Object.keys(win_any.__DATAVIEW_INITIAL_LAYERS__).length > 0) {
+      if (typeof win_any.__DATAVIEW_INITIAL_LAYERS_SIG__ === 'string' && win_any.__DATAVIEW_INITIAL_LAYERS_SIG__)
+        latest_layers_sig_ref.current = win_any.__DATAVIEW_INITIAL_LAYERS_SIG__
       hydrateFromLayersMap(win_any.__DATAVIEW_INITIAL_LAYERS__)
       return () => {
         cancelled = true
@@ -618,6 +623,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             let data = await resp.json()
             if (data && data.layers) {
               resolved_layers = data.layers
+              if (data.data_versions)
+                applyServerDataVersions(data.data_versions)
               if (typeof data.sig === 'string') {
                 latest_layers_sig_ref.current = data.sig
                 if (win_any)
@@ -627,8 +634,11 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                 win_any.__DATAVIEW_INITIAL_LAYERS__ = data.layers
             }
           }
-        } else if (win_any && typeof win_any.__DATAVIEW_INITIAL_LAYERS_SIG__ === 'string' && win_any.__DATAVIEW_INITIAL_LAYERS_SIG__) {
-          latest_layers_sig_ref.current = win_any.__DATAVIEW_INITIAL_LAYERS_SIG__
+        } else {
+          if (win_any?.__DATAVIEW_DATA_VERSIONS__)
+            applyServerDataVersions(win_any.__DATAVIEW_DATA_VERSIONS__)
+          if (win_any && typeof win_any.__DATAVIEW_INITIAL_LAYERS_SIG__ === 'string' && win_any.__DATAVIEW_INITIAL_LAYERS_SIG__)
+            latest_layers_sig_ref.current = win_any.__DATAVIEW_INITIAL_LAYERS_SIG__
         }
         if (!cancelled && resolved_layers)
           hydrateFromLayersMap(resolved_layers)
@@ -745,10 +755,13 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
       let data = await resp.json()
       if (!data || !data.layers || typeof data.layers !== 'object')
         return
+      let data_versions_changed = data.data_versions ? applyServerDataVersions(data.data_versions) : false
       let server_sig = typeof data.sig === 'string' ? data.sig : (resp.headers.get('X-Dataview-Layers-Sig') || '')
-      if (!force && server_sig && cur_sig && server_sig === cur_sig)
+      if (!force && !data_versions_changed && server_sig && cur_sig && server_sig === cur_sig)
         return
       apply_live_layers_update(data.layers, server_sig)
+      if (data_versions_changed)
+        notifyStadesterUpdate({ reason: 'data-version-change', timestamp: Date.now() })
     } catch {
       //Ignore transient network failures during background revalidation
     } finally {

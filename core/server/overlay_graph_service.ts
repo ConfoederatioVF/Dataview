@@ -18,6 +18,7 @@ import {
   compileOverlayGraphWorldTotals,
   getWorldTotalsCachePath,
 } from './overlay_graph_world_totals_compiler.ts'
+import { registerBinaryStoreSwapListener } from './stadester_compiler.ts'
 import type {
   OverlayGraphCacheBorderMode,
   OverlayGraphCacheStatus,
@@ -59,6 +60,10 @@ export function clearOverlayGraphServerCache (): void {
   world_totals_ram_cache.clear()
 }
 
+registerBinaryStoreSwapListener(() => {
+  clearOverlayGraphServerCache()
+})
+
 
 /**
  * Returns the combined prebaked Overlay Graph payload (both raw JSON and gzipped Buffer + ETag),
@@ -91,8 +96,15 @@ export async function getOverlayGraphCombinedWireAsync (
   if (!fs.existsSync(cities_path))
     await ensureCitiesCompiledSingleFlight(stadester_dataset)
 
-  if (!fs.existsSync(world_totals_path))
+  if (!fs.existsSync(world_totals_path)) {
     await ensureWorldTotalsCompiledSingleFlight()
+  } else {
+    let current_wt = readCachedGzipJson(world_totals_path, world_totals_ram_cache)
+    if (!Array.isArray(current_wt?.continents) || current_wt.continents.length === 0) {
+      world_totals_ram_cache.delete(world_totals_path)
+      await ensureWorldTotalsCompiledSingleFlight()
+    }
+  }
 
   let pol_stat = fs.statSync(polities_path)
   let cit_stat = fs.statSync(cities_path)
@@ -136,6 +148,54 @@ export async function getOverlayGraphCombinedWireAsync (
 
   //Return statement
   return { etag, gzip_buf, raw_buf }
+}
+
+
+/**
+ * Returns compact URL-safe cache version tokens (`<pol_mtime>_<cit_mtime>_<wt_mtime>`) for all
+ * active Overlay Graph `(border_mode|dataset)` pairs so clients can cache-bust CDN/proxy URLs automatically.
+ *
+ * @param {string[]} [arg0_stadester_datasets]
+ *
+ * @returns {Record<string, string>}
+ */
+export function getOverlayGraphVersionTokens (arg0_stadester_datasets?: string[]): Record<string, string> {
+  //Convert from parameters
+  let datasets = (arg0_stadester_datasets && arg0_stadester_datasets.length > 0)
+    ? arg0_stadester_datasets
+    : ['stadester_2.0', 'stadester_1.1', 'stadester_1.0']
+
+  //Declare local instance variables
+  let border_modes: OverlayGraphCacheBorderMode[] = ['defacto', 'dejure']
+  let result: Record<string, string> = {}
+  let statToken = (arg0_fp: string): string => {
+    try {
+      if (!fs.existsSync(arg0_fp))
+        return '0'
+      let st = fs.statSync(arg0_fp)
+      return `${st.size}_${Math.round(st.mtimeMs)}`
+    } catch {
+      return '0'
+    }
+  }
+  let wt_token = statToken(getWorldTotalsCachePath())
+
+  //Function body
+  for (let i = 0; i < border_modes.length; i++) {
+    let bm = border_modes[i]
+    let pol_token = statToken(getPolityCachePath(bm))
+    for (let x = 0; x < datasets.length; x++) {
+      let raw_ds = String(datasets[x] || '').trim()
+      let stem = raw_ds.endsWith('.json') ? raw_ds.slice(0, -5) : raw_ds
+      if (!stem)
+        continue
+      let cit_token = statToken(getCitiesCachePath(stem))
+      result[`${bm}|${stem}`] = `${pol_token}-${cit_token}-${wt_token}`
+    }
+  }
+
+  //Return statement
+  return result
 }
 
 

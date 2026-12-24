@@ -66,11 +66,27 @@ export interface OverlayGraphCityCache {
   years: number[]
 }
 
+export interface OverlayGraphContinentSeries {
+  /** Default hex colour for this continent (e.g. `#ef4444`). */
+  c: string
+  /** Parallel array of total GDP (PPP, FY$2000), rounded integer, aligned with `years[]`. */
+  g: number[]
+  /** Parallel array of 4K population-weighted Gini (`0..100`, 2 decimals; `-1` when unavailable). */
+  i: number[]
+  /** Canonical continent identifier (`africa`, `asia`, `europe`, `north_america`, `oceania`, `south_america`). */
+  id: string
+  /** Canonical English display name (e.g. `Asia`). */
+  n: string
+  /** Parallel array of total population, rounded integer, aligned with `years[]`. */
+  p: number[]
+}
+
 export interface OverlayGraphWorldTotalsCache {
   compiled_at: string
+  continents?: OverlayGraphContinentSeries[]
   gdp: number[]
   pop: number[]
-  version: 1
+  version: 1 | 2
   years: number[]
 }
 

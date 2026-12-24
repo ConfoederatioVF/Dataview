@@ -1,4 +1,7 @@
+import { STADESTER_CONFIG } from '@common'
 import type { CityPoint } from '@framework/geopng/types.ts'
+import { getStadesterCacheVersion } from '@framework/stadester/stadester_cache_version.ts'
+import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 
 export interface ResolveCapitalCityOptions {
@@ -206,7 +209,12 @@ export let resolveCapitalCityClick = function (arg0_options: ResolveCapitalCityO
         (window as any).selectedCityRecord = initial_synth_city
     }
 
-    fetch(`/api/stadester/city?${query_params.toString()}`)
+    let default_ds = resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester)
+    let cache_ver = getStadesterCacheVersion(default_ds)
+    if (cache_ver)
+      query_params.set('v', cache_ver)
+
+    fetch(`/api/stadester/city?${query_params.toString()}`, { cache: 'no-cache' })
       .then((arg0_r) => (arg0_r.ok ? arg0_r.json() : null))
       .then((arg0_data) => {
         if (arg0_data && arg0_data.key) {

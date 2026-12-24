@@ -20,6 +20,12 @@ export interface OverlayGraphColourPreset {
   key: string
 }
 
+export interface OverlayGraphContinentConfig {
+  colour: string
+  id: string
+  name: string
+}
+
 export interface OverlayGraphLayoutDefaults {
   bottomOffset: number
   bottomOffsetCollapsed: number
@@ -55,6 +61,7 @@ export interface OverlayGraphPrebakeConfig {
 
 export interface OverlayGraphStaticConfig {
   colourPresets: OverlayGraphColourPreset[]
+  continents?: OverlayGraphContinentConfig[]
   defaultAppearance: OverlayGraphAppearanceConfig
   defaultBorderMode: OverlayGraphBorderMode
   defaultChartOrder?: OverlayGraphChartOrder

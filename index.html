@@ -159,6 +159,9 @@
                 if (typeof data.sig === 'string') {
                   window.__DATAVIEW_INITIAL_LAYERS_SIG__ = data.sig;
                 }
+                if (data.data_versions && typeof data.data_versions === 'object') {
+                  window.__DATAVIEW_DATA_VERSIONS__ = data.data_versions;
+                }
                 return data.layers;
               }
               return null;

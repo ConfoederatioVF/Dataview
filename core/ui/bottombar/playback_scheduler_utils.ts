@@ -23,6 +23,13 @@ export interface PlaybackSchedulerConfig {
   items: PlaybackScheduleItem[]
 }
 
+export type PlaybackScheduleJsonParseError = 'empty' | 'invalid_json' | 'invalid_schema'
+
+export interface PlaybackScheduleJsonParseResult {
+  config: PlaybackSchedulerConfig | null
+  error: PlaybackScheduleJsonParseError | null
+}
+
 export interface CompiledScheduleSegment {
   durationSec: number
   endCont: number
@@ -209,6 +216,37 @@ export function advanceScheduledContinuousYear (
     looped,
     nextCont: Math.min(last_end, cont),
   }
+}
+
+
+/**
+ * Builds a clean descriptive `.json` download filename for an exported playback schedule.
+ *
+ * @param {PlaybackSchedulerConfig} arg0_config
+ *
+ * @returns {string}
+ */
+export function buildPlaybackScheduleExportFilename (arg0_config: PlaybackSchedulerConfig): string {
+  //Convert from parameters
+  let items = Array.isArray(arg0_config?.items) ? arg0_config.items : []
+
+  //Declare local instance variables
+  let intervals = items.filter((arg0_it) => arg0_it.type !== 'delay')
+
+  //Guard clauses
+  if (intervals.length === 0)
+    return 'playback_schedule.json'
+
+  //Function body
+  let formatTag = (arg0_year: number): string => {
+    let yr = Math.trunc(arg0_year) || 1
+    return yr < 0 ? `${Math.abs(yr)}bc` : `${yr}ad`
+  }
+  let first_start = normaliseScheduleDate(intervals[0].startDate).year
+  let last_end = normaliseScheduleDate(intervals[intervals.length - 1].endDate).year
+
+  //Return statement
+  return `playback_schedule_${formatTag(first_start)}_${formatTag(last_end)}.json`
 }
 
 
@@ -585,6 +623,79 @@ export function normaliseScheduleDate (arg0_date: UfDateObject): UfDateObject {
 
 
 /**
+ * Parses and strictly validates a `.json` playback schedule document into a sanitised
+ * `PlaybackSchedulerConfig`, accepting canonical export envelopes, plain configs, or item arrays.
+ *
+ * @param {string} arg0_raw_text
+ * @param {boolean} [arg1_fallback_enabled=true]
+ *
+ * @returns {PlaybackScheduleJsonParseResult}
+ */
+export function parsePlaybackScheduleJson (
+  arg0_raw_text: string,
+  arg1_fallback_enabled: boolean = true
+): PlaybackScheduleJsonParseResult {
+  //Convert from parameters
+  let fallback_enabled = Boolean(arg1_fallback_enabled)
+  let raw_text = String(arg0_raw_text || '')
+
+  //Declare local instance variables
+  let parsed: any
+
+  //Function body
+  try {
+    parsed = JSON.parse(raw_text)
+  } catch {
+    return { config: null, error: 'invalid_json' }
+  }
+
+  let raw_enabled = fallback_enabled
+  let raw_items: any[] | null = null
+
+  if (Array.isArray(parsed)) {
+    raw_items = parsed
+  } else if (parsed && typeof parsed === 'object') {
+    let container = parsed
+    if (!Array.isArray(container.items)) {
+      if (container.playbackScheduler && typeof container.playbackScheduler === 'object' && Array.isArray(container.playbackScheduler.items))
+        container = container.playbackScheduler
+      else if (container.schedule && typeof container.schedule === 'object' && Array.isArray(container.schedule.items))
+        container = container.schedule
+    }
+    if (Array.isArray(container.items)) {
+      raw_items = container.items
+      if (typeof container.enabled === 'boolean')
+        raw_enabled = container.enabled
+    }
+  }
+
+  if (!raw_items)
+    return { config: null, error: 'invalid_schema' }
+
+  if (raw_items.length === 0)
+    return { config: null, error: 'empty' }
+
+  let validated_items: any[] = []
+  for (let i = 0; i < raw_items.length; i++) {
+    let it = raw_items[i]
+    if (!isValidRawScheduleItem(it))
+      return { config: null, error: 'invalid_schema' }
+    validated_items.push(it)
+  }
+
+  let sanitised = sanitisePlaybackSchedulerConfig({
+    enabled: raw_enabled,
+    items: validated_items,
+  })
+  if (!sanitised || sanitised.items.length === 0)
+    return { config: null, error: 'invalid_schema' }
+
+  //Return statement
+  return { config: sanitised, error: null }
+}
+
+
+/**
  * Finds the compiled interval segment active at `arg0_current_year`, or `null` if none covers it.
  *
  * @param {number} arg0_current_year
@@ -755,4 +866,106 @@ export function sanitisePlaybackSchedulerConfig (arg0_raw: any): PlaybackSchedul
     enabled,
     items: clean_items,
   }
+}
+
+
+/**
+ * Serialises a `PlaybackSchedulerConfig` into a clean pretty-printed JSON export string.
+ *
+ * @param {PlaybackSchedulerConfig} arg0_config
+ *
+ * @returns {string}
+ */
+export function serialisePlaybackScheduleJson (arg0_config: PlaybackSchedulerConfig): string {
+  //Convert from parameters
+  let clean = sanitisePlaybackSchedulerConfig(arg0_config) || { enabled: false, items: [] }
+
+  //Declare local instance variables
+  let export_items: any[] = []
+
+  //Function body
+  for (let i = 0; i < clean.items.length; i++) {
+    let it = clean.items[i]
+    if (it.type === 'delay') {
+      export_items.push({
+        delaySeconds: it.delaySeconds ?? 3,
+        id: it.id,
+        showCountdown: it.showCountdown !== false,
+        type: 'delay',
+      })
+    } else {
+      export_items.push({
+        endDate: {
+          day: it.endDate.day,
+          month: it.endDate.month,
+          year: it.endDate.year,
+        },
+        id: it.id,
+        speed: {
+          days: it.speed.days,
+          months: it.speed.months,
+          years: it.speed.years,
+        },
+        startDate: {
+          day: it.startDate.day,
+          month: it.startDate.month,
+          year: it.startDate.year,
+        },
+        type: 'interval',
+      })
+    }
+  }
+
+  let payload = {
+    enabled: clean.enabled,
+    exportedAt: new Date().toISOString(),
+    format: 'dataview-playback-schedule',
+    items: export_items,
+    version: 1,
+  }
+
+  //Return statement
+  return `${JSON.stringify(payload, null, 2)}\n`
+}
+
+
+/**
+ * Validates that a parsed JSON entry conforms to either a `delay` or `interval` schedule item.
+ *
+ * @param {any} arg0_item
+ *
+ * @returns {boolean}
+ */
+function isValidRawScheduleItem (arg0_item: any): boolean {
+  //Convert from parameters
+  let it = arg0_item
+
+  //Guard clauses
+  if (!it || typeof it !== 'object' || Array.isArray(it))
+    return false
+
+  //Function body
+  if (it.type === 'delay') {
+    let sec = Number(it.delaySeconds)
+    return Number.isFinite(sec) && sec > 0
+  }
+
+  if (it.type !== undefined && it.type !== 'interval')
+    return false
+
+  let has_start = Boolean(it.startDate && typeof it.startDate === 'object' && Number.isFinite(Number(it.startDate.year)))
+  let has_end = Boolean(it.endDate && typeof it.endDate === 'object' && Number.isFinite(Number(it.endDate.year)))
+  let spd = it.speed
+  let has_speed = Boolean(
+    spd &&
+    typeof spd === 'object' &&
+    (
+      Number.isFinite(Number(spd.days)) ||
+      Number.isFinite(Number(spd.months)) ||
+      Number.isFinite(Number(spd.years))
+    )
+  )
+
+  //Return statement
+  return has_start && has_end && has_speed
 }

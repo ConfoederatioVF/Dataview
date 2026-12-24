@@ -846,6 +846,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
 
     let url_params = buildCitiesQueryParams({
       bbox: snapped_bbox,
+      cacheVersion: msg.cacheVersion,
       dataset: msg.dataset,
       day: msg.day,
       includeAliases: msg.includeAliases,
@@ -897,7 +898,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     }
 
     try {
-      let res = await fetch(`/api/stadester/cities?${url_params.toString()}`, { signal: controller.signal })
+      let res = await fetch(`/api/stadester/cities?${url_params.toString()}`, { cache: 'no-cache', signal: controller.signal })
       if (!res.ok) {
         fallbackToBaseOnStreamError()
         return

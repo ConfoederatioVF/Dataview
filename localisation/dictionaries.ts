@@ -450,6 +450,13 @@ export interface LocalisationConfig {
       emptyTitle: string
       enabled: string
       endDate: string
+      exportJson?: string
+      importErrorEmpty?: string
+      importErrorInvalidJson?: string
+      importErrorInvalidSchema?: string
+      importJson?: string
+      importSuccess?: string
+      importSuccessSingle?: string
       invalidRange: string
       invalidSpeed: string
       monthsUnit: string
@@ -784,17 +791,26 @@ export interface LocalisationConfig {
     bordersDefacto: string
     bordersDejure: string
     chartCounts: string
+    chartNeContinentTitle?: string
     chartNeCount: string
     chartNeTitle: string
+    chartNwContinentTitle?: string
     chartNwCount: string
     chartNwTitle: string
     chartSeCount: string
     chartSeTitle: string
+    chartSwContinentTitle?: string
     chartSwCount: string
     chartSwTitle: string
     citiesUnit: string
     closeAppearance: string
     constantTextColour?: string
+    continentAfrica?: string
+    continentAsia?: string
+    continentEurope?: string
+    continentNorthAmerica?: string
+    continentOceania?: string
+    continentSouthAmerica?: string
     customColour: string
     customStroke: string
     displayAfter?: string

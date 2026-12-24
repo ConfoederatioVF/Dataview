@@ -13,6 +13,7 @@ import { FilepathDefines } from './core/server/filepath_defines.ts'
 import { clearHollingerVectorStore } from './core/server/hollinger_vector_store.ts'
 import { loadAndParseLayers } from './core/server/layer_parser.ts'
 import { refreshRasterCubePaths } from './core/server/raster_cube_service.ts'
+import { clearOverlayGraphServerCache } from './core/server/overlay_graph_service.ts'
 import { clearRasterPyramidCaches, refreshRasterPyramidPaths } from './core/server/raster_pyramid_service.ts'
 import { clearDemographicsServiceCaches } from './core/server/raster_demographics_service.ts'
 import { clearCompressedBordersCache } from './core/server/routes/atlas_routes.ts'
@@ -104,8 +105,59 @@ function dataviewBackendPlugin (): Plugin {
       }
 
       //Function body
+      let preview_stadester_watchers: fs.FSWatcher[] = []
+      let preview_manifest_mtimes = new Map<string, number>()
+
+      try {
+        let defines = FilepathDefines.get()
+        let stadester_cache_root = path.resolve(import.meta.dirname, defines.root_folders.l_stad_cache || './data/stadester/cache')
+        if (fs.existsSync(stadester_cache_root)) {
+          let cache_dirs = fs.readdirSync(stadester_cache_root, { withFileTypes: true })
+          for (let i = 0; i < cache_dirs.length; i++) {
+            if (!cache_dirs[i].isDirectory())
+              continue
+            let cache_dir_path = path.join(stadester_cache_root, cache_dirs[i].name)
+            let manifest_file = path.join(cache_dir_path, 'build_manifest.json')
+            let norm_man = manifest_file.replace(/\\/g, '/')
+            if (fs.existsSync(manifest_file)) {
+              try {
+                preview_manifest_mtimes.set(norm_man, fs.statSync(manifest_file).mtimeMs)
+              } catch {}
+            }
+            try {
+              let dir_watcher = fs.watch(cache_dir_path, (_arg0_evt, arg1_filename) => {
+                if (arg1_filename && String(arg1_filename).replace(/\\/g, '/') !== 'build_manifest.json')
+                  return
+                if (!fs.existsSync(manifest_file))
+                  return
+                try {
+                  let cur_mtime = fs.statSync(manifest_file).mtimeMs
+                  if (preview_manifest_mtimes.get(norm_man) === cur_mtime)
+                    return
+                  preview_manifest_mtimes.set(norm_man, cur_mtime)
+                  clearStadesterConfigCache()
+                  clearStadesterLoaderCache()
+                  clearStadesterQueryCaches()
+                  clearCityMetadataCache()
+                  clearCompressedCitiesCache()
+                  clearOverlayGraphServerCache()
+                  console.log(`[Preview] Cleared Stadestér & Overlay Graph server caches after rebuild: ${norm_man}`)
+                } catch {}
+              })
+              preview_stadester_watchers.push(dir_watcher)
+            } catch {}
+          }
+        }
+      } catch {}
+
       if (server.httpServer) {
         server.httpServer.once('close', () => {
+          for (let i = 0; i < preview_stadester_watchers.length; i++) {
+            try {
+              preview_stadester_watchers[i].close()
+            } catch {}
+          }
+          preview_stadester_watchers = []
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
         })
@@ -486,6 +538,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
       clearStadesterQueryCaches()
       clearCityMetadataCache()
       clearCompressedCitiesCache()
+      clearOverlayGraphServerCache()
 
       let config_dir = path.resolve(import.meta.dirname, './common')
       let reloaded = (active_dev_api_middleware && typeof active_dev_api_middleware.reloadLayersRegistry === 'function')
@@ -500,11 +553,13 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
           })()
       let dataset_dir_name = path.basename(path.dirname(file))
       broadcastHotMessage(server, 'dataview:layers-update', {
+        data_versions: reloaded.data_versions,
         layers: reloaded.layers,
         sig: reloaded.sig,
         total: reloaded.total,
       })
       broadcastHotMessage(server, 'dataview:stadester-update', {
+        data_versions: reloaded.data_versions,
         dataset: dataset_dir_name,
         file: normalized_file,
         filename: path.basename(file),

@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { UfDate, type UfDateObject } from '@framework/utils/uf_date.ts'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
@@ -7,11 +7,14 @@ import { NumberInput } from '@ui/components/number_input'
 import { OnOffToggle } from '@ui/components/on_off_toggle'
 import { useLocalisation } from '@localisation'
 import {
+  buildPlaybackScheduleExportFilename,
   compilePlaybackSchedule,
   createDefaultDelayItem,
   createDefaultScheduleItem,
   normaliseScheduleDate,
+  parsePlaybackScheduleJson,
   resolveActiveScheduleSegment,
+  serialisePlaybackScheduleJson,
   type PlaybackScheduleItem,
   type PlaybackSchedulerConfig,
 } from './playback_scheduler_utils'
@@ -276,7 +279,10 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
     () => (scheduler_config.enabled ? resolveActiveScheduleSegment(current_year, compiled) : null),
     [compiled, current_year, scheduler_config.enabled]
   )
+  let file_input_ref = useRef<HTMLInputElement>(null)
+  let [io_notice, set_io_notice] = useState<{ kind: 'error' | 'success'; message: string } | null>(null)
   let localisation = useLocalisation()
+  let format = localisation.format
   let t = localisation.t
   let sched_t = (t.timeline as any)?.scheduler || {}
   let month_short_names = t.datePicker?.monthsShort || [
@@ -291,6 +297,7 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
   //Function body
   let handle_add_delay = function () {
     let next_delay = createDefaultDelayItem(current_year)
+    set_io_notice(null)
     on_change_config({
       ...scheduler_config,
       items: [...scheduler_config.items, next_delay],
@@ -299,10 +306,63 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
 
   let handle_add_interval = function () {
     let next_item = createDefaultScheduleItem(scheduler_config.items, current_year, max_year)
+    set_io_notice(null)
     on_change_config({
       ...scheduler_config,
       items: [...scheduler_config.items, next_item],
     })
+  }
+
+  let handle_export_json = function () {
+    let json_text = serialisePlaybackScheduleJson(scheduler_config)
+    let blob = new Blob([json_text], { type: 'application/json;charset=utf-8;' })
+    let url = URL.createObjectURL(blob)
+    let link = document.createElement('a')
+    link.href = url
+    link.download = buildPlaybackScheduleExportFilename(scheduler_config)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    URL.revokeObjectURL(url)
+    set_io_notice(null)
+  }
+
+  let handle_import_file_change = function (arg0_e: React.ChangeEvent<HTMLInputElement>) {
+    let input = arg0_e.target
+    let file = input.files?.[0]
+    if (!file)
+      return
+
+    file.text()
+      .then((arg0_text) => {
+        let parsed = parsePlaybackScheduleJson(arg0_text, scheduler_config.enabled)
+        if (!parsed.config) {
+          let err_msg = sched_t.importErrorInvalidSchema || 'Invalid playback schedule format in JSON file.'
+          if (parsed.error === 'invalid_json')
+            err_msg = sched_t.importErrorInvalidJson || 'Could not parse JSON file. Please check the file syntax.'
+          else if (parsed.error === 'empty')
+            err_msg = sched_t.importErrorEmpty || 'The selected JSON file contains no schedule items.'
+          set_io_notice({ kind: 'error', message: err_msg })
+          return
+        }
+
+        on_change_config(parsed.config)
+        let count = parsed.config.items.length
+        let ok_msg = count === 1
+          ? (sched_t.importSuccessSingle || 'Imported 1 schedule item.')
+          : format(sched_t.importSuccess || 'Imported £1£ schedule items.', String(count))
+        set_io_notice({ kind: 'success', message: ok_msg })
+      })
+      .catch((arg0_err) => {
+        console.error('[PlaybackSchedulerWindow] Failed reading schedule JSON:', arg0_err)
+        set_io_notice({
+          kind: 'error',
+          message: sched_t.importErrorInvalidJson || 'Could not parse JSON file. Please check the file syntax.',
+        })
+      })
+      .finally(() => {
+        input.value = ''
+      })
   }
 
   let handle_move_item = function (arg0_idx: number, arg1_delta: -1 | 1) {
@@ -313,6 +373,7 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
     let tmp = next_items[arg0_idx]
     next_items[arg0_idx] = next_items[target]
     next_items[target] = tmp
+    set_io_notice(null)
     on_change_config({
       ...scheduler_config,
       items: next_items,
@@ -320,6 +381,7 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
   }
 
   let handle_remove_item = function (arg0_id: string) {
+    set_io_notice(null)
     on_change_config({
       ...scheduler_config,
       items: scheduler_config.items.filter((arg0_item) => arg0_item.id !== arg0_id),
@@ -327,16 +389,22 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
   }
 
   let handle_toggle_enabled = function () {
+    set_io_notice(null)
     on_change_config({
       ...scheduler_config,
       enabled: !scheduler_config.enabled,
     })
   }
 
+  let handle_trigger_import = function () {
+    file_input_ref.current?.click()
+  }
+
   let handle_update_item = function (
     arg0_id: string,
     arg1_updater: (arg0_prev: PlaybackScheduleItem) => PlaybackScheduleItem
   ) {
+    set_io_notice(null)
     on_change_config({
       ...scheduler_config,
       items: scheduler_config.items.map((arg0_item) => (arg0_item.id === arg0_id ? arg1_updater(arg0_item) : arg0_item)),
@@ -378,7 +446,10 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
         <button
           id="dataview-playback-scheduler-close-btn"
           type="button"
-          onClick={on_close}
+          onClick={() => {
+            set_io_notice(null)
+            on_close()
+          }}
           className="flex items-center justify-center h-[var(--ui-control-height)] w-[var(--ui-control-height)] text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer shrink-0"
           title={t.timeline.closeTimeline || 'Close'}
           aria-label={t.timeline.closeTimeline || 'Close'}
@@ -600,26 +671,83 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
         )}
       </div>
 
-      {/* Footer Actions: Add Delay (with clock icon) to the left of Add Interval */}
-      <div className="px-2.5 py-2 border-t border-border bg-card/90 flex items-center justify-start gap-1.5 shrink-0">
-        <button
-          id="dataview-playback-scheduler-add-delay-btn"
-          type="button"
-          onClick={handle_add_delay}
-          className="inline-flex items-center gap-1.5 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-border rounded-none text-xs font-medium cursor-pointer transition-colors"
+      {/* Import / Export Status Banner */}
+      {io_notice && (
+        <div
+          data-scheduler-io-notice={io_notice.kind}
+          className={`px-2.5 py-1.5 border-t border-border flex items-center justify-between gap-2 text-xs shrink-0 ${
+            io_notice.kind === 'error'
+              ? 'bg-primary/10 text-primary'
+              : 'bg-toggled/10 text-toggled'
+          }`}
         >
-          <Icon name="schedule" size={14} />
-          <span>{sched_t.addDelay || 'Add Delay'}</span>
-        </button>
-        <button
-          id="dataview-playback-scheduler-add-btn"
-          type="button"
-          onClick={handle_add_interval}
-          className="inline-flex items-center gap-1 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-border rounded-none text-xs font-medium cursor-pointer transition-colors"
-        >
-          <Icon name="add" size={14} />
-          <span>{sched_t.addInterval || sched_t.addSegment || 'Add Interval'}</span>
-        </button>
+          <div className="flex items-center gap-1.5 min-w-0">
+            <Icon name={io_notice.kind === 'error' ? 'error_outline' : 'check_circle_outline'} size={14} className="shrink-0" />
+            <span className="truncate">{io_notice.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => set_io_notice(null)}
+            className="text-current opacity-70 hover:opacity-100 cursor-pointer shrink-0 p-0.5"
+            aria-label={t.timeline.closeTimeline || 'Close'}
+          >
+            <Icon name="close" size={12} />
+          </button>
+        </div>
+      )}
+
+      {/* Footer Actions: Add Delay & Add Interval on left; Import JSON & Export JSON on right */}
+      <div className="px-2.5 py-2 border-t border-border bg-card/90 flex flex-wrap items-center justify-between gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5">
+          <button
+            id="dataview-playback-scheduler-add-delay-btn"
+            type="button"
+            onClick={handle_add_delay}
+            className="inline-flex items-center gap-1.5 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-border rounded-none text-xs font-medium cursor-pointer transition-colors whitespace-nowrap"
+          >
+            <Icon name="schedule" size={14} />
+            <span>{sched_t.addDelay || 'Add Delay'}</span>
+          </button>
+          <button
+            id="dataview-playback-scheduler-add-btn"
+            type="button"
+            onClick={handle_add_interval}
+            className="inline-flex items-center gap-1 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-border rounded-none text-xs font-medium cursor-pointer transition-colors whitespace-nowrap"
+          >
+            <Icon name="add" size={14} />
+            <span>{sched_t.addInterval || sched_t.addSegment || 'Add Interval'}</span>
+          </button>
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          <input
+            ref={file_input_ref}
+            id="dataview-playback-scheduler-import-input"
+            type="file"
+            accept=".json,application/json"
+            onChange={handle_import_file_change}
+            className="hidden"
+          />
+          <button
+            id="dataview-playback-scheduler-import-btn"
+            type="button"
+            onClick={handle_trigger_import}
+            className="inline-flex items-center gap-1.5 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-border rounded-none text-xs font-medium cursor-pointer transition-colors whitespace-nowrap"
+          >
+            <Icon name="upload_file" size={14} />
+            <span>{sched_t.importJson || 'Import JSON'}</span>
+          </button>
+          <button
+            id="dataview-playback-scheduler-export-btn"
+            type="button"
+            disabled={scheduler_config.items.length === 0}
+            onClick={handle_export_json}
+            className="inline-flex items-center gap-1.5 h-[var(--ui-control-height)] px-2.5 bg-background hover:bg-muted text-foreground border border-border rounded-none text-xs font-medium cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors whitespace-nowrap"
+          >
+            <Icon name="download" size={14} />
+            <span>{sched_t.exportJson || 'Export JSON'}</span>
+          </button>
+        </div>
       </div>
     </DraggableInfoPopup>
   )

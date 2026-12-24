@@ -37,10 +37,13 @@ import {
 
 export interface OverlayGraphChartTitles {
   ne: string
+  neContinent?: string
   noData: string
   nw: string
+  nwContinent?: string
   se: string
   sw: string
+  swContinent?: string
   worldGdpTitle?: string
   worldPopTitle?: string
   worldPrefix?: string
@@ -149,7 +152,7 @@ export function renderOverlayGraphCanvas (
       if (frame.world_gdp <= 0 || world_gdp_mode === 'off')
         return false
       if (world_gdp_mode === 'first_polities')
-        return frame.first_gdp_polity_year !== null && frame.current_year >= frame.first_gdp_polity_year
+        return (frame.first_gdp_polity_year !== null && frame.current_year >= frame.first_gdp_polity_year) || (!frame.gdp_is_continent && frame.gdp_nw.length > 0)
       if (world_gdp_mode === 'after_year')
         return app.worldGdpAfterYear === null || app.worldGdpAfterYear === undefined || frame.current_year >= app.worldGdpAfterYear
       return true
@@ -158,7 +161,7 @@ export function renderOverlayGraphCanvas (
       if (frame.world_pop <= 0 || world_pop_mode === 'off')
         return false
       if (world_pop_mode === 'first_polities')
-        return frame.first_pop_polity_year !== null && frame.current_year >= frame.first_pop_polity_year
+        return (frame.first_pop_polity_year !== null && frame.current_year >= frame.first_pop_polity_year) || (!frame.pop_is_continent && frame.pop_ne.length > 0)
       if (world_pop_mode === 'after_year')
         return app.worldPopAfterYear === null || app.worldPopAfterYear === undefined || frame.current_year >= app.worldPopAfterYear
       return true
@@ -188,11 +191,11 @@ export function renderOverlayGraphCanvas (
         palette,
         quadrant: quad_key,
         scale,
-        title: opts.titles.nw,
+        title: frame.gdp_is_continent ? (opts.titles.nwContinent || opts.titles.nw) : opts.titles.nw,
         topReserveHeight: row_reserve,
         unitSuffix: ' FY$2000',
         windowEnd: frame.window_end,
-        windowStart: frame.window_start,
+        windowStart: frame.gdp_window_start,
         worldIndicator: shouldShowWorldOnChart('economy')
           ? {
               fallbackTitle: opts.titles.worldGdpTitle || 'GDP PPP, FY$2000',
@@ -212,11 +215,11 @@ export function renderOverlayGraphCanvas (
         palette,
         quadrant: quad_key,
         scale,
-        title: opts.titles.ne,
+        title: frame.pop_is_continent ? (opts.titles.neContinent || opts.titles.ne) : opts.titles.ne,
         topReserveHeight: row_reserve,
         unitSuffix: '',
         windowEnd: frame.window_end,
-        windowStart: frame.window_start,
+        windowStart: frame.pop_window_start,
         worldIndicator: shouldShowWorldOnChart('population')
           ? {
               fallbackTitle: opts.titles.worldPopTitle || 'Population',
@@ -237,7 +240,7 @@ export function renderOverlayGraphCanvas (
         palette,
         quadrant: quad_key,
         scale,
-        title: opts.titles.sw,
+        title: frame.gini_is_continent ? (opts.titles.swContinent || opts.titles.sw) : opts.titles.sw,
         topReserveHeight: row_reserve,
       })
     } else {
@@ -728,8 +731,11 @@ function renderLineQuadrant (
     return plot_y + plot_h - Math.max(0, Math.min(1, frac))*plot_h
   }
 
-  let span_x = Math.max(1, opts.windowEnd - opts.windowStart)
+  let raw_span_x = opts.windowEnd - opts.windowStart
+  let span_x = Math.max(1, raw_span_x)
   let mapX = (arg0_yr: number): number => {
+    if (raw_span_x < 1e-6)
+      return plot_x + plot_w
     let frac = (arg0_yr - opts.windowStart)/span_x
     return plot_x + Math.max(0, Math.min(1, frac))*plot_w
   }
@@ -753,23 +759,27 @@ function renderLineQuadrant (
     drawCrispText(ctx, formatEuropeanAbbrev(tv, 1), plot_x - 4, py, palette.muted_font_css, palette, halo)
   }
 
-  //X ticks (start, mid, end)
-  ctx.textAlign = 'center'
+  //X ticks (start, mid, end; collapse to single right-edge tick when window has zero span at start of timeline)
   ctx.textBaseline = 'top'
-  let mid_yr = opts.windowStart + span_x*0.5
-  let x_ticks = [opts.windowStart, mid_yr, opts.windowEnd]
-  for (let i = 0; i < x_ticks.length; i++) {
-    let tx = mapX(x_ticks[i])
-    if (app.showGridlines && i === 1) {
-      ctx.strokeStyle = palette.grid_css
-      ctx.lineWidth = 0.75
-      ctx.beginPath()
-      ctx.moveTo(Math.round(tx) + 0.5, plot_y)
-      ctx.lineTo(Math.round(tx) + 0.5, plot_y + plot_h)
-      ctx.stroke()
+  if (raw_span_x < 1e-6) {
+    ctx.textAlign = 'right'
+    drawCrispText(ctx, formatCompactOverlayYear(opts.windowEnd), plot_x + plot_w, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
+  } else {
+    let mid_yr = opts.windowStart + span_x*0.5
+    let x_ticks = [opts.windowStart, mid_yr, opts.windowEnd]
+    for (let i = 0; i < x_ticks.length; i++) {
+      let tx = mapX(x_ticks[i])
+      if (app.showGridlines && i === 1) {
+        ctx.strokeStyle = palette.grid_css
+        ctx.lineWidth = 0.75
+        ctx.beginPath()
+        ctx.moveTo(Math.round(tx) + 0.5, plot_y)
+        ctx.lineTo(Math.round(tx) + 0.5, plot_y + plot_h)
+        ctx.stroke()
+      }
+      ctx.textAlign = i === 0 ? 'left' : (i === 2 ? 'right' : 'center')
+      drawCrispText(ctx, formatCompactOverlayYear(x_ticks[i]), tx, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
     }
-    ctx.textAlign = i === 0 ? 'left' : (i === 2 ? 'right' : 'center')
-    drawCrispText(ctx, formatCompactOverlayYear(x_ticks[i]), tx, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
   }
 
   //Axes

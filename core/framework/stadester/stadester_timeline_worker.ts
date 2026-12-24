@@ -72,6 +72,7 @@ export function fetchAndCachePrewarmYear (
   arg7_on_finally: () => void
 ): void {
   let url_params = buildCitiesQueryParams({
+    cacheVersion: arg0_msg.cacheVersion,
     dataset: arg0_msg.dataset,
     day: arg0_msg.day,
     includeAliases: arg0_msg.includeAliases,
@@ -81,6 +82,7 @@ export function fetchAndCachePrewarmYear (
     year: arg0_msg.year,
   })
   fetch(`/api/stadester/cities?${url_params.toString()}`, {
+    cache: 'no-cache',
     priority: 'low',
     signal: arg4_controller.signal,
   } as RequestInit)
@@ -129,6 +131,7 @@ let active_timeline_job_id = 0
 let active_tl_pack: {
   bbox_key: string
   border_dataset: string
+  cache_version: string
   dataset: string
   include_aliases: boolean
   max_cities: number
@@ -267,9 +270,11 @@ export async function handleLiveDirectSync (
 
       let yr = msg.targetYear
       let border_ds = msg.borderDataset || 'defacto_borders'
+      let cache_ver = msg.cacheVersion || ''
       let bbox_key = msg.bbox ? msg.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
       let slice_suffix = bbox_key ? `:${bbox_key}` : ''
-      let yk = `${msg.dataset}:${border_ds}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
+      let ver_suffix = cache_ver ? `:v${cache_ver}` : ''
+      let yk = `${msg.dataset}:${border_ds}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}${ver_suffix}`
       let slice = ctx.yearSliceCache.get(yk)
       let fetch_ok = Boolean(slice)
 
@@ -279,6 +284,7 @@ export async function handleLiveDirectSync (
         active_tl_pack &&
         active_tl_pack.dataset === msg.dataset &&
         active_tl_pack.border_dataset === border_ds &&
+        active_tl_pack.cache_version === cache_ver &&
         active_tl_pack.bbox_key === bbox_key &&
         active_tl_pack.max_cities === msg.maxCities &&
         active_tl_pack.include_aliases === Boolean(msg.includeAliases) &&
@@ -303,6 +309,7 @@ export async function handleLiveDirectSync (
         let url_params = buildCitiesQueryParams({
           bbox: msg.bbox,
           borderDataset: border_ds,
+          cacheVersion: cache_ver,
           dataset: msg.dataset,
           includeAliases: msg.includeAliases,
           maxCities: msg.maxCities,
@@ -311,6 +318,7 @@ export async function handleLiveDirectSync (
         })
         try {
           let res = await fetch(`/api/stadester/cities.json?${url_params.toString()}`, {
+            cache: 'no-cache',
             priority: 'high',
             signal: controller.signal,
           } as RequestInit)
@@ -527,6 +535,7 @@ export async function handleLoadTimelinePack (
 
   //Function body
   let border_ds = msg.borderDataset || 'defacto_borders'
+  let cache_ver = msg.cacheVersion || ''
   let step = Math.max(1, Math.min(200, Math.round(msg.step || 1)))
   let bbox_key = msg.bbox ? msg.bbox.map((arg0_v) => Number(arg0_v.toFixed(2))).join(',') : ''
   let url_params = new URLSearchParams({
@@ -543,6 +552,8 @@ export async function handleLoadTimelinePack (
     url_params.set('bbox', bbox_key)
   if (msg.includeAliases)
     url_params.set('includeAliases', '1')
+  if (cache_ver)
+    url_params.set('v', cache_ver)
   let pack_url = `/api/stadester/timeline.bin?${url_params.toString()}`
 
   //Preserve an already-downloading identical STADTL pack so style/play transitions never discard 95%-done WAN transfers
@@ -568,6 +579,7 @@ export async function handleLoadTimelinePack (
     return
 
   let slice_suffix = bbox_key ? `:${bbox_key}` : ''
+  let ver_suffix = cache_ver ? `:v${cache_ver}` : ''
   let parsed_tl: ReturnType<typeof parseStadesterTimelinePacket> | null = null
   let tl_year_to_idx: Map<number, number> | null = null
 
@@ -576,6 +588,7 @@ export async function handleLoadTimelinePack (
     active_tl_pack &&
     active_tl_pack.dataset === msg.dataset &&
     active_tl_pack.border_dataset === border_ds &&
+    active_tl_pack.cache_version === cache_ver &&
     active_tl_pack.bbox_key === bbox_key &&
     active_tl_pack.max_cities === msg.maxCities &&
     active_tl_pack.include_aliases === Boolean(msg.includeAliases) &&
@@ -585,7 +598,7 @@ export async function handleLoadTimelinePack (
   //Check if all requested years are already resident in `worker_year_slice_cache` or `active_tl_pack`
   let missing_any = false
   for (let i = 0; i < years.length; i++) {
-    let yk = `${msg.dataset}:${border_ds}:${years[i]}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
+    let yk = `${msg.dataset}:${border_ds}:${years[i]}:${msg.minPop}:${msg.maxCities}${slice_suffix}${ver_suffix}`
     if (!ctx.yearSliceCache.has(yk)) {
       if (resident_matches && active_tl_pack!.year_to_idx.has(years[i]))
         continue
@@ -606,6 +619,7 @@ export async function handleLoadTimelinePack (
       if (!fetch_entry) {
         let fetch_ctrl = new AbortController()
         let fetch_promise = fetch(pack_url, {
+          cache: 'no-cache',
           priority: 'low',
           signal: fetch_ctrl.signal,
         } as RequestInit).then((arg0_res) => {
@@ -632,6 +646,7 @@ export async function handleLoadTimelinePack (
       active_tl_pack = {
         bbox_key,
         border_dataset: border_ds,
+        cache_version: cache_ver,
         dataset: msg.dataset,
         include_aliases: Boolean(msg.includeAliases),
         max_cities: msg.maxCities,
@@ -730,7 +745,7 @@ export async function handleLoadTimelinePack (
 
       for (let bi = 0; bi < batch_years.length; bi++) {
         let yr = batch_years[bi]
-        let yk = `${msg.dataset}:${border_ds}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}`
+        let yk = `${msg.dataset}:${border_ds}:${yr}:${msg.minPop}:${msg.maxCities}${slice_suffix}${ver_suffix}`
         let slice = ctx.yearSliceCache.get(yk)
         if (!slice && parsed_tl && tl_year_to_idx) {
           let fi = tl_year_to_idx.get(yr)

@@ -9,8 +9,10 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { OVERLAY_GRAPH_CONFIG } from '@common'
+import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import type { OverlayGraphConfig } from '@framework/geopng/types.ts'
 import {
+  clearOverlayGraphClientCache,
   evaluateOverlayGraphFrame,
   fetchOverlayGraphStore,
   getCachedOverlayGraphStore,
@@ -85,6 +87,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let og_t = t.overlayGraph!
   let right_down_pos_ref = useRef<{ x: number; y: number } | null>(null)
   let [fetched_store, set_fetched_store] = useState<IndexedOverlayGraphStore | null>(null)
+  let [store_revision, set_store_revision] = useState<number>(0)
   let [viewport, set_viewport] = useState<{ h: number; w: number }>(() => ({
     h: typeof window !== 'undefined' ? window.innerHeight : 900,
     w: typeof window !== 'undefined' ? window.innerWidth : 1600,
@@ -124,6 +127,21 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     }
   }, [appearance_open_nonce, viewport.h, viewport.w])
 
+  //Clear cached Overlay Graph store whenever Stadestér rebuilds or the dev server reconnects
+  useEffect(() => {
+    let invalidate = () => {
+      clearOverlayGraphClientCache()
+      set_fetched_store(null)
+      set_store_revision((arg0_prev) => arg0_prev + 1)
+    }
+    let unsub_stad = onStadesterUpdate(invalidate)
+    let unsub_reconn = onServerReconnect(invalidate)
+    return () => {
+      unsub_stad()
+      unsub_reconn()
+    }
+  }, [])
+
   //Load prebaked cache whenever enabled or borderMode / stadesterDataset changes
   useEffect(() => {
     if (!config.enabled) {
@@ -156,7 +174,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     return () => {
       cancelled = true
     }
-  }, [config.borderMode, config.enabled, stadester_dataset])
+  }, [config.borderMode, config.enabled, stadester_dataset, store_revision])
 
   //Compute clamped bottom-left geometry
   let layout_defaults = OVERLAY_GRAPH_CONFIG.defaultLayout
@@ -222,15 +240,28 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     }
   }, [config.enabled, is_headless_export])
 
+  //Localised continent names (strictly excluding Antarctica)
+  let continent_names = useMemo<Record<string, string>>(() => ({
+    africa: og_t.continentAfrica || 'Africa',
+    asia: og_t.continentAsia || 'Asia',
+    europe: og_t.continentEurope || 'Europe',
+    north_america: og_t.continentNorthAmerica || 'North America',
+    oceania: og_t.continentOceania || 'Oceania',
+    south_america: og_t.continentSouthAmerica || 'South America',
+  }), [og_t])
+
   //Chart quadrant localised titles
   let titles = useMemo(() => {
     let yr_label = UfDate.formatYear(UfDate.fromFractionalYear(current_year).year, locale)
     return {
       ne: format(og_t.chartNeTitle, String(config.counts.ne)),
+      neContinent: og_t.chartNeContinentTitle || 'Population by Continent',
       noData: format(og_t.noDataAtYear, yr_label),
       nw: format(og_t.chartNwTitle, String(config.counts.nw)),
+      nwContinent: og_t.chartNwContinentTitle || 'Economies by Continent (GDP PPP, FY$2000)',
       se: format(og_t.chartSeTitle, String(config.counts.se)),
       sw: format(og_t.chartSwTitle, String(config.counts.sw)),
+      swContinent: og_t.chartSwContinentTitle || 'Gini by Continent (GDP PPP)',
       worldGdpTitle: og_t.worldGdpTitle || 'GDP PPP, FY$2000',
       worldPopTitle: og_t.worldPopTitle || 'Population',
       worldPrefix: og_t.worldPrefix || '(World)',
@@ -260,7 +291,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     if (!ctx)
       return
 
-    let evaluated = evaluateOverlayGraphFrame(store, current_year, config)
+    let evaluated = evaluateOverlayGraphFrame(store, current_year, config, continent_names)
     hit_targets_ref.current = renderOverlayGraphCanvas(ctx, {
       config,
       dpr,
@@ -273,7 +304,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
 
     ;(window as any).__overlayGraphReady = true
     ;(window as any).__overlayGraphYear = current_year
-  }, [config, current_year, is_light_mode, panel_h, panel_w, store, titles])
+  }, [config, continent_names, current_year, is_light_mode, panel_h, panel_w, store, titles])
 
   let show_loading_banner = Boolean((!store && !load_error) || is_loading)
   let effective_hover_tip = (!is_playing && !config.locked && !is_dragging) ? hover_tip : null

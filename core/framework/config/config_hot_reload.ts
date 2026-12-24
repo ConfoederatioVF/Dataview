@@ -4,6 +4,8 @@
  * @module framework/config/config_hot_reload
  */
 
+import { applyServerDataVersions } from '../stadester/stadester_cache_version.ts'
+
 export type BordersUpdateListener = (arg0_data: any) => void
 export type ConfigUpdateListener = (arg0_data: any) => void
 export type LayersUpdateListener = (arg0_layers: Record<string, any>, arg1_sig?: string) => void
@@ -271,11 +273,15 @@ if (import.meta.hot) {
   })
   import.meta.hot.on('dataview:stadester-update', (arg0_payload: any) => {
     let payload = arg0_payload
+    if (payload?.data_versions)
+      applyServerDataVersions(payload.data_versions)
     console.log(`[ConfigHotReload] Received dataview:stadester-update for: ${payload?.dataset || payload?.file || 'stadester cache'}.`)
     notifyStadesterUpdate(payload)
   })
   import.meta.hot.on('dataview:layers-update', (arg0_payload: any) => {
     let payload = arg0_payload
+    if (payload?.data_versions)
+      applyServerDataVersions(payload.data_versions)
     let next_layers = payload?.layers || payload?.data?.layers || (payload && !payload.type ? payload : null)
     let next_sig = typeof payload?.sig === 'string' ? payload.sig : undefined
     if (next_layers && typeof next_layers === 'object') {

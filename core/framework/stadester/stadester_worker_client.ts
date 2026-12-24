@@ -44,6 +44,7 @@ export interface StadesterLayoutPayloadOptions {
 
 export interface StadesterStreamPayloadOptions {
   bbox?: [number, number, number, number]
+  cacheVersion?: string
   coalesceMs: number
   dataset: string
   day?: number
@@ -210,6 +211,7 @@ export function buildPrefetchViewportMessage (
   //Return statement
   return {
     bbox: options.bbox,
+    cacheVersion: options.cacheVersion,
     dataset: options.dataset,
     exactArea: options.exactArea,
     exactBbox: options.exactBbox,
@@ -237,6 +239,7 @@ export function buildStreamViewportMessage (arg0_options: StadesterStreamPayload
   //Return statement
   return {
     bbox: options.bbox,
+    cacheVersion: options.cacheVersion,
     coalesceMs: options.coalesceMs,
     dataset: options.dataset,
     day: options.day,

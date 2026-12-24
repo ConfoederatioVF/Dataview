@@ -59,6 +59,14 @@
     { hex: '#3c963c', key: 'green' },
     { hex: '#9ca3af', key: 'grey' },
   ],
+  continents: [
+    { colour: '#f59e0b', id: 'africa', name: 'Africa' },
+    { colour: '#ef4444', id: 'asia', name: 'Asia' },
+    { colour: '#6366f1', id: 'europe', name: 'Europe' },
+    { colour: '#0ea5e9', id: 'north_america', name: 'North America' },
+    { colour: '#a855f7', id: 'oceania', name: 'Oceania' },
+    { colour: '#10b981', id: 'south_america', name: 'South America' },
+  ],
   prebake: {
     defaultStadesterDataset: 'stadester_2.0',
     lodLevel: 1,

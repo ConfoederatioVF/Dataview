@@ -7,6 +7,7 @@ import { Icon } from '@ui/components/icon'
 import { UfDate } from '@framework/utils/uf_date'
 import { getPrimaryCityName } from '@framework/stadester/city_name_framework'
 import { REGION_DEFINITIONS, resolveRegionCssColour, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
+import { getStadesterCacheVersion } from '@framework/stadester/stadester_cache_version.ts'
 import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { STADESTER_CONFIG } from '@common'
@@ -176,10 +177,14 @@ export let LargestCitiesChart: React.FC<LargestCitiesChartProps> = function (arg
       url_params.set('month', String(date_query.month))
     if (date_query.day !== undefined)
       url_params.set('day', String(date_query.day))
+    let cache_ver = getStadesterCacheVersion(dataset)
+    if (cache_ver)
+      url_params.set('v', cache_ver)
 
     set_is_loading(true)
     set_page(0)
     fetch(`/api/stadester/largest?${url_params.toString()}`, {
+      cache: 'no-cache',
       signal: controller.signal,
     })
       .then((arg0_res) => {

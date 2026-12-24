@@ -172,7 +172,7 @@ export function extractWikitextArticleLinks (arg0_raw_wikitext: string): string[
 
 
 /**
- * Returns whether an event already has a calendar month/day or `c.` date label attached.
+ * Returns whether an event already has a calendar month/day or approximate (`~` / `c.`) date label attached.
  *
  * @param {EnrichableEventCandidate} arg0_ev
  *
@@ -182,8 +182,8 @@ function hasDetailedDate (arg0_ev: EnrichableEventCandidate): boolean {
   let d = String(arg0_ev.date_label || '').trim()
   if (!d)
     return false
-  //Already has a month name or circa marker
-  return /(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|c\.)/i.test(d)
+  //Already has a month name or approximate marker
+  return /(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|c\.|~)/i.test(d)
 }
 
 

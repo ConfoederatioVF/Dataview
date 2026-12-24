@@ -301,12 +301,17 @@ export function placeColumnarViewportLabels (
     placed_y2 = new Float32Array(cap_sz)
   }
 
+  let label_alignment: 'left' | 'center' | 'right' = req.labelAlignment === 'center' || req.labelAlignment === 'right'
+    ? req.labelAlignment
+    : 'left'
   let label_font_scale = (req.labelFontSize !== undefined && Number.isFinite(req.labelFontSize))
     ? Math.max(0.5, Math.min(2.0, req.labelFontSize))
     : 1.0
+  let label_halo = Boolean(req.labelHalo)
   let is_unit_font_scale = Math.abs(label_font_scale - 1.0) <= 1e-4
+  let is_default_slot_layout = is_unit_font_scale && label_alignment === 'left' && !label_halo
   let eff_font_scale = is_unit_font_scale ? 1.0 : label_font_scale
-  let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling && is_unit_font_scale && slice.count > 16000)
+  let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling && is_default_slot_layout && slice.count > 16000)
   let use_dead_bits = can_drop_dead_cells
   let coll_state = resetFlatCollisionState(window_w, window_h, use_dead_bits)
   let render_cache = getSliceRenderCache(slice, req.displayOptions)
@@ -374,9 +379,11 @@ export function placeColumnarViewportLabels (
     is_equal_earth,
     is_globe,
     is_unit_contrast: ctx.is_unit_contrast,
+    label_alignment,
     label_font_scale: eff_font_scale,
-    label_pad_x: 4*eff_font_scale,
-    label_pad_y: 2*eff_font_scale,
+    label_halo,
+    label_pad_x: label_halo ? 0 : 4*eff_font_scale,
+    label_pad_y: label_halo ? 0 : 2*eff_font_scale,
     lbl_wrap: label_bbox[0] > label_bbox[2],
     m_c_lng: view_state?.longitude ?? 0,
     m_c_merc_y: (!is_cartesian && !is_globe) ? calcMercatorYFast(view_state?.latitude ?? 20) : 0,
@@ -552,7 +559,7 @@ export function placeColumnarViewportLabels (
       (!req.heuristicCulling && (is_regional_bbox || ctx.p_len > 1024))
     )
   )
-  let use_flat_merc_fast = Boolean(merc_is_flat && ctx.is_unit_contrast && !use_dead_bits && is_unit_font_scale)
+  let use_flat_merc_fast = Boolean(merc_is_flat && ctx.is_unit_contrast && !use_dead_bits && is_default_slot_layout)
 
   if (use_kway_heap) {
     runLazyOcclusionHeap(st, ctx, is_regional_bbox, thresholds.maxLabels)

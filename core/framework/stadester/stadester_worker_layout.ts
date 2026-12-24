@@ -1,4 +1,4 @@
-import type { StadesterDisplayOptions } from '../geopng/types.ts'
+import type { StadesterDisplayOptions, StadesterLabelAlignment } from '../geopng/types.ts'
 import type { ColumnarCapitalReconciliationResult } from './stadester_columnar_reconcile.ts'
 import {
   getGrowthRgbaU32Luts,
@@ -48,8 +48,10 @@ export interface ColumnarLayoutRequest {
   heuristicCulling: boolean
   includePointsArray: boolean
   isMobile: boolean
+  labelAlignment?: StadesterLabelAlignment
   labelCollision: boolean
   labelFontSize?: number
+  labelHalo?: boolean
   largeCityContrast: number
   maxCities: number
   opacity: number

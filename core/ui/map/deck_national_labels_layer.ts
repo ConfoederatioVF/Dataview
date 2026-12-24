@@ -11,7 +11,7 @@
  */
 
 import { COORDINATE_SYSTEM, OrbitViewport, WebMercatorViewport } from '@deck.gl/core'
-import { TextLayer } from '@deck.gl/layers'
+import { IconLayer, TextLayer } from '@deck.gl/layers'
 import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { calculateGeodesicArea } from '@framework/geopng/polygon_area.ts'
 import { SmoothGlobeViewport } from '@framework/stadester/SmoothGlobeViewport.ts'
@@ -27,12 +27,17 @@ import {
 import type { ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
 import { computeCssColourLuminance, parseCssColour } from '@framework/utils/colour_utils.ts'
 import {
+  calcLabelHalfHeightPx,
   estimateStringLabelWidthPx,
   LABEL_COLLISION_PAD_X,
   LABEL_COLLISION_PAD_Y,
 } from '@framework/stadester/stadester_label_metrics.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { getCapitalColorRgba } from './deck_layer_palette_utils.ts'
+import {
+  ensureStadesterLabelAtlasForItems,
+  type StadesterLabelSpriteRequest,
+} from './deck_stadester_label_atlas.ts'
 import type { ScreenspaceOccupiedBox } from './stadester_label_screenspace_filter.ts'
 
 export interface NationalLabelCandidate {
@@ -661,8 +666,9 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
   let is_light_label_bg = parsed_bg.a >= 0.35 && label_bg_lum >= 140
   let label_bg_alpha = Math.max(0, Math.min(255, Math.round(230*parsed_bg.a*label_opacity)))
   let label_bg_rgba: [number, number, number, number] = [parsed_bg.r, parsed_bg.g, parsed_bg.b, label_bg_alpha]
-  let pad_x = 4*label_font_scale
-  let pad_y = 2*label_font_scale
+  let use_label_halo = Boolean(stadester_config?.labelHalo)
+  let pad_x = use_label_halo ? 0 : 4*label_font_scale
+  let pad_y = use_label_halo ? 0 : 2*label_font_scale
   let placed_by_polity = new Map<string, Array<[number, number]>>()
   let placed_exclave_counts = new Map<string, number>()
   let vh = viewport.height
@@ -845,8 +851,8 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
       continue
 
     let fs = Math.round((cand.isPrimaryStandalone ? 12 : 10.5)*label_font_scale)
-    let tw = estimateStringLabelWidthPx(cand.shortName, fs, label_font_scale) + pad_x*2
-    let hh = fs*0.62 + pad_y
+    let tw = estimateStringLabelWidthPx(cand.shortName, fs, label_font_scale, use_label_halo) + pad_x*2
+    let hh = use_label_halo ? calcLabelHalfHeightPx(fs, label_font_scale, true) : fs*0.62 + pad_y
 
     let screen_pt = projectLonLatToScreen(cand.lon, cand.lat, projection, view_state, vw, vh, vp_cache)
     if (!screen_pt)
@@ -947,6 +953,86 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
 
   if (accepted.length === 0)
     return []
+
+  if (Boolean(stadester_config?.labelHalo)) {
+    if (label_opacity <= 0)
+      return []
+    let halo_alpha = parsed_bg.a*(is_light_label_bg ? 0.88 : 0.84)
+    let halo_rgb: [number, number, number] = [parsed_bg.r, parsed_bg.g, parsed_bg.b]
+    let min_px = Math.max(6, Math.round(8.5*label_font_scale))
+    let reqs: StadesterLabelSpriteRequest[] = new Array(accepted.length)
+
+    for (let i = 0; i < accepted.length; i++) {
+      let item = accepted[i]
+      let rgba = getCapitalColorRgba(item, stadester_config, undefined, is_light_label_bg)
+      reqs[i] = {
+        fontSizePx: Math.max(min_px, item.fontSizePx),
+        haloAlpha: halo_alpha,
+        haloRgb: halo_rgb,
+        text: item.shortName,
+        textAlpha: (rgba[3]/255)*0.99,
+        textRgb: [rgba[0], rgba[1], rgba[2]],
+        underline: false,
+      }
+    }
+
+    let atlas_result = ensureStadesterLabelAtlasForItems(reqs, font_ready)
+    if (!atlas_result)
+      return []
+
+    let halo_data: Array<{
+      pixelOffset: [number, number]
+      position: [number, number, number]
+      spriteHeight: number
+      spriteKey: string
+    }> = []
+    for (let i = 0; i < accepted.length; i++) {
+      let sprite = atlas_result.entries[i]
+      if (!sprite)
+        continue
+      halo_data.push({
+        pixelOffset: accepted[i].pixelOffset,
+        position: accepted[i].position,
+        spriteHeight: sprite.cssHeight,
+        spriteKey: sprite.key,
+      })
+    }
+
+    if (halo_data.length === 0)
+      return []
+
+    //Return statement
+    return [
+      new IconLayer({
+        alphaCutoff: 0.01,
+        billboard: true,
+        coordinateSystem: is_cartesian ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+        data: halo_data,
+        extensions: projection === 'Globe' ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
+        getIcon: (arg0_d: any) => arg0_d.spriteKey,
+        getPixelOffset: (arg0_d: any) => arg0_d.pixelOffset,
+        getPosition: (arg0_d: any) => arg0_d.position,
+        getSize: (arg0_d: any) => arg0_d.spriteHeight,
+        iconAtlas: atlas_result.snapshot.canvas as any,
+        iconMapping: atlas_result.snapshot.mapping,
+        id: `atlas-national-labels-halo-${projection}`,
+        opacity: label_opacity,
+        parameters: FLAT_LABEL_PARAMS,
+        pickable: false,
+        sizeScale: 1,
+        sizeUnits: 'pixels',
+        textureParameters: {
+          magFilter: 'linear',
+          minFilter: 'linear',
+        } as any,
+        updateTriggers: {
+          getIcon: [atlas_result.snapshot.version],
+          getPixelOffset: [atlas_result.snapshot.version],
+          getSize: [atlas_result.snapshot.version],
+        },
+      }),
+    ]
+  }
 
   let layer = new TextLayer({
     id: `atlas-national-labels-${projection}`,

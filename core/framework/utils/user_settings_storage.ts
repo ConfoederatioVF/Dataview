@@ -769,11 +769,13 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (typeof rs.growthPalette === 'string' && VALID_PALETTES.has(rs.growthPalette)) s.growthPalette = rs.growthPalette
     if (typeof rs.halo === 'boolean') s.halo = rs.halo
     if (typeof rs.heuristicCulling === 'boolean') s.heuristicCulling = rs.heuristicCulling
+    if (rs.labelAlignment === 'left' || rs.labelAlignment === 'center' || rs.labelAlignment === 'right') s.labelAlignment = rs.labelAlignment
     let lbg = parseHexColourToken(rs.labelBackgroundColor)
     if (lbg) s.labelBackgroundColor = lbg
     if (typeof rs.labelCollision === 'boolean') s.labelCollision = rs.labelCollision
     let lfs = clampFiniteNumber(rs.labelFontSize, 0.5, 2.0)
     if (lfs !== undefined) s.labelFontSize = lfs
+    if (typeof rs.labelHalo === 'boolean') s.labelHalo = rs.labelHalo
     let lop = clampFiniteNumber(rs.labelOpacity, 0, 1.0)
     if (lop !== undefined) s.labelOpacity = lop
     let lc = clampFiniteNumber(rs.largeCityContrast, 0.2, 5.0)

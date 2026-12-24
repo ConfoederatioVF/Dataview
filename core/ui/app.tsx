@@ -484,9 +484,11 @@ export let App: React.FC = function () {
       growthPalette: effective_initial_state.stadester?.growthPalette ?? opts.growth_palette ?? opts.growthPalette ?? 'Rainbow',
       halo: effective_initial_state.stadester?.halo ?? opts.halo ?? false,
       heuristicCulling: effective_initial_state.stadester?.heuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true,
+      labelAlignment: effective_initial_state.stadester?.labelAlignment ?? opts.label_alignment ?? opts.labelAlignment ?? 'left',
       labelBackgroundColor: effective_initial_state.stadester?.labelBackgroundColor ?? opts.label_background_color ?? opts.labelBackgroundColor ?? '#000000',
       labelCollision: effective_initial_state.stadester?.labelCollision ?? opts.label_collision ?? opts.labelCollision ?? true,
       labelFontSize: effective_initial_state.stadester?.labelFontSize ?? opts.label_font_size ?? opts.labelFontSize ?? 1.0,
+      labelHalo: effective_initial_state.stadester?.labelHalo ?? opts.label_halo ?? opts.labelHalo ?? false,
       labelOpacity: effective_initial_state.stadester?.labelOpacity ?? opts.label_opacity ?? opts.labelOpacity ?? 1.0,
       largeCityContrast: effective_initial_state.stadester?.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
       maxCities: effective_initial_state.stadester?.maxCities ?? opts.max_cities ?? opts.maxCities ?? 4000,
@@ -2031,9 +2033,11 @@ export let App: React.FC = function () {
       heuristicCulling: is_mobile
         ? (stad_opts.mobile_heuristic_culling ?? stad_opts.mobileHeuristicCulling ?? stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true)
         : (stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true),
+      labelAlignment: stad_opts.label_alignment ?? stad_opts.labelAlignment ?? 'left',
       labelBackgroundColor: stad_opts.label_background_color ?? stad_opts.labelBackgroundColor ?? '#000000',
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
       labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
+      labelHalo: stad_opts.label_halo ?? stad_opts.labelHalo ?? false,
       labelOpacity: stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,
       largeCityContrast: stad_opts.large_city_contrast ?? stad_opts.largeCityContrast,
       maxCities: stad_opts.max_cities ?? stad_opts.maxCities ?? 4000,

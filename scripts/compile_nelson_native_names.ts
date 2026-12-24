@@ -19,6 +19,7 @@ import path from 'node:path'
 import zlib from 'node:zlib'
 import JSON5 from 'json5'
 import { FilepathDefines } from '../core/server/filepath_defines.ts'
+import { compilePotteryCultureTracksAsync } from './pottery_culture_native_names_compiler.ts'
 
 interface WinkelCalibration {
   ax: number
@@ -590,9 +591,9 @@ function parseNelsonSvgYear (arg0_filename: string): number | null {
 /**
  * Compiles all Nelson SVGs into `data/atlas/nelson_native_names.json.gz`.
  *
- * @returns {void}
+ * @returns {Promise<void>}
  */
-function main (): void {
+async function main (): Promise<void> {
   //Declare local instance variables
   let defines = FilepathDefines.get()
   let diag_out = path.join(FilepathDefines.getProjectRoot(), 'tests', 'diagnostics', 'nelson_projection_residuals.json')
@@ -600,6 +601,7 @@ function main (): void {
   let ne_path = defines.filepaths.natural_earth
   let out_path = defines.filepaths.atlas_nelson_native_names || path.join(FilepathDefines.getProjectRoot(), 'data', 'atlas', 'nelson_native_names.json.gz')
   let overrides_path = path.join(FilepathDefines.getProjectRoot(), 'common', 'layers', 'nelson_native_names_overrides.json5')
+  let pottery_path = path.join(FilepathDefines.getProjectRoot(), 'common', 'layers', 'pottery_culture_native_names.json5')
   let short_names_path = path.join(FilepathDefines.getProjectRoot(), 'common', 'layers', 'polity_short_names.json5')
   let start_ms = Date.now()
 
@@ -957,6 +959,16 @@ function main (): void {
     }
   }
 
+  //Append archaeological pottery culture tracks clipped strictly against Atlas ADM0 unified polities
+  console.log('[NelsonCompile] Step D: Compiling pottery culture native names (clipped against Atlas ADM0 unified polities)...')
+  let pottery_result = await compilePotteryCultureTracksAsync(pottery_path)
+  for (let i = 0; i < pottery_result.tracks.length; i++)
+    expanded_tracks.push(pottery_result.tracks[i])
+  console.log(
+    `[NelsonCompile] Added ${pottery_result.tracks.length} non-polity pottery culture intervals ` +
+    `(clipped=${pottery_result.clippedCount}, dropped_in_polity=${pottery_result.droppedCount}).`
+  )
+
   let intervals: Array<[number, number, number, number, number, number]> = []
 
   //Sort intervals by start_year, then descending font_scale (so major regional peoples win collision ties)
@@ -1015,4 +1027,7 @@ function main (): void {
   )
 }
 
-main()
+void main().catch((arg0_err) => {
+  console.error('[NelsonCompile] Fatal error:', arg0_err)
+  process.exit(1)
+})

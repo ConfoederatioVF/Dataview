@@ -104,8 +104,9 @@ export interface EvaluatedEventsByCategory {
 
 
 /**
- * Normalises a historical event date label so BC/AD suffixes have zero preceding space
- * and positive years always display `AD` (e.g. `500BC`, `1787AD`, `24 August 1787AD`).
+ * Normalises a historical event date label so approximate dates use `~` without space (`~524AD`),
+ * BC/AD suffixes have zero preceding space, and positive years always display `AD`
+ * (e.g. `~524AD`, `500BC`, `1787AD`, `24 August 1787AD`).
  *
  * @param {OverlayGraphEventItem} arg0_ev
  *
@@ -116,7 +117,11 @@ function formatEventDateLabel (arg0_ev: OverlayGraphEventItem): string {
   if (int_y === 0)
     int_y = 1
   if (arg0_ev.d) {
-    let cleaned = arg0_ev.d.trim().replace(/\s+(BC|AD)\b/gi, (_arg0_m, arg1_era) => arg1_era.toUpperCase())
+    let cleaned = arg0_ev.d
+      .trim()
+      .replace(/^(?:c\.|circa|ca\.?)\s*/i, '~')
+      .replace(/^~\s+/, '~')
+      .replace(/\s+(BC|AD)\b/gi, (_arg0_m, arg1_era) => arg1_era.toUpperCase())
     if (/(?:BC|AD)$/i.test(cleaned))
       return cleaned
     if (/\d$/.test(cleaned))

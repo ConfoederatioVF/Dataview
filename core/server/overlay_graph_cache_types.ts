@@ -169,7 +169,7 @@ export type OverlayGraphEventCategory = 0 | 1 | 2
 export interface OverlayGraphEventItem {
   /** Category code: `0` politics, `1` society, `2` inventions. */
   c: OverlayGraphEventCategory
-  /** Optional formatted date prefix (e.g. `c. 3200 BC`, `1453`, `1969`). */
+  /** Optional formatted date prefix (e.g. `~3200BC`, `~524AD`, `1453AD`, `1969AD`). */
   d?: string
   /** Concise historical event description. */
   t: string

@@ -218,9 +218,10 @@ export function renderEventsBoxQuadrant (
   }
 
   //4. Render chronological events cleanly inside each of the 3 cells (NO sidebar lines!)
-  let text_font_sz = Math.max(7.6, Math.round(8.8*scale))
+  //Body cell event text is enlarged by 1,5x while the "Historical Events" panel title remains unchanged
+  let text_font_sz = Math.max(11.4, Math.round(8.8*1.5*scale))
   let line_h = Math.round(text_font_sz*1.30)
-  let item_gap = Math.max(3, Math.round(4.5*scale))
+  let item_gap = Math.max(4, Math.round(4.5*1.5*scale))
   let row_sep_css = event_bg_op >= 0.12 ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.07)'
 
   for (let c = 0; c < 3; c++) {
@@ -245,16 +246,13 @@ export function renderEventsBoxQuadrant (
     let visible_blocks: WrappedEventBlock[] = []
     let used_h = 0
 
+    let max_wrap_lines = inner_h >= line_h*8 ? 5 : 4
+
     for (let i = col.items.length - 1; i >= 0; i--) {
       let ev = col.items[i]
-      let clean_text = ev.text
-        .replace(/(\d%?)\s+[–—-]\s+(\d)/g, '$1–$2')
-        .replace(/\.\s+[–—―‒-]\s+[A-Z][^.;:]{1,32}$/, '.')
-        .replace(/\s*[—―‒]\s*/g, ': ')
-        .replace(/\s+[–-]\s+/g, ': ')
-        .replace(/:\s*:/g, ':')
+      let clean_text = formatEventBodyText(ev.text)
       let full_line = `${ev.date_label}: ${clean_text}`
-      let wrapped = wrapTextLines(ctx, full_line, inner_w, 4)
+      let wrapped = wrapTextLines(ctx, full_line, inner_w, max_wrap_lines)
       let block_h = wrapped.length*line_h
       let needed = block_h + (visible_blocks.length > 0 ? item_gap : 0)
 
@@ -323,12 +321,7 @@ export function renderEventsBoxQuadrant (
         color: col.color,
         detailLines: [
           col.label,
-          blk.entry.text
-            .replace(/(\d%?)\s+[–—-]\s+(\d)/g, '$1–$2')
-            .replace(/\.\s+[–—―‒-]\s+[A-Z][^.;:]{1,32}$/, '.')
-            .replace(/\s*[—―‒]\s*/g, ': ')
-            .replace(/\s+[–-]\s+/g, ': ')
-            .replace(/:\s*:/g, ':'),
+          formatEventBodyText(blk.entry.text),
         ],
         quadrant: opts.quadrant as any,
         rect: { h: blk.total_h + 2, w: inner_w, x: inner_x, y: cur_y },
@@ -340,6 +333,34 @@ export function renderEventsBoxQuadrant (
 
     ctx.restore()
   }
+}
+
+
+/**
+ * Normalises punctuation and approximate date notation (`c. 524 AD` -> `~524AD`) in event body text.
+ *
+ * @param {string} arg0_text
+ *
+ * @returns {string}
+ */
+function formatEventBodyText (arg0_text: string): string {
+  //Convert from parameters
+  let text = String(arg0_text || '')
+
+  //Return statement
+  return text
+    .replace(/\b(?:about\s+)?(?:c\.|circa|ca\.)\s*(\d[\d,]*)(?:\s*(BCE|BC|CE|AD)\b)?/gi, (_arg0_m, arg1_num, arg2_era) => {
+      if (!arg2_era)
+        return `~${arg1_num}`
+      let up = String(arg2_era).toUpperCase()
+      let era = up === 'BCE' ? 'BC' : (up === 'CE' ? 'AD' : up)
+      return `~${arg1_num}${era}`
+    })
+    .replace(/(\d%?)\s+[–—-]\s+(\d)/g, '$1–$2')
+    .replace(/\.\s+[–—―‒-]\s+[A-Z][^.;:]{1,32}$/, '.')
+    .replace(/\s*[—―‒]\s*/g, ': ')
+    .replace(/\s+[–-]\s+/g, ': ')
+    .replace(/:\s*:/g, ':')
 }
 
 

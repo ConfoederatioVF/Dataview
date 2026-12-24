@@ -512,7 +512,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
   let prev_screenspace_labels_ref = useRef<any[] | null>(null)
   let enable_label_collision = options.stadesterConfig?.labelCollision !== false
+  let label_alignment = options.stadesterConfig?.labelAlignment ?? 'left'
   let label_font_size = options.stadesterConfig?.labelFontSize ?? 1.0
+  let label_halo = Boolean(options.stadesterConfig?.labelHalo)
   let viewport_h = Number(options.viewport?.height) || 800
   let viewport_w = Number(options.viewport?.width) || 1280
   let screenspace_stadester_result = useMemo<{ labels: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
@@ -531,7 +533,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         enableCollision: enable_label_collision,
         excludedScreenBoxes: options.overlayGraphRects,
         fontReady: Boolean(options.fontReady),
+        labelAlignment: label_alignment,
         labelFontSize: label_font_size,
+        labelHalo: label_halo,
         outOccupiedBoxes: occupied_boxes,
         previousOutput: prev_screenspace_labels_ref.current,
       }
@@ -540,7 +544,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     return { labels: filtered, occupiedBoxes: occupied_boxes }
   }, [
     enable_label_collision,
+    label_alignment,
     label_font_size,
+    label_halo,
     options.fontReady,
     options.overlayGraphRects,
     options.viewState,

@@ -934,8 +934,8 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   }, [
     borders_data, cities, wire_buffer, wire_meta, effective_year, effective_date_key, playback_speed,
     config?.enabled, config?.bubbleSize, config?.colorMode, config?.dataset, config?.display_options,
-    config?.growthPalette, config?.halo, config?.heuristicCulling, config?.filled, config?.labelCollision,
-    config?.labelFontSize, config?.largeCityContrast, config?.maxCities, config?.minPop, config?.opacity, config?.populationPalette,
+    config?.growthPalette, config?.halo, config?.heuristicCulling, config?.filled, config?.labelAlignment, config?.labelCollision,
+    config?.labelFontSize, config?.labelHalo, config?.largeCityContrast, config?.maxCities, config?.minPop, config?.opacity, config?.populationPalette,
     config?.regionPalette, config?.selectedRegions, config?.excludedRegions, config?.showCapitals, config?.showLabels, enable_viewport_streaming,
     include_points_array, is_playing, is_timeline_active_for_year, prebuilt_frame, selected_city_key, show_national_labels,
     stadester_revision, projection, view_state, window_h, window_w, worker_epoch,

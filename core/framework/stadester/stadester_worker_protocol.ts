@@ -62,8 +62,10 @@ export interface TimelineLayoutTemplate {
   heuristicCulling?: boolean
   includePointsArray?: boolean
   isMobile?: boolean
+  labelAlignment?: 'left' | 'center' | 'right'
   labelCollision: boolean
   labelFontSize?: number
+  labelHalo?: boolean
   largeCityContrast?: number
   opacity?: number
   populationPalette?: string
@@ -224,8 +226,10 @@ export type WorkerInMessage =
       isPlaying?: boolean
       knownLabelsSig?: string
       knownPickBaseGen?: number
+      labelAlignment?: 'left' | 'center' | 'right'
       labelCollision: boolean
       labelFontSize?: number
+      labelHalo?: boolean
       largeCityContrast?: number
       maxCities?: number
       minPop?: number
@@ -578,8 +582,10 @@ export function runPrewarmJitPasses (
     heuristicCulling: last_msg.heuristicCulling !== false,
     includePointsArray: false,
     isMobile: Boolean(last_msg.isMobile),
+    labelAlignment: last_msg.labelAlignment ?? 'left',
     labelCollision: last_msg.labelCollision !== false,
     labelFontSize: last_msg.labelFontSize ?? 1.0,
+    labelHalo: Boolean(last_msg.labelHalo),
     largeCityContrast: last_msg.largeCityContrast ?? 1.0,
     maxCities: (last_msg.maxCities && last_msg.maxCities > 0) ? last_msg.maxCities : 4000,
     opacity: last_msg.opacity ?? 0.7,
@@ -642,8 +648,10 @@ export function buildColumnarLayoutRequest (
     heuristicCulling: msg.heuristicCulling !== undefined ? Boolean(msg.heuristicCulling) : true,
     includePointsArray: Boolean(msg.includePointsArray),
     isMobile: Boolean(msg.isMobile),
+    labelAlignment: msg.labelAlignment ?? 'left',
     labelCollision: msg.labelCollision !== false,
     labelFontSize: msg.labelFontSize ?? 1.0,
+    labelHalo: Boolean(msg.labelHalo),
     largeCityContrast: msg.largeCityContrast ?? 1.0,
     maxCities: max_cities_val,
     opacity: msg.opacity !== undefined ? msg.opacity : 0.7,

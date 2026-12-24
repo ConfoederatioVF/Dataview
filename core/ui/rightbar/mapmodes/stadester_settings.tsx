@@ -77,8 +77,10 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   let dataset = resolveDefaultStadesterDataset(layer || STADESTER_CONFIG?.stadester, config.dataset)
   let heuristic_culling = (config.heuristicCulling !== undefined) ? Boolean(config.heuristicCulling) : true
   let inactive_btn_class = 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+  let label_alignment = config.labelAlignment === 'center' || config.labelAlignment === 'right' ? config.labelAlignment : 'left'
   let label_bg_color = config.labelBackgroundColor || '#000000'
   let label_font_size = (config.labelFontSize !== undefined && Number.isFinite(config.labelFontSize)) ? config.labelFontSize : 1.0
+  let label_halo = Boolean(config.labelHalo)
   let label_opacity = (config.labelOpacity !== undefined && Number.isFinite(config.labelOpacity)) ? config.labelOpacity : 1.0
   let large_city_contrast = (config.largeCityContrast !== undefined) ? config.largeCityContrast : 1.0
   let max_cities = config.maxCities
@@ -453,13 +455,103 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
             id="dataview-city-labels-settings-panel"
             className="space-y-2 pl-2.5 pt-1.5 pb-1 border-l-2 border-border/60"
           >
-            {/* Label Background Colour */}
+            {/* Label Style: Background vs 2px Halo */}
+            <div className="space-y-1">
+              <label className="text-muted-foreground block text-xs">{t.mapmodes.stadester.labelStyle || 'Label Style'}</label>
+              <div className="grid grid-cols-2 gap-1">
+                <button
+                  type="button"
+                  data-flat-control={!label_halo ? undefined : 'true'}
+                  data-label-style="background"
+                  onClick={() =>
+                    on_change_config((arg0_prev) => ({
+                      ...arg0_prev,
+                      labelHalo: false,
+                    }))
+                  }
+                  className={`${segmented_btn_base} ${!label_halo ? active_btn_class : inactive_btn_class}`}
+                >
+                  {t.mapmodes.stadester.labelBackground || 'Background'}
+                </button>
+                <button
+                  type="button"
+                  data-flat-control={label_halo ? undefined : 'true'}
+                  data-label-style="halo"
+                  onClick={() =>
+                    on_change_config((arg0_prev) => ({
+                      ...arg0_prev,
+                      labelHalo: true,
+                    }))
+                  }
+                  className={`${segmented_btn_base} ${label_halo ? active_btn_class : inactive_btn_class}`}
+                >
+                  {t.mapmodes.stadester.labelHalo || '2px Halo'}
+                </button>
+              </div>
+            </div>
+
+            {/* Label Alignment Preference: Left Align, Centre, Right Align */}
+            <div className="space-y-1">
+              <label className="text-muted-foreground block text-xs">{t.mapmodes.stadester.labelAlignment || 'Label Alignment'}</label>
+              <div className="grid grid-cols-3 gap-1">
+                <button
+                  type="button"
+                  data-flat-control={label_alignment === 'left' ? undefined : 'true'}
+                  data-label-alignment="left"
+                  onClick={() =>
+                    on_change_config((arg0_prev) => ({
+                      ...arg0_prev,
+                      labelAlignment: 'left',
+                    }))
+                  }
+                  className={`${segmented_btn_base} ${label_alignment === 'left' ? active_btn_class : inactive_btn_class}`}
+                >
+                  {t.mapmodes.stadester.labelAlignLeft || 'Left Align'}
+                </button>
+                <button
+                  type="button"
+                  data-flat-control={label_alignment === 'center' ? undefined : 'true'}
+                  data-label-alignment="center"
+                  onClick={() =>
+                    on_change_config((arg0_prev) => ({
+                      ...arg0_prev,
+                      labelAlignment: 'center',
+                    }))
+                  }
+                  className={`${segmented_btn_base} ${label_alignment === 'center' ? active_btn_class : inactive_btn_class}`}
+                >
+                  {t.mapmodes.stadester.labelAlignCentre || 'Centre'}
+                </button>
+                <button
+                  type="button"
+                  data-flat-control={label_alignment === 'right' ? undefined : 'true'}
+                  data-label-alignment="right"
+                  onClick={() =>
+                    on_change_config((arg0_prev) => ({
+                      ...arg0_prev,
+                      labelAlignment: 'right',
+                    }))
+                  }
+                  className={`${segmented_btn_base} ${label_alignment === 'right' ? active_btn_class : inactive_btn_class}`}
+                >
+                  {t.mapmodes.stadester.labelAlignRight || 'Right Align'}
+                </button>
+              </div>
+            </div>
+
+            {/* Label Background / Halo Colour */}
             <div className="space-y-1.5">
               <div className="flex justify-between items-center gap-2 text-xs">
-                <span className="text-muted-foreground">{t.mapmodes.stadester.labelBackgroundColour || 'Background Colour'}</span>
+                <span className="text-muted-foreground">
+                  {label_halo
+                    ? (t.mapmodes.stadester.labelHaloColour || 'Halo Colour')
+                    : (t.mapmodes.stadester.labelBackgroundColour || 'Background Colour')}
+                </span>
                 <div className="flex items-center gap-1.5 shrink-0">
                   <ColorPicker
-                    label={t.mapmodes.stadester.labelBackgroundColour || 'Background Colour'}
+                    label={label_halo
+                      ? (t.mapmodes.stadester.labelHaloColour || 'Halo Colour')
+                      : (t.mapmodes.stadester.labelBackgroundColour || 'Background Colour')}
                     title={t.mapmodes.borders.colourPicker || 'Custom colour picker'}
                     triggerVariant="swatch"
                     triggerClassName="w-4 h-4"

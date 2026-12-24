@@ -1,0 +1,547 @@
+{
+  // =========================================================================
+  // Archaeological Pottery Cultures as Native Names
+  // Curated global ceramic traditions placed strictly in regions and periods
+  // where they flourished without forming a unified polity. During compilation
+  // (`scripts/compile_nelson_native_names.ts`), every track is automatically
+  // clipped against Atlas `defacto_borders` (ADM0) polygons so no pottery
+  // culture native name appears wherever a unified polity exists.
+  // =========================================================================
+  potteryCultures: [
+    // ---- Europe ----
+    {
+      font_scale: 0.96,
+      lat: 56.2,
+      lon: 10.5,
+      region: "Southern Scandinavia",
+      slices: [
+        [-5400, -3951, "Ertebølle"],
+        [-3950, -2801, "Funnelbeaker"],
+        [-2800, -2201, "Single Grave"],
+        [-2200, -1701, "Dagger Period"],
+      ],
+    },
+    {
+      font_scale: 0.92,
+      lat: 59.5,
+      lon: 17.5,
+      region: "Eastern Scandinavia",
+      slices: [
+        [-3500, -2301, "Pitted Ware"],
+        [-2300, -1751, "Battle Axe"],
+      ],
+    },
+    {
+      font_scale: 0.98,
+      lat: 53.5,
+      lon: -2.5,
+      region: "Britain & Ireland",
+      slices: [
+        [-3000, -2501, "Peterborough & Grooved Ware"],
+        [-2500, -1801, "Bell Beaker"],
+        [-1800, -1101, "Wessex & Deverel-Rimbury"],
+        [-1100, -401, "Post-Deverel-Rimbury"],
+      ],
+    },
+    {
+      font_scale: 0.96,
+      lat: 48.2,
+      lon: 1.5,
+      region: "Northern France",
+      slices: [
+        [-5000, -4501, "Villeneuve-Saint-Germain"],
+        [-4500, -3501, "Cerny & Michelsberg"],
+        [-3500, -2401, "Seine-Oise-Marne"],
+        [-2400, -1801, "Artenac & Campanian"],
+        [-1800, -1201, "Armorican & Tumulus"],
+        [-1200, -751, "Atlantic Bronze & Urnfield"],
+      ],
+    },
+    {
+      font_scale: 0.98,
+      lat: 40.0,
+      lon: -4.0,
+      region: "Iberia",
+      slices: [
+        [-3000, -2201, "Los Millares & Bell Beaker"],
+        [-2200, -1551, "El Argar & Motillas"],
+        [-1550, -1051, "Cogotas I"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 45.2,
+      lon: 10.8,
+      region: "Northern Italy",
+      slices: [
+        [-5800, -4901, "Fiorano & Vhò"],
+        [-4900, -3801, "Square-Mouthed Pottery"],
+        [-3800, -2201, "Lagozza & Remedello"],
+        [-2200, -1651, "Polada"],
+        [-1650, -1151, "Terramare"],
+        [-1150, -901, "Proto-Villanovan"],
+        [-900, -551, "Golasecca & Villanovan"],
+      ],
+    },
+    {
+      font_scale: 0.92,
+      lat: 40.6,
+      lon: 15.8,
+      region: "Southern Italy",
+      slices: [
+        [-6000, -4501, "Impressed & Stentinello"],
+        [-4500, -3501, "Serra d'Alto & Diana"],
+        [-3500, -2201, "Gaudo & Laterza"],
+        [-2200, -1151, "Apennine"],
+      ],
+    },
+    {
+      font_scale: 0.96,
+      lat: 46.2,
+      lon: 19.2,
+      region: "Carpathian Basin",
+      slices: [
+        [-3000, -2201, "Vučedol"],
+        [-2200, -1451, "Nagyrév & Vatya"],
+        [-1450, -1001, "Gáva & Urnfield"],
+      ],
+    },
+    {
+      font_scale: 0.98,
+      lat: 52.3,
+      lon: 19.5,
+      region: "Vistula & Poland",
+      slices: [
+        [-4500, -3601, "Brześć Kujawski"],
+        [-3600, -2801, "Globular Amphora"],
+        [-2800, -2201, "Złota & Rzucewo"],
+        [-2200, -1301, "Trzciniec"],
+        [-1300, -501, "Lusatian"],
+        [-500, -201, "Pomeranian"],
+        [-200, 399, "Przeworsk & Wielbark"],
+      ],
+    },
+    {
+      font_scale: 0.92,
+      lat: 53.0,
+      lon: 10.5,
+      region: "Northern Germany",
+      slices: [
+        [-600, -51, "Jastorf"],
+      ],
+    },
+    {
+      font_scale: 0.98,
+      lat: 56.5,
+      lon: 40.5,
+      region: "Upper Volga",
+      slices: [
+        [-5500, -3601, "Lyalovo Pit-Comb"],
+        [-3600, -2701, "Volosovo"],
+        [-2700, -1901, "Fatyanovo-Balanovo"],
+        [-1900, -1501, "Abashevo & Pozdnyakovo"],
+        [-1500, -801, "Netted Ware"],
+        [-800, 499, "Dyakovo & Gorodets"],
+      ],
+    },
+    {
+      font_scale: 0.98,
+      lat: 49.0,
+      lon: 31.0,
+      region: "Dnieper & Pontic Forest-Steppe",
+      slices: [
+        [-3000, -2601, "Yamnaya"],
+        [-2600, -2001, "Catacomb"],
+        [-2000, -1201, "Srubnaya & Sabatinovka"],
+        [-1200, -651, "Chernoles"],
+      ],
+    },
+    {
+      font_scale: 0.96,
+      lat: 53.5,
+      lon: 51.5,
+      region: "Middle Volga & Urals",
+      slices: [
+        [-4200, -3301, "Khvalynsk"],
+        [-2500, -1901, "Abashevo"],
+        [-1900, -1201, "Srubnaya"],
+        [-1200, -301, "Ananyino"],
+      ],
+    },
+
+    // ---- West & Central Asia ----
+    {
+      font_scale: 0.92,
+      lat: 38.8,
+      lon: 28.5,
+      region: "Western Anatolia",
+      slices: [
+        [-6500, -5501, "Fikirtepe & Hacılar"],
+        [-5500, -3201, "Kumtepe & Beycesultan"],
+        [-3200, -2201, "Yortan"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 34.4,
+      lon: 51.4,
+      region: "Central Iran",
+      slices: [
+        [-6000, -4001, "Tepe Sialk & Cheshmeh-Ali"],
+        [-4000, -1901, "Tepe Hissar & Grey Ware"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 37.8,
+      lon: 58.8,
+      region: "Kopet Dag & Margiana",
+      slices: [
+        [-6500, -4801, "Jeitun"],
+        [-4800, -3201, "Anau"],
+        [-3200, -2201, "Namazga"],
+        [-2200, -1601, "Oxus Culture"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 42.5,
+      lon: 61.5,
+      region: "Aral & Kyzylkum",
+      slices: [
+        [-5500, -3001, "Kelteminar"],
+        [-3000, -1901, "Zamanbaba"],
+        [-1900, -1101, "Tazabagyab"],
+      ],
+    },
+    {
+      font_scale: 0.98,
+      lat: 52.5,
+      lon: 68.5,
+      region: "Kazakh Steppe",
+      slices: [
+        [-3700, -3001, "Botai"],
+        [-2100, -1801, "Sintashta-Petrovka"],
+        [-1800, -1001, "Andronovo"],
+        [-1000, -601, "Begazy-Dandybai"],
+      ],
+    },
+    {
+      font_scale: 0.96,
+      lat: 54.0,
+      lon: 91.5,
+      region: "Minusinsk Basin",
+      slices: [
+        [-1800, -1401, "Fedorovo"],
+        [-1400, -801, "Karasuk"],
+        [-800, -201, "Tagar"],
+      ],
+    },
+
+    // ---- South Asia ----
+    {
+      font_scale: 0.92,
+      lat: 26.5,
+      lon: 68.2,
+      region: "Lower Indus",
+      slices: [
+        [-3600, -2601, "Amri-Nal & Kot Diji"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 24.5,
+      lon: 73.8,
+      region: "Rajasthan & Mewar",
+      slices: [
+        [-3000, -1501, "Ahar-Banas"],
+        [-1500, -901, "Black & Red Ware"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 21.8,
+      lon: 75.8,
+      region: "Malwa & Western Deccan",
+      slices: [
+        [-2200, -1801, "Kayatha"],
+        [-1800, -1401, "Malwa Ware"],
+        [-1400, -701, "Jorwe"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 28.8,
+      lon: 78.2,
+      region: "Upper Ganga Doab",
+      slices: [
+        [-2000, -1301, "Ochre Coloured Pottery"],
+        [-1300, -601, "Painted Grey Ware"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 23.2,
+      lon: 87.2,
+      region: "Bengal & Eastern India",
+      slices: [
+        [-2500, -1401, "Eastern Cord-Impressed"],
+        [-1400, -501, "Black & Red Ware"],
+      ],
+    },
+
+    // ---- East & Southeast Asia ----
+    {
+      font_scale: 0.94,
+      lat: 36.2,
+      lon: 118.2,
+      region: "Shandong",
+      slices: [
+        [-6500, -5501, "Houli"],
+        [-5500, -4101, "Beixin"],
+        [-4100, -2601, "Dawenkou"],
+        [-2600, -1901, "Shandong Longshan"],
+        [-1900, -1501, "Yueshi"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 30.8,
+      lon: 120.2,
+      region: "Lower Yangtze",
+      slices: [
+        [-6200, -5001, "Kuahuqiao"],
+        [-5000, -3801, "Hemudu & Majiabang"],
+        [-3800, -3301, "Songze"],
+        [-3300, -2301, "Liangzhu"],
+        [-2300, -1201, "Maqiao"],
+      ],
+    },
+    {
+      font_scale: 0.96,
+      lat: 35.8,
+      lon: 103.5,
+      region: "Gansu-Qinghai",
+      slices: [
+        [-5800, -4801, "Dadiwan"],
+        [-3300, -2001, "Majiayao"],
+        [-2000, -1501, "Qijia"],
+        [-1500, -601, "Xindian & Siwa"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 30.8,
+      lon: 104.2,
+      region: "Sichuan Basin",
+      slices: [
+        [-2700, -1701, "Baodun"],
+        [-1700, -1101, "Sanxingdui"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 23.2,
+      lon: 113.5,
+      region: "Lingnan",
+      slices: [
+        [-5000, -3001, "Xiantouling"],
+        [-3000, -1501, "Shixia"],
+        [-1500, -301, "Geometric Stamped Ware"],
+      ],
+    },
+    {
+      font_scale: 0.92,
+      lat: 14.8,
+      lon: 108.5,
+      region: "Central Vietnam",
+      slices: [
+        [-4500, -2501, "Da But"],
+        [-1000, 100, "Sa Huynh"],
+      ],
+    },
+
+    // ---- Africa ----
+    {
+      font_scale: 0.94,
+      lat: 18.2,
+      lon: -9.5,
+      region: "Western Sahel",
+      slices: [
+        [-2200, -401, "Dhar Tichitt"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 14.5,
+      lon: -4.2,
+      region: "Inland Niger Delta",
+      slices: [
+        [-6000, -2001, "Ounjougou"],
+        [-2000, -401, "Kobadi"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 0.2,
+      lon: 18.2,
+      region: "Central Congo Basin",
+      slices: [
+        [-600, 199, "Imbonga"],
+        [200, 700, "Pikunda-Munda"],
+      ],
+    },
+    {
+      font_scale: 0.92,
+      lat: -1.5,
+      lon: 32.5,
+      region: "Lake Victoria Basin",
+      slices: [
+        [-600, 600, "Urewe"],
+      ],
+    },
+    {
+      font_scale: 0.92,
+      lat: -5.5,
+      lon: 39.2,
+      region: "Swahili Coast",
+      slices: [
+        [100, 599, "Kwale Ware"],
+        [600, 1000, "Tana Ware"],
+      ],
+    },
+    {
+      font_scale: 0.96,
+      lat: -19.2,
+      lon: 30.2,
+      region: "Zimbabwe Plateau",
+      slices: [
+        [-200, 349, "Bambata"],
+        [350, 949, "Gokomere-Ziwa"],
+        [950, 1220, "Zhizo & Leopard's Kopje"],
+      ],
+    },
+    {
+      font_scale: 0.92,
+      lat: -25.8,
+      lon: 31.2,
+      region: "Southeastern Africa",
+      slices: [
+        [200, 599, "Matola"],
+        [600, 900, "Lydenburg"],
+      ],
+    },
+
+    // ---- Americas ----
+    {
+      font_scale: 0.94,
+      lat: 31.5,
+      lon: -81.8,
+      region: "Southeastern Atlantic Coast",
+      slices: [
+        [-2500, -1001, "Stallings & Orange"],
+        [-1000, 199, "Deptford"],
+        [200, 900, "Swift Creek & Weeden Island"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 32.4,
+      lon: -91.2,
+      region: "Lower Mississippi Valley",
+      slices: [
+        [-1700, -1101, "Poverty Point"],
+        [-800, -101, "Tchefuncte"],
+        [-100, 399, "Marksville"],
+        [400, 699, "Baytown"],
+        [700, 1200, "Coles Creek"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 43.8,
+      lon: -87.5,
+      region: "Upper Great Lakes",
+      slices: [
+        [-500, 399, "Havana Hopewell"],
+        [400, 999, "Effigy Mound"],
+        [1000, 1550, "Oneota"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 20.0,
+      lon: -103.5,
+      region: "Western Mexico",
+      slices: [
+        [-1500, -901, "Capacha"],
+        [-900, 199, "Chupícuaro & Shaft Tomb"],
+        [800, 1350, "Aztatlán"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 9.8,
+      lon: -75.0,
+      region: "Caribbean Colombia",
+      slices: [
+        [-4000, -3001, "San Jacinto & Puerto Hormiga"],
+        [-3000, -1201, "Monsú & Barlovento"],
+        [-1200, 200, "Malambo"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: 7.8,
+      lon: -65.5,
+      region: "Orinoco Basin",
+      slices: [
+        [-2100, -501, "La Gruta-Ronquín"],
+        [-500, 599, "Barrancoid"],
+        [600, 1500, "Arauquinoid"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: -2.6,
+      lon: -55.0,
+      region: "Lower Amazon",
+      slices: [
+        [-1000, 399, "Pocó-Açutuba"],
+        [400, 1400, "Marajoara & Santarém"],
+      ],
+    },
+    {
+      font_scale: 0.92,
+      lat: -1.8,
+      lon: -80.4,
+      region: "Ecuadorian Coast",
+      slices: [
+        [-1600, -1001, "Machalilla"],
+        [-1000, -301, "Chorrera"],
+        [-300, 500, "Bahía & Jama-Coaque"],
+      ],
+    },
+    {
+      font_scale: 0.92,
+      lat: -9.5,
+      lon: -77.5,
+      region: "North-Central Peruvian Highlands",
+      slices: [
+        [-1800, -901, "Kotosh & Initial Pottery"],
+        [-900, -201, "Chavín"],
+      ],
+    },
+    {
+      font_scale: 0.94,
+      lat: -27.5,
+      lon: -66.5,
+      region: "Northwest Argentina",
+      slices: [
+        [-500, 199, "Ciénaga & Condorhuasi"],
+        [200, 899, "Aguada"],
+        [900, 1450, "Santamariana"],
+      ],
+    },
+  ],
+}

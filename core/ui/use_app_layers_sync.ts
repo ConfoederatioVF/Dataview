@@ -538,9 +538,11 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
                 ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
                 : (opts.heuristic_culling ?? opts.heuristicCulling ?? arg0_prev.heuristicCulling ?? true))
               : arg0_prev.heuristicCulling,
+            labelAlignment: apply_initial_defaults ? (opts.label_alignment ?? opts.labelAlignment ?? arg0_prev.labelAlignment ?? 'left') : arg0_prev.labelAlignment,
             labelBackgroundColor: apply_initial_defaults ? (opts.label_background_color ?? opts.labelBackgroundColor ?? arg0_prev.labelBackgroundColor ?? '#000000') : arg0_prev.labelBackgroundColor,
             labelCollision: apply_initial_defaults ? (opts.label_collision ?? opts.labelCollision ?? arg0_prev.labelCollision) : arg0_prev.labelCollision,
             labelFontSize: apply_initial_defaults ? (opts.label_font_size ?? opts.labelFontSize ?? arg0_prev.labelFontSize ?? 1.0) : arg0_prev.labelFontSize,
+            labelHalo: apply_initial_defaults ? (opts.label_halo ?? opts.labelHalo ?? arg0_prev.labelHalo ?? false) : arg0_prev.labelHalo,
             labelOpacity: apply_initial_defaults ? (opts.label_opacity ?? opts.labelOpacity ?? arg0_prev.labelOpacity ?? 1.0) : arg0_prev.labelOpacity,
             largeCityContrast: apply_initial_defaults ? (opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast) : arg0_prev.largeCityContrast,
             maxCities: apply_initial_defaults ? (opts.max_cities ?? opts.maxCities ?? arg0_prev.maxCities) : arg0_prev.maxCities,
@@ -567,9 +569,11 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             growthPalette: url_s.growthPalette ?? merged_stad.growthPalette,
             halo: url_s.halo ?? merged_stad.halo,
             heuristicCulling: url_s.heuristicCulling ?? merged_stad.heuristicCulling,
+            labelAlignment: url_s.labelAlignment ?? merged_stad.labelAlignment,
             labelBackgroundColor: url_s.labelBackgroundColor ?? merged_stad.labelBackgroundColor,
             labelCollision: url_s.labelCollision ?? merged_stad.labelCollision,
             labelFontSize: url_s.labelFontSize ?? merged_stad.labelFontSize,
+            labelHalo: url_s.labelHalo ?? merged_stad.labelHalo,
             labelOpacity: url_s.labelOpacity ?? merged_stad.labelOpacity,
             largeCityContrast: url_s.largeCityContrast ?? merged_stad.largeCityContrast,
             maxCities: url_s.maxCities ?? merged_stad.maxCities,
@@ -732,7 +736,12 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
               ? (opts.mobile_heuristic_culling ?? opts.mobileHeuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true)
               : (opts.heuristic_culling ?? opts.heuristicCulling ?? true)
           ),
+          labelAlignment: arg0_prev.labelAlignment ?? opts.label_alignment ?? opts.labelAlignment,
+          labelBackgroundColor: arg0_prev.labelBackgroundColor ?? opts.label_background_color ?? opts.labelBackgroundColor,
           labelCollision: arg0_prev.labelCollision ?? opts.label_collision ?? opts.labelCollision,
+          labelFontSize: arg0_prev.labelFontSize ?? opts.label_font_size ?? opts.labelFontSize,
+          labelHalo: arg0_prev.labelHalo ?? opts.label_halo ?? opts.labelHalo,
+          labelOpacity: arg0_prev.labelOpacity ?? opts.label_opacity ?? opts.labelOpacity,
           largeCityContrast: arg0_prev.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
           maxCities: arg0_prev.maxCities ?? opts.max_cities ?? opts.maxCities,
           minPop: arg0_prev.minPop ?? opts.min_pop ?? opts.minPop,

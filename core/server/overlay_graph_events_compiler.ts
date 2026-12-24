@@ -421,10 +421,10 @@ function cleanWikitext (arg0_raw: string): string {
   for (let pass = 0; pass < 4; pass++) {
     s = s.replace(/\{\{(?:circa|c\.|fl\.?)\|([^|}]+)(?:\|([^|}]+))?(?:\|[^}]*)?\}\}/gi, (_arg0_m, arg1_a, arg2_b) => {
       if (arg2_b && /^\d/.test(arg2_b.trim()))
-        return `c. ${arg1_a.trim()}–${arg2_b.trim()}`
-      return `c. ${arg1_a.trim()}`
+        return `~${arg1_a.trim()}–${arg2_b.trim()}`
+      return `~${arg1_a.trim()}`
     })
-    s = s.replace(/\{\{(?:circa|c\.)\}\}/gi, 'c.')
+    s = s.replace(/\{\{(?:circa|c\.)\}\}/gi, '~')
     s = s.replace(/\{\{(?:BCE|BC)\}\}/gi, 'BC')
     s = s.replace(/\{\{(?:CE|AD)\}\}/gi, 'AD')
     s = s.replace(/\{\{(?:convert|cvt)\|([^|}]+)\|([^|}]+)(?:\|[^}]*)?\}\}/gi, (_arg0_m, arg1_val, arg2_unit) => {
@@ -500,6 +500,14 @@ function deduplicateAndSortEvents (
     let int_yr = Math.floor(yr)
 
     let txt = it.text
+      .replace(/\b(?:about\s+)?(?:c\.|circa|ca\.)\s*(\d[\d,]*)(?:\s*(BCE|BC|CE|AD)\b)?/gi, (_arg0_m, arg1_num, arg2_era) => {
+        if (!arg2_era)
+          return `~${arg1_num}`
+        let up = String(arg2_era).toUpperCase()
+        let era = up === 'BCE' ? 'BC' : (up === 'CE' ? 'AD' : up)
+        return `~${arg1_num}${era}`
+      })
+      .replace(/\babout\s+~(\d)/gi, '~$1')
       .replace(/(\d%?)\s+[–—-]\s+(\d)/g, '$1–$2')
       .replace(/\.\s+[–—―‒-]\s+[A-Z][^.;:]{1,32}$/, '.')
       .replace(/\s*[—―‒]\s*/g, ': ')
@@ -548,7 +556,7 @@ function deduplicateAndSortEvents (
       y: yr,
     }
     if (it.date_label)
-      rec.d = it.date_label
+      rec.d = it.date_label.trim().replace(/^(?:c\.|circa|ca\.?)\s*/i, '~').replace(/^~\s+/, '~')
     out.push(rec)
   }
 
@@ -806,14 +814,14 @@ function parseLeadingYearExpression (
 
   //Function body
   //Handle "12 kya: ..." or "12 kya – 10 kya: ..." (thousands of years ago -> approximate BC year <= 10000BC)
-  let kya_m = text.match(/^(?:(?:c\.?|circa|ca\.?|about|at\s+least)\s+)?(\d+(?:\.\d+)?)\s*(?:kya|ka)(?:\s*[–~-]\s*(?:c\.?\s*)?\d+(?:\.\d+)?\s*(?:kya|ka)?)?\s*[:–—-]\s*(.+)$/i)
+  let kya_m = text.match(/^(?:(?:c\.?|circa|ca\.?|about|at\s+least|~)\s*)?(\d+(?:\.\d+)?)\s*(?:kya|ka)(?:\s*[–~-]\s*(?:(?:c\.?|~)\s*)?\d+(?:\.\d+)?\s*(?:kya|ka)?)?\s*[:–—-]\s*(.+)$/i)
   if (kya_m) {
     let kya_val = parseFloat(kya_m[1])
     if (Number.isFinite(kya_val) && kya_val > 2 && kya_val <= 12.1) {
       let bc_yr = Math.round(kya_val*1000) - 2000
       if (bc_yr >= 1 && bc_yr <= 10000) {
         return {
-          date_label: `c. ${bc_yr}BC`,
+          date_label: `~${bc_yr}BC`,
           rest: kya_m[2].trim(),
           year: -bc_yr,
         }
@@ -835,7 +843,7 @@ function parseLeadingYearExpression (
       ? -(ord*span - Math.round(span*offset))
       : ((ord - 1)*span + Math.round(span*offset))
     return {
-      date_label: `c. ${Math.abs(yr)}${is_bc ? 'BC' : 'AD'}`,
+      date_label: `~${Math.abs(yr)}${is_bc ? 'BC' : 'AD'}`,
       rest: mil_m[5].trim(),
       year: yr,
     }
@@ -885,8 +893,8 @@ function parseLeadingYearExpression (
     }
   }
 
-  //Handle "c. 3200 BC: ...", "10,000 BC – 9000 BC: ...", "9200 BC – 9000 BC: ...", "3000 – 2500 BC: ...", "470~469 BC: ...", "200s: ...", "1914"
-  let yr_re = /^(?:(c\.?|circa|ca\.?|about)\s+)?(\d{1,2},\d{3}|\d{1,5})s?(?:\s*(BC|BCE|AD|CE))?(?:\s*[–~-]\s*(?:c\.?\s*)?(\d{1,2},\d{3}|\d{1,5})\s*(BC|BCE|AD|CE)?)?\s*(BC|BCE|AD|CE)?(?:\s*\([^)]*\))?(?:\s*[:–—-]\s*(.*)|$)/i
+  //Handle "~3200 BC: ...", "c. 3200 BC: ...", "10,000 BC – 9000 BC: ...", "9200 BC – 9000 BC: ...", "3000 – 2500 BC: ...", "470~469 BC: ...", "200s: ...", "1914"
+  let yr_re = /^(?:(c\.?|circa|ca\.?|about|~)\s*)?(\d{1,2},\d{3}|\d{1,5})s?(?:\s*(BC|BCE|AD|CE))?(?:\s*[–~-]\s*(?:(?:c\.?|~)\s*)?(\d{1,2},\d{3}|\d{1,5})\s*(BC|BCE|AD|CE)?)?\s*(BC|BCE|AD|CE)?(?:\s*\([^)]*\))?(?:\s*[:–—-]\s*(.*)|$)/i
   let m = text.match(yr_re)
   if (!m)
     return null
@@ -916,7 +924,7 @@ function parseLeadingYearExpression (
   let signed_yr = is_bc ? -num1 : num1
   let date_label: string | undefined
   if (circa)
-    date_label = is_bc ? `c. ${num1}BC` : `c. ${num1}AD`
+    date_label = is_bc ? `~${num1}BC` : `~${num1}AD`
 
   //If the trailing event text immediately begins with a calendar date (e.g. `1740: 9 October, ...` or `1940: June: ...`), extract full date
   if (!circa && rest.length > 0) {

@@ -1952,7 +1952,8 @@
     ],
     "amur basin peoples": [
       [-10000, -6501, "Osipovka-Gromatukha"],
-      [-6500, -2501, "Amur Neolithic"],
+      [-6500, -4001, "Malyshevo"],
+      [-4000, -2501, "Voznesenovka"],
       [-2500, -1001, "Proto-Tungusic"],
       [-1000, -301, "Uril-Sushen"],
       [-300, 145, "Poltse-Yilou"],
@@ -1961,7 +1962,8 @@
       [-10000, -9001, "Anatolian Foragers"],
       [-9000, -7301, "Pre-Pottery Neolithic"],
       [-7300, -5601, "Çatalhöyük"],
-      [-5600, -3001, "Anatolian Chalcolithic"],
+      [-5600, -4501, "Hacılar-Canhasan"],
+      [-4500, -3001, "Beycesultan"],
       [-3000, -2101, "Hattians"],
       [-2100, -1805, "Hattians & Luwians"],
     ],
@@ -2028,7 +2030,8 @@
     "canaanite people": [
       [-10000, -9501, "Natufians"],
       [-9500, -6401, "Pre-Pottery Neolithic"],
-      [-6400, -4501, "Levantine Neolithic"],
+      [-6400, -5501, "Yarmukian"],
+      [-5500, -4501, "Wadi Rabah"],
       [-4500, -3301, "Ghassulians"],
       [-3300, -1440, "Canaanites"],
     ],
@@ -2092,7 +2095,8 @@
     "dahurs": "Daur",
     "deccan peoples": [
       [-10000, -3001, "Deccan Mesolithic"],
-      [-3000, -1201, "Deccan Neolithic"],
+      [-3000, -1401, "Southern Ashmound"],
+      [-1400, -1201, "Jorwe Culture"],
       [-1200, -301, "Deccan Megalithic"],
       [-300, -30, "Dravidians"],
     ],
@@ -2125,7 +2129,7 @@
     ],
     "eastern steppe peoples": [
       [-10000, -6001, "Gobi Microlithic"],
-      [-6000, -3001, "Gobi Neolithic"],
+      [-6000, -3001, "Tamsagbulag"],
       [-3000, -1801, "Glazkovo"],
       [-1800, -1351, "Mönkhkhairkhan"],
       [-1350, -901, "Deer Stone-Khirigsuur"],
@@ -2141,14 +2145,15 @@
     ],
     "egyptians": [
       [-10000, -5501, "Nile Valley Foragers"],
-      [-5500, -4401, "Egyptian Neolithic"],
+      [-5500, -4401, "Fayum A & Merimde"],
       [-4400, -4001, "Badarian Culture"],
       [-4000, -3101, "Naqada Culture"],
       [-3100, -2925, "Egyptians"],
     ],
     "elamite people": [
       [-10000, -7801, "Zarzian Foragers"],
-      [-7800, -5501, "Zagros Neolithic"],
+      [-7800, -6001, "Jarmo & Ali Kosh"],
+      [-6000, -5501, "Susiana Ware"],
       [-5500, -3301, "Susiana-Bakun"],
       [-3300, -2701, "Proto-Elamites"],
       [-2700, -2350, "Elamites"],
@@ -2173,8 +2178,8 @@
     "gabon bantus": "Myene & Fang",
     "ganges plain peoples": [
       [-10000, -6501, "Ganga Mesolithic"],
-      [-6500, -2001, "Ganga Neolithic"],
-      [-2000, -1609, "Ganga Chalcolithic"],
+      [-6500, -2201, "Cord-Impressed Ware"],
+      [-2200, -1609, "Narhan & Black-Slipped Ware"],
     ],
     "goja alas": "Gayo-Alas",
     "gran chaco peoples": [
@@ -2217,7 +2222,8 @@
     ],
     "iranian plateau peoples": [
       [-10000, -6501, "East Iran Foragers"],
-      [-6500, -3201, "East Iran Neolithic"],
+      [-6500, -4201, "Cheshmeh-Ali & Sialk"],
+      [-4200, -3201, "Hissar & Yahya"],
       [-3200, -2501, "Helmand Culture"],
       [-2500, -1810, "Helmand & Jiroft"],
     ],
@@ -2414,7 +2420,7 @@
     "sabrians": "Sabirs",
     "saharan peoples": [
       [-10000, -6201, "Kiffian Foragers"],
-      [-6200, -4501, "Tassili Pastoralists"],
+      [-6200, -4501, "Dotted Wavy Line"],
       [-4500, -2501, "Tenerian Culture"],
       [-2500, -2025, "Saharan Pastoralists"],
     ],
@@ -2519,7 +2525,7 @@
     "viatchians": "Vyatichi",
     "west african peoples": [
       [-10000, -5001, "West African Foragers"],
-      [-5000, -2501, "West African Neolithic"],
+      [-5000, -2501, "Ounjougou Pottery"],
       [-2500, -1001, "Kintampo Culture"],
       [-1000, 399, "Early Gur & Kwa"],
       [400, 1395, "Gur & Early Akan"],
@@ -2538,8 +2544,9 @@
     ],
     "west siberian lowland peoples": [
       [-10000, -6001, "Ob-Irtysh Mesolithic"],
-      [-6000, -2501, "Ob-Irtysh Neolithic"],
-      [-2500, -501, "Ob-Irtysh Bronze"],
+      [-6000, -3001, "Boborykino-Koshkino"],
+      [-3000, -1701, "Samus-Krotovo"],
+      [-1700, -501, "Cherkaskul-Irmen"],
       [-500, 500, "Kulay"],
       [501, 1433, "Ob-Ugrians"],
     ],
@@ -2691,7 +2698,8 @@
       slices: [
         [-10000, -8001, "Iberomaurusians"],
         [-8000, -5401, "Capsians"],
-        [-5400, -3001, "Maghreb Neolithic"],
+        [-5400, -3801, "Cardial-Oranian"],
+        [-3800, -3001, "Kef el-Baroud"],
         [-3000, -2291, "Proto-Berbers"],
       ],
     },

@@ -1,8 +1,33 @@
 //Shared Stadestér label typography metrics, collision padding, viewport alignment, and priority comparators
 export type LabelHorizontalAnchor = 'start' | 'middle' | 'end'
 export type LabelVerticalBaseline = 'top' | 'center' | 'bottom'
+export type StadesterLabelAlignment = 'left' | 'center' | 'right'
 
 export let CARTOGRAPHIC_SLOT_COUNT = 8
+let SLOT_ORDER_CENTER: readonly number[] = [1, 2, 0, 3, 4, 5, 6, 7]
+let SLOT_ORDER_LEFT: readonly number[] = [0, 4, 5, 1, 2, 3, 6, 7]
+let SLOT_ORDER_RIGHT: readonly number[] = [3, 6, 7, 1, 2, 0, 4, 5]
+
+
+/**
+ * Returns the ordered 8-slot cartographic preference sequence for the requested label alignment
+ * preference (`left` -> `start`, `center` -> `middle`, `right` -> `end`).
+ *
+ * @param {StadesterLabelAlignment} [arg0_alignment='left']
+ *
+ * @returns {readonly number[]}
+ */
+export function getCartographicSlotOrder (arg0_alignment?: StadesterLabelAlignment): readonly number[] {
+  //Convert from parameters
+  let alignment = arg0_alignment
+
+  //Return statement
+  if (alignment === 'center')
+    return SLOT_ORDER_CENTER
+  if (alignment === 'right')
+    return SLOT_ORDER_RIGHT
+  return SLOT_ORDER_LEFT
+}
 
 export interface ViewportAlignedLabelBox {
   alignment_baseline: LabelVerticalBaseline
@@ -98,23 +123,33 @@ export function calcLabelFontSizePx (arg0_population: number, arg1_font_scale?: 
 
 
 /**
- * Computes the visual label pill half-height in CSS pixels (including Karla line height,
- * proportional vertical `backgroundPadding`, and capital underline clearance).
+ * Computes the visual label half-height in CSS pixels (including Karla line height,
+ * optional proportional vertical `backgroundPadding`, and capital underline clearance).
+ * When `arg2_no_padding` is `true` (e.g. 2px halo mode without background rectangle),
+ * pill padding is omitted and tight glyph + 2px halo clearance is returned.
  *
  * @param {number} arg0_font_size
  * @param {number} [arg1_font_scale=1.0]
+ * @param {boolean} [arg2_no_padding=false]
  *
  * @returns {number}
  */
-export function calcLabelHalfHeightPx (arg0_font_size: number, arg1_font_scale?: number): number {
+export function calcLabelHalfHeightPx (
+  arg0_font_size: number,
+  arg1_font_scale?: number,
+  arg2_no_padding?: boolean
+): number {
   //Convert from parameters
   let font_scale = (arg1_font_scale !== undefined && Number.isFinite(arg1_font_scale) && arg1_font_scale > 0)
     ? Math.max(0.5, Math.min(2.0, arg1_font_scale))
     : 1.0
   let font_size = (Number.isFinite(arg0_font_size) && arg0_font_size > 0) ? arg0_font_size : LABEL_FONT_MIN_PX
+  let no_padding = Boolean(arg2_no_padding)
 
   //Return statement
-  return (font_size*LABEL_HEIGHT_SCALE + LABEL_HEIGHT_PAD_PX*font_scale)*0.5
+  return no_padding
+    ? (font_size*1.16 + 4)*0.5
+    : (font_size*LABEL_HEIGHT_SCALE + LABEL_HEIGHT_PAD_PX*font_scale)*0.5
 }
 
 
@@ -138,19 +173,22 @@ export function calcLabelFontSizeFromHalfHeight (arg0_half_height: number): numb
 
 
 /**
- * Computes the horizontal label pill width in CSS pixels from a pre-measured em width, font size,
+ * Computes the horizontal label width in CSS pixels from a pre-measured em width, font size,
  * and proportional font scale, clamped below by `LABEL_MIN_WIDTH_PX` to preserve Minkowski dead-zone invariants.
+ * When `arg3_no_padding` is `true` (2px halo mode without background rectangle), pill padding is omitted.
  *
  * @param {number} arg0_em_width
  * @param {number} arg1_font_size
  * @param {number} [arg2_font_scale=1.0]
+ * @param {boolean} [arg3_no_padding=false]
  *
  * @returns {number}
  */
 export function calcLabelWidthPxFromEm (
   arg0_em_width: number,
   arg1_font_size: number,
-  arg2_font_scale?: number
+  arg2_font_scale?: number,
+  arg3_no_padding?: boolean
 ): number {
   //Convert from parameters
   let em_width = arg0_em_width
@@ -158,6 +196,7 @@ export function calcLabelWidthPxFromEm (
     ? Math.max(0.5, Math.min(2.0, arg2_font_scale))
     : 1.0
   let font_size = arg1_font_size
+  let no_padding = Boolean(arg3_no_padding)
 
   //Guard clauses
   if (!(em_width > 0))
@@ -166,8 +205,10 @@ export function calcLabelWidthPxFromEm (
   //Declare local instance variables
   let min_width = font_size < LABEL_FONT_MIN_PX
     ? Math.max(8, Math.round(LABEL_MIN_WIDTH_PX*(font_size/LABEL_FONT_MIN_PX)))
-    : LABEL_MIN_WIDTH_PX
-  let width_px = em_width*font_size*1.08 + LABEL_PILL_PAD_X*font_scale + 4
+    : (no_padding ? 8 : LABEL_MIN_WIDTH_PX)
+  let width_px = no_padding
+    ? em_width*font_size*1.04 + 4
+    : em_width*font_size*1.08 + LABEL_PILL_PAD_X*font_scale + 4
 
   //Return statement
   return Math.max(min_width, width_px)
@@ -406,6 +447,7 @@ export function computeViewportAlignedLabelLayout (
  * @param {number} arg8_viewport_w
  * @param {number} arg9_viewport_h
  * @param {ViewportAlignedLabelBox} arg10_out
+ * @param {boolean} [arg11_no_padding=false]
  *
  * @returns {boolean}
  */
@@ -420,13 +462,15 @@ export function computeCartographicLabelSlotLayout (
   arg7_pad_y: number,
   arg8_viewport_w: number,
   arg9_viewport_h: number,
-  arg10_out: ViewportAlignedLabelBox
+  arg10_out: ViewportAlignedLabelBox,
+  arg11_no_padding?: boolean
 ): boolean {
   //Convert from parameters
   let hh = arg5_hh
+  let no_padding = Boolean(arg11_no_padding)
   let out = arg10_out
-  let pad_x = arg6_pad_x
-  let pad_y = arg7_pad_y
+  let pad_x = no_padding ? 0 : arg6_pad_x
+  let pad_y = no_padding ? 0 : arg7_pad_y
   let rad = arg3_rad
   let slot_idx = arg0_slot_idx
   let sx = arg1_sx
@@ -452,7 +496,7 @@ export function computeCartographicLabelSlotLayout (
   let offset_x = 0
   let offset_y = 0
   let text_anchor: LabelHorizontalAnchor = 'start'
-  let vgap = rad + 5
+  let vgap = rad + (no_padding ? 3 : 5)
 
   //Function body
   if (slot_idx === 1) {
@@ -593,29 +637,32 @@ export function estimateStringLabelEm (arg0_text: string): number {
 
 
 /**
- * Estimates rendered horizontal label pill width in CSS pixels for a JS string, font size, and optional font scale.
+ * Estimates rendered horizontal label width in CSS pixels for a JS string, font size, and optional font scale.
  *
  * @param {string} arg0_text
  * @param {number} arg1_font_size
  * @param {number} [arg2_font_scale=1.0]
+ * @param {boolean} [arg3_no_padding=false]
  *
  * @returns {number}
  */
 export function estimateStringLabelWidthPx (
   arg0_text: string,
   arg1_font_size: number,
-  arg2_font_scale?: number
+  arg2_font_scale?: number,
+  arg3_no_padding?: boolean
 ): number {
   //Convert from parameters
   let font_scale = arg2_font_scale
   let font_size = arg1_font_size
+  let no_padding = arg3_no_padding
   let text = arg0_text
 
   //Declare local instance variables
   let em_sum = estimateStringLabelEm(text)
 
   //Return statement
-  return calcLabelWidthPxFromEm(em_sum, font_size, font_scale)
+  return calcLabelWidthPxFromEm(em_sum, font_size, font_scale, no_padding)
 }
 
 

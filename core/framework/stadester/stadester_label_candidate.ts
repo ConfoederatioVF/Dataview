@@ -15,12 +15,14 @@ import {
   computeCartographicLabelSlotLayout,
   computeViewportAlignedLabelLayout,
   estimateStringLabelWidthPx,
+  getCartographicSlotOrder,
   isCityMarkerInViewport,
   LABEL_DOT_GAP_PX,
   LABEL_EDGE_REALIGN_X_GUARD_PX,
   LABEL_EDGE_REALIGN_Y_GUARD_PX,
   LABEL_MIN_WIDTH_PX,
   LABEL_VIEWPORT_EDGE_PAD_PX,
+  type StadesterLabelAlignment,
   type ViewportAlignedLabelBox,
 } from './stadester_label_metrics.ts'
 import {
@@ -123,7 +125,9 @@ export interface PlacerState {
   is_equal_earth: boolean
   is_globe: boolean
   is_unit_contrast: boolean
+  label_alignment: StadesterLabelAlignment
   label_font_scale: number
+  label_halo: boolean
   label_pad_x: number
   label_pad_y: number
   lbl_wrap: boolean
@@ -243,7 +247,7 @@ function computeCapitalNationalWidthPx (
     : meta.short_name
 
   //Return statement
-  return estimateStringLabelWidthPx(effective_text, arg2_font_size, st.label_font_scale)
+  return estimateStringLabelWidthPx(effective_text, arg2_font_size, st.label_font_scale, st.label_halo)
 }
 
 
@@ -269,8 +273,10 @@ function findFallbackCartographicSlot (
   arg5_hh: number
 ): boolean {
   let st = arg0_st
-  for (let slot = 1; slot < CARTOGRAPHIC_SLOT_COUNT; slot++) {
-    if (!computeCartographicLabelSlotLayout(slot, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, st.window_w, st.window_h, tmp_aligned_box))
+  let slot_order = getCartographicSlotOrder(st.label_alignment)
+  for (let rank = 1; rank < CARTOGRAPHIC_SLOT_COUNT; rank++) {
+    let slot = slot_order[rank]
+    if (!computeCartographicLabelSlotLayout(slot, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, st.window_w, st.window_h, tmp_aligned_box, st.label_halo))
       continue
     if (!collidesInFlatGrid(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
       return true
@@ -322,6 +328,30 @@ function resolveBoxWithFallback (
   let st = arg0_st
   let win_w = st.window_w
   let win_h = st.window_h
+
+  if (st.label_alignment !== 'left' || st.label_halo) {
+    let slot_order = getCartographicSlotOrder(st.label_alignment)
+    let limit = arg6_allow_multislot ? CARTOGRAPHIC_SLOT_COUNT : 1
+    let any_fitted = false
+    for (let rank = 0; rank < limit; rank++) {
+      let slot = slot_order[rank]
+      if (!computeCartographicLabelSlotLayout(slot, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box, st.label_halo))
+        continue
+      any_fitted = true
+      if (st.use_collision && st.placed_n > 0) {
+        if (collidesInFlatGrid(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+          continue
+      }
+      return true
+    }
+    if (!any_fitted && !arg6_allow_multislot) {
+      computeViewportAlignedLabelLayout(arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
+      if (!st.use_collision || st.placed_n === 0 || !collidesInFlatGrid(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+        return true
+    }
+    return false
+  }
+
   let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, win_w*0.1, win_h*0.1)
   let box_x1 = arg1_sx + arg3_rad + LABEL_DOT_GAP_PX
   let box_x2 = box_x1 + arg4_tw
@@ -936,16 +966,16 @@ export function tryPlaceLabelCandidate (
 
   let tw: number
   let hh: number
-  if (st.label_font_scale !== 1 || (is_c && st.show_national_labels)) {
+  if (st.label_font_scale !== 1 || st.label_halo || (is_c && st.show_national_labels)) {
     let fs_v = calcLabelFontSizePx(pop, st.label_font_scale)
-    hh = calcLabelHalfHeightPx(fs_v, st.label_font_scale)
+    hh = calcLabelHalfHeightPx(fs_v, st.label_font_scale, st.label_halo)
     if (is_c && st.show_national_labels) {
       tw = computeCapitalNationalWidthPx(st, s_idx, fs_v)
     } else {
       let em_w = getCachedShortNameEm(st.slice, st.render_cache, s_idx, st.req.displayOptions)
       if (em_w <= 0)
         return false
-      tw = calcLabelWidthPxFromEm(em_w, fs_v, st.label_font_scale)
+      tw = calcLabelWidthPxFromEm(em_w, fs_v, st.label_font_scale, st.label_halo)
     }
     if (tw <= 0)
       return false

@@ -390,6 +390,12 @@ export function parseUrlState (
       let lb = parseBoolToken(sm.lb)
       if (lb !== undefined)
         stad_ov.showLabels = lb
+      if (sm.la === 'l' || sm.la === 'left')
+        stad_ov.labelAlignment = 'left'
+      else if (sm.la === 'c' || sm.la === 'center')
+        stad_ov.labelAlignment = 'center'
+      else if (sm.la === 'r' || sm.la === 'right')
+        stad_ov.labelAlignment = 'right'
       let lbg = parseHexColourToken(sm.lbg)
       if (lbg)
         stad_ov.labelBackgroundColor = lbg
@@ -399,6 +405,9 @@ export function parseUrlState (
       let lfs = parseNumberToken(sm.lfs, 0.5, 2.0)
       if (lfs !== undefined)
         stad_ov.labelFontSize = lfs
+      let lh = parseBoolToken(sm.lh)
+      if (lh !== undefined)
+        stad_ov.labelHalo = lh
       let lo = parseNumberToken(sm.lo, 0, 1.0)
       if (lo !== undefined)
         stad_ov.labelOpacity = lo

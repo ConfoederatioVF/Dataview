@@ -375,9 +375,11 @@ export function buildShareUrl (
     let def_bs = s_defaults.bubbleSize ?? 0.4
     let def_lc = s_defaults.largeCityContrast ?? 1.0
     let def_lb = s_defaults.showLabels ?? true
+    let def_la = s_defaults.labelAlignment ?? 'left'
     let def_lbg = s_defaults.labelBackgroundColor ?? '#000000'
     let def_col = s_defaults.labelCollision ?? true
     let def_lfs = s_defaults.labelFontSize ?? 1.0
+    let def_lh = s_defaults.labelHalo ?? false
     let def_lo = s_defaults.labelOpacity ?? 1.0
     let def_hc = s_defaults.heuristicCulling ?? true
     let def_cap = s_defaults.showCapitals ?? true
@@ -409,6 +411,8 @@ export function buildShareUrl (
       st_diff.largeCityContrast = snap.stadesterConfig.largeCityContrast
     if (snap.stadesterConfig.showLabels !== def_lb)
       st_diff.showLabels = snap.stadesterConfig.showLabels
+    if ((snap.stadesterConfig.labelAlignment ?? 'left') !== def_la)
+      st_diff.labelAlignment = snap.stadesterConfig.labelAlignment ?? 'left'
     let cur_lbg_tok = encodeColourUrlToken(snap.stadesterConfig.labelBackgroundColor || '#000000')
     if (cur_lbg_tok && !areCssColoursEqual(snap.stadesterConfig.labelBackgroundColor || '#000000', def_lbg))
       st_diff.labelBackgroundColor = `#${cur_lbg_tok}`
@@ -416,6 +420,8 @@ export function buildShareUrl (
       st_diff.labelCollision = snap.stadesterConfig.labelCollision
     if (snap.stadesterConfig.labelFontSize !== undefined && Math.abs(snap.stadesterConfig.labelFontSize - def_lfs) > 0.005)
       st_diff.labelFontSize = snap.stadesterConfig.labelFontSize
+    if (Boolean(snap.stadesterConfig.labelHalo) !== def_lh)
+      st_diff.labelHalo = Boolean(snap.stadesterConfig.labelHalo)
     if (snap.stadesterConfig.labelOpacity !== undefined && Math.abs(snap.stadesterConfig.labelOpacity - def_lo) > 0.005)
       st_diff.labelOpacity = snap.stadesterConfig.labelOpacity
     if (Boolean(snap.stadesterConfig.heuristicCulling ?? true) !== def_hc)
@@ -905,6 +911,8 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`lc:${formatCompactNumber(s.largeCityContrast, 2)}`)
   if (s.showLabels !== undefined)
     parts.push(`lb:${s.showLabels ? 1 : 0}`)
+  if (s.labelAlignment === 'left' || s.labelAlignment === 'center' || s.labelAlignment === 'right')
+    parts.push(`la:${s.labelAlignment[0]}`)
   if (s.labelBackgroundColor) {
     let lbg_tok = encodeColourUrlToken(s.labelBackgroundColor)
     if (lbg_tok)
@@ -914,6 +922,8 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`col:${s.labelCollision ? 1 : 0}`)
   if (s.labelFontSize !== undefined)
     parts.push(`lfs:${formatCompactNumber(s.labelFontSize, 2)}`)
+  if (s.labelHalo !== undefined)
+    parts.push(`lh:${s.labelHalo ? 1 : 0}`)
   if (s.labelOpacity !== undefined)
     parts.push(`lo:${formatCompactNumber(s.labelOpacity, 2)}`)
   if (s.heuristicCulling !== undefined)

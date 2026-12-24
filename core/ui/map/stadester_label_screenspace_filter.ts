@@ -7,11 +7,13 @@ import {
   compareLabelsByPriorityAsc,
   computeCartographicLabelSlotLayout,
   estimateStringLabelWidthPx,
+  getCartographicSlotOrder,
   isCityMarkerInViewport,
   LABEL_COLLISION_PAD_X,
   LABEL_COLLISION_PAD_Y,
   type LabelHorizontalAnchor,
   type LabelVerticalBaseline,
+  type StadesterLabelAlignment,
   type ViewportAlignedLabelBox,
 } from '@framework/stadester/stadester_label_metrics.ts'
 import { calcMercatorYFast } from '@framework/stadester/stadester_subquad.ts'
@@ -27,7 +29,9 @@ export interface ScreenspaceLabelFilterOptions {
   enableCollision?: boolean
   excludedScreenBoxes?: ScreenspaceOccupiedBox[]
   fontReady?: boolean
+  labelAlignment?: StadesterLabelAlignment
   labelFontSize?: number
+  labelHalo?: boolean
   outOccupiedBoxes?: ScreenspaceOccupiedBox[]
   previousOutput?: any[] | null
 }
@@ -336,11 +340,13 @@ function measureRenderedLabelPillWidthPx (
   arg0_text: string,
   arg1_font_size: number,
   arg2_pad_x: number,
-  arg3_font_family: string
+  arg3_font_family: string,
+  arg4_no_padding?: boolean
 ): number {
   //Convert from parameters
   let font_family = arg3_font_family
   let font_size = arg1_font_size
+  let no_padding = Boolean(arg4_no_padding)
   let pad_x = arg2_pad_x
   let text = arg0_text
 
@@ -383,8 +389,10 @@ function measureRenderedLabelPillWidthPx (
   }
 
   //Return statement
-  //Account for Deck.gl FontAtlasManager per-glyph integer ceiling & SDF advance padding
-  return em_sum*font_size*1.12 + pad_x*2 + 6
+  //Account for Deck.gl FontAtlasManager per-glyph integer ceiling & SDF advance padding; omit pill padding in 2px halo mode
+  return no_padding
+    ? em_sum*font_size*1.04 + 4
+    : em_sum*font_size*1.12 + pad_x*2 + 6
 }
 
 
@@ -433,13 +441,18 @@ export function filterStadesterLabelsInScreenspace (
   let half_w = viewport_w*0.5
   let is_cartesian = projection === 'EqualEarth' || projection === 'Equirectangular'
   let is_globe = projection === 'Globe'
+  let label_alignment: StadesterLabelAlignment = options.labelAlignment === 'center' || options.labelAlignment === 'right'
+    ? options.labelAlignment
+    : 'left'
   let label_font_scale = (options.labelFontSize !== undefined && Number.isFinite(options.labelFontSize))
     ? Math.max(0.5, Math.min(2.0, options.labelFontSize))
     : 1.0
+  let label_halo = Boolean(options.labelHalo)
   let n = labels.length
-  let pad_x = 4*label_font_scale
-  let pad_y = 2*label_font_scale
+  let pad_x = label_halo ? 0 : 4*label_font_scale
+  let pad_y = label_halo ? 0 : 2*label_font_scale
   let prev_out = options.previousOutput
+  let slot_order = getCartographicSlotOrder(label_alignment)
 
   //Function body
   //Ensure ascending priority order (non-capitals ascending first, then capitals ascending last)
@@ -641,9 +654,9 @@ export function filterStadesterLabelsInScreenspace (
 
     let label_text = typeof lbl.shortName === 'string' ? lbl.shortName : ''
     let fs = calcLabelFontSizePx(lbl.population, label_font_scale)
-    let hh = calcLabelHalfHeightPx(fs, label_font_scale)
-    let est_tw = estimateStringLabelWidthPx(label_text, fs, label_font_scale)
-    let meas_tw = measureRenderedLabelPillWidthPx(label_text, fs, pad_x, font_family)
+    let hh = calcLabelHalfHeightPx(fs, label_font_scale, label_halo)
+    let est_tw = estimateStringLabelWidthPx(label_text, fs, label_font_scale, label_halo)
+    let meas_tw = measureRenderedLabelPillWidthPx(label_text, fs, pad_x, font_family, label_halo)
     let tw = meas_tw > est_tw ? meas_tw : est_tw
     if (tw <= 0) {
       all_source_unchanged = false
@@ -657,8 +670,9 @@ export function filterStadesterLabelsInScreenspace (
     let box_y1 = 0
     let box_y2 = 0
 
-    for (let slot_idx = 0; slot_idx < CARTOGRAPHIC_SLOT_COUNT; slot_idx++) {
-      if (!computeCartographicLabelSlotLayout(slot_idx, sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box))
+    for (let slot_rank = 0; slot_rank < CARTOGRAPHIC_SLOT_COUNT; slot_rank++) {
+      let slot_idx = slot_order[slot_rank]
+      if (!computeCartographicLabelSlotLayout(slot_idx, sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box, label_halo))
         continue
       let cx1 = tmp_aligned_box.box_x1
       let cx2 = tmp_aligned_box.box_x2

@@ -938,6 +938,15 @@ export default defineConfig({
   },
   optimizeDeps: {
     entries: ['index.html'],
+    include: [
+      'react',
+      'react-dom',
+      'react-dom/client',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+      'echarts',
+      'echarts-for-react',
+    ],
   },
   server: {
     port: 15000,
@@ -977,6 +986,12 @@ export default defineConfig({
   },
   plugins: [dataviewBackendPlugin(), react(), tailwindcss()],
   resolve: {
+    dedupe: [
+      'react',
+      'react-dom',
+      'react/jsx-runtime',
+      'react/jsx-dev-runtime',
+    ],
     alias: {
       '@': path.resolve(import.meta.dirname, './core'),
       '@core': path.resolve(import.meta.dirname, './core'),

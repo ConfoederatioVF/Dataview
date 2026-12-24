@@ -8,6 +8,11 @@ import {
   getStadesterModernMaxYear,
   type BinaryDatasetStore,
 } from './stadester_binary_format.ts'
+import {
+  collectUncoveredMacroCellLeaders,
+  finaliseWireSelectionWithReserve,
+  mergeBBoxNonCapsWithReserve,
+} from './stadester_spatial_reserve.ts'
 import { getCachedActiveCapitalStateIdsForYear } from './stadester_store_accel.ts'
 import type { StadesterQueryOptions } from './stadester_types.ts'
 import {
@@ -630,16 +635,32 @@ export function selectBinaryCitiesForWire (
     if (cap_n > 1)
       cap_ord.sort((arg0_a, arg1_b) => cap_pops[arg1_b] - cap_pops[arg0_a])
 
-    let non_cap_res = (max_cities > 0 && cap_n >= max_cities)
+    let max_nc_slots = max_cities > 0 ? Math.max(0, max_cities - cap_n) : 0
+    let raw_non_cap = (max_cities > 0 && cap_n >= max_cities)
       ? { count: 0, idxs: new Uint32Array(0), pops: new Float64Array(0) }
       : selectBBoxNonCapsFromSnapshot(
           snap,
           bbox,
           min_pop,
-          max_cities > 0 ? (max_cities - cap_n) : 0,
+          max_nc_slots,
           cap_stamp,
           cap_gen
         )
+    let non_cap_res = mergeBBoxNonCapsWithReserve(
+      store,
+      target_year,
+      min_pop,
+      max_nc_slots,
+      bbox,
+      cap_candidates,
+      raw_non_cap.idxs,
+      raw_non_cap.pops,
+      raw_non_cap.count,
+      cap_stamp,
+      cap_gen,
+      heap_stamp,
+      heap_gen
+    )
 
     let nc_n = non_cap_res.count
     let nc_idxs = non_cap_res.idxs
@@ -871,11 +892,36 @@ export function selectBinaryCitiesForWire (
     }
   }
 
+  //Macro-cell spatial reserve: guarantee inhabited sparse 10°×10° regions (e.g. Siberia/Yakutia/Far East)
+  //retain at least their largest active regional city when max_cities truncates small cities
+  let reserve_len = 0
+  let reserve_idxs: Uint32Array | null = null
+  let reserve_pops: Float64Array | null = null
+  if (use_heap && max_cities > 0 && heap_len >= max_cities) {
+    let res = collectUncoveredMacroCellLeaders(
+      store,
+      target_year,
+      min_pop,
+      cap_candidates,
+      heap_idxs,
+      heap_len,
+      cap_stamp,
+      cap_gen,
+      heap_stamp,
+      heap_gen,
+      has_bbox && bbox ? bbox : undefined
+    )
+    reserve_len = res.count
+    reserve_idxs = res.idxs
+    reserve_pops = res.pops
+  }
+
   //Merge capitals and non-capitals cleanly and sort descending by population
   let non_cap_len = use_heap ? heap_len : flat_len
   let non_cap_idxs = use_heap ? heap_idxs : flat_idxs
   let non_cap_pops = use_heap ? heap_pops : flat_pops
   let cap_len = cap_candidates.length
+  let is_reserved_mask = reserve_len > 0 ? new Uint8Array(cap_len + non_cap_len + reserve_len) : null
 
   if (!preserve_capitals && use_heap) {
     for (let i = 0; i < non_cap_len; i++) {
@@ -887,7 +933,7 @@ export function selectBinaryCitiesForWire (
     }
   }
 
-  let total_raw = cap_len + non_cap_len
+  let total_raw = cap_len + non_cap_len + reserve_len
   let merged_idxs = new Uint32Array(total_raw)
   let merged_pops = new Float64Array(total_raw)
   let merged_caps = new Uint8Array(total_raw)
@@ -903,82 +949,38 @@ export function selectBinaryCitiesForWire (
     merged_pops[dst] = non_cap_pops[i]
     merged_caps[dst] = cap_stamp[non_cap_idxs[i]] === cap_gen ? 1 : 0
   }
+  if (reserve_len > 0 && reserve_idxs && reserve_pops && is_reserved_mask) {
+    for (let i = 0; i < reserve_len; i++) {
+      let dst = cap_len + non_cap_len + i
+      merged_idxs[dst] = reserve_idxs[i]
+      merged_pops[dst] = reserve_pops[i]
+      merged_caps[dst] = 0
+      is_reserved_mask[dst] = 1
+    }
+  }
 
   let order = new Uint32Array(total_raw)
   for (let i = 0; i < total_raw; i++)
     order[i] = i
   sortIndicesDescByPop(order, merged_pops)
 
-  let final_count = total_raw
-  if (max_cities > 0 && max_cities < total_raw) {
-    final_count = max_cities
-  }
-
-  let out_idxs = new Uint32Array(final_count)
-  let out_pops = new Float64Array(final_count)
-  let out_caps = new Uint8Array(final_count)
-
-  if (max_cities > 0 && max_cities < total_raw && preserve_capitals) {
-    let caps_outside = 0
-    for (let i = max_cities; i < total_raw; i++) {
-      if (merged_caps[order[i]] === 1)
-        caps_outside++
-    }
-    if (caps_outside === 0) {
-      for (let i = 0; i < max_cities; i++) {
-        let oi = order[i]
-        out_idxs[i] = merged_idxs[oi]
-        out_pops[i] = merged_pops[oi]
-        out_caps[i] = merged_caps[oi]
-      }
-    } else {
-      let kept_cap_order: number[] = []
-      let kept_non_order: number[] = []
-      for (let i = 0; i < total_raw; i++) {
-        let oi = order[i]
-        if (merged_caps[oi] === 1)
-          kept_cap_order.push(oi)
-        else if (i < max_cities)
-          kept_non_order.push(oi)
-      }
-      let slots_non_cap = Math.max(0, max_cities - kept_cap_order.length)
-      let combined_len = kept_cap_order.length + Math.min(slots_non_cap, kept_non_order.length)
-      let pick_order = new Uint32Array(combined_len)
-      let p_cur = 0
-      for (let i = 0; i < kept_cap_order.length; i++)
-        pick_order[p_cur++] = kept_cap_order[i]
-      for (let i = 0; i < slots_non_cap && i < kept_non_order.length; i++)
-        pick_order[p_cur++] = kept_non_order[i]
-      pick_order.sort((arg0_a, arg1_b) => merged_pops[arg1_b] - merged_pops[arg0_a])
-      if (p_cur > out_idxs.length) {
-        out_idxs = new Uint32Array(p_cur)
-        out_pops = new Float64Array(p_cur)
-        out_caps = new Uint8Array(p_cur)
-      }
-      final_count = p_cur
-      for (let i = 0; i < p_cur; i++) {
-        let oi = pick_order[i]
-        out_idxs[i] = merged_idxs[oi]
-        out_pops[i] = merged_pops[oi]
-        out_caps[i] = merged_caps[oi]
-      }
-    }
-  } else {
-    for (let i = 0; i < final_count; i++) {
-      let oi = order[i]
-      out_idxs[i] = merged_idxs[oi]
-      out_pops[i] = merged_pops[oi]
-      out_caps[i] = merged_caps[oi]
-    }
-  }
+  let finalised = finaliseWireSelectionWithReserve(
+    merged_idxs,
+    merged_pops,
+    merged_caps,
+    order,
+    max_cities,
+    preserve_capitals,
+    is_reserved_mask
+  )
 
   //Return statement
   return {
     auth_cap_by_idx,
-    count: final_count,
-    idxs: out_idxs.subarray(0, final_count),
-    is_cap: out_caps.subarray(0, final_count),
-    pops: out_pops.subarray(0, final_count),
+    count: finalised.count,
+    idxs: finalised.idxs,
+    is_cap: finalised.is_cap,
+    pops: finalised.pops,
     sid_by_idx,
   }
 }

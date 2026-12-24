@@ -45,7 +45,7 @@ interface DvrsV2HeaderMeta {
 
 interface PendingStripeJob {
   reject: (arg0_err: Error) => void
-  resolve: (arg0_res: { isU8: boolean; outBuf: ArrayBuffer; rows: number; stripeIdx: number; width: number; y0: number }) => void
+  resolve: (arg0_res: { isRg8?: boolean; isU8: boolean; outBuf: ArrayBuffer; rows: number; stripeIdx: number; width: number; y0: number }) => void
 }
 
 let next_worker_job_id = 1
@@ -239,14 +239,14 @@ function getOrInitWorkerPool (): Worker[] {
  *
  * @returns {Promise<{ isU8: boolean; outBuf: ArrayBuffer; rows: number; stripeIdx: number; width: number; y0: number }>}
  */
-function dispatchStripeToWorker (
+export function dispatchStripeToWorker (
   arg0_stripe_idx: number,
   arg1_y0: number,
   arg2_rows: number,
   arg3_width: number,
   arg4_codec: number,
   arg5_comp_buf: ArrayBuffer
-): Promise<{ isU8: boolean; outBuf: ArrayBuffer; rows: number; stripeIdx: number; width: number; y0: number }> {
+): Promise<{ isRg8?: boolean; isU8: boolean; outBuf: ArrayBuffer; rows: number; stripeIdx: number; width: number; y0: number }> {
   //Convert from parameters
   let codec = arg4_codec
   let comp_buf = arg5_comp_buf

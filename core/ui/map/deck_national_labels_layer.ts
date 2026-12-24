@@ -596,12 +596,14 @@ function minDistanceToBBoxKm (
 
 export interface BuildNationalLabelsLayerOptions {
   bordersData: any
+  excludedScreenBoxes?: ScreenspaceOccupiedBox[]
   fontReady?: boolean
   isLightMode?: boolean
   lockedCityBoxes: ScreenspaceOccupiedBox[]
   matchedCapitalByName?: Map<string, [number, number]>
   matchedCapitalByStateId: Map<string, [number, number]>
   matchedCapitalNames: Set<string>
+  outOccupiedBoxes?: ScreenspaceOccupiedBox[]
   projection: ProjectionType
   settlementsEnabled: boolean
   stadesterConfig?: StadesterConfig
@@ -624,11 +626,13 @@ export interface BuildNationalLabelsLayerOptions {
 export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLayerOptions): any[] {
   //Convert from parameters
   let borders_data = arg0_options.bordersData
+  let excluded_boxes = arg0_options.excludedScreenBoxes || []
   let font_ready = Boolean(arg0_options.fontReady)
   let locked_city_boxes = arg0_options.lockedCityBoxes || []
   let matched_cap_by_name = arg0_options.matchedCapitalByName
   let matched_cap_by_sid = arg0_options.matchedCapitalByStateId
   let matched_cap_names = arg0_options.matchedCapitalNames
+  let out_occupied_boxes = arg0_options.outOccupiedBoxes
   let projection = arg0_options.projection
   let settlements_enabled = arg0_options.settlementsEnabled
   let stadester_config = arg0_options.stadesterConfig
@@ -819,6 +823,11 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
   }> = []
 
   let collidesWithOccupied = (arg0_x1: number, arg1_y1: number, arg2_x2: number, arg3_y2: number): boolean => {
+    for (let k = 0; k < excluded_boxes.length; k++) {
+      let ex = excluded_boxes[k]
+      if (arg2_x2 > ex.x1 - 4 && arg0_x1 < ex.x2 + 4 && arg3_y2 > ex.y1 - 4 && arg1_y1 < ex.y2 + 4)
+        return true
+    }
     for (let k = 0; k < occupied.length; k++) {
       let b = occupied[k]
       if (arg1_y1 >= b.y2 + LABEL_COLLISION_PAD_Y || arg3_y2 <= b.y1 - LABEL_COLLISION_PAD_Y)
@@ -877,6 +886,8 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
       if (collidesWithOccupied(x1, y1, x2, y2))
         return false
       occupied.push({ x1, x2, y1, y2 })
+      if (out_occupied_boxes)
+        out_occupied_boxes.push({ x1, x2, y1, y2 })
       chosen_sx = cx
       chosen_sy = cy
       chosen_off = [arg2_ox, arg3_oy]

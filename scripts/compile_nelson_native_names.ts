@@ -600,6 +600,7 @@ function main (): void {
   let ne_path = defines.filepaths.natural_earth
   let out_path = defines.filepaths.atlas_nelson_native_names || path.join(FilepathDefines.getProjectRoot(), 'data', 'atlas', 'nelson_native_names.json.gz')
   let overrides_path = path.join(FilepathDefines.getProjectRoot(), 'common', 'layers', 'nelson_native_names_overrides.json5')
+  let short_names_path = path.join(FilepathDefines.getProjectRoot(), 'common', 'layers', 'polity_short_names.json5')
   let start_ms = Date.now()
 
   //Guard clauses
@@ -793,39 +794,194 @@ function main (): void {
   for (let tr of active_tracks.values())
     finished_tracks.push(tr)
 
-  //Build compact deduplicated name table & numeric tuple intervals
+  //Load year-varying native name overrides & pre-3000BC extras from common/layers/polity_short_names.json5
+  type YearSlice = [number, number, string | null]
+  let native_name_overrides = new Map<string, string | YearSlice[]>()
+  let prehistoric_extras: Array<{ fontScale: number; lat: number; lon: number; slices: YearSlice[] }> = []
+  if (fs.existsSync(short_names_path)) {
+    let parsed_sn = JSON5.parse(fs.readFileSync(short_names_path, 'utf8'))
+    let raw_nno = parsed_sn?.nativeNameOverrides || {}
+    for (let k of Object.keys(raw_nno)) {
+      let lk = k.toLowerCase().trim()
+      let val = raw_nno[k]
+      if (!lk)
+        continue
+      if (typeof val === 'string' && val.trim()) {
+        native_name_overrides.set(lk, val.trim())
+      } else if (Array.isArray(val)) {
+        let sl: YearSlice[] = []
+        for (let row of val) {
+          if (Array.isArray(row) && row.length >= 3 && typeof row[0] === 'number' && typeof row[1] === 'number')
+            sl.push([row[0], row[1], row[2] === null ? null : String(row[2]).trim()])
+        }
+        if (sl.length > 0)
+          native_name_overrides.set(lk, sl)
+      }
+    }
+    let raw_extras = Array.isArray(parsed_sn?.nativeNamePrehistoricExtras) ? parsed_sn.nativeNamePrehistoricExtras : []
+    for (let ex of raw_extras) {
+      if (!ex || typeof ex.lon !== 'number' || typeof ex.lat !== 'number')
+        continue
+      let fscl = typeof ex.font_scale === 'number' ? ex.font_scale : (typeof ex.fontScale === 'number' ? ex.fontScale : 1.0)
+      let sl: YearSlice[] = []
+      if (Array.isArray(ex.slices)) {
+        for (let row of ex.slices) {
+          if (Array.isArray(row) && row.length >= 3 && typeof row[0] === 'number' && typeof row[1] === 'number' && row[2])
+            sl.push([row[0], row[1], String(row[2]).trim()])
+        }
+      } else if (typeof ex.name === 'string' && typeof ex.start_year === 'number' && typeof ex.end_year === 'number') {
+        sl.push([ex.start_year, ex.end_year, ex.name.trim()])
+      }
+      if (sl.length > 0)
+        prehistoric_extras.push({ fontScale: fscl, lat: ex.lat, lon: ex.lon, slices: sl })
+    }
+  }
+
+  //Build compact deduplicated name table & numeric tuple intervals (extended back to -10000 / 10000BC)
+  let PREHISTORIC_MIN_YEAR = -10000
+  let earliest_svg_year = svg_files[0]?.year ?? -3000
   let name_to_idx = new Map<string, number>()
   let names: string[] = []
-  let intervals: Array<[number, number, number, number, number, number]> = []
+  let expanded_tracks: Array<{ end_year: number; lat: number; lon: number; name: string; norm_scale: number; start_year: number }> = []
 
-  //Sort intervals by start_year, then descending font_size (so major regional peoples win collision ties)
-  finished_tracks.sort((arg0_a, arg1_b) => {
-    if (arg0_a.start_year !== arg1_b.start_year)
-      return arg0_a.start_year - arg1_b.start_year
-    return (arg1_b.font_size_sum/arg1_b.samples) - (arg0_a.font_size_sum/arg0_a.samples)
-  })
+  let emitTrackWithOverrides = (
+    arg0_name: string,
+    arg1_start: number,
+    arg2_end: number,
+    arg3_lon: number,
+    arg4_lat: number,
+    arg5_scale: number
+  ) => {
+    let lk = arg0_name.toLowerCase().trim()
+    let ov = native_name_overrides.get(lk)
+    if (!ov) {
+      expanded_tracks.push({
+        end_year: arg2_end,
+        lat: arg4_lat,
+        lon: arg3_lon,
+        name: arg0_name,
+        norm_scale: arg5_scale,
+        start_year: arg1_start,
+      })
+      return
+    }
+    if (typeof ov === 'string') {
+      expanded_tracks.push({
+        end_year: arg2_end,
+        lat: arg4_lat,
+        lon: arg3_lon,
+        name: ov,
+        norm_scale: arg5_scale,
+        start_year: arg1_start,
+      })
+      return
+    }
+    //Split track along chronological year slices `[slice_min, slice_max, slice_label]`
+    let emitted_any = false
+    for (let s = 0; s < ov.length; s++) {
+      let [s_min, s_max, s_lbl] = ov[s]
+      let lo = Math.max(arg1_start, s_min)
+      let hi = Math.min(arg2_end, s_max)
+      if (lo > hi)
+        continue
+      emitted_any = true
+      if (s_lbl === null || s_lbl.length === 0)
+        continue
+      expanded_tracks.push({
+        end_year: hi,
+        lat: arg4_lat,
+        lon: arg3_lon,
+        name: s_lbl,
+        norm_scale: arg5_scale,
+        start_year: lo,
+      })
+    }
+    if (!emitted_any) {
+      let fallback_lbl = arg1_start < ov[0][0] ? ov[0][2] : ov[ov.length - 1][2]
+      if (fallback_lbl) {
+        expanded_tracks.push({
+          end_year: arg2_end,
+          lat: arg4_lat,
+          lon: arg3_lon,
+          name: fallback_lbl,
+          norm_scale: arg5_scale,
+          start_year: arg1_start,
+        })
+      }
+    }
+  }
 
   for (let i = 0; i < finished_tracks.length; i++) {
     let tr = finished_tracks[i]
+    let avg_lon = tr.lon_sum/tr.samples
+    let avg_lat = tr.lat_sum/tr.samples
+    let avg_fs = tr.font_size_sum/tr.samples
+    let norm_scale = Math.max(0.75, Math.min(1.45, 0.72 + Math.log10(Math.max(20, avg_fs)/20)*0.48))
+    let lk = tr.name.toLowerCase().trim()
+
+    //Fix Nelson corner-inset legend placements in the Southern/North Pacific ocean
+    if (lk === 'polynesian people' && avg_lat < -45)
+      continue
+    if (lk === 'melanesian people' && avg_lat < -45) {
+      avg_lon = 158.0
+      avg_lat = -10.5
+    } else if (lk === 'micronesian people' && avg_lat > 45) {
+      avg_lon = 150.0
+      avg_lat = 8.5
+    }
+
+    //Extend baseline earliest Nelson regions (<= -2900) seamlessly back to 10000BC (-10000)
+    let eff_start = tr.start_year <= (earliest_svg_year + 100) ? PREHISTORIC_MIN_YEAR : tr.start_year
+    //Extend Polynesian Pacific track back to Lapita settlement (-1185) after dropping bogus corner-inset track
+    if (lk === 'polynesian people' && tr.start_year === -112)
+      eff_start = -1185
+
+    emitTrackWithOverrides(tr.name, eff_start, tr.end_year, avg_lon, avg_lat, norm_scale)
+  }
+
+  //Append curated prehistoric extras from polity_short_names.json5 for global 10000BC-3000BC coverage
+  for (let i = 0; i < prehistoric_extras.length; i++) {
+    let ex = prehistoric_extras[i]
+    for (let s = 0; s < ex.slices.length; s++) {
+      let [s_min, s_max, s_lbl] = ex.slices[s]
+      if (!s_lbl)
+        continue
+      expanded_tracks.push({
+        end_year: s_max,
+        lat: ex.lat,
+        lon: ex.lon,
+        name: s_lbl,
+        norm_scale: Math.max(0.75, Math.min(1.45, ex.fontScale)),
+        start_year: s_min,
+      })
+    }
+  }
+
+  let intervals: Array<[number, number, number, number, number, number]> = []
+
+  //Sort intervals by start_year, then descending font_scale (so major regional peoples win collision ties)
+  expanded_tracks.sort((arg0_a, arg1_b) => {
+    if (arg0_a.start_year !== arg1_b.start_year)
+      return arg0_a.start_year - arg1_b.start_year
+    return arg1_b.norm_scale - arg0_a.norm_scale
+  })
+
+  for (let i = 0; i < expanded_tracks.length; i++) {
+    let tr = expanded_tracks[i]
     let n_idx = name_to_idx.get(tr.name)
     if (n_idx === undefined) {
       n_idx = names.length
       name_to_idx.set(tr.name, n_idx)
       names.push(tr.name)
     }
-    let avg_lon = tr.lon_sum/tr.samples
-    let avg_lat = tr.lat_sum/tr.samples
-    let avg_fs = tr.font_size_sum/tr.samples
-    //Normalise Nelson SVG font-size (~40..500) to relative display scale (0.75..1.45)
-    let norm_scale = Math.max(0.75, Math.min(1.45, 0.72 + Math.log10(Math.max(20, avg_fs)/20)*0.48))
 
     intervals.push([
       n_idx,
       tr.start_year,
       tr.end_year,
-      Math.round(avg_lon*100),
-      Math.round(avg_lat*100),
-      Math.round(norm_scale*100),
+      Math.round(tr.lon*100),
+      Math.round(tr.lat*100),
+      Math.round(tr.norm_scale*100),
     ])
   }
 
@@ -837,11 +993,11 @@ function main (): void {
       phi1Deg: cal.phi1Deg,
       rmseDeg: cal.rmseDeg,
     },
-    format: 'nelson_native_names_v1',
+    format: 'nelson_native_names_v2',
     generated_at: new Date().toISOString(),
     intervals,
     max_year: svg_files[svg_files.length - 1]?.year ?? 2013,
-    min_year: svg_files[0]?.year ?? -3000,
+    min_year: PREHISTORIC_MIN_YEAR,
     names,
   }
 

@@ -761,10 +761,10 @@ export async function enrichUndatedEventsAsync (
     } catch {}
   }
 
-  //Tier 1: Explicit in-text calendar dates
+  //Tier 1: Explicit in-text calendar dates (skip prehistoric BC years where calendar months do not exist)
   for (let i = 0; i < candidates.length; i++) {
     let ev = candidates[i]
-    if (hasDetailedDate(ev) || !Number.isFinite(ev.year))
+    if (hasDetailedDate(ev) || !Number.isFinite(ev.year) || ev.year < -1000)
       continue
     let found = extractInTextCalendarDate(ev.text, ev.year)
     if (found) {

@@ -834,6 +834,7 @@ export interface LocalisationConfig {
     chartTilePyramids?: string
     chartTileSectors?: string
     citiesUnit: string
+    clipUnderlyingLabels?: string
     closeAppearance: string
     compositorWindows?: string
     constantTextColour?: string

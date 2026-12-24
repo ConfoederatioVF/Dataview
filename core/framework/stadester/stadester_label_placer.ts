@@ -2,6 +2,7 @@ import { resetFlatCollisionState } from './stadester_collision_grid.ts'
 import type { ColumnarCapitalReconciliationResult } from './stadester_columnar_reconcile.ts'
 import {
   computeViewportBoundingBox,
+  getEraScale,
   getZoomPopulationThreshold,
 } from './stadester_heuristics.ts'
 import {
@@ -66,11 +67,10 @@ function hasEnoughAboveFloorInDescSlice (
   //Guard clauses
   if (min_pop_floor <= 1)
     return false
-  if (cap_count > max_labels)
-    return true
 
   //Declare local instance variables
-  let above_floor = cap_count
+  let above_floor = 0
+  void cap_count
 
   //Function body
   for (let i = 0; i < slice_count; i++) {
@@ -126,21 +126,18 @@ function hasEnoughAboveFloorInSelection (
   //Guard clauses
   if (min_pop_floor <= 1 || len <= max_labels)
     return false
-  if (precounted_caps > max_labels)
-    return true
 
   //Declare local instance variables
-  let above_floor = precounted_caps
+  let above_floor = 0
+  void precounted_caps
 
   //Function body
   if (order === 'asc') {
-    let skip_caps = precounted_caps > 0
     for (let i = len - 1; i >= 0; i--) {
       let s_idx = idxs[i]
-      let is_c = cap_arr[s_idx] === 1
-      if (skip_caps && is_c)
+      if (cap_arr[s_idx] === 1)
         continue
-      if (!is_c && pops[s_idx] < min_pop_floor)
+      if (pops[s_idx] < min_pop_floor)
         break
       above_floor++
       if (above_floor > max_labels)
@@ -149,8 +146,9 @@ function hasEnoughAboveFloorInSelection (
   } else if (order === 'two_desc') {
     for (let i = 0; i < len; i++) {
       let s_idx = idxs[i]
-      let is_c = cap_arr[s_idx] === 1
-      if (!is_c && pops[s_idx] < min_pop_floor)
+      if (cap_arr[s_idx] === 1)
+        continue
+      if (pops[s_idx] < min_pop_floor)
         break
       above_floor++
       if (above_floor > max_labels)
@@ -159,7 +157,9 @@ function hasEnoughAboveFloorInSelection (
   } else {
     for (let i = len - 1; i >= 0; i--) {
       let s_idx = idxs[i]
-      if (cap_arr[s_idx] === 1 || pops[s_idx] >= min_pop_floor) {
+      if (cap_arr[s_idx] === 1)
+        continue
+      if (pops[s_idx] >= min_pop_floor) {
         above_floor++
         if (above_floor > max_labels)
           return true
@@ -278,10 +278,23 @@ export function placeColumnarViewportLabels (
   let effective_max_labels = req.heuristicCulling
     ? thresholds.maxLabels
     : (req.labelCollision ? Math.max(500, thresholds.maxLabels) : Math.min(ctx.p_len, 2000))
+  let non_cap_min_quota = req.heuristicCulling ? Math.max(60, thresholds.maxLabels) : 0
+  let hard_max_labels = req.heuristicCulling
+    ? Math.min(600, effective_max_labels + non_cap_min_quota)
+    : effective_max_labels
   let max_candidates = req.heuristicCulling ? thresholds.maxLabelCandidates : 0x7FFFFFFF
+  let era_scale = getEraScale(ctx.current_year)
+  let min_empty_sector_pop = Math.min(
+    thresholds.labelMinPop,
+    Math.max(Math.round(thresholds.labelMinPop*0.18), Math.round(10000*era_scale))
+  )
 
-  if (placed_x1.length < effective_max_labels) {
-    let cap_sz = Math.max(512, effective_max_labels)
+  let sector_cols = Math.max(5, Math.min(14, Math.round(window_w/190)))
+  let sector_rows = Math.max(4, Math.min(10, Math.round(window_h/155)))
+  let sector_counts = new Uint8Array(sector_cols*sector_rows)
+  let needed_box_cap = hard_max_labels + sector_cols*sector_rows
+  if (placed_x1.length < needed_box_cap) {
+    let cap_sz = Math.max(512, needed_box_cap)
     placed_x1 = new Float32Array(cap_sz)
     placed_y1 = new Float32Array(cap_sz)
     placed_x2 = new Float32Array(cap_sz)
@@ -293,7 +306,7 @@ export function placeColumnarViewportLabels (
     : 1.0
   let is_unit_font_scale = Math.abs(label_font_scale - 1.0) <= 1e-4
   let eff_font_scale = is_unit_font_scale ? 1.0 : label_font_scale
-  let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling && is_unit_font_scale)
+  let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling && is_unit_font_scale && slice.count > 16000)
   let use_dead_bits = can_drop_dead_cells
   let coll_state = resetFlatCollisionState(window_w, window_h, use_dead_bits)
   let render_cache = getSliceRenderCache(slice, req.displayOptions)
@@ -332,6 +345,7 @@ export function placeColumnarViewportLabels (
     dead4_rows: coll_state.dead4_rows,
     east_bound: label_bbox[2],
     effective_max_labels,
+    empty_sectors: sector_cols*sector_rows,
     g_p0,
     g_p1,
     g_p11,
@@ -349,6 +363,7 @@ export function placeColumnarViewportLabels (
     half_contrast: ctx.half_contrast,
     half_h: window_h*0.5,
     half_w: window_w*0.5,
+    hard_max_labels,
     has_globe_mat,
     heap_size: 0,
     horizon_dot,
@@ -377,14 +392,18 @@ export function placeColumnarViewportLabels (
     max_x_lim: window_w + ctx.max_radius,
     max_y_lim: window_h + ctx.max_radius,
     merc_is_flat,
+    min_empty_sector_pop,
     min_pop_floor: thresholds.labelMinPop,
     min_radius: ctx.min_radius,
     min_x_lim: -ctx.max_radius,
     min_y_lim: -ctx.max_radius,
     n_bound: label_bbox[3],
+    non_cap_min_quota,
     parseHexColorToRgba,
+    placed_idx_set: new Set<number>(),
     placed_labels: [],
     placed_n: 0,
+    placed_non_caps: 0,
     placed_x1,
     placed_x2,
     placed_y1,
@@ -396,6 +415,12 @@ export function placeColumnarViewportLabels (
     req,
     s: label_bbox[1],
     scale: Math.pow(2, zoom),
+    sector_cols,
+    sector_counts,
+    sector_inv_h: sector_rows/Math.max(1, window_h),
+    sector_inv_w: sector_cols/Math.max(1, window_w),
+    sector_rows,
+    show_national_labels: Boolean(req.showNationalLabels),
     slice,
     stream_count: 0,
     use_collision: req.labelCollision,
@@ -404,6 +429,63 @@ export function placeColumnarViewportLabels (
     window_h,
     window_w,
     zoom_factor: ctx.zoom_factor,
+  }
+
+  //Sparse screen-sector rescue: when dense regions filled hard_max_labels before sparse inhabited
+  //screen tiles (e.g. Eastern Siberia / Yakutsk, Komi, Kamchatka, Northern Canada) received a leader label,
+  //allow up to one largest visible city per empty screen sector cleanly without duplicates or dense clutter.
+  let runSparseSectorRescue = () => {
+    if (st.empty_sectors <= 0 || !req.heuristicCulling)
+      return
+    let min_rescue_pop = st.min_empty_sector_pop
+    let prev_hard = st.hard_max_labels
+    let prev_eff = st.effective_max_labels
+    let prev_floor = st.apply_pop_floor
+    st.hard_max_labels = st.placed_labels.length + st.empty_sectors
+    st.effective_max_labels = st.placed_labels.length
+    st.apply_pop_floor = false
+    let rescue_budget = Math.min(slice.count, 16000)
+    if (ctx.is_pop_asc && ctx.selected_idxs) {
+      let sel_idxs = ctx.selected_idxs
+      for (let i = ctx.p_len - 1; i >= 0 && st.empty_sectors > 0 && (ctx.p_len - 1 - i) < rescue_budget; i--) {
+        let s_idx = sel_idxs[i]
+        if (st.placed_idx_set.has(s_idx))
+          continue
+        let pop = st.pops[s_idx]
+        if (pop < min_rescue_pop)
+          continue
+        if (!is_globe) {
+          let c_lat = st.coords[s_idx*2]
+          let c_lon = st.coords[s_idx*2 + 1]
+          if (c_lat < st.s || c_lat > st.n_bound)
+            continue
+          if (!st.lbl_wrap ? (c_lon < st.w || c_lon > st.east_bound) : (c_lon < st.w && c_lon > st.east_bound))
+            continue
+        }
+        tryPlaceLabelCandidate(st, s_idx, st.cap_arr[s_idx] === 1, pop)
+      }
+    }
+    if (st.empty_sectors > 0 && (!req.selectedRegions?.length && !req.excludedRegions?.length)) {
+      for (let i = 0; i < rescue_budget && st.empty_sectors > 0; i++) {
+        if (st.placed_idx_set.has(i))
+          continue
+        let pop = st.pops[i]
+        if (pop < min_rescue_pop)
+          continue
+        if (!is_globe) {
+          let c_lat = st.coords[i*2]
+          let c_lon = st.coords[i*2 + 1]
+          if (c_lat < st.s || c_lat > st.n_bound)
+            continue
+          if (!st.lbl_wrap ? (c_lon < st.w || c_lon > st.east_bound) : (c_lon < st.w && c_lon > st.east_bound))
+            continue
+        }
+        tryPlaceLabelCandidate(st, i, st.cap_arr[i] === 1, pop)
+      }
+    }
+    st.hard_max_labels = prev_hard
+    st.effective_max_labels = prev_eff
+    st.apply_pop_floor = prev_floor
   }
 
   //Zero-heap direct global sweep for hc=on on non-regional global views
@@ -416,7 +498,7 @@ export function placeColumnarViewportLabels (
     )
     let scanned = 0
     let done = false
-    for (let i = 0; i < caps.length && scanned < max_candidates; i++) {
+    for (let i = 0; i < caps.length; i++) {
       let s_idx = caps[i]
       let c_lat = st.coords[s_idx*2]
       let c_lon = st.coords[s_idx*2 + 1]
@@ -428,20 +510,20 @@ export function placeColumnarViewportLabels (
       } else if (c_lon < st.w && c_lon > st.east_bound) {
         continue
       }
-      scanned++
       if (tryPlaceLabelCandidate(st, s_idx, true, st.pops[s_idx])) {
         done = true
         break
       }
     }
     if (!done) {
+      st.apply_pop_floor = apply_floor
       for (let i = 0; i < slice.count && scanned < max_candidates; i++) {
         if (st.cap_arr[i] === 1)
           continue
         let pop = st.pops[i]
         if (pop < 0.01)
           continue
-        if (apply_floor && pop < st.min_pop_floor)
+        if (apply_floor && pop < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota && st.empty_sectors === 0)
           break
         let c_lat = st.coords[i*2]
         let c_lon = st.coords[i*2 + 1]
@@ -458,6 +540,7 @@ export function placeColumnarViewportLabels (
           break
       }
     }
+    runSparseSectorRescue()
     return sortPlacedLabelsAsc(st.placed_labels)
   }
 
@@ -503,7 +586,7 @@ export function placeColumnarViewportLabels (
       let done = false
       if (skip_caps && ctx.selected_caps) {
         let caps = ctx.selected_caps
-        for (let i = 0; i < caps.length && scanned < max_candidates; i++) {
+        for (let i = 0; i < caps.length; i++) {
           let s_idx = caps[i]
           if (!is_globe) {
             let c_lat = st.coords[s_idx*2]
@@ -513,7 +596,6 @@ export function placeColumnarViewportLabels (
             if (!st.lbl_wrap ? (c_lon < st.w || c_lon > st.east_bound) : (c_lon < st.w && c_lon > st.east_bound))
               continue
           }
-          scanned++
           if (tryPlaceLabelCandidate(st, s_idx, true, st.pops[s_idx])) {
             done = true
             break
@@ -521,13 +603,14 @@ export function placeColumnarViewportLabels (
         }
       }
       if (!done) {
+        st.apply_pop_floor = apply_floor
         for (let i = ctx.p_len - 1; i >= 0 && scanned < max_candidates; i--) {
           let s_idx = sel_idxs[i]
           let is_c = st.cap_arr[s_idx] === 1
           if (skip_caps && is_c)
             continue
           let pop = st.pops[s_idx]
-          if (apply_floor && !is_c && pop < st.min_pop_floor)
+          if (apply_floor && !is_c && pop < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota && st.empty_sectors === 0)
             break
           if (!is_globe) {
             let c_lat = st.coords[s_idx*2]
@@ -555,12 +638,13 @@ export function placeColumnarViewportLabels (
       let scanned_ref = { n: 0 }
       sweepFlatMercatorCandidates(st, raw_idxs, 0, ctx.p_len, 1, -1, false, apply_floor, scanned_ref)
     } else {
+      st.apply_pop_floor = apply_floor
       let scanned = 0
       for (let i = 0; i < ctx.p_len && scanned < max_candidates; i++) {
         let s_idx = raw_idxs[i]
         let is_c = st.cap_arr[s_idx] === 1
         let pop = st.pops[s_idx]
-        if (apply_floor && !is_c && pop < st.min_pop_floor)
+        if (apply_floor && !is_c && pop < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota && st.empty_sectors === 0)
           break
         if (!is_globe) {
           let c_lat = st.coords[s_idx*2]
@@ -574,7 +658,8 @@ export function placeColumnarViewportLabels (
             continue
           }
         }
-        scanned++
+        if (!is_c)
+          scanned++
         if (tryPlaceLabelCandidate(st, s_idx, is_c, pop))
           break
       }
@@ -593,8 +678,6 @@ export function placeColumnarViewportLabels (
       let s_idx = sel_idxs[i]
       let is_c = st.cap_arr[s_idx] === 1
       let pop = st.pops[s_idx]
-      if (apply_floor && !is_c && pop < st.min_pop_floor)
-        continue
       if (!is_globe) {
         let c_lat = st.coords[s_idx*2]
         let c_lon = st.coords[s_idx*2 + 1]
@@ -614,8 +697,7 @@ export function placeColumnarViewportLabels (
     }
     let scanned = 0
     let done = false
-    for (let i = 0; i < cap_cands.length && scanned < max_candidates; i++) {
-      scanned++
+    for (let i = 0; i < cap_cands.length; i++) {
       if (tryPlaceLabelCandidate(st, cap_cands[i], true, st.pops[cap_cands[i]])) {
         done = true
         break
@@ -623,12 +705,18 @@ export function placeColumnarViewportLabels (
     }
     if (!done) {
       for (let i = 0; i < non_cands.length && scanned < max_candidates; i++) {
+        let s_idx = non_cands[i]
+        let pop = st.pops[s_idx]
+        if (apply_floor && pop < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota)
+          continue
         scanned++
-        if (tryPlaceLabelCandidate(st, non_cands[i], false, st.pops[non_cands[i]]))
+        if (tryPlaceLabelCandidate(st, s_idx, false, pop))
           break
       }
     }
   }
+
+  runSparseSectorRescue()
 
   //Return statement
   return sortPlacedLabelsAsc(st.placed_labels)

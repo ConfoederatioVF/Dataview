@@ -42,6 +42,10 @@ import {
   fetchRasterKeyframe,
   setGlobalMultiRasterPreserveKeys,
 } from '@framework/raster/raster_fetch_utils.ts'
+import {
+  getTimelapsePackFrameSync,
+  warmTimelapsePackLookahead,
+} from '@framework/raster/timelapse_pack_client.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
 import type { ParsedDataLayer } from '@server/layer_parser.ts'
 
@@ -563,6 +567,13 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
         }
       }
 
+      if (is_live_playback && !st.hasSelectors && !st.pixelOffset) {
+        warmTimelapsePackLookahead(st.layerId, st.primaryYear)
+        let tp_hit = getTimelapsePackFrameSync(st.layerId, st.primaryYear)
+        if (tp_hit && !cache.has(st.cacheKeyA))
+          cache.set(st.cacheKeyA, tp_hit)
+      }
+
       let has_a = cache.has(st.cacheKeyA)
       let has_b = !st.isInterpolating || cache.has(st.cacheKeyB)
 
@@ -690,9 +701,17 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
     let all_live_targets_ready = true
     if (is_live_playback && enabled_raster_ids.length >= 2) {
       for (let i = 0; i < secondary_targets.length; i++) {
-        if (!cache.has(secondary_targets[i].cacheKeyA)) {
-          all_live_targets_ready = false
-          break
+        let st_i = secondary_targets[i]
+        if (!cache.has(st_i.cacheKeyA)) {
+          let tp_sync = (!st_i.hasSelectors && !st_i.pixelOffset)
+            ? getTimelapsePackFrameSync(st_i.layerId, st_i.primaryYear)
+            : null
+          if (tp_sync) {
+            cache.set(st_i.cacheKeyA, tp_sync)
+          } else {
+            all_live_targets_ready = false
+            break
+          }
         }
       }
     }

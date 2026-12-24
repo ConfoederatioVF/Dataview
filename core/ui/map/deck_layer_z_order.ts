@@ -15,14 +15,17 @@ export interface OrderedMapLayerBuckets {
   graticule: any[]
   highlights: any[]
   historical_borders: any[]
+  historical_borders_strokes?: any[]
   native_names: any[]
   rasters_by_id: Map<string, any[]>
   rsna: any[]
   spike_map: any[]
   stadester: any[]
+  stadester_labels?: any[]
 }
 
 export let DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER: string[] = [
+  'historical_borders_strokes',
   'stadester',
   'custom_vector',
   'rsna',
@@ -73,7 +76,7 @@ export function reconcileLayerZOrder (
     }
   }
 
-  //2. Insert any newly enabled overlays above rasters in canonical priority order
+  //2. Insert any newly enabled overlays at their canonical priority position (above lower-priority overlays & rasters)
   let new_overlays: string[] = []
   for (let i = 0; i < DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER.length; i++) {
     let ov = DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER[i]
@@ -90,12 +93,32 @@ export function reconcileLayerZOrder (
     }
   }
 
-  if (new_overlays.length > 0) {
-    let first_raster_idx = out.findIndex((arg0_k) => arg0_k.startsWith('raster:'))
-    if (first_raster_idx === -1)
-      out = [...new_overlays, ...out]
-    else
-      out.splice(first_raster_idx, 0, ...new_overlays)
+  for (let i = 0; i < new_overlays.length; i++) {
+    let ov = new_overlays[i]
+    let ov_rank = DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER.indexOf(ov)
+    if (ov_rank === -1)
+      ov_rank = DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER.length
+    let insert_idx = out.length
+    if (ov === 'historical_borders_strokes') {
+      let stad_pos = out.indexOf('stadester')
+      if (stad_pos !== -1) {
+        out.splice(stad_pos, 0, ov)
+        continue
+      }
+    }
+    for (let x = 0; x < out.length; x++) {
+      let cur_k = out[x]
+      if (cur_k.startsWith('raster:')) {
+        insert_idx = x
+        break
+      }
+      let cur_rank = DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER.indexOf(cur_k)
+      if (cur_rank !== -1 && cur_rank > ov_rank) {
+        insert_idx = x
+        break
+      }
+    }
+    out.splice(insert_idx, 0, ov)
   }
 
   //3. Insert any newly enabled rasters directly above existing rasters (below overlays) so newly toggled-on rasters are immediately visible
@@ -195,6 +218,8 @@ export function assembleOrderedMapLayers (
       list = buckets.rasters_by_id.get(arg0_key.slice('raster:'.length))
     } else if (arg0_key === 'historical_borders') {
       list = buckets.historical_borders
+    } else if (arg0_key === 'historical_borders_strokes') {
+      list = buckets.historical_borders_strokes
     } else if (arg0_key === 'native_names') {
       list = buckets.native_names
     } else if (arg0_key === 'stadester') {
@@ -215,9 +240,30 @@ export function assembleOrderedMapLayers (
     }
   }
 
-  //4. Emit all user-ordered rasters, native names, and overlays bottom-to-top
-  for (let i = 0; i < ordered_bottom_to_top.length; i++)
+  //4. Emit all user-ordered rasters, native names, and overlays bottom-to-top.
+  //Keep settlement & national text pills cleanly legible directly above the higher of `stadester` and `historical_borders_strokes`
+  //so elevated border strokes cross cleanly over settlement circles without slashing across city text pills.
+  let stad_idx = ordered_bottom_to_top.indexOf('stadester')
+  let stroke_idx = (buckets.historical_borders_strokes && buckets.historical_borders_strokes.length > 0)
+    ? ordered_bottom_to_top.indexOf('historical_borders_strokes')
+    : -1
+  let labels_insert_after_idx = (stad_idx >= 0 || stroke_idx >= 0) ? Math.max(stad_idx, stroke_idx) : -1
+  let labels_emitted = false
+
+  for (let i = 0; i < ordered_bottom_to_top.length; i++) {
     pushBucketForKey(ordered_bottom_to_top[i])
+    if (i === labels_insert_after_idx && buckets.stadester_labels && buckets.stadester_labels.length > 0) {
+      for (let x = 0; x < buckets.stadester_labels.length; x++)
+        if (buckets.stadester_labels[x])
+          combined.push(buckets.stadester_labels[x])
+      labels_emitted = true
+    }
+  }
+  if (!labels_emitted && buckets.stadester_labels && buckets.stadester_labels.length > 0) {
+    for (let x = 0; x < buckets.stadester_labels.length; x++)
+      if (buckets.stadester_labels[x])
+        combined.push(buckets.stadester_labels[x])
+  }
 
   //5. Interactive highlights & active drawing tool stay on top for clear editing feedback
   for (let i = 0; i < buckets.highlights.length; i++)

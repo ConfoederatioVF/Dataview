@@ -237,11 +237,6 @@ export function renderEventsBoxQuadrant (
     ctx.clip()
 
     if (!col.items || col.items.length === 0) {
-      ctx.font = `500 ${Math.max(7.5, Math.round(8.2*scale))}px ${FONT_FAMILY}`
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'top'
-      let empty_txt = truncateOverlayText(ctx, opts.noDataLabel, inner_w)
-      drawCrispText(ctx, empty_txt, inner_x, inner_top + 2, table_palette.muted_font_css, table_palette, use_halo)
       ctx.restore()
       continue
     }
@@ -252,7 +247,12 @@ export function renderEventsBoxQuadrant (
 
     for (let i = col.items.length - 1; i >= 0; i--) {
       let ev = col.items[i]
-      let clean_text = ev.text.replace(/\s*—\s*/g, ': ')
+      let clean_text = ev.text
+        .replace(/(\d%?)\s+[–—-]\s+(\d)/g, '$1–$2')
+        .replace(/\.\s+[–—―‒-]\s+[A-Z][^.;:]{1,32}$/, '.')
+        .replace(/\s*[—―‒]\s*/g, ': ')
+        .replace(/\s+[–-]\s+/g, ': ')
+        .replace(/:\s*:/g, ':')
       let full_line = `${ev.date_label}: ${clean_text}`
       let wrapped = wrapTextLines(ctx, full_line, inner_w, 4)
       let block_h = wrapped.length*line_h
@@ -323,7 +323,12 @@ export function renderEventsBoxQuadrant (
         color: col.color,
         detailLines: [
           col.label,
-          blk.entry.text.replace(/\s*—\s*/g, ': '),
+          blk.entry.text
+            .replace(/(\d%?)\s+[–—-]\s+(\d)/g, '$1–$2')
+            .replace(/\.\s+[–—―‒-]\s+[A-Z][^.;:]{1,32}$/, '.')
+            .replace(/\s*[—―‒]\s*/g, ': ')
+            .replace(/\s+[–-]\s+/g, ': ')
+            .replace(/:\s*:/g, ':'),
         ],
         quadrant: opts.quadrant as any,
         rect: { h: blk.total_h + 2, w: inner_w, x: inner_x, y: cur_y },

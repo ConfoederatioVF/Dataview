@@ -33,6 +33,7 @@ export interface UseStadesterTimelinePrebakeParams {
   playbackSpeed: number
   projection: ProjectionType
   selectedCityKey: string | null
+  showNationalLabels?: boolean
   stadesterRevision: number
   viewState: any
   viewportBudget?: ScreenspaceFetchBudget
@@ -118,6 +119,7 @@ export function useStadesterTimelinePrebake (
       minPop: p.minPop,
       projection: p.projection,
       selectedCityKey: p.selectedCityKey,
+      showNationalLabels: Boolean(p.showNationalLabels),
     })
     : ''
   let border_dataset = (
@@ -241,11 +243,12 @@ export function useStadesterTimelinePrebake (
       selectedRegions: Array.isArray(p.config?.selectedRegions) && p.config!.selectedRegions.length > 0 ? [...p.config!.selectedRegions] : undefined,
       showCapitals: p.config?.showCapitals !== false,
       showLabels: p.config?.showLabels !== false,
+      showNationalLabels: Boolean(p.showNationalLabels),
       viewState: serialisable_view_state,
       windowH: p.windowH,
       windowW: p.windowW,
     }
-  }, [is_mobile, p.config, p.includePointsArray, p.projection, p.selectedCityKey, p.viewState, p.windowH, p.windowW])
+  }, [is_mobile, p.config, p.includePointsArray, p.projection, p.selectedCityKey, p.showNationalLabels, p.viewState, p.windowH, p.windowW])
 
   let dispatch_timeline_window = useCallback((
     arg0_win: AlignedTimelineWindow,

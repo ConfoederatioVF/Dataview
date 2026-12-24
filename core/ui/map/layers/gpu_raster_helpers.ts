@@ -3,7 +3,10 @@ import type { CountryFeature } from '@framework/geopng/polygon_binning.ts'
 import type { ColorPalette } from '@framework/geopng/types.ts'
 import type { CategoricalLegendEntry } from '@server/layer_parser.ts'
 
+export type GpuRasterTextureFormat = 'r32float' | 'r8unorm' | 'rg8unorm'
+
 export interface GpuStreamingUploadTarget {
+  format: GpuRasterTextureFormat
   gl: WebGL2RenderingContext
   height: number
   is_u8: boolean
@@ -15,7 +18,7 @@ export interface GpuStreamingUploadTarget {
 interface DoubleBufferedTexturePair {
   a: any
   b: any
-  format: 'r32float' | 'r8unorm'
+  format: GpuRasterTextureFormat
   height: number
   width: number
 }
@@ -45,12 +48,15 @@ let texture_upload_tokens = new WeakMap<object, number>()
 export function beginGpuStreamingTarget (
   arg0_width: number,
   arg1_height: number,
-  arg2_is_u8: boolean,
+  arg2_is_u8_or_format: boolean | GpuRasterTextureFormat,
   arg3_slot_id?: string
 ): GpuStreamingUploadTarget | null {
   //Convert from parameters
+  let format: GpuRasterTextureFormat = typeof arg2_is_u8_or_format === 'string'
+    ? arg2_is_u8_or_format
+    : (arg2_is_u8_or_format ? 'r8unorm' : 'r32float')
   let height = arg1_height
-  let is_u8 = arg2_is_u8
+  let is_u8 = format === 'r8unorm'
   let slot_id = (arg3_slot_id && arg3_slot_id.length > 0) ? arg3_slot_id : 'default'
   let width = arg0_width
 
@@ -63,7 +69,6 @@ export function beginGpuStreamingTarget (
     return null
 
   //Declare local instance variables
-  let format: 'r32float' | 'r8unorm' = is_u8 ? 'r8unorm' : 'r32float'
   let pair = getOrCreateDoubleBufferPair(active_gpu_device, width, height, format, slot_id)
 
   if (!pair)
@@ -81,6 +86,7 @@ export function beginGpuStreamingTarget (
 
   //Return statement
   return {
+    format,
     gl,
     height,
     is_u8,
@@ -338,7 +344,7 @@ export function getOrCreateDoubleBufferPair (
   arg0_device: any,
   arg1_width: number,
   arg2_height: number,
-  arg3_format: 'r32float' | 'r8unorm',
+  arg3_format: GpuRasterTextureFormat,
   arg4_slot_id?: string
 ): DoubleBufferedTexturePair | null {
   //Convert from parameters
@@ -644,7 +650,21 @@ export function uploadGpuStripe (
   //luma.gl always rebinds its sampler texture units explicitly before every model.draw()
   gl.activeTexture(gl.TEXTURE0)
   gl.bindTexture(gl.TEXTURE_2D, target.texture.handle)
-  if (target.is_u8) {
+  if (target.format === 'rg8unorm') {
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 2)
+    gl.texSubImage2D(
+      gl.TEXTURE_2D,
+      0,
+      0,
+      y0,
+      target.width,
+      rows,
+      gl.RG,
+      gl.UNSIGNED_BYTE,
+      stripe_data as Uint8Array
+    )
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4)
+  } else if (target.is_u8) {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1)
     gl.texSubImage2D(
       gl.TEXTURE_2D,

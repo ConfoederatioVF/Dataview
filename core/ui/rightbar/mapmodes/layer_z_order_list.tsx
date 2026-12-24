@@ -66,6 +66,8 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
       return 'grid_on'
     if (arg0_entry.id === 'historical_borders')
       return 'flag'
+    if (arg0_entry.id === 'historical_borders_strokes')
+      return 'border_style'
     if (arg0_entry.id === 'native_names')
       return 'auto_stories'
     if (arg0_entry.id === 'stadester')

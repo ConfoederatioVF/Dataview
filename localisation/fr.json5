@@ -252,6 +252,8 @@
     varsCount: '£1£ vars',
     layerCount: '£1£ couche',
     layerOrder: {
+      borderFills: 'Atlas (Remplissages)',
+      borderStrokes: 'Atlas (Contours)',
       dragHint: 'Glisser les couches pour ajuster l’ordre (haut au-dessus du bas)',
       moveDown: 'Descendre la couche',
       moveUp: 'Monter la couche',
@@ -271,6 +273,7 @@
       fillOpacity: 'Opacité du remplissage (transparent à teinté)',
       nationalLabels: 'Étiquettes nationales',
       nativeNames: 'Noms autochtones',
+      strokesAboveSettlements: 'Contours au-dessus des établissements',
       colours: {
         white: 'Blanc',
         black: 'Noir',
@@ -868,6 +871,7 @@
     giniSortByGini: 'Gini décroissant',
     giniUnit: '%',
     graphWidth: 'Largeur du graphique',
+    clipUnderlyingLabels: 'Masquer les étiquettes sous-jacentes',
     gridColour: 'Couleur de grille',
     gridlines: 'Quadrillage',
     importJson: 'Importer JSON',

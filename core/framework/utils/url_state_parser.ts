@@ -480,6 +480,9 @@ export function parseUrlState (
       let ls = resolveUrlTokenToKey('border_line_styles', bm.ls) || bm.ls
       if (ls === 'solid' || ls === 'dashed' || ls === 'dotted')
         bord_ov.lineStyle = ls
+      let bsa = parseBoolToken(bm.bsa)
+      if (bsa !== undefined)
+        bord_ov.borderStrokesAboveSettlements = bsa
       let nl = parseBoolToken(bm.nl)
       if (nl !== undefined)
         bord_ov.showNationalLabels = nl

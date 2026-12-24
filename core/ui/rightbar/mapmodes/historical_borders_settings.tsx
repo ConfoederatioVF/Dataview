@@ -272,6 +272,27 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
             <span className="truncate">{(t.mapmodes.borders as any)?.nativeNames || 'Native Names'}</span>
           </span>
         </button>
+
+        <button
+          type="button"
+          data-atlas-toggle="border_strokes_above"
+          onClick={() =>
+            on_change_config((arg0_prev) => ({
+              ...arg0_prev,
+              borderStrokesAboveSettlements: arg0_prev.borderStrokesAboveSettlements === false,
+            }))
+          }
+          className={`w-full h-7 px-2 flex items-center justify-between border text-[11px] cursor-pointer transition-colors ${
+            config.borderStrokesAboveSettlements !== false
+              ? 'border-primary bg-primary/15 text-foreground font-semibold'
+              : 'border-border/50 bg-muted/20 text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 min-w-0">
+            <Icon name={config.borderStrokesAboveSettlements !== false ? 'check_box' : 'check_box_outline_blank'} className="text-xs text-primary shrink-0" />
+            <span className="truncate">{(t.mapmodes.borders as any)?.strokesAboveSettlements || 'Border Strokes Above Settlements'}</span>
+          </span>
+        </button>
       </div>
 
       {/* Unified ADM0-ADM3 Tiers & Zoom Gates */}

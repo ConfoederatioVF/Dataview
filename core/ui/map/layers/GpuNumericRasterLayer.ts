@@ -131,6 +131,7 @@ precision highp int;
 #endif
 
 uniform sampler2D bitmapTexture;
+uniform sampler2D deltaTexture;
 uniform sampler2D paletteLutTexture;
 uniform sampler2D rowAreaTexture;
 uniform sampler2D countryMaskTexture;
@@ -220,7 +221,12 @@ void main(void) {
   }
 
   float val = texture(bitmapTexture, uv).r;
-  if (numericRaster.params3.y > 0.5) {
+  if (numericRaster.params3.y > 1.5) {
+    vec2 dRg = texture(deltaTexture, uv).rg;
+    float dU16 = floor(dRg.r * 255.0 + 0.5) * 256.0 + floor(dRg.g * 255.0 + 0.5);
+    float dS16 = dU16 >= 32768.0 ? (dU16 - 65536.0) : dU16;
+    val = val + dS16;
+  } else if (numericRaster.params3.y > 0.5) {
     val = floor(val * 255.0 + 0.5);
   }
   uint rawBits = floatBitsToUint(val);
@@ -425,6 +431,16 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
       usage: TEXTURE_USAGE_SAMPLE_COPY_DST,
       width: 1,
     })
+    let dummy_rg8 = device.createTexture({
+      data: new Uint8Array([0, 0]),
+      dimension: '2d',
+      format: 'rg8unorm',
+      height: 1,
+      mipLevels: 1,
+      sampler: { addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', magFilter: 'nearest', minFilter: 'nearest' },
+      usage: TEXTURE_USAGE_SAMPLE_COPY_DST,
+      width: 1,
+    })
     let dummy_white = device.createTexture({
       data: new Uint8Array([255, 255, 255, 255]),
       dimension: '2d',
@@ -449,11 +465,16 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     let pool = new Map<string, any>()
 
     this.setState({
+      activeDeltaTexture: null,
+      activeHasDelta: false,
       activeNumericTexture: null,
       activeTextureIsUnormU8: false,
       countryMaskSig: '',
       countryMaskTexture: null,
+      deltaBaseTexture: null,
+      deltaBaseToken: null,
       dummyF32Texture: dummy_f32,
+      dummyRg8Texture: dummy_rg8,
       dummyWhiteTexture: dummy_white,
       gpuDeviceOwner: device_owner,
       landMaskKey: '',
@@ -492,6 +513,85 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
 
     //1. Bind pre-uploaded streaming texture directly (0 ms, never touches lazy raster.data!) or upload into back-buffer
     if (raster && raster.width > 0 && raster.height > 0) {
+      if (raster.deltaBaseRaster) {
+        //Fast GPU-delta path (e.g. Elevation = static 1950 base R32F uploaded ONCE + lightweight RG8 Int16 delta per year)
+        let base_r = raster.deltaBaseRaster
+        let base_alive = isGpuTextureAlive(state.deltaBaseTexture, device)
+        if (!base_alive || state.deltaBaseToken !== base_r) {
+          state.deltaBaseTexture?.destroy?.()
+          let base_tex = device.createTexture({
+            dimension: '2d',
+            format: 'r32float',
+            height: base_r.height,
+            mipLevels: 1,
+            sampler: { addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge', magFilter: 'nearest', minFilter: 'nearest' },
+            usage: TEXTURE_USAGE_SAMPLE_COPY_DST,
+            width: base_r.width,
+          })
+          let gl = (device as any).gl
+          if (gl && base_tex.handle) {
+            let fake_target = { format: 'r32float' as const, gl, height: base_r.height, is_u8: false, texture: base_tex, upload_token: 0, width: base_r.width }
+            if (base_r.stripeViews && base_r.stripeViews.length > 0) {
+              for (let s = 0; s < base_r.stripeViews.length; s++) {
+                let sv = base_r.stripeViews[s]
+                if (sv && sv.f32)
+                  uploadGpuStripe(fake_target, sv.y0, sv.rows, sv.f32)
+              }
+            } else if (base_r.data) {
+              uploadGpuStripe(fake_target, 0, base_r.height, base_r.data)
+            }
+          }
+          state.deltaBaseTexture = base_tex
+          state.deltaBaseToken = base_r
+        }
+        state.activeNumericTexture = state.deltaBaseTexture
+        state.activeTextureIsUnormU8 = false
+
+        if (raster.deltaIsIdentity) {
+          state.activeHasDelta = false
+          state.activeDeltaTexture = null
+          state.lastRasterToken = raster
+          state.lastRasterData = null
+        } else {
+          let delta_slot = `${gpu_slot_id}:delta`
+          let is_same_delta = raster === state.lastRasterToken && isGpuTextureAlive(state.activeDeltaTexture, device)
+          if (!is_same_delta) {
+            let has_pre_delta = Boolean(
+              raster.gpuPreUploadedTexture &&
+              isGpuStreamingTargetValid(raster.gpuPreUploadedTexture, raster.gpuUploadToken)
+            )
+            if (has_pre_delta) {
+              state.activeDeltaTexture = raster.gpuPreUploadedTexture
+              state.activeHasDelta = true
+              state.lastRasterToken = raster
+              state.lastRasterData = null
+              markGpuTextureDisplayed(raster.gpuPreUploadedTexture, delta_slot)
+            } else {
+              let target = beginGpuStreamingTarget(raster.width, raster.height, 'rg8unorm', delta_slot)
+              if (target) {
+                if (raster.deltaStripeViews && raster.deltaStripeViews.length > 0) {
+                  for (let s = 0; s < raster.deltaStripeViews.length; s++) {
+                    let sv = raster.deltaStripeViews[s]
+                    if (sv && sv.rg8)
+                      uploadGpuStripe(target, sv.y0, sv.rows, sv.rg8)
+                  }
+                } else if (raster.deltaRg8Data) {
+                  uploadGpuStripe(target, 0, raster.height, raster.deltaRg8Data)
+                }
+                raster.gpuPreUploadedTexture = target.texture
+                raster.gpuUploadToken = target.upload_token
+                state.activeDeltaTexture = target.texture
+                state.activeHasDelta = true
+                state.lastRasterToken = raster
+                state.lastRasterData = null
+                markGpuTextureDisplayed(target.texture, delta_slot)
+              }
+            }
+          }
+        }
+      } else {
+      state.activeHasDelta = false
+      state.activeDeltaTexture = null
       let has_preuploaded = Boolean(
         raster.gpuPreUploadedTexture &&
         isGpuStreamingTargetValid(raster.gpuPreUploadedTexture, raster.gpuUploadToken)
@@ -588,7 +688,10 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
           }
         }
       }
+      }
     } else {
+      state.activeDeltaTexture = null
+      state.activeHasDelta = false
       state.activeNumericTexture = null
       state.activeTextureIsUnormU8 = false
       state.lastRasterData = null
@@ -816,6 +919,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
             breaks6: [0, 0, 0, 0],
             breaks7: [0, 0, 0, 0],
             countryMaskTexture: state.dummyWhiteTexture,
+            deltaTexture: state.dummyRg8Texture,
             landMaskTexture: state.dummyWhiteTexture,
             paletteLutTexture: state.paletteLutTexture,
             params0: [0, 0, 0, 1],
@@ -925,12 +1029,15 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
         breaks6: [b_arr[24], b_arr[25], b_arr[26], b_arr[27]],
         breaks7: [b_arr[28], b_arr[29], b_arr[30], b_arr[31]],
         countryMaskTexture: has_country_mask ? state.countryMaskTexture : state.dummyWhiteTexture,
+        deltaTexture: (state.activeHasDelta && isGpuTextureAlive(state.activeDeltaTexture, this.context?.device))
+          ? state.activeDeltaTexture
+          : state.dummyRg8Texture,
         landMaskTexture: has_land_mask ? state.landMaskTexture : state.dummyWhiteTexture,
         paletteLutTexture: state.paletteLutTexture,
         params0: [render_mode, scale_mode, t_min, inv_range],
         params1: [inv_two_sigma, has_clip_min ? clip_min_threshold : 0, has_clip_max ? clip_max_threshold : 0, has_clip_min ? 1 : 0],
         params2: [has_clip_max ? 1 : 0, has_country_mask ? 1 : 0, has_filter ? 1 : 0, has_filter ? phase_mask : 0],
-        params3: [num_segments, state.activeTextureIsUnormU8 ? 1 : 0, non_land_op, has_land_mask ? 1 : 0],
+        params3: [num_segments, state.activeHasDelta ? 2 : (state.activeTextureIsUnormU8 ? 1 : 0), non_land_op, has_land_mask ? 1 : 0],
         rowAreaTexture: state.rowAreaTexture || state.dummyF32Texture,
       },
     })
@@ -959,9 +1066,11 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
       state.paletteLutTexture?.destroy?.()
       state.rowAreaTexture?.destroy?.()
       state.countryMaskTexture?.destroy?.()
+      state.deltaBaseTexture?.destroy?.()
       state.landMaskTexture?.destroy?.()
       state.landMaskScratch = null
       state.dummyF32Texture?.destroy?.()
+      state.dummyRg8Texture?.destroy?.()
       state.dummyWhiteTexture?.destroy?.()
     }
     super.finalizeState(arg0_context)

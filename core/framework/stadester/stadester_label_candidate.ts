@@ -1,3 +1,4 @@
+import { formatCapitalNationalLabel } from '../atlas/polity_short_names.ts'
 import {
   collidesInFlatGrid,
   getFlatCollisionNodes,
@@ -9,8 +10,11 @@ import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
   calcLabelWidthPxFromEm,
+  CARTOGRAPHIC_SLOT_COUNT,
   compareLabelsByPriorityAsc,
+  computeCartographicLabelSlotLayout,
   computeViewportAlignedLabelLayout,
+  estimateStringLabelWidthPx,
   isCityMarkerInViewport,
   LABEL_DOT_GAP_PX,
   LABEL_EDGE_REALIGN_X_GUARD_PX,
@@ -90,6 +94,7 @@ export interface PlacerState {
   dead4_rows: number
   east_bound: number
   effective_max_labels: number
+  empty_sectors: number
   g_p0: number
   g_p1: number
   g_p11: number
@@ -107,6 +112,7 @@ export interface PlacerState {
   half_contrast: number
   half_h: number
   half_w: number
+  hard_max_labels: number
   has_globe_mat: boolean
   heap_size: number
   horizon_dot: number
@@ -135,14 +141,18 @@ export interface PlacerState {
   max_x_lim: number
   max_y_lim: number
   merc_is_flat: boolean
+  min_empty_sector_pop: number
   min_pop_floor: number
   min_radius: number
   min_x_lim: number
   min_y_lim: number
   n_bound: number
+  non_cap_min_quota: number
   parseHexColorToRgba: (arg0_hex?: string, arg1_alpha?: number) => [number, number, number, number] | undefined
+  placed_idx_set: Set<number>
   placed_labels: WorkerPlacedLabel[]
   placed_n: number
+  placed_non_caps: number
   placed_x1: Float32Array
   placed_x2: Float32Array
   placed_y1: Float32Array
@@ -154,6 +164,12 @@ export interface PlacerState {
   req: ColumnarLayoutRequest
   s: number
   scale: number
+  sector_cols: number
+  sector_counts: Uint8Array
+  sector_inv_h: number
+  sector_inv_w: number
+  sector_rows: number
+  show_national_labels: boolean
   slice: StadesterColumnarSlice
   stream_count: number
   use_collision: boolean
@@ -198,8 +214,159 @@ export function calcRadForPop (arg0_st: PlacerState, arg1_pop: number): number {
 
 
 /**
+ * Estimates the rendered pixel width of a capital label when prefixed by its Atlas short national name
+ * (`(<ShortNation>) <City>` or deduplicated `(<Name>)`), so worker collision placement reserves exact space
+ * and non-capital settlements fill all free space around widened capital pills without main-thread eviction.
+ *
+ * @param {PlacerState} arg0_st
+ * @param {number} arg1_s_idx
+ * @param {number} arg2_font_size
+ *
+ * @returns {number}
+ */
+function computeCapitalNationalWidthPx (
+  arg0_st: PlacerState,
+  arg1_s_idx: number,
+  arg2_font_size: number
+): number {
+  let st = arg0_st
+  let s_idx = arg1_s_idx
+  let meta = getCachedLabelMeta(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+  if (!meta.short_name)
+    return 0
+  let polity_name = st.cap_name_map.get(s_idx)
+  let effective_text = polity_name
+    ? formatCapitalNationalLabel(polity_name, meta.short_name, [
+        meta.full_name,
+        meta.other_names ?? getColumnarOtherNames(st.slice, s_idx),
+      ])
+    : meta.short_name
+
+  //Return statement
+  return estimateStringLabelWidthPx(effective_text, arg2_font_size, st.label_font_scale)
+}
+
+
+/**
+ * Tests fallback cartographic placement slots `1..7` (Above, Below, Left, diagonals) when slot `0`
+ * collides in the flat collision grid, populating `tmp_aligned_box` with the first clear slot.
+ *
+ * @param {PlacerState} arg0_st
+ * @param {number} arg1_sx
+ * @param {number} arg2_sy
+ * @param {number} arg3_rad
+ * @param {number} arg4_tw
+ * @param {number} arg5_hh
+ *
+ * @returns {boolean}
+ */
+function findFallbackCartographicSlot (
+  arg0_st: PlacerState,
+  arg1_sx: number,
+  arg2_sy: number,
+  arg3_rad: number,
+  arg4_tw: number,
+  arg5_hh: number
+): boolean {
+  let st = arg0_st
+  for (let slot = 1; slot < CARTOGRAPHIC_SLOT_COUNT; slot++) {
+    if (!computeCartographicLabelSlotLayout(slot, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, st.window_w, st.window_h, tmp_aligned_box))
+      continue
+    if (!collidesInFlatGrid(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+      return true
+  }
+
+  //Return statement
+  return false
+}
+
+
+/**
+ * Returns the screen-space spatial sector index for `(arg1_sx, arg2_sy)` in `[0, sector_cols*sector_rows)`.
+ *
+ * @param {PlacerState} arg0_st
+ * @param {number} arg1_sx
+ * @param {number} arg2_sy
+ *
+ * @returns {number}
+ */
+function getScreenSectorIndex (arg0_st: PlacerState, arg1_sx: number, arg2_sy: number): number {
+  let sc = Math.floor(arg1_sx*arg0_st.sector_inv_w)
+  let sr = Math.floor(arg2_sy*arg0_st.sector_inv_h)
+  if (sc < 0) sc = 0
+  else if (sc >= arg0_st.sector_cols) sc = arg0_st.sector_cols - 1
+  if (sr < 0) sr = 0
+  else if (sr >= arg0_st.sector_rows) sr = arg0_st.sector_rows - 1
+
+  //Return statement
+  return sr*arg0_st.sector_cols + sc
+}
+
+
+/**
+ * Resolves viewport-aligned slot `0` and falls back through slots `1..7` if collision is detected.
+ * Populates `tmp_aligned_box` when placed in a non-default slot or clamped to viewport edges.
+ *
+ * @returns {boolean} `true` if a collision-free placement exists (stored in `tmp_aligned_box`).
+ */
+function resolveBoxWithFallback (
+  arg0_st: PlacerState,
+  arg1_sx: number,
+  arg2_sy: number,
+  arg3_rad: number,
+  arg4_tw: number,
+  arg5_hh: number,
+  arg6_allow_multislot: boolean,
+  arg7_dead_row_off: number
+): boolean {
+  let st = arg0_st
+  let win_w = st.window_w
+  let win_h = st.window_h
+  let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, win_w*0.1, win_h*0.1)
+  let box_x1 = arg1_sx + arg3_rad + LABEL_DOT_GAP_PX
+  let box_x2 = box_x1 + arg4_tw
+  let box_y1 = arg2_sy - arg5_hh
+  let box_y2 = arg2_sy + arg5_hh
+
+  if (box_x1 < edge_pad || box_x2 > win_w - edge_pad || box_y1 < edge_pad || box_y2 > win_h - edge_pad) {
+    computeViewportAlignedLabelLayout(arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
+    box_x1 = tmp_aligned_box.box_x1
+    box_x2 = tmp_aligned_box.box_x2
+    box_y1 = tmp_aligned_box.box_y1
+    box_y2 = tmp_aligned_box.box_y2
+  } else {
+    if (arg7_dead_row_off >= 0) {
+      let dtx2 = Math.floor((box_x2 - LABEL_MIN_WIDTH_PX + 80)*0.5)
+      if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[arg7_dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
+        return false
+      if (arg4_tw > 52) {
+        let dtxm = Math.floor(((box_x1 + box_x2 - LABEL_MIN_WIDTH_PX)*0.5 + 80)*0.5)
+        if (dtxm >= 0 && dtxm < st.dead_cols && (st.dead_bits[arg7_dead_row_off + (dtxm >>> 5)] & (1 << (dtxm & 31))) !== 0)
+          return false
+      }
+    }
+    tmp_aligned_box.box_x1 = box_x1
+    tmp_aligned_box.box_x2 = box_x2
+    tmp_aligned_box.box_y1 = box_y1
+    tmp_aligned_box.box_y2 = box_y2
+    tmp_aligned_box.is_aligned = false
+  }
+
+  if (st.use_collision && st.placed_n > 0) {
+    if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen)) {
+      if (!arg6_allow_multislot || !findFallbackCartographicSlot(st, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh))
+        return false
+    }
+  }
+
+  //Return statement
+  return true
+}
+
+
+/**
  * Commits a collision-free candidate settlement label into `arg0_st.placed_labels` and the flat collision grid.
- * Returns `true` when `effective_max_labels` has been reached.
+ * Returns `true` when `hard_max_labels` or `(effective_max_labels && non_cap_min_quota)` has been reached.
  *
  * @returns {boolean}
  */
@@ -220,6 +387,8 @@ export function commitPlacedLabel (
   let st = arg0_st
   let s_idx = arg1_s_idx
   let is_c = arg2_is_c
+  if (st.placed_idx_set.has(s_idx))
+    return false
   let meta = getCachedLabelMeta(st.slice, st.render_cache, s_idx, st.req.displayOptions)
   let short_name = meta.short_name
   if (!short_name)
@@ -278,10 +447,25 @@ export function commitPlacedLabel (
     placed_entry.labelOffsetX = arg11_aligned.offset_x
     placed_entry.labelOffsetY = arg11_aligned.offset_y
   }
+  st.placed_idx_set.add(s_idx)
   st.placed_labels.push(placed_entry)
+  if (!is_c)
+    st.placed_non_caps++
+
+  //Track screen-sector occupancy so sparse inhabited regions always get a leader label
+  let cx = (arg7_box_x1 + arg9_box_x2)*0.5
+  let cy = (arg8_box_y1 + arg10_box_y2)*0.5
+  let sec_idx = getScreenSectorIndex(st, cx, cy)
+  if (st.sector_counts[sec_idx] === 0 && st.empty_sectors > 0)
+    st.empty_sectors--
+  if (st.sector_counts[sec_idx] < 255)
+    st.sector_counts[sec_idx]++
 
   //Return statement
-  return st.placed_labels.length >= st.effective_max_labels
+  return (
+    st.placed_labels.length >= st.hard_max_labels ||
+    (st.placed_labels.length >= st.effective_max_labels && st.placed_non_caps >= st.non_cap_min_quota && st.empty_sectors === 0)
+  )
 }
 
 
@@ -424,8 +608,11 @@ export function sweepFlatMercatorCandidates (
     let is_c = arg5_force_cap === 1 ? true : (arg5_force_cap === 0 ? false : ((hu[o8 + 3] & 0x80000000) !== 0))
     if (arg6_skip_caps && is_c)
       continue
+    if (is_c && st.non_cap_min_quota > 0 && st.placed_labels.length >= st.effective_max_labels)
+      continue
     let sp = hf[o8 + 2]
-    if (arg7_apply_floor && !is_c && sp < min_sqrt_floor && pops[s_idx] < st.min_pop_floor)
+    let below_floor = arg7_apply_floor && !is_c && sp < min_sqrt_floor && pops[s_idx] < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota
+    if (below_floor && st.empty_sectors === 0)
       break
     let c_lon = hf[o8]
     let c_lat = hf[o8 + 1]
@@ -434,7 +621,8 @@ export function sweepFlatMercatorCandidates (
     if (!lbl_wrap ? (c_lon < west || c_lon > east) : (c_lon < west && c_lon > east))
       continue
 
-    scanned++
+    if (!is_c)
+      scanned++
     let d_lon = c_lon - m_c_lng
     let sx = half_w + d_lon*m_ws360
     if (sx < min_x || sx > max_x)
@@ -448,15 +636,22 @@ export function sweepFlatMercatorCandidates (
     if (sy < min_y || sy > max_y)
       continue
 
+    let is_empty_sec = pops[s_idx] >= st.min_empty_sector_pop && st.sector_counts[getScreenSectorIndex(st, sx, sy)] === 0
+    if (below_floor && !is_empty_sec)
+      continue
+    if (!is_c && st.placed_labels.length >= st.effective_max_labels && st.placed_non_caps >= st.non_cap_min_quota && !is_empty_sec)
+      continue
+
     let raw_r = rad_base + sp*rad_scale
     let rad = raw_r > max_r ? max_r : raw_r
     if (!isCityMarkerInViewport(sx, sy, rad, win_w, win_h))
       continue
 
+    let allow_multislot = is_c || is_empty_sec || pops[s_idx] >= 10000 || st.slice.count <= 16000
     let box_x1 = sx + rad + LABEL_DOT_GAP_PX
     let is_interior_safe = box_x1 >= edge_pad && sx < x_guard_lim && sy >= y_guard_lo && sy <= y_guard_hi
     let d4_row_off = -1
-    if (is_interior_safe && use_coll && st.placed_n > 0) {
+    if (!allow_multislot && is_interior_safe && use_coll && st.placed_n > 0) {
       let d4y = Math.floor((sy + 40)*0.25)
       if (d4y >= 0 && d4y < d4_rows) {
         d4_row_off = d4y*d4_rw
@@ -465,15 +660,17 @@ export function sweepFlatMercatorCandidates (
           continue
       }
     }
-    let tw = hf[o8 + 4]
-    if (tw === 0)
-      continue
     let hh = hf[o8 + 5]
     if (hh === 0) {
       let fs_v = calcLabelFontSizePx(pops[s_idx])
       hh = calcLabelHalfHeightPx(fs_v)
       hf[o8 + 5] = hh
     }
+    let tw = (is_c && st.show_national_labels)
+      ? computeCapitalNationalWidthPx(st, s_idx, calcLabelFontSizeFromHalfHeight(hh))
+      : hf[o8 + 4]
+    if (tw === 0)
+      continue
     let box_y1 = sy - hh
     let box_y2 = sy + hh
 
@@ -529,12 +726,19 @@ export function sweepFlatMercatorCandidates (
               break
           }
         }
-        if (hit)
-          continue
+        if (hit) {
+          if (!allow_multislot || !findFallbackCartographicSlot(st, sx, sy, rad, tw, hh))
+            continue
+          box_x1 = tmp_aligned_box.box_x1
+          box_x2 = tmp_aligned_box.box_x2
+          box_y1 = tmp_aligned_box.box_y1
+          box_y2 = tmp_aligned_box.box_y2
+          aligned_ref = tmp_aligned_box
+        }
       }
     } else {
       let fs = calcLabelFontSizeFromHalfHeight(hh)
-      if (is_interior_safe && use_coll && st.placed_n > 0) {
+      if (!allow_multislot && is_interior_safe && use_coll && st.placed_n > 0) {
         if (collidesInFlatGrid(box_x1, box_y1, box_x1 + LABEL_MIN_WIDTH_PX, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
           continue
       }
@@ -545,19 +749,13 @@ export function sweepFlatMercatorCandidates (
       }
       tw = calcLabelWidthPxFromEm(em_w, fs)
       hf[o8 + 4] = tw
-      box_x2 = box_x1 + tw
-      if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
-        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, win_w, win_h, tmp_aligned_box)
-        box_x1 = tmp_aligned_box.box_x1
-        box_x2 = tmp_aligned_box.box_x2
-        box_y1 = tmp_aligned_box.box_y1
-        box_y2 = tmp_aligned_box.box_y2
-        aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
-      }
-      if (use_coll && st.placed_n > 0) {
-        if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, px1, py1, px2, py2, coll_cols, coll_rows, coll_gen))
-          continue
-      }
+      if (!resolveBoxWithFallback(st, sx, sy, rad, tw, hh, allow_multislot, -1))
+        continue
+      box_x1 = tmp_aligned_box.box_x1
+      box_x2 = tmp_aligned_box.box_x2
+      box_y1 = tmp_aligned_box.box_y1
+      box_y2 = tmp_aligned_box.box_y2
+      aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
     }
 
     let prev_n = st.placed_n
@@ -601,6 +799,10 @@ export function tryPlaceLabelCandidate (
   let s_idx = arg1_s_idx
   let is_c = arg2_is_c
   let pop = arg3_pop
+  if (st.placed_idx_set.has(s_idx))
+    return false
+  if (is_c && st.non_cap_min_quota > 0 && st.placed_labels.length >= st.effective_max_labels)
+    return false
   let hf = st.hot_f32
   let o8 = s_idx*8
   let c_lon = hf[o8]
@@ -701,9 +903,14 @@ export function tryPlaceLabelCandidate (
   if (!isCityMarkerInViewport(sx, sy, rad, win_w, win_h))
     return false
 
+  let is_empty_sec = pop >= st.min_empty_sector_pop && st.sector_counts[getScreenSectorIndex(st, sx, sy)] === 0
+  if (!is_c && st.placed_labels.length >= st.effective_max_labels && st.placed_non_caps >= st.non_cap_min_quota && !is_empty_sec)
+    return false
+  if (st.apply_pop_floor && !is_c && pop < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota && !is_empty_sec)
+    return false
+
+  let allow_multislot = is_c || is_empty_sec || pop >= 10000 || st.slice.count <= 16000
   let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, win_w*0.1, win_h*0.1)
-  let max_vp_x = win_w - edge_pad
-  let max_vp_y = win_h - edge_pad
   let box_x1 = sx + rad + LABEL_DOT_GAP_PX
   let is_interior_safe = (
     box_x1 >= edge_pad &&
@@ -712,10 +919,10 @@ export function tryPlaceLabelCandidate (
     sy <= win_h - LABEL_EDGE_REALIGN_Y_GUARD_PX
   )
 
-  //L1 exact 2x2px Minkowski dead-zone single-bit reject (left anchor, interior candidates only)
+  //L1 exact 2x2px Minkowski dead-zone single-bit reject (slot-0-only fast path)
   let dty = 0
   let dead_row_off = -1
-  if (is_interior_safe && st.use_dead_bits && st.placed_n > 0) {
+  if (!allow_multislot && is_interior_safe && st.use_dead_bits && st.placed_n > 0) {
     dty = Math.floor((sy + 40)*0.5)
     if (dty >= 0 && dty < st.dead_rows) {
       dead_row_off = dty*st.dead_row_words
@@ -727,34 +934,21 @@ export function tryPlaceLabelCandidate (
     }
   }
 
-  let aligned_ref: ViewportAlignedLabelBox | undefined = undefined
   let tw: number
   let hh: number
-  let box_y1: number
-  let box_y2: number
-  let box_x2: number
-  if (st.label_font_scale !== 1) {
-    let em_w = getCachedShortNameEm(st.slice, st.render_cache, s_idx, st.req.displayOptions)
-    if (em_w <= 0)
-      return false
+  if (st.label_font_scale !== 1 || (is_c && st.show_national_labels)) {
     let fs_v = calcLabelFontSizePx(pop, st.label_font_scale)
     hh = calcLabelHalfHeightPx(fs_v, st.label_font_scale)
-    tw = calcLabelWidthPxFromEm(em_w, fs_v, st.label_font_scale)
-    box_y1 = sy - hh
-    box_y2 = sy + hh
-    box_x2 = box_x1 + tw
-    if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
-      computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
-      box_x1 = tmp_aligned_box.box_x1
-      box_x2 = tmp_aligned_box.box_x2
-      box_y1 = tmp_aligned_box.box_y1
-      box_y2 = tmp_aligned_box.box_y2
-      aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
-    }
-    if (st.use_collision && st.placed_n > 0) {
-      if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+    if (is_c && st.show_national_labels) {
+      tw = computeCapitalNationalWidthPx(st, s_idx, fs_v)
+    } else {
+      let em_w = getCachedShortNameEm(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+      if (em_w <= 0)
         return false
+      tw = calcLabelWidthPxFromEm(em_w, fs_v, st.label_font_scale)
     }
+    if (tw <= 0)
+      return false
   } else {
     tw = hf[o8 + 4]
     if (tw === 0)
@@ -765,35 +959,10 @@ export function tryPlaceLabelCandidate (
       hh = calcLabelHalfHeightPx(fs_v)
       hf[o8 + 5] = hh
     }
-    box_y1 = sy - hh
-    box_y2 = sy + hh
-    if (tw > 0) {
-      box_x2 = box_x1 + tw
-      if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
-        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
-        box_x1 = tmp_aligned_box.box_x1
-        box_x2 = tmp_aligned_box.box_x2
-        box_y1 = tmp_aligned_box.box_y1
-        box_y2 = tmp_aligned_box.box_y2
-        aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
-      } else if (dead_row_off >= 0) {
-        let dtx2 = Math.floor((box_x2 - LABEL_MIN_WIDTH_PX + 80)*0.5)
-        if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
-          return false
-        if (tw > 52) {
-          let dtxm = Math.floor(((box_x1 + box_x2 - LABEL_MIN_WIDTH_PX)*0.5 + 80)*0.5)
-          if (dtxm >= 0 && dtxm < st.dead_cols && (st.dead_bits[dead_row_off + (dtxm >>> 5)] & (1 << (dtxm & 31))) !== 0)
-            return false
-        }
-      }
-      if (st.use_collision && st.placed_n > 0) {
-        if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
-          return false
-      }
-    } else {
+    if (tw < 0) {
       let fs = calcLabelFontSizeFromHalfHeight(hh)
-      if (is_interior_safe && st.use_collision && st.placed_n > 0) {
-        if (collidesInFlatGrid(box_x1, box_y1, box_x1 + LABEL_MIN_WIDTH_PX, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
+      if (!allow_multislot && is_interior_safe && st.use_collision && st.placed_n > 0) {
+        if (collidesInFlatGrid(box_x1, sy - hh, box_x1 + LABEL_MIN_WIDTH_PX, sy + hh, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
           return false
       }
       let em_w = getCachedShortNameEm(st.slice, st.render_cache, s_idx, st.req.displayOptions)
@@ -803,26 +972,25 @@ export function tryPlaceLabelCandidate (
       }
       tw = calcLabelWidthPxFromEm(em_w, fs)
       hf[o8 + 4] = tw
-      box_x2 = box_x1 + tw
-      if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
-        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
-        box_x1 = tmp_aligned_box.box_x1
-        box_x2 = tmp_aligned_box.box_x2
-        box_y1 = tmp_aligned_box.box_y1
-        box_y2 = tmp_aligned_box.box_y2
-        aligned_ref = tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
-      } else if (dead_row_off >= 0) {
-        let dtx2 = Math.floor((box_x2 - LABEL_MIN_WIDTH_PX + 80)*0.5)
-        if (dtx2 >= 0 && dtx2 < st.dead_cols && (st.dead_bits[dead_row_off + (dtx2 >>> 5)] & (1 << (dtx2 & 31))) !== 0)
-          return false
-      }
-      if (st.use_collision && st.placed_n > 0) {
-        if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
-          return false
-      }
     }
   }
 
+  if (!resolveBoxWithFallback(st, sx, sy, rad, tw, hh, allow_multislot, dead_row_off))
+    return false
+
   //Return statement
-  return commitPlacedLabel(st, s_idx, is_c, pop, px, py, rad, box_x1, box_y1, box_x2, box_y2, aligned_ref)
+  return commitPlacedLabel(
+    st,
+    s_idx,
+    is_c,
+    pop,
+    px,
+    py,
+    rad,
+    tmp_aligned_box.box_x1,
+    tmp_aligned_box.box_y1,
+    tmp_aligned_box.box_x2,
+    tmp_aligned_box.box_y2,
+    tmp_aligned_box.is_aligned ? tmp_aligned_box : undefined
+  )
 }

@@ -3,8 +3,9 @@ import { SmoothGlobeViewport } from '@framework/stadester/SmoothGlobeViewport.ts
 import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
+  CARTOGRAPHIC_SLOT_COUNT,
   compareLabelsByPriorityAsc,
-  computeViewportAlignedLabelLayout,
+  computeCartographicLabelSlotLayout,
   estimateStringLabelWidthPx,
   isCityMarkerInViewport,
   LABEL_COLLISION_PAD_X,
@@ -24,6 +25,7 @@ export interface ScreenspaceOccupiedBox {
 
 export interface ScreenspaceLabelFilterOptions {
   enableCollision?: boolean
+  excludedScreenBoxes?: ScreenspaceOccupiedBox[]
   fontReady?: boolean
   labelFontSize?: number
   outOccupiedBoxes?: ScreenspaceOccupiedBox[]
@@ -381,7 +383,8 @@ function measureRenderedLabelPillWidthPx (
   }
 
   //Return statement
-  return em_sum*font_size + pad_x*2 + 2
+  //Account for Deck.gl FontAtlasManager per-glyph integer ceiling & SDF advance padding
+  return em_sum*font_size*1.12 + pad_x*2 + 6
 }
 
 
@@ -538,6 +541,7 @@ export function filterStadesterLabelsInScreenspace (
   let acc_count = 0
   let all_source_unchanged = is_sorted_asc
   let kept_count = 0
+  let seen_keys = new Set<string>()
 
   //Evaluate descending by priority (highest-priority capitals & largest cities first)
   for (let i = n - 1; i >= 0; i--) {
@@ -546,6 +550,14 @@ export function filterStadesterLabelsInScreenspace (
     if (!lbl || !lbl.position) {
       all_source_unchanged = false
       continue
+    }
+    let lbl_key = typeof lbl.key === 'string' ? lbl.key : ''
+    if (lbl_key) {
+      if (seen_keys.has(lbl_key)) {
+        all_source_unchanged = false
+        continue
+      }
+      seen_keys.add(lbl_key)
     }
 
     let px = lbl.position[0]
@@ -638,27 +650,62 @@ export function filterStadesterLabelsInScreenspace (
       continue
     }
 
-    computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box)
-    let box_x1 = tmp_aligned_box.box_x1
-    let box_x2 = tmp_aligned_box.box_x2
-    let box_y1 = tmp_aligned_box.box_y1
-    let box_y2 = tmp_aligned_box.box_y2
+    let ex_boxes = options.excludedScreenBoxes
+    let placed_slot = false
+    let box_x1 = 0
+    let box_x2 = 0
+    let box_y1 = 0
+    let box_y2 = 0
+
+    for (let slot_idx = 0; slot_idx < CARTOGRAPHIC_SLOT_COUNT; slot_idx++) {
+      if (!computeCartographicLabelSlotLayout(slot_idx, sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box))
+        continue
+      let cx1 = tmp_aligned_box.box_x1
+      let cx2 = tmp_aligned_box.box_x2
+      let cy1 = tmp_aligned_box.box_y1
+      let cy2 = tmp_aligned_box.box_y2
+
+      if (ex_boxes && ex_boxes.length > 0) {
+        let clipped = false
+        for (let e = 0; e < ex_boxes.length; e++) {
+          let ex = ex_boxes[e]
+          if (cx2 > ex.x1 - 4 && cx1 < ex.x2 + 4 && cy2 > ex.y1 - 4 && cy1 < ex.y2 + 4) {
+            clipped = true
+            break
+          }
+        }
+        if (clipped)
+          continue
+      }
+
+      if (enable_collision) {
+        let collides = false
+        for (let a = 0; a < acc_count; a++) {
+          if (cy1 >= acc_y2[a] + LABEL_COLLISION_PAD_Y || cy2 <= acc_y1[a] - LABEL_COLLISION_PAD_Y)
+            continue
+          if (cx1 < acc_x2[a] + LABEL_COLLISION_PAD_X && cx2 > acc_x1[a] - LABEL_COLLISION_PAD_X) {
+            collides = true
+            break
+          }
+        }
+        if (collides)
+          continue
+      }
+
+      box_x1 = cx1
+      box_x2 = cx2
+      box_y1 = cy1
+      box_y2 = cy2
+      placed_slot = true
+      break
+    }
+
+    if (!placed_slot) {
+      all_source_unchanged = false
+      continue
+    }
 
     if (enable_collision) {
-      let collides = false
-      for (let a = 0; a < acc_count; a++) {
-        if (box_y1 >= acc_y2[a] + LABEL_COLLISION_PAD_Y || box_y2 <= acc_y1[a] - LABEL_COLLISION_PAD_Y)
-          continue
-        if (box_x1 < acc_x2[a] + LABEL_COLLISION_PAD_X && box_x2 > acc_x1[a] - LABEL_COLLISION_PAD_X) {
-          collides = true
-          break
-        }
-      }
-      if (collides) {
-        all_source_unchanged = false
-        continue
-      }
-
       acc_x1[acc_count] = box_x1
       acc_x2[acc_count] = box_x2
       acc_y1[acc_count] = box_y1
@@ -676,7 +723,9 @@ export function filterStadesterLabelsInScreenspace (
 
     keep_mask[i] = 1
     align_flag[i] = tmp_aligned_box.is_aligned ? 1 : 0
-    align_anchor[i] = tmp_aligned_box.text_anchor === 'end' ? 1 : 0
+    align_anchor[i] = tmp_aligned_box.text_anchor === 'end'
+      ? 1
+      : (tmp_aligned_box.text_anchor === 'middle' ? 2 : 0)
     align_baseline[i] = tmp_aligned_box.alignment_baseline === 'top'
       ? 1
       : (tmp_aligned_box.alignment_baseline === 'bottom' ? 2 : 0)
@@ -712,7 +761,9 @@ export function filterStadesterLabelsInScreenspace (
       let prev_lbl = prev_out[p_idx++]
       let src_lbl = ordered_labels[i]
       let next_is_aligned = align_flag[i] === 1
-      let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1 ? 'end' : 'start'
+      let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1
+        ? 'end'
+        : (align_anchor[i] === 2 ? 'middle' : 'start')
       let next_baseline: LabelVerticalBaseline = align_baseline[i] === 1
         ? 'top'
         : (align_baseline[i] === 2 ? 'bottom' : 'center')
@@ -735,7 +786,9 @@ export function filterStadesterLabelsInScreenspace (
       continue
     let src_lbl = ordered_labels[i]
     let next_is_aligned = align_flag[i] === 1
-    let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1 ? 'end' : 'start'
+    let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1
+      ? 'end'
+      : (align_anchor[i] === 2 ? 'middle' : 'start')
     let next_baseline: LabelVerticalBaseline = align_baseline[i] === 1
       ? 'top'
       : (align_baseline[i] === 2 ? 'bottom' : 'center')

@@ -1,5 +1,6 @@
 let DVRS_CODEC_V2_DENSE_DELTA1_DEFLATE = 13
 let DVRS_CODEC_V2_DENSE_DELTA2_DEFLATE = 14
+let DVRS_CODEC_V2_INT16_DELTA_RG8 = 15
 let DVRS_CODEC_V2_RLE_CHANGED_DEFLATE = 12
 let DVRS_CODEC_V2_SPARSE_DELTA_DEFLATE = 11
 let DVRS_CODEC_V2_UINT8_DEFLATE = 10
@@ -109,7 +110,7 @@ function decodeInflatedStripe (
   arg1_width: number,
   arg2_rows: number,
   arg3_codec: number
-): { isU8: boolean; outBuf: ArrayBuffer } {
+): { isRg8?: boolean; isU8: boolean; outBuf: ArrayBuffer } {
   //Convert from parameters
   let codec = arg3_codec
   let raw = arg0_raw
@@ -125,6 +126,23 @@ function decodeInflatedStripe (
       ? raw
       : raw.slice(0, n)
     return { isU8: true, outBuf: exact_u8.buffer as ArrayBuffer }
+  }
+
+  if (codec === DVRS_CODEC_V2_INT16_DELTA_RG8) {
+    //Un-delta zigzag Int16 high/low byte planes straight into interleaved RG8UNORM Uint8Array (2 bytes/px)
+    let out_rg8 = new Uint8Array(n*2)
+    let prev = 0
+    for (let i = 0; i < n; i++) {
+      let zz = (raw[i] << 8) | raw[n + i]
+      let d = (zz >>> 1) ^ -(zz & 1)
+      let s = (prev + d) | 0
+      prev = s
+      let u16 = s & 0xffff
+      let oi = i << 1
+      out_rg8[oi] = u16 >>> 8
+      out_rg8[oi + 1] = u16 & 0xff
+    }
+    return { isRg8: true, isU8: false, outBuf: out_rg8.buffer }
   }
 
   let out_f32 = new Float32Array(n)
@@ -238,13 +256,16 @@ self.onmessage = async (arg0_ev: MessageEvent<StripeDecodeJob | { ping: true }>)
     let expected_raw =
       job.codec === DVRS_CODEC_V2_UINT8_DEFLATE
         ? n
-        : (job.codec === DVRS_CODEC_V2_DENSE_DELTA1_DEFLATE || job.codec === DVRS_CODEC_V2_DENSE_DELTA2_DEFLATE
-          ? n*4
-          : 0)
+        : (job.codec === DVRS_CODEC_V2_INT16_DELTA_RG8
+          ? n*2
+          : (job.codec === DVRS_CODEC_V2_DENSE_DELTA1_DEFLATE || job.codec === DVRS_CODEC_V2_DENSE_DELTA2_DEFLATE
+            ? n*4
+            : 0))
     let raw = await inflateRawAsync(new Uint8Array(job.compBuf), expected_raw)
     let decoded = decodeInflatedStripe(raw, job.width, job.rows, job.codec)
     ;(self as any).postMessage(
       {
+        isRg8: Boolean(decoded.isRg8),
         isU8: decoded.isU8,
         jobId: job.jobId,
         ok: true,

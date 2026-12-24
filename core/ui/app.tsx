@@ -361,6 +361,9 @@ export let App: React.FC = function () {
     return {
       ...DEFAULT_HISTORICAL_BORDERS_CONFIG,
       ...resolved_appearance,
+      borderStrokesAboveSettlements: url_b?.borderStrokesAboveSettlements !== undefined
+        ? Boolean(url_b.borderStrokesAboveSettlements)
+        : (DEFAULT_HISTORICAL_BORDERS_CONFIG.borderStrokesAboveSettlements !== false),
       dataset: init_ds,
       display_options: atlas_layer?.display_options,
       enabled: url_b?.enabled !== undefined ? url_b.enabled : default_borders_enabled,
@@ -1225,6 +1228,8 @@ export let App: React.FC = function () {
 
   let active_overlay_ids_for_z = useMemo(() => {
     let ovs: string[] = []
+    if (historical_borders_config.enabled && historical_borders_config.borderStrokesAboveSettlements !== false)
+      ovs.push('historical_borders_strokes')
     if (stadester_config.enabled)
       ovs.push('stadester')
     if (historical_borders_config.enabled)
@@ -1246,6 +1251,7 @@ export let App: React.FC = function () {
     custom_vector_features.length,
     custom_vector_visible,
     heightmap_config.enabled,
+    historical_borders_config.borderStrokesAboveSettlements,
     historical_borders_config.enabled,
     historical_borders_config.showNativeNames,
     stadester_config.enabled,
@@ -2343,7 +2349,7 @@ export let App: React.FC = function () {
           circleOverlayConfig={circle_overlay_config}
           setCircleOverlayConfig={set_circle_overlay_config}
           overlayGraphConfig={overlay_graph_config}
-          overlayGraphRects={overlay_graph_config.enabled ? overlay_graph_rects : undefined}
+          overlayGraphRects={(overlay_graph_config.enabled && overlay_graph_config.appearance?.clipUnderlyingLabels !== false) ? overlay_graph_rects : undefined}
           setOverlayGraphConfig={set_overlay_graph_config}
           onOpenOverlayGraphAppearance={handle_open_overlay_graph_appearance}
           cursorLngLat={cursor_lng_lat}

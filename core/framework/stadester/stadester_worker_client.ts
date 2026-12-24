@@ -36,6 +36,7 @@ export interface StadesterLayoutPayloadOptions {
   projection: ProjectionType
   reqId: number
   selectedCityKey: string | null
+  showNationalLabels?: boolean
   targetYear: number
   viewState: any
   windowH: number
@@ -75,6 +76,7 @@ export interface UseStadesterWorkerParams {
   playbackSpeed?: number
   projection: ProjectionType
   selectedCityKey?: string | null
+  showNationalLabels?: boolean
   viewState: any
   viewport?: { height: number; width: number }
   wireBuffer?: ArrayBuffer | null
@@ -183,6 +185,7 @@ export function buildLayoutViewportMessage (arg0_options: StadesterLayoutPayload
     selectedRegions: Array.isArray(config.selectedRegions) && config.selectedRegions.length > 0 ? [...config.selectedRegions] : undefined,
     showCapitals: config.showCapitals !== false,
     showLabels: config.showLabels !== false,
+    showNationalLabels: Boolean(options.showNationalLabels),
     targetYear: options.targetYear,
     type: 'LAYOUT_VIEWPORT',
     viewState: serialisable_view_state,
@@ -285,6 +288,7 @@ export function buildStadesterOptsKey (
     minPop: number
     projection: ProjectionType
     selectedCityKey: string | null
+    showNationalLabels?: boolean
   }
 ): string {
   //Convert from parameters
@@ -312,6 +316,7 @@ export function buildStadesterOptsKey (
     config.opacity ?? 0.7,
     config.showCapitals !== false,
     config.showLabels !== false,
+    Boolean(options.showNationalLabels),
     options.includePointsArray,
     options.expectViewportStream,
     options.expectWorldStream,

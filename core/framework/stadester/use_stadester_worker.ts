@@ -72,6 +72,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let playback_speed = options.playbackSpeed ?? 1
   let projection = options.projection
   let selected_city_key = options.selectedCityKey || null
+  let show_national_labels = Boolean(options.showNationalLabels)
   let view_state = options.viewState
   let wire_buffer = options.wireBuffer || null
   let wire_meta = options.wireMeta || null
@@ -203,7 +204,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     borderDataset: effective_border_dataset, config, dataset: effective_dataset, effectiveYear: effective_year, hasResult: has_result, includeAliases: effective_include_aliases,
     includePointsArray: include_points_array, isOgCapture: is_og_capture, isPlaying: is_playing, isViewportActive: is_viewport_active,
     maxCities: effective_max_cities, minPop: effective_min_pop, playbackSpeed: playback_speed, projection,
-    selectedCityKey: selected_city_key, stadesterRevision: stadester_revision + worker_epoch, viewState: view_state,
+    selectedCityKey: selected_city_key, showNationalLabels: show_national_labels, stadesterRevision: stadester_revision + worker_epoch, viewState: view_state,
     viewportBudget: viewport_budget, windowH: window_h, windowW: window_w, workerRef: worker_ref,
   })
   timeline_msg_handler_ref.current = timeline_prebake.handleTimelineWorkerMessage
@@ -758,7 +759,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       forceEmit: force_sync, includePointsArray: include_points_array, isPlaying: false,
       knownLabelsSig: last_committed_labels_sig_ref.current, knownPickBaseGen: pick_base_gen_ref.current,
       maxCities: effective_max_cities, minPop: effective_min_pop, projection, reqId: next_req_id,
-      selectedCityKey: selected_city_key, targetYear: effective_year, viewState: arg1_vs, windowH: window_h, windowW: window_w,
+      selectedCityKey: selected_city_key, showNationalLabels: show_national_labels, targetYear: effective_year, viewState: arg1_vs, windowH: window_h, windowW: window_w,
     }))
   }
 
@@ -841,6 +842,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       minPop: effective_min_pop,
       projection,
       selectedCityKey: selected_city_key,
+      showNationalLabels: show_national_labels,
     })
     let wire_changed = !is_viewport_active && !has_prewarmed_world && last_dispatched_wire_ref.current !== wire_buffer
     let data_ver_changed = last_dispatched_data_ver_ref.current !== data_version_ref.current
@@ -905,7 +907,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         expectWorldStream: needs_world_worker_fetch && !has_prewarmed_world,
         forceEmit: force_for_data, includePointsArray: include_points_array, isPlaying: is_playing,
         knownLabelsSig: last_committed_labels_sig_ref.current, knownPickBaseGen: pick_base_gen_ref.current, maxCities: max_cities, minPop: effective_min_pop,
-        projection, reqId: current_req_id, selectedCityKey: selected_city_key, targetYear: layout_year,
+        projection, reqId: current_req_id, selectedCityKey: selected_city_key, showNationalLabels: show_national_labels, targetYear: layout_year,
         viewState: view_state, windowH: window_h, windowW: window_w,
       }))
     }
@@ -935,7 +937,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     config?.growthPalette, config?.halo, config?.heuristicCulling, config?.filled, config?.labelCollision,
     config?.labelFontSize, config?.largeCityContrast, config?.maxCities, config?.minPop, config?.opacity, config?.populationPalette,
     config?.regionPalette, config?.selectedRegions, config?.excludedRegions, config?.showCapitals, config?.showLabels, enable_viewport_streaming,
-    include_points_array, is_playing, is_timeline_active_for_year, prebuilt_frame, selected_city_key,
+    include_points_array, is_playing, is_timeline_active_for_year, prebuilt_frame, selected_city_key, show_national_labels,
     stadester_revision, projection, view_state, window_h, window_w, worker_epoch,
   ])
 

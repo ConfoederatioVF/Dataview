@@ -29,6 +29,9 @@ let pack_data_path = path.join(pack_dir, PACK_DATA_FILENAME)
 let pack_toc_path = path.join(pack_dir, PACK_TOC_FILENAME)
 
 let is_toc_loaded = false
+let last_pack_freshness_check_ms = 0
+let loaded_active_name = ''
+let loaded_toc_mtime_ms = 0
 let pack_read_fd: number | null = null
 let pack_toc_map = new Map<string, RasterPackEntry>()
 let pack_write_tail_offset = 0
@@ -280,11 +283,27 @@ export function closeRasterPackStore (): void {
  */
 export function ensureRasterPackLoaded (): void {
   //Guard clauses
-  if (is_toc_loaded)
-    return
+  if (is_toc_loaded) {
+    //Throttled live freshness check: if another process compacted/updated raster_v2.active or raster_v2.toc,
+    //cleanly reopen the pack fd and reload the TOC so a long-lived dev server never wedges on stale file handles.
+    let now_ms = Date.now()
+    if ((now_ms - last_pack_freshness_check_ms) < 2000)
+      return
+    last_pack_freshness_check_ms = now_ms
+    try {
+      let cur_active = fs.existsSync(pack_active_path) ? fs.readFileSync(pack_active_path, 'utf8').trim() : ''
+      let cur_toc_mtime = fs.existsSync(pack_toc_path) ? fs.statSync(pack_toc_path).mtimeMs : 0
+      if (cur_active === loaded_active_name && cur_toc_mtime === loaded_toc_mtime_ms)
+        return
+      closeRasterPackStore()
+    } catch {
+      return
+    }
+  }
 
   //Function body
   is_toc_loaded = true
+  last_pack_freshness_check_ms = Date.now()
   pack_toc_map.clear()
   pack_write_tail_offset = 0
 
@@ -294,11 +313,14 @@ export function ensureRasterPackLoaded (): void {
 
     if (fs.existsSync(pack_active_path)) {
       let active_name = fs.readFileSync(pack_active_path, 'utf8').trim()
+      loaded_active_name = active_name
       if (active_name) {
         let candidate = path.join(pack_dir, active_name)
         if (fs.existsSync(candidate))
           pack_data_path = candidate
       }
+    } else {
+      loaded_active_name = ''
     }
 
     let file_size = 0
@@ -310,6 +332,7 @@ export function ensureRasterPackLoaded (): void {
     }
 
     if (fs.existsSync(pack_toc_path) && file_size > 0) {
+      loaded_toc_mtime_ms = fs.statSync(pack_toc_path).mtimeMs
       let raw = fs.readFileSync(pack_toc_path, 'utf8')
       let lines = raw.split('\n')
       for (let i = 0; i < lines.length; i++) {

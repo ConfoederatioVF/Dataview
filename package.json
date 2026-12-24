@@ -14,6 +14,7 @@
     "compile:overlay-graph": "node --max-old-space-size=8192 ./scripts/compile_overlay_graph_cache.ts",
     "compile:rasters": "node --max-old-space-size=8192 ./scripts/compile_raster_packs.ts",
     "compile:stadester": "node --max-old-space-size=2048 ./scripts/compile_stadester.ts",
+    "compile:timelapse-packs": "node --max-old-space-size=8192 ./scripts/compile_timelapse_raster_packs.ts",
     "lint": "oxlint --threads 2 && node ./scripts/verify_ui_invariants.ts",
     "verify:ui": "node ./scripts/verify_ui_invariants.ts",
     "docs": "typedoc --out docs core --entryPointStrategy expand --exclude \"**/*.worker.ts\" --tsconfig tsconfig.app.json",

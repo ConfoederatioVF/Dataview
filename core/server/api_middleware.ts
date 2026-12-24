@@ -39,6 +39,7 @@ import { handleRsnaRoute } from './routes/rsna_routes.ts'
 import { handleUrlRoute } from './routes/url_routes.ts'
 import { clearRsnaCache } from './RsnaService.ts'
 import { handleRasterLandMask } from './routes/raster_land_mask_route.ts'
+import { handleRasterTimelapsePack } from './raster_timelapse_pack.ts'
 import {
   handleRasterBin,
   handleRasterBounding,
@@ -705,6 +706,12 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     //Route 4b: GET /api/raster/bin (DVRS binary numeric pyramid wire stream)
     if (pathname === '/raster/bin' || pathname === '/api/raster/bin') {
       handleRasterBin({ breakdown_cache, query, registry, req, res })
+      return
+    }
+
+    //Route 4b2: GET /api/raster/timelapse_pack (DVTP1 contiguous multi-frame timelapse pack stream)
+    if (pathname === '/raster/timelapse_pack' || pathname === '/api/raster/timelapse_pack') {
+      handleRasterTimelapsePack(req, res, query)
       return
     }
 

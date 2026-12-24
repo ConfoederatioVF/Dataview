@@ -252,6 +252,8 @@
     varsCount: '£1£ vars',
     layerCount: '£1£ Layer',
     layerOrder: {
+      borderFills: 'Atlas (Border Fills)',
+      borderStrokes: 'Atlas (Border Strokes)',
       dragHint: 'Drag layers to adjust draw order (top draws above bottom)',
       moveDown: 'Move layer down',
       moveUp: 'Move layer up',
@@ -271,6 +273,7 @@
       fillOpacity: 'Fill Opacity',
       nationalLabels: 'National Labels',
       nativeNames: 'Native Names',
+      strokesAboveSettlements: 'Border Strokes Above Settlements',
       colours: {
         white: 'White',
         black: 'Black',
@@ -869,6 +872,7 @@
     giniSortByGini: 'Highest Gini',
     giniUnit: '%',
     graphWidth: 'Graph Width',
+    clipUnderlyingLabels: 'Clip Underlying Labels',
     gridColour: 'Grid Colour',
     gridlines: 'Gridlines',
     importJson: 'Import JSON',

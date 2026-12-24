@@ -24,7 +24,9 @@ import { buildNationalLabelsLayers } from './deck_national_labels_layer.ts'
 import { buildNativeNamesLayers, type NelsonNativeNamesPayload } from './deck_native_names_layer.ts'
 import {
   createHistoricalBordersBaseLayers,
+  createHistoricalBordersFillLayers,
   createHistoricalBordersOverlayLayers,
+  createHistoricalBordersStrokeLayers,
 } from './use_historical_borders_layer'
 import { buildRsnaDeckLayers, type RsnaConfig, type RsnaSliceData } from './use_rsna_layer'
 import { getActiveFastGpuOverride } from '@framework/raster/gpu_fast_push.ts'
@@ -527,6 +529,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       viewport_h,
       {
         enableCollision: enable_label_collision,
+        excludedScreenBoxes: options.overlayGraphRects,
         fontReady: Boolean(options.fontReady),
         labelFontSize: label_font_size,
         outOccupiedBoxes: occupied_boxes,
@@ -539,6 +542,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     enable_label_collision,
     label_font_size,
     options.fontReady,
+    options.overlayGraphRects,
     options.viewState,
     projection,
     reconciled_stadester_labels,
@@ -549,10 +553,10 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   let stadester_occupied_boxes = screenspace_stadester_result.occupiedBoxes
 
   //Pass 2 National Labels (acapital polities + significant/sea-facing exclaves when Settlements ON, or standalone National Labels when Settlements OFF)
-  let computed_national_labels_layers = useMemo(() => {
+  let computed_national_labels_result = useMemo<{ layers: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
     let show_nat = Boolean(options.historicalBordersConfig?.enabled && options.historicalBordersConfig?.showNationalLabels)
     if (!show_nat || !options.historicalBordersData)
-      return []
+      return { layers: [], occupiedBoxes: [] }
     let matched_cap_by_sid = new Map<string, [number, number]>()
     let matched_cap_by_name = new Map<string, [number, number]>()
     let matched_cap_names = new Set<string>()
@@ -575,20 +579,24 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         }
       }
     }
-    return buildNationalLabelsLayers({
+    let nat_occupied_boxes: ScreenspaceOccupiedBox[] = []
+    let nat_layers = buildNationalLabelsLayers({
       bordersData: options.historicalBordersData,
+      excludedScreenBoxes: options.overlayGraphRects,
       fontReady: Boolean(options.fontReady),
       isLightMode: Boolean(options.lightMode),
       lockedCityBoxes: is_cities_enabled ? stadester_occupied_boxes : [],
       matchedCapitalByName: matched_cap_by_name,
       matchedCapitalByStateId: matched_cap_by_sid,
       matchedCapitalNames: matched_cap_names,
+      outOccupiedBoxes: nat_occupied_boxes,
       projection,
       settlementsEnabled: is_cities_enabled,
       stadesterConfig: options.stadesterConfig,
       viewState: options.viewState,
       viewport: { height: viewport_h, width: viewport_w },
     })
+    return { layers: nat_layers, occupiedBoxes: nat_occupied_boxes }
   }, [
     is_cities_enabled,
     options.fontReady,
@@ -596,6 +604,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.historicalBordersConfig?.showNationalLabels,
     options.historicalBordersData,
     options.lightMode,
+    options.overlayGraphRects,
     options.stadesterConfig,
     options.viewState,
     projection,
@@ -604,17 +613,25 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     viewport_h,
     viewport_w,
   ])
+  let computed_national_labels_layers = computed_national_labels_result.layers
+  let national_label_occupied_boxes = computed_national_labels_result.occupiedBoxes
 
-  //Nelson Native Names Layer (italic Karla, luminance-adaptive, landward-oriented, non-occluding against Overlay Graphs)
+  //Nelson Native Names Layer (italic Karla, luminance-adaptive, landward-oriented, non-occluding against Overlay Graphs & Settlement/National Labels)
   let computed_native_names_layers = useMemo(() => {
     if (!options.historicalBordersConfig?.showNativeNames || !options.nativeNamesPayload)
       return []
+    let label_excluded: ScreenspaceOccupiedBox[] = []
+    for (let i = 0; i < stadester_occupied_boxes.length; i++)
+      label_excluded.push(stadester_occupied_boxes[i])
+    for (let i = 0; i < national_label_occupied_boxes.length; i++)
+      label_excluded.push(national_label_occupied_boxes[i])
     return buildNativeNamesLayers({
       activeRasterEntries: options.activeRasterEntries,
       basemap: options.basemap,
       excludedScreenBoxes: options.overlayGraphRects,
       fontReady: Boolean(options.fontReady),
       isLightMode: Boolean(options.lightMode),
+      labelExcludedBoxes: label_excluded,
       landGeoJson: options.landGeoJson,
       layerZOrder: options.layerZOrder,
       payload: options.nativeNamesPayload,
@@ -624,6 +641,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       viewport: { height: viewport_h, width: viewport_w },
     })
   }, [
+    national_label_occupied_boxes,
     options.activeRasterEntries,
     options.basemap,
     options.fontReady,
@@ -636,6 +654,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.timelineYear,
     options.viewState,
     projection,
+    stadester_occupied_boxes,
     viewport_h,
     viewport_w,
   ])
@@ -755,9 +774,39 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     projection,
   ])
 
+  let split_border_strokes = Boolean(
+    options.historicalBordersConfig?.enabled &&
+    options.historicalBordersConfig?.borderStrokesAboveSettlements !== false
+  )
+
   //Memoise static base Historical Borders / Unified Subadmin layers independently of hover, cursor, timeline ticks, or Stadestér updates
   let historical_borders_base_layers = useMemo(() => {
-    return createHistoricalBordersBaseLayers({
+    let base_opts = {
+      config: options.historicalBordersConfig,
+      historicalBordersData: options.historicalBordersData,
+      isDrawing: Boolean(options.isDrawing),
+      onHoverHistoricalFeature: options.onHoverHistoricalFeature,
+      onSelectHistoricalFeature: options.onSelectHistoricalFeature,
+      projection,
+      timelineYear: options.historicalBordersData?.year ?? 1950,
+    }
+    return split_border_strokes
+      ? createHistoricalBordersFillLayers(base_opts)
+      : createHistoricalBordersBaseLayers(base_opts)
+  }, [
+    options.historicalBordersConfig,
+    options.historicalBordersData,
+    options.isDrawing,
+    options.onHoverHistoricalFeature,
+    options.onSelectHistoricalFeature,
+    projection,
+    split_border_strokes,
+  ])
+
+  let historical_borders_stroke_layers = useMemo(() => {
+    if (!split_border_strokes)
+      return null
+    return createHistoricalBordersStrokeLayers({
       config: options.historicalBordersConfig,
       historicalBordersData: options.historicalBordersData,
       isDrawing: Boolean(options.isDrawing),
@@ -773,6 +822,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.onHoverHistoricalFeature,
     options.onSelectHistoricalFeature,
     projection,
+    split_border_strokes,
   ])
 
   //Memoise lightweight hover/selection border overlay independently of base GPU geometry buffers
@@ -1482,15 +1532,22 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       rasters_map.set('land_surface', hollinger_land_surface_layers)
 
     let historical_borders_all: any[] = []
+    let historical_borders_strokes_all: any[] = []
     if (historical_borders_base_layers) {
       for (let i = 0; i < historical_borders_base_layers.length; i++)
         if (historical_borders_base_layers[i])
           historical_borders_all.push(historical_borders_base_layers[i])
     }
+    if (historical_borders_stroke_layers) {
+      for (let i = 0; i < historical_borders_stroke_layers.length; i++)
+        if (historical_borders_stroke_layers[i])
+          historical_borders_strokes_all.push(historical_borders_stroke_layers[i])
+    }
     if (historical_borders_overlay_layers) {
+      let target_ov_bucket = split_border_strokes ? historical_borders_strokes_all : historical_borders_all
       for (let i = 0; i < historical_borders_overlay_layers.length; i++)
         if (historical_borders_overlay_layers[i])
-          historical_borders_all.push(historical_borders_overlay_layers[i])
+          target_ov_bucket.push(historical_borders_overlay_layers[i])
     }
 
     let all_nat_layers = (options.nationalLabelsLayers && options.nationalLabelsLayers.length > 0)
@@ -1500,16 +1557,27 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       ? options.nativeNamesLayers
       : computed_native_names_layers
 
-    let stadester_and_nat: any[] = [...stadester_city_layers]
+    let stadester_bubbles: any[] = []
+    let stadester_text_labels: any[] = []
+    for (let i = 0; i < stadester_city_layers.length; i++) {
+      let lyr = stadester_city_layers[i]
+      if (!lyr)
+        continue
+      if (typeof lyr.id === 'string' && lyr.id.startsWith('stadester-labels-'))
+        stadester_text_labels.push(lyr)
+      else
+        stadester_bubbles.push(lyr)
+    }
     if (all_nat_layers.length > 0) {
       if (is_cities_enabled) {
         for (let i = 0; i < all_nat_layers.length; i++)
           if (all_nat_layers[i])
-            stadester_and_nat.push(all_nat_layers[i])
+            stadester_text_labels.push(all_nat_layers[i])
       } else {
+        let target_nat_bucket = split_border_strokes ? historical_borders_strokes_all : historical_borders_all
         for (let i = 0; i < all_nat_layers.length; i++)
           if (all_nat_layers[i])
-            historical_borders_all.push(all_nat_layers[i])
+            target_nat_bucket.push(all_nat_layers[i])
       }
     }
 
@@ -1521,11 +1589,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       graticule: static_layer_buckets.graticule,
       highlights: static_layer_buckets.highlights,
       historical_borders: historical_borders_all,
+      historical_borders_strokes: historical_borders_strokes_all,
       native_names: all_native_layers,
       rasters_by_id: rasters_map,
       rsna: static_layer_buckets.rsna,
       spike_map: static_layer_buckets.spike_map,
-      stadester: stadester_and_nat,
+      stadester: stadester_bubbles,
+      stadester_labels: stadester_text_labels,
     }
 
     return assembleOrderedMapLayers(buckets, options.layerZOrder || [])
@@ -1533,7 +1603,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     static_layer_buckets,
     hollinger_land_surface_layers,
     historical_borders_base_layers,
+    historical_borders_stroke_layers,
     historical_borders_overlay_layers,
+    split_border_strokes,
     stadester_city_layers,
     computed_national_labels_layers,
     computed_native_names_layers,

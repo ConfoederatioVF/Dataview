@@ -323,9 +323,19 @@ export function mergeInitialStateWithSavedSettings (
   //fall back cleanly to saved LocalStorage whenever the URL did not explicitly specify them.
   if (is_full_share_url) {
     let merged_share: ParsedUrlState = { ...url_state }
-    if (saved.borders && (saved.borders.showNationalLabels !== undefined || saved.borders.showNativeNames !== undefined)) {
+    if (
+      saved.borders &&
+      (
+        saved.borders.borderStrokesAboveSettlements !== undefined ||
+        saved.borders.showNationalLabels !== undefined ||
+        saved.borders.showNativeNames !== undefined
+      )
+    ) {
       merged_share.borders = {
         ...(url_state.borders || {}),
+        ...(url_state.borders?.borderStrokesAboveSettlements === undefined && saved.borders.borderStrokesAboveSettlements !== undefined
+          ? { borderStrokesAboveSettlements: saved.borders.borderStrokesAboveSettlements }
+          : {}),
         ...(url_state.borders?.showNationalLabels === undefined && saved.borders.showNationalLabels !== undefined
           ? { showNationalLabels: saved.borders.showNationalLabels }
           : {}),
@@ -358,6 +368,9 @@ export function mergeInitialStateWithSavedSettings (
             }
           : {}),
         appearance: {
+          ...(saved.overlayGraph.appearance?.clipUnderlyingLabels !== undefined
+            ? { clipUnderlyingLabels: saved.overlayGraph.appearance.clipUnderlyingLabels }
+            : {}),
           ...(saved.overlayGraph.appearance?.eventBoxBgOpacity !== undefined
             ? { eventBoxBgOpacity: saved.overlayGraph.appearance.eventBoxBgOpacity }
             : {}),
@@ -702,6 +715,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       b.fillOpacity = fo
     if (raw.borders.lineStyle === 'solid' || raw.borders.lineStyle === 'dashed' || raw.borders.lineStyle === 'dotted')
       b.lineStyle = raw.borders.lineStyle
+    if (typeof raw.borders.borderStrokesAboveSettlements === 'boolean')
+      b.borderStrokesAboveSettlements = raw.borders.borderStrokesAboveSettlements
     if (typeof raw.borders.showNationalLabels === 'boolean')
       b.showNationalLabels = raw.borders.showNationalLabels
     if (typeof raw.borders.showNativeNames === 'boolean')
@@ -975,6 +990,7 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       if (bgo !== undefined) app.backgroundOpacity = bgo
       let ebbgo = clampFiniteNumber(ra.eventBoxBgOpacity, 0, 0.95)
       if (ebbgo !== undefined) app.eventBoxBgOpacity = ebbgo
+      if (typeof ra.clipUnderlyingLabels === 'boolean') app.clipUnderlyingLabels = ra.clipUnderlyingLabels
       if (typeof ra.showTextHalo === 'boolean') app.showTextHalo = ra.showTextHalo
       if (typeof ra.showGridlines === 'boolean') app.showGridlines = ra.showGridlines
       if (typeof ra.showWorldIndicators === 'boolean') app.showWorldIndicators = ra.showWorldIndicators

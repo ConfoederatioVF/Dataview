@@ -10,6 +10,7 @@ import { clearActiveFastGpuOverride, clearRasterDirectFromDeck, executeFastLayer
 import { cullRasterCache, fetchInterpolatedRasterAsync, fetchRasterKeyframe, getSelectorCombinations, resolveSyncPlaybackRaster, shiftRasterNorth } from './raster_fetch_utils'
 import { createRasterPlaybackState, stopRasterPlayback, syncRasterPlaybackTarget, type RasterPlaybackState } from './raster_playback_controller'
 import { buildMorphPlanIfNeeded, scheduleUpcomingPrefetch } from './raster_prefetch_utils'
+import { getTimelapsePackFrameSync, warmTimelapsePackLookahead } from './timelapse_pack_client'
 import { UfDate } from '@framework/utils/uf_date'
 
 //Re-export utilities for external consumers
@@ -241,8 +242,30 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
       in_flight_full_key_ref.current = ''
       in_flight_pair_key_ref.current = ''
       in_flight_fetches_count_ref.current = 0
+      set_loading_raster_safe(false)
     }
-  }, [active_layer_id])
+  }, [active_layer_id, set_loading_raster_safe])
+
+  //Watchdog: guarantee the raster loading indicator can never wedge indefinitely after HMR or transient network stalls
+  React.useEffect(() => {
+    if (!is_loading_raster)
+      return
+    let watchdog = setInterval(() => {
+      if (in_flight_fetches_count_ref.current <= 0) {
+        in_flight_pair_key_ref.current = ''
+        set_loading_raster_safe(false)
+      }
+    }, 3000)
+    let hard_cap = setTimeout(() => {
+      in_flight_fetches_count_ref.current = 0
+      in_flight_pair_key_ref.current = ''
+      set_loading_raster_safe(false)
+    }, 24000)
+    return () => {
+      clearInterval(watchdog)
+      clearTimeout(hard_cap)
+    }
+  }, [is_loading_raster, set_loading_raster_safe])
 
   //Fetch raster keyframes immediately before paint on year/layer/selector update
   useLayoutEffect(() => {
@@ -369,6 +392,12 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
       set_loading_raster_safe(false)
 
       let target_idx = years.indexOf(primary_year)
+      if (!has_selectors && !layer_pixel_offset) {
+        warmTimelapsePackLookahead(requested_layer_id, primary_year)
+        let tp_hit = getTimelapsePackFrameSync(requested_layer_id, primary_year)
+        if (tp_hit && !raster_cache_ref.current.has(cache_key_a))
+          raster_cache_ref.current.set(cache_key_a, tp_hit)
+      }
       if (raster_cache_ref.current.has(cache_key_a)) {
         displayed_year_ref.current = primary_year
         last_applied_pair_key_ref.current = cache_key_a

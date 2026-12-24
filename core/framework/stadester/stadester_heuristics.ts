@@ -156,7 +156,7 @@ export function getZoomPopulationThreshold (
   arg6_candidate_mult?: number
 ): ZoomThresholds {
   //Convert from parameters
-  let candidate_mult = (arg6_candidate_mult !== undefined) ? arg6_candidate_mult : 3
+  let candidate_mult = (arg6_candidate_mult !== undefined) ? arg6_candidate_mult : 12
   let label_min_pop_base = (arg5_label_min_pop_base !== undefined) ? arg5_label_min_pop_base : 500000
   let projection = (arg1_projection) ? arg1_projection : 'Mercator'
   let window_h = (arg3_window_h !== undefined) ? arg3_window_h : 1080
@@ -170,7 +170,7 @@ export function getZoomPopulationThreshold (
   let is_globe = (projection === 'Globe')
   let label_min_pop: number
   let max_bubbles = computeScreenCityCapacity(zoom, window_w, projection, window_h)
-  let max_labels = Math.min(500, Math.max(20, Math.round(max_bubbles * 0.10)))
+  let max_labels = Math.min(500, Math.max(40, Math.round(max_bubbles * 0.14)))
   let norm_zoom: number
 
   //Function body
@@ -194,7 +194,7 @@ export function getZoomPopulationThreshold (
     bubbleMinPop: 0.01,
     labelMinPop: label_min_pop,
     maxBubbles: max_bubbles,
-    maxLabelCandidates: Math.max(max_labels, Math.round(max_labels * candidate_mult)),
+    maxLabelCandidates: Math.max(max_labels, Math.max(1600, Math.round(max_labels * candidate_mult))),
     maxLabels: max_labels,
   }
 }

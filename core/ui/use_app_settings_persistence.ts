@@ -238,6 +238,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       width: opts.binning_config.width,
     },
     borders: {
+      borderStrokesAboveSettlements: opts.historical_borders_config.borderStrokesAboveSettlements !== false,
       dataset: opts.historical_borders_config.dataset,
       enabled: opts.historical_borders_config.enabled,
       fillOpacity: opts.historical_borders_config.fillOpacity,

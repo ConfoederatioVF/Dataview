@@ -494,12 +494,17 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           return areHydratedConfigsEqual(arg0_prev, base_next) ? arg0_prev : base_next
         let merged_b = {
           ...base_next,
+          borderStrokesAboveSettlements: (url_b.borderStrokesAboveSettlements !== undefined)
+            ? Boolean(url_b.borderStrokesAboveSettlements)
+            : base_next.borderStrokesAboveSettlements,
           enabled: (url_b.enabled !== undefined) ? url_b.enabled : base_next.enabled,
           fillOpacity: (url_b.fillOpacity !== undefined) ? url_b.fillOpacity : base_next.fillOpacity,
           hasCustomStrokeColor: (url_b.hasCustomStrokeColor !== undefined)
             ? Boolean(url_b.hasCustomStrokeColor)
             : (url_b.strokeColor !== undefined ? url_b.strokeColor.toLowerCase() !== effective_stroke.toLowerCase() : base_next.hasCustomStrokeColor),
           lineStyle: (url_b.lineStyle !== undefined) ? url_b.lineStyle : base_next.lineStyle,
+          showNationalLabels: (url_b.showNationalLabels !== undefined) ? Boolean(url_b.showNationalLabels) : base_next.showNationalLabels,
+          showNativeNames: (url_b.showNativeNames !== undefined) ? Boolean(url_b.showNativeNames) : base_next.showNativeNames,
           strokeColor: (url_b.strokeColor !== undefined) ? url_b.strokeColor : base_next.strokeColor,
           strokeWidth: (url_b.strokeWidth !== undefined) ? url_b.strokeWidth : base_next.strokeWidth,
           unifiedTiers: (url_b.unifiedTiers !== undefined) ? url_b.unifiedTiers : base_next.unifiedTiers,

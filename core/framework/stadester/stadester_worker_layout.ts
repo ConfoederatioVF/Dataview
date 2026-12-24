@@ -60,6 +60,7 @@ export interface ColumnarLayoutRequest {
   selectedRegions?: string[]
   showCapitals: boolean
   showLabels: boolean
+  showNationalLabels?: boolean
   viewState: any
   windowH: number
   windowW: number

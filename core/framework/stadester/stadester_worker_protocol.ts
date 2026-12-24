@@ -73,6 +73,7 @@ export interface TimelineLayoutTemplate {
   selectedRegions?: string[]
   showCapitals?: boolean
   showLabels: boolean
+  showNationalLabels?: boolean
   viewState: any
   windowH: number
   windowW: number
@@ -237,6 +238,7 @@ export type WorkerInMessage =
       selectedRegions?: string[]
       showCapitals?: boolean
       showLabels: boolean
+      showNationalLabels?: boolean
       targetYear?: number
       type: 'LAYOUT_VIEWPORT'
       viewState: any
@@ -587,6 +589,7 @@ export function runPrewarmJitPasses (
     selectedCityKey: null,
     showCapitals: last_msg.showCapitals !== false,
     showLabels: last_msg.showLabels !== false,
+    showNationalLabels: Boolean(last_msg.showNationalLabels),
     viewState: { bearing: 0, latitude: 48.5, longitude: 10, pitch: 0, zoom: 4.5 },
     windowH: last_msg.windowH || 900,
     windowW: last_msg.windowW || 1440,
@@ -651,6 +654,7 @@ export function buildColumnarLayoutRequest (
     selectedRegions: Array.isArray(msg.selectedRegions) && msg.selectedRegions.length > 0 ? msg.selectedRegions : undefined,
     showCapitals: msg.showCapitals !== false,
     showLabels: msg.showLabels !== false,
+    showNationalLabels: Boolean(msg.showNationalLabels),
     viewState: msg.viewState || null,
     windowH: window_h,
     windowW: window_w,

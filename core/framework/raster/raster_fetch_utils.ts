@@ -8,6 +8,7 @@ import {
 } from '@/framework/geopng/decoder'
 import { decodeDvrsResponseStreamAsync } from '@/framework/geopng/dvrs_v2_stream_decoder'
 import { interpolateRasters } from '@/framework/geopng/interpolate'
+import { fetchTimelapsePackFrameAsync, getTimelapsePackFrameSync } from './timelapse_pack_client'
 
 /**
  * Computes Cartesian product of selector choices.
@@ -236,9 +237,74 @@ export function cullRasterCache (
 interface InFlightRasterFetch {
   promise: Promise<DecodedRaster | null>
   signal?: AbortSignal
+  startedAt: number
 }
 
+let IN_FLIGHT_STALE_MS = 22000
+let RASTER_FETCH_TIMEOUT_MS = 20000
 let in_flight_fetches = new Map<string, InFlightRasterFetch>()
+
+if (typeof window !== 'undefined') {
+  let sweepStaleInFlight = (): void => {
+    let now = Date.now()
+    in_flight_fetches.forEach((arg0_entry, arg1_key) => {
+      if (arg0_entry.signal?.aborted || (now - arg0_entry.startedAt) > IN_FLIGHT_STALE_MS)
+        in_flight_fetches.delete(arg1_key)
+    })
+  }
+  window.addEventListener('online', sweepStaleInFlight)
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden)
+      sweepStaleInFlight()
+  })
+}
+if ((import.meta as any)?.hot) {
+  ;(import.meta as any).hot.dispose(() => {
+    in_flight_fetches.clear()
+  })
+}
+
+
+/**
+ * Combines an optional caller AbortSignal with an automatic stall watchdog timeout so dropped
+ * sockets, Vite HMR reloads, or proxy stalls can never wedge a raster fetch permanently.
+ *
+ * @param {AbortSignal | undefined} arg0_caller_signal
+ * @param {number} arg1_timeout_ms
+ *
+ * @returns {{ cleanup: () => void; signal: AbortSignal }}
+ */
+function createWatchdogSignal (
+  arg0_caller_signal: AbortSignal | undefined,
+  arg1_timeout_ms: number
+): { cleanup: () => void; signal: AbortSignal } {
+  let ctrl = new AbortController()
+  let timer = setTimeout(() => {
+    try {
+      ctrl.abort(new DOMException('Raster fetch watchdog timeout', 'TimeoutError'))
+    } catch {}
+  }, arg1_timeout_ms)
+  let on_caller_abort = () => {
+    clearTimeout(timer)
+    try {
+      ctrl.abort(arg0_caller_signal?.reason)
+    } catch {}
+  }
+  if (arg0_caller_signal) {
+    if (arg0_caller_signal.aborted)
+      on_caller_abort()
+    else
+      arg0_caller_signal.addEventListener('abort', on_caller_abort, { once: true })
+  }
+  return {
+    cleanup: () => {
+      clearTimeout(timer)
+      if (arg0_caller_signal)
+        arg0_caller_signal.removeEventListener('abort', on_caller_abort)
+    },
+    signal: ctrl.signal,
+  }
+}
 
 /**
  * Fetches and decodes a single GeoPNG raster from backend API.
@@ -308,15 +374,40 @@ export async function fetchSingleDecodedRasterAsync (
   if (cache.has(base_cache_key))
     return cache.get(base_cache_key)!
 
+  if (!has_selectors && !pixel_offset) {
+    let tp_sync = getTimelapsePackFrameSync(layer_id, year)
+    if (tp_sync) {
+      cache.set(cache_key, tp_sync)
+      return tp_sync
+    }
+  }
+
   if (signal?.aborted)
     return null
 
   let existing_in_flight = in_flight_fetches.get(cache_key)
-  if (existing_in_flight && !existing_in_flight.signal?.aborted)
-    return existing_in_flight.promise
+  if (existing_in_flight) {
+    let is_stale = (Date.now() - existing_in_flight.startedAt) > IN_FLIGHT_STALE_MS
+    if (!existing_in_flight.signal?.aborted && !is_stale)
+      return existing_in_flight.promise
+    in_flight_fetches.delete(cache_key)
+  }
+
+  let watchdog = createWatchdogSignal(signal, RASTER_FETCH_TIMEOUT_MS)
+  let eff_signal = watchdog.signal
 
   pending_promise = (async () => {
     try {
+      //Ultra-fast DVTP1 Timelapse Pack path (32-frame batched sequential read + GPU base+delta for Elevation & Uint8 for Holdridge)
+      if (!has_selectors && !pixel_offset && !(typeof window !== 'undefined' && (window as any).__rasterBypassRamCache)) {
+        let tp_raster = await fetchTimelapsePackFrameAsync(layer_id, year)
+        if (tp_raster) {
+          cache.set(cache_key, tp_raster)
+          cullRasterCache(cache, cache_key)
+          return tp_raster
+        }
+      }
+
       let query_params = new URLSearchParams({
         layer: layer_id,
         year: year.toString(),
@@ -342,12 +433,29 @@ export async function fetchSingleDecodedRasterAsync (
       if (typeof window !== 'undefined' && (window as any).__rasterBypassRamCache)
         bin_params.set('bypass_ram', '1')
 
-      let bin_resp = await fetch(`/api/raster/bin?${bin_params.toString()}`, { signal })
-      if (bin_resp.ok) {
+      let bin_resp: Response | null = null
+      try {
+        bin_resp = await fetch(`/api/raster/bin?${bin_params.toString()}`, { signal: eff_signal })
+      } catch (arg0_net_err: any) {
+        //Single automatic retry on transient network/HMR hiccup when caller did NOT explicitly abort
+        if (!signal?.aborted && arg0_net_err?.name !== 'AbortError') {
+          let retry_wd = createWatchdogSignal(signal, RASTER_FETCH_TIMEOUT_MS)
+          try {
+            bin_resp = await fetch(`/api/raster/bin?${bin_params.toString()}`, { signal: retry_wd.signal })
+          } catch {
+            bin_resp = null
+          } finally {
+            retry_wd.cleanup()
+          }
+        } else {
+          throw arg0_net_err
+        }
+      }
+      if (bin_resp && bin_resp.ok) {
         let parsed = await decodeDvrsResponseStreamAsync(bin_resp, {
           enableDirectGpuUpload: enable_direct_gpu,
           gpuSlotId: layer_id,
-          signal,
+          signal: eff_signal,
         })
         if (parsed && parsed.isServerProcessed) {
           cache.set(cache_key, parsed.raster)
@@ -357,7 +465,7 @@ export async function fetchSingleDecodedRasterAsync (
       }
 
       //Legacy fallback: raw GeoPNG streaming + worker fast-png decode
-      let resp = await fetch(`/api/raster/file?${query_params.toString()}`, { signal })
+      let resp = await fetch(`/api/raster/file?${query_params.toString()}`, { signal: eff_signal })
       if (!resp.ok)
         return null
 
@@ -511,16 +619,17 @@ export async function fetchSingleDecodedRasterAsync (
       cullRasterCache(cache, cache_key)
       return decoded
     } catch (arg0_e: any) {
-      if (arg0_e?.name !== 'AbortError')
+      if (arg0_e?.name !== 'AbortError' && arg0_e?.name !== 'TimeoutError')
         console.error(`Failed to fetch raster for ${layer_id} at year ${year}:`, arg0_e)
       return null
     } finally {
+      watchdog.cleanup()
       if (in_flight_fetches.get(cache_key)?.promise === pending_promise)
         in_flight_fetches.delete(cache_key)
     }
   })()
 
-  in_flight_fetches.set(cache_key, { promise: pending_promise, signal })
+  in_flight_fetches.set(cache_key, { promise: pending_promise, signal: eff_signal, startedAt: Date.now() })
   if (signal) {
     signal.addEventListener('abort', () => {
       if (in_flight_fetches.get(cache_key)?.promise === pending_promise)
@@ -698,7 +807,7 @@ export async function fetchRasterKeyframe (
     }
   })()
 
-  in_flight_fetches.set(composite_cache_key, { promise: composite_promise, signal })
+  in_flight_fetches.set(composite_cache_key, { promise: composite_promise, signal, startedAt: Date.now() })
   if (signal) {
     signal.addEventListener('abort', () => {
       if (in_flight_fetches.get(composite_cache_key)?.promise === composite_promise)

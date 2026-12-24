@@ -890,6 +890,16 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                 onToggle={(arg0_v) => updateAppearance({ showGridlines: arg0_v })}
               />
             </div>
+
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-foreground font-medium">{og_t.clipUnderlyingLabels || 'Clip Underlying Labels'}</span>
+              <OnOffToggle
+                checked={app.clipUnderlyingLabels !== false}
+                offLabel={t.mapmodes.off}
+                onLabel={t.mapmodes.on}
+                onToggle={(arg0_v) => updateAppearance({ clipUnderlyingLabels: arg0_v })}
+              />
+            </div>
           </CollapsibleSection>
 
           {/* 4. Colours */}

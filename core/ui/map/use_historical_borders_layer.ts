@@ -140,7 +140,35 @@ function resolveUnifiedTierWidths (
 export function createHistoricalBordersBaseLayers (
   arg0_options: HistoricalBordersLayerOptions
 ): any[] | null {
-  return buildHistoricalBordersLayersInternal(arg0_options, { includeBase: true, includeOverlays: false })
+  return buildHistoricalBordersLayersInternal(arg0_options, { includeBase: true, includeFills: true, includeOverlays: false, includeStrokes: true })
+}
+
+/**
+ * Builds static fill-only Deck.gl layers for historical borders (rendered beneath settlements when
+ * border strokes are elevated into their own Layer Order tier).
+ *
+ * @param {HistoricalBordersLayerOptions} arg0_options
+ *
+ * @returns {any[] | null}
+ */
+export function createHistoricalBordersFillLayers (
+  arg0_options: HistoricalBordersLayerOptions
+): any[] | null {
+  return buildHistoricalBordersLayersInternal(arg0_options, { includeBase: true, includeFills: true, includeOverlays: false, includeStrokes: false })
+}
+
+/**
+ * Builds static stroke-only Deck.gl layers for historical borders (ADM0–ADM3 borders, independently
+ * positionable above settlements via Layer Order).
+ *
+ * @param {HistoricalBordersLayerOptions} arg0_options
+ *
+ * @returns {any[] | null}
+ */
+export function createHistoricalBordersStrokeLayers (
+  arg0_options: HistoricalBordersLayerOptions
+): any[] | null {
+  return buildHistoricalBordersLayersInternal(arg0_options, { includeBase: true, includeFills: false, includeOverlays: false, includeStrokes: true })
 }
 
 /**
@@ -153,7 +181,7 @@ export function createHistoricalBordersBaseLayers (
 export function createHistoricalBordersOverlayLayers (
   arg0_options: HistoricalBordersLayerOptions
 ): any[] | null {
-  return buildHistoricalBordersLayersInternal(arg0_options, { includeBase: false, includeOverlays: true })
+  return buildHistoricalBordersLayersInternal(arg0_options, { includeBase: false, includeFills: false, includeOverlays: true, includeStrokes: false })
 }
 
 /**
@@ -167,12 +195,12 @@ export function createHistoricalBordersOverlayLayers (
 export function createHistoricalBordersDeckLayer (
   arg0_options: HistoricalBordersLayerOptions
 ): any[] | null {
-  return buildHistoricalBordersLayersInternal(arg0_options, { includeBase: true, includeOverlays: true })
+  return buildHistoricalBordersLayersInternal(arg0_options, { includeBase: true, includeFills: true, includeOverlays: true, includeStrokes: true })
 }
 
 function buildHistoricalBordersLayersInternal (
   arg0_options: HistoricalBordersLayerOptions,
-  arg1_flags: { includeBase: boolean; includeOverlays: boolean }
+  arg1_flags: { includeBase: boolean; includeFills?: boolean; includeOverlays: boolean; includeStrokes?: boolean }
 ): any[] | null {
   //Convert from parameters
   let options = arg0_options || ({} as HistoricalBordersLayerOptions)
@@ -180,7 +208,9 @@ function buildHistoricalBordersLayersInternal (
   let config = options.config
   let hovered_id = options.hoveredHistoricalId
   let include_base = arg1_flags.includeBase
+  let include_fills = arg1_flags.includeFills !== false
   let include_overlays = arg1_flags.includeOverlays
+  let include_strokes = arg1_flags.includeStrokes !== false
   let on_hover = options.onHoverHistoricalFeature
   let on_select = options.onSelectHistoricalFeature
   let projection = options.projection
@@ -382,24 +412,27 @@ function buildHistoricalBordersLayersInternal (
         let sub_fill_enabled = !show_adm0 && fill_alpha > 0
         let tier_widths = resolveUnifiedTierWidths(config?.strokeWidth)
 
-        if (show_adm0)
+        if (show_adm0 && include_fills)
           pushBinaryFillLayer(`${bin_base_id}-adm0-fill`, 0)
         if ((tiers.adm3Visible ?? true) && slice.tiers[3].feat_count > 0) {
-          if (sub_fill_enabled)
+          if (sub_fill_enabled && include_fills)
             pushBinaryFillLayer(`${bin_base_id}-adm3-fill`, 3)
-          pushBinaryStrokeLayer(`${bin_base_id}-adm3`, 3, tier_widths.adm3, 165, [2, 3])
+          if (include_strokes)
+            pushBinaryStrokeLayer(`${bin_base_id}-adm3`, 3, tier_widths.adm3, 165, [2, 3])
         }
         if ((tiers.adm2Visible ?? true) && slice.tiers[2].feat_count > 0) {
-          if (sub_fill_enabled)
+          if (sub_fill_enabled && include_fills)
             pushBinaryFillLayer(`${bin_base_id}-adm2-fill`, 2)
-          pushBinaryStrokeLayer(`${bin_base_id}-adm2`, 2, tier_widths.adm2, 185, [6, 4])
+          if (include_strokes)
+            pushBinaryStrokeLayer(`${bin_base_id}-adm2`, 2, tier_widths.adm2, 185, [6, 4])
         }
         if ((tiers.adm1Visible ?? true) && slice.tiers[1].feat_count > 0) {
-          if (sub_fill_enabled)
+          if (sub_fill_enabled && include_fills)
             pushBinaryFillLayer(`${bin_base_id}-adm1-fill`, 1)
-          pushBinaryStrokeLayer(`${bin_base_id}-adm1`, 1, tier_widths.adm1, 215, null)
+          if (include_strokes)
+            pushBinaryStrokeLayer(`${bin_base_id}-adm1`, 1, tier_widths.adm1, 215, null)
         }
-        if (show_adm0 && tier_widths.adm0 > 0)
+        if (show_adm0 && include_strokes && tier_widths.adm0 > 0)
           pushBinaryStrokeLayer(`${bin_base_id}-adm0-stroke`, 0, tier_widths.adm0, 255, null)
       } else {
         let ds_norm = String(config?.dataset || '').toLowerCase()
@@ -413,12 +446,14 @@ function buildHistoricalBordersLayersInternal (
         let single_dash: [number, number] | null = (active_tier === 2)
           ? [6, 4]
           : (active_tier === 3 ? [2, 3] : null)
-        if (active_tier === 0 || fill_alpha > 0)
+        if (include_fills && (active_tier === 0 || fill_alpha > 0))
           pushBinaryFillLayer(`${bin_base_id}-adm${active_tier}-fill`, active_tier)
-        let stroke_id = active_tier === 0
-          ? `${bin_base_id}-adm0-stroke`
-          : `${bin_base_id}-adm${active_tier}`
-        pushBinaryStrokeLayer(stroke_id, active_tier, stroke_width, 200, single_dash)
+        if (include_strokes) {
+          let stroke_id = active_tier === 0
+            ? `${bin_base_id}-adm0-stroke`
+            : `${bin_base_id}-adm${active_tier}`
+          pushBinaryStrokeLayer(stroke_id, active_tier, stroke_width, 200, single_dash)
+        }
       }
     }
 
@@ -620,7 +655,7 @@ function buildHistoricalBordersLayersInternal (
     let sub_fill_enabled = !show_adm0 && fill_alpha > 0
     let tier_widths = resolveUnifiedTierWidths(config?.strokeWidth)
 
-    if (show_adm0) {
+    if (show_adm0 && include_fills) {
       layers_array.push(buildTierLayer(`${base_layer_id}-adm0-fill`, adm0_data, 0, null, {
         fillEnabled: true,
         pickable: true,
@@ -628,24 +663,42 @@ function buildHistoricalBordersLayersInternal (
       }))
     }
     if ((tiers.adm3Visible ?? true) && adm3_data.length > 0) {
-      layers_array.push(buildTierLayer(`${base_layer_id}-adm3`, adm3_data, tier_widths.adm3, [2, 3], {
-        fillEnabled: sub_fill_enabled,
-        lineAlpha: 165,
-      }))
+      let adm3_fill = include_fills && sub_fill_enabled
+      if (adm3_fill || include_strokes) {
+        let adm3_id = (include_strokes && !include_fills) ? `${base_layer_id}-adm3-stroke` : `${base_layer_id}-adm3`
+        layers_array.push(buildTierLayer(adm3_id, adm3_data, tier_widths.adm3, [2, 3], {
+          fillEnabled: adm3_fill,
+          lineAlpha: 165,
+          pickable: include_fills,
+          strokeEnabled: include_strokes,
+        }))
+      }
     }
     if ((tiers.adm2Visible ?? true) && adm2_data.length > 0) {
-      layers_array.push(buildTierLayer(`${base_layer_id}-adm2`, adm2_data, tier_widths.adm2, [6, 4], {
-        fillEnabled: sub_fill_enabled,
-        lineAlpha: 185,
-      }))
+      let adm2_fill = include_fills && sub_fill_enabled
+      if (adm2_fill || include_strokes) {
+        let adm2_id = (include_strokes && !include_fills) ? `${base_layer_id}-adm2-stroke` : `${base_layer_id}-adm2`
+        layers_array.push(buildTierLayer(adm2_id, adm2_data, tier_widths.adm2, [6, 4], {
+          fillEnabled: adm2_fill,
+          lineAlpha: 185,
+          pickable: include_fills,
+          strokeEnabled: include_strokes,
+        }))
+      }
     }
     if ((tiers.adm1Visible ?? true) && adm1_data.length > 0) {
-      layers_array.push(buildTierLayer(`${base_layer_id}-adm1`, adm1_data, tier_widths.adm1, null, {
-        fillEnabled: sub_fill_enabled,
-        lineAlpha: 215,
-      }))
+      let adm1_fill = include_fills && sub_fill_enabled
+      if (adm1_fill || include_strokes) {
+        let adm1_id = (include_strokes && !include_fills) ? `${base_layer_id}-adm1-stroke` : `${base_layer_id}-adm1`
+        layers_array.push(buildTierLayer(adm1_id, adm1_data, tier_widths.adm1, null, {
+          fillEnabled: adm1_fill,
+          lineAlpha: 215,
+          pickable: include_fills,
+          strokeEnabled: include_strokes,
+        }))
+      }
     }
-    if (show_adm0 && tier_widths.adm0 > 0) {
+    if (show_adm0 && include_strokes && tier_widths.adm0 > 0) {
       layers_array.push(buildTierLayer(`${base_layer_id}-adm0-stroke`, adm0_data, tier_widths.adm0, null, {
         fillEnabled: false,
         lineAlpha: 255,
@@ -657,7 +710,14 @@ function buildHistoricalBordersLayersInternal (
     let single_dash: [number, number] | null = (config?.dataset === 'adm2_borders')
       ? [6, 4]
       : (config?.dataset === 'adm3_borders' ? [2, 3] : null)
-    layers_array.push(buildTierLayer(base_layer_id, layer_data, stroke_width, single_dash))
+    let single_id = (include_strokes && !include_fills) ? `${base_layer_id}-stroke` : base_layer_id
+    if (include_fills || include_strokes) {
+      layers_array.push(buildTierLayer(single_id, layer_data, stroke_width, single_dash, {
+        fillEnabled: include_fills && fill_alpha > 0,
+        pickable: include_fills,
+        strokeEnabled: include_strokes,
+      }))
+    }
   }
 
   if (include_overlays && selected_id) {

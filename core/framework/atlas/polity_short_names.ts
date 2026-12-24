@@ -35,10 +35,14 @@ let ABBREVIATION_MAP: Record<string, string> = (() => {
   }
 })()
 
+export type NativeNameYearSlice = [number, number, string | null]
+export type NativeNameOverrideValue = string | NativeNameYearSlice[]
+
 let SHORT_NAMES_DATA: {
   connectorTokens: Set<string>
   dropTokens: Set<string>
   exactOverrides: Record<string, string>
+  nativeNameOverrides: Record<string, NativeNameOverrideValue>
 } = (() => {
   try {
     let parsed = JSON5.parse(rawShortNamesConfig)
@@ -61,10 +65,35 @@ let SHORT_NAMES_DATA: {
       if (k && v)
         exact_map[k] = v
     }
+    let native_map: Record<string, NativeNameOverrideValue> = {}
+    let raw_native = parsed?.nativeNameOverrides || {}
+    let nat_keys = Object.keys(raw_native)
+    for (let i = 0; i < nat_keys.length; i++) {
+      let nk = nat_keys[i].toLowerCase().trim()
+      let nv = raw_native[nat_keys[i]]
+      if (!nk)
+        continue
+      if (typeof nv === 'string' && nv.trim()) {
+        native_map[nk] = nv.trim()
+      } else if (Array.isArray(nv)) {
+        let clean_slices: NativeNameYearSlice[] = []
+        for (let s = 0; s < nv.length; s++) {
+          let row = nv[s]
+          if (Array.isArray(row) && row.length >= 3 && typeof row[0] === 'number' && typeof row[1] === 'number') {
+            let lbl = row[2] === null ? null : String(row[2] || '').trim()
+            if (lbl === null || lbl.length > 0)
+              clean_slices.push([row[0], row[1], lbl])
+          }
+        }
+        if (clean_slices.length > 0)
+          native_map[nk] = clean_slices
+      }
+    }
     return {
       connectorTokens: connector_set,
       dropTokens: drop_set,
       exactOverrides: exact_map,
+      nativeNameOverrides: native_map,
     }
   } catch (arg0_err) {
     console.error('[PolityShortNames] Failed to parse polity_short_names.json5:', arg0_err)
@@ -72,10 +101,12 @@ let SHORT_NAMES_DATA: {
       connectorTokens: new Set<string>(['and', 'de', 'el', 'for', 'in', 'la', 'of', 'the']),
       dropTokens: new Set<string>(),
       exactOverrides: {},
+      nativeNameOverrides: {},
     }
   }
 })()
 
+export let NATIVE_NAME_OVERRIDES: Record<string, NativeNameOverrideValue> = SHORT_NAMES_DATA.nativeNameOverrides
 export let POLITY_EXACT_SHORT_NAMES: Record<string, string> = SHORT_NAMES_DATA.exactOverrides
 
 export let POLITY_PREFIX_PATTERNS: RegExp[] = [
@@ -279,6 +310,19 @@ let BARE_MODIFIER_TOKENS = new Set<string>([
   'upper', 'west', 'western',
 ])
 
+let GOVERNED_DROP_PREPOSITIONS = new Set<string>([
+  'da', 'de', 'del', 'della', 'des', 'di', 'do', 'du', 'for', 'in', 'la', 'le', 'les', 'of', 'on', 'the', 'to',
+])
+
+let PRE_TITLE_DETERMINERS = new Set<string>(['a', 'an', 'the'])
+
+let TRAILING_TRUNCATION_STRIP_TOKENS = new Set<string>([
+  '&', 'a', 'al', 'am', 'an', 'and', 'at', 'bei', 'bin', 'by', 'da', 'das', 'de', 'del',
+  'della', 'den', 'der', 'des', 'di', 'do', 'dos', 'du', 'el', 'et', 'for', 'from', 'ibn',
+  'im', 'in', 'la', 'las', 'le', 'les', 'los', 'of', 'on', 'son', 'sur', 'the', 'to',
+  'und', 'van', 'von', 'with', 'zu',
+])
+
 let CITY_STATE_CANONICAL_MAP: Map<string, string> = (() => {
   let m = new Map<string, string>()
   for (let i = 0; i < CITY_STATE_EQUIVALENT_GROUPS.length; i++) {
@@ -367,36 +411,57 @@ export function shortenPolityName (arg0_name: string): string {
     return exact
 
   //Function body
-  //Drop classified formal governmental/feudal/administrative title tokens whilst preserving proper nouns
+  //Drop classified formal governmental/feudal/administrative title tokens along with any
+  //immediately preceding determiner (`the Grand Duchy`) and immediately governed preposition
+  //chain (`Kingdom of the ...`, `Duchy of ...`, `Administration in ...`) whilst preserving proper nouns.
   let raw_tokens = cleaned.split(/\s+/).filter(Boolean)
   let kept: string[] = []
+  let prev_was_dropped = false
   for (let i = 0; i < raw_tokens.length; i++) {
     let tok = raw_tokens[i]
-    let norm = tok.toLowerCase().replace(/^['"\u2018\u2019.,;:-]+|['"\u2018\u2019.,;:-]+$/g, '')
-    if (!norm)
+    let norm = tok.toLowerCase().replace(/^['"\u2018\u2019.,;:/-]+|['"\u2018\u2019.,;:/-]+$/g, '')
+    if (!norm) {
+      if (tok === '/' && kept.length > 0) {
+        kept.push(tok)
+        prev_was_dropped = false
+      }
       continue
-    if (SHORT_NAMES_DATA.dropTokens.has(norm))
+    }
+    if (SHORT_NAMES_DATA.dropTokens.has(norm)) {
+      for (let b = 0; b < 3 && kept.length > 0; b++) {
+        let prev_tok = kept[kept.length - 1]
+        let prev_norm = prev_tok.toLowerCase().replace(/^['"\u2018\u2019.,;:/-]+|['"\u2018\u2019.,;:/-]+$/g, '')
+        if (!prev_norm || PRE_TITLE_DETERMINERS.has(prev_norm))
+          kept.pop()
+        else
+          break
+      }
+      prev_was_dropped = true
       continue
+    }
+    if (prev_was_dropped && GOVERNED_DROP_PREPOSITIONS.has(norm))
+      continue
+    prev_was_dropped = false
     kept.push(tok)
   }
 
-  //Trim orphaned boundary connectors (`of`, `the`, `and`, `in`, `de`, `la`, etc.)
+  //Trim orphaned boundary connectors (`of`, `the`, `and`, `in`, `de`, `la`, etc.) and dangling punctuation
   for (let iter = 0; iter < 8 && kept.length > 1; iter++) {
-    let first_norm = kept[0].toLowerCase().replace(/^['"\u2018\u2019.,;:-]+|['"\u2018\u2019.,;:-]+$/g, '')
-    if (SHORT_NAMES_DATA.connectorTokens.has(first_norm))
+    let first_norm = kept[0].toLowerCase().replace(/^['"\u2018\u2019.,;:/-]+|['"\u2018\u2019.,;:/-]+$/g, '')
+    if (!first_norm || SHORT_NAMES_DATA.connectorTokens.has(first_norm))
       kept.shift()
     else
       break
   }
   for (let iter = 0; iter < 8 && kept.length > 1; iter++) {
-    let last_norm = kept[kept.length - 1].toLowerCase().replace(/^['"\u2018\u2019.,;:-]+|['"\u2018\u2019.,;:-]+$/g, '')
-    if (SHORT_NAMES_DATA.connectorTokens.has(last_norm))
+    let last_norm = kept[kept.length - 1].toLowerCase().replace(/^['"\u2018\u2019.,;:/-]+|['"\u2018\u2019.,;:/-]+$/g, '')
+    if (!last_norm || SHORT_NAMES_DATA.connectorTokens.has(last_norm))
       kept.pop()
     else
       break
   }
 
-  //Guard against stripping away the head noun and leaving only bare modifiers, directions, ordinals, or numbers
+  //Guard against stripping away the head noun and leaving only bare modifiers, connectors, directions, or numbers
   let isBareModifierOnly = (arg0_tokens: string[]): boolean => {
     if (arg0_tokens.length === 0)
       return true
@@ -404,14 +469,14 @@ export function shortenPolityName (arg0_name: string): string {
       let n = arg0_tokens[i].toLowerCase().replace(/[^a-z0-9]/g, '')
       if (!n)
         continue
-      if (!BARE_MODIFIER_TOKENS.has(n) && !/^\d+$/.test(n))
+      if (!BARE_MODIFIER_TOKENS.has(n) && !SHORT_NAMES_DATA.connectorTokens.has(n) && !/^\d+$/.test(n))
         return false
     }
     return true
   }
 
   let s = (kept.length > 0 && !isBareModifierOnly(kept))
-    ? kept.join(' ').replace(/[,;:\s-]+$/, '').trim()
+    ? kept.join(' ').replace(/[,;:\s/-]+$/, '').replace(/\s+,/g, ',').trim()
     : cleaned
 
   //Fallback regex pass for any unseen compound title phrasing not in token table
@@ -448,6 +513,10 @@ export function shortenPolityName (arg0_name: string): string {
   if (post_exact)
     return post_exact
 
+  //Compact ` and ` -> ` & ` before truncation when name exceeds budget
+  if (s.length > 19)
+    s = s.replace(/\s+and\s+/gi, ' & ')
+
   //Compact directional adjectives when name is still long (`Western Chalukyas` -> `W. Chalukyas`)
   if (s.length > 13) {
     s = s
@@ -461,10 +530,37 @@ export function shortenPolityName (arg0_name: string): string {
       .replace(/^Greater\s+/i, 'Gr. ')
   }
 
-  //Truncate with a space-saving full stop `.` (never ellipsis `…`) whilst preserving 19-char names like `Minoan Civilisation`
+  //Truncate cleanly without ever leaving dangling prepositions, articles, conjunctions, or 1–2 char stubs
   if (s.length > 19) {
-    let prefix = s.slice(0, 17).replace(/[\s.,;:-]+$/, '')
-    s = prefix ? `${prefix}.` : s.slice(0, 18)
+    let raw_cut = s.slice(0, 18)
+    let sliced_mid_word = (
+      s.length > 18 &&
+      /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(s[18]) &&
+      /[A-Za-z0-9À-ÖØ-öø-ÿ]/.test(raw_cut[raw_cut.length - 1] || '')
+    )
+    let cut = raw_cut.replace(/[\s.,;:/-]+$/, '')
+    if (cut.length < raw_cut.length)
+      sliced_mid_word = false
+
+    let parts = cut.split(/\s+/).filter(Boolean)
+    for (let iter = 0; iter < 6 && parts.length > 1; iter++) {
+      let last = parts[parts.length - 1]
+      let last_clean = last.replace(/^['"\u2018\u2019.,;:/-]+|['"\u2018\u2019.,;:/-]+$/g, '')
+      let last_lower = last_clean.toLowerCase()
+      let is_short_mid_stub = sliced_mid_word && last_clean.length <= 2
+      if (!last_clean || TRAILING_TRUNCATION_STRIP_TOKENS.has(last_lower) || is_short_mid_stub) {
+        parts.pop()
+        sliced_mid_word = false
+      } else {
+        break
+      }
+    }
+
+    let prefix = parts.join(' ').replace(/[\s,;:/-]+$/, '')
+    if (prefix)
+      s = (sliced_mid_word && !prefix.endsWith('.')) ? `${prefix}.` : prefix
+    else
+      s = s.slice(0, 17).replace(/[\s.,;:-]+$/, '') + '.'
   }
 
   //Return statement
@@ -765,6 +861,53 @@ export function formatCapitalNationalLabel (
 
   //Return statement
   return `(${short_nation}) ${city_name}`
+}
+
+
+/**
+ * Resolves a year-appropriate indigenous/culture native name from `common/layers/polity_short_names.json5`
+ * (`nativeNameOverrides`). Returns `null` if an override explicitly suppresses the label for `arg1_year`,
+ * or the canonical replacement / original string otherwise.
+ *
+ * @param {string} arg0_name
+ * @param {number} arg1_year
+ *
+ * @returns {string | null}
+ */
+export function resolveNativeNameForYear (arg0_name: string, arg1_year: number): string | null {
+  //Convert from parameters
+  let raw_name = String(arg0_name || '').trim()
+  let yr = arg1_year
+
+  //Guard clauses
+  if (!raw_name)
+    return null
+
+  //Declare local instance variables
+  let key = raw_name.toLowerCase()
+  let entry = NATIVE_NAME_OVERRIDES[key]
+
+  //Function body
+  if (entry === undefined)
+    return raw_name
+  if (typeof entry === 'string')
+    return entry
+
+  for (let i = 0; i < entry.length; i++) {
+    let slice = entry[i]
+    if (yr >= slice[0] && yr <= slice[1])
+      return slice[2]
+  }
+
+  //Clamp to nearest chronological slice when year sits immediately outside slice bounds
+  if (entry.length > 0) {
+    if (yr < entry[0][0])
+      return entry[0][2]
+    return entry[entry.length - 1][2]
+  }
+
+  //Return statement
+  return raw_name
 }
 
 

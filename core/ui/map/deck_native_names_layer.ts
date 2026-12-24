@@ -13,7 +13,8 @@
 
 import { useEffect, useState } from 'react'
 import { COORDINATE_SYSTEM, OrbitViewport, WebMercatorViewport } from '@deck.gl/core'
-import { TextLayer } from '@deck.gl/layers'
+import { IconLayer } from '@deck.gl/layers'
+import { resolveNativeNameForYear } from '@framework/atlas/polity_short_names.ts'
 import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
 import type { ActiveRasterRenderEntry, ProjectionType } from '@framework/geopng/types.ts'
 import { SmoothGlobeViewport } from '@framework/stadester/SmoothGlobeViewport.ts'
@@ -23,6 +24,7 @@ import {
   LABEL_COLLISION_PAD_Y,
 } from '@framework/stadester/stadester_label_metrics.ts'
 import { calcMercatorYFast } from '@framework/stadester/stadester_subquad.ts'
+import { ensureNativeLabelAtlasForItems } from './deck_native_names_atlas.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import {
   buildCategoricalRgbaLut,
@@ -48,6 +50,8 @@ export interface NativeNameLabelDatum {
   position: [number, number, number]
   rawCoords: [number, number]
   shortName: string
+  spriteCssHeight?: number
+  spriteKey?: string
   textAnchor: 'end' | 'middle' | 'start'
 }
 
@@ -75,79 +79,14 @@ let LAND_GRID_H = 360
 let LAND_GRID_W = 720
 let LIGHT_BASEMAPS = new Set(['light', 'natgeo', 'osm', 'streets', 'topo', 'voyager'])
 let LUMINANCE_DARK_INK_THRESHOLD = 140
-//Exact 2,0 px EXTERNAL-ONLY screen halo math:
-//Two stacked TextLayers share one high-DPI TinySDF atlas (`fontSize: 64, radius: 24, buffer: 24`):
-//1. Halo layer (`getColor = outlineColor = halo_rgba`, `outlineWidth: 16.25`) draws a pure external 2,0 px silhouette
-//   (`0.75 * 16.25 * (10.5/64) = 2.00 px`) strictly behind every glyph.
-//2. Fill layer (`getColor = text_rgba`, `outlineWidth: 0`) bypasses Deck.gl's interior outline-mix branch completely,
-//   rendering razor-sharp untainted italic Karla strictly on top with zero internal glyph artefacting.
-let NATIVE_NAME_FONT_SETTINGS = {
-  buffer: 24,
-  cutoff: 0.25,
-  fontSize: 64,
-  radius: 24,
-  sdf: true,
-  smoothing: 0.05,
-}
-let NATIVE_NAME_HALO_OUTLINE_WIDTH = 16.25
+let NATIVE_NAME_LABEL_EXCLUSION_PAD_X = 6
+let NATIVE_NAME_LABEL_EXCLUSION_PAD_Y = 5
 let NATIVE_NAME_MIN_SIZE_PX = 9
 let OVERLAY_EXCLUSION_PAD_PX = 6
 
 let cached_native_names: NelsonNativeNamesPayload | null = null
 let in_flight_promise: Promise<NelsonNativeNamesPayload | null> | null = null
 let land_grid_cache = new WeakMap<object, Uint8Array>()
-let persistent_italic_charset: string[] | null = null
-let persistent_italic_charset_set: Set<string> | null = null
-
-
-/**
- * Returns a persistent, monotonically growing character set for the italic Karla TextLayers.
- *
- * @param {NativeNameLabelDatum[]} arg0_items
- *
- * @returns {string[]}
- */
-function getNativeNamesCharset (arg0_items: NativeNameLabelDatum[]): string[] {
-  //Convert from parameters
-  let items = arg0_items
-
-  //Function body
-  if (!persistent_italic_charset || !persistent_italic_charset_set) {
-    let chars: string[] = []
-    let cset = new Set<string>()
-    for (let cp = 0x0020; cp <= 0x007E; cp++) {
-      let ch = String.fromCharCode(cp)
-      chars.push(ch)
-      cset.add(ch)
-    }
-    for (let cp = 0x00A0; cp <= 0x024F; cp++) {
-      let ch = String.fromCharCode(cp)
-      chars.push(ch)
-      cset.add(ch)
-    }
-    persistent_italic_charset = chars
-    persistent_italic_charset_set = cset
-  }
-
-  let extra: string[] | null = null
-  for (let i = 0; i < items.length; i++) {
-    let s = items[i].shortName
-    for (let c = 0; c < s.length; c++) {
-      let ch = s[c]
-      if (!persistent_italic_charset_set.has(ch)) {
-        persistent_italic_charset_set.add(ch)
-        if (!extra)
-          extra = []
-        extra.push(ch)
-      }
-    }
-  }
-  if (extra)
-    persistent_italic_charset = [...persistent_italic_charset, ...extra]
-
-  //Return statement
-  return persistent_italic_charset
-}
 
 
 /**
@@ -304,6 +243,59 @@ function prepareOrderedRasterSamplers (
  *
  * @returns {number}
  */
+function sampleRasterPixelDirect (arg0_raster: any, arg1_px: number, arg2_py: number): number {
+  let r = arg0_raster
+  if (!r || r.width <= 0 || r.height <= 0)
+    return NaN
+  let px = arg1_px
+  let py = arg2_py
+  let w = r.width
+
+  //Zero-allocation GPU-delta raster read (base + RG8 Int16 delta)
+  if (r.deltaBaseRaster) {
+    let base_val = sampleRasterPixelDirect(r.deltaBaseRaster, px, py)
+    if (!Number.isFinite(base_val))
+      return NaN
+    if (r.deltaIsIdentity)
+      return base_val
+    if (r.deltaRg8Data) {
+      let di = (py*w + px)*2
+      let hi = r.deltaRg8Data[di]
+      let lo = r.deltaRg8Data[di + 1]
+      let u16 = (hi << 8) | lo
+      let s16 = u16 >= 32768 ? (u16 - 65536) : u16
+      return base_val + s16
+    }
+    return base_val
+  }
+
+  //Zero-allocation O(1) stripe lookup so native name luminance sampling NEVER triggers lazy 37 MB .data stitching
+  let stripes = r.stripeViews
+  if (Array.isArray(stripes) && stripes.length > 0) {
+    for (let s = 0; s < stripes.length; s++) {
+      let sv = stripes[s]
+      if (!sv || py < sv.y0 || py >= sv.y0 + sv.rows)
+        continue
+      let local_idx = (py - sv.y0)*w + px
+      if (sv.u8 && local_idx < sv.u8.length)
+        return sv.u8[local_idx]
+      if (sv.f32 && local_idx < sv.f32.length)
+        return sv.f32[local_idx]
+      return NaN
+    }
+  }
+
+  //Fallback ONLY when rawUint8Data / data is already materialized as an own data property (not a lazy getter!)
+  let idx = py*w + px
+  let u8_desc = Object.getOwnPropertyDescriptor(r, 'rawUint8Data')
+  if (u8_desc && 'value' in u8_desc && u8_desc.value && r.gpuTextureFormat === 'r8unorm')
+    return u8_desc.value[idx]
+  let f32_desc = Object.getOwnPropertyDescriptor(r, 'data')
+  if (f32_desc && 'value' in f32_desc && f32_desc.value && idx < f32_desc.value.length)
+    return f32_desc.value[idx]
+  return NaN
+}
+
 function sampleRasterValueAt (arg0_entry: ActiveRasterRenderEntry, arg1_lon: number, arg2_lat: number): number {
   let r = arg0_entry.raster
   if (!r || r.width <= 0 || r.height <= 0)
@@ -313,13 +305,8 @@ function sampleRasterValueAt (arg0_entry: ActiveRasterRenderEntry, arg1_lon: num
   let v = Math.max(0, Math.min(180, 90 - arg2_lat))
   let px = Math.min(r.width - 1, Math.max(0, Math.floor((u/360)*r.width)))
   let py = Math.min(r.height - 1, Math.max(0, Math.floor((v/180)*r.height)))
-  let idx = py*r.width + px
 
-  if (r.rawUint8Data && r.gpuTextureFormat === 'r8unorm')
-    return r.rawUint8Data[idx]
-  if (r.data && idx < r.data.length)
-    return r.data[idx]
-  return NaN
+  return sampleRasterPixelDirect(r, px, py)
 }
 
 
@@ -693,6 +680,7 @@ export interface BuildNativeNamesLayerOptions {
   excludedScreenBoxes?: ScreenspaceOccupiedBox[]
   fontReady?: boolean
   isLightMode?: boolean
+  labelExcludedBoxes?: ScreenspaceOccupiedBox[]
   landGeoJson?: any
   layerZOrder?: string[]
   payload: NelsonNativeNamesPayload | null
@@ -719,6 +707,7 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
   let excluded_boxes = arg0_options.excludedScreenBoxes || []
   let font_ready = Boolean(arg0_options.fontReady)
   let is_light_mode = Boolean(arg0_options.isLightMode)
+  let label_excluded_boxes = arg0_options.labelExcludedBoxes || []
   let land_geojson = arg0_options.landGeoJson
   let layer_z_order = arg0_options.layerZOrder || []
   let payload = arg0_options.payload
@@ -766,7 +755,10 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
     if (yr > end_y)
       continue
 
-    let name = names[tup[0]]
+    let raw_name = names[tup[0]]
+    if (!raw_name)
+      continue
+    let name = resolveNativeNameForYear(raw_name, yr)
     if (!name)
       continue
     let lon = tup[3]/100
@@ -801,6 +793,17 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
         arg0_x1 < ex.x2 + OVERLAY_EXCLUSION_PAD_PX &&
         arg3_y2 > ex.y1 - OVERLAY_EXCLUSION_PAD_PX &&
         arg1_y1 < ex.y2 + OVERLAY_EXCLUSION_PAD_PX
+      )
+        return true
+    }
+    //1b. Hard reject any overlap with active settlement or national label pills so native names never appear under/behind city labels
+    for (let k = 0; k < label_excluded_boxes.length; k++) {
+      let lb = label_excluded_boxes[k]
+      if (
+        arg2_x2 > lb.x1 - NATIVE_NAME_LABEL_EXCLUSION_PAD_X &&
+        arg0_x1 < lb.x2 + NATIVE_NAME_LABEL_EXCLUSION_PAD_X &&
+        arg3_y2 > lb.y1 - NATIVE_NAME_LABEL_EXCLUSION_PAD_Y &&
+        arg1_y1 < lb.y2 + NATIVE_NAME_LABEL_EXCLUSION_PAD_Y
       )
         return true
     }
@@ -848,8 +851,8 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
     if (sx < -40 || sx > vw + 40 || sy < -20 || sy > vh + 20)
       continue
 
-    let tw = estimateStringLabelWidthPx(cand.shortName, cand.fontSizePx, 0.92) + 4
-    let hh = cand.fontSizePx*0.6 + 2
+    let tw = estimateStringLabelWidthPx(cand.shortName, cand.fontSizePx, 1.04) + 8
+    let hh = cand.fontSizePx*0.65 + 4
 
     //Estimate local pixel-to-degree scale so landward probes inspect exact geographic text footprint
     let ref_east = projectNativeCoordToScreen(
@@ -1010,51 +1013,64 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
   for (let i = 0; i < placed_items.length; i++)
     placed_items[i].isDarkInk = use_global_dark_ink
 
-  let shared_charset = getNativeNamesCharset(placed_items)
-  //Exact Overlay Graph text & halo palette (`overlay_graph_draw_utils.ts`), split into external-only halo + pure fill layers
-  let text_rgba: [number, number, number, number] = use_global_dark_ink
-    ? [15, 15, 15, 248]
-    : [255, 255, 255, 248]
-  let halo_rgba: [number, number, number, number] = use_global_dark_ink
-    ? [255, 255, 255, 224]
-    : [0, 0, 0, 215]
-  let common_props = {
-    background: false,
-    billboard: true,
-    characterSet: shared_charset,
-    coordinateSystem: is_cartesian ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-    data: placed_items,
-    extensions: projection === 'Globe' ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
-    fontFamily: font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
-    fontSettings: NATIVE_NAME_FONT_SETTINGS,
-    fontWeight: 'italic 600',
-    getAlignmentBaseline: 'center' as const,
-    getPixelOffset: (arg0_d: NativeNameLabelDatum) => arg0_d.pixelOffset,
-    getPosition: (arg0_d: NativeNameLabelDatum) => arg0_d.position,
-    getSize: (arg0_d: NativeNameLabelDatum) => arg0_d.fontSizePx,
-    getText: (arg0_d: NativeNameLabelDatum) => arg0_d.shortName,
-    getTextAnchor: (arg0_d: NativeNameLabelDatum) => arg0_d.textAnchor,
-    parameters: FLAT_TEXT_PARAMS,
-    pickable: false,
-    sizeMaxPixels: 13,
-    sizeMinPixels: NATIVE_NAME_MIN_SIZE_PX,
-    sizeUnits: 'pixels' as const,
+  //Render via unified whole-string HiDPI Canvas 2D sprite atlas (`IconLayer`):
+  //eliminates Deck.gl TinySDF per-glyph halo overlap rings and broken italic kerning completely.
+  let atlas_result = ensureNativeLabelAtlasForItems(placed_items, font_ready)
+  if (!atlas_result)
+    return []
+
+  let render_items: NativeNameLabelDatum[] = []
+  for (let i = 0; i < placed_items.length; i++) {
+    let it = placed_items[i]
+    let sprite = atlas_result.entries[i]
+    if (!sprite)
+      continue
+    let ox = it.pixelOffset[0]
+    let oy = it.pixelOffset[1]
+    if (it.textAnchor === 'start')
+      ox = Math.round(ox + sprite.cssWidth*0.5 - 5)
+    else if (it.textAnchor === 'end')
+      ox = Math.round(ox - sprite.cssWidth*0.5 + 5)
+
+    render_items.push({
+      ...it,
+      pixelOffset: [ox, oy],
+      spriteCssHeight: sprite.cssHeight,
+      spriteKey: sprite.key,
+    })
   }
+
+  if (render_items.length === 0)
+    return []
 
   //Return statement
   return [
-    new TextLayer({
-      ...common_props,
-      id: `atlas-nelson-native-names-halo-${projection}`,
-      getColor: halo_rgba,
-      outlineColor: halo_rgba,
-      outlineWidth: NATIVE_NAME_HALO_OUTLINE_WIDTH,
-    }),
-    new TextLayer({
-      ...common_props,
+    new IconLayer({
+      alphaCutoff: 0.01,
+      billboard: true,
+      coordinateSystem: is_cartesian ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+      data: render_items,
+      extensions: projection === 'Globe' ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
+      getIcon: (arg0_d: NativeNameLabelDatum) => arg0_d.spriteKey || '',
+      getPixelOffset: (arg0_d: NativeNameLabelDatum) => arg0_d.pixelOffset,
+      getPosition: (arg0_d: NativeNameLabelDatum) => arg0_d.position,
+      getSize: (arg0_d: NativeNameLabelDatum) => arg0_d.spriteCssHeight || 18,
+      iconAtlas: atlas_result.snapshot.canvas as any,
+      iconMapping: atlas_result.snapshot.mapping,
       id: `atlas-nelson-native-names-fill-${projection}`,
-      getColor: text_rgba,
-      outlineWidth: 0,
+      parameters: FLAT_TEXT_PARAMS,
+      pickable: false,
+      sizeScale: 1,
+      sizeUnits: 'pixels',
+      textureParameters: {
+        magFilter: 'linear',
+        minFilter: 'linear',
+      } as any,
+      updateTriggers: {
+        getIcon: [atlas_result.snapshot.version],
+        getPixelOffset: [atlas_result.snapshot.version],
+        getSize: [atlas_result.snapshot.version],
+      },
     }),
   ]
 }

@@ -288,6 +288,7 @@ export interface UnifiedBorderTierConfig {
 }
 
 export interface HistoricalBordersConfig {
+  borderStrokesAboveSettlements?: boolean
   dashArray?: [number, number]
   dataset?: string
   display_options?: HistoricalBordersDisplayOptions
@@ -318,6 +319,7 @@ export let DEFAULT_UNIFIED_TIERS: UnifiedBorderTierConfig = {
 }
 
 export let DEFAULT_HISTORICAL_BORDERS_CONFIG: HistoricalBordersConfig = {
+  borderStrokesAboveSettlements: true,
   dataset: 'dejure_borders',
   enabled: false,
   fillOpacity: 0.25,
@@ -764,6 +766,7 @@ export interface OverlayGraphAppearanceConfig {
   axisColour: string
   backgroundOpacity: number
   barOpacity: number
+  clipUnderlyingLabels?: boolean
   customStrokeColour: string
   eventBoxBgOpacity?: number
   fontColour: string
@@ -884,6 +887,7 @@ export let DEFAULT_OVERLAY_GRAPH_APPEARANCE: OverlayGraphAppearanceConfig = {
   axisColour: 'auto',
   backgroundOpacity: 0,
   barOpacity: 0.85,
+  clipUnderlyingLabels: true,
   customStrokeColour: '#c82828',
   eventBoxBgOpacity: 0.55,
   fontColour: 'auto',
@@ -996,6 +1000,10 @@ export interface DecodedRaster {
   gpuUploadToken?: number
   rawUint8Data?: Uint8Array
   stripeViews?: Array<{ f32?: Float32Array; rows: number; u8?: Uint8Array; y0: number }>
+  deltaBaseRaster?: DecodedRaster
+  deltaIsIdentity?: boolean
+  deltaRg8Data?: Uint8Array
+  deltaStripeViews?: Array<{ rg8: Uint8Array; rows: number; y0: number }>
 }
 
 export interface InspectionData {

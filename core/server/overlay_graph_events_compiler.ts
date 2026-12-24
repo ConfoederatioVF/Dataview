@@ -59,6 +59,9 @@ interface ParsedEventCandidate {
 }
 
 interface WikiTargetSpec {
+  default_category?: OverlayGraphEventCategory
+  max_year?: number
+  min_year?: number
   only_sections?: string[]
   title: string
 }
@@ -168,6 +171,8 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
     fs.mkdirSync(raw_cache_dir, { recursive: true })
 
   let targets: WikiTargetSpec[] = [
+    { default_category: 1, max_year: -3201, min_year: -10000, title: 'Timeline_of_prehistory' },
+    { default_category: 2, max_year: -3200, min_year: -10000, title: 'Timeline_of_historic_inventions' },
     { title: 'Timeline_of_ancient_history' },
     { title: 'Timeline_of_post-classical_history' },
   ]
@@ -195,7 +200,12 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
       let wt = await fetchWikiPageWikitextAsync(spec.title, raw_cache_dir, force_refetch)
       if (!wt)
         continue
-      let parsed = parseTimelineWikitext(wt, spec.title, cfg, spec.only_sections)
+      let parsed = parseTimelineWikitext(wt, spec.title, cfg, spec.only_sections, spec.default_category)
+      if (spec.min_year !== undefined || spec.max_year !== undefined) {
+        let min_y = spec.min_year ?? -Infinity
+        let max_y = spec.max_year ?? Infinity
+        parsed = parsed.filter((arg0_ev) => arg0_ev.year >= min_y && arg0_ev.year <= max_y)
+      }
       console.log(`[OverlayGraphEventsCompiler]   ${spec.title}: ${parsed.length} events`)
       for (let j = 0; j < parsed.length; j++)
         all_candidates.push(parsed[j])
@@ -249,53 +259,81 @@ export function getEventsCachePath (): string {
 
 
 /**
+ * Returns whether `arg1_needle` appears in `arg0_text` at a word-start boundary
+ * (preventing false substring hits such as `cultur` in `agricultural` or `war` in `towards`).
+ *
+ * @param {string} arg0_text
+ * @param {string} arg1_needle
+ *
+ * @returns {boolean}
+ */
+function hasWordStartMatch (arg0_text: string, arg1_needle: string): boolean {
+  let needle = arg1_needle
+  let pos = 0
+  let text = arg0_text
+  for (let guard = 0; guard < 24; guard++) {
+    let idx = text.indexOf(needle, pos)
+    if (idx === -1)
+      return false
+    if (idx === 0 || !/[a-z]/.test(text[idx - 1]))
+      return true
+    pos = idx + 1
+  }
+  return false
+}
+
+
+/**
  * Classifies an event's text + section heading context into `0` (politics), `1` (society), or `2` (inventions).
  *
  * @param {string} arg0_text
  * @param {string} arg1_heading
  * @param {EventClassificationConfig} arg2_cfg
+ * @param {OverlayGraphEventCategory} [arg3_default_category]
  *
  * @returns {OverlayGraphEventCategory}
  */
 function classifyEventCategory (
   arg0_text: string,
   arg1_heading: string,
-  arg2_cfg: EventClassificationConfig
+  arg2_cfg: EventClassificationConfig,
+  arg3_default_category?: OverlayGraphEventCategory
 ): OverlayGraphEventCategory {
   //Convert from parameters
   let cfg = arg2_cfg
+  let default_cat = arg3_default_category
   let heading = String(arg1_heading || '').toLowerCase()
   let text = String(arg0_text || '').toLowerCase()
 
   //Declare local instance variables
-  let score_inv = 0
+  let score_inv = default_cat === 2 ? 3.5 : 0
   let score_pol = 0
   let score_soc = 0
 
   //Function body
   for (let i = 0; i < cfg.sectionHeadingHints.inventions.length; i++) {
-    if (heading.includes(cfg.sectionHeadingHints.inventions[i]))
+    if (hasWordStartMatch(heading, cfg.sectionHeadingHints.inventions[i]))
       score_inv += 3.5
   }
   for (let i = 0; i < cfg.sectionHeadingHints.society.length; i++) {
-    if (heading.includes(cfg.sectionHeadingHints.society[i]))
+    if (hasWordStartMatch(heading, cfg.sectionHeadingHints.society[i]))
       score_soc += 2.5
   }
   for (let i = 0; i < cfg.sectionHeadingHints.politics.length; i++) {
-    if (heading.includes(cfg.sectionHeadingHints.politics[i]))
+    if (hasWordStartMatch(heading, cfg.sectionHeadingHints.politics[i]))
       score_pol += 2.5
   }
 
   for (let i = 0; i < cfg.keywords.inventions.length; i++) {
-    if (text.includes(cfg.keywords.inventions[i]))
+    if (hasWordStartMatch(text, cfg.keywords.inventions[i]))
       score_inv += 2.2
   }
   for (let i = 0; i < cfg.keywords.society.length; i++) {
-    if (text.includes(cfg.keywords.society[i]))
+    if (hasWordStartMatch(text, cfg.keywords.society[i]))
       score_soc += 1.8
   }
   for (let i = 0; i < cfg.keywords.politics.length; i++) {
-    if (text.includes(cfg.keywords.politics[i]))
+    if (hasWordStartMatch(text, cfg.keywords.politics[i]))
       score_pol += 1.6
   }
 
@@ -304,7 +342,9 @@ function classifyEventCategory (
     return 2
   if (score_soc > score_pol && score_soc > 0)
     return 1
-  return 0
+  if (score_pol > 0)
+    return 0
+  return default_cat ?? 0
 }
 
 
@@ -387,6 +427,9 @@ function cleanWikitext (arg0_raw: string): string {
     s = s.replace(/\{\{(?:circa|c\.)\}\}/gi, 'c.')
     s = s.replace(/\{\{(?:BCE|BC)\}\}/gi, 'BC')
     s = s.replace(/\{\{(?:CE|AD)\}\}/gi, 'AD')
+    s = s.replace(/\{\{(?:convert|cvt)\|([^|}]+)\|([^|}]+)(?:\|[^}]*)?\}\}/gi, (_arg0_m, arg1_val, arg2_unit) => {
+      return `${String(arg1_val || '').trim()} ${String(arg2_unit || '').trim()}`
+    })
     s = s.replace(/\{\{(?:nowrap|small|lang(?:-[a-z-]+)?|ill|link-interwiki|sortname|nihongo|transl)\|([^|}]+)(?:\|([^|}]+))?[^}]*\}\}/gi, (arg0_m, arg1_a, arg2_b) => {
       let low = arg0_m.toLowerCase()
       if (low.startsWith('{{lang') || low.startsWith('{{transl'))
@@ -416,7 +459,8 @@ function cleanWikitext (arg0_raw: string): string {
   s = s.replace(/&minus;/g, '-')
   s = s.replace(/\s+/g, ' ').trim()
 
-  //Clean leading colons/dashes and empty parens
+  //Clean leading colons/dashes, editorial cross-references, and empty parens
+  s = s.replace(/\(\s*see\s+(?:above|below)\s*\)/gi, '')
   s = s.replace(/\(\s*\)/g, '').replace(/\s+([,.;:])/g, '$1').trim()
   s = s.replace(/^[:;\-–—\s]+/, '').trim()
 
@@ -455,13 +499,42 @@ function deduplicateAndSortEvents (
       yr = 1 + (yr - Math.floor(yr))
     let int_yr = Math.floor(yr)
 
-    let txt = it.text.replace(/\s*—\s*/g, ': ').trim()
+    let txt = it.text
+      .replace(/(\d%?)\s+[–—-]\s+(\d)/g, '$1–$2')
+      .replace(/\.\s+[–—―‒-]\s+[A-Z][^.;:]{1,32}$/, '.')
+      .replace(/\s*[—―‒]\s*/g, ': ')
+      .replace(/\s+[–-]\s+/g, ': ')
+      .replace(/:\s*:/g, ':')
+      .trim()
     if (txt.length < 12)
       continue
     if (txt.length > cfg.maxEventLength) {
       let cut = txt.slice(0, cfg.maxEventLength)
-      let sp = cut.lastIndexOf(' ')
-      txt = `${(sp > 80 ? cut.slice(0, sp) : cut).replace(/[,;:\s.-]+$/, '')}.`
+      let sent_idx = -1
+      let sent_re = /[.!?](?=\s|$)/g
+      let sm: RegExpExecArray | null
+      for (let guard = 0; guard < 12 && (sm = sent_re.exec(cut)) !== null; guard++) {
+        //Ignore abbreviations like `c.` or single-letter initials
+        let prev = cut.slice(Math.max(0, sm.index - 2), sm.index + 1)
+        if (/(?:^|\s)[A-Za-z]\.$/.test(prev))
+          continue
+        if (sm.index >= 60)
+          sent_idx = sm.index
+      }
+      if (sent_idx >= 60) {
+        txt = cut.slice(0, sent_idx + 1).trim()
+      } else {
+        let sp = cut.lastIndexOf(' ')
+        let trimmed = (sp > 80 ? cut.slice(0, sp) : cut).replace(/[,;:\s.-]+$/, '')
+        //Trim dangling trailing conjunctions/prepositions/articles so clauses never end mid-phrase
+        for (let pass = 0; pass < 3; pass++) {
+          let next_t = trimmed.replace(/\s+(?:a|about|an|and|are|as|at|but|by|for|from|in|into|is|its|of|on|or|that|the|their|to|was|were|which|with)$/i, '')
+          if (next_t === trimmed)
+            break
+          trimmed = next_t.replace(/[,;:\s.-]+$/, '')
+        }
+        txt = `${trimmed}.`
+      }
     }
 
     let sig = `${int_yr}|${txt.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 48)}`
@@ -732,6 +805,22 @@ function parseLeadingYearExpression (
   let text = arg0_text.trim()
 
   //Function body
+  //Handle "12 kya: ..." or "12 kya – 10 kya: ..." (thousands of years ago -> approximate BC year <= 10000BC)
+  let kya_m = text.match(/^(?:(?:c\.?|circa|ca\.?|about|at\s+least)\s+)?(\d+(?:\.\d+)?)\s*(?:kya|ka)(?:\s*[–~-]\s*(?:c\.?\s*)?\d+(?:\.\d+)?\s*(?:kya|ka)?)?\s*[:–—-]\s*(.+)$/i)
+  if (kya_m) {
+    let kya_val = parseFloat(kya_m[1])
+    if (Number.isFinite(kya_val) && kya_val > 2 && kya_val <= 12.1) {
+      let bc_yr = Math.round(kya_val*1000) - 2000
+      if (bc_yr >= 1 && bc_yr <= 10000) {
+        return {
+          date_label: `c. ${bc_yr}BC`,
+          rest: kya_m[2].trim(),
+          year: -bc_yr,
+        }
+      }
+    }
+  }
+
   //Handle "Late 4th millennium BC: ..." or "Late 24th century BC: ..."
   let mil_m = text.match(/^(?:(early|mid|late)\s+)?(\d+)(?:st|nd|rd|th)\s+(millennium|century)\s+(BC|BCE|AD|CE)?\s*[:–—-]\s*(.+)$/i)
   if (mil_m) {
@@ -796,16 +885,16 @@ function parseLeadingYearExpression (
     }
   }
 
-  //Handle "c. 3200 BC: ...", "3000 – 2500 BC: ...", "470~469 BC: ...", "200s: ...", "1914"
-  let yr_re = /^(?:(c\.?|circa|ca\.?|about)\s+)?(\d{1,5})s?(?:\s*[–~-]\s*(?:c\.?\s*)?(\d{1,5})\s*(?:BC|BCE|AD|CE)?)?\s*(BC|BCE|AD|CE)?(?:\s*\([^)]*\))?(?:\s*[:–—-]\s*(.*)|$)/i
+  //Handle "c. 3200 BC: ...", "10,000 BC – 9000 BC: ...", "9200 BC – 9000 BC: ...", "3000 – 2500 BC: ...", "470~469 BC: ...", "200s: ...", "1914"
+  let yr_re = /^(?:(c\.?|circa|ca\.?|about)\s+)?(\d{1,2},\d{3}|\d{1,5})s?(?:\s*(BC|BCE|AD|CE))?(?:\s*[–~-]\s*(?:c\.?\s*)?(\d{1,2},\d{3}|\d{1,5})\s*(BC|BCE|AD|CE)?)?\s*(BC|BCE|AD|CE)?(?:\s*\([^)]*\))?(?:\s*[:–—-]\s*(.*)|$)/i
   let m = text.match(yr_re)
   if (!m)
     return null
 
   let circa = Boolean(m[1])
-  let num1 = parseInt(m[2], 10)
-  let era_tok = (m[4] || '').toUpperCase()
-  let rest = (m[5] || '').trim()
+  let num1 = parseInt(m[2].replace(/,/g, ''), 10)
+  let era_tok = (m[3] || m[5] || m[6] || '').toUpperCase()
+  let rest = (m[7] || '').trim()
 
   if (!Number.isFinite(num1) || num1 === 0 || num1 > 10000)
     return null
@@ -819,7 +908,7 @@ function parseLeadingYearExpression (
     is_bc = true
   else if (era_tok === 'AD' || era_tok === 'CE')
     is_bc = false
-  else if (page_title.includes('ancient'))
+  else if (page_title.includes('ancient') || page_title.includes('prehistory') || page_title.includes('inventions'))
     is_bc = default_bc
   else if (num1 > 2026)
     is_bc = true
@@ -1077,10 +1166,12 @@ function parseTimelineWikitext (
   arg0_wikitext: string,
   arg1_page_title: string,
   arg2_cfg: EventClassificationConfig,
-  arg3_only_sections?: string[]
+  arg3_only_sections?: string[],
+  arg4_default_category?: OverlayGraphEventCategory
 ): ParsedEventCandidate[] {
   //Convert from parameters
   let cfg = arg2_cfg
+  let default_category = arg4_default_category
   let only_sections = arg3_only_sections
   let page_title = arg1_page_title
   let wt = arg0_wikitext
@@ -1090,7 +1181,8 @@ function parseTimelineWikitext (
   let active_year: number | null = null
   let active_year_from_heading = false
   let active_year_label: string | undefined
-  let current_era_bc = page_title.toLowerCase().includes('ancient')
+  let page_low = page_title.toLowerCase()
+  let current_era_bc = page_low.includes('ancient') || page_low.includes('prehistory') || page_low.includes('inventions')
   let current_heading = ''
   let current_top_section = ''
   let in_skipped_section = Boolean(only_sections && only_sections.length > 0)
@@ -1224,7 +1316,7 @@ function parseTimelineWikitext (
 
       if (parsed_date.rest.length >= 12) {
         results.push({
-          category: classifyEventCategory(parsed_date.rest, `${current_top_section} ${current_heading}`, cfg),
+          category: classifyEventCategory(parsed_date.rest, `${current_top_section} ${current_heading}`, cfg, default_category),
           date_label: parsed_date.date_label,
           raw_links: bullet_links,
           text: parsed_date.rest,
@@ -1247,7 +1339,7 @@ function parseTimelineWikitext (
           active_subdate = null
         if (extracted.rest.length >= 12) {
           results.push({
-            category: classifyEventCategory(extracted.rest, `${current_top_section} ${current_heading}`, cfg),
+            category: classifyEventCategory(extracted.rest, `${current_top_section} ${current_heading}`, cfg, default_category),
             date_label: extracted.date_label,
             raw_links: bullet_links,
             text: extracted.rest,
@@ -1263,7 +1355,7 @@ function parseTimelineWikitext (
       let use_label = (depth === 2 && active_subdate) ? active_subdate.date_label : active_year_label
       let use_year = (depth === 2 && active_subdate) ? active_subdate.year : active_year
       results.push({
-        category: classifyEventCategory(cleaned, `${current_top_section} ${current_heading}`, cfg),
+        category: classifyEventCategory(cleaned, `${current_top_section} ${current_heading}`, cfg, default_category),
         date_label: use_label,
         raw_links: bullet_links,
         text: cleaned,

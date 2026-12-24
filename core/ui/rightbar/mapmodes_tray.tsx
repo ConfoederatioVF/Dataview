@@ -892,7 +892,13 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                     <div className="p-1 space-y-1.5">
                       {/* Draggable Z-Index Layer Order Dropdown */}
                       {on_reorder_layer_z_order && (() => {
+                        let split_border_strokes = Boolean(
+                          historical_borders_config?.enabled &&
+                          historical_borders_config?.borderStrokesAboveSettlements !== false
+                        )
                         let active_overlay_ids: string[] = []
+                        if (split_border_strokes)
+                          active_overlay_ids.push('historical_borders_strokes')
                         if (stadester_config?.enabled)
                           active_overlay_ids.push('stadester')
                         if (historical_borders_config?.enabled)
@@ -909,11 +915,15 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                           active_overlay_ids.push('rsna')
 
                         let reconciled = reconcileLayerZOrder(layer_z_order, enabled_raster_ids, active_overlay_ids)
+                        let lo_t = (t.mapmodes as any)?.layerOrder || {}
                         let overlay_labels: Record<string, string> = {
                           circle_sizing: map_modes.find((arg0_m) => arg0_m.id === 'circle_sizing')?.label || 'Equal-Area Circles',
                           custom_vector: (t.sidebar as any)?.manualUpload?.vectorTab || 'Custom Vector',
-                          historical_borders: (t.mapPanels as any)?.historicalBorders?.title || 'Atlas (Borders)',
-                          native_names: (t.mapPanels as any)?.historicalBorders?.nativeNames || 'Native Names',
+                          historical_borders: split_border_strokes
+                            ? (lo_t.borderFills || 'Atlas (Border Fills)')
+                            : ((t.mapPanels as any)?.historicalBorders?.title || 'Atlas (Borders)'),
+                          historical_borders_strokes: lo_t.borderStrokes || 'Atlas (Border Strokes)',
+                          native_names: lo_t.nativeNames || (t.mapPanels as any)?.historicalBorders?.nativeNames || 'Native Names',
                           rsna: 'rSNA Explorer',
                           spike_map: map_modes.find((arg0_m) => arg0_m.id === 'spike_map')?.label || '3D Elevation Spikes',
                           stadester: layers?.stadester?.short_name || layers?.stadester?.name || 'Stadestér (Cities)',

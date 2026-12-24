@@ -348,7 +348,7 @@ function pushHeapStream (
   let s0 = arg1_arr[arg2_pos]
   let c0 = st.cap_arr[s0]
   let p0 = st.pops[s0]
-  if (st.apply_pop_floor && c0 === 0 && p0 < st.min_pop_floor)
+  if (st.apply_pop_floor && c0 === 0 && p0 < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota && st.empty_sectors === 0)
     return
 
   let init_rev = -1
@@ -546,32 +546,33 @@ export function runLazyOcclusionHeap (
   let range_count = lon_r1_min <= lon_r1_max ? 2 : 1
 
   if (st.req.heuristicCulling && st.min_pop_floor > 1) {
+    let non_cap_floor_thresh = Math.max(arg3_max_labels_thresh, st.non_cap_min_quota)
     let above_floor = 0
     if (!is_globe && st.slice.count > 1000 && arg2_is_regional) {
-      for (let y = min_my; y <= max_my && above_floor <= arg3_max_labels_thresh; y++) {
+      for (let y = min_my; y <= max_my && above_floor <= non_cap_floor_thresh; y++) {
         let fy_s = Math.max(min_cy, y*5)
         let fy_e = Math.min(max_cy, y*5 + 4)
-        for (let i = 0; i < range_count && above_floor <= arg3_max_labels_thresh; i++) {
+        for (let i = 0; i < range_count && above_floor <= non_cap_floor_thresh; i++) {
           let rx0 = i === 0 ? lon_r0_min : lon_r1_min
           let rx1 = i === 0 ? lon_r0_max : lon_r1_max
           let min_mx = (rx0*0.2) | 0
           let max_mx = (rx1*0.2) | 0
-          for (let x = min_mx; x <= max_mx && above_floor <= arg3_max_labels_thresh; x++) {
+          for (let x = min_mx; x <= max_mx && above_floor <= non_cap_floor_thresh; x++) {
             let mid = y*MACRO_COLS + x
             if (macro_counts[mid] === 0)
               continue
-            if (macro_has_cap[mid] === 0 && macro_max_pop[mid] < st.min_pop_floor)
+            if (macro_max_pop[mid] < st.min_pop_floor)
               continue
             let fx_s = Math.max(rx0, x*5)
             let fx_e = Math.min(rx1, x*5 + 4)
-            for (let cy = fy_s; cy <= fy_e && above_floor <= arg3_max_labels_thresh; cy++) {
+            for (let cy = fy_s; cy <= fy_e && above_floor <= non_cap_floor_thresh; cy++) {
               let row_off = cy*FINE_COLS
-              for (let cx = fx_s; cx <= fx_e && above_floor <= arg3_max_labels_thresh; cx++) {
+              for (let cx = fx_s; cx <= fx_e && above_floor <= non_cap_floor_thresh; cx++) {
                 let fid = row_off + cx
                 let fl = fine_lens[fid]
                 if (fl === 0)
                   continue
-                if (fine_has_cap[fid] === 0 && fine_max_pop[fid] < st.min_pop_floor)
+                if (fine_max_pop[fid] < st.min_pop_floor)
                   continue
                 let fo = fine_offs[fid]
                 let fe = fo + fl
@@ -579,11 +580,12 @@ export function runLazyOcclusionHeap (
                   let s_idx = gi[a]
                   if (check_sel && sel_gen && sel_gen[s_idx] !== sel_val)
                     continue
-                  let is_c = cap_arr[s_idx] === 1
-                  if (!is_c && pops[s_idx] < st.min_pop_floor)
+                  if (cap_arr[s_idx] === 1)
+                    continue
+                  if (pops[s_idx] < st.min_pop_floor)
                     break
                   above_floor++
-                  if (above_floor > arg3_max_labels_thresh)
+                  if (above_floor > non_cap_floor_thresh)
                     break
                 }
               }
@@ -591,11 +593,10 @@ export function runLazyOcclusionHeap (
           }
         }
       }
-      st.apply_pop_floor = above_floor > arg3_max_labels_thresh
-    } else if (ctx.p_len > arg3_max_labels_thresh) {
+      st.apply_pop_floor = above_floor > non_cap_floor_thresh
+    } else if (ctx.p_len > non_cap_floor_thresh) {
       if (ctx.all_visible_selected && grid.is_non_cap_desc) {
-        above_floor = grid.cap_indices.length
-        for (let i = 0; i < st.slice.count && above_floor <= arg3_max_labels_thresh; i++) {
+        for (let i = 0; i < st.slice.count && above_floor <= non_cap_floor_thresh; i++) {
           if (cap_arr[i] === 1)
             continue
           if (pops[i] < st.min_pop_floor)
@@ -604,28 +605,26 @@ export function runLazyOcclusionHeap (
         }
       } else if (ctx.selected_idxs) {
         let sel_idxs = ctx.selected_idxs
-        let has_sel_caps = Boolean(ctx.is_pop_asc && st.req.showCapitals && ctx.selected_caps && ctx.selected_caps.length > 0)
-        if (has_sel_caps && ctx.selected_caps)
-          above_floor = ctx.selected_caps.length
-        for (let i = ctx.p_len - 1; i >= 0 && above_floor <= arg3_max_labels_thresh; i--) {
+        for (let i = ctx.p_len - 1; i >= 0 && above_floor <= non_cap_floor_thresh; i--) {
           let s_idx = sel_idxs[i]
-          let is_c = cap_arr[s_idx] === 1
-          if (has_sel_caps && is_c)
+          if (cap_arr[s_idx] === 1)
             continue
-          if (ctx.is_pop_asc && !is_c && pops[s_idx] < st.min_pop_floor)
+          if (ctx.is_pop_asc && pops[s_idx] < st.min_pop_floor)
             break
-          if (is_c || pops[s_idx] >= st.min_pop_floor)
+          if (pops[s_idx] >= st.min_pop_floor)
             above_floor++
         }
       } else {
-        for (let i = 0; i < st.slice.count && above_floor <= arg3_max_labels_thresh; i++) {
+        for (let i = 0; i < st.slice.count && above_floor <= non_cap_floor_thresh; i++) {
           if (check_sel && sel_gen && sel_gen[i] !== sel_val)
             continue
-          if (cap_arr[i] === 1 || pops[i] >= st.min_pop_floor)
+          if (cap_arr[i] === 1)
+            continue
+          if (pops[i] >= st.min_pop_floor)
             above_floor++
         }
       }
-      st.apply_pop_floor = above_floor > arg3_max_labels_thresh
+      st.apply_pop_floor = above_floor > non_cap_floor_thresh
     }
   }
 
@@ -659,7 +658,7 @@ export function runLazyOcclusionHeap (
         let mid = my*MACRO_COLS + mx
         if (macro_counts[mid] === 0)
           continue
-        if (st.apply_pop_floor && macro_has_cap[mid] === 0 && macro_max_pop[mid] < st.min_pop_floor)
+        if (st.apply_pop_floor && st.non_cap_min_quota <= 0 && macro_has_cap[mid] === 0 && macro_max_pop[mid] < st.min_pop_floor)
           continue
         if (m_xyz) {
           let mo = mid*3
@@ -689,7 +688,7 @@ export function runLazyOcclusionHeap (
             let fl = fine_lens[fid]
             if (fl === 0)
               continue
-            if (st.apply_pop_floor && fine_has_cap[fid] === 0 && fine_max_pop[fid] < st.min_pop_floor)
+            if (st.apply_pop_floor && st.non_cap_min_quota <= 0 && fine_has_cap[fid] === 0 && fine_max_pop[fid] < st.min_pop_floor)
               continue
             if (f_xyz) {
               let fo3 = fid*3
@@ -736,7 +735,7 @@ export function runLazyOcclusionHeap (
     let chk_val = active_h_chk[0]
     let cur_arr = stream_arr[sid]
 
-    if (st.apply_pop_floor && c_flag === 0 && pop < st.min_pop_floor)
+    if (st.apply_pop_floor && c_flag === 0 && pop < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota && st.empty_sectors === 0)
       break
 
     //Re-test occlusion ONLY when a newly placed label touched this stream's 64x64px tiles
@@ -850,7 +849,7 @@ export function runLazyOcclusionHeap (
       let cs = cur_arr[p_cur]
       let cc = cap_arr[cs]
       let cp = pops[cs]
-      if (st.apply_pop_floor && cc === 0 && cp < st.min_pop_floor) {
+      if (st.apply_pop_floor && cc === 0 && cp < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota) {
         p_cur = end_pos
         break
       }
@@ -870,7 +869,8 @@ export function runLazyOcclusionHeap (
       }
 
       if (in_bbox) {
-        scanned++
+        if (cc === 0)
+          scanned++
         let prev_placed = st.placed_n
         if (tryPlaceLabelCandidate(st, cs, cc === 1, cp)) {
           hit_limit = true
@@ -906,7 +906,7 @@ export function runLazyOcclusionHeap (
       let ns = cur_arr[p_cur]
       let nc = cap_arr[ns]
       let np = pops[ns]
-      if (st.apply_pop_floor && nc === 0 && np < st.min_pop_floor) {
+      if (st.apply_pop_floor && nc === 0 && np < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota) {
         st.heap_size--
         if (st.heap_size > 0) {
           let last = st.heap_size

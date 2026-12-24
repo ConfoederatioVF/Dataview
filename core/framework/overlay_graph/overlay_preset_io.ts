@@ -341,6 +341,7 @@ export function sanitiseOverlayGraphConfig (
     axisColour: typeof raw_app.axisColour === 'string' && raw_app.axisColour.trim() ? raw_app.axisColour.trim() : base.appearance.axisColour,
     backgroundOpacity: clampNum(raw_app.backgroundOpacity, 0, 0.95, base.appearance.backgroundOpacity),
     barOpacity: clampNum(raw_app.barOpacity, 0.15, 1, base.appearance.barOpacity),
+    clipUnderlyingLabels: typeof raw_app.clipUnderlyingLabels === 'boolean' ? raw_app.clipUnderlyingLabels : Boolean(base.appearance.clipUnderlyingLabels),
     customStrokeColour: typeof raw_app.customStrokeColour === 'string' && raw_app.customStrokeColour.trim() ? raw_app.customStrokeColour.trim() : base.appearance.customStrokeColour,
     eventBoxBgOpacity: clampNum(raw_app.eventBoxBgOpacity, 0, 0.95, base.appearance.eventBoxBgOpacity ?? 0.55),
     fontColour: typeof raw_app.fontColour === 'string' && raw_app.fontColour.trim() ? raw_app.fontColour.trim() : base.appearance.fontColour,

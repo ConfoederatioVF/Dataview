@@ -252,6 +252,8 @@
     varsCount: '£1£ Variablen',
     layerCount: '£1£ Ebene',
     layerOrder: {
+      borderFills: 'Atlas (Grenzfüllungen)',
+      borderStrokes: 'Atlas (Grenzlinien)',
       dragHint: 'Ebenen ziehen, um die Zeichenreihenfolge zu ändern (oben über unten)',
       moveDown: 'Ebene nach unten',
       moveUp: 'Ebene nach oben',
@@ -271,6 +273,7 @@
       fillOpacity: 'Füllungsdeckkraft (transparent bis getönt)',
       nationalLabels: 'Staatsnamen',
       nativeNames: 'Indigene Namen',
+      strokesAboveSettlements: 'Grenzlinien über Siedlungen',
       colours: {
         white: 'Weiß',
         black: 'Schwarz',
@@ -868,6 +871,7 @@
     giniSortByGini: 'Höchster Gini',
     giniUnit: '%',
     graphWidth: 'Diagrammbreite',
+    clipUnderlyingLabels: 'Darunterliegende Beschriftungen ausblenden',
     gridColour: 'Gitterfarbe',
     gridlines: 'Gitterlinien',
     importJson: 'JSON importieren',

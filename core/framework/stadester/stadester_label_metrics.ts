@@ -1,6 +1,8 @@
 //Shared Stadestér label typography metrics, collision padding, viewport alignment, and priority comparators
-export type LabelHorizontalAnchor = 'start' | 'end'
+export type LabelHorizontalAnchor = 'start' | 'middle' | 'end'
 export type LabelVerticalBaseline = 'top' | 'center' | 'bottom'
+
+export let CARTOGRAPHIC_SLOT_COUNT = 8
 
 export interface ViewportAlignedLabelBox {
   alignment_baseline: LabelVerticalBaseline
@@ -14,15 +16,15 @@ export interface ViewportAlignedLabelBox {
   text_anchor: LabelHorizontalAnchor
 }
 
-export let LABEL_COLLISION_PAD_X = 4
-export let LABEL_COLLISION_PAD_Y = 2
+export let LABEL_COLLISION_PAD_X = 5
+export let LABEL_COLLISION_PAD_Y = 4
 export let LABEL_DOT_GAP_PX = 4
 export let LABEL_EDGE_REALIGN_X_GUARD_PX = 420
 export let LABEL_EDGE_REALIGN_Y_GUARD_PX = 32
 export let LABEL_FONT_MAX_PX = 15
 export let LABEL_FONT_MIN_PX = 10
-export let LABEL_HEIGHT_PAD_PX = 5
-export let LABEL_HEIGHT_SCALE = 1.24
+export let LABEL_HEIGHT_PAD_PX = 6
+export let LABEL_HEIGHT_SCALE = 1.38
 export let LABEL_MIN_CHAR_EM = 0.34
 export let LABEL_MIN_HALF_HEIGHT_PX = (LABEL_FONT_MIN_PX*LABEL_HEIGHT_SCALE + LABEL_HEIGHT_PAD_PX)*0.5
 export let LABEL_MIN_WIDTH_PX = 16
@@ -165,7 +167,7 @@ export function calcLabelWidthPxFromEm (
   let min_width = font_size < LABEL_FONT_MIN_PX
     ? Math.max(8, Math.round(LABEL_MIN_WIDTH_PX*(font_size/LABEL_FONT_MIN_PX)))
     : LABEL_MIN_WIDTH_PX
-  let width_px = em_width*font_size + LABEL_PILL_PAD_X*font_scale
+  let width_px = em_width*font_size*1.08 + LABEL_PILL_PAD_X*font_scale + 4
 
   //Return statement
   return Math.max(min_width, width_px)
@@ -382,6 +384,167 @@ export function computeViewportAlignedLabelLayout (
 
   //Return statement
   return out
+}
+
+
+/**
+ * Computes screen-space bounds, Deck.gl text anchor/baseline, and pixel offsets for one of 8
+ * standard cartographic label placement slots around a settlement marker `(arg1_sx, arg2_sy, arg3_rad)`:
+ * `0=Right, 1=Above, 2=Below, 3=Left, 4=Above-Right, 5=Below-Right, 6=Above-Left, 7=Below-Left`.
+ *
+ * Slot `0` falls back to `computeViewportAlignedLabelLayout()` near viewport edges and always returns `true`.
+ * Fallback slots `1..7` return `false` when they would clip outside the padded viewport bounds.
+ *
+ * @param {number} arg0_slot_idx
+ * @param {number} arg1_sx
+ * @param {number} arg2_sy
+ * @param {number} arg3_rad
+ * @param {number} arg4_tw
+ * @param {number} arg5_hh
+ * @param {number} arg6_pad_x
+ * @param {number} arg7_pad_y
+ * @param {number} arg8_viewport_w
+ * @param {number} arg9_viewport_h
+ * @param {ViewportAlignedLabelBox} arg10_out
+ *
+ * @returns {boolean}
+ */
+export function computeCartographicLabelSlotLayout (
+  arg0_slot_idx: number,
+  arg1_sx: number,
+  arg2_sy: number,
+  arg3_rad: number,
+  arg4_tw: number,
+  arg5_hh: number,
+  arg6_pad_x: number,
+  arg7_pad_y: number,
+  arg8_viewport_w: number,
+  arg9_viewport_h: number,
+  arg10_out: ViewportAlignedLabelBox
+): boolean {
+  //Convert from parameters
+  let hh = arg5_hh
+  let out = arg10_out
+  let pad_x = arg6_pad_x
+  let pad_y = arg7_pad_y
+  let rad = arg3_rad
+  let slot_idx = arg0_slot_idx
+  let sx = arg1_sx
+  let sy = arg2_sy
+  let tw = arg4_tw
+  let viewport_h = arg9_viewport_h
+  let viewport_w = arg8_viewport_w
+
+  //Guard clauses
+  if (slot_idx <= 0) {
+    computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, out)
+    return true
+  }
+
+  //Declare local instance variables
+  let alignment_baseline: LabelVerticalBaseline = 'center'
+  let box_x1 = 0
+  let box_x2 = 0
+  let box_y1 = 0
+  let box_y2 = 0
+  let diag_gap = rad*0.72 + LABEL_DOT_GAP_PX*0.65
+  let gap = rad + LABEL_DOT_GAP_PX
+  let offset_x = 0
+  let offset_y = 0
+  let text_anchor: LabelHorizontalAnchor = 'start'
+  let vgap = rad + 5
+
+  //Function body
+  if (slot_idx === 1) {
+    //Above marker
+    text_anchor = 'middle'
+    alignment_baseline = 'bottom'
+    box_x1 = sx - tw*0.5
+    box_x2 = sx + tw*0.5
+    box_y2 = sy - vgap
+    box_y1 = box_y2 - hh*2
+    offset_x = 0
+    offset_y = (box_y2 - pad_y) - sy
+  } else if (slot_idx === 2) {
+    //Below marker
+    text_anchor = 'middle'
+    alignment_baseline = 'top'
+    box_x1 = sx - tw*0.5
+    box_x2 = sx + tw*0.5
+    box_y1 = sy + vgap
+    box_y2 = box_y1 + hh*2
+    offset_x = 0
+    offset_y = (box_y1 + pad_y) - sy
+  } else if (slot_idx === 3) {
+    //Left of marker
+    text_anchor = 'end'
+    alignment_baseline = 'center'
+    box_x2 = sx - gap
+    box_x1 = box_x2 - tw
+    box_y1 = sy - hh
+    box_y2 = sy + hh
+    offset_x = (box_x2 - pad_x) - sx
+    offset_y = 0
+  } else if (slot_idx === 4) {
+    //Above-Right
+    text_anchor = 'start'
+    alignment_baseline = 'bottom'
+    box_x1 = sx + diag_gap
+    box_x2 = box_x1 + tw
+    box_y2 = sy - vgap
+    box_y1 = box_y2 - hh*2
+    offset_x = (box_x1 + pad_x) - sx
+    offset_y = (box_y2 - pad_y) - sy
+  } else if (slot_idx === 5) {
+    //Below-Right
+    text_anchor = 'start'
+    alignment_baseline = 'top'
+    box_x1 = sx + diag_gap
+    box_x2 = box_x1 + tw
+    box_y1 = sy + vgap
+    box_y2 = box_y1 + hh*2
+    offset_x = (box_x1 + pad_x) - sx
+    offset_y = (box_y1 + pad_y) - sy
+  } else if (slot_idx === 6) {
+    //Above-Left
+    text_anchor = 'end'
+    alignment_baseline = 'bottom'
+    box_x2 = sx - diag_gap
+    box_x1 = box_x2 - tw
+    box_y2 = sy - vgap
+    box_y1 = box_y2 - hh*2
+    offset_x = (box_x2 - pad_x) - sx
+    offset_y = (box_y2 - pad_y) - sy
+  } else {
+    //Below-Left
+    text_anchor = 'end'
+    alignment_baseline = 'top'
+    box_x2 = sx - diag_gap
+    box_x1 = box_x2 - tw
+    box_y1 = sy + vgap
+    box_y2 = box_y1 + hh*2
+    offset_x = (box_x2 - pad_x) - sx
+    offset_y = (box_y1 + pad_y) - sy
+  }
+
+  if (viewport_w > 0 && viewport_h > 0) {
+    let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
+    if (box_x1 < edge_pad || box_x2 > viewport_w - edge_pad || box_y1 < edge_pad || box_y2 > viewport_h - edge_pad)
+      return false
+  }
+
+  out.alignment_baseline = alignment_baseline
+  out.box_x1 = box_x1
+  out.box_x2 = box_x2
+  out.box_y1 = box_y1
+  out.box_y2 = box_y2
+  out.is_aligned = true
+  out.offset_x = offset_x
+  out.offset_y = offset_y
+  out.text_anchor = text_anchor
+
+  //Return statement
+  return true
 }
 
 

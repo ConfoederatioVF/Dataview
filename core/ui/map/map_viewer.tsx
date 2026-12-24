@@ -1192,6 +1192,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     playbackSpeed: playback_speed,
     projection,
     selectedCityKey: selected_city_key,
+    showNationalLabels: Boolean(historical_borders_config?.enabled && historical_borders_config?.showNationalLabels),
     viewState: proj_view_states[projection],
     viewport: viewport_dims,
     wireBuffer: stadester_wire_buffer,

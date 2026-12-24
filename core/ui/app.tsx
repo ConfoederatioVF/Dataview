@@ -385,23 +385,30 @@ export let App: React.FC = function () {
   let [legend_title, set_legend_title] = useState<string>('Value')
   let [enabled_raster_ids, set_enabled_raster_ids] = useState<string[]>(() => {
     let saved_ids = (saved_user_settings as any)?.enabledRasterIds
-    if (Array.isArray(saved_ids) && saved_ids.length > 0 && !is_full_share_url)
+    let url_changed_layer = Boolean(
+      effective_initial_state.activeLayerId &&
+      saved_user_settings?.activeLayerId &&
+      effective_initial_state.activeLayerId !== saved_user_settings.activeLayerId
+    )
+    if (Array.isArray(saved_ids) && saved_ids.length > 0 && !effective_initial_state.isHeadlessExport && !effective_initial_state.isOgCapture && !url_changed_layer)
       return saved_ids.filter((arg0_id: any) => typeof arg0_id === 'string' && arg0_id.length > 0)
     return []
   })
   let [layer_z_order, set_layer_z_order] = useState<string[]>(() => {
     let saved_order = (saved_user_settings as any)?.layerZOrder
-    if (Array.isArray(saved_order) && saved_order.length > 0 && !is_full_share_url)
+    if (Array.isArray(saved_order) && saved_order.length > 0 && !effective_initial_state.isHeadlessExport && !effective_initial_state.isOgCapture)
       return saved_order.filter((arg0_k: any) => typeof arg0_k === 'string' && arg0_k.length > 0)
     return []
   })
   let [raster_states, set_raster_states] = useState<Record<string, RasterLayerVisualState>>(() => {
     let saved_states = (saved_user_settings as any)?.rasterStates
-    if (saved_states && typeof saved_states === 'object' && !Array.isArray(saved_states) && !is_full_share_url)
+    if (saved_states && typeof saved_states === 'object' && !Array.isArray(saved_states) && !effective_initial_state.isHeadlessExport && !effective_initial_state.isOgCapture)
       return { ...saved_states }
     return {}
   })
+  let focused_sync_layer_id_ref = useRef<string | null>(null)
   let multi_raster_init_synced_ref = useRef<boolean>(false)
+  let prev_layer_opts_id_ref = useRef<string | null>(null)
   let skip_focused_raster_sync_ref = useRef<boolean>(false)
   let [light_mode, set_light_mode] = useState<boolean>(() => {
     let init_light = Boolean(effective_initial_state.display?.lightMode)
@@ -510,7 +517,12 @@ export let App: React.FC = function () {
   let [land_surface_mode, set_land_surface_mode] = useState<'raster' | 'vector'>(
     effective_initial_state.landSurfaceMode || 'raster'
   )
-  let [non_land_opacity_by_layer, set_non_land_opacity_by_layer] = useState<Record<string, number>>({})
+  let [non_land_opacity_by_layer, set_non_land_opacity_by_layer] = useState<Record<string, number>>(() => {
+    let saved_nlo = (saved_user_settings as any)?.nonLandOpacityByLayer
+    if (saved_nlo && typeof saved_nlo === 'object' && !Array.isArray(saved_nlo) && !is_full_share_url)
+      return { ...saved_nlo }
+    return {}
+  })
   let [sync_month_with_timeline, set_sync_month_with_timeline] = useState<boolean>(
     effective_initial_state.syncMonthWithTimeline !== undefined ? effective_initial_state.syncMonthWithTimeline : true
   )
@@ -807,8 +819,14 @@ export let App: React.FC = function () {
   })
 
   useEffect(() => {
-    if (!active_layer)
+    if (!active_layer || !active_layer_id)
       return
+
+    //Only reset/restore layer-scoped filters when active_layer_id genuinely changes —
+    //never when `/api/layers` background revalidation replaces `active_layer` with a fresh object reference.
+    if (prev_layer_opts_id_ref.current === active_layer_id)
+      return
+    prev_layer_opts_id_ref.current = active_layer_id
 
     let pending = pending_initial_layer_opts_ref.current
     if (pending) {
@@ -844,8 +862,9 @@ export let App: React.FC = function () {
       return
     }
 
-    set_isolated_category_ids([])
-    set_excluded_category_ids([])
+    let saved_vis = raster_states_ref.current[active_layer_id]
+    set_isolated_category_ids(saved_vis?.isolatedCategoryIds ? [...saved_vis.isolatedCategoryIds] : [])
+    set_excluded_category_ids(saved_vis?.excludedCategoryIds ? [...saved_vis.excludedCategoryIds] : [])
     if (active_layer.default_render_mode === 'vector' || active_layer.default_render_mode === 'raster')
       set_land_surface_mode(active_layer.default_render_mode)
     else
@@ -1112,12 +1131,13 @@ export let App: React.FC = function () {
     }
   }, [active_layer, active_layer_id, enabled_raster_ids.length, is_layers_hydrated])
 
-  //Keep focused raster's persisted visual state up to date whenever sidebar controls change
+  //Keep focused raster's persisted visual state up to date whenever sidebar/filter controls change
   useEffect(() => {
     if (!active_layer_id || !enabled_raster_ids.includes(active_layer_id))
       return
-    if (skip_focused_raster_sync_ref.current) {
+    if (skip_focused_raster_sync_ref.current || focused_sync_layer_id_ref.current !== active_layer_id) {
       skip_focused_raster_sync_ref.current = false
+      focused_sync_layer_id_ref.current = active_layer_id
       return
     }
     set_raster_states((arg0_prev) => {
@@ -1142,6 +1162,17 @@ export let App: React.FC = function () {
         scaleType: scale_type,
         variableSelectors: active_variable_selectors,
       }
+      let same_arr = (arg0_a?: number[], arg1_b?: number[]): boolean => {
+        let a = arg0_a || []
+        let b = arg1_b || []
+        if (a.length !== b.length)
+          return false
+        for (let k = 0; k < a.length; k++) {
+          if (a[k] !== b[k])
+            return false
+        }
+        return true
+      }
       if (
         cur &&
         cur.opacity === next_state.opacity &&
@@ -1158,7 +1189,10 @@ export let App: React.FC = function () {
         cur.absoluteBreaks === next_state.absoluteBreaks &&
         cur.legendTitle === next_state.legendTitle &&
         cur.legendSubtitle === next_state.legendSubtitle &&
-        cur.nonLandOpacity === next_state.nonLandOpacity
+        cur.nonLandOpacity === next_state.nonLandOpacity &&
+        same_arr(cur.isolatedCategoryIds, next_state.isolatedCategoryIds) &&
+        same_arr(cur.excludedCategoryIds, next_state.excludedCategoryIds) &&
+        JSON.stringify(cur.variableSelectors || {}) === JSON.stringify(next_state.variableSelectors || {})
       )
         return arg0_prev
       return {
@@ -1195,6 +1229,8 @@ export let App: React.FC = function () {
       ovs.push('stadester')
     if (historical_borders_config.enabled)
       ovs.push('historical_borders')
+    if (historical_borders_config.showNativeNames)
+      ovs.push('native_names')
     if (heightmap_config.enabled)
       ovs.push('spike_map')
     if (circle_overlay_config.enabled)
@@ -1211,6 +1247,7 @@ export let App: React.FC = function () {
     custom_vector_visible,
     heightmap_config.enabled,
     historical_borders_config.enabled,
+    historical_borders_config.showNativeNames,
     stadester_config.enabled,
   ])
 
@@ -1594,6 +1631,18 @@ export let App: React.FC = function () {
         [arg0_layer_id]: clamped,
       }
     })
+    set_raster_states((arg0_prev) => {
+      let existing = arg0_prev[arg0_layer_id]
+      if (!existing || existing.nonLandOpacity === clamped)
+        return arg0_prev
+      return {
+        ...arg0_prev,
+        [arg0_layer_id]: {
+          ...existing,
+          nonLandOpacity: clamped,
+        },
+      }
+    })
   }, [])
 
   let handle_change_year = useCallback((arg0_year: number) => {
@@ -1876,6 +1925,7 @@ export let App: React.FC = function () {
     mapmodes_expanded_nodes,
     max_val_override,
     min_val_override,
+    non_land_opacity_by_layer,
     opacity,
     open_folders,
     overlay_date_config,
@@ -1885,6 +1935,7 @@ export let App: React.FC = function () {
     playback_speed,
     playback_speed_mode,
     projection,
+    raster_states,
     reset_nonce,
     rsna_config,
     scale_type,
@@ -2360,6 +2411,7 @@ export let App: React.FC = function () {
           nonLandOpacityByLayer={non_land_opacity_by_layer}
           onChangeLandSurfaceMode={set_land_surface_mode}
           onChangeNonLandOpacity={handle_change_non_land_opacity}
+          onChangeRasterOpacity={handle_change_raster_opacity}
           onChangeRsnaConfig={set_rsna_config}
           onChangeVariableSelector={handle_change_variable_selector}
           onIsolateCategory={handle_toggle_isolate_category}

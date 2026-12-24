@@ -851,6 +851,7 @@ export interface LocalisationConfig {
     displayAfter?: string
     dragToMergeHint?: string
     dragToMove: string
+    eventBoxBgOpacity?: string
     eventBoxWidth?: string
     eventCatInventions?: string
     eventCatPolitics?: string

@@ -191,6 +191,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   let [is_layers_hydrated, set_is_layers_hydrated] = useState<boolean>(Boolean(preloaded_layers))
   let [is_loading_layers, set_is_loading_layers] = useState<boolean>(false)
   let is_layers_revalidating_ref = useRef<boolean>(false)
+  let last_applied_legend_key_ref = useRef<string>('')
   let latest_layers_sig_ref = useRef<string>(
     typeof window !== 'undefined' && typeof (window as any).__DATAVIEW_INITIAL_LAYERS_SIG__ === 'string'
       ? (window as any).__DATAVIEW_INITIAL_LAYERS_SIG__
@@ -368,6 +369,12 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     if (p && (p.isManualRasterActive || p.activeFileName || p.diffNameA || p.diffNameB))
       return
     if (active_layer) {
+      let legend_sync_key = `${active_layer_id || ''}::${JSON.stringify(active_variable_selectors || {})}`
+      //Skip re-applying JSON5 defaults when `/api/layers` refreshes the same active_layer_id + selectors
+      if (last_applied_legend_key_ref.current === legend_sync_key)
+        return
+      last_applied_legend_key_ref.current = legend_sync_key
+
       applyLayerLegend(
         active_layer,
         active_variable_selectors,
@@ -477,8 +484,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
         let base_next = (!border_layer)
           ? { ...arg0_prev, dataset: norm_ds, strokeColor: effective_stroke }
           : {
-              ...arg0_prev,
               ...resolved_appearance,
+              ...arg0_prev,
               dataset: norm_ds,
               display_options: border_layer.display_options || arg0_prev.display_options,
               strokeColor: effective_stroke,
@@ -684,8 +691,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
         return { ...arg0_prev, dataset: norm_ds }
       let resolved_appearance = resolveHistoricalBordersAppearance(border_layer, arg0_prev)
       let next_border_cfg = {
-        ...arg0_prev,
         ...resolved_appearance,
+        ...arg0_prev,
         dataset: norm_ds,
         display_options: border_layer.display_options || arg0_prev.display_options,
         strokeColor: resolveEffectiveBorderStrokeColour(

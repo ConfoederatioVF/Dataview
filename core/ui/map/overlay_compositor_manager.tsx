@@ -562,7 +562,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
       did_create = true
       let remaining_charts = src_win.charts.filter((arg0_c) => arg0_c !== arg1_chart_id)
       let is_events = arg1_chart_id === 'events'
-      let new_w = is_events ? Math.max(220, Math.min(520, src_win.eventBoxWidthPx ?? arg0_prev.eventBoxWidthPx ?? 300)) : 380
+      let new_w = is_events ? Math.max(260, Math.min(1200, src_win.eventBoxWidthPx ?? arg0_prev.eventBoxWidthPx ?? 540)) : 380
       let new_h = is_events ? 320 : 250
       let spawn_pos = computeSpawnPosition(src_win, new_w, new_h, default_left_offset, arg2_spawn_pos)
 
@@ -609,7 +609,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
         ALL_OVERLAY_GRAPH_CHART_IDS.find((arg0_c) => !used.has(arg0_c)) ||
         'pyramids'
       let is_events = chosen === 'events'
-      let new_w = is_events ? 300 : 380
+      let new_w = is_events ? 540 : 380
       let new_h = is_events ? 320 : 250
       let spawn_pos = computeSpawnPosition(cur_wins[cur_wins.length - 1] || null, new_w, new_h, default_left_offset)
 
@@ -692,10 +692,10 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
         next_h = Math.min(vh - 32, Math.round(dst.size.height + Math.min(src.size.height, 240)))
       } else {
         next_cols = undefined
-        if (unique_charts.length >= 3 && next_w < 640)
-          next_w = Math.min(vw - 24, 740)
-        if (unique_charts.length >= 3 && next_h < 340)
-          next_h = Math.min(vh - 32, 400)
+        if (unique_charts.length >= 3 && next_w < 500)
+          next_w = Math.min(vw - 24, 540)
+        if (unique_charts.length >= 3 && next_h < 460)
+          next_h = Math.min(vh - 32, 540)
       }
 
       let next_wins = cur_wins
@@ -790,7 +790,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
         <div
           data-overlay-context-menu="true"
           onContextMenu={(arg0_e) => arg0_e.preventDefault()}
-          className="fixed z-[9600] bg-card/98 backdrop-blur-md border border-border shadow-2xl text-xs font-sans text-card-foreground select-none p-1.5 space-y-1"
+          className="fixed z-[9600] bg-card border border-border shadow-2xl text-xs font-sans text-card-foreground select-none p-1.5 space-y-1"
           style={{ left: `${menu_x}px`, top: `${menu_y}px`, width: `${CONTEXT_MENU_W}px` }}
         >
           {/* Context Header */}

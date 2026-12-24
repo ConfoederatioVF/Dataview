@@ -342,6 +342,7 @@ export function sanitiseOverlayGraphConfig (
     backgroundOpacity: clampNum(raw_app.backgroundOpacity, 0, 0.95, base.appearance.backgroundOpacity),
     barOpacity: clampNum(raw_app.barOpacity, 0.15, 1, base.appearance.barOpacity),
     customStrokeColour: typeof raw_app.customStrokeColour === 'string' && raw_app.customStrokeColour.trim() ? raw_app.customStrokeColour.trim() : base.appearance.customStrokeColour,
+    eventBoxBgOpacity: clampNum(raw_app.eventBoxBgOpacity, 0, 0.95, base.appearance.eventBoxBgOpacity ?? 0.55),
     fontColour: typeof raw_app.fontColour === 'string' && raw_app.fontColour.trim() ? raw_app.fontColour.trim() : base.appearance.fontColour,
     fontColourMode: VALID_FONT_COLOUR_MODES.has(raw_app.fontColourMode) ? raw_app.fontColourMode : base.appearance.fontColourMode,
     fontScale: clampNum(raw_app.fontScale, 0.7, 1.6, base.appearance.fontScale),
@@ -404,8 +405,11 @@ export function sanitiseOverlayGraphConfig (
         ...(typeof w.columns === 'number' && Number.isFinite(w.columns)
           ? { columns: Math.max(1, Math.min(4, Math.round(w.columns))) }
           : {}),
+        ...(typeof w.eventBoxBgOpacity === 'number' && Number.isFinite(w.eventBoxBgOpacity)
+          ? { eventBoxBgOpacity: clampNum(w.eventBoxBgOpacity, 0, 0.95, 0.55) }
+          : {}),
         ...(typeof w.eventBoxWidthPx === 'number' && Number.isFinite(w.eventBoxWidthPx)
-          ? { eventBoxWidthPx: Math.round(clampNum(w.eventBoxWidthPx, 160, 1200, 280)) }
+          ? { eventBoxWidthPx: Math.round(clampNum(w.eventBoxWidthPx, 200, 1200, 540)) }
           : {}),
         id: typeof w.id === 'string' && w.id.trim() ? w.id.trim().slice(0, 32) : `win_${cleaned.length + 1}`,
         ...(typeof w.locked === 'boolean' ? { locked: w.locked } : {}),
@@ -458,7 +462,7 @@ export function sanitiseOverlayGraphConfig (
       sw: Math.round(clampNum(raw_counts.sw, 1, 50, base.counts.sw)),
     },
     enabled: typeof raw.enabled === 'boolean' ? raw.enabled : base.enabled,
-    eventBoxWidthPx: Math.round(clampNum(raw.eventBoxWidthPx, 160, 1200, base.eventBoxWidthPx ?? 280)),
+    eventBoxWidthPx: Math.round(clampNum(raw.eventBoxWidthPx, 200, 1200, base.eventBoxWidthPx ?? 540)),
     locked: typeof raw.locked === 'boolean' ? raw.locked : base.locked,
     position: next_pos,
     size: next_size,

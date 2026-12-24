@@ -37,6 +37,7 @@ import {
   type OverlayGraphTimeWindow,
   type OverlayGraphWorldIndicatorMode,
   type ProjectionType,
+  type RasterLayerVisualState,
   type ScaleType,
   type SpikeHeightScaleMode,
   type StadesterColorMode,
@@ -143,7 +144,9 @@ export interface PersistedUserSettings {
   layout?: PersistedLayoutSettings
   manualUpload?: PersistedManualUploadSettings
   mapModes?: PersistedMapModeEntry[]
+  nonLandOpacityByLayer?: Record<string, number>
   overlayGraph?: ParsedUrlState['overlayGraph']
+  rasterStates?: Record<string, RasterLayerVisualState>
   rsna?: UrlRsnaOverride
   stadester?: Partial<StadesterConfig> & { enabled?: boolean }
   syncMonthWithTimeline?: boolean
@@ -312,8 +315,68 @@ export function mergeInitialStateWithSavedSettings (
   let url_state = arg0_url_state
 
   //Guard clauses
-  if (!saved || url_state.isHeadlessExport || url_state.isOgCapture || is_full_share_url)
+  if (!saved || url_state.isHeadlessExport || url_state.isOgCapture)
     return url_state
+
+  //On full share / live `/v/<hash>` reloads, explicit URL tokens still govern URL-tracked state,
+  //whilst non-URL-encoded local preferences (national/native labels, split compositor windows, event box width/bg)
+  //fall back cleanly to saved LocalStorage whenever the URL did not explicitly specify them.
+  if (is_full_share_url) {
+    let merged_share: ParsedUrlState = { ...url_state }
+    if (saved.borders && (saved.borders.showNationalLabels !== undefined || saved.borders.showNativeNames !== undefined)) {
+      merged_share.borders = {
+        ...(url_state.borders || {}),
+        ...(url_state.borders?.showNationalLabels === undefined && saved.borders.showNationalLabels !== undefined
+          ? { showNationalLabels: saved.borders.showNationalLabels }
+          : {}),
+        ...(url_state.borders?.showNativeNames === undefined && saved.borders.showNativeNames !== undefined
+          ? { showNativeNames: saved.borders.showNativeNames }
+          : {}),
+      }
+    }
+    if (saved.overlayGraph) {
+      let url_og = url_state.overlayGraph
+      merged_share.overlayGraph = {
+        ...(url_og || {}),
+        ...(url_og?.enabled === undefined && saved.overlayGraph.enabled !== undefined
+          ? { enabled: saved.overlayGraph.enabled }
+          : {}),
+        ...(url_og?.chartOrder === undefined && saved.overlayGraph.chartOrder
+          ? { chartOrder: [...saved.overlayGraph.chartOrder] }
+          : {}),
+        ...(url_og?.eventBoxWidthPx === undefined && saved.overlayGraph.eventBoxWidthPx !== undefined
+          ? { eventBoxWidthPx: saved.overlayGraph.eventBoxWidthPx }
+          : {}),
+        ...(url_og?.windows === undefined && saved.overlayGraph.windows && saved.overlayGraph.windows.length > 0
+          ? {
+              windows: saved.overlayGraph.windows.map((arg0_w) => ({
+                ...arg0_w,
+                charts: [...arg0_w.charts],
+                position: arg0_w.position ? { ...arg0_w.position } : null,
+                size: { ...arg0_w.size },
+              })),
+            }
+          : {}),
+        appearance: {
+          ...(saved.overlayGraph.appearance?.eventBoxBgOpacity !== undefined
+            ? { eventBoxBgOpacity: saved.overlayGraph.appearance.eventBoxBgOpacity }
+            : {}),
+          ...(url_og?.appearance || {}),
+        },
+        counts: {
+          ...(saved.overlayGraph.counts?.area !== undefined ? { area: saved.overlayGraph.counts.area } : {}),
+          ...(saved.overlayGraph.counts?.pyramids !== undefined ? { pyramids: saved.overlayGraph.counts.pyramids } : {}),
+          ...(saved.overlayGraph.counts?.sectors !== undefined ? { sectors: saved.overlayGraph.counts.sectors } : {}),
+          ...(url_og?.counts || {}),
+        },
+        size: {
+          ...(saved.overlayGraph.size || {}),
+          ...(url_og?.size || {}),
+        },
+      }
+    }
+    return merged_share
+  }
 
   //Declare local instance variables
   let merged: ParsedUrlState = { ...url_state }
@@ -801,8 +864,12 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
         }
         if (w_charts.length === 0)
           continue
-        let w_sw = clampFiniteNumber(rw.size?.width, 180, 3840) ?? 740
-        let w_sh = clampFiniteNumber(rw.size?.height, 140, 2000) ?? 400
+        let w_sw = clampFiniteNumber(rw.size?.width, 180, 3840) ?? 540
+        let w_sh = clampFiniteNumber(rw.size?.height, 140, 2000) ?? 540
+        if (w_idx === 0 && Math.round(w_sw) === 740 && Math.round(w_sh) === 400) {
+          w_sw = 540
+          w_sh = 540
+        }
         let w_pos: { bottom: number; left: number } | null = null
         if (rw.position && typeof rw.position === 'object') {
           let pl = clampFiniteNumber(rw.position.left, 0, 4000)
@@ -811,11 +878,17 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
             w_pos = { bottom: Math.round(pb), left: Math.round(pl) }
         }
         let w_cols = clampFiniteNumber(rw.columns, 1, 4)
+        let w_eb_bg = clampFiniteNumber(rw.eventBoxBgOpacity, 0, 0.95)
         let w_eb = clampFiniteNumber(rw.eventBoxWidthPx, 160, 1200)
+        let w_fs = clampFiniteNumber(rw.fontScale, 0.7, 1.6)
+        let w_gw = clampFiniteNumber(rw.graphWidthPct, 45, 85)
         clean_wins.push({
           charts: w_charts,
           ...(w_cols !== undefined ? { columns: Math.round(w_cols) } : {}),
+          ...(w_eb_bg !== undefined ? { eventBoxBgOpacity: w_eb_bg } : {}),
           ...(w_eb !== undefined ? { eventBoxWidthPx: Math.round(w_eb) } : {}),
+          ...(w_fs !== undefined ? { fontScale: w_fs } : {}),
+          ...(w_gw !== undefined ? { graphWidthPct: Math.round(w_gw) } : {}),
           id: typeof rw.id === 'string' && rw.id.trim() ? rw.id.trim().slice(0, 32) : `win_${clean_wins.length + 1}`,
           ...(typeof rw.locked === 'boolean' ? { locked: rw.locked } : {}),
           position: w_pos,
@@ -844,8 +917,12 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       if (Object.keys(c_ov).length > 0) og.counts = c_ov
     }
     if (rog.size && typeof rog.size === 'object') {
-      let sw = clampFiniteNumber(rog.size.width, 360, 3840)
+      let sw = clampFiniteNumber(rog.size.width, 320, 3840)
       let sh = clampFiniteNumber(rog.size.height, 240, 2000)
+      if (sw !== undefined && sh !== undefined && Math.round(sw) === 740 && Math.round(sh) === 400) {
+        sw = 540
+        sh = 540
+      }
       if (sw !== undefined || sh !== undefined) {
         og.size = {}
         if (sw !== undefined) og.size.width = Math.round(sw)
@@ -896,6 +973,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       if (fs !== undefined) app.fontScale = fs
       let bgo = clampFiniteNumber(ra.backgroundOpacity, 0, 0.95)
       if (bgo !== undefined) app.backgroundOpacity = bgo
+      let ebbgo = clampFiniteNumber(ra.eventBoxBgOpacity, 0, 0.95)
+      if (ebbgo !== undefined) app.eventBoxBgOpacity = ebbgo
       if (typeof ra.showTextHalo === 'boolean') app.showTextHalo = ra.showTextHalo
       if (typeof ra.showGridlines === 'boolean') app.showGridlines = ra.showGridlines
       if (typeof ra.showWorldIndicators === 'boolean') app.showWorldIndicators = ra.showWorldIndicators
@@ -940,6 +1019,63 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       .slice(0, 32)
     if (clean_z.length > 0)
       out.layerZOrder = Array.from(new Set(clean_z))
+  }
+
+  if (raw.nonLandOpacityByLayer && typeof raw.nonLandOpacityByLayer === 'object' && !Array.isArray(raw.nonLandOpacityByLayer)) {
+    let clean_nlo: Record<string, number> = {}
+    let nlo_keys = Object.keys(raw.nonLandOpacityByLayer).slice(0, 48)
+    for (let i = 0; i < nlo_keys.length; i++) {
+      let k = nlo_keys[i]
+      let v = clampFiniteNumber(raw.nonLandOpacityByLayer[k], 0, 1)
+      if (k && k.length <= 64 && v !== undefined)
+        clean_nlo[k] = v
+    }
+    if (Object.keys(clean_nlo).length > 0)
+      (out as any).nonLandOpacityByLayer = clean_nlo
+  }
+
+  if (raw.rasterStates && typeof raw.rasterStates === 'object' && !Array.isArray(raw.rasterStates)) {
+    let clean_rs: Record<string, RasterLayerVisualState> = {}
+    let rs_keys = Object.keys(raw.rasterStates).slice(0, 24)
+    for (let i = 0; i < rs_keys.length; i++) {
+      let k = rs_keys[i]
+      let rs = raw.rasterStates[k]
+      if (!k || k.length > 64 || !rs || typeof rs !== 'object')
+        continue
+      let op = clampFiniteNumber(rs.opacity, 0, 1) ?? 0.85
+      let leg_op = clampFiniteNumber(rs.legendOpacity, 0, 1) ?? 1.0
+      let nlo = clampFiniteNumber(rs.nonLandOpacity, 0, 1)
+      let iso = Array.isArray(rs.isolatedCategoryIds)
+        ? rs.isolatedCategoryIds.filter((arg0_n: any) => typeof arg0_n === 'number' && Number.isFinite(arg0_n)).slice(0, 64)
+        : []
+      let exc = Array.isArray(rs.excludedCategoryIds)
+        ? rs.excludedCategoryIds.filter((arg0_n: any) => typeof arg0_n === 'number' && Number.isFinite(arg0_n)).slice(0, 64)
+        : []
+      clean_rs[k] = {
+        absoluteBreaks: typeof rs.absoluteBreaks === 'string' ? rs.absoluteBreaks.slice(0, 256) : '0, 10, 50, 100, 500, 1000',
+        boundsMode: (typeof rs.boundsMode === 'string' && VALID_BOUNDS_MODES.has(rs.boundsMode)) ? (rs.boundsMode as BoundsMode) : 'Manual',
+        clipMax: Boolean(rs.clipMax),
+        colorPalette: (typeof rs.colorPalette === 'string' && VALID_PALETTES.has(rs.colorPalette)) ? (rs.colorPalette as ColorPalette) : 'Plasma',
+        excludedCategoryIds: exc,
+        invertPalette: Boolean(rs.invertPalette),
+        isolatedCategoryIds: iso,
+        legendOpacity: leg_op,
+        legendSubtitle: typeof rs.legendSubtitle === 'string' ? rs.legendSubtitle.slice(0, 256) : '',
+        legendTitle: typeof rs.legendTitle === 'string' ? rs.legendTitle.slice(0, 256) : k,
+        logSigma: clampFiniteNumber(rs.logSigma, 0.0001, 100000000) ?? 1.0,
+        maxValOverride: typeof rs.maxValOverride === 'string' ? rs.maxValOverride.slice(0, 64) : '',
+        minValOverride: typeof rs.minValOverride === 'string' ? rs.minValOverride.slice(0, 64) : '',
+        ...(nlo !== undefined ? { nonLandOpacity: nlo } : {}),
+        opacity: op,
+        percentileList: typeof rs.percentileList === 'string' ? rs.percentileList.slice(0, 256) : '0, 1, 5, 25, 50, 75, 95, 99, 100',
+        scaleType: rs.scaleType === 'linear' ? 'linear' : 'pseudo-log',
+        variableSelectors: (rs.variableSelectors && typeof rs.variableSelectors === 'object' && !Array.isArray(rs.variableSelectors))
+          ? rs.variableSelectors
+          : {},
+      }
+    }
+    if (Object.keys(clean_rs).length > 0)
+      (out as any).rasterStates = clean_rs
   }
 
   if (typeof raw.countriesMode === 'boolean')

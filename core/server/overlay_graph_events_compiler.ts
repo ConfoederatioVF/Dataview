@@ -23,6 +23,10 @@ import path from 'path'
 import JSON5 from 'json5'
 import { FilepathDefines } from './filepath_defines.ts'
 import { writeGzipJsonAtomic } from './overlay_graph_compiler.ts'
+import {
+  enrichUndatedEventsAsync,
+  extractWikitextArticleLinks,
+} from './overlay_graph_events_date_enricher.ts'
 import type {
   OverlayGraphEventCategory,
   OverlayGraphEventItem,
@@ -49,6 +53,7 @@ interface EventClassificationConfig {
 interface ParsedEventCandidate {
   category: OverlayGraphEventCategory
   date_label?: string
+  raw_links?: string[]
   text: string
   year: number
 }
@@ -58,7 +63,79 @@ interface WikiTargetSpec {
   title: string
 }
 
+let MONTH_CANONICAL_NAMES: string[] = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+]
+let MONTH_LOOKUP: Record<string, number> = {
+  apr: 3, april: 3,
+  aug: 7, august: 7,
+  dec: 11, december: 11,
+  feb: 1, february: 1,
+  jan: 0, january: 0,
+  jul: 6, july: 6,
+  jun: 5, june: 5,
+  mar: 2, march: 2,
+  may: 4,
+  nov: 10, november: 10,
+  oct: 9, october: 9,
+  sep: 8, sept: 8, september: 8,
+}
 let MONTH_NAMES = '(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan\\.?|Feb\\.?|Mar\\.?|Apr\\.?|Jun\\.?|Jul\\.?|Aug\\.?|Sep\\.?|Sept\\.?|Oct\\.?|Nov\\.?|Dec\\.?)'
+
+
+/**
+ * Resolves a raw English month token (full or abbreviated) to its 0-based index (`0..11`), or `-1`.
+ *
+ * @param {string} arg0_token
+ *
+ * @returns {number}
+ */
+function parseMonthIndex (arg0_token: string): number {
+  let key = String(arg0_token || '').toLowerCase().replace(/\./g, '').trim()
+  let idx = MONTH_LOOKUP[key]
+  return idx !== undefined ? idx : -1
+}
+
+
+/**
+ * Formats an exact British English date label (`14 July 1789`, `October 1962`, `24 August 410`)
+ * and fractional year from a signed integer year plus optional month index (`0..11`) and day (`1..31`).
+ *
+ * @param {number} arg0_signed_year
+ * @param {number} arg1_month_idx
+ * @param {number | null} arg2_day
+ * @param {string | null} [arg3_day_range_end]
+ *
+ * @returns {{ date_label: string; fractional_year: number }}
+ */
+function buildFullDateInfo (
+  arg0_signed_year: number,
+  arg1_month_idx: number,
+  arg2_day: number | null,
+  arg3_day_range_end?: string | null
+): { date_label: string; fractional_year: number } {
+  let abs_yr = Math.abs(Math.round(arg0_signed_year))
+  let era_suffix = arg0_signed_year < 0 ? 'BC' : 'AD'
+  let yr_str = `${abs_yr}${era_suffix}`
+  let month_idx = Math.max(0, Math.min(11, arg1_month_idx))
+  let month_name = MONTH_CANONICAL_NAMES[month_idx]
+  let day = (arg2_day !== null && Number.isFinite(arg2_day) && arg2_day >= 1 && arg2_day <= 31)
+    ? Math.round(arg2_day)
+    : null
+  let day_frac = day !== null ? (day - 1)/365.25 : 0
+  let frac = (month_idx/12) + day_frac
+  let fractional_year = Math.round((Math.round(arg0_signed_year) + frac)*1000)/1000
+  let date_label: string
+  if (day !== null) {
+    date_label = arg3_day_range_end
+      ? `${day}–${arg3_day_range_end} ${month_name} ${yr_str}`
+      : `${day} ${month_name} ${yr_str}`
+  } else {
+    date_label = `${month_name} ${yr_str}`
+  }
+  return { date_label, fractional_year }
+}
 let PROJECT_ROOT = path.resolve(import.meta.dirname, '../..')
 let WIKI_API_BASE = 'https://en.wikipedia.org/w/api.php'
 let WIKI_USER_AGENT = 'ConfoederatioDataview/1.0 (https://confoederatio.org; historical atlas event timeline compiler)'
@@ -127,6 +204,9 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
       console.error(`[OverlayGraphEventsCompiler] Failed fetching/parsing ${spec.title}:`, arg0_err)
     }
   }
+
+  //Enrich year-only events with verified British English calendar dates (in-text -> Wikidata -> Wikipedia leads)
+  await enrichUndatedEventsAsync(all_candidates, raw_cache_dir, force_refetch)
 
   let deduped = deduplicateAndSortEvents(all_candidates, cfg)
   let cat_counts = [0, 0, 0]
@@ -370,20 +450,21 @@ function deduplicateAndSortEvents (
     let it = items[i]
     if (!Number.isFinite(it.year) || it.year < cfg.minYear || it.year > cfg.maxYear)
       continue
-    let yr = Math.round(it.year)
-    if (yr === 0)
-      yr = 1
+    let yr = Math.round(it.year*1000)/1000
+    if (yr >= 0 && yr < 1)
+      yr = 1 + (yr - Math.floor(yr))
+    let int_yr = Math.floor(yr)
 
-    let txt = it.text.trim()
+    let txt = it.text.replace(/\s*—\s*/g, ': ').trim()
     if (txt.length < 12)
       continue
     if (txt.length > cfg.maxEventLength) {
       let cut = txt.slice(0, cfg.maxEventLength)
       let sp = cut.lastIndexOf(' ')
-      txt = `${(sp > 80 ? cut.slice(0, sp) : cut).replace(/[,;:\s-]+$/, '')}…`
+      txt = `${(sp > 80 ? cut.slice(0, sp) : cut).replace(/[,;:\s.-]+$/, '')}.`
     }
 
-    let sig = `${yr}|${txt.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 48)}`
+    let sig = `${int_yr}|${txt.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 48)}`
     if (seen.has(sig))
       continue
     seen.add(sig)
@@ -665,23 +746,53 @@ function parseLeadingYearExpression (
       ? -(ord*span - Math.round(span*offset))
       : ((ord - 1)*span + Math.round(span*offset))
     return {
-      date_label: `c. ${Math.abs(yr)}${is_bc ? ' BC' : ''}`,
+      date_label: `c. ${Math.abs(yr)}${is_bc ? 'BC' : 'AD'}`,
       rest: mil_m[5].trim(),
       year: yr,
     }
   }
 
-  //Handle "May 8, 1945 – ..." or "14 July 1789: ..."
-  let month_first = text.match(
-    new RegExp(`^(?:${MONTH_NAMES}\\s+(?:\\d{1,2},?\\s+)?|\\d{1,2}\\s+${MONTH_NAMES},?\\s+)(\\d{3,4})\\s*(BC|BCE|AD|CE)?(?:\\s*[:–—-]\\s*(.*)|$)`, 'i')
+  //Handle "May 8, 1945 – ..." or "May 1945: ..."
+  let month_day_year = text.match(
+    new RegExp(`^(${MONTH_NAMES})\\s+(?:(\\d{1,2})(?:\\s*[–-]\\s*(\\d{1,2}))?,?\\s+)?(\\d{3,4})\\s*(BC|BCE|AD|CE)?(?:\\s*[:–—,-]\\s*(.*)|$)`, 'i')
   )
-  if (month_first) {
-    let raw_yr = parseInt(month_first[1], 10)
-    let era = (month_first[2] || '').toUpperCase()
+  if (month_day_year) {
+    let m_idx = parseMonthIndex(month_day_year[1])
+    let day_val = month_day_year[2] ? parseInt(month_day_year[2], 10) : null
+    let end_day = month_day_year[3] || null
+    let raw_yr = parseInt(month_day_year[4], 10)
+    let era = (month_day_year[5] || '').toUpperCase()
     let is_bc = era === 'BC' || era === 'BCE'
-    return {
-      rest: (month_first[3] || '').trim(),
-      year: is_bc ? -raw_yr : raw_yr,
+    let signed_yr = is_bc ? -raw_yr : raw_yr
+    if (m_idx >= 0) {
+      let info = buildFullDateInfo(signed_yr, m_idx, day_val, end_day)
+      return {
+        date_label: info.date_label,
+        rest: (month_day_year[6] || '').trim(),
+        year: info.fractional_year,
+      }
+    }
+  }
+
+  //Handle "14 July 1789: ..." or "16–28 October 1962 – ..."
+  let day_month_year = text.match(
+    new RegExp(`^(\\d{1,2})(?:\\s*[–-]\\s*(\\d{1,2}))?\\s+(${MONTH_NAMES}),?\\s+(\\d{3,4})\\s*(BC|BCE|AD|CE)?(?:\\s*[:–—,-]\\s*(.*)|$)`, 'i')
+  )
+  if (day_month_year) {
+    let day_val = parseInt(day_month_year[1], 10)
+    let end_day = day_month_year[2] || null
+    let m_idx = parseMonthIndex(day_month_year[3])
+    let raw_yr = parseInt(day_month_year[4], 10)
+    let era = (day_month_year[5] || '').toUpperCase()
+    let is_bc = era === 'BC' || era === 'BCE'
+    let signed_yr = is_bc ? -raw_yr : raw_yr
+    if (m_idx >= 0) {
+      let info = buildFullDateInfo(signed_yr, m_idx, day_val, end_day)
+      return {
+        date_label: info.date_label,
+        rest: (day_month_year[6] || '').trim(),
+        year: info.fractional_year,
+      }
     }
   }
 
@@ -716,7 +827,19 @@ function parseLeadingYearExpression (
   let signed_yr = is_bc ? -num1 : num1
   let date_label: string | undefined
   if (circa)
-    date_label = is_bc ? `c. ${num1} BC` : `c. ${num1}`
+    date_label = is_bc ? `c. ${num1}BC` : `c. ${num1}AD`
+
+  //If the trailing event text immediately begins with a calendar date (e.g. `1740: 9 October, ...` or `1940: June: ...`), extract full date
+  if (!circa && rest.length > 0) {
+    let inline_md = extractLeadingMonthDayPrefix(rest, signed_yr)
+    if (inline_md && inline_md.rest.length >= 12) {
+      return {
+        date_label: inline_md.date_label,
+        rest: inline_md.rest,
+        year: inline_md.year,
+      }
+    }
+  }
 
   //Return statement
   return {
@@ -728,27 +851,100 @@ function parseLeadingYearExpression (
 
 
 /**
- * Strips leading calendar month/day prefix from bullets inside a year-heading section (e.g. `January 1: ...`).
+ * Extracts a leading calendar month/day expression from a bullet or cell relative to `arg1_year`
+ * (e.g. `January 1: ...`, `9 October, ...`, `22 June – 31 July`, `April: ...`),
+ * returning British English `date_label`, fractional `year`, and remaining event prose.
  *
  * @param {string} arg0_text
+ * @param {number} arg1_year
  *
- * @returns {string}
+ * @returns {{ date_label: string; rest: string; year: number } | null}
  */
-function stripLeadingMonthDayPrefix (arg0_text: string): string {
+function extractLeadingMonthDayPrefix (
+  arg0_text: string,
+  arg1_year: number
+): { date_label: string; rest: string; year: number } | null {
   //Convert from parameters
   let txt = arg0_text.trim()
-
-  //Declare local instance variables
-  let month_day_re = new RegExp(
-    `^(?:early\\s+|mid[- ]|late\\s+)?${MONTH_NAMES}(?:\\s+\\d{1,2}(?:\\s*\\([^)]*\\))?)?(?:\\s*[–-]\\s*(?:${MONTH_NAMES}\\s+)?\\d{1,2})?(?:\\s*\\([^)]*\\))?\\s*[:–—-]\\s*`,
-    'i'
-  )
+  let year = Math.round(arg1_year)
 
   //Function body
-  let stripped = txt.replace(month_day_re, '').trim()
+  //Pattern 0: `Month1–Month2 (:|-|,)? rest` e.g. `April–May: The Katyn massacre...`, `May–June: ...`
+  let p_mrange = txt.match(
+    new RegExp(
+      `^(?:(?:early|mid|late)[\\s-]+)?(${MONTH_NAMES})\\s*[–-]\\s*(${MONTH_NAMES})(?:\\s*\\([^)]*\\))?(?:\\s*[:–—,-]\\s*(.*)|$)`,
+      'i'
+    )
+  )
+  if (p_mrange) {
+    let m1 = parseMonthIndex(p_mrange[1])
+    let m2 = parseMonthIndex(p_mrange[2])
+    let rest = (p_mrange[3] || '').trim()
+    let has_sep_or_end = rest.length > 0 || p_mrange[0].length === txt.length
+    if (m1 >= 0 && m2 >= 0 && has_sep_or_end) {
+      let abs_yr = Math.abs(year)
+      let era_suffix = year < 0 ? 'BC' : 'AD'
+      let info = buildFullDateInfo(year, m1, null)
+      let clean_rest = rest.length > 0 ? `${rest[0].toUpperCase()}${rest.slice(1)}` : rest
+      return {
+        date_label: `${MONTH_CANONICAL_NAMES[m1]}–${MONTH_CANONICAL_NAMES[m2]} ${abs_yr}${era_suffix}`,
+        rest: clean_rest,
+        year: info.fractional_year,
+      }
+    }
+  }
+
+  //Pattern 1: `Month Day(–Day)? (:|-|,)? rest` e.g. `January 1: ...`, `May 14: ...`, `June: ...`, `April – ...`
+  let p_md = txt.match(
+    new RegExp(
+      `^(?:(?:early|mid|late)[\\s-]+)?(${MONTH_NAMES})(?:\\s+(\\d{1,2})(?:\\s*\\([^)]*\\))?)?(?:\\s*[–-]\\s*(?:${MONTH_NAMES}\\s+)?(\\d{1,2}))?(?:\\s*\\([^)]*\\))?(?:\\s*[:–—,-]\\s*(.*)|$)`,
+      'i'
+    )
+  )
+  if (p_md) {
+    let m_idx = parseMonthIndex(p_md[1])
+    let day_val = p_md[2] ? parseInt(p_md[2], 10) : null
+    let end_day = p_md[3] || null
+    let rest = (p_md[4] || '').trim()
+    //Require either explicit separator + rest OR standalone date-only token (e.g. `24 August` or `October 30:`)
+    let has_sep_or_end = rest.length > 0 || p_md[0].length === txt.length
+    if (m_idx >= 0 && has_sep_or_end && (day_val === null || (day_val >= 1 && day_val <= 31))) {
+      let info = buildFullDateInfo(year, m_idx, day_val, end_day)
+      let clean_rest = rest.length > 0 ? `${rest[0].toUpperCase()}${rest.slice(1)}` : rest
+      return {
+        date_label: info.date_label,
+        rest: clean_rest,
+        year: info.fractional_year,
+      }
+    }
+  }
+
+  //Pattern 2: `Day(–Day)? Month (:|-|,)? rest` e.g. `9 October, ...`, `24 August`, `22 June – 31 July`
+  let p_dm = txt.match(
+    new RegExp(
+      `^(\\d{1,2})(?:\\s*[–-]\\s*(\\d{1,2}))?\\s+(${MONTH_NAMES})(?:\\s*[–-]\\s*\\d{1,2}\\s+${MONTH_NAMES})?(?:\\s*\\([^)]*\\))?(?:\\s*[:–—,-]\\s*(.*)|$)`,
+      'i'
+    )
+  )
+  if (p_dm) {
+    let day_val = parseInt(p_dm[1], 10)
+    let end_day = p_dm[2] || null
+    let m_idx = parseMonthIndex(p_dm[3])
+    let rest = (p_dm[4] || '').trim()
+    let has_sep_or_end = rest.length > 0 || p_dm[0].length === txt.length
+    if (m_idx >= 0 && has_sep_or_end && day_val >= 1 && day_val <= 31) {
+      let info = buildFullDateInfo(year, m_idx, day_val, end_day)
+      let clean_rest = rest.length > 0 ? `${rest[0].toUpperCase()}${rest.slice(1)}` : rest
+      return {
+        date_label: info.date_label,
+        rest: clean_rest,
+        year: info.fractional_year,
+      }
+    }
+  }
 
   //Return statement
-  return stripped.length >= 12 ? stripped : txt
+  return null
 }
 
 
@@ -795,20 +991,38 @@ function parseWikitableEvents (
     }
     //Columns are usually [Year, Date, Event, Significance] or [Year, Event, Significance]
     let event_cell = ''
+    let final_date_label = parsed_yr.date_label
+    let final_year = parsed_yr.year
+    let raw_event_cell = ''
     if (current_cells.length >= 3) {
       let c1 = cleanWikitext(current_cells[1] || '')
       let c2 = cleanWikitext(current_cells[2] || '')
-      event_cell = c2.length >= 12 ? c2 : (c1.length >= 12 ? c1 : '')
+      if (c2.length >= 12) {
+        event_cell = c2
+        raw_event_cell = current_cells[2] || ''
+        if (c1 && c1.length <= 42) {
+          let cell_md = extractLeadingMonthDayPrefix(c1, parsed_yr.year)
+          if (cell_md) {
+            final_date_label = cell_md.date_label
+            final_year = cell_md.year
+          }
+        }
+      } else if (c1.length >= 12) {
+        event_cell = c1
+        raw_event_cell = current_cells[1] || ''
+      }
     } else {
       event_cell = cleanWikitext(current_cells[1] || '')
+      raw_event_cell = current_cells[1] || ''
     }
 
     if (event_cell.length >= 12) {
       out.push({
         category: classifyEventCategory(event_cell, heading, cfg),
-        date_label: parsed_yr.date_label,
+        date_label: final_date_label,
+        raw_links: extractWikitextArticleLinks(raw_event_cell),
         text: event_cell,
-        year: parsed_yr.year,
+        year: final_year,
       })
     }
     current_cells = []
@@ -872,6 +1086,7 @@ function parseTimelineWikitext (
   let wt = arg0_wikitext
 
   //Declare local instance variables
+  let active_subdate: { date_label: string; year: number } | null = null
   let active_year: number | null = null
   let active_year_from_heading = false
   let active_year_label: string | undefined
@@ -941,6 +1156,7 @@ function parseTimelineWikitext (
 
       //Check if heading itself is a single year (e.g. ===[[1901]]=== or === 2015 ===)
       let heading_yr = parseLeadingYearExpression(h_text, current_era_bc, page_title)
+      active_subdate = null
       if (heading_yr && heading_yr.rest.length === 0) {
         active_year = heading_yr.year
         active_year_label = heading_yr.date_label
@@ -984,7 +1200,9 @@ function parseTimelineWikitext (
       continue
 
     let depth = bullet_match[1].length
-    let cleaned = cleanWikitext(bullet_match[2])
+    let raw_bullet = bullet_match[2]
+    let bullet_links = extractWikitextArticleLinks(raw_bullet)
+    let cleaned = cleanWikitext(raw_bullet)
     if (!cleaned)
       continue
 
@@ -994,18 +1212,21 @@ function parseTimelineWikitext (
         active_year = parsed_date.year
         active_year_label = parsed_date.date_label
         active_year_from_heading = false
+        active_subdate = null
         continue
       }
 
       if (depth === 1 && !active_year_from_heading) {
         active_year = parsed_date.year
         active_year_label = parsed_date.date_label
+        active_subdate = null
       }
 
       if (parsed_date.rest.length >= 12) {
         results.push({
           category: classifyEventCategory(parsed_date.rest, `${current_top_section} ${current_heading}`, cfg),
           date_label: parsed_date.date_label,
+          raw_links: bullet_links,
           text: parsed_date.rest,
           year: parsed_date.year,
         })
@@ -1013,17 +1234,40 @@ function parseTimelineWikitext (
       continue
     }
 
-    //Bullet inside a year heading (=== 1901 ===) or sub-bullet inheriting parent year
+    //Bullet inside a year heading (=== 1901 ===) or sub-bullet inheriting parent year/subdate
     if (active_year !== null && (active_year_from_heading || depth === 2)) {
-      let stripped = stripLeadingMonthDayPrefix(cleaned)
-      //Skip pure date-only parent bullets like "* October 30:" whose children carry the events
-      if (stripped.length < 12)
+      let extracted = extractLeadingMonthDayPrefix(cleaned, active_year)
+      if (extracted) {
+        if (depth === 1 && extracted.rest.length < 12) {
+          //Date-only parent bullet like `* October 30:` whose `**` children carry the events
+          active_subdate = { date_label: extracted.date_label, year: extracted.year }
+          continue
+        }
+        if (depth === 1)
+          active_subdate = null
+        if (extracted.rest.length >= 12) {
+          results.push({
+            category: classifyEventCategory(extracted.rest, `${current_top_section} ${current_heading}`, cfg),
+            date_label: extracted.date_label,
+            raw_links: bullet_links,
+            text: extracted.rest,
+            year: extracted.year,
+          })
+        }
         continue
+      }
+      if (depth === 1)
+        active_subdate = null
+      if (cleaned.length < 12)
+        continue
+      let use_label = (depth === 2 && active_subdate) ? active_subdate.date_label : active_year_label
+      let use_year = (depth === 2 && active_subdate) ? active_subdate.year : active_year
       results.push({
-        category: classifyEventCategory(stripped, `${current_top_section} ${current_heading}`, cfg),
-        date_label: active_year_label,
-        text: stripped,
-        year: active_year,
+        category: classifyEventCategory(cleaned, `${current_top_section} ${current_heading}`, cfg),
+        date_label: use_label,
+        raw_links: bullet_links,
+        text: cleaned,
+        year: use_year,
       })
     }
   }

@@ -480,6 +480,12 @@ export function parseUrlState (
       let ls = resolveUrlTokenToKey('border_line_styles', bm.ls) || bm.ls
       if (ls === 'solid' || ls === 'dashed' || ls === 'dotted')
         bord_ov.lineStyle = ls
+      let nl = parseBoolToken(bm.nl)
+      if (nl !== undefined)
+        bord_ov.showNationalLabels = nl
+      let nn = parseBoolToken(bm.nn)
+      if (nn !== undefined)
+        bord_ov.showNativeNames = nn
 
       let has_tier = false
       let tiers: UnifiedBorderTierConfig = { ...DEFAULT_UNIFIED_TIERS }
@@ -624,11 +630,20 @@ export function parseUrlState (
       let lk = parseBoolToken(ogm.lk)
       if (lk !== undefined)
         og_ov.locked = lk
-      if (ogm.ord && ogm.ord.length === 4) {
-        let code_map: Record<string, OverlayGraphChartId> = { c: 'cities', e: 'economy', g: 'gini', p: 'population' }
+      if (ogm.ord && ogm.ord.length >= 1 && ogm.ord.length <= 8) {
+        let code_map: Record<string, OverlayGraphChartId> = {
+          a: 'area',
+          c: 'cities',
+          e: 'economy',
+          g: 'gini',
+          p: 'population',
+          s: 'sectors',
+          v: 'events',
+          y: 'pyramids',
+        }
         let decoded: OverlayGraphChartId[] = []
         let seen_ord = new Set<string>()
-        for (let k = 0; k < 4; k++) {
+        for (let k = 0; k < ogm.ord.length; k++) {
           let ch = ogm.ord[k]
           let mapped = code_map[ch]
           if (mapped && !seen_ord.has(mapped)) {
@@ -636,9 +651,12 @@ export function parseUrlState (
             decoded.push(mapped)
           }
         }
-        if (decoded.length === 4)
+        if (decoded.length > 0)
           og_ov.chartOrder = decoded as OverlayGraphChartOrder
       }
+      let ebw = parseNumberToken(ogm.ebw, 160, 1200)
+      if (ebw !== undefined)
+        og_ov.eventBoxWidthPx = Math.round(ebw)
 
       let counts_ov: Partial<OverlayGraphCountsConfig> = {}
       let c_nw = parseNumberToken(ogm.nw, 1, 50)
@@ -649,11 +667,17 @@ export function parseUrlState (
       if (c_ne !== undefined) counts_ov.ne = Math.round(c_ne)
       let c_se = parseNumberToken(ogm.se, 1, 50)
       if (c_se !== undefined) counts_ov.se = Math.round(c_se)
+      let c_ar = parseNumberToken(ogm.ar, 1, 50)
+      if (c_ar !== undefined) counts_ov.area = Math.round(c_ar)
+      let c_py = parseNumberToken(ogm.py, 1, 15)
+      if (c_py !== undefined) counts_ov.pyramids = Math.round(c_py)
+      let c_sc = parseNumberToken(ogm.sc, 1, 15)
+      if (c_sc !== undefined) counts_ov.sectors = Math.round(c_sc)
       if (Object.keys(counts_ov).length > 0)
         og_ov.counts = counts_ov
 
-      let size_w = parseNumberToken(ogm.w, 360, 3840)
-      let size_h = parseNumberToken(ogm.h, 240, 2000)
+      let size_w = parseNumberToken(ogm.w, 180, 3840)
+      let size_h = parseNumberToken(ogm.h, 140, 2000)
       if (size_w !== undefined || size_h !== undefined) {
         og_ov.size = {}
         if (size_w !== undefined) og_ov.size.width = Math.round(size_w)
@@ -697,6 +721,8 @@ export function parseUrlState (
       if (fs !== undefined) app_ov.fontScale = fs
       let bgo = parseNumberToken(ogm.bgo, 0, 0.95)
       if (bgo !== undefined) app_ov.backgroundOpacity = bgo
+      let ebo = parseNumberToken(ogm.ebo, 0, 0.95)
+      if (ebo !== undefined) app_ov.eventBoxBgOpacity = ebo
       let th = parseBoolToken(ogm.th)
       if (th !== undefined) app_ov.showTextHalo = th
       let gl = parseBoolToken(ogm.gl)

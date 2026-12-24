@@ -662,7 +662,7 @@ export function formatEuropeanPercent (arg0_gini_pct: number, arg1_decimals: num
 
 
 /**
- * Formats a timeline year compactly for chart axes (`500 BC`, `1950`, `2020`).
+ * Formats a timeline year compactly for chart axes (`500BC`, `1950AD`, `2020AD`).
  *
  * @param {number} arg0_year
  *
@@ -677,7 +677,7 @@ export function formatCompactOverlayYear (arg0_year: number): string {
     yr = 1
 
   //Return statement
-  return yr < 0 ? `${Math.abs(yr)} BC` : String(yr)
+  return yr < 0 ? `${Math.abs(yr)}BC` : `${yr}AD`
 }
 
 

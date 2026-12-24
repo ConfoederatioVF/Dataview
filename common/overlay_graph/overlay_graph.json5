@@ -5,7 +5,7 @@
   // =========================================================================
   defaultBorderMode: 'defacto',
   defaultChartOrder: ['economy', 'population', 'gini', 'cities'],
-  defaultEventBoxWidthPx: 280,
+  defaultEventBoxWidthPx: 540,
   defaultCounts: {
     area: 20,
     maxCount: 50,
@@ -31,19 +31,20 @@
   defaultLayout: {
     bottomOffset: 112,
     bottomOffsetCollapsed: 20,
-    height: 400,
+    height: 540,
     leftOffset: 16,
     maxHeight: 2000,
     maxWidth: 3840,
     minHeight: 240,
-    minWidth: 360,
-    width: 740,
+    minWidth: 320,
+    width: 540,
   },
   defaultAppearance: {
     axisColour: 'auto',
     backgroundOpacity: 0,
     barOpacity: 0.85,
     customStrokeColour: '#c82828',
+    eventBoxBgOpacity: 0.55,
     fontColour: 'auto',
     fontColourMode: 'polity',
     fontScale: 1.0,

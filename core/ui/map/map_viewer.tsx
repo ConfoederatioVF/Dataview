@@ -2153,6 +2153,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           onChangeExpandedNodes={props.onChangeMapmodesExpandedNodes}
           onChangeLandSurfaceMode={props.onChangeLandSurfaceMode}
           onChangeNonLandOpacity={props.onChangeNonLandOpacity}
+          onChangeRasterOpacity={props.onChangeRasterOpacity}
           onChangeRsnaConfig={props.onChangeRsnaConfig}
           onChangeVariableSelector={props.onChangeVariableSelector}
           onReorderLayerZOrder={props.onReorderLayerZOrder}

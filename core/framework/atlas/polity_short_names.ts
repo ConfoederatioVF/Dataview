@@ -14,6 +14,7 @@
 
 import JSON5 from 'json5'
 import rawAbbreviationsConfig from '../../../common/layers/polity_abbreviations.json5?raw'
+import rawShortNamesConfig from '../../../common/layers/polity_short_names.json5?raw'
 
 let ABBREVIATION_MAP: Record<string, string> = (() => {
   try {
@@ -34,177 +35,48 @@ let ABBREVIATION_MAP: Record<string, string> = (() => {
   }
 })()
 
-export let POLITY_EXACT_SHORT_NAMES: Record<string, string> = {
-  'abbasid caliphate': 'Abbasids',
-  'achaemenid empire': 'Achaemenids',
-  'albanian people\'s republic': 'Albania',
-  'argentine republic': 'Argentina',
-  'australian commonwealth': 'Australia',
-  'austrian empire': 'Austria',
-  'austro-hungarian empire': 'Austria-Hungary',
-  'austro-hungarian monarchy': 'Austria-Hungary',
-  'ayyubid sultanate': 'Ayyubids',
-  'aztec empire': 'Aztecs',
-  'british empire': 'Britain',
-  'british india': 'British India',
-  'british raj': 'British Raj',
-  'bulgarian people\'s republic': 'Bulgaria',
-  'buyid confederation': 'Buyids',
-  'buyid dynasty': 'Buyids',
-  'buyid emirate': 'Buyids',
-  'byzantine empire': 'Byzantium',
-  'caliphate of cordoba': 'Córdoba',
-  'caliphate of córdoba': 'Córdoba',
-  'chinese people\'s republic': 'China',
-  'commonwealth of australia': 'Australia',
-  'dominion of canada': 'Canada',
-  'dutch east indies': 'Dutch E. Indies',
-  'dutch republic': 'Netherlands',
-  'eastern roman empire': 'Byzantium',
-  'empire of brazil': 'Brazil',
-  'empire of great qing': 'Qing',
-  'empire of japan': 'Japan',
-  'empire of mali': 'Mali',
-  'empire of the great ming': 'Ming',
-  'ethiopian empire': 'Ethiopia',
-  'fatimid caliphate': 'Fatimids',
-  'federal republic of germany': 'Germany',
-  'federative republic of brazil': 'Brazil',
-  'first french empire': 'France',
-  'first spanish republic': 'Spain',
-  'french empire': 'France',
-  'french fifth republic': 'France',
-  'french fourth republic': 'France',
-  'french republic': 'France',
-  'french second empire': 'France',
-  'french third republic': 'France',
-  'german democratic republic': 'E. Germany',
-  'german empire': 'Germany',
-  'german federal republic': 'W. Germany',
-  'german reich': 'Germany',
-  'ghana empire': 'Ghana',
-  'ghaznavid empire': 'Ghaznavids',
-  'ghaznavid sultanate': 'Ghaznavids',
-  'great britain': 'Britain',
-  'great jin': 'Jin',
-  'great joseon': 'Joseon',
-  'great liao': 'Liao',
-  'great ming': 'Ming',
-  'great qing': 'Qing',
-  'great seljuk empire': 'Seljuks',
-  'great song': 'Song',
-  'great yuan': 'Yuan',
-  'holy roman empire': 'HRE',
-  'hungarian people\'s republic': 'Hungary',
-  'hyderabad state': 'Hyderabad',
-  'inca empire': 'Inca',
-  'islamic republic of iran': 'Iran',
-  'islamic republic of pakistan': 'Pakistan',
-  'italian republic': 'Italy',
-  'italy/sardinia': 'Italy',
-  'kanem-bornu empire': 'Kanem-Bornu',
-  'khedivate of egypt': 'Egypt',
-  'khmer empire': 'Khmer',
-  'kingdom of belgium': 'Belgium',
-  'kingdom of denmark': 'Denmark',
-  'kingdom of england': 'England',
-  'kingdom of france': 'France',
-  'kingdom of great britain': 'Britain',
-  'kingdom of greece': 'Greece',
-  'kingdom of italy': 'Italy',
-  'kingdom of joseon': 'Joseon',
-  'kingdom of morocco': 'Morocco',
-  'kingdom of norway': 'Norway',
-  'kingdom of prussia': 'Prussia',
-  'kingdom of saudi arabia': 'Saudi Arabia',
-  'kingdom of spain': 'Spain',
-  'kingdom of sweden': 'Sweden',
-  'kingdom of thailand': 'Thailand',
-  'kingdom of the netherlands': 'Netherlands',
-  'majapahit empire': 'Majapahit',
-  'mali empire': 'Mali',
-  'mamluk sultanate': 'Mamluks',
-  'ming dynasty': 'Ming',
-  'minoan civilisation': 'Minoan Civilisation',
-  'minoan civilization': 'Minoan Civilisation',
-  'mongol empire': 'Mongols',
-  'mongolian people\'s republic': 'Mongolia',
-  'most serene republic of venice': 'Venice',
-  'mughal empire': 'Mughals',
-  'netherlands east indies': 'Dutch E. Indies',
-  'northern song': 'N. Song',
-  'northern yuan': 'N. Yuan',
-  'ottoman empire': 'Ottomans',
-  'parthian empire': 'Parthia',
-  "people's republic of china": 'China',
-  'persian empire': 'Persia',
-  'poland and grand duchy of lithuania': 'Poland-Lith.',
-  "polish people's republic": 'Poland',
-  'polish-lithuanian commonwealth': 'Poland-Lith.',
-  'portuguese empire': 'Portugal',
-  'ptolemaic egypt': 'Ptolemies',
-  'ptolemaic kingdom': 'Ptolemies',
-  'qing dynasty': 'Qing',
-  'rashidun caliphate': 'Rashidun',
-  'republic of china': 'China (ROC)',
-  'republic of france': 'France',
-  'republic of india': 'India',
-  'republic of indonesia': 'Indonesia',
-  'republic of korea': 'S. Korea',
-  'republic of poland': 'Poland',
-  'republic of south africa': 'South Africa',
-  'republic of the united states of brazil': 'Brazil',
-  'republic of the united states of indonesia': 'Indonesia',
-  'republic of turkey': 'Turkey',
-  'republic of türkiye': 'Turkey',
-  'republic of venice': 'Venice',
-  'roman empire': 'Rome',
-  'romanian people\'s republic': 'Romania',
-  'russian empire': 'Russia',
-  'russian federation': 'Russia',
-  'russian soviet federative socialist republic': 'RSFSR',
-  'safavid empire': 'Safavids',
-  'safavid iran': 'Safavids',
-  'samanid empire': 'Samanids',
-  'sasanian empire': 'Sasanians',
-  'sassanian empire': 'Sasanians',
-  'sassanid empire': 'Sasanians',
-  'second french empire': 'France',
-  'seleucid empire': 'Seleucids',
-  'seljuk empire': 'Seljuks',
-  'socialist federal republic of yugoslavia': 'Yugoslavia',
-  'song dynasty': 'Song',
-  'songhai empire': 'Songhai',
-  'southern song': 'S. Song',
-  'soviet union': 'USSR',
-  'spanish empire': 'Spain',
-  'spanish republic': 'Spain',
-  'spanish state': 'Spain',
-  'srivijaya empire': 'Srivijaya',
-  'state of japan': 'Japan',
-  'sublime ottoman state': 'Ottomans',
-  'tang dynasty': 'Tang',
-  'timurid empire': 'Timurids',
-  'toltec empire': 'Toltecs',
-  'umayyad caliphate': 'Umayyads',
-  'union of burma': 'Burma',
-  'union of soviet socialist republics': 'USSR',
-  'united arab republic': 'UAR',
-  'united kingdom': 'UK',
-  'united kingdom of great britain and ireland': 'UK',
-  'united kingdom of great britain and northern ireland': 'UK',
-  'united kingdom of sweden and norway': 'Sweden-Norway',
-  'united kingdoms of sweden and norway': 'Sweden-Norway',
-  'united mexican states': 'Mexico',
-  'united states': 'USA',
-  'united states of america': 'USA',
-  'united states of brazil': 'Brazil',
-  'united states of indonesia': 'Indonesia',
-  'vijayanagara empire': 'Vijayanagara',
-  'weimar republic': 'Germany',
-  'west germany': 'W. Germany',
-  'western roman empire': 'W. Rome',
-}
+let SHORT_NAMES_DATA: {
+  connectorTokens: Set<string>
+  dropTokens: Set<string>
+  exactOverrides: Record<string, string>
+} = (() => {
+  try {
+    let parsed = JSON5.parse(rawShortNamesConfig)
+    let connector_set = new Set<string>(
+      Array.isArray(parsed?.connectorTokens)
+        ? parsed.connectorTokens.map((arg0_t: any) => String(arg0_t).toLowerCase().trim()).filter(Boolean)
+        : []
+    )
+    let drop_set = new Set<string>(
+      Array.isArray(parsed?.dropTokens)
+        ? parsed.dropTokens.map((arg0_t: any) => String(arg0_t).toLowerCase().trim()).filter(Boolean)
+        : []
+    )
+    let exact_map: Record<string, string> = {}
+    let raw_ov = parsed?.exactOverrides || {}
+    let ov_keys = Object.keys(raw_ov)
+    for (let i = 0; i < ov_keys.length; i++) {
+      let k = ov_keys[i].toLowerCase().trim()
+      let v = String(raw_ov[ov_keys[i]] || '').trim()
+      if (k && v)
+        exact_map[k] = v
+    }
+    return {
+      connectorTokens: connector_set,
+      dropTokens: drop_set,
+      exactOverrides: exact_map,
+    }
+  } catch (arg0_err) {
+    console.error('[PolityShortNames] Failed to parse polity_short_names.json5:', arg0_err)
+    return {
+      connectorTokens: new Set<string>(['and', 'de', 'el', 'for', 'in', 'la', 'of', 'the']),
+      dropTokens: new Set<string>(),
+      exactOverrides: {},
+    }
+  }
+})()
+
+export let POLITY_EXACT_SHORT_NAMES: Record<string, string> = SHORT_NAMES_DATA.exactOverrides
 
 export let POLITY_PREFIX_PATTERNS: RegExp[] = [
   /^Colony and Protectorate of (the )?/i,
@@ -400,6 +272,13 @@ let CITY_STATE_EQUIVALENT_GROUPS: string[][] = [
   ['copenhagen', 'kobenhavn'],
 ]
 
+let BARE_MODIFIER_TOKENS = new Set<string>([
+  'central', 'east', 'eastern', 'far', 'first', 'fourth', 'free', 'great', 'greater',
+  'high', 'imperial', 'inner', 'little', 'lower', 'middle', 'national', 'new', 'north',
+  'northern', 'old', 'outer', 'royal', 'second', 'south', 'southern', 'third', 'united',
+  'upper', 'west', 'western',
+])
+
 let CITY_STATE_CANONICAL_MAP: Map<string, string> = (() => {
   let m = new Map<string, string>()
   for (let i = 0; i < CITY_STATE_EQUIVALENT_GROUPS.length; i++) {
@@ -477,51 +356,97 @@ export function shortenPolityName (arg0_name: string): string {
     return 'Unknown'
 
   //Declare local instance variables
-  let cleaned = normaliseBritishSpelling(raw.replace(/\s*\([^)]*\)\s*$/, '').trim())
-  let exact = POLITY_EXACT_SHORT_NAMES[cleaned.toLowerCase()]
-  let s = cleaned
+  let full_brit = normaliseBritishSpelling(raw)
+  let exact_full = SHORT_NAMES_DATA.exactOverrides[full_brit.toLowerCase()]
+  if (exact_full)
+    return exact_full
 
-  //Function body
+  let cleaned = full_brit.replace(/\s*\([^)]*\)\s*$/, '').trim()
+  let exact = SHORT_NAMES_DATA.exactOverrides[cleaned.toLowerCase()]
   if (exact)
     return exact
 
-  //Strip formal leading titles (up to two passes for nested titles like `First French Republic of ...`)
-  for (let pass = 0; pass < 2; pass++) {
-    let changed = false
-    for (let i = 0; i < POLITY_PREFIX_PATTERNS.length; i++) {
-      let next = s.replace(POLITY_PREFIX_PATTERNS[i], '').trim()
-      if (next.length >= 3 && next !== s) {
-        s = next
-        changed = true
-        break
-      }
-    }
-    if (!changed)
+  //Function body
+  //Drop classified formal governmental/feudal/administrative title tokens whilst preserving proper nouns
+  let raw_tokens = cleaned.split(/\s+/).filter(Boolean)
+  let kept: string[] = []
+  for (let i = 0; i < raw_tokens.length; i++) {
+    let tok = raw_tokens[i]
+    let norm = tok.toLowerCase().replace(/^['"\u2018\u2019.,;:-]+|['"\u2018\u2019.,;:-]+$/g, '')
+    if (!norm)
+      continue
+    if (SHORT_NAMES_DATA.dropTokens.has(norm))
+      continue
+    kept.push(tok)
+  }
+
+  //Trim orphaned boundary connectors (`of`, `the`, `and`, `in`, `de`, `la`, etc.)
+  for (let iter = 0; iter < 8 && kept.length > 1; iter++) {
+    let first_norm = kept[0].toLowerCase().replace(/^['"\u2018\u2019.,;:-]+|['"\u2018\u2019.,;:-]+$/g, '')
+    if (SHORT_NAMES_DATA.connectorTokens.has(first_norm))
+      kept.shift()
+    else
+      break
+  }
+  for (let iter = 0; iter < 8 && kept.length > 1; iter++) {
+    let last_norm = kept[kept.length - 1].toLowerCase().replace(/^['"\u2018\u2019.,;:-]+|['"\u2018\u2019.,;:-]+$/g, '')
+    if (SHORT_NAMES_DATA.connectorTokens.has(last_norm))
+      kept.pop()
+    else
       break
   }
 
-  let post_prefix_exact = POLITY_EXACT_SHORT_NAMES[s.toLowerCase()]
-  if (post_prefix_exact)
-    return post_prefix_exact
-
-  //Strip formal trailing titles (`Empire`, `Kingdom`, `Sultanate`, `Caliphate`, `State`, `Dynasty`, etc.)
-  for (let pass = 0; pass < 2; pass++) {
-    let changed = false
-    for (let i = 0; i < POLITY_SUFFIX_PATTERNS.length; i++) {
-      let next = s.replace(POLITY_SUFFIX_PATTERNS[i], '').trim()
-      if (next.length >= 3 && next !== s) {
-        s = next
-        changed = true
-        break
-      }
+  //Guard against stripping away the head noun and leaving only bare modifiers, directions, ordinals, or numbers
+  let isBareModifierOnly = (arg0_tokens: string[]): boolean => {
+    if (arg0_tokens.length === 0)
+      return true
+    for (let i = 0; i < arg0_tokens.length; i++) {
+      let n = arg0_tokens[i].toLowerCase().replace(/[^a-z0-9]/g, '')
+      if (!n)
+        continue
+      if (!BARE_MODIFIER_TOKENS.has(n) && !/^\d+$/.test(n))
+        return false
     }
-    if (!changed)
-      break
+    return true
   }
 
-  let post_suffix_exact = POLITY_EXACT_SHORT_NAMES[s.toLowerCase()]
-  if (post_suffix_exact)
-    return post_suffix_exact
+  let s = (kept.length > 0 && !isBareModifierOnly(kept))
+    ? kept.join(' ').replace(/[,;:\s-]+$/, '').trim()
+    : cleaned
+
+  //Fallback regex pass for any unseen compound title phrasing not in token table
+  if (s === cleaned) {
+    for (let pass = 0; pass < 2; pass++) {
+      let changed = false
+      for (let i = 0; i < POLITY_PREFIX_PATTERNS.length; i++) {
+        let next = s.replace(POLITY_PREFIX_PATTERNS[i], '').trim()
+        if (next.length >= 3 && next !== s) {
+          s = next
+          changed = true
+          break
+        }
+      }
+      if (!changed)
+        break
+    }
+    for (let pass = 0; pass < 2; pass++) {
+      let changed = false
+      for (let i = 0; i < POLITY_SUFFIX_PATTERNS.length; i++) {
+        let next = s.replace(POLITY_SUFFIX_PATTERNS[i], '').trim()
+        if (next.length >= 3 && next !== s) {
+          s = next
+          changed = true
+          break
+        }
+      }
+      if (!changed)
+        break
+    }
+  }
+
+  let post_exact = SHORT_NAMES_DATA.exactOverrides[s.toLowerCase()]
+  if (post_exact)
+    return post_exact
 
   //Compact directional adjectives when name is still long (`Western Chalukyas` -> `W. Chalukyas`)
   if (s.length > 13) {

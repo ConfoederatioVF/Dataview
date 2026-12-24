@@ -1,32 +1,36 @@
 /**
  * Draggable, reorderable Layer Order list displayed inside Analysis (MapmodesTray)
- * allowing users to adjust the z-index stacking order of every enabled raster and vector overlay.
+ * allowing users to adjust both the z-index stacking order and the per-layer opacity
+ * of every enabled raster and vector overlay in one cohesive spot.
  *
  * @module core/ui/rightbar/mapmodes/layer_z_order_list
  */
 
 import React, { useState } from 'react'
 import { Icon } from '@ui/components/icon'
+import { Slider } from '@ui/components/slider'
 import { useLocalisation } from '@localisation'
 
 export interface LayerZOrderDisplayEntry {
   id: string
   kind: 'overlay' | 'raster'
   label: string
+  maxOpacityPct?: number
   opacityPct?: number
 }
 
 export interface LayerZOrderListProps {
   entries: LayerZOrderDisplayEntry[]
-  hasNativeNames?: boolean
   isOpen: boolean
+  onChangeLayerOpacity?: (arg0_entry_id: string, arg1_opacity: number) => void
   onReorder: (arg0_next_order: string[]) => void
   onToggleOpen: () => void
 }
 
 
 /**
- * Collapsible Analysis -> Layer Order dropdown with HTML5 drag-and-drop and accessible up/down nudges.
+ * Collapsible Analysis -> Layer Order dropdown with HTML5 drag-and-drop, accessible up/down nudges,
+ * and integrated per-layer opacity sliders.
  *
  * @param {LayerZOrderListProps} arg0_props
  *
@@ -35,8 +39,8 @@ export interface LayerZOrderListProps {
 export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_props) {
   //Convert from parameters
   let entries = arg0_props.entries
-  let has_native_names = Boolean(arg0_props.hasNativeNames)
   let is_open = arg0_props.isOpen
+  let on_change_layer_opacity = arg0_props.onChangeLayerOpacity
   let on_reorder = arg0_props.onReorder
   let on_toggle_open = arg0_props.onToggleOpen
 
@@ -45,6 +49,7 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
   let [over_id, set_over_id] = useState<string | null>(null)
   let { t } = useLocalisation()
   let lo_t = (t.mapmodes as any)?.layerOrder || {}
+  let opacity_label = t.sidebar?.visualisation?.opacity || 'Opacity'
 
   //Function body
   let moveItem = function (arg0_from_idx: number, arg1_to_idx: number) {
@@ -61,6 +66,8 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
       return 'grid_on'
     if (arg0_entry.id === 'historical_borders')
       return 'flag'
+    if (arg0_entry.id === 'native_names')
+      return 'auto_stories'
     if (arg0_entry.id === 'stadester')
       return 'location_city'
     if (arg0_entry.id === 'spike_map')
@@ -99,7 +106,7 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
       </button>
 
       {is_open && (
-        <div className="p-1.5 border-t border-border/60 space-y-1 bg-background/40" data-layer-order-list="true">
+        <div className="p-1.5 border-t border-border/60 space-y-1.5 bg-background/40" data-layer-order-list="true">
           {entries.length === 0 ? (
             <div className="px-1.5 py-1 text-[11px] text-muted-foreground">
               {lo_t.empty || 'Enable at least one layer to adjust stacking order.'}
@@ -113,6 +120,11 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
               {entries.map((arg0_entry, arg1_idx) => {
                 let is_dragging = drag_id === arg0_entry.id
                 let is_over = over_id === arg0_entry.id && drag_id !== arg0_entry.id
+                let has_opacity_slider = Boolean(on_change_layer_opacity && arg0_entry.opacityPct !== undefined)
+                let max_op_pct = arg0_entry.maxOpacityPct !== undefined ? arg0_entry.maxOpacityPct : 100
+                let cur_op_pct = arg0_entry.opacityPct !== undefined
+                  ? Math.max(0, Math.min(max_op_pct, Math.round(arg0_entry.opacityPct)))
+                  : 100
 
                 return (
                   <div
@@ -120,6 +132,11 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
                     draggable
                     data-layer-order-item={arg0_entry.id}
                     onDragStart={(arg0_e) => {
+                      let target_el = arg0_e.target as HTMLElement | null
+                      if (target_el && typeof target_el.closest === 'function' && target_el.closest('[data-layer-opacity-row="true"]')) {
+                        arg0_e.preventDefault()
+                        return
+                      }
                       set_drag_id(arg0_entry.id)
                       arg0_e.dataTransfer.effectAllowed = 'move'
                       arg0_e.dataTransfer.setData('text/plain', arg0_entry.id)
@@ -147,7 +164,7 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
                       set_drag_id(null)
                       set_over_id(null)
                     }}
-                    className={`flex items-center justify-between gap-1.5 px-1.5 py-1 border text-xs select-none cursor-grab active:cursor-grabbing transition-colors ${
+                    className={`px-1.5 py-1.5 border text-xs select-none transition-colors space-y-1.5 ${
                       is_over
                         ? 'border-primary bg-primary/15'
                         : is_dragging
@@ -155,55 +172,73 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
                           : 'border-border/60 bg-card/70 hover:bg-muted/40'
                     }`}
                   >
-                    <div className="flex items-center gap-1.5 min-w-0 flex-1">
-                      <Icon name="drag_indicator" className="text-xs text-muted-foreground shrink-0" />
-                      <Icon name={iconForEntry(arg0_entry)} className="text-xs text-primary shrink-0" />
-                      <span className="truncate text-foreground font-medium">{arg0_entry.label}</span>
+                    <div className="flex items-center justify-between gap-1.5 cursor-grab active:cursor-grabbing">
+                      <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                        <Icon name="drag_indicator" className="text-xs text-muted-foreground shrink-0" />
+                        <Icon name={iconForEntry(arg0_entry)} className="text-xs text-primary shrink-0" />
+                        <span className="truncate text-foreground font-medium">{arg0_entry.label}</span>
+                      </div>
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          disabled={arg1_idx === 0}
+                          onClick={(arg0_e) => {
+                            arg0_e.stopPropagation()
+                            moveItem(arg1_idx, arg1_idx - 1)
+                          }}
+                          className="w-5 h-5 inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
+                          title={lo_t.moveUp || 'Move up'}
+                          aria-label={lo_t.moveUp || 'Move up'}
+                        >
+                          <Icon name="keyboard_arrow_up" className="text-xs" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={arg1_idx === entries.length - 1}
+                          onClick={(arg0_e) => {
+                            arg0_e.stopPropagation()
+                            moveItem(arg1_idx, arg1_idx + 1)
+                          }}
+                          className="w-5 h-5 inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
+                          title={lo_t.moveDown || 'Move down'}
+                          aria-label={lo_t.moveDown || 'Move down'}
+                        >
+                          <Icon name="keyboard_arrow_down" className="text-xs" />
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {arg0_entry.kind === 'raster' && arg0_entry.opacityPct !== undefined && (
-                        <span className="text-[10px] text-muted-foreground tabular-nums">
-                          {arg0_entry.opacityPct}%
+
+                    {has_opacity_slider && (
+                      <div
+                        data-layer-opacity-row="true"
+                        data-layer-opacity-id={arg0_entry.id}
+                        draggable={false}
+                        onPointerDown={(arg0_e) => arg0_e.stopPropagation()}
+                        onMouseDown={(arg0_e) => arg0_e.stopPropagation()}
+                        className="flex items-center gap-2 pl-4 pr-0.5 cursor-default"
+                      >
+                        <span className="text-[11px] text-muted-foreground shrink-0">{opacity_label}</span>
+                        <div className="flex-1 min-w-0">
+                          <Slider
+                            aria-label={`${arg0_entry.label} ${opacity_label}`}
+                            value={[cur_op_pct]}
+                            min={0}
+                            max={max_op_pct}
+                            step={1}
+                            onValueChange={(arg0_vals: number[]) => {
+                              if (on_change_layer_opacity)
+                                on_change_layer_opacity(arg0_entry.id, arg0_vals[0]/100)
+                            }}
+                          />
+                        </div>
+                        <span className="text-[11px] text-foreground font-bold tabular-nums w-8 text-right shrink-0">
+                          {cur_op_pct}%
                         </span>
-                      )}
-                      <button
-                        type="button"
-                        disabled={arg1_idx === 0}
-                        onClick={(arg0_e) => {
-                          arg0_e.stopPropagation()
-                          moveItem(arg1_idx, arg1_idx - 1)
-                        }}
-                        className="w-5 h-5 inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
-                        title={lo_t.moveUp || 'Move up'}
-                        aria-label={lo_t.moveUp || 'Move up'}
-                      >
-                        <Icon name="keyboard_arrow_up" className="text-xs" />
-                      </button>
-                      <button
-                        type="button"
-                        disabled={arg1_idx === entries.length - 1}
-                        onClick={(arg0_e) => {
-                          arg0_e.stopPropagation()
-                          moveItem(arg1_idx, arg1_idx + 1)
-                        }}
-                        className="w-5 h-5 inline-flex items-center justify-center text-muted-foreground hover:text-foreground disabled:opacity-30 cursor-pointer"
-                        title={lo_t.moveDown || 'Move down'}
-                        aria-label={lo_t.moveDown || 'Move down'}
-                      >
-                        <Icon name="keyboard_arrow_down" className="text-xs" />
-                      </button>
-                    </div>
+                      </div>
+                    )}
                   </div>
                 )
               })}
-              {has_native_names && (
-                <div className="flex items-center gap-1.5 px-1.5 py-1 border border-dashed border-border/50 text-[10px] text-muted-foreground italic">
-                  <Icon name="auto_stories" className="text-xs shrink-0" />
-                  <span className="truncate">
-                    {lo_t.nativeNamesPinned || 'Native Names (pinned above rasters, below overlays)'}
-                  </span>
-                </div>
-              )}
             </>
           )}
         </div>

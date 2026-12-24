@@ -63,7 +63,8 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
   }
 
   let has_events = active_chart_set.has('events')
-  let event_box_width = Math.max(160, Math.min(800, Math.round(config.eventBoxWidthPx ?? 280)))
+  let event_box_width = Math.max(240, Math.min(1200, Math.round(config.eventBoxWidthPx ?? 540)))
+  let event_box_bg_opacity = Math.max(0, Math.min(0.95, config.appearance.eventBoxBgOpacity ?? 0.55))
   let is_default_layout =
     windows.length === 1 &&
     windows[0].charts.length === DEFAULT_OVERLAY_GRAPH_CHART_ORDER.length &&
@@ -150,14 +151,14 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
         {
           charts: [next_chart],
           columns: 1,
-          eventBoxWidthPx: is_ev ? 300 : undefined,
+          eventBoxWidthPx: is_ev ? 540 : undefined,
           id: created_id,
           locked: false,
           position: {
             bottom: (last_w?.position?.bottom ?? 112) + 32,
             left: (last_w?.position?.left ?? 24) + 36,
           },
-          size: { height: is_ev ? 320 : 250, width: is_ev ? 300 : 380 },
+          size: { height: is_ev ? 320 : 250, width: is_ev ? 540 : 380 },
         },
       ]
     })
@@ -170,7 +171,7 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
       if (!src || src.charts.length <= 1)
         return arg0_wins
       let is_events = arg1_chart_id === 'events'
-      let new_w = is_events ? Math.max(220, Math.min(520, event_box_width)) : 380
+      let new_w = is_events ? Math.max(260, Math.min(1200, event_box_width)) : 380
       let new_h = is_events ? 320 : 250
       let base_left = (src.position?.left ?? 16) + 32
       let base_bottom = (src.position?.bottom ?? 112) + 32
@@ -306,37 +307,78 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
         </div>
       </div>
 
-      {/* 2. Event Box Width Slider (when Event Box is active) */}
+      {/* 2. Event Box Width & Underlay Opacity Sliders (when Event Box is active) */}
       {has_events && (
-        <div className="space-y-1 pt-1 border-t border-border/50">
-          <div className="flex items-center justify-between text-xs">
-            <span className="text-muted-foreground">{og_t.eventBoxWidth || 'Event Box Width'}</span>
-            <span className="font-bold tabular-nums">{event_box_width} px</span>
-          </div>
-          <Slider
-            value={[event_box_width]}
-            min={160}
-            max={680}
-            step={10}
-            onValueChange={(arg0_v: number[]) => {
-              let next_w = arg0_v[0]
-              set_config((arg0_prev) => {
-                let cur_wins = normaliseOverlayCompositorWindows(arg0_prev)
-                let next_wins = cur_wins.map((arg0_w) => {
-                  if (arg0_w.charts.length === 1 && arg0_w.charts[0] === 'events')
-                    return { ...arg0_w, eventBoxWidthPx: next_w, size: { ...arg0_w.size, width: next_w } }
-                  if (arg0_w.charts.includes('events'))
-                    return { ...arg0_w, eventBoxWidthPx: next_w }
-                  return arg0_w
+        <div className="space-y-2 pt-1 border-t border-border/50">
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">{og_t.eventBoxWidth || 'Event Box Width'}</span>
+              <span className="font-bold tabular-nums">{event_box_width} px</span>
+            </div>
+            <Slider
+              value={[event_box_width]}
+              min={240}
+              max={1200}
+              step={10}
+              onValueChange={(arg0_v: number[]) => {
+                let next_w = arg0_v[0]
+                set_config((arg0_prev) => {
+                  let cur_wins = normaliseOverlayCompositorWindows(arg0_prev)
+                  let max_vp_w = typeof window !== 'undefined' ? Math.max(480, window.innerWidth - 24) : 1600
+                  let next_wins = cur_wins.map((arg0_w) => {
+                    if (arg0_w.charts.length === 1 && arg0_w.charts[0] === 'events')
+                      return { ...arg0_w, eventBoxWidthPx: next_w, size: { ...arg0_w.size, width: next_w } }
+                    if (arg0_w.charts.includes('events')) {
+                      let prev_ev = arg0_w.eventBoxWidthPx ?? arg0_prev.eventBoxWidthPx ?? 540
+                      let eff_cols = arg0_w.columns || (arg0_w.charts.length <= 4 ? 2 : (arg0_w.charts.length <= 6 ? 3 : 4))
+                      let min_needed = eff_cols > 1 ? (next_w + (eff_cols - 1)*220 + 24) : (next_w + 16)
+                      let grown_w = Math.max(min_needed, Math.round(arg0_w.size.width + (next_w - prev_ev)))
+                      return {
+                        ...arg0_w,
+                        eventBoxWidthPx: next_w,
+                        size: { ...arg0_w.size, width: Math.max(360, Math.min(max_vp_w, grown_w)) },
+                      }
+                    }
+                    return arg0_w
+                  })
+                  let first = next_wins[0]
+                  return {
+                    ...arg0_prev,
+                    eventBoxWidthPx: next_w,
+                    size: next_wins.length === 1 ? first.size : arg0_prev.size,
+                    windows: next_wins,
+                  }
                 })
-                return {
-                  ...arg0_prev,
-                  eventBoxWidthPx: next_w,
-                  windows: next_wins,
-                }
-              })
-            }}
-          />
+              }}
+            />
+          </div>
+
+          <div className="space-y-1">
+            <div className="flex items-center justify-between text-xs">
+              <span className="text-muted-foreground">{og_t.eventBoxBgOpacity || 'Event Box Underlay Opacity'}</span>
+              <span className="font-bold tabular-nums">{Math.round(event_box_bg_opacity*100)}%</span>
+            </div>
+            <Slider
+              value={[Math.round(event_box_bg_opacity*100)]}
+              min={0}
+              max={95}
+              step={1}
+              onValueChange={(arg0_v: number[]) => {
+                let next_op = arg0_v[0]/100
+                set_config((arg0_prev) => {
+                  let cur_wins = normaliseOverlayCompositorWindows(arg0_prev)
+                  let next_wins = cur_wins.map((arg0_w) =>
+                    arg0_w.charts.includes('events') ? { ...arg0_w, eventBoxBgOpacity: next_op } : arg0_w
+                  )
+                  return {
+                    ...arg0_prev,
+                    appearance: { ...arg0_prev.appearance, eventBoxBgOpacity: next_op },
+                    windows: next_wins,
+                  }
+                })
+              }}
+            />
+          </div>
         </div>
       )}
 

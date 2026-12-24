@@ -86,6 +86,7 @@ export interface MapmodesTrayProps {
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
   onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeExpandedNodes?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
+  onChangeRasterOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onToggleCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
@@ -214,6 +215,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onChangeExpandedNodes: on_change_expanded_nodes,
     onChangeLandSurfaceMode: on_change_land_surface_mode,
     onChangeNonLandOpacity: on_change_non_land_opacity,
+    onChangeRasterOpacity: on_change_raster_opacity,
     onChangeRsnaConfig: on_change_rsna_config,
     onChangeVariableSelector: on_change_variable_selector,
     onToggleCollapsed: on_toggle_collapsed,
@@ -895,6 +897,8 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                           active_overlay_ids.push('stadester')
                         if (historical_borders_config?.enabled)
                           active_overlay_ids.push('historical_borders')
+                        if (historical_borders_config?.showNativeNames)
+                          active_overlay_ids.push('native_names')
                         if (heightmap_config?.enabled)
                           active_overlay_ids.push('spike_map')
                         if (circle_overlay_config?.enabled)
@@ -909,6 +913,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                           circle_sizing: map_modes.find((arg0_m) => arg0_m.id === 'circle_sizing')?.label || 'Equal-Area Circles',
                           custom_vector: (t.sidebar as any)?.manualUpload?.vectorTab || 'Custom Vector',
                           historical_borders: (t.mapPanels as any)?.historicalBorders?.title || 'Atlas (Borders)',
+                          native_names: (t.mapPanels as any)?.historicalBorders?.nativeNames || 'Native Names',
                           rsna: 'rSNA Explorer',
                           spike_map: map_modes.find((arg0_m) => arg0_m.id === 'spike_map')?.label || '3D Elevation Spikes',
                           stadester: layers?.stadester?.short_name || layers?.stadester?.name || 'Stadestér (Cities)',
@@ -922,21 +927,49 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                               id: arg0_key,
                               kind: 'raster',
                               label: rlayer?.short_name || rlayer?.name || rid,
+                              maxOpacityPct: 100,
                               opacityPct: Math.round(((rstate?.opacity !== undefined ? rstate.opacity : 0.85))*100),
                             }
+                          }
+                          let ov_opacity_pct: number | undefined
+                          let ov_max_pct = 100
+                          if (arg0_key === 'stadester' && stadester_config) {
+                            ov_opacity_pct = Math.round((stadester_config.opacity ?? 0.7)*100)
+                          } else if (arg0_key === 'historical_borders' && historical_borders_config) {
+                            let max_fill = historical_borders_config.fillOpacityRange?.[1] ?? 0.5
+                            ov_max_pct = Math.max(10, Math.round(max_fill*100))
+                            ov_opacity_pct = Math.round((historical_borders_config.fillOpacity ?? 0.25)*100)
+                          } else if (arg0_key === 'spike_map' && heightmap_config) {
+                            ov_opacity_pct = Math.round((heightmap_config.opacity ?? 0.9)*100)
                           }
                           return {
                             id: arg0_key,
                             kind: 'overlay',
                             label: overlay_labels[arg0_key] || arg0_key,
+                            maxOpacityPct: ov_max_pct,
+                            opacityPct: ov_opacity_pct,
                           }
                         })
+                        let handle_layer_order_opacity = (arg0_entry_id: string, arg1_opacity: number) => {
+                          let clamped = Math.max(0, Math.min(1, arg1_opacity))
+                          if (arg0_entry_id.startsWith('raster:')) {
+                            let rid = arg0_entry_id.slice('raster:'.length)
+                            if (on_change_raster_opacity)
+                              on_change_raster_opacity(rid, clamped)
+                          } else if (arg0_entry_id === 'stadester' && set_stadester_config) {
+                            set_stadester_config((arg0_prev) => ({ ...arg0_prev, opacity: clamped }))
+                          } else if (arg0_entry_id === 'historical_borders' && set_historical_borders_config) {
+                            set_historical_borders_config((arg0_prev) => ({ ...arg0_prev, fillOpacity: clamped }))
+                          } else if (arg0_entry_id === 'spike_map' && set_heightmap_config) {
+                            set_heightmap_config((arg0_prev) => ({ ...arg0_prev, opacity: clamped }))
+                          }
+                        }
                         let lo_open = Boolean(expanded_nodes.layer_order)
                         return (
                           <LayerZOrderList
                             entries={lo_entries}
-                            hasNativeNames={Boolean(historical_borders_config?.showNativeNames)}
                             isOpen={lo_open}
+                            onChangeLayerOpacity={handle_layer_order_opacity}
                             onReorder={on_reorder_layer_z_order}
                             onToggleOpen={() => toggle_node('layer_order', lo_open)}
                           />

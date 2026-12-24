@@ -98,6 +98,7 @@ export interface MapViewerProps {
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
   onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeMapmodesExpandedNodes?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
+  onChangeRasterOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onChangeYear?: (arg0_year: number) => void

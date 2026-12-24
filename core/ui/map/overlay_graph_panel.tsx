@@ -28,6 +28,7 @@ import {
 } from '@framework/overlay_graph/overlay_graph_client.ts'
 import {
   evaluateOverlayEventsAtYear,
+  evaluateOverlayEventsByCategoryAtYear,
   evaluateOverlayPyramidsAtYear,
   evaluateOverlaySectorsAtYear,
 } from '@framework/overlay_graph/overlay_graph_extra_client.ts'
@@ -154,6 +155,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let eff_font_scale = Math.max(0.7, Math.min(1.6, win_cfg?.fontScale ?? config.appearance.fontScale ?? 1.0))
   let eff_graph_width_pct = Math.max(45, Math.min(85, win_cfg?.graphWidthPct ?? config.appearance.graphWidthPct ?? 66))
   let eff_event_box_w = win_cfg?.eventBoxWidthPx ?? config.eventBoxWidthPx
+  let eff_event_bg_op = win_cfg?.eventBoxBgOpacity ?? config.appearance.eventBoxBgOpacity ?? 0.55
   let is_single_chart = window_charts.length === 1
   let is_single_events = is_single_chart && window_charts[0] === 'events'
 
@@ -322,7 +324,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     return {
       area: og_t.chartAreaTitle ? format(og_t.chartAreaTitle, String(area_count)) : `Top ${area_count} Area (km²)`,
       eventLabels: {
-        inventions: og_t.eventCatInventions || 'Inventions',
+        inventions: og_t.eventCatInventions || 'Science',
         politics: og_t.eventCatPolitics || 'Politics',
         society: og_t.eventCatSociety || 'Society',
       },
@@ -432,14 +434,19 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     let eval_events = window_charts.includes('events')
       ? evaluateOverlayEventsAtYear(shared_events, current_year, 36)
       : []
+    let eval_events_by_cat = window_charts.includes('events')
+      ? evaluateOverlayEventsByCategoryAtYear(shared_events, current_year, 18)
+      : null
 
     hit_targets_ref.current = renderOverlayGraphCanvas(ctx, {
       chartOrder: window_charts,
       columns: win_cfg?.columns,
       config,
       dpr,
+      eventBoxBgOpacity: eff_event_bg_op,
       eventBoxWidthPx: eff_event_box_w,
       events: eval_events,
+      eventsByCategory: eval_events_by_cat,
       fontScale: eff_font_scale,
       frame: evaluated,
       graphWidthPct: eff_graph_width_pct,
@@ -469,6 +476,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     shared_sectors,
     store,
     titles,
+    eff_event_bg_op,
     eff_event_box_w,
     eff_font_scale,
     eff_graph_width_pct,

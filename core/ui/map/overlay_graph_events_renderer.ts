@@ -1,23 +1,29 @@
 /**
- * Canvas 2D renderer for the Overlay Graph adjustable-width Historical Events box.
+ * Canvas 2D renderer for the Overlay Graph adjustable-width Historical Events 3x1 Table.
  *
- * Displays Wikipedia timeline events synchronised with `currentYear`, dynamically
- * word-wrapped to the slot's adjustable pixel width and colour-coded by category:
- * - Salmon (`#fa8072`): Politics & diplomacy
- * - Green  (`#4ade80`): Society & culture
- * - Cyan   (`#38bdf8`): Inventions & discoveries
+ * Renders a crisp 3-column table (`Politics` | `Society` | `Science`) over a translucent
+ * black underlay (default 55% opacity, user-adjustable), with:
+ * - Square colour swatches (`fillRect`) in each column header (matching other Overlay Graph legends).
+ * - Full calendar dates where available (`14 July 1789:`, `8 May 1945:`, `24 August 410:`).
+ * - Clean chronological rows with no sidebar accent lines and no em dashes.
  *
  * @module core/ui/map/overlay_graph_events_renderer
  */
 
 import { OVERLAY_GRAPH_CONFIG } from '@common'
 import type { OverlayGraphConfig } from '@framework/geopng/types.ts'
-import type { EvaluatedEventEntry } from '@framework/overlay_graph/overlay_graph_extra_client.ts'
+import type {
+  EvaluatedEventEntry,
+  EvaluatedEventsByCategory,
+} from '@framework/overlay_graph/overlay_graph_extra_client.ts'
 import {
   drawCrispText,
   type OverlayGraphResolvedPalette,
 } from './overlay_graph_draw_utils.ts'
-import type { OverlayGraphQuadrantBox } from './overlay_graph_layout.ts'
+import {
+  truncateOverlayText,
+  type OverlayGraphQuadrantBox,
+} from './overlay_graph_layout.ts'
 import type { OverlayGraphHitTarget } from './overlay_graph_renderer.ts'
 
 export interface EventLegendLabels {
@@ -28,7 +34,9 @@ export interface EventLegendLabels {
 
 export interface EventsRenderOptions {
   config: OverlayGraphConfig
+  eventBoxBgOpacity?: number
   eventLabels: EventLegendLabels
+  eventsByCategory?: EvaluatedEventsByCategory | null
   hitTargets: OverlayGraphHitTarget[]
   isLightMode: boolean
   noDataLabel: string
@@ -40,7 +48,6 @@ export interface EventsRenderOptions {
 }
 
 interface WrappedEventBlock {
-  color: string
   entry: EvaluatedEventEntry
   lines: string[]
   total_h: number
@@ -50,7 +57,7 @@ let FONT_FAMILY = 'Karla, -apple-system, BlinkMacSystemFont, sans-serif'
 
 
 /**
- * Renders the chronological, dynamically word-wrapped Wikipedia Historical Events box onto Canvas 2D.
+ * Renders the 3x1 Historical Events table (`Politics | Society | Science`) onto Canvas 2D.
  *
  * @param {CanvasRenderingContext2D} arg0_ctx
  * @param {OverlayGraphQuadrantBox} arg1_box
@@ -78,183 +85,262 @@ export function renderEventsBoxQuadrant (
     politics: '#fa8072',
     society: '#4ade80',
   }
+  let event_bg_op = Math.max(
+    0,
+    Math.min(0.95, opts.eventBoxBgOpacity ?? app.eventBoxBgOpacity ?? 0.55)
+  )
   let halo = app.showTextHalo
-  let pad_x = 6
   let palette = opts.palette
   let reserve_y = opts.topReserveHeight || 0
   let scale = opts.scale
   let title_sz = Math.round(11*scale)
 
-  let resolveCategoryColour = (arg0_cat: 0 | 1 | 2): string => {
-    if (arg0_cat === 2)
-      return opts.isLightMode ? '#0284c7' : cat_colours.inventions
-    if (arg0_cat === 1)
-      return opts.isLightMode ? '#15803d' : cat_colours.society
-    return opts.isLightMode ? '#dc2626' : cat_colours.politics
+  //Resolve per-column event buckets (preferring dedicated per-category evaluation so all 3 cells stay filled)
+  let col_buckets: EvaluatedEventsByCategory
+  if (opts.eventsByCategory) {
+    col_buckets = opts.eventsByCategory
+  } else {
+    let pol: EvaluatedEventEntry[] = []
+    let soc: EvaluatedEventEntry[] = []
+    let sci: EvaluatedEventEntry[] = []
+    for (let i = 0; i < events.length; i++) {
+      let ev = events[i]
+      if (ev.category === 2)
+        sci.push(ev)
+      else if (ev.category === 1)
+        soc.push(ev)
+      else
+        pol.push(ev)
+    }
+    col_buckets = { politics: pol, science: sci, society: soc }
   }
 
+  let columns: Array<{
+    color: string
+    items: EvaluatedEventEntry[]
+    label: string
+  }> = [
+    { color: cat_colours.politics, items: col_buckets.politics, label: opts.eventLabels.politics || 'Politics' },
+    { color: cat_colours.society, items: col_buckets.society, label: opts.eventLabels.society || 'Society' },
+    { color: cat_colours.inventions, items: col_buckets.science, label: opts.eventLabels.inventions || 'Science' },
+  ]
+
   //Function body
-  //Header title
+  //Chart Title above the table
   ctx.textBaseline = 'top'
   ctx.textAlign = 'left'
   ctx.font = `700 ${title_sz}px ${FONT_FAMILY}`
-  drawCrispText(ctx, opts.title, box.x + pad_x, box.y + reserve_y + 1, palette.font_css, palette, halo)
+  drawCrispText(ctx, opts.title, box.x + 4, box.y + reserve_y + 1, palette.font_css, palette, halo)
 
-  //Compact category colour legend beneath header
-  let leg_y = box.y + reserve_y + title_sz + 5
-  let leg_font = Math.max(7.2, Math.round(8.2*scale))
-  let leg_items: Array<{ color: string; label: string }> = [
-    { color: resolveCategoryColour(0), label: opts.eventLabels.politics },
-    { color: resolveCategoryColour(1), label: opts.eventLabels.society },
-    { color: resolveCategoryColour(2), label: opts.eventLabels.inventions },
-  ]
-  ctx.font = `600 ${leg_font}px ${FONT_FAMILY}`
-  ctx.textBaseline = 'middle'
-  let lx = box.x + pad_x
-  let max_lx = box.x + box.w - pad_x
-  for (let i = 0; i < leg_items.length; i++) {
-    let li = leg_items[i]
-    let tw = ctx.measureText(li.label).width
-    if (lx + 9 + tw > max_lx && i > 0)
-      break
-    ctx.fillStyle = li.color
-    ctx.beginPath()
-    ctx.arc(lx + 3.5, leg_y + 4, 3, 0, Math.PI*2)
-    ctx.fill()
-    drawCrispText(ctx, li.label, lx + 9, leg_y + 4, li.color, palette, halo)
-    lx += 9 + tw + 9
+  let table_x = Math.round(box.x + 2)
+  let table_y = Math.round(box.y + reserve_y + title_sz + 5)
+  let table_w = Math.max(90, Math.round(box.w - 4))
+  let table_h = Math.max(44, Math.round(box.y + box.h - table_y - 2))
+  let header_h = Math.max(16, Math.round(20*scale))
+  let body_y = table_y + header_h
+  let body_h = Math.max(20, table_h - header_h)
+  let col_w = table_w/3
+
+  //1. Translucent black table underlay (user-adjustable opacity, default 55%)
+  if (event_bg_op > 0.004) {
+    ctx.fillStyle = `rgba(0, 0, 0, ${event_bg_op.toFixed(3)})`
+    ctx.fillRect(table_x, table_y, table_w, table_h)
+    //Slightly denser header band so the 3x1 table header row reads clearly as a table header
+    let hdr_op = Math.min(0.95, event_bg_op + 0.16)
+    ctx.fillStyle = `rgba(0, 0, 0, ${hdr_op.toFixed(3)})`
+    ctx.fillRect(table_x, table_y, table_w, header_h)
   }
 
-  let body_top = leg_y + leg_font + 6
-  let body_h = Math.max(24, box.y + box.h - body_top - 4)
-  let body_w = Math.max(60, box.w - pad_x*2)
-
-  //Subtle divider rule below header
-  ctx.strokeStyle = palette.axis_css
-  ctx.globalAlpha = 0.5
-  ctx.lineWidth = 0.8
-  ctx.beginPath()
-  ctx.moveTo(box.x + pad_x, Math.round(body_top - 3) + 0.5)
-  ctx.lineTo(box.x + box.w - pad_x, Math.round(body_top - 3) + 0.5)
-  ctx.stroke()
-  ctx.globalAlpha = 1
-
-  if (!events || events.length === 0) {
-    ctx.font = `500 ${Math.round(9*scale)}px ${FONT_FAMILY}`
-    ctx.textBaseline = 'top'
-    drawCrispText(ctx, opts.noDataLabel, box.x + pad_x, body_top + 4, palette.muted_font_css, palette, halo)
-    return
-  }
-
-  //Word-wrap newest events from bottom upward until box height is filled
-  let text_font_sz = Math.max(8, Math.round(9.4*scale))
-  let line_h = Math.round(text_font_sz*1.32)
-  let item_gap = Math.round(4.5*scale)
-  let indent_bar_w = 3
-  let text_avail_w = Math.max(40, body_w - indent_bar_w - 6)
-
-  ctx.font = `600 ${text_font_sz}px ${FONT_FAMILY}`
-
-  let visible_blocks: WrappedEventBlock[] = []
-  let used_h = 0
-
-  for (let i = events.length - 1; i >= 0; i--) {
-    let ev = events[i]
-    let cat_col = resolveCategoryColour(ev.category)
-    let clean_text = ev.text.replace(/\s*—\s*/g, ': ')
-    let full_line = `${ev.date_label}: ${clean_text}`
-    let wrapped = wrapTextLines(ctx, full_line, text_avail_w, 3)
-    let block_h = wrapped.length*line_h
-    let needed = block_h + (visible_blocks.length > 0 ? item_gap : 0)
-
-    if (used_h + needed > body_h && visible_blocks.length > 0)
-      break
-
-    visible_blocks.push({
-      color: cat_col,
-      entry: ev,
-      lines: wrapped,
-      total_h: block_h,
-    })
-    used_h += needed
-  }
-
-  //Reverse so chronological order reads top-to-bottom (oldest at top, latest event at bottom)
-  visible_blocks.reverse()
+  //2. Table grid rules: outer border, horizontal header rule, and 2 vertical column dividers
+  let border_css = event_bg_op >= 0.12
+    ? 'rgba(255, 255, 255, 0.28)'
+    : palette.axis_css
+  let inner_rule_css = event_bg_op >= 0.12
+    ? 'rgba(255, 255, 255, 0.20)'
+    : palette.axis_css
 
   ctx.save()
+  ctx.strokeStyle = border_css
+  ctx.lineWidth = 1
+  ctx.strokeRect(table_x + 0.5, table_y + 0.5, table_w - 1, table_h - 1)
+
+  ctx.strokeStyle = inner_rule_css
   ctx.beginPath()
-  ctx.rect(box.x, body_top - 1, box.w, body_h + 2)
-  ctx.clip()
+  //Header separator
+  ctx.moveTo(table_x, Math.round(body_y) + 0.5)
+  ctx.lineTo(table_x + table_w, Math.round(body_y) + 0.5)
+  //Two vertical cell separators dividing the table into 3 equal cells
+  for (let c = 1; c < 3; c++) {
+    let div_x = Math.round(table_x + c*col_w) + 0.5
+    ctx.moveTo(div_x, table_y)
+    ctx.lineTo(div_x, table_y + table_h)
+  }
+  ctx.stroke()
+  ctx.restore()
 
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'top'
-  let cur_y = body_top + Math.max(0, body_h - used_h)
-  let total_visible = visible_blocks.length
-
-  for (let i = 0; i < total_visible; i++) {
-    let blk = visible_blocks[i]
-    let age_frac = total_visible > 1 ? i/(total_visible - 1) : 1
-    let alpha = blk.entry.is_recent ? 1.0 : (0.64 + age_frac*0.36)
-    let bx = box.x + pad_x
-
-    ctx.save()
-    ctx.globalAlpha = alpha
-
-    //Left category accent bar
-    ctx.fillStyle = blk.color
-    ctx.fillRect(bx, cur_y + 1, indent_bar_w, Math.max(6, blk.total_h - 2))
-
-    //Draw wrapped lines (first line renders bold date tag in category colour, body in category-tinted readable text)
-    let tx = bx + indent_bar_w + 5
-    for (let l = 0; l < blk.lines.length; l++) {
-      let line_str = blk.lines[l]
-      let ly = cur_y + l*line_h
-      if (l === 0) {
-        let sep_idx = line_str.indexOf(': ')
-        if (sep_idx > 0) {
-          let yr_part = line_str.slice(0, sep_idx + 1)
-          let rest_part = line_str.slice(sep_idx + 1)
-          ctx.font = `700 ${text_font_sz}px ${FONT_FAMILY}`
-          drawCrispText(ctx, yr_part, tx, ly, blk.color, palette, halo)
-          let yr_w = ctx.measureText(yr_part).width
-          ctx.font = `500 ${text_font_sz}px ${FONT_FAMILY}`
-          drawCrispText(ctx, rest_part, tx + yr_w, ly, blk.color, palette, halo)
-        } else {
-          ctx.font = `600 ${text_font_sz}px ${FONT_FAMILY}`
-          drawCrispText(ctx, line_str, tx, ly, blk.color, palette, halo)
-        }
-      } else {
-        ctx.font = `500 ${text_font_sz}px ${FONT_FAMILY}`
-        drawCrispText(ctx, line_str, tx, ly, blk.color, palette, halo)
+  //Use crisp white halo/text palette whenever translucent black underlay is active so light-mode never draws black text on black underlay
+  let table_palette: OverlayGraphResolvedPalette = event_bg_op >= 0.20
+    ? {
+        ...palette,
+        font_css: '#ffffff',
+        halo_css: 'rgba(0, 0, 0, 0.85)',
+        is_light_font: true,
+        muted_font_css: 'rgba(255, 255, 255, 0.72)',
       }
-    }
-    ctx.restore()
+    : palette
+  let use_halo = halo || event_bg_op < 0.25
 
-    let cat_name = blk.entry.category === 2
-      ? opts.eventLabels.inventions
-      : (blk.entry.category === 1 ? opts.eventLabels.society : opts.eventLabels.politics)
+  //3. Column headers with square colour swatches (`fillRect`, matching other Overlay Graph legends)
+  let hdr_font = Math.max(8, Math.round(9.4*scale))
+  let swatch_sz = Math.max(6, Math.round(7.2*scale))
+  let cell_pad_x = Math.max(4, Math.round(6*scale))
+  let cell_pad_y = Math.max(3, Math.round(4*scale))
 
-    opts.hitTargets.push({
-      color: blk.color,
-      detailLines: [
-        cat_name,
-        blk.entry.text.replace(/\s*—\s*/g, ': '),
-      ],
-      quadrant: opts.quadrant as any,
-      rect: { h: blk.total_h + 2, w: body_w, x: bx, y: cur_y },
-      title: blk.entry.date_label,
-    })
+  ctx.textBaseline = 'middle'
+  ctx.textAlign = 'left'
 
-    cur_y += blk.total_h + item_gap
+  for (let c = 0; c < 3; c++) {
+    let col = columns[c]
+    let cx = table_x + c*col_w
+    let hdr_cy = table_y + header_h*0.5
+    let sx = Math.round(cx + cell_pad_x)
+    let sy = Math.round(hdr_cy - swatch_sz*0.5)
+
+    //Square swatch (consistent with Sectors legend)
+    ctx.fillStyle = col.color
+    ctx.fillRect(sx, sy, swatch_sz, swatch_sz)
+
+    ctx.font = `700 ${hdr_font}px ${FONT_FAMILY}`
+    let lbl_x = sx + swatch_sz + 5
+    let max_hdr_w = Math.max(16, col_w - (lbl_x - cx) - cell_pad_x)
+    let hdr_txt = truncateOverlayText(ctx, col.label, max_hdr_w)
+    drawCrispText(ctx, hdr_txt, lbl_x, hdr_cy, col.color, table_palette, use_halo)
   }
 
-  ctx.restore()
+  //4. Render chronological events cleanly inside each of the 3 cells (NO sidebar lines!)
+  let text_font_sz = Math.max(7.6, Math.round(8.8*scale))
+  let line_h = Math.round(text_font_sz*1.30)
+  let item_gap = Math.max(3, Math.round(4.5*scale))
+  let row_sep_css = event_bg_op >= 0.12 ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.07)'
+
+  for (let c = 0; c < 3; c++) {
+    let col = columns[c]
+    let cx = table_x + c*col_w
+    let inner_x = cx + cell_pad_x
+    let inner_w = Math.max(24, col_w - cell_pad_x*2)
+    let inner_top = body_y + cell_pad_y
+    let inner_h = Math.max(14, body_h - cell_pad_y*2)
+
+    ctx.save()
+    ctx.beginPath()
+    ctx.rect(cx + 1, body_y + 1, Math.max(1, col_w - 2), Math.max(1, body_h - 2))
+    ctx.clip()
+
+    if (!col.items || col.items.length === 0) {
+      ctx.font = `500 ${Math.max(7.5, Math.round(8.2*scale))}px ${FONT_FAMILY}`
+      ctx.textAlign = 'left'
+      ctx.textBaseline = 'top'
+      let empty_txt = truncateOverlayText(ctx, opts.noDataLabel, inner_w)
+      drawCrispText(ctx, empty_txt, inner_x, inner_top + 2, table_palette.muted_font_css, table_palette, use_halo)
+      ctx.restore()
+      continue
+    }
+
+    ctx.font = `500 ${text_font_sz}px ${FONT_FAMILY}`
+    let visible_blocks: WrappedEventBlock[] = []
+    let used_h = 0
+
+    for (let i = col.items.length - 1; i >= 0; i--) {
+      let ev = col.items[i]
+      let clean_text = ev.text.replace(/\s*—\s*/g, ': ')
+      let full_line = `${ev.date_label}: ${clean_text}`
+      let wrapped = wrapTextLines(ctx, full_line, inner_w, 4)
+      let block_h = wrapped.length*line_h
+      let needed = block_h + (visible_blocks.length > 0 ? item_gap : 0)
+
+      if (used_h + needed > inner_h && visible_blocks.length > 0)
+        break
+
+      visible_blocks.push({
+        entry: ev,
+        lines: wrapped,
+        total_h: block_h,
+      })
+      used_h += needed
+    }
+
+    //Chronological top-to-bottom, strictly top-aligned directly beneath the table header
+    visible_blocks.reverse()
+
+    ctx.textAlign = 'left'
+    ctx.textBaseline = 'top'
+    let cur_y = inner_top
+    let total_visible = visible_blocks.length
+    let body_text_col = event_bg_op >= 0.20 ? 'rgba(244, 246, 250, 0.94)' : table_palette.font_css
+
+    for (let i = 0; i < total_visible; i++) {
+      let blk = visible_blocks[i]
+      let age_frac = total_visible > 1 ? i/(total_visible - 1) : 1
+      let alpha = blk.entry.is_recent ? 1.0 : (0.68 + age_frac*0.32)
+
+      if (i > 0) {
+        let sep_y = Math.round(cur_y - item_gap*0.5) + 0.5
+        ctx.strokeStyle = row_sep_css
+        ctx.lineWidth = 0.75
+        ctx.beginPath()
+        ctx.moveTo(inner_x, sep_y)
+        ctx.lineTo(inner_x + inner_w, sep_y)
+        ctx.stroke()
+      }
+
+      ctx.save()
+      ctx.globalAlpha = alpha
+      for (let l = 0; l < blk.lines.length; l++) {
+        let line_str = blk.lines[l]
+        let ly = cur_y + l*line_h
+        if (l === 0) {
+          let sep_idx = line_str.indexOf(': ')
+          if (sep_idx > 0) {
+            let date_part = line_str.slice(0, sep_idx + 1)
+            let rest_part = line_str.slice(sep_idx + 1)
+            ctx.font = `700 ${text_font_sz}px ${FONT_FAMILY}`
+            drawCrispText(ctx, date_part, inner_x, ly, col.color, table_palette, use_halo)
+            let date_w = ctx.measureText(date_part).width
+            ctx.font = `500 ${text_font_sz}px ${FONT_FAMILY}`
+            drawCrispText(ctx, rest_part, inner_x + date_w, ly, body_text_col, table_palette, use_halo)
+          } else {
+            ctx.font = `700 ${text_font_sz}px ${FONT_FAMILY}`
+            drawCrispText(ctx, line_str, inner_x, ly, col.color, table_palette, use_halo)
+          }
+        } else {
+          ctx.font = `500 ${text_font_sz}px ${FONT_FAMILY}`
+          drawCrispText(ctx, line_str, inner_x, ly, body_text_col, table_palette, use_halo)
+        }
+      }
+      ctx.restore()
+
+      opts.hitTargets.push({
+        color: col.color,
+        detailLines: [
+          col.label,
+          blk.entry.text.replace(/\s*—\s*/g, ': '),
+        ],
+        quadrant: opts.quadrant as any,
+        rect: { h: blk.total_h + 2, w: inner_w, x: inner_x, y: cur_y },
+        title: blk.entry.date_label,
+      })
+
+      cur_y += blk.total_h + item_gap
+    }
+
+    ctx.restore()
+  }
 }
 
 
 /**
- * Word-wraps a string into at most `arg3_max_lines` lines fitting within `arg2_max_w` pixels.
+ * Word-wraps a string into at most `arg3_max_lines` lines fitting within `arg2_max_w` pixels,
+ * truncating overflow cleanly with a trailing full stop `.`.
  *
  * @param {CanvasRenderingContext2D} arg0_ctx
  * @param {string} arg1_text
@@ -272,7 +358,7 @@ function wrapTextLines (
   //Convert from parameters
   let ctx = arg0_ctx
   let max_lines = Math.max(1, arg3_max_lines)
-  let max_w = Math.max(30, arg2_max_w)
+  let max_w = Math.max(24, arg2_max_w)
   let text = arg1_text
 
   //Declare local instance variables

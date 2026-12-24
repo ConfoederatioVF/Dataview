@@ -24,6 +24,7 @@ import {
   type OverlayDateConfig,
   type OverlayGraphConfig,
   type ProjectionType,
+  type RasterLayerVisualState,
   type ScaleType,
   type StadesterConfig,
 } from '@framework/geopng/types.ts'
@@ -78,6 +79,7 @@ export interface UseAppSettingsPersistenceOptions {
   mapmodes_expanded_nodes: Record<string, boolean>
   max_val_override: string
   min_val_override: string
+  non_land_opacity_by_layer?: Record<string, number>
   opacity: number
   open_folders: Record<string, boolean>
   overlay_date_config: OverlayDateConfig
@@ -87,6 +89,7 @@ export interface UseAppSettingsPersistenceOptions {
   playback_speed: number
   playback_speed_mode: 'preset' | 'custom'
   projection: ProjectionType
+  raster_states?: Record<string, RasterLayerVisualState>
   reset_nonce: number
   rsna_config: RsnaConfig
   scale_type: ScaleType
@@ -298,6 +301,8 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       active: Boolean(arg0_m.active),
       id: arg0_m.id,
     })),
+    nonLandOpacityByLayer: opts.non_land_opacity_by_layer ? { ...opts.non_land_opacity_by_layer } : undefined,
+    rasterStates: opts.raster_states ? { ...opts.raster_states } : undefined,
     overlayGraph: {
       appearance: {
         ...DEFAULT_OVERLAY_GRAPH_APPEARANCE,

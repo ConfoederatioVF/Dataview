@@ -23,6 +23,7 @@ import {
 } from '@framework/overlay_graph/overlay_graph_client.ts'
 import type {
   EvaluatedEventEntry,
+  EvaluatedEventsByCategory,
   EvaluatedPyramidsFrame,
   EvaluatedSectorsFrame,
 } from '@framework/overlay_graph/overlay_graph_extra_client.ts'
@@ -79,8 +80,10 @@ export interface OverlayGraphRenderOptions {
   columns?: number
   config: OverlayGraphConfig
   dpr: number
+  eventBoxBgOpacity?: number
   eventBoxWidthPx?: number
   events?: EvaluatedEventEntry[]
+  eventsByCategory?: EvaluatedEventsByCategory | null
   fontScale?: number
   frame: EvaluatedOverlayGraphFrame
   graphWidthPct?: number
@@ -350,11 +353,13 @@ export function renderOverlayGraphCanvas (
     } else if (chart_id === 'events') {
       renderEventsBoxQuadrant(ctx, box, opts.events || [], {
         config: opts.config,
+        eventBoxBgOpacity: opts.eventBoxBgOpacity,
         eventLabels: opts.titles.eventLabels || {
-          inventions: 'Inventions',
+          inventions: 'Science',
           politics: 'Politics',
           society: 'Society',
         },
+        eventsByCategory: opts.eventsByCategory,
         hitTargets: hit_targets,
         isLightMode: opts.isLightMode,
         noDataLabel: opts.titles.noData,
@@ -432,7 +437,89 @@ function renderCitiesBarQuadrant (
   let plot_h = Math.max(24, box.y + box.h - top_y - 4)
   let max_pop = cities[0].population || 1
   let n = cities.length
-  let row_h = plot_h/n
+  let single_row_h = plot_h/n
+  let use_two_cols = single_row_h < 11*scale && n >= 8 && box.w >= 220
+
+  if (use_two_cols) {
+    //Two-column overflow layout so all Top N settlements render cleanly with zero skipped labels
+    let col_gap = 8
+    let total_w = Math.max(120, box.w - 4)
+    let half_col_w = Math.floor((total_w - col_gap)/2)
+    let sub_lbl_w = Math.max(40, Math.min(Math.floor(half_col_w*0.42), Math.round(68*scale)))
+    let sub_val_w = Math.max(24, Math.round(30*scale))
+    let sub_bar_max_w = Math.max(22, half_col_w - sub_lbl_w - sub_val_w - 6)
+    let per_col = Math.ceil(n/2)
+    let row_h = plot_h/Math.max(1, per_col)
+    let bar_h = Math.max(2, Math.min(row_h*0.72, row_h - 1.5))
+    let fit_font = Math.max(7.4, Math.min(label_sz, row_h*0.86))
+
+    ctx.font = `600 ${fit_font}px ${FONT_FAMILY}`
+    ctx.textBaseline = 'middle'
+
+    for (let col_i = 0; col_i < 2; col_i++) {
+      let cx = box.x + 2 + col_i*(half_col_w + col_gap)
+      let bx0 = cx + sub_lbl_w
+
+      if (app.showGridlines && sub_bar_max_w >= 32) {
+        ctx.strokeStyle = palette.grid_css
+        ctx.lineWidth = 0.75
+        for (let g = 1; g <= 2; g++) {
+          let gx = Math.round(bx0 + (sub_bar_max_w*g)/2) + 0.5
+          ctx.beginPath()
+          ctx.moveTo(gx, top_y)
+          ctx.lineTo(gx, top_y + plot_h)
+          ctx.stroke()
+        }
+      }
+
+      ctx.strokeStyle = palette.axis_css
+      ctx.lineWidth = 1
+      ctx.beginPath()
+      ctx.moveTo(Math.round(bx0) + 0.5, top_y)
+      ctx.lineTo(Math.round(bx0) + 0.5, top_y + plot_h)
+      ctx.stroke()
+
+      let start_i = col_i*per_col
+      let end_i = Math.min(n, start_i + per_col)
+      for (let i = start_i; i < end_i; i++) {
+        let city = cities[i]
+        let ry = top_y + (i - start_i)*row_h
+        let cy = ry + row_h/2
+        let bw = Math.max(2, (city.population/max_pop)*sub_bar_max_w)
+        let raw_colour = app.strokeColourMode === 'custom'
+          ? app.customStrokeColour
+          : ensureLegibleStrokeColour(city.color, opts.isLightMode)
+
+        ctx.save()
+        ctx.globalAlpha = Math.max(0.15, Math.min(1, app.barOpacity))
+        ctx.fillStyle = raw_colour
+        ctx.fillRect(bx0 + 1, ry + (row_h - bar_h)/2, bw, bar_h)
+        ctx.restore()
+
+        ctx.textAlign = 'right'
+        let trimmed_name = truncateOverlayText(ctx, city.name, sub_lbl_w - 4)
+        drawCrispText(ctx, trimmed_name, bx0 - 4, cy, palette.font_css, palette, halo)
+
+        ctx.textAlign = 'left'
+        let val_str = formatEuropeanAbbrev(city.population, 1)
+        drawCrispText(ctx, val_str, bx0 + bw + 3, cy, palette.muted_font_css, palette, halo)
+
+        opts.hitTargets.push({
+          color: raw_colour,
+          detailLines: [
+            `#${city.rank} · ${formatEuropeanAbbrev(city.population, 2)}`,
+            ...(city.region ? [city.region] : []),
+          ],
+          quadrant: opts.quadrant,
+          rect: { h: Math.max(6, row_h), w: half_col_w, x: cx, y: ry },
+          title: city.name,
+        })
+      }
+    }
+    return
+  }
+
+  let row_h = single_row_h
   let bar_h = Math.max(2, Math.min(row_h*0.72, row_h - 1.5))
   let fit_font = Math.max(7.5, Math.min(label_sz, row_h*0.86))
 
@@ -1044,14 +1131,14 @@ function renderLineQuadrant (
     drawCrispText(ctx, final_txt, label_x, lb.y, lbl_colour, palette, halo)
   }
 
-  //Overflow polity list placed cleanly inside the left side of the line plot (never occluding Y-axis number breaks)
+  //Overflow polity list placed cleanly inside the left side of the line plot (2+ columns when overflowing)
   if (overflow.length > 0 && plot_w >= 64) {
     let ov_gap = lbl_font + 2.8
     let col_rows = Math.max(1, Math.floor((plot_h - 6)/ov_gap))
     let inner_x0 = plot_x + 6
     let inner_w = Math.max(24, plot_w - 14)
-    let col_gap_ov = 8
-    let min_col_w = Math.max(44, Math.round(54*scale))
+    let col_gap_ov = 7
+    let min_col_w = Math.max(40, Math.round(48*scale))
     let max_cols = Math.max(1, Math.floor((inner_w + col_gap_ov)/(min_col_w + col_gap_ov)))
     let eff_cols = Math.min(Math.max(1, Math.ceil(overflow.length/col_rows)), max_cols)
     let col_w = eff_cols === 1

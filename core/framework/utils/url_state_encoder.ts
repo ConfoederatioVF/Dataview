@@ -461,6 +461,10 @@ export function buildShareUrl (
       b_diff.fillOpacity = snap.historicalBordersConfig.fillOpacity
     if ((snap.historicalBordersConfig.lineStyle || 'solid') !== def_ls)
       b_diff.lineStyle = snap.historicalBordersConfig.lineStyle
+    if (snap.historicalBordersConfig.showNationalLabels)
+      b_diff.showNationalLabels = true
+    if (snap.historicalBordersConfig.showNativeNames)
+      b_diff.showNativeNames = true
     if (bord_ds === 'adm_unified_borders' && snap.historicalBordersConfig.unifiedTiers)
       b_diff.unifiedTiers = snap.historicalBordersConfig.unifiedTiers
 
@@ -635,6 +639,10 @@ function serialiseBorderOverrides (arg0_borders: Partial<HistoricalBordersConfig
     parts.push(`fo:${formatCompactNumber(b.fillOpacity, 2)}`)
   if (b.lineStyle)
     parts.push(`ls:${encodeIdOrFallback('border_line_styles', b.lineStyle)}`)
+  if (b.showNationalLabels)
+    parts.push('nl:1')
+  if (b.showNativeNames)
+    parts.push('nn:1')
   if (b.unifiedTiers) {
     let ut = b.unifiedTiers
     if (ut.adm0Visible !== DEFAULT_UNIFIED_TIERS.adm0Visible)
@@ -751,17 +759,31 @@ function serialiseOverlayGraphOverrides (
     parts.push(`bm:${og.borderMode}`)
   if (og.locked)
     parts.push('lk:1')
-  if (og.chartOrder && og.chartOrder.length === 4) {
-    let code_map: Record<string, string> = { cities: 'c', economy: 'e', gini: 'g', population: 'p' }
+  if (og.chartOrder && og.chartOrder.length > 0) {
+    let code_map: Record<string, string> = {
+      area: 'a',
+      cities: 'c',
+      economy: 'e',
+      events: 'v',
+      gini: 'g',
+      population: 'p',
+      pyramids: 'y',
+      sectors: 's',
+    }
     let ord_str = og.chartOrder.map((arg0_id) => code_map[arg0_id] || '').join('')
-    if (ord_str.length === 4 && ord_str !== 'epgc')
+    if (ord_str.length > 0 && ord_str !== 'epgc')
       parts.push(`ord:${ord_str}`)
   }
+  if (og.eventBoxWidthPx !== undefined && Math.round(og.eventBoxWidthPx) !== (def_cfg.eventBoxWidthPx ?? 540))
+    parts.push(`ebw:${Math.round(og.eventBoxWidthPx)}`)
   if (og.counts) {
     if (og.counts.nw !== undefined && og.counts.nw !== def_cfg.counts.nw) parts.push(`nw:${Math.round(og.counts.nw)}`)
     if (og.counts.sw !== undefined && og.counts.sw !== def_cfg.counts.sw) parts.push(`sw:${Math.round(og.counts.sw)}`)
     if (og.counts.ne !== undefined && og.counts.ne !== def_cfg.counts.ne) parts.push(`ne:${Math.round(og.counts.ne)}`)
     if (og.counts.se !== undefined && og.counts.se !== def_cfg.counts.se) parts.push(`se:${Math.round(og.counts.se)}`)
+    if (og.counts.area !== undefined && og.counts.area !== (def_cfg.counts.area ?? 20)) parts.push(`ar:${Math.round(og.counts.area)}`)
+    if (og.counts.pyramids !== undefined && og.counts.pyramids !== (def_cfg.counts.pyramids ?? 10)) parts.push(`py:${Math.round(og.counts.pyramids)}`)
+    if (og.counts.sectors !== undefined && og.counts.sectors !== (def_cfg.counts.sectors ?? 10)) parts.push(`sc:${Math.round(og.counts.sectors)}`)
   }
   if (og.size) {
     if (og.size.width !== undefined && Math.round(og.size.width) !== def_cfg.size.width)
@@ -809,6 +831,8 @@ function serialiseOverlayGraphOverrides (
       parts.push(`fs:${formatCompactNumber(a.fontScale, 2)}`)
     if (a.backgroundOpacity !== undefined && Math.abs(a.backgroundOpacity - def_app.backgroundOpacity) > 0.005)
       parts.push(`bgo:${formatCompactNumber(a.backgroundOpacity, 2)}`)
+    if (a.eventBoxBgOpacity !== undefined && Math.abs(a.eventBoxBgOpacity - (def_app.eventBoxBgOpacity ?? 0.55)) > 0.005)
+      parts.push(`ebo:${formatCompactNumber(a.eventBoxBgOpacity, 2)}`)
     if (a.showTextHalo !== undefined && a.showTextHalo !== def_app.showTextHalo)
       parts.push(`th:${a.showTextHalo ? 1 : 0}`)
     if (a.showGridlines !== undefined && a.showGridlines !== def_app.showGridlines)

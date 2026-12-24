@@ -115,31 +115,73 @@ export function computeOverlayGraphLayout (
   }
   let rows = Math.max(1, Math.ceil(n/cols))
   let pad_outer = 6
-  let col_gap = Math.round(10*Math.min(1.3, scale))
-  let row_gap = 10
+  let col_gap = Math.round(8*Math.min(1.25, scale))
+  let row_gap = 8
   let avail_w = Math.max(80, w - pad_outer*2 - col_gap*(cols - 1))
   let avail_h = Math.max(60, h - pad_outer*2 - row_gap*(rows - 1))
 
-  //Determine per-column pixel widths (honouring adjustable Event Box width when docked alongside other charts)
-  let col_widths: number[] = new Array(cols).fill(0)
+  //Determine natural horizontal weight per column so compact charts (pyramids/sectors) never produce deadspace
+  let col_weights: number[] = new Array(cols).fill(0)
+  let chartHorizontalWeight = (arg0_id: OverlayGraphChartId): number => {
+    if (arg0_id === 'pyramids')
+      return 0.94
+    if (arg0_id === 'sectors' || arg0_id === 'cities' || arg0_id === 'gini')
+      return 0.96
+    if (isOverlayLineChart(arg0_id))
+      return 1.16
+    return 1.0
+  }
   let event_cols = new Set<number>()
   for (let i = 0; i < n; i++) {
-    if (chart_order[i] === 'events')
-      event_cols.add(i%cols)
+    let c_idx = i%cols
+    let cid = chart_order[i]
+    if (cid === 'events')
+      event_cols.add(c_idx)
+    let wt = chartHorizontalWeight(cid)
+    if (wt > col_weights[c_idx])
+      col_weights[c_idx] = wt
   }
 
+  //Determine per-column pixel widths (honouring adjustable Event Box width + proportional non-event chart widths)
+  let col_widths: number[] = new Array(cols).fill(0)
   if (cols > 1 && event_cols.size > 0 && event_cols.size < cols && event_box_width_px && event_box_width_px > 0) {
-    let min_other_col = Math.max(120, Math.floor(avail_w*0.24))
-    let max_event_w = Math.max(140, avail_w - (cols - event_cols.size)*min_other_col)
-    let clamped_ev_w = Math.max(140, Math.min(Math.floor(max_event_w/event_cols.size), Math.round(event_box_width_px)))
+    let min_other_col = Math.max(120, Math.floor(avail_w*0.18))
+    let max_event_w = Math.max(200, avail_w - (cols - event_cols.size)*min_other_col)
+    let clamped_ev_w = Math.max(180, Math.min(Math.floor(max_event_w/event_cols.size), Math.round(event_box_width_px)))
     let rem_w = Math.max(80, avail_w - clamped_ev_w*event_cols.size)
-    let other_w = Math.floor(rem_w/(cols - event_cols.size))
-    for (let c = 0; c < cols; c++)
-      col_widths[c] = event_cols.has(c) ? clamped_ev_w : other_w
+    let sum_other_wt = 0
+    for (let c = 0; c < cols; c++) {
+      if (!event_cols.has(c))
+        sum_other_wt += col_weights[c] || 1
+    }
+    let assigned_other = 0
+    let last_other_col = -1
+    for (let c = 0; c < cols; c++) {
+      if (event_cols.has(c)) {
+        col_widths[c] = clamped_ev_w
+      } else {
+        last_other_col = c
+        let cw = Math.floor(rem_w*((col_weights[c] || 1)/Math.max(0.01, sum_other_wt)))
+        col_widths[c] = cw
+        assigned_other += cw
+      }
+    }
+    if (last_other_col >= 0)
+      col_widths[last_other_col] += rem_w - assigned_other
   } else {
-    let base_col_w = Math.floor(avail_w/cols)
+    let sum_wt = 0
     for (let c = 0; c < cols; c++)
-      col_widths[c] = c === cols - 1 ? (avail_w - base_col_w*(cols - 1)) : base_col_w
+      sum_wt += col_weights[c] || 1
+    let assigned = 0
+    for (let c = 0; c < cols; c++) {
+      if (c === cols - 1) {
+        col_widths[c] = Math.max(40, avail_w - assigned)
+      } else {
+        let cw = Math.floor(avail_w*((col_weights[c] || 1)/Math.max(0.01, sum_wt)))
+        col_widths[c] = cw
+        assigned += cw
+      }
+    }
   }
 
   let col_x_starts: number[] = new Array(cols).fill(pad_outer)
@@ -148,8 +190,9 @@ export function computeOverlayGraphLayout (
 
   let base_row_h = Math.floor(avail_h/rows)
   let graph_width_ratio = Math.max(0.45, Math.min(0.85, (graph_width_pct ?? 66)/100))
-  let tick_pad = Math.round(34*scale)
-  let val_pad = Math.max(32, Math.round(38*scale))
+  let max_line_label_w = Math.round((86 + (1 - graph_width_ratio)*48)*scale)
+  let tick_pad = Math.round(30*scale)
+  let val_pad = Math.max(30, Math.round(36*scale))
 
   let slots: OverlayGraphSlotLayout[] = []
   let first_plot_w = 0
@@ -166,27 +209,38 @@ export function computeOverlayGraphLayout (
     //If the last row has fewer charts than `cols`, expand single trailing chart cleanly unless multi-column
     let items_in_row = row_idx === rows - 1 ? (n - row_idx*cols) : cols
     let box_w = col_w
-    if (items_in_row === 1 && cols > 1 && chart_id !== 'events')
+    if (chart_id === 'events' && event_box_width_px && event_box_width_px > 0) {
+      if (cols === 1) {
+        box_w = n === 1
+          ? avail_w
+          : Math.max(180, Math.min(avail_w, Math.round(event_box_width_px)))
+      } else if (items_in_row === 1) {
+        box_w = Math.max(180, Math.min(w - pad_outer*2, Math.round(event_box_width_px)))
+      }
+    } else if (items_in_row === 1 && cols > 1 && chart_id !== 'events') {
       box_w = Math.max(col_w, w - pad_outer*2)
+    }
 
-    let city_pad = Math.min(Math.floor(box_w*0.30), Math.max(58, Math.round(84*scale)))
+    let city_pad = Math.min(Math.floor(box_w*0.26), Math.max(50, Math.round(68*scale)))
+    let sector_pad = Math.min(Math.floor(box_w*0.24), Math.max(46, Math.round(60*scale)))
     let axis_pad_left = chart_id === 'events'
-      ? 6
-      : ((chart_id === 'cities' || chart_id === 'sectors') ? city_pad : tick_pad)
+      ? 4
+      : (chart_id === 'sectors' ? sector_pad : (chart_id === 'cities' ? city_pad : tick_pad))
 
     let avail_inner = Math.max(40, box_w - axis_pad_left - 4)
     let plot_w = avail_inner
     if (isOverlayLineChart(chart_id)) {
-      plot_w = Math.max(40, Math.floor(avail_inner*graph_width_ratio))
+      let min_plot_from_cap = Math.max(40, avail_inner - max_line_label_w)
+      plot_w = Math.max(min_plot_from_cap, Math.floor(avail_inner*graph_width_ratio))
     } else if (chart_id === 'pyramids') {
-      let legend_w = Math.max(66, Math.min(Math.floor(avail_inner*0.38), Math.round(92*scale)))
+      let legend_w = Math.max(52, Math.min(Math.floor(avail_inner*0.30), Math.round(68*scale)))
       plot_w = Math.max(54, avail_inner - legend_w)
     } else if (chart_id === 'cities') {
       plot_w = Math.max(36, avail_inner - val_pad)
     } else if (chart_id === 'sectors') {
-      plot_w = Math.max(40, avail_inner - 6)
+      plot_w = Math.max(40, avail_inner - 4)
     } else if (chart_id === 'events') {
-      plot_w = Math.max(60, box_w - 12)
+      plot_w = Math.max(60, box_w - 8)
     }
 
     if (i === 0)
@@ -372,20 +426,20 @@ function computeClassic2x2Layout (
   let avail_total_w = Math.max(160, w - 12)
   let bl = chart_order[2]
   let br = chart_order[3]
-  let city_pad = Math.min(Math.floor(avail_total_w*0.16), Math.max(64, Math.round(86*scale)))
-  let col_gap = Math.round(10*Math.min(1.3, scale))
-  let gap_y = 10
+  let city_pad = Math.min(Math.floor(avail_total_w*0.14), Math.max(52, Math.round(68*scale)))
+  let col_gap = Math.round(6*Math.min(1.25, scale))
+  let gap_y = 8
   let graph_width_ratio = Math.max(0.45, Math.min(0.85, (graph_width_pct ?? 66)/100))
   let half_h = Math.max(70, Math.floor((h - 12 - gap_y)/2))
   let label_ratio = (1 - graph_width_ratio)/graph_width_ratio
-  let max_label_w = Math.round((132 + (1 - graph_width_ratio)*96)*scale)
+  let max_label_w = Math.round((86 + (1 - graph_width_ratio)*48)*scale)
   let min_label_w = 24
   let pad_outer = 6
   let slot_keys = ['nw', 'ne', 'sw', 'se']
-  let tick_pad = Math.round(34*scale)
+  let tick_pad = Math.round(30*scale)
   let tl = chart_order[0]
   let tr = chart_order[1]
-  let val_pad = Math.max(34, Math.round(40*scale))
+  let val_pad = Math.max(30, Math.round(36*scale))
 
   //Function body
   let bot_h = Math.max(70, h - pad_outer*2 - gap_y - half_h)

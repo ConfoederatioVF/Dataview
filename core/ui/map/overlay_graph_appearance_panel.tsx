@@ -393,7 +393,8 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
   let font_colour_mode: OverlayGraphFontColourMode = app.fontColourMode === 'constant' || app.fontColour !== 'auto'
     ? 'constant'
     : 'polity'
-  let active_win_event_w = Math.max(160, Math.min(680, Math.round(active_win.eventBoxWidthPx ?? config.eventBoxWidthPx ?? 280)))
+  let active_win_event_bg_op = Math.max(0, Math.min(0.95, active_win.eventBoxBgOpacity ?? app.eventBoxBgOpacity ?? 0.55))
+  let active_win_event_w = Math.max(240, Math.min(1200, Math.round(active_win.eventBoxWidthPx ?? config.eventBoxWidthPx ?? 540)))
   let active_win_font_scale = Math.max(0.7, Math.min(1.6, active_win.fontScale ?? app.fontScale ?? 1.0))
   let active_win_locked = active_win.locked !== undefined ? Boolean(active_win.locked) : Boolean(config.locked)
   let active_win_title = og_t.windowLabel
@@ -744,18 +745,50 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
               </div>
               <Slider
                 value={[active_win_event_w]}
-                min={160}
-                max={680}
+                min={240}
+                max={1200}
                 step={10}
                 onValueChange={(arg0_v: number[]) => {
                   let next_w = arg0_v[0]
+                  let prev_ev_w = active_win.eventBoxWidthPx ?? config.eventBoxWidthPx ?? 540
                   let is_single_events = active_win.charts.length === 1 && active_win.charts[0] === 'events'
+                  let has_events_in_win = active_win.charts.includes('events')
+                  let next_win_size = active_win.size
+                  if (is_single_events) {
+                    next_win_size = { ...active_win.size, width: next_w }
+                  } else if (has_events_in_win) {
+                    let delta = next_w - prev_ev_w
+                    let eff_cols = active_win.columns || (active_win.charts.length <= 4 ? 2 : (active_win.charts.length <= 6 ? 3 : 4))
+                    let min_needed = eff_cols > 1 ? (next_w + (eff_cols - 1)*220 + 24) : (next_w + 16)
+                    let grown_w = Math.max(min_needed, Math.round(active_win.size.width + delta))
+                    let max_vp_w = typeof window !== 'undefined' ? Math.max(480, window.innerWidth - 24) : 1600
+                    next_win_size = { ...active_win.size, width: Math.max(360, Math.min(max_vp_w, grown_w)) }
+                  }
                   updateActiveWindow({
                     eventBoxWidthPx: next_w,
-                    ...(is_single_events ? { size: { ...active_win.size, width: next_w } } : {}),
+                    ...(has_events_in_win ? { size: next_win_size } : {}),
                   })
                   if (!is_multi_window)
                     set_config((arg0_prev) => ({ ...arg0_prev, eventBoxWidthPx: next_w }))
+                }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">{og_t.eventBoxBgOpacity || 'Event Box Underlay Opacity'}</span>
+                <span className="font-bold tabular-nums">{Math.round(active_win_event_bg_op*100)}%</span>
+              </div>
+              <Slider
+                value={[Math.round(active_win_event_bg_op*100)]}
+                min={0}
+                max={95}
+                step={1}
+                onValueChange={(arg0_v: number[]) => {
+                  let next_op = arg0_v[0]/100
+                  updateActiveWindow({ eventBoxBgOpacity: next_op })
+                  if (!is_multi_window)
+                    updateAppearance({ eventBoxBgOpacity: next_op })
                 }}
               />
             </div>

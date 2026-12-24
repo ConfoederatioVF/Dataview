@@ -83,11 +83,9 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
   let max_val_override = props.maxValOverride
   let min_val_override = props.minValOverride
   let on_change_raster_legend_opacity = props.onChangeRasterLegendOpacity
-  let on_change_raster_opacity = props.onChangeRasterOpacity
   let on_focus_raster = props.onFocusRaster
   let on_remove_raster = props.onRemoveRaster
   let on_toggle = props.onToggle
-  let opacity = props.opacity
   let percentile_list = props.percentileList
   let scale_type = props.scaleType
   let set_absolute_breaks = props.setAbsoluteBreaks
@@ -101,7 +99,6 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
   let set_log_sigma = props.setLogSigma
   let set_max_val_override = props.setMaxValOverride
   let set_min_val_override = props.setMinValOverride
-  let set_opacity = props.setOpacity
   let set_percentile_list = props.setPercentileList
   let set_scale_type = props.setScaleType
   let t = props.t
@@ -137,7 +134,7 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
 
       {is_open && (
         <div className="p-[var(--padding)] space-y-[var(--padding)] text-[var(--body-font-size)] border-t border-border">
-          {/* Active Rasters Stack: Per-Raster Opacity & Legend Opacity + Focus Switcher */}
+          {/* Active Rasters Stack: Focus Switcher & Legend Opacity (Layer Opacity lives in Analysis -> Layer Order) */}
           {active_raster_items.length > 0 && (
             <div className="space-y-2 pb-2 border-b border-border" data-active-rasters-stack="true">
               <div className="flex items-center justify-between">
@@ -185,27 +182,6 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
                           <Icon name="close" className="text-xs" />
                         </button>
                       )}
-                    </div>
-
-                    {/* Per-Raster Map Opacity */}
-                    <div className="space-y-1">
-                      <div className="flex justify-between items-center text-[var(--body-font-size)]">
-                        <span className="text-muted-foreground">{t.sidebar.visualisation.opacity}</span>
-                        <span className="text-foreground font-bold tabular-nums">
-                          {Math.round(arg0_item.opacity*100)}%
-                        </span>
-                      </div>
-                      <Slider
-                        aria-label={`${arg0_item.name} ${t.sidebar.visualisation.opacity}`}
-                        value={[Math.round(arg0_item.opacity*100)]}
-                        min={0}
-                        max={100}
-                        step={1}
-                        onValueChange={(arg0_vals: number[]) => {
-                          if (on_change_raster_opacity)
-                            on_change_raster_opacity(arg0_item.layerId, arg0_vals[0]/100)
-                        }}
-                      />
                     </div>
 
                     {/* Per-Raster Legend Opacity */}
@@ -389,45 +365,25 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
             </>
           )}
 
-          {/* Layer Opacity & Legend Opacity (single/manual raster fallback when not shown in Active Rasters stack) */}
-          {active_raster_items.length === 0 && (
-            <>
-              <div className="space-y-1.5">
-                <div className="flex justify-between items-center text-[var(--body-font-size)]">
-                  <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">{t.sidebar.visualisation.opacity}</Label>
-                  <span className="text-foreground font-bold text-[var(--body-font-size)]">
-                    {Math.round(opacity*100)}%
-                  </span>
-                </div>
-                <Slider
-                  value={[Math.round(opacity*100)]}
-                  min={0}
-                  max={100}
-                  step={1}
-                  onValueChange={(arg0_vals: number[]) => set_opacity(arg0_vals[0]/100)}
-                />
+          {/* Legend Opacity (single/manual raster fallback; map layer opacity lives in Analysis -> Layer Order) */}
+          {active_raster_items.length === 0 && set_legend_opacity && (
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center text-[var(--body-font-size)]">
+                <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">
+                  {t.sidebar.visualisation.legendOpacity || 'Legend Opacity'}
+                </Label>
+                <span className="text-foreground font-bold text-[var(--body-font-size)]">
+                  {Math.round(legend_opacity*100)}%
+                </span>
               </div>
-
-              {set_legend_opacity && (
-                <div className="space-y-1.5">
-                  <div className="flex justify-between items-center text-[var(--body-font-size)]">
-                    <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">
-                      {t.sidebar.visualisation.legendOpacity || 'Legend Opacity'}
-                    </Label>
-                    <span className="text-foreground font-bold text-[var(--body-font-size)]">
-                      {Math.round(legend_opacity*100)}%
-                    </span>
-                  </div>
-                  <Slider
-                    value={[Math.round(legend_opacity*100)]}
-                    min={0}
-                    max={100}
-                    step={1}
-                    onValueChange={(arg0_vals: number[]) => set_legend_opacity(arg0_vals[0]/100)}
-                  />
-                </div>
-              )}
-            </>
+              <Slider
+                value={[Math.round(legend_opacity*100)]}
+                min={0}
+                max={100}
+                step={1}
+                onValueChange={(arg0_vals: number[]) => set_legend_opacity(arg0_vals[0]/100)}
+              />
+            </div>
           )}
 
           {/* Legend Title (Supports line breaks) */}

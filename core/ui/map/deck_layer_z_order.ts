@@ -1,8 +1,8 @@
 /**
  * Canonical Deck.gl layer z-order compositor.
- * Assembles basemap, graticule, user-ordered rasters and overlays, and guarantees that
- * Nelson Native Names always render strictly above every raster layer and strictly beneath
- * every vector, settlement, and label overlay.
+ * Assembles basemap, graticule, and user-ordered rasters, overlays, and Nelson Native Names.
+ * By default Native Names sit above rasters and beneath overlays, whilst remaining freely
+ * reorderable by the user via Analysis -> Layer Order.
  *
  * @module core/ui/map/deck_layer_z_order
  */
@@ -29,6 +29,7 @@ export let DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER: string[] = [
   'historical_borders',
   'circle_sizing',
   'spike_map',
+  'native_names',
 ]
 
 
@@ -121,8 +122,7 @@ export function reconcileLayerZOrder (
 
 /**
  * Assembles the final bottom-to-top Deck.gl layer array obeying `arg1_z_order` (top-to-bottom),
- * whilst guaranteeing that `native_names` sits strictly above all raster layers and strictly beneath
- * every non-raster overlay layer.
+ * including user-adjustable z-index placement for `native_names` alongside rasters and overlays.
  *
  * @param {OrderedMapLayerBuckets} arg0_buckets
  * @param {string[]} arg1_z_order
@@ -168,6 +168,18 @@ export function assembleOrderedMapLayers (
       ordered_bottom_to_top.unshift(rk)
     }
   })
+
+  //If `native_names` is active but not yet listed in a legacy `z_order`, default it right above rasters and below overlays
+  if (!pushed_keys.has('native_names') && buckets.native_names.length > 0) {
+    pushed_keys.add('native_names')
+    let last_raster_idx = -1
+    for (let i = 0; i < ordered_bottom_to_top.length; i++) {
+      if (ordered_bottom_to_top[i].startsWith('raster:'))
+        last_raster_idx = i
+    }
+    ordered_bottom_to_top.splice(last_raster_idx + 1, 0, 'native_names')
+  }
+
   for (let i = DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER.length - 1; i >= 0; i--) {
     let ov = DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER[i]
     if (!pushed_keys.has(ov)) {
@@ -183,6 +195,8 @@ export function assembleOrderedMapLayers (
       list = buckets.rasters_by_id.get(arg0_key.slice('raster:'.length))
     } else if (arg0_key === 'historical_borders') {
       list = buckets.historical_borders
+    } else if (arg0_key === 'native_names') {
+      list = buckets.native_names
     } else if (arg0_key === 'stadester') {
       list = buckets.stadester
     } else if (arg0_key === 'spike_map') {
@@ -201,47 +215,9 @@ export function assembleOrderedMapLayers (
     }
   }
 
-  //4. Enforce Native Names invariant: strictly above all rasters and strictly underneath all overlays
-  let last_raster_idx = -1
-  for (let i = 0; i < ordered_bottom_to_top.length; i++) {
-    let k = ordered_bottom_to_top[i]
-    if (k.startsWith('raster:') && (buckets.rasters_by_id.get(k.slice('raster:'.length))?.length || 0) > 0)
-      last_raster_idx = i
-  }
-
-  let first_overlay_idx = -1
-  for (let i = 0; i < ordered_bottom_to_top.length; i++) {
-    let k = ordered_bottom_to_top[i]
-    if (!k.startsWith('raster:')) {
-      first_overlay_idx = i
-      break
-    }
-  }
-
-  //Determine native_names insertion index: after last raster, or before first overlay if an overlay was dragged below a raster
-  let native_insert_after_idx = last_raster_idx
-  if (first_overlay_idx !== -1 && native_insert_after_idx >= first_overlay_idx)
-    native_insert_after_idx = first_overlay_idx - 1
-
-  let native_inserted = false
-  let pushNativeNames = () => {
-    if (native_inserted)
-      return
-    native_inserted = true
-    for (let i = 0; i < buckets.native_names.length; i++)
-      if (buckets.native_names[i])
-        combined.push(buckets.native_names[i])
-  }
-
-  if (native_insert_after_idx < 0)
-    pushNativeNames()
-
-  for (let i = 0; i < ordered_bottom_to_top.length; i++) {
+  //4. Emit all user-ordered rasters, native names, and overlays bottom-to-top
+  for (let i = 0; i < ordered_bottom_to_top.length; i++)
     pushBucketForKey(ordered_bottom_to_top[i])
-    if (i === native_insert_after_idx)
-      pushNativeNames()
-  }
-  pushNativeNames()
 
   //5. Interactive highlights & active drawing tool stay on top for clear editing feedback
   for (let i = 0; i < buckets.highlights.length; i++)

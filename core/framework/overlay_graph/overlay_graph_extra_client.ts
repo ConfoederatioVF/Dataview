@@ -96,6 +96,37 @@ export function clearOverlayGraphExtraCaches (): void {
 }
 
 
+export interface EvaluatedEventsByCategory {
+  politics: EvaluatedEventEntry[]
+  science: EvaluatedEventEntry[]
+  society: EvaluatedEventEntry[]
+}
+
+
+/**
+ * Normalises a historical event date label so BC/AD suffixes have zero preceding space
+ * and positive years always display `AD` (e.g. `500BC`, `1787AD`, `24 August 1787AD`).
+ *
+ * @param {OverlayGraphEventItem} arg0_ev
+ *
+ * @returns {string}
+ */
+function formatEventDateLabel (arg0_ev: OverlayGraphEventItem): string {
+  let int_y = Math.trunc(arg0_ev.y)
+  if (int_y === 0)
+    int_y = 1
+  if (arg0_ev.d) {
+    let cleaned = arg0_ev.d.trim().replace(/\s+(BC|AD)\b/gi, (_arg0_m, arg1_era) => arg1_era.toUpperCase())
+    if (/(?:BC|AD)$/i.test(cleaned))
+      return cleaned
+    if (/\d$/.test(cleaned))
+      return `${cleaned}${int_y < 0 ? 'BC' : 'AD'}`
+    return cleaned
+  }
+  return int_y < 0 ? `${Math.abs(int_y)}BC` : `${int_y}AD`
+}
+
+
 /**
  * Evaluates recent historical events up to `arg1_current_year` in chronological order (newest last).
  *
@@ -120,7 +151,7 @@ export function evaluateOverlayEventsAtYear (
     return []
 
   //Declare local instance variables
-  let cutoff_year = Math.floor(current_year)
+  let cutoff_year = current_year
   let events = cache.events
   let hi = events.length
   let lo = 0
@@ -145,7 +176,7 @@ export function evaluateOverlayEventsAtYear (
 
   for (let i = start_idx; i < end_idx; i++) {
     let ev: OverlayGraphEventItem = events[i]
-    let date_label = ev.d || (ev.y < 0 ? `${Math.abs(ev.y)} BC` : String(ev.y))
+    let date_label = formatEventDateLabel(ev)
     out.push({
       category: ev.c,
       date_label,
@@ -157,6 +188,81 @@ export function evaluateOverlayEventsAtYear (
 
   //Return statement
   return out
+}
+
+
+/**
+ * Evaluates the latest historical events up to fractional `arg1_current_year` independently for
+ * each of the 3 Event Box table columns (`Politics`, `Society`, `Science`), guaranteeing every column
+ * remains richly populated even during years dominated by political events.
+ *
+ * @param {OverlayGraphEventsCache | null} arg0_cache
+ * @param {number} arg1_current_year
+ * @param {number} [arg2_max_per_category=18]
+ *
+ * @returns {EvaluatedEventsByCategory}
+ */
+export function evaluateOverlayEventsByCategoryAtYear (
+  arg0_cache: OverlayGraphEventsCache | null,
+  arg1_current_year: number,
+  arg2_max_per_category: number = 18
+): EvaluatedEventsByCategory {
+  //Convert from parameters
+  let cache = arg0_cache
+  let current_year = Number.isFinite(arg1_current_year) ? arg1_current_year : 1950
+  let max_per_cat = Math.max(4, Math.min(40, Math.round(arg2_max_per_category)))
+
+  //Guard clauses
+  if (!cache || !Array.isArray(cache.events) || cache.events.length === 0)
+    return { politics: [], science: [], society: [] }
+
+  //Declare local instance variables
+  let cutoff_year = current_year
+  let events = cache.events
+  let hi = events.length
+  let lo = 0
+  let politics: EvaluatedEventEntry[] = []
+  let science: EvaluatedEventEntry[] = []
+  let society: EvaluatedEventEntry[] = []
+
+  //Function body
+  for (let iter = 0; iter < 32 && lo < hi; iter++) {
+    let mid = (lo + hi) >> 1
+    if (events[mid].y <= cutoff_year)
+      lo = mid + 1
+    else
+      hi = mid
+  }
+
+  let end_idx = lo
+  if (end_idx <= 0)
+    return { politics, science, society }
+
+  let recent_span = current_year >= 1800 ? 3 : (current_year >= 1400 ? 15 : 80)
+
+  for (let i = end_idx - 1; i >= 0; i--) {
+    if (politics.length >= max_per_cat && society.length >= max_per_cat && science.length >= max_per_cat)
+      break
+    let ev: OverlayGraphEventItem = events[i]
+    let target = ev.c === 2 ? science : (ev.c === 1 ? society : politics)
+    if (target.length >= max_per_cat)
+      continue
+    let date_label = formatEventDateLabel(ev)
+    target.push({
+      category: ev.c,
+      date_label,
+      is_recent: (cutoff_year - ev.y) <= recent_span,
+      text: ev.t,
+      year: ev.y,
+    })
+  }
+
+  politics.reverse()
+  society.reverse()
+  science.reverse()
+
+  //Return statement
+  return { politics, science, society }
 }
 
 

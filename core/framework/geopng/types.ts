@@ -765,6 +765,7 @@ export interface OverlayGraphAppearanceConfig {
   backgroundOpacity: number
   barOpacity: number
   customStrokeColour: string
+  eventBoxBgOpacity?: number
   fontColour: string
   fontColourMode: OverlayGraphFontColourMode
   fontScale: number
@@ -813,6 +814,7 @@ export interface OverlayGraphSize {
 export interface OverlayCompositorWindow {
   charts: OverlayGraphChartId[]
   columns?: number
+  eventBoxBgOpacity?: number
   eventBoxWidthPx?: number
   fontScale?: number
   graphWidthPct?: number
@@ -883,6 +885,7 @@ export let DEFAULT_OVERLAY_GRAPH_APPEARANCE: OverlayGraphAppearanceConfig = {
   backgroundOpacity: 0,
   barOpacity: 0.85,
   customStrokeColour: '#c82828',
+  eventBoxBgOpacity: 0.55,
   fontColour: 'auto',
   fontColourMode: 'polity',
   fontScale: 1.0,
@@ -917,12 +920,12 @@ export let DEFAULT_OVERLAY_GRAPH_CONFIG: OverlayGraphConfig = {
     sw: 20,
   },
   enabled: false,
-  eventBoxWidthPx: 280,
+  eventBoxWidthPx: 540,
   locked: false,
   position: null,
   size: {
-    height: 400,
-    width: 740,
+    height: 540,
+    width: 540,
   },
 }
 

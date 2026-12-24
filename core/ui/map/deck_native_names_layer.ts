@@ -74,7 +74,23 @@ let INV_LN10 = 1/Math.LN10
 let LAND_GRID_H = 360
 let LAND_GRID_W = 720
 let LIGHT_BASEMAPS = new Set(['light', 'natgeo', 'osm', 'streets', 'topo', 'voyager'])
-let LUMINANCE_DARK_INK_THRESHOLD = 132
+let LUMINANCE_DARK_INK_THRESHOLD = 140
+//Exact 2,0 px EXTERNAL-ONLY screen halo math:
+//Two stacked TextLayers share one high-DPI TinySDF atlas (`fontSize: 64, radius: 24, buffer: 24`):
+//1. Halo layer (`getColor = outlineColor = halo_rgba`, `outlineWidth: 16.25`) draws a pure external 2,0 px silhouette
+//   (`0.75 * 16.25 * (10.5/64) = 2.00 px`) strictly behind every glyph.
+//2. Fill layer (`getColor = text_rgba`, `outlineWidth: 0`) bypasses Deck.gl's interior outline-mix branch completely,
+//   rendering razor-sharp untainted italic Karla strictly on top with zero internal glyph artefacting.
+let NATIVE_NAME_FONT_SETTINGS = {
+  buffer: 24,
+  cutoff: 0.25,
+  fontSize: 64,
+  radius: 24,
+  sdf: true,
+  smoothing: 0.05,
+}
+let NATIVE_NAME_HALO_OUTLINE_WIDTH = 16.25
+let NATIVE_NAME_MIN_SIZE_PX = 9
 let OVERLAY_EXCLUSION_PAD_PX = 6
 
 let cached_native_names: NelsonNativeNamesPayload | null = null
@@ -756,8 +772,8 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
     let lon = tup[3]/100
     let lat = tup[4]/100
     let font_scale = Math.max(0.75, Math.min(1.4, tup[5]/100))
-    //Compact cartographic sizing (`7,5–10,5 px`) so indigenous names blend subtly into the base map
-    let font_size_px = Math.max(7.2, Math.min(10.8, Math.round(font_scale*7.8*2)/2))
+    //Legible cartographic sizing matching settlement label minimum (`9–12,5 px`)
+    let font_size_px = Math.max(NATIVE_NAME_MIN_SIZE_PX, Math.min(12.5, Math.round(font_scale*9.8*2)/2))
 
     raw_candidates.push({
       fontScale: font_scale,
@@ -818,8 +834,9 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
     { anchor: 'end', ox: -8, oy: 8, penalty: 12 },
   ]
 
-  let dark_ink_items: NativeNameLabelDatum[] = []
-  let light_ink_items: NativeNameLabelDatum[] = []
+  let placed_items: NativeNameLabelDatum[] = []
+  let global_lum_sum = 0
+  let global_lum_count = 0
 
   for (let i = 0; i < raw_candidates.length; i++) {
     let cand = raw_candidates[i]
@@ -947,11 +964,10 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
 
     occupied.push(best_variant.box)
 
-    //Sample average surface luminance along the label's actual placed footprint to pick black vs white ink
-    let lum_sum = 0
-    let sample_fracs = [-0.36, -0.18, 0, 0.18, 0.36]
+    //Accumulate surface luminance across all visible labels to compute ONE globally consistent ink colour
+    let sample_fracs = [-0.30, 0, 0.30]
     for (let s_idx = 0; s_idx < sample_fracs.length; s_idx++) {
-      lum_sum += sampleSurfaceLuminanceAt(
+      global_lum_sum += sampleSurfaceLuminanceAt(
         best_variant.centerLon + sample_fracs[s_idx]*best_variant.spanLon,
         best_variant.centerLat,
         samplers,
@@ -959,9 +975,8 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
         is_light_mode,
         land_grid
       )
+      global_lum_count++
     }
-    let avg_lum = lum_sum/sample_fracs.length
-    let use_dark_ink = avg_lum >= LUMINANCE_DARK_INK_THRESHOLD
 
     let px = cand.lon
     let py = cand.lat
@@ -971,101 +986,75 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
       py = projected[1]
     }
 
-    let datum: NativeNameLabelDatum = {
+    placed_items.push({
       fontScale: cand.fontScale,
       fontSizePx: cand.fontSizePx,
-      isDarkInk: use_dark_ink,
+      isDarkInk: false,
       key: cand.key,
       pixelOffset: [best_variant.ox, best_variant.oy],
       position: [px, py, 0],
       rawCoords: [cand.lon, cand.lat],
       shortName: cand.shortName,
       textAnchor: best_variant.anchor,
-    }
-
-    if (use_dark_ink)
-      dark_ink_items.push(datum)
-    else
-      light_ink_items.push(datum)
+    })
   }
 
-  let out_layers: any[] = []
-  let all_visible = [...dark_ink_items, ...light_ink_items]
-  if (all_visible.length === 0)
-    return out_layers
+  if (placed_items.length === 0)
+    return []
 
-  let shared_charset = getNativeNamesCharset(all_visible)
+  //Globally consistent luminance: ALL native labels share one single ink + halo (never mixed white & black)
+  let global_avg_lum = global_lum_count > 0
+    ? (global_lum_sum/global_lum_count)
+    : (is_light_mode ? 220 : 28)
+  let use_global_dark_ink = global_avg_lum >= LUMINANCE_DARK_INK_THRESHOLD
+  for (let i = 0; i < placed_items.length; i++)
+    placed_items[i].isDarkInk = use_global_dark_ink
 
-  if (light_ink_items.length > 0) {
-    out_layers.push(
-      new TextLayer({
-        id: `atlas-nelson-native-names-light-${projection}`,
-        background: false,
-        billboard: true,
-        characterSet: shared_charset,
-        coordinateSystem: is_cartesian ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-        data: light_ink_items,
-        extensions: projection === 'Globe' ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
-        fontFamily: font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
-        fontSettings: {
-          buffer: 6,
-          fontSize: 64,
-          sdf: true,
-        },
-        fontWeight: 'italic 500',
-        getAlignmentBaseline: 'center',
-        getColor: [242, 244, 248, 212],
-        getPixelOffset: (arg0_d: NativeNameLabelDatum) => arg0_d.pixelOffset,
-        getPosition: (arg0_d: NativeNameLabelDatum) => arg0_d.position,
-        getSize: (arg0_d: NativeNameLabelDatum) => arg0_d.fontSizePx,
-        getText: (arg0_d: NativeNameLabelDatum) => arg0_d.shortName,
-        getTextAnchor: (arg0_d: NativeNameLabelDatum) => arg0_d.textAnchor,
-        outlineColor: [10, 14, 20, 148],
-        outlineWidth: 1.35,
-        parameters: FLAT_TEXT_PARAMS,
-        pickable: false,
-        sizeMaxPixels: 11,
-        sizeMinPixels: 7,
-        sizeUnits: 'pixels',
-      })
-    )
-  }
-
-  if (dark_ink_items.length > 0) {
-    out_layers.push(
-      new TextLayer({
-        id: `atlas-nelson-native-names-dark-${projection}`,
-        background: false,
-        billboard: true,
-        characterSet: shared_charset,
-        coordinateSystem: is_cartesian ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-        data: dark_ink_items,
-        extensions: projection === 'Globe' ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
-        fontFamily: font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
-        fontSettings: {
-          buffer: 6,
-          fontSize: 64,
-          sdf: true,
-        },
-        fontWeight: 'italic 500',
-        getAlignmentBaseline: 'center',
-        getColor: [15, 17, 22, 218],
-        getPixelOffset: (arg0_d: NativeNameLabelDatum) => arg0_d.pixelOffset,
-        getPosition: (arg0_d: NativeNameLabelDatum) => arg0_d.position,
-        getSize: (arg0_d: NativeNameLabelDatum) => arg0_d.fontSizePx,
-        getText: (arg0_d: NativeNameLabelDatum) => arg0_d.shortName,
-        getTextAnchor: (arg0_d: NativeNameLabelDatum) => arg0_d.textAnchor,
-        outlineColor: [250, 250, 246, 125],
-        outlineWidth: 1.15,
-        parameters: FLAT_TEXT_PARAMS,
-        pickable: false,
-        sizeMaxPixels: 11,
-        sizeMinPixels: 7,
-        sizeUnits: 'pixels',
-      })
-    )
+  let shared_charset = getNativeNamesCharset(placed_items)
+  //Exact Overlay Graph text & halo palette (`overlay_graph_draw_utils.ts`), split into external-only halo + pure fill layers
+  let text_rgba: [number, number, number, number] = use_global_dark_ink
+    ? [15, 15, 15, 248]
+    : [255, 255, 255, 248]
+  let halo_rgba: [number, number, number, number] = use_global_dark_ink
+    ? [255, 255, 255, 224]
+    : [0, 0, 0, 215]
+  let common_props = {
+    background: false,
+    billboard: true,
+    characterSet: shared_charset,
+    coordinateSystem: is_cartesian ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+    data: placed_items,
+    extensions: projection === 'Globe' ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
+    fontFamily: font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
+    fontSettings: NATIVE_NAME_FONT_SETTINGS,
+    fontWeight: 'italic 600',
+    getAlignmentBaseline: 'center' as const,
+    getPixelOffset: (arg0_d: NativeNameLabelDatum) => arg0_d.pixelOffset,
+    getPosition: (arg0_d: NativeNameLabelDatum) => arg0_d.position,
+    getSize: (arg0_d: NativeNameLabelDatum) => arg0_d.fontSizePx,
+    getText: (arg0_d: NativeNameLabelDatum) => arg0_d.shortName,
+    getTextAnchor: (arg0_d: NativeNameLabelDatum) => arg0_d.textAnchor,
+    parameters: FLAT_TEXT_PARAMS,
+    pickable: false,
+    sizeMaxPixels: 13,
+    sizeMinPixels: NATIVE_NAME_MIN_SIZE_PX,
+    sizeUnits: 'pixels' as const,
   }
 
   //Return statement
-  return out_layers
+  return [
+    new TextLayer({
+      ...common_props,
+      id: `atlas-nelson-native-names-halo-${projection}`,
+      getColor: halo_rgba,
+      outlineColor: halo_rgba,
+      outlineWidth: NATIVE_NAME_HALO_OUTLINE_WIDTH,
+    }),
+    new TextLayer({
+      ...common_props,
+      id: `atlas-nelson-native-names-fill-${projection}`,
+      getColor: text_rgba,
+      outlineWidth: 0,
+    }),
+  ]
 }

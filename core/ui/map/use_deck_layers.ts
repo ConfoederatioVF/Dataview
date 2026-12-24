@@ -9,6 +9,7 @@ import {
 import { TileLayer } from '@deck.gl/geo-layers'
 import { CountryFeature } from '@framework/geopng/polygon_binning.ts'
 import {
+  ActiveRasterRenderEntry,
   DecodedRaster,
   ProjectionType,
   HeightmapConfig,
@@ -17,6 +18,10 @@ import {
   HistoricalBordersConfig,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
+import { assembleOrderedMapLayers, type OrderedMapLayerBuckets } from './deck_layer_z_order.ts'
+import { formatCapitalNationalLabel } from '@framework/atlas/polity_short_names.ts'
+import { buildNationalLabelsLayers } from './deck_national_labels_layer.ts'
+import { buildNativeNamesLayers, type NelsonNativeNamesPayload } from './deck_native_names_layer.ts'
 import {
   createHistoricalBordersBaseLayers,
   createHistoricalBordersOverlayLayers,
@@ -61,7 +66,10 @@ import {
   buildStadesterCityLayers,
   buildStadesterCityPoints,
 } from './deck_stadester_layers.ts'
-import { filterStadesterLabelsInScreenspace } from './stadester_label_screenspace_filter.ts'
+import {
+  filterStadesterLabelsInScreenspace,
+  type ScreenspaceOccupiedBox,
+} from './stadester_label_screenspace_filter.ts'
 import {
   buildCircleOverlayLayers,
   buildCountryHighlightLayers,
@@ -123,6 +131,7 @@ for (let i = 0; i < MAP_CONFIG.basemapLayers.length; i++) {
 export interface UseDeckLayersParams {
   activeLayer?: ParsedDataLayer | null
   activeLayerId?: string | null
+  activeRasterEntries?: ActiveRasterRenderEntry[]
   basemap: string
   breaks?: number[]
   circleOverlayConfig: CircleOverlayConfig
@@ -170,10 +179,15 @@ export interface UseDeckLayersParams {
   landSurfaceRenderMode?: 'raster' | 'vector'
   landSurfaceVectorFrameIndex?: number
   landSurfaceVectorMesh?: HollingerGpuRenderData | null
+  layerZOrder?: string[]
+  lightMode?: boolean
   logSigma?: number
   maxVal: number
   midpoint?: number | null
   minVal: number
+  nationalLabelsLayers?: any[]
+  nativeNamesLayers?: any[]
+  nativeNamesPayload?: NelsonNativeNamesPayload | null
   nonLandOpacity?: number
   onFinishDraw?: () => void
   onHoverCity?: (city: CityPoint | null, x?: number, y?: number) => void
@@ -186,6 +200,7 @@ export interface UseDeckLayersParams {
   onSelectHistoricalFeature?: (arg0_feature: HistoricalBorderFeature, arg1_coord?: [number, number], arg2_x?: number, arg3_y?: number) => void
   onSelectRsnaTerritory?: (arg0_feat: any, arg1_info?: any) => void
   opacity: number
+  overlayGraphRects?: ScreenspaceOccupiedBox[]
   palette: any
   projection: ProjectionType
   raster: DecodedRaster | null
@@ -373,57 +388,75 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       return []
     if (options.stadesterLabels[0]?.projection && options.stadesterLabels[0].projection !== projection)
       return []
-    if (is_reconciled_in_worker)
-      return options.stadesterLabels
 
-    let visible_label_cities = options.stadesterLabels.filter((arg0_c: any) =>
-      arg0_c &&
-      arg0_c.position &&
-      Number.isFinite(arg0_c.position[0]) &&
-      Number.isFinite(arg0_c.position[1]) &&
-      typeof arg0_c.shortName === 'string' &&
-      arg0_c.shortName.trim().length > 0
-    )
+    let visible_label_cities: any[]
+    if (is_reconciled_in_worker) {
+      visible_label_cities = options.stadesterLabels
+    } else {
+      visible_label_cities = options.stadesterLabels.filter((arg0_c: any) =>
+        arg0_c &&
+        arg0_c.position &&
+        Number.isFinite(arg0_c.position[0]) &&
+        Number.isFinite(arg0_c.position[1]) &&
+        typeof arg0_c.shortName === 'string' &&
+        arg0_c.shortName.trim().length > 0
+      )
 
-    if (visible_label_cities.length === 0)
-      return []
+      if (visible_label_cities.length === 0)
+        return []
 
-    if (
-      border_lookup.active_capitals_by_key.size > 0 ||
-      border_lookup.active_capitals_by_name.size > 0 ||
-      border_lookup.active_capitals_list.length > 0 ||
-      border_lookup.acapital_state_ids.size > 0 ||
-      border_lookup.active_state_ids.size > 0
-    ) {
-      if (reconciled_capital_patch_map.size > 0) {
-        let missing_indices: number[] = []
-        let missing_items: any[] = []
-        let patched_labels = new Array(visible_label_cities.length)
+      if (
+        border_lookup.active_capitals_by_key.size > 0 ||
+        border_lookup.active_capitals_by_name.size > 0 ||
+        border_lookup.active_capitals_list.length > 0 ||
+        border_lookup.acapital_state_ids.size > 0 ||
+        border_lookup.active_state_ids.size > 0
+      ) {
+        if (reconciled_capital_patch_map.size > 0) {
+          let missing_indices: number[] = []
+          let missing_items: any[] = []
+          let patched_labels = new Array(visible_label_cities.length)
 
-        for (let i = 0; i < visible_label_cities.length; i++) {
-          let lbl = visible_label_cities[i]
-          let patched = lbl.key ? reconciled_capital_patch_map.get(lbl.key) : undefined
-          if (patched) {
-            patched_labels[i] = {
-              ...lbl,
-              capitalColor: patched.capitalColor,
-              capitalOf: patched.capitalOf,
-              capitalStateId: patched.capitalStateId,
-              capital_color: patched.capital_color,
-              capital_state_id: patched.capital_state_id,
-              capital_state_name: patched.capital_state_name,
-              isCapital: patched.isCapital,
-              is_capital: patched.is_capital,
+          for (let i = 0; i < visible_label_cities.length; i++) {
+            let lbl = visible_label_cities[i]
+            let patched = lbl.key ? reconciled_capital_patch_map.get(lbl.key) : undefined
+            if (patched) {
+              patched_labels[i] = {
+                ...lbl,
+                capitalColor: patched.capitalColor,
+                capitalOf: patched.capitalOf,
+                capitalStateId: patched.capitalStateId,
+                capital_color: patched.capital_color,
+                capital_state_id: patched.capital_state_id,
+                capital_state_name: patched.capital_state_name,
+                isCapital: patched.isCapital,
+                is_capital: patched.is_capital,
+              }
+            } else {
+              missing_indices.push(i)
+              missing_items.push(lbl)
             }
-          } else {
-            missing_indices.push(i)
-            missing_items.push(lbl)
           }
-        }
 
-        if (missing_items.length > 0) {
-          let reconciled_missing = reconcileCitiesWithAuthoritativeBorders(
-            missing_items,
+          if (missing_items.length > 0) {
+            let reconciled_missing = reconcileCitiesWithAuthoritativeBorders(
+              missing_items,
+              border_lookup.active_capitals_by_key,
+              border_lookup.active_capitals_by_name,
+              border_lookup.acapital_state_ids,
+              border_lookup.active_state_capitals_by_sid,
+              border_lookup.active_state_ids,
+              border_lookup.active_polity_names,
+              authoritative_capitals_by_city,
+              border_lookup.active_capitals_list
+            )
+            for (let i = 0; i < missing_indices.length; i++)
+              patched_labels[missing_indices[i]] = reconciled_missing[i]
+          }
+          visible_label_cities = patched_labels
+        } else {
+          visible_label_cities = reconcileCitiesWithAuthoritativeBorders(
+            visible_label_cities,
             border_lookup.active_capitals_by_key,
             border_lookup.active_capitals_by_name,
             border_lookup.acapital_state_ids,
@@ -433,32 +466,41 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             authoritative_capitals_by_city,
             border_lookup.active_capitals_list
           )
-          for (let i = 0; i < missing_indices.length; i++)
-            patched_labels[missing_indices[i]] = reconciled_missing[i]
         }
-        visible_label_cities = patched_labels
-      } else {
-        visible_label_cities = reconcileCitiesWithAuthoritativeBorders(
-          visible_label_cities,
-          border_lookup.active_capitals_by_key,
-          border_lookup.active_capitals_by_name,
-          border_lookup.acapital_state_ids,
-          border_lookup.active_state_capitals_by_sid,
-          border_lookup.active_state_ids,
-          border_lookup.active_polity_names,
-          authoritative_capitals_by_city,
-          border_lookup.active_capitals_list
-        )
       }
+
+      visible_label_cities.sort(compareLabelsByPriorityAsc)
     }
 
-    visible_label_cities.sort(compareLabelsByPriorityAsc)
+    //Pass 1 National Labels (Settlements ON): prefix capitals with (<ShortNation>) and deduplicate city-states to (<Name>)
+    if (options.historicalBordersConfig?.enabled && options.historicalBordersConfig?.showNationalLabels) {
+      visible_label_cities = visible_label_cities.map((arg0_lbl: any) => {
+        if (!arg0_lbl || !arg0_lbl.isCapital)
+          return arg0_lbl
+        let polity_name = String(arg0_lbl.capital_state_name || arg0_lbl.capitalOf || '').trim()
+        if (!polity_name)
+          return arg0_lbl
+        let formatted_text = formatCapitalNationalLabel(polity_name, arg0_lbl.shortName, [
+          arg0_lbl.name,
+          arg0_lbl.other_names,
+          arg0_lbl.historical_names,
+        ])
+        if (formatted_text === arg0_lbl.shortName)
+          return arg0_lbl
+        return {
+          ...arg0_lbl,
+          shortName: formatted_text,
+        }
+      })
+    }
 
     return visible_label_cities
   }, [
     is_cities_enabled,
     is_labels_visible,
     is_reconciled_in_worker,
+    options.historicalBordersConfig?.enabled,
+    options.historicalBordersConfig?.showNationalLabels,
     options.stadesterLabels,
     projection,
     border_lookup,
@@ -471,11 +513,12 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   let label_font_size = options.stadesterConfig?.labelFontSize ?? 1.0
   let viewport_h = Number(options.viewport?.height) || 800
   let viewport_w = Number(options.viewport?.width) || 1280
-  let screenspace_stadester_labels = useMemo(() => {
+  let screenspace_stadester_result = useMemo<{ labels: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
     if (!reconciled_stadester_labels || reconciled_stadester_labels.length === 0) {
       prev_screenspace_labels_ref.current = reconciled_stadester_labels
-      return reconciled_stadester_labels
+      return { labels: reconciled_stadester_labels, occupiedBoxes: [] }
     }
+    let occupied_boxes: ScreenspaceOccupiedBox[] = []
     let filtered = filterStadesterLabelsInScreenspace(
       reconciled_stadester_labels,
       projection,
@@ -486,11 +529,12 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         enableCollision: enable_label_collision,
         fontReady: Boolean(options.fontReady),
         labelFontSize: label_font_size,
+        outOccupiedBoxes: occupied_boxes,
         previousOutput: prev_screenspace_labels_ref.current,
       }
     )
     prev_screenspace_labels_ref.current = filtered
-    return filtered
+    return { labels: filtered, occupiedBoxes: occupied_boxes }
   }, [
     enable_label_collision,
     label_font_size,
@@ -498,6 +542,100 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.viewState,
     projection,
     reconciled_stadester_labels,
+    viewport_h,
+    viewport_w,
+  ])
+  let screenspace_stadester_labels = screenspace_stadester_result.labels
+  let stadester_occupied_boxes = screenspace_stadester_result.occupiedBoxes
+
+  //Pass 2 National Labels (acapital polities + significant/sea-facing exclaves when Settlements ON, or standalone National Labels when Settlements OFF)
+  let computed_national_labels_layers = useMemo(() => {
+    let show_nat = Boolean(options.historicalBordersConfig?.enabled && options.historicalBordersConfig?.showNationalLabels)
+    if (!show_nat || !options.historicalBordersData)
+      return []
+    let matched_cap_by_sid = new Map<string, [number, number]>()
+    let matched_cap_by_name = new Map<string, [number, number]>()
+    let matched_cap_names = new Set<string>()
+    if (is_cities_enabled && reconciled_stadester_labels) {
+      for (let i = 0; i < reconciled_stadester_labels.length; i++) {
+        let lbl = reconciled_stadester_labels[i]
+        if (!lbl || !lbl.isCapital)
+          continue
+        let sid = lbl.capitalStateId ?? lbl.capital_state_id
+        let pname = String(lbl.capital_state_name || lbl.capitalOf || '').trim().toLowerCase()
+        let rc = Array.isArray(lbl.rawCoords) && lbl.rawCoords.length >= 2
+          ? [lbl.rawCoords[0], lbl.rawCoords[1]] as [number, number]
+          : (Array.isArray(lbl.position) ? [lbl.position[0], lbl.position[1]] as [number, number] : null)
+        if (sid !== undefined && sid !== null && rc)
+          matched_cap_by_sid.set(String(sid), rc)
+        if (pname) {
+          matched_cap_names.add(pname)
+          if (rc)
+            matched_cap_by_name.set(pname, rc)
+        }
+      }
+    }
+    return buildNationalLabelsLayers({
+      bordersData: options.historicalBordersData,
+      fontReady: Boolean(options.fontReady),
+      isLightMode: Boolean(options.lightMode),
+      lockedCityBoxes: is_cities_enabled ? stadester_occupied_boxes : [],
+      matchedCapitalByName: matched_cap_by_name,
+      matchedCapitalByStateId: matched_cap_by_sid,
+      matchedCapitalNames: matched_cap_names,
+      projection,
+      settlementsEnabled: is_cities_enabled,
+      stadesterConfig: options.stadesterConfig,
+      viewState: options.viewState,
+      viewport: { height: viewport_h, width: viewport_w },
+    })
+  }, [
+    is_cities_enabled,
+    options.fontReady,
+    options.historicalBordersConfig?.enabled,
+    options.historicalBordersConfig?.showNationalLabels,
+    options.historicalBordersData,
+    options.lightMode,
+    options.stadesterConfig,
+    options.viewState,
+    projection,
+    reconciled_stadester_labels,
+    stadester_occupied_boxes,
+    viewport_h,
+    viewport_w,
+  ])
+
+  //Nelson Native Names Layer (italic Karla, luminance-adaptive, landward-oriented, non-occluding against Overlay Graphs)
+  let computed_native_names_layers = useMemo(() => {
+    if (!options.historicalBordersConfig?.showNativeNames || !options.nativeNamesPayload)
+      return []
+    return buildNativeNamesLayers({
+      activeRasterEntries: options.activeRasterEntries,
+      basemap: options.basemap,
+      excludedScreenBoxes: options.overlayGraphRects,
+      fontReady: Boolean(options.fontReady),
+      isLightMode: Boolean(options.lightMode),
+      landGeoJson: options.landGeoJson,
+      layerZOrder: options.layerZOrder,
+      payload: options.nativeNamesPayload,
+      projection,
+      timelineYear: options.timelineYear ?? 1950,
+      viewState: options.viewState,
+      viewport: { height: viewport_h, width: viewport_w },
+    })
+  }, [
+    options.activeRasterEntries,
+    options.basemap,
+    options.fontReady,
+    options.historicalBordersConfig?.showNativeNames,
+    options.landGeoJson,
+    options.layerZOrder,
+    options.lightMode,
+    options.nativeNamesPayload,
+    options.overlayGraphRects,
+    options.timelineYear,
+    options.viewState,
+    projection,
     viewport_h,
     viewport_w,
   ])
@@ -774,6 +912,18 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       effective_selected_array = [options.selectedHistoricalFeature as unknown as CountryFeature]
     }
 
+    let basemap_layers: any[] = []
+    let circle_sizing_layers: any[] = []
+    let custom_vector_layers: any[] = []
+    let drawing_layers: any[] = []
+    let graticule_layers: any[] = []
+    let highlight_layers_out: any[] = []
+    let rasters_by_id = new Map<string, any[]>()
+    let rsna_layers_out: any[] = []
+    let spike_map_layers: any[] = []
+
+    layers_array = basemap_layers
+
     //1. Basemap Layer
     if (basemap === 'none' || projection === 'EqualEarth') {
       if (projection !== 'EqualEarth') {
@@ -925,6 +1075,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     }
 
     //2. Graticule Lines Layer
+    layers_array = graticule_layers
     if (show_graticule) {
       layers_array.push(
         new PathLayer({
@@ -943,14 +1094,30 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       )
     }
 
-    //3. GeoPNG Raster Layer (or Land Surface Vector / rSNA Vector Explorer mode)
+    //3. GeoPNG Raster Layer(s) (or Land Surface Vector / rSNA Vector Explorer mode)
     let is_rsna_active = Boolean(options.rsnaEnabled && options.rsnaConfig && options.rsnaGeometries)
+    let flat_raster_blend_params: any = {
+      blend: true,
+      blendAlphaDstFactor: 'one-minus-src-alpha',
+      blendAlphaOperation: 'add',
+      blendAlphaSrcFactor: 'one',
+      blendColorDstFactor: 'one-minus-src-alpha',
+      blendColorOperation: 'add',
+      blendColorSrcFactor: 'src-alpha',
+      depthMask: false,
+      depthTest: false,
+    }
+    let heightmap_raster_params: any = {
+      depthTest: true,
+      polygonOffset: [-2, -2],
+    }
+    let active_raster_entries = options.activeRasterEntries || []
+
     if (is_rsna_active) {
-      //Rendered above borders in Section 6b so historical borders do not occlude or hijack rSNA clicks
-    } else if (is_land_surface_vector_active) {
-      //Rendered via dedicated hollinger_land_surface_layers memo directly before historical borders
+      //Rendered via rsna bucket
     } else if (rendered_canvas) {
-      layers_array.push(
+      let cpu_id = options.activeLayerId || 'manual_raster'
+      rasters_by_id.set(cpu_id, [
         new TesselatedBitmapLayer({
           id: `geopng-raster-cpu-${projection}`,
           bounds: raster_bounds,
@@ -968,18 +1135,97 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           rasterHeight: raster?.height,
           minVal: min_val,
           maxVal: max_val,
-          parameters: {
-            depthTest: true,
-            polygonOffset: [-2, -2],
-          } as any,
+          parameters: heightmap_config.enabled ? heightmap_raster_params : flat_raster_blend_params,
           textureParameters: {
             minFilter: 'nearest',
             magFilter: 'nearest',
             mipmapFilter: 'nearest',
           },
-        })
-      )
-    } else {
+        }),
+      ])
+    } else if (active_raster_entries.length > 0) {
+      let c_stats = options.countryStats
+      for (let r_idx = 0; r_idx < active_raster_entries.length; r_idx++) {
+        let entry = active_raster_entries[r_idx]
+        if (entry.layerId === 'land_surface' && is_land_surface_vector_active)
+          continue
+        let is_primary = entry.layerId === options.activeLayerId
+        let fast_ov = (is_primary && active_raster_entries.length === 1)
+          ? getActiveFastGpuOverride(options.activeLayerId, entry.raster, projection, is_playing_active)
+          : null
+        let eff_raster = fast_ov ? fast_ov.raster : entry.raster
+        let has_gpu_raster = Boolean(eff_raster && eff_raster.width > 0 && eff_raster.height > 0)
+        let is_country_isolated = Boolean(
+          is_primary &&
+          !fast_ov &&
+          has_gpu_raster &&
+          countries_mode &&
+          effective_selected_array.length > 0 &&
+          c_stats &&
+          c_stats.validCount > 0 &&
+          Number.isFinite(c_stats.min) &&
+          Number.isFinite(c_stats.max)
+        )
+        let gpu_min = fast_ov ? fast_ov.minVal : entry.minVal
+        let gpu_max = fast_ov ? fast_ov.maxVal : entry.maxVal
+        let eff_midpoint = fast_ov
+          ? fast_ov.midpoint
+          : (entry.midpoint !== null && entry.midpoint !== undefined ? entry.midpoint : undefined)
+        if (is_country_isolated) {
+          gpu_min = c_stats!.min
+          gpu_max = c_stats!.max
+          if (eff_midpoint === 0) {
+            let abs_m = Math.max(Math.abs(gpu_min), Math.abs(gpu_max)) || 1
+            gpu_min = -abs_m
+            gpu_max = abs_m
+          }
+        }
+        let layer_id_str = (active_raster_entries.length === 1 && is_primary)
+          ? `geopng-raster-${projection}`
+          : `geopng-raster-${entry.layerId}-${projection}`
+
+        rasters_by_id.set(entry.layerId, [
+          new GpuNumericRasterLayer({
+            id: layer_id_str,
+            activeCountries: is_country_isolated ? effective_selected_array : null,
+            bounds: fast_ov ? fast_ov.bounds : raster_bounds,
+            breaks: fast_ov ? fast_ov.breaks : entry.breaks,
+            categories: fast_ov ? fast_ov.categories : entry.layer?.legend?.categories,
+            clipMax: is_primary ? Boolean(options.clipMax) : false,
+            colorPalette: fast_ov ? fast_ov.colorPalette : entry.colorPalette,
+            coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+            elevationScale: heightmap_config.elevationScale,
+            excludedCategoryIds: fast_ov ? [] : (entry.excludedCategoryIds || []),
+            extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
+            gpuSlotId: entry.layerId,
+            heightmapEnabled: is_primary && heightmap_config.enabled,
+            image: null,
+            invertPalette: fast_ov ? fast_ov.invertPalette : Boolean(entry.invertPalette),
+            isolatedCategoryIds: fast_ov ? [] : (entry.isolatedCategoryIds || []),
+            landMask: fast_ov ? fast_ov.landMask : (entry.landMask ?? null),
+            legendType: fast_ov ? fast_ov.legendType : (entry.layer?.legend?.type || ''),
+            logSigma: fast_ov ? fast_ov.logSigma : (entry.logSigma ?? 1.0),
+            maxVal: gpu_max,
+            midpoint: eff_midpoint,
+            minVal: gpu_min,
+            nonLandOpacity: fast_ov
+              ? fast_ov.nonLandOpacity
+              : Math.max(0, Math.min(1, entry.nonLandOpacity)),
+            opacity: Math.max(0, Math.min(1, entry.opacity)),
+            parameters: (is_primary && heightmap_config.enabled) ? heightmap_raster_params : flat_raster_blend_params,
+            pickable: is_primary && has_gpu_raster && !is_drawing,
+            projection,
+            raster: has_gpu_raster ? eff_raster : null,
+            rasterData: (has_gpu_raster && is_primary && heightmap_config.enabled) ? eff_raster!.data : null,
+            rasterHeight: has_gpu_raster ? eff_raster!.height : 0,
+            rasterWidth: has_gpu_raster ? eff_raster!.width : 0,
+            scaleType: (fast_ov ? fast_ov.scaleType : (entry.scaleType || 'pseudo-log')) as any,
+            visible: entry.opacity > 0.001,
+            _imageCoordinateSystem: (projection === 'Globe') ? 'lnglat' : undefined,
+          }),
+        ])
+      }
+    } else if (!is_land_surface_vector_active) {
       let fast_ov = getActiveFastGpuOverride(options.activeLayerId, raster, projection, is_playing_active)
       let eff_raster = fast_ov ? fast_ov.raster : raster
       let has_gpu_raster = Boolean(eff_raster && eff_raster.width > 0 && eff_raster.height > 0)
@@ -1010,7 +1256,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       }
 
       //Keep GpuNumericRasterLayer permanently mounted so WebGL2 shader & mesh VAO compile once during idle boot
-      layers_array.push(
+      let fallback_id = options.activeLayerId || 'default'
+      rasters_by_id.set(fallback_id, [
         new GpuNumericRasterLayer({
           id: `geopng-raster-${projection}`,
           activeCountries: is_country_isolated ? effective_selected_array : null,
@@ -1023,6 +1270,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           elevationScale: heightmap_config.elevationScale,
           excludedCategoryIds: fast_ov ? [] : (options.excludedCategoryIds || []),
           extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
+          gpuSlotId: fallback_id,
           heightmapEnabled: heightmap_config.enabled,
           image: null,
           invertPalette: fast_ov ? fast_ov.invertPalette : Boolean(invert_palette),
@@ -1039,10 +1287,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
               ? Math.max(0, Math.min(1, options.nonLandOpacity))
               : (options.activeLayer?.non_land_opacity !== undefined ? options.activeLayer.non_land_opacity : 1.0)),
           opacity: opacity,
-          parameters: {
-            depthTest: true,
-            polygonOffset: [-2, -2],
-          } as any,
+          parameters: heightmap_config.enabled ? heightmap_raster_params : flat_raster_blend_params,
           pickable: has_gpu_raster && !is_drawing,
           projection,
           raster: has_gpu_raster ? eff_raster : null,
@@ -1052,8 +1297,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           scaleType: (fast_ov ? fast_ov.scaleType : (options.scaleType || 'pseudo-log')) as any,
           visible: true,
           _imageCoordinateSystem: (projection === 'Globe') ? 'lnglat' : undefined,
-        })
-      )
+        }),
+      ])
     }
 
     //4. 3D Elevation Spikes
@@ -1069,7 +1314,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       projection,
     })
     if (elevation_spikes_layer)
-      layers_array.push(elevation_spikes_layer)
+      spike_map_layers.push(elevation_spikes_layer)
 
     //5. High-Value Equal-Area Circle Pixels
     let circle_layers = buildCircleOverlayLayers({
@@ -1080,13 +1325,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       projection,
     })
     for (let i = 0; i < circle_layers.length; i++)
-      layers_array.push(circle_layers[i])
+      circle_sizing_layers.push(circle_layers[i])
 
-    let before_borders = layers_array
-    let after_borders: any[] = []
-    layers_array = after_borders
-
-    //6b. rSNA Vector Explorer Layer (rendered above borders with authentic corpus areal masks)
+    //6b. rSNA Vector Explorer Layer
     if (is_rsna_active && options.rsnaConfig) {
       let rsna_layers = buildRsnaDeckLayers({
         config: options.rsnaConfig,
@@ -1103,7 +1344,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         slice: options.rsnaSlice || null,
       })
       for (let i = 0; i < rsna_layers.length; i++)
-        layers_array.push(rsna_layers[i])
+        rsna_layers_out.push(rsna_layers[i])
     }
 
     //8b. Custom Vector Layer (.naissance / .geojson)
@@ -1119,7 +1360,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       timeline_year: options.timelineYear,
     })
     if (custom_vector_layer)
-      layers_array.push(custom_vector_layer)
+      custom_vector_layers.push(custom_vector_layer)
 
     //8c. Finalized User-Drawn Measurement Polygon
     let drawn_polygon_layer = buildDrawnPolygonLayer({
@@ -1130,7 +1371,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       projection,
     })
     if (drawn_polygon_layer)
-      layers_array.push(drawn_polygon_layer)
+      highlight_layers_out.push(drawn_polygon_layer)
 
     //8c-2 / 8c-3. Country Highlights
     let highlight_layers = buildCountryHighlightLayers({
@@ -1142,7 +1383,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       projection,
     })
     for (let i = 0; i < highlight_layers.length; i++)
-      layers_array.push(highlight_layers[i])
+      highlight_layers_out.push(highlight_layers[i])
 
     //8d. In-Progress Polygon Draw Tool (Vertices, Elastic Path, and Area Fill Preview)
     let draw_tool_layers = buildDrawToolLayers({
@@ -1157,10 +1398,20 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       projection,
     })
     for (let i = 0; i < draw_tool_layers.length; i++)
-      layers_array.push(draw_tool_layers[i])
+      drawing_layers.push(draw_tool_layers[i])
 
     //Return statement
-    return { after_borders, before_borders }
+    return {
+      basemap: basemap_layers,
+      circle_sizing: circle_sizing_layers,
+      custom_vector: custom_vector_layers,
+      drawing: drawing_layers,
+      graticule: graticule_layers,
+      highlights: highlight_layers_out,
+      rasters_by_id,
+      rsna: rsna_layers_out,
+      spike_map: spike_map_layers,
+    }
   }, [
     options.projection,
     options.basemap,
@@ -1187,6 +1438,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     non_stadester_timeline_year,
     options.activeLayer,
     options.activeLayerId,
+    options.activeRasterEntries,
     options.breaks,
     options.clipMax,
     options.countryStats,
@@ -1225,26 +1477,69 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
   //Return statement
   return useMemo(() => {
-    let combined: any[] = [...static_layer_buckets.before_borders]
-    if (hollinger_land_surface_layers) {
-      for (let i = 0; i < hollinger_land_surface_layers.length; i++)
-        if (hollinger_land_surface_layers[i])
-          combined.push(hollinger_land_surface_layers[i])
-    }
+    let rasters_map = new Map<string, any[]>(static_layer_buckets.rasters_by_id)
+    if (hollinger_land_surface_layers && hollinger_land_surface_layers.length > 0)
+      rasters_map.set('land_surface', hollinger_land_surface_layers)
+
+    let historical_borders_all: any[] = []
     if (historical_borders_base_layers) {
       for (let i = 0; i < historical_borders_base_layers.length; i++)
         if (historical_borders_base_layers[i])
-          combined.push(historical_borders_base_layers[i])
+          historical_borders_all.push(historical_borders_base_layers[i])
     }
     if (historical_borders_overlay_layers) {
       for (let i = 0; i < historical_borders_overlay_layers.length; i++)
         if (historical_borders_overlay_layers[i])
-          combined.push(historical_borders_overlay_layers[i])
+          historical_borders_all.push(historical_borders_overlay_layers[i])
     }
-    for (let i = 0; i < static_layer_buckets.after_borders.length; i++)
-      combined.push(static_layer_buckets.after_borders[i])
-    for (let i = 0; i < stadester_city_layers.length; i++)
-      combined.push(stadester_city_layers[i])
-    return combined
-  }, [static_layer_buckets, hollinger_land_surface_layers, historical_borders_base_layers, historical_borders_overlay_layers, stadester_city_layers])
+
+    let all_nat_layers = (options.nationalLabelsLayers && options.nationalLabelsLayers.length > 0)
+      ? options.nationalLabelsLayers
+      : computed_national_labels_layers
+    let all_native_layers = (options.nativeNamesLayers && options.nativeNamesLayers.length > 0)
+      ? options.nativeNamesLayers
+      : computed_native_names_layers
+
+    let stadester_and_nat: any[] = [...stadester_city_layers]
+    if (all_nat_layers.length > 0) {
+      if (is_cities_enabled) {
+        for (let i = 0; i < all_nat_layers.length; i++)
+          if (all_nat_layers[i])
+            stadester_and_nat.push(all_nat_layers[i])
+      } else {
+        for (let i = 0; i < all_nat_layers.length; i++)
+          if (all_nat_layers[i])
+            historical_borders_all.push(all_nat_layers[i])
+      }
+    }
+
+    let buckets: OrderedMapLayerBuckets = {
+      basemap: static_layer_buckets.basemap,
+      circle_sizing: static_layer_buckets.circle_sizing,
+      custom_vector: static_layer_buckets.custom_vector,
+      drawing: static_layer_buckets.drawing,
+      graticule: static_layer_buckets.graticule,
+      highlights: static_layer_buckets.highlights,
+      historical_borders: historical_borders_all,
+      native_names: all_native_layers,
+      rasters_by_id: rasters_map,
+      rsna: static_layer_buckets.rsna,
+      spike_map: static_layer_buckets.spike_map,
+      stadester: stadester_and_nat,
+    }
+
+    return assembleOrderedMapLayers(buckets, options.layerZOrder || [])
+  }, [
+    static_layer_buckets,
+    hollinger_land_surface_layers,
+    historical_borders_base_layers,
+    historical_borders_overlay_layers,
+    stadester_city_layers,
+    computed_national_labels_layers,
+    computed_native_names_layers,
+    is_cities_enabled,
+    options.layerZOrder,
+    options.nationalLabelsLayers,
+    options.nativeNamesLayers,
+  ])
 }

@@ -27,12 +27,17 @@ import type { PinShareUrlResult, ShareLinksBundle } from '@ui/use_app_url_sync'
 import { SidebarBinningSection } from './sidebar_binning_section'
 import { SidebarHeader } from './sidebar_header'
 import { SidebarManualUploadSection } from './sidebar_manual_upload_section'
-import { SidebarVisualisationSection } from './sidebar_visualisation_section'
+import {
+  SidebarVisualisationSection,
+  type ActiveRasterSidebarItem,
+} from './sidebar_visualisation_section'
+import { resolveLayerById } from '@framework/raster/use_multi_raster_pipeline.ts'
 
 export interface SidebarControlsProps {
   absoluteBreaks: string
   activeFileName?: string
   activeLayerId?: string | null
+  activeRasterItems?: ActiveRasterSidebarItem[]
   activeVariableSelectors?: Record<string, string | string[]>
   appMode: AppMode
   binningConfig: BinningConfig
@@ -47,6 +52,7 @@ export interface SidebarControlsProps {
   dataFormat: DataFormat
   diffNameA?: string
   diffNameB?: string
+  enabledRasterIds?: string[]
   floatingPanelsCount?: number
   getCurrentShareLinks?: () => ShareLinksBundle
   heightmapConfig?: HeightmapConfig
@@ -57,6 +63,7 @@ export interface SidebarControlsProps {
   isMobile?: boolean
   isSidebarCollapsed?: boolean
   layers?: Record<string, ParsedDataLayer>
+  legendOpacity?: number
   legendSubtitle?: string
   legendTitle: string
   logSigma: number
@@ -66,14 +73,18 @@ export interface SidebarControlsProps {
   minValOverride: string
   onChangeManualUploadTab?: (arg0_tab: 'raster' | 'vector') => void
   onChangeOpenFolders?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
+  onChangeRasterLegendOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
+  onChangeRasterOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeSidebarCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
   onChangeUserRole?: (role: UserRole) => void
   onChangeVariableSelector?: (key: string, option: string | string[]) => void
   onClose?: () => void
   onCloseAllFloatingPanels?: () => void
   onFileUpload: (file: File, target: 'single' | 'diff_a' | 'diff_b') => void
+  onFocusRaster?: (arg0_layer_id: string) => void
   onOpenVideoExport?: () => void
   onRemoveCustomVector?: () => void
+  onRemoveRaster?: (arg0_layer_id: string) => void
   onSelectLayer?: (layerId: string) => void
   onToggleCustomVectorVisible?: (arg0_visible: boolean) => void
   onToggleInfoPanel?: () => void
@@ -96,6 +107,7 @@ export interface SidebarControlsProps {
   setColorPalette: (p: ColorPalette) => void
   setDataFormat: (fmt: DataFormat) => void
   setInvertPalette: (inv: boolean) => void
+  setLegendOpacity?: (o: number) => void
   setLegendSubtitle?: (s: string) => void
   setLegendTitle: (t: string) => void
   setLogSigma: (s: number) => void
@@ -127,6 +139,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let absolute_breaks = props.absoluteBreaks
   let active_file_name = props.activeFileName
   let active_layer_id = props.activeLayerId
+  let active_raster_items = props.activeRasterItems
   let active_variable_selectors = props.activeVariableSelectors
   let app_mode = props.appMode
   let binning_config = props.binningConfig
@@ -141,6 +154,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let data_format = props.dataFormat
   let diff_name_a = props.diffNameA
   let diff_name_b = props.diffNameB
+  let enabled_raster_ids = props.enabledRasterIds || []
   let floating_panels_count = props.floatingPanelsCount
   let get_current_share_links = props.getCurrentShareLinks
   let heightmap_config = props.heightmapConfig
@@ -156,19 +170,24 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
     (layers[active_layer_id].legend?.type === 'categorical' || layers[active_layer_id].legend?.type === 'land_surface_triphase')
   )
   let is_mobile = props.isMobile
+  let legend_opacity = props.legendOpacity
   let legend_subtitle = props.legendSubtitle
   let legend_title = props.legendTitle
   let log_sigma = props.logSigma
   let map_modes = props.mapModes
   let max_val_override = props.maxValOverride
   let min_val_override = props.minValOverride
+  let on_change_raster_legend_opacity = props.onChangeRasterLegendOpacity
+  let on_change_raster_opacity = props.onChangeRasterOpacity
   let on_change_user_role = props.onChangeUserRole
   let on_change_variable_selector = props.onChangeVariableSelector
   let on_close = props.onClose
   let on_close_all_floating_panels = props.onCloseAllFloatingPanels
   let on_file_upload = props.onFileUpload
+  let on_focus_raster = props.onFocusRaster
   let on_open_video_export = props.onOpenVideoExport
   let on_remove_custom_vector = props.onRemoveCustomVector
+  let on_remove_raster = props.onRemoveRaster
   let on_select_layer = props.onSelectLayer
   let on_toggle_custom_vector_visible = props.onToggleCustomVectorVisible
   let on_toggle_info_panel = props.onToggleInfoPanel
@@ -190,6 +209,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let set_color_palette = props.setColorPalette
   let set_data_format = props.setDataFormat
   let set_invert_palette = props.setInvertPalette
+  let set_legend_opacity = props.setLegendOpacity
   let set_legend_subtitle = props.setLegendSubtitle
   let set_legend_title = props.setLegendTitle
   let set_log_sigma = props.setLogSigma
@@ -245,8 +265,21 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
     let active_entries: { id: string; markdown: string; title: string }[] = []
     let added_ids = new Set<string>()
 
-    //1. Active primary raster/vector layer
-    if (active_layer && active_layer.id !== 'default_basemap' && active_layer.type !== 'vector.basemap' && active_layer.description) {
+    //1. All enabled stacked raster layers + active primary layer
+    for (let i = 0; i < enabled_raster_ids.length; i++) {
+      let rid = enabled_raster_ids[i]
+      let rlayer = layers ? resolveLayerById(layers, rid) : null
+      if (rlayer && rlayer.id !== 'default_basemap' && rlayer.type !== 'vector.basemap' && rlayer.description && !added_ids.has(rlayer.id)) {
+        let raw_md = Array.isArray(rlayer.description) ? rlayer.description.join('\n') : String(rlayer.description)
+        active_entries.push({
+          id: rlayer.id,
+          markdown: raw_md,
+          title: rlayer.short_name || rlayer.name || rlayer.id,
+        })
+        added_ids.add(rlayer.id)
+      }
+    }
+    if (active_layer && active_layer.id !== 'default_basemap' && active_layer.type !== 'vector.basemap' && active_layer.description && !added_ids.has(active_layer.id)) {
       let raw_md = (Array.isArray(active_layer.description)) ? active_layer.description.join('\n') : String(active_layer.description)
       active_entries.push({
         id: active_layer.id,
@@ -313,7 +346,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
     }
 
     return active_entries
-  }, [active_layer, historical_borders_config?.dataset, historical_borders_config?.enabled, layers, map_modes, stadester_config?.enabled])
+  }, [active_layer, enabled_raster_ids, historical_borders_config?.dataset, historical_borders_config?.enabled, layers, map_modes, stadester_config?.enabled])
 
   let toggle_folder = function (arg0_folder: string) {
     set_open_folders((arg0_prev) => {
@@ -500,17 +533,23 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
               {/* SECTION 1: VISUALISATION SETTINGS */}
               <SidebarVisualisationSection
                 absoluteBreaks={absolute_breaks}
+                activeRasterItems={active_raster_items}
                 boundsMode={bounds_mode}
                 clipMax={clip_max}
                 colorPalette={color_palette}
                 invertPalette={invert_palette}
                 isCategorical={is_categorical_layer}
                 isOpen={open_folders.visual}
+                legendOpacity={legend_opacity}
                 legendSubtitle={legend_subtitle}
                 legendTitle={legend_title}
                 logSigma={log_sigma}
                 maxValOverride={max_val_override}
                 minValOverride={min_val_override}
+                onChangeRasterLegendOpacity={on_change_raster_legend_opacity}
+                onChangeRasterOpacity={on_change_raster_opacity}
+                onFocusRaster={on_focus_raster}
+                onRemoveRaster={on_remove_raster}
                 onToggle={() => toggle_folder('visual')}
                 opacity={opacity}
                 percentileList={percentile_list}
@@ -520,6 +559,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
                 setClipMax={set_clip_max}
                 setColorPalette={set_color_palette}
                 setInvertPalette={set_invert_palette}
+                setLegendOpacity={set_legend_opacity}
                 setLegendSubtitle={set_legend_subtitle}
                 setLegendTitle={set_legend_title}
                 setLogSigma={set_log_sigma}

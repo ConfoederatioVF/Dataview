@@ -106,21 +106,52 @@ export function shiftRasterNorth (
   )
 }
 
+let global_active_raster_count = 1
+let global_multi_raster_preserve_keys = new Set<string>()
+
 /**
- * Culls the in-memory raster cache dynamically based on memory pressure.
+ * Registers the set of live/lookahead cache keys belonging to all simultaneously enabled rasters
+ * so cache culling triggered by one raster never evicts another stacked raster's active frame.
+ *
+ * @param {string[]} arg0_keys
+ * @param {number} [arg1_active_raster_count=1]
+ *
+ * @returns {void}
+ */
+export function setGlobalMultiRasterPreserveKeys (
+  arg0_keys: string[],
+  arg1_active_raster_count?: number
+): void {
+  //Convert from parameters
+  let active_count = Math.max(1, Math.min(4, Math.round(arg1_active_raster_count ?? 1)))
+  let keys = arg0_keys || []
+
+  //Function body
+  global_active_raster_count = active_count
+  global_multi_raster_preserve_keys.clear()
+  for (let i = 0; i < keys.length; i++)
+    if (keys[i])
+      global_multi_raster_preserve_keys.add(keys[i])
+}
+
+/**
+ * Culls the in-memory raster cache dynamically based on memory pressure and active stacked raster count.
  *
  * @param {Map<string, DecodedRaster>} arg0_cache
  * @param {string | string[]} [arg1_preserve_keys]
  * @param {boolean} [arg2_is_playing=false]
+ * @param {number} [arg3_active_layer_count]
  *
  * @returns {void}
  */
 export function cullRasterCache (
   arg0_cache: Map<string, DecodedRaster>,
   arg1_preserve_keys?: string | string[],
-  arg2_is_playing?: boolean
+  arg2_is_playing?: boolean,
+  arg3_active_layer_count?: number
 ): void {
   //Convert from parameters
+  let active_count = Math.max(1, Math.min(4, Math.round(arg3_active_layer_count ?? global_active_raster_count)))
   let cache = arg0_cache
   let is_playing = Boolean(arg2_is_playing)
   let preserve_keys_raw = arg1_preserve_keys
@@ -139,6 +170,7 @@ export function cullRasterCache (
     for (let i = 0; i < preserve_keys_raw.length; i++)
       preserve_set.add(preserve_keys_raw[i])
   }
+  global_multi_raster_preserve_keys.forEach((arg0_k) => preserve_set.add(arg0_k))
 
   if (memory_info && memory_info.jsHeapSizeLimit > 0) {
     let heap_ratio = memory_info.usedJSHeapSize/memory_info.jsHeapSizeLimit
@@ -147,7 +179,8 @@ export function cullRasterCache (
   }
 
   min_required = Math.max(1, preserve_set.size)
-  let max_full_entries = is_playing ? (is_memory_pressured ? 6 : 12) : (is_memory_pressured ? 4 : 12)
+  let base_full_entries = is_playing ? (is_memory_pressured ? 6 : 12) : (is_memory_pressured ? 4 : 12)
+  let max_full_entries = base_full_entries*active_count
   let max_lod0_entries = is_memory_pressured ? 30 : 90
   max_allowed_entries = Math.max(max_full_entries, min_required)
 
@@ -313,6 +346,7 @@ export async function fetchSingleDecodedRasterAsync (
       if (bin_resp.ok) {
         let parsed = await decodeDvrsResponseStreamAsync(bin_resp, {
           enableDirectGpuUpload: enable_direct_gpu,
+          gpuSlotId: layer_id,
           signal,
         })
         if (parsed && parsed.isServerProcessed) {

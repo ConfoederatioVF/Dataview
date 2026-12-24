@@ -2,6 +2,7 @@ import React, { useState, useEffect, useLayoutEffect, useRef, useMemo, useCallba
 import {
   DEFAULT_OVERLAY_DATE_CONFIG,
   type OverlayDateConfig,
+  type OverlayGraphConfig,
 } from '@framework/geopng/types.ts'
 import { UfDate, type TimelineMilestone, type UfDateObject } from '@framework/utils/uf_date.ts'
 import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
@@ -51,6 +52,7 @@ export interface TimelineBarProps {
   minYear?: number
   onChangeCustomSpeedIncrement?: (arg0_inc: CustomSpeedIncrement) => void
   onChangeOverlayDateConfig?: React.Dispatch<React.SetStateAction<OverlayDateConfig>>
+  onChangeOverlayGraphConfig?: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
   onChangePlaybackScheduler?: (arg0_cfg: PlaybackSchedulerConfig) => void
   onChangePlaybackSpeed?: (arg0_speed: number) => void
   onChangePlaybackSpeedMode?: (arg0_mode: PlaybackSpeedMode) => void
@@ -62,6 +64,7 @@ export interface TimelineBarProps {
   onToggleSchedulerOpen?: React.Dispatch<React.SetStateAction<boolean>>
   onToggleSnapToKeyframes?: (arg0_snap: boolean) => void
   overlayDateConfig?: OverlayDateConfig
+  overlayGraphConfig?: OverlayGraphConfig
   playbackScheduler?: PlaybackSchedulerConfig
   playbackSpeed?: number
   playbackSpeedMode?: PlaybackSpeedMode
@@ -98,6 +101,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     minYear: min_year = -10000,
     onChangeCustomSpeedIncrement: on_change_custom_speed_increment,
     onChangeOverlayDateConfig: on_change_overlay_date_config,
+    onChangeOverlayGraphConfig: on_change_overlay_graph_config,
     onChangePlaybackScheduler: on_change_playback_scheduler,
     onChangePlaybackSpeed: on_change_playback_speed,
     onChangePlaybackSpeedMode: on_change_playback_speed_mode,
@@ -109,6 +113,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     onToggleSchedulerOpen: on_toggle_scheduler_open,
     onToggleSnapToKeyframes: on_toggle_snap_to_keyframes,
     overlayDateConfig: overlay_date_config_prop,
+    overlayGraphConfig: overlay_graph_config_prop,
     playbackScheduler: playback_scheduler_prop,
     playbackSpeed: playback_speed = 1,
     playbackSpeedMode: playback_speed_mode_prop,
@@ -975,7 +980,9 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
           isPlaying={is_playing}
           isTimelapseExporting={is_timelapse_exporting}
           onRedock={() => set_is_collapsed(false)}
+          overlayGraphConfig={overlay_graph_config_prop}
           setConfig={set_overlay_date_config}
+          setOverlayGraphConfig={on_change_overlay_graph_config}
         />
         {shared_overlays}
       </>

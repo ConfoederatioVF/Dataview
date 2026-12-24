@@ -23,6 +23,7 @@ import { resetSmoothPinchState, syncDeckTouchState } from './smooth_controllers'
 import { useElevationSpikes } from './use_elevation_spikes'
 import { useCircleOverlay } from './use_circle_overlay'
 import { useDeckLayers } from './use_deck_layers'
+import { useNelsonNativeNamesData } from './deck_native_names_layer.ts'
 import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
 import { useStadesterWorker } from '@framework/stadester/use_stadester_worker'
 import { useHistoricalBorders } from './use_historical_borders'
@@ -357,6 +358,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       document.fonts.ready,
       document.fonts.load('600 14px Karla').catch(() => []),
       document.fonts.load('700 14px Karla').catch(() => []),
+      document.fonts.load('italic 500 14px Karla').catch(() => []),
     ])
       .then(markReady)
       .catch(markReady)
@@ -1600,9 +1602,12 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }
 
+  let native_names_payload = useNelsonNativeNamesData(Boolean(historical_borders_config?.showNativeNames))
+
   layers = useDeckLayers({
     activeLayer: active_layer,
     activeLayerId: props.activeLayerId,
+    activeRasterEntries: props.activeRasterEntries,
     basemap,
     breaks,
     circleOverlayConfig: circle_overlay_config,
@@ -1641,10 +1646,13 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     landSurfaceRenderMode: props.landSurfaceMode,
     landSurfaceVectorFrameIndex: hollinger_vector.frameIndex,
     landSurfaceVectorMesh: hollinger_vector.meshData,
+    layerZOrder: props.layerZOrder,
+    lightMode: Boolean(props.lightMode),
     logSigma: log_sigma,
     maxVal: max_val,
     midpoint,
     minVal: min_val,
+    nativeNamesPayload: native_names_payload,
     nonLandOpacity: props.nonLandOpacity,
     onFinishDraw: on_finish_draw,
     onHoverCity: handle_deck_hover_city,
@@ -1657,6 +1665,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     onSelectHistoricalFeature: undefined,
     onSelectRsnaTerritory: undefined,
     opacity,
+    overlayGraphRects: props.overlayGraphRects,
     palette,
     projection,
     raster,
@@ -2018,6 +2027,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           <MapViewerHUD
             activeLayer={active_layer}
             activeLayerId={props.activeLayerId}
+            activeRasterEntries={props.activeRasterEntries}
             analyticsOpen={analytics_open}
             basemap={basemap}
             cameraTilt={camera_tilt}
@@ -2041,12 +2051,15 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             isEditingShape={is_editing_shape}
             isMobile={is_mobile}
             isOgCapture={is_og_capture}
+            isPlaying={is_playing}
             isTimelapseExporting={is_timelapse_exporting}
             isolatedCategoryIds={props.isolatedCategoryIds}
             legendBreaks={legend_breaks}
             legendCountryName={legend_country_name || undefined}
             legendMax={(is_rsna_active && rsna_result.slice) ? rsna_result.slice.max : legend_max}
             legendMin={(is_rsna_active && rsna_result.slice) ? rsna_result.slice.min : legend_min}
+            legendOpacity={props.legendOpacity}
+            layerZOrder={props.layerZOrder}
             midpoint={midpoint}
             legendPosition={legend_position}
             legendSubtitle={is_rsna_active
@@ -2120,6 +2133,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           circleOverlayConfig={circle_overlay_config}
           countriesMode={Boolean(countries_mode)}
           countryStats={country_stats}
+          customVectorActive={Boolean(custom_vector_visible && custom_vector_features.length > 0)}
+          enabledRasterIds={props.enabledRasterIds}
           expandedNodes={props.mapmodesExpandedNodes}
           fetchFullCityRecord={fetch_full_city_record}
           focusedPanelId={floating_panels.focusedPanelId}
@@ -2131,6 +2146,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           isLoadingLayers={props.isLoadingLayers}
           isSubadminBordersActive={is_subadmin_borders_active && !sovereign_borders_data}
           landSurfaceMode={props.landSurfaceMode}
+          layerZOrder={props.layerZOrder}
           layers={props.dataLayers}
           mapModes={map_modes}
           nonLandOpacityByLayer={props.nonLandOpacityByLayer}
@@ -2139,7 +2155,9 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           onChangeNonLandOpacity={props.onChangeNonLandOpacity}
           onChangeRsnaConfig={props.onChangeRsnaConfig}
           onChangeVariableSelector={props.onChangeVariableSelector}
+          onReorderLayerZOrder={props.onReorderLayerZOrder}
           onToggleCollapsed={props.onToggleMapmodesCollapsed}
+          onToggleRasterLayer={props.onToggleRasterLayer}
           onCloseAllPanels={handle_close_all_floating_panels}
           onClosePanel={handle_close_floating_panel}
           onFocusPanel={floating_panels.focusPanel}
@@ -2161,6 +2179,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           rsnaSliceCount={rsna_result.slice?.count ?? 0}
           rsnaSliceUnit={rsna_result.slice?.unit}
           raster={raster}
+          rasterStates={props.rasterStates}
           resetNonce={props.resetNonce}
           onClearCountries={on_clear_countries || NOOP_FN}
           onClearPolygon={handle_clear_polygon}

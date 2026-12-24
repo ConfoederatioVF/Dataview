@@ -14,6 +14,7 @@ import {
   type OverlayDateConfig,
   type OverlayDateFormat,
   type OverlayDateTextAlign,
+  type OverlayGraphConfig,
 } from '@framework/geopng/types.ts'
 import {
   areCssColoursEqual,
@@ -23,6 +24,7 @@ import {
 import { ColorPicker } from '@ui/components/color_picker'
 import { Icon } from '@ui/components/icon'
 import { OnOffToggle } from '@ui/components/on_off_toggle'
+import { OverlayPresetIoSection } from '@ui/components/overlay_preset_io_section'
 import {
   Select,
   SelectContent,
@@ -39,7 +41,9 @@ export interface OverlayDateAppearancePanelProps {
   config: OverlayDateConfig
   onClose: () => void
   onRedock: () => void
+  overlayGraphConfig?: OverlayGraphConfig
   setConfig: React.Dispatch<React.SetStateAction<OverlayDateConfig>>
+  setOverlayGraphConfig?: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
 }
 
 let ACTIVE_BTN_CLASS = 'bg-primary text-primary-foreground border-primary font-bold'
@@ -93,10 +97,13 @@ export let OverlayDateAppearancePanel: React.FC<OverlayDateAppearancePanelProps>
   let config = arg0_props.config
   let on_close = arg0_props.onClose
   let on_redock = arg0_props.onRedock
+  let overlay_graph_config = arg0_props.overlayGraphConfig
   let set_config = arg0_props.setConfig
+  let set_overlay_graph_config = arg0_props.setOverlayGraphConfig
 
   //Declare local instance variables
   let drag_state_ref = useRef<{ ox: number; oy: number; px: number; py: number } | null>(null)
+  let [presets_open, set_presets_open] = useState<boolean>(false)
   let { t } = useLocalisation()
   let od_t = (t.timeline as any)?.overlayDate || {}
   let og_t = t.overlayGraph!
@@ -385,6 +392,33 @@ export let OverlayDateAppearancePanel: React.FC<OverlayDateAppearancePanelProps>
               onToggle={(arg0_v) => set_config((arg0_prev) => ({ ...arg0_prev, showTextHalo: arg0_v }))}
             />
           </div>
+        </div>
+
+        {/* JSON Preset Import/Export */}
+        <div className="pt-1.5 border-t border-border/60 space-y-1.5">
+          <button
+            type="button"
+            data-overlay-presets-section="true"
+            onClick={() => set_presets_open((arg0_prev) => !arg0_prev)}
+            className="w-full h-[var(--ui-control-height)] px-2 flex items-center justify-between text-xs font-bold text-foreground bg-muted/40 hover:bg-muted/70 border border-border rounded-none cursor-pointer transition-colors"
+          >
+            <span className="flex items-center gap-1.5">
+              <Icon name="data_object" size={14} className="text-primary" />
+              <span>{og_t.sectionPresets || 'JSON Presets'}</span>
+            </span>
+            <Icon name={presets_open ? 'expand_less' : 'expand_more'} size={15} className="text-muted-foreground" />
+          </button>
+          {presets_open && (
+            <div className="p-2 border border-border/70 bg-background/40">
+              <OverlayPresetIoSection
+                defaultScope={overlay_graph_config ? 'both' : 'date'}
+                overlayDateConfig={config}
+                overlayGraphConfig={overlay_graph_config}
+                setOverlayDateConfig={set_config}
+                setOverlayGraphConfig={set_overlay_graph_config}
+              />
+            </div>
+          )}
         </div>
 
         {/* Footer Actions: Redock, Reset Layout, Reset Appearance */}

@@ -493,24 +493,48 @@ export function packSelectionSliceToStadwir3 (
     let need_other = is_cap || include_other_names || (nf & ACCEL_NAME_NEEDS_OTHER) !== 0
     if (need_other) {
       let other_str = readPackedString(store.other_buf, store.other_offsets, c_idx)
-      if (other_str) {
+      let has_cap_hist = is_cap && store.hist_city_len[c_idx] > 0
+      let canon_nm = is_cap ? readPackedString(store.name_buf, n_off, c_idx) : ''
+      if (other_str || has_cap_hist || canon_nm) {
         let nm_for_dedup = primary_name_str !== null
           ? primary_name_str
           : (hist_rec_idx !== -1
               ? readPackedString(store.hist_name_buf, store.hist_name_off, hist_rec_idx)
               : (clean_overrides.get(c_idx) ?? readPackedString(store.name_buf, n_off, c_idx)))
-        let parts = other_str.split('\x1f')
+        let max_aliases = is_cap ? 16 : 8
         let compact_aliases: string[] = []
         let seen_alias = new Set<string>()
         seen_alias.add(nm_for_dedup.toLowerCase().trim())
-        for (let x = 0; x < parts.length && compact_aliases.length < 8; x++) {
-          let on = parts[x].trim()
+
+        let pushAlias = (arg0_raw: string) => {
+          if (compact_aliases.length >= max_aliases)
+            return
+          let on = arg0_raw.trim()
           let on_l = on.toLowerCase()
           if (on && !seen_alias.has(on_l)) {
             seen_alias.add(on_l)
             compact_aliases.push(on)
           }
         }
+
+        //For capitals, include canonical modern name + all historical names so city-state deduplication catches endonyms (e.g. Dublin/Dyflin)
+        if (is_cap) {
+          if (canon_nm)
+            pushAlias(canon_nm)
+          let h_len = store.hist_city_len[c_idx]
+          if (h_len > 0) {
+            let h_off = store.hist_city_off[c_idx]
+            for (let x = 0; x < h_len && compact_aliases.length < max_aliases; x++)
+              pushAlias(readPackedString(store.hist_name_buf, store.hist_name_off, h_off + x))
+          }
+        }
+
+        if (other_str) {
+          let parts = other_str.split('\x1f')
+          for (let x = 0; x < parts.length && compact_aliases.length < max_aliases; x++)
+            pushAlias(parts[x])
+        }
+
         if (compact_aliases.length > 0) {
           other_indices.push(i)
           other_vals.push(compact_aliases)

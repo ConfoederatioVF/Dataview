@@ -69,8 +69,20 @@ export interface OverlayGraphStaticConfig {
     maxCount: number
     minCount: number
   }
+  defaultEventBoxWidthPx?: number
   defaultLayout: OverlayGraphLayoutDefaults
+  eventCategoryColours?: {
+    inventions: string
+    politics: string
+    society: string
+  }
   prebake: OverlayGraphPrebakeConfig
+  sectorColours?: {
+    agriculture: string
+    informal_labour: string
+    manufacturing: string
+    services: string
+  }
 }
 
 export let OVERLAY_GRAPH_CONFIG: OverlayGraphStaticConfig = JSON5.parse(rawOverlayGraphConfig)

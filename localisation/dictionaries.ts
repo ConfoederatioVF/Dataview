@@ -208,6 +208,10 @@ export interface LocalisationConfig {
       max: string
       min: string
       opacity: string
+      activeRasters?: string
+      layerOpacity?: string
+      legendOpacity?: string
+      removeRaster?: string
       optional: string
       percentileBreaks: string
       pseudoLog: string
@@ -294,6 +298,8 @@ export interface LocalisationConfig {
         yellow: string
       }
       fillOpacity: string
+      nationalLabels?: string
+      nativeNames?: string
       strokeColour: string
       strokeWidth: string
     }
@@ -322,6 +328,14 @@ export interface LocalisationConfig {
     haloThicknessLabel: string
     haloThicknessUnit: string
     layerCount: string
+    layerOrder?: {
+      dragHint?: string
+      moveDown?: string
+      moveUp?: string
+      nativeNames?: string
+      pinnedBelowOverlays?: string
+      title?: string
+    }
     layersCount: string
     loadingRaster: string
     noResults: string
@@ -780,9 +794,11 @@ export interface LocalisationConfig {
     water: string
   }
   overlayGraph?: {
+    activeCharts?: string
     allTime: string
     appearance: string
     appearanceTitle: string
+    applyPreset?: string
     autoTheme: string
     axisColour: string
     backgroundOpacity: string
@@ -790,20 +806,36 @@ export interface LocalisationConfig {
     borderMode: string
     bordersDefacto: string
     bordersDejure: string
+    chartAreaCount?: string
+    chartAreaTitle?: string
     chartCounts: string
+    chartEventsTitle?: string
     chartNeContinentTitle?: string
     chartNeCount: string
     chartNeTitle: string
     chartNwContinentTitle?: string
     chartNwCount: string
     chartNwTitle: string
+    chartPyramidsCount?: string
+    chartPyramidsTitle?: string
     chartSeCount: string
     chartSeTitle: string
+    chartSectorsCount?: string
+    chartSectorsTitle?: string
     chartSwContinentTitle?: string
     chartSwCount: string
     chartSwTitle: string
+    chartTileArea?: string
+    chartTileCities?: string
+    chartTileEconomy?: string
+    chartTileEvents?: string
+    chartTileGini?: string
+    chartTilePopulation?: string
+    chartTilePyramids?: string
+    chartTileSectors?: string
     citiesUnit: string
     closeAppearance: string
+    compositorWindows?: string
     constantTextColour?: string
     continentAfrica?: string
     continentAsia?: string
@@ -811,10 +843,19 @@ export interface LocalisationConfig {
     continentNorthAmerica?: string
     continentOceania?: string
     continentSouthAmerica?: string
+    copyJson?: string
     customColour: string
     customStroke: string
+    detachChart?: string
+    detachShort?: string
     displayAfter?: string
+    dragToMergeHint?: string
     dragToMove: string
+    eventBoxWidth?: string
+    eventCatInventions?: string
+    eventCatPolitics?: string
+    eventCatSociety?: string
+    exportJson?: string
     fontColour: string
     fontScale: string
     gdpUnit: string
@@ -822,15 +863,12 @@ export interface LocalisationConfig {
     giniSortByGdp: string
     chartGridDragHint?: string
     chartGridOrder?: string
-    chartTileCities?: string
-    chartTileEconomy?: string
-    chartTileGini?: string
-    chartTilePopulation?: string
     giniSortByGini: string
     giniUnit: string
     graphWidth?: string
     gridColour: string
     gridlines: string
+    importJson?: string
     lineWidth: string
     loadingCache: string
     lockDesc: string
@@ -838,18 +876,40 @@ export interface LocalisationConfig {
     locked: string
     logScale: string
     linearScale: string
+    mergeAllShort?: string
+    mergeAllWindows?: string
+    mergeBottom?: string
+    mergeIntoGrid?: string
+    mergeLeft?: string
+    mergeRight?: string
+    mergeTop?: string
     militaryExcludedNote: string
     noDataAtYear: string
     openAppearance: string
+    pasteJson?: string
     polityColours: string
     polityTextColour?: string
     popUnit: string
+    presetCopied?: string
+    presetCopyFailed?: string
+    presetExported?: string
+    presetImportSuccess?: string
+    presetScopeBoth?: string
+    presetScopeDate?: string
+    presetScopeGraph?: string
+    pyramidFemale?: string
+    pyramidMale?: string
     resetAppearance: string
     resetLayout: string
     rightClickHint: string
     sectionColours?: string
     sectionGeneral?: string
     sectionLayout?: string
+    sectionPresets?: string
+    sectorAgriculture?: string
+    sectorInformal?: string
+    sectorManufacturing?: string
+    sectorServices?: string
     strokeColourMode: string
     textHalo: string
     timeWindow: string
@@ -857,10 +917,28 @@ export interface LocalisationConfig {
     timeWindowYears: string
     title: string
     unlocked: string
+    closeWindow?: string
+    columnsAuto?: string
+    lockWindow?: string
+    manageWindowPanes?: string
+    mergeIntoWindow?: string
+    movePaneDown?: string
+    movePaneUp?: string
+    newWindow?: string
+    paneOrderAndSplit?: string
+    removePane?: string
+    sectionWindowPanes?: string
+    splitIntoNewWindow?: string
+    splitPaneIntoNewWindow?: string
+    unlockWindow?: string
+    windowColumns?: string
+    windowLabel?: string
+    windowPanesToggle?: string
     worldGdpTitle?: string
     worldGdpVisibility?: string
     worldIndicatorSize?: string
     worldIndicators?: string
+    worldLabel?: string
     worldModeAfterYear?: string
     worldModeAlways?: string
     worldModeFirstPolities?: string

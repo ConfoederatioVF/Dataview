@@ -15,10 +15,18 @@ import {
 } from '@framework/stadester/stadester_label_metrics.ts'
 import { calcMercatorYFast } from '@framework/stadester/stadester_subquad.ts'
 
+export interface ScreenspaceOccupiedBox {
+  x1: number
+  x2: number
+  y1: number
+  y2: number
+}
+
 export interface ScreenspaceLabelFilterOptions {
   enableCollision?: boolean
   fontReady?: boolean
   labelFontSize?: number
+  outOccupiedBoxes?: ScreenspaceOccupiedBox[]
   previousOutput?: any[] | null
 }
 
@@ -656,6 +664,14 @@ export function filterStadesterLabelsInScreenspace (
       acc_y1[acc_count] = box_y1
       acc_y2[acc_count] = box_y2
       acc_count++
+    }
+    if (options.outOccupiedBoxes) {
+      options.outOccupiedBoxes.push({
+        x1: box_x1,
+        x2: box_x2,
+        y1: box_y1,
+        y2: box_y2,
+      })
     }
 
     keep_mask[i] = 1

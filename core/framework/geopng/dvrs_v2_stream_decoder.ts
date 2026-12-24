@@ -394,6 +394,7 @@ export async function decodeDvrsResponseStreamAsync (
   arg0_response: Response,
   arg1_options?: {
     enableDirectGpuUpload?: boolean
+    gpuSlotId?: string
     signal?: AbortSignal
   }
 ): Promise<ParsedDvrsResult | null> {
@@ -403,12 +404,13 @@ export async function decodeDvrsResponseStreamAsync (
 
   //Declare local instance variables
   let enable_gpu_upload = options.enableDirectGpuUpload !== false
+  let gpu_slot_id = options.gpuSlotId
   let signal = options.signal
 
   //Guard clauses
   if (!response.body || typeof Worker === 'undefined' || typeof DecompressionStream === 'undefined') {
     let ab = await response.arrayBuffer()
-    return decodeDvrsArrayBufferAsync(ab, enable_gpu_upload)
+    return decodeDvrsArrayBufferAsync(ab, enable_gpu_upload, gpu_slot_id)
   }
 
   let reader = response.body.getReader()
@@ -487,7 +489,8 @@ export async function decodeDvrsResponseStreamAsync (
               gpu_target = beginGpuStreamingTarget(
                 header_meta.width,
                 header_meta.height,
-                header_meta.codec === DVRS_CODEC_V2_UINT8_DEFLATE
+                header_meta.codec === DVRS_CODEC_V2_UINT8_DEFLATE,
+                gpu_slot_id
               )
             }
           } else {
@@ -575,11 +578,13 @@ export async function decodeDvrsResponseStreamAsync (
  */
 export async function decodeDvrsArrayBufferAsync (
   arg0_buffer: ArrayBuffer,
-  arg1_enable_gpu_upload?: boolean
+  arg1_enable_gpu_upload?: boolean,
+  arg2_gpu_slot_id?: string
 ): Promise<ParsedDvrsResult | null> {
   //Convert from parameters
   let buffer = arg0_buffer
   let enable_gpu_upload = Boolean(arg1_enable_gpu_upload)
+  let gpu_slot_id = arg2_gpu_slot_id
 
   //Guard clauses
   if (!buffer || buffer.byteLength < DVRS_HEADER_BYTES)
@@ -598,7 +603,7 @@ export async function decodeDvrsArrayBufferAsync (
 
   //Function body
   let gpu_target = enable_gpu_upload
-    ? beginGpuStreamingTarget(meta.width, meta.height, meta.codec === DVRS_CODEC_V2_UINT8_DEFLATE)
+    ? beginGpuStreamingTarget(meta.width, meta.height, meta.codec === DVRS_CODEC_V2_UINT8_DEFLATE, gpu_slot_id)
     : null
   let off = DVRS_HEADER_BYTES
   let stripe_promises: Promise<void>[] = []

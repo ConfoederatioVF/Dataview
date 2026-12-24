@@ -21,6 +21,11 @@ import {
   type OverlayGiniBarItem,
   type OverlayLineSeries,
 } from '@framework/overlay_graph/overlay_graph_client.ts'
+import type {
+  EvaluatedEventEntry,
+  EvaluatedPyramidsFrame,
+  EvaluatedSectorsFrame,
+} from '@framework/overlay_graph/overlay_graph_extra_client.ts'
 import {
   computeLinearTicks,
   computeLogTicks,
@@ -33,15 +38,27 @@ import {
   computeOverlayGraphLayout,
   truncateOverlayText,
   type OverlayGraphQuadrantBox,
+  type OverlayGraphSlotLayout,
 } from './overlay_graph_layout.ts'
+import { renderEventsBoxQuadrant, type EventLegendLabels } from './overlay_graph_events_renderer.ts'
+import { renderPopulationPyramidsQuadrant } from './overlay_graph_pyramid_renderer.ts'
+import { renderSectorsBarQuadrant, type SectorLegendLabels } from './overlay_graph_sectors_renderer.ts'
 
 export interface OverlayGraphChartTitles {
+  area?: string
+  eventLabels?: EventLegendLabels
+  events?: string
+  femaleLabel?: string
+  maleLabel?: string
   ne: string
   neContinent?: string
   noData: string
   nw: string
   nwContinent?: string
+  pyramids?: string
   se: string
+  sectorLabels?: SectorLegendLabels
+  sectors?: string
   sw: string
   swContinent?: string
   worldGdpTitle?: string
@@ -52,19 +69,32 @@ export interface OverlayGraphChartTitles {
 export interface OverlayGraphHitTarget {
   color: string
   detailLines: string[]
-  quadrant: 'ne' | 'nw' | 'se' | 'sw'
+  quadrant: string
   rect: { h: number; w: number; x: number; y: number }
   title: string
 }
 
 export interface OverlayGraphRenderOptions {
+  chartOrder?: OverlayGraphChartOrder
+  columns?: number
   config: OverlayGraphConfig
   dpr: number
+  eventBoxWidthPx?: number
+  events?: EvaluatedEventEntry[]
+  fontScale?: number
   frame: EvaluatedOverlayGraphFrame
+  graphWidthPct?: number
   height: number
   isLightMode: boolean
+  pyramids?: EvaluatedPyramidsFrame | null
+  sectors?: EvaluatedSectorsFrame | null
   titles: OverlayGraphChartTitles
   width: number
+}
+
+export interface OverlayGraphRenderResult {
+  hit_targets: OverlayGraphHitTarget[]
+  slots: OverlayGraphSlotLayout[]
 }
 
 let FONT_FAMILY = 'Karla, -apple-system, BlinkMacSystemFont, sans-serif'
@@ -111,7 +141,7 @@ export function renderOverlayGraphCanvas (
   let h = Math.max(1, Math.floor(opts.height))
   let hit_targets: OverlayGraphHitTarget[] = []
   let palette = resolveOverlayPalette(app, opts.isLightMode)
-  let scale = Math.max(0.7, Math.min(1.6, app.fontScale || 1.0))
+  let scale = Math.max(0.7, Math.min(1.6, opts.fontScale ?? app.fontScale ?? 1.0))
   let w = Math.max(1, Math.floor(opts.width))
 
   //Function body
@@ -124,14 +154,16 @@ export function renderOverlayGraphCanvas (
     ctx.fillRect(0, 0, w, h)
   }
 
-  //Resolve 2x2 chart placement order [NW, NE, SW, SE]
-  let raw_order = opts.config.chartOrder
-  let chart_order: OverlayGraphChartOrder = (Array.isArray(raw_order) && raw_order.length === 4)
+  //Resolve chart list for this compositor window
+  let raw_order = opts.chartOrder || opts.config.chartOrder
+  let chart_order: OverlayGraphChartOrder = (Array.isArray(raw_order) && raw_order.length > 0)
     ? raw_order
     : DEFAULT_OVERLAY_GRAPH_CHART_ORDER
   let layout = computeOverlayGraphLayout({
     chartOrder: chart_order,
-    graphWidthPct: app.graphWidthPct ?? 66,
+    columns: opts.columns,
+    eventBoxWidthPx: opts.eventBoxWidthPx ?? opts.config.eventBoxWidthPx,
+    graphWidthPct: opts.graphWidthPct ?? app.graphWidthPct ?? 66,
     height: h,
     scale,
     width: w,
@@ -168,8 +200,13 @@ export function renderOverlayGraphCanvas (
     }
     return false
   }
-  let top_row_reserve = (hasWorldReserveOnChart(chart_order[0]) || hasWorldReserveOnChart(chart_order[1])) ? (world_val_sz + 5) : 0
-  let bot_row_reserve = (hasWorldReserveOnChart(chart_order[2]) || hasWorldReserveOnChart(chart_order[3])) ? (world_val_sz + 5) : 0
+
+  let row_reserves: number[] = new Array(layout.rows).fill(0)
+  for (let i = 0; i < layout.slots.length; i++) {
+    let sl = layout.slots[i]
+    if (hasWorldReserveOnChart(sl.chart_id))
+      row_reserves[sl.row_idx] = world_val_sz + 5
+  }
 
   for (let i = 0; i < layout.slots.length; i++) {
     let slot = layout.slots[i]
@@ -178,7 +215,7 @@ export function renderOverlayGraphCanvas (
     let col_axis_pad = slot.axis_pad_left
     let col_plot_w = slot.plot_w
     let quad_key = slot.quadrant
-    let row_reserve = slot.is_top_row ? top_row_reserve : bot_row_reserve
+    let row_reserve = row_reserves[slot.row_idx] || 0
 
     if (chart_id === 'economy') {
       renderLineQuadrant(ctx, box, frame.gdp_nw, {
@@ -228,6 +265,23 @@ export function renderOverlayGraphCanvas (
             }
           : undefined,
       })
+    } else if (chart_id === 'area') {
+      renderLineQuadrant(ctx, box, frame.area_series, {
+        alignedPlotW: col_plot_w,
+        axisPadLeft: col_axis_pad,
+        config: opts.config,
+        hitTargets: hit_targets,
+        isLightMode: opts.isLightMode,
+        noDataLabel: opts.titles.noData,
+        palette,
+        quadrant: quad_key,
+        scale,
+        title: opts.titles.area || `Top ${opts.config.counts.area ?? 20} Area (km²)`,
+        topReserveHeight: row_reserve,
+        unitSuffix: ' km²',
+        windowEnd: frame.window_end,
+        windowStart: frame.area_window_start,
+      })
     } else if (chart_id === 'gini') {
       renderGiniBarQuadrant(ctx, box, frame.gini_sw, {
         alignedPlotW: col_plot_w,
@@ -243,7 +297,7 @@ export function renderOverlayGraphCanvas (
         title: frame.gini_is_continent ? (opts.titles.swContinent || opts.titles.sw) : opts.titles.sw,
         topReserveHeight: row_reserve,
       })
-    } else {
+    } else if (chart_id === 'cities') {
       renderCitiesBarQuadrant(ctx, box, frame.cities_se, {
         alignedBarMaxW: col_plot_w,
         axisPadLeft: col_axis_pad,
@@ -255,6 +309,59 @@ export function renderOverlayGraphCanvas (
         quadrant: quad_key,
         scale,
         title: opts.titles.se,
+        topReserveHeight: row_reserve,
+      })
+    } else if (chart_id === 'pyramids') {
+      renderPopulationPyramidsQuadrant(ctx, box, opts.pyramids || null, {
+        alignedPlotW: col_plot_w,
+        axisPadLeft: col_axis_pad,
+        config: opts.config,
+        femaleLabel: opts.titles.femaleLabel || 'Female',
+        hitTargets: hit_targets,
+        isLightMode: opts.isLightMode,
+        maleLabel: opts.titles.maleLabel || 'Male',
+        noDataLabel: opts.titles.noData,
+        palette,
+        quadrant: quad_key,
+        scale,
+        title: opts.titles.pyramids || `Top ${opts.config.counts.pyramids ?? 10} Population Pyramids + World`,
+        topReserveHeight: row_reserve,
+      })
+    } else if (chart_id === 'sectors') {
+      renderSectorsBarQuadrant(ctx, box, opts.sectors || null, {
+        alignedPlotW: col_plot_w,
+        axisPadLeft: col_axis_pad,
+        config: opts.config,
+        hitTargets: hit_targets,
+        isLightMode: opts.isLightMode,
+        noDataLabel: opts.titles.noData,
+        palette,
+        quadrant: quad_key,
+        scale,
+        sectorLabels: opts.titles.sectorLabels || {
+          agriculture: 'Agriculture',
+          informal: 'Informal',
+          manufacturing: 'Manufacturing',
+          services: 'Services',
+        },
+        title: opts.titles.sectors || `Top ${opts.config.counts.sectors ?? 10} Economies by Sector`,
+        topReserveHeight: row_reserve,
+      })
+    } else if (chart_id === 'events') {
+      renderEventsBoxQuadrant(ctx, box, opts.events || [], {
+        config: opts.config,
+        eventLabels: opts.titles.eventLabels || {
+          inventions: 'Inventions',
+          politics: 'Politics',
+          society: 'Society',
+        },
+        hitTargets: hit_targets,
+        isLightMode: opts.isLightMode,
+        noDataLabel: opts.titles.noData,
+        palette,
+        quadrant: quad_key,
+        scale,
+        title: opts.titles.events || 'Historical Events',
         topReserveHeight: row_reserve,
       })
     }
@@ -289,7 +396,7 @@ function renderCitiesBarQuadrant (
     isLightMode: boolean
     noDataLabel: string
     palette: OverlayGraphResolvedPalette
-    quadrant: 'ne' | 'nw' | 'se' | 'sw'
+    quadrant: string
     scale: number
     title: string
     topReserveHeight?: number
@@ -423,7 +530,7 @@ function renderGiniBarQuadrant (
     leftClipX: number
     noDataLabel: string
     palette: OverlayGraphResolvedPalette
-    quadrant: 'ne' | 'nw' | 'se' | 'sw'
+    quadrant: string
     scale: number
     title: string
     topReserveHeight?: number
@@ -625,7 +732,7 @@ function renderLineQuadrant (
     isLightMode: boolean
     noDataLabel: string
     palette: OverlayGraphResolvedPalette
-    quadrant: 'ne' | 'nw' | 'se' | 'sw'
+    quadrant: string
     scale: number
     title: string
     topReserveHeight?: number

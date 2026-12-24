@@ -13,6 +13,7 @@ import {
   type OverlayDateConfig,
   type OverlayDateFormat,
   type OverlayDateTextAlign,
+  type OverlayGraphConfig,
 } from '@framework/geopng/types.ts'
 import { computeCssColourLuminance } from '@framework/utils/colour_utils.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
@@ -29,7 +30,9 @@ export interface OverlayDatePanelProps {
   isPlaying?: boolean
   isTimelapseExporting?: boolean
   onRedock: () => void
+  overlayGraphConfig?: OverlayGraphConfig
   setConfig: React.Dispatch<React.SetStateAction<OverlayDateConfig>>
+  setOverlayGraphConfig?: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
 }
 
 
@@ -62,7 +65,9 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
   let is_playing = Boolean(arg0_props.isPlaying)
   let is_timelapse_exporting = Boolean(arg0_props.isTimelapseExporting)
   let on_redock = arg0_props.onRedock
+  let overlay_graph_config = arg0_props.overlayGraphConfig
   let set_config = arg0_props.setConfig
+  let set_overlay_graph_config = arg0_props.setOverlayGraphConfig
 
   //Declare local instance variables
   let [appearance_anchor, set_appearance_anchor] = useState<{ x: number; y: number } | null>(null)
@@ -70,6 +75,7 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
   let [font_ready_tick, set_font_ready_tick] = useState<number>(0)
   let [is_dragging, set_is_dragging] = useState<boolean>(false)
   let [is_hovered, set_is_hovered] = useState<boolean>(false)
+  let [measured_size, set_measured_size] = useState<{ h: number; w: number } | null>(null)
   let right_down_pos_ref = useRef<{ x: number; y: number } | null>(null)
   let { t } = useLocalisation()
   let od_t = (t.timeline as any)?.overlayDate || {}
@@ -89,6 +95,24 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
       set_viewport({ h: window.innerHeight, w: window.innerWidth })
     }
     window.addEventListener('resize', handleResize)
+    let ro: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined' && container_ref.current) {
+      ro = new ResizeObserver((arg0_entries) => {
+        let entry = arg0_entries[0]
+        if (!entry)
+          return
+        let box_w = Math.ceil((entry.target as HTMLElement).offsetWidth || entry.contentRect.width)
+        let box_h = Math.ceil((entry.target as HTMLElement).offsetHeight || entry.contentRect.height)
+        if (box_w > 0 && box_h > 0) {
+          set_measured_size((arg0_prev) =>
+            arg0_prev && arg0_prev.w === box_w && arg0_prev.h === box_h
+              ? arg0_prev
+              : { h: box_h, w: box_w }
+          )
+        }
+      })
+      ro.observe(container_ref.current)
+    }
     let mounted = true
     if (typeof document !== 'undefined' && document.fonts && document.fonts.status !== 'loaded') {
       document.fonts.ready.then(() => {
@@ -98,6 +122,8 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
     }
     return () => {
       mounted = false
+      if (ro)
+        ro.disconnect()
       window.removeEventListener('resize', handleResize)
     }
   }, [])
@@ -161,16 +187,28 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
   }, [formatted, is_space_sep, justified_padding])
 
   let content_w = text_align === 'justified' ? justified_content_w : formatted.maxFullWidth
-  let est_width = Math.max(80, content_w + 20)
+  let est_width = Math.max(40, content_w + 20)
   let est_height = Math.round(font_size*1.45 + 12)
+  let effective_width = measured_size ? measured_size.w : est_width
+  let effective_height = measured_size ? measured_size.h : est_height
 
-  let default_left = Math.max(12, Math.round((viewport.w - est_width)/2))
+  let use_right_anchor = Boolean(
+    config.position &&
+    (config.position.anchorX === 'right' || (config.position.right !== undefined && text_align === 'right'))
+  )
+  let default_left = Math.max(0, Math.round((viewport.w - effective_width)/2))
   let default_bottom = 20
   let raw_left = config.position !== null ? config.position.left : default_left
+  let raw_right = (config.position !== null && config.position.right !== undefined)
+    ? config.position.right
+    : Math.max(0, viewport.w - Math.round(raw_left) - effective_width)
   let raw_bottom = config.position !== null ? config.position.bottom : default_bottom
-  let panel_left = Math.max(8, Math.min(Math.max(8, viewport.w - Math.min(est_width, viewport.w - 16) - 8), Math.round(raw_left)))
-  let panel_bottom = Math.max(8, Math.min(Math.max(8, viewport.h - est_height - 8), Math.round(raw_bottom)))
-  let panel_top = viewport.h - panel_bottom - est_height
+  let max_left = Math.max(0, viewport.w - Math.min(effective_width, viewport.w))
+  let max_right = Math.max(0, viewport.w - Math.min(effective_width, viewport.w))
+  let panel_left = Math.max(0, Math.min(max_left, Math.round(raw_left)))
+  let panel_right = Math.max(0, Math.min(max_right, Math.round(raw_right)))
+  let panel_bottom = Math.max(0, Math.min(Math.max(0, viewport.h - effective_height), Math.round(raw_bottom)))
+  let panel_top = viewport.h - panel_bottom - effective_height
   let place_handle_below = panel_top < 32
 
   let handleBodyPointerDown = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
@@ -184,14 +222,17 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
 
     let start_x = arg0_e.clientX
     let start_y = arg0_e.clientY
-    let orig_left = panel_left
+    let rect = container_ref.current?.getBoundingClientRect()
+    let rect_w = rect ? Math.ceil(rect.width) : effective_width
+    let rect_h = rect ? Math.ceil(rect.height) : effective_height
+    let orig_left = rect ? Math.round(rect.left) : (use_right_anchor ? Math.max(0, viewport.w - panel_right - rect_w) : panel_left)
     let orig_bottom = panel_bottom
     let raf_id = 0
     let pending_left = orig_left
+    let pending_right = Math.max(0, window.innerWidth - orig_left - rect_w)
     let pending_bottom = orig_bottom
+    let pending_anchor: 'left' | 'right' = use_right_anchor ? 'right' : 'left'
     let moved = false
-    let rect_w = container_ref.current?.offsetWidth || est_width
-    let rect_h = container_ref.current?.offsetHeight || est_height
 
     let handleMove = (arg0_mv: PointerEvent) => {
       let dx = arg0_mv.clientX - start_x
@@ -203,15 +244,25 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
       if (!moved)
         return
 
-      pending_left = Math.max(8, Math.min(window.innerWidth - rect_w - 8, Math.round(orig_left + dx)))
-      pending_bottom = Math.max(8, Math.min(window.innerHeight - rect_h - 8, Math.round(orig_bottom - dy)))
+      let max_x = Math.max(0, window.innerWidth - rect_w)
+      let max_y = Math.max(0, window.innerHeight - rect_h)
+      pending_left = Math.max(0, Math.min(max_x, Math.round(orig_left + dx)))
+      pending_right = Math.max(0, Math.round(window.innerWidth - pending_left - rect_w))
+      pending_bottom = Math.max(0, Math.min(max_y, Math.round(orig_bottom - dy)))
+      //Anchor to the right edge whenever right-aligned or positioned in the right half so playback never shifts it leftward
+      pending_anchor = (text_align === 'right' || pending_right < pending_left) ? 'right' : 'left'
 
       if (!raf_id) {
         raf_id = requestAnimationFrame(() => {
           raf_id = 0
           set_config((arg0_prev) => ({
             ...arg0_prev,
-            position: { bottom: pending_bottom, left: pending_left },
+            position: {
+              anchorX: pending_anchor,
+              bottom: pending_bottom,
+              left: pending_left,
+              right: pending_right,
+            },
           }))
         })
       }
@@ -223,7 +274,12 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
       if (moved) {
         set_config((arg0_prev) => ({
           ...arg0_prev,
-          position: { bottom: pending_bottom, left: pending_left },
+          position: {
+            anchorX: pending_anchor,
+            bottom: pending_bottom,
+            left: pending_left,
+            right: pending_right,
+          },
         }))
       }
       set_is_dragging(false)
@@ -233,7 +289,7 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
 
     window.addEventListener('pointermove', handleMove)
     window.addEventListener('pointerup', handleUp)
-  }, [config.locked, est_height, est_width, is_headless_export, panel_bottom, panel_left, set_config])
+  }, [config.locked, effective_height, effective_width, is_headless_export, panel_bottom, panel_left, panel_right, set_config, text_align, use_right_anchor, viewport.w])
 
   let resolved_font_colour = config.fontColour === 'auto'
     ? (is_light_mode ? '#0f0f0f' : '#ffffff')
@@ -268,7 +324,7 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
         style={{
           backgroundColor: bg_css,
           bottom: `${panel_bottom}px`,
-          left: `${panel_left}px`,
+          ...(use_right_anchor ? { right: `${panel_right}px` } : { left: `${panel_left}px` }),
         }}
       >
         {/* Subtle hover dashed border */}
@@ -370,7 +426,6 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
             style={{
               color: resolved_font_colour,
               fontSize: `${font_size}px`,
-              minWidth: `${formatted.maxFullWidth}px`,
               textAlign: text_align,
               textShadow: text_shadow,
             }}
@@ -387,7 +442,9 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
           config={config}
           onClose={() => set_appearance_anchor(null)}
           onRedock={on_redock}
+          overlayGraphConfig={overlay_graph_config}
           setConfig={set_config}
+          setOverlayGraphConfig={set_overlay_graph_config}
         />
       )}
     </>

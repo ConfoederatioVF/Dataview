@@ -10,6 +10,7 @@ export interface DatasetFolderNodeProps {
   activeLayerId: string | null
   activeVariableSelectors: Record<string, string | string[]>
   basemap?: string
+  enabledRasterIds?: string[]
   expandedNodes: Record<string, boolean>
   folderLayers: ParsedDataLayer[]
   folderName: string
@@ -22,6 +23,7 @@ export interface DatasetFolderNodeProps {
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onSelectLayer?: (arg0_layer_id: string) => void
+  onToggleRasterLayer?: (arg0_layer_id: string) => void
   onToggleRsnaBrowser?: () => void
   onToggleSyncMonth?: (arg0_sync: boolean) => void
   rsnaBrowserOpen?: boolean
@@ -50,6 +52,7 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
   let active_layer_id = arg0_props.activeLayerId
   let active_variable_selectors = arg0_props.activeVariableSelectors
   let basemap = arg0_props.basemap
+  let enabled_raster_ids = arg0_props.enabledRasterIds
   let expanded_nodes = arg0_props.expandedNodes
   let folder_layers = arg0_props.folderLayers
   let folder_name = arg0_props.folderName
@@ -62,6 +65,7 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
   let on_change_rsna_config = arg0_props.onChangeRsnaConfig
   let on_change_variable_selector = arg0_props.onChangeVariableSelector
   let on_select_layer = arg0_props.onSelectLayer
+  let on_toggle_raster_layer = arg0_props.onToggleRasterLayer
   let on_toggle_rsna_browser = arg0_props.onToggleRsnaBrowser
   let on_toggle_sync_month = arg0_props.onToggleSyncMonth
   let rsna_browser_open = arg0_props.rsnaBrowserOpen
@@ -126,6 +130,7 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
               activeVariableSelectors={active_variable_selectors}
               basemap={basemap}
               depth={0}
+              enabledRasterIds={enabled_raster_ids}
               expandedNodes={expanded_nodes}
               historicalBordersConfig={historical_borders_config}
               isLayerAccessible={is_layer_accessible}
@@ -137,6 +142,7 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
               onChangeRsnaConfig={on_change_rsna_config}
               onChangeVariableSelector={on_change_variable_selector}
               onSelectLayer={on_select_layer}
+              onToggleRasterLayer={on_toggle_raster_layer}
               onToggleRsnaBrowser={on_toggle_rsna_browser}
               onToggleSyncMonth={on_toggle_sync_month}
               rsnaBrowserOpen={rsna_browser_open}

@@ -8,19 +8,33 @@ import { Label } from '@ui/components/label'
 import { Icon } from '@ui/components/icon'
 import { D3ColorPaletteSelector } from './d3_color_palette_selector'
 
+export interface ActiveRasterSidebarItem {
+  isFocused: boolean
+  layerId: string
+  legendOpacity: number
+  name: string
+  opacity: number
+}
+
 export interface SidebarVisualisationSectionProps {
   absoluteBreaks: string
+  activeRasterItems?: ActiveRasterSidebarItem[]
   boundsMode: BoundsMode
   clipMax: boolean
   colorPalette: ColorPalette
   invertPalette: boolean
   isCategorical?: boolean
   isOpen: boolean
+  legendOpacity?: number
   legendSubtitle?: string
   legendTitle: string
   logSigma: number
   maxValOverride: string
   minValOverride: string
+  onChangeRasterLegendOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
+  onChangeRasterOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
+  onFocusRaster?: (arg0_layer_id: string) => void
+  onRemoveRaster?: (arg0_layer_id: string) => void
   onToggle: () => void
   opacity: number
   percentileList: string
@@ -30,6 +44,7 @@ export interface SidebarVisualisationSectionProps {
   setClipMax: (clip: boolean) => void
   setColorPalette: (p: ColorPalette) => void
   setInvertPalette: (inv: boolean) => void
+  setLegendOpacity?: (o: number) => void
   setLegendSubtitle?: (s: string) => void
   setLegendTitle: (t: string) => void
   setLogSigma: (s: number) => void
@@ -54,17 +69,23 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
 
   //Declare local instance variables
   let absolute_breaks = props.absoluteBreaks
+  let active_raster_items = props.activeRasterItems || []
   let bounds_mode = props.boundsMode
   let clip_max = props.clipMax
   let color_palette = props.colorPalette
   let invert_palette = props.invertPalette
   let is_categorical = Boolean(props.isCategorical)
   let is_open = props.isOpen
+  let legend_opacity = props.legendOpacity !== undefined ? props.legendOpacity : 1.0
   let legend_subtitle = props.legendSubtitle
   let legend_title = props.legendTitle
   let log_sigma = props.logSigma
   let max_val_override = props.maxValOverride
   let min_val_override = props.minValOverride
+  let on_change_raster_legend_opacity = props.onChangeRasterLegendOpacity
+  let on_change_raster_opacity = props.onChangeRasterOpacity
+  let on_focus_raster = props.onFocusRaster
+  let on_remove_raster = props.onRemoveRaster
   let on_toggle = props.onToggle
   let opacity = props.opacity
   let percentile_list = props.percentileList
@@ -74,6 +95,7 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
   let set_clip_max = props.setClipMax
   let set_color_palette = props.setColorPalette
   let set_invert_palette = props.setInvertPalette
+  let set_legend_opacity = props.setLegendOpacity
   let set_legend_subtitle = props.setLegendSubtitle
   let set_legend_title = props.setLegendTitle
   let set_log_sigma = props.setLogSigma
@@ -115,6 +137,103 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
 
       {is_open && (
         <div className="p-[var(--padding)] space-y-[var(--padding)] text-[var(--body-font-size)] border-t border-border">
+          {/* Active Rasters Stack: Per-Raster Opacity & Legend Opacity + Focus Switcher */}
+          {active_raster_items.length > 0 && (
+            <div className="space-y-2 pb-2 border-b border-border" data-active-rasters-stack="true">
+              <div className="flex items-center justify-between">
+                <Label className="text-[var(--body-font-size)] font-bold text-foreground">
+                  {t.sidebar.visualisation.activeRasters || 'Active Rasters'}
+                </Label>
+                <span className="text-[11px] text-muted-foreground tabular-nums">
+                  {active_raster_items.length}
+                </span>
+              </div>
+              <div className="space-y-2">
+                {active_raster_items.map((arg0_item) => (
+                  <div
+                    key={arg0_item.layerId}
+                    data-active-raster-card={arg0_item.layerId}
+                    className={`border p-2 space-y-2 transition-colors ${
+                      arg0_item.isFocused
+                        ? 'border-primary bg-primary/10'
+                        : 'border-border/70 bg-muted/20'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => on_focus_raster && on_focus_raster(arg0_item.layerId)}
+                        className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer h-6"
+                        title={t.sidebar.visualisation.editRasterSettings || 'Edit raster settings'}
+                      >
+                        <Icon
+                          name={arg0_item.isFocused ? 'radio_button_checked' : 'radio_button_unchecked'}
+                          className="text-xs text-primary shrink-0"
+                        />
+                        <span className={`truncate text-[var(--body-font-size)] ${arg0_item.isFocused ? 'font-bold text-foreground' : 'text-foreground/85'}`}>
+                          {arg0_item.name}
+                        </span>
+                      </button>
+                      {on_remove_raster && (
+                        <button
+                          type="button"
+                          onClick={() => on_remove_raster(arg0_item.layerId)}
+                          className="h-6 w-6 inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/60 cursor-pointer shrink-0"
+                          title={t.sidebar.visualisation.disableRaster || 'Disable raster'}
+                          aria-label={t.sidebar.visualisation.disableRaster || 'Disable raster'}
+                        >
+                          <Icon name="close" className="text-xs" />
+                        </button>
+                      )}
+                    </div>
+
+                    {/* Per-Raster Map Opacity */}
+                    <div className="space-y-1">
+                      <div className="flex justify-between items-center text-[var(--body-font-size)]">
+                        <span className="text-muted-foreground">{t.sidebar.visualisation.opacity}</span>
+                        <span className="text-foreground font-bold tabular-nums">
+                          {Math.round(arg0_item.opacity*100)}%
+                        </span>
+                      </div>
+                      <Slider
+                        aria-label={`${arg0_item.name} ${t.sidebar.visualisation.opacity}`}
+                        value={[Math.round(arg0_item.opacity*100)]}
+                        min={0}
+                        max={100}
+                        step={1}
+                        onValueChange={(arg0_vals: number[]) => {
+                          if (on_change_raster_opacity)
+                            on_change_raster_opacity(arg0_item.layerId, arg0_vals[0]/100)
+                        }}
+                      />
+                    </div>
+
+                    {/* Per-Raster Legend Opacity */}
+                    <div className="space-y-1">
+                      <div className="flex justify-between items-center text-[var(--body-font-size)]">
+                        <span className="text-muted-foreground">{t.sidebar.visualisation.legendOpacity || 'Legend Opacity'}</span>
+                        <span className="text-foreground font-bold tabular-nums">
+                          {Math.round(arg0_item.legendOpacity*100)}%
+                        </span>
+                      </div>
+                      <Slider
+                        aria-label={`${arg0_item.name} ${t.sidebar.visualisation.legendOpacity || 'Legend Opacity'}`}
+                        value={[Math.round(arg0_item.legendOpacity*100)]}
+                        min={0}
+                        max={100}
+                        step={1}
+                        onValueChange={(arg0_vals: number[]) => {
+                          if (on_change_raster_legend_opacity)
+                            on_change_raster_legend_opacity(arg0_item.layerId, arg0_vals[0]/100)
+                        }}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Continuous scale, sigma, palette, and manual bounds are hidden for categorical/tri-phase layers */}
           {!is_categorical && (
             <>
@@ -270,22 +389,46 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
             </>
           )}
 
-          {/* Layer Opacity */}
-          <div className="space-y-1.5">
-            <div className="flex justify-between items-center text-[var(--body-font-size)]">
-              <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">{t.sidebar.visualisation.opacity}</Label>
-              <span className="text-foreground font-bold text-[var(--body-font-size)]">
-                {Math.round(opacity * 100)}%
-              </span>
-            </div>
-            <Slider
-              value={[opacity * 100]}
-              min={10}
-              max={100}
-              step={1}
-              onValueChange={(arg0_vals: number[]) => set_opacity(arg0_vals[0] / 100)}
-            />
-          </div>
+          {/* Layer Opacity & Legend Opacity (single/manual raster fallback when not shown in Active Rasters stack) */}
+          {active_raster_items.length === 0 && (
+            <>
+              <div className="space-y-1.5">
+                <div className="flex justify-between items-center text-[var(--body-font-size)]">
+                  <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">{t.sidebar.visualisation.opacity}</Label>
+                  <span className="text-foreground font-bold text-[var(--body-font-size)]">
+                    {Math.round(opacity*100)}%
+                  </span>
+                </div>
+                <Slider
+                  value={[Math.round(opacity*100)]}
+                  min={0}
+                  max={100}
+                  step={1}
+                  onValueChange={(arg0_vals: number[]) => set_opacity(arg0_vals[0]/100)}
+                />
+              </div>
+
+              {set_legend_opacity && (
+                <div className="space-y-1.5">
+                  <div className="flex justify-between items-center text-[var(--body-font-size)]">
+                    <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">
+                      {t.sidebar.visualisation.legendOpacity || 'Legend Opacity'}
+                    </Label>
+                    <span className="text-foreground font-bold text-[var(--body-font-size)]">
+                      {Math.round(legend_opacity*100)}%
+                    </span>
+                  </div>
+                  <Slider
+                    value={[Math.round(legend_opacity*100)]}
+                    min={0}
+                    max={100}
+                    step={1}
+                    onValueChange={(arg0_vals: number[]) => set_legend_opacity(arg0_vals[0]/100)}
+                  />
+                </div>
+              )}
+            </>
+          )}
 
           {/* Legend Title (Supports line breaks) */}
           <div className="space-y-1">

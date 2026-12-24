@@ -16,6 +16,7 @@ import zlib from 'zlib'
 import JSON5 from 'json5'
 import { decode as decodeFastPng } from 'fast-png'
 import { decodeDeltaInt16ToFloat32 } from '../framework/atlas/dvsb_format.ts'
+import { calculateGeodesicArea } from '../framework/geopng/polygon_area.ts'
 import { UfDate } from '../framework/utils/uf_date.ts'
 import {
   loadSubadminLevel,
@@ -64,8 +65,9 @@ interface OverlayGraphPrebakeSettings {
   }>
 }
 
-interface PolityAccumulatorState {
+export interface PolityAccumulatorState {
   arch: GeomLodArchive
+  area_by_gid: Map<number, number>
   border_mode: OverlayGraphCacheBorderMode
   entities: OverlayGraphPolityEntity[]
   entity_idx_by_atlas_eidx: Map<number, number>
@@ -635,7 +637,7 @@ function decodeTripleRaster4kTo2k (
  *
  * @returns {{ coordinates: any; type: 'Polygon' | 'MultiPolygon' } | null}
  */
-function decodeSubadminGeometry (
+export function decodeSubadminGeometry (
   arg0_acc: PolityAccumulatorState,
   arg1_gid: number
 ): { coordinates: any; type: 'Polygon' | 'MultiPolygon' } | null {
@@ -714,6 +716,7 @@ function evaluatePolitiesAtYear (
   let ts = arg1_ts
 
   //Declare local instance variables
+  let a_arr: number[] = []
   let c_overrides: Record<string, number> = {}
   let e_arr: number[] = []
   let ent_end = acc.lvl.ent_end_ts
@@ -784,17 +787,26 @@ function evaluatePolitiesAtYear (
     if (isMilitaryOccupation(control_type, name))
       continue
 
+    let area_km2 = acc.area_by_gid.get(gid)
     let spans = acc.spans_by_gid.get(gid)
-    if (!spans) {
+    if (!spans || area_km2 === undefined) {
       let geom = decodeSubadminGeometry(acc, gid)
-      spans = geom ? computePackedScanlineSpans(geom, GRID_W, GRID_H) : new Int32Array(0)
-      acc.spans_by_gid.set(gid, spans)
+      if (!spans) {
+        spans = geom ? computePackedScanlineSpans(geom, GRID_W, GRID_H) : new Int32Array(0)
+        acc.spans_by_gid.set(gid, spans)
+      }
+      if (area_km2 === undefined) {
+        area_km2 = geom ? Math.round(calculateGeodesicArea(geom)) : 0
+        acc.area_by_gid.set(gid, area_km2)
+      }
     }
-    if (spans.length === 0)
+    if (spans.length === 0 && area_km2 <= 0)
       continue
 
-    let sums = sumSpansTriple(spans, frame_a, frame_b, blend_t)
-    if (sums.gdp <= settings.minPolityGdp && sums.pop < settings.minPolityPop)
+    let sums = spans.length > 0
+      ? sumSpansTriple(spans, frame_a, frame_b, blend_t)
+      : { gdp: 0, gini_pop: 0, pop: 0, pop_w_gini: 0 }
+    if (sums.gdp <= settings.minPolityGdp && sums.pop < settings.minPolityPop && area_km2 < 500)
       continue
 
     let id_si = acc.lvl.ent_id_str_idx[eidx]
@@ -823,6 +835,7 @@ function evaluatePolitiesAtYear (
 
     let gini_pct = sums.pop_w_gini > 0 ? Math.round((sums.gini_pop/sums.pop_w_gini)*10000)/100 : -1
 
+    a_arr.push(area_km2)
     e_arr.push(ent_idx)
     g_arr.push(Math.round(sums.gdp))
     i_arr.push(gini_pct)
@@ -830,6 +843,7 @@ function evaluatePolitiesAtYear (
   }
 
   let frame: OverlayGraphPolityFrame = {
+    a: a_arr,
     e: e_arr,
     g: g_arr,
     i: i_arr,
@@ -894,7 +908,7 @@ export function getPolityCachePath (arg0_border_mode: OverlayGraphCacheBorderMod
  *
  * @returns {PolityAccumulatorState | null}
  */
-function initPolityAccumulator (
+export function initPolityAccumulator (
   arg0_border_mode: OverlayGraphCacheBorderMode,
   arg1_lod_level: number
 ): PolityAccumulatorState | null {
@@ -946,6 +960,7 @@ function initPolityAccumulator (
   //Return statement
   return {
     arch,
+    area_by_gid: new Map(),
     border_mode,
     entities: [],
     entity_idx_by_atlas_eidx: new Map(),
@@ -969,7 +984,7 @@ function initPolityAccumulator (
  *
  * @returns {number}
  */
-function internString (
+export function internString (
   arg0_map: Map<string, number>,
   arg1_table: string[],
   arg2_value: string
@@ -1073,7 +1088,7 @@ export function loadOverlayGraphPrebakeSettings (arg0_config_dir?: string): Over
  *
  * @returns {string}
  */
-function resolvePolityHexColour (arg0_rgba: number, arg1_prop_fill: string, arg2_name: string): string {
+export function resolvePolityHexColour (arg0_rgba: number, arg1_prop_fill: string, arg2_name: string): string {
   //Convert from parameters
   let name = String(arg2_name || '')
   let prop_fill = String(arg1_prop_fill || '').trim()
@@ -1283,7 +1298,7 @@ function unfilterRgbaScanlinesInPlace (
  *
  * @returns {void}
  */
-function writeGzipJsonAtomic (arg0_out_path: string, arg1_payload: any): void {
+export function writeGzipJsonAtomic (arg0_out_path: string, arg1_payload: any): void {
   //Convert from parameters
   let out_path = arg0_out_path
   let payload = arg1_payload

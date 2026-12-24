@@ -21,6 +21,7 @@ import {
   type HeightmapConfig,
   type HistoricalBordersConfig,
   type MapModeId,
+  type OverlayCompositorWindow,
   type OverlayDateConfig,
   type OverlayDateFormat,
   type OverlayDateTextAlign,
@@ -133,10 +134,12 @@ export interface PersistedUserSettings {
   circleOverlay?: Partial<CircleOverlayConfig>
   countriesMode?: boolean
   display?: UrlDisplayOverride & { projection?: ProjectionType }
+  enabledRasterIds?: string[]
   excludedCategoryIds?: number[]
   heightmap?: Partial<HeightmapConfig>
   isolatedCategoryIds?: number[]
   landSurfaceMode?: 'raster' | 'vector'
+  layerZOrder?: string[]
   layout?: PersistedLayoutSettings
   manualUpload?: PersistedManualUploadSettings
   mapModes?: PersistedMapModeEntry[]
@@ -636,6 +639,10 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       b.fillOpacity = fo
     if (raw.borders.lineStyle === 'solid' || raw.borders.lineStyle === 'dashed' || raw.borders.lineStyle === 'dotted')
       b.lineStyle = raw.borders.lineStyle
+    if (typeof raw.borders.showNationalLabels === 'boolean')
+      b.showNationalLabels = raw.borders.showNationalLabels
+    if (typeof raw.borders.showNativeNames === 'boolean')
+      b.showNativeNames = raw.borders.showNativeNames
     let sc = parseHexColourToken(raw.borders.strokeColor)
     if (typeof raw.borders.hasCustomStrokeColor === 'boolean') {
       b.hasCustomStrokeColor = raw.borders.hasCustomStrokeColor
@@ -757,23 +764,66 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
   if (raw.overlayGraph && typeof raw.overlayGraph === 'object') {
     let og: NonNullable<PersistedUserSettings['overlayGraph']> = {}
     let rog = raw.overlayGraph
+    let valid_chart_ids = new Set<string>(['economy', 'population', 'gini', 'cities', 'pyramids', 'area', 'sectors', 'events'])
     if (typeof rog.enabled === 'boolean') og.enabled = rog.enabled
     if (rog.borderMode === 'defacto' || rog.borderMode === 'dejure')
       og.borderMode = rog.borderMode as OverlayGraphBorderMode
     if (typeof rog.locked === 'boolean') og.locked = rog.locked
-    if (Array.isArray(rog.chartOrder) && rog.chartOrder.length === 4) {
-      let valid_ids = new Set<string>(['economy', 'population', 'gini', 'cities'])
+    let eb_w = clampFiniteNumber(rog.eventBoxWidthPx, 160, 1200)
+    if (eb_w !== undefined) og.eventBoxWidthPx = Math.round(eb_w)
+    if (Array.isArray(rog.chartOrder) && rog.chartOrder.length > 0) {
       let clean_ord: OverlayGraphChartId[] = []
       let seen_ord = new Set<string>()
-      for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < rog.chartOrder.length; k++) {
         let cid = rog.chartOrder[k]
-        if (typeof cid === 'string' && valid_ids.has(cid) && !seen_ord.has(cid)) {
+        if (typeof cid === 'string' && valid_chart_ids.has(cid) && !seen_ord.has(cid)) {
           seen_ord.add(cid)
           clean_ord.push(cid as OverlayGraphChartId)
         }
       }
-      if (clean_ord.length === 4)
+      if (clean_ord.length > 0)
         og.chartOrder = clean_ord as OverlayGraphChartOrder
+    }
+    if (Array.isArray(rog.windows) && rog.windows.length > 0) {
+      let clean_wins: OverlayCompositorWindow[] = []
+      let used_charts = new Set<string>()
+      for (let w_idx = 0; w_idx < rog.windows.length && clean_wins.length < 8; w_idx++) {
+        let rw = rog.windows[w_idx]
+        if (!rw || typeof rw !== 'object' || !Array.isArray(rw.charts))
+          continue
+        let w_charts: OverlayGraphChartId[] = []
+        for (let c = 0; c < rw.charts.length; c++) {
+          let cid = rw.charts[c]
+          if (typeof cid === 'string' && valid_chart_ids.has(cid) && !used_charts.has(cid)) {
+            used_charts.add(cid)
+            w_charts.push(cid as OverlayGraphChartId)
+          }
+        }
+        if (w_charts.length === 0)
+          continue
+        let w_sw = clampFiniteNumber(rw.size?.width, 180, 3840) ?? 740
+        let w_sh = clampFiniteNumber(rw.size?.height, 140, 2000) ?? 400
+        let w_pos: { bottom: number; left: number } | null = null
+        if (rw.position && typeof rw.position === 'object') {
+          let pl = clampFiniteNumber(rw.position.left, 0, 4000)
+          let pb = clampFiniteNumber(rw.position.bottom, 0, 2500)
+          if (pl !== undefined && pb !== undefined)
+            w_pos = { bottom: Math.round(pb), left: Math.round(pl) }
+        }
+        let w_cols = clampFiniteNumber(rw.columns, 1, 4)
+        let w_eb = clampFiniteNumber(rw.eventBoxWidthPx, 160, 1200)
+        clean_wins.push({
+          charts: w_charts,
+          ...(w_cols !== undefined ? { columns: Math.round(w_cols) } : {}),
+          ...(w_eb !== undefined ? { eventBoxWidthPx: Math.round(w_eb) } : {}),
+          id: typeof rw.id === 'string' && rw.id.trim() ? rw.id.trim().slice(0, 32) : `win_${clean_wins.length + 1}`,
+          ...(typeof rw.locked === 'boolean' ? { locked: rw.locked } : {}),
+          position: w_pos,
+          size: { height: Math.round(w_sh), width: Math.round(w_sw) },
+        })
+      }
+      if (clean_wins.length > 0)
+        og.windows = clean_wins
     }
     if (rog.counts && typeof rog.counts === 'object') {
       let c_ov: Partial<OverlayGraphCountsConfig> = {}
@@ -785,6 +835,12 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       if (c_ne !== undefined) c_ov.ne = Math.round(c_ne)
       let c_se = clampFiniteNumber(rog.counts.se, 1, 50)
       if (c_se !== undefined) c_ov.se = Math.round(c_se)
+      let c_area = clampFiniteNumber(rog.counts.area, 1, 50)
+      if (c_area !== undefined) c_ov.area = Math.round(c_area)
+      let c_pyr = clampFiniteNumber(rog.counts.pyramids, 1, 15)
+      if (c_pyr !== undefined) c_ov.pyramids = Math.round(c_pyr)
+      let c_sec = clampFiniteNumber(rog.counts.sectors, 1, 15)
+      if (c_sec !== undefined) c_ov.sectors = Math.round(c_sec)
       if (Object.keys(c_ov).length > 0) og.counts = c_ov
     }
     if (rog.size && typeof rog.size === 'object') {
@@ -869,6 +925,21 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     }
     if (Object.keys(og).length > 0)
       out.overlayGraph = og
+  }
+
+  if (Array.isArray(raw.enabledRasterIds)) {
+    let clean_r = raw.enabledRasterIds
+      .filter((arg0_id: any) => typeof arg0_id === 'string' && arg0_id.trim().length > 0 && arg0_id.length <= 128)
+      .slice(0, 8)
+    out.enabledRasterIds = Array.from(new Set(clean_r))
+  }
+
+  if (Array.isArray(raw.layerZOrder)) {
+    let clean_z = raw.layerZOrder
+      .filter((arg0_id: any) => typeof arg0_id === 'string' && arg0_id.trim().length > 0 && arg0_id.length <= 128)
+      .slice(0, 32)
+    if (clean_z.length > 0)
+      out.layerZOrder = Array.from(new Set(clean_z))
   }
 
   if (typeof raw.countriesMode === 'boolean')
@@ -1053,8 +1124,15 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       } else if (rod.position && typeof rod.position === 'object') {
         let pl = clampFiniteNumber(rod.position.left, 0, 4000)
         let pb = clampFiniteNumber(rod.position.bottom, 0, 2500)
-        if (pl !== undefined && pb !== undefined)
-          od.position = { bottom: Math.round(pb), left: Math.round(pl) }
+        let pr = clampFiniteNumber(rod.position.right, 0, 4000)
+        if (pl !== undefined && pb !== undefined) {
+          od.position = {
+            ...(rod.position.anchorX === 'right' || rod.position.anchorX === 'left' ? { anchorX: rod.position.anchorX } : {}),
+            bottom: Math.round(pb),
+            left: Math.round(pl),
+            ...(pr !== undefined ? { right: Math.round(pr) } : {}),
+          }
+        }
       }
       if (Object.keys(od).length > 0)
         tl.overlayDate = od

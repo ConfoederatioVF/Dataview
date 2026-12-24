@@ -1,7 +1,7 @@
 import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
-import { brotliCompress, constants as zlibConstants, gzip } from 'node:zlib'
+import { brotliCompress, constants as zlibConstants, gunzipSync, gzip } from 'node:zlib'
 import { promisify } from 'node:util'
 import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
@@ -25,6 +25,7 @@ import {
 } from '../atlas_subadmin_store.ts'
 import { isSubadminDatasetId } from '../AtlasSubadminService.ts'
 import { isBinaryBorderDatasetId, normaliseBorderDatasetId } from '../../framework/geopng/types.ts'
+import { FilepathDefines } from '../filepath_defines.ts'
 import { UfDate } from '../../framework/utils/uf_date.ts'
 
 let brotli_async = promisify(brotliCompress)
@@ -188,6 +189,43 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
   let query = context.query
   let req = context.req
   let res = context.res
+
+  //Route 14b: GET /api/atlas/native-names (Prebaked Nelson worldhistorymaps.com non-settled indigenous people labels)
+  if (pathname === '/atlas/native-names' || pathname === '/api/atlas/native-names') {
+    let defines = FilepathDefines.get()
+    let gz_path = defines.filepaths.atlas_nelson_native_names
+    if (!gz_path || !fs.existsSync(gz_path)) {
+      res.statusCode = 404
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: 'Nelson native names cache not yet compiled. Run npm run compile:nelson.' }))
+      return
+    }
+
+    try {
+      let gz_buf = fs.readFileSync(gz_path)
+      let accept_encoding = String(req.headers['accept-encoding'] || '')
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.setHeader('Cache-Control', 'public, max-age=86400')
+      res.setHeader('Vary', 'Accept-Encoding')
+      if (accept_encoding.includes('gzip')) {
+        res.setHeader('Content-Encoding', 'gzip')
+        res.setHeader('Content-Length', gz_buf.byteLength)
+        res.end(gz_buf)
+      } else {
+        let raw_buf = gunzipSync(gz_buf)
+        res.setHeader('Content-Length', raw_buf.byteLength)
+        res.end(raw_buf)
+      }
+      return
+    } catch (arg0_err: any) {
+      console.error('[ApiMiddleware] Error serving Nelson native names:', arg0_err)
+      res.statusCode = 500
+      res.setHeader('Content-Type', 'application/json')
+      res.end(JSON.stringify({ error: arg0_err?.message || 'Error serving native names' }))
+      return
+    }
+  }
 
   //Route 15: GET /api/atlas/border or /api/gis/border (Single country/state boundary feature)
   if (

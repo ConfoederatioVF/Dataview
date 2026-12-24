@@ -187,12 +187,9 @@ export function buildFormattedOverlayDate (
   let month_short = ALL_MONTHS_SHORT[month_idx]
   let year_era = UfDate.formatYear(date.year)
   let year_numeric = date.year < 0 ? `${Math.abs(date.year)}BC` : String(date.year === 0 ? 1 : date.year)
-  let year_era_candidates = Math.abs(date.year) >= 10000
-    ? ['10000BC', '9999AD', year_era]
-    : ['8888AD', '8888BC', year_era]
-  let year_num_candidates = date.year < 0
-    ? (Math.abs(date.year) >= 10000 ? ['10000BC', '8888BC', year_numeric] : ['8888BC', year_numeric])
-    : ['8888', year_numeric]
+  //Keep slot candidates timeline-invariant so glyph widths never jump mid-timelapse across 10000BC or 1AD
+  let year_era_candidates = ['10000BC', '8888BC', '8888AD', year_era]
+  let year_num_candidates = ['10000BC', '8888BC', '8888', year_numeric]
 
   let separator = ' '
   let raw_slots: Array<{ candidates: string[]; key: 'day' | 'month' | 'year'; text: string }> = []

@@ -9,8 +9,11 @@ import {
   MapModeId,
   MapModeItem,
   OverlayGraphConfig,
+  RasterLayerVisualState,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
+import { reconcileLayerZOrder } from '@ui/map/deck_layer_z_order.ts'
+import { resolveLayerById } from '@framework/raster/use_multi_raster_pipeline.ts'
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
 import { Icon } from '@ui/components/icon'
 import { TooltipProvider } from '@ui/components/tooltip'
@@ -31,6 +34,7 @@ import {
 import { CircleOverlaySettings } from './mapmodes/circle_overlay_settings'
 import { DatasetFolderNode } from './mapmodes/dataset_folder_node'
 import { HistoricalBordersSettings } from './mapmodes/historical_borders_settings'
+import { LayerZOrderList, type LayerZOrderDisplayEntry } from './mapmodes/layer_z_order_list'
 import { MapmodeTooltip } from './mapmodes/mapmode_tooltip'
 import { OverlayGraphSettings } from './mapmodes/overlay_graph_settings'
 import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
@@ -61,6 +65,8 @@ export interface MapmodesTrayProps {
   circleOverlayConfig: CircleOverlayConfig
   countriesMode: boolean
   countryStats?: CountryStats | null
+  customVectorActive?: boolean
+  enabledRasterIds?: string[]
   expandedNodes?: Record<string, boolean>
   fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   focusedPanelId?: string | null
@@ -72,6 +78,7 @@ export interface MapmodesTrayProps {
   isMobile?: boolean
   isSubadminBordersActive?: boolean
   landSurfaceMode?: 'raster' | 'vector'
+  layerZOrder?: string[]
   layers?: Record<string, ParsedDataLayer>
   legendPosition?: string
   mapModes: MapModeItem[]
@@ -82,6 +89,7 @@ export interface MapmodesTrayProps {
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onToggleCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
+  onToggleRasterLayer?: (arg0_layer_id: string) => void
   onToggleSyncMonth?: (arg0_sync: boolean) => void
   onClearCountries: () => void
   onClearPolygon?: () => void
@@ -94,6 +102,7 @@ export interface MapmodesTrayProps {
   onOpenAnalytics?: () => void
   onOpenGlobalRsnaExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void
   onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string, arg4_focus?: { bucket?: string; indicator?: string }) => void
+  onReorderLayerZOrder?: (arg0_next_order: string[]) => void
   onReorderMapModes: (newModes: MapModeItem[]) => void
   onSelectCity?: (city: CityPoint) => void
   onSelectCountry?: (arg0_state_id?: number | string, arg0_country_name?: string) => void
@@ -105,6 +114,7 @@ export interface MapmodesTrayProps {
   onToggleRsnaBrowser?: () => void
   openPanels?: FloatingInfoPanelItem[]
   raster?: DecodedRaster | null
+  rasterStates?: Record<string, RasterLayerVisualState>
   resetNonce?: number
   rsnaBrowserOpen?: boolean
   rsnaCatalog?: any | null
@@ -183,6 +193,8 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     circleOverlayConfig: circle_overlay_config,
     countriesMode: countries_mode,
     countryStats: country_stats,
+    customVectorActive: custom_vector_active = false,
+    enabledRasterIds: enabled_raster_ids = [],
     expandedNodes: expanded_nodes_prop,
     fetchFullCityRecord: fetch_full_city_record,
     focusedPanelId: focused_panel_id = null,
@@ -194,6 +206,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     isMobile: is_mobile = false,
     isSubadminBordersActive: is_subadmin_borders_active = false,
     landSurfaceMode: land_surface_mode = 'raster',
+    layerZOrder: layer_z_order = [],
     layers = {},
     legendPosition: legend_position,
     mapModes: map_modes,
@@ -204,6 +217,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onChangeRsnaConfig: on_change_rsna_config,
     onChangeVariableSelector: on_change_variable_selector,
     onToggleCollapsed: on_toggle_collapsed,
+    onToggleRasterLayer: on_toggle_raster_layer,
     onToggleSyncMonth: on_toggle_sync_month,
     onClearCountries: on_clear_countries,
     onClearPolygon: on_clear_polygon,
@@ -217,6 +231,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onOpenGlobalRsnaExplorer: on_open_global_rsna_explorer,
     onOpenOverlayGraphAppearance: on_open_overlay_graph_appearance,
     onOpenRsnaPanel: on_open_rsna_panel,
+    onReorderLayerZOrder: on_reorder_layer_z_order,
     onReorderMapModes: on_reorder_map_modes,
     onSelectCity: on_select_city,
     onSelectCountry: on_select_country,
@@ -229,6 +244,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     openPanels: open_panels = [],
     overlayGraphConfig: overlay_graph_config,
     raster: raster = null,
+    rasterStates: raster_states = {},
     resetNonce: reset_nonce = 0,
     rsnaBrowserOpen: rsna_browser_open = false,
     rsnaCatalog: rsna_catalog = null,
@@ -815,6 +831,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                   activeLayerId={active_layer_id}
                   activeVariableSelectors={active_variable_selectors}
                   basemap={basemap}
+                  enabledRasterIds={enabled_raster_ids}
                   expandedNodes={expanded_nodes}
                   folderLayers={arg0_folder_layers}
                   folderName={arg0_folder_name}
@@ -827,6 +844,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                   onChangeRsnaConfig={on_change_rsna_config}
                   onChangeVariableSelector={on_change_variable_selector}
                   onSelectLayer={on_select_layer}
+                  onToggleRasterLayer={on_toggle_raster_layer}
                   onToggleRsnaBrowser={on_toggle_rsna_browser}
                   onToggleSyncMonth={on_toggle_sync_month}
                   rsnaBrowserOpen={rsna_browser_open}
@@ -870,6 +888,61 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
 
                   {expanded_nodes.overlays && (
                     <div className="p-1 space-y-1.5">
+                      {/* Draggable Z-Index Layer Order Dropdown */}
+                      {on_reorder_layer_z_order && (() => {
+                        let active_overlay_ids: string[] = []
+                        if (stadester_config?.enabled)
+                          active_overlay_ids.push('stadester')
+                        if (historical_borders_config?.enabled)
+                          active_overlay_ids.push('historical_borders')
+                        if (heightmap_config?.enabled)
+                          active_overlay_ids.push('spike_map')
+                        if (circle_overlay_config?.enabled)
+                          active_overlay_ids.push('circle_sizing')
+                        if (custom_vector_active)
+                          active_overlay_ids.push('custom_vector')
+                        if (active_layer_id && layers?.[active_layer_id]?.type === 'vector.rsna')
+                          active_overlay_ids.push('rsna')
+
+                        let reconciled = reconcileLayerZOrder(layer_z_order, enabled_raster_ids, active_overlay_ids)
+                        let overlay_labels: Record<string, string> = {
+                          circle_sizing: map_modes.find((arg0_m) => arg0_m.id === 'circle_sizing')?.label || 'Equal-Area Circles',
+                          custom_vector: (t.sidebar as any)?.manualUpload?.vectorTab || 'Custom Vector',
+                          historical_borders: (t.mapPanels as any)?.historicalBorders?.title || 'Atlas (Borders)',
+                          rsna: 'rSNA Explorer',
+                          spike_map: map_modes.find((arg0_m) => arg0_m.id === 'spike_map')?.label || '3D Elevation Spikes',
+                          stadester: layers?.stadester?.short_name || layers?.stadester?.name || 'Stadestér (Cities)',
+                        }
+                        let lo_entries: LayerZOrderDisplayEntry[] = reconciled.map((arg0_key) => {
+                          if (arg0_key.startsWith('raster:')) {
+                            let rid = arg0_key.slice('raster:'.length)
+                            let rlayer = resolveLayerById(layers, rid)
+                            let rstate = raster_states[rid]
+                            return {
+                              id: arg0_key,
+                              kind: 'raster',
+                              label: rlayer?.short_name || rlayer?.name || rid,
+                              opacityPct: Math.round(((rstate?.opacity !== undefined ? rstate.opacity : 0.85))*100),
+                            }
+                          }
+                          return {
+                            id: arg0_key,
+                            kind: 'overlay',
+                            label: overlay_labels[arg0_key] || arg0_key,
+                          }
+                        })
+                        let lo_open = Boolean(expanded_nodes.layer_order)
+                        return (
+                          <LayerZOrderList
+                            entries={lo_entries}
+                            hasNativeNames={Boolean(historical_borders_config?.showNativeNames)}
+                            isOpen={lo_open}
+                            onReorder={on_reorder_layer_z_order}
+                            onToggleOpen={() => toggle_node('layer_order', lo_open)}
+                          />
+                        )
+                      })()}
+
                       {filtered_overlays.map((arg0_mode) => {
                         let is_active = arg0_mode.active
                         let display_label = (arg0_mode.id === 'overlay_graph' && t.overlayGraph?.title)

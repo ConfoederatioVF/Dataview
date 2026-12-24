@@ -5,13 +5,28 @@
   // =========================================================================
   defaultBorderMode: 'defacto',
   defaultChartOrder: ['economy', 'population', 'gini', 'cities'],
+  defaultEventBoxWidthPx: 280,
   defaultCounts: {
+    area: 20,
     maxCount: 50,
     minCount: 1,
     ne: 20,
     nw: 20,
+    pyramids: 10,
     se: 10,
+    sectors: 10,
     sw: 20,
+  },
+  eventCategoryColours: {
+    inventions: '#38bdf8',
+    politics: '#fa8072',
+    society: '#4ade80',
+  },
+  sectorColours: {
+    agriculture: '#8c510a',
+    informal_labour: '#457b9d',
+    manufacturing: '#2a9d8f',
+    services: '#e76f51',
   },
   defaultLayout: {
     bottomOffset: 112,

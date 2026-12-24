@@ -56,6 +56,7 @@ export interface UseAppSettingsPersistenceOptions {
   custom_speed_increment: { days: number; months: number; years: number }
   custom_vector_visible: boolean
   data_format: DataFormat
+  enabled_raster_ids?: string[]
   excluded_category_ids: number[]
   heightmap_config: HeightmapConfig
   historical_borders_config: HistoricalBordersConfig
@@ -67,6 +68,7 @@ export interface UseAppSettingsPersistenceOptions {
   is_sidebar_collapsed: boolean
   isolated_category_ids: number[]
   land_surface_mode: 'raster' | 'vector'
+  layer_z_order?: string[]
   legend_position: LegendPosition
   light_mode: boolean
   log_sigma: number
@@ -238,6 +240,8 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       fillOpacity: opts.historical_borders_config.fillOpacity,
       hasCustomStrokeColor: Boolean(opts.historical_borders_config.hasCustomStrokeColor),
       lineStyle: opts.historical_borders_config.lineStyle,
+      showNationalLabels: Boolean(opts.historical_borders_config.showNationalLabels),
+      showNativeNames: Boolean(opts.historical_borders_config.showNativeNames),
       strokeColor: opts.historical_borders_config.strokeColor,
       strokeWidth: opts.historical_borders_config.strokeWidth,
       unifiedTiers: opts.historical_borders_config.unifiedTiers
@@ -260,6 +264,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       showGraticule: opts.show_graticule,
       showTooltips: opts.show_tooltips,
     },
+    enabledRasterIds: opts.enabled_raster_ids ? [...opts.enabled_raster_ids] : undefined,
     excludedCategoryIds: opts.excluded_category_ids,
     heightmap: {
       blendWeight: opts.heightmap_config.blendWeight,
@@ -273,6 +278,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
     },
     isolatedCategoryIds: opts.isolated_category_ids,
     landSurfaceMode: opts.land_surface_mode,
+    layerZOrder: opts.layer_z_order ? [...opts.layer_z_order] : undefined,
     layout: {
       colourbarWidth: opts.colourbar_width,
       isSidebarCollapsed: opts.is_sidebar_collapsed,
@@ -298,7 +304,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
         ...(og_cfg.appearance || {}),
       },
       borderMode: og_cfg.borderMode || DEFAULT_OVERLAY_GRAPH_CONFIG.borderMode,
-      chartOrder: (Array.isArray(og_cfg.chartOrder) && og_cfg.chartOrder.length === 4)
+      chartOrder: (Array.isArray(og_cfg.chartOrder) && og_cfg.chartOrder.length > 0)
         ? [...og_cfg.chartOrder]
         : [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER],
       counts: {
@@ -306,12 +312,23 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
         ...(og_cfg.counts || {}),
       },
       enabled: Boolean(og_cfg.enabled),
+      eventBoxWidthPx: og_cfg.eventBoxWidthPx,
       locked: Boolean(og_cfg.locked),
       position: og_cfg.position ? { ...og_cfg.position } : null,
       size: {
         ...DEFAULT_OVERLAY_GRAPH_CONFIG.size,
         ...(og_cfg.size || {}),
       },
+      ...(Array.isArray(og_cfg.windows) && og_cfg.windows.length > 0
+        ? {
+            windows: og_cfg.windows.map((arg0_w) => ({
+              ...arg0_w,
+              charts: [...arg0_w.charts],
+              position: arg0_w.position ? { ...arg0_w.position } : null,
+              size: { ...arg0_w.size },
+            })),
+          }
+        : {}),
     },
     rsna: {
       bucket: opts.rsna_config.bucket,

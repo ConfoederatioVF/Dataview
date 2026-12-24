@@ -15,6 +15,18 @@ import {
   loadOverlayGraphPrebakeSettings,
 } from './overlay_graph_compiler.ts'
 import {
+  compileOverlayGraphEventsAsync,
+  getEventsCachePath,
+} from './overlay_graph_events_compiler.ts'
+import {
+  compileOverlayGraphPyramidsAsync,
+  getPyramidsCachePath,
+} from './overlay_graph_pyramids_compiler.ts'
+import {
+  compileOverlayGraphSectorsAsync,
+  getSectorsCachePath,
+} from './overlay_graph_sectors_compiler.ts'
+import {
   compileOverlayGraphWorldTotals,
   getWorldTotalsCachePath,
 } from './overlay_graph_world_totals_compiler.ts'
@@ -42,6 +54,7 @@ interface CachedJsonEntry<T> {
 
 let cities_ram_cache = new Map<string, CachedJsonEntry<OverlayGraphCityCache>>()
 let combined_wire_cache = new Map<string, { etag: string; gzip_buf: Buffer; raw_buf: Buffer; sig: string }>()
+let extra_wire_cache = new Map<string, { etag: string; gzip_buf: Buffer; raw_buf: Buffer; sig: string }>()
 let in_flight_compiles = new Map<string, Promise<void>>()
 let polities_ram_cache = new Map<string, CachedJsonEntry<OverlayGraphPolityCache>>()
 let world_totals_ram_cache = new Map<string, CachedJsonEntry<OverlayGraphWorldTotalsCache>>()
@@ -56,6 +69,7 @@ export function clearOverlayGraphServerCache (): void {
   //Function body
   cities_ram_cache.clear()
   combined_wire_cache.clear()
+  extra_wire_cache.clear()
   polities_ram_cache.clear()
   world_totals_ram_cache.clear()
 }
@@ -222,7 +236,84 @@ export function getOverlayGraphCacheStatus (arg0_stadester_dataset?: string): Ov
     cities: cities_map,
     defacto: inspectCacheFile(getPolityCachePath('defacto')),
     dejure: inspectCacheFile(getPolityCachePath('dejure')),
+    events: inspectCacheFile(getEventsCachePath()),
+    pyramids_defacto: inspectCacheFile(getPyramidsCachePath('defacto')),
+    pyramids_dejure: inspectCacheFile(getPyramidsCachePath('dejure')),
+    sectors_defacto: inspectCacheFile(getSectorsCachePath('defacto')),
+    sectors_dejure: inspectCacheFile(getSectorsCachePath('dejure')),
   }
+}
+
+
+/**
+ * Serves a standalone gzipped JSON cache file (`pyramids`, `sectors`, or `events`)
+ * with mtime-validated wire caching and single-flight on-demand compilation.
+ *
+ * @param {'events' | 'pyramids' | 'sectors'} arg0_kind
+ * @param {OverlayGraphCacheBorderMode} [arg1_border_mode='defacto']
+ *
+ * @returns {Promise<ServedOverlayGraphPayload>}
+ */
+export async function getOverlayGraphExtraWireAsync (
+  arg0_kind: 'events' | 'pyramids' | 'sectors',
+  arg1_border_mode?: OverlayGraphCacheBorderMode
+): Promise<ServedOverlayGraphPayload> {
+  //Convert from parameters
+  let border_mode: OverlayGraphCacheBorderMode = arg1_border_mode === 'dejure' ? 'dejure' : 'defacto'
+  let kind = arg0_kind
+
+  //Declare local instance variables
+  let file_path = kind === 'events'
+    ? getEventsCachePath()
+    : (kind === 'pyramids' ? getPyramidsCachePath(border_mode) : getSectorsCachePath(border_mode))
+  let wire_key = kind === 'events' ? 'events' : `${kind}|${border_mode}`
+
+  //Function body
+  if (!fs.existsSync(file_path)) {
+    let compile_key = `extra:${wire_key}`
+    let existing_job = in_flight_compiles.get(compile_key)
+    if (existing_job) {
+      await existing_job
+    } else {
+      let job = (async () => {
+        if (kind === 'events')
+          await compileOverlayGraphEventsAsync()
+        else if (kind === 'pyramids')
+          await compileOverlayGraphPyramidsAsync([border_mode])
+        else
+          await compileOverlayGraphSectorsAsync([border_mode])
+      })().finally(() => {
+        in_flight_compiles.delete(compile_key)
+      })
+      in_flight_compiles.set(compile_key, job)
+      await job
+    }
+  }
+
+  let st = fs.statSync(file_path)
+  let sig = `${Math.round(st.mtimeMs)}:${st.size}`
+  let existing = extra_wire_cache.get(wire_key)
+  if (existing && existing.sig === sig) {
+    return {
+      etag: existing.etag,
+      gzip_buf: existing.gzip_buf,
+      raw_buf: existing.raw_buf,
+    }
+  }
+
+  let gzip_buf = fs.readFileSync(file_path)
+  let raw_buf = zlib.gunzipSync(gzip_buf)
+  let etag = `"og-${kind}-${kind === 'events' ? 'global' : border_mode}-${Math.round(st.mtimeMs)}"`
+
+  if (extra_wire_cache.size >= 12) {
+    let oldest = extra_wire_cache.keys().next().value
+    if (oldest !== undefined)
+      extra_wire_cache.delete(oldest)
+  }
+  extra_wire_cache.set(wire_key, { etag, gzip_buf, raw_buf, sig })
+
+  //Return statement
+  return { etag, gzip_buf, raw_buf }
 }
 
 

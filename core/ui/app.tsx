@@ -22,6 +22,7 @@ import {
   OverlayDateConfig,
   OverlayGraphConfig,
   ProjectionType,
+  RasterLayerVisualState,
   resolveHistoricalBordersAppearance,
   ScaleType,
   StadesterConfig,
@@ -47,8 +48,15 @@ import { useStadesterCities } from '@ui/map/use_stadester_cities'
 import { isStadesterTimelineWindowCovered } from '@framework/stadester/stadester_timeline_registry.ts'
 import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
 import { useContinuousLandMask } from '@framework/raster/land_mask_client.ts'
+import {
+  buildDefaultRasterVisualState,
+  resolveLayerById,
+  useMultiRasterPipeline,
+} from '@framework/raster/use_multi_raster_pipeline.ts'
 import { useRasterPipeline } from '@framework/raster/use_raster_pipeline.ts'
 import { useRasterRenderer } from '@framework/raster/use_raster_renderer.ts'
+import { reconcileLayerZOrder } from '@ui/map/deck_layer_z_order.ts'
+import type { ActiveRasterSidebarItem } from '@ui/leftbar/sidebar_visualisation_section'
 import { useTimelapseExportOrchestrator } from '@ui/export/use_timelapse_export_orchestrator.ts'
 import { useLocalisation } from '@localisation'
 import { UfDate } from '@framework/utils/uf_date'
@@ -87,8 +95,8 @@ export { getDefaultSelectorsForLayer }
 let AnalyticsDrawer = lazy(() =>
   import('@ui/rightbar/analytics_drawer').then((arg0_m) => ({ default: arg0_m.AnalyticsDrawer }))
 )
-let OverlayGraphPanel = lazy(() =>
-  import('@ui/map/overlay_graph_panel').then((arg0_m) => ({ default: arg0_m.OverlayGraphPanel }))
+let OverlayCompositorManager = lazy(() =>
+  import('@ui/map/overlay_compositor_manager').then((arg0_m) => ({ default: arg0_m.OverlayCompositorManager }))
 )
 let VideoExportModal = lazy(() =>
   import('@ui/export/video_export_modal').then((arg0_m) => ({ default: arg0_m.VideoExportModal }))
@@ -149,22 +157,27 @@ function buildOverlayGraphConfig (arg0_override?: ParsedUrlState['overlayGraph']
       ...(override?.appearance || {}),
     },
     borderMode: override?.borderMode || default_border_mode,
-    chartOrder: (Array.isArray(override?.chartOrder) && override.chartOrder.length === 4)
+    chartOrder: (Array.isArray(override?.chartOrder) && override.chartOrder.length > 0)
       ? [...override.chartOrder]
       : [...default_chart_order],
     counts: {
+      area: override?.counts?.area ?? default_counts.area ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.area,
       ne: override?.counts?.ne ?? default_counts.ne ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.ne,
       nw: override?.counts?.nw ?? default_counts.nw ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.nw,
+      pyramids: override?.counts?.pyramids ?? default_counts.pyramids ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.pyramids,
       se: override?.counts?.se ?? default_counts.se ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.se,
+      sectors: override?.counts?.sectors ?? default_counts.sectors ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.sectors,
       sw: override?.counts?.sw ?? default_counts.sw ?? DEFAULT_OVERLAY_GRAPH_CONFIG.counts.sw,
     },
     enabled: Boolean(override?.enabled),
+    eventBoxWidthPx: override?.eventBoxWidthPx ?? DEFAULT_OVERLAY_GRAPH_CONFIG.eventBoxWidthPx,
     locked: Boolean(override?.locked),
     position: position,
     size: {
       height: override?.size?.height ?? default_layout.height ?? DEFAULT_OVERLAY_GRAPH_CONFIG.size.height,
       width: override?.size?.width ?? default_layout.width ?? DEFAULT_OVERLAY_GRAPH_CONFIG.size.width,
     },
+    ...(Array.isArray(override?.windows) && override.windows.length > 0 ? { windows: override.windows } : {}),
   }
 }
 
@@ -354,6 +367,8 @@ export let App: React.FC = function () {
       fillOpacity: url_b?.fillOpacity ?? resolved_appearance.fillOpacity,
       hasCustomStrokeColor: has_custom_stroke,
       lineStyle: url_b?.lineStyle ?? DEFAULT_HISTORICAL_BORDERS_CONFIG.lineStyle,
+      showNationalLabels: Boolean(url_b?.showNationalLabels),
+      showNativeNames: Boolean(url_b?.showNativeNames),
       strokeColor: init_stroke_color,
       strokeWidth: url_b?.strokeWidth ?? resolved_appearance.strokeWidth,
       unifiedTiers: url_b?.unifiedTiers ?? DEFAULT_HISTORICAL_BORDERS_CONFIG.unifiedTiers,
@@ -365,8 +380,29 @@ export let App: React.FC = function () {
   let [invert_palette, set_invert_palette] = useState<boolean>(Boolean(effective_initial_state.visualisation?.invertPalette))
   let [is_locked_to_now, set_is_locked_to_now] = useState<boolean>(Boolean(effective_initial_state.isNow))
   let [is_playing, set_is_playing] = useState<boolean>(false)
+  let [legend_opacity, set_legend_opacity] = useState<number>(1.0)
   let [legend_subtitle, set_legend_subtitle] = useState<string>('')
   let [legend_title, set_legend_title] = useState<string>('Value')
+  let [enabled_raster_ids, set_enabled_raster_ids] = useState<string[]>(() => {
+    let saved_ids = (saved_user_settings as any)?.enabledRasterIds
+    if (Array.isArray(saved_ids) && saved_ids.length > 0 && !is_full_share_url)
+      return saved_ids.filter((arg0_id: any) => typeof arg0_id === 'string' && arg0_id.length > 0)
+    return []
+  })
+  let [layer_z_order, set_layer_z_order] = useState<string[]>(() => {
+    let saved_order = (saved_user_settings as any)?.layerZOrder
+    if (Array.isArray(saved_order) && saved_order.length > 0 && !is_full_share_url)
+      return saved_order.filter((arg0_k: any) => typeof arg0_k === 'string' && arg0_k.length > 0)
+    return []
+  })
+  let [raster_states, set_raster_states] = useState<Record<string, RasterLayerVisualState>>(() => {
+    let saved_states = (saved_user_settings as any)?.rasterStates
+    if (saved_states && typeof saved_states === 'object' && !Array.isArray(saved_states) && !is_full_share_url)
+      return { ...saved_states }
+    return {}
+  })
+  let multi_raster_init_synced_ref = useRef<boolean>(false)
+  let skip_focused_raster_sync_ref = useRef<boolean>(false)
   let [light_mode, set_light_mode] = useState<boolean>(() => {
     let init_light = Boolean(effective_initial_state.display?.lightMode)
     applyDocumentTheme(init_light)
@@ -393,6 +429,7 @@ export let App: React.FC = function () {
     }
   })
   let [overlay_graph_appearance_nonce, set_overlay_graph_appearance_nonce] = useState<number>(0)
+  let [overlay_graph_rects, set_overlay_graph_rects] = useState<Array<{ x1: number; x2: number; y1: number; y2: number }>>([])
   let [overlay_graph_config, set_overlay_graph_config] = useState<OverlayGraphConfig>(() =>
     buildOverlayGraphConfig(effective_initial_state.overlayGraph)
   )
@@ -690,7 +727,7 @@ export let App: React.FC = function () {
     appMode: effective_raster_app_mode,
     boundsMode: bounds_mode,
     dataFormat: server_layer_format,
-    disableFastGpuPush: Boolean(video_export_open || countries_mode || binning_config.enabled || land_surface_mode === 'vector'),
+    disableFastGpuPush: Boolean(video_export_open || countries_mode || binning_config.enabled || land_surface_mode === 'vector' || enabled_raster_ids.length > 1),
     isHeadlessExport: is_headless_export,
     isOgCapture: is_og_capture,
     isPlaying: is_playing,
@@ -979,6 +1016,9 @@ export let App: React.FC = function () {
       ; (window as any).setSelectedCityKey = set_selected_city_key
       ; (window as any).selectedCityRecord = effective_selected_city
       ; (window as any).selectedCityKey = selected_city_key
+      ; (window as any).setOverlayGraphConfig = set_overlay_graph_config
+      ; (window as any).setOverlayDateConfig = set_overlay_date_config
+      ; (window as any).setHistoricalBordersConfig = set_historical_borders_config
   }, [clear_raster_cache, set_stadester_config, stadester_config, handle_select_layer, set_selected_city_key, effective_selected_city, selected_city_key])
 
   let handle_close_city_details = useCallback(() => {
@@ -1053,6 +1093,410 @@ export let App: React.FC = function () {
     nonLandOpacity: effective_non_land_opacity,
     timelineYear: map_timeline_year,
   })
+
+  //Initialise enabled_raster_ids once on first hydration if a single raster layer came from URL/defaults
+  useEffect(() => {
+    if (multi_raster_init_synced_ref.current || !is_layers_hydrated)
+      return
+    multi_raster_init_synced_ref.current = true
+    if (enabled_raster_ids.length > 0)
+      return
+    if (
+      active_layer &&
+      active_layer_id &&
+      active_layer_id !== 'default_basemap' &&
+      active_layer_id !== 'basemap_only' &&
+      !String(active_layer.type || '').startsWith('vector.')
+    ) {
+      set_enabled_raster_ids([active_layer_id])
+    }
+  }, [active_layer, active_layer_id, enabled_raster_ids.length, is_layers_hydrated])
+
+  //Keep focused raster's persisted visual state up to date whenever sidebar controls change
+  useEffect(() => {
+    if (!active_layer_id || !enabled_raster_ids.includes(active_layer_id))
+      return
+    if (skip_focused_raster_sync_ref.current) {
+      skip_focused_raster_sync_ref.current = false
+      return
+    }
+    set_raster_states((arg0_prev) => {
+      let cur = arg0_prev[active_layer_id]
+      let next_state: RasterLayerVisualState = {
+        absoluteBreaks: absolute_breaks,
+        boundsMode: bounds_mode,
+        clipMax: clip_max,
+        colorPalette: color_palette,
+        excludedCategoryIds: excluded_category_ids,
+        invertPalette: invert_palette,
+        isolatedCategoryIds: isolated_category_ids,
+        legendOpacity: legend_opacity,
+        legendSubtitle: legend_subtitle,
+        legendTitle: legend_title,
+        logSigma: log_sigma,
+        maxValOverride: max_val_override,
+        minValOverride: min_val_override,
+        nonLandOpacity: non_land_opacity_by_layer[active_layer_id],
+        opacity: opacity,
+        percentileList: percentile_list,
+        scaleType: scale_type,
+        variableSelectors: active_variable_selectors,
+      }
+      if (
+        cur &&
+        cur.opacity === next_state.opacity &&
+        cur.legendOpacity === next_state.legendOpacity &&
+        cur.colorPalette === next_state.colorPalette &&
+        cur.invertPalette === next_state.invertPalette &&
+        cur.scaleType === next_state.scaleType &&
+        cur.logSigma === next_state.logSigma &&
+        cur.boundsMode === next_state.boundsMode &&
+        cur.minValOverride === next_state.minValOverride &&
+        cur.maxValOverride === next_state.maxValOverride &&
+        cur.clipMax === next_state.clipMax &&
+        cur.percentileList === next_state.percentileList &&
+        cur.absoluteBreaks === next_state.absoluteBreaks &&
+        cur.legendTitle === next_state.legendTitle &&
+        cur.legendSubtitle === next_state.legendSubtitle &&
+        cur.nonLandOpacity === next_state.nonLandOpacity
+      )
+        return arg0_prev
+      return {
+        ...arg0_prev,
+        [active_layer_id]: next_state,
+      }
+    })
+  }, [
+    absolute_breaks,
+    active_layer_id,
+    active_variable_selectors,
+    bounds_mode,
+    clip_max,
+    color_palette,
+    enabled_raster_ids,
+    excluded_category_ids,
+    invert_palette,
+    isolated_category_ids,
+    legend_opacity,
+    legend_subtitle,
+    legend_title,
+    log_sigma,
+    max_val_override,
+    min_val_override,
+    non_land_opacity_by_layer,
+    opacity,
+    percentile_list,
+    scale_type,
+  ])
+
+  let active_overlay_ids_for_z = useMemo(() => {
+    let ovs: string[] = []
+    if (stadester_config.enabled)
+      ovs.push('stadester')
+    if (historical_borders_config.enabled)
+      ovs.push('historical_borders')
+    if (heightmap_config.enabled)
+      ovs.push('spike_map')
+    if (circle_overlay_config.enabled)
+      ovs.push('circle_sizing')
+    if (custom_vector_visible && custom_vector_features.length > 0)
+      ovs.push('custom_vector')
+    if (active_layer?.type === 'vector.rsna')
+      ovs.push('rsna')
+    return ovs
+  }, [
+    active_layer?.type,
+    circle_overlay_config.enabled,
+    custom_vector_features.length,
+    custom_vector_visible,
+    heightmap_config.enabled,
+    historical_borders_config.enabled,
+    stadester_config.enabled,
+  ])
+
+  let effective_layer_z_order = useMemo(
+    () => reconcileLayerZOrder(layer_z_order, enabled_raster_ids, active_overlay_ids_for_z),
+    [active_overlay_ids_for_z, enabled_raster_ids, layer_z_order]
+  )
+
+  let primary_active_raster_entry = useMemo(() => ({
+    breaks: breaks,
+    colorPalette: color_palette,
+    excludedCategoryIds: excluded_category_ids,
+    invertPalette: invert_palette,
+    isolatedCategoryIds: isolated_category_ids,
+    landMask: continuous_land_mask.landMask,
+    legendOpacity: legend_opacity,
+    legendSubtitle: legend_subtitle,
+    legendTitle: legend_title,
+    logSigma: log_sigma,
+    maxVal: max_val,
+    midpoint: active_midpoint ?? null,
+    minVal: min_val,
+    nonLandOpacity: effective_non_land_opacity,
+    opacity: opacity,
+    raster: display_raster || active_raster,
+    rasterVersion: raster_version,
+    scaleType: scale_type,
+  }), [
+    active_midpoint,
+    active_raster,
+    breaks,
+    color_palette,
+    continuous_land_mask.landMask,
+    display_raster,
+    effective_non_land_opacity,
+    excluded_category_ids,
+    invert_palette,
+    isolated_category_ids,
+    legend_opacity,
+    legend_subtitle,
+    legend_title,
+    log_sigma,
+    max_val,
+    min_val,
+    opacity,
+    raster_version,
+    scale_type,
+  ])
+
+  let multi_raster_result = useMultiRasterPipeline({
+    activeLayerId: active_layer_id,
+    activeRasterEntry: primary_active_raster_entry,
+    dataFormat: server_layer_format,
+    defaultCategoricalSubtitle: t.hollinger?.categoryUnit || 'classes',
+    enabledRasterIds: is_manual_raster_active ? [] : enabled_raster_ids,
+    isHeadlessExport: is_headless_export,
+    isOgCapture: is_og_capture,
+    isPlaying: is_playing,
+    layers,
+    nonLandOpacityByLayer: non_land_opacity_by_layer,
+    rasterCacheRef: raster_cache_ref,
+    rasterStates: raster_states,
+    snapToKeyframes: snap_to_keyframes,
+    syncMonthWithTimeline: sync_month_with_timeline,
+    timelineYear: timeline_year,
+  })
+
+  let effective_available_keyframes = useMemo(() => {
+    if (multi_raster_result.unionKeyframes.length > 0)
+      return multi_raster_result.unionKeyframes
+    return available_keyframes
+  }, [available_keyframes, multi_raster_result.unionKeyframes])
+
+  let active_layer_id_ref = useRef<string | null>(active_layer_id)
+  active_layer_id_ref.current = active_layer_id
+  let enabled_raster_ids_ref = useRef<string[]>(enabled_raster_ids)
+  enabled_raster_ids_ref.current = enabled_raster_ids
+  let raster_states_ref = useRef<Record<string, RasterLayerVisualState>>(raster_states)
+  raster_states_ref.current = raster_states
+
+  let apply_saved_raster_visual_state = useCallback((arg0_layer_id: string, arg1_state?: RasterLayerVisualState) => {
+    let st = arg1_state
+    if (!st)
+      return
+    skip_focused_raster_sync_ref.current = true
+    set_opacity(st.opacity)
+    set_legend_opacity(st.legendOpacity)
+    set_color_palette(st.colorPalette)
+    set_invert_palette(st.invertPalette)
+    set_scale_type(st.scaleType)
+    set_log_sigma(st.logSigma)
+    set_bounds_mode(st.boundsMode)
+    set_min_val_override(st.minValOverride)
+    set_max_val_override(st.maxValOverride)
+    set_clip_max(st.clipMax)
+    set_percentile_list(st.percentileList)
+    set_absolute_breaks(st.absoluteBreaks)
+    set_legend_title(st.legendTitle)
+    set_legend_subtitle(st.legendSubtitle)
+    set_isolated_category_ids(st.isolatedCategoryIds || [])
+    set_excluded_category_ids(st.excludedCategoryIds || [])
+    if (st.variableSelectors && Object.keys(st.variableSelectors).length > 0)
+      set_active_variable_selectors(st.variableSelectors)
+    void arg0_layer_id
+  }, [set_active_variable_selectors])
+
+  let handle_focus_raster = useCallback((arg0_layer_id: string) => {
+    let target_id = arg0_layer_id
+    if (!target_id || target_id === active_layer_id_ref.current)
+      return
+    let saved = raster_states_ref.current[target_id]
+    skip_focused_raster_sync_ref.current = true
+    active_layer_id_ref.current = target_id
+    handle_select_layer(target_id)
+    if (saved)
+      apply_saved_raster_visual_state(target_id, saved)
+  }, [apply_saved_raster_visual_state, handle_select_layer])
+
+  let handle_toggle_raster_layer = useCallback((arg0_layer_id: string) => {
+    let target_id = arg0_layer_id
+    if (!target_id)
+      return
+    if (target_id === 'default_basemap' || target_id === 'basemap_only') {
+      enabled_raster_ids_ref.current = []
+      active_layer_id_ref.current = target_id
+      set_enabled_raster_ids([])
+      handle_select_layer(target_id)
+      return
+    }
+    let layer_obj = resolveLayerById(layers, target_id)
+    if (!layer_obj || String(layer_obj.type || '').startsWith('vector.')) {
+      active_layer_id_ref.current = target_id
+      handle_select_layer(target_id)
+      return
+    }
+
+    let cur_ids = enabled_raster_ids_ref.current
+    let is_currently_enabled = cur_ids.includes(target_id)
+    if (is_currently_enabled) {
+      let next_ids = cur_ids.filter((arg0_id) => arg0_id !== target_id)
+      enabled_raster_ids_ref.current = next_ids
+      set_enabled_raster_ids(next_ids)
+      set_layer_z_order((arg0_prev) => arg0_prev.filter((arg0_k) => arg0_k !== `raster:${target_id}`))
+      if (active_layer_id_ref.current === target_id) {
+        if (next_ids.length > 0) {
+          let next_focus = next_ids[next_ids.length - 1]
+          let saved_next = raster_states_ref.current[next_focus]
+          skip_focused_raster_sync_ref.current = true
+          active_layer_id_ref.current = next_focus
+          handle_select_layer(next_focus)
+          if (saved_next)
+            apply_saved_raster_visual_state(next_focus, saved_next)
+        } else {
+          active_layer_id_ref.current = 'default_basemap'
+          handle_select_layer('default_basemap')
+        }
+      }
+      return
+    }
+
+    let next_ids = [...cur_ids, target_id]
+    let existing_vis = raster_states_ref.current[target_id]
+    let init_vis = existing_vis || buildDefaultRasterVisualState(layer_obj, t.hollinger?.categoryUnit || 'classes', 0.85)
+    enabled_raster_ids_ref.current = next_ids
+    active_layer_id_ref.current = target_id
+    if (!existing_vis) {
+      raster_states_ref.current = { ...raster_states_ref.current, [target_id]: init_vis }
+      set_raster_states((arg0_prev) => (arg0_prev[target_id] ? arg0_prev : { ...arg0_prev, [target_id]: init_vis }))
+    }
+    skip_focused_raster_sync_ref.current = true
+    set_enabled_raster_ids(next_ids)
+    set_layer_z_order((arg0_prev) => reconcileLayerZOrder(arg0_prev, next_ids, active_overlay_ids_for_z))
+    handle_select_layer(target_id)
+    apply_saved_raster_visual_state(target_id, init_vis)
+  }, [
+    active_overlay_ids_for_z,
+    apply_saved_raster_visual_state,
+    handle_select_layer,
+    layers,
+    t.hollinger?.categoryUnit,
+  ])
+
+  let handle_select_layer_wrapped = useCallback((arg0_layer_id: string) => {
+    if (arg0_layer_id === 'default_basemap' || arg0_layer_id === 'basemap_only') {
+      enabled_raster_ids_ref.current = []
+      set_enabled_raster_ids([])
+    }
+    active_layer_id_ref.current = arg0_layer_id
+    handle_select_layer(arg0_layer_id)
+  }, [handle_select_layer])
+
+  let handle_change_raster_opacity = useCallback((arg0_layer_id: string, arg1_opacity: number) => {
+    let clamped = Math.max(0, Math.min(1, Number.isFinite(arg1_opacity) ? arg1_opacity : 0.85))
+    let existing_ref = raster_states_ref.current[arg0_layer_id]
+    let base_ref = existing_ref || (() => {
+      let lobj = resolveLayerById(layers, arg0_layer_id)
+      return lobj ? buildDefaultRasterVisualState(lobj, t.hollinger?.categoryUnit || 'classes', clamped) : null
+    })()
+    if (base_ref)
+      raster_states_ref.current = { ...raster_states_ref.current, [arg0_layer_id]: { ...base_ref, opacity: clamped } }
+    if (arg0_layer_id === active_layer_id_ref.current)
+      set_opacity(clamped)
+    set_raster_states((arg0_prev) => {
+      let existing = arg0_prev[arg0_layer_id]
+      let base = existing || base_ref
+      if (!base)
+        return arg0_prev
+      return {
+        ...arg0_prev,
+        [arg0_layer_id]: {
+          ...base,
+          opacity: clamped,
+        },
+      }
+    })
+  }, [layers, t.hollinger?.categoryUnit])
+
+  let handle_change_raster_legend_opacity = useCallback((arg0_layer_id: string, arg1_opacity: number) => {
+    let clamped = Math.max(0, Math.min(1, Number.isFinite(arg1_opacity) ? arg1_opacity : 1.0))
+    let existing_ref = raster_states_ref.current[arg0_layer_id]
+    let base_ref = existing_ref || (() => {
+      let lobj = resolveLayerById(layers, arg0_layer_id)
+      return lobj ? buildDefaultRasterVisualState(lobj, t.hollinger?.categoryUnit || 'classes', 0.85) : null
+    })()
+    if (base_ref)
+      raster_states_ref.current = { ...raster_states_ref.current, [arg0_layer_id]: { ...base_ref, legendOpacity: clamped } }
+    if (arg0_layer_id === active_layer_id_ref.current)
+      set_legend_opacity(clamped)
+    set_raster_states((arg0_prev) => {
+      let existing = arg0_prev[arg0_layer_id]
+      let base = existing || base_ref
+      if (!base)
+        return arg0_prev
+      return {
+        ...arg0_prev,
+        [arg0_layer_id]: {
+          ...base,
+          legendOpacity: clamped,
+        },
+      }
+    })
+  }, [layers, t.hollinger?.categoryUnit])
+
+  let active_raster_sidebar_items = useMemo<ActiveRasterSidebarItem[]>(() => {
+    if (is_manual_raster_active || enabled_raster_ids.length === 0)
+      return []
+    let ordered_ids: string[] = []
+    let seen = new Set<string>()
+    for (let i = 0; i < effective_layer_z_order.length; i++) {
+      let k = effective_layer_z_order[i]
+      if (k.startsWith('raster:')) {
+        let rid = k.slice('raster:'.length)
+        if (enabled_raster_ids.includes(rid) && !seen.has(rid)) {
+          seen.add(rid)
+          ordered_ids.push(rid)
+        }
+      }
+    }
+    for (let i = 0; i < enabled_raster_ids.length; i++) {
+      let rid = enabled_raster_ids[i]
+      if (!seen.has(rid))
+        ordered_ids.push(rid)
+    }
+    return ordered_ids.map((arg0_rid) => {
+      let lobj = resolveLayerById(layers, arg0_rid)
+      let st = raster_states[arg0_rid]
+      let is_focused = arg0_rid === active_layer_id
+      return {
+        isFocused: is_focused,
+        layerId: arg0_rid,
+        legendOpacity: is_focused ? legend_opacity : (st?.legendOpacity ?? 1.0),
+        name: lobj?.short_name || lobj?.name || arg0_rid,
+        opacity: is_focused ? opacity : (st?.opacity ?? 0.85),
+      }
+    })
+  }, [active_layer_id, effective_layer_z_order, enabled_raster_ids, is_manual_raster_active, layers, legend_opacity, opacity, raster_states])
+
+  useEffect(() => {
+    ;(window as any).toggleRasterLayer = handle_toggle_raster_layer
+    ;(window as any).setLayerZOrder = set_layer_z_order
+    ;(window as any).setRasterOpacity = handle_change_raster_opacity
+    ;(window as any).setRasterLegendOpacity = handle_change_raster_legend_opacity
+    ;(window as any).setTimelineYear = set_timeline_year
+    ;(window as any).enabledRasterIds = enabled_raster_ids
+    ;(window as any).layerZOrder = effective_layer_z_order
+  }, [effective_layer_z_order, enabled_raster_ids, handle_change_raster_legend_opacity, handle_change_raster_opacity, handle_toggle_raster_layer])
 
   let { rasterBounds: raster_bounds, renderedCanvas: rendered_canvas } = useRasterRenderer({
     activeCountries: active_countries,
@@ -1410,6 +1854,7 @@ export let App: React.FC = function () {
     custom_speed_increment,
     custom_vector_visible,
     data_format,
+    enabled_raster_ids,
     excluded_category_ids,
     heightmap_config,
     historical_borders_config,
@@ -1421,6 +1866,7 @@ export let App: React.FC = function () {
     is_sidebar_collapsed,
     isolated_category_ids,
     land_surface_mode,
+    layer_z_order,
     legend_position,
     light_mode,
     log_sigma,
@@ -1575,6 +2021,10 @@ export let App: React.FC = function () {
     set_ui_visible(true)
 
     set_opacity(0.85)
+    set_legend_opacity(1.0)
+    set_enabled_raster_ids([])
+    set_raster_states({})
+    set_layer_z_order([])
     set_non_land_opacity_by_layer({})
     set_color_palette('Plasma')
     set_invert_palette(false)
@@ -1842,6 +2292,7 @@ export let App: React.FC = function () {
           circleOverlayConfig={circle_overlay_config}
           setCircleOverlayConfig={set_circle_overlay_config}
           overlayGraphConfig={overlay_graph_config}
+          overlayGraphRects={overlay_graph_config.enabled ? overlay_graph_rects : undefined}
           setOverlayGraphConfig={set_overlay_graph_config}
           onOpenOverlayGraphAppearance={handle_open_overlay_graph_appearance}
           cursorLngLat={cursor_lng_lat}
@@ -1892,8 +2343,10 @@ export let App: React.FC = function () {
           onToggleInfoPanel={handle_toggle_info_panel}
           onCloseInfoPanel={handle_close_info_panel}
           activeLayerId={active_layer_id}
+          activeRasterEntries={is_manual_raster_active ? undefined : multi_raster_result.activeRasterEntries}
           activeVariableSelectors={active_variable_selectors}
           dataLayers={layers}
+          enabledRasterIds={enabled_raster_ids}
           excludedCategoryIds={excluded_category_ids}
           isLoadingLayers={is_loading_layers}
           isolatedCategoryIds={isolated_category_ids}
@@ -1901,6 +2354,8 @@ export let App: React.FC = function () {
           landMaskLoading={continuous_land_mask.isLoading}
           landMaskNeeded={continuous_land_mask.needed}
           landSurfaceMode={land_surface_mode}
+          layerZOrder={effective_layer_z_order}
+          legendOpacity={legend_opacity}
           nonLandOpacity={effective_non_land_opacity}
           nonLandOpacityByLayer={non_land_opacity_by_layer}
           onChangeLandSurfaceMode={set_land_surface_mode}
@@ -1909,8 +2364,11 @@ export let App: React.FC = function () {
           onChangeVariableSelector={handle_change_variable_selector}
           onIsolateCategory={handle_toggle_isolate_category}
           onInspect={handle_app_inspect}
-          onSelectLayer={handle_select_layer}
+          onReorderLayerZOrder={set_layer_z_order}
+          onSelectLayer={handle_select_layer_wrapped}
+          onToggleRasterLayer={handle_toggle_raster_layer}
           onToggleSyncMonth={set_sync_month_with_timeline}
+          rasterStates={raster_states}
           rasterVersion={raster_version}
           rsnaConfig={rsna_config}
           syncMonthWithTimeline={sync_month_with_timeline}
@@ -1982,10 +2440,10 @@ export let App: React.FC = function () {
         )}
       </div>
 
-      {/* Transparent 2x2 Cinematic Overlay Graph (Prioritised for Timelapse Playbacks & Hide UI) */}
+      {/* Transparent Multi-Window Cinematic Overlay Compositor (Prioritised for Timelapse Playbacks & Hide UI) */}
       {!is_og_capture && overlay_graph_config.enabled && (
         <Suspense fallback={null}>
-          <OverlayGraphPanel
+          <OverlayCompositorManager
             appearanceOpenNonce={overlay_graph_appearance_nonce}
             config={overlay_graph_config}
             currentYear={timeline_year}
@@ -1995,7 +2453,10 @@ export let App: React.FC = function () {
             isPlaying={is_playing}
             isTimelineBarVisible={(ui_visible || is_timelapse_exporting || is_headless_export) && !timeline_collapsed}
             isTimelapseExporting={is_timelapse_exporting}
+            onOverlayRectsChange={set_overlay_graph_rects}
+            overlayDateConfig={overlay_date_config}
             setConfig={set_overlay_graph_config}
+            setOverlayDateConfig={set_overlay_date_config}
             showTooltips={show_tooltips}
             stadesterDataset={stadester_config.dataset}
           />
@@ -2005,14 +2466,14 @@ export let App: React.FC = function () {
       {/* Historical Timeline Scrubber Bar / Undocked Transparent Overlay Date */}
       {!is_og_capture && (ui_visible || is_timelapse_exporting || is_headless_export || timeline_collapsed || is_playing) && (!is_mobile || active_mobile_tab === 'timeline' || timeline_collapsed || is_timelapse_exporting || is_headless_export) && (
         <TimelineBar
-          availableKeyframes={available_keyframes}
+          availableKeyframes={effective_available_keyframes}
           currentYear={timeline_year}
           customSpeedIncrement={custom_speed_increment}
           frameSyncPendingRef={(is_headless_export || is_timelapse_exporting) ? stadester_frame_sync_ref : undefined}
           isCollapsed={timeline_collapsed}
           isHeadlessExport={is_headless_export}
           isLightMode={light_mode}
-          isLoading={(is_headless_export || is_timelapse_exporting) ? (is_loading_raster || (stadester_config.enabled && stadester_result.isLoading)) : (is_loading_raster && !is_playing)}
+          isLoading={(is_headless_export || is_timelapse_exporting) ? (is_loading_raster || multi_raster_result.isLoadingSecondary || (stadester_config.enabled && stadester_result.isLoading)) : ((is_loading_raster || multi_raster_result.isLoadingSecondary) && !is_playing)}
           isLooping={timeline_looping}
           isMobile={is_mobile}
           isPlaying={is_playing}
@@ -2020,11 +2481,12 @@ export let App: React.FC = function () {
           isTimelapseExporting={is_timelapse_exporting}
           maxYear={Math.max(
             UfDate.getCurrentGmtFractionalYear(),
-            available_keyframes.length > 0 ? available_keyframes[available_keyframes.length - 1] : UfDate.getCurrentGmtFractionalYear()
+            effective_available_keyframes.length > 0 ? effective_available_keyframes[effective_available_keyframes.length - 1] : UfDate.getCurrentGmtFractionalYear()
           )}
-          minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
+          minYear={effective_available_keyframes.length > 0 ? effective_available_keyframes[0] : -10000}
           onChangeCustomSpeedIncrement={set_custom_speed_increment}
           onChangeOverlayDateConfig={set_overlay_date_config}
+          onChangeOverlayGraphConfig={set_overlay_graph_config}
           onChangePlaybackScheduler={set_playback_scheduler}
           onChangePlaybackSpeed={set_playback_speed}
           onChangePlaybackSpeedMode={set_playback_speed_mode}
@@ -2036,6 +2498,7 @@ export let App: React.FC = function () {
           onToggleSchedulerOpen={set_is_scheduler_open}
           onToggleSnapToKeyframes={handle_toggle_snap_to_keyframes}
           overlayDateConfig={overlay_date_config}
+          overlayGraphConfig={overlay_graph_config}
           playbackScheduler={playback_scheduler}
           playbackSpeed={playback_speed}
           playbackSpeedMode={playback_speed_mode}
@@ -2060,6 +2523,7 @@ export let App: React.FC = function () {
         <SidebarControls
           activeFileName={active_file_name}
           activeLayerId={active_layer_id}
+          activeRasterItems={active_raster_sidebar_items}
           activeVariableSelectors={active_variable_selectors}
           appMode={app_mode}
           binningConfig={binning_config}
@@ -2074,6 +2538,7 @@ export let App: React.FC = function () {
           dataFormat={data_format}
           diffNameA={diff_name_a}
           diffNameB={diff_name_b}
+          enabledRasterIds={enabled_raster_ids}
           floatingPanelsCount={floating_panels_count}
           getCurrentShareLinks={get_current_share_links}
           heightmapConfig={heightmap_config}
@@ -2084,6 +2549,7 @@ export let App: React.FC = function () {
           isLoadingLayers={is_loading_layers}
           isSidebarCollapsed={is_sidebar_collapsed}
           layers={layers}
+          legendOpacity={legend_opacity}
           legendSubtitle={legend_subtitle}
           legendTitle={legend_title}
           logSigma={log_sigma}
@@ -2093,15 +2559,19 @@ export let App: React.FC = function () {
           minValOverride={min_val_override}
           onChangeManualUploadTab={set_manual_upload_tab}
           onChangeOpenFolders={set_open_folders}
+          onChangeRasterLegendOpacity={handle_change_raster_legend_opacity}
+          onChangeRasterOpacity={handle_change_raster_opacity}
           onChangeSidebarCollapsed={set_is_sidebar_collapsed}
           onChangeUserRole={handle_change_user_role}
           onChangeVariableSelector={handle_change_variable_selector}
           onClose={handle_close_mobile_tab}
           onCloseAllFloatingPanels={handle_close_all_floating}
           onFileUpload={handle_file_upload}
+          onFocusRaster={handle_focus_raster}
           onOpenVideoExport={handle_open_video_export}
           onRemoveCustomVector={handle_remove_custom_vector}
-          onSelectLayer={handle_select_layer}
+          onRemoveRaster={handle_toggle_raster_layer}
+          onSelectLayer={handle_select_layer_wrapped}
           onToggleCustomVectorVisible={set_custom_vector_visible}
           onToggleInfoPanel={handle_toggle_info_panel}
           onToggleMapMode={handle_toggle_map_mode}
@@ -2123,6 +2593,7 @@ export let App: React.FC = function () {
           setColorPalette={set_color_palette}
           setDataFormat={set_data_format}
           setInvertPalette={set_invert_palette}
+          setLegendOpacity={set_legend_opacity}
           setLegendSubtitle={set_legend_subtitle}
           setLegendTitle={set_legend_title}
           setLogSigma={set_log_sigma}

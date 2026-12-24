@@ -27,6 +27,7 @@ export interface DataLayerNodeProps {
   activeVariableSelectors: Record<string, string | string[]>
   basemap?: string
   depth?: number
+  enabledRasterIds?: string[]
   expandedNodes: Record<string, boolean>
   historicalBordersConfig?: HistoricalBordersConfig
   isLayerAccessible: (arg0_layer: ParsedDataLayer) => boolean
@@ -38,6 +39,7 @@ export interface DataLayerNodeProps {
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
   onSelectLayer?: (arg0_layer_id: string) => void
+  onToggleRasterLayer?: (arg0_layer_id: string) => void
   onToggleRsnaBrowser?: () => void
   onToggleSyncMonth?: (arg0_sync: boolean) => void
   rsnaBrowserOpen?: boolean
@@ -67,6 +69,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
   let active_variable_selectors = arg0_props.activeVariableSelectors
   let basemap = arg0_props.basemap
   let depth = arg0_props.depth || 0
+  let enabled_raster_ids = arg0_props.enabledRasterIds || []
   let expanded_nodes = arg0_props.expandedNodes
   let historical_borders_config = arg0_props.historicalBordersConfig
   let is_layer_accessible = arg0_props.isLayerAccessible
@@ -78,6 +81,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
   let on_change_rsna_config = arg0_props.onChangeRsnaConfig
   let on_change_variable_selector = arg0_props.onChangeVariableSelector
   let on_select_layer = arg0_props.onSelectLayer
+  let on_toggle_raster_layer = arg0_props.onToggleRasterLayer
   let on_toggle_rsna_browser = arg0_props.onToggleRsnaBrowser
   let on_toggle_sync_month = arg0_props.onToggleSyncMonth
   let rsna_browser_open = arg0_props.rsnaBrowserOpen
@@ -98,16 +102,33 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
   let has_sub_layers = Boolean(layer.sub_layers && layer.sub_layers.length > 0)
   let has_variable_selectors = Boolean(layer.variable_selectors && Object.keys(layer.variable_selectors).length > 0)
   let is_accessible = is_layer_accessible(layer)
-  let is_active = active_layer_id === layer.id
-  let is_border_dataset_match: boolean
   let is_borders = layer.id === 'dejure_borders' || layer.id === 'defacto_borders' || layer.id === 'statistical_borders' || layer.id === 'detailed_borders' || layer.id === 'simplified_borders' || layer.type === 'vector.polygon' || layer.id.includes('borders')
+  let is_stadester = layer.id.includes('stadester')
+  let is_vector_overlay = layer.type === 'vector.points' || is_stadester || is_borders
+  let is_toggleable_raster = Boolean(
+    !is_vector_overlay &&
+    !has_sub_layers &&
+    layer.id !== 'default_basemap' &&
+    layer.id !== 'basemap_only' &&
+    !String(layer.type || '').startsWith('vector.')
+  )
+  let is_raster_enabled = is_toggleable_raster && enabled_raster_ids.includes(layer.id)
+  let is_active = is_toggleable_raster ? is_raster_enabled : (active_layer_id === layer.id)
+  let is_border_dataset_match: boolean
   let is_node_expanded = Boolean(search_query.trim()) || (expanded_nodes[layer.id] ?? true)
   let is_overlay_active: boolean
   let is_searching = Boolean(search_query.trim())
-  let is_stadester = layer.id.includes('stadester')
   let is_stadester_dataset_match: boolean
-  let is_sub_active = Boolean(has_sub_layers && layer.sub_layers?.some((arg0_s) => arg0_s.id === active_layer_id))
-  let is_vector_overlay = layer.type === 'vector.points' || is_stadester || is_borders
+  let is_sub_active = Boolean(
+    has_sub_layers &&
+    layer.sub_layers?.some((arg0_s) => arg0_s.id === active_layer_id || enabled_raster_ids.includes(arg0_s.id))
+  )
+  let trigger_layer_toggle = function (arg0_target_id: string) {
+    if (is_toggleable_raster && on_toggle_raster_layer)
+      on_toggle_raster_layer(arg0_target_id)
+    else if (on_select_layer)
+      on_select_layer(arg0_target_id)
+  }
   let { t } = useLocalisation()
 
   //Function body
@@ -304,6 +325,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   activeVariableSelectors={active_variable_selectors}
                   basemap={basemap}
                   depth={0}
+                  enabledRasterIds={enabled_raster_ids}
                   expandedNodes={expanded_nodes}
                   historicalBordersConfig={historical_borders_config}
                   isLayerAccessible={is_layer_accessible}
@@ -312,6 +334,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   onChangeNonLandOpacity={on_change_non_land_opacity}
                   onChangeVariableSelector={on_change_variable_selector}
                   onSelectLayer={on_select_layer}
+                  onToggleRasterLayer={on_toggle_raster_layer}
                   onToggleSyncMonth={on_toggle_sync_month}
                   searchQuery={search_query}
                   setHistoricalBordersConfig={set_historical_borders_config}
@@ -339,23 +362,25 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   type="button"
                   onClick={(arg0_e) => {
                     arg0_e.stopPropagation()
-                    if (on_select_layer)
-                      on_select_layer(layer.id)
+                    trigger_layer_toggle(layer.id)
                     if (!is_node_expanded)
                       toggle_node(layer.id)
                   }}
-                  className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${is_active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/60 hover:border-primary'
+                  className={`w-3.5 h-3.5 ${is_toggleable_raster ? 'rounded-none' : 'rounded-full'} border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${is_active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/60 hover:border-primary'
                     }`}
                   title={formatLocalisedString(t.mapmodes.selectLayer, layer.name)}
                 >
                   {is_active && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-primary-foreground" />
+                    is_toggleable_raster ? (
+                      <Icon name="check" className="text-[10px]" />
+                    ) : (
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary-foreground" />
+                    )
                   )}
                 </button>
                 <div
                   onClick={() => {
-                    if (on_select_layer)
-                      on_select_layer(layer.id)
+                    trigger_layer_toggle(layer.id)
                     if (!is_node_expanded)
                       toggle_node(layer.id)
                   }}
@@ -578,7 +603,8 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
               <button
                 type="button"
                 disabled={!is_accessible}
-                onClick={() => on_select_layer && on_select_layer(layer.id)}
+                data-raster-layer-toggle={layer.id}
+                onClick={() => trigger_layer_toggle(layer.id)}
                 className={`w-full flex items-center justify-between px-2 py-1 text-left cursor-pointer border transition-colors ${is_active
                     ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
                     : 'hover:bg-muted/40 text-foreground border-transparent'
@@ -586,11 +612,15 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <span
-                    className={`w-3 h-3 rounded-full border flex items-center justify-center shrink-0 transition-colors ${is_active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/60'
+                    className={`w-3.5 h-3.5 ${is_toggleable_raster ? 'rounded-none' : 'rounded-full'} border flex items-center justify-center shrink-0 transition-colors ${is_active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/60'
                       }`}
                   >
                     {is_active && (
-                      <span className="w-1 h-1 rounded-full bg-primary-foreground" />
+                      is_toggleable_raster ? (
+                        <Icon name="check" className="text-[10px]" />
+                      ) : (
+                        <span className="w-1 h-1 rounded-full bg-primary-foreground" />
+                      )
                     )}
                   </span>
                   <span className="text-xs truncate">{layer.name}</span>

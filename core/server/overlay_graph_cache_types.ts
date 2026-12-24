@@ -17,6 +17,8 @@ export interface OverlayGraphPolityEntity {
 }
 
 export interface OverlayGraphPolityFrame {
+  /** Optional parallel array of geodesic territory area in km², rounded integer. */
+  a?: number[]
   /** Optional sparse map (`row_idx -> strings_idx`) when frame colour differs from entity default. */
   c?: Record<string, number>
   /** Parallel array of entity indices into `entities[]`. */
@@ -99,6 +101,89 @@ export interface OverlayGraphCombinedPayload {
   world_totals?: OverlayGraphWorldTotalsCache
 }
 
+export interface OverlayGraphPyramidFrame {
+  /** Optional sparse colour overrides (`row_idx -> strings_idx`). */
+  c?: Record<string, number>
+  /** Entity indices into `entities[]` (top N by total population at this year). */
+  e: number[]
+  /** Optional sparse name overrides (`row_idx -> strings_idx`). */
+  n?: Record<string, number>
+  /** Total demographic population per entity (rounded integer). */
+  p: number[]
+  /**
+   * Flat basis-point proportional cohort array (`length = e.length * 36`),
+   * where `0..17` are Female cohorts and `18..35` are Male cohorts, each summing to `~10000` (`100%`).
+   */
+  s: number[]
+  /** World 36-cohort proportional shares in basis points (`0..10000`). */
+  w: number[]
+  /** World total demographic population for this year. */
+  wp: number
+}
+
+export interface OverlayGraphPyramidsCache {
+  border_mode: OverlayGraphCacheBorderMode
+  cohorts: string[]
+  compiled_at: string
+  entities: OverlayGraphPolityEntity[]
+  frames: OverlayGraphPyramidFrame[]
+  max_polities_per_year: number
+  strings: string[]
+  version: 1
+  years: number[]
+}
+
+export interface OverlayGraphSectorFrame {
+  /** Optional sparse colour overrides (`row_idx -> strings_idx`). */
+  c?: Record<string, number>
+  /** Entity indices into `entities[]` (top N economies by GDP PPP at this year). */
+  e: number[]
+  /** Total GDP (PPP, rounded integer) for each ranked entity. */
+  g: number[]
+  /** Optional sparse name overrides (`row_idx -> strings_idx`). */
+  n?: Record<string, number>
+  /**
+   * Flat basis-point active-workforce share array (`length = e.length * 4`),
+   * ordered `[agriculture, informal_labour, manufacturing, services]` summing to `10000`.
+   */
+  s: number[]
+  /** World active-workforce shares in basis points `[agriculture, informal_labour, manufacturing, services]`. */
+  w: [number, number, number, number]
+}
+
+export interface OverlayGraphSectorsCache {
+  border_mode: OverlayGraphCacheBorderMode
+  compiled_at: string
+  entities: OverlayGraphPolityEntity[]
+  frames: OverlayGraphSectorFrame[]
+  max_polities_per_year: number
+  sectors: ['agriculture', 'informal_labour', 'manufacturing', 'services']
+  strings: string[]
+  version: 1
+  years: number[]
+}
+
+/** `0` = politics & diplomacy (salmon), `1` = society & culture (green), `2` = inventions & discoveries (cyan). */
+export type OverlayGraphEventCategory = 0 | 1 | 2
+
+export interface OverlayGraphEventItem {
+  /** Category code: `0` politics, `1` society, `2` inventions. */
+  c: OverlayGraphEventCategory
+  /** Optional formatted date prefix (e.g. `c. 3200 BC`, `1453`, `1969`). */
+  d?: string
+  /** Concise historical event description. */
+  t: string
+  /** Signed historical year (negative = BC, positive = AD; no year 0). */
+  y: number
+}
+
+export interface OverlayGraphEventsCache {
+  compiled_at: string
+  events: OverlayGraphEventItem[]
+  sources: string[]
+  version: 1
+}
+
 export interface OverlayGraphCacheStatusEntry {
   bytes: number
   exists: boolean
@@ -110,4 +195,9 @@ export interface OverlayGraphCacheStatus {
   cities: Record<string, OverlayGraphCacheStatusEntry>
   defacto: OverlayGraphCacheStatusEntry
   dejure: OverlayGraphCacheStatusEntry
+  events?: OverlayGraphCacheStatusEntry
+  pyramids_defacto?: OverlayGraphCacheStatusEntry
+  pyramids_dejure?: OverlayGraphCacheStatusEntry
+  sectors_defacto?: OverlayGraphCacheStatusEntry
+  sectors_dejure?: OverlayGraphCacheStatusEntry
 }

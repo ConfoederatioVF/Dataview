@@ -1,5 +1,6 @@
 import type React from 'react'
 import type {
+  ActiveRasterRenderEntry,
   CircleOverlayConfig,
   CityFullRecord,
   CityPoint,
@@ -11,6 +12,7 @@ import type {
   MapModeItem,
   OverlayGraphConfig,
   ProjectionType,
+  RasterLayerVisualState,
   ScaleType,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
@@ -27,6 +29,7 @@ import type { FetchFullCityHints } from './use_stadester_cities'
 
 export interface MapViewerProps {
   activeLayerId?: string | null
+  activeRasterEntries?: ActiveRasterRenderEntry[]
   activeVariableSelectors?: Record<string, string | string[]>
   analyticsOpen: boolean
   basemap?: string
@@ -45,6 +48,7 @@ export interface MapViewerProps {
   deferredSelectedCountries?: CountryFeature[]
   drawPoints?: [number, number][]
   drawnPolygonFeature?: CountryFeature | null
+  enabledRasterIds?: string[]
   excludedCategoryIds?: number[]
   fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   frameSyncPendingRef?: React.MutableRefObject<boolean>
@@ -71,6 +75,8 @@ export interface MapViewerProps {
   landMaskLoading?: boolean
   landMaskNeeded?: boolean
   landSurfaceMode?: 'raster' | 'vector'
+  layerZOrder?: string[]
+  legendOpacity?: number
   legendPosition?: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-centre' | 'bottom-centre'
   legendSubtitle?: string
   legendTitle: string
@@ -112,6 +118,7 @@ export interface MapViewerProps {
   onInspect?: (data: InspectionData | null) => void
   onMoveDrawPoint?: (arg0_index: number, arg1_point: [number, number]) => void
   onOpenOverlayGraphAppearance?: () => void
+  onReorderLayerZOrder?: (arg0_order: string[]) => void
   onReorderMapModes: (newModes: MapModeItem[]) => void
   onResetDefaults?: () => void
   onResizeColourbarWidth?: (width: number) => void
@@ -129,18 +136,21 @@ export interface MapViewerProps {
   onToggleLightMode?: () => void
   onToggleMapMode: (id: MapModeId) => void
   onToggleMapmodesCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
+  onToggleRasterLayer?: (arg0_layer_id: string) => void
   onToggleSettingsDrawer?: (open: boolean) => void
   onToggleSyncMonth?: (arg0_sync: boolean) => void
   onToggleUi?: () => void
   onUpdateBreaks?: (breaks: number[]) => void
   opacity: number
   overlayGraphConfig?: OverlayGraphConfig
+  overlayGraphRects?: Array<{ x1: number; x2: number; y1: number; y2: number }>
   palette: any
   pickRadius?: number
   playbackSpeed?: number
   projection: ProjectionType
   raster: DecodedRaster | null
   rasterBounds: [number, number, number, number]
+  rasterStates?: Record<string, RasterLayerVisualState>
   rasterVersion?: number
   registerCameraSetter?: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
   renderedCanvas: HTMLCanvasElement | null

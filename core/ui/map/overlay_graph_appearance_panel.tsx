@@ -14,8 +14,11 @@ import {
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
   DEFAULT_OVERLAY_GRAPH_CHART_ORDER,
   DEFAULT_OVERLAY_GRAPH_CONFIG,
+  type OverlayCompositorWindow,
+  type OverlayDateConfig,
   type OverlayGraphAppearanceConfig,
   type OverlayGraphBorderMode,
+  type OverlayGraphChartId,
   type OverlayGraphConfig,
   type OverlayGraphFontColourMode,
   type OverlayGraphGiniSortMode,
@@ -33,6 +36,9 @@ import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { NumberInput } from '@ui/components/number_input'
 import { OnOffToggle } from '@ui/components/on_off_toggle'
+import { OverlayPresetIoSection } from '@ui/components/overlay_preset_io_section'
+import { normaliseOverlayCompositorWindows } from './overlay_graph_layout.ts'
+import { OverlayWindowPanesSection } from './overlay_window_panes_section.tsx'
 import {
   Select,
   SelectContent,
@@ -46,8 +52,18 @@ import { useLocalisation } from '@localisation'
 export interface OverlayGraphAppearancePanelProps {
   anchor: { x: number; y: number }
   config: OverlayGraphConfig
+  initialOpenPanes?: boolean
+  onChangeTargetWindowId?: (arg0_win_id: string) => void
   onClose: () => void
+  onCloseWindow?: (arg0_win_id: string) => void
+  onCreateWindow?: (arg0_chart_id?: OverlayGraphChartId) => void
+  onMergeIntoWindow?: (arg0_src_id: string, arg1_dst_id: string) => void
+  onSplitPane?: (arg0_win_id: string, arg1_chart_id: OverlayGraphChartId) => void
+  onUpdateWindow?: (arg0_win_id: string, arg1_patch: Partial<OverlayCompositorWindow>) => void
+  overlayDateConfig?: OverlayDateConfig
   setConfig: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
+  setOverlayDateConfig?: React.Dispatch<React.SetStateAction<OverlayDateConfig>>
+  targetWindowId?: string
 }
 
 let ACTIVE_BTN_CLASS = 'bg-primary text-primary-foreground border-primary font-bold'
@@ -68,6 +84,7 @@ function CollapsibleSection (arg0_props: {
   icon: string
   isOpen: boolean
   onToggle: () => void
+  sectionKey?: string
   title: string
 }): React.ReactElement {
   //Convert from parameters
@@ -75,6 +92,7 @@ function CollapsibleSection (arg0_props: {
   let icon = arg0_props.icon
   let is_open = arg0_props.isOpen
   let on_toggle = arg0_props.onToggle
+  let section_key = arg0_props.sectionKey
   let title = arg0_props.title
 
   //Return statement
@@ -82,6 +100,8 @@ function CollapsibleSection (arg0_props: {
     <div className="border border-border bg-card/50">
       <button
         type="button"
+        data-overlay-section={section_key}
+        data-overlay-presets-section={section_key === 'presets' ? 'true' : undefined}
         onClick={on_toggle}
         className="w-full h-8 px-2.5 flex items-center justify-between text-xs font-bold text-foreground bg-muted/40 hover:bg-muted/70 transition-colors cursor-pointer"
       >
@@ -265,22 +285,42 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
   //Convert from parameters
   let anchor = arg0_props.anchor
   let config = arg0_props.config
+  let initial_open_panes = Boolean(arg0_props.initialOpenPanes)
+  let on_change_target_win = arg0_props.onChangeTargetWindowId
   let on_close = arg0_props.onClose
+  let on_close_window = arg0_props.onCloseWindow
+  let on_create_window = arg0_props.onCreateWindow
+  let on_merge_into_window = arg0_props.onMergeIntoWindow
+  let on_split_pane = arg0_props.onSplitPane
+  let on_update_window = arg0_props.onUpdateWindow
+  let overlay_date_config = arg0_props.overlayDateConfig
   let set_config = arg0_props.setConfig
+  let set_overlay_date_config = arg0_props.setOverlayDateConfig
+  let target_window_id_prop = arg0_props.targetWindowId
 
   //Declare local instance variables
   let { format, t } = useLocalisation()
   let og_t = t.overlayGraph!
+  let windows = normaliseOverlayCompositorWindows(config)
+  let active_win_idx = Math.max(0, windows.findIndex((arg0_w) => arg0_w.id === target_window_id_prop))
+  let active_win = windows[active_win_idx] || windows[0]
+  let active_win_id = active_win.id
+  let is_multi_window = windows.length > 1
+
   let [open_sections, set_open_sections] = useState<{
     colours: boolean
     general: boolean
     layout: boolean
+    panes: boolean
+    presets: boolean
     world: boolean
   }>({
     colours: false,
-    general: true,
-    layout: false,
-    world: true,
+    general: !initial_open_panes,
+    layout: initial_open_panes,
+    panes: initial_open_panes || is_multi_window,
+    presets: false,
+    world: !initial_open_panes,
   })
 
   //Function body
@@ -295,11 +335,32 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
     }
   }, [on_close])
 
-  let toggleSection = (arg0_key: 'colours' | 'general' | 'layout' | 'world') => {
+  let toggleSection = (arg0_key: 'colours' | 'general' | 'layout' | 'panes' | 'presets' | 'world') => {
     set_open_sections((arg0_prev) => ({
       ...arg0_prev,
       [arg0_key]: !arg0_prev[arg0_key],
     }))
+  }
+
+  let updateActiveWindow = (arg0_patch: Partial<OverlayCompositorWindow>) => {
+    if (on_update_window) {
+      on_update_window(active_win_id, arg0_patch)
+      return
+    }
+    set_config((arg0_prev) => {
+      let cur_wins = normaliseOverlayCompositorWindows(arg0_prev)
+      let next_wins = cur_wins.map((arg0_w) =>
+        arg0_w.id === active_win_id ? { ...arg0_w, ...arg0_patch } : arg0_w
+      )
+      let first = next_wins[0]
+      return {
+        ...arg0_prev,
+        chartOrder: next_wins.length === 1 ? [...first.charts] : arg0_prev.chartOrder,
+        position: next_wins.length === 1 ? first.position : arg0_prev.position,
+        size: next_wins.length === 1 ? first.size : arg0_prev.size,
+        windows: next_wins,
+      }
+    })
   }
 
   let updateAppearance = (arg0_patch: Partial<OverlayGraphAppearanceConfig>) => {
@@ -312,11 +373,12 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
     }))
   }
 
-  let updateCount = (arg0_key: 'ne' | 'nw' | 'se' | 'sw', arg1_raw: string) => {
+  let updateCount = (arg0_key: 'area' | 'ne' | 'nw' | 'pyramids' | 'se' | 'sectors' | 'sw', arg1_raw: string) => {
     let parsed = parseInt(arg1_raw, 10)
     if (!Number.isFinite(parsed))
       return
-    let clamped = Math.max(1, Math.min(50, parsed))
+    let cap = (arg0_key === 'pyramids' || arg0_key === 'sectors') ? 15 : 50
+    let clamped = Math.max(1, Math.min(cap, parsed))
     set_config((arg0_prev) => ({
       ...arg0_prev,
       counts: {
@@ -331,7 +393,13 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
   let font_colour_mode: OverlayGraphFontColourMode = app.fontColourMode === 'constant' || app.fontColour !== 'auto'
     ? 'constant'
     : 'polity'
-  let graph_width_pct = Math.max(45, Math.min(85, Math.round(app.graphWidthPct ?? 66)))
+  let active_win_event_w = Math.max(160, Math.min(680, Math.round(active_win.eventBoxWidthPx ?? config.eventBoxWidthPx ?? 280)))
+  let active_win_font_scale = Math.max(0.7, Math.min(1.6, active_win.fontScale ?? app.fontScale ?? 1.0))
+  let active_win_locked = active_win.locked !== undefined ? Boolean(active_win.locked) : Boolean(config.locked)
+  let active_win_title = og_t.windowLabel
+    ? og_t.windowLabel.replace('£1£', String(active_win_idx + 1))
+    : `Window ${active_win_idx + 1}`
+  let graph_width_pct = Math.max(45, Math.min(85, Math.round(active_win.graphWidthPct ?? app.graphWidthPct ?? 66)))
   let show_world_indicators = app.showWorldIndicators !== false
   let world_gdp_mode: OverlayGraphWorldIndicatorMode = app.worldGdpMode || 'first_polities'
   let world_indicator_scale = Math.max(1.0, Math.min(2.4, app.worldIndicatorScale ?? 1.45))
@@ -386,21 +454,52 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
       >
         {/* Bounded Vertical Scrollable Body with Visible Custom Scrollbar */}
         <div className="flex-1 min-h-0 overflow-y-scroll custom-scrollbar mr-1.5 p-2.5 space-y-2 text-xs">
-          {/* Lock into Place */}
+          {/* Lock into Place (scoped strictly to this window when multiple windows exist) */}
           <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-border/60">
             <div className="flex items-center gap-1.5 font-medium text-foreground min-w-0">
-              <Icon name={config.locked ? 'lock' : 'lock_open'} className="text-sm text-primary shrink-0" />
-              <span className="truncate">{og_t.lockPosition}</span>
+              <Icon name={active_win_locked ? 'lock' : 'lock_open'} className="text-sm text-primary shrink-0" />
+              <span className="truncate">
+                {is_multi_window ? `${og_t.lockPosition} (${active_win_title})` : og_t.lockPosition}
+              </span>
             </div>
             <OnOffToggle
-              checked={config.locked}
+              checked={active_win_locked}
               offLabel={t.mapmodes.off}
               onLabel={t.mapmodes.on}
-              onToggle={(arg0_next) =>
-                set_config((arg0_prev) => ({ ...arg0_prev, locked: arg0_next }))
-              }
+              onToggle={(arg0_next) => {
+                updateActiveWindow({ locked: arg0_next })
+                if (!is_multi_window)
+                  set_config((arg0_prev) => ({ ...arg0_prev, locked: arg0_next }))
+              }}
             />
           </div>
+
+          {/* 0. Window Panes & Per-Window Compositor Management */}
+          <CollapsibleSection
+            icon="dashboard_customize"
+            isOpen={open_sections.panes}
+            onToggle={() => toggleSection('panes')}
+            sectionKey="panes"
+            title={is_multi_window
+              ? `${og_t.sectionWindowPanes || 'Window Panes'} · ${active_win_title}`
+              : (og_t.sectionWindowPanes || 'Window Panes & Split')}
+          >
+            <OverlayWindowPanesSection
+              onCloseWindow={(arg0_id) => on_close_window?.(arg0_id)}
+              onCreateWindow={(arg0_cid) => on_create_window?.(arg0_cid)}
+              onMergeIntoWindow={(arg0_s, arg1_d) => on_merge_into_window?.(arg0_s, arg1_d)}
+              onSelectWindow={(arg0_id) => on_change_target_win?.(arg0_id)}
+              onSplitPane={(arg0_wid, arg1_cid) => on_split_pane?.(arg0_wid, arg1_cid)}
+              onUpdateWindow={(arg0_wid, arg1_patch) => {
+                if (on_update_window)
+                  on_update_window(arg0_wid, arg1_patch)
+                else
+                  updateActiveWindow(arg1_patch)
+              }}
+              targetWindowId={active_win_id}
+              windows={windows}
+            />
+          </CollapsibleSection>
 
           {/* 1. General & Data */}
           <CollapsibleSection
@@ -431,25 +530,28 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
               </Select>
             </div>
 
-            {/* Top-N Counts (2x2) */}
+            {/* Top-N Counts */}
             <div className="space-y-1">
               <span className="text-muted-foreground block">{og_t.chartCounts}</span>
               <div className="grid grid-cols-2 gap-1.5">
                 {([
-                  { key: 'nw' as const, label: og_t.chartNwCount },
-                  { key: 'ne' as const, label: og_t.chartNeCount },
-                  { key: 'sw' as const, label: og_t.chartSwCount },
-                  { key: 'se' as const, label: og_t.chartSeCount },
+                  { key: 'nw' as const, label: og_t.chartNwCount, max: 50, val: counts.nw },
+                  { key: 'ne' as const, label: og_t.chartNeCount, max: 50, val: counts.ne },
+                  { key: 'sw' as const, label: og_t.chartSwCount, max: 50, val: counts.sw },
+                  { key: 'se' as const, label: og_t.chartSeCount, max: 50, val: counts.se },
+                  { key: 'area' as const, label: og_t.chartAreaCount || 'Area', max: 50, val: counts.area ?? 20 },
+                  { key: 'pyramids' as const, label: og_t.chartPyramidsCount || 'Pyramids', max: 15, val: counts.pyramids ?? 10 },
+                  { key: 'sectors' as const, label: og_t.chartSectorsCount || 'Sectors', max: 15, val: counts.sectors ?? 10 },
                 ]).map((arg0_item) => (
                   <div key={arg0_item.key} className="flex items-center justify-between gap-1 bg-background/50 border border-border/60 px-1.5 py-1">
                     <span className="text-xs text-muted-foreground whitespace-nowrap truncate">{arg0_item.label}</span>
                     <NumberInput
                       compact
                       min={1}
-                      max={50}
+                      max={arg0_item.max}
                       step={1}
                       precision={0}
-                      value={counts[arg0_item.key]}
+                      value={arg0_item.val}
                       onChange={(arg0_v) => updateCount(arg0_item.key, arg0_v)}
                       containerClassName="w-16 h-[var(--ui-control-height-sm)] shrink-0"
                       className="font-bold text-center text-xs tabular-nums"
@@ -626,13 +728,38 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
             )}
           </CollapsibleSection>
 
-          {/* 3. Layout & Sizing */}
+          {/* 3. Layout & Sizing (per-window compression & typography stay isolated to active window) */}
           <CollapsibleSection
             icon="straighten"
             isOpen={open_sections.layout}
             onToggle={() => toggleSection('layout')}
-            title={og_t.sectionLayout || 'Layout & Sizing'}
+            title={is_multi_window
+              ? `${og_t.sectionLayout || 'Layout & Sizing'} · ${active_win_title}`
+              : (og_t.sectionLayout || 'Layout & Sizing')}
           >
+            <div className="space-y-1">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">{og_t.eventBoxWidth || 'Event Box Width'}</span>
+                <span className="font-bold tabular-nums">{active_win_event_w} px</span>
+              </div>
+              <Slider
+                value={[active_win_event_w]}
+                min={160}
+                max={680}
+                step={10}
+                onValueChange={(arg0_v: number[]) => {
+                  let next_w = arg0_v[0]
+                  let is_single_events = active_win.charts.length === 1 && active_win.charts[0] === 'events'
+                  updateActiveWindow({
+                    eventBoxWidthPx: next_w,
+                    ...(is_single_events ? { size: { ...active_win.size, width: next_w } } : {}),
+                  })
+                  if (!is_multi_window)
+                    set_config((arg0_prev) => ({ ...arg0_prev, eventBoxWidthPx: next_w }))
+                }}
+              />
+            </div>
+
             <div className="space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">{og_t.graphWidth || 'Graph Width'}</span>
@@ -643,7 +770,11 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                 min={45}
                 max={85}
                 step={1}
-                onValueChange={(arg0_v: number[]) => updateAppearance({ graphWidthPct: arg0_v[0] })}
+                onValueChange={(arg0_v: number[]) => {
+                  updateActiveWindow({ graphWidthPct: arg0_v[0] })
+                  if (!is_multi_window)
+                    updateAppearance({ graphWidthPct: arg0_v[0] })
+                }}
               />
             </div>
 
@@ -678,14 +809,18 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
             <div className="space-y-1">
               <div className="flex items-center justify-between">
                 <span className="text-muted-foreground">{og_t.fontScale}</span>
-                <span className="font-bold tabular-nums">{app.fontScale.toFixed(2).replace('.', ',')}×</span>
+                <span className="font-bold tabular-nums">{active_win_font_scale.toFixed(2).replace('.', ',')}×</span>
               </div>
               <Slider
-                value={[Math.round(app.fontScale*100)]}
+                value={[Math.round(active_win_font_scale*100)]}
                 min={70}
                 max={160}
                 step={5}
-                onValueChange={(arg0_v: number[]) => updateAppearance({ fontScale: arg0_v[0]/100 })}
+                onValueChange={(arg0_v: number[]) => {
+                  updateActiveWindow({ fontScale: arg0_v[0]/100 })
+                  if (!is_multi_window)
+                    updateAppearance({ fontScale: arg0_v[0]/100 })
+                }}
               />
             </div>
 
@@ -811,6 +946,23 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
               onChange={(arg0_hex) => updateAppearance({ gridColour: arg0_hex })}
             />
           </CollapsibleSection>
+
+          {/* 5. JSON Preset Import/Export */}
+          <CollapsibleSection
+            icon="data_object"
+            isOpen={open_sections.presets}
+            onToggle={() => toggleSection('presets')}
+            sectionKey="presets"
+            title={og_t.sectionPresets || 'JSON Presets'}
+          >
+            <OverlayPresetIoSection
+              defaultScope={overlay_date_config ? 'both' : 'graph'}
+              overlayDateConfig={overlay_date_config}
+              overlayGraphConfig={config}
+              setOverlayDateConfig={set_overlay_date_config}
+              setOverlayGraphConfig={set_config}
+            />
+          </CollapsibleSection>
         </div>
 
         {/* Pinned Footer: Reset Actions */}
@@ -818,14 +970,25 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
           <button
             type="button"
             data-flat-control="true"
-            onClick={() =>
-              set_config((arg0_prev) => ({
-                ...arg0_prev,
-                chartOrder: [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER],
-                position: null,
-                size: { ...DEFAULT_OVERLAY_GRAPH_CONFIG.size },
-              }))
-            }
+            onClick={() => {
+              if (is_multi_window) {
+                updateActiveWindow({
+                  columns: undefined,
+                  eventBoxWidthPx: undefined,
+                  fontScale: undefined,
+                  graphWidthPct: undefined,
+                })
+              } else {
+                set_config((arg0_prev) => ({
+                  ...arg0_prev,
+                  chartOrder: [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER],
+                  eventBoxWidthPx: DEFAULT_OVERLAY_GRAPH_CONFIG.eventBoxWidthPx,
+                  position: null,
+                  size: { ...DEFAULT_OVERLAY_GRAPH_CONFIG.size },
+                  windows: undefined,
+                }))
+              }
+            }}
             className="h-[var(--ui-control-height)] min-w-0 px-2 inline-flex items-center justify-center text-xs font-medium border border-border bg-background hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors overflow-hidden"
           >
             <span className="truncate">{og_t.resetLayout}</span>

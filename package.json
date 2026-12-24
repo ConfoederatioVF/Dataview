@@ -9,6 +9,8 @@
     "compile:atlas": "node --max-old-space-size=8192 ./scripts/compile_atlas_subadmin.ts",
     "compile:demographics": "node --max-old-space-size=4096 ./scripts/compile_demographics_cubes.ts",
     "compile:hollinger-vector": "node --max-old-space-size=8192 ./scripts/compile_hollinger_vector.ts",
+    "compile:nelson": "node --max-old-space-size=4096 ./scripts/compile_nelson_native_names.ts",
+    "compile:overlay-events": "node --max-old-space-size=2048 ./scripts/compile_overlay_graph_events.ts",
     "compile:overlay-graph": "node --max-old-space-size=8192 ./scripts/compile_overlay_graph_cache.ts",
     "compile:rasters": "node --max-old-space-size=8192 ./scripts/compile_raster_packs.ts",
     "compile:stadester": "node --max-old-space-size=2048 ./scripts/compile_stadester.ts",

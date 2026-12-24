@@ -346,6 +346,7 @@ export interface GpuNumericRasterLayerProps extends TesselatedBitmapLayerProps {
   clipMax?: boolean
   colorPalette?: ColorPalette
   excludedCategoryIds?: number[]
+  gpuSlotId?: string
   invertPalette?: boolean
   isolatedCategoryIds?: number[]
   landMask?: LandMaskData | null
@@ -374,6 +375,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     clipMax: false,
     colorPalette: 'Plasma',
     excludedCategoryIds: { compare: false, type: 'array', value: [] },
+    gpuSlotId: 'default',
     invertPalette: false,
     isolatedCategoryIds: { compare: false, type: 'array', value: [] },
     landMask: { compare: false, type: 'object', value: null },
@@ -484,6 +486,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     super.updateState(params)
 
     let device = this.context.device
+    let gpu_slot_id = (props.gpuSlotId && props.gpuSlotId.length > 0) ? props.gpuSlotId : 'default'
     let raster = props.raster
     let state = this.state as any
 
@@ -499,7 +502,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
         state.activeTextureIsUnormU8 = raster.gpuTextureFormat === 'r8unorm'
         state.lastRasterToken = raster
         state.lastRasterData = null
-        markGpuTextureDisplayed(raster.gpuPreUploadedTexture)
+        markGpuTextureDisplayed(raster.gpuPreUploadedTexture, gpu_slot_id)
       } else {
         let active_tex_valid = Boolean(
           isGpuTextureAlive(state.activeNumericTexture, device) &&
@@ -510,7 +513,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
         let is_same_raster = raster === state.lastRasterToken && active_tex_valid
         if (!is_same_raster) {
           let is_u8_tex = raster.gpuTextureFormat === 'r8unorm' && Boolean(raster.rawUint8Data || raster.stripeViews)
-          let target = beginGpuStreamingTarget(raster.width, raster.height, is_u8_tex)
+          let target = beginGpuStreamingTarget(raster.width, raster.height, is_u8_tex, gpu_slot_id)
           if (target) {
             if (is_u8_tex) {
               if (raster.stripeViews && raster.stripeViews.length > 0) {
@@ -537,7 +540,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
             state.activeTextureIsUnormU8 = is_u8_tex
             state.lastRasterToken = raster
             state.lastRasterData = null
-            markGpuTextureDisplayed(target.texture)
+            markGpuTextureDisplayed(target.texture, gpu_slot_id)
           } else if (raster.data) {
             let dim_key = `${raster.width}x${raster.height}`
             let pool: Map<string, any> = state.numericTexturePool
@@ -590,7 +593,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
       state.activeTextureIsUnormU8 = false
       state.lastRasterData = null
       state.lastRasterToken = null
-      markGpuTextureDisplayed(null)
+      markGpuTextureDisplayed(null, gpu_slot_id)
     }
 
     //2. Update 256x1 RGBA8 palette LUT texture when palette, inversion, or categorical legend changes

@@ -22,7 +22,7 @@ interface DoubleBufferedTexturePair {
 
 let TEXTURE_USAGE_SAMPLE_COPY_DST = 0x04 | 0x02 //Texture.SAMPLE | Texture.COPY_DST
 let active_device_owners = new Set<object>()
-let active_displayed_texture: any = null
+let active_displayed_by_slot = new Map<string, any>()
 let active_gpu_device: any = null
 let active_gpu_device_anon_refs = 0
 let cached_palette_rgba_luts = new Map<string, Uint8Array>()
@@ -32,22 +32,26 @@ let next_upload_token = 1
 let texture_upload_tokens = new WeakMap<object, number>()
 
 /**
- * Acquires the inactive back-buffer WebGL2 texture for tear-free incremental stripe uploads.
+ * Acquires the inactive back-buffer WebGL2 texture for tear-free incremental stripe uploads,
+ * scoped per raster slot so multiple simultaneous rasters (e.g. Holdridge + Elevation) never collide.
  *
  * @param {number} arg0_width
  * @param {number} arg1_height
  * @param {boolean} arg2_is_u8
+ * @param {string} [arg3_slot_id='default']
  *
  * @returns {GpuStreamingUploadTarget | null}
  */
 export function beginGpuStreamingTarget (
   arg0_width: number,
   arg1_height: number,
-  arg2_is_u8: boolean
+  arg2_is_u8: boolean,
+  arg3_slot_id?: string
 ): GpuStreamingUploadTarget | null {
   //Convert from parameters
   let height = arg1_height
   let is_u8 = arg2_is_u8
+  let slot_id = (arg3_slot_id && arg3_slot_id.length > 0) ? arg3_slot_id : 'default'
   let width = arg0_width
 
   //Guard clauses
@@ -60,14 +64,15 @@ export function beginGpuStreamingTarget (
 
   //Declare local instance variables
   let format: 'r32float' | 'r8unorm' = is_u8 ? 'r8unorm' : 'r32float'
-  let pair = getOrCreateDoubleBufferPair(active_gpu_device, width, height, format)
+  let pair = getOrCreateDoubleBufferPair(active_gpu_device, width, height, format, slot_id)
 
   if (!pair)
     return null
 
   //Function body
-  //Always write into the back buffer that is NOT currently displayed on screen
-  let target_tex = (active_displayed_texture === pair.a) ? pair.b : pair.a
+  //Always write into the back buffer that is NOT currently displayed on screen for this slot
+  let displayed_for_slot = active_displayed_by_slot.get(slot_id) || null
+  let target_tex = (displayed_for_slot === pair.a) ? pair.b : pair.a
   if (!target_tex || !target_tex.handle)
     return null
 
@@ -319,12 +324,13 @@ export function getCachedRowAreaF32 (arg0_width: number, arg1_height: number): F
 
 
 /**
- * Allocates or retrieves a persistent double-buffered pair of WebGL2 textures for a given dimension and format.
+ * Allocates or retrieves a persistent double-buffered pair of WebGL2 textures for a given slot, dimension, and format.
  *
  * @param {any} arg0_device
  * @param {number} arg1_width
  * @param {number} arg2_height
  * @param {'r32float' | 'r8unorm'} arg3_format
+ * @param {string} [arg4_slot_id='default']
  *
  * @returns {DoubleBufferedTexturePair | null}
  */
@@ -332,12 +338,14 @@ export function getOrCreateDoubleBufferPair (
   arg0_device: any,
   arg1_width: number,
   arg2_height: number,
-  arg3_format: 'r32float' | 'r8unorm'
+  arg3_format: 'r32float' | 'r8unorm',
+  arg4_slot_id?: string
 ): DoubleBufferedTexturePair | null {
   //Convert from parameters
   let device = arg0_device
   let format = arg3_format
   let height = arg2_height
+  let slot_id = (arg4_slot_id && arg4_slot_id.length > 0) ? arg4_slot_id : 'default'
   let width = arg1_width
 
   //Guard clauses
@@ -345,21 +353,37 @@ export function getOrCreateDoubleBufferPair (
     return null
 
   //Declare local instance variables
-  let key = `${format}:${width}x${height}`
+  let key = `${slot_id}:${format}:${width}x${height}`
   let existing = double_buffer_pairs.get(key)
 
-  if (existing)
+  if (existing) {
+    //Touch key for LRU ordering so active stacked slots are never evicted first
+    double_buffer_pairs.delete(key)
+    double_buffer_pairs.set(key, existing)
     return existing
+  }
 
   //Function body
-  //Bound VRAM strictly to at most 2 format/dimension pairs (e.g. 4320x2160 r32float + 4320x2160 r8unorm)
-  if (double_buffer_pairs.size >= 2) {
-    let oldest_k = double_buffer_pairs.keys().next().value
-    if (oldest_k !== undefined) {
-      let old_pair = double_buffer_pairs.get(oldest_k)!
-      double_buffer_pairs.delete(oldest_k)
-      if (active_displayed_texture === old_pair.a || active_displayed_texture === old_pair.b)
-        active_displayed_texture = null
+  //Allow up to 8 double-buffered slots (~4 simultaneous rasters) before evicting the least-recently-used non-displayed pair
+  if (double_buffer_pairs.size >= 8) {
+    let evict_key: string | undefined
+    let displayed_values = new Set<any>(active_displayed_by_slot.values())
+    for (let k of double_buffer_pairs.keys()) {
+      let cand = double_buffer_pairs.get(k)!
+      if (!displayed_values.has(cand.a) && !displayed_values.has(cand.b)) {
+        evict_key = k
+        break
+      }
+    }
+    if (evict_key === undefined)
+      evict_key = double_buffer_pairs.keys().next().value
+    if (evict_key !== undefined) {
+      let old_pair = double_buffer_pairs.get(evict_key)!
+      double_buffer_pairs.delete(evict_key)
+      active_displayed_by_slot.forEach((arg0_tex, arg1_sid) => {
+        if (arg0_tex === old_pair.a || arg0_tex === old_pair.b)
+          active_displayed_by_slot.delete(arg1_sid)
+      })
       if (old_pair.a)
         texture_upload_tokens.delete(old_pair.a)
       if (old_pair.b)
@@ -459,18 +483,56 @@ export function isGpuTextureAlive (arg0_texture: any, arg1_device?: any): boolea
 
 
 /**
- * Marks a texture as the currently displayed front buffer so subsequent streams write to the other slot.
+ * Marks a texture as the currently displayed front buffer for its raster slot so subsequent streams write to the back slot.
  *
  * @param {any} arg0_texture
+ * @param {string} [arg1_slot_id='default']
  *
  * @returns {void}
  */
-export function markGpuTextureDisplayed (arg0_texture: any): void {
+export function markGpuTextureDisplayed (arg0_texture: any, arg1_slot_id?: string): void {
   //Convert from parameters
+  let slot_id = (arg1_slot_id && arg1_slot_id.length > 0) ? arg1_slot_id : 'default'
   let texture = arg0_texture
 
   //Function body
-  active_displayed_texture = texture
+  if (texture)
+    active_displayed_by_slot.set(slot_id, texture)
+  else
+    active_displayed_by_slot.delete(slot_id)
+}
+
+
+/**
+ * Releases double-buffered textures allocated specifically for a disabled raster slot.
+ *
+ * @param {string} arg0_slot_id
+ *
+ * @returns {void}
+ */
+export function releaseGpuStreamingSlot (arg0_slot_id: string): void {
+  //Convert from parameters
+  let slot_id = arg0_slot_id
+
+  //Guard clauses
+  if (!slot_id || slot_id === 'default')
+    return
+
+  //Function body
+  let prefix = `${slot_id}:`
+  active_displayed_by_slot.delete(slot_id)
+  for (let k of Array.from(double_buffer_pairs.keys())) {
+    if (k.startsWith(prefix)) {
+      let pair = double_buffer_pairs.get(k)!
+      double_buffer_pairs.delete(k)
+      if (pair.a)
+        texture_upload_tokens.delete(pair.a)
+      if (pair.b)
+        texture_upload_tokens.delete(pair.b)
+      pair.a?.destroy?.()
+      pair.b?.destroy?.()
+    }
+  }
 }
 
 
@@ -542,7 +604,7 @@ export function unregisterGpuRasterDevice (arg0_device: any, arg1_owner?: object
     arg0_pair.b?.destroy?.()
   })
   double_buffer_pairs.clear()
-  active_displayed_texture = null
+  active_displayed_by_slot.clear()
   active_gpu_device = null
 }
 

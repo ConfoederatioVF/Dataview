@@ -1004,6 +1004,33 @@ function createBinaryYearQueryExecutor (
       ? resolveBinaryCityNameAtFrac(store, idx, c_name, name_target_frac)
       : c_name
 
+    let merged_other_names: string[] | undefined = undefined
+    if (need_other_names) {
+      let list: string[] = []
+      if (is_capital_val) {
+        if (c_name)
+          list.push(c_name)
+        let h_len = store.hist_city_len[idx]
+        if (h_len > 0) {
+          let h_off = store.hist_city_off[idx]
+          for (let x = 0; x < h_len; x++) {
+            let hn = readPackedString(store.hist_name_buf, store.hist_name_off, h_off + x)
+            if (hn)
+              list.push(hn)
+          }
+        }
+      }
+      if (c_other_str) {
+        let parts = c_other_str.split('\x1f')
+        for (let x = 0; x < parts.length; x++) {
+          if (parts[x])
+            list.push(parts[x])
+        }
+      }
+      if (list.length > 0)
+        merged_other_names = list
+    }
+
     return {
       capital_color: cap_color_val || undefined,
       capital_state_id: cap_state_id,
@@ -1018,7 +1045,7 @@ function createBinaryYearQueryExecutor (
       key: c_key,
       metadata_name: c_name,
       name: resolved_name,
-      other_names: c_other_str ? c_other_str.split('\x1f') : undefined,
+      other_names: merged_other_names,
       population: pop,
       region: c_region,
     }
@@ -1080,7 +1107,8 @@ export function buildCompactPayloadFromCities (
       seen_alias.add(primary_name.toLowerCase().trim())
 
       if (Array.isArray(c.other_names)) {
-        for (let x = 0; x < c.other_names.length && compact_aliases.length < 8; x++) {
+        let max_aliases = is_cap ? 16 : 8
+        for (let x = 0; x < c.other_names.length && compact_aliases.length < max_aliases; x++) {
           let on = String(c.other_names[x] || '').trim()
           let on_l = on.toLowerCase()
           if (on && !seen_alias.has(on_l)) {

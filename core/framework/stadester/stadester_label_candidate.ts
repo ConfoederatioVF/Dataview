@@ -27,7 +27,10 @@ import {
   type SliceRenderCache,
 } from './stadester_layout_accel.ts'
 import { calcMercatorYFast } from './stadester_subquad.ts'
-import type { StadesterColumnarSlice } from './stadester_wire_decoder.ts'
+import {
+  getColumnarOtherNames,
+  type StadesterColumnarSlice,
+} from './stadester_wire_decoder.ts'
 import type {
   ColumnarSpatialGrid,
   WorkerPlacedLabel,
@@ -261,7 +264,7 @@ export function commitPlacedLabel (
     key: meta.key,
     keyShortHash: meta.key_short_hash,
     name: meta.full_name,
-    other_names: meta.other_names,
+    other_names: meta.other_names ?? (is_c ? getColumnarOtherNames(st.slice, s_idx) : undefined),
     pixelRadius: arg6_rad,
     population: arg3_pop,
     position: st.is_equal_earth ? [arg4_px, arg5_py, 0] : meta.pos_geo,

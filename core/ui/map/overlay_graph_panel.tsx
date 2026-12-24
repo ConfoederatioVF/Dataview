@@ -1,8 +1,12 @@
 /**
- * Completely transparent, draggable, 8-edge resizable 2x2 cinematic statistics overlay panel
- * anchored in the bottom-left by default and prioritised for 60 FPS Timelapse playbacks.
+ * Completely transparent, draggable, 8-edge resizable Overlay Graph compositor window
+ * prioritised for 60 FPS Timelapse playbacks.
  *
- * Right-clicking anywhere on the panel (even when locked into place) opens its Appearance panel.
+ * Supports:
+ * - 1 to 8 charts per window (`economy`, `population`, `gini`, `cities`, `pyramids`, `area`, `sectors`, `events`)
+ * - On-hover Detach chart chips (`open_in_new`) to split charts into independent draggable windows
+ * - Cross-window drag-and-drop Merge drop zones (`Left`, `Right`, `Top`, `Bottom`, `Into Grid`)
+ * - Right-clicking anywhere on the window (even when locked) opens its Appearance & JSON Preset menu
  *
  * @module core/ui/map/overlay_graph_panel
  */
@@ -10,7 +14,11 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { OVERLAY_GRAPH_CONFIG } from '@common'
 import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
-import type { OverlayGraphConfig } from '@framework/geopng/types.ts'
+import type {
+  OverlayCompositorWindow,
+  OverlayGraphChartId,
+  OverlayGraphConfig,
+} from '@framework/geopng/types.ts'
 import {
   clearOverlayGraphClientCache,
   evaluateOverlayGraphFrame,
@@ -18,14 +26,30 @@ import {
   getCachedOverlayGraphStore,
   type IndexedOverlayGraphStore,
 } from '@framework/overlay_graph/overlay_graph_client.ts'
+import {
+  evaluateOverlayEventsAtYear,
+  evaluateOverlayPyramidsAtYear,
+  evaluateOverlaySectorsAtYear,
+} from '@framework/overlay_graph/overlay_graph_extra_client.ts'
+import type {
+  OverlayGraphEventsCache,
+  OverlayGraphPyramidsCache,
+  OverlayGraphSectorsCache,
+} from '../../server/overlay_graph_cache_types.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
 import { Icon } from '@ui/components/icon'
+import {
+  computeOverlayGraphLayout,
+  type OverlayGraphSlotLayout,
+} from './overlay_graph_layout.ts'
 import {
   renderOverlayGraphCanvas,
   type OverlayGraphHitTarget,
 } from './overlay_graph_renderer.ts'
 import { OverlayGraphAppearancePanel } from './overlay_graph_appearance_panel.tsx'
 import { useLocalisation } from '@localisation'
+
+export type CompositorMergeZone = 'bottom' | 'into' | 'left' | 'right' | 'top'
 
 export interface OverlayGraphPanelProps {
   appearanceOpenNonce?: number
@@ -35,11 +59,27 @@ export interface OverlayGraphPanelProps {
   isHeadlessExport?: boolean
   isLightMode?: boolean
   isPlaying?: boolean
+  isPrimaryWindow?: boolean
   isTimelineBarVisible?: boolean
   isTimelapseExporting?: boolean
+  managedMode?: boolean
+  mergeDropZone?: CompositorMergeZone | null
+  onDetachChart?: (arg0_win_id: string, arg1_chart_id: OverlayGraphChartId, arg2_pos?: { bottom: number; left: number }) => void
+  onRegisterRect?: (arg0_win_id: string, arg1_rect: DOMRect | null, arg2_slots?: OverlayGraphSlotLayout[]) => void
+  onRequestAppearance?: (arg0_anchor: { x: number; y: number }) => void
+  onUpdateWindow?: (arg0_win_id: string, arg1_patch: Partial<OverlayCompositorWindow>) => void
+  onWindowDragEnd?: (arg0_win_id: string) => boolean | void
+  onWindowDragMove?: (arg0_win_id: string, arg1_client_x: number, arg2_client_y: number) => void
   setConfig: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
+  sharedEvents?: OverlayGraphEventsCache | null
+  sharedLoadError?: string | null
+  sharedPyramids?: OverlayGraphPyramidsCache | null
+  sharedSectors?: OverlayGraphSectorsCache | null
+  sharedStore?: IndexedOverlayGraphStore | null
   showTooltips?: boolean
   stadesterDataset?: string
+  windowConfig?: OverlayCompositorWindow
+  windowCount?: number
 }
 
 type ResizeDirection = 'e' | 'n' | 'ne' | 'nw' | 's' | 'se' | 'sw' | 'w'
@@ -52,7 +92,7 @@ interface HoverTooltipState {
 
 
 /**
- * Transparent draggable/resizable 2x2 Overlay Graph canvas panel with right-click Appearance menu.
+ * Transparent draggable/resizable Overlay Graph compositor window with detach/merge controls.
  *
  * @param {OverlayGraphPanelProps} arg0_props
  *
@@ -67,11 +107,27 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let is_headless_export = Boolean(arg0_props.isHeadlessExport)
   let is_light_mode = Boolean(arg0_props.isLightMode)
   let is_playing = Boolean(arg0_props.isPlaying)
+  let is_primary = arg0_props.isPrimaryWindow !== false
   let is_timelapse_exporting = Boolean(arg0_props.isTimelapseExporting)
   let is_timeline_visible = arg0_props.isTimelineBarVisible !== false
+  let managed_mode = Boolean(arg0_props.managedMode)
+  let merge_drop_zone = arg0_props.mergeDropZone || null
+  let on_detach_chart = arg0_props.onDetachChart
+  let on_register_rect = arg0_props.onRegisterRect
+  let on_request_appearance = arg0_props.onRequestAppearance
+  let on_update_window = arg0_props.onUpdateWindow
+  let on_window_drag_end = arg0_props.onWindowDragEnd
+  let on_window_drag_move = arg0_props.onWindowDragMove
   let set_config = arg0_props.setConfig
+  let shared_events = arg0_props.sharedEvents ?? null
+  let shared_load_error = arg0_props.sharedLoadError ?? null
+  let shared_pyramids = arg0_props.sharedPyramids ?? null
+  let shared_sectors = arg0_props.sharedSectors ?? null
+  let shared_store = arg0_props.sharedStore
   let show_tooltips = arg0_props.showTooltips !== false
   let stadester_dataset = arg0_props.stadesterDataset || 'stadester_2.0'
+  let win_cfg = arg0_props.windowConfig
+  let window_count = arg0_props.windowCount || 1
 
   //Declare local instance variables
   let [appearance_anchor, set_appearance_anchor] = useState<{ x: number; y: number } | null>(null)
@@ -82,28 +138,38 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let [hover_tip, set_hover_tip] = useState<HoverTooltipState | null>(null)
   let [is_dragging, set_is_dragging] = useState<boolean>(false)
   let [is_hovered, set_is_hovered] = useState<boolean>(false)
-  let [is_loading, set_is_loading] = useState<boolean>(false)
-  let [load_error, set_load_error] = useState<string | null>(null)
+  let [local_load_error, set_local_load_error] = useState<string | null>(null)
+  let [local_store, set_local_store] = useState<IndexedOverlayGraphStore | null>(null)
   let og_t = t.overlayGraph!
   let right_down_pos_ref = useRef<{ x: number; y: number } | null>(null)
-  let [fetched_store, set_fetched_store] = useState<IndexedOverlayGraphStore | null>(null)
   let [store_revision, set_store_revision] = useState<number>(0)
   let [viewport, set_viewport] = useState<{ h: number; w: number }>(() => ({
     h: typeof window !== 'undefined' ? window.innerHeight : 900,
     w: typeof window !== 'undefined' ? window.innerWidth : 1600,
   }))
 
+  let window_id = win_cfg?.id || 'main'
+  let window_charts = (win_cfg && win_cfg.charts.length > 0) ? win_cfg.charts : config.chartOrder
+  let is_locked = win_cfg?.locked !== undefined ? Boolean(win_cfg.locked) : Boolean(config.locked)
+  let eff_font_scale = Math.max(0.7, Math.min(1.6, win_cfg?.fontScale ?? config.appearance.fontScale ?? 1.0))
+  let eff_graph_width_pct = Math.max(45, Math.min(85, win_cfg?.graphWidthPct ?? config.appearance.graphWidthPct ?? 66))
+  let eff_event_box_w = win_cfg?.eventBoxWidthPx ?? config.eventBoxWidthPx
+  let is_single_chart = window_charts.length === 1
+  let is_single_events = is_single_chart && window_charts[0] === 'events'
+
   let cached_store = getCachedOverlayGraphStore(config.borderMode, stadester_dataset)
-  let store: IndexedOverlayGraphStore | null = cached_store || (
-    fetched_store &&
-    fetched_store.border_mode === config.borderMode &&
-    fetched_store.stadester_dataset === stadester_dataset
-      ? fetched_store
-      : null
-  )
+  let store: IndexedOverlayGraphStore | null = managed_mode
+    ? (shared_store || cached_store || null)
+    : (cached_store || (
+        local_store &&
+        local_store.border_mode === config.borderMode &&
+        local_store.stadester_dataset === stadester_dataset
+          ? local_store
+          : null
+      ))
+  let load_error = managed_mode ? shared_load_error : local_load_error
 
   //Function body
-  //Track viewport resizes to keep panel cleanly inside screen bounds
   useEffect(() => {
     let handleResize = () => {
       set_viewport({ h: window.innerHeight, w: window.innerWidth })
@@ -114,9 +180,11 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     }
   }, [])
 
-  //Allow external triggers (e.g. "Appearance" button in Analysis settings) to open Appearance panel
+  //Standalone fallback listeners when used outside OverlayCompositorManager
   let prev_nonce_ref = useRef<number>(appearance_open_nonce)
   useEffect(() => {
+    if (managed_mode)
+      return
     if (appearance_open_nonce > 0 && appearance_open_nonce !== prev_nonce_ref.current) {
       prev_nonce_ref.current = appearance_open_nonce
       let rect = container_ref.current?.getBoundingClientRect()
@@ -125,13 +193,14 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       else
         set_appearance_anchor({ x: Math.max(24, viewport.w/2 - 160), y: Math.max(24, viewport.h/2 - 220) })
     }
-  }, [appearance_open_nonce, viewport.h, viewport.w])
+  }, [appearance_open_nonce, managed_mode, viewport.h, viewport.w])
 
-  //Clear cached Overlay Graph store whenever Stadestér rebuilds or the dev server reconnects
   useEffect(() => {
+    if (managed_mode)
+      return
     let invalidate = () => {
       clearOverlayGraphClientCache()
-      set_fetched_store(null)
+      set_local_store(null)
       set_store_revision((arg0_prev) => arg0_prev + 1)
     }
     let unsub_stad = onStadesterUpdate(invalidate)
@@ -140,63 +209,56 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       unsub_stad()
       unsub_reconn()
     }
-  }, [])
+  }, [managed_mode])
 
-  //Load prebaked cache whenever enabled or borderMode / stadesterDataset changes
   useEffect(() => {
-    if (!config.enabled) {
-      ;(window as any).__overlayGraphReady = true
+    if (managed_mode || !config.enabled)
       return
-    }
-
     if (getCachedOverlayGraphStore(config.borderMode, stadester_dataset))
       return
 
     let cancelled = false
-    ;(window as any).__overlayGraphReady = false
-
     fetchOverlayGraphStore(config.borderMode, stadester_dataset)
       .then((arg0_loaded) => {
-        if (cancelled)
-          return
-        set_load_error(null)
-        set_fetched_store(arg0_loaded)
-        set_is_loading(false)
+        if (!cancelled) {
+          set_local_load_error(null)
+          set_local_store(arg0_loaded)
+        }
       })
       .catch((arg0_err) => {
-        if (cancelled)
-          return
-        console.error('[OverlayGraphPanel] Failed fetching prebaked cache:', arg0_err)
-        set_load_error(String(arg0_err?.message || 'Failed loading overlay cache'))
-        set_is_loading(false)
+        if (!cancelled)
+          set_local_load_error(String(arg0_err?.message || 'Failed loading overlay cache'))
       })
-
     return () => {
       cancelled = true
     }
-  }, [config.borderMode, config.enabled, stadester_dataset, store_revision])
+  }, [config.borderMode, config.enabled, managed_mode, stadester_dataset, store_revision])
 
-  //Compute clamped bottom-left geometry
+  //Compute clamped window geometry (single-chart detached windows allow compact dimensions)
   let layout_defaults = OVERLAY_GRAPH_CONFIG.defaultLayout
-  let max_w = Math.max(layout_defaults.minWidth, Math.min(layout_defaults.maxWidth, viewport.w - 16))
-  let max_h = Math.max(layout_defaults.minHeight, Math.min(layout_defaults.maxHeight, viewport.h - 24))
-  let panel_w = Math.max(layout_defaults.minWidth, Math.min(max_w, Math.round(config.size.width || layout_defaults.width)))
-  let panel_h = Math.max(layout_defaults.minHeight, Math.min(max_h, Math.round(config.size.height || layout_defaults.height)))
+  let min_w = is_single_chart ? (is_single_events ? 180 : 220) : layout_defaults.minWidth
+  let min_h = is_single_chart ? 150 : layout_defaults.minHeight
+  let max_w = Math.max(min_w, Math.min(layout_defaults.maxWidth, viewport.w - 16))
+  let max_h = Math.max(min_h, Math.min(layout_defaults.maxHeight, viewport.h - 24))
+  let raw_size = win_cfg?.size || config.size
+  let panel_w = Math.max(min_w, Math.min(max_w, Math.round(raw_size.width || layout_defaults.width)))
+  let panel_h = Math.max(min_h, Math.min(max_h, Math.round(raw_size.height || layout_defaults.height)))
 
   let default_bottom = (is_timeline_visible && !is_headless_export && !is_timelapse_exporting)
     ? layout_defaults.bottomOffset
     : layout_defaults.bottomOffsetCollapsed
 
-  let raw_left = config.position !== null
-    ? config.position.left
+  let raw_pos = win_cfg ? win_cfg.position : config.position
+  let raw_left = raw_pos !== null
+    ? raw_pos.left
     : (default_left_offset !== undefined ? default_left_offset : layout_defaults.leftOffset)
-  let raw_bottom = config.position !== null ? config.position.bottom : default_bottom
+  let raw_bottom = raw_pos !== null ? raw_pos.bottom : default_bottom
   let panel_left = Math.max(8, Math.min(Math.max(8, viewport.w - panel_w - 8), Math.round(raw_left)))
   let panel_bottom = Math.max(8, Math.min(Math.max(8, viewport.h - panel_h - 8), Math.round(raw_bottom)))
 
-  //Window-level right-click capture so right-clicking opens Appearance EVEN WHEN LOCKED (`pointer-events: none`)
+  //Standalone right-click capture only when rendered outside OverlayCompositorManager (manager handles Z-ordered capture)
   useEffect(() => {
-    if (!config.enabled || is_headless_export)
+    if (managed_mode || !config.enabled || is_headless_export)
       return
 
     let handleMouseDown = (arg0_e: MouseEvent) => {
@@ -208,7 +270,6 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       let el = container_ref.current
       if (!el)
         return
-      //Ignore right-drag gestures (Deck.gl camera pitch/rotate)
       let down = right_down_pos_ref.current
       if (down && Math.hypot(arg0_e.clientX - down.x, arg0_e.clientY - down.y) > 6)
         return
@@ -228,7 +289,11 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
         arg0_e.preventDefault()
         arg0_e.stopPropagation()
         set_hover_tip(null)
-        set_appearance_anchor({ x: arg0_e.clientX + 8, y: arg0_e.clientY + 8 })
+        let anchor_pt = { x: arg0_e.clientX + 8, y: arg0_e.clientY + 8 }
+        if (on_request_appearance)
+          on_request_appearance(anchor_pt)
+        else
+          set_appearance_anchor(anchor_pt)
       }
     }
 
@@ -238,9 +303,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       window.removeEventListener('mousedown', handleMouseDown, true)
       window.removeEventListener('contextmenu', handleContextMenu, true)
     }
-  }, [config.enabled, is_headless_export])
+  }, [config.enabled, is_headless_export, managed_mode, on_request_appearance])
 
-  //Localised continent names (strictly excluding Antarctica)
   let continent_names = useMemo<Record<string, string>>(() => ({
     africa: og_t.continentAfrica || 'Africa',
     asia: og_t.continentAsia || 'Asia',
@@ -250,32 +314,98 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     south_america: og_t.continentSouthAmerica || 'South America',
   }), [og_t])
 
-  //Chart quadrant localised titles
   let titles = useMemo(() => {
     let yr_label = UfDate.formatYear(UfDate.fromFractionalYear(current_year).year, locale)
+    let area_count = config.counts.area ?? 20
+    let pyr_count = config.counts.pyramids ?? 10
+    let sec_count = config.counts.sectors ?? 10
     return {
+      area: og_t.chartAreaTitle ? format(og_t.chartAreaTitle, String(area_count)) : `Top ${area_count} Area (km²)`,
+      eventLabels: {
+        inventions: og_t.eventCatInventions || 'Inventions',
+        politics: og_t.eventCatPolitics || 'Politics',
+        society: og_t.eventCatSociety || 'Society',
+      },
+      events: og_t.chartEventsTitle || 'Historical Events',
+      femaleLabel: og_t.pyramidFemale || 'Female',
+      maleLabel: og_t.pyramidMale || 'Male',
       ne: format(og_t.chartNeTitle, String(config.counts.ne)),
       neContinent: og_t.chartNeContinentTitle || 'Population by Continent',
       noData: format(og_t.noDataAtYear, yr_label),
       nw: format(og_t.chartNwTitle, String(config.counts.nw)),
       nwContinent: og_t.chartNwContinentTitle || 'Economies by Continent (GDP PPP, FY$2000)',
+      pyramids: og_t.chartPyramidsTitle ? format(og_t.chartPyramidsTitle, String(pyr_count)) : `Top ${pyr_count} Population Pyramids + World`,
       se: format(og_t.chartSeTitle, String(config.counts.se)),
+      sectorLabels: {
+        agriculture: og_t.sectorAgriculture || 'Agriculture',
+        informal: og_t.sectorInformal || 'Informal',
+        manufacturing: og_t.sectorManufacturing || 'Manufacturing',
+        services: og_t.sectorServices || 'Services',
+      },
+      sectors: og_t.chartSectorsTitle ? format(og_t.chartSectorsTitle, String(sec_count)) : `Top ${sec_count} Economies by Sector`,
       sw: format(og_t.chartSwTitle, String(config.counts.sw)),
       swContinent: og_t.chartSwContinentTitle || 'Gini by Continent (GDP PPP)',
       worldGdpTitle: og_t.worldGdpTitle || 'GDP PPP, FY$2000',
       worldPopTitle: og_t.worldPopTitle || 'Population',
       worldPrefix: og_t.worldPrefix || '(World)',
     }
-  }, [config.counts.ne, config.counts.nw, config.counts.se, config.counts.sw, current_year, format, locale, og_t])
+  }, [
+    config.counts.area,
+    config.counts.ne,
+    config.counts.nw,
+    config.counts.pyramids,
+    config.counts.se,
+    config.counts.sectors,
+    config.counts.sw,
+    current_year,
+    format,
+    locale,
+    og_t,
+  ])
 
-  //Synchronous 60 FPS Canvas 2D draw whenever year, config, theme, or size changes
+  let slot_layouts = useMemo<OverlayGraphSlotLayout[]>(() => {
+    let computed = computeOverlayGraphLayout({
+      chartOrder: window_charts,
+      columns: win_cfg?.columns,
+      eventBoxWidthPx: eff_event_box_w,
+      graphWidthPct: eff_graph_width_pct,
+      height: panel_h,
+      scale: eff_font_scale,
+      width: panel_w,
+    })
+    return computed.slots
+  }, [
+    eff_event_box_w,
+    eff_font_scale,
+    eff_graph_width_pct,
+    panel_h,
+    panel_w,
+    win_cfg?.columns,
+    window_charts,
+  ])
+
+  //Keep parent compositor rect + pane slot map synced for Z-ordered right-click menus, merge hit-testing, and native-label exclusion
+  useLayoutEffect(() => {
+    if (!on_register_rect)
+      return
+    let el = container_ref.current
+    if (el)
+      on_register_rect(window_id, el.getBoundingClientRect(), slot_layouts)
+    return () => {
+      on_register_rect(window_id, null)
+    }
+  }, [on_register_rect, panel_bottom, panel_h, panel_left, panel_w, slot_layouts, viewport.h, viewport.w, window_id])
+
+  //Synchronous 60 FPS Canvas 2D draw
   useLayoutEffect(() => {
     if (!config.enabled)
       return
 
     let canvas = canvas_ref.current
     if (!canvas || !store) {
-      ;(window as any).__overlayGraphReady = false
+      if (is_primary) {
+        ;(window as any).__overlayGraphReady = false
+      }
       return
     }
 
@@ -292,27 +422,98 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       return
 
     let evaluated = evaluateOverlayGraphFrame(store, current_year, config, continent_names)
+    let world_word = og_t.worldLabel || 'World'
+    let eval_pyramids = window_charts.includes('pyramids')
+      ? evaluateOverlayPyramidsAtYear(shared_pyramids, current_year, config.counts.pyramids ?? 10, world_word)
+      : null
+    let eval_sectors = window_charts.includes('sectors')
+      ? evaluateOverlaySectorsAtYear(shared_sectors, current_year, config.counts.sectors ?? 10, world_word)
+      : null
+    let eval_events = window_charts.includes('events')
+      ? evaluateOverlayEventsAtYear(shared_events, current_year, 36)
+      : []
+
     hit_targets_ref.current = renderOverlayGraphCanvas(ctx, {
+      chartOrder: window_charts,
+      columns: win_cfg?.columns,
       config,
       dpr,
+      eventBoxWidthPx: eff_event_box_w,
+      events: eval_events,
+      fontScale: eff_font_scale,
       frame: evaluated,
+      graphWidthPct: eff_graph_width_pct,
       height: panel_h,
       isLightMode: is_light_mode,
+      pyramids: eval_pyramids,
+      sectors: eval_sectors,
       titles,
       width: panel_w,
     })
 
-    ;(window as any).__overlayGraphReady = true
-    ;(window as any).__overlayGraphYear = current_year
-  }, [config, continent_names, current_year, is_light_mode, panel_h, panel_w, store, titles])
+    if (is_primary) {
+      ;(window as any).__overlayGraphReady = true
+      ;(window as any).__overlayGraphYear = current_year
+    }
+  }, [
+    config,
+    continent_names,
+    current_year,
+    is_light_mode,
+    is_primary,
+    og_t.worldLabel,
+    panel_h,
+    panel_w,
+    shared_events,
+    shared_pyramids,
+    shared_sectors,
+    store,
+    titles,
+    eff_event_box_w,
+    eff_font_scale,
+    eff_graph_width_pct,
+    win_cfg?.columns,
+    window_charts,
+  ])
 
-  let show_loading_banner = Boolean((!store && !load_error) || is_loading)
-  let effective_hover_tip = (!is_playing && !config.locked && !is_dragging) ? hover_tip : null
+  let show_loading_banner = Boolean(!store && !load_error)
+  let effective_hover_tip = (!is_playing && !is_locked && !is_dragging) ? hover_tip : null
 
-  //Drag-to-reposition handler (unlocked only)
+  let commitPosition = useCallback((arg0_pos: { bottom: number; left: number }) => {
+    if (on_update_window) {
+      on_update_window(window_id, { position: arg0_pos })
+    } else {
+      set_config((arg0_prev) => ({ ...arg0_prev, position: arg0_pos }))
+    }
+  }, [on_update_window, set_config, window_id])
+
+  let commitBounds = useCallback((
+    arg0_pos: { bottom: number; left: number },
+    arg1_size: { height: number; width: number }
+  ) => {
+    if (on_update_window) {
+      on_update_window(window_id, {
+        ...(is_single_events ? { eventBoxWidthPx: arg1_size.width } : {}),
+        position: arg0_pos,
+        size: arg1_size,
+      })
+    } else {
+      set_config((arg0_prev) => ({
+        ...arg0_prev,
+        position: arg0_pos,
+        size: arg1_size,
+      }))
+    }
+  }, [is_single_events, on_update_window, set_config, window_id])
+
+  //Drag-to-reposition (and cross-window compositor merge) handler
   let handleBodyPointerDown = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
-    if (arg0_e.button !== 0 || config.locked || is_headless_export)
+    if (arg0_e.button !== 0 || is_locked || is_headless_export)
       return
+    let target_el = arg0_e.target as HTMLElement | null
+    if (target_el && target_el.closest('[data-overlay-detach-btn="true"]'))
+      return
+
     arg0_e.preventDefault()
     arg0_e.stopPropagation()
 
@@ -340,13 +541,13 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       pending_left = Math.max(8, Math.min(window.innerWidth - panel_w - 8, Math.round(orig_left + dx)))
       pending_bottom = Math.max(8, Math.min(window.innerHeight - panel_h - 8, Math.round(orig_bottom - dy)))
 
+      if (on_window_drag_move && window_count > 1)
+        on_window_drag_move(window_id, arg0_mv.clientX, arg0_mv.clientY)
+
       if (!raf_id) {
         raf_id = requestAnimationFrame(() => {
           raf_id = 0
-          set_config((arg0_prev) => ({
-            ...arg0_prev,
-            position: { bottom: pending_bottom, left: pending_left },
-          }))
+          commitPosition({ bottom: pending_bottom, left: pending_left })
         })
       }
     }
@@ -355,10 +556,9 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       if (raf_id)
         cancelAnimationFrame(raf_id)
       if (moved) {
-        set_config((arg0_prev) => ({
-          ...arg0_prev,
-          position: { bottom: pending_bottom, left: pending_left },
-        }))
+        let did_merge = Boolean(on_window_drag_end && window_count > 1 && on_window_drag_end(window_id))
+        if (!did_merge)
+          commitPosition({ bottom: pending_bottom, left: pending_left })
       }
       set_is_dragging(false)
       window.removeEventListener('pointermove', handleMove)
@@ -367,11 +567,23 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
 
     window.addEventListener('pointermove', handleMove)
     window.addEventListener('pointerup', handleUp)
-  }, [config.locked, is_headless_export, panel_bottom, panel_h, panel_left, panel_w, set_config])
+  }, [
+    commitPosition,
+    is_headless_export,
+    is_locked,
+    on_window_drag_end,
+    on_window_drag_move,
+    panel_bottom,
+    panel_h,
+    panel_left,
+    panel_w,
+    window_count,
+    window_id,
+  ])
 
   //8-direction edge/corner resize handler
   let startResize = useCallback((arg0_dir: ResizeDirection, arg1_e: React.PointerEvent<HTMLDivElement>) => {
-    if (arg1_e.button !== 0 || config.locked || is_headless_export)
+    if (arg1_e.button !== 0 || is_locked || is_headless_export)
       return
     arg1_e.preventDefault()
     arg1_e.stopPropagation()
@@ -398,8 +610,6 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       let dy = arg0_mv.clientY - start_y
       let vw = window.innerWidth
       let vh = window.innerHeight
-      let min_w = layout_defaults.minWidth
-      let min_h = layout_defaults.minHeight
       let cap_w = Math.min(layout_defaults.maxWidth, vw - 16)
       let cap_h = Math.min(layout_defaults.maxHeight, vh - 24)
 
@@ -408,18 +618,16 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       next_left = orig_left
       next_bottom = orig_bottom
 
-      if (dir.includes('e')) {
+      if (dir.includes('e'))
         next_w = Math.max(min_w, Math.min(cap_w, Math.min(vw - orig_left - 8, Math.round(orig_w + dx))))
-      }
       if (dir.includes('w')) {
         let max_expand_left = orig_left - 8
         let delta_w = Math.max(-(orig_w - min_w), Math.min(Math.min(cap_w - orig_w, max_expand_left), Math.round(-dx)))
         next_w = orig_w + delta_w
         next_left = orig_left - delta_w
       }
-      if (dir.includes('n')) {
+      if (dir.includes('n'))
         next_h = Math.max(min_h, Math.min(cap_h, Math.min(vh - orig_bottom - 8, Math.round(orig_h - dy))))
-      }
       if (dir.includes('s')) {
         let max_expand_down = orig_bottom - 8
         let delta_h = Math.max(-(orig_h - min_h), Math.min(Math.min(cap_h - orig_h, max_expand_down), Math.round(dy)))
@@ -430,11 +638,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       if (!raf_id) {
         raf_id = requestAnimationFrame(() => {
           raf_id = 0
-          set_config((arg0_prev) => ({
-            ...arg0_prev,
-            position: { bottom: next_bottom, left: next_left },
-            size: { height: next_h, width: next_w },
-          }))
+          commitBounds({ bottom: next_bottom, left: next_left }, { height: next_h, width: next_w })
         })
       }
     }
@@ -442,11 +646,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     let handleUp = () => {
       if (raf_id)
         cancelAnimationFrame(raf_id)
-      set_config((arg0_prev) => ({
-        ...arg0_prev,
-        position: { bottom: next_bottom, left: next_left },
-        size: { height: next_h, width: next_w },
-      }))
+      commitBounds({ bottom: next_bottom, left: next_left }, { height: next_h, width: next_w })
       set_is_dragging(false)
       window.removeEventListener('pointermove', handleMove)
       window.removeEventListener('pointerup', handleUp)
@@ -454,11 +654,11 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
 
     window.addEventListener('pointermove', handleMove)
     window.addEventListener('pointerup', handleUp)
-  }, [config.locked, is_headless_export, layout_defaults, panel_bottom, panel_h, panel_left, panel_w, set_config])
+  }, [commitBounds, is_headless_export, is_locked, layout_defaults, min_h, min_w, panel_bottom, panel_h, panel_left, panel_w])
 
-  //Hover tooltip hit-test (unlocked, idle)
+  //Hover tooltip hit-test
   let handlePointerMove = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
-    if (config.locked || is_dragging || is_playing || is_headless_export || is_timelapse_exporting || !show_tooltips) {
+    if (is_locked || is_dragging || is_playing || is_headless_export || is_timelapse_exporting || !show_tooltips) {
       if (hover_tip)
         set_hover_tip(null)
       return
@@ -481,24 +681,40 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       }
     }
 
-    if (matched) {
-      set_hover_tip({
-        target: matched,
-        x: arg0_e.clientX,
-        y: arg0_e.clientY,
-      })
-    } else if (hover_tip) {
+    if (matched)
+      set_hover_tip({ target: matched, x: arg0_e.clientX, y: arg0_e.clientY })
+    else if (hover_tip)
       set_hover_tip(null)
-    }
-  }, [config.locked, hover_tip, is_dragging, is_headless_export, is_playing, is_timelapse_exporting, show_tooltips])
+  }, [hover_tip, is_dragging, is_headless_export, is_locked, is_playing, is_timelapse_exporting, show_tooltips])
 
   //Guard clauses
   if (!config.enabled)
     return null
 
-  let show_edit_chrome = !config.locked && !is_playing && !is_headless_export && !is_timelapse_exporting && (is_hovered || is_dragging)
+  let show_edit_chrome = !is_locked && !is_playing && !is_headless_export && !is_timelapse_exporting && (is_hovered || is_dragging)
   let panel_top = viewport.h - panel_bottom - panel_h
   let place_handle_inside = panel_top < 28
+
+  let merge_zone_style: React.CSSProperties | null = null
+  let merge_zone_label = ''
+  if (merge_drop_zone) {
+    if (merge_drop_zone === 'left') {
+      merge_zone_style = { bottom: 0, left: 0, position: 'absolute', top: 0, width: '35%' }
+      merge_zone_label = og_t.mergeLeft || 'Merge Left'
+    } else if (merge_drop_zone === 'right') {
+      merge_zone_style = { bottom: 0, position: 'absolute', right: 0, top: 0, width: '35%' }
+      merge_zone_label = og_t.mergeRight || 'Merge Right'
+    } else if (merge_drop_zone === 'top') {
+      merge_zone_style = { height: '35%', left: 0, position: 'absolute', right: 0, top: 0 }
+      merge_zone_label = og_t.mergeTop || 'Merge Top'
+    } else if (merge_drop_zone === 'bottom') {
+      merge_zone_style = { bottom: 0, height: '35%', left: 0, position: 'absolute', right: 0 }
+      merge_zone_label = og_t.mergeBottom || 'Merge Bottom'
+    } else {
+      merge_zone_style = { inset: '6px', position: 'absolute' }
+      merge_zone_label = og_t.mergeIntoGrid || 'Merge Into Window'
+    }
+  }
 
   //Return statement
   return (
@@ -506,6 +722,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       <div
         ref={container_ref}
         data-overlay-graph-panel="true"
+        data-overlay-window-id={window_id}
         onPointerEnter={() => set_is_hovered(true)}
         onPointerLeave={() => {
           set_is_hovered(false)
@@ -513,8 +730,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
         }}
         onPointerDown={handleBodyPointerDown}
         onPointerMove={handlePointerMove}
-        className={`fixed z-[25] select-none font-sans ${
-          config.locked ? 'pointer-events-none' : (is_dragging ? 'cursor-grabbing' : 'cursor-grab')
+        className={`fixed select-none font-sans ${is_dragging ? 'z-[35]' : 'z-[25]'} ${
+          is_locked ? 'pointer-events-none' : (is_dragging ? 'cursor-grabbing' : 'cursor-grab')
         }`}
         style={{
           backgroundColor: 'transparent',
@@ -524,7 +741,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
           width: `${panel_w}px`,
         }}
       >
-        {/* Pure Transparent High-DPI 2x2 Canvas */}
+        {/* Pure Transparent High-DPI Canvas */}
         <canvas
           ref={canvas_ref}
           className="block w-full h-full pointer-events-none"
@@ -544,7 +761,21 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
           </div>
         )}
 
-        {/* Hover-Only Subtle Outline & Top-Right Handle (Never visible during playback or when locked) */}
+        {/* Compositor Merge Drop-Zone Highlight */}
+        {merge_drop_zone && merge_zone_style && (
+          <div
+            data-overlay-merge-zone={merge_drop_zone}
+            className="pointer-events-none border-2 border-primary bg-primary/25 backdrop-blur-[2px] flex items-center justify-center z-30"
+            style={merge_zone_style}
+          >
+            <span className="px-2 py-1 bg-card/95 border border-primary text-xs font-bold text-foreground shadow-md flex items-center gap-1">
+              <Icon name="merge" size={14} className="text-primary" />
+              <span>{merge_zone_label}</span>
+            </span>
+          </div>
+        )}
+
+        {/* Hover-Only Subtle Outline, Window Drag Handle, and Per-Chart Detach Chips */}
         {show_edit_chrome && (
           <>
             <div
@@ -554,97 +785,79 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
             <div
               data-overlay-graph-handle="true"
               onPointerDown={handleBodyPointerDown}
-              className={`z-20 flex items-center gap-1.5 px-2 h-6 bg-card/95 backdrop-blur-md border border-border shadow-md text-xs text-muted-foreground whitespace-nowrap select-none ${
+              className={`z-20 flex items-center gap-1.5 px-2 h-[var(--ui-control-height-sm)] bg-card/95 backdrop-blur-md border border-border shadow-md text-xs text-muted-foreground whitespace-nowrap select-none ${
                 is_dragging ? 'cursor-grabbing' : 'cursor-grab'
               }`}
               style={{
                 position: 'absolute',
                 right: place_handle_inside ? '14px' : '0px',
-                top: place_handle_inside ? '6px' : '-24px',
+                top: place_handle_inside ? '6px' : '-26px',
               }}
             >
               <Icon name="drag_indicator" size={14} className="text-primary shrink-0" />
               <span className="text-foreground font-medium">
                 {config.borderMode === 'defacto' ? og_t.bordersDefacto : og_t.bordersDejure}
               </span>
-              <span className="opacity-60">·</span>
-              <span>{og_t.rightClickHint}</span>
+              {window_count > 1 && (
+                <>
+                  <span className="opacity-60">·</span>
+                  <span>{og_t.dragToMergeHint || 'Drag onto window to merge'}</span>
+                </>
+              )}
+              {window_count <= 1 && (
+                <>
+                  <span className="opacity-60">·</span>
+                  <span>{og_t.rightClickHint}</span>
+                </>
+              )}
             </div>
+
+            {/* Per-Slot Detach Chips (only when window holds 2+ charts) */}
+            {on_detach_chart && window_charts.length > 1 && !is_dragging && slot_layouts.map((arg0_slot) => (
+              <button
+                key={`detach_${arg0_slot.chart_id}`}
+                type="button"
+                data-overlay-detach-btn="true"
+                data-overlay-detach-chart={arg0_slot.chart_id}
+                onPointerDown={(arg0_e) => arg0_e.stopPropagation()}
+                onClick={(arg0_e) => {
+                  arg0_e.stopPropagation()
+                  on_detach_chart(window_id, arg0_slot.chart_id)
+                }}
+                title={og_t.detachChart || 'Detach into window'}
+                aria-label={`${og_t.detachChart || 'Detach into window'}: ${arg0_slot.chart_id}`}
+                className="z-20 h-[var(--ui-control-height-sm)] px-1.5 inline-flex items-center gap-1 bg-card/90 hover:bg-primary hover:text-primary-foreground text-foreground border border-border shadow-sm text-xs rounded-none cursor-pointer transition-colors"
+                style={{
+                  left: `${Math.max(4, Math.min(panel_w - 72, Math.round(arg0_slot.box.x + arg0_slot.box.w - 66)))}px`,
+                  position: 'absolute',
+                  top: `${Math.max(4, Math.round(arg0_slot.box.y + 2))}px`,
+                }}
+              >
+                <Icon name="open_in_new" size={13} />
+                <span>{og_t.detachShort || 'Detach'}</span>
+              </button>
+            ))}
           </>
         )}
 
-        {!config.locked && !is_headless_export && (
+        {!is_locked && !is_headless_export && (
           <>
-            {/* Edge Resize Handles (explicit coordinates immune to utility purging) */}
-            <div
-              onPointerDown={(arg0_e) => startResize('n', arg0_e)}
-              className="cursor-ns-resize"
-              style={{ height: '8px', left: '10px', position: 'absolute', right: '10px', top: '-4px' }}
-            />
-            <div
-              onPointerDown={(arg0_e) => startResize('s', arg0_e)}
-              className="cursor-ns-resize"
-              style={{ bottom: '-4px', height: '8px', left: '10px', position: 'absolute', right: '10px' }}
-            />
-            <div
-              onPointerDown={(arg0_e) => startResize('w', arg0_e)}
-              className="cursor-ew-resize"
-              style={{ bottom: '10px', left: '-4px', position: 'absolute', top: '10px', width: '8px' }}
-            />
-            <div
-              onPointerDown={(arg0_e) => startResize('e', arg0_e)}
-              className="cursor-ew-resize"
-              style={{ bottom: '10px', position: 'absolute', right: '-4px', top: '10px', width: '8px' }}
-            />
+            <div onPointerDown={(arg0_e) => startResize('n', arg0_e)} className="cursor-ns-resize" style={{ height: '8px', left: '10px', position: 'absolute', right: '10px', top: '-4px' }} />
+            <div onPointerDown={(arg0_e) => startResize('s', arg0_e)} className="cursor-ns-resize" style={{ bottom: '-4px', height: '8px', left: '10px', position: 'absolute', right: '10px' }} />
+            <div onPointerDown={(arg0_e) => startResize('w', arg0_e)} className="cursor-ew-resize" style={{ bottom: '10px', left: '-4px', position: 'absolute', top: '10px', width: '8px' }} />
+            <div onPointerDown={(arg0_e) => startResize('e', arg0_e)} className="cursor-ew-resize" style={{ bottom: '10px', position: 'absolute', right: '-4px', top: '10px', width: '8px' }} />
 
-            {/* Corner Resize Handles (4 symmetric crisp corner marks aligned to dashed frame) */}
-            <div
-              onPointerDown={(arg0_e) => startResize('nw', arg0_e)}
-              className="cursor-nwse-resize"
-              style={{ height: '12px', left: '-4px', position: 'absolute', top: '-4px', width: '12px' }}
-            >
-              {show_edit_chrome && (
-                <span
-                  className="block border-t-2 border-l-2 border-primary pointer-events-none"
-                  style={{ height: '8px', left: '4px', position: 'absolute', top: '4px', width: '8px' }}
-                />
-              )}
+            <div onPointerDown={(arg0_e) => startResize('nw', arg0_e)} className="cursor-nwse-resize" style={{ height: '12px', left: '-4px', position: 'absolute', top: '-4px', width: '12px' }}>
+              {show_edit_chrome && <span className="block border-t-2 border-l-2 border-primary pointer-events-none" style={{ height: '8px', left: '4px', position: 'absolute', top: '4px', width: '8px' }} />}
             </div>
-            <div
-              onPointerDown={(arg0_e) => startResize('ne', arg0_e)}
-              className="cursor-nesw-resize"
-              style={{ height: '12px', position: 'absolute', right: '-4px', top: '-4px', width: '12px' }}
-            >
-              {show_edit_chrome && (
-                <span
-                  className="block border-t-2 border-r-2 border-primary pointer-events-none"
-                  style={{ height: '8px', position: 'absolute', right: '4px', top: '4px', width: '8px' }}
-                />
-              )}
+            <div onPointerDown={(arg0_e) => startResize('ne', arg0_e)} className="cursor-nesw-resize" style={{ height: '12px', position: 'absolute', right: '-4px', top: '-4px', width: '12px' }}>
+              {show_edit_chrome && <span className="block border-t-2 border-r-2 border-primary pointer-events-none" style={{ height: '8px', position: 'absolute', right: '4px', top: '4px', width: '8px' }} />}
             </div>
-            <div
-              onPointerDown={(arg0_e) => startResize('sw', arg0_e)}
-              className="cursor-nesw-resize"
-              style={{ bottom: '-4px', height: '12px', left: '-4px', position: 'absolute', width: '12px' }}
-            >
-              {show_edit_chrome && (
-                <span
-                  className="block border-b-2 border-l-2 border-primary pointer-events-none"
-                  style={{ bottom: '4px', height: '8px', left: '4px', position: 'absolute', width: '8px' }}
-                />
-              )}
+            <div onPointerDown={(arg0_e) => startResize('sw', arg0_e)} className="cursor-nesw-resize" style={{ bottom: '-4px', height: '12px', left: '-4px', position: 'absolute', width: '12px' }}>
+              {show_edit_chrome && <span className="block border-b-2 border-l-2 border-primary pointer-events-none" style={{ bottom: '4px', height: '8px', left: '4px', position: 'absolute', width: '8px' }} />}
             </div>
-            <div
-              onPointerDown={(arg0_e) => startResize('se', arg0_e)}
-              className="cursor-nwse-resize"
-              style={{ bottom: '-4px', height: '12px', position: 'absolute', right: '-4px', width: '12px' }}
-            >
-              {show_edit_chrome && (
-                <span
-                  className="block border-b-2 border-r-2 border-primary pointer-events-none"
-                  style={{ bottom: '4px', height: '8px', position: 'absolute', right: '4px', width: '8px' }}
-                />
-              )}
+            <div onPointerDown={(arg0_e) => startResize('se', arg0_e)} className="cursor-nwse-resize" style={{ bottom: '-4px', height: '12px', position: 'absolute', right: '-4px', width: '12px' }}>
+              {show_edit_chrome && <span className="block border-b-2 border-r-2 border-primary pointer-events-none" style={{ bottom: '4px', height: '8px', right: '4px', position: 'absolute', width: '8px' }} />}
             </div>
           </>
         )}
@@ -653,9 +866,9 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       {/* Interactive Hover Tooltip (unlocked & idle) */}
       {effective_hover_tip && (
         <div
-          className="fixed z-[60] pointer-events-none bg-card/95 backdrop-blur-md border border-border px-2 py-1.5 shadow-xl text-xs font-sans text-card-foreground max-w-[240px]"
+          className="fixed z-[60] pointer-events-none bg-card/95 backdrop-blur-md border border-border px-2 py-1.5 shadow-xl text-xs font-sans text-card-foreground max-w-[260px]"
           style={{
-            left: `${Math.min(viewport.w - 250, effective_hover_tip.x + 14)}px`,
+            left: `${Math.min(viewport.w - 270, effective_hover_tip.x + 14)}px`,
             top: `${Math.max(8, effective_hover_tip.y - 44)}px`,
           }}
         >
@@ -671,8 +884,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
         </div>
       )}
 
-      {/* Right-Click Appearance Panel */}
-      {appearance_anchor && !is_headless_export && (
+      {/* Standalone fallback Appearance Panel when not rendered by OverlayCompositorManager */}
+      {!managed_mode && appearance_anchor && !is_headless_export && (
         <OverlayGraphAppearancePanel
           anchor={appearance_anchor}
           config={config}

@@ -25,8 +25,13 @@ import {
   sampleContinentsAtYear,
   type IndexedContinentSeries,
 } from './overlay_graph_continents.ts'
+import { shortenPolityName } from '../atlas/polity_short_names.ts'
+import { clearOverlayGraphExtraCaches } from './overlay_graph_extra_client.ts'
+
+export { shortenPolityName }
 
 export interface IndexedPolitySeries {
+  area: Float64Array
   color_overrides: Map<number, string> | null
   default_color: string
   default_name: string
@@ -88,6 +93,8 @@ export interface OverlayCityBarItem {
 }
 
 export interface EvaluatedOverlayGraphFrame {
+  area_series: OverlayLineSeries[]
+  area_window_start: number
   cities_se: OverlayCityBarItem[]
   current_year: number
   first_gdp_polity_year: number | null
@@ -107,6 +114,7 @@ export interface EvaluatedOverlayGraphFrame {
 }
 
 interface ActivePolitySnapshot {
+  area: number
   color: string
   entity_idx: number
   gdp: number
@@ -117,135 +125,6 @@ interface ActivePolitySnapshot {
 
 let in_flight_fetches = new Map<string, Promise<IndexedOverlayGraphStore>>()
 let loaded_stores = new Map<string, IndexedOverlayGraphStore>()
-
-let POLITY_EXACT_SHORT_NAMES: Record<string, string> = {
-  'argentine republic': 'Argentina',
-  'australian commonwealth': 'Australia',
-  'austrian empire': 'Austria',
-  'austro-hungarian empire': 'Austria-Hungary',
-  'austro-hungarian monarchy': 'Austria-Hungary',
-  'british india': 'British India',
-  'british raj': 'British Raj',
-  'byzantine empire': 'Byzantium',
-  'commonwealth of australia': 'Australia',
-  'dominion of canada': 'Canada',
-  'dutch east indies': 'Dutch E. Indies',
-  'empire of brazil': 'Brazil',
-  'empire of great qing': 'Great Qing',
-  'empire of japan': 'Japan',
-  'federal republic of germany': 'Germany',
-  'federative republic of brazil': 'Brazil',
-  'first french empire': 'France',
-  'first spanish republic': 'Spain',
-  'french fifth republic': 'France',
-  'french fourth republic': 'France',
-  'french republic': 'France',
-  'french second empire': 'France',
-  'french third republic': 'France',
-  'german democratic republic': 'East Germany',
-  'german empire': 'German Emp.',
-  'german federal republic': 'West Germany',
-  'german reich': 'Germany',
-  'great britain': 'Britain',
-  'great joseon': 'Joseon',
-  'great qing': 'Great Qing',
-  'holy roman empire': 'HRE',
-  'hyderabad state': 'Hyderabad',
-  'islamic republic of iran': 'Iran',
-  'islamic republic of pakistan': 'Pakistan',
-  'italian republic': 'Italy',
-  'italy/sardinia': 'Italy',
-  'khedivate of egypt': 'Egypt',
-  'kingdom of england': 'England',
-  'kingdom of france': 'France',
-  'kingdom of great britain': 'Britain',
-  'kingdom of italy': 'Italy',
-  'kingdom of joseon': 'Joseon',
-  'kingdom of prussia': 'Prussia',
-  'kingdom of saudi arabia': 'Saudi Arabia',
-  'kingdom of spain': 'Spain',
-  'kingdom of thailand': 'Thailand',
-  'kingdom of the netherlands': 'Netherlands',
-  'ming dynasty': 'Ming',
-  'mughal empire': 'Mughal Emp.',
-  'netherlands east indies': 'Dutch E. Indies',
-  'ottoman empire': 'Ottoman Emp.',
-  "people's republic of china": 'China',
-  "polish people's republic": 'Poland',
-  'polish-lithuanian commonwealth': 'Poland-Lith.',
-  'qing dynasty': 'Qing',
-  'republic of china': 'China (ROC)',
-  'republic of france': 'France',
-  'republic of india': 'India',
-  'republic of indonesia': 'Indonesia',
-  'republic of korea': 'South Korea',
-  'republic of poland': 'Poland',
-  'republic of south africa': 'South Africa',
-  'republic of the united states of brazil': 'Brazil',
-  'republic of the united states of indonesia': 'Indonesia',
-  'republic of turkey': 'Turkey',
-  'republic of türkiye': 'Turkey',
-  'roman empire': 'Roman Emp.',
-  'russian empire': 'Russian Emp.',
-  'russian federation': 'Russia',
-  'russian soviet federative socialist republic': 'RSFSR',
-  'second french empire': 'France',
-  'song dynasty': 'Song',
-  'soviet union': 'USSR',
-  'spanish empire': 'Spain',
-  'spanish republic': 'Spain',
-  'spanish state': 'Spain',
-  'state of japan': 'Japan',
-  'sublime ottoman state': 'Ottoman Emp.',
-  'tang dynasty': 'Tang',
-  'union of soviet socialist republics': 'USSR',
-  'united arab republic': 'UAR',
-  'united kingdom': 'UK',
-  'united kingdom of great britain and ireland': 'UK',
-  'united kingdom of great britain and northern ireland': 'UK',
-  'united kingdom of sweden and norway': 'Sweden-Norway',
-  'united kingdoms of sweden and norway': 'Sweden-Norway',
-  'united mexican states': 'Mexico',
-  'united states': 'USA',
-  'united states of america': 'USA',
-  'united states of brazil': 'Brazil',
-  'united states of indonesia': 'Indonesia',
-  'weimar republic': 'Germany',
-  'west germany': 'West Germany',
-}
-
-let POLITY_PREFIX_PATTERNS: RegExp[] = [
-  /^Colony and Protectorate of (the )?/i,
-  /^Protectorate of (the )?/i,
-  /^Colony of (the )?/i,
-  /^Democratic People's Republic of (the )?/i,
-  /^People's Democratic Republic of (the )?/i,
-  /^Bolivarian Republic of (the )?/i,
-  /^Federal Democratic Republic of (the )?/i,
-  /^Federative Republic of (the )?/i,
-  /^Socialist Republic of (the )?/i,
-  /^Democratic Republic of (the )?/i,
-  /^Federal Republic of (the )?/i,
-  /^Islamic Republic of (the )?/i,
-  /^People's Republic of (the )?/i,
-  /^Arab Republic of (the )?/i,
-  /^Plurinational State of (the )?/i,
-  /^Independent State of (the )?/i,
-  /^Commonwealth of (the )?/i,
-  /^Federation of (the )?/i,
-  /^United Republic of (the )?/i,
-  /^United States of (the )?/i,
-  /^Republic of (the )?/i,
-  /^Kingdom of (the )?/i,
-  /^Principality of (the )?/i,
-  /^Grand Duchy of (the )?/i,
-  /^Duchy of (the )?/i,
-  /^Sultanate of (the )?/i,
-  /^Emirate of (the )?/i,
-  /^State of (the )?/i,
-  /^Dominion of (the )?/i,
-  /^Union of (the )?/i,
-]
 
 
 /**
@@ -282,6 +161,7 @@ export function buildIndexedOverlayGraphStore (
     let ent = entities[i]
     let len = counts[i]
     series_by_entity[i] = {
+      area: new Float64Array(len),
       color_overrides: null,
       default_color: ent.c || '#c82828',
       default_name: ent.n || ent.id,
@@ -302,6 +182,7 @@ export function buildIndexedOverlayGraphStore (
 
   for (let f = 0; f < frames.length; f++) {
     let fr = frames[f]
+    let fa = fr.a
     let fe = fr.e
     let fg = fr.g
     let fi = fr.i
@@ -314,6 +195,7 @@ export function buildIndexedOverlayGraphStore (
       let ser = series_by_entity[eidx]
       let pos = cursors[eidx]++
       ser.frame_indices[pos] = f
+      ser.area[pos] = fa ? (fa[j] || 0) : 0
       ser.gdp[pos] = fg[j]
       ser.pop[pos] = fp[j]
       ser.gini[pos] = fi[j]
@@ -589,8 +471,39 @@ export function evaluateOverlayGraphFrame (
   let se_limit = Math.max(1, Math.min(50, Math.round(config.counts.se)))
   let cities_se = sampleCitiesAtYear(store.cities, current_year, se_limit)
 
+  //5. Area: Top N Polities by geodesic area (km²), time-series line chart matching Economy/Population
+  let area_limit = Math.max(1, Math.min(50, Math.round(config.counts.area ?? 20)))
+  let by_area = active_polities
+    .filter((arg0_p) => arg0_p.area > 0)
+    .sort((arg0_a, arg1_b) => arg1_b.area - arg0_a.area)
+  let area_series: OverlayLineSeries[] = []
+  let area_window_start = polity_window_start
+
+  for (let i = 0; i < Math.min(area_limit, by_area.length); i++) {
+    let p = by_area[i]
+    let pts = extractPolityLinePoints(
+      store.series_by_entity[p.entity_idx],
+      pol_years,
+      area_window_start,
+      current_year,
+      p.area,
+      'area'
+    )
+    area_series.push({
+      color: p.color,
+      current_value: p.area,
+      entity_idx: p.entity_idx,
+      full_name: p.name,
+      points: pts,
+      rank: i + 1,
+      short_name: shortenPolityName(p.name),
+    })
+  }
+
   //Return statement
   return {
+    area_series,
+    area_window_start,
     cities_se,
     current_year,
     first_gdp_polity_year: store.first_gdp_polity_year,
@@ -620,6 +533,7 @@ export function clearOverlayGraphClientCache (): void {
   //Function body
   loaded_stores.clear()
   in_flight_fetches.clear()
+  clearOverlayGraphExtraCaches()
 }
 
 
@@ -789,63 +703,6 @@ export function getCachedOverlayGraphStore (
 
 
 /**
- * Returns a clean, concise short label for long historical official polity names.
- *
- * @param {string} arg0_name
- *
- * @returns {string}
- */
-export function shortenPolityName (arg0_name: string): string {
-  //Convert from parameters
-  let raw = String(arg0_name || '').trim()
-
-  //Guard clauses
-  if (!raw)
-    return ''
-
-  //Declare local instance variables
-  let lower = raw.toLowerCase()
-  let exact = POLITY_EXACT_SHORT_NAMES[lower]
-
-  //Guard clauses
-  if (exact)
-    return exact
-
-  //Function body
-  let cleaned = raw
-    .replace(/\s*\([^)]*\)\s*/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-
-  let cleaned_exact = POLITY_EXACT_SHORT_NAMES[cleaned.toLowerCase()]
-  if (cleaned_exact)
-    return cleaned_exact
-
-  for (let pass = 0; pass < 2; pass++) {
-    let matched = false
-    for (let i = 0; i < POLITY_PREFIX_PATTERNS.length; i++) {
-      let next = cleaned.replace(POLITY_PREFIX_PATTERNS[i], '').trim()
-      if (next.length >= 3 && next.length < cleaned.length) {
-        cleaned = next
-        matched = true
-        break
-      }
-    }
-    if (!matched)
-      break
-  }
-
-  cleaned = cleaned
-    .replace(/\bEmpire$/i, 'Emp.')
-    .replace(/\bConfederation$/i, 'Confed.')
-    .replace(/\bCommonwealth$/i, 'Cwlth.')
-
-  //Return statement
-  return cleaned
-}
-
-
-/**
  * Binary-searches a sorted ascending number array for bracketing indices `(i0, i1)` and blend ratio `t`.
  *
  * @param {number[]} arg0_years
@@ -900,7 +757,7 @@ function bracketYearIndex (
  * @param {number} arg2_window_start
  * @param {number} arg3_current_year
  * @param {number} arg4_current_val
- * @param {'gdp' | 'pop'} arg5_metric
+ * @param {'area' | 'gdp' | 'pop'} arg5_metric
  *
  * @returns {OverlayLinePoint[]}
  */
@@ -910,7 +767,7 @@ function extractPolityLinePoints (
   arg2_window_start: number,
   arg3_current_year: number,
   arg4_current_val: number,
-  arg5_metric: 'gdp' | 'pop'
+  arg5_metric: 'area' | 'gdp' | 'pop'
 ): OverlayLinePoint[] {
   //Convert from parameters
   let all_years = arg1_all_years
@@ -924,7 +781,7 @@ function extractPolityLinePoints (
   let f_indices = series.frame_indices
   let n = f_indices.length
   let pts: OverlayLinePoint[] = []
-  let values = metric === 'gdp' ? series.gdp : series.pop
+  let values = metric === 'gdp' ? series.gdp : (metric === 'area' ? series.area : series.pop)
 
   //Guard clauses
   if (n === 0)
@@ -1187,6 +1044,7 @@ function samplePolitiesAtYear (
     for (let j = 0; j < f0.e.length; j++) {
       let eidx = f0.e[j]
       out[j] = {
+        area: f0.a ? (f0.a[j] || 0) : 0,
         color: resolveColor(f0, j, eidx),
         entity_idx: eidx,
         gdp: f0.g[j],
@@ -1204,6 +1062,7 @@ function samplePolitiesAtYear (
     for (let j = 0; j < f1.e.length; j++) {
       let eidx = f1.e[j]
       out[j] = {
+        area: f1.a ? (f1.a[j] || 0) : 0,
         color: resolveColor(f1, j, eidx),
         entity_idx: eidx,
         gdp: f1.g[j],
@@ -1227,12 +1086,15 @@ function samplePolitiesAtYear (
   for (let j = 0; j < f0.e.length; j++) {
     let eidx = f0.e[j]
     let row1 = map1.get(eidx)
+    let a0 = f0.a ? (f0.a[j] || 0) : 0
     if (row1 !== undefined) {
       seen.add(eidx)
+      let a1 = f1.a ? (f1.a[row1] || 0) : 0
       let g0 = f0.i[j]
       let g1 = f1.i[row1]
       let gini_val = (g0 >= 0 && g1 >= 0) ? (g0*inv_t + g1*t) : (g0 >= 0 ? g0 : g1)
       out.push({
+        area: a0*inv_t + a1*t,
         color: t < 0.5 ? resolveColor(f0, j, eidx) : resolveColor(f1, row1, eidx),
         entity_idx: eidx,
         gdp: f0.g[j]*inv_t + f1.g[row1]*t,
@@ -1242,6 +1104,7 @@ function samplePolitiesAtYear (
       })
     } else if (t < 0.5) {
       out.push({
+        area: a0,
         color: resolveColor(f0, j, eidx),
         entity_idx: eidx,
         gdp: f0.g[j],
@@ -1258,6 +1121,7 @@ function samplePolitiesAtYear (
       if (seen.has(eidx))
         continue
       out.push({
+        area: f1.a ? (f1.a[j] || 0) : 0,
         color: resolveColor(f1, j, eidx),
         entity_idx: eidx,
         gdp: f1.g[j],

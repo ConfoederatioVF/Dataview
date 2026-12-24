@@ -229,6 +229,51 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
         />
       </div>
 
+      {/* National Labels & Native Names Toggles */}
+      <div className="pt-2 border-t border-border/50 space-y-1">
+        <button
+          type="button"
+          data-atlas-toggle="national_labels"
+          onClick={() =>
+            on_change_config((arg0_prev) => ({
+              ...arg0_prev,
+              showNationalLabels: !arg0_prev.showNationalLabels,
+            }))
+          }
+          className={`w-full h-7 px-2 flex items-center justify-between border text-[11px] cursor-pointer transition-colors ${
+            config.showNationalLabels
+              ? 'border-primary bg-primary/15 text-foreground font-semibold'
+              : 'border-border/50 bg-muted/20 text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 min-w-0">
+            <Icon name={config.showNationalLabels ? 'check_box' : 'check_box_outline_blank'} className="text-xs text-primary shrink-0" />
+            <span className="truncate">{(t.mapmodes.borders as any)?.nationalLabels || 'National Labels'}</span>
+          </span>
+        </button>
+
+        <button
+          type="button"
+          data-atlas-toggle="native_names"
+          onClick={() =>
+            on_change_config((arg0_prev) => ({
+              ...arg0_prev,
+              showNativeNames: !arg0_prev.showNativeNames,
+            }))
+          }
+          className={`w-full h-7 px-2 flex items-center justify-between border text-[11px] cursor-pointer transition-colors ${
+            config.showNativeNames
+              ? 'border-primary bg-primary/15 text-foreground font-semibold'
+              : 'border-border/50 bg-muted/20 text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          <span className="flex items-center gap-1.5 min-w-0">
+            <Icon name={config.showNativeNames ? 'check_box' : 'check_box_outline_blank'} className="text-xs text-primary shrink-0" />
+            <span className="truncate">{(t.mapmodes.borders as any)?.nativeNames || 'Native Names'}</span>
+          </span>
+        </button>
+      </div>
+
       {/* Unified ADM0-ADM3 Tiers & Zoom Gates */}
       {config.dataset === 'adm_unified_borders' && (() => {
         let tiers = {

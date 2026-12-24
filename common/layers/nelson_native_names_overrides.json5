@@ -1,0 +1,22 @@
+{
+  // =========================================================================
+  // Nelson (worldhistorymaps.com) Native Names Curation Overrides
+  // Defines explicit exclusions, forced inclusions, and canonical renames for
+  // non-settled people groups extracted from Nelson's historical world SVGs.
+  // =========================================================================
+  exclude_names: [
+    "dummy",
+    "yellow river",
+    "uninhabited",
+  ],
+  include_names: [],
+  rename_map: {
+    "aborigines": "Australian Peoples",
+    "bushmen": "San",
+    "eskimos": "Inuit",
+    "hottentots": "Khoikhoi",
+    "khoikoi people": "Khoikhoi",
+    "lapps": "Sámi",
+    "pygmies": "Mbuti & Baka",
+  },
+}

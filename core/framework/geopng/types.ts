@@ -297,6 +297,8 @@ export interface HistoricalBordersConfig {
   fillOpacityStep?: number
   hasCustomStrokeColor?: boolean
   lineStyle?: 'solid' | 'dashed' | 'dotted'
+  showNationalLabels?: boolean
+  showNativeNames?: boolean
   strokeColor: string
   strokeWidth: number
   strokeWidthRange?: [number, number]
@@ -322,6 +324,8 @@ export let DEFAULT_HISTORICAL_BORDERS_CONFIG: HistoricalBordersConfig = {
   fillOpacityRange: [0.0, 0.5],
   fillOpacityStep: 0.05,
   lineStyle: 'solid',
+  showNationalLabels: false,
+  showNativeNames: false,
   strokeColor: '#ffffff',
   strokeWidth: 1.25,
   strokeWidthRange: [0.5, 5.0],
@@ -739,8 +743,16 @@ export interface CircleOverlayConfig {
 }
 
 export type OverlayGraphBorderMode = 'defacto' | 'dejure'
-export type OverlayGraphChartId = 'economy' | 'population' | 'gini' | 'cities'
-export type OverlayGraphChartOrder = [OverlayGraphChartId, OverlayGraphChartId, OverlayGraphChartId, OverlayGraphChartId]
+export type OverlayGraphChartId =
+  | 'economy'
+  | 'population'
+  | 'gini'
+  | 'cities'
+  | 'pyramids'
+  | 'area'
+  | 'sectors'
+  | 'events'
+export type OverlayGraphChartOrder = OverlayGraphChartId[]
 export type OverlayGraphFontColourMode = 'polity' | 'constant'
 export type OverlayGraphGiniSortMode = 'gdp_rank' | 'gini_desc'
 export type OverlayGraphScaleMode = 'linear' | 'log'
@@ -774,9 +786,12 @@ export interface OverlayGraphAppearanceConfig {
 }
 
 export interface OverlayGraphCountsConfig {
+  area?: number
   ne: number
   nw: number
+  pyramids?: number
   se: number
+  sectors?: number
   sw: number
 }
 
@@ -785,9 +800,26 @@ export interface OverlayGraphPosition {
   left: number
 }
 
+export interface OverlayDatePosition extends OverlayGraphPosition {
+  anchorX?: 'left' | 'right'
+  right?: number
+}
+
 export interface OverlayGraphSize {
   height: number
   width: number
+}
+
+export interface OverlayCompositorWindow {
+  charts: OverlayGraphChartId[]
+  columns?: number
+  eventBoxWidthPx?: number
+  fontScale?: number
+  graphWidthPct?: number
+  id: string
+  locked?: boolean
+  position: OverlayGraphPosition | null
+  size: OverlayGraphSize
 }
 
 export interface OverlayGraphConfig {
@@ -796,9 +828,11 @@ export interface OverlayGraphConfig {
   chartOrder: OverlayGraphChartOrder
   counts: OverlayGraphCountsConfig
   enabled: boolean
+  eventBoxWidthPx?: number
   locked: boolean
   position: OverlayGraphPosition | null
   size: OverlayGraphSize
+  windows?: OverlayCompositorWindow[]
 }
 
 export type OverlayDateFormat =
@@ -820,7 +854,7 @@ export interface OverlayDateConfig {
   fontSize: number
   justifiedPadding: number
   locked: boolean
-  position: OverlayGraphPosition | null
+  position: OverlayDatePosition | null
   showTextHalo: boolean
   textAlign: OverlayDateTextAlign
 }
@@ -874,18 +908,66 @@ export let DEFAULT_OVERLAY_GRAPH_CONFIG: OverlayGraphConfig = {
   borderMode: 'defacto',
   chartOrder: [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER] as OverlayGraphChartOrder,
   counts: {
+    area: 20,
     ne: 20,
     nw: 20,
+    pyramids: 10,
     se: 10,
+    sectors: 10,
     sw: 20,
   },
   enabled: false,
+  eventBoxWidthPx: 280,
   locked: false,
   position: null,
   size: {
     height: 400,
     width: 740,
   },
+}
+
+export interface RasterLayerVisualState {
+  absoluteBreaks: string
+  boundsMode: BoundsMode
+  clipMax: boolean
+  colorPalette: ColorPalette
+  excludedCategoryIds: number[]
+  invertPalette: boolean
+  isolatedCategoryIds: number[]
+  legendOpacity: number
+  legendSubtitle: string
+  legendTitle: string
+  logSigma: number
+  maxValOverride: string
+  minValOverride: string
+  nonLandOpacity?: number
+  opacity: number
+  percentileList: string
+  scaleType: ScaleType
+  variableSelectors: Record<string, string | string[]>
+}
+
+export interface ActiveRasterRenderEntry {
+  breaks: number[]
+  colorPalette: ColorPalette
+  excludedCategoryIds: number[]
+  invertPalette: boolean
+  isolatedCategoryIds: number[]
+  landMask: any | null
+  layer: any
+  layerId: string
+  legendOpacity: number
+  legendSubtitle: string
+  legendTitle: string
+  logSigma: number
+  maxVal: number
+  midpoint: number | null
+  minVal: number
+  nonLandOpacity: number
+  opacity: number
+  raster: DecodedRaster | null
+  rasterVersion: number
+  scaleType: ScaleType
 }
 
 export interface DecodedRaster {

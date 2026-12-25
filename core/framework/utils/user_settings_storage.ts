@@ -1074,6 +1074,23 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       let exc = Array.isArray(rs.excludedCategoryIds)
         ? rs.excludedCategoryIds.filter((arg0_n: any) => typeof arg0_n === 'number' && Number.isFinite(arg0_n)).slice(0, 64)
         : []
+      let clean_vs: Record<string, string | string[]> = {}
+      if (rs.variableSelectors && typeof rs.variableSelectors === 'object' && !Array.isArray(rs.variableSelectors)) {
+        let vs_keys = Object.keys(rs.variableSelectors).slice(0, 32)
+        for (let x = 0; x < vs_keys.length; x++) {
+          let vsk = vs_keys[x]
+          if (!/^[A-Za-z0-9_-]+$/.test(vsk))
+            continue
+          let raw_vsv = rs.variableSelectors[vsk]
+          if (typeof raw_vsv === 'string' && /^[A-Za-z0-9_.-]+$/.test(raw_vsv)) {
+            clean_vs[vsk] = raw_vsv
+          } else if (Array.isArray(raw_vsv)) {
+            let clean_arr = raw_vsv.filter((arg0_v: any) => typeof arg0_v === 'string' && /^[A-Za-z0-9_.-]+$/.test(arg0_v))
+            if (clean_arr.length > 0)
+              clean_vs[vsk] = clean_arr
+          }
+        }
+      }
       clean_rs[k] = {
         absoluteBreaks: typeof rs.absoluteBreaks === 'string' ? rs.absoluteBreaks.slice(0, 256) : '0, 10, 50, 100, 500, 1000',
         boundsMode: (typeof rs.boundsMode === 'string' && VALID_BOUNDS_MODES.has(rs.boundsMode)) ? (rs.boundsMode as BoundsMode) : 'Manual',
@@ -1092,9 +1109,7 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
         opacity: op,
         percentileList: typeof rs.percentileList === 'string' ? rs.percentileList.slice(0, 256) : '0, 1, 5, 25, 50, 75, 95, 99, 100',
         scaleType: rs.scaleType === 'linear' ? 'linear' : 'pseudo-log',
-        variableSelectors: (rs.variableSelectors && typeof rs.variableSelectors === 'object' && !Array.isArray(rs.variableSelectors))
-          ? rs.variableSelectors
-          : {},
+        variableSelectors: clean_vs,
       }
     }
     if (Object.keys(clean_rs).length > 0)
@@ -1171,7 +1186,7 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (sig !== undefined) v.logSigma = sig
     if (typeof rv.maxValOverride === 'string' && rv.maxValOverride.length <= 64) v.maxValOverride = rv.maxValOverride
     if (typeof rv.minValOverride === 'string' && rv.minValOverride.length <= 64) v.minValOverride = rv.minValOverride
-    let op = clampFiniteNumber(rv.opacity, 0.05, 1.0)
+    let op = clampFiniteNumber(rv.opacity, 0, 1.0)
     if (op !== undefined) v.opacity = op
     if (typeof rv.percentileList === 'string' && rv.percentileList.length <= 256) v.percentileList = rv.percentileList
     if (rv.scaleType === 'linear' || rv.scaleType === 'pseudo-log') v.scaleType = rv.scaleType as ScaleType

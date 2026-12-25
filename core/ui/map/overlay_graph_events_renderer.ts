@@ -47,13 +47,31 @@ export interface EventsRenderOptions {
   topReserveHeight?: number
 }
 
+interface WrappedEventLine {
+  body_text: string
+  date_text: string
+  date_w: number
+}
+
 interface WrappedEventBlock {
+  clean_text: string
   entry: EvaluatedEventEntry
-  lines: string[]
+  font_sz: number
+  line_h: number
+  lines: WrappedEventLine[]
   total_h: number
 }
 
+interface CachedEventFit {
+  font_sz: number
+  line_h: number
+  lines: WrappedEventLine[]
+  total_h: number
+}
+
+let EVENT_FIT_CACHE = new Map<string, CachedEventFit>()
 let FONT_FAMILY = 'Karla, -apple-system, BlinkMacSystemFont, sans-serif'
+let MAX_EVENT_FIT_CACHE = 512
 
 
 /**
@@ -218,9 +236,11 @@ export function renderEventsBoxQuadrant (
   }
 
   //4. Render chronological events cleanly inside each of the 3 cells (NO sidebar lines!)
-  //Body cell event text is enlarged by 1,5x while the "Historical Events" panel title remains unchanged
-  let text_font_sz = Math.max(11.4, Math.round(8.8*1.5*scale))
-  let line_h = Math.round(text_font_sz*1.30)
+  //Body cell event text is enlarged by 1,5x while the "Historical Events" panel title remains unchanged;
+  //individual cells shrink their own font size to fit full text instead of truncating.
+  let base_font_sz = Math.max(11.4, Math.round(8.8*1.5*scale))
+  let base_line_h = calcEventLineHeight(base_font_sz)
+  let min_font_sz = Math.max(5.5, Math.floor(base_font_sz*0.42*4)/4)
   let item_gap = Math.max(4, Math.round(4.5*1.5*scale))
   let row_sep_css = event_bg_op >= 0.12 ? 'rgba(255, 255, 255, 0.09)' : 'rgba(255, 255, 255, 0.07)'
 
@@ -242,29 +262,74 @@ export function renderEventsBoxQuadrant (
       continue
     }
 
-    ctx.font = `500 ${text_font_sz}px ${FONT_FAMILY}`
     let visible_blocks: WrappedEventBlock[] = []
     let used_h = 0
-
-    let max_wrap_lines = inner_h >= line_h*8 ? 5 : 4
+    let max_wrap_lines = inner_h >= base_line_h*8 ? 5 : 4
+    let base_cell_budget = Math.min(inner_h, max_wrap_lines*base_line_h)
+    let min_flex_cell_h = Math.min(base_cell_budget, Math.round(base_line_h*3.2))
 
     for (let i = col.items.length - 1; i >= 0; i--) {
+      let rem_h = visible_blocks.length > 0 ? (inner_h - used_h - item_gap) : inner_h
+      if (visible_blocks.length > 0 && rem_h <= 0)
+        break
+
       let ev = col.items[i]
       let clean_text = formatEventBodyText(ev.text)
-      let full_line = `${ev.date_label}: ${clean_text}`
-      let wrapped = wrapTextLines(ctx, full_line, inner_w, max_wrap_lines)
-      let block_h = wrapped.length*line_h
-      let needed = block_h + (visible_blocks.length > 0 ? item_gap : 0)
+      let cell_budget = (visible_blocks.length > 0 && rem_h < base_cell_budget && rem_h >= min_flex_cell_h)
+        ? rem_h
+        : base_cell_budget
+      let block = fitEventCellToBudget(
+        ctx,
+        ev,
+        clean_text,
+        inner_w,
+        cell_budget,
+        base_font_sz,
+        min_font_sz
+      )
+      let needed = block.total_h + (visible_blocks.length > 0 ? item_gap : 0)
 
       if (used_h + needed > inner_h && visible_blocks.length > 0)
         break
 
-      visible_blocks.push({
-        entry: ev,
-        lines: wrapped,
-        total_h: block_h,
-      })
+      visible_blocks.push(block)
       used_h += needed
+    }
+
+    //Opportunistically expand any individually shrunk cell into unused vertical slack in its column
+    let slack = inner_h - used_h
+    if (slack >= 4 && visible_blocks.length > 0) {
+      let shrunk_indices: number[] = []
+      for (let i = 0; i < visible_blocks.length; i++) {
+        if (visible_blocks[i].font_sz < base_font_sz)
+          shrunk_indices.push(i)
+      }
+      if (shrunk_indices.length > 0) {
+        shrunk_indices.sort((arg0_a, arg1_b) => visible_blocks[arg0_a].font_sz - visible_blocks[arg1_b].font_sz)
+        for (let s = 0; s < shrunk_indices.length && slack >= 4; s++) {
+          let b_idx = shrunk_indices[s]
+          let blk = visible_blocks[b_idx]
+          let remaining_shrunk = shrunk_indices.length - s
+          let share = Math.floor(slack/remaining_shrunk)
+          if (share < 4)
+            share = slack
+          let target_h = Math.min(inner_h, blk.total_h + share)
+          let expanded = fitEventCellToBudget(
+            ctx,
+            blk.entry,
+            blk.clean_text,
+            inner_w,
+            target_h,
+            base_font_sz,
+            min_font_sz
+          )
+          let delta_h = expanded.total_h - blk.total_h
+          if (expanded.font_sz > blk.font_sz && delta_h <= slack) {
+            visible_blocks[b_idx] = expanded
+            slack -= Math.max(0, delta_h)
+          }
+        }
+      }
     }
 
     //Chronological top-to-bottom, strictly top-aligned directly beneath the table header
@@ -294,25 +359,16 @@ export function renderEventsBoxQuadrant (
       ctx.save()
       ctx.globalAlpha = alpha
       for (let l = 0; l < blk.lines.length; l++) {
-        let line_str = blk.lines[l]
-        let ly = cur_y + l*line_h
-        if (l === 0) {
-          let sep_idx = line_str.indexOf(': ')
-          if (sep_idx > 0) {
-            let date_part = line_str.slice(0, sep_idx + 1)
-            let rest_part = line_str.slice(sep_idx + 1)
-            ctx.font = `700 ${text_font_sz}px ${FONT_FAMILY}`
-            drawCrispText(ctx, date_part, inner_x, ly, col.color, table_palette, use_halo)
-            let date_w = ctx.measureText(date_part).width
-            ctx.font = `500 ${text_font_sz}px ${FONT_FAMILY}`
-            drawCrispText(ctx, rest_part, inner_x + date_w, ly, body_text_col, table_palette, use_halo)
-          } else {
-            ctx.font = `700 ${text_font_sz}px ${FONT_FAMILY}`
-            drawCrispText(ctx, line_str, inner_x, ly, col.color, table_palette, use_halo)
-          }
-        } else {
-          ctx.font = `500 ${text_font_sz}px ${FONT_FAMILY}`
-          drawCrispText(ctx, line_str, inner_x, ly, body_text_col, table_palette, use_halo)
+        let line = blk.lines[l]
+        let ly = cur_y + l*blk.line_h
+        if (line.date_text) {
+          ctx.font = `700 ${blk.font_sz}px ${FONT_FAMILY}`
+          drawCrispText(ctx, line.date_text, inner_x, ly, col.color, table_palette, use_halo)
+        }
+        if (line.body_text) {
+          ctx.font = `500 ${blk.font_sz}px ${FONT_FAMILY}`
+          let bx = line.date_text ? (inner_x + line.date_w) : inner_x
+          drawCrispText(ctx, line.body_text, bx, ly, body_text_col, table_palette, use_halo)
         }
       }
       ctx.restore()
@@ -321,7 +377,7 @@ export function renderEventsBoxQuadrant (
         color: col.color,
         detailLines: [
           col.label,
-          formatEventBodyText(blk.entry.text),
+          blk.clean_text,
         ],
         quadrant: opts.quadrant as any,
         rect: { h: blk.total_h + 2, w: inner_w, x: inner_x, y: cur_y },
@@ -365,59 +421,238 @@ function formatEventBodyText (arg0_text: string): string {
 
 
 /**
- * Word-wraps a string into at most `arg3_max_lines` lines fitting within `arg2_max_w` pixels,
- * truncating overflow cleanly with a trailing full stop `.`.
+ * Computes consistent line height in pixels for an event cell font size.
+ *
+ * @param {number} arg0_font_sz
+ *
+ * @returns {number}
+ */
+function calcEventLineHeight (arg0_font_sz: number): number {
+  //Convert from parameters
+  let font_sz = arg0_font_sz
+
+  //Return statement
+  return Math.max(6, Math.ceil(font_sz*1.30))
+}
+
+
+/**
+ * Fits an individual event cell's font size (in `0,25px` steps up to `arg5_max_font_sz`) so its
+ * entire unwrapped text fits within `(arg3_max_w, arg4_max_h)` without truncation.
  *
  * @param {CanvasRenderingContext2D} arg0_ctx
- * @param {string} arg1_text
- * @param {number} arg2_max_w
- * @param {number} arg3_max_lines
+ * @param {EvaluatedEventEntry} arg1_entry
+ * @param {string} arg2_clean_text
+ * @param {number} arg3_max_w
+ * @param {number} arg4_max_h
+ * @param {number} arg5_max_font_sz
+ * @param {number} arg6_min_font_sz
  *
- * @returns {string[]}
+ * @returns {WrappedEventBlock}
  */
-function wrapTextLines (
+function fitEventCellToBudget (
   arg0_ctx: CanvasRenderingContext2D,
-  arg1_text: string,
-  arg2_max_w: number,
-  arg3_max_lines: number
-): string[] {
+  arg1_entry: EvaluatedEventEntry,
+  arg2_clean_text: string,
+  arg3_max_w: number,
+  arg4_max_h: number,
+  arg5_max_font_sz: number,
+  arg6_min_font_sz: number
+): WrappedEventBlock {
   //Convert from parameters
+  let clean_text = arg2_clean_text
   let ctx = arg0_ctx
-  let max_lines = Math.max(1, arg3_max_lines)
-  let max_w = Math.max(24, arg2_max_w)
-  let text = arg1_text
+  let entry = arg1_entry
+  let max_font_sz = Math.max(4, arg5_max_font_sz)
+  let max_h = Math.max(8, arg4_max_h)
+  let max_w = Math.max(24, arg3_max_w)
+  let min_font_sz = Math.max(4, Math.min(max_font_sz, arg6_min_font_sz))
 
   //Declare local instance variables
-  let current = ''
-  let lines: string[] = []
-  let words = text.split(/\s+/)
+  let fonts_ready = (typeof document !== 'undefined' && document.fonts?.status === 'loaded') ? 1 : 0
+  let cache_key = `${fonts_ready}|${entry.date_label}|${clean_text}|${Math.round(max_w)}|${Math.round(max_h)}|${max_font_sz.toFixed(2)}|${min_font_sz.toFixed(2)}`
+  let cached = EVENT_FIT_CACHE.get(cache_key)
+
+  //Guard clauses
+  if (cached) {
+    return {
+      clean_text,
+      entry,
+      font_sz: cached.font_sz,
+      line_h: cached.line_h,
+      lines: cached.lines,
+      total_h: cached.total_h,
+    }
+  }
 
   //Function body
-  for (let i = 0; i < words.length; i++) {
-    let w = words[i]
-    let test = current ? `${current} ${w}` : w
-    if (ctx.measureText(test).width <= max_w || !current) {
-      current = test
-    } else {
-      lines.push(current)
-      current = w
-      if (lines.length === max_lines - 1) {
-        let remaining = words.slice(i).join(' ')
-        if (ctx.measureText(remaining).width > max_w) {
-          let trimmed = remaining
-          while (trimmed.length > 4 && ctx.measureText(`${trimmed}.`).width > max_w)
-            trimmed = trimmed.slice(0, -1)
-          current = `${trimmed.replace(/[\s.,;:-]+$/, '')}.`
+  let base_lh = calcEventLineHeight(max_font_sz)
+  let base_wrap = wrapEventLinesNoTruncate(ctx, entry.date_label, clean_text, max_w, max_font_sz)
+  let chosen_font_sz = max_font_sz
+  let chosen_lh = base_lh
+  let chosen_lines = base_wrap.lines
+
+  if (base_wrap.overflow_x || base_wrap.lines.length*base_lh > max_h) {
+    let abs_min_q = 16
+    let hi_q = Math.max(abs_min_q, Math.round(max_font_sz*4))
+    let lo_q = Math.max(abs_min_q, Math.round(min_font_sz*4))
+    let searchRange = function (
+      arg0_lo: number,
+      arg1_hi: number
+    ): { font_sz: number; line_h: number; lines: WrappedEventLine[] } | null {
+      let best: { font_sz: number; line_h: number; lines: WrappedEventLine[] } | null = null
+      let hi = arg1_hi
+      let lo = arg0_lo
+      for (let iter = 0; iter < 12 && lo <= hi; iter++) {
+        let mid = (lo + hi) >> 1
+        let test_sz = mid/4
+        let test_lh = calcEventLineHeight(test_sz)
+        let test_wrap = wrapEventLinesNoTruncate(ctx, entry.date_label, clean_text, max_w, test_sz)
+        if (!test_wrap.overflow_x && test_wrap.lines.length*test_lh <= max_h) {
+          best = { font_sz: test_sz, line_h: test_lh, lines: test_wrap.lines }
+          lo = mid + 1
         } else {
-          current = remaining
+          hi = mid - 1
         }
-        break
+      }
+      return best
+    }
+
+    let best_fit = searchRange(lo_q, hi_q - 1)
+    if (!best_fit && lo_q > abs_min_q)
+      best_fit = searchRange(abs_min_q, lo_q - 1)
+
+    if (best_fit) {
+      chosen_font_sz = best_fit.font_sz
+      chosen_lh = best_fit.line_h
+      chosen_lines = best_fit.lines
+    } else {
+      let floor_sz = abs_min_q/4
+      let floor_wrap = wrapEventLinesNoTruncate(ctx, entry.date_label, clean_text, max_w, floor_sz)
+      chosen_font_sz = floor_sz
+      chosen_lh = calcEventLineHeight(floor_sz)
+      chosen_lines = floor_wrap.lines
+    }
+  }
+
+  let total_h = chosen_lines.length*chosen_lh
+  if (EVENT_FIT_CACHE.size >= MAX_EVENT_FIT_CACHE)
+    EVENT_FIT_CACHE.clear()
+  EVENT_FIT_CACHE.set(cache_key, {
+    font_sz: chosen_font_sz,
+    line_h: chosen_lh,
+    lines: chosen_lines,
+    total_h,
+  })
+
+  //Return statement
+  return {
+    clean_text,
+    entry,
+    font_sz: chosen_font_sz,
+    line_h: chosen_lh,
+    lines: chosen_lines,
+    total_h,
+  }
+}
+
+
+/**
+ * Word-wraps a full event (`date_label:` in bold `700` + `body_text` in medium `500`) across as
+ * many lines as needed within `arg3_max_w` pixels with zero truncation.
+ *
+ * @param {CanvasRenderingContext2D} arg0_ctx
+ * @param {string} arg1_date_label
+ * @param {string} arg2_body_text
+ * @param {number} arg3_max_w
+ * @param {number} arg4_font_sz
+ *
+ * @returns {{ lines: WrappedEventLine[]; overflow_x: boolean }}
+ */
+function wrapEventLinesNoTruncate (
+  arg0_ctx: CanvasRenderingContext2D,
+  arg1_date_label: string,
+  arg2_body_text: string,
+  arg3_max_w: number,
+  arg4_font_sz: number
+): { lines: WrappedEventLine[]; overflow_x: boolean } {
+  //Convert from parameters
+  let body_text = String(arg2_body_text || '').trim()
+  let ctx = arg0_ctx
+  let date_label = String(arg1_date_label || '').trim()
+  let font_sz = arg4_font_sz
+  let max_w = Math.max(24, arg3_max_w)
+
+  //Declare local instance variables
+  let body_words = body_text ? body_text.split(/\s+/) : []
+  let cur_body = ''
+  let cur_date = ''
+  let cur_date_w = 0
+  let date_words = date_label ? `${date_label}:`.split(/\s+/) : []
+  let lines: WrappedEventLine[] = []
+  let overflow_x = false
+
+  //Function body
+  //1. Measure and wrap bold date prefix tokens
+  if (date_words.length > 0) {
+    ctx.font = `700 ${font_sz}px ${FONT_FAMILY}`
+    for (let i = 0; i < date_words.length; i++) {
+      let w = date_words[i]
+      let test = cur_date ? `${cur_date} ${w}` : w
+      let test_w = ctx.measureText(test).width
+      if (test_w <= max_w || !cur_date) {
+        if (!cur_date && test_w > max_w)
+          overflow_x = true
+        cur_date = test
+        cur_date_w = test_w
+      } else {
+        lines.push({ body_text: '', date_text: cur_date, date_w: cur_date_w })
+        cur_date = w
+        cur_date_w = ctx.measureText(w).width
+        if (cur_date_w > max_w)
+          overflow_x = true
       }
     }
   }
-  if (current)
-    lines.push(current)
+
+  //2. Measure and wrap medium body text tokens (continuing inline after the bold date prefix)
+  if (body_words.length > 0) {
+    ctx.font = `500 ${font_sz}px ${FONT_FAMILY}`
+    for (let i = 0; i < body_words.length; i++) {
+      let w = body_words[i]
+      if (cur_date) {
+        let candidate = cur_body ? `${cur_body} ${w}` : ` ${w}`
+        let candidate_w = cur_date_w + ctx.measureText(candidate).width
+        if (candidate_w <= max_w) {
+          cur_body = candidate
+        } else {
+          lines.push({ body_text: cur_body, date_text: cur_date, date_w: cur_date_w })
+          cur_date = ''
+          cur_date_w = 0
+          cur_body = w
+          if (ctx.measureText(w).width > max_w)
+            overflow_x = true
+        }
+      } else {
+        let test = cur_body ? `${cur_body} ${w}` : w
+        let test_w = ctx.measureText(test).width
+        if (test_w <= max_w || !cur_body) {
+          if (!cur_body && test_w > max_w)
+            overflow_x = true
+          cur_body = test
+        } else {
+          lines.push({ body_text: cur_body, date_text: '', date_w: 0 })
+          cur_body = w
+          if (ctx.measureText(w).width > max_w)
+            overflow_x = true
+        }
+      }
+    }
+  }
+
+  if (cur_date || cur_body)
+    lines.push({ body_text: cur_body, date_text: cur_date, date_w: cur_date_w })
 
   //Return statement
-  return lines
+  return { lines, overflow_x }
 }

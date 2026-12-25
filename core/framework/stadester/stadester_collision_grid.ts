@@ -29,6 +29,8 @@ let coll_node_next = new Int32Array(4096)
 let coll_node_used = 0
 let coll_rows = 32
 let placed_count = 0
+let placed_marker_lat = new Float32Array(512)
+let placed_marker_lon = new Float32Array(512)
 let placed_marker_r = new Float32Array(512)
 let placed_marker_x = new Float32Array(512)
 let placed_marker_y = new Float32Array(512)
@@ -56,6 +58,8 @@ function ensurePlacedCapacity (arg0_capacity: number): void {
 
   //Declare local instance variables
   let next_sz = Math.max(512, capacity, placed_x1.length*2)
+  let next_mlat = new Float32Array(next_sz)
+  let next_mlon = new Float32Array(next_sz)
   let next_mr = new Float32Array(next_sz)
   let next_mx = new Float32Array(next_sz)
   let next_my = new Float32Array(next_sz)
@@ -65,6 +69,8 @@ function ensurePlacedCapacity (arg0_capacity: number): void {
   let next_y2 = new Float32Array(next_sz)
 
   //Function body
+  next_mlat.set(placed_marker_lat)
+  next_mlon.set(placed_marker_lon)
   next_mr.set(placed_marker_r)
   next_mx.set(placed_marker_x)
   next_my.set(placed_marker_y)
@@ -72,6 +78,8 @@ function ensurePlacedCapacity (arg0_capacity: number): void {
   next_x2.set(placed_x2)
   next_y1.set(placed_y1)
   next_y2.set(placed_y2)
+  placed_marker_lat = next_mlat
+  placed_marker_lon = next_mlon
   placed_marker_r = next_mr
   placed_marker_x = next_mx
   placed_marker_y = next_my
@@ -246,42 +254,58 @@ export function findConflictsInLabelGrid (
 
 
 /**
- * Tests whether a candidate city duplicates an already-placed normalised display name within
- * `LABEL_DUPLICATE_NAME_RADIUS_PX` (without enforcing minimum marker distance).
+ * Tests whether a Top-10 candidate city is an intra-metro suburb (`< 12 px` AND `< 0,45°` / ~50 km)
+ * of an already-placed larger city, or duplicates an already-placed normalised display name within
+ * `LABEL_DUPLICATE_NAME_RADIUS_PX`. Distinct megacities separated by `>= 0,45°` (e.g. Dhaka/Kolkata,
+ * Chongqing/Chengdu, New York/Philadelphia) remain eligible on opposite horizontal sides.
  *
  * @param {number} arg0_sx
  * @param {number} arg1_sy
- * @param {string} [arg2_norm_name='']
+ * @param {number} arg2_lat
+ * @param {number} arg3_lon
+ * @param {string} [arg4_norm_name='']
  *
  * @returns {boolean}
  */
-export function hasNearbyDuplicateName (
+export function hasNearbySuburbOrDuplicate (
   arg0_sx: number,
   arg1_sy: number,
-  arg2_norm_name: string = ''
+  arg2_lat: number,
+  arg3_lon: number,
+  arg4_norm_name: string = ''
 ): boolean {
   //Convert from parameters
-  let norm_name = arg2_norm_name
+  let lat = arg2_lat
+  let lon = arg3_lon
+  let norm_name = arg4_norm_name
   let sx = arg0_sx
   let sy = arg1_sy
 
   //Guard clauses
-  if (placed_count === 0 || !norm_name)
+  if (placed_count === 0)
     return false
 
   //Declare local instance variables
   let dup_r2 = LABEL_DUPLICATE_NAME_RADIUS_PX*LABEL_DUPLICATE_NAME_RADIUS_PX
+  let min_d2 = LABEL_MIN_MARKER_DIST_PX*LABEL_MIN_MARKER_DIST_PX
+  let mlat = placed_marker_lat
+  let mlon = placed_marker_lon
   let mx = placed_marker_x
   let my = placed_marker_y
 
   //Function body
   for (let i = 0; i < placed_count; i++) {
-    if (placed_names[i] !== norm_name)
-      continue
     let dx = sx - mx[i]
     let dy = sy - my[i]
-    if (dx*dx + dy*dy < dup_r2)
+    let d2 = dx*dx + dy*dy
+    if (norm_name && d2 < dup_r2 && placed_names[i] === norm_name)
       return true
+    if (d2 < min_d2) {
+      let dlat = lat - mlat[i]
+      let dlon = lon - mlon[i]
+      if (dlat*dlat + dlon*dlon < 0.2025)
+        return true
+    }
   }
 
   //Return statement
@@ -358,9 +382,13 @@ export function insertLabelIntoGrid (
   arg4_marker_x: number,
   arg5_marker_y: number,
   arg6_marker_rad: number,
-  arg7_norm_name: string = ''
+  arg7_norm_name: string = '',
+  arg8_marker_lat: number = 0,
+  arg9_marker_lon: number = 0
 ): void {
   //Convert from parameters
+  let marker_lat = arg8_marker_lat
+  let marker_lon = arg9_marker_lon
   let marker_rad = Math.max(3.25, Math.min(6, arg6_marker_rad))
   let marker_x = arg4_marker_x
   let marker_y = arg5_marker_y
@@ -384,6 +412,8 @@ export function insertLabelIntoGrid (
   placed_y1[box_idx] = y1
   placed_x2[box_idx] = x2
   placed_y2[box_idx] = y2
+  placed_marker_lat[box_idx] = marker_lat
+  placed_marker_lon[box_idx] = marker_lon
   placed_marker_x[box_idx] = marker_x
   placed_marker_y[box_idx] = marker_y
   placed_marker_r[box_idx] = marker_rad

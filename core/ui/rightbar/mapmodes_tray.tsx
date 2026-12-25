@@ -135,6 +135,7 @@ export interface MapmodesTrayProps {
   stadesterCities?: CityPoint[]
   stadesterCityCount?: number
   stadesterConfig?: StadesterConfig
+  storageSyncNonce?: number
   syncMonthWithTimeline?: boolean
   timelineYear?: number
   userRole?: UserRole
@@ -264,6 +265,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     stadesterCities: stadester_cities,
     stadesterCityCount: stadester_city_count = 0,
     stadesterConfig: stadester_config,
+    storageSyncNonce: storage_sync_nonce = 0,
     syncMonthWithTimeline: sync_month_with_timeline = true,
     timelineYear: timeline_year = new Date().getUTCFullYear(),
     userRole: user_role = 'default',
@@ -361,6 +363,18 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
           set_internal_expanded_nodes({ overlays: true })
       }
     }, [expanded_nodes_prop, is_collapsed_prop, reset_nonce])
+    let last_storage_sync_nonce_ref = useRef<number>(storage_sync_nonce)
+    useEffect(() => {
+      if (storage_sync_nonce !== last_storage_sync_nonce_ref.current) {
+        last_storage_sync_nonce_ref.current = storage_sync_nonce
+        let saved_w = readLocalStorageItem('dataview_mapmodes_width')
+        let parsed_w = saved_w ? parseInt(saved_w, 10) : NaN
+        set_tray_width(Number.isFinite(parsed_w) ? Math.max(280, Math.min(800, parsed_w)) : 340)
+        let saved_h = readLocalStorageItem('dataview_mapmodes_height')
+        let parsed_h = saved_h ? parseInt(saved_h, 10) : NaN
+        set_tray_height(Number.isFinite(parsed_h) ? Math.max(260, Math.min(900, parsed_h)) : 520)
+      }
+    }, [storage_sync_nonce])
 
   handle_resize_left = function (e: React.MouseEvent) {
     e.preventDefault()

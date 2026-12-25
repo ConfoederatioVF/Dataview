@@ -197,7 +197,21 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
       ? (window as any).__DATAVIEW_INITIAL_LAYERS_SIG__
       : ''
   )
-  let pending_vis_url_overrides_ref = useRef(initial_url_state?.visualisation ? { ...initial_url_state.visualisation } : null)
+  let pending_vis_url_overrides_ref = useRef<{
+    key?: string
+    overrides: {
+      colorPalette?: ColorPalette
+      invertPalette?: boolean
+      legendSubtitle?: string
+      legendTitle?: string
+      logSigma?: number
+      scaleType?: ScaleType
+    }
+  } | null>(
+    initial_url_state?.visualisation
+      ? { overrides: { ...initial_url_state.visualisation } }
+      : null
+  )
   let prev_default_categorical_subtitle_ref = useRef<string>(default_categorical_subtitle)
   let stadester_defaults_applied_ref = useRef<boolean>(false)
 
@@ -388,18 +402,25 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
         default_categorical_subtitle_ref.current
       )
 
-      //Re-apply explicit URL or LocalStorage visualisation overrides once on initial layer hydration so layer defaults do not clobber preserved styling
-      let pending_vis = pending_vis_url_overrides_ref.current
-      if (pending_vis) {
+      //Re-apply explicit URL or LocalStorage visualisation overrides once on initial layer hydration or import so layer defaults do not clobber preserved styling
+      let pending_entry = pending_vis_url_overrides_ref.current
+      if (pending_entry) {
         pending_vis_url_overrides_ref.current = null
-        if (pending_vis.colorPalette)
-          set_color_palette(pending_vis.colorPalette)
-        if (pending_vis.invertPalette !== undefined)
-          set_invert_palette(pending_vis.invertPalette)
-        if (pending_vis.scaleType)
-          set_scale_type(pending_vis.scaleType)
-        if (pending_vis.logSigma !== undefined)
-          set_log_sigma(pending_vis.logSigma)
+        if (!pending_entry.key || pending_entry.key === legend_sync_key) {
+          let pending_vis = pending_entry.overrides
+          if (pending_vis.colorPalette)
+            set_color_palette(pending_vis.colorPalette)
+          if (pending_vis.invertPalette !== undefined)
+            set_invert_palette(pending_vis.invertPalette)
+          if (pending_vis.scaleType)
+            set_scale_type(pending_vis.scaleType)
+          if (pending_vis.logSigma !== undefined)
+            set_log_sigma(pending_vis.logSigma)
+          if (pending_vis.legendTitle !== undefined)
+            set_legend_title(pending_vis.legendTitle)
+          if (pending_vis.legendSubtitle !== undefined)
+            set_legend_subtitle(pending_vis.legendSubtitle)
+        }
       }
       if (typeof window !== 'undefined')
         (window as any).__legendSyncedLayerId = active_layer_id
@@ -847,6 +868,32 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     }
   }, [set_map_modes])
 
+  let queue_visualisation_overrides = useCallback(
+    (
+      arg0_layer_id: string | null,
+      arg1_selectors: Record<string, string | string[]>,
+      arg2_overrides: {
+        colorPalette?: ColorPalette
+        invertPalette?: boolean
+        legendSubtitle?: string
+        legendTitle?: string
+        logSigma?: number
+        scaleType?: ScaleType
+      }
+    ) => {
+      let target_key = `${arg0_layer_id || ''}::${JSON.stringify(arg1_selectors || {})}`
+      if (last_applied_legend_key_ref.current === target_key) {
+        pending_vis_url_overrides_ref.current = null
+        return
+      }
+      pending_vis_url_overrides_ref.current = {
+        key: target_key,
+        overrides: { ...arg2_overrides },
+      }
+    },
+    []
+  )
+
   //Return statement
   return {
     active_layer,
@@ -858,6 +905,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     is_layers_hydrated,
     is_loading_layers,
     layers,
+    queue_visualisation_overrides,
     set_active_layer_id,
     set_active_variable_selectors,
     set_is_loading_layers,

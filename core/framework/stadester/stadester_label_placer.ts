@@ -2,8 +2,8 @@ import { formatPrefixedCapitalNationalLabel } from '../atlas/polity_short_names.
 import {
   collidesInLabelGrid,
   findConflictsInLabelGrid,
-  hasNearbyDuplicateName,
   hasNearbyPlacedMarkerOrDuplicate,
+  hasNearbySuburbOrDuplicate,
   insertLabelIntoGrid,
   resetLabelCollisionGrid,
   updateLabelBoxInGrid,
@@ -564,67 +564,67 @@ export function placeColumnarViewportLabels (
     }
   }
 
+  let nextNonCapDesc = (arg0_cursor: { idx: number }): number => {
+    if (stream_mode === 'slice_desc') {
+      for (; arg0_cursor.idx < slice.count;) {
+        let idx = arg0_cursor.idx++
+        if (show_capitals && cap_arr[idx] === 1)
+          continue
+        if (!(pops[idx] >= 0.01))
+          continue
+        if (!inBbox(idx))
+          continue
+        return idx
+      }
+    } else if (stream_mode === 'sel_asc' && ctx.selected_idxs) {
+      let sel_idxs = ctx.selected_idxs
+      for (; arg0_cursor.idx >= 0;) {
+        let s_idx = sel_idxs[arg0_cursor.idx--]
+        if (show_capitals && cap_arr[s_idx] === 1)
+          continue
+        if (!inBbox(s_idx))
+          continue
+        return s_idx
+      }
+    } else if (stream_mode === 'two_desc' && ctx.raw_selected_idxs) {
+      let raw_idxs = ctx.raw_selected_idxs
+      for (; arg0_cursor.idx < ctx.p_len;) {
+        let s_idx = raw_idxs[arg0_cursor.idx++]
+        if (show_capitals && cap_arr[s_idx] === 1)
+          continue
+        if (!inBbox(s_idx))
+          continue
+        return s_idx
+      }
+    } else if (non_cap_sorted_fallback) {
+      if (arg0_cursor.idx < non_cap_sorted_fallback.length)
+        return non_cap_sorted_fallback[arg0_cursor.idx++]
+    }
+    return -1
+  }
+
+  let forEachNonCapDesc = (arg0_cb: (arg0_idx: number) => boolean): void => {
+    let cursor = { idx: stream_mode === 'sel_asc' ? ctx.p_len - 1 : 0 }
+    for (let s_idx = nextNonCapDesc(cursor); s_idx !== -1; s_idx = nextNonCapDesc(cursor)) {
+      if (arg0_cb(s_idx))
+        break
+    }
+  }
+
   //Exact monotonic population-floor eligibility check for non-capitals matching 24h-ago heuristics
   let apply_pop_floor = false
   if (req.heuristicCulling && min_pop_floor > 1) {
     let above_floor = 0
-    if (stream_mode === 'slice_desc') {
-      for (let i = 0; i < slice.count; i++) {
-        if (show_capitals && cap_arr[i] === 1)
-          continue
-        if (pops[i] < min_pop_floor)
-          break
-        if (!inBbox(i))
-          continue
-        above_floor++
-        if (above_floor > thresholds.maxLabels) {
-          apply_pop_floor = true
-          break
-        }
+    forEachNonCapDesc((arg0_idx) => {
+      if (pops[arg0_idx] < min_pop_floor)
+        return true
+      above_floor++
+      if (above_floor > thresholds.maxLabels) {
+        apply_pop_floor = true
+        return true
       }
-    } else if (stream_mode === 'sel_asc' && ctx.selected_idxs) {
-      let sel_idxs = ctx.selected_idxs
-      for (let i = ctx.p_len - 1; i >= 0; i--) {
-        let s_idx = sel_idxs[i]
-        if (show_capitals && cap_arr[s_idx] === 1)
-          continue
-        if (pops[s_idx] < min_pop_floor)
-          break
-        if (!inBbox(s_idx))
-          continue
-        above_floor++
-        if (above_floor > thresholds.maxLabels) {
-          apply_pop_floor = true
-          break
-        }
-      }
-    } else if (stream_mode === 'two_desc' && ctx.raw_selected_idxs) {
-      let raw_idxs = ctx.raw_selected_idxs
-      for (let i = 0; i < ctx.p_len; i++) {
-        let s_idx = raw_idxs[i]
-        if (show_capitals && cap_arr[s_idx] === 1)
-          continue
-        if (pops[s_idx] < min_pop_floor)
-          break
-        if (!inBbox(s_idx))
-          continue
-        above_floor++
-        if (above_floor > thresholds.maxLabels) {
-          apply_pop_floor = true
-          break
-        }
-      }
-    } else if (non_cap_sorted_fallback) {
-      for (let i = 0; i < non_cap_sorted_fallback.length; i++) {
-        if (pops[non_cap_sorted_fallback[i]] < min_pop_floor)
-          break
-        above_floor++
-        if (above_floor > thresholds.maxLabels) {
-          apply_pop_floor = true
-          break
-        }
-      }
-    }
+      return false
+    })
   }
 
   let cap_label_limit = effective_max_labels
@@ -687,7 +687,9 @@ export function placeColumnarViewportLabels (
         arg3_sx,
         arg4_sy,
         arg5_rad,
-        arg10_norm_name
+        arg10_norm_name,
+        coords[arg0_s_idx*2],
+        coords[arg0_s_idx*2 + 1]
       )
     }
 
@@ -753,56 +755,13 @@ export function placeColumnarViewportLabels (
 
   //Tier 0: Top 10 largest on-screen settlements (strictly pop desc across capitals & non-capitals combined)
   let t0_cap_ptr = 0
-  let t0_nc_idx = stream_mode === 'sel_asc' ? ctx.p_len - 1 : 0
+  let t0_nc_cursor = { idx: stream_mode === 'sel_asc' ? ctx.p_len - 1 : 0 }
   let t0_nc_peek = -1
 
   let peekNextNonCap = (): number => {
-    if (t0_nc_peek !== -1)
-      return t0_nc_peek
-    if (stream_mode === 'slice_desc') {
-      for (; t0_nc_idx < slice.count; t0_nc_idx++) {
-        let idx = t0_nc_idx
-        if (show_capitals && cap_arr[idx] === 1)
-          continue
-        if (!(pops[idx] >= 0.01))
-          continue
-        if (!inBbox(idx))
-          continue
-        t0_nc_idx++
-        t0_nc_peek = idx
-        return idx
-      }
-    } else if (stream_mode === 'sel_asc' && ctx.selected_idxs) {
-      let sel_idxs = ctx.selected_idxs
-      for (; t0_nc_idx >= 0; t0_nc_idx--) {
-        let s_idx = sel_idxs[t0_nc_idx]
-        if (show_capitals && cap_arr[s_idx] === 1)
-          continue
-        if (!inBbox(s_idx))
-          continue
-        t0_nc_idx--
-        t0_nc_peek = s_idx
-        return s_idx
-      }
-    } else if (stream_mode === 'two_desc' && ctx.raw_selected_idxs) {
-      let raw_idxs = ctx.raw_selected_idxs
-      for (; t0_nc_idx < ctx.p_len; t0_nc_idx++) {
-        let s_idx = raw_idxs[t0_nc_idx]
-        if (show_capitals && cap_arr[s_idx] === 1)
-          continue
-        if (!inBbox(s_idx))
-          continue
-        t0_nc_idx++
-        t0_nc_peek = s_idx
-        return s_idx
-      }
-    } else if (non_cap_sorted_fallback) {
-      if (t0_nc_idx < non_cap_sorted_fallback.length) {
-        t0_nc_peek = non_cap_sorted_fallback[t0_nc_idx++]
-        return t0_nc_peek
-      }
-    }
-    return -1
+    if (t0_nc_peek === -1)
+      t0_nc_peek = nextNonCapDesc(t0_nc_cursor)
+    return t0_nc_peek
   }
 
   let top10_target = Math.min(TOP_PRIORITY_LABEL_COUNT, effective_max_labels)
@@ -854,7 +813,7 @@ export function placeColumnarViewportLabels (
       continue
     let other_names = meta.other_names ?? (is_c ? getColumnarOtherNames(slice, s_idx) : undefined)
     let norm_name = normaliseLabelNameForDedup(meta.short_name)
-    if (use_collision && hasNearbyDuplicateName(sx, sy, norm_name))
+    if (use_collision && hasNearbySuburbOrDuplicate(sx, sy, coords[s_idx*2], coords[s_idx*2 + 1], norm_name))
       continue
 
     let fs = calcLabelFontSizePx(pop, label_font_scale)
@@ -938,27 +897,6 @@ export function placeColumnarViewportLabels (
       }
     }
 
-    //3. Guaranteed Top-10 fallback: choose the in-viewport horizontal slot with minimal overlap
-    if (chosen_slot === -1) {
-      let best_slot = -1
-      let best_area = Infinity
-      for (let slot = 0; slot < LABEL_SLOT_COUNT; slot++) {
-        if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box))
-          continue
-        let area = use_collision
-          ? findConflictsInLabelGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, -1).overlap_area
-          : 0
-        if (area < best_area) {
-          best_area = area
-          best_slot = slot
-        }
-      }
-      if (best_slot !== -1) {
-        computeMiddleAlignedLabelSlot(best_slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box)
-        chosen_slot = best_slot
-      }
-    }
-
     if (chosen_slot === -1)
       continue
 
@@ -1032,57 +970,13 @@ export function placeColumnarViewportLabels (
     : Math.max(0, effective_max_labels - placed_cap_count)
   tier_scanned = 0
   if (placed_non_cap_count < non_cap_label_limit) {
-    if (stream_mode === 'slice_desc') {
-      for (let i = 0; i < slice.count && tier_scanned < max_candidates; i++) {
-        if (show_capitals && cap_arr[i] === 1)
-          continue
-        let pop = pops[i]
-        if (!(pop >= 0.01))
-          continue
-        if (apply_pop_floor && pop < min_pop_floor)
-          break
-        if (!inBbox(i))
-          continue
-        if (tryPlace(i, false, non_cap_label_limit))
-          break
-      }
-    } else if (stream_mode === 'sel_asc' && ctx.selected_idxs) {
-      let sel_idxs = ctx.selected_idxs
-      for (let i = ctx.p_len - 1; i >= 0 && tier_scanned < max_candidates; i--) {
-        let s_idx = sel_idxs[i]
-        if (show_capitals && cap_arr[s_idx] === 1)
-          continue
-        let pop = pops[s_idx]
-        if (apply_pop_floor && pop < min_pop_floor)
-          break
-        if (!inBbox(s_idx))
-          continue
-        if (tryPlace(s_idx, false, non_cap_label_limit))
-          break
-      }
-    } else if (stream_mode === 'two_desc' && ctx.raw_selected_idxs) {
-      let raw_idxs = ctx.raw_selected_idxs
-      for (let i = 0; i < ctx.p_len && tier_scanned < max_candidates; i++) {
-        let s_idx = raw_idxs[i]
-        if (show_capitals && cap_arr[s_idx] === 1)
-          continue
-        let pop = pops[s_idx]
-        if (apply_pop_floor && pop < min_pop_floor)
-          break
-        if (!inBbox(s_idx))
-          continue
-        if (tryPlace(s_idx, false, non_cap_label_limit))
-          break
-      }
-    } else if (non_cap_sorted_fallback) {
-      for (let i = 0; i < non_cap_sorted_fallback.length && tier_scanned < max_candidates; i++) {
-        let s_idx = non_cap_sorted_fallback[i]
-        if (apply_pop_floor && pops[s_idx] < min_pop_floor)
-          break
-        if (tryPlace(s_idx, false, non_cap_label_limit))
-          break
-      }
-    }
+    forEachNonCapDesc((arg0_idx) => {
+      if (tier_scanned >= max_candidates)
+        return true
+      if (apply_pop_floor && pops[arg0_idx] < min_pop_floor)
+        return true
+      return tryPlace(arg0_idx, false, non_cap_label_limit)
+    })
   }
 
   //Painter's order: non-capitals asc -> capitals asc -> Top-10 asc so Top-10 and capitals draw on top

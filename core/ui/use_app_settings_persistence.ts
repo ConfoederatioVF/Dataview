@@ -106,7 +106,9 @@ export interface UseAppSettingsPersistenceOptions {
 
 export interface UseAppSettingsPersistenceResult {
   flushUserSettingsNow: () => void
+  getPersistedSettingsSnapshot: () => PersistedUserSettings
   markResetSuppression: () => void
+  syncImportedUserSettings: (arg0_settings: PersistedUserSettings) => void
 }
 
 
@@ -439,6 +441,7 @@ export function useAppSettingsPersistence (
   let is_disabled = opts.is_headless_export || opts.is_og_capture
   let last_reset_nonce_ref = useRef<number>(opts.reset_nonce)
   let latest_serialised_ref = useRef<string | null>(null)
+  let opts_ref = useRef(opts)
   let reset_pending_capture_ref = useRef<boolean>(false)
   let reset_settling_ref = useRef<boolean>(false)
   let reset_settling_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -446,6 +449,7 @@ export function useAppSettingsPersistence (
   let suppressed_sig_ref = useRef<string | null>(null)
 
   //Function body
+  opts_ref.current = opts
   let serialised = is_disabled ? '' : JSON.stringify(buildPersistedSettingsPayload(opts))
 
   let flush_user_settings_now = useCallback(() => {
@@ -457,6 +461,43 @@ export function useAppSettingsPersistence (
       return
     has_pending_write_ref.current = false
     writeLocalStorageItem(USER_SETTINGS_STORAGE_KEY, latest_serialised_ref.current)
+  }, [])
+
+  let get_persisted_settings_snapshot = useCallback((): PersistedUserSettings => {
+    let payload = buildPersistedSettingsPayload(opts_ref.current)
+    if (!opts_ref.current.is_headless_export && !opts_ref.current.is_og_capture) {
+      let next_serialised = JSON.stringify(payload)
+      latest_serialised_ref.current = next_serialised
+      if (save_timer_ref.current) {
+        clearTimeout(save_timer_ref.current)
+        save_timer_ref.current = null
+      }
+      has_pending_write_ref.current = false
+      writeLocalStorageItem(USER_SETTINGS_STORAGE_KEY, next_serialised)
+    }
+    return payload
+  }, [])
+
+  let sync_imported_user_settings = useCallback((arg0_settings: PersistedUserSettings) => {
+    let settings = arg0_settings
+    if (save_timer_ref.current) {
+      clearTimeout(save_timer_ref.current)
+      save_timer_ref.current = null
+    }
+    if (reset_settling_timer_ref.current) {
+      clearTimeout(reset_settling_timer_ref.current)
+      reset_settling_timer_ref.current = null
+    }
+    full_share_baseline_captured_ref.current = true
+    reset_pending_capture_ref.current = false
+    reset_settling_ref.current = false
+    suppressed_sig_ref.current = null
+    has_pending_write_ref.current = false
+    if (!opts_ref.current.is_headless_export && !opts_ref.current.is_og_capture) {
+      let next_serialised = JSON.stringify(settings)
+      latest_serialised_ref.current = next_serialised
+      writeLocalStorageItem(USER_SETTINGS_STORAGE_KEY, next_serialised)
+    }
   }, [])
 
   let mark_reset_suppression = useCallback(() => {
@@ -546,6 +587,8 @@ export function useAppSettingsPersistence (
   //Return statement
   return {
     flushUserSettingsNow: flush_user_settings_now,
+    getPersistedSettingsSnapshot: get_persisted_settings_snapshot,
     markResetSuppression: mark_reset_suppression,
+    syncImportedUserSettings: sync_imported_user_settings,
   }
 }

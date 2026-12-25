@@ -156,7 +156,9 @@ export interface UseAppUrlSyncOptions {
 }
 
 export interface UseAppUrlSyncResult {
+  applyCameraState: (arg0_projection: ProjectionType, arg1_camera: Partial<UrlCameraState>) => void
   applyParsedUrlState: (arg0_parsed: ParsedUrlState) => void
+  commitImportedUrlPath: (arg0_semantic_path: string, arg1_hash_override?: string) => ShareLinksBundle
   getCurrentShareLinks: () => ShareLinksBundle
   handleCameraCommit: (arg0_camera: UrlCameraState) => void
   pinCurrentShareUrlAsync: () => Promise<PinShareUrlResult>
@@ -278,7 +280,7 @@ function buildDefaultsContext (
  *
  * @returns {string[]}
  */
-function extractSelectedCountryKeys (arg0_countries: CountryFeature[]): string[] {
+export function extractSelectedCountryKeys (arg0_countries: CountryFeature[]): string[] {
   //Convert from parameters
   let countries = arg0_countries
 
@@ -853,6 +855,50 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
     }
   }, [])
 
+  let apply_camera_state = useCallback(
+    (arg0_projection: ProjectionType, arg1_camera: Partial<UrlCameraState>) => {
+      let cam = arg1_camera
+      let cur = opts_ref.current
+      let next_cam: UrlCameraState = {
+        bearing: cam.bearing !== undefined ? cam.bearing : (cur.camera_state_ref.current.bearing ?? 0),
+        lat: cam.lat !== undefined ? cam.lat : cur.camera_state_ref.current.lat,
+        lng: cam.lng !== undefined ? cam.lng : cur.camera_state_ref.current.lng,
+        pitch: cam.pitch !== undefined ? cam.pitch : (cur.camera_state_ref.current.pitch ?? 0),
+        zoom: cam.zoom !== undefined ? cam.zoom : cur.camera_state_ref.current.zoom,
+      }
+      cur.camera_state_ref.current = next_cam
+      if (camera_setter_ref.current)
+        camera_setter_ref.current(arg0_projection, next_cam)
+    },
+    []
+  )
+
+  let commit_imported_url_path = useCallback(
+    (arg0_semantic_path: string, arg1_hash_override?: string): ShareLinksBundle => {
+      let cur = opts_ref.current
+      let semantic_path = String(arg0_semantic_path || '').trim() || '/'
+      let bundle = build_share_bundle_from_semantic(semantic_path, arg1_hash_override)
+
+      if (sync_timer_ref.current) {
+        clearTimeout(sync_timer_ref.current)
+        sync_timer_ref.current = null
+      }
+
+      if (typeof window === 'undefined' || cur.is_headless_export || cur.is_og_capture)
+        return bundle
+
+      cacheClientHashMapping(bundle.hash, semantic_path)
+      last_written_display_url_ref.current = bundle.hashPath
+      try {
+        window.history.replaceState({ hash: bundle.hash, semanticPath: semantic_path }, '', bundle.hashPath)
+      } catch {}
+      notify_share_listeners()
+      schedule_server_registration(semantic_path, 50)
+      return bundle
+    },
+    [build_share_bundle_from_semantic, notify_share_listeners, schedule_server_registration]
+  )
+
   let get_current_share_links = useCallback((): ShareLinksBundle => {
     let semantic_path = compute_current_semantic_path()
     return build_share_bundle_from_semantic(semantic_path)
@@ -930,7 +976,9 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
 
   //Return statement
   return {
+    applyCameraState: apply_camera_state,
     applyParsedUrlState: apply_parsed_url_state,
+    commitImportedUrlPath: commit_imported_url_path,
     getCurrentShareLinks: get_current_share_links,
     handleCameraCommit: handle_camera_commit,
     pinCurrentShareUrlAsync: pin_current_share_url_async,

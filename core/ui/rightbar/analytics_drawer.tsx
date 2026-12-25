@@ -62,6 +62,7 @@ export interface AnalyticsDrawerProps {
   selectedCountry?: CountryFeature | null
   stadesterDataset?: StadesterDatasetId
   stadesterRegionPalette?: string
+  storageSyncNonce?: number
 }
 
 /**
@@ -108,6 +109,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
     selectedCountry: selected_country,
     stadesterDataset: stadester_dataset = resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester),
     stadesterRegionPalette: stadester_region_palette = 'Default',
+    storageSyncNonce: storage_sync_nonce = 0,
   } = props
 
   //Declare local instance variables
@@ -190,6 +192,18 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
         set_drawer_height(380)
       }
     }, [reset_nonce])
+    let last_storage_sync_nonce_ref = useRef<number>(storage_sync_nonce)
+    useEffect(() => {
+      if (storage_sync_nonce !== last_storage_sync_nonce_ref.current) {
+        last_storage_sync_nonce_ref.current = storage_sync_nonce
+        let saved_w = readLocalStorageItem('dataview_analytics_width')
+        let parsed_w = saved_w ? parseInt(saved_w, 10) : NaN
+        set_drawer_width(Number.isFinite(parsed_w) ? Math.max(380, Math.min(1200, parsed_w)) : 640)
+        let saved_h = readLocalStorageItem('dataview_analytics_height')
+        let parsed_h = saved_h ? parseInt(saved_h, 10) : NaN
+        set_drawer_height(Number.isFinite(parsed_h) ? Math.max(280, Math.min(1000, parsed_h)) : 380)
+      }
+    }, [storage_sync_nonce])
     ;[is_resizing, set_is_resizing] = useState<boolean>(false)
     ;[refresh_nonce, set_refresh_nonce] = useState<number>(0)
     ;[stats_progress_pct, set_stats_progress_pct] = useState<number>(0)

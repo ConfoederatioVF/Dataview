@@ -21,6 +21,7 @@ import {
 } from './smooth_controllers'
 
 export interface MapViewStateOptions {
+  allCamerasRef?: React.MutableRefObject<Partial<Record<ProjectionType, UrlCameraState>>>
   cameraStateRef?: React.MutableRefObject<UrlCameraState>
   heightmapConfig: HeightmapConfig
   initialCamera?: Partial<UrlCameraState>
@@ -92,6 +93,7 @@ function clampMercatorViewState (arg0_vs: any): any {
  */
 export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStateResult {
   //Convert from parameters
+  let all_cameras_ref = arg0_options.allCamerasRef
   let camera_state_ref = arg0_options.cameraStateRef
   let heightmap_config = arg0_options.heightmapConfig
   let initial_camera = arg0_options.initialCamera
@@ -109,6 +111,7 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   let handle_zoom_in: () => void
   let handle_zoom_out: () => void
   let has_applied_initial_heightmap_ref = useRef<boolean>(false)
+  let suppress_next_heightmap_tilt_ref = useRef<boolean>(false)
   let on_camera_commit_ref = useRef(on_camera_commit)
   on_camera_commit_ref.current = on_camera_commit
   let [proj_view_states, set_proj_view_states] = useState<Record<ProjectionType, any>>(() => {
@@ -177,6 +180,10 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
       if (heightmap_config.enabled && initial_camera?.pitch !== undefined)
         return
     }
+    if (suppress_next_heightmap_tilt_ref.current) {
+      suppress_next_heightmap_tilt_ref.current = false
+      return
+    }
     if (heightmap_config.enabled) {
       set_proj_view_states((arg0_prev) => ({
         ...arg0_prev,
@@ -192,8 +199,12 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
     if (!register_camera_setter)
       return
     register_camera_setter((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => {
+      if (arg1_cam.pitch !== undefined || arg1_cam.bearing !== undefined)
+        suppress_next_heightmap_tilt_ref.current = true
       set_proj_view_states((arg0_prev) => {
         let next_vs = applyCameraLngLatToViewState(arg0_proj, arg1_cam, arg0_prev[arg0_proj])
+        if (arg0_proj === 'Mercator')
+          next_vs = clampMercatorViewState(next_vs)
         emitStadesterViewStateSync(arg0_proj, next_vs)
         return {
           ...arg0_prev,
@@ -453,6 +464,14 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   let current_geo_camera = extractCameraLngLat(projection, effective_view_state)
   if (camera_state_ref)
     camera_state_ref.current = current_geo_camera
+  if (all_cameras_ref) {
+    all_cameras_ref.current = {
+      EqualEarth: extractCameraLngLat('EqualEarth', proj_view_states.EqualEarth),
+      Equirectangular: extractCameraLngLat('Equirectangular', proj_view_states.Equirectangular),
+      Globe: extractCameraLngLat('Globe', proj_view_states.Globe),
+      Mercator: extractCameraLngLat('Mercator', proj_view_states.Mercator),
+    }
+  }
 
   useEffect(() => {
     if (on_camera_commit_ref.current)

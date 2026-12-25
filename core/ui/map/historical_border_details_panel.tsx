@@ -113,6 +113,18 @@ export let resetPolitySectionCollapsedDefaults = function (): void {
 
 
 /**
+ * Synchronises in-memory global collapse flags for polity details panel sections from `localStorage`.
+ *
+ * @returns {void}
+ */
+export let syncPolitySectionCollapsedFromStorage = function (): void {
+  global_is_description_collapsed = readLocalStorageItem('dataview_polity_desc_collapsed') === 'true'
+  global_is_info_collapsed = readLocalStorageItem('dataview_polity_info_collapsed') === 'true'
+  global_is_keyframes_collapsed = readLocalStorageItem('dataview_polity_keyframes_collapsed') === 'true'
+}
+
+
+/**
  * Sets whether polity descriptions are collapsed globally across all polities.
  *
  * @param {boolean} arg0_collapsed

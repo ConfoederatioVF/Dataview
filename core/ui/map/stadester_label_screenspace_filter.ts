@@ -49,6 +49,8 @@ let NAT_LABEL_PAD_X = 3
 let NAT_LABEL_PAD_Y = 3
 
 //Reusable zero-GC scratch arrays for synchronous per-frame collision filtering and middle-aligned placement
+let acc_mlat = new Float32Array(512)
+let acc_mlon = new Float32Array(512)
 let acc_mr = new Float32Array(512)
 let acc_mx = new Float32Array(512)
 let acc_my = new Float32Array(512)
@@ -103,6 +105,8 @@ function ensureFilterScratchCapacity (arg0_needed: number): void {
   //Function body
   if (keep_mask.length < needed) {
     let next_cap = Math.max(512, needed)
+    acc_mlat = new Float32Array(next_cap)
+    acc_mlon = new Float32Array(next_cap)
     acc_mr = new Float32Array(next_cap)
     acc_mx = new Float32Array(next_cap)
     acc_my = new Float32Array(next_cap)
@@ -654,18 +658,32 @@ export function filterStadesterLabelsInScreenspace (
 
     let is_top10 = Boolean(lbl.isTop10)
     let label_text = typeof lbl.shortName === 'string' ? lbl.shortName : ''
+    let lbl_lat = Array.isArray(lbl.rawCoords) && Number.isFinite(lbl.rawCoords[1]) ? lbl.rawCoords[1] : py
+    let lbl_lon = Array.isArray(lbl.rawCoords) && Number.isFinite(lbl.rawCoords[0]) ? lbl.rawCoords[0] : px
     let norm_name = normaliseLabelNameForDedup(label_text)
 
-    //Reject co-located suburbs (non-Top-10) and nearby duplicate display names identically to the worker grid
+    //Reject co-located suburbs (matching worker `< 0,45°` guard for Top-10) and nearby duplicate display names
     if (enable_collision && acc_count > 0) {
       let blocked_by_marker = false
       for (let a = 0; a < acc_count; a++) {
         let dx = sx - acc_mx[a]
         let dy = sy - acc_my[a]
         let d2 = dx*dx + dy*dy
-        if ((!is_top10 && d2 < min_d2) || (norm_name && d2 < dup_r2 && acc_names[a] === norm_name)) {
+        if (norm_name && d2 < dup_r2 && acc_names[a] === norm_name) {
           blocked_by_marker = true
           break
+        }
+        if (d2 < min_d2) {
+          if (!is_top10) {
+            blocked_by_marker = true
+            break
+          }
+          let dlat = lbl_lat - acc_mlat[a]
+          let dlon = lbl_lon - acc_mlon[a]
+          if (dlat*dlat + dlon*dlon < 0.2025) {
+            blocked_by_marker = true
+            break
+          }
         }
       }
       if (blocked_by_marker) {
@@ -857,54 +875,6 @@ export function filterStadesterLabelsInScreenspace (
       }
     }
 
-    //Guaranteed Top-10 fallback: keep the least-overlapping in-viewport horizontal slot clear of Overlay Graphs
-    if (!placed_slot && is_top10) {
-      let best_slot = -1
-      let best_area = Infinity
-      for (let s = 0; s < 2; s++) {
-        let slot_idx = s === 0 ? first_slot : second_slot
-        if (!computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box))
-          continue
-        let cx1 = tmp_aligned_box.box_x1
-        let cx2 = tmp_aligned_box.box_x2
-        let cy1 = tmp_aligned_box.box_y1
-        let cy2 = tmp_aligned_box.box_y2
-        let hit_ex = false
-        if (ex_boxes && ex_boxes.length > 0) {
-          for (let e = 0; e < ex_boxes.length; e++) {
-            let ex = ex_boxes[e]
-            if (cx2 > ex.x1 - 4 && cx1 < ex.x2 + 4 && cy2 > ex.y1 - 4 && cy1 < ex.y2 + 4) {
-              hit_ex = true
-              break
-            }
-          }
-        }
-        if (hit_ex)
-          continue
-        let area = 0
-        if (enable_collision) {
-          for (let a = 0; a < acc_count; a++) {
-            let ox = Math.max(0, Math.min(cx2, acc_x2[a]) - Math.max(cx1, acc_x1[a]))
-            let oy = Math.max(0, Math.min(cy2, acc_y2[a]) - Math.max(cy1, acc_y1[a]))
-            if (ox > 0 && oy > 0)
-              area += ox*oy
-          }
-        }
-        if (area < best_area) {
-          best_area = area
-          best_slot = slot_idx
-        }
-      }
-      if (best_slot !== -1) {
-        computeMiddleAlignedLabelSlot(best_slot, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box)
-        box_x1 = tmp_aligned_box.box_x1
-        box_x2 = tmp_aligned_box.box_x2
-        box_y1 = tmp_aligned_box.box_y1
-        box_y2 = tmp_aligned_box.box_y2
-        placed_slot = true
-      }
-    }
-
     if (!placed_slot) {
       all_source_unchanged = false
       continue
@@ -915,6 +885,8 @@ export function filterStadesterLabelsInScreenspace (
       acc_x2[acc_count] = box_x2
       acc_y1[acc_count] = box_y1
       acc_y2[acc_count] = box_y2
+      acc_mlat[acc_count] = lbl_lat
+      acc_mlon[acc_count] = lbl_lon
       acc_mx[acc_count] = sx
       acc_my[acc_count] = sy
       acc_mr[acc_count] = Math.max(3.25, Math.min(6, rad))

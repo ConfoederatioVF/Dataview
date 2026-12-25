@@ -43,6 +43,17 @@ export function resetSourcesCollapsedDefault (): void {
 
 
 /**
+ * Synchronises the in-memory collapsed flag for citation source sections from `localStorage`.
+ *
+ * @returns {void}
+ */
+export function syncSourcesCollapsedFromStorage (): void {
+  let stored = readLocalStorageItem('dataview_sources_collapsed')
+  global_is_sources_collapsed = stored === 'true'
+}
+
+
+/**
  * Persists whether citation source sections are collapsed globally across details panels.
  *
  * @param {boolean} arg0_collapsed

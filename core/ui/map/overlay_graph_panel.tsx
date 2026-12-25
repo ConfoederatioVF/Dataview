@@ -154,6 +154,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let window_id = win_cfg?.id || 'main'
   let window_charts = (win_cfg && win_cfg.charts.length > 0) ? win_cfg.charts : config.chartOrder
   let is_locked = win_cfg?.locked !== undefined ? Boolean(win_cfg.locked) : Boolean(config.locked)
+  let eff_bg_opacity = Math.max(0, Math.min(0.95, win_cfg?.backgroundOpacity ?? config.appearance.backgroundOpacity ?? 0))
   let eff_font_scale = Math.max(0.7, Math.min(1.6, win_cfg?.fontScale ?? config.appearance.fontScale ?? 1.0))
   let eff_graph_width_pct = Math.max(45, Math.min(85, win_cfg?.graphWidthPct ?? config.appearance.graphWidthPct ?? 66))
   let eff_event_box_w = win_cfg?.eventBoxWidthPx ?? config.eventBoxWidthPx
@@ -414,7 +415,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     }
 
     let dpr = Math.min(2, window.devicePixelRatio || 1)
-    let static_sig = `${panel_w}x${panel_h}:${dpr}:${is_light_mode ? 1 : 0}:${eff_font_scale}:${eff_graph_width_pct}:${window_charts.join(',')}:${win_cfg?.columns || 0}`
+    let static_sig = `${panel_w}x${panel_h}:${dpr}:${is_light_mode ? 1 : 0}:${eff_bg_opacity}:${eff_font_scale}:${eff_graph_width_pct}:${window_charts.join(',')}:${win_cfg?.columns || 0}`
     let now_ms = performance.now()
     //During live interactive playback, pace 8-chart Canvas 2D redraws to ~30 Hz so map vector rendering stays smooth
     if (
@@ -456,6 +457,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       : null
 
     hit_targets_ref.current = renderOverlayGraphCanvas(ctx, {
+      backgroundOpacity: eff_bg_opacity,
       chartOrder: window_charts,
       columns: win_cfg?.columns,
       config,
@@ -493,6 +495,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     shared_sectors,
     store,
     titles,
+    eff_bg_opacity,
     eff_event_bg_op,
     eff_event_box_w,
     eff_font_scale,

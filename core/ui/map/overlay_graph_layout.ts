@@ -331,6 +331,7 @@ export function normaliseOverlayCompositorWindows (
   //Return statement
   return [
     {
+      backgroundOpacity: config.appearance?.backgroundOpacity,
       charts: charts.length > 0 ? charts : [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER],
       eventBoxWidthPx: config.eventBoxWidthPx,
       id: 'main',

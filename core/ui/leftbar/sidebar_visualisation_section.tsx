@@ -1,6 +1,7 @@
-import React from 'react'
+import React, { useMemo } from 'react'
 import { BoundsMode, ColorPalette, ScaleType } from '@framework/geopng/types.ts'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
+import { SearchSelect, type SearchSelectOption } from '@ui/components/search_select'
 import { Slider } from '@ui/components/slider'
 import { Input } from '@ui/components/input'
 import { NumberInput } from '@ui/components/number_input'
@@ -83,9 +84,11 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
   let max_val_override = props.maxValOverride
   let min_val_override = props.minValOverride
   let on_change_raster_legend_opacity = props.onChangeRasterLegendOpacity
+  let on_change_raster_opacity = props.onChangeRasterOpacity
   let on_focus_raster = props.onFocusRaster
   let on_remove_raster = props.onRemoveRaster
   let on_toggle = props.onToggle
+  let opacity = props.opacity !== undefined ? props.opacity : 0.85
   let percentile_list = props.percentileList
   let scale_type = props.scaleType
   let set_absolute_breaks = props.setAbsoluteBreaks
@@ -99,9 +102,21 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
   let set_log_sigma = props.setLogSigma
   let set_max_val_override = props.setMaxValOverride
   let set_min_val_override = props.setMinValOverride
+  let set_opacity = props.setOpacity
   let set_percentile_list = props.setPercentileList
   let set_scale_type = props.setScaleType
   let t = props.t
+
+  let active_raster_options = useMemo<SearchSelectOption[]>(
+    () => active_raster_items.map((arg0_item) => ({
+      id: arg0_item.layerId,
+      label: arg0_item.name,
+    })),
+    [active_raster_items]
+  )
+  let focused_raster = active_raster_items.find((arg0_item) => arg0_item.isFocused) || null
+  let effective_legend_opacity = focused_raster ? focused_raster.legendOpacity : legend_opacity
+  let effective_raster_opacity = focused_raster ? focused_raster.opacity : opacity
 
   //Function body
   let sigma_presets = [
@@ -134,79 +149,40 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
 
       {is_open && (
         <div className="p-[var(--padding)] space-y-[var(--padding)] text-[var(--body-font-size)] border-t border-border">
-          {/* Active Rasters Stack: Focus Switcher & Legend Opacity (Layer Opacity lives in Analysis -> Layer Order) */}
+          {/* Active Rasters Search Select */}
           {active_raster_items.length > 0 && (
             <div className="space-y-2 pb-2 border-b border-border" data-active-rasters-stack="true">
-              <div className="flex items-center justify-between">
-                <Label className="text-[var(--body-font-size)] font-bold text-foreground">
-                  {t.sidebar.visualisation.activeRasters || 'Active Rasters'}
-                </Label>
-                <span className="text-[11px] text-muted-foreground tabular-nums">
-                  {active_raster_items.length}
-                </span>
+              <div className="space-y-0.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-[var(--body-font-size)] font-bold text-foreground">
+                    {t.sidebar.visualisation.activeRasters || 'Active Rasters'}
+                  </Label>
+                  <span className="text-[11px] text-muted-foreground tabular-nums">
+                    {active_raster_items.length}
+                  </span>
+                </div>
+                <p
+                  data-active-rasters-hint="true"
+                  className="text-[var(--body-font-size)] text-muted-foreground leading-snug"
+                >
+                  {t.sidebar.visualisation.selectActiveRasterHint || 'Select an active raster to adjust its visualisation settings.'}
+                </p>
               </div>
-              <div className="space-y-2">
-                {active_raster_items.map((arg0_item) => (
-                  <div
-                    key={arg0_item.layerId}
-                    data-active-raster-card={arg0_item.layerId}
-                    className={`border p-2 space-y-2 transition-colors ${
-                      arg0_item.isFocused
-                        ? 'border-primary bg-primary/10'
-                        : 'border-border/70 bg-muted/20'
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => on_focus_raster && on_focus_raster(arg0_item.layerId)}
-                        className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer h-6"
-                        title={t.sidebar.visualisation.editRasterSettings || 'Edit raster settings'}
-                      >
-                        <Icon
-                          name={arg0_item.isFocused ? 'radio_button_checked' : 'radio_button_unchecked'}
-                          className="text-xs text-primary shrink-0"
-                        />
-                        <span className={`truncate text-[var(--body-font-size)] ${arg0_item.isFocused ? 'font-bold text-foreground' : 'text-foreground/85'}`}>
-                          {arg0_item.name}
-                        </span>
-                      </button>
-                      {on_remove_raster && (
-                        <button
-                          type="button"
-                          onClick={() => on_remove_raster(arg0_item.layerId)}
-                          className="h-6 w-6 inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/60 cursor-pointer shrink-0"
-                          title={t.sidebar.visualisation.disableRaster || 'Disable raster'}
-                          aria-label={t.sidebar.visualisation.disableRaster || 'Disable raster'}
-                        >
-                          <Icon name="close" className="text-xs" />
-                        </button>
-                      )}
-                    </div>
-
-                    {/* Per-Raster Legend Opacity */}
-                    <div className="space-y-1">
-                      <div className="flex justify-between items-center text-[var(--body-font-size)]">
-                        <span className="text-muted-foreground">{t.sidebar.visualisation.legendOpacity || 'Legend Opacity'}</span>
-                        <span className="text-foreground font-bold tabular-nums">
-                          {Math.round(arg0_item.legendOpacity*100)}%
-                        </span>
-                      </div>
-                      <Slider
-                        aria-label={`${arg0_item.name} ${t.sidebar.visualisation.legendOpacity || 'Legend Opacity'}`}
-                        value={[Math.round(arg0_item.legendOpacity*100)]}
-                        min={0}
-                        max={100}
-                        step={1}
-                        onValueChange={(arg0_vals: number[]) => {
-                          if (on_change_raster_legend_opacity)
-                            on_change_raster_legend_opacity(arg0_item.layerId, arg0_vals[0]/100)
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+              <SearchSelect
+                dataAttr="active-rasters"
+                emptyLabel={t.mapmodes?.noResults || 'No results found.'}
+                iconName="grid_on"
+                onChange={(arg0_layer_id) => {
+                  if (on_focus_raster)
+                    on_focus_raster(arg0_layer_id)
+                }}
+                onRemoveOption={on_remove_raster}
+                options={active_raster_options}
+                placeholder={t.sidebar.visualisation.selectActiveRasterPlaceholder || 'Select active raster...'}
+                removeOptionLabel={t.sidebar.visualisation.removeRaster || 'Disable raster layer'}
+                searchPlaceholder={t.sidebar.visualisation.searchActiveRasters || 'Search active rasters...'}
+                value={focused_raster ? focused_raster.layerId : ''}
+              />
             </div>
           )}
 
@@ -365,26 +341,59 @@ export let SidebarVisualisationSection: React.FC<SidebarVisualisationSectionProp
             </>
           )}
 
-          {/* Legend Opacity (single/manual raster fallback; map layer opacity lives in Analysis -> Layer Order) */}
-          {active_raster_items.length === 0 && set_legend_opacity && (
-            <div className="space-y-1.5">
+          {/* Legend Opacity */}
+          {(set_legend_opacity || (focused_raster && on_change_raster_legend_opacity)) && (
+            <div className="space-y-1.5" data-visualisation-legend-opacity="true">
               <div className="flex justify-between items-center text-[var(--body-font-size)]">
                 <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">
                   {t.sidebar.visualisation.legendOpacity || 'Legend Opacity'}
                 </Label>
-                <span className="text-foreground font-bold text-[var(--body-font-size)]">
-                  {Math.round(legend_opacity*100)}%
+                <span className="text-foreground font-bold tabular-nums text-[var(--body-font-size)]">
+                  {Math.round(effective_legend_opacity*100)}%
                 </span>
               </div>
               <Slider
-                value={[Math.round(legend_opacity*100)]}
+                aria-label={t.sidebar.visualisation.legendOpacity || 'Legend Opacity'}
+                value={[Math.round(effective_legend_opacity*100)]}
                 min={0}
                 max={100}
                 step={1}
-                onValueChange={(arg0_vals: number[]) => set_legend_opacity(arg0_vals[0]/100)}
+                onValueChange={(arg0_vals: number[]) => {
+                  let next_val = arg0_vals[0]/100
+                  if (focused_raster && on_change_raster_legend_opacity)
+                    on_change_raster_legend_opacity(focused_raster.layerId, next_val)
+                  else if (set_legend_opacity)
+                    set_legend_opacity(next_val)
+                }}
               />
             </div>
           )}
+
+          {/* Raster Opacity (just under Legend Opacity) */}
+          <div className="space-y-1.5" data-visualisation-raster-opacity="true">
+            <div className="flex justify-between items-center text-[var(--body-font-size)]">
+              <Label className="text-[var(--body-font-size)] text-muted-foreground font-normal">
+                {t.sidebar.visualisation.rasterOpacity || 'Raster Opacity'}
+              </Label>
+              <span className="text-foreground font-bold tabular-nums text-[var(--body-font-size)]">
+                {Math.round(effective_raster_opacity*100)}%
+              </span>
+            </div>
+            <Slider
+              aria-label={t.sidebar.visualisation.rasterOpacity || 'Raster Opacity'}
+              value={[Math.round(effective_raster_opacity*100)]}
+              min={0}
+              max={100}
+              step={1}
+              onValueChange={(arg0_vals: number[]) => {
+                let next_val = arg0_vals[0]/100
+                if (focused_raster && on_change_raster_opacity)
+                  on_change_raster_opacity(focused_raster.layerId, next_val)
+                else
+                  set_opacity(next_val)
+              }}
+            />
+          </div>
 
           {/* Legend Title (Supports line breaks) */}
           <div className="space-y-1">

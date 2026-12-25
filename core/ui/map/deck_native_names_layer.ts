@@ -288,7 +288,7 @@ function isLandAtCoord (
     } else if (s.isTriphase) {
       let val = sampleRasterValueAt(e, lon, lat)
       if (Number.isFinite(val))
-        return Math.abs(val) > 0.001
+        return val > 0.001
     } else if (e.layerId === 'elevation') {
       let val = sampleRasterValueAt(e, lon, lat)
       if (Number.isFinite(val))
@@ -442,7 +442,7 @@ export function useNelsonNativeNamesData (arg0_enabled: boolean): NelsonNativeNa
     }
     let cancelled = false
     if (!in_flight_promise) {
-      in_flight_promise = fetch('/api/atlas/native-names')
+      in_flight_promise = fetch('/api/atlas/native-names?v=2', { cache: 'no-cache' })
         .then((arg0_resp) => (arg0_resp.ok ? arg0_resp.json() : null))
         .then((arg0_json) => {
           if (arg0_json && Array.isArray(arg0_json.names) && Array.isArray(arg0_json.intervals)) {

@@ -85,6 +85,8 @@ onConfigUpdate('map', (arg0_next_config) => {
 
 onLayersUpdate((arg0_next_layers) => {
   if (arg0_next_layers && typeof arg0_next_layers === 'object') {
+    if (arg0_next_layers.atlas_overlays)
+      ATLAS_CONFIG.atlas_overlays = arg0_next_layers.atlas_overlays
     if (arg0_next_layers.dejure_borders)
       ATLAS_CONFIG.dejure_borders = arg0_next_layers.dejure_borders
     if (arg0_next_layers.defacto_borders)

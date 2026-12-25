@@ -401,14 +401,16 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
     }
 
     placed = tryPlacement(screen_pt[0], screen_pt[1], 0, 0)
-    if (!placed && cand.isExclave) {
-      let span_x = Math.max(0.5, (cand.bbox[2] - cand.bbox[0])*0.7)
-      let span_y = Math.max(0.5, (cand.bbox[3] - cand.bbox[1])*0.7)
+    if (!placed && (cand.isExclave || (cand.bbox[2] - cand.bbox[0]) >= 3 || (cand.bbox[3] - cand.bbox[1]) >= 2.5)) {
+      let span_x = Math.max(0.5, (cand.bbox[2] - cand.bbox[0])*(cand.isExclave ? 0.7 : 0.35))
+      let span_y = Math.max(0.5, (cand.bbox[3] - cand.bbox[1])*(cand.isExclave ? 0.7 : 0.35))
+      let step_x = Math.round(tw*0.55 + 6)
+      let step_y = Math.round(hh*2 + 4)
       let dir_probes: Array<{ dlat: number; dlon: number; ox: number; oy: number }> = [
-        { dlat: 0, dlon: span_x, ox: Math.round(tw*0.55 + 6), oy: 0 },
-        { dlat: 0, dlon: -span_x, ox: -Math.round(tw*0.55 + 6), oy: 0 },
-        { dlat: span_y, dlon: 0, ox: 0, oy: -Math.round(hh*2 + 4) },
-        { dlat: -span_y, dlon: 0, ox: 0, oy: Math.round(hh*2 + 4) },
+        { dlat: 0, dlon: span_x, ox: step_x, oy: 0 },
+        { dlat: 0, dlon: -span_x, ox: -step_x, oy: 0 },
+        { dlat: span_y, dlon: 0, ox: 0, oy: -step_y },
+        { dlat: -span_y, dlon: 0, ox: 0, oy: step_y },
       ]
       for (let p = 0; p < dir_probes.length; p++) {
         let dp = dir_probes[p]

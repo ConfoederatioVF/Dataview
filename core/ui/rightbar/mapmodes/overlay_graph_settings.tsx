@@ -11,6 +11,7 @@
 
 import React, { useState } from 'react'
 import {
+  DEFAULT_OVERLAY_GRAPH_APPEARANCE,
   DEFAULT_OVERLAY_GRAPH_CHART_ORDER,
   DEFAULT_OVERLAY_GRAPH_CONFIG,
   type OverlayCompositorWindow,
@@ -146,9 +147,14 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
       let next_chart = ALL_OVERLAY_GRAPH_CHART_IDS.find((arg0_c) => !used.has(arg0_c)) || 'pyramids'
       let is_ev = next_chart === 'events'
       let last_w = arg0_wins[arg0_wins.length - 1]
+      let next_char_wins = arg0_wins.map((arg0_w) => ({
+        ...arg0_w,
+        backgroundOpacity: arg0_w.backgroundOpacity ?? config.appearance.backgroundOpacity ?? DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity,
+      }))
       return [
-        ...arg0_wins,
+        ...next_char_wins,
         {
+          backgroundOpacity: DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity,
           charts: [next_chart],
           columns: 1,
           eventBoxWidthPx: is_ev ? 540 : undefined,
@@ -175,12 +181,17 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
       let new_h = is_events ? 320 : 250
       let base_left = (src.position?.left ?? 16) + 32
       let base_bottom = (src.position?.bottom ?? 112) + 32
-      let next_wins = arg0_wins.map((arg0_w) =>
+      let src_bg_op = Math.max(0, Math.min(0.95, src.backgroundOpacity ?? config.appearance.backgroundOpacity ?? DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity))
+      let next_wins: OverlayCompositorWindow[] = arg0_wins.map((arg0_w) =>
         arg0_w.id === arg0_win_id
-          ? { ...arg0_w, charts: arg0_w.charts.filter((arg0_c) => arg0_c !== arg1_chart_id) }
-          : arg0_w
+          ? { ...arg0_w, backgroundOpacity: src_bg_op, charts: arg0_w.charts.filter((arg0_c) => arg0_c !== arg1_chart_id) }
+          : {
+              ...arg0_w,
+              backgroundOpacity: arg0_w.backgroundOpacity ?? config.appearance.backgroundOpacity ?? DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity,
+            }
       )
       next_wins.push({
+        backgroundOpacity: src_bg_op,
         charts: [arg1_chart_id],
         columns: 1,
         eventBoxWidthPx: is_events ? new_w : undefined,

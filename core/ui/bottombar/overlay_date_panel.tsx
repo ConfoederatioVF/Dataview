@@ -318,7 +318,7 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
         onPointerEnter={() => set_is_hovered(true)}
         onPointerLeave={() => set_is_hovered(false)}
         onPointerDown={handleBodyPointerDown}
-        className={`fixed z-[26] select-none font-sans px-2.5 py-1 ${
+        className={`fixed z-[45] select-none font-sans px-2.5 py-1 ${
           config.locked ? 'pointer-events-none' : (is_dragging ? 'cursor-grabbing' : 'cursor-grab')
         }`}
         style={{

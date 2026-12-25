@@ -6,8 +6,9 @@
   // Default percentile breaks for quantile scale calculation (comma-separated).
   // Can also be edited live by the user in the sidebar controls.
   defaultPercentileBreaks: "0, 1, 5, 25, 50, 75, 95, 99, 100",
-  // Default data layers to enable on startup (de facto borders and Stadestér cities)
+  // Default data layers to enable on startup (Atlas overlays, de facto borders, and Stadestér cities)
   defaultDataLayers: [
+    "atlas_overlays",
     "defacto_borders",
     "stadester"
   ],

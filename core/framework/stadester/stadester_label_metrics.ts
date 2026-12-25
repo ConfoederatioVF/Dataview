@@ -1,5 +1,5 @@
 //Shared Stadestér label typography metrics, tight middle-aligned horizontal placement, and priority comparators
-export type LabelHorizontalAnchor = 'start' | 'end'
+export type LabelHorizontalAnchor = 'start' | 'end' | 'middle'
 export type LabelVerticalBaseline = 'center'
 
 export interface MiddleAlignedLabelBox {
@@ -30,6 +30,9 @@ export let LABEL_MIN_WIDTH_PX = 16
 export let LABEL_PILL_PAD_X = 8
 export let LABEL_SLOT_COUNT = 2
 export let LABEL_VIEWPORT_EDGE_PAD_PX = 4
+export let TOP10_FALLBACK_SLOT_COUNT = 8
+export let TOP10_MAX_RING = 2
+export let TOP10_RADIAL_DIR_COUNT = 12
 
 //Per-ASCII-byte advance width table in em units calibrated directly against rendered Karla semibold (600)
 let ASCII_CHAR_EM = new Float32Array(128)
@@ -332,6 +335,390 @@ export function computeMiddleAlignedLabelSlot (
   out.is_aligned = is_left
   out.offset_x = offset_x
   out.offset_y = 0
+  out.text_anchor = text_anchor
+
+  //Return statement
+  return true
+}
+
+
+/**
+ * Computes screen-space bounds and Deck.gl anchor/offsets for a Top-10 guaranteed settlement label
+ * across 8 slots around the marker at `(arg1_sx, arg2_sy)`:
+ * - `0`: Right (`start`), `1`: Left (`end`) — delegates to `computeMiddleAlignedLabelSlot` when unclamped
+ * - `2`: Below centre (`middle`), `3`: Above centre (`middle`)
+ * - `4`: Below-Right (`start`), `5`: Above-Right (`start`)
+ * - `6`: Below-Left (`end`), `7`: Above-Left (`end`)
+ *
+ * When `arg9_allow_clamp` is true, viewport-clipping slots are clamped cleanly inside the padded
+ * viewport bounds so an on-screen Top-10 settlement always has a valid drawable slot.
+ *
+ * @param {number} arg0_slot_idx
+ * @param {number} arg1_sx
+ * @param {number} arg2_sy
+ * @param {number} arg3_rad
+ * @param {number} arg4_tw
+ * @param {number} arg5_hh
+ * @param {number} arg6_pad_x
+ * @param {number} arg7_viewport_w
+ * @param {number} arg8_viewport_h
+ * @param {boolean} arg9_allow_clamp
+ * @param {MiddleAlignedLabelBox} arg10_out
+ *
+ * @returns {boolean}
+ */
+export function computeTop10FallbackLabelSlot (
+  arg0_slot_idx: number,
+  arg1_sx: number,
+  arg2_sy: number,
+  arg3_rad: number,
+  arg4_tw: number,
+  arg5_hh: number,
+  arg6_pad_x: number,
+  arg7_viewport_w: number,
+  arg8_viewport_h: number,
+  arg9_allow_clamp: boolean,
+  arg10_out: MiddleAlignedLabelBox
+): boolean {
+  //Convert from parameters
+  let allow_clamp = arg9_allow_clamp
+  let hh = arg5_hh
+  let out = arg10_out
+  let pad_x = arg6_pad_x
+  let rad = arg3_rad
+  let slot_idx = arg0_slot_idx
+  let sx = arg1_sx
+  let sy = arg2_sy
+  let tw = arg4_tw
+  let viewport_h = arg8_viewport_h
+  let viewport_w = arg7_viewport_w
+
+  //Guard clauses
+  if (!allow_clamp && (slot_idx === 0 || slot_idx === 1))
+    return computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, out)
+
+  //Declare local instance variables
+  let box_x1: number
+  let box_x2: number
+  let box_y1: number
+  let box_y2: number
+  let gap = calcLabelMarkerGapPx(rad)
+  let offset_x: number
+  let offset_y: number
+  let text_anchor: LabelHorizontalAnchor
+  let v_step = gap + hh + 3
+
+  //Function body
+  if (slot_idx === 0) {
+    text_anchor = 'start'
+    box_x1 = sx + gap
+    box_x2 = box_x1 + tw
+    box_y1 = sy - hh
+    box_y2 = sy + hh
+    offset_x = gap + pad_x
+    offset_y = 0
+  } else if (slot_idx === 1) {
+    text_anchor = 'end'
+    box_x2 = sx - gap
+    box_x1 = box_x2 - tw
+    box_y1 = sy - hh
+    box_y2 = sy + hh
+    offset_x = -(gap + pad_x)
+    offset_y = 0
+  } else if (slot_idx === 2) {
+    text_anchor = 'middle'
+    box_x1 = sx - tw*0.5
+    box_x2 = sx + tw*0.5
+    box_y1 = sy + gap + 3
+    box_y2 = box_y1 + hh*2
+    offset_x = 0
+    offset_y = v_step
+  } else if (slot_idx === 3) {
+    text_anchor = 'middle'
+    box_x1 = sx - tw*0.5
+    box_x2 = sx + tw*0.5
+    box_y2 = sy - gap - 3
+    box_y1 = box_y2 - hh*2
+    offset_x = 0
+    offset_y = -v_step
+  } else if (slot_idx === 4) {
+    text_anchor = 'start'
+    box_x1 = sx + gap*0.65
+    box_x2 = box_x1 + tw
+    box_y1 = sy + gap + 3
+    box_y2 = box_y1 + hh*2
+    offset_x = gap*0.65 + pad_x
+    offset_y = v_step
+  } else if (slot_idx === 5) {
+    text_anchor = 'start'
+    box_x1 = sx + gap*0.65
+    box_x2 = box_x1 + tw
+    box_y2 = sy - gap - 3
+    box_y1 = box_y2 - hh*2
+    offset_x = gap*0.65 + pad_x
+    offset_y = -v_step
+  } else if (slot_idx === 6) {
+    text_anchor = 'end'
+    box_x2 = sx - gap*0.65
+    box_x1 = box_x2 - tw
+    box_y1 = sy + gap + 3
+    box_y2 = box_y1 + hh*2
+    offset_x = -(gap*0.65 + pad_x)
+    offset_y = v_step
+  } else {
+    text_anchor = 'end'
+    box_x2 = sx - gap*0.65
+    box_x1 = box_x2 - tw
+    box_y2 = sy - gap - 3
+    box_y1 = box_y2 - hh*2
+    offset_x = -(gap*0.65 + pad_x)
+    offset_y = -v_step
+  }
+
+  if (viewport_w > 0 && viewport_h > 0) {
+    let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
+    let out_of_bounds = (
+      box_x1 < edge_pad ||
+      box_x2 > viewport_w - edge_pad ||
+      box_y1 < edge_pad ||
+      box_y2 > viewport_h - edge_pad
+    )
+    if (out_of_bounds) {
+      if (!allow_clamp)
+        return false
+      let clamped_x1 = Math.max(edge_pad, Math.min(viewport_w - edge_pad - tw, box_x1))
+      let clamped_y1 = Math.max(edge_pad, Math.min(viewport_h - edge_pad - hh*2, box_y1))
+      box_x1 = clamped_x1
+      box_x2 = clamped_x1 + tw
+      box_y1 = clamped_y1
+      box_y2 = clamped_y1 + hh*2
+      text_anchor = 'middle'
+      offset_x = (box_x1 + tw*0.5) - sx
+      offset_y = (box_y1 + hh) - sy
+    }
+  }
+
+  out.alignment_baseline = 'center'
+  out.box_x1 = box_x1
+  out.box_x2 = box_x2
+  out.box_y1 = box_y1
+  out.box_y2 = box_y2
+  out.is_aligned = (slot_idx !== 0 || offset_y !== 0 || text_anchor !== 'start')
+  out.offset_x = offset_x
+  out.offset_y = offset_y
+  out.text_anchor = text_anchor
+
+  //Return statement
+  return true
+}
+
+
+/**
+ * Computes an expanding concentric radial ring slot (`arg0_ring >= 2`, `arg1_dir_idx` in `0..11`)
+ * for dense Top-10 settlement clusters (e.g. Bronze Age Sumer) so every Top-10 settlement receives
+ * a clean, zero-occlusion position around its cluster without stamping text over neighbours.
+ *
+ * @param {number} arg0_ring
+ * @param {number} arg1_dir_idx
+ * @param {number} arg2_sx
+ * @param {number} arg3_sy
+ * @param {number} arg4_rad
+ * @param {number} arg5_tw
+ * @param {number} arg6_hh
+ * @param {number} arg7_pad_x
+ * @param {number} arg8_viewport_w
+ * @param {number} arg9_viewport_h
+ * @param {boolean} arg10_allow_clamp
+ * @param {MiddleAlignedLabelBox} arg11_out
+ *
+ * @returns {boolean}
+ */
+export function computeTop10RadialLabelSlot (
+  arg0_ring: number,
+  arg1_dir_idx: number,
+  arg2_sx: number,
+  arg3_sy: number,
+  arg4_rad: number,
+  arg5_tw: number,
+  arg6_hh: number,
+  arg7_pad_x: number,
+  arg8_viewport_w: number,
+  arg9_viewport_h: number,
+  arg10_allow_clamp: boolean,
+  arg11_out: MiddleAlignedLabelBox
+): boolean {
+  //Convert from parameters
+  let allow_clamp = arg10_allow_clamp
+  let dir_idx = arg1_dir_idx
+  let hh = arg6_hh
+  let out = arg11_out
+  let pad_x = arg7_pad_x
+  let rad = arg4_rad
+  let ring = Math.max(2, arg0_ring)
+  let sx = arg2_sx
+  let sy = arg3_sy
+  let tw = arg5_tw
+  let viewport_h = arg9_viewport_h
+  let viewport_w = arg8_viewport_w
+
+  //Declare local instance variables
+  let box_x1: number
+  let box_x2: number
+  let box_y1: number
+  let box_y2: number
+  let gap = calcLabelMarkerGapPx(rad)
+  let k = ring - 1
+  let offset_x: number
+  let offset_y: number
+  let row_step = hh*2 + LABEL_COLLISION_PAD_Y + 4
+  let rx_wide = gap + k*18
+  let rx_diag = gap*0.65 + k*10
+  let ry_full = (gap + hh + 3) + k*row_step
+  let ry_mid = Math.round(row_step*(k - 0.5))
+  let text_anchor: LabelHorizontalAnchor
+
+  //Function body
+  if (dir_idx === 0) {
+    //Below centre
+    text_anchor = 'middle'
+    offset_x = 0
+    offset_y = ry_full
+    box_x1 = sx - tw*0.5
+    box_x2 = sx + tw*0.5
+    box_y1 = sy + ry_full - hh
+    box_y2 = sy + ry_full + hh
+  } else if (dir_idx === 1) {
+    //Above centre
+    text_anchor = 'middle'
+    offset_x = 0
+    offset_y = -ry_full
+    box_x1 = sx - tw*0.5
+    box_x2 = sx + tw*0.5
+    box_y1 = sy - ry_full - hh
+    box_y2 = sy - ry_full + hh
+  } else if (dir_idx === 2) {
+    //Right outward
+    text_anchor = 'start'
+    box_x1 = sx + rx_wide
+    box_x2 = box_x1 + tw
+    box_y1 = sy - hh
+    box_y2 = sy + hh
+    offset_x = rx_wide + pad_x
+    offset_y = 0
+  } else if (dir_idx === 3) {
+    //Left outward
+    text_anchor = 'end'
+    box_x2 = sx - rx_wide
+    box_x1 = box_x2 - tw
+    box_y1 = sy - hh
+    box_y2 = sy + hh
+    offset_x = -(rx_wide + pad_x)
+    offset_y = 0
+  } else if (dir_idx === 4) {
+    //Right-Below shallow
+    text_anchor = 'start'
+    box_x1 = sx + rx_wide
+    box_x2 = box_x1 + tw
+    box_y1 = sy + ry_mid - hh
+    box_y2 = sy + ry_mid + hh
+    offset_x = rx_wide + pad_x
+    offset_y = ry_mid
+  } else if (dir_idx === 5) {
+    //Right-Above shallow
+    text_anchor = 'start'
+    box_x1 = sx + rx_wide
+    box_x2 = box_x1 + tw
+    box_y1 = sy - ry_mid - hh
+    box_y2 = sy - ry_mid + hh
+    offset_x = rx_wide + pad_x
+    offset_y = -ry_mid
+  } else if (dir_idx === 6) {
+    //Left-Below shallow
+    text_anchor = 'end'
+    box_x2 = sx - rx_wide
+    box_x1 = box_x2 - tw
+    box_y1 = sy + ry_mid - hh
+    box_y2 = sy + ry_mid + hh
+    offset_x = -(rx_wide + pad_x)
+    offset_y = ry_mid
+  } else if (dir_idx === 7) {
+    //Left-Above shallow
+    text_anchor = 'end'
+    box_x2 = sx - rx_wide
+    box_x1 = box_x2 - tw
+    box_y1 = sy - ry_mid - hh
+    box_y2 = sy - ry_mid + hh
+    offset_x = -(rx_wide + pad_x)
+    offset_y = -ry_mid
+  } else if (dir_idx === 8) {
+    //Below-Right steep
+    text_anchor = 'start'
+    box_x1 = sx + rx_diag
+    box_x2 = box_x1 + tw
+    box_y1 = sy + ry_full - hh
+    box_y2 = sy + ry_full + hh
+    offset_x = rx_diag + pad_x
+    offset_y = ry_full
+  } else if (dir_idx === 9) {
+    //Above-Right steep
+    text_anchor = 'start'
+    box_x1 = sx + rx_diag
+    box_x2 = box_x1 + tw
+    box_y1 = sy - ry_full - hh
+    box_y2 = sy - ry_full + hh
+    offset_x = rx_diag + pad_x
+    offset_y = -ry_full
+  } else if (dir_idx === 10) {
+    //Below-Left steep
+    text_anchor = 'end'
+    box_x2 = sx - rx_diag
+    box_x1 = box_x2 - tw
+    box_y1 = sy + ry_full - hh
+    box_y2 = sy + ry_full + hh
+    offset_x = -(rx_diag + pad_x)
+    offset_y = ry_full
+  } else {
+    //Above-Left steep
+    text_anchor = 'end'
+    box_x2 = sx - rx_diag
+    box_x1 = box_x2 - tw
+    box_y1 = sy - ry_full - hh
+    box_y2 = sy - ry_full + hh
+    offset_x = -(rx_diag + pad_x)
+    offset_y = -ry_full
+  }
+
+  if (viewport_w > 0 && viewport_h > 0) {
+    let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
+    let out_of_bounds = (
+      box_x1 < edge_pad ||
+      box_x2 > viewport_w - edge_pad ||
+      box_y1 < edge_pad ||
+      box_y2 > viewport_h - edge_pad
+    )
+    if (out_of_bounds) {
+      if (!allow_clamp)
+        return false
+      let clamped_x1 = Math.max(edge_pad, Math.min(viewport_w - edge_pad - tw, box_x1))
+      let clamped_y1 = Math.max(edge_pad, Math.min(viewport_h - edge_pad - hh*2, box_y1))
+      box_x1 = clamped_x1
+      box_x2 = clamped_x1 + tw
+      box_y1 = clamped_y1
+      box_y2 = clamped_y1 + hh*2
+      text_anchor = 'middle'
+      offset_x = (box_x1 + tw*0.5) - sx
+      offset_y = (box_y1 + hh) - sy
+    }
+  }
+
+  out.alignment_baseline = 'center'
+  out.box_x1 = box_x1
+  out.box_x2 = box_x2
+  out.box_y1 = box_y1
+  out.box_y2 = box_y2
+  out.is_aligned = true
+  out.offset_x = offset_x
+  out.offset_y = offset_y
   out.text_anchor = text_anchor
 
   //Return statement

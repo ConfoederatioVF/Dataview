@@ -328,15 +328,24 @@ export function mergeInitialStateWithSavedSettings (
       saved.borders &&
       (
         saved.borders.borderStrokesAboveSettlements !== undefined ||
+        saved.borders.overlaysEnabled !== undefined ||
         saved.borders.prefixedNationalLabels !== undefined ||
         saved.borders.showNationalLabels !== undefined ||
         saved.borders.showNativeNames !== undefined
       )
     ) {
+      let url_requests_overlay = Boolean(
+        url_state.borders?.showNationalLabels ||
+        url_state.borders?.showNativeNames ||
+        url_state.borders?.prefixedNationalLabels
+      )
       merged_share.borders = {
         ...(url_state.borders || {}),
         ...(url_state.borders?.borderStrokesAboveSettlements === undefined && saved.borders.borderStrokesAboveSettlements !== undefined
           ? { borderStrokesAboveSettlements: saved.borders.borderStrokesAboveSettlements }
+          : {}),
+        ...(url_state.borders?.overlaysEnabled === undefined && saved.borders.overlaysEnabled !== undefined && !url_requests_overlay
+          ? { overlaysEnabled: saved.borders.overlaysEnabled }
           : {}),
         ...(url_state.borders?.prefixedNationalLabels === undefined && saved.borders.prefixedNationalLabels !== undefined
           ? { prefixedNationalLabels: saved.borders.prefixedNationalLabels }
@@ -722,6 +731,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       b.lineStyle = raw.borders.lineStyle
     if (typeof raw.borders.borderStrokesAboveSettlements === 'boolean')
       b.borderStrokesAboveSettlements = raw.borders.borderStrokesAboveSettlements
+    if (typeof raw.borders.overlaysEnabled === 'boolean')
+      b.overlaysEnabled = raw.borders.overlaysEnabled
     if (typeof raw.borders.prefixedNationalLabels === 'boolean')
       b.prefixedNationalLabels = raw.borders.prefixedNationalLabels
     if (typeof raw.borders.showNationalLabels === 'boolean')
@@ -899,12 +910,14 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
           if (pl !== undefined && pb !== undefined)
             w_pos = { bottom: Math.round(pb), left: Math.round(pl) }
         }
+        let w_bg_op = clampFiniteNumber(rw.backgroundOpacity, 0, 0.95)
         let w_cols = clampFiniteNumber(rw.columns, 1, 4)
         let w_eb_bg = clampFiniteNumber(rw.eventBoxBgOpacity, 0, 0.95)
         let w_eb = clampFiniteNumber(rw.eventBoxWidthPx, 160, 1200)
         let w_fs = clampFiniteNumber(rw.fontScale, 0.7, 1.6)
         let w_gw = clampFiniteNumber(rw.graphWidthPct, 45, 85)
         clean_wins.push({
+          ...(w_bg_op !== undefined ? { backgroundOpacity: w_bg_op } : {}),
           charts: w_charts,
           ...(w_cols !== undefined ? { columns: Math.round(w_cols) } : {}),
           ...(w_eb_bg !== undefined ? { eventBoxBgOpacity: w_eb_bg } : {}),

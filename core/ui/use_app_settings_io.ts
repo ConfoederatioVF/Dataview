@@ -20,6 +20,7 @@ import { createDrawnPolygonFeature } from '@framework/geopng/polygon_draw_tool.t
 import {
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
   DEFAULT_OVERLAY_DATE_CONFIG,
+  isAtlasOverlaysLayerId,
   normaliseBorderDatasetId,
   resolveHistoricalBordersAppearance,
   resolveStadesterBubbleSizeBounds,
@@ -417,7 +418,7 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
     //5. Active layer, selectors, multi-raster stack, z-order, filters, RSNA
     let layer_keys = Object.keys(cur.layers)
     let configured_default_raster = cur.default_data_layers.find((arg0_k) =>
-      layer_keys.includes(arg0_k) && !arg0_k.includes('border') && !arg0_k.includes('stadester')
+      layer_keys.includes(arg0_k) && !arg0_k.includes('border') && !arg0_k.includes('stadester') && !isAtlasOverlaysLayerId(arg0_k)
     )
     let default_layer_id = cur.layers.default_basemap
       ? 'default_basemap'
@@ -585,6 +586,9 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
       fillOpacity: b?.fillOpacity ?? resolved_border_appearance.fillOpacity,
       hasCustomStrokeColor: has_custom_stroke,
       lineStyle: b?.lineStyle ?? DEFAULT_HISTORICAL_BORDERS_CONFIG.lineStyle,
+      overlaysEnabled: b?.overlaysEnabled !== undefined
+        ? Boolean(b.overlaysEnabled)
+        : (DEFAULT_HISTORICAL_BORDERS_CONFIG.overlaysEnabled !== false),
       prefixedNationalLabels: Boolean(b?.prefixedNationalLabels),
       showNationalLabels: Boolean(b?.showNationalLabels),
       showNativeNames: Boolean(b?.showNativeNames),

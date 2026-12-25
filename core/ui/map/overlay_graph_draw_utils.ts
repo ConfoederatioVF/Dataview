@@ -205,15 +205,18 @@ export function parseHexRgb (arg0_colour: string): [number, number, number] {
  *
  * @param {OverlayGraphConfig['appearance']} arg0_appearance
  * @param {boolean} arg1_is_light_mode
+ * @param {number} [arg2_background_opacity]
  *
  * @returns {OverlayGraphResolvedPalette}
  */
 export function resolveOverlayPalette (
   arg0_appearance: OverlayGraphConfig['appearance'],
-  arg1_is_light_mode: boolean
+  arg1_is_light_mode: boolean,
+  arg2_background_opacity?: number
 ): OverlayGraphResolvedPalette {
   //Convert from parameters
   let app = arg0_appearance
+  let bg_opacity_override = arg2_background_opacity
   let is_light_mode = arg1_is_light_mode
 
   //Declare local instance variables
@@ -236,7 +239,8 @@ export function resolveOverlayPalette (
     ? (is_light_mode ? 'rgba(15, 15, 15, 0.14)' : 'rgba(255, 255, 255, 0.14)')
     : (parsed_grid ? formatRgbaColour({ a: grid_alpha, b: parsed_grid.b, g: parsed_grid.g, r: parsed_grid.r }) : app.gridColour)
 
-  let bg_op = Math.max(0, Math.min(0.95, app.backgroundOpacity || 0))
+  let raw_bg_op = bg_opacity_override !== undefined ? bg_opacity_override : app.backgroundOpacity
+  let bg_op = Math.max(0, Math.min(0.95, raw_bg_op || 0))
   let bg_css = bg_op > 0.004
     ? (is_light_mode ? `rgba(248, 248, 250, ${bg_op})` : `rgba(12, 12, 14, ${bg_op})`)
     : null

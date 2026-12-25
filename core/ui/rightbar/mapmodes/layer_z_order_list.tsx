@@ -91,7 +91,6 @@ export let LayerZOrderList: React.FC<LayerZOrderListProps> = function (arg0_prop
         className="w-full flex items-center justify-between px-2 py-1.5 bg-muted/35 hover:bg-muted/60 text-left cursor-pointer transition-colors"
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <Icon name="swap_vert" className="text-primary text-xs shrink-0" />
           <span className="text-xs font-bold text-foreground truncate">
             {lo_t.title || 'Layer Order'}
           </span>

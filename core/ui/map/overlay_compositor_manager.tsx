@@ -14,11 +14,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
-import type {
-  OverlayCompositorWindow,
-  OverlayDateConfig,
-  OverlayGraphChartId,
-  OverlayGraphConfig,
+import {
+  DEFAULT_OVERLAY_GRAPH_APPEARANCE,
+  type OverlayCompositorWindow,
+  type OverlayDateConfig,
+  type OverlayGraphChartId,
+  type OverlayGraphConfig,
 } from '@framework/geopng/types.ts'
 import {
   clearOverlayGraphClientCache,
@@ -566,7 +567,9 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
       let new_h = is_events ? 320 : 250
       let spawn_pos = computeSpawnPosition(src_win, new_w, new_h, default_left_offset, arg2_spawn_pos)
 
+      let src_bg_op = Math.max(0, Math.min(0.95, src_win.backgroundOpacity ?? arg0_prev.appearance.backgroundOpacity ?? DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity))
       let new_win: OverlayCompositorWindow = {
+        backgroundOpacity: src_bg_op,
         charts: [arg1_chart_id],
         columns: 1,
         eventBoxWidthPx: is_events ? new_w : undefined,
@@ -578,11 +581,14 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
         size: { height: new_h, width: new_w },
       }
 
-      //Keep source window's exact size, position, columns, graphWidthPct, fontScale intact!
-      let next_wins = cur_wins.map((arg0_w) =>
+      //Keep source window's exact size, position, columns, backgroundOpacity, graphWidthPct, fontScale intact!
+      let next_wins: OverlayCompositorWindow[] = cur_wins.map((arg0_w) =>
         arg0_w.id === arg0_source_win_id
-          ? { ...arg0_w, charts: remaining_charts }
-          : arg0_w
+          ? { ...arg0_w, backgroundOpacity: src_bg_op, charts: remaining_charts }
+          : {
+              ...arg0_w,
+              backgroundOpacity: arg0_w.backgroundOpacity ?? arg0_prev.appearance.backgroundOpacity ?? DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity,
+            }
       )
       next_wins.push(new_win)
 
@@ -613,7 +619,12 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
       let new_h = is_events ? 320 : 250
       let spawn_pos = computeSpawnPosition(cur_wins[cur_wins.length - 1] || null, new_w, new_h, default_left_offset)
 
+      let preserved_wins = cur_wins.map((arg0_w) => ({
+        ...arg0_w,
+        backgroundOpacity: arg0_w.backgroundOpacity ?? arg0_prev.appearance.backgroundOpacity ?? DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity,
+      }))
       let new_win: OverlayCompositorWindow = {
+        backgroundOpacity: DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity,
         charts: [chosen],
         columns: 1,
         eventBoxWidthPx: is_events ? new_w : undefined,
@@ -624,7 +635,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
       }
       return {
         ...arg0_prev,
-        windows: [...cur_wins, new_win],
+        windows: [...preserved_wins, new_win],
       }
     })
     return created_id
@@ -638,8 +649,12 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
         return arg0_prev
       let next_wins = cur_wins.filter((arg0_w) => arg0_w.id !== arg0_win_id)
       let first = next_wins[0]
+      let next_app = (next_wins.length === 1 && first.backgroundOpacity !== undefined)
+        ? { ...arg0_prev.appearance, backgroundOpacity: first.backgroundOpacity }
+        : arg0_prev.appearance
       return {
         ...arg0_prev,
+        appearance: next_app,
         chartOrder: next_wins.length === 1 ? [...first.charts] : arg0_prev.chartOrder,
         position: next_wins.length === 1 ? first.position : arg0_prev.position,
         size: next_wins.length === 1 ? first.size : arg0_prev.size,
@@ -712,8 +727,12 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
         )
 
       let first = next_wins[0]
+      let next_app = (next_wins.length === 1 && first.backgroundOpacity !== undefined)
+        ? { ...arg0_prev.appearance, backgroundOpacity: first.backgroundOpacity }
+        : arg0_prev.appearance
       return {
         ...arg0_prev,
+        appearance: next_app,
         chartOrder: next_wins.length === 1 ? [...first.charts] : arg0_prev.chartOrder,
         position: next_wins.length === 1 ? first.position : arg0_prev.position,
         size: next_wins.length === 1 ? first.size : arg0_prev.size,

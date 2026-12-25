@@ -402,6 +402,9 @@ export function sanitiseOverlayGraphConfig (
       for (let c = 0; c < charts.length; c++)
         used_charts.add(charts[c])
       cleaned.push({
+        ...(typeof w.backgroundOpacity === 'number' && Number.isFinite(w.backgroundOpacity)
+          ? { backgroundOpacity: clampNum(w.backgroundOpacity, 0, 0.95, 0) }
+          : {}),
         charts,
         ...(typeof w.columns === 'number' && Number.isFinite(w.columns)
           ? { columns: Math.max(1, Math.min(4, Math.round(w.columns))) }
@@ -411,6 +414,12 @@ export function sanitiseOverlayGraphConfig (
           : {}),
         ...(typeof w.eventBoxWidthPx === 'number' && Number.isFinite(w.eventBoxWidthPx)
           ? { eventBoxWidthPx: Math.round(clampNum(w.eventBoxWidthPx, 200, 1200, 540)) }
+          : {}),
+        ...(typeof w.fontScale === 'number' && Number.isFinite(w.fontScale)
+          ? { fontScale: clampNum(w.fontScale, 0.7, 1.6, 1.0) }
+          : {}),
+        ...(typeof w.graphWidthPct === 'number' && Number.isFinite(w.graphWidthPct)
+          ? { graphWidthPct: Math.round(clampNum(w.graphWidthPct, 45, 85, 66)) }
           : {}),
         id: typeof w.id === 'string' && w.id.trim() ? w.id.trim().slice(0, 32) : `win_${cleaned.length + 1}`,
         ...(typeof w.locked === 'boolean' ? { locked: w.locked } : {}),

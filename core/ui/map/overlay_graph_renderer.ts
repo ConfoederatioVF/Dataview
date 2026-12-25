@@ -76,6 +76,7 @@ export interface OverlayGraphHitTarget {
 }
 
 export interface OverlayGraphRenderOptions {
+  backgroundOpacity?: number
   chartOrder?: OverlayGraphChartOrder
   columns?: number
   config: OverlayGraphConfig
@@ -143,7 +144,7 @@ export function renderOverlayGraphCanvas (
   let frame = opts.frame
   let h = Math.max(1, Math.floor(opts.height))
   let hit_targets: OverlayGraphHitTarget[] = []
-  let palette = resolveOverlayPalette(app, opts.isLightMode)
+  let palette = resolveOverlayPalette(app, opts.isLightMode, opts.backgroundOpacity)
   let scale = Math.max(0.7, Math.min(1.6, opts.fontScale ?? app.fontScale ?? 1.0))
   let w = Math.max(1, Math.floor(opts.width))
 

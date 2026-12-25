@@ -132,12 +132,12 @@ export let getAtlasDatasetPaths = function (): AtlasDatasetPaths {
         }
 
         //Populate dynamic map across all registered datasets (adm1/2/3/unified/defacto/dejure)
-        let reserved_keys = new Set(['name', 'open', 'category_type', 'cache_dir', 'detailed_dir', 'root_folders'])
+        let reserved_keys = new Set(['atlas_overlays', 'name', 'open', 'category_type', 'cache_dir', 'detailed_dir', 'root_folders'])
         let parsed_keys = Object.keys(parsed_atlas)
         for (let k = 0; k < parsed_keys.length; k++) {
           let dk = parsed_keys[k]
           let entry = parsed_atlas[dk]
-          if (reserved_keys.has(dk) || !entry || typeof entry !== 'object')
+          if (reserved_keys.has(dk) || !entry || typeof entry !== 'object' || entry.type === 'vector.atlas_overlays')
             continue
           let resolved_fps: string[] = []
           if (Array.isArray(entry.filepaths)) {

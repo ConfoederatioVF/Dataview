@@ -24,7 +24,8 @@
     description: [
       "### De Facto Borders",
       "De facto territorial frontiers from 3500BC to 2025AD, as best we can. Current cutoff date: 1 January 2025.",
-      "Labels for indigenous peoples taken from worldhistorymaps.com",
+      "",
+      "Labels for indigenous peoples taken from http://www.worldhistorymaps.com/.",
       "<details>",
       "<summary>Data Caveats</summary>",
       "Regions outside of Europe, India, and Africa tend to be overly simplified (i.e. Warlord Era, Native American polities). We intend on improving these weakpoints via manual curation and adding diplomatic relations prior to a full release. Note that vassals, colonies, military occupations, parents, and state structures are already encoded.",
@@ -68,7 +69,6 @@
     description: [
       "### Academic Borders",
       "Joint database between [Seshat](https://seshat-db.com/), [Correlates of War](https://correlatesofwar.org/data-sets/), and [C-Shapes 2.0](https://icr.ethz.ch/data/cshapes/). Used for statistical purposes.",
-      "Labels for indigenous peoples taken from worldhistorymaps.com",
       "<details>",
       "<summary>Methodology</summary>",
       "",
@@ -98,7 +98,6 @@
     description: [
       "### Subadministrative Divisions (ADM0-ADM3)",
       "Historical subadministrative divisions from 3500BC-2026AD. ADM0 data is equivalent to **Borders (de facto)**. ADM2-3 layers may not be globally consistent.",
-      "Labels for indigenous peoples taken from worldhistorymaps.com",
       "<details>",
       "<summary>Methodology</summary>",
       "",
@@ -662,5 +661,22 @@
       { path: "${atlas_adm3_dir}/atlas_adm3_quipu.naissance", type: "vector.naissance", domain: [-3500, 2026] },
       { path: "${atlas_adm3_dir}/atlas_adm3_saray.naissance", type: "vector.naissance", domain: [-3500, 2026] },
     ]
-  }
+  },
+
+  "text_overlays": {
+    category_type: "continuous",
+    name: "Text Overlays",
+    short_name: "Text Overlays",
+    type: "vector.atlas_overlays",
+    icon: "layers",
+    hide_description: true,
+    hide_colourbar: true,
+    description: [
+      "### Text Overlays",
+      "Settings for on-map label overlays."
+    ],
+    permissions: [
+      "default"
+    ]
+  },
 }

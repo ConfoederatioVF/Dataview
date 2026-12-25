@@ -797,7 +797,7 @@ async function main (): Promise<void> {
     finished_tracks.push(tr)
 
   //Load year-varying native name overrides & pre-3000BC extras from common/layers/polity_short_names.json5
-  type YearSlice = [number, number, string | null]
+  type YearSlice = [number, number, string | null, number?, number?]
   let native_name_overrides = new Map<string, string | YearSlice[]>()
   let prehistoric_extras: Array<{ fontScale: number; lat: number; lon: number; slices: YearSlice[] }> = []
   if (fs.existsSync(short_names_path)) {
@@ -813,8 +813,13 @@ async function main (): Promise<void> {
       } else if (Array.isArray(val)) {
         let sl: YearSlice[] = []
         for (let row of val) {
-          if (Array.isArray(row) && row.length >= 3 && typeof row[0] === 'number' && typeof row[1] === 'number')
-            sl.push([row[0], row[1], row[2] === null ? null : String(row[2]).trim()])
+          if (Array.isArray(row) && row.length >= 3 && typeof row[0] === 'number' && typeof row[1] === 'number') {
+            let s_lbl = row[2] === null ? null : String(row[2]).trim()
+            if (row.length >= 5 && typeof row[3] === 'number' && typeof row[4] === 'number')
+              sl.push([row[0], row[1], s_lbl, row[3], row[4]])
+            else
+              sl.push([row[0], row[1], s_lbl])
+          }
         }
         if (sl.length > 0)
           native_name_overrides.set(lk, sl)
@@ -878,10 +883,10 @@ async function main (): Promise<void> {
       })
       return
     }
-    //Split track along chronological year slices `[slice_min, slice_max, slice_label]`
+    //Split track along chronological year slices `[slice_min, slice_max, slice_label, slice_lon?, slice_lat?]`
     let emitted_any = false
     for (let s = 0; s < ov.length; s++) {
-      let [s_min, s_max, s_lbl] = ov[s]
+      let [s_min, s_max, s_lbl, s_lon, s_lat] = ov[s]
       let lo = Math.max(arg1_start, s_min)
       let hi = Math.min(arg2_end, s_max)
       if (lo > hi)
@@ -889,22 +894,27 @@ async function main (): Promise<void> {
       emitted_any = true
       if (s_lbl === null || s_lbl.length === 0)
         continue
+      let slice_lon = (typeof s_lon === 'number' && Number.isFinite(s_lon)) ? s_lon : arg3_lon
+      let slice_lat = (typeof s_lat === 'number' && Number.isFinite(s_lat)) ? s_lat : arg4_lat
       expanded_tracks.push({
         end_year: hi,
-        lat: arg4_lat,
-        lon: arg3_lon,
+        lat: slice_lat,
+        lon: slice_lon,
         name: s_lbl,
         norm_scale: arg5_scale,
         start_year: lo,
       })
     }
     if (!emitted_any) {
-      let fallback_lbl = arg1_start < ov[0][0] ? ov[0][2] : ov[ov.length - 1][2]
+      let fallback_slice = arg1_start < ov[0][0] ? ov[0] : ov[ov.length - 1]
+      let fallback_lbl = fallback_slice[2]
       if (fallback_lbl) {
+        let fb_lon = (typeof fallback_slice[3] === 'number' && Number.isFinite(fallback_slice[3])) ? fallback_slice[3] : arg3_lon
+        let fb_lat = (typeof fallback_slice[4] === 'number' && Number.isFinite(fallback_slice[4])) ? fallback_slice[4] : arg4_lat
         expanded_tracks.push({
           end_year: arg2_end,
-          lat: arg4_lat,
-          lon: arg3_lon,
+          lat: fb_lat,
+          lon: fb_lon,
           name: fallback_lbl,
           norm_scale: arg5_scale,
           start_year: arg1_start,

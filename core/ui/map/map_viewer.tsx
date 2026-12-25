@@ -11,7 +11,12 @@ import {
   transformGeometryToEqualEarth,
 } from '@framework/geopng/equal_earth.ts'
 import { hasRasterPixelData } from '@framework/geopng/raster_pixel_utils.ts'
-import { type CityPoint, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
+import {
+  type CityPoint,
+  isAtlasOverlaysEnabled,
+  isNativeNamesActive,
+  isSubadminBorderDatasetId,
+} from '@framework/geopng/types.ts'
 import { MAP_CONFIG, getDefaultBorderColourForBasemap } from '@common'
 import { getAppViewportSize, getTouchCssPixelScale, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
@@ -1216,6 +1221,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
 
   let use_prefixed_national_labels = Boolean(
     is_historical_borders_active &&
+    isAtlasOverlaysEnabled(historical_borders_config) &&
     historical_borders_config?.showNationalLabels &&
     historical_borders_config?.prefixedNationalLabels
   )
@@ -1651,7 +1657,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }
 
-  let native_names_payload = useNelsonNativeNamesData(Boolean(historical_borders_config?.showNativeNames))
+  let native_names_payload = useNelsonNativeNamesData(isNativeNamesActive(historical_borders_config))
 
   layers = useDeckLayers({
     activeLayer: active_layer,

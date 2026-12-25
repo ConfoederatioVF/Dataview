@@ -220,7 +220,11 @@ export interface LocalisationConfig {
       activeRasters?: string
       layerOpacity?: string
       legendOpacity?: string
+      rasterOpacity?: string
       removeRaster?: string
+      searchActiveRasters?: string
+      selectActiveRasterHint?: string
+      selectActiveRasterPlaceholder?: string
       optional: string
       percentileBreaks: string
       pseudoLog: string
@@ -309,9 +313,11 @@ export interface LocalisationConfig {
       fillOpacity: string
       nationalLabels?: string
       nativeNames?: string
+      overlays?: string
       prefixedNationalLabels?: string
       strokeColour: string
       strokeWidth: string
+      strokesAboveSettlements?: string
     }
     circles: {
       areaScale: string

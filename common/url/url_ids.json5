@@ -130,6 +130,7 @@
       { id: 900, key: "defacto_borders", status: "active", since: "2026-12-19", legacy_keys: ["detailed_borders", "simplified_borders"] },
       { id: 901, key: "dejure_borders", status: "active", since: "2026-12-19", legacy_keys: ["statistical_borders"] },
       { id: 902, key: "subadmin_borders", status: "active", since: "2026-12-19", legacy_keys: ["adm_unified_borders"] },
+      { id: 903, key: "atlas_overlays", status: "active", since: "2026-12-25" },
 
       // 950-999: Stadestér Vector Layers
       { id: 950, key: "stadester", status: "active", since: "2026-12-19", legacy_keys: ["stadester_cities"] },

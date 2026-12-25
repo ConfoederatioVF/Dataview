@@ -539,8 +539,8 @@ export function buildScreenspacePlaybackOrder (
         return a_cap - b_cap
       let a_raw = (la?.population !== undefined && !isNaN(la.population)) ? la.population : 0
       let b_raw = (lb?.population !== undefined && !isNaN(lb.population)) ? lb.population : 0
-      let a_pop = (typeof la?.key === 'string' && prev_anchor_by_key.has(la.key)) ? a_raw*LABEL_HYSTERESIS_POP_MULT : a_raw
-      let b_pop = (typeof lb?.key === 'string' && prev_anchor_by_key.has(lb.key)) ? b_raw*LABEL_HYSTERESIS_POP_MULT : b_raw
+      let a_pop = (a_top === 0 && typeof la?.key === 'string' && prev_anchor_by_key.has(la.key)) ? a_raw*LABEL_HYSTERESIS_POP_MULT : a_raw
+      let b_pop = (b_top === 0 && typeof lb?.key === 'string' && prev_anchor_by_key.has(lb.key)) ? b_raw*LABEL_HYSTERESIS_POP_MULT : b_raw
       if (a_pop !== b_pop)
         return a_pop - b_pop
       return arg0_ia - arg1_ib

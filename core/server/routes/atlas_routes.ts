@@ -202,12 +202,20 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     }
 
     try {
+      let stat = fs.statSync(gz_path)
+      let etag = `W/"${stat.size}-${Math.trunc(stat.mtimeMs)}"`
+      res.setHeader('Cache-Control', 'no-cache')
+      res.setHeader('ETag', etag)
+      res.setHeader('Vary', 'Accept-Encoding')
+      if (req.headers['if-none-match'] === etag) {
+        res.statusCode = 304
+        res.end()
+        return
+      }
       let gz_buf = fs.readFileSync(gz_path)
       let accept_encoding = String(req.headers['accept-encoding'] || '')
       res.statusCode = 200
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
-      res.setHeader('Cache-Control', 'public, max-age=86400')
-      res.setHeader('Vary', 'Accept-Encoding')
       if (accept_encoding.includes('gzip')) {
         res.setHeader('Content-Encoding', 'gzip')
         res.setHeader('Content-Length', gz_buf.byteLength)

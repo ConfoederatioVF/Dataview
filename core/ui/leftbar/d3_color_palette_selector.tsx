@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react'
 import { ColorPalette } from '@framework/geopng/types.ts'
 import { D3_COLOR_SCHEMES, getPaletteCssGradient } from '@framework/geopng/palettes.ts'
+import { Checkbox } from '@ui/components/checkbox'
 import { Icon } from '@ui/components/icon'
 import { Label } from '@ui/components/label'
 import { useLocalisation } from '@localisation'
@@ -111,26 +112,22 @@ export let D3ColorPaletteSelector: React.FC<D3ColorPaletteSelectorProps> = funct
           {((show_clip_max && on_clip_max_change) || (show_invert && on_invert_change)) && (
             <div className="flex items-center gap-2.5 shrink-0">
               {show_clip_max && on_clip_max_change && (
-                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap">
-                  <input
-                    type="checkbox"
-                    checked={clip_max}
-                    onChange={(arg0_e) => on_clip_max_change(arg0_e.target.checked)}
-                    className="w-3.5 h-3.5 rounded-none border-input text-primary focus:ring-1 focus:ring-ring"
-                  />
-                  {t.sidebar.visualisation.clipMax}
-                </label>
+                <Checkbox
+                  checked={clip_max}
+                  dataAttr="clip-max"
+                  disabled={disabled}
+                  label={t.sidebar.visualisation.clipMax}
+                  onCheckedChange={on_clip_max_change}
+                />
               )}
               {show_invert && on_invert_change && (
-                <label className="flex items-center gap-1.5 text-xs text-muted-foreground cursor-pointer select-none whitespace-nowrap">
-                  <input
-                    type="checkbox"
-                    checked={invert}
-                    onChange={(arg0_e) => on_invert_change(arg0_e.target.checked)}
-                    className="w-3.5 h-3.5 rounded-none border-input text-primary focus:ring-1 focus:ring-ring"
-                  />
-                  {t.sidebar.visualisation.invert}
-                </label>
+                <Checkbox
+                  checked={invert}
+                  dataAttr="invert-palette"
+                  disabled={disabled}
+                  label={t.sidebar.visualisation.invert}
+                  onCheckedChange={on_invert_change}
+                />
               )}
             </div>
           )}

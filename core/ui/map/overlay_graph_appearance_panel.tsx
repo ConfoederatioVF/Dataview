@@ -393,6 +393,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
   let font_colour_mode: OverlayGraphFontColourMode = app.fontColourMode === 'constant' || app.fontColour !== 'auto'
     ? 'constant'
     : 'polity'
+  let active_win_bg_op = Math.max(0, Math.min(0.95, active_win.backgroundOpacity ?? app.backgroundOpacity ?? 0))
   let active_win_event_bg_op = Math.max(0, Math.min(0.95, active_win.eventBoxBgOpacity ?? app.eventBoxBgOpacity ?? 0.55))
   let active_win_event_w = Math.max(240, Math.min(1200, Math.round(active_win.eventBoxWidthPx ?? config.eventBoxWidthPx ?? 540)))
   let active_win_font_scale = Math.max(0.7, Math.min(1.6, active_win.fontScale ?? app.fontScale ?? 1.0))
@@ -859,15 +860,24 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
 
             <div className="space-y-1">
               <div className="flex items-center justify-between">
-                <span className="text-muted-foreground">{og_t.backgroundOpacity}</span>
-                <span className="font-bold tabular-nums">{Math.round(app.backgroundOpacity*100)}%</span>
+                <span className="text-muted-foreground">
+                  {is_multi_window ? `${og_t.backgroundOpacity} (${active_win_title})` : og_t.backgroundOpacity}
+                </span>
+                <span className="font-bold tabular-nums">{Math.round(active_win_bg_op*100)}%</span>
               </div>
               <Slider
-                value={[Math.round(app.backgroundOpacity*100)]}
+                aria-label={is_multi_window ? `${og_t.backgroundOpacity} (${active_win_title})` : og_t.backgroundOpacity}
+                data-overlay-window-bg-opacity-slider={active_win_id}
+                value={[Math.round(active_win_bg_op*100)]}
                 min={0}
                 max={95}
                 step={1}
-                onValueChange={(arg0_v: number[]) => updateAppearance({ backgroundOpacity: arg0_v[0]/100 })}
+                onValueChange={(arg0_v: number[]) => {
+                  let next_op = arg0_v[0]/100
+                  updateActiveWindow({ backgroundOpacity: next_op })
+                  if (!is_multi_window)
+                    updateAppearance({ backgroundOpacity: next_op })
+                }}
               />
             </div>
 
@@ -1039,10 +1049,27 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
           <button
             type="button"
             onClick={() =>
-              set_config((arg0_prev) => ({
-                ...arg0_prev,
-                appearance: { ...DEFAULT_OVERLAY_GRAPH_APPEARANCE },
-              }))
+              set_config((arg0_prev) => {
+                let cur_wins = normaliseOverlayCompositorWindows(arg0_prev)
+                let next_wins = cur_wins.map((arg0_w) => {
+                  if (!is_multi_window || arg0_w.id === active_win_id) {
+                    return {
+                      ...arg0_w,
+                      backgroundOpacity: DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity,
+                      eventBoxBgOpacity: undefined,
+                    }
+                  }
+                  return {
+                    ...arg0_w,
+                    backgroundOpacity: arg0_w.backgroundOpacity ?? arg0_prev.appearance.backgroundOpacity ?? DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity,
+                  }
+                })
+                return {
+                  ...arg0_prev,
+                  appearance: { ...DEFAULT_OVERLAY_GRAPH_APPEARANCE },
+                  windows: next_wins,
+                }
+              })
             }
             className="h-[var(--ui-control-height)] min-w-0 px-2 inline-flex items-center justify-center text-xs font-medium border border-primary/70 bg-primary/15 hover:bg-primary/25 text-foreground rounded-none cursor-pointer transition-colors overflow-hidden"
           >

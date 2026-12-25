@@ -6,6 +6,10 @@ import {
   DecodedRaster,
   HeightmapConfig,
   HistoricalBordersConfig,
+  isAtlasOverlaysEnabled,
+  isAtlasOverlaysLayerId,
+  isBorderStrokesAboveSettlementsActive,
+  isNativeNamesActive,
   MapModeId,
   MapModeItem,
   OverlayGraphConfig,
@@ -33,7 +37,6 @@ import {
 } from './mapmodes/spike_map_settings'
 import { CircleOverlaySettings } from './mapmodes/circle_overlay_settings'
 import { DatasetFolderNode } from './mapmodes/dataset_folder_node'
-import { HistoricalBordersSettings } from './mapmodes/historical_borders_settings'
 import { LayerZOrderList, type LayerZOrderDisplayEntry } from './mapmodes/layer_z_order_list'
 import { MapmodeTooltip } from './mapmodes/mapmode_tooltip'
 import { OverlayGraphSettings } from './mapmodes/overlay_graph_settings'
@@ -524,9 +527,21 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
             break
         }
       }
-      return matches_name || matches_id || matches_sub || matches_category || matches_selectors
+      let matches_atlas_overlays = false
+      if (isAtlasOverlaysLayerId(arg0_layer.id)) {
+        let borders_t = t.mapmodes.borders || {}
+        let overlay_terms = [
+          borders_t.strokesAboveSettlements || 'Border Strokes Above Settlements',
+          borders_t.nationalLabels || 'National Labels',
+          borders_t.prefixedNationalLabels || 'Prefixed National Labels',
+          borders_t.nativeNames || 'Native Names',
+          borders_t.overlays || 'Overlays',
+        ]
+        matches_atlas_overlays = overlay_terms.some((arg0_term) => arg0_term.toLowerCase().includes(q))
+      }
+      return matches_name || matches_id || matches_sub || matches_category || matches_selectors || matches_atlas_overlays
     })
-  }, [all_layer_entries, search_query])
+  }, [all_layer_entries, search_query, t.mapmodes.borders])
 
   default_layer = useMemo(() => {
     return filtered_layers.find((arg0_l) => arg0_l.id === 'default_basemap')
@@ -574,6 +589,9 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     if (historical_borders_config?.enabled)
       count++
 
+    if (isAtlasOverlaysEnabled(historical_borders_config))
+      count++
+
     if (stadester_config?.enabled)
       count++
 
@@ -584,7 +602,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     }
 
     return count
-  }, [active_layer_id, historical_borders_config?.enabled, map_modes, stadester_config?.enabled])
+  }, [active_layer_id, historical_borders_config?.enabled, historical_borders_config?.overlaysEnabled, map_modes, stadester_config?.enabled])
 
   //Return statement
   if (is_tray_collapsed) {
@@ -906,10 +924,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                     <div className="p-1 space-y-1.5">
                       {/* Draggable Z-Index Layer Order Dropdown */}
                       {on_reorder_layer_z_order && (() => {
-                        let split_border_strokes = Boolean(
-                          historical_borders_config?.enabled &&
-                          historical_borders_config?.borderStrokesAboveSettlements !== false
-                        )
+                        let split_border_strokes = isBorderStrokesAboveSettlementsActive(historical_borders_config)
                         let active_overlay_ids: string[] = []
                         if (split_border_strokes)
                           active_overlay_ids.push('historical_borders_strokes')
@@ -917,7 +932,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                           active_overlay_ids.push('stadester')
                         if (historical_borders_config?.enabled)
                           active_overlay_ids.push('historical_borders')
-                        if (historical_borders_config?.showNativeNames)
+                        if (isNativeNamesActive(historical_borders_config))
                           active_overlay_ids.push('native_names')
                         if (heightmap_config?.enabled)
                           active_overlay_ids.push('spike_map')

@@ -443,13 +443,24 @@ export function buildShareUrl (
   }
 
   //5. Atlas borders overlay (`b=<id>` & `bo=...`)
+  let b_diff: Partial<HistoricalBordersConfig> = {}
+  if (snap.historicalBordersConfig.borderStrokesAboveSettlements === false)
+    b_diff.borderStrokesAboveSettlements = false
+  if (snap.historicalBordersConfig.overlaysEnabled === false)
+    b_diff.overlaysEnabled = false
+  if (snap.historicalBordersConfig.prefixedNationalLabels)
+    b_diff.prefixedNationalLabels = true
+  if (snap.historicalBordersConfig.showNationalLabels)
+    b_diff.showNationalLabels = true
+  if (snap.historicalBordersConfig.showNativeNames)
+    b_diff.showNativeNames = true
+
   if (!snap.historicalBordersConfig.enabled) {
     params_array.push('b=0')
   } else {
     let bord_ds = normaliseBorderDatasetId(snap.historicalBordersConfig.dataset, 'defacto_borders')
     params_array.push(`b=${encodeIdOrFallback('border_datasets', bord_ds, true)}`)
 
-    let b_diff: Partial<HistoricalBordersConfig> = {}
     let def_sc = b_defaults.strokeColor || DEFAULT_HISTORICAL_BORDERS_CONFIG.strokeColor
     let def_sw = b_defaults.strokeWidth ?? 0.75
     let def_fo = b_defaults.fillOpacity ?? 0.1
@@ -464,21 +475,13 @@ export function buildShareUrl (
       b_diff.fillOpacity = snap.historicalBordersConfig.fillOpacity
     if ((snap.historicalBordersConfig.lineStyle || 'solid') !== def_ls)
       b_diff.lineStyle = snap.historicalBordersConfig.lineStyle
-    if (snap.historicalBordersConfig.borderStrokesAboveSettlements === false)
-      b_diff.borderStrokesAboveSettlements = false
-    if (snap.historicalBordersConfig.prefixedNationalLabels)
-      b_diff.prefixedNationalLabels = true
-    if (snap.historicalBordersConfig.showNationalLabels)
-      b_diff.showNationalLabels = true
-    if (snap.historicalBordersConfig.showNativeNames)
-      b_diff.showNativeNames = true
     if (bord_ds === 'adm_unified_borders' && snap.historicalBordersConfig.unifiedTiers)
       b_diff.unifiedTiers = snap.historicalBordersConfig.unifiedTiers
-
-    let bo_parts = serialiseBorderOverrides(b_diff)
-    if (bo_parts.length > 0)
-      params_array.push(`bo=${bo_parts.join('~')}`)
   }
+
+  let bo_parts = serialiseBorderOverrides(b_diff)
+  if (bo_parts.length > 0)
+    params_array.push(`bo=${bo_parts.join('~')}`)
 
   //6. Analytical overlays bitmask (`m=`) & detailed overrides
   let mode_mask = 0
@@ -648,6 +651,8 @@ function serialiseBorderOverrides (arg0_borders: Partial<HistoricalBordersConfig
     parts.push(`ls:${encodeIdOrFallback('border_line_styles', b.lineStyle)}`)
   if (b.borderStrokesAboveSettlements === false)
     parts.push('bsa:0')
+  if (b.overlaysEnabled === false)
+    parts.push('ov:0')
   if (b.prefixedNationalLabels)
     parts.push('pnl:1')
   if (b.showNationalLabels)

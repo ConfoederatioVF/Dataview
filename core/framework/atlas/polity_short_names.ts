@@ -41,7 +41,7 @@ let ABBREVIATION_MAP: Record<string, string> = (() => {
   }
 })()
 
-export type NativeNameYearSlice = [number, number, string | null]
+export type NativeNameYearSlice = [number, number, string | null] | [number, number, string | null, number, number]
 export type NativeNameOverrideValue = string | NativeNameYearSlice[]
 
 let SHORT_NAMES_DATA: {
@@ -87,8 +87,12 @@ let SHORT_NAMES_DATA: {
           let row = nv[s]
           if (Array.isArray(row) && row.length >= 3 && typeof row[0] === 'number' && typeof row[1] === 'number') {
             let lbl = row[2] === null ? null : String(row[2] || '').trim()
-            if (lbl === null || lbl.length > 0)
-              clean_slices.push([row[0], row[1], lbl])
+            if (lbl === null || lbl.length > 0) {
+              if (row.length >= 5 && typeof row[3] === 'number' && typeof row[4] === 'number')
+                clean_slices.push([row[0], row[1], lbl, row[3], row[4]])
+              else
+                clean_slices.push([row[0], row[1], lbl])
+            }
           }
         }
         if (clean_slices.length > 0)

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { ParsedDataLayer } from '@server/layer_parser.ts'
 import {
+  isAtlasOverlaysEnabled,
+  isAtlasOverlaysLayerId,
   isBorderDatasetMatch,
   isSubadminBorderDatasetId,
   HistoricalBordersConfig,
@@ -264,6 +266,13 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
 
     if (layer_id === 'lfpr')
       layer_id = 'lfpr.lfpr_female'
+    if (isAtlasOverlaysLayerId(layer_id)) {
+      set_historical_borders_config((arg0_prev) => ({
+        ...arg0_prev,
+        overlaysEnabled: !isAtlasOverlaysEnabled(arg0_prev),
+      }))
+      return
+    }
     if (
       layer_id === 'dejure_borders' ||
       layer_id === 'defacto_borders' ||
@@ -544,6 +553,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             Boolean(url_b.strokeColor !== undefined && !areCssColoursEqual(url_b.strokeColor, default_stroke)) ||
             Boolean(base_next.hasCustomStrokeColor),
           lineStyle: (url_b.lineStyle !== undefined) ? url_b.lineStyle : base_next.lineStyle,
+          overlaysEnabled: (url_b.overlaysEnabled !== undefined) ? Boolean(url_b.overlaysEnabled) : base_next.overlaysEnabled,
           prefixedNationalLabels: (url_b.prefixedNationalLabels !== undefined) ? Boolean(url_b.prefixedNationalLabels) : base_next.prefixedNationalLabels,
           showNationalLabels: (url_b.showNationalLabels !== undefined) ? Boolean(url_b.showNationalLabels) : base_next.showNationalLabels,
           showNativeNames: (url_b.showNativeNames !== undefined) ? Boolean(url_b.showNativeNames) : base_next.showNativeNames,
@@ -639,7 +649,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
       }
       if (layer_keys.length > 0) {
         let configured_default_raster = default_data_layers.find((arg0_k) =>
-          layer_keys.includes(arg0_k) && !arg0_k.includes('border') && !arg0_k.includes('stadester')
+          layer_keys.includes(arg0_k) && !arg0_k.includes('border') && !arg0_k.includes('stadester') && !isAtlasOverlaysLayerId(arg0_k)
         )
         let default_key = configured_default_raster || (layer_keys.includes('GDP_nominal_pc') ? 'GDP_nominal_pc' : layer_keys[0])
         let isLayerValid = (arg0_id: string | null): boolean => {

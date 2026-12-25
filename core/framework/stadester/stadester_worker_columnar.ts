@@ -77,7 +77,7 @@ export interface WorkerPlacedLabel {
   isTop10?: boolean
   key: string
   keyShortHash?: number
-  labelAnchor?: 'start' | 'end'
+  labelAnchor?: 'start' | 'end' | 'middle'
   labelBaseline?: 'top' | 'center' | 'bottom'
   labelOffsetX?: number
   labelOffsetY?: number

@@ -16,6 +16,9 @@ import {
   DecodedRaster,
   HeightmapConfig,
   HistoricalBordersConfig,
+  isAtlasOverlaysLayerId,
+  isBorderStrokesAboveSettlementsActive,
+  isNativeNamesActive,
   MapModeId,
   MapModeItem,
   normaliseBorderDatasetId,
@@ -322,7 +325,8 @@ export let App: React.FC = function () {
     close_all_floating_panels_ref.current = arg1_close_all
   }, [])
 
-  let default_data_layers = useMemo(() => MAP_CONFIG.defaultDataLayers ?? ['defacto_borders', 'stadester'], [])
+  let default_data_layers = useMemo(() => MAP_CONFIG.defaultDataLayers ?? ['atlas_overlays', 'defacto_borders', 'stadester'], [])
+  let default_atlas_overlays_enabled = default_data_layers.includes('atlas_overlays')
   let default_borders_enabled =
     default_data_layers.includes('defacto_borders') ||
     default_data_layers.includes('dejure_borders') ||
@@ -384,6 +388,9 @@ export let App: React.FC = function () {
       fillOpacity: url_b?.fillOpacity ?? resolved_appearance.fillOpacity,
       hasCustomStrokeColor: has_custom_stroke,
       lineStyle: url_b?.lineStyle ?? DEFAULT_HISTORICAL_BORDERS_CONFIG.lineStyle,
+      overlaysEnabled: url_b?.overlaysEnabled !== undefined
+        ? Boolean(url_b.overlaysEnabled)
+        : default_atlas_overlays_enabled,
       prefixedNationalLabels: Boolean(url_b?.prefixedNationalLabels),
       showNationalLabels: Boolean(url_b?.showNationalLabels),
       showNativeNames: Boolean(url_b?.showNativeNames),
@@ -1253,13 +1260,13 @@ export let App: React.FC = function () {
 
   let active_overlay_ids_for_z = useMemo(() => {
     let ovs: string[] = []
-    if (historical_borders_config.enabled && historical_borders_config.borderStrokesAboveSettlements !== false)
+    if (isBorderStrokesAboveSettlementsActive(historical_borders_config))
       ovs.push('historical_borders_strokes')
     if (stadester_config.enabled)
       ovs.push('stadester')
     if (historical_borders_config.enabled)
       ovs.push('historical_borders')
-    if (historical_borders_config.showNativeNames)
+    if (isNativeNamesActive(historical_borders_config))
       ovs.push('native_names')
     if (heightmap_config.enabled)
       ovs.push('spike_map')
@@ -1278,6 +1285,7 @@ export let App: React.FC = function () {
     heightmap_config.enabled,
     historical_borders_config.borderStrokesAboveSettlements,
     historical_borders_config.enabled,
+    historical_borders_config.overlaysEnabled,
     historical_borders_config.showNativeNames,
     stadester_config.enabled,
   ])
@@ -2127,7 +2135,7 @@ export let App: React.FC = function () {
 
     let layer_keys = Object.keys(layers)
     let configured_default_raster = default_data_layers.find((arg0_k) =>
-      layer_keys.includes(arg0_k) && !arg0_k.includes('border') && !arg0_k.includes('stadester')
+      layer_keys.includes(arg0_k) && !arg0_k.includes('border') && !arg0_k.includes('stadester') && !isAtlasOverlaysLayerId(arg0_k)
     )
     let default_layer_id = layers.default_basemap
       ? 'default_basemap'
@@ -2168,6 +2176,7 @@ export let App: React.FC = function () {
       enabled: default_borders_enabled,
       hasCustomStrokeColor: false,
       lineStyle: DEFAULT_HISTORICAL_BORDERS_CONFIG.lineStyle,
+      overlaysEnabled: default_atlas_overlays_enabled,
       strokeColor: default_border_stroke,
       unifiedTiers: DEFAULT_HISTORICAL_BORDERS_CONFIG.unifiedTiers,
     })

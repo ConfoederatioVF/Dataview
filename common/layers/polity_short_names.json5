@@ -2367,7 +2367,7 @@
       [500, 1533, "Koryak-Yukaghir"],
     ],
     "northern forest peoples": [
-      [-10000, -5001, "Palaeo-Indian"],
+      [-10000, -5001, "Palaeo-Indian", -113.5, 54.0],
       [-5000, -601, "Shield Archaic"],
       [-600, 999, "Taltheilei & Laurel"],
       [1000, 1533, "Dene & Algonquians"],
@@ -2556,7 +2556,7 @@
       [501, 1433, "Ob-Ugrians"],
     ],
     "western arctic peoples": [
-      [-10000, -2501, "Palaeo-Arctic"],
+      [-10000, -2501, "Palaeo-Arctic", -148.0, 69.2],
       [-2500, -501, "Pre-Dorset"],
       [-500, 999, "Dorset"],
       [1000, 1533, "Thule"],

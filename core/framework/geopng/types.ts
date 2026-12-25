@@ -305,6 +305,7 @@ export interface HistoricalBordersConfig {
   fillOpacityStep?: number
   hasCustomStrokeColor?: boolean
   lineStyle?: 'solid' | 'dashed' | 'dotted'
+  overlaysEnabled?: boolean
   prefixedNationalLabels?: boolean
   showNationalLabels?: boolean
   showNativeNames?: boolean
@@ -334,6 +335,7 @@ export let DEFAULT_HISTORICAL_BORDERS_CONFIG: HistoricalBordersConfig = {
   fillOpacityRange: [0.0, 0.5],
   fillOpacityStep: 0.05,
   lineStyle: 'solid',
+  overlaysEnabled: true,
   prefixedNationalLabels: false,
   showNationalLabels: false,
   showNativeNames: false,
@@ -342,6 +344,126 @@ export let DEFAULT_HISTORICAL_BORDERS_CONFIG: HistoricalBordersConfig = {
   strokeWidthRange: [0.5, 5.0],
   strokeWidthStep: 0.25,
   unifiedTiers: { ...DEFAULT_UNIFIED_TIERS },
+}
+
+
+/**
+ * Checks whether a layer identifier refers to the shared Atlas Overlays data layer/mapmode.
+ *
+ * @param {string | null} [arg0_layer_id]
+ *
+ * @returns {boolean}
+ */
+export let isAtlasOverlaysLayerId = function (arg0_layer_id?: string | null): boolean {
+  //Convert from parameters
+  let layer_id = arg0_layer_id
+
+  //Return statement
+  return layer_id === 'atlas_overlays'
+}
+
+
+/**
+ * Checks whether the Atlas Overlays mapmode is currently toggled on (defaults to true when unset).
+ *
+ * @param {Pick<HistoricalBordersConfig, 'overlaysEnabled'> | null} [arg0_config]
+ *
+ * @returns {boolean}
+ */
+export let isAtlasOverlaysEnabled = function (
+  arg0_config?: Pick<HistoricalBordersConfig, 'overlaysEnabled'> | null
+): boolean {
+  //Convert from parameters
+  let config = arg0_config
+
+  //Return statement
+  return Boolean(config && config.overlaysEnabled !== false)
+}
+
+
+/**
+ * Checks whether Border Strokes Above Settlements is effectively active for the current Atlas state.
+ *
+ * @param {HistoricalBordersConfig | null} [arg0_config]
+ *
+ * @returns {boolean}
+ */
+export let isBorderStrokesAboveSettlementsActive = function (
+  arg0_config?: HistoricalBordersConfig | null
+): boolean {
+  //Convert from parameters
+  let config = arg0_config
+
+  //Return statement
+  return Boolean(
+    config?.enabled &&
+    isAtlasOverlaysEnabled(config) &&
+    config.borderStrokesAboveSettlements !== false
+  )
+}
+
+
+/**
+ * Checks whether Atlas National Labels are effectively active for the current Atlas state.
+ *
+ * @param {HistoricalBordersConfig | null} [arg0_config]
+ *
+ * @returns {boolean}
+ */
+export let isNationalLabelsActive = function (
+  arg0_config?: HistoricalBordersConfig | null
+): boolean {
+  //Convert from parameters
+  let config = arg0_config
+
+  //Return statement
+  return Boolean(
+    config?.enabled &&
+    isAtlasOverlaysEnabled(config) &&
+    config.showNationalLabels
+  )
+}
+
+
+/**
+ * Checks whether Prefixed National Labels are effectively active for the current Atlas state.
+ *
+ * @param {HistoricalBordersConfig | null} [arg0_config]
+ *
+ * @returns {boolean}
+ */
+export let isPrefixedNationalLabelsActive = function (
+  arg0_config?: HistoricalBordersConfig | null
+): boolean {
+  //Convert from parameters
+  let config = arg0_config
+
+  //Return statement
+  return Boolean(
+    isNationalLabelsActive(config) &&
+    config?.prefixedNationalLabels
+  )
+}
+
+
+/**
+ * Checks whether Atlas Native Names (Nelson) are effectively active for the current Atlas state.
+ *
+ * @param {HistoricalBordersConfig | null} [arg0_config]
+ *
+ * @returns {boolean}
+ */
+export let isNativeNamesActive = function (
+  arg0_config?: HistoricalBordersConfig | null
+): boolean {
+  //Convert from parameters
+  let config = arg0_config
+
+  //Return statement
+  return Boolean(
+    isAtlasOverlaysEnabled(config) &&
+    config?.showNativeNames
+  )
 }
 
 
@@ -900,6 +1022,7 @@ export interface OverlayGraphSize {
 }
 
 export interface OverlayCompositorWindow {
+  backgroundOpacity?: number
   charts: OverlayGraphChartId[]
   columns?: number
   eventBoxBgOpacity?: number

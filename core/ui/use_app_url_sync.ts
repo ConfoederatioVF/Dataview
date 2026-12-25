@@ -633,6 +633,9 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
           ...arg0_prev,
           ...parsed.borders,
           hasCustomStrokeColor: has_explicit_sc && !areCssColoursEqual(next_sc, bm_default),
+          overlaysEnabled: parsed.borders!.overlaysEnabled !== undefined
+            ? Boolean(parsed.borders!.overlaysEnabled)
+            : true,
           strokeColor: next_sc,
         }
       })

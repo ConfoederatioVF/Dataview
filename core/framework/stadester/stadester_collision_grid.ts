@@ -174,6 +174,78 @@ export function collidesInLabelGrid (
 
 
 /**
+ * Tests whether a candidate label box `(arg0_x1, arg1_y1, arg2_x2, arg3_y2)` overlaps any placed
+ * label box (ignoring city marker dots), used for dense Top-10 cluster fallback so labels never
+ * occlude one another's text.
+ *
+ * @param {number} arg0_x1
+ * @param {number} arg1_y1
+ * @param {number} arg2_x2
+ * @param {number} arg3_y2
+ * @param {number} [arg4_extra_pad_y=0]
+ *
+ * @returns {boolean}
+ */
+export function collidesLabelBoxesInGrid (
+  arg0_x1: number,
+  arg1_y1: number,
+  arg2_x2: number,
+  arg3_y2: number,
+  arg4_extra_pad_y?: number
+): boolean {
+  //Convert from parameters
+  let extra_pad_y = arg4_extra_pad_y ?? 0
+  let x1 = arg0_x1
+  let x2 = arg2_x2
+  let y1 = arg1_y1
+  let y2 = arg3_y2
+
+  //Guard clauses
+  if (placed_count === 0)
+    return false
+
+  //Declare local instance variables
+  let c_gen = coll_cell_gen
+  let c_head = coll_cell_head
+  let gen = coll_cur_gen
+  let pad_y = LABEL_COLLISION_PAD_Y + extra_pad_y
+  let gx1 = Math.max(0, Math.floor((x1 - LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
+  let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
+  let gy1 = Math.max(0, Math.floor((y1 - pad_y + ORIGIN_Y)*INV_CELL_H))
+  let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + pad_y + ORIGIN_Y)*INV_CELL_H))
+  let n_box = coll_node_box
+  let n_next = coll_node_next
+  let px1 = placed_x1
+  let px2 = placed_x2
+  let py1 = placed_y1
+  let py2 = placed_y2
+
+  //Function body
+  for (let y = gy1; y <= gy2; y++) {
+    let row_off = y*coll_cols
+    for (let x = gx1; x <= gx2; x++) {
+      let cell = row_off + x
+      if (c_gen[cell] !== gen)
+        continue
+      for (let i = c_head[cell]; i !== -1; i = n_next[i]) {
+        let bi = n_box[i]
+        if (
+          x1 < px2[bi] + LABEL_COLLISION_PAD_X &&
+          x2 > px1[bi] - LABEL_COLLISION_PAD_X &&
+          y1 < py2[bi] + pad_y &&
+          y2 > py1[bi] - pad_y
+        )
+          return true
+      }
+    }
+  }
+
+  //Return statement
+  return false
+}
+
+
+/**
  * Inspects exact conflicts for a candidate box `(arg0_x1, arg1_y1, arg2_x2, arg3_y2)` across placed
  * boxes (optionally skipping `arg4_skip_idx`), returning blocker count, last blocker index, and
  * overlap area. Used exclusively during Tier-0 Top-10 single-swap and fallback resolution (`n <= 10`).
@@ -250,6 +322,48 @@ export function findConflictsInLabelGrid (
     last_blocker_idx,
     overlap_area,
   }
+}
+
+
+/**
+ * Tests whether a candidate city duplicates an already-placed normalised display name within
+ * `LABEL_DUPLICATE_NAME_RADIUS_PX` (used by Tier-0 Top-10 so distinct megacities are never dropped).
+ *
+ * @param {number} arg0_sx
+ * @param {number} arg1_sy
+ * @param {string} [arg2_norm_name='']
+ *
+ * @returns {boolean}
+ */
+export function hasNearbyDuplicateLabelName (
+  arg0_sx: number,
+  arg1_sy: number,
+  arg2_norm_name: string = ''
+): boolean {
+  //Convert from parameters
+  let norm_name = arg2_norm_name
+  let sx = arg0_sx
+  let sy = arg1_sy
+
+  //Guard clauses
+  if (placed_count === 0 || !norm_name)
+    return false
+
+  //Declare local instance variables
+  let dup_r2 = LABEL_DUPLICATE_NAME_RADIUS_PX*LABEL_DUPLICATE_NAME_RADIUS_PX
+  let mx = placed_marker_x
+  let my = placed_marker_y
+
+  //Function body
+  for (let i = 0; i < placed_count; i++) {
+    let dx = sx - mx[i]
+    let dy = sy - my[i]
+    if (dx*dx + dy*dy < dup_r2 && placed_names[i] === norm_name)
+      return true
+  }
+
+  //Return statement
+  return false
 }
 
 

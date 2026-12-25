@@ -4,12 +4,15 @@ import { Icon } from '@ui/components/icon'
 import {
   HistoricalBordersConfig,
   StadesterConfig,
+  isAtlasOverlaysEnabled,
+  isAtlasOverlaysLayerId,
   isBorderDatasetMatch,
   isSubadminBorderDatasetId,
   normaliseBorderDatasetId,
   resolveHistoricalBordersAppearance,
 } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
+import { AtlasOverlaysSettings } from '@ui/rightbar/mapmodes/atlas_overlays_settings'
 import { HistoricalBordersSettings } from '@ui/rightbar/mapmodes/historical_borders_settings'
 import { StadesterSettings } from '@ui/rightbar/mapmodes/stadester_settings'
 import { useLocalisation } from '@localisation'
@@ -344,7 +347,8 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
           let is_parent_of_active = Boolean(active_layer && active_layer.parent_id === arg0_layer.id)
           let is_highlighted = is_exact_active || is_parent_of_active
           let years_count = arg0_layer.available_years ? arg0_layer.available_years.length : 0
-          let is_borders = arg0_layer.id === 'dejure_borders' || arg0_layer.id === 'defacto_borders' || arg0_layer.id === 'statistical_borders' || arg0_layer.id === 'detailed_borders' || arg0_layer.id === 'simplified_borders' || arg0_layer.type === 'vector.polygon' || arg0_layer.id.includes('borders')
+          let is_atlas_overlays = isAtlasOverlaysLayerId(arg0_layer.id) || arg0_layer.type === 'vector.atlas_overlays'
+          let is_borders = !is_atlas_overlays && (arg0_layer.id === 'dejure_borders' || arg0_layer.id === 'defacto_borders' || arg0_layer.id === 'statistical_borders' || arg0_layer.id === 'detailed_borders' || arg0_layer.id === 'simplified_borders' || arg0_layer.type === 'vector.polygon' || arg0_layer.id.includes('borders'))
           let is_border_dataset_match = is_borders
             ? isBorderDatasetMatch(historical_borders_config?.dataset, arg0_layer.id)
             : false
@@ -355,12 +359,14 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
           let is_stadester_dataset_match = is_stadester
             ? (arg0_layer.id === 'stadester' || stadester_config?.dataset === arg0_layer.id || (!stadester_config?.dataset && arg0_layer.id === default_stadester_dataset))
             : false
-          let is_vector_overlay = arg0_layer.type === 'vector.points' || is_stadester || is_borders
+          let is_vector_overlay = arg0_layer.type === 'vector.points' || is_stadester || is_borders || is_atlas_overlays
           let is_overlay_active = is_borders
             ? (Boolean(historical_borders_config?.enabled) && is_border_dataset_match)
-            : is_stadester
-              ? (Boolean(stadester_config?.enabled) && is_stadester_dataset_match)
-              : false
+            : is_atlas_overlays
+              ? isAtlasOverlaysEnabled(historical_borders_config)
+              : is_stadester
+                ? (Boolean(stadester_config?.enabled) && is_stadester_dataset_match)
+                : false
 
           return (
             <div
@@ -374,7 +380,12 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                 type="button"
                 onClick={() => {
                   if (accessible) {
-                    if (is_borders && on_change_historical_borders_config) {
+                    if (is_atlas_overlays && on_change_historical_borders_config) {
+                      on_change_historical_borders_config((arg0_prev) => ({
+                        ...arg0_prev,
+                        overlaysEnabled: !isAtlasOverlaysEnabled(arg0_prev),
+                      }))
+                    } else if (is_borders && on_change_historical_borders_config) {
                       on_change_historical_borders_config((arg0_prev) => applyBorderLayerSelection(arg0_prev, arg0_layer, true, basemap))
                     } else if (is_vector_overlay && is_stadester && on_change_stadester_config) {
                       on_change_stadester_config((arg0_prev) => ({
@@ -438,7 +449,12 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                         name={is_borders ? 'historical_borders_dataset' : undefined}
                         checked={is_overlay_active}
                         onChange={() => {
-                          if (is_borders && on_change_historical_borders_config) {
+                          if (is_atlas_overlays && on_change_historical_borders_config) {
+                            on_change_historical_borders_config((arg0_prev) => ({
+                              ...arg0_prev,
+                              overlaysEnabled: !isAtlasOverlaysEnabled(arg0_prev),
+                            }))
+                          } else if (is_borders && on_change_historical_borders_config) {
                             on_change_historical_borders_config((arg0_prev) => applyBorderLayerSelection(arg0_prev, arg0_layer, false, basemap))
                           } else if (is_stadester && on_change_stadester_config) {
                             on_change_stadester_config((arg0_prev) => ({
@@ -472,6 +488,16 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
                   )}
                 </div>
               </button>
+
+              {/* Atlas Overlays Inline Configuration */}
+              {is_atlas_overlays && is_overlay_active && historical_borders_config && on_change_historical_borders_config && (
+                <div className="px-3 pb-3 pt-1 border-t border-border/40 bg-card/60">
+                  <AtlasOverlaysSettings
+                    config={historical_borders_config}
+                    onChangeConfig={on_change_historical_borders_config}
+                  />
+                </div>
+              )}
 
               {/* Historical Borders Inline Configuration */}
               {is_borders && is_overlay_active && historical_borders_config && on_change_historical_borders_config && (

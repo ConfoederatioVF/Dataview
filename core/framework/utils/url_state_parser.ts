@@ -486,6 +486,9 @@ export function parseUrlState (
       let bsa = parseBoolToken(bm.bsa)
       if (bsa !== undefined)
         bord_ov.borderStrokesAboveSettlements = bsa
+      let ov = parseBoolToken(bm.ov)
+      if (ov !== undefined)
+        bord_ov.overlaysEnabled = ov
       let nl = parseBoolToken(bm.nl)
       if (nl !== undefined)
         bord_ov.showNationalLabels = nl

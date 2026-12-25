@@ -4,6 +4,8 @@ import {
   HistoricalBordersConfig,
   StadesterConfig,
   StadesterDatasetId,
+  isAtlasOverlaysEnabled,
+  isAtlasOverlaysLayerId,
   isBorderDatasetMatch,
   isSubadminBorderDatasetId,
   normaliseBorderDatasetId,
@@ -16,6 +18,7 @@ import { resolveEffectiveBorderStrokeColour } from '@common'
 import { Icon } from '@ui/components/icon'
 import { Slider } from '@ui/components/slider'
 import { formatLocalisedString, useLocalisation } from '@localisation'
+import { AtlasOverlaysSettings } from './atlas_overlays_settings'
 import { HistoricalBordersSettings } from './historical_borders_settings'
 import { MapmodeTooltip } from './mapmode_tooltip'
 import { RsnaSettings } from './rsna_settings'
@@ -102,9 +105,10 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
   let has_sub_layers = Boolean(layer.sub_layers && layer.sub_layers.length > 0)
   let has_variable_selectors = Boolean(layer.variable_selectors && Object.keys(layer.variable_selectors).length > 0)
   let is_accessible = is_layer_accessible(layer)
-  let is_borders = layer.id === 'dejure_borders' || layer.id === 'defacto_borders' || layer.id === 'statistical_borders' || layer.id === 'detailed_borders' || layer.id === 'simplified_borders' || layer.type === 'vector.polygon' || layer.id.includes('borders')
+  let is_atlas_overlays = isAtlasOverlaysLayerId(layer.id) || layer.type === 'vector.atlas_overlays'
+  let is_borders = !is_atlas_overlays && (layer.id === 'dejure_borders' || layer.id === 'defacto_borders' || layer.id === 'statistical_borders' || layer.id === 'detailed_borders' || layer.id === 'simplified_borders' || layer.type === 'vector.polygon' || layer.id.includes('borders'))
   let is_stadester = layer.id.includes('stadester')
-  let is_vector_overlay = layer.type === 'vector.points' || is_stadester || is_borders
+  let is_vector_overlay = layer.type === 'vector.points' || is_stadester || is_borders || is_atlas_overlays
   let is_toggleable_raster = Boolean(
     !is_vector_overlay &&
     !has_sub_layers &&
@@ -141,9 +145,11 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
     : false
   is_overlay_active = is_borders
     ? (Boolean(historical_borders_config?.enabled) && is_border_dataset_match)
-    : is_stadester
-      ? (Boolean(stadester_config?.enabled) && is_stadester_dataset_match)
-      : false
+    : is_atlas_overlays
+      ? isAtlasOverlaysEnabled(historical_borders_config)
+      : is_stadester
+        ? (Boolean(stadester_config?.enabled) && is_stadester_dataset_match)
+        : false
 
   let show_seaborne_opacity = Boolean(is_active && has_seaborne_opacity_config && on_change_non_land_opacity)
   let seaborne_opacity_value = has_seaborne_opacity_config
@@ -180,8 +186,18 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
         <div className="border border-border/70 bg-card/40 mb-1">
           <MapmodeTooltip name={layer.name} unit={layer.unit}>
             <div
+              data-atlas-layer={(is_borders || is_atlas_overlays) ? layer.id : undefined}
               onClick={() => {
-                if (is_borders) {
+                if (is_atlas_overlays) {
+                  if (set_historical_borders_config) {
+                    set_historical_borders_config((arg0_prev) => ({
+                      ...arg0_prev,
+                      overlaysEnabled: !isAtlasOverlaysEnabled(arg0_prev),
+                    }))
+                  } else if (on_select_layer) {
+                    on_select_layer(layer.id)
+                  }
+                } else if (is_borders) {
                   if (set_historical_borders_config) {
                     set_historical_borders_config((arg0_prev) => {
                       let is_currently_active = arg0_prev.enabled && isBorderDatasetMatch(arg0_prev.dataset, layer.id)
@@ -256,16 +272,13 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                     )
                   )}
                 </span>
-                {is_borders && (
-                  <Icon name="flag" className="text-primary text-xs shrink-0" />
-                )}
                 <span className="text-xs truncate">{layer.name}</span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="text-[10px] text-muted-foreground font-mono">
                   {is_overlay_active ? t.mapmodes.overlayOn : t.mapmodes.overlayOff}
                 </span>
-                {(is_stadester || is_borders) && (
+                {(is_stadester || is_borders || is_atlas_overlays) && (
                   <Icon
                     name={is_overlay_active ? 'expand_less' : 'expand_more'}
                     className="text-xs text-muted-foreground"
@@ -274,6 +287,15 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
               </div>
             </div>
           </MapmodeTooltip>
+
+          {is_atlas_overlays && is_overlay_active && historical_borders_config && set_historical_borders_config && (
+            <div className="p-2 border-t border-border/60 bg-card/60 space-y-1 text-xs">
+              <AtlasOverlaysSettings
+                config={historical_borders_config}
+                onChangeConfig={set_historical_borders_config}
+              />
+            </div>
+          )}
 
           {is_borders && is_overlay_active && historical_borders_config && set_historical_borders_config && (
             <div className="p-2 border-t border-border/60 bg-card/60 space-y-1 text-xs">

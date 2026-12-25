@@ -723,16 +723,22 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             let sprite = atlas_result.entries[i]
             if (!sprite)
               continue
-            let anchor = d.labelAnchor === 'end' ? 'end' : 'start'
+            let anchor: 'start' | 'end' | 'middle' = d.labelAnchor === 'end' ? 'end' : (d.labelAnchor === 'middle' ? 'middle' : 'start')
             let default_gap = calcLabelMarkerGapPx(d.pixelRadius)
-            let near_edge_x: number
-            if (d.labelOffsetX !== undefined) {
-              near_edge_x = anchor === 'end' ? (d.labelOffsetX + label_pad_x) : (d.labelOffsetX - label_pad_x)
+            let base_ox: number
+            let base_oy = d.labelOffsetY !== undefined ? d.labelOffsetY : 0
+            if (anchor === 'middle') {
+              base_ox = d.labelOffsetX !== undefined ? d.labelOffsetX : 0
             } else {
-              near_edge_x = anchor === 'end' ? -default_gap : default_gap
+              let near_edge_x: number
+              if (d.labelOffsetX !== undefined) {
+                near_edge_x = anchor === 'end' ? (d.labelOffsetX + label_pad_x) : (d.labelOffsetX - label_pad_x)
+              } else {
+                near_edge_x = anchor === 'end' ? -default_gap : default_gap
+              }
+              base_ox = anchor === 'end' ? (near_edge_x - STADESTER_HALO_OUTER_PX) : (near_edge_x + STADESTER_HALO_OUTER_PX)
             }
-            let base_ox = anchor === 'end' ? (near_edge_x - STADESTER_HALO_OUTER_PX) : (near_edge_x + STADESTER_HALO_OUTER_PX)
-            let sprite_offset = computeHaloSpritePixelOffset([base_ox, 0], sprite, anchor, 'center')
+            let sprite_offset = computeHaloSpritePixelOffset([base_ox, base_oy], sprite, anchor, 'center')
             halo_items.push({
               ...d,
               _haloPixelOffset: sprite_offset,
@@ -829,7 +835,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               let rgba = getCapitalColorRgba(d, options.stadesterConfig, undefined, is_light_label_bg)
               return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
             },
-            getTextAnchor: (d: any) => d.labelAnchor === 'end' ? 'end' : 'start',
+            getTextAnchor: (d: any) => d.labelAnchor === 'end' ? 'end' : (d.labelAnchor === 'middle' ? 'middle' : 'start'),
             getAlignmentBaseline: 'center',
             updateTriggers: {
               getBackgroundColor: [
@@ -863,8 +869,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               ],
             },
             getPixelOffset: (d: any) => (
-              d.labelOffsetX !== undefined
-                ? [d.labelOffsetX, 0]
+              (d.labelOffsetX !== undefined || d.labelOffsetY !== undefined)
+                ? [d.labelOffsetX !== undefined ? d.labelOffsetX : (calcLabelMarkerGapPx(d.pixelRadius) + label_pad_x), d.labelOffsetY ?? 0]
                 : [calcLabelMarkerGapPx(d.pixelRadius) + label_pad_x, 0]
             ),
             background: label_bg_alpha > 0,

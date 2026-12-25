@@ -16,16 +16,16 @@ export interface MiddleAlignedLabelBox {
 
 export type ViewportAlignedLabelBox = MiddleAlignedLabelBox
 
-export let LABEL_COLLISION_PAD_X = 4
-export let LABEL_COLLISION_PAD_Y = 2
+export let LABEL_COLLISION_PAD_X = 3
+export let LABEL_COLLISION_PAD_Y = 1.5
 export let LABEL_DOT_GAP_PX = 3
 export let LABEL_DUPLICATE_NAME_RADIUS_PX = 44
 export let LABEL_FONT_MAX_PX = 15
 export let LABEL_FONT_MIN_PX = 10
-export let LABEL_HEIGHT_PAD_PX = 4
-export let LABEL_HEIGHT_SCALE = 1.15
+export let LABEL_HEIGHT_PAD_PX = 3
+export let LABEL_HEIGHT_SCALE = 0.96
 export let LABEL_MAX_MARKER_RAD_PX = 7
-export let LABEL_MIN_MARKER_DIST_PX = 13
+export let LABEL_MIN_MARKER_DIST_PX = 12
 export let LABEL_MIN_WIDTH_PX = 16
 export let LABEL_PILL_PAD_X = 8
 export let LABEL_SLOT_COUNT = 2

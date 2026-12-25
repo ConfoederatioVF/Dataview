@@ -9,6 +9,7 @@
   exactOverrides: {
     "queensland": "QLD",
     "victoria": "Vic",
+    "principality of monaco": "Mo.",
 
     "abbasid caliphate": "Abbasids",
     "abbasid caliphate/buyid dynasty": "Buyids",

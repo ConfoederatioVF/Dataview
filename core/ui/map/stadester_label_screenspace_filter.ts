@@ -758,7 +758,7 @@ export function filterStadesterLabelsInScreenspace (
             arg3_cy2 > acc_y1[a] - LABEL_COLLISION_PAD_Y
           )
             return false
-          let m_pad = acc_mr[a] + 2
+          let m_pad = acc_mr[a] + 1.5
           if (
             arg0_cx1 < acc_mx[a] + m_pad &&
             arg2_cx2 > acc_mx[a] - m_pad &&
@@ -867,7 +867,7 @@ export function filterStadesterLabelsInScreenspace (
       acc_y2[acc_count] = box_y2
       acc_mx[acc_count] = sx
       acc_my[acc_count] = sy
-      acc_mr[acc_count] = Math.max(3.25, Math.min(LABEL_MAX_MARKER_RAD_PX, rad))
+      acc_mr[acc_count] = Math.max(3.25, Math.min(6, rad))
       acc_names[acc_count] = norm_name
       acc_count++
     }

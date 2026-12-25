@@ -144,7 +144,7 @@ export function collidesInLabelGrid (
   let mx = placed_marker_x
   let my = placed_marker_y
   for (let i = 0; i < placed_count; i++) {
-    let pad = mr[i] + 2
+    let pad = mr[i] + 1.5
     if (
       x1 < mx[i] + pad &&
       x2 > mx[i] - pad &&
@@ -231,7 +231,7 @@ export function insertLabelIntoGrid (
   arg7_norm_name: string = ''
 ): void {
   //Convert from parameters
-  let marker_rad = Math.max(3.25, Math.min(LABEL_MAX_MARKER_RAD_PX, arg6_marker_rad))
+  let marker_rad = Math.max(3.25, Math.min(6, arg6_marker_rad))
   let marker_x = arg4_marker_x
   let marker_y = arg5_marker_y
   let norm_name = arg7_norm_name

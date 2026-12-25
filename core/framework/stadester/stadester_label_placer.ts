@@ -533,13 +533,11 @@ export function placeColumnarViewportLabels (
     }
   }
 
-  //Exact monotonic population-floor eligibility check matching 24h-ago heuristics
+  //Exact monotonic population-floor eligibility check for non-capitals matching 24h-ago heuristics
   let apply_pop_floor = false
   if (req.heuristicCulling && min_pop_floor > 1) {
-    let above_floor = cap_cands.length
-    if (above_floor > thresholds.maxLabels) {
-      apply_pop_floor = true
-    } else if (stream_mode === 'slice_desc') {
+    let above_floor = 0
+    if (stream_mode === 'slice_desc') {
       for (let i = 0; i < slice.count; i++) {
         if (show_capitals && cap_arr[i] === 1)
           continue
@@ -598,10 +596,13 @@ export function placeColumnarViewportLabels (
     }
   }
 
-  resetLabelCollisionGrid(window_w, window_h, effective_max_labels)
+  let cap_label_limit = effective_max_labels
+  resetLabelCollisionGrid(window_w, window_h, Math.min(2000, effective_max_labels*2))
+  let placed_cap_count = 0
   let placed_idx_set = new Set<number>()
   let placed_labels: WorkerPlacedLabel[] = []
-  let scanned = 0
+  let placed_non_cap_count = 0
+  let tier_scanned = 0
 
   let calcRad = (arg0_pop: number): number => {
     let ratio = arg0_pop > 0 ? arg0_pop*INV_100K : 0
@@ -610,7 +611,7 @@ export function placeColumnarViewportLabels (
     return Math.max(ctx.min_radius, Math.min(ctx.max_radius, raw_rad))
   }
 
-  let tryPlace = (arg0_s_idx: number, arg1_is_c: boolean): boolean => {
+  let tryPlace = (arg0_s_idx: number, arg1_is_c: boolean, arg2_tier_limit: number): boolean => {
     let s_idx = arg0_s_idx
     if (placed_idx_set.has(s_idx))
       return false
@@ -625,7 +626,7 @@ export function placeColumnarViewportLabels (
     if (!isCityMarkerInViewport(sx, sy, rad, window_w, window_h))
       return false
 
-    scanned++
+    tier_scanned++
 
     let em_w = getCachedShortNameEm(slice, render_cache, s_idx, req.displayOptions)
     if (em_w <= 0)
@@ -714,23 +715,29 @@ export function placeColumnarViewportLabels (
 
     placed_idx_set.add(s_idx)
     placed_labels.push(placed_entry)
-
-    return placed_labels.length >= effective_max_labels
-  }
-
-  //Tier 1: Capitals strictly descending by population
-  let limit_hit = false
-  for (let i = 0; i < cap_cands.length && scanned < max_candidates; i++) {
-    if (tryPlace(cap_cands[i], true)) {
-      limit_hit = true
-      break
+    if (arg1_is_c) {
+      placed_cap_count++
+      return placed_cap_count >= arg2_tier_limit
     }
+    placed_non_cap_count++
+    return placed_non_cap_count >= arg2_tier_limit
   }
 
-  //Tier 2: Non-capitals strictly descending by population (honouring monotonic population floor)
-  if (!limit_hit) {
+  //Tier 1: Capitals strictly descending by population (independent scan budget so capitals never starve non-capitals)
+  tier_scanned = 0
+  for (let i = 0; i < cap_cands.length && tier_scanned < max_candidates; i++) {
+    if (tryPlace(cap_cands[i], true, cap_label_limit))
+      break
+  }
+
+  //Tier 2: Non-capitals strictly descending by population (honouring monotonic 24h-ago population floor)
+  let non_cap_label_limit = req.heuristicCulling
+    ? Math.max(effective_max_labels - placed_cap_count, Math.round(effective_max_labels*0.85))
+    : Math.max(0, effective_max_labels - placed_cap_count)
+  tier_scanned = 0
+  if (non_cap_label_limit > 0) {
     if (stream_mode === 'slice_desc') {
-      for (let i = 0; i < slice.count && scanned < max_candidates; i++) {
+      for (let i = 0; i < slice.count && tier_scanned < max_candidates; i++) {
         if (show_capitals && cap_arr[i] === 1)
           continue
         let pop = pops[i]
@@ -740,12 +747,12 @@ export function placeColumnarViewportLabels (
           break
         if (!inBbox(i))
           continue
-        if (tryPlace(i, false))
+        if (tryPlace(i, false, non_cap_label_limit))
           break
       }
     } else if (stream_mode === 'sel_asc' && ctx.selected_idxs) {
       let sel_idxs = ctx.selected_idxs
-      for (let i = ctx.p_len - 1; i >= 0 && scanned < max_candidates; i--) {
+      for (let i = ctx.p_len - 1; i >= 0 && tier_scanned < max_candidates; i--) {
         let s_idx = sel_idxs[i]
         if (show_capitals && cap_arr[s_idx] === 1)
           continue
@@ -754,12 +761,12 @@ export function placeColumnarViewportLabels (
           break
         if (!inBbox(s_idx))
           continue
-        if (tryPlace(s_idx, false))
+        if (tryPlace(s_idx, false, non_cap_label_limit))
           break
       }
     } else if (stream_mode === 'two_desc' && ctx.raw_selected_idxs) {
       let raw_idxs = ctx.raw_selected_idxs
-      for (let i = 0; i < ctx.p_len && scanned < max_candidates; i++) {
+      for (let i = 0; i < ctx.p_len && tier_scanned < max_candidates; i++) {
         let s_idx = raw_idxs[i]
         if (show_capitals && cap_arr[s_idx] === 1)
           continue
@@ -768,15 +775,15 @@ export function placeColumnarViewportLabels (
           break
         if (!inBbox(s_idx))
           continue
-        if (tryPlace(s_idx, false))
+        if (tryPlace(s_idx, false, non_cap_label_limit))
           break
       }
     } else if (non_cap_sorted_fallback) {
-      for (let i = 0; i < non_cap_sorted_fallback.length && scanned < max_candidates; i++) {
+      for (let i = 0; i < non_cap_sorted_fallback.length && tier_scanned < max_candidates; i++) {
         let s_idx = non_cap_sorted_fallback[i]
         if (apply_pop_floor && pops[s_idx] < min_pop_floor)
           break
-        if (tryPlace(s_idx, false))
+        if (tryPlace(s_idx, false, non_cap_label_limit))
           break
       }
     }

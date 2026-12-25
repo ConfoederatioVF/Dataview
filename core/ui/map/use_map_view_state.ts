@@ -20,6 +20,82 @@ import {
   resetSmoothPinchState,
 } from './smooth_controllers'
 
+export interface MapCameraSnapshot {
+  camera: UrlCameraState
+  projection: ProjectionType
+}
+
+type MapCameraListener = (arg0_snapshot: MapCameraSnapshot) => void
+
+let active_map_camera_applier: ((arg0_patch: Partial<UrlCameraState>) => void) | null = null
+let latest_map_camera_snapshot: MapCameraSnapshot = {
+  camera: {
+    bearing: 0,
+    lat: 20,
+    lng: 0,
+    pitch: 0,
+    zoom: 1.2,
+  },
+  projection: 'Mercator',
+}
+let map_camera_listeners = new Set<MapCameraListener>()
+
+
+/**
+ * Applies a partial geographic camera update (`lng`, `lat`, `zoom`, `bearing`, `pitch`)
+ * directly to the active map projection view state.
+ *
+ * @param {Partial<UrlCameraState>} arg0_patch
+ *
+ * @returns {void}
+ */
+export function applyLiveMapCameraPatch (arg0_patch: Partial<UrlCameraState>): void {
+  //Convert from parameters
+  let patch = arg0_patch
+
+  //Guard clauses
+  if (!active_map_camera_applier)
+    return
+
+  //Function body
+  active_map_camera_applier(patch)
+}
+
+
+/**
+ * Returns the latest live geographic camera snapshot and active projection.
+ *
+ * @returns {MapCameraSnapshot}
+ */
+export function getLatestMapCameraSnapshot (): MapCameraSnapshot {
+  //Return statement
+  return {
+    camera: { ...latest_map_camera_snapshot.camera },
+    projection: latest_map_camera_snapshot.projection,
+  }
+}
+
+
+/**
+ * Subscribes to live geographic camera changes for UI controls such as Fine-tune Position.
+ *
+ * @param {MapCameraListener} arg0_listener
+ *
+ * @returns {() => void}
+ */
+export function subscribeMapCamera (arg0_listener: MapCameraListener): () => void {
+  //Convert from parameters
+  let listener = arg0_listener
+
+  //Function body
+  map_camera_listeners.add(listener)
+
+  //Return statement
+  return () => {
+    map_camera_listeners.delete(listener)
+  }
+}
+
 export interface MapViewStateOptions {
   allCamerasRef?: React.MutableRefObject<Partial<Record<ProjectionType, UrlCameraState>>>
   cameraStateRef?: React.MutableRefObject<UrlCameraState>
@@ -194,6 +270,35 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
       }))
     }
   }, [heightmap_config.enabled, initial_camera?.pitch, set_proj_view_states])
+
+  useEffect(() => {
+    active_map_camera_applier = (arg0_patch: Partial<UrlCameraState>) => {
+      if (arg0_patch.pitch !== undefined || arg0_patch.bearing !== undefined)
+        suppress_next_heightmap_tilt_ref.current = true
+      set_proj_view_states((arg0_prev) => {
+        let base_vs = arg0_prev[projection]
+        let cur_cam = extractCameraLngLat(projection, base_vs)
+        let merged_cam: UrlCameraState = {
+          bearing: arg0_patch.bearing !== undefined ? arg0_patch.bearing : cur_cam.bearing,
+          lat: arg0_patch.lat !== undefined ? arg0_patch.lat : cur_cam.lat,
+          lng: arg0_patch.lng !== undefined ? arg0_patch.lng : cur_cam.lng,
+          pitch: arg0_patch.pitch !== undefined ? arg0_patch.pitch : cur_cam.pitch,
+          zoom: arg0_patch.zoom !== undefined ? arg0_patch.zoom : cur_cam.zoom,
+        }
+        let next_vs = applyCameraLngLatToViewState(projection, merged_cam, base_vs)
+        if (projection === 'Mercator')
+          next_vs = clampMercatorViewState(next_vs)
+        emitStadesterViewStateSync(projection, next_vs)
+        return {
+          ...arg0_prev,
+          [projection]: next_vs,
+        }
+      })
+    }
+    return () => {
+      active_map_camera_applier = null
+    }
+  }, [projection, set_proj_view_states])
 
   useEffect(() => {
     if (!register_camera_setter)
@@ -474,6 +579,15 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   }
 
   useEffect(() => {
+    latest_map_camera_snapshot = {
+      camera: { ...current_geo_camera },
+      projection,
+    }
+    if (map_camera_listeners.size > 0) {
+      map_camera_listeners.forEach((arg0_listener) => {
+        arg0_listener(latest_map_camera_snapshot)
+      })
+    }
     if (on_camera_commit_ref.current)
       on_camera_commit_ref.current(current_geo_camera)
   }, [

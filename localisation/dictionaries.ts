@@ -283,14 +283,20 @@ export interface LocalisationConfig {
   infoPanel: {
     activeCount: string
     activeRenderingModes: string
+    bearing?: string
     desktop: string
     desktopControls: string
+    fineTunePosition?: string
+    latitude?: string
+    longitude?: string
     mobile: string
     mobileControls: string
     navigationShortcuts: string
     noActiveMapmodes: string
+    pitch?: string
     projection: string
     tilt: string
+    zoom?: string
   }
   mapmodes: {
     activeCount: string

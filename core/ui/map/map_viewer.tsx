@@ -1179,6 +1179,12 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     ? (hovered_city?.region ? hovered_city.region.toLowerCase().trim() : null)
     : null
 
+  let use_prefixed_national_labels = Boolean(
+    is_historical_borders_active &&
+    historical_borders_config?.showNationalLabels &&
+    historical_borders_config?.prefixedNationalLabels
+  )
+
   let worker_result = useStadesterWorker({
     borderDataset: border_dataset,
     bordersData: active_borders_for_stadester,
@@ -1190,6 +1196,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     isOgCapture: Boolean(props.isOgCapture),
     isPlaying: is_playing,
     playbackSpeed: playback_speed,
+    prefixedNationalLabels: use_prefixed_national_labels,
     projection,
     selectedCityKey: selected_city_key,
     viewState: proj_view_states[projection],

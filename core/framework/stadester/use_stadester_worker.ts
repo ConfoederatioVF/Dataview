@@ -70,6 +70,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let is_og_capture = Boolean(options.isOgCapture)
   let is_playing = Boolean(options.isPlaying)
   let playback_speed = options.playbackSpeed ?? 1
+  let prefixed_national_labels = Boolean(options.prefixedNationalLabels)
   let projection = options.projection
   let selected_city_key = options.selectedCityKey || null
   let view_state = options.viewState
@@ -202,7 +203,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let timeline_prebake = useStadesterTimelinePrebake({
     borderDataset: effective_border_dataset, config, dataset: effective_dataset, effectiveYear: effective_year, hasResult: has_result, includeAliases: effective_include_aliases,
     includePointsArray: include_points_array, isOgCapture: is_og_capture, isPlaying: is_playing, isViewportActive: is_viewport_active,
-    maxCities: effective_max_cities, minPop: effective_min_pop, playbackSpeed: playback_speed, projection,
+    maxCities: effective_max_cities, minPop: effective_min_pop, playbackSpeed: playback_speed, prefixedNationalLabels: prefixed_national_labels, projection,
     selectedCityKey: selected_city_key, stadesterRevision: stadester_revision + worker_epoch, viewState: view_state,
     viewportBudget: viewport_budget, windowH: window_h, windowW: window_w, workerRef: worker_ref,
   })
@@ -757,7 +758,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       expectWorldStream: needs_world_worker_fetch && !has_prewarmed_world,
       forceEmit: force_sync, includePointsArray: include_points_array, isPlaying: false,
       knownLabelsSig: last_committed_labels_sig_ref.current, knownPickBaseGen: pick_base_gen_ref.current,
-      maxCities: effective_max_cities, minPop: effective_min_pop, projection, reqId: next_req_id,
+      maxCities: effective_max_cities, minPop: effective_min_pop, prefixedNationalLabels: prefixed_national_labels, projection, reqId: next_req_id,
       selectedCityKey: selected_city_key, targetYear: effective_year, viewState: arg1_vs, windowH: window_h, windowW: window_w,
     }))
   }
@@ -839,6 +840,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       includePointsArray: include_points_array,
       maxCities: max_cities,
       minPop: effective_min_pop,
+      prefixedNationalLabels: prefixed_national_labels,
       projection,
       selectedCityKey: selected_city_key,
     })
@@ -905,7 +907,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
         expectWorldStream: needs_world_worker_fetch && !has_prewarmed_world,
         forceEmit: force_for_data, includePointsArray: include_points_array, isPlaying: is_playing,
         knownLabelsSig: last_committed_labels_sig_ref.current, knownPickBaseGen: pick_base_gen_ref.current, maxCities: max_cities, minPop: effective_min_pop,
-        projection, reqId: current_req_id, selectedCityKey: selected_city_key, targetYear: layout_year,
+        prefixedNationalLabels: prefixed_national_labels, projection, reqId: current_req_id, selectedCityKey: selected_city_key, targetYear: layout_year,
         viewState: view_state, windowH: window_h, windowW: window_w,
       }))
     }
@@ -935,7 +937,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     config?.growthPalette, config?.halo, config?.heuristicCulling, config?.filled, config?.labelCollision,
     config?.labelFontSize, config?.largeCityContrast, config?.maxCities, config?.minPop, config?.opacity, config?.populationPalette,
     config?.regionPalette, config?.selectedRegions, config?.excludedRegions, config?.showCapitals, config?.showLabels, enable_viewport_streaming,
-    include_points_array, is_playing, is_timeline_active_for_year, prebuilt_frame, selected_city_key,
+    include_points_array, is_playing, is_timeline_active_for_year, prebuilt_frame, prefixed_national_labels, selected_city_key,
     stadester_revision, projection, view_state, window_h, window_w, worker_epoch,
   ])
 

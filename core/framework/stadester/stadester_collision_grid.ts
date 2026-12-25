@@ -6,6 +6,12 @@ import {
   LABEL_MIN_MARKER_DIST_PX,
 } from './stadester_label_metrics.ts'
 
+export interface LabelGridConflictSummary {
+  blocker_count: number
+  last_blocker_idx: number
+  overlap_area: number
+}
+
 //Reusable flat screenspace collision grid and placed-marker store (zero per-frame heap churn)
 let CELL_H = 32
 let CELL_W = 72
@@ -151,6 +157,130 @@ export function collidesInLabelGrid (
       y1 < my[i] + pad &&
       y2 > my[i] - pad
     )
+      return true
+  }
+
+  //Return statement
+  return false
+}
+
+
+/**
+ * Inspects exact conflicts for a candidate box `(arg0_x1, arg1_y1, arg2_x2, arg3_y2)` across placed
+ * boxes (optionally skipping `arg4_skip_idx`), returning blocker count, last blocker index, and
+ * overlap area. Used exclusively during Tier-0 Top-10 single-swap and fallback resolution (`n <= 10`).
+ *
+ * @param {number} arg0_x1
+ * @param {number} arg1_y1
+ * @param {number} arg2_x2
+ * @param {number} arg3_y2
+ * @param {number} [arg4_skip_idx=-1]
+ *
+ * @returns {LabelGridConflictSummary}
+ */
+export function findConflictsInLabelGrid (
+  arg0_x1: number,
+  arg1_y1: number,
+  arg2_x2: number,
+  arg3_y2: number,
+  arg4_skip_idx: number = -1
+): LabelGridConflictSummary {
+  //Convert from parameters
+  let skip_idx = arg4_skip_idx
+  let x1 = arg0_x1
+  let x2 = arg2_x2
+  let y1 = arg1_y1
+  let y2 = arg3_y2
+
+  //Declare local instance variables
+  let blocker_count = 0
+  let last_blocker_idx = -1
+  let mr = placed_marker_r
+  let mx = placed_marker_x
+  let my = placed_marker_y
+  let overlap_area = 0
+  let px1 = placed_x1
+  let px2 = placed_x2
+  let py1 = placed_y1
+  let py2 = placed_y2
+
+  //Function body
+  for (let i = 0; i < placed_count; i++) {
+    if (i === skip_idx)
+      continue
+    let hit = false
+    if (
+      x1 < px2[i] + LABEL_COLLISION_PAD_X &&
+      x2 > px1[i] - LABEL_COLLISION_PAD_X &&
+      y1 < py2[i] + LABEL_COLLISION_PAD_Y &&
+      y2 > py1[i] - LABEL_COLLISION_PAD_Y
+    ) {
+      hit = true
+      let ox = Math.max(0, Math.min(x2, px2[i]) - Math.max(x1, px1[i]))
+      let oy = Math.max(0, Math.min(y2, py2[i]) - Math.max(y1, py1[i]))
+      overlap_area += ox*oy + 1
+    }
+    let m_pad = mr[i] + 1.5
+    if (
+      x1 < mx[i] + m_pad &&
+      x2 > mx[i] - m_pad &&
+      y1 < my[i] + m_pad &&
+      y2 > my[i] - m_pad
+    ) {
+      hit = true
+      overlap_area += 25
+    }
+    if (hit) {
+      blocker_count++
+      last_blocker_idx = i
+    }
+  }
+
+  //Return statement
+  return {
+    blocker_count,
+    last_blocker_idx,
+    overlap_area,
+  }
+}
+
+
+/**
+ * Tests whether a candidate city duplicates an already-placed normalised display name within
+ * `LABEL_DUPLICATE_NAME_RADIUS_PX` (without enforcing minimum marker distance).
+ *
+ * @param {number} arg0_sx
+ * @param {number} arg1_sy
+ * @param {string} [arg2_norm_name='']
+ *
+ * @returns {boolean}
+ */
+export function hasNearbyDuplicateName (
+  arg0_sx: number,
+  arg1_sy: number,
+  arg2_norm_name: string = ''
+): boolean {
+  //Convert from parameters
+  let norm_name = arg2_norm_name
+  let sx = arg0_sx
+  let sy = arg1_sy
+
+  //Guard clauses
+  if (placed_count === 0 || !norm_name)
+    return false
+
+  //Declare local instance variables
+  let dup_r2 = LABEL_DUPLICATE_NAME_RADIUS_PX*LABEL_DUPLICATE_NAME_RADIUS_PX
+  let mx = placed_marker_x
+  let my = placed_marker_y
+
+  //Function body
+  for (let i = 0; i < placed_count; i++) {
+    if (placed_names[i] !== norm_name)
+      continue
+    let dx = sx - mx[i]
+    let dy = sy - my[i]
+    if (dx*dx + dy*dy < dup_r2)
       return true
   }
 
@@ -335,4 +465,89 @@ export function resetLabelCollisionGrid (
   placed_count = 0
   placed_names.length = 0
   ensurePlacedCapacity(expected_max)
+}
+
+
+/**
+ * Updates an already-committed label box in-place and refreshes spatial hash cells (used only during
+ * Tier-0 Top-10 single-swap resolution when `placed_count <= 10`).
+ *
+ * @param {number} arg0_box_idx
+ * @param {number} arg1_x1
+ * @param {number} arg2_y1
+ * @param {number} arg3_x2
+ * @param {number} arg4_y2
+ *
+ * @returns {void}
+ */
+export function updateLabelBoxInGrid (
+  arg0_box_idx: number,
+  arg1_x1: number,
+  arg2_y1: number,
+  arg3_x2: number,
+  arg4_y2: number
+): void {
+  //Convert from parameters
+  let box_idx = arg0_box_idx
+  let x1 = arg1_x1
+  let x2 = arg3_x2
+  let y1 = arg2_y1
+  let y2 = arg4_y2
+
+  //Guard clauses
+  if (box_idx < 0 || box_idx >= placed_count)
+    return
+
+  //Function body
+  placed_x1[box_idx] = x1
+  placed_y1[box_idx] = y1
+  placed_x2[box_idx] = x2
+  placed_y2[box_idx] = y2
+
+  //O(1) generation bump + re-insert the <= 10 active boxes
+  coll_cur_gen++
+  if (coll_cur_gen >= 0xFFFFFFFE) {
+    coll_cell_gen.fill(0)
+    coll_cur_gen = 1
+  }
+  coll_node_used = 0
+
+  let c_gen = coll_cell_gen
+  let c_head = coll_cell_head
+  let gen = coll_cur_gen
+  let n_box = coll_node_box
+  let n_next = coll_node_next
+  let used = 0
+
+  for (let b = 0; b < placed_count; b++) {
+    let gx1 = Math.max(0, Math.floor((placed_x1[b] - LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
+    let gx2 = Math.min(coll_cols - 1, Math.floor((placed_x2[b] + LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
+    let gy1 = Math.max(0, Math.floor((placed_y1[b] - LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
+    let gy2 = Math.min(coll_rows - 1, Math.floor((placed_y2[b] + LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
+    let needed = used + (gx2 - gx1 + 1)*(gy2 - gy1 + 1)
+    if (needed > coll_node_box.length) {
+      let next_sz = Math.max(needed, coll_node_box.length*2)
+      let nb = new Int32Array(next_sz)
+      let nn = new Int32Array(next_sz)
+      nb.set(coll_node_box)
+      nn.set(coll_node_next)
+      coll_node_box = nb
+      coll_node_next = nn
+      n_box = nb
+      n_next = nn
+    }
+    for (let y = gy1; y <= gy2; y++) {
+      let row_off = y*coll_cols
+      for (let x = gx1; x <= gx2; x++) {
+        let cell = row_off + x
+        let prev_head = c_gen[cell] === gen ? c_head[cell] : -1
+        n_box[used] = b
+        n_next[used] = prev_head
+        c_head[cell] = used
+        c_gen[cell] = gen
+        used++
+      }
+    }
+  }
+  coll_node_used = used
 }

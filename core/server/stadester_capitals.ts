@@ -8,6 +8,9 @@ import {
   parseYearMonthDay,
 } from '../framework/stadester/city_metadata_framework.ts'
 import {
+  compareSharedCapitalEntries,
+} from '../framework/stadester/stadester_border_context.ts'
+import {
   getPrimaryCityNormKey,
   isCityInsideStateBBox,
   selectBestCapitalCandidateForTimeline,
@@ -267,6 +270,17 @@ export function applyStateCapitals (arg0_indexed_record: Record<string, CityInde
         let auth_ivs = matching_ivs.filter((arg0_iv) => arg0_iv.is_authoritative)
         let candidates = auth_ivs.length > 0 ? auth_ivs : matching_ivs
 
+        let city_country_lower = (city.country || '').toLowerCase().trim()
+        let getStateArea = (arg0_s: any): number => {
+          if (!arg0_s)
+            return 0
+          if (arg0_s.area !== undefined && Number.isFinite(Number(arg0_s.area)) && Number(arg0_s.area) > 0)
+            return Number(arg0_s.area)
+          if (Array.isArray(arg0_s.bbox) && arg0_s.bbox.length >= 4)
+            return Math.max(0, (arg0_s.bbox[2] - arg0_s.bbox[0])*(arg0_s.bbox[3] - arg0_s.bbox[1]))
+          return 0
+        }
+
         candidates.sort((arg0_a, arg1_b) => {
           let state_a = getStateById(arg0_a.state_id)
           let state_b = getStateById(arg1_b.state_id)
@@ -274,6 +288,22 @@ export function applyStateCapitals (arg0_indexed_record: Record<string, CityInde
           let inside_b = state_b ? (isCityInsideStateBBox(city, state_b, 0.75) ? 1 : 0) : 1
           if (inside_a !== inside_b)
             return inside_b - inside_a
+
+          let prec = compareSharedCapitalEntries(
+            {
+              area: getStateArea(state_a),
+              polity_name: state_a?.name,
+              state_id: arg0_a.state_id,
+            },
+            {
+              area: getStateArea(state_b),
+              polity_name: state_b?.name,
+              state_id: arg1_b.state_id,
+            },
+            city_country_lower
+          )
+          if (prec !== 0)
+            return prec
 
           let dur_a = (arg0_a.stop_frac !== undefined && arg0_a.start_frac !== undefined) ? (arg0_a.stop_frac - arg0_a.start_frac) : 99999
           let dur_b = (arg1_b.stop_frac !== undefined && arg1_b.start_frac !== undefined) ? (arg1_b.stop_frac - arg1_b.start_frac) : 99999

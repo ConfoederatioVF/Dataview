@@ -65,6 +65,176 @@ let border_lookup_cache = new WeakMap<any[], BorderLookup>()
 let cache_city_key = new Map<string, string>()
 let cache_name_stem = new Map<string, string>()
 let cache_primary_key = new Map<string, string>()
+let shared_border_text_decoder = typeof TextDecoder !== 'undefined' ? new TextDecoder('utf-8') : null
+
+
+/**
+ * Deterministic, transitive precedence comparator for two active polities claiming the same capital city.
+ * Returns `< 0` when `arg0_a` takes precedence over `arg1_b`, `> 0` when `arg1_b` takes precedence,
+ * and `0` on an exact tie.
+ *
+ * Precedence order:
+ * 1. Non-military-occupation over military occupation.
+ * 2. Polity name matching the settlement's country (e.g. `Kingdom of Italy` over `Vatican City State` for Roma).
+ * 3. Strictly larger polity territory area (geodesic/bbox area).
+ * 4. Deterministic fallback by numeric state ID then polity name so array ordering never flips the winner.
+ *
+ * @param {{ area?: number; polity_name?: string; polity_name_lower?: string; state_id?: number | string }} arg0_a
+ * @param {{ area?: number; polity_name?: string; polity_name_lower?: string; state_id?: number | string }} arg1_b
+ * @param {string} [arg2_city_country_lower]
+ *
+ * @returns {number}
+ */
+export function compareSharedCapitalEntries (
+  arg0_a: { area?: number; polity_name?: string; polity_name_lower?: string; state_id?: number | string },
+  arg1_b: { area?: number; polity_name?: string; polity_name_lower?: string; state_id?: number | string },
+  arg2_city_country_lower?: string
+): number {
+  //Convert from parameters
+  let a = arg0_a
+  let b = arg1_b
+  let city_country_lower = arg2_city_country_lower ? arg2_city_country_lower.toLowerCase().trim() : ''
+
+  //Declare local instance variables
+  let a_area = (a?.area !== undefined && Number.isFinite(a.area) && a.area > 0) ? a.area : 0
+  let a_pol = a?.polity_name_lower !== undefined ? a.polity_name_lower : (a?.polity_name || '').toLowerCase().trim()
+  let b_area = (b?.area !== undefined && Number.isFinite(b.area) && b.area > 0) ? b.area : 0
+  let b_pol = b?.polity_name_lower !== undefined ? b.polity_name_lower : (b?.polity_name || '').toLowerCase().trim()
+  let a_is_occ = a_pol.includes('military occupation')
+  let b_is_occ = b_pol.includes('military occupation')
+
+  //Function body
+  if (a_is_occ !== b_is_occ)
+    return a_is_occ ? 1 : -1
+
+  if (city_country_lower) {
+    let a_matches = Boolean(a_pol && (a_pol.includes(city_country_lower) || city_country_lower.includes(a_pol)))
+    let b_matches = Boolean(b_pol && (b_pol.includes(city_country_lower) || city_country_lower.includes(b_pol)))
+    if (a_matches !== b_matches)
+      return a_matches ? -1 : 1
+  }
+
+  if (a_area !== b_area)
+    return b_area - a_area
+
+  let a_sid = a?.state_id !== undefined ? Number(a.state_id) : Infinity
+  let b_sid = b?.state_id !== undefined ? Number(b.state_id) : Infinity
+  if (Number.isFinite(a_sid) && Number.isFinite(b_sid) && a_sid !== b_sid)
+    return a_sid - b_sid
+
+  //Return statement
+  if (a_pol < b_pol)
+    return -1
+  if (a_pol > b_pol)
+    return 1
+  return 0
+}
+
+
+/**
+ * Computes fallback bounding-box area in deg² directly from a border geometry when `area` and `bbox` are absent.
+ *
+ * @param {any} arg0_geometry
+ *
+ * @returns {number}
+ */
+function computeGeometryBBoxArea (arg0_geometry: any): number {
+  //Convert from parameters
+  let geom = arg0_geometry
+
+  //Guard clauses
+  if (!geom)
+    return 0
+
+  //Declare local instance variables
+  let max_x = -Infinity
+  let max_y = -Infinity
+  let min_x = Infinity
+  let min_y = Infinity
+
+  //Function body
+  if (geom.type === 'FlatMultiPolygon' && geom.poly_bboxes && geom.poly_bboxes.length >= 4) {
+    let pbs = geom.poly_bboxes
+    for (let i = 0; i < pbs.length; i += 4) {
+      if (pbs[i] < min_x)
+        min_x = pbs[i]
+      if (pbs[i + 1] < min_y)
+        min_y = pbs[i + 1]
+      if (pbs[i + 2] > max_x)
+        max_x = pbs[i + 2]
+      if (pbs[i + 3] > max_y)
+        max_y = pbs[i + 3]
+    }
+  } else if (geom.type === 'Polygon' && Array.isArray(geom.coordinates?.[0])) {
+    let ring = geom.coordinates[0]
+    for (let i = 0; i < ring.length; i++) {
+      let px = ring[i][0]
+      let py = ring[i][1]
+      if (px < min_x)
+        min_x = px
+      if (px > max_x)
+        max_x = px
+      if (py < min_y)
+        min_y = py
+      if (py > max_y)
+        max_y = py
+    }
+  } else if (geom.type === 'MultiPolygon' && Array.isArray(geom.coordinates)) {
+    for (let i = 0; i < geom.coordinates.length; i++) {
+      let ring = geom.coordinates[i]?.[0]
+      if (!Array.isArray(ring))
+        continue
+      for (let x = 0; x < ring.length; x++) {
+        let px = ring[x][0]
+        let py = ring[x][1]
+        if (px < min_x)
+          min_x = px
+        if (px > max_x)
+          max_x = px
+        if (py < min_y)
+          min_y = py
+        if (py > max_y)
+          max_y = py
+      }
+    }
+  }
+
+  //Return statement
+  return (Number.isFinite(min_x) && Number.isFinite(max_x) && Number.isFinite(min_y) && Number.isFinite(max_y))
+    ? Math.max(0, (max_x - min_x)*(max_y - min_y))
+    : 0
+}
+
+
+/**
+ * Returns `true` when an incoming polity capital entry takes precedence over an existing claimant
+ * for the same settlement city.
+ *
+ * @param {{ area?: number; polity_name?: string; polity_name_lower?: string; state_id?: number | string } | undefined} arg0_existing
+ * @param {{ area?: number; polity_name?: string; polity_name_lower?: string; state_id?: number | string } | undefined} arg1_incoming
+ * @param {string} [arg2_city_country_lower]
+ *
+ * @returns {boolean}
+ */
+export function shouldReplaceSharedCapital (
+  arg0_existing: { area?: number; polity_name?: string; polity_name_lower?: string; state_id?: number | string } | undefined,
+  arg1_incoming: { area?: number; polity_name?: string; polity_name_lower?: string; state_id?: number | string } | undefined,
+  arg2_city_country_lower?: string
+): boolean {
+  //Convert from parameters
+  let city_country_lower = arg2_city_country_lower
+  let existing = arg0_existing
+  let incoming = arg1_incoming
+
+  //Guard clauses
+  if (!existing)
+    return true
+  if (!incoming || existing === incoming)
+    return false
+
+  //Return statement
+  return compareSharedCapitalEntries(incoming, existing, city_country_lower) < 0
+}
 
 
 /**
@@ -190,9 +360,11 @@ export function buildBorderLookup (arg0_features?: any[]): BorderLookup {
       p.strokeColor
     let s_id = p.state_id !== undefined ? String(p.state_id) : (p.id !== undefined ? String(p.id) : undefined)
     let feat_bbox = feat.bbox || p.bbox
-    let feat_area = p.area !== undefined ? Number(p.area) : 0
-    if (!feat_area && feat_bbox && Array.isArray(feat_bbox) && feat_bbox.length >= 4)
+    let feat_area = (p.area !== undefined && Number.isFinite(Number(p.area)) && Number(p.area) > 0) ? Number(p.area) : 0
+    if (feat_area <= 0 && feat_bbox && Array.isArray(feat_bbox) && feat_bbox.length >= 4)
       feat_area = Math.max(0, (feat_bbox[2] - feat_bbox[0])*(feat_bbox[3] - feat_bbox[1]))
+    if (feat_area <= 0 && feat.geometry)
+      feat_area = computeGeometryBBoxArea(feat.geometry)
 
     let feat_meta = {
       area: feat_area,
@@ -290,7 +462,7 @@ export function buildBorderLookup (arg0_features?: any[]): BorderLookup {
 
       if (p.capkey) {
         let existing_k = active_capitals_by_key.get(p.capkey)
-        if (!existing_k || (cap_entry.area > (existing_k.area || 0))) {
+        if (shouldReplaceSharedCapital(existing_k, cap_entry)) {
           active_capitals_by_key.set(p.capkey, cap_entry)
           active_capitals_by_key.set(cap_entry.capkey_lower, cap_entry)
           if (cap_entry.capkey_prim)
@@ -302,7 +474,7 @@ export function buildBorderLookup (arg0_features?: any[]): BorderLookup {
         for (let x = 0; x < names.length; x++) {
           let nm = names[x]
           let existing_n = active_capitals_by_name.get(nm)
-          if (!existing_n || (cap_entry.area > (existing_n.area || 0))) {
+          if (shouldReplaceSharedCapital(existing_n, cap_entry)) {
             active_capitals_by_name.set(nm, cap_entry)
             let n_nfd = NON_ASCII_RE.test(nm) ? nm.normalize('NFD').replace(/[\u0300-\u036f]/g, '') : nm
             let n_has_special = n_nfd.includes('(') || n_nfd.includes('[') || n_nfd.includes('-') || n_nfd.endsWith('h')
@@ -529,7 +701,26 @@ export function extractCompactBorderFeaturesFromBinary (arg0_bin: SubadminBinary
 
   //Function body
   for (let i = 0; i < n0; i++) {
-    let raw_meta = (i < bin.adm0_meta.length && bin.adm0_meta[i]) ? bin.adm0_meta[i] : {}
+    let raw_meta: any = (i < bin.adm0_meta.length && bin.adm0_meta[i]) ? bin.adm0_meta[i] : null
+    if (!raw_meta && bin.lazy_adm0_meta && i < bin.lazy_adm0_meta.meta_ids.length) {
+      let mid = bin.lazy_adm0_meta.meta_ids[i]
+      let j_start = bin.lazy_adm0_meta.json_offsets[mid]
+      let j_end = bin.lazy_adm0_meta.json_offsets[mid + 1]
+      if (j_end > j_start) {
+        try {
+          let view = bin.lazy_adm0_meta.json_bytes.subarray(j_start, j_end)
+          let json_str = shared_border_text_decoder
+            ? shared_border_text_decoder.decode(view)
+            : Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString('utf8')
+          raw_meta = JSON.parse(json_str)
+          bin.adm0_meta[i] = raw_meta
+        } catch {
+          raw_meta = null
+        }
+      }
+    }
+    if (!raw_meta)
+      raw_meta = {}
     let meta = (raw_meta && typeof raw_meta.properties === 'object' && raw_meta.properties)
       ? raw_meta.properties
       : (raw_meta || {})

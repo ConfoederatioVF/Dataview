@@ -6,6 +6,9 @@ import {
   parseYearMonthDay,
 } from '../framework/stadester/city_metadata_framework.ts'
 import {
+  shouldReplaceSharedCapital,
+} from '../framework/stadester/stadester_border_context.ts'
+import {
   getBuggedCitiesSet,
   isCityInsideStateBBox,
   type CityIndexEntry,
@@ -219,20 +222,27 @@ export function getCityByKey (
         if (cap_info) {
           let should_override = true
           if (cap_state && String(cap_info.state_id) !== String(cap_state.state_id)) {
-            let cap_polity = (cap_info.name || '').toLowerCase().trim()
             let cap_state_obj = cap_info.state_id !== undefined ? getStateById(cap_info.state_id) : null
-            let cap_area = cap_state_obj?.bbox ? Math.max(0, (cap_state_obj.bbox[2] - cap_state_obj.bbox[0])*(cap_state_obj.bbox[3] - cap_state_obj.bbox[1])) : 0
-            let city_country = (entry.country || '').toLowerCase().trim()
-            let cap_matches = Boolean(city_country && (cap_polity.includes(city_country) || city_country.includes(cap_polity)))
-            let state_polity = (cap_state.name || '').toLowerCase().trim()
-            let state_area = cap_state.bbox ? Math.max(0, (cap_state.bbox[2] - cap_state.bbox[0])*(cap_state.bbox[3] - cap_state.bbox[1])) : 0
-            let state_matches = Boolean(city_country && (state_polity.includes(city_country) || city_country.includes(state_polity)))
+            let cap_area = (cap_info.area !== undefined && cap_info.area > 0)
+              ? cap_info.area
+              : (cap_state_obj?.bbox ? Math.max(0, (cap_state_obj.bbox[2] - cap_state_obj.bbox[0])*(cap_state_obj.bbox[3] - cap_state_obj.bbox[1])) : 0)
+            let state_area = (cap_state.area !== undefined && Number(cap_state.area) > 0)
+              ? Number(cap_state.area)
+              : (cap_state.bbox ? Math.max(0, (cap_state.bbox[2] - cap_state.bbox[0])*(cap_state.bbox[3] - cap_state.bbox[1])) : 0)
 
-            if (state_matches && !cap_matches) {
-              should_override = false
-            } else if (state_area > cap_area && !cap_matches) {
-              should_override = false
-            }
+            should_override = shouldReplaceSharedCapital(
+              {
+                area: state_area,
+                polity_name: cap_state.name,
+                state_id: cap_state.state_id,
+              },
+              {
+                area: cap_area,
+                polity_name: cap_info.name,
+                state_id: cap_info.state_id,
+              },
+              entry.country
+            )
           }
 
           if (should_override) {

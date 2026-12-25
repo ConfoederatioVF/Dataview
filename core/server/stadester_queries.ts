@@ -7,6 +7,9 @@ import {
   normalizePrimaryCityKey,
 } from '../framework/stadester/city_metadata_framework.ts'
 import {
+  shouldReplaceSharedCapital,
+} from '../framework/stadester/stadester_border_context.ts'
+import {
   getBuggedCitiesSet,
   isCityInsideStateBBox,
   type CityIndexEntry,
@@ -475,24 +478,21 @@ export function getAuthoritativeCapitalsAtYear (
           }
 
           let existing_entry = capitals_by_city.get(best_city.key)
-          let should_set = true
-
-          if (existing_entry) {
-            let city_country = (best_city.country || '').toLowerCase().trim()
-            let exist_area = existing_entry.area || 0
-            let exist_polity = (existing_entry.name || '').toLowerCase().trim()
-            let new_polity = (p.name || '').toLowerCase().trim()
-            let exist_matches_country = Boolean(city_country && (exist_polity.includes(city_country) || city_country.includes(exist_polity)))
-            let new_matches_country = Boolean(city_country && (new_polity.includes(city_country) || city_country.includes(new_polity)))
-
-            if (exist_matches_country && !new_matches_country) {
-              should_set = false
-            } else if (!exist_matches_country && new_matches_country) {
-              should_set = true
-            } else if (exist_area > feat_area) {
-              should_set = false
-            }
-          }
+          let should_set = shouldReplaceSharedCapital(
+            existing_entry
+              ? {
+                  area: existing_entry.area,
+                  polity_name: existing_entry.name,
+                  state_id: existing_entry.state_id,
+                }
+              : undefined,
+            {
+              area: feat_area,
+              polity_name: p.name,
+              state_id: cap_entry.state_id,
+            },
+            best_city.country
+          )
 
           if (should_set) {
             capitals_by_city.set(best_city.key, cap_entry)
@@ -755,24 +755,28 @@ export function getCitiesAtYear (
 
     //Resolve conflicting capital polities in favour of larger country / country-matching polity
     if (cs_cap && cap_state && String(cs_cap.state_id) !== String(cap_rec?.state_id)) {
-      let city_country = (city.country || '').toLowerCase().trim()
-      let cs_name = (cs_cap.name || '').toLowerCase().trim()
       let cs_state = cs_cap.state_id !== undefined ? getStateById(cs_cap.state_id) : null
-      let cs_bbox_area = cs_state?.bbox ? Math.max(0, (cs_state.bbox[2] - cs_state.bbox[0])*(cs_state.bbox[3] - cs_state.bbox[1])) : 0
-      let cs_matches = Boolean(city_country && (cs_name.includes(city_country) || city_country.includes(cs_name)))
-      let state_name = (cap_state.name || '').toLowerCase().trim()
-      let state_bbox_area = cap_state.bbox ? Math.max(0, (cap_state.bbox[2] - cap_state.bbox[0])*(cap_state.bbox[3] - cap_state.bbox[1])) : 0
-      let state_matches = Boolean(city_country && (state_name.includes(city_country) || city_country.includes(state_name)))
+      let cs_area = (cs_cap.area !== undefined && cs_cap.area > 0)
+        ? cs_cap.area
+        : (cs_state?.bbox ? Math.max(0, (cs_state.bbox[2] - cs_state.bbox[0])*(cs_state.bbox[3] - cs_state.bbox[1])) : 0)
+      let state_area = (cap_state.area !== undefined && Number(cap_state.area) > 0)
+        ? Number(cap_state.area)
+        : (cap_state.bbox ? Math.max(0, (cap_state.bbox[2] - cap_state.bbox[0])*(cap_state.bbox[3] - cap_state.bbox[1])) : 0)
 
-      if (state_matches && !cs_matches) {
-        cap_color_val = cap_state.fill_color || cap_color_val
-        cap_state_id = cap_rec?.state_id ?? undefined
-        polity_name = cap_state.name
-      } else if (!state_matches && cs_matches) {
-        cap_color_val = (cs_cap.color && cs_cap.color !== '#FFDC00') ? cs_cap.color : (cs_state?.fill_color || cap_color_val)
-        cap_state_id = cs_cap.state_id
-        polity_name = cs_cap.name
-      } else if (state_bbox_area > cs_bbox_area) {
+      let prefer_state = shouldReplaceSharedCapital(
+        {
+          area: cs_area,
+          polity_name: cs_cap.name,
+          state_id: cs_cap.state_id,
+        },
+        {
+          area: state_area,
+          polity_name: cap_state.name,
+          state_id: cap_rec?.state_id ?? undefined,
+        },
+        city.country
+      )
+      if (prefer_state) {
         cap_color_val = cap_state.fill_color || cap_color_val
         cap_state_id = cap_rec?.state_id ?? undefined
         polity_name = cap_state.name

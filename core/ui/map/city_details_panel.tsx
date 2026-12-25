@@ -9,12 +9,13 @@ import { Icon } from '@ui/components/icon'
 import { SourcesSection } from '@ui/components/sources_section'
 import { UfDate } from '@framework/utils/uf_date'
 import { getMaxTemporalInterpolationGap, isCityCapitalAtYear, resolveHistoricalCityName } from '@framework/stadester/city_metadata_framework.ts'
+import { extractCompactBorderFeaturesFromBinary, shouldReplaceSharedCapital } from '@framework/stadester/stadester_border_context.ts'
 import { resolveRegionDisplayName } from '@framework/stadester/stadester_colours.ts'
 import { useLocalisation } from '@localisation'
 
 export interface CityDetailsPanelProps {
   anchorPos?: { x: number; y: number } | null
-  bordersData?: { features?: any[] } | null
+  bordersData?: { binary?: any; features?: any[] } | null
   cascadeIndex?: number
   city: CityFullRecord | CityPoint | null
   cityKey?: string
@@ -98,7 +99,7 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
   let active_metric_label: string
   let active_metric_tab: 'population' | 'area' | 'density'
   let area_at_year: number | undefined
-  let borders_data: { features?: any[] } | null | undefined
+  let borders_data: { binary?: any; features?: any[] } | null | undefined
   let chart_option: any
   let city: CityFullRecord | CityPoint | null
   let completed_fetch: { fetcher: CityDetailsPanelProps['fetchFullCityRecord']; key: string } | null
@@ -255,17 +256,25 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
     (city as any)?.capital_state_name ||
     (city as any)?.capitalStateName
 
-  if (borders_data && borders_data.features && borders_data.features.length > 0) {
+  let resolved_border_features = (borders_data?.features && borders_data.features.length > 0)
+    ? borders_data.features
+    : (borders_data?.binary ? extractCompactBorderFeaturesFromBinary(borders_data.binary) : null)
+
+  if (resolved_border_features && resolved_border_features.length > 0) {
     let sid = (city as any)?.capital_state_id || (city as any)?.capitalStateId
     let matched_feat = sid !== undefined
-      ? borders_data.features.find((arg0_f: any) => arg0_f.properties?.state_id === sid || arg0_f.properties?.state_id === Number(sid))
+      ? resolved_border_features.find((arg0_f: any) => {
+          let p = arg0_f?.properties || arg0_f
+          return p?.state_id === sid || p?.state_id === Number(sid)
+        })
       : null
+    let matched_props = matched_feat ? (matched_feat.properties || matched_feat) : null
 
-    if (matched_feat?.properties?.is_acapital) {
+    if (matched_props?.is_acapital) {
       is_capital = false
       polity_name = undefined
-    } else if (sid !== undefined && !polity_name && matched_feat?.properties?.name) {
-      polity_name = matched_feat.properties.name
+    } else if (sid !== undefined && !polity_name && matched_props?.name) {
+      polity_name = matched_props.name
       is_capital = true
     }
 
@@ -273,41 +282,44 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
       let c_lat = (city as any)?.rawCoords ? (city as any).rawCoords[1] : ((city as any)?.lat !== undefined ? (city as any).lat : (city?.coords ? city.coords[0] : undefined))
       let c_lon = (city as any)?.rawCoords ? (city as any).rawCoords[0] : ((city as any)?.lon !== undefined ? (city as any).lon : (city?.coords ? city.coords[1] : undefined))
       if (c_lat !== undefined && c_lon !== undefined) {
-        let best_feat: any = null
-        let best_score = -1
+        let best_cand: { area: number; polity_name: string; state_id?: number | string } | null = null
         let city_country = (city?.country || (city as any)?.country || '').toLowerCase().trim()
 
-        for (let feat of borders_data.features) {
-          if (feat.properties?.is_acapital)
+        for (let feat of resolved_border_features) {
+          let props = feat?.properties || feat
+          if (!props || props.is_acapital)
             continue
-          if (feat.properties?.cap_coords && Array.isArray(feat.properties.cap_coords) && feat.properties.cap_coords.length >= 2) {
-            let dist = Math.hypot(c_lon - feat.properties.cap_coords[0], c_lat - feat.properties.cap_coords[1])
+          let cap_coords = (props.cap_coords && Array.isArray(props.cap_coords) && props.cap_coords.length >= 2)
+            ? props.cap_coords
+            : (props.caplong !== undefined && props.caplat !== undefined ? [Number(props.caplong), Number(props.caplat)] : null)
+          if (cap_coords) {
+            let dist = Math.hypot(c_lon - cap_coords[0], c_lat - cap_coords[1])
             if (dist <= 0.20) {
-              if (feat.properties.capkey && (city as any)?.key && feat.properties.capkey !== (city as any).key && feat.properties.capkey !== (city as any).id)
+              if (props.capkey && (city as any)?.key && props.capkey !== (city as any).key && props.capkey !== (city as any).id)
                 continue
 
-              let f_area = feat.properties?.area !== undefined ? Number(feat.properties.area) : 0
-              if (!f_area && feat.bbox)
-                f_area = Math.max(0, (feat.bbox[2] - feat.bbox[0])*(feat.bbox[3] - feat.bbox[1]))
+              let f_bbox = feat?.bbox || props.bbox
+              let f_area = (props.area !== undefined && Number.isFinite(Number(props.area)) && Number(props.area) > 0) ? Number(props.area) : 0
+              if (f_area <= 0 && f_bbox && Array.isArray(f_bbox) && f_bbox.length >= 4)
+                f_area = Math.max(0, (f_bbox[2] - f_bbox[0])*(f_bbox[3] - f_bbox[1]))
 
-              let f_name = (feat.properties?.name || '').toLowerCase().trim()
-              let matches_country = Boolean(city_country && (f_name.includes(city_country) || city_country.includes(f_name)))
-
-              let score = (matches_country ? 1e12 : 0) + (f_area || 0)
-              if (score > best_score) {
-                best_score = score
-                best_feat = feat
+              let cand = {
+                area: f_area,
+                polity_name: props.name || '',
+                state_id: props.state_id,
               }
+              if (!best_cand || shouldReplaceSharedCapital(best_cand, cand, city_country))
+                best_cand = cand
             }
           }
         }
 
-        if (best_feat) {
+        if (best_cand) {
           is_capital = true
-          if (!polity_name && best_feat.properties.name)
-            polity_name = best_feat.properties.name
-          if ((city as any) && !(city as any).capital_state_id && best_feat.properties.state_id !== undefined) {
-            (city as any).capital_state_id = best_feat.properties.state_id
+          if (!polity_name && best_cand.polity_name)
+            polity_name = best_cand.polity_name
+          if ((city as any) && !(city as any).capital_state_id && best_cand.state_id !== undefined) {
+            (city as any).capital_state_id = best_cand.state_id
           }
         }
       }

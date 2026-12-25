@@ -4,6 +4,9 @@ import {
   normalizePrimaryCityKey,
 } from '../../framework/stadester/city_metadata_framework.ts'
 import {
+  shouldReplaceSharedCapital,
+} from '../../framework/stadester/stadester_border_context.ts'
+import {
   doesCityMatchCapitalName,
   getShortCityLabel,
   isCityInsideBorderFeature,
@@ -166,27 +169,9 @@ export function buildAuthoritativeCapitalsByCity (
 
     if (best_city) {
       let existing = authoritative_capitals_by_city.get(best_city.key)
-      let should_set = true
+      let city_country = (best_city.country || '').toLowerCase().trim()
 
-      if (existing) {
-        let city_country = (best_city.country || '').toLowerCase().trim()
-        let exist_area = existing.area || 0
-        let exist_polity = (existing.polity_name || '').toLowerCase().trim()
-        let new_polity = (cap.polity_name || '').toLowerCase().trim()
-        let exist_matches_country = Boolean(city_country && (exist_polity.includes(city_country) || city_country.includes(exist_polity)))
-        let new_area = cap.area || 0
-        let new_matches_country = Boolean(city_country && (new_polity.includes(city_country) || city_country.includes(new_polity)))
-
-        if (exist_matches_country && !new_matches_country) {
-          should_set = false
-        } else if (!exist_matches_country && new_matches_country) {
-          should_set = true
-        } else if (exist_area > new_area) {
-          should_set = false
-        }
-      }
-
-      if (should_set) {
+      if (shouldReplaceSharedCapital(existing, cap, city_country)) {
         if (best_city.key)
           authoritative_capitals_by_city.set(best_city.key, cap)
         if (best_city.id)
@@ -646,6 +631,7 @@ export function reconcileCitiesWithAuthoritativeBorders (
   }
 
   //2. Spatial resolution via 0.25-deg integer spatial grid
+  let pass2_cap_by_index = new Map<number, any>()
   if (active_capitals_list && active_capitals_list.length > 0) {
     for (let i = 0; i < active_capitals_list.length; i++) {
       let cap = active_capitals_list[i]
@@ -717,18 +703,33 @@ export function reconcileCitiesWithAuthoritativeBorders (
       }
 
       if (closest_index !== -1) {
-        let resolved_color = (cap.color && cap.color !== '#FFDC00') ? cap.color : '#FFDC00'
         let target_city = reconciled[closest_index]
-        reconciled[closest_index] = {
-          ...target_city,
-          capitalColor: resolved_color,
-          capitalOf: cap.polity_name || target_city.capitalOf,
-          capitalStateId: cap.state_id !== undefined ? cap.state_id : target_city.capitalStateId,
-          capital_color: resolved_color,
-          capital_state_id: cap.state_id !== undefined ? cap.state_id : target_city.capital_state_id,
-          capital_state_name: cap.polity_name || target_city.capital_state_name,
-          isCapital: true,
-          is_capital: true,
+        let auth_cap = (target_city.key ? authoritative_capitals_by_city?.get(target_city.key) : undefined) ||
+          (target_city.id ? authoritative_capitals_by_city?.get(String(target_city.id)) : undefined)
+        let existing_cap = pass2_cap_by_index.get(closest_index) || auth_cap
+        let target_country = (target_city.country || '').toLowerCase().trim()
+        let can_claim_closest = !existing_cap || existing_cap === cap || shouldReplaceSharedCapital(existing_cap, cap, target_country)
+
+        if (can_claim_closest) {
+          let cap_sid_str = cap.state_id !== undefined ? String(cap.state_id) : undefined
+          let cap_polity_l = (cap.polity_name || '').toLowerCase().trim()
+          let live_feat = (cap_sid_str ? polity_features?.by_sid?.get(cap_sid_str) : undefined) ||
+            (cap_polity_l ? polity_features?.by_name?.get(cap_polity_l) : undefined)
+          let resolved_color = (cap.color && cap.color !== '#FFDC00')
+            ? cap.color
+            : (live_feat?.color || target_city.capitalColor || target_city.capital_color || '#FFDC00')
+          pass2_cap_by_index.set(closest_index, cap)
+          reconciled[closest_index] = {
+            ...target_city,
+            capitalColor: resolved_color,
+            capitalOf: cap.polity_name || target_city.capitalOf,
+            capitalStateId: cap.state_id !== undefined ? cap.state_id : target_city.capitalStateId,
+            capital_color: resolved_color,
+            capital_state_id: cap.state_id !== undefined ? cap.state_id : target_city.capital_state_id,
+            capital_state_name: cap.polity_name || target_city.capital_state_name,
+            isCapital: true,
+            is_capital: true,
+          }
         }
         assigned_capital_indices.add(closest_index)
 
@@ -739,7 +740,8 @@ export function reconcileCitiesWithAuthoritativeBorders (
             continue
           let nearby_city = reconciled[idx]
           let nearby_sid = nearby_city?.capitalStateId ?? nearby_city?.capital_state_id
-          let same_polity = (cap.state_id === undefined || nearby_sid === undefined || String(nearby_sid) === String(cap.state_id))
+          let same_polity = (cap.state_id !== undefined && nearby_sid !== undefined && String(nearby_sid) === String(cap.state_id)) ||
+            (can_claim_closest && (cap.state_id === undefined || nearby_sid === undefined))
           if (same_polity)
             suppressed_capital_indices.add(idx)
         }

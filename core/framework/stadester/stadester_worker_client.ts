@@ -33,6 +33,7 @@ export interface StadesterLayoutPayloadOptions {
   knownPickBaseGen: number
   maxCities: number
   minPop: number
+  prefixedNationalLabels?: boolean
   projection: ProjectionType
   reqId: number
   selectedCityKey: string | null
@@ -73,6 +74,7 @@ export interface UseStadesterWorkerParams {
   isOgCapture?: boolean
   isPlaying?: boolean
   playbackSpeed?: number
+  prefixedNationalLabels?: boolean
   projection: ProjectionType
   selectedCityKey?: string | null
   viewState: any
@@ -176,6 +178,7 @@ export function buildLayoutViewportMessage (arg0_options: StadesterLayoutPayload
     minPop: options.minPop,
     opacity: (config.opacity !== undefined) ? config.opacity : 0.7,
     populationPalette: config.populationPalette || 'Plasma',
+    prefixedNationalLabels: Boolean(options.prefixedNationalLabels),
     projection: options.projection,
     regionPalette: config.regionPalette || 'Default',
     reqId: options.reqId,
@@ -283,6 +286,7 @@ export function buildStadesterOptsKey (
     includePointsArray: boolean
     maxCities: number
     minPop: number
+    prefixedNationalLabels?: boolean
     projection: ProjectionType
     selectedCityKey: string | null
   }
@@ -310,6 +314,7 @@ export function buildStadesterOptsKey (
     options.maxCities,
     options.minPop,
     config.opacity ?? 0.7,
+    Boolean(options.prefixedNationalLabels),
     config.showCapitals !== false,
     config.showLabels !== false,
     options.includePointsArray,

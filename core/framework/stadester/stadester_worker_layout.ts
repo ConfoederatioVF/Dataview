@@ -54,6 +54,7 @@ export interface ColumnarLayoutRequest {
   maxCities: number
   opacity: number
   populationPalette: string
+  prefixedNationalLabels?: boolean
   projection: string
   regionPalette: string
   selectedCityKey: string | null

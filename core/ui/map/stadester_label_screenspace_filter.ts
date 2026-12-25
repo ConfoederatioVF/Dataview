@@ -322,6 +322,7 @@ function isSameBaseLabelDatum (arg0_a: any, arg1_b: any): boolean {
     a.key === b.key &&
     a.shortName === b.shortName &&
     a.isCapital === b.isCapital &&
+    a.isTop10 === b.isTop10 &&
     a.population === b.population &&
     a.pixelRadius === b.pixelRadius &&
     a.position === b.position &&
@@ -651,17 +652,18 @@ export function filterStadesterLabelsInScreenspace (
       continue
     }
 
+    let is_top10 = Boolean(lbl.isTop10)
     let label_text = typeof lbl.shortName === 'string' ? lbl.shortName : ''
     let norm_name = normaliseLabelNameForDedup(label_text)
 
-    //Reject co-located suburbs and nearby duplicate display names identically to the worker grid
+    //Reject co-located suburbs (non-Top-10) and nearby duplicate display names identically to the worker grid
     if (enable_collision && acc_count > 0) {
       let blocked_by_marker = false
       for (let a = 0; a < acc_count; a++) {
         let dx = sx - acc_mx[a]
         let dy = sy - acc_my[a]
         let d2 = dx*dx + dy*dy
-        if (d2 < min_d2 || (norm_name && d2 < dup_r2 && acc_names[a] === norm_name)) {
+        if ((!is_top10 && d2 < min_d2) || (norm_name && d2 < dup_r2 && acc_names[a] === norm_name)) {
           blocked_by_marker = true
           break
         }
@@ -852,6 +854,54 @@ export function filterStadesterLabelsInScreenspace (
         box_y2 = cs.cy2
         placed_slot = true
         break
+      }
+    }
+
+    //Guaranteed Top-10 fallback: keep the least-overlapping in-viewport horizontal slot clear of Overlay Graphs
+    if (!placed_slot && is_top10) {
+      let best_slot = -1
+      let best_area = Infinity
+      for (let s = 0; s < 2; s++) {
+        let slot_idx = s === 0 ? first_slot : second_slot
+        if (!computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box))
+          continue
+        let cx1 = tmp_aligned_box.box_x1
+        let cx2 = tmp_aligned_box.box_x2
+        let cy1 = tmp_aligned_box.box_y1
+        let cy2 = tmp_aligned_box.box_y2
+        let hit_ex = false
+        if (ex_boxes && ex_boxes.length > 0) {
+          for (let e = 0; e < ex_boxes.length; e++) {
+            let ex = ex_boxes[e]
+            if (cx2 > ex.x1 - 4 && cx1 < ex.x2 + 4 && cy2 > ex.y1 - 4 && cy1 < ex.y2 + 4) {
+              hit_ex = true
+              break
+            }
+          }
+        }
+        if (hit_ex)
+          continue
+        let area = 0
+        if (enable_collision) {
+          for (let a = 0; a < acc_count; a++) {
+            let ox = Math.max(0, Math.min(cx2, acc_x2[a]) - Math.max(cx1, acc_x1[a]))
+            let oy = Math.max(0, Math.min(cy2, acc_y2[a]) - Math.max(cy1, acc_y1[a]))
+            if (ox > 0 && oy > 0)
+              area += ox*oy
+          }
+        }
+        if (area < best_area) {
+          best_area = area
+          best_slot = slot_idx
+        }
+      }
+      if (best_slot !== -1) {
+        computeMiddleAlignedLabelSlot(best_slot, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box)
+        box_x1 = tmp_aligned_box.box_x1
+        box_x2 = tmp_aligned_box.box_x2
+        box_y1 = tmp_aligned_box.box_y1
+        box_y2 = tmp_aligned_box.box_y2
+        placed_slot = true
       }
     }
 

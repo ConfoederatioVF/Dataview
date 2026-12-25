@@ -53,6 +53,7 @@ export interface WorkerProcessedPoint {
   country?: string
   growthRate?: number
   isCapital?: boolean
+  isTop10?: boolean
   key: string
   keyShortHash?: number
   name: string
@@ -73,6 +74,7 @@ export interface WorkerPlacedLabel {
   capitalStateId?: number | string
   country?: string
   isCapital?: boolean
+  isTop10?: boolean
   key: string
   keyShortHash?: number
   labelAnchor?: 'start' | 'end'
@@ -713,7 +715,7 @@ export function computeFullLabelsSignature (
         hash = Math.imul(hash, 16777619)
       }
     }
-    hash ^= lbl.isCapital ? 0x9E : 0x3D
+    hash ^= (lbl.isCapital ? 0x9E : 0x3D) ^ (lbl.isTop10 ? 0x5A : 0)
     hash = Math.imul(hash, 16777619)
 
     let cc = lbl.capitalColor

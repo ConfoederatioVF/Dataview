@@ -210,12 +210,16 @@ export function compareLabelsByPriorityAsc (arg0_a: any, arg1_b: any): number {
 
   //Declare local instance variables
   let a_cap = a?.isCapital ? 1 : 0
-  let b_cap = b?.isCapital ? 1 : 0
   let a_pop = (a?.population !== undefined && !isNaN(a.population)) ? a.population : 0
+  let a_top = a?.isTop10 ? 1 : 0
+  let b_cap = b?.isCapital ? 1 : 0
   let b_pop = (b?.population !== undefined && !isNaN(b.population)) ? b.population : 0
+  let b_top = b?.isTop10 ? 1 : 0
 
   //Function body
-  if (a_cap !== b_cap)
+  if (a_top !== b_top)
+    return a_top - b_top
+  if (a_top === 0 && a_cap !== b_cap)
     return a_cap - b_cap
   if (a_pop !== b_pop)
     return a_pop - b_pop

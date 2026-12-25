@@ -67,6 +67,7 @@ export interface TimelineLayoutTemplate {
   largeCityContrast?: number
   opacity?: number
   populationPalette?: string
+  prefixedNationalLabels?: boolean
   projection: string
   regionPalette?: string
   selectedCityKey?: string | null
@@ -230,6 +231,7 @@ export type WorkerInMessage =
       minPop?: number
       opacity?: number
       populationPalette?: string
+      prefixedNationalLabels?: boolean
       projection: string
       regionPalette?: string
       reqId: number
@@ -582,6 +584,7 @@ export function runPrewarmJitPasses (
     maxCities: (last_msg.maxCities && last_msg.maxCities > 0) ? last_msg.maxCities : 4000,
     opacity: last_msg.opacity ?? 0.7,
     populationPalette: last_msg.populationPalette ?? 'Plasma',
+    prefixedNationalLabels: Boolean(last_msg.prefixedNationalLabels),
     projection: 'Mercator',
     regionPalette: last_msg.regionPalette ?? 'Default',
     selectedCityKey: null,
@@ -645,6 +648,7 @@ export function buildColumnarLayoutRequest (
     maxCities: max_cities_val,
     opacity: msg.opacity !== undefined ? msg.opacity : 0.7,
     populationPalette: msg.populationPalette || 'Plasma',
+    prefixedNationalLabels: Boolean(msg.prefixedNationalLabels),
     projection: msg.projection,
     regionPalette: msg.regionPalette || 'Default',
     selectedCityKey: msg.selectedCityKey || null,

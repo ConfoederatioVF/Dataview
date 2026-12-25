@@ -31,6 +31,7 @@ export interface UseStadesterTimelinePrebakeParams {
   maxCities: number
   minPop: number
   playbackSpeed: number
+  prefixedNationalLabels?: boolean
   projection: ProjectionType
   selectedCityKey: string | null
   stadesterRevision: number
@@ -116,6 +117,7 @@ export function useStadesterTimelinePrebake (
       includePointsArray: p.includePointsArray,
       maxCities: p.maxCities,
       minPop: p.minPop,
+      prefixedNationalLabels: Boolean(p.prefixedNationalLabels),
       projection: p.projection,
       selectedCityKey: p.selectedCityKey,
     })
@@ -235,6 +237,7 @@ export function useStadesterTimelinePrebake (
       largeCityContrast: p.config?.largeCityContrast ?? 1.0,
       opacity: p.config?.opacity !== undefined ? p.config.opacity : 0.7,
       populationPalette: p.config?.populationPalette || 'Plasma',
+      prefixedNationalLabels: Boolean(p.prefixedNationalLabels),
       projection: p.projection,
       regionPalette: p.config?.regionPalette || 'Default',
       selectedCityKey: p.selectedCityKey,
@@ -245,7 +248,7 @@ export function useStadesterTimelinePrebake (
       windowH: p.windowH,
       windowW: p.windowW,
     }
-  }, [is_mobile, p.config, p.includePointsArray, p.projection, p.selectedCityKey, p.viewState, p.windowH, p.windowW])
+  }, [is_mobile, p.config, p.includePointsArray, p.prefixedNationalLabels, p.projection, p.selectedCityKey, p.viewState, p.windowH, p.windowW])
 
   let dispatch_timeline_window = useCallback((
     arg0_win: AlignedTimelineWindow,

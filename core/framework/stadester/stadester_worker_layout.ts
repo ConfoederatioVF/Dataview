@@ -51,6 +51,7 @@ export interface ColumnarLayoutRequest {
   labelAlignment?: StadesterLabelAlignment
   labelCollision: boolean
   labelFontSize?: number
+  labelForceMiddle?: boolean
   labelHalo?: boolean
   largeCityContrast: number
   maxCities: number

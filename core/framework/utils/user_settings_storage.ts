@@ -775,6 +775,7 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (typeof rs.labelCollision === 'boolean') s.labelCollision = rs.labelCollision
     let lfs = clampFiniteNumber(rs.labelFontSize, 0.5, 2.0)
     if (lfs !== undefined) s.labelFontSize = lfs
+    if (typeof rs.labelForceMiddle === 'boolean') s.labelForceMiddle = rs.labelForceMiddle
     if (typeof rs.labelHalo === 'boolean') s.labelHalo = rs.labelHalo
     let lop = clampFiniteNumber(rs.labelOpacity, 0, 1.0)
     if (lop !== undefined) s.labelOpacity = lop

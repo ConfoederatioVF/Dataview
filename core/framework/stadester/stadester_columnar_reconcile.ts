@@ -24,6 +24,9 @@ export {
   isCityInsideBorderFeature,
 }
 import {
+  shouldReplaceSharedCapital,
+} from './stadester_border_context.ts'
+import {
   hasColumnarOtherNames,
   type BorderCapitalEntry,
   type BorderLookup,
@@ -392,6 +395,7 @@ export function reconcileColumnarCapitals (
     bl.active_state_capitals_by_sid.size > 0
   )
 
+  let auth_cap_by_idx = new Map<number, BorderCapitalEntry>()
   let candidate_indices: number[] = []
   let idx_bl: BorderReconcileIndex | null = null
   let pts_grid = new Map<number, number[]>()
@@ -526,7 +530,6 @@ export function reconcileColumnarCapitals (
       touched_caps.sort((arg0_a, arg1_b) => arg0_a - arg1_b)
 
     //Pass 0: Authoritative border capital matching on nearby 0.25-deg candidates
-    let auth_cap_by_idx = new Map<number, BorderCapitalEntry>()
     for (let t = 0; t < touched_caps.length; t++) {
       let cap_i = touched_caps[t]
       let cap = bl.active_capitals_list[cap_i]
@@ -602,22 +605,8 @@ export function reconcileColumnarCapitals (
 
       if (best_idx !== -1) {
         let existing = auth_cap_by_idx.get(best_idx)
-        let should_set = true
-        if (existing) {
-          let m_best = getMeta(best_idx)
-          let cc = m_best.country_l
-          let exist_pol = existing.polity_name_lower
-          let new_pol = cap.polity_name_lower
-          let exist_matches = Boolean(cc && (exist_pol.includes(cc) || cc.includes(exist_pol)))
-          let new_matches = Boolean(cc && (new_pol.includes(cc) || cc.includes(new_pol)))
-          if (exist_matches && !new_matches)
-            should_set = false
-          else if (!exist_matches && new_matches)
-            should_set = true
-          else if (existing.area > cap.area)
-            should_set = false
-        }
-        if (should_set)
+        let m_best = existing ? getMeta(best_idx) : null
+        if (!existing || shouldReplaceSharedCapital(existing, cap, m_best?.country_l))
           auth_cap_by_idx.set(best_idx, cap)
       }
     }
@@ -734,6 +723,7 @@ export function reconcileColumnarCapitals (
   }
 
   //Pass 2: Spatial winner per authoritative capital & suppress secondary nearby non-distinct cities
+  let assigned_cap_by_idx = new Map<number, BorderCapitalEntry>()
   let assigned_cap_idxs = new Set<number>()
   let suppressed_cap_idxs = new Set<number>()
 
@@ -791,16 +781,22 @@ export function reconcileColumnarCapitals (
       }
 
       if (closest_idx !== -1) {
-        let resolved_color = (cap.color && cap.color !== '#FFDC00') ? cap.color : '#FFDC00'
-        setCapitalAt(closest_idx, resolved_color, cap.polity_name || cap_name_by_idx.get(closest_idx), cap.state_id)
-        assigned_cap_idxs.add(closest_idx)
-        for (let y = 0; y < nearby_idxs.length; y++) {
-          let nb_idx = nearby_idxs[y]
-          if (nb_idx === closest_idx)
-            continue
-          let nb_sid = cap_state_id_by_idx.get(nb_idx)
-          if (cap.state_id === undefined || nb_sid === undefined || String(nb_sid) === String(cap.state_id))
-            suppressed_cap_idxs.add(nb_idx)
+        let incumbent = assigned_cap_by_idx.get(closest_idx) || auth_cap_by_idx.get(closest_idx)
+        let m_closest = incumbent && incumbent !== cap ? getMeta(closest_idx) : null
+        let can_claim = !incumbent || incumbent === cap || shouldReplaceSharedCapital(incumbent, cap, m_closest?.country_l)
+        if (can_claim) {
+          let resolved_color = (cap.color && cap.color !== '#FFDC00') ? cap.color : '#FFDC00'
+          setCapitalAt(closest_idx, resolved_color, cap.polity_name || cap_name_by_idx.get(closest_idx), cap.state_id)
+          assigned_cap_by_idx.set(closest_idx, cap)
+          assigned_cap_idxs.add(closest_idx)
+          for (let y = 0; y < nearby_idxs.length; y++) {
+            let nb_idx = nearby_idxs[y]
+            if (nb_idx === closest_idx)
+              continue
+            let nb_sid = cap_state_id_by_idx.get(nb_idx)
+            if (cap.state_id === undefined || nb_sid === undefined || String(nb_sid) === String(cap.state_id))
+              suppressed_cap_idxs.add(nb_idx)
+          }
         }
       }
     }

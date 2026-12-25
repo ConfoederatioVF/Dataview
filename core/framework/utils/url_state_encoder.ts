@@ -379,6 +379,7 @@ export function buildShareUrl (
     let def_lbg = s_defaults.labelBackgroundColor ?? '#000000'
     let def_col = s_defaults.labelCollision ?? true
     let def_lfs = s_defaults.labelFontSize ?? 1.0
+    let def_lfm = s_defaults.labelForceMiddle ?? true
     let def_lh = s_defaults.labelHalo ?? false
     let def_lo = s_defaults.labelOpacity ?? 1.0
     let def_hc = s_defaults.heuristicCulling ?? true
@@ -420,6 +421,8 @@ export function buildShareUrl (
       st_diff.labelCollision = snap.stadesterConfig.labelCollision
     if (snap.stadesterConfig.labelFontSize !== undefined && Math.abs(snap.stadesterConfig.labelFontSize - def_lfs) > 0.005)
       st_diff.labelFontSize = snap.stadesterConfig.labelFontSize
+    if ((snap.stadesterConfig.labelForceMiddle ?? true) !== def_lfm)
+      st_diff.labelForceMiddle = snap.stadesterConfig.labelForceMiddle ?? true
     if (Boolean(snap.stadesterConfig.labelHalo) !== def_lh)
       st_diff.labelHalo = Boolean(snap.stadesterConfig.labelHalo)
     if (snap.stadesterConfig.labelOpacity !== undefined && Math.abs(snap.stadesterConfig.labelOpacity - def_lo) > 0.005)
@@ -922,6 +925,8 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`col:${s.labelCollision ? 1 : 0}`)
   if (s.labelFontSize !== undefined)
     parts.push(`lfs:${formatCompactNumber(s.labelFontSize, 2)}`)
+  if (s.labelForceMiddle !== undefined)
+    parts.push(`lfm:${s.labelForceMiddle ? 1 : 0}`)
   if (s.labelHalo !== undefined)
     parts.push(`lh:${s.labelHalo ? 1 : 0}`)
   if (s.labelOpacity !== undefined)

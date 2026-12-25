@@ -3,9 +3,9 @@ import { SmoothGlobeViewport } from '@framework/stadester/SmoothGlobeViewport.ts
 import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
-  CARTOGRAPHIC_SLOT_COUNT,
   compareLabelsByPriorityAsc,
   computeCartographicLabelSlotLayout,
+  computeViewportAlignedLabelLayout,
   estimateStringLabelWidthPx,
   getCartographicSlotOrder,
   isCityMarkerInViewport,
@@ -31,6 +31,7 @@ export interface ScreenspaceLabelFilterOptions {
   fontReady?: boolean
   labelAlignment?: StadesterLabelAlignment
   labelFontSize?: number
+  labelForceMiddle?: boolean
   labelHalo?: boolean
   outOccupiedBoxes?: ScreenspaceOccupiedBox[]
   previousOutput?: any[] | null
@@ -447,12 +448,13 @@ export function filterStadesterLabelsInScreenspace (
   let label_font_scale = (options.labelFontSize !== undefined && Number.isFinite(options.labelFontSize))
     ? Math.max(0.5, Math.min(2.0, options.labelFontSize))
     : 1.0
+  let label_force_middle = options.labelForceMiddle !== false
   let label_halo = Boolean(options.labelHalo)
   let n = labels.length
   let pad_x = label_halo ? 0 : 4*label_font_scale
   let pad_y = label_halo ? 0 : 2*label_font_scale
   let prev_out = options.previousOutput
-  let slot_order = getCartographicSlotOrder(label_alignment)
+  let slot_order = getCartographicSlotOrder(label_alignment, label_force_middle)
 
   //Function body
   //Ensure ascending priority order (non-capitals ascending first, then capitals ascending last)
@@ -664,47 +666,43 @@ export function filterStadesterLabelsInScreenspace (
     }
 
     let ex_boxes = options.excludedScreenBoxes
+    let any_slot_fitted = false
     let placed_slot = false
     let box_x1 = 0
     let box_x2 = 0
     let box_y1 = 0
     let box_y2 = 0
 
-    for (let slot_rank = 0; slot_rank < CARTOGRAPHIC_SLOT_COUNT; slot_rank++) {
+    let testCandidateBox = (arg0_cx1: number, arg1_cx2: number, arg2_cy1: number, arg3_cy2: number): boolean => {
+      if (ex_boxes && ex_boxes.length > 0) {
+        for (let e = 0; e < ex_boxes.length; e++) {
+          let ex = ex_boxes[e]
+          if (arg1_cx2 > ex.x1 - 4 && arg0_cx1 < ex.x2 + 4 && arg3_cy2 > ex.y1 - 4 && arg2_cy1 < ex.y2 + 4)
+            return false
+        }
+      }
+      if (enable_collision) {
+        for (let a = 0; a < acc_count; a++) {
+          if (arg2_cy1 >= acc_y2[a] + LABEL_COLLISION_PAD_Y || arg3_cy2 <= acc_y1[a] - LABEL_COLLISION_PAD_Y)
+            continue
+          if (arg0_cx1 < acc_x2[a] + LABEL_COLLISION_PAD_X && arg1_cx2 > acc_x1[a] - LABEL_COLLISION_PAD_X)
+            return false
+        }
+      }
+      return true
+    }
+
+    for (let slot_rank = 0; slot_rank < slot_order.length; slot_rank++) {
       let slot_idx = slot_order[slot_rank]
       if (!computeCartographicLabelSlotLayout(slot_idx, sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box, label_halo))
         continue
+      any_slot_fitted = true
       let cx1 = tmp_aligned_box.box_x1
       let cx2 = tmp_aligned_box.box_x2
       let cy1 = tmp_aligned_box.box_y1
       let cy2 = tmp_aligned_box.box_y2
-
-      if (ex_boxes && ex_boxes.length > 0) {
-        let clipped = false
-        for (let e = 0; e < ex_boxes.length; e++) {
-          let ex = ex_boxes[e]
-          if (cx2 > ex.x1 - 4 && cx1 < ex.x2 + 4 && cy2 > ex.y1 - 4 && cy1 < ex.y2 + 4) {
-            clipped = true
-            break
-          }
-        }
-        if (clipped)
-          continue
-      }
-
-      if (enable_collision) {
-        let collides = false
-        for (let a = 0; a < acc_count; a++) {
-          if (cy1 >= acc_y2[a] + LABEL_COLLISION_PAD_Y || cy2 <= acc_y1[a] - LABEL_COLLISION_PAD_Y)
-            continue
-          if (cx1 < acc_x2[a] + LABEL_COLLISION_PAD_X && cx2 > acc_x1[a] - LABEL_COLLISION_PAD_X) {
-            collides = true
-            break
-          }
-        }
-        if (collides)
-          continue
-      }
+      if (!testCandidateBox(cx1, cx2, cy1, cy2))
+        continue
 
       box_x1 = cx1
       box_x2 = cx2
@@ -712,6 +710,22 @@ export function filterStadesterLabelsInScreenspace (
       box_y2 = cy2
       placed_slot = true
       break
+    }
+
+    //Fallback for wide labels near horizontal viewport edges
+    if (!placed_slot && !any_slot_fitted) {
+      computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box, label_alignment, label_force_middle)
+      let cx1 = tmp_aligned_box.box_x1
+      let cx2 = tmp_aligned_box.box_x2
+      let cy1 = tmp_aligned_box.box_y1
+      let cy2 = tmp_aligned_box.box_y2
+      if (testCandidateBox(cx1, cx2, cy1, cy2)) {
+        box_x1 = cx1
+        box_x2 = cx2
+        box_y1 = cy1
+        box_y2 = cy2
+        placed_slot = true
+      }
     }
 
     if (!placed_slot) {

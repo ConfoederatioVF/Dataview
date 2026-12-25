@@ -235,6 +235,7 @@ export function useStadesterTimelinePrebake (
       labelAlignment: p.config?.labelAlignment ?? 'left',
       labelCollision: p.config?.labelCollision !== false,
       labelFontSize: p.config?.labelFontSize ?? 1.0,
+      labelForceMiddle: p.config?.labelForceMiddle !== false,
       labelHalo: Boolean(p.config?.labelHalo),
       largeCityContrast: p.config?.largeCityContrast ?? 1.0,
       opacity: p.config?.opacity !== undefined ? p.config.opacity : 0.7,

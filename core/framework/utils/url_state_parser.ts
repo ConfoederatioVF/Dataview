@@ -405,6 +405,9 @@ export function parseUrlState (
       let lfs = parseNumberToken(sm.lfs, 0.5, 2.0)
       if (lfs !== undefined)
         stad_ov.labelFontSize = lfs
+      let lfm = parseBoolToken(sm.lfm)
+      if (lfm !== undefined)
+        stad_ov.labelForceMiddle = lfm
       let lh = parseBoolToken(sm.lh)
       if (lh !== undefined)
         stad_ov.labelHalo = lh

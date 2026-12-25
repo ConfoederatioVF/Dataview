@@ -256,6 +256,7 @@ function buildDefaultsContext (
       labelBackgroundColor: stad_opts.label_background_color ?? stad_opts.labelBackgroundColor ?? '#000000',
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
       labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
+      labelForceMiddle: stad_opts.label_force_middle ?? stad_opts.labelForceMiddle ?? true,
       labelHalo: stad_opts.label_halo ?? stad_opts.labelHalo ?? false,
       labelOpacity: stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,
       largeCityContrast: stad_opts.large_city_contrast ?? stad_opts.largeCityContrast ?? 1.0,

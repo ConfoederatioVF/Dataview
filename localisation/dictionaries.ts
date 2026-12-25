@@ -401,6 +401,7 @@ export interface LocalisationConfig {
       labelBackgroundColour?: string
       labelCollision: string
       labelFontSize?: string
+      labelForceMiddle?: string
       labelHalo?: string
       labelHaloColour?: string
       labelOpacity?: string

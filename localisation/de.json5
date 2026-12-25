@@ -332,6 +332,7 @@
       labelBackgroundColour: 'Hintergrundfarbe',
       labelCollision: 'Kollisionsausblendung von Beschriftungen',
       labelFontSize: 'Schriftgröße',
+      labelForceMiddle: 'Mittige Ausrichtung erzwingen',
       labelHalo: '2px-Lichthof',
       labelHaloColour: 'Lichthoffarbe',
       labelOpacity: 'Deckkraft der Beschriftungen',

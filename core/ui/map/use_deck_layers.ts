@@ -514,6 +514,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   let enable_label_collision = options.stadesterConfig?.labelCollision !== false
   let label_alignment = options.stadesterConfig?.labelAlignment ?? 'left'
   let label_font_size = options.stadesterConfig?.labelFontSize ?? 1.0
+  let label_force_middle = options.stadesterConfig?.labelForceMiddle !== false
   let label_halo = Boolean(options.stadesterConfig?.labelHalo)
   let viewport_h = Number(options.viewport?.height) || 800
   let viewport_w = Number(options.viewport?.width) || 1280
@@ -535,6 +536,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         fontReady: Boolean(options.fontReady),
         labelAlignment: label_alignment,
         labelFontSize: label_font_size,
+        labelForceMiddle: label_force_middle,
         labelHalo: label_halo,
         outOccupiedBoxes: occupied_boxes,
         previousOutput: prev_screenspace_labels_ref.current,
@@ -546,6 +548,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     enable_label_collision,
     label_alignment,
     label_font_size,
+    label_force_middle,
     label_halo,
     options.fontReady,
     options.overlayGraphRects,

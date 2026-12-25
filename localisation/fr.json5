@@ -332,6 +332,7 @@
       labelBackgroundColour: "Couleur d'arrière-plan",
       labelCollision: "Suppression des chevauchements d'étiquettes",
       labelFontSize: 'Taille de police',
+      labelForceMiddle: 'Centrage vertical forcé',
       labelHalo: 'Halo 2px',
       labelHaloColour: 'Couleur du halo',
       labelOpacity: 'Opacité des étiquettes',

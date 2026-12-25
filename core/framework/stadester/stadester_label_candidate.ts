@@ -10,7 +10,6 @@ import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
   calcLabelWidthPxFromEm,
-  CARTOGRAPHIC_SLOT_COUNT,
   compareLabelsByPriorityAsc,
   computeCartographicLabelSlotLayout,
   computeViewportAlignedLabelLayout,
@@ -127,6 +126,7 @@ export interface PlacerState {
   is_unit_contrast: boolean
   label_alignment: StadesterLabelAlignment
   label_font_scale: number
+  label_force_middle: boolean
   label_halo: boolean
   label_pad_x: number
   label_pad_y: number
@@ -273,8 +273,8 @@ function findFallbackCartographicSlot (
   arg5_hh: number
 ): boolean {
   let st = arg0_st
-  let slot_order = getCartographicSlotOrder(st.label_alignment)
-  for (let rank = 1; rank < CARTOGRAPHIC_SLOT_COUNT; rank++) {
+  let slot_order = getCartographicSlotOrder(st.label_alignment, st.label_force_middle)
+  for (let rank = 1; rank < slot_order.length; rank++) {
     let slot = slot_order[rank]
     if (!computeCartographicLabelSlotLayout(slot, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, st.window_w, st.window_h, tmp_aligned_box, st.label_halo))
       continue
@@ -329,9 +329,9 @@ function resolveBoxWithFallback (
   let win_w = st.window_w
   let win_h = st.window_h
 
-  if (st.label_alignment !== 'left' || st.label_halo) {
-    let slot_order = getCartographicSlotOrder(st.label_alignment)
-    let limit = arg6_allow_multislot ? CARTOGRAPHIC_SLOT_COUNT : 1
+  if (st.label_alignment !== 'left' || st.label_halo || !st.label_force_middle) {
+    let slot_order = getCartographicSlotOrder(st.label_alignment, st.label_force_middle)
+    let limit = arg6_allow_multislot ? slot_order.length : 1
     let any_fitted = false
     for (let rank = 0; rank < limit; rank++) {
       let slot = slot_order[rank]
@@ -344,8 +344,8 @@ function resolveBoxWithFallback (
       }
       return true
     }
-    if (!any_fitted && !arg6_allow_multislot) {
-      computeViewportAlignedLabelLayout(arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
+    if (!any_fitted) {
+      computeViewportAlignedLabelLayout(arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box, st.label_alignment, st.label_force_middle)
       if (!st.use_collision || st.placed_n === 0 || !collidesInFlatGrid(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
         return true
     }
@@ -359,7 +359,7 @@ function resolveBoxWithFallback (
   let box_y2 = arg2_sy + arg5_hh
 
   if (box_x1 < edge_pad || box_x2 > win_w - edge_pad || box_y1 < edge_pad || box_y2 > win_h - edge_pad) {
-    computeViewportAlignedLabelLayout(arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
+    computeViewportAlignedLabelLayout(arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box, st.label_alignment, st.label_force_middle)
     box_x1 = tmp_aligned_box.box_x1
     box_x2 = tmp_aligned_box.box_x2
     box_y1 = tmp_aligned_box.box_y1
@@ -709,7 +709,7 @@ export function sweepFlatMercatorCandidates (
     if (tw > 0) {
       box_x2 = box_x1 + tw
       if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
-        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, win_w, win_h, tmp_aligned_box)
+        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, win_w, win_h, tmp_aligned_box, st.label_alignment, st.label_force_middle)
         box_x1 = tmp_aligned_box.box_x1
         box_x2 = tmp_aligned_box.box_x2
         box_y1 = tmp_aligned_box.box_y1

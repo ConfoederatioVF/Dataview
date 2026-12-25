@@ -70,6 +70,7 @@
             label_background_color: "#000000",
             label_collision: true,
             label_font_size: 1.0,
+            label_force_middle: true,
             label_halo: false,
             label_opacity: 1.0,
             large_city_contrast: 1.0,

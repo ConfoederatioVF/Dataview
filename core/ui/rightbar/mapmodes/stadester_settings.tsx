@@ -80,6 +80,7 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   let label_alignment = config.labelAlignment === 'center' || config.labelAlignment === 'right' ? config.labelAlignment : 'left'
   let label_bg_color = config.labelBackgroundColor || '#000000'
   let label_font_size = (config.labelFontSize !== undefined && Number.isFinite(config.labelFontSize)) ? config.labelFontSize : 1.0
+  let label_force_middle = config.labelForceMiddle !== false
   let label_halo = Boolean(config.labelHalo)
   let label_opacity = (config.labelOpacity !== undefined && Number.isFinite(config.labelOpacity)) ? config.labelOpacity : 1.0
   let large_city_contrast = (config.largeCityContrast !== undefined) ? config.largeCityContrast : 1.0
@@ -537,6 +538,23 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
                   {t.mapmodes.stadester.labelAlignRight || 'Right Align'}
                 </button>
               </div>
+            </div>
+
+            {/* Force Middle Align Toggle */}
+            <div className="flex items-center justify-between gap-3 pt-0.5">
+              <span className="text-muted-foreground text-xs min-w-0">
+                {t.mapmodes.stadester.labelForceMiddle || 'Force Middle Align'}
+              </span>
+              <OnOffToggle
+                checked={label_force_middle}
+                compact
+                onToggle={(arg0_next) =>
+                  on_change_config((arg0_prev) => ({
+                    ...arg0_prev,
+                    labelForceMiddle: arg0_next,
+                  }))
+                }
+              />
             </div>
 
             {/* Label Background / Halo Colour */}

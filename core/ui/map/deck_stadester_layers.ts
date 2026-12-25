@@ -665,6 +665,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
       let label_opacity = (options.stadesterConfig?.labelOpacity !== undefined && Number.isFinite(options.stadesterConfig.labelOpacity))
         ? Math.max(0, Math.min(1, options.stadesterConfig.labelOpacity))
         : 1.0
+      let label_force_middle = options.stadesterConfig?.labelForceMiddle !== false
       let use_label_halo = Boolean(options.stadesterConfig?.labelHalo)
       let label_pad_x = use_label_halo ? 0 : 4*label_font_scale
       let label_pad_y = use_label_halo ? 0 : 2*label_font_scale
@@ -727,7 +728,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
                 : [d.pixelRadius + LABEL_DOT_GAP_PX, 0]
             )
             let anchor = d.labelAnchor || 'start'
-            let baseline = d.labelBaseline || 'center'
+            let baseline = label_force_middle ? 'center' : (d.labelBaseline || 'center')
             let sprite_offset = computeHaloSpritePixelOffset(base_offset, sprite, anchor, baseline)
             halo_items.push({
               ...d,
@@ -785,7 +786,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
                 } as any,
                 updateTriggers: {
                   getIcon: [atlas_result.snapshot.version],
-                  getPixelOffset: [atlas_result.snapshot.version, label_font_scale],
+                  getPixelOffset: [atlas_result.snapshot.version, label_font_scale, label_force_middle],
                   getSize: [atlas_result.snapshot.version],
                 },
               })
@@ -825,8 +826,11 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
             },
             getTextAnchor: (d: any) => d.labelAnchor || 'start',
-            getAlignmentBaseline: (d: any) => d.labelBaseline || 'center',
+            getAlignmentBaseline: (d: any) => label_force_middle ? 'center' : (d.labelBaseline || 'center'),
             updateTriggers: {
+              getAlignmentBaseline: [
+                label_force_middle,
+              ],
               getBackgroundColor: [
                 label_bg_color,
                 label_opacity,

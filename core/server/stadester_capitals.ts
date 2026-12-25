@@ -267,6 +267,7 @@ export function applyStateCapitals (arg0_indexed_record: Record<string, CityInde
         let auth_ivs = matching_ivs.filter((arg0_iv) => arg0_iv.is_authoritative)
         let candidates = auth_ivs.length > 0 ? auth_ivs : matching_ivs
 
+        let city_country_l = (city.country || '').toLowerCase().trim()
         candidates.sort((arg0_a, arg1_b) => {
           let state_a = getStateById(arg0_a.state_id)
           let state_b = getStateById(arg1_b.state_id)
@@ -274,6 +275,31 @@ export function applyStateCapitals (arg0_indexed_record: Record<string, CityInde
           let inside_b = state_b ? (isCityInsideStateBBox(city, state_b, 0.75) ? 1 : 0) : 1
           if (inside_a !== inside_b)
             return inside_b - inside_a
+
+          let name_a = (state_a?.name || '').toLowerCase().trim()
+          let name_b = (state_b?.name || '').toLowerCase().trim()
+          let occ_a = name_a.includes('military occupation') ? 1 : 0
+          let occ_b = name_b.includes('military occupation') ? 1 : 0
+          if (occ_a !== occ_b)
+            return occ_a - occ_b
+
+          if (city_country_l) {
+            let match_a = (name_a && (name_a.includes(city_country_l) || city_country_l.includes(name_a))) ? 1 : 0
+            let match_b = (name_b && (name_b.includes(city_country_l) || city_country_l.includes(name_b))) ? 1 : 0
+            if (match_a !== match_b)
+              return match_b - match_a
+          }
+
+          let bbox_a = state_a?.bbox
+          let bbox_b = state_b?.bbox
+          let area_a = (Array.isArray(bbox_a) && bbox_a.length >= 4) ? Math.max(0, (bbox_a[2] - bbox_a[0])*(bbox_a[3] - bbox_a[1])) : 0
+          let area_b = (Array.isArray(bbox_b) && bbox_b.length >= 4) ? Math.max(0, (bbox_b[2] - bbox_b[0])*(bbox_b[3] - bbox_b[1])) : 0
+          if (area_a > 0 && area_b > 0) {
+            let hi = Math.max(area_a, area_b)
+            let lo = Math.min(area_a, area_b)
+            if (hi > lo*1.5)
+              return area_b - area_a
+          }
 
           let dur_a = (arg0_a.stop_frac !== undefined && arg0_a.start_frac !== undefined) ? (arg0_a.stop_frac - arg0_a.start_frac) : 99999
           let dur_b = (arg1_b.stop_frac !== undefined && arg1_b.start_frac !== undefined) ? (arg1_b.stop_frac - arg1_b.start_frac) : 99999

@@ -307,9 +307,10 @@ export function placeColumnarViewportLabels (
   let label_font_scale = (req.labelFontSize !== undefined && Number.isFinite(req.labelFontSize))
     ? Math.max(0.5, Math.min(2.0, req.labelFontSize))
     : 1.0
+  let label_force_middle = req.labelForceMiddle !== false
   let label_halo = Boolean(req.labelHalo)
   let is_unit_font_scale = Math.abs(label_font_scale - 1.0) <= 1e-4
-  let is_default_slot_layout = is_unit_font_scale && label_alignment === 'left' && !label_halo
+  let is_default_slot_layout = is_unit_font_scale && label_alignment === 'left' && !label_halo && label_force_middle
   let eff_font_scale = is_unit_font_scale ? 1.0 : label_font_scale
   let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling && is_default_slot_layout && slice.count > 16000)
   let use_dead_bits = can_drop_dead_cells
@@ -381,6 +382,7 @@ export function placeColumnarViewportLabels (
     is_unit_contrast: ctx.is_unit_contrast,
     label_alignment,
     label_font_scale: eff_font_scale,
+    label_force_middle,
     label_halo,
     label_pad_x: label_halo ? 0 : 4*eff_font_scale,
     label_pad_y: label_halo ? 0 : 2*eff_font_scale,

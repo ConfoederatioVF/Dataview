@@ -332,6 +332,7 @@
       labelBackgroundColour: 'Background Colour',
       labelCollision: 'Label Collision Culling',
       labelFontSize: 'Font Size',
+      labelForceMiddle: 'Force Middle Align',
       labelHalo: '2px Halo',
       labelHaloColour: 'Halo Colour',
       labelOpacity: 'Label Opacity',

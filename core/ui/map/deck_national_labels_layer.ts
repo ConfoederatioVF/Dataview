@@ -27,6 +27,7 @@ import {
 import type { ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
 import { computeCssColourLuminance, parseCssColour } from '@framework/utils/colour_utils.ts'
 import {
+  calcLabelFontSizePx,
   calcLabelHalfHeightPx,
   estimateStringLabelWidthPx,
   LABEL_COLLISION_PAD_X,
@@ -850,9 +851,11 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
     if (cand.isExclave && (placed_exclave_counts.get(polity_key) || 0) >= EXCLAVE_MAX_PER_POLITY)
       continue
 
-    let fs = Math.round((cand.isPrimaryStandalone ? 12 : 10.5)*label_font_scale)
-    let tw = estimateStringLabelWidthPx(cand.shortName, fs, label_font_scale, use_label_halo) + pad_x*2
-    let hh = use_label_halo ? calcLabelHalfHeightPx(fs, label_font_scale, true) : fs*0.62 + pad_y
+    let fs = cand.isPrimaryStandalone
+      ? calcLabelFontSizePx(cand.areaKm2, label_font_scale)
+      : calcLabelFontSizePx(0, label_font_scale)
+    let tw = estimateStringLabelWidthPx(cand.shortName, fs, label_font_scale, use_label_halo)
+    let hh = calcLabelHalfHeightPx(fs, label_font_scale, use_label_halo)
 
     let screen_pt = projectLonLatToScreen(cand.lon, cand.lat, projection, view_state, vw, vh, vp_cache)
     if (!screen_pt)
@@ -959,7 +962,7 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
       return []
     let halo_alpha = parsed_bg.a*(is_light_label_bg ? 0.88 : 0.84)
     let halo_rgb: [number, number, number] = [parsed_bg.r, parsed_bg.g, parsed_bg.b]
-    let min_px = Math.max(6, Math.round(8.5*label_font_scale))
+    let min_px = Math.max(5, Math.round(9*label_font_scale))
     let reqs: StadesterLabelSpriteRequest[] = new Array(accepted.length)
 
     for (let i = 0; i < accepted.length; i++) {
@@ -1061,7 +1064,7 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
     getTextAnchor: 'middle',
     parameters: FLAT_LABEL_PARAMS,
     pickable: false,
-    sizeMinPixels: Math.max(6, Math.round(8.5*label_font_scale)),
+    sizeMinPixels: Math.max(5, Math.round(9*label_font_scale)),
     sizeUnits: 'pixels',
   })
 

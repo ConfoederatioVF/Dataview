@@ -459,7 +459,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
 
   let historical_borders_result = useHistoricalBorders(
     props.activeLayerId,
-    timeline_year || 1950,
+    timeline_year ?? 1950,
     is_historical_borders_active,
     border_dataset,
     {

@@ -115,6 +115,8 @@ export interface StadesterDisplayOptions {
   labelCollision?: boolean
   label_font_size?: number
   labelFontSize?: number
+  label_force_middle?: boolean
+  labelForceMiddle?: boolean
   label_halo?: boolean
   labelHalo?: boolean
   label_opacity?: number
@@ -163,6 +165,7 @@ export interface StadesterConfig {
   labelBackgroundColor?: string
   labelCollision: boolean
   labelFontSize?: number
+  labelForceMiddle?: boolean
   labelHalo?: boolean
   labelOpacity?: number
   largeCityContrast?: number

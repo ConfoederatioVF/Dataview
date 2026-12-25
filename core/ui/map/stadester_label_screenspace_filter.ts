@@ -19,6 +19,7 @@ import {
   type LabelHorizontalAnchor,
   type MiddleAlignedLabelBox,
 } from '@framework/stadester/stadester_label_metrics.ts'
+import { buildScreenspacePlaybackOrder } from '@framework/stadester/stadester_label_temporal.ts'
 import { calcMercatorYFast } from '@framework/stadester/stadester_subquad.ts'
 
 export interface ScreenspaceOccupiedBox {
@@ -36,6 +37,7 @@ export interface ScreenspaceLabelFilterOptions {
   enableCollision?: boolean
   excludedScreenBoxes?: ScreenspaceOccupiedBox[]
   fontReady?: boolean
+  isPlaying?: boolean
   labelFontSize?: number
   nationalLabelBoxes?: ScreenspaceOccupiedBox[]
   outOccupiedBoxes?: ScreenspaceOccupiedBox[]
@@ -449,6 +451,7 @@ export function filterStadesterLabelsInScreenspace (
   let half_w = viewport_w*0.5
   let is_cartesian = projection === 'EqualEarth' || projection === 'Equirectangular'
   let is_globe = projection === 'Globe'
+  let is_playing = Boolean(options.isPlaying)
   let label_font_scale = (options.labelFontSize !== undefined && Number.isFinite(options.labelFontSize))
     ? Math.max(0.5, Math.min(2.0, options.labelFontSize))
     : 1.0
@@ -560,8 +563,12 @@ export function filterStadesterLabelsInScreenspace (
   let kept_count = 0
   let seen_keys = new Set<string>()
 
+  //Playback-only hysteresis permutation & preferred horizontal side (never applied on static/paused frames)
+  let { eval_order, prev_anchor_by_key } = buildScreenspacePlaybackOrder(ordered_labels, prev_out, is_playing)
+
   //Evaluate descending by priority (capitals descending first, then non-capitals descending)
-  for (let i = n - 1; i >= 0; i--) {
+  for (let e_pos = n - 1; e_pos >= 0; e_pos--) {
+    let i = eval_order ? eval_order[e_pos] : e_pos
     let lbl = ordered_labels[i]
     keep_mask[i] = 0
     if (!lbl || !lbl.position) {
@@ -791,8 +798,9 @@ export function filterStadesterLabelsInScreenspace (
       return true
     }
 
-    //Try the worker's assigned horizontal side first to preserve visual stability during pan/zoom
-    let first_slot = lbl.labelAnchor === 'end' ? 1 : 0
+    //Try the previous playback side (during playback) or worker's assigned horizontal side first to preserve visual stability
+    let pref_anchor = (prev_anchor_by_key && lbl_key) ? prev_anchor_by_key.get(lbl_key) : undefined
+    let first_slot = (pref_anchor ?? lbl.labelAnchor) === 'end' ? 1 : 0
     let second_slot = 1 - first_slot
     for (let s = 0; s < 2; s++) {
       let slot_idx = s === 0 ? first_slot : second_slot

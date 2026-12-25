@@ -247,14 +247,14 @@ export function ensureFineCellEvaluated (
     out_idxs.set(cell_eval_idxs.subarray(0, alive))
     out_pops.set(cell_eval_pops.subarray(0, alive))
   } else if (alive <= 32) {
-    //Fast insertion sort descending for small cells
+    //Fast insertion sort descending for small cells (ties broken deterministically by store city index asc)
     out_idxs[0] = cell_eval_idxs[0]
     out_pops[0] = cell_eval_pops[0]
     for (let x = 1; x < alive; x++) {
       let cur_i = cell_eval_idxs[x]
       let cur_p = cell_eval_pops[x]
       let y = x - 1
-      for (; y >= 0 && out_pops[y] < cur_p; y--) {
+      for (; y >= 0 && (out_pops[y] < cur_p || (out_pops[y] === cur_p && out_idxs[y] > cur_i)); y--) {
         out_idxs[y + 1] = out_idxs[y]
         out_pops[y + 1] = out_pops[y]
       }
@@ -265,7 +265,7 @@ export function ensureFineCellEvaluated (
     let ord = cell_eval_order.subarray(0, alive)
     for (let x = 0; x < alive; x++)
       ord[x] = x
-    sortCellOrderDescByPop(ord, cell_eval_pops)
+    sortCellOrderDescByPop(ord, cell_eval_pops, cell_eval_idxs)
     for (let x = 0; x < alive; x++) {
       let oi = ord[x]
       out_idxs[x] = cell_eval_idxs[oi]

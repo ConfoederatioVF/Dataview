@@ -1,5 +1,12 @@
 import { SmoothGlobeViewport } from './SmoothGlobeViewport.ts'
 import type { ColumnarCapitalReconciliationResult } from './stadester_columnar_reconcile.ts'
+import {
+  buildLabelTemporalViewSignature,
+  captureLabelTemporalState,
+  clearLabelTemporalHistory,
+  getPredecessorLabelTemporalState,
+  saveLabelTemporalState,
+} from './stadester_label_temporal.ts'
 import { getRegisteredSliceSpatialGrid } from './stadester_layout_accel.ts'
 import {
   materializeStadesterTimelineFrame,
@@ -156,6 +163,7 @@ let yield_queue: Array<() => void> = []
  */
 export function clearTimelineWorkerPackCache (): void {
   active_tl_pack = null
+  clearLabelTemporalHistory()
   if (in_flight_tl_fetch) {
     try { in_flight_tl_fetch.controller.abort() } catch {}
     in_flight_tl_fetch = null
@@ -408,6 +416,8 @@ export async function handleLiveDirectSync (
         }
         let grid = getRegisteredSliceSpatialGrid(slice, reconciled.is_capital)
           || buildColumnarSpatialGrid(slice, reconciled.is_capital)
+        let view_sig = buildLabelTemporalViewSignature(layout_req)
+        let prev_temporal = getPredecessorLabelTemporalState(msg.styleViewKey, yr, tpl.projection, view_sig)
         let out = runColumnarViewportLayout(
           slice,
           reconciled,
@@ -415,8 +425,10 @@ export async function handleLiveDirectSync (
           layout_req,
           parseHexColorToRgba,
           { current_year: yr },
-          { omitPickBase: true }
+          { omitPickBase: true, temporalLabelState: prev_temporal }
         )
+        let placed_labels = out.labels || []
+        saveLabelTemporalState(msg.styleViewKey, captureLabelTemporalState(placed_labels, yr, tpl.projection, view_sig))
         frame = {
           binaryAttributes: out.binaryAttributes || {
             fillColors: new Uint8Array(0),
@@ -425,7 +437,7 @@ export async function handleLiveDirectSync (
             positions: new Float32Array(0),
             radii: new Float32Array(0),
           },
-          labels: out.labels || [],
+          labels: placed_labels,
           points: tpl.includePointsArray ? (out.points || []) : undefined,
           renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
           renderedYear: yr,
@@ -731,6 +743,7 @@ export async function handleLoadTimelinePack (
     }
 
     let year_ref = { current_year: years[0] }
+    let view_sig = buildLabelTemporalViewSignature(layout_req)
     let batch_num = 0
 
     for (; remaining_years.size > 0;) {
@@ -783,6 +796,7 @@ export async function handleLoadTimelinePack (
         }
         let grid = getRegisteredSliceSpatialGrid(slice, reconciled.is_capital)
           || buildColumnarSpatialGrid(slice, reconciled.is_capital)
+        let prev_temporal = getPredecessorLabelTemporalState(msg.styleViewKey, yr, tpl.projection, view_sig)
 
         let out = runColumnarViewportLayout(
           slice,
@@ -791,8 +805,10 @@ export async function handleLoadTimelinePack (
           layout_req,
           parseHexColorToRgba,
           year_ref,
-          { omitPickBase: true }
+          { omitPickBase: true, temporalLabelState: prev_temporal }
         )
+        let placed_labels = out.labels || []
+        saveLabelTemporalState(msg.styleViewKey, captureLabelTemporalState(placed_labels, yr, tpl.projection, view_sig))
         batch_frames.push({
           binaryAttributes: out.binaryAttributes || {
             fillColors: new Uint8Array(0),
@@ -801,7 +817,7 @@ export async function handleLoadTimelinePack (
             positions: new Float32Array(0),
             radii: new Float32Array(0),
           },
-          labels: out.labels || [],
+          labels: placed_labels,
           points: tpl.includePointsArray ? (out.points || []) : undefined,
           renderedMaxCities: msg.viewportMaxCities ?? msg.maxCities,
           renderedYear: yr,

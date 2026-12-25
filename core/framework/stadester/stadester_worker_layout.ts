@@ -11,6 +11,7 @@ import {
   writeGrowthRgba,
 } from './stadester_colours.ts'
 import { placeColumnarViewportLabels } from './stadester_label_placer.ts'
+import type { LabelTemporalState } from './stadester_label_temporal.ts'
 import {
   acquireSelPosStamp,
   ensureCachedEqualEarthXY,
@@ -89,6 +90,7 @@ export interface ColumnarLayoutRunOptions {
   reuseSelPosGen?: Uint32Array | null
   reuseSelPosGenVal?: number
   skipPointsPack?: boolean
+  temporalLabelState?: LabelTemporalState | null
 }
 
 
@@ -553,6 +555,7 @@ export function runColumnarViewportLayout (
       sel_pos_gen: layout_opts.reuseSelPosGen ?? null,
       sel_pos_gen_val: layout_opts.reuseSelPosGenVal ?? 0,
       selected_idxs: null,
+      temporal_state: layout_opts.temporalLabelState ?? null,
       zoom,
       zoom_factor,
     })
@@ -980,6 +983,7 @@ export function runColumnarViewportLayout (
       sel_pos_gen_val: sel_gen_val,
       selected_caps: sel_selected_caps,
       selected_idxs,
+      temporal_state: layout_opts?.temporalLabelState ?? null,
       zoom,
       zoom_factor,
     })

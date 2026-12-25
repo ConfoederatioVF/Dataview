@@ -4,6 +4,10 @@ import {
 } from './stadester_columnar_reconcile.ts'
 import { computeViewportBoundingBox } from './stadester_heuristics.ts'
 import {
+  clearLabelTemporalHistory,
+  prepareInteractiveTemporalLabelState,
+} from './stadester_label_temporal.ts'
+import {
   getRegisteredSliceSpatialGrid,
   getSliceRenderCache,
   prewarmSliceRenderCache,
@@ -260,6 +264,7 @@ function executeAndPostLayout (
     active_slice_gen !== sent_pick_base_gen ||
     (msg.knownPickBaseGen !== undefined && msg.knownPickBaseGen !== active_slice_gen)
   )
+  let temporal_ctx = prepareInteractiveTemporalLabelState(layout_req, current_year, Boolean(msg.isPlaying))
   let out = runColumnarViewportLayout(
     active_slice,
     active_reconciled,
@@ -273,12 +278,15 @@ function executeAndPostLayout (
           cachedTotalCount: last_gpu_points_state.total_count,
           cachedVisibleCount: last_gpu_points_state.visible_count,
           skipPointsPack: true,
+          temporalLabelState: temporal_ctx.state,
         }
       : {
           omitPickBase: !need_pick_base,
           pickBaseGen: active_slice_gen,
+          temporalLabelState: temporal_ctx.state,
         }
   )
+  temporal_ctx.record(out.labels)
   if (!can_skip_points) {
     if (need_pick_base)
       sent_pick_base_gen = active_slice_gen
@@ -539,6 +547,7 @@ self.onmessage = async (arg0_event: MessageEvent<WorkerInMessage>) => {
     abortActiveViewportStream()
     cancelActiveTimelinePackJob()
     clearTimelineWorkerPackCache()
+    clearLabelTemporalHistory()
     worker_viewport_cache.clear()
     worker_year_slice_cache.clear()
     viewport_prefetch_in_flight.clear()

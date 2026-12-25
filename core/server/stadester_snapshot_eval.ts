@@ -269,24 +269,41 @@ export function fastInterpolatePopulation (
 
 
 /**
- * Sorts index array `arg0_order` descending by positive finite `arg1_pops` in O(N) via 32-bit radix passes.
+ * Sorts index array `arg0_order` descending by positive finite `arg1_pops` in O(N) via 32-bit radix passes,
+ * breaking exact population ties deterministically by ascending store city index (`arg2_city_idxs`).
  *
  * @param {Uint32Array} arg0_order
  * @param {Float64Array} arg1_pops
+ * @param {Uint32Array} [arg2_city_idxs]
+ * @param {number} [arg3_radix_threshold=256]
  *
  * @returns {void}
  */
-export function sortCellOrderDescByPop (arg0_order: Uint32Array, arg1_pops: Float64Array): void {
+export function sortCellOrderDescByPop (
+  arg0_order: Uint32Array,
+  arg1_pops: Float64Array,
+  arg2_city_idxs?: Uint32Array,
+  arg3_radix_threshold: number = 256
+): void {
   //Convert from parameters
+  let city_idxs = arg2_city_idxs
   let order = arg0_order
   let pops = arg1_pops
+  let radix_threshold = arg3_radix_threshold
 
   //Declare local instance variables
   let n = order.length
 
   //Guard clauses
-  if (n <= 256) {
-    order.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
+  if (n <= radix_threshold) {
+    if (city_idxs) {
+      order.sort((arg0_a, arg1_b) => {
+        let diff = pops[arg1_b] - pops[arg0_a]
+        return diff !== 0 ? diff : city_idxs[arg0_a] - city_idxs[arg1_b]
+      })
+    } else {
+      order.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
+    }
     return
   }
 
@@ -338,7 +355,7 @@ export function sortCellOrderDescByPop (arg0_order: Uint32Array, arg1_pops: Floa
     dst_keys = sw_k
   }
 
-  //Refine equal-Float32 ties using exact Float64 comparison
+  //Refine equal-Float32 ties using exact Float64 comparison, then canonical store city index asc
   for (let i = 1; i < n; i++) {
     if (src_keys[i] === src_keys[i - 1]) {
       let start = i - 1
@@ -349,9 +366,18 @@ export function sortCellOrderDescByPop (arg0_order: Uint32Array, arg1_pops: Floa
         for (let x = start + 1; x < i; x++) {
           let co = order[x]
           let cp = pops[co]
+          let c_ci = city_idxs ? city_idxs[co] : co
           let y = x - 1
-          for (; y >= start && pops[order[y]] < cp; y--)
-            order[y + 1] = order[y]
+          for (; y >= start;) {
+            let yo = order[y]
+            let yp = pops[yo]
+            if (yp > cp)
+              break
+            if (yp === cp && (city_idxs ? city_idxs[yo] : yo) <= c_ci)
+              break
+            order[y + 1] = yo
+            y--
+          }
           order[y + 1] = co
         }
       }

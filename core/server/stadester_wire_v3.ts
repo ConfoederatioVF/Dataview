@@ -8,6 +8,7 @@ import {
   getStadesterModernMaxYear,
   type BinaryDatasetStore,
 } from './stadester_binary_format.ts'
+import { sortCellOrderDescByPop } from './stadester_snapshot_eval.ts'
 import {
   collectUncoveredMacroCellLeaders,
   finaliseWireSelectionWithReserve,
@@ -51,102 +52,12 @@ export interface BinaryCitySelection {
   sid_by_idx: Map<number, number>
 }
 
-//Module-scoped reusable generation & radix scratch buffers to eliminate per-query Set/array churn
+//Module-scoped reusable generation scratch buffers to eliminate per-query Set/array churn
 let bbox_spatial_index_cache = new WeakMap<BinaryDatasetStore, Map<string, Uint32Array>>()
-let radix_buf = new ArrayBuffer(4)
-let radix_counts = new Uint32Array(256)
-let radix_f32 = new Float32Array(radix_buf)
-let radix_keys = new Uint32Array(0)
-let radix_tmp_keys = new Uint32Array(0)
-let radix_tmp_ord = new Uint32Array(0)
-let radix_u32 = new Uint32Array(radix_buf)
 let seen_cap_gen = 1
 let seen_cap_stamp = new Uint32Array(0)
 let seen_heap_gen = 1
 let seen_heap_stamp = new Uint32Array(0)
-
-
-/**
- * Sorts index array `order` descending by positive finite `pops` using O(N) 32-bit IEEE-754 radix passes
- * for large inputs (`n > 2000`), refining Float32-equal ties in Float64 cleanly.
- */
-function sortIndicesDescByPop (arg0_order: Uint32Array, arg1_pops: Float64Array): void {
-  let n = arg0_order.length
-  let pops = arg1_pops
-
-  if (n <= 2000) {
-    arg0_order.sort((arg0_a, arg1_b) => pops[arg1_b] - pops[arg0_a])
-    return
-  }
-
-  if (radix_keys.length < n) {
-    radix_keys = new Uint32Array(n)
-    radix_tmp_ord = new Uint32Array(n)
-    radix_tmp_keys = new Uint32Array(n)
-  }
-
-  let keys = radix_keys.subarray(0, n)
-  for (let i = 0; i < n; i++) {
-    radix_f32[0] = pops[arg0_order[i]]
-    keys[i] = (radix_u32[0] ^ 0xFFFFFFFF) >>> 0
-  }
-
-  let counts = radix_counts
-  let tmp_ord = radix_tmp_ord.subarray(0, n)
-  let tmp_keys = radix_tmp_keys.subarray(0, n)
-  let src_ord: Uint32Array = arg0_order
-  let dst_ord: Uint32Array = tmp_ord
-  let src_keys: Uint32Array = keys
-  let dst_keys: Uint32Array = tmp_keys
-
-  for (let shift = 0; shift < 32; shift += 8) {
-    counts.fill(0)
-    for (let i = 0; i < n; i++)
-      counts[(src_keys[i] >>> shift) & 0xFF]++
-
-    let sum = 0
-    for (let b = 0; b < 256; b++) {
-      let c = counts[b]
-      counts[b] = sum
-      sum += c
-    }
-
-    for (let i = 0; i < n; i++) {
-      let k = src_keys[i]
-      let bucket = (k >>> shift) & 0xFF
-      let pos = counts[bucket]++
-      dst_ord[pos] = src_ord[i]
-      dst_keys[pos] = k
-    }
-
-    let sw_ord = src_ord
-    src_ord = dst_ord
-    dst_ord = sw_ord
-    let sw_keys = src_keys
-    src_keys = dst_keys
-    dst_keys = sw_keys
-  }
-
-  //After 4 passes, src_ord === arg0_order! Refine any equal-Float32 tie spans by Float64 value
-  for (let i = 1; i < n; i++) {
-    if (src_keys[i] === src_keys[i - 1]) {
-      let start = i - 1
-      let key_v = src_keys[start]
-      for (; i < n && src_keys[i] === key_v;)
-        i++
-      if (i - start > 1) {
-        for (let a = start + 1; a < i; a++) {
-          let cur_o = arg0_order[a]
-          let cur_p = pops[cur_o]
-          let b = a - 1
-          for (; b >= start && pops[arg0_order[b]] < cur_p; b--)
-            arg0_order[b + 1] = arg0_order[b]
-          arg0_order[b + 1] = cur_o
-        }
-      }
-    }
-  }
-}
 
 
 /**
@@ -369,7 +280,7 @@ export function buildWindowBBoxCandidates (
   let ord = new Uint32Array(raw_len)
   for (let i = 0; i < raw_len; i++)
     ord[i] = i
-  sortIndicesDescByPop(ord, raw_peaks)
+  sortCellOrderDescByPop(ord, raw_peaks, raw_idxs, 2000)
 
   let out_idxs = new Uint32Array(raw_len)
   let out_peaks = new Float64Array(raw_len)
@@ -462,7 +373,7 @@ export function selectBinaryCitiesForWire (
 
     if (use_heap) {
       if (heap_len >= max_cities) {
-        if (arg1_pop <= heap_pops[0])
+        if (arg1_pop < heap_pops[0] || (arg1_pop === heap_pops[0] && arg0_idx >= heap_idxs[0]))
           return
         heap_stamp[heap_idxs[0]] = 0
         heap_stamp[arg0_idx] = heap_gen
@@ -474,8 +385,14 @@ export function selectBinaryCitiesForWire (
           if (l >= heap_len)
             break
           let r = l + 1
-          let smallest = (r < heap_len && heap_pops[r] < heap_pops[l]) ? r : l
-          if (heap_pops[smallest] >= heap_pops[cur])
+          let smallest = (
+            r < heap_len &&
+            (heap_pops[r] < heap_pops[l] || (heap_pops[r] === heap_pops[l] && heap_idxs[r] > heap_idxs[l]))
+          ) ? r : l
+          if (
+            heap_pops[smallest] > heap_pops[cur] ||
+            (heap_pops[smallest] === heap_pops[cur] && heap_idxs[smallest] <= heap_idxs[cur])
+          )
             break
           let tmp_i = heap_idxs[cur]
           let tmp_p = heap_pops[cur]
@@ -495,7 +412,10 @@ export function selectBinaryCitiesForWire (
       heap_len++
       for (let z = 0; cur > 0 && z < 32; z++) {
         let parent = (cur - 1) >> 1
-        if (heap_pops[parent] <= heap_pops[cur])
+        if (
+          heap_pops[parent] < heap_pops[cur] ||
+          (heap_pops[parent] === heap_pops[cur] && heap_idxs[parent] >= heap_idxs[cur])
+        )
           break
         let tmp_i = heap_idxs[cur]
         let tmp_p = heap_pops[cur]
@@ -632,8 +552,12 @@ export function selectBinaryCitiesForWire (
     let cap_ord = new Uint32Array(cap_n)
     for (let i = 0; i < cap_n; i++)
       cap_ord[i] = i
-    if (cap_n > 1)
-      cap_ord.sort((arg0_a, arg1_b) => cap_pops[arg1_b] - cap_pops[arg0_a])
+    if (cap_n > 1) {
+      cap_ord.sort((arg0_a, arg1_b) => {
+        let diff = cap_pops[arg1_b] - cap_pops[arg0_a]
+        return diff !== 0 ? diff : cap_candidates[arg0_a] - cap_candidates[arg1_b]
+      })
+    }
 
     let max_nc_slots = max_cities > 0 ? Math.max(0, max_cities - cap_n) : 0
     let raw_non_cap = (max_cities > 0 && cap_n >= max_cities)
@@ -804,7 +728,10 @@ export function selectBinaryCitiesForWire (
           checkCandidate(band_idxs[i])
       }
     } else {
-      matching_cells.sort((arg0_a, arg1_b) => arg1_b.max_pop - arg0_a.max_pop)
+      matching_cells.sort((arg0_a, arg1_b) => {
+        let diff = arg1_b.max_pop - arg0_a.max_pop
+        return diff !== 0 ? diff : arg0_a.cid - arg1_b.cid
+      })
 
       for (let c = 0; c < matching_cells.length; c++) {
         let cell_cutoff = (use_heap && heap_len >= max_cities) ? Math.max(min_pop, heap_pops[0]) : min_pop
@@ -962,7 +889,7 @@ export function selectBinaryCitiesForWire (
   let order = new Uint32Array(total_raw)
   for (let i = 0; i < total_raw; i++)
     order[i] = i
-  sortIndicesDescByPop(order, merged_pops)
+  sortCellOrderDescByPop(order, merged_pops, merged_idxs, 2000)
 
   let finalised = finaliseWireSelectionWithReserve(
     merged_idxs,

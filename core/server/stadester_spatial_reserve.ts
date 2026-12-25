@@ -182,7 +182,7 @@ export function collectUncoveredMacroCellLeaders (
               if (!is_in_range)
                 continue
               let pop = fastInterpolatePopulation(store, idx, target_year)
-              if (pop > best_pop) {
+              if (pop > best_pop || (pop === best_pop && (best_idx === -1 || idx < best_idx))) {
                 best_pop = pop
                 best_idx = idx
               }
@@ -257,8 +257,12 @@ export function mergeBBoxNonCapsWithReserve (
   let r_ord = new Uint32Array(res.count)
   for (let i = 0; i < res.count; i++)
     r_ord[i] = i
-  if (res.count > 1)
-    r_ord.sort((arg0_a, arg1_b) => res.pops[arg1_b] - res.pops[arg0_a])
+  if (res.count > 1) {
+    r_ord.sort((arg0_a, arg1_b) => {
+      let diff = res.pops[arg1_b] - res.pops[arg0_a]
+      return diff !== 0 ? diff : res.idxs[arg0_a] - res.idxs[arg1_b]
+    })
+  }
 
   let keep_base = Math.max(0, max_nc - r_cnt)
   let total = keep_base + r_cnt
@@ -354,7 +358,10 @@ export function finaliseWireSelectionWithReserve (
         pick_order[p_cur++] = kept_must_order[i]
       for (let i = 0; i < slots_non_cap && i < kept_non_order.length; i++)
         pick_order[p_cur++] = kept_non_order[i]
-      pick_order.sort((arg0_a, arg1_b) => merged_pops[arg1_b] - merged_pops[arg0_a])
+      pick_order.sort((arg0_a, arg1_b) => {
+        let diff = merged_pops[arg1_b] - merged_pops[arg0_a]
+        return diff !== 0 ? diff : merged_idxs[arg0_a] - merged_idxs[arg1_b]
+      })
       if (p_cur > out_idxs.length) {
         out_idxs = new Uint32Array(p_cur)
         out_pops = new Float64Array(p_cur)

@@ -586,6 +586,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     viewport_w,
   ])
 
+  let is_playing_active = Boolean(options.isPlaying)
+
   //City labels run AFTER standalone national labels (avoiding national label hitboxes & deduplicating city-states)
   let screenspace_stadester_result = useMemo<{ labels: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
     if (!reconciled_stadester_labels || reconciled_stadester_labels.length === 0) {
@@ -603,6 +605,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         enableCollision: enable_label_collision,
         excludedScreenBoxes: options.overlayGraphRects,
         fontReady: Boolean(options.fontReady),
+        isPlaying: is_playing_active,
         labelFontSize: label_font_size,
         nationalLabelBoxes: use_prefixed_national_labels ? undefined : standalone_national_labels_result.occupiedBoxes,
         outOccupiedBoxes: occupied_boxes,
@@ -613,6 +616,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     return { labels: filtered, occupiedBoxes: occupied_boxes }
   }, [
     enable_label_collision,
+    is_playing_active,
     label_font_size,
     options.fontReady,
     options.fontVersion,
@@ -760,7 +764,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
   let is_cartesian_proj = projection === 'Equirectangular' || projection === 'EqualEarth'
   let is_drawing_active = Boolean(options.isDrawing)
-  let is_playing_active = Boolean(options.isPlaying)
   let stadester_city_layers = useMemo(() => {
     return buildStadesterCityLayers({
       acapital_state_ids: border_lookup.acapital_state_ids,

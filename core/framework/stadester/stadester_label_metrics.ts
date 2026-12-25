@@ -224,6 +224,11 @@ export function compareLabelsByPriorityAsc (arg0_a: any, arg1_b: any): number {
   if (a_pop !== b_pop)
     return a_pop - b_pop
 
+  let a_key = typeof a?.key === 'string' ? a.key : ''
+  let b_key = typeof b?.key === 'string' ? b.key : ''
+  if (a_key !== b_key)
+    return a_key > b_key ? -1 : 1
+
   //Return statement
   return 0
 }

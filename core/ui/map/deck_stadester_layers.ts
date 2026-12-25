@@ -4,8 +4,8 @@ import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { getGrowthRgb, getPopRgb, isKnownRegionAlias, REGION_DEFINITIONS, resolveRegionColorRgb, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
 import {
   calcLabelFontSizePx,
+  calcLabelMarkerGapPx,
   compareLabelsByPriorityAsc,
-  LABEL_DOT_GAP_PX,
 } from '@framework/stadester/stadester_label_metrics.ts'
 import { computeCssColourLuminance, parseCssColour } from '@framework/utils/colour_utils.ts'
 import type { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
@@ -19,6 +19,7 @@ import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import {
   computeHaloSpritePixelOffset,
   ensureStadesterLabelAtlasForItems,
+  STADESTER_HALO_OUTER_PX,
   type StadesterLabelSpriteRequest,
 } from './deck_stadester_label_atlas.ts'
 import { UnderlinedTextLayer } from './underlined_text_layer'
@@ -721,14 +722,16 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             let sprite = atlas_result.entries[i]
             if (!sprite)
               continue
-            let base_offset: [number, number] = (
-              d.labelOffsetX !== undefined && d.labelOffsetY !== undefined
-                ? [d.labelOffsetX, d.labelOffsetY]
-                : [d.pixelRadius + LABEL_DOT_GAP_PX + label_pad_x, 0]
-            )
-            let anchor = d.labelAnchor || 'start'
-            let baseline = d.labelBaseline || 'center'
-            let sprite_offset = computeHaloSpritePixelOffset(base_offset, sprite, anchor, baseline)
+            let anchor = d.labelAnchor === 'end' ? 'end' : 'start'
+            let default_gap = calcLabelMarkerGapPx(d.pixelRadius)
+            let near_edge_x: number
+            if (d.labelOffsetX !== undefined) {
+              near_edge_x = anchor === 'end' ? (d.labelOffsetX + label_pad_x) : (d.labelOffsetX - label_pad_x)
+            } else {
+              near_edge_x = anchor === 'end' ? -default_gap : default_gap
+            }
+            let base_ox = anchor === 'end' ? (near_edge_x - STADESTER_HALO_OUTER_PX) : (near_edge_x + STADESTER_HALO_OUTER_PX)
+            let sprite_offset = computeHaloSpritePixelOffset([base_ox, 0], sprite, anchor, 'center')
             halo_items.push({
               ...d,
               _haloPixelOffset: sprite_offset,
@@ -824,8 +827,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               let rgba = getCapitalColorRgba(d, options.stadesterConfig, undefined, is_light_label_bg)
               return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
             },
-            getTextAnchor: (d: any) => d.labelAnchor || 'start',
-            getAlignmentBaseline: (d: any) => d.labelBaseline || 'center',
+            getTextAnchor: (d: any) => d.labelAnchor === 'end' ? 'end' : 'start',
+            getAlignmentBaseline: 'center',
             updateTriggers: {
               getBackgroundColor: [
                 label_bg_color,
@@ -858,9 +861,9 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
               ],
             },
             getPixelOffset: (d: any) => (
-              d.labelOffsetX !== undefined && d.labelOffsetY !== undefined
-                ? [d.labelOffsetX, d.labelOffsetY]
-                : [d.pixelRadius + LABEL_DOT_GAP_PX + label_pad_x, 0]
+              d.labelOffsetX !== undefined
+                ? [d.labelOffsetX, 0]
+                : [calcLabelMarkerGapPx(d.pixelRadius) + label_pad_x, 0]
             ),
             background: label_bg_alpha > 0,
             getBackgroundColor: label_bg_rgba,

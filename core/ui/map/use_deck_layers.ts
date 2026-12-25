@@ -19,6 +19,7 @@ import {
   StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { assembleOrderedMapLayers, type OrderedMapLayerBuckets } from './deck_layer_z_order.ts'
+import { formatPrefixedCapitalNationalLabel } from '@framework/atlas/polity_short_names.ts'
 import { buildNationalLabelsLayers } from './deck_national_labels_layer.ts'
 import { buildNativeNamesLayers, type NelsonNativeNamesPayload } from './deck_native_names_layer.ts'
 import {
@@ -473,11 +474,41 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       visible_label_cities.sort(compareLabelsByPriorityAsc)
     }
 
+    //Prefixed National Labels mode: prefix capitals with abbreviated country name (e.g. `(Ghana) Koumbi Saleh`, `(Pr.) Berlin`)
+    //and deduplicate city-states cleanly (e.g. `(Pate)`, not `(Pate) Pate`).
+    if (
+      options.historicalBordersConfig?.enabled &&
+      options.historicalBordersConfig?.showNationalLabels &&
+      options.historicalBordersConfig?.prefixedNationalLabels
+    ) {
+      visible_label_cities = visible_label_cities.map((arg0_lbl: any) => {
+        if (!arg0_lbl || !arg0_lbl.isCapital)
+          return arg0_lbl
+        let polity_name = String(arg0_lbl.capital_state_name || arg0_lbl.capitalOf || '').trim()
+        if (!polity_name)
+          return arg0_lbl
+        let formatted_text = formatPrefixedCapitalNationalLabel(polity_name, arg0_lbl.shortName, [
+          arg0_lbl.name,
+          arg0_lbl.other_names,
+          arg0_lbl.historical_names,
+        ])
+        if (formatted_text === arg0_lbl.shortName)
+          return arg0_lbl
+        return {
+          ...arg0_lbl,
+          shortName: formatted_text,
+        }
+      })
+    }
+
     return visible_label_cities
   }, [
     is_cities_enabled,
     is_labels_visible,
     is_reconciled_in_worker,
+    options.historicalBordersConfig?.enabled,
+    options.historicalBordersConfig?.prefixedNationalLabels,
+    options.historicalBordersConfig?.showNationalLabels,
     options.stadesterLabels,
     projection,
     border_lookup,
@@ -490,54 +521,28 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   let label_font_size = options.stadesterConfig?.labelFontSize ?? 1.0
   let viewport_h = Number(options.viewport?.height) || 800
   let viewport_w = Number(options.viewport?.width) || 1280
-  let screenspace_stadester_result = useMemo<{ labels: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
-    if (!reconciled_stadester_labels || reconciled_stadester_labels.length === 0) {
-      prev_screenspace_labels_ref.current = reconciled_stadester_labels
-      return { labels: reconciled_stadester_labels, occupiedBoxes: [] }
-    }
-    let occupied_boxes: ScreenspaceOccupiedBox[] = []
-    let filtered = filterStadesterLabelsInScreenspace(
-      reconciled_stadester_labels,
-      projection,
-      options.viewState,
-      viewport_w,
-      viewport_h,
-      {
-        enableCollision: enable_label_collision,
-        excludedScreenBoxes: options.overlayGraphRects,
-        fontReady: Boolean(options.fontReady),
-        labelFontSize: label_font_size,
-        outOccupiedBoxes: occupied_boxes,
-        previousOutput: prev_screenspace_labels_ref.current,
-      }
-    )
-    prev_screenspace_labels_ref.current = filtered
-    return { labels: filtered, occupiedBoxes: occupied_boxes }
-  }, [
-    enable_label_collision,
-    label_font_size,
-    options.fontReady,
-    options.overlayGraphRects,
-    options.viewState,
-    projection,
-    reconciled_stadester_labels,
-    viewport_h,
-    viewport_w,
-  ])
-  let screenspace_stadester_labels = screenspace_stadester_result.labels
-  let stadester_occupied_boxes = screenspace_stadester_result.occupiedBoxes
 
-  //Standalone Atlas National Labels layer (always shorthand round-bracketed polity abbreviations,
-  //completely independent of city labels so toggling city names never shifts or hides country names)
+  let is_show_national_labels = Boolean(
+    options.historicalBordersConfig?.enabled &&
+    options.historicalBordersConfig?.showNationalLabels
+  )
+  let use_prefixed_national_labels = Boolean(
+    is_show_national_labels &&
+    options.historicalBordersConfig?.prefixedNationalLabels &&
+    is_cities_enabled &&
+    is_labels_visible
+  )
+
+  //Standalone Atlas National Labels layer computed FIRST when Prefixed National Labels is off
+  //(always shorthand round-bracketed polity abbreviations, invariant to toggling city names on/off)
   let nat_cap_color_mode = options.stadesterConfig?.capitalColorMode
   let nat_cap_const_color = options.stadesterConfig?.capitalConstantColor
   let nat_label_bg_color = options.stadesterConfig?.labelBackgroundColor
   let nat_label_font_size = options.stadesterConfig?.labelFontSize
   let nat_label_halo = options.stadesterConfig?.labelHalo
   let nat_label_opacity = options.stadesterConfig?.labelOpacity
-  let computed_national_labels_result = useMemo<{ layers: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
-    let show_nat = Boolean(options.historicalBordersConfig?.enabled && options.historicalBordersConfig?.showNationalLabels)
-    if (!show_nat || !options.historicalBordersData)
+  let standalone_national_labels_result = useMemo<{ layers: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
+    if (!is_show_national_labels || use_prefixed_national_labels || !options.historicalBordersData)
       return { layers: [], occupiedBoxes: [] }
     let nat_occupied_boxes: ScreenspaceOccupiedBox[] = []
     let nat_style_cfg = {
@@ -561,6 +566,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     })
     return { layers: nat_layers, occupiedBoxes: nat_occupied_boxes }
   }, [
+    is_show_national_labels,
     nat_cap_color_mode,
     nat_cap_const_color,
     nat_label_bg_color,
@@ -568,20 +574,142 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     nat_label_halo,
     nat_label_opacity,
     options.fontReady,
-    options.historicalBordersConfig?.enabled,
-    options.historicalBordersConfig?.showNationalLabels,
     options.historicalBordersData,
     options.lightMode,
     options.overlayGraphRects,
     options.viewState,
     projection,
+    use_prefixed_national_labels,
     viewport_h,
     viewport_w,
   ])
-  let computed_national_labels_layers = computed_national_labels_result.layers
-  let national_label_occupied_boxes = computed_national_labels_result.occupiedBoxes
 
-  //Nelson Native Names Layer (italic Karla, luminance-adaptive, landward-oriented, non-occluding against Overlay Graphs & Settlement/National Labels)
+  //City labels run AFTER standalone national labels (avoiding national label hitboxes & deduplicating city-states)
+  let screenspace_stadester_result = useMemo<{ labels: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
+    if (!reconciled_stadester_labels || reconciled_stadester_labels.length === 0) {
+      prev_screenspace_labels_ref.current = reconciled_stadester_labels
+      return { labels: reconciled_stadester_labels, occupiedBoxes: [] }
+    }
+    let occupied_boxes: ScreenspaceOccupiedBox[] = []
+    let filtered = filterStadesterLabelsInScreenspace(
+      reconciled_stadester_labels,
+      projection,
+      options.viewState,
+      viewport_w,
+      viewport_h,
+      {
+        enableCollision: enable_label_collision,
+        excludedScreenBoxes: options.overlayGraphRects,
+        fontReady: Boolean(options.fontReady),
+        labelFontSize: label_font_size,
+        nationalLabelBoxes: use_prefixed_national_labels ? undefined : standalone_national_labels_result.occupiedBoxes,
+        outOccupiedBoxes: occupied_boxes,
+        previousOutput: prev_screenspace_labels_ref.current,
+      }
+    )
+    prev_screenspace_labels_ref.current = filtered
+    return { labels: filtered, occupiedBoxes: occupied_boxes }
+  }, [
+    enable_label_collision,
+    label_font_size,
+    options.fontReady,
+    options.overlayGraphRects,
+    options.viewState,
+    projection,
+    reconciled_stadester_labels,
+    standalone_national_labels_result.occupiedBoxes,
+    use_prefixed_national_labels,
+    viewport_h,
+    viewport_w,
+  ])
+  let screenspace_stadester_labels = screenspace_stadester_result.labels
+  let stadester_occupied_boxes = screenspace_stadester_result.occupiedBoxes
+
+  //Prefixed-mode fallback national labels for acapital polities (or unplaced capitals) and detached exclaves
+  let prefixed_national_labels_result = useMemo<{ layers: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
+    if (!use_prefixed_national_labels || !options.historicalBordersData)
+      return { layers: [], occupiedBoxes: [] }
+    let skip_sids = new Set<string>()
+    let skip_names = new Set<string>()
+    let pre_seeded_anchors = new Map<string, [number, number]>()
+    if (screenspace_stadester_labels) {
+      for (let i = 0; i < screenspace_stadester_labels.length; i++) {
+        let lbl = screenspace_stadester_labels[i]
+        if (!lbl || !lbl.isCapital)
+          continue
+        let sid = lbl.capitalStateId ?? lbl.capital_state_id
+        let pname = String(lbl.capital_state_name || lbl.capitalOf || '').trim().toLowerCase()
+        let rc = Array.isArray(lbl.rawCoords) && lbl.rawCoords.length >= 2
+          ? [lbl.rawCoords[0], lbl.rawCoords[1]] as [number, number]
+          : (Array.isArray(lbl.position) ? [lbl.position[0], lbl.position[1]] as [number, number] : null)
+        if (sid !== undefined && sid !== null)
+          skip_sids.add(String(sid))
+        if (pname) {
+          skip_names.add(pname)
+          if (rc)
+            pre_seeded_anchors.set(pname, rc)
+        }
+      }
+    }
+    let combined_excluded: ScreenspaceOccupiedBox[] = []
+    if (options.overlayGraphRects) {
+      for (let i = 0; i < options.overlayGraphRects.length; i++)
+        combined_excluded.push(options.overlayGraphRects[i])
+    }
+    for (let i = 0; i < stadester_occupied_boxes.length; i++)
+      combined_excluded.push(stadester_occupied_boxes[i])
+    let nat_occupied_boxes: ScreenspaceOccupiedBox[] = []
+    let nat_style_cfg = {
+      capitalColorMode: nat_cap_color_mode,
+      capitalConstantColor: nat_cap_const_color,
+      labelBackgroundColor: nat_label_bg_color,
+      labelFontSize: nat_label_font_size,
+      labelHalo: nat_label_halo,
+      labelOpacity: nat_label_opacity,
+    } as StadesterConfig
+    let nat_layers = buildNationalLabelsLayers({
+      bordersData: options.historicalBordersData,
+      excludedScreenBoxes: combined_excluded,
+      fontReady: Boolean(options.fontReady),
+      isLightMode: Boolean(options.lightMode),
+      outOccupiedBoxes: nat_occupied_boxes,
+      preSeededPolityAnchors: pre_seeded_anchors,
+      projection,
+      skipPrimaryPolityNames: skip_names,
+      skipPrimaryStateIds: skip_sids,
+      stadesterConfig: nat_style_cfg,
+      viewState: options.viewState,
+      viewport: { height: viewport_h, width: viewport_w },
+    })
+    return { layers: nat_layers, occupiedBoxes: nat_occupied_boxes }
+  }, [
+    nat_cap_color_mode,
+    nat_cap_const_color,
+    nat_label_bg_color,
+    nat_label_font_size,
+    nat_label_halo,
+    nat_label_opacity,
+    options.fontReady,
+    options.historicalBordersData,
+    options.lightMode,
+    options.overlayGraphRects,
+    options.viewState,
+    projection,
+    screenspace_stadester_labels,
+    stadester_occupied_boxes,
+    use_prefixed_national_labels,
+    viewport_h,
+    viewport_w,
+  ])
+
+  let computed_national_labels_layers = use_prefixed_national_labels
+    ? prefixed_national_labels_result.layers
+    : standalone_national_labels_result.layers
+  let national_label_occupied_boxes = use_prefixed_national_labels
+    ? prefixed_national_labels_result.occupiedBoxes
+    : standalone_national_labels_result.occupiedBoxes
+
+  //Nelson Native Names Layer (italic Karla, uniform map-consistent halo styling, landward-oriented, non-occluding against Overlay Graphs & Settlement/National Labels)
   let computed_native_names_layers = useMemo(() => {
     if (!options.historicalBordersConfig?.showNativeNames || !options.nativeNamesPayload)
       return []
@@ -592,11 +720,10 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       label_excluded.push(national_label_occupied_boxes[i])
     return buildNativeNamesLayers({
       activeRasterEntries: options.activeRasterEntries,
-      basemap: options.basemap,
       excludedScreenBoxes: options.overlayGraphRects,
       fontReady: Boolean(options.fontReady),
-      isLightMode: Boolean(options.lightMode),
       labelExcludedBoxes: label_excluded,
+      labelHaloColor: nat_label_bg_color,
       landGeoJson: options.landGeoJson,
       layerZOrder: options.layerZOrder,
       payload: options.nativeNamesPayload,
@@ -606,14 +733,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       viewport: { height: viewport_h, width: viewport_w },
     })
   }, [
+    nat_label_bg_color,
     national_label_occupied_boxes,
     options.activeRasterEntries,
-    options.basemap,
     options.fontReady,
     options.historicalBordersConfig?.showNativeNames,
     options.landGeoJson,
     options.layerZOrder,
-    options.lightMode,
     options.nativeNamesPayload,
     options.overlayGraphRects,
     options.timelineYear,

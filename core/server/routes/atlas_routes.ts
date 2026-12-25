@@ -242,7 +242,8 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     let raw_year = parseFloat(query.year as string)
     let year = Number.isNaN(raw_year) ? 1950 : raw_year
     let state_id = query.state_id !== undefined ? (query.state_id as string) : (query.id as string)
-    let name = query.name !== undefined ? (query.name as string) : undefined
+    let raw_name = query.name ?? query.country
+    let name = raw_name !== undefined ? String(raw_name) : undefined
 
     if (day === undefined || month === undefined) {
       if (!Number.isInteger(year)) {

@@ -300,6 +300,7 @@ export interface LocalisationConfig {
       fillOpacity: string
       nationalLabels?: string
       nativeNames?: string
+      prefixedNationalLabels?: string
       strokeColour: string
       strokeWidth: string
     }

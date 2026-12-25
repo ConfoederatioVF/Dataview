@@ -327,6 +327,7 @@ export function mergeInitialStateWithSavedSettings (
       saved.borders &&
       (
         saved.borders.borderStrokesAboveSettlements !== undefined ||
+        saved.borders.prefixedNationalLabels !== undefined ||
         saved.borders.showNationalLabels !== undefined ||
         saved.borders.showNativeNames !== undefined
       )
@@ -335,6 +336,9 @@ export function mergeInitialStateWithSavedSettings (
         ...(url_state.borders || {}),
         ...(url_state.borders?.borderStrokesAboveSettlements === undefined && saved.borders.borderStrokesAboveSettlements !== undefined
           ? { borderStrokesAboveSettlements: saved.borders.borderStrokesAboveSettlements }
+          : {}),
+        ...(url_state.borders?.prefixedNationalLabels === undefined && saved.borders.prefixedNationalLabels !== undefined
+          ? { prefixedNationalLabels: saved.borders.prefixedNationalLabels }
           : {}),
         ...(url_state.borders?.showNationalLabels === undefined && saved.borders.showNationalLabels !== undefined
           ? { showNationalLabels: saved.borders.showNationalLabels }
@@ -717,6 +721,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       b.lineStyle = raw.borders.lineStyle
     if (typeof raw.borders.borderStrokesAboveSettlements === 'boolean')
       b.borderStrokesAboveSettlements = raw.borders.borderStrokesAboveSettlements
+    if (typeof raw.borders.prefixedNationalLabels === 'boolean')
+      b.prefixedNationalLabels = raw.borders.prefixedNationalLabels
     if (typeof raw.borders.showNationalLabels === 'boolean')
       b.showNationalLabels = raw.borders.showNationalLabels
     if (typeof raw.borders.showNativeNames === 'boolean')

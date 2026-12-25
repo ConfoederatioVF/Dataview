@@ -466,6 +466,8 @@ export function buildShareUrl (
       b_diff.lineStyle = snap.historicalBordersConfig.lineStyle
     if (snap.historicalBordersConfig.borderStrokesAboveSettlements === false)
       b_diff.borderStrokesAboveSettlements = false
+    if (snap.historicalBordersConfig.prefixedNationalLabels)
+      b_diff.prefixedNationalLabels = true
     if (snap.historicalBordersConfig.showNationalLabels)
       b_diff.showNationalLabels = true
     if (snap.historicalBordersConfig.showNativeNames)
@@ -646,6 +648,8 @@ function serialiseBorderOverrides (arg0_borders: Partial<HistoricalBordersConfig
     parts.push(`ls:${encodeIdOrFallback('border_line_styles', b.lineStyle)}`)
   if (b.borderStrokesAboveSettlements === false)
     parts.push('bsa:0')
+  if (b.prefixedNationalLabels)
+    parts.push('pnl:1')
   if (b.showNationalLabels)
     parts.push('nl:1')
   if (b.showNativeNames)

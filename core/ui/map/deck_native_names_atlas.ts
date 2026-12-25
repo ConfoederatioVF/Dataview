@@ -1,5 +1,5 @@
 /**
- * Unified whole-string HiDPI Canvas 2D sprite atlas for Deck.gl IconLayer label rendering.
+ * Unified whole-string HiDPI Canvas 2D sprite atlas for Deck.gl IconLayer native-name rendering.
  *
  * Eliminates Deck.gl TinySDF per-glyph halo overlap rings and broken italic kerning:
  * 1. Measures and shapes each complete label string once via native browser typography.
@@ -9,6 +9,15 @@
  *
  * @module core/ui/map/deck_native_names_atlas
  */
+
+export interface NativeLabelSpriteRequest {
+  fontSizePx: number
+  haloAlpha: number
+  haloRgb: [number, number, number]
+  shortName: string
+  textAlpha?: number
+  textRgb: [number, number, number]
+}
 
 export interface NativeLabelSpriteEntry {
   anchorX: number
@@ -40,9 +49,10 @@ let MAX_SPRITE_ENTRIES = 1200
 let atlas_canvas_a: HTMLCanvasElement | null = null
 let atlas_canvas_b: HTMLCanvasElement | null = null
 let atlas_ctx_master: CanvasRenderingContext2D | null = null
-let atlas_master_canvas: HTMLCanvasElement | null = null
 let atlas_mapping: Record<string, NativeLabelSpriteEntry> = {}
+let atlas_master_canvas: HTMLCanvasElement | null = null
 let atlas_publish_slot = 0
+let atlas_reset_count = 0
 let atlas_row_h = 0
 let atlas_version = 0
 let atlas_x = ATLAS_PAD_PX
@@ -87,26 +97,7 @@ function ensureAtlasCanvases (): boolean {
 
 
 /**
- * Resets the sprite atlas when full (never triggered during normal multi-era playback).
- *
- * @returns {void}
- */
-function resetAtlas (): void {
-  //Function body
-  atlas_mapping = {}
-  atlas_row_h = 0
-  atlas_x = ATLAS_PAD_PX
-  atlas_y = ATLAS_PAD_PX
-  sprite_count = 0
-  if (atlas_master_canvas && atlas_ctx_master) {
-    atlas_master_canvas.height = ATLAS_INITIAL_H
-    atlas_ctx_master.clearRect(0, 0, ATLAS_WIDTH, ATLAS_INITIAL_H)
-  }
-}
-
-
-/**
- * Grows the master atlas canvas height vertically while preserving all existing packed sprites.
+ * Grows the master atlas canvas height vertically whilst preserving all existing packed sprites.
  *
  * @param {number} arg0_min_height
  *
@@ -152,33 +143,43 @@ function growAtlasHeight (arg0_min_height: number): boolean {
 /**
  * Packs a single whole-string italic label with a unified 2,0 px external halo into the HiDPI sprite atlas.
  *
- * @param {string} arg0_text
- * @param {number} arg1_font_size_px
- * @param {boolean} arg2_is_dark_ink
- * @param {boolean} arg3_font_ready
+ * @param {NativeLabelSpriteRequest} arg0_req
+ * @param {boolean} arg1_font_ready
  *
  * @returns {NativeLabelSpriteEntry | null}
  */
 function packLabelSprite (
-  arg0_text: string,
-  arg1_font_size_px: number,
-  arg2_is_dark_ink: boolean,
-  arg3_font_ready: boolean
+  arg0_req: NativeLabelSpriteRequest,
+  arg1_font_ready: boolean
 ): NativeLabelSpriteEntry | null {
   //Convert from parameters
-  let font_ready = arg3_font_ready
-  let font_size_px = arg1_font_size_px
-  let is_dark_ink = arg2_is_dark_ink
-  let text = arg0_text
+  let font_ready = arg1_font_ready
+  let req = arg0_req
 
   //Guard clauses
   if (!ensureAtlasCanvases() || !atlas_master_canvas || !atlas_ctx_master || !scratch_canvas || !scratch_ctx)
+    return null
+  if (!req.shortName)
     return null
 
   //Declare local instance variables
   let dpr = ATLAS_DPR
   let font_family = font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif'
-  let key = `${is_dark_ink ? 'D' : 'L'}|${font_ready ? '1' : '0'}|${font_size_px.toFixed(1)}|${text}`
+  let font_size_px = Math.max(5, Math.round(req.fontSizePx*2)/2)
+  let halo_a = Math.max(0, Math.min(1, req.haloAlpha))
+  let halo_b = Math.max(0, Math.min(255, Math.round(req.haloRgb[2])))
+  let halo_g = Math.max(0, Math.min(255, Math.round(req.haloRgb[1])))
+  let halo_r = Math.max(0, Math.min(255, Math.round(req.haloRgb[0])))
+  let text = req.shortName
+  let text_a = Math.max(0, Math.min(1, req.textAlpha !== undefined ? req.textAlpha : 0.97))
+  let text_b = Math.max(0, Math.min(255, Math.round(req.textRgb[2])))
+  let text_g = Math.max(0, Math.min(255, Math.round(req.textRgb[1])))
+  let text_r = Math.max(0, Math.min(255, Math.round(req.textRgb[0])))
+  let key = (
+    `${font_ready ? '1' : '0'}|${font_size_px.toFixed(1)}|` +
+    `${halo_r},${halo_g},${halo_b},${Math.round(halo_a*100)}|` +
+    `${text_r},${text_g},${text_b},${Math.round(text_a*100)}|${text}`
+  )
   let existing = atlas_mapping[key]
 
   if (existing)
@@ -217,9 +218,8 @@ function packLabelSprite (
   }
 
   if (atlas_y + sprite_h + ATLAS_PAD_PX > atlas_master_canvas.height) {
-    if (!growAtlasHeight(atlas_y + sprite_h + ATLAS_PAD_PX)) {
+    if (!growAtlasHeight(atlas_y + sprite_h + ATLAS_PAD_PX))
       resetAtlas()
-    }
   }
 
   //Ensure scratch canvas fits this sprite cleanly
@@ -230,35 +230,39 @@ function packLabelSprite (
 
   let draw_x = Math.round(pad_x + left_ext)
   let draw_y = Math.round(pad_y + ascent)
-
-  //Pass 1: Render ONE unified opaque silhouette onto scratch canvas (stroke + fill at alpha=1.0),
-  //then composite ONCE onto the atlas at halo opacity -> ZERO inter-glyph dark overlap rings!
-  scratch_ctx.clearRect(0, 0, sprite_w, sprite_h)
-  scratch_ctx.font = font_css
-  scratch_ctx.textAlign = 'left'
-  scratch_ctx.textBaseline = 'alphabetic'
-  scratch_ctx.lineJoin = 'round'
-  scratch_ctx.lineCap = 'round'
-  scratch_ctx.miterLimit = 2
-  scratch_ctx.lineWidth = HALO_OUTER_PX*2*dpr
-  scratch_ctx.strokeStyle = is_dark_ink ? '#ffffff' : '#000000'
-  scratch_ctx.fillStyle = is_dark_ink ? '#ffffff' : '#000000'
-  scratch_ctx.strokeText(text, draw_x, draw_y)
-  scratch_ctx.fillText(text, draw_x, draw_y)
-
   let dest_x = atlas_x
   let dest_y = atlas_y
+
   atlas_ctx_master.save()
   atlas_ctx_master.clearRect(dest_x, dest_y, sprite_w, sprite_h)
-  atlas_ctx_master.globalAlpha = is_dark_ink ? 0.88 : 0.84
-  atlas_ctx_master.drawImage(scratch_canvas, 0, 0, sprite_w, sprite_h, dest_x, dest_y, sprite_w, sprite_h)
+
+  //Pass 1: Render ONE unified opaque silhouette onto scratch canvas (stroke + fill at alpha=1.0),
+  //then composite ONCE onto the atlas at halo opacity -> ZERO inter-glyph dark overlap rings
+  if (halo_a > 0.004) {
+    let halo_solid_css = `rgb(${halo_r}, ${halo_g}, ${halo_b})`
+    scratch_ctx.clearRect(0, 0, sprite_w, sprite_h)
+    scratch_ctx.font = font_css
+    scratch_ctx.textAlign = 'left'
+    scratch_ctx.textBaseline = 'alphabetic'
+    scratch_ctx.lineJoin = 'round'
+    scratch_ctx.lineCap = 'round'
+    scratch_ctx.miterLimit = 2
+    scratch_ctx.lineWidth = HALO_OUTER_PX*2*dpr
+    scratch_ctx.strokeStyle = halo_solid_css
+    scratch_ctx.fillStyle = halo_solid_css
+    scratch_ctx.strokeText(text, draw_x, draw_y)
+    scratch_ctx.fillText(text, draw_x, draw_y)
+
+    atlas_ctx_master.globalAlpha = halo_a
+    atlas_ctx_master.drawImage(scratch_canvas, 0, 0, sprite_w, sprite_h, dest_x, dest_y, sprite_w, sprite_h)
+  }
 
   //Pass 2: Crisp antialiased italic fill strictly on top at full opacity (untainted glyph interiors)
   atlas_ctx_master.globalAlpha = 1.0
   atlas_ctx_master.font = font_css
   atlas_ctx_master.textAlign = 'left'
   atlas_ctx_master.textBaseline = 'alphabetic'
-  atlas_ctx_master.fillStyle = is_dark_ink ? 'rgba(15, 15, 15, 0.97)' : 'rgba(255, 255, 255, 0.97)'
+  atlas_ctx_master.fillStyle = `rgba(${text_r}, ${text_g}, ${text_b}, ${text_a.toFixed(3)})`
   atlas_ctx_master.fillText(text, dest_x + draw_x, dest_y + draw_y)
   atlas_ctx_master.restore()
 
@@ -288,17 +292,37 @@ function packLabelSprite (
 
 
 /**
+ * Resets the sprite atlas when full (never triggered during normal multi-era playback).
+ *
+ * @returns {void}
+ */
+function resetAtlas (): void {
+  //Function body
+  atlas_mapping = {}
+  atlas_reset_count++
+  atlas_row_h = 0
+  atlas_x = ATLAS_PAD_PX
+  atlas_y = ATLAS_PAD_PX
+  sprite_count = 0
+  if (atlas_master_canvas && atlas_ctx_master) {
+    atlas_master_canvas.height = ATLAS_INITIAL_H
+    atlas_ctx_master.clearRect(0, 0, ATLAS_WIDTH, ATLAS_INITIAL_H)
+  }
+}
+
+
+/**
  * Ensures all labels for the current frame exist in the unified HiDPI sprite atlas and returns
  * a stable Deck.gl `IconLayer` snapshot whose `canvas` reference flips strictly only when new
  * sprites were added (zero GPU re-upload on steady pan/zoom frames).
  *
- * @param {Array<{ fontSizePx: number; isDarkInk: boolean; shortName: string }>} arg0_items
+ * @param {NativeLabelSpriteRequest[]} arg0_items
  * @param {boolean} arg1_font_ready
  *
  * @returns {{ entries: (NativeLabelSpriteEntry | null)[]; snapshot: NativeLabelAtlasSnapshot } | null}
  */
 export function ensureNativeLabelAtlasForItems (
-  arg0_items: Array<{ fontSizePx: number; isDarkInk: boolean; shortName: string }>,
+  arg0_items: NativeLabelSpriteRequest[],
   arg1_font_ready: boolean
 ): { entries: (NativeLabelSpriteEntry | null)[]; snapshot: NativeLabelAtlasSnapshot } | null {
   //Convert from parameters
@@ -311,11 +335,17 @@ export function ensureNativeLabelAtlasForItems (
 
   //Declare local instance variables
   let entries: (NativeLabelSpriteEntry | null)[] = new Array(items.length)
+  let reset_before = atlas_reset_count
 
   //Function body
   for (let i = 0; i < items.length; i++) {
-    let it = items[i]
-    entries[i] = packLabelSprite(it.shortName, it.fontSizePx, it.isDarkInk, font_ready)
+    entries[i] = packLabelSprite(items[i], font_ready)
+    if (atlas_reset_count !== reset_before) {
+      reset_before = atlas_reset_count
+      for (let x = 0; x < items.length; x++)
+        entries[x] = packLabelSprite(items[x], font_ready)
+      break
+    }
   }
 
   //Flip between two publish canvas references ONLY when atlas_version advances so Deck.gl IconManager

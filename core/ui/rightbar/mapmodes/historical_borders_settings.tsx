@@ -252,6 +252,31 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
           </span>
         </button>
 
+        {config.showNationalLabels && (
+          <div className="pl-2.5 border-l-2 border-border/60">
+            <button
+              type="button"
+              data-atlas-toggle="prefixed_national_labels"
+              onClick={() =>
+                on_change_config((arg0_prev) => ({
+                  ...arg0_prev,
+                  prefixedNationalLabels: !arg0_prev.prefixedNationalLabels,
+                }))
+              }
+              className={`w-full h-7 px-2 flex items-center justify-between border text-[11px] cursor-pointer transition-colors ${
+                config.prefixedNationalLabels
+                  ? 'border-primary bg-primary/15 text-foreground font-semibold'
+                  : 'border-border/50 bg-muted/20 text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              <span className="flex items-center gap-1.5 min-w-0">
+                <Icon name={config.prefixedNationalLabels ? 'check_box' : 'check_box_outline_blank'} className="text-xs text-primary shrink-0" />
+                <span className="truncate">{(t.mapmodes.borders as any)?.prefixedNationalLabels || 'Prefixed National Labels'}</span>
+              </span>
+            </button>
+          </div>
+        )}
+
         <button
           type="button"
           data-atlas-toggle="native_names"

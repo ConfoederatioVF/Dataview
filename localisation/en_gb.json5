@@ -272,6 +272,7 @@
       strokeWidth: 'Stroke Width',
       fillOpacity: 'Fill Opacity',
       nationalLabels: 'National Labels',
+      prefixedNationalLabels: 'Prefixed National Labels',
       nativeNames: 'Native Names',
       strokesAboveSettlements: 'Border Strokes Above Settlements',
       colours: {

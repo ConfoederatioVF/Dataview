@@ -75,6 +75,8 @@ let ATLAS_WIDTH = 2048
 let HALO_OUTER_PX = 2.0
 let MAX_SPRITE_ENTRIES = 3000
 
+export let STADESTER_HALO_OUTER_PX = HALO_OUTER_PX
+
 let atlas_states_by_ns = new Map<string, LabelAtlasState>()
 
 
@@ -271,6 +273,10 @@ function packStadesterLabelSprite (
   let font_css = `600 ${scaled_font_px}px ${font_family}`
   scratch_ctx.font = font_css
   let metrics = scratch_ctx.measureText(text)
+  let cap_metrics = scratch_ctx.measureText('H')
+  let cap_height = Number.isFinite(cap_metrics.actualBoundingBoxAscent) && cap_metrics.actualBoundingBoxAscent > 0
+    ? cap_metrics.actualBoundingBoxAscent
+    : scaled_font_px*0.66
 
   let halo_px_scaled = HALO_OUTER_PX*dpr
   let pad_x = Math.ceil(halo_px_scaled + 3*dpr)
@@ -365,10 +371,11 @@ function packStadesterLabelSprite (
 
   atlas_ctx_master.restore()
 
-  //Anchor vertically on the text glyph centre so underlined capitals align identically with non-underlined cities
+  //Anchor vertically on canonical cap-height midline (`draw_y - cap_height*0.5`) so every label
+  //sits dead-centre (`vertical-align: middle`) with its marker regardless of descenders, diacritics, or underlines
   let entry: StadesterLabelSpriteEntry = {
     anchorX: sprite_w*0.5,
-    anchorY: pad_y + text_box_h*0.5,
+    anchorY: draw_y - cap_height*0.5,
     cssHeight: sprite_h/dpr,
     cssWidth: sprite_w/dpr,
     height: sprite_h,

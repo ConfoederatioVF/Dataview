@@ -322,18 +322,38 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       if (bin_slice && bin_slice.feature_count > 0) {
         if (country_name) {
           let c_norm = country_name.toLowerCase().trim()
+          let fallback_idx = -1
           for (let i = 0; i < bin_slice.feature_count; i++) {
             let nm = getBinaryFeatureString(bin_slice, i, 1).toLowerCase().trim()
             if (nm === c_norm) {
-              found = materializeBinaryFeature(bin_slice, i) || undefined
-              break
+              if (bin_slice.feature_adm_levels[i] === 0) {
+                found = materializeBinaryFeature(bin_slice, i) || undefined
+                break
+              }
+              if (fallback_idx < 0)
+                fallback_idx = i
             }
           }
+          if (!found && fallback_idx >= 0)
+            found = materializeBinaryFeature(bin_slice, fallback_idx) || undefined
         }
         if (!found && state_id !== undefined && state_id !== null) {
           let sid_str = String(state_id).replace(/^naissance_/, '')
           let id_idx = getBinaryIdMap(bin_slice).get(sid_str)
-          if (id_idx !== undefined)
+          if (id_idx !== undefined && bin_slice.feature_adm_levels[id_idx] === 0)
+            found = materializeBinaryFeature(bin_slice, id_idx) || undefined
+          if (!found) {
+            let sid_num = Number(sid_str)
+            if (Number.isFinite(sid_num)) {
+              for (let i = 0; i < bin_slice.feature_count; i++) {
+                if (bin_slice.feature_adm_levels[i] === 0 && bin_slice.state_ids[i] === sid_num) {
+                  found = materializeBinaryFeature(bin_slice, i) || undefined
+                  break
+                }
+              }
+            }
+          }
+          if (!found && id_idx !== undefined)
             found = materializeBinaryFeature(bin_slice, id_idx) || undefined
         }
       }
@@ -378,7 +398,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
         if (state_id !== undefined && state_id !== null)
           params.set('state_id', String(state_id))
         if (country_name)
-          params.set('country', country_name)
+          params.set('name', country_name)
 
         fetch(`/api/atlas/border?${params.toString()}`)
           .then((arg0_res) => (arg0_res.ok ? arg0_res.json() : null))

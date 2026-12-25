@@ -1,22 +1,31 @@
 import { OrbitViewport, WebMercatorViewport } from '@deck.gl/core'
+import { isCityStateCapitalNameMatch } from '@framework/atlas/polity_short_names.ts'
 import { SmoothGlobeViewport } from '@framework/stadester/SmoothGlobeViewport.ts'
 import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
-  CARTOGRAPHIC_SLOT_COUNT,
+  calcLabelMarkerGapPx,
   compareLabelsByPriorityAsc,
-  computeCartographicLabelSlotLayout,
+  computeMiddleAlignedLabelSlot,
   estimateStringLabelWidthPx,
   isCityMarkerInViewport,
   LABEL_COLLISION_PAD_X,
   LABEL_COLLISION_PAD_Y,
+  LABEL_DUPLICATE_NAME_RADIUS_PX,
+  LABEL_MAX_MARKER_RAD_PX,
+  LABEL_MIN_MARKER_DIST_PX,
+  LABEL_VIEWPORT_EDGE_PAD_PX,
+  normaliseLabelNameForDedup,
   type LabelHorizontalAnchor,
-  type LabelVerticalBaseline,
-  type ViewportAlignedLabelBox,
+  type MiddleAlignedLabelBox,
 } from '@framework/stadester/stadester_label_metrics.ts'
 import { calcMercatorYFast } from '@framework/stadester/stadester_subquad.ts'
 
 export interface ScreenspaceOccupiedBox {
+  cx?: number
+  cy?: number
+  polityName?: string
+  stateId?: string
   x1: number
   x2: number
   y1: number
@@ -28,26 +37,32 @@ export interface ScreenspaceLabelFilterOptions {
   excludedScreenBoxes?: ScreenspaceOccupiedBox[]
   fontReady?: boolean
   labelFontSize?: number
+  nationalLabelBoxes?: ScreenspaceOccupiedBox[]
   outOccupiedBoxes?: ScreenspaceOccupiedBox[]
   previousOutput?: any[] | null
 }
 
 let DEG_TO_RAD = Math.PI/180
 let MEASURE_FONT_SIZE = 64
+let NAT_LABEL_CLEARANCE_GAP_PX = 4
+let NAT_LABEL_PAD_X = 3
+let NAT_LABEL_PAD_Y = 3
 
-//Reusable zero-GC scratch arrays for synchronous per-frame collision filtering and viewport alignment
+//Reusable zero-GC scratch arrays for synchronous per-frame collision filtering and middle-aligned placement
+let acc_mr = new Float32Array(512)
+let acc_mx = new Float32Array(512)
+let acc_my = new Float32Array(512)
+let acc_names: string[] = []
 let acc_x1 = new Float32Array(512)
 let acc_x2 = new Float32Array(512)
 let acc_y1 = new Float32Array(512)
 let acc_y2 = new Float32Array(512)
 let align_anchor = new Uint8Array(512)
-let align_baseline = new Uint8Array(512)
 let align_flag = new Uint8Array(512)
 let align_offset_x = new Float32Array(512)
-let align_offset_y = new Float32Array(512)
 let keep_mask = new Uint8Array(512)
 
-let tmp_aligned_box: ViewportAlignedLabelBox = {
+let tmp_aligned_box: MiddleAlignedLabelBox = {
   alignment_baseline: 'center',
   box_x1: 0,
   box_x2: 0,
@@ -67,7 +82,7 @@ let cached_merc_vp: any = null
 let cached_orbit_key = ''
 let cached_orbit_vp: any = null
 
-//Cached Canvas2D glyph advance metrics matching Deck.gl FontAtlasManager (weight 600, 64px)
+//Cached Canvas2D glyph advance metrics matching Deck.gl Karla typography (weight 600, 64px)
 let char_advance_em_cache = new Map<string, number>()
 let char_advance_font_family = ''
 let measure_ctx: CanvasRenderingContext2D | null = null
@@ -88,15 +103,16 @@ function ensureFilterScratchCapacity (arg0_needed: number): void {
   //Function body
   if (keep_mask.length < needed) {
     let next_cap = Math.max(512, needed)
+    acc_mr = new Float32Array(next_cap)
+    acc_mx = new Float32Array(next_cap)
+    acc_my = new Float32Array(next_cap)
     acc_x1 = new Float32Array(next_cap)
     acc_x2 = new Float32Array(next_cap)
     acc_y1 = new Float32Array(next_cap)
     acc_y2 = new Float32Array(next_cap)
     align_anchor = new Uint8Array(next_cap)
-    align_baseline = new Uint8Array(next_cap)
     align_flag = new Uint8Array(next_cap)
     align_offset_x = new Float32Array(next_cap)
-    align_offset_y = new Float32Array(next_cap)
     keep_mask = new Uint8Array(next_cap)
   }
 }
@@ -238,15 +254,13 @@ function getCachedOrbitViewport (arg0_view_state: any, arg1_width: number, arg2_
 
 
 /**
- * Checks whether a label object already carries the exact target viewport-alignment properties
- * (within 0,25 px tolerance for dynamic boundary offsets).
+ * Checks whether a label object already carries the exact target middle-aligned horizontal properties
+ * (within 0,25 px tolerance).
  *
  * @param {any} arg0_label
  * @param {boolean} arg1_is_aligned
  * @param {LabelHorizontalAnchor} arg2_anchor
- * @param {LabelVerticalBaseline} arg3_baseline
- * @param {number} arg4_offset_x
- * @param {number} arg5_offset_y
+ * @param {number} arg3_offset_x
  *
  * @returns {boolean}
  */
@@ -254,17 +268,13 @@ function hasMatchingLabelAlignment (
   arg0_label: any,
   arg1_is_aligned: boolean,
   arg2_anchor: LabelHorizontalAnchor,
-  arg3_baseline: LabelVerticalBaseline,
-  arg4_offset_x: number,
-  arg5_offset_y: number
+  arg3_offset_x: number
 ): boolean {
   //Convert from parameters
   let anchor = arg2_anchor
-  let baseline = arg3_baseline
   let is_aligned = arg1_is_aligned
   let label = arg0_label
-  let offset_x = arg4_offset_x
-  let offset_y = arg5_offset_y
+  let offset_x = arg3_offset_x
 
   //Guard clauses
   if (!is_aligned) {
@@ -279,11 +289,11 @@ function hasMatchingLabelAlignment (
   //Return statement
   return (
     label.labelAnchor === anchor &&
-    label.labelBaseline === baseline &&
+    label.labelBaseline === 'center' &&
     label.labelOffsetX !== undefined &&
     label.labelOffsetY !== undefined &&
     Math.abs(label.labelOffsetX - offset_x) < 0.25 &&
-    Math.abs(label.labelOffsetY - offset_y) < 0.25
+    Math.abs(label.labelOffsetY) < 0.25
   )
 }
 
@@ -321,8 +331,8 @@ function isSameBaseLabelDatum (arg0_a: any, arg1_b: any): boolean {
 
 
 /**
- * Measures the rendered Deck.gl `TextLayer` pill width in CSS pixels by summing cached Canvas 2D
- * per-glyph advance widths (matching `FontAtlasManager` at `600 64px`), plus horizontal pill padding.
+ * Measures the rendered label pill width in CSS pixels by summing cached Canvas 2D per-glyph advance
+ * widths (`600 64px` Karla), matching `calcLabelWidthPxFromEm` (`em_sum*font_size*1.04 + pad_x*2`).
  * Returns `0` in non-DOM environments so callers fall back cleanly to `estimateStringLabelWidthPx`.
  *
  * @param {string} arg0_text
@@ -383,15 +393,15 @@ function measureRenderedLabelPillWidthPx (
   }
 
   //Return statement
-  //Account for Deck.gl FontAtlasManager per-glyph integer ceiling & SDF advance padding
-  return em_sum*font_size*1.12 + pad_x*2 + 6
+  return em_sum*font_size*1.04 + pad_x*2
 }
 
 
 /**
  * Synchronously aligns and filters already-placed Stadestér labels against the live camera `viewState`
- * and viewport dimensions so city labels never clip past any viewport edge, collide on rapid zoom/pan,
- * or bleed through from the back hemisphere of the Globe.
+ * and viewport dimensions using strictly `vertical-align: middle` horizontal slots (`Right` / `Left`),
+ * preventing edge clipping, rapid-zoom collisions, marker-dot occlusion, nearby duplicates, or Globe
+ * back-hemisphere bleed-through.
  *
  * Preserves ascending painter's order (`non-capitals asc, capitals asc`) and returns the
  * original array reference (or `previousOutput`) whenever the surviving label set and alignments
@@ -427,6 +437,7 @@ export function filterStadesterLabelsInScreenspace (
     return labels
 
   //Declare local instance variables
+  let dup_r2 = LABEL_DUPLICATE_NAME_RADIUS_PX*LABEL_DUPLICATE_NAME_RADIUS_PX
   let enable_collision = options.enableCollision !== false
   let font_family = options.fontReady ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif'
   let half_h = viewport_h*0.5
@@ -436,9 +447,9 @@ export function filterStadesterLabelsInScreenspace (
   let label_font_scale = (options.labelFontSize !== undefined && Number.isFinite(options.labelFontSize))
     ? Math.max(0.5, Math.min(2.0, options.labelFontSize))
     : 1.0
+  let min_d2 = LABEL_MIN_MARKER_DIST_PX*LABEL_MIN_MARKER_DIST_PX
   let n = labels.length
   let pad_x = 4*label_font_scale
-  let pad_y = 2*label_font_scale
   let prev_out = options.previousOutput
 
   //Function body
@@ -463,16 +474,16 @@ export function filterStadesterLabelsInScreenspace (
   let cart_ty = 0
   let g_p0 = 0
   let g_p1 = 0
+  let g_p11 = 0
+  let g_p12 = 0
+  let g_p13 = 0
+  let g_p15 = 1
   let g_p3 = 0
   let g_p4 = 0
   let g_p5 = 0
   let g_p7 = 0
   let g_p8 = 0
   let g_p9 = 0
-  let g_p11 = 0
-  let g_p12 = 0
-  let g_p13 = 0
-  let g_p15 = 1
   let globe_vp: any = null
   let has_globe_mat = false
   let horizon_dot = 0
@@ -538,12 +549,13 @@ export function filterStadesterLabelsInScreenspace (
   }
 
   ensureFilterScratchCapacity(n)
+  acc_names.length = 0
   let acc_count = 0
   let all_source_unchanged = is_sorted_asc
   let kept_count = 0
   let seen_keys = new Set<string>()
 
-  //Evaluate descending by priority (highest-priority capitals & largest cities first)
+  //Evaluate descending by priority (capitals descending first, then non-capitals descending)
   for (let i = n - 1; i >= 0; i--) {
     let lbl = ordered_labels[i]
     keep_mask[i] = 0
@@ -640,57 +652,139 @@ export function filterStadesterLabelsInScreenspace (
     }
 
     let label_text = typeof lbl.shortName === 'string' ? lbl.shortName : ''
+    let norm_name = normaliseLabelNameForDedup(label_text)
+
+    //Reject co-located suburbs and nearby duplicate display names identically to the worker grid
+    if (enable_collision && acc_count > 0) {
+      let blocked_by_marker = false
+      for (let a = 0; a < acc_count; a++) {
+        let dx = sx - acc_mx[a]
+        let dy = sy - acc_my[a]
+        let d2 = dx*dx + dy*dy
+        if (d2 < min_d2 || (norm_name && d2 < dup_r2 && acc_names[a] === norm_name)) {
+          blocked_by_marker = true
+          break
+        }
+      }
+      if (blocked_by_marker) {
+        all_source_unchanged = false
+        continue
+      }
+    }
+
     let fs = calcLabelFontSizePx(lbl.population, label_font_scale)
     let hh = calcLabelHalfHeightPx(fs, label_font_scale)
-    let est_tw = estimateStringLabelWidthPx(label_text, fs, label_font_scale)
     let meas_tw = measureRenderedLabelPillWidthPx(label_text, fs, pad_x, font_family)
-    let tw = meas_tw > est_tw ? meas_tw : est_tw
+    let tw = meas_tw > 0 ? meas_tw : estimateStringLabelWidthPx(label_text, fs, label_font_scale)
     if (tw <= 0) {
       all_source_unchanged = false
       continue
     }
 
     let ex_boxes = options.excludedScreenBoxes
+    let nat_boxes = options.nationalLabelBoxes
+    let hit_nat_ref: { box: ScreenspaceOccupiedBox | null } = { box: null }
+
+    //Deduplicate city-state settlement labels in standalone national-label mode so e.g. `(Pate)` does
+    //not render alongside an identical `Pate` city label (`(Pate) Pate`).
+    if (nat_boxes && nat_boxes.length > 0 && label_text) {
+      let dedup_max_dist = Math.max(120, rad + 100)
+      let lbl_sid = lbl.capitalStateId ?? lbl.capital_state_id
+      let lbl_sid_str = (lbl_sid !== undefined && lbl_sid !== null) ? String(lbl_sid) : ''
+      let lbl_polity_lower = String(lbl.capital_state_name || lbl.capitalOf || '').trim().toLowerCase()
+      let is_deduped = false
+      for (let e = 0; e < nat_boxes.length; e++) {
+        let nb = nat_boxes[e]
+        if (!nb.polityName)
+          continue
+        let nb_cx = nb.cx !== undefined ? nb.cx : (nb.x1 + nb.x2)*0.5
+        let nb_cy = nb.cy !== undefined ? nb.cy : (nb.y1 + nb.y2)*0.5
+        let dist = Math.hypot(sx - nb_cx, sy - nb_cy)
+        let is_same_cap_polity = Boolean(
+          lbl.isCapital && (
+            (lbl_sid_str && nb.stateId && lbl_sid_str === nb.stateId) ||
+            (lbl_polity_lower && nb.polityName.toLowerCase() === lbl_polity_lower)
+          )
+        )
+        if (dist > dedup_max_dist && !(is_same_cap_polity && dist <= Math.max(220, rad + 200)))
+          continue
+        if (isCityStateCapitalNameMatch(nb.polityName, label_text, [lbl.name, lbl.other_names, lbl.historical_names])) {
+          is_deduped = true
+          break
+        }
+      }
+      if (is_deduped) {
+        all_source_unchanged = false
+        continue
+      }
+    }
+
     let placed_slot = false
     let box_x1 = 0
     let box_x2 = 0
     let box_y1 = 0
     let box_y2 = 0
 
-    for (let slot_idx = 0; slot_idx < CARTOGRAPHIC_SLOT_COUNT; slot_idx++) {
-      if (!computeCartographicLabelSlotLayout(slot_idx, sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box))
+    let isBoxClearOfAll = (
+      arg0_cx1: number,
+      arg1_cy1: number,
+      arg2_cx2: number,
+      arg3_cy2: number,
+      arg4_record_nat: boolean
+    ): boolean => {
+      if (ex_boxes && ex_boxes.length > 0) {
+        for (let e = 0; e < ex_boxes.length; e++) {
+          let ex = ex_boxes[e]
+          if (arg2_cx2 > ex.x1 - 4 && arg0_cx1 < ex.x2 + 4 && arg3_cy2 > ex.y1 - 4 && arg1_cy1 < ex.y2 + 4)
+            return false
+        }
+      }
+      if (nat_boxes && nat_boxes.length > 0) {
+        for (let e = 0; e < nat_boxes.length; e++) {
+          let nb = nat_boxes[e]
+          if (arg2_cx2 > nb.x1 - NAT_LABEL_PAD_X && arg0_cx1 < nb.x2 + NAT_LABEL_PAD_X && arg3_cy2 > nb.y1 - NAT_LABEL_PAD_Y && arg1_cy1 < nb.y2 + NAT_LABEL_PAD_Y) {
+            if (arg4_record_nat && !hit_nat_ref.box)
+              hit_nat_ref.box = nb
+            return false
+          }
+        }
+      }
+      if (enable_collision) {
+        for (let a = 0; a < acc_count; a++) {
+          if (
+            arg0_cx1 < acc_x2[a] + LABEL_COLLISION_PAD_X &&
+            arg2_cx2 > acc_x1[a] - LABEL_COLLISION_PAD_X &&
+            arg1_cy1 < acc_y2[a] + LABEL_COLLISION_PAD_Y &&
+            arg3_cy2 > acc_y1[a] - LABEL_COLLISION_PAD_Y
+          )
+            return false
+          let m_pad = acc_mr[a] + 2
+          if (
+            arg0_cx1 < acc_mx[a] + m_pad &&
+            arg2_cx2 > acc_mx[a] - m_pad &&
+            arg1_cy1 < acc_my[a] + m_pad &&
+            arg3_cy2 > acc_my[a] - m_pad
+          )
+            return false
+        }
+      }
+      return true
+    }
+
+    //Try the worker's assigned horizontal side first to preserve visual stability during pan/zoom
+    let first_slot = lbl.labelAnchor === 'end' ? 1 : 0
+    let second_slot = 1 - first_slot
+    for (let s = 0; s < 2; s++) {
+      let slot_idx = s === 0 ? first_slot : second_slot
+      if (!computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box))
         continue
       let cx1 = tmp_aligned_box.box_x1
       let cx2 = tmp_aligned_box.box_x2
       let cy1 = tmp_aligned_box.box_y1
       let cy2 = tmp_aligned_box.box_y2
 
-      if (ex_boxes && ex_boxes.length > 0) {
-        let clipped = false
-        for (let e = 0; e < ex_boxes.length; e++) {
-          let ex = ex_boxes[e]
-          if (cx2 > ex.x1 - 4 && cx1 < ex.x2 + 4 && cy2 > ex.y1 - 4 && cy1 < ex.y2 + 4) {
-            clipped = true
-            break
-          }
-        }
-        if (clipped)
-          continue
-      }
-
-      if (enable_collision) {
-        let collides = false
-        for (let a = 0; a < acc_count; a++) {
-          if (cy1 >= acc_y2[a] + LABEL_COLLISION_PAD_Y || cy2 <= acc_y1[a] - LABEL_COLLISION_PAD_Y)
-            continue
-          if (cx1 < acc_x2[a] + LABEL_COLLISION_PAD_X && cx2 > acc_x1[a] - LABEL_COLLISION_PAD_X) {
-            collides = true
-            break
-          }
-        }
-        if (collides)
-          continue
-      }
+      if (!isBoxClearOfAll(cx1, cy1, cx2, cy2, true))
+        continue
 
       box_x1 = cx1
       box_x2 = cx2
@@ -698,6 +792,67 @@ export function filterStadesterLabelsInScreenspace (
       box_y2 = cy2
       placed_slot = true
       break
+    }
+
+    //When both standard horizontal slots are blocked by a standalone national badge right beside the marker,
+    //try tight horizontal middle-aligned clearance slots immediately right/left of that badge.
+    if (!placed_slot && hit_nat_ref.box !== null) {
+      let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
+      let max_h_dist = calcLabelMarkerGapPx(rad) + 18*label_font_scale
+      let nb = hit_nat_ref.box
+      let clearance_slots: Array<{
+        anchor: LabelHorizontalAnchor
+        cx1: number
+        cx2: number
+        cy1: number
+        cy2: number
+        ox: number
+        valid: boolean
+      }> = [
+        {
+          anchor: 'start',
+          cx1: nb.x2 + NAT_LABEL_CLEARANCE_GAP_PX,
+          cx2: (nb.x2 + NAT_LABEL_CLEARANCE_GAP_PX) + tw,
+          cy1: sy - hh,
+          cy2: sy + hh,
+          ox: (nb.x2 + NAT_LABEL_CLEARANCE_GAP_PX + pad_x) - sx,
+          valid: (nb.x2 + NAT_LABEL_CLEARANCE_GAP_PX) > sx && ((nb.x2 + NAT_LABEL_CLEARANCE_GAP_PX) - sx) <= max_h_dist,
+        },
+        {
+          anchor: 'end',
+          cx1: (nb.x1 - NAT_LABEL_CLEARANCE_GAP_PX) - tw,
+          cx2: nb.x1 - NAT_LABEL_CLEARANCE_GAP_PX,
+          cy1: sy - hh,
+          cy2: sy + hh,
+          ox: (nb.x1 - NAT_LABEL_CLEARANCE_GAP_PX - pad_x) - sx,
+          valid: (nb.x1 - NAT_LABEL_CLEARANCE_GAP_PX) < sx && (sx - (nb.x1 - NAT_LABEL_CLEARANCE_GAP_PX)) <= max_h_dist,
+        },
+      ]
+
+      for (let c = 0; c < clearance_slots.length; c++) {
+        let cs = clearance_slots[c]
+        if (!cs.valid)
+          continue
+        if (cs.cx1 < edge_pad || cs.cx2 > viewport_w - edge_pad || cs.cy1 < edge_pad || cs.cy2 > viewport_h - edge_pad)
+          continue
+        if (!isBoxClearOfAll(cs.cx1, cs.cy1, cs.cx2, cs.cy2, false))
+          continue
+        tmp_aligned_box.alignment_baseline = 'center'
+        tmp_aligned_box.box_x1 = cs.cx1
+        tmp_aligned_box.box_x2 = cs.cx2
+        tmp_aligned_box.box_y1 = cs.cy1
+        tmp_aligned_box.box_y2 = cs.cy2
+        tmp_aligned_box.is_aligned = true
+        tmp_aligned_box.offset_x = cs.ox
+        tmp_aligned_box.offset_y = 0
+        tmp_aligned_box.text_anchor = cs.anchor
+        box_x1 = cs.cx1
+        box_x2 = cs.cx2
+        box_y1 = cs.cy1
+        box_y2 = cs.cy2
+        placed_slot = true
+        break
+      }
     }
 
     if (!placed_slot) {
@@ -710,6 +865,10 @@ export function filterStadesterLabelsInScreenspace (
       acc_x2[acc_count] = box_x2
       acc_y1[acc_count] = box_y1
       acc_y2[acc_count] = box_y2
+      acc_mx[acc_count] = sx
+      acc_my[acc_count] = sy
+      acc_mr[acc_count] = Math.max(3.25, Math.min(LABEL_MAX_MARKER_RAD_PX, rad))
+      acc_names[acc_count] = norm_name
       acc_count++
     }
     if (options.outOccupiedBoxes) {
@@ -723,23 +882,15 @@ export function filterStadesterLabelsInScreenspace (
 
     keep_mask[i] = 1
     align_flag[i] = tmp_aligned_box.is_aligned ? 1 : 0
-    align_anchor[i] = tmp_aligned_box.text_anchor === 'end'
-      ? 1
-      : (tmp_aligned_box.text_anchor === 'middle' ? 2 : 0)
-    align_baseline[i] = tmp_aligned_box.alignment_baseline === 'top'
-      ? 1
-      : (tmp_aligned_box.alignment_baseline === 'bottom' ? 2 : 0)
+    align_anchor[i] = tmp_aligned_box.text_anchor === 'end' ? 1 : 0
     align_offset_x[i] = tmp_aligned_box.offset_x
-    align_offset_y[i] = tmp_aligned_box.offset_y
 
     if (all_source_unchanged) {
       if (!hasMatchingLabelAlignment(
         lbl,
         tmp_aligned_box.is_aligned,
         tmp_aligned_box.text_anchor,
-        tmp_aligned_box.alignment_baseline,
-        tmp_aligned_box.offset_x,
-        tmp_aligned_box.offset_y
+        tmp_aligned_box.offset_x
       ))
         all_source_unchanged = false
     }
@@ -761,15 +912,10 @@ export function filterStadesterLabelsInScreenspace (
       let prev_lbl = prev_out[p_idx++]
       let src_lbl = ordered_labels[i]
       let next_is_aligned = align_flag[i] === 1
-      let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1
-        ? 'end'
-        : (align_anchor[i] === 2 ? 'middle' : 'start')
-      let next_baseline: LabelVerticalBaseline = align_baseline[i] === 1
-        ? 'top'
-        : (align_baseline[i] === 2 ? 'bottom' : 'center')
+      let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1 ? 'end' : 'start'
       if (
         !isSameBaseLabelDatum(prev_lbl, src_lbl) ||
-        !hasMatchingLabelAlignment(prev_lbl, next_is_aligned, next_anchor, next_baseline, align_offset_x[i], align_offset_y[i])
+        !hasMatchingLabelAlignment(prev_lbl, next_is_aligned, next_anchor, align_offset_x[i])
       ) {
         matches_prev = false
         break
@@ -786,16 +932,10 @@ export function filterStadesterLabelsInScreenspace (
       continue
     let src_lbl = ordered_labels[i]
     let next_is_aligned = align_flag[i] === 1
-    let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1
-      ? 'end'
-      : (align_anchor[i] === 2 ? 'middle' : 'start')
-    let next_baseline: LabelVerticalBaseline = align_baseline[i] === 1
-      ? 'top'
-      : (align_baseline[i] === 2 ? 'bottom' : 'center')
+    let next_anchor: LabelHorizontalAnchor = align_anchor[i] === 1 ? 'end' : 'start'
     let next_ox = align_offset_x[i]
-    let next_oy = align_offset_y[i]
 
-    if (hasMatchingLabelAlignment(src_lbl, next_is_aligned, next_anchor, next_baseline, next_ox, next_oy)) {
+    if (hasMatchingLabelAlignment(src_lbl, next_is_aligned, next_anchor, next_ox)) {
       out[write_idx++] = src_lbl
     } else if (!next_is_aligned) {
       let default_rad = Number.isFinite(src_lbl.pixelRadius) ? src_lbl.pixelRadius : 3.25
@@ -811,9 +951,9 @@ export function filterStadesterLabelsInScreenspace (
       out[write_idx++] = {
         ...src_lbl,
         labelAnchor: next_anchor,
-        labelBaseline: next_baseline,
+        labelBaseline: 'center',
         labelOffsetX: next_ox,
-        labelOffsetY: next_oy,
+        labelOffsetY: 0,
       }
     }
   }

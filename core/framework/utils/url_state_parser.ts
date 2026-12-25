@@ -489,6 +489,9 @@ export function parseUrlState (
       let nl = parseBoolToken(bm.nl)
       if (nl !== undefined)
         bord_ov.showNationalLabels = nl
+      let pnl = parseBoolToken(bm.pnl)
+      if (pnl !== undefined)
+        bord_ov.prefixedNationalLabels = pnl
       let nn = parseBoolToken(bm.nn)
       if (nn !== undefined)
         bord_ov.showNativeNames = nn

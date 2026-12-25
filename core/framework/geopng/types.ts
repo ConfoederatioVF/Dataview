@@ -301,6 +301,7 @@ export interface HistoricalBordersConfig {
   fillOpacityStep?: number
   hasCustomStrokeColor?: boolean
   lineStyle?: 'solid' | 'dashed' | 'dotted'
+  prefixedNationalLabels?: boolean
   showNationalLabels?: boolean
   showNativeNames?: boolean
   strokeColor: string
@@ -329,6 +330,7 @@ export let DEFAULT_HISTORICAL_BORDERS_CONFIG: HistoricalBordersConfig = {
   fillOpacityRange: [0.0, 0.5],
   fillOpacityStep: 0.05,
   lineStyle: 'solid',
+  prefixedNationalLabels: false,
   showNationalLabels: false,
   showNativeNames: false,
   strokeColor: '#ffffff',

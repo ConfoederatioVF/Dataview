@@ -370,6 +370,7 @@ export let App: React.FC = function () {
       fillOpacity: url_b?.fillOpacity ?? resolved_appearance.fillOpacity,
       hasCustomStrokeColor: has_custom_stroke,
       lineStyle: url_b?.lineStyle ?? DEFAULT_HISTORICAL_BORDERS_CONFIG.lineStyle,
+      prefixedNationalLabels: Boolean(url_b?.prefixedNationalLabels),
       showNationalLabels: Boolean(url_b?.showNationalLabels),
       showNativeNames: Boolean(url_b?.showNativeNames),
       strokeColor: init_stroke_color,

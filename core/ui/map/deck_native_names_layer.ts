@@ -1,10 +1,11 @@
 /**
- * Client loader and Deck.gl TextLayer builder for Nelson (worldhistorymaps.com) indigenous/non-settled
+ * Client loader and Deck.gl IconLayer builder for Nelson (worldhistorymaps.com) indigenous/non-settled
  * people-group labels ("Native Names").
  *
  * Renders in compact italic Karla strictly above all raster layers and strictly beneath all
  * vector/border/settlement/label overlays, with:
- * - Per-label luminance-driven ink colour (black on light terrain, white on dark terrain/ocean).
+ * - Uniform map-consistent label text and halo styling matching settlement/national labels (default white
+ *   text with black halo, with no luminance-based flip-flopping).
  * - Landward orientation & subtle coastal nudging where space permits so coastal labels sit inland.
  * - Hard screenspace exclusion around every active Overlay Graph panel so native labels never occlude graphs.
  *
@@ -24,12 +25,12 @@ import {
   LABEL_COLLISION_PAD_Y,
 } from '@framework/stadester/stadester_label_metrics.ts'
 import { calcMercatorYFast } from '@framework/stadester/stadester_subquad.ts'
-import { ensureNativeLabelAtlasForItems } from './deck_native_names_atlas.ts'
-import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
+import { computeCssColourLuminance, parseCssColour } from '@framework/utils/colour_utils.ts'
 import {
-  buildCategoricalRgbaLut,
-  getCachedPaletteRgbaLut,
-} from './layers/gpu_raster_helpers.ts'
+  ensureNativeLabelAtlasForItems,
+  type NativeLabelSpriteRequest,
+} from './deck_native_names_atlas.ts'
+import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import type { ScreenspaceOccupiedBox } from './stadester_label_screenspace_filter.ts'
 
 export interface NelsonNativeNamesPayload {
@@ -44,7 +45,6 @@ export interface NelsonNativeNamesPayload {
 export interface NativeNameLabelDatum {
   fontScale: number
   fontSizePx: number
-  isDarkInk: boolean
   key: string
   pixelOffset: [number, number]
   position: [number, number, number]
@@ -56,12 +56,9 @@ export interface NativeNameLabelDatum {
 }
 
 interface PreparedRasterSampler {
-  breaks: number[]
   entry: ActiveRasterRenderEntry
   isCategorical: boolean
   isTriphase: boolean
-  lut: Uint8Array
-  opacity: number
 }
 
 let DEG_TO_RAD = Math.PI/180
@@ -74,11 +71,8 @@ let FLAT_TEXT_PARAMS: any = {
   depthWriteEnabled: false,
 }
 let GLOBE_ANTIPODE_EXTENSIONS: any[] = [new GlobeAntipodeCullExtension({ cullThreshold: -0.005 })]
-let INV_LN10 = 1/Math.LN10
 let LAND_GRID_H = 360
 let LAND_GRID_W = 720
-let LIGHT_BASEMAPS = new Set(['light', 'natgeo', 'osm', 'streets', 'topo', 'voyager'])
-let LUMINANCE_DARK_INK_THRESHOLD = 140
 let NATIVE_NAME_LABEL_EXCLUSION_PAD_X = 6
 let NATIVE_NAME_LABEL_EXCLUSION_PAD_Y = 5
 let NATIVE_NAME_MIN_SIZE_PX = 9
@@ -216,16 +210,10 @@ function prepareOrderedRasterSamplers (
     let legend_type = e.layer?.legend?.type || ''
     let is_cat = legend_type === 'categorical' && Array.isArray(e.layer?.legend?.categories) && e.layer.legend.categories.length > 0
     let is_tri = legend_type === 'land_surface_triphase'
-    let lut = is_cat
-      ? buildCategoricalRgbaLut(e.layer.legend!.categories!, e.isolatedCategoryIds, e.nonLandOpacity, e.excludedCategoryIds)
-      : getCachedPaletteRgbaLut(e.colorPalette || 'Plasma', Boolean(e.invertPalette))
     samplers.push({
-      breaks: Array.isArray(e.breaks) ? e.breaks : [],
       entry: e,
       isCategorical: is_cat,
       isTriphase: is_tri,
-      lut,
-      opacity: Math.max(0, Math.min(1, e.opacity)),
     })
   }
 
@@ -365,147 +353,6 @@ function isLandAtCoord (
   }
 
   return true
-}
-
-
-/**
- * Samples the composited surface RGB luminance (`0..255`) at `(arg0_lon, arg1_lat)` across the active
- * basemap and stacked raster layers.
- *
- * @param {number} arg0_lon
- * @param {number} arg1_lat
- * @param {PreparedRasterSampler[]} arg2_samplers
- * @param {string} arg3_basemap
- * @param {boolean} arg4_is_light_mode
- * @param {Uint8Array | null} arg5_land_grid
- *
- * @returns {number}
- */
-function sampleSurfaceLuminanceAt (
-  arg0_lon: number,
-  arg1_lat: number,
-  arg2_samplers: PreparedRasterSampler[],
-  arg3_basemap: string,
-  arg4_is_light_mode: boolean,
-  arg5_land_grid: Uint8Array | null
-): number {
-  let lat = Math.max(-89.9, Math.min(89.9, arg1_lat))
-  let lon = arg0_lon
-
-  //1. Base surface RGB from basemap
-  let bg_r = 22
-  let bg_g = 28
-  let bg_b = 40
-  let is_light_base = arg3_basemap !== 'none' && (LIGHT_BASEMAPS.has(arg3_basemap) || arg4_is_light_mode)
-  if (arg3_basemap === 'none') {
-    let on_land = isLandAtCoord(lon, lat, [], arg5_land_grid)
-    bg_r = on_land ? 32 : 14
-    bg_g = on_land ? 36 : 18
-    bg_b = on_land ? 46 : 26
-  } else if (is_light_base) {
-    bg_r = 224
-    bg_g = 228
-    bg_b = 232
-  }
-
-  //2. Alpha-composite every active raster bottom-to-top using exact shader LUT logic
-  for (let i = 0; i < arg2_samplers.length; i++) {
-    let s = arg2_samplers[i]
-    let e = s.entry
-    let val = sampleRasterValueAt(e, lon, lat)
-    if (!Number.isFinite(val))
-      continue
-
-    let sr = 0
-    let sg = 0
-    let sb = 0
-    let sa = 1
-
-    if (s.isCategorical) {
-      let cid = Math.max(0, Math.min(255, Math.round(val)))
-      sr = s.lut[cid*4 + 0]
-      sg = s.lut[cid*4 + 1]
-      sb = s.lut[cid*4 + 2]
-      sa = s.lut[cid*4 + 3]/255
-    } else if (s.isTriphase) {
-      if (val > 0) {
-        sr = 174
-        sg = 255
-        sb = 176
-        sa = 1
-      } else if (val < 0) {
-        sr = 255
-        sg = 255
-        sb = 225
-        sa = 1
-      } else {
-        sr = 37
-        sg = 47
-        sb = 84
-        sa = Math.max(0, Math.min(1, e.nonLandOpacity))
-      }
-    } else {
-      let norm = 0
-      let scale_type = e.scaleType || 'pseudo-log'
-      if (s.breaks.length >= 2) {
-        let num_seg = s.breaks.length - 1
-        if (val <= s.breaks[0]) {
-          norm = 0
-        } else if (val >= s.breaks[num_seg]) {
-          norm = 1
-        } else {
-          let seg = 0
-          for (let k = 0; k < num_seg - 1; k++) {
-            if (val >= s.breaks[k + 1])
-              seg = k + 1
-            else
-              break
-          }
-          let smin = s.breaks[seg]
-          let smax = s.breaks[seg + 1]
-          let st = (smax - smin) > 0 ? (val - smin)/(smax - smin) : 0
-          norm = (seg + st)/num_seg
-        }
-      } else if (scale_type === 'linear') {
-        let denom = e.maxVal - e.minVal
-        norm = denom > 0 ? (val - e.minVal)/denom : 0
-      } else {
-        let sig = Math.max(1e-6, e.logSigma || 1.0)
-        let inv_2s = 1/(2*sig)
-        let t_min = Math.asinh(e.minVal*inv_2s)*INV_LN10
-        let t_max = Math.asinh(e.maxVal*inv_2s)*INV_LN10
-        let t_val = Math.asinh(val*inv_2s)*INV_LN10
-        let denom = t_max - t_min
-        norm = denom > 0 ? (t_val - t_min)/denom : 0
-      }
-      norm = Math.max(0, Math.min(1, norm))
-      let li = Math.max(0, Math.min(255, Math.floor(norm*255)))
-      sr = s.lut[li*4 + 0]
-      sg = s.lut[li*4 + 1]
-      sb = s.lut[li*4 + 2]
-      sa = s.lut[li*4 + 3]/255
-
-      if (e.landMask && e.landMask.data && e.nonLandOpacity < 0.999) {
-        let u = (((lon + 180)%360) + 360)%360
-        let v = Math.max(0, Math.min(180, 90 - lat))
-        let mx = Math.min(e.landMask.width - 1, Math.max(0, Math.floor((u/360)*e.landMask.width)))
-        let my = Math.min(e.landMask.height - 1, Math.max(0, Math.floor((v/180)*e.landMask.height)))
-        let is_l = e.landMask.data[my*e.landMask.width + mx]/255
-        sa *= (e.nonLandOpacity + (1 - e.nonLandOpacity)*is_l)
-      }
-    }
-
-    let eff_a = Math.max(0, Math.min(1, sa*s.opacity))
-    if (eff_a > 0.001) {
-      let inv_a = 1 - eff_a
-      bg_r = sr*eff_a + bg_r*inv_a
-      bg_g = sg*eff_a + bg_g*inv_a
-      bg_b = sb*eff_a + bg_b*inv_a
-    }
-  }
-
-  //Return perceptual luminance (Rec. 601)
-  return 0.299*bg_r + 0.587*bg_g + 0.114*bg_b
 }
 
 
@@ -676,11 +523,10 @@ export function useNelsonNativeNamesData (arg0_enabled: boolean): NelsonNativeNa
 
 export interface BuildNativeNamesLayerOptions {
   activeRasterEntries?: ActiveRasterRenderEntry[]
-  basemap?: string
   excludedScreenBoxes?: ScreenspaceOccupiedBox[]
   fontReady?: boolean
-  isLightMode?: boolean
   labelExcludedBoxes?: ScreenspaceOccupiedBox[]
+  labelHaloColor?: string
   landGeoJson?: any
   layerZOrder?: string[]
   payload: NelsonNativeNamesPayload | null
@@ -692,9 +538,9 @@ export interface BuildNativeNamesLayerOptions {
 
 
 /**
- * Builds luminance-adaptive, landward-oriented italic Karla Deck.gl `TextLayer`s for active
- * non-settled indigenous people groups at `timelineYear`, strictly above rasters and beneath overlays,
- * and never occluding active Overlay Graph panels.
+ * Builds landward-oriented italic Karla Deck.gl `IconLayer` sprites for active non-settled indigenous
+ * people groups at `timelineYear`, matching the map's configured label halo colour (default white text
+ * with black halo, never flip-flopping on surface luminance), strictly above rasters and beneath overlays.
  *
  * @param {BuildNativeNamesLayerOptions} arg0_options
  *
@@ -703,11 +549,10 @@ export interface BuildNativeNamesLayerOptions {
 export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptions): any[] {
   //Convert from parameters
   let active_raster_entries = arg0_options.activeRasterEntries || []
-  let basemap = arg0_options.basemap || 'dark'
   let excluded_boxes = arg0_options.excludedScreenBoxes || []
   let font_ready = Boolean(arg0_options.fontReady)
-  let is_light_mode = Boolean(arg0_options.isLightMode)
   let label_excluded_boxes = arg0_options.labelExcludedBoxes || []
+  let label_halo_color = arg0_options.labelHaloColor || '#000000'
   let land_geojson = arg0_options.landGeoJson
   let layer_z_order = arg0_options.layerZOrder || []
   let payload = arg0_options.payload
@@ -838,8 +683,6 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
   ]
 
   let placed_items: NativeNameLabelDatum[] = []
-  let global_lum_sum = 0
-  let global_lum_count = 0
 
   for (let i = 0; i < raw_candidates.length; i++) {
     let cand = raw_candidates[i]
@@ -967,20 +810,6 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
 
     occupied.push(best_variant.box)
 
-    //Accumulate surface luminance across all visible labels to compute ONE globally consistent ink colour
-    let sample_fracs = [-0.30, 0, 0.30]
-    for (let s_idx = 0; s_idx < sample_fracs.length; s_idx++) {
-      global_lum_sum += sampleSurfaceLuminanceAt(
-        best_variant.centerLon + sample_fracs[s_idx]*best_variant.spanLon,
-        best_variant.centerLat,
-        samplers,
-        basemap,
-        is_light_mode,
-        land_grid
-      )
-      global_lum_count++
-    }
-
     let px = cand.lon
     let py = cand.lat
     if (projection === 'EqualEarth') {
@@ -992,7 +821,6 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
     placed_items.push({
       fontScale: cand.fontScale,
       fontSizePx: cand.fontSizePx,
-      isDarkInk: false,
       key: cand.key,
       pixelOffset: [best_variant.ox, best_variant.oy],
       position: [px, py, 0],
@@ -1005,17 +833,31 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
   if (placed_items.length === 0)
     return []
 
-  //Globally consistent luminance: ALL native labels share one single ink + halo (never mixed white & black)
-  let global_avg_lum = global_lum_count > 0
-    ? (global_lum_sum/global_lum_count)
-    : (is_light_mode ? 220 : 28)
-  let use_global_dark_ink = global_avg_lum >= LUMINANCE_DARK_INK_THRESHOLD
-  for (let i = 0; i < placed_items.length; i++)
-    placed_items[i].isDarkInk = use_global_dark_ink
+  //Match map label halo styling identically across all basemaps and rasters (default: white text + black halo)
+  let parsed_bg = parseCssColour(label_halo_color) || { a: 1, b: 0, g: 0, has_explicit_alpha: false, r: 0 }
+  let use_default_black = parsed_bg.a < 0.05
+  let halo_base_a = use_default_black ? 1 : parsed_bg.a
+  let halo_rgb: [number, number, number] = use_default_black ? [0, 0, 0] : [parsed_bg.r, parsed_bg.g, parsed_bg.b]
+  let label_bg_lum = use_default_black ? 0 : computeCssColourLuminance(label_halo_color, 0)
+  let is_light_halo = !use_default_black && parsed_bg.a >= 0.35 && label_bg_lum >= 140
+  let halo_alpha = halo_base_a*(is_light_halo ? 0.88 : 0.84)
+  let text_rgb: [number, number, number] = is_light_halo ? [15, 15, 15] : [255, 255, 255]
+
+  let sprite_requests: NativeLabelSpriteRequest[] = new Array(placed_items.length)
+  for (let i = 0; i < placed_items.length; i++) {
+    sprite_requests[i] = {
+      fontSizePx: placed_items[i].fontSizePx,
+      haloAlpha: halo_alpha,
+      haloRgb: halo_rgb,
+      shortName: placed_items[i].shortName,
+      textAlpha: 0.97,
+      textRgb: text_rgb,
+    }
+  }
 
   //Render via unified whole-string HiDPI Canvas 2D sprite atlas (`IconLayer`):
   //eliminates Deck.gl TinySDF per-glyph halo overlap rings and broken italic kerning completely.
-  let atlas_result = ensureNativeLabelAtlasForItems(placed_items, font_ready)
+  let atlas_result = ensureNativeLabelAtlasForItems(sprite_requests, font_ready)
   if (!atlas_result)
     return []
 

@@ -775,13 +775,17 @@ export let CityDetailsPanel: React.FC<CityDetailsPanelProps> = function (arg0_pr
 
       {/* Capital of Polity */}
       {is_capital && polity_name && (
-        <div className="py-1 text-[11px] text-muted-foreground/90 border-b border-border/30 flex items-center gap-1.5">
-          <span className="text-muted-foreground font-semibold">{t.mapPanels.cityDetails.capitalOf || 'Capital of:'}</span>
+        <div className="py-1 text-[11px] text-muted-foreground/90 border-b border-border/30 flex items-baseline gap-1.5">
+          <span className="text-muted-foreground font-semibold shrink-0">{t.mapPanels.cityDetails.capitalOf || 'Capital of:'}</span>
           {on_select_country ? (
             <button
               type="button"
-              onClick={() => on_select_country((city as any)?.capital_state_id || (city as any)?.capitalStateId, polity_name)}
-              className="text-foreground font-medium underline hover:text-primary cursor-pointer transition-colors"
+              data-ui-micro="true"
+              onClick={(arg0_e) => {
+                arg0_e.stopPropagation()
+                on_select_country((city as any)?.capital_state_id || (city as any)?.capitalStateId, polity_name)
+              }}
+              className="p-0 m-0 text-[11px] leading-normal text-foreground font-medium underline hover:text-primary cursor-pointer transition-colors text-left"
               title={`View ${polity_name} details`}
             >
               {polity_name}

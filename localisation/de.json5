@@ -272,6 +272,7 @@
       strokeWidth: 'Linienstärke',
       fillOpacity: 'Füllungsdeckkraft (transparent bis getönt)',
       nationalLabels: 'Staatsnamen',
+      prefixedNationalLabels: 'Vorangestellte Staatsnamen',
       nativeNames: 'Indigene Namen',
       strokesAboveSettlements: 'Grenzlinien über Siedlungen',
       colours: {

@@ -244,6 +244,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       fillOpacity: opts.historical_borders_config.fillOpacity,
       hasCustomStrokeColor: Boolean(opts.historical_borders_config.hasCustomStrokeColor),
       lineStyle: opts.historical_borders_config.lineStyle,
+      prefixedNationalLabels: Boolean(opts.historical_borders_config.prefixedNationalLabels),
       showNationalLabels: Boolean(opts.historical_borders_config.showNationalLabels),
       showNativeNames: Boolean(opts.historical_borders_config.showNativeNames),
       strokeColor: opts.historical_borders_config.strokeColor,

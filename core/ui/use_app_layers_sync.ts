@@ -503,6 +503,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             ? Boolean(url_b.hasCustomStrokeColor)
             : (url_b.strokeColor !== undefined ? url_b.strokeColor.toLowerCase() !== effective_stroke.toLowerCase() : base_next.hasCustomStrokeColor),
           lineStyle: (url_b.lineStyle !== undefined) ? url_b.lineStyle : base_next.lineStyle,
+          prefixedNationalLabels: (url_b.prefixedNationalLabels !== undefined) ? Boolean(url_b.prefixedNationalLabels) : base_next.prefixedNationalLabels,
           showNationalLabels: (url_b.showNationalLabels !== undefined) ? Boolean(url_b.showNationalLabels) : base_next.showNationalLabels,
           showNativeNames: (url_b.showNativeNames !== undefined) ? Boolean(url_b.showNativeNames) : base_next.showNativeNames,
           strokeColor: (url_b.strokeColor !== undefined) ? url_b.strokeColor : base_next.strokeColor,

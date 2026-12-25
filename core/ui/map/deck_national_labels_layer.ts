@@ -16,6 +16,7 @@ import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
 import type { ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
 import { SmoothGlobeViewport } from '@framework/stadester/SmoothGlobeViewport.ts'
 import {
+  calcLabelHalfHeightPx,
   estimateStringLabelWidthPx,
   LABEL_COLLISION_PAD_X,
   LABEL_COLLISION_PAD_Y,
@@ -45,7 +46,10 @@ export interface BuildNationalLabelsLayerOptions {
   fontReady?: boolean
   isLightMode?: boolean
   outOccupiedBoxes?: ScreenspaceOccupiedBox[]
+  preSeededPolityAnchors?: Map<string, [number, number]>
   projection: ProjectionType
+  skipPrimaryPolityNames?: Set<string>
+  skipPrimaryStateIds?: Set<string>
   stadesterConfig?: StadesterConfig
   viewState?: any
   viewport?: { height: number; width: number } | null
@@ -255,7 +259,10 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
   let excluded_boxes = arg0_options.excludedScreenBoxes || []
   let font_ready = Boolean(arg0_options.fontReady)
   let out_occupied_boxes = arg0_options.outOccupiedBoxes
+  let pre_seeded_anchors = arg0_options.preSeededPolityAnchors
   let projection = arg0_options.projection
+  let skip_primary_names = arg0_options.skipPrimaryPolityNames
+  let skip_primary_sids = arg0_options.skipPrimaryStateIds
   let stadester_config = arg0_options.stadesterConfig
   let view_state = arg0_options.viewState
   let viewport = arg0_options.viewport
@@ -296,14 +303,27 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
   //Standalone national-label occupancy grid: never collides with or reacts to Stadestér city labels
   let occupied: ScreenspaceOccupiedBox[] = []
   let accepted: Array<{
+    boxHalfW: number
     capitalColor: string
     fontSizePx: number
     isCapital: boolean
     key: string
     pixelOffset: [number, number]
+    polityName: string
     position: [number, number, number]
+    screenX: number
+    screenY: number
     shortName: string
+    stateId: string
   }> = []
+
+  if (pre_seeded_anchors && pre_seeded_anchors.size > 0) {
+    pre_seeded_anchors.forEach((arg0_coords, arg1_polity_key) => {
+      let sc = projectLonLatToScreen(arg0_coords[0], arg0_coords[1], projection, view_state, vw, vh, vp_cache)
+      if (sc)
+        placed_by_polity.set(arg1_polity_key, [sc])
+    })
+  }
 
   let collidesWithOccupied = (arg0_x1: number, arg1_y1: number, arg2_x2: number, arg3_y2: number): boolean => {
     for (let k = 0; k < excluded_boxes.length; k++) {
@@ -327,6 +347,10 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
   for (let i = 0; i < candidates.length; i++) {
     let cand = candidates[i]
     let polity_key = cand.polityName.toLowerCase()
+    if (!cand.isExclave) {
+      if ((skip_primary_sids && skip_primary_sids.has(cand.stateId)) || (skip_primary_names && skip_primary_names.has(polity_key)))
+        continue
+    }
     if (cand.isExclave && (placed_exclave_counts.get(polity_key) || 0) >= EXCLAVE_MAX_PER_POLITY)
       continue
 
@@ -370,8 +394,6 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
       if (collidesWithOccupied(x1, y1, x2, y2))
         return false
       occupied.push({ x1, x2, y1, y2 })
-      if (out_occupied_boxes)
-        out_occupied_boxes.push({ x1, x2, y1, y2 })
       chosen_sx = cx
       chosen_sy = cy
       chosen_off = [arg2_ox, arg3_oy]
@@ -419,13 +441,18 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
     }
 
     accepted.push({
+      boxHalfW: tw*0.5,
       capitalColor: cand.capitalColor,
       fontSizePx: fs,
       isCapital: true,
       key: cand.key,
       pixelOffset: chosen_off,
+      polityName: cand.polityName,
       position: [px, py, 0],
+      screenX: chosen_sx,
+      screenY: chosen_sy,
       shortName: cand.shortName,
+      stateId: cand.stateId,
     })
   }
 
@@ -468,9 +495,24 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
       let sprite = atlas_result.entries[i]
       if (!sprite)
         continue
+      let item = accepted[i]
+      if (out_occupied_boxes) {
+        let half_w = sprite.cssWidth*0.5
+        let half_h = sprite.cssHeight*0.5
+        out_occupied_boxes.push({
+          cx: item.screenX,
+          cy: item.screenY,
+          polityName: item.polityName,
+          stateId: item.stateId,
+          x1: item.screenX - half_w,
+          x2: item.screenX + half_w,
+          y1: item.screenY - half_h,
+          y2: item.screenY + half_h,
+        })
+      }
       halo_data.push({
-        pixelOffset: accepted[i].pixelOffset,
-        position: accepted[i].position,
+        pixelOffset: item.pixelOffset,
+        position: item.position,
         spriteHeight: sprite.cssHeight,
         spriteKey: sprite.key,
       })
@@ -510,6 +552,23 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
         },
       }),
     ]
+  }
+
+  if (out_occupied_boxes && label_opacity > 0) {
+    let vis_hh = Math.max(hh, calcLabelHalfHeightPx(fs, label_font_scale))
+    for (let i = 0; i < accepted.length; i++) {
+      let item = accepted[i]
+      out_occupied_boxes.push({
+        cx: item.screenX,
+        cy: item.screenY,
+        polityName: item.polityName,
+        stateId: item.stateId,
+        x1: item.screenX - item.boxHalfW,
+        x2: item.screenX + item.boxHalfW,
+        y1: item.screenY - vis_hh,
+        y2: item.screenY + vis_hh,
+      })
+    }
   }
 
   let layer = new TextLayer({

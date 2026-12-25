@@ -272,6 +272,7 @@
       strokeWidth: 'Épaisseur du contour',
       fillOpacity: 'Opacité du remplissage (transparent à teinté)',
       nationalLabels: 'Étiquettes nationales',
+      prefixedNationalLabels: 'Étiquettes nationales préfixées',
       nativeNames: 'Noms autochtones',
       strokesAboveSettlements: 'Contours au-dessus des établissements',
       colours: {

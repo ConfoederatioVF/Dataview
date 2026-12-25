@@ -484,17 +484,9 @@ export let App: React.FC = function () {
       growthPalette: effective_initial_state.stadester?.growthPalette ?? opts.growth_palette ?? opts.growthPalette ?? 'Rainbow',
       halo: effective_initial_state.stadester?.halo ?? opts.halo ?? false,
       heuristicCulling: effective_initial_state.stadester?.heuristicCulling ?? opts.heuristic_culling ?? opts.heuristicCulling ?? true,
-      labelAlignment: effective_initial_state.stadester?.labelAlignment ?? opts.label_alignment ?? opts.labelAlignment ?? 'left',
       labelBackgroundColor: effective_initial_state.stadester?.labelBackgroundColor ?? opts.label_background_color ?? opts.labelBackgroundColor ?? '#000000',
       labelCollision: effective_initial_state.stadester?.labelCollision ?? opts.label_collision ?? opts.labelCollision ?? true,
-      labelCountryRatio: effective_initial_state.stadester?.labelCountryRatio ?? opts.label_country_ratio ?? opts.labelCountryRatio ?? 0.75,
-      labelCullStrength: effective_initial_state.stadester?.labelCullStrength ?? (
-        effective_initial_state.stadester?.heuristicCulling === false
-          ? 0
-          : (opts.label_cull_strength ?? opts.labelCullStrength ?? 1.0)
-      ),
       labelFontSize: effective_initial_state.stadester?.labelFontSize ?? opts.label_font_size ?? opts.labelFontSize ?? 1.0,
-      labelForceMiddle: effective_initial_state.stadester?.labelForceMiddle ?? opts.label_force_middle ?? opts.labelForceMiddle ?? true,
       labelHalo: effective_initial_state.stadester?.labelHalo ?? opts.label_halo ?? opts.labelHalo ?? false,
       labelOpacity: effective_initial_state.stadester?.labelOpacity ?? opts.label_opacity ?? opts.labelOpacity ?? 1.0,
       largeCityContrast: effective_initial_state.stadester?.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
@@ -2040,13 +2032,9 @@ export let App: React.FC = function () {
       heuristicCulling: is_mobile
         ? (stad_opts.mobile_heuristic_culling ?? stad_opts.mobileHeuristicCulling ?? stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true)
         : (stad_opts.heuristic_culling ?? stad_opts.heuristicCulling ?? true),
-      labelAlignment: stad_opts.label_alignment ?? stad_opts.labelAlignment ?? 'left',
       labelBackgroundColor: stad_opts.label_background_color ?? stad_opts.labelBackgroundColor ?? '#000000',
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
-      labelCountryRatio: stad_opts.label_country_ratio ?? stad_opts.labelCountryRatio ?? 0.75,
-      labelCullStrength: stad_opts.label_cull_strength ?? stad_opts.labelCullStrength ?? 1.0,
       labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
-      labelForceMiddle: stad_opts.label_force_middle ?? stad_opts.labelForceMiddle ?? true,
       labelHalo: stad_opts.label_halo ?? stad_opts.labelHalo ?? false,
       labelOpacity: stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,
       largeCityContrast: stad_opts.large_city_contrast ?? stad_opts.largeCityContrast,

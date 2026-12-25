@@ -3,22 +3,15 @@ import { SmoothGlobeViewport } from '@framework/stadester/SmoothGlobeViewport.ts
 import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
-  calcSublabelExtraHeightPx,
-  clampLabelCountryRatio,
+  CARTOGRAPHIC_SLOT_COUNT,
   compareLabelsByPriorityAsc,
   computeCartographicLabelSlotLayout,
-  computeCrowdedCullParams,
-  computeViewportAlignedLabelLayout,
   estimateStringLabelWidthPx,
-  getCartographicSlotOrder,
   isCityMarkerInViewport,
   LABEL_COLLISION_PAD_X,
   LABEL_COLLISION_PAD_Y,
-  LABEL_VIEWPORT_EDGE_PAD_PX,
-  resolveLabelCullStrength,
   type LabelHorizontalAnchor,
   type LabelVerticalBaseline,
-  type StadesterLabelAlignment,
   type ViewportAlignedLabelBox,
 } from '@framework/stadester/stadester_label_metrics.ts'
 import { calcMercatorYFast } from '@framework/stadester/stadester_subquad.ts'
@@ -34,14 +27,7 @@ export interface ScreenspaceLabelFilterOptions {
   enableCollision?: boolean
   excludedScreenBoxes?: ScreenspaceOccupiedBox[]
   fontReady?: boolean
-  heuristicCulling?: boolean
-  labelAlignment?: StadesterLabelAlignment
-  labelBackgroundDisabled?: boolean
-  labelCountryRatio?: number
-  labelCullStrength?: number
   labelFontSize?: number
-  labelForceMiddle?: boolean
-  labelHalo?: boolean
   outOccupiedBoxes?: ScreenspaceOccupiedBox[]
   previousOutput?: any[] | null
 }
@@ -59,7 +45,6 @@ let align_baseline = new Uint8Array(512)
 let align_flag = new Uint8Array(512)
 let align_offset_x = new Float32Array(512)
 let align_offset_y = new Float32Array(512)
-let align_sublabel_place = new Uint8Array(512)
 let keep_mask = new Uint8Array(512)
 
 let tmp_aligned_box: ViewportAlignedLabelBox = {
@@ -112,7 +97,6 @@ function ensureFilterScratchCapacity (arg0_needed: number): void {
     align_flag = new Uint8Array(next_cap)
     align_offset_x = new Float32Array(next_cap)
     align_offset_y = new Float32Array(next_cap)
-    align_sublabel_place = new Uint8Array(next_cap)
     keep_mask = new Uint8Array(next_cap)
   }
 }
@@ -272,8 +256,7 @@ function hasMatchingLabelAlignment (
   arg2_anchor: LabelHorizontalAnchor,
   arg3_baseline: LabelVerticalBaseline,
   arg4_offset_x: number,
-  arg5_offset_y: number,
-  arg6_sublabel_place?: 'above' | 'below'
+  arg5_offset_y: number
 ): boolean {
   //Convert from parameters
   let anchor = arg2_anchor
@@ -282,11 +265,8 @@ function hasMatchingLabelAlignment (
   let label = arg0_label
   let offset_x = arg4_offset_x
   let offset_y = arg5_offset_y
-  let sublabel_place = arg6_sublabel_place
 
   //Guard clauses
-  if (label.nationalSublabelPlacement !== sublabel_place)
-    return false
   if (!is_aligned) {
     return (
       label.labelAnchor === undefined &&
@@ -331,7 +311,6 @@ function isSameBaseLabelDatum (arg0_a: any, arg1_b: any): boolean {
   return (
     a.key === b.key &&
     a.shortName === b.shortName &&
-    a.nationalSublabel === b.nationalSublabel &&
     a.isCapital === b.isCapital &&
     a.population === b.population &&
     a.pixelRadius === b.pixelRadius &&
@@ -357,13 +336,11 @@ function measureRenderedLabelPillWidthPx (
   arg0_text: string,
   arg1_font_size: number,
   arg2_pad_x: number,
-  arg3_font_family: string,
-  arg4_no_padding?: boolean
+  arg3_font_family: string
 ): number {
   //Convert from parameters
   let font_family = arg3_font_family
   let font_size = arg1_font_size
-  let no_padding = Boolean(arg4_no_padding)
   let pad_x = arg2_pad_x
   let text = arg0_text
 
@@ -406,10 +383,8 @@ function measureRenderedLabelPillWidthPx (
   }
 
   //Return statement
-  //Omit all pill/extra padding when background is disabled (2px halo or transparent background)
-  return no_padding
-    ? em_sum*font_size
-    : em_sum*font_size*1.12 + pad_x*2 + 6
+  //Account for Deck.gl FontAtlasManager per-glyph integer ceiling & SDF advance padding
+  return em_sum*font_size*1.12 + pad_x*2 + 6
 }
 
 
@@ -458,33 +433,13 @@ export function filterStadesterLabelsInScreenspace (
   let half_w = viewport_w*0.5
   let is_cartesian = projection === 'EqualEarth' || projection === 'Equirectangular'
   let is_globe = projection === 'Globe'
-  let raw_zoom_v = Array.isArray(view_state?.zoom) ? view_state.zoom[0] : view_state?.zoom
-  let zoom_val = Number.isFinite(raw_zoom_v) ? Number(raw_zoom_v) : 2.0
-  let norm_zoom = is_cartesian ? (zoom_val - 1.2) : (is_globe ? (zoom_val - 1.65) : zoom_val)
-  let cull_strength = options.labelCullStrength !== undefined
-    ? resolveLabelCullStrength(options.labelCullStrength, options.heuristicCulling)
-    : (options.heuristicCulling === true ? 1.0 : 0)
-  let crowd_params = computeCrowdedCullParams(norm_zoom, cull_strength)
-  let hc_allow_noncap_multislot = crowd_params.allow_noncap_multislot
-  let hc_noncap_pad_x = crowd_params.noncap_pad_x
-  let hc_noncap_pad_y = crowd_params.noncap_pad_y
-  let label_alignment: StadesterLabelAlignment = options.labelAlignment === 'center' || options.labelAlignment === 'right'
-    ? options.labelAlignment
-    : 'left'
-  let label_country_ratio = clampLabelCountryRatio(options.labelCountryRatio)
   let label_font_scale = (options.labelFontSize !== undefined && Number.isFinite(options.labelFontSize))
     ? Math.max(0.5, Math.min(2.0, options.labelFontSize))
     : 1.0
-  let label_force_middle = options.labelForceMiddle !== false
-  let label_halo = Boolean(options.labelHalo)
-  let no_bg_padding = label_halo || Boolean(options.labelBackgroundDisabled)
-  let coll_pad_x = no_bg_padding ? 0 : LABEL_COLLISION_PAD_X
-  let coll_pad_y = no_bg_padding ? 0 : LABEL_COLLISION_PAD_Y
   let n = labels.length
-  let pad_x = no_bg_padding ? 0 : 4*label_font_scale
-  let pad_y = no_bg_padding ? 0 : 2*label_font_scale
+  let pad_x = 4*label_font_scale
+  let pad_y = 2*label_font_scale
   let prev_out = options.previousOutput
-  let slot_order = getCartographicSlotOrder(label_alignment, label_force_middle)
 
   //Function body
   //Ensure ascending priority order (non-capitals ascending first, then capitals ascending last)
@@ -684,97 +639,58 @@ export function filterStadesterLabelsInScreenspace (
       continue
     }
 
-    let is_cap_lbl = Boolean(lbl.isCapital)
-    let eff_coll_pad_x = coll_pad_x + (is_cap_lbl ? 0 : hc_noncap_pad_x)
-    let eff_coll_pad_y = coll_pad_y + (is_cap_lbl ? 0 : hc_noncap_pad_y)
-
     let label_text = typeof lbl.shortName === 'string' ? lbl.shortName : ''
-    let sub_text = typeof lbl.nationalSublabel === 'string' && lbl.nationalSublabel.length > 0 ? lbl.nationalSublabel : ''
     let fs = calcLabelFontSizePx(lbl.population, label_font_scale)
-    let hh = calcLabelHalfHeightPx(fs, label_font_scale, no_bg_padding)
-    let est_tw = estimateStringLabelWidthPx(label_text, fs, label_font_scale, no_bg_padding)
-    let meas_tw = measureRenderedLabelPillWidthPx(label_text, fs, pad_x, font_family, no_bg_padding)
+    let hh = calcLabelHalfHeightPx(fs, label_font_scale)
+    let est_tw = estimateStringLabelWidthPx(label_text, fs, label_font_scale)
+    let meas_tw = measureRenderedLabelPillWidthPx(label_text, fs, pad_x, font_family)
     let tw = meas_tw > est_tw ? meas_tw : est_tw
-    let sub_extra_h = 0
-    if (sub_text) {
-      let sub_fs = Math.max(5, fs*label_country_ratio)
-      let sub_est_tw = estimateStringLabelWidthPx(sub_text, sub_fs, label_font_scale, no_bg_padding)
-      let sub_meas_tw = measureRenderedLabelPillWidthPx(sub_text, sub_fs, pad_x, font_family, no_bg_padding)
-      let sub_tw = sub_meas_tw > sub_est_tw ? sub_meas_tw : sub_est_tw
-      if (sub_tw > tw)
-        tw = sub_tw
-      sub_extra_h = calcSublabelExtraHeightPx(fs, label_country_ratio)
-    }
     if (tw <= 0) {
       all_source_unchanged = false
       continue
     }
 
-    let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
     let ex_boxes = options.excludedScreenBoxes
-    let any_slot_fitted = false
-    let chosen_sub_place = 0
     let placed_slot = false
     let box_x1 = 0
     let box_x2 = 0
     let box_y1 = 0
     let box_y2 = 0
 
-    let testCandidateBox = (arg0_cx1: number, arg1_cx2: number, arg2_cy1: number, arg3_cy2: number): boolean => {
-      if (ex_boxes && ex_boxes.length > 0) {
-        for (let e = 0; e < ex_boxes.length; e++) {
-          let ex = ex_boxes[e]
-          if (arg1_cx2 > ex.x1 - 4 && arg0_cx1 < ex.x2 + 4 && arg3_cy2 > ex.y1 - 4 && arg2_cy1 < ex.y2 + 4)
-            return false
-        }
-      }
-      if (enable_collision) {
-        for (let a = 0; a < acc_count; a++) {
-          if (arg2_cy1 >= acc_y2[a] + eff_coll_pad_y || arg3_cy2 <= acc_y1[a] - eff_coll_pad_y)
-            continue
-          if (arg0_cx1 < acc_x2[a] + eff_coll_pad_x && arg1_cx2 > acc_x1[a] - eff_coll_pad_x)
-            return false
-        }
-      }
-      return true
-    }
-
-    let slot_limit = (is_cap_lbl || hc_allow_noncap_multislot) ? slot_order.length : 1
-    for (let slot_rank = 0; slot_rank < slot_limit; slot_rank++) {
-      let slot_idx = slot_order[slot_rank]
-      if (!computeCartographicLabelSlotLayout(slot_idx, sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box, no_bg_padding))
+    for (let slot_idx = 0; slot_idx < CARTOGRAPHIC_SLOT_COUNT; slot_idx++) {
+      if (!computeCartographicLabelSlotLayout(slot_idx, sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box))
         continue
-      any_slot_fitted = true
       let cx1 = tmp_aligned_box.box_x1
       let cx2 = tmp_aligned_box.box_x2
       let cy1 = tmp_aligned_box.box_y1
       let cy2 = tmp_aligned_box.box_y2
 
-      if (sub_extra_h > 0) {
-        //Prefer country name centred beneath capital; flip above if occluded or clipping bottom edge
-        if (cy2 + sub_extra_h <= viewport_h - edge_pad && testCandidateBox(cx1, cx2, cy1, cy2 + sub_extra_h)) {
-          box_x1 = cx1
-          box_x2 = cx2
-          box_y1 = cy1
-          box_y2 = cy2 + sub_extra_h
-          chosen_sub_place = 1
-          placed_slot = true
-          break
+      if (ex_boxes && ex_boxes.length > 0) {
+        let clipped = false
+        for (let e = 0; e < ex_boxes.length; e++) {
+          let ex = ex_boxes[e]
+          if (cx2 > ex.x1 - 4 && cx1 < ex.x2 + 4 && cy2 > ex.y1 - 4 && cy1 < ex.y2 + 4) {
+            clipped = true
+            break
+          }
         }
-        if (cy1 - sub_extra_h >= edge_pad && testCandidateBox(cx1, cx2, cy1 - sub_extra_h, cy2)) {
-          box_x1 = cx1
-          box_x2 = cx2
-          box_y1 = cy1 - sub_extra_h
-          box_y2 = cy2
-          chosen_sub_place = 2
-          placed_slot = true
-          break
-        }
-        continue
+        if (clipped)
+          continue
       }
 
-      if (!testCandidateBox(cx1, cx2, cy1, cy2))
-        continue
+      if (enable_collision) {
+        let collides = false
+        for (let a = 0; a < acc_count; a++) {
+          if (cy1 >= acc_y2[a] + LABEL_COLLISION_PAD_Y || cy2 <= acc_y1[a] - LABEL_COLLISION_PAD_Y)
+            continue
+          if (cx1 < acc_x2[a] + LABEL_COLLISION_PAD_X && cx2 > acc_x1[a] - LABEL_COLLISION_PAD_X) {
+            collides = true
+            break
+          }
+        }
+        if (collides)
+          continue
+      }
 
       box_x1 = cx1
       box_x2 = cx2
@@ -782,38 +698,6 @@ export function filterStadesterLabelsInScreenspace (
       box_y2 = cy2
       placed_slot = true
       break
-    }
-
-    //Fallback for wide labels near horizontal viewport edges
-    if (!placed_slot && !any_slot_fitted) {
-      computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, tmp_aligned_box, label_alignment, label_force_middle)
-      let cx1 = tmp_aligned_box.box_x1
-      let cx2 = tmp_aligned_box.box_x2
-      let cy1 = tmp_aligned_box.box_y1
-      let cy2 = tmp_aligned_box.box_y2
-      if (sub_extra_h > 0) {
-        if (cy2 + sub_extra_h <= viewport_h - edge_pad && testCandidateBox(cx1, cx2, cy1, cy2 + sub_extra_h)) {
-          box_x1 = cx1
-          box_x2 = cx2
-          box_y1 = cy1
-          box_y2 = cy2 + sub_extra_h
-          chosen_sub_place = 1
-          placed_slot = true
-        } else if (cy1 - sub_extra_h >= edge_pad && testCandidateBox(cx1, cx2, cy1 - sub_extra_h, cy2)) {
-          box_x1 = cx1
-          box_x2 = cx2
-          box_y1 = cy1 - sub_extra_h
-          box_y2 = cy2
-          chosen_sub_place = 2
-          placed_slot = true
-        }
-      } else if (testCandidateBox(cx1, cx2, cy1, cy2)) {
-        box_x1 = cx1
-        box_x2 = cx2
-        box_y1 = cy1
-        box_y2 = cy2
-        placed_slot = true
-      }
     }
 
     if (!placed_slot) {
@@ -847,11 +731,6 @@ export function filterStadesterLabelsInScreenspace (
       : (tmp_aligned_box.alignment_baseline === 'bottom' ? 2 : 0)
     align_offset_x[i] = tmp_aligned_box.offset_x
     align_offset_y[i] = tmp_aligned_box.offset_y
-    align_sublabel_place[i] = chosen_sub_place
-
-    let expected_sub_place: 'above' | 'below' | undefined = chosen_sub_place === 2
-      ? 'above'
-      : (chosen_sub_place === 1 ? 'below' : undefined)
 
     if (all_source_unchanged) {
       if (!hasMatchingLabelAlignment(
@@ -860,8 +739,7 @@ export function filterStadesterLabelsInScreenspace (
         tmp_aligned_box.text_anchor,
         tmp_aligned_box.alignment_baseline,
         tmp_aligned_box.offset_x,
-        tmp_aligned_box.offset_y,
-        expected_sub_place
+        tmp_aligned_box.offset_y
       ))
         all_source_unchanged = false
     }
@@ -889,12 +767,9 @@ export function filterStadesterLabelsInScreenspace (
       let next_baseline: LabelVerticalBaseline = align_baseline[i] === 1
         ? 'top'
         : (align_baseline[i] === 2 ? 'bottom' : 'center')
-      let next_sub_place: 'above' | 'below' | undefined = align_sublabel_place[i] === 2
-        ? 'above'
-        : (align_sublabel_place[i] === 1 ? 'below' : undefined)
       if (
         !isSameBaseLabelDatum(prev_lbl, src_lbl) ||
-        !hasMatchingLabelAlignment(prev_lbl, next_is_aligned, next_anchor, next_baseline, align_offset_x[i], align_offset_y[i], next_sub_place)
+        !hasMatchingLabelAlignment(prev_lbl, next_is_aligned, next_anchor, next_baseline, align_offset_x[i], align_offset_y[i])
       ) {
         matches_prev = false
         break
@@ -919,11 +794,8 @@ export function filterStadesterLabelsInScreenspace (
       : (align_baseline[i] === 2 ? 'bottom' : 'center')
     let next_ox = align_offset_x[i]
     let next_oy = align_offset_y[i]
-    let next_sub_place: 'above' | 'below' | undefined = align_sublabel_place[i] === 2
-      ? 'above'
-      : (align_sublabel_place[i] === 1 ? 'below' : undefined)
 
-    if (hasMatchingLabelAlignment(src_lbl, next_is_aligned, next_anchor, next_baseline, next_ox, next_oy, next_sub_place)) {
+    if (hasMatchingLabelAlignment(src_lbl, next_is_aligned, next_anchor, next_baseline, next_ox, next_oy)) {
       out[write_idx++] = src_lbl
     } else if (!next_is_aligned) {
       let default_rad = Number.isFinite(src_lbl.pixelRadius) ? src_lbl.pixelRadius : 3.25
@@ -932,26 +804,17 @@ export function filterStadesterLabelsInScreenspace (
       delete cleared.labelBaseline
       delete cleared.labelOffsetX
       delete cleared.labelOffsetY
-      if (next_sub_place)
-        cleared.nationalSublabelPlacement = next_sub_place
-      else
-        delete cleared.nationalSublabelPlacement
       if (!Number.isFinite(cleared.pixelRadius))
         cleared.pixelRadius = default_rad
       out[write_idx++] = cleared
     } else {
-      let updated: any = {
+      out[write_idx++] = {
         ...src_lbl,
         labelAnchor: next_anchor,
         labelBaseline: next_baseline,
         labelOffsetX: next_ox,
         labelOffsetY: next_oy,
       }
-      if (next_sub_place)
-        updated.nationalSublabelPlacement = next_sub_place
-      else
-        delete updated.nationalSublabelPlacement
-      out[write_idx++] = updated
     }
   }
 

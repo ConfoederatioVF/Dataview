@@ -77,16 +77,8 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   let dataset = resolveDefaultStadesterDataset(layer || STADESTER_CONFIG?.stadester, config.dataset)
   let heuristic_culling = (config.heuristicCulling !== undefined) ? Boolean(config.heuristicCulling) : true
   let inactive_btn_class = 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
-  let label_alignment = config.labelAlignment === 'center' || config.labelAlignment === 'right' ? config.labelAlignment : 'left'
   let label_bg_color = config.labelBackgroundColor || '#000000'
-  let label_country_ratio = (config.labelCountryRatio !== undefined && Number.isFinite(config.labelCountryRatio))
-    ? Math.max(0.45, Math.min(1.0, config.labelCountryRatio))
-    : 0.75
-  let label_cull_strength = (config.labelCullStrength !== undefined && Number.isFinite(config.labelCullStrength))
-    ? Math.max(0, Math.min(2.0, config.labelCullStrength))
-    : (heuristic_culling ? 1.0 : 0)
   let label_font_size = (config.labelFontSize !== undefined && Number.isFinite(config.labelFontSize)) ? config.labelFontSize : 1.0
-  let label_force_middle = config.labelForceMiddle !== false
   let label_halo = Boolean(config.labelHalo)
   let label_opacity = (config.labelOpacity !== undefined && Number.isFinite(config.labelOpacity)) ? config.labelOpacity : 1.0
   let large_city_contrast = (config.largeCityContrast !== undefined) ? config.largeCityContrast : 1.0
@@ -497,72 +489,6 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
               </div>
             </div>
 
-            {/* Label Alignment Preference: Left Align, Centre, Right Align */}
-            <div className="space-y-1">
-              <label className="text-muted-foreground block text-xs">{t.mapmodes.stadester.labelAlignment || 'Label Alignment'}</label>
-              <div className="grid grid-cols-3 gap-1">
-                <button
-                  type="button"
-                  data-flat-control={label_alignment === 'left' ? undefined : 'true'}
-                  data-label-alignment="left"
-                  onClick={() =>
-                    on_change_config((arg0_prev) => ({
-                      ...arg0_prev,
-                      labelAlignment: 'left',
-                    }))
-                  }
-                  className={`${segmented_btn_base} ${label_alignment === 'left' ? active_btn_class : inactive_btn_class}`}
-                >
-                  {t.mapmodes.stadester.labelAlignLeft || 'Left Align'}
-                </button>
-                <button
-                  type="button"
-                  data-flat-control={label_alignment === 'center' ? undefined : 'true'}
-                  data-label-alignment="center"
-                  onClick={() =>
-                    on_change_config((arg0_prev) => ({
-                      ...arg0_prev,
-                      labelAlignment: 'center',
-                    }))
-                  }
-                  className={`${segmented_btn_base} ${label_alignment === 'center' ? active_btn_class : inactive_btn_class}`}
-                >
-                  {t.mapmodes.stadester.labelAlignCentre || 'Centre'}
-                </button>
-                <button
-                  type="button"
-                  data-flat-control={label_alignment === 'right' ? undefined : 'true'}
-                  data-label-alignment="right"
-                  onClick={() =>
-                    on_change_config((arg0_prev) => ({
-                      ...arg0_prev,
-                      labelAlignment: 'right',
-                    }))
-                  }
-                  className={`${segmented_btn_base} ${label_alignment === 'right' ? active_btn_class : inactive_btn_class}`}
-                >
-                  {t.mapmodes.stadester.labelAlignRight || 'Right Align'}
-                </button>
-              </div>
-            </div>
-
-            {/* Force Middle Align Toggle */}
-            <div className="flex items-center justify-between gap-3 pt-0.5">
-              <span className="text-muted-foreground text-xs min-w-0">
-                {t.mapmodes.stadester.labelForceMiddle || 'Force Middle Align'}
-              </span>
-              <OnOffToggle
-                checked={label_force_middle}
-                compact
-                onToggle={(arg0_next) =>
-                  on_change_config((arg0_prev) => ({
-                    ...arg0_prev,
-                    labelForceMiddle: arg0_next,
-                  }))
-                }
-              />
-            </div>
-
             {/* Label Background / Halo Colour */}
             <div className="space-y-1.5">
               <div className="flex justify-between items-center gap-2 text-xs">
@@ -661,59 +587,27 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
                 className="cursor-pointer"
               />
             </div>
-
-            {/* Country Sublabel Ratio Slider */}
-            <div className="space-y-1.5">
-              <div className="flex justify-between items-center gap-2 text-xs">
-                <span className="text-muted-foreground">{t.mapmodes.stadester.labelCountryRatio || 'Country Label Ratio'}</span>
-                <span className="text-foreground tabular-nums font-bold shrink-0">{label_country_ratio.toFixed(2).replace('.', ',')}×</span>
-              </div>
-              <Slider
-                aria-label={t.mapmodes.stadester.labelCountryRatio || 'Country Label Ratio'}
-                value={[label_country_ratio]}
-                min={0.45}
-                max={1.0}
-                step={0.05}
-                onValueChange={(arg0_vals: number[]) => {
-                  on_change_config((arg0_prev) => ({ ...arg0_prev, labelCountryRatio: arg0_vals[0] }))
-                }}
-                className="cursor-pointer"
-              />
-            </div>
           </div>
         )}
       </div>
 
-      {/* Zoom Heuristic Culling Aggressiveness Slider */}
-      <div className="space-y-1.5 pt-2 border-t border-border/40">
-        <div className="flex items-start justify-between gap-2 text-xs">
-          <div className="flex flex-col gap-0.5 min-w-0 flex-1">
-            <span className="text-foreground text-xs font-medium">{t.mapmodes.stadester.heuristicCulling}</span>
-            {t.mapmodes.stadester.heuristicCullingDesc && (
-              <span className="text-xs leading-snug text-muted-foreground">{t.mapmodes.stadester.heuristicCullingDesc}</span>
-            )}
-          </div>
-          <span className="text-foreground tabular-nums font-bold shrink-0">
-            {label_cull_strength <= 0
-              ? (t.mapmodes.off || 'Off')
-              : `${Math.round(label_cull_strength*100)}%`}
-          </span>
+      {/* Zoom Heuristic Culling Toggle */}
+      <div className="flex items-center justify-between gap-3 pt-2 border-t border-border/40">
+        <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+          <span className="text-foreground text-xs font-medium">{t.mapmodes.stadester.heuristicCulling}</span>
+          {t.mapmodes.stadester.heuristicCullingDesc && (
+            <span className="text-xs leading-snug text-muted-foreground">{t.mapmodes.stadester.heuristicCullingDesc}</span>
+          )}
         </div>
-        <Slider
-          aria-label={t.mapmodes.stadester.heuristicCulling}
-          value={[label_cull_strength]}
-          min={0}
-          max={2.0}
-          step={0.05}
-          onValueChange={(arg0_vals: number[]) => {
-            let next_strength = Math.round(arg0_vals[0]*100)/100
+        <OnOffToggle
+          checked={heuristic_culling}
+          compact
+          onToggle={(arg0_next) =>
             on_change_config((arg0_prev) => ({
               ...arg0_prev,
-              heuristicCulling: next_strength > 0,
-              labelCullStrength: next_strength,
+              heuristicCulling: arg0_next,
             }))
-          }}
-          className="cursor-pointer"
+          }
         />
       </div>
 

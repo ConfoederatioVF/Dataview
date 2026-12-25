@@ -393,16 +393,10 @@ export interface LocalisationConfig {
       halo: string
       heuristicCulling: string
       heuristicCullingDesc?: string
-      labelAlignCentre?: string
-      labelAlignLeft?: string
-      labelAlignRight?: string
-      labelAlignment?: string
       labelBackground?: string
       labelBackgroundColour?: string
       labelCollision: string
-      labelCountryRatio?: string
       labelFontSize?: string
-      labelForceMiddle?: string
       labelHalo?: string
       labelHaloColour?: string
       labelOpacity?: string

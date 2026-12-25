@@ -229,19 +229,11 @@ export function matchSubadminEntitiesIntoScratch (
             break
           }
         }
-        if (active_k === -1) {
-          if (kf0 < kf1 && kf_s_arr[kf0] > arg1_ts && kf_s_arr[kf0] < valid_until)
-            valid_until = kf_s_arr[kf0]
+        if (active_k === -1)
           continue
-        }
         let gid = kf_g_arr[active_k]
-        if (gid < 0) {
-          let ks = kf_s_arr[active_k]
-          let ke = kf_e_arr[active_k]
-          if (ks > valid_from) valid_from = ks
-          if (ke < valid_until) valid_until = ke
+        if (gid < 0)
           continue
-        }
         recordMatch(eidx, active_k, gid)
         if (has_cap && count_this_lvl >= max_f) {
           any_capped = true
@@ -289,19 +281,11 @@ export function matchSubadminEntitiesIntoScratch (
             break
           }
         }
-        if (active_k === -1) {
-          if (kf0 < kf1 && kf_s_arr[kf0] > arg1_ts && kf_s_arr[kf0] < valid_until)
-            valid_until = kf_s_arr[kf0]
+        if (active_k === -1)
           return false
-        }
         let gid = kf_g_arr[active_k]
-        if (gid < 0) {
-          let ks = kf_s_arr[active_k]
-          let ke = kf_e_arr[active_k]
-          if (ks > valid_from) valid_from = ks
-          if (ke < valid_until) valid_until = ke
+        if (gid < 0)
           return false
-        }
 
         recordMatch(arg0_eidx, active_k, gid)
         if (has_cap && count_this_lvl >= max_f) {

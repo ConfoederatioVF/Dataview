@@ -327,11 +327,10 @@ export let useHistoricalBorders = function (
   let is_og_capture = Boolean(options.isOgCapture)
   let is_playing = Boolean(options.isPlaying)
   let playback_speed = options.playbackSpeed ?? 1
-  let active_timeline_window_ref = useRef<{ dataset: string; end: number; key: string; overscan_bbox_key: string; received_first_batch: boolean; start: number; started_ms: number; zoom_tag: string } | null>(null)
+  let active_timeline_window_ref = useRef<{ dataset: string; end: number; key: string; received_first_batch: boolean; start: number; started_ms: number; zoom_tag: string } | null>(null)
   let completed_timeline_keys_ref = useRef<Set<string>>(new Set())
   let failed_timeline_keys_ref = useRef<Set<string>>(new Set())
-  let last_displayed_borders_ref = useRef<{ data: any; dataset: string; domain: any; overscan_bbox_key: string; source: any; ts: number; year: number; zoom_tag: string } | null>(null)
-  let retry_timer_ref = useRef<NodeJS.Timeout | null>(null)
+  let last_displayed_borders_ref = useRef<{ data: any; dataset: string; domain: any; source: any; year: number } | null>(null)
   let timeline_ctrl_ref = useRef<AbortController | null>(null)
   let timeline_epoch_ref = useRef<number>(0)
   let timeline_in_flight_ref = useRef<Set<string>>(new Set())
@@ -340,14 +339,12 @@ export let useHistoricalBorders = function (
     cache_key: string
     dataset: string
     day: number
-    is_annual_playback: boolean
     is_playing: boolean
     minZoomAdm0?: number
     minZoomAdm1?: number
     minZoomAdm2?: number
     minZoomAdm3?: number
     month: number
-    overscan_bbox_key: string
     projection?: ProjectionType
     stroke_color?: string
     target_ts: number
@@ -359,10 +356,8 @@ export let useHistoricalBorders = function (
     cache_key: '',
     dataset,
     day: 1,
-    is_annual_playback: false,
     is_playing: false,
     month: 1,
-    overscan_bbox_key: '',
     target_ts: 0,
     year: 1950,
     zoom_tag: '',
@@ -509,20 +504,17 @@ export let useHistoricalBorders = function (
       deleteClientBordersCacheEntry(resolved_key)
     }
 
-    //1b. Skip redundant single-frame borders.bin whenever an in-flight DVTL1 pack already covers this annual playback window
-    //    (prevents parallel single-frame vs DVTL1 races that clobber GPU pools and cause -tl / non-tl layer swap flicker)
+    //1b. Skip duplicate per-year borders.bin once the covering DVTL1 pack has delivered batch 0 OR has already been streaming >= 600 ms (avoids starving nearly-finished prefetched packs on slow WAN)
     let active_tl = active_timeline_window_ref.current
     let active_tl_age = active_tl ? (Date.now() - active_tl.started_ms) : 0
     if (
       is_bin &&
       has_loaded_ref.current &&
       target.is_playing &&
-      target.is_annual_playback &&
       active_tl &&
-      (active_tl.received_first_batch || active_tl_age < 12000) &&
+      (active_tl.received_first_batch || (active_tl_age >= 600 && active_tl_age < 5000)) &&
       active_tl.dataset === target.dataset &&
       active_tl.zoom_tag === target.zoom_tag &&
-      active_tl.overscan_bbox_key === target.overscan_bbox_key &&
       target.year >= active_tl.start &&
       target.year <= active_tl.end
     ) {
@@ -583,45 +575,37 @@ export let useHistoricalBorders = function (
         active_controller_ref.current = null
         in_flight_target_key_ref.current = ''
 
-        //If a GPU-pool DVTL1 slice arrived at target_key while this single-frame fetch was in flight, prefer the pool slice to avoid layer-ID swaps
-        let preferred_data = arg0_data
-        let existing_cached = client_borders_cache.get(target_key)
-        if (existing_cached?.binary?.gpu_timeline_pool && !arg0_data.binary?.gpu_timeline_pool)
-          preferred_data = existing_cached
-
-        let coll = (preferred_data as any).collection || {
-          binary: preferred_data.binary,
-          count: preferred_data.count,
-          date: preferred_data.date || preferred_data.features[0]?.properties?.date,
-          features: preferred_data.features,
+        let coll = (arg0_data as any).collection || {
+          binary: arg0_data.binary,
+          count: arg0_data.count,
+          date: arg0_data.date || arg0_data.features[0]?.properties?.date,
+          features: arg0_data.features,
           tag: target_key,
-          timestamp: preferred_data.binary?.timestamp ?? current_target.target_ts,
           type: 'FeatureCollection',
-          year: preferred_data.year,
+          year: arg0_data.year,
         }
 
-        let resolved_ts = preferred_data.binary?.timestamp ?? current_target.target_ts
         let prev_disp_now = last_displayed_borders_ref.current
         let is_stale_playback_frame = Boolean(
           current_target.is_playing &&
           prev_disp_now &&
           prev_disp_now.dataset === current_target.dataset &&
-          resolved_ts < prev_disp_now.ts &&
-          latest_target_ref.current.target_ts >= prev_disp_now.ts
+          current_target.year < prev_disp_now.year &&
+          latest_target_ref.current.year >= prev_disp_now.year
         )
         if (!is_stale_playback_frame) {
           rendered_key_ref.current = target_key
           has_loaded_ref.current = true
-          if (preferred_data.binary && current_target.bbox) {
+          if (arg0_data.binary && current_target.bbox) {
             loaded_state_ref.current = {
               dataset: current_target.dataset, loaded_bbox: current_target.bbox, slice_key: target_key,
-              valid_from_ts: preferred_data.binary.valid_from_ts, valid_until_ts: preferred_data.binary.valid_until_ts,
+              valid_from_ts: arg0_data.binary.valid_from_ts, valid_until_ts: arg0_data.binary.valid_until_ts,
               zoom_tag: current_target.zoom_tag,
             }
           }
           set_borders_data(coll)
-          set_domain(preferred_data.domain)
-          set_source(preferred_data.source)
+          set_domain(arg0_data.domain)
+          set_source(arg0_data.source)
           set_is_loading(false)
           set_error(null)
         }
@@ -641,10 +625,7 @@ export let useHistoricalBorders = function (
 
         if (arg0_err?.name === 'AbortError') {
           if (latest_target_ref.current.cache_key !== target_key || !controller.signal.aborted) {
-            if (retry_timer_ref.current)
-              clearTimeout(retry_timer_ref.current)
-            retry_timer_ref.current = setTimeout(() => {
-              retry_timer_ref.current = null
+            setTimeout(() => {
               if (request_epoch_ref.current === my_epoch)
                 pump_queue()
             }, 150)
@@ -661,10 +642,6 @@ export let useHistoricalBorders = function (
   useEffect(() => {
     if (!is_active) {
       request_epoch_ref.current++
-      if (retry_timer_ref.current) {
-        clearTimeout(retry_timer_ref.current)
-        retry_timer_ref.current = null
-      }
       if (active_controller_ref.current)
         active_controller_ref.current.abort()
       active_controller_ref.current = null
@@ -699,14 +676,12 @@ export let useHistoricalBorders = function (
       cache_key,
       dataset,
       day: effective_day,
-      is_annual_playback,
       is_playing,
       minZoomAdm0: min_z0,
       minZoomAdm1: min_z1,
       minZoomAdm2: min_z2,
       minZoomAdm3: min_z3,
       month: effective_month,
-      overscan_bbox_key,
       projection: options.projection,
       stroke_color: options.strokeColor,
       target_ts,
@@ -803,7 +778,7 @@ export let useHistoricalBorders = function (
     timeline_ctrl_ref.current = ctrl
     let win_bbox: [number, number, number, number] = cur_overscan ? [...cur_overscan] as [number, number, number, number] : [-180, -90, 180, 90]
     if (!arg3_is_prefetch || !active_timeline_window_ref.current)
-      active_timeline_window_ref.current = { dataset, end: e_y, key: tl_key, overscan_bbox_key, received_first_batch: false, start: s_y, started_ms: Date.now(), zoom_tag }
+      active_timeline_window_ref.current = { dataset, end: e_y, key: tl_key, received_first_batch: false, start: s_y, started_ms: Date.now(), zoom_tag }
 
     void fetchAndDecodeTimelineInWorker({
       onBatch: (arg0_slices) => {
@@ -817,8 +792,8 @@ export let useHistoricalBorders = function (
         let target_now = latest_target_ref.current
         let target_key_now = target_now.cache_key
         let freshest_slice_entry: HistoricalBordersCollection | null = null
-        let freshest_slice_ts = -Infinity
-        let prev_shown_ts = (last_displayed_borders_ref.current?.dataset === dataset) ? last_displayed_borders_ref.current.ts : -Infinity
+        let freshest_slice_year = -Infinity
+        let prev_shown_year = (last_displayed_borders_ref.current?.dataset === dataset) ? last_displayed_borders_ref.current.year : -Infinity
         for (let i = 0; i < arg0_slices.length; i++) {
           let sl = arg0_slices[i]
           let f_key = `${dataset}:${sl.year}-${sl.month}-${sl.day}:${zoom_tag}:${overscan_bbox_key}`
@@ -829,31 +804,17 @@ export let useHistoricalBorders = function (
           })
           if (f_key === target_key_now)
             matched_target = true
-          let sl_ts = sl.timestamp
-          if (sl_ts <= target_now.target_ts && sl_ts >= prev_shown_ts && sl_ts > freshest_slice_ts) {
-            freshest_slice_ts = sl_ts
+          if (sl.year <= target_now.year && sl.year >= prev_shown_year && sl.year > freshest_slice_year) {
+            freshest_slice_year = sl.year
             freshest_slice_entry = entry
           }
         }
         if (matched_target || freshest_slice_entry !== null) {
           let cur_entry = (matched_target ? client_borders_cache.get(target_key_now) : null) || freshest_slice_entry
           if (cur_entry && (cur_entry as any).collection) {
-            let cur_ts = (cur_entry as any).collection.binary?.timestamp ?? (cur_entry as any).collection.timestamp ?? -Infinity
-            let allow_batch_commit = (
-              !target_now.is_playing ||
-              target_now.target_ts < prev_shown_ts ||
-              cur_ts > prev_shown_ts ||
-              (cur_ts === prev_shown_ts && Boolean(cur_entry.binary?.gpu_timeline_pool) && !last_displayed_borders_ref.current?.data?.binary?.gpu_timeline_pool)
-            )
+            let cur_yr = (cur_entry as any).collection.binary?.year ?? (cur_entry as any).collection.year ?? -Infinity
+            let allow_batch_commit = !latest_target_ref.current.is_playing || cur_yr >= prev_shown_year || latest_target_ref.current.year < prev_shown_year
             if (allow_batch_commit) {
-              //Abort any racing single-frame borders.bin fetch now that the DVTL1 pool slice covers the playhead
-              if (active_fetch_ref.current && active_controller_ref.current && target_now.is_annual_playback) {
-                request_epoch_ref.current++
-                try { active_controller_ref.current.abort() } catch {}
-                active_controller_ref.current = null
-                active_fetch_ref.current = false
-                in_flight_target_key_ref.current = ''
-              }
               rendered_key_ref.current = (cur_entry as any).collection.tag || target_key_now
               has_loaded_ref.current = true
               set_borders_data((cur_entry as any).collection)
@@ -872,13 +833,8 @@ export let useHistoricalBorders = function (
           completed_timeline_keys_ref.current.add(tl_key)
       })
       .catch((arg0_err: any) => {
-        if (arg0_err?.name !== 'AbortError' && !ctrl.signal.aborted) {
+        if (arg0_err?.name !== 'AbortError' && !ctrl.signal.aborted)
           failed_timeline_keys_ref.current.add(tl_key)
-          if (active_timeline_window_ref.current?.key === tl_key)
-            active_timeline_window_ref.current = null
-          if (timeline_epoch_ref.current === my_tl_epoch && latest_target_ref.current.is_playing)
-            pump_queue()
-        }
       })
       .finally(() => {
         timeline_in_flight_ref.current.delete(tl_key)
@@ -908,9 +864,9 @@ export let useHistoricalBorders = function (
       request_timeline_window(next_win.startYear, next_win.endYear, next_win.step, true)
       return
     }
-    //Desktop global: pipeline up to 2 windows ahead (<= 240 frames << 440 LRU cap) so prefetching never evicts the active window
+    //Desktop global: continuously pipeline up to 4 windows ahead (<= 400 frames <= 440 LRU) so heavy packs arrive early even on slow WAN
     let cursor_end = base_win.endYear
-    for (let ahead = 0; ahead < 2 && cursor_end < 2026 && timeline_in_flight_ref.current.size === 0; ahead++) {
+    for (let ahead = 0; ahead < 4 && cursor_end < 2026 && timeline_in_flight_ref.current.size === 0; ahead++) {
       let next_win = resolveStadesterPlaybackWindow(cursor_end + 1, false, false)
       let status = request_timeline_window(next_win.startYear, next_win.endYear, next_win.step, true)
       if (status !== 'covered')
@@ -958,10 +914,6 @@ export let useHistoricalBorders = function (
     let unsubscribe = onBordersUpdate(() => {
       request_epoch_ref.current++
       timeline_epoch_ref.current++
-      if (retry_timer_ref.current) {
-        clearTimeout(retry_timer_ref.current)
-        retry_timer_ref.current = null
-      }
       if (active_controller_ref.current) {
         try {
           active_controller_ref.current.abort()
@@ -995,90 +947,28 @@ export let useHistoricalBorders = function (
     }
   }, [is_active, pump_queue])
 
-  //Abort any active border fetches/streams and timers cleanly on unmount
-  useEffect(() => {
-    return () => {
-      request_epoch_ref.current++
-      timeline_epoch_ref.current++
-      if (debounce_timer_ref.current) {
-        clearTimeout(debounce_timer_ref.current)
-        debounce_timer_ref.current = null
-      }
-      if (retry_timer_ref.current) {
-        clearTimeout(retry_timer_ref.current)
-        retry_timer_ref.current = null
-      }
-      if (active_controller_ref.current) {
-        try { active_controller_ref.current.abort() } catch {}
-        active_controller_ref.current = null
-      }
-      if (timeline_ctrl_ref.current) {
-        try { timeline_ctrl_ref.current.abort() } catch {}
-        timeline_ctrl_ref.current = null
-      }
-      active_timeline_window_ref.current = null
-      timeline_in_flight_ref.current.clear()
-      active_fetch_ref.current = false
-      in_flight_target_key_ref.current = ''
-    }
-  }, [])
-
-  //Zero-stall synchronous render-pass cache lookup with strict GMT+0 timestamp monotonic frame-hold so buffering NEVER snaps back or flickers
+  //Zero-stall synchronous render-pass cache lookup with monotonic frame-hold so buffering NEVER snaps back to a prior frame
   let resolved_borders_data = borders_data
   let resolved_domain = domain
   let resolved_source = source
   let prev_disp = (last_displayed_borders_ref.current && last_displayed_borders_ref.current.dataset === dataset)
     ? last_displayed_borders_ref.current
     : null
-  let resolveBordersTimestamp = (arg0_data: any, arg1_fallback_ts: number): number => {
-    if (!arg0_data)
-      return arg1_fallback_ts
-    if (Number.isFinite(arg0_data.binary?.timestamp))
-      return arg0_data.binary.timestamp
-    if (Number.isFinite(arg0_data.timestamp))
-      return arg0_data.timestamp
-    if (Number.isFinite(arg0_data.year))
-      return UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year: arg0_data.year })
-    return arg1_fallback_ts
-  }
   if (is_active && is_binary_ds) {
-    let is_forward_play = Boolean(is_playing && prev_disp && target_ts >= prev_disp.ts)
-    let prev_matches_view = Boolean(prev_disp && prev_disp.zoom_tag === zoom_tag && prev_disp.overscan_bbox_key === overscan_bbox_key)
     let sync_hit: HistoricalBordersCollection | null | undefined = (borders_data?.tag === cache_key)
       ? undefined
       : client_borders_cache.get(cache_key)
     if (!sync_hit && borders_data?.tag !== cache_key) {
       let covering = findCoveringClientBordersEntry(dataset, zoom_tag, options.bbox, target_ts)
       if (covering) {
-        let cov_ts = covering.coll.binary?.timestamp ?? -Infinity
-        let cov_has_pool = Boolean(covering.coll.binary?.gpu_timeline_pool)
-        let prev_has_pool = Boolean(prev_disp?.data?.binary?.gpu_timeline_pool)
-        let allow_cov = (
-          !is_forward_play ||
-          !prev_disp ||
-          cov_ts > prev_disp.ts ||
-          (cov_ts === prev_disp.ts && (!prev_matches_view || (cov_has_pool && !prev_has_pool)))
-        )
-        if (allow_cov)
+        let cov_yr = covering.coll.binary?.year ?? covering.coll.year ?? -Infinity
+        if (!is_playing || !prev_disp || effective_year < prev_disp.year || cov_yr >= prev_disp.year)
           sync_hit = covering.coll
       }
     }
     if (!sync_hit && is_playing && borders_data?.tag !== cache_key) {
-      let min_ts = is_forward_play ? prev_disp!.ts : -Infinity
-      let mono_hit = findBestMonotonicCachedBorder(dataset, zoom_tag, overscan_bbox_key, target_ts, min_ts)
-      if (mono_hit && mono_hit.binary) {
-        let mono_ts = mono_hit.binary.timestamp
-        let mono_has_pool = Boolean(mono_hit.binary.gpu_timeline_pool)
-        let prev_has_pool = Boolean(prev_disp?.data?.binary?.gpu_timeline_pool)
-        let allow_mono = (
-          !is_forward_play ||
-          !prev_disp ||
-          mono_ts > prev_disp.ts ||
-          (mono_ts === prev_disp.ts && (!prev_matches_view || (mono_has_pool && !prev_has_pool)))
-        )
-        if (allow_mono)
-          sync_hit = mono_hit
-      }
+      let min_yr = (prev_disp && effective_year >= prev_disp.year) ? prev_disp.year : -Infinity
+      sync_hit = findBestMonotonicCachedBorder(dataset, zoom_tag, overscan_bbox_key, effective_year, min_yr)
     }
     if (sync_hit && sync_hit.binary) {
       resolved_borders_data = (sync_hit as any).collection || borders_data
@@ -1092,47 +982,15 @@ export let useHistoricalBorders = function (
       resolved_domain = prev_disp.domain ?? resolved_domain
       resolved_source = prev_disp.source ?? resolved_source
     }
-    //Final forward-playback monotonic guard: never allow React state `borders_data` to regress behind `prev_disp.ts`
-    if (is_forward_play && prev_disp && prev_disp.data && resolved_borders_data && resolved_borders_data !== prev_disp.data) {
-      let cand_ts = resolveBordersTimestamp(resolved_borders_data, target_ts)
-      if (cand_ts < prev_disp.ts) {
-        resolved_borders_data = prev_disp.data
-        resolved_domain = prev_disp.domain ?? resolved_domain
-        resolved_source = prev_disp.source ?? resolved_source
-      }
-    }
     if (resolved_borders_data) {
       let r_yr = resolved_borders_data.binary?.year ?? resolved_borders_data.year ?? effective_year
-      let r_ts = resolveBordersTimestamp(resolved_borders_data, target_ts)
       last_displayed_borders_ref.current = {
         data: resolved_borders_data,
         dataset,
         domain: resolved_domain,
-        overscan_bbox_key,
         source: resolved_source,
-        ts: r_ts,
         year: r_yr,
-        zoom_tag,
       }
-    }
-  } else if (is_active && resolved_borders_data) {
-    let r_ts = resolveBordersTimestamp(resolved_borders_data, target_ts)
-    if (is_playing && prev_disp && prev_disp.data && target_ts >= prev_disp.ts && r_ts < prev_disp.ts) {
-      resolved_borders_data = prev_disp.data
-      resolved_domain = prev_disp.domain ?? resolved_domain
-      resolved_source = prev_disp.source ?? resolved_source
-      r_ts = prev_disp.ts
-    }
-    let r_yr = resolved_borders_data?.year ?? effective_year
-    last_displayed_borders_ref.current = {
-      data: resolved_borders_data,
-      dataset,
-      domain: resolved_domain,
-      overscan_bbox_key,
-      source: resolved_source,
-      ts: r_ts,
-      year: r_yr,
-      zoom_tag,
     }
   }
 

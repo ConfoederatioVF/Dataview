@@ -153,14 +153,10 @@ export function getZoomPopulationThreshold (
   arg3_window_h?: number,
   arg4_year?: number,
   arg5_label_min_pop_base?: number,
-  arg6_candidate_mult?: number,
-  arg7_cull_strength?: number
+  arg6_candidate_mult?: number
 ): ZoomThresholds {
   //Convert from parameters
   let candidate_mult = (arg6_candidate_mult !== undefined) ? arg6_candidate_mult : 12
-  let cull_strength = (arg7_cull_strength !== undefined && Number.isFinite(arg7_cull_strength))
-    ? Math.max(0, Math.min(2.0, arg7_cull_strength))
-    : 1.0
   let label_min_pop_base = (arg5_label_min_pop_base !== undefined) ? arg5_label_min_pop_base : 500000
   let projection = (arg1_projection) ? arg1_projection : 'Mercator'
   let window_h = (arg3_window_h !== undefined) ? arg3_window_h : 1080
@@ -174,8 +170,7 @@ export function getZoomPopulationThreshold (
   let is_globe = (projection === 'Globe')
   let label_min_pop: number
   let max_bubbles = computeScreenCityCapacity(zoom, window_w, projection, window_h)
-  let strength_label_scale = cull_strength > 0 ? 1/(0.4 + 0.6*cull_strength) : 1.0
-  let max_labels = Math.min(480, Math.max(24, Math.round(max_bubbles*0.11*strength_label_scale)))
+  let max_labels = Math.min(500, Math.max(40, Math.round(max_bubbles * 0.14)))
   let norm_zoom: number
 
   //Function body
@@ -187,13 +182,11 @@ export function getZoomPopulationThreshold (
     norm_zoom = zoom
   }
 
-  let pop_floor_end_zoom = 5.5 + 1.0*cull_strength
-  if (cull_strength <= 0 || norm_zoom >= pop_floor_end_zoom) {
+  if (norm_zoom >= 6.5) {
     label_min_pop = 0.01
   } else {
-    let decay = Math.pow(0.33, Math.max(0, norm_zoom - 0.8))
-    let strength_pop_mult = Math.pow(cull_strength, 1.5)
-    label_min_pop = Math.max(0.01, Math.round(label_min_pop_base*decay*era_scale*strength_pop_mult))
+    let decay = Math.pow(0.28, Math.max(0, norm_zoom - 0.8))
+    label_min_pop = Math.max(0.01, Math.round(label_min_pop_base * decay * era_scale))
   }
 
   //Return statement

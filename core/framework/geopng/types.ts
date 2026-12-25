@@ -107,20 +107,12 @@ export interface StadesterDisplayOptions {
   halo?: boolean
   heuristic_culling?: boolean
   heuristicCulling?: boolean
-  label_alignment?: StadesterLabelAlignment
-  labelAlignment?: StadesterLabelAlignment
   label_background_color?: string
   labelBackgroundColor?: string
   label_collision?: boolean
   labelCollision?: boolean
-  label_country_ratio?: number
-  labelCountryRatio?: number
-  label_cull_strength?: number
-  labelCullStrength?: number
   label_font_size?: number
   labelFontSize?: number
-  label_force_middle?: boolean
-  labelForceMiddle?: boolean
   label_halo?: boolean
   labelHalo?: boolean
   label_opacity?: number
@@ -150,8 +142,6 @@ export interface StadesterDisplayOptions {
   [key: string]: any
 }
 
-export type StadesterLabelAlignment = 'left' | 'center' | 'right'
-
 export interface StadesterConfig {
   bubbleSize: number
   capitalColorMode?: 'state' | 'constant'
@@ -165,13 +155,9 @@ export interface StadesterConfig {
   growthPalette?: string
   halo?: boolean
   heuristicCulling?: boolean
-  labelAlignment?: StadesterLabelAlignment
   labelBackgroundColor?: string
   labelCollision: boolean
-  labelCountryRatio?: number
-  labelCullStrength?: number
   labelFontSize?: number
-  labelForceMiddle?: boolean
   labelHalo?: boolean
   labelOpacity?: number
   largeCityContrast?: number

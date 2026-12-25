@@ -1,49 +1,8 @@
 //Shared Stadestér label typography metrics, collision padding, viewport alignment, and priority comparators
 export type LabelHorizontalAnchor = 'start' | 'middle' | 'end'
 export type LabelVerticalBaseline = 'top' | 'center' | 'bottom'
-export type StadesterLabelAlignment = 'left' | 'center' | 'right'
 
-export let CARTOGRAPHIC_SLOT_COUNT = 7
-export let CARTOGRAPHIC_SLOT_COUNT_FLEX = 13
-//Slots 0..6 preserve strict vertical-middle alignment (`alignment_baseline = 'center'`, `offset_y = 0` in interior):
-//0=Centre (0%), 1=Centre-Right (+15%w), 2=Centre-Left (-15%w), 3=Centre-Right (+30%w), 4=Centre-Left (-30%w),
-//5=Left Align (right of marker, 'start'), 6=Right Align (left of marker, 'end')
-//Slots 7..12 add vertical/diagonal fallbacks when `force_middle` is disabled:
-//7=Above, 8=Below, 9=Above-Right, 10=Below-Right, 11=Above-Left, 12=Below-Left
-let SLOT_ORDER_CENTER: readonly number[] = [0, 1, 2, 3, 4, 5, 6]
-let SLOT_ORDER_CENTER_FLEX: readonly number[] = [0, 1, 2, 3, 4, 7, 8, 5, 6, 9, 10, 11, 12]
-let SLOT_ORDER_LEFT: readonly number[] = [5, 3, 1, 0, 2, 4, 6]
-let SLOT_ORDER_LEFT_FLEX: readonly number[] = [5, 9, 10, 3, 1, 0, 7, 8, 6, 11, 12]
-let SLOT_ORDER_RIGHT: readonly number[] = [6, 4, 2, 0, 1, 3, 5]
-let SLOT_ORDER_RIGHT_FLEX: readonly number[] = [6, 11, 12, 4, 2, 0, 7, 8, 5, 9, 10]
-
-
-/**
- * Returns the ordered cartographic slot preference sequence for the requested horizontal alignment
- * preference (`left` -> `start`, `center` -> `middle`, `right` -> `end`).
- * When `arg1_force_middle` is `true` (default), only the 7 vertical-middle (`alignment_baseline = 'center'`)
- * slots are returned; when `false`, vertical Above/Below and diagonal fallback slots are included.
- *
- * @param {StadesterLabelAlignment} [arg0_alignment='left']
- * @param {boolean} [arg1_force_middle=true]
- *
- * @returns {readonly number[]}
- */
-export function getCartographicSlotOrder (
-  arg0_alignment?: StadesterLabelAlignment,
-  arg1_force_middle: boolean = true
-): readonly number[] {
-  //Convert from parameters
-  let alignment = arg0_alignment
-  let force_middle = arg1_force_middle !== false
-
-  //Return statement
-  if (alignment === 'center')
-    return force_middle ? SLOT_ORDER_CENTER : SLOT_ORDER_CENTER_FLEX
-  if (alignment === 'right')
-    return force_middle ? SLOT_ORDER_RIGHT : SLOT_ORDER_RIGHT_FLEX
-  return force_middle ? SLOT_ORDER_LEFT : SLOT_ORDER_LEFT_FLEX
-}
+export let CARTOGRAPHIC_SLOT_COUNT = 8
 
 export interface ViewportAlignedLabelBox {
   alignment_baseline: LabelVerticalBaseline
@@ -57,14 +16,8 @@ export interface ViewportAlignedLabelBox {
   text_anchor: LabelHorizontalAnchor
 }
 
-export let DEFAULT_LABEL_COUNTRY_RATIO = 0.75
-export let DEFAULT_LABEL_CULL_STRENGTH = 1.0
 export let LABEL_COLLISION_PAD_X = 5
 export let LABEL_COLLISION_PAD_Y = 4
-export let LABEL_COUNTRY_RATIO_MAX = 1.0
-export let LABEL_COUNTRY_RATIO_MIN = 0.45
-export let LABEL_CULL_STRENGTH_MAX = 2.0
-export let LABEL_CULL_STRENGTH_MIN = 0.0
 export let LABEL_DOT_GAP_PX = 4
 export let LABEL_EDGE_REALIGN_X_GUARD_PX = 420
 export let LABEL_EDGE_REALIGN_Y_GUARD_PX = 32
@@ -145,161 +98,23 @@ export function calcLabelFontSizePx (arg0_population: number, arg1_font_scale?: 
 
 
 /**
- * Resolves effective label zoom-culling aggressiveness in `[0, 2]` (`0` = Off, `1` = Default, `2` = Maximum),
- * preserving backwards compatibility with the legacy boolean `heuristicCulling` flag.
- *
- * @param {number | undefined} arg0_strength
- * @param {boolean | undefined} [arg1_heuristic_culling]
- *
- * @returns {number}
- */
-export function resolveLabelCullStrength (
-  arg0_strength?: number,
-  arg1_heuristic_culling?: boolean
-): number {
-  //Convert from parameters
-  let heuristic_culling = arg1_heuristic_culling
-  let strength = arg0_strength
-
-  //Function body
-  if (strength !== undefined && Number.isFinite(strength))
-    return Math.max(LABEL_CULL_STRENGTH_MIN, Math.min(LABEL_CULL_STRENGTH_MAX, strength))
-  if (heuristic_culling === false)
-    return 0
-
-  //Return statement
-  return DEFAULT_LABEL_CULL_STRENGTH
-}
-
-
-/**
- * Computes zoom-scaled crowded-space culling parameters (breathing clearance and non-capital multislot
- * cutoff) from normalised zoom and `cull_strength` in `[0, 2]`.
- *
- * @param {number} arg0_norm_zoom
- * @param {number} arg1_cull_strength
- *
- * @returns {{ allow_noncap_multislot: boolean; enabled: boolean; noncap_pad_x: number; noncap_pad_y: number }}
- */
-export function computeCrowdedCullParams (
-  arg0_norm_zoom: number,
-  arg1_cull_strength: number
-): { allow_noncap_multislot: boolean; enabled: boolean; noncap_pad_x: number; noncap_pad_y: number } {
-  //Convert from parameters
-  let norm_zoom = arg0_norm_zoom
-  let strength = Math.max(LABEL_CULL_STRENGTH_MIN, Math.min(LABEL_CULL_STRENGTH_MAX, arg1_cull_strength))
-
-  //Guard clauses
-  if (strength <= 0.001) {
-    return {
-      allow_noncap_multislot: true,
-      enabled: false,
-      noncap_pad_x: 0,
-      noncap_pad_y: 0,
-    }
-  }
-
-  //Declare local instance variables
-  let taper_end_zoom = 5.5 + 1.5*strength
-  let crowd_t = Math.max(0, Math.min(1, (taper_end_zoom - norm_zoom)/3.5))
-  let multislot_min_zoom = 4.0 + 2.0*strength
-
-  //Return statement
-  return {
-    allow_noncap_multislot: norm_zoom >= multislot_min_zoom,
-    enabled: true,
-    noncap_pad_x: Math.round(42*strength*crowd_t),
-    noncap_pad_y: Math.round(32*strength*crowd_t),
-  }
-}
-
-
-/**
- * Clamps a user-configured country sublabel font ratio into `[0.45, 1.0]`, defaulting to `0.75`.
- *
- * @param {number | undefined} arg0_ratio
- *
- * @returns {number}
- */
-export function clampLabelCountryRatio (arg0_ratio?: number): number {
-  //Convert from parameters
-  let ratio = arg0_ratio
-
-  //Return statement
-  return (ratio !== undefined && Number.isFinite(ratio))
-    ? Math.max(LABEL_COUNTRY_RATIO_MIN, Math.min(LABEL_COUNTRY_RATIO_MAX, ratio))
-    : DEFAULT_LABEL_COUNTRY_RATIO
-}
-
-
-/**
- * Computes the vertical gap in CSS pixels between a capital city name and its stacked country sublabel,
- * matching `packStadesterLabelSprite()` bit-for-bit.
- *
- * @param {number} arg0_font_size
- *
- * @returns {number}
- */
-export function calcSublabelGapPx (arg0_font_size: number): number {
-  //Convert from parameters
-  let font_size = (Number.isFinite(arg0_font_size) && arg0_font_size > 0) ? arg0_font_size : LABEL_FONT_MIN_PX
-
-  //Return statement
-  return Math.max(2, Math.round(font_size*0.16))
-}
-
-
-/**
- * Computes the additional vertical height in CSS pixels added by a stacked country sublabel line
- * (glyph height + inter-line gap) so collision boxes match rendered two-line capital sprites accurately.
- *
- * @param {number} arg0_font_size
- * @param {number} [arg1_ratio=0.75]
- *
- * @returns {number}
- */
-export function calcSublabelExtraHeightPx (arg0_font_size: number, arg1_ratio?: number): number {
-  //Convert from parameters
-  let font_size = (Number.isFinite(arg0_font_size) && arg0_font_size > 0) ? arg0_font_size : LABEL_FONT_MIN_PX
-  let ratio = clampLabelCountryRatio(arg1_ratio)
-
-  //Declare local instance variables
-  let gap = calcSublabelGapPx(font_size)
-  let sub_font_px = Math.max(5, font_size*ratio)
-
-  //Return statement
-  return gap + sub_font_px*1.08
-}
-
-
-/**
- * Computes the visual label half-height in CSS pixels (including Karla line height,
- * optional proportional vertical `backgroundPadding`, and capital underline clearance).
- * When `arg2_no_padding` is `true` (e.g. 2px halo mode without background rectangle),
- * pill padding is omitted and tight glyph + 2px halo clearance is returned.
+ * Computes the visual label pill half-height in CSS pixels (including Karla line height,
+ * proportional vertical `backgroundPadding`, and capital underline clearance).
  *
  * @param {number} arg0_font_size
  * @param {number} [arg1_font_scale=1.0]
- * @param {boolean} [arg2_no_padding=false]
  *
  * @returns {number}
  */
-export function calcLabelHalfHeightPx (
-  arg0_font_size: number,
-  arg1_font_scale?: number,
-  arg2_no_padding?: boolean
-): number {
+export function calcLabelHalfHeightPx (arg0_font_size: number, arg1_font_scale?: number): number {
   //Convert from parameters
   let font_scale = (arg1_font_scale !== undefined && Number.isFinite(arg1_font_scale) && arg1_font_scale > 0)
     ? Math.max(0.5, Math.min(2.0, arg1_font_scale))
     : 1.0
   let font_size = (Number.isFinite(arg0_font_size) && arg0_font_size > 0) ? arg0_font_size : LABEL_FONT_MIN_PX
-  let no_padding = Boolean(arg2_no_padding)
 
   //Return statement
-  return no_padding
-    ? font_size*0.5
-    : (font_size*LABEL_HEIGHT_SCALE + LABEL_HEIGHT_PAD_PX*font_scale)*0.5
+  return (font_size*LABEL_HEIGHT_SCALE + LABEL_HEIGHT_PAD_PX*font_scale)*0.5
 }
 
 
@@ -323,22 +138,19 @@ export function calcLabelFontSizeFromHalfHeight (arg0_half_height: number): numb
 
 
 /**
- * Computes the horizontal label width in CSS pixels from a pre-measured em width, font size,
+ * Computes the horizontal label pill width in CSS pixels from a pre-measured em width, font size,
  * and proportional font scale, clamped below by `LABEL_MIN_WIDTH_PX` to preserve Minkowski dead-zone invariants.
- * When `arg3_no_padding` is `true` (2px halo mode without background rectangle), pill padding is omitted.
  *
  * @param {number} arg0_em_width
  * @param {number} arg1_font_size
  * @param {number} [arg2_font_scale=1.0]
- * @param {boolean} [arg3_no_padding=false]
  *
  * @returns {number}
  */
 export function calcLabelWidthPxFromEm (
   arg0_em_width: number,
   arg1_font_size: number,
-  arg2_font_scale?: number,
-  arg3_no_padding?: boolean
+  arg2_font_scale?: number
 ): number {
   //Convert from parameters
   let em_width = arg0_em_width
@@ -346,7 +158,6 @@ export function calcLabelWidthPxFromEm (
     ? Math.max(0.5, Math.min(2.0, arg2_font_scale))
     : 1.0
   let font_size = arg1_font_size
-  let no_padding = Boolean(arg3_no_padding)
 
   //Guard clauses
   if (!(em_width > 0))
@@ -355,10 +166,8 @@ export function calcLabelWidthPxFromEm (
   //Declare local instance variables
   let min_width = font_size < LABEL_FONT_MIN_PX
     ? Math.max(8, Math.round(LABEL_MIN_WIDTH_PX*(font_size/LABEL_FONT_MIN_PX)))
-    : (no_padding ? 0 : LABEL_MIN_WIDTH_PX)
-  let width_px = no_padding
-    ? em_width*font_size
-    : em_width*font_size*1.08 + LABEL_PILL_PAD_X*font_scale + 4
+    : LABEL_MIN_WIDTH_PX
+  let width_px = em_width*font_size*1.08 + LABEL_PILL_PAD_X*font_scale + 4
 
   //Return statement
   return Math.max(min_width, width_px)
@@ -432,11 +241,10 @@ export function compareLabelsByPriorityDesc (arg0_a: any, arg1_b: any): number {
 
 
 /**
- * Computes viewport-aligned screen-space bounds, Deck.gl text anchor, and pixel offsets
+ * Computes viewport-aligned screen-space bounds, Deck.gl text anchor/baseline, and pixel offsets
  * for a settlement label so labels that would clip past any viewport edge are aligned cleanly back
  * inside `[edge_pad, viewport_w - edge_pad] x [edge_pad, viewport_h - edge_pad]`.
  *
- * Preserves the strict vertical-middle invariant (`alignment_baseline = 'center'`) at all times.
  * Writes directly into `arg9_out` to avoid per-candidate allocations in worker and 60fps main-thread loops.
  *
  * @param {number} arg0_sx
@@ -449,8 +257,6 @@ export function compareLabelsByPriorityDesc (arg0_a: any, arg1_b: any): number {
  * @param {number} arg7_viewport_w
  * @param {number} arg8_viewport_h
  * @param {ViewportAlignedLabelBox} arg9_out
- * @param {StadesterLabelAlignment} [arg10_alignment='left']
- * @param {boolean} [arg11_force_middle=true]
  *
  * @returns {ViewportAlignedLabelBox}
  */
@@ -464,13 +270,9 @@ export function computeViewportAlignedLabelLayout (
   arg6_pad_y: number,
   arg7_viewport_w: number,
   arg8_viewport_h: number,
-  arg9_out: ViewportAlignedLabelBox,
-  arg10_alignment?: StadesterLabelAlignment,
-  arg11_force_middle: boolean = true
+  arg9_out: ViewportAlignedLabelBox
 ): ViewportAlignedLabelBox {
   //Convert from parameters
-  let alignment = arg10_alignment || 'left'
-  let force_middle = arg11_force_middle !== false
   let hh = arg4_hh
   let out = arg9_out
   let pad_x = arg5_pad_x
@@ -483,38 +285,20 @@ export function computeViewportAlignedLabelLayout (
   let viewport_w = arg7_viewport_w
 
   //Declare local instance variables
-  let aligned_x = alignment !== 'left'
+  let aligned_x = false
   let aligned_y = false
   let alignment_baseline: LabelVerticalBaseline = 'center'
-  let default_x1: number
-  let default_x2: number
+  let default_x1 = sx + rad + LABEL_DOT_GAP_PX
+  let default_x2 = default_x1 + tw
   let default_y1 = sy - hh
   let default_y2 = sy + hh
-  let offset_x: number
-  let offset_y = 0
-  let text_anchor: LabelHorizontalAnchor
-
-  if (alignment === 'center') {
-    default_x1 = sx - tw*0.5
-    default_x2 = sx + tw*0.5
-    offset_x = 0
-    text_anchor = 'middle'
-  } else if (alignment === 'right') {
-    default_x2 = sx - rad - LABEL_DOT_GAP_PX
-    default_x1 = default_x2 - tw
-    offset_x = (default_x2 - pad_x) - sx
-    text_anchor = 'end'
-  } else {
-    default_x1 = sx + rad + LABEL_DOT_GAP_PX
-    default_x2 = default_x1 + tw
-    offset_x = rad + LABEL_DOT_GAP_PX + pad_x
-    text_anchor = 'start'
-  }
-
   let box_x1 = default_x1
   let box_x2 = default_x2
   let box_y1 = default_y1
   let box_y2 = default_y2
+  let offset_x = rad + LABEL_DOT_GAP_PX + pad_x
+  let offset_y = 0
+  let text_anchor: LabelHorizontalAnchor = 'start'
 
   //Guard clauses
   if (!(viewport_w > 0) || !(viewport_h > 0)) {
@@ -523,7 +307,7 @@ export function computeViewportAlignedLabelLayout (
     out.box_x2 = box_x2
     out.box_y1 = box_y1
     out.box_y2 = box_y2
-    out.is_aligned = aligned_x
+    out.is_aligned = false
     out.offset_x = offset_x
     out.offset_y = offset_y
     out.text_anchor = text_anchor
@@ -537,40 +321,8 @@ export function computeViewportAlignedLabelLayout (
   let min_x = edge_pad
   let min_y = edge_pad
 
-  //1. Horizontal viewport alignment respecting preferred alignment direction
-  if (alignment === 'center') {
-    if (default_x1 < min_x || default_x2 > max_x) {
-      aligned_x = true
-      let clamped_x1 = Math.max(min_x, Math.min(max_x - tw, default_x1))
-      box_x1 = clamped_x1
-      box_x2 = clamped_x1 + tw
-      text_anchor = 'middle'
-      offset_x = (clamped_x1 + tw*0.5) - sx
-    }
-  } else if (alignment === 'right') {
-    if (default_x1 < min_x) {
-      aligned_x = true
-      let flip_x1 = Math.max(sx + rad + LABEL_DOT_GAP_PX, min_x)
-      let flip_x2 = flip_x1 + tw
-      if (flip_x2 <= max_x) {
-        text_anchor = 'start'
-        box_x1 = flip_x1
-        box_x2 = flip_x2
-        offset_x = (flip_x1 + pad_x) - sx
-      } else {
-        text_anchor = 'start'
-        box_x1 = min_x
-        box_x2 = min_x + tw
-        offset_x = (min_x + pad_x) - sx
-      }
-    } else if (default_x2 > max_x) {
-      aligned_x = true
-      text_anchor = 'end'
-      box_x1 = max_x - tw
-      box_x2 = max_x
-      offset_x = (max_x - pad_x) - sx
-    }
-  } else if (default_x2 > max_x) {
+  //1. Horizontal viewport alignment: flip left of marker ('end') when clipping right edge; clamp inside [min_x, max_x]
+  if (default_x2 > max_x) {
     aligned_x = true
     let flip_x2 = Math.min(sx - rad - LABEL_DOT_GAP_PX, max_x)
     let flip_x1 = flip_x2 - tw
@@ -598,44 +350,29 @@ export function computeViewportAlignedLabelLayout (
     offset_x = (min_x + pad_x) - sx
   }
 
-  //2. Vertical viewport clamping (strict `'center'` baseline when `force_middle`, edge-anchored otherwise)
+  //2. Vertical viewport alignment: lock top/bottom edge cleanly inside [min_y, max_y] when clipping
   if (default_y1 < min_y) {
     aligned_y = true
+    alignment_baseline = 'top'
     box_y1 = min_y
     box_y2 = min_y + hh*2
-    if (force_middle) {
-      alignment_baseline = 'center'
-      offset_y = (min_y + hh) - sy
-    } else {
-      alignment_baseline = 'top'
-      offset_y = (min_y + pad_y) - sy
-    }
+    offset_y = (min_y + pad_y) - sy
   } else if (default_y2 > max_y) {
     aligned_y = true
     if (max_y - hh*2 >= min_y) {
+      alignment_baseline = 'bottom'
       box_y1 = max_y - hh*2
       box_y2 = max_y
-      if (force_middle) {
-        alignment_baseline = 'center'
-        offset_y = (max_y - hh) - sy
-      } else {
-        alignment_baseline = 'bottom'
-        offset_y = (max_y - pad_y) - sy
-      }
+      offset_y = (max_y - pad_y) - sy
     } else {
+      alignment_baseline = 'top'
       box_y1 = min_y
       box_y2 = min_y + hh*2
-      if (force_middle) {
-        alignment_baseline = 'center'
-        offset_y = (min_y + hh) - sy
-      } else {
-        alignment_baseline = 'top'
-        offset_y = (min_y + pad_y) - sy
-      }
+      offset_y = (min_y + pad_y) - sy
     }
   }
 
-  out.alignment_baseline = force_middle ? 'center' : alignment_baseline
+  out.alignment_baseline = alignment_baseline
   out.box_x1 = box_x1
   out.box_x2 = box_x2
   out.box_y1 = box_y1
@@ -651,15 +388,12 @@ export function computeViewportAlignedLabelLayout (
 
 
 /**
- * Computes screen-space bounds, Deck.gl text anchor, vertical baseline, and pixel offsets for one of
- * 13 cartographic placement slots around a settlement marker `(arg1_sx, arg2_sy, arg3_rad)`:
- * - Slots `0..6` (vertical-middle): `0=Centre (0%)`, `1=Centre-Right (+15%w)`, `2=Centre-Left (-15%w)`,
- *   `3=Centre-Right (+30%w)`, `4=Centre-Left (-30%w)`, `5=Left Align (right of marker)`, `6=Right Align (left of marker)`.
- * - Slots `7..12` (non-forced vertical/diagonal fallbacks): `7=Above`, `8=Below`, `9=Above-Right`,
- *   `10=Below-Right`, `11=Above-Left`, `12=Below-Left`.
+ * Computes screen-space bounds, Deck.gl text anchor/baseline, and pixel offsets for one of 8
+ * standard cartographic label placement slots around a settlement marker `(arg1_sx, arg2_sy, arg3_rad)`:
+ * `0=Right, 1=Above, 2=Below, 3=Left, 4=Above-Right, 5=Below-Right, 6=Above-Left, 7=Below-Left`.
  *
- * Returns `false` when the slot would clip past viewport bounds so the placer advances
- * cleanly through `getCartographicSlotOrder()`.
+ * Slot `0` falls back to `computeViewportAlignedLabelLayout()` near viewport edges and always returns `true`.
+ * Fallback slots `1..7` return `false` when they would clip outside the padded viewport bounds.
  *
  * @param {number} arg0_slot_idx
  * @param {number} arg1_sx
@@ -672,7 +406,6 @@ export function computeViewportAlignedLabelLayout (
  * @param {number} arg8_viewport_w
  * @param {number} arg9_viewport_h
  * @param {ViewportAlignedLabelBox} arg10_out
- * @param {boolean} [arg11_no_padding=false]
  *
  * @returns {boolean}
  */
@@ -687,15 +420,13 @@ export function computeCartographicLabelSlotLayout (
   arg7_pad_y: number,
   arg8_viewport_w: number,
   arg9_viewport_h: number,
-  arg10_out: ViewportAlignedLabelBox,
-  arg11_no_padding?: boolean
+  arg10_out: ViewportAlignedLabelBox
 ): boolean {
   //Convert from parameters
   let hh = arg5_hh
-  let no_padding = Boolean(arg11_no_padding)
   let out = arg10_out
-  let pad_x = no_padding ? 0 : arg6_pad_x
-  let pad_y = no_padding ? 0 : arg7_pad_y
+  let pad_x = arg6_pad_x
+  let pad_y = arg7_pad_y
   let rad = arg3_rad
   let slot_idx = arg0_slot_idx
   let sx = arg1_sx
@@ -704,156 +435,102 @@ export function computeCartographicLabelSlotLayout (
   let viewport_h = arg9_viewport_h
   let viewport_w = arg8_viewport_w
 
+  //Guard clauses
+  if (slot_idx <= 0) {
+    computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, viewport_w, viewport_h, out)
+    return true
+  }
+
   //Declare local instance variables
   let alignment_baseline: LabelVerticalBaseline = 'center'
   let box_x1 = 0
   let box_x2 = 0
-  let box_y1 = sy - hh
-  let box_y2 = sy + hh
-  let diag = Math.max(LABEL_DOT_GAP_PX, Math.round(rad*0.72 + LABEL_DOT_GAP_PX*0.65))
+  let box_y1 = 0
+  let box_y2 = 0
+  let diag_gap = rad*0.72 + LABEL_DOT_GAP_PX*0.65
   let gap = rad + LABEL_DOT_GAP_PX
-  let is_default_left = false
-  let is_vertical_slot = slot_idx >= 7
   let offset_x = 0
   let offset_y = 0
-  let text_anchor: LabelHorizontalAnchor = 'middle'
+  let text_anchor: LabelHorizontalAnchor = 'start'
+  let vgap = rad + 5
 
   //Function body
-  if (slot_idx === 0) {
-    //Exact centre horizontally and vertically on settlement marker
+  if (slot_idx === 1) {
+    //Above marker
     text_anchor = 'middle'
+    alignment_baseline = 'bottom'
     box_x1 = sx - tw*0.5
     box_x2 = sx + tw*0.5
+    box_y2 = sy - vgap
+    box_y1 = box_y2 - hh*2
     offset_x = 0
-  } else if (slot_idx === 1) {
-    //Gentle centre-right nudge (+15% of label width, marker remains inside label body)
-    let nudge = tw*0.15
-    text_anchor = 'middle'
-    box_x1 = sx + nudge - tw*0.5
-    box_x2 = sx + nudge + tw*0.5
-    offset_x = nudge
+    offset_y = (box_y2 - pad_y) - sy
   } else if (slot_idx === 2) {
-    //Gentle centre-left nudge (-15% of label width, marker remains inside label body)
-    let nudge = -tw*0.15
+    //Below marker
     text_anchor = 'middle'
-    box_x1 = sx + nudge - tw*0.5
-    box_x2 = sx + nudge + tw*0.5
-    offset_x = nudge
+    alignment_baseline = 'top'
+    box_x1 = sx - tw*0.5
+    box_x2 = sx + tw*0.5
+    box_y1 = sy + vgap
+    box_y2 = box_y1 + hh*2
+    offset_x = 0
+    offset_y = (box_y1 + pad_y) - sy
   } else if (slot_idx === 3) {
-    //Medium centre-right nudge (+30% of label width, marker still overlaps left half of label)
-    let nudge = tw*0.30
-    text_anchor = 'middle'
-    box_x1 = sx + nudge - tw*0.5
-    box_x2 = sx + nudge + tw*0.5
-    offset_x = nudge
-  } else if (slot_idx === 4) {
-    //Medium centre-left nudge (-30% of label width, marker still overlaps right half of label)
-    let nudge = -tw*0.30
-    text_anchor = 'middle'
-    box_x1 = sx + nudge - tw*0.5
-    box_x2 = sx + nudge + tw*0.5
-    offset_x = nudge
-  } else if (slot_idx === 5) {
-    //Full Left Align (extending rightwards from marker)
-    text_anchor = 'start'
-    box_x1 = sx + gap
-    box_x2 = box_x1 + tw
-    offset_x = gap + pad_x
-    is_default_left = !no_padding
-  } else if (slot_idx === 6) {
-    //Full Right Align (extending leftwards from marker)
+    //Left of marker
     text_anchor = 'end'
+    alignment_baseline = 'center'
     box_x2 = sx - gap
     box_x1 = box_x2 - tw
+    box_y1 = sy - hh
+    box_y2 = sy + hh
     offset_x = (box_x2 - pad_x) - sx
-  } else if (slot_idx === 7) {
-    //Above marker
-    alignment_baseline = 'bottom'
-    text_anchor = 'middle'
-    box_x1 = sx - tw*0.5
-    box_x2 = sx + tw*0.5
-    box_y2 = sy - gap
-    box_y1 = box_y2 - hh*2
-    offset_x = 0
-    offset_y = (box_y2 - pad_y) - sy
-  } else if (slot_idx === 8) {
-    //Below marker
-    alignment_baseline = 'top'
-    text_anchor = 'middle'
-    box_x1 = sx - tw*0.5
-    box_x2 = sx + tw*0.5
-    box_y1 = sy + gap
-    box_y2 = box_y1 + hh*2
-    offset_x = 0
-    offset_y = (box_y1 + pad_y) - sy
-  } else if (slot_idx === 9) {
-    //Above-Right diagonal
-    alignment_baseline = 'bottom'
+    offset_y = 0
+  } else if (slot_idx === 4) {
+    //Above-Right
     text_anchor = 'start'
-    box_x1 = sx + diag
+    alignment_baseline = 'bottom'
+    box_x1 = sx + diag_gap
     box_x2 = box_x1 + tw
-    box_y2 = sy - diag
+    box_y2 = sy - vgap
     box_y1 = box_y2 - hh*2
     offset_x = (box_x1 + pad_x) - sx
     offset_y = (box_y2 - pad_y) - sy
-  } else if (slot_idx === 10) {
-    //Below-Right diagonal
-    alignment_baseline = 'top'
+  } else if (slot_idx === 5) {
+    //Below-Right
     text_anchor = 'start'
-    box_x1 = sx + diag
+    alignment_baseline = 'top'
+    box_x1 = sx + diag_gap
     box_x2 = box_x1 + tw
-    box_y1 = sy + diag
+    box_y1 = sy + vgap
     box_y2 = box_y1 + hh*2
     offset_x = (box_x1 + pad_x) - sx
     offset_y = (box_y1 + pad_y) - sy
-  } else if (slot_idx === 11) {
-    //Above-Left diagonal
-    alignment_baseline = 'bottom'
+  } else if (slot_idx === 6) {
+    //Above-Left
     text_anchor = 'end'
-    box_x2 = sx - diag
+    alignment_baseline = 'bottom'
+    box_x2 = sx - diag_gap
     box_x1 = box_x2 - tw
-    box_y2 = sy - diag
+    box_y2 = sy - vgap
     box_y1 = box_y2 - hh*2
     offset_x = (box_x2 - pad_x) - sx
     offset_y = (box_y2 - pad_y) - sy
   } else {
-    //Below-Left diagonal (slot 12)
-    alignment_baseline = 'top'
+    //Below-Left
     text_anchor = 'end'
-    box_x2 = sx - diag
+    alignment_baseline = 'top'
+    box_x2 = sx - diag_gap
     box_x1 = box_x2 - tw
-    box_y1 = sy + diag
+    box_y1 = sy + vgap
     box_y2 = box_y1 + hh*2
     offset_x = (box_x2 - pad_x) - sx
     offset_y = (box_y1 + pad_y) - sy
   }
 
-  let clamped_y = false
   if (viewport_w > 0 && viewport_h > 0) {
     let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
-    if (box_x1 < edge_pad || box_x2 > viewport_w - edge_pad)
+    if (box_x1 < edge_pad || box_x2 > viewport_w - edge_pad || box_y1 < edge_pad || box_y2 > viewport_h - edge_pad)
       return false
-    if (is_vertical_slot) {
-      if (box_y1 < edge_pad || box_y2 > viewport_h - edge_pad)
-        return false
-    } else if (box_y1 < edge_pad) {
-      clamped_y = true
-      box_y1 = edge_pad
-      box_y2 = edge_pad + hh*2
-      offset_y = (edge_pad + hh) - sy
-    } else if (box_y2 > viewport_h - edge_pad) {
-      clamped_y = true
-      let max_y = viewport_h - edge_pad
-      if (max_y - hh*2 >= edge_pad) {
-        box_y1 = max_y - hh*2
-        box_y2 = max_y
-        offset_y = (max_y - hh) - sy
-      } else {
-        box_y1 = edge_pad
-        box_y2 = edge_pad + hh*2
-        offset_y = (edge_pad + hh) - sy
-      }
-    }
   }
 
   out.alignment_baseline = alignment_baseline
@@ -861,7 +538,7 @@ export function computeCartographicLabelSlotLayout (
   out.box_x2 = box_x2
   out.box_y1 = box_y1
   out.box_y2 = box_y2
-  out.is_aligned = !is_default_left || clamped_y
+  out.is_aligned = true
   out.offset_x = offset_x
   out.offset_y = offset_y
   out.text_anchor = text_anchor
@@ -916,32 +593,29 @@ export function estimateStringLabelEm (arg0_text: string): number {
 
 
 /**
- * Estimates rendered horizontal label width in CSS pixels for a JS string, font size, and optional font scale.
+ * Estimates rendered horizontal label pill width in CSS pixels for a JS string, font size, and optional font scale.
  *
  * @param {string} arg0_text
  * @param {number} arg1_font_size
  * @param {number} [arg2_font_scale=1.0]
- * @param {boolean} [arg3_no_padding=false]
  *
  * @returns {number}
  */
 export function estimateStringLabelWidthPx (
   arg0_text: string,
   arg1_font_size: number,
-  arg2_font_scale?: number,
-  arg3_no_padding?: boolean
+  arg2_font_scale?: number
 ): number {
   //Convert from parameters
   let font_scale = arg2_font_scale
   let font_size = arg1_font_size
-  let no_padding = arg3_no_padding
   let text = arg0_text
 
   //Declare local instance variables
   let em_sum = estimateStringLabelEm(text)
 
   //Return statement
-  return calcLabelWidthPxFromEm(em_sum, font_size, font_scale, no_padding)
+  return calcLabelWidthPxFromEm(em_sum, font_size, font_scale)
 }
 
 

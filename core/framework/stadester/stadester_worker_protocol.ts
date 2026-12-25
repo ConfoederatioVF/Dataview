@@ -62,13 +62,8 @@ export interface TimelineLayoutTemplate {
   heuristicCulling?: boolean
   includePointsArray?: boolean
   isMobile?: boolean
-  labelAlignment?: 'left' | 'center' | 'right'
   labelCollision: boolean
-  labelCountryRatio?: number
-  labelCullStrength?: number
   labelFontSize?: number
-  labelForceMiddle?: boolean
-  labelHalo?: boolean
   largeCityContrast?: number
   opacity?: number
   populationPalette?: string
@@ -78,7 +73,6 @@ export interface TimelineLayoutTemplate {
   selectedRegions?: string[]
   showCapitals?: boolean
   showLabels: boolean
-  showNationalLabels?: boolean
   viewState: any
   windowH: number
   windowW: number
@@ -229,13 +223,8 @@ export type WorkerInMessage =
       isPlaying?: boolean
       knownLabelsSig?: string
       knownPickBaseGen?: number
-      labelAlignment?: 'left' | 'center' | 'right'
       labelCollision: boolean
-      labelCountryRatio?: number
-      labelCullStrength?: number
       labelFontSize?: number
-      labelForceMiddle?: boolean
-      labelHalo?: boolean
       largeCityContrast?: number
       maxCities?: number
       minPop?: number
@@ -248,7 +237,6 @@ export type WorkerInMessage =
       selectedRegions?: string[]
       showCapitals?: boolean
       showLabels: boolean
-      showNationalLabels?: boolean
       targetYear?: number
       type: 'LAYOUT_VIEWPORT'
       viewState: any
@@ -588,13 +576,8 @@ export function runPrewarmJitPasses (
     heuristicCulling: last_msg.heuristicCulling !== false,
     includePointsArray: false,
     isMobile: Boolean(last_msg.isMobile),
-    labelAlignment: last_msg.labelAlignment ?? 'left',
     labelCollision: last_msg.labelCollision !== false,
-    labelCountryRatio: last_msg.labelCountryRatio ?? 0.75,
-    labelCullStrength: last_msg.labelCullStrength ?? (last_msg.heuristicCulling === false ? 0 : 1.0),
     labelFontSize: last_msg.labelFontSize ?? 1.0,
-    labelForceMiddle: last_msg.labelForceMiddle !== false,
-    labelHalo: Boolean(last_msg.labelHalo),
     largeCityContrast: last_msg.largeCityContrast ?? 1.0,
     maxCities: (last_msg.maxCities && last_msg.maxCities > 0) ? last_msg.maxCities : 4000,
     opacity: last_msg.opacity ?? 0.7,
@@ -604,7 +587,6 @@ export function runPrewarmJitPasses (
     selectedCityKey: null,
     showCapitals: last_msg.showCapitals !== false,
     showLabels: last_msg.showLabels !== false,
-    showNationalLabels: Boolean(last_msg.showNationalLabels),
     viewState: { bearing: 0, latitude: 48.5, longitude: 10, pitch: 0, zoom: 4.5 },
     windowH: last_msg.windowH || 900,
     windowW: last_msg.windowW || 1440,
@@ -657,13 +639,8 @@ export function buildColumnarLayoutRequest (
     heuristicCulling: msg.heuristicCulling !== undefined ? Boolean(msg.heuristicCulling) : true,
     includePointsArray: Boolean(msg.includePointsArray),
     isMobile: Boolean(msg.isMobile),
-    labelAlignment: msg.labelAlignment ?? 'left',
     labelCollision: msg.labelCollision !== false,
-    labelCountryRatio: msg.labelCountryRatio ?? 0.75,
-    labelCullStrength: msg.labelCullStrength ?? (msg.heuristicCulling === false ? 0 : 1.0),
     labelFontSize: msg.labelFontSize ?? 1.0,
-    labelForceMiddle: msg.labelForceMiddle !== false,
-    labelHalo: Boolean(msg.labelHalo),
     largeCityContrast: msg.largeCityContrast ?? 1.0,
     maxCities: max_cities_val,
     opacity: msg.opacity !== undefined ? msg.opacity : 0.7,
@@ -674,7 +651,6 @@ export function buildColumnarLayoutRequest (
     selectedRegions: Array.isArray(msg.selectedRegions) && msg.selectedRegions.length > 0 ? msg.selectedRegions : undefined,
     showCapitals: msg.showCapitals !== false,
     showLabels: msg.showLabels !== false,
-    showNationalLabels: Boolean(msg.showNationalLabels),
     viewState: msg.viewState || null,
     windowH: window_h,
     windowW: window_w,

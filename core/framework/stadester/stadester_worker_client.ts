@@ -1,5 +1,4 @@
 import type { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
-import { parseCssColour } from '@framework/utils/colour_utils.ts'
 import type { computeViewportFetchBudget } from './stadester_screenspace_cull.ts'
 import { isGeoBBoxContained } from './stadester_wire_decoder.ts'
 import type {
@@ -37,7 +36,6 @@ export interface StadesterLayoutPayloadOptions {
   projection: ProjectionType
   reqId: number
   selectedCityKey: string | null
-  showNationalLabels?: boolean
   targetYear: number
   viewState: any
   windowH: number
@@ -77,7 +75,6 @@ export interface UseStadesterWorkerParams {
   playbackSpeed?: number
   projection: ProjectionType
   selectedCityKey?: string | null
-  showNationalLabels?: boolean
   viewState: any
   viewport?: { height: number; width: number }
   wireBuffer?: ArrayBuffer | null
@@ -172,13 +169,8 @@ export function buildLayoutViewportMessage (arg0_options: StadesterLayoutPayload
     isPlaying: options.isPlaying,
     knownLabelsSig: options.knownLabelsSig,
     knownPickBaseGen: options.knownPickBaseGen,
-    labelAlignment: config.labelAlignment ?? 'left',
     labelCollision: config.labelCollision !== false,
-    labelCountryRatio: config.labelCountryRatio ?? 0.75,
-    labelCullStrength: config.labelCullStrength ?? (config.heuristicCulling === false ? 0 : 1.0),
     labelFontSize: config.labelFontSize ?? 1.0,
-    labelForceMiddle: config.labelForceMiddle !== false,
-    labelHalo: Boolean(config.labelHalo) || ((parseCssColour(config.labelBackgroundColor || '#000000')?.a ?? 1) <= 0.004),
     largeCityContrast: config.largeCityContrast ?? 1.0,
     maxCities: options.maxCities,
     minPop: options.minPop,
@@ -191,7 +183,6 @@ export function buildLayoutViewportMessage (arg0_options: StadesterLayoutPayload
     selectedRegions: Array.isArray(config.selectedRegions) && config.selectedRegions.length > 0 ? [...config.selectedRegions] : undefined,
     showCapitals: config.showCapitals !== false,
     showLabels: config.showLabels !== false,
-    showNationalLabels: Boolean(options.showNationalLabels),
     targetYear: options.targetYear,
     type: 'LAYOUT_VIEWPORT',
     viewState: serialisable_view_state,
@@ -294,7 +285,6 @@ export function buildStadesterOptsKey (
     minPop: number
     projection: ProjectionType
     selectedCityKey: string | null
-    showNationalLabels?: boolean
   }
 ): string {
   //Convert from parameters
@@ -314,20 +304,14 @@ export function buildStadesterOptsKey (
     Array.isArray(config.excludedRegions) && config.excludedRegions.length > 0 ? [...config.excludedRegions].sort().join(',') : '',
     config.halo !== false && !config.filled,
     config.heuristicCulling !== undefined ? Boolean(config.heuristicCulling) : true,
-    config.labelAlignment ?? 'left',
     config.labelCollision !== false,
-    config.labelCountryRatio ?? 0.75,
-    config.labelCullStrength ?? (config.heuristicCulling === false ? 0 : 1.0),
     config.labelFontSize ?? 1.0,
-    config.labelForceMiddle !== false,
-    Boolean(config.labelHalo) || ((parseCssColour(config.labelBackgroundColor || '#000000')?.a ?? 1) <= 0.004),
     config.largeCityContrast ?? 1.0,
     options.maxCities,
     options.minPop,
     config.opacity ?? 0.7,
     config.showCapitals !== false,
     config.showLabels !== false,
-    Boolean(options.showNationalLabels),
     options.includePointsArray,
     options.expectViewportStream,
     options.expectWorldStream,

@@ -95,20 +95,11 @@ export class TimelineBitmaskCullExtension extends LayerExtension<TimelineBitmask
    */
   updateState (arg0_params: any): void {
     //Convert from parameters
-    let change_flags = arg0_params?.changeFlags
     let old_props = arg0_params?.oldProps
     let props = arg0_params?.props
 
     //Guard clauses
-    if (
-      !props ||
-      (
-        old_props &&
-        props.timelineFrameIndex === old_props.timelineFrameIndex &&
-        props.visible === old_props.visible &&
-        !change_flags?.dataChanged
-      )
-    )
+    if (!props || (old_props && props.timelineFrameIndex === old_props.timelineFrameIndex))
       return
 
     //Declare local instance variables

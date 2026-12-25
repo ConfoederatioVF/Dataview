@@ -37,17 +37,18 @@ let ATLAS_WIDTH = 2048
 let HALO_OUTER_PX = 2.0
 let MAX_SPRITE_ENTRIES = 1200
 
+let atlas_canvas_a: HTMLCanvasElement | null = null
+let atlas_canvas_b: HTMLCanvasElement | null = null
 let atlas_ctx_master: CanvasRenderingContext2D | null = null
 let atlas_master_canvas: HTMLCanvasElement | null = null
 let atlas_mapping: Record<string, NativeLabelSpriteEntry> = {}
-let atlas_reset_count = 0
+let atlas_publish_slot = 0
 let atlas_row_h = 0
 let atlas_version = 0
 let atlas_x = ATLAS_PAD_PX
 let atlas_y = ATLAS_PAD_PX
-let last_published_snapshot: NativeLabelAtlasSnapshot | null = null
+let last_published_canvas: HTMLCanvasElement | null = null
 let last_published_version = -1
-let publish_seq = 0
 let scratch_canvas: HTMLCanvasElement | null = null
 let scratch_ctx: CanvasRenderingContext2D | null = null
 let sprite_count = 0
@@ -93,9 +94,7 @@ function ensureAtlasCanvases (): boolean {
 function resetAtlas (): void {
   //Function body
   atlas_mapping = {}
-  atlas_reset_count++
   atlas_row_h = 0
-  atlas_version++
   atlas_x = ATLAS_PAD_PX
   atlas_y = ATLAS_PAD_PX
   sprite_count = 0
@@ -144,7 +143,6 @@ function growAtlasHeight (arg0_min_height: number): boolean {
   atlas_ctx_master.drawImage(copy_canvas, 0, 0)
   copy_canvas.width = 0
   copy_canvas.height = 0
-  atlas_version++
 
   //Return statement
   return true
@@ -315,23 +313,21 @@ export function ensureNativeLabelAtlasForItems (
   let entries: (NativeLabelSpriteEntry | null)[] = new Array(items.length)
 
   //Function body
-  let reset_before = atlas_reset_count
   for (let i = 0; i < items.length; i++) {
     let it = items[i]
     entries[i] = packLabelSprite(it.shortName, it.fontSizePx, it.isDarkInk, font_ready)
-    if (atlas_reset_count !== reset_before) {
-      reset_before = atlas_reset_count
-      for (let x = 0; x < items.length; x++) {
-        let rit = items[x]
-        entries[x] = packLabelSprite(rit.shortName, rit.fontSizePx, rit.isDarkInk, font_ready)
-      }
-      break
-    }
   }
 
-  //Publish a strictly immutable canvas + cloned mapping ONLY when atlas_version advances
-  if (last_published_version !== atlas_version || !last_published_snapshot) {
-    let pub = document.createElement('canvas')
+  //Flip between two publish canvas references ONLY when atlas_version advances so Deck.gl IconManager
+  //detects `iconAtlas !== oldProps.iconAtlas` and uploads the updated atlas cleanly on new eras.
+  if (last_published_version !== atlas_version || !last_published_canvas) {
+    if (!atlas_canvas_a)
+      atlas_canvas_a = document.createElement('canvas')
+    if (!atlas_canvas_b)
+      atlas_canvas_b = document.createElement('canvas')
+
+    atlas_publish_slot = 1 - atlas_publish_slot
+    let pub = atlas_publish_slot === 0 ? atlas_canvas_a : atlas_canvas_b
     pub.width = atlas_master_canvas.width
     pub.height = atlas_master_canvas.height
     let pub_ctx = pub.getContext('2d')
@@ -339,18 +335,17 @@ export function ensureNativeLabelAtlasForItems (
       pub_ctx.clearRect(0, 0, pub.width, pub.height)
       pub_ctx.drawImage(atlas_master_canvas, 0, 0)
     }
-    publish_seq++
-    last_published_snapshot = {
-      canvas: pub,
-      mapping: { ...atlas_mapping },
-      version: publish_seq,
-    }
+    last_published_canvas = pub
     last_published_version = atlas_version
   }
 
   //Return statement
   return {
     entries,
-    snapshot: last_published_snapshot,
+    snapshot: {
+      canvas: last_published_canvas,
+      mapping: atlas_mapping,
+      version: atlas_version,
+    },
   }
 }

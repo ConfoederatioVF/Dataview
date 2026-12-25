@@ -1,4 +1,3 @@
-import { formatCapitalNationalLabelParts } from '../atlas/polity_short_names.ts'
 import {
   collidesInFlatGrid,
   getFlatCollisionNodes,
@@ -10,19 +9,16 @@ import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
   calcLabelWidthPxFromEm,
-  calcSublabelExtraHeightPx,
+  CARTOGRAPHIC_SLOT_COUNT,
   compareLabelsByPriorityAsc,
   computeCartographicLabelSlotLayout,
   computeViewportAlignedLabelLayout,
-  estimateStringLabelWidthPx,
-  getCartographicSlotOrder,
   isCityMarkerInViewport,
   LABEL_DOT_GAP_PX,
   LABEL_EDGE_REALIGN_X_GUARD_PX,
   LABEL_EDGE_REALIGN_Y_GUARD_PX,
   LABEL_MIN_WIDTH_PX,
   LABEL_VIEWPORT_EDGE_PAD_PX,
-  type StadesterLabelAlignment,
   type ViewportAlignedLabelBox,
 } from './stadester_label_metrics.ts'
 import {
@@ -116,9 +112,6 @@ export interface PlacerState {
   half_w: number
   hard_max_labels: number
   has_globe_mat: boolean
-  hc_allow_noncap_multislot: boolean
-  hc_noncap_pad_x: number
-  hc_noncap_pad_y: number
   heap_size: number
   horizon_dot: number
   hot_f32: Float32Array
@@ -128,11 +121,7 @@ export interface PlacerState {
   is_equal_earth: boolean
   is_globe: boolean
   is_unit_contrast: boolean
-  label_alignment: StadesterLabelAlignment
-  label_country_ratio: number
   label_font_scale: number
-  label_force_middle: boolean
-  label_halo: boolean
   label_pad_x: number
   label_pad_y: number
   lbl_wrap: boolean
@@ -178,7 +167,6 @@ export interface PlacerState {
   sector_inv_h: number
   sector_inv_w: number
   sector_rows: number
-  show_national_labels: boolean
   slice: StadesterColumnarSlice
   stream_count: number
   use_collision: boolean
@@ -223,52 +211,6 @@ export function calcRadForPop (arg0_st: PlacerState, arg1_pop: number): number {
 
 
 /**
- * Estimates the rendered pixel width and optional stacked country sublabel extra height of a
- * capital label when Atlas National Labels are enabled (`primary` city name with centred smaller
- * `(<ShortNation>)` sublabel above or beneath), so worker placement reserves the compact stacked
- * footprint rather than a wide single-line `(<ShortNation>) <City>` bar.
- *
- * @param {PlacerState} arg0_st
- * @param {number} arg1_s_idx
- * @param {number} arg2_font_size
- *
- * @returns {{ sub_extra_h: number; tw: number }}
- */
-function computeCapitalNationalMetrics (
-  arg0_st: PlacerState,
-  arg1_s_idx: number,
-  arg2_font_size: number
-): { sub_extra_h: number; tw: number } {
-  let st = arg0_st
-  let s_idx = arg1_s_idx
-  let meta = getCachedLabelMeta(st.slice, st.render_cache, s_idx, st.req.displayOptions)
-  if (!meta.short_name)
-    return { sub_extra_h: 0, tw: 0 }
-  let polity_name = st.cap_name_map.get(s_idx)
-  let parts = polity_name
-    ? formatCapitalNationalLabelParts(polity_name, meta.short_name, [
-        meta.full_name,
-        meta.other_names ?? getColumnarOtherNames(st.slice, s_idx),
-      ])
-    : { primary: meta.short_name }
-
-  let primary_tw = estimateStringLabelWidthPx(parts.primary, arg2_font_size, st.label_font_scale, st.label_halo)
-  if (!parts.sublabel)
-    return { sub_extra_h: 0, tw: primary_tw }
-
-  let sub_font_px = Math.max(5, arg2_font_size*st.label_country_ratio)
-  let sub_tw = estimateStringLabelWidthPx(parts.sublabel, sub_font_px, st.label_font_scale, st.label_halo)
-  let sub_extra_h = calcSublabelExtraHeightPx(arg2_font_size, st.label_country_ratio)
-
-  //Return statement
-  return {
-    sub_extra_h,
-    tw: Math.max(primary_tw, sub_tw),
-  }
-}
-
-
-/**
  * Tests fallback cartographic placement slots `1..7` (Above, Below, Left, diagonals) when slot `0`
  * collides in the flat collision grid, populating `tmp_aligned_box` with the first clear slot.
  *
@@ -287,20 +229,13 @@ function findFallbackCartographicSlot (
   arg2_sy: number,
   arg3_rad: number,
   arg4_tw: number,
-  arg5_hh: number,
-  arg6_is_cap: boolean = false
+  arg5_hh: number
 ): boolean {
   let st = arg0_st
-  let extra_x = arg6_is_cap ? 0 : st.hc_noncap_pad_x
-  let extra_y = arg6_is_cap ? 0 : st.hc_noncap_pad_y
-  let coll_pad_x = (st.label_halo ? 0 : 4) + extra_x
-  let coll_pad_y = (st.label_halo ? 0 : 2) + extra_y
-  let slot_order = getCartographicSlotOrder(st.label_alignment, st.label_force_middle)
-  for (let rank = 1; rank < slot_order.length; rank++) {
-    let slot = slot_order[rank]
-    if (!computeCartographicLabelSlotLayout(slot, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, st.window_w, st.window_h, tmp_aligned_box, st.label_halo))
+  for (let slot = 1; slot < CARTOGRAPHIC_SLOT_COUNT; slot++) {
+    if (!computeCartographicLabelSlotLayout(slot, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, st.window_w, st.window_h, tmp_aligned_box))
       continue
-    if (!collidesInFlatGrid(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen, coll_pad_x, coll_pad_y))
+    if (!collidesInFlatGrid(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen))
       return true
   }
 
@@ -345,67 +280,11 @@ function resolveBoxWithFallback (
   arg4_tw: number,
   arg5_hh: number,
   arg6_allow_multislot: boolean,
-  arg7_dead_row_off: number,
-  arg8_sub_extra_h: number = 0,
-  arg9_is_cap: boolean = false
+  arg7_dead_row_off: number
 ): boolean {
   let st = arg0_st
-  let extra_x = arg9_is_cap ? 0 : st.hc_noncap_pad_x
-  let extra_y = arg9_is_cap ? 0 : st.hc_noncap_pad_y
-  let coll_pad_x = (st.label_halo ? 0 : 4) + extra_x
-  let coll_pad_y = (st.label_halo ? 0 : 2) + extra_y
-  let sub_extra_h = arg8_sub_extra_h
   let win_w = st.window_w
   let win_h = st.window_h
-
-  if (st.label_alignment !== 'left' || st.label_halo || !st.label_force_middle || sub_extra_h > 0) {
-    let slot_order = getCartographicSlotOrder(st.label_alignment, st.label_force_middle)
-    let limit = arg6_allow_multislot ? slot_order.length : 1
-    let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, win_w*0.1, win_h*0.1)
-    let any_fitted = false
-    for (let rank = 0; rank < limit; rank++) {
-      let slot = slot_order[rank]
-      if (!computeCartographicLabelSlotLayout(slot, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box, st.label_halo))
-        continue
-      any_fitted = true
-      if (sub_extra_h > 0) {
-        let base_y1 = tmp_aligned_box.box_y1
-        let base_y2 = tmp_aligned_box.box_y2
-        //Prefer country sublabel beneath capital; flip above if occluded or clipping bottom edge
-        if (base_y2 + sub_extra_h <= win_h - edge_pad) {
-          if (!st.use_collision || st.placed_n === 0 || !collidesInFlatGrid(tmp_aligned_box.box_x1, base_y1, tmp_aligned_box.box_x2, base_y2 + sub_extra_h, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen, coll_pad_x, coll_pad_y)) {
-            tmp_aligned_box.box_y2 = base_y2 + sub_extra_h
-            return true
-          }
-        }
-        if (base_y1 - sub_extra_h >= edge_pad) {
-          if (!st.use_collision || st.placed_n === 0 || !collidesInFlatGrid(tmp_aligned_box.box_x1, base_y1 - sub_extra_h, tmp_aligned_box.box_x2, base_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen, coll_pad_x, coll_pad_y)) {
-            tmp_aligned_box.box_y1 = base_y1 - sub_extra_h
-            return true
-          }
-        }
-        continue
-      }
-      if (st.use_collision && st.placed_n > 0) {
-        if (collidesInFlatGrid(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen, coll_pad_x, coll_pad_y))
-          continue
-      }
-      return true
-    }
-    if (!any_fitted) {
-      computeViewportAlignedLabelLayout(arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box, st.label_alignment, st.label_force_middle)
-      if (sub_extra_h > 0) {
-        if (tmp_aligned_box.box_y2 + sub_extra_h <= win_h - edge_pad)
-          tmp_aligned_box.box_y2 += sub_extra_h
-        else if (tmp_aligned_box.box_y1 - sub_extra_h >= edge_pad)
-          tmp_aligned_box.box_y1 -= sub_extra_h
-      }
-      if (!st.use_collision || st.placed_n === 0 || !collidesInFlatGrid(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen, coll_pad_x, coll_pad_y))
-        return true
-    }
-    return false
-  }
-
   let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, win_w*0.1, win_h*0.1)
   let box_x1 = arg1_sx + arg3_rad + LABEL_DOT_GAP_PX
   let box_x2 = box_x1 + arg4_tw
@@ -413,7 +292,7 @@ function resolveBoxWithFallback (
   let box_y2 = arg2_sy + arg5_hh
 
   if (box_x1 < edge_pad || box_x2 > win_w - edge_pad || box_y1 < edge_pad || box_y2 > win_h - edge_pad) {
-    computeViewportAlignedLabelLayout(arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box, st.label_alignment, st.label_force_middle)
+    computeViewportAlignedLabelLayout(arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, st.label_pad_x, st.label_pad_y, win_w, win_h, tmp_aligned_box)
     box_x1 = tmp_aligned_box.box_x1
     box_x2 = tmp_aligned_box.box_x2
     box_y1 = tmp_aligned_box.box_y1
@@ -437,8 +316,8 @@ function resolveBoxWithFallback (
   }
 
   if (st.use_collision && st.placed_n > 0) {
-    if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen, coll_pad_x, coll_pad_y)) {
-      if (!arg6_allow_multislot || !findFallbackCartographicSlot(st, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh, arg9_is_cap))
+    if (collidesInFlatGrid(box_x1, box_y1, box_x2, box_y2, st.placed_x1, st.placed_y1, st.placed_x2, st.placed_y2, st.coll_cols, st.coll_rows, st.coll_gen)) {
+      if (!arg6_allow_multislot || !findFallbackCartographicSlot(st, arg1_sx, arg2_sy, arg3_rad, arg4_tw, arg5_hh))
         return false
     }
   }
@@ -731,7 +610,7 @@ export function sweepFlatMercatorCandidates (
     if (!isCityMarkerInViewport(sx, sy, rad, win_w, win_h))
       continue
 
-    let allow_multislot = is_c || is_empty_sec || (st.hc_allow_noncap_multislot && (pops[s_idx] >= 10000 || st.slice.count <= 16000))
+    let allow_multislot = is_c || is_empty_sec || pops[s_idx] >= 10000 || st.slice.count <= 16000
     let box_x1 = sx + rad + LABEL_DOT_GAP_PX
     let is_interior_safe = box_x1 >= edge_pad && sx < x_guard_lim && sy >= y_guard_lo && sy <= y_guard_hi
     let d4_row_off = -1
@@ -750,26 +629,18 @@ export function sweepFlatMercatorCandidates (
       hh = calcLabelHalfHeightPx(fs_v)
       hf[o8 + 5] = hh
     }
-    let sub_extra_h = 0
-    let tw: number
-    if (is_c && st.show_national_labels) {
-      let nat_m = computeCapitalNationalMetrics(st, s_idx, calcLabelFontSizeFromHalfHeight(hh))
-      tw = nat_m.tw
-      sub_extra_h = nat_m.sub_extra_h
-    } else {
-      tw = hf[o8 + 4]
-    }
+    let tw = hf[o8 + 4]
     if (tw === 0)
       continue
     let box_y1 = sy - hh
-    let box_y2 = sy + hh + sub_extra_h
+    let box_y2 = sy + hh
 
     let aligned_ref: ViewportAlignedLabelBox | undefined = undefined
     let box_x2: number
     if (tw > 0) {
       box_x2 = box_x1 + tw
       if (box_x1 < edge_pad || box_x2 > max_vp_x || box_y1 < edge_pad || box_y2 > max_vp_y) {
-        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, win_w, win_h, tmp_aligned_box, st.label_alignment, st.label_force_middle)
+        computeViewportAlignedLabelLayout(sx, sy, rad, tw, hh, pad_x, pad_y, win_w, win_h, tmp_aligned_box)
         box_x1 = tmp_aligned_box.box_x1
         box_x2 = tmp_aligned_box.box_x2
         box_y1 = tmp_aligned_box.box_y1
@@ -786,18 +657,16 @@ export function sweepFlatMercatorCandidates (
         }
       }
       if (use_coll && st.placed_n > 0) {
-        let f_pad_x = 4 + (is_c ? 0 : st.hc_noncap_pad_x)
-        let f_pad_y = 2 + (is_c ? 0 : st.hc_noncap_pad_y)
-        let gx1 = Math.floor((box_x1 - f_pad_x + 144)*inv72)
+        let gx1 = Math.floor((box_x1 + 140)*inv72)
         if (gx1 < 0)
           gx1 = 0
-        let gx2 = Math.floor((box_x2 + f_pad_x + 144)*inv72)
+        let gx2 = Math.floor((box_x2 + 148)*inv72)
         if (gx2 >= coll_cols)
           gx2 = coll_cols - 1
-        let gy1 = Math.floor((box_y1 - f_pad_y + 64)*inv32)
+        let gy1 = Math.floor((box_y1 + 62)*inv32)
         if (gy1 < 0)
           gy1 = 0
-        let gy2 = Math.floor((box_y2 + f_pad_y + 64)*inv32)
+        let gy2 = Math.floor((box_y2 + 66)*inv32)
         if (gy2 >= coll_rows)
           gy2 = coll_rows - 1
         let hit = false
@@ -809,7 +678,7 @@ export function sweepFlatMercatorCandidates (
               continue
             for (let k = coll_cell_head[cell]; k !== -1; k = n_next[k]) {
               let bi = n_box[k]
-              if (box_x1 < px2[bi] + f_pad_x && box_x2 > px1[bi] - f_pad_x && box_y1 < py2[bi] + f_pad_y && box_y2 > py1[bi] - f_pad_y) {
+              if (box_x1 < px2[bi] + 4 && box_x2 > px1[bi] - 4 && box_y1 < py2[bi] + 2 && box_y2 > py1[bi] - 2) {
                 hit = true
                 break
               }
@@ -819,7 +688,7 @@ export function sweepFlatMercatorCandidates (
           }
         }
         if (hit) {
-          if (!allow_multislot || !findFallbackCartographicSlot(st, sx, sy, rad, tw, hh, is_c))
+          if (!allow_multislot || !findFallbackCartographicSlot(st, sx, sy, rad, tw, hh))
             continue
           box_x1 = tmp_aligned_box.box_x1
           box_x2 = tmp_aligned_box.box_x2
@@ -1001,7 +870,7 @@ export function tryPlaceLabelCandidate (
   if (st.apply_pop_floor && !is_c && pop < st.min_pop_floor && st.placed_non_caps >= st.non_cap_min_quota && !is_empty_sec)
     return false
 
-  let allow_multislot = is_c || is_empty_sec || (st.hc_allow_noncap_multislot && (pop >= 10000 || st.slice.count <= 16000))
+  let allow_multislot = is_c || is_empty_sec || pop >= 10000 || st.slice.count <= 16000
   let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, win_w*0.1, win_h*0.1)
   let box_x1 = sx + rad + LABEL_DOT_GAP_PX
   let is_interior_safe = (
@@ -1026,22 +895,15 @@ export function tryPlaceLabelCandidate (
     }
   }
 
-  let sub_extra_h = 0
   let tw: number
   let hh: number
-  if (st.label_font_scale !== 1 || st.label_halo || (is_c && st.show_national_labels)) {
+  if (st.label_font_scale !== 1) {
     let fs_v = calcLabelFontSizePx(pop, st.label_font_scale)
-    hh = calcLabelHalfHeightPx(fs_v, st.label_font_scale, st.label_halo)
-    if (is_c && st.show_national_labels) {
-      let nat_m = computeCapitalNationalMetrics(st, s_idx, fs_v)
-      tw = nat_m.tw
-      sub_extra_h = nat_m.sub_extra_h
-    } else {
-      let em_w = getCachedShortNameEm(st.slice, st.render_cache, s_idx, st.req.displayOptions)
-      if (em_w <= 0)
-        return false
-      tw = calcLabelWidthPxFromEm(em_w, fs_v, st.label_font_scale, st.label_halo)
-    }
+    hh = calcLabelHalfHeightPx(fs_v, st.label_font_scale)
+    let em_w = getCachedShortNameEm(st.slice, st.render_cache, s_idx, st.req.displayOptions)
+    if (em_w <= 0)
+      return false
+    tw = calcLabelWidthPxFromEm(em_w, fs_v, st.label_font_scale)
     if (tw <= 0)
       return false
   } else {
@@ -1070,7 +932,7 @@ export function tryPlaceLabelCandidate (
     }
   }
 
-  if (!resolveBoxWithFallback(st, sx, sy, rad, tw, hh, allow_multislot, dead_row_off, sub_extra_h, is_c))
+  if (!resolveBoxWithFallback(st, sx, sy, rad, tw, hh, allow_multislot, dead_row_off))
     return false
 
   //Return statement

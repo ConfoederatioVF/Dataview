@@ -1,44 +1,35 @@
 /**
  * Unified whole-string HiDPI Canvas 2D sprite atlas for Deck.gl IconLayer rendering of
- * Stadestér settlement labels (single-line and stacked two-line capital/country labels)
- * and Atlas national labels with either 2px external halos or unified background pills.
+ * Stadestér settlement labels and Atlas national labels with 2px external halos.
  *
- * Architectural invariants preventing GPU UV slicing / wrong-city artefacting:
- * 1. Isolated per-channel atlas state (`'stadester-halo'`, `'stadester-stacked-bg'`, `'national-halo'`)
- *    so one Deck.gl layer can never grow or reset another layer's texture mid-frame.
- * 2. Strictly immutable published snapshots: whenever `atlas_version` advances (new sprite,
- *    height growth, or atlas reset), a brand-new `HTMLCanvasElement` and a brand-new shallow-copied
- *    `mapping` object are published. Steady pan/zoom frames reuse the cached snapshot with zero
- *    allocations and zero GPU re-uploads.
+ * Matches the native-names sprite atlas architecture (`deck_native_names_atlas.ts`) while
+ * preserving per-label coloured text (e.g. polity/constant capital colours) and optional
+ * capital underlines:
+ * 1. Measures and shapes each complete label string once via native browser Karla typography.
+ * 2. Renders an opaque whole-string 2,0 px external stroke + fill silhouette (and underline halo
+ *    where enabled) onto a scratch canvas, then composites it ONCE at the target halo opacity so
+ *    adjacent glyphs and underlines never double-darken.
+ * 3. Draws crisp antialiased coloured fill text (and coloured underline) strictly on top with
+ *    zero internal glyph thinning.
  *
  * @module core/ui/map/deck_stadester_label_atlas
  */
 
-export type StadesterLabelAtlasChannel = 'national-halo' | 'stadester-halo' | 'stadester-stacked-bg'
-
 export interface StadesterLabelSpriteRequest {
-  backgroundBorderRadius?: number
-  backgroundPadX?: number
-  backgroundPadY?: number
-  backgroundRgba?: [number, number, number, number]
   fontSizePx: number
   haloAlpha: number
   haloRgb: [number, number, number]
-  sublabelFontSizePx?: number
-  sublabelPlacement?: 'above' | 'below'
-  sublabelText?: string
   text: string
   textAlpha: number
   textRgb: [number, number, number]
   underline?: boolean
   underlineAlpha?: number
-  underlineRgb?: number[]
+  underlineRgb?: [number, number, number]
 }
 
 export interface StadesterLabelSpriteEntry {
   anchorX: number
   anchorY: number
-  bottomHalfHeightCss: number
   cssHeight: number
   cssWidth: number
   height: number
@@ -46,7 +37,6 @@ export interface StadesterLabelSpriteEntry {
   mask: boolean
   padXCss: number
   textHalfHeightCss: number
-  topHalfHeightCss: number
   width: number
   x: number
   y: number
@@ -58,18 +48,20 @@ export interface StadesterLabelAtlasSnapshot {
   version: number
 }
 
-interface ChannelAtlasState {
+interface LabelAtlasState {
+  atlas_canvas_a: HTMLCanvasElement | null
+  atlas_canvas_b: HTMLCanvasElement | null
   atlas_ctx_master: CanvasRenderingContext2D | null
   atlas_mapping: Record<string, StadesterLabelSpriteEntry>
   atlas_master_canvas: HTMLCanvasElement | null
+  atlas_publish_slot: number
   atlas_reset_count: number
   atlas_row_h: number
   atlas_version: number
   atlas_x: number
   atlas_y: number
-  last_published_snapshot: StadesterLabelAtlasSnapshot | null
+  last_published_canvas: HTMLCanvasElement | null
   last_published_version: number
-  publish_seq: number
   scratch_canvas: HTMLCanvasElement | null
   scratch_ctx: CanvasRenderingContext2D | null
   sprite_count: number
@@ -81,61 +73,64 @@ let ATLAS_MAX_H = 4096
 let ATLAS_PAD_PX = 2
 let ATLAS_WIDTH = 2048
 let HALO_OUTER_PX = 2.0
-let MAX_SPRITE_ENTRIES = 4000
+let MAX_SPRITE_ENTRIES = 3000
 
-let channel_states = new Map<StadesterLabelAtlasChannel, ChannelAtlasState>()
+let atlas_states_by_ns = new Map<string, LabelAtlasState>()
 
 
 /**
- * Returns (or creates) the isolated atlas state for `arg0_channel`.
+ * Returns or initialises an isolated sprite atlas state for a given layer namespace
+ * (e.g. `'stadester'` vs `'national'`) so sibling Deck.gl IconLayers never contend over canvas slots.
  *
- * @param {StadesterLabelAtlasChannel} arg0_channel
+ * @param {string} [arg0_namespace='stadester']
  *
- * @returns {ChannelAtlasState}
+ * @returns {LabelAtlasState}
  */
-function getChannelState (arg0_channel: StadesterLabelAtlasChannel): ChannelAtlasState {
+function getAtlasState (arg0_namespace?: string): LabelAtlasState {
   //Convert from parameters
-  let channel = arg0_channel
+  let ns = arg0_namespace || 'stadester'
 
   //Declare local instance variables
-  let existing = channel_states.get(channel)
+  let existing = atlas_states_by_ns.get(ns)
 
   //Guard clauses
   if (existing)
     return existing
 
   //Function body
-  let created: ChannelAtlasState = {
+  let next: LabelAtlasState = {
+    atlas_canvas_a: null,
+    atlas_canvas_b: null,
     atlas_ctx_master: null,
     atlas_mapping: {},
     atlas_master_canvas: null,
+    atlas_publish_slot: 0,
     atlas_reset_count: 0,
     atlas_row_h: 0,
     atlas_version: 0,
     atlas_x: ATLAS_PAD_PX,
     atlas_y: ATLAS_PAD_PX,
-    last_published_snapshot: null,
+    last_published_canvas: null,
     last_published_version: -1,
-    publish_seq: 0,
     scratch_canvas: null,
     scratch_ctx: null,
     sprite_count: 0,
   }
-  channel_states.set(channel, created)
+  atlas_states_by_ns.set(ns, next)
 
   //Return statement
-  return created
+  return next
 }
 
 
 /**
- * Ensures the master and scratch offscreen canvases exist for `arg0_state`.
+ * Ensures the master and scratch offscreen canvases exist and are sized cleanly for `arg0_state`.
  *
- * @param {ChannelAtlasState} arg0_state
+ * @param {LabelAtlasState} arg0_state
  *
  * @returns {boolean}
  */
-function ensureAtlasCanvases (arg0_state: ChannelAtlasState): boolean {
+function ensureAtlasCanvases (arg0_state: LabelAtlasState): boolean {
   //Convert from parameters
   let st = arg0_state
 
@@ -156,7 +151,7 @@ function ensureAtlasCanvases (arg0_state: ChannelAtlasState): boolean {
   if (!st.scratch_canvas) {
     st.scratch_canvas = document.createElement('canvas')
     st.scratch_canvas.width = 512
-    st.scratch_canvas.height = 128
+    st.scratch_canvas.height = 96
     st.scratch_ctx = st.scratch_canvas.getContext('2d')
   }
 
@@ -166,61 +161,14 @@ function ensureAtlasCanvases (arg0_state: ChannelAtlasState): boolean {
 
 
 /**
- * Draws a rounded rectangle path onto `arg0_ctx`.
- *
- * @param {CanvasRenderingContext2D} arg0_ctx
- * @param {number} arg1_x
- * @param {number} arg2_y
- * @param {number} arg3_w
- * @param {number} arg4_h
- * @param {number} arg5_r
- *
- * @returns {void}
- */
-function traceRoundedRect (
-  arg0_ctx: CanvasRenderingContext2D,
-  arg1_x: number,
-  arg2_y: number,
-  arg3_w: number,
-  arg4_h: number,
-  arg5_r: number
-): void {
-  //Convert from parameters
-  let ctx = arg0_ctx
-  let h = arg4_h
-  let r = Math.max(0, Math.min(arg5_r, arg3_w*0.5, arg4_h*0.5))
-  let w = arg3_w
-  let x = arg1_x
-  let y = arg2_y
-
-  //Function body
-  ctx.beginPath()
-  if (r <= 0.01) {
-    ctx.rect(x, y, w, h)
-    return
-  }
-  ctx.moveTo(x + r, y)
-  ctx.lineTo(x + w - r, y)
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r)
-  ctx.lineTo(x + w, y + h - r)
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h)
-  ctx.lineTo(x + r, y + h)
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r)
-  ctx.lineTo(x, y + r)
-  ctx.quadraticCurveTo(x, y, x + r, y)
-  ctx.closePath()
-}
-
-
-/**
  * Grows the master atlas canvas height vertically whilst preserving all existing packed sprites.
  *
- * @param {ChannelAtlasState} arg0_state
+ * @param {LabelAtlasState} arg0_state
  * @param {number} arg1_min_height
  *
  * @returns {boolean}
  */
-function growAtlasHeight (arg0_state: ChannelAtlasState, arg1_min_height: number): boolean {
+function growAtlasHeight (arg0_state: LabelAtlasState, arg1_min_height: number): boolean {
   //Convert from parameters
   let min_height = arg1_min_height
   let st = arg0_state
@@ -252,7 +200,6 @@ function growAtlasHeight (arg0_state: ChannelAtlasState, arg1_min_height: number
   st.atlas_ctx_master.drawImage(copy_canvas, 0, 0)
   copy_canvas.width = 0
   copy_canvas.height = 0
-  st.atlas_version++
 
   //Return statement
   return true
@@ -260,43 +207,17 @@ function growAtlasHeight (arg0_state: ChannelAtlasState, arg1_min_height: number
 
 
 /**
- * Resets a channel's sprite atlas when full.
+ * Packs a single whole-string settlement/national label with a unified 2,0 px external halo
+ * and preserved RGB text/underline colour into `arg0_state`'s HiDPI sprite atlas.
  *
- * @param {ChannelAtlasState} arg0_state
- *
- * @returns {void}
- */
-function resetAtlas (arg0_state: ChannelAtlasState): void {
-  //Convert from parameters
-  let st = arg0_state
-
-  //Function body
-  st.atlas_mapping = {}
-  st.atlas_reset_count++
-  st.atlas_row_h = 0
-  st.atlas_version++
-  st.atlas_x = ATLAS_PAD_PX
-  st.atlas_y = ATLAS_PAD_PX
-  st.sprite_count = 0
-  if (st.atlas_master_canvas && st.atlas_ctx_master) {
-    st.atlas_master_canvas.height = ATLAS_INITIAL_H
-    st.atlas_ctx_master.clearRect(0, 0, ATLAS_WIDTH, ATLAS_INITIAL_H)
-  }
-}
-
-
-/**
- * Packs a single-line or two-line stacked settlement/national label with either a unified 2,0 px
- * external halo or a unified rounded background pill into the channel's HiDPI sprite atlas.
- *
- * @param {ChannelAtlasState} arg0_state
+ * @param {LabelAtlasState} arg0_state
  * @param {StadesterLabelSpriteRequest} arg1_req
  * @param {boolean} arg2_font_ready
  *
  * @returns {StadesterLabelSpriteEntry | null}
  */
 function packStadesterLabelSprite (
-  arg0_state: ChannelAtlasState,
+  arg0_state: LabelAtlasState,
   arg1_req: StadesterLabelSpriteRequest,
   arg2_font_ready: boolean
 ): StadesterLabelSpriteEntry | null {
@@ -312,26 +233,17 @@ function packStadesterLabelSprite (
     return null
 
   //Declare local instance variables
+  let atlas_ctx_master = st.atlas_ctx_master
+  let atlas_master_canvas = st.atlas_master_canvas
   let dpr = ATLAS_DPR
   let font_family = font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif'
   let font_size_px = Math.max(5, Math.round(req.fontSizePx*2)/2)
-  let has_bg = Boolean(req.backgroundRgba && req.backgroundRgba.length >= 4)
-  let bg_a = has_bg ? Math.max(0, Math.min(255, Math.round(req.backgroundRgba![3]))) : 0
-  let bg_b = has_bg ? Math.max(0, Math.min(255, Math.round(req.backgroundRgba![2]))) : 0
-  let bg_g = has_bg ? Math.max(0, Math.min(255, Math.round(req.backgroundRgba![1]))) : 0
-  let bg_pad_x_css = has_bg ? Math.max(0, req.backgroundPadX ?? 4) : 0
-  let bg_pad_y_css = has_bg ? Math.max(0, req.backgroundPadY ?? 2) : 0
-  let bg_r = has_bg ? Math.max(0, Math.min(255, Math.round(req.backgroundRgba![0]))) : 0
-  let bg_rad_css = has_bg ? Math.max(0, req.backgroundBorderRadius ?? 2) : 0
-  let halo_a = has_bg ? 0 : Math.max(0, Math.min(1, req.haloAlpha))
+  let halo_a = Math.max(0, Math.min(1, req.haloAlpha))
   let halo_b = Math.max(0, Math.min(255, Math.round(req.haloRgb[2])))
   let halo_g = Math.max(0, Math.min(255, Math.round(req.haloRgb[1])))
   let halo_r = Math.max(0, Math.min(255, Math.round(req.haloRgb[0])))
-  let sub_text = req.sublabelText ? String(req.sublabelText) : ''
-  let sub_font_px = sub_text
-    ? Math.max(5, Math.round((req.sublabelFontSizePx ?? font_size_px*0.75)*2)/2)
-    : 0
-  let sub_place: 'above' | 'below' = req.sublabelPlacement === 'above' ? 'above' : 'below'
+  let scratch_canvas = st.scratch_canvas
+  let scratch_ctx = st.scratch_ctx
   let text = req.text
   let text_a = Math.max(0, Math.min(1, req.textAlpha))
   let text_b = Math.max(0, Math.min(255, Math.round(req.textRgb[2])))
@@ -343,14 +255,11 @@ function packStadesterLabelSprite (
   let ul_r = req.underline ? Math.max(0, Math.min(255, Math.round((req.underlineRgb ?? req.textRgb)[0]))) : 0
   let underline = Boolean(req.underline && ul_a > 0.004)
 
-  let style_key = has_bg
-    ? `B:${bg_r},${bg_g},${bg_b},${bg_a},${Math.round(bg_pad_x_css*2)},${Math.round(bg_pad_y_css*2)},${Math.round(bg_rad_css*2)}`
-    : `H:${halo_r},${halo_g},${halo_b},${Math.round(halo_a*100)}`
-  let sub_key = sub_text ? `|S:${sub_place === 'above' ? 'A' : 'B'}:${sub_font_px.toFixed(1)}:${sub_text}` : ''
   let key = (
-    `${font_ready ? '1' : '0'}|${font_size_px.toFixed(1)}|${style_key}|` +
+    `${font_ready ? '1' : '0'}|${font_size_px.toFixed(1)}|` +
+    `${halo_r},${halo_g},${halo_b},${Math.round(halo_a*100)}|` +
     `${text_r},${text_g},${text_b},${Math.round(text_a*100)}|` +
-    `${underline ? `${ul_r},${ul_g},${ul_b},${Math.round(ul_a*100)}` : '0'}|${text}${sub_key}`
+    `${underline ? `${ul_r},${ul_g},${ul_b},${Math.round(ul_a*100)}` : '0'}|${text}`
   )
   let existing = st.atlas_mapping[key]
 
@@ -358,65 +267,30 @@ function packStadesterLabelSprite (
     return existing
 
   //Function body
-  let ctx_s = st.scratch_ctx
   let scaled_font_px = font_size_px*dpr
   let font_css = `600 ${scaled_font_px}px ${font_family}`
-  ctx_s.font = font_css
-  let m1 = ctx_s.measureText(text)
-
-  let left_ext1 = Number.isFinite(m1.actualBoundingBoxLeft) ? Math.max(0, m1.actualBoundingBoxLeft) : 0
-  let right_ext1 = Number.isFinite(m1.actualBoundingBoxRight) ? Math.max(m1.width, m1.actualBoundingBoxRight) : m1.width
-  let w1 = left_ext1 + right_ext1
-  let asc1 = Number.isFinite(m1.actualBoundingBoxAscent) && m1.actualBoundingBoxAscent > 0
-    ? m1.actualBoundingBoxAscent
-    : scaled_font_px*0.80
-  let desc1 = Number.isFinite(m1.actualBoundingBoxDescent) && m1.actualBoundingBoxDescent > 0
-    ? m1.actualBoundingBoxDescent
-    : scaled_font_px*0.26
-  let ul_offset_y = Math.max(1.5*dpr, scaled_font_px*0.14)
-  let ul_thickness = Math.max(1*dpr, Math.round(1.15*dpr))
-  let bottom_ext1 = underline ? Math.max(desc1, ul_offset_y + ul_thickness) : desc1
-  let h1_text = asc1 + desc1
-  let h1_total = asc1 + bottom_ext1
-
-  let asc2 = 0
-  let desc2 = 0
-  let h2_total = 0
-  let left_ext2 = 0
-  let line_gap = 0
-  let sub_font_css = ''
-  let w2 = 0
-
-  if (sub_text) {
-    let scaled_sub_px = sub_font_px*dpr
-    sub_font_css = `600 ${scaled_sub_px}px ${font_family}`
-    ctx_s.font = sub_font_css
-    let m2 = ctx_s.measureText(sub_text)
-    left_ext2 = Number.isFinite(m2.actualBoundingBoxLeft) ? Math.max(0, m2.actualBoundingBoxLeft) : 0
-    let right_ext2 = Number.isFinite(m2.actualBoundingBoxRight) ? Math.max(m2.width, m2.actualBoundingBoxRight) : m2.width
-    w2 = left_ext2 + right_ext2
-    asc2 = Number.isFinite(m2.actualBoundingBoxAscent) && m2.actualBoundingBoxAscent > 0
-      ? m2.actualBoundingBoxAscent
-      : scaled_sub_px*0.80
-    desc2 = Number.isFinite(m2.actualBoundingBoxDescent) && m2.actualBoundingBoxDescent > 0
-      ? m2.actualBoundingBoxDescent
-      : scaled_sub_px*0.26
-    h2_total = asc2 + desc2
-    line_gap = Math.max(2*dpr, Math.round(scaled_font_px*0.16))
-  }
+  scratch_ctx.font = font_css
+  let metrics = scratch_ctx.measureText(text)
 
   let halo_px_scaled = HALO_OUTER_PX*dpr
-  let pad_x = has_bg
-    ? Math.ceil(bg_pad_x_css*dpr + 1*dpr)
-    : Math.ceil(halo_px_scaled + 3*dpr)
-  let pad_y = has_bg
-    ? Math.ceil(bg_pad_y_css*dpr + 1*dpr)
-    : Math.ceil(halo_px_scaled + 2*dpr)
+  let pad_x = Math.ceil(halo_px_scaled + 3*dpr)
+  let pad_y = Math.ceil(halo_px_scaled + 2*dpr)
+  let ul_offset_y = Math.max(1.5*dpr, scaled_font_px*0.14)
+  let ul_thickness = Math.max(1*dpr, Math.round(1.15*dpr))
 
-  let content_w = Math.max(w1, w2)
-  let content_h = sub_text ? (h1_total + line_gap + h2_total) : h1_total
-  let sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.max(16, Math.ceil(content_w + pad_x*2)))
-  let sprite_h = Math.max(16, Math.ceil(content_h + pad_y*2))
+  let left_ext = Number.isFinite(metrics.actualBoundingBoxLeft) ? Math.max(0, metrics.actualBoundingBoxLeft) : 0
+  let right_ext = Number.isFinite(metrics.actualBoundingBoxRight) ? Math.max(metrics.width, metrics.actualBoundingBoxRight) : metrics.width
+  let ascent = Number.isFinite(metrics.actualBoundingBoxAscent) && metrics.actualBoundingBoxAscent > 0
+    ? metrics.actualBoundingBoxAscent
+    : scaled_font_px*0.80
+  let descent = Number.isFinite(metrics.actualBoundingBoxDescent) && metrics.actualBoundingBoxDescent > 0
+    ? metrics.actualBoundingBoxDescent
+    : scaled_font_px*0.26
+
+  let text_box_h = ascent + descent
+  let bottom_ext = underline ? Math.max(descent, ul_offset_y + ul_thickness) : descent
+  let sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.max(16, Math.ceil(left_ext + right_ext + pad_x*2)))
+  let sprite_h = Math.max(16, Math.ceil(ascent + bottom_ext + pad_y*2))
 
   if (st.sprite_count >= MAX_SPRITE_ENTRIES)
     resetAtlas(st)
@@ -427,114 +301,81 @@ function packStadesterLabelSprite (
     st.atlas_row_h = 0
   }
 
-  if (st.atlas_y + sprite_h + ATLAS_PAD_PX > st.atlas_master_canvas.height) {
+  if (st.atlas_y + sprite_h + ATLAS_PAD_PX > atlas_master_canvas.height) {
     if (!growAtlasHeight(st, st.atlas_y + sprite_h + ATLAS_PAD_PX))
       resetAtlas(st)
   }
 
-  if (st.scratch_canvas.width < sprite_w)
-    st.scratch_canvas.width = Math.max(sprite_w, st.scratch_canvas.width*2)
-  if (st.scratch_canvas.height < sprite_h)
-    st.scratch_canvas.height = Math.max(sprite_h, st.scratch_canvas.height*2)
+  if (scratch_canvas.width < sprite_w)
+    scratch_canvas.width = Math.max(sprite_w, scratch_canvas.width*2)
+  if (scratch_canvas.height < sprite_h)
+    scratch_canvas.height = Math.max(sprite_h, scratch_canvas.height*2)
 
-  //Horizontally centre both lines inside `content_w`
-  let draw_x1 = Math.round(pad_x + (content_w - w1)*0.5 + left_ext1)
-  let draw_x2 = sub_text ? Math.round(pad_x + (content_w - w2)*0.5 + left_ext2) : 0
-  let line1_top_y = (sub_text && sub_place === 'above') ? (pad_y + h2_total + line_gap) : pad_y
-  let line2_top_y = (sub_text && sub_place === 'above') ? pad_y : (pad_y + h1_total + line_gap)
-  let draw_y1 = Math.round(line1_top_y + asc1)
-  let draw_y2 = sub_text ? Math.round(line2_top_y + asc2) : 0
-  let ul_x = Math.round(pad_x + (content_w - w1)*0.5)
-  let ul_y = Math.round(draw_y1 + ul_offset_y)
-  let ul_w = Math.max(2, Math.round(w1))
+  let draw_x = Math.round(pad_x + left_ext)
+  let draw_y = Math.round(pad_y + ascent)
   let dest_x = st.atlas_x
   let dest_y = st.atlas_y
-  let ctx_m = st.atlas_ctx_master
+  let ul_x = Math.round(pad_x)
+  let ul_y = Math.round(draw_y + ul_offset_y)
+  let ul_w = Math.max(2, Math.round(left_ext + right_ext))
 
-  ctx_m.save()
-  ctx_m.clearRect(dest_x, dest_y, sprite_w, sprite_h)
+  atlas_ctx_master.save()
+  atlas_ctx_master.clearRect(dest_x, dest_y, sprite_w, sprite_h)
 
-  if (has_bg) {
-    //Unified rounded pill background behind both centred lines
-    if (bg_a > 0) {
-      let inset = 1*dpr
-      ctx_m.fillStyle = `rgba(${bg_r}, ${bg_g}, ${bg_b}, ${(bg_a/255).toFixed(3)})`
-      traceRoundedRect(ctx_m, dest_x + inset, dest_y + inset, Math.max(2, sprite_w - inset*2), Math.max(2, sprite_h - inset*2), bg_rad_css*dpr)
-      ctx_m.fill()
-    }
-  } else if (halo_a > 0.004) {
-    //Pass 1: Unified opaque 2,0 px external halo silhouette onto scratch canvas, composited ONCE at halo_a
+  //Pass 1: Unified opaque 2,0 px external halo silhouette onto scratch canvas, composited ONCE at halo_a
+  if (halo_a > 0.004) {
     let halo_solid_css = `rgb(${halo_r}, ${halo_g}, ${halo_b})`
-    ctx_s.clearRect(0, 0, sprite_w, sprite_h)
-    ctx_s.textAlign = 'left'
-    ctx_s.textBaseline = 'alphabetic'
-    ctx_s.lineJoin = 'round'
-    ctx_s.lineCap = 'round'
-    ctx_s.miterLimit = 2
-    ctx_s.lineWidth = HALO_OUTER_PX*2*dpr
-    ctx_s.strokeStyle = halo_solid_css
-    ctx_s.fillStyle = halo_solid_css
-    ctx_s.font = font_css
-    ctx_s.strokeText(text, draw_x1, draw_y1)
-    ctx_s.fillText(text, draw_x1, draw_y1)
+    scratch_ctx.clearRect(0, 0, sprite_w, sprite_h)
+    scratch_ctx.font = font_css
+    scratch_ctx.textAlign = 'left'
+    scratch_ctx.textBaseline = 'alphabetic'
+    scratch_ctx.lineJoin = 'round'
+    scratch_ctx.lineCap = 'round'
+    scratch_ctx.miterLimit = 2
+    scratch_ctx.lineWidth = HALO_OUTER_PX*2*dpr
+    scratch_ctx.strokeStyle = halo_solid_css
+    scratch_ctx.fillStyle = halo_solid_css
+    scratch_ctx.strokeText(text, draw_x, draw_y)
+    scratch_ctx.fillText(text, draw_x, draw_y)
 
     if (underline) {
-      ctx_s.beginPath()
-      ctx_s.moveTo(ul_x, ul_y + ul_thickness*0.5)
-      ctx_s.lineTo(ul_x + ul_w, ul_y + ul_thickness*0.5)
-      ctx_s.lineWidth = ul_thickness + HALO_OUTER_PX*2*dpr
-      ctx_s.stroke()
+      scratch_ctx.beginPath()
+      scratch_ctx.moveTo(ul_x, ul_y + ul_thickness*0.5)
+      scratch_ctx.lineTo(ul_x + ul_w, ul_y + ul_thickness*0.5)
+      scratch_ctx.lineWidth = ul_thickness + HALO_OUTER_PX*2*dpr
+      scratch_ctx.stroke()
     }
 
-    if (sub_text) {
-      ctx_s.lineWidth = HALO_OUTER_PX*2*dpr
-      ctx_s.font = sub_font_css
-      ctx_s.strokeText(sub_text, draw_x2, draw_y2)
-      ctx_s.fillText(sub_text, draw_x2, draw_y2)
-    }
-
-    ctx_m.globalAlpha = halo_a
-    ctx_m.drawImage(st.scratch_canvas, 0, 0, sprite_w, sprite_h, dest_x, dest_y, sprite_w, sprite_h)
+    atlas_ctx_master.globalAlpha = halo_a
+    atlas_ctx_master.drawImage(scratch_canvas, 0, 0, sprite_w, sprite_h, dest_x, dest_y, sprite_w, sprite_h)
   }
 
   //Pass 2: Crisp antialiased coloured fill text strictly on top at full stroke clarity
-  ctx_m.globalAlpha = 1.0
-  ctx_m.textAlign = 'left'
-  ctx_m.textBaseline = 'alphabetic'
-  ctx_m.fillStyle = `rgba(${text_r}, ${text_g}, ${text_b}, ${text_a.toFixed(3)})`
-  ctx_m.font = font_css
-  ctx_m.fillText(text, dest_x + draw_x1, dest_y + draw_y1)
+  atlas_ctx_master.globalAlpha = 1.0
+  atlas_ctx_master.font = font_css
+  atlas_ctx_master.textAlign = 'left'
+  atlas_ctx_master.textBaseline = 'alphabetic'
+  atlas_ctx_master.fillStyle = `rgba(${text_r}, ${text_g}, ${text_b}, ${text_a.toFixed(3)})`
+  atlas_ctx_master.fillText(text, dest_x + draw_x, dest_y + draw_y)
 
   if (underline) {
-    ctx_m.fillStyle = `rgba(${ul_r}, ${ul_g}, ${ul_b}, ${ul_a.toFixed(3)})`
-    ctx_m.fillRect(dest_x + ul_x, dest_y + ul_y, ul_w, ul_thickness)
+    atlas_ctx_master.fillStyle = `rgba(${ul_r}, ${ul_g}, ${ul_b}, ${ul_a.toFixed(3)})`
+    atlas_ctx_master.fillRect(dest_x + ul_x, dest_y + ul_y, ul_w, ul_thickness)
   }
 
-  if (sub_text) {
-    ctx_m.fillStyle = `rgba(${text_r}, ${text_g}, ${text_b}, ${text_a.toFixed(3)})`
-    ctx_m.font = sub_font_css
-    ctx_m.fillText(sub_text, dest_x + draw_x2, dest_y + draw_y2)
-  }
+  atlas_ctx_master.restore()
 
-  ctx_m.restore()
-
-  //Anchor vertically on the primary city-line centre so flipping country above/below never shifts the city off its marker
-  let primary_anchor_y = line1_top_y + h1_text*0.5
-  let top_half_h_css = Math.max(0, primary_anchor_y - pad_y)/dpr
-  let bottom_half_h_css = Math.max(0, (sprite_h - pad_y) - primary_anchor_y)/dpr
-
+  //Anchor vertically on the text glyph centre so underlined capitals align identically with non-underlined cities
   let entry: StadesterLabelSpriteEntry = {
     anchorX: sprite_w*0.5,
-    anchorY: primary_anchor_y,
-    bottomHalfHeightCss: bottom_half_h_css,
+    anchorY: pad_y + text_box_h*0.5,
     cssHeight: sprite_h/dpr,
     cssWidth: sprite_w/dpr,
     height: sprite_h,
     key,
     mask: false,
     padXCss: pad_x/dpr,
-    textHalfHeightCss: (h1_text*0.5)/dpr,
-    topHalfHeightCss: top_half_h_css,
+    textHalfHeightCss: (text_box_h*0.5)/dpr,
     width: sprite_w,
     x: dest_x,
     y: dest_y,
@@ -549,6 +390,31 @@ function packStadesterLabelSprite (
 
   //Return statement
   return entry
+}
+
+
+/**
+ * Resets a namespaced sprite atlas when full.
+ *
+ * @param {LabelAtlasState} arg0_state
+ *
+ * @returns {void}
+ */
+function resetAtlas (arg0_state: LabelAtlasState): void {
+  //Convert from parameters
+  let st = arg0_state
+
+  //Function body
+  st.atlas_mapping = {}
+  st.atlas_reset_count++
+  st.atlas_row_h = 0
+  st.atlas_x = ATLAS_PAD_PX
+  st.atlas_y = ATLAS_PAD_PX
+  st.sprite_count = 0
+  if (st.atlas_master_canvas && st.atlas_ctx_master) {
+    st.atlas_master_canvas.height = ATLAS_INITIAL_H
+    st.atlas_ctx_master.clearRect(0, 0, ATLAS_WIDTH, ATLAS_INITIAL_H)
+  }
 }
 
 
@@ -586,9 +452,9 @@ export function computeHaloSpritePixelOffset (
     ox -= sprite.cssWidth*0.5 - sprite.padXCss
 
   if (alignment_baseline === 'top')
-    oy += sprite.topHalfHeightCss
+    oy += sprite.textHalfHeightCss
   else if (alignment_baseline === 'bottom')
-    oy -= sprite.bottomHalfHeightCss
+    oy -= sprite.textHalfHeightCss
 
   //Return statement
   return [Math.round(ox*2)/2, Math.round(oy*2)/2]
@@ -596,37 +462,35 @@ export function computeHaloSpritePixelOffset (
 
 
 /**
- * Ensures every settlement/national label for the current frame exists in the specified isolated
- * HiDPI sprite atlas channel and returns an immutable Deck.gl `IconLayer` snapshot (`canvas` +
- * cloned `mapping` + monotonic `version`) that only reallocates when new sprites were packed.
+ * Ensures every settlement/national label for the current frame exists in the isolated HiDPI
+ * 2px halo sprite atlas for `arg2_namespace` and returns a stable Deck.gl `IconLayer` snapshot
+ * whose canvas reference flips strictly when new sprites were added.
  *
  * @param {StadesterLabelSpriteRequest[]} arg0_items
  * @param {boolean} arg1_font_ready
- * @param {StadesterLabelAtlasChannel} [arg2_channel='stadester-halo']
+ * @param {string} [arg2_namespace='stadester']
  *
  * @returns {{ entries: (StadesterLabelSpriteEntry | null)[]; snapshot: StadesterLabelAtlasSnapshot } | null}
  */
 export function ensureStadesterLabelAtlasForItems (
   arg0_items: StadesterLabelSpriteRequest[],
   arg1_font_ready: boolean,
-  arg2_channel: StadesterLabelAtlasChannel = 'stadester-halo'
+  arg2_namespace?: string
 ): { entries: (StadesterLabelSpriteEntry | null)[]; snapshot: StadesterLabelAtlasSnapshot } | null {
   //Convert from parameters
-  let channel = arg2_channel
   let font_ready = arg1_font_ready
   let items = arg0_items
-
-  //Declare local instance variables
-  let st = getChannelState(channel)
+  let st = getAtlasState(arg2_namespace)
 
   //Guard clauses
   if (!ensureAtlasCanvases(st) || !st.atlas_master_canvas)
     return null
 
-  //Function body
+  //Declare local instance variables
   let entries: (StadesterLabelSpriteEntry | null)[] = new Array(items.length)
   let reset_before = st.atlas_reset_count
 
+  //Function body
   for (let i = 0; i < items.length; i++) {
     entries[i] = packStadesterLabelSprite(st, items[i], font_ready)
     if (st.atlas_reset_count !== reset_before) {
@@ -638,8 +502,14 @@ export function ensureStadesterLabelAtlasForItems (
     }
   }
 
-  if (st.last_published_version !== st.atlas_version || !st.last_published_snapshot) {
-    let pub = document.createElement('canvas')
+  if (st.last_published_version !== st.atlas_version || !st.last_published_canvas) {
+    if (!st.atlas_canvas_a)
+      st.atlas_canvas_a = document.createElement('canvas')
+    if (!st.atlas_canvas_b)
+      st.atlas_canvas_b = document.createElement('canvas')
+
+    st.atlas_publish_slot = 1 - st.atlas_publish_slot
+    let pub = st.atlas_publish_slot === 0 ? st.atlas_canvas_a : st.atlas_canvas_b
     pub.width = st.atlas_master_canvas.width
     pub.height = st.atlas_master_canvas.height
     let pub_ctx = pub.getContext('2d')
@@ -647,18 +517,17 @@ export function ensureStadesterLabelAtlasForItems (
       pub_ctx.clearRect(0, 0, pub.width, pub.height)
       pub_ctx.drawImage(st.atlas_master_canvas, 0, 0)
     }
-    st.publish_seq++
-    st.last_published_snapshot = {
-      canvas: pub,
-      mapping: { ...st.atlas_mapping },
-      version: st.publish_seq,
-    }
+    st.last_published_canvas = pub
     st.last_published_version = st.atlas_version
   }
 
   //Return statement
   return {
     entries,
-    snapshot: st.last_published_snapshot,
+    snapshot: {
+      canvas: st.last_published_canvas,
+      mapping: st.atlas_mapping,
+      version: st.atlas_version,
+    },
   }
 }

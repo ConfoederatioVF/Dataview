@@ -16,6 +16,7 @@ export interface OrderedMapLayerBuckets {
   highlights: any[]
   historical_borders: any[]
   historical_borders_strokes?: any[]
+  national_labels?: any[]
   native_names: any[]
   rasters_by_id: Map<string, any[]>
   rsna: any[]
@@ -241,23 +242,41 @@ export function assembleOrderedMapLayers (
   }
 
   //4. Emit all user-ordered rasters, native names, and overlays bottom-to-top.
-  //Keep settlement & national text pills cleanly legible directly above the higher of `stadester` and `historical_borders_strokes`
-  //so elevated border strokes cross cleanly over settlement circles without slashing across city text pills.
+  //Keep standalone Atlas National Labels and Stadestér city labels as strictly separate text layers
+  //directly above the higher of `stadester` and `historical_borders_strokes` (or `historical_borders`).
+  let bord_idx = (buckets.historical_borders && buckets.historical_borders.length > 0)
+    ? ordered_bottom_to_top.indexOf('historical_borders')
+    : -1
   let stad_idx = ordered_bottom_to_top.indexOf('stadester')
   let stroke_idx = (buckets.historical_borders_strokes && buckets.historical_borders_strokes.length > 0)
     ? ordered_bottom_to_top.indexOf('historical_borders_strokes')
     : -1
+  let nat_insert_after_idx = (stad_idx >= 0 || stroke_idx >= 0 || bord_idx >= 0)
+    ? Math.max(stad_idx, stroke_idx, bord_idx)
+    : -1
   let labels_insert_after_idx = (stad_idx >= 0 || stroke_idx >= 0) ? Math.max(stad_idx, stroke_idx) : -1
   let labels_emitted = false
+  let nat_emitted = false
 
   for (let i = 0; i < ordered_bottom_to_top.length; i++) {
     pushBucketForKey(ordered_bottom_to_top[i])
+    if (i === nat_insert_after_idx && buckets.national_labels && buckets.national_labels.length > 0) {
+      for (let x = 0; x < buckets.national_labels.length; x++)
+        if (buckets.national_labels[x])
+          combined.push(buckets.national_labels[x])
+      nat_emitted = true
+    }
     if (i === labels_insert_after_idx && buckets.stadester_labels && buckets.stadester_labels.length > 0) {
       for (let x = 0; x < buckets.stadester_labels.length; x++)
         if (buckets.stadester_labels[x])
           combined.push(buckets.stadester_labels[x])
       labels_emitted = true
     }
+  }
+  if (!nat_emitted && buckets.national_labels && buckets.national_labels.length > 0) {
+    for (let x = 0; x < buckets.national_labels.length; x++)
+      if (buckets.national_labels[x])
+        combined.push(buckets.national_labels[x])
   }
   if (!labels_emitted && buckets.stadester_labels && buckets.stadester_labels.length > 0) {
     for (let x = 0; x < buckets.stadester_labels.length; x++)

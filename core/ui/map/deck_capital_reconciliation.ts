@@ -4,9 +4,6 @@ import {
   normalizePrimaryCityKey,
 } from '../../framework/stadester/city_metadata_framework.ts'
 import {
-  shouldReplaceSharedCapital,
-} from '../../framework/stadester/stadester_border_context.ts'
-import {
   doesCityMatchCapitalName,
   getShortCityLabel,
   isCityInsideBorderFeature,
@@ -169,9 +166,27 @@ export function buildAuthoritativeCapitalsByCity (
 
     if (best_city) {
       let existing = authoritative_capitals_by_city.get(best_city.key)
-      let city_country = (best_city.country || '').toLowerCase().trim()
+      let should_set = true
 
-      if (!existing || shouldReplaceSharedCapital(existing, cap, city_country)) {
+      if (existing) {
+        let city_country = (best_city.country || '').toLowerCase().trim()
+        let exist_area = existing.area || 0
+        let exist_polity = (existing.polity_name || '').toLowerCase().trim()
+        let new_polity = (cap.polity_name || '').toLowerCase().trim()
+        let exist_matches_country = Boolean(city_country && (exist_polity.includes(city_country) || city_country.includes(exist_polity)))
+        let new_area = cap.area || 0
+        let new_matches_country = Boolean(city_country && (new_polity.includes(city_country) || city_country.includes(new_polity)))
+
+        if (exist_matches_country && !new_matches_country) {
+          should_set = false
+        } else if (!exist_matches_country && new_matches_country) {
+          should_set = true
+        } else if (exist_area > new_area) {
+          should_set = false
+        }
+      }
+
+      if (should_set) {
         if (best_city.key)
           authoritative_capitals_by_city.set(best_city.key, cap)
         if (best_city.id)
@@ -542,7 +557,6 @@ export function reconcileCitiesWithAuthoritativeBorders (
     return cities || []
 
   //Declare local instance variables
-  let assigned_capital_by_index = new Map<number, any>()
   let assigned_capital_indices = new Set<number>()
   let proximity_radius: number = 0.35
   let reconciled: any[] = []
@@ -703,40 +717,31 @@ export function reconcileCitiesWithAuthoritativeBorders (
       }
 
       if (closest_index !== -1) {
+        let resolved_color = (cap.color && cap.color !== '#FFDC00') ? cap.color : '#FFDC00'
         let target_city = reconciled[closest_index]
-        let incumbent = assigned_capital_by_index.get(closest_index) ||
-          (target_city.key ? authoritative_capitals_by_city?.get(target_city.key) : undefined) ||
-          (target_city.id ? authoritative_capitals_by_city?.get(String(target_city.id)) : undefined)
-        let target_country_l = (target_city.country || '').toLowerCase().trim()
-        let can_claim = !incumbent || incumbent === cap || shouldReplaceSharedCapital(incumbent, cap, target_country_l)
+        reconciled[closest_index] = {
+          ...target_city,
+          capitalColor: resolved_color,
+          capitalOf: cap.polity_name || target_city.capitalOf,
+          capitalStateId: cap.state_id !== undefined ? cap.state_id : target_city.capitalStateId,
+          capital_color: resolved_color,
+          capital_state_id: cap.state_id !== undefined ? cap.state_id : target_city.capital_state_id,
+          capital_state_name: cap.polity_name || target_city.capital_state_name,
+          isCapital: true,
+          is_capital: true,
+        }
+        assigned_capital_indices.add(closest_index)
 
-        if (can_claim) {
-          let resolved_color = (cap.color && cap.color !== '#FFDC00') ? cap.color : '#FFDC00'
-          reconciled[closest_index] = {
-            ...target_city,
-            capitalColor: resolved_color,
-            capitalOf: cap.polity_name || target_city.capitalOf,
-            capitalStateId: cap.state_id !== undefined ? cap.state_id : target_city.capitalStateId,
-            capital_color: resolved_color,
-            capital_state_id: cap.state_id !== undefined ? cap.state_id : target_city.capital_state_id,
-            capital_state_name: cap.polity_name || target_city.capital_state_name,
-            isCapital: true,
-            is_capital: true,
-          }
-          assigned_capital_by_index.set(closest_index, cap)
-          assigned_capital_indices.add(closest_index)
-
-          //Suppress only non-distinct secondary cities within proximity of this matched designated capital
-          for (let y = 0; y < nearby_indices.length; y++) {
-            let idx = nearby_indices[y]
-            if (idx === closest_index)
-              continue
-            let nearby_city = reconciled[idx]
-            let nearby_sid = nearby_city?.capitalStateId ?? nearby_city?.capital_state_id
-            let same_polity = (cap.state_id === undefined || nearby_sid === undefined || String(nearby_sid) === String(cap.state_id))
-            if (same_polity)
-              suppressed_capital_indices.add(idx)
-          }
+        //Suppress only non-distinct secondary cities within proximity of this matched designated capital
+        for (let y = 0; y < nearby_indices.length; y++) {
+          let idx = nearby_indices[y]
+          if (idx === closest_index)
+            continue
+          let nearby_city = reconciled[idx]
+          let nearby_sid = nearby_city?.capitalStateId ?? nearby_city?.capital_state_id
+          let same_polity = (cap.state_id === undefined || nearby_sid === undefined || String(nearby_sid) === String(cap.state_id))
+          if (same_polity)
+            suppressed_capital_indices.add(idx)
         }
       }
     }

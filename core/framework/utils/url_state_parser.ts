@@ -390,32 +390,15 @@ export function parseUrlState (
       let lb = parseBoolToken(sm.lb)
       if (lb !== undefined)
         stad_ov.showLabels = lb
-      if (sm.la === 'l' || sm.la === 'left')
-        stad_ov.labelAlignment = 'left'
-      else if (sm.la === 'c' || sm.la === 'center')
-        stad_ov.labelAlignment = 'center'
-      else if (sm.la === 'r' || sm.la === 'right')
-        stad_ov.labelAlignment = 'right'
       let lbg = parseHexColourToken(sm.lbg)
       if (lbg)
         stad_ov.labelBackgroundColor = lbg
       let col = parseBoolToken(sm.col)
       if (col !== undefined)
         stad_ov.labelCollision = col
-      let lcr = parseNumberToken(sm.lcr, 0.45, 1.0)
-      if (lcr !== undefined)
-        stad_ov.labelCountryRatio = lcr
-      let lcs = parseNumberToken(sm.lcs, 0, 2.0)
-      if (lcs !== undefined) {
-        stad_ov.labelCullStrength = lcs
-        stad_ov.heuristicCulling = lcs > 0
-      }
       let lfs = parseNumberToken(sm.lfs, 0.5, 2.0)
       if (lfs !== undefined)
         stad_ov.labelFontSize = lfs
-      let lfm = parseBoolToken(sm.lfm)
-      if (lfm !== undefined)
-        stad_ov.labelForceMiddle = lfm
       let lh = parseBoolToken(sm.lh)
       if (lh !== undefined)
         stad_ov.labelHalo = lh
@@ -423,10 +406,8 @@ export function parseUrlState (
       if (lo !== undefined)
         stad_ov.labelOpacity = lo
       let hc = parseBoolToken(sm.hc)
-      if (hc !== undefined && lcs === undefined) {
+      if (hc !== undefined)
         stad_ov.heuristicCulling = hc
-        stad_ov.labelCullStrength = hc ? 1.0 : 0
-      }
       let cap = parseBoolToken(sm.cap)
       if (cap !== undefined)
         stad_ov.showCapitals = cap

@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
-import { parseCssColour } from '@framework/utils/colour_utils.ts'
 import { getStadesterCacheVersion } from './stadester_cache_version.ts'
 import type { ScreenspaceFetchBudget } from './stadester_screenspace_cull.ts'
 import {
@@ -34,7 +33,6 @@ export interface UseStadesterTimelinePrebakeParams {
   playbackSpeed: number
   projection: ProjectionType
   selectedCityKey: string | null
-  showNationalLabels?: boolean
   stadesterRevision: number
   viewState: any
   viewportBudget?: ScreenspaceFetchBudget
@@ -120,7 +118,6 @@ export function useStadesterTimelinePrebake (
       minPop: p.minPop,
       projection: p.projection,
       selectedCityKey: p.selectedCityKey,
-      showNationalLabels: Boolean(p.showNationalLabels),
     })
     : ''
   let border_dataset = (
@@ -233,13 +230,8 @@ export function useStadesterTimelinePrebake (
       heuristicCulling: p.config?.heuristicCulling !== undefined ? Boolean(p.config.heuristicCulling) : true,
       includePointsArray: p.includePointsArray,
       isMobile: is_mobile,
-      labelAlignment: p.config?.labelAlignment ?? 'left',
       labelCollision: p.config?.labelCollision !== false,
-      labelCountryRatio: p.config?.labelCountryRatio ?? 0.75,
-      labelCullStrength: p.config?.labelCullStrength ?? (p.config?.heuristicCulling === false ? 0 : 1.0),
       labelFontSize: p.config?.labelFontSize ?? 1.0,
-      labelForceMiddle: p.config?.labelForceMiddle !== false,
-      labelHalo: Boolean(p.config?.labelHalo) || ((parseCssColour(p.config?.labelBackgroundColor || '#000000')?.a ?? 1) <= 0.004),
       largeCityContrast: p.config?.largeCityContrast ?? 1.0,
       opacity: p.config?.opacity !== undefined ? p.config.opacity : 0.7,
       populationPalette: p.config?.populationPalette || 'Plasma',
@@ -249,12 +241,11 @@ export function useStadesterTimelinePrebake (
       selectedRegions: Array.isArray(p.config?.selectedRegions) && p.config!.selectedRegions.length > 0 ? [...p.config!.selectedRegions] : undefined,
       showCapitals: p.config?.showCapitals !== false,
       showLabels: p.config?.showLabels !== false,
-      showNationalLabels: Boolean(p.showNationalLabels),
       viewState: serialisable_view_state,
       windowH: p.windowH,
       windowW: p.windowW,
     }
-  }, [is_mobile, p.config, p.includePointsArray, p.projection, p.selectedCityKey, p.showNationalLabels, p.viewState, p.windowH, p.windowW])
+  }, [is_mobile, p.config, p.includePointsArray, p.projection, p.selectedCityKey, p.viewState, p.windowH, p.windowW])
 
   let dispatch_timeline_window = useCallback((
     arg0_win: AlignedTimelineWindow,

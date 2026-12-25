@@ -40,7 +40,6 @@ export function wrapBinarySliceAsBordersCollection (
     features: [] as HistoricalBorderFeature[],
     source: 'naissance' as const,
     tag: arg1_cache_key,
-    timestamp: arg0_slice.timestamp,
     type: 'FeatureCollection' as const,
     year: arg0_slice.year,
   }
@@ -289,10 +288,8 @@ export function findCoveringClientBordersEntry (
   let zoom_tag = arg1_zoom_tag
 
   //Declare local instance variables
-  let best_has_pool = false
   let best_hit: { coll: HistoricalBordersCollection; key: string; meta: SubadminLoadedState } | null = null
-  let best_ts = -Infinity
-  let best_valid_from = -Infinity
+  let best_year = -Infinity
 
   //Function body
   for (let [key, meta] of client_borders_cache_meta.entries()) {
@@ -315,19 +312,10 @@ export function findCoveringClientBordersEntry (
     }
     let hit = client_borders_cache.get(key)
     if (hit && hit.binary) {
-      let has_pool = Boolean(hit.binary.gpu_timeline_pool)
-      let ts = Number.isFinite(hit.binary.timestamp) ? hit.binary.timestamp : -Infinity
-      let is_better = (
-        !best_hit ||
-        (has_pool && !best_has_pool) ||
-        (has_pool === best_has_pool && ts > best_ts) ||
-        (has_pool === best_has_pool && ts === best_ts && meta.valid_from_ts >= best_valid_from)
-      )
-      if (is_better) {
-        best_has_pool = has_pool
+      let yr = hit.binary.year ?? hit.year ?? -Infinity
+      if (yr >= best_year) {
+        best_year = yr
         best_hit = { coll: hit, key, meta }
-        best_ts = ts
-        best_valid_from = meta.valid_from_ts
       }
     }
   }
@@ -503,19 +491,6 @@ export function setClientBordersCacheEntry (
   let max_total_entries = constrained ? 64 : 600
 
   //Function body
-  //Never allow a racing non-pool single-frame slice to clobber an active GPU-resident DVTL1 timeline pool slice at the same cache key
-  let existing_entry = client_borders_cache.get(key)
-  if (
-    existing_entry?.binary?.gpu_timeline_pool &&
-    value.binary &&
-    !value.binary.gpu_timeline_pool &&
-    existing_entry.binary.timestamp === value.binary.timestamp
-  ) {
-    client_borders_cache.delete(key)
-    client_borders_cache.set(key, existing_entry)
-    return
-  }
-
   deleteClientBordersCacheEntry(key)
 
   let countBinaryEntries = () => {
@@ -546,14 +521,14 @@ export function setClientBordersCacheEntry (
 }
 
 /**
- * Finds the freshest cached binary border slice for `(dataset, zoom_tag, overscan_bbox_key)` whose timestamp is
- * `<= arg3_target_ts` and `>= arg4_min_ts` (strict sub-annual + annual monotonic forward lookup preventing playback snapbacks).
+ * Finds the freshest cached binary border slice for `(dataset, zoom_tag, overscan_bbox_key)` whose year is
+ * `<= arg3_target_year` and `>= arg4_min_year` (monotonic forward lookup preventing playback snapbacks).
  *
  * @param {string} arg0_dataset
  * @param {string} arg1_zoom_tag
  * @param {string} arg2_overscan_bbox_key
- * @param {number} arg3_target_ts
- * @param {number} arg4_min_ts
+ * @param {number} arg3_target_year
+ * @param {number} arg4_min_year
  *
  * @returns {HistoricalBordersCollection | null}
  */
@@ -561,20 +536,19 @@ export function findBestMonotonicCachedBorder (
   arg0_dataset: string,
   arg1_zoom_tag: string,
   arg2_overscan_bbox_key: string,
-  arg3_target_ts: number,
-  arg4_min_ts: number
+  arg3_target_year: number,
+  arg4_min_year: number
 ): HistoricalBordersCollection | null {
   //Convert from parameters
   let bbox_key = arg2_overscan_bbox_key
   let dataset = arg0_dataset
-  let min_ts = arg4_min_ts
-  let target_ts = arg3_target_ts
+  let min_year = arg4_min_year
+  let target_year = arg3_target_year
   let zoom_tag = arg1_zoom_tag
 
   //Declare local instance variables
   let best_entry: HistoricalBordersCollection | null = null
-  let best_has_pool = false
-  let best_ts = -Infinity
+  let best_year = -Infinity
   let prefix = `${dataset}:`
   let suffix = `:${zoom_tag}:${bbox_key}`
 
@@ -582,13 +556,9 @@ export function findBestMonotonicCachedBorder (
   for (let [k, entry] of client_borders_cache.entries()) {
     if (!entry?.binary || !k.startsWith(prefix) || !k.endsWith(suffix))
       continue
-    let ts = entry.binary.timestamp
-    if (!Number.isFinite(ts) || ts > target_ts || ts < min_ts)
-      continue
-    let has_pool = Boolean(entry.binary.gpu_timeline_pool)
-    if (ts > best_ts || (ts === best_ts && has_pool && !best_has_pool)) {
-      best_has_pool = has_pool
-      best_ts = ts
+    let yr = entry.binary.year
+    if (yr <= target_year && yr >= min_year && yr > best_year) {
+      best_year = yr
       best_entry = entry
     }
   }
@@ -666,17 +636,15 @@ export function isAtlasTimelineWindowCached (arg0_opts: {
   let check_cur = snapYearToAlignedWindow(Math.max(o.start_y, Math.min(o.end_y, o.current_year)), win_check)
   let check_end = snapYearToAlignedWindow(o.end_y, win_check)
   let check_mid = snapYearToAlignedWindow(o.start_y + Math.floor((o.end_y - o.start_y)/2), win_check)
-  let check_next = snapYearToAlignedWindow(Math.min(o.end_y, check_cur + o.step*4), win_check)
   let check_start = snapYearToAlignedWindow(o.start_y, win_check)
   let k_cur = `${o.dataset}:${check_cur}-1-1:${o.zoom_tag}:${o.overscan_bbox_key}`
   let k_end = `${o.dataset}:${check_end}-1-1:${o.zoom_tag}:${o.overscan_bbox_key}`
   let k_mid = `${o.dataset}:${check_mid}-1-1:${o.zoom_tag}:${o.overscan_bbox_key}`
-  let k_next = `${o.dataset}:${check_next}-1-1:${o.zoom_tag}:${o.overscan_bbox_key}`
   let k_start = `${o.dataset}:${check_start}-1-1:${o.zoom_tag}:${o.overscan_bbox_key}`
 
   //Return statement
   return Boolean(
-    (o.completed_keys.has(o.tl_key) && client_borders_cache.has(k_cur) && (client_borders_cache.has(k_next) || client_borders_cache.has(k_end))) ||
+    (o.completed_keys.has(o.tl_key) && client_borders_cache.has(k_cur) && client_borders_cache.has(k_end)) ||
     (client_borders_cache.has(k_start) && client_borders_cache.has(k_mid) && client_borders_cache.has(k_end))
   )
 }

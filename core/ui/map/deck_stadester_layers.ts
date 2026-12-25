@@ -4,6 +4,7 @@ import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { getGrowthRgb, getPopRgb, isKnownRegionAlias, REGION_DEFINITIONS, resolveRegionColorRgb, resolveRegionIndex } from '@framework/stadester/stadester_colours.ts'
 import {
   calcLabelFontSizePx,
+  clampLabelCountryRatio,
   compareLabelsByPriorityAsc,
   LABEL_DOT_GAP_PX,
 } from '@framework/stadester/stadester_label_metrics.ts'
@@ -19,6 +20,7 @@ import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import {
   computeHaloSpritePixelOffset,
   ensureStadesterLabelAtlasForItems,
+  type StadesterLabelAtlasChannel,
   type StadesterLabelSpriteRequest,
 } from './deck_stadester_label_atlas.ts'
 import { UnderlinedTextLayer } from './underlined_text_layer'
@@ -662,28 +664,36 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         ? Math.max(0.5, Math.min(2.0, options.stadesterConfig.labelFontSize))
         : 1.0
       let label_border_radius = 2*label_font_scale
+      let label_country_ratio = clampLabelCountryRatio(options.stadesterConfig?.labelCountryRatio)
       let label_opacity = (options.stadesterConfig?.labelOpacity !== undefined && Number.isFinite(options.stadesterConfig.labelOpacity))
         ? Math.max(0, Math.min(1, options.stadesterConfig.labelOpacity))
         : 1.0
       let label_force_middle = options.stadesterConfig?.labelForceMiddle !== false
       let use_label_halo = Boolean(options.stadesterConfig?.labelHalo)
-      let label_pad_x = use_label_halo ? 0 : 4*label_font_scale
-      let label_pad_y = use_label_halo ? 0 : 2*label_font_scale
       let parsed_bg = parseCssColour(label_bg_color) || { a: 1, b: 0, g: 0, has_explicit_alpha: false, r: 0 }
       let is_light_label_bg = parsed_bg.a >= 0.35 && label_bg_lum >= 140
       let label_bg_alpha = Math.max(0, Math.min(255, Math.round(230*parsed_bg.a*label_opacity)))
+      let has_label_bg = !use_label_halo && label_bg_alpha > 0
+      let label_pad_x = has_label_bg ? 4*label_font_scale : 0
+      let label_pad_y = has_label_bg ? 2*label_font_scale : 0
       let label_bg_rgba: [number, number, number, number] = [parsed_bg.r, parsed_bg.g, parsed_bg.b, label_bg_alpha]
       let min_label_px = Math.max(5, Math.round(9*label_font_scale))
 
-      if (use_label_halo) {
-        if (label_opacity > 0) {
-        let halo_alpha = parsed_bg.a*(is_light_label_bg ? 0.88 : 0.84)
+      let buildSpriteIconLayer = (
+        arg0_items: any[],
+        arg1_layer_id: string,
+        arg2_channel: StadesterLabelAtlasChannel,
+        arg3_use_bg_pill: boolean
+      ): any | null => {
+        if (arg0_items.length === 0 || label_opacity <= 0)
+          return null
+        let halo_alpha = arg3_use_bg_pill ? 0 : parsed_bg.a*(is_light_label_bg ? 0.88 : 0.84)
         let halo_rgb: [number, number, number] = [parsed_bg.r, parsed_bg.g, parsed_bg.b]
         let default_text_rgb: [number, number, number] = is_light_label_bg ? [15, 15, 15] : [255, 255, 255]
-        let sprite_requests: StadesterLabelSpriteRequest[] = new Array(visible_label_cities.length)
+        let sprite_requests: StadesterLabelSpriteRequest[] = new Array(arg0_items.length)
 
-        for (let i = 0; i < visible_label_cities.length; i++) {
-          let d = visible_label_cities[i]
+        for (let i = 0; i < arg0_items.length; i++) {
+          let d = arg0_items[i]
           let font_sz = Math.max(min_label_px, calcLabelFontSizePx(d.population, label_font_scale))
           let is_cap_styled = Boolean(d.isCapital && options.stadesterConfig?.showCapitals !== false)
           let text_rgb = default_text_rgb
@@ -701,10 +711,18 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             }
           }
 
+          let sub_text = typeof d.nationalSublabel === 'string' && d.nationalSublabel.length > 0 ? d.nationalSublabel : undefined
           sprite_requests[i] = {
+            backgroundBorderRadius: arg3_use_bg_pill ? label_border_radius : undefined,
+            backgroundPadX: arg3_use_bg_pill ? label_pad_x : undefined,
+            backgroundPadY: arg3_use_bg_pill ? label_pad_y : undefined,
+            backgroundRgba: arg3_use_bg_pill ? label_bg_rgba : undefined,
             fontSizePx: font_sz,
             haloAlpha: halo_alpha,
             haloRgb: halo_rgb,
+            sublabelFontSizePx: sub_text ? Math.max(5, font_sz*label_country_ratio) : undefined,
+            sublabelPlacement: d.nationalSublabelPlacement === 'above' ? 'above' : 'below',
+            sublabelText: sub_text,
             text: d.shortName,
             textAlpha: text_alpha,
             textRgb: text_rgb,
@@ -714,193 +732,220 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           }
         }
 
-        let atlas_result = ensureStadesterLabelAtlasForItems(sprite_requests, Boolean(options.font_ready))
-        if (atlas_result) {
-          let halo_items: any[] = []
-          for (let i = 0; i < visible_label_cities.length; i++) {
-            let d = visible_label_cities[i]
-            let sprite = atlas_result.entries[i]
-            if (!sprite)
-              continue
-            let base_offset: [number, number] = (
-              d.labelOffsetX !== undefined && d.labelOffsetY !== undefined
-                ? [d.labelOffsetX, d.labelOffsetY]
-                : [d.pixelRadius + LABEL_DOT_GAP_PX, 0]
-            )
-            let anchor = d.labelAnchor || 'start'
-            let baseline = label_force_middle ? 'center' : (d.labelBaseline || 'center')
-            let sprite_offset = computeHaloSpritePixelOffset(base_offset, sprite, anchor, baseline)
-            halo_items.push({
-              ...d,
-              _haloPixelOffset: sprite_offset,
-              _haloSpriteHeight: sprite.cssHeight,
-              _haloSpriteKey: sprite.key,
-            })
-          }
+        let atlas_result = ensureStadesterLabelAtlasForItems(sprite_requests, Boolean(options.font_ready), arg2_channel)
+        if (!atlas_result)
+          return null
 
-          if (halo_items.length > 0) {
-            layers_array.push(
-              new IconLayer({
-                alphaCutoff: 0.01,
-                autoHighlight: is_pickable,
-                billboard: true,
-                coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-                data: halo_items,
-                extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
-                getIcon: (arg0_d: any) => arg0_d._haloSpriteKey || '',
-                getPixelOffset: (arg0_d: any) => arg0_d._haloPixelOffset,
-                getPosition: (arg0_d: any) => arg0_d.position,
-                getSize: (arg0_d: any) => arg0_d._haloSpriteHeight || 18,
-                highlightColor: is_light_label_bg ? [0, 0, 0, 45] : [255, 255, 255, 60],
-                iconAtlas: atlas_result.snapshot.canvas as any,
-                iconMapping: atlas_result.snapshot.mapping,
-                id: `stadester-labels-halo-${projection}`,
-                onClick: (info: any) => {
-                  if (is_drawing || !options.onSelectCity)
-                    return false
-                  if (info.object) {
-                    options.onSelectCity(
-                      info.object,
-                      info.coordinate ? [info.coordinate[0], info.coordinate[1]] : undefined,
-                      info.x,
-                      info.y
-                    )
-                    return true
-                  }
-                  return false
-                },
-                onHover: (info: any) => {
-                  if (is_drawing)
-                    return
-                  if (options.onHoverCity)
-                    options.onHoverCity(info.object || null, info.x, info.y)
-                },
-                opacity: label_opacity,
-                parameters: FLAT_LAYER_PARAMS,
-                pickable: is_pickable,
-                sizeScale: 1,
-                sizeUnits: 'pixels',
-                textureParameters: {
-                  magFilter: 'linear',
-                  minFilter: 'linear',
-                } as any,
-                updateTriggers: {
-                  getIcon: [atlas_result.snapshot.version],
-                  getPixelOffset: [atlas_result.snapshot.version, label_font_scale, label_force_middle],
-                  getSize: [atlas_result.snapshot.version],
-                },
-              })
-            )
-          }
-        }
-        }
-      } else {
-        layers_array.push(
-          new UnderlinedTextLayer({
-            id: `stadester-labels-${projection}`,
-            data: visible_label_cities,
-            enableUnderlines: enable_underlines,
-            extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
-            getPosition: (d: any) => d.position,
-            getText: (d: any) => d.shortName,
-            getSize: (d: any) => calcLabelFontSizePx(d.population, label_font_scale),
-            sizeUnits: 'pixels',
-            sizeMinPixels: min_label_px,
-            isUnderlined: (d: any) => Boolean(d.isCapital && enable_underlines),
-            getUnderlineColor: (d: any) => {
-              if (!d.isCapital || !enable_underlines || label_opacity <= 0)
-                return [0, 0, 0, 0]
-
-              let rgba = getCapitalColorRgba(d, options.stadesterConfig, undefined, is_light_label_bg)
-              return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
-            },
-            getColor: (d: any) => {
-              if (label_opacity <= 0)
-                return [0, 0, 0, 0]
-
-              let alpha = Math.round(255*label_opacity)
-              if (!d.isCapital || options.stadesterConfig?.showCapitals === false)
-                return is_light_label_bg ? [15, 15, 15, alpha] : [255, 255, 255, alpha]
-
-              let rgba = getCapitalColorRgba(d, options.stadesterConfig, undefined, is_light_label_bg)
-              return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
-            },
-            getTextAnchor: (d: any) => d.labelAnchor || 'start',
-            getAlignmentBaseline: (d: any) => label_force_middle ? 'center' : (d.labelBaseline || 'center'),
-            updateTriggers: {
-              getAlignmentBaseline: [
-                label_force_middle,
-              ],
-              getBackgroundColor: [
-                label_bg_color,
-                label_opacity,
-              ],
-              getColor: [
-                options.stadesterConfig?.showCapitals,
-                options.stadesterConfig?.capitalColorMode,
-                options.stadesterConfig?.capitalConstantColor,
-                label_bg_color,
-                label_opacity,
-                is_playing ? null : options.polity_features,
-              ],
-              getPixelOffset: [
-                label_font_scale,
-              ],
-              getSize: [
-                label_font_scale,
-              ],
-              getUnderlineColor: [
-                enable_underlines,
-                options.stadesterConfig?.capitalColorMode,
-                options.stadesterConfig?.capitalConstantColor,
-                label_bg_color,
-                label_opacity,
-                is_playing ? null : options.polity_features,
-              ],
-              isUnderlined: [
-                enable_underlines,
-              ],
-            },
-            getPixelOffset: (d: any) => (
-              d.labelOffsetX !== undefined && d.labelOffsetY !== undefined
-                ? [d.labelOffsetX, d.labelOffsetY]
-                : [d.pixelRadius + LABEL_DOT_GAP_PX + label_pad_x, 0]
-            ),
-            background: label_bg_alpha > 0,
-            getBackgroundColor: label_bg_rgba,
-            backgroundPadding: [label_pad_x, label_pad_y],
-            backgroundBorderRadius: label_border_radius,
-            fontFamily: options.font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
-            fontWeight: 600,
-            billboard: true,
-            coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
-            characterSet: label_charset,
-            pickable: is_pickable,
-            autoHighlight: is_pickable,
-            highlightColor: is_light_label_bg ? [0, 0, 0, 45] : [255, 255, 255, 60],
-            onClick: (info: any) => {
-              if (is_drawing || !options.onSelectCity)
-                return false
-              if (info.object) {
-                options.onSelectCity(
-                  info.object,
-                  info.coordinate ? [info.coordinate[0], info.coordinate[1]] : undefined,
-                  info.x,
-                  info.y
-                )
-                return true
-              }
-              return false
-            },
-            onHover: (info: any) => {
-              if (is_drawing)
-                return
-              if (options.onHoverCity)
-                options.onHoverCity(info.object || null, info.x, info.y)
-            },
-            parameters: FLAT_LAYER_PARAMS,
+        let sprite_items: any[] = []
+        for (let i = 0; i < arg0_items.length; i++) {
+          let d = arg0_items[i]
+          let sprite = atlas_result.entries[i]
+          if (!sprite)
+            continue
+          let base_offset: [number, number] = (
+            d.labelOffsetX !== undefined && d.labelOffsetY !== undefined
+              ? [d.labelOffsetX, d.labelOffsetY]
+              : [d.pixelRadius + LABEL_DOT_GAP_PX + (arg3_use_bg_pill ? label_pad_x : 0), 0]
+          )
+          let anchor = d.labelAnchor || 'start'
+          let baseline = label_force_middle ? 'center' : (d.labelBaseline || 'center')
+          let sprite_offset = computeHaloSpritePixelOffset(base_offset, sprite, anchor, baseline)
+          sprite_items.push({
+            ...d,
+            _haloPixelOffset: sprite_offset,
+            _haloSpriteHeight: sprite.cssHeight,
+            _haloSpriteKey: sprite.key,
           })
-        )
+        }
+
+        if (sprite_items.length === 0)
+          return null
+
+        return new IconLayer({
+          alphaCutoff: 0.01,
+          autoHighlight: is_pickable,
+          billboard: true,
+          coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+          data: sprite_items,
+          extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
+          getIcon: (arg0_d: any) => arg0_d._haloSpriteKey || '',
+          getPixelOffset: (arg0_d: any) => arg0_d._haloPixelOffset,
+          getPosition: (arg0_d: any) => arg0_d.position,
+          getSize: (arg0_d: any) => arg0_d._haloSpriteHeight || 18,
+          highlightColor: is_light_label_bg ? [0, 0, 0, 45] : [255, 255, 255, 60],
+          iconAtlas: atlas_result.snapshot.canvas as any,
+          iconMapping: atlas_result.snapshot.mapping,
+          id: arg1_layer_id,
+          onClick: (info: any) => {
+            if (is_drawing || !options.onSelectCity)
+              return false
+            if (info.object) {
+              options.onSelectCity(
+                info.object,
+                info.coordinate ? [info.coordinate[0], info.coordinate[1]] : undefined,
+                info.x,
+                info.y
+              )
+              return true
+            }
+            return false
+          },
+          onHover: (info: any) => {
+            if (is_drawing)
+              return
+            if (options.onHoverCity)
+              options.onHoverCity(info.object || null, info.x, info.y)
+          },
+          opacity: label_opacity,
+          parameters: FLAT_LAYER_PARAMS,
+          pickable: is_pickable,
+          sizeScale: 1,
+          sizeUnits: 'pixels',
+          textureParameters: {
+            magFilter: 'linear',
+            minFilter: 'linear',
+          } as any,
+          updateTriggers: {
+            getIcon: [atlas_result.snapshot.version],
+            getPixelOffset: [atlas_result.snapshot.version, label_font_scale, label_force_middle, label_country_ratio],
+            getSize: [atlas_result.snapshot.version],
+          },
+        })
+      }
+
+      if (use_label_halo) {
+        let halo_layer = buildSpriteIconLayer(visible_label_cities, `stadester-labels-halo-${projection}`, 'stadester-halo', false)
+        if (halo_layer)
+          layers_array.push(halo_layer)
+      } else {
+        let single_line_labels: any[] = []
+        let stacked_capital_labels: any[] = []
+        for (let i = 0; i < visible_label_cities.length; i++) {
+          let item = visible_label_cities[i]
+          if (item && typeof item.nationalSublabel === 'string' && item.nationalSublabel.length > 0)
+            stacked_capital_labels.push(item)
+          else
+            single_line_labels.push(item)
+        }
+
+        if (single_line_labels.length > 0) {
+          layers_array.push(
+            new UnderlinedTextLayer({
+              id: `stadester-labels-${projection}`,
+              data: single_line_labels,
+              enableUnderlines: enable_underlines,
+              extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
+              getPosition: (d: any) => d.position,
+              getText: (d: any) => d.shortName,
+              getSize: (d: any) => calcLabelFontSizePx(d.population, label_font_scale),
+              sizeUnits: 'pixels',
+              sizeMinPixels: min_label_px,
+              isUnderlined: (d: any) => Boolean(d.isCapital && enable_underlines),
+              getUnderlineColor: (d: any) => {
+                if (!d.isCapital || !enable_underlines || label_opacity <= 0)
+                  return [0, 0, 0, 0]
+
+                let rgba = getCapitalColorRgba(d, options.stadesterConfig, undefined, is_light_label_bg)
+                return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
+              },
+              getColor: (d: any) => {
+                if (label_opacity <= 0)
+                  return [0, 0, 0, 0]
+
+                let alpha = Math.round(255*label_opacity)
+                if (!d.isCapital || options.stadesterConfig?.showCapitals === false)
+                  return is_light_label_bg ? [15, 15, 15, alpha] : [255, 255, 255, alpha]
+
+                let rgba = getCapitalColorRgba(d, options.stadesterConfig, undefined, is_light_label_bg)
+                return label_opacity >= 0.999 ? rgba : [rgba[0], rgba[1], rgba[2], Math.round(rgba[3]*label_opacity)]
+              },
+              getTextAnchor: (d: any) => d.labelAnchor || 'start',
+              getAlignmentBaseline: (d: any) => label_force_middle ? 'center' : (d.labelBaseline || 'center'),
+              updateTriggers: {
+                getAlignmentBaseline: [
+                  label_force_middle,
+                ],
+                getBackgroundColor: [
+                  label_bg_color,
+                  label_opacity,
+                ],
+                getColor: [
+                  options.stadesterConfig?.showCapitals,
+                  options.stadesterConfig?.capitalColorMode,
+                  options.stadesterConfig?.capitalConstantColor,
+                  label_bg_color,
+                  label_opacity,
+                  is_playing ? null : options.polity_features,
+                ],
+                getPixelOffset: [
+                  label_font_scale,
+                  label_force_middle,
+                ],
+                getSize: [
+                  label_font_scale,
+                ],
+                getTextAnchor: [
+                  options.stadesterConfig?.labelAlignment ?? 'left',
+                ],
+                getUnderlineColor: [
+                  enable_underlines,
+                  options.stadesterConfig?.capitalColorMode,
+                  options.stadesterConfig?.capitalConstantColor,
+                  label_bg_color,
+                  label_opacity,
+                  is_playing ? null : options.polity_features,
+                ],
+                isUnderlined: [
+                  enable_underlines,
+                ],
+              },
+              getPixelOffset: (d: any) => (
+                d.labelOffsetX !== undefined && d.labelOffsetY !== undefined
+                  ? [d.labelOffsetX, d.labelOffsetY]
+                  : [d.pixelRadius + LABEL_DOT_GAP_PX + label_pad_x, 0]
+              ),
+              background: label_bg_alpha > 0,
+              getBackgroundColor: label_bg_rgba,
+              backgroundPadding: [label_pad_x, label_pad_y],
+              backgroundBorderRadius: label_border_radius,
+              fontFamily: options.font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
+              fontWeight: 600,
+              billboard: true,
+              coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
+              characterSet: label_charset,
+              pickable: is_pickable,
+              autoHighlight: is_pickable,
+              highlightColor: is_light_label_bg ? [0, 0, 0, 45] : [255, 255, 255, 60],
+              onClick: (info: any) => {
+                if (is_drawing || !options.onSelectCity)
+                  return false
+                if (info.object) {
+                  options.onSelectCity(
+                    info.object,
+                    info.coordinate ? [info.coordinate[0], info.coordinate[1]] : undefined,
+                    info.x,
+                    info.y
+                  )
+                  return true
+                }
+                return false
+              },
+              onHover: (info: any) => {
+                if (is_drawing)
+                  return
+                if (options.onHoverCity)
+                  options.onHoverCity(info.object || null, info.x, info.y)
+              },
+              parameters: FLAT_LAYER_PARAMS,
+            })
+          )
+        }
+
+        if (stacked_capital_labels.length > 0) {
+          let stacked_bg_layer = buildSpriteIconLayer(stacked_capital_labels, `stadester-labels-stacked-${projection}`, 'stadester-stacked-bg', true)
+          if (stacked_bg_layer)
+            layers_array.push(stacked_bg_layer)
+        }
       }
     }
   }

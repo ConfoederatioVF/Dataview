@@ -64,6 +64,8 @@ export interface TimelineLayoutTemplate {
   isMobile?: boolean
   labelAlignment?: 'left' | 'center' | 'right'
   labelCollision: boolean
+  labelCountryRatio?: number
+  labelCullStrength?: number
   labelFontSize?: number
   labelForceMiddle?: boolean
   labelHalo?: boolean
@@ -229,6 +231,8 @@ export type WorkerInMessage =
       knownPickBaseGen?: number
       labelAlignment?: 'left' | 'center' | 'right'
       labelCollision: boolean
+      labelCountryRatio?: number
+      labelCullStrength?: number
       labelFontSize?: number
       labelForceMiddle?: boolean
       labelHalo?: boolean
@@ -586,6 +590,8 @@ export function runPrewarmJitPasses (
     isMobile: Boolean(last_msg.isMobile),
     labelAlignment: last_msg.labelAlignment ?? 'left',
     labelCollision: last_msg.labelCollision !== false,
+    labelCountryRatio: last_msg.labelCountryRatio ?? 0.75,
+    labelCullStrength: last_msg.labelCullStrength ?? (last_msg.heuristicCulling === false ? 0 : 1.0),
     labelFontSize: last_msg.labelFontSize ?? 1.0,
     labelForceMiddle: last_msg.labelForceMiddle !== false,
     labelHalo: Boolean(last_msg.labelHalo),
@@ -653,6 +659,8 @@ export function buildColumnarLayoutRequest (
     isMobile: Boolean(msg.isMobile),
     labelAlignment: msg.labelAlignment ?? 'left',
     labelCollision: msg.labelCollision !== false,
+    labelCountryRatio: msg.labelCountryRatio ?? 0.75,
+    labelCullStrength: msg.labelCullStrength ?? (msg.heuristicCulling === false ? 0 : 1.0),
     labelFontSize: msg.labelFontSize ?? 1.0,
     labelForceMiddle: msg.labelForceMiddle !== false,
     labelHalo: Boolean(msg.labelHalo),

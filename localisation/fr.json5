@@ -331,6 +331,7 @@
       labelBackground: 'Arrière-plan',
       labelBackgroundColour: "Couleur d'arrière-plan",
       labelCollision: "Suppression des chevauchements d'étiquettes",
+      labelCountryRatio: 'Ratio du nom de pays',
       labelFontSize: 'Taille de police',
       labelForceMiddle: 'Centrage vertical forcé',
       labelHalo: 'Halo 2px',

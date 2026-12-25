@@ -358,6 +358,8 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       labelAlignment: opts.stadester_config.labelAlignment,
       labelBackgroundColor: opts.stadester_config.labelBackgroundColor,
       labelCollision: opts.stadester_config.labelCollision,
+      labelCountryRatio: opts.stadester_config.labelCountryRatio,
+      labelCullStrength: opts.stadester_config.labelCullStrength,
       labelFontSize: opts.stadester_config.labelFontSize,
       labelForceMiddle: opts.stadester_config.labelForceMiddle,
       labelHalo: opts.stadester_config.labelHalo,

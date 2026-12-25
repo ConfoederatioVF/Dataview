@@ -400,6 +400,7 @@ export interface LocalisationConfig {
       labelBackground?: string
       labelBackgroundColour?: string
       labelCollision: string
+      labelCountryRatio?: string
       labelFontSize?: string
       labelForceMiddle?: string
       labelHalo?: string

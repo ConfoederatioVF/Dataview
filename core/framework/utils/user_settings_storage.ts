@@ -773,6 +773,15 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     let lbg = parseHexColourToken(rs.labelBackgroundColor)
     if (lbg) s.labelBackgroundColor = lbg
     if (typeof rs.labelCollision === 'boolean') s.labelCollision = rs.labelCollision
+    let lcr = clampFiniteNumber(rs.labelCountryRatio, 0.45, 1.0)
+    if (lcr !== undefined) s.labelCountryRatio = lcr
+    let lcs = clampFiniteNumber(rs.labelCullStrength, 0, 2.0)
+    if (lcs !== undefined) {
+      s.labelCullStrength = lcs
+      s.heuristicCulling = lcs > 0
+    } else if (rs.heuristicCulling === false) {
+      s.labelCullStrength = 0
+    }
     let lfs = clampFiniteNumber(rs.labelFontSize, 0.5, 2.0)
     if (lfs !== undefined) s.labelFontSize = lfs
     if (typeof rs.labelForceMiddle === 'boolean') s.labelForceMiddle = rs.labelForceMiddle

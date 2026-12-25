@@ -57,8 +57,14 @@ export interface ViewportAlignedLabelBox {
   text_anchor: LabelHorizontalAnchor
 }
 
+export let DEFAULT_LABEL_COUNTRY_RATIO = 0.75
+export let DEFAULT_LABEL_CULL_STRENGTH = 1.0
 export let LABEL_COLLISION_PAD_X = 5
 export let LABEL_COLLISION_PAD_Y = 4
+export let LABEL_COUNTRY_RATIO_MAX = 1.0
+export let LABEL_COUNTRY_RATIO_MIN = 0.45
+export let LABEL_CULL_STRENGTH_MAX = 2.0
+export let LABEL_CULL_STRENGTH_MIN = 0.0
 export let LABEL_DOT_GAP_PX = 4
 export let LABEL_EDGE_REALIGN_X_GUARD_PX = 420
 export let LABEL_EDGE_REALIGN_Y_GUARD_PX = 32
@@ -139,6 +145,134 @@ export function calcLabelFontSizePx (arg0_population: number, arg1_font_scale?: 
 
 
 /**
+ * Resolves effective label zoom-culling aggressiveness in `[0, 2]` (`0` = Off, `1` = Default, `2` = Maximum),
+ * preserving backwards compatibility with the legacy boolean `heuristicCulling` flag.
+ *
+ * @param {number | undefined} arg0_strength
+ * @param {boolean | undefined} [arg1_heuristic_culling]
+ *
+ * @returns {number}
+ */
+export function resolveLabelCullStrength (
+  arg0_strength?: number,
+  arg1_heuristic_culling?: boolean
+): number {
+  //Convert from parameters
+  let heuristic_culling = arg1_heuristic_culling
+  let strength = arg0_strength
+
+  //Function body
+  if (strength !== undefined && Number.isFinite(strength))
+    return Math.max(LABEL_CULL_STRENGTH_MIN, Math.min(LABEL_CULL_STRENGTH_MAX, strength))
+  if (heuristic_culling === false)
+    return 0
+
+  //Return statement
+  return DEFAULT_LABEL_CULL_STRENGTH
+}
+
+
+/**
+ * Computes zoom-scaled crowded-space culling parameters (breathing clearance and non-capital multislot
+ * cutoff) from normalised zoom and `cull_strength` in `[0, 2]`.
+ *
+ * @param {number} arg0_norm_zoom
+ * @param {number} arg1_cull_strength
+ *
+ * @returns {{ allow_noncap_multislot: boolean; enabled: boolean; noncap_pad_x: number; noncap_pad_y: number }}
+ */
+export function computeCrowdedCullParams (
+  arg0_norm_zoom: number,
+  arg1_cull_strength: number
+): { allow_noncap_multislot: boolean; enabled: boolean; noncap_pad_x: number; noncap_pad_y: number } {
+  //Convert from parameters
+  let norm_zoom = arg0_norm_zoom
+  let strength = Math.max(LABEL_CULL_STRENGTH_MIN, Math.min(LABEL_CULL_STRENGTH_MAX, arg1_cull_strength))
+
+  //Guard clauses
+  if (strength <= 0.001) {
+    return {
+      allow_noncap_multislot: true,
+      enabled: false,
+      noncap_pad_x: 0,
+      noncap_pad_y: 0,
+    }
+  }
+
+  //Declare local instance variables
+  let taper_end_zoom = 5.5 + 1.5*strength
+  let crowd_t = Math.max(0, Math.min(1, (taper_end_zoom - norm_zoom)/3.5))
+  let multislot_min_zoom = 4.0 + 2.0*strength
+
+  //Return statement
+  return {
+    allow_noncap_multislot: norm_zoom >= multislot_min_zoom,
+    enabled: true,
+    noncap_pad_x: Math.round(42*strength*crowd_t),
+    noncap_pad_y: Math.round(32*strength*crowd_t),
+  }
+}
+
+
+/**
+ * Clamps a user-configured country sublabel font ratio into `[0.45, 1.0]`, defaulting to `0.75`.
+ *
+ * @param {number | undefined} arg0_ratio
+ *
+ * @returns {number}
+ */
+export function clampLabelCountryRatio (arg0_ratio?: number): number {
+  //Convert from parameters
+  let ratio = arg0_ratio
+
+  //Return statement
+  return (ratio !== undefined && Number.isFinite(ratio))
+    ? Math.max(LABEL_COUNTRY_RATIO_MIN, Math.min(LABEL_COUNTRY_RATIO_MAX, ratio))
+    : DEFAULT_LABEL_COUNTRY_RATIO
+}
+
+
+/**
+ * Computes the vertical gap in CSS pixels between a capital city name and its stacked country sublabel,
+ * matching `packStadesterLabelSprite()` bit-for-bit.
+ *
+ * @param {number} arg0_font_size
+ *
+ * @returns {number}
+ */
+export function calcSublabelGapPx (arg0_font_size: number): number {
+  //Convert from parameters
+  let font_size = (Number.isFinite(arg0_font_size) && arg0_font_size > 0) ? arg0_font_size : LABEL_FONT_MIN_PX
+
+  //Return statement
+  return Math.max(2, Math.round(font_size*0.16))
+}
+
+
+/**
+ * Computes the additional vertical height in CSS pixels added by a stacked country sublabel line
+ * (glyph height + inter-line gap) so collision boxes match rendered two-line capital sprites accurately.
+ *
+ * @param {number} arg0_font_size
+ * @param {number} [arg1_ratio=0.75]
+ *
+ * @returns {number}
+ */
+export function calcSublabelExtraHeightPx (arg0_font_size: number, arg1_ratio?: number): number {
+  //Convert from parameters
+  let font_size = (Number.isFinite(arg0_font_size) && arg0_font_size > 0) ? arg0_font_size : LABEL_FONT_MIN_PX
+  let ratio = clampLabelCountryRatio(arg1_ratio)
+
+  //Declare local instance variables
+  let gap = calcSublabelGapPx(font_size)
+  let sub_font_px = Math.max(5, font_size*ratio)
+
+  //Return statement
+  return gap + sub_font_px*1.08
+}
+
+
+/**
  * Computes the visual label half-height in CSS pixels (including Karla line height,
  * optional proportional vertical `backgroundPadding`, and capital underline clearance).
  * When `arg2_no_padding` is `true` (e.g. 2px halo mode without background rectangle),
@@ -164,7 +298,7 @@ export function calcLabelHalfHeightPx (
 
   //Return statement
   return no_padding
-    ? (font_size*1.16 + 4)*0.5
+    ? font_size*0.5
     : (font_size*LABEL_HEIGHT_SCALE + LABEL_HEIGHT_PAD_PX*font_scale)*0.5
 }
 
@@ -221,9 +355,9 @@ export function calcLabelWidthPxFromEm (
   //Declare local instance variables
   let min_width = font_size < LABEL_FONT_MIN_PX
     ? Math.max(8, Math.round(LABEL_MIN_WIDTH_PX*(font_size/LABEL_FONT_MIN_PX)))
-    : (no_padding ? 8 : LABEL_MIN_WIDTH_PX)
+    : (no_padding ? 0 : LABEL_MIN_WIDTH_PX)
   let width_px = no_padding
-    ? em_width*font_size*1.04 + 4
+    ? em_width*font_size
     : em_width*font_size*1.08 + LABEL_PILL_PAD_X*font_scale + 4
 
   //Return statement

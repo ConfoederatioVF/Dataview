@@ -331,6 +331,7 @@
       labelBackground: 'Background',
       labelBackgroundColour: 'Background Colour',
       labelCollision: 'Label Collision Culling',
+      labelCountryRatio: 'Country Label Ratio',
       labelFontSize: 'Font Size',
       labelForceMiddle: 'Force Middle Align',
       labelHalo: '2px Halo',

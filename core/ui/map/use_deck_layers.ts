@@ -19,7 +19,7 @@ import {
   StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { assembleOrderedMapLayers, type OrderedMapLayerBuckets } from './deck_layer_z_order.ts'
-import { formatCapitalNationalLabel } from '@framework/atlas/polity_short_names.ts'
+import { formatCapitalNationalLabelParts } from '@framework/atlas/polity_short_names.ts'
 import { buildNationalLabelsLayers } from './deck_national_labels_layer.ts'
 import { buildNativeNamesLayers, type NelsonNativeNamesPayload } from './deck_native_names_layer.ts'
 import {
@@ -39,6 +39,7 @@ import {
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
+import { parseCssColour } from '@framework/utils/colour_utils.ts'
 import { compareLabelsByPriorityAsc } from '@framework/stadester/stadester_label_metrics.ts'
 import {
   buildBorderLookup,
@@ -474,7 +475,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       visible_label_cities.sort(compareLabelsByPriorityAsc)
     }
 
-    //Pass 1 National Labels (Settlements ON): prefix capitals with (<ShortNation>) and deduplicate city-states to (<Name>)
+    //Pass 1 National Labels (Settlements ON): attach centred smaller (<ShortNation>) sublabel above/beneath capitals, deduplicating city-states to (<Name>)
     if (options.historicalBordersConfig?.enabled && options.historicalBordersConfig?.showNationalLabels) {
       visible_label_cities = visible_label_cities.map((arg0_lbl: any) => {
         if (!arg0_lbl || !arg0_lbl.isCapital)
@@ -482,16 +483,17 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         let polity_name = String(arg0_lbl.capital_state_name || arg0_lbl.capitalOf || '').trim()
         if (!polity_name)
           return arg0_lbl
-        let formatted_text = formatCapitalNationalLabel(polity_name, arg0_lbl.shortName, [
+        let parts = formatCapitalNationalLabelParts(polity_name, arg0_lbl.shortName, [
           arg0_lbl.name,
           arg0_lbl.other_names,
           arg0_lbl.historical_names,
         ])
-        if (formatted_text === arg0_lbl.shortName)
+        if (parts.primary === arg0_lbl.shortName && parts.sublabel === arg0_lbl.nationalSublabel)
           return arg0_lbl
         return {
           ...arg0_lbl,
-          shortName: formatted_text,
+          nationalSublabel: parts.sublabel,
+          shortName: parts.primary,
         }
       })
     }
@@ -512,7 +514,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
   let prev_screenspace_labels_ref = useRef<any[] | null>(null)
   let enable_label_collision = options.stadesterConfig?.labelCollision !== false
+  let heuristic_culling = options.stadesterConfig?.heuristicCulling !== false
   let label_alignment = options.stadesterConfig?.labelAlignment ?? 'left'
+  let label_bg_disabled = Boolean(options.stadesterConfig?.labelHalo) || ((parseCssColour(options.stadesterConfig?.labelBackgroundColor || '#000000')?.a ?? 1) <= 0.004)
+  let label_country_ratio = options.stadesterConfig?.labelCountryRatio ?? 0.75
+  let label_cull_strength = options.stadesterConfig?.labelCullStrength ?? (heuristic_culling ? 1.0 : 0)
   let label_font_size = options.stadesterConfig?.labelFontSize ?? 1.0
   let label_force_middle = options.stadesterConfig?.labelForceMiddle !== false
   let label_halo = Boolean(options.stadesterConfig?.labelHalo)
@@ -534,7 +540,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         enableCollision: enable_label_collision,
         excludedScreenBoxes: options.overlayGraphRects,
         fontReady: Boolean(options.fontReady),
+        heuristicCulling: heuristic_culling,
         labelAlignment: label_alignment,
+        labelBackgroundDisabled: label_bg_disabled,
+        labelCountryRatio: label_country_ratio,
+        labelCullStrength: label_cull_strength,
         labelFontSize: label_font_size,
         labelForceMiddle: label_force_middle,
         labelHalo: label_halo,
@@ -546,7 +556,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     return { labels: filtered, occupiedBoxes: occupied_boxes }
   }, [
     enable_label_collision,
+    heuristic_culling,
     label_alignment,
+    label_bg_disabled,
+    label_country_ratio,
+    label_cull_strength,
     label_font_size,
     label_force_middle,
     label_halo,

@@ -378,6 +378,8 @@ export function buildShareUrl (
     let def_la = s_defaults.labelAlignment ?? 'left'
     let def_lbg = s_defaults.labelBackgroundColor ?? '#000000'
     let def_col = s_defaults.labelCollision ?? true
+    let def_lcr = s_defaults.labelCountryRatio ?? 0.75
+    let def_lcs = s_defaults.labelCullStrength ?? 1.0
     let def_lfs = s_defaults.labelFontSize ?? 1.0
     let def_lfm = s_defaults.labelForceMiddle ?? true
     let def_lh = s_defaults.labelHalo ?? false
@@ -419,6 +421,11 @@ export function buildShareUrl (
       st_diff.labelBackgroundColor = `#${cur_lbg_tok}`
     if (snap.stadesterConfig.labelCollision !== def_col)
       st_diff.labelCollision = snap.stadesterConfig.labelCollision
+    if (snap.stadesterConfig.labelCountryRatio !== undefined && Math.abs(snap.stadesterConfig.labelCountryRatio - def_lcr) > 0.005)
+      st_diff.labelCountryRatio = snap.stadesterConfig.labelCountryRatio
+    let cur_lcs = snap.stadesterConfig.labelCullStrength ?? (snap.stadesterConfig.heuristicCulling === false ? 0 : 1.0)
+    if (Math.abs(cur_lcs - def_lcs) > 0.005)
+      st_diff.labelCullStrength = cur_lcs
     if (snap.stadesterConfig.labelFontSize !== undefined && Math.abs(snap.stadesterConfig.labelFontSize - def_lfs) > 0.005)
       st_diff.labelFontSize = snap.stadesterConfig.labelFontSize
     if ((snap.stadesterConfig.labelForceMiddle ?? true) !== def_lfm)
@@ -923,6 +930,10 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
   }
   if (s.labelCollision !== undefined)
     parts.push(`col:${s.labelCollision ? 1 : 0}`)
+  if (s.labelCountryRatio !== undefined)
+    parts.push(`lcr:${formatCompactNumber(s.labelCountryRatio, 2)}`)
+  if (s.labelCullStrength !== undefined)
+    parts.push(`lcs:${formatCompactNumber(s.labelCullStrength, 2)}`)
   if (s.labelFontSize !== undefined)
     parts.push(`lfs:${formatCompactNumber(s.labelFontSize, 2)}`)
   if (s.labelForceMiddle !== undefined)

@@ -50,6 +50,8 @@ export interface ColumnarLayoutRequest {
   isMobile: boolean
   labelAlignment?: StadesterLabelAlignment
   labelCollision: boolean
+  labelCountryRatio?: number
+  labelCullStrength?: number
   labelFontSize?: number
   labelForceMiddle?: boolean
   labelHalo?: boolean

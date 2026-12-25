@@ -121,12 +121,16 @@ export function collidesInFlatGrid (
   arg7_py2: Float32Array,
   arg8_coll_cols: number,
   arg9_coll_rows: number,
-  arg10_coll_gen: number
+  arg10_coll_gen: number,
+  arg11_pad_x: number = 4,
+  arg12_pad_y: number = 2
 ): boolean {
   //Convert from parameters
   let coll_cols = arg8_coll_cols
   let coll_gen = arg10_coll_gen
   let coll_rows = arg9_coll_rows
+  let pad_x = arg11_pad_x
+  let pad_y = arg12_pad_y
   let px1 = arg4_px1
   let px2 = arg6_px2
   let py1 = arg5_py1
@@ -139,10 +143,10 @@ export function collidesInFlatGrid (
   //Declare local instance variables
   let c_gen = coll_cell_gen
   let c_head = coll_cell_head
-  let gx1 = Math.max(0, Math.floor((x1 - 4 + 144)*(1/72)))
-  let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + 4 + 144)*(1/72)))
-  let gy1 = Math.max(0, Math.floor((y1 - 2 + 64)*(1/32)))
-  let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + 2 + 64)*(1/32)))
+  let gx1 = Math.max(0, Math.floor((x1 - pad_x + 144)*(1/72)))
+  let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + pad_x + 144)*(1/72)))
+  let gy1 = Math.max(0, Math.floor((y1 - pad_y + 64)*(1/32)))
+  let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + pad_y + 64)*(1/32)))
   let n_box = coll_node_box
   let n_next = coll_node_next
 
@@ -155,7 +159,7 @@ export function collidesInFlatGrid (
         continue
       for (let i = c_head[cell]; i !== -1; i = n_next[i]) {
         let bi = n_box[i]
-        if (x1 < px2[bi] + 4 && x2 > px1[bi] - 4 && y1 < py2[bi] + 2 && y2 > py1[bi] - 2)
+        if (x1 < px2[bi] + pad_x && x2 > px1[bi] - pad_x && y1 < py2[bi] + pad_y && y2 > py1[bi] - pad_y)
           return true
       }
     }

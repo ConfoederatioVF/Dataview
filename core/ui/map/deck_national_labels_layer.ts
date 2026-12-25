@@ -668,8 +668,11 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
   let label_bg_alpha = Math.max(0, Math.min(255, Math.round(230*parsed_bg.a*label_opacity)))
   let label_bg_rgba: [number, number, number, number] = [parsed_bg.r, parsed_bg.g, parsed_bg.b, label_bg_alpha]
   let use_label_halo = Boolean(stadester_config?.labelHalo)
-  let pad_x = use_label_halo ? 0 : 4*label_font_scale
-  let pad_y = use_label_halo ? 0 : 2*label_font_scale
+  let has_label_bg = !use_label_halo && label_bg_alpha > 0
+  let coll_pad_x = has_label_bg ? LABEL_COLLISION_PAD_X : 0
+  let coll_pad_y = has_label_bg ? LABEL_COLLISION_PAD_Y : 0
+  let pad_x = has_label_bg ? 4*label_font_scale : 0
+  let pad_y = has_label_bg ? 2*label_font_scale : 0
   let placed_by_polity = new Map<string, Array<[number, number]>>()
   let placed_exclave_counts = new Map<string, number>()
   let vh = viewport.height
@@ -837,9 +840,9 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
     }
     for (let k = 0; k < occupied.length; k++) {
       let b = occupied[k]
-      if (arg1_y1 >= b.y2 + LABEL_COLLISION_PAD_Y || arg3_y2 <= b.y1 - LABEL_COLLISION_PAD_Y)
+      if (arg1_y1 >= b.y2 + coll_pad_y || arg3_y2 <= b.y1 - coll_pad_y)
         continue
-      if (arg0_x1 < b.x2 + LABEL_COLLISION_PAD_X && arg2_x2 > b.x1 - LABEL_COLLISION_PAD_X)
+      if (arg0_x1 < b.x2 + coll_pad_x && arg2_x2 > b.x1 - coll_pad_x)
         return true
     }
     return false
@@ -854,8 +857,8 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
     let fs = cand.isPrimaryStandalone
       ? calcLabelFontSizePx(cand.areaKm2, label_font_scale)
       : calcLabelFontSizePx(0, label_font_scale)
-    let tw = estimateStringLabelWidthPx(cand.shortName, fs, label_font_scale, use_label_halo)
-    let hh = calcLabelHalfHeightPx(fs, label_font_scale, use_label_halo)
+    let tw = estimateStringLabelWidthPx(cand.shortName, fs, label_font_scale, !has_label_bg)
+    let hh = calcLabelHalfHeightPx(fs, label_font_scale, !has_label_bg)
 
     let screen_pt = projectLonLatToScreen(cand.lon, cand.lat, projection, view_state, vw, vh, vp_cache)
     if (!screen_pt)

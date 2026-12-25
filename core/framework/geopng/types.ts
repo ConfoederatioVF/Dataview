@@ -113,6 +113,10 @@ export interface StadesterDisplayOptions {
   labelBackgroundColor?: string
   label_collision?: boolean
   labelCollision?: boolean
+  label_country_ratio?: number
+  labelCountryRatio?: number
+  label_cull_strength?: number
+  labelCullStrength?: number
   label_font_size?: number
   labelFontSize?: number
   label_force_middle?: boolean
@@ -164,6 +168,8 @@ export interface StadesterConfig {
   labelAlignment?: StadesterLabelAlignment
   labelBackgroundColor?: string
   labelCollision: boolean
+  labelCountryRatio?: number
+  labelCullStrength?: number
   labelFontSize?: number
   labelForceMiddle?: boolean
   labelHalo?: boolean

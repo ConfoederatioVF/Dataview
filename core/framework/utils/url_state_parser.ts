@@ -402,6 +402,14 @@ export function parseUrlState (
       let col = parseBoolToken(sm.col)
       if (col !== undefined)
         stad_ov.labelCollision = col
+      let lcr = parseNumberToken(sm.lcr, 0.45, 1.0)
+      if (lcr !== undefined)
+        stad_ov.labelCountryRatio = lcr
+      let lcs = parseNumberToken(sm.lcs, 0, 2.0)
+      if (lcs !== undefined) {
+        stad_ov.labelCullStrength = lcs
+        stad_ov.heuristicCulling = lcs > 0
+      }
       let lfs = parseNumberToken(sm.lfs, 0.5, 2.0)
       if (lfs !== undefined)
         stad_ov.labelFontSize = lfs
@@ -415,8 +423,10 @@ export function parseUrlState (
       if (lo !== undefined)
         stad_ov.labelOpacity = lo
       let hc = parseBoolToken(sm.hc)
-      if (hc !== undefined)
+      if (hc !== undefined && lcs === undefined) {
         stad_ov.heuristicCulling = hc
+        stad_ov.labelCullStrength = hc ? 1.0 : 0
+      }
       let cap = parseBoolToken(sm.cap)
       if (cap !== undefined)
         stad_ov.showCapitals = cap

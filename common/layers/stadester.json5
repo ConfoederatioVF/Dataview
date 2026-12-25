@@ -69,6 +69,8 @@
             label_alignment: "left",
             label_background_color: "#000000",
             label_collision: true,
+            label_country_ratio: 0.75,
+            label_cull_strength: 1.0,
             label_font_size: 1.0,
             label_force_middle: true,
             label_halo: false,

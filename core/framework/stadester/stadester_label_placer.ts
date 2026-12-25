@@ -14,6 +14,10 @@ import {
 } from './stadester_label_candidate.ts'
 import { runLazyOcclusionHeap } from './stadester_label_heap.ts'
 import {
+  computeCrowdedCullParams,
+  resolveLabelCullStrength,
+} from './stadester_label_metrics.ts'
+import {
   ensureSliceHotArrays,
   getSliceRenderCache,
 } from './stadester_layout_accel.ts'
@@ -216,12 +220,14 @@ export function placeColumnarViewportLabels (
   let zoom = ctx.zoom
 
   //Function body
-  let thresholds = getZoomPopulationThreshold(zoom, req.projection, window_w, window_h, ctx.current_year)
+  let cull_strength = resolveLabelCullStrength(req.labelCullStrength, req.heuristicCulling)
+  let use_heuristic_culling = cull_strength > 0.001
+  let thresholds = getZoomPopulationThreshold(zoom, req.projection, window_w, window_h, ctx.current_year, undefined, undefined, cull_strength)
   let raw_label_bbox = computeViewportBoundingBox(view_state, req.projection, window_w, window_h)
   let raw_wrap = raw_label_bbox[0] > raw_label_bbox[2]
   let raw_lon_span = !raw_wrap ? (raw_label_bbox[2] - raw_label_bbox[0]) : ((180 - raw_label_bbox[0]) + (raw_label_bbox[2] + 180))
   let is_regional_bbox = (raw_lon_span < 180 || (raw_label_bbox[3] - raw_label_bbox[1]) < 120)
-  let label_bbox = (ctx.all_visible_selected && req.heuristicCulling && !is_globe && is_regional_bbox)
+  let label_bbox = (ctx.all_visible_selected && use_heuristic_culling && !is_globe && is_regional_bbox)
     ? computeViewportBoundingBox(view_state, req.projection, window_w, window_h, 1.08)
     : raw_label_bbox
 
@@ -275,19 +281,25 @@ export function placeColumnarViewportLabels (
     }
   }
 
-  let effective_max_labels = req.heuristicCulling
+  let effective_max_labels = use_heuristic_culling
     ? thresholds.maxLabels
     : (req.labelCollision ? Math.max(500, thresholds.maxLabels) : Math.min(ctx.p_len, 2000))
-  let non_cap_min_quota = req.heuristicCulling ? Math.max(60, thresholds.maxLabels) : 0
-  let hard_max_labels = req.heuristicCulling
-    ? Math.min(600, effective_max_labels + non_cap_min_quota)
+  let non_cap_min_quota = use_heuristic_culling ? Math.max(24, Math.round(thresholds.maxLabels*0.75)) : 0
+  let hard_max_labels = use_heuristic_culling
+    ? Math.min(520, effective_max_labels + non_cap_min_quota)
     : effective_max_labels
-  let max_candidates = req.heuristicCulling ? thresholds.maxLabelCandidates : 0x7FFFFFFF
+  let max_candidates = use_heuristic_culling ? thresholds.maxLabelCandidates : 0x7FFFFFFF
   let era_scale = getEraScale(ctx.current_year)
   let min_empty_sector_pop = Math.min(
     thresholds.labelMinPop,
     Math.max(Math.round(thresholds.labelMinPop*0.18), Math.round(10000*era_scale))
   )
+
+  let norm_zoom = is_cartesian ? (zoom - 1.2) : (is_globe ? (zoom - 1.65) : zoom)
+  let crowd_params = computeCrowdedCullParams(norm_zoom, cull_strength)
+  let hc_allow_noncap_multislot = crowd_params.allow_noncap_multislot
+  let hc_noncap_pad_x = crowd_params.noncap_pad_x
+  let hc_noncap_pad_y = crowd_params.noncap_pad_y
 
   let sector_cols = Math.max(5, Math.min(14, Math.round(window_w/190)))
   let sector_rows = Math.max(4, Math.min(10, Math.round(window_h/155)))
@@ -304,6 +316,9 @@ export function placeColumnarViewportLabels (
   let label_alignment: 'left' | 'center' | 'right' = req.labelAlignment === 'center' || req.labelAlignment === 'right'
     ? req.labelAlignment
     : 'left'
+  let label_country_ratio = (req.labelCountryRatio !== undefined && Number.isFinite(req.labelCountryRatio))
+    ? Math.max(0.45, Math.min(1.0, req.labelCountryRatio))
+    : 0.75
   let label_font_scale = (req.labelFontSize !== undefined && Number.isFinite(req.labelFontSize))
     ? Math.max(0.5, Math.min(2.0, req.labelFontSize))
     : 1.0
@@ -312,7 +327,7 @@ export function placeColumnarViewportLabels (
   let is_unit_font_scale = Math.abs(label_font_scale - 1.0) <= 1e-4
   let is_default_slot_layout = is_unit_font_scale && label_alignment === 'left' && !label_halo && label_force_middle
   let eff_font_scale = is_unit_font_scale ? 1.0 : label_font_scale
-  let can_drop_dead_cells = Boolean(req.labelCollision && !req.heuristicCulling && is_default_slot_layout && slice.count > 16000)
+  let can_drop_dead_cells = Boolean(req.labelCollision && !use_heuristic_culling && is_default_slot_layout && slice.count > 16000)
   let use_dead_bits = can_drop_dead_cells
   let coll_state = resetFlatCollisionState(window_w, window_h, use_dead_bits)
   let render_cache = getSliceRenderCache(slice, req.displayOptions)
@@ -371,6 +386,9 @@ export function placeColumnarViewportLabels (
     half_w: window_w*0.5,
     hard_max_labels,
     has_globe_mat,
+    hc_allow_noncap_multislot,
+    hc_noncap_pad_x,
+    hc_noncap_pad_y,
     heap_size: 0,
     horizon_dot,
     hot_f32: hot.f32,
@@ -381,6 +399,7 @@ export function placeColumnarViewportLabels (
     is_globe,
     is_unit_contrast: ctx.is_unit_contrast,
     label_alignment,
+    label_country_ratio,
     label_font_scale: eff_font_scale,
     label_force_middle,
     label_halo,
@@ -444,7 +463,7 @@ export function placeColumnarViewportLabels (
   //screen tiles (e.g. Eastern Siberia / Yakutsk, Komi, Kamchatka, Northern Canada) received a leader label,
   //allow up to one largest visible city per empty screen sector cleanly without duplicates or dense clutter.
   let runSparseSectorRescue = () => {
-    if (st.empty_sectors <= 0 || !req.heuristicCulling)
+    if (st.empty_sectors <= 0 || !use_heuristic_culling)
       return
     let min_rescue_pop = st.min_empty_sector_pop
     let prev_hard = st.hard_max_labels
@@ -498,7 +517,7 @@ export function placeColumnarViewportLabels (
   }
 
   //Zero-heap direct global sweep for hc=on on non-regional global views
-  if (req.heuristicCulling && ctx.all_visible_selected && grid.is_non_cap_desc && !is_regional_bbox && !is_globe) {
+  if (use_heuristic_culling && ctx.all_visible_selected && grid.is_non_cap_desc && !is_regional_bbox && !is_globe) {
     let caps = grid.cap_indices
     let apply_floor = Boolean(
       ctx.p_len > thresholds.maxLabels &&
@@ -558,7 +577,7 @@ export function placeColumnarViewportLabels (
   let use_kway_heap = Boolean(
     can_use_grid && (
       !has_linear_ordered ||
-      (!req.heuristicCulling && (is_regional_bbox || ctx.p_len > 1024))
+      (!use_heuristic_culling && (is_regional_bbox || ctx.p_len > 1024))
     )
   )
   let use_flat_merc_fast = Boolean(merc_is_flat && ctx.is_unit_contrast && !use_dead_bits && is_default_slot_layout)
@@ -569,7 +588,7 @@ export function placeColumnarViewportLabels (
     let sel_idxs = ctx.selected_idxs
     let skip_caps = Boolean(req.showCapitals && ctx.selected_caps && ctx.selected_caps.length > 0)
     let apply_floor = Boolean(
-      req.heuristicCulling &&
+      use_heuristic_culling &&
       ctx.p_len > thresholds.maxLabels &&
       thresholds.labelMinPop > 1 &&
       hasEnoughAboveFloorInSelection(
@@ -638,7 +657,7 @@ export function placeColumnarViewportLabels (
   } else if (ctx.raw_selected_idxs && ctx.is_two_desc_runs) {
     let raw_idxs = ctx.raw_selected_idxs
     let apply_floor = Boolean(
-      req.heuristicCulling &&
+      use_heuristic_culling &&
       ctx.p_len > thresholds.maxLabels &&
       thresholds.labelMinPop > 1 &&
       hasEnoughAboveFloorInSelection(st.pops, st.cap_arr, raw_idxs, ctx.p_len, thresholds.labelMinPop, thresholds.maxLabels, 'two_desc')
@@ -676,7 +695,7 @@ export function placeColumnarViewportLabels (
   } else if (ctx.selected_idxs) {
     let sel_idxs = ctx.selected_idxs
     let apply_floor = Boolean(
-      req.heuristicCulling &&
+      use_heuristic_culling &&
       ctx.p_len > thresholds.maxLabels &&
       thresholds.labelMinPop > 1 &&
       hasEnoughAboveFloorInSelection(st.pops, st.cap_arr, sel_idxs, ctx.p_len, thresholds.labelMinPop, thresholds.maxLabels, 'unsorted')

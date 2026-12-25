@@ -816,6 +816,62 @@ function collectSettlementNameVariants (
 }
 
 
+export interface CapitalNationalLabelParts {
+  primary: string
+  sublabel?: string
+}
+
+
+/**
+ * Splits a capital city's national label into its primary city line and optional centred country
+ * sublabel line (rendered above or beneath the city name depending on occlusion):
+ * - Standard capital: `{ primary: 'Paris', sublabel: '(France)' }`
+ * - City-state matching the shortened nation name: `{ primary: '(Venice)' }` (single line).
+ *
+ * @param {string} arg0_polity_name
+ * @param {string} arg1_city_short_name
+ * @param {unknown[]} [arg2_alt_names]
+ *
+ * @returns {CapitalNationalLabelParts}
+ */
+export function formatCapitalNationalLabelParts (
+  arg0_polity_name: string,
+  arg1_city_short_name: string,
+  arg2_alt_names?: unknown[]
+): CapitalNationalLabelParts {
+  //Convert from parameters
+  let alt_names = arg2_alt_names
+  let city_name = String(arg1_city_short_name || '').trim()
+  let polity_name = String(arg0_polity_name || '').trim()
+
+  //Guard clauses
+  if (!polity_name)
+    return { primary: city_name }
+
+  //Declare local instance variables
+  let short_nation = shortenPolityName(polity_name)
+  let norm_nation = normaliseForComparison(short_nation)
+
+  //Function body
+  if (!city_name)
+    return { primary: `(${short_nation})` }
+
+  if (norm_nation.length > 0) {
+    let variants = collectSettlementNameVariants(city_name, alt_names)
+    for (let i = 0; i < variants.length; i++) {
+      if (isFuzzySameSettlementName(norm_nation, variants[i]))
+        return { primary: `(${short_nation})` }
+    }
+  }
+
+  //Return statement
+  return {
+    primary: city_name,
+    sublabel: `(${short_nation})`,
+  }
+}
+
+
 /**
  * Formats a capital city label when Atlas National Labels are enabled alongside Settlements.
  * - Standard capital: `(France) Paris`
@@ -835,32 +891,10 @@ export function formatCapitalNationalLabel (
   arg2_alt_names?: unknown[]
 ): string {
   //Convert from parameters
-  let alt_names = arg2_alt_names
-  let city_name = String(arg1_city_short_name || '').trim()
-  let polity_name = String(arg0_polity_name || '').trim()
-
-  //Guard clauses
-  if (!polity_name)
-    return city_name
-
-  //Declare local instance variables
-  let short_nation = shortenPolityName(polity_name)
-  let norm_nation = normaliseForComparison(short_nation)
-
-  //Function body
-  if (!city_name)
-    return `(${short_nation})`
-
-  if (norm_nation.length > 0) {
-    let variants = collectSettlementNameVariants(city_name, alt_names)
-    for (let i = 0; i < variants.length; i++) {
-      if (isFuzzySameSettlementName(norm_nation, variants[i]))
-        return `(${short_nation})`
-    }
-  }
+  let parts = formatCapitalNationalLabelParts(arg0_polity_name, arg1_city_short_name, arg2_alt_names)
 
   //Return statement
-  return `(${short_nation}) ${city_name}`
+  return parts.sublabel ? `${parts.sublabel} ${parts.primary}` : parts.primary
 }
 
 

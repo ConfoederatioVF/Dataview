@@ -255,6 +255,8 @@ function buildDefaultsContext (
       labelAlignment: stad_opts.label_alignment ?? stad_opts.labelAlignment ?? 'left',
       labelBackgroundColor: stad_opts.label_background_color ?? stad_opts.labelBackgroundColor ?? '#000000',
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
+      labelCountryRatio: stad_opts.label_country_ratio ?? stad_opts.labelCountryRatio ?? 0.75,
+      labelCullStrength: stad_opts.label_cull_strength ?? stad_opts.labelCullStrength ?? 1.0,
       labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
       labelForceMiddle: stad_opts.label_force_middle ?? stad_opts.labelForceMiddle ?? true,
       labelHalo: stad_opts.label_halo ?? stad_opts.labelHalo ?? false,

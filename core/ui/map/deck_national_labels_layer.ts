@@ -979,7 +979,7 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
       }
     }
 
-    let atlas_result = ensureStadesterLabelAtlasForItems(reqs, font_ready)
+    let atlas_result = ensureStadesterLabelAtlasForItems(reqs, font_ready, 'national-halo')
     if (!atlas_result)
       return []
 

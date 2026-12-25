@@ -1,5 +1,6 @@
 import { color as colorModule, Layer, picking, project32 } from '@deck.gl/core'
 import type { CountryFeature } from '@framework/geopng/polygon_binning.ts'
+import { getMaterialisedRasterData, getMaterialisedRasterUint8 } from '@framework/geopng/raster_pixel_utils.ts'
 import { transformValue } from '@framework/geopng/scales.ts'
 import type { ColorPalette, DecodedRaster, ProjectionType, ScaleType } from '@framework/geopng/types.ts'
 import { unpackLandMaskToU8, type LandMaskData } from '@framework/raster/land_mask_client.ts'
@@ -612,18 +613,20 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
         )
         let is_same_raster = raster === state.lastRasterToken && active_tex_valid
         if (!is_same_raster) {
-          let is_u8_tex = raster.gpuTextureFormat === 'r8unorm' && Boolean(raster.rawUint8Data || raster.stripeViews)
+          let has_u8_stripes = Boolean(raster.stripeViews && raster.stripeViews.length > 0)
+          let mat_u8 = has_u8_stripes ? null : getMaterialisedRasterUint8(raster)
+          let is_u8_tex = raster.gpuTextureFormat === 'r8unorm' && Boolean(has_u8_stripes || mat_u8)
           let target = beginGpuStreamingTarget(raster.width, raster.height, is_u8_tex, gpu_slot_id)
           if (target) {
             if (is_u8_tex) {
-              if (raster.stripeViews && raster.stripeViews.length > 0) {
+              if (has_u8_stripes && raster.stripeViews) {
                 for (let s = 0; s < raster.stripeViews.length; s++) {
                   let sv = raster.stripeViews[s]
                   if (sv && sv.u8)
                     uploadGpuStripe(target, sv.y0, sv.rows, sv.u8)
                 }
-              } else if (raster.rawUint8Data) {
-                uploadGpuStripe(target, 0, raster.height, raster.rawUint8Data)
+              } else if (mat_u8) {
+                uploadGpuStripe(target, 0, raster.height, mat_u8)
               }
             } else if (raster.stripeViews && raster.stripeViews.length > 0) {
               for (let s = 0; s < raster.stripeViews.length; s++) {
@@ -631,8 +634,10 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
                 if (sv && sv.f32)
                   uploadGpuStripe(target, sv.y0, sv.rows, sv.f32)
               }
-            } else if (raster.data) {
-              uploadGpuStripe(target, 0, raster.height, raster.data)
+            } else {
+              let fallback_f32 = getMaterialisedRasterData(raster) || raster.data
+              if (fallback_f32)
+                uploadGpuStripe(target, 0, raster.height, fallback_f32)
             }
             raster.gpuPreUploadedTexture = target.texture
             raster.gpuUploadToken = target.upload_token

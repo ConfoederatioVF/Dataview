@@ -7,6 +7,7 @@ import {
 import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
 import { transformValue, createPercentileRankCalculator } from '@framework/geopng/scales'
 import { getPaletteLUT } from '@framework/geopng/palettes'
+import { hasRasterPixelData } from '@framework/geopng/raster_pixel_utils.ts'
 import {
   DecodedRaster,
   ProjectionType,
@@ -100,7 +101,7 @@ export let useElevationSpikes = function (arg0_options: UseElevationSpikesParams
     let width: number
 
     //Guard clauses
-    if (!heightmap_config.enabled || !raster || !raster.data)
+    if (!heightmap_config.enabled || !raster || !hasRasterPixelData(raster))
       return { points: [] }
 
     //Function body

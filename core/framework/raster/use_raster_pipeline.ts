@@ -7,7 +7,7 @@ import { evaluateCategoricalMorphRaster, evaluateNearestCategoricalFallback, eva
 import { clearMorphPlanCache, getCachedMorphPlan } from '@/framework/geopng/morph_client'
 import { warmupDvrsV2WorkerPool } from '@/framework/geopng/dvrs_v2_stream_decoder'
 import { clearActiveFastGpuOverride, clearRasterDirectFromDeck, executeFastLayerSelection } from './gpu_fast_push'
-import { cullRasterCache, fetchInterpolatedRasterAsync, fetchRasterKeyframe, getSelectorCombinations, resolveSyncPlaybackRaster, shiftRasterNorth } from './raster_fetch_utils'
+import { cullRasterCache, fetchInterpolatedRasterAsync, fetchRasterKeyframe, getSelectorCombinations, putRasterCacheEntry, resolveSyncPlaybackRaster, shiftRasterNorth } from './raster_fetch_utils'
 import { createRasterPlaybackState, stopRasterPlayback, syncRasterPlaybackTarget, type RasterPlaybackState } from './raster_playback_controller'
 import { buildMorphPlanIfNeeded, scheduleUpcomingPrefetch } from './raster_prefetch_utils'
 import { getTimelapsePackFrameSync, warmTimelapsePackLookahead } from './timelapse_pack_client'
@@ -377,6 +377,9 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     //streams the live playhead with priority=high directly into WebGL2, leapfrogs stale years, and bounds lookahead to 1 low-priority slot.
     if (is_live_playback) {
       clearActiveFastGpuOverride()
+      interp_buffer_ref.current = null
+      last_interp_pair_ref.current = null
+      last_interp_raster_ref.current = null
       if (abort_controller_ref.current) {
         abort_controller_ref.current.abort()
         abort_controller_ref.current = null
@@ -396,7 +399,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
         warmTimelapsePackLookahead(requested_layer_id, primary_year)
         let tp_hit = getTimelapsePackFrameSync(requested_layer_id, primary_year)
         if (tp_hit && !raster_cache_ref.current.has(cache_key_a))
-          raster_cache_ref.current.set(cache_key_a, tp_hit)
+          putRasterCacheEntry(raster_cache_ref.current, cache_key_a, tp_hit, cache_key_a, true)
       }
       if (raster_cache_ref.current.has(cache_key_a)) {
         displayed_year_ref.current = primary_year

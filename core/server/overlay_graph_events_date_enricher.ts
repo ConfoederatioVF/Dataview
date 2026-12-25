@@ -19,8 +19,14 @@
 
 import fs from 'fs'
 import path from 'path'
+import {
+  fetchMissingScienceYearsBatchesAsync,
+  matchEventInScienceYearBullets,
+  type ScienceYearDatedBullet,
+} from './overlay_graph_events_science_helpers.ts'
 
 export interface EnrichableEventCandidate {
+  category?: 0 | 1 | 2
   date_label?: string
   raw_links?: string[]
   text: string
@@ -36,6 +42,7 @@ interface CachedWikidataClaim {
 }
 
 interface DateEnrichmentDiskCache {
+  science_years?: Record<string, ScienceYearDatedBullet[]>
   version: number
   wiki_leads: Record<string, string>
   wikidata: Record<string, CachedWikidataClaim[]>
@@ -172,7 +179,9 @@ export function extractWikitextArticleLinks (arg0_raw_wikitext: string): string[
 
 
 /**
- * Returns whether an event already has a calendar month/day or approximate (`~` / `c.`) date label attached.
+ * Returns whether an event already has a calendar month/day label attached.
+ * Approximate single years (`~1583AD`) return `false` for modern years (`>= 1000`) so exact
+ * calendar dates can supersede approximate years when verified via Wikidata or Wikipedia leads.
  *
  * @param {EnrichableEventCandidate} arg0_ev
  *
@@ -182,28 +191,46 @@ function hasDetailedDate (arg0_ev: EnrichableEventCandidate): boolean {
   let d = String(arg0_ev.date_label || '').trim()
   if (!d)
     return false
-  //Already has a month name or approximate marker
-  return /(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|c\.|~)/i.test(d)
+  //Calendar month/day date already attached
+  if (/(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i.test(d))
+    return true
+  //For deep prehistoric dates (`year < -1000`), keep approximate marker as detailed
+  if (arg0_ev.year < -1000 && /(?:c\.|~)/i.test(d))
+    return true
+  return false
 }
 
 
 /**
- * Ranks linked Wikipedia titles so specific events/wars/treaties/inventions/people precede broad countries.
+ * Ranks linked Wikipedia titles so specific events/wars/treaties/discoveries/works precede broad countries.
  *
  * @param {string[]} arg0_links
  * @param {number} arg1_year
+ * @param {0 | 1 | 2} [arg2_category]
  *
  * @returns {string[]}
  */
-function rankEventLinks (arg0_links: string[], arg1_year: number): string[] {
+function rankEventLinks (
+  arg0_links: string[],
+  arg1_year: number,
+  arg2_category?: 0 | 1 | 2
+): string[] {
+  let category = arg2_category
   let yr_str = String(Math.abs(Math.round(arg1_year)))
   let scored = arg0_links.map((arg0_title, arg1_idx) => {
     let low = arg0_title.toLowerCase()
     let score = 50 - arg1_idx*3
     if (arg0_title.includes(yr_str))
       score += 45
-    if (/(?:war|battle|treaty|riot|rebellion|revolution|revolt|massacre|fire|earthquake|eruption|expedition|voyage|constitution|act|edict|reform|peace|congress|conference|council|siege|coup|uprising|famine|plague|expedition|balloon|invention|discovery|declaration|charter|founding|coronation|assassination|execution)/i.test(low))
+    if (/(?:war|battle|treaty|riot|rebellion|revolution|revolt|massacre|fire|earthquake|eruption|expedition|voyage|constitution|act|edict|reform|peace|congress|conference|council|siege|coup|uprising|famine|plague|balloon|invention|discovery|declaration|charter|founding|coronation|assassination|execution)/i.test(low))
       score += 32
+    if (category === 2) {
+      if (/(?:law|theorem|equation|effect|principle|experiment|theory|boson|quark|neutrino|pulsar|planet|uranus|neptune|pluto|genome|vaccine|penicillin|dna|x-ray|transistor|telescope|microscope|barometer|battery|dolly|gw\d+|ligo|cern|principia|sidereus|origin of species|systema naturae|philosophical transactions|periodic table|relativity|superconductivity|condensate|graphene|cell|virus|electron|neutron|radioactivity|calculus|logarithm|barometer|insul|hadron|metamaterial|black hole)/i.test(low))
+        score += 36
+      //Slightly deprioritise first-position biographical links on discovery lines so the work/phenomenon article is checked first
+      if (arg1_idx === 0 && arg0_links.length >= 2 && /^[A-Z][a-z]+(?:\s+[A-Z]\.?)?\s+[A-Z][a-z-]+$/.test(arg0_title))
+        score -= 10
+    }
     if (GENERIC_LINK_PENALTY_SET.has(low))
       score -= 40
     return { score, title: arg0_title }
@@ -320,21 +347,25 @@ function parseWikidataTime (
 function pickMatchingWikidataClaim (
   arg0_claims: CachedWikidataClaim[],
   arg1_event_text: string,
-  arg2_year: number
+  arg2_year: number,
+  arg3_category?: 0 | 1 | 2
 ): { date_label: string; fractional_year: number } | null {
   if (!arg0_claims || arg0_claims.length === 0)
     return null
 
+  let category = arg3_category
   let int_yr = Math.round(arg2_year)
   let low = arg1_event_text.toLowerCase()
-  let is_accession = /\b(?:becomes king|becomes queen|becomes emperor|becomes tsar|becomes sultan|becomes president|becomes chancellor|crowned|inaugurated|succeeds|ascends|reign)\b/.test(low)
-  let is_death = /\b(?:dies|died|death|killed|assassinated|executed|murdered|slain)\b/.test(low)
-  let is_birth = /\b(?:born|birth)\b/.test(low)
+  let is_accession = category !== 2 && /\b(?:becomes king|becomes queen|becomes emperor|becomes tsar|becomes sultan|becomes president|becomes chancellor|crowned|inaugurated|succeeds|ascends|reign)\b/.test(low)
+  let is_death = category !== 2 && /\b(?:dies|died|death|killed|assassinated|executed|murdered|slain)\b/.test(low)
+  let is_birth = category !== 2 && /\b(?:born|birth)\b/.test(low)
   let is_end = /\b(?:ends|ended|concludes|signed|treaty|surrenders|falls|armistice|peace)\b/.test(low)
   let is_pub = /\b(?:publish|publishes|published|written|writes|wrote|printed|prints|submitted|ratified)\b/.test(low)
 
   let priority: string[]
-  if (is_death)
+  if (category === 2)
+    priority = is_pub ? ['P577', 'P575', 'P585', 'P571', 'P580', 'P582'] : ['P575', 'P577', 'P585', 'P571', 'P580', 'P582']
+  else if (is_death)
     priority = ['P570', 'P585']
   else if (is_birth)
     priority = ['P569', 'P585']
@@ -375,33 +406,44 @@ function pickMatchingWikidataClaim (
 function extractDateFromWikiLead (
   arg0_lead_text: string,
   arg1_event_text: string,
-  arg2_year: number
+  arg2_year: number,
+  arg3_category?: 0 | 1 | 2
 ): { date_label: string; fractional_year: number } | null {
   let lead = String(arg0_lead_text || '').trim()
   if (!lead)
     return null
 
+  let category = arg3_category
   let int_yr = Math.round(arg2_year)
-  let abs_yr_str = String(Math.abs(int_yr))
-  if (!lead.includes(abs_yr_str))
+  let is_bc_yr = int_yr < 0
+  let abs_yr = Math.abs(int_yr)
+  let abs_yr_str = String(abs_yr)
+  let whole_yr_re = new RegExp(`\\b${abs_yr_str}\\b`)
+  if (!whole_yr_re.test(lead))
     return null
 
   let ev_low = arg1_event_text.toLowerCase()
-  let is_bio = /\b(?:dies|died|death|killed|assassinated|executed|murdered|slain|born|birth)\b/.test(ev_low)
-  let is_accession = /\b(?:becomes king|becomes queen|becomes emperor|becomes tsar|crowned|inaugurated|succeeds|ascends|reign)\b/.test(ev_low)
+  let is_bio = category !== 2 && /\b(?:dies|died|death|killed|assassinated|executed|murdered|slain|born|birth)\b/.test(ev_low)
+  let is_accession = category !== 2 && /\b(?:becomes king|becomes queen|becomes emperor|becomes tsar|crowned|inaugurated|succeeds|ascends|reign)\b/.test(ev_low)
 
   //Strip parenthetical lifespans like `(29 January 1749 – 13 March 1808)` for non-birth/death events
-  let cleaned_lead = is_bio ? lead : lead.replace(/\([^)]{4,140}\)/g, ' ')
+  let cleaned_lead = is_bio ? lead : lead.replace(/\([^)]{4,240}\)/g, ' ')
+  let is_person_bio_lead = /\b(?:was|is)\s+an?\s+(?:[A-Z][a-z-]+\s+){0,3}(?:physicist|chemist|mathematician|astronomer|biologist|scientist|inventor|engineer|physician|philosopher|naturalist|geologist|botanist|zoologist|microbiologist|geneticist|polymath)\b/.test(cleaned_lead.slice(0, 320))
 
   let sentences = cleaned_lead.split(/(?<=[.!?])\s+/)
   let best: { date_label: string; fractional_year: number; score: number } | null = null
 
-  let dm_re = new RegExp(`\\b(\\d{1,2})(?:\\s*[–-]\\s*(\\d{1,2}))?\\s+(${MONTH_REGEX_SRC})\\s*,?\\s*${abs_yr_str}\\b`, 'gi')
-  let md_re = new RegExp(`\\b(${MONTH_REGEX_SRC})\\s+(\\d{1,2})(?:\\s*[–-]\\s*(\\d{1,2}))?(?:st|nd|rd|th)?\\s*,?\\s*${abs_yr_str}\\b`, 'gi')
-  let sent_range_dm_re = new RegExp(`\\b(?:between\\s+)?(\\d{1,2})\\s*(?:and|to|[–-])\\s*(\\d{1,2})\\s+(${MONTH_REGEX_SRC})\\b`, 'gi')
-  let sent_dm_re = new RegExp(`\\bon\\s+(\\d{1,2})\\s+(${MONTH_REGEX_SRC})\\b`, 'gi')
-  let sent_md_re = new RegExp(`\\bon\\s+(${MONTH_REGEX_SRC})\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'gi')
-  let my_re = new RegExp(`\\b(${MONTH_REGEX_SRC})\\s+${abs_yr_str}\\b`, 'gi')
+  //Enforce BC/BCE suffix for negative years and forbid BC/BCE suffix for positive years
+  let yr_era_re_part = is_bc_yr
+    ? `${abs_yr_str}\\s*(?:BC|BCE)\\b`
+    : (abs_yr < 100 ? `(?:(?:AD|CE)\\s+${abs_yr_str}\\b|${abs_yr_str}\\s*(?:AD|CE)\\b)` : `${abs_yr_str}(?!\\s*(?:BC|BCE)\\b)\\b`)
+  let dm_re = new RegExp(`\\b(\\d{1,2})(?:\\s*[–-]\\s*(\\d{1,2}))?\\s+(${MONTH_REGEX_SRC})\\s*,?\\s*${yr_era_re_part}`, 'gi')
+  let md_re = new RegExp(`\\b(${MONTH_REGEX_SRC})\\s+(\\d{1,2})(?:\\s*[–-]\\s*(\\d{1,2}))?(?:st|nd|rd|th)?\\s*,?\\s*${yr_era_re_part}`, 'gi')
+  let sent_range_dm_re = new RegExp(`(?<!(?:AD|CE|BC|BCE)\\s)\\b(?:between\\s+)?(\\d{1,2})\\s*(?:and|to|[–-])\\s*(\\d{1,2})\\s+(${MONTH_REGEX_SRC})(?!\\s*,?\\s*(?:(?:AD|CE|BC|BCE)\\s*)?\\d{1,4})\\b`, 'gi')
+  let sent_dm_re = new RegExp(`\\bon\\s+(\\d{1,2})\\s+(${MONTH_REGEX_SRC})(?!\\s*,?\\s*(?:(?:AD|CE|BC|BCE)\\s*)?\\d{1,4})\\b`, 'gi')
+  let sent_md_re = new RegExp(`\\bon\\s+(${MONTH_REGEX_SRC})\\s+(\\d{1,2})(?:st|nd|rd|th)?(?!\\s*,?\\s*(?:(?:AD|CE|BC|BCE)\\s*)?\\d{1,4})\\b`, 'gi')
+  let my_re = new RegExp(`\\b(${MONTH_REGEX_SRC})\\s+${yr_era_re_part}`, 'gi')
+  let sent_yr_check_re = new RegExp(`\\b${yr_era_re_part}`, 'i')
 
   //Extract informative content words from the event text to prefer topically matching sentences
   let ev_words = ev_low
@@ -411,12 +453,15 @@ function extractDateFromWikiLead (
 
   for (let s_idx = 0; s_idx < sentences.length; s_idx++) {
     let sent = sentences[s_idx]
-    if (!sent.includes(abs_yr_str))
+    if (!sent_yr_check_re.test(sent))
       continue
     let sent_low = sent.toLowerCase()
 
     //Avoid matching birth/death dates when the event is NOT a birth/death
-    if (!is_bio && /\b(?:born|died|lifespan)\b/.test(sent_low) && !is_accession)
+    if (!is_bio && /\b(?:born|died|lifespan|passed away|funeral)\b/.test(sent_low) && !is_accession)
+      continue
+    //For scientific discoveries, skip personal-life biography sentences (fleeing, marriage, emigration, imprisonment)
+    if (category === 2 && /\b(?:fled|escaped|married|divorced|emigrated|moved to|arrested|imprisoned|exiled|citizenship|nobel prize)\b/.test(sent_low))
       continue
 
     let word_hits = 0
@@ -424,6 +469,9 @@ function extractDateFromWikiLead (
       if (sent_low.includes(ev_words[w]))
         word_hits++
     }
+    //For scientific discoveries, require topical word overlap (especially inside biography leads)
+    if (category === 2 && word_hits === 0 && (is_person_bio_lead || s_idx > 0))
+      continue
     let base_score = Math.max(0, 20 - s_idx*3) + word_hits*9
     if (is_accession && /\b(?:king|queen|emperor|throne|reign|crowned|ruled|accession|inaugurated|office|from)\b/.test(sent_low))
       base_score += 25
@@ -548,10 +596,33 @@ async function fetchMissingWikidataBatchesAsync (
         if (!res.ok)
           continue
         let json: any = await res.json()
-        let norm_map = new Map<string, string>()
+        let alias_to_targets = new Map<string, string[]>()
+        let registerAlias = (arg0_to: string, arg1_from: string): void => {
+          let arr = alias_to_targets.get(arg0_to) || []
+          arr.push(arg1_from)
+          alias_to_targets.set(arg0_to, arr)
+        }
         if (Array.isArray(json?.normalized)) {
           for (let n = 0; n < json.normalized.length; n++)
-            norm_map.set(json.normalized[n].to, json.normalized[n].from)
+            registerAlias(json.normalized[n].to, json.normalized[n].from)
+        }
+        if (Array.isArray(json?.redirects)) {
+          for (let r = 0; r < json.redirects.length; r++) {
+            let from = json.redirects[r].from
+            let to = json.redirects[r].to
+            registerAlias(to, from)
+            let chained = alias_to_targets.get(from) || []
+            for (let c = 0; c < chained.length; c++)
+              registerAlias(to, chained[c])
+          }
+        }
+        //Also register lowercase batch inputs against capitalised enwiki titles
+        let lower_to_orig = new Map<string, string[]>()
+        for (let i = 0; i < batch.length; i++) {
+          let low = batch[i].toLowerCase()
+          let arr = lower_to_orig.get(low) || []
+          arr.push(batch[i])
+          lower_to_orig.set(low, arr)
         }
         let entities = json?.entities || {}
         let ekeys = Object.keys(entities)
@@ -610,9 +681,12 @@ async function fetchMissingWikidataBatchesAsync (
             }
           }
           arg1_cache.wikidata[en_title] = extracted
-          let orig = norm_map.get(en_title)
-          if (orig)
-            arg1_cache.wikidata[orig] = extracted
+          let aliases = alias_to_targets.get(en_title) || []
+          for (let a = 0; a < aliases.length; a++)
+            arg1_cache.wikidata[aliases[a]] = extracted
+          let low_matches = lower_to_orig.get(en_title.toLowerCase()) || []
+          for (let l = 0; l < low_matches.length; l++)
+            arg1_cache.wikidata[low_matches[l]] = extracted
           fetched_count++
         }
       } catch (arg0_err) {
@@ -720,13 +794,13 @@ async function fetchMissingWikiLeadsBatchesAsync (
  * @param {string} arg1_cache_dir
  * @param {boolean} [arg2_force_refetch]
  *
- * @returns {Promise<{ tier1: number; tier2: number; tier3: number }>}
+ * @returns {Promise<{ tier1: number; tier2: number; tier3: number; tier4: number }>}
  */
 export async function enrichUndatedEventsAsync (
   arg0_candidates: EnrichableEventCandidate[],
   arg1_cache_dir: string,
   arg2_force_refetch = false
-): Promise<{ tier1: number; tier2: number; tier3: number }> {
+): Promise<{ tier1: number; tier2: number; tier3: number; tier4: number }> {
   //Convert from parameters
   let cache_dir = arg1_cache_dir
   let candidates = arg0_candidates
@@ -734,18 +808,25 @@ export async function enrichUndatedEventsAsync (
 
   //Declare local instance variables
   let cache_file = path.join(cache_dir, 'date_enrichment_cache.json')
-  let cache: DateEnrichmentDiskCache = { version: 2, wiki_leads: {}, wikidata: {} }
+  let cache: DateEnrichmentDiskCache = { science_years: {}, version: 4, wiki_leads: {}, wikidata: {} }
   let tier1 = 0
   let tier2 = 0
   let tier3 = 0
+  let tier4 = 0
 
   //Function body
   if (!force_refetch && fs.existsSync(cache_file)) {
     try {
       let parsed = JSON.parse(fs.readFileSync(cache_file, 'utf-8'))
-      if (parsed && typeof parsed === 'object' && parsed.version === 2) {
+      if (parsed && typeof parsed === 'object' && parsed.version === 4) {
         cache.wikidata = parsed.wikidata || {}
         cache.wiki_leads = parsed.wiki_leads || {}
+        cache.science_years = parsed.science_years || {}
+      } else if (parsed && typeof parsed === 'object' && (parsed.version === 2 || parsed.version === 3)) {
+        //Upgrade v2/v3 cache: retain Wikidata & leads, re-parse science_years cleanly without Births/Deaths
+        cache.wikidata = parsed.wikidata || {}
+        cache.wiki_leads = parsed.wiki_leads || {}
+        cache.science_years = {}
       } else if (parsed && typeof parsed === 'object') {
         //Upgrade v1 cache: keep full Wikidata claims except re-fetch truncated leads (`...` at end) & accession targets
         cache.wikidata = parsed.wikidata || {}
@@ -774,18 +855,20 @@ export async function enrichUndatedEventsAsync (
     }
   }
 
-  //Collect ranked Wikipedia article links for all remaining undated events (`year >= 500`)
+  //Collect ranked Wikipedia article links for all remaining undated events (`year >= -1000`)
   let wd_titles_set = new Set<string>()
   let ranked_by_idx = new Map<number, string[]>()
   for (let i = 0; i < candidates.length; i++) {
     let ev = candidates[i]
-    if (hasDetailedDate(ev) || !Number.isFinite(ev.year) || ev.year < 500)
+    if (hasDetailedDate(ev) || !Number.isFinite(ev.year) || ev.year < -1000 || /\bexact date unknown\b/i.test(ev.text))
       continue
     if (!ev.raw_links || ev.raw_links.length === 0)
       continue
-    let ranked = rankEventLinks(ev.raw_links, ev.year).slice(0, 3)
+    let max_links = ev.category === 2 ? 5 : 3
+    let fetch_links = ev.category === 2 ? 5 : 2
+    let ranked = rankEventLinks(ev.raw_links, ev.year, ev.category).slice(0, max_links)
     ranked_by_idx.set(i, ranked)
-    for (let k = 0; k < Math.min(2, ranked.length); k++)
+    for (let k = 0; k < Math.min(fetch_links, ranked.length); k++)
       wd_titles_set.add(ranked[k])
   }
 
@@ -812,7 +895,7 @@ export async function enrichUndatedEventsAsync (
       let claims = cache.wikidata[ranked[k]]
       if (!claims || claims.length === 0)
         continue
-      let matched = pickMatchingWikidataClaim(claims, ev.text, ev.year)
+      let matched = pickMatchingWikidataClaim(claims, ev.text, ev.year, ev.category)
       if (matched) {
         ev.date_label = matched.date_label
         ev.year = matched.fractional_year
@@ -822,30 +905,32 @@ export async function enrichUndatedEventsAsync (
     }
   }
 
-  //Tier 3: Batched Wikipedia lead extracts for events STILL undated or only month-level (`year >= 1000`)
+  //Tier 3: Batched Wikipedia lead extracts for events STILL undated or only month-level (`year >= -1000`)
   let hasDayPrecision = (arg0_ev: EnrichableEventCandidate): boolean =>
     Boolean(arg0_ev.date_label && /^\d{1,2}(?:–\d{1,2})?\s+[A-Z]/.test(arg0_ev.date_label))
 
   let lead_titles_set = new Set<string>()
   for (let [idx, ranked] of ranked_by_idx.entries()) {
     let ev = candidates[idx]
-    if (hasDayPrecision(ev) || ev.year < 1000)
+    if (hasDayPrecision(ev) || ev.year < -1000)
       continue
-    for (let k = 0; k < Math.min(2, ranked.length); k++)
+    let lead_limit = ev.category === 2 ? 4 : 2
+    for (let k = 0; k < Math.min(lead_limit, ranked.length); k++)
       lead_titles_set.add(ranked[k])
   }
   let lead_titles = Array.from(lead_titles_set)
   let leads_fetched = await fetchMissingWikiLeadsBatchesAsync(lead_titles, cache)
   for (let [idx, ranked] of ranked_by_idx.entries()) {
     let ev = candidates[idx]
-    if (hasDayPrecision(ev) || ev.year < 1000)
+    if (hasDayPrecision(ev) || ev.year < -1000)
       continue
     let already_has_month = hasDetailedDate(ev)
-    for (let k = 0; k < Math.min(2, ranked.length); k++) {
+    let lead_limit = ev.category === 2 ? 4 : 2
+    for (let k = 0; k < Math.min(lead_limit, ranked.length); k++) {
       let lead = cache.wiki_leads[ranked[k]]
       if (!lead)
         continue
-      let matched = extractDateFromWikiLead(lead, ev.text, ev.year)
+      let matched = extractDateFromWikiLead(lead, ev.text, ev.year, ev.category)
       if (matched) {
         //If Tier 2 already provided a month-level date, only upgrade when Tier 3 finds exact day precision
         let is_day = /^\d{1,2}(?:–\d{1,2})?\s+[A-Z]/.test(matched.date_label)
@@ -859,7 +944,40 @@ export async function enrichUndatedEventsAsync (
     }
   }
 
-  if (wd_fetched > 0 || leads_fetched > 0 || !fs.existsSync(cache_file)) {
+  //Tier 4: Wikipedia `<YEAR>_in_science` exact-date lookup for Science events (`category === 2`, `year >= 1500`)
+  let sci_years_set = new Set<number>()
+  for (let i = 0; i < candidates.length; i++) {
+    let ev = candidates[i]
+    if (ev.category !== 2 || hasDayPrecision(ev) || !Number.isFinite(ev.year))
+      continue
+    let int_yr = Math.trunc(ev.year)
+    if (int_yr >= 1500 && int_yr <= 2026)
+      sci_years_set.add(int_yr)
+  }
+  if (!cache.science_years)
+    cache.science_years = {}
+  let sci_years_fetched = await fetchMissingScienceYearsBatchesAsync(Array.from(sci_years_set), cache.science_years)
+  for (let i = 0; i < candidates.length; i++) {
+    let ev = candidates[i]
+    if (ev.category !== 2 || hasDayPrecision(ev) || !Number.isFinite(ev.year))
+      continue
+    let int_yr = Math.trunc(ev.year)
+    if (int_yr < 1500 || int_yr > 2026)
+      continue
+    let bullets = cache.science_years?.[String(int_yr)]
+    if (!bullets || bullets.length === 0)
+      continue
+    let already_has_month = hasDetailedDate(ev)
+    let matched = matchEventInScienceYearBullets(ev.text, bullets, already_has_month)
+    if (matched) {
+      let cal = buildCalendarDate(int_yr, matched.month, matched.day, matched.end_day)
+      ev.date_label = cal.date_label
+      ev.year = cal.fractional_year
+      tier4++
+    }
+  }
+
+  if (wd_fetched > 0 || leads_fetched > 0 || sci_years_fetched > 0 || !fs.existsSync(cache_file)) {
     try {
       fs.writeFileSync(cache_file, JSON.stringify(cache), 'utf-8')
     } catch (arg0_err) {
@@ -868,11 +986,11 @@ export async function enrichUndatedEventsAsync (
   }
 
   console.log(
-    `[EventsDateEnricher] Enriched ${tier1 + tier2 + tier3} undated events ` +
-    `(tier1_intext=${tier1}, tier2_wikidata=${tier2}, tier3_wikileads=${tier3}; ` +
-    `fetched wd=${wd_fetched}, leads=${leads_fetched})`
+    `[EventsDateEnricher] Enriched ${tier1 + tier2 + tier3 + tier4} undated events ` +
+    `(tier1_intext=${tier1}, tier2_wikidata=${tier2}, tier3_wikileads=${tier3}, tier4_science_years=${tier4}; ` +
+    `fetched wd=${wd_fetched}, leads=${leads_fetched}, sci_years=${sci_years_fetched})`
   )
 
   //Return statement
-  return { tier1, tier2, tier3 }
+  return { tier1, tier2, tier3, tier4 }
 }

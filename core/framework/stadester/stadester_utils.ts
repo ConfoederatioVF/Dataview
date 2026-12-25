@@ -44,10 +44,12 @@ export let resolveStadesterDateQuery = function (
   let year = date_obj.year === 0 ? 1 : date_obj.year
 
   //Function body
+  //During active playback, settlement populations remain strictly annual while capital status reconciles
+  //live from daily border frames, avoiding 15-60x/s daily HTTP storms and abort starvation on slow speeds.
   if (explicit_month !== undefined || explicit_day !== undefined) {
     month = explicit_month
     day = explicit_day
-  } else if (!is_playing || playback_speed <= 0.1) {
+  } else if (!is_playing) {
     if (date_obj.month > 1 || date_obj.day > 1) {
       month = date_obj.month
       day = date_obj.day

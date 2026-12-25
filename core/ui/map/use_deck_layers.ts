@@ -152,6 +152,7 @@ export interface UseDeckLayersParams {
   equalEarthLandGeoJson: any
   excludedCategoryIds?: number[]
   fontReady?: boolean
+  fontVersion?: number
   graticulePaths: { path: [number, number][] }[]
   heightmapConfig: HeightmapConfig
   historicalBordersConfig?: HistoricalBordersConfig
@@ -574,6 +575,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     nat_label_halo,
     nat_label_opacity,
     options.fontReady,
+    options.fontVersion,
     options.historicalBordersData,
     options.lightMode,
     options.overlayGraphRects,
@@ -613,6 +615,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     enable_label_collision,
     label_font_size,
     options.fontReady,
+    options.fontVersion,
     options.overlayGraphRects,
     options.viewState,
     projection,
@@ -690,6 +693,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     nat_label_halo,
     nat_label_opacity,
     options.fontReady,
+    options.fontVersion,
     options.historicalBordersData,
     options.lightMode,
     options.overlayGraphRects,
@@ -710,6 +714,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     : standalone_national_labels_result.occupiedBoxes
 
   //Nelson Native Names Layer (italic Karla, uniform map-consistent halo styling, landward-oriented, non-occluding against Overlay Graphs & Settlement/National Labels)
+  //Quantise to integer calendar year so sub-annual 60 FPS playback does not rerun placement & atlas packing every animation frame
+  let raw_nn_year = options.timelineYear ?? 1950
+  let native_names_year = raw_nn_year < 0 ? Math.floor(raw_nn_year) : Math.max(1, Math.floor(raw_nn_year))
   let computed_native_names_layers = useMemo(() => {
     if (!options.historicalBordersConfig?.showNativeNames || !options.nativeNamesPayload)
       return []
@@ -728,21 +735,22 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       layerZOrder: options.layerZOrder,
       payload: options.nativeNamesPayload,
       projection,
-      timelineYear: options.timelineYear ?? 1950,
+      timelineYear: native_names_year,
       viewState: options.viewState,
       viewport: { height: viewport_h, width: viewport_w },
     })
   }, [
     nat_label_bg_color,
     national_label_occupied_boxes,
+    native_names_year,
     options.activeRasterEntries,
     options.fontReady,
+    options.fontVersion,
     options.historicalBordersConfig?.showNativeNames,
     options.landGeoJson,
     options.layerZOrder,
     options.nativeNamesPayload,
     options.overlayGraphRects,
-    options.timelineYear,
     options.viewState,
     projection,
     stadester_occupied_boxes,
@@ -794,6 +802,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.onHoverCity,
     options.onSelectCity,
     options.fontReady,
+    options.fontVersion,
     options.selectedCityKey,
     options.stadesterBinaryAttributes,
     options.stadesterConfig,
@@ -1271,7 +1280,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           projection,
           heightmapEnabled: heightmap_config.enabled,
           elevationScale: heightmap_config.elevationScale,
-          rasterData: raster?.data,
+          rasterData: heightmap_config.enabled ? raster?.data : null,
           rasterWidth: raster?.width,
           rasterHeight: raster?.height,
           minVal: min_val,

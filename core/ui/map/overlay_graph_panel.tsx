@@ -136,6 +136,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let container_ref = useRef<HTMLDivElement>(null)
   let { format, locale, t } = useLocalisation()
   let hit_targets_ref = useRef<OverlayGraphHitTarget[]>([])
+  let last_draw_ms_ref = useRef<number>(0)
+  let last_draw_static_sig_ref = useRef<string>('')
   let [hover_tip, set_hover_tip] = useState<HoverTooltipState | null>(null)
   let [is_dragging, set_is_dragging] = useState<boolean>(false)
   let [is_hovered, set_is_hovered] = useState<boolean>(false)
@@ -412,6 +414,21 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     }
 
     let dpr = Math.min(2, window.devicePixelRatio || 1)
+    let static_sig = `${panel_w}x${panel_h}:${dpr}:${is_light_mode ? 1 : 0}:${eff_font_scale}:${eff_graph_width_pct}:${window_charts.join(',')}:${win_cfg?.columns || 0}`
+    let now_ms = performance.now()
+    //During live interactive playback, pace 8-chart Canvas 2D redraws to ~30 Hz so map vector rendering stays smooth
+    if (
+      is_playing &&
+      !is_headless_export &&
+      !is_timelapse_exporting &&
+      last_draw_static_sig_ref.current === static_sig &&
+      (now_ms - last_draw_ms_ref.current) < 33
+    ) {
+      return
+    }
+    last_draw_ms_ref.current = now_ms
+    last_draw_static_sig_ref.current = static_sig
+
     let target_pw = Math.max(1, Math.round(panel_w*dpr))
     let target_ph = Math.max(1, Math.round(panel_h*dpr))
     if (canvas.width !== target_pw || canvas.height !== target_ph) {

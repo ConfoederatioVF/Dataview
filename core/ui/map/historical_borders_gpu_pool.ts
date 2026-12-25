@@ -41,7 +41,7 @@ export function setStandbyGpuTimelinePool (arg0_key: string, arg1_pool: DvtlGpuT
   //Function body
   if (standby_gpu_pool_by_key.has(key))
     standby_gpu_pool_by_key.delete(key)
-  for (; standby_gpu_pool_by_key.size >= 4;) {
+  for (; standby_gpu_pool_by_key.size >= 2;) {
     let oldest = standby_gpu_pool_by_key.keys().next().value
     if (oldest !== undefined)
       standby_gpu_pool_by_key.delete(oldest)

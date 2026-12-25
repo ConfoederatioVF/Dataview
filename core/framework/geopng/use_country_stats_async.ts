@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react'
+import { getMaterialisedRasterData } from './raster_pixel_utils.ts'
 import { DecodedRaster } from './types.ts'
 import { CountryFeature, CountryStats, binRasterByMultipleCountries } from './polygon_binning.ts'
 import type { WorkerInMessage, WorkerOutMessage } from './country_stats.worker.ts'
@@ -30,7 +31,11 @@ function isSameRaster (arg0_a: DecodedRaster | null, arg1_b: DecodedRaster | nul
 
   //Return statement
   return (
-    a.data === b.data &&
+    getMaterialisedRasterData(a) === getMaterialisedRasterData(b) &&
+    a.stripeViews === b.stripeViews &&
+    a.deltaStripeViews === b.deltaStripeViews &&
+    a.deltaBaseRaster === b.deltaBaseRaster &&
+    a.deltaIsIdentity === b.deltaIsIdentity &&
     a.width === b.width &&
     a.height === b.height &&
     a.min === b.min &&

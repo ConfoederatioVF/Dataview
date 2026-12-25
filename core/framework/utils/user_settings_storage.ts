@@ -45,6 +45,7 @@ import {
   type UnifiedBorderTierConfig,
 } from '../geopng/types.ts'
 import type { UserRole } from '@common'
+import { areCssColoursEqual } from './colour_utils.ts'
 import {
   VALID_BASEMAPS,
   VALID_BOUNDS_MODES,
@@ -728,13 +729,12 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (typeof raw.borders.showNativeNames === 'boolean')
       b.showNativeNames = raw.borders.showNativeNames
     let sc = parseHexColourToken(raw.borders.strokeColor)
+    if (sc)
+      b.strokeColor = sc
     if (typeof raw.borders.hasCustomStrokeColor === 'boolean') {
       b.hasCustomStrokeColor = raw.borders.hasCustomStrokeColor
-      if (raw.borders.hasCustomStrokeColor && sc)
-        b.strokeColor = sc
-    } else if (sc && sc.toLowerCase() !== '#ffffff') {
+    } else if (sc && !areCssColoursEqual(sc, '#ffffff')) {
       b.hasCustomStrokeColor = true
-      b.strokeColor = sc
     }
     let sw = clampFiniteNumber(raw.borders.strokeWidth, 0, 10)
     if (sw !== undefined)

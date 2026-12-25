@@ -6,6 +6,7 @@
  * - `Timeline_of_post-classical_history`
  * - `Timelines_of_modern_history` ("General timelines" subpages only, strictly excluding
  *   "Timelines of the future" and any year > 2026)
+ * - `Timeline_of_scientific_discoveries` (dedicated Science timeline)
  *
  * Supports bullet lists (`*`, `**`), MediaWiki wikitables (`{| class="wikitable"`),
  * year-based subheadings (`===[[1901]]===`), and `{{section link|...}}` transclusions.
@@ -22,11 +23,32 @@ import fs from 'fs'
 import path from 'path'
 import JSON5 from 'json5'
 import { FilepathDefines } from './filepath_defines.ts'
-import { writeGzipJsonAtomic } from './overlay_graph_compiler.ts'
 import {
   enrichUndatedEventsAsync,
   extractWikitextArticleLinks,
 } from './overlay_graph_events_date_enricher.ts'
+import {
+  parseRecentScienceYearCandidates,
+  selectStrategicWeeklyScienceEvents,
+  type RecentScienceCandidate,
+  type RecentScienceConfig,
+} from './overlay_graph_events_recent_science.ts'
+import {
+  applyExactDateOverrides,
+  applyManualEventCuration,
+  buildManualAddedEventItems,
+  writeOverlayEventsPlainTextFiles,
+  type ExactDateOverrideRule,
+  type ManualAddedEventSpec,
+  type ManualEventCurationRule,
+} from './overlay_graph_events_curation.ts'
+import {
+  convertMathTagsToPlainText,
+  findSemanticDuplicateEventIndex,
+  getDateLabelPrecision,
+  isDateOfDeathEvent,
+  preprocessTimelineWikitext,
+} from './overlay_graph_events_science_helpers.ts'
 import type {
   OverlayGraphEventCategory,
   OverlayGraphEventItem,
@@ -34,15 +56,19 @@ import type {
 } from './overlay_graph_cache_types.ts'
 
 interface EventClassificationConfig {
+  exactDateOverrides: ExactDateOverrideRule[]
   excludedTitleFragments: string[]
   keywords: {
     inventions: string[]
     politics: string[]
     society: string[]
   }
+  manualAddedEvents: ManualAddedEventSpec[]
+  manualEventCuration: ManualEventCurationRule[]
   maxEventLength: number
   maxYear: number
   minYear: number
+  recentScience?: RecentScienceConfig
   sectionHeadingHints: {
     inventions: string[]
     politics: string[]
@@ -53,6 +79,7 @@ interface EventClassificationConfig {
 interface ParsedEventCandidate {
   category: OverlayGraphEventCategory
   date_label?: string
+  is_supplemental?: boolean
   raw_links?: string[]
   text: string
   year: number
@@ -60,6 +87,8 @@ interface ParsedEventCandidate {
 
 interface WikiTargetSpec {
   default_category?: OverlayGraphEventCategory
+  force_category?: OverlayGraphEventCategory
+  is_supplemental?: boolean
   max_year?: number
   min_year?: number
   only_sections?: string[]
@@ -131,8 +160,9 @@ function buildFullDateInfo (
   let fractional_year = Math.round((Math.round(arg0_signed_year) + frac)*1000)/1000
   let date_label: string
   if (day !== null) {
-    date_label = arg3_day_range_end
-      ? `${day}–${arg3_day_range_end} ${month_name} ${yr_str}`
+    let end_day_num = arg3_day_range_end ? parseInt(arg3_day_range_end, 10) : NaN
+    date_label = (Number.isFinite(end_day_num) && end_day_num > day && end_day_num <= 31)
+      ? `${day}–${end_day_num} ${month_name} ${yr_str}`
       : `${day} ${month_name} ${yr_str}`
   } else {
     date_label = `${month_name} ${yr_str}`
@@ -145,7 +175,9 @@ let WIKI_USER_AGENT = 'ConfoederatioDataview/1.0 (https://confoederatio.org; his
 
 
 /**
- * Compiles `data/overlay_graph/overlay_graph_events.json.gz` from Wikipedia timeline wikitext.
+ * Scrapes Wikipedia timeline wikitext and writes the plaintext Historical Events files
+ * (`overlay_graph_events_politics.txt`, `overlay_graph_events_society.txt`,
+ * `overlay_graph_events_science.txt`) into `data/overlay_graph/`.
  *
  * @param {{ config_dir?: string; force_refetch?: boolean }} [arg0_options]
  *
@@ -162,8 +194,8 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
 
   //Declare local instance variables
   let cfg = loadEventClassificationConfig(config_dir)
-  let out_path = getEventsCachePath()
-  let raw_cache_dir = path.join(path.dirname(out_path), 'wiki_raw')
+  let out_dir = getEventsOutputDir()
+  let raw_cache_dir = path.join(out_dir, 'wiki_raw')
   let t0 = Date.now()
 
   //Function body
@@ -186,6 +218,14 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
       targets.push(mt)
   }
 
+  //Append dedicated Wikipedia Science discoveries timeline after general timelines
+  targets.push({
+    default_category: 2,
+    force_category: 2,
+    is_supplemental: true,
+    title: 'Timeline_of_scientific_discoveries',
+  })
+
   console.log(
     `[OverlayGraphEventsCompiler] Parsing ${targets.length} Wikipedia timeline pages: ` +
     `${targets.map((arg0_t) => arg0_t.title).join(', ')}`
@@ -200,7 +240,15 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
       let wt = await fetchWikiPageWikitextAsync(spec.title, raw_cache_dir, force_refetch)
       if (!wt)
         continue
-      let parsed = parseTimelineWikitext(wt, spec.title, cfg, spec.only_sections, spec.default_category)
+      let parsed = parseTimelineWikitext(
+        wt,
+        spec.title,
+        cfg,
+        spec.only_sections,
+        spec.default_category,
+        spec.force_category,
+        Boolean(spec.is_supplemental)
+      )
       if (spec.min_year !== undefined || spec.max_year !== undefined) {
         let min_y = spec.min_year ?? -Infinity
         let max_y = spec.max_year ?? Infinity
@@ -215,10 +263,75 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
     }
   }
 
-  //Enrich year-only events with verified British English calendar dates (in-text -> Wikidata -> Wikipedia leads)
+  //Enrich year-only events with verified British English calendar dates (in-text -> Wikidata -> Wikipedia leads -> Year-in-science)
   await enrichUndatedEventsAsync(all_candidates, raw_cache_dir, force_refetch)
+  let overrides_applied = applyExactDateOverrides(all_candidates, cfg.exactDateOverrides)
+  if (overrides_applied > 0)
+    console.log(`[OverlayGraphEventsCompiler] Applied ${overrides_applied} verified exact-date overrides from event_overrides.json5.`)
+
+  //Extract 2023–2025 Science milestones strategically capped at 1 event per ISO week
+  if (cfg.recentScience && Array.isArray(cfg.recentScience.pages) && cfg.recentScience.pages.length > 0) {
+    let recent_pool: RecentScienceCandidate[] = []
+    for (let i = 0; i < cfg.recentScience.pages.length; i++) {
+      let rp = cfg.recentScience.pages[i]
+      try {
+        let wt = await fetchWikiPageWikitextAsync(rp.title, raw_cache_dir, force_refetch)
+        if (!wt)
+          continue
+        let parsed_recent = parseRecentScienceYearCandidates(wt, rp.year, cfg.recentScience)
+        for (let j = 0; j < parsed_recent.length; j++)
+          recent_pool.push(parsed_recent[j])
+        if (!loaded_sources.includes(rp.title))
+          loaded_sources.push(rp.title)
+      } catch (arg0_err) {
+        console.error(`[OverlayGraphEventsCompiler] Failed fetching/parsing recent science page ${rp.title}:`, arg0_err)
+      }
+    }
+    let weekly_selected = selectStrategicWeeklyScienceEvents(
+      recent_pool,
+      all_candidates,
+      cfg.recentScience.maxPerWeek || 1
+    )
+    console.log(
+      `[OverlayGraphEventsCompiler] Selected ${weekly_selected.length} strategic weekly Science events ` +
+      `(from ${recent_pool.length} candidates across 2023–2025, max ${cfg.recentScience.maxPerWeek || 1}/week).`
+    )
+    for (let i = 0; i < weekly_selected.length; i++)
+      all_candidates.push(weekly_selected[i])
+  }
 
   let deduped = deduplicateAndSortEvents(all_candidates, cfg)
+  let curated = applyManualEventCuration(deduped, cfg.manualEventCuration)
+  deduped = curated.events
+  let manual_added = buildManualAddedEventItems(cfg.manualAddedEvents)
+  if (manual_added.length > 0) {
+    let added_count = 0
+    for (let i = 0; i < manual_added.length; i++) {
+      let ma = manual_added[i]
+      let ma_sig = `${Math.trunc(ma.y)}|${ma.t.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 36)}`
+      let dup = deduped.some((arg0_e) =>
+        `${Math.trunc(arg0_e.y)}|${arg0_e.t.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 36)}` === ma_sig
+      )
+      if (!dup) {
+        deduped.push(ma)
+        added_count++
+      }
+    }
+    if (added_count > 0) {
+      deduped.sort((arg0_a, arg1_b) => {
+        if (arg0_a.y !== arg1_b.y)
+          return arg0_a.y - arg1_b.y
+        return arg0_a.t.localeCompare(arg1_b.t)
+      })
+      console.log(`[OverlayGraphEventsCompiler] Added ${added_count} manually curated gap-fill events from event_overrides.json5.`)
+    }
+  }
+  if (curated.removed > 0 || curated.moved > 0 || curated.reworded > 0) {
+    console.log(
+      `[OverlayGraphEventsCompiler] Applied manual curation ` +
+      `(removed=${curated.removed}, moved=${curated.moved}, reworded=${curated.reworded}).`
+    )
+  }
   let cat_counts = [0, 0, 0]
   for (let i = 0; i < deduped.length; i++)
     cat_counts[deduped[i].c]++
@@ -230,12 +343,12 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
     version: 1,
   }
 
-  writeGzipJsonAtomic(out_path, payload)
-  let bytes = fs.existsSync(out_path) ? fs.statSync(out_path).size : 0
+  let txt_paths = writeOverlayEventsPlainTextFiles(deduped, out_dir, payload.compiled_at)
   console.log(
-    `[OverlayGraphEventsCompiler] Wrote ${path.basename(out_path)} ` +
-    `(${deduped.length} events: politics=${cat_counts[0]}, society=${cat_counts[1]}, inventions=${cat_counts[2]}; ` +
-    `${(bytes/1024).toFixed(1)} KB) in ${((Date.now() - t0)/1000).toFixed(1)}s.`
+    `[OverlayGraphEventsCompiler] Wrote plaintext timelines ` +
+    `(${deduped.length} events: politics=${cat_counts[0]}, society=${cat_counts[1]}, inventions=${cat_counts[2]}): ` +
+    `${txt_paths.map((arg0_p) => path.basename(arg0_p)).join(', ')} ` +
+    `in ${((Date.now() - t0)/1000).toFixed(1)}s.`
   )
 
   //Return statement
@@ -244,17 +357,16 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
 
 
 /**
- * Resolves the on-disk gzip cache path for the Historical Events overlay cache.
+ * Resolves the on-disk output directory for the Historical Events plaintext timelines.
  *
  * @returns {string}
  */
-export function getEventsCachePath (): string {
+export function getEventsOutputDir (): string {
   //Declare local instance variables
   let defines = FilepathDefines.get()
-  let dir = defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', 'overlay_graph')
 
   //Return statement
-  return path.join(dir, 'overlay_graph_events.json.gz')
+  return defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', 'overlay_graph')
 }
 
 
@@ -407,10 +519,11 @@ function cleanWikitext (arg0_raw: string): string {
   let s = String(arg0_raw || '')
 
   //Function body
-  //Remove HTML comments, <timeline> blocks, and <ref> blocks
+  //Remove HTML comments, <timeline> blocks, and <ref> blocks; convert <math> into readable text
   s = s.replace(/<!--[\s\S]*?-->/g, '')
   s = s.replace(/<ref\b[^>]*\/>/gi, '')
   s = s.replace(/<ref\b[^>]*>[\s\S]*?<\/ref>/gi, '')
+  s = convertMathTagsToPlainText(s)
   s = s.replace(/<br\s*\/?>/gi, ' ')
   s = s.replace(/<\/?[a-z][^>]*>/gi, '')
 
@@ -427,6 +540,10 @@ function cleanWikitext (arg0_raw: string): string {
     s = s.replace(/\{\{(?:circa|c\.)\}\}/gi, '~')
     s = s.replace(/\{\{(?:BCE|BC)\}\}/gi, 'BC')
     s = s.replace(/\{\{(?:CE|AD)\}\}/gi, 'AD')
+    s = s.replace(/\{\{pi\}\}/gi, 'π')
+    s = s.replace(/\{\{frac\|([^|}]+)\|([^|}]+)\|([^|}]+)\}\}/gi, '$1 $2/$3')
+    s = s.replace(/\{\{frac\|([^|}]+)\|([^|}]+)\}\}/gi, '$1/$2')
+    s = s.replace(/\{\{val\|([^|}]+)(?:\|[^}]*)?\}\}/gi, (_arg0_m, arg1_val) => String(arg1_val || '').trim())
     s = s.replace(/\{\{(?:convert|cvt)\|([^|}]+)\|([^|}]+)(?:\|[^}]*)?\}\}/gi, (_arg0_m, arg1_val, arg2_unit) => {
       return `${String(arg1_val || '').trim()} ${String(arg2_unit || '').trim()}`
     })
@@ -487,7 +604,7 @@ function deduplicateAndSortEvents (
 
   //Declare local instance variables
   let out: OverlayGraphEventItem[] = []
-  let seen = new Set<string>()
+  let seen = new Map<string, number>()
 
   //Function body
   for (let i = 0; i < items.length; i++) {
@@ -516,6 +633,9 @@ function deduplicateAndSortEvents (
       .trim()
     if (txt.length < 12)
       continue
+    //Exclude biographical dates of death from the Science timeline
+    if (it.category === 2 && isDateOfDeathEvent(txt))
+      continue
     if (txt.length > cfg.maxEventLength) {
       let cut = txt.slice(0, cfg.maxEventLength)
       let sent_idx = -1
@@ -534,9 +654,9 @@ function deduplicateAndSortEvents (
       } else {
         let sp = cut.lastIndexOf(' ')
         let trimmed = (sp > 80 ? cut.slice(0, sp) : cut).replace(/[,;:\s.-]+$/, '')
-        //Trim dangling trailing conjunctions/prepositions/articles so clauses never end mid-phrase
-        for (let pass = 0; pass < 3; pass++) {
-          let next_t = trimmed.replace(/\s+(?:a|about|an|and|are|as|at|but|by|for|from|in|into|is|its|of|on|or|that|the|their|to|was|were|which|with)$/i, '')
+        //Trim dangling trailing conjunctions/prepositions/articles/participles so clauses never end mid-phrase
+        for (let pass = 0; pass < 4; pass++) {
+          let next_t = trimmed.replace(/\s+(?:a|about|aiming|an|and|are|as|at|becoming|but|by|for|from|in|including|into|is|it|its|leading|making|marking|of|offering|on|or|providing|revealing|showing|such|that|the|their|these|they|this|those|to|using|was|were|which|with)$/i, '')
           if (next_t === trimmed)
             break
           trimmed = next_t.replace(/[,;:\s.-]+$/, '')
@@ -545,18 +665,40 @@ function deduplicateAndSortEvents (
       }
     }
 
+    let cleaned_date = it.date_label
+      ? it.date_label.trim().replace(/^(?:c\.|circa|ca\.?)\s*/i, '~').replace(/^~\s+/, '~')
+      : undefined
     let sig = `${int_yr}|${txt.toLowerCase().replace(/[^a-z0-9]+/g, '').slice(0, 48)}`
-    if (seen.has(sig))
+    let existing_idx = seen.get(sig)
+    if (existing_idx === undefined) {
+      let sem_idx = findSemanticDuplicateEventIndex(out, txt, yr, it.category, Boolean(it.is_supplemental), cleaned_date)
+      if (sem_idx >= 0)
+        existing_idx = sem_idx
+    }
+    if (existing_idx !== undefined) {
+      let prev_rec = out[existing_idx]
+      //Prefer exact calendar date over approximate or year-only date when merging duplicates
+      if (getDateLabelPrecision(cleaned_date) > getDateLabelPrecision(prev_rec.d)) {
+        prev_rec.y = yr
+        if (cleaned_date)
+          prev_rec.d = cleaned_date
+        else
+          delete prev_rec.d
+      }
+      //Ensure matched scientific discoveries remain in the Science column
+      if (it.category === 2 && prev_rec.c !== 2)
+        prev_rec.c = 2
       continue
-    seen.add(sig)
+    }
 
     let rec: OverlayGraphEventItem = {
       c: it.category,
       t: txt,
       y: yr,
     }
-    if (it.date_label)
-      rec.d = it.date_label.trim().replace(/^(?:c\.|circa|ca\.?)\s*/i, '~').replace(/^~\s+/, '~')
+    if (cleaned_date)
+      rec.d = cleaned_date
+    seen.set(sig, out.length)
     out.push(rec)
   }
 
@@ -755,12 +897,15 @@ function loadEventClassificationConfig (arg0_config_dir: string): EventClassific
   //Declare local instance variables
   let cfg_path = path.join(config_dir, 'overlay_graph', 'event_overrides.json5')
   let fallback: EventClassificationConfig = {
+    exactDateOverrides: [],
     excludedTitleFragments: ['future', 'far_future', '3rd_millennium'],
     keywords: {
       inventions: ['invent', 'discover', 'science', 'printing', 'steam engine', 'vaccine', 'space', 'internet'],
       politics: ['war', 'battle', 'treaty', 'empire', 'kingdom', 'republic', 'dynasty', 'independence', 'revolution'],
       society: ['religion', 'church', 'university', 'culture', 'plague', 'famine', 'art', 'philosophy', 'slavery'],
     },
+    manualAddedEvents: [],
+    manualEventCuration: [],
     maxEventLength: 190,
     maxYear: 2026,
     minYear: -10000,
@@ -779,11 +924,15 @@ function loadEventClassificationConfig (arg0_config_dir: string): EventClassific
   try {
     let parsed = JSON5.parse(fs.readFileSync(cfg_path, 'utf-8'))
     return {
+      exactDateOverrides: Array.isArray(parsed.exactDateOverrides) ? parsed.exactDateOverrides : fallback.exactDateOverrides,
       excludedTitleFragments: parsed.excludedTitleFragments || fallback.excludedTitleFragments,
       keywords: parsed.keywords || fallback.keywords,
+      manualAddedEvents: Array.isArray(parsed.manualAddedEvents) ? parsed.manualAddedEvents : fallback.manualAddedEvents,
+      manualEventCuration: Array.isArray(parsed.manualEventCuration) ? parsed.manualEventCuration : fallback.manualEventCuration,
       maxEventLength: parsed.maxEventLength || fallback.maxEventLength,
       maxYear: parsed.maxYear ?? fallback.maxYear,
       minYear: parsed.minYear ?? fallback.minYear,
+      recentScience: parsed.recentScience || undefined,
       sectionHeadingHints: parsed.sectionHeadingHints || fallback.sectionHeadingHints,
     }
   } catch (arg0_err) {
@@ -829,22 +978,32 @@ function parseLeadingYearExpression (
     }
   }
 
-  //Handle "Late 4th millennium BC: ..." or "Late 24th century BC: ..."
-  let mil_m = text.match(/^(?:(early|mid|late)\s+)?(\d+)(?:st|nd|rd|th)\s+(millennium|century)\s+(BC|BCE|AD|CE)?\s*[:–—-]\s*(.+)$/i)
+  //Handle "Late 4th millennium BC: ...", "12th century: ...", "By the 4th century: ...", "4th – 3rd century BC: ...", "1st to 4th century: ..."
+  let mil_m = text.match(/^(?:by\s+(?:the\s+)?)?(?:(early|mid|late)\s+)?(\d+)(?:st|nd|rd|th)(?:\s*(?:[–-]|to)\s*(\d+)(?:st|nd|rd|th))?\s+(millennium|centur(?:y|ies))(?:\s+(BC|BCE|AD|CE))?\s*[:–—-]+\s*(.+)$/i)
   if (mil_m) {
     let mod = (mil_m[1] || 'mid').toLowerCase()
     let ord = parseInt(mil_m[2], 10)
-    let unit = mil_m[3].toLowerCase()
-    let era = (mil_m[4] || (default_bc ? 'BC' : 'AD')).toUpperCase()
+    let ord2 = mil_m[3] ? parseInt(mil_m[3], 10) : null
+    let unit = mil_m[4].toLowerCase().startsWith('millennium') ? 'millennium' : 'century'
+    let era = (mil_m[5] || (default_bc ? 'BC' : 'AD')).toUpperCase()
     let is_bc = era === 'BC' || era === 'BCE'
     let span = unit === 'millennium' ? 1000 : 100
-    let offset = mod === 'early' ? 0.15 : (mod === 'late' ? 0.85 : 0.5)
-    let yr = is_bc
-      ? -(ord*span - Math.round(span*offset))
-      : ((ord - 1)*span + Math.round(span*offset))
+    let yr: number
+    if (ord2 !== null && Number.isFinite(ord2)) {
+      let y1 = is_bc ? -(ord*span - Math.round(span*0.5)) : ((ord - 1)*span + Math.round(span*0.5))
+      let y2 = is_bc ? -(ord2*span - Math.round(span*0.5)) : ((ord2 - 1)*span + Math.round(span*0.5))
+      yr = Math.round((y1 + y2)/2)
+    } else {
+      let offset = mod === 'early' ? 0.15 : (mod === 'late' ? 0.85 : 0.5)
+      yr = is_bc
+        ? -(ord*span - Math.round(span*offset))
+        : ((ord - 1)*span + Math.round(span*offset))
+    }
+    if (yr === 0)
+      yr = is_bc ? -1 : 1
     return {
       date_label: `~${Math.abs(yr)}${is_bc ? 'BC' : 'AD'}`,
-      rest: mil_m[5].trim(),
+      rest: mil_m[6].trim(),
       year: yr,
     }
   }
@@ -893,22 +1052,29 @@ function parseLeadingYearExpression (
     }
   }
 
-  //Handle "~3200 BC: ...", "c. 3200 BC: ...", "10,000 BC – 9000 BC: ...", "9200 BC – 9000 BC: ...", "3000 – 2500 BC: ...", "470~469 BC: ...", "200s: ...", "1914"
-  let yr_re = /^(?:(c\.?|circa|ca\.?|about|~)\s*)?(\d{1,2},\d{3}|\d{1,5})s?(?:\s*(BC|BCE|AD|CE))?(?:\s*[–~-]\s*(?:(?:c\.?|~)\s*)?(\d{1,2},\d{3}|\d{1,5})\s*(BC|BCE|AD|CE)?)?\s*(BC|BCE|AD|CE)?(?:\s*\([^)]*\))?(?:\s*[:–—-]\s*(.*)|$)/i
+  //Handle "~3200 BC: ...", "c. 3200 BC: ...", "By 499: ...", "10,000 BC – 9000 BC: ...", "9200 BC – 9000 BC: ...", "3000 – 2500 BC: ...", "470~469 BC: ...", "1220s: ...", "2002:– ...", "1914"
+  let yr_re = /^(?:(c\.?|circa|ca\.?|about|by|~)\s*)?(\d{1,2},\d{3}|\d{1,5})(s)?(?:\s*(BC|BCE|AD|CE))?(?:\s*[–~-]\s*(?:(?:c\.?|~)\s*)?(\d{1,2},\d{3}|\d{1,5})\s*(BC|BCE|AD|CE)?)?\s*(BC|BCE|AD|CE)?(?:\s*\([^)]*\))?(?:\s*[:–—-]+\s*(.*)|$)/i
   let m = text.match(yr_re)
   if (!m)
     return null
 
-  let circa = Boolean(m[1])
+  let circa = Boolean(m[1] || m[3])
   let num1 = parseInt(m[2].replace(/,/g, ''), 10)
-  let era_tok = (m[3] || m[5] || m[6] || '').toUpperCase()
-  let rest = (m[7] || '').trim()
+  let era_tok = (m[4] || m[6] || m[7] || '').toUpperCase()
+  let rest = (m[8] || '').trim()
 
   if (!Number.isFinite(num1) || num1 === 0 || num1 > 10000)
     return null
 
   //Check whether the match had an explicit range/era/BC-AD or colon separator when prose follows
-  if (!era_tok && rest.length > 0 && num1 < 100 && !page_title.includes('ancient') && !page_title.includes('post-classical'))
+  if (
+    !era_tok &&
+    rest.length > 0 &&
+    num1 < 100 &&
+    !page_title.includes('ancient') &&
+    !page_title.includes('post-classical') &&
+    !page_title.includes('scientific_discoveries')
+  )
     return null
 
   let is_bc = false
@@ -916,7 +1082,12 @@ function parseLeadingYearExpression (
     is_bc = true
   else if (era_tok === 'AD' || era_tok === 'CE')
     is_bc = false
-  else if (page_title.includes('ancient') || page_title.includes('prehistory') || page_title.includes('inventions'))
+  else if (
+    page_title.includes('ancient') ||
+    page_title.includes('prehistory') ||
+    page_title.includes('inventions') ||
+    page_title.includes('scientific_discoveries')
+  )
     is_bc = default_bc
   else if (num1 > 2026)
     is_bc = true
@@ -994,15 +1165,16 @@ function extractLeadingMonthDayPrefix (
   //Pattern 1: `Month Day(–Day)? (:|-|,)? rest` e.g. `January 1: ...`, `May 14: ...`, `June: ...`, `April – ...`
   let p_md = txt.match(
     new RegExp(
-      `^(?:(?:early|mid|late)[\\s-]+)?(${MONTH_NAMES})(?:\\s+(\\d{1,2})(?:\\s*\\([^)]*\\))?)?(?:\\s*[–-]\\s*(?:${MONTH_NAMES}\\s+)?(\\d{1,2}))?(?:\\s*\\([^)]*\\))?(?:\\s*[:–—,-]\\s*(.*)|$)`,
+      `^(?:(?:early|mid|late)[\\s-]+)?(${MONTH_NAMES})(?:\\s+(\\d{1,2})(?:\\s*\\([^)]*\\))?)?(?:\\s*[–-]\\s*(?:(${MONTH_NAMES})\\s+)?(\\d{1,2}))?(?:\\s*\\([^)]*\\))?(?:\\s*[:–—,-]\\s*(.*)|$)`,
       'i'
     )
   )
   if (p_md) {
     let m_idx = parseMonthIndex(p_md[1])
     let day_val = p_md[2] ? parseInt(p_md[2], 10) : null
-    let end_day = p_md[3] || null
-    let rest = (p_md[4] || '').trim()
+    let end_month = p_md[3] || null
+    let end_day = (!end_month && p_md[4]) ? p_md[4] : null
+    let rest = (p_md[5] || '').trim()
     //Require either explicit separator + rest OR standalone date-only token (e.g. `24 August` or `October 30:`)
     let has_sep_or_end = rest.length > 0 || p_md[0].length === txt.length
     if (m_idx >= 0 && has_sep_or_end && (day_val === null || (day_val >= 1 && day_val <= 31))) {
@@ -1175,14 +1347,18 @@ function parseTimelineWikitext (
   arg1_page_title: string,
   arg2_cfg: EventClassificationConfig,
   arg3_only_sections?: string[],
-  arg4_default_category?: OverlayGraphEventCategory
+  arg4_default_category?: OverlayGraphEventCategory,
+  arg5_force_category?: OverlayGraphEventCategory,
+  arg6_is_supplemental?: boolean
 ): ParsedEventCandidate[] {
   //Convert from parameters
   let cfg = arg2_cfg
   let default_category = arg4_default_category
+  let force_category = arg5_force_category
+  let is_supplemental = Boolean(arg6_is_supplemental)
   let only_sections = arg3_only_sections
   let page_title = arg1_page_title
-  let wt = arg0_wikitext
+  let wt = preprocessTimelineWikitext(arg0_wikitext)
 
   //Declare local instance variables
   let active_subdate: { date_label: string; year: number } | null = null
@@ -1190,7 +1366,12 @@ function parseTimelineWikitext (
   let active_year_from_heading = false
   let active_year_label: string | undefined
   let page_low = page_title.toLowerCase()
-  let current_era_bc = page_low.includes('ancient') || page_low.includes('prehistory') || page_low.includes('inventions')
+  let current_era_bc = (
+    page_low.includes('ancient') ||
+    page_low.includes('prehistory') ||
+    page_low.includes('inventions') ||
+    page_low.includes('scientific_discoveries')
+  )
   let current_heading = ''
   let current_top_section = ''
   let in_skipped_section = Boolean(only_sections && only_sections.length > 0)
@@ -1323,9 +1504,13 @@ function parseTimelineWikitext (
       }
 
       if (parsed_date.rest.length >= 12) {
+        let resolved_cat = force_category !== undefined
+          ? force_category
+          : classifyEventCategory(parsed_date.rest, `${current_top_section} ${current_heading}`, cfg, default_category)
         results.push({
-          category: classifyEventCategory(parsed_date.rest, `${current_top_section} ${current_heading}`, cfg, default_category),
+          category: resolved_cat,
           date_label: parsed_date.date_label,
+          is_supplemental,
           raw_links: bullet_links,
           text: parsed_date.rest,
           year: parsed_date.year,
@@ -1346,9 +1531,13 @@ function parseTimelineWikitext (
         if (depth === 1)
           active_subdate = null
         if (extracted.rest.length >= 12) {
+          let resolved_cat = force_category !== undefined
+            ? force_category
+            : classifyEventCategory(extracted.rest, `${current_top_section} ${current_heading}`, cfg, default_category)
           results.push({
-            category: classifyEventCategory(extracted.rest, `${current_top_section} ${current_heading}`, cfg, default_category),
+            category: resolved_cat,
             date_label: extracted.date_label,
+            is_supplemental,
             raw_links: bullet_links,
             text: extracted.rest,
             year: extracted.year,
@@ -1362,9 +1551,13 @@ function parseTimelineWikitext (
         continue
       let use_label = (depth === 2 && active_subdate) ? active_subdate.date_label : active_year_label
       let use_year = (depth === 2 && active_subdate) ? active_subdate.year : active_year
+      let resolved_cat = force_category !== undefined
+        ? force_category
+        : classifyEventCategory(cleaned, `${current_top_section} ${current_heading}`, cfg, default_category)
       results.push({
-        category: classifyEventCategory(cleaned, `${current_top_section} ${current_heading}`, cfg, default_category),
+        category: resolved_cat,
         date_label: use_label,
+        is_supplemental,
         raw_links: bullet_links,
         text: cleaned,
         year: use_year,

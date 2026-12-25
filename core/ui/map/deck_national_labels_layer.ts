@@ -544,6 +544,7 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
         textureParameters: {
           magFilter: 'linear',
           minFilter: 'linear',
+          mipmapFilter: 'none',
         } as any,
         updateTriggers: {
           getIcon: [atlas_result.snapshot.version],

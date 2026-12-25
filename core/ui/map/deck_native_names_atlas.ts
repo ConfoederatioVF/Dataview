@@ -41,7 +41,7 @@ export interface NativeLabelAtlasSnapshot {
 let ATLAS_DPR = 2
 let ATLAS_INITIAL_H = 1024
 let ATLAS_MAX_H = 4096
-let ATLAS_PAD_PX = 2
+let ATLAS_PAD_PX = 4
 let ATLAS_WIDTH = 2048
 let HALO_OUTER_PX = 2.0
 let MAX_SPRITE_ENTRIES = 1200
@@ -58,10 +58,57 @@ let atlas_version = 0
 let atlas_x = ATLAS_PAD_PX
 let atlas_y = ATLAS_PAD_PX
 let last_published_canvas: HTMLCanvasElement | null = null
+let last_published_mapping: Record<string, NativeLabelSpriteEntry> = {}
 let last_published_version = -1
+let pending_font_loads: Set<string> = new Set()
 let scratch_canvas: HTMLCanvasElement | null = null
 let scratch_ctx: CanvasRenderingContext2D | null = null
 let sprite_count = 0
+
+
+/**
+ * Verifies via `document.fonts.check` that the requested Karla italic face covering `arg1_text`
+ * is genuinely loaded before allowing the sprite to be cached under the final `'1'` key.
+ * Prevents Chrome from permanently caching Arial Bold Italic fallback sprites while
+ * `karla_italic_latin.woff2` or `karla_italic_latin_ext.woff2` is still loading.
+ *
+ * @param {string} arg0_font_css
+ * @param {string} arg1_text
+ * @param {boolean} arg2_font_ready
+ *
+ * @returns {boolean}
+ */
+function isItalicLabelFontLoaded (arg0_font_css: string, arg1_text: string, arg2_font_ready: boolean): boolean {
+  //Convert from parameters
+  let font_css = arg0_font_css
+  let font_ready = arg2_font_ready
+  let text = arg1_text
+
+  //Guard clauses
+  if (!font_ready)
+    return false
+  if (typeof document === 'undefined' || !document.fonts || typeof document.fonts.check !== 'function')
+    return true
+
+  //Function body
+  try {
+    if (document.fonts.check(font_css, text))
+      return true
+    if (typeof document.fonts.load === 'function') {
+      let has_non_latin1 = /[^\u0000-\u00FF]/.test(text)
+      let load_sig = `${font_css}|${has_non_latin1 ? text : 'latin'}`
+      if (!pending_font_loads.has(load_sig)) {
+        if (pending_font_loads.size >= 512)
+          pending_font_loads.clear()
+        pending_font_loads.add(load_sig)
+        document.fonts.load(font_css, text).catch(() => {})
+      }
+    }
+    return false
+  } catch {
+    return font_ready
+  }
+}
 
 
 /**
@@ -164,19 +211,22 @@ function packLabelSprite (
 
   //Declare local instance variables
   let dpr = ATLAS_DPR
-  let font_family = font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif'
   let font_size_px = Math.max(5, Math.round(req.fontSizePx*2)/2)
   let halo_a = Math.max(0, Math.min(1, req.haloAlpha))
   let halo_b = Math.max(0, Math.min(255, Math.round(req.haloRgb[2])))
   let halo_g = Math.max(0, Math.min(255, Math.round(req.haloRgb[1])))
   let halo_r = Math.max(0, Math.min(255, Math.round(req.haloRgb[0])))
+  let scaled_font_px = font_size_px*dpr
   let text = req.shortName
   let text_a = Math.max(0, Math.min(1, req.textAlpha !== undefined ? req.textAlpha : 0.97))
   let text_b = Math.max(0, Math.min(255, Math.round(req.textRgb[2])))
   let text_g = Math.max(0, Math.min(255, Math.round(req.textRgb[1])))
   let text_r = Math.max(0, Math.min(255, Math.round(req.textRgb[0])))
+  let check_font_css = `italic 600 ${scaled_font_px}px "Karla"`
+  let effective_font_ready = isItalicLabelFontLoaded(check_font_css, text, font_ready)
+  let font_family = effective_font_ready ? '"Karla", sans-serif' : '"Karla", Arial, sans-serif'
   let key = (
-    `${font_ready ? '1' : '0'}|${font_size_px.toFixed(1)}|` +
+    `${effective_font_ready ? '1' : '0'}|${font_size_px.toFixed(1)}|` +
     `${halo_r},${halo_g},${halo_b},${Math.round(halo_a*100)}|` +
     `${text_r},${text_g},${text_b},${Math.round(text_a*100)}|${text}`
   )
@@ -186,7 +236,6 @@ function packLabelSprite (
     return existing
 
   //Function body
-  let scaled_font_px = font_size_px*dpr
   let font_css = `italic 600 ${scaled_font_px}px ${font_family}`
   scratch_ctx.font = font_css
   let metrics = scratch_ctx.measureText(text)
@@ -205,8 +254,10 @@ function packLabelSprite (
     ? metrics.actualBoundingBoxDescent
     : scaled_font_px*0.28
 
-  let sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.max(16, Math.ceil(left_ext + right_ext + pad_x*2)))
-  let sprite_h = Math.max(16, Math.ceil(ascent + descent + pad_y*2))
+  let raw_sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.max(16, Math.ceil(left_ext + right_ext + pad_x*2)))
+  let raw_sprite_h = Math.max(16, Math.ceil(ascent + descent + pad_y*2))
+  let sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.ceil(raw_sprite_w/dpr)*dpr)
+  let sprite_h = Math.ceil(raw_sprite_h/dpr)*dpr
 
   if (sprite_count >= MAX_SPRITE_ENTRIES)
     resetAtlas()
@@ -366,6 +417,7 @@ export function ensureNativeLabelAtlasForItems (
       pub_ctx.drawImage(atlas_master_canvas, 0, 0)
     }
     last_published_canvas = pub
+    last_published_mapping = { ...atlas_mapping }
     last_published_version = atlas_version
   }
 
@@ -374,7 +426,7 @@ export function ensureNativeLabelAtlasForItems (
     entries,
     snapshot: {
       canvas: last_published_canvas,
-      mapping: atlas_mapping,
+      mapping: last_published_mapping,
       version: atlas_version,
     },
   }

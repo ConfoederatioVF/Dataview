@@ -22,6 +22,7 @@ import {
   DEFAULT_OVERLAY_DATE_CONFIG,
   normaliseBorderDatasetId,
   resolveHistoricalBordersAppearance,
+  resolveStadesterBubbleSizeBounds,
   type AppMode,
   type BinningConfig,
   type BoundsMode,
@@ -39,6 +40,7 @@ import {
   type StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
+import { areCssColoursEqual } from '@framework/utils/colour_utils.ts'
 import {
   applyLegacyStorageSnapshot,
   buildMapSettingsExportJson,
@@ -565,10 +567,10 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
         : (cur.layers.defacto_borders || cur.layers.detailed_borders || ATLAS_CONFIG?.defacto_borders || ATLAS_CONFIG?.detailed_borders)
     let resolved_border_appearance = resolveHistoricalBordersAppearance(border_layer, DEFAULT_HISTORICAL_BORDERS_CONFIG)
     let basemap_default_stroke = getDefaultBorderColourForBasemap(next_basemap, resolved_border_appearance.strokeColor)
-    let has_custom_stroke = (b?.hasCustomStrokeColor !== undefined)
-      ? Boolean(b.hasCustomStrokeColor)
-      : Boolean(b?.strokeColor && b.strokeColor.toLowerCase() !== basemap_default_stroke.toLowerCase())
-    let next_stroke_color = (has_custom_stroke && b?.strokeColor) ? b.strokeColor : basemap_default_stroke
+    let has_explicit_stroke = Boolean(typeof b?.strokeColor === 'string' && b.strokeColor.trim().length > 0)
+    let has_custom_stroke = Boolean(b?.hasCustomStrokeColor) ||
+      Boolean(has_explicit_stroke && !areCssColoursEqual(b!.strokeColor, basemap_default_stroke))
+    let next_stroke_color = has_explicit_stroke ? b!.strokeColor! : basemap_default_stroke
     let next_borders_enabled = b?.enabled !== undefined ? Boolean(b.enabled) : cur.default_borders_enabled
 
     cur.set_historical_borders_config({
@@ -595,8 +597,10 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
     let st = us?.stadester ?? pu.stadester
     let stadester_layer = cur.layers.stadester || STADESTER_CONFIG?.stadester
     let stad_opts = stadester_layer?.display_options || {}
+    let stad_bubble_bounds = resolveStadesterBubbleSizeBounds(stadester_layer)
+    let raw_import_bs = st?.bubbleSize ?? stad_opts.bubble_size ?? stad_opts.bubbleSize ?? 0.4
     cur.set_stadester_config({
-      bubbleSize: st?.bubbleSize ?? stad_opts.bubble_size ?? stad_opts.bubbleSize ?? 0.4,
+      bubbleSize: Math.min(stad_bubble_bounds.max, Math.max(stad_bubble_bounds.min, raw_import_bs)),
       capitalColorMode: st?.capitalColorMode ?? stad_opts.capital_color_mode ?? stad_opts.capitalColorMode ?? 'state',
       capitalConstantColor: st?.capitalConstantColor ?? stad_opts.capital_constant_color ?? stad_opts.capitalConstantColor ?? '#FFDC00',
       colorMode: st?.colorMode ?? stad_opts.color_mode ?? stad_opts.colorMode ?? 'growth',

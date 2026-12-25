@@ -251,13 +251,15 @@ function pumpLiveHead (arg0_state: RasterPlaybackState, arg1_callbacks: Playback
     if (can_advance) {
       state.last_displayed_year = target.targetYear
       state.last_displayed_sel_part = target.selPart
+      let preserve = buildPreserveKeys(state, target.cacheKey)
+      cullRasterCache(callbacks.cache, preserve, true)
       callbacks.onCommitFrame(
         cached,
         target.targetYear,
         target.cacheKey,
         target.layerId,
         target.selPart,
-        buildPreserveKeys(state, target.cacheKey)
+        preserve
       )
     }
     pumpLookahead(state, callbacks)

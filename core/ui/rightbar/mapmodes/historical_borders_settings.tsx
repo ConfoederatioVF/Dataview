@@ -144,10 +144,9 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
             value={stroke_color}
             presets={PRESET_COLOURS.map((arg0_c) => ({ hex: arg0_c.colour, label: t.mapmodes.borders.colours[arg0_c.key] || arg0_c.label }))}
             onChange={(arg0_next_color) => {
-              let is_custom = !areCssColoursEqual(arg0_next_color, default_stroke_color)
               on_change_config((arg0_prev) => ({
                 ...arg0_prev,
-                hasCustomStrokeColor: is_custom,
+                hasCustomStrokeColor: true,
                 strokeColor: arg0_next_color,
               }))
             }}
@@ -165,10 +164,9 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
                 type="button"
                 onClick={() => {
                   let next_rgba = normaliseCssColourToRgba(arg0_item.colour)
-                  let is_custom = !areCssColoursEqual(next_rgba, default_stroke_color)
                   on_change_config((arg0_prev) => ({
                     ...arg0_prev,
-                    hasCustomStrokeColor: is_custom,
+                    hasCustomStrokeColor: true,
                     strokeColor: next_rgba,
                   }))
                 }}

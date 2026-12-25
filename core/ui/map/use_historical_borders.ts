@@ -60,6 +60,7 @@ export let useHistoricalBorders = function (
     isOgCapture?: boolean
     isPlaying?: boolean
     playbackSpeed?: number
+    playbackYearsPerSec?: number
     projection?: ProjectionType
     snapToKeyframes?: boolean
     strokeColor?: string
@@ -99,6 +100,7 @@ export let useHistoricalBorders = function (
   let is_og_capture = Boolean(options.isOgCapture)
   let is_playing = Boolean(options.isPlaying)
   let playback_speed = options.playbackSpeed ?? 1
+  let playback_years_per_sec = options.playbackYearsPerSec
   let active_timeline_window_ref = useRef<{ dataset: string; end: number; key: string; mode: 'idle_prewarm' | 'playback' | 'prefetch'; received_first_batch: boolean; start: number; started_ms: number; zoom_tag: string } | null>(null)
   let completed_timeline_keys_ref = useRef<Set<string>>(new Set())
   let failed_timeline_keys_ref = useRef<Set<string>>(new Set())
@@ -178,7 +180,7 @@ export let useHistoricalBorders = function (
     let raw_year = d_obj.year
     let e_year = raw_year
     if (is_annual_playback && is_binary_ds) {
-      let win = resolveStadesterPlaybackWindow(raw_year, is_mobile, use_short_tl_window)
+      let win = resolveStadesterPlaybackWindow(raw_year, is_mobile, use_short_tl_window, playback_years_per_sec)
       if (win.step > 1)
         e_year = snapYearToAlignedWindow(raw_year, win)
     }
@@ -187,7 +189,7 @@ export let useHistoricalBorders = function (
     let raw_ts = UfDate.getTimestamp({ day: d_obj.day, hour: 0, minute: 0, month: d_obj.month, year: raw_year })
     let t_ts = UfDate.getTimestamp({ day: e_day, hour: 0, minute: 0, month: e_month, year: e_year })
     return { e_day, e_month, e_year, raw_ts, t_ts }
-  }, [is_annual_playback, is_binary_ds, is_mobile, is_subadmin, timeline_year, use_short_tl_window])
+  }, [is_annual_playback, is_binary_ds, is_mobile, is_subadmin, playback_years_per_sec, timeline_year, use_short_tl_window])
   effective_year = date_fields.e_year
   effective_month = date_fields.e_month
   effective_day = date_fields.e_day
@@ -367,7 +369,8 @@ export let useHistoricalBorders = function (
       deleteClientBordersCacheEntry(resolved_key)
     }
 
-    //1b. Skip duplicate per-year borders.bin once the covering annual DVTL1 pack has delivered batch 0 OR has already been streaming >= 600 ms
+    //1b. Skip duplicate per-year borders.bin briefly while the covering annual DVTL1 pack is actively arriving,
+    //but never starve the playhead if a pack takes longer than 1,5 s to emit the current year
     let active_tl = active_timeline_window_ref.current
     let active_tl_age = active_tl ? (Date.now() - active_tl.started_ms) : 0
     if (
@@ -377,7 +380,7 @@ export let useHistoricalBorders = function (
       target.is_annual_playback &&
       active_tl &&
       active_tl.mode !== 'idle_prewarm' &&
-      (active_tl.received_first_batch || (active_tl_age >= 600 && active_tl_age < 5000)) &&
+      active_tl_age < 1500 &&
       active_tl.dataset === target.dataset &&
       active_tl.zoom_tag === target.zoom_tag &&
       target.year >= active_tl.start &&
@@ -802,21 +805,26 @@ export let useHistoricalBorders = function (
     if (!tl_playback_state_ref.current.active || timeline_in_flight_ref.current.size > 0)
       return
     let cur_yr = tl_playback_state_ref.current.year
-    let base_win = resolveStadesterPlaybackWindow(cur_yr, is_mobile, use_short_tl_window)
+    let base_win = resolveStadesterPlaybackWindow(cur_yr, is_mobile, use_short_tl_window, playback_years_per_sec)
     if (base_win.endYear >= 2026)
       return
+    let win_span = Math.max(1, base_win.endYear - base_win.startYear)
+    let rem_yrs = base_win.endYear - cur_yr
     if (is_mobile || use_short_tl_window) {
-      let win_span = Math.max(1, base_win.endYear - base_win.startYear)
-      if ((base_win.endYear - cur_yr) > Math.max(20, win_span*0.65))
+      if (rem_yrs > Math.max(20, win_span*0.65))
         return
-      let next_win = resolveStadesterPlaybackWindow(base_win.endYear + 1, is_mobile, use_short_tl_window)
+      let next_win = resolveStadesterPlaybackWindow(base_win.endYear + 1, is_mobile, use_short_tl_window, playback_years_per_sec)
       request_timeline_window(next_win.startYear, next_win.endYear, next_win.step, 'prefetch')
       return
     }
-    //Desktop global: continuously pipeline up to 4 windows ahead (<= 400 frames <= 440 LRU) so heavy packs arrive early even on slow WAN
+    //Desktop global: prefetch 1 window ahead once past the midpoint (2 when >= 40 yrs/s) so heavy future packs never starve the worker or evict the playhead
+    let yps = playback_years_per_sec ?? 10
+    if (rem_yrs > Math.max(20, win_span*0.55) && yps < 30)
+      return
+    let max_ahead = yps >= 40 ? 2 : 1
     let cursor_end = base_win.endYear
-    for (let ahead = 0; ahead < 4 && cursor_end < 2026 && timeline_in_flight_ref.current.size === 0; ahead++) {
-      let next_win = resolveStadesterPlaybackWindow(cursor_end + 1, false, false)
+    for (let ahead = 0; ahead < max_ahead && cursor_end < 2026 && timeline_in_flight_ref.current.size === 0; ahead++) {
+      let next_win = resolveStadesterPlaybackWindow(cursor_end + 1, false, false, playback_years_per_sec)
       let status = request_timeline_window(next_win.startYear, next_win.endYear, next_win.step, 'prefetch')
       if (status !== 'covered')
         break
@@ -829,18 +837,18 @@ export let useHistoricalBorders = function (
       return
     if (timeline_in_flight_ref.current.size > 0)
       updateBordersTimelinePriorityYear(effective_year)
-    let win = resolveStadesterPlaybackWindow(effective_year, is_mobile, use_short_tl_window)
+    let win = resolveStadesterPlaybackWindow(effective_year, is_mobile, use_short_tl_window, playback_years_per_sec)
     let cur_status = request_timeline_window(win.startYear, win.endYear, win.step, 'playback')
     if (cur_status === 'covered' && timeline_in_flight_ref.current.size === 0)
       schedule_tl_prefetch_ref.current()
-  }, [effective_year, is_active, is_annual_playback, is_binary_ds, is_mobile, request_timeline_window, use_short_tl_window])
+  }, [effective_year, is_active, is_annual_playback, is_binary_ds, is_mobile, playback_years_per_sec, request_timeline_window, use_short_tl_window])
 
   //Idle background prewarm for desktop binary timeline window (ADM0 and Subadmin, global AND zoomed-in) after initial paint settles
   let has_borders_loaded = Boolean(borders_data)
   useEffect(() => {
     if (is_og_capture || is_playing || is_mobile || !is_active || !is_binary_ds || !has_borders_loaded)
       return
-    let win = resolveStadesterPlaybackWindow(effective_year, false, use_short_tl_window)
+    let win = resolveStadesterPlaybackWindow(effective_year, false, use_short_tl_window, playback_years_per_sec)
     let idle_id: number | null = null
     let timer_id = setTimeout(() => {
       let run_prewarm = () => {

@@ -6,8 +6,10 @@ import {
   HistoricalBordersConfig,
   normaliseBorderDatasetId,
   resolveHistoricalBordersAppearance,
+  resolveStadesterBubbleSizeBounds,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
+import { areCssColoursEqual } from '@framework/utils/colour_utils.ts'
 import { applyLayerLegend, isCategoricalLegendType, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
 import { applyServerDataVersions } from '@framework/stadester/stadester_cache_version.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
@@ -122,6 +124,7 @@ export interface UseAppLayersSyncOptions {
   default_stadester_enabled: boolean
   initial_url_state?: ParsedUrlState
   is_mobile: boolean
+  is_playing?: boolean
   raster_pipeline_ref?: React.MutableRefObject<any>
   set_color_palette: React.Dispatch<React.SetStateAction<ColorPalette>>
   set_data_format?: React.Dispatch<React.SetStateAction<DataFormat>>
@@ -152,6 +155,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   let default_stadester_enabled = arg0_options.default_stadester_enabled
   let initial_url_state = arg0_options.initial_url_state
   let is_mobile = arg0_options.is_mobile
+  let is_playing = Boolean(arg0_options.is_playing)
   let raster_pipeline_ref = arg0_options.raster_pipeline_ref
   let set_color_palette = arg0_options.set_color_palette
   let set_historical_borders_config = arg0_options.set_historical_borders_config
@@ -191,6 +195,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   let [is_layers_hydrated, set_is_layers_hydrated] = useState<boolean>(Boolean(preloaded_layers))
   let [is_loading_layers, set_is_loading_layers] = useState<boolean>(false)
   let is_layers_revalidating_ref = useRef<boolean>(false)
+  let is_playing_ref = useRef<boolean>(is_playing)
+  is_playing_ref.current = is_playing
   let last_applied_legend_key_ref = useRef<string>('')
   let latest_layers_sig_ref = useRef<string>(
     typeof window !== 'undefined' && typeof (window as any).__DATAVIEW_INITIAL_LAYERS_SIG__ === 'string'
@@ -283,22 +289,29 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           }
         }
         let resolved_appearance: Partial<HistoricalBordersConfig> = border_layer ? resolveHistoricalBordersAppearance(border_layer, arg0_prev) : {}
-        let next_stroke = resolveEffectiveBorderStrokeColour(
-          basemap_ref.current,
-          resolved_appearance.strokeColor,
-          arg0_prev.strokeColor,
-          arg0_prev.hasCustomStrokeColor
-        )
+        let has_prev_stroke = typeof arg0_prev.strokeColor === 'string' && arg0_prev.strokeColor.trim().length > 0
+        let next_stroke = has_prev_stroke
+          ? arg0_prev.strokeColor
+          : resolveEffectiveBorderStrokeColour(
+              basemap_ref.current,
+              resolved_appearance.strokeColor,
+              arg0_prev.strokeColor,
+              arg0_prev.hasCustomStrokeColor
+            )
         let next_dataset = (layer_id === 'subadmin_borders' && isSubadminBorderDatasetId(arg0_prev.dataset))
           ? normaliseBorderDatasetId(arg0_prev.dataset)
           : norm_id
         return {
-          ...arg0_prev,
           ...resolved_appearance,
+          ...arg0_prev,
           dataset: next_dataset,
           display_options: border_layer?.display_options || arg0_prev.display_options,
           enabled: true,
+          fillOpacityRange: resolved_appearance.fillOpacityRange ?? arg0_prev.fillOpacityRange,
+          fillOpacityStep: resolved_appearance.fillOpacityStep ?? arg0_prev.fillOpacityStep,
           strokeColor: next_stroke,
+          strokeWidthRange: resolved_appearance.strokeWidthRange ?? arg0_prev.strokeWidthRange,
+          strokeWidthStep: resolved_appearance.strokeWidthStep ?? arg0_prev.strokeWidthStep,
         }
       })
       return
@@ -496,23 +509,30 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             ? (layers_map.dejure_borders || layers_map.simplified_borders || layers_map.statistical_borders)
             : (layers_map.defacto_borders || layers_map.detailed_borders))
         let resolved_appearance = border_layer ? resolveHistoricalBordersAppearance(border_layer, arg0_prev) : undefined
-        let effective_stroke = resolveEffectiveBorderStrokeColour(
+        let default_stroke = resolveEffectiveBorderStrokeColour(
           basemap_ref.current,
           resolved_appearance?.strokeColor,
           arg0_prev.strokeColor,
           arg0_prev.hasCustomStrokeColor
         )
+        let has_prev_stroke = typeof arg0_prev.strokeColor === 'string' && arg0_prev.strokeColor.trim().length > 0
+        let preserved_stroke = has_prev_stroke ? arg0_prev.strokeColor : default_stroke
         let base_next = (!border_layer)
-          ? { ...arg0_prev, dataset: norm_ds, strokeColor: effective_stroke }
+          ? { ...arg0_prev, dataset: norm_ds, strokeColor: preserved_stroke }
           : {
               ...resolved_appearance,
               ...arg0_prev,
               dataset: norm_ds,
               display_options: border_layer.display_options || arg0_prev.display_options,
-              strokeColor: effective_stroke,
+              fillOpacityRange: resolved_appearance?.fillOpacityRange ?? arg0_prev.fillOpacityRange,
+              fillOpacityStep: resolved_appearance?.fillOpacityStep ?? arg0_prev.fillOpacityStep,
+              strokeColor: preserved_stroke,
+              strokeWidthRange: resolved_appearance?.strokeWidthRange ?? arg0_prev.strokeWidthRange,
+              strokeWidthStep: resolved_appearance?.strokeWidthStep ?? arg0_prev.strokeWidthStep,
             }
         if (!url_b)
           return areHydratedConfigsEqual(arg0_prev, base_next) ? arg0_prev : base_next
+        let resolved_url_stroke = (url_b.strokeColor !== undefined) ? url_b.strokeColor : base_next.strokeColor
         let merged_b = {
           ...base_next,
           borderStrokesAboveSettlements: (url_b.borderStrokesAboveSettlements !== undefined)
@@ -520,14 +540,14 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             : base_next.borderStrokesAboveSettlements,
           enabled: (url_b.enabled !== undefined) ? url_b.enabled : base_next.enabled,
           fillOpacity: (url_b.fillOpacity !== undefined) ? url_b.fillOpacity : base_next.fillOpacity,
-          hasCustomStrokeColor: (url_b.hasCustomStrokeColor !== undefined)
-            ? Boolean(url_b.hasCustomStrokeColor)
-            : (url_b.strokeColor !== undefined ? url_b.strokeColor.toLowerCase() !== effective_stroke.toLowerCase() : base_next.hasCustomStrokeColor),
+          hasCustomStrokeColor: Boolean(url_b.hasCustomStrokeColor) ||
+            Boolean(url_b.strokeColor !== undefined && !areCssColoursEqual(url_b.strokeColor, default_stroke)) ||
+            Boolean(base_next.hasCustomStrokeColor),
           lineStyle: (url_b.lineStyle !== undefined) ? url_b.lineStyle : base_next.lineStyle,
           prefixedNationalLabels: (url_b.prefixedNationalLabels !== undefined) ? Boolean(url_b.prefixedNationalLabels) : base_next.prefixedNationalLabels,
           showNationalLabels: (url_b.showNationalLabels !== undefined) ? Boolean(url_b.showNationalLabels) : base_next.showNationalLabels,
           showNativeNames: (url_b.showNativeNames !== undefined) ? Boolean(url_b.showNativeNames) : base_next.showNativeNames,
-          strokeColor: (url_b.strokeColor !== undefined) ? url_b.strokeColor : base_next.strokeColor,
+          strokeColor: resolved_url_stroke,
           strokeWidth: (url_b.strokeWidth !== undefined) ? url_b.strokeWidth : base_next.strokeWidth,
           unifiedTiers: (url_b.unifiedTiers !== undefined) ? url_b.unifiedTiers : base_next.unifiedTiers,
         }
@@ -539,13 +559,18 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
         STADESTER_CONFIG.stadester = stadester_layer
       if (stadester_layer && stadester_layer.display_options) {
         let opts = stadester_layer.display_options
+        let bubble_bounds = resolveStadesterBubbleSizeBounds(stadester_layer)
         let apply_initial_defaults = !stadester_defaults_applied_ref.current
         let url_s = initial_url_state?.stadester
         stadester_defaults_applied_ref.current = true
         set_stadester_config((arg0_prev) => {
+          let raw_merged_bs = apply_initial_defaults ? (opts.bubble_size ?? opts.bubbleSize ?? arg0_prev.bubbleSize) : arg0_prev.bubbleSize
+          let clamped_merged_bs = (typeof raw_merged_bs === 'number' && Number.isFinite(raw_merged_bs))
+            ? Math.min(bubble_bounds.max, Math.max(bubble_bounds.min, raw_merged_bs))
+            : raw_merged_bs
           let merged_stad: StadesterConfig = {
             ...arg0_prev,
-            bubbleSize: apply_initial_defaults ? (opts.bubble_size ?? opts.bubbleSize ?? arg0_prev.bubbleSize) : arg0_prev.bubbleSize,
+            bubbleSize: clamped_merged_bs,
             capitalColorMode: apply_initial_defaults ? (opts.capital_color_mode ?? opts.capitalColorMode ?? arg0_prev.capitalColorMode) : arg0_prev.capitalColorMode,
             capitalConstantColor: apply_initial_defaults ? (opts.capital_constant_color ?? opts.capitalConstantColor ?? arg0_prev.capitalConstantColor) : arg0_prev.capitalConstantColor,
             colorMode: apply_initial_defaults ? (opts.color_mode ?? opts.colorMode ?? arg0_prev.colorMode) : arg0_prev.colorMode,
@@ -577,9 +602,12 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           }
           if (!apply_initial_defaults || !url_s)
             return areHydratedConfigsEqual(arg0_prev, merged_stad) ? arg0_prev : merged_stad
+          let raw_final_bs = url_s.bubbleSize ?? merged_stad.bubbleSize
           let final_stad = {
             ...merged_stad,
-            bubbleSize: url_s.bubbleSize ?? merged_stad.bubbleSize,
+            bubbleSize: (typeof raw_final_bs === 'number' && Number.isFinite(raw_final_bs))
+              ? Math.min(bubble_bounds.max, Math.max(bubble_bounds.min, raw_final_bs))
+              : raw_final_bs,
             capitalColorMode: url_s.capitalColorMode ?? merged_stad.capitalColorMode,
             capitalConstantColor: url_s.capitalConstantColor ?? merged_stad.capitalConstantColor,
             colorMode: url_s.colorMode ?? merged_stad.colorMode,
@@ -717,19 +745,17 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           ? (next_layers.dejure_borders || next_layers.simplified_borders || next_layers.statistical_borders)
           : (next_layers.defacto_borders || next_layers.detailed_borders))
       if (!border_layer)
-        return { ...arg0_prev, dataset: norm_ds }
+        return arg0_prev.dataset === norm_ds ? arg0_prev : { ...arg0_prev, dataset: norm_ds }
       let resolved_appearance = resolveHistoricalBordersAppearance(border_layer, arg0_prev)
+      //Preserve all active user options (especially strokeColor, strokeWidth, fillOpacity) across HMR and live reloads
       let next_border_cfg = {
-        ...resolved_appearance,
         ...arg0_prev,
         dataset: norm_ds,
         display_options: border_layer.display_options || arg0_prev.display_options,
-        strokeColor: resolveEffectiveBorderStrokeColour(
-          basemap_ref.current,
-          resolved_appearance.strokeColor,
-          arg0_prev.strokeColor,
-          arg0_prev.hasCustomStrokeColor
-        ),
+        fillOpacityRange: resolved_appearance.fillOpacityRange ?? arg0_prev.fillOpacityRange,
+        fillOpacityStep: resolved_appearance.fillOpacityStep ?? arg0_prev.fillOpacityStep,
+        strokeWidthRange: resolved_appearance.strokeWidthRange ?? arg0_prev.strokeWidthRange,
+        strokeWidthStep: resolved_appearance.strokeWidthStep ?? arg0_prev.strokeWidthStep,
       }
       return areHydratedConfigsEqual(arg0_prev, next_border_cfg) ? arg0_prev : next_border_cfg
     })
@@ -739,10 +765,15 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
       STADESTER_CONFIG.stadester = stadester_layer
     if (stadester_layer && stadester_layer.display_options) {
       let opts = stadester_layer.display_options
+      let bubble_bounds = resolveStadesterBubbleSizeBounds(stadester_layer)
       set_stadester_config((arg0_prev) => {
+        let raw_bs = arg0_prev.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize
+        let next_bs = (typeof raw_bs === 'number' && Number.isFinite(raw_bs))
+          ? Math.min(bubble_bounds.max, Math.max(bubble_bounds.min, raw_bs))
+          : raw_bs
         let next_stad_cfg: StadesterConfig = {
           ...arg0_prev,
-          bubbleSize: arg0_prev.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize,
+          bubbleSize: next_bs,
           capitalColorMode: arg0_prev.capitalColorMode ?? opts.capital_color_mode ?? opts.capitalColorMode,
           capitalConstantColor: arg0_prev.capitalConstantColor ?? opts.capital_constant_color ?? opts.capitalConstantColor,
           colorMode: arg0_prev.colorMode ?? opts.color_mode ?? opts.colorMode,
@@ -825,6 +856,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     }
     let poll_interval_ms = import.meta.hot ? 5000 : 3000
     let poll_handle = setInterval(() => {
+      if (is_playing_ref.current)
+        return
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden')
         return
       void revalidate_layers_from_server(false)

@@ -17,6 +17,7 @@ import { COORDINATE_SYSTEM, OrbitViewport, WebMercatorViewport } from '@deck.gl/
 import { IconLayer } from '@deck.gl/layers'
 import { resolveNativeNameForYear } from '@framework/atlas/polity_short_names.ts'
 import { projectEqualEarth } from '@framework/geopng/equal_earth.ts'
+import { readRasterPixelDirect } from '@framework/geopng/raster_pixel_utils.ts'
 import type { ActiveRasterRenderEntry, ProjectionType } from '@framework/geopng/types.ts'
 import { SmoothGlobeViewport } from '@framework/stadester/SmoothGlobeViewport.ts'
 import {
@@ -232,56 +233,7 @@ function prepareOrderedRasterSamplers (
  * @returns {number}
  */
 function sampleRasterPixelDirect (arg0_raster: any, arg1_px: number, arg2_py: number): number {
-  let r = arg0_raster
-  if (!r || r.width <= 0 || r.height <= 0)
-    return NaN
-  let px = arg1_px
-  let py = arg2_py
-  let w = r.width
-
-  //Zero-allocation GPU-delta raster read (base + RG8 Int16 delta)
-  if (r.deltaBaseRaster) {
-    let base_val = sampleRasterPixelDirect(r.deltaBaseRaster, px, py)
-    if (!Number.isFinite(base_val))
-      return NaN
-    if (r.deltaIsIdentity)
-      return base_val
-    if (r.deltaRg8Data) {
-      let di = (py*w + px)*2
-      let hi = r.deltaRg8Data[di]
-      let lo = r.deltaRg8Data[di + 1]
-      let u16 = (hi << 8) | lo
-      let s16 = u16 >= 32768 ? (u16 - 65536) : u16
-      return base_val + s16
-    }
-    return base_val
-  }
-
-  //Zero-allocation O(1) stripe lookup so native name luminance sampling NEVER triggers lazy 37 MB .data stitching
-  let stripes = r.stripeViews
-  if (Array.isArray(stripes) && stripes.length > 0) {
-    for (let s = 0; s < stripes.length; s++) {
-      let sv = stripes[s]
-      if (!sv || py < sv.y0 || py >= sv.y0 + sv.rows)
-        continue
-      let local_idx = (py - sv.y0)*w + px
-      if (sv.u8 && local_idx < sv.u8.length)
-        return sv.u8[local_idx]
-      if (sv.f32 && local_idx < sv.f32.length)
-        return sv.f32[local_idx]
-      return NaN
-    }
-  }
-
-  //Fallback ONLY when rawUint8Data / data is already materialized as an own data property (not a lazy getter!)
-  let idx = py*w + px
-  let u8_desc = Object.getOwnPropertyDescriptor(r, 'rawUint8Data')
-  if (u8_desc && 'value' in u8_desc && u8_desc.value && r.gpuTextureFormat === 'r8unorm')
-    return u8_desc.value[idx]
-  let f32_desc = Object.getOwnPropertyDescriptor(r, 'data')
-  if (f32_desc && 'value' in f32_desc && f32_desc.value && idx < f32_desc.value.length)
-    return f32_desc.value[idx]
-  return NaN
+  return readRasterPixelDirect(arg0_raster, arg1_px, arg2_py)
 }
 
 function sampleRasterValueAt (arg0_entry: ActiveRasterRenderEntry, arg1_lon: number, arg2_lat: number): number {
@@ -907,6 +859,7 @@ export function buildNativeNamesLayers (arg0_options: BuildNativeNamesLayerOptio
       textureParameters: {
         magFilter: 'linear',
         minFilter: 'linear',
+        mipmapFilter: 'none',
       } as any,
       updateTriggers: {
         getIcon: [atlas_result.snapshot.version],

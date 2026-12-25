@@ -10,6 +10,7 @@ import {
   invertEqualEarth,
   transformGeometryToEqualEarth,
 } from '@framework/geopng/equal_earth.ts'
+import { hasRasterPixelData } from '@framework/geopng/raster_pixel_utils.ts'
 import { type CityPoint, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
 import { MAP_CONFIG, getDefaultBorderColourForBasemap } from '@common'
 import { getAppViewportSize, getTouchCssPixelScale, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
@@ -187,6 +188,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let palette = props.palette
   let pick_radius = props.pickRadius
   let playback_speed = props.playbackSpeed ?? 1
+  let playback_years_per_sec = props.playbackYearsPerSec
   let projection = props.projection
   let raster = props.raster
   let raster_bounds = props.rasterBounds
@@ -339,34 +341,63 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }
   let is_rsna_active = Boolean(active_layer_obj?.type === 'vector.rsna')
-  let [fonts_ready, set_fonts_ready] = useState<boolean>(() => {
-    if (typeof document === 'undefined' || !document.fonts)
+  let checkRequiredMapFonts = () => {
+    if (typeof document === 'undefined' || !document.fonts || typeof document.fonts.check !== 'function')
       return true
-    return document.fonts.status === 'loaded'
-  })
+    try {
+      return (
+        document.fonts.check('600 14px "Karla"', 'London') &&
+        document.fonts.check('italic 600 14px "Karla"', 'Lake Chad') &&
+        document.fonts.check('600 14px "Karla"', 'Āčōśț') &&
+        document.fonts.check('italic 600 14px "Karla"', 'Āčōśț')
+      )
+    } catch {
+      return document.fonts.status === 'loaded'
+    }
+  }
+  let [fonts_ready, set_fonts_ready] = useState<boolean>(() => checkRequiredMapFonts())
+  let [font_version, set_font_version] = useState<number>(0)
 
   useEffect(() => {
-    if (fonts_ready || typeof document === 'undefined' || !document.fonts)
+    if (typeof document === 'undefined' || !document.fonts)
       return
     let cancelled = false
     let markReady = () => {
-      if (!cancelled)
-        set_fonts_ready(true)
+      if (cancelled)
+        return
+      set_fonts_ready(true)
+      set_font_version((arg0_v) => arg0_v + 1)
     }
-    let fallback_timer = setTimeout(markReady, 1500)
-    Promise.all([
-      document.fonts.ready,
-      document.fonts.load('600 14px Karla').catch(() => []),
-      document.fonts.load('700 14px Karla').catch(() => []),
-      document.fonts.load('italic 500 14px Karla').catch(() => []),
-    ])
-      .then(markReady)
-      .catch(markReady)
+    let handleLoadingDone = () => {
+      if (!cancelled)
+        set_font_version((arg0_v) => arg0_v + 1)
+    }
+    if (typeof document.fonts.addEventListener === 'function')
+      document.fonts.addEventListener('loadingdone', handleLoadingDone)
+
+    let fallback_timer: ReturnType<typeof setTimeout> | null = null
+    if (!checkRequiredMapFonts()) {
+      fallback_timer = setTimeout(markReady, 2000)
+      Promise.all([
+        document.fonts.load('600 14px "Karla"', 'London').catch(() => []),
+        document.fonts.load('700 14px "Karla"', 'London').catch(() => []),
+        document.fonts.load('italic 600 14px "Karla"', 'Lake Chad').catch(() => []),
+        document.fonts.load('600 14px "Karla"', 'Āčōśț').catch(() => []),
+        document.fonts.load('italic 600 14px "Karla"', 'Āčōśț').catch(() => []),
+      ])
+        .then(markReady)
+        .catch(markReady)
+    } else if (!fonts_ready) {
+      markReady()
+    }
     return () => {
       cancelled = true
-      clearTimeout(fallback_timer)
+      if (fallback_timer)
+        clearTimeout(fallback_timer)
+      if (typeof document.fonts.removeEventListener === 'function')
+        document.fonts.removeEventListener('loadingdone', handleLoadingDone)
     }
-  }, [fonts_ready])
+  }, [])
 
   let view_state_mgmt = useMapViewState({
     allCamerasRef: props.allCamerasRef,
@@ -469,6 +500,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       isOgCapture: Boolean(props.isOgCapture),
       isPlaying: is_playing,
       playbackSpeed: playback_speed,
+      playbackYearsPerSec: playback_years_per_sec,
       projection,
       snapToKeyframes: snap_to_keyframes,
       strokeColor: historical_borders_config?.strokeColor,
@@ -851,10 +883,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let is_raster_displayed = Boolean(
     !is_rsna_active &&
     !is_land_surface_vector &&
-    raster &&
-    raster.data &&
-    raster.width > 0 &&
-    raster.height > 0 &&
+    hasRasterPixelData(raster) &&
     (opacity === undefined || opacity > 0)
   )
   let sample_max_val: number | undefined
@@ -1202,6 +1231,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     isOgCapture: Boolean(props.isOgCapture),
     isPlaying: is_playing,
     playbackSpeed: playback_speed,
+    playbackYearsPerSec: playback_years_per_sec,
     prefixedNationalLabels: use_prefixed_national_labels,
     projection,
     selectedCityKey: selected_city_key,
@@ -1645,6 +1675,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     equalEarthLandGeoJson: equal_earth_land_geo_json,
     excludedCategoryIds: props.excludedCategoryIds,
     fontReady: fonts_ready,
+    fontVersion: font_version,
     graticulePaths: graticule_paths,
     heightmapConfig: heightmap_config,
     historicalBordersConfig: historical_borders_config,

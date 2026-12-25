@@ -70,6 +70,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let is_og_capture = Boolean(options.isOgCapture)
   let is_playing = Boolean(options.isPlaying)
   let playback_speed = options.playbackSpeed ?? 1
+  let playback_years_per_sec = options.playbackYearsPerSec
   let prefixed_national_labels = Boolean(options.prefixedNationalLabels)
   let projection = options.projection
   let selected_city_key = options.selectedCityKey || null
@@ -203,7 +204,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
   let timeline_prebake = useStadesterTimelinePrebake({
     borderDataset: effective_border_dataset, config, dataset: effective_dataset, effectiveYear: effective_year, hasResult: has_result, includeAliases: effective_include_aliases,
     includePointsArray: include_points_array, isOgCapture: is_og_capture, isPlaying: is_playing, isViewportActive: is_viewport_active,
-    maxCities: effective_max_cities, minPop: effective_min_pop, playbackSpeed: playback_speed, prefixedNationalLabels: prefixed_national_labels, projection,
+    maxCities: effective_max_cities, minPop: effective_min_pop, playbackSpeed: playback_speed, playbackYearsPerSec: playback_years_per_sec, prefixedNationalLabels: prefixed_national_labels, projection,
     selectedCityKey: selected_city_key, stadesterRevision: stadester_revision + worker_epoch, viewState: view_state,
     viewportBudget: viewport_budget, windowH: window_h, windowW: window_w, workerRef: worker_ref,
   })
@@ -609,7 +610,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
       cancelStream(false)
       return
     }
-    if (is_playing && (playback_speed > 0.1 || prebuilt_frame || is_timeline_active_for_year)) {
+    if (is_playing && (prebuilt_frame || is_timeline_active_for_year)) {
       cancelStream(false)
       return
     }

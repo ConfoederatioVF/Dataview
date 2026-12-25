@@ -72,6 +72,7 @@ export interface SubadminBinarySlice {
     json_bytes: Uint8Array
     json_offsets: Uint32Array
     meta_ids: Uint32Array
+    parsed_cache?: Array<any>
   } | null
   materialized_cache: Map<number, HistoricalBorderFeature>
   month: number
@@ -567,22 +568,28 @@ export function materializeBinaryFeature (
       adm0_extra = slice.adm0_meta[f_idx]
     } else if (slice.lazy_adm0_meta && f_idx < slice.lazy_adm0_meta.meta_ids.length) {
       let mid = slice.lazy_adm0_meta.meta_ids[f_idx]
-      let j_start = slice.lazy_adm0_meta.json_offsets[mid]
-      let j_end = slice.lazy_adm0_meta.json_offsets[mid + 1]
-      if (j_end > j_start) {
-        try {
-          let raw_obj = JSON.parse(decodeUtf8Slice(slice.lazy_adm0_meta.json_bytes, j_start, j_end))
-          if (raw_obj && raw_obj.properties && !raw_obj.properties.date)
-            raw_obj.properties.date = slice.lazy_adm0_meta.date_str
-          adm0_extra = raw_obj
-        } catch {
-          adm0_extra = null
+      let shared_cache = slice.lazy_adm0_meta.parsed_cache
+      if (shared_cache && shared_cache[mid] !== undefined) {
+        adm0_extra = shared_cache[mid]
+      } else {
+        let j_start = slice.lazy_adm0_meta.json_offsets[mid]
+        let j_end = slice.lazy_adm0_meta.json_offsets[mid + 1]
+        if (j_end > j_start) {
+          try {
+            adm0_extra = JSON.parse(decodeUtf8Slice(slice.lazy_adm0_meta.json_bytes, j_start, j_end))
+          } catch {
+            adm0_extra = null
+          }
         }
+        if (shared_cache)
+          shared_cache[mid] = adm0_extra
       }
       slice.adm0_meta[f_idx] = adm0_extra
     }
   }
   let base_props: Record<string, any> = adm0_extra?.properties ? { ...adm0_extra.properties } : {}
+  if (!base_props.date && slice.lazy_adm0_meta?.date_str)
+    base_props.date = slice.lazy_adm0_meta.date_str
 
   let start_year_val = adm0_extra?.properties?.startYear ?? (start_y > -30000 ? start_y : slice.year)
   let feat: HistoricalBorderFeature = {

@@ -58,6 +58,15 @@ export function buildStadesterTimelineWindowKey (arg0_spec: StadesterTimelineWin
  */
 export function registerStadesterTimelineWindow (arg0_spec: StadesterTimelineWindowSpec): void {
   let key = buildStadesterTimelineWindowKey(arg0_spec)
+  if (active_windows.has(key))
+    active_windows.delete(key)
+  for (; active_windows.size >= 32;) {
+    let oldest = active_windows.keys().next().value
+    if (oldest !== undefined)
+      active_windows.delete(oldest)
+    else
+      break
+  }
   active_windows.set(key, arg0_spec)
 }
 
@@ -124,26 +133,47 @@ export function isStadesterTimelineWindowCovered (
 
 
 /**
- * Computes fixed, aligned playback bucket `[startYear, endYear]` with adaptive `step` for ancient eras
- * so playback across any century never slides or re-requests overlapping packs on every year tick.
+ * Computes fixed, aligned playback bucket `[startYear, endYear]` with speed-adaptive `step` so
+ * slow scheduled playback (`<= 6 yrs/s`) updates every single year while ultra-fast historical
+ * scrubbing (`> 20 yrs/s`) uses coarser steps without sliding-window storms.
  *
  * @param {number} arg0_year
  * @param {boolean} arg1_is_mobile
+ * @param {boolean} [arg2_is_zoomed_bbox=false]
+ * @param {number} [arg3_years_per_sec]
  *
  * @returns {AlignedTimelineWindow}
  */
 export function resolveStadesterPlaybackWindow (
   arg0_year: number,
   arg1_is_mobile: boolean,
-  arg2_is_zoomed_bbox?: boolean
+  arg2_is_zoomed_bbox?: boolean,
+  arg3_years_per_sec?: number
 ): AlignedTimelineWindow {
   //Convert from parameters
   let is_mobile = arg1_is_mobile
   let is_zoomed_bbox = Boolean(arg2_is_zoomed_bbox)
   let y = Math.max(-10000, Math.min(2026, Math.floor(arg0_year)))
+  let yps = (arg3_years_per_sec !== undefined && Number.isFinite(arg3_years_per_sec) && arg3_years_per_sec > 0)
+    ? arg3_years_per_sec
+    : undefined
 
   //Declare local instance variables
   let frames_per_bucket = is_mobile ? 16 : (is_zoomed_bbox ? 20 : 80)
+
+  let resolveStep = (arg0_era_max: number): number => {
+    if (yps === undefined)
+      return arg0_era_max
+    if (yps <= 6)
+      return 1
+    if (yps <= 20)
+      return Math.min(arg0_era_max, 5)
+    if (yps <= 60)
+      return Math.min(arg0_era_max, 10)
+    if (yps <= 200)
+      return Math.min(arg0_era_max, 50)
+    return arg0_era_max
+  }
 
   //Function body
   if (y >= 1950) {
@@ -163,7 +193,7 @@ export function resolveStadesterPlaybackWindow (
   }
 
   if (y >= 1000) {
-    let step = 5
+    let step = resolveStep(5)
     let span = frames_per_bucket*step
     let idx = Math.floor((1789 - y)/span)
     let end_y = 1789 - idx*span
@@ -172,7 +202,7 @@ export function resolveStadesterPlaybackWindow (
   }
 
   if (y >= -1000) {
-    let step = 10
+    let step = resolveStep(10)
     let span = frames_per_bucket*step
     let idx = Math.floor((999 - y)/span)
     let end_y = 999 - idx*span
@@ -181,7 +211,7 @@ export function resolveStadesterPlaybackWindow (
   }
 
   if (y >= -3500) {
-    let step = 50
+    let step = resolveStep(50)
     let span = frames_per_bucket*step
     let idx = Math.floor((-1001 - y)/span)
     let end_y = -1001 - idx*span
@@ -189,7 +219,7 @@ export function resolveStadesterPlaybackWindow (
     return { endYear: end_y, startYear: start_y, step, windowLen: frames_per_bucket }
   }
 
-  let step = 100
+  let step = resolveStep(100)
   let span = frames_per_bucket*step
   let idx = Math.floor((-3501 - y)/span)
   let end_y = -3501 - idx*span
@@ -201,7 +231,8 @@ export function resolveStadesterPlaybackWindow (
 
 
 /**
- * Snaps an arbitrary playback year to the nearest valid frame year produced by `arg1_win` (`step >= 1`).
+ * Snaps an arbitrary playback year down to the latest valid frame year <= `arg0_year` produced by
+ * `arg1_win` (`step >= 1`) so vector layers never jump ahead of the playhead.
  *
  * @param {number} arg0_year
  * @param {AlignedTimelineWindow} arg1_win
@@ -219,7 +250,7 @@ export function snapYearToAlignedWindow (arg0_year: number, arg1_win: AlignedTim
 
   //Function body
   let clamped = Math.max(win.startYear, Math.min(win.endYear, y))
-  let offset = Math.round((clamped - win.startYear)/win.step)*win.step
+  let offset = Math.floor((clamped - win.startYear)/win.step)*win.step
   let snapped = Math.min(win.endYear, win.startYear + offset)
   if (snapped === 0)
     snapped = 1

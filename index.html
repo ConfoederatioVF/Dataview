@@ -36,6 +36,7 @@
   <!-- Preload critical self-hosted WOFF2 fonts (zero external CDN round-trip) -->
   <link rel="preload" as="font" type="font/woff2" href="/fonts/material_icons.woff2" crossorigin>
   <link rel="preload" as="font" type="font/woff2" href="/fonts/karla_latin.woff2" crossorigin>
+  <link rel="preload" as="font" type="font/woff2" href="/fonts/karla_italic_latin.woff2" crossorigin>
   <!-- Self-hosted WOFF2 @font-face declarations (must precede boot script so document.fonts.load sees them) -->
   <style>
     @font-face {
@@ -175,14 +176,20 @@
           document.documentElement.classList.add('dataview-icons-ready');
         };
         if (document.fonts && typeof document.fonts.load === 'function') {
+          var karlaPromises = [
+            document.fonts.load('400 14px "Karla"', 'Dataview').catch(function () { }),
+            document.fonts.load('600 14px "Karla"', 'London').catch(function () { }),
+            document.fonts.load('italic 600 14px "Karla"', 'Lake Chad').catch(function () { }),
+            document.fonts.load('600 14px "Karla"', 'Āčōśț').catch(function () { }),
+            document.fonts.load('italic 600 14px "Karla"', 'Āčōśț').catch(function () { })
+          ];
           if (typeof document.fonts.check === 'function' && document.fonts.check('400 16px "Material Icons"', 'home')) {
             markIconsReady();
-            window.__DATAVIEW_FONTS_PROMISE__ = Promise.resolve();
+            window.__DATAVIEW_FONTS_PROMISE__ = Promise.all(karlaPromises);
           } else {
             var iconLoad = document.fonts.load('400 16px "Material Icons"', 'home').then(markIconsReady, markIconsReady);
-            var karlaLoad = document.fonts.load('400 14px "Karla"', 'Dataview').catch(function () { });
             setTimeout(markIconsReady, 3000);
-            window.__DATAVIEW_FONTS_PROMISE__ = Promise.all([iconLoad, karlaLoad]);
+            window.__DATAVIEW_FONTS_PROMISE__ = Promise.all([iconLoad].concat(karlaPromises));
           }
         } else {
           markIconsReady();

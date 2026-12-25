@@ -192,22 +192,29 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                         }
                       }
                       let resolved_appearance = resolveHistoricalBordersAppearance(layer, arg0_prev)
-                      let next_stroke = resolveEffectiveBorderStrokeColour(
-                        basemap,
-                        resolved_appearance.strokeColor,
-                        arg0_prev.strokeColor,
-                        arg0_prev.hasCustomStrokeColor
-                      )
+                      let has_prev_stroke = typeof arg0_prev.strokeColor === 'string' && arg0_prev.strokeColor.trim().length > 0
+                      let next_stroke = has_prev_stroke
+                        ? arg0_prev.strokeColor
+                        : resolveEffectiveBorderStrokeColour(
+                            basemap,
+                            resolved_appearance.strokeColor,
+                            arg0_prev.strokeColor,
+                            arg0_prev.hasCustomStrokeColor
+                          )
                       let next_dataset = (layer.id === 'subadmin_borders' && isSubadminBorderDatasetId(arg0_prev.dataset))
                         ? normaliseBorderDatasetId(arg0_prev.dataset)
                         : normaliseBorderDatasetId(layer.id)
                       return {
-                        ...arg0_prev,
                         ...resolved_appearance,
+                        ...arg0_prev,
                         dataset: next_dataset,
                         display_options: layer.display_options || arg0_prev.display_options,
                         enabled: true,
+                        fillOpacityRange: resolved_appearance.fillOpacityRange ?? arg0_prev.fillOpacityRange,
+                        fillOpacityStep: resolved_appearance.fillOpacityStep ?? arg0_prev.fillOpacityStep,
                         strokeColor: next_stroke,
+                        strokeWidthRange: resolved_appearance.strokeWidthRange ?? arg0_prev.strokeWidthRange,
+                        strokeWidthStep: resolved_appearance.strokeWidthStep ?? arg0_prev.strokeWidthStep,
                       }
                     })
                   } else if (on_select_layer) {

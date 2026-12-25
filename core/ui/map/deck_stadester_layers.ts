@@ -401,6 +401,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
   //Preserve effective_points array reference (already pre-sorted ascending by population and pixelRadius) so Deck.gl avoids re-uploading GPU buffers
   sorted_city_points = effective_points
 
+  let b_scale = Math.max(0.05, Math.min(1.0, options.stadesterConfig.bubbleSize ?? 1.0))
   let circle_opacity = (options.stadesterConfig.opacity !== undefined) ? options.stadesterConfig.opacity : 0.7
   let fill_alpha = Math.round(255 * circle_opacity)
   let stroke_alpha = Math.min(255, Math.round(255 * Math.min(1.0, circle_opacity * 1.25)))
@@ -785,6 +786,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
                 textureParameters: {
                   magFilter: 'linear',
                   minFilter: 'linear',
+                  mipmapFilter: 'none',
                 } as any,
                 updateTriggers: {
                   getIcon: [atlas_result.snapshot.version],

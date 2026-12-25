@@ -704,18 +704,26 @@ export function extractCompactBorderFeaturesFromBinary (arg0_bin: SubadminBinary
     let raw_meta: any = (i < bin.adm0_meta.length && bin.adm0_meta[i]) ? bin.adm0_meta[i] : null
     if (!raw_meta && bin.lazy_adm0_meta && i < bin.lazy_adm0_meta.meta_ids.length) {
       let mid = bin.lazy_adm0_meta.meta_ids[i]
-      let j_start = bin.lazy_adm0_meta.json_offsets[mid]
-      let j_end = bin.lazy_adm0_meta.json_offsets[mid + 1]
-      if (j_end > j_start) {
-        try {
-          let view = bin.lazy_adm0_meta.json_bytes.subarray(j_start, j_end)
-          let json_str = shared_border_text_decoder
-            ? shared_border_text_decoder.decode(view)
-            : Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString('utf8')
-          raw_meta = JSON.parse(json_str)
-          bin.adm0_meta[i] = raw_meta
-        } catch {
-          raw_meta = null
+      let shared_cache = bin.lazy_adm0_meta.parsed_cache
+      if (shared_cache && shared_cache[mid] !== undefined) {
+        raw_meta = shared_cache[mid]
+        bin.adm0_meta[i] = raw_meta
+      } else {
+        let j_start = bin.lazy_adm0_meta.json_offsets[mid]
+        let j_end = bin.lazy_adm0_meta.json_offsets[mid + 1]
+        if (j_end > j_start) {
+          try {
+            let view = bin.lazy_adm0_meta.json_bytes.subarray(j_start, j_end)
+            let json_str = shared_border_text_decoder
+              ? shared_border_text_decoder.decode(view)
+              : Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString('utf8')
+            raw_meta = JSON.parse(json_str)
+            if (shared_cache)
+              shared_cache[mid] = raw_meta
+            bin.adm0_meta[i] = raw_meta
+          } catch {
+            raw_meta = null
+          }
         }
       }
     }

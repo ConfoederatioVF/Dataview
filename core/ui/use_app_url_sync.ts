@@ -20,6 +20,7 @@ import {
   normaliseBorderDatasetId,
   resolveBorderLayerFromDataset,
   resolveHistoricalBordersAppearance,
+  resolveStadesterBubbleSizeBounds,
   type BinningConfig,
   type BoundsMode,
   type CircleOverlayConfig,
@@ -34,6 +35,7 @@ import {
 } from '@framework/geopng/types.ts'
 import type { CountryFeature } from '@framework/geopng/polygon_binning.ts'
 import { mapColourschemeToPalette, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
+import { areCssColoursEqual } from '@framework/utils/colour_utils.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
 import {
   cacheClientHashMapping,
@@ -246,7 +248,11 @@ function buildDefaultsContext (
       scaleType: default_scale,
     },
     stadesterDefaults: {
-      bubbleSize: stad_opts.bubble_size ?? stad_opts.bubbleSize ?? 0.4,
+      bubbleSize: (() => {
+        let bounds = resolveStadesterBubbleSizeBounds(stad_layer)
+        let raw_bs = stad_opts.bubble_size ?? stad_opts.bubbleSize ?? 0.4
+        return Math.min(bounds.max, Math.max(bounds.min, raw_bs))
+      })(),
       capitalColorMode: stad_opts.capital_color_mode ?? stad_opts.capitalColorMode ?? 'state',
       capitalConstantColor: stad_opts.capital_constant_color ?? stad_opts.capitalConstantColor ?? '#FFDC00',
       colorMode: stad_opts.color_mode ?? stad_opts.colorMode ?? 'growth',
@@ -599,8 +605,13 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       cur.set_excluded_category_ids(parsed.excludedCategoryIds)
     if (parsed.rsna)
       cur.set_rsna_config((arg0_prev) => ({ ...arg0_prev, ...parsed.rsna }))
-    if (parsed.stadester)
-      cur.set_stadester_config((arg0_prev) => ({ ...arg0_prev, ...parsed.stadester }))
+    if (parsed.stadester) {
+      let stad_bounds = resolveStadesterBubbleSizeBounds(cur.layers.stadester || STADESTER_CONFIG?.stadester)
+      let clamped_parsed_stad = (parsed.stadester.bubbleSize !== undefined)
+        ? { ...parsed.stadester, bubbleSize: Math.min(stad_bounds.max, Math.max(stad_bounds.min, parsed.stadester.bubbleSize)) }
+        : parsed.stadester
+      cur.set_stadester_config((arg0_prev) => ({ ...arg0_prev, ...clamped_parsed_stad }))
+    }
     if (parsed.display) {
       let d = parsed.display
       if (d.basemap) cur.set_basemap(d.basemap)
@@ -621,7 +632,7 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
         return {
           ...arg0_prev,
           ...parsed.borders,
-          hasCustomStrokeColor: has_explicit_sc && next_sc.toLowerCase() !== bm_default.toLowerCase(),
+          hasCustomStrokeColor: has_explicit_sc && !areCssColoursEqual(next_sc, bm_default),
           strokeColor: next_sc,
         }
       })

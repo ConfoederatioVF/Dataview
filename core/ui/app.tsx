@@ -24,9 +24,11 @@ import {
   ProjectionType,
   RasterLayerVisualState,
   resolveHistoricalBordersAppearance,
+  resolveStadesterBubbleSizeBounds,
   ScaleType,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
+import { areCssColoursEqual } from '@framework/utils/colour_utils.ts'
 import { useCountryStatsAsync } from '@framework/geopng/use_country_stats_async.ts'
 import { normaliseStadesterVersions, resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { onConfigUpdate } from '@framework/config/config_hot_reload'
@@ -39,7 +41,12 @@ import {
   compilePlaybackSchedule,
   resolveActiveScheduleSegment,
 } from '@ui/bottombar/playback_scheduler_utils'
-import { DEFAULT_CUSTOM_SPEED_INCREMENT, computeEffectivePlaybackSpeed } from '@ui/bottombar/timeline_speed_utils'
+import {
+  DEFAULT_CUSTOM_SPEED_INCREMENT,
+  computeCustomIncrementYearsPerSec,
+  computeEffectivePlaybackSpeed,
+  computeSegmentYearsPerSec,
+} from '@ui/bottombar/timeline_speed_utils'
 import { MobileNavBar } from '@ui/bottombar/mobile_nav_bar'
 import { Icon } from '@ui/components/icon'
 import { resetSourcesCollapsedDefault } from '@ui/components/sources_section'
@@ -361,9 +368,10 @@ export let App: React.FC = function () {
     let resolved_appearance = resolveHistoricalBordersAppearance(atlas_layer, DEFAULT_HISTORICAL_BORDERS_CONFIG)
     let basemap_default_stroke = getDefaultBorderColourForBasemap(basemap, resolved_appearance.strokeColor)
     let init_stroke_color = url_b?.strokeColor ?? basemap_default_stroke
-    let has_custom_stroke = (url_b?.hasCustomStrokeColor !== undefined)
-      ? Boolean(url_b.hasCustomStrokeColor)
-      : Boolean(url_b?.strokeColor && url_b.strokeColor.toLowerCase() !== basemap_default_stroke.toLowerCase())
+    let stroke_differs_from_default = Boolean(
+      url_b?.strokeColor && !areCssColoursEqual(url_b.strokeColor, basemap_default_stroke)
+    )
+    let has_custom_stroke = Boolean(url_b?.hasCustomStrokeColor) || stroke_differs_from_default
     return {
       ...DEFAULT_HISTORICAL_BORDERS_CONFIG,
       ...resolved_appearance,
@@ -486,8 +494,11 @@ export let App: React.FC = function () {
   let [snap_to_keyframes, set_snap_to_keyframes] = useState<boolean>(Boolean(effective_initial_state.visualisation?.snapToKeyframes))
   let [stadester_config, set_stadester_config] = useState<StadesterConfig>(() => {
     let opts = STADESTER_CONFIG?.stadester?.display_options || {}
+    let bubble_bounds = resolveStadesterBubbleSizeBounds(STADESTER_CONFIG?.stadester)
+    let raw_bubble_size = effective_initial_state.stadester?.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize ?? 0.4
+    let clamped_bubble_size = Math.min(bubble_bounds.max, Math.max(bubble_bounds.min, raw_bubble_size))
     return {
-      bubbleSize: effective_initial_state.stadester?.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize ?? 0.4,
+      bubbleSize: clamped_bubble_size,
       capitalColorMode: effective_initial_state.stadester?.capitalColorMode ?? opts.capital_color_mode ?? opts.capitalColorMode ?? 'state',
       capitalConstantColor: effective_initial_state.stadester?.capitalConstantColor ?? opts.capital_constant_color ?? opts.capitalConstantColor ?? '#FFDC00',
       colorMode: effective_initial_state.stadester?.colorMode ?? opts.color_mode ?? opts.colorMode ?? 'growth',
@@ -619,17 +630,6 @@ export let App: React.FC = function () {
     let unsub = onConfigUpdate('map', (arg0_next_config) => {
       if (arg0_next_config && typeof arg0_next_config === 'object')
         Object.assign(MAP_CONFIG, arg0_next_config)
-      set_historical_borders_config((arg0_prev) => {
-        if (arg0_prev.hasCustomStrokeColor)
-          return arg0_prev
-        let next_stroke = getDefaultBorderColourForBasemap(basemap_ref.current, arg0_prev.strokeColor)
-        if (arg0_prev.strokeColor && arg0_prev.strokeColor.toLowerCase() === next_stroke.toLowerCase())
-          return arg0_prev
-        return {
-          ...arg0_prev,
-          strokeColor: next_stroke,
-        }
-      })
     })
     return () => {
       unsub()
@@ -659,6 +659,7 @@ export let App: React.FC = function () {
     default_stadester_enabled,
     initial_url_state: effective_initial_state,
     is_mobile,
+    is_playing,
     raster_pipeline_ref,
     set_color_palette,
     set_historical_borders_config,
@@ -952,6 +953,11 @@ export let App: React.FC = function () {
         playback_speed,
         custom_speed_increment
       )
+  let effective_playback_years_per_sec = active_scheduled_segment
+    ? computeCustomIncrementYearsPerSec(active_scheduled_segment.speed)
+    : (playback_speed_mode === 'custom'
+      ? computeCustomIncrementYearsPerSec(custom_speed_increment)
+      : computeSegmentYearsPerSec(timeline_year, playback_speed, UfDate.getTimelineMilestones()))
 
   let integer_playback_year = (is_playing && effective_playback_speed > 0.1)
     ? ((timeline_year < 0 ? Math.ceil(timeline_year) : Math.floor(timeline_year)) || 1)
@@ -989,7 +995,6 @@ export let App: React.FC = function () {
   let expected_stadester_date = resolveStadesterDateQuery(integer_playback_year, is_playing, effective_playback_speed)
   let stadester_tl_covered = Boolean(
     is_playing &&
-    effective_playback_speed > 0.1 &&
     isStadesterTimelineWindowCovered(
       stadester_config.dataset || resolveDefaultStadesterDataset(STADESTER_CONFIG?.stadester),
       expected_stadester_date.year,
@@ -2166,8 +2171,10 @@ export let App: React.FC = function () {
       strokeColor: default_border_stroke,
       unifiedTiers: DEFAULT_HISTORICAL_BORDERS_CONFIG.unifiedTiers,
     })
+    let stad_bubble_bounds = resolveStadesterBubbleSizeBounds(stadester_layer || STADESTER_CONFIG?.stadester)
+    let raw_reset_bubble_size = stad_opts.bubble_size ?? stad_opts.bubbleSize ?? 0.4
     set_stadester_config({
-      bubbleSize: stad_opts.bubble_size ?? stad_opts.bubbleSize ?? 0.4,
+      bubbleSize: Math.min(stad_bubble_bounds.max, Math.max(stad_bubble_bounds.min, raw_reset_bubble_size)),
       capitalColorMode: stad_opts.capital_color_mode ?? stad_opts.capitalColorMode ?? 'state',
       capitalConstantColor: stad_opts.capital_constant_color ?? stad_opts.capitalConstantColor ?? '#FFDC00',
       colorMode: stad_opts.color_mode ?? stad_opts.colorMode ?? 'growth',
@@ -2608,6 +2615,7 @@ export let App: React.FC = function () {
           stadesterWireMeta={stadester_result.wireMeta}
           isPlaying={is_playing}
           playbackSpeed={effective_playback_speed}
+          playbackYearsPerSec={effective_playback_years_per_sec}
           snapToKeyframes={snap_to_keyframes}
           timelineYear={map_timeline_year}
           userRole={user_role}

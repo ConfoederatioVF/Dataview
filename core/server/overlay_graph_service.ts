@@ -15,9 +15,10 @@ import {
   loadOverlayGraphPrebakeSettings,
 } from './overlay_graph_compiler.ts'
 import {
-  compileOverlayGraphEventsAsync,
-  getEventsCachePath,
-} from './overlay_graph_events_compiler.ts'
+  getEventsPlaintextSignature,
+  inspectEventsPlaintextStatus,
+  loadOverlayGraphEventsFromPlaintext,
+} from './overlay_graph_events_plaintext.ts'
 import {
   compileOverlayGraphPyramidsAsync,
   getPyramidsCachePath,
@@ -236,7 +237,7 @@ export function getOverlayGraphCacheStatus (arg0_stadester_dataset?: string): Ov
     cities: cities_map,
     defacto: inspectCacheFile(getPolityCachePath('defacto')),
     dejure: inspectCacheFile(getPolityCachePath('dejure')),
-    events: inspectCacheFile(getEventsCachePath()),
+    events: inspectEventsPlaintextStatus(),
     pyramids_defacto: inspectCacheFile(getPyramidsCachePath('defacto')),
     pyramids_dejure: inspectCacheFile(getPyramidsCachePath('dejure')),
     sectors_defacto: inspectCacheFile(getSectorsCachePath('defacto')),
@@ -263,12 +264,37 @@ export async function getOverlayGraphExtraWireAsync (
   let kind = arg0_kind
 
   //Declare local instance variables
-  let file_path = kind === 'events'
-    ? getEventsCachePath()
-    : (kind === 'pyramids' ? getPyramidsCachePath(border_mode) : getSectorsCachePath(border_mode))
+  let file_path = kind === 'pyramids' ? getPyramidsCachePath(border_mode) : getSectorsCachePath(border_mode)
   let wire_key = kind === 'events' ? 'events' : `${kind}|${border_mode}`
 
   //Function body
+  if (kind === 'events') {
+    let pt_sig = getEventsPlaintextSignature()
+    let existing_events = extra_wire_cache.get(wire_key)
+    if (existing_events && existing_events.sig === pt_sig.sig) {
+      return {
+        etag: existing_events.etag,
+        gzip_buf: existing_events.gzip_buf,
+        raw_buf: existing_events.raw_buf,
+      }
+    }
+
+    let events_payload = loadOverlayGraphEventsFromPlaintext()
+    let raw_buf = Buffer.from(JSON.stringify(events_payload), 'utf-8')
+    let gzip_buf = zlib.gzipSync(raw_buf, { level: 6 })
+    let etag = `"og-events-plaintext-${pt_sig.latest_mtime_ms}-${pt_sig.total_bytes}"`
+
+    if (extra_wire_cache.size >= 12) {
+      let oldest = extra_wire_cache.keys().next().value
+      if (oldest !== undefined)
+        extra_wire_cache.delete(oldest)
+    }
+    extra_wire_cache.set(wire_key, { etag, gzip_buf, raw_buf, sig: pt_sig.sig })
+
+    //Return statement
+    return { etag, gzip_buf, raw_buf }
+  }
+
   if (!fs.existsSync(file_path)) {
     let compile_key = `extra:${wire_key}`
     let existing_job = in_flight_compiles.get(compile_key)
@@ -276,9 +302,7 @@ export async function getOverlayGraphExtraWireAsync (
       await existing_job
     } else {
       let job = (async () => {
-        if (kind === 'events')
-          await compileOverlayGraphEventsAsync()
-        else if (kind === 'pyramids')
+        if (kind === 'pyramids')
           await compileOverlayGraphPyramidsAsync([border_mode])
         else
           await compileOverlayGraphSectorsAsync([border_mode])
@@ -303,7 +327,7 @@ export async function getOverlayGraphExtraWireAsync (
 
   let gzip_buf = fs.readFileSync(file_path)
   let raw_buf = zlib.gunzipSync(gzip_buf)
-  let etag = `"og-${kind}-${kind === 'events' ? 'global' : border_mode}-${Math.round(st.mtimeMs)}"`
+  let etag = `"og-${kind}-${border_mode}-${Math.round(st.mtimeMs)}"`
 
   if (extra_wire_cache.size >= 12) {
     let oldest = extra_wire_cache.keys().next().value

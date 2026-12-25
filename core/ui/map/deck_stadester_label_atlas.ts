@@ -61,6 +61,7 @@ interface LabelAtlasState {
   atlas_x: number
   atlas_y: number
   last_published_canvas: HTMLCanvasElement | null
+  last_published_mapping: Record<string, StadesterLabelSpriteEntry>
   last_published_version: number
   scratch_canvas: HTMLCanvasElement | null
   scratch_ctx: CanvasRenderingContext2D | null
@@ -70,7 +71,7 @@ interface LabelAtlasState {
 let ATLAS_DPR = 2
 let ATLAS_INITIAL_H = 1024
 let ATLAS_MAX_H = 4096
-let ATLAS_PAD_PX = 2
+let ATLAS_PAD_PX = 4
 let ATLAS_WIDTH = 2048
 let HALO_OUTER_PX = 2.0
 let MAX_SPRITE_ENTRIES = 3000
@@ -78,6 +79,50 @@ let MAX_SPRITE_ENTRIES = 3000
 export let STADESTER_HALO_OUTER_PX = HALO_OUTER_PX
 
 let atlas_states_by_ns = new Map<string, LabelAtlasState>()
+let pending_label_font_loads: Set<string> = new Set()
+
+
+/**
+ * Verifies via `document.fonts.check` that the requested Karla face covering `arg1_text` is
+ * genuinely loaded before caching the sprite under the final `'1'` key.
+ *
+ * @param {string} arg0_font_css
+ * @param {string} arg1_text
+ * @param {boolean} arg2_font_ready
+ *
+ * @returns {boolean}
+ */
+function isRegularLabelFontLoaded (arg0_font_css: string, arg1_text: string, arg2_font_ready: boolean): boolean {
+  //Convert from parameters
+  let font_css = arg0_font_css
+  let font_ready = arg2_font_ready
+  let text = arg1_text
+
+  //Guard clauses
+  if (!font_ready)
+    return false
+  if (typeof document === 'undefined' || !document.fonts || typeof document.fonts.check !== 'function')
+    return true
+
+  //Function body
+  try {
+    if (document.fonts.check(font_css, text))
+      return true
+    if (typeof document.fonts.load === 'function') {
+      let has_non_latin1 = /[^\u0000-\u00FF]/.test(text)
+      let load_sig = `${font_css}|${has_non_latin1 ? text : 'latin'}`
+      if (!pending_label_font_loads.has(load_sig)) {
+        if (pending_label_font_loads.size >= 512)
+          pending_label_font_loads.clear()
+        pending_label_font_loads.add(load_sig)
+        document.fonts.load(font_css, text).catch(() => {})
+      }
+    }
+    return false
+  } catch {
+    return font_ready
+  }
+}
 
 
 /**
@@ -113,6 +158,7 @@ function getAtlasState (arg0_namespace?: string): LabelAtlasState {
     atlas_x: ATLAS_PAD_PX,
     atlas_y: ATLAS_PAD_PX,
     last_published_canvas: null,
+    last_published_mapping: {},
     last_published_version: -1,
     scratch_canvas: null,
     scratch_ctx: null,
@@ -238,12 +284,12 @@ function packStadesterLabelSprite (
   let atlas_ctx_master = st.atlas_ctx_master
   let atlas_master_canvas = st.atlas_master_canvas
   let dpr = ATLAS_DPR
-  let font_family = font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif'
   let font_size_px = Math.max(5, Math.round(req.fontSizePx*2)/2)
   let halo_a = Math.max(0, Math.min(1, req.haloAlpha))
   let halo_b = Math.max(0, Math.min(255, Math.round(req.haloRgb[2])))
   let halo_g = Math.max(0, Math.min(255, Math.round(req.haloRgb[1])))
   let halo_r = Math.max(0, Math.min(255, Math.round(req.haloRgb[0])))
+  let scaled_font_px = font_size_px*dpr
   let scratch_canvas = st.scratch_canvas
   let scratch_ctx = st.scratch_ctx
   let text = req.text
@@ -256,9 +302,12 @@ function packStadesterLabelSprite (
   let ul_g = req.underline ? Math.max(0, Math.min(255, Math.round((req.underlineRgb ?? req.textRgb)[1]))) : 0
   let ul_r = req.underline ? Math.max(0, Math.min(255, Math.round((req.underlineRgb ?? req.textRgb)[0]))) : 0
   let underline = Boolean(req.underline && ul_a > 0.004)
+  let check_font_css = `600 ${scaled_font_px}px "Karla"`
+  let effective_font_ready = isRegularLabelFontLoaded(check_font_css, text, font_ready)
+  let font_family = effective_font_ready ? '"Karla", sans-serif' : '"Karla", Arial, sans-serif'
 
   let key = (
-    `${font_ready ? '1' : '0'}|${font_size_px.toFixed(1)}|` +
+    `${effective_font_ready ? '1' : '0'}|${font_size_px.toFixed(1)}|` +
     `${halo_r},${halo_g},${halo_b},${Math.round(halo_a*100)}|` +
     `${text_r},${text_g},${text_b},${Math.round(text_a*100)}|` +
     `${underline ? `${ul_r},${ul_g},${ul_b},${Math.round(ul_a*100)}` : '0'}|${text}`
@@ -269,7 +318,6 @@ function packStadesterLabelSprite (
     return existing
 
   //Function body
-  let scaled_font_px = font_size_px*dpr
   let font_css = `600 ${scaled_font_px}px ${font_family}`
   scratch_ctx.font = font_css
   let metrics = scratch_ctx.measureText(text)
@@ -295,8 +343,10 @@ function packStadesterLabelSprite (
 
   let text_box_h = ascent + descent
   let bottom_ext = underline ? Math.max(descent, ul_offset_y + ul_thickness) : descent
-  let sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.max(16, Math.ceil(left_ext + right_ext + pad_x*2)))
-  let sprite_h = Math.max(16, Math.ceil(ascent + bottom_ext + pad_y*2))
+  let raw_sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.max(16, Math.ceil(left_ext + right_ext + pad_x*2)))
+  let raw_sprite_h = Math.max(16, Math.ceil(ascent + bottom_ext + pad_y*2))
+  let sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.ceil(raw_sprite_w/dpr)*dpr)
+  let sprite_h = Math.ceil(raw_sprite_h/dpr)*dpr
 
   if (st.sprite_count >= MAX_SPRITE_ENTRIES)
     resetAtlas(st)
@@ -525,6 +575,7 @@ export function ensureStadesterLabelAtlasForItems (
       pub_ctx.drawImage(st.atlas_master_canvas, 0, 0)
     }
     st.last_published_canvas = pub
+    st.last_published_mapping = { ...st.atlas_mapping }
     st.last_published_version = st.atlas_version
   }
 
@@ -533,7 +584,7 @@ export function ensureStadesterLabelAtlasForItems (
     entries,
     snapshot: {
       canvas: st.last_published_canvas,
-      mapping: st.atlas_mapping,
+      mapping: st.last_published_mapping,
       version: st.atlas_version,
     },
   }

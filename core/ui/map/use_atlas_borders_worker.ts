@@ -35,7 +35,7 @@ interface PendingTimelineEntry {
   onBatch: (arg0_slices: SubadminBinarySlice[]) => void
   reject: (arg0_e: any) => void
   resolve: (arg0_count: number) => void
-  shared_meta: { json_bytes: Uint8Array; json_offsets: Uint32Array } | null
+  shared_meta: { json_bytes: Uint8Array; json_offsets: Uint32Array; parsed_cache: Array<any> } | null
   total_frames: number
 }
 
@@ -286,7 +286,7 @@ function ensureBordersWorker (): Worker | null {
       if (msg.type === 'timeline_meta') {
         tl_entry.gpu_timeline_pool = msg.gpu_timeline_pool || null
         tl_entry.shared_meta = (msg.meta_adm0_json_bytes && msg.meta_adm0_json_offsets)
-          ? { json_bytes: msg.meta_adm0_json_bytes, json_offsets: msg.meta_adm0_json_offsets }
+          ? { json_bytes: msg.meta_adm0_json_bytes, json_offsets: msg.meta_adm0_json_offsets, parsed_cache: [] }
           : null
         return
       }

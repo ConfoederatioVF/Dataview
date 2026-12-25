@@ -40,10 +40,12 @@ import {
 import {
   cullRasterCache,
   fetchRasterKeyframe,
+  putRasterCacheEntry,
   setGlobalMultiRasterPreserveKeys,
 } from '@framework/raster/raster_fetch_utils.ts'
 import {
   getTimelapsePackFrameSync,
+  pruneInactiveTimelapseLayers,
   warmTimelapsePackLookahead,
 } from '@framework/raster/timelapse_pack_client.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
@@ -540,7 +542,20 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
         preserve.push(st.lookaheadKey)
     }
     setGlobalMultiRasterPreserveKeys(preserve, Math.max(1, enabled_raster_ids.length))
-  }, [active_layer_id, data_format, enabled_raster_ids.length, is_live_playback, layers, raster_states, secondary_targets, snap_to_keyframes, sync_month_with_timeline, timeline_year])
+    //Release committed raster references, interpolation buffers, and timelapse pack rings for disabled layers
+    let active_id_set = new Set<string>(enabled_raster_ids)
+    for (let k of Array.from(committed_rasters_ref.current.keys())) {
+      if (!active_id_set.has(k)) {
+        committed_rasters_ref.current.delete(k)
+        last_committed_year_ref.current.delete(k)
+      }
+    }
+    for (let k of Array.from(interp_buf_by_layer_ref.current.keys())) {
+      if (is_live_playback || !active_id_set.has(k))
+        interp_buf_by_layer_ref.current.delete(k)
+    }
+    pruneInactiveTimelapseLayers(enabled_raster_ids)
+  }, [active_layer_id, data_format, enabled_raster_ids, is_live_playback, layers, raster_states, secondary_targets, snap_to_keyframes, sync_month_with_timeline, timeline_year])
 
   //Fetch missing keyframes and lookahead frames for all secondary stacked rasters
   useLayoutEffect(() => {
@@ -571,7 +586,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
         warmTimelapsePackLookahead(st.layerId, st.primaryYear)
         let tp_hit = getTimelapsePackFrameSync(st.layerId, st.primaryYear)
         if (tp_hit && !cache.has(st.cacheKeyA))
-          cache.set(st.cacheKeyA, tp_hit)
+          putRasterCacheEntry(cache, st.cacheKeyA, tp_hit, st.cacheKeyA, true, Math.max(1, enabled_raster_ids.length))
       }
 
       let has_a = cache.has(st.cacheKeyA)
@@ -707,7 +722,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
             ? getTimelapsePackFrameSync(st_i.layerId, st_i.primaryYear)
             : null
           if (tp_sync) {
-            cache.set(st_i.cacheKeyA, tp_sync)
+            putRasterCacheEntry(cache, st_i.cacheKeyA, tp_sync, st_i.cacheKeyA, true, Math.max(1, enabled_raster_ids.length))
           } else {
             all_live_targets_ready = false
             break

@@ -74,6 +74,7 @@ export interface UseStadesterWorkerParams {
   isOgCapture?: boolean
   isPlaying?: boolean
   playbackSpeed?: number
+  playbackYearsPerSec?: number
   prefixedNationalLabels?: boolean
   projection: ProjectionType
   selectedCityKey?: string | null

@@ -65,7 +65,7 @@ interface InFlightWireEntry {
   subscribers: number
 }
 
-let MAX_RAW_WIRE_CACHE_ENTRIES = 256
+let MAX_RAW_WIRE_CACHE_ENTRIES = 64
 let in_flight_city_fetches = new Map<string, Promise<CityPoint[]>>()
 let in_flight_wire_fetches = new Map<string, InFlightWireEntry>()
 let raw_wire_cache = new Map<string, ArrayBuffer>()
@@ -670,7 +670,7 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
   ): void {
     if (!is_playing_ref.current)
       return
-    if (playback_speed_ref.current > 0.1 && isStadesterTimelineWindowCovered(arg0_dataset, arg1_year, arg3_min_pop, arg4_max_cities, arg5_include_aliases, arg6_border_dataset))
+    if (isStadesterTimelineWindowCovered(arg0_dataset, arg1_year, arg3_min_pop, arg4_max_cities, arg5_include_aliases, arg6_border_dataset))
       return
 
     let prefetch_years = computeUpcomingPlaybackYears(
@@ -716,7 +716,6 @@ export let useStadesterCities = function (arg0_options: UseStadesterCitiesParams
 
     if (
       is_playing_ref.current &&
-      playback_speed_ref.current > 0.1 &&
       isStadesterTimelineWindowCovered(target.dataset, target.date_query.year, target.min_pop, target.max_cities, target.include_aliases, target.border_dataset)
     ) {
       set_loading_safe(false)

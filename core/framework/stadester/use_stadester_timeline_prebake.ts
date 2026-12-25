@@ -31,6 +31,7 @@ export interface UseStadesterTimelinePrebakeParams {
   maxCities: number
   minPop: number
   playbackSpeed: number
+  playbackYearsPerSec?: number
   prefixedNationalLabels?: boolean
   projection: ProjectionType
   selectedCityKey: string | null
@@ -49,8 +50,51 @@ export interface UseStadesterTimelinePrebakeResult {
   prebuiltFrame: PrebuiltTimelineFrame | undefined
 }
 
-let MAX_PREBUILT_DESKTOP_FRAMES = 440
-let MAX_PREBUILT_MOBILE_FRAMES = 48
+let MAX_PREBUILT_DESKTOP_BYTES = 160*1024*1024
+let MAX_PREBUILT_DESKTOP_FRAMES = 180
+let MAX_PREBUILT_MOBILE_BYTES = 24*1024*1024
+let MAX_PREBUILT_MOBILE_FRAMES = 32
+
+
+/**
+ * Estimates total typed-array byte size of a single pre-baked `PrebuiltTimelineFrame` so dense
+ * high-city eras (`minPop = 0`) stay strictly inside the main-thread memory budget.
+ *
+ * @param {PrebuiltTimelineFrame | undefined} arg0_frame
+ *
+ * @returns {number}
+ */
+function estimatePrebuiltFrameBytes (arg0_frame: PrebuiltTimelineFrame | undefined): number {
+  //Convert from parameters
+  let fr = arg0_frame
+
+  //Guard clauses
+  if (!fr)
+    return 0
+
+  //Declare local instance variables
+  let attrs: any = fr.binaryAttributes
+  let bytes = 8192
+
+  //Function body
+  if (attrs && typeof attrs === 'object') {
+    let keys = Object.keys(attrs)
+    for (let i = 0; i < keys.length; i++) {
+      let v = attrs[keys[i]]
+      if (v && typeof v.byteLength === 'number')
+        bytes += v.byteLength
+      else if (v?.value && typeof v.value.byteLength === 'number')
+        bytes += v.value.byteLength
+    }
+  }
+  if (Array.isArray(fr.labels))
+    bytes += fr.labels.length*160
+  if (Array.isArray(fr.points))
+    bytes += fr.points.length*224
+
+  //Return statement
+  return bytes
+}
 
 
 /**
@@ -75,6 +119,7 @@ export function useStadesterTimelinePrebake (
   let failed_packs_ref = useRef<Set<string>>(new Set())
   let in_flight_packs_ref = useRef<Map<string, StadesterTimelineWindowSpec>>(new Map())
   let last_served_year_ref = useRef<number>(-Infinity)
+  let prebuilt_bytes_ref = useRef<number>(0)
   let prebuilt_frames_ref = useRef<Map<number, PrebuiltTimelineFrame>>(new Map())
   let prebuilt_style_key_ref = useRef<string>('')
   let schedule_prefetch_ref = useRef<() => void>(() => {})
@@ -87,8 +132,7 @@ export function useStadesterTimelinePrebake (
 
   let can_use_timeline = Boolean(
     p.config?.enabled &&
-    p.isPlaying &&
-    p.playbackSpeed > 0.1
+    p.isPlaying
   )
   can_use_timeline_ref.current = can_use_timeline
 
@@ -105,7 +149,7 @@ export function useStadesterTimelinePrebake (
   let global_cap = p.maxCities > 0 ? Math.min(p.maxCities, 16000) : 12000
   let timeline_bbox_cap = p.maxCities > 0 ? Math.min(vb?.serverMax ?? p.maxCities, p.maxCities) : Math.min(vb?.serverMax ?? 6000, 6000)
   let fetch_max_cities = use_local_bbox ? timeline_bbox_cap : global_cap
-  let aligned_win: AlignedTimelineWindow = resolveStadesterPlaybackWindow(p.effectiveYear, is_mobile, use_local_bbox)
+  let aligned_win: AlignedTimelineWindow = resolveStadesterPlaybackWindow(p.effectiveYear, is_mobile, use_local_bbox, p.playbackYearsPerSec)
   let snapped_year = snapYearToAlignedWindow(p.effectiveYear, aligned_win)
   current_year_ref.current = snapped_year
 
@@ -131,6 +175,7 @@ export function useStadesterTimelinePrebake (
   let cur_style_view_key = `${p.dataset}:${border_dataset}:${cache_version}:${p.minPop}:${fetch_max_cities}:${p.maxCities}:${p.includeAliases ? 1 : 0}:${effective_bbox_key}:${p.stadesterRevision}:${opts_key}:${view_key}`
 
   let clearPrebuilt = useCallback(() => {
+    prebuilt_bytes_ref.current = 0
     prebuilt_frames_ref.current.clear()
     prebuilt_style_key_ref.current = ''
     completed_packs_ref.current.clear()
@@ -166,6 +211,7 @@ export function useStadesterTimelinePrebake (
     if (arg0_msg.styleViewKey !== prebuilt_style_key_ref.current)
       return true
 
+    let max_bytes = is_mobile ? MAX_PREBUILT_MOBILE_BYTES : MAX_PREBUILT_DESKTOP_BYTES
     let max_frames = is_mobile ? MAX_PREBUILT_MOBILE_FRAMES : MAX_PREBUILT_DESKTOP_FRAMES
     let map = prebuilt_frames_ref.current
     let cur_yr = current_year_ref.current
@@ -175,16 +221,25 @@ export function useStadesterTimelinePrebake (
 
     for (let i = 0; i < arg0_msg.frames.length; i++) {
       let fr = arg0_msg.frames[i]
-      if (map.has(fr.renderedYear))
+      let fr_bytes = estimatePrebuiltFrameBytes(fr)
+      let prev_fr = map.get(fr.renderedYear)
+      if (prev_fr) {
+        prebuilt_bytes_ref.current = Math.max(0, prebuilt_bytes_ref.current - estimatePrebuiltFrameBytes(prev_fr))
         map.delete(fr.renderedYear)
-      for (; map.size >= max_frames;) {
+      }
+      for (; map.size >= max_frames || (map.size > 0 && prebuilt_bytes_ref.current + fr_bytes > max_bytes);) {
         let oldest = map.keys().next().value
-        if (oldest !== undefined)
+        if (oldest !== undefined) {
+          let old_fr = map.get(oldest)
+          if (old_fr)
+            prebuilt_bytes_ref.current = Math.max(0, prebuilt_bytes_ref.current - estimatePrebuiltFrameBytes(old_fr))
           map.delete(oldest)
-        else
+        } else {
           break
+        }
       }
       map.set(fr.renderedYear, fr)
+      prebuilt_bytes_ref.current += fr_bytes
       if (fr.renderedYear === cur_yr || (fr.renderedYear <= cur_yr && fr.renderedYear > prev_served))
         should_wake = true
     }
@@ -260,6 +315,7 @@ export function useStadesterTimelinePrebake (
 
     if (prebuilt_style_key_ref.current !== cur_style_view_key) {
       active_window_range_ref.current = null
+      prebuilt_bytes_ref.current = 0
       prebuilt_frames_ref.current.clear()
       completed_packs_ref.current.clear()
       failed_packs_ref.current.clear()
@@ -321,7 +377,7 @@ export function useStadesterTimelinePrebake (
       dataset: p.dataset,
       endYear: e_y,
       includeAliases: p.includeAliases,
-      isPlaying: Boolean(p.isPlaying && p.playbackSpeed > 0.1),
+      isPlaying: Boolean(p.isPlaying),
       layoutTemplate: build_layout_template(),
       maxCities: fetch_max_cities,
       minPop: p.minPop,
@@ -354,21 +410,26 @@ export function useStadesterTimelinePrebake (
   schedule_prefetch_ref.current = () => {
     if (!can_use_timeline_ref.current || in_flight_packs_ref.current.size > 0)
       return
-    let base_win = resolveStadesterPlaybackWindow(current_year_ref.current, is_mobile, use_local_bbox)
+    let base_win = resolveStadesterPlaybackWindow(current_year_ref.current, is_mobile, use_local_bbox, p.playbackYearsPerSec)
     if (base_win.endYear >= 2026)
       return
+    let span_yrs = Math.max(1, base_win.endYear - base_win.startYear)
+    let remaining_yrs = base_win.endYear - current_year_ref.current
     if (is_mobile || use_local_bbox) {
-      let span_yrs = Math.max(1, base_win.endYear - base_win.startYear)
-      if ((base_win.endYear - current_year_ref.current) > Math.max(20, span_yrs*0.65))
+      if (remaining_yrs > Math.max(20, span_yrs*0.65))
         return
-      let next_win = resolveStadesterPlaybackWindow(base_win.endYear + 1, is_mobile, use_local_bbox)
+      let next_win = resolveStadesterPlaybackWindow(base_win.endYear + 1, is_mobile, use_local_bbox, p.playbackYearsPerSec)
       dispatch_timeline_window(next_win, true, true)
       return
     }
-    //Desktop global: continuously pipeline up to 4 windows ahead (<= 400 frames <= 440 LRU) so heavy packs arrive early even on slow WAN
+    //Desktop global: prefetch 1 window ahead once past the midpoint (or within 20 yrs), avoiding 4-window stalls and LRU eviction
+    let yps = p.playbackYearsPerSec ?? 10
+    if (remaining_yrs > Math.max(20, span_yrs*0.55) && yps < 30)
+      return
+    let max_ahead = yps >= 40 ? 2 : 1
     let cursor_end = base_win.endYear
-    for (let ahead = 0; ahead < 4 && cursor_end < 2026 && in_flight_packs_ref.current.size === 0; ahead++) {
-      let next_win = resolveStadesterPlaybackWindow(cursor_end + 1, false, false)
+    for (let ahead = 0; ahead < max_ahead && cursor_end < 2026 && in_flight_packs_ref.current.size === 0; ahead++) {
+      let next_win = resolveStadesterPlaybackWindow(cursor_end + 1, false, false, p.playbackYearsPerSec)
       let status = dispatch_timeline_window(next_win, true, true)
       if (status !== 'covered')
         break
@@ -400,6 +461,7 @@ export function useStadesterTimelinePrebake (
 
     if (prebuilt_style_key_ref.current !== cur_style_view_key) {
       active_window_range_ref.current = null
+      prebuilt_bytes_ref.current = 0
       prebuilt_frames_ref.current.clear()
       completed_packs_ref.current.clear()
       failed_packs_ref.current.clear()

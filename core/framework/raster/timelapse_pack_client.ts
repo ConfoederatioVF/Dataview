@@ -22,8 +22,10 @@ let DVRS_CODEC_V2_UINT8_DEFLATE = 10
 let DVTP_FLAG_IDENTITY_BASE = 1
 let DVTP_FLAG_INT16_DELTA = 2
 let DVTP_MODE_F32_BASE_I16_DELTA = 1
-let MAX_DECODED_RING_PER_LAYER = 14
-let PREDECODE_AHEAD_COUNT = 6
+let MAX_COMPRESSED_BATCHES_AHEAD = 2
+let MAX_COMPRESSED_BATCHES_BEHIND = 1
+let MAX_DECODED_RING_PER_LAYER = 8
+let PREDECODE_AHEAD_COUNT = 4
 
 export interface DvtpClientFrameMeta {
   flags: number
@@ -59,6 +61,7 @@ interface LayerTimelapseState {
   compressedByIdx: Map<number, Uint8Array>
   decodedByYear: Map<number, DecodedRaster>
   decodePromises: Map<number, Promise<DecodedRaster | null>>
+  loadedBatches: Map<number, { endIdx: number; startIdx: number }>
   manifest: DvtpClientManifest | null
   manifestPromise: Promise<DvtpClientManifest | null> | null
   missing: boolean
@@ -91,6 +94,7 @@ function getOrCreateLayerState (arg0_layer_id: string): LayerTimelapseState {
       compressedByIdx: new Map(),
       decodedByYear: new Map(),
       decodePromises: new Map(),
+      loadedBatches: new Map(),
       manifest: null,
       manifestPromise: null,
       missing: false,
@@ -99,6 +103,64 @@ function getOrCreateLayerState (arg0_layer_id: string): LayerTimelapseState {
     layer_states.set(arg0_layer_id, st)
   }
   return st
+}
+
+
+/**
+ * Evicts compressed 32-frame batch buffers outside `[cur_batch - 1, cur_batch + 2]` so long
+ * multi-hour timelapse runs never retain hundreds of megabytes of past compressed `ArrayBuffer`s.
+ *
+ * @param {LayerTimelapseState} arg0_st
+ * @param {number} arg1_cur_batch
+ *
+ * @returns {void}
+ */
+function evictDistantCompressedBatches (
+  arg0_st: LayerTimelapseState,
+  arg1_cur_batch: number
+): void {
+  //Convert from parameters
+  let cur_batch = arg1_cur_batch
+  let st = arg0_st
+
+  //Declare local instance variables
+  let max_keep = cur_batch + MAX_COMPRESSED_BATCHES_AHEAD
+  let min_keep = cur_batch - MAX_COMPRESSED_BATCHES_BEHIND
+
+  //Function body
+  for (let [b_idx, range] of Array.from(st.loadedBatches.entries())) {
+    if (b_idx < min_keep || b_idx > max_keep) {
+      for (let i = range.startIdx; i < range.endIdx; i++)
+        st.compressedByIdx.delete(i)
+      st.loadedBatches.delete(b_idx)
+    }
+  }
+}
+
+
+/**
+ * Releases decoded ring buffers, compressed batches, and static base rasters for any layer no
+ * longer present in `arg0_active_layer_ids`.
+ *
+ * @param {string[]} arg0_active_layer_ids
+ *
+ * @returns {void}
+ */
+export function pruneInactiveTimelapseLayers (arg0_active_layer_ids: string[]): void {
+  //Convert from parameters
+  let active_set = new Set<string>(arg0_active_layer_ids || [])
+
+  //Function body
+  for (let [layer_id, st] of Array.from(layer_states.entries())) {
+    if (active_set.has(layer_id))
+      continue
+    st.baseRaster = null
+    st.compressedByIdx.clear()
+    st.decodedByYear.clear()
+    st.loadedBatches.clear()
+    if (!st.manifestPromise && st.batchPromises.size === 0 && st.decodePromises.size === 0)
+      layer_states.delete(layer_id)
+  }
 }
 
 
@@ -267,6 +329,7 @@ function ensureBaseRasterAsync (
               out.set(sv.f32, sv.y0*w)
           }
           cached_f32 = out
+          base_raster.stripeViews = undefined
           Object.defineProperty(base_raster, 'data', {
             configurable: true,
             enumerable: true,
@@ -347,6 +410,8 @@ function ensureBatchLoadedAsync (
         if (rel >= 0 && rel + fm.length <= u8.byteLength)
           st.compressedByIdx.set(i, u8.subarray(rel, rel + fm.length))
       }
+      st.loadedBatches.set(batch_idx, { endIdx: end_idx, startIdx: start_idx })
+      evictDistantCompressedBatches(st, batch_idx)
     } catch {
       //Ignore transient batch prefetch errors; caller falls back cleanly
     } finally {
@@ -634,6 +699,7 @@ export function warmTimelapsePackLookahead (arg0_layer_id: string, arg1_current_
     }
 
     let cur_batch = Math.floor(idx/BATCH_FRAME_COUNT)
+    evictDistantCompressedBatches(st, cur_batch)
     void ensureBatchLoadedAsync(st, arg0_manifest, cur_batch)
     //Prefetch next 32-frame batch once inside second half of current batch
     if ((idx % BATCH_FRAME_COUNT) >= (BATCH_FRAME_COUNT >> 1))

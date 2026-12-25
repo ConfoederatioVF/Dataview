@@ -112,7 +112,7 @@ let viewport_prefetch_in_flight = new Set<string>()
 let viewport_stream_controller: AbortController | null = null
 let worker_viewport_cache = new Map<string, WorkerViewportCacheEntry>()
 let worker_year_slice_cache = new Map<string, StadesterColumnarSlice>()
-let MAX_WORKER_YEAR_SLICES = 128
+let MAX_WORKER_YEAR_SLICES = 64
 
 
 /**

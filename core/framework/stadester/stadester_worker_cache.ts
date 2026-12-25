@@ -25,8 +25,8 @@ export interface WorkerViewportCacheEntry {
   year: number
 }
 
-export let DEFAULT_MAX_VIEWPORT_CACHE_ENTRIES = 128
-export let DEFAULT_MAX_VIEWPORT_CACHE_ROWS = 1200000
+export let DEFAULT_MAX_VIEWPORT_CACHE_ENTRIES = 48
+export let DEFAULT_MAX_VIEWPORT_CACHE_ROWS = 600000
 
 let hex_rgba_cache = new Map<string, [number, number, number, number]>()
 

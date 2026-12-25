@@ -151,6 +151,7 @@ export interface MapViewerProps {
   palette: any
   pickRadius?: number
   playbackSpeed?: number
+  playbackYearsPerSec?: number
   projection: ProjectionType
   raster: DecodedRaster | null
   rasterBounds: [number, number, number, number]

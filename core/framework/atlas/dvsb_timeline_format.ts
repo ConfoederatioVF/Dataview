@@ -363,7 +363,7 @@ export function buildDvtlGpuTimelinePool (
     for (let i = r0; i < r1; i++) {
       let mid = tl.ref_meta_idx[i]
       if (tl.meta_adm_levels[mid] !== 0)
-        return null
+        continue
       let gid = tl.ref_geom_idx[i]
       let rgba = tl.meta_fill_rgba[mid]
       stroke_seen[gid] = 1
@@ -868,7 +868,7 @@ export function buildDvtlSerializedFrame (
  */
 export function rehydrateDvtlFrameSlice (
   arg0_frame: DvtlSerializedFrame,
-  arg1_shared_adm0_meta: { json_bytes: Uint8Array; json_offsets: Uint32Array } | null,
+  arg1_shared_adm0_meta: { json_bytes: Uint8Array; json_offsets: Uint32Array; parsed_cache?: Array<any> } | null,
   arg2_date_str: string,
   arg3_gpu_pool: DvtlGpuTimelinePool | null = null
 ): SubadminBinarySlice {
@@ -929,6 +929,7 @@ export function rehydrateDvtlFrameSlice (
         json_bytes: shared_meta.json_bytes,
         json_offsets: shared_meta.json_offsets,
         meta_ids: f.frame_meta_ids,
+        parsed_cache: shared_meta.parsed_cache,
       }
       : null,
     materialized_cache: new Map(),

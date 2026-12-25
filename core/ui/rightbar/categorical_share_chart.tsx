@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react'
+import { hasRasterPixelData, readRasterPixelDirect } from '@framework/geopng/raster_pixel_utils'
 import { DecodedRaster } from '@framework/geopng/types'
 import { CountryStats } from '@framework/geopng/polygon_binning'
 import { UfDate } from '@framework/utils/uf_date'
@@ -180,7 +181,7 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
   let has_isolation = isolated_category_ids.length > 0
   let isolated_set = useMemo(() => new Set<number>(isolated_category_ids), [isolated_category_ids])
   let rows = useMemo(() => {
-    if (!raster || !raster.data)
+    if (!raster || !hasRasterPixelData(raster))
       return []
 
     let cat_map = new Map<number, CategoricalLegendEntry>()
@@ -244,7 +245,6 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
     let total_weight = 0
     let w = raster.width
     let h = raster.height
-    let data = raster.data
     let row_cos = new Float64Array(h)
 
     for (let y = 0; y < h; y++) {
@@ -255,9 +255,8 @@ export let CategoricalShareChart: React.FC<CategoricalShareChartProps> = functio
     let step = (w*h > 2500000) ? 2 : 1
     for (let y = 0; y < h; y += step) {
       let weight = row_cos[y]
-      let row_offset = y*w
       for (let x = 0; x < w; x += step) {
-        let raw = data[row_offset + x]
+        let raw = readRasterPixelDirect(raster, x, y)
         if (!Number.isFinite(raw))
           continue
         let cid: number

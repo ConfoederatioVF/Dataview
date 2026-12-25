@@ -76,21 +76,28 @@ function applyBorderLayerSelection (
     ? normaliseBorderDatasetId(prev.dataset)
     : normaliseBorderDatasetId(layer.id)
   resolved_appearance = resolveHistoricalBordersAppearance(layer, prev)
-  next_stroke = resolveEffectiveBorderStrokeColour(
-    basemap,
-    resolved_appearance.strokeColor,
-    prev.strokeColor,
-    prev.hasCustomStrokeColor
-  )
+  let has_prev_stroke = typeof prev.strokeColor === 'string' && prev.strokeColor.trim().length > 0
+  next_stroke = has_prev_stroke
+    ? prev.strokeColor
+    : resolveEffectiveBorderStrokeColour(
+        basemap,
+        resolved_appearance.strokeColor,
+        prev.strokeColor,
+        prev.hasCustomStrokeColor
+      )
 
   //Return statement
   return {
-    ...prev,
     ...resolved_appearance,
+    ...prev,
     dataset: next_dataset,
     display_options: layer.display_options || prev.display_options,
     enabled: true,
+    fillOpacityRange: resolved_appearance.fillOpacityRange ?? prev.fillOpacityRange,
+    fillOpacityStep: resolved_appearance.fillOpacityStep ?? prev.fillOpacityStep,
     strokeColor: next_stroke,
+    strokeWidthRange: resolved_appearance.strokeWidthRange ?? prev.strokeWidthRange,
+    strokeWidthStep: resolved_appearance.strokeWidthStep ?? prev.strokeWidthStep,
   }
 }
 

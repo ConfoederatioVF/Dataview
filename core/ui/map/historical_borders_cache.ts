@@ -92,6 +92,42 @@ export let client_borders_cache_meta = new Map<string, SubadminLoadedState>()
 export let client_in_flight_fetches = new Map<string, ClientInFlightEntry>()
 
 let client_borders_cache_bytes = 0
+let gpu_pool_ref_counts = new Map<object, { bytes: number; count: number }>()
+
+
+/**
+ * Estimates total CPU `ArrayBuffer` memory held by a shared `DvtlGpuTimelinePool` in bytes.
+ *
+ * @param {any} arg0_pool
+ *
+ * @returns {number}
+ */
+function estimateGpuTimelinePoolBytes (arg0_pool: any): number {
+  //Convert from parameters
+  let pool = arg0_pool
+
+  //Guard clauses
+  if (!pool || typeof pool !== 'object')
+    return 0
+
+  //Declare local instance variables
+  let bytes = 0
+
+  //Function body
+  if (pool.stroke_positions) bytes += pool.stroke_positions.byteLength
+  if (pool.stroke_start_indices) bytes += pool.stroke_start_indices.byteLength
+  if (pool.stroke_frame_masks) bytes += pool.stroke_frame_masks.byteLength
+  if (pool.fill_positions) bytes += pool.fill_positions.byteLength
+  if (pool.fill_rgba_u8) bytes += pool.fill_rgba_u8.byteLength
+  if (pool.fill_poly_vert_starts) bytes += pool.fill_poly_vert_starts.byteLength
+  if (pool.fill_tri_indices) bytes += pool.fill_tri_indices.byteLength
+  if (pool.fill_frame_masks) bytes += pool.fill_frame_masks.byteLength
+  if (pool.equal_earth_stroke_positions) bytes += pool.equal_earth_stroke_positions.byteLength
+  if (pool.equal_earth_fill_positions) bytes += pool.equal_earth_fill_positions.byteLength
+
+  //Return statement
+  return bytes
+}
 
 /**
  * Clears the client-side historical borders cache and aborts any stale in-flight fetches.
@@ -103,6 +139,7 @@ export let clearClientBordersCache = function (): void {
   client_borders_cache.clear()
   client_borders_cache_meta.clear()
   client_borders_cache_bytes = 0
+  gpu_pool_ref_counts.clear()
   client_in_flight_fetches.forEach((arg0_entry) => {
     try {
       arg0_entry.controller.abort()
@@ -217,6 +254,17 @@ export function deleteClientBordersCacheEntry (arg0_key: string): void {
 
   //Function body
   client_borders_cache_bytes = Math.max(0, client_borders_cache_bytes - estimateBordersCollectionBytes(existing))
+  let existing_pool = existing.binary?.gpu_timeline_pool
+  if (existing_pool) {
+    let ref = gpu_pool_ref_counts.get(existing_pool)
+    if (ref) {
+      ref.count--
+      if (ref.count <= 0) {
+        gpu_pool_ref_counts.delete(existing_pool)
+        client_borders_cache_bytes = Math.max(0, client_borders_cache_bytes - ref.bytes)
+      }
+    }
+  }
   client_borders_cache.delete(key)
   client_borders_cache_meta.delete(key)
 }
@@ -246,6 +294,9 @@ export function estimateBordersCollectionBytes (arg0_coll: HistoricalBordersColl
     total_bytes += bin.equal_earth_fill_positions.byteLength
   if (bin.equal_earth_positions)
     total_bytes += bin.equal_earth_positions.byteLength
+  //Account for non-shared per-slice parsed `adm0_meta` JS object graphs on single `/api/atlas/borders.bin` slices
+  if (!bin.lazy_adm0_meta && Array.isArray(bin.adm0_meta) && bin.adm0_meta.length > 0)
+    total_bytes += bin.adm0_meta.length*4096
   if (Array.isArray(bin.tiers)) {
     for (let i = 0; i < bin.tiers.length; i++) {
       let tier = bin.tiers[i]
@@ -487,9 +538,15 @@ export function setClientBordersCacheEntry (
   //Declare local instance variables
   let constrained = isConstrainedClientDevice()
   let entry_bytes = estimateBordersCollectionBytes(value)
-  let max_binary_entries = constrained ? 16 : 440
-  let max_bytes = constrained ? 48*1024*1024 : 448*1024*1024
-  let max_total_entries = constrained ? 64 : 600
+  let incoming_pool = value.binary?.gpu_timeline_pool
+  let incoming_pool_bytes = (incoming_pool && !gpu_pool_ref_counts.has(incoming_pool))
+    ? estimateGpuTimelinePoolBytes(incoming_pool)
+    : 0
+  let max_binary_entries = constrained ? 16 : 200
+  let max_bytes = constrained ? 48*1024*1024 : 220*1024*1024
+  let max_single_binary_entries = constrained ? 8 : 24
+  let max_total_entries = constrained ? 64 : 280
+  let is_incoming_single_binary = Boolean(value.binary && !incoming_pool)
 
   //Function body
   //Never allow a non-GPU-pool single slice to clobber an already-cached GPU-pool slice for the exact same key
@@ -514,9 +571,33 @@ export function setClientBordersCacheEntry (
     return bin_cnt
   }
 
+  let countSingleBinaryEntries = () => {
+    let single_cnt = 0
+    client_borders_cache.forEach((arg0_item) => {
+      if (arg0_item?.binary && !arg0_item.binary.gpu_timeline_pool)
+        single_cnt++
+    })
+    return single_cnt
+  }
+
+  //Evict oldest heavy single-slice binary entries first when daily playback crosses the single-slice cap
+  while (is_incoming_single_binary && countSingleBinaryEntries() >= max_single_binary_entries) {
+    let oldest_single_k: string | undefined
+    for (let [k_item, v_item] of client_borders_cache.entries()) {
+      if (v_item?.binary && !v_item.binary.gpu_timeline_pool) {
+        oldest_single_k = k_item
+        break
+      }
+    }
+    if (oldest_single_k !== undefined)
+      deleteClientBordersCacheEntry(oldest_single_k)
+    else
+      break
+  }
+
   while (
     client_borders_cache.size >= max_total_entries ||
-    (client_borders_cache.size > 0 && (client_borders_cache_bytes + entry_bytes > max_bytes)) ||
+    (client_borders_cache.size > 0 && (client_borders_cache_bytes + entry_bytes + incoming_pool_bytes > max_bytes)) ||
     (value.binary && countBinaryEntries() >= max_binary_entries)
   ) {
     let oldest_k = client_borders_cache.keys().next().value
@@ -530,6 +611,16 @@ export function setClientBordersCacheEntry (
   if (meta)
     client_borders_cache_meta.set(key, meta)
   client_borders_cache_bytes += entry_bytes
+  if (incoming_pool) {
+    let existing_ref = gpu_pool_ref_counts.get(incoming_pool)
+    if (existing_ref) {
+      existing_ref.count++
+    } else {
+      let pool_bytes = estimateGpuTimelinePoolBytes(incoming_pool)
+      gpu_pool_ref_counts.set(incoming_pool, { bytes: pool_bytes, count: 1 })
+      client_borders_cache_bytes += pool_bytes
+    }
+  }
 }
 
 /**

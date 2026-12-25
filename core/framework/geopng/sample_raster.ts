@@ -1,5 +1,6 @@
 import { CountryFeature, findCountryAtLngLat, isPointInGeometry } from './polygon_binning.ts'
 import { invertEqualEarth } from './equal_earth.ts'
+import { readRasterPixelDirect } from './raster_pixel_utils.ts'
 import { DecodedRaster, InspectionData, ProjectionType } from './types.ts'
 import { getPixelOffset } from '@config'
 
@@ -79,7 +80,7 @@ export let sampleRasterAt = function (
   clamped_x = Math.max(0, Math.min(raster.width - 1, pixel_x))
   clamped_y = Math.max(0, Math.min(raster.height - 1, pixel_y))
 
-  raster_val = raster.data[clamped_y*raster.width + clamped_x]
+  raster_val = readRasterPixelDirect(raster, clamped_x, clamped_y)
 
   if (country_features.length > 0) {
     if (last_country && last_country.bbox) {

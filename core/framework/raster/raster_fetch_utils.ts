@@ -8,6 +8,7 @@ import {
 } from '@/framework/geopng/decoder'
 import { decodeDvrsResponseStreamAsync } from '@/framework/geopng/dvrs_v2_stream_decoder'
 import { interpolateRasters } from '@/framework/geopng/interpolate'
+import { estimateRasterMemoryBytes } from '@/framework/geopng/raster_pixel_utils'
 import { fetchTimelapsePackFrameAsync, getTimelapsePackFrameSync } from './timelapse_pack_client'
 
 /**
@@ -180,27 +181,31 @@ export function cullRasterCache (
   }
 
   min_required = Math.max(1, preserve_set.size)
-  let base_full_entries = is_playing ? (is_memory_pressured ? 6 : 12) : (is_memory_pressured ? 4 : 12)
+  let base_full_entries = is_playing ? (is_memory_pressured ? 3 : 5) : (is_memory_pressured ? 4 : 10)
   let max_full_entries = base_full_entries*active_count
+  let max_full_bytes = (is_memory_pressured ? 96 : (is_playing ? 224 : 320))*1024*1024
   let max_lod0_entries = is_memory_pressured ? 30 : 90
   max_allowed_entries = Math.max(max_full_entries, min_required)
 
   let full_keys: string[] = []
   let lod0_keys: string[] = []
   let raw_keys: string[] = []
+  let total_full_bytes = 0
   for (let k of cache.keys()) {
     if (k.startsWith('raw:'))
       raw_keys.push(k)
     else if (k.endsWith(':lod0'))
       lod0_keys.push(k)
-    else
+    else {
       full_keys.push(k)
+      total_full_bytes += estimateRasterMemoryBytes(cache.get(k))
+    }
   }
 
   //Evict raw covariates first if full cache is over budget
-  if ((full_keys.length + raw_keys.length) > max_allowed_entries) {
+  if ((full_keys.length + raw_keys.length) > max_allowed_entries || total_full_bytes > max_full_bytes) {
     let excess_raw = (full_keys.length + raw_keys.length) - max_allowed_entries
-    for (let i = 0; i < raw_keys.length && excess_raw > 0; i++) {
+    for (let i = 0; i < raw_keys.length && (excess_raw > 0 || total_full_bytes > max_full_bytes); i++) {
       let k = raw_keys[i]
       if (!preserve_set.has(k)) {
         cache.delete(k)
@@ -209,14 +214,16 @@ export function cullRasterCache (
     }
   }
 
-  //Keep heavy 4K full-resolution entries strictly bounded
-  if (full_keys.length > max_allowed_entries) {
-    let excess_full = full_keys.length - max_allowed_entries
-    for (let i = 0; i < full_keys.length && excess_full > 0; i++) {
+  //Keep heavy 4K full-resolution entries strictly bounded by both entry count AND actual ArrayBuffer bytes
+  if (full_keys.length > max_allowed_entries || total_full_bytes > max_full_bytes) {
+    let rem_full = full_keys.length
+    for (let i = 0; i < full_keys.length && (rem_full > max_allowed_entries || total_full_bytes > max_full_bytes); i++) {
       let k = full_keys[i]
       if (!preserve_set.has(k)) {
+        let entry_bytes = estimateRasterMemoryBytes(cache.get(k))
         cache.delete(k)
-        excess_full--
+        rem_full--
+        total_full_bytes = Math.max(0, total_full_bytes - entry_bytes)
       }
     }
   }
@@ -232,6 +239,43 @@ export function cullRasterCache (
       }
     }
   }
+}
+
+
+/**
+ * Inserts or refreshes an entry in `arg0_cache` and immediately enforces bounded entry and byte limits
+ * so synchronous `DVTP1` timelapse pack hits can never grow `raster_cache_ref` unboundedly.
+ *
+ * @param {Map<string, DecodedRaster>} arg0_cache
+ * @param {string} arg1_key
+ * @param {DecodedRaster} arg2_raster
+ * @param {string | string[]} [arg3_preserve_keys]
+ * @param {boolean} [arg4_is_playing=false]
+ * @param {number} [arg5_active_layer_count]
+ *
+ * @returns {void}
+ */
+export function putRasterCacheEntry (
+  arg0_cache: Map<string, DecodedRaster>,
+  arg1_key: string,
+  arg2_raster: DecodedRaster,
+  arg3_preserve_keys?: string | string[],
+  arg4_is_playing?: boolean,
+  arg5_active_layer_count?: number
+): void {
+  //Convert from parameters
+  let active_count = arg5_active_layer_count
+  let cache = arg0_cache
+  let is_playing = Boolean(arg4_is_playing)
+  let key = arg1_key
+  let preserve_keys = arg3_preserve_keys
+  let raster = arg2_raster
+
+  //Function body
+  if (cache.has(key))
+    cache.delete(key)
+  cache.set(key, raster)
+  cullRasterCache(cache, preserve_keys ?? key, is_playing, active_count)
 }
 
 interface InFlightRasterFetch {
@@ -377,7 +421,7 @@ export async function fetchSingleDecodedRasterAsync (
   if (!has_selectors && !pixel_offset) {
     let tp_sync = getTimelapsePackFrameSync(layer_id, year)
     if (tp_sync) {
-      cache.set(cache_key, tp_sync)
+      putRasterCacheEntry(cache, cache_key, tp_sync, cache_key, true)
       return tp_sync
     }
   }
@@ -508,7 +552,7 @@ export async function fetchSingleDecodedRasterAsync (
                 covariate_id.includes('stadester')
               let cov_threshold = is_cov_stadester ? 0.01 : undefined
               raw_covariate = await decodeRawGeoPngBufferAsync(new Uint8Array(cov_buf), format, cov_threshold)
-              cache.set(raw_key, raw_covariate)
+              putRasterCacheEntry(cache, raw_key, raw_covariate, [cache_key, raw_key])
             }
           } catch (arg0_cov_err) {
             console.error(`Failed to fetch raw covariate ${covariate_id}:`, arg0_cov_err)

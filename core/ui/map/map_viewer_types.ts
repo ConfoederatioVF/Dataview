@@ -31,6 +31,7 @@ export interface MapViewerProps {
   activeLayerId?: string | null
   activeRasterEntries?: ActiveRasterRenderEntry[]
   activeVariableSelectors?: Record<string, string | string[]>
+  allCamerasRef?: React.MutableRefObject<Partial<Record<ProjectionType, UrlCameraState>>>
   analyticsOpen: boolean
   basemap?: string
   breaks?: number[]
@@ -110,8 +111,10 @@ export interface MapViewerProps {
   onDeleteLastDrawPoint?: () => void
   onDeselectCountry?: (arg0_country: CountryFeature | string, arg1_key?: string) => void
   onEditPolygon?: (arg0_feature: CountryFeature) => void
+  onExportSettings?: () => boolean
   onFinishDraw?: () => void
   onFloatingPanelsStateChange?: (arg0_count: number, arg1_close_all: () => void) => void
+  onImportSettings?: (arg0_raw_json: string) => { error?: string; ok: boolean }
   onIsolateCategory?: (arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => void
   onHoverCity?: (city: CityPoint | null, x?: number, y?: number) => void
   onHoverCountry?: (country: CountryFeature | null) => void
@@ -162,6 +165,7 @@ export interface MapViewerProps {
   selectedCityKey?: string | null
   selectedCountries?: CountryFeature[]
   selectedCountry?: CountryFeature | null
+  selectedCountryKeysNonce?: number
   setBasemap?: (arg0_id: string) => void
   setCircleOverlayConfig?: React.Dispatch<React.SetStateAction<CircleOverlayConfig>>
   setHeightmapConfig?: React.Dispatch<React.SetStateAction<HeightmapConfig>>
@@ -190,6 +194,7 @@ export interface MapViewerProps {
     month?: number
     year: number
   } | null
+  storageSyncNonce?: number
   syncMonthWithTimeline?: boolean
   timelineYear?: number
   uiVisible?: boolean

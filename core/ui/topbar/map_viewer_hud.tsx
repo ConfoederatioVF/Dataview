@@ -18,6 +18,7 @@ import { CategoricalLegend } from './categorical_legend'
 import { StadesterLegendCard } from './stadester_legend_card'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { InfoFlyoutPanel } from './info_flyout_panel'
+import { MapSettingsIoRow } from './map_settings_io_row'
 import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
 import {
@@ -88,7 +89,9 @@ export interface MapViewerHUDProps {
   onCloseInfoPanel?: () => void
   onDeleteLastDrawPoint?: () => void
   onDoubleClick?: () => void
+  onExportSettings?: () => boolean
   onFinishDraw?: () => void
+  onImportSettings?: (arg0_raw_json: string) => { error?: string; ok: boolean }
   onIsolateCategory?: (arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => void
   onResetDefaults?: () => void
   onResizeColourbarWidth?: (arg0_w: number) => void
@@ -220,7 +223,9 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let on_close_info_panel = props.onCloseInfoPanel
   let on_delete_last_draw_point = props.onDeleteLastDrawPoint
   let on_double_click = props.onDoubleClick
+  let on_export_settings = props.onExportSettings
   let on_finish_draw = props.onFinishDraw
+  let on_import_settings = props.onImportSettings
   let on_isolate_category = props.onIsolateCategory
   let on_reset_defaults = props.onResetDefaults
   let on_resize_colourbar_width = props.onResizeColourbarWidth
@@ -989,19 +994,27 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                   </span>
                 </div>
 
-                {/* Reset Default Settings */}
-                {on_reset_defaults && (
-                  <div className="pt-2 border-t border-border">
-                    <Button
-                      id="dataview-reset-defaults-btn"
-                      type="button"
-                      variant="outline"
-                      onClick={on_reset_defaults}
-                      className="w-full h-8 rounded-none border-border bg-background/80 hover:bg-muted text-[var(--body-font-size)] text-foreground gap-1.5"
-                    >
-                      <Icon name="restart_alt" />
-                      <span>{t.settings.resetDefault || 'Reset Default'}</span>
-                    </Button>
+                {/* Import/Export Settings & Reset Default */}
+                {(on_import_settings || on_export_settings || on_reset_defaults) && (
+                  <div className="pt-2 border-t border-border space-y-1.5">
+                    {(on_import_settings || on_export_settings) && (
+                      <MapSettingsIoRow
+                        onExportSettings={on_export_settings}
+                        onImportSettings={on_import_settings}
+                      />
+                    )}
+                    {on_reset_defaults && (
+                      <Button
+                        id="dataview-reset-defaults-btn"
+                        type="button"
+                        variant="outline"
+                        onClick={on_reset_defaults}
+                        className="w-full h-8 rounded-none border-border bg-background/80 hover:bg-muted text-[var(--body-font-size)] text-foreground gap-1.5"
+                      >
+                        <Icon name="restart_alt" />
+                        <span>{t.settings.resetDefault || 'Reset Default'}</span>
+                      </Button>
+                    )}
                   </div>
                 )}
               </div>

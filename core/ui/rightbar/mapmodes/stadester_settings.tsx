@@ -1,5 +1,9 @@
 import React, { useState } from 'react'
-import { StadesterConfig, StadesterDatasetId } from '@framework/geopng/types.ts'
+import {
+  resolveStadesterBubbleSizeBounds,
+  StadesterConfig,
+  StadesterDatasetId,
+} from '@framework/geopng/types.ts'
 import { REGION_DEFAULT_GRADIENT } from '@framework/stadester/stadester_colours.ts'
 import {
   getAvailableStadesterVersions,
@@ -71,7 +75,8 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   //Declare local instance variables
   let active_btn_class = 'bg-primary text-primary-foreground border-primary'
   let available_versions = getAvailableStadesterVersions(layer || STADESTER_CONFIG?.stadester)
-  let bubble_size = config.bubbleSize
+  let bubble_size_bounds = resolveStadesterBubbleSizeBounds(layer || STADESTER_CONFIG?.stadester)
+  let bubble_size = Math.min(bubble_size_bounds.max, Math.max(bubble_size_bounds.min, config.bubbleSize))
   let chip_btn_base = 'h-[22px] px-1 inline-flex items-center justify-center text-xs leading-none font-light tabular-nums rounded-none border whitespace-nowrap transition-colors cursor-pointer'
   let color_mode = config.colorMode
   let dataset = resolveDefaultStadesterDataset(layer || STADESTER_CONFIG?.stadester, config.dataset)
@@ -391,9 +396,9 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
         </div>
         <Slider
           value={[bubble_size]}
-          min={0.4}
-          max={2.5}
-          step={0.05}
+          min={bubble_size_bounds.min}
+          max={bubble_size_bounds.max}
+          step={bubble_size_bounds.step}
           onValueChange={(arg0_vals: number[]) => {
             on_change_config((arg0_prev) => ({ ...arg0_prev, bubbleSize: arg0_vals[0] }))
           }}

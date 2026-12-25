@@ -94,6 +94,10 @@ export interface StadesterVersionDefinition {
 export interface StadesterDisplayOptions {
   bubble_size?: number
   bubbleSize?: number
+  bubble_size_range?: [number, number] | { max: number; min: number }
+  bubbleSizeRange?: [number, number] | { max: number; min: number }
+  bubble_size_step?: number
+  bubbleSizeStep?: number
   capital_color_mode?: 'state' | 'constant'
   capitalColorMode?: 'state' | 'constant'
   capital_constant_color?: string
@@ -697,6 +701,82 @@ export let resolveHistoricalBordersAppearance = function (
     strokeWidth: stroke_width,
     strokeWidthRange: stroke_width_range,
     strokeWidthStep: stroke_width_step,
+  }
+}
+
+
+export let DEFAULT_STADESTER_BUBBLE_SIZE_RANGE: [number, number] = [0.1, 2.5]
+export let DEFAULT_STADESTER_BUBBLE_SIZE_STEP = 0.05
+
+
+/**
+ * Resolves the configurable bubble-size slider range (`[min, max]`) and step increment
+ * from a Stadestér layer config or `display_options` object (`common/layers/stadester.json5`).
+ *
+ * @param {any} [arg0_source]
+ *
+ * @returns {{ max: number; min: number; range: [number, number]; step: number }}
+ */
+export function resolveStadesterBubbleSizeBounds (
+  arg0_source?: any
+): { max: number; min: number; range: [number, number]; step: number } {
+  //Convert from parameters
+  let source = (arg0_source && typeof arg0_source === 'object') ? arg0_source : {}
+
+  //Declare local instance variables
+  let bubble_range: [number, number] = [
+    DEFAULT_STADESTER_BUBBLE_SIZE_RANGE[0],
+    DEFAULT_STADESTER_BUBBLE_SIZE_RANGE[1],
+  ]
+  let bubble_step = DEFAULT_STADESTER_BUBBLE_SIZE_STEP
+  let raw_default: any
+  let raw_opts: Record<string, any>
+  let raw_range: any
+  let raw_step: any
+
+  //Function body
+  raw_opts = {
+    ...(source.display_options && typeof source.display_options === 'object' ? source.display_options : {}),
+    ...source,
+  }
+
+  raw_range = raw_opts.bubble_size_range ?? raw_opts.bubbleSizeRange
+  if (Array.isArray(raw_range) && raw_range.length >= 2) {
+    let raw_a = Number(raw_range[0])
+    let raw_b = Number(raw_range[1])
+    if (Number.isFinite(raw_a) && Number.isFinite(raw_b)) {
+      let lo = Math.max(0.01, Math.min(raw_a, raw_b))
+      let hi = Math.max(lo + 0.01, Math.max(raw_a, raw_b))
+      bubble_range = [lo, hi]
+    }
+  } else if (raw_range && typeof raw_range === 'object') {
+    let raw_a = Number(raw_range.min)
+    let raw_b = Number(raw_range.max)
+    if (Number.isFinite(raw_a) && Number.isFinite(raw_b)) {
+      let lo = Math.max(0.01, Math.min(raw_a, raw_b))
+      let hi = Math.max(lo + 0.01, Math.max(raw_a, raw_b))
+      bubble_range = [lo, hi]
+    }
+  }
+
+  raw_default = raw_opts.bubble_size ?? raw_opts.bubbleSize
+  raw_step = raw_opts.bubble_size_step ?? raw_opts.bubbleSizeStep
+  if (raw_step !== undefined && Number.isFinite(Number(raw_step)) && Number(raw_step) > 0) {
+    bubble_step = Number(raw_step)
+  } else if (
+    Math.round(bubble_range[0]*100) % 5 !== 0 ||
+    Math.round(bubble_range[1]*100) % 5 !== 0 ||
+    (raw_default !== undefined && Number.isFinite(Number(raw_default)) && Math.round(Number(raw_default)*100) % 5 !== 0)
+  ) {
+    bubble_step = 0.01
+  }
+
+  //Return statement
+  return {
+    max: bubble_range[1],
+    min: bubble_range[0],
+    range: bubble_range,
+    step: bubble_step,
   }
 }
 

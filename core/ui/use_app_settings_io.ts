@@ -5,7 +5,7 @@
  * @module core/ui/use_app_settings_io
  */
 
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import {
   ATLAS_CONFIG,
   MAP_CONFIG,
@@ -292,9 +292,11 @@ function extractDrawnPolygonPoints (arg0_feature: CountryFeature | null): [numbe
 export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseAppSettingsIoResult {
   //Convert from parameters
   let opts_ref = useRef(arg0_options)
-  opts_ref.current = arg0_options
 
   //Function body
+  useLayoutEffect(() => {
+    opts_ref.current = arg0_options
+  })
   let handle_export_settings = useCallback((): boolean => {
     let cur = opts_ref.current
     try {

@@ -613,6 +613,8 @@ export function normaliseAngle (arg0_deg: number): number {
   //Guard clauses
   if (!Number.isFinite(deg))
     return 0
+  if (deg > -180 && deg <= 180)
+    return deg === 0 ? 0 : deg
 
   //Declare local instance variables
   let wrapped = ((((deg + 180)%360) + 360)%360) - 180

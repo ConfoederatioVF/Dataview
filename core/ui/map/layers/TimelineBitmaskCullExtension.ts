@@ -99,8 +99,17 @@ export class TimelineBitmaskCullExtension extends LayerExtension<TimelineBitmask
     let props = arg0_params?.props
 
     //Guard clauses
-    if (!props || (old_props && props.timelineFrameIndex === old_props.timelineFrameIndex))
+    if (
+      !props ||
+      (
+        old_props &&
+        props.timelineFrameIndex === old_props.timelineFrameIndex &&
+        props.data === old_props.data &&
+        props.visible === old_props.visible
+      )
+    ) {
       return
+    }
 
     //Declare local instance variables
     let frame_idx = props.timelineFrameIndex

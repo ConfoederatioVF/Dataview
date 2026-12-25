@@ -4,6 +4,7 @@ import type { SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { isBinaryBorderDatasetId, isSubadminBorderDatasetId } from '@framework/geopng/types.ts'
 import { parseCssColourToRgbaBytes } from '@framework/utils/colour_utils.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
+import { isBorderBboxCovering, resolveBorderTimestamp } from './historical_borders_frame_gate.ts'
 
 /**
  * Parses a hex or RGBA colour string into a 4-tuple RGBA array for worker vertex colouring.
@@ -266,12 +267,14 @@ export function estimateBordersCollectionBytes (arg0_coll: HistoricalBordersColl
 }
 
 /**
- * Finds any cached binary border slice whose overscan bbox and temporal validity interval fully cover the requested viewport and date.
+ * Finds any cached binary border slice whose overscan bbox and temporal validity interval fully cover the requested viewport and date,
+ * preferring the freshest exact timestamp and optionally preferring GPU-resident timeline pool slices.
  *
  * @param {string} arg0_dataset
  * @param {string} arg1_zoom_tag
  * @param {[number, number, number, number] | undefined} arg2_viewport_bbox
  * @param {number} arg3_target_ts
+ * @param {boolean} [arg4_prefer_gpu_pool=false]
  *
  * @returns {{ coll: HistoricalBordersCollection; meta: SubadminLoadedState } | null}
  */
@@ -279,17 +282,20 @@ export function findCoveringClientBordersEntry (
   arg0_dataset: string,
   arg1_zoom_tag: string,
   arg2_viewport_bbox: [number, number, number, number] | undefined,
-  arg3_target_ts: number
+  arg3_target_ts: number,
+  arg4_prefer_gpu_pool: boolean = false
 ): { coll: HistoricalBordersCollection; meta: SubadminLoadedState } | null {
   //Convert from parameters
   let dataset = arg0_dataset
+  let prefer_gpu_pool = Boolean(arg4_prefer_gpu_pool)
   let target_ts = arg3_target_ts
   let viewport_bbox = arg2_viewport_bbox
   let zoom_tag = arg1_zoom_tag
 
   //Declare local instance variables
+  let best_has_pool = false
   let best_hit: { coll: HistoricalBordersCollection; key: string; meta: SubadminLoadedState } | null = null
-  let best_year = -Infinity
+  let best_ts = -Infinity
 
   //Function body
   for (let [key, meta] of client_borders_cache_meta.entries()) {
@@ -297,24 +303,19 @@ export function findCoveringClientBordersEntry (
       continue
     if (target_ts < meta.valid_from_ts || target_ts >= meta.valid_until_ts)
       continue
-    let lb = meta.loaded_bbox
-    if (viewport_bbox) {
-      if (
-        viewport_bbox[0] < lb[0] ||
-        viewport_bbox[1] < lb[1] ||
-        viewport_bbox[2] > lb[2] ||
-        viewport_bbox[3] > lb[3]
-      ) {
-        continue
-      }
-    } else if (lb[0] > -179 || lb[2] < 179 || lb[1] > -89 || lb[3] < 89) {
+    if (!isBorderBboxCovering(meta.loaded_bbox, viewport_bbox))
       continue
-    }
     let hit = client_borders_cache.get(key)
     if (hit && hit.binary) {
-      let yr = hit.binary.year ?? hit.year ?? -Infinity
-      if (yr >= best_year) {
-        best_year = yr
+      let ts = resolveBorderTimestamp(hit, -Infinity)
+      let has_pool = Boolean(hit.binary.gpu_timeline_pool && hit.binary.gpu_timeline_frame_idx !== undefined && hit.binary.gpu_timeline_frame_idx >= 0)
+      let is_better = (
+        ts > best_ts ||
+        (ts === best_ts && prefer_gpu_pool && has_pool && !best_has_pool)
+      )
+      if (is_better) {
+        best_has_pool = has_pool
+        best_ts = ts
         best_hit = { coll: hit, key, meta }
       }
     }
@@ -491,6 +492,17 @@ export function setClientBordersCacheEntry (
   let max_total_entries = constrained ? 64 : 600
 
   //Function body
+  //Never allow a non-GPU-pool single slice to clobber an already-cached GPU-pool slice for the exact same key
+  let existing_entry = client_borders_cache.get(key)
+  if (
+    existing_entry?.binary?.gpu_timeline_pool &&
+    existing_entry.binary.gpu_timeline_frame_idx !== undefined &&
+    existing_entry.binary.gpu_timeline_frame_idx >= 0 &&
+    !(value.binary?.gpu_timeline_pool && value.binary.gpu_timeline_frame_idx !== undefined && value.binary.gpu_timeline_frame_idx >= 0)
+  ) {
+    return
+  }
+
   deleteClientBordersCacheEntry(key)
 
   let countBinaryEntries = () => {
@@ -521,50 +533,77 @@ export function setClientBordersCacheEntry (
 }
 
 /**
- * Finds the freshest cached binary border slice for `(dataset, zoom_tag, overscan_bbox_key)` whose year is
- * `<= arg3_target_year` and `>= arg4_min_year` (monotonic forward lookup preventing playback snapbacks).
+ * Finds the freshest cached binary border slice for `(dataset, zoom_tag)` covering `viewport_bbox`
+ * (or matching `overscan_bbox_key`) whose exact Confoederatio timestamp satisfies
+ * `min_ts <= timestamp <= target_ts` (strict monotonic forward lookup preventing intra-year snapbacks).
  *
  * @param {string} arg0_dataset
  * @param {string} arg1_zoom_tag
  * @param {string} arg2_overscan_bbox_key
- * @param {number} arg3_target_year
- * @param {number} arg4_min_year
+ * @param {number} arg3_target_ts
+ * @param {number} arg4_min_ts
+ * @param {[number, number, number, number]} [arg5_viewport_bbox]
+ * @param {boolean} [arg6_prefer_gpu_pool=false]
  *
- * @returns {HistoricalBordersCollection | null}
+ * @returns {{ coll: HistoricalBordersCollection; key: string; meta?: SubadminLoadedState; timestamp: number } | null}
  */
 export function findBestMonotonicCachedBorder (
   arg0_dataset: string,
   arg1_zoom_tag: string,
   arg2_overscan_bbox_key: string,
-  arg3_target_year: number,
-  arg4_min_year: number
-): HistoricalBordersCollection | null {
+  arg3_target_ts: number,
+  arg4_min_ts: number,
+  arg5_viewport_bbox?: [number, number, number, number],
+  arg6_prefer_gpu_pool: boolean = false
+): { coll: HistoricalBordersCollection; key: string; meta?: SubadminLoadedState; timestamp: number } | null {
   //Convert from parameters
   let bbox_key = arg2_overscan_bbox_key
   let dataset = arg0_dataset
-  let min_year = arg4_min_year
-  let target_year = arg3_target_year
+  let min_ts = arg4_min_ts
+  let prefer_gpu_pool = Boolean(arg6_prefer_gpu_pool)
+  let target_ts = arg3_target_ts
+  let viewport_bbox = arg5_viewport_bbox
   let zoom_tag = arg1_zoom_tag
 
   //Declare local instance variables
   let best_entry: HistoricalBordersCollection | null = null
-  let best_year = -Infinity
+  let best_has_pool = false
+  let best_key = ''
+  let best_meta: SubadminLoadedState | undefined = undefined
+  let best_ts = -Infinity
   let prefix = `${dataset}:`
   let suffix = `:${zoom_tag}:${bbox_key}`
 
   //Function body
   for (let [k, entry] of client_borders_cache.entries()) {
-    if (!entry?.binary || !k.startsWith(prefix) || !k.endsWith(suffix))
+    if (!entry?.binary || !k.startsWith(prefix))
       continue
-    let yr = entry.binary.year
-    if (yr <= target_year && yr >= min_year && yr > best_year) {
-      best_year = yr
+    let meta = client_borders_cache_meta.get(k)
+    let matches_spatial = k.endsWith(suffix)
+    if (!matches_spatial && meta && meta.dataset === dataset && meta.zoom_tag === zoom_tag)
+      matches_spatial = isBorderBboxCovering(meta.loaded_bbox, viewport_bbox)
+    if (!matches_spatial)
+      continue
+
+    let ts = resolveBorderTimestamp(entry, -Infinity)
+    if (ts > target_ts || ts < min_ts)
+      continue
+    let has_pool = Boolean(entry.binary.gpu_timeline_pool && entry.binary.gpu_timeline_frame_idx !== undefined && entry.binary.gpu_timeline_frame_idx >= 0)
+    let is_better = (
+      ts > best_ts ||
+      (ts === best_ts && prefer_gpu_pool && has_pool && !best_has_pool)
+    )
+    if (is_better) {
       best_entry = entry
+      best_has_pool = has_pool
+      best_key = k
+      best_meta = meta
+      best_ts = ts
     }
   }
 
   //Return statement
-  return best_entry
+  return best_entry ? { coll: best_entry, key: best_key, meta: best_meta, timestamp: best_ts } : null
 }
 
 

@@ -540,6 +540,8 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
       'adm_level',
       'appearance',
       'border_appearance',
+      'bubble_size_range',
+      'bubble_size_step',
       'bucket',
       'category_type',
       'composite_datasets',

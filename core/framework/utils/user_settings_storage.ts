@@ -765,7 +765,7 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     let rs = raw.stadester
     if (typeof rs.enabled === 'boolean') s.enabled = rs.enabled
     if (typeof rs.dataset === 'string' && /^[A-Za-z0-9_.-]+$/.test(rs.dataset)) s.dataset = rs.dataset
-    let bs = clampFiniteNumber(rs.bubbleSize, 0.1, 5.0)
+    let bs = clampFiniteNumber(rs.bubbleSize, 0.01, 10.0)
     if (bs !== undefined) s.bubbleSize = bs
     if (rs.capitalColorMode === 'state' || rs.capitalColorMode === 'constant') s.capitalColorMode = rs.capitalColorMode
     let ccc = parseHexColourToken(rs.capitalConstantColor)

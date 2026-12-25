@@ -14,7 +14,6 @@
 import type { SupportedLocale } from '@localisation'
 import type { ProjectionType } from '../geopng/types.ts'
 import { UfDate } from './uf_date.ts'
-import { splitRelativeUrl } from './url_hash_client.ts'
 import {
   HASH_TOKEN_REGEX,
   parseUrlState,
@@ -463,8 +462,10 @@ export function parseAndSanitiseMapSettingsImport (arg0_raw_json: string): MapSe
     if (typeof raw_url.semanticPath === 'string') {
       let trimmed_path = raw_url.semanticPath.trim()
       if (trimmed_path.startsWith('/') && trimmed_path.length <= 8192) {
-        let split = splitRelativeUrl(trimmed_path)
-        let decoded = parseUrlState(split.pathname, split.search)
+        let q_idx = trimmed_path.indexOf('?')
+        let split_pathname = q_idx >= 0 ? (trimmed_path.slice(0, q_idx) || '/') : trimmed_path
+        let split_search = q_idx >= 0 ? trimmed_path.slice(q_idx) : ''
+        let decoded = parseUrlState(split_pathname, split_search)
         parsed_url_state = {
           ...decoded,
           isHeadlessExport: false,

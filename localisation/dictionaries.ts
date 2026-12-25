@@ -77,8 +77,12 @@ export interface LocalisationConfig {
     colourbarPosition: string
     disabled: string
     enabled: string
+    exportSettings?: string
+    exportSettingsTooltip?: string
     graticules?: string
     graticulesDesc?: string
+    importSettings?: string
+    importSettingsTooltip?: string
     language: string
     positions: {
       bottomCenter: string
@@ -96,6 +100,11 @@ export interface LocalisationConfig {
       mercator: string
     }
     resetDefault?: string
+    settingsExported?: string
+    settingsExportFailed?: string
+    settingsImported?: string
+    settingsImportError?: string
+    settingsReadError?: string
     theme?: string
     themes?: {
       dark: string

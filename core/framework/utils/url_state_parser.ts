@@ -381,7 +381,7 @@ export function parseUrlState (
       let mc = parseNumberToken(sm.mc, 0, 250000)
       if (mc !== undefined)
         stad_ov.maxCities = Math.round(mc)
-      let bs = parseNumberToken(sm.bs, 0.1, 5.0)
+      let bs = parseNumberToken(sm.bs, 0.01, 10.0)
       if (bs !== undefined)
         stad_ov.bubbleSize = bs
       let lc = parseNumberToken(sm.lc, 0.2, 5.0)

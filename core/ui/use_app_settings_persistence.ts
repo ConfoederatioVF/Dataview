@@ -108,7 +108,7 @@ export interface UseAppSettingsPersistenceResult {
   flushUserSettingsNow: () => void
   getPersistedSettingsSnapshot: () => PersistedUserSettings
   markResetSuppression: () => void
-  syncImportedUserSettings: (arg0_settings: PersistedUserSettings) => void
+  syncImportedUserSettings: (arg0_settings: PersistedUserSettings | null) => void
 }
 
 
@@ -478,7 +478,7 @@ export function useAppSettingsPersistence (
     return payload
   }, [])
 
-  let sync_imported_user_settings = useCallback((arg0_settings: PersistedUserSettings) => {
+  let sync_imported_user_settings = useCallback((arg0_settings: PersistedUserSettings | null) => {
     let settings = arg0_settings
     if (save_timer_ref.current) {
       clearTimeout(save_timer_ref.current)
@@ -493,7 +493,7 @@ export function useAppSettingsPersistence (
     reset_settling_ref.current = false
     suppressed_sig_ref.current = null
     has_pending_write_ref.current = false
-    if (!opts_ref.current.is_headless_export && !opts_ref.current.is_og_capture) {
+    if (settings && !opts_ref.current.is_headless_export && !opts_ref.current.is_og_capture) {
       let next_serialised = JSON.stringify(settings)
       latest_serialised_ref.current = next_serialised
       writeLocalStorageItem(USER_SETTINGS_STORAGE_KEY, next_serialised)

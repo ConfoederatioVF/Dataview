@@ -369,6 +369,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   }, [fonts_ready])
 
   let view_state_mgmt = useMapViewState({
+    allCamerasRef: props.allCamerasRef,
     cameraStateRef: props.cameraStateRef,
     heightmapConfig: heightmap_config,
     initialCamera: props.initialCamera,
@@ -805,14 +806,19 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     return country_features
   }, [is_historical_borders_active, is_subadmin_borders_active, historical_borders_result.bordersData, country_features])
 
-  let applied_url_countries_ref = useRef<boolean>(false)
+  let last_applied_country_nonce_ref = useRef<number>(-1)
+  let country_keys_nonce = props.selectedCountryKeysNonce ?? 0
   useEffect(() => {
-    if (applied_url_countries_ref.current || !props.initialSelectedCountryKeys || props.initialSelectedCountryKeys.length === 0)
+    if (last_applied_country_nonce_ref.current === country_keys_nonce)
       return
+    if (!props.initialSelectedCountryKeys || props.initialSelectedCountryKeys.length === 0) {
+      last_applied_country_nonce_ref.current = country_keys_nonce
+      return
+    }
     let pool = effective_country_features.length > 0 ? effective_country_features : country_features
     if (pool.length === 0 || !on_add_country)
       return
-    applied_url_countries_ref.current = true
+    last_applied_country_nonce_ref.current = country_keys_nonce
     let wanted = new Set(props.initialSelectedCountryKeys.map((arg0_k) => arg0_k.toLowerCase().trim()))
     for (let i = 0; i < pool.length; i++) {
       let feat = pool[i]
@@ -822,7 +828,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       if ((iso && wanted.has(iso)) || (name && wanted.has(name)) || (fid && wanted.has(fid)))
         on_add_country(feat)
     }
-  }, [country_features, effective_country_features, on_add_country, props.initialSelectedCountryKeys])
+  }, [country_features, country_keys_nonce, effective_country_features, on_add_country, props.initialSelectedCountryKeys])
 
   let is_categorical_or_triphase = Boolean(
     active_layer_obj?.legend?.type === 'categorical' ||
@@ -1351,6 +1357,12 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     )
 
     win_any.__borderDataset = is_historical_borders_active ? border_dataset : null
+    win_any.__borderRenderedDate = is_historical_borders_active
+      ? (historical_borders_result.bordersData?.date ?? null)
+      : null
+    win_any.__borderRenderedTimestamp = is_historical_borders_active
+      ? (historical_borders_result.bordersData?.binary?.timestamp ?? null)
+      : null
     win_any.__borderRenderedYear = is_historical_borders_active
       ? (historical_borders_result.bordersData?.year ?? historical_borders_result.bordersData?.binary?.year ?? null)
       : null
@@ -2087,7 +2099,9 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             onCloseInfoPanel={on_close_info_panel}
             onDeleteLastDrawPoint={on_delete_last_draw_point}
             onDoubleClick={handle_reset_view}
+            onExportSettings={props.onExportSettings}
             onFinishDraw={on_finish_draw}
+            onImportSettings={props.onImportSettings}
             onIsolateCategory={props.onIsolateCategory}
             onResetDefaults={props.onResetDefaults}
             onResizeColourbarWidth={on_resize_colourbar_width}
@@ -2213,6 +2227,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           stadesterCities={stadester_cities}
           stadesterCityCount={worker_result.visibleCount !== undefined ? worker_result.visibleCount : (stadester_cities?.length || 0)}
           stadesterConfig={stadester_config}
+          storageSyncNonce={props.storageSyncNonce}
           syncMonthWithTimeline={props.syncMonthWithTimeline}
           timelineYear={timeline_year || 1950}
           userRole={props.userRole}

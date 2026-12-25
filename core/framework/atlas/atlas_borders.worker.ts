@@ -662,6 +662,8 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
     let manifest_sig = res.headers.get('x-atlas-manifest-sig') || ''
     if (!(atlas_fmt === 'dvsb-v3' || atlas_fmt === 'dvsb-v2' || atlas_fmt === 'dvsb-v1' || content_type.includes('octet-stream'))) {
       let json_payload = await res.json()
+      if (controller.signal.aborted)
+        return
       ;(self as any).postMessage({
         cache_status,
         is_json: true,

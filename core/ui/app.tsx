@@ -88,6 +88,7 @@ import { useAppDrawState } from './use_app_draw_state'
 import { useAppFileUpload } from './use_app_file_upload'
 import { useAppRasterBounds } from './use_app_raster_bounds'
 import { buildInitialMapModes, useAppSettingsPersistence } from './use_app_settings_persistence'
+import { useAppSettingsIo } from './use_app_settings_io'
 import { useAppUrlSync } from './use_app_url_sync'
 
 export { getDefaultSelectorsForLayer }
@@ -219,7 +220,7 @@ export let App: React.FC = function () {
     }
   }, [])
 
-  let { resetLocale: reset_locale, t } = useLocalisation()
+  let { locale, resetLocale: reset_locale, setLocale: set_locale, t } = useLocalisation()
   let layout_state = useAppLayoutState(effective_initial_state, {
     colourbarWidth: saved_user_settings?.layout?.colourbarWidth,
     sidebarWidth: saved_user_settings?.layout?.sidebarWidth,
@@ -298,6 +299,11 @@ export let App: React.FC = function () {
     ...(saved_user_settings?.layout?.openFolders || {}),
   }))
   let [reset_nonce, set_reset_nonce] = useState<number>(0)
+  let [storage_sync_nonce, set_storage_sync_nonce] = useState<number>(0)
+  let [pending_selected_country_keys, set_pending_selected_country_keys] = useState<string[] | undefined>(
+    effective_initial_state.selectedCountryKeys
+  )
+  let [selected_country_keys_nonce, set_selected_country_keys_nonce] = useState<number>(0)
   let close_all_floating_panels_ref = useRef<() => void>(() => {})
   let floating_panels_count_ref = useRef<number>(0)
 
@@ -384,7 +390,15 @@ export let App: React.FC = function () {
   let [invert_palette, set_invert_palette] = useState<boolean>(Boolean(effective_initial_state.visualisation?.invertPalette))
   let [is_locked_to_now, set_is_locked_to_now] = useState<boolean>(Boolean(effective_initial_state.isNow))
   let [is_playing, set_is_playing] = useState<boolean>(false)
-  let [legend_opacity, set_legend_opacity] = useState<number>(1.0)
+  let initial_active_raster_state = (
+    effective_initial_state.activeLayerId &&
+    saved_user_settings?.rasterStates?.[effective_initial_state.activeLayerId] &&
+    !effective_initial_state.isHeadlessExport &&
+    !effective_initial_state.isOgCapture
+  )
+    ? saved_user_settings.rasterStates[effective_initial_state.activeLayerId]
+    : undefined
+  let [legend_opacity, set_legend_opacity] = useState<number>(initial_active_raster_state?.legendOpacity ?? 1.0)
   let [legend_subtitle, set_legend_subtitle] = useState<string>('')
   let [legend_title, set_legend_title] = useState<string>('Value')
   let [enabled_raster_ids, set_enabled_raster_ids] = useState<string[]>(() => {
@@ -540,6 +554,7 @@ export let App: React.FC = function () {
     source: effective_initial_state.rsna?.source || 'harmonised',
     windowYears: effective_initial_state.rsna?.windowYears || 5,
   }))
+  let all_cameras_ref = useRef<Partial<Record<ProjectionType, UrlCameraState>>>({})
   let camera_state_ref = useRef<UrlCameraState>({
     bearing: effective_initial_state.camera?.bearing ?? 0,
     lat: effective_initial_state.camera?.lat ?? (MAP_CONFIG.mapDefines?.initialMercator?.latitude ?? 20),
@@ -634,6 +649,7 @@ export let App: React.FC = function () {
     is_layers_hydrated,
     is_loading_layers,
     layers,
+    queue_visualisation_overrides,
     set_active_layer_id,
     set_active_variable_selectors,
   } = useAppLayersSync({
@@ -690,7 +706,9 @@ export let App: React.FC = function () {
     selected_countries,
     set_cursor_lng_lat,
     set_custom_vector_visible,
+    set_drawn_polygon_feature,
     set_hovered_country,
+    set_selected_countries,
   } = useAppDrawState({
     initial_countries_mode: Boolean(effective_initial_state.countriesMode),
     initial_custom_vector_visible: saved_user_settings?.manualUpload?.customVectorVisible ?? true,
@@ -1660,7 +1678,9 @@ export let App: React.FC = function () {
   }, [])
 
   let {
+    applyCameraState: apply_camera_state,
     applyParsedUrlState: apply_parsed_url_state,
+    commitImportedUrlPath: commit_imported_url_path,
     getCurrentShareLinks: get_current_share_links,
     handleCameraCommit: handle_camera_commit,
     pinCurrentShareUrlAsync: pin_current_share_url_async,
@@ -1894,7 +1914,9 @@ export let App: React.FC = function () {
   }, [])
 
   let {
+    getPersistedSettingsSnapshot: get_persisted_settings_snapshot,
     markResetSuppression: mark_reset_suppression,
+    syncImportedUserSettings: sync_imported_user_settings,
   } = useAppSettingsPersistence({
     absolute_breaks,
     active_layer_id,
@@ -1956,6 +1978,132 @@ export let App: React.FC = function () {
     timeline_collapsed,
     timeline_looping,
     user_role,
+  })
+
+  let {
+    handleExportSettings: handle_export_settings,
+    handleImportSettings: handle_import_settings,
+  } = useAppSettingsIo({
+    active_layer_id_ref,
+    all_cameras_ref,
+    analytics_open,
+    apply_camera_state,
+    apply_document_theme: applyDocumentTheme,
+    basemap_ref,
+    build_overlay_graph_config: buildOverlayGraphConfig,
+    camera_state_ref,
+    clear_manual_rasters,
+    commit_imported_url_path,
+    default_app_role,
+    default_border_dataset,
+    default_borders_enabled,
+    default_data_layers,
+    default_stadester_enabled,
+    drawn_polygon_feature,
+    enabled_raster_ids_ref,
+    excluded_category_ids_ref,
+    get_current_share_links,
+    get_persisted_settings_snapshot,
+    handle_cancel_draw,
+    handle_clear_countries,
+    handle_toggle_countries_mode,
+    info_panel_open,
+    is_locked_to_now,
+    is_mobile,
+    is_scheduler_open,
+    isolated_category_ids_ref,
+    layers,
+    legend_opacity,
+    legend_subtitle,
+    legend_title,
+    locale,
+    pending_initial_layer_opts_ref,
+    prev_layer_opts_id_ref,
+    queue_visualisation_overrides,
+    raster_states_ref,
+    reset_locale,
+    rsna_config,
+    selected_city_key,
+    selected_countries,
+    set_absolute_breaks,
+    set_active_layer_id,
+    set_active_variable_selectors,
+    set_analytics_open,
+    set_app_mode,
+    set_basemap,
+    set_binning_config,
+    set_bounds_mode,
+    set_circle_overlay_config,
+    set_clip_max,
+    set_color_palette,
+    set_colourbar_width,
+    set_custom_speed_increment,
+    set_custom_vector_visible,
+    set_data_format,
+    set_drawn_polygon_feature,
+    set_enabled_raster_ids,
+    set_excluded_category_ids,
+    set_heightmap_config,
+    set_historical_borders_config,
+    set_info_panel_open,
+    set_invert_palette,
+    set_is_locked_to_now,
+    set_is_playing,
+    set_is_scheduler_open,
+    set_is_sidebar_collapsed,
+    set_isolated_category_ids,
+    set_land_surface_mode,
+    set_layer_z_order,
+    set_legend_opacity,
+    set_legend_position,
+    set_legend_subtitle,
+    set_legend_title,
+    set_light_mode,
+    set_locale,
+    set_log_sigma,
+    set_manual_upload_tab,
+    set_map_modes,
+    set_mapmodes_collapsed,
+    set_mapmodes_expanded_nodes,
+    set_max_val_override,
+    set_min_val_override,
+    set_non_land_opacity_by_layer,
+    set_opacity,
+    set_open_folders,
+    set_overlay_date_config,
+    set_overlay_graph_config,
+    set_pending_selected_country_keys,
+    set_percentile_list,
+    set_playback_scheduler,
+    set_playback_speed,
+    set_playback_speed_mode,
+    set_projection,
+    set_raster_a,
+    set_raster_b,
+    set_raster_states,
+    set_raster_version,
+    set_rsna_config,
+    set_scale_type,
+    set_selected_city_key,
+    set_selected_city_point,
+    set_selected_countries,
+    set_selected_country_keys_nonce,
+    set_show_graticule,
+    set_show_tooltips,
+    set_sidebar_width,
+    set_snap_to_keyframes,
+    set_stadester_config,
+    set_storage_sync_nonce,
+    set_sync_month_with_timeline,
+    set_timeline_collapsed,
+    set_timeline_looping,
+    set_timeline_year,
+    set_ui_visible,
+    set_user_role,
+    skip_focused_raster_sync_ref,
+    sync_imported_user_settings,
+    timeline_year,
+    ui_visible,
   })
 
   let handle_reset_defaults = useCallback(() => {
@@ -2311,19 +2459,24 @@ export let App: React.FC = function () {
           rasterBounds={raster_bounds}
           basemap={basemap}
           setBasemap={handle_set_basemap}
+          allCamerasRef={all_cameras_ref}
           cameraStateRef={camera_state_ref}
           initialCamera={effective_initial_state.camera}
-          initialSelectedCountryKeys={effective_initial_state.selectedCountryKeys}
+          initialSelectedCountryKeys={pending_selected_country_keys}
+          selectedCountryKeysNonce={selected_country_keys_nonce}
           isLoadingRaster={is_loading_raster}
           isOgCapture={is_og_capture}
           mapmodesCollapsed={mapmodes_collapsed}
           mapmodesExpandedNodes={mapmodes_expanded_nodes}
           onCameraCommit={handle_camera_commit}
           onChangeMapmodesExpandedNodes={set_mapmodes_expanded_nodes}
+          onExportSettings={handle_export_settings}
+          onImportSettings={handle_import_settings}
           onResetDefaults={handle_reset_defaults}
           onToggleMapmodesCollapsed={set_mapmodes_collapsed}
           registerCameraSetter={register_camera_setter}
           resetNonce={reset_nonce}
+          storageSyncNonce={storage_sync_nonce}
           setShowGraticule={set_show_graticule}
           setShowTooltips={set_show_tooltips}
           showGraticule={show_graticule}
@@ -2484,6 +2637,7 @@ export let App: React.FC = function () {
               isolatedCategoryIds={isolated_category_ids}
               rasterKey={raster_version}
               resetNonce={reset_nonce}
+              storageSyncNonce={storage_sync_nonce}
               rsnaConfig={rsna_config}
               onForceRefresh={handle_force_refresh_analytics}
               onIsolateCategory={handle_toggle_isolate_category}

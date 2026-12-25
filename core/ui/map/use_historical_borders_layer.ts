@@ -24,7 +24,7 @@ import {
   parseCssColour,
   parseCssColourToRgbaBytes,
 } from '@framework/utils/colour_utils.ts'
-import { DEFAULT_UNIFIED_TIERS, type HistoricalBordersConfig, type ProjectionType } from '@framework/geopng/types.ts'
+import { DEFAULT_UNIFIED_TIERS, normaliseBorderDatasetId, type HistoricalBordersConfig, type ProjectionType } from '@framework/geopng/types.ts'
 import { ATLAS_CONFIG } from '@common'
 
 export interface HistoricalBordersLayerOptions {
@@ -249,9 +249,10 @@ function buildHistoricalBordersLayersInternal (
     let bin_base_id = `${base_layer_id}-bin`
 
     if (include_base) {
+      let norm_ds = normaliseBorderDatasetId(config?.dataset, 'defacto_borders')
       let standby_tag = (typeof data_tag === 'string' && data_tag.includes(':'))
-        ? `${config?.dataset || 'defacto_borders'}:${data_tag.split(':').slice(2).join(':') || 'z0:'}`
-        : `${config?.dataset || 'defacto_borders'}:z0:`
+        ? `${norm_ds}:${data_tag.split(':').slice(2).join(':') || 'z0:'}`
+        : `${norm_ds}:z0:`
       let standby_pool = getStandbyGpuTimelinePool(standby_tag)
 
       let pushBinaryStrokeLayer = (

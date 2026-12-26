@@ -18,20 +18,21 @@ import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
   calcLabelWidthPxFromEm,
+  calcTop50TightPadX,
+  calcTop50TightPadY,
   compareLabelsByPriorityAsc,
   computeMiddleAlignedLabelSlot,
-  computeTop10FallbackLabelSlot,
-  computeTop10RadialLabelSlot,
+  computeStickyLabelSlotBox,
   estimateStringLabelWidthPx,
   isCityMarkerInViewport,
   LABEL_COLLISION_PAD_X,
   LABEL_COLLISION_PAD_Y,
+  LABEL_DUPLICATE_NAME_RADIUS_PX,
   LABEL_SLOT_COUNT,
-  LABEL_VIEWPORT_EDGE_PAD_PX,
   normaliseLabelNameForDedup,
-  TOP10_FALLBACK_SLOT_COUNT,
-  TOP10_MAX_RING,
-  TOP10_RADIAL_DIR_COUNT,
+  resolveCapitalEnvelopeSlot,
+  resolveStandardEnvelopeSlot,
+  resolveTop50FallbackSlot,
   type MiddleAlignedLabelBox,
 } from './stadester_label_metrics.ts'
 import {
@@ -43,7 +44,6 @@ import {
   createMergedPriorityCursor,
   resolveTemporalBoostsForSlice,
   type LabelTemporalState,
-  type StickyLabelPlacement,
 } from './stadester_label_temporal.ts'
 import {
   getCachedLabelMeta,
@@ -89,77 +89,6 @@ interface Top10PlacedMeta {
   sx: number
   sy: number
   tw: number
-}
-
-/**
- * Reconstructs a screen-space label bounding box from a previous playback frame's custom Ring 1–3
- * `(anchor, offset_x, offset_y)` placement so Top-50 cluster labels stay anchored in place during playback.
- *
- * @param {StickyLabelPlacement} arg0_sticky
- * @param {number} arg1_sx
- * @param {number} arg2_sy
- * @param {number} arg3_tw
- * @param {number} arg4_hh
- * @param {number} arg5_pad_x
- * @param {number} arg6_viewport_w
- * @param {number} arg7_viewport_h
- * @param {MiddleAlignedLabelBox} arg8_out
- *
- * @returns {boolean}
- */
-function computeStickyLabelSlotBox (
-  arg0_sticky: StickyLabelPlacement,
-  arg1_sx: number,
-  arg2_sy: number,
-  arg3_tw: number,
-  arg4_hh: number,
-  arg5_pad_x: number,
-  arg6_viewport_w: number,
-  arg7_viewport_h: number,
-  arg8_out: MiddleAlignedLabelBox
-): boolean {
-  let hh = arg4_hh
-  let out = arg8_out
-  let ox = arg0_sticky.offset_x
-  let oy = arg0_sticky.offset_y
-  let pad_x = arg5_pad_x
-  let sx = arg1_sx
-  let sy = arg2_sy
-  let tw = arg3_tw
-  let vh = arg7_viewport_h
-  let vw = arg6_viewport_w
-
-  let box_x1: number
-  let box_x2: number
-  if (arg0_sticky.anchor === 'middle') {
-    box_x1 = sx + ox - tw*0.5
-    box_x2 = sx + ox + tw*0.5
-  } else if (arg0_sticky.anchor === 'end') {
-    box_x2 = sx + ox + pad_x
-    box_x1 = box_x2 - tw
-  } else {
-    box_x1 = sx + ox - pad_x
-    box_x2 = box_x1 + tw
-  }
-  let box_y1 = sy + oy - hh
-  let box_y2 = sy + oy + hh
-
-  if (vw > 0 && vh > 0) {
-    let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, vw*0.1, vh*0.1)
-    if (box_x1 < edge_pad || box_x2 > vw - edge_pad || box_y1 < edge_pad || box_y2 > vh - edge_pad)
-      return false
-  }
-
-  out.alignment_baseline = 'center'
-  out.box_x1 = box_x1
-  out.box_x2 = box_x2
-  out.box_y1 = box_y1
-  out.box_y2 = box_y2
-  out.is_aligned = true
-  out.offset_x = ox
-  out.offset_y = oy
-  out.text_anchor = arg0_sticky.anchor
-  return true
 }
 
 let INV_100K = 1/100000
@@ -554,7 +483,8 @@ export function placeColumnarViewportLabels (
     arg9_slot: number,
     arg10_norm_name: string,
     arg11_meta: ReturnType<typeof getCachedLabelMeta>,
-    arg12_other_names: string[] | undefined
+    arg12_other_names: string[] | undefined,
+    arg13_tier: number
   ): void => {
     if (use_collision) {
       insertLabelIntoGrid(
@@ -597,6 +527,7 @@ export function placeColumnarViewportLabels (
       isTop10: arg2_is_top10 ? true : undefined,
       key: arg11_meta.key,
       keyShortHash: arg11_meta.key_short_hash,
+      labelTier: arg13_tier,
       name: arg11_meta.full_name,
       other_names: arg12_other_names,
       pixelRadius: arg5_rad,
@@ -656,19 +587,34 @@ export function placeColumnarViewportLabels (
   let t0_stream = createMergedPriorityCursor(tb_top_idxs, tb_top_effs, tb_top_set, pops, nextRawTopCand)
 
   let top10_target = Math.min(TOP_PRIORITY_LABEL_COUNT, effective_max_labels)
-  let top10_placed = 0
   let top10_probes = 0
   let max_top10_probes = 1500
+  let dup_r2 = LABEL_DUPLICATE_NAME_RADIUS_PX*LABEL_DUPLICATE_NAME_RADIUS_PX
+  let t0_cands: Array<{
+    hh: number
+    is_c: boolean
+    meta: ReturnType<typeof getCachedLabelMeta>
+    norm_name: string
+    other_names: string[] | undefined
+    pop: number
+    px: number
+    py: number
+    rad: number
+    s_idx: number
+    sx: number
+    sy: number
+    tw: number
+  }> = []
+  let t0_seen_idx = new Set<number>()
 
-  for (; top10_placed < top10_target && top10_probes < max_top10_probes;) {
+  //Pre-collect all Top-50 on-screen candidates so fallback placement protects every Top-50 marker dot from being stolen
+  for (; t0_cands.length < top10_target && top10_probes < max_top10_probes;) {
     let t0_item = t0_stream.peek()
     if (!t0_item)
       break
     let s_idx = t0_item.s_idx
     t0_stream.consume()
-    let is_c = Boolean(show_capitals && cap_arr[s_idx] === 1)
-
-    if (placed_idx_set.has(s_idx))
+    if (t0_seen_idx.has(s_idx))
       continue
     if (!projectCityToScreen(proj, slice, render_cache, s_idx))
       continue
@@ -679,45 +625,108 @@ export function placeColumnarViewportLabels (
     let rad = calcRad(pop)
     if (!isCityMarkerInViewport(sx, sy, rad, window_w, window_h))
       continue
-
     top10_probes++
 
+    let is_c = Boolean(show_capitals && cap_arr[s_idx] === 1)
     let meta = getCachedLabelMeta(slice, render_cache, s_idx, req.displayOptions)
     if (!meta.short_name)
       continue
-    let other_names = meta.other_names ?? (is_c ? getColumnarOtherNames(slice, s_idx) : undefined)
     let norm_name = normaliseLabelNameForDedup(meta.short_name)
-    if (use_collision && hasNearbyDuplicateLabelName(sx, sy, norm_name))
-      continue
+    if (use_collision && norm_name) {
+      let dup_found = false
+      for (let d = 0; d < t0_cands.length; d++) {
+        let prev_c = t0_cands[d]
+        if (prev_c.norm_name === norm_name) {
+          let ddx = sx - prev_c.sx
+          let ddy = sy - prev_c.sy
+          if (ddx*ddx + ddy*ddy < dup_r2) {
+            dup_found = true
+            break
+          }
+        }
+      }
+      if (dup_found)
+        continue
+    }
 
+    let other_names = meta.other_names ?? (is_c ? getColumnarOtherNames(slice, s_idx) : undefined)
     let fs = calcLabelFontSizePx(pop, label_font_scale)
     let hh = calcLabelHalfHeightPx(fs, label_font_scale)
     let tw = resolveLabelWidthPx(s_idx, is_c, fs, meta.short_name, meta.full_name, other_names)
     if (tw <= 0)
       continue
 
+    t0_seen_idx.add(s_idx)
+    t0_cands.push({
+      hh, is_c, meta, norm_name, other_names, pop,
+      px: tmp_label_proj_out.px, py: tmp_label_proj_out.py, rad, s_idx, sx, sy, tw,
+    })
+  }
+
+  let overlapsOtherTop50Marker = (
+    arg0_ci: number,
+    arg1_x1: number,
+    arg2_y1: number,
+    arg3_x2: number,
+    arg4_y2: number
+  ): boolean => {
+    for (let j = 0; j < t0_cands.length; j++) {
+      if (j === arg0_ci)
+        continue
+      let oc = t0_cands[j]
+      let m_pad = Math.max(3.25, Math.min(6, oc.rad)) + 1.5
+      if (arg1_x1 < oc.sx + m_pad && arg3_x2 > oc.sx - m_pad && arg2_y1 < oc.sy + m_pad && arg4_y2 > oc.sy - m_pad)
+        return true
+    }
+    return false
+  }
+
+  let tight_pad_x = calcTop50TightPadX(label_font_scale)
+  let tight_pad_y = calcTop50TightPadY(label_font_scale)
+
+  for (let ci = 0; ci < t0_cands.length; ci++) {
+    let cand = t0_cands[ci]
+    let hh = cand.hh
+    let is_c = cand.is_c
+    let meta = cand.meta
+    let norm_name = cand.norm_name
+    let other_names = cand.other_names
+    let pop = cand.pop
+    let rad = cand.rad
+    let s_idx = cand.s_idx
+    let sx = cand.sx
+    let sy = cand.sy
+    let tw = cand.tw
+    tmp_label_proj_out.px = cand.px
+    tmp_label_proj_out.py = cand.py
+
+    let has_prev_side = Boolean(tb_anchors && tb_anchors.has(s_idx))
     let pref_slot_0 = (tb_anchors && tb_anchors.get(s_idx) === 'end') ? 1 : 0
     let prev_sticky = tb_sticky ? tb_sticky.get(s_idx) : undefined
     let chosen_slot = -1
 
-    //0. Playback-only sticky custom slot: preserve exact previous Ring 1–3 placement when still strictly zero-occlusion
+    //0. Playback-only sticky custom slot: preserve exact previous wedge / Ring 1–4 placement when still strictly zero-occlusion
     if (prev_sticky && prev_sticky.has_custom_offset) {
       if (
         computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box) &&
-        (!use_collision || !collidesLabelBoxesInGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, 2))
+        (!use_collision || !collidesLabelBoxesInGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, tight_pad_y, tight_pad_x))
       ) {
         chosen_slot = 99
       }
     }
 
-    //1. Try clean non-overlapping middle-aligned horizontal slot (preferred playback side first, Right = 0, Left = 1)
-    for (let si = 0; si < LABEL_SLOT_COUNT && chosen_slot === -1; si++) {
-      let slot = si === 0 ? pref_slot_0 : (1 - pref_slot_0)
-      if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box))
-        continue
-      if (!use_collision || !collidesInLabelGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2)) {
+    //1. Try clean non-overlapping middle-aligned horizontal slot (protect all Top-50 dots on static/new cities; preserve incumbent side on playback)
+    for (let m_pass = (has_prev_side ? 1 : 0); m_pass < 2 && chosen_slot === -1; m_pass++) {
+      let guard_all_dots = m_pass === 0
+      for (let si = 0; si < LABEL_SLOT_COUNT && chosen_slot === -1; si++) {
+        let slot = si === 0 ? pref_slot_0 : (1 - pref_slot_0)
+        if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box))
+          continue
+        if (use_collision && collidesInLabelGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, label_font_scale))
+          continue
+        if (use_collision && guard_all_dots && overlapsOtherTop50Marker(ci, tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2))
+          continue
         chosen_slot = slot
-        break
       }
     }
 
@@ -791,71 +800,31 @@ export function placeColumnarViewportLabels (
       }
     }
 
-    //3. Ring 1 vertical & diagonal fallback slots (Below, Above, corners) clear of earlier boxes & markers
+    //3..6. Shared Top-50 fallback cascade: exhaust vertical-align: middle + tight wedges protecting all Top-50 dots first
     if (chosen_slot === -1) {
-      for (let slot = LABEL_SLOT_COUNT; slot < TOP10_FALLBACK_SLOT_COUNT; slot++) {
-        if (!computeTop10FallbackLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, false, tmp_slot_box))
-          continue
-        if (
-          !use_collision ||
-          (!collidesInLabelGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2) &&
-            !collidesLabelBoxesInGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, 2))
-        ) {
-          chosen_slot = slot
-          break
-        }
-      }
-    }
-
-    //4. Dense Top-10 cluster resolution (e.g. Bronze Age Sumer): allow grazing a neighbouring dot on Ring 1
-    //ONLY if strictly zero text-on-text overlap, then expand through radial rings 2..TOP10_MAX_RING
-    if (chosen_slot === -1) {
-      //4a. Ring 1 box-clear (unclamped then clamped)
-      for (let cp = 0; cp < 2 && chosen_slot === -1; cp++) {
-        let allow_clamp = cp === 1
-        for (let si = 0; si < TOP10_FALLBACK_SLOT_COUNT && chosen_slot === -1; si++) {
-          let slot = si === 0 ? pref_slot_0 : (si === 1 ? 1 - pref_slot_0 : si)
-          if (!computeTop10FallbackLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, allow_clamp, tmp_slot_box))
-            continue
-          if (!use_collision || !collidesLabelBoxesInGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, 2))
-            chosen_slot = slot
-        }
-      }
-
-      //4b. Expanding radial rings 2..TOP10_MAX_RING strictly clear of all earlier label boxes (zero text occlusion!)
-      for (let ring = 2; ring <= TOP10_MAX_RING && chosen_slot === -1; ring++) {
-        for (let cp = 0; cp < 2 && chosen_slot === -1; cp++) {
-          let allow_clamp = cp === 1
-          for (let d = 0; d < TOP10_RADIAL_DIR_COUNT && chosen_slot === -1; d++) {
-            if (!computeTop10RadialLabelSlot(ring, d, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, allow_clamp, tmp_slot_box))
-              continue
-            if (ring <= 3 && cp === 0 && use_collision && collidesInLabelGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2))
-              continue
-            if (!use_collision || !collidesLabelBoxesInGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, 2))
-              chosen_slot = 100 + ring*16 + d
-          }
-        }
-      }
-
-      //4c. Second radial sweep relaxing marker-dot check on Ring 2 while still enforcing ZERO text-on-text overlap
-      for (let ring = 2; ring <= TOP10_MAX_RING && chosen_slot === -1; ring++) {
-        for (let d = 0; d < TOP10_RADIAL_DIR_COUNT && chosen_slot === -1; d++) {
-          if (!computeTop10RadialLabelSlot(ring, d, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, true, tmp_slot_box))
-            continue
-          if (!use_collision || !collidesLabelBoxesInGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, 2))
-            chosen_slot = 100 + ring*16 + d
-        }
-      }
+      chosen_slot = resolveTop50FallbackSlot(
+        sx,
+        sy,
+        rad,
+        tw,
+        hh,
+        label_pad_x,
+        window_w,
+        window_h,
+        pref_slot_0,
+        (arg0_box) => !use_collision || !collidesLabelBoxesInGrid(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2, tight_pad_y, tight_pad_x),
+        (arg0_box) => !use_collision || !overlapsOtherTop50Marker(ci, arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2),
+        tmp_slot_box
+      )
     }
 
     if (chosen_slot === -1)
       continue
 
-    commitEntry(s_idx, is_c, true, sx, sy, rad, pop, tw, hh, chosen_slot, norm_name, meta, other_names)
-    top10_placed++
+    commitEntry(s_idx, is_c, true, sx, sy, rad, pop, tw, hh, chosen_slot, norm_name, meta, other_names, 4)
   }
 
-  let tryPlace = (arg0_s_idx: number, arg1_is_c: boolean, arg2_tier_limit: number): boolean => {
+  let tryPlace = (arg0_s_idx: number, arg1_is_c: boolean, arg2_tier: number, arg3_tier_limit: number): boolean => {
     let s_idx = arg0_s_idx
     if (placed_idx_set.has(s_idx))
       return false
@@ -876,9 +845,16 @@ export function placeColumnarViewportLabels (
     if (!meta.short_name)
       return false
 
+    let is_major_cap = arg1_is_c && arg2_tier >= 3
     let norm_name = normaliseLabelNameForDedup(meta.short_name)
-    if (use_collision && hasNearbyPlacedMarkerOrDuplicate(sx, sy, norm_name))
-      return false
+    if (use_collision) {
+      if (is_major_cap) {
+        if (hasNearbyDuplicateLabelName(sx, sy, norm_name))
+          return false
+      } else if (hasNearbyPlacedMarkerOrDuplicate(sx, sy, norm_name)) {
+        return false
+      }
+    }
 
     let other_names = meta.other_names ?? (arg1_is_c ? getColumnarOtherNames(slice, s_idx) : undefined)
     let fs = calcLabelFontSizePx(pop, label_font_scale)
@@ -887,59 +863,123 @@ export function placeColumnarViewportLabels (
     if (tw <= 0)
       return false
 
-    //Strictly vertical-align: middle horizontal slots: 0 = Right of marker, 1 = Left of marker (preferring previous playback side when active)
     let pref_slot = (tb_anchors && tb_anchors.get(s_idx) === 'end') ? 1 : 0
+    let prev_sticky = tb_sticky ? tb_sticky.get(s_idx) : undefined
     let chosen_slot = -1
-    for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
-      let slot = si === 0 ? pref_slot : (1 - pref_slot)
-      if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box))
-        continue
-      if (use_collision && collidesInLabelGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2))
-        continue
-      chosen_slot = slot
-      break
+
+    let isStrictClear = (arg0_box: MiddleAlignedLabelBox): boolean => (
+      !use_collision ||
+      !collidesInLabelGrid(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2, label_font_scale)
+    )
+    let isTightTextClear = (arg0_box: MiddleAlignedLabelBox): boolean => (
+      !use_collision ||
+      !collidesLabelBoxesInGrid(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2, tight_pad_y, tight_pad_x)
+    )
+
+    //Playback-only sticky custom slot: keep prior envelope placement stable across frames when still clear
+    if (prev_sticky && prev_sticky.has_custom_offset && arg2_tier !== 1) {
+      if (
+        computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box) &&
+        (is_major_cap ? isTightTextClear(tmp_slot_box) : isStrictClear(tmp_slot_box))
+      ) {
+        chosen_slot = 99
+      }
+    }
+
+    if (chosen_slot === -1) {
+      if (is_major_cap) {
+        chosen_slot = resolveCapitalEnvelopeSlot(
+          sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, pref_slot,
+          isStrictClear, isTightTextClear, tmp_slot_box
+        )
+      } else if (!arg1_is_c && arg2_tier >= 2) {
+        chosen_slot = resolveStandardEnvelopeSlot(
+          sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, pref_slot,
+          isStrictClear, tmp_slot_box
+        )
+      } else {
+        for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
+          let slot = si === 0 ? pref_slot : (1 - pref_slot)
+          if (computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box) && isStrictClear(tmp_slot_box)) {
+            chosen_slot = slot
+            break
+          }
+        }
+      }
     }
     if (chosen_slot === -1)
       return false
 
-    commitEntry(s_idx, arg1_is_c, false, sx, sy, rad, pop, tw, hh, chosen_slot, norm_name, meta, other_names)
+    commitEntry(s_idx, arg1_is_c, false, sx, sy, rad, pop, tw, hh, chosen_slot, norm_name, meta, other_names, arg2_tier)
     return arg1_is_c
-      ? placed_cap_count >= arg2_tier_limit
-      : placed_non_cap_count >= arg2_tier_limit
+      ? placed_cap_count >= arg3_tier_limit
+      : placed_non_cap_count >= arg3_tier_limit
   }
 
-  //Tier 1: Remaining capitals strictly descending by population (independent scan budget so capitals never starve non-capitals)
+  let cap_stream = makeCapCursor()
+  let major_cap_floor = min_pop_floor*0.52
+  let nc_stream = makeNonCapCursor()
+
+  //Tier 3: Major capitals (`eff_pop >= major_cap_floor`) strictly descending by population
   tier_scanned = 0
   if (placed_cap_count < cap_label_limit) {
-    let t1_cap_stream = makeCapCursor()
     for (; tier_scanned < max_candidates;) {
-      let item = t1_cap_stream.peek()
-      if (!item)
+      let item = cap_stream.peek()
+      if (!item || item.eff_pop < major_cap_floor)
         break
       let c_idx = item.s_idx
-      t1_cap_stream.consume()
-      if (tryPlace(c_idx, true, cap_label_limit))
+      cap_stream.consume()
+      if (tryPlace(c_idx, true, 3, cap_label_limit))
         break
     }
   }
 
-  //Tier 2: Remaining non-capitals strictly descending by population (honouring monotonic 24h-ago population floor)
+  //Tier 2: Major non-capitals (`eff_pop >= major_cap_floor`) before minor microstate capitals
   let non_cap_label_limit = req.heuristicCulling
     ? Math.max(effective_max_labels - placed_cap_count, Math.round(effective_max_labels*0.85))
     : Math.max(0, effective_max_labels - placed_cap_count)
   tier_scanned = 0
   if (placed_non_cap_count < non_cap_label_limit) {
-    let t2_nc_stream = makeNonCapCursor()
     for (; tier_scanned < max_candidates;) {
-      let item = t2_nc_stream.peek()
+      let item = nc_stream.peek()
+      if (!item || item.eff_pop < major_cap_floor)
+        break
+      let n_idx = item.s_idx
+      nc_stream.consume()
+      if (tryPlace(n_idx, false, 2, non_cap_label_limit))
+        break
+    }
+  }
+
+  //Tier 1: Minor / microstate capitals (`eff_pop < min_pop_floor`) in remaining open areas
+  tier_scanned = 0
+  if (placed_cap_count < cap_label_limit && (placed_cap_count + placed_non_cap_count) < effective_max_labels) {
+    for (; tier_scanned < max_candidates;) {
+      let item = cap_stream.peek()
+      if (!item)
+        break
+      let c_idx = item.s_idx
+      cap_stream.consume()
+      if (tryPlace(c_idx, true, 1, cap_label_limit))
+        break
+      if ((placed_cap_count + placed_non_cap_count) >= effective_max_labels)
+        break
+    }
+  }
+
+  //Tier 0: Remaining non-capitals (`eff_pop < min_pop_floor`, unless capped by monotonic 24h-ago population floor)
+  non_cap_label_limit = req.heuristicCulling
+    ? Math.max(effective_max_labels - placed_cap_count, Math.round(effective_max_labels*0.85))
+    : Math.max(0, effective_max_labels - placed_cap_count)
+  tier_scanned = 0
+  if (!apply_pop_floor && placed_non_cap_count < non_cap_label_limit) {
+    for (; tier_scanned < max_candidates;) {
+      let item = nc_stream.peek()
       if (!item)
         break
       let n_idx = item.s_idx
-      let n_eff = item.eff_pop
-      t2_nc_stream.consume()
-      if (apply_pop_floor && n_eff < min_pop_floor)
-        break
-      if (tryPlace(n_idx, false, non_cap_label_limit))
+      nc_stream.consume()
+      if (tryPlace(n_idx, false, 0, non_cap_label_limit))
         break
     }
   }

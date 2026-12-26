@@ -3,10 +3,11 @@ import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
   calcLabelMarkerGapPx,
+  calcTop50TightPadX,
+  calcTop50TightPadY,
   compareLabelsByPriorityAsc,
   computeMiddleAlignedLabelSlot,
-  computeTop10FallbackLabelSlot,
-  computeTop10RadialLabelSlot,
+  computeStickyLabelSlotBox,
   estimateStringLabelWidthPx,
   isCityMarkerInViewport,
   LABEL_COLLISION_PAD_X,
@@ -15,9 +16,9 @@ import {
   LABEL_MIN_MARKER_DIST_PX,
   LABEL_VIEWPORT_EDGE_PAD_PX,
   normaliseLabelNameForDedup,
-  TOP10_FALLBACK_SLOT_COUNT,
-  TOP10_MAX_RING,
-  TOP10_RADIAL_DIR_COUNT,
+  resolveCapitalEnvelopeSlot,
+  resolveStandardEnvelopeSlot,
+  resolveTop50FallbackSlot,
   type LabelHorizontalAnchor,
   type MiddleAlignedLabelBox,
 } from '@framework/stadester/stadester_label_metrics.ts'
@@ -75,6 +76,11 @@ let align_flag = new Uint8Array(512)
 let align_offset_x = new Float32Array(512)
 let align_offset_y = new Float32Array(512)
 let keep_mask = new Uint8Array(512)
+let top50_m_idx = new Int32Array(64)
+let top50_mr = new Float32Array(64)
+let top50_mx = new Float32Array(64)
+let top50_my = new Float32Array(64)
+let tmp_proj_xy = { sx: 0, sy: 0 }
 
 let tmp_aligned_box: MiddleAlignedLabelBox = {
   alignment_baseline: 'center',
@@ -313,10 +319,95 @@ export function filterStadesterLabelsInScreenspace (
   let kept_count = 0
   let seen_keys = new Set<string>()
 
-  //Playback-only hysteresis permutation, preferred horizontal side, and sticky Ring 1–3 placements (never applied on static/paused frames)
+  //Playback-only hysteresis permutation, preferred horizontal side, and sticky Ring 1–4 placements (never applied on static/paused frames)
   let { eval_order, prev_anchor_by_key, prev_sticky_by_key } = buildScreenspacePlaybackOrder(ordered_labels, prev_out, is_playing)
+  let tight_pad_x = calcTop50TightPadX(label_font_scale)
+  let tight_pad_y = calcTop50TightPadY(label_font_scale)
 
-  //Evaluate descending by priority (Top-10 desc first, then capitals desc, then non-capitals desc)
+  let projectLabelToScreen = (arg0_lbl: any): boolean => {
+    let px = arg0_lbl.position[0]
+    let py = arg0_lbl.position[1]
+    if (!Number.isFinite(px) || !Number.isFinite(py))
+      return false
+    let sx = 0
+    let sy = 0
+    if (is_globe) {
+      let c_lon = Array.isArray(arg0_lbl.rawCoords) && Number.isFinite(arg0_lbl.rawCoords[0]) ? arg0_lbl.rawCoords[0] : px
+      let c_lat = Array.isArray(arg0_lbl.rawCoords) && Number.isFinite(arg0_lbl.rawCoords[1]) ? arg0_lbl.rawCoords[1] : py
+      let lambda = c_lon*DEG_TO_RAD
+      let phi = c_lat*DEG_TO_RAD
+      let cos_phi = Math.cos(phi)
+      let ux = Math.sin(lambda)*cos_phi
+      let uy = -Math.cos(lambda)*cos_phi
+      let uz = Math.sin(phi)
+      if (cam_len > 0.001 && (ux*cam_nx + uy*cam_ny + uz*cam_nz - horizon_dot) < -0.005)
+        return false
+      if (has_globe_mat) {
+        let w_clip = g_p3*ux + g_p7*uy + g_p11*uz + g_p15
+        if (w_clip <= 0)
+          return false
+        let inv_w = 1/w_clip
+        sx = (g_p0*ux + g_p4*uy + g_p8*uz + g_p12)*inv_w
+        sy = (g_p1*ux + g_p5*uy + g_p9*uz + g_p13)*inv_w
+      } else if (globe_vp) {
+        let gp = globe_vp.project([c_lon, c_lat])
+        sx = gp[0]
+        sy = gp[1]
+      } else {
+        return false
+      }
+    } else if (is_cartesian) {
+      if (cart_is_flat) {
+        sx = half_w + (px - cart_tx)*cart_scale
+        sy = half_h - (py - cart_ty)*cart_scale
+      } else if (orbit_vp) {
+        let op = orbit_vp.project([px, py, 0])
+        if (!op || op.length < 2 || (op.length >= 3 && op[2] >= 1.0))
+          return false
+        sx = op[0]
+        sy = op[1]
+      } else {
+        return false
+      }
+    } else if (merc_is_flat) {
+      sx = half_w + (px - m_c_lng)*m_ws_over_360
+      sy = half_h + (calcMercatorYFast(py) - m_c_merc_y)*m_world_size
+    } else if (merc_vp) {
+      let mp = merc_vp.project([px, py, 0])
+      if (!mp || mp.length < 2 || (mp.length >= 3 && mp[2] >= 1.0))
+        return false
+      sx = mp[0]
+      sy = mp[1]
+    }
+    if (!Number.isFinite(sx) || !Number.isFinite(sy))
+      return false
+    tmp_proj_xy.sx = sx
+    tmp_proj_xy.sy = sy
+    return true
+  }
+
+  //Pre-collect all visible Top-50 marker coordinates so earlier Top-50 labels do not land on another Top-50 city's dot
+  let top50_m_count = 0
+  if (enable_collision) {
+    for (let e_pos = n - 1; e_pos >= 0 && top50_m_count < 64; e_pos--) {
+      let idx = eval_order ? eval_order[e_pos] : e_pos
+      let t_lbl = ordered_labels[idx]
+      if (!t_lbl || !t_lbl.isTop10 || !t_lbl.position)
+        continue
+      if (!projectLabelToScreen(t_lbl))
+        continue
+      let t_rad = Number.isFinite(t_lbl.pixelRadius) ? t_lbl.pixelRadius : 3.25
+      if (!isCityMarkerInViewport(tmp_proj_xy.sx, tmp_proj_xy.sy, t_rad, viewport_w, viewport_h))
+        continue
+      top50_m_idx[top50_m_count] = idx
+      top50_mx[top50_m_count] = tmp_proj_xy.sx
+      top50_my[top50_m_count] = tmp_proj_xy.sy
+      top50_mr[top50_m_count] = Math.max(3.25, Math.min(6, t_rad)) + 1.5
+      top50_m_count++
+    }
+  }
+
+  //Evaluate descending by priority (Top-50 desc first, then capitals desc, then non-capitals desc)
   for (let e_pos = n - 1; e_pos >= 0; e_pos--) {
     let i = eval_order ? eval_order[e_pos] : e_pos
     let lbl = ordered_labels[i]
@@ -334,78 +425,14 @@ export function filterStadesterLabelsInScreenspace (
       seen_keys.add(lbl_key)
     }
 
+    if (!projectLabelToScreen(lbl)) {
+      all_source_unchanged = false
+      continue
+    }
     let px = lbl.position[0]
     let py = lbl.position[1]
-    if (!Number.isFinite(px) || !Number.isFinite(py)) {
-      all_source_unchanged = false
-      continue
-    }
-
-    let sx = 0
-    let sy = 0
-    if (is_globe) {
-      let c_lon = Array.isArray(lbl.rawCoords) && Number.isFinite(lbl.rawCoords[0]) ? lbl.rawCoords[0] : px
-      let c_lat = Array.isArray(lbl.rawCoords) && Number.isFinite(lbl.rawCoords[1]) ? lbl.rawCoords[1] : py
-      let lambda = c_lon*DEG_TO_RAD
-      let phi = c_lat*DEG_TO_RAD
-      let cos_phi = Math.cos(phi)
-      let ux = Math.sin(lambda)*cos_phi
-      let uy = -Math.cos(lambda)*cos_phi
-      let uz = Math.sin(phi)
-      if (cam_len > 0.001 && (ux*cam_nx + uy*cam_ny + uz*cam_nz - horizon_dot) < -0.005) {
-        all_source_unchanged = false
-        continue
-      }
-      if (has_globe_mat) {
-        let w_clip = g_p3*ux + g_p7*uy + g_p11*uz + g_p15
-        if (w_clip <= 0) {
-          all_source_unchanged = false
-          continue
-        }
-        let inv_w = 1/w_clip
-        sx = (g_p0*ux + g_p4*uy + g_p8*uz + g_p12)*inv_w
-        sy = (g_p1*ux + g_p5*uy + g_p9*uz + g_p13)*inv_w
-      } else if (globe_vp) {
-        let gp = globe_vp.project([c_lon, c_lat])
-        sx = gp[0]
-        sy = gp[1]
-      } else {
-        all_source_unchanged = false
-        continue
-      }
-    } else if (is_cartesian) {
-      if (cart_is_flat) {
-        sx = half_w + (px - cart_tx)*cart_scale
-        sy = half_h - (py - cart_ty)*cart_scale
-      } else if (orbit_vp) {
-        let op = orbit_vp.project([px, py, 0])
-        if (!op || op.length < 2 || (op.length >= 3 && op[2] >= 1.0)) {
-          all_source_unchanged = false
-          continue
-        }
-        sx = op[0]
-        sy = op[1]
-      } else {
-        all_source_unchanged = false
-        continue
-      }
-    } else if (merc_is_flat) {
-      sx = half_w + (px - m_c_lng)*m_ws_over_360
-      sy = half_h + (calcMercatorYFast(py) - m_c_merc_y)*m_world_size
-    } else if (merc_vp) {
-      let mp = merc_vp.project([px, py, 0])
-      if (!mp || mp.length < 2 || (mp.length >= 3 && mp[2] >= 1.0)) {
-        all_source_unchanged = false
-        continue
-      }
-      sx = mp[0]
-      sy = mp[1]
-    }
-
-    if (!Number.isFinite(sx) || !Number.isFinite(sy)) {
-      all_source_unchanged = false
-      continue
-    }
+    let sx = tmp_proj_xy.sx
+    let sy = tmp_proj_xy.sy
 
     let rad = Number.isFinite(lbl.pixelRadius) ? lbl.pixelRadius : 3.25
     if (!isCityMarkerInViewport(sx, sy, rad, viewport_w, viewport_h)) {
@@ -413,13 +440,17 @@ export function filterStadesterLabelsInScreenspace (
       continue
     }
 
+    let is_capital = Boolean(lbl.isCapital)
     let is_top10 = Boolean(lbl.isTop10)
+    let lbl_tier = Number.isFinite(lbl.labelTier) ? lbl.labelTier : (is_top10 ? 4 : (is_capital ? 3 : 2))
+    let is_major_capital = is_capital && lbl_tier >= 3
     let label_text = typeof lbl.shortName === 'string' ? lbl.shortName : ''
     let lbl_lat = Array.isArray(lbl.rawCoords) && Number.isFinite(lbl.rawCoords[1]) ? lbl.rawCoords[1] : py
     let lbl_lon = Array.isArray(lbl.rawCoords) && Number.isFinite(lbl.rawCoords[0]) ? lbl.rawCoords[0] : px
     let norm_name = normaliseLabelNameForDedup(label_text)
 
-    //Reject nearby duplicate display names; non-Top-10 settlements also skip markers jammed onto a higher-priority dot
+    //Reject nearby duplicate display names; non-major settlements also skip markers jammed onto a higher-priority dot
+    //(Top-50 settlements and Major Capitals are exempt from marker distance culling so e.g. Washington D.C. near Baltimore renders)
     if (enable_collision && acc_count > 0) {
       let blocked_by_marker = false
       for (let a = 0; a < acc_count; a++) {
@@ -430,7 +461,7 @@ export function filterStadesterLabelsInScreenspace (
           blocked_by_marker = true
           break
         }
-        if (!is_top10 && d2 < min_d2) {
+        if (!is_top10 && !is_major_capital && d2 < min_d2) {
           blocked_by_marker = true
           break
         }
@@ -454,11 +485,11 @@ export function filterStadesterLabelsInScreenspace (
     let nat_boxes = options.nationalLabelBoxes
     let hit_nat_ref: { box: ScreenspaceOccupiedBox | null } = { box: null }
 
-    //Deduplicate genuine city-state settlement labels in standalone national-label mode ONLY when the
-    //standalone `(Polity)` badge sits immediately beside the city dot (never suppress Top-10 settlements
-    //or capitals of multi-region empires such as Rome inside the Roman Empire).
-    if (!is_top10 && nat_boxes && nat_boxes.length > 0 && label_text) {
-      let dedup_max_dist = Math.max(48, rad + 36)
+    //Deduplicate genuine minor city-state settlement labels in standalone national-label mode ONLY when the
+    //standalone `(Polity)` badge sits right beside the city dot (never suppress Top-50 settlements or Major Capitals
+    //such as Tunis, Singapore, Ciudad de México, Luxembourg, or Rome).
+    if (!is_top10 && !is_major_capital && nat_boxes && nat_boxes.length > 0 && label_text) {
+      let dedup_max_dist = Math.max(22, rad + 18)
       let is_deduped = false
       for (let e = 0; e < nat_boxes.length; e++) {
         let nb = nat_boxes[e]
@@ -506,14 +537,16 @@ export function filterStadesterLabelsInScreenspace (
       arg1_cy1: number,
       arg2_cx2: number,
       arg3_cy2: number,
-      arg4_extra_pad_y?: number
+      arg4_extra_pad_y?: number,
+      arg5_extra_pad_x?: number
     ): boolean => {
       if (enable_collision) {
+        let pad_x = LABEL_COLLISION_PAD_X + (arg5_extra_pad_x ?? 0)
         let pad_y = LABEL_COLLISION_PAD_Y + (arg4_extra_pad_y ?? 0)
         for (let a = 0; a < acc_count; a++) {
           if (
-            arg0_cx1 < acc_x2[a] + LABEL_COLLISION_PAD_X &&
-            arg2_cx2 > acc_x1[a] - LABEL_COLLISION_PAD_X &&
+            arg0_cx1 < acc_x2[a] + pad_x &&
+            arg2_cx2 > acc_x1[a] - pad_x &&
             arg1_cy1 < acc_y2[a] + pad_y &&
             arg3_cy2 > acc_y1[a] - pad_y
           )
@@ -552,15 +585,26 @@ export function filterStadesterLabelsInScreenspace (
       if (!isBoxClearOfAccBoxesOnly(arg0_cx1, arg1_cy1, arg2_cx2, arg3_cy2, 0))
         return false
       if (enable_collision) {
-        for (let a = 0; a < acc_count; a++) {
-          let m_pad = acc_mr[a] + 1.5
-          if (
-            arg0_cx1 < acc_mx[a] + m_pad &&
-            arg2_cx2 > acc_mx[a] - m_pad &&
-            arg1_cy1 < acc_my[a] + m_pad &&
-            arg3_cy2 > acc_my[a] - m_pad
-          )
-            return false
+        let ink_trim_x = 2.5*label_font_scale
+        let ink_trim_y = 0.75*label_font_scale
+        let ink_x1 = arg0_cx1 + ink_trim_x
+        let ink_x2 = arg2_cx2 - ink_trim_x
+        let ink_y1 = arg1_cy1 + ink_trim_y
+        let ink_y2 = arg3_cy2 - ink_trim_y
+        if (ink_x2 > ink_x1 && ink_y2 > ink_y1) {
+          for (let a = 0; a < acc_count; a++) {
+            let my = acc_my[a]
+            if (ink_y1 >= my + 7.5 || ink_y2 <= my - 7.5)
+              continue
+            let m_pad = acc_mr[a] + 1.0
+            if (
+              ink_x1 < acc_mx[a] + m_pad &&
+              ink_x2 > acc_mx[a] - m_pad &&
+              ink_y1 < my + m_pad &&
+              ink_y2 > my - m_pad
+            )
+              return false
+          }
         }
       }
       return true
@@ -580,6 +624,24 @@ export function filterStadesterLabelsInScreenspace (
       return isBoxClearOfAcc(arg0_cx1, arg1_cy1, arg2_cx2, arg3_cy2)
     }
 
+    let isBoxClearOfAllTop50Markers = (
+      arg0_cx1: number,
+      arg1_cy1: number,
+      arg2_cx2: number,
+      arg3_cy2: number
+    ): boolean => {
+      if (enable_collision) {
+        for (let t = 0; t < top50_m_count; t++) {
+          if (top50_m_idx[t] === i)
+            continue
+          let m_pad = top50_mr[t]
+          if (arg0_cx1 < top50_mx[t] + m_pad && arg2_cx2 > top50_mx[t] - m_pad && arg1_cy1 < top50_my[t] + m_pad && arg3_cy2 > top50_my[t] - m_pad)
+            return false
+        }
+      }
+      return true
+    }
+
     let isBoxClearOfAllText = (
       arg0_cx1: number,
       arg1_cy1: number,
@@ -588,7 +650,7 @@ export function filterStadesterLabelsInScreenspace (
     ): boolean => (
       isBoxClearOfExcluded(arg0_cx1, arg1_cy1, arg2_cx2, arg3_cy2) &&
       isBoxClearOfNat(arg0_cx1, arg1_cy1, arg2_cx2, arg3_cy2, false) &&
-      isBoxClearOfAccBoxesOnly(arg0_cx1, arg1_cy1, arg2_cx2, arg3_cy2, 2)
+      isBoxClearOfAccBoxesOnly(arg0_cx1, arg1_cy1, arg2_cx2, arg3_cy2, tight_pad_y, tight_pad_x)
     )
 
     let acceptTmpBox = (): void => {
@@ -599,58 +661,34 @@ export function filterStadesterLabelsInScreenspace (
       placed_slot = true
     }
 
-    //0. Playback-only sticky custom Top-50 slot: lock in exact previous Ring 1–3 offset when still strictly zero-occlusion
-    let prev_sticky = (is_top10 && prev_sticky_by_key && lbl_key) ? prev_sticky_by_key.get(lbl_key) : undefined
+    //0. Playback-only sticky custom slot: lock in exact previous envelope / wedge offset when still clear
+    let prev_sticky = (prev_sticky_by_key && lbl_key) ? prev_sticky_by_key.get(lbl_key) : undefined
     if (prev_sticky && prev_sticky.has_custom_offset) {
-      let s_ox = prev_sticky.offset_x
-      let s_oy = prev_sticky.offset_y
-      let s_x1: number
-      let s_x2: number
-      if (prev_sticky.anchor === 'middle') {
-        s_x1 = sx + s_ox - tw*0.5
-        s_x2 = sx + s_ox + tw*0.5
-      } else if (prev_sticky.anchor === 'end') {
-        s_x2 = sx + s_ox + pad_x
-        s_x1 = s_x2 - tw
-      } else {
-        s_x1 = sx + s_ox - pad_x
-        s_x2 = s_x1 + tw
-      }
-      let s_y1 = sy + s_oy - hh
-      let s_y2 = sy + s_oy + hh
-      let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
-      if (
-        s_x1 >= edge_pad &&
-        s_x2 <= viewport_w - edge_pad &&
-        s_y1 >= edge_pad &&
-        s_y2 <= viewport_h - edge_pad &&
-        isBoxClearOfAllText(s_x1, s_y1, s_x2, s_y2)
-      ) {
-        tmp_aligned_box.alignment_baseline = 'center'
-        tmp_aligned_box.box_x1 = s_x1
-        tmp_aligned_box.box_x2 = s_x2
-        tmp_aligned_box.box_y1 = s_y1
-        tmp_aligned_box.box_y2 = s_y2
-        tmp_aligned_box.is_aligned = true
-        tmp_aligned_box.offset_x = s_ox
-        tmp_aligned_box.offset_y = s_oy
-        tmp_aligned_box.text_anchor = prev_sticky.anchor
-        acceptTmpBox()
+      if (computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box)) {
+        let sticky_ok = (is_top10 || is_major_capital)
+          ? isBoxClearOfAllText(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2)
+          : isBoxClearOfAll(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, false)
+        if (sticky_ok)
+          acceptTmpBox()
       }
     }
 
-    //1. Try preferred horizontal side first (previous playback side when playing, or worker-assigned side)
+    //1. Try preferred horizontal side first (protect all Top-50 marker dots on static/new Top-50 labels; preserve incumbent playback side)
     let pref_anchor = (prev_anchor_by_key && lbl_key) ? prev_anchor_by_key.get(lbl_key) : undefined
     let first_slot = (pref_anchor ?? lbl.labelAnchor) === 'end' ? 1 : 0
     let second_slot = 1 - first_slot
-    for (let s = 0; s < 2 && !placed_slot; s++) {
-      let slot_idx = s === 0 ? first_slot : second_slot
-      if (!computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box))
-        continue
-      if (!isBoxClearOfAll(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, true))
-        continue
-      acceptTmpBox()
-      break
+    for (let m_pass = (is_top10 && !pref_anchor ? 0 : 1); m_pass < 2 && !placed_slot; m_pass++) {
+      let guard_all_dots = m_pass === 0
+      for (let s = 0; s < 2 && !placed_slot; s++) {
+        let slot_idx = s === 0 ? first_slot : second_slot
+        if (!computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box))
+          continue
+        if (!isBoxClearOfAll(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, m_pass === 1))
+          continue
+        if (guard_all_dots && !isBoxClearOfAllTop50Markers(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2))
+          continue
+        acceptTmpBox()
+      }
     }
 
     //2. Tight horizontal middle-aligned clearance immediately right/left of a colliding standalone national badge
@@ -709,67 +747,75 @@ export function filterStadesterLabelsInScreenspace (
       }
     }
 
-    //3. Guaranteed zero-occlusion Top-10 fallback cascade (never stamp text over another settlement or national badge)
-    if (!placed_slot && is_top10) {
-      let marker_in_excluded = false
-      if (ex_boxes && ex_boxes.length > 0) {
-        for (let e = 0; e < ex_boxes.length; e++) {
-          let ex = ex_boxes[e]
-          if (sx >= ex.x1 && sx <= ex.x2 && sy >= ex.y1 && sy <= ex.y2) {
-            marker_in_excluded = true
-            break
-          }
-        }
-      }
-
-      if (!marker_in_excluded) {
-        //3a. Ring 1 vertical & diagonal slots clear of overlay graphs, national badges, earlier label boxes, and markers
-        for (let slot = 2; slot < TOP10_FALLBACK_SLOT_COUNT && !placed_slot; slot++) {
-          if (!computeTop10FallbackLabelSlot(slot, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, false, tmp_aligned_box))
-            continue
-          if (
-            isBoxClearOfAll(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, false) &&
-            isBoxClearOfAccBoxesOnly(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, 2)
-          )
-            acceptTmpBox()
-        }
-
-        //3b. Dense-cluster Ring 1: allow grazing a neighbouring dot ONLY when strictly clear of ALL text & national badges
-        for (let clamp_pass = 0; clamp_pass < 2 && !placed_slot; clamp_pass++) {
-          let allow_clamp = clamp_pass === 1
-          for (let si = 0; si < TOP10_FALLBACK_SLOT_COUNT && !placed_slot; si++) {
-            let slot = si === 0 ? first_slot : (si === 1 ? second_slot : si)
-            if (!computeTop10FallbackLabelSlot(slot, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, allow_clamp, tmp_aligned_box))
-              continue
-            if (isBoxClearOfAllText(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2))
-              acceptTmpBox()
-          }
-        }
-
-        //3c. Expanding concentric radial rings 2..TOP10_MAX_RING strictly clear of ALL text, national badges, & overlay graphs
-        for (let ring = 2; ring <= TOP10_MAX_RING && !placed_slot; ring++) {
-          for (let clamp_pass = 0; clamp_pass < 2 && !placed_slot; clamp_pass++) {
-            let allow_clamp = clamp_pass === 1
-            for (let d = 0; d < TOP10_RADIAL_DIR_COUNT && !placed_slot; d++) {
-              if (!computeTop10RadialLabelSlot(ring, d, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, allow_clamp, tmp_aligned_box))
-                continue
-              if (ring <= 3 && clamp_pass === 0 && !isBoxClearOfAcc(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2))
-                continue
-              if (isBoxClearOfAllText(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2))
-                acceptTmpBox()
+    //3. Shared feasible-envelope resolution by priority tier:
+    // - Tier 4 (Top-50): guaranteed zero-occlusion envelope + vertical bounds + min-distance radial fallback
+    // - Tier 3 (Major Capitals): bounded `|dy| <= 10 px` / `nudge <= 7 px` feasible envelope (strict then tight text)
+    // - Tier 2 / Tier 0 (Non-Capitals): compact `|dy| <= 6 px` attached feasible envelope (strict box+marker clearance)
+    // - Tier 1 (Minor/Microstate Capitals): rigid Step 1 horizontal slots only (never squeeze over major cities)
+    if (!placed_slot) {
+      if (is_top10) {
+        let marker_in_excluded = false
+        if (ex_boxes && ex_boxes.length > 0) {
+          for (let e = 0; e < ex_boxes.length; e++) {
+            let ex = ex_boxes[e]
+            if (sx >= ex.x1 && sx <= ex.x2 && sy >= ex.y1 && sy <= ex.y2) {
+              marker_in_excluded = true
+              break
             }
           }
         }
 
-        //3d. Relax marker-dot avoidance on Ring 2 while STILL enforcing ZERO overlap with all settlement/national text
-        for (let ring = 2; ring <= TOP10_MAX_RING && !placed_slot; ring++) {
-          for (let d = 0; d < TOP10_RADIAL_DIR_COUNT && !placed_slot; d++) {
-            if (!computeTop10RadialLabelSlot(ring, d, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, true, tmp_aligned_box))
-              continue
-            if (isBoxClearOfAllText(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2))
-              acceptTmpBox()
-          }
+        if (!marker_in_excluded) {
+          let fb_slot = resolveTop50FallbackSlot(
+            sx,
+            sy,
+            rad,
+            tw,
+            hh,
+            pad_x,
+            viewport_w,
+            viewport_h,
+            first_slot,
+            (arg0_box) => isBoxClearOfAllText(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2),
+            (arg0_box) => isBoxClearOfAllTop50Markers(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2),
+            tmp_aligned_box
+          )
+          if (fb_slot !== -1)
+            acceptTmpBox()
         }
+      } else if (is_major_capital) {
+        let cap_slot = resolveCapitalEnvelopeSlot(
+          sx,
+          sy,
+          rad,
+          tw,
+          hh,
+          pad_x,
+          viewport_w,
+          viewport_h,
+          first_slot,
+          (arg0_box) => isBoxClearOfAll(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2, false),
+          (arg0_box) => isBoxClearOfAllText(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2),
+          tmp_aligned_box
+        )
+        if (cap_slot !== -1)
+          acceptTmpBox()
+      } else if (!is_capital && lbl_tier >= 2) {
+        let std_slot = resolveStandardEnvelopeSlot(
+          sx,
+          sy,
+          rad,
+          tw,
+          hh,
+          pad_x,
+          viewport_w,
+          viewport_h,
+          first_slot,
+          (arg0_box) => isBoxClearOfAll(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2, false),
+          tmp_aligned_box
+        )
+        if (std_slot !== -1)
+          acceptTmpBox()
       }
     }
 

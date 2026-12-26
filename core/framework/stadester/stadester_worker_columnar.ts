@@ -81,6 +81,7 @@ export interface WorkerPlacedLabel {
   labelBaseline?: 'top' | 'center' | 'bottom'
   labelOffsetX?: number
   labelOffsetY?: number
+  labelTier?: number
   name: string
   other_names?: string | string[]
   pixelRadius: number

@@ -43,7 +43,7 @@ import {
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import type { SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
-import { compareLabelsByPriorityAsc } from '@framework/stadester/stadester_label_metrics.ts'
+import { compareLabelsByPriorityAsc, LABEL_PLACEMENT_VERSION } from '@framework/stadester/stadester_label_metrics.ts'
 import {
   buildBorderLookup,
   extractCompactBorderFeaturesFromBinary,
@@ -533,10 +533,17 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   )
 
   let is_playing_active = Boolean(options.isPlaying)
+  let last_label_placement_ver_ref = useRef<number>(LABEL_PLACEMENT_VERSION)
   let prev_top10_labels_ref = useRef<any[] | null>(null)
+  if (last_label_placement_ver_ref.current !== LABEL_PLACEMENT_VERSION) {
+    last_label_placement_ver_ref.current = LABEL_PLACEMENT_VERSION
+    prev_top10_labels_ref.current = null
+    prev_screenspace_labels_ref.current = null
+  }
 
-  //Pre-pass for Top-50 settlements when standalone national labels are enabled:
-  //guarantees Top-50 megacities stay tightly attached to their markers while national badges dodge them cleanly.
+  //Pre-pass for Top-50 settlements and Tier-1 national capitals when standalone national labels are enabled:
+  //guarantees Top-50 megacities and national capitals (e.g. Berlin, Roma, Lisboa, Washington, Bern, Bruxelles)
+  //stay anchored to their markers while standalone `(Polity)` badges step cleanly into open national territory.
   let top10_prepass_boxes = useMemo<ScreenspaceOccupiedBox[]>(() => {
     if (
       !is_show_national_labels ||
@@ -547,19 +554,19 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       prev_top10_labels_ref.current = null
       return []
     }
-    let top10_only: any[] = []
+    let priority_only: any[] = []
     for (let i = 0; i < reconciled_stadester_labels.length; i++) {
       let lbl = reconciled_stadester_labels[i]
-      if (lbl && lbl.isTop10)
-        top10_only.push(lbl)
+      if (lbl && (lbl.isTop10 || (lbl.isCapital && (lbl.labelTier === undefined || lbl.labelTier >= 3))))
+        priority_only.push(lbl)
     }
-    if (top10_only.length === 0) {
+    if (priority_only.length === 0) {
       prev_top10_labels_ref.current = null
       return []
     }
     let boxes: ScreenspaceOccupiedBox[] = []
     let kept = filterStadesterLabelsInScreenspace(
-      top10_only,
+      priority_only,
       projection,
       options.viewState,
       viewport_w,

@@ -411,6 +411,10 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
         { dlat: 0, dlon: -span_x, ox: -step_x, oy: 0 },
         { dlat: span_y, dlon: 0, ox: 0, oy: -step_y },
         { dlat: -span_y, dlon: 0, ox: 0, oy: step_y },
+        { dlat: span_y, dlon: span_x, ox: step_x, oy: -step_y },
+        { dlat: span_y, dlon: -span_x, ox: -step_x, oy: -step_y },
+        { dlat: -span_y, dlon: span_x, ox: step_x, oy: step_y },
+        { dlat: -span_y, dlon: -span_x, ox: -step_x, oy: step_y },
       ]
       for (let p = 0; p < dir_probes.length; p++) {
         let dp = dir_probes[p]

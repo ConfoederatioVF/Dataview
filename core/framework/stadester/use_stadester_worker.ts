@@ -4,6 +4,7 @@ import { STADESTER_CONFIG } from '@common'
 import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, ProjectionType } from '@framework/geopng/types.ts'
 import { getStadesterCacheVersion } from './stadester_cache_version.ts'
+import { LABEL_PLACEMENT_VERSION } from './stadester_label_slots.ts'
 import { computeViewportFetchBudget } from './stadester_screenspace_cull.ts'
 import { computeUpcomingPlaybackYears, resolveStadesterDateQuery } from './stadester_utils.ts'
 import { resolveDefaultStadesterDataset } from './stadester_versions.ts'
@@ -26,7 +27,7 @@ import type {
 export type { UseStadesterWorkerParams, UseStadesterWorkerResult }
 
 let EMPTY_WORKER_POINTS: WorkerProcessedPoint[] = []
-let WORKER_MODULE_EPOCH = Date.now()
+let WORKER_MODULE_EPOCH = Date.now() + LABEL_PLACEMENT_VERSION
 let active_sync_view_dispatcher: ((arg0_projection: string, arg1_view_state: any) => void) | null = null
 
 
@@ -205,7 +206,7 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     borderDataset: effective_border_dataset, config, dataset: effective_dataset, effectiveYear: effective_year, hasResult: has_result, includeAliases: effective_include_aliases,
     includePointsArray: include_points_array, isOgCapture: is_og_capture, isPlaying: is_playing, isViewportActive: is_viewport_active,
     maxCities: effective_max_cities, minPop: effective_min_pop, playbackSpeed: playback_speed, playbackYearsPerSec: playback_years_per_sec, prefixedNationalLabels: prefixed_national_labels, projection,
-    selectedCityKey: selected_city_key, stadesterRevision: stadester_revision + worker_epoch, viewState: view_state,
+    selectedCityKey: selected_city_key, stadesterRevision: stadester_revision + worker_epoch + LABEL_PLACEMENT_VERSION*100000, viewState: view_state,
     viewportBudget: viewport_budget, windowH: window_h, windowW: window_w, workerRef: worker_ref,
   })
   timeline_msg_handler_ref.current = timeline_prebake.handleTimelineWorkerMessage

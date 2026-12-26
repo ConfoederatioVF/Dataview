@@ -613,12 +613,10 @@ export function buildScreenspacePlaybackOrder (
       let lb = ordered_labels[arg1_ib]
       let a_top = la?.isTop10 ? 1 : 0
       let b_top = lb?.isTop10 ? 1 : 0
-      if (a_top !== b_top)
-        return a_top - b_top
-      let a_cap = la?.isCapital ? 1 : 0
-      let b_cap = lb?.isCapital ? 1 : 0
-      if (a_top === 0 && a_cap !== b_cap)
-        return a_cap - b_cap
+      let a_tier = Number.isFinite(la?.labelTier) ? la.labelTier : (a_top ? 4 : (la?.isCapital ? 3 : 2))
+      let b_tier = Number.isFinite(lb?.labelTier) ? lb.labelTier : (b_top ? 4 : (lb?.isCapital ? 3 : 2))
+      if (a_tier !== b_tier)
+        return a_tier - b_tier
       let a_raw = (la?.population !== undefined && !isNaN(la.population)) ? la.population : 0
       let b_raw = (lb?.population !== undefined && !isNaN(lb.population)) ? lb.population : 0
       let a_key = typeof la?.key === 'string' ? la.key : ''

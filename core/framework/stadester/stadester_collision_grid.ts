@@ -2,7 +2,6 @@ import {
   LABEL_COLLISION_PAD_X,
   LABEL_COLLISION_PAD_Y,
   LABEL_DUPLICATE_NAME_RADIUS_PX,
-  LABEL_MAX_MARKER_RAD_PX,
   LABEL_MIN_MARKER_DIST_PX,
 } from './stadester_label_metrics.ts'
 
@@ -28,6 +27,10 @@ let coll_node_box = new Int32Array(4096)
 let coll_node_next = new Int32Array(4096)
 let coll_node_used = 0
 let coll_rows = 32
+let marker_cell_gen = new Uint32Array(4096)
+let marker_cell_head = new Int32Array(4096)
+let marker_cur_gen = 1
+let marker_node_next = new Int32Array(512)
 let placed_count = 0
 let placed_marker_lat = new Float32Array(512)
 let placed_marker_lon = new Float32Array(512)
@@ -60,6 +63,7 @@ function ensurePlacedCapacity (arg0_capacity: number): void {
   let next_sz = Math.max(512, capacity, placed_x1.length*2)
   let next_mlat = new Float32Array(next_sz)
   let next_mlon = new Float32Array(next_sz)
+  let next_mnext = new Int32Array(next_sz)
   let next_mr = new Float32Array(next_sz)
   let next_mx = new Float32Array(next_sz)
   let next_my = new Float32Array(next_sz)
@@ -71,6 +75,7 @@ function ensurePlacedCapacity (arg0_capacity: number): void {
   //Function body
   next_mlat.set(placed_marker_lat)
   next_mlon.set(placed_marker_lon)
+  next_mnext.set(marker_node_next)
   next_mr.set(placed_marker_r)
   next_mx.set(placed_marker_x)
   next_my.set(placed_marker_y)
@@ -78,6 +83,7 @@ function ensurePlacedCapacity (arg0_capacity: number): void {
   next_x2.set(placed_x2)
   next_y1.set(placed_y1)
   next_y2.set(placed_y2)
+  marker_node_next = next_mnext
   placed_marker_lat = next_mlat
   placed_marker_lon = next_mlon
   placed_marker_r = next_mr
@@ -92,12 +98,14 @@ function ensurePlacedCapacity (arg0_capacity: number): void {
 
 /**
  * Tests whether a candidate label box `(arg0_x1, arg1_y1, arg2_x2, arg3_y2)` overlaps any placed
- * label box (with `LABEL_COLLISION_PAD_X`/`LABEL_COLLISION_PAD_Y`) or any placed city marker dot.
+ * label box (with `LABEL_COLLISION_PAD_X`/`LABEL_COLLISION_PAD_Y`) or any placed city marker dot
+ * (using glyph-ink-calibrated trim so legacy pill padding never falsely grazes distant markers).
  *
  * @param {number} arg0_x1
  * @param {number} arg1_y1
  * @param {number} arg2_x2
  * @param {number} arg3_y2
+ * @param {number} [arg4_font_scale=1.0]
  *
  * @returns {boolean}
  */
@@ -105,9 +113,13 @@ export function collidesInLabelGrid (
   arg0_x1: number,
   arg1_y1: number,
   arg2_x2: number,
-  arg3_y2: number
+  arg3_y2: number,
+  arg4_font_scale?: number
 ): boolean {
   //Convert from parameters
+  let font_scale = (arg4_font_scale !== undefined && Number.isFinite(arg4_font_scale) && arg4_font_scale > 0)
+    ? arg4_font_scale
+    : 1.0
   let x1 = arg0_x1
   let x2 = arg2_x2
   let y1 = arg1_y1
@@ -125,6 +137,12 @@ export function collidesInLabelGrid (
   let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
   let gy1 = Math.max(0, Math.floor((y1 - LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
   let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
+  let ink_trim_x = 2.5*font_scale
+  let ink_trim_y = 0.75*font_scale
+  let ink_x1 = x1 + ink_trim_x
+  let ink_x2 = x2 - ink_trim_x
+  let ink_y1 = y1 + ink_trim_y
+  let ink_y2 = y2 - ink_trim_y
   let n_box = coll_node_box
   let n_next = coll_node_next
   let px1 = placed_x1
@@ -153,19 +171,37 @@ export function collidesInLabelGrid (
     }
   }
 
-  //2. Label-vs-placed-marker protection: never draw a label on top of another labelled city's marker dot
-  let mr = placed_marker_r
-  let mx = placed_marker_x
-  let my = placed_marker_y
-  for (let i = 0; i < placed_count; i++) {
-    let pad = mr[i] + 1.5
-    if (
-      x1 < mx[i] + pad &&
-      x2 > mx[i] - pad &&
-      y1 < my[i] + pad &&
-      y2 > my[i] - pad
-    )
-      return true
+  //2. Label-vs-placed-marker protection (`O(1)` via marker spatial hash): never draw glyph ink on another labelled city's dot
+  if (ink_x2 > ink_x1 && ink_y2 > ink_y1) {
+    let m_gen = marker_cell_gen
+    let m_head = marker_cell_head
+    let m_next = marker_node_next
+    let mgen = marker_cur_gen
+    let mgx1 = Math.max(0, Math.floor((ink_x1 - 7.5 + ORIGIN_X)*INV_CELL_W))
+    let mgx2 = Math.min(coll_cols - 1, Math.floor((ink_x2 + 7.5 + ORIGIN_X)*INV_CELL_W))
+    let mgy1 = Math.max(0, Math.floor((ink_y1 - 7.5 + ORIGIN_Y)*INV_CELL_H))
+    let mgy2 = Math.min(coll_rows - 1, Math.floor((ink_y2 + 7.5 + ORIGIN_Y)*INV_CELL_H))
+    let mr = placed_marker_r
+    let mx = placed_marker_x
+    let my = placed_marker_y
+    for (let y = mgy1; y <= mgy2; y++) {
+      let row_off = y*coll_cols
+      for (let x = mgx1; x <= mgx2; x++) {
+        let cell = row_off + x
+        if (m_gen[cell] !== mgen)
+          continue
+        for (let i = m_head[cell]; i !== -1; i = m_next[i]) {
+          let pad = mr[i] + 1.0
+          if (
+            ink_x1 < mx[i] + pad &&
+            ink_x2 > mx[i] - pad &&
+            ink_y1 < my[i] + pad &&
+            ink_y2 > my[i] - pad
+          )
+            return true
+        }
+      }
+    }
   }
 
   //Return statement
@@ -175,7 +211,7 @@ export function collidesInLabelGrid (
 
 /**
  * Tests whether a candidate label box `(arg0_x1, arg1_y1, arg2_x2, arg3_y2)` overlaps any placed
- * label box (ignoring city marker dots), used for dense Top-10 cluster fallback so labels never
+ * label box (ignoring city marker dots), used for dense Top-50 cluster fallback so labels never
  * occlude one another's text.
  *
  * @param {number} arg0_x1
@@ -183,6 +219,7 @@ export function collidesInLabelGrid (
  * @param {number} arg2_x2
  * @param {number} arg3_y2
  * @param {number} [arg4_extra_pad_y=0]
+ * @param {number} [arg5_extra_pad_x=0]
  *
  * @returns {boolean}
  */
@@ -191,9 +228,11 @@ export function collidesLabelBoxesInGrid (
   arg1_y1: number,
   arg2_x2: number,
   arg3_y2: number,
-  arg4_extra_pad_y?: number
+  arg4_extra_pad_y?: number,
+  arg5_extra_pad_x?: number
 ): boolean {
   //Convert from parameters
+  let extra_pad_x = arg5_extra_pad_x ?? 0
   let extra_pad_y = arg4_extra_pad_y ?? 0
   let x1 = arg0_x1
   let x2 = arg2_x2
@@ -208,11 +247,14 @@ export function collidesLabelBoxesInGrid (
   let c_gen = coll_cell_gen
   let c_head = coll_cell_head
   let gen = coll_cur_gen
+  let pad_x = LABEL_COLLISION_PAD_X + extra_pad_x
   let pad_y = LABEL_COLLISION_PAD_Y + extra_pad_y
-  let gx1 = Math.max(0, Math.floor((x1 - LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
-  let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
-  let gy1 = Math.max(0, Math.floor((y1 - pad_y + ORIGIN_Y)*INV_CELL_H))
-  let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + pad_y + ORIGIN_Y)*INV_CELL_H))
+  let search_px = Math.max(0, pad_x)
+  let search_py = Math.max(0, pad_y)
+  let gx1 = Math.max(0, Math.floor((x1 - search_px + ORIGIN_X)*INV_CELL_W))
+  let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + search_px + ORIGIN_X)*INV_CELL_W))
+  let gy1 = Math.max(0, Math.floor((y1 - search_py + ORIGIN_Y)*INV_CELL_H))
+  let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + search_py + ORIGIN_Y)*INV_CELL_H))
   let n_box = coll_node_box
   let n_next = coll_node_next
   let px1 = placed_x1
@@ -230,8 +272,8 @@ export function collidesLabelBoxesInGrid (
       for (let i = c_head[cell]; i !== -1; i = n_next[i]) {
         let bi = n_box[i]
         if (
-          x1 < px2[bi] + LABEL_COLLISION_PAD_X &&
-          x2 > px1[bi] - LABEL_COLLISION_PAD_X &&
+          x1 < px2[bi] + pad_x &&
+          x2 > px1[bi] - pad_x &&
           y1 < py2[bi] + pad_y &&
           y2 > py1[bi] - pad_y
         )
@@ -351,15 +393,31 @@ export function hasNearbyDuplicateLabelName (
 
   //Declare local instance variables
   let dup_r2 = LABEL_DUPLICATE_NAME_RADIUS_PX*LABEL_DUPLICATE_NAME_RADIUS_PX
+  let m_gen = marker_cell_gen
+  let m_head = marker_cell_head
+  let m_next = marker_node_next
+  let mgen = marker_cur_gen
+  let mgx1 = Math.max(0, Math.floor((sx - LABEL_DUPLICATE_NAME_RADIUS_PX + ORIGIN_X)*INV_CELL_W))
+  let mgx2 = Math.min(coll_cols - 1, Math.floor((sx + LABEL_DUPLICATE_NAME_RADIUS_PX + ORIGIN_X)*INV_CELL_W))
+  let mgy1 = Math.max(0, Math.floor((sy - LABEL_DUPLICATE_NAME_RADIUS_PX + ORIGIN_Y)*INV_CELL_H))
+  let mgy2 = Math.min(coll_rows - 1, Math.floor((sy + LABEL_DUPLICATE_NAME_RADIUS_PX + ORIGIN_Y)*INV_CELL_H))
   let mx = placed_marker_x
   let my = placed_marker_y
 
   //Function body
-  for (let i = 0; i < placed_count; i++) {
-    let dx = sx - mx[i]
-    let dy = sy - my[i]
-    if (dx*dx + dy*dy < dup_r2 && placed_names[i] === norm_name)
-      return true
+  for (let y = mgy1; y <= mgy2; y++) {
+    let row_off = y*coll_cols
+    for (let x = mgx1; x <= mgx2; x++) {
+      let cell = row_off + x
+      if (m_gen[cell] !== mgen)
+        continue
+      for (let i = m_head[cell]; i !== -1; i = m_next[i]) {
+        let dx = sx - mx[i]
+        let dy = sy - my[i]
+        if (dx*dx + dy*dy < dup_r2 && placed_names[i] === norm_name)
+          return true
+      }
+    }
   }
 
   //Return statement
@@ -454,19 +512,36 @@ export function hasNearbyPlacedMarkerOrDuplicate (
 
   //Declare local instance variables
   let dup_r2 = LABEL_DUPLICATE_NAME_RADIUS_PX*LABEL_DUPLICATE_NAME_RADIUS_PX
+  let m_gen = marker_cell_gen
+  let m_head = marker_cell_head
+  let m_next = marker_node_next
+  let mgen = marker_cur_gen
   let min_d2 = LABEL_MIN_MARKER_DIST_PX*LABEL_MIN_MARKER_DIST_PX
+  let search_r = norm_name ? LABEL_DUPLICATE_NAME_RADIUS_PX : LABEL_MIN_MARKER_DIST_PX
+  let mgx1 = Math.max(0, Math.floor((sx - search_r + ORIGIN_X)*INV_CELL_W))
+  let mgx2 = Math.min(coll_cols - 1, Math.floor((sx + search_r + ORIGIN_X)*INV_CELL_W))
+  let mgy1 = Math.max(0, Math.floor((sy - search_r + ORIGIN_Y)*INV_CELL_H))
+  let mgy2 = Math.min(coll_rows - 1, Math.floor((sy + search_r + ORIGIN_Y)*INV_CELL_H))
   let mx = placed_marker_x
   let my = placed_marker_y
 
   //Function body
-  for (let i = 0; i < placed_count; i++) {
-    let dx = sx - mx[i]
-    let dy = sy - my[i]
-    let d2 = dx*dx + dy*dy
-    if (d2 < min_d2)
-      return true
-    if (norm_name && d2 < dup_r2 && placed_names[i] === norm_name)
-      return true
+  for (let y = mgy1; y <= mgy2; y++) {
+    let row_off = y*coll_cols
+    for (let x = mgx1; x <= mgx2; x++) {
+      let cell = row_off + x
+      if (m_gen[cell] !== mgen)
+        continue
+      for (let i = m_head[cell]; i !== -1; i = m_next[i]) {
+        let dx = sx - mx[i]
+        let dy = sy - my[i]
+        let d2 = dx*dx + dy*dy
+        if (d2 < min_d2)
+          return true
+        if (norm_name && d2 < dup_r2 && placed_names[i] === norm_name)
+          return true
+      }
+    }
   }
 
   //Return statement
@@ -534,6 +609,14 @@ export function insertLabelIntoGrid (
   placed_names[box_idx] = norm_name
   placed_count = box_idx + 1
 
+  //Hash marker dot into single spatial cell (`O(1)` lookup for marker protection & duplicate-name queries)
+  let mcx = Math.max(0, Math.min(coll_cols - 1, Math.floor((marker_x + ORIGIN_X)*INV_CELL_W)))
+  let mcy = Math.max(0, Math.min(coll_rows - 1, Math.floor((marker_y + ORIGIN_Y)*INV_CELL_H)))
+  let mcell = mcy*coll_cols + mcx
+  marker_node_next[box_idx] = marker_cell_gen[mcell] === marker_cur_gen ? marker_cell_head[mcell] : -1
+  marker_cell_head[mcell] = box_idx
+  marker_cell_gen[mcell] = marker_cur_gen
+
   if (needed_nodes > coll_node_box.length) {
     let next_sz = Math.max(needed_nodes, coll_node_box.length*2)
     let nb = new Int32Array(next_sz)
@@ -598,11 +681,19 @@ export function resetLabelCollisionGrid (
     coll_cell_gen = new Uint32Array(total)
     coll_cell_head = new Int32Array(total)
     coll_cur_gen = 1
+    marker_cell_gen = new Uint32Array(total)
+    marker_cell_head = new Int32Array(total)
+    marker_cur_gen = 1
   } else {
     coll_cur_gen++
     if (coll_cur_gen >= 0xFFFFFFFE) {
       coll_cell_gen.fill(0)
       coll_cur_gen = 1
+    }
+    marker_cur_gen++
+    if (marker_cur_gen >= 0xFFFFFFFE) {
+      marker_cell_gen.fill(0)
+      marker_cur_gen = 1
     }
   }
   coll_node_used = 0

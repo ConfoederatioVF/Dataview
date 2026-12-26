@@ -1,3 +1,4 @@
+import type { LabelHorizontalAnchor } from './stadester_label_metrics.ts'
 import {
   decodeColumnarUtf8String,
   type StadesterColumnarSlice,
@@ -10,19 +11,31 @@ import type { ColumnarLayoutRequest } from './stadester_worker_layout.ts'
 
 export let LABEL_HYSTERESIS_MAX_YEAR_GAP = 500
 export let LABEL_HYSTERESIS_POP_MULT = 1.25
+export let TOP_PRIORITY_HYSTERESIS_POP_MULT = 1.18
 
 let FINE_COLS = 180
 let FINE_ROWS = 90
 let MAX_HISTORY_STYLES = 2
 let MAX_HISTORY_YEARS_PER_STYLE = 180
 
+export interface StickyLabelPlacement {
+  anchor: LabelHorizontalAnchor
+  has_custom_offset: boolean
+  offset_x: number
+  offset_y: number
+}
+
 export interface LabelTemporalEntry {
   anchor: 'start' | 'end'
+  has_custom_offset: boolean
   is_capital: boolean
   is_top10: boolean
   lat: number
   lon: number
+  offset_x: number
+  offset_y: number
   population: number
+  sticky_anchor: LabelHorizontalAnchor
 }
 
 export interface LabelTemporalState {
@@ -39,7 +52,11 @@ export interface ResolvedTemporalBoosts {
   boosted_idx_set: Set<number>
   boosted_non_cap_eff_pops: Float64Array
   boosted_non_cap_idxs: Int32Array
+  boosted_top_eff_pops: Float64Array
+  boosted_top_idxs: Int32Array
+  boosted_top_set: Set<number>
   has_priority_hysteresis: boolean
+  sticky_by_idx: Map<number, StickyLabelPlacement>
 }
 
 export interface MergedPriorityItem {
@@ -206,13 +223,27 @@ export function captureLabelTemporalState (
       : (Array.isArray(lbl.position) ? lbl.position[1] : NaN)
     if (!Number.isFinite(lat) || !Number.isFinite(lon))
       continue
+    let sticky_anchor: LabelHorizontalAnchor = lbl.labelAnchor === 'end'
+      ? 'end'
+      : (lbl.labelAnchor === 'middle' ? 'middle' : 'start')
+    let ox = (lbl.labelOffsetX !== undefined && Number.isFinite(lbl.labelOffsetX)) ? lbl.labelOffsetX : 0
+    let oy = (lbl.labelOffsetY !== undefined && Number.isFinite(lbl.labelOffsetY)) ? lbl.labelOffsetY : 0
+    let has_custom_offset = Boolean(
+      sticky_anchor === 'middle' ||
+      Math.abs(oy) > 0.5 ||
+      (lbl.labelOffsetX !== undefined && Number.isFinite(lbl.labelOffsetX) && Math.abs(ox) > 15)
+    )
     by_key.set(lbl.key, {
-      anchor: lbl.labelAnchor === 'end' ? 'end' : 'start',
+      anchor: sticky_anchor === 'end' ? 'end' : 'start',
+      has_custom_offset,
       is_capital: Boolean(lbl.isCapital),
       is_top10: Boolean(lbl.isTop10),
       lat,
       lon,
+      offset_x: ox,
+      offset_y: oy,
       population: Number.isFinite(lbl.population) ? lbl.population : 0,
+      sticky_anchor,
     })
   }
 
@@ -344,6 +375,7 @@ export function resolveTemporalBoostsForSlice (
   //Declare local instance variables
   let anchor_by_idx = new Map<number, 'start' | 'end'>()
   let boosted_idx_set = new Set<number>()
+  let boosted_top_set = new Set<number>()
   let coords = slice.coords
   let fine_lens = grid.fine_lens
   let fine_offs = grid.fine_offs
@@ -352,8 +384,10 @@ export function resolveTemporalBoostsForSlice (
   let key_buf = slice.key_buf
   let key_offsets = slice.key_offsets
   let pops = slice.pops
+  let sticky_by_idx = new Map<number, StickyLabelPlacement>()
   let tmp_caps: Array<{ eff_pop: number; s_idx: number }> = []
   let tmp_non_caps: Array<{ eff_pop: number; s_idx: number }> = []
+  let tmp_top: Array<{ eff_pop: number; s_idx: number }> = []
 
   //Function body
   for (let [key_str, entry] of prev_state.by_key.entries()) {
@@ -384,9 +418,19 @@ export function resolveTemporalBoostsForSlice (
       continue
 
     anchor_by_idx.set(found_idx, entry.anchor)
+    sticky_by_idx.set(found_idx, {
+      anchor: entry.sticky_anchor,
+      has_custom_offset: entry.has_custom_offset,
+      offset_x: entry.offset_x,
+      offset_y: entry.offset_y,
+    })
     if (has_priority_hysteresis) {
       let eff_pop = pops[found_idx]*LABEL_HYSTERESIS_POP_MULT
       boosted_idx_set.add(found_idx)
+      if (entry.is_top10) {
+        boosted_top_set.add(found_idx)
+        tmp_top.push({ eff_pop: pops[found_idx]*TOP_PRIORITY_HYSTERESIS_POP_MULT, s_idx: found_idx })
+      }
       if (show_capitals && cap_arr[found_idx] === 1)
         tmp_caps.push({ eff_pop, s_idx: found_idx })
       else
@@ -409,6 +453,8 @@ export function resolveTemporalBoostsForSlice (
     tmp_caps.sort(sortDesc)
   if (tmp_non_caps.length > 1)
     tmp_non_caps.sort(sortDesc)
+  if (tmp_top.length > 1)
+    tmp_top.sort(sortDesc)
 
   let boosted_cap_idxs = new Int32Array(tmp_caps.length)
   let boosted_cap_eff_pops = new Float64Array(tmp_caps.length)
@@ -424,6 +470,13 @@ export function resolveTemporalBoostsForSlice (
     boosted_non_cap_eff_pops[i] = tmp_non_caps[i].eff_pop
   }
 
+  let boosted_top_idxs = new Int32Array(tmp_top.length)
+  let boosted_top_eff_pops = new Float64Array(tmp_top.length)
+  for (let i = 0; i < tmp_top.length; i++) {
+    boosted_top_idxs[i] = tmp_top[i].s_idx
+    boosted_top_eff_pops[i] = tmp_top[i].eff_pop
+  }
+
   //Return statement
   return {
     anchor_by_idx,
@@ -432,7 +485,11 @@ export function resolveTemporalBoostsForSlice (
     boosted_idx_set,
     boosted_non_cap_eff_pops,
     boosted_non_cap_idxs,
+    boosted_top_eff_pops,
+    boosted_top_idxs,
+    boosted_top_set,
     has_priority_hysteresis,
+    sticky_by_idx,
   }
 }
 
@@ -484,21 +541,25 @@ export function saveLabelTemporalState (
 
 
 /**
- * Builds a playback-only evaluation permutation and previous-anchor map for main-thread screenspace
- * label filtering so already-visible labels resist near-tie and collision-boundary flickering without
- * altering static/paused label layout.
+ * Builds a playback-only evaluation permutation, previous-anchor map, and sticky Ring 1–3 placement
+ * map for main-thread screenspace label filtering so both Top-50 and standard labels resist near-tie
+ * rank swaps and cluster cascade reflows without altering static/paused label layout.
  *
  * @param {any[]} arg0_ordered_labels
  * @param {any[] | null | undefined} arg1_prev_out
  * @param {boolean} arg2_is_playing
  *
- * @returns {{ eval_order: Int32Array | null; prev_anchor_by_key: Map<string, 'start' | 'end'> | null }}
+ * @returns {{ eval_order: Int32Array | null; prev_anchor_by_key: Map<string, 'start' | 'end'> | null; prev_sticky_by_key: Map<string, StickyLabelPlacement> | null }}
  */
 export function buildScreenspacePlaybackOrder (
   arg0_ordered_labels: any[],
   arg1_prev_out: any[] | null | undefined,
   arg2_is_playing: boolean
-): { eval_order: Int32Array | null; prev_anchor_by_key: Map<string, 'start' | 'end'> | null } {
+): {
+  eval_order: Int32Array | null
+  prev_anchor_by_key: Map<string, 'start' | 'end'> | null
+  prev_sticky_by_key: Map<string, StickyLabelPlacement> | null
+} {
   //Convert from parameters
   let is_playing = arg2_is_playing
   let ordered_labels = arg0_ordered_labels
@@ -506,20 +567,41 @@ export function buildScreenspacePlaybackOrder (
 
   //Guard clauses
   if (!is_playing || !prev_out || prev_out.length === 0)
-    return { eval_order: null, prev_anchor_by_key: null }
+    return { eval_order: null, prev_anchor_by_key: null, prev_sticky_by_key: null }
 
   //Declare local instance variables
   let n = ordered_labels.length
   let prev_anchor_by_key = new Map<string, 'start' | 'end'>()
+  let prev_sticky_by_key = new Map<string, StickyLabelPlacement>()
+  let prev_top_keys = new Set<string>()
 
   //Function body
   for (let p = 0; p < prev_out.length; p++) {
     let pl = prev_out[p]
-    if (pl && typeof pl.key === 'string' && pl.key)
-      prev_anchor_by_key.set(pl.key, pl.labelAnchor === 'end' ? 'end' : 'start')
+    if (pl && typeof pl.key === 'string' && pl.key) {
+      let st_anchor: LabelHorizontalAnchor = pl.labelAnchor === 'end'
+        ? 'end'
+        : (pl.labelAnchor === 'middle' ? 'middle' : 'start')
+      let ox = (pl.labelOffsetX !== undefined && Number.isFinite(pl.labelOffsetX)) ? pl.labelOffsetX : 0
+      let oy = (pl.labelOffsetY !== undefined && Number.isFinite(pl.labelOffsetY)) ? pl.labelOffsetY : 0
+      let has_custom = Boolean(
+        st_anchor === 'middle' ||
+        Math.abs(oy) > 0.5 ||
+        (pl.labelOffsetX !== undefined && Number.isFinite(pl.labelOffsetX) && Math.abs(ox) > 15)
+      )
+      prev_anchor_by_key.set(pl.key, st_anchor === 'end' ? 'end' : 'start')
+      prev_sticky_by_key.set(pl.key, {
+        anchor: st_anchor,
+        has_custom_offset: has_custom,
+        offset_x: ox,
+        offset_y: oy,
+      })
+      if (pl.isTop10)
+        prev_top_keys.add(pl.key)
+    }
   }
   if (prev_anchor_by_key.size === 0)
-    return { eval_order: null, prev_anchor_by_key: null }
+    return { eval_order: null, prev_anchor_by_key: null, prev_sticky_by_key: null }
 
   let eval_order: Int32Array | null = null
   if (n > 1) {
@@ -539,8 +621,14 @@ export function buildScreenspacePlaybackOrder (
         return a_cap - b_cap
       let a_raw = (la?.population !== undefined && !isNaN(la.population)) ? la.population : 0
       let b_raw = (lb?.population !== undefined && !isNaN(lb.population)) ? lb.population : 0
-      let a_pop = (a_top === 0 && typeof la?.key === 'string' && prev_anchor_by_key.has(la.key)) ? a_raw*LABEL_HYSTERESIS_POP_MULT : a_raw
-      let b_pop = (b_top === 0 && typeof lb?.key === 'string' && prev_anchor_by_key.has(lb.key)) ? b_raw*LABEL_HYSTERESIS_POP_MULT : b_raw
+      let a_key = typeof la?.key === 'string' ? la.key : ''
+      let b_key = typeof lb?.key === 'string' ? lb.key : ''
+      let a_pop = a_top === 1
+        ? ((a_key && prev_top_keys.has(a_key)) ? a_raw*TOP_PRIORITY_HYSTERESIS_POP_MULT : a_raw)
+        : ((a_key && prev_anchor_by_key.has(a_key)) ? a_raw*LABEL_HYSTERESIS_POP_MULT : a_raw)
+      let b_pop = b_top === 1
+        ? ((b_key && prev_top_keys.has(b_key)) ? b_raw*TOP_PRIORITY_HYSTERESIS_POP_MULT : b_raw)
+        : ((b_key && prev_anchor_by_key.has(b_key)) ? b_raw*LABEL_HYSTERESIS_POP_MULT : b_raw)
       if (a_pop !== b_pop)
         return a_pop - b_pop
       return arg0_ia - arg1_ib
@@ -548,7 +636,7 @@ export function buildScreenspacePlaybackOrder (
   }
 
   //Return statement
-  return { eval_order, prev_anchor_by_key }
+  return { eval_order, prev_anchor_by_key, prev_sticky_by_key }
 }
 
 

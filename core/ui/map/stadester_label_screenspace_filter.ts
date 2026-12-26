@@ -313,8 +313,8 @@ export function filterStadesterLabelsInScreenspace (
   let kept_count = 0
   let seen_keys = new Set<string>()
 
-  //Playback-only hysteresis permutation & preferred horizontal side (never applied on static/paused frames)
-  let { eval_order, prev_anchor_by_key } = buildScreenspacePlaybackOrder(ordered_labels, prev_out, is_playing)
+  //Playback-only hysteresis permutation, preferred horizontal side, and sticky Ring 1–3 placements (never applied on static/paused frames)
+  let { eval_order, prev_anchor_by_key, prev_sticky_by_key } = buildScreenspacePlaybackOrder(ordered_labels, prev_out, is_playing)
 
   //Evaluate descending by priority (Top-10 desc first, then capitals desc, then non-capitals desc)
   for (let e_pos = n - 1; e_pos >= 0; e_pos--) {
@@ -599,11 +599,51 @@ export function filterStadesterLabelsInScreenspace (
       placed_slot = true
     }
 
+    //0. Playback-only sticky custom Top-50 slot: lock in exact previous Ring 1–3 offset when still strictly zero-occlusion
+    let prev_sticky = (is_top10 && prev_sticky_by_key && lbl_key) ? prev_sticky_by_key.get(lbl_key) : undefined
+    if (prev_sticky && prev_sticky.has_custom_offset) {
+      let s_ox = prev_sticky.offset_x
+      let s_oy = prev_sticky.offset_y
+      let s_x1: number
+      let s_x2: number
+      if (prev_sticky.anchor === 'middle') {
+        s_x1 = sx + s_ox - tw*0.5
+        s_x2 = sx + s_ox + tw*0.5
+      } else if (prev_sticky.anchor === 'end') {
+        s_x2 = sx + s_ox + pad_x
+        s_x1 = s_x2 - tw
+      } else {
+        s_x1 = sx + s_ox - pad_x
+        s_x2 = s_x1 + tw
+      }
+      let s_y1 = sy + s_oy - hh
+      let s_y2 = sy + s_oy + hh
+      let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
+      if (
+        s_x1 >= edge_pad &&
+        s_x2 <= viewport_w - edge_pad &&
+        s_y1 >= edge_pad &&
+        s_y2 <= viewport_h - edge_pad &&
+        isBoxClearOfAllText(s_x1, s_y1, s_x2, s_y2)
+      ) {
+        tmp_aligned_box.alignment_baseline = 'center'
+        tmp_aligned_box.box_x1 = s_x1
+        tmp_aligned_box.box_x2 = s_x2
+        tmp_aligned_box.box_y1 = s_y1
+        tmp_aligned_box.box_y2 = s_y2
+        tmp_aligned_box.is_aligned = true
+        tmp_aligned_box.offset_x = s_ox
+        tmp_aligned_box.offset_y = s_oy
+        tmp_aligned_box.text_anchor = prev_sticky.anchor
+        acceptTmpBox()
+      }
+    }
+
     //1. Try preferred horizontal side first (previous playback side when playing, or worker-assigned side)
     let pref_anchor = (prev_anchor_by_key && lbl_key) ? prev_anchor_by_key.get(lbl_key) : undefined
     let first_slot = (pref_anchor ?? lbl.labelAnchor) === 'end' ? 1 : 0
     let second_slot = 1 - first_slot
-    for (let s = 0; s < 2; s++) {
+    for (let s = 0; s < 2 && !placed_slot; s++) {
       let slot_idx = s === 0 ? first_slot : second_slot
       if (!computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box))
         continue

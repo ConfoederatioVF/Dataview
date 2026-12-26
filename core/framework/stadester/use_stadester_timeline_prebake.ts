@@ -221,6 +221,9 @@ export function useStadesterTimelinePrebake (
 
     for (let i = 0; i < arg0_msg.frames.length; i++) {
       let fr = arg0_msg.frames[i]
+      //Do not overwrite the live currently-rendered playback year (prevents LIVE_DIRECT_SYNC vs LOAD_TIMELINE_PACK same-year flash)
+      if (fr.renderedYear === cur_yr && map.has(fr.renderedYear))
+        continue
       let fr_bytes = estimatePrebuiltFrameBytes(fr)
       let prev_fr = map.get(fr.renderedYear)
       if (prev_fr) {

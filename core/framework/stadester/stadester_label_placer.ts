@@ -27,6 +27,7 @@ import {
   LABEL_COLLISION_PAD_X,
   LABEL_COLLISION_PAD_Y,
   LABEL_SLOT_COUNT,
+  LABEL_VIEWPORT_EDGE_PAD_PX,
   normaliseLabelNameForDedup,
   TOP10_FALLBACK_SLOT_COUNT,
   TOP10_MAX_RING,
@@ -42,6 +43,7 @@ import {
   createMergedPriorityCursor,
   resolveTemporalBoostsForSlice,
   type LabelTemporalState,
+  type StickyLabelPlacement,
 } from './stadester_label_temporal.ts'
 import {
   getCachedLabelMeta,
@@ -82,10 +84,82 @@ export interface LabelPlacementContext {
 interface Top10PlacedMeta {
   hh: number
   rad: number
+  s_idx: number
   slot: number
   sx: number
   sy: number
   tw: number
+}
+
+/**
+ * Reconstructs a screen-space label bounding box from a previous playback frame's custom Ring 1–3
+ * `(anchor, offset_x, offset_y)` placement so Top-50 cluster labels stay anchored in place during playback.
+ *
+ * @param {StickyLabelPlacement} arg0_sticky
+ * @param {number} arg1_sx
+ * @param {number} arg2_sy
+ * @param {number} arg3_tw
+ * @param {number} arg4_hh
+ * @param {number} arg5_pad_x
+ * @param {number} arg6_viewport_w
+ * @param {number} arg7_viewport_h
+ * @param {MiddleAlignedLabelBox} arg8_out
+ *
+ * @returns {boolean}
+ */
+function computeStickyLabelSlotBox (
+  arg0_sticky: StickyLabelPlacement,
+  arg1_sx: number,
+  arg2_sy: number,
+  arg3_tw: number,
+  arg4_hh: number,
+  arg5_pad_x: number,
+  arg6_viewport_w: number,
+  arg7_viewport_h: number,
+  arg8_out: MiddleAlignedLabelBox
+): boolean {
+  let hh = arg4_hh
+  let out = arg8_out
+  let ox = arg0_sticky.offset_x
+  let oy = arg0_sticky.offset_y
+  let pad_x = arg5_pad_x
+  let sx = arg1_sx
+  let sy = arg2_sy
+  let tw = arg3_tw
+  let vh = arg7_viewport_h
+  let vw = arg6_viewport_w
+
+  let box_x1: number
+  let box_x2: number
+  if (arg0_sticky.anchor === 'middle') {
+    box_x1 = sx + ox - tw*0.5
+    box_x2 = sx + ox + tw*0.5
+  } else if (arg0_sticky.anchor === 'end') {
+    box_x2 = sx + ox + pad_x
+    box_x1 = box_x2 - tw
+  } else {
+    box_x1 = sx + ox - pad_x
+    box_x2 = box_x1 + tw
+  }
+  let box_y1 = sy + oy - hh
+  let box_y2 = sy + oy + hh
+
+  if (vw > 0 && vh > 0) {
+    let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, vw*0.1, vh*0.1)
+    if (box_x1 < edge_pad || box_x2 > vw - edge_pad || box_y1 < edge_pad || box_y2 > vh - edge_pad)
+      return false
+  }
+
+  out.alignment_baseline = 'center'
+  out.box_x1 = box_x1
+  out.box_x2 = box_x2
+  out.box_y1 = box_y1
+  out.box_y2 = box_y2
+  out.is_aligned = true
+  out.offset_x = ox
+  out.offset_y = oy
+  out.text_anchor = arg0_sticky.anchor
+  return true
 }
 
 let INV_100K = 1/100000
@@ -389,6 +463,10 @@ export function placeColumnarViewportLabels (
   let tb_nc_idxs = temporal_boosts?.has_priority_hysteresis ? temporal_boosts.boosted_non_cap_idxs : null
   let tb_nc_effs = temporal_boosts?.has_priority_hysteresis ? temporal_boosts.boosted_non_cap_eff_pops : null
   let tb_set = temporal_boosts?.has_priority_hysteresis ? temporal_boosts.boosted_idx_set : null
+  let tb_sticky = temporal_boosts ? temporal_boosts.sticky_by_idx : null
+  let tb_top_effs = temporal_boosts?.has_priority_hysteresis ? temporal_boosts.boosted_top_eff_pops : null
+  let tb_top_idxs = temporal_boosts?.has_priority_hysteresis ? temporal_boosts.boosted_top_idxs : null
+  let tb_top_set = temporal_boosts?.has_priority_hysteresis ? temporal_boosts.boosted_top_set : null
 
   let makeCapCursor = () => {
     let raw_ptr = 0
@@ -541,6 +619,7 @@ export function placeColumnarViewportLabels (
       top10_meta.push({
         hh: arg8_hh,
         rad: arg5_rad,
+        s_idx: arg0_s_idx,
         slot: arg9_slot,
         sx: arg3_sx,
         sy: arg4_sy,
@@ -553,12 +632,28 @@ export function placeColumnarViewportLabels (
       placed_non_cap_count++
   }
 
-  //Tier 0: Top 50 largest on-screen settlements (strictly raw pop desc across capitals & non-capitals combined;
-  //playback hysteresis never demotes a true Top-50 settlement, and fallback slots guarantee display)
+  //Tier 0: Top 50 largest on-screen settlements (strictly raw pop desc on static/paused frames;
+  //during playback applies 1,18x incumbency hysteresis + sticky Ring 1–3 slots to eliminate cluster reflow cascades)
   let t0_cap_ptr = 0
   let t0_nc_cursor = { idx: stream_mode === 'sel_asc' ? ctx.p_len - 1 : 0 }
   let t0_next_c = t0_cap_ptr < cap_cands.length ? cap_cands[t0_cap_ptr++] : -1
   let t0_next_n = nextNonCapDesc(t0_nc_cursor)
+  let nextRawTopCand = (): number => {
+    if (t0_next_c === -1 && t0_next_n === -1)
+      return -1
+    let pick_c = (t0_next_c !== -1 && t0_next_n !== -1)
+      ? pops[t0_next_c] >= pops[t0_next_n]
+      : t0_next_c !== -1
+    if (pick_c) {
+      let res = t0_next_c
+      t0_next_c = t0_cap_ptr < cap_cands.length ? cap_cands[t0_cap_ptr++] : -1
+      return res
+    }
+    let res = t0_next_n
+    t0_next_n = nextNonCapDesc(t0_nc_cursor)
+    return res
+  }
+  let t0_stream = createMergedPriorityCursor(tb_top_idxs, tb_top_effs, tb_top_set, pops, nextRawTopCand)
 
   let top10_target = Math.min(TOP_PRIORITY_LABEL_COUNT, effective_max_labels)
   let top10_placed = 0
@@ -566,26 +661,12 @@ export function placeColumnarViewportLabels (
   let max_top10_probes = 1500
 
   for (; top10_placed < top10_target && top10_probes < max_top10_probes;) {
-    if (t0_next_c === -1 && t0_next_n === -1)
+    let t0_item = t0_stream.peek()
+    if (!t0_item)
       break
-
-    let pick_c: boolean
-    if (t0_next_c !== -1 && t0_next_n !== -1)
-      pick_c = pops[t0_next_c] >= pops[t0_next_n]
-    else
-      pick_c = t0_next_c !== -1
-
-    let s_idx: number
-    let is_c: boolean
-    if (pick_c) {
-      s_idx = t0_next_c
-      is_c = true
-      t0_next_c = t0_cap_ptr < cap_cands.length ? cap_cands[t0_cap_ptr++] : -1
-    } else {
-      s_idx = t0_next_n
-      is_c = false
-      t0_next_n = nextNonCapDesc(t0_nc_cursor)
-    }
+    let s_idx = t0_item.s_idx
+    t0_stream.consume()
+    let is_c = Boolean(show_capitals && cap_arr[s_idx] === 1)
 
     if (placed_idx_set.has(s_idx))
       continue
@@ -616,9 +697,21 @@ export function placeColumnarViewportLabels (
       continue
 
     let pref_slot_0 = (tb_anchors && tb_anchors.get(s_idx) === 'end') ? 1 : 0
+    let prev_sticky = tb_sticky ? tb_sticky.get(s_idx) : undefined
     let chosen_slot = -1
+
+    //0. Playback-only sticky custom slot: preserve exact previous Ring 1–3 placement when still strictly zero-occlusion
+    if (prev_sticky && prev_sticky.has_custom_offset) {
+      if (
+        computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box) &&
+        (!use_collision || !collidesLabelBoxesInGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, 2))
+      ) {
+        chosen_slot = 99
+      }
+    }
+
     //1. Try clean non-overlapping middle-aligned horizontal slot (preferred playback side first, Right = 0, Left = 1)
-    for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
+    for (let si = 0; si < LABEL_SLOT_COUNT && chosen_slot === -1; si++) {
       let slot = si === 0 ? pref_slot_0 : (1 - pref_slot_0)
       if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box))
         continue
@@ -628,7 +721,8 @@ export function placeColumnarViewportLabels (
       }
     }
 
-    //2. Single-swap resolution: if blocked by exactly one earlier Top-10 horizontal label, flip it to its opposite side
+    //2. Single-swap resolution: if blocked by exactly one earlier Top-50 horizontal label, flip it to its opposite side
+    //(during playback never flip an incumbent that already held a sticky side on the previous frame)
     if (chosen_slot === -1 && use_collision) {
       let new_m_pad = Math.max(3.25, Math.min(6, rad)) + 1.5
       for (let si = 0; si < LABEL_SLOT_COUNT && chosen_slot === -1; si++) {
@@ -642,6 +736,8 @@ export function placeColumnarViewportLabels (
         let b_idx = conf.last_blocker_idx
         let b_meta = top10_meta[b_idx]
         if (b_meta.slot !== 0 && b_meta.slot !== 1)
+          continue
+        if (tb_sticky && tb_sticky.has(b_meta.s_idx))
           continue
         let b_alt_slot = 1 - b_meta.slot
         if (!computeMiddleAlignedLabelSlot(b_alt_slot, b_meta.sx, b_meta.sy, b_meta.rad, b_meta.tw, b_meta.hh, label_pad_x, window_w, window_h, tmp_alt_slot_box))

@@ -1,6 +1,7 @@
 //Shared Stadestér settlement label slot geometry: strictly vertical-align: middle horizontal slots,
-//tight middle-aligned nudges, micro-vertical wedges, Ring 1 fallbacks, compact concentric radial rings,
-//and playback sticky custom slot reconstruction.
+//tight middle-aligned nudges, line-height-bounded feasible-envelope wedges, and playback sticky
+//slot reconstruction. Every placed label stays strictly within one line height (`hh*2`) of its
+//city marker in both X and Y dimensions.
 
 import {
   calcLabelMarkerGapPx,
@@ -13,54 +14,15 @@ import {
 } from './stadester_label_metrics.ts'
 import type { StickyLabelPlacement } from './stadester_label_temporal.ts'
 
-export let CAPITAL_NUDGES_PX = [4, 7]
-export let CAPITAL_TIGHT_WEDGE_Y_PX = [2, 4, 6]
-export let CAPITAL_WIDER_WEDGE_Y_PX = [8, 10]
-export let LABEL_PLACEMENT_VERSION = 11
+export let CAPITAL_LINE_H_FRACS = [0.20, 0.40, 0.65, 0.85, 1.0]
+export let LABEL_PLACEMENT_VERSION = 13
 export let LABEL_SLOT_COUNT = 2
-export let STANDARD_WEDGE_Y_PX = [3]
-export let TOP10_FALLBACK_SLOT_COUNT = 8
-export let TOP10_MAX_RING = 6
-export let TOP10_MICRO_WEDGE_Y_PX = [1.5, 3, 5, 7, 10, 12, 14, 16]
-export let TOP10_MIDDLE_NUDGES_PX = [4, 7]
-export let TOP10_RADIAL_DIR_COUNT = 16
-export let TOP10_ULTRA_WEDGE_Y_PX = [1.5, 3, 5, 7, 10]
-export let TOP10_WIDER_WEDGE_Y_PX = [12, 14, 16]
+export let STANDARD_LINE_H_FRAC = 0.28
+export let TOP10_LINE_H_FRACS = [0.12, 0.25, 0.45, 0.62, 0.82, 1.0]
 
 
 /**
- * Computes a weighted visual dislocation score from a candidate label box to its city marker
- * `(arg1_sx, arg2_sy)`, combining nearest box-edge distance with a vertical drift weight so
- * radial fallbacks stay tightly anchored on their true latitude instead of jumping across cities.
- *
- * @param {MiddleAlignedLabelBox} arg0_box
- * @param {number} arg1_sx
- * @param {number} arg2_sy
- *
- * @returns {number}
- */
-export function calcBoxEdgeDistToDot (
-  arg0_box: MiddleAlignedLabelBox,
-  arg1_sx: number,
-  arg2_sy: number
-): number {
-  //Convert from parameters
-  let box = arg0_box
-  let sx = arg1_sx
-  let sy = arg2_sy
-
-  //Declare local instance variables
-  let cy = (box.box_y1 + box.box_y2)*0.5
-  let dx = Math.max(box.box_x1 - sx, 0, sx - box.box_x2)
-  let dy = Math.max(box.box_y1 - sy, 0, sy - box.box_y2)
-
-  //Return statement
-  return Math.hypot(dx, dy) + Math.abs(cy - sy)*0.35
-}
-
-
-/**
- * Computes the horizontal collision padding delta for Top-50 tight-wedge fallback checks.
+ * Computes the horizontal collision padding delta for Top-50 and Major Capital tight-wedge checks.
  * Because `tw` already includes `+8*scale` of legacy pill padding beyond rendered glyph width,
  * removing `1,5*scale` still preserves `~6,5*scale` (`4,9–6,5 px`) of clear horizontal air between glyphs.
  *
@@ -78,9 +40,9 @@ export function calcTop50TightPadX (arg0_font_scale: number): number {
 
 
 /**
- * Computes the vertical collision padding delta for Top-50 and Capital tight-wedge fallback checks.
+ * Computes the vertical collision padding delta for Top-50 and Major Capital tight-wedge checks.
  * Because `calcLabelHalfHeightPx` already includes `+3*scale` of legacy pill padding beyond
- * full ascender+descender height (`0,96*fs`), removing `2,16*scale` keeps `0,96*fs + 0,84*scale`
+ * full ascender+descender height (`0,96*fs`), removing `1,8*scale` keeps `0,96*fs + 1,2*scale`
  * centre-to-centre separation (`>= 1,02*fs` worst-case descender-over-cap, zero visual text overlap).
  *
  * @param {number} arg0_font_scale
@@ -97,7 +59,7 @@ export function calcTop50TightPadY (arg0_font_scale: number): number {
 
 
 /**
- * Computes a tight feasible-envelope label slot at vertical offset `arg1_dy` with horizontal
+ * Computes a feasible-envelope label slot at vertical offset `arg1_dy` with horizontal
  * alignment `arg0_align`:
  * - `0`: Right (`start`, shifted outward by optional `arg12_dx_nudge`)
  * - `1`: Left (`end`, shifted outward by optional `arg12_dx_nudge`)
@@ -323,8 +285,8 @@ export function computeMiddleAlignedLabelSlot (
 
 /**
  * Computes a nudged `vertical-align: middle` (`offset_y = 0`) horizontal slot shifted outward by
- * `arg1_nudge_px` (`slot 0 = Right`, `slot 1 = Left`) so Top-50 labels stay strictly aligned on
- * their marker latitude and wedge cleanly beside neighbours before leaving `offset_y = 0`.
+ * `arg1_nudge_px` (`slot 0 = Right`, `slot 1 = Left`), keeping the label strictly within one line
+ * height horizontally of its marker dot.
  *
  * @param {number} arg0_slot_idx
  * @param {number} arg1_nudge_px
@@ -411,8 +373,9 @@ export function computeMiddleAlignedNudgedSlot (
 
 
 /**
- * Reconstructs the screen-space collision box for a playback-sticky custom Top-50 placement
- * `(anchor, offset_x, offset_y)`, returning `false` when it clips past the padded viewport edge.
+ * Reconstructs the screen-space collision box for a playback-sticky custom envelope placement
+ * `(anchor, offset_x, offset_y)`, returning `false` if it clips past the padded viewport edge
+ * or exceeds the 1-line-height horizontal/vertical envelope (`hh*2`) around `(arg1_sx, arg2_sy)`.
  *
  * @param {StickyLabelPlacement} arg0_sticky
  * @param {number} arg1_sx
@@ -423,6 +386,7 @@ export function computeMiddleAlignedNudgedSlot (
  * @param {number} arg6_viewport_w
  * @param {number} arg7_viewport_h
  * @param {MiddleAlignedLabelBox} arg8_out
+ * @param {number} [arg9_rad=3.25]
  *
  * @returns {boolean}
  */
@@ -435,7 +399,8 @@ export function computeStickyLabelSlotBox (
   arg5_pad_x: number,
   arg6_viewport_w: number,
   arg7_viewport_h: number,
-  arg8_out: MiddleAlignedLabelBox
+  arg8_out: MiddleAlignedLabelBox,
+  arg9_rad?: number
 ): boolean {
   //Convert from parameters
   let hh = arg4_hh
@@ -443,6 +408,7 @@ export function computeStickyLabelSlotBox (
   let ox = arg0_sticky.offset_x
   let oy = arg0_sticky.offset_y
   let pad_x = arg5_pad_x
+  let rad = (arg9_rad !== undefined && Number.isFinite(arg9_rad)) ? arg9_rad : 3.25
   let sticky_anchor = arg0_sticky.anchor
   let sx = arg1_sx
   let sy = arg2_sy
@@ -485,428 +451,42 @@ export function computeStickyLabelSlotBox (
   out.text_anchor = sticky_anchor
 
   //Return statement
-  return true
+  return isBoxWithinLineHeightEnvelope(out, sx, sy, rad, hh)
 }
 
 
 /**
- * Computes screen-space bounds and Deck.gl anchor/offsets for a Top-50 guaranteed settlement label
- * across 8 Ring-1 slots around the marker at `(arg1_sx, arg2_sy)`:
- * - `0`: Right (`start`), `1`: Left (`end`) — delegates to `computeMiddleAlignedLabelSlot` when unclamped
- * - `2`: Below centre (`middle`), `3`: Above centre (`middle`)
- * - `4`: Below-Right (`start`), `5`: Above-Right (`start`)
- * - `6`: Below-Left (`end`), `7`: Above-Left (`end`)
+ * Tests whether a candidate label box stays strictly within one line height (`hh*2`) of its city
+ * marker `(arg1_sx, arg2_sy)` in both X (near horizontal box edge) and Y (vertical box centre).
  *
- * @param {number} arg0_slot_idx
+ * @param {MiddleAlignedLabelBox} arg0_box
  * @param {number} arg1_sx
  * @param {number} arg2_sy
  * @param {number} arg3_rad
- * @param {number} arg4_tw
- * @param {number} arg5_hh
- * @param {number} arg6_pad_x
- * @param {number} arg7_viewport_w
- * @param {number} arg8_viewport_h
- * @param {boolean} arg9_allow_clamp
- * @param {MiddleAlignedLabelBox} arg10_out
+ * @param {number} arg4_hh
  *
  * @returns {boolean}
  */
-export function computeTop10FallbackLabelSlot (
-  arg0_slot_idx: number,
+export function isBoxWithinLineHeightEnvelope (
+  arg0_box: MiddleAlignedLabelBox,
   arg1_sx: number,
   arg2_sy: number,
   arg3_rad: number,
-  arg4_tw: number,
-  arg5_hh: number,
-  arg6_pad_x: number,
-  arg7_viewport_w: number,
-  arg8_viewport_h: number,
-  arg9_allow_clamp: boolean,
-  arg10_out: MiddleAlignedLabelBox
+  arg4_hh: number
 ): boolean {
   //Convert from parameters
-  let allow_clamp = arg9_allow_clamp
-  let hh = arg5_hh
-  let out = arg10_out
-  let pad_x = arg6_pad_x
+  let box = arg0_box
+  let hh = arg4_hh
   let rad = arg3_rad
-  let slot_idx = arg0_slot_idx
   let sx = arg1_sx
   let sy = arg2_sy
-  let tw = arg4_tw
-  let viewport_h = arg8_viewport_h
-  let viewport_w = arg7_viewport_w
-
-  //Guard clauses
-  if (!allow_clamp && (slot_idx === 0 || slot_idx === 1))
-    return computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, out)
 
   //Declare local instance variables
-  let box_x1: number
-  let box_x2: number
-  let box_y1: number
-  let box_y2: number
-  let gap = calcLabelMarkerGapPx(rad)
-  let offset_x: number
-  let offset_y: number
-  let text_anchor: LabelHorizontalAnchor
-  let v_step = gap + hh + 1
-
-  //Function body
-  if (slot_idx === 0) {
-    text_anchor = 'start'
-    box_x1 = sx + gap
-    box_x2 = box_x1 + tw
-    box_y1 = sy - hh
-    box_y2 = sy + hh
-    offset_x = gap + pad_x
-    offset_y = 0
-  } else if (slot_idx === 1) {
-    text_anchor = 'end'
-    box_x2 = sx - gap
-    box_x1 = box_x2 - tw
-    box_y1 = sy - hh
-    box_y2 = sy + hh
-    offset_x = -(gap + pad_x)
-    offset_y = 0
-  } else if (slot_idx === 2) {
-    text_anchor = 'middle'
-    box_x1 = sx - tw*0.5
-    box_x2 = sx + tw*0.5
-    box_y1 = sy + gap + 1
-    box_y2 = box_y1 + hh*2
-    offset_x = 0
-    offset_y = v_step
-  } else if (slot_idx === 3) {
-    text_anchor = 'middle'
-    box_x1 = sx - tw*0.5
-    box_x2 = sx + tw*0.5
-    box_y2 = sy - gap - 1
-    box_y1 = box_y2 - hh*2
-    offset_x = 0
-    offset_y = -v_step
-  } else if (slot_idx === 4) {
-    text_anchor = 'start'
-    box_x1 = sx + gap*0.65
-    box_x2 = box_x1 + tw
-    box_y1 = sy + gap + 1
-    box_y2 = box_y1 + hh*2
-    offset_x = gap*0.65 + pad_x
-    offset_y = v_step
-  } else if (slot_idx === 5) {
-    text_anchor = 'start'
-    box_x1 = sx + gap*0.65
-    box_x2 = box_x1 + tw
-    box_y2 = sy - gap - 1
-    box_y1 = box_y2 - hh*2
-    offset_x = gap*0.65 + pad_x
-    offset_y = -v_step
-  } else if (slot_idx === 6) {
-    text_anchor = 'end'
-    box_x2 = sx - gap*0.65
-    box_x1 = box_x2 - tw
-    box_y1 = sy + gap + 1
-    box_y2 = box_y1 + hh*2
-    offset_x = -(gap*0.65 + pad_x)
-    offset_y = v_step
-  } else {
-    text_anchor = 'end'
-    box_x2 = sx - gap*0.65
-    box_x1 = box_x2 - tw
-    box_y2 = sy - gap - 1
-    box_y1 = box_y2 - hh*2
-    offset_x = -(gap*0.65 + pad_x)
-    offset_y = -v_step
-  }
-
-  if (viewport_w > 0 && viewport_h > 0) {
-    let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
-    let out_of_bounds = (
-      box_x1 < edge_pad ||
-      box_x2 > viewport_w - edge_pad ||
-      box_y1 < edge_pad ||
-      box_y2 > viewport_h - edge_pad
-    )
-    if (out_of_bounds) {
-      if (!allow_clamp)
-        return false
-      let clamped_x1 = Math.max(edge_pad, Math.min(viewport_w - edge_pad - tw, box_x1))
-      let clamped_y1 = Math.max(edge_pad, Math.min(viewport_h - edge_pad - hh*2, box_y1))
-      box_x1 = clamped_x1
-      box_x2 = clamped_x1 + tw
-      box_y1 = clamped_y1
-      box_y2 = clamped_y1 + hh*2
-      text_anchor = 'middle'
-      offset_x = (box_x1 + tw*0.5) - sx
-      offset_y = (box_y1 + hh) - sy
-    }
-  }
-
-  out.alignment_baseline = 'center'
-  out.box_x1 = box_x1
-  out.box_x2 = box_x2
-  out.box_y1 = box_y1
-  out.box_y2 = box_y2
-  out.is_aligned = (slot_idx !== 0 || offset_y !== 0 || text_anchor !== 'start')
-  out.offset_x = offset_x
-  out.offset_y = offset_y
-  out.text_anchor = text_anchor
+  let cy = (box.box_y1 + box.box_y2)*0.5
+  let dx_edge = Math.max(box.box_x1 - sx, 0, sx - box.box_x2)
+  let line_h = hh*2
+  let max_x = Math.max(calcLabelMarkerGapPx(rad), line_h)
 
   //Return statement
-  return true
-}
-
-
-/**
- * Computes an expanding concentric radial ring slot (`arg0_ring >= 2`, `arg1_dir_idx` in `0..15`)
- * ordered strictly from closest to furthest displacement from the marker:
- * - `0..3`: Shallow Right/Left diagonals (`±ry_mid`, modest horizontal nudge)
- * - `4..7`: Tight vertical stacks (`±ry_stack`, zero horizontal drift)
- * - `8..9`: Horizontal outward (`offset_y = 0`, `±rx_wide`)
- * - `10..11`: Above/Below centre (`±ry_full`)
- * - `12..15`: Steep diagonals (`±ry_full`, `±rx_diag`)
- *
- * @param {number} arg0_ring
- * @param {number} arg1_dir_idx
- * @param {number} arg2_sx
- * @param {number} arg3_sy
- * @param {number} arg4_rad
- * @param {number} arg5_tw
- * @param {number} arg6_hh
- * @param {number} arg7_pad_x
- * @param {number} arg8_viewport_w
- * @param {number} arg9_viewport_h
- * @param {boolean} arg10_allow_clamp
- * @param {MiddleAlignedLabelBox} arg11_out
- *
- * @returns {boolean}
- */
-export function computeTop10RadialLabelSlot (
-  arg0_ring: number,
-  arg1_dir_idx: number,
-  arg2_sx: number,
-  arg3_sy: number,
-  arg4_rad: number,
-  arg5_tw: number,
-  arg6_hh: number,
-  arg7_pad_x: number,
-  arg8_viewport_w: number,
-  arg9_viewport_h: number,
-  arg10_allow_clamp: boolean,
-  arg11_out: MiddleAlignedLabelBox
-): boolean {
-  //Convert from parameters
-  let allow_clamp = arg10_allow_clamp
-  let dir_idx = arg1_dir_idx
-  let hh = arg6_hh
-  let out = arg11_out
-  let pad_x = arg7_pad_x
-  let rad = arg4_rad
-  let ring = Math.max(2, arg0_ring)
-  let sx = arg2_sx
-  let sy = arg3_sy
-  let tw = arg5_tw
-  let viewport_h = arg9_viewport_h
-  let viewport_w = arg8_viewport_w
-
-  //Declare local instance variables
-  let box_x1: number
-  let box_x2: number
-  let box_y1: number
-  let box_y2: number
-  let gap = calcLabelMarkerGapPx(rad)
-  let k = ring - 1
-  let offset_x: number
-  let offset_y: number
-  let row_step = Math.ceil(hh*1.55)
-  let rx_diag = gap*0.65 + k*8
-  let rx_mid = gap + k*10
-  let rx_wide = gap + k*14
-  let ry_full = (gap + hh*0.80) + k*row_step
-  let ry_mid = Math.round(row_step*(k - 0.35))
-  let ry_stack = Math.round(k*row_step)
-  let text_anchor: LabelHorizontalAnchor
-
-  //Function body
-  if (dir_idx === 0) {
-    //Right-Below shallow
-    text_anchor = 'start'
-    box_x1 = sx + rx_mid
-    box_x2 = box_x1 + tw
-    box_y1 = sy + ry_mid - hh
-    box_y2 = sy + ry_mid + hh
-    offset_x = rx_mid + pad_x
-    offset_y = ry_mid
-  } else if (dir_idx === 1) {
-    //Right-Above shallow
-    text_anchor = 'start'
-    box_x1 = sx + rx_mid
-    box_x2 = box_x1 + tw
-    box_y1 = sy - ry_mid - hh
-    box_y2 = sy - ry_mid + hh
-    offset_x = rx_mid + pad_x
-    offset_y = -ry_mid
-  } else if (dir_idx === 2) {
-    //Left-Below shallow
-    text_anchor = 'end'
-    box_x2 = sx - rx_mid
-    box_x1 = box_x2 - tw
-    box_y1 = sy + ry_mid - hh
-    box_y2 = sy + ry_mid + hh
-    offset_x = -(rx_mid + pad_x)
-    offset_y = ry_mid
-  } else if (dir_idx === 3) {
-    //Left-Above shallow
-    text_anchor = 'end'
-    box_x2 = sx - rx_mid
-    box_x1 = box_x2 - tw
-    box_y1 = sy - ry_mid - hh
-    box_y2 = sy - ry_mid + hh
-    offset_x = -(rx_mid + pad_x)
-    offset_y = -ry_mid
-  } else if (dir_idx === 4) {
-    //Tight Right-Below vertical stack
-    text_anchor = 'start'
-    box_x1 = sx + gap
-    box_x2 = box_x1 + tw
-    box_y1 = sy + ry_stack - hh
-    box_y2 = sy + ry_stack + hh
-    offset_x = gap + pad_x
-    offset_y = ry_stack
-  } else if (dir_idx === 5) {
-    //Tight Right-Above vertical stack
-    text_anchor = 'start'
-    box_x1 = sx + gap
-    box_x2 = box_x1 + tw
-    box_y1 = sy - ry_stack - hh
-    box_y2 = sy - ry_stack + hh
-    offset_x = gap + pad_x
-    offset_y = -ry_stack
-  } else if (dir_idx === 6) {
-    //Tight Left-Below vertical stack
-    text_anchor = 'end'
-    box_x2 = sx - gap
-    box_x1 = box_x2 - tw
-    box_y1 = sy + ry_stack - hh
-    box_y2 = sy + ry_stack + hh
-    offset_x = -(gap + pad_x)
-    offset_y = ry_stack
-  } else if (dir_idx === 7) {
-    //Tight Left-Above vertical stack
-    text_anchor = 'end'
-    box_x2 = sx - gap
-    box_x1 = box_x2 - tw
-    box_y1 = sy - ry_stack - hh
-    box_y2 = sy - ry_stack + hh
-    offset_x = -(gap + pad_x)
-    offset_y = -ry_stack
-  } else if (dir_idx === 8) {
-    //Right outward (`offset_y = 0`)
-    text_anchor = 'start'
-    box_x1 = sx + rx_wide
-    box_x2 = box_x1 + tw
-    box_y1 = sy - hh
-    box_y2 = sy + hh
-    offset_x = rx_wide + pad_x
-    offset_y = 0
-  } else if (dir_idx === 9) {
-    //Left outward (`offset_y = 0`)
-    text_anchor = 'end'
-    box_x2 = sx - rx_wide
-    box_x1 = box_x2 - tw
-    box_y1 = sy - hh
-    box_y2 = sy + hh
-    offset_x = -(rx_wide + pad_x)
-    offset_y = 0
-  } else if (dir_idx === 10) {
-    //Below centre
-    text_anchor = 'middle'
-    offset_x = 0
-    offset_y = ry_full
-    box_x1 = sx - tw*0.5
-    box_x2 = sx + tw*0.5
-    box_y1 = sy + ry_full - hh
-    box_y2 = sy + ry_full + hh
-  } else if (dir_idx === 11) {
-    //Above centre
-    text_anchor = 'middle'
-    offset_x = 0
-    offset_y = -ry_full
-    box_x1 = sx - tw*0.5
-    box_x2 = sx + tw*0.5
-    box_y1 = sy - ry_full - hh
-    box_y2 = sy - ry_full + hh
-  } else if (dir_idx === 12) {
-    //Below-Right steep
-    text_anchor = 'start'
-    box_x1 = sx + rx_diag
-    box_x2 = box_x1 + tw
-    box_y1 = sy + ry_full - hh
-    box_y2 = sy + ry_full + hh
-    offset_x = rx_diag + pad_x
-    offset_y = ry_full
-  } else if (dir_idx === 13) {
-    //Above-Right steep
-    text_anchor = 'start'
-    box_x1 = sx + rx_diag
-    box_x2 = box_x1 + tw
-    box_y1 = sy - ry_full - hh
-    box_y2 = sy - ry_full + hh
-    offset_x = rx_diag + pad_x
-    offset_y = -ry_full
-  } else if (dir_idx === 14) {
-    //Below-Left steep
-    text_anchor = 'end'
-    box_x2 = sx - rx_diag
-    box_x1 = box_x2 - tw
-    box_y1 = sy + ry_full - hh
-    box_y2 = sy + ry_full + hh
-    offset_x = -(rx_diag + pad_x)
-    offset_y = ry_full
-  } else {
-    //Above-Left steep
-    text_anchor = 'end'
-    box_x2 = sx - rx_diag
-    box_x1 = box_x2 - tw
-    box_y1 = sy - ry_full - hh
-    box_y2 = sy - ry_full + hh
-    offset_x = -(rx_diag + pad_x)
-    offset_y = -ry_full
-  }
-
-  if (viewport_w > 0 && viewport_h > 0) {
-    let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
-    let out_of_bounds = (
-      box_x1 < edge_pad ||
-      box_x2 > viewport_w - edge_pad ||
-      box_y1 < edge_pad ||
-      box_y2 > viewport_h - edge_pad
-    )
-    if (out_of_bounds) {
-      if (!allow_clamp)
-        return false
-      let clamped_x1 = Math.max(edge_pad, Math.min(viewport_w - edge_pad - tw, box_x1))
-      let clamped_y1 = Math.max(edge_pad, Math.min(viewport_h - edge_pad - hh*2, box_y1))
-      box_x1 = clamped_x1
-      box_x2 = clamped_x1 + tw
-      box_y1 = clamped_y1
-      box_y2 = clamped_y1 + hh*2
-      text_anchor = 'middle'
-      offset_x = (box_x1 + tw*0.5) - sx
-      offset_y = (box_y1 + hh) - sy
-    }
-  }
-
-  out.alignment_baseline = 'center'
-  out.box_x1 = box_x1
-  out.box_x2 = box_x2
-  out.box_y1 = box_y1
-  out.box_y2 = box_y2
-  out.is_aligned = true
-  out.offset_x = offset_x
-  out.offset_y = offset_y
-  out.text_anchor = text_anchor
-
-  //Return statement
-  return true
+  return dx_edge <= max_x + 0.25 && Math.abs(cy - sy) <= line_h + 0.25
 }

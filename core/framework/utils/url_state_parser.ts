@@ -12,6 +12,7 @@
 import {
   DEFAULT_UNIFIED_TIERS,
   normaliseBorderDatasetId,
+  normaliseOverlayGraphRegionPreset,
   type BoundsMode,
   type CircleOverlayConfig,
   type ColorPalette,
@@ -639,6 +640,8 @@ export function parseUrlState (
         og_ov.enabled = og_en
       if (ogm.bm === 'defacto' || ogm.bm === 'dejure')
         og_ov.borderMode = ogm.bm as OverlayGraphBorderMode
+      if (ogm.rp)
+        og_ov.regionPreset = normaliseOverlayGraphRegionPreset(ogm.rp)
       let lk = parseBoolToken(ogm.lk)
       if (lk !== undefined)
         og_ov.locked = lk

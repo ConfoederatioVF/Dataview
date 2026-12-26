@@ -12,12 +12,13 @@
  */
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { OVERLAY_GRAPH_CONFIG } from '@common'
+import { OVERLAY_GRAPH_CONFIG, OVERLAY_GRAPH_REGIONAL_PRESETS } from '@common'
 import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
-import type {
-  OverlayCompositorWindow,
-  OverlayGraphChartId,
-  OverlayGraphConfig,
+import {
+  normaliseOverlayGraphRegionPreset,
+  type OverlayCompositorWindow,
+  type OverlayGraphChartId,
+  type OverlayGraphConfig,
 } from '@framework/geopng/types.ts'
 import {
   clearOverlayGraphClientCache,
@@ -161,14 +162,20 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let eff_event_bg_op = win_cfg?.eventBoxBgOpacity ?? config.appearance.eventBoxBgOpacity ?? 0.55
   let is_single_chart = window_charts.length === 1
   let is_single_events = is_single_chart && window_charts[0] === 'events'
+  let region_preset = normaliseOverlayGraphRegionPreset(config.regionPreset)
+  let region_preset_meta = OVERLAY_GRAPH_REGIONAL_PRESETS.find((arg0_p) => arg0_p.id === region_preset)
+  let region_short_label = region_preset === 'world'
+    ? (og_t.worldLabel || 'World')
+    : ((region_preset_meta && (og_t as Record<string, string | undefined>)[region_preset_meta.shortLabelKey]) || region_preset_meta?.shortName || region_preset)
 
-  let cached_store = getCachedOverlayGraphStore(config.borderMode, stadester_dataset)
+  let cached_store = getCachedOverlayGraphStore(config.borderMode, stadester_dataset, region_preset)
   let store: IndexedOverlayGraphStore | null = managed_mode
     ? (shared_store || cached_store || null)
     : (cached_store || (
         local_store &&
         local_store.border_mode === config.borderMode &&
-        local_store.stadester_dataset === stadester_dataset
+        local_store.stadester_dataset === stadester_dataset &&
+        local_store.region_preset === region_preset
           ? local_store
           : null
       ))
@@ -219,11 +226,15 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   useEffect(() => {
     if (managed_mode || !config.enabled)
       return
-    if (getCachedOverlayGraphStore(config.borderMode, stadester_dataset))
+    let cached = getCachedOverlayGraphStore(config.borderMode, stadester_dataset, region_preset)
+    if (cached) {
+      set_local_load_error(null)
+      set_local_store(cached)
       return
+    }
 
     let cancelled = false
-    fetchOverlayGraphStore(config.borderMode, stadester_dataset)
+    fetchOverlayGraphStore(config.borderMode, stadester_dataset, region_preset)
       .then((arg0_loaded) => {
         if (!cancelled) {
           set_local_load_error(null)
@@ -237,7 +248,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     return () => {
       cancelled = true
     }
-  }, [config.borderMode, config.enabled, managed_mode, stadester_dataset, store_revision])
+  }, [config.borderMode, config.enabled, managed_mode, region_preset, stadester_dataset, store_revision])
 
   //Compute clamped window geometry (single-chart detached windows allow compact dimensions)
   let layout_defaults = OVERLAY_GRAPH_CONFIG.defaultLayout
@@ -335,11 +346,15 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       femaleLabel: og_t.pyramidFemale || 'Female',
       maleLabel: og_t.pyramidMale || 'Male',
       ne: format(og_t.chartNeTitle, String(config.counts.ne)),
-      neContinent: og_t.chartNeContinentTitle || 'Population by Continent',
+      neContinent: region_preset === 'world'
+        ? (og_t.chartNeContinentTitle || 'Population by Continent')
+        : (og_t.chartNeSubregionTitle || 'Population by Subregion'),
       noData: format(og_t.noDataAtYear, yr_label),
       nw: format(og_t.chartNwTitle, String(config.counts.nw)),
-      nwContinent: og_t.chartNwContinentTitle || 'Economies by Continent (GDP PPP, FY$2000)',
-      pyramids: og_t.chartPyramidsTitle ? format(og_t.chartPyramidsTitle, String(pyr_count)) : `Top ${pyr_count} Population Pyramids + World`,
+      nwContinent: region_preset === 'world'
+        ? (og_t.chartNwContinentTitle || 'Economies by Continent (GDP PPP, FY$2000)')
+        : (og_t.chartNwSubregionTitle || 'Economies by Subregion (GDP PPP, FY$2000)'),
+      pyramids: og_t.chartPyramidsTitle ? format(og_t.chartPyramidsTitle, String(pyr_count)) : `Top ${pyr_count} Population Pyramids`,
       se: format(og_t.chartSeTitle, String(config.counts.se)),
       sectorLabels: {
         agriculture: og_t.sectorAgriculture || 'Agriculture',
@@ -349,10 +364,14 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       },
       sectors: og_t.chartSectorsTitle ? format(og_t.chartSectorsTitle, String(sec_count)) : `Top ${sec_count} Economies by Sector`,
       sw: format(og_t.chartSwTitle, String(config.counts.sw)),
-      swContinent: og_t.chartSwContinentTitle || 'Gini by Continent (GDP PPP)',
+      swContinent: region_preset === 'world'
+        ? (og_t.chartSwContinentTitle || 'Gini by Continent (GDP PPP)')
+        : (og_t.chartSwSubregionTitle || 'Gini by Subregion (GDP PPP)'),
       worldGdpTitle: og_t.worldGdpTitle || 'GDP PPP, FY$2000',
       worldPopTitle: og_t.worldPopTitle || 'Population',
-      worldPrefix: og_t.worldPrefix || '(World)',
+      worldPrefix: region_preset === 'world'
+        ? (og_t.worldPrefix || '(World)')
+        : `(${region_short_label})`,
     }
   }, [
     config.counts.area,
@@ -366,6 +385,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     format,
     locale,
     og_t,
+    region_preset,
+    region_short_label,
   ])
 
   let slot_layouts = useMemo<OverlayGraphSlotLayout[]>(() => {
@@ -415,7 +436,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     }
 
     let dpr = Math.min(2, window.devicePixelRatio || 1)
-    let static_sig = `${panel_w}x${panel_h}:${dpr}:${is_light_mode ? 1 : 0}:${eff_bg_opacity}:${eff_font_scale}:${eff_graph_width_pct}:${window_charts.join(',')}:${win_cfg?.columns || 0}`
+    let static_sig = `${region_preset}:${panel_w}x${panel_h}:${dpr}:${is_light_mode ? 1 : 0}:${eff_bg_opacity}:${eff_font_scale}:${eff_graph_width_pct}:${window_charts.join(',')}:${win_cfg?.columns || 0}`
     let now_ms = performance.now()
     //During live interactive playback, pace 8-chart Canvas 2D redraws to ~30 Hz so map vector rendering stays smooth
     if (
@@ -442,12 +463,12 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       return
 
     let evaluated = evaluateOverlayGraphFrame(store, current_year, config, continent_names)
-    let world_word = og_t.worldLabel || 'World'
+    let baseline_label = region_short_label
     let eval_pyramids = window_charts.includes('pyramids')
-      ? evaluateOverlayPyramidsAtYear(shared_pyramids, current_year, config.counts.pyramids ?? 10, world_word)
+      ? evaluateOverlayPyramidsAtYear(shared_pyramids, current_year, config.counts.pyramids ?? 10, baseline_label)
       : null
     let eval_sectors = window_charts.includes('sectors')
-      ? evaluateOverlaySectorsAtYear(shared_sectors, current_year, config.counts.sectors ?? 10, world_word)
+      ? evaluateOverlaySectorsAtYear(shared_sectors, current_year, config.counts.sectors ?? 10, baseline_label)
       : null
     let eval_events = window_charts.includes('events')
       ? evaluateOverlayEventsAtYear(shared_events, current_year, 36)
@@ -490,6 +511,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     og_t.worldLabel,
     panel_h,
     panel_w,
+    region_preset,
+    region_short_label,
     shared_events,
     shared_pyramids,
     shared_sectors,

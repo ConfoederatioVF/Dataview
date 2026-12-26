@@ -154,6 +154,7 @@ function buildOverlayGraphConfig (arg0_override?: ParsedUrlState['overlayGraph']
   let default_chart_order = OVERLAY_GRAPH_CONFIG?.defaultChartOrder || DEFAULT_OVERLAY_GRAPH_CHART_ORDER
   let default_counts = OVERLAY_GRAPH_CONFIG?.defaultCounts || DEFAULT_OVERLAY_GRAPH_CONFIG.counts
   let default_layout = OVERLAY_GRAPH_CONFIG?.defaultLayout || DEFAULT_OVERLAY_GRAPH_CONFIG.size
+  let default_region_preset = OVERLAY_GRAPH_CONFIG?.defaultRegionPreset || DEFAULT_OVERLAY_GRAPH_CONFIG.regionPreset || 'world'
   let position: OverlayGraphConfig['position'] = null
 
   //Function body
@@ -184,6 +185,7 @@ function buildOverlayGraphConfig (arg0_override?: ParsedUrlState['overlayGraph']
     eventBoxWidthPx: override?.eventBoxWidthPx ?? DEFAULT_OVERLAY_GRAPH_CONFIG.eventBoxWidthPx,
     locked: Boolean(override?.locked),
     position: position,
+    regionPreset: override?.regionPreset || default_region_preset,
     size: {
       height: override?.size?.height ?? default_layout.height ?? DEFAULT_OVERLAY_GRAPH_CONFIG.size.height,
       width: override?.size?.width ?? default_layout.width ?? DEFAULT_OVERLAY_GRAPH_CONFIG.size.width,

@@ -42,7 +42,7 @@
   oom_report_dir: 'tests',
 
   // Locked TCP port for Cloudflare tunnel and local access
-  port: 15000,
+  port: 15001,
 
   // Maximum time to wait for TCP port release after a fatal crash before respawning (ms)
   port_wait_timeout_ms: 10000,

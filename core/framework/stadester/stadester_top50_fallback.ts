@@ -1,28 +1,21 @@
-//Shared feasible-envelope settlement label slot solvers used identically by the Web Worker
-//placer and the main-thread screenspace filter across Tier-0 (Top-50), Tier-1 (Capitals),
-//and Tier-2 (Standard Non-Capitals).
+//Shared line-height-bounded feasible-envelope label slot solvers used identically by the Web Worker
+//placer and the main-thread screenspace filter across Tier 4 (Top-50), Tier 3 (Major Capitals),
+//and Tier 2 (Major Non-Capitals). Every returned position stays strictly within one line height
+//(`line_h = hh*2`) of its marker dot in both X and Y dimensions.
 
 import {
+  calcLabelMarkerGapPx,
   type MiddleAlignedLabelBox,
 } from './stadester_label_metrics.ts'
 import {
-  calcBoxEdgeDistToDot,
-  CAPITAL_NUDGES_PX,
-  CAPITAL_TIGHT_WEDGE_Y_PX,
-  CAPITAL_WIDER_WEDGE_Y_PX,
+  CAPITAL_LINE_H_FRACS,
   computeMicroWedgeLabelSlot,
   computeMiddleAlignedLabelSlot,
   computeMiddleAlignedNudgedSlot,
-  computeTop10FallbackLabelSlot,
-  computeTop10RadialLabelSlot,
+  isBoxWithinLineHeightEnvelope,
   LABEL_SLOT_COUNT,
-  STANDARD_WEDGE_Y_PX,
-  TOP10_FALLBACK_SLOT_COUNT,
-  TOP10_MAX_RING,
-  TOP10_MIDDLE_NUDGES_PX,
-  TOP10_RADIAL_DIR_COUNT,
-  TOP10_ULTRA_WEDGE_Y_PX,
-  TOP10_WIDER_WEDGE_Y_PX,
+  STANDARD_LINE_H_FRAC,
+  TOP10_LINE_H_FRACS,
 } from './stadester_label_slots.ts'
 
 let ENVELOPE_ALIGNS_BY_PREF: [number[], number[]] = [
@@ -33,49 +26,15 @@ let CENTER_FIRST_ALIGNS_BY_PREF: [number[], number[]] = [
   [2, 3, 4, 0, 1],
   [2, 4, 3, 1, 0],
 ]
-let tmp_best_box: MiddleAlignedLabelBox = {
-  alignment_baseline: 'center',
-  box_x1: 0,
-  box_x2: 0,
-  box_y1: 0,
-  box_y2: 0,
-  is_aligned: false,
-  offset_x: 0,
-  offset_y: 0,
-  text_anchor: 'start',
-}
 
 
 /**
- * Copies all fields of `arg0_src` into `arg1_dst` without object allocation.
+ * Resolves a feasible-envelope slot for a Tier-3 Major Capital strictly within one line height
+ * (`line_h = hh*2`) of `(arg0_sx, arg1_sy)` in both X and Y dimensions.
  *
- * @param {MiddleAlignedLabelBox} arg0_src
- * @param {MiddleAlignedLabelBox} arg1_dst
- *
- * @returns {void}
- */
-function copyLabelBox (arg0_src: MiddleAlignedLabelBox, arg1_dst: MiddleAlignedLabelBox): void {
-  //Function body
-  arg1_dst.alignment_baseline = arg0_src.alignment_baseline
-  arg1_dst.box_x1 = arg0_src.box_x1
-  arg1_dst.box_x2 = arg0_src.box_x2
-  arg1_dst.box_y1 = arg0_src.box_y1
-  arg1_dst.box_y2 = arg0_src.box_y2
-  arg1_dst.is_aligned = arg0_src.is_aligned
-  arg1_dst.offset_x = arg0_src.offset_x
-  arg1_dst.offset_y = arg0_src.offset_y
-  arg1_dst.text_anchor = arg0_src.text_anchor
-}
-
-
-/**
- * Resolves a feasible-envelope slot for a Tier-1 national capital strictly within `|dy| <= 12 px`
- * and `nudge <= 8 px`. Exhausts `dy = 0` (`Right`, `Left`, `Centre`, `Quarter-Right`, `Quarter-Left`,
- * tight outward nudges `[4, 8] px`) and tight micro-vertical wedges (`±2, ±4, ±6, ±8, ±10, ±12 px`)
- * with strict marker+box clearance first, then tight zero-overlap text clearance inside `|dy| <= 10 px`.
- *
- * Guarantees important capitals (e.g. Washington D.C. beside Baltimore, Bern over Switzerland,
- * Bruxelles over Belgium) find open room in strict descending population order without teleporting.
+ * Exhausts `dy = 0` (`Right`, `Left`, `Centre`, `Quarter-Right`, `Quarter-Left`, tight nudges up to
+ * `line_h - gap`) and micro-vertical wedges `±[0,20..1,00] * line_h` with strict box+marker clearance
+ * first, then tight zero-overlap text clearance inside `0,85 * line_h`.
  *
  * @param {number} arg0_sx
  * @param {number} arg1_sy
@@ -124,14 +83,17 @@ export function resolveCapitalEnvelopeSlot (
   //Declare local instance variables
   let aligns = ENVELOPE_ALIGNS_BY_PREF[first_slot]
   let center_aligns = CENTER_FIRST_ALIGNS_BY_PREF[first_slot]
+  let gap = calcLabelMarkerGapPx(rad)
+  let line_h = hh*2
+  let max_nudge_x = Math.max(0, line_h - gap)
+  let mid_nudge_x = Math.min(3.5, max_nudge_x*0.6)
 
   //Function body
-  //Pass 0: Strict box+marker clearance across the full capital feasible envelope (`|dy| <= 12 px`, `nudge <= 8 px`).
-  //Pass 1: Tight zero-overlap text clearance inside `|dy| <= 10 px` when Pass 0 was grazed by a neighbour's marker/pill pad.
   for (let pass = 0; pass < 2; pass++) {
     let checkClear = pass === 0 ? isStrictClear : isTightTextClear
+    let frac_lim = pass === 0 ? CAPITAL_LINE_H_FRACS.length : Math.min(4, CAPITAL_LINE_H_FRACS.length)
 
-    //1. Strictly vertical-align: middle (`dy = 0`): Right, Left, Centre, Quarter-Right, Quarter-Left
+    //1. Strictly `vertical-align: middle` (`dy = 0`): Right, Left, Centre, Quarter-Right, Quarter-Left
     for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
       let slot = si === 0 ? first_slot : second_slot
       if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, pad_x, vw, vh, out))
@@ -148,52 +110,43 @@ export function resolveCapitalEnvelopeSlot (
         return 20 + align
     }
 
-    //2. Strictly vertical-align: middle (`dy = 0`) with tight horizontal nudges `[4, 8] px` (e.g. Washington beside Baltimore)
-    for (let ni = 0; ni < CAPITAL_NUDGES_PX.length; ni++) {
-      let nudge = CAPITAL_NUDGES_PX[ni]
-      for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
-        let slot = si === 0 ? first_slot : second_slot
-        if (!computeMiddleAlignedNudgedSlot(slot, nudge, sx, sy, rad, tw, hh, pad_x, vw, vh, out))
+    //2. Strictly `dy = 0` outward horizontal nudges bounded strictly within `dx_edge <= line_h`
+    if (max_nudge_x > 0.5) {
+      for (let ni = 0; ni < 2; ni++) {
+        let nudge = ni === 0 ? mid_nudge_x : max_nudge_x
+        if (ni === 0 && nudge < 0.75)
           continue
-        if (checkClear(out))
-          return 30 + ni*2 + slot
+        for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
+          let slot = si === 0 ? first_slot : second_slot
+          if (!computeMiddleAlignedNudgedSlot(slot, nudge, sx, sy, rad, tw, hh, pad_x, vw, vh, out))
+            continue
+          if (checkClear(out))
+            return 30 + ni*2 + slot
+        }
       }
     }
 
-    //3. Tight vertical alignment envelope (`±2, ±4, ±6 px`) across all 5 horizontal alignments + 5 px side slide
-    for (let wi = 0; wi < CAPITAL_TIGHT_WEDGE_Y_PX.length; wi++) {
-      let dy_mag = CAPITAL_TIGHT_WEDGE_Y_PX[wi]
+    //3. Line-height-bounded micro-vertical wedges (`|dy| <= line_h`, `dx_edge <= line_h`)
+    for (let wi = 0; wi < frac_lim; wi++) {
+      let dy_mag = Math.round(line_h*CAPITAL_LINE_H_FRACS[wi]*2)*0.5
+      let active_aligns = wi < 3 ? aligns : center_aligns
       for (let sgn = 0; sgn < 2; sgn++) {
         let dy = sgn === 0 ? -dy_mag : dy_mag
-        for (let ai = 0; ai < aligns.length; ai++) {
-          let align = aligns[ai]
+        for (let ai = 0; ai < active_aligns.length; ai++) {
+          let align = active_aligns[ai]
           if (!computeMicroWedgeLabelSlot(align, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out))
             continue
           if (checkClear(out))
             return 40 + wi*10 + sgn*5 + align
         }
-        for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
-          let slot = si === 0 ? first_slot : second_slot
-          if (!computeMicroWedgeLabelSlot(slot, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out, 5))
-            continue
-          if (checkClear(out))
-            return 70 + wi*4 + sgn*2 + slot
-        }
-      }
-    }
-
-    //4. Outer capital vertical envelope (`±8, ±10` on both passes; `±12 px` on strict pass only)
-    let outer_lim = pass === 0 ? CAPITAL_WIDER_WEDGE_Y_PX.length : Math.min(2, CAPITAL_WIDER_WEDGE_Y_PX.length)
-    for (let wi = 0; wi < outer_lim; wi++) {
-      let dy_mag = CAPITAL_WIDER_WEDGE_Y_PX[wi]
-      for (let sgn = 0; sgn < 2; sgn++) {
-        let dy = sgn === 0 ? -dy_mag : dy_mag
-        for (let ai = 0; ai < center_aligns.length; ai++) {
-          let align = center_aligns[ai]
-          if (!computeMicroWedgeLabelSlot(align, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out))
-            continue
-          if (checkClear(out))
-            return 85 + wi*10 + sgn*5 + align
+        if (wi < 3 && max_nudge_x > 0.5) {
+          for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
+            let slot = si === 0 ? first_slot : second_slot
+            if (!computeMicroWedgeLabelSlot(slot, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out, max_nudge_x))
+              continue
+            if (checkClear(out))
+              return 90 + wi*4 + sgn*2 + slot
+          }
         }
       }
     }
@@ -205,10 +158,8 @@ export function resolveCapitalEnvelopeSlot (
 
 
 /**
- * Resolves a compact feasible-envelope slot for a Tier-2 non-capital settlement strictly within
- * `|dy| <= 4 px` and zero outward horizontal drift, honouring strict box+marker clearance.
- * Ensures larger same-rank settlements (e.g. Buffalo 310k) claim open nearby room before smaller
- * neighbours (e.g. Troy 61k) without ever detaching from their markers.
+ * Resolves a compact feasible-envelope slot for a Tier-2 Major Non-Capital strictly within
+ * `|dy| <= 0,28 * line_h` and zero outward horizontal drift (`dx_edge <= gap <= line_h`).
  *
  * @param {number} arg0_sx
  * @param {number} arg1_sy
@@ -253,9 +204,10 @@ export function resolveStandardEnvelopeSlot (
 
   //Declare local instance variables
   let aligns = ENVELOPE_ALIGNS_BY_PREF[first_slot]
+  let dy_mag = Math.round(hh*2*STANDARD_LINE_H_FRAC*2)*0.5
 
   //Function body
-  //1. Strictly vertical-align: middle (`dy = 0`): Right, Left, Centre, Quarter-Right, Quarter-Left
+  //1. Strictly `vertical-align: middle` (`dy = 0`): Right, Left, Centre, Quarter-Right, Quarter-Left
   for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
     let slot = si === 0 ? first_slot : second_slot
     if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, pad_x, vw, vh, out))
@@ -272,9 +224,8 @@ export function resolveStandardEnvelopeSlot (
       return 20 + align
   }
 
-  //2. Compact micro-vertical envelope (`±3 px`) across Right, Left, Centre (fast 11-probe total envelope)
-  for (let wi = 0; wi < STANDARD_WEDGE_Y_PX.length; wi++) {
-    let dy_mag = STANDARD_WEDGE_Y_PX[wi]
+  //2. Compact micro-vertical envelope (`±0,28 * line_h`) across Right, Left, Centre (11 probes max)
+  if (dy_mag >= 1) {
     for (let sgn = 0; sgn < 2; sgn++) {
       let dy = sgn === 0 ? -dy_mag : dy_mag
       for (let ai = 0; ai < 3; ai++) {
@@ -282,7 +233,7 @@ export function resolveStandardEnvelopeSlot (
         if (!computeMicroWedgeLabelSlot(align, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out))
           continue
         if (isStrictClear(out))
-          return 40 + wi*6 + sgn*3 + align
+          return 40 + sgn*3 + align
       }
     }
   }
@@ -293,18 +244,19 @@ export function resolveStandardEnvelopeSlot (
 
 
 /**
- * Shared Top-50 guaranteed settlement feasible-envelope fallback cascade used identically by the
- * Web Worker placer and main-thread screenspace filter.
+ * Shared Top-50 feasible-envelope solver used identically by the Web Worker placer and main-thread
+ * screenspace filter.
  *
- * Strictly exhausts:
- * 1. `vertical-align: middle` (`dy = 0`: Right, Left, Centre, Quarter-Right, Quarter-Left, tight nudges `[4, 7] px`)
- * 2. Tight vertical alignment envelope (`|dy| <= 10 px`: `±2, ±4, ±6, ±8, ±10 px` across all 5 horizontal alignments + 5 px slide)
- *    — protecting all 50 Top-50 marker dots first, then relaxing dot grazing while staying strictly zero-occlusion inside `|dy| <= 10 px`
- * 3. Viewport-clamped `dy = 0` + outer vertical envelope (`±12, ±14, ±16 px` across all 5 alignments + `[6, 10] px` slides)
- * 4. Ring 1 (`slot 2..7`) and minimum-dislocation-scored concentric rings `2..TOP10_MAX_RING`
+ * Strictly bounded within one line height (`line_h = hh*2`) of `(arg0_sx, arg1_sy)` in both X and Y
+ * dimensions — never teleporting across distant seas or neighbouring countries. Exhausts:
+ * 1. `vertical-align: middle` (`dy = 0`: Right, Left, Centre, Quarter-Right, Quarter-Left, bounded nudge `<= line_h`)
+ * 2. Line-height-bounded micro-vertical wedges (`±[0,15..1,00] * line_h` across all 5 horizontal alignments,
+ *    small centred horizontal shifts `±min(5, tw*0,25)`, and bounded outward slides `<= line_h`)
+ *    — protecting all Top-50 marker dots first, then relaxing dot grazing while staying strictly zero-occlusion
+ * 3. Viewport-clamped `dy = 0` Right/Left ONLY when the clamped box still fits within the 1-line-height envelope
  *
- * Returns a non-negative slot code when a valid zero-occlusion slot is written to `arg11_out`,
- * or `-1` when no slot fits.
+ * Returns a non-negative slot code when a valid zero-occlusion slot fits within 1 line height, or `-1`
+ * rather than detaching far from the city marker.
  *
  * @param {number} arg0_sx
  * @param {number} arg1_sy
@@ -352,11 +304,16 @@ export function resolveTop50FallbackSlot (
 
   //Declare local instance variables
   let aligns = ENVELOPE_ALIGNS_BY_PREF[first_slot]
+  let c_shift_max = Math.min(5, tw*0.25)
   let center_aligns = CENTER_FIRST_ALIGNS_BY_PREF[first_slot]
+  let gap = calcLabelMarkerGapPx(rad)
+  let line_h = hh*2
+  let max_nudge_x = Math.max(0, line_h - gap)
+  let mid_nudge_x = Math.min(3.5, max_nudge_x*0.6)
 
   //Function body
-  //Pass 0 (`guard_dots = true`): exhaust `dy = 0` and tight vertical envelope `|dy| <= 10 px` without covering any Top-50 dot.
-  //Pass 1 (`guard_dots = false`): allow grazing another Top-50 dot if Pass 0 had no clean slot (still inside `|dy| <= 10 px`).
+  //Pass 0 (`guard_dots = true`): exhaust `dy = 0` and `|dy| <= line_h` without covering any Top-50 dot.
+  //Pass 1 (`guard_dots = false`): allow grazing another Top-50 dot if Pass 0 had no clean slot (still `<= line_h`).
   for (let pass = 0; pass < 2; pass++) {
     let guard_dots = pass === 0
 
@@ -369,7 +326,7 @@ export function resolveTop50FallbackSlot (
         return slot
     }
 
-    //1b. Attached `dy = 0` Centre / Quarter-Right / Quarter-Left (`edge = 0 px`)
+    //1b. Attached `dy = 0` Centre / Quarter-Right / Quarter-Left (`dx_edge = 0 px`)
     for (let ai = 2; ai < aligns.length; ai++) {
       let align = aligns[ai]
       if (!computeMicroWedgeLabelSlot(align, 0, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out))
@@ -378,52 +335,57 @@ export function resolveTop50FallbackSlot (
         return 40 + align
     }
 
-    //1c. Tight `dy = 0` 4 px nudge first (keeps labels tightly anchored before trying wider nudges)
-    if (TOP10_MIDDLE_NUDGES_PX.length > 0) {
-      let nudge0 = TOP10_MIDDLE_NUDGES_PX[0]
+    //1c. Tight `dy = 0` outward nudge (`<= 0,6 * (line_h - gap)`) before vertical wedges
+    if (mid_nudge_x >= 0.75) {
       for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
         let slot = si === 0 ? first_slot : second_slot
-        if (!computeMiddleAlignedNudgedSlot(slot, nudge0, sx, sy, rad, tw, hh, pad_x, vw, vh, out))
+        if (!computeMiddleAlignedNudgedSlot(slot, mid_nudge_x, sx, sy, rad, tw, hh, pad_x, vw, vh, out))
           continue
         if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
           return 50 + slot
       }
     }
 
-    //2. Tight vertical alignment envelope (`±2, ±4, ±6, ±8, ±10 px`) across all 5 alignments + tight slides
-    for (let wi = 0; wi < TOP10_ULTRA_WEDGE_Y_PX.length; wi++) {
-      let dy_mag = TOP10_ULTRA_WEDGE_Y_PX[wi]
+    //2. Line-height-bounded vertical alignment envelope (`±[0,15..1,00] * line_h`, `dx_edge <= line_h`)
+    for (let wi = 0; wi < TOP10_LINE_H_FRACS.length; wi++) {
+      let dy_mag = Math.round(line_h*TOP10_LINE_H_FRACS[wi]*2)*0.5
+      let active_aligns = wi < 4 ? aligns : center_aligns
       for (let sgn = 0; sgn < 2; sgn++) {
         let dy = sgn === 0 ? -dy_mag : dy_mag
-        for (let ai = 0; ai < aligns.length; ai++) {
-          let align = aligns[ai]
+        for (let ai = 0; ai < active_aligns.length; ai++) {
+          let align = active_aligns[ai]
           if (!computeMicroWedgeLabelSlot(align, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out))
             continue
           if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
             return 60 + wi*10 + sgn*5 + align
         }
-        //Test small centred horizontal shifts (`±5 px`) so labels like Chongqing stay directly over their dot
-        for (let cdir = 0; cdir < 2; cdir++) {
-          let c_shift = cdir === 0 ? 5 : -5
-          if (!computeMicroWedgeLabelSlot(2, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out, c_shift))
-            continue
-          if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
-            return 112 + wi*4 + sgn*2 + cdir
+        //Small centred horizontal shifts (`|shift| <= min(5, tw*0,25)` -> `dx_edge = 0 px`)
+        if (c_shift_max >= 1.5) {
+          for (let cdir = 0; cdir < 2; cdir++) {
+            let c_shift = cdir === 0 ? c_shift_max : -c_shift_max
+            if (!computeMicroWedgeLabelSlot(2, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out, c_shift))
+              continue
+            if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
+              return 130 + wi*4 + sgn*2 + cdir
+          }
         }
-        for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
-          let slot = si === 0 ? first_slot : second_slot
-          if (!computeMicroWedgeLabelSlot(slot, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out, 5))
-            continue
-          if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
-            return 132 + wi*4 + sgn*2 + slot
+        //Bounded outward side slide (`dx_edge <= line_h`)
+        if (max_nudge_x >= 0.75) {
+          for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
+            let slot = si === 0 ? first_slot : second_slot
+            if (!computeMicroWedgeLabelSlot(slot, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out, max_nudge_x))
+              continue
+            if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
+              return 160 + wi*4 + sgn*2 + slot
+          }
         }
       }
-      //After exhausting ultra-tight `±2, ±4 px` vertical wedges, try the wider `7 px` `dy = 0` horizontal nudge
-      if (wi === 1 && TOP10_MIDDLE_NUDGES_PX.length > 1) {
-        let nudge1 = TOP10_MIDDLE_NUDGES_PX[1]
+
+      //After exhausting `±0,30 * line_h`, also test full `line_h` horizontal nudge at `dy = 0`
+      if (wi === 1 && max_nudge_x > mid_nudge_x + 0.5) {
         for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
           let slot = si === 0 ? first_slot : second_slot
-          if (!computeMiddleAlignedNudgedSlot(slot, nudge1, sx, sy, rad, tw, hh, pad_x, vw, vh, out))
+          if (!computeMiddleAlignedNudgedSlot(slot, max_nudge_x, sx, sy, rad, tw, hh, pad_x, vw, vh, out))
             continue
           if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
             return 52 + slot
@@ -432,84 +394,13 @@ export function resolveTop50FallbackSlot (
     }
   }
 
-  //3. Viewport-clamped `vertical-align: middle` Right/Left
+  //3. Viewport-clamped `dy = 0` Right/Left ONLY if the clamped box stays within 1 line height of the marker
   for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
     let slot = si === 0 ? first_slot : second_slot
-    if (!computeTop10FallbackLabelSlot(slot, sx, sy, rad, tw, hh, pad_x, vw, vh, true, out))
+    if (!computeMicroWedgeLabelSlot(slot, 0, sx, sy, rad, tw, hh, pad_x, vw, vh, true, out))
       continue
-    if (isBoxClear(out))
-      return slot
-  }
-
-  //4. Outer vertical alignment envelope (`±12, ±14, ±16 px`), testing Centre/Quarter first then slides `[6, 10] px`
-  for (let pass = 0; pass < 2; pass++) {
-    let guard_dots = pass === 0
-    for (let wi = 0; wi < TOP10_WIDER_WEDGE_Y_PX.length; wi++) {
-      let dy_mag = TOP10_WIDER_WEDGE_Y_PX[wi]
-      for (let sgn = 0; sgn < 2; sgn++) {
-        let dy = sgn === 0 ? -dy_mag : dy_mag
-        for (let ai = 0; ai < center_aligns.length; ai++) {
-          let align = center_aligns[ai]
-          if (!computeMicroWedgeLabelSlot(align, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out))
-            continue
-          if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
-            return 150 + wi*10 + sgn*5 + align
-        }
-        for (let ni = 0; ni < 2; ni++) {
-          let slide = ni === 0 ? 6 : 10
-          for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
-            let slot = si === 0 ? first_slot : second_slot
-            if (!computeMicroWedgeLabelSlot(slot, dy, sx, sy, rad, tw, hh, pad_x, vw, vh, false, out, slide))
-              continue
-            if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
-              return 190 + wi*8 + sgn*4 + ni*2 + slot
-          }
-        }
-      }
-    }
-  }
-
-  //5. Ring 1 vertical & diagonal slots (`slot 2..7`), protecting all Top-50 dots first
-  for (let pass = 0; pass < 2; pass++) {
-    let guard_dots = pass === 0
-    for (let cp = 0; cp < 2; cp++) {
-      let allow_clamp = cp === 1
-      if (guard_dots && allow_clamp)
-        continue
-      for (let slot = LABEL_SLOT_COUNT; slot < TOP10_FALLBACK_SLOT_COUNT; slot++) {
-        if (!computeTop10FallbackLabelSlot(slot, sx, sy, rad, tw, hh, pad_x, vw, vh, allow_clamp, out))
-          continue
-        if (isBoxClear(out) && (!guard_dots || isMarkersClear(out)))
-          return slot
-      }
-    }
-  }
-
-  //6. Emergency concentric radial rings `2..TOP10_MAX_RING`: evaluate all directions in each ring and
-  //select the geometrically closest valid slot (minimising edge distance + vertical drift) instead of
-  //blindly picking the first arbitrary direction.
-  for (let ring = 2; ring <= TOP10_MAX_RING; ring++) {
-    for (let pass = 0; pass < 2; pass++) {
-      let guard_dots = pass === 0
-      let best_code = -1
-      let best_score = Infinity
-      for (let d = 0; d < TOP10_RADIAL_DIR_COUNT; d++) {
-        if (!computeTop10RadialLabelSlot(ring, d, sx, sy, rad, tw, hh, pad_x, vw, vh, !guard_dots, out))
-          continue
-        if (!isBoxClear(out) || (guard_dots && !isMarkersClear(out)))
-          continue
-        let score = calcBoxEdgeDistToDot(out, sx, sy)
-        if (score < best_score) {
-          best_score = score
-          best_code = 250 + ring*16 + d
-          copyLabelBox(out, tmp_best_box)
-        }
-      }
-      if (best_code !== -1) {
-        copyLabelBox(tmp_best_box, out)
-        return best_code
-      }
-    }
+    if (isBoxWithinLineHeightEnvelope(out, sx, sy, rad, hh) && isBoxClear(out))
+      return 190 + slot
   }
 
   //Return statement

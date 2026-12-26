@@ -178,6 +178,7 @@ let runStateCapitalsE2ETests = function (): void {
   let st_7184_2000 = getStateCapitalInfo(7184, 2000, undefined, getStateById)
   let st_7347_1980 = getStateCapitalInfo(7347, 1980, undefined, getStateById)
   let st_7423_1960 = getStateCapitalInfo(7423, 1960.49, undefined, getStateById)
+  let st_7438_2020 = getStateCapitalInfo(7438, 2020, undefined, getStateById)
   let st_7669_2000 = getStateCapitalInfo(7669, 2000, undefined, getStateById)
   let tungus_1924 = getStateCapitalInfo(7158, 1924.8, undefined, getStateById)
 
@@ -237,16 +238,27 @@ let runStateCapitalsE2ETests = function (): void {
 
   assert.strictEqual(st_7184_2000.capname, 'Vatican City', `[7184]@2000 expected 'Vatican City', got '${st_7184_2000.capname}'`)
 
+  assert.strictEqual(st_7438_2020.capname, 'Episkopi Cantonment', `[7438]@2020 expected 'Episkopi Cantonment', got '${st_7438_2020.capname}'`)
+  assert.strictEqual(st_7438_2020.capkey, 'Episkopi Cantonment-Akrotiri and Dhekelia', `[7438]@2020 expected 'Episkopi Cantonment-Akrotiri and Dhekelia', got '${st_7438_2020.capkey}'`)
+  assert.ok(isCoordsNear(st_7438_2020.cap_coords, [32.8375, 34.67611], 0.01), `[7438]@2020 expected Episkopi Cantonment coords ~[32.8375, 34.67611], got ${JSON.stringify(st_7438_2020.cap_coords)}`)
+
   let store = loadBinaryStore('stadester_2.0')
   assert.ok(store !== null, 'Expected stadester_2.0 binary store to load')
 
   let ayan_bindings = getBinaryCapitalBindings(store, 'Ayan (56.46,138.18)-Russia')
   let baghdad_bindings = getBinaryCapitalBindings(store, 'Baghdád-Iraq')
+  let episkopi_cant_bindings = getBinaryCapitalBindings(store, 'Episkopi Cantonment-Akrotiri and Dhekelia')
   let kokhe_bindings = getBinaryCapitalBindings(store, 'Kokhe-Iraq')
+  let limassol_bindings = getBinaryCapitalBindings(store, 'Limassol-Cyprus')
   let madrid_co_bindings = getBinaryCapitalBindings(store, 'Madrid-Colombia')
   let moscow_id_bindings = getBinaryCapitalBindings(store, 'Moscow-Idaho')
   let moscow_ru_bindings = getBinaryCapitalBindings(store, 'Moscow-Russia')
   let ochotsk_bindings = getBinaryCapitalBindings(store, 'Ochotsk-Russia')
+
+  assert.ok(episkopi_cant_bindings.some((b) => b.state_id === 7438), `Expected Episkopi Cantonment-Akrotiri and Dhekelia binary store to bind state 7438, got ${JSON.stringify(episkopi_cant_bindings)}`)
+  assert.ok(!limassol_bindings.some((b) => b.state_id === 7438), `Expected Limassol-Cyprus binary store NOT to bind state 7438, got ${JSON.stringify(limassol_bindings)}`)
+  assert.strictEqual(getBinaryCapitalStateAtYear(store, 'Episkopi Cantonment-Akrotiri and Dhekelia', 2020), 7438, 'Episkopi Cantonment@2020 expected state 7438')
+  assert.strictEqual(getBinaryCapitalStateAtYear(store, 'Limassol-Cyprus', 2020), null, 'Limassol-Cyprus@2020 expected null')
 
   assert.ok(kokhe_bindings.some((b) => b.state_id === 1618 && Math.round(b.year_frac) === 257 || (b.state_id === 1618 && b.year_frac >= 226 && b.year_frac <= 651)), `Expected Kokhe-Iraq binary store to bind state 1618 during 226..651, got ${JSON.stringify(kokhe_bindings)}`)
   assert.ok(!baghdad_bindings.some((b) => b.state_id === 1618), `Expected Baghdád-Iraq binary store NOT to bind state 1618, got ${JSON.stringify(baghdad_bindings)}`)

@@ -9,11 +9,12 @@
 
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { OVERLAY_GRAPH_CONFIG } from '@common'
+import { OVERLAY_GRAPH_CONFIG, OVERLAY_GRAPH_REGIONAL_PRESETS } from '@common'
 import {
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
   DEFAULT_OVERLAY_GRAPH_CHART_ORDER,
   DEFAULT_OVERLAY_GRAPH_CONFIG,
+  normaliseOverlayGraphRegionPreset,
   type OverlayCompositorWindow,
   type OverlayDateConfig,
   type OverlayGraphAppearanceConfig,
@@ -22,6 +23,7 @@ import {
   type OverlayGraphConfig,
   type OverlayGraphFontColourMode,
   type OverlayGraphGiniSortMode,
+  type OverlayGraphRegionPresetId,
   type OverlayGraphScaleMode,
   type OverlayGraphStrokeColourMode,
   type OverlayGraphTimeWindow,
@@ -510,6 +512,37 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
             onToggle={() => toggleSection('general')}
             title={og_t.sectionGeneral || 'General & Data'}
           >
+            {/* Regional Preset */}
+            <div className="space-y-1">
+              <span className="text-muted-foreground block">{og_t.regionPreset || 'Regional Preset'}</span>
+              <Select
+                value={normaliseOverlayGraphRegionPreset(config.regionPreset)}
+                onValueChange={(arg0_val) =>
+                  set_config((arg0_prev) => ({
+                    ...arg0_prev,
+                    regionPreset: normaliseOverlayGraphRegionPreset(arg0_val) as OverlayGraphRegionPresetId,
+                  }))
+                }
+              >
+                <SelectTrigger
+                  data-overlay-region-preset-select="true"
+                  className="rounded-none h-[var(--ui-control-height)] text-xs"
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent className={SELECT_CONTENT_CLASS}>
+                  {OVERLAY_GRAPH_REGIONAL_PRESETS.map((arg0_preset) => {
+                    let label = (og_t as Record<string, string | undefined>)[arg0_preset.labelKey] || arg0_preset.name
+                    return (
+                      <SelectItem key={arg0_preset.id} value={arg0_preset.id} className="rounded-none text-xs">
+                        {label}
+                      </SelectItem>
+                    )
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
+
             {/* Border Dataset */}
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">

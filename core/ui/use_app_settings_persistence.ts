@@ -325,6 +325,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       eventBoxWidthPx: og_cfg.eventBoxWidthPx,
       locked: Boolean(og_cfg.locked),
       position: og_cfg.position ? { ...og_cfg.position } : null,
+      regionPreset: og_cfg.regionPreset || DEFAULT_OVERLAY_GRAPH_CONFIG.regionPreset || 'world',
       size: {
         ...DEFAULT_OVERLAY_GRAPH_CONFIG.size,
         ...(og_cfg.size || {}),

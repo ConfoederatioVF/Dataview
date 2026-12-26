@@ -13,6 +13,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
+import { normaliseOverlayGraphRegionPreset } from '../../framework/geopng/types.ts'
 import type { OverlayGraphCacheBorderMode } from '../overlay_graph_cache_types.ts'
 import {
   getOverlayGraphCacheStatus,
@@ -44,10 +45,13 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
   let req = ctx.req
   let res = ctx.res
 
+  let raw_region = Array.isArray(query.region) ? query.region[0] : query.region
+  let region_preset = normaliseOverlayGraphRegionPreset(typeof raw_region === 'string' ? raw_region : 'world')
+
   //Function body
   if (pathname === '/overlay-graph/status' || pathname === '/api/overlay-graph/status') {
     let raw_stad = Array.isArray(query.stadester) ? query.stadester[0] : query.stadester
-    let status = getOverlayGraphCacheStatus(typeof raw_stad === 'string' ? raw_stad : undefined)
+    let status = getOverlayGraphCacheStatus(typeof raw_stad === 'string' ? raw_stad : undefined, region_preset)
     res.statusCode = 200
     res.setHeader('Content-Type', 'application/json; charset=utf-8')
     res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')
@@ -65,7 +69,7 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
 
     void (async () => {
       try {
-        let served = await getOverlayGraphCombinedWireAsync(border_mode, stadester_ds)
+        let served = await getOverlayGraphCombinedWireAsync(border_mode, stadester_ds, region_preset)
         let if_none_match = req.headers['if-none-match']
         res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')
         res.setHeader('CDN-Cache-Control', 'no-store')
@@ -119,7 +123,7 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
 
     void (async () => {
       try {
-        let served = await getOverlayGraphExtraWireAsync(kind, border_mode)
+        let served = await getOverlayGraphExtraWireAsync(kind, border_mode, region_preset)
         sendServedWirePayload(req, res, served)
       } catch (arg0_err) {
         console.error(`[OverlayGraphRoutes] Failed serving overlay graph ${kind}:`, arg0_err)

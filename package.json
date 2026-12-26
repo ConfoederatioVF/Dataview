@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node --max-old-space-size=16384 ./node_modules/vite/bin/vite.js --port 15000",
+    "dev": "node --max-old-space-size=16384 ./node_modules/vite/bin/vite.js --port 15001",
     "build": "node ./scripts/verify_ui_invariants.ts && node --max-old-space-size=16384 ./node_modules/typescript/bin/tsc -b && node --max-old-space-size=16384 ./node_modules/vite/bin/vite.js build && node ./scripts/verify_ui_invariants.ts --check-dist",
     "compile:atlas": "node --max-old-space-size=8192 ./scripts/compile_atlas_subadmin.ts",
     "compile:demographics": "node --max-old-space-size=4096 ./scripts/compile_demographics_cubes.ts",
@@ -18,7 +18,7 @@
     "lint": "oxlint --threads 2 && node ./scripts/verify_ui_invariants.ts",
     "verify:ui": "node ./scripts/verify_ui_invariants.ts",
     "docs": "typedoc --out docs core --entryPointStrategy expand --exclude \"**/*.worker.ts\" --tsconfig tsconfig.app.json",
-    "preview": "node --max-old-space-size=16384 ./node_modules/vite/bin/vite.js preview --port 15000"
+    "preview": "node --max-old-space-size=16384 ./node_modules/vite/bin/vite.js preview --port 15001"
   },
   "dependencies": {
     "@deck.gl/core": "^9.4.0",

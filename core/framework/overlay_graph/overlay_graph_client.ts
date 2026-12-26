@@ -5,10 +5,12 @@
  * @module core/framework/overlay_graph/overlay_graph_client
  */
 
-import type {
-  OverlayGraphBorderMode,
-  OverlayGraphConfig,
-  OverlayGraphTimeWindow,
+import {
+  normaliseOverlayGraphRegionPreset,
+  type OverlayGraphBorderMode,
+  type OverlayGraphConfig,
+  type OverlayGraphRegionPresetId,
+  type OverlayGraphTimeWindow,
 } from '../geopng/types.ts'
 import type {
   OverlayGraphCityCache,
@@ -52,6 +54,7 @@ export interface IndexedOverlayGraphStore {
   first_gdp_polity_year: number | null
   first_pop_polity_year: number | null
   polities: OverlayGraphPolityCache
+  region_preset: OverlayGraphRegionPresetId
   series_by_entity: IndexedPolitySeries[]
   stadester_dataset: string
   world_totals?: OverlayGraphWorldTotalsCache
@@ -235,6 +238,7 @@ export function buildIndexedOverlayGraphStore (
     first_gdp_polity_year,
     first_pop_polity_year,
     polities: payload.polities,
+    region_preset: normaliseOverlayGraphRegionPreset(payload.region_preset),
     series_by_entity,
     stadester_dataset: payload.stadester_dataset,
     world_totals: payload.world_totals,
@@ -538,23 +542,26 @@ export function clearOverlayGraphClientCache (): void {
 
 
 /**
- * Fetches and caches the prebaked Overlay Graph store for a border mode and Stadestér dataset.
+ * Fetches and caches the prebaked Overlay Graph store for a border mode, Stadestér dataset, and regional preset.
  *
  * @param {OverlayGraphBorderMode} arg0_border_mode
  * @param {string} [arg1_stadester_dataset='stadester_2.0']
+ * @param {OverlayGraphRegionPresetId} [arg2_region_preset='world']
  *
  * @returns {Promise<IndexedOverlayGraphStore>}
  */
 export function fetchOverlayGraphStore (
   arg0_border_mode: OverlayGraphBorderMode,
-  arg1_stadester_dataset: string = 'stadester_2.0'
+  arg1_stadester_dataset: string = 'stadester_2.0',
+  arg2_region_preset: OverlayGraphRegionPresetId = 'world'
 ): Promise<IndexedOverlayGraphStore> {
   //Convert from parameters
   let border_mode: OverlayGraphBorderMode = arg0_border_mode === 'dejure' ? 'dejure' : 'defacto'
+  let region_preset = normaliseOverlayGraphRegionPreset(arg2_region_preset)
   let stadester_dataset = (arg1_stadester_dataset || 'stadester_2.0').trim()
 
   //Declare local instance variables
-  let key = `${border_mode}|${stadester_dataset}`
+  let key = `${region_preset}|${border_mode}|${stadester_dataset}`
   let cached = loaded_stores.get(key)
 
   //Guard clauses
@@ -566,9 +573,10 @@ export function fetchOverlayGraphStore (
     return existing
 
   //Function body
-  let og_ver = getOverlayGraphCacheVersion(border_mode, stadester_dataset)
+  let og_ver = getOverlayGraphCacheVersion(border_mode, stadester_dataset, region_preset)
+  let region_suffix = region_preset !== 'world' ? `&region=${encodeURIComponent(region_preset)}` : ''
   let ver_suffix = og_ver ? `&v=${encodeURIComponent(og_ver)}` : ''
-  let url = `/api/overlay-graph/data?borders=${encodeURIComponent(border_mode)}&stadester=${encodeURIComponent(stadester_dataset)}${ver_suffix}`
+  let url = `/api/overlay-graph/data?borders=${encodeURIComponent(border_mode)}&stadester=${encodeURIComponent(stadester_dataset)}${region_suffix}${ver_suffix}`
   let promise = fetch(url, { cache: 'no-cache' })
     .then((arg0_res) => {
       if (!arg0_res.ok)
@@ -576,7 +584,10 @@ export function fetchOverlayGraphStore (
       return arg0_res.json() as Promise<OverlayGraphCombinedPayload>
     })
     .then((arg0_payload) => {
-      let indexed = buildIndexedOverlayGraphStore(arg0_payload)
+      let indexed = buildIndexedOverlayGraphStore({
+        ...arg0_payload,
+        region_preset: arg0_payload.region_preset || region_preset,
+      })
       loaded_stores.set(key, indexed)
       return indexed
     })
@@ -686,19 +697,22 @@ export function formatCompactOverlayYear (arg0_year: number): string {
  *
  * @param {OverlayGraphBorderMode} arg0_border_mode
  * @param {string} [arg1_stadester_dataset='stadester_2.0']
+ * @param {OverlayGraphRegionPresetId} [arg2_region_preset='world']
  *
  * @returns {IndexedOverlayGraphStore | null}
  */
 export function getCachedOverlayGraphStore (
   arg0_border_mode: OverlayGraphBorderMode,
-  arg1_stadester_dataset: string = 'stadester_2.0'
+  arg1_stadester_dataset: string = 'stadester_2.0',
+  arg2_region_preset: OverlayGraphRegionPresetId = 'world'
 ): IndexedOverlayGraphStore | null {
   //Convert from parameters
   let border_mode: OverlayGraphBorderMode = arg0_border_mode === 'dejure' ? 'dejure' : 'defacto'
+  let region_preset = normaliseOverlayGraphRegionPreset(arg2_region_preset)
   let stadester_dataset = (arg1_stadester_dataset || 'stadester_2.0').trim()
 
   //Return statement
-  return loaded_stores.get(`${border_mode}|${stadester_dataset}`) || null
+  return loaded_stores.get(`${region_preset}|${border_mode}|${stadester_dataset}`) || null
 }
 
 

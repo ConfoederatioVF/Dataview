@@ -209,6 +209,8 @@ function testCapitalChunksAlignment (): void {
   assert((state_timelines.get(6932) || []).some((arg0_x) => arg0_x.city === 'Rhodes' && arg0_x.key === 'Ródos-Greece'), 'Italian Aegean [6932] Rhodes -> Ródos-Greece')
   assert((state_timelines.get(3228) || []).some((arg0_x) => arg0_x.city === 'Naxos' && arg0_x.key === 'Grotta, Naxos-Greece'), 'Archipelago [3228] Naxos -> Grotta, Naxos-Greece')
   assert((state_timelines.get(7423) || []).some((arg0_x) => arg0_x.key === 'Hargeysa-Somalia'), 'State of Somaliland [7423] -> Hargeysa-Somalia')
+  assert((state_timelines.get(7438) || []).some((arg0_x) => arg0_x.city === 'Episkopi Cantonment' && arg0_x.key === 'Episkopi Cantonment-Akrotiri and Dhekelia'), 'Akrotiri and Dhekelia [7438] -> Episkopi Cantonment-Akrotiri and Dhekelia')
+  assert((state_timelines.get(7438) || []).every((arg0_x) => arg0_x.key !== 'Limassol-Cyprus'), 'Akrotiri and Dhekelia [7438] must NOT map to Limassol-Cyprus')
   assert((state_timelines.get(7644) || []).some((arg0_x) => arg0_x.key === 'Hargeysa-Somalia'), 'Republic of Somaliland [7644] -> Hargeysa-Somalia')
   assert((state_timelines.get(2108) || []).some((arg0_x) => arg0_x.key === 'Frankfurt am Main-Germany'), 'East Franks [2108] -> Frankfurt am Main-Germany')
   assert((state_timelines.get(1883) || []).some((arg0_x) => arg0_x.key === "Xi'an-China"), "Sui [1883] -> Xi'an-China")

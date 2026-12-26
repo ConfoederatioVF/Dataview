@@ -40,6 +40,7 @@ export interface OverlayGraphPolityCache {
   frames: OverlayGraphPolityFrame[]
   military_occupations_excluded: boolean
   raster_grid: [number, number]
+  region_preset?: string
   strings: string[]
   version: 1
   years: number[]
@@ -63,6 +64,7 @@ export interface OverlayGraphCityCache {
   keys: string[]
   max_cities_per_year: number
   names: string[]
+  region_preset?: string
   regions: string[]
   version: 1
   years: number[]
@@ -88,6 +90,7 @@ export interface OverlayGraphWorldTotalsCache {
   continents?: OverlayGraphContinentSeries[]
   gdp: number[]
   pop: number[]
+  region_preset?: string
   version: 1 | 2
   years: number[]
 }
@@ -96,6 +99,7 @@ export interface OverlayGraphCombinedPayload {
   border_mode: OverlayGraphCacheBorderMode
   cities: OverlayGraphCityCache
   polities: OverlayGraphPolityCache
+  region_preset?: string
   stadester_dataset: string
   version: 1
   world_totals?: OverlayGraphWorldTotalsCache
@@ -128,6 +132,7 @@ export interface OverlayGraphPyramidsCache {
   entities: OverlayGraphPolityEntity[]
   frames: OverlayGraphPyramidFrame[]
   max_polities_per_year: number
+  region_preset?: string
   strings: string[]
   version: 1
   years: number[]
@@ -157,6 +162,7 @@ export interface OverlayGraphSectorsCache {
   entities: OverlayGraphPolityEntity[]
   frames: OverlayGraphSectorFrame[]
   max_polities_per_year: number
+  region_preset?: string
   sectors: ['agriculture', 'informal_labour', 'manufacturing', 'services']
   strings: string[]
   version: 1
@@ -180,6 +186,7 @@ export interface OverlayGraphEventItem {
 export interface OverlayGraphEventsCache {
   compiled_at: string
   events: OverlayGraphEventItem[]
+  region_preset?: string
   sources: string[]
   version: 1
 }

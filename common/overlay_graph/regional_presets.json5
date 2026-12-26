@@ -1,0 +1,367 @@
+{
+  // =========================================================================
+  // GeoPNG Dataview Overlay Graph Regional Presets (JSON5 format)
+  // Canonical polygon-based regional masks built strictly from Natural Earth
+  // country polygons (ADM0_A3) and Atlas subadmin_v3 ADM1 province/state
+  // polygons (zero bounding-box or synthetic geometric clipping).
+  // =========================================================================
+  presets: [
+    {
+      id: 'world',
+      isWorld: true,
+      labelKey: 'regionWorld',
+      name: 'World',
+      shortLabelKey: 'worldLabel',
+      shortName: 'World',
+    },
+    {
+      id: 'europe',
+      labelKey: 'regionEurope',
+      name: 'Europe',
+      shortLabelKey: 'regionShortEurope',
+      shortName: 'Europe',
+      subregions: [
+        {
+          colour: '#38bdf8',
+          id: 'northern_europe',
+          name: 'Northern Europe',
+          neCountries: [
+            'ALD', 'DNK', 'EST', 'FIN', 'FRO', 'GBR', 'GGY', 'IMN',
+            'IRL', 'ISL', 'JEY', 'LTU', 'LVA', 'NOR', 'SWE',
+          ],
+        },
+        {
+          adm1Ids: [
+            // Metropolitan France (13 regions, excluding overseas territories)
+            'adm1_6143', 'adm1_6144', 'adm1_6145', 'adm1_6146', 'adm1_6147',
+            'adm1_6148', 'adm1_6149', 'adm1_6150', 'adm1_6151', 'adm1_6152',
+            'adm1_6153', 'adm1_6154', 'adm1_6155',
+            // European Netherlands (12 provinces, excluding Caribbean Netherlands)
+            'adm1_6234', 'adm1_6235', 'adm1_6236', 'adm1_6237', 'adm1_6238',
+            'adm1_6239', 'adm1_6240', 'adm1_6241', 'adm1_6242', 'adm1_6243',
+            'adm1_6244', 'adm1_6245',
+          ],
+          colour: '#6366f1',
+          id: 'western_europe',
+          name: 'Western Europe',
+          neCountries: ['AUT', 'BEL', 'CHE', 'DEU', 'LIE', 'LUX', 'MCO'],
+        },
+        {
+          adm1Ids: [
+            // Eastern Thrace (European Turkey)
+            'adm1_1895', 'adm1_1896', 'adm1_1897', 'adm1_8522',
+          ],
+          colour: '#f59e0b',
+          excludeAdm1Ids: [
+            // Canary Islands (geographically African Macaronesia)
+            'adm1_5018',
+          ],
+          id: 'southern_europe',
+          name: 'Southern Europe',
+          neCountries: [
+            'ALB', 'AND', 'BIH', 'ESP', 'GRC', 'HRV', 'ITA', 'KOS',
+            'MKD', 'MLT', 'MNE', 'PRT', 'SMR', 'SRB', 'SVN', 'VAT',
+          ],
+        },
+        {
+          adm1Ids: [
+            // European Russia (Federal Subjects west of the Urals)
+            'adm1_13437', 'adm1_13438', 'adm1_13439', 'adm1_13440', 'adm1_13446',
+            'adm1_13447', 'adm1_13451', 'adm1_13452', 'adm1_13455', 'adm1_13456',
+            'adm1_13459', 'adm1_13462', 'adm1_13463', 'adm1_13464', 'adm1_13466',
+            'adm1_13467', 'adm1_13468', 'adm1_13469', 'adm1_13472', 'adm1_13475',
+            'adm1_13476', 'adm1_13478', 'adm1_13479', 'adm1_13480', 'adm1_13483',
+            'adm1_13487', 'adm1_13488', 'adm1_13489', 'adm1_13490', 'adm1_13491',
+            'adm1_13492', 'adm1_13495', 'adm1_13700', 'adm1_13701', 'adm1_13705',
+            'adm1_13707', 'adm1_13710', 'adm1_13714', 'adm1_13717', 'adm1_13719',
+            'adm1_13720', 'adm1_13721', 'adm1_13722', 'adm1_13723', 'adm1_13724',
+            'adm1_13725', 'adm1_13726', 'adm1_13727', 'adm1_13728', 'adm1_13730',
+            'adm1_13731', 'adm1_13733', 'adm1_13734', 'adm1_13979', 'adm1_13981',
+            'adm1_13983', 'adm1_13986', 'adm1_13988',
+            // European Kazakhstan (west of the Ural River)
+            'adm1_15058', 'adm1_15072',
+          ],
+          colour: '#ef4444',
+          id: 'eastern_europe',
+          name: 'Eastern Europe',
+          neCountries: ['BGR', 'BLR', 'CZE', 'HUN', 'MDA', 'POL', 'ROU', 'SVK', 'UKR'],
+        },
+      ],
+    },
+    {
+      extraTimelineSegments: [
+        { citiesOnly: false, end: 650, start: -3500, step: 25 },
+      ],
+      focalEra: [-10000, 651],
+      id: 'ancient_near_east_and_india',
+      labelKey: 'regionAncientNearEastAndIndia',
+      name: 'Ancient Near East and India',
+      shortLabelKey: 'regionShortAncientNearEastAndIndia',
+      shortName: 'Near East & India',
+      subregions: [
+        {
+          adm1Ids: [
+            // Upper Nubia (Kerma / Kush Nile corridor)
+            'adm1_1403', 'adm1_1404',
+          ],
+          colour: '#f59e0b',
+          id: 'egypt_levant',
+          name: 'Egypt & Levant',
+          neCountries: ['CYN', 'CYP', 'EGY', 'ISR', 'JOR', 'LBN', 'PSX', 'SYR'],
+        },
+        {
+          colour: '#6366f1',
+          id: 'anatolia_caucasus',
+          name: 'Anatolia & Caucasus',
+          neCountries: ['ARM', 'AZE', 'GEO', 'TUR'],
+        },
+        {
+          colour: '#ef4444',
+          id: 'mesopotamia_arabia',
+          name: 'Mesopotamia & Arabia',
+          neCountries: ['ARE', 'BHR', 'IRQ', 'KWT', 'OMN', 'QAT', 'SAU', 'YEM'],
+        },
+        {
+          colour: '#a855f7',
+          id: 'iran_bactria',
+          name: 'Iran & Bactria',
+          neCountries: ['AFG', 'IRN', 'TJK', 'TKM', 'UZB'],
+        },
+        {
+          colour: '#ec4899',
+          id: 'indus_india',
+          name: 'Indus & India',
+          neCountries: ['BGD', 'BTN', 'IND', 'KAS', 'LKA', 'MDV', 'NPL', 'PAK'],
+        },
+      ],
+    },
+    {
+      id: 'africa',
+      labelKey: 'regionAfrica',
+      name: 'Africa',
+      shortLabelKey: 'regionShortAfrica',
+      shortName: 'Africa',
+      subregions: [
+        {
+          adm1Ids: [
+            // Canary Islands
+            'adm1_5018',
+          ],
+          colour: '#eab308',
+          excludeAdm1Ids: [
+            // Sinai Peninsula (geographically Asia)
+            'adm1_955', 'adm1_962',
+          ],
+          id: 'northern_africa',
+          name: 'Northern Africa',
+          neCountries: ['DZA', 'EGY', 'LBY', 'MAR', 'SAH', 'SDN', 'TUN'],
+        },
+        {
+          colour: '#f97316',
+          id: 'western_africa',
+          name: 'Western Africa',
+          neCountries: [
+            'BEN', 'BFA', 'CIV', 'CPV', 'GHA', 'GIN', 'GMB', 'GNB',
+            'LBR', 'MLI', 'MRT', 'NER', 'NGA', 'SEN', 'SHN', 'SLE', 'TGO',
+          ],
+        },
+        {
+          colour: '#10b981',
+          id: 'middle_africa',
+          name: 'Central Africa',
+          neCountries: ['AGO', 'CAF', 'CMR', 'COD', 'COG', 'GAB', 'GNQ', 'STP', 'TCD'],
+        },
+        {
+          colour: '#0ea5e9',
+          id: 'eastern_africa',
+          name: 'Eastern Africa',
+          neCountries: [
+            'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'KEN', 'MDG', 'MOZ', 'MUS',
+            'MWI', 'RWA', 'SDS', 'SOL', 'SOM', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE',
+          ],
+        },
+        {
+          colour: '#a855f7',
+          id: 'southern_africa',
+          name: 'Southern Africa',
+          neCountries: ['BWA', 'LSO', 'NAM', 'SWZ', 'ZAF'],
+        },
+      ],
+    },
+    {
+      id: 'india',
+      labelKey: 'regionIndia',
+      name: 'India',
+      shortLabelKey: 'regionShortIndia',
+      shortName: 'India',
+      subregions: [
+        {
+          adm1Ids: [
+            // North-Western India (Punjab, Haryana, Chandigarh, Himachal, J&K, Ladakh, Rajasthan, Delhi)
+            'adm1_2123', 'adm1_2128', 'adm1_2131', 'adm1_2132',
+            'adm1_2138', 'adm1_2147', 'adm1_2148', 'adm1_2417',
+          ],
+          colour: '#f59e0b',
+          id: 'indus_northwest',
+          name: 'Indus & North-West',
+          neCountries: ['KAS', 'PAK'],
+        },
+        {
+          adm1Ids: [
+            // Gangetic Plains, East & North-East India
+            'adm1_2120', 'adm1_2134', 'adm1_2143', 'adm1_2144', 'adm1_2150',
+            'adm1_2153', 'adm1_2154', 'adm1_2155', 'adm1_2157', 'adm1_2415',
+            'adm1_2416', 'adm1_2418', 'adm1_2419', 'adm1_2420',
+          ],
+          colour: '#ef4444',
+          id: 'gangetic_east',
+          name: 'Gangetic & East',
+          neCountries: ['BGD', 'BTN', 'NPL'],
+        },
+        {
+          adm1Ids: [
+            // Western & Central India (Gujarat, Maharashtra, Madhya Pradesh, Chhattisgarh, Goa, DNHDD)
+            'adm1_2124', 'adm1_2126', 'adm1_2129', 'adm1_2130', 'adm1_2141', 'adm1_2142',
+          ],
+          colour: '#ec4899',
+          id: 'central_west_india',
+          name: 'Central & West India',
+        },
+        {
+          adm1Ids: [
+            // Peninsular South India & Islands
+            'adm1_2117', 'adm1_2118', 'adm1_2135', 'adm1_2136',
+            'adm1_2139', 'adm1_2146', 'adm1_2151', 'adm1_2152',
+          ],
+          colour: '#10b981',
+          id: 'peninsular_south',
+          name: 'Peninsular South',
+          neCountries: ['LKA', 'MDV'],
+        },
+      ],
+    },
+    {
+      extraTimelineSegments: [
+        { citiesOnly: false, end: -400, start: -800, step: 5 },
+      ],
+      focalEra: [-1046, -403],
+      id: 'spring_and_autumn_period',
+      includeAtlasKeyframesRange: [-800, -400],
+      labelKey: 'regionSpringAndAutumnPeriod',
+      name: 'Spring and Autumn Period',
+      shortLabelKey: 'regionShortSpringAndAutumnPeriod',
+      shortName: 'Spring & Autumn',
+      subregions: [
+        {
+          adm1Ids: [
+            // Central Plains, Yellow River & Yan Frontier (Henan, Shandong, Shanxi, Shaanxi, Hebei, Beijing, Tianjin, Gansu, Ningxia, Liaoning)
+            'adm1_2920', 'adm1_2923', 'adm1_2926', 'adm1_2928', 'adm1_2933',
+            'adm1_2935', 'adm1_2936', 'adm1_2938', 'adm1_2939', 'adm1_3000',
+          ],
+          colour: '#f59e0b',
+          id: 'yellow_river_plains',
+          name: 'Yellow River & Central Plains',
+        },
+        {
+          adm1Ids: [
+            // Middle Yangtze & Ba-Shu Basin (Hubei, Hunan, Jiangxi, Sichuan, Chongqing)
+            'adm1_2921', 'adm1_2929', 'adm1_2930', 'adm1_2932', 'adm1_3001',
+          ],
+          colour: '#ef4444',
+          id: 'middle_yangtze_bashu',
+          name: 'Middle Yangtze & Ba-Shu',
+        },
+        {
+          adm1Ids: [
+            // Lower Yangtze & Huai River (Jiangsu, Anhui, Zhejiang, Shanghai)
+            'adm1_2919', 'adm1_2931', 'adm1_2937', 'adm1_2940',
+          ],
+          colour: '#0ea5e9',
+          id: 'lower_yangtze_huai',
+          name: 'Lower Yangtze & Huai',
+        },
+        {
+          adm1Ids: [
+            // Southern Baiyue & Southwest Frontier (Fujian, Guangdong, Guangxi, Guizhou, Yunnan)
+            'adm1_2922', 'adm1_2924', 'adm1_2998', 'adm1_3074', 'adm1_3078',
+          ],
+          colour: '#10b981',
+          id: 'southern_frontier',
+          name: 'Southern Frontier',
+        },
+      ],
+    },
+    {
+      extraTimelineSegments: [
+        { citiesOnly: false, end: 1400, start: -2000, step: 25 },
+        { citiesOnly: false, end: 1530, start: 1400, step: 5 },
+      ],
+      focalEra: [-10000, 1525],
+      id: 'pre_columbian_mesoamerica',
+      includeAtlasKeyframesRange: [-1600, 1530],
+      labelKey: 'regionPreColumbianMesoamerica',
+      name: 'Pre-Columbian Mesoamerica',
+      shortLabelKey: 'regionShortPreColumbianMesoamerica',
+      shortName: 'Mesoamerica',
+      subregions: [
+        {
+          adm1Ids: [
+            // Central Mexican Highlands (Mexico City, State of Mexico, Morelos, Puebla, Tlaxcala, Hidalgo, Querétaro, Guanajuato)
+            'adm1_3573', 'adm1_3575', 'adm1_3577', 'adm1_3579',
+            'adm1_3581', 'adm1_3585', 'adm1_3586', 'adm1_3593',
+          ],
+          colour: '#ef4444',
+          id: 'central_mexico',
+          name: 'Central Mexico',
+        },
+        {
+          adm1Ids: [
+            // Oaxaca & Guerrero (Zapotec, Mixtec, Tlapanec)
+            'adm1_3576', 'adm1_3584',
+          ],
+          colour: '#f59e0b',
+          id: 'oaxaca_guerrero',
+          name: 'Oaxaca & Guerrero',
+        },
+        {
+          adm1Ids: [
+            // Gulf Coast (Olmec, Classic Veracruz, Huasteca)
+            'adm1_3588', 'adm1_3591', 'adm1_3594',
+          ],
+          colour: '#0ea5e9',
+          id: 'gulf_coast',
+          name: 'Gulf Coast',
+        },
+        {
+          adm1Ids: [
+            // West Mexico (Purépecha, Shaft-Tomb & Aztatlán traditions)
+            'adm1_3565', 'adm1_3572', 'adm1_3578', 'adm1_3580',
+            'adm1_3582', 'adm1_3589', 'adm1_3596',
+          ],
+          colour: '#a855f7',
+          id: 'west_mexico',
+          name: 'West Mexico',
+        },
+        {
+          adm1Ids: [
+            // Maya Mexico (Chiapas, Campeche, Yucatán, Quintana Roo)
+            'adm1_3568', 'adm1_3569', 'adm1_3587', 'adm1_3595',
+            // Western & Central Honduras (Copán, Ulúa, Comayagua, Lenca, Chorotega)
+            'adm1_3649', 'adm1_3651', 'adm1_3653', 'adm1_3654', 'adm1_3655',
+            'adm1_3656', 'adm1_3657', 'adm1_3658', 'adm1_3659', 'adm1_3660',
+            'adm1_3661', 'adm1_3662', 'adm1_3663', 'adm1_3664',
+            // Pacific Nicaragua (Chorotega, Nicarao)
+            'adm1_3668', 'adm1_3669', 'adm1_3670', 'adm1_3671', 'adm1_3672',
+            'adm1_3673', 'adm1_3678', 'adm1_3679', 'adm1_3680', 'adm1_3681',
+            // Greater Nicoya (Guanacaste, Costa Rica)
+            'adm1_3684',
+          ],
+          colour: '#10b981',
+          id: 'maya_central_america',
+          name: 'Maya & Southern Mesoamerica',
+          neCountries: ['BLZ', 'GTM', 'SLV'],
+        },
+      ],
+    },
+  ],
+}

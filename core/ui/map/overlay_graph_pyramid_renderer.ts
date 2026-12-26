@@ -371,7 +371,7 @@ export function renderPopulationPyramidsQuadrant (
     opts.hitTargets.push({
       color: arg0_item.color,
       detailLines: [
-        `${arg0_item.is_world ? 'World' : `#${ent.rank}`} · Pop: ${formatEuropeanAbbrev(ent.total_pop, 2)}${world_share_str}`,
+        `${arg0_item.is_world ? ent.short_name : `#${ent.rank}`} · Pop: ${formatEuropeanAbbrev(ent.total_pop, 2)}${world_share_str}`,
         `0–14: ${formatEuropeanPercent(youth_pct, 1)} · 65+: ${formatEuropeanPercent(senior_pct, 1)}`,
       ],
       quadrant: opts.quadrant as any,

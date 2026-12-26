@@ -952,6 +952,44 @@ export interface CircleOverlayConfig {
 }
 
 export type OverlayGraphBorderMode = 'defacto' | 'dejure'
+export type OverlayGraphRegionPresetId =
+  | 'world'
+  | 'europe'
+  | 'ancient_near_east_and_india'
+  | 'africa'
+  | 'india'
+  | 'spring_and_autumn_period'
+  | 'pre_columbian_mesoamerica'
+
+export let OVERLAY_GRAPH_REGION_PRESET_IDS: OverlayGraphRegionPresetId[] = [
+  'world',
+  'europe',
+  'ancient_near_east_and_india',
+  'africa',
+  'india',
+  'spring_and_autumn_period',
+  'pre_columbian_mesoamerica',
+]
+
+let OVERLAY_GRAPH_REGION_PRESET_SET = new Set<string>(OVERLAY_GRAPH_REGION_PRESET_IDS)
+
+
+/**
+ * Normalises a raw Overlay Graph regional preset token to a canonical `OverlayGraphRegionPresetId`.
+ *
+ * @param {string | null | undefined} arg0_raw
+ *
+ * @returns {OverlayGraphRegionPresetId}
+ */
+export function normaliseOverlayGraphRegionPreset (
+  arg0_raw?: string | null
+): OverlayGraphRegionPresetId {
+  //Convert from parameters
+  let raw = String(arg0_raw || '').toLowerCase().trim().replace(/[\s-]+/g, '_')
+
+  //Return statement
+  return OVERLAY_GRAPH_REGION_PRESET_SET.has(raw) ? (raw as OverlayGraphRegionPresetId) : 'world'
+}
 export type OverlayGraphChartId =
   | 'economy'
   | 'population'
@@ -1044,6 +1082,7 @@ export interface OverlayGraphConfig {
   eventBoxWidthPx?: number
   locked: boolean
   position: OverlayGraphPosition | null
+  regionPreset?: OverlayGraphRegionPresetId
   size: OverlayGraphSize
   windows?: OverlayCompositorWindow[]
 }
@@ -1135,6 +1174,7 @@ export let DEFAULT_OVERLAY_GRAPH_CONFIG: OverlayGraphConfig = {
   eventBoxWidthPx: 540,
   locked: false,
   position: null,
+  regionPreset: 'world',
   size: {
     height: 540,
     width: 540,

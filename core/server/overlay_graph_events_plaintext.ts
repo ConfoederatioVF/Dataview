@@ -13,6 +13,8 @@
 import fs from 'fs'
 import path from 'path'
 import { FilepathDefines } from './filepath_defines.ts'
+import { normaliseOverlayGraphRegionPreset } from '../framework/geopng/types.ts'
+import { getOverlayGraphCacheDir } from './overlay_graph_region_mask.ts'
 import type {
   OverlayGraphCacheStatusEntry,
   OverlayGraphEventCategory,
@@ -45,18 +47,31 @@ let MONTH_LOOKUP: Record<string, number> = {
   oct: 9, october: 9,
   sep: 8, sept: 8, september: 8,
 }
-let PROJECT_ROOT = path.resolve(import.meta.dirname, '../..')
 
 
 /**
  * Resolves the on-disk plaintext timeline filepaths for Politics, Society, and Science.
  *
+ * @param {string | null} [arg0_region_preset='world']
+ *
  * @returns {EventsPlaintextPaths}
  */
-export function getEventsPlaintextPaths (): EventsPlaintextPaths {
+export function getEventsPlaintextPaths (arg0_region_preset?: string | null): EventsPlaintextPaths {
+  //Convert from parameters
+  let region_preset = normaliseOverlayGraphRegionPreset(arg0_region_preset)
+
   //Declare local instance variables
   let defines = FilepathDefines.get()
-  let dir = defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', 'overlay_graph')
+  let dir = getOverlayGraphCacheDir(region_preset)
+
+  //Function body
+  if (region_preset !== 'world') {
+    return {
+      politics: path.join(dir, 'overlay_graph_events_politics.txt'),
+      science: path.join(dir, 'overlay_graph_events_science.txt'),
+      society: path.join(dir, 'overlay_graph_events_society.txt'),
+    }
+  }
 
   //Return statement
   return {
@@ -71,13 +86,20 @@ export function getEventsPlaintextPaths (): EventsPlaintextPaths {
  * Computes a combined mtime/size signature across all three plaintext timeline files for
  * automatic cache invalidation whenever any `.txt` file is edited on disk.
  *
+ * @param {string | null} [arg0_region_preset='world']
+ *
  * @returns {{ latest_mtime_ms: number; sig: string; total_bytes: number }}
  */
-export function getEventsPlaintextSignature (): { latest_mtime_ms: number; sig: string; total_bytes: number } {
+export function getEventsPlaintextSignature (
+  arg0_region_preset?: string | null
+): { latest_mtime_ms: number; sig: string; total_bytes: number } {
+  //Convert from parameters
+  let region_preset = normaliseOverlayGraphRegionPreset(arg0_region_preset)
+
   //Declare local instance variables
   let all_paths: string[]
   let latest_mtime_ms = 0
-  let paths = getEventsPlaintextPaths()
+  let paths = getEventsPlaintextPaths(region_preset)
   let sig_parts: string[] = []
   let total_bytes = 0
 
@@ -110,14 +132,21 @@ export function getEventsPlaintextSignature (): { latest_mtime_ms: number; sig: 
  * Inspects the three plaintext timeline files and returns an aggregated status entry
  * compatible with `/api/overlay-graph/status`.
  *
+ * @param {string | null} [arg0_region_preset='world']
+ *
  * @returns {OverlayGraphCacheStatusEntry}
  */
-export function inspectEventsPlaintextStatus (): OverlayGraphCacheStatusEntry {
+export function inspectEventsPlaintextStatus (
+  arg0_region_preset?: string | null
+): OverlayGraphCacheStatusEntry {
+  //Convert from parameters
+  let region_preset = normaliseOverlayGraphRegionPreset(arg0_region_preset)
+
   //Declare local instance variables
   let all_exist = true
   let all_paths: string[]
   let latest_mtime_ms = 0
-  let paths = getEventsPlaintextPaths()
+  let paths = getEventsPlaintextPaths(region_preset)
   let total_bytes = 0
 
   //Function body
@@ -148,13 +177,20 @@ export function inspectEventsPlaintextStatus (): OverlayGraphCacheStatusEntry {
  * Reads and merges all three plaintext timeline files (`Politics`, `Society`, `Science`)
  * into a sorted `OverlayGraphEventsCache` payload directly from disk.
  *
+ * @param {string | null} [arg0_region_preset='world']
+ *
  * @returns {OverlayGraphEventsCache}
  */
-export function loadOverlayGraphEventsFromPlaintext (): OverlayGraphEventsCache {
+export function loadOverlayGraphEventsFromPlaintext (
+  arg0_region_preset?: string | null
+): OverlayGraphEventsCache {
+  //Convert from parameters
+  let region_preset = normaliseOverlayGraphRegionPreset(arg0_region_preset)
+
   //Declare local instance variables
   let all_events: OverlayGraphEventItem[] = []
   let latest_mtime_ms = 0
-  let paths = getEventsPlaintextPaths()
+  let paths = getEventsPlaintextPaths(region_preset)
   let sources: string[] = []
   let specs: Array<{ category: OverlayGraphEventCategory; file_path: string }> = [
     { category: 0, file_path: paths.politics },
@@ -190,6 +226,7 @@ export function loadOverlayGraphEventsFromPlaintext (): OverlayGraphEventsCache 
   return {
     compiled_at: latest_mtime_ms > 0 ? new Date(latest_mtime_ms).toISOString() : new Date().toISOString(),
     events: all_events,
+    ...(region_preset !== 'world' ? { region_preset } : {}),
     sources,
     version: 1,
   }

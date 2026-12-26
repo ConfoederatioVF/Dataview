@@ -12,6 +12,7 @@ import {
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
   DEFAULT_OVERLAY_GRAPH_CHART_ORDER,
   DEFAULT_OVERLAY_GRAPH_CONFIG,
+  normaliseOverlayGraphRegionPreset,
   type OverlayCompositorWindow,
   type OverlayDateConfig,
   type OverlayDateFormat,
@@ -475,6 +476,7 @@ export function sanitiseOverlayGraphConfig (
     eventBoxWidthPx: Math.round(clampNum(raw.eventBoxWidthPx, 200, 1200, base.eventBoxWidthPx ?? 540)),
     locked: typeof raw.locked === 'boolean' ? raw.locked : base.locked,
     position: next_pos,
+    regionPreset: normaliseOverlayGraphRegionPreset(raw.regionPreset ?? base.regionPreset),
     size: next_size,
     ...(next_windows ? { windows: next_windows } : {}),
   }

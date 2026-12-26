@@ -25,7 +25,6 @@ import {
   type LoadedGeomPage,
   type LoadedSubadminLevel,
 } from './atlas_subadmin_store.ts'
-import { FilepathDefines } from './filepath_defines.ts'
 import { loadAndParseLayers, type LayerRegistryCache, type ParsedDataLayer } from './layer_parser.ts'
 import type {
   OverlayGraphCacheBorderMode,
@@ -36,9 +35,10 @@ import type {
   OverlayGraphPolityFrame,
 } from './overlay_graph_cache_types.ts'
 import { computePackedScanlineSpans } from './raster_scanline.ts'
+import { getOverlayGraphCacheDir } from './overlay_graph_region_mask.ts'
 import { StadesterService } from './stadester_service.ts'
 
-interface CompiledRasterFrame {
+export interface CompiledRasterFrame {
   gdp: Float32Array
   gini_pop: Float32Array
   pop: Float32Array
@@ -46,7 +46,7 @@ interface CompiledRasterFrame {
   year: number
 }
 
-interface OverlayGraphPrebakeSettings {
+export interface OverlayGraphPrebakeSettings {
   defaultStadesterDataset: string
   lodLevel: number
   maxCitiesPerYear: number
@@ -430,7 +430,7 @@ export function compileOverlayGraphAll (
  *
  * @returns {Map<number, string>}
  */
-function buildYearFileMap (
+export function buildYearFileMap (
   arg0_layer: ParsedDataLayer,
   arg1_file_cache: Map<string, string>
 ): Map<number, string> {
@@ -543,7 +543,7 @@ function decodeRawFloat32GeoPng (
  *
  * @returns {CompiledRasterFrame}
  */
-function decodeTripleRaster4kTo2k (
+export function decodeTripleRaster4kTo2k (
   arg0_year: number,
   arg1_gdp_fp: string | null,
   arg2_pop_fp: string | null,
@@ -863,16 +863,20 @@ function evaluatePolitiesAtYear (
  * Resolves the on-disk cache path for a Stadestér cities overlay cache.
  *
  * @param {string} arg0_dataset
+ * @param {string | null} [arg1_region_preset='world']
  *
  * @returns {string}
  */
-export function getCitiesCachePath (arg0_dataset: string): string {
+export function getCitiesCachePath (
+  arg0_dataset: string,
+  arg1_region_preset?: string | null
+): string {
   //Convert from parameters
   let dataset = String(arg0_dataset || 'stadester_2.0').trim()
+  let region_preset = arg1_region_preset
 
   //Declare local instance variables
-  let defines = FilepathDefines.get()
-  let dir = defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', 'overlay_graph')
+  let dir = getOverlayGraphCacheDir(region_preset)
   let safe_ds = dataset.replace(/[^A-Za-z0-9_-]+/g, '_')
 
   //Return statement
@@ -884,16 +888,20 @@ export function getCitiesCachePath (arg0_dataset: string): string {
  * Resolves the on-disk cache path for a polity border dataset (`defacto` or `dejure`).
  *
  * @param {OverlayGraphCacheBorderMode} arg0_border_mode
+ * @param {string | null} [arg1_region_preset='world']
  *
  * @returns {string}
  */
-export function getPolityCachePath (arg0_border_mode: OverlayGraphCacheBorderMode): string {
+export function getPolityCachePath (
+  arg0_border_mode: OverlayGraphCacheBorderMode,
+  arg1_region_preset?: string | null
+): string {
   //Convert from parameters
   let border_mode = arg0_border_mode
+  let region_preset = arg1_region_preset
 
   //Declare local instance variables
-  let defines = FilepathDefines.get()
-  let dir = defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', 'overlay_graph')
+  let dir = getOverlayGraphCacheDir(region_preset)
 
   //Return statement
   return path.join(dir, `overlay_graph_${border_mode}.json.gz`)
@@ -1145,7 +1153,7 @@ export function resolvePolityHexColour (arg0_rgba: number, arg1_prop_fill: strin
  *
  * @returns {{ gdp: number; gini_pop: number; pop: number; pop_w_gini: number }}
  */
-function sumSpansTriple (
+export function sumSpansTriple (
   arg0_spans: Int32Array,
   arg1_frame_a: CompiledRasterFrame,
   arg2_frame_b: CompiledRasterFrame | null,

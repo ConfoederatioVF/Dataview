@@ -15,6 +15,7 @@ import {
   DEFAULT_OVERLAY_GRAPH_CONFIG,
   DEFAULT_UNIFIED_TIERS,
   normaliseBorderDatasetId,
+  normaliseOverlayGraphRegionPreset,
   type CircleOverlayConfig,
   type HeightmapConfig,
   type HistoricalBordersConfig,
@@ -773,6 +774,9 @@ function serialiseOverlayGraphOverrides (
   //Function body
   if (og.borderMode && og.borderMode !== def_cfg.borderMode)
     parts.push(`bm:${og.borderMode}`)
+  let norm_rp = normaliseOverlayGraphRegionPreset(og.regionPreset)
+  if (norm_rp !== 'world')
+    parts.push(`rp:${norm_rp}`)
   if (og.locked)
     parts.push('lk:1')
   if (og.chartOrder && og.chartOrder.length > 0) {

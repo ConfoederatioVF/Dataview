@@ -7,13 +7,41 @@
 import { useEffect, useState } from 'react'
 import JSON5 from 'json5'
 import rawOverlayGraphConfig from './overlay_graph.json5?raw'
+import rawRegionalPresetsConfig from './regional_presets.json5?raw'
 import { onConfigUpdate } from '@framework/config/config_hot_reload'
 import type {
   OverlayGraphAppearanceConfig,
   OverlayGraphBorderMode,
   OverlayGraphChartOrder,
   OverlayGraphCountsConfig,
+  OverlayGraphRegionPresetId,
 } from '@framework/geopng/types'
+
+export interface OverlayGraphRegionSubregionConfig {
+  adm1Ids?: string[]
+  colour: string
+  excludeAdm1Ids?: string[]
+  id: string
+  name: string
+  neCountries?: string[]
+}
+
+export interface OverlayGraphRegionPresetConfig {
+  extraTimelineSegments?: OverlayGraphPrebakeSegment[]
+  focalEra?: [number, number]
+  id: OverlayGraphRegionPresetId
+  includeAtlasKeyframesRange?: [number, number]
+  isWorld?: boolean
+  labelKey: string
+  name: string
+  shortLabelKey: string
+  shortName: string
+  subregions?: OverlayGraphRegionSubregionConfig[]
+}
+
+export interface OverlayGraphRegionalPresetsStaticConfig {
+  presets: OverlayGraphRegionPresetConfig[]
+}
 
 export interface OverlayGraphColourPreset {
   hex: string
@@ -71,6 +99,7 @@ export interface OverlayGraphStaticConfig {
   }
   defaultEventBoxWidthPx?: number
   defaultLayout: OverlayGraphLayoutDefaults
+  defaultRegionPreset?: OverlayGraphRegionPresetId
   eventCategoryColours?: {
     inventions: string
     politics: string
@@ -86,6 +115,8 @@ export interface OverlayGraphStaticConfig {
 }
 
 export let OVERLAY_GRAPH_CONFIG: OverlayGraphStaticConfig = JSON5.parse(rawOverlayGraphConfig)
+export let OVERLAY_GRAPH_REGIONAL_PRESETS: OverlayGraphRegionPresetConfig[] =
+  (JSON5.parse(rawRegionalPresetsConfig) as OverlayGraphRegionalPresetsStaticConfig).presets || []
 
 //Keep in-place object reference synchronised on hot reload
 onConfigUpdate('overlay_graph', (arg0_next_config) => {

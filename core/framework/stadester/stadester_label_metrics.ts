@@ -31,26 +31,18 @@ export let LABEL_PILL_PAD_X = 8
 export let LABEL_VIEWPORT_EDGE_PAD_PX = 4
 
 export {
-  calcBoxEdgeDistToDot,
   calcTop50TightPadX,
   calcTop50TightPadY,
-  CAPITAL_NUDGES_PX,
-  CAPITAL_TIGHT_WEDGE_Y_PX,
-  CAPITAL_WIDER_WEDGE_Y_PX,
+  CAPITAL_LINE_H_FRACS,
   computeMicroWedgeLabelSlot,
   computeMiddleAlignedLabelSlot,
   computeMiddleAlignedNudgedSlot,
   computeStickyLabelSlotBox,
-  computeTop10FallbackLabelSlot,
-  computeTop10RadialLabelSlot,
+  isBoxWithinLineHeightEnvelope,
   LABEL_PLACEMENT_VERSION,
   LABEL_SLOT_COUNT,
-  STANDARD_WEDGE_Y_PX,
-  TOP10_FALLBACK_SLOT_COUNT,
-  TOP10_MAX_RING,
-  TOP10_MICRO_WEDGE_Y_PX,
-  TOP10_MIDDLE_NUDGES_PX,
-  TOP10_RADIAL_DIR_COUNT,
+  STANDARD_LINE_H_FRAC,
+  TOP10_LINE_H_FRACS,
 } from './stadester_label_slots.ts'
 export {
   resolveCapitalEnvelopeSlot,

@@ -11,13 +11,13 @@ import fs from 'fs'
 import path from 'path'
 import zlib from 'zlib'
 import { decode as decodeFastPng } from 'fast-png'
-import { FilepathDefines } from './filepath_defines.ts'
 import { loadAndParseLayers, type ParsedDataLayer } from './layer_parser.ts'
 import { loadOverlayGraphPrebakeSettings } from './overlay_graph_compiler.ts'
 import {
   buildContinentRasterMask,
   type CompiledContinentRasterMask,
 } from './overlay_graph_continent_mask.ts'
+import { getOverlayGraphCacheDir } from './overlay_graph_region_mask.ts'
 import type {
   OverlayGraphContinentSeries,
   OverlayGraphWorldTotalsCache,
@@ -149,14 +149,18 @@ export function compileOverlayGraphWorldTotals (
 
 
 /**
- * Returns the canonical cache path for prebaked global world and continental totals.
+ * Returns the canonical cache path for prebaked global or regional totals.
+ *
+ * @param {string | null} [arg0_region_preset='world']
  *
  * @returns {string}
  */
-export function getWorldTotalsCachePath (): string {
+export function getWorldTotalsCachePath (arg0_region_preset?: string | null): string {
+  //Convert from parameters
+  let region_preset = arg0_region_preset
+
   //Declare local instance variables
-  let defines = FilepathDefines.get()
-  let dir = defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', 'overlay_graph')
+  let dir = getOverlayGraphCacheDir(region_preset)
 
   //Return statement
   return path.join(dir, 'overlay_graph_world_totals.json.gz')

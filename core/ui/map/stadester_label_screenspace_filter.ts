@@ -661,10 +661,10 @@ export function filterStadesterLabelsInScreenspace (
       placed_slot = true
     }
 
-    //0. Playback-only sticky custom slot: lock in exact previous envelope / wedge offset when still clear
+    //0. Playback-only sticky custom slot: lock in exact previous envelope / wedge offset when still clear & within 1 line height
     let prev_sticky = (prev_sticky_by_key && lbl_key) ? prev_sticky_by_key.get(lbl_key) : undefined
     if (prev_sticky && prev_sticky.has_custom_offset) {
-      if (computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box)) {
+      if (computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box, rad)) {
         let sticky_ok = (is_top10 || is_major_capital)
           ? isBoxClearOfAllText(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2)
           : isBoxClearOfAll(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, false)
@@ -692,9 +692,10 @@ export function filterStadesterLabelsInScreenspace (
     }
 
     //2. Tight horizontal middle-aligned clearance immediately right/left of a colliding standalone national badge
+    //strictly bounded within one line height (`hh*2`) of the city marker
     if (!placed_slot && hit_nat_ref.box !== null) {
       let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
-      let max_h_dist = calcLabelMarkerGapPx(rad) + 18*label_font_scale
+      let max_h_dist = Math.max(calcLabelMarkerGapPx(rad), hh*2)
       let nb = hit_nat_ref.box
       let clearance_slots: Array<{
         anchor: LabelHorizontalAnchor

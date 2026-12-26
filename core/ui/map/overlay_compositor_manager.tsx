@@ -16,6 +16,7 @@ import { createPortal } from 'react-dom'
 import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import {
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
+  normaliseOverlayGraphRegionPreset,
   type OverlayCompositorWindow,
   type OverlayDateConfig,
   type OverlayGraphChartId,
@@ -181,20 +182,21 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
   let { t } = useLocalisation()
   let og_t = t.overlayGraph!
   let chart_meta = getOverlayChartMetaMap(og_t)
+  let region_preset = normaliseOverlayGraphRegionPreset(config.regionPreset)
 
   let [appearance_state, set_appearance_state] = useState<AppearanceOpenState | null>(null)
   let [context_menu, set_context_menu] = useState<ContextMenuState | null>(null)
   let [dragging_window_id, set_dragging_window_id] = useState<string | null>(null)
-  let [events_cache, set_events_cache] = useState<OverlayGraphEventsCache | null>(() => getCachedOverlayGraphEvents())
+  let [events_cache, set_events_cache] = useState<OverlayGraphEventsCache | null>(() => getCachedOverlayGraphEvents(region_preset))
   let [fetched_store, set_fetched_store] = useState<IndexedOverlayGraphStore | null>(null)
   let last_emitted_rects_sig_ref = useRef<string>('')
   let [load_error, set_load_error] = useState<string | null>(null)
   let [merge_target, set_merge_target] = useState<ActiveMergeTarget | null>(null)
   let merge_target_ref = useRef<ActiveMergeTarget | null>(null)
   let prev_nonce_ref = useRef<number>(appearance_open_nonce)
-  let [pyramids_cache, set_pyramids_cache] = useState<OverlayGraphPyramidsCache | null>(() => getCachedOverlayGraphPyramids(config.borderMode))
+  let [pyramids_cache, set_pyramids_cache] = useState<OverlayGraphPyramidsCache | null>(() => getCachedOverlayGraphPyramids(config.borderMode, region_preset))
   let right_down_pos_ref = useRef<{ x: number; y: number } | null>(null)
-  let [sectors_cache, set_sectors_cache] = useState<OverlayGraphSectorsCache | null>(() => getCachedOverlayGraphSectors(config.borderMode))
+  let [sectors_cache, set_sectors_cache] = useState<OverlayGraphSectorsCache | null>(() => getCachedOverlayGraphSectors(config.borderMode, region_preset))
   let [store_revision, set_store_revision] = useState<number>(0)
   let window_rects_ref = useRef<Map<string, DOMRect>>(new Map())
   let window_slots_ref = useRef<Map<string, OverlayGraphSlotLayout[]>>(new Map())
@@ -216,22 +218,35 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
   let needs_sectors = active_charts_set.has('sectors')
   let needs_events = active_charts_set.has('events')
 
-  let cached_store = getCachedOverlayGraphStore(config.borderMode, stadester_dataset)
+  let cached_store = getCachedOverlayGraphStore(config.borderMode, stadester_dataset, region_preset)
   let store: IndexedOverlayGraphStore | null = cached_store || (
     fetched_store &&
     fetched_store.border_mode === config.borderMode &&
-    fetched_store.stadester_dataset === stadester_dataset
+    fetched_store.stadester_dataset === stadester_dataset &&
+    fetched_store.region_preset === region_preset
       ? fetched_store
       : null
   )
 
-  let active_pyramids = getCachedOverlayGraphPyramids(config.borderMode) || (
-    pyramids_cache && pyramids_cache.border_mode === config.borderMode ? pyramids_cache : null
+  let active_pyramids = getCachedOverlayGraphPyramids(config.borderMode, region_preset) || (
+    pyramids_cache &&
+    pyramids_cache.border_mode === config.borderMode &&
+    normaliseOverlayGraphRegionPreset(pyramids_cache.region_preset) === region_preset
+      ? pyramids_cache
+      : null
   )
-  let active_sectors = getCachedOverlayGraphSectors(config.borderMode) || (
-    sectors_cache && sectors_cache.border_mode === config.borderMode ? sectors_cache : null
+  let active_sectors = getCachedOverlayGraphSectors(config.borderMode, region_preset) || (
+    sectors_cache &&
+    sectors_cache.border_mode === config.borderMode &&
+    normaliseOverlayGraphRegionPreset(sectors_cache.region_preset) === region_preset
+      ? sectors_cache
+      : null
   )
-  let active_events = getCachedOverlayGraphEvents() || events_cache
+  let active_events = getCachedOverlayGraphEvents(region_preset) || (
+    events_cache && normaliseOverlayGraphRegionPreset(events_cache.region_preset) === region_preset
+      ? events_cache
+      : null
+  )
 
   //Function body
   let emitOverlayRects = useCallback(() => {
@@ -405,13 +420,17 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
       ;(window as any).__overlayGraphReady = true
       return
     }
-    if (getCachedOverlayGraphStore(config.borderMode, stadester_dataset))
+    let cached = getCachedOverlayGraphStore(config.borderMode, stadester_dataset, region_preset)
+    if (cached) {
+      set_load_error(null)
+      set_fetched_store(cached)
       return
+    }
 
     let cancelled = false
     ;(window as any).__overlayGraphReady = false
 
-    fetchOverlayGraphStore(config.borderMode, stadester_dataset)
+    fetchOverlayGraphStore(config.borderMode, stadester_dataset, region_preset)
       .then((arg0_loaded) => {
         if (cancelled)
           return
@@ -428,19 +447,19 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
     return () => {
       cancelled = true
     }
-  }, [config.borderMode, config.enabled, stadester_dataset, store_revision])
+  }, [config.borderMode, config.enabled, region_preset, stadester_dataset, store_revision])
 
   //Lazily fetch Pyramids cache only when a window contains 'pyramids'
   useEffect(() => {
     if (!config.enabled || !needs_pyramids)
       return
-    let cached = getCachedOverlayGraphPyramids(config.borderMode)
+    let cached = getCachedOverlayGraphPyramids(config.borderMode, region_preset)
     if (cached) {
       set_pyramids_cache(cached)
       return
     }
     let cancelled = false
-    fetchOverlayGraphPyramids(config.borderMode)
+    fetchOverlayGraphPyramids(config.borderMode, region_preset)
       .then((arg0_data) => {
         if (!cancelled)
           set_pyramids_cache(arg0_data)
@@ -451,19 +470,19 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
     return () => {
       cancelled = true
     }
-  }, [config.borderMode, config.enabled, needs_pyramids, store_revision])
+  }, [config.borderMode, config.enabled, needs_pyramids, region_preset, store_revision])
 
   //Lazily fetch Sectors cache only when a window contains 'sectors'
   useEffect(() => {
     if (!config.enabled || !needs_sectors)
       return
-    let cached = getCachedOverlayGraphSectors(config.borderMode)
+    let cached = getCachedOverlayGraphSectors(config.borderMode, region_preset)
     if (cached) {
       set_sectors_cache(cached)
       return
     }
     let cancelled = false
-    fetchOverlayGraphSectors(config.borderMode)
+    fetchOverlayGraphSectors(config.borderMode, region_preset)
       .then((arg0_data) => {
         if (!cancelled)
           set_sectors_cache(arg0_data)
@@ -474,19 +493,19 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
     return () => {
       cancelled = true
     }
-  }, [config.borderMode, config.enabled, needs_sectors, store_revision])
+  }, [config.borderMode, config.enabled, needs_sectors, region_preset, store_revision])
 
-  //Lazily fetch Wikipedia Events cache only when a window contains 'events'
+  //Lazily fetch Historical Events cache only when a window contains 'events'
   useEffect(() => {
     if (!config.enabled || !needs_events)
       return
-    let cached = getCachedOverlayGraphEvents()
+    let cached = getCachedOverlayGraphEvents(region_preset)
     if (cached) {
       set_events_cache(cached)
       return
     }
     let cancelled = false
-    fetchOverlayGraphEvents()
+    fetchOverlayGraphEvents(region_preset)
       .then((arg0_data) => {
         if (!cancelled)
           set_events_cache(arg0_data)
@@ -497,7 +516,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
     return () => {
       cancelled = true
     }
-  }, [config.enabled, needs_events, store_revision])
+  }, [config.enabled, needs_events, region_preset, store_revision])
 
   let registerWindowRect = useCallback((
     arg0_id: string,

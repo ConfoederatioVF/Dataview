@@ -8,7 +8,11 @@
  * @module core/framework/overlay_graph/overlay_graph_extra_client
  */
 
-import type { OverlayGraphBorderMode } from '../geopng/types.ts'
+import {
+  normaliseOverlayGraphRegionPreset,
+  type OverlayGraphBorderMode,
+  type OverlayGraphRegionPresetId,
+} from '../geopng/types.ts'
 import type {
   OverlayGraphEventCategory,
   OverlayGraphEventItem,
@@ -72,8 +76,8 @@ export interface EvaluatedEventEntry {
   year: number
 }
 
-let events_cache: OverlayGraphEventsCache | null = null
-let events_in_flight: Promise<OverlayGraphEventsCache> | null = null
+let events_cache = new Map<string, OverlayGraphEventsCache>()
+let events_in_flight = new Map<string, Promise<OverlayGraphEventsCache>>()
 let pyramids_cache = new Map<string, OverlayGraphPyramidsCache>()
 let pyramids_in_flight = new Map<string, Promise<OverlayGraphPyramidsCache>>()
 let sectors_cache = new Map<string, OverlayGraphSectorsCache>()
@@ -87,8 +91,8 @@ let sectors_in_flight = new Map<string, Promise<OverlayGraphSectorsCache>>()
  */
 export function clearOverlayGraphExtraCaches (): void {
   //Function body
-  events_cache = null
-  events_in_flight = null
+  events_cache.clear()
+  events_in_flight.clear()
   pyramids_cache.clear()
   pyramids_in_flight.clear()
   sectors_cache.clear()
@@ -626,76 +630,105 @@ export function evaluateOverlaySectorsAtYear (
 
 
 /**
- * Fetches and caches the prebaked Wikipedia Historical Events cache.
+ * Fetches and caches the prebaked Historical Events dataset for a regional preset.
+ *
+ * @param {OverlayGraphRegionPresetId} [arg0_region_preset='world']
  *
  * @returns {Promise<OverlayGraphEventsCache>}
  */
-export function fetchOverlayGraphEvents (): Promise<OverlayGraphEventsCache> {
+export function fetchOverlayGraphEvents (
+  arg0_region_preset: OverlayGraphRegionPresetId = 'world'
+): Promise<OverlayGraphEventsCache> {
+  //Convert from parameters
+  let region_preset = normaliseOverlayGraphRegionPreset(arg0_region_preset)
+
+  //Declare local instance variables
+  let cached = events_cache.get(region_preset)
+
   //Guard clauses
-  if (events_cache)
-    return Promise.resolve(events_cache)
-  if (events_in_flight)
-    return events_in_flight
+  if (cached)
+    return Promise.resolve(cached)
+  let existing = events_in_flight.get(region_preset)
+  if (existing)
+    return existing
 
   //Function body
-  events_in_flight = fetch('/api/overlay-graph/events', { cache: 'no-cache' })
+  let url = region_preset !== 'world'
+    ? `/api/overlay-graph/events?region=${encodeURIComponent(region_preset)}`
+    : '/api/overlay-graph/events'
+  let promise = fetch(url, { cache: 'no-cache' })
     .then((arg0_res) => {
       if (!arg0_res.ok)
         throw new Error(`HTTP ${arg0_res.status}`)
       return arg0_res.json() as Promise<OverlayGraphEventsCache>
     })
     .then((arg0_data) => {
-      events_cache = arg0_data
-      return arg0_data
+      let tagged: OverlayGraphEventsCache = {
+        ...arg0_data,
+        region_preset: arg0_data.region_preset || region_preset,
+      }
+      events_cache.set(region_preset, tagged)
+      return tagged
     })
     .finally(() => {
-      events_in_flight = null
+      events_in_flight.delete(region_preset)
     })
 
+  events_in_flight.set(region_preset, promise)
+
   //Return statement
-  return events_in_flight
+  return promise
 }
 
 
 /**
- * Fetches and caches the prebaked Population Pyramids dataset for a border mode.
+ * Fetches and caches the prebaked Population Pyramids dataset for a border mode and regional preset.
  *
  * @param {OverlayGraphBorderMode} arg0_border_mode
+ * @param {OverlayGraphRegionPresetId} [arg1_region_preset='world']
  *
  * @returns {Promise<OverlayGraphPyramidsCache>}
  */
 export function fetchOverlayGraphPyramids (
-  arg0_border_mode: OverlayGraphBorderMode
+  arg0_border_mode: OverlayGraphBorderMode,
+  arg1_region_preset: OverlayGraphRegionPresetId = 'world'
 ): Promise<OverlayGraphPyramidsCache> {
   //Convert from parameters
   let border_mode: OverlayGraphBorderMode = arg0_border_mode === 'dejure' ? 'dejure' : 'defacto'
+  let region_preset = normaliseOverlayGraphRegionPreset(arg1_region_preset)
 
   //Declare local instance variables
-  let cached = pyramids_cache.get(border_mode)
+  let key = `${region_preset}|${border_mode}`
+  let cached = pyramids_cache.get(key)
 
   //Guard clauses
   if (cached)
     return Promise.resolve(cached)
-  let existing = pyramids_in_flight.get(border_mode)
+  let existing = pyramids_in_flight.get(key)
   if (existing)
     return existing
 
   //Function body
-  let promise = fetch(`/api/overlay-graph/pyramids?borders=${encodeURIComponent(border_mode)}`, { cache: 'no-cache' })
+  let region_suffix = region_preset !== 'world' ? `&region=${encodeURIComponent(region_preset)}` : ''
+  let promise = fetch(`/api/overlay-graph/pyramids?borders=${encodeURIComponent(border_mode)}${region_suffix}`, { cache: 'no-cache' })
     .then((arg0_res) => {
       if (!arg0_res.ok)
         throw new Error(`HTTP ${arg0_res.status}`)
       return arg0_res.json() as Promise<OverlayGraphPyramidsCache>
     })
     .then((arg0_data) => {
-      pyramids_cache.set(border_mode, arg0_data)
-      return arg0_data
+      let tagged: OverlayGraphPyramidsCache = {
+        ...arg0_data,
+        region_preset: arg0_data.region_preset || region_preset,
+      }
+      pyramids_cache.set(key, tagged)
+      return tagged
     })
     .finally(() => {
-      pyramids_in_flight.delete(border_mode)
+      pyramids_in_flight.delete(key)
     })
 
-  pyramids_in_flight.set(border_mode, promise)
+  pyramids_in_flight.set(key, promise)
 
   //Return statement
   return promise
@@ -703,44 +736,53 @@ export function fetchOverlayGraphPyramids (
 
 
 /**
- * Fetches and caches the prebaked Sectoral Breakdown dataset for a border mode.
+ * Fetches and caches the prebaked Sectoral Breakdown dataset for a border mode and regional preset.
  *
  * @param {OverlayGraphBorderMode} arg0_border_mode
+ * @param {OverlayGraphRegionPresetId} [arg1_region_preset='world']
  *
  * @returns {Promise<OverlayGraphSectorsCache>}
  */
 export function fetchOverlayGraphSectors (
-  arg0_border_mode: OverlayGraphBorderMode
+  arg0_border_mode: OverlayGraphBorderMode,
+  arg1_region_preset: OverlayGraphRegionPresetId = 'world'
 ): Promise<OverlayGraphSectorsCache> {
   //Convert from parameters
   let border_mode: OverlayGraphBorderMode = arg0_border_mode === 'dejure' ? 'dejure' : 'defacto'
+  let region_preset = normaliseOverlayGraphRegionPreset(arg1_region_preset)
 
   //Declare local instance variables
-  let cached = sectors_cache.get(border_mode)
+  let key = `${region_preset}|${border_mode}`
+  let cached = sectors_cache.get(key)
 
   //Guard clauses
   if (cached)
     return Promise.resolve(cached)
-  let existing = sectors_in_flight.get(border_mode)
+  let existing = sectors_in_flight.get(key)
   if (existing)
     return existing
 
   //Function body
-  let promise = fetch(`/api/overlay-graph/sectors?borders=${encodeURIComponent(border_mode)}`, { cache: 'no-cache' })
+  let region_suffix = region_preset !== 'world' ? `&region=${encodeURIComponent(region_preset)}` : ''
+  let promise = fetch(`/api/overlay-graph/sectors?borders=${encodeURIComponent(border_mode)}${region_suffix}`, { cache: 'no-cache' })
     .then((arg0_res) => {
       if (!arg0_res.ok)
         throw new Error(`HTTP ${arg0_res.status}`)
       return arg0_res.json() as Promise<OverlayGraphSectorsCache>
     })
     .then((arg0_data) => {
-      sectors_cache.set(border_mode, arg0_data)
-      return arg0_data
+      let tagged: OverlayGraphSectorsCache = {
+        ...arg0_data,
+        region_preset: arg0_data.region_preset || region_preset,
+      }
+      sectors_cache.set(key, tagged)
+      return tagged
     })
     .finally(() => {
-      sectors_in_flight.delete(border_mode)
+      sectors_in_flight.delete(key)
     })
 
-  sectors_in_flight.set(border_mode, promise)
+  sectors_in_flight.set(key, promise)
 
   //Return statement
   return promise
@@ -748,49 +790,62 @@ export function fetchOverlayGraphSectors (
 
 
 /**
- * Synchronously returns the RAM-cached Wikipedia Historical Events dataset, if loaded.
+ * Synchronously returns the RAM-cached Historical Events dataset for a regional preset, if loaded.
+ *
+ * @param {OverlayGraphRegionPresetId} [arg0_region_preset='world']
  *
  * @returns {OverlayGraphEventsCache | null}
  */
-export function getCachedOverlayGraphEvents (): OverlayGraphEventsCache | null {
+export function getCachedOverlayGraphEvents (
+  arg0_region_preset: OverlayGraphRegionPresetId = 'world'
+): OverlayGraphEventsCache | null {
+  //Convert from parameters
+  let region_preset = normaliseOverlayGraphRegionPreset(arg0_region_preset)
+
   //Return statement
-  return events_cache
+  return events_cache.get(region_preset) || null
 }
 
 
 /**
- * Synchronously returns the RAM-cached Population Pyramids dataset for a border mode, if loaded.
+ * Synchronously returns the RAM-cached Population Pyramids dataset for a border mode and regional preset, if loaded.
  *
  * @param {OverlayGraphBorderMode} arg0_border_mode
+ * @param {OverlayGraphRegionPresetId} [arg1_region_preset='world']
  *
  * @returns {OverlayGraphPyramidsCache | null}
  */
 export function getCachedOverlayGraphPyramids (
-  arg0_border_mode: OverlayGraphBorderMode
+  arg0_border_mode: OverlayGraphBorderMode,
+  arg1_region_preset: OverlayGraphRegionPresetId = 'world'
 ): OverlayGraphPyramidsCache | null {
   //Convert from parameters
   let border_mode: OverlayGraphBorderMode = arg0_border_mode === 'dejure' ? 'dejure' : 'defacto'
+  let region_preset = normaliseOverlayGraphRegionPreset(arg1_region_preset)
 
   //Return statement
-  return pyramids_cache.get(border_mode) || null
+  return pyramids_cache.get(`${region_preset}|${border_mode}`) || null
 }
 
 
 /**
- * Synchronously returns the RAM-cached Sectoral Breakdown dataset for a border mode, if loaded.
+ * Synchronously returns the RAM-cached Sectoral Breakdown dataset for a border mode and regional preset, if loaded.
  *
  * @param {OverlayGraphBorderMode} arg0_border_mode
+ * @param {OverlayGraphRegionPresetId} [arg1_region_preset='world']
  *
  * @returns {OverlayGraphSectorsCache | null}
  */
 export function getCachedOverlayGraphSectors (
-  arg0_border_mode: OverlayGraphBorderMode
+  arg0_border_mode: OverlayGraphBorderMode,
+  arg1_region_preset: OverlayGraphRegionPresetId = 'world'
 ): OverlayGraphSectorsCache | null {
   //Convert from parameters
   let border_mode: OverlayGraphBorderMode = arg0_border_mode === 'dejure' ? 'dejure' : 'defacto'
+  let region_preset = normaliseOverlayGraphRegionPreset(arg1_region_preset)
 
   //Return statement
-  return sectors_cache.get(border_mode) || null
+  return sectors_cache.get(`${region_preset}|${border_mode}`) || null
 }
 
 

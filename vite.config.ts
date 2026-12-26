@@ -100,7 +100,7 @@ function dataviewBackendPlugin (): Plugin {
       //Declare local instance variables
       let get_local_origin = () => {
         let addr = server.httpServer?.address()
-        let port = (addr && typeof addr === 'object' && addr.port) ? addr.port : 15000
+        let port = (addr && typeof addr === 'object' && addr.port) ? addr.port : 15001
         return `http://127.0.0.1:${port}`
       }
 
@@ -338,7 +338,7 @@ function dataviewBackendPlugin (): Plugin {
 
       let get_dev_local_origin = () => {
         let addr = server.httpServer?.address()
-        let port = (addr && typeof addr === 'object' && addr.port) ? addr.port : 15000
+        let port = (addr && typeof addr === 'object' && addr.port) ? addr.port : 15001
         return `http://127.0.0.1:${port}`
       }
 
@@ -949,7 +949,7 @@ export default defineConfig({
     ],
   },
   server: {
-    port: 15000,
+    port: 15001,
     strictPort: true,
     host: true,
     allowedHosts: true,
@@ -979,7 +979,7 @@ export default defineConfig({
     },
   },
   preview: {
-    port: 15000,
+    port: 15001,
     strictPort: true,
     host: true,
     allowedHosts: true,

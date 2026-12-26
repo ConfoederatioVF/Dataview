@@ -11,6 +11,7 @@
 import {
   DEFAULT_UNIFIED_TIERS,
   normaliseBorderDatasetId,
+  normaliseOverlayGraphRegionPreset,
   type AppMode,
   type BinningConfig,
   type BoundsMode,
@@ -364,6 +365,9 @@ export function mergeInitialStateWithSavedSettings (
         ...(url_og || {}),
         ...(url_og?.enabled === undefined && saved.overlayGraph.enabled !== undefined
           ? { enabled: saved.overlayGraph.enabled }
+          : {}),
+        ...(url_og?.regionPreset === undefined && saved.overlayGraph.regionPreset
+          ? { regionPreset: saved.overlayGraph.regionPreset }
           : {}),
         ...(url_og?.chartOrder === undefined && saved.overlayGraph.chartOrder
           ? { chartOrder: [...saved.overlayGraph.chartOrder] }
@@ -864,6 +868,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (typeof rog.enabled === 'boolean') og.enabled = rog.enabled
     if (rog.borderMode === 'defacto' || rog.borderMode === 'dejure')
       og.borderMode = rog.borderMode as OverlayGraphBorderMode
+    if (typeof rog.regionPreset === 'string' && rog.regionPreset.trim())
+      og.regionPreset = normaliseOverlayGraphRegionPreset(rog.regionPreset)
     if (typeof rog.locked === 'boolean') og.locked = rog.locked
     let eb_w = clampFiniteNumber(rog.eventBoxWidthPx, 160, 1200)
     if (eb_w !== undefined) og.eventBoxWidthPx = Math.round(eb_w)

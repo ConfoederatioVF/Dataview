@@ -705,10 +705,10 @@ export function placeColumnarViewportLabels (
     let prev_sticky = tb_sticky ? tb_sticky.get(s_idx) : undefined
     let chosen_slot = -1
 
-    //0. Playback-only sticky custom slot: preserve exact previous wedge / Ring 1–4 placement when still strictly zero-occlusion
+    //0. Playback-only sticky custom slot: preserve exact previous envelope placement when still clear & within 1 line height
     if (prev_sticky && prev_sticky.has_custom_offset) {
       if (
-        computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box) &&
+        computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box, rad) &&
         (!use_collision || !collidesLabelBoxesInGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, tight_pad_y, tight_pad_x))
       ) {
         chosen_slot = 99
@@ -876,10 +876,10 @@ export function placeColumnarViewportLabels (
       !collidesLabelBoxesInGrid(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2, tight_pad_y, tight_pad_x)
     )
 
-    //Playback-only sticky custom slot: keep prior envelope placement stable across frames when still clear
+    //Playback-only sticky custom slot: keep prior envelope placement stable across frames when still clear & within 1 line height
     if (prev_sticky && prev_sticky.has_custom_offset && arg2_tier !== 1) {
       if (
-        computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box) &&
+        computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box, rad) &&
         (is_major_cap ? isTightTextClear(tmp_slot_box) : isStrictClear(tmp_slot_box))
       ) {
         chosen_slot = 99

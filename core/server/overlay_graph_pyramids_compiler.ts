@@ -11,7 +11,6 @@
 import fs from 'fs'
 import path from 'path'
 import { UfDate } from '../framework/utils/uf_date.ts'
-import { FilepathDefines } from './filepath_defines.ts'
 import {
   decodeSubadminGeometry,
   initPolityAccumulator,
@@ -36,9 +35,9 @@ import {
   getOrBuildRasterCubeAsync,
 } from './raster_cube_service.ts'
 import { computePackedScanlineSpans } from './raster_scanline.ts'
+import { getOverlayGraphCacheDir } from './overlay_graph_region_mask.ts'
 
 let MAX_PYRAMID_POLITIES_PER_YEAR = 15
-let PROJECT_ROOT = path.resolve(import.meta.dirname, '../..')
 
 
 /**
@@ -291,16 +290,20 @@ export async function compileOverlayGraphPyramidsAsync (
  * Resolves the on-disk gzip cache path for a border mode's Population Pyramids overlay cache.
  *
  * @param {OverlayGraphCacheBorderMode} arg0_border_mode
+ * @param {string | null} [arg1_region_preset='world']
  *
  * @returns {string}
  */
-export function getPyramidsCachePath (arg0_border_mode: OverlayGraphCacheBorderMode): string {
+export function getPyramidsCachePath (
+  arg0_border_mode: OverlayGraphCacheBorderMode,
+  arg1_region_preset?: string | null
+): string {
   //Convert from parameters
   let border_mode = arg0_border_mode === 'dejure' ? 'dejure' : 'defacto'
+  let region_preset = arg1_region_preset
 
   //Declare local instance variables
-  let defines = FilepathDefines.get()
-  let dir = defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', 'overlay_graph')
+  let dir = getOverlayGraphCacheDir(region_preset)
 
   //Return statement
   return path.join(dir, `overlay_graph_pyramids_${border_mode}.json.gz`)

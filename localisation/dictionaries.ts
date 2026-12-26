@@ -838,9 +838,11 @@ export interface LocalisationConfig {
     chartEventsTitle?: string
     chartNeContinentTitle?: string
     chartNeCount: string
+    chartNeSubregionTitle?: string
     chartNeTitle: string
     chartNwContinentTitle?: string
     chartNwCount: string
+    chartNwSubregionTitle?: string
     chartNwTitle: string
     chartPyramidsCount?: string
     chartPyramidsTitle?: string
@@ -850,6 +852,7 @@ export interface LocalisationConfig {
     chartSectorsTitle?: string
     chartSwContinentTitle?: string
     chartSwCount: string
+    chartSwSubregionTitle?: string
     chartSwTitle: string
     chartTileArea?: string
     chartTileCities?: string
@@ -927,6 +930,20 @@ export interface LocalisationConfig {
     presetScopeGraph?: string
     pyramidFemale?: string
     pyramidMale?: string
+    regionAfrica?: string
+    regionAncientNearEastAndIndia?: string
+    regionEurope?: string
+    regionIndia?: string
+    regionPreColumbianMesoamerica?: string
+    regionPreset?: string
+    regionShortAfrica?: string
+    regionShortAncientNearEastAndIndia?: string
+    regionShortEurope?: string
+    regionShortIndia?: string
+    regionShortPreColumbianMesoamerica?: string
+    regionShortSpringAndAutumnPeriod?: string
+    regionSpringAndAutumnPeriod?: string
+    regionWorld?: string
     resetAppearance: string
     resetLayout: string
     rightClickHint: string

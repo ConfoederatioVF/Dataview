@@ -135,24 +135,33 @@ export function getStadesterCacheVersion (arg0_dataset: string): string {
 
 
 /**
- * Returns the active cache-busting version token for an Overlay Graph `(border_mode, stadester_dataset)` pair.
+ * Returns the active cache-busting version token for an Overlay Graph `(border_mode, stadester_dataset, region_preset)` tuple.
  *
  * @param {string} arg0_border_mode
  * @param {string} arg1_stadester_dataset
+ * @param {string} [arg2_region_preset='world']
  *
  * @returns {string}
  */
 export function getOverlayGraphCacheVersion (
   arg0_border_mode: string,
-  arg1_stadester_dataset: string
+  arg1_stadester_dataset: string,
+  arg2_region_preset: string = 'world'
 ): string {
   //Convert from parameters
   let border_mode = String(arg0_border_mode || 'defacto').toLowerCase() === 'dejure' ? 'dejure' : 'defacto'
+  let region_preset = String(arg2_region_preset || 'world').trim().toLowerCase() || 'world'
   let stem = normaliseDatasetStem(arg1_stadester_dataset || 'stadester_2.0')
 
   //Function body
   ensureWindowHydrated()
 
+  let regional_key = `${region_preset}|${border_mode}|${stem}`
+  if (overlay_graph_versions[regional_key])
+    return overlay_graph_versions[regional_key]
+
   //Return statement
-  return overlay_graph_versions[`${border_mode}|${stem}`] || stadester_versions[stem] || ''
+  return region_preset === 'world'
+    ? (overlay_graph_versions[`${border_mode}|${stem}`] || stadester_versions[stem] || '')
+    : (stadester_versions[stem] || '')
 }

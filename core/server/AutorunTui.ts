@@ -131,7 +131,7 @@ let DEFAULT_AUTORUN_CONFIG: AutorunConfig = {
   max_old_space_size_mb: 16384,
   max_supervisor_restarts: 5,
   oom_report_dir: 'tests',
-  port: 15000,
+  port: 15001,
   port_wait_timeout_ms: 10000,
   restart_delay_ms: 2000,
   uv_threadpool_size: 12,

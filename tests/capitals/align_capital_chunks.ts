@@ -228,7 +228,7 @@ let CURATED_CITY_ALIASES: Record<string, string | string[]> = {
   'dodong': 'Yongamsanseong-South Korea',
   'dongmo': 'Dunhua-China',
   'durjaya': 'Guwahati-India',
-  'episkopi cantonment': 'Limassol-Cyprus',
+  'episkopi cantonment': 'Episkopi Cantonment-Akrotiri and Dhekelia',
   'famaka': 'Fazogli-Sudan',
   'farim': 'Sârî-Iran',
   'florynka': 'Krynica-Zdrój-Poland',

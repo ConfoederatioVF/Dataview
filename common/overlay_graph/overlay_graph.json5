@@ -6,6 +6,7 @@
   defaultBorderMode: 'defacto',
   defaultChartOrder: ['economy', 'population', 'gini', 'cities'],
   defaultEventBoxWidthPx: 540,
+  defaultRegionPreset: 'world',
   defaultCounts: {
     area: 20,
     maxCount: 50,

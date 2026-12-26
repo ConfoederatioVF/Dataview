@@ -5,7 +5,7 @@ import { UfDate } from '../../core/framework/utils/uf_date.ts'
 import { parseNaissanceKeyframes } from '../../core/server/atlas_naissance_loader.ts'
 import { readPackedString } from '../../core/server/stadester_binary_format.ts'
 import { loadBinaryStore } from '../../core/server/stadester_compiler.ts'
-import { loadCapitalChunks } from '../october26.2/capitals/capital_chunks_manager.ts'
+import { loadCapitalChunks } from '../26.10.1/capitals/capital_chunks_manager.ts'
 
 interface CoverageSegment {
   end_frac: number

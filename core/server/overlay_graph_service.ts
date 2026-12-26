@@ -8,6 +8,11 @@
 import fs from 'fs'
 import zlib from 'zlib'
 import {
+  OVERLAY_GRAPH_REGION_PRESET_IDS,
+  normaliseOverlayGraphRegionPreset,
+  type OverlayGraphRegionPresetId,
+} from '../framework/geopng/types.ts'
+import {
   compileOverlayGraphCities,
   compileOverlayGraphPolities,
   getCitiesCachePath,
@@ -23,6 +28,12 @@ import {
   compileOverlayGraphPyramidsAsync,
   getPyramidsCachePath,
 } from './overlay_graph_pyramids_compiler.ts'
+import {
+  compileRegionalOverlayCities,
+  compileRegionalOverlayPyramidsAsync,
+  compileRegionalOverlaySectorsAsync,
+  compileRegionalPolitiesAndTotals,
+} from './overlay_graph_regional_compiler.ts'
 import {
   compileOverlayGraphSectorsAsync,
   getSectorsCachePath,
@@ -86,38 +97,41 @@ registerBinaryStoreSwapListener(() => {
  *
  * @param {OverlayGraphCacheBorderMode} arg0_border_mode
  * @param {string} [arg1_stadester_dataset]
+ * @param {string | null} [arg2_region_preset='world']
  *
  * @returns {Promise<ServedOverlayGraphPayload>}
  */
 export async function getOverlayGraphCombinedWireAsync (
   arg0_border_mode: OverlayGraphCacheBorderMode,
-  arg1_stadester_dataset?: string
+  arg1_stadester_dataset?: string,
+  arg2_region_preset?: string | null
 ): Promise<ServedOverlayGraphPayload> {
   //Convert from parameters
   let border_mode: OverlayGraphCacheBorderMode = arg0_border_mode === 'dejure' ? 'dejure' : 'defacto'
+  let region_preset: OverlayGraphRegionPresetId = normaliseOverlayGraphRegionPreset(arg2_region_preset)
   let settings = loadOverlayGraphPrebakeSettings()
   let stadester_dataset = (arg1_stadester_dataset || settings.defaultStadesterDataset || 'stadester_2.0').trim()
 
   //Declare local instance variables
-  let cities_path = getCitiesCachePath(stadester_dataset)
-  let polities_path = getPolityCachePath(border_mode)
-  let wire_key = `${border_mode}|${stadester_dataset}`
-  let world_totals_path = getWorldTotalsCachePath()
+  let cities_path = getCitiesCachePath(stadester_dataset, region_preset)
+  let polities_path = getPolityCachePath(border_mode, region_preset)
+  let wire_key = `${region_preset}|${border_mode}|${stadester_dataset}`
+  let world_totals_path = getWorldTotalsCachePath(region_preset)
 
   //Function body
   if (!fs.existsSync(polities_path))
-    await ensurePolitiesCompiledSingleFlight(border_mode)
+    await ensurePolitiesCompiledSingleFlight(border_mode, region_preset)
 
   if (!fs.existsSync(cities_path))
-    await ensureCitiesCompiledSingleFlight(stadester_dataset)
+    await ensureCitiesCompiledSingleFlight(stadester_dataset, region_preset)
 
   if (!fs.existsSync(world_totals_path)) {
-    await ensureWorldTotalsCompiledSingleFlight()
+    await ensureWorldTotalsCompiledSingleFlight(region_preset)
   } else {
     let current_wt = readCachedGzipJson(world_totals_path, world_totals_ram_cache)
     if (!Array.isArray(current_wt?.continents) || current_wt.continents.length === 0) {
       world_totals_ram_cache.delete(world_totals_path)
-      await ensureWorldTotalsCompiledSingleFlight()
+      await ensureWorldTotalsCompiledSingleFlight(region_preset)
     }
   }
 
@@ -145,6 +159,7 @@ export async function getOverlayGraphCombinedWireAsync (
     border_mode,
     cities,
     polities,
+    ...(region_preset !== 'world' ? { region_preset } : {}),
     stadester_dataset,
     version: 1,
     world_totals,
@@ -152,9 +167,9 @@ export async function getOverlayGraphCombinedWireAsync (
 
   let raw_buf = Buffer.from(JSON.stringify(payload), 'utf-8')
   let gzip_buf = zlib.gzipSync(raw_buf, { level: 6 })
-  let etag = `"og-${border_mode}-${Math.round(pol_stat.mtimeMs)}-${Math.round(cit_stat.mtimeMs)}-${wt_stat ? Math.round(wt_stat.mtimeMs) : 0}"`
+  let etag = `"og-${region_preset}-${border_mode}-${Math.round(pol_stat.mtimeMs)}-${Math.round(cit_stat.mtimeMs)}-${wt_stat ? Math.round(wt_stat.mtimeMs) : 0}"`
 
-  if (combined_wire_cache.size >= 8) {
+  if (combined_wire_cache.size >= 24) {
     let oldest = combined_wire_cache.keys().next().value
     if (oldest !== undefined)
       combined_wire_cache.delete(oldest)
@@ -168,7 +183,7 @@ export async function getOverlayGraphCombinedWireAsync (
 
 /**
  * Returns compact URL-safe cache version tokens (`<pol_mtime>_<cit_mtime>_<wt_mtime>`) for all
- * active Overlay Graph `(border_mode|dataset)` pairs so clients can cache-bust CDN/proxy URLs automatically.
+ * active Overlay Graph `(region_preset|border_mode|dataset)` pairs so clients can cache-bust CDN/proxy URLs automatically.
  *
  * @param {string[]} [arg0_stadester_datasets]
  *
@@ -193,19 +208,25 @@ export function getOverlayGraphVersionTokens (arg0_stadester_datasets?: string[]
       return '0'
     }
   }
-  let wt_token = statToken(getWorldTotalsCachePath())
 
   //Function body
-  for (let i = 0; i < border_modes.length; i++) {
-    let bm = border_modes[i]
-    let pol_token = statToken(getPolityCachePath(bm))
-    for (let x = 0; x < datasets.length; x++) {
-      let raw_ds = String(datasets[x] || '').trim()
-      let stem = raw_ds.endsWith('.json') ? raw_ds.slice(0, -5) : raw_ds
-      if (!stem)
-        continue
-      let cit_token = statToken(getCitiesCachePath(stem))
-      result[`${bm}|${stem}`] = `${pol_token}-${cit_token}-${wt_token}`
+  for (let r = 0; r < OVERLAY_GRAPH_REGION_PRESET_IDS.length; r++) {
+    let region_preset = OVERLAY_GRAPH_REGION_PRESET_IDS[r]
+    let wt_token = statToken(getWorldTotalsCachePath(region_preset))
+    for (let i = 0; i < border_modes.length; i++) {
+      let bm = border_modes[i]
+      let pol_token = statToken(getPolityCachePath(bm, region_preset))
+      for (let x = 0; x < datasets.length; x++) {
+        let raw_ds = String(datasets[x] || '').trim()
+        let stem = raw_ds.endsWith('.json') ? raw_ds.slice(0, -5) : raw_ds
+        if (!stem)
+          continue
+        let cit_token = statToken(getCitiesCachePath(stem, region_preset))
+        let tok = `${pol_token}-${cit_token}-${wt_token}`
+        if (region_preset === 'world')
+          result[`${bm}|${stem}`] = tok
+        result[`${region_preset}|${bm}|${stem}`] = tok
+      }
     }
   }
 
@@ -215,14 +236,19 @@ export function getOverlayGraphVersionTokens (arg0_stadester_datasets?: string[]
 
 
 /**
- * Returns on-disk status for all prebaked Overlay Graph cache files.
+ * Returns on-disk status for all prebaked Overlay Graph cache files for a given regional preset.
  *
  * @param {string} [arg0_stadester_dataset]
+ * @param {string | null} [arg1_region_preset='world']
  *
  * @returns {OverlayGraphCacheStatus}
  */
-export function getOverlayGraphCacheStatus (arg0_stadester_dataset?: string): OverlayGraphCacheStatus {
+export function getOverlayGraphCacheStatus (
+  arg0_stadester_dataset?: string,
+  arg1_region_preset?: string | null
+): OverlayGraphCacheStatus {
   //Convert from parameters
+  let region_preset: OverlayGraphRegionPresetId = normaliseOverlayGraphRegionPreset(arg1_region_preset)
   let settings = loadOverlayGraphPrebakeSettings()
   let dataset = (arg0_stadester_dataset || settings.defaultStadesterDataset || 'stadester_2.0').trim()
 
@@ -230,18 +256,18 @@ export function getOverlayGraphCacheStatus (arg0_stadester_dataset?: string): Ov
   let cities_map: Record<string, OverlayGraphCacheStatusEntry> = {}
 
   //Function body
-  cities_map[dataset] = inspectCacheFile(getCitiesCachePath(dataset))
+  cities_map[dataset] = inspectCacheFile(getCitiesCachePath(dataset, region_preset))
 
   //Return statement
   return {
     cities: cities_map,
-    defacto: inspectCacheFile(getPolityCachePath('defacto')),
-    dejure: inspectCacheFile(getPolityCachePath('dejure')),
-    events: inspectEventsPlaintextStatus(),
-    pyramids_defacto: inspectCacheFile(getPyramidsCachePath('defacto')),
-    pyramids_dejure: inspectCacheFile(getPyramidsCachePath('dejure')),
-    sectors_defacto: inspectCacheFile(getSectorsCachePath('defacto')),
-    sectors_dejure: inspectCacheFile(getSectorsCachePath('dejure')),
+    defacto: inspectCacheFile(getPolityCachePath('defacto', region_preset)),
+    dejure: inspectCacheFile(getPolityCachePath('dejure', region_preset)),
+    events: inspectEventsPlaintextStatus(region_preset),
+    pyramids_defacto: inspectCacheFile(getPyramidsCachePath('defacto', region_preset)),
+    pyramids_dejure: inspectCacheFile(getPyramidsCachePath('dejure', region_preset)),
+    sectors_defacto: inspectCacheFile(getSectorsCachePath('defacto', region_preset)),
+    sectors_dejure: inspectCacheFile(getSectorsCachePath('dejure', region_preset)),
   }
 }
 
@@ -252,24 +278,29 @@ export function getOverlayGraphCacheStatus (arg0_stadester_dataset?: string): Ov
  *
  * @param {'events' | 'pyramids' | 'sectors'} arg0_kind
  * @param {OverlayGraphCacheBorderMode} [arg1_border_mode='defacto']
+ * @param {string | null} [arg2_region_preset='world']
  *
  * @returns {Promise<ServedOverlayGraphPayload>}
  */
 export async function getOverlayGraphExtraWireAsync (
   arg0_kind: 'events' | 'pyramids' | 'sectors',
-  arg1_border_mode?: OverlayGraphCacheBorderMode
+  arg1_border_mode?: OverlayGraphCacheBorderMode,
+  arg2_region_preset?: string | null
 ): Promise<ServedOverlayGraphPayload> {
   //Convert from parameters
   let border_mode: OverlayGraphCacheBorderMode = arg1_border_mode === 'dejure' ? 'dejure' : 'defacto'
   let kind = arg0_kind
+  let region_preset: OverlayGraphRegionPresetId = normaliseOverlayGraphRegionPreset(arg2_region_preset)
 
   //Declare local instance variables
-  let file_path = kind === 'pyramids' ? getPyramidsCachePath(border_mode) : getSectorsCachePath(border_mode)
-  let wire_key = kind === 'events' ? 'events' : `${kind}|${border_mode}`
+  let file_path = kind === 'pyramids'
+    ? getPyramidsCachePath(border_mode, region_preset)
+    : getSectorsCachePath(border_mode, region_preset)
+  let wire_key = kind === 'events' ? `events|${region_preset}` : `${kind}|${region_preset}|${border_mode}`
 
   //Function body
   if (kind === 'events') {
-    let pt_sig = getEventsPlaintextSignature()
+    let pt_sig = getEventsPlaintextSignature(region_preset)
     let existing_events = extra_wire_cache.get(wire_key)
     if (existing_events && existing_events.sig === pt_sig.sig) {
       return {
@@ -279,12 +310,12 @@ export async function getOverlayGraphExtraWireAsync (
       }
     }
 
-    let events_payload = loadOverlayGraphEventsFromPlaintext()
+    let events_payload = loadOverlayGraphEventsFromPlaintext(region_preset)
     let raw_buf = Buffer.from(JSON.stringify(events_payload), 'utf-8')
     let gzip_buf = zlib.gzipSync(raw_buf, { level: 6 })
-    let etag = `"og-events-plaintext-${pt_sig.latest_mtime_ms}-${pt_sig.total_bytes}"`
+    let etag = `"og-events-${region_preset}-${pt_sig.latest_mtime_ms}-${pt_sig.total_bytes}"`
 
-    if (extra_wire_cache.size >= 12) {
+    if (extra_wire_cache.size >= 48) {
       let oldest = extra_wire_cache.keys().next().value
       if (oldest !== undefined)
         extra_wire_cache.delete(oldest)
@@ -302,10 +333,17 @@ export async function getOverlayGraphExtraWireAsync (
       await existing_job
     } else {
       let job = (async () => {
-        if (kind === 'pyramids')
-          await compileOverlayGraphPyramidsAsync([border_mode])
-        else
-          await compileOverlayGraphSectorsAsync([border_mode])
+        if (region_preset === 'world') {
+          if (kind === 'pyramids')
+            await compileOverlayGraphPyramidsAsync([border_mode])
+          else
+            await compileOverlayGraphSectorsAsync([border_mode])
+        } else {
+          if (kind === 'pyramids')
+            await compileRegionalOverlayPyramidsAsync([region_preset], [border_mode])
+          else
+            await compileRegionalOverlaySectorsAsync([region_preset], [border_mode])
+        }
       })().finally(() => {
         in_flight_compiles.delete(compile_key)
       })
@@ -327,9 +365,9 @@ export async function getOverlayGraphExtraWireAsync (
 
   let gzip_buf = fs.readFileSync(file_path)
   let raw_buf = zlib.gunzipSync(gzip_buf)
-  let etag = `"og-${kind}-${border_mode}-${Math.round(st.mtimeMs)}"`
+  let etag = `"og-${kind}-${region_preset}-${border_mode}-${Math.round(st.mtimeMs)}"`
 
-  if (extra_wire_cache.size >= 12) {
+  if (extra_wire_cache.size >= 48) {
     let oldest = extra_wire_cache.keys().next().value
     if (oldest !== undefined)
       extra_wire_cache.delete(oldest)
@@ -345,15 +383,20 @@ export async function getOverlayGraphExtraWireAsync (
  * Single-flight wrapper ensuring concurrent requests do not compile the same city cache twice.
  *
  * @param {string} arg0_dataset
+ * @param {OverlayGraphRegionPresetId} arg1_region_preset
  *
  * @returns {Promise<void>}
  */
-function ensureCitiesCompiledSingleFlight (arg0_dataset: string): Promise<void> {
+function ensureCitiesCompiledSingleFlight (
+  arg0_dataset: string,
+  arg1_region_preset: OverlayGraphRegionPresetId
+): Promise<void> {
   //Convert from parameters
   let dataset = arg0_dataset
+  let region_preset = arg1_region_preset
 
   //Declare local instance variables
-  let key = `cities:${dataset}`
+  let key = `cities:${region_preset}:${dataset}`
   let existing = in_flight_compiles.get(key)
 
   //Guard clauses
@@ -362,7 +405,10 @@ function ensureCitiesCompiledSingleFlight (arg0_dataset: string): Promise<void> 
 
   //Function body
   let promise = Promise.resolve().then(() => {
-    compileOverlayGraphCities(dataset)
+    if (region_preset === 'world')
+      compileOverlayGraphCities(dataset)
+    else
+      compileRegionalOverlayCities([region_preset], dataset)
   }).finally(() => {
     in_flight_compiles.delete(key)
   })
@@ -377,15 +423,20 @@ function ensureCitiesCompiledSingleFlight (arg0_dataset: string): Promise<void> 
  * Single-flight wrapper ensuring concurrent requests do not compile the same polity cache twice.
  *
  * @param {OverlayGraphCacheBorderMode} arg0_border_mode
+ * @param {OverlayGraphRegionPresetId} arg1_region_preset
  *
  * @returns {Promise<void>}
  */
-function ensurePolitiesCompiledSingleFlight (arg0_border_mode: OverlayGraphCacheBorderMode): Promise<void> {
+function ensurePolitiesCompiledSingleFlight (
+  arg0_border_mode: OverlayGraphCacheBorderMode,
+  arg1_region_preset: OverlayGraphRegionPresetId
+): Promise<void> {
   //Convert from parameters
   let border_mode = arg0_border_mode
+  let region_preset = arg1_region_preset
 
   //Declare local instance variables
-  let key = `polities:${border_mode}`
+  let key = `polities:${region_preset}:${border_mode}`
   let existing = in_flight_compiles.get(key)
 
   //Guard clauses
@@ -394,7 +445,13 @@ function ensurePolitiesCompiledSingleFlight (arg0_border_mode: OverlayGraphCache
 
   //Function body
   let promise = Promise.resolve().then(() => {
-    compileOverlayGraphPolities([border_mode])
+    if (region_preset === 'world')
+      compileOverlayGraphPolities([border_mode])
+    else
+      compileRegionalPolitiesAndTotals([region_preset], [border_mode], undefined, {
+        compile_polities: true,
+        compile_totals: true,
+      })
   }).finally(() => {
     in_flight_compiles.delete(key)
   })
@@ -406,13 +463,20 @@ function ensurePolitiesCompiledSingleFlight (arg0_border_mode: OverlayGraphCache
 
 
 /**
- * Single-flight wrapper ensuring concurrent requests do not compile world totals twice.
+ * Single-flight wrapper ensuring concurrent requests do not compile world/regional totals twice.
+ *
+ * @param {OverlayGraphRegionPresetId} arg0_region_preset
  *
  * @returns {Promise<void>}
  */
-function ensureWorldTotalsCompiledSingleFlight (): Promise<void> {
+function ensureWorldTotalsCompiledSingleFlight (
+  arg0_region_preset: OverlayGraphRegionPresetId
+): Promise<void> {
+  //Convert from parameters
+  let region_preset = arg0_region_preset
+
   //Declare local instance variables
-  let key = 'world_totals'
+  let key = `world_totals:${region_preset}`
   let existing = in_flight_compiles.get(key)
 
   //Guard clauses
@@ -421,7 +485,13 @@ function ensureWorldTotalsCompiledSingleFlight (): Promise<void> {
 
   //Function body
   let promise = Promise.resolve().then(() => {
-    compileOverlayGraphWorldTotals()
+    if (region_preset === 'world')
+      compileOverlayGraphWorldTotals()
+    else
+      compileRegionalPolitiesAndTotals([region_preset], [], undefined, {
+        compile_polities: false,
+        compile_totals: true,
+      })
   }).finally(() => {
     in_flight_compiles.delete(key)
   })

@@ -1544,7 +1544,7 @@ TIMELINE:
 STATE: [7438] Sovereign Base Areas of Akrotiri and Dhekelia (1960.8.16 -> 2026.1.1) [fill: #EBBCC5]
 STATUS: CAPITAL
 TIMELINE:
-  1960.8.16 -> 2026.1.1: Episkopi Cantonment [Limassol-Cyprus]
+  1960.8.16 -> 2026.1.1: Episkopi Cantonment [Episkopi Cantonment-Akrotiri and Dhekelia]
 ---
 
 STATE: [7439] Gabonese Republic (1960.8.17 -> 2026.1.1) [fill: #283C70]

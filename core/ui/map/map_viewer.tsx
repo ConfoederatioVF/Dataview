@@ -620,6 +620,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     selected_countries,
     selected_country,
     set_proj_view_states,
+    storage_sync_nonce: props.storageSyncNonce,
     timeline_year,
   })
   let {

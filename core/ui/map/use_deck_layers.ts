@@ -535,8 +535,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   let is_playing_active = Boolean(options.isPlaying)
   let prev_top10_labels_ref = useRef<any[] | null>(null)
 
-  //Pre-pass for Top-10 settlements when standalone national labels are enabled:
-  //guarantees Top-10 megacities stay tightly attached to their markers while national badges dodge them cleanly.
+  //Pre-pass for Top-50 settlements when standalone national labels are enabled:
+  //guarantees Top-50 megacities stay tightly attached to their markers while national badges dodge them cleanly.
   let top10_prepass_boxes = useMemo<ScreenspaceOccupiedBox[]>(() => {
     if (
       !is_show_national_labels ||
@@ -576,6 +576,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       }
     )
     prev_top10_labels_ref.current = kept
+    //Pad reserved boxes by 1 px X / 2 px Y so national badges (LABEL_COLLISION_PAD_Y = 1,5) strictly clear NAT_LABEL_PAD_Y = 3
+    for (let i = 0; i < boxes.length; i++) {
+      boxes[i].x1 -= 1
+      boxes[i].x2 += 1
+      boxes[i].y1 -= 2
+      boxes[i].y2 += 2
+    }
     return boxes
   }, [
     enable_label_collision,

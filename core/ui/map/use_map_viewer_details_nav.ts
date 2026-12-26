@@ -40,6 +40,7 @@ export interface UseMapViewerDetailsNavOptions {
   selected_countries?: CountryFeature[]
   selected_country?: CountryFeature | null
   set_proj_view_states: React.Dispatch<React.SetStateAction<any>>
+  storage_sync_nonce?: number
   timeline_year?: number
 }
 
@@ -77,6 +78,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   let selected_countries = arg0_options.selected_countries
   let selected_country = arg0_options.selected_country
   let set_proj_view_states = arg0_options.set_proj_view_states
+  let storage_sync_nonce = arg0_options.storage_sync_nonce ?? 0
   let timeline_year = arg0_options.timeline_year
 
   //Declare local instance variables
@@ -84,11 +86,13 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   let last_auto_opened_drawn_id_ref = useRef<string | null>(null)
   let last_centered_city_key_ref = useRef<string | null>(null)
   let [nav_history, set_nav_history] = useState<MapDetailsNavEntry[]>([])
+  let prev_storage_sync_nonce_ref = useRef<number>(storage_sync_nonce)
   let [selected_city_anchor_coord, set_selected_city_anchor_coord] = useState<[number, number] | null>(null)
   let [selected_city_anchor_screen, set_selected_city_anchor_screen] = useState<{ x: number; y: number } | null>(null)
   let [selected_historical_anchor_coord, set_selected_historical_anchor_coord] = useState<[number, number] | null>(null)
   let [selected_historical_anchor_screen, set_selected_historical_anchor_screen] = useState<{ x: number; y: number } | null>(null)
   let [selected_historical_feature, set_selected_historical_feature] = useState<HistoricalBorderFeature | null>(null)
+  let suppressed_import_city_key_ref = useRef<string | null>(null)
 
   //Function body
   let center_on_coordinates = useCallback(
@@ -633,6 +637,13 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
   ])
 
   useEffect(() => {
+    if (prev_storage_sync_nonce_ref.current !== storage_sync_nonce) {
+      prev_storage_sync_nonce_ref.current = storage_sync_nonce
+      suppressed_import_city_key_ref.current = selected_city_key || null
+    }
+  }, [selected_city_key, storage_sync_nonce])
+
+  useEffect(() => {
     if (selected_city && selected_city.key && selected_city.key !== last_centered_city_key_ref.current) {
       last_centered_city_key_ref.current = selected_city.key
 
@@ -655,9 +666,15 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       }
 
       let anchor_coord: [number, number] | null = (c_lon !== undefined && c_lat !== undefined) ? [c_lon, c_lat] : null
+      let skip_import_auto_center = Boolean(
+        selected_city.key && suppressed_import_city_key_ref.current === selected_city.key
+      )
+      if (skip_import_auto_center)
+        suppressed_import_city_key_ref.current = null
       if (!selected_city_anchor_screen && anchor_coord) {
         set_selected_city_anchor_coord(anchor_coord)
-        center_on_coordinates(anchor_coord[0], anchor_coord[1])
+        if (!skip_import_auto_center)
+          center_on_coordinates(anchor_coord[0], anchor_coord[1])
       }
       if (on_open_city_panel)
         on_open_city_panel(selected_city, anchor_coord, null)

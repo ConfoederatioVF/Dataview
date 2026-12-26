@@ -103,7 +103,9 @@ export interface MapViewStateOptions {
   initialCamera?: Partial<UrlCameraState>
   onCameraCommit?: (arg0_camera: UrlCameraState) => void
   projection: ProjectionType
-  registerCameraSetter?: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
+  registerCameraSetter?: (
+    arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>, arg2_is_active?: boolean) => void) | null
+  ) => void
 }
 
 export interface MapViewStateResult {
@@ -253,7 +255,7 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   useEffect(() => {
     if (!has_applied_initial_heightmap_ref.current) {
       has_applied_initial_heightmap_ref.current = true
-      if (heightmap_config.enabled && initial_camera?.pitch !== undefined)
+      if (heightmap_config.enabled && initial_camera && (initial_camera.pitch !== undefined || initial_camera.lat !== undefined))
         return
     }
     if (suppress_next_heightmap_tilt_ref.current) {
@@ -269,12 +271,16 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
         Mercator: { ...arg0_prev.Mercator, pitch: Math.max(35, arg0_prev.Mercator?.pitch || 45) },
       }))
     }
-  }, [heightmap_config.enabled, initial_camera?.pitch, set_proj_view_states])
+  }, [heightmap_config.enabled, initial_camera?.lat, initial_camera?.pitch, set_proj_view_states])
+
+  //Ensure one-shot programmatic tilt suppression never leaks past the commit in which camera state was imported
+  useEffect(() => {
+    if (suppress_next_heightmap_tilt_ref.current)
+      suppress_next_heightmap_tilt_ref.current = false
+  })
 
   useEffect(() => {
     active_map_camera_applier = (arg0_patch: Partial<UrlCameraState>) => {
-      if (arg0_patch.pitch !== undefined || arg0_patch.bearing !== undefined)
-        suppress_next_heightmap_tilt_ref.current = true
       set_proj_view_states((arg0_prev) => {
         let base_vs = arg0_prev[projection]
         let cur_cam = extractCameraLngLat(projection, base_vs)
@@ -303,14 +309,16 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   useEffect(() => {
     if (!register_camera_setter)
       return
-    register_camera_setter((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => {
-      if (arg1_cam.pitch !== undefined || arg1_cam.bearing !== undefined)
-        suppress_next_heightmap_tilt_ref.current = true
+    register_camera_setter((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>, arg2_is_active?: boolean) => {
+      let is_active = arg2_is_active !== false
+      resetSmoothPinchState()
+      suppress_next_heightmap_tilt_ref.current = true
       set_proj_view_states((arg0_prev) => {
         let next_vs = applyCameraLngLatToViewState(arg0_proj, arg1_cam, arg0_prev[arg0_proj])
         if (arg0_proj === 'Mercator')
           next_vs = clampMercatorViewState(next_vs)
-        emitStadesterViewStateSync(arg0_proj, next_vs)
+        if (is_active)
+          emitStadesterViewStateSync(arg0_proj, next_vs)
         return {
           ...arg0_prev,
           [arg0_proj]: next_vs,

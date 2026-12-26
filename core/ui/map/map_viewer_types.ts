@@ -157,7 +157,9 @@ export interface MapViewerProps {
   rasterBounds: [number, number, number, number]
   rasterStates?: Record<string, RasterLayerVisualState>
   rasterVersion?: number
-  registerCameraSetter?: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
+  registerCameraSetter?: (
+    arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>, arg2_is_active?: boolean) => void) | null
+  ) => void
   renderedCanvas: HTMLCanvasElement | null
   resetNonce?: number
   rsnaConfig?: RsnaConfig

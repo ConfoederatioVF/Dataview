@@ -71,7 +71,11 @@ export interface UseAppSettingsIoOptions {
   active_layer_id_ref: React.MutableRefObject<string | null>
   all_cameras_ref: React.MutableRefObject<Partial<Record<ProjectionType, UrlCameraState>>>
   analytics_open: boolean
-  apply_camera_state: (arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void
+  apply_camera_state: (
+    arg0_proj: ProjectionType,
+    arg1_cam: Partial<UrlCameraState>,
+    arg2_options?: { updateActiveRef?: boolean }
+  ) => void
   apply_document_theme: (arg0_light: boolean) => void
   basemap_ref: React.MutableRefObject<string>
   build_overlay_graph_config: (arg0_override?: ParsedUrlState['overlayGraph']) => OverlayGraphConfig
@@ -385,24 +389,36 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
     cur.set_show_tooltips(next_show_tooltips)
     cur.set_ui_visible(next_ui_visible)
 
-    //3. All-projection & active-projection cameras (URL camera takes authoritative full-precision priority)
+    //3. All-projection & active-projection cameras
+    //Non-active projections restore silently from `camerasByProjection` without clobbering `camera_state_ref`;
+    //active projection merges full-precision `urlState.camera` > `camerasByProjection[next_projection]` > `semanticPath`.
     if (rt.camerasByProjection) {
       let proj_names: ProjectionType[] = ['EqualEarth', 'Equirectangular', 'Globe', 'Mercator']
       for (let i = 0; i < proj_names.length; i++) {
         let p_name = proj_names[i]
         let p_cam = rt.camerasByProjection[p_name]
-        if (p_cam)
-          cur.apply_camera_state(p_name, p_cam)
+        if (p_cam && p_name !== next_projection)
+          cur.apply_camera_state(p_name, p_cam, { updateActiveRef: false })
       }
     }
-    if (pu.camera && Object.keys(pu.camera).length > 0) {
-      cur.apply_camera_state(next_projection, {
-        bearing: pu.camera.bearing ?? 0,
-        lat: pu.camera.lat,
-        lng: pu.camera.lng,
-        pitch: pu.camera.pitch ?? 0,
-        zoom: pu.camera.zoom,
-      })
+
+    let explicit_cam = imported.explicitUrlCamera
+    let rt_active_cam = rt.camerasByProjection?.[next_projection]
+    let sem_cam = imported.semanticUrlCamera
+    let has_active_cam = Boolean(
+      (explicit_cam && Object.keys(explicit_cam).length > 0) ||
+      rt_active_cam ||
+      (sem_cam && Object.keys(sem_cam).length > 0)
+    )
+    if (has_active_cam) {
+      let resolved_active_cam: Partial<UrlCameraState> = {
+        bearing: explicit_cam?.bearing ?? rt_active_cam?.bearing ?? sem_cam?.bearing ?? 0,
+        lat: explicit_cam?.lat ?? rt_active_cam?.lat ?? sem_cam?.lat,
+        lng: explicit_cam?.lng ?? rt_active_cam?.lng ?? sem_cam?.lng,
+        pitch: explicit_cam?.pitch ?? rt_active_cam?.pitch ?? sem_cam?.pitch ?? 0,
+        zoom: explicit_cam?.zoom ?? rt_active_cam?.zoom ?? sem_cam?.zoom,
+      }
+      cur.apply_camera_state(next_projection, resolved_active_cam, { updateActiveRef: true })
     }
 
     //4. Temporal position & Now lock
@@ -776,7 +792,18 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
 
     //14. Immediately flush localStorage settings & browser URL hash so instant reloads are lossless
     cur.sync_imported_user_settings(us)
-    if (imported.semanticPath)
+    let explicit_camera_diverges = Boolean(
+      imported.explicitUrlCamera &&
+      imported.semanticUrlCamera &&
+      (
+        (imported.explicitUrlCamera.lat !== undefined && imported.semanticUrlCamera.lat !== undefined && Math.abs(imported.explicitUrlCamera.lat - imported.semanticUrlCamera.lat) > 0.01) ||
+        (imported.explicitUrlCamera.lng !== undefined && imported.semanticUrlCamera.lng !== undefined && Math.abs(imported.explicitUrlCamera.lng - imported.semanticUrlCamera.lng) > 0.01) ||
+        (imported.explicitUrlCamera.zoom !== undefined && imported.semanticUrlCamera.zoom !== undefined && Math.abs(imported.explicitUrlCamera.zoom - imported.semanticUrlCamera.zoom) > 0.05) ||
+        (imported.explicitUrlCamera.pitch !== undefined && Math.abs(imported.explicitUrlCamera.pitch - (imported.semanticUrlCamera.pitch ?? 0)) > 0.6) ||
+        (imported.explicitUrlCamera.bearing !== undefined && Math.abs(imported.explicitUrlCamera.bearing - (imported.semanticUrlCamera.bearing ?? 0)) > 0.6)
+      )
+    )
+    if (imported.semanticPath && !explicit_camera_diverges)
       cur.commit_imported_url_path(imported.semanticPath, imported.urlHash)
 
     cur.set_raster_version((arg0_v) => arg0_v + 1)

@@ -158,13 +158,19 @@ export interface UseAppUrlSyncOptions {
 }
 
 export interface UseAppUrlSyncResult {
-  applyCameraState: (arg0_projection: ProjectionType, arg1_camera: Partial<UrlCameraState>) => void
+  applyCameraState: (
+    arg0_projection: ProjectionType,
+    arg1_camera: Partial<UrlCameraState>,
+    arg2_options?: { updateActiveRef?: boolean }
+  ) => void
   applyParsedUrlState: (arg0_parsed: ParsedUrlState) => void
   commitImportedUrlPath: (arg0_semantic_path: string, arg1_hash_override?: string) => ShareLinksBundle
   getCurrentShareLinks: () => ShareLinksBundle
   handleCameraCommit: (arg0_camera: UrlCameraState) => void
   pinCurrentShareUrlAsync: () => Promise<PinShareUrlResult>
-  registerCameraSetter: (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => void
+  registerCameraSetter: (
+    arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>, arg2_is_active?: boolean) => void) | null
+  ) => void
   resetUrlToDefault: () => void
   subscribeShareLinksChange: (arg0_listener: () => void) => () => void
 }
@@ -337,7 +343,9 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
   let opts = arg0_options
 
   //Declare local instance variables
-  let camera_setter_ref = useRef<((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null>(null)
+  let camera_setter_ref = useRef<
+    ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>, arg2_is_active?: boolean) => void) | null
+  >(null)
   let confirmed_semantic_to_hash_ref = useRef<Map<string, string>>(new Map())
   let last_registered_semantic_ref = useRef<string>(
     (typeof window !== 'undefined' && typeof window.__DATAVIEW_RESOLVED_URL__ === 'string')
@@ -870,9 +878,21 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
   }, [])
 
   let apply_camera_state = useCallback(
-    (arg0_projection: ProjectionType, arg1_camera: Partial<UrlCameraState>) => {
+    (
+      arg0_projection: ProjectionType,
+      arg1_camera: Partial<UrlCameraState>,
+      arg2_options?: { updateActiveRef?: boolean }
+    ) => {
       let cam = arg1_camera
       let cur = opts_ref.current
+      let update_active_ref = arg2_options?.updateActiveRef !== false
+
+      if (!update_active_ref) {
+        if (camera_setter_ref.current)
+          camera_setter_ref.current(arg0_projection, cam, false)
+        return
+      }
+
       let next_cam: UrlCameraState = {
         bearing: cam.bearing !== undefined ? cam.bearing : (cur.camera_state_ref.current.bearing ?? 0),
         lat: cam.lat !== undefined ? cam.lat : cur.camera_state_ref.current.lat,
@@ -882,7 +902,7 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       }
       cur.camera_state_ref.current = next_cam
       if (camera_setter_ref.current)
-        camera_setter_ref.current(arg0_projection, next_cam)
+        camera_setter_ref.current(arg0_projection, next_cam, true)
     },
     []
   )
@@ -955,7 +975,9 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
   }, [schedule_url_sync])
 
   let register_camera_setter = useCallback(
-    (arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>) => void) | null) => {
+    (
+      arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>, arg2_is_active?: boolean) => void) | null
+    ) => {
       camera_setter_ref.current = arg0_fn
     },
     []

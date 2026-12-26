@@ -89,7 +89,7 @@ interface Top10PlacedMeta {
 }
 
 let INV_100K = 1/100000
-let TOP_PRIORITY_LABEL_COUNT = 10
+let TOP_PRIORITY_LABEL_COUNT = 50
 let cap_rgba_cache = new Map<string, [number, number, number, number]>()
 let tmp_alt_slot_box: MiddleAlignedLabelBox = {
   alignment_baseline: 'center',
@@ -120,7 +120,7 @@ let tmp_slot_box: MiddleAlignedLabelBox = {
  *
  * Three-tier strict descending-population priority with exact 24h-ago zoom population floors and
  * zero sparse-sector rescue:
- * - Tier 0: Top 10 largest on-screen settlements (guaranteed displayed, with single-swap horizontal resolution).
+ * - Tier 0: Top 50 largest on-screen settlements (guaranteed displayed, with single-swap horizontal resolution).
  * - Tier 1: Remaining capitals strictly descending by population (independent scan budget).
  * - Tier 2: Remaining non-capitals strictly descending by population (non-starving budget, exact `labelMinPop` floor).
  *
@@ -202,9 +202,10 @@ export function placeColumnarViewportLabels (
     return c_lon >= west || c_lon <= east
   }
 
-  let effective_max_labels = req.heuristicCulling
+  let raw_effective_max = req.heuristicCulling
     ? thresholds.maxLabels
     : (use_collision ? Math.max(500, thresholds.maxLabels) : Math.min(ctx.p_len, 2000))
+  let effective_max_labels = Math.max(Math.min(TOP_PRIORITY_LABEL_COUNT, ctx.p_len), raw_effective_max)
   let max_candidates = req.heuristicCulling ? thresholds.maxLabelCandidates : 0x7FFFFFFF
   let min_pop_floor = thresholds.labelMinPop
   let proj = buildLabelProjectionParams(req, zoom)
@@ -552,8 +553,8 @@ export function placeColumnarViewportLabels (
       placed_non_cap_count++
   }
 
-  //Tier 0: Top 10 largest on-screen settlements (strictly raw pop desc across capitals & non-capitals combined;
-  //playback hysteresis never demotes a true Top-10 settlement, and fallback slots guarantee display)
+  //Tier 0: Top 50 largest on-screen settlements (strictly raw pop desc across capitals & non-capitals combined;
+  //playback hysteresis never demotes a true Top-50 settlement, and fallback slots guarantee display)
   let t0_cap_ptr = 0
   let t0_nc_cursor = { idx: stream_mode === 'sel_asc' ? ctx.p_len - 1 : 0 }
   let t0_next_c = t0_cap_ptr < cap_cands.length ? cap_cands[t0_cap_ptr++] : -1
@@ -562,7 +563,7 @@ export function placeColumnarViewportLabels (
   let top10_target = Math.min(TOP_PRIORITY_LABEL_COUNT, effective_max_labels)
   let top10_placed = 0
   let top10_probes = 0
-  let max_top10_probes = 400
+  let max_top10_probes = 1500
 
   for (; top10_placed < top10_target && top10_probes < max_top10_probes;) {
     if (t0_next_c === -1 && t0_next_n === -1)

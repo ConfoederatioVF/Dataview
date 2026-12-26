@@ -31,8 +31,8 @@ export let LABEL_PILL_PAD_X = 8
 export let LABEL_SLOT_COUNT = 2
 export let LABEL_VIEWPORT_EDGE_PAD_PX = 4
 export let TOP10_FALLBACK_SLOT_COUNT = 8
-export let TOP10_MAX_RING = 2
-export let TOP10_RADIAL_DIR_COUNT = 12
+export let TOP10_MAX_RING = 3
+export let TOP10_RADIAL_DIR_COUNT = 16
 
 //Per-ASCII-byte advance width table in em units calibrated directly against rendered Karla semibold (600)
 let ASCII_CHAR_EM = new Float32Array(128)
@@ -514,9 +514,10 @@ export function computeTop10FallbackLabelSlot (
 
 
 /**
- * Computes an expanding concentric radial ring slot (`arg0_ring >= 2`, `arg1_dir_idx` in `0..11`)
- * for dense Top-10 settlement clusters (e.g. Bronze Age Sumer) so every Top-10 settlement receives
- * a clean, zero-occlusion position around its cluster without stamping text over neighbours.
+ * Computes an expanding concentric radial ring slot (`arg0_ring >= 2`, `arg1_dir_idx` in `0..15`)
+ * for dense Top-50 settlement clusters (e.g. Bronze Age Sumer, Pearl River Delta, Yangtze, India, Europe)
+ * prioritising tight vertical stacks immediately beside the marker before modest outward offsets so
+ * every Top-50 settlement receives a clean, zero-occlusion position without drifting far from its dot.
  *
  * @param {number} arg0_ring
  * @param {number} arg1_dir_idx
@@ -570,9 +571,11 @@ export function computeTop10RadialLabelSlot (
   let k = ring - 1
   let offset_x: number
   let offset_y: number
-  let row_step = hh*2 + LABEL_COLLISION_PAD_Y + 4
-  let rx_wide = gap + k*18
-  let rx_diag = gap*0.65 + k*10
+  let row_step = hh*2 + LABEL_COLLISION_PAD_Y + 3
+  let rx_wide = gap + k*16
+  let rx_mid = gap + k*11
+  let rx_diag = gap*0.65 + k*9
+  let ry_stack = Math.round(k*row_step)
   let ry_full = (gap + hh + 3) + k*row_step
   let ry_mid = Math.round(row_step*(k - 0.5))
   let text_anchor: LabelHorizontalAnchor
@@ -597,6 +600,42 @@ export function computeTop10RadialLabelSlot (
     box_y1 = sy - ry_full - hh
     box_y2 = sy - ry_full + hh
   } else if (dir_idx === 2) {
+    //Tight Right-Below vertical stack (zero horizontal drift)
+    text_anchor = 'start'
+    box_x1 = sx + gap
+    box_x2 = box_x1 + tw
+    box_y1 = sy + ry_stack - hh
+    box_y2 = sy + ry_stack + hh
+    offset_x = gap + pad_x
+    offset_y = ry_stack
+  } else if (dir_idx === 3) {
+    //Tight Right-Above vertical stack (zero horizontal drift)
+    text_anchor = 'start'
+    box_x1 = sx + gap
+    box_x2 = box_x1 + tw
+    box_y1 = sy - ry_stack - hh
+    box_y2 = sy - ry_stack + hh
+    offset_x = gap + pad_x
+    offset_y = -ry_stack
+  } else if (dir_idx === 4) {
+    //Tight Left-Below vertical stack (zero horizontal drift)
+    text_anchor = 'end'
+    box_x2 = sx - gap
+    box_x1 = box_x2 - tw
+    box_y1 = sy + ry_stack - hh
+    box_y2 = sy + ry_stack + hh
+    offset_x = -(gap + pad_x)
+    offset_y = ry_stack
+  } else if (dir_idx === 5) {
+    //Tight Left-Above vertical stack (zero horizontal drift)
+    text_anchor = 'end'
+    box_x2 = sx - gap
+    box_x1 = box_x2 - tw
+    box_y1 = sy - ry_stack - hh
+    box_y2 = sy - ry_stack + hh
+    offset_x = -(gap + pad_x)
+    offset_y = -ry_stack
+  } else if (dir_idx === 6) {
     //Right outward
     text_anchor = 'start'
     box_x1 = sx + rx_wide
@@ -605,7 +644,7 @@ export function computeTop10RadialLabelSlot (
     box_y2 = sy + hh
     offset_x = rx_wide + pad_x
     offset_y = 0
-  } else if (dir_idx === 3) {
+  } else if (dir_idx === 7) {
     //Left outward
     text_anchor = 'end'
     box_x2 = sx - rx_wide
@@ -614,43 +653,43 @@ export function computeTop10RadialLabelSlot (
     box_y2 = sy + hh
     offset_x = -(rx_wide + pad_x)
     offset_y = 0
-  } else if (dir_idx === 4) {
+  } else if (dir_idx === 8) {
     //Right-Below shallow
     text_anchor = 'start'
-    box_x1 = sx + rx_wide
+    box_x1 = sx + rx_mid
     box_x2 = box_x1 + tw
     box_y1 = sy + ry_mid - hh
     box_y2 = sy + ry_mid + hh
-    offset_x = rx_wide + pad_x
+    offset_x = rx_mid + pad_x
     offset_y = ry_mid
-  } else if (dir_idx === 5) {
+  } else if (dir_idx === 9) {
     //Right-Above shallow
     text_anchor = 'start'
-    box_x1 = sx + rx_wide
+    box_x1 = sx + rx_mid
     box_x2 = box_x1 + tw
     box_y1 = sy - ry_mid - hh
     box_y2 = sy - ry_mid + hh
-    offset_x = rx_wide + pad_x
+    offset_x = rx_mid + pad_x
     offset_y = -ry_mid
-  } else if (dir_idx === 6) {
+  } else if (dir_idx === 10) {
     //Left-Below shallow
     text_anchor = 'end'
-    box_x2 = sx - rx_wide
+    box_x2 = sx - rx_mid
     box_x1 = box_x2 - tw
     box_y1 = sy + ry_mid - hh
     box_y2 = sy + ry_mid + hh
-    offset_x = -(rx_wide + pad_x)
+    offset_x = -(rx_mid + pad_x)
     offset_y = ry_mid
-  } else if (dir_idx === 7) {
+  } else if (dir_idx === 11) {
     //Left-Above shallow
     text_anchor = 'end'
-    box_x2 = sx - rx_wide
+    box_x2 = sx - rx_mid
     box_x1 = box_x2 - tw
     box_y1 = sy - ry_mid - hh
     box_y2 = sy - ry_mid + hh
-    offset_x = -(rx_wide + pad_x)
+    offset_x = -(rx_mid + pad_x)
     offset_y = -ry_mid
-  } else if (dir_idx === 8) {
+  } else if (dir_idx === 12) {
     //Below-Right steep
     text_anchor = 'start'
     box_x1 = sx + rx_diag
@@ -659,7 +698,7 @@ export function computeTop10RadialLabelSlot (
     box_y2 = sy + ry_full + hh
     offset_x = rx_diag + pad_x
     offset_y = ry_full
-  } else if (dir_idx === 9) {
+  } else if (dir_idx === 13) {
     //Above-Right steep
     text_anchor = 'start'
     box_x1 = sx + rx_diag
@@ -668,7 +707,7 @@ export function computeTop10RadialLabelSlot (
     box_y2 = sy - ry_full + hh
     offset_x = rx_diag + pad_x
     offset_y = -ry_full
-  } else if (dir_idx === 10) {
+  } else if (dir_idx === 14) {
     //Below-Left steep
     text_anchor = 'end'
     box_x2 = sx - rx_diag

@@ -87,6 +87,7 @@ export interface BuildMapSettingsExportOptions {
 }
 
 export interface ParsedMapSettingsImport {
+  explicitUrlCamera?: Partial<UrlCameraState>
   hasLocalStorage: boolean
   hasUrlState: boolean
   legacyKeys: Record<string, string>
@@ -94,6 +95,7 @@ export interface ParsedMapSettingsImport {
   parsedUrlState: ParsedUrlState
   runtimeState: MapSettingsRuntimeStatePayload
   semanticPath: string
+  semanticUrlCamera?: Partial<UrlCameraState>
   urlHash?: string
   userSettings: PersistedUserSettings | null
 }
@@ -446,6 +448,7 @@ export function parseAndSanitiseMapSettingsImport (arg0_raw_json: string): MapSe
     user_settings = null
 
   //2. Parse and sanitise urlState section
+  let explicit_url_camera: Partial<UrlCameraState> | undefined = undefined
   let parsed_url_state: ParsedUrlState = {
     hasAnyState: false,
     isDynamicUrl: false,
@@ -456,6 +459,7 @@ export function parseAndSanitiseMapSettingsImport (arg0_raw_json: string): MapSe
     ? parsed.urlState
     : null
   let semantic_path = ''
+  let semantic_url_camera: Partial<UrlCameraState> | undefined = undefined
   let url_hash: string | undefined = undefined
 
   if (raw_url) {
@@ -471,6 +475,8 @@ export function parseAndSanitiseMapSettingsImport (arg0_raw_json: string): MapSe
           isHeadlessExport: false,
           isOgCapture: false,
         }
+        if (decoded.camera && Object.keys(decoded.camera).length > 0)
+          semantic_url_camera = { ...decoded.camera }
         semantic_path = trimmed_path
       }
     }
@@ -479,6 +485,7 @@ export function parseAndSanitiseMapSettingsImport (arg0_raw_json: string): MapSe
       url_hash = raw_url.hash.trim()
 
     if (raw_url.camera && typeof raw_url.camera === 'object' && !Array.isArray(raw_url.camera)) {
+      let cam_explicit: Partial<UrlCameraState> = {}
       let cam_ov: Partial<UrlCameraState> = { ...(parsed_url_state.camera || {}) }
       let c_lat = clampFinite(raw_url.camera.lat, -90, 90)
       let c_lng = (typeof raw_url.camera.lng === 'number' && Number.isFinite(raw_url.camera.lng))
@@ -490,12 +497,29 @@ export function parseAndSanitiseMapSettingsImport (arg0_raw_json: string): MapSe
         ? normaliseAngle(raw_url.camera.bearing)
         : undefined
 
-      if (c_lat !== undefined) cam_ov.lat = c_lat
-      if (c_lng !== undefined) cam_ov.lng = c_lng
-      if (c_zoom !== undefined) cam_ov.zoom = c_zoom
-      if (c_pitch !== undefined) cam_ov.pitch = c_pitch
-      if (c_bearing !== undefined) cam_ov.bearing = c_bearing
+      if (c_lat !== undefined) {
+        cam_explicit.lat = c_lat
+        cam_ov.lat = c_lat
+      }
+      if (c_lng !== undefined) {
+        cam_explicit.lng = c_lng
+        cam_ov.lng = c_lng
+      }
+      if (c_zoom !== undefined) {
+        cam_explicit.zoom = c_zoom
+        cam_ov.zoom = c_zoom
+      }
+      if (c_pitch !== undefined) {
+        cam_explicit.pitch = c_pitch
+        cam_ov.pitch = c_pitch
+      }
+      if (c_bearing !== undefined) {
+        cam_explicit.bearing = c_bearing
+        cam_ov.bearing = c_bearing
+      }
 
+      if (Object.keys(cam_explicit).length > 0)
+        explicit_url_camera = cam_explicit
       if (Object.keys(cam_ov).length > 0) {
         parsed_url_state.camera = cam_ov
         parsed_url_state.hasAnyState = true
@@ -601,6 +625,7 @@ export function parseAndSanitiseMapSettingsImport (arg0_raw_json: string): MapSe
   //Return statement
   return {
     data: {
+      ...(explicit_url_camera ? { explicitUrlCamera: explicit_url_camera } : {}),
       hasLocalStorage: has_local_storage,
       hasUrlState: has_url_state,
       legacyKeys: legacy_keys,
@@ -608,6 +633,7 @@ export function parseAndSanitiseMapSettingsImport (arg0_raw_json: string): MapSe
       parsedUrlState: parsed_url_state,
       runtimeState: runtime_state,
       semanticPath: semantic_path,
+      ...(semantic_url_camera ? { semanticUrlCamera: semantic_url_camera } : {}),
       urlHash: url_hash,
       userSettings: user_settings,
     },

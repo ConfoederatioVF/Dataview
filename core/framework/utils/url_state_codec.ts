@@ -299,6 +299,12 @@ export function applyCameraLngLatToViewState (
   let lng = has_lng ? normaliseLongitude(camera.lng!) : undefined
 
   //Function body
+  //Clear any active Deck.gl transition/inertia fields so programmatic camera jumps settle verbatim
+  delete base_vs.transitionDuration
+  delete base_vs.transitionEasing
+  delete base_vs.transitionInterpolator
+  delete base_vs.transitionInterruption
+
   if (camera.zoom !== undefined && Number.isFinite(camera.zoom)) {
     let max_z = (projection === 'EqualEarth' || projection === 'Equirectangular') ? 10 : 18
     let min_z = (projection === 'EqualEarth' || projection === 'Equirectangular') ? 0.2 : 0
@@ -306,8 +312,11 @@ export function applyCameraLngLatToViewState (
   }
 
   if (projection === 'EqualEarth') {
-    if (lat !== undefined && lng !== undefined) {
-      let projected = projectEqualEarth(lng, lat)
+    if (lat !== undefined || lng !== undefined) {
+      let cur_geo = (lat === undefined || lng === undefined) ? extractCameraLngLat('EqualEarth', base_vs) : null
+      let eff_lng = lng !== undefined ? lng : cur_geo!.lng
+      let eff_lat = lat !== undefined ? lat : cur_geo!.lat
+      let projected = projectEqualEarth(eff_lng, eff_lat)
       base_vs.target = [projected[0], projected[1], 0]
     }
     if (camera.pitch !== undefined && Number.isFinite(camera.pitch))
@@ -315,8 +324,12 @@ export function applyCameraLngLatToViewState (
     if (camera.bearing !== undefined && Number.isFinite(camera.bearing))
       base_vs.rotationOrbit = normaliseAngle(camera.bearing)
   } else if (projection === 'Equirectangular') {
-    if (lat !== undefined && lng !== undefined)
-      base_vs.target = [lng, lat, 0]
+    if (lat !== undefined || lng !== undefined) {
+      let cur_geo = (lat === undefined || lng === undefined) ? extractCameraLngLat('Equirectangular', base_vs) : null
+      let eff_lng = lng !== undefined ? lng : cur_geo!.lng
+      let eff_lat = lat !== undefined ? lat : cur_geo!.lat
+      base_vs.target = [eff_lng, eff_lat, 0]
+    }
     if (camera.pitch !== undefined && Number.isFinite(camera.pitch))
       base_vs.rotationX = -Math.max(0, Math.min(85, Math.abs(camera.pitch)))
     if (camera.bearing !== undefined && Number.isFinite(camera.bearing))

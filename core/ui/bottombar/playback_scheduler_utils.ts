@@ -474,9 +474,9 @@ export function createDefaultScheduleItem (
     endDate: end_date,
     id: uid,
     speed: {
-      days: 0,
+      days: 1,
       months: 0,
-      years: 10,
+      years: 0,
     },
     startDate: start_date,
     type: 'interval',

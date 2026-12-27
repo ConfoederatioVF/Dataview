@@ -1,5 +1,6 @@
 import { parseYearMonthDay } from '../framework/stadester/city_metadata_framework.ts'
 import { getPrimaryCityName, isCorruptedCityName, isNonLatinCanonicalName } from '../framework/stadester/city_name_framework.ts'
+import { AtlasBordersService } from './AtlasBordersService.ts'
 import {
   FLAG_HAS_HIST_NAMES,
   FLAG_IS_GHSL,
@@ -128,6 +129,7 @@ export function resolveHistNameIdxIfDifferent (
  * @param {number} arg2_city_idx
  * @param {AuthCapitalEntry | undefined} arg3_cs_cap
  * @param {number | undefined} arg4_active_sid
+ * @param {Map<number, string>} [arg5_live_state_colors]
  *
  * @returns {{ cap_color: string | null; cap_name: string | null; cap_sid: number }}
  */
@@ -136,13 +138,15 @@ export function resolveCapitalAttributesForWire (
   arg1_accel: StadesterStoreAccel,
   arg2_city_idx: number,
   arg3_cs_cap: AuthCapitalEntry | undefined,
-  arg4_active_sid: number | undefined
+  arg4_active_sid: number | undefined,
+  arg5_live_state_colors?: Map<number, string>
 ): { cap_color: string | null; cap_name: string | null; cap_sid: number } {
   //Convert from parameters
   let accel = arg1_accel
   let active_cap_sid = arg4_active_sid
   let city_idx = arg2_city_idx
   let cs_cap = arg3_cs_cap
+  let live_state_colors = arg5_live_state_colors
   let store = arg0_store
   void store
 
@@ -187,6 +191,9 @@ export function resolveCapitalAttributesForWire (
 
   let raw_sid = Number(cap_state_id)
   let clean_sid = (cap_state_id !== undefined && cap_state_id !== null && Number.isFinite(raw_sid)) ? raw_sid : -1
+  let live_color = (clean_sid >= 0 && live_state_colors) ? live_state_colors.get(clean_sid) : undefined
+  if (live_color && live_color !== '#FFDC00')
+    cap_color_val = live_color
 
   //Return statement
   return {
@@ -209,6 +216,7 @@ export function resolveCapitalAttributesForWire (
  * @param {number} arg5_target_year
  * @param {number} arg6_name_target_frac
  * @param {boolean} arg7_include_other_names
+ * @param {Map<number, string>} [arg8_live_state_colors]
  *
  * @returns {Buffer}
  */
@@ -220,12 +228,14 @@ export function packSelectionSliceToStadwir3 (
   arg4_end: number,
   arg5_target_year: number,
   arg6_name_target_frac: number,
-  arg7_include_other_names: boolean
+  arg7_include_other_names: boolean,
+  arg8_live_state_colors?: Map<number, string>
 ): Buffer {
   //Convert from parameters
   let accel = arg1_accel
   let end = arg4_end
   let include_other_names = arg7_include_other_names
+  let live_state_colors = arg8_live_state_colors
   let name_target_frac = arg6_name_target_frac
   let sel = arg2_sel
   let start = arg3_start
@@ -482,7 +492,8 @@ export function packSelectionSliceToStadwir3 (
         accel,
         c_idx,
         auth_cap_by_idx.get(c_idx),
-        sid_by_idx.get(c_idx)
+        sid_by_idx.get(c_idx),
+        live_state_colors
       )
       cap_indices.push(i)
       cap_colors_sparse.push(resolved_cap.cap_color)
@@ -834,6 +845,12 @@ export function queryStadwir3Buffer (
 
   //Declare local instance variables
   let accel = getStoreAccel(store)
+  let live_state_colors = AtlasBordersService.getActiveStateColorsAtDate(
+    Math.floor(target_year),
+    options.month,
+    options.day,
+    options.dataset || 'defacto_borders'
+  )
   let name_target_frac = (options.month !== undefined || options.day !== undefined)
     ? parseYearMonthDay(`${Math.floor(target_year)}.${options.month || 1}.${options.day || 1}`).year_frac
     : target_year
@@ -848,7 +865,8 @@ export function queryStadwir3Buffer (
     sel.count,
     target_year,
     name_target_frac,
-    Boolean(options.include_other_names)
+    Boolean(options.include_other_names),
+    live_state_colors
   )
 }
 
@@ -901,6 +919,12 @@ export async function streamStadwir3AtYear (
   let chunk_idx = 0
   let framed_parts: Buffer[] = []
   let include_other = Boolean(options.include_other_names)
+  let live_state_colors = AtlasBordersService.getActiveStateColorsAtDate(
+    Math.floor(target_year),
+    options.month,
+    options.day,
+    options.dataset || 'defacto_borders'
+  )
   let name_target_frac = (options.month !== undefined || options.day !== undefined)
     ? parseYearMonthDay(`${Math.floor(target_year)}.${options.month || 1}.${options.day || 1}`).year_frac
     : target_year
@@ -909,7 +933,7 @@ export async function streamStadwir3AtYear (
 
   //Function body
   let first_end = Math.min(total, initial_chunk_size)
-  let chunk0 = packSelectionSliceToStadwir3(store, accel, sel, 0, first_end, target_year, name_target_frac, include_other)
+  let chunk0 = packSelectionSliceToStadwir3(store, accel, sel, 0, first_end, target_year, name_target_frac, include_other, live_state_colors)
   if (should_abort && should_abort())
     return { framed_buf: null, total_streamed: 0 }
 
@@ -930,7 +954,7 @@ export async function streamStadwir3AtYear (
       return { framed_buf: null, total_streamed }
 
     let end_cursor = Math.min(total, cursor + chunk_size)
-    let chunk_k = packSelectionSliceToStadwir3(store, accel, sel, cursor, end_cursor, target_year, name_target_frac, include_other)
+    let chunk_k = packSelectionSliceToStadwir3(store, accel, sel, cursor, end_cursor, target_year, name_target_frac, include_other, live_state_colors)
     on_chunk(chunk_k, chunk_idx++)
     if (collect_framed) {
       let hdr_k = Buffer.allocUnsafe(4)

@@ -126,7 +126,7 @@ export async function querySubadminGeoJsonV2Async (arg0_opts: SubadminBinaryQuer
         } catch {}
       }
       let base_props: Record<string, any> = parsed_meta?.properties ? { ...parsed_meta.properties } : {}
-      let cap_info = getStateCapitalInfo(st_id, opts.dateObj.year, name, opts.getFullStateById || opts.getStateById)
+      let cap_info = getStateCapitalInfo(st_id, opts.dateObj.year, name, opts.getFullStateById || opts.getStateById, lvl.level === 'adm0_defacto')
       let rgba = lvl.kf_fill_rgba[kidx]
       let fill_hex = (rgba !== 0)
         ? `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
@@ -144,18 +144,18 @@ export async function querySubadminGeoJsonV2Async (arg0_opts: SubadminBinaryQuer
           caplat: cap_info.cap_coords ? cap_info.cap_coords[1] : undefined,
           caplong: cap_info.cap_coords ? cap_info.cap_coords[0] : undefined,
           capname: cap_info.capname,
-          color: base_props.color || fill_hex,
+          color: fill_hex || base_props.color,
           date: formatted_date,
           endDate: end_d ? UfDate.formatDate(end_d) : 'Present',
           endYear: end_d ? end_d.year : 2026,
-          fillColor: base_props.fillColor || fill_hex,
-          fill_color: base_props.fill_color || fill_hex,
+          fillColor: fill_hex || base_props.fillColor,
+          fill_color: fill_hex || base_props.fill_color,
           id: base_props.id ?? eid,
           is_acapital: cap_info.is_acapital,
           is_subadmin: false,
           keyframes: [],
           name,
-          polygonFill: base_props.polygonFill || fill_hex,
+          polygonFill: fill_hex || base_props.polygonFill,
           startDate: UfDate.formatDate(start_d),
           startYear: start_d.year,
           state_id: st_id ?? base_props.state_id,

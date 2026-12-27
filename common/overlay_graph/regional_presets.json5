@@ -83,7 +83,7 @@
           ],
           colour: '#ef4444',
           id: 'eastern_europe',
-          name: 'Central and E. Europe',
+          name: 'C. and E. Europe',
           neCountries: ['BGR', 'BLR', 'CZE', 'HUN', 'MDA', 'POL', 'ROU', 'SVK', 'UKR'],
         },
       ],
@@ -106,7 +106,7 @@
           ],
           colour: '#f59e0b',
           id: 'egypt_levant',
-          name: 'Egypt and the Levant',
+          name: 'Egypt/Levant',
           neCountries: ['CYN', 'CYP', 'EGY', 'ISR', 'JOR', 'LBN', 'PSX', 'SYR'],
         },
         {
@@ -130,7 +130,7 @@
         {
           colour: '#ec4899',
           id: 'indus_india',
-          name: 'Indus & India',
+          name: 'Indus/India',
           neCountries: ['BGD', 'BTN', 'IND', 'KAS', 'LKA', 'MDV', 'NPL', 'PAK'],
         },
       ],
@@ -153,13 +153,13 @@
             'adm1_955', 'adm1_962',
           ],
           id: 'northern_africa',
-          name: 'Northern Africa',
+          name: 'North Africa',
           neCountries: ['DZA', 'EGY', 'LBY', 'MAR', 'SAH', 'SDN', 'TUN'],
         },
         {
           colour: '#f97316',
           id: 'western_africa',
-          name: 'Western Africa',
+          name: 'West Africa',
           neCountries: [
             'BEN', 'BFA', 'CIV', 'CPV', 'GHA', 'GIN', 'GMB', 'GNB',
             'LBR', 'MLI', 'MRT', 'NER', 'NGA', 'SEN', 'SHN', 'SLE', 'TGO',
@@ -174,7 +174,7 @@
         {
           colour: '#0ea5e9',
           id: 'eastern_africa',
-          name: 'Eastern Africa',
+          name: 'East Africa',
           neCountries: [
             'BDI', 'COM', 'DJI', 'ERI', 'ETH', 'KEN', 'MDG', 'MOZ', 'MUS',
             'MWI', 'RWA', 'SDS', 'SOL', 'SOM', 'SYC', 'TZA', 'UGA', 'ZMB', 'ZWE',
@@ -215,7 +215,7 @@
           ],
           colour: '#ef4444',
           id: 'gangetic_east',
-          name: 'Gangetic & East',
+          name: 'Gangetic & E.',
           neCountries: ['BGD', 'BTN', 'NPL'],
         },
         {
@@ -225,7 +225,7 @@
           ],
           colour: '#ec4899',
           id: 'central_west_india',
-          name: 'Central & West India',
+          name: 'C. & W. India',
         },
         {
           adm1Ids: [
@@ -235,7 +235,7 @@
           ],
           colour: '#10b981',
           id: 'peninsular_south',
-          name: 'Peninsular South',
+          name: 'Peninsular S.',
           neCountries: ['LKA', 'MDV'],
         },
       ],
@@ -312,7 +312,7 @@
           ],
           colour: '#ef4444',
           id: 'central_mexico',
-          name: 'Central Mexico',
+          name: 'Mexican Highlands',
         },
         {
           adm1Ids: [
@@ -358,7 +358,7 @@
           ],
           colour: '#10b981',
           id: 'maya_central_america',
-          name: 'Maya & Southern Mesoamerica',
+          name: 'Mayan World',
           neCountries: ['BLZ', 'GTM', 'SLV'],
         },
       ],

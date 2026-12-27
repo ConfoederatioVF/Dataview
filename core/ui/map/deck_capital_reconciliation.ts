@@ -374,7 +374,9 @@ export function reconcileCapitalWithAuthoritativeBorders (
     let match_polity_l = (match.polity_name || '').toLowerCase().trim()
     let live_feat = (match_sid_str ? polity_features?.by_sid?.get(match_sid_str) : undefined) ||
       (match_polity_l ? polity_features?.by_name?.get(match_polity_l) : undefined)
-    resolved_color = match.color || live_feat?.color || city.capitalColor || city.capital_color || '#FFDC00'
+    resolved_color = (live_feat?.color && live_feat.color !== '#FFDC00')
+      ? live_feat.color
+      : ((match.color && match.color !== '#FFDC00') ? match.color : (live_feat?.color || city.capitalColor || city.capital_color || '#FFDC00'))
     return {
       ...city,
       capitalColor: resolved_color,
@@ -715,9 +717,9 @@ export function reconcileCitiesWithAuthoritativeBorders (
           let cap_polity_l = (cap.polity_name || '').toLowerCase().trim()
           let live_feat = (cap_sid_str ? polity_features?.by_sid?.get(cap_sid_str) : undefined) ||
             (cap_polity_l ? polity_features?.by_name?.get(cap_polity_l) : undefined)
-          let resolved_color = (cap.color && cap.color !== '#FFDC00')
-            ? cap.color
-            : (live_feat?.color || target_city.capitalColor || target_city.capital_color || '#FFDC00')
+          let resolved_color = (live_feat?.color && live_feat.color !== '#FFDC00')
+            ? live_feat.color
+            : ((cap.color && cap.color !== '#FFDC00') ? cap.color : (live_feat?.color || target_city.capitalColor || target_city.capital_color || '#FFDC00'))
           pass2_cap_by_index.set(closest_index, cap)
           reconciled[closest_index] = {
             ...target_city,

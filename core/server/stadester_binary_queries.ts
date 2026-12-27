@@ -660,6 +660,12 @@ function createBinaryYearQueryExecutor (
 
   //Declare local instance variables
   let active_cap_sid_by_idx = new Map<number, number>()
+  let active_state_colors = AtlasBordersService.getActiveStateColorsAtDate(
+    Math.floor(target_year),
+    options.month,
+    options.day,
+    options.dataset || 'defacto_borders'
+  )
   let active_state_ids = options.active_state_ids || AtlasBordersService.getActiveStateIdsAtDate(
     Math.floor(target_year),
     options.month,
@@ -1005,6 +1011,12 @@ function createBinaryYearQueryExecutor (
         polity_name = cs_cap.name
       }
     }
+
+    let live_fill = (cap_state_id !== undefined && Number.isFinite(Number(cap_state_id)))
+      ? active_state_colors.get(Number(cap_state_id))
+      : undefined
+    if (live_fill && live_fill !== '#FFDC00')
+      cap_color_val = live_fill
 
     let resolved_name = (store.flags[idx] & FLAG_HAS_HIST_NAMES) !== 0
       ? resolveBinaryCityNameAtFrac(store, idx, c_name, name_target_frac)
@@ -1721,6 +1733,18 @@ export function queryBinaryCityByKey (
     } catch {
       //Ignore borders lookup error
     }
+  }
+
+  if (cap_sid !== undefined && Number.isFinite(Number(cap_sid))) {
+    let live_colors = AtlasBordersService.getActiveStateColorsAtDate(
+      num_yr,
+      num_mo,
+      num_day,
+      options.dataset || 'defacto_borders'
+    )
+    let live_fill = live_colors.get(Number(cap_sid))
+    if (live_fill && live_fill !== '#FFDC00')
+      cap_color = live_fill
   }
 
   let merged_pop = cp?.population ? { ...cp.population, ...entry.population } : entry.population

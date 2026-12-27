@@ -406,7 +406,7 @@ function assembleDvsbV2Buffer (
       let st_id = arg6_snap.state_id[i]
       let n_si = lvl.kf_name_str_idx[kidx]
       let feat_name = lvl.str_bytes.toString('utf8', lvl.str_offsets[n_si], lvl.str_offsets[n_si + 1]) || tpl?.fallback_name || ''
-      let cap_info = getStateCapitalInfo(st_id, arg2_date_obj.year, feat_name, arg8_get_full_state_by_id)
+      let cap_info = getStateCapitalInfo(st_id, arg2_date_obj.year, feat_name, arg8_get_full_state_by_id, lvl.level === 'adm0_defacto')
       let cap_dyn = getCachedCapitalDynStrings(cap_info)
 
       if (arg6_snap.fill_rgba[i] === 0 && cap_dyn.packed_rgba !== 0) {

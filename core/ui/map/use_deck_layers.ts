@@ -456,7 +456,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
               border_lookup.active_state_ids,
               border_lookup.active_polity_names,
               authoritative_capitals_by_city,
-              border_lookup.active_capitals_list
+              border_lookup.active_capitals_list,
+              border_lookup.polity_features
             )
             for (let i = 0; i < missing_indices.length; i++)
               patched_labels[missing_indices[i]] = reconciled_missing[i]
@@ -472,7 +473,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             border_lookup.active_state_ids,
             border_lookup.active_polity_names,
             authoritative_capitals_by_city,
-            border_lookup.active_capitals_list
+            border_lookup.active_capitals_list,
+            border_lookup.polity_features
           )
         }
       }

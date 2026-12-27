@@ -854,6 +854,7 @@ export {
   getAdm0EntityDetailsV3,
   getSubadminEntityDetailsV2,
   prewarmSubadminV3Async,
+  queryAdm0ActiveStateColorsFromV3Sync,
   queryAdm0MetadataFromV3Sync,
   queryAdm0SingleFeatureFromV3Sync,
   startHighLodBackgroundPrewarm,

@@ -595,12 +595,39 @@ export let findCityCoordsByName = function (
 
 
 /**
+ * Normalises a polity name for plausibility comparison by folding diacritics, UK/US `-sation`/`-zation`
+ * suffixes, parentheticals, articles, and punctuation.
+ *
+ * @param {string} arg0_name
+ *
+ * @returns {string}
+ */
+function normalisePolityNameForPlausibility (arg0_name: string): string {
+  //Convert from parameters
+  let name = String(arg0_name || '')
+
+  //Return statement
+  return name
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, ' ')
+    .replace(/isation\b/g, 'ization')
+    .replace(/sation\b/g, 'zation')
+    .replace(/\b(the|of|and)\b/g, ' ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+
+/**
  * Resolves the capital information for a state at a specific fractional year.
  *
  * @param {number} arg0_state_id
  * @param {number} arg1_year_frac
  * @param {string} [arg2_entity_name]
  * @param {(state_id: string | number) => any} [arg3_get_state_by_id]
+ * @param {boolean} [arg4_is_authoritative_sid=false]
  *
  * @returns {StateCapitalInfo}
  */
@@ -608,11 +635,13 @@ export let getStateCapitalInfo = function (
   arg0_state_id: number | undefined,
   arg1_year_frac: number,
   arg2_entity_name?: string,
-  arg3_get_state_by_id?: (state_id: number) => any
+  arg3_get_state_by_id?: (state_id: number) => any,
+  arg4_is_authoritative_sid: boolean = false
 ): StateCapitalInfo {
   //Convert from parameters
   let entity_name = arg2_entity_name
   let get_state = arg3_get_state_by_id
+  let is_authoritative_sid = Boolean(arg4_is_authoritative_sid)
   let state_id = arg0_state_id
   let year_frac = arg1_year_frac
 
@@ -620,8 +649,8 @@ export let getStateCapitalInfo = function (
   let best_diff: number
   let best_iv: any
   let cache_k = Number.isInteger(year_frac)
-    ? `${state_id ?? 'none'}_${year_frac}_${entity_name || ''}`
-    : `${state_id ?? 'none'}_${year_frac.toFixed(4)}_${entity_name || ''}`
+    ? `${state_id ?? 'none'}_${year_frac}_${entity_name || ''}_${is_authoritative_sid ? 'a' : 'n'}`
+    : `${state_id ?? 'none'}_${year_frac.toFixed(4)}_${entity_name || ''}_${is_authoritative_sid ? 'a' : 'n'}`
   let candidates: Array<{ start_year: number; state_id: number; stop_year: number }>
   let clean_e: string
   let diff: number
@@ -647,18 +676,35 @@ export let getStateCapitalInfo = function (
     if (year_frac < (state.start_year ?? -99999) - 5 || year_frac > (state.stop_year ?? 99999) + 5)
       is_state_temporal_match = false
   }
-  if (state && entity_name) {
-    let s_name = (state.name || '').toLowerCase().trim()
+  if (!is_authoritative_sid && state && entity_name) {
     let e_name = entity_name.toLowerCase().trim()
-    let s_base = s_name.replace(/\(.*?\)/g, '').trim()
     let e_base = e_name.replace(/\(.*?\)/g, '').trim()
-    if (
-      !s_name.includes(e_name) &&
-      !e_name.includes(s_name) &&
-      (!s_base || !e_base || (!s_base.includes(e_base) && !e_base.includes(s_base)))
-    ) {
-      is_name_plausible = false
+    let e_norm = normalisePolityNameForPlausibility(entity_name)
+    let state_names_pool: string[] = [String(state.name || '')]
+    if (Array.isArray(state.other_names)) {
+      for (let i = 0; i < state.other_names.length; i++)
+        state_names_pool.push(String(state.other_names[i] || ''))
     }
+    let matched_any = false
+    for (let i = 0; i < state_names_pool.length; i++) {
+      let cand_raw = state_names_pool[i]
+      if (!cand_raw)
+        continue
+      let s_name = cand_raw.toLowerCase().trim()
+      let s_base = s_name.replace(/\(.*?\)/g, '').trim()
+      let s_norm = normalisePolityNameForPlausibility(cand_raw)
+      if (
+        s_name.includes(e_name) ||
+        e_name.includes(s_name) ||
+        (s_base && e_base && (s_base.includes(e_base) || e_base.includes(s_base))) ||
+        (s_norm && e_norm && (s_norm === e_norm || s_norm.includes(e_norm) || e_norm.includes(s_norm)))
+      ) {
+        matched_any = true
+        break
+      }
+    }
+    if (!matched_any)
+      is_name_plausible = false
   }
 
   if (state_id !== undefined && is_state_temporal_match && is_name_plausible) {

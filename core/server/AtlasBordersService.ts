@@ -22,6 +22,7 @@ import {
   getAdm0EntityDetailsV3,
   isSubadminLevelArchiveAvailable,
   isSubadminV3Available,
+  queryAdm0ActiveStateColorsFromV3Sync,
   queryAdm0MetadataFromV3Sync,
   queryAdm0SingleFeatureFromV3Sync,
 } from './atlas_subadmin_store.ts'
@@ -47,7 +48,8 @@ export interface HistoricalBordersResponse {
 
 //Bump whenever the cached border feature schema changes, to invalidate stale disk caches
 let all_cache_clearers: Array<() => void> = []
-let border_cache_version = 15
+let border_cache_version = 16
+let cached_active_state_colors: Map<string, Map<number, string>> = new Map()
 let cached_active_state_ids: Map<string, Set<number>> = new Map()
 let cached_fallback_capitals: Record<string, any> | null = null
 let cached_fallback_states: any[] | null = null
@@ -210,6 +212,71 @@ export class AtlasBordersService {
    */
   static loadNaissance (arg0_file_path?: string): Map<string, NaissanceEntityRecord> {
     return loadNaissance(arg0_file_path || AtlasBordersService.getDatasetPaths().dejureNaissancePath)
+  }
+
+  /**
+   * Returns a live `state_id -> #rrggbb` fill-colour map for active polities at a specific date.
+   *
+   * @param {number} arg0_year
+   * @param {number} [arg1_month]
+   * @param {number} [arg2_day]
+   * @param {string} [arg3_dataset='defacto_borders']
+   *
+   * @returns {Map<number, string>}
+   */
+  static getActiveStateColorsAtDate (
+    arg0_year: number,
+    arg1_month?: number,
+    arg2_day?: number,
+    arg3_dataset: string = 'defacto_borders'
+  ): Map<number, string> {
+    //Convert from parameters
+    let day = arg2_day !== undefined ? arg2_day : 1
+    let month = arg1_month !== undefined ? arg1_month : 1
+    let norm_dataset = normaliseBorderDatasetId(arg3_dataset, 'defacto_borders')
+    let dataset = norm_dataset === 'dejure_borders' ? 'dejure_borders' : 'defacto_borders'
+    let year = Math.floor(arg0_year)
+
+    //Declare local instance variables
+    let cache_key = `${dataset}_${year}_${month}_${day}`
+
+    //Function body
+    AtlasBordersService.ensureDatasetFreshness(dataset, year)
+
+    let cached_map = cached_active_state_colors.get(cache_key)
+    if (cached_map)
+      return cached_map
+
+    let target_ts = UfDate.getTimestamp({ day, hour: 0, minute: 0, month, year })
+    let v3_colors = queryAdm0ActiveStateColorsFromV3Sync(dataset, target_ts)
+    let color_map = v3_colors || new Map<number, string>()
+
+    if (!v3_colors) {
+      let borders_res = AtlasBordersService.getBordersMetadataAtYear(year, {
+        dataset,
+        day,
+        month,
+      })
+      for (let i = 0; i < borders_res.features.length; i++) {
+        let props = borders_res.features[i]?.properties
+        if (!props || props.state_id === undefined || props.state_id === null)
+          continue
+        let sid_num = Number(props.state_id)
+        let fill = props.polygonFill || props.symbol?.polygonFill || props.fill_color || props.fillColor || props.color
+        if (Number.isFinite(sid_num) && typeof fill === 'string' && fill.length > 0 && fill !== '#FFDC00')
+          color_map.set(sid_num, fill)
+      }
+    }
+
+    if (cached_active_state_colors.size >= 160) {
+      let oldest_key = cached_active_state_colors.keys().next().value
+      if (oldest_key !== undefined)
+        cached_active_state_colors.delete(oldest_key)
+    }
+    cached_active_state_colors.set(cache_key, color_map)
+
+    //Return statement
+    return color_map
   }
 
   /**
@@ -1421,15 +1488,23 @@ export class AtlasBordersService {
    * @param {number} arg0_state_id
    * @param {number} arg1_year_frac
    * @param {string} [arg2_entity_name]
+   * @param {boolean} [arg3_is_authoritative_sid=false]
    *
    * @returns {StateCapitalInfo}
    */
   static getStateCapitalInfo (
     arg0_state_id: number,
     arg1_year_frac: number,
-    arg2_entity_name?: string
+    arg2_entity_name?: string,
+    arg3_is_authoritative_sid: boolean = false
   ): StateCapitalInfo {
-    return getStateCapitalInfo(arg0_state_id, arg1_year_frac, arg2_entity_name, AtlasBordersService.getStateById)
+    return getStateCapitalInfo(
+      arg0_state_id,
+      arg1_year_frac,
+      arg2_entity_name,
+      AtlasBordersService.getStateById,
+      arg3_is_authoritative_sid
+    )
   }
 
   /**
@@ -1456,6 +1531,7 @@ export class AtlasBordersService {
     //Function body
     AtlasBordersService.states_by_id = null
     state_names_fast = null
+    cached_active_state_colors.clear()
     cached_active_state_ids.clear()
     cached_fallback_capitals = null
     cached_fallback_states = null
@@ -1513,6 +1589,7 @@ export class AtlasBordersService {
         in_memory_slice_lru.delete(key)
     }
 
+    cached_active_state_colors.clear()
     cached_active_state_ids.clear()
     last_freshness_check_ms.clear()
     source_mtime_ttl_cache.clear()

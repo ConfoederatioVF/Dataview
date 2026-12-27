@@ -654,7 +654,9 @@ export function reconcileColumnarCapitals (
         let m_sid_str = match.state_id !== undefined ? String(match.state_id) : (sid_num !== undefined ? String(sid_num) : undefined)
         let live_feat = (m_sid_str ? bl.polity_features.by_sid.get(m_sid_str) : undefined) ||
           (match.polity_name_lower ? bl.polity_features.by_name.get(match.polity_name_lower) : undefined)
-        let resolved_color = match.color || live_feat?.color || cap_color_by_idx.get(idx) || '#FFDC00'
+        let resolved_color = (live_feat?.color && live_feat.color !== '#FFDC00')
+          ? live_feat.color
+          : ((match.color && match.color !== '#FFDC00') ? match.color : (live_feat?.color || cap_color_by_idx.get(idx) || '#FFDC00'))
         setCapitalAt(idx, resolved_color, match.polity_name || cap_name_by_idx.get(idx), match.state_id !== undefined ? match.state_id : sid_num)
         continue
       }
@@ -788,9 +790,9 @@ export function reconcileColumnarCapitals (
           let m_sid_str = cap.state_id !== undefined ? String(cap.state_id) : undefined
           let live_feat = (m_sid_str ? bl.polity_features.by_sid.get(m_sid_str) : undefined) ||
             (cap.polity_name_lower ? bl.polity_features.by_name.get(cap.polity_name_lower) : undefined)
-          let resolved_color = (cap.color && cap.color !== '#FFDC00')
-            ? cap.color
-            : (live_feat?.color || cap_color_by_idx.get(closest_idx) || '#FFDC00')
+          let resolved_color = (live_feat?.color && live_feat.color !== '#FFDC00')
+            ? live_feat.color
+            : ((cap.color && cap.color !== '#FFDC00') ? cap.color : (live_feat?.color || cap_color_by_idx.get(closest_idx) || '#FFDC00'))
           pass2_cap_by_idx.set(closest_idx, cap)
           setCapitalAt(closest_idx, resolved_color, cap.polity_name || cap_name_by_idx.get(closest_idx), cap.state_id)
         }

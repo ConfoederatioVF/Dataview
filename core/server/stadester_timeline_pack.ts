@@ -4,7 +4,7 @@ import {
   STADTL_MAGIC,
   STADTL_VERSION,
 } from '../framework/stadester/stadester_timeline_format.ts'
-import { registerAtlasCacheClearer } from './AtlasBordersService.ts'
+import { AtlasBordersService, registerAtlasCacheClearer } from './AtlasBordersService.ts'
 import {
   FLAG_HAS_HIST_NAMES,
   readPackedString,
@@ -388,6 +388,7 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
       return null
     let yr = years[fi]
     let auth_caps = getAuthoritativeCapitalsAtYear(dataset, yr, undefined, undefined, border_dataset)
+    let live_state_colors = AtlasBordersService.getActiveStateColorsAtDate(yr, undefined, undefined, border_dataset)
     let sel: BinaryCitySelection = selectBinaryCitiesForWire(
       store,
       yr,
@@ -425,7 +426,8 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
           accel,
           c_idx,
           sel.auth_cap_by_idx.get(c_idx),
-          sel.sid_by_idx.get(c_idx)
+          sel.sid_by_idx.get(c_idx),
+          live_state_colors
         )
         caps.push({
           color_id: getCapColorId(cap_attrs.cap_color),

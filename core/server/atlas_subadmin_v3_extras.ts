@@ -630,7 +630,7 @@ export function queryAdm0MetadataFromV3Sync (
     let n_si = kf_n_arr[active_k]
     let name = str_bytes.toString('utf8', str_offs[n_si], str_offs[n_si + 1]) || eid
     let st_id = kf_st_arr[active_k] >= 0 ? kf_st_arr[active_k] : undefined
-    let cap_info = getStateCapitalInfo(st_id, arg1_date_obj.year, name, arg3_get_state_by_id)
+    let cap_info = getStateCapitalInfo(st_id, arg1_date_obj.year, name, arg3_get_state_by_id, lvl_name === 'adm0_defacto')
     let rgba = kf_rgb_arr[active_k]
     let fill_hex = (rgba !== 0)
       ? `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
@@ -663,6 +663,73 @@ export function queryAdm0MetadataFromV3Sync (
     })
   }
 
+  return out
+}
+
+/**
+ * Extracts a live `state_id -> #rrggbb` fill-colour map directly from resident `meta.dvsb`
+ * at timestamp `arg1_ts` in `< 0,15 ms` without JSON parsing or geometry decoding.
+ *
+ * @param {string} arg0_dataset
+ * @param {number} arg1_ts
+ *
+ * @returns {Map<number, string> | null}
+ */
+export function queryAdm0ActiveStateColorsFromV3Sync (
+  arg0_dataset: string,
+  arg1_ts: number
+): Map<number, string> | null {
+  //Convert from parameters
+  let dataset = arg0_dataset
+  let target_ts = arg1_ts
+
+  //Declare local instance variables
+  let lvl_name: 'adm0_defacto' | 'adm0_dejure' | null = dataset === 'defacto_borders'
+    ? 'adm0_defacto'
+    : (dataset === 'dejure_borders' ? 'adm0_dejure' : null)
+
+  //Guard clauses
+  if (!lvl_name || !isSubadminV3Available() || !isSubadminLevelArchiveAvailable(lvl_name))
+    return null
+
+  let lvl = getLoadedSubadminLevel(lvl_name) || loadSubadminLevel(lvl_name)
+  if (!lvl)
+    return null
+
+  let ent_end = lvl.ent_end_ts
+  let ent_kf_s = lvl.ent_kf_start
+  let ent_start = lvl.ent_start_ts
+  let kf_g_arr = lvl.kf_geom_idx
+  let kf_rgb_arr = lvl.kf_fill_rgba
+  let kf_s_arr = lvl.kf_start_ts
+  let kf_st_arr = lvl.kf_state_id
+  let n_ent = lvl.ent_count
+  let out = new Map<number, string>()
+
+  //Function body
+  for (let eidx = 0; eidx < n_ent; eidx++) {
+    if (target_ts < ent_start[eidx] || target_ts >= ent_end[eidx])
+      continue
+    let kf0 = ent_kf_s[eidx]
+    let kf1 = ent_kf_s[eidx + 1]
+    let active_k = -1
+    for (let k = kf1 - 1; k >= kf0; k--) {
+      if (kf_s_arr[k] <= target_ts) {
+        active_k = k
+        break
+      }
+    }
+    if (active_k === -1 || kf_g_arr[active_k] < 0)
+      continue
+    let st_id = kf_st_arr[active_k]
+    let rgba = kf_rgb_arr[active_k]
+    if (st_id >= 0 && rgba !== 0) {
+      let fill_hex = `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
+      out.set(st_id, fill_hex)
+    }
+  }
+
+  //Return statement
   return out
 }
 
@@ -816,7 +883,7 @@ export function queryAdm0SingleFeatureFromV3Sync (
   }
   let base_props: Record<string, any> = parsed_meta?.properties ? { ...parsed_meta.properties } : {}
   let st_id = lvl.kf_state_id[final_kidx] >= 0 ? lvl.kf_state_id[final_kidx] : undefined
-  let cap_info = getStateCapitalInfo(st_id, arg1_date_obj.year, name, arg5_get_state_by_id)
+  let cap_info = getStateCapitalInfo(st_id, arg1_date_obj.year, name, arg5_get_state_by_id, lvl_name === 'adm0_defacto')
   let rgba = lvl.kf_fill_rgba[final_kidx]
   let fill_hex = (rgba !== 0)
     ? `#${((rgba >>> 24) & 255).toString(16).padStart(2, '0')}${((rgba >>> 16) & 255).toString(16).padStart(2, '0')}${((rgba >>> 8) & 255).toString(16).padStart(2, '0')}`
@@ -843,18 +910,18 @@ export function queryAdm0SingleFeatureFromV3Sync (
       caplat: cap_info.cap_coords ? cap_info.cap_coords[1] : undefined,
       caplong: cap_info.cap_coords ? cap_info.cap_coords[0] : undefined,
       capname: cap_info.capname,
-      color: base_props.color || fill_hex,
+      color: fill_hex || base_props.color,
       date: UfDate.formatDate(arg1_date_obj),
       endDate: end_d ? UfDate.formatDate(end_d) : 'Present',
       endYear: end_d ? end_d.year : 2026,
-      fillColor: base_props.fillColor || fill_hex,
-      fill_color: base_props.fill_color || fill_hex,
+      fillColor: fill_hex || base_props.fillColor,
+      fill_color: fill_hex || base_props.fill_color,
       id: base_props.id ?? eid,
       is_acapital: cap_info.is_acapital,
       is_subadmin: false,
       keyframes: [],
       name,
-      polygonFill: base_props.polygonFill || fill_hex,
+      polygonFill: fill_hex || base_props.polygonFill,
       startDate: UfDate.formatDate(start_d),
       startYear: start_d.year,
       state_id: st_id ?? base_props.state_id,

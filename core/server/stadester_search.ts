@@ -257,6 +257,18 @@ export function getCityByKey (
       }
     }
 
+    if (cap_sid !== undefined && Number.isFinite(Number(cap_sid))) {
+      let live_colors = AtlasBordersService.getActiveStateColorsAtDate(
+        num_yr,
+        num_mo,
+        num_day,
+        options.dataset || 'defacto_borders'
+      )
+      let live_fill = live_colors.get(Number(cap_sid))
+      if (live_fill && live_fill !== '#FFDC00')
+        cap_color = live_fill
+    }
+
     let cp = findEraCounterpart(entry, indexed, dataset_name)
     let merged_pop = cp?.population
       ? { ...cp.population, ...entry.population }

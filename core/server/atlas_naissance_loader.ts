@@ -661,7 +661,7 @@ export let sliceNaissanceEntities = function (
     let entity_name = typeof raw_name === 'string' ? raw_name.replace(/\n+/g, ' ') : `Entity ${ent_id}`
     let resolved_date_obj = UfDate.convertTimestampToDate(resolved_ts)
     let explicit_sid = current_props.state_id !== undefined ? Number(current_props.state_id) : (is_defacto ? Number(ent_id) : undefined)
-    let cap_info = getStateCapitalInfo(explicit_sid, target_year, entity_name, getStateById)
+    let cap_info = getStateCapitalInfo(explicit_sid, target_year, entity_name, getStateById, is_defacto)
     let feat_fill = current_symbol?.polygonFill ||
       current_props.polygonFill ||
       current_symbol?.fillColor ||

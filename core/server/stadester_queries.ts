@@ -1,4 +1,4 @@
-import { AtlasBordersService } from './AtlasBordersService.ts'
+import { AtlasBordersService, registerAtlasCacheClearer } from './AtlasBordersService.ts'
 import { getPrimaryCityName, isBuggedCityName } from '../framework/stadester/city_name_framework.ts'
 import {
   getCityActiveCapitalRecord,
@@ -89,6 +89,9 @@ export function clearStadesterQueryCaches (arg0_dataset_stem?: string): void {
 
 registerBinaryStoreSwapListener((arg0_dataset_stem) => {
   clearStadesterQueryCaches(arg0_dataset_stem)
+})
+registerAtlasCacheClearer(() => {
+  clearStadesterQueryCaches()
 })
 
 /**
@@ -579,6 +582,12 @@ export function getCitiesAtYear (
     return []
 
   //Function body
+  let active_state_colors = AtlasBordersService.getActiveStateColorsAtDate(
+    Math.floor(target_year),
+    options.month,
+    options.day,
+    options.dataset || 'defacto_borders'
+  )
   active_state_ids = options.active_state_ids || AtlasBordersService.getActiveStateIdsAtDate(
     Math.floor(target_year),
     options.month,
@@ -786,6 +795,12 @@ export function getCitiesAtYear (
         polity_name = cs_cap.name
       }
     }
+    let live_fill = (cap_state_id !== undefined && Number.isFinite(Number(cap_state_id)))
+      ? active_state_colors.get(Number(cap_state_id))
+      : undefined
+    if (live_fill && live_fill !== '#FFDC00')
+      cap_color_val = live_fill
+
     let resolved_date = (options.month !== undefined || options.day !== undefined)
       ? `${Math.floor(target_year)}.${options.month || 1}.${options.day || 1}`
       : target_year

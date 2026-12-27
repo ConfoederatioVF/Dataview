@@ -369,6 +369,9 @@ export function getCityCapitalColorAtYear (
 
   //Declare local instance variables
   let cap_rec: any
+  let num_day: number | undefined
+  let num_mo: number | undefined
+  let num_yr: number | undefined
   let state: any
 
   //Guard clauses
@@ -376,11 +379,12 @@ export function getCityCapitalColorAtYear (
     return null
 
   //Function body
-  if (!active_state_ids && (year !== undefined && year !== null)) {
-    let num_day = typeof year === 'string' ? parseYearMonthDay(year).day : undefined
-    let num_mo = typeof year === 'string' ? parseYearMonthDay(year).month : undefined
-    let num_yr = typeof year === 'number' ? Math.floor(year) : parseYearMonthDay(year).year
-    active_state_ids = AtlasBordersService.getActiveStateIdsAtDate(num_yr, num_mo, num_day)
+  if (year !== undefined && year !== null) {
+    num_day = typeof year === 'string' ? parseYearMonthDay(year).day : undefined
+    num_mo = typeof year === 'string' ? parseYearMonthDay(year).month : undefined
+    num_yr = typeof year === 'number' ? Math.floor(year) : parseYearMonthDay(year).year
+    if (!active_state_ids)
+      active_state_ids = AtlasBordersService.getActiveStateIdsAtDate(num_yr, num_mo, num_day)
   }
 
   cap_rec = getCityActiveCapitalRecord(
@@ -391,6 +395,13 @@ export function getCityCapitalColorAtYear (
 
   if (!cap_rec || !cap_rec.state_id)
     return null
+
+  if (num_yr !== undefined && Number.isFinite(Number(cap_rec.state_id))) {
+    let live_colors = AtlasBordersService.getActiveStateColorsAtDate(num_yr, num_mo, num_day, 'defacto_borders')
+    let live_fill = live_colors.get(Number(cap_rec.state_id))
+    if (live_fill && live_fill !== '#FFDC00')
+      return live_fill
+  }
 
   state = getStateById(cap_rec.state_id)
 

@@ -466,7 +466,7 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
         has_adm0 = true
         let n_si = lvl.kf_name_str_idx[kidx]
         let feat_name = lvl.str_bytes.toString('utf8', lvl.str_offsets[n_si], lvl.str_offsets[n_si + 1])
-        cap_info = getStateCapitalInfo(st_id, yr, feat_name, get_full_state_by_id)
+        cap_info = getStateCapitalInfo(st_id, yr, feat_name, get_full_state_by_id, lvl.level === 'adm0_defacto')
         cap_dyn = getCachedCapitalDyn(cap_info)
         cap_id = cap_dyn.id
       }

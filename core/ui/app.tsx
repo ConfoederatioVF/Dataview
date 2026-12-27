@@ -2756,7 +2756,7 @@ export let App: React.FC = function () {
       )}
 
       {/* Historical Timeline Scrubber Bar / Undocked Transparent Overlay Date */}
-      {!is_og_capture && (ui_visible || is_timelapse_exporting || is_headless_export || timeline_collapsed || is_playing) && (!is_mobile || active_mobile_tab === 'timeline' || timeline_collapsed || is_timelapse_exporting || is_headless_export) && (
+      {!is_og_capture && (!is_mobile || active_mobile_tab === 'timeline' || timeline_collapsed || is_timelapse_exporting || is_headless_export) && (
         <TimelineBar
           availableKeyframes={effective_available_keyframes}
           currentYear={timeline_year}

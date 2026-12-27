@@ -1,5 +1,5 @@
 import type { DataFormat, DecodedRaster } from '@/framework/geopng/types'
-import { cullRasterCache, fetchRasterKeyframe } from './raster_fetch_utils'
+import { cullRasterCache, fetchRasterKeyframe, hasRasterCacheHeadroom } from './raster_fetch_utils'
 
 export interface PlaybackCallbacks {
   cache: Map<string, DecodedRaster>
@@ -42,15 +42,23 @@ export interface RasterPlaybackState {
   last_timeline_year: number | null
   latest_target: PlaybackTarget | null
   live_controller: AbortController | null
+  live_failed_at_ms: number
+  live_failed_key: string
   live_in_flight: boolean
   live_target_key: string
   live_target_sel_part: string
   live_target_year: number | null
+  live_timer: ReturnType<typeof setTimeout> | null
+  lookahead_attempted_for_key: string
+  lookahead_attempted_keys: Set<string>
   lookahead_controller: AbortController | null
   lookahead_in_flight: boolean
   lookahead_target_key: string
   lookahead_target_year: number | null
+  lookahead_timer: ReturnType<typeof setTimeout> | null
 }
+
+let LIVE_FAILURE_RETRY_COOLDOWN_MS = 2500
 
 /**
  * Aborts the active live-head fetch and clears its single-flight tracking state.
@@ -64,6 +72,10 @@ function abortLiveHead (arg0_state: RasterPlaybackState): void {
   let state = arg0_state
 
   //Function body
+  if (state.live_timer !== null) {
+    clearTimeout(state.live_timer)
+    state.live_timer = null
+  }
   if (state.live_controller) {
     try {
       state.live_controller.abort()
@@ -89,6 +101,10 @@ function abortLookahead (arg0_state: RasterPlaybackState): void {
   let state = arg0_state
 
   //Function body
+  if (state.lookahead_timer !== null) {
+    clearTimeout(state.lookahead_timer)
+    state.lookahead_timer = null
+  }
   if (state.lookahead_controller) {
     try {
       state.lookahead_controller.abort()
@@ -167,14 +183,20 @@ export function createRasterPlaybackState (): RasterPlaybackState {
     last_timeline_year: null,
     latest_target: null,
     live_controller: null,
+    live_failed_at_ms: 0,
+    live_failed_key: '',
     live_in_flight: false,
     live_target_key: '',
     live_target_sel_part: '',
     live_target_year: null,
+    live_timer: null,
+    lookahead_attempted_for_key: '',
+    lookahead_attempted_keys: new Set<string>(),
     lookahead_controller: null,
     lookahead_in_flight: false,
     lookahead_target_key: '',
     lookahead_target_year: null,
+    lookahead_timer: null,
   }
 }
 
@@ -182,6 +204,8 @@ export function createRasterPlaybackState (): RasterPlaybackState {
 /**
  * Selects the immediately next uncached keyframe ahead of the current playhead so lookahead
  * frames are seamlessly adopted when the playhead advances instead of being aborted.
+ * Caps speculative lookahead beyond +1 when cache headroom is exhausted and never re-attempts
+ * an already-tried key for the same playhead position, preventing eviction ping-pong loops.
  *
  * @param {PlaybackTarget} arg0_target
  * @param {RasterPlaybackState} arg1_state
@@ -199,18 +223,29 @@ function pickLookaheadKeyframe (
   let state = arg1_state
   let target = arg0_target
 
-  //Declare local instance variables
-  let max_scan = Math.min(target.years.length - 1, target.targetIdx + 4)
-
   //Guard clauses
   if (target.targetIdx < 0 || target.targetIdx >= target.years.length - 1)
     return null
 
+  //Declare local instance variables
+  let has_headroom = hasRasterCacheHeadroom(callbacks.cache, true)
+  let max_scan = Math.min(target.years.length - 1, target.targetIdx + (has_headroom ? 4 : 1))
+
   //Function body
+  if (state.lookahead_attempted_for_key !== target.cacheKey) {
+    state.lookahead_attempted_for_key = target.cacheKey
+    state.lookahead_attempted_keys.clear()
+  }
+
   for (let i = target.targetIdx + 1; i <= max_scan; i++) {
     let fy = target.years[i]
     let fk = buildCacheKeyForYear(target, fy)
-    if (callbacks.cache.has(fk) || fk === state.live_target_key || fk === state.lookahead_target_key)
+    if (
+      callbacks.cache.has(fk) ||
+      fk === state.live_target_key ||
+      fk === state.lookahead_target_key ||
+      state.lookahead_attempted_keys.has(fk)
+    )
       continue
     return { cacheKey: fk, year: fy }
   }
@@ -262,9 +297,15 @@ function pumpLiveHead (arg0_state: RasterPlaybackState, arg1_callbacks: Playback
         preserve
       )
     }
-    pumpLookahead(state, callbacks)
+    scheduleLookaheadPump(state, callbacks, state.epoch)
     return
   }
+
+  if (
+    state.live_failed_key === target.cacheKey &&
+    (performance.now() - state.live_failed_at_ms) < LIVE_FAILURE_RETRY_COOLDOWN_MS
+  )
+    return
 
   //Cancel obsolete lookahead behind the live playhead (never cancel if lookahead is fetching this exact head key!)
   if (
@@ -317,7 +358,18 @@ function pumpLiveHead (arg0_state: RasterPlaybackState, arg1_callbacks: Playback
         state.live_target_year = null
       }
 
-      if (!arg0_fetched || my_epoch !== state.epoch || !state.is_active)
+      if (!arg0_fetched) {
+        if (!controller.signal.aborted && my_epoch === state.epoch && state.is_active) {
+          state.live_failed_at_ms = performance.now()
+          state.live_failed_key = target.cacheKey
+        }
+        return
+      }
+
+      state.live_failed_at_ms = 0
+      state.live_failed_key = ''
+
+      if (my_epoch !== state.epoch || !state.is_active)
         return
 
       let dt_ms = Math.min(2000, Math.max(8, performance.now() - start_ms))
@@ -362,14 +414,18 @@ function pumpLiveHead (arg0_state: RasterPlaybackState, arg1_callbacks: Playback
         state.live_target_sel_part = ''
         state.live_target_year = null
       }
+      if (!controller.signal.aborted && my_epoch === state.epoch && state.is_active) {
+        state.live_failed_at_ms = performance.now()
+        state.live_failed_key = target.cacheKey
+      }
     })
     .finally(() => {
       if (my_epoch !== state.epoch || !state.is_active || !state.latest_target)
         return
       if (state.latest_target.cacheKey !== target.cacheKey && !callbacks.cache.has(state.latest_target.cacheKey))
-        pumpLiveHead(state, callbacks)
+        scheduleLiveHeadPump(state, callbacks, my_epoch)
       else
-        pumpLookahead(state, callbacks)
+        scheduleLookaheadPump(state, callbacks, my_epoch)
     })
 }
 
@@ -409,6 +465,7 @@ function pumpLookahead (arg0_state: RasterPlaybackState, arg1_callbacks: Playbac
   let pf_key = next_kf.cacheKey
   let pf_year = next_kf.year
 
+  state.lookahead_attempted_keys.add(pf_key)
   state.lookahead_controller = controller
   state.lookahead_in_flight = true
   state.lookahead_target_key = pf_key
@@ -481,10 +538,74 @@ function pumpLookahead (arg0_state: RasterPlaybackState, arg1_callbacks: Playbac
       if (my_epoch !== state.epoch || !state.is_active || !state.latest_target)
         return
       if (!state.live_in_flight && !callbacks.cache.has(state.latest_target.cacheKey))
-        pumpLiveHead(state, callbacks)
+        scheduleLiveHeadPump(state, callbacks, my_epoch)
       else
-        pumpLookahead(state, callbacks)
+        scheduleLookaheadPump(state, callbacks, my_epoch)
     })
+}
+
+
+/**
+ * Defers the next live-head pump onto a macrotask so synchronous Promise resolutions
+ * can never starve `requestAnimationFrame` or the browser event loop.
+ *
+ * @param {RasterPlaybackState} arg0_state
+ * @param {PlaybackCallbacks} arg1_callbacks
+ * @param {number} arg2_epoch
+ *
+ * @returns {void}
+ */
+function scheduleLiveHeadPump (
+  arg0_state: RasterPlaybackState,
+  arg1_callbacks: PlaybackCallbacks,
+  arg2_epoch: number
+): void {
+  //Convert from parameters
+  let callbacks = arg1_callbacks
+  let epoch = arg2_epoch
+  let state = arg0_state
+
+  //Function body
+  if (state.live_timer !== null)
+    clearTimeout(state.live_timer)
+  state.live_timer = setTimeout(() => {
+    state.live_timer = null
+    if (epoch !== state.epoch || !state.is_active || !state.latest_target)
+      return
+    pumpLiveHead(state, callbacks)
+  }, 0)
+}
+
+
+/**
+ * Defers background lookahead pumping onto a macrotask so synchronous cache/pack hits
+ * never recurse in the microtask queue or block frame presentation.
+ *
+ * @param {RasterPlaybackState} arg0_state
+ * @param {PlaybackCallbacks} arg1_callbacks
+ * @param {number} arg2_epoch
+ *
+ * @returns {void}
+ */
+function scheduleLookaheadPump (
+  arg0_state: RasterPlaybackState,
+  arg1_callbacks: PlaybackCallbacks,
+  arg2_epoch: number
+): void {
+  //Convert from parameters
+  let callbacks = arg1_callbacks
+  let epoch = arg2_epoch
+  let state = arg0_state
+
+  //Function body
+  if (state.lookahead_timer !== null)
+    clearTimeout(state.lookahead_timer)
+  state.lookahead_timer = setTimeout(() => {
+    state.lookahead_timer = null
+    if (epoch !== state.epoch || !state.is_active || !state.latest_target)
+      return
+    pumpLookahead(state, callbacks)
+  }, 0)
 }
 
 
@@ -507,6 +628,10 @@ export function stopRasterPlayback (arg0_state: RasterPlaybackState): void {
   state.last_layer_id = null
   state.last_timeline_year = null
   state.latest_target = null
+  state.live_failed_at_ms = 0
+  state.live_failed_key = ''
+  state.lookahead_attempted_for_key = ''
+  state.lookahead_attempted_keys.clear()
   abortLiveHead(state)
   abortLookahead(state)
 }
@@ -545,6 +670,10 @@ export function syncRasterPlaybackTarget (
     abortLookahead(state)
     state.last_displayed_sel_part = ''
     state.last_displayed_year = null
+    state.live_failed_at_ms = 0
+    state.live_failed_key = ''
+    state.lookahead_attempted_for_key = ''
+    state.lookahead_attempted_keys.clear()
     if (is_fresh_start)
       state.avg_frame_ms = 120
     callbacks.onResetMonotonic()
@@ -579,7 +708,7 @@ export function syncRasterPlaybackTarget (
   if (callbacks.cache.has(target.cacheKey)) {
     state.last_displayed_year = target.targetYear
     state.last_displayed_sel_part = target.selPart
-    pumpLookahead(state, callbacks)
+    scheduleLookaheadPump(state, callbacks, state.epoch)
     return
   }
 

@@ -200,7 +200,7 @@ export let UfDate = {
       timestamp = raw_ts
     }
 
-    if (Number.isNaN(timestamp))
+    if (!Number.isFinite(timestamp))
       return date_obj
 
     if (conversion_cache.has(timestamp)) {

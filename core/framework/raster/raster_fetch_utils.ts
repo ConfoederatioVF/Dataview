@@ -137,6 +137,99 @@ export function setGlobalMultiRasterPreserveKeys (
 }
 
 /**
+ * Computes the dynamic in-memory raster cache entry and byte ceilings for the current heap
+ * pressure and stacked raster count.
+ *
+ * @param {boolean} arg0_is_playing
+ * @param {number} [arg1_active_layer_count]
+ *
+ * @returns {{ active_count: number; is_memory_pressured: boolean; max_full_bytes: number; max_full_entries: number; max_lod0_entries: number }}
+ */
+function getRasterCacheLimits (
+  arg0_is_playing: boolean,
+  arg1_active_layer_count?: number
+): {
+  active_count: number
+  is_memory_pressured: boolean
+  max_full_bytes: number
+  max_full_entries: number
+  max_lod0_entries: number
+} {
+  //Convert from parameters
+  let active_count = Math.max(1, Math.min(4, Math.round(arg1_active_layer_count ?? global_active_raster_count)))
+  let is_playing = Boolean(arg0_is_playing)
+
+  //Declare local instance variables
+  let base_full_entries: number
+  let is_memory_pressured = false
+  let max_full_bytes: number
+  let max_full_entries: number
+  let max_lod0_entries: number
+  let memory_info = (performance as any)?.memory
+
+  //Function body
+  if (memory_info && memory_info.jsHeapSizeLimit > 0) {
+    let heap_ratio = memory_info.usedJSHeapSize/memory_info.jsHeapSizeLimit
+    if (heap_ratio > 0.6)
+      is_memory_pressured = true
+  }
+
+  base_full_entries = is_playing ? (is_memory_pressured ? 3 : 5) : (is_memory_pressured ? 4 : 10)
+  max_full_entries = base_full_entries*active_count
+  max_full_bytes = (is_memory_pressured ? 96 : (is_playing ? 224 : 320))*1024*1024
+  max_lod0_entries = is_memory_pressured ? 30 : 90
+
+  //Return statement
+  return {
+    active_count,
+    is_memory_pressured,
+    max_full_bytes,
+    max_full_entries,
+    max_lod0_entries,
+  }
+}
+
+
+/**
+ * Returns whether `arg0_cache` has entry and byte headroom below its dynamic culling limits
+ * to retain an additional speculative lookahead frame without evicting earlier lookahead entries.
+ *
+ * @param {Map<string, DecodedRaster>} arg0_cache
+ * @param {boolean} [arg1_is_playing=false]
+ * @param {number} [arg2_active_layer_count]
+ *
+ * @returns {boolean}
+ */
+export function hasRasterCacheHeadroom (
+  arg0_cache: Map<string, DecodedRaster>,
+  arg1_is_playing?: boolean,
+  arg2_active_layer_count?: number
+): boolean {
+  //Convert from parameters
+  let active_layer_count = arg2_active_layer_count
+  let cache = arg0_cache
+  let is_playing = Boolean(arg1_is_playing)
+
+  //Declare local instance variables
+  let full_count = 0
+  let limits = getRasterCacheLimits(is_playing, active_layer_count)
+  let speculative_margin_bytes = 16*1024*1024
+  let total_full_bytes = 0
+
+  //Function body
+  for (let [k, raster] of cache.entries()) {
+    if (k.startsWith('raw:') || k.endsWith(':lod0'))
+      continue
+    full_count++
+    total_full_bytes += estimateRasterMemoryBytes(raster)
+  }
+
+  //Return statement
+  return (full_count + 1) <= limits.max_full_entries && (total_full_bytes + speculative_margin_bytes) <= limits.max_full_bytes
+}
+
+
+/**
  * Culls the in-memory raster cache dynamically based on memory pressure and active stacked raster count.
  *
  * @param {Map<string, DecodedRaster>} arg0_cache
@@ -153,15 +246,17 @@ export function cullRasterCache (
   arg3_active_layer_count?: number
 ): void {
   //Convert from parameters
-  let active_count = Math.max(1, Math.min(4, Math.round(arg3_active_layer_count ?? global_active_raster_count)))
+  let active_layer_count = arg3_active_layer_count
   let cache = arg0_cache
   let is_playing = Boolean(arg2_is_playing)
   let preserve_keys_raw = arg1_preserve_keys
 
   //Declare local instance variables
-  let is_memory_pressured = false
+  let limits = getRasterCacheLimits(is_playing, active_layer_count)
   let max_allowed_entries: number
-  let memory_info = (performance as any)?.memory
+  let max_full_bytes = limits.max_full_bytes
+  let max_full_entries = limits.max_full_entries
+  let max_lod0_entries = limits.max_lod0_entries
   let min_required: number
   let preserve_set = new Set<string>()
 
@@ -174,17 +269,7 @@ export function cullRasterCache (
   }
   global_multi_raster_preserve_keys.forEach((arg0_k) => preserve_set.add(arg0_k))
 
-  if (memory_info && memory_info.jsHeapSizeLimit > 0) {
-    let heap_ratio = memory_info.usedJSHeapSize/memory_info.jsHeapSizeLimit
-    if (heap_ratio > 0.6)
-      is_memory_pressured = true
-  }
-
   min_required = Math.max(1, preserve_set.size)
-  let base_full_entries = is_playing ? (is_memory_pressured ? 3 : 5) : (is_memory_pressured ? 4 : 10)
-  let max_full_entries = base_full_entries*active_count
-  let max_full_bytes = (is_memory_pressured ? 96 : (is_playing ? 224 : 320))*1024*1024
-  let max_lod0_entries = is_memory_pressured ? 30 : 90
   max_allowed_entries = Math.max(max_full_entries, min_required)
 
   let full_keys: string[] = []

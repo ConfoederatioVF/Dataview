@@ -1,13 +1,14 @@
 import React, { useState, useRef, useCallback } from 'react'
 import type { StartTimelapseExportOptions } from './video_export_modal'
 import { ParsedDataLayer } from '@server/layer_parser'
-import { type OverlayGraphConfig, type ProjectionType } from '@framework/geopng/types.ts'
+import { type HistoricalBordersConfig, type OverlayGraphConfig, type ProjectionType } from '@framework/geopng/types.ts'
 import { buildCanonicalCapturePath } from '@framework/utils/url_state.ts'
 
 export interface UseTimelapseExportOrchestratorParams {
   activeLayer: ParsedDataLayer | null
   activeLayerId: string | null
   activeVariableSelectors: Record<string, string | string[]>
+  historicalBordersConfig?: HistoricalBordersConfig
   layers: Record<string, ParsedDataLayer>
   legendPosition: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
   overlayGraphConfig?: OverlayGraphConfig
@@ -39,6 +40,7 @@ export function useTimelapseExportOrchestrator (
   let active_layer = arg0_params.activeLayer
   let active_layer_id = arg0_params.activeLayerId
   let active_variable_selectors = arg0_params.activeVariableSelectors
+  let historical_borders_config = arg0_params.historicalBordersConfig
   let layers = arg0_params.layers
   let legend_position = arg0_params.legendPosition
   let overlay_graph_config = arg0_params.overlayGraphConfig
@@ -109,6 +111,28 @@ export function useTimelapseExportOrchestrator (
         ? options.selectedLayers
         : (active_layer_id ? [active_layer_id] : ['GDP_nominal_pc'])
 
+      let borders_query_parts: string[] = []
+      if (historical_borders_config) {
+        let canonical_borders = buildCanonicalCapturePath({
+          borders: historical_borders_config,
+          hasAnyState: true,
+          isDynamicUrl: true,
+          isHeadlessExport: true,
+          isOgCapture: false,
+        })
+        let bq_idx = canonical_borders.indexOf('?')
+        if (bq_idx >= 0) {
+          let b_sp = new URLSearchParams(canonical_borders.slice(bq_idx + 1))
+          let b_tok = b_sp.get('b')
+          let bo_tok = b_sp.get('bo')
+          if (b_tok)
+            borders_query_parts.push(`b=${encodeURIComponent(b_tok)}`)
+          if (bo_tok)
+            borders_query_parts.push(`bo=${encodeURIComponent(bo_tok)}`)
+        }
+      }
+      let borders_query = borders_query_parts.join('&')
+
       let overlay_graph_query = ''
       if (options.includeOverlayGraph && overlay_graph_config) {
         let canonical = buildCanonicalCapturePath({
@@ -130,6 +154,7 @@ export function useTimelapseExportOrchestrator (
       try {
         start_resp = await fetch('/api/export/start-render', {
           body: JSON.stringify({
+            bordersQuery: borders_query || undefined,
             concurrency: options.concurrency,
             endYear: options.endYear,
             fps: options.fps || 30,
@@ -219,7 +244,7 @@ export function useTimelapseExportOrchestrator (
         set_is_timelapse_exporting(false)
       }
     },
-    [active_layer, active_layer_id, active_variable_selectors, layers, legend_position, overlay_graph_config, projection, set_is_playing, set_video_export_open]
+    [active_layer, active_layer_id, active_variable_selectors, historical_borders_config, layers, legend_position, overlay_graph_config, projection, set_is_playing, set_video_export_open]
   )
 
   //Return statement

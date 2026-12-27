@@ -1,4 +1,4 @@
-import type { StadesterDisplayOptions } from '../geopng/types.ts'
+import { DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N, type StadesterDisplayOptions } from '../geopng/types.ts'
 import type { ColumnarCapitalReconciliationResult } from './stadester_columnar_reconcile.ts'
 import {
   getBBoxLonSpan,
@@ -64,6 +64,7 @@ export interface TimelineLayoutTemplate {
   isMobile?: boolean
   labelCollision: boolean
   labelFontSize?: number
+  labelGuaranteedTopN?: number
   largeCityContrast?: number
   opacity?: number
   populationPalette?: string
@@ -226,6 +227,7 @@ export type WorkerInMessage =
       knownPickBaseGen?: number
       labelCollision: boolean
       labelFontSize?: number
+      labelGuaranteedTopN?: number
       largeCityContrast?: number
       maxCities?: number
       minPop?: number
@@ -580,6 +582,7 @@ export function runPrewarmJitPasses (
     isMobile: Boolean(last_msg.isMobile),
     labelCollision: last_msg.labelCollision !== false,
     labelFontSize: last_msg.labelFontSize ?? 1.0,
+    labelGuaranteedTopN: last_msg.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
     largeCityContrast: last_msg.largeCityContrast ?? 1.0,
     maxCities: (last_msg.maxCities && last_msg.maxCities > 0) ? last_msg.maxCities : 4000,
     opacity: last_msg.opacity ?? 0.7,
@@ -644,6 +647,7 @@ export function buildColumnarLayoutRequest (
     isMobile: Boolean(msg.isMobile),
     labelCollision: msg.labelCollision !== false,
     labelFontSize: msg.labelFontSize ?? 1.0,
+    labelGuaranteedTopN: msg.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
     largeCityContrast: msg.largeCityContrast ?? 1.0,
     maxCities: max_cities_val,
     opacity: msg.opacity !== undefined ? msg.opacity : 0.7,

@@ -57,7 +57,7 @@ import { clearStadesterQueryCaches } from './stadester_queries.ts'
 import { StadesterService } from './stadester_service.ts'
 import { prewarmDefaultStadesterTimelinePackAsync } from './stadester_timeline_pack.ts'
 import { AtlasBordersService } from './AtlasBordersService.ts'
-import { registerSubadminRuntimeReloader, startSubadminRefreshMonitor } from './atlas_subadmin_refresh.ts'
+import { registerSubadminRefreshListener, registerSubadminRuntimeReloader, startSubadminRefreshMonitor } from './atlas_subadmin_refresh.ts'
 import { prewarmSubadminV3Async, startHighLodBackgroundPrewarm } from './atlas_subadmin_store.ts'
 import { prewarmDefaultAtlasTimelinePackAsync, startBackgroundAtlasTimelinePacks } from './atlas_timeline_pack.ts'
 import { beginForegroundHttpRequest, waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
@@ -351,6 +351,15 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       AtlasBordersService.clearCache()
       await AtlasBordersService.ensureStateNamesFastAsync()
       AtlasBordersService.getStateById(1)
+    })
+    registerSubadminRefreshListener(() => {
+      void (async () => {
+        try {
+          await prewarmSubadminV3Async({ defer_high_lods: true })
+          await waitForBackgroundIoSlotAsync()
+          await prewarmDefaultAtlasTimelinePackAsync({ defer_historical: false })
+        } catch {}
+      })()
     })
     startSubadminRefreshMonitor()
 

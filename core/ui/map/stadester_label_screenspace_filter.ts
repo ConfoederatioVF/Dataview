@@ -76,10 +76,10 @@ let align_flag = new Uint8Array(512)
 let align_offset_x = new Float32Array(512)
 let align_offset_y = new Float32Array(512)
 let keep_mask = new Uint8Array(512)
-let top50_m_idx = new Int32Array(64)
-let top50_mr = new Float32Array(64)
-let top50_mx = new Float32Array(64)
-let top50_my = new Float32Array(64)
+let top50_m_idx = new Int32Array(512)
+let top50_mr = new Float32Array(512)
+let top50_mx = new Float32Array(512)
+let top50_my = new Float32Array(512)
 let tmp_proj_xy = { sx: 0, sy: 0 }
 
 let tmp_aligned_box: MiddleAlignedLabelBox = {
@@ -157,6 +157,10 @@ function ensureFilterScratchCapacity (arg0_needed: number): void {
     align_offset_x = new Float32Array(next_cap)
     align_offset_y = new Float32Array(next_cap)
     keep_mask = new Uint8Array(next_cap)
+    top50_m_idx = new Int32Array(next_cap)
+    top50_mr = new Float32Array(next_cap)
+    top50_mx = new Float32Array(next_cap)
+    top50_my = new Float32Array(next_cap)
   }
 }
 
@@ -386,10 +390,10 @@ export function filterStadesterLabelsInScreenspace (
     return true
   }
 
-  //Pre-collect all visible Top-50 marker coordinates so earlier Top-50 labels do not land on another Top-50 city's dot
+  //Pre-collect all visible Top-N marker coordinates so earlier Top-N labels do not land on another Top-N city's dot
   let top50_m_count = 0
   if (enable_collision) {
-    for (let e_pos = n - 1; e_pos >= 0 && top50_m_count < 64; e_pos--) {
+    for (let e_pos = n - 1; e_pos >= 0; e_pos--) {
       let idx = eval_order ? eval_order[e_pos] : e_pos
       let t_lbl = ordered_labels[idx]
       if (!t_lbl || !t_lbl.isTop10 || !t_lbl.position)
@@ -634,8 +638,11 @@ export function filterStadesterLabelsInScreenspace (
         for (let t = 0; t < top50_m_count; t++) {
           if (top50_m_idx[t] === i)
             continue
+          let my = top50_my[t]
+          if (arg1_cy1 >= my + 7.5 || arg3_cy2 <= my - 7.5)
+            continue
           let m_pad = top50_mr[t]
-          if (arg0_cx1 < top50_mx[t] + m_pad && arg2_cx2 > top50_mx[t] - m_pad && arg1_cy1 < top50_my[t] + m_pad && arg3_cy2 > top50_my[t] - m_pad)
+          if (arg0_cx1 < top50_mx[t] + m_pad && arg2_cx2 > top50_mx[t] - m_pad && arg1_cy1 < my + m_pad && arg3_cy2 > my - m_pad)
             return false
         }
       }

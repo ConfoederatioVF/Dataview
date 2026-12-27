@@ -365,6 +365,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       labelBackgroundColor: opts.stadester_config.labelBackgroundColor,
       labelCollision: opts.stadester_config.labelCollision,
       labelFontSize: opts.stadester_config.labelFontSize,
+      labelGuaranteedTopN: opts.stadester_config.labelGuaranteedTopN,
       labelHalo: opts.stadester_config.labelHalo,
       labelOpacity: opts.stadester_config.labelOpacity,
       largeCityContrast: opts.stadester_config.largeCityContrast,

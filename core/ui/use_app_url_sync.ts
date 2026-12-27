@@ -21,6 +21,7 @@ import {
   resolveBorderLayerFromDataset,
   resolveHistoricalBordersAppearance,
   resolveStadesterBubbleSizeBounds,
+  resolveStadesterLabelGuaranteedTopNBounds,
   type BinningConfig,
   type BoundsMode,
   type CircleOverlayConfig,
@@ -269,6 +270,7 @@ function buildDefaultsContext (
       labelBackgroundColor: stad_opts.label_background_color ?? stad_opts.labelBackgroundColor ?? '#000000',
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
       labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
+      labelGuaranteedTopN: resolveStadesterLabelGuaranteedTopNBounds(stad_layer || STADESTER_CONFIG?.stadester).defaultCount,
       labelHalo: stad_opts.label_halo ?? stad_opts.labelHalo ?? false,
       labelOpacity: stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,
       largeCityContrast: stad_opts.large_city_contrast ?? stad_opts.largeCityContrast ?? 1.0,
@@ -615,9 +617,12 @@ export function useAppUrlSync (arg0_options: UseAppUrlSyncOptions): UseAppUrlSyn
       cur.set_rsna_config((arg0_prev) => ({ ...arg0_prev, ...parsed.rsna }))
     if (parsed.stadester) {
       let stad_bounds = resolveStadesterBubbleSizeBounds(cur.layers.stadester || STADESTER_CONFIG?.stadester)
-      let clamped_parsed_stad = (parsed.stadester.bubbleSize !== undefined)
-        ? { ...parsed.stadester, bubbleSize: Math.min(stad_bounds.max, Math.max(stad_bounds.min, parsed.stadester.bubbleSize)) }
-        : parsed.stadester
+      let stad_top_n_bounds = resolveStadesterLabelGuaranteedTopNBounds(cur.layers.stadester || STADESTER_CONFIG?.stadester)
+      let clamped_parsed_stad: Partial<StadesterConfig> = { ...parsed.stadester }
+      if (clamped_parsed_stad.bubbleSize !== undefined)
+        clamped_parsed_stad.bubbleSize = Math.min(stad_bounds.max, Math.max(stad_bounds.min, clamped_parsed_stad.bubbleSize))
+      if (clamped_parsed_stad.labelGuaranteedTopN !== undefined)
+        clamped_parsed_stad.labelGuaranteedTopN = Math.min(stad_top_n_bounds.max, Math.max(stad_top_n_bounds.min, Math.round(clamped_parsed_stad.labelGuaranteedTopN)))
       cur.set_stadester_config((arg0_prev) => ({ ...arg0_prev, ...clamped_parsed_stad }))
     }
     if (parsed.display) {

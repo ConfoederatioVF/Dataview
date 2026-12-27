@@ -1,3 +1,4 @@
+import { DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N } from '../geopng/types.ts'
 import type { LabelHorizontalAnchor } from './stadester_label_metrics.ts'
 import {
   decodeColumnarUtf8String,
@@ -174,13 +175,16 @@ export function buildLabelTemporalViewSignature (arg0_req: ColumnarLayoutRequest
 
   //Declare local instance variables
   let fs = req.labelFontSize !== undefined ? req.labelFontSize : 1.0
+  let top_n = (req.labelGuaranteedTopN !== undefined && Number.isFinite(req.labelGuaranteedTopN))
+    ? Math.max(0, Math.round(req.labelGuaranteedTopN))
+    : DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N
   let vs = req.viewState
   let vx = Array.isArray(vs?.target) ? Number(vs.target[0] || 0) : Number(vs?.longitude || 0)
   let vy = Array.isArray(vs?.target) ? Number(vs.target[1] || 0) : Number(vs?.latitude || 0)
   let vz = Array.isArray(vs?.zoom) ? Number(vs.zoom[0] || 1) : Number(vs?.zoom ?? 1.2)
 
   //Return statement
-  return `${req.projection}:${vz.toFixed(2)}:${vx.toFixed(2)}:${vy.toFixed(2)}:${req.windowW}x${req.windowH}:${fs.toFixed(2)}:${req.heuristicCulling ? 1 : 0}:${req.showCapitals ? 1 : 0}:${req.prefixedNationalLabels ? 1 : 0}`
+  return `${req.projection}:${vz.toFixed(2)}:${vx.toFixed(2)}:${vy.toFixed(2)}:${req.windowW}x${req.windowH}:${fs.toFixed(2)}:${top_n}:${req.heuristicCulling ? 1 : 0}:${req.showCapitals ? 1 : 0}:${req.prefixedNationalLabels ? 1 : 0}`
 }
 
 

@@ -521,7 +521,8 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
     let out_valid_from = snap.valid_from_ts
     let out_valid_until = snap.valid_until_ts
     if (has_adm0) {
-      let next_year_ts = UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year: yr + 1 })
+      let next_yr = (yr === -1) ? 1 : (yr + 1)
+      let next_year_ts = UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year: next_yr })
       out_valid_from = Math.max(out_valid_from, ts)
       out_valid_until = Math.min(out_valid_until, next_year_ts)
       if (out_valid_until <= out_valid_from)
@@ -912,7 +913,9 @@ export function startBackgroundAtlasTimelinePacks (): void {
   bg_atlas_packs_started = true
 
   let bg_packs: Array<{ dataset: string; endYear: number; startYear: number; step: number; zoom: number }> = [
+    { dataset: 'adm_unified_borders', endYear: 2026, startYear: 1950, step: 1, zoom: 1.5 },
     { dataset: 'defacto_borders', endYear: 1949, startYear: 1870, step: 1, zoom: 0 },
+    { dataset: 'adm_unified_borders', endYear: 1949, startYear: 1870, step: 1, zoom: 1.5 },
     { dataset: 'defacto_borders', endYear: 1869, startYear: 1790, step: 1, zoom: 0 },
     { dataset: 'dejure_borders', endYear: 2026, startYear: 1950, step: 1, zoom: 0 },
     { dataset: 'dejure_borders', endYear: 1949, startYear: 1870, step: 1, zoom: 0 },

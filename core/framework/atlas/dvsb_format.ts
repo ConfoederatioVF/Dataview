@@ -65,6 +65,13 @@ export interface SubadminBinarySlice {
     stroke_positions: Float32Array
     stroke_ring_count: number
     stroke_start_indices: Uint32Array
+    tier_stroke_pools?: Array<{
+      equal_earth_stroke_positions: Float32Array | null
+      stroke_frame_masks: Uint32Array
+      stroke_positions: Float32Array
+      stroke_ring_count: number
+      stroke_start_indices: Uint32Array
+    } | null>
   } | null
   id_to_index_map: Map<string, number> | null
   lazy_adm0_meta?: {

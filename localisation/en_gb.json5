@@ -357,6 +357,7 @@
       labelBackgroundColour: 'Background Colour',
       labelCollision: 'Label Collision Culling',
       labelFontSize: 'Font Size',
+      labelGuaranteedTopN: 'Guaranteed Top Settlements',
       labelHalo: '2px Halo',
       labelHaloColour: 'Halo Colour',
       labelOpacity: 'Label Opacity',

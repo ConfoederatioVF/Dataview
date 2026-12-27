@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import type { ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
+import { DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N, type ProjectionType, type StadesterConfig } from '@framework/geopng/types.ts'
 import { getStadesterCacheVersion } from './stadester_cache_version.ts'
 import type { ScreenspaceFetchBudget } from './stadester_screenspace_cull.ts'
 import {
@@ -292,6 +292,7 @@ export function useStadesterTimelinePrebake (
       isMobile: is_mobile,
       labelCollision: p.config?.labelCollision !== false,
       labelFontSize: p.config?.labelFontSize ?? 1.0,
+      labelGuaranteedTopN: p.config?.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
       largeCityContrast: p.config?.largeCityContrast ?? 1.0,
       opacity: p.config?.opacity !== undefined ? p.config.opacity : 0.7,
       populationPalette: p.config?.populationPalette || 'Plasma',

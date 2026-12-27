@@ -13,6 +13,7 @@ import {
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
   DEFAULT_OVERLAY_GRAPH_CONFIG,
+  DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
   DEFAULT_UNIFIED_TIERS,
   normaliseBorderDatasetId,
   normaliseOverlayGraphRegionPreset,
@@ -379,6 +380,7 @@ export function buildShareUrl (
     let def_lbg = s_defaults.labelBackgroundColor ?? '#000000'
     let def_col = s_defaults.labelCollision ?? true
     let def_lfs = s_defaults.labelFontSize ?? 1.0
+    let def_ltn = s_defaults.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N
     let def_lh = s_defaults.labelHalo ?? false
     let def_lo = s_defaults.labelOpacity ?? 1.0
     let def_hc = s_defaults.heuristicCulling ?? true
@@ -418,6 +420,8 @@ export function buildShareUrl (
       st_diff.labelCollision = snap.stadesterConfig.labelCollision
     if (snap.stadesterConfig.labelFontSize !== undefined && Math.abs(snap.stadesterConfig.labelFontSize - def_lfs) > 0.005)
       st_diff.labelFontSize = snap.stadesterConfig.labelFontSize
+    if (snap.stadesterConfig.labelGuaranteedTopN !== undefined && Math.round(snap.stadesterConfig.labelGuaranteedTopN) !== Math.round(def_ltn))
+      st_diff.labelGuaranteedTopN = Math.round(snap.stadesterConfig.labelGuaranteedTopN)
     if (Boolean(snap.stadesterConfig.labelHalo) !== def_lh)
       st_diff.labelHalo = Boolean(snap.stadesterConfig.labelHalo)
     if (snap.stadesterConfig.labelOpacity !== undefined && Math.abs(snap.stadesterConfig.labelOpacity - def_lo) > 0.005)
@@ -930,6 +934,8 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`col:${s.labelCollision ? 1 : 0}`)
   if (s.labelFontSize !== undefined)
     parts.push(`lfs:${formatCompactNumber(s.labelFontSize, 2)}`)
+  if (s.labelGuaranteedTopN !== undefined)
+    parts.push(`ltn:${Math.round(s.labelGuaranteedTopN)}`)
   if (s.labelHalo !== undefined)
     parts.push(`lh:${s.labelHalo ? 1 : 0}`)
   if (s.labelOpacity !== undefined)

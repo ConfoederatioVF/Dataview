@@ -124,6 +124,17 @@ function estimateGpuTimelinePoolBytes (arg0_pool: any): number {
   if (pool.fill_frame_masks) bytes += pool.fill_frame_masks.byteLength
   if (pool.equal_earth_stroke_positions) bytes += pool.equal_earth_stroke_positions.byteLength
   if (pool.equal_earth_fill_positions) bytes += pool.equal_earth_fill_positions.byteLength
+  if (Array.isArray(pool.tier_stroke_pools)) {
+    for (let t = 1; t < pool.tier_stroke_pools.length; t++) {
+      let tp = pool.tier_stroke_pools[t]
+      if (!tp)
+        continue
+      if (tp.stroke_positions) bytes += tp.stroke_positions.byteLength
+      if (tp.stroke_start_indices) bytes += tp.stroke_start_indices.byteLength
+      if (tp.stroke_frame_masks) bytes += tp.stroke_frame_masks.byteLength
+      if (tp.equal_earth_stroke_positions) bytes += tp.equal_earth_stroke_positions.byteLength
+    }
+  }
 
   //Return statement
   return bytes

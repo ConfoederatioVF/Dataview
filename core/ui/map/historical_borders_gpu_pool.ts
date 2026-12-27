@@ -77,23 +77,35 @@ export function clearStandbyGpuTimelinePools (): void {
 }
 
 /**
- * Resolves cached immutable binary PathLayer `data` object for a GPU-resident deduplicated timeline pool.
+ * Resolves cached immutable binary PathLayer `data` object for a GPU-resident deduplicated timeline pool
+ * (ADM0 or ADM1–ADM3 subadmin stroke pool).
  *
  * @param {DvtlGpuTimelinePool} arg0_pool
  * @param {ProjectionType} arg1_projection
+ * @param {number} [arg2_tier_idx=0]
  *
  * @returns {any}
  */
-export function getGpuPoolStrokeData (arg0_pool: DvtlGpuTimelinePool, arg1_projection: ProjectionType): any {
+export function getGpuPoolStrokeData (
+  arg0_pool: DvtlGpuTimelinePool,
+  arg1_projection: ProjectionType,
+  arg2_tier_idx: number = 0
+): any {
   //Convert from parameters
   let pool = arg0_pool
   let projection = arg1_projection
+  let tier_idx = arg2_tier_idx
 
   //Declare local instance variables
   let is_equal_earth = projection === 'EqualEarth'
   let is_globe = projection === 'Globe'
-  let key = is_equal_earth ? 'ee' : (is_globe ? 'gl' : 'll')
+  let key = `${tier_idx}:${is_equal_earth ? 'ee' : (is_globe ? 'gl' : 'll')}`
   let map = cached_gpu_pool_stroke_map.get(pool)
+  let src_tier = tier_idx === 0 ? pool : (pool.tier_stroke_pools?.[tier_idx] || null)
+
+  //Guard clauses
+  if (!src_tier || src_tier.stroke_ring_count === 0)
+    return null
 
   //Function body
   if (!map) {
@@ -104,36 +116,36 @@ export function getGpuPoolStrokeData (arg0_pool: DvtlGpuTimelinePool, arg1_proje
   if (hit)
     return hit
 
-  let frame_masks = pool.stroke_frame_masks
-  let length = pool.stroke_ring_count
+  let frame_masks = src_tier.stroke_frame_masks
+  let length = src_tier.stroke_ring_count
   let pos: Float32Array
-  let start_indices = pool.stroke_start_indices
+  let start_indices = src_tier.stroke_start_indices
   if (is_equal_earth) {
-    if (!pool.equal_earth_stroke_positions) {
-      let src = pool.stroke_positions
+    if (!src_tier.equal_earth_stroke_positions) {
+      let src = src_tier.stroke_positions
       let out = new Float32Array(src.length)
       for (let i = 0; i < src.length; i += 2) {
         let pr = projectEqualEarth(src[i], src[i + 1])
         out[i] = pr[0]
         out[i + 1] = pr[1]
       }
-      pool.equal_earth_stroke_positions = out
+      src_tier.equal_earth_stroke_positions = out
     }
-    pos = pool.equal_earth_stroke_positions
+    pos = src_tier.equal_earth_stroke_positions
   } else if (is_globe) {
     let sub = subdivideBinaryPathsForGlobe({
-      frame_masks: pool.stroke_frame_masks,
-      length: pool.stroke_ring_count,
-      positions: pool.stroke_positions,
-      start_indices: pool.stroke_start_indices,
+      frame_masks: src_tier.stroke_frame_masks,
+      length: src_tier.stroke_ring_count,
+      positions: src_tier.stroke_positions,
+      start_indices: src_tier.stroke_start_indices,
       step_deg: GLOBE_BORDER_GRID_STEP_DEG,
     })
-    frame_masks = sub.frame_masks || pool.stroke_frame_masks
+    frame_masks = sub.frame_masks || src_tier.stroke_frame_masks
     length = sub.length
     pos = sub.positions
     start_indices = sub.start_indices
   } else {
-    pos = pool.stroke_positions
+    pos = src_tier.stroke_positions
   }
 
   let built = {
@@ -241,6 +253,7 @@ export interface GpuPoolStrokeLayerOptions {
   pool: DvtlGpuTimelinePool
   projection: ProjectionType
   stroke_color: string
+  tier_idx?: number
   visible: boolean
   width: number
 }
@@ -261,7 +274,7 @@ export function createGpuPoolStrokeLayer (arg0_opts: GpuPoolStrokeLayerOptions):
   let pool_exts = o.projection === 'Globe'
     ? (has_dash ? EXT_GLOBE_DASH_TIMELINE : EXT_GLOBE_TIMELINE)
     : (has_dash ? EXT_DASH_TIMELINE : EXT_TIMELINE)
-  let pool_stroke_data = getGpuPoolStrokeData(o.pool, o.projection)
+  let pool_stroke_data = getGpuPoolStrokeData(o.pool, o.projection, o.tier_idx ?? 0)
   let use_round_joins = o.width > 2.0
 
   //Function body

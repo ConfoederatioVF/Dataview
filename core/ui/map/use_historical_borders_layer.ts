@@ -255,6 +255,14 @@ function buildHistoricalBordersLayersInternal (
         : `${norm_ds}:z0:`
       let standby_pool = getStandbyGpuTimelinePool(standby_tag)
 
+      let hasTierStrokePool = (arg0_pool: any, arg1_tier_idx: number): boolean => {
+        if (!arg0_pool)
+          return false
+        if (arg1_tier_idx === 0)
+          return Boolean(arg0_pool.stroke_ring_count > 0)
+        return Boolean(arg0_pool.tier_stroke_pools?.[arg1_tier_idx]?.stroke_ring_count > 0)
+      }
+
       let pushBinaryStrokeLayer = (
         arg0_id: string,
         arg1_tier_idx: number,
@@ -265,7 +273,12 @@ function buildHistoricalBordersLayersInternal (
         let tier = slice.tiers[arg1_tier_idx]
         if (tier.ring_count === 0 || arg2_width <= 0)
           return
-        let gpu_pool = (arg1_tier_idx === 0 && slice.gpu_timeline_pool && slice.gpu_timeline_frame_idx !== undefined && slice.gpu_timeline_frame_idx >= 0)
+        let gpu_pool = (
+          slice.gpu_timeline_pool &&
+          slice.gpu_timeline_frame_idx !== undefined &&
+          slice.gpu_timeline_frame_idx >= 0 &&
+          hasTierStrokePool(slice.gpu_timeline_pool, arg1_tier_idx)
+        )
           ? slice.gpu_timeline_pool
           : null
         let effective_line_alpha = Math.max(0, Math.min(255, Math.round(arg3_line_alpha*stroke_alpha_scale)))
@@ -284,6 +297,7 @@ function buildHistoricalBordersLayersInternal (
             pool: gpu_pool,
             projection,
             stroke_color,
+            tier_idx: arg1_tier_idx,
             visible: true,
             width: arg2_width,
           }))
@@ -291,7 +305,7 @@ function buildHistoricalBordersLayersInternal (
         }
 
         //Keep resident GPU timeline stroke layer mounted (hidden) when paused on a non-pool date so Play resumes with zero GPU re-upload
-        if (arg1_tier_idx === 0 && standby_pool) {
+        if (hasTierStrokePool(standby_pool, arg1_tier_idx)) {
           layers_array.push(createGpuPoolStrokeLayer({
             base_rgba,
             coord_sys,
@@ -300,9 +314,10 @@ function buildHistoricalBordersLayersInternal (
             id: arg0_id,
             is_equal_earth,
             line_alpha: effective_line_alpha,
-            pool: standby_pool,
+            pool: standby_pool!,
             projection,
             stroke_color,
+            tier_idx: arg1_tier_idx,
             visible: false,
             width: arg2_width,
           }))
@@ -346,7 +361,14 @@ function buildHistoricalBordersLayersInternal (
         let tier = slice.tiers[arg1_tier_idx]
         if (tier.poly_count === 0)
           return
-        let gpu_pool = (arg1_tier_idx === 0 && slice.gpu_timeline_pool && slice.gpu_timeline_frame_idx !== undefined && slice.gpu_timeline_frame_idx >= 0)
+        let gpu_pool = (
+          arg1_tier_idx === 0 &&
+          slice.gpu_timeline_pool &&
+          slice.gpu_timeline_frame_idx !== undefined &&
+          slice.gpu_timeline_frame_idx >= 0 &&
+          slice.gpu_timeline_pool.fill_poly_count > 0 &&
+          slice.gpu_timeline_pool.fill_tri_indices.length > 0
+        )
           ? slice.gpu_timeline_pool
           : null
         if (gpu_pool) {
@@ -362,7 +384,7 @@ function buildHistoricalBordersLayersInternal (
           }))
           return
         }
-        if (arg1_tier_idx === 0 && standby_pool) {
+        if (arg1_tier_idx === 0 && standby_pool && standby_pool.fill_poly_count > 0 && standby_pool.fill_tri_indices.length > 0) {
           layers_array.push(createGpuPoolFillLayer({
             coord_sys,
             fill_opacity,

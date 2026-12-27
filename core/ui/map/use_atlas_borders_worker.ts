@@ -18,6 +18,7 @@ export interface WorkerBordersFetchOptions {
 }
 
 export interface WorkerTimelineFetchOptions {
+  maxPoolVerts?: number
   onBatch: (arg0_slices: SubadminBinarySlice[]) => void
   priorityYear?: number
   projection: ProjectionType
@@ -543,6 +544,7 @@ export function fetchAndDecodeTimelineInWorker (
 
     try {
       worker!.postMessage({
+        max_pool_verts: arg0_opts.maxPoolVerts,
         priority_year: arg0_opts.priorityYear,
         projection: arg0_opts.projection,
         request_id: req_id,

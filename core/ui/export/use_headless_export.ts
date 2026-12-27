@@ -3,9 +3,11 @@ import {
   ColorPalette,
   DataFormat,
   DecodedRaster,
+  HistoricalBordersConfig,
   ScaleType,
   StadesterConfig,
 } from '@/framework/geopng/types'
+import { UfDate } from '@/framework/utils/uf_date'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { applyLayerLegend } from '@/framework/raster/legend_utils'
 import { fetchRasterKeyframe, fetchInterpolatedRasterAsync } from '@/framework/raster/raster_fetch_utils'
@@ -15,6 +17,7 @@ import { fetchStadesterWireBufferAsync } from '@/ui/map/use_stadester_cities'
 export interface UseHeadlessExportParams {
   activeLayer: ParsedDataLayer | null
   dataFormat: DataFormat
+  historicalBordersConfig?: HistoricalBordersConfig
   isHeadlessExport: boolean
   layers: Record<string, ParsedDataLayer>
   overlayGraphEnabled?: boolean
@@ -46,6 +49,7 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
   //Convert from parameters
   let active_layer = arg0_params.activeLayer
   let data_format = arg0_params.dataFormat
+  let historical_borders_config = arg0_params.historicalBordersConfig
   let is_headless_export = arg0_params.isHeadlessExport
   let layers = arg0_params.layers
   let overlay_graph_enabled = Boolean(arg0_params.overlayGraphEnabled)
@@ -78,8 +82,9 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
 
       if (typeof window !== 'undefined') {
         ; (window as any).__deckRendered = false
-          ; (window as any).__deckRenderedStadesterDateKey = null
-          ; (window as any).__deckRenderedStadesterYear = null
+        ; (window as any).__deckRenderedBorderYear = null
+        ; (window as any).__deckRenderedStadesterDateKey = null
+        ; (window as any).__deckRenderedStadesterYear = null
       }
 
       set_active_layer_id(layer_id)
@@ -175,12 +180,25 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
         ).catch(() => null)
       }
 
+      let borders_enabled = Boolean(historical_borders_config?.enabled)
+      let expected_border_year = UfDate.fromFractionalYear(yr).year
+
       await new Promise((arg0_res) => {
         let check_count = 0
         let expected_max_cities = (stadester_config.maxCities !== undefined) ? stadester_config.maxCities : 4000
         let check_timer = setInterval(() => {
           check_count++
           let win_any = window as any
+          let borders_ready = !borders_enabled || (
+            Boolean(win_any.__ogCaptureStatus?.bordersReady) &&
+            (
+              expected_border_year < -3500 ||
+              (
+                win_any.__borderRenderedYear === expected_border_year &&
+                win_any.__deckRenderedBorderYear === expected_border_year
+              )
+            )
+          )
           let stadester_ready = !stadester_config.enabled || (
             !win_any.__stadesterCalculating &&
             win_any.__stadesterRenderedYear === stadester_target_year &&
@@ -193,7 +211,7 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
             win_any.__overlayGraphReady === true &&
             Math.abs((win_any.__overlayGraphYear ?? NaN) - yr) < 1e-4
           )
-          if ((win_any.__deckRendered && stadester_ready && overlay_graph_ready) || check_count >= 600) {
+          if ((win_any.__deckRendered && borders_ready && stadester_ready && overlay_graph_ready) || check_count >= 600) {
             clearInterval(check_timer)
             requestAnimationFrame(() => requestAnimationFrame(arg0_res))
           }
@@ -202,5 +220,5 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
       await new Promise((arg0_res) => setTimeout(arg0_res, 40))
       return true
     }
-  }, [active_layer, data_format, is_headless_export, layers, overlay_graph_enabled, raster_cache_ref, set_active_layer_id, set_active_variable_selectors, set_color_palette, set_invert_palette, set_legend_subtitle, set_legend_title, set_log_sigma, set_raster_a, set_raster_b, set_raster_version, set_scale_type, set_timeline_year, snap_to_keyframes, stadester_config])
+  }, [active_layer, data_format, historical_borders_config, is_headless_export, layers, overlay_graph_enabled, raster_cache_ref, set_active_layer_id, set_active_variable_selectors, set_color_palette, set_invert_palette, set_legend_subtitle, set_legend_title, set_log_sigma, set_raster_a, set_raster_b, set_raster_version, set_scale_type, set_timeline_year, snap_to_keyframes, stadester_config])
 }

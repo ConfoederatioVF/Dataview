@@ -117,6 +117,12 @@ export interface StadesterDisplayOptions {
   labelCollision?: boolean
   label_font_size?: number
   labelFontSize?: number
+  label_guaranteed_top_n?: number
+  labelGuaranteedTopN?: number
+  label_guaranteed_top_n_range?: [number, number] | { max: number; min: number }
+  labelGuaranteedTopNRange?: [number, number] | { max: number; min: number }
+  label_guaranteed_top_n_step?: number
+  labelGuaranteedTopNStep?: number
   label_halo?: boolean
   labelHalo?: boolean
   label_opacity?: number
@@ -162,6 +168,7 @@ export interface StadesterConfig {
   labelBackgroundColor?: string
   labelCollision: boolean
   labelFontSize?: number
+  labelGuaranteedTopN?: number
   labelHalo?: boolean
   labelOpacity?: number
   largeCityContrast?: number
@@ -829,6 +836,9 @@ export let resolveHistoricalBordersAppearance = function (
 
 export let DEFAULT_STADESTER_BUBBLE_SIZE_RANGE: [number, number] = [0.1, 2.5]
 export let DEFAULT_STADESTER_BUBBLE_SIZE_STEP = 0.05
+export let DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N = 50
+export let DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N_RANGE: [number, number] = [0, 500]
+export let DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N_STEP = 5
 
 
 /**
@@ -899,6 +909,77 @@ export function resolveStadesterBubbleSizeBounds (
     min: bubble_range[0],
     range: bubble_range,
     step: bubble_step,
+  }
+}
+
+
+/**
+ * Resolves the configurable guaranteed Top-N settlement labels default, slider/input range (`[min, max]`),
+ * and step increment from a Stadestér layer config or `display_options` object (`common/layers/stadester.json5`).
+ *
+ * @param {any} [arg0_source]
+ *
+ * @returns {{ defaultCount: number; max: number; min: number; range: [number, number]; step: number }}
+ */
+export function resolveStadesterLabelGuaranteedTopNBounds (
+  arg0_source?: any
+): { defaultCount: number; max: number; min: number; range: [number, number]; step: number } {
+  //Convert from parameters
+  let source = (arg0_source && typeof arg0_source === 'object') ? arg0_source : {}
+
+  //Declare local instance variables
+  let default_count = DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N
+  let raw_default: any
+  let raw_opts: Record<string, any>
+  let raw_range: any
+  let raw_step: any
+  let top_n_range: [number, number] = [
+    DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N_RANGE[0],
+    DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N_RANGE[1],
+  ]
+  let top_n_step = DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N_STEP
+
+  //Function body
+  raw_opts = {
+    ...(source.display_options && typeof source.display_options === 'object' ? source.display_options : {}),
+    ...source,
+  }
+
+  raw_range = raw_opts.label_guaranteed_top_n_range ?? raw_opts.labelGuaranteedTopNRange
+  if (Array.isArray(raw_range) && raw_range.length >= 2) {
+    let raw_a = Number(raw_range[0])
+    let raw_b = Number(raw_range[1])
+    if (Number.isFinite(raw_a) && Number.isFinite(raw_b)) {
+      let lo = Math.max(0, Math.round(Math.min(raw_a, raw_b)))
+      let hi = Math.max(lo + 1, Math.round(Math.max(raw_a, raw_b)))
+      top_n_range = [lo, hi]
+    }
+  } else if (raw_range && typeof raw_range === 'object') {
+    let raw_a = Number(raw_range.min)
+    let raw_b = Number(raw_range.max)
+    if (Number.isFinite(raw_a) && Number.isFinite(raw_b)) {
+      let lo = Math.max(0, Math.round(Math.min(raw_a, raw_b)))
+      let hi = Math.max(lo + 1, Math.round(Math.max(raw_a, raw_b)))
+      top_n_range = [lo, hi]
+    }
+  }
+
+  raw_step = raw_opts.label_guaranteed_top_n_step ?? raw_opts.labelGuaranteedTopNStep
+  if (raw_step !== undefined && Number.isFinite(Number(raw_step)) && Number(raw_step) >= 1)
+    top_n_step = Math.max(1, Math.round(Number(raw_step)))
+
+  raw_default = raw_opts.label_guaranteed_top_n ?? raw_opts.labelGuaranteedTopN
+  if (raw_default !== undefined && Number.isFinite(Number(raw_default)))
+    default_count = Math.round(Number(raw_default))
+  default_count = Math.min(top_n_range[1], Math.max(top_n_range[0], default_count))
+
+  //Return statement
+  return {
+    defaultCount: default_count,
+    max: top_n_range[1],
+    min: top_n_range[0],
+    range: top_n_range,
+    step: top_n_step,
   }
 }
 

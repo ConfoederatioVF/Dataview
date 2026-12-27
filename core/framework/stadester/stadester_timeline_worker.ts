@@ -1,3 +1,4 @@
+import { DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N } from '../geopng/types.ts'
 import { SmoothGlobeViewport } from './SmoothGlobeViewport.ts'
 import type { ColumnarCapitalReconciliationResult } from './stadester_columnar_reconcile.ts'
 import {
@@ -393,6 +394,7 @@ export async function handleLiveDirectSync (
           isMobile: Boolean(tpl.isMobile),
           labelCollision: tpl.labelCollision !== false,
           labelFontSize: tpl.labelFontSize ?? 1.0,
+          labelGuaranteedTopN: tpl.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
           largeCityContrast: tpl.largeCityContrast ?? 1.0,
           maxCities: msg.viewportMaxCities ?? msg.maxCities,
           opacity: tpl.opacity !== undefined ? tpl.opacity : 0.7,
@@ -695,6 +697,7 @@ export async function handleLoadTimelinePack (
       isMobile: Boolean(tpl.isMobile),
       labelCollision: tpl.labelCollision !== false,
       labelFontSize: tpl.labelFontSize ?? 1.0,
+      labelGuaranteedTopN: tpl.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
       largeCityContrast: tpl.largeCityContrast ?? 1.0,
       maxCities: msg.viewportMaxCities ?? msg.maxCities,
       opacity: tpl.opacity !== undefined ? tpl.opacity : 0.7,

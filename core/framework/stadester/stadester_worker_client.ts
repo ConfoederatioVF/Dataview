@@ -1,4 +1,4 @@
-import type { CityPoint, ProjectionType, StadesterConfig } from '@framework/geopng/types.ts'
+import { DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N, type CityPoint, type ProjectionType, type StadesterConfig } from '@framework/geopng/types.ts'
 import type { computeViewportFetchBudget } from './stadester_screenspace_cull.ts'
 import { isGeoBBoxContained } from './stadester_wire_decoder.ts'
 import type {
@@ -174,6 +174,7 @@ export function buildLayoutViewportMessage (arg0_options: StadesterLayoutPayload
     knownPickBaseGen: options.knownPickBaseGen,
     labelCollision: config.labelCollision !== false,
     labelFontSize: config.labelFontSize ?? 1.0,
+    labelGuaranteedTopN: config.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
     largeCityContrast: config.largeCityContrast ?? 1.0,
     maxCities: options.maxCities,
     minPop: options.minPop,
@@ -311,6 +312,7 @@ export function buildStadesterOptsKey (
     config.heuristicCulling !== undefined ? Boolean(config.heuristicCulling) : true,
     config.labelCollision !== false,
     config.labelFontSize ?? 1.0,
+    config.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
     config.largeCityContrast ?? 1.0,
     options.maxCities,
     options.minPop,

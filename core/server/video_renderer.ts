@@ -26,6 +26,7 @@ export interface TimelapseJobStatus {
 }
 
 export interface TimelapseRenderOptions {
+  bordersQuery?: string
   concurrency?: number
   cyclingTargets?: CyclingRenderItem[]
   endYear: number
@@ -585,10 +586,11 @@ export let startTimelapseRenderJob = async function (
       }
 
       let pool_size = Math.min(concurrency, render_targets.length)
+      let borders_params = options.bordersQuery ? `&${options.bordersQuery.replace(/^[?&]+/, '')}` : ''
       let og_params = options.includeOverlayGraph
         ? `&overlay_graph=1${options.overlayGraphQuery ? `&og=${encodeURIComponent(options.overlayGraphQuery)}` : ''}`
         : ''
-      let target_url = `${client_url}/?export_mode=1&projection=${encodeURIComponent(projection)}&zoom=${export_zoom}&legend_position=${encodeURIComponent(legend_position)}${og_params}`
+      let target_url = `${client_url}/?export_mode=1&projection=${encodeURIComponent(projection)}&zoom=${export_zoom}&legend_position=${encodeURIComponent(legend_position)}${borders_params}${og_params}`
 
       launch_args = [
         '--no-sandbox',

@@ -28,6 +28,7 @@ import {
   RasterLayerVisualState,
   resolveHistoricalBordersAppearance,
   resolveStadesterBubbleSizeBounds,
+  resolveStadesterLabelGuaranteedTopNBounds,
   ScaleType,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
@@ -507,6 +508,9 @@ export let App: React.FC = function () {
     let bubble_bounds = resolveStadesterBubbleSizeBounds(STADESTER_CONFIG?.stadester)
     let raw_bubble_size = effective_initial_state.stadester?.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize ?? 0.4
     let clamped_bubble_size = Math.min(bubble_bounds.max, Math.max(bubble_bounds.min, raw_bubble_size))
+    let top_n_bounds = resolveStadesterLabelGuaranteedTopNBounds(STADESTER_CONFIG?.stadester)
+    let raw_top_n = effective_initial_state.stadester?.labelGuaranteedTopN ?? top_n_bounds.defaultCount
+    let clamped_top_n = Math.min(top_n_bounds.max, Math.max(top_n_bounds.min, Math.round(raw_top_n)))
     return {
       bubbleSize: clamped_bubble_size,
       capitalColorMode: effective_initial_state.stadester?.capitalColorMode ?? opts.capital_color_mode ?? opts.capitalColorMode ?? 'state',
@@ -523,6 +527,7 @@ export let App: React.FC = function () {
       labelBackgroundColor: effective_initial_state.stadester?.labelBackgroundColor ?? opts.label_background_color ?? opts.labelBackgroundColor ?? '#000000',
       labelCollision: effective_initial_state.stadester?.labelCollision ?? opts.label_collision ?? opts.labelCollision ?? true,
       labelFontSize: effective_initial_state.stadester?.labelFontSize ?? opts.label_font_size ?? opts.labelFontSize ?? 1.0,
+      labelGuaranteedTopN: clamped_top_n,
       labelHalo: effective_initial_state.stadester?.labelHalo ?? opts.label_halo ?? opts.labelHalo ?? false,
       labelOpacity: effective_initial_state.stadester?.labelOpacity ?? opts.label_opacity ?? opts.labelOpacity ?? 1.0,
       largeCityContrast: effective_initial_state.stadester?.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
@@ -940,6 +945,7 @@ export let App: React.FC = function () {
     activeLayer: active_layer,
     activeLayerId: active_layer_id,
     activeVariableSelectors: active_variable_selectors,
+    historicalBordersConfig: historical_borders_config,
     layers: layers,
     legendPosition: legend_position,
     overlayGraphConfig: overlay_graph_config,
@@ -1108,6 +1114,7 @@ export let App: React.FC = function () {
   useHeadlessExport({
     activeLayer: active_layer,
     dataFormat: server_layer_format,
+    historicalBordersConfig: historical_borders_config,
     isHeadlessExport: is_headless_export,
     layers: layers,
     overlayGraphEnabled: overlay_graph_config.enabled,
@@ -2228,6 +2235,7 @@ export let App: React.FC = function () {
       unifiedTiers: DEFAULT_HISTORICAL_BORDERS_CONFIG.unifiedTiers,
     })
     let stad_bubble_bounds = resolveStadesterBubbleSizeBounds(stadester_layer || STADESTER_CONFIG?.stadester)
+    let stad_top_n_bounds = resolveStadesterLabelGuaranteedTopNBounds(stadester_layer || STADESTER_CONFIG?.stadester)
     let raw_reset_bubble_size = stad_opts.bubble_size ?? stad_opts.bubbleSize ?? 0.4
     set_stadester_config({
       bubbleSize: Math.min(stad_bubble_bounds.max, Math.max(stad_bubble_bounds.min, raw_reset_bubble_size)),
@@ -2247,6 +2255,7 @@ export let App: React.FC = function () {
       labelBackgroundColor: stad_opts.label_background_color ?? stad_opts.labelBackgroundColor ?? '#000000',
       labelCollision: stad_opts.label_collision ?? stad_opts.labelCollision ?? true,
       labelFontSize: stad_opts.label_font_size ?? stad_opts.labelFontSize ?? 1.0,
+      labelGuaranteedTopN: stad_top_n_bounds.defaultCount,
       labelHalo: stad_opts.label_halo ?? stad_opts.labelHalo ?? false,
       labelOpacity: stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,
       largeCityContrast: stad_opts.large_city_contrast ?? stad_opts.largeCityContrast,

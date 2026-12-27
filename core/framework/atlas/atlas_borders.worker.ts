@@ -26,6 +26,7 @@ export interface WorkerDecodeRequest {
 }
 
 export interface WorkerTimelineDecodeRequest {
+  max_pool_verts?: number
   priority_year?: number
   projection: ProjectionType
   request_id: number
@@ -537,26 +538,38 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
         return
 
       let tl = parseDvtlTimelinePacket(ab, msg.projection)
-      let gpu_timeline_pool = buildDvtlGpuTimelinePool(tl, msg.stroke_color_rgba)
+      let gpu_timeline_pool = buildDvtlGpuTimelinePool(tl, msg.stroke_color_rgba, msg.max_pool_verts)
       let meta_bytes_copy = tl.meta_adm0_json_bytes.slice()
       let meta_offs_copy = tl.meta_adm0_json_offsets.slice()
-      let meta_transfers: ArrayBuffer[] = [meta_bytes_copy.buffer, meta_offs_copy.buffer]
-      if (gpu_timeline_pool) {
-        meta_transfers.push(
-          gpu_timeline_pool.stroke_positions.buffer as ArrayBuffer,
-          gpu_timeline_pool.stroke_start_indices.buffer as ArrayBuffer,
-          gpu_timeline_pool.stroke_frame_masks.buffer as ArrayBuffer,
-          gpu_timeline_pool.fill_positions.buffer as ArrayBuffer,
-          gpu_timeline_pool.fill_rgba_u8.buffer as ArrayBuffer,
-          gpu_timeline_pool.fill_poly_vert_starts.buffer as ArrayBuffer,
-          gpu_timeline_pool.fill_tri_indices.buffer as ArrayBuffer,
-          gpu_timeline_pool.fill_frame_masks.buffer as ArrayBuffer
-        )
-        if (gpu_timeline_pool.equal_earth_stroke_positions)
-          meta_transfers.push(gpu_timeline_pool.equal_earth_stroke_positions.buffer as ArrayBuffer)
-        if (gpu_timeline_pool.equal_earth_fill_positions)
-          meta_transfers.push(gpu_timeline_pool.equal_earth_fill_positions.buffer as ArrayBuffer)
+      let meta_transfer_set = new Set<ArrayBuffer>([meta_bytes_copy.buffer, meta_offs_copy.buffer])
+      let addMetaBuf = (arg0_v: ArrayBufferView | null | undefined) => {
+        if (arg0_v && arg0_v.buffer && arg0_v.buffer.byteLength > 0)
+          meta_transfer_set.add(arg0_v.buffer as ArrayBuffer)
       }
+      if (gpu_timeline_pool) {
+        addMetaBuf(gpu_timeline_pool.stroke_positions)
+        addMetaBuf(gpu_timeline_pool.stroke_start_indices)
+        addMetaBuf(gpu_timeline_pool.stroke_frame_masks)
+        addMetaBuf(gpu_timeline_pool.fill_positions)
+        addMetaBuf(gpu_timeline_pool.fill_rgba_u8)
+        addMetaBuf(gpu_timeline_pool.fill_poly_vert_starts)
+        addMetaBuf(gpu_timeline_pool.fill_tri_indices)
+        addMetaBuf(gpu_timeline_pool.fill_frame_masks)
+        addMetaBuf(gpu_timeline_pool.equal_earth_stroke_positions)
+        addMetaBuf(gpu_timeline_pool.equal_earth_fill_positions)
+        if (gpu_timeline_pool.tier_stroke_pools) {
+          for (let t = 1; t <= 3; t++) {
+            let tp = gpu_timeline_pool.tier_stroke_pools[t]
+            if (!tp)
+              continue
+            addMetaBuf(tp.stroke_positions)
+            addMetaBuf(tp.stroke_start_indices)
+            addMetaBuf(tp.stroke_frame_masks)
+            addMetaBuf(tp.equal_earth_stroke_positions)
+          }
+        }
+      }
+      let meta_transfers = Array.from(meta_transfer_set)
       ;(self as any).postMessage(
         {
           gpu_timeline_pool,
@@ -570,7 +583,14 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
         meta_transfers
       )
 
-      let has_gpu_pool = Boolean(gpu_timeline_pool)
+      let has_adm0_gpu_pool = Boolean(gpu_timeline_pool && gpu_timeline_pool.fill_poly_count > 0 && gpu_timeline_pool.stroke_ring_count > 0)
+      let pooled_tier_mask = has_adm0_gpu_pool ? 1 : 0
+      if (gpu_timeline_pool?.tier_stroke_pools) {
+        for (let t = 1; t <= 3; t++) {
+          if (gpu_timeline_pool.tier_stroke_pools[t]?.stroke_ring_count)
+            pooled_tier_mask |= (1 << t)
+        }
+      }
       let remaining = new Uint8Array(tl.num_frames)
       remaining.fill(1)
       let remaining_count = tl.num_frames
@@ -597,14 +617,14 @@ self.onmessage = async (arg0_e: MessageEvent<WorkerDecodeRequest | WorkerTimelin
           if (remaining[i] === 1) {
             remaining[i] = 0
             remaining_count--
-            batch_frames.push(buildDvtlSerializedFrame(tl, i, msg.stroke_color_rgba, has_gpu_pool))
+            batch_frames.push(buildDvtlSerializedFrame(tl, i, msg.stroke_color_rgba, has_adm0_gpu_pool, pooled_tier_mask))
           }
         }
         for (let i = 0; i < start_fi && batch_frames.length < batch_limit; i++) {
           if (remaining[i] === 1) {
             remaining[i] = 0
             remaining_count--
-            batch_frames.push(buildDvtlSerializedFrame(tl, i, msg.stroke_color_rgba, has_gpu_pool))
+            batch_frames.push(buildDvtlSerializedFrame(tl, i, msg.stroke_color_rgba, has_adm0_gpu_pool, pooled_tier_mask))
           }
         }
         if (controller.signal.aborted)

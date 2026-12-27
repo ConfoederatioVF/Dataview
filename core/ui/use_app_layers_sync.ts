@@ -9,6 +9,7 @@ import {
   normaliseBorderDatasetId,
   resolveHistoricalBordersAppearance,
   resolveStadesterBubbleSizeBounds,
+  resolveStadesterLabelGuaranteedTopNBounds,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { areCssColoursEqual } from '@framework/utils/colour_utils.ts'
@@ -570,6 +571,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
       if (stadester_layer && stadester_layer.display_options) {
         let opts = stadester_layer.display_options
         let bubble_bounds = resolveStadesterBubbleSizeBounds(stadester_layer)
+        let top_n_bounds = resolveStadesterLabelGuaranteedTopNBounds(stadester_layer)
         let apply_initial_defaults = !stadester_defaults_applied_ref.current
         let url_s = initial_url_state?.stadester
         stadester_defaults_applied_ref.current = true
@@ -578,6 +580,12 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           let clamped_merged_bs = (typeof raw_merged_bs === 'number' && Number.isFinite(raw_merged_bs))
             ? Math.min(bubble_bounds.max, Math.max(bubble_bounds.min, raw_merged_bs))
             : raw_merged_bs
+          let raw_merged_top_n = apply_initial_defaults
+            ? (opts.label_guaranteed_top_n ?? opts.labelGuaranteedTopN ?? arg0_prev.labelGuaranteedTopN ?? top_n_bounds.defaultCount)
+            : arg0_prev.labelGuaranteedTopN
+          let clamped_merged_top_n = (typeof raw_merged_top_n === 'number' && Number.isFinite(raw_merged_top_n))
+            ? Math.min(top_n_bounds.max, Math.max(top_n_bounds.min, Math.round(raw_merged_top_n)))
+            : top_n_bounds.defaultCount
           let merged_stad: StadesterConfig = {
             ...arg0_prev,
             bubbleSize: clamped_merged_bs,
@@ -598,6 +606,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             labelBackgroundColor: apply_initial_defaults ? (opts.label_background_color ?? opts.labelBackgroundColor ?? arg0_prev.labelBackgroundColor ?? '#000000') : arg0_prev.labelBackgroundColor,
             labelCollision: apply_initial_defaults ? (opts.label_collision ?? opts.labelCollision ?? arg0_prev.labelCollision) : arg0_prev.labelCollision,
             labelFontSize: apply_initial_defaults ? (opts.label_font_size ?? opts.labelFontSize ?? arg0_prev.labelFontSize ?? 1.0) : arg0_prev.labelFontSize,
+            labelGuaranteedTopN: clamped_merged_top_n,
             labelHalo: apply_initial_defaults ? (opts.label_halo ?? opts.labelHalo ?? arg0_prev.labelHalo ?? false) : arg0_prev.labelHalo,
             labelOpacity: apply_initial_defaults ? (opts.label_opacity ?? opts.labelOpacity ?? arg0_prev.labelOpacity ?? 1.0) : arg0_prev.labelOpacity,
             largeCityContrast: apply_initial_defaults ? (opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast) : arg0_prev.largeCityContrast,
@@ -613,6 +622,10 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           if (!apply_initial_defaults || !url_s)
             return areHydratedConfigsEqual(arg0_prev, merged_stad) ? arg0_prev : merged_stad
           let raw_final_bs = url_s.bubbleSize ?? merged_stad.bubbleSize
+          let raw_final_top_n = url_s.labelGuaranteedTopN ?? merged_stad.labelGuaranteedTopN
+          let clamped_final_top_n = (typeof raw_final_top_n === 'number' && Number.isFinite(raw_final_top_n))
+            ? Math.min(top_n_bounds.max, Math.max(top_n_bounds.min, Math.round(raw_final_top_n)))
+            : raw_final_top_n
           let final_stad = {
             ...merged_stad,
             bubbleSize: (typeof raw_final_bs === 'number' && Number.isFinite(raw_final_bs))
@@ -631,6 +644,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             labelBackgroundColor: url_s.labelBackgroundColor ?? merged_stad.labelBackgroundColor,
             labelCollision: url_s.labelCollision ?? merged_stad.labelCollision,
             labelFontSize: url_s.labelFontSize ?? merged_stad.labelFontSize,
+            labelGuaranteedTopN: clamped_final_top_n,
             labelHalo: url_s.labelHalo ?? merged_stad.labelHalo,
             labelOpacity: url_s.labelOpacity ?? merged_stad.labelOpacity,
             largeCityContrast: url_s.largeCityContrast ?? merged_stad.largeCityContrast,
@@ -776,11 +790,16 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
     if (stadester_layer && stadester_layer.display_options) {
       let opts = stadester_layer.display_options
       let bubble_bounds = resolveStadesterBubbleSizeBounds(stadester_layer)
+      let top_n_bounds = resolveStadesterLabelGuaranteedTopNBounds(stadester_layer)
       set_stadester_config((arg0_prev) => {
         let raw_bs = arg0_prev.bubbleSize ?? opts.bubble_size ?? opts.bubbleSize
         let next_bs = (typeof raw_bs === 'number' && Number.isFinite(raw_bs))
           ? Math.min(bubble_bounds.max, Math.max(bubble_bounds.min, raw_bs))
           : raw_bs
+        let raw_top_n = arg0_prev.labelGuaranteedTopN ?? opts.label_guaranteed_top_n ?? opts.labelGuaranteedTopN ?? top_n_bounds.defaultCount
+        let next_top_n = (typeof raw_top_n === 'number' && Number.isFinite(raw_top_n))
+          ? Math.min(top_n_bounds.max, Math.max(top_n_bounds.min, Math.round(raw_top_n)))
+          : top_n_bounds.defaultCount
         let next_stad_cfg: StadesterConfig = {
           ...arg0_prev,
           bubbleSize: next_bs,
@@ -800,6 +819,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           labelBackgroundColor: arg0_prev.labelBackgroundColor ?? opts.label_background_color ?? opts.labelBackgroundColor,
           labelCollision: arg0_prev.labelCollision ?? opts.label_collision ?? opts.labelCollision,
           labelFontSize: arg0_prev.labelFontSize ?? opts.label_font_size ?? opts.labelFontSize,
+          labelGuaranteedTopN: next_top_n,
           labelHalo: arg0_prev.labelHalo ?? opts.label_halo ?? opts.labelHalo,
           labelOpacity: arg0_prev.labelOpacity ?? opts.label_opacity ?? opts.labelOpacity,
           largeCityContrast: arg0_prev.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,

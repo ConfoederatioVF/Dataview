@@ -51,6 +51,7 @@ export interface ColumnarLayoutRequest {
   isMobile: boolean
   labelCollision: boolean
   labelFontSize?: number
+  labelGuaranteedTopN?: number
   largeCityContrast: number
   maxCities: number
   opacity: number

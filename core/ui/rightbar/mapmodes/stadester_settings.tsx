@@ -1,6 +1,7 @@
 import React, { useState } from 'react'
 import {
   resolveStadesterBubbleSizeBounds,
+  resolveStadesterLabelGuaranteedTopNBounds,
   StadesterConfig,
   StadesterDatasetId,
 } from '@framework/geopng/types.ts'
@@ -84,6 +85,10 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   let inactive_btn_class = 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
   let label_bg_color = config.labelBackgroundColor || '#000000'
   let label_font_size = (config.labelFontSize !== undefined && Number.isFinite(config.labelFontSize)) ? config.labelFontSize : 1.0
+  let label_top_n_bounds = resolveStadesterLabelGuaranteedTopNBounds(layer || STADESTER_CONFIG?.stadester)
+  let label_guaranteed_top_n = (config.labelGuaranteedTopN !== undefined && Number.isFinite(config.labelGuaranteedTopN))
+    ? Math.min(label_top_n_bounds.max, Math.max(label_top_n_bounds.min, Math.round(config.labelGuaranteedTopN)))
+    : label_top_n_bounds.defaultCount
   let label_halo = Boolean(config.labelHalo)
   let label_opacity = (config.labelOpacity !== undefined && Number.isFinite(config.labelOpacity)) ? config.labelOpacity : 1.0
   let large_city_contrast = (config.largeCityContrast !== undefined) ? config.largeCityContrast : 1.0
@@ -588,6 +593,48 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
                 step={0.05}
                 onValueChange={(arg0_vals: number[]) => {
                   on_change_config((arg0_prev) => ({ ...arg0_prev, labelFontSize: arg0_vals[0] }))
+                }}
+                className="cursor-pointer"
+              />
+            </div>
+
+            {/* Guaranteed Top-N Settlements */}
+            <div className="space-y-1.5">
+              <div className="flex justify-between items-center gap-2 text-xs">
+                <span className="text-muted-foreground min-w-0">
+                  {t.mapmodes.stadester.labelGuaranteedTopN || 'Guaranteed Top Settlements'}
+                </span>
+                <NumberInput
+                  aria-label={t.mapmodes.stadester.labelGuaranteedTopN || 'Guaranteed Top Settlements'}
+                  compact
+                  data-label-guaranteed-top-n="input"
+                  min={label_top_n_bounds.min}
+                  max={label_top_n_bounds.max}
+                  step={1}
+                  precision={0}
+                  value={label_guaranteed_top_n}
+                  onChange={(arg0_val) => {
+                    if (arg0_val.trim() === '')
+                      return
+                    let parsed = parseInt(arg0_val, 10)
+                    if (Number.isNaN(parsed))
+                      return
+                    let clamped = Math.min(label_top_n_bounds.max, Math.max(label_top_n_bounds.min, parsed))
+                    on_change_config((arg0_prev) => ({ ...arg0_prev, labelGuaranteedTopN: clamped }))
+                  }}
+                  containerClassName="w-20 h-[var(--ui-control-height-sm)] shrink-0"
+                  className="text-right tabular-nums"
+                />
+              </div>
+              <Slider
+                aria-label={t.mapmodes.stadester.labelGuaranteedTopN || 'Guaranteed Top Settlements'}
+                value={[label_guaranteed_top_n]}
+                min={label_top_n_bounds.min}
+                max={label_top_n_bounds.max}
+                step={label_top_n_bounds.step}
+                onValueChange={(arg0_vals: number[]) => {
+                  let clamped = Math.min(label_top_n_bounds.max, Math.max(label_top_n_bounds.min, Math.round(arg0_vals[0])))
+                  on_change_config((arg0_prev) => ({ ...arg0_prev, labelGuaranteedTopN: clamped }))
                 }}
                 className="cursor-pointer"
               />

@@ -1,4 +1,5 @@
 import { formatPrefixedCapitalNationalLabel } from '../atlas/polity_short_names.ts'
+import { DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N } from '../geopng/types.ts'
 import {
   collidesInLabelGrid,
   collidesLabelBoxesInGrid,
@@ -92,7 +93,6 @@ interface Top10PlacedMeta {
 }
 
 let INV_100K = 1/100000
-let TOP_PRIORITY_LABEL_COUNT = 50
 let cap_rgba_cache = new Map<string, [number, number, number, number]>()
 let tmp_alt_slot_box: MiddleAlignedLabelBox = {
   alignment_baseline: 'center',
@@ -123,7 +123,7 @@ let tmp_slot_box: MiddleAlignedLabelBox = {
  *
  * Three-tier strict descending-population priority with exact 24h-ago zoom population floors and
  * zero sparse-sector rescue:
- * - Tier 0: Top 50 largest on-screen settlements (guaranteed displayed, with single-swap horizontal resolution).
+ * - Tier 0: Top N largest on-screen settlements (configurable, default 50; guaranteed displayed with single-swap horizontal resolution).
  * - Tier 1: Remaining capitals strictly descending by population (independent scan budget).
  * - Tier 2: Remaining non-capitals strictly descending by population (non-starving budget, exact `labelMinPop` floor).
  *
@@ -171,6 +171,9 @@ export function placeColumnarViewportLabels (
   let prefixed_national = Boolean(req.prefixedNationalLabels)
   let render_cache = getSliceRenderCache(slice, req.displayOptions)
   let show_capitals = req.showCapitals
+  let top_priority_count = (req.labelGuaranteedTopN !== undefined && Number.isFinite(req.labelGuaranteedTopN))
+    ? Math.max(0, Math.round(req.labelGuaranteedTopN))
+    : DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N
   let use_collision = req.labelCollision
   let view_state = req.viewState
   let window_h = req.windowH
@@ -208,7 +211,7 @@ export function placeColumnarViewportLabels (
   let raw_effective_max = req.heuristicCulling
     ? thresholds.maxLabels
     : (use_collision ? Math.max(500, thresholds.maxLabels) : Math.min(ctx.p_len, 2000))
-  let effective_max_labels = Math.max(Math.min(TOP_PRIORITY_LABEL_COUNT, ctx.p_len), raw_effective_max)
+  let effective_max_labels = Math.max(Math.min(top_priority_count, ctx.p_len), raw_effective_max)
   let max_candidates = req.heuristicCulling ? thresholds.maxLabelCandidates : 0x7FFFFFFF
   let min_pop_floor = thresholds.labelMinPop
   let proj = buildLabelProjectionParams(req, zoom)
@@ -435,7 +438,7 @@ export function placeColumnarViewportLabels (
   }
 
   let cap_label_limit = effective_max_labels
-  resetLabelCollisionGrid(window_w, window_h, Math.min(2000, effective_max_labels*2))
+  resetLabelCollisionGrid(window_w, window_h, Math.min(4000, Math.max(512, effective_max_labels*2)))
   let placed_cap_count = 0
   let placed_idx_set = new Set<number>()
   let placed_labels: WorkerPlacedLabel[] = []
@@ -563,7 +566,7 @@ export function placeColumnarViewportLabels (
       placed_non_cap_count++
   }
 
-  //Tier 0: Top 50 largest on-screen settlements (strictly raw pop desc on static/paused frames;
+  //Tier 0: Top N largest on-screen settlements (strictly raw pop desc on static/paused frames;
   //during playback applies 1,18x incumbency hysteresis + sticky Ring 1–3 slots to eliminate cluster reflow cascades)
   let t0_cap_ptr = 0
   let t0_nc_cursor = { idx: stream_mode === 'sel_asc' ? ctx.p_len - 1 : 0 }
@@ -586,9 +589,9 @@ export function placeColumnarViewportLabels (
   }
   let t0_stream = createMergedPriorityCursor(tb_top_idxs, tb_top_effs, tb_top_set, pops, nextRawTopCand)
 
-  let top10_target = Math.min(TOP_PRIORITY_LABEL_COUNT, effective_max_labels)
+  let top10_target = Math.min(top_priority_count, effective_max_labels)
   let top10_probes = 0
-  let max_top10_probes = 1500
+  let max_top10_probes = Math.max(1500, top10_target*4)
   let dup_r2 = LABEL_DUPLICATE_NAME_RADIUS_PX*LABEL_DUPLICATE_NAME_RADIUS_PX
   let t0_cands: Array<{
     hh: number
@@ -674,6 +677,8 @@ export function placeColumnarViewportLabels (
       if (j === arg0_ci)
         continue
       let oc = t0_cands[j]
+      if (arg2_y1 >= oc.sy + 7.5 || arg4_y2 <= oc.sy - 7.5)
+        continue
       let m_pad = Math.max(3.25, Math.min(6, oc.rad)) + 1.5
       if (arg1_x1 < oc.sx + m_pad && arg3_x2 > oc.sx - m_pad && arg2_y1 < oc.sy + m_pad && arg4_y2 > oc.sy - m_pad)
         return true

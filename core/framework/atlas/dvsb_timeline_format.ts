@@ -57,6 +57,14 @@ export interface DvtlParsedTimeline {
   total_geom_verts: number
 }
 
+export interface DvtlTierStrokePool {
+  equal_earth_stroke_positions: Float32Array | null
+  stroke_frame_masks: Uint32Array
+  stroke_positions: Float32Array
+  stroke_ring_count: number
+  stroke_start_indices: Uint32Array
+}
+
 export interface DvtlGpuTimelinePool {
   equal_earth_fill_positions: Float32Array | null
   equal_earth_stroke_positions: Float32Array | null
@@ -71,6 +79,7 @@ export interface DvtlGpuTimelinePool {
   stroke_positions: Float32Array
   stroke_ring_count: number
   stroke_start_indices: Uint32Array
+  tier_stroke_pools?: Array<DvtlTierStrokePool | null>
 }
 
 export interface DvtlSerializedFrame {
@@ -314,226 +323,7 @@ export function parseDvtlTimelinePacket (
   }
 }
 
-/**
- * Builds a single GPU-resident deduplicated ADM0 timeline pool (`<= 128` frames) with 128-bit per-vertex
- * visibility bitmasks so switching years updates only a 16-byte GPU uniform with zero buffer uploads.
- *
- * @param {DvtlParsedTimeline} arg0_tl
- * @param {[number, number, number, number]} arg1_fallback_rgba
- *
- * @returns {DvtlGpuTimelinePool | null}
- */
-export function buildDvtlGpuTimelinePool (
-  arg0_tl: DvtlParsedTimeline,
-  arg1_fallback_rgba: [number, number, number, number]
-): DvtlGpuTimelinePool | null {
-  //Convert from parameters
-  let fb_rgba = arg1_fallback_rgba
-  let tl = arg0_tl
-
-  //Guard clauses
-  if (tl.num_frames <= 0 || tl.num_frames > 128)
-    return null
-  if (
-    !tl.geom_fill_poly_starts ||
-    !tl.geom_fill_vert_starts ||
-    !tl.geom_tri_starts ||
-    !tl.pool_fill_positions ||
-    !tl.pool_fill_poly_vert_counts ||
-    !tl.pool_tri_indices_local
-  )
-    return null
-
-  //Declare local instance variables
-  let fb_b = fb_rgba[2]
-  let fb_g = fb_rgba[1]
-  let fb_r = fb_rgba[0]
-  let fill_entries: Array<{ gid: number; m0: number; m1: number; m2: number; m3: number; rgba: number }> = []
-  let fill_key_to_idx = new Map<string, number>()
-  let stroke_masks = new Uint32Array(tl.num_geoms*4)
-  let stroke_seen = new Uint8Array(tl.num_geoms)
-
-  //Function body
-  //Pass 1: accumulate 128-bit active-frame bitmasks per unique stroke geometry and per unique (geom, fill_rgba) pair
-  for (let fi = 0; fi < tl.num_frames; fi++) {
-    let bit = (1 << (fi & 31)) >>> 0
-    let r0 = tl.frame_ref_starts[fi]
-    let r1 = tl.frame_ref_starts[fi + 1]
-    let word = fi >>> 5
-    for (let i = r0; i < r1; i++) {
-      let mid = tl.ref_meta_idx[i]
-      if (tl.meta_adm_levels[mid] !== 0)
-        continue
-      let gid = tl.ref_geom_idx[i]
-      let rgba = tl.meta_fill_rgba[mid]
-      stroke_seen[gid] = 1
-      stroke_masks[gid*4 + word] = (stroke_masks[gid*4 + word] | bit) >>> 0
-
-      let fk = `${gid}:${rgba}`
-      let e_idx = fill_key_to_idx.get(fk)
-      let entry: { gid: number; m0: number; m1: number; m2: number; m3: number; rgba: number }
-      if (e_idx === undefined) {
-        entry = { gid, m0: 0, m1: 0, m2: 0, m3: 0, rgba }
-        fill_key_to_idx.set(fk, fill_entries.length)
-        fill_entries.push(entry)
-      } else {
-        entry = fill_entries[e_idx]
-      }
-      if (word === 0) entry.m0 = (entry.m0 | bit) >>> 0
-      else if (word === 1) entry.m1 = (entry.m1 | bit) >>> 0
-      else if (word === 2) entry.m2 = (entry.m2 | bit) >>> 0
-      else entry.m3 = (entry.m3 | bit) >>> 0
-    }
-  }
-
-  //Pass 2: measure exact stroke and fill pool buffer sizes
-  let total_stroke_rings = 0
-  let total_stroke_verts = 0
-  for (let gid = 0; gid < tl.num_geoms; gid++) {
-    if (!stroke_seen[gid])
-      continue
-    total_stroke_rings += tl.geom_ring_starts[gid + 1] - tl.geom_ring_starts[gid]
-    total_stroke_verts += tl.geom_vert_starts[gid + 1] - tl.geom_vert_starts[gid]
-  }
-
-  let total_fill_polys = 0
-  let total_fill_tris = 0
-  let total_fill_verts = 0
-  for (let i = 0; i < fill_entries.length; i++) {
-    let gid = fill_entries[i].gid
-    let g_tc = tl.geom_tri_starts[gid + 1] - tl.geom_tri_starts[gid]
-    if (g_tc <= 0)
-      continue
-    total_fill_polys += tl.geom_fill_poly_starts[gid + 1] - tl.geom_fill_poly_starts[gid]
-    total_fill_verts += tl.geom_fill_vert_starts[gid + 1] - tl.geom_fill_vert_starts[gid]
-    total_fill_tris += g_tc
-  }
-
-  if (
-    total_stroke_verts === 0 ||
-    total_fill_verts === 0 ||
-    total_fill_tris === 0 ||
-    total_stroke_verts > 450000 ||
-    total_fill_verts > 450000
-  )
-    return null
-
-  //Pass 3: pack deduplicated stroke pool + 128-bit per-vertex bitmasks
-  let ee_stroke_positions = tl.pool_ee_positions ? new Float32Array(total_stroke_verts*2) : null
-  let stroke_frame_masks = new Uint32Array(total_stroke_verts*4)
-  let stroke_positions = new Float32Array(total_stroke_verts*2)
-  let stroke_start_indices = new Uint32Array(total_stroke_rings + 1)
-  let sr_cur = 0
-  let sv_cur = 0
-
-  for (let gid = 0; gid < tl.num_geoms; gid++) {
-    if (!stroke_seen[gid])
-      continue
-    let gr0 = tl.geom_ring_starts[gid]
-    let gr1 = tl.geom_ring_starts[gid + 1]
-    let gv0 = tl.geom_vert_starts[gid]
-    let gv1 = tl.geom_vert_starts[gid + 1]
-    let gvc = gv1 - gv0
-    let v_base = sv_cur
-    for (let r = gr0; r < gr1; r++) {
-      stroke_start_indices[sr_cur++] = sv_cur
-      sv_cur += tl.ring_vert_counts[r]
-    }
-    if (gvc > 0) {
-      stroke_positions.set(tl.pool_positions.subarray(gv0*2, gv1*2), v_base*2)
-      if (ee_stroke_positions && tl.pool_ee_positions)
-        ee_stroke_positions.set(tl.pool_ee_positions.subarray(gv0*2, gv1*2), v_base*2)
-      let m0 = stroke_masks[gid*4 + 0]
-      let m1 = stroke_masks[gid*4 + 1]
-      let m2 = stroke_masks[gid*4 + 2]
-      let m3 = stroke_masks[gid*4 + 3]
-      let m_end = (v_base + gvc)*4
-      for (let o = v_base*4; o < m_end; o += 4) {
-        stroke_frame_masks[o + 0] = m0
-        stroke_frame_masks[o + 1] = m1
-        stroke_frame_masks[o + 2] = m2
-        stroke_frame_masks[o + 3] = m3
-      }
-    }
-  }
-  stroke_start_indices[sr_cur] = sv_cur
-
-  //Pass 4: pack deduplicated fill pool + RGBA + shifted triangle indices + 128-bit per-vertex bitmasks
-  let ee_fill_positions = tl.pool_ee_fill_positions ? new Float32Array(total_fill_verts*2) : null
-  let fill_frame_masks = new Uint32Array(total_fill_verts*4)
-  let fill_poly_vert_starts = new Uint32Array(total_fill_polys + 1)
-  let fill_positions = new Float32Array(total_fill_verts*2)
-  let fill_rgba_u8 = new Uint8Array(total_fill_verts*4)
-  let fill_tri_indices = new Uint32Array(total_fill_tris)
-  let fp_cur = 0
-  let ft_cur = 0
-  let fv_cur = 0
-
-  for (let i = 0; i < fill_entries.length; i++) {
-    let e = fill_entries[i]
-    let gid = e.gid
-    let gt0 = tl.geom_tri_starts[gid]
-    let gt1 = tl.geom_tri_starts[gid + 1]
-    if (gt1 <= gt0)
-      continue
-    let gfp0 = tl.geom_fill_poly_starts[gid]
-    let gfp1 = tl.geom_fill_poly_starts[gid + 1]
-    let gfv0 = tl.geom_fill_vert_starts[gid]
-    let gfv1 = tl.geom_fill_vert_starts[gid + 1]
-    let g_fvc = gfv1 - gfv0
-    let fv_base = fv_cur
-
-    for (let fp = gfp0; fp < gfp1; fp++) {
-      fill_poly_vert_starts[fp_cur++] = fv_cur
-      fv_cur += tl.pool_fill_poly_vert_counts[fp]
-    }
-    if (g_fvc > 0) {
-      fill_positions.set(tl.pool_fill_positions.subarray(gfv0*2, gfv1*2), fv_base*2)
-      if (ee_fill_positions && tl.pool_ee_fill_positions)
-        ee_fill_positions.set(tl.pool_ee_fill_positions.subarray(gfv0*2, gfv1*2), fv_base*2)
-      let rgba = e.rgba
-      let cr = rgba !== 0 ? ((rgba >>> 24) & 255) : fb_r
-      let cg = rgba !== 0 ? ((rgba >>> 16) & 255) : fb_g
-      let cb = rgba !== 0 ? ((rgba >>> 8) & 255) : fb_b
-      let ca = rgba !== 0 ? 255 : 90
-      let m0 = e.m0
-      let m1 = e.m1
-      let m2 = e.m2
-      let m3 = e.m3
-      let o_end = (fv_base + g_fvc)*4
-      for (let o = fv_base*4; o < o_end; o += 4) {
-        fill_rgba_u8[o + 0] = cr
-        fill_rgba_u8[o + 1] = cg
-        fill_rgba_u8[o + 2] = cb
-        fill_rgba_u8[o + 3] = ca
-        fill_frame_masks[o + 0] = m0
-        fill_frame_masks[o + 1] = m1
-        fill_frame_masks[o + 2] = m2
-        fill_frame_masks[o + 3] = m3
-      }
-    }
-    for (let k = gt0; k < gt1; k++)
-      fill_tri_indices[ft_cur++] = tl.pool_tri_indices_local[k] + fv_base
-  }
-  fill_poly_vert_starts[fp_cur] = fv_cur
-
-  //Return statement
-  return {
-    equal_earth_fill_positions: ee_fill_positions,
-    equal_earth_stroke_positions: ee_stroke_positions,
-    fill_frame_masks,
-    fill_poly_count: total_fill_polys,
-    fill_poly_vert_starts,
-    fill_positions,
-    fill_rgba_u8,
-    fill_tri_indices,
-    num_frames: tl.num_frames,
-    stroke_frame_masks,
-    stroke_positions,
-    stroke_ring_count: total_stroke_rings,
-    stroke_start_indices,
-  }
-}
+export { buildDvtlGpuTimelinePool, DEFAULT_DVTL_MAX_POOL_VERTS } from './dvsb_gpu_pool_builder.ts'
 
 /**
  * Assembles one standalone Transferable frame from a decoded `DvtlParsedTimeline` pool in `< 0,1 ms` using fast TypedArray copies.
@@ -542,6 +332,7 @@ export function buildDvtlGpuTimelinePool (
  * @param {number} arg1_frame_idx
  * @param {[number, number, number, number]} arg2_fallback_rgba
  * @param {boolean} [arg3_skip_fill_copy=false]
+ * @param {number} [arg4_pooled_tier_mask=0]
  *
  * @returns {DvtlSerializedFrame}
  */
@@ -549,11 +340,13 @@ export function buildDvtlSerializedFrame (
   arg0_tl: DvtlParsedTimeline,
   arg1_frame_idx: number,
   arg2_fallback_rgba: [number, number, number, number],
-  arg3_skip_fill_copy: boolean = false
+  arg3_skip_fill_copy: boolean = false,
+  arg4_pooled_tier_mask: number = 0
 ): DvtlSerializedFrame {
   //Convert from parameters
   let fb_rgba = arg2_fallback_rgba
   let fi = arg1_frame_idx
+  let pooled_tier_mask = arg4_pooled_tier_mask | 0
   let skip_fill_copy = arg3_skip_fill_copy
   let tl = arg0_tl
 
@@ -615,7 +408,16 @@ export function buildDvtlSerializedFrame (
   }
 
   let positions = new Float32Array(total_verts*2)
-  let ee_positions = tl.pool_ee_positions ? new Float32Array(total_verts*2) : null
+  let needs_any_ee_tier = Boolean(
+    tl.pool_ee_positions &&
+    (
+      (tier_v_cnt[0] > 0 && (pooled_tier_mask & 1) === 0) ||
+      (tier_v_cnt[1] > 0 && (pooled_tier_mask & 2) === 0) ||
+      (tier_v_cnt[2] > 0 && (pooled_tier_mask & 4) === 0) ||
+      (tier_v_cnt[3] > 0 && (pooled_tier_mask & 8) === 0)
+    )
+  )
+  let ee_positions = needs_any_ee_tier ? new Float32Array(total_verts*2) : null
   let poly_ring_starts = new Uint32Array(total_polys + 1)
   let ring_vert_starts = new Uint32Array(total_rings + 1)
   let feature_poly_starts = new Uint32Array(feat_cnt + 1)
@@ -786,7 +588,7 @@ export function buildDvtlSerializedFrame (
       for (let r = 0; r <= tr; r++)
         path_starts[r] = ring_vert_starts[r_off + r] - v_off
     }
-    if (ee_positions && tv > 0)
+    if (ee_positions && tv > 0 && (pooled_tier_mask & (1 << t)) === 0)
       ee_tier_positions[t] = ee_positions.slice(v_off*2, (v_off + tv)*2)
     tier_counts.push({
       adm_level: t,

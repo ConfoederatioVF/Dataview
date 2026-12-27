@@ -1274,6 +1274,16 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     wireMeta: stadester_wire_meta,
     year: timeline_year || 1950,
   })
+  let border_render_meta_ref = useRef<{ dataset: string | null; year: number | null }>({
+    dataset: null,
+    year: null,
+  })
+  border_render_meta_ref.current = {
+    dataset: is_historical_borders_active ? border_dataset : null,
+    year: is_historical_borders_active
+      ? (historical_borders_result.bordersData?.year ?? historical_borders_result.bordersData?.binary?.year ?? null)
+      : null,
+  }
   let stadester_render_meta_ref = useRef<{ dateKey: string | null; year: number | null }>({
     dateKey: worker_result.renderedDateKey,
     year: worker_result.renderedYear,
@@ -1864,6 +1874,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       let win_any = window as any
       win_any.__deckRenderCount = (win_any.__deckRenderCount || 0) + 1
       win_any.__deckRendered = true
+      win_any.__deckRenderedBorderDataset = border_render_meta_ref.current.dataset
+      win_any.__deckRenderedBorderYear = border_render_meta_ref.current.year
       win_any.__deckRenderedStadesterDateKey = stadester_render_meta_ref.current.dateKey
       win_any.__deckRenderedStadesterYear = stadester_render_meta_ref.current.year
       win_any.deck = deck_ref.current

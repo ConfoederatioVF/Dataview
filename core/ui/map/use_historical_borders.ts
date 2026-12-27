@@ -691,6 +691,7 @@ export let useHistoricalBorders = function (
       active_timeline_window_ref.current = { dataset, end: e_y, key: tl_key, mode, received_first_batch: false, start: s_y, started_ms: Date.now(), zoom_tag }
 
     void fetchAndDecodeTimelineInWorker({
+      maxPoolVerts: is_mobile ? 450000 : 900000,
       onBatch: (arg0_slices) => {
         if (timeline_epoch_ref.current !== my_tl_epoch || !is_active_ref.current)
           return
@@ -797,7 +798,7 @@ export let useHistoricalBorders = function (
       })
     return 'dispatched'
   }, [
-    abort_active_single_fetch, dataset, is_subadmin, min_z0, min_z1, min_z2, min_z3,
+    abort_active_single_fetch, dataset, is_mobile, is_subadmin, min_z0, min_z1, min_z2, min_z3,
     options.projection, options.strokeColor, overscan_bbox_key, quant_zoom, zoom_tag,
   ])
 

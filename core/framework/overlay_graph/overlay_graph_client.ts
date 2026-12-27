@@ -53,6 +53,8 @@ export interface IndexedOverlayGraphStore {
   continent_years: number[]
   first_gdp_polity_year: number | null
   first_pop_polity_year: number | null
+  max_world_gdp: number
+  max_world_pop: number
   polities: OverlayGraphPolityCache
   region_preset: OverlayGraphRegionPresetId
   series_by_entity: IndexedPolitySeries[]
@@ -107,6 +109,8 @@ export interface EvaluatedOverlayGraphFrame {
   gdp_window_start: number
   gini_is_continent: boolean
   gini_sw: OverlayGiniBarItem[]
+  max_world_gdp: number
+  max_world_pop: number
   pop_is_continent: boolean
   pop_ne: OverlayLineSeries[]
   pop_window_start: number
@@ -228,6 +232,40 @@ export function buildIndexedOverlayGraphStore (
   }
 
   let indexed_continents = buildIndexedContinentSeries(payload.world_totals)
+  let max_world_gdp = 0
+  let max_world_pop = 0
+
+  if (payload.world_totals && payload.world_totals.years.length > 0) {
+    let wt_gdp = payload.world_totals.gdp
+    let wt_pop = payload.world_totals.pop
+    for (let i = 0; i < wt_gdp.length; i++) {
+      if (wt_gdp[i] > max_world_gdp)
+        max_world_gdp = wt_gdp[i]
+    }
+    for (let i = 0; i < wt_pop.length; i++) {
+      if (wt_pop[i] > max_world_pop)
+        max_world_pop = wt_pop[i]
+    }
+  } else {
+    for (let f = 0; f < frames.length; f++) {
+      let fg = frames[f].g
+      let fp = frames[f].p
+      let f_gdp = 0
+      let f_pop = 0
+      for (let j = 0; j < fg.length; j++) {
+        if (fg[j] > 0)
+          f_gdp += fg[j]
+      }
+      for (let j = 0; j < fp.length; j++) {
+        if (fp[j] > 0)
+          f_pop += fp[j]
+      }
+      if (f_gdp > max_world_gdp)
+        max_world_gdp = f_gdp
+      if (f_pop > max_world_pop)
+        max_world_pop = f_pop
+    }
+  }
 
   //Return statement
   return {
@@ -237,6 +275,8 @@ export function buildIndexedOverlayGraphStore (
     continent_years: indexed_continents.years,
     first_gdp_polity_year,
     first_pop_polity_year,
+    max_world_gdp,
+    max_world_pop,
     polities: payload.polities,
     region_preset: normaliseOverlayGraphRegionPreset(payload.region_preset),
     series_by_entity,
@@ -517,6 +557,8 @@ export function evaluateOverlayGraphFrame (
     gdp_window_start,
     gini_is_continent,
     gini_sw,
+    max_world_gdp: store.max_world_gdp,
+    max_world_pop: store.max_world_pop,
     pop_is_continent,
     pop_ne,
     pop_window_start,

@@ -156,6 +156,7 @@ export interface UseAppSettingsIoOptions {
   set_is_scheduler_open: React.Dispatch<React.SetStateAction<boolean>>
   set_is_sidebar_collapsed: React.Dispatch<React.SetStateAction<boolean>>
   set_isolated_category_ids: React.Dispatch<React.SetStateAction<number[]>>
+  set_land_opacity_by_layer: React.Dispatch<React.SetStateAction<Record<string, number>>>
   set_land_surface_mode: React.Dispatch<React.SetStateAction<'raster' | 'vector'>>
   set_layer_z_order: React.Dispatch<React.SetStateAction<string[]>>
   set_legend_opacity: React.Dispatch<React.SetStateAction<number>>
@@ -478,6 +479,7 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
       next_enabled_rasters = [next_active_layer_id]
     }
     let next_layer_z_order = Array.isArray(us?.layerZOrder) ? [...us.layerZOrder] : []
+    let next_land_opacity = us?.landOpacityByLayer ? { ...us.landOpacityByLayer } : {}
     let next_non_land_opacity = us?.nonLandOpacityByLayer ? { ...us.nonLandOpacityByLayer } : {}
 
     let active_rs = (next_active_layer_id && next_raster_states[next_active_layer_id])
@@ -541,6 +543,7 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
     cur.set_enabled_raster_ids(next_enabled_rasters)
     cur.set_layer_z_order(next_layer_z_order)
     cur.set_raster_states(next_raster_states)
+    cur.set_land_opacity_by_layer(next_land_opacity)
     cur.set_non_land_opacity_by_layer(next_non_land_opacity)
 
     cur.set_opacity(next_opacity)

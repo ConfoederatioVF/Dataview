@@ -66,6 +66,7 @@ export interface MapViewerHUDProps {
   isPositionLocked?: boolean
   isTimelapseExporting?: boolean
   isolatedCategoryIds?: number[]
+  landSurfaceMode?: 'raster' | 'vector'
   effectiveMapmodesBottom?: number
   legendBreaks?: number[]
   legendCountryName?: string
@@ -202,6 +203,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let is_position_locked = Boolean(props.isPositionLocked)
   let is_timelapse_exporting = props.isTimelapseExporting
   let isolated_category_ids = props.isolatedCategoryIds || []
+  let land_surface_mode = props.landSurfaceMode || 'raster'
   let legend_breaks = props.legendBreaks
   let legend_country_name = props.legendCountryName
   let legend_max = props.legendMax
@@ -496,7 +498,8 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
               }
               by_id.forEach((arg0_e) => ordered.push(arg0_e))
               return ordered.filter((arg0_e) => {
-                if (arg0_e.legendOpacity <= 0.004 || !arg0_e.raster)
+                let is_vector_land_surface = arg0_e.layerId === 'land_surface' && land_surface_mode === 'vector'
+                if (arg0_e.legendOpacity <= 0.004 || (!arg0_e.raster && !is_vector_land_surface))
                   return false
                 let is_cat = Boolean(
                   arg0_e.layer?.legend?.type === 'categorical' ||
@@ -513,7 +516,8 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
           active_layer?.legend?.type === 'categorical' ||
           active_layer?.legend?.type === 'land_surface_triphase'
         )
-        let show_categorical_card = !use_multi_legends && legend_opacity > 0.004 && is_categorical_legend && (Boolean(raster) || Boolean(has_canvas))
+        let is_active_vector_land_surface = Boolean(active_layer_id === 'land_surface' && land_surface_mode === 'vector')
+        let show_categorical_card = !use_multi_legends && legend_opacity > 0.004 && is_categorical_legend && (Boolean(raster) || Boolean(has_canvas) || is_active_vector_land_surface)
         let show_continuous_card = !use_multi_legends && legend_opacity > 0.004 && !is_categorical_legend && !hide_colourbar && legend_title !== 'None' && (Boolean(raster) || Boolean(has_canvas))
         let has_any_legend = multi_entries.length > 0 || show_categorical_card || show_continuous_card || Boolean(stadester_config?.enabled) || Boolean(info_panel_open)
         if (is_timelapse_exporting || !ui_visible || !has_any_legend)

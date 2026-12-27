@@ -462,9 +462,9 @@ export function computeWgs84RowAreaKm2 (arg0_width: number, arg1_height: number)
   let area_by_row = new Float64Array(height)
   let dlat_rad = Math.PI/height
   let dlon_rad = (2.0*Math.PI)/width
-  let e = Math.sqrt(1.0 - (1.0/298.257223563)*(2.0 - 1.0/298.257223563))
   let f = 1.0/298.257223563
   let b = a*(1.0 - f)
+  let e = Math.sqrt(f*(2.0 - f))
   let factor = (b*b*dlon_rad)/(2.0*1e6)
 
   let computeQ = function (arg0_phi: number): number {
@@ -615,12 +615,16 @@ export function renderLandSurfaceToCanvas (
   arg3_isolated_phases?: number[] | number | null,
   arg4_target_canvas?: HTMLCanvasElement,
   arg5_non_land_opacity?: number,
-  arg6_excluded_phases?: number[] | null
+  arg6_excluded_phases?: number[] | null,
+  arg7_land_opacity?: number
 ): { bounds: [number, number, number, number]; canvas: HTMLCanvasElement } {
   //Convert from parameters
   let data = arg0_data
   let excluded_raw = arg6_excluded_phases
   let isolated_raw = arg3_isolated_phases
+  let land_opacity = (arg7_land_opacity !== undefined && Number.isFinite(arg7_land_opacity))
+    ? Math.max(0, Math.min(1, arg7_land_opacity))
+    : 1
   let non_land_opacity = (arg5_non_land_opacity !== undefined && Number.isFinite(arg5_non_land_opacity))
     ? Math.max(0, Math.min(1, arg5_non_land_opacity))
     : 1
@@ -694,7 +698,7 @@ export function renderLandSurfaceToCanvas (
         let r = Math.round(sea_r + frac*(land_r - sea_r))
         let g = Math.round(sea_g + frac*(land_g - sea_g))
         let b = Math.round(sea_b + frac*(land_b - sea_b))
-        let base_a = non_land_opacity + frac*(1.0 - non_land_opacity)
+        let base_a = non_land_opacity + frac*(land_opacity - non_land_opacity)
         let a = excluded_set.has(1) ? 0 : ((has_isolation && !isolated_set.has(1)) ? Math.round(55*base_a) : Math.round(255*base_a))
         pixels32[i] = (a << 24) | (b << 16) | (g << 8) | r
       } else {
@@ -702,7 +706,7 @@ export function renderLandSurfaceToCanvas (
         let r = Math.round(sea_r + frac*(ice_r - sea_r))
         let g = Math.round(sea_g + frac*(ice_g - sea_g))
         let b = Math.round(sea_b + frac*(ice_b - sea_b))
-        let base_a = non_land_opacity + frac*(1.0 - non_land_opacity)
+        let base_a = non_land_opacity + frac*(land_opacity - non_land_opacity)
         let a = excluded_set.has(-1) ? 0 : ((has_isolation && !isolated_set.has(-1)) ? Math.round(55*base_a) : Math.round(255*base_a))
         pixels32[i] = (a << 24) | (b << 16) | (g << 8) | r
       }

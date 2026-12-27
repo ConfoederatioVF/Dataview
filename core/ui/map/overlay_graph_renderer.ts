@@ -106,6 +106,40 @@ let EUROPEAN_INT_FORMATTER = new Intl.NumberFormat('de-DE', { maximumFractionDig
 
 
 /**
+ * Finds the widest decimal digit (`'0'..'9'`) in the overlay headline font at `arg1_font_size`
+ * so worst-case reference width sizing never underestimates any frame's live digits.
+ *
+ * @param {CanvasRenderingContext2D} arg0_ctx
+ * @param {number} arg1_font_size
+ *
+ * @returns {string}
+ */
+function findWidestHeadlineDigit (arg0_ctx: CanvasRenderingContext2D, arg1_font_size: number): string {
+  //Convert from parameters
+  let ctx = arg0_ctx
+  let font_size = arg1_font_size
+
+  //Declare local instance variables
+  let best_digit = '8'
+  let best_w = -1
+
+  //Function body
+  ctx.font = `700 ${font_size}px ${FONT_FAMILY}`
+  for (let i = 0; i <= 9; i++) {
+    let ch = String(i)
+    let w = ctx.measureText(ch).width
+    if (w > best_w) {
+      best_w = w
+      best_digit = ch
+    }
+  }
+
+  //Return statement
+  return best_digit
+}
+
+
+/**
  * Formats a World headline integer using European full-stop thousands separators
  * (e.g. `4.256.880.990`), consistent with comma decimals across Dataview.
  *
@@ -206,10 +240,33 @@ export function renderOverlayGraphCanvas (
   }
 
   let row_reserves: number[] = new Array(layout.rows).fill(0)
+  let row_world_font_sz: number[] = new Array(layout.rows).fill(world_val_sz)
+  let widest_digit = findWidestHeadlineDigit(ctx, world_val_sz)
+  let world_prefix = opts.titles.worldPrefix || '(World)'
+
+  //Compute a single time-invariant headline font size per row from worst-case dataset totals so titles never bounce as numbers change
+  for (let i = 0; i < layout.slots.length; i++) {
+    let sl = layout.slots[i]
+    if (!hasWorldReserveOnChart(sl.chart_id))
+      continue
+    let ref_max = sl.chart_id === 'economy'
+      ? (frame.max_world_gdp > 0 ? frame.max_world_gdp : frame.world_gdp)
+      : (frame.max_world_pop > 0 ? frame.max_world_pop : frame.world_pop)
+    let ref_digits = formatEuropeanInteger(Math.max(1, ref_max)).replace(/\d/g, widest_digit)
+    let ref_text = `${world_prefix} ${ref_digits}`
+    let max_headline_w = Math.max(60, sl.box.w - sl.axis_pad_left - 6)
+    ctx.font = `700 ${world_val_sz}px ${FONT_FAMILY}`
+    let measured_w = ctx.measureText(ref_text).width
+    if (measured_w > max_headline_w && measured_w > 0) {
+      let fit_sz = Math.max(10, Math.floor(world_val_sz*(max_headline_w/measured_w)))
+      if (fit_sz < row_world_font_sz[sl.row_idx])
+        row_world_font_sz[sl.row_idx] = fit_sz
+    }
+  }
   for (let i = 0; i < layout.slots.length; i++) {
     let sl = layout.slots[i]
     if (hasWorldReserveOnChart(sl.chart_id))
-      row_reserves[sl.row_idx] = world_val_sz + 5
+      row_reserves[sl.row_idx] = row_world_font_sz[sl.row_idx] + 5
   }
 
   for (let i = 0; i < layout.slots.length; i++) {
@@ -220,6 +277,7 @@ export function renderOverlayGraphCanvas (
     let col_plot_w = slot.plot_w
     let quad_key = slot.quadrant
     let row_reserve = row_reserves[slot.row_idx] || 0
+    let row_world_sz = row_world_font_sz[slot.row_idx] || world_val_sz
 
     if (chart_id === 'economy') {
       renderLineQuadrant(ctx, box, frame.gdp_nw, {
@@ -240,8 +298,8 @@ export function renderOverlayGraphCanvas (
         worldIndicator: shouldShowWorldOnChart('economy')
           ? {
               fallbackTitle: opts.titles.worldGdpTitle || 'GDP PPP, FY$2000',
-              fontSize: world_val_sz,
-              text: `${opts.titles.worldPrefix || '(World)'} ${formatEuropeanInteger(frame.world_gdp)}`,
+              fontSize: row_world_sz,
+              text: `${world_prefix} ${formatEuropeanInteger(frame.world_gdp)}`,
             }
           : undefined,
       })
@@ -264,8 +322,8 @@ export function renderOverlayGraphCanvas (
         worldIndicator: shouldShowWorldOnChart('population')
           ? {
               fallbackTitle: opts.titles.worldPopTitle || 'Population',
-              fontSize: world_val_sz,
-              text: `${opts.titles.worldPrefix || '(World)'} ${formatEuropeanInteger(frame.world_pop)}`,
+              fontSize: row_world_sz,
+              text: `${world_prefix} ${formatEuropeanInteger(frame.world_pop)}`,
             }
           : undefined,
       })
@@ -861,14 +919,7 @@ function renderLineQuadrant (
 
   if (opts.worldIndicator) {
     let wi = opts.worldIndicator
-    let eff_sz = wi.fontSize
-    let max_headline_w = Math.max(60, box.w - pad_left - 6)
-    ctx.font = `700 ${eff_sz}px ${FONT_FAMILY}`
-    let measured_w = ctx.measureText(wi.text).width
-    if (measured_w > max_headline_w && measured_w > 0) {
-      eff_sz = Math.max(10, Math.floor(eff_sz*(max_headline_w/measured_w)))
-      ctx.font = `700 ${eff_sz}px ${FONT_FAMILY}`
-    }
+    ctx.font = `700 ${wi.fontSize}px ${FONT_FAMILY}`
     ctx.textBaseline = 'alphabetic'
     ctx.textAlign = 'left'
     let baseline_y = world_block_top + wi.fontSize

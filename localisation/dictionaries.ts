@@ -356,6 +356,7 @@ export interface LocalisationConfig {
     haloDescription: string
     haloThicknessLabel: string
     haloThicknessUnit: string
+    landwardOpacity?: string
     layerCount: string
     layerOrder?: {
       dragHint?: string

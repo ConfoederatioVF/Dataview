@@ -1189,6 +1189,7 @@ export interface RasterLayerVisualState {
   excludedCategoryIds: number[]
   invertPalette: boolean
   isolatedCategoryIds: number[]
+  landOpacity?: number
   legendOpacity: number
   legendSubtitle: string
   legendTitle: string
@@ -1209,6 +1210,7 @@ export interface ActiveRasterRenderEntry {
   invertPalette: boolean
   isolatedCategoryIds: number[]
   landMask: any | null
+  landOpacity: number
   layer: any
   layerId: string
   legendOpacity: number

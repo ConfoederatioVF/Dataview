@@ -75,6 +75,8 @@ export interface MapViewerProps {
   landMask?: LandMaskData | null
   landMaskLoading?: boolean
   landMaskNeeded?: boolean
+  landOpacity?: number
+  landOpacityByLayer?: Record<string, number>
   landSurfaceMode?: 'raster' | 'vector'
   layerZOrder?: string[]
   legendOpacity?: number
@@ -96,6 +98,7 @@ export interface MapViewerProps {
   onCameraCommit?: (arg0_camera: UrlCameraState) => void
   onCancelDraw?: () => void
   onChangeLegendPosition?: (pos: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right') => void
+  onChangeLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
   onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeMapmodesExpandedNodes?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>

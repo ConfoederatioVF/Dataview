@@ -178,8 +178,9 @@ export function handleHollingerRoute (arg0_ctx: HollingerRouteContext): void {
     if (!Number.isFinite(requested_lod))
       requested_lod = 0
     let bbox = parseBBoxParam(readQueryParam(query, 'bbox'))
+    let snap_mode: 'nearest' | 'floor' = readQueryParam(query, 'snap') === 'floor' ? 'floor' : 'nearest'
 
-    let packet = getHollingerFrameBinaryPacket(requested_year, requested_lod, bbox)
+    let packet = getHollingerFrameBinaryPacket(requested_year, requested_lod, bbox, snap_mode)
     if (!packet) {
       res.statusCode = 404
       res.setHeader('Content-Type', 'application/json')
@@ -216,12 +217,14 @@ export function handleHollingerRoute (arg0_ctx: HollingerRouteContext): void {
       requested_lod = 0
     let requested_window = parseInt(readQueryParam(query, 'window') || '80', 10)
     let bbox = parseBBoxParam(readQueryParam(query, 'bbox'))
+    let snap_mode: 'nearest' | 'floor' = readQueryParam(query, 'snap') === 'floor' ? 'floor' : 'nearest'
 
     let packet = getHollingerTimelineBinaryPacket(
       requested_year,
       requested_lod,
       Number.isFinite(requested_window) ? requested_window : 80,
-      bbox
+      bbox,
+      snap_mode
     )
     if (!packet) {
       res.statusCode = 404

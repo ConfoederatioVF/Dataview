@@ -142,6 +142,25 @@ export function getCachedLandMaskSync (
 
 
 /**
+ * Returns whether a layer supports configurable landward opacity (Land Surface tri-phase).
+ *
+ * @param {ParsedDataLayer | null | undefined} arg0_layer
+ *
+ * @returns {boolean}
+ */
+export function hasConfigurableLandOpacity (arg0_layer: ParsedDataLayer | null | undefined): boolean {
+  //Convert from parameters
+  let layer = arg0_layer
+
+  //Return statement
+  return Boolean(
+    layer &&
+    (layer.id === 'land_surface' || layer.legend?.type === 'land_surface_triphase')
+  )
+}
+
+
+/**
  * Returns whether a layer has seaborne / non-land opacity enabled as a numeric config option.
  *
  * @param {ParsedDataLayer | null | undefined} arg0_layer

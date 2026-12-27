@@ -68,6 +68,7 @@ export interface UseAppSettingsPersistenceOptions {
   is_og_capture: boolean
   is_sidebar_collapsed: boolean
   isolated_category_ids: number[]
+  land_opacity_by_layer?: Record<string, number>
   land_surface_mode: 'raster' | 'vector'
   layer_z_order?: string[]
   legend_position: LegendPosition
@@ -285,6 +286,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       resolutionArcmin: opts.heightmap_config.resolutionArcmin,
     },
     isolatedCategoryIds: opts.isolated_category_ids,
+    landOpacityByLayer: opts.land_opacity_by_layer ? { ...opts.land_opacity_by_layer } : undefined,
     landSurfaceMode: opts.land_surface_mode,
     layerZOrder: opts.layer_z_order ? [...opts.layer_z_order] : undefined,
     layout: {

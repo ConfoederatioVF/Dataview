@@ -9,10 +9,11 @@ import {
   getOptimisationConfig,
 } from '../common/optimisation/optimisation.ts'
 import { FilepathDefines } from '../core/server/filepath_defines.ts'
-import type {
-  CompiledTileOutput,
-  HollingerLodSpec,
-  HollingerWorkerYearResult,
+import {
+  HOLLINGER_VECTOR_ALGO_SIG,
+  type CompiledTileOutput,
+  type HollingerLodSpec,
+  type HollingerWorkerYearResult,
 } from './hollinger_vector_worker.ts'
 
 export let DHX_INDEX_MAGIC = 0x31584844 // 'DHX1'
@@ -197,7 +198,7 @@ async function compileAllHollingerVectors (): Promise<void> {
   }))
 
   let source_sig = computeSourceSignature(src_dir, years)
-  let config_sig = JSON.stringify(lods)
+  let config_sig = JSON.stringify({ algo: HOLLINGER_VECTOR_ALGO_SIG, lods })
   let out_manifest_path = path.join(out_root, 'manifest.json')
   let force = process.argv.includes('--force')
 
@@ -275,14 +276,22 @@ async function compileAllHollingerVectors (): Promise<void> {
   let next_year_idx = 0
   let completed_count = 0
   let sample_1950_stats: HollingerWorkerYearResult['stats'] | null = null
+  let total_fallbacks_per_lod = [0, 0, 0, 0]
+  let max_area_err_per_lod = [0, 0, 0, 0]
 
-  console.log(`[CompileHollingerVector] Compiling ${years.length} keyframes across 4 LODs with ${concurrency} workers...`)
+  console.log(`[CompileHollingerVector] Compiling ${years.length} keyframes across 4 LODs (${HOLLINGER_VECTOR_ALGO_SIG}) with ${concurrency} workers...`)
 
   let ingestYearResult = (arg0_y_idx: number, arg1_res: HollingerWorkerYearResult) => {
     if (arg1_res.year === 1950)
       sample_1950_stats = arg1_res.stats
 
     for (let l = 0; l < lods.length; l++) {
+      let ls = arg1_res.stats[l]
+      if (ls) {
+        total_fallbacks_per_lod[l] += ls.fallbacks || 0
+        if (ls.max_area_err > max_area_err_per_lod[l])
+          max_area_err_per_lod[l] = ls.max_area_err
+      }
       let w = writers[l]
       let tiles: CompiledTileOutput[] = arg1_res.lod_tiles[l]
       let refs: number[] = new Array(tiles.length)
@@ -420,12 +429,15 @@ async function compileAllHollingerVectors (): Promise<void> {
   }
 
   let manifest_out = {
+    algo: HOLLINGER_VECTOR_ALGO_SIG,
     archive_gen,
     compiled_at: new Date().toISOString(),
     config_sig,
     lods: lod_summaries,
+    max_area_err_per_lod,
     sample_1950_stats,
     source_sig,
+    total_fallbacks_per_lod,
     version: 1,
     years,
   }
@@ -448,7 +460,7 @@ async function compileAllHollingerVectors (): Promise<void> {
 
   let total_s = ((performance.now() - t_start)/1000).toFixed(1)
   console.log(`[CompileHollingerVector] Done in ${total_s}s! Archive written to ${out_root}`)
-  console.log(JSON.stringify({ lod_summaries, sample_1950_stats }, null, 2))
+  console.log(JSON.stringify({ lod_summaries, max_area_err_per_lod, sample_1950_stats, total_fallbacks_per_lod }, null, 2))
 }
 
 void compileAllHollingerVectors().catch((arg0_err) => {

@@ -97,15 +97,22 @@ export function clearHollingerVectorStore (): void {
 
 
 /**
- * Finds the index of the nearest keyframe year in a sorted `Int32Array` or `number[]`.
+ * Finds the index of the keyframe year in a sorted `Int32Array` or `number[]` using either
+ * nearest-keyframe snapping (`'nearest'`) or floor-keyframe snapping (`'floor'`, largest `<= target`).
  *
  * @param {Int32Array | number[]} arg0_years
  * @param {number} arg1_target
+ * @param {'nearest' | 'floor'} [arg2_snap_mode='nearest']
  *
  * @returns {number}
  */
-export function findNearestYearIndex (arg0_years: Int32Array | number[], arg1_target: number): number {
+export function findNearestYearIndex (
+  arg0_years: Int32Array | number[],
+  arg1_target: number,
+  arg2_snap_mode: 'nearest' | 'floor' = 'nearest'
+): number {
   //Convert from parameters
+  let snap_mode = arg2_snap_mode || 'nearest'
   let target = arg1_target
   let years = arg0_years
 
@@ -133,6 +140,9 @@ export function findNearestYearIndex (arg0_years: Int32Array | number[], arg1_ta
     else
       hi = mid - 1
   }
+
+  if (snap_mode === 'floor')
+    return hi
 
   let d_lo = Math.abs(years[lo] - target)
   let d_hi = Math.abs(years[hi] - target)
@@ -556,24 +566,27 @@ function putResponseCache (arg0_key: string, arg1_res: HollingerBinaryResponse):
 
 
 /**
- * Builds or retrieves a cached single-frame `DVHV1` binary mesh packet for `(year, lod, bbox?)`
+ * Builds or retrieves a cached single-frame `DVHV1` binary mesh packet for `(year, lod, bbox?, snap_mode?)`
  * using zero-decode tile delta-stream concatenation.
  *
  * @param {number} arg0_requested_year
  * @param {number} arg1_lod_idx
  * @param {[number, number, number, number] | null} arg2_bbox
+ * @param {'nearest' | 'floor'} [arg3_snap_mode='nearest']
  *
  * @returns {HollingerBinaryResponse | null}
  */
 export function getHollingerFrameBinaryPacket (
   arg0_requested_year: number,
   arg1_lod_idx: number,
-  arg2_bbox: [number, number, number, number] | null
+  arg2_bbox: [number, number, number, number] | null,
+  arg3_snap_mode: 'nearest' | 'floor' = 'nearest'
 ): HollingerBinaryResponse | null {
   //Convert from parameters
   let bbox = arg2_bbox
   let requested_lod = Math.max(0, Math.min(3, Math.floor(arg1_lod_idx || 0)))
   let requested_year = arg0_requested_year
+  let snap_mode = arg3_snap_mode || 'nearest'
 
   //Declare local instance variables
   let st = ensureHollingerArchiveLoaded()
@@ -586,7 +599,7 @@ export function getHollingerFrameBinaryPacket (
   if (!lod)
     return null
 
-  let y_idx = findNearestYearIndex(lod.years, requested_year)
+  let y_idx = findNearestYearIndex(lod.years, requested_year, snap_mode)
   if (y_idx < 0)
     return null
   let snap_year = lod.years[y_idx]
@@ -759,12 +772,14 @@ export function getHollingerTimelineBinaryPacket (
   arg0_anchor_year: number,
   arg1_lod_idx: number,
   arg2_window_size?: number,
-  arg3_bbox: [number, number, number, number] | null = null
+  arg3_bbox: [number, number, number, number] | null = null,
+  arg4_snap_mode: 'nearest' | 'floor' = 'nearest'
 ): HollingerBinaryResponse | null {
   //Convert from parameters
   let anchor_year = arg0_anchor_year
   let bbox = arg3_bbox
   let requested_lod = Math.max(0, Math.min(3, Math.floor(arg1_lod_idx || 0)))
+  let snap_mode = arg4_snap_mode || 'nearest'
 
   //Declare local instance variables
   let opt_cfg = {
@@ -781,7 +796,7 @@ export function getHollingerTimelineBinaryPacket (
   if (!lod || lod.num_years === 0)
     return null
 
-  let anchor_idx = findNearestYearIndex(lod.years, anchor_year)
+  let anchor_idx = findNearestYearIndex(lod.years, anchor_year, snap_mode)
   if (anchor_idx < 0)
     return null
 
@@ -798,6 +813,9 @@ export function getHollingerTimelineBinaryPacket (
     let pre_limit = (modern_idx > 0 && lod.years[modern_idx] === 1950) ? (modern_idx - 1) : (lod.num_years - 1)
     end_idx = Math.min(pre_limit, start_idx + win_size - 1)
   }
+  //Include 1 bridge frame across window boundaries so inter-keyframe years (e.g. 1941..1949) always have both prev and next keyframes inside one pool
+  if (end_idx < lod.num_years - 1)
+    end_idx = end_idx + 1
   let num_frames = end_idx - start_idx + 1
   let start_year = lod.years[start_idx]
   let end_year = lod.years[end_idx]

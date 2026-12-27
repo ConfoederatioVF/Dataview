@@ -24,7 +24,7 @@
         {
           colour: '#38bdf8',
           id: 'northern_europe',
-          name: 'Northern Europe',
+          name: 'N. Europe',
           neCountries: [
             'ALD', 'DNK', 'EST', 'FIN', 'FRO', 'GBR', 'GGY', 'IMN',
             'IRL', 'ISL', 'JEY', 'LTU', 'LVA', 'NOR', 'SWE',
@@ -43,7 +43,7 @@
           ],
           colour: '#6366f1',
           id: 'western_europe',
-          name: 'Western Europe',
+          name: 'W. Europe',
           neCountries: ['AUT', 'BEL', 'CHE', 'DEU', 'LIE', 'LUX', 'MCO'],
         },
         {
@@ -57,7 +57,7 @@
             'adm1_5018',
           ],
           id: 'southern_europe',
-          name: 'Southern Europe',
+          name: 'S. Europe',
           neCountries: [
             'ALB', 'AND', 'BIH', 'ESP', 'GRC', 'HRV', 'ITA', 'KOS',
             'MKD', 'MLT', 'MNE', 'PRT', 'SMR', 'SRB', 'SVN', 'VAT',
@@ -83,7 +83,7 @@
           ],
           colour: '#ef4444',
           id: 'eastern_europe',
-          name: 'Eastern Europe',
+          name: 'Central and E. Europe',
           neCountries: ['BGR', 'BLR', 'CZE', 'HUN', 'MDA', 'POL', 'ROU', 'SVK', 'UKR'],
         },
       ],

@@ -557,6 +557,12 @@ export let App: React.FC = function () {
   let [land_surface_mode, set_land_surface_mode] = useState<'raster' | 'vector'>(
     effective_initial_state.landSurfaceMode || 'raster'
   )
+  let [land_opacity_by_layer, set_land_opacity_by_layer] = useState<Record<string, number>>(() => {
+    let saved_lo = saved_user_settings?.landOpacityByLayer
+    if (saved_lo && typeof saved_lo === 'object' && !Array.isArray(saved_lo) && !is_full_share_url)
+      return { ...saved_lo }
+    return {}
+  })
   let [non_land_opacity_by_layer, set_non_land_opacity_by_layer] = useState<Record<string, number>>(() => {
     let saved_nlo = (saved_user_settings as any)?.nonLandOpacityByLayer
     if (saved_nlo && typeof saved_nlo === 'object' && !Array.isArray(saved_nlo) && !is_full_share_url)
@@ -777,6 +783,7 @@ export let App: React.FC = function () {
     isHeadlessExport: is_headless_export,
     isOgCapture: is_og_capture,
     isPlaying: is_playing,
+    landOpacityByLayer: land_opacity_by_layer,
     nonLandOpacityByLayer: non_land_opacity_by_layer,
     percentileList: percentile_list,
     projection: projection,
@@ -877,10 +884,6 @@ export let App: React.FC = function () {
 
       if (pending.landSurfaceMode)
         set_land_surface_mode(pending.landSurfaceMode)
-      else if (active_layer.default_render_mode === 'vector' || active_layer.default_render_mode === 'raster')
-        set_land_surface_mode(active_layer.default_render_mode)
-      else
-        set_land_surface_mode('raster')
 
       if (active_layer.type === 'vector.rsna') {
         let a_any = active_layer as any
@@ -899,10 +902,6 @@ export let App: React.FC = function () {
     let saved_vis = raster_states_ref.current[active_layer_id]
     set_isolated_category_ids(saved_vis?.isolatedCategoryIds ? [...saved_vis.isolatedCategoryIds] : [])
     set_excluded_category_ids(saved_vis?.excludedCategoryIds ? [...saved_vis.excludedCategoryIds] : [])
-    if (active_layer.default_render_mode === 'vector' || active_layer.default_render_mode === 'raster')
-      set_land_surface_mode(active_layer.default_render_mode)
-    else
-      set_land_surface_mode('raster')
 
     if (active_layer.type === 'vector.rsna') {
       let a_any = active_layer as any
@@ -975,7 +974,7 @@ export let App: React.FC = function () {
   let is_vector_annual_layer = Boolean(
     active_layer?.type === 'vector.basemap' ||
     active_layer?.type === 'vector.rsna' ||
-    (active_layer_id === 'land_surface' && land_surface_mode === 'vector')
+    (active_layer_id === 'land_surface' && land_surface_mode === 'vector' && enabled_raster_ids.length <= 1)
   )
   let map_timeline_year = (
     is_playing &&
@@ -1135,6 +1134,14 @@ export let App: React.FC = function () {
     isHoverOnly: false,
   })
 
+  let effective_land_opacity = (
+    !is_manual_raster_active &&
+    active_layer &&
+    (active_layer.id === 'land_surface' || active_layer.legend?.type === 'land_surface_triphase')
+  )
+    ? Math.max(0, Math.min(1, land_opacity_by_layer[active_layer.id] ?? 1.0))
+    : 1.0
+
   let effective_non_land_opacity = (
     !is_manual_raster_active &&
     active_layer &&
@@ -1188,6 +1195,7 @@ export let App: React.FC = function () {
         excludedCategoryIds: excluded_category_ids,
         invertPalette: invert_palette,
         isolatedCategoryIds: isolated_category_ids,
+        landOpacity: land_opacity_by_layer[active_layer_id],
         legendOpacity: legend_opacity,
         legendSubtitle: legend_subtitle,
         legendTitle: legend_title,
@@ -1227,6 +1235,7 @@ export let App: React.FC = function () {
         cur.absoluteBreaks === next_state.absoluteBreaks &&
         cur.legendTitle === next_state.legendTitle &&
         cur.legendSubtitle === next_state.legendSubtitle &&
+        cur.landOpacity === next_state.landOpacity &&
         cur.nonLandOpacity === next_state.nonLandOpacity &&
         same_arr(cur.isolatedCategoryIds, next_state.isolatedCategoryIds) &&
         same_arr(cur.excludedCategoryIds, next_state.excludedCategoryIds) &&
@@ -1249,6 +1258,7 @@ export let App: React.FC = function () {
     excluded_category_ids,
     invert_palette,
     isolated_category_ids,
+    land_opacity_by_layer,
     legend_opacity,
     legend_subtitle,
     legend_title,
@@ -1305,6 +1315,7 @@ export let App: React.FC = function () {
     invertPalette: invert_palette,
     isolatedCategoryIds: isolated_category_ids,
     landMask: continuous_land_mask.landMask,
+    landOpacity: effective_land_opacity,
     legendOpacity: legend_opacity,
     legendSubtitle: legend_subtitle,
     legendTitle: legend_title,
@@ -1324,6 +1335,7 @@ export let App: React.FC = function () {
     color_palette,
     continuous_land_mask.landMask,
     display_raster,
+    effective_land_opacity,
     effective_non_land_opacity,
     excluded_category_ids,
     invert_palette,
@@ -1348,6 +1360,8 @@ export let App: React.FC = function () {
     isHeadlessExport: is_headless_export,
     isOgCapture: is_og_capture,
     isPlaying: is_playing,
+    landOpacityByLayer: land_opacity_by_layer,
+    landSurfaceMode: land_surface_mode,
     layers,
     nonLandOpacityByLayer: non_land_opacity_by_layer,
     rasterCacheRef: raster_cache_ref,
@@ -1570,12 +1584,14 @@ export let App: React.FC = function () {
   useEffect(() => {
     ;(window as any).toggleRasterLayer = handle_toggle_raster_layer
     ;(window as any).setLayerZOrder = set_layer_z_order
+    ;(window as any).setLandSurfaceMode = set_land_surface_mode
     ;(window as any).setRasterOpacity = handle_change_raster_opacity
     ;(window as any).setRasterLegendOpacity = handle_change_raster_legend_opacity
     ;(window as any).setTimelineYear = set_timeline_year
     ;(window as any).enabledRasterIds = enabled_raster_ids
+    ;(window as any).landSurfaceMode = land_surface_mode
     ;(window as any).layerZOrder = effective_layer_z_order
-  }, [effective_layer_z_order, enabled_raster_ids, handle_change_raster_legend_opacity, handle_change_raster_opacity, handle_toggle_raster_layer])
+  }, [effective_layer_z_order, enabled_raster_ids, handle_change_raster_legend_opacity, handle_change_raster_opacity, handle_toggle_raster_layer, land_surface_mode])
 
   let { rasterBounds: raster_bounds, renderedCanvas: rendered_canvas } = useRasterRenderer({
     activeCountries: active_countries,
@@ -1591,6 +1607,7 @@ export let App: React.FC = function () {
     invertPalette: invert_palette,
     isolatedCategoryIds: isolated_category_ids,
     landMask: continuous_land_mask.landMask,
+    landOpacity: effective_land_opacity,
     logSigma: log_sigma,
     maxVal: max_val,
     midpoint: active_midpoint,
@@ -1661,6 +1678,30 @@ export let App: React.FC = function () {
     excluded_category_ids_ref.current = next_excluded
     set_isolated_category_ids(next_isolated)
     set_excluded_category_ids(next_excluded)
+  }, [])
+
+  let handle_change_land_opacity = useCallback((arg0_layer_id: string, arg1_opacity: number) => {
+    let clamped = Math.max(0, Math.min(1, Number.isFinite(arg1_opacity) ? arg1_opacity : 1))
+    set_land_opacity_by_layer((arg0_prev) => {
+      if (arg0_prev[arg0_layer_id] === clamped)
+        return arg0_prev
+      return {
+        ...arg0_prev,
+        [arg0_layer_id]: clamped,
+      }
+    })
+    set_raster_states((arg0_prev) => {
+      let existing = arg0_prev[arg0_layer_id]
+      if (!existing || existing.landOpacity === clamped)
+        return arg0_prev
+      return {
+        ...arg0_prev,
+        [arg0_layer_id]: {
+          ...existing,
+          landOpacity: clamped,
+        },
+      }
+    })
   }, [])
 
   let handle_change_non_land_opacity = useCallback((arg0_layer_id: string, arg1_opacity: number) => {
@@ -1960,6 +2001,7 @@ export let App: React.FC = function () {
     is_og_capture,
     is_sidebar_collapsed,
     isolated_category_ids,
+    land_opacity_by_layer,
     land_surface_mode,
     layer_z_order,
     legend_position,
@@ -2068,6 +2110,7 @@ export let App: React.FC = function () {
     set_is_scheduler_open,
     set_is_sidebar_collapsed,
     set_isolated_category_ids,
+    set_land_opacity_by_layer,
     set_land_surface_mode,
     set_layer_z_order,
     set_legend_opacity,
@@ -2253,6 +2296,7 @@ export let App: React.FC = function () {
     set_enabled_raster_ids([])
     set_raster_states({})
     set_layer_z_order([])
+    set_land_opacity_by_layer({})
     set_non_land_opacity_by_layer({})
     set_color_palette('Plasma')
     set_invert_palette(false)
@@ -2586,11 +2630,14 @@ export let App: React.FC = function () {
           landMask={continuous_land_mask.landMask}
           landMaskLoading={continuous_land_mask.isLoading}
           landMaskNeeded={continuous_land_mask.needed}
+          landOpacity={effective_land_opacity}
+          landOpacityByLayer={land_opacity_by_layer}
           landSurfaceMode={land_surface_mode}
           layerZOrder={effective_layer_z_order}
           legendOpacity={legend_opacity}
           nonLandOpacity={effective_non_land_opacity}
           nonLandOpacityByLayer={non_land_opacity_by_layer}
+          onChangeLandOpacity={handle_change_land_opacity}
           onChangeLandSurfaceMode={set_land_surface_mode}
           onChangeNonLandOpacity={handle_change_non_land_opacity}
           onChangeRasterOpacity={handle_change_raster_opacity}

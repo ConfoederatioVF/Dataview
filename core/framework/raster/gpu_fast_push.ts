@@ -20,6 +20,7 @@ export interface FastGpuLayerOverride {
   displayedYear: number
   invertPalette: boolean
   landMask: LandMaskData | null
+  landOpacity: number
   layerId: string
   legendType: string
   logSigma: number
@@ -47,6 +48,7 @@ export interface GpuFastPushOptions {
   absoluteBreaks: string
   boundsMode: BoundsMode
   displayedYear: number
+  landOpacityOverride?: number
   layer: ParsedDataLayer
   nonLandOpacityOverride?: number
   percentileList: string
@@ -410,6 +412,9 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
       ? (prev_bounds as [number, number, number, number])
       : [-180, target_south, 180, target_north]
 
+  let effective_land_op = (options.landOpacityOverride !== undefined && Number.isFinite(options.landOpacityOverride))
+    ? Math.max(0, Math.min(1, options.landOpacityOverride))
+    : 1.0
   let effective_non_land_op = (options.nonLandOpacityOverride !== undefined && Number.isFinite(options.nonLandOpacityOverride))
     ? Math.max(0, Math.min(1, options.nonLandOpacityOverride))
     : (layer.non_land_opacity !== undefined ? layer.non_land_opacity : 1.0)
@@ -424,6 +429,7 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
     displayedYear: options.displayedYear,
     invertPalette: invert_palette,
     landMask: cached_land_mask,
+    landOpacity: effective_land_op,
     layerId: layer.id,
     legendType: layer.legend?.type || '',
     logSigma: log_sigma,
@@ -455,6 +461,7 @@ export function pushRasterDirectToDeck (arg0_options: GpuFastPushOptions): boole
     invertPalette: invert_palette,
     isolatedCategoryIds: [],
     landMask: cached_land_mask,
+    landOpacity: effective_land_op,
     legendType: layer.legend?.type || '',
     logSigma: log_sigma,
     maxVal,
@@ -486,6 +493,7 @@ export interface FastLayerSelectionContext {
   dataFormat: DataFormat
   isCurrentToken: () => boolean
   isPlaying: () => boolean
+  landOpacityByLayer?: Record<string, number>
   layer: ParsedDataLayer
   nonLandOpacityByLayer?: Record<string, number>
   onCommitRaster: (arg0_raster: DecodedRaster, arg1_with_react: boolean) => void
@@ -540,6 +548,12 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
     threshold: thr,
   } = resolved
 
+  let land_op_override = (
+    ctx.landOpacityByLayer &&
+    ctx.landOpacityByLayer[target_layer.id] !== undefined
+  )
+    ? ctx.landOpacityByLayer[target_layer.id]
+    : undefined
   let non_land_op_override = (
     typeof target_layer.non_land_opacity === 'number' &&
     Number.isFinite(target_layer.non_land_opacity) &&
@@ -564,6 +578,7 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
       absoluteBreaks: ctx.absoluteBreaks,
       boundsMode: ctx.boundsMode,
       displayedYear: primary_y,
+      landOpacityOverride: land_op_override,
       layer: target_layer,
       nonLandOpacityOverride: non_land_op_override,
       percentileList: ctx.percentileList,
@@ -591,6 +606,7 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
             absoluteBreaks: ctx.absoluteBreaks,
             boundsMode: ctx.boundsMode,
             displayedYear: primary_y,
+            landOpacityOverride: land_op_override,
             layer: target_layer,
             nonLandOpacityOverride: non_land_op_override,
             percentileList: ctx.percentileList,

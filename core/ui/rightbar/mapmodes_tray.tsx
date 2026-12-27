@@ -80,12 +80,14 @@ export interface MapmodesTrayProps {
   isLoadingLayers?: boolean
   isMobile?: boolean
   isSubadminBordersActive?: boolean
+  landOpacityByLayer?: Record<string, number>
   landSurfaceMode?: 'raster' | 'vector'
   layerZOrder?: string[]
   layers?: Record<string, ParsedDataLayer>
   legendPosition?: string
   mapModes: MapModeItem[]
   nonLandOpacityByLayer?: Record<string, number>
+  onChangeLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
   onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeExpandedNodes?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
@@ -210,6 +212,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     isLoadingLayers: is_loading_layers = false,
     isMobile: is_mobile = false,
     isSubadminBordersActive: is_subadmin_borders_active = false,
+    landOpacityByLayer: land_opacity_by_layer,
     landSurfaceMode: land_surface_mode = 'raster',
     layerZOrder: layer_z_order = [],
     layers = {},
@@ -217,6 +220,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     mapModes: map_modes,
     nonLandOpacityByLayer: non_land_opacity_by_layer,
     onChangeExpandedNodes: on_change_expanded_nodes,
+    onChangeLandOpacity: on_change_land_opacity,
     onChangeLandSurfaceMode: on_change_land_surface_mode,
     onChangeNonLandOpacity: on_change_non_land_opacity,
     onChangeRasterOpacity: on_change_raster_opacity,
@@ -871,8 +875,10 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                   folderName={arg0_folder_name}
                   isLayerAccessible={is_layer_accessible}
                   historicalBordersConfig={historical_borders_config}
+                  landOpacityByLayer={land_opacity_by_layer}
                   landSurfaceMode={land_surface_mode}
                   nonLandOpacityByLayer={non_land_opacity_by_layer}
+                  onChangeLandOpacity={on_change_land_opacity}
                   onChangeLandSurfaceMode={on_change_land_surface_mode}
                   onChangeNonLandOpacity={on_change_non_land_opacity}
                   onChangeRsnaConfig={on_change_rsna_config}

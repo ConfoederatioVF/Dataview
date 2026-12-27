@@ -273,6 +273,7 @@
     haloDescription: '• Cercles évidés avec contour coloré et bordure noire ajustable. Surface proportionnelle à la valeur (A ∝ Valeur).',
     all: 'Tout',
     reset: 'Réinitialiser',
+    landwardOpacity: 'Opacité terrestre',
     seaborneOpacity: 'Opacité maritime',
     selectLayer: 'Sélectionner £1£',
     varsCount: '£1£ vars',

@@ -28,6 +28,7 @@ export interface UseRasterPipelineParams {
   isHeadlessExport?: boolean
   isOgCapture?: boolean
   isPlaying: boolean
+  landOpacityByLayer?: Record<string, number>
   nonLandOpacityByLayer?: Record<string, number>
   percentileList?: string
   projection?: ProjectionType
@@ -87,6 +88,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   let is_headless_export = Boolean(arg0_params.isHeadlessExport)
   let is_og_capture = Boolean(arg0_params.isOgCapture)
   let is_playing = arg0_params.isPlaying
+  let land_opacity_by_layer = arg0_params.landOpacityByLayer
   let non_land_opacity_by_layer = arg0_params.nonLandOpacityByLayer
   let percentile_list = arg0_params.percentileList || '5, 25, 50, 75, 95'
   let projection: ProjectionType = arg0_params.projection || 'Mercator'
@@ -899,6 +901,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
       dataFormat: data_format,
       isCurrentToken: () => select_token_ref.current === my_token,
       isPlaying: () => latest_is_playing_ref.current,
+      landOpacityByLayer: land_opacity_by_layer,
       layer: target_layer,
       nonLandOpacityByLayer: non_land_opacity_by_layer,
       onCommitRaster: (arg0_r, arg1_with_react) => {
@@ -936,7 +939,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
       syncMonthWithTimeline: sync_month_with_timeline,
       timelineYear: latest_timeline_year_ref.current,
     })
-  }, [absolute_breaks, app_mode, bounds_mode, data_format, disable_fast_gpu_push, is_headless_export, non_land_opacity_by_layer, percentile_list, projection, snap_to_keyframes, sync_month_with_timeline])
+  }, [absolute_breaks, app_mode, bounds_mode, data_format, disable_fast_gpu_push, is_headless_export, land_opacity_by_layer, non_land_opacity_by_layer, percentile_list, projection, snap_to_keyframes, sync_month_with_timeline])
 
   //Return statement
   return {

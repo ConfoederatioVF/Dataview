@@ -445,7 +445,11 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   )
 
   let current_zoom = Number((effective_view_state as any)?.zoom ?? (proj_view_states[projection] as any)?.zoom ?? 1.5)
-  let is_hollinger_vec_active = Boolean(props.activeLayerId === 'land_surface' && props.landSurfaceMode === 'vector')
+  let is_land_surface_enabled = Boolean(
+    props.activeLayerId === 'land_surface' ||
+    props.enabledRasterIds?.includes('land_surface')
+  )
+  let is_hollinger_vec_active = Boolean(is_land_surface_enabled && props.landSurfaceMode === 'vector')
   let viewport_bbox = useMemo<[number, number, number, number] | undefined>(() => {
     if (!is_historical_borders_active && !is_hollinger_vec_active)
       return undefined
@@ -534,6 +538,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     enabled: is_hollinger_vec_active,
     isPlaying: is_playing,
     projection,
+    snapToKeyframes: snap_to_keyframes,
     timelineYear: timeline_year ?? 1950,
     zoom: current_zoom,
   })
@@ -1357,7 +1362,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       rsna_result.slice &&
       rsna_result.geometries
     )
-    let og_hollinger_vec_ready = !is_hollinger_vec_mode || Boolean(
+    let og_hollinger_vec_ready = !is_hollinger_vec_active || Boolean(
       !hollinger_vector.isLoading &&
       hollinger_vector.meshData
     )
@@ -1721,6 +1726,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     isolatedCategoryIds: props.isolatedCategoryIds,
     landGeoJson: land_geo_json,
     landMask: props.landMask,
+    landOpacity: props.landOpacity,
     landSurfaceRenderMode: props.landSurfaceMode,
     landSurfaceVectorFrameIndex: hollinger_vector.frameIndex,
     landSurfaceVectorMesh: hollinger_vector.meshData,
@@ -2133,6 +2139,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             isPositionLocked={is_position_locked}
             isTimelapseExporting={is_timelapse_exporting}
             isolatedCategoryIds={props.isolatedCategoryIds}
+            landSurfaceMode={props.landSurfaceMode}
             legendBreaks={legend_breaks}
             legendCountryName={legend_country_name || undefined}
             legendMax={(is_rsna_active && rsna_result.slice) ? rsna_result.slice.max : legend_max}
@@ -2226,12 +2233,14 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           isCollapsed={props.mapmodesCollapsed}
           isLoadingLayers={props.isLoadingLayers}
           isSubadminBordersActive={is_subadmin_borders_active && !sovereign_borders_data}
+          landOpacityByLayer={props.landOpacityByLayer}
           landSurfaceMode={props.landSurfaceMode}
           layerZOrder={props.layerZOrder}
           layers={props.dataLayers}
           mapModes={map_modes}
           nonLandOpacityByLayer={props.nonLandOpacityByLayer}
           onChangeExpandedNodes={props.onChangeMapmodesExpandedNodes}
+          onChangeLandOpacity={props.onChangeLandOpacity}
           onChangeLandSurfaceMode={props.onChangeLandSurfaceMode}
           onChangeNonLandOpacity={props.onChangeNonLandOpacity}
           onChangeRasterOpacity={props.onChangeRasterOpacity}

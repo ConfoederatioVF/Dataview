@@ -141,6 +141,7 @@ export interface PersistedUserSettings {
   excludedCategoryIds?: number[]
   heightmap?: Partial<HeightmapConfig>
   isolatedCategoryIds?: number[]
+  landOpacityByLayer?: Record<string, number>
   landSurfaceMode?: 'raster' | 'vector'
   layerZOrder?: string[]
   layout?: PersistedLayoutSettings
@@ -1063,6 +1064,19 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       out.layerZOrder = Array.from(new Set(clean_z))
   }
 
+  if (raw.landOpacityByLayer && typeof raw.landOpacityByLayer === 'object' && !Array.isArray(raw.landOpacityByLayer)) {
+    let clean_lo: Record<string, number> = {}
+    let lo_keys = Object.keys(raw.landOpacityByLayer).slice(0, 48)
+    for (let i = 0; i < lo_keys.length; i++) {
+      let k = lo_keys[i]
+      let v = clampFiniteNumber(raw.landOpacityByLayer[k], 0, 1)
+      if (k && k.length <= 64 && v !== undefined)
+        clean_lo[k] = v
+    }
+    if (Object.keys(clean_lo).length > 0)
+      out.landOpacityByLayer = clean_lo
+  }
+
   if (raw.nonLandOpacityByLayer && typeof raw.nonLandOpacityByLayer === 'object' && !Array.isArray(raw.nonLandOpacityByLayer)) {
     let clean_nlo: Record<string, number> = {}
     let nlo_keys = Object.keys(raw.nonLandOpacityByLayer).slice(0, 48)
@@ -1086,6 +1100,7 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
         continue
       let op = clampFiniteNumber(rs.opacity, 0, 1) ?? 0.85
       let leg_op = clampFiniteNumber(rs.legendOpacity, 0, 1) ?? 1.0
+      let lo = clampFiniteNumber(rs.landOpacity, 0, 1)
       let nlo = clampFiniteNumber(rs.nonLandOpacity, 0, 1)
       let iso = Array.isArray(rs.isolatedCategoryIds)
         ? rs.isolatedCategoryIds.filter((arg0_n: any) => typeof arg0_n === 'number' && Number.isFinite(arg0_n)).slice(0, 64)
@@ -1118,6 +1133,7 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
         excludedCategoryIds: exc,
         invertPalette: Boolean(rs.invertPalette),
         isolatedCategoryIds: iso,
+        ...(lo !== undefined ? { landOpacity: lo } : {}),
         legendOpacity: leg_op,
         legendSubtitle: typeof rs.legendSubtitle === 'string' ? rs.legendSubtitle.slice(0, 256) : '',
         legendTitle: typeof rs.legendTitle === 'string' ? rs.legendTitle.slice(0, 256) : k,

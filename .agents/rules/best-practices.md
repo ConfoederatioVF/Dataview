@@ -4,6 +4,8 @@ trigger: always_on
 
 Prioritise long-term human maintainability. DO NOT USE /scratch/. Always use /tests/.
 
+NEVER invoke the `browser` subagent or hijack/attach to the user's main browser session for visual verification, testing, or automation. ALWAYS use an isolated headless Puppeteer (`puppeteer-core`) instance instead.
+
 ## File Management.
 
 - Basic file structure:

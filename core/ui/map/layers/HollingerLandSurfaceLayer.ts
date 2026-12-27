@@ -40,11 +40,13 @@ let hollinger_uniforms_module: any = {
   uniformTypes: {
     glacierColor: 'vec4<f32>',
     landColor: 'vec4<f32>',
+    maskParams: 'vec4<f32>',
   },
   vs: `\
 layout(std140) uniform hollingerUniforms {
   vec4 glacierColor;
   vec4 landColor;
+  vec4 maskParams;
 } hollinger;
 `,
 }
@@ -60,8 +62,10 @@ out vec4 vColor;
 out float vGlobeDot;
 
 void main(void) {
-  vColor = (phaseId > 0.002) ? hollinger.glacierColor : hollinger.landColor;
-  if (vColor.a <= 0.001) {
+  bool isMaskPass = hollinger.maskParams.x > 0.5;
+  bool isOceanPass = hollinger.maskParams.y > 0.5;
+  vColor = isMaskPass ? vec4(1.0) : ((phaseId > 0.002) ? hollinger.glacierColor : hollinger.landColor);
+  if (!isMaskPass && vColor.a <= 0.001) {
     vGlobeDot = -1.0;
     gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     return;
@@ -76,6 +80,12 @@ void main(void) {
   vec3 pos3 = vec3(p, 0.0);
   geometry.worldPosition = pos3;
   gl_Position = project_position_to_clipspace(pos3, vec3(0.0), vec3(0.0), geometry.position);
+
+  if (isMaskPass) {
+    gl_Position.z = -0.5 * gl_Position.w;
+  } else if (isOceanPass) {
+    gl_Position.z = 0.5 * gl_Position.w;
+  }
 
   if (project.projectionMode == 2) {
     float cam_len = length(project.cameraPosition);
@@ -119,6 +129,30 @@ let BUFFER_LAYOUT = [
   { format: 'float32x2', name: 'positions' },
   { format: 'unorm8', name: 'phaseId' },
 ]
+
+let FLAT_BLEND_PARAMS: any = {
+  blend: true,
+  blendAlphaDstFactor: 'one-minus-src-alpha',
+  blendAlphaOperation: 'add',
+  blendAlphaSrcFactor: 'one',
+  blendColorDstFactor: 'one-minus-src-alpha',
+  blendColorOperation: 'add',
+  blendColorSrcFactor: 'src-alpha',
+  depthCompare: 'always',
+  depthWriteEnabled: false,
+}
+
+let MASK_DEPTH_PARAMS: any = {
+  blend: false,
+  depthCompare: 'less-equal',
+  depthWriteEnabled: true,
+}
+
+let OCEAN_DEPTH_PARAMS: any = {
+  ...FLAT_BLEND_PARAMS,
+  depthCompare: 'less',
+  depthWriteEnabled: false,
+}
 
 let OCEAN_MESH_CACHE: Partial<Record<ProjectionType, { indices: Uint16Array; phase_ids: Uint8Array; positions: Float32Array }>> = {}
 
@@ -318,16 +352,26 @@ export class HollingerLandSurfaceLayer extends Layer<HollingerLandSurfaceLayerPr
       id: `${this.props.id}-ocean`,
       indexBuffer: ocean_idx_buf,
       isIndexed: true,
+      parameters: OCEAN_DEPTH_PARAMS,
       topology: 'triangle-list',
       vertexCount: ocean_mesh.indices.length,
     })
     ocean_model.setIndexCount(ocean_mesh.indices.length)
 
+    let mask_model = new Model(device, {
+      ...shaders,
+      bufferLayout: BUFFER_LAYOUT as any,
+      id: `${this.props.id}-mask`,
+      isIndexed: true,
+      parameters: MASK_DEPTH_PARAMS,
+      topology: 'triangle-list',
+    })
     let fill_model = new Model(device, {
       ...shaders,
       bufferLayout: BUFFER_LAYOUT as any,
       id: `${this.props.id}-fill`,
       isIndexed: true,
+      parameters: FLAT_BLEND_PARAMS,
       topology: 'triangle-list',
     })
     let stroke_model = new Model(device, {
@@ -335,6 +379,7 @@ export class HollingerLandSurfaceLayer extends Layer<HollingerLandSurfaceLayerPr
       bufferLayout: BUFFER_LAYOUT as any,
       id: `${this.props.id}-stroke`,
       isIndexed: true,
+      parameters: FLAT_BLEND_PARAMS,
       topology: 'line-list',
     })
 
@@ -347,7 +392,8 @@ export class HollingerLandSurfaceLayer extends Layer<HollingerLandSurfaceLayerPr
       fillPosBuf: null as any,
       lastFrameIdx: -1,
       lastMeshToken: -1,
-      models: [ocean_model, fill_model, stroke_model],
+      maskModel: mask_model,
+      models: [ocean_model, mask_model, fill_model, stroke_model],
       multiDrawExt: multi_draw_ext,
       oceanIdxBuf: ocean_idx_buf,
       oceanIdxCount: ocean_mesh.indices.length,
@@ -451,6 +497,15 @@ export class HollingerLandSurfaceLayer extends Layer<HollingerLandSurfaceLayerPr
         st.fillModel.setIndexBuffer(st.fillIdxBuf)
         st.fillModel.setIndexCount(mesh.fill_indices.length)
         st.fillModel.setVertexCount(mesh.fill_indices.length)
+        if (st.maskModel) {
+          st.maskModel.setAttributes({
+            phaseId: st.fillPhaseBuf,
+            positions: st.fillPosBuf,
+          })
+          st.maskModel.setIndexBuffer(st.fillIdxBuf)
+          st.maskModel.setIndexCount(mesh.fill_indices.length)
+          st.maskModel.setVertexCount(mesh.fill_indices.length)
+        }
       }
 
       if (mesh.stroke_positions.length >= 4 && mesh.stroke_phase_ids.length > 0 && mesh.stroke_indices.length >= 2) {
@@ -573,6 +628,8 @@ export class HollingerLandSurfaceLayer extends Layer<HollingerLandSurfaceLayerPr
    */
   draw (): void {
     //Declare local instance variables
+    let device = this.context.device as any
+    let gl = device?.gl as WebGL2RenderingContext | undefined
     let props = this.props as HollingerLandSurfaceLayerProps
     let mesh = props.meshData
     let render_pass = this.context.renderPass
@@ -582,37 +639,87 @@ export class HollingerLandSurfaceLayer extends Layer<HollingerLandSurfaceLayerPr
     if (!st)
       return
 
+    let is_pool = Boolean(mesh && mesh.is_timeline_pool && mesh.frame_fill_counts && mesh.frame_fill_offsets)
+    let frame_idx = (is_pool && mesh)
+      ? Math.max(0, Math.min(mesh.frame_fill_counts!.length - 1, Math.floor(props.frameIndex || 0)))
+      : 0
+
     //Function body
-    //1. Ocean Base
+    //1. Ocean Base (depth-masked against land & glacier geometry so Landward Opacity < 100% never bleeds ocean tint through continents)
     if (st.oceanModel && st.oceanIdxCount >= 3) {
       let ocean_vec = normaliseColorVec4(props.oceanColor, [37, 47, 84, 128])
       if (ocean_vec[3] > 0.001) {
+        let has_land_mask = Boolean(gl && mesh && st.maskModel && st.fillPosBuf && st.fillIdxCount >= 3)
+        if (has_land_mask && gl) {
+          gl.depthMask(true)
+          gl.clearDepth(1.0)
+          gl.clear(gl.DEPTH_BUFFER_BIT)
+          gl.colorMask(false, false, false, false)
+          try {
+            st.maskModel.setParameters(MASK_DEPTH_PARAMS)
+            st.maskModel.shaderInputs.setProps({
+              hollinger: {
+                glacierColor: [1, 1, 1, 1],
+                landColor: [1, 1, 1, 1],
+                maskParams: [1, 0, 0, 0],
+              },
+            })
+            if (is_pool && mesh) {
+              this._drawTimelineSpans(
+                st.maskModel,
+                render_pass,
+                mesh.frame_fill_counts![frame_idx],
+                mesh.frame_fill_offsets![frame_idx],
+                4, // GL_TRIANGLES
+                st.fillIdxGlType
+              )
+            } else {
+              st.maskModel.setIndexCount(st.fillIdxCount)
+              st.maskModel.setVertexCount(st.fillIdxCount)
+              st.maskModel.firstVertex = 0
+              st.maskModel.draw(render_pass)
+            }
+          } finally {
+            gl.colorMask(true, true, true, true)
+          }
+        } else if (gl) {
+          gl.depthMask(true)
+          gl.clearDepth(1.0)
+          gl.clear(gl.DEPTH_BUFFER_BIT)
+        }
+
+        st.oceanModel.setParameters(OCEAN_DEPTH_PARAMS)
         st.oceanModel.shaderInputs.setProps({
           hollinger: {
             glacierColor: ocean_vec,
             landColor: ocean_vec,
+            maskParams: [0, 1, 0, 0],
           },
         })
         st.oceanModel.draw(render_pass)
+
+        if (gl) {
+          gl.depthMask(true)
+          gl.clearDepth(1.0)
+          gl.clear(gl.DEPTH_BUFFER_BIT)
+          gl.depthMask(false)
+        }
       }
     }
 
     if (!mesh)
       return
 
-    let is_pool = Boolean(mesh.is_timeline_pool && mesh.frame_fill_counts && mesh.frame_fill_offsets)
-    let frame_idx = is_pool
-      ? Math.max(0, Math.min(mesh.frame_fill_counts!.length - 1, Math.floor(props.frameIndex || 0)))
-      : 0
-
     //2. Land & Glacier Fills
     let land_fill = normaliseColorVec4(props.landFillColor, [174, 255, 176, 255])
     let glacier_fill = normaliseColorVec4(props.glacierFillColor, [255, 255, 225, 255])
     if ((land_fill[3] > 0.001 || glacier_fill[3] > 0.001) && st.fillPosBuf && st.fillIdxCount >= 3) {
+      st.fillModel.setParameters(FLAT_BLEND_PARAMS)
       st.fillModel.shaderInputs.setProps({
         hollinger: {
           glacierColor: glacier_fill,
           landColor: land_fill,
+          maskParams: [0, 0, 0, 0],
         },
       })
       if (is_pool) {
@@ -636,10 +743,12 @@ export class HollingerLandSurfaceLayer extends Layer<HollingerLandSurfaceLayerPr
     let land_stroke = normaliseColorVec4(props.landStrokeColor, [20, 32, 42, 165])
     let glacier_stroke = normaliseColorVec4(props.glacierStrokeColor, [20, 32, 42, 165])
     if ((land_stroke[3] > 0.001 || glacier_stroke[3] > 0.001) && st.strokePosBuf && st.strokeIdxCount >= 2) {
+      st.strokeModel.setParameters(FLAT_BLEND_PARAMS)
       st.strokeModel.shaderInputs.setProps({
         hollinger: {
           glacierColor: glacier_stroke,
           landColor: land_stroke,
+          maskParams: [0, 0, 0, 0],
         },
       })
       if (is_pool && mesh.frame_stroke_counts && mesh.frame_stroke_offsets) {

@@ -7,6 +7,7 @@ export interface UseHollingerVectorOptions {
   enabled: boolean
   isPlaying?: boolean
   projection: ProjectionType
+  snapToKeyframes?: boolean
   timelineYear: number
   zoom?: number
 }
@@ -226,15 +227,22 @@ function doesBBoxCoverViewport (
 
 
 /**
- * Finds the nearest keyframe index inside a sorted `Int32Array` of frame years.
+ * Finds the target keyframe index inside a sorted `Int32Array` of frame years using either
+ * nearest-keyframe snapping (`'nearest'`) or floor-keyframe snapping (`'floor'`, largest `<= target`).
  *
  * @param {Int32Array} arg0_years
  * @param {number} arg1_target
+ * @param {'nearest' | 'floor'} [arg2_snap_mode='nearest']
  *
  * @returns {number}
  */
-function findNearestPoolFrameIndex (arg0_years: Int32Array, arg1_target: number): number {
+function findPoolFrameIndex (
+  arg0_years: Int32Array,
+  arg1_target: number,
+  arg2_snap_mode: 'nearest' | 'floor' = 'nearest'
+): number {
   //Convert from parameters
+  let snap_mode = arg2_snap_mode || 'nearest'
   let target = arg1_target
   let years = arg0_years
 
@@ -261,6 +269,9 @@ function findNearestPoolFrameIndex (arg0_years: Int32Array, arg1_target: number)
     else
       hi = mid - 1
   }
+  if (snap_mode === 'floor')
+    return hi
+
   let d_lo = Math.abs(years[lo] - target)
   let d_hi = Math.abs(years[hi] - target)
 
@@ -324,12 +335,13 @@ function putTimelinePoolCache (arg0_key: string, arg1_entry: CachedTimelinePoolE
 
 
 /**
- * Searches cached timeline pools for one covering `(year, lod, projection, viewport_bbox)`.
+ * Searches cached timeline pools for one covering `(year, lod, projection, viewport_bbox, snap_mode)`.
  *
  * @param {number} arg0_year
  * @param {number} arg1_lod_idx
  * @param {ProjectionType} arg2_projection
  * @param {[number, number, number, number] | undefined} arg3_vp_bbox
+ * @param {'nearest' | 'floor'} [arg4_snap_mode='nearest']
  *
  * @returns {{ entry: CachedTimelinePoolEntry; frame_idx: number } | null}
  */
@@ -337,11 +349,13 @@ function findCoveringTimelinePool (
   arg0_year: number,
   arg1_lod_idx: number,
   arg2_projection: ProjectionType,
-  arg3_vp_bbox: [number, number, number, number] | undefined
+  arg3_vp_bbox: [number, number, number, number] | undefined,
+  arg4_snap_mode: 'nearest' | 'floor' = 'nearest'
 ): { entry: CachedTimelinePoolEntry; frame_idx: number } | null {
   //Convert from parameters
   let lod_idx = arg1_lod_idx
   let projection = arg2_projection
+  let snap_mode = arg4_snap_mode || 'nearest'
   let vp_bbox = arg3_vp_bbox
   let year = arg0_year
 
@@ -360,7 +374,7 @@ function findCoveringTimelinePool (
     let fy = entry.mesh.frame_years
     if (!fy || fy.length === 0)
       continue
-    let fi = findNearestPoolFrameIndex(fy, year)
+    let fi = findPoolFrameIndex(fy, year, snap_mode)
     return { entry, frame_idx: fi }
   }
 
@@ -420,17 +434,20 @@ function fetchHollingerFrameInWorker (
   arg0_year: number,
   arg1_lod_idx: number,
   arg2_projection: ProjectionType,
-  arg3_snapped_bbox: [number, number, number, number] | null
+  arg3_snapped_bbox: [number, number, number, number] | null,
+  arg4_snap_mode: 'nearest' | 'floor' = 'nearest'
 ): Promise<CachedFrameEntry | null> {
   //Convert from parameters
   let lod_idx = arg1_lod_idx
   let projection = arg2_projection
+  let snap_mode = arg4_snap_mode || 'nearest'
   let snapped_bbox = arg3_snapped_bbox
   let year = arg0_year
 
   //Declare local instance variables
   let bbox_str = snapped_bbox ? snapped_bbox.join(',') : 'world'
-  let key = `f:${year}:l${lod_idx}:${projection}:${bbox_str}`
+  let snap_tag = snap_mode === 'floor' ? ':fl' : ''
+  let key = `f:${year}${snap_tag}:l${lod_idx}:${projection}:${bbox_str}`
 
   //Guard clauses
   let cached = frame_cache.get(key)
@@ -441,7 +458,8 @@ function fetchHollingerFrameInWorker (
     return existing
 
   //Function body
-  let url = `/api/hollinger/land_surface_vector.bin?year=${encodeURIComponent(String(year))}&lod=${lod_idx}${snapped_bbox ? `&bbox=${encodeURIComponent(bbox_str)}` : ''}`
+  let snap_q = snap_mode === 'floor' ? '&snap=floor' : ''
+  let url = `/api/hollinger/land_surface_vector.bin?year=${encodeURIComponent(String(year))}&lod=${lod_idx}${snap_q}${snapped_bbox ? `&bbox=${encodeURIComponent(bbox_str)}` : ''}`
   let worker = getHollingerWorker()
   let req_id = next_worker_req_id++
 
@@ -510,11 +528,13 @@ function fetchHollingerTimelineInWorker (
   arg0_year: number,
   arg1_lod_idx: number,
   arg2_projection: ProjectionType,
-  arg3_snapped_bbox: [number, number, number, number] | null
+  arg3_snapped_bbox: [number, number, number, number] | null,
+  arg4_snap_mode: 'nearest' | 'floor' = 'nearest'
 ): Promise<CachedTimelinePoolEntry | null> {
   //Convert from parameters
   let lod_idx = arg1_lod_idx
   let projection = arg2_projection
+  let snap_mode = arg4_snap_mode || 'nearest'
   let snapped_bbox = arg3_snapped_bbox
   let year = arg0_year
 
@@ -532,7 +552,8 @@ function fetchHollingerTimelineInWorker (
     return existing
 
   //Function body
-  let url = `/api/hollinger/land_surface_timeline.bin?year=${encodeURIComponent(String(year))}&lod=${lod_idx}&window=${TIMELINE_WINDOW_FRAMES}${snapped_bbox ? `&bbox=${encodeURIComponent(bbox_str)}` : ''}`
+  let snap_q = snap_mode === 'floor' ? '&snap=floor' : ''
+  let url = `/api/hollinger/land_surface_timeline.bin?year=${encodeURIComponent(String(year))}&lod=${lod_idx}&window=${TIMELINE_WINDOW_FRAMES}${snap_q}${snapped_bbox ? `&bbox=${encodeURIComponent(bbox_str)}` : ''}`
   let worker = getHollingerWorker()
   let req_id = next_worker_req_id++
 
@@ -619,7 +640,10 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
   let enabled = options.enabled
   let is_playing = Boolean(options.isPlaying)
   let projection = options.projection
-  let rounded_year = Math.round(options.timelineYear)
+  let raw_year = Number.isFinite(options.timelineYear) ? options.timelineYear : 1950
+  let snap_to_keyframes = Boolean(options.snapToKeyframes)
+  let snap_mode: 'nearest' | 'floor' = (is_playing && !snap_to_keyframes) ? 'floor' : 'nearest'
+  let request_year = snap_mode === 'floor' ? Math.floor(raw_year) : Math.round(raw_year)
   let vp_bbox = options.bbox
   let zoom = options.zoom ?? 1.5
 
@@ -637,6 +661,7 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
   let target_lod = resolveTargetLod(zoom, is_playing)
   let snapped_bbox = computeSnappedOverscanBBox(vp_bbox, target_lod)
   let bbox_sig = snapped_bbox ? snapped_bbox.join(',') : 'world'
+  let snap_tag = snap_mode === 'floor' ? ':fl' : ''
 
   //Synchronous cache lookup so timeline playback and pans switch frames with 0 React effect latency
   let sync_frame_idx = 0
@@ -646,7 +671,7 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
 
   if (enabled) {
     //1. Prefer resident GPU timeline pool when playing or when pool already covers (year, lod, bbox)
-    let pool_hit = findCoveringTimelinePool(rounded_year, target_lod, projection, vp_bbox)
+    let pool_hit = findCoveringTimelinePool(raw_year, target_lod, projection, vp_bbox, snap_mode)
     if (pool_hit) {
       sync_mesh = pool_hit.entry.mesh
       sync_frame_idx = pool_hit.frame_idx
@@ -654,8 +679,8 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
       sync_exact_hit = true
     } else {
       //2. Check exact single-frame binary cache (both direct requested-year key and snapped key)
-      let direct_hit = frame_cache.get(`f:${rounded_year}:l${target_lod}:${projection}:${bbox_sig}`)
-      let frame_hit = direct_hit || findCoveringFrameEntry(rounded_year, target_lod, projection, vp_bbox)
+      let direct_hit = frame_cache.get(`f:${request_year}${snap_tag}:l${target_lod}:${projection}:${bbox_sig}`)
+      let frame_hit = direct_hit || findCoveringFrameEntry(request_year, target_lod, projection, vp_bbox)
       if (frame_hit) {
         sync_mesh = frame_hit.mesh
         sync_frame_idx = 0
@@ -665,7 +690,7 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
         last_render_ref.current &&
         last_render_ref.current.projection === projection &&
         last_render_ref.current.lod_idx === target_lod &&
-        last_render_ref.current.snap_year === rounded_year &&
+        last_render_ref.current.snap_year === request_year &&
         doesBBoxCoverViewport(last_render_ref.current.bbox, vp_bbox)
       ) {
         sync_mesh = last_render_ref.current.mesh
@@ -695,15 +720,15 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
     let active = true
 
     if (is_playing) {
-      let pool_hit = findCoveringTimelinePool(rounded_year, target_lod, projection, vp_bbox)
+      let pool_hit = findCoveringTimelinePool(raw_year, target_lod, projection, vp_bbox, snap_mode)
       if (pool_hit) {
         set_is_loading(false)
         //Proactively prefetch the NEXT multi-frame timeline window before reaching the end of the current pool
         let fy = pool_hit.entry.mesh.frame_years!
         if (pool_hit.frame_idx >= fy.length - 8 && pool_hit.entry.end_year < 2026) {
           let next_anchor = Math.min(2026, pool_hit.entry.end_year + 1)
-          if (!findCoveringTimelinePool(next_anchor, target_lod, projection, vp_bbox))
-            void fetchHollingerTimelineInWorker(next_anchor, target_lod, projection, snapped_bbox)
+          if (!findCoveringTimelinePool(next_anchor, target_lod, projection, vp_bbox, snap_mode))
+            void fetchHollingerTimelineInWorker(next_anchor, target_lod, projection, snapped_bbox, snap_mode)
         }
         return () => {
           active = false
@@ -712,11 +737,11 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
 
       //Fetch deduplicated multi-frame timeline pool for zero-upload playback
       set_is_loading(!last_render_ref.current)
-      void fetchHollingerTimelineInWorker(rounded_year, target_lod, projection, snapped_bbox).then((arg0_pool) => {
+      void fetchHollingerTimelineInWorker(request_year, target_lod, projection, snapped_bbox, snap_mode).then((arg0_pool) => {
         if (!active)
           return
         if (arg0_pool && arg0_pool.mesh.frame_years) {
-          let fi = findNearestPoolFrameIndex(arg0_pool.mesh.frame_years, rounded_year)
+          let fi = findPoolFrameIndex(arg0_pool.mesh.frame_years, raw_year, snap_mode)
           last_render_ref.current = {
             bbox: arg0_pool.bbox,
             frame_idx: fi,
@@ -744,7 +769,7 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
     }
 
     set_is_loading(!last_render_ref.current || last_render_ref.current.projection !== projection)
-    void fetchHollingerFrameInWorker(rounded_year, target_lod, projection, snapped_bbox).then((arg0_entry) => {
+    void fetchHollingerFrameInWorker(request_year, target_lod, projection, snapped_bbox, snap_mode).then((arg0_entry) => {
       if (!active)
         return
       if (arg0_entry) {
@@ -764,7 +789,7 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
     return () => {
       active = false
     }
-  }, [bbox_sig, enabled, is_playing, projection, rounded_year, sync_exact_hit, target_lod])
+  }, [bbox_sig, enabled, is_playing, projection, raw_year, request_year, snap_mode, sync_exact_hit, target_lod])
 
   //Keep previous same-projection mesh mounted while higher-LOD tiles stream in (zero blank flash)
   let fallback = (last_render_ref.current && last_render_ref.current.projection === projection)

@@ -60,6 +60,7 @@ export interface UseMultiRasterPipelineParams {
     invertPalette: boolean
     isolatedCategoryIds: number[]
     landMask: LandMaskData | null
+    landOpacity: number
     legendOpacity: number
     legendSubtitle: string
     legendTitle: string
@@ -79,6 +80,8 @@ export interface UseMultiRasterPipelineParams {
   isHeadlessExport?: boolean
   isOgCapture?: boolean
   isPlaying: boolean
+  landOpacityByLayer?: Record<string, number>
+  landSurfaceMode?: 'raster' | 'vector'
   layers: Record<string, ParsedDataLayer>
   nonLandOpacityByLayer?: Record<string, number>
   rasterCacheRef: React.MutableRefObject<Map<string, DecodedRaster>>
@@ -456,6 +459,8 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
   let is_headless_export = Boolean(arg0_params.isHeadlessExport)
   let is_og_capture = Boolean(arg0_params.isOgCapture)
   let is_playing = arg0_params.isPlaying
+  let land_opacity_by_layer = arg0_params.landOpacityByLayer
+  let land_surface_mode = arg0_params.landSurfaceMode || 'raster'
   let layers = arg0_params.layers
   let non_land_opacity_by_layer = arg0_params.nonLandOpacityByLayer
   let raster_cache_ref = arg0_params.rasterCacheRef
@@ -477,16 +482,19 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
   let is_live_playback = Boolean(is_playing && !is_headless_export)
 
   //Function body
-  //Resolve secondary raster layer targets (all enabled rasters except the focused primary raster)
+  //Resolve secondary raster layer targets (all enabled rasters except the focused primary raster and Land Surface when rendered in vector mode)
   let secondary_ids = useMemo(() => {
     let out: string[] = []
     for (let i = 0; i < enabled_raster_ids.length; i++) {
       let id = enabled_raster_ids[i]
-      if (id && id !== active_layer_id)
-        out.push(id)
+      if (!id || id === active_layer_id)
+        continue
+      if (id === 'land_surface' && land_surface_mode === 'vector')
+        continue
+      out.push(id)
     }
     return out
-  }, [active_layer_id, enabled_raster_ids])
+  }, [active_layer_id, enabled_raster_ids, land_surface_mode])
 
   let secondary_targets = useMemo(() => {
     let out: LayerTargetResolution[] = []
@@ -745,6 +753,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
           invertPalette: active_raster_entry.invertPalette,
           isolatedCategoryIds: active_raster_entry.isolatedCategoryIds,
           landMask: active_raster_entry.landMask,
+          landOpacity: active_raster_entry.landOpacity,
           layer,
           layerId: id,
           legendOpacity: active_raster_entry.legendOpacity,
@@ -764,8 +773,9 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
       }
 
       let vis = raster_states[id] || buildDefaultRasterVisualState(layer, default_cat_sub)
-      let st = secondary_targets.find((arg0_t) => arg0_t.layerId === id) || null
-      let resolved_raster: DecodedRaster | null = committed_rasters_ref.current.get(id) || null
+      let is_vector_land_surface = id === 'land_surface' && land_surface_mode === 'vector'
+      let st = is_vector_land_surface ? null : (secondary_targets.find((arg0_t) => arg0_t.layerId === id) || null)
+      let resolved_raster: DecodedRaster | null = is_vector_land_surface ? null : (committed_rasters_ref.current.get(id) || null)
 
       if (st) {
         let cached_a = cache.get(st.cacheKeyA) || null
@@ -807,6 +817,10 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
       let mid = getActiveLayerMidpoint(layer, vis.variableSelectors)
       let midpoint_val = mid !== undefined ? mid : null
       let { breaks, maxVal, minVal } = computeVisualBoundsForRaster(resolved_raster, vis, midpoint_val)
+      let raw_land_op = land_opacity_by_layer?.[id] ?? vis.landOpacity
+      let land_op = (raw_land_op !== undefined && Number.isFinite(raw_land_op))
+        ? Math.max(0, Math.min(1, raw_land_op))
+        : 1.0
       let non_land_op = non_land_opacity_by_layer?.[id] ?? vis.nonLandOpacity ?? (typeof layer.non_land_opacity === 'number' ? layer.non_land_opacity : 1.0)
       let mask_id = shouldApplyContinuousLandMask(layer, non_land_op) ? resolveLandMaskLayerId(layer) : null
       let land_mask = (mask_id && st) ? getCachedLandMaskSync(mask_id, st.primaryYear) : null
@@ -818,6 +832,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
         invertPalette: vis.invertPalette,
         isolatedCategoryIds: vis.isolatedCategoryIds || [],
         landMask: land_mask,
+        landOpacity: land_op,
         layer,
         layerId: id,
         legendOpacity: vis.legendOpacity,
@@ -844,6 +859,8 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
     enabled_raster_ids,
     is_live_playback,
     land_mask_tick,
+    land_opacity_by_layer,
+    land_surface_mode,
     layers,
     non_land_opacity_by_layer,
     raster_cache_ref,

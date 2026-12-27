@@ -244,6 +244,7 @@ void main(void) {
     bool hasFilter = numericRaster.params2.z > 0.5;
     int phaseMask = int(floor(numericRaster.params2.w + 0.5));
     float nonLandOp = clamp(numericRaster.params3.z, 0.0, 1.0);
+    float landOp = clamp(numericRaster.params3.w, 0.0, 1.0);
 
     if (isNonFinite || val == 0.0) {
       int seaVis = hasFilter ? (phaseMask & 3) : 2;
@@ -255,14 +256,14 @@ void main(void) {
       if (val > 0.0) {
         float frac = min(1.0, val * invArea);
         vec3 rgb = floor(seaRgb + frac * (landRgb - seaRgb) + 0.5) / 255.0;
-        float baseA = mix(nonLandOp, 1.0, frac);
+        float baseA = mix(nonLandOp, landOp, frac);
         int landVis = hasFilter ? ((phaseMask >> 2) & 3) : 2;
         float a = landVis == 0 ? 0.0 : (landVis == 1 ? ((55.0 / 255.0) * baseA) : baseA);
         mappedColor = vec4(rgb, a);
       } else {
         float frac = min(1.0, (-val) * invArea);
         vec3 rgb = floor(seaRgb + frac * (iceRgb - seaRgb) + 0.5) / 255.0;
-        float baseA = mix(nonLandOp, 1.0, frac);
+        float baseA = mix(nonLandOp, landOp, frac);
         int iceVis = hasFilter ? ((phaseMask >> 4) & 3) : 2;
         float a = iceVis == 0 ? 0.0 : (iceVis == 1 ? ((55.0 / 255.0) * baseA) : baseA);
         mappedColor = vec4(rgb, a);
@@ -357,6 +358,7 @@ export interface GpuNumericRasterLayerProps extends TesselatedBitmapLayerProps {
   invertPalette?: boolean
   isolatedCategoryIds?: number[]
   landMask?: LandMaskData | null
+  landOpacity?: number
   legendType?: string
   logSigma?: number
   midpoint?: number
@@ -386,6 +388,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
     invertPalette: false,
     isolatedCategoryIds: { compare: false, type: 'array', value: [] },
     landMask: { compare: false, type: 'object', value: null },
+    landOpacity: 1.0,
     legendType: '',
     logSigma: 1.0,
     midpoint: undefined,
@@ -958,6 +961,9 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
       return 2
     }
     let phase_mask = getPhaseVis(0) | (getPhaseVis(1) << 2) | (getPhaseVis(-1) << 4)
+    let land_op = (props.landOpacity !== undefined && Number.isFinite(props.landOpacity))
+      ? Math.max(0, Math.min(1, props.landOpacity))
+      : 1.0
     let non_land_op = (props.nonLandOpacity !== undefined && Number.isFinite(props.nonLandOpacity))
       ? Math.max(0, Math.min(1, props.nonLandOpacity))
       : 1.0
@@ -1042,7 +1048,7 @@ export class GpuNumericRasterLayer extends TesselatedBitmapLayer {
         params0: [render_mode, scale_mode, t_min, inv_range],
         params1: [inv_two_sigma, has_clip_min ? clip_min_threshold : 0, has_clip_max ? clip_max_threshold : 0, has_clip_min ? 1 : 0],
         params2: [has_clip_max ? 1 : 0, has_country_mask ? 1 : 0, has_filter ? 1 : 0, has_filter ? phase_mask : 0],
-        params3: [num_segments, state.activeHasDelta ? 2 : (state.activeTextureIsUnormU8 ? 1 : 0), non_land_op, has_land_mask ? 1 : 0],
+        params3: [num_segments, state.activeHasDelta ? 2 : (state.activeTextureIsUnormU8 ? 1 : 0), non_land_op, render_mode === 2 ? land_op : (has_land_mask ? 1 : 0)],
         rowAreaTexture: state.rowAreaTexture || state.dummyF32Texture,
       },
     })

@@ -183,6 +183,7 @@ export interface UseDeckLayersParams {
   isolatedCategoryIds?: number[]
   landGeoJson: any
   landMask?: LandMaskData | null
+  landOpacity?: number
   landSurfaceRenderMode?: 'raster' | 'vector'
   landSurfaceVectorFrameIndex?: number
   landSurfaceVectorMesh?: HollingerGpuRenderData | null
@@ -894,34 +895,69 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     screenspace_stadester_labels,
   ])
 
+  //Resolve Land Surface entry (whether focused primary or stacked beneath/above other mapmodes)
+  let ls_active_entry = useMemo(() => {
+    let entries = options.activeRasterEntries || []
+    for (let i = 0; i < entries.length; i++) {
+      if (entries[i].layerId === 'land_surface')
+        return entries[i]
+    }
+    return null
+  }, [options.activeRasterEntries])
+  let is_rsna_active_top = Boolean(options.rsnaEnabled && options.rsnaConfig && options.rsnaGeometries)
+  let is_land_surface_vector_active = Boolean(
+    !is_rsna_active_top &&
+    (options.activeLayerId === 'land_surface' || ls_active_entry !== null) &&
+    options.landSurfaceRenderMode === 'vector' &&
+    options.landSurfaceVectorMesh
+  )
+
   //Memoise bare-metal WebGL2 Hollinger Land Surface vector layers independently of basemap/borders/cities so playback never recreates sibling layers
   let hollinger_land_surface_layers = useMemo(() => {
-    if (
-      options.activeLayerId !== 'land_surface' ||
-      options.landSurfaceRenderMode !== 'vector' ||
-      !options.landSurfaceVectorMesh
-    )
+    if (!is_land_surface_vector_active || !options.landSurfaceVectorMesh)
       return null
 
-    let excluded_ids = Array.isArray(options.excludedCategoryIds) ? options.excludedCategoryIds : []
+    let use_entry = ls_active_entry !== null
+    let ls_layer = use_entry ? ls_active_entry!.layer : options.activeLayer
+    let ls_opacity = use_entry
+      ? Math.max(0, Math.min(1, ls_active_entry!.opacity))
+      : Math.max(0, Math.min(1, options.opacity))
+    let excluded_ids = use_entry
+      ? (Array.isArray(ls_active_entry!.excludedCategoryIds) ? ls_active_entry!.excludedCategoryIds : [])
+      : (Array.isArray(options.excludedCategoryIds) ? options.excludedCategoryIds : [])
     let excluded_set = new Set<number>(excluded_ids)
-    let isolated_ids = Array.isArray(options.isolatedCategoryIds) ? options.isolatedCategoryIds : []
+    let isolated_ids = use_entry
+      ? (Array.isArray(ls_active_entry!.isolatedCategoryIds) ? ls_active_entry!.isolatedCategoryIds : [])
+      : (Array.isArray(options.isolatedCategoryIds) ? options.isolatedCategoryIds : [])
     let isolated_set = new Set<number>(isolated_ids)
     let has_iso = isolated_set.size > 0
-    let non_land_op = (options.nonLandOpacity !== undefined && Number.isFinite(options.nonLandOpacity))
-      ? Math.max(0, Math.min(1, options.nonLandOpacity))
-      : ((options.activeLayer?.non_land_opacity !== undefined && Number.isFinite(options.activeLayer.non_land_opacity))
-        ? Math.max(0, Math.min(1, options.activeLayer.non_land_opacity))
+    let raw_non_land_op = use_entry ? ls_active_entry!.nonLandOpacity : options.nonLandOpacity
+    let non_land_op = (raw_non_land_op !== undefined && Number.isFinite(raw_non_land_op))
+      ? Math.max(0, Math.min(1, raw_non_land_op))
+      : ((ls_layer?.non_land_opacity !== undefined && Number.isFinite(ls_layer.non_land_opacity))
+        ? Math.max(0, Math.min(1, ls_layer.non_land_opacity))
         : 1.0)
-    let alpha_full = Math.round(options.opacity*255)
+    let raw_land_op = use_entry ? ls_active_entry!.landOpacity : options.landOpacity
+    let land_op = (raw_land_op !== undefined && Number.isFinite(raw_land_op))
+      ? Math.max(0, Math.min(1, raw_land_op))
+      : 1.0
+    let alpha_full = Math.round(ls_opacity*255)
     let ocean_alpha = excluded_set.has(0)
       ? 0
       : ((has_iso && !isolated_set.has(0)) ? Math.round(45*non_land_op) : Math.round(alpha_full*non_land_op))
 
-    let land_alpha = excluded_set.has(1) ? 0 : ((has_iso && !isolated_set.has(1)) ? 40 : alpha_full)
-    let glacier_alpha = excluded_set.has(-1) ? 0 : ((has_iso && !isolated_set.has(-1)) ? 40 : alpha_full)
-    let land_stroke_alpha = excluded_set.has(1) ? 0 : ((has_iso && !isolated_set.has(1)) ? 30 : Math.round(alpha_full*0.52))
-    let glacier_stroke_alpha = excluded_set.has(-1) ? 0 : ((has_iso && !isolated_set.has(-1)) ? 30 : Math.round(alpha_full*0.52))
+    let land_alpha = excluded_set.has(1)
+      ? 0
+      : ((has_iso && !isolated_set.has(1)) ? Math.round(40*land_op) : Math.round(alpha_full*land_op))
+    let glacier_alpha = excluded_set.has(-1)
+      ? 0
+      : ((has_iso && !isolated_set.has(-1)) ? Math.round(40*land_op) : Math.round(alpha_full*land_op))
+    let land_stroke_alpha = excluded_set.has(1)
+      ? 0
+      : ((has_iso && !isolated_set.has(1)) ? Math.round(30*land_op) : Math.round(alpha_full*0.52*land_op))
+    let glacier_stroke_alpha = excluded_set.has(-1)
+      ? 0
+      : ((has_iso && !isolated_set.has(-1)) ? Math.round(30*land_op) : Math.round(alpha_full*0.52*land_op))
     let coord_sys = (projection === 'Equirectangular' || projection === 'EqualEarth')
       ? COORDINATE_SYSTEM.CARTESIAN
       : COORDINATE_SYSTEM.LNGLAT
@@ -937,17 +973,18 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         landStrokeColor: [20, 32, 42, land_stroke_alpha],
         meshData: options.landSurfaceVectorMesh,
         oceanColor: [37, 47, 84, ocean_alpha],
-        parameters: { depthTest: false } as any,
         pickable: false,
         projection,
+        visible: ls_opacity > 0.001,
       }),
     ]
   }, [
-    options.activeLayer?.non_land_opacity,
-    options.activeLayerId,
+    is_land_surface_vector_active,
+    ls_active_entry,
+    options.activeLayer,
     options.excludedCategoryIds,
     options.isolatedCategoryIds,
-    options.landSurfaceRenderMode,
+    options.landOpacity,
     options.landSurfaceVectorFrameIndex,
     options.landSurfaceVectorMesh,
     options.nonLandOpacity,
@@ -1055,11 +1092,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   ])
 
   //Memoise all non-Stadestér layers independently so high-frequency Stadestér or Hollinger timeline updates never recreate basemap/raster/border layer instances
-  let is_land_surface_vector_active = Boolean(
-    options.activeLayerId === 'land_surface' &&
-    options.landSurfaceRenderMode === 'vector' &&
-    options.landSurfaceVectorMesh
-  )
   let has_active_custom_vector = Boolean(
     options.customVectorVisible !== false &&
     options.customVectorFeatures &&
@@ -1431,6 +1463,9 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
             invertPalette: fast_ov ? fast_ov.invertPalette : Boolean(entry.invertPalette),
             isolatedCategoryIds: fast_ov ? [] : (entry.isolatedCategoryIds || []),
             landMask: fast_ov ? fast_ov.landMask : (entry.landMask ?? null),
+            landOpacity: fast_ov
+              ? fast_ov.landOpacity
+              : Math.max(0, Math.min(1, entry.landOpacity)),
             legendType: fast_ov ? fast_ov.legendType : (entry.layer?.legend?.type || ''),
             logSigma: fast_ov ? fast_ov.logSigma : (entry.logSigma ?? 1.0),
             maxVal: gpu_max,
@@ -1504,6 +1539,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
           invertPalette: fast_ov ? fast_ov.invertPalette : Boolean(invert_palette),
           isolatedCategoryIds: fast_ov ? [] : (options.isolatedCategoryIds || []),
           landMask: fast_ov ? fast_ov.landMask : (options.landMask ?? null),
+          landOpacity: fast_ov
+            ? fast_ov.landOpacity
+            : ((options.landOpacity !== undefined && Number.isFinite(options.landOpacity))
+              ? Math.max(0, Math.min(1, options.landOpacity))
+              : 1.0),
           legendType: fast_ov ? fast_ov.legendType : (options.activeLayer?.legend?.type || ''),
           logSigma: fast_ov ? fast_ov.logSigma : (options.logSigma ?? 1.0),
           maxVal: gpu_max,
@@ -1692,6 +1732,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.excludedCategoryIds,
     options.isolatedCategoryIds,
     options.landMask,
+    options.landOpacity,
     options.landSurfaceRenderMode,
     options.nonLandOpacity,
     is_land_surface_vector_active,

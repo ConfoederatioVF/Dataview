@@ -16,8 +16,10 @@ export interface DatasetFolderNodeProps {
   folderName: string
   historicalBordersConfig?: HistoricalBordersConfig
   isLayerAccessible: (arg0_layer: ParsedDataLayer) => boolean
+  landOpacityByLayer?: Record<string, number>
   landSurfaceMode?: 'raster' | 'vector'
   nonLandOpacityByLayer?: Record<string, number>
+  onChangeLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
   onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
@@ -58,8 +60,10 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
   let folder_name = arg0_props.folderName
   let historical_borders_config = arg0_props.historicalBordersConfig
   let is_layer_accessible = arg0_props.isLayerAccessible
+  let land_opacity_by_layer = arg0_props.landOpacityByLayer
   let land_surface_mode = arg0_props.landSurfaceMode
   let non_land_opacity_by_layer = arg0_props.nonLandOpacityByLayer
+  let on_change_land_opacity = arg0_props.onChangeLandOpacity
   let on_change_land_surface_mode = arg0_props.onChangeLandSurfaceMode
   let on_change_non_land_opacity = arg0_props.onChangeNonLandOpacity
   let on_change_rsna_config = arg0_props.onChangeRsnaConfig
@@ -134,9 +138,11 @@ export let DatasetFolderNode: React.FC<DatasetFolderNodeProps> = function (arg0_
               expandedNodes={expanded_nodes}
               historicalBordersConfig={historical_borders_config}
               isLayerAccessible={is_layer_accessible}
+              landOpacityByLayer={land_opacity_by_layer}
               landSurfaceMode={land_surface_mode}
               layer={arg0_layer}
               nonLandOpacityByLayer={non_land_opacity_by_layer}
+              onChangeLandOpacity={on_change_land_opacity}
               onChangeLandSurfaceMode={on_change_land_surface_mode}
               onChangeNonLandOpacity={on_change_non_land_opacity}
               onChangeRsnaConfig={on_change_rsna_config}

@@ -29,6 +29,7 @@ export interface UseRasterRendererParams {
   invertPalette: boolean
   isolatedCategoryIds?: number[]
   landMask?: LandMaskData | null
+  landOpacity?: number
   logSigma: number
   maxVal: number
   midpoint?: number
@@ -67,6 +68,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
   let invert_palette = arg0_params.invertPalette
   let isolated_category_ids = arg0_params.isolatedCategoryIds || []
   let land_mask = arg0_params.landMask || null
+  let land_opacity_override = arg0_params.landOpacity
   let log_sigma = arg0_params.logSigma
   let max_val = arg0_params.maxVal
   let midpoint = arg0_params.midpoint
@@ -174,12 +176,15 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     let exc_sig = excluded_category_ids.length > 0 ? excluded_category_ids.join(',') : ''
     let iso_sig = isolated_category_ids.length > 0 ? isolated_category_ids.join(',') : ''
     let land_mask_sig = land_mask ? land_mask.key : ''
+    let land_op = (land_opacity_override !== undefined && Number.isFinite(land_opacity_override))
+      ? Math.max(0, Math.min(1, land_opacity_override))
+      : 1.0
     let non_land_op = (non_land_opacity_override !== undefined && Number.isFinite(non_land_opacity_override))
       ? Math.max(0, Math.min(1, non_land_opacity_override))
       : (active_layer?.non_land_opacity !== undefined ? active_layer.non_land_opacity : 1.0)
     let can_cache_canvas = !is_country_isolated && !(r as any).isInterpolated
     let canvas_cache_key = can_cache_canvas
-      ? `${r_id}:${active_layer_id || ''}:${color_palette}:${invert_palette ? 1 : 0}:${scale_type}:${log_sigma}:${effective_min}:${effective_max}:${midpoint ?? ''}:${clip_max ? 1 : 0}:${iso_sig}:${exc_sig}:${non_land_op}:${land_mask_sig}:${projection}:${breaks_sig}`
+      ? `${r_id}:${active_layer_id || ''}:${color_palette}:${invert_palette ? 1 : 0}:${scale_type}:${log_sigma}:${effective_min}:${effective_max}:${midpoint ?? ''}:${clip_max ? 1 : 0}:${iso_sig}:${exc_sig}:${non_land_op}:${land_op}:${land_mask_sig}:${projection}:${breaks_sig}`
       : ''
 
     let cached_canvas = canvas_cache_key ? canvas_cache_ref.current.get(canvas_cache_key) : undefined
@@ -210,7 +215,8 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
           isolated_category_ids,
           undefined,
           non_land_op,
-          excluded_category_ids
+          excluded_category_ids,
+          land_op
         )
       } else {
         render_res = renderRasterToCanvas(
@@ -269,6 +275,7 @@ export function useRasterRenderer (arg0_params: UseRasterRendererParams): UseRas
     invert_palette,
     isolated_category_ids,
     land_mask,
+    land_opacity_override,
     log_sigma,
     max_val,
     midpoint,

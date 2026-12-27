@@ -12,7 +12,7 @@ import {
   resolveHistoricalBordersAppearance,
 } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
-import { hasConfigurableNonLandOpacity } from '@framework/raster/land_mask_client.ts'
+import { hasConfigurableLandOpacity, hasConfigurableNonLandOpacity } from '@framework/raster/land_mask_client.ts'
 import { sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
 import { resolveEffectiveBorderStrokeColour } from '@common'
 import { Icon } from '@ui/components/icon'
@@ -34,9 +34,11 @@ export interface DataLayerNodeProps {
   expandedNodes: Record<string, boolean>
   historicalBordersConfig?: HistoricalBordersConfig
   isLayerAccessible: (arg0_layer: ParsedDataLayer) => boolean
+  landOpacityByLayer?: Record<string, number>
   landSurfaceMode?: 'raster' | 'vector'
   layer: ParsedDataLayer
   nonLandOpacityByLayer?: Record<string, number>
+  onChangeLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
   onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
@@ -76,9 +78,11 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
   let expanded_nodes = arg0_props.expandedNodes
   let historical_borders_config = arg0_props.historicalBordersConfig
   let is_layer_accessible = arg0_props.isLayerAccessible
+  let land_opacity_by_layer = arg0_props.landOpacityByLayer
   let land_surface_mode = arg0_props.landSurfaceMode || 'raster'
   let layer = arg0_props.layer
   let non_land_opacity_by_layer = arg0_props.nonLandOpacityByLayer
+  let on_change_land_opacity = arg0_props.onChangeLandOpacity
   let on_change_land_surface_mode = arg0_props.onChangeLandSurfaceMode
   let on_change_non_land_opacity = arg0_props.onChangeNonLandOpacity
   let on_change_rsna_config = arg0_props.onChangeRsnaConfig
@@ -101,6 +105,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
   let toggle_node = arg0_props.toggleNode
 
   //Declare local instance variables
+  let has_landward_opacity_config = hasConfigurableLandOpacity(layer)
   let has_seaborne_opacity_config = hasConfigurableNonLandOpacity(layer)
   let has_sub_layers = Boolean(layer.sub_layers && layer.sub_layers.length > 0)
   let has_variable_selectors = Boolean(layer.variable_selectors && Object.keys(layer.variable_selectors).length > 0)
@@ -151,10 +156,37 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
         ? (Boolean(stadester_config?.enabled) && is_stadester_dataset_match)
         : false
 
+  let show_landward_opacity = Boolean(is_active && has_landward_opacity_config && on_change_land_opacity)
+  let landward_opacity_value = has_landward_opacity_config
+    ? Math.max(0, Math.min(1, land_opacity_by_layer?.[layer.id] ?? 1))
+    : 1
   let show_seaborne_opacity = Boolean(is_active && has_seaborne_opacity_config && on_change_non_land_opacity)
   let seaborne_opacity_value = has_seaborne_opacity_config
     ? Math.max(0, Math.min(1, non_land_opacity_by_layer?.[layer.id] ?? layer.non_land_opacity ?? 1))
     : 1
+
+  let render_landward_opacity_control = function () {
+    let label = t.mapmodes.landwardOpacity || 'Landward Opacity'
+    return (
+      <div className="space-y-1.5" data-landward-opacity-control={layer.id}>
+        <div className="flex justify-between items-center gap-2 text-[11px]">
+          <span className="text-muted-foreground">{label}</span>
+          <span className="text-foreground font-semibold tabular-nums shrink-0">
+            {Math.round(landward_opacity_value*100)}%
+          </span>
+        </div>
+        <Slider
+          aria-label={label}
+          value={[landward_opacity_value]}
+          min={0}
+          max={1}
+          step={0.01}
+          onValueChange={([arg0_val]) => on_change_land_opacity!(layer.id, arg0_val)}
+          className="cursor-pointer"
+        />
+      </div>
+    )
+  }
 
   let render_seaborne_opacity_control = function () {
     let label = t.mapmodes.seaborneOpacity || 'Seaborne Opacity'
@@ -358,8 +390,12 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   expandedNodes={expanded_nodes}
                   historicalBordersConfig={historical_borders_config}
                   isLayerAccessible={is_layer_accessible}
+                  landOpacityByLayer={land_opacity_by_layer}
+                  landSurfaceMode={land_surface_mode}
                   layer={arg0_sub}
                   nonLandOpacityByLayer={non_land_opacity_by_layer}
+                  onChangeLandOpacity={on_change_land_opacity}
+                  onChangeLandSurfaceMode={on_change_land_surface_mode}
                   onChangeNonLandOpacity={on_change_non_land_opacity}
                   onChangeVariableSelector={on_change_variable_selector}
                   onSelectLayer={on_select_layer}
@@ -612,9 +648,10 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                 </button>
               )}
 
-              {show_seaborne_opacity && (
-                <div className="p-2 border border-border/70 bg-card/60">
-                  {render_seaborne_opacity_control()}
+              {(show_landward_opacity || show_seaborne_opacity) && (
+                <div className="p-2 border border-border/70 bg-card/60 space-y-2.5">
+                  {show_landward_opacity && render_landward_opacity_control()}
+                  {show_seaborne_opacity && render_seaborne_opacity_control()}
                 </div>
               )}
             </div>
@@ -623,7 +660,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
       ) : (() => {
         let show_vector_toggle = Boolean(is_active && layer.render_modes?.includes('vector') && on_change_land_surface_mode)
         let show_rsna_settings = Boolean(is_active && layer.type === 'vector.rsna' && rsna_config && on_change_rsna_config)
-        let has_active_inset = show_vector_toggle || show_rsna_settings || show_seaborne_opacity
+        let has_active_inset = show_vector_toggle || show_rsna_settings || show_landward_opacity || show_seaborne_opacity
         let display_unit = (is_active && layer.type === 'vector.rsna' && rsna_slice_unit) ? rsna_slice_unit : layer.unit
 
         return (
@@ -689,9 +726,10 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
               </div>
             )}
 
-            {show_seaborne_opacity && (
-              <div className="p-2 border-t border-border/60 bg-card/60">
-                {render_seaborne_opacity_control()}
+            {(show_landward_opacity || show_seaborne_opacity) && (
+              <div className="p-2 border-t border-border/60 bg-card/60 space-y-2.5">
+                {show_landward_opacity && render_landward_opacity_control()}
+                {show_seaborne_opacity && render_seaborne_opacity_control()}
               </div>
             )}
 

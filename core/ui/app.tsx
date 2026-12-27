@@ -54,6 +54,7 @@ import { MobileNavBar } from '@ui/bottombar/mobile_nav_bar'
 import { Icon } from '@ui/components/icon'
 import { resetSourcesCollapsedDefault } from '@ui/components/sources_section'
 import { resetPolitySectionCollapsedDefaults } from '@ui/map/historical_border_details_panel'
+import { setMapPositionLocked } from '@ui/map/use_map_view_state'
 import { useStadesterCities } from '@ui/map/use_stadester_cities'
 import { isStadesterTimelineWindowCovered } from '@framework/stadester/stadester_timeline_registry.ts'
 import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
@@ -2126,6 +2127,7 @@ export let App: React.FC = function () {
     reset_locale()
     resetSourcesCollapsedDefault()
     resetPolitySectionCollapsedDefaults()
+    setMapPositionLocked(false)
     reset_url_to_default()
     pending_initial_layer_opts_ref.current = null
 

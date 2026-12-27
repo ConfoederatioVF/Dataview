@@ -106,7 +106,7 @@
           ],
           colour: '#f59e0b',
           id: 'egypt_levant',
-          name: 'Egypt & Levant',
+          name: 'Egypt and the Levant',
           neCountries: ['CYN', 'CYP', 'EGY', 'ISR', 'JOR', 'LBN', 'PSX', 'SYR'],
         },
         {

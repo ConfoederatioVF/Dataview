@@ -24,8 +24,12 @@ import { ClickInfoPanel, type CursorPosStore } from './click_info_panel'
 import { MapmodesTray } from '@ui/rightbar/mapmodes_tray'
 import { MapViewerHUD } from '@ui/topbar/map_viewer_hud'
 import { useMapClearance } from './use_map_clearance'
-import { useMapViewState } from './use_map_view_state'
-import { resetSmoothPinchState, syncDeckTouchState } from './smooth_controllers'
+import {
+  getMapPositionLocked,
+  registerLiveMapViewResetter,
+  useMapViewState,
+} from './use_map_view_state'
+import { clearStuckControllerState, resetSmoothPinchState, syncDeckTouchState } from './smooth_controllers'
 import { useElevationSpikes } from './use_elevation_spikes'
 import { useCircleOverlay } from './use_circle_overlay'
 import { useDeckLayers } from './use_deck_layers'
@@ -418,6 +422,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     effectiveViewState: effective_view_state,
     handleResetView: raw_handle_reset_view,
     handleViewStateChange: handle_view_state_change,
+    isPositionLocked: is_position_locked,
     projViewStates: proj_view_states,
     setProjViewStates: set_proj_view_states,
     views,
@@ -925,7 +930,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
         return 'grab'
       return is_editing_shape ? 'default' : 'crosshair'
     }
-    if (arg0_is_dragging)
+    if (arg0_is_dragging && !is_position_locked)
       return 'grabbing'
     if (hover_clickable_tier_ref.current >= 2)
       return 'crosshair'
@@ -933,8 +938,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       return 'pointer'
     if (hover_raster_data_ref.current)
       return 'crosshair'
-    return 'grab'
-  }, [dragged_vertex_idx, hovered_vertex_idx, is_drawing, is_editing_shape])
+    return is_position_locked ? 'default' : 'grab'
+  }, [dragged_vertex_idx, hovered_vertex_idx, is_drawing, is_editing_shape, is_position_locked])
 
   let sync_map_cursor = useCallback(() => {
     let deck_inst = deck_ref.current?.deck || deck_ref.current
@@ -1071,6 +1076,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   } = container_events
 
   handle_reset_view = useCallback(() => {
+    if (getMapPositionLocked())
+      return
     resetSmoothPinchState()
     syncDeckTouchState(deck_ref.current, 0)
     if (hover_raf_ref.current !== null) {
@@ -1094,6 +1101,20 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     rsna_ui.clearHoveredRsna()
     raw_handle_reset_view()
   }, [handle_hover_clickable_tier_change, handle_hover_raster_data_change, hover_raf_ref, is_interacting_ref, pending_pointer_pos_ref, pending_touch_pos_ref, raw_handle_reset_view, touch_pick_raf_ref])
+
+  useEffect(() => {
+    registerLiveMapViewResetter(handle_reset_view)
+    return () => {
+      registerLiveMapViewResetter(null)
+    }
+  }, [handle_reset_view])
+
+  useEffect(() => {
+    if (!is_position_locked)
+      return
+    clearStuckControllerState(deck_ref.current)
+    is_interacting_ref.current = false
+  }, [is_interacting_ref, is_position_locked])
 
   elevation_spikes_data = useElevationSpikes({
     clipMax: clip_max,
@@ -2109,6 +2130,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             isMobile={is_mobile}
             isOgCapture={is_og_capture}
             isPlaying={is_playing}
+            isPositionLocked={is_position_locked}
             isTimelapseExporting={is_timelapse_exporting}
             isolatedCategoryIds={props.isolatedCategoryIds}
             legendBreaks={legend_breaks}

@@ -9,8 +9,10 @@ import { useLocalisation } from '@localisation'
 import {
   buildPlaybackScheduleExportFilename,
   compilePlaybackSchedule,
+  computeScheduleDurationSec,
   createDefaultDelayItem,
   createDefaultScheduleItem,
+  formatScheduleDuration,
   normaliseScheduleDate,
   parsePlaybackScheduleJson,
   resolveActiveScheduleSegment,
@@ -279,6 +281,10 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
     () => (scheduler_config.enabled ? resolveActiveScheduleSegment(current_year, compiled) : null),
     [compiled, current_year, scheduler_config.enabled]
   )
+  let formatted_total_duration = useMemo(
+    () => formatScheduleDuration(computeScheduleDurationSec(compiled)),
+    [compiled]
+  )
   let file_input_ref = useRef<HTMLInputElement>(null)
   let [io_notice, set_io_notice] = useState<{ kind: 'error' | 'success'; message: string } | null>(null)
   let localisation = useLocalisation()
@@ -411,12 +417,18 @@ export let PlaybackSchedulerWindow: React.FC<PlaybackSchedulerWindowProps> = fun
     })
   }
 
+  let window_title = `${sched_t.title || 'Playback Scheduler'} (${formatted_total_duration})`
+
   let window_header = (
     <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-border bg-card/90">
       <div className="flex items-center gap-2 min-w-0">
         <Icon name="schedule" className="text-primary text-sm shrink-0" />
-        <span className="font-bold text-foreground text-sm tracking-wide truncate">
-          {sched_t.title || 'Playback Scheduler'}
+        <span
+          id="dataview-playback-scheduler-title"
+          className="font-bold text-foreground text-sm tracking-wide truncate tabular-nums"
+          title={window_title}
+        >
+          {window_title}
         </span>
       </div>
 

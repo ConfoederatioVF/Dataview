@@ -26,8 +26,11 @@ export interface MapCameraSnapshot {
 }
 
 type MapCameraListener = (arg0_snapshot: MapCameraSnapshot) => void
+type MapPositionLockListener = (arg0_locked: boolean) => void
 
 let active_map_camera_applier: ((arg0_patch: Partial<UrlCameraState>) => void) | null = null
+let active_map_view_resetter: (() => void) | null = null
+let is_map_position_locked = false
 let latest_map_camera_snapshot: MapCameraSnapshot = {
   camera: {
     bearing: 0,
@@ -39,6 +42,7 @@ let latest_map_camera_snapshot: MapCameraSnapshot = {
   projection: 'Mercator',
 }
 let map_camera_listeners = new Set<MapCameraListener>()
+let map_position_lock_listeners = new Set<MapPositionLockListener>()
 
 
 /**
@@ -54,7 +58,7 @@ export function applyLiveMapCameraPatch (arg0_patch: Partial<UrlCameraState>): v
   let patch = arg0_patch
 
   //Guard clauses
-  if (!active_map_camera_applier)
+  if (is_map_position_locked || !active_map_camera_applier)
     return
 
   //Function body
@@ -77,7 +81,61 @@ export function getLatestMapCameraSnapshot (): MapCameraSnapshot {
 
 
 /**
- * Subscribes to live geographic camera changes for UI controls such as Fine-tune Position.
+ * Returns whether the map camera position is currently locked.
+ *
+ * @returns {boolean}
+ */
+export function getMapPositionLocked (): boolean {
+  //Return statement
+  return is_map_position_locked
+}
+
+
+/**
+ * Registers the active map viewer reset handler so HUD and Info controls invoke identical view resets.
+ *
+ * @param {(() => void) | null} arg0_resetter
+ *
+ * @returns {void}
+ */
+export function registerLiveMapViewResetter (arg0_resetter: (() => void) | null): void {
+  //Convert from parameters
+  let resetter = arg0_resetter
+
+  //Function body
+  active_map_view_resetter = resetter
+}
+
+
+/**
+ * Locks or unlocks the current map camera position across all projections.
+ *
+ * @param {boolean} arg0_locked
+ *
+ * @returns {void}
+ */
+export function setMapPositionLocked (arg0_locked: boolean): void {
+  //Convert from parameters
+  let locked = Boolean(arg0_locked)
+
+  //Guard clauses
+  if (is_map_position_locked === locked)
+    return
+
+  //Function body
+  is_map_position_locked = locked
+  if (locked)
+    resetSmoothPinchState()
+  if (map_position_lock_listeners.size > 0) {
+    map_position_lock_listeners.forEach((arg0_listener) => {
+      arg0_listener(locked)
+    })
+  }
+}
+
+
+/**
+ * Subscribes to live geographic camera changes for UI controls such as Adjust Position.
  *
  * @param {MapCameraListener} arg0_listener
  *
@@ -94,6 +152,42 @@ export function subscribeMapCamera (arg0_listener: MapCameraListener): () => voi
   return () => {
     map_camera_listeners.delete(listener)
   }
+}
+
+
+/**
+ * Subscribes to map position lock state changes.
+ *
+ * @param {MapPositionLockListener} arg0_listener
+ *
+ * @returns {() => void}
+ */
+export function subscribeMapPositionLock (arg0_listener: MapPositionLockListener): () => void {
+  //Convert from parameters
+  let listener = arg0_listener
+
+  //Function body
+  map_position_lock_listeners.add(listener)
+
+  //Return statement
+  return () => {
+    map_position_lock_listeners.delete(listener)
+  }
+}
+
+
+/**
+ * Triggers the active map viewer's Reset View handler when the camera position is unlocked.
+ *
+ * @returns {void}
+ */
+export function triggerLiveMapViewReset (): void {
+  //Guard clauses
+  if (is_map_position_locked || !active_map_view_resetter)
+    return
+
+  //Function body
+  active_map_view_resetter()
 }
 
 export interface MapViewStateOptions {
@@ -118,6 +212,7 @@ export interface MapViewStateResult {
   handleViewStateChange: (arg0_e: any) => void
   handleZoomIn: () => void
   handleZoomOut: () => void
+  isPositionLocked: boolean
   projViewStates: Record<ProjectionType, any>
   setProjViewStates: React.Dispatch<React.SetStateAction<Record<ProjectionType, any>>>
   views: any
@@ -189,6 +284,9 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   let handle_zoom_in: () => void
   let handle_zoom_out: () => void
   let has_applied_initial_heightmap_ref = useRef<boolean>(false)
+  let [position_locked, set_position_locked] = useState<boolean>(() => is_map_position_locked)
+  let position_locked_ref = useRef<boolean>(position_locked)
+  position_locked_ref.current = position_locked
   let suppress_next_heightmap_tilt_ref = useRef<boolean>(false)
   let on_camera_commit_ref = useRef(on_camera_commit)
   on_camera_commit_ref.current = on_camera_commit
@@ -253,6 +351,16 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
 
   //Function body
   useEffect(() => {
+    let unsub = subscribeMapPositionLock((arg0_locked) => {
+      position_locked_ref.current = arg0_locked
+      set_position_locked(arg0_locked)
+    })
+    return () => {
+      unsub()
+    }
+  }, [])
+
+  useEffect(() => {
     if (!has_applied_initial_heightmap_ref.current) {
       has_applied_initial_heightmap_ref.current = true
       if (heightmap_config.enabled && initial_camera && (initial_camera.pitch !== undefined || initial_camera.lat !== undefined))
@@ -262,6 +370,8 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
       suppress_next_heightmap_tilt_ref.current = false
       return
     }
+    if (position_locked_ref.current)
+      return
     if (heightmap_config.enabled) {
       set_proj_view_states((arg0_prev) => ({
         ...arg0_prev,
@@ -373,6 +483,8 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   }, [projection, set_proj_view_states])
 
   handle_double_click = useCallback(() => {
+    if (position_locked_ref.current)
+      return
     resetSmoothPinchState()
 
     let equal_earth_zoom = typeof window !== 'undefined'
@@ -396,6 +508,8 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   }, [projection, set_proj_view_states])
 
   handle_reset_north = useCallback(() => {
+    if (position_locked_ref.current)
+      return
     set_proj_view_states((arg0_prev) => {
       let current = arg0_prev[projection] || {}
       if (projection === 'Mercator' || projection === 'Globe') {
@@ -418,6 +532,8 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   }, [projection, set_proj_view_states])
 
   handle_toggle_tilt = useCallback(() => {
+    if (position_locked_ref.current)
+      return
     set_proj_view_states((arg0_prev) => {
       let current = arg0_prev[projection] || {}
       if (projection === 'Mercator' || projection === 'Globe') {
@@ -446,6 +562,10 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
       //Convert from parameters
       let next_view_state = arg0_e.viewState
 
+      //Guard clauses
+      if (position_locked_ref.current)
+        return
+
       //Function body
       if (projection === 'Globe') {
         let bearing = next_view_state.bearing ?? 0
@@ -469,6 +589,8 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   )
 
   handle_zoom_in = useCallback(() => {
+    if (position_locked_ref.current)
+      return
     set_proj_view_states((arg0_prev) => {
       let current = arg0_prev[projection] || {}
       let max_zoom = current.maxZoom ?? 18
@@ -486,6 +608,8 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   }, [projection, set_proj_view_states])
 
   handle_zoom_out = useCallback(() => {
+    if (position_locked_ref.current)
+      return
     set_proj_view_states((arg0_prev) => {
       let current = arg0_prev[projection] || {}
       let min_zoom = current.minZoom ?? 0
@@ -505,16 +629,18 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
   views = useMemo(() => {
     if (projection === 'Globe') {
       return new SmoothGlobeView({
-        controller: {
-          doubleClickZoom: false,
-          dragMode: 'pan',
-          dragPan: true,
-          dragRotate: true,
-          inertia: true,
-          touchRotate: true,
-          touchZoom: true,
-          type: SmoothGlobeController,
-        },
+        controller: position_locked
+          ? false
+          : {
+              doubleClickZoom: false,
+              dragMode: 'pan',
+              dragPan: true,
+              dragRotate: true,
+              inertia: true,
+              touchRotate: true,
+              touchZoom: true,
+              type: SmoothGlobeController,
+            },
         id: 'globe-view',
         parameters: { cullMode: 'none' },
         resolution: 1,
@@ -522,51 +648,57 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
     }
     if (projection === 'Equirectangular') {
       return new OrbitView({
-        controller: {
-          doubleClickZoom: false,
-          dragMode: 'pan',
-          dragPan: true,
-          dragRotate: true,
-          inertia: true,
-          touchRotate: true,
-          touchZoom: true,
-          type: SmoothOrbitController,
-        },
+        controller: position_locked
+          ? false
+          : {
+              doubleClickZoom: false,
+              dragMode: 'pan',
+              dragPan: true,
+              dragRotate: true,
+              inertia: true,
+              touchRotate: true,
+              touchZoom: true,
+              type: SmoothOrbitController,
+            },
         id: 'equirectangular-view',
         orbitAxis: 'Y',
       })
     }
     if (projection === 'EqualEarth') {
       return new OrbitView({
-        controller: {
-          doubleClickZoom: false,
-          dragMode: 'pan',
-          dragPan: true,
-          dragRotate: true,
-          inertia: true,
-          touchRotate: true,
-          touchZoom: true,
-          type: SmoothOrbitController,
-        },
+        controller: position_locked
+          ? false
+          : {
+              doubleClickZoom: false,
+              dragMode: 'pan',
+              dragPan: true,
+              dragRotate: true,
+              inertia: true,
+              touchRotate: true,
+              touchZoom: true,
+              type: SmoothOrbitController,
+            },
         id: 'equal-earth-view',
         orbitAxis: 'Y',
       })
     }
     return new MapView({
-      controller: {
-        doubleClickZoom: false,
-        dragMode: 'pan',
-        dragPan: true,
-        dragRotate: true,
-        inertia: true,
-        touchRotate: true,
-        touchZoom: true,
-        type: SmoothMapController,
-      },
+      controller: position_locked
+        ? false
+        : {
+            doubleClickZoom: false,
+            dragMode: 'pan',
+            dragPan: true,
+            dragRotate: true,
+            inertia: true,
+            touchRotate: true,
+            touchZoom: true,
+            type: SmoothMapController,
+          },
       id: 'map-view',
       repeat: false,
     })
-  }, [projection])
+  }, [position_locked, projection])
 
   camera_tilt = (projection === 'Mercator' || projection === 'Globe')
     ? proj_view_states[projection]?.pitch || 0
@@ -618,6 +750,7 @@ export function useMapViewState (arg0_options: MapViewStateOptions): MapViewStat
     handleViewStateChange: handle_view_state_change,
     handleZoomIn: handle_zoom_in,
     handleZoomOut: handle_zoom_out,
+    isPositionLocked: position_locked,
     projViewStates: proj_view_states,
     setProjViewStates: set_proj_view_states,
     views,

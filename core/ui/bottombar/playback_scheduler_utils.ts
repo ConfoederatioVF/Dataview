@@ -587,6 +587,38 @@ export function evaluateScheduleAtElapsedSec (
 
 
 /**
+ * Formats a playback schedule duration in seconds with leading zeroes, omitting leading zero-value
+ * higher units (e.g. `01h43m09s`, `52m27s`, `50s`, `09s`, `00s`).
+ *
+ * @param {number} arg0_duration_sec
+ *
+ * @returns {string}
+ */
+export function formatScheduleDuration (arg0_duration_sec: number): string {
+  //Convert from parameters
+  let duration_sec = Number.isFinite(arg0_duration_sec) ? arg0_duration_sec : 0
+
+  //Declare local instance variables
+  let total_sec = Math.max(0, Math.round(duration_sec))
+  let hours = Math.floor(total_sec/3600)
+  let minutes = Math.floor((total_sec%3600)/60)
+  let seconds = total_sec%60
+  let hh = String(hours).padStart(2, '0')
+  let mm = String(minutes).padStart(2, '0')
+  let ss = String(seconds).padStart(2, '0')
+
+  //Return statement
+  if (hours > 0) {
+    return `${hh}h${mm}m${ss}s`
+  } else if (minutes > 0) {
+    return `${mm}m${ss}s`
+  } else {
+    return `${ss}s`
+  }
+}
+
+
+/**
  * Normalises a schedule date object so year is non-zero, month is 1..12, and day fits the month.
  *
  * @param {UfDateObject} arg0_date

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import {
   ActiveRasterRenderEntry,
   CountryFeature,
@@ -17,6 +17,7 @@ import { ColorBarLegend } from './color_bar_legend'
 import { CategoricalLegend } from './categorical_legend'
 import { StadesterLegendCard } from './stadester_legend_card'
 import { ParsedDataLayer } from '@server/layer_parser'
+import { AdjustPositionWindow } from './adjust_position_window'
 import { InfoFlyoutPanel } from './info_flyout_panel'
 import { MapSettingsIoRow } from './map_settings_io_row'
 import { Button } from '@ui/components/button'
@@ -62,6 +63,7 @@ export interface MapViewerHUDProps {
   isMobile?: boolean
   isOgCapture?: boolean
   isPlaying?: boolean
+  isPositionLocked?: boolean
   isTimelapseExporting?: boolean
   isolatedCategoryIds?: number[]
   effectiveMapmodesBottom?: number
@@ -197,6 +199,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let is_editing_shape = Boolean(props.isEditingShape)
   let is_og_capture = Boolean(props.isOgCapture)
   let is_playing = Boolean(props.isPlaying)
+  let is_position_locked = Boolean(props.isPositionLocked)
   let is_timelapse_exporting = props.isTimelapseExporting
   let isolated_category_ids = props.isolatedCategoryIds || []
   let legend_breaks = props.legendBreaks
@@ -259,6 +262,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let { formatString, locale, setLocale, t } = useLocalisation()
 
   //Declare local instance variables
+  let [adjust_position_open, set_adjust_position_open] = useState<boolean>(false)
   let available_top_width: number
   let container_style: React.CSSProperties = {}
   let effective_bottom: number
@@ -761,21 +765,32 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
 
             {/* View Options Container */}
             <div className="flex flex-col gap-[var(--cell-padding)] bg-card p-[var(--cell-padding)] rounded-none border border-border shadow-md">
-              {/* Reset Map View */}
+              {/* Map Controls (pops out draggable, resizable Adjust Position window) */}
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
-                    variant="ghost"
+                    id="dataview-map-controls-btn"
+                    variant={adjust_position_open ? 'secondary' : 'ghost'}
                     size="icon"
-                    onClick={on_double_click}
+                    onClick={() => set_adjust_position_open((arg0_prev) => !arg0_prev)}
                     className="h-7 w-7 rounded-none text-foreground cursor-pointer"
-                    aria-label={t.hud.resetView}
+                    aria-label={is_position_locked
+                      ? (t.hud.mapControlsLocked || 'Map Controls (Position Locked)')
+                      : (t.hud.mapControls || 'Map Controls')}
+                    aria-pressed={adjust_position_open}
                   >
-                    <Icon name="restart_alt" className="text-current" />
+                    <Icon
+                      name="explore"
+                      className={is_position_locked && !adjust_position_open ? 'text-primary' : 'text-current'}
+                    />
                   </Button>
                 </TooltipTrigger>
                 <TooltipContent side="left">
-                  <span>{t.hud.resetView}</span>
+                  <span>
+                    {is_position_locked
+                      ? (t.hud.mapControlsLocked || 'Map Controls (Position Locked)')
+                      : (t.hud.mapControls || 'Map Controls')}
+                  </span>
                 </TooltipContent>
               </Tooltip>
 
@@ -798,6 +813,19 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
               </Tooltip>
             </div>
           </div>
+
+          {/* Popped-out Draggable, Resizable Adjust Position Window */}
+          <AdjustPositionWindow
+            anchorPos={{
+              x: Math.max(16, window_w - 316 - Math.max(top_right_taken, 44) - UI_LAYOUT.gap),
+              y: Math.max(52, is_mobile ? Math.max(54, top_right_clearance) : top_right_clearance),
+            }}
+            isMobile={is_mobile}
+            isOpen={adjust_position_open && ui_visible && !is_timelapse_exporting && !is_og_capture}
+            onClose={() => set_adjust_position_open(false)}
+            onResetView={on_double_click}
+            projection={projection}
+          />
 
           {/* Map Display Settings Flyout Panel */}
           {flyout_open && ui_visible && (

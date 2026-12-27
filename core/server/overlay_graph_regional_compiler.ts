@@ -286,6 +286,8 @@ export function compileRegionalOverlayCities (
       writer.frames.push({ k: fk, n: fn, p: fp, r: fr })
     }
 
+    StadesterService.clearStadesterQueryCaches(dataset)
+
     if ((i + 1)%100 === 0 || i === union_years.length - 1)
       console.log(`[OverlayGraphRegionalCompiler] Cities ${i + 1}/${union_years.length} (yr=${yr}) (${((Date.now() - start_ms)/1000).toFixed(1)}s)`)
   }

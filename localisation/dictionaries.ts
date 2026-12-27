@@ -271,6 +271,8 @@ export interface LocalisationConfig {
     hideTooltips: string
     hideUi: string
     inspect: string
+    mapControls?: string
+    mapControlsLocked?: string
     resetView: string
     resizeColourbar: string
     settings: string
@@ -284,18 +286,23 @@ export interface LocalisationConfig {
     activeCount: string
     activeRenderingModes: string
     bearing?: string
+    closeWindow?: string
     desktop: string
     desktopControls: string
     fineTunePosition?: string
     latitude?: string
+    lockPosition?: string
     longitude?: string
     mobile: string
     mobileControls: string
     navigationShortcuts: string
     noActiveMapmodes: string
     pitch?: string
+    positionLockedHint?: string
     projection: string
+    resetView?: string
     tilt: string
+    unlockPosition?: string
     zoom?: string
   }
   mapmodes: {

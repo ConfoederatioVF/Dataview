@@ -14,6 +14,7 @@ import {
   calculateSelectedHistoricalAnchor,
   type MapDetailsNavEntry,
 } from './map_viewer_anchors.ts'
+import { getMapPositionLocked } from './use_map_view_state.ts'
 
 export interface UseMapViewerDetailsNavOptions {
   custom_vector_features?: CountryFeature[]
@@ -100,7 +101,7 @@ export function useMapViewerDetailsNav (arg0_options: UseMapViewerDetailsNavOpti
       let c_lat = arg1_lat
       let c_lon = arg0_lon
 
-      if (!Number.isFinite(c_lon) || !Number.isFinite(c_lat))
+      if (!Number.isFinite(c_lon) || !Number.isFinite(c_lat) || getMapPositionLocked())
         return
 
       set_proj_view_states((arg0_prev: any) => {

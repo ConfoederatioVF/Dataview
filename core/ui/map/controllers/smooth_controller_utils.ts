@@ -466,6 +466,8 @@ export function handleSmoothPinchStart (arg0_controller: any, arg1_event: any): 
   //Guard clauses
   if (!controller || !event)
     return false
+  if (!controller.touchZoom && !controller.touchRotate)
+    return false
 
   pos = controller.getCenter(event)
   if (!controller.isPointInBounds(pos, event))

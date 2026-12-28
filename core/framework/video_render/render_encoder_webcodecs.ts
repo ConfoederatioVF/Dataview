@@ -20,6 +20,7 @@ import {
 export interface WebCodecsSinkOptions {
   bitrateBps: number
   codec: RenderVideoCodec
+  cq?: number
   fpsDen: number
   fpsNum: number
   height: number
@@ -27,7 +28,7 @@ export interface WebCodecsSinkOptions {
   wsUrl: string
 }
 
-let MAX_ENCODE_QUEUE_SIZE = 12
+let MAX_ENCODE_QUEUE_SIZE = 20
 let MAX_WS_BUFFERED_BYTES = 16*1024*1024
 
 
@@ -66,6 +67,7 @@ export class WebCodecsEncoderSink implements RenderEncoderSink {
   private readonly frame_duration_us: number
   private readonly options: WebCodecsSinkOptions
   private submitted_frame_count = 0
+  private use_quantizer_mode = false
   private ws: WebSocket | null = null
 
   constructor (arg0_options: WebCodecsSinkOptions) {
@@ -89,28 +91,37 @@ export class WebCodecsEncoderSink implements RenderEncoderSink {
     let fps = this.options.fpsNum/this.options.fpsDen
     let selected_config: VideoEncoderConfig | null = null
 
-    //Function body
+    //Function body: prefer constant-QP ('quantizer') mode when `cq` is configured so every IDR and P-frame
+    //maintains crisp, steady quality without 2+ MB VBR keyframe bitrate spikes that stall hardware decoders.
+    let want_quantizer = Boolean(this.options.codec === 'h264' && this.options.cq && this.options.cq > 0)
     for (let i = 0; i < candidates.length; i++) {
       let cand_codec = candidates[i]
-      let base_cfg: VideoEncoderConfig = {
-        bitrate: this.options.bitrateBps,
-        bitrateMode: 'variable',
-        codec: cand_codec,
-        framerate: fps,
-        hardwareAcceleration: 'prefer-hardware',
-        height: this.options.height,
-        latencyMode: 'quality',
-        width: this.options.width,
-        ...(this.options.codec === 'h264' ? { avc: { format: 'annexb' } } : {}),
-        ...(this.options.codec === 'hevc' ? { hevc: { format: 'annexb' } as any } : {}),
-      }
-      try {
-        let support = await VideoEncoder.isConfigSupported(base_cfg)
-        if (support.supported) {
-          selected_config = base_cfg
-          break
+      let mode_attempts: Array<'quantizer' | 'variable'> = want_quantizer ? ['quantizer', 'variable'] : ['variable']
+      for (let m = 0; m < mode_attempts.length; m++) {
+        let bm = mode_attempts[m]
+        let base_cfg: VideoEncoderConfig = {
+          bitrateMode: bm,
+          codec: cand_codec,
+          framerate: fps,
+          hardwareAcceleration: 'prefer-hardware',
+          height: this.options.height,
+          latencyMode: 'quality',
+          width: this.options.width,
+          ...(bm === 'variable' ? { bitrate: this.options.bitrateBps } : {}),
+          ...(this.options.codec === 'h264' ? { avc: { format: 'annexb' } } : {}),
+          ...(this.options.codec === 'hevc' ? { hevc: { format: 'annexb' } as any } : {}),
         }
-      } catch {}
+        try {
+          let support = await VideoEncoder.isConfigSupported(base_cfg)
+          if (support.supported) {
+            selected_config = base_cfg
+            this.use_quantizer_mode = bm === 'quantizer'
+            break
+          }
+        } catch {}
+      }
+      if (selected_config)
+        break
     }
 
     if (!selected_config)
@@ -262,7 +273,10 @@ export class WebCodecsEncoderSink implements RenderEncoderSink {
         duration: this.frame_duration_us,
         timestamp: ts_us,
       })
-      this.encoder.encode(video_frame, { keyFrame: is_keyframe })
+      let encode_opts: VideoEncoderEncodeOptions = { keyFrame: is_keyframe }
+      if (this.use_quantizer_mode && this.options.cq)
+        (encode_opts as any).avc = { quantizer: Math.max(12, Math.min(40, Math.round(this.options.cq))) }
+      this.encoder.encode(video_frame, encode_opts)
       this.submitted_frame_count++
     } finally {
       if (video_frame)

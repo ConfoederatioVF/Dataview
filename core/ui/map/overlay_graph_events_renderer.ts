@@ -76,10 +76,12 @@ let events_bitmap_cache: {
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D
   dpr: number
-  h: number
   hitTargets: OverlayGraphHitTarget[]
+  ph: number
+  pw: number
+  px_x: number
+  px_y: number
   sig: string
-  w: number
 } | null = null
 
 
@@ -152,12 +154,14 @@ export function renderEventsBoxQuadrant (
     { color: cat_colours.inventions, items: col_buckets.science, label: opts.eventLabels.inventions || 'Science' },
   ]
 
-  //Exact lossless offscreen bitmap cache: Historical Events text changes infrequently across frames (~98% hit rate)
+  //Exact physical-pixel 1:1 lossless offscreen bitmap cache: Historical Events text changes infrequently (~98% hit rate)
   let cur_dpr = Math.max(1, ctx.getTransform().a || 1)
-  let bw = Math.max(2, Math.ceil(box.w))
-  let bh = Math.max(2, Math.ceil(box.h))
+  let px_x = Math.floor(box.x*cur_dpr)
+  let px_y = Math.floor(box.y*cur_dpr)
+  let pw = Math.max(2, Math.ceil((box.x + box.w)*cur_dpr) - px_x)
+  let ph = Math.max(2, Math.ceil((box.y + box.h)*cur_dpr) - px_y)
   let sig_parts: string[] = [
-    `${cur_dpr}|${bw}x${bh}|${reserve_y}|${event_bg_op.toFixed(3)}|${scale.toFixed(3)}|${halo ? 1 : 0}|${opts.isLightMode ? 1 : 0}|${opts.title}|${opts.noDataLabel}|${palette.font_css}|${palette.axis_css}`,
+    `${cur_dpr}|${px_x},${px_y}|${pw}x${ph}|${reserve_y}|${event_bg_op.toFixed(3)}|${scale.toFixed(3)}|${halo ? 1 : 0}|${opts.isLightMode ? 1 : 0}|${opts.title}|${opts.noDataLabel}|${palette.font_css}|${palette.axis_css}`,
   ]
   for (let c = 0; c < columns.length; c++) {
     let items = columns[c].items
@@ -173,18 +177,18 @@ export function renderEventsBoxQuadrant (
   if (
     events_bitmap_cache &&
     events_bitmap_cache.sig === cache_sig &&
-    events_bitmap_cache.w === bw &&
-    events_bitmap_cache.h === bh &&
+    events_bitmap_cache.pw === pw &&
+    events_bitmap_cache.ph === ph &&
+    events_bitmap_cache.px_x === px_x &&
+    events_bitmap_cache.px_y === px_y &&
     events_bitmap_cache.dpr === cur_dpr
   ) {
-    ctx.drawImage(events_bitmap_cache.canvas, box.x, box.y, bw, bh)
-    for (let i = 0; i < events_bitmap_cache.hitTargets.length; i++) {
-      let ht = events_bitmap_cache.hitTargets[i]
-      opts.hitTargets.push({
-        ...ht,
-        rect: { h: ht.rect.h, w: ht.rect.w, x: ht.rect.x + box.x, y: ht.rect.y + box.y },
-      })
-    }
+    ctx.save()
+    ctx.setTransform(1, 0, 0, 1, 0, 0)
+    ctx.drawImage(events_bitmap_cache.canvas, px_x, px_y)
+    ctx.restore()
+    for (let i = 0; i < events_bitmap_cache.hitTargets.length; i++)
+      opts.hitTargets.push(events_bitmap_cache.hitTargets[i])
     return
   }
 
@@ -193,8 +197,6 @@ export function renderEventsBoxQuadrant (
   let target_hit_targets = opts.hitTargets
   let using_cache_canvas = false
   if (typeof document !== 'undefined') {
-    let pw = Math.max(2, Math.round(bw*cur_dpr))
-    let ph = Math.max(2, Math.round(bh*cur_dpr))
     if (!events_bitmap_cache) {
       let off_c = document.createElement('canvas')
       off_c.width = pw
@@ -205,10 +207,12 @@ export function renderEventsBoxQuadrant (
           canvas: off_c,
           ctx: off_ctx,
           dpr: cur_dpr,
-          h: bh,
           hitTargets: [],
+          ph,
+          pw,
+          px_x,
+          px_y,
           sig: '',
-          w: bw,
         }
       }
     }
@@ -218,11 +222,12 @@ export function renderEventsBoxQuadrant (
         events_bitmap_cache.canvas.height = ph
       }
       events_bitmap_cache.ctx.save()
-      events_bitmap_cache.ctx.setTransform(cur_dpr, 0, 0, cur_dpr, 0, 0)
-      events_bitmap_cache.ctx.clearRect(0, 0, bw, bh)
+      events_bitmap_cache.ctx.setTransform(1, 0, 0, 1, 0, 0)
+      events_bitmap_cache.ctx.clearRect(0, 0, pw, ph)
+      events_bitmap_cache.ctx.setTransform(cur_dpr, 0, 0, cur_dpr, -px_x, -px_y)
       events_bitmap_cache.hitTargets = []
       target_ctx = events_bitmap_cache.ctx
-      target_box = { h: box.h, w: box.w, x: 0, y: 0 }
+      target_box = box
       target_hit_targets = events_bitmap_cache.hitTargets
       using_cache_canvas = true
     }
@@ -480,17 +485,17 @@ export function renderEventsBoxQuadrant (
   if (using_cache_canvas && events_bitmap_cache) {
     events_bitmap_cache.ctx.restore()
     events_bitmap_cache.dpr = cur_dpr
-    events_bitmap_cache.h = bh
+    events_bitmap_cache.ph = ph
+    events_bitmap_cache.pw = pw
+    events_bitmap_cache.px_x = px_x
+    events_bitmap_cache.px_y = px_y
     events_bitmap_cache.sig = cache_sig
-    events_bitmap_cache.w = bw
-    arg0_ctx.drawImage(events_bitmap_cache.canvas, arg1_box.x, arg1_box.y, bw, bh)
-    for (let i = 0; i < events_bitmap_cache.hitTargets.length; i++) {
-      let ht = events_bitmap_cache.hitTargets[i]
-      opts.hitTargets.push({
-        ...ht,
-        rect: { h: ht.rect.h, w: ht.rect.w, x: ht.rect.x + arg1_box.x, y: ht.rect.y + arg1_box.y },
-      })
-    }
+    arg0_ctx.save()
+    arg0_ctx.setTransform(1, 0, 0, 1, 0, 0)
+    arg0_ctx.drawImage(events_bitmap_cache.canvas, px_x, px_y)
+    arg0_ctx.restore()
+    for (let i = 0; i < events_bitmap_cache.hitTargets.length; i++)
+      opts.hitTargets.push(events_bitmap_cache.hitTargets[i])
   }
 }
 

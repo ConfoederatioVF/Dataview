@@ -42,6 +42,7 @@ export interface RenderSliceSpec {
   backend: RenderEncoderBackendId
   bitrateBps: number
   codec: RenderVideoCodec
+  cq?: number
   dpr: number
   endFrameExclusive: number
   fpsDen: number

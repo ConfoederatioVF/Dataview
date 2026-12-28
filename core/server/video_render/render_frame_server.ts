@@ -108,9 +108,7 @@ function buildSliceFfmpegArgs (arg0_spec: SliceStreamSpec): string[] {
   //Function body
   if (spec.backend === 'webcodecs-nvenc') {
     let raw_fmt = spec.codec === 'hevc' ? 'hevc' : 'h264'
-    //Preserve native WebCodecs NVENC VUI colour metadata (bt709 / iec61966-2-1 / pc full-range)
-    //so decoders reconstruct exact sRGB Chromium colours without crushing blacks or clipping whites.
-    return [
+    let args = [
       '-y',
       '-hide_banner',
       '-loglevel', 'error',
@@ -119,9 +117,15 @@ function buildSliceFfmpegArgs (arg0_spec: SliceStreamSpec): string[] {
       '-f', raw_fmt,
       '-i', 'pipe:0',
       '-c:v', 'copy',
-      '-f', 'matroska',
-      spec.outputPath,
     ]
+    //Stamp exact CFR H.264 VUI timing metadata (tick_rate = 2*fps, fixed_frame_rate_flag = 1) so
+    //hardware decoders & players lock to rock-steady CFR without overwriting native full-range colour tags.
+    if (spec.codec === 'h264') {
+      let tick_rate = spec.fpsDen === 1 ? String(spec.fpsNum*2) : `${spec.fpsNum*2}/${spec.fpsDen}`
+      args.push('-bsf:v', `h264_metadata=tick_rate=${tick_rate}:fixed_frame_rate_flag=1`)
+    }
+    args.push('-f', 'matroska', spec.outputPath)
+    return args
   }
 
   let nvenc_codec = spec.codec === 'hevc'

@@ -111,7 +111,9 @@ export function buildHeadlessChromeArgs (
     '--use-gl=angle',
     '--use-angle=d3d11',
     '--enable-webgl',
+    '--enable-webgl2',
     '--ignore-gpu-blocklist',
+    '--disable-gpu-vsync',
     '--enable-accelerated-video-encode',
     '--disable-background-timer-throttling',
     '--disable-backgrounding-occluded-windows',
@@ -260,7 +262,7 @@ export class RenderWorkerPool {
     )
 
     let loaded = await page.evaluate(
-      (arg0_raw_json: string) => (window as any).__dataviewRenderDriver.loadSettingsJson(arg0_raw_json),
+      (arg0_raw_json: string) => (window as any).__dataviewRenderDriver.loadSettingsJson(arg0_raw_json, { skipInitialSeek: true }),
       this.options.rawSettingsJson
     )
     if (!loaded?.ok)
@@ -352,6 +354,7 @@ export class RenderWorkerPool {
                 backend: this.options.backend,
                 bitrateBps: this.options.bitrateBps,
                 codec: this.options.codec,
+                cq: this.options.cq,
                 dpr: this.options.dpr,
                 endFrameExclusive: item.slice.endFrameExclusive,
                 fpsDen: this.options.fpsDen,

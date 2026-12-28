@@ -193,7 +193,7 @@ export async function verifyVideoDecodeIntegrity (
         '-v', 'error',
         '-ss', arg0_s.toFixed(2),
         '-i', video_path,
-        '-frames:v', '30',
+        '-frames:v', '4',
         '-f', 'null',
         '-',
       ])

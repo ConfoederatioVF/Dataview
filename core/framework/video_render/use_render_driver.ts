@@ -480,9 +480,9 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
           return
         }
 
-        //Spin via zero-clamp MessageChannel macrotasks first (avoids Windows 15,6 ms setTimeout timer tick!)
-        //before gently backing off to setTimeout(1) only when waiting on async network/worker I/O.
-        if (fast_spins < 12) {
+        //Spin via zero-clamp MessageChannel macrotasks for the first 25 ms (avoiding Windows 15,6 ms
+        //setTimeout timer tick during fast local worker/GPU commits) before yielding gently.
+        if (fast_spins < 80 && (performance.now() - start_ms) < 25) {
           fast_spins++
           await yieldMacrotask()
         } else {
@@ -571,8 +571,9 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
 
       getDiagnostics: () => readDiagnostics(),
 
-      loadSettingsJson: async (arg0_raw_json: string) => {
+      loadSettingsJson: async (arg0_raw_json: string, arg1_options?: { skipInitialSeek?: boolean }) => {
         let cur = opts_ref.current
+        let skip_initial_seek = Boolean(arg1_options?.skipInitialSeek)
         last_rendered_map_key_ref.current = null
 
         //Wait for layer registry hydration before importing settings
@@ -601,8 +602,8 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         let parsed_sched = compilePlaybackSchedule(opts_ref.current.playbackScheduler.items)
         compiled_schedule_ref.current = parsed_sched
 
-        //Seek to start of schedule and verify full initial boot readiness (basemap + rasters + overlays + borders + Stadestér)
-        if (parsed_sched.length > 0) {
+        //Seek to start of schedule unless worker pool will immediately seek to its assigned slice start
+        if (!skip_initial_seek && parsed_sched.length > 0) {
           let tick0 = evaluateScheduleAtElapsedSec(0, parsed_sched, false)
           let first_interval = parsed_sched.find((arg0_s) => arg0_s.kind === 'interval')
           let init_year = first_interval ? fromContinuousTimelineYear(tick0.nextCont) : opts_ref.current.timelineYear
@@ -636,6 +637,7 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
           : new WebCodecsEncoderSink({
               bitrateBps: spec.bitrateBps,
               codec: spec.codec,
+              cq: spec.cq,
               fpsDen: spec.fpsDen,
               fpsNum: spec.fpsNum,
               height: spec.height,

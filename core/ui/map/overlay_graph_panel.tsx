@@ -678,6 +678,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
               pop_ne: [],
               pop_window_start: arg0_year,
               window_end: arg0_year,
+              window_start: arg0_year,
               world_gdp: 0,
               world_pop: 0,
             }

@@ -140,11 +140,12 @@ export function renderPopulationPyramidsQuadrant (
     let tk = AGE_AXIS_TICKS[i]
     let py = bandCenterY(tk.band_idx)
     if (app.showGridlines && tk.band_idx > 0) {
+      let py_snap = Math.floor(py + 1e-6) + 0.5
       ctx.strokeStyle = palette.grid_css
       ctx.lineWidth = 0.75
       ctx.beginPath()
-      ctx.moveTo(plot_x, Math.round(py) + 0.5)
-      ctx.lineTo(plot_x + plot_w, Math.round(py) + 0.5)
+      ctx.moveTo(plot_x, py_snap)
+      ctx.lineTo(plot_x + plot_w, py_snap)
       ctx.stroke()
     }
     drawCrispText(ctx, tk.label, plot_x - 4, py, palette.muted_font_css, palette, halo)
@@ -160,11 +161,12 @@ export function renderPopulationPyramidsQuadrant (
     let v = x_tick_vals[i]
     let px = center_x + (v/axis_max_pct)*half_w
     if (app.showGridlines && v !== 0) {
+      let px_snap = Math.floor(px + 1e-6) + 0.5
       ctx.strokeStyle = palette.grid_css
       ctx.lineWidth = 0.75
       ctx.beginPath()
-      ctx.moveTo(Math.round(px) + 0.5, plot_y)
-      ctx.lineTo(Math.round(px) + 0.5, plot_y + plot_h)
+      ctx.moveTo(px_snap, plot_y)
+      ctx.lineTo(px_snap, plot_y + plot_h)
       ctx.stroke()
     }
     ctx.textAlign = i === 0 ? 'left' : (i === x_tick_vals.length - 1 ? 'right' : 'center')

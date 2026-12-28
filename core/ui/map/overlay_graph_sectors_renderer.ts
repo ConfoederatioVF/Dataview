@@ -274,11 +274,12 @@ export function renderSectorsBarQuadrant (
         let tv = sub_ticks[ti]
         let gx = bx + (tv/100)*sub_bar_w
         if (app.showGridlines && tv === 50) {
+          let gx_snap = Math.floor(gx + 1e-6) + 0.5
           ctx.strokeStyle = palette.grid_css
           ctx.lineWidth = 0.75
           ctx.beginPath()
-          ctx.moveTo(Math.round(gx) + 0.5, body_top)
-          ctx.lineTo(Math.round(gx) + 0.5, body_top + body_h)
+          ctx.moveTo(gx_snap, body_top)
+          ctx.lineTo(gx_snap, body_top + body_h)
           ctx.stroke()
         }
         ctx.textAlign = ti === 0 ? 'left' : (ti === 2 ? 'right' : 'center')

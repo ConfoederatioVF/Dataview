@@ -880,11 +880,12 @@ function renderGiniBarQuadrant (
       continue
     let py = plot_y + plot_h - (tv/y_max)*plot_h
     if (app.showGridlines && tv > 0) {
+      let py_snap = Math.floor(py + 1e-6) + 0.5
       ctx.strokeStyle = palette.grid_css
       ctx.lineWidth = 0.75
       ctx.beginPath()
-      ctx.moveTo(plot_x, Math.round(py) + 0.5)
-      ctx.lineTo(plot_x + plot_w, Math.round(py) + 0.5)
+      ctx.moveTo(plot_x, py_snap)
+      ctx.lineTo(plot_x + plot_w, py_snap)
       ctx.stroke()
     }
     drawCrispText(ctx, `${tv}%`, plot_x - 4, py, palette.muted_font_css, palette, halo)
@@ -1104,45 +1105,55 @@ function renderLineQuadrant (
       return plot_x + Math.max(0, Math.min(1, frac))*plot_w
     }
 
-    //Horizontal gridlines + Y ticks
+    //Horizontal gridlines + Y ticks (snap with epsilon-guarded floor so IEEE-754 drift never flips .5 boundaries)
     let y_ticks = is_log ? log_scale!.ticks : lin_scale!.ticks
+    let y_tick_denom = Math.max(1, y_ticks.length - 1)
     bctx.font = `500 ${tick_sz}px ${FONT_FAMILY}`
     bctx.textAlign = 'right'
     bctx.textBaseline = 'middle'
     for (let i = 0; i < y_ticks.length; i++) {
       let tv = y_ticks[i]
-      let py = mapY(tv)
+      let py = is_log
+        ? mapY(tv)
+        : (plot_y + plot_h - (i/y_tick_denom)*plot_h)
+      let py_snap = Math.floor(py + 1e-6) + 0.5
       if (app.showGridlines && i > 0) {
         bctx.strokeStyle = palette.grid_css
         bctx.lineWidth = 0.75
         bctx.beginPath()
-        bctx.moveTo(plot_x, Math.round(py) + 0.5)
-        bctx.lineTo(plot_x + plot_w, Math.round(py) + 0.5)
+        bctx.moveTo(plot_x, py_snap)
+        bctx.lineTo(plot_x + plot_w, py_snap)
         bctx.stroke()
       }
       drawCrispText(bctx, formatEuropeanAbbrev(tv, 1), plot_x - 4, py, palette.muted_font_css, palette, halo)
     }
 
-    //X ticks (start, mid, end; collapse to single right-edge tick when window has zero span at start of timeline)
+    //X ticks (start, mid, end; compute invariant screen X directly so float mantissa cancellation
+    //in `(windowStart + span*0.5 - windowStart)/span` can never jitter the midpoint graticule by 1px)
     bctx.textBaseline = 'top'
     if (raw_span_x < 1e-6) {
       bctx.textAlign = 'right'
       drawCrispText(bctx, formatCompactOverlayYear(opts.windowEnd), plot_x + plot_w, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
     } else {
-      let mid_yr = opts.windowStart + span_x*0.5
-      let x_ticks = [opts.windowStart, mid_yr, opts.windowEnd]
+      let mid_yr = opts.windowStart + raw_span_x*0.5
+      let mid_x_px = Math.floor(plot_x + plot_w*0.5 + 1e-6)
+      let x_ticks: Array<{ align: CanvasTextAlign; drawGrid: boolean; tx: number; yr: number }> = [
+        { align: 'left', drawGrid: false, tx: plot_x, yr: opts.windowStart },
+        { align: 'center', drawGrid: true, tx: mid_x_px + 0.5, yr: mid_yr },
+        { align: 'right', drawGrid: false, tx: plot_x + plot_w, yr: opts.windowEnd },
+      ]
       for (let i = 0; i < x_ticks.length; i++) {
-        let tx = mapX(x_ticks[i])
-        if (app.showGridlines && i === 1) {
+        let tk = x_ticks[i]
+        if (app.showGridlines && tk.drawGrid) {
           bctx.strokeStyle = palette.grid_css
           bctx.lineWidth = 0.75
           bctx.beginPath()
-          bctx.moveTo(Math.round(tx) + 0.5, plot_y)
-          bctx.lineTo(Math.round(tx) + 0.5, plot_y + plot_h)
+          bctx.moveTo(tk.tx, plot_y)
+          bctx.lineTo(tk.tx, plot_y + plot_h)
           bctx.stroke()
         }
-        bctx.textAlign = i === 0 ? 'left' : (i === 2 ? 'right' : 'center')
-        drawCrispText(bctx, formatCompactOverlayYear(x_ticks[i]), tx, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
+        bctx.textAlign = tk.align
+        drawCrispText(bctx, formatCompactOverlayYear(tk.yr), tk.tx, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
       }
     }
 

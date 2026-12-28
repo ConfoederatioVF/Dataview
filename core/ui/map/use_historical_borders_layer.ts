@@ -16,6 +16,7 @@ import {
   createGpuPoolFillLayer,
   createGpuPoolStrokeLayer,
   getStandbyGpuTimelinePool,
+  resolveSubpixelStrokeStyle,
 } from './historical_borders_gpu_pool.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
@@ -324,28 +325,29 @@ function buildHistoricalBordersLayersInternal (
         }
 
         let stroke_data = getBinaryTierStrokeData(slice, arg1_tier_idx, projection)
+        let resolved_stroke = resolveSubpixelStrokeStyle(arg2_width, effective_line_alpha)
+        let resolved_round_joins = resolved_stroke.width > 2.0
         let exts = projection === 'Globe'
           ? (has_dash ? EXT_GLOBE_DASH : EXT_GLOBE)
           : (has_dash ? EXT_DASH : EXT_NONE)
         let path_props: any = {
           _pathType: 'open',
-          antialiasing: true,
           autoHighlight: false,
-          capRounded: use_round_joins,
+          capRounded: resolved_round_joins,
           coordinateSystem: coord_sys,
           data: stroke_data,
           extensions: exts,
-          getColor: [base_rgba[0], base_rgba[1], base_rgba[2], effective_line_alpha],
-          getWidth: arg2_width,
+          getColor: [base_rgba[0], base_rgba[1], base_rgba[2], resolved_stroke.alpha],
+          getWidth: resolved_stroke.width,
           id: arg0_id,
-          jointRounded: use_round_joins,
+          jointRounded: resolved_round_joins,
           parameters: { depthTest: false },
           pickable: false,
           updateTriggers: {
-            getColor: [stroke_color, effective_line_alpha],
-            getWidth: [arg2_width],
+            getColor: [stroke_color, resolved_stroke.alpha],
+            getWidth: [resolved_stroke.width],
           },
-          widthMinPixels: Math.min(0.75, arg2_width),
+          widthMinPixels: resolved_stroke.width,
           widthUnits: 'pixels',
         }
         if (has_dash) {
@@ -495,7 +497,6 @@ function buildHistoricalBordersLayersInternal (
             layers_array.push(
               new PathLayer({
                 _pathType: 'open',
-                antialiasing: true,
                 capRounded: true,
                 coordinateSystem: coord_sys,
                 data: sel_path,
@@ -523,7 +524,6 @@ function buildHistoricalBordersLayersInternal (
             layers_array.push(
               new PathLayer({
                 _pathType: 'open',
-                antialiasing: true,
                 capRounded: true,
                 coordinateSystem: coord_sys,
                 data: hov_path,
@@ -588,9 +588,16 @@ function buildHistoricalBordersLayersInternal (
   ): GeoJsonLayer {
     let tier_opts = arg4_tier_opts || {}
     let tier_fill = tier_opts.fillEnabled !== undefined ? tier_opts.fillEnabled : (fill_alpha > 0)
-    let tier_line_rgba: [number, number, number, number] = tier_opts.lineAlpha !== undefined
-      ? [base_rgba[0], base_rgba[1], base_rgba[2], Math.max(0, Math.min(255, Math.round(tier_opts.lineAlpha*stroke_alpha_scale)))]
-      : base_rgba
+    let raw_line_alpha = tier_opts.lineAlpha !== undefined
+      ? Math.max(0, Math.min(255, Math.round(tier_opts.lineAlpha*stroke_alpha_scale)))
+      : base_rgba[3]
+    let resolved_geo_stroke = resolveSubpixelStrokeStyle(arg2_width, raw_line_alpha)
+    let tier_line_rgba: [number, number, number, number] = [
+      base_rgba[0],
+      base_rgba[1],
+      base_rgba[2],
+      resolved_geo_stroke.alpha,
+    ]
     let tier_pickable = tier_opts.pickable !== undefined ? (tier_opts.pickable && !is_drawing) : !is_drawing
     let tier_stroked = tier_opts.strokeEnabled !== undefined ? (tier_opts.strokeEnabled && arg2_width > 0) : (arg2_width > 0)
     let has_dash = Boolean(arg3_dash && arg3_dash.length >= 2)
@@ -610,8 +617,8 @@ function buildHistoricalBordersLayersInternal (
       lineCapRounded: true,
       lineJointRounded: true,
       lineWidthUnits: 'pixels',
-      lineWidthMinPixels: tier_stroked ? Math.min(0.75, arg2_width) : 0,
-      getLineWidth: arg2_width,
+      lineWidthMinPixels: tier_stroked ? resolved_geo_stroke.width : 0,
+      getLineWidth: resolved_geo_stroke.width,
       getLineColor: tier_line_rgba,
       getFillColor: (arg0_d: any) => {
         let polity_color = arg0_d.properties?.polygonFill || arg0_d.properties?.fillColor || arg0_d.properties?.fill_color || arg0_d.properties?.symbol?.polygonFill || arg0_d.properties?.symbol?.fillColor || arg0_d.properties?.color
@@ -621,8 +628,8 @@ function buildHistoricalBordersLayersInternal (
       },
       updateTriggers: {
         getFillColor: [stroke_color, fill_opacity, clean_tag],
-        getLineColor: [stroke_color, tier_opts.lineAlpha ?? 200, clean_tag],
-        getLineWidth: [arg2_width],
+        getLineColor: [stroke_color, resolved_geo_stroke.alpha, clean_tag],
+        getLineWidth: [resolved_geo_stroke.width],
       },
       onClick: (arg0_info: any) => {
         if (is_drawing)

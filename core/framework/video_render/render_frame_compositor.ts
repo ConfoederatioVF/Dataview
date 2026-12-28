@@ -645,9 +645,9 @@ export class RenderFrameCompositor {
         continue
       this.window_rect_cache.set(h.windowId, rect)
       //Snap overlay window backing stores to exact integer physical pixels (1:1 native copy) matching
-      //Chromium's DOM layer compositor so thin lines and text never undergo half-pixel bilinear resampling.
-      let px = Math.round(rect.left*this.dpr)
-      let py = Math.round(rect.top*this.dpr)
+      //Chromium Blink's round-half-down layout pixel snapper so thin lines and text never blur or shift 1px.
+      let px = Math.ceil(rect.left*this.dpr - 0.5)
+      let py = Math.ceil(rect.top*this.dpr - 0.5)
       let pw = h.canvas.width
       let ph = h.canvas.height
       if (!need_full_map_blit) {

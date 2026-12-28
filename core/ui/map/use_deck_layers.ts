@@ -72,6 +72,7 @@ import {
   buildStadesterCityLayers,
   buildStadesterCityPoints,
 } from './deck_stadester_layers.ts'
+import { syncLabelsWithLiveBorders } from './live_border_capital_sync.ts'
 import {
   filterStadesterLabelsInScreenspace,
   type ScreenspaceOccupiedBox,
@@ -482,6 +483,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       visible_label_cities.sort(compareLabelsByPriorityAsc)
     }
 
+    //Guarantee 100% frame-exact capital city colour & active-polity sync against live historical borders
+    //(including mid-year sub-annual polity colour/regime changes while Stadestér plays annual STADTL1 frames).
+    if (!is_pure_subadmin_dataset && options.historicalBordersData)
+      visible_label_cities = syncLabelsWithLiveBorders(visible_label_cities, options.historicalBordersData)
+
     //Prefixed National Labels mode: prefix capitals with abbreviated country name (e.g. `(Ghana) Koumbi Saleh`, `(Pr.) Berlin`)
     //and deduplicate city-states cleanly (e.g. `(Pate)`, not `(Pate) Pate`).
     if (isPrefixedNationalLabelsActive(options.historicalBordersConfig)) {
@@ -509,11 +515,13 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   }, [
     is_cities_enabled,
     is_labels_visible,
+    is_pure_subadmin_dataset,
     is_reconciled_in_worker,
     options.historicalBordersConfig?.enabled,
     options.historicalBordersConfig?.overlaysEnabled,
     options.historicalBordersConfig?.prefixedNationalLabels,
     options.historicalBordersConfig?.showNationalLabels,
+    options.historicalBordersData,
     options.stadesterLabels,
     projection,
     border_lookup,
@@ -1351,7 +1359,6 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       layers_array.push(
         new PathLayer({
           id: `graticule-layer-${projection}`,
-          antialiasing: true,
           data: graticule_paths,
           extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
           getPath: (d: any) => d.path,

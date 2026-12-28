@@ -371,7 +371,9 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
       try {
         let deck_wrap = (window as any).deck
         let deck_inst = (deck_wrap && deck_wrap.deck) ? deck_wrap.deck : deck_wrap
-        if (deck_inst && typeof deck_inst.redraw === 'function')
+        if (deck_inst && typeof deck_inst._drawLayers === 'function')
+          deck_inst._drawLayers('render-driver-sync')
+        else if (deck_inst && typeof deck_inst.redraw === 'function')
           deck_inst.redraw('render-driver-frame')
       } catch {}
     }
@@ -405,9 +407,19 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         let diag = readDiagnostics()
 
         let borders_ok = true
+        let border_data_ready = true
         if (cur.historicalBordersConfig.enabled) {
           if (expected.borderYear < -3500) {
-            borders_ok = diag.bordersReady
+            let pre_border_ok = (
+              diag.borderYear !== null &&
+              diag.borderYear < -3500
+            )
+            let pre_deck_ok = (
+              is_preroll ||
+              (win_any.__deckRenderedBorderYear !== null && win_any.__deckRenderedBorderYear < -3500)
+            )
+            border_data_ready = diag.bordersReady && pre_border_ok
+            borders_ok = border_data_ready && pre_deck_ok
           } else {
             let v_from = diag.borderValidFromTs
             let v_until = diag.borderValidUntilTs
@@ -421,19 +433,30 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
               expected.borderTargetTs >= v_from! &&
               expected.borderTargetTs < v_until!
             )
+            let expected_tag = (win_any.__renderDriverStatus?.borderTag ?? null)
+            let deck_tag_ok = (
+              expected_tag === null ||
+              win_any.__deckRenderedBorderTag === expected_tag
+            )
             let deck_border_synced = (
               is_preroll ||
-              (win_any.__deckRenderedBorderYear !== null && win_any.__deckRenderedBorderYear === diag.borderYear)
+              (
+                win_any.__deckRenderedBorderYear !== null &&
+                win_any.__deckRenderedBorderYear === diag.borderYear &&
+                deck_tag_ok
+              )
             )
             //For sub-annual borders (`!isAnnualBorders`), require exact timestamp-interval coverage so
             //same-year border changes never exit prematurely before the new slice arrives.
             if (!expected.isAnnualBorders && has_valid_interval) {
-              borders_ok = diag.bordersReady && covers_ts && deck_border_synced
+              border_data_ready = diag.bordersReady && covers_ts
+              borders_ok = border_data_ready && deck_border_synced
             } else {
               let matches_year = (
                 diag.borderYear === expected.borderYear &&
                 (is_preroll || win_any.__deckRenderedBorderYear === expected.borderYear)
               )
+              border_data_ready = diag.bordersReady && (covers_ts || diag.borderYear === expected.borderYear)
               borders_ok = diag.bordersReady && (covers_ts || matches_year) && deck_border_synced
             }
           }
@@ -459,24 +482,46 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         let overlays_ok = !require_initial || diag.overlayWindowsReady
         let basemap_ok = !require_initial || diag.basemapReady
         let fonts_ok = !require_initial || diag.fontsReady
+        let commit_rev_ok = (
+          is_preroll ||
+          (
+            typeof win_any.__mapCommittedRev === 'number' &&
+            win_any.__deckRenderedCommitRev === win_any.__mapCommittedRev &&
+            (
+              !cur.historicalBordersConfig.enabled ||
+              win_any.__mapCommittedBorderTag === (rs.borderTag ?? null)
+            )
+          )
+        )
 
-        //If React already committed updated layers for this target state but Deck.gl hasn't redrawn yet,
-        //invoke synchronous Deck.gl redraw immediately (zero 17 ms VSync wait!)
-        if (!is_preroll && diag.layersLoaded && rasters_ok && stadester_data_ok && diag.bordersReady && (!stadester_deck_ok || (cur.historicalBordersConfig.enabled && win_any.__deckRenderedBorderYear !== diag.borderYear))) {
+        //Once React has committed the target data/layers into <DeckGL> (useLayoutEffect),
+        //invoke synchronous WebGL2 draw immediately (zero 17 ms VSync wait and zero stale-frame race!)
+        if (
+          !is_preroll &&
+          diag.layersLoaded &&
+          rasters_ok &&
+          stadester_data_ok &&
+          border_data_ready &&
+          (!stadester_deck_ok || !borders_ok || !commit_rev_ok)
+        ) {
           forceDeckRedraw()
           await yieldMacrotask()
           fast_spins = 0
           continue
         }
 
-        if (diag.layersLoaded && borders_ok && stadester_ok && rasters_ok && overlays_ok && basemap_ok && fonts_ok) {
+        if (diag.layersLoaded && borders_ok && stadester_ok && rasters_ok && overlays_ok && basemap_ok && fonts_ok && commit_rev_ok) {
           if (is_preroll) {
             await yieldMacrotask()
             return
           }
-          //Only invoke a final synchronous draw if Deck.gl has not already redrawn during this step
-          if (Number(win_any.__deckRenderCount || 0) <= initial_deck_count)
+          //Guarantee WebGL2 framebuffer reflects the exact committed revision before compositor snapshot
+          if (
+            Number(win_any.__deckRenderCount || 0) <= initial_deck_count ||
+            win_any.__deckRenderedCommitRev !== win_any.__mapCommittedRev
+          ) {
             forceDeckRedraw()
+          }
           return
         }
 

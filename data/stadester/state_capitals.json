@@ -36094,10 +36094,10 @@
       {
         "city": "Merv",
         "coords": [
-          61.8303,
-          37.5938
+          62.19,
+          37.66
         ],
-        "key": "Mary-Turkmenistan",
+        "key": "Merv-Turkmenistan",
         "start": "201.1.1",
         "start_frac": 201,
         "stop": "224.4.28",

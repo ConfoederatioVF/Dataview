@@ -68,7 +68,7 @@ let DECK_TOUCH_EVENT_RECOGNIZER_OPTIONS = {
 }
 let EMPTY_ARRAY: any[] = []
 let NOOP_FN = () => { }
-let RENDER_DRIVER_DEVICE_PROPS: any = { webgl: { preserveDrawingBuffer: true } }
+let RENDER_DRIVER_DEVICE_PROPS: any = { webgl: { antialias: true, preserveDrawingBuffer: true } }
 let cached_equal_earth_land_geo_json: any = null
 let cached_land_geo_json: any = null
 let land_geo_json_promise: Promise<any> | null = null
@@ -1276,24 +1276,39 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     wireMeta: stadester_wire_meta,
     year: timeline_year || 1950,
   })
-  let border_render_meta_ref = useRef<{ dataset: string | null; year: number | null }>({
-    dataset: null,
-    year: null,
-  })
-  border_render_meta_ref.current = {
+  let pending_border_meta = {
     dataset: is_historical_borders_active ? border_dataset : null,
+    tag: is_historical_borders_active ? (historical_borders_result.bordersData?.tag ?? null) : null,
     year: is_historical_borders_active
       ? (historical_borders_result.bordersData?.year ?? historical_borders_result.bordersData?.binary?.year ?? null)
       : null,
   }
-  let stadester_render_meta_ref = useRef<{ dateKey: string | null; year: number | null }>({
-    dateKey: worker_result.renderedDateKey,
-    year: worker_result.renderedYear,
-  })
-  stadester_render_meta_ref.current = {
+  let pending_stadester_meta = {
     dateKey: worker_result.renderedDateKey,
     year: worker_result.renderedYear,
   }
+  let border_render_meta_ref = useRef<{ dataset: string | null; tag: string | null; year: number | null }>({
+    dataset: null,
+    tag: null,
+    year: null,
+  })
+  let stadester_render_meta_ref = useRef<{ dateKey: string | null; year: number | null }>({
+    dateKey: null,
+    year: null,
+  })
+  let committed_map_rev_ref = useRef<number>(0)
+  //Commit render metadata ONLY in useLayoutEffect (after child <DeckGL> has called deck.setProps({ layers }))
+  //so stray rAF draws occurring before React commits can never stamp stale frame metadata as rendered.
+  useLayoutEffect(() => {
+    committed_map_rev_ref.current++
+    border_render_meta_ref.current = pending_border_meta
+    stadester_render_meta_ref.current = pending_stadester_meta
+    if (typeof window !== 'undefined') {
+      let win_any = window as any
+      win_any.__mapCommittedRev = committed_map_rev_ref.current
+      win_any.__mapCommittedBorderTag = pending_border_meta.tag
+    }
+  })
   let expected_stadester_date = resolveStadesterDateQuery(timeline_year || 1950, is_playing, playback_speed)
   let expected_stadester_max_cities = (stadester_config?.maxCities !== undefined) ? stadester_config.maxCities : 4000
   let max_cities_matches = (
@@ -1445,6 +1460,9 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       (arg0_e) => Boolean(arg0_e?.raster && arg0_e.raster.width > 0 && arg0_e.raster.height > 0 && !arg0_e.raster.isLodPreview)
     )
     win_any.__renderDriverStatus = {
+      borderTag: is_historical_borders_active
+        ? (historical_borders_result.bordersData?.tag ?? null)
+        : null,
       borderValidFromTs: is_historical_borders_active
         ? (historical_borders_result.bordersData?.binary?.valid_from_ts ?? null)
         : null,
@@ -1894,7 +1912,9 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       let win_any = window as any
       win_any.__deckRenderCount = (win_any.__deckRenderCount || 0) + 1
       win_any.__deckRendered = true
+      win_any.__deckRenderedCommitRev = committed_map_rev_ref.current
       win_any.__deckRenderedBorderDataset = border_render_meta_ref.current.dataset
+      win_any.__deckRenderedBorderTag = border_render_meta_ref.current.tag
       win_any.__deckRenderedBorderYear = border_render_meta_ref.current.year
       win_any.__deckRenderedStadesterDateKey = stadester_render_meta_ref.current.dateKey
       win_any.__deckRenderedStadesterYear = stadester_render_meta_ref.current.year

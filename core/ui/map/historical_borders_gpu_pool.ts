@@ -259,6 +259,46 @@ export interface GpuPoolStrokeLayerOptions {
 }
 
 /**
+ * Resolves opacity-based sub-1px stroke rendering for Deck.gl border layers.
+ *
+ * Clamps rendered stroke width to at least 1,0 physical pixel (`1 / dpr` CSS px) while scaling
+ * stroke alpha linearly by `requested_width / clamped_width` so lines thinner than 1px render
+ * smoothly via opacity and hardware MSAA instead of collapsing into broken sub-pixel hairlines.
+ *
+ * @param {number} arg0_width_css_px
+ * @param {number} arg1_alpha_u8
+ *
+ * @returns {{ alpha: number; width: number }}
+ */
+export function resolveSubpixelStrokeStyle (
+  arg0_width_css_px: number,
+  arg1_alpha_u8: number
+): { alpha: number; width: number } {
+  //Convert from parameters
+  let alpha_u8 = Math.max(0, Math.min(255, Number(arg1_alpha_u8) || 0))
+  let width_css = Number(arg0_width_css_px) || 0
+
+  //Guard clauses
+  if (width_css <= 0 || alpha_u8 <= 0)
+    return { alpha: 0, width: 0 }
+
+  //Declare local instance variables
+  let dpr = (typeof window !== 'undefined' && Number.isFinite(window.devicePixelRatio) && window.devicePixelRatio > 0)
+    ? window.devicePixelRatio
+    : 1
+  let min_css_width = 1/dpr
+
+  //Function body
+  if (width_css < min_css_width) {
+    let scaled_alpha = Math.max(1, Math.min(255, Math.round(alpha_u8*(width_css/min_css_width))))
+    return { alpha: scaled_alpha, width: min_css_width }
+  }
+
+  //Return statement
+  return { alpha: Math.round(alpha_u8), width: width_css }
+}
+
+/**
  * Creates a GPU-resident deduplicated timeline stroke `PathLayer` backed by `TimelineBitmaskCullExtension`.
  *
  * @param {GpuPoolStrokeLayerOptions} arg0_opts
@@ -275,30 +315,30 @@ export function createGpuPoolStrokeLayer (arg0_opts: GpuPoolStrokeLayerOptions):
     ? (has_dash ? EXT_GLOBE_DASH_TIMELINE : EXT_GLOBE_TIMELINE)
     : (has_dash ? EXT_DASH_TIMELINE : EXT_TIMELINE)
   let pool_stroke_data = getGpuPoolStrokeData(o.pool, o.projection, o.tier_idx ?? 0)
-  let use_round_joins = o.width > 2.0
+  let resolved_stroke = resolveSubpixelStrokeStyle(o.width, o.line_alpha)
+  let use_round_joins = resolved_stroke.width > 2.0
 
   //Function body
   let props: any = {
     _pathType: 'open',
-    antialiasing: true,
     autoHighlight: false,
     capRounded: use_round_joins,
     coordinateSystem: o.coord_sys,
     data: pool_stroke_data,
     extensions: pool_exts,
-    getColor: [o.base_rgba[0], o.base_rgba[1], o.base_rgba[2], o.line_alpha],
-    getWidth: o.width,
+    getColor: [o.base_rgba[0], o.base_rgba[1], o.base_rgba[2], resolved_stroke.alpha],
+    getWidth: resolved_stroke.width,
     id: `${o.id}-tl`,
     jointRounded: use_round_joins,
     parameters: { depthTest: false },
     pickable: false,
     timelineFrameIndex: o.frame_idx,
     updateTriggers: {
-      getColor: [o.stroke_color, o.line_alpha],
-      getWidth: [o.width],
+      getColor: [o.stroke_color, resolved_stroke.alpha],
+      getWidth: [resolved_stroke.width],
     },
     visible: o.visible,
-    widthMinPixels: Math.min(0.75, o.width),
+    widthMinPixels: resolved_stroke.width,
     widthUnits: 'pixels',
   }
   if (has_dash) {

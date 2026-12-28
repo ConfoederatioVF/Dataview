@@ -595,9 +595,7 @@ export function buildRenderPlan (arg0_options: BuildRenderPlanOptions): RenderPl
         break
     }
 
-    let ts_start = formatFilenameTimestamp(c_start_sec)
-    let ts_end = formatFilenameTimestamp(c_end_sec)
-    let filename = `${preset_name}_chunk_${String(chunk_idx + 1).padStart(2, '0')}_${ts_start}_${ts_end}.${opts.format}`
+    let filename = `${preset_name}_${chunk_idx + 1}.${opts.format}`
 
     chunks.push({
       chunkIndex: chunk_idx,

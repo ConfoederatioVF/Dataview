@@ -848,7 +848,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
                 options.stadesterConfig?.capitalConstantColor,
                 label_bg_color,
                 label_opacity,
-                is_playing ? null : options.polity_features,
+                visible_label_cities,
               ],
               getPixelOffset: [
                 label_font_scale,
@@ -862,10 +862,11 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
                 options.stadesterConfig?.capitalConstantColor,
                 label_bg_color,
                 label_opacity,
-                is_playing ? null : options.polity_features,
+                visible_label_cities,
               ],
               isUnderlined: [
                 enable_underlines,
+                visible_label_cities,
               ],
             },
             getPixelOffset: (d: any) => (

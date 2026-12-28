@@ -406,7 +406,7 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
 
         let borders_ok = true
         let border_data_ready = true
-        if (cur.historicalBordersConfig.enabled) {
+        if (!is_preroll && cur.historicalBordersConfig.enabled) {
           let v_from = diag.borderValidFromTs
           let v_until = diag.borderValidUntilTs
           let has_valid_interval = (
@@ -473,7 +473,7 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         let stadester_ok = stadester_data_ok && stadester_deck_ok
 
         let loaded_raster_sig = typeof rs.loadedRasterSig === 'string' ? rs.loadedRasterSig : ''
-        let rasters_data_ok = (
+        let rasters_data_ok = is_preroll || (
           diag.multiRasterReady &&
           (!expected.rasterSig || loaded_raster_sig === expected.rasterSig)
         )
@@ -536,9 +536,9 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
           return
         }
 
-        //Spin via zero-clamp MessageChannel macrotasks for the first 25 ms (avoiding Windows 15,6 ms
+        //Spin via zero-clamp MessageChannel macrotasks for the first 80 ms (avoiding Windows 15,6 ms
         //setTimeout timer tick during fast local worker/GPU commits) before yielding gently.
-        if (fast_spins < 80 && (performance.now() - start_ms) < 25) {
+        if (fast_spins < 240 && (performance.now() - start_ms) < 80) {
           fast_spins++
           await yieldMacrotask()
         } else {
@@ -596,9 +596,16 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
 
         //Optional pre-roll to settle Stadestér temporal label hysteresis identically to continuous playback
         let preroll = opts.prerollSteps || []
-        for (let i = 0; i < preroll.length; i++) {
-          let ps = preroll[i]
-          await stepMapToYear(ps.year, ps.playbackSpeed, ps.playbackYearsPerSec, 30000, true, i === 0, true)
+        if (preroll.length > 0) {
+          ;(window as any).__renderDriverIsPreroll = true
+          try {
+            for (let i = 0; i < preroll.length; i++) {
+              let ps = preroll[i]
+              await stepMapToYear(ps.year, ps.playbackSpeed, ps.playbackYearsPerSec, 30000, true, i === 0, true)
+            }
+          } finally {
+            ;(window as any).__renderDriverIsPreroll = false
+          }
         }
 
         let tick = evaluateScheduleAtElapsedSec(arg0_elapsed_sec, schedule, false)
@@ -747,9 +754,16 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
           await sink.init()
 
           //Pre-roll chronological years to warm Stadestér label temporal hysteresis smoothly across slice seams
-          for (let i = 0; i < spec.prerollSteps.length; i++) {
-            let ps = spec.prerollSteps[i]
-            await stepMapToYear(ps.year, ps.playbackSpeed, ps.playbackYearsPerSec, spec.frameReadyTimeoutMs, true, i === 0, true)
+          if (spec.prerollSteps.length > 0) {
+            ;(window as any).__renderDriverIsPreroll = true
+            try {
+              for (let i = 0; i < spec.prerollSteps.length; i++) {
+                let ps = spec.prerollSteps[i]
+                await stepMapToYear(ps.year, ps.playbackSpeed, ps.playbackYearsPerSec, spec.frameReadyTimeoutMs, true, i === 0, true)
+              }
+            } finally {
+              ;(window as any).__renderDriverIsPreroll = false
+            }
           }
 
           let prev_frame_visual_sig = ''

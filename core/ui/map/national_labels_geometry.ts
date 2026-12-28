@@ -34,6 +34,7 @@ export interface PolygonComponentInfo {
   centroidLat: number
   centroidLon: number
   ring: number[][]
+  ringFlat?: Float32Array
 }
 
 export interface PolityPolygonGroup {
@@ -44,12 +45,165 @@ export interface PolityPolygonGroup {
   totalAreaKm2: number
 }
 
+interface PolitySpatialGridEntry {
+  comp: PolygonComponentInfo
+  stateId: string
+}
+
+let AUTHALIC_RADIUS_SQ = 40589753.1288
 let DEG_TO_RAD = Math.PI/180
 let EXCLAVE_COASTAL_BUFFER_KM = 220
 let EXCLAVE_ISOLATED_MIN_DIST_KM = 450
 let EXCLAVE_ISOLATED_MIN_KM2 = 1500
 let EXCLAVE_MAJOR_MIN_KM2 = 25000
+let GRID_COLS = 72
+let GRID_ROWS = 36
 let national_candidates_cache = new WeakMap<object, { candidates: NationalLabelCandidate[]; groups: PolityPolygonGroup[] }>()
+let spatial_grid_cache = new WeakMap<PolityPolygonGroup[], Array<PolitySpatialGridEntry[] | null>>()
+
+
+/**
+ * Analyses a flat strided exterior ring directly from a binary DVSB `Float32Array` buffer,
+ * rejecting sub-120 km² islets via a conservative bbox upper bound before allocating any arrays.
+ *
+ * @param {Float32Array} arg0_positions
+ * @param {number} arg1_v_start
+ * @param {number} arg2_v_end
+ * @param {number} arg3_stride
+ *
+ * @returns {PolygonComponentInfo | null}
+ */
+function analyseFlatBinaryRing (
+  arg0_positions: Float32Array,
+  arg1_v_start: number,
+  arg2_v_end: number,
+  arg3_stride: number
+): PolygonComponentInfo | null {
+  //Convert from parameters
+  let pos = arg0_positions
+  let stride = arg3_stride
+  let v_end = arg2_v_end
+  let v_start = arg1_v_start
+
+  //Declare local instance variables
+  let area_sum = 0
+  let cx_sum = 0
+  let cy_sum = 0
+  let max_lat = -Infinity
+  let max_lon = -Infinity
+  let min_lat = Infinity
+  let min_lon = Infinity
+  let n_pts = 0
+  let prev_x = 0
+  let prev_y = 0
+
+  //Function body
+  for (let v = v_start; v < v_end; v += stride) {
+    let x0 = pos[v*2]
+    let y0 = pos[v*2 + 1]
+    if (x0 < min_lon) min_lon = x0
+    if (x0 > max_lon) max_lon = x0
+    if (y0 < min_lat) min_lat = y0
+    if (y0 > max_lat) max_lat = y0
+    if (n_pts > 0) {
+      let cross = prev_x*y0 - x0*prev_y
+      area_sum += cross
+      cx_sum += (prev_x + x0)*cross
+      cy_sum += (prev_y + y0)*cross
+    }
+    prev_x = x0
+    prev_y = y0
+    n_pts++
+  }
+
+  if (n_pts < 3)
+    return null
+
+  let span_lon = max_lon - min_lon
+  let span_lat = max_lat - min_lat
+  if (span_lon <= 0.001 || span_lat <= 0.001)
+    return null
+
+  //Conservative spherical bounding-box upper bound rejects ~70% of tiny islets with zero heap allocations
+  if (span_lon <= 180) {
+    let min_abs_lat = (min_lat <= 0 && max_lat >= 0) ? 0 : Math.min(Math.abs(min_lat), Math.abs(max_lat))
+    let max_bbox_km2 = span_lon*111.4*Math.cos(min_abs_lat*DEG_TO_RAD)*span_lat*111.4
+    if (max_bbox_km2 < 110)
+      return null
+  }
+
+  //Exact WGS84 authalic spherical ring area directly from strided Float32Array (identical to calculateRingArea)
+  let last_v = v_start + (n_pts - 1)*stride
+  let is_closed = (
+    n_pts > 3 &&
+    pos[v_start*2] === pos[last_v*2] &&
+    pos[v_start*2 + 1] === pos[last_v*2 + 1]
+  )
+  let eff_pts = is_closed ? (n_pts - 1) : n_pts
+  if (eff_pts < 3)
+    return null
+
+  let solid_sum = 0
+  let two_pi = 2*Math.PI
+  for (let i = 0; i < eff_pts; i++) {
+    let v1 = v_start + ((i === 0 ? eff_pts - 1 : i - 1)*stride)
+    let v2 = v_start + i*stride
+    let v3 = v_start + ((i === eff_pts - 1 ? 0 : i + 1)*stride)
+    let d_lambda = (pos[v3*2] - pos[v1*2])*DEG_TO_RAD
+    if (d_lambda > Math.PI)
+      d_lambda -= two_pi*Math.ceil((d_lambda - Math.PI)/two_pi)
+    else if (d_lambda < -Math.PI)
+      d_lambda += two_pi*Math.ceil((-Math.PI - d_lambda)/two_pi)
+    solid_sum += d_lambda*Math.sin(pos[v2*2 + 1]*DEG_TO_RAD)
+  }
+
+  let solid_angle = Math.abs(solid_sum)*0.5
+  if (solid_angle > two_pi)
+    solid_angle = 4*Math.PI - solid_angle
+  let area_km2 = solid_angle*AUTHALIC_RADIUS_SQ
+  if (!Number.isFinite(area_km2) || area_km2 < 120)
+    return null
+
+  let ring_flat = new Float32Array(n_pts*2)
+  let dst = 0
+  for (let v = v_start; v < v_end; v += stride) {
+    ring_flat[dst++] = pos[v*2]
+    ring_flat[dst++] = pos[v*2 + 1]
+  }
+
+  let c_lon = Math.abs(area_sum) > 1e-9 ? cx_sum/(3*area_sum) : (min_lon + max_lon)*0.5
+  let c_lat = Math.abs(area_sum) > 1e-9 ? cy_sum/(3*area_sum) : (min_lat + max_lat)*0.5
+
+  if (!Number.isFinite(c_lon) || !Number.isFinite(c_lat) || !isPointInRingFlat(c_lon, c_lat, ring_flat)) {
+    let found = false
+    for (let gy = 1; gy <= 3 && !found; gy++) {
+      let ty = min_lat + (span_lat*gy)/4
+      for (let gx = 1; gx <= 3; gx++) {
+        let tx = min_lon + (span_lon*gx)/4
+        if (isPointInRingFlat(tx, ty, ring_flat)) {
+          c_lon = tx
+          c_lat = ty
+          found = true
+          break
+        }
+      }
+    }
+    if (!found) {
+      c_lon = (min_lon + max_lon)*0.5
+      c_lat = (min_lat + max_lat)*0.5
+    }
+  }
+
+  //Return statement
+  return {
+    areaKm2: area_km2,
+    bbox: [min_lon, min_lat, max_lon, max_lat],
+    centroidLat: c_lat,
+    centroidLon: c_lon,
+    ring: [],
+    ringFlat: ring_flat,
+  }
+}
 
 
 /**
@@ -180,15 +334,14 @@ export function extractAdm0PolityGroups (arg0_borders_data: any): PolityPolygonG
   //Declare local instance variables
   let by_key = new Map<string, PolityPolygonGroup>()
 
-  let addRingForPolity = (
+  let addComponentForPolity = (
     arg0_key: string,
     arg1_state_id: string,
     arg2_name: string,
     arg3_color: string,
-    arg4_ring: number[][]
+    arg4_comp: PolygonComponentInfo | null
   ) => {
-    let comp = analyseExteriorRing(arg4_ring)
-    if (!comp || comp.areaKm2 < 120)
+    if (!arg4_comp || arg4_comp.areaKm2 < 120)
       return
     let grp = by_key.get(arg0_key)
     if (!grp) {
@@ -201,16 +354,28 @@ export function extractAdm0PolityGroups (arg0_borders_data: any): PolityPolygonG
       }
       by_key.set(arg0_key, grp)
     }
-    grp.components.push(comp)
-    grp.totalAreaKm2 += comp.areaKm2
+    grp.components.push(arg4_comp)
+    grp.totalAreaKm2 += arg4_comp.areaKm2
+  }
+
+  let addRingForPolity = (
+    arg0_key: string,
+    arg1_state_id: string,
+    arg2_name: string,
+    arg3_color: string,
+    arg4_ring: number[][]
+  ) => {
+    addComponentForPolity(arg0_key, arg1_state_id, arg2_name, arg3_color, analyseExteriorRing(arg4_ring))
   }
 
   //Function body
   //Path A: Binary DVSB slice (high-performance ADM0 / unified borders)
   let bin: SubadminBinarySlice | undefined = borders_data.binary
   if (bin && bin.feature_count > 0 && bin.positions && bin.feature_poly_starts && bin.poly_ring_starts && bin.ring_vert_starts) {
-    let f_count = bin.feature_count
-    for (let f = 0; f < f_count; f++) {
+    let tier0 = bin.tiers?.[0]
+    let f_start = tier0 ? tier0.feat_start : 0
+    let f_end = tier0 ? Math.min(bin.feature_count, tier0.feat_start + tier0.feat_count) : bin.feature_count
+    for (let f = f_start; f < f_end; f++) {
       let adm_level = bin.feature_adm_levels ? bin.feature_adm_levels[f] : 0
       if (adm_level !== 0)
         continue
@@ -241,17 +406,14 @@ export function extractAdm0PolityGroups (arg0_borders_data: any): PolityPolygonG
           continue
         let v_start = bin.ring_vert_starts[r0]
         let v_end = bin.ring_vert_starts[r0 + 1]
-        if (v_end - v_start < 3)
-          continue
-        let ring: number[][] = []
-        //Subsample huge coastlines mildly (>400 vertices) for instant O(1) area/centroid checks
         let v_count = v_end - v_start
+        if (v_count < 3)
+          continue
+        //Subsample huge coastlines mildly (>400 vertices) for instant O(1) area/centroid checks
         let stride = v_count > 400 ? Math.max(1, Math.floor(v_count/240)) : 1
-        for (let v = v_start; v < v_end; v += stride) {
-          ring.push([bin.positions[v*2], bin.positions[v*2 + 1]])
-        }
-        if (ring.length >= 3)
-          addRingForPolity(key, sid, name, color_str, ring)
+        let comp = analyseFlatBinaryRing(bin.positions, v_start, v_end, stride)
+        if (comp)
+          addComponentForPolity(key, sid, name, color_str, comp)
       }
     }
   } else if (Array.isArray(borders_data.features)) {
@@ -424,6 +586,59 @@ export function getCachedNationalCandidates (
 
 
 /**
+ * Builds or retrieves a 5° × 5° spatial hash grid indexing every polity component bbox for O(1)
+ * mathematically exact point-in-other-polity queries.
+ *
+ * @param {PolityPolygonGroup[]} arg0_groups
+ *
+ * @returns {Array<PolitySpatialGridEntry[] | null>}
+ */
+function getOrBuildSpatialGrid (arg0_groups: PolityPolygonGroup[]): Array<PolitySpatialGridEntry[] | null> {
+  //Convert from parameters
+  let groups = arg0_groups
+
+  //Guard clauses
+  let cached = spatial_grid_cache.get(groups)
+  if (cached)
+    return cached
+
+  //Declare local instance variables
+  let grid: Array<PolitySpatialGridEntry[] | null> = new Array(GRID_COLS*GRID_ROWS).fill(null)
+
+  //Function body
+  for (let i = 0; i < groups.length; i++) {
+    let g = groups[i]
+    let sid = g.stateId
+    let comps = g.components
+    for (let c = 0; c < comps.length; c++) {
+      let comp = comps[c]
+      let bb = comp.bbox
+      let c_min_x = Math.max(0, Math.min(GRID_COLS - 1, Math.floor((bb[0] + 180)*0.2)))
+      let c_max_x = Math.max(0, Math.min(GRID_COLS - 1, Math.floor((bb[2] + 180)*0.2)))
+      let c_min_y = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor((bb[1] + 90)*0.2)))
+      let c_max_y = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor((bb[3] + 90)*0.2)))
+      let entry: PolitySpatialGridEntry = { comp, stateId: sid }
+      for (let gy = c_min_y; gy <= c_max_y; gy++) {
+        let row_off = gy*GRID_COLS
+        for (let gx = c_min_x; gx <= c_max_x; gx++) {
+          let cell_idx = row_off + gx
+          let bucket = grid[cell_idx]
+          if (!bucket)
+            grid[cell_idx] = [entry]
+          else
+            bucket.push(entry)
+        }
+      }
+    }
+  }
+  spatial_grid_cache.set(groups, grid)
+
+  //Return statement
+  return grid
+}
+
+
+/**
  * Checks whether a candidate lon/lat lies inside any OTHER polity's bounding box & exterior ring.
  *
  * @param {number} arg0_lon
@@ -445,23 +660,69 @@ export function isPointInAnyOtherPolity (
   let lon = arg0_lon
   let own_sid = arg2_own_state_id
 
+  //Guard clauses
+  if (!groups || groups.length === 0)
+    return false
+
+  //Declare local instance variables
+  let grid = getOrBuildSpatialGrid(groups)
+  let qx = Math.max(0, Math.min(GRID_COLS - 1, Math.floor((lon + 180)*0.2)))
+  let qy = Math.max(0, Math.min(GRID_ROWS - 1, Math.floor((lat + 90)*0.2)))
+  let bucket = grid[qy*GRID_COLS + qx]
+
+  if (!bucket)
+    return false
+
   //Function body
-  for (let i = 0; i < groups.length; i++) {
-    let g = groups[i]
-    if (g.stateId === own_sid)
+  for (let i = 0; i < bucket.length; i++) {
+    let entry = bucket[i]
+    if (entry.stateId === own_sid)
       continue
-    for (let c = 0; c < g.components.length; c++) {
-      let comp = g.components[c]
-      let [x0, y0, x1, y1] = comp.bbox
-      if (lon < x0 || lon > x1 || lat < y0 || lat > y1)
-        continue
-      if (isPointInRing(lon, lat, comp.ring))
-        return true
-    }
+    let comp = entry.comp
+    let bb = comp.bbox
+    if (lon < bb[0] || lon > bb[2] || lat < bb[1] || lat > bb[3])
+      continue
+    if (comp.ringFlat ? isPointInRingFlat(lon, lat, comp.ringFlat) : isPointInRing(lon, lat, comp.ring))
+      return true
   }
 
   //Return statement
   return false
+}
+
+
+/**
+ * Point-in-ring ray-casting test over a flat `[lon0, lat0, lon1, lat1, ...]` Float32Array.
+ *
+ * @param {number} arg0_lon
+ * @param {number} arg1_lat
+ * @param {Float32Array} arg2_ring_flat
+ *
+ * @returns {boolean}
+ */
+function isPointInRingFlat (arg0_lon: number, arg1_lat: number, arg2_ring_flat: Float32Array): boolean {
+  //Convert from parameters
+  let lat = arg1_lat
+  let lon = arg0_lon
+  let ring = arg2_ring_flat
+
+  //Declare local instance variables
+  let inside = false
+  let n = ring.length >>> 1
+
+  //Function body
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    let xi = ring[i*2]
+    let yi = ring[i*2 + 1]
+    let xj = ring[j*2]
+    let yj = ring[j*2 + 1]
+    let intersect = ((yi > lat) !== (yj > lat)) && (lon < ((xj - xi)*(lat - yi))/((yj - yi) || 1e-12) + xi)
+    if (intersect)
+      inside = !inside
+  }
+
+  //Return statement
+  return inside
 }
 
 

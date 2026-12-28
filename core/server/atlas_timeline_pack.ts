@@ -372,6 +372,8 @@ function buildTimelineYearList (arg0_start_year: number, arg1_end_year: number, 
 }
 
 
+let inflight_atlas_packs = new Map<string, Promise<Buffer | null>>()
+
 /**
  * Assembles a deduplicated `DVTL1` binary timeline pack across `[startYear..endYear]` directly from compiled DVSB v3/v2 archives.
  *
@@ -386,8 +388,6 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
   //Declare local instance variables
   let bbox = opts.bbox
   let dataset = normaliseBorderDatasetId(opts.dataset, 'defacto_borders')
-  let get_full_state_by_id = opts.getFullStateById || getStateById
-  let get_state_by_id = opts.getStateById || getStateById
   let step = Math.max(1, Math.min(200, Math.round(opts.step ?? 1)))
   let zoom = opts.zoom ?? 0
 
@@ -408,6 +408,55 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
   let cached = getCachedAtlasTimelinePack(cache_key)
   if (cached)
     return cached
+
+  let existing_inflight = inflight_atlas_packs.get(cache_key)
+  if (existing_inflight)
+    return existing_inflight
+
+  let shared_promise = buildAtlasTimelinePackUncachedAsync(
+    opts.background ? opts : { ...opts, signal: undefined },
+    spec,
+    cache_key,
+    step
+  ).finally(() => {
+    if (inflight_atlas_packs.get(cache_key) === shared_promise)
+      inflight_atlas_packs.delete(cache_key)
+  })
+  inflight_atlas_packs.set(cache_key, shared_promise)
+
+  //Return statement
+  return shared_promise
+}
+
+
+/**
+ * Internal uncached assembler for a deduplicated `DVTL1` binary timeline pack.
+ *
+ * @param {AtlasTimelinePackInput} arg0_opts
+ * @param {any} arg1_spec
+ * @param {string} arg2_cache_key
+ * @param {number} arg3_step
+ *
+ * @returns {Promise<Buffer | null>}
+ */
+async function buildAtlasTimelinePackUncachedAsync (
+  arg0_opts: AtlasTimelinePackInput,
+  arg1_spec: any,
+  arg2_cache_key: string,
+  arg3_step: number
+): Promise<Buffer | null> {
+  //Convert from parameters
+  let cache_key = arg2_cache_key
+  let opts = arg0_opts
+  let spec = arg1_spec
+  let step = arg3_step
+
+  //Declare local instance variables
+  let bbox = opts.bbox
+  let get_full_state_by_id = opts.getFullStateById || getStateById
+  let get_state_by_id = opts.getStateById || getStateById
+
+  //Function body
 
   let { levels, max_per_level } = await ensureSubadminLevelsAsync(spec.level_names, spec.max_per_level)
   if (levels.length === 0 || opts.signal?.aborted)
@@ -559,6 +608,18 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
         out_valid_until = ts + 1440
     } else if (is_subannual && (!Number.isFinite(out_valid_until) || out_valid_until <= ts)) {
       out_valid_until = ts + 1440
+    }
+
+    //Sub-annual playback queries midnight-aligned daily timestamps (00:00); snap any intra-day
+    //expiration (e.g. 23:59) up to the next midnight (00:00) so 1-minute phantom slices never
+    //collide with the day's primary 00:00 cache key or deadlock the readiness barrier.
+    if (is_subannual && Number.isFinite(out_valid_until) && out_valid_until > ts) {
+      let conv_u = UfDate.convertTimestampToDate(out_valid_until)
+      if (conv_u.hour !== 0 || conv_u.minute !== 0) {
+        let u_yr = conv_u.year === 0 ? 1 : conv_u.year
+        let day_midnight_u = UfDate.getTimestamp({ day: conv_u.day, hour: 0, minute: 0, month: conv_u.month, year: u_yr })
+        out_valid_until = Math.max(ts + 1440, day_midnight_u + 1440)
+      }
     }
 
     frames.push({

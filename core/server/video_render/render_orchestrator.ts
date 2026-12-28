@@ -362,8 +362,24 @@ export async function runRegionRenderJob (arg0_options: RenderRegionJobOptions):
       await pool.dispose()
     await frame_server.stop()
     if (preview_server) {
+      let srv_any = preview_server.httpServer as any
       await new Promise<void>((arg0_resolve) => {
-        preview_server!.httpServer.close(() => arg0_resolve())
+        let settled = false
+        let finish = () => {
+          if (settled)
+            return
+          settled = true
+          arg0_resolve()
+        }
+        let close_timer = setTimeout(finish, 2000)
+        preview_server!.httpServer.close(() => {
+          clearTimeout(close_timer)
+          finish()
+        })
+        if (typeof srv_any.closeIdleConnections === 'function')
+          srv_any.closeIdleConnections()
+        if (typeof srv_any.closeAllConnections === 'function')
+          srv_any.closeAllConnections()
       })
     }
   }

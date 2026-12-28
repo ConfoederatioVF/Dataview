@@ -551,9 +551,11 @@ export function syncLabelsWithLiveBorders (
         pickBestLiveCapitalCandidate(idx.capitalByKey.get(normalizePrimaryCityKeyCached(c_id)), lon, lat)
     }
     if (!live_cap) {
-      let name_probes = [lbl.name, lbl.shortName]
-      for (let n_i = 0; n_i < name_probes.length && !live_cap; n_i++) {
-        let raw_n = typeof name_probes[n_i] === 'string' ? name_probes[n_i].trim() : ''
+      let raw_name = typeof lbl.name === 'string' ? lbl.name.trim() : ''
+      let raw_short = typeof lbl.shortName === 'string' ? lbl.shortName.trim() : ''
+      let probe_count = (raw_short && raw_short !== raw_name) ? 2 : 1
+      for (let n_i = 0; n_i < probe_count && !live_cap; n_i++) {
+        let raw_n = n_i === 0 ? raw_name : raw_short
         if (!raw_n)
           continue
         let low_n = raw_n.toLowerCase()

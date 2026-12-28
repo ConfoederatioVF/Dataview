@@ -240,6 +240,15 @@ function resolveDefaultPoolNameBuf (
  *
  * @returns {Promise<Buffer | null>}
  */
+let inflight_stadester_packs = new Map<string, Promise<Buffer | null>>()
+
+/**
+ * Builds a deduplicated `STADTL01` binary timeline pack across `[startYear..endYear]`.
+ *
+ * @param {StadesterTimelinePackInput} arg0_opts
+ *
+ * @returns {Promise<Buffer | null>}
+ */
 export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimelinePackInput): Promise<Buffer | null> {
   //Convert from parameters
   let opts = arg0_opts
@@ -256,7 +265,7 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
   if (years.length === 0)
     return null
 
-  let border_dataset = (
+  let border_dataset: 'defacto_borders' | 'dejure_borders' = (
     opts.borderDataset === 'dejure_borders' ||
     opts.borderDataset === 'simplified_borders' ||
     opts.borderDataset === 'statistical_borders'
@@ -273,6 +282,72 @@ export async function buildStadesterTimelinePackAsync (arg0_opts: StadesterTimel
   let cached = getCachedStadesterTimelinePack(cache_key)
   if (cached)
     return cached
+
+  let existing_inflight = inflight_stadester_packs.get(cache_key)
+  if (existing_inflight)
+    return existing_inflight
+
+  let shared_promise = buildStadesterTimelinePackUncachedAsync(
+    opts,
+    store,
+    cache_key,
+    border_dataset,
+    years,
+    min_pop,
+    max_cities,
+    include_aliases,
+    dataset,
+    step
+  ).finally(() => {
+    if (inflight_stadester_packs.get(cache_key) === shared_promise)
+      inflight_stadester_packs.delete(cache_key)
+  })
+  inflight_stadester_packs.set(cache_key, shared_promise)
+
+  //Return statement
+  return shared_promise
+}
+
+
+/**
+ * Internal uncached builder for a deduplicated `STADTL01` binary timeline pack.
+ *
+ * @param {StadesterTimelinePackInput} arg0_opts
+ * @param {any} arg1_store
+ * @param {string} arg2_cache_key
+ * @param {'defacto_borders' | 'dejure_borders'} arg3_border_dataset
+ * @param {number[]} arg4_years
+ * @param {number} arg5_min_pop
+ * @param {number} arg6_max_cities
+ * @param {boolean} arg7_include_aliases
+ * @param {string} arg8_dataset
+ * @param {number} arg9_step
+ *
+ * @returns {Promise<Buffer | null>}
+ */
+async function buildStadesterTimelinePackUncachedAsync (
+  arg0_opts: StadesterTimelinePackInput,
+  arg1_store: any,
+  arg2_cache_key: string,
+  arg3_border_dataset: 'defacto_borders' | 'dejure_borders',
+  arg4_years: number[],
+  arg5_min_pop: number,
+  arg6_max_cities: number,
+  arg7_include_aliases: boolean,
+  arg8_dataset: string,
+  arg9_step: number
+): Promise<Buffer | null> {
+  //Convert from parameters
+  let border_dataset = arg3_border_dataset
+  let cache_key = arg2_cache_key
+  let dataset = arg8_dataset
+  let include_aliases = arg7_include_aliases
+  let max_cities = arg6_max_cities
+  let min_pop = arg5_min_pop
+  let opts = arg0_opts.background ? arg0_opts : { ...arg0_opts, isCancelled: undefined }
+  let step = arg9_step
+  let store = arg1_store
+  let years = arg4_years
 
   //Function body
   let accel = getStoreAccel(store)

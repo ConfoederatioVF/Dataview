@@ -258,6 +258,8 @@ export let useHistoricalBorders = function (
     let target = latest_target_ref.current
     if (!is_active_ref.current)
       return
+    if (typeof window !== 'undefined' && (window as any).__renderDriverIsPreroll)
+      return
     let is_bin = isBinaryBorderDataset(target.dataset)
 
     //Compute freshest already-cached valid frame up to current head for head-recency gating & stale-fetch abortion
@@ -371,16 +373,18 @@ export let useHistoricalBorders = function (
     }
 
     //1b. Skip duplicate per-slice borders.bin briefly while a covering annual or sub-annual DVTL1 pack is actively arriving,
-    //but never starve the playhead if a pack takes longer than 1,5 s to emit the current frame
+    //but never starve the playhead if a pack takes longer than 1,5 s (or 12 s in deterministic RenderDriver mode)
     let active_tl = active_timeline_window_ref.current
     let active_tl_age = active_tl ? (Date.now() - active_tl.started_ms) : 0
+    let is_render_driver_win = typeof window !== 'undefined' && Boolean((window as any).__dataviewRenderDriver)
+    let active_tl_wait_ms = is_render_driver_win ? 12000 : 1500
     if (
       is_bin &&
-      has_loaded_ref.current &&
+      (has_loaded_ref.current || is_render_driver_win) &&
       target.is_playing &&
       active_tl &&
       active_tl.mode !== 'idle_prewarm' &&
-      active_tl_age < 1500 &&
+      active_tl_age < active_tl_wait_ms &&
       active_tl.dataset === target.dataset &&
       active_tl.zoom_tag === target.zoom_tag &&
       (
@@ -710,7 +714,9 @@ export let useHistoricalBorders = function (
 
         for (let i = 0; i < arg0_slices.length; i++) {
           let sl = arg0_slices[i]
-          let f_key = `${dataset}:${sl.year}-${sl.month}-${sl.day}:${zoom_tag}:${overscan_bbox_key}`
+          let day_mid_ts = UfDate.getTimestamp({ day: sl.day, hour: 0, minute: 0, month: sl.month, year: sl.year })
+          let subday_suffix = (Number.isFinite(sl.timestamp) && sl.timestamp > day_mid_ts) ? `@${Math.round(sl.timestamp)}` : ''
+          let f_key = `${dataset}:${sl.year}-${sl.month}-${sl.day}${subday_suffix}:${zoom_tag}:${overscan_bbox_key}`
           let entry = wrapBinarySliceAsBordersCollection(sl, f_key)
           setClientBordersCacheEntry(f_key, entry, {
             dataset, loaded_bbox: win_bbox, slice_key: f_key,
@@ -877,6 +883,21 @@ export let useHistoricalBorders = function (
     if (is_prefetch && timeline_in_flight_ref.current.size > 0)
       return 'busy'
 
+    //Do NOT abort an in-flight subannual pack that already starts at or before `start_ts` within the same forward range
+    let cur_tl = active_timeline_window_ref.current
+    if (
+      cur_tl &&
+      cur_tl.mode === 'subannual' &&
+      cur_tl.dataset === dataset &&
+      cur_tl.zoom_tag === zoom_tag &&
+      cur_tl.start_ts !== undefined &&
+      rounded_ts >= cur_tl.start_ts &&
+      rounded_ts <= cur_tl.start_ts + 525960*10 &&
+      timeline_in_flight_ref.current.has(cur_tl.key)
+    ) {
+      return 'busy'
+    }
+
     if (timeline_ctrl_ref.current) {
       try { timeline_ctrl_ref.current.abort() } catch {}
       timeline_ctrl_ref.current = null
@@ -894,7 +915,7 @@ export let useHistoricalBorders = function (
       dataset,
       end_y: e_y,
       is_subadmin,
-      max_frames: is_render_driver_win ? 192 : 96,
+      max_frames: is_render_driver_win ? 128 : 96,
       min_z0,
       min_z1,
       min_z2,
@@ -939,7 +960,9 @@ export let useHistoricalBorders = function (
 
         for (let i = 0; i < arg0_slices.length; i++) {
           let sl = arg0_slices[i]
-          let f_key = `${dataset}:${sl.year}-${sl.month}-${sl.day}:${zoom_tag}:${overscan_bbox_key}`
+          let day_mid_ts = UfDate.getTimestamp({ day: sl.day, hour: 0, minute: 0, month: sl.month, year: sl.year })
+          let subday_suffix = (Number.isFinite(sl.timestamp) && sl.timestamp > day_mid_ts) ? `@${Math.round(sl.timestamp)}` : ''
+          let f_key = `${dataset}:${sl.year}-${sl.month}-${sl.day}${subday_suffix}:${zoom_tag}:${overscan_bbox_key}`
           let entry = wrapBinarySliceAsBordersCollection(sl, f_key)
           setClientBordersCacheEntry(f_key, entry, {
             dataset,
@@ -1050,6 +1073,8 @@ export let useHistoricalBorders = function (
   useLayoutEffect(() => {
     if (!is_active || !is_binary_ds || !is_playing || is_annual_playback || is_mobile)
       return
+    if (typeof window !== 'undefined' && (window as any).__renderDriverIsPreroll)
+      return
     let covered = findCoveringClientBordersEntry(dataset, zoom_tag, overscan_bbox_ref.current, target_ts, true)
     if (!covered || !covered.coll.binary?.gpu_timeline_pool) {
       request_subannual_timeline_pack(target_ts, false)
@@ -1065,7 +1090,9 @@ export let useHistoricalBorders = function (
     ) {
       let span = cov.end_ts - cov.start_ts
       let rem = cov.end_ts - target_ts
-      if (rem <= span*0.35) {
+      let is_render_driver_win = typeof window !== 'undefined' && Boolean((window as any).__dataviewRenderDriver)
+      let prefetch_rem_ratio = is_render_driver_win ? 0.85 : 0.35
+      if (rem <= span*prefetch_rem_ratio) {
         let max_ts = UfDate.getTimestamp({ day: 31, hour: 0, minute: 0, month: 12, year: 2026 })
         if (cov.end_ts <= max_ts)
           request_subannual_timeline_pack(cov.end_ts, true)

@@ -191,6 +191,7 @@ export async function verifyVideoDecodeIntegrity (
       runFfmpegCommand([
         '-hide_banner',
         '-v', 'error',
+        '-noaccurate_seek',
         '-ss', arg0_s.toFixed(2),
         '-i', video_path,
         '-frames:v', '4',

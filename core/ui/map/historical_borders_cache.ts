@@ -300,7 +300,7 @@ export function estimateBordersCollectionBytes (arg0_coll: HistoricalBordersColl
     return Math.max(65536, (coll?.features?.length || 0)*512)
 
   //Function body
-  total_bytes = (bin.byte_length || 0) + (bin.positions?.byteLength || 0)
+  total_bytes = Math.max(bin.byte_length || 0, bin.positions?.byteLength || 0)
   if (bin.equal_earth_fill_positions)
     total_bytes += bin.equal_earth_fill_positions.byteLength
   if (bin.equal_earth_positions)
@@ -553,11 +553,12 @@ export function setClientBordersCacheEntry (
   let incoming_pool_bytes = (incoming_pool && !gpu_pool_ref_counts.has(incoming_pool))
     ? estimateGpuTimelinePoolBytes(incoming_pool)
     : 0
-  let max_binary_entries = constrained ? 16 : 200
-  let max_bytes = constrained ? 48*1024*1024 : 220*1024*1024
-  let max_single_binary_entries = constrained ? 8 : 24
-  let max_total_entries = constrained ? 64 : 280
-  let is_incoming_single_binary = Boolean(value.binary && !incoming_pool)
+  let is_render_driver_win = typeof window !== 'undefined' && Boolean((window as any).__dataviewRenderDriver)
+  let max_binary_entries = constrained ? 16 : (is_render_driver_win ? 640 : 200)
+  let max_bytes = constrained ? 48*1024*1024 : (is_render_driver_win ? 1536*1024*1024 : 220*1024*1024)
+  let max_single_binary_entries = constrained ? 8 : (is_render_driver_win ? 128 : 24)
+  let max_total_entries = constrained ? 64 : (is_render_driver_win ? 720 : 280)
+  let is_incoming_single_binary = Boolean(value.binary && !incoming_pool && value.binary.feature_count > 0)
 
   //Function body
   //Never allow a non-GPU-pool single slice to clobber an already-cached GPU-pool slice for the exact same key
@@ -585,17 +586,17 @@ export function setClientBordersCacheEntry (
   let countSingleBinaryEntries = () => {
     let single_cnt = 0
     client_borders_cache.forEach((arg0_item) => {
-      if (arg0_item?.binary && !arg0_item.binary.gpu_timeline_pool)
+      if (arg0_item?.binary && !arg0_item.binary.gpu_timeline_pool && arg0_item.binary.feature_count > 0)
         single_cnt++
     })
     return single_cnt
   }
 
   //Evict oldest heavy single-slice binary entries first when daily playback crosses the single-slice cap
-  while (is_incoming_single_binary && countSingleBinaryEntries() >= max_single_binary_entries) {
+  for (; is_incoming_single_binary && countSingleBinaryEntries() >= max_single_binary_entries;) {
     let oldest_single_k: string | undefined
     for (let [k_item, v_item] of client_borders_cache.entries()) {
-      if (v_item?.binary && !v_item.binary.gpu_timeline_pool) {
+      if (v_item?.binary && !v_item.binary.gpu_timeline_pool && v_item.binary.feature_count > 0) {
         oldest_single_k = k_item
         break
       }
@@ -606,10 +607,10 @@ export function setClientBordersCacheEntry (
       break
   }
 
-  while (
+  for (;
     client_borders_cache.size >= max_total_entries ||
     (client_borders_cache.size > 0 && (client_borders_cache_bytes + entry_bytes + incoming_pool_bytes > max_bytes)) ||
-    (value.binary && countBinaryEntries() >= max_binary_entries)
+    (value.binary && countBinaryEntries() >= max_binary_entries);
   ) {
     let oldest_k = client_borders_cache.keys().next().value
     if (oldest_k !== undefined)

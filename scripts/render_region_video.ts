@@ -236,6 +236,7 @@ async function main (): Promise<void> {
       `AGG=${result.aggregateFps.toFixed(1)} fps (${result.realtimeMultiplier.toFixed(2)}x RT) | out=${result.outputDir} ===`
     )
   }
+  process.exit(0)
 }
 
 main().catch((arg0_err) => {

@@ -6,7 +6,7 @@
   chunk_duration_sec: 3600,
 
   // Default output root directory for Project Icarus regional renders
-  default_output_root: "E:/Videos/project_icarus/region_settings/v2_renders",
+  default_output_root: "E:/Videos/project_icarus/v2_renders",
 
   // Default profile key (3840x2160 @ smooth 30 fps)
   default_profile: "icarus_4k_30",

@@ -278,7 +278,10 @@ let GOVERNED_DROP_PREPOSITIONS = new Set<string>([
   'da', 'de', 'del', 'della', 'des', 'di', 'do', 'du', 'for', 'in', 'la', 'le', 'les', 'of', 'on', 'the', 'to',
 ])
 
+let ABBREVIATE_POLITY_CACHE = new Map<string, string>()
+let MAX_SHORT_NAME_CACHE = 8192
 let PRE_TITLE_DETERMINERS = new Set<string>(['a', 'an', 'the'])
+let SHORTEN_POLITY_CACHE = new Map<string, string>()
 
 let TRAILING_TRUNCATION_STRIP_TOKENS = new Set<string>([
   '&', 'a', 'al', 'am', 'an', 'and', 'at', 'bei', 'bin', 'by', 'da', 'das', 'de', 'del',
@@ -330,17 +333,28 @@ export function shortenPolityName (arg0_name: string): string {
   //Guard clauses
   if (!raw)
     return 'Unknown'
+  let cached = SHORTEN_POLITY_CACHE.get(raw)
+  if (cached !== undefined)
+    return cached
 
   //Declare local instance variables
   let full_brit = normaliseBritishSpelling(raw)
   let exact_full = SHORT_NAMES_DATA.exactOverrides[full_brit.toLowerCase()]
-  if (exact_full)
+  if (exact_full) {
+    if (SHORTEN_POLITY_CACHE.size >= MAX_SHORT_NAME_CACHE)
+      SHORTEN_POLITY_CACHE.clear()
+    SHORTEN_POLITY_CACHE.set(raw, exact_full)
     return exact_full
+  }
 
   let cleaned = full_brit.replace(/\s*\([^)]*\)\s*$/, '').trim()
   let exact = SHORT_NAMES_DATA.exactOverrides[cleaned.toLowerCase()]
-  if (exact)
+  if (exact) {
+    if (SHORTEN_POLITY_CACHE.size >= MAX_SHORT_NAME_CACHE)
+      SHORTEN_POLITY_CACHE.clear()
+    SHORTEN_POLITY_CACHE.set(raw, exact)
     return exact
+  }
 
   //Function body
   //Drop classified formal governmental/feudal/administrative title tokens along with any
@@ -495,8 +509,13 @@ export function shortenPolityName (arg0_name: string): string {
       s = s.slice(0, 17).replace(/[\s.,;:-]+$/, '') + '.'
   }
 
+  let result = s || raw
+  if (SHORTEN_POLITY_CACHE.size >= MAX_SHORT_NAME_CACHE)
+    SHORTEN_POLITY_CACHE.clear()
+  SHORTEN_POLITY_CACHE.set(raw, result)
+
   //Return statement
-  return s || raw
+  return result
 }
 
 
@@ -516,45 +535,50 @@ export function abbreviatePolityName (arg0_name: string): string {
   //Guard clauses
   if (!raw)
     return ''
+  let cached = ABBREVIATE_POLITY_CACHE.get(raw)
+  if (cached !== undefined)
+    return cached
 
   //Declare local instance variables
   let cleaned = normaliseBritishSpelling(raw.replace(/\s*\([^)]*\)\s*$/, '').trim())
   let lower_clean = cleaned.toLowerCase()
   let short_name = shortenPolityName(cleaned)
   let lower_short = short_name.toLowerCase()
+  let out = ''
 
   //Function body
-  if (ABBREVIATION_MAP[lower_clean])
-    return ABBREVIATION_MAP[lower_clean]
-  if (ABBREVIATION_MAP[lower_short])
-    return ABBREVIATION_MAP[lower_short]
+  if (ABBREVIATION_MAP[lower_clean]) {
+    out = ABBREVIATION_MAP[lower_clean]
+  } else if (ABBREVIATION_MAP[lower_short]) {
+    out = ABBREVIATION_MAP[lower_short]
+  } else if (short_name.length <= 5 && !short_name.endsWith('.')) {
+    //If already <= 5 chars cleanly (e.g. UK, USA, Ming, Qing, Rome, Mali, Inca, Siam), use verbatim
+    out = short_name === 'USA' ? 'US' : short_name
+  } else {
+    //Multi-word names: build uppercase acronym up to 4 chars if >= 2 meaningful words
+    let words = short_name
+      .replace(/[….,]/g, ' ')
+      .split(/[\s-]+/)
+      .filter((arg0_w) => arg0_w.length > 0 && !/^(of|the|and|de|la|el|al|du|des)$/i.test(arg0_w))
 
-  //If already <= 5 chars cleanly (e.g. UK, USA, Ming, Qing, Rome, Mali, Inca, Siam), use verbatim
-  if (short_name.length <= 5 && !short_name.endsWith('.')) {
-    if (short_name === 'USA')
-      return 'US'
-    return short_name
+    if (words.length >= 2) {
+      let initials = words.slice(0, 4).map((arg0_w) => arg0_w[0].toUpperCase()).join('')
+      if (initials.length >= 2 && initials.length <= 5)
+        out = initials
+    }
+    if (!out) {
+      //Single-word fallback: first 3 letters + trailing dot (strictly <= 5 chars)
+      let base_word = (words[0] || short_name).replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '')
+      out = base_word.length <= 4 ? `${base_word}.` : `${base_word.slice(0, 3)}.`
+    }
   }
 
-  //Multi-word names: build uppercase acronym up to 4 chars if >= 2 meaningful words
-  let words = short_name
-    .replace(/[….,]/g, ' ')
-    .split(/[\s-]+/)
-    .filter((arg0_w) => arg0_w.length > 0 && !/^(of|the|and|de|la|el|al|du|des)$/i.test(arg0_w))
-
-  if (words.length >= 2) {
-    let initials = words.slice(0, 4).map((arg0_w) => arg0_w[0].toUpperCase()).join('')
-    if (initials.length >= 2 && initials.length <= 5)
-      return initials
-  }
-
-  //Single-word fallback: first 3 letters + trailing dot (strictly <= 5 chars)
-  let base_word = (words[0] || short_name).replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '')
-  if (base_word.length <= 4)
-    return `${base_word}.`
+  if (ABBREVIATE_POLITY_CACHE.size >= MAX_SHORT_NAME_CACHE)
+    ABBREVIATE_POLITY_CACHE.clear()
+  ABBREVIATE_POLITY_CACHE.set(raw, out)
 
   //Return statement
-  return `${base_word.slice(0, 3)}.`
+  return out
 }
 
 

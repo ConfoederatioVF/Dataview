@@ -362,9 +362,7 @@ export class RenderWorkerPool {
             try {
               if (!browser || !page || !browser.connected || slices_on_browser >= recycle_limit) {
                 await closeBrowser()
-                let init_yr = item.slice.prerollSteps.length > 0
-                  ? item.slice.prerollSteps[0].year
-                  : item.slice.startYear
+                let init_yr = item.slice.startYear
                 let launched = await this.launchPreparedWorker(worker_id, init_yr)
                 browser = launched.browser
                 page = launched.page

@@ -62,7 +62,7 @@ export let DEFAULT_VIDEO_RENDER_PROFILE: VideoRenderProfileConfig = {
 export let DEFAULT_VIDEO_RENDER_CONFIG: VideoRenderConfig = {
   chunk_duration_sec: 3600,
   default_backend: 'webcodecs-nvenc',
-  default_output_root: 'E:/Videos/project_icarus/v3_renders',
+  default_output_root: 'E:/Videos/project_icarus/v2_renders',
   default_profile: 'icarus_4k_23976',
   default_region_settings_dir: 'E:/Videos/project_icarus/region_settings',
   default_workers: 4,

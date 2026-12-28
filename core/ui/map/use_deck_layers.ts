@@ -392,6 +392,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     return patch_map
   }, [is_reconciled_in_worker, capital_source_points, border_lookup, authoritative_capitals_by_city])
 
+  let prev_reconciled_input_ref = useRef<any[] | undefined>(undefined)
+  let prev_reconciled_output_ref = useRef<any[] | null>(null)
   let reconciled_stadester_labels = useMemo(() => {
     if (!is_cities_enabled || !is_labels_visible || !options.stadesterLabels || options.stadesterLabels.length === 0)
       return []
@@ -489,27 +491,71 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       visible_label_cities = syncLabelsWithLiveBorders(visible_label_cities, options.historicalBordersData)
 
     //Prefixed National Labels mode: prefix capitals with abbreviated country name (e.g. `(Ghana) Koumbi Saleh`, `(Pr.) Berlin`)
-    //and deduplicate city-states cleanly (e.g. `(Pate)`, not `(Pate) Pate`).
+    //and deduplicate city-states cleanly (e.g. `(Pate)`, not `(Pate) Pate`). Copy-on-write to preserve array identity when unchanged.
     if (isPrefixedNationalLabelsActive(options.historicalBordersConfig)) {
-      visible_label_cities = visible_label_cities.map((arg0_lbl: any) => {
-        if (!arg0_lbl || !arg0_lbl.isCapital)
-          return arg0_lbl
-        let polity_name = String(arg0_lbl.capital_state_name || arg0_lbl.capitalOf || '').trim()
-        if (!polity_name)
-          return arg0_lbl
-        let formatted_text = formatPrefixedCapitalNationalLabel(polity_name, arg0_lbl.shortName, [
-          arg0_lbl.name,
-          arg0_lbl.other_names,
-          arg0_lbl.historical_names,
-        ])
-        if (formatted_text === arg0_lbl.shortName)
-          return arg0_lbl
-        return {
-          ...arg0_lbl,
-          shortName: formatted_text,
+      let any_prefixed = false
+      let prefixed_out: any[] | null = null
+      for (let i = 0; i < visible_label_cities.length; i++) {
+        let lbl = visible_label_cities[i]
+        let next_lbl = lbl
+        if (lbl && lbl.isCapital) {
+          let polity_name = String(lbl.capital_state_name || lbl.capitalOf || '').trim()
+          if (polity_name) {
+            let formatted_text = formatPrefixedCapitalNationalLabel(polity_name, lbl.shortName, [
+              lbl.name,
+              lbl.other_names,
+              lbl.historical_names,
+            ])
+            if (formatted_text !== lbl.shortName)
+              next_lbl = { ...lbl, shortName: formatted_text }
+          }
         }
-      })
+        if (next_lbl !== lbl) {
+          if (!any_prefixed) {
+            any_prefixed = true
+            prefixed_out = visible_label_cities.slice(0, i)
+          }
+          prefixed_out!.push(next_lbl)
+        } else if (any_prefixed) {
+          prefixed_out!.push(lbl)
+        }
+      }
+      if (any_prefixed && prefixed_out)
+        visible_label_cities = prefixed_out
     }
+
+    //Preserve array identity across sub-annual border updates when no capital colour, status, or label text changed
+    let prev_out = prev_reconciled_output_ref.current
+    if (
+      prev_out &&
+      prev_reconciled_input_ref.current === options.stadesterLabels &&
+      prev_out.length === visible_label_cities.length
+    ) {
+      let identical = true
+      for (let i = 0; i < visible_label_cities.length; i++) {
+        let a = visible_label_cities[i]
+        let b = prev_out[i]
+        if (a === b)
+          continue
+        if (
+          !a ||
+          !b ||
+          a.key !== b.key ||
+          a.shortName !== b.shortName ||
+          Boolean(a.isCapital) !== Boolean(b.isCapital) ||
+          a.capitalColor !== b.capitalColor ||
+          a.capitalStateId !== b.capitalStateId ||
+          a.capitalOf !== b.capitalOf
+        ) {
+          identical = false
+          break
+        }
+      }
+      if (identical)
+        return prev_out
+    }
+    prev_reconciled_input_ref.current = options.stadesterLabels
+    prev_reconciled_output_ref.current = visible_label_cities
 
     return visible_label_cities
   }, [
@@ -627,6 +673,37 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     viewport_w,
   ])
 
+  let areOccupiedBoxesEqual = (
+    arg0_a: ScreenspaceOccupiedBox[] | null,
+    arg1_b: ScreenspaceOccupiedBox[] | null
+  ): boolean => {
+    if (arg0_a === arg1_b)
+      return true
+    if (!arg0_a || !arg1_b || arg0_a.length !== arg1_b.length)
+      return false
+    for (let i = 0; i < arg0_a.length; i++) {
+      let a = arg0_a[i]
+      let b = arg1_b[i]
+      if (
+        a.x1 !== b.x1 ||
+        a.y1 !== b.y1 ||
+        a.x2 !== b.x2 ||
+        a.y2 !== b.y2 ||
+        a.cx !== b.cx ||
+        a.cy !== b.cy ||
+        a.polityName !== b.polityName ||
+        a.stateId !== b.stateId
+      ) {
+        return false
+      }
+    }
+    return true
+  }
+
+  let prev_prefixed_nat_boxes_ref = useRef<ScreenspaceOccupiedBox[]>([])
+  let prev_stadester_boxes_ref = useRef<ScreenspaceOccupiedBox[]>([])
+  let prev_standalone_nat_boxes_ref = useRef<ScreenspaceOccupiedBox[]>([])
+
   //Standalone Atlas National Labels layer computed after Top-10 reservation and before non-Top-10 settlements
   let nat_cap_color_mode = options.stadesterConfig?.capitalColorMode
   let nat_cap_const_color = options.stadesterConfig?.capitalConstantColor
@@ -635,8 +712,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   let nat_label_halo = options.stadesterConfig?.labelHalo
   let nat_label_opacity = options.stadesterConfig?.labelOpacity
   let standalone_national_labels_result = useMemo<{ layers: any[]; occupiedBoxes: ScreenspaceOccupiedBox[] }>(() => {
-    if (!is_show_national_labels || use_prefixed_national_labels || !options.historicalBordersData)
-      return { layers: [], occupiedBoxes: [] }
+    if (!is_show_national_labels || use_prefixed_national_labels || !options.historicalBordersData) {
+      if (prev_standalone_nat_boxes_ref.current.length > 0)
+        prev_standalone_nat_boxes_ref.current = []
+      return { layers: [], occupiedBoxes: prev_standalone_nat_boxes_ref.current }
+    }
     let nat_occupied_boxes: ScreenspaceOccupiedBox[] = []
     let nat_excluded_boxes: ScreenspaceOccupiedBox[] | undefined = options.overlayGraphRects
     if (top10_prepass_boxes.length > 0) {
@@ -663,7 +743,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       viewState: options.viewState,
       viewport: { height: viewport_h, width: viewport_w },
     })
-    return { layers: nat_layers, occupiedBoxes: nat_occupied_boxes }
+    let stable_boxes = areOccupiedBoxesEqual(nat_occupied_boxes, prev_standalone_nat_boxes_ref.current)
+      ? prev_standalone_nat_boxes_ref.current
+      : nat_occupied_boxes
+    prev_standalone_nat_boxes_ref.current = stable_boxes
+    return { layers: nat_layers, occupiedBoxes: stable_boxes }
   }, [
     is_show_national_labels,
     nat_cap_color_mode,
@@ -710,7 +794,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       }
     )
     prev_screenspace_labels_ref.current = filtered
-    return { labels: filtered, occupiedBoxes: occupied_boxes }
+    let stable_boxes = areOccupiedBoxesEqual(occupied_boxes, prev_stadester_boxes_ref.current)
+      ? prev_stadester_boxes_ref.current
+      : occupied_boxes
+    prev_stadester_boxes_ref.current = stable_boxes
+    return { labels: filtered, occupiedBoxes: stable_boxes }
   }, [
     enable_label_collision,
     is_playing_active,
@@ -785,7 +873,11 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       viewState: options.viewState,
       viewport: { height: viewport_h, width: viewport_w },
     })
-    return { layers: nat_layers, occupiedBoxes: nat_occupied_boxes }
+    let stable_boxes = areOccupiedBoxesEqual(nat_occupied_boxes, prev_prefixed_nat_boxes_ref.current)
+      ? prev_prefixed_nat_boxes_ref.current
+      : nat_occupied_boxes
+    prev_prefixed_nat_boxes_ref.current = stable_boxes
+    return { layers: nat_layers, occupiedBoxes: stable_boxes }
   }, [
     nat_cap_color_mode,
     nat_cap_const_color,

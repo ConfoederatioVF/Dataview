@@ -720,20 +720,30 @@ export function buildAtlasTimelineUrl (arg0_opts: {
   dataset: string
   end_y: number
   is_subadmin: boolean
+  max_frames?: number
   min_z0?: number
   min_z1?: number
   min_z2?: number
   min_z3?: number
   overscan_bbox_key: string
   quant_zoom?: number
+  start_ts?: number
   start_y: number
   step: number
+  subannual?: boolean
 }): string {
   //Convert from parameters
   let o = arg0_opts
 
   //Function body
   let url = `/api/atlas/borders_timeline.bin?dataset=${o.dataset}&startYear=${o.start_y}&endYear=${o.end_y}&step=${o.step}`
+  if (o.subannual) {
+    url += '&subannual=1'
+    if (o.start_ts !== undefined && Number.isFinite(o.start_ts))
+      url += `&start_ts=${Math.round(o.start_ts)}`
+    if (o.max_frames !== undefined && o.max_frames > 0)
+      url += `&max_frames=${Math.round(o.max_frames)}`
+  }
   if (o.quant_zoom !== undefined)
     url += `&zoom=${o.quant_zoom}`
   if (o.overscan_bbox_key)

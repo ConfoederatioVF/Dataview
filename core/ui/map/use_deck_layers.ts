@@ -1351,6 +1351,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       layers_array.push(
         new PathLayer({
           id: `graticule-layer-${projection}`,
+          antialiasing: true,
           data: graticule_paths,
           extensions: (projection === 'Globe') ? GLOBE_ANTIPODE_CULL_EXTENSIONS : EMPTY_LAYER_EXTENSIONS,
           getPath: (d: any) => d.path,

@@ -92,136 +92,10 @@ export function computeLogTicks (
 }
 
 
-interface CrispTextSprite {
-  ascent: number
-  canvas: HTMLCanvasElement
-  cssH: number
-  cssW: number
-  descent: number
-  pad: number
-  textW: number
-}
-
-let CRISP_TEXT_SEEN_ONCE = new Set<string>()
-let CRISP_TEXT_SPRITE_CACHE = new Map<string, CrispTextSprite>()
-let MAX_CRISP_TEXT_SEEN = 4096
-let MAX_CRISP_TEXT_SPRITES = 2048
-let crisp_measure_ctx: CanvasRenderingContext2D | null = null
-
-
-/**
- * Returns or rasterises a lossless DPR-exact halo text sprite so repeated Canvas 2D labels
- * bypass expensive per-frame `strokeText()` Bézier path tessellation.
- * Uses a 2-hit admission filter so continuously changing single-use numbers (e.g. World GDP/Pop)
- * never allocate throwaway offscreen canvases or evict static labels from the sprite cache.
- *
- * @param {string} arg0_text
- * @param {string} arg1_font
- * @param {string} arg2_fill
- * @param {string} arg3_halo_css
- * @param {boolean} arg4_halo
- * @param {number} arg5_dpr
- *
- * @returns {CrispTextSprite | null}
- */
-function getOrCreateCrispTextSprite (
-  arg0_text: string,
-  arg1_font: string,
-  arg2_fill: string,
-  arg3_halo_css: string,
-  arg4_halo: boolean,
-  arg5_dpr: number
-): CrispTextSprite | null {
-  //Guard clauses
-  if (typeof document === 'undefined' || !arg0_text)
-    return null
-
-  //Declare local instance variables
-  let dpr = Math.max(1, arg5_dpr || 1)
-  let key = `${dpr}|${arg4_halo ? '1' : '0'}|${arg1_font}|${arg2_fill}|${arg4_halo ? arg3_halo_css : ''}|${arg0_text}`
-  let hit = CRISP_TEXT_SPRITE_CACHE.get(key)
-  if (hit)
-    return hit
-
-  //2-hit admission filter: only rasterise a sprite on the second occurrence of a label
-  if (!CRISP_TEXT_SEEN_ONCE.has(key)) {
-    if (CRISP_TEXT_SEEN_ONCE.size >= MAX_CRISP_TEXT_SEEN)
-      CRISP_TEXT_SEEN_ONCE.clear()
-    CRISP_TEXT_SEEN_ONCE.add(key)
-    return null
-  }
-  CRISP_TEXT_SEEN_ONCE.delete(key)
-
-  //Function body
-  if (!crisp_measure_ctx) {
-    let mc = document.createElement('canvas')
-    mc.width = 4
-    mc.height = 4
-    crisp_measure_ctx = mc.getContext('2d')
-  }
-  if (!crisp_measure_ctx)
-    return null
-
-  crisp_measure_ctx.font = arg1_font
-  let m = crisp_measure_ctx.measureText(arg0_text)
-  let text_w = m.width
-  let font_sz_match = arg1_font.match(/(\d+(?:\.\d+)?)px/)
-  let font_sz = font_sz_match ? Number(font_sz_match[1]) : 11
-  let ascent = m.fontBoundingBoxAscent || font_sz*0.85
-  let descent = m.fontBoundingBoxDescent || font_sz*0.25
-  let pad = arg4_halo ? 3 : 1
-  let css_w = Math.ceil(text_w) + pad*2
-  let css_h = Math.ceil(ascent + descent) + pad*2
-  let pw = Math.max(2, Math.ceil(css_w*dpr))
-  let ph = Math.max(2, Math.ceil(css_h*dpr))
-
-  let sc = document.createElement('canvas')
-  sc.width = pw
-  sc.height = ph
-  let sctx = sc.getContext('2d')
-  if (!sctx)
-    return null
-
-  sctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-  sctx.font = arg1_font
-  sctx.textAlign = 'left'
-  sctx.textBaseline = 'alphabetic'
-  let draw_x = pad
-  let draw_y = pad + ascent
-
-  if (arg4_halo) {
-    sctx.lineJoin = 'round'
-    sctx.miterLimit = 2
-    sctx.lineWidth = 2.6
-    sctx.strokeStyle = arg3_halo_css
-    sctx.strokeText(arg0_text, draw_x, draw_y)
-  }
-  sctx.fillStyle = arg2_fill
-  sctx.fillText(arg0_text, draw_x, draw_y)
-
-  let sprite: CrispTextSprite = {
-    ascent,
-    canvas: sc,
-    cssH: pw > 0 ? ph/dpr : css_h,
-    cssW: pw > 0 ? pw/dpr : css_w,
-    descent,
-    pad,
-    textW: text_w,
-  }
-  if (CRISP_TEXT_SPRITE_CACHE.size >= MAX_CRISP_TEXT_SPRITES) {
-    let oldest = CRISP_TEXT_SPRITE_CACHE.keys().next().value
-    if (oldest !== undefined)
-      CRISP_TEXT_SPRITE_CACHE.delete(oldest)
-  }
-  CRISP_TEXT_SPRITE_CACHE.set(key, sprite)
-
-  //Return statement
-  return sprite
-}
-
-
 /**
  * Draws text with an optional high-contrast halo for crisp readability over transparent maps.
+ * Uses native Chromium HarfBuzz `strokeText()` / `fillText()` directly so text baseline and
+ * sub-pixel glyph positioning stay 100% identical to live Chrome with zero bounce or jitter.
  *
  * @param {CanvasRenderingContext2D} arg0_ctx
  * @param {string} arg1_text
@@ -255,33 +129,7 @@ export function drawCrispText (
   if (!text)
     return
 
-  //Function body: use DPR-exact cached halo sprite on non-rotated transforms to avoid per-frame strokeText overhead
-  let tf = ctx.getTransform()
-  let is_axis_aligned = Math.abs(tf.b) < 1e-4 && Math.abs(tf.c) < 1e-4 && tf.a > 0 && Math.abs(tf.a - tf.d) < 1e-4
-  if (halo && is_axis_aligned && text.length <= 80) {
-    let sprite = getOrCreateCrispTextSprite(text, ctx.font, fill, palette.halo_css, halo, tf.a)
-    if (sprite) {
-      let draw_x = x - sprite.pad
-      let align = ctx.textAlign
-      if (align === 'center')
-        draw_x = x - sprite.textW*0.5 - sprite.pad
-      else if (align === 'right' || align === 'end')
-        draw_x = x - sprite.textW - sprite.pad
-
-      let draw_y = y - sprite.ascent - sprite.pad
-      let base = ctx.textBaseline
-      if (base === 'top' || base === 'hanging')
-        draw_y = y - sprite.pad
-      else if (base === 'middle')
-        draw_y = y - (sprite.ascent + sprite.descent)*0.5 - sprite.pad
-      else if (base === 'bottom' || base === 'ideographic')
-        draw_y = y - (sprite.ascent + sprite.descent) - sprite.pad
-
-      ctx.drawImage(sprite.canvas, draw_x, draw_y, sprite.cssW, sprite.cssH)
-      return
-    }
-  }
-
+  //Function body
   if (halo) {
     ctx.lineJoin = 'round'
     ctx.miterLimit = 2

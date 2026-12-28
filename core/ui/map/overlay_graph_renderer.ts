@@ -44,6 +44,14 @@ import {
 import { renderEventsBoxQuadrant, type EventLegendLabels } from './overlay_graph_events_renderer.ts'
 import { renderPopulationPyramidsQuadrant } from './overlay_graph_pyramid_renderer.ts'
 import { renderSectorsBarQuadrant, type SectorLegendLabels } from './overlay_graph_sectors_renderer.ts'
+import {
+  buildCitiesSlotSignature,
+  buildGiniSlotSignature,
+  buildLinePlotBodySignature,
+  buildPyramidsSlotSignature,
+  buildSectorsSlotSignature,
+  renderCachedChartSlot,
+} from './overlay_graph_slot_cache.ts'
 
 export interface OverlayGraphChartTitles {
   area?: string
@@ -81,6 +89,7 @@ export interface OverlayGraphRenderOptions {
   columns?: number
   config: OverlayGraphConfig
   dpr: number
+  enableSlotCache?: boolean
   eventBoxBgOpacity?: number
   eventBoxWidthPx?: number
   events?: EvaluatedEventEntry[]
@@ -92,6 +101,8 @@ export interface OverlayGraphRenderOptions {
   isLightMode: boolean
   pyramids?: EvaluatedPyramidsFrame | null
   sectors?: EvaluatedSectorsFrame | null
+  skipHitTargets?: boolean
+  slotCachePrefix?: string
   titles: OverlayGraphChartTitles
   width: number
 }
@@ -103,6 +114,7 @@ export interface OverlayGraphRenderResult {
 
 let FONT_FAMILY = 'Karla, -apple-system, BlinkMacSystemFont, sans-serif'
 let EUROPEAN_INT_FORMATTER = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 })
+let WIDEST_DIGIT_CACHE = new Map<number, string>()
 
 
 /**
@@ -119,6 +131,11 @@ function findWidestHeadlineDigit (arg0_ctx: CanvasRenderingContext2D, arg1_font_
   let ctx = arg0_ctx
   let font_size = arg1_font_size
 
+  //Guard clauses
+  let cached = WIDEST_DIGIT_CACHE.get(font_size)
+  if (cached)
+    return cached
+
   //Declare local instance variables
   let best_digit = '8'
   let best_w = -1
@@ -133,6 +150,7 @@ function findWidestHeadlineDigit (arg0_ctx: CanvasRenderingContext2D, arg1_font_
       best_digit = ch
     }
   }
+  WIDEST_DIGIT_CACHE.set(font_size, best_digit)
 
   //Return statement
   return best_digit
@@ -269,6 +287,10 @@ export function renderOverlayGraphCanvas (
       row_reserves[sl.row_idx] = row_world_font_sz[sl.row_idx] + 5
   }
 
+  let use_slot_cache = Boolean(opts.enableSlotCache)
+  let slot_prefix = opts.slotCachePrefix || 'win'
+  let base_style_sig = `${dpr}|${scale.toFixed(3)}|${opts.isLightMode ? 1 : 0}|${app.yScale}|${app.showGridlines ? 1 : 0}|${app.showTextHalo ? 1 : 0}|${app.strokeColourMode}|${app.customStrokeColour}|${app.fontColourMode}|${app.fontColour}|${app.barOpacity}|${app.lineWidth}`
+
   for (let i = 0; i < layout.slots.length; i++) {
     let slot = layout.slots[i]
     let box = slot.box
@@ -278,18 +300,24 @@ export function renderOverlayGraphCanvas (
     let quad_key = slot.quadrant
     let row_reserve = row_reserves[slot.row_idx] || 0
     let row_world_sz = row_world_font_sz[slot.row_idx] || world_val_sz
+    let slot_cache_key = `${slot_prefix}|${quad_key}`
 
     if (chart_id === 'economy') {
       renderLineQuadrant(ctx, box, frame.gdp_nw, {
         alignedPlotW: col_plot_w,
         axisPadLeft: col_axis_pad,
+        baseStyleSig: base_style_sig,
         config: opts.config,
+        dpr,
+        enableSlotCache: use_slot_cache,
         hitTargets: hit_targets,
         isLightMode: opts.isLightMode,
         noDataLabel: opts.titles.noData,
         palette,
         quadrant: quad_key,
         scale,
+        skipHitTargets: opts.skipHitTargets,
+        slotCacheKey: slot_cache_key,
         title: frame.gdp_is_continent ? (opts.titles.nwContinent || opts.titles.nw) : opts.titles.nw,
         topReserveHeight: row_reserve,
         unitSuffix: ' FY$2000',
@@ -307,13 +335,18 @@ export function renderOverlayGraphCanvas (
       renderLineQuadrant(ctx, box, frame.pop_ne, {
         alignedPlotW: col_plot_w,
         axisPadLeft: col_axis_pad,
+        baseStyleSig: base_style_sig,
         config: opts.config,
+        dpr,
+        enableSlotCache: use_slot_cache,
         hitTargets: hit_targets,
         isLightMode: opts.isLightMode,
         noDataLabel: opts.titles.noData,
         palette,
         quadrant: quad_key,
         scale,
+        skipHitTargets: opts.skipHitTargets,
+        slotCacheKey: slot_cache_key,
         title: frame.pop_is_continent ? (opts.titles.neContinent || opts.titles.ne) : opts.titles.ne,
         topReserveHeight: row_reserve,
         unitSuffix: '',
@@ -331,13 +364,18 @@ export function renderOverlayGraphCanvas (
       renderLineQuadrant(ctx, box, frame.area_series, {
         alignedPlotW: col_plot_w,
         axisPadLeft: col_axis_pad,
+        baseStyleSig: base_style_sig,
         config: opts.config,
+        dpr,
+        enableSlotCache: use_slot_cache,
         hitTargets: hit_targets,
         isLightMode: opts.isLightMode,
         noDataLabel: opts.titles.noData,
         palette,
         quadrant: quad_key,
         scale,
+        skipHitTargets: opts.skipHitTargets,
+        slotCacheKey: slot_cache_key,
         title: opts.titles.area || `Top ${opts.config.counts.area ?? 20} Area (km²)`,
         topReserveHeight: row_reserve,
         unitSuffix: ' km²',
@@ -345,70 +383,133 @@ export function renderOverlayGraphCanvas (
         windowStart: frame.area_window_start,
       })
     } else if (chart_id === 'gini') {
-      renderGiniBarQuadrant(ctx, box, frame.gini_sw, {
-        alignedPlotW: col_plot_w,
-        axisPadLeft: col_axis_pad,
-        config: opts.config,
-        hitTargets: hit_targets,
-        isLightMode: opts.isLightMode,
-        leftClipX: slot.left_clip_x,
-        noDataLabel: opts.titles.noData,
-        palette,
-        quadrant: quad_key,
-        scale,
-        title: frame.gini_is_continent ? (opts.titles.swContinent || opts.titles.sw) : opts.titles.sw,
-        topReserveHeight: row_reserve,
-      })
+      let gini_title = frame.gini_is_continent ? (opts.titles.swContinent || opts.titles.sw) : opts.titles.sw
+      let gini_draw = (arg0_c: CanvasRenderingContext2D, arg1_b: OverlayGraphQuadrantBox, arg2_left_clip: number) => {
+        renderGiniBarQuadrant(arg0_c, arg1_b, frame.gini_sw, {
+          alignedPlotW: col_plot_w,
+          axisPadLeft: col_axis_pad,
+          config: opts.config,
+          hitTargets: hit_targets,
+          isLightMode: opts.isLightMode,
+          leftClipX: arg2_left_clip,
+          noDataLabel: opts.titles.noData,
+          palette,
+          quadrant: quad_key,
+          scale,
+          skipHitTargets: opts.skipHitTargets,
+          title: gini_title,
+          topReserveHeight: row_reserve,
+        })
+      }
+      if (use_slot_cache) {
+        let extra_left = Math.max(0, box.x - slot.left_clip_x)
+        let g_sig = buildGiniSlotSignature(frame.gini_sw, `${base_style_sig}|${gini_title}|${box.w}x${box.h}|${col_plot_w}|${row_reserve}|${extra_left}`, box.h)
+        renderCachedChartSlot(ctx, {
+          box,
+          cacheKey: slot_cache_key,
+          dpr,
+          drawFn: (arg0_sc, arg1_lb) => gini_draw(arg0_sc, arg1_lb, arg1_lb.x - extra_left),
+          offsetX: extra_left,
+          sig: g_sig,
+        })
+      } else {
+        gini_draw(ctx, box, slot.left_clip_x)
+      }
     } else if (chart_id === 'cities') {
-      renderCitiesBarQuadrant(ctx, box, frame.cities_se, {
-        alignedBarMaxW: col_plot_w,
-        axisPadLeft: col_axis_pad,
-        config: opts.config,
-        hitTargets: hit_targets,
-        isLightMode: opts.isLightMode,
-        noDataLabel: opts.titles.noData,
-        palette,
-        quadrant: quad_key,
-        scale,
-        title: opts.titles.se,
-        topReserveHeight: row_reserve,
-      })
+      let cities_draw = (arg0_c: CanvasRenderingContext2D, arg1_b: OverlayGraphQuadrantBox) => {
+        renderCitiesBarQuadrant(arg0_c, arg1_b, frame.cities_se, {
+          alignedBarMaxW: col_plot_w,
+          axisPadLeft: col_axis_pad,
+          config: opts.config,
+          hitTargets: hit_targets,
+          isLightMode: opts.isLightMode,
+          noDataLabel: opts.titles.noData,
+          palette,
+          quadrant: quad_key,
+          scale,
+          skipHitTargets: opts.skipHitTargets,
+          title: opts.titles.se,
+          topReserveHeight: row_reserve,
+        })
+      }
+      if (use_slot_cache) {
+        let c_sig = buildCitiesSlotSignature(frame.cities_se, `${base_style_sig}|${opts.titles.se}|${box.w}x${box.h}|${col_plot_w}|${row_reserve}`, col_plot_w)
+        renderCachedChartSlot(ctx, {
+          box,
+          cacheKey: slot_cache_key,
+          dpr,
+          drawFn: cities_draw,
+          sig: c_sig,
+        })
+      } else {
+        cities_draw(ctx, box)
+      }
     } else if (chart_id === 'pyramids') {
-      renderPopulationPyramidsQuadrant(ctx, box, opts.pyramids || null, {
-        alignedPlotW: col_plot_w,
-        axisPadLeft: col_axis_pad,
-        config: opts.config,
-        femaleLabel: opts.titles.femaleLabel || 'Female',
-        hitTargets: hit_targets,
-        isLightMode: opts.isLightMode,
-        maleLabel: opts.titles.maleLabel || 'Male',
-        noDataLabel: opts.titles.noData,
-        palette,
-        quadrant: quad_key,
-        scale,
-        title: opts.titles.pyramids || `Top ${opts.config.counts.pyramids ?? 10} Population Pyramids + World`,
-        topReserveHeight: row_reserve,
-      })
+      let pyr_title = opts.titles.pyramids || `Top ${opts.config.counts.pyramids ?? 10} Population Pyramids + World`
+      let pyr_draw = (arg0_c: CanvasRenderingContext2D, arg1_b: OverlayGraphQuadrantBox) => {
+        renderPopulationPyramidsQuadrant(arg0_c, arg1_b, opts.pyramids || null, {
+          alignedPlotW: col_plot_w,
+          axisPadLeft: col_axis_pad,
+          config: opts.config,
+          femaleLabel: opts.titles.femaleLabel || 'Female',
+          hitTargets: hit_targets,
+          isLightMode: opts.isLightMode,
+          maleLabel: opts.titles.maleLabel || 'Male',
+          noDataLabel: opts.titles.noData,
+          palette,
+          quadrant: quad_key,
+          scale,
+          title: pyr_title,
+          topReserveHeight: row_reserve,
+        })
+      }
+      if (use_slot_cache) {
+        let p_sig = buildPyramidsSlotSignature(opts.pyramids || null, `${base_style_sig}|${pyr_title}|${box.w}x${box.h}|${col_plot_w}|${row_reserve}`, col_plot_w*0.5)
+        renderCachedChartSlot(ctx, {
+          box,
+          cacheKey: slot_cache_key,
+          dpr,
+          drawFn: pyr_draw,
+          sig: p_sig,
+        })
+      } else {
+        pyr_draw(ctx, box)
+      }
     } else if (chart_id === 'sectors') {
-      renderSectorsBarQuadrant(ctx, box, opts.sectors || null, {
-        alignedPlotW: col_plot_w,
-        axisPadLeft: col_axis_pad,
-        config: opts.config,
-        hitTargets: hit_targets,
-        isLightMode: opts.isLightMode,
-        noDataLabel: opts.titles.noData,
-        palette,
-        quadrant: quad_key,
-        scale,
-        sectorLabels: opts.titles.sectorLabels || {
-          agriculture: 'Agriculture',
-          informal: 'Informal',
-          manufacturing: 'Manufacturing',
-          services: 'Services',
-        },
-        title: opts.titles.sectors || `Top ${opts.config.counts.sectors ?? 10} Economies by Sector`,
-        topReserveHeight: row_reserve,
-      })
+      let sec_title = opts.titles.sectors || `Top ${opts.config.counts.sectors ?? 10} Economies by Sector`
+      let sec_draw = (arg0_c: CanvasRenderingContext2D, arg1_b: OverlayGraphQuadrantBox) => {
+        renderSectorsBarQuadrant(arg0_c, arg1_b, opts.sectors || null, {
+          alignedPlotW: col_plot_w,
+          axisPadLeft: col_axis_pad,
+          config: opts.config,
+          hitTargets: hit_targets,
+          isLightMode: opts.isLightMode,
+          noDataLabel: opts.titles.noData,
+          palette,
+          quadrant: quad_key,
+          scale,
+          sectorLabels: opts.titles.sectorLabels || {
+            agriculture: 'Agriculture',
+            informal: 'Informal',
+            manufacturing: 'Manufacturing',
+            services: 'Services',
+          },
+          title: sec_title,
+          topReserveHeight: row_reserve,
+        })
+      }
+      if (use_slot_cache) {
+        let s_sig = buildSectorsSlotSignature(opts.sectors || null, `${base_style_sig}|${sec_title}|${box.w}x${box.h}|${col_plot_w}|${row_reserve}`, col_plot_w)
+        renderCachedChartSlot(ctx, {
+          box,
+          cacheKey: slot_cache_key,
+          dpr,
+          drawFn: sec_draw,
+          sig: s_sig,
+        })
+      } else {
+        sec_draw(ctx, box)
+      }
     } else if (chart_id === 'events') {
       renderEventsBoxQuadrant(ctx, box, opts.events || [], {
         config: opts.config,
@@ -462,6 +563,7 @@ function renderCitiesBarQuadrant (
     palette: OverlayGraphResolvedPalette
     quadrant: string
     scale: number
+    skipHitTargets?: boolean
     title: string
     topReserveHeight?: number
   }
@@ -563,16 +665,18 @@ function renderCitiesBarQuadrant (
         let val_str = formatEuropeanAbbrev(city.population, 1)
         drawCrispText(ctx, val_str, bx0 + bw + 3, cy, palette.muted_font_css, palette, halo)
 
-        opts.hitTargets.push({
-          color: raw_colour,
-          detailLines: [
-            `#${city.rank} · ${formatEuropeanAbbrev(city.population, 2)}`,
-            ...(city.region ? [city.region] : []),
-          ],
-          quadrant: opts.quadrant,
-          rect: { h: Math.max(6, row_h), w: half_col_w, x: cx, y: ry },
-          title: city.name,
-        })
+        if (!opts.skipHitTargets) {
+          opts.hitTargets.push({
+            color: raw_colour,
+            detailLines: [
+              `#${city.rank} · ${formatEuropeanAbbrev(city.population, 2)}`,
+              ...(city.region ? [city.region] : []),
+            ],
+            quadrant: opts.quadrant,
+            rect: { h: Math.max(6, row_h), w: half_col_w, x: cx, y: ry },
+            title: city.name,
+          })
+        }
       }
     }
     return
@@ -639,16 +743,18 @@ function renderCitiesBarQuadrant (
       drawCrispText(ctx, val_str, bar_x0 + bw + 4, cy, palette.muted_font_css, palette, halo)
     }
 
-    opts.hitTargets.push({
-      color: raw_colour,
-      detailLines: [
-        `#${city.rank} · ${formatEuropeanAbbrev(city.population, 2)}`,
-        ...(city.region ? [city.region] : []),
-      ],
-      quadrant: opts.quadrant,
-      rect: { h: Math.max(6, row_h), w: box.w, x: box.x, y: ry },
-      title: city.name,
-    })
+    if (!opts.skipHitTargets) {
+      opts.hitTargets.push({
+        color: raw_colour,
+        detailLines: [
+          `#${city.rank} · ${formatEuropeanAbbrev(city.population, 2)}`,
+          ...(city.region ? [city.region] : []),
+        ],
+        quadrant: opts.quadrant,
+        rect: { h: Math.max(6, row_h), w: box.w, x: box.x, y: ry },
+        title: city.name,
+      })
+    }
   }
 }
 
@@ -678,6 +784,7 @@ function renderGiniBarQuadrant (
     palette: OverlayGraphResolvedPalette
     quadrant: string
     scale: number
+    skipHitTargets?: boolean
     title: string
     topReserveHeight?: number
   }
@@ -841,17 +948,19 @@ function renderGiniBarQuadrant (
       ctx.restore()
     }
 
-    opts.hitTargets.push({
-      color: bar_colour,
-      detailLines: [
-        `Gini: ${formatEuropeanPercent(it.gini, 1)}`,
-        `GDP #${it.gdp_rank}: ${formatEuropeanAbbrev(it.gdp, 2)} FY$2000`,
-        `Pop: ${formatEuropeanAbbrev(it.pop, 2)}`,
-      ],
-      quadrant: opts.quadrant,
-      rect: { h: plot_h + pad_bottom, w: Math.max(6, slot_w), x: plot_x + i*slot_w, y: plot_y },
-      title: it.full_name,
-    })
+    if (!opts.skipHitTargets) {
+      opts.hitTargets.push({
+        color: bar_colour,
+        detailLines: [
+          `Gini: ${formatEuropeanPercent(it.gini, 1)}`,
+          `GDP #${it.gdp_rank}: ${formatEuropeanAbbrev(it.gdp, 2)} FY$2000`,
+          `Pop: ${formatEuropeanAbbrev(it.pop, 2)}`,
+        ],
+        quadrant: opts.quadrant,
+        rect: { h: plot_h + pad_bottom, w: Math.max(6, slot_w), x: plot_x + i*slot_w, y: plot_y },
+        title: it.full_name,
+      })
+    }
   }
 }
 
@@ -873,13 +982,18 @@ function renderLineQuadrant (
   arg3_opts: {
     alignedPlotW: number
     axisPadLeft: number
+    baseStyleSig?: string
     config: OverlayGraphConfig
+    dpr?: number
+    enableSlotCache?: boolean
     hitTargets: OverlayGraphHitTarget[]
     isLightMode: boolean
     noDataLabel: string
     palette: OverlayGraphResolvedPalette
     quadrant: string
     scale: number
+    skipHitTargets?: boolean
+    slotCacheKey?: string
     title: string
     topReserveHeight?: number
     unitSuffix: string
@@ -917,6 +1031,7 @@ function renderLineQuadrant (
     world_block_top = Math.max(box.y, box.y + box.h - block_h - 4)
   }
 
+  //Always draw live World GDP / Population headline directly so counters tick smoothly at full frame rate
   if (opts.worldIndicator) {
     let wi = opts.worldIndicator
     ctx.font = `700 ${wi.fontSize}px ${FONT_FAMILY}`
@@ -937,292 +1052,324 @@ function renderLineQuadrant (
     return
   }
 
-  ctx.textBaseline = 'top'
-  ctx.textAlign = 'left'
-  ctx.font = `700 ${title_sz}px ${FONT_FAMILY}`
-  drawCrispText(ctx, opts.title, box.x + pad_left, box.y + reserve_y + 1, palette.font_css, palette, halo)
+  let drawPlotBody = (arg0_body_ctx: CanvasRenderingContext2D, arg1_body_box: OverlayGraphQuadrantBox): void => {
+    let bctx = arg0_body_ctx
+    let bbox = arg1_body_box
+    bctx.textBaseline = 'top'
+    bctx.textAlign = 'left'
+    bctx.font = `700 ${title_sz}px ${FONT_FAMILY}`
+    drawCrispText(bctx, opts.title, bbox.x + pad_left, bbox.y + 1, palette.font_css, palette, halo)
 
-  let avail_w = Math.max(60, box.w - pad_left - 2)
-  let plot_w = Math.max(40, Math.min(Math.max(40, avail_w - 20), opts.alignedPlotW))
-  let pad_right = Math.max(20, avail_w - plot_w)
-  let pad_top = reserve_y + title_sz + 11
-  let pad_bottom = Math.round(16*scale)
-  let plot_x = box.x + pad_left
-  let plot_y = box.y + pad_top
-  let plot_h = Math.max(30, box.h - pad_top - pad_bottom)
+    let avail_w = Math.max(60, bbox.w - pad_left - 2)
+    let plot_w = Math.max(40, Math.min(Math.max(40, avail_w - 20), opts.alignedPlotW))
+    let pad_right = Math.max(20, avail_w - plot_w)
+    let pad_top = title_sz + 11
+    let pad_bottom = Math.round(16*scale)
+    let plot_x = bbox.x + pad_left
+    let plot_y = bbox.y + pad_top
+    let plot_h = Math.max(30, bbox.h - pad_top - pad_bottom)
 
-  let max_val = 0
-  let min_pos = Infinity
-  for (let s = 0; s < series.length; s++) {
-    let pts = series[s].points
-    for (let p = 0; p < pts.length; p++) {
-      let v = pts[p].v
-      if (v > max_val) max_val = v
-      if (v > 0 && v < min_pos) min_pos = v
+    let max_val = 0
+    let min_pos = Infinity
+    for (let s = 0; s < series.length; s++) {
+      let pts = series[s].points
+      for (let p = 0; p < pts.length; p++) {
+        let v = pts[p].v
+        if (v > max_val) max_val = v
+        if (v > 0 && v < min_pos) min_pos = v
+      }
     }
-  }
-  if (max_val <= 0) max_val = 1
-  if (!Number.isFinite(min_pos)) min_pos = 1
+    if (max_val <= 0) max_val = 1
+    if (!Number.isFinite(min_pos)) min_pos = 1
 
-  let lin_scale = !is_log ? computeLinearTicks(max_val, 4) : null
-  let log_scale = is_log ? computeLogTicks(min_pos, max_val) : null
+    let lin_scale = !is_log ? computeLinearTicks(max_val, 4) : null
+    let log_scale = is_log ? computeLogTicks(min_pos, max_val) : null
 
-  let mapY = (arg0_v: number): number => {
-    if (is_log && log_scale) {
-      let lv = Math.log10(Math.max(1, arg0_v))
-      let frac = (lv - log_scale.minLog)/Math.max(0.001, log_scale.maxLog - log_scale.minLog)
+    let mapY = (arg0_v: number): number => {
+      if (is_log && log_scale) {
+        let lv = Math.log10(Math.max(1, arg0_v))
+        let frac = (lv - log_scale.minLog)/Math.max(0.001, log_scale.maxLog - log_scale.minLog)
+        return plot_y + plot_h - Math.max(0, Math.min(1, frac))*plot_h
+      }
+      let frac = arg0_v/Math.max(1e-9, lin_scale!.max)
       return plot_y + plot_h - Math.max(0, Math.min(1, frac))*plot_h
     }
-    let frac = arg0_v/Math.max(1e-9, lin_scale!.max)
-    return plot_y + plot_h - Math.max(0, Math.min(1, frac))*plot_h
-  }
 
-  let raw_span_x = opts.windowEnd - opts.windowStart
-  let span_x = Math.max(1, raw_span_x)
-  let mapX = (arg0_yr: number): number => {
-    if (raw_span_x < 1e-6)
-      return plot_x + plot_w
-    let frac = (arg0_yr - opts.windowStart)/span_x
-    return plot_x + Math.max(0, Math.min(1, frac))*plot_w
-  }
-
-  //Horizontal gridlines + Y ticks
-  let y_ticks = is_log ? log_scale!.ticks : lin_scale!.ticks
-  ctx.font = `500 ${tick_sz}px ${FONT_FAMILY}`
-  ctx.textAlign = 'right'
-  ctx.textBaseline = 'middle'
-  for (let i = 0; i < y_ticks.length; i++) {
-    let tv = y_ticks[i]
-    let py = mapY(tv)
-    if (app.showGridlines && i > 0) {
-      ctx.strokeStyle = palette.grid_css
-      ctx.lineWidth = 0.75
-      ctx.beginPath()
-      ctx.moveTo(plot_x, Math.round(py) + 0.5)
-      ctx.lineTo(plot_x + plot_w, Math.round(py) + 0.5)
-      ctx.stroke()
+    let raw_span_x = opts.windowEnd - opts.windowStart
+    let span_x = Math.max(1, raw_span_x)
+    let mapX = (arg0_yr: number): number => {
+      if (raw_span_x < 1e-6)
+        return plot_x + plot_w
+      let frac = (arg0_yr - opts.windowStart)/span_x
+      return plot_x + Math.max(0, Math.min(1, frac))*plot_w
     }
-    drawCrispText(ctx, formatEuropeanAbbrev(tv, 1), plot_x - 4, py, palette.muted_font_css, palette, halo)
-  }
 
-  //X ticks (start, mid, end; collapse to single right-edge tick when window has zero span at start of timeline)
-  ctx.textBaseline = 'top'
-  if (raw_span_x < 1e-6) {
-    ctx.textAlign = 'right'
-    drawCrispText(ctx, formatCompactOverlayYear(opts.windowEnd), plot_x + plot_w, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
-  } else {
-    let mid_yr = opts.windowStart + span_x*0.5
-    let x_ticks = [opts.windowStart, mid_yr, opts.windowEnd]
-    for (let i = 0; i < x_ticks.length; i++) {
-      let tx = mapX(x_ticks[i])
-      if (app.showGridlines && i === 1) {
-        ctx.strokeStyle = palette.grid_css
-        ctx.lineWidth = 0.75
-        ctx.beginPath()
-        ctx.moveTo(Math.round(tx) + 0.5, plot_y)
-        ctx.lineTo(Math.round(tx) + 0.5, plot_y + plot_h)
-        ctx.stroke()
+    //Horizontal gridlines + Y ticks
+    let y_ticks = is_log ? log_scale!.ticks : lin_scale!.ticks
+    bctx.font = `500 ${tick_sz}px ${FONT_FAMILY}`
+    bctx.textAlign = 'right'
+    bctx.textBaseline = 'middle'
+    for (let i = 0; i < y_ticks.length; i++) {
+      let tv = y_ticks[i]
+      let py = mapY(tv)
+      if (app.showGridlines && i > 0) {
+        bctx.strokeStyle = palette.grid_css
+        bctx.lineWidth = 0.75
+        bctx.beginPath()
+        bctx.moveTo(plot_x, Math.round(py) + 0.5)
+        bctx.lineTo(plot_x + plot_w, Math.round(py) + 0.5)
+        bctx.stroke()
       }
-      ctx.textAlign = i === 0 ? 'left' : (i === 2 ? 'right' : 'center')
-      drawCrispText(ctx, formatCompactOverlayYear(x_ticks[i]), tx, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
-    }
-  }
-
-  //Axes
-  ctx.strokeStyle = palette.axis_css
-  ctx.lineWidth = 1
-  ctx.beginPath()
-  ctx.moveTo(Math.round(plot_x) + 0.5, plot_y)
-  ctx.lineTo(Math.round(plot_x) + 0.5, plot_y + plot_h)
-  ctx.lineTo(plot_x + plot_w, Math.round(plot_y + plot_h) + 0.5)
-  ctx.stroke()
-
-  //Draw lines back-to-front (lowest rank first so #1 leader paints crisply on top)
-  let base_lw = Math.max(0.5, Math.min(5, app.lineWidth || 1.6))
-  let label_candidates: Array<{
-    color: string
-    current_value: number
-    full_name: string
-    name_text: string
-    raw_y: number
-    rank: number
-    val_text: string
-    y: number
-  }> = []
-
-  ctx.save()
-  ctx.beginPath()
-  ctx.rect(plot_x - 1, plot_y - 2, plot_w + 4, plot_h + 4)
-  ctx.clip()
-
-  for (let s = series.length - 1; s >= 0; s--) {
-    let ser = series[s]
-    let pts = ser.points
-    if (pts.length === 0)
-      continue
-
-    let stroke_colour = app.strokeColourMode === 'custom'
-      ? app.customStrokeColour
-      : ensureLegibleStrokeColour(ser.color, opts.isLightMode)
-
-    let rank_alpha = ser.rank <= 3 ? 0.98 : (ser.rank <= 10 ? 0.86 : 0.72)
-    let rank_lw = ser.rank <= 3 ? base_lw*1.2 : (ser.rank <= 10 ? base_lw : Math.max(0.7, base_lw*0.85))
-
-    ctx.save()
-    ctx.globalAlpha = rank_alpha
-    ctx.strokeStyle = stroke_colour
-    ctx.lineWidth = rank_lw
-    ctx.lineJoin = 'round'
-    ctx.lineCap = 'round'
-
-    if (pts.length >= 2) {
-      ctx.beginPath()
-      ctx.moveTo(mapX(pts[0].y), mapY(pts[0].v))
-      for (let p = 1; p < pts.length; p++)
-        ctx.lineTo(mapX(pts[p].y), mapY(pts[p].v))
-      ctx.stroke()
+      drawCrispText(bctx, formatEuropeanAbbrev(tv, 1), plot_x - 4, py, palette.muted_font_css, palette, halo)
     }
 
-    let tip = pts[pts.length - 1]
-    let tx = mapX(tip.y)
-    let ty = mapY(tip.v)
-
-    ctx.fillStyle = stroke_colour
-    ctx.beginPath()
-    ctx.arc(tx, ty, Math.max(1.8, rank_lw + 0.7), 0, Math.PI*2)
-    ctx.fill()
-    ctx.restore()
-
-    label_candidates.push({
-      color: stroke_colour,
-      current_value: ser.current_value,
-      full_name: ser.full_name,
-      name_text: ser.short_name,
-      raw_y: ty,
-      rank: ser.rank,
-      val_text: formatEuropeanAbbrev(ser.current_value, 1),
-      y: ty,
-    })
-
-    opts.hitTargets.push({
-      color: stroke_colour,
-      detailLines: [
-        `#${ser.rank} · ${formatEuropeanAbbrev(ser.current_value, 2)}${opts.unitSuffix}`,
-      ],
-      quadrant: opts.quadrant,
-      rect: { h: 12, w: pad_right + 16, x: plot_x + plot_w - 8, y: ty - 6 },
-      title: ser.full_name,
-    })
-  }
-  ctx.restore()
-
-  //Collision-resolved direct right-side labels (top-ranked prioritised; overflow moves inside left plot area)
-  let lbl_font = Math.max(7.5, Math.round(8.8*scale))
-  let min_gap = lbl_font + 3.2
-  let max_labels = Math.max(1, Math.floor((plot_h + 6)/min_gap))
-  let ranked = [...label_candidates].sort((arg0_a, arg1_b) => arg0_a.rank - arg1_b.rank)
-  let kept = ranked
-    .slice(0, max_labels)
-    .sort((arg0_a, arg1_b) => arg0_a.raw_y - arg1_b.raw_y)
-  let overflow = ranked.slice(max_labels)
-
-  //Iterative relaxation to resolve overlaps while staying inside [plot_y, plot_y + plot_h]
-  for (let pass = 0; pass < 6; pass++) {
-    for (let i = 1; i < kept.length; i++) {
-      let diff = kept[i].y - kept[i - 1].y
-      if (diff < min_gap) {
-        let push = (min_gap - diff)*0.5
-        kept[i - 1].y -= push
-        kept[i].y += push
+    //X ticks (start, mid, end; collapse to single right-edge tick when window has zero span at start of timeline)
+    bctx.textBaseline = 'top'
+    if (raw_span_x < 1e-6) {
+      bctx.textAlign = 'right'
+      drawCrispText(bctx, formatCompactOverlayYear(opts.windowEnd), plot_x + plot_w, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
+    } else {
+      let mid_yr = opts.windowStart + span_x*0.5
+      let x_ticks = [opts.windowStart, mid_yr, opts.windowEnd]
+      for (let i = 0; i < x_ticks.length; i++) {
+        let tx = mapX(x_ticks[i])
+        if (app.showGridlines && i === 1) {
+          bctx.strokeStyle = palette.grid_css
+          bctx.lineWidth = 0.75
+          bctx.beginPath()
+          bctx.moveTo(Math.round(tx) + 0.5, plot_y)
+          bctx.lineTo(Math.round(tx) + 0.5, plot_y + plot_h)
+          bctx.stroke()
+        }
+        bctx.textAlign = i === 0 ? 'left' : (i === 2 ? 'right' : 'center')
+        drawCrispText(bctx, formatCompactOverlayYear(x_ticks[i]), tx, plot_y + plot_h + 3, palette.muted_font_css, palette, halo)
       }
     }
-    if (kept.length > 0 && kept[0].y < plot_y)
-      kept[0].y = plot_y
-    if (kept.length > 0 && kept[kept.length - 1].y > plot_y + plot_h)
-      kept[kept.length - 1].y = plot_y + plot_h
-    for (let i = kept.length - 2; i >= 0; i--) {
-      if (kept[i + 1].y - kept[i].y < min_gap)
-        kept[i].y = kept[i + 1].y - min_gap
+
+    //Axes
+    bctx.strokeStyle = palette.axis_css
+    bctx.lineWidth = 1
+    bctx.beginPath()
+    bctx.moveTo(Math.round(plot_x) + 0.5, plot_y)
+    bctx.lineTo(Math.round(plot_x) + 0.5, plot_y + plot_h)
+    bctx.lineTo(plot_x + plot_w, Math.round(plot_y + plot_h) + 0.5)
+    bctx.stroke()
+
+    //Draw lines back-to-front (lowest rank first so #1 leader paints crisply on top)
+    let base_lw = Math.max(0.5, Math.min(5, app.lineWidth || 1.6))
+    let label_candidates: Array<{
+      color: string
+      current_value: number
+      full_name: string
+      name_text: string
+      raw_y: number
+      rank: number
+      val_text: string
+      y: number
+    }> = []
+
+    bctx.save()
+    bctx.beginPath()
+    bctx.rect(plot_x - 1, plot_y - 2, plot_w + 4, plot_h + 4)
+    bctx.clip()
+
+    for (let s = series.length - 1; s >= 0; s--) {
+      let ser = series[s]
+      let pts = ser.points
+      if (pts.length === 0)
+        continue
+
+      let stroke_colour = app.strokeColourMode === 'custom'
+        ? app.customStrokeColour
+        : ensureLegibleStrokeColour(ser.color, opts.isLightMode)
+
+      let rank_alpha = ser.rank <= 3 ? 0.98 : (ser.rank <= 10 ? 0.86 : 0.72)
+      let rank_lw = ser.rank <= 3 ? base_lw*1.2 : (ser.rank <= 10 ? base_lw : Math.max(0.7, base_lw*0.85))
+
+      bctx.save()
+      bctx.globalAlpha = rank_alpha
+      bctx.strokeStyle = stroke_colour
+      bctx.lineWidth = rank_lw
+      bctx.lineJoin = 'round'
+      bctx.lineCap = 'round'
+
+      if (pts.length >= 2) {
+        bctx.beginPath()
+        bctx.moveTo(mapX(pts[0].y), mapY(pts[0].v))
+        for (let p = 1; p < pts.length; p++)
+          bctx.lineTo(mapX(pts[p].y), mapY(pts[p].v))
+        bctx.stroke()
+      }
+
+      let tip = pts[pts.length - 1]
+      let tx = mapX(tip.y)
+      let ty = mapY(tip.v)
+
+      bctx.fillStyle = stroke_colour
+      bctx.beginPath()
+      bctx.arc(tx, ty, Math.max(1.8, rank_lw + 0.7), 0, Math.PI*2)
+      bctx.fill()
+      bctx.restore()
+
+      label_candidates.push({
+        color: stroke_colour,
+        current_value: ser.current_value,
+        full_name: ser.full_name,
+        name_text: ser.short_name,
+        raw_y: ty,
+        rank: ser.rank,
+        val_text: formatEuropeanAbbrev(ser.current_value, 1),
+        y: ty,
+      })
+
+      if (!opts.skipHitTargets) {
+        opts.hitTargets.push({
+          color: stroke_colour,
+          detailLines: [
+            `#${ser.rank} · ${formatEuropeanAbbrev(ser.current_value, 2)}${opts.unitSuffix}`,
+          ],
+          quadrant: opts.quadrant,
+          rect: { h: 12, w: pad_right + 16, x: plot_x + plot_w - 8, y: ty - 6 },
+          title: ser.full_name,
+        })
+      }
     }
-    if (kept.length > 0 && kept[0].y < plot_y) {
-      kept[0].y = plot_y
+    bctx.restore()
+
+    //Collision-resolved direct right-side labels (top-ranked prioritised; overflow moves inside left plot area)
+    let lbl_font = Math.max(7.5, Math.round(8.8*scale))
+    let min_gap = lbl_font + 3.2
+    let max_labels = Math.max(1, Math.floor((plot_h + 6)/min_gap))
+    let ranked = [...label_candidates].sort((arg0_a, arg1_b) => arg0_a.rank - arg1_b.rank)
+    let kept = ranked
+      .slice(0, max_labels)
+      .sort((arg0_a, arg1_b) => arg0_a.raw_y - arg1_b.raw_y)
+    let overflow = ranked.slice(max_labels)
+
+    for (let pass = 0; pass < 6; pass++) {
       for (let i = 1; i < kept.length; i++) {
-        if (kept[i].y - kept[i - 1].y < min_gap)
-          kept[i].y = kept[i - 1].y + min_gap
+        let diff = kept[i].y - kept[i - 1].y
+        if (diff < min_gap) {
+          let push = (min_gap - diff)*0.5
+          kept[i - 1].y -= push
+          kept[i].y += push
+        }
+      }
+      if (kept.length > 0 && kept[0].y < plot_y)
+        kept[0].y = plot_y
+      if (kept.length > 0 && kept[kept.length - 1].y > plot_y + plot_h)
+        kept[kept.length - 1].y = plot_y + plot_h
+      for (let i = kept.length - 2; i >= 0; i--) {
+        if (kept[i + 1].y - kept[i].y < min_gap)
+          kept[i].y = kept[i + 1].y - min_gap
+      }
+      if (kept.length > 0 && kept[0].y < plot_y) {
+        kept[0].y = plot_y
+        for (let i = 1; i < kept.length; i++) {
+          if (kept[i].y - kept[i - 1].y < min_gap)
+            kept[i].y = kept[i - 1].y + min_gap
+        }
       }
     }
-  }
 
-  ctx.font = `600 ${lbl_font}px ${FONT_FAMILY}`
-  ctx.textAlign = 'left'
-  ctx.textBaseline = 'middle'
-  let label_x = plot_x + plot_w + 5
-  let max_lbl_w = Math.max(20, box.x + box.w - label_x - 2)
-  let use_constant_text = app.fontColourMode === 'constant' || app.fontColour !== 'auto'
+    bctx.font = `600 ${lbl_font}px ${FONT_FAMILY}`
+    bctx.textAlign = 'left'
+    bctx.textBaseline = 'middle'
+    let label_x = plot_x + plot_w + 5
+    let max_lbl_w = Math.max(20, bbox.x + bbox.w - label_x - 2)
+    let use_constant_text = app.fontColourMode === 'constant' || app.fontColour !== 'auto'
 
-  for (let i = 0; i < kept.length; i++) {
-    let lb = kept[i]
-    //Subtle leader tick connecting tip to label
-    ctx.strokeStyle = lb.color
-    ctx.globalAlpha = 0.55
-    ctx.lineWidth = 0.8
-    ctx.beginPath()
-    ctx.moveTo(plot_x + plot_w + 1, lb.raw_y)
-    ctx.lineTo(label_x - 2, lb.y)
-    ctx.stroke()
-    ctx.globalAlpha = 1
+    for (let i = 0; i < kept.length; i++) {
+      let lb = kept[i]
+      bctx.strokeStyle = lb.color
+      bctx.globalAlpha = 0.55
+      bctx.lineWidth = 0.8
+      bctx.beginPath()
+      bctx.moveTo(plot_x + plot_w + 1, lb.raw_y)
+      bctx.lineTo(label_x - 2, lb.y)
+      bctx.stroke()
+      bctx.globalAlpha = 1
 
-    let lbl_colour = use_constant_text ? palette.font_css : lb.color
-    //Number on the left, followed by polity name so truncation never drops the data value
-    let val_prefix = `${lb.val_text} `
-    let val_w = ctx.measureText(val_prefix).width
-    let remaining_w = max_lbl_w - val_w
-    let final_txt = remaining_w > 12
-      ? `${val_prefix}${truncateOverlayText(ctx, lb.name_text, remaining_w)}`
-      : lb.val_text
-    drawCrispText(ctx, final_txt, label_x, lb.y, lbl_colour, palette, halo)
-  }
-
-  //Overflow polity list placed cleanly inside the left side of the line plot (2+ columns when overflowing)
-  if (overflow.length > 0 && plot_w >= 64) {
-    let ov_gap = lbl_font + 2.8
-    let col_rows = Math.max(1, Math.floor((plot_h - 6)/ov_gap))
-    let inner_x0 = plot_x + 6
-    let inner_w = Math.max(24, plot_w - 14)
-    let col_gap_ov = 7
-    let min_col_w = Math.max(40, Math.round(48*scale))
-    let max_cols = Math.max(1, Math.floor((inner_w + col_gap_ov)/(min_col_w + col_gap_ov)))
-    let eff_cols = Math.min(Math.max(1, Math.ceil(overflow.length/col_rows)), max_cols)
-    let col_w = eff_cols === 1
-      ? Math.max(28, Math.min(inner_w, Math.max(max_lbl_w, Math.round(inner_w*0.62))))
-      : Math.max(28, (inner_w - col_gap_ov*(eff_cols - 1))/eff_cols)
-    let max_ov = Math.min(overflow.length, eff_cols*col_rows)
-    let start_y = plot_y + Math.max(5, lbl_font*0.6)
-
-    for (let i = 0; i < max_ov; i++) {
-      let lb = overflow[i]
-      let col_idx = Math.floor(i/col_rows)
-      let row_idx = i%col_rows
-      let ox = inner_x0 + col_idx*(col_w + col_gap_ov)
-      let oy = start_y + row_idx*ov_gap
       let lbl_colour = use_constant_text ? palette.font_css : lb.color
       let val_prefix = `${lb.val_text} `
-      let val_w = ctx.measureText(val_prefix).width
-      let remaining_w = col_w - val_w
+      let val_w = bctx.measureText(val_prefix).width
+      let remaining_w = max_lbl_w - val_w
       let final_txt = remaining_w > 12
-        ? `${val_prefix}${truncateOverlayText(ctx, lb.name_text, remaining_w)}`
+        ? `${val_prefix}${truncateOverlayText(bctx, lb.name_text, remaining_w)}`
         : lb.val_text
-      drawCrispText(ctx, final_txt, ox, oy, lbl_colour, palette, halo)
-
-      opts.hitTargets.push({
-        color: lb.color,
-        detailLines: [
-          `#${lb.rank} · ${formatEuropeanAbbrev(lb.current_value, 2)}${opts.unitSuffix}`,
-        ],
-        quadrant: opts.quadrant,
-        rect: { h: ov_gap, w: Math.min(col_w, ctx.measureText(final_txt).width + 4), x: ox, y: oy - ov_gap*0.5 },
-        title: lb.full_name,
-      })
+      drawCrispText(bctx, final_txt, label_x, lb.y, lbl_colour, palette, halo)
     }
+
+    if (overflow.length > 0 && plot_w >= 64) {
+      let ov_gap = lbl_font + 2.8
+      let col_rows = Math.max(1, Math.floor((plot_h - 6)/ov_gap))
+      let inner_x0 = plot_x + 6
+      let inner_w = Math.max(24, plot_w - 14)
+      let col_gap_ov = 7
+      let min_col_w = Math.max(40, Math.round(48*scale))
+      let max_cols = Math.max(1, Math.floor((inner_w + col_gap_ov)/(min_col_w + col_gap_ov)))
+      let eff_cols = Math.min(Math.max(1, Math.ceil(overflow.length/col_rows)), max_cols)
+      let col_w = eff_cols === 1
+        ? Math.max(28, Math.min(inner_w, Math.max(max_lbl_w, Math.round(inner_w*0.62))))
+        : Math.max(28, (inner_w - col_gap_ov*(eff_cols - 1))/eff_cols)
+      let max_ov = Math.min(overflow.length, eff_cols*col_rows)
+      let start_y = plot_y + Math.max(5, lbl_font*0.6)
+
+      for (let i = 0; i < max_ov; i++) {
+        let lb = overflow[i]
+        let col_idx = Math.floor(i/col_rows)
+        let row_idx = i%col_rows
+        let ox = inner_x0 + col_idx*(col_w + col_gap_ov)
+        let oy = start_y + row_idx*ov_gap
+        let lbl_colour = use_constant_text ? palette.font_css : lb.color
+        let val_prefix = `${lb.val_text} `
+        let val_w = bctx.measureText(val_prefix).width
+        let remaining_w = col_w - val_w
+        let final_txt = remaining_w > 12
+          ? `${val_prefix}${truncateOverlayText(bctx, lb.name_text, remaining_w)}`
+          : lb.val_text
+        drawCrispText(bctx, final_txt, ox, oy, lbl_colour, palette, halo)
+
+        if (!opts.skipHitTargets) {
+          opts.hitTargets.push({
+            color: lb.color,
+            detailLines: [
+              `#${lb.rank} · ${formatEuropeanAbbrev(lb.current_value, 2)}${opts.unitSuffix}`,
+            ],
+            quadrant: opts.quadrant,
+            rect: { h: ov_gap, w: Math.min(col_w, bctx.measureText(final_txt).width + 4), x: ox, y: oy - ov_gap*0.5 },
+            title: lb.full_name,
+          })
+        }
+      }
+    }
+  }
+
+  let body_box: OverlayGraphQuadrantBox = {
+    h: Math.max(10, box.h - reserve_y),
+    w: box.w,
+    x: box.x,
+    y: box.y + reserve_y,
+  }
+  if (opts.enableSlotCache && opts.slotCacheKey) {
+    let body_plot_h = Math.max(30, body_box.h - (title_sz + 11) - Math.round(16*scale))
+    let body_sig = buildLinePlotBodySignature(
+      series,
+      `${opts.baseStyleSig || ''}|${opts.title}|${body_box.w}x${body_box.h}|${opts.alignedPlotW}`,
+      opts.alignedPlotW,
+      body_plot_h,
+      opts.windowStart,
+      opts.windowEnd,
+      is_log
+    )
+    renderCachedChartSlot(ctx, {
+      box: body_box,
+      cacheKey: opts.slotCacheKey,
+      dpr: opts.dpr || 1,
+      drawFn: drawPlotBody,
+      sig: body_sig,
+    })
+  } else {
+    drawPlotBody(ctx, body_box)
   }
 }

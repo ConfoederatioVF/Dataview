@@ -17,7 +17,7 @@ export interface OverlayWindowDrawHandle {
   canvas: HTMLCanvasElement
   getContainerRect: () => DOMRect | null
   isReady: () => boolean
-  redrawAtYear: (arg0_year: number) => void
+  redrawAtYear: (arg0_year: number) => boolean
   windowId: string
 }
 
@@ -109,7 +109,10 @@ export interface DataviewRenderDriverApi {
     }
   ) => Promise<RenderSingleFrameResult>
   getDiagnostics: () => RenderDriverDiagnostics
-  loadSettingsJson: (arg0_raw_json: string) => Promise<{
+  loadSettingsJson: (
+    arg0_raw_json: string,
+    arg1_options?: { skipInitialSeek?: boolean }
+  ) => Promise<{
     compiledSegmentCount: number
     ok: boolean
     totalDurationSec: number

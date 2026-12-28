@@ -329,6 +329,7 @@ function buildHistoricalBordersLayersInternal (
           : (has_dash ? EXT_DASH : EXT_NONE)
         let path_props: any = {
           _pathType: 'open',
+          antialiasing: true,
           autoHighlight: false,
           capRounded: use_round_joins,
           coordinateSystem: coord_sys,
@@ -494,6 +495,7 @@ function buildHistoricalBordersLayersInternal (
             layers_array.push(
               new PathLayer({
                 _pathType: 'open',
+                antialiasing: true,
                 capRounded: true,
                 coordinateSystem: coord_sys,
                 data: sel_path,
@@ -521,6 +523,7 @@ function buildHistoricalBordersLayersInternal (
             layers_array.push(
               new PathLayer({
                 _pathType: 'open',
+                antialiasing: true,
                 capRounded: true,
                 coordinateSystem: coord_sys,
                 data: hov_path,

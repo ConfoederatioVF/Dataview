@@ -280,6 +280,7 @@ export function createGpuPoolStrokeLayer (arg0_opts: GpuPoolStrokeLayerOptions):
   //Function body
   let props: any = {
     _pathType: 'open',
+    antialiasing: true,
     autoHighlight: false,
     capRounded: use_round_joins,
     coordinateSystem: o.coord_sys,

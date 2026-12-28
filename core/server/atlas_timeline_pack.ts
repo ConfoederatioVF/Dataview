@@ -31,13 +31,16 @@ export interface AtlasTimelinePackInput {
   endYear: number
   getFullStateById?: (arg0_sid: number) => any
   getStateById?: (arg0_sid: number) => any
+  maxFrames?: number
   minZoomAdm0?: number
   minZoomAdm1?: number
   minZoomAdm2?: number
   minZoomAdm3?: number
   signal?: AbortSignal
+  startTs?: number
   startYear: number
   step?: number
+  subannual?: boolean
   zoom?: number
 }
 
@@ -206,6 +209,11 @@ export function buildAtlasTimelinePackKey (arg0_opts: AtlasTimelinePackInput, ar
   let step = Math.max(1, Math.min(200, Math.round(opts.step ?? 1)))
 
   //Return statement
+  if (opts.subannual) {
+    let mf = Math.max(1, Math.min(MAX_TIMELINE_FRAMES, Math.round(opts.maxFrames ?? MAX_TIMELINE_FRAMES)))
+    let st = (typeof opts.startTs === 'number' && Number.isFinite(opts.startTs)) ? Math.round(opts.startTs) : opts.startYear
+    return `${ds}:l${lod}${m_tag}:sub:${st}:${opts.endYear}:m${mf}:${bbox_tag}`
+  }
   return `${ds}:l${lod}${m_tag}:${opts.startYear}:${opts.endYear}:${step}:${bbox_tag}`
 }
 
@@ -405,8 +413,9 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
   if (levels.length === 0 || opts.signal?.aborted)
     return null
 
-  let years = buildTimelineYearList(opts.startYear, opts.endYear, step)
-  if (years.length === 0)
+  let is_subannual = Boolean(opts.subannual)
+  let years = is_subannual ? [] : buildTimelineYearList(opts.startYear, opts.endYear, step)
+  if (!is_subannual && years.length === 0)
     return null
 
   let lod_idx = spec.lod_idx
@@ -414,24 +423,44 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
   let unique_geoms: UniqueGeomEntry[] = []
   let meta_key_to_pool = new Map<string, number>()
   let unique_metas: UniqueMetaEntry[] = []
-  let frames: FrameMatchRecord[] = new Array(years.length)
+  let frames: FrameMatchRecord[] = []
   let total_frame_refs = 0
 
-  //Pass 1: match all years against resident metadata & deduplicate geometries + metadata
-  for (let fi = 0; fi < years.length; fi++) {
+  let sub_max_frames = Math.max(1, Math.min(MAX_TIMELINE_FRAMES, Math.round(opts.maxFrames ?? MAX_TIMELINE_FRAMES)))
+  let sub_cur_ts = (typeof opts.startTs === 'number' && Number.isFinite(opts.startTs))
+    ? opts.startTs
+    : UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year: opts.startYear })
+  let sub_end_ts = UfDate.getTimestamp({ day: 31, hour: 23, minute: 59, month: 12, year: Math.max(-10000, Math.min(2026, Math.floor(opts.endYear))) })
+  let max_iter = is_subannual ? sub_max_frames : years.length
+
+  //Pass 1: match all target keyframes against resident metadata & deduplicate geometries + metadata
+  for (let fi = 0; fi < max_iter; fi++) {
     if (opts.signal?.aborted)
       return null
+    if (is_subannual && (!Number.isFinite(sub_cur_ts) || sub_cur_ts > sub_end_ts))
+      break
     if (fi > 0) {
       if (opts.background && isForegroundIoBusy())
         await waitForBackgroundIoSlotAsync({ should_abort: () => Boolean(opts.signal?.aborted) })
-      else if ((fi & 3) === 0 && years.length > 8)
+      else if ((fi & 3) === 0 && max_iter > 8)
         await new Promise<void>((arg0_r) => setImmediate(arg0_r))
     }
     if (opts.signal?.aborted)
       return null
-    let yr = years[fi]
-    let date_obj: UfDateObject = { day: 1, hour: 0, minute: 0, month: 1, year: yr }
-    let ts = UfDate.getTimestamp(date_obj)
+
+    let date_obj: UfDateObject
+    let ts: number
+    let yr: number
+    if (is_subannual) {
+      ts = sub_cur_ts
+      let conv = UfDate.convertTimestampToDate(ts)
+      yr = conv.year === 0 ? 1 : conv.year
+      date_obj = { day: conv.day, hour: 0, minute: 0, month: conv.month, year: yr }
+    } else {
+      yr = years[fi]
+      date_obj = { day: 1, hour: 0, minute: 0, month: 1, year: yr }
+      ts = UfDate.getTimestamp(date_obj)
+    }
     let summary = matchSubadminEntitiesIntoScratch(levels, ts, bbox, max_per_level, get_state_by_id)
     let snap = wrapScratchView(summary)
 
@@ -521,26 +550,36 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
     let out_valid_from = snap.valid_from_ts
     let out_valid_until = snap.valid_until_ts
     if (has_adm0) {
+      let year_start_ts = UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year: yr })
       let next_yr = (yr === -1) ? 1 : (yr + 1)
       let next_year_ts = UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year: next_yr })
-      out_valid_from = Math.max(out_valid_from, ts)
+      out_valid_from = Math.max(out_valid_from, is_subannual ? year_start_ts : ts)
       out_valid_until = Math.min(out_valid_until, next_year_ts)
-      if (out_valid_until <= out_valid_from)
-        out_valid_until = ts + 1
+      if (out_valid_until <= ts)
+        out_valid_until = ts + 1440
+    } else if (is_subannual && (!Number.isFinite(out_valid_until) || out_valid_until <= ts)) {
+      out_valid_until = ts + 1440
     }
 
-    frames[fi] = {
-      day: 1,
+    frames.push({
+      day: date_obj.day,
       geom_pool_ids: g_ids,
       meta_pool_ids: m_ids,
-      month: 1,
+      month: date_obj.month,
       timestamp: ts,
       valid_from_ts: out_valid_from,
       valid_until_ts: out_valid_until,
       year: yr,
-    }
+    })
     total_frame_refs += f_cnt
+    if (is_subannual) {
+      if (!Number.isFinite(out_valid_until) || out_valid_until <= ts)
+        break
+      sub_cur_ts = out_valid_until
+    }
   }
+  if (frames.length === 0)
+    return null
 
   //Pass 2: resolve any non-resident geometry pages across all unique geometries in one batch
   let page_maps: Array<Map<number, LoadedGeomPage>> = levels.map(() => new Map())
@@ -651,8 +690,8 @@ export async function buildAtlasTimelinePackAsync (arg0_opts: AtlasTimelinePackI
   out.writeUInt32LE(DVTL_MAGIC, 0)
   out.writeUInt32LE(DVTL_VERSION, 4)
   out.writeUInt32LE(lod_idx, 8)
-  out.writeInt32LE(years[0], 12)
-  out.writeInt32LE(years[years.length - 1], 16)
+  out.writeInt32LE(frames[0].year, 12)
+  out.writeInt32LE(frames[frames.length - 1].year, 16)
   out.writeInt32LE(step, 20)
   out.writeInt32LE(-3500, 24)
   out.writeInt32LE(2026, 28)

@@ -596,6 +596,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     if (!canvas)
       return
 
+    let last_events_only_sig = ''
+
     registerOverlayWindowDrawHandle(window_id, {
       canvas,
       getContainerRect: () => container_ref.current?.getBoundingClientRect() || null,
@@ -615,29 +617,76 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
         let st = direct_draw_state_ref.current
         let cur_canvas = canvas_ref.current
         if (!cur_canvas || !st.store)
-          return
+          return false
         let dpr = Math.min(2, window.devicePixelRatio || 1)
         let target_pw = Math.max(1, Math.round(st.panel_w*dpr))
         let target_ph = Math.max(1, Math.round(st.panel_h*dpr))
-        if (cur_canvas.width !== target_pw || cur_canvas.height !== target_ph) {
+        let resized = cur_canvas.width !== target_pw || cur_canvas.height !== target_ph
+        if (resized) {
           cur_canvas.width = target_pw
           cur_canvas.height = target_ph
+          last_events_only_sig = ''
         }
+
+        let is_events_only = st.window_charts.length === 1 && st.window_charts[0] === 'events'
+        let has_events = is_events_only || st.window_charts.includes('events')
+        let eval_events = has_events
+          ? evaluateOverlayEventsAtYear(st.shared_events, arg0_year, 36)
+          : []
+        let eval_events_by_cat = has_events
+          ? evaluateOverlayEventsByCategoryAtYear(st.shared_events, arg0_year, 18)
+          : null
+
+        if (is_events_only && eval_events_by_cat) {
+          let p_arr = eval_events_by_cat.politics
+          let s_arr = eval_events_by_cat.society
+          let i_arr = eval_events_by_cat.science
+          let ev_sig_parts: string[] = [`${target_pw}x${target_ph}|${st.eff_event_bg_op}|${st.eff_font_scale}|${st.is_light_mode ? 1 : 0}`]
+          let buckets = [p_arr, s_arr, i_arr]
+          for (let b = 0; b < buckets.length; b++) {
+            let arr = buckets[b]
+            let tail = Math.max(0, arr.length - 8)
+            ev_sig_parts.push(`#${b}:${arr.length}`)
+            for (let k = tail; k < arr.length; k++)
+              ev_sig_parts.push(`${arr[k].date_label}|${arr[k].is_recent ? 1 : 0}|${arr[k].text}`)
+          }
+          let ev_sig = ev_sig_parts.join('\x01')
+          if (!resized && ev_sig === last_events_only_sig)
+            return false
+          last_events_only_sig = ev_sig
+        }
+
         let ctx = cur_canvas.getContext('2d')
         if (!ctx)
-          return
-        let evaluated = evaluateOverlayGraphFrame(st.store, arg0_year, st.config, st.continent_names)
+          return false
+        let evaluated = is_events_only
+          ? {
+              area_series: [],
+              area_window_start: arg0_year,
+              cities_se: [],
+              current_year: arg0_year,
+              first_gdp_polity_year: null,
+              first_pop_polity_year: null,
+              gdp_is_continent: false,
+              gdp_nw: [],
+              gdp_window_start: arg0_year,
+              gini_is_continent: false,
+              gini_sw: [],
+              max_world_gdp: 0,
+              max_world_pop: 0,
+              pop_is_continent: false,
+              pop_ne: [],
+              pop_window_start: arg0_year,
+              window_end: arg0_year,
+              world_gdp: 0,
+              world_pop: 0,
+            }
+          : evaluateOverlayGraphFrame(st.store, arg0_year, st.config, st.continent_names)
         let eval_pyramids = st.window_charts.includes('pyramids')
           ? evaluateOverlayPyramidsAtYear(st.shared_pyramids, arg0_year, st.config.counts.pyramids ?? 10, st.region_short_label)
           : null
         let eval_sectors = st.window_charts.includes('sectors')
           ? evaluateOverlaySectorsAtYear(st.shared_sectors, arg0_year, st.config.counts.sectors ?? 10, st.region_short_label)
-          : null
-        let eval_events = st.window_charts.includes('events')
-          ? evaluateOverlayEventsAtYear(st.shared_events, arg0_year, 36)
-          : []
-        let eval_events_by_cat = st.window_charts.includes('events')
-          ? evaluateOverlayEventsByCategoryAtYear(st.shared_events, arg0_year, 18)
           : null
         let yr_lbl = UfDate.formatYear(UfDate.fromFractionalYear(arg0_year).year, st.locale)
         renderOverlayGraphCanvas(ctx, {
@@ -646,6 +695,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
           columns: st.win_columns,
           config: st.config,
           dpr,
+          enableSlotCache: true,
           eventBoxBgOpacity: st.eff_event_bg_op,
           eventBoxWidthPx: st.eff_event_box_w,
           events: eval_events,
@@ -657,12 +707,15 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
           isLightMode: st.is_light_mode,
           pyramids: eval_pyramids,
           sectors: eval_sectors,
+          skipHitTargets: true,
+          slotCachePrefix: window_id,
           titles: {
             ...st.titles,
             noData: st.format(st.og_t.noDataAtYear, yr_lbl),
           },
           width: st.panel_w,
         })
+        return true
       },
       windowId: window_id,
     })

@@ -336,6 +336,11 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     let start_year = Math.max(-10000, Math.min(2026, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
     let end_year = Math.max(-10000, Math.min(2026, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
     let step = Math.max(1, Math.min(200, parseInt(String(query.step ?? '1'), 10) || 1))
+    let subannual = query.subannual === '1' || query.subannual === 'true'
+    let start_ts_raw = query.start_ts !== undefined ? Number(query.start_ts) : undefined
+    let start_ts = (start_ts_raw !== undefined && Number.isFinite(start_ts_raw)) ? start_ts_raw : undefined
+    let max_frames_raw = query.max_frames !== undefined ? parseInt(String(query.max_frames), 10) : undefined
+    let max_frames = (max_frames_raw !== undefined && Number.isFinite(max_frames_raw)) ? Math.max(1, Math.min(128, max_frames_raw)) : undefined
     let zoom_raw = query.zoom !== undefined ? parseFloat(String(query.zoom)) : 0
     let zoom = Number.isFinite(zoom_raw) ? zoom_raw : 0
     let min_zoom_adm0 = query.min_zoom_adm0 !== undefined ? parseFloat(String(query.min_zoom_adm0)) : undefined
@@ -362,7 +367,8 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       ? 'raw'
       : (accept_encoding.includes('br') ? 'br' : (accept_encoding.includes('gzip') ? 'gzip' : 'raw'))
     let zoom_tag = resolveCanonicalBordersZoomTag(dataset, zoom, min_zoom_adm0, min_zoom_adm1, min_zoom_adm2, min_zoom_adm3)
-    let tl_cache_key = `dvtl:${dataset}:${enc_mode}:${start_year}-${end_year}:s${step}:${zoom_tag}:${bbox ? bbox.join(',') : ''}`
+    let sub_tag = subannual ? `:sub:${start_ts !== undefined ? Math.round(start_ts) : start_year}:m${max_frames ?? 128}` : ''
+    let tl_cache_key = `dvtl:${dataset}:${enc_mode}:${start_year}-${end_year}:s${step}${sub_tag}:${zoom_tag}:${bbox ? bbox.join(',') : ''}`
     let tl_cc = (process.env.NODE_ENV === 'production' && process.env.VITE_PUBLIC_BUILD)
       ? 'public, max-age=86400, stale-while-revalidate=604800'
       : 'no-cache, must-revalidate'
@@ -398,12 +404,15 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
         bbox,
         dataset,
         endYear: end_year,
+        maxFrames: max_frames,
         minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
         minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
         minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
         minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
+        startTs: start_ts,
         startYear: start_year,
         step,
+        subannual,
         zoom,
       }, lod_num)
       let prewarmed_raw = getCachedAtlasTimelinePack(raw_pack_key)
@@ -426,13 +435,16 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       endYear: end_year,
       getFullStateById: AtlasBordersService.getStateById,
       getStateById: AtlasBordersService.getStateById,
+      maxFrames: max_frames,
       minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
       minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
       minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
       minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
       signal: controller.signal,
+      startTs: start_ts,
       startYear: start_year,
       step,
+      subannual,
       zoom,
     })
       .then(async (arg0_raw) => {

@@ -330,7 +330,8 @@ export class RenderFrameCompositor {
     //Function body
     this.map_cache_ctx.fillStyle = this.map_backdrop_css
     this.map_cache_ctx.fillRect(0, 0, this.width, this.height)
-    this.map_cache_ctx.imageSmoothingEnabled = false
+    this.map_cache_ctx.imageSmoothingEnabled = true
+    this.map_cache_ctx.imageSmoothingQuality = 'high'
     this.map_cache_ctx.drawImage(deck_canvas, 0, 0, this.width, this.height)
     this.last_deck_render_count = render_count
 
@@ -608,8 +609,9 @@ export class RenderFrameCompositor {
     //1. Redraw all mounted Overlay Graph canvases directly (bypassing React reconciler)
     let t_ov0 = performance.now()
     let handles = getRegisteredOverlayWindowHandles()
+    let handle_changed: boolean[] = new Array(handles.length)
     for (let i = 0; i < handles.length; i++)
-      handles[i].redrawAtYear(year)
+      handle_changed[i] = handles[i].redrawAtYear(year) !== false
     let overlay_draw_ms = performance.now() - t_ov0
 
     //2. Update cached Overlay Date bitmap only when formatted text changes
@@ -633,25 +635,30 @@ export class RenderFrameCompositor {
     }
 
     this.comp_ctx.imageSmoothingEnabled = true
+    this.comp_ctx.imageSmoothingQuality = 'high'
     for (let i = 0; i < handles.length; i++) {
+      if (!need_full_map_blit && !handle_changed[i])
+        continue
       let h = handles[i]
       let rect = this.window_rect_cache.get(h.windowId) || h.getContainerRect()
       if (!rect || rect.width <= 0 || rect.height <= 0)
         continue
       this.window_rect_cache.set(h.windowId, rect)
-      let fx = rect.left*this.dpr
-      let fy = rect.top*this.dpr
-      let fw = rect.width*this.dpr
-      let fh = rect.height*this.dpr
+      //Snap overlay window backing stores to exact integer physical pixels (1:1 native copy) matching
+      //Chromium's DOM layer compositor so thin lines and text never undergo half-pixel bilinear resampling.
+      let px = Math.round(rect.left*this.dpr)
+      let py = Math.round(rect.top*this.dpr)
+      let pw = h.canvas.width
+      let ph = h.canvas.height
       if (!need_full_map_blit) {
-        let rx = Math.max(0, Math.floor(fx) - 1)
-        let ry = Math.max(0, Math.floor(fy) - 1)
-        let rw = Math.min(this.width - rx, Math.ceil(fx + fw) - rx + 1)
-        let rh = Math.min(this.height - ry, Math.ceil(fy + fh) - ry + 1)
+        let rx = Math.max(0, px)
+        let ry = Math.max(0, py)
+        let rw = Math.min(this.width - rx, pw)
+        let rh = Math.min(this.height - ry, ph)
         if (rw > 0 && rh > 0)
           this.comp_ctx.drawImage(this.map_cache_canvas, rx, ry, rw, rh, rx, ry, rw, rh)
       }
-      this.comp_ctx.drawImage(h.canvas, fx, fy, fw, fh)
+      this.comp_ctx.drawImage(h.canvas, px, py)
     }
 
     if (this.date_geom && this.date_cache_canvas.width > 4 && (need_full_map_blit || date_changed)) {

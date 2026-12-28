@@ -90,7 +90,7 @@
     },
     {
       extraTimelineSegments: [
-        { citiesOnly: false, end: 650, start: -3500, step: 25 },
+        { citiesOnly: false, end: 650, start: -3500, step: 1 },
       ],
       focalEra: [-10000, 651],
       id: 'ancient_near_east_and_india',
@@ -242,7 +242,7 @@
     },
     {
       extraTimelineSegments: [
-        { citiesOnly: false, end: -400, start: -800, step: 5 },
+        { citiesOnly: false, end: -400, start: -800, step: 1 },
       ],
       focalEra: [-1046, -403],
       id: 'spring_and_autumn_period',
@@ -293,8 +293,7 @@
     },
     {
       extraTimelineSegments: [
-        { citiesOnly: false, end: 1400, start: -2000, step: 25 },
-        { citiesOnly: false, end: 1530, start: 1400, step: 5 },
+        { citiesOnly: false, end: 1530, start: -2000, step: 1 },
       ],
       focalEra: [-10000, 1525],
       id: 'pre_columbian_mesoamerica',

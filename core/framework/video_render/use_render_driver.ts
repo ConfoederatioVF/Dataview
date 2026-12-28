@@ -611,8 +611,11 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         let tick = evaluateScheduleAtElapsedSec(arg0_elapsed_sec, schedule, false)
         let has_intervals = schedule.some((arg0_s) => arg0_s.kind === 'interval')
         let year = has_intervals ? fromContinuousTimelineYear(tick.nextCont) : cur.timelineYear
-        let seg = schedule.find((arg0_s) => arg0_s.id === tick.activeItemId) || schedule.find((arg0_s) => arg0_s.kind === 'interval') || null
-        let yps = seg ? seg.yps : 1
+        let active_seg = schedule.find((arg0_s) => arg0_s.id === tick.activeItemId) || null
+        let seg = (active_seg && active_seg.kind === 'interval')
+          ? active_seg
+          : (schedule.find((arg0_s) => arg0_s.kind === 'interval') || null)
+        let yps = (seg && seg.yps > 0) ? seg.yps : 1
         let eff_spd = seg ? computeEffectivePlaybackSpeed('custom', 1, seg.speed) : 1
 
         cur.setRenderCountdown({
@@ -774,8 +777,11 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
             let elapsed_sec = (global_frame*spec.fpsDen)/spec.fpsNum
             let tick = evaluateScheduleAtElapsedSec(elapsed_sec, schedule, false)
             let year = has_intervals ? fromContinuousTimelineYear(tick.nextCont) : opts_ref.current.timelineYear
-            let seg = schedule.find((arg0_s) => arg0_s.id === tick.activeItemId) || schedule.find((arg0_s) => arg0_s.kind === 'interval') || null
-            let yps = seg ? seg.yps : 1
+            let active_seg = schedule.find((arg0_s) => arg0_s.id === tick.activeItemId) || null
+            let seg = (active_seg && active_seg.kind === 'interval')
+              ? active_seg
+              : (schedule.find((arg0_s) => arg0_s.kind === 'interval') || null)
+            let yps = (seg && seg.yps > 0) ? seg.yps : 1
             let eff_spd = seg ? computeEffectivePlaybackSpeed('custom', 1, seg.speed) : 1
 
             let t_map0 = performance.now()
@@ -866,8 +872,11 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         let tick = evaluateScheduleAtElapsedSec(arg0_elapsed_sec, schedule, false)
         let has_intervals = schedule.some((arg0_s) => arg0_s.kind === 'interval')
         let year = has_intervals ? fromContinuousTimelineYear(tick.nextCont) : opts_ref.current.timelineYear
-        let seg = schedule.find((arg0_s) => arg0_s.id === tick.activeItemId) || schedule.find((arg0_s) => arg0_s.kind === 'interval') || null
-        let yps = seg ? seg.yps : 1
+        let active_seg = schedule.find((arg0_s) => arg0_s.id === tick.activeItemId) || null
+        let seg = (active_seg && active_seg.kind === 'interval')
+          ? active_seg
+          : (schedule.find((arg0_s) => arg0_s.kind === 'interval') || null)
+        let yps = (seg && seg.yps > 0) ? seg.yps : 1
         let eff_spd = seg ? computeEffectivePlaybackSpeed('custom', 1, seg.speed) : 1
         opts_ref.current.setRenderCountdown({
           remainingSec: tick.countdownRemainingSec,

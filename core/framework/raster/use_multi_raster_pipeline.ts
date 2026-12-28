@@ -8,7 +8,7 @@
  * @module core/framework/raster/use_multi_raster_pipeline
  */
 
-import React, { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { MAP_CONFIG } from '@common'
 import type {
   ActiveRasterRenderEntry,
@@ -477,9 +477,18 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
   let in_flight_by_layer_ref = useRef<Map<string, string>>(new Map())
   let interp_buf_by_layer_ref = useRef<Map<string, Float32Array>>(new Map())
   let [is_loading_secondary, set_is_loading_secondary] = useState<boolean>(false)
+  let is_mounted_ref = useRef<boolean>(true)
   let [land_mask_tick, set_land_mask_tick] = useState<number>(0)
   let last_committed_year_ref = useRef<Map<string, number>>(new Map())
+  let latest_target_key_by_layer_ref = useRef<Map<string, string>>(new Map())
   let lookahead_in_flight_ref = useRef<Set<string>>(new Set())
+
+  useEffect(() => {
+    is_mounted_ref.current = true
+    return () => {
+      is_mounted_ref.current = false
+    }
+  }, [])
 
   let is_live_playback = Boolean(is_playing && !is_headless_export)
 
@@ -578,6 +587,9 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
     let cache = raster_cache_ref.current
     let missing_jobs: Promise<void>[] = []
 
+    for (let i = 0; i < secondary_targets.length; i++)
+      latest_target_key_by_layer_ref.current.set(secondary_targets[i].layerId, secondary_targets[i].cacheKeyA)
+
     for (let i = 0; i < secondary_targets.length; i++) {
       let st = secondary_targets[i]
       let vis = raster_states[st.layerId]
@@ -646,7 +658,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
               fetchRasterKeyframe(st.layerId, st.prevYear, st.effectiveSelectors, st.effectiveFormat, cache, st.hasSelectors, st.pixelOffset, undefined, st.canBeUninhabited, st.threshold, 'full', false, 'high'),
               fetchRasterKeyframe(st.layerId, st.nextYear, st.effectiveSelectors, st.effectiveFormat, cache, st.hasSelectors, st.pixelOffset, undefined, st.canBeUninhabited, st.threshold, 'full', false, 'high'),
             ])
-            if (!cancelled && ra) {
+            if (is_mounted_ref.current && latest_target_key_by_layer_ref.current.get(st.layerId) === st.cacheKeyA && ra) {
               committed_rasters_ref.current.set(st.layerId, ra)
               last_committed_year_ref.current.set(st.layerId, st.prevYear)
               void rb
@@ -667,7 +679,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
               true,
               'high'
             )
-            if (!cancelled && r_primary) {
+            if (is_mounted_ref.current && latest_target_key_by_layer_ref.current.get(st.layerId) === st.cacheKeyA && r_primary) {
               committed_rasters_ref.current.set(st.layerId, r_primary)
               last_committed_year_ref.current.set(st.layerId, st.primaryYear)
             }
@@ -684,7 +696,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
       if (!is_live_playback)
         set_is_loading_secondary(true)
       void Promise.all(missing_jobs).then(() => {
-        if (cancelled)
+        if (!is_mounted_ref.current)
           return
         set_is_loading_secondary(false)
         cullRasterCache(cache, [], is_playing, Math.max(1, enabled_raster_ids.length))

@@ -230,7 +230,8 @@ export function buildLinePlotBodySignature (
       : tip_v/Math.max(1e-9, max_val)
     let tip_y_q = Math.round(y_norm*plot_h*4)
     let val_lbl = formatEuropeanAbbrev(ser.current_value, 1)
-    parts.push(`${ser.rank}|${ser.short_name}|${ser.color}|${val_lbl}|${tip_y_q}|${pts.length}`)
+    let prev_kf_yr = pts.length >= 2 ? Math.round(pts[pts.length - 2].y) : 0
+    parts.push(`${ser.rank}|${ser.short_name}|${ser.color}|${val_lbl}|${tip_y_q}|${pts.length}|${prev_kf_yr}`)
   }
 
   //Return statement

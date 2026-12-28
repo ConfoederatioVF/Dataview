@@ -15,6 +15,7 @@ import zlib from 'zlib'
 import { type OverlayGraphRegionPresetId } from '../framework/geopng/types.ts'
 import { UfDate } from '../framework/utils/uf_date.ts'
 import {
+  buildTimelineYearGrids,
   decodeSubadminGeometry,
   getPolityCachePath,
   initPolityAccumulator,
@@ -34,6 +35,11 @@ import type {
   OverlayGraphSectorFrame,
   OverlayGraphSectorsCache,
 } from './overlay_graph_cache_types.ts'
+import {
+  buildCubeAnnualEvalYears,
+  createSlidingCubeWindow,
+  querySlidingCubeSpansCached,
+} from './overlay_graph_cube_window.ts'
 import { getPyramidsCachePath } from './overlay_graph_pyramids_compiler.ts'
 import {
   buildRegionalRasterMask,
@@ -45,15 +51,19 @@ import {
   resolveTargetRegionIds,
 } from './overlay_graph_regional_compiler.ts'
 import { getSectorsCachePath } from './overlay_graph_sectors_compiler.ts'
-import { decodeRasterCubeBuffer, queryRasterCubeSpans, type DecodedRasterCube } from './raster_cube_format.ts'
 import {
   AGE_COHORTS,
   getAvailableDemographicYears,
   getAvailableSectorYears,
-  getCubeFilePath,
-  getOrBuildRasterCubeAsync,
 } from './raster_cube_service.ts'
 import { computePackedScanlineSpans } from './raster_scanline.ts'
+
+interface ClippedRegionalSpanEntry {
+  clipped_spans: Int32Array
+  inside_area_km2: number
+  inside_pixels: number
+  total_pixels: number
+}
 
 let MAX_PYRAMID_POLITIES_PER_YEAR = 15
 let MAX_SECTOR_POLITIES_PER_YEAR = 15
@@ -139,31 +149,45 @@ export async function compileRegionalOverlayPyramidsAsync (
     }
   }
 
+  let timeline = buildTimelineYearGrids(settings, demo_years)
+  let eval_years = buildCubeAnnualEvalYears(demo_years, timeline.polity_years)
+  let cube_window = createSlidingCubeWindow('demographics', demo_years, 36)
+  let clip_cache = new Map<string, ClippedRegionalSpanEntry>()
+
   console.log(
-    `[OverlayGraphRegionalCompiler] Compiling regional pyramids (${demo_years.length} years) ` +
+    `[OverlayGraphRegionalCompiler] Compiling regional pyramids (${eval_years.length} annual years, ${demo_years.length} source cubes) ` +
     `for [${target_regions.join(', ')}] across [${shared_accs.map((arg0_a) => arg0_a.border_mode).join(', ')}]...`
   )
 
-  for (let y_idx = 0; y_idx < demo_years.length; y_idx++) {
-    let year = demo_years[y_idx]
-    let cube = await loadExistingOrBuildCubeAsync('demographics', year, 36)
-    if (!cube)
+  for (let y_idx = 0; y_idx < eval_years.length; y_idx++) {
+    let year = eval_years[y_idx]
+    let bracket = await cube_window.bracketYearAsync(year)
+    if (!bracket.slot_a)
       continue
 
-    let grid_prefix = `${cube.width}x${cube.height}:`
+    let slot_a = bracket.slot_a
+    let slot_b = bracket.slot_b
+    let blend_t = bracket.blend_t
+    let cube_a = slot_a.cube
+    let cube_b = slot_b ? slot_b.cube : null
+    let same_grid = !cube_b || (cube_b.width === cube_a.width && cube_b.height === cube_a.height)
+    let grid_prefix_a = `${cube_a.width}x${cube_a.height}:`
+    let grid_prefix_b = cube_b ? `${cube_b.width}x${cube_b.height}:` : grid_prefix_a
     let ts = UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year })
 
-    let region_baseline = new Map<OverlayGraphRegionPresetId, { bps: number[]; mask: CompiledRegionalRasterMask; total: number }>()
+    let region_baseline = new Map<OverlayGraphRegionPresetId, { bps: number[]; mask_a: CompiledRegionalRasterMask; mask_b: CompiledRegionalRasterMask | null; total: number }>()
     for (let r = 0; r < target_regions.length; r++) {
       let rid = target_regions[r]
-      let mask = getMaskForGrid(rid, cube.width, cube.height)
-      if (!mask)
+      let mask_a = getMaskForGrid(rid, cube_a.width, cube_a.height)
+      if (!mask_a)
         continue
-      let sums = queryRasterCubeSpans(cube, mask.packed_spans)
+      let mask_b = (cube_b && !same_grid) ? getMaskForGrid(rid, cube_b.width, cube_b.height) : mask_a
+      let sums = querySlidingCubeSpansCached(`__base:${rid}`, mask_a.packed_spans, mask_b ? mask_b.packed_spans : null, slot_a, slot_b, blend_t)
       let total = sumArray(sums)
       region_baseline.set(rid, {
         bps: encodeCohortBasisPoints(sums, total),
-        mask,
+        mask_a,
+        mask_b,
         total,
       })
     }
@@ -171,7 +195,7 @@ export async function compileRegionalOverlayPyramidsAsync (
     for (let m = 0; m < shared_accs.length; m++) {
       let shared = shared_accs[m]
       let acc = shared.acc
-      let active_pols = extractActivePolitiesForCube(acc, ts, cube.width, cube.height, grid_prefix, shared.spans_by_grid_and_gid)
+      let active_pols = extractActivePolitiesForCube(acc, ts, cube_a.width, cube_a.height, grid_prefix_a, shared.spans_by_grid_and_gid)
 
       for (let w_idx = 0; w_idx < writers.length; w_idx++) {
         let writer = writers[w_idx]
@@ -192,27 +216,37 @@ export async function compileRegionalOverlayPyramidsAsync (
 
         for (let p = 0; p < active_pols.length; p++) {
           let pol = active_pols[p]
-          let clipped = clipSpansToRegionMask(pol.spans, base.mask)
-          if (clipped.inside_pixels === 0)
+          let clip_key_a = `${writer.region_id}:${shared.border_mode}:${grid_prefix_a}${pol.gid}`
+          let clipped_a = clip_cache.get(clip_key_a)
+          if (!clipped_a) {
+            clipped_a = clipSpansToRegionMask(pol.spans, base.mask_a)
+            clip_cache.set(clip_key_a, clipped_a)
+          }
+          if (clipped_a.inside_pixels === 0)
             continue
-          if (isBorderJitterSliver(clipped.inside_pixels, clipped.total_pixels, clipped.inside_area_km2, 0)) {
-            let test_sums = queryRasterCubeSpans(cube, clipped.clipped_spans)
-            let test_pop = sumArray(test_sums)
-            if (test_pop < 5000)
-              continue
-            candidates.push({
-              bps: encodeCohortBasisPoints(test_sums, test_pop),
-              eid_str: pol.eid_str,
-              eidx: pol.eidx,
-              fill_hex: pol.fill_hex,
-              name: pol.name,
-              total_pop: test_pop,
-            })
-            continue
+
+          let clipped_spans_b: Int32Array | null = clipped_a.clipped_spans
+          if (cube_b && !same_grid && base.mask_b) {
+            let clip_key_b = `${writer.region_id}:${shared.border_mode}:${grid_prefix_b}${pol.gid}`
+            let clipped_b = clip_cache.get(clip_key_b)
+            if (!clipped_b) {
+              let sp_b_key = `${grid_prefix_b}${pol.gid}`
+              let sp_b = shared.spans_by_grid_and_gid.get(sp_b_key)
+              if (!sp_b) {
+                let geom = decodeSubadminGeometry(acc, pol.gid)
+                sp_b = geom ? computePackedScanlineSpans(geom, cube_b.width, cube_b.height) : new Int32Array(0)
+                shared.spans_by_grid_and_gid.set(sp_b_key, sp_b)
+              }
+              clipped_b = clipSpansToRegionMask(sp_b, base.mask_b)
+              clip_cache.set(clip_key_b, clipped_b)
+            }
+            clipped_spans_b = clipped_b.clipped_spans
           }
 
-          let sums = queryRasterCubeSpans(cube, clipped.clipped_spans)
+          let sums = querySlidingCubeSpansCached(`${writer.region_id}:${shared.border_mode}:${pol.gid}`, clipped_a.clipped_spans, clipped_spans_b, slot_a, slot_b, blend_t)
           let total_pop = sumArray(sums)
+          if (isBorderJitterSliver(clipped_a.inside_pixels, clipped_a.total_pixels, clipped_a.inside_area_km2, total_pop))
+            continue
           if (total_pop < settings.minPolityPop)
             continue
 
@@ -277,9 +311,9 @@ export async function compileRegionalOverlayPyramidsAsync (
       }
     }
 
-    if ((y_idx + 1)%30 === 0 || y_idx === demo_years.length - 1) {
+    if ((y_idx + 1)%500 === 0 || y_idx === eval_years.length - 1) {
       console.log(
-        `[OverlayGraphRegionalCompiler] Pyramids ${y_idx + 1}/${demo_years.length} ` +
+        `[OverlayGraphRegionalCompiler] Pyramids ${y_idx + 1}/${eval_years.length} ` +
         `(yr=${year}) (${((Date.now() - t0_all)/1000).toFixed(1)}s)`
       )
     }
@@ -392,37 +426,51 @@ export async function compileRegionalOverlaySectorsAsync (
     }
   }
 
+  let timeline = buildTimelineYearGrids(settings, sector_years)
+  let eval_years = buildCubeAnnualEvalYears(sector_years, timeline.polity_years)
+  let cube_window = createSlidingCubeWindow('sectors', sector_years, 4)
+  let clip_cache = new Map<string, ClippedRegionalSpanEntry>()
+
   console.log(
-    `[OverlayGraphRegionalCompiler] Compiling regional sectors (${sector_years.length} years) ` +
+    `[OverlayGraphRegionalCompiler] Compiling regional sectors (${eval_years.length} annual years, ${sector_years.length} source cubes) ` +
     `for [${target_regions.join(', ')}] across [${shared_accs.map((arg0_a) => arg0_a.border_mode).join(', ')}]...`
   )
 
-  for (let y_idx = 0; y_idx < sector_years.length; y_idx++) {
-    let year = sector_years[y_idx]
-    let cube = await loadExistingOrBuildCubeAsync('sectors', year, 4)
-    if (!cube)
+  for (let y_idx = 0; y_idx < eval_years.length; y_idx++) {
+    let year = eval_years[y_idx]
+    let bracket = await cube_window.bracketYearAsync(year)
+    if (!bracket.slot_a)
       continue
 
-    let grid_prefix = `${cube.width}x${cube.height}:`
+    let slot_a = bracket.slot_a
+    let slot_b = bracket.slot_b
+    let blend_t = bracket.blend_t
+    let cube_a = slot_a.cube
+    let cube_b = slot_b ? slot_b.cube : null
+    let same_grid = !cube_b || (cube_b.width === cube_a.width && cube_b.height === cube_a.height)
+    let grid_prefix_a = `${cube_a.width}x${cube_a.height}:`
+    let grid_prefix_b = cube_b ? `${cube_b.width}x${cube_b.height}:` : grid_prefix_a
     let ts = UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year })
 
-    let region_baseline = new Map<OverlayGraphRegionPresetId, { bps: [number, number, number, number]; mask: CompiledRegionalRasterMask }>()
+    let region_baseline = new Map<OverlayGraphRegionPresetId, { bps: [number, number, number, number]; mask_a: CompiledRegionalRasterMask; mask_b: CompiledRegionalRasterMask | null }>()
     for (let r = 0; r < target_regions.length; r++) {
       let rid = target_regions[r]
-      let mask = getMaskForGrid(rid, cube.width, cube.height)
-      if (!mask)
+      let mask_a = getMaskForGrid(rid, cube_a.width, cube_a.height)
+      if (!mask_a)
         continue
-      let sums = queryRasterCubeSpans(cube, mask.packed_spans)
+      let mask_b = (cube_b && !same_grid) ? getMaskForGrid(rid, cube_b.width, cube_b.height) : mask_a
+      let sums = querySlidingCubeSpansCached(`__base:${rid}`, mask_a.packed_spans, mask_b ? mask_b.packed_spans : null, slot_a, slot_b, blend_t)
       region_baseline.set(rid, {
         bps: encodeFourSectorBasisPoints(sums[0] || 0, sums[1] || 0, sums[2] || 0, sums[3] || 0),
-        mask,
+        mask_a,
+        mask_b,
       })
     }
 
     for (let m = 0; m < shared_accs.length; m++) {
       let shared = shared_accs[m]
       let acc = shared.acc
-      let active_pols = extractActivePolitiesForCube(acc, ts, cube.width, cube.height, grid_prefix, shared.spans_by_grid_and_gid)
+      let active_pols = extractActivePolitiesForCube(acc, ts, cube_a.width, cube_a.height, grid_prefix_a, shared.spans_by_grid_and_gid)
 
       for (let w_idx = 0; w_idx < writers.length; w_idx++) {
         let writer = writers[w_idx]
@@ -445,15 +493,38 @@ export async function compileRegionalOverlaySectorsAsync (
 
         for (let p = 0; p < active_pols.length; p++) {
           let pol = active_pols[p]
-          let clipped = clipSpansToRegionMask(pol.spans, base.mask)
-          if (clipped.inside_pixels === 0)
+          let clip_key_a = `${writer.region_id}:${shared.border_mode}:${grid_prefix_a}${pol.gid}`
+          let clipped_a = clip_cache.get(clip_key_a)
+          if (!clipped_a) {
+            clipped_a = clipSpansToRegionMask(pol.spans, base.mask_a)
+            clip_cache.set(clip_key_a, clipped_a)
+          }
+          if (clipped_a.inside_pixels === 0)
             continue
 
-          let sums = queryRasterCubeSpans(cube, clipped.clipped_spans)
+          let clipped_spans_b: Int32Array | null = clipped_a.clipped_spans
+          if (cube_b && !same_grid && base.mask_b) {
+            let clip_key_b = `${writer.region_id}:${shared.border_mode}:${grid_prefix_b}${pol.gid}`
+            let clipped_b = clip_cache.get(clip_key_b)
+            if (!clipped_b) {
+              let sp_b_key = `${grid_prefix_b}${pol.gid}`
+              let sp_b = shared.spans_by_grid_and_gid.get(sp_b_key)
+              if (!sp_b) {
+                let geom = decodeSubadminGeometry(acc, pol.gid)
+                sp_b = geom ? computePackedScanlineSpans(geom, cube_b.width, cube_b.height) : new Int32Array(0)
+                shared.spans_by_grid_and_gid.set(sp_b_key, sp_b)
+              }
+              clipped_b = clipSpansToRegionMask(sp_b, base.mask_b)
+              clip_cache.set(clip_key_b, clipped_b)
+            }
+            clipped_spans_b = clipped_b.clipped_spans
+          }
+
+          let sums = querySlidingCubeSpansCached(`${writer.region_id}:${shared.border_mode}:${pol.gid}`, clipped_a.clipped_spans, clipped_spans_b, slot_a, slot_b, blend_t)
           let active_wf = (sums[0] || 0) + (sums[1] || 0) + (sums[2] || 0) + (sums[3] || 0)
           if (active_wf <= 0)
             continue
-          if (isBorderJitterSliver(clipped.inside_pixels, clipped.total_pixels, clipped.inside_area_km2, active_wf))
+          if (isBorderJitterSliver(clipped_a.inside_pixels, clipped_a.total_pixels, clipped_a.inside_area_km2, active_wf))
             continue
 
           let gdp_val = gdp_by_id.get(pol.eid_str) ?? 0
@@ -521,9 +592,9 @@ export async function compileRegionalOverlaySectorsAsync (
       }
     }
 
-    if ((y_idx + 1)%30 === 0 || y_idx === sector_years.length - 1) {
+    if ((y_idx + 1)%500 === 0 || y_idx === eval_years.length - 1) {
       console.log(
-        `[OverlayGraphRegionalCompiler] Sectors ${y_idx + 1}/${sector_years.length} ` +
+        `[OverlayGraphRegionalCompiler] Sectors ${y_idx + 1}/${eval_years.length} ` +
         `(yr=${year}) (${((Date.now() - t0_all)/1000).toFixed(1)}s)`
       )
     }
@@ -647,7 +718,7 @@ function extractActivePolitiesForCube (
   arg3_h: number,
   arg4_grid_prefix: string,
   arg5_spans_cache: Map<string, Int32Array>
-): Array<{ eid_str: string; eidx: number; fill_hex: string; name: string; spans: Int32Array }> {
+): Array<{ eid_str: string; eidx: number; fill_hex: string; gid: number; name: string; spans: Int32Array }> {
   //Convert from parameters
   let acc = arg0_acc
   let grid_prefix = arg4_grid_prefix
@@ -659,7 +730,7 @@ function extractActivePolitiesForCube (
   //Declare local instance variables
   let lvl = acc.lvl
   let n_ent = lvl.ent_count
-  let out: Array<{ eid_str: string; eidx: number; fill_hex: string; name: string; spans: Int32Array }> = []
+  let out: Array<{ eid_str: string; eidx: number; fill_hex: string; gid: number; name: string; spans: Int32Array }> = []
   let str_bytes = lvl.str_bytes
   let str_offs = lvl.str_offsets
 
@@ -726,47 +797,11 @@ function extractActivePolitiesForCube (
     let eid_str = str_bytes.toString('utf8', str_offs[id_si], str_offs[id_si + 1])
     let display_name = name || eid_str
     let fill_hex = resolvePolityHexColour(lvl.kf_fill_rgba[active_k], prop_fill, display_name)
-    out.push({ eid_str, eidx, fill_hex, name: display_name, spans })
+    out.push({ eid_str, eidx, fill_hex, gid, name: display_name, spans })
   }
 
   //Return statement
   return out
-}
-
-
-/**
- * Reads an existing `.dvcube` directly from disk, falling back to worker compilation only if missing.
- *
- * @param {'demographics' | 'sectors'} arg0_kind
- * @param {number} arg1_year
- * @param {number} arg2_min_channels
- *
- * @returns {Promise<DecodedRasterCube | null>}
- */
-async function loadExistingOrBuildCubeAsync (
-  arg0_kind: 'demographics' | 'sectors',
-  arg1_year: number,
-  arg2_min_channels: number
-): Promise<DecodedRasterCube | null> {
-  //Convert from parameters
-  let kind = arg0_kind
-  let min_channels = arg2_min_channels
-  let year = arg1_year
-
-  //Declare local instance variables
-  let cube_path = getCubeFilePath(kind, year)
-
-  //Function body
-  if (fs.existsSync(cube_path)) {
-    try {
-      let decoded = decodeRasterCubeBuffer(fs.readFileSync(cube_path))
-      if (decoded && decoded.channels >= min_channels)
-        return decoded
-    } catch {}
-  }
-
-  //Return statement
-  return getOrBuildRasterCubeAsync({ kind, priority: 'low', year })
 }
 
 

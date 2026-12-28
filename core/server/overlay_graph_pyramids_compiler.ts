@@ -12,6 +12,7 @@ import fs from 'fs'
 import path from 'path'
 import { UfDate } from '../framework/utils/uf_date.ts'
 import {
+  buildTimelineYearGrids,
   decodeSubadminGeometry,
   initPolityAccumulator,
   internString,
@@ -26,13 +27,16 @@ import type {
   OverlayGraphPyramidFrame,
   OverlayGraphPyramidsCache,
 } from './overlay_graph_cache_types.ts'
-import { decodeRasterCubeBuffer, queryRasterCubeSpans, type DecodedRasterCube } from './raster_cube_format.ts'
+import {
+  blendChannelArrays,
+  buildCubeAnnualEvalYears,
+  createSlidingCubeWindow,
+  querySlidingCubeSpansCached,
+} from './overlay_graph_cube_window.ts'
 import {
   AGE_COHORTS,
   BAKED_DEMOGRAPHICS_PATH,
   getAvailableDemographicYears,
-  getCubeFilePath,
-  getOrBuildRasterCubeAsync,
 } from './raster_cube_service.ts'
 import { computePackedScanlineSpans } from './raster_scanline.ts'
 import { getOverlayGraphCacheDir } from './overlay_graph_region_mask.ts'
@@ -91,19 +95,33 @@ export async function compileOverlayGraphPyramidsAsync (
     return
   }
 
-  console.log(`[OverlayGraphPyramidsCompiler] Compiling ${demo_years.length} demographic years across [${accs.map((arg0_a) => arg0_a.border_mode).join(', ')}]...`)
+  let timeline = buildTimelineYearGrids(settings, demo_years)
+  let eval_years = buildCubeAnnualEvalYears(demo_years, timeline.polity_years)
+  let cube_window = createSlidingCubeWindow('demographics', demo_years, 36)
 
-  for (let y_idx = 0; y_idx < demo_years.length; y_idx++) {
-    let year = demo_years[y_idx]
-    let cube = await loadExistingOrBuildDemoCubeAsync(year)
-    if (!cube)
+  console.log(`[OverlayGraphPyramidsCompiler] Compiling ${eval_years.length} annual years (${demo_years.length} source cubes) across [${accs.map((arg0_a) => arg0_a.border_mode).join(', ')}]...`)
+
+  for (let y_idx = 0; y_idx < eval_years.length; y_idx++) {
+    let year = eval_years[y_idx]
+    let bracket = await cube_window.bracketYearAsync(year)
+    if (!bracket.slot_a)
       continue
 
-    let world_sums = extractWorldDemographicSums(cube.global_sums, baked_global, year)
+    let slot_a = bracket.slot_a
+    let slot_b = bracket.slot_b
+    let blend_t = bracket.blend_t
+    let cube_a = slot_a.cube
+    let cube_b = slot_b ? slot_b.cube : null
+    let same_grid = !cube_b || (cube_b.width === cube_a.width && cube_b.height === cube_a.height)
+
+    let world_a = extractWorldDemographicSums(cube_a.global_sums, baked_global, slot_a.year)
+    let world_b = slot_b ? extractWorldDemographicSums(slot_b.cube.global_sums, baked_global, slot_b.year) : null
+    let world_sums = blendChannelArrays(world_a, world_b, blend_t, 36)
     let world_total = sumArray(world_sums)
     let world_bps = encodeCohortBasisPoints(world_sums, world_total)
     let ts = UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year })
-    let grid_prefix = `${cube.width}x${cube.height}:`
+    let grid_prefix_a = `${cube_a.width}x${cube_a.height}:`
+    let grid_prefix_b = cube_b ? `${cube_b.width}x${cube_b.height}:` : grid_prefix_a
 
     for (let m = 0; m < accs.length; m++) {
       let state = accs[m]
@@ -169,17 +187,28 @@ export async function compileOverlayGraphPyramidsAsync (
         if (isMilitaryOccupation(control_type, name))
           continue
 
-        let span_key = `${grid_prefix}${gid}`
-        let spans = state.spans_by_grid_and_gid.get(span_key)
-        if (!spans) {
+        let span_key_a = `${grid_prefix_a}${gid}`
+        let spans_a = state.spans_by_grid_and_gid.get(span_key_a)
+        if (!spans_a) {
           let geom = decodeSubadminGeometry(acc, gid)
-          spans = geom ? computePackedScanlineSpans(geom, cube.width, cube.height) : new Int32Array(0)
-          state.spans_by_grid_and_gid.set(span_key, spans)
+          spans_a = geom ? computePackedScanlineSpans(geom, cube_a.width, cube_a.height) : new Int32Array(0)
+          state.spans_by_grid_and_gid.set(span_key_a, spans_a)
         }
-        if (spans.length === 0)
+        let spans_b = spans_a
+        if (cube_b && !same_grid) {
+          let span_key_b = `${grid_prefix_b}${gid}`
+          let found_b = state.spans_by_grid_and_gid.get(span_key_b)
+          if (!found_b) {
+            let geom = decodeSubadminGeometry(acc, gid)
+            found_b = geom ? computePackedScanlineSpans(geom, cube_b.width, cube_b.height) : new Int32Array(0)
+            state.spans_by_grid_and_gid.set(span_key_b, found_b)
+          }
+          spans_b = found_b
+        }
+        if (spans_a.length === 0 && spans_b.length === 0)
           continue
 
-        let sums = queryRasterCubeSpans(cube, spans)
+        let sums = querySlidingCubeSpansCached(`${state.border_mode}:${gid}`, spans_a, spans_b, slot_a, slot_b, blend_t)
         let total_pop = sumArray(sums)
         if (total_pop < settings.minPolityPop)
           continue
@@ -252,9 +281,9 @@ export async function compileOverlayGraphPyramidsAsync (
       state.frames.push(frame)
     }
 
-    if ((y_idx + 1)%30 === 0 || y_idx === demo_years.length - 1) {
+    if ((y_idx + 1)%500 === 0 || y_idx === eval_years.length - 1) {
       console.log(
-        `[OverlayGraphPyramidsCompiler] ${y_idx + 1}/${demo_years.length} (yr=${year}) ` +
+        `[OverlayGraphPyramidsCompiler] ${y_idx + 1}/${eval_years.length} (yr=${year}) ` +
         `in ${((Date.now() - t0_all)/1000).toFixed(1)}s`
       )
     }
@@ -400,35 +429,6 @@ function loadBakedGlobalDemographics (): Record<string, any> {
 
   //Return statement
   return {}
-}
-
-
-/**
- * Reads an existing `.dvcube` directly from disk (avoiding unnecessary worker recompilation),
- * falling back to `getOrBuildRasterCubeAsync` only if the `.dvcube` file is missing or corrupt.
- *
- * @param {number} arg0_year
- *
- * @returns {Promise<DecodedRasterCube | null>}
- */
-async function loadExistingOrBuildDemoCubeAsync (arg0_year: number): Promise<DecodedRasterCube | null> {
-  //Convert from parameters
-  let year = arg0_year
-
-  //Declare local instance variables
-  let cube_path = getCubeFilePath('demographics', year)
-
-  //Function body
-  if (fs.existsSync(cube_path)) {
-    try {
-      let decoded = decodeRasterCubeBuffer(fs.readFileSync(cube_path))
-      if (decoded && decoded.channels >= 36)
-        return decoded
-    } catch {}
-  }
-
-  //Return statement
-  return getOrBuildRasterCubeAsync({ kind: 'demographics', priority: 'low', year })
 }
 
 

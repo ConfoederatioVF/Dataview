@@ -184,7 +184,7 @@ export async function verifyVideoDecodeIntegrity (
   let dur = probed.durationSec
   let sample_secs: number[] = dur <= 15
     ? [0]
-    : [0, dur*0.2, dur*0.4, dur*0.6, dur*0.8, Math.max(0, dur - 2.0)]
+    : [0, Math.floor(dur*0.2), Math.floor(dur*0.4), Math.floor(dur*0.6), Math.floor(dur*0.8), Math.max(0, Math.floor(dur - 2))]
 
   let checks = await Promise.all(
     sample_secs.map((arg0_s) =>
@@ -192,7 +192,7 @@ export async function verifyVideoDecodeIntegrity (
         '-hide_banner',
         '-v', 'error',
         '-noaccurate_seek',
-        '-ss', arg0_s.toFixed(2),
+        '-ss', String(arg0_s),
         '-i', video_path,
         '-frames:v', '4',
         '-f', 'null',

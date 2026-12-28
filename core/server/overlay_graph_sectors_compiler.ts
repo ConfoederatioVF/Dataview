@@ -14,6 +14,7 @@ import path from 'path'
 import zlib from 'zlib'
 import { UfDate } from '../framework/utils/uf_date.ts'
 import {
+  buildTimelineYearGrids,
   decodeSubadminGeometry,
   getPolityCachePath,
   initPolityAccumulator,
@@ -30,12 +31,15 @@ import type {
   OverlayGraphSectorFrame,
   OverlayGraphSectorsCache,
 } from './overlay_graph_cache_types.ts'
-import { decodeRasterCubeBuffer, queryRasterCubeSpans, type DecodedRasterCube } from './raster_cube_format.ts'
+import {
+  blendChannelArrays,
+  buildCubeAnnualEvalYears,
+  createSlidingCubeWindow,
+  querySlidingCubeSpansCached,
+} from './overlay_graph_cube_window.ts'
 import {
   BAKED_SECTORS_PATH,
   getAvailableSectorYears,
-  getCubeFilePath,
-  getOrBuildRasterCubeAsync,
 } from './raster_cube_service.ts'
 import { computePackedScanlineSpans } from './raster_scanline.ts'
 import { getOverlayGraphCacheDir } from './overlay_graph_region_mask.ts'
@@ -95,17 +99,32 @@ export async function compileOverlayGraphSectorsAsync (
     return
   }
 
-  console.log(`[OverlayGraphSectorsCompiler] Compiling ${sector_years.length} sector years across [${accs.map((arg0_a) => arg0_a.border_mode).join(', ')}]...`)
+  let timeline = buildTimelineYearGrids(settings, sector_years)
+  let eval_years = buildCubeAnnualEvalYears(sector_years, timeline.polity_years)
+  let cube_window = createSlidingCubeWindow('sectors', sector_years, 4)
 
-  for (let y_idx = 0; y_idx < sector_years.length; y_idx++) {
-    let year = sector_years[y_idx]
-    let cube = await loadExistingOrBuildSectorCubeAsync(year)
-    if (!cube)
+  console.log(`[OverlayGraphSectorsCompiler] Compiling ${eval_years.length} annual years (${sector_years.length} source cubes) across [${accs.map((arg0_a) => arg0_a.border_mode).join(', ')}]...`)
+
+  for (let y_idx = 0; y_idx < eval_years.length; y_idx++) {
+    let year = eval_years[y_idx]
+    let bracket = await cube_window.bracketYearAsync(year)
+    if (!bracket.slot_a)
       continue
 
-    let world_bps = extractWorldSectorBasisPoints(cube.global_sums, baked_global, year)
+    let slot_a = bracket.slot_a
+    let slot_b = bracket.slot_b
+    let blend_t = bracket.blend_t
+    let cube_a = slot_a.cube
+    let cube_b = slot_b ? slot_b.cube : null
+    let same_grid = !cube_b || (cube_b.width === cube_a.width && cube_b.height === cube_a.height)
+
+    let world_a = extractWorldSectorSums(cube_a.global_sums, baked_global, slot_a.year)
+    let world_b = slot_b ? extractWorldSectorSums(slot_b.cube.global_sums, baked_global, slot_b.year) : null
+    let world_sums = blendChannelArrays(world_a, world_b, blend_t, 4)
+    let world_bps = encodeFourSectorBasisPoints(world_sums[0], world_sums[1], world_sums[2], world_sums[3])
     let ts = UfDate.getTimestamp({ day: 1, hour: 0, minute: 0, month: 1, year })
-    let grid_prefix = `${cube.width}x${cube.height}:`
+    let grid_prefix_a = `${cube_a.width}x${cube_a.height}:`
+    let grid_prefix_b = cube_b ? `${cube_b.width}x${cube_b.height}:` : grid_prefix_a
 
     for (let m = 0; m < accs.length; m++) {
       let state = accs[m]
@@ -173,17 +192,28 @@ export async function compileOverlayGraphSectorsAsync (
         if (isMilitaryOccupation(control_type, name))
           continue
 
-        let span_key = `${grid_prefix}${gid}`
-        let spans = state.spans_by_grid_and_gid.get(span_key)
-        if (!spans) {
+        let span_key_a = `${grid_prefix_a}${gid}`
+        let spans_a = state.spans_by_grid_and_gid.get(span_key_a)
+        if (!spans_a) {
           let geom = decodeSubadminGeometry(acc, gid)
-          spans = geom ? computePackedScanlineSpans(geom, cube.width, cube.height) : new Int32Array(0)
-          state.spans_by_grid_and_gid.set(span_key, spans)
+          spans_a = geom ? computePackedScanlineSpans(geom, cube_a.width, cube_a.height) : new Int32Array(0)
+          state.spans_by_grid_and_gid.set(span_key_a, spans_a)
         }
-        if (spans.length === 0)
+        let spans_b = spans_a
+        if (cube_b && !same_grid) {
+          let span_key_b = `${grid_prefix_b}${gid}`
+          let found_b = state.spans_by_grid_and_gid.get(span_key_b)
+          if (!found_b) {
+            let geom = decodeSubadminGeometry(acc, gid)
+            found_b = geom ? computePackedScanlineSpans(geom, cube_b.width, cube_b.height) : new Int32Array(0)
+            state.spans_by_grid_and_gid.set(span_key_b, found_b)
+          }
+          spans_b = found_b
+        }
+        if (spans_a.length === 0 && spans_b.length === 0)
           continue
 
-        let sums = queryRasterCubeSpans(cube, spans)
+        let sums = querySlidingCubeSpansCached(`${state.border_mode}:${gid}`, spans_a, spans_b, slot_a, slot_b, blend_t)
         let active_wf = (sums[0] || 0) + (sums[1] || 0) + (sums[2] || 0) + (sums[3] || 0)
         if (active_wf <= 0)
           continue
@@ -261,9 +291,9 @@ export async function compileOverlayGraphSectorsAsync (
       state.frames.push(frame)
     }
 
-    if ((y_idx + 1)%30 === 0 || y_idx === sector_years.length - 1) {
+    if ((y_idx + 1)%500 === 0 || y_idx === eval_years.length - 1) {
       console.log(
-        `[OverlayGraphSectorsCompiler] ${y_idx + 1}/${sector_years.length} (yr=${year}) ` +
+        `[OverlayGraphSectorsCompiler] ${y_idx + 1}/${eval_years.length} (yr=${year}) ` +
         `in ${((Date.now() - t0_all)/1000).toFixed(1)}s`
       )
     }
@@ -366,72 +396,49 @@ function encodeFourSectorBasisPoints (
 
 
 /**
- * Resolves World active-workforce shares in basis points from a cube header or `baked_global_sectors.json`.
+ * Resolves 4-channel World active-workforce totals from a cube header or `baked_global_sectors.json`.
  *
  * @param {Float64Array} arg0_cube_global
  * @param {Record<string, any>} arg1_baked
  * @param {number} arg2_year
  *
- * @returns {[number, number, number, number]}
+ * @returns {Float64Array}
  */
-function extractWorldSectorBasisPoints (
+function extractWorldSectorSums (
   arg0_cube_global: Float64Array,
   arg1_baked: Record<string, any>,
   arg2_year: number
-): [number, number, number, number] {
+): Float64Array {
   //Convert from parameters
   let baked = arg1_baked
   let cube_global = arg0_cube_global
   let year = arg2_year
 
+  //Declare local instance variables
+  let out = new Float64Array(4)
+
   //Function body
   if (cube_global && cube_global.length >= 4) {
     let wf = (cube_global[0] || 0) + (cube_global[1] || 0) + (cube_global[2] || 0) + (cube_global[3] || 0)
-    if (wf > 0)
-      return encodeFourSectorBasisPoints(cube_global[0], cube_global[1], cube_global[2], cube_global[3])
+    if (wf > 0) {
+      out[0] = Math.max(0, cube_global[0] || 0)
+      out[1] = Math.max(0, cube_global[1] || 0)
+      out[2] = Math.max(0, cube_global[2] || 0)
+      out[3] = Math.max(0, cube_global[3] || 0)
+      return out
+    }
   }
 
   let rec = baked?.[String(year)]?.global || baked?.[String(year)]
   if (rec) {
-    return encodeFourSectorBasisPoints(
-      Number(rec.agriculture) || 0,
-      Number(rec.informal_labour) || 0,
-      Number(rec.manufacturing) || 0,
-      Number(rec.services) || 0
-    )
+    out[0] = Math.max(0, Number(rec.agriculture) || 0)
+    out[1] = Math.max(0, Number(rec.informal_labour) || 0)
+    out[2] = Math.max(0, Number(rec.manufacturing) || 0)
+    out[3] = Math.max(0, Number(rec.services) || 0)
   }
 
   //Return statement
-  return [0, 0, 0, 0]
-}
-
-
-/**
- * Reads an existing `.dvcube` directly from disk (avoiding unnecessary worker recompilation),
- * falling back to `getOrBuildRasterCubeAsync` only if the `.dvcube` file is missing or corrupt.
- *
- * @param {number} arg0_year
- *
- * @returns {Promise<DecodedRasterCube | null>}
- */
-async function loadExistingOrBuildSectorCubeAsync (arg0_year: number): Promise<DecodedRasterCube | null> {
-  //Convert from parameters
-  let year = arg0_year
-
-  //Declare local instance variables
-  let cube_path = getCubeFilePath('sectors', year)
-
-  //Function body
-  if (fs.existsSync(cube_path)) {
-    try {
-      let decoded = decodeRasterCubeBuffer(fs.readFileSync(cube_path))
-      if (decoded && decoded.channels >= 4)
-        return decoded
-    } catch {}
-  }
-
-  //Return statement
-  return getOrBuildRasterCubeAsync({ kind: 'sectors', priority: 'low', year })
+  return out
 }
 
 

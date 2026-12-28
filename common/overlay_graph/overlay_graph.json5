@@ -96,10 +96,8 @@
       population: 'population_total',
     },
     timelineSegments: [
-      { citiesOnly: true, end: -3600, start: -10000, step: 100 },
-      { citiesOnly: false, end: 1450, start: -3500, step: 50 },
-      { citiesOnly: false, end: 1790, start: 1500, step: 10 },
-      { citiesOnly: false, end: 2026, start: 1800, step: 1 },
+      { citiesOnly: true, end: -3501, start: -10000, step: 1 },
+      { citiesOnly: false, end: 2026, start: -3500, step: 1 },
     ],
   },
 }

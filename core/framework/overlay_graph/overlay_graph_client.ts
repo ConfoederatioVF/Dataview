@@ -532,9 +532,9 @@ export function evaluateOverlayGraphFrame (
   let se_limit = Math.max(1, Math.min(50, Math.round(config.counts.se)))
   let cities_se = sampleCitiesAtYear(store.cities, current_year, se_limit)
 
-  //5. Area: Top N Polities by geodesic area (km²), time-series line chart matching Economy/Population
+  //5. Area: Top N Polities by geodesic area (km²), step-wise (zero-order hold) time-series chart
   let area_limit = Math.max(1, Math.min(50, Math.round(config.counts.area ?? 20)))
-  let by_area = active_polities
+  let by_area = samplePolityAreasStepwise(store, current_year)
     .filter((arg0_p) => arg0_p.area > 0)
     .sort((arg0_a, arg1_b) => arg1_b.area - arg0_a.area)
   let area_series: OverlayLineSeries[] = []
@@ -883,12 +883,18 @@ function extractPolityLinePoints (
       break
     let v = values[k]
     if (v > 0) {
-      if (yr < window_start && k + 1 < n) {
-        let next_yr = all_years[f_indices[k + 1]]
-        let next_v = values[k + 1]
-        if (next_yr > window_start && next_v > 0) {
-          let frac = (window_start - yr)/(next_yr - yr)
-          pts.push({ v: v + (next_v - v)*frac, y: window_start })
+      if (yr < window_start) {
+        if (metric === 'area') {
+          let next_global_yr = (f_indices[k] + 1 < all_years.length) ? all_years[f_indices[k] + 1] : Infinity
+          if (next_global_yr > window_start)
+            pts.push({ v, y: window_start })
+        } else if (k + 1 < n) {
+          let next_yr = all_years[f_indices[k + 1]]
+          let next_v = values[k + 1]
+          if (next_yr > window_start && next_v > 0) {
+            let frac = (window_start - yr)/(next_yr - yr)
+            pts.push({ v: v + (next_v - v)*frac, y: window_start })
+          }
         }
       } else if (yr >= window_start) {
         pts.push({ v, y: yr })
@@ -1060,6 +1066,65 @@ function sampleCitiesAtYear (
       rank: i + 1,
       region: item.region,
     })
+  }
+
+  //Return statement
+  return out
+}
+
+
+/**
+ * Samples active polity geodesic areas step-wise (zero-order hold) at `arg1_year`
+ * without linear interpolation or premature midpoint polity swaps.
+ *
+ * @param {IndexedOverlayGraphStore} arg0_store
+ * @param {number} arg1_year
+ *
+ * @returns {Array<{ area: number; color: string; entity_idx: number; name: string }>}
+ */
+function samplePolityAreasStepwise (
+  arg0_store: IndexedOverlayGraphStore,
+  arg1_year: number
+): Array<{ area: number; color: string; entity_idx: number; name: string }> {
+  //Convert from parameters
+  let store = arg0_store
+  let year = arg1_year
+
+  //Declare local instance variables
+  let pol = store.polities
+  let bracket = bracketYearIndex(pol.years, year)
+
+  //Guard clauses
+  if (bracket.i0 < 0)
+    return []
+
+  //Function body
+  let entities = pol.entities
+  let frame_idx = (bracket.i0 === bracket.i1 || bracket.t < 0.999999) ? bracket.i0 : bracket.i1
+  let frame = pol.frames[frame_idx]
+  let strings = pol.strings || []
+  let out: Array<{ area: number; color: string; entity_idx: number; name: string }> = new Array(frame.e.length)
+
+  for (let j = 0; j < frame.e.length; j++) {
+    let eidx = frame.e[j]
+    let name_val = entities[eidx]?.n || ''
+    if (frame.n) {
+      let ns_idx = frame.n[String(j)]
+      if (ns_idx !== undefined && strings[ns_idx])
+        name_val = strings[ns_idx]
+    }
+    let color_val = entities[eidx]?.c || '#c82828'
+    if (frame.c) {
+      let cs_idx = frame.c[String(j)]
+      if (cs_idx !== undefined && strings[cs_idx])
+        color_val = strings[cs_idx]
+    }
+    out[j] = {
+      area: frame.a ? (frame.a[j] || 0) : 0,
+      color: color_val,
+      entity_idx: eidx,
+      name: name_val,
+    }
   }
 
   //Return statement

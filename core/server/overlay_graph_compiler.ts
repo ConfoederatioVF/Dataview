@@ -35,14 +35,23 @@ import type {
   OverlayGraphPolityFrame,
 } from './overlay_graph_cache_types.ts'
 import { computePackedScanlineSpans } from './raster_scanline.ts'
+import { compileFastBinaryCitiesGlobal } from './overlay_graph_cities_fast.ts'
 import { getOverlayGraphCacheDir } from './overlay_graph_region_mask.ts'
 import { StadesterService } from './stadester_service.ts'
+
+export interface TripleSpanSum {
+  gdp: number
+  gini_pop: number
+  pop: number
+  pop_w_gini: number
+}
 
 export interface CompiledRasterFrame {
   gdp: Float32Array
   gini_pop: Float32Array
   pop: Float32Array
   pop_w_gini: Float32Array
+  span_sum_cache?: Map<string | number, TripleSpanSum>
   year: number
 }
 
@@ -102,7 +111,7 @@ let PROJECT_ROOT = path.resolve(import.meta.dirname, '../..')
  *
  * @returns {{ city_years: number[]; polity_years: number[] }}
  */
-function buildTimelineYearGrids (
+export function buildTimelineYearGrids (
   arg0_settings: OverlayGraphPrebakeSettings,
   arg1_raster_years: number[]
 ): { city_years: number[]; polity_years: number[] } {
@@ -181,37 +190,45 @@ export function compileOverlayGraphCities (
   //Function body
   console.log(`[OverlayGraphCompiler] Compiling Stadestér cities (${dataset}) across ${years.length} years (top ${max_cities}/yr)...`)
 
-  for (let i = 0; i < years.length; i++) {
-    let yr = years[i]
-    let top_cities = StadesterService.getLargestCitiesAtYear(dataset, yr, max_cities)
-    let fk: number[] = []
-    let fn: number[] = []
-    let fp: number[] = []
-    let fr: number[] = []
+  let fast_res = compileFastBinaryCitiesGlobal(dataset, years, max_cities)
+  if (fast_res) {
+    frames = fast_res.frames
+    keys = fast_res.keys
+    names = fast_res.names
+    regions = fast_res.regions
+  } else {
+    for (let i = 0; i < years.length; i++) {
+      let yr = years[i]
+      let top_cities = StadesterService.getLargestCitiesAtYear(dataset, yr, max_cities)
+      let fk: number[] = []
+      let fn: number[] = []
+      let fp: number[] = []
+      let fr: number[] = []
 
-    for (let x = 0; x < top_cities.length; x++) {
-      let c = top_cities[x]
-      let pop_num = Math.round(Number(c.population || 0))
-      if (pop_num <= 0)
-        continue
+      for (let x = 0; x < top_cities.length; x++) {
+        let c = top_cities[x]
+        let pop_num = Math.round(Number(c.population || 0))
+        if (pop_num <= 0)
+          continue
 
-      let key_str = String(c.key || c.id || c.name || '').trim()
-      let name_str = String(c.name || key_str).trim()
-      let region_str = String(c.region || '').trim()
+        let key_str = String(c.key || c.id || c.name || '').trim()
+        let name_str = String(c.name || key_str).trim()
+        let region_str = String(c.region || '').trim()
 
-      let k_idx = internString(key_idx_map, keys, key_str)
-      let n_idx = internString(name_idx_map, names, name_str)
-      let r_idx = region_str ? internString(region_idx_map, regions, region_str) : -1
+        let k_idx = internString(key_idx_map, keys, key_str)
+        let n_idx = internString(name_idx_map, names, name_str)
+        let r_idx = region_str ? internString(region_idx_map, regions, region_str) : -1
 
-      fk.push(k_idx)
-      fn.push(n_idx)
-      fp.push(pop_num)
-      fr.push(r_idx)
+        fk.push(k_idx)
+        fn.push(n_idx)
+        fp.push(pop_num)
+        fr.push(r_idx)
+      }
+
+      frames.push({ k: fk, n: fn, p: fp, r: fr })
+      if ((i + 1)%500 === 0 || i === years.length - 1)
+        console.log(`[OverlayGraphCompiler] Cities ${dataset}: ${i + 1}/${years.length} years (${((Date.now() - start_ms)/1000).toFixed(1)}s)`)
     }
-
-    frames.push({ k: fk, n: fn, p: fp, r: fr })
-    if ((i + 1)%100 === 0 || i === years.length - 1)
-      console.log(`[OverlayGraphCompiler] Cities ${dataset}: ${i + 1}/${years.length} years (${((Date.now() - start_ms)/1000).toFixed(1)}s)`)
   }
 
   let payload: OverlayGraphCityCache = {
@@ -357,7 +374,7 @@ export function compileOverlayGraphPolities (
       acc.frames.push(frame)
     }
 
-    if ((y_idx + 1)%50 === 0 || y_idx === polity_years.length - 1) {
+    if ((y_idx + 1)%250 === 0 || y_idx === polity_years.length - 1) {
       let elapsed = ((Date.now() - start_ms)/1000).toFixed(1)
       let span_counts = accumulators.map((arg0_a) => `${arg0_a.border_mode}:${arg0_a.spans_by_gid.size}`).join(', ')
       console.log(`[OverlayGraphCompiler] Polities ${y_idx + 1}/${polity_years.length} (yr=${yr}) [${span_counts} cached geoms] (${elapsed}s)`)
@@ -804,7 +821,7 @@ function evaluatePolitiesAtYear (
       continue
 
     let sums = spans.length > 0
-      ? sumSpansTriple(spans, frame_a, frame_b, blend_t)
+      ? sumSpansTripleCached(`${acc.border_mode}:${gid}`, spans, frame_a, frame_b, blend_t)
       : { gdp: 0, gini_pop: 0, pop: 0, pop_w_gini: 0 }
     if (sums.gdp <= settings.minPolityGdp && sums.pop < settings.minPolityPop && area_km2 < 500)
       continue
@@ -1062,10 +1079,8 @@ export function loadOverlayGraphPrebakeSettings (arg0_config_dir?: string): Over
       population: 'population_total',
     },
     timelineSegments: [
-      { citiesOnly: true, end: -3600, start: -10000, step: 100 },
-      { citiesOnly: false, end: 1450, start: -3500, step: 50 },
-      { citiesOnly: false, end: 1790, start: 1500, step: 10 },
-      { citiesOnly: false, end: 2026, start: 1800, step: 1 },
+      { citiesOnly: true, end: -3501, start: -10000, step: 1 },
+      { citiesOnly: false, end: 2026, start: -3500, step: 1 },
     ],
   }
 
@@ -1153,6 +1168,61 @@ export function resolvePolityHexColour (arg0_rgba: number, arg1_prop_fill: strin
  *
  * @returns {{ gdp: number; gini_pop: number; pop: number; pop_w_gini: number }}
  */
+/**
+ * Evaluates and caches per-`(frame, cache_key)` span sums on each `CompiledRasterFrame` so
+ * annual intermediate years between consecutive raster keyframes blend in O(1) with bit-exact results.
+ *
+ * @param {string | number} arg0_cache_key
+ * @param {Int32Array} arg1_spans
+ * @param {CompiledRasterFrame} arg2_frame_a
+ * @param {CompiledRasterFrame | null} arg3_frame_b
+ * @param {number} arg4_blend_t
+ *
+ * @returns {TripleSpanSum}
+ */
+export function sumSpansTripleCached (
+  arg0_cache_key: string | number,
+  arg1_spans: Int32Array,
+  arg2_frame_a: CompiledRasterFrame,
+  arg3_frame_b: CompiledRasterFrame | null,
+  arg4_blend_t: number
+): TripleSpanSum {
+  //Convert from parameters
+  let blend_t = arg4_blend_t
+  let cache_key = arg0_cache_key
+  let frame_a = arg2_frame_a
+  let frame_b = arg3_frame_b
+  let spans = arg1_spans
+
+  //Function body
+  let getSingleFrameSum = (arg0_frame: CompiledRasterFrame): TripleSpanSum => {
+    if (!arg0_frame.span_sum_cache)
+      arg0_frame.span_sum_cache = new Map()
+    let hit = arg0_frame.span_sum_cache.get(cache_key)
+    if (hit)
+      return hit
+    let computed = sumSpansTriple(spans, arg0_frame, null, 0)
+    arg0_frame.span_sum_cache.set(cache_key, computed)
+    return computed
+  }
+
+  let sa = getSingleFrameSum(frame_a)
+  if (!frame_b || blend_t <= 0)
+    return sa
+
+  let sb = getSingleFrameSum(frame_b)
+  let inv_t = 1 - blend_t
+
+  //Return statement
+  return {
+    gdp: sa.gdp*inv_t + sb.gdp*blend_t,
+    gini_pop: sa.gini_pop*inv_t + sb.gini_pop*blend_t,
+    pop: sa.pop*inv_t + sb.pop*blend_t,
+    pop_w_gini: sa.pop_w_gini*inv_t + sb.pop_w_gini*blend_t,
+  }
+}
+
+
 export function sumSpansTriple (
   arg0_spans: Int32Array,
   arg1_frame_a: CompiledRasterFrame,

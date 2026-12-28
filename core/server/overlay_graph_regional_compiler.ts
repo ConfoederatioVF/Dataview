@@ -32,12 +32,13 @@ import {
   isMilitaryOccupation,
   loadOverlayGraphPrebakeSettings,
   resolvePolityHexColour,
-  sumSpansTriple,
+  sumSpansTripleCached,
   writeGzipJsonAtomic,
   type CompiledRasterFrame,
   type OverlayGraphPrebakeSettings,
   type PolityAccumulatorState,
 } from './overlay_graph_compiler.ts'
+import { compileFastBinaryCitiesRegional } from './overlay_graph_cities_fast.ts'
 import type {
   OverlayGraphCacheBorderMode,
   OverlayGraphCityCache,
@@ -81,8 +82,16 @@ export interface CompileRegionalOverlayOptions {
   totals_only?: boolean
 }
 
+interface CachedClippedSpans {
+  clipped_spans: Int32Array
+  inside_area_km2: number
+  inside_pixels: number
+  total_pixels: number
+}
+
 interface RegionalPolityWriterState {
   border_mode: OverlayGraphCacheBorderMode
+  clipped_by_gid: Map<number, CachedClippedSpans>
   entities: OverlayGraphPolityEntity[]
   entity_idx_by_atlas_eidx: Map<number, number>
   frames: OverlayGraphPolityFrame[]
@@ -237,59 +246,62 @@ export function compileRegionalOverlayCities (
   let union_years = Array.from(union_years_set).sort((arg0_a, arg1_b) => arg0_a - arg1_b)
   console.log(`[OverlayGraphRegionalCompiler] Compiling regional cities (${dataset}) for ${writers.length} preset(s) across ${union_years.length} years...`)
 
-  for (let i = 0; i < union_years.length; i++) {
-    let yr = union_years[i]
-    let all_cities = StadesterService.getCitiesAtYear(dataset, yr, {
-      max_cities: 250000,
-      min_pop: 0.01,
-      preserve_capitals: false,
-    })
+  let used_fast_binary = compileFastBinaryCitiesRegional(dataset, union_years, max_cities, writers)
+  if (!used_fast_binary) {
+    for (let i = 0; i < union_years.length; i++) {
+      let yr = union_years[i]
+      let all_cities = StadesterService.getCitiesAtYear(dataset, yr, {
+        max_cities: 250000,
+        min_pop: 0.01,
+        preserve_capitals: false,
+      })
 
-    for (let w_idx = 0; w_idx < writers.length; w_idx++) {
-      let writer = writers[w_idx]
-      if (!writer.year_set.has(yr))
-        continue
-
-      let fk: number[] = []
-      let fn: number[] = []
-      let fp: number[] = []
-      let fr: number[] = []
-      let count = 0
-
-      for (let x = 0; x < all_cities.length && count < max_cities; x++) {
-        let c = all_cities[x]
-        if (!c.coords || c.coords.length < 2)
-          continue
-        if (!isCoordInRegionMask(c.coords[0], c.coords[1], writer.mask))
-          continue
-        let pop_num = Math.round(Number(c.population || 0))
-        if (pop_num <= 0)
+      for (let w_idx = 0; w_idx < writers.length; w_idx++) {
+        let writer = writers[w_idx]
+        if (!writer.year_set.has(yr))
           continue
 
-        let key_str = String(c.key || c.id || c.name || '').trim()
-        let primary_name = getPrimaryCityName(String(c.name || key_str).trim(), pop_num)
-        let name_str = String(primary_name || key_str).trim()
-        let region_str = String(c.region || '').trim()
+        let fk: number[] = []
+        let fn: number[] = []
+        let fp: number[] = []
+        let fr: number[] = []
+        let count = 0
 
-        let k_idx = internString(writer.key_idx_map, writer.keys, key_str)
-        let n_idx = internString(writer.name_idx_map, writer.names, name_str)
-        let r_idx = region_str ? internString(writer.region_idx_map, writer.regions, region_str) : -1
+        for (let x = 0; x < all_cities.length && count < max_cities; x++) {
+          let c = all_cities[x]
+          if (!c.coords || c.coords.length < 2)
+            continue
+          if (!isCoordInRegionMask(c.coords[0], c.coords[1], writer.mask))
+            continue
+          let pop_num = Math.round(Number(c.population || 0))
+          if (pop_num <= 0)
+            continue
 
-        fk.push(k_idx)
-        fn.push(n_idx)
-        fp.push(pop_num)
-        fr.push(r_idx)
-        count++
+          let key_str = String(c.key || c.id || c.name || '').trim()
+          let primary_name = getPrimaryCityName(String(c.name || key_str).trim(), pop_num)
+          let name_str = String(primary_name || key_str).trim()
+          let region_str = String(c.region || '').trim()
+
+          let k_idx = internString(writer.key_idx_map, writer.keys, key_str)
+          let n_idx = internString(writer.name_idx_map, writer.names, name_str)
+          let r_idx = region_str ? internString(writer.region_idx_map, writer.regions, region_str) : -1
+
+          fk.push(k_idx)
+          fn.push(n_idx)
+          fp.push(pop_num)
+          fr.push(r_idx)
+          count++
+        }
+
+        writer.years.push(yr)
+        writer.frames.push({ k: fk, n: fn, p: fp, r: fr })
       }
 
-      writer.years.push(yr)
-      writer.frames.push({ k: fk, n: fn, p: fp, r: fr })
+      StadesterService.clearStadesterQueryCaches(dataset)
+
+      if ((i + 1)%500 === 0 || i === union_years.length - 1)
+        console.log(`[OverlayGraphRegionalCompiler] Cities ${i + 1}/${union_years.length} (yr=${yr}) (${((Date.now() - start_ms)/1000).toFixed(1)}s)`)
     }
-
-    StadesterService.clearStadesterQueryCaches(dataset)
-
-    if ((i + 1)%100 === 0 || i === union_years.length - 1)
-      console.log(`[OverlayGraphRegionalCompiler] Cities ${i + 1}/${union_years.length} (yr=${yr}) (${((Date.now() - start_ms)/1000).toFixed(1)}s)`)
   }
 
   for (let w_idx = 0; w_idx < writers.length; w_idx++) {
@@ -434,6 +446,7 @@ export function compileRegionalPolitiesAndTotals (
       for (let a = 0; a < shared_accs.length; a++) {
         polity_writers.push({
           border_mode: shared_accs[a].border_mode,
+          clipped_by_gid: new Map(),
           entities: [],
           entity_idx_by_atlas_eidx: new Map(),
           frames: [],
@@ -529,7 +542,7 @@ export function compileRegionalPolitiesAndTotals (
       }
     }
 
-    if ((y_idx + 1)%50 === 0 || y_idx === union_eval_years.length - 1) {
+    if ((y_idx + 1)%250 === 0 || y_idx === union_eval_years.length - 1) {
       console.log(
         `[OverlayGraphRegionalCompiler] Polities & Totals ${y_idx + 1}/${union_eval_years.length} ` +
         `(yr=${yr}) (${((Date.now() - start_ms)/1000).toFixed(1)}s)`
@@ -929,11 +942,15 @@ function evaluateRegionalPolitiesAtYear (
 
     for (let w_idx = 0; w_idx < writers.length; w_idx++) {
       let writer = writers[w_idx]
-      let clipped = clipSpansToRegionMask(spans, writer.mask)
+      let clipped = writer.clipped_by_gid.get(gid)
+      if (!clipped) {
+        clipped = clipSpansToRegionMask(spans, writer.mask)
+        writer.clipped_by_gid.set(gid, clipped)
+      }
       if (clipped.inside_pixels === 0)
         continue
 
-      let sums = sumSpansTriple(clipped.clipped_spans, frame_a, frame_b, blend_t)
+      let sums = sumSpansTripleCached(`${writer.region_id}:${acc.border_mode}:${gid}`, clipped.clipped_spans, frame_a, frame_b, blend_t)
       if (isBorderJitterSliver(clipped.inside_pixels, clipped.total_pixels, clipped.inside_area_km2, sums.pop))
         continue
 

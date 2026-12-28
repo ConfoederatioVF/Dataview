@@ -376,6 +376,7 @@ export function renderOverlayGraphCanvas (
         scale,
         skipHitTargets: opts.skipHitTargets,
         slotCacheKey: slot_cache_key,
+        stepWise: true,
         title: opts.titles.area || `Top ${opts.config.counts.area ?? 20} Area (km²)`,
         topReserveHeight: row_reserve,
         unitSuffix: ' km²',
@@ -995,6 +996,7 @@ function renderLineQuadrant (
     scale: number
     skipHitTargets?: boolean
     slotCacheKey?: string
+    stepWise?: boolean
     title: string
     topReserveHeight?: number
     unitSuffix: string
@@ -1201,14 +1203,30 @@ function renderLineQuadrant (
       bctx.globalAlpha = rank_alpha
       bctx.strokeStyle = stroke_colour
       bctx.lineWidth = rank_lw
-      bctx.lineJoin = 'round'
-      bctx.lineCap = 'round'
+      bctx.lineJoin = opts.stepWise ? 'miter' : 'round'
+      bctx.miterLimit = 2
+      bctx.lineCap = opts.stepWise ? 'butt' : 'round'
 
       if (pts.length >= 2) {
         bctx.beginPath()
-        bctx.moveTo(mapX(pts[0].y), mapY(pts[0].v))
-        for (let p = 1; p < pts.length; p++)
-          bctx.lineTo(mapX(pts[p].y), mapY(pts[p].v))
+        let prev_x = mapX(pts[0].y)
+        let prev_y = mapY(pts[0].v)
+        bctx.moveTo(prev_x, prev_y)
+        if (opts.stepWise) {
+          for (let p = 1; p < pts.length; p++) {
+            let ny = mapY(pts[p].v)
+            if (Math.abs(ny - prev_y) > 1e-4) {
+              let nx = mapX(pts[p].y)
+              bctx.lineTo(nx, prev_y)
+              bctx.lineTo(nx, ny)
+              prev_y = ny
+            }
+          }
+          bctx.lineTo(mapX(pts[pts.length - 1].y), prev_y)
+        } else {
+          for (let p = 1; p < pts.length; p++)
+            bctx.lineTo(mapX(pts[p].y), mapY(pts[p].v))
+        }
         bctx.stroke()
       }
 
@@ -1366,7 +1384,7 @@ function renderLineQuadrant (
     let body_plot_h = Math.max(30, body_box.h - (title_sz + 11) - Math.round(16*scale))
     let body_sig = buildLinePlotBodySignature(
       series,
-      `${opts.baseStyleSig || ''}|${opts.title}|${body_box.w}x${body_box.h}|${opts.alignedPlotW}`,
+      `${opts.baseStyleSig || ''}|${opts.stepWise ? 'step|' : ''}${opts.title}|${body_box.w}x${body_box.h}|${opts.alignedPlotW}`,
       opts.alignedPlotW,
       body_plot_h,
       opts.windowStart,

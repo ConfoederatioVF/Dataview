@@ -1291,12 +1291,14 @@ export interface ActiveRasterRenderEntry {
   invertPalette: boolean
   isolatedCategoryIds: number[]
   landMask: any | null
+  landMaskMissing?: boolean
   landOpacity: number
   layer: any
   layerId: string
   legendOpacity: number
   legendSubtitle: string
   legendTitle: string
+  loadedYear?: number | null
   logSigma: number
   maxVal: number
   midpoint: number | null

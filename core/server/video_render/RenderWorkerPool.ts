@@ -209,8 +209,12 @@ export class RenderWorkerPool {
    *
    * @returns {Promise<{ browser: Browser; page: Page }>}
    */
-  private async launchPreparedWorker (arg0_worker_id: number): Promise<{ browser: Browser; page: Page }> {
+  private async launchPreparedWorker (
+    arg0_worker_id: number,
+    arg1_initial_year?: number
+  ): Promise<{ browser: Browser; page: Page }> {
     //Convert from parameters
+    let initial_year = arg1_initial_year
     let worker_id = arg0_worker_id
 
     //Declare local instance variables
@@ -244,10 +248,15 @@ export class RenderWorkerPool {
       console.error(`[RenderWorker ${worker_id} PageError]`, arg0_err)
     })
     page.on('console', (arg0_msg) => {
-      if (arg0_msg.type() === 'error') {
+      let msg_type = arg0_msg.type()
+      if (msg_type === 'error') {
         let txt = arg0_msg.text()
         if (!txt.includes('favicon'))
           console.warn(`[RenderWorker ${worker_id} ConsoleError]`, txt)
+      } else if (msg_type === 'warn') {
+        let txt = arg0_msg.text()
+        if (txt.includes('[RenderDriver]'))
+          console.warn(`[RenderWorker ${worker_id} Warn]`, txt)
       }
     })
 
@@ -262,8 +271,13 @@ export class RenderWorkerPool {
     )
 
     let loaded = await page.evaluate(
-      (arg0_raw_json: string) => (window as any).__dataviewRenderDriver.loadSettingsJson(arg0_raw_json, { skipInitialSeek: true }),
-      this.options.rawSettingsJson
+      (arg0_raw_json: string, arg1_init_year: number | null) =>
+        (window as any).__dataviewRenderDriver.loadSettingsJson(arg0_raw_json, {
+          initialYear: arg1_init_year !== null ? arg1_init_year : undefined,
+          skipInitialSeek: true,
+        }),
+      this.options.rawSettingsJson,
+      typeof initial_year === 'number' && Number.isFinite(initial_year) ? initial_year : null
     )
     if (!loaded?.ok)
       throw new Error(`[RenderWorker ${worker_id}] loadSettingsJson failed.`)
@@ -329,7 +343,10 @@ export class RenderWorkerPool {
             try {
               if (!browser || !page || slices_on_browser >= recycle_limit) {
                 await closeBrowser()
-                let launched = await this.launchPreparedWorker(worker_id)
+                let init_yr = item.slice.prerollSteps.length > 0
+                  ? item.slice.prerollSteps[0].year
+                  : item.slice.startYear
+                let launched = await this.launchPreparedWorker(worker_id, init_yr)
                 browser = launched.browser
                 page = launched.page
               }

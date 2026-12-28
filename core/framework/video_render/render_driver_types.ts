@@ -112,7 +112,7 @@ export interface DataviewRenderDriverApi {
   getDiagnostics: () => RenderDriverDiagnostics
   loadSettingsJson: (
     arg0_raw_json: string,
-    arg1_options?: { skipInitialSeek?: boolean }
+    arg1_options?: { initialYear?: number; skipInitialSeek?: boolean }
   ) => Promise<{
     compiledSegmentCount: number
     ok: boolean

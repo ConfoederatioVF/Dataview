@@ -45,6 +45,7 @@ export interface UseRasterPipelineResult {
   diffNameB: string
   displayRaster: DecodedRaster | null
   isLoadingRaster: boolean
+  loadedYear: number | null
   rasterA: DecodedRaster | null
   rasterB: DecodedRaster | null
   rasterCacheRef: React.MutableRefObject<Map<string, DecodedRaster>>
@@ -665,7 +666,11 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
         }
         set_loading_raster_safe(false)
         schedule_upcoming_prefetch()
-      } else if (!is_playing || (in_flight_fetches_count_ref.current + prefetch_in_flight_ref.current.size) < 3) {
+      } else if (
+        !is_playing ||
+        (typeof window !== 'undefined' && Boolean((window as any).__dataviewRenderDriver)) ||
+        (in_flight_fetches_count_ref.current + prefetch_in_flight_ref.current.size) < 3
+      ) {
         if (!is_playing)
           set_loading_raster_safe(true)
         in_flight_fetches_count_ref.current++
@@ -690,7 +695,8 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
               return
 
             if (arg0_primary) {
-              if (latest_is_playing_ref.current) {
+              let is_render_driver_win = typeof window !== 'undefined' && Boolean((window as any).__dataviewRenderDriver)
+              if (latest_is_playing_ref.current && !is_render_driver_win) {
                 let disp_yr = displayed_year_ref.current ?? -Infinity
                 if (primary_year <= disp_yr && latest_timeline_year_ref.current >= disp_yr)
                   return
@@ -949,6 +955,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     diffNameB: diff_name_b,
     displayRaster: display_raster,
     isLoadingRaster: is_loading_raster,
+    loadedYear: (display_raster && loaded_layer_id_ref.current === active_layer_id) ? displayed_year_ref.current : null,
     rasterA: raster_a,
     rasterB: raster_b,
     rasterCacheRef: raster_cache_ref,

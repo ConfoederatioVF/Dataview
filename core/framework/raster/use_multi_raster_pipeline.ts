@@ -60,10 +60,12 @@ export interface UseMultiRasterPipelineParams {
     invertPalette: boolean
     isolatedCategoryIds: number[]
     landMask: LandMaskData | null
+    landMaskMissing?: boolean
     landOpacity: number
     legendOpacity: number
     legendSubtitle: string
     legendTitle: string
+    loadedYear?: number | null
     logSigma: number
     maxVal: number
     midpoint: number | null
@@ -753,12 +755,14 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
           invertPalette: active_raster_entry.invertPalette,
           isolatedCategoryIds: active_raster_entry.isolatedCategoryIds,
           landMask: active_raster_entry.landMask,
+          landMaskMissing: Boolean(active_raster_entry.landMaskMissing),
           landOpacity: active_raster_entry.landOpacity,
           layer,
           layerId: id,
           legendOpacity: active_raster_entry.legendOpacity,
           legendSubtitle: active_raster_entry.legendSubtitle,
           legendTitle: active_raster_entry.legendTitle,
+          loadedYear: active_raster_entry.loadedYear ?? null,
           logSigma: active_raster_entry.logSigma,
           maxVal: active_raster_entry.maxVal,
           midpoint: active_raster_entry.midpoint,
@@ -811,6 +815,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
         } else if (cached_a) {
           resolved_raster = cached_a
           committed_rasters_ref.current.set(id, cached_a)
+          last_committed_year_ref.current.set(id, st.primaryYear)
         }
       }
 
@@ -824,6 +829,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
       let non_land_op = non_land_opacity_by_layer?.[id] ?? vis.nonLandOpacity ?? (typeof layer.non_land_opacity === 'number' ? layer.non_land_opacity : 1.0)
       let mask_id = shouldApplyContinuousLandMask(layer, non_land_op) ? resolveLandMaskLayerId(layer) : null
       let land_mask = (mask_id && st) ? getCachedLandMaskSync(mask_id, st.primaryYear) : null
+      let land_mask_missing = Boolean(mask_id && st && !land_mask)
 
       entries.push({
         breaks,
@@ -832,12 +838,14 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
         invertPalette: vis.invertPalette,
         isolatedCategoryIds: vis.isolatedCategoryIds || [],
         landMask: land_mask,
+        landMaskMissing: land_mask_missing,
         landOpacity: land_op,
         layer,
         layerId: id,
         legendOpacity: vis.legendOpacity,
         legendSubtitle: vis.legendSubtitle,
         legendTitle: vis.legendTitle,
+        loadedYear: resolved_raster ? (last_committed_year_ref.current.get(id) ?? null) : null,
         logSigma: vis.logSigma,
         maxVal,
         midpoint: midpoint_val,

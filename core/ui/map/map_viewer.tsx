@@ -1276,6 +1276,31 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     wireMeta: stadester_wire_meta,
     year: timeline_year || 1950,
   })
+  let native_names_payload = useNelsonNativeNamesData(isNativeNamesActive(historical_borders_config))
+  let pending_native_names_ready = !isNativeNamesActive(historical_borders_config) || Boolean(native_names_payload)
+  let pending_raster_sig = ''
+  if (Array.isArray(props.activeRasterEntries) && props.activeRasterEntries.length > 0) {
+    let r_parts: string[] = []
+    for (let i = 0; i < props.activeRasterEntries.length; i++) {
+      let e = props.activeRasterEntries[i]
+      if (!e || !e.layerId)
+        continue
+      if (e.layerId === 'land_surface' && props.landSurfaceMode === 'vector')
+        continue
+      if (String(e.layer?.type || '').startsWith('vector.'))
+        continue
+      let ys = e.layer?.available_years || e.layer?.years || []
+      if (!e.raster || e.raster.width <= 0 || e.raster.height <= 0 || e.raster.isLodPreview || e.landMaskMissing)
+        r_parts.push(`${e.layerId}:loading`)
+      else if (ys.length === 0)
+        r_parts.push(`${e.layerId}:static`)
+      else if (typeof e.loadedYear === 'number' && Number.isFinite(e.loadedYear))
+        r_parts.push(`${e.layerId}:${e.loadedYear}`)
+      else
+        r_parts.push(`${e.layerId}:loading`)
+    }
+    pending_raster_sig = r_parts.join('|')
+  }
   let pending_border_meta = {
     dataset: is_historical_borders_active ? border_dataset : null,
     tag: is_historical_borders_active ? (historical_borders_result.bordersData?.tag ?? null) : null,
@@ -1292,23 +1317,13 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     tag: null,
     year: null,
   })
+  let native_names_render_meta_ref = useRef<boolean>(false)
+  let raster_render_meta_ref = useRef<string>('')
   let stadester_render_meta_ref = useRef<{ dateKey: string | null; year: number | null }>({
     dateKey: null,
     year: null,
   })
   let committed_map_rev_ref = useRef<number>(0)
-  //Commit render metadata ONLY in useLayoutEffect (after child <DeckGL> has called deck.setProps({ layers }))
-  //so stray rAF draws occurring before React commits can never stamp stale frame metadata as rendered.
-  useLayoutEffect(() => {
-    committed_map_rev_ref.current++
-    border_render_meta_ref.current = pending_border_meta
-    stadester_render_meta_ref.current = pending_stadester_meta
-    if (typeof window !== 'undefined') {
-      let win_any = window as any
-      win_any.__mapCommittedRev = committed_map_rev_ref.current
-      win_any.__mapCommittedBorderTag = pending_border_meta.tag
-    }
-  })
   let expected_stadester_date = resolveStadesterDateQuery(timeline_year || 1950, is_playing, playback_speed)
   let expected_stadester_max_cities = (stadester_config?.maxCities !== undefined) ? stadester_config.maxCities : 4000
   let max_cities_matches = (
@@ -1469,7 +1484,9 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       borderValidUntilTs: is_historical_borders_active
         ? (historical_borders_result.bordersData?.binary?.valid_until_ts ?? null)
         : null,
+      loadedRasterSig: pending_raster_sig,
       multiRasterReady: Boolean(!props.isLoadingRaster && all_active_rasters_present),
+      nativeNamesReady: pending_native_names_ready,
       stadesterBordersPending: Boolean(worker_result.isBordersPending),
       stadesterExpectedYear: typeof worker_result.snappedYear === 'number'
         ? worker_result.snappedYear
@@ -1732,8 +1749,6 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }
 
-  let native_names_payload = useNelsonNativeNamesData(isNativeNamesActive(historical_borders_config))
-
   layers = useDeckLayers({
     activeLayer: active_layer,
     activeLayerId: props.activeLayerId,
@@ -1829,6 +1844,31 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     viewport: viewport_dims,
   })
 
+  //Commit render metadata ONLY in useLayoutEffect (after child <DeckGL> has called deck.setProps({ layers }))
+  //and ONLY when actual Deck.gl layers or map metadata change, preventing stray rAF draws or unrelated
+  //React re-renders from stamping stale frames or spinning commit revision counters.
+  useLayoutEffect(() => {
+    committed_map_rev_ref.current++
+    border_render_meta_ref.current = pending_border_meta
+    native_names_render_meta_ref.current = pending_native_names_ready
+    raster_render_meta_ref.current = pending_raster_sig
+    stadester_render_meta_ref.current = pending_stadester_meta
+    if (typeof window !== 'undefined') {
+      let win_any = window as any
+      win_any.__mapCommittedRev = committed_map_rev_ref.current
+      win_any.__mapCommittedBorderTag = pending_border_meta.tag
+    }
+  }, [
+    layers,
+    pending_border_meta.dataset,
+    pending_border_meta.tag,
+    pending_border_meta.year,
+    pending_native_names_ready,
+    pending_raster_sig,
+    pending_stadester_meta.dateKey,
+    pending_stadester_meta.year,
+  ])
+
   useEffect(() => {
     if (is_drawing || is_interacting_ref.current)
       return
@@ -1916,6 +1956,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       win_any.__deckRenderedBorderDataset = border_render_meta_ref.current.dataset
       win_any.__deckRenderedBorderTag = border_render_meta_ref.current.tag
       win_any.__deckRenderedBorderYear = border_render_meta_ref.current.year
+      win_any.__deckRenderedNativeNamesReady = native_names_render_meta_ref.current
+      win_any.__deckRenderedRasterSig = raster_render_meta_ref.current
       win_any.__deckRenderedStadesterDateKey = stadester_render_meta_ref.current.dateKey
       win_any.__deckRenderedStadesterYear = stadester_render_meta_ref.current.year
       win_any.deck = deck_ref.current

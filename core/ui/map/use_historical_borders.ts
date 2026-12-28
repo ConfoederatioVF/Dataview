@@ -796,8 +796,17 @@ export let useHistoricalBorders = function (
         timeline_in_flight_ref.current.delete(tl_key)
         if (active_timeline_window_ref.current?.key === tl_key)
           active_timeline_window_ref.current = null
-        if (timeline_epoch_ref.current === my_tl_epoch && tl_playback_state_ref.current.active)
-          schedule_tl_prefetch_ref.current()
+        if (timeline_epoch_ref.current === my_tl_epoch && is_active_ref.current) {
+          let tgt = latest_target_ref.current
+          if (
+            rendered_key_ref.current !== tgt.cache_key &&
+            !isLoadedBorderStateCovering(loaded_state_ref.current, tgt.dataset, tgt.zoom_tag, tgt.viewport_bbox, tgt.target_ts)
+          ) {
+            pump_queue()
+          }
+          if (tl_playback_state_ref.current.active)
+            schedule_tl_prefetch_ref.current()
+        }
       })
     return 'dispatched'
   }, [
@@ -1017,6 +1026,15 @@ export let useHistoricalBorders = function (
         timeline_in_flight_ref.current.delete(tl_key)
         if (active_timeline_window_ref.current?.key === tl_key)
           active_timeline_window_ref.current = null
+        if (timeline_epoch_ref.current === my_tl_epoch && is_active_ref.current) {
+          let tgt = latest_target_ref.current
+          if (
+            rendered_key_ref.current !== tgt.cache_key &&
+            !isLoadedBorderStateCovering(loaded_state_ref.current, tgt.dataset, tgt.zoom_tag, tgt.viewport_bbox, tgt.target_ts)
+          ) {
+            pump_queue()
+          }
+        }
       })
 
     return 'dispatched'

@@ -117,14 +117,9 @@ function buildSliceFfmpegArgs (arg0_spec: SliceStreamSpec): string[] {
       '-f', raw_fmt,
       '-i', 'pipe:0',
       '-c:v', 'copy',
+      '-f', 'matroska',
+      spec.outputPath,
     ]
-    //Stamp exact CFR H.264 VUI timing metadata (tick_rate = 2*fps, fixed_frame_rate_flag = 1) so
-    //hardware decoders & players lock to rock-steady CFR without overwriting native full-range colour tags.
-    if (spec.codec === 'h264') {
-      let tick_rate = spec.fpsDen === 1 ? String(spec.fpsNum*2) : `${spec.fpsNum*2}/${spec.fpsDen}`
-      args.push('-bsf:v', `h264_metadata=tick_rate=${tick_rate}:fixed_frame_rate_flag=1`)
-    }
-    args.push('-f', 'matroska', spec.outputPath)
     return args
   }
 
@@ -428,6 +423,8 @@ export class RenderFrameServer {
     ff.stderr?.on('data', (arg0_d: Buffer) => {
       stderr_chunks.push(arg0_d.toString('utf8'))
     })
+    //Prevent uncaught EPIPE crashes if FFmpeg exits early; stderr is surfaced via ffmpegClosePromise
+    ff.stdin?.on('error', () => {})
 
     let close_promise = new Promise<void>((arg0_resolve, arg1_reject) => {
       ff.once('error', (arg0_err) => arg1_reject(arg0_err))
@@ -480,11 +477,13 @@ export class RenderFrameServer {
         let payload = arg0_msg.subarray(6)
         session.framesReceived++
         session.bytesWritten += payload.length
-        session.writeChain = session.writeChain.then(() => {
-          if (!session.ffmpeg.stdin || session.ffmpeg.stdin.destroyed)
-            return
-          return writeWithBackpressure(session.ffmpeg.stdin, payload)
-        })
+        session.writeChain = session.writeChain
+          .then(() => {
+            if (!session.ffmpeg.stdin || session.ffmpeg.stdin.destroyed || session.ffmpeg.stdin.writableEnded)
+              return
+            return writeWithBackpressure(session.ffmpeg.stdin, payload)
+          })
+          .catch(() => {})
         return
       }
 
@@ -495,11 +494,13 @@ export class RenderFrameServer {
         session.lastNv12Buf = payload
         session.framesReceived++
         session.bytesWritten += payload.length
-        session.writeChain = session.writeChain.then(() => {
-          if (!session.ffmpeg.stdin || session.ffmpeg.stdin.destroyed)
-            return
-          return writeWithBackpressure(session.ffmpeg.stdin, payload)
-        })
+        session.writeChain = session.writeChain
+          .then(() => {
+            if (!session.ffmpeg.stdin || session.ffmpeg.stdin.destroyed || session.ffmpeg.stdin.writableEnded)
+              return
+            return writeWithBackpressure(session.ffmpeg.stdin, payload)
+          })
+          .catch(() => {})
         return
       }
 

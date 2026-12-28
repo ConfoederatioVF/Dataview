@@ -109,15 +109,13 @@ function computeRasterKeyframeSignature (
   arg1_year: number,
   arg2_layers: Record<string, ParsedDataLayer>,
   arg3_snap: boolean,
-  arg4_sync_month: boolean,
-  arg5_playback_speed: number
+  arg4_land_surface_mode: 'raster' | 'vector'
 ): string {
   //Convert from parameters
+  let land_surface_mode = arg4_land_surface_mode
   let layers = arg2_layers
-  let playback_speed = arg5_playback_speed
   let raster_ids = arg0_raster_ids
   let snap = arg3_snap
-  let sync_month = arg4_sync_month
   let year = arg1_year
 
   //Guard clauses
@@ -130,6 +128,8 @@ function computeRasterKeyframeSignature (
   //Function body
   for (let i = 0; i < raster_ids.length; i++) {
     let rid = raster_ids[i]
+    if (rid === 'land_surface' && land_surface_mode === 'vector')
+      continue
     let layer = layers[rid]
     if (!layer && rid.includes('.')) {
       let parent = layers[rid.split('.')[0]]
@@ -156,10 +156,7 @@ function computeRasterKeyframeSignature (
     let primary_yr = snap
       ? (Math.abs(year - prev_yr) <= Math.abs(year - next_yr) ? prev_yr : next_yr)
       : prev_yr
-    let month_tag = ''
-    if (sync_month && layer.sync_month_with_timeline && playback_speed <= 0.25)
-      month_tag = `:m${UfDate.fromFractionalYear(year).month}`
-    parts.push(`${rid}:${primary_yr}${month_tag}`)
+    parts.push(`${rid}:${primary_yr}`)
   }
 
   //Return statement
@@ -222,8 +219,7 @@ function computeExpectedMapState (
     year,
     opts.layers,
     opts.snapToKeyframes,
-    opts.syncMonthWithTimeline,
-    playback_speed
+    opts.landSurfaceMode
   )
   let native_names_year = year < 0 ? Math.floor(year) : Math.max(1, Math.floor(year))
 
@@ -330,7 +326,7 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         handles.every((arg0_h) => arg0_h.isReady())
       )
       return {
-        basemapReady: cur.basemap === 'none' ? true : Boolean(og.basemapReady),
+        basemapReady: Boolean(og.basemapReady),
         borderValidFromTs: typeof rs.borderValidFromTs === 'number' ? rs.borderValidFromTs : null,
         borderValidUntilTs: typeof rs.borderValidUntilTs === 'number' ? rs.borderValidUntilTs : null,
         borderYear: typeof win_any.__borderRenderedYear === 'number' ? win_any.__borderRenderedYear : null,
@@ -371,6 +367,8 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
       try {
         let deck_wrap = (window as any).deck
         let deck_inst = (deck_wrap && deck_wrap.deck) ? deck_wrap.deck : deck_wrap
+        if (deck_inst?.layerManager && typeof deck_inst.layerManager.updateLayers === 'function')
+          deck_inst.layerManager.updateLayers()
         if (deck_inst && typeof deck_inst._drawLayers === 'function')
           deck_inst._drawLayers('render-driver-sync')
         else if (deck_inst && typeof deck_inst.redraw === 'function')
@@ -409,56 +407,52 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         let borders_ok = true
         let border_data_ready = true
         if (cur.historicalBordersConfig.enabled) {
-          if (expected.borderYear < -3500) {
-            let pre_border_ok = (
-              diag.borderYear !== null &&
-              diag.borderYear < -3500
+          let v_from = diag.borderValidFromTs
+          let v_until = diag.borderValidUntilTs
+          let has_valid_interval = (
+            v_from !== null &&
+            v_until !== null &&
+            v_until > v_from
+          )
+          let covers_ts = (
+            has_valid_interval &&
+            expected.borderTargetTs >= v_from! &&
+            expected.borderTargetTs < v_until!
+          )
+          let expected_tag = (win_any.__renderDriverStatus?.borderTag ?? null)
+          let deck_tag_ok = (
+            expected_tag === null ||
+            win_any.__deckRenderedBorderTag === expected_tag
+          )
+          let deck_border_synced = (
+            is_preroll ||
+            (
+              win_any.__deckRenderedBorderYear !== null &&
+              win_any.__deckRenderedBorderYear === diag.borderYear &&
+              deck_tag_ok
             )
-            let pre_deck_ok = (
-              is_preroll ||
-              (win_any.__deckRenderedBorderYear !== null && win_any.__deckRenderedBorderYear < -3500)
+          )
+          if (expected.borderYear < -3500) {
+            //Accept either a pre-3500 year tag OR an explicit covering validity interval (e.g. empty
+            //pre-3500 slice with valid_from_ts = -1e15, valid_until_ts = -3500-01-01, year = -3500).
+            let pre_border_ok = (
+              covers_ts ||
+              (diag.borderYear !== null && diag.borderYear < -3500)
             )
             border_data_ready = diag.bordersReady && pre_border_ok
-            borders_ok = border_data_ready && pre_deck_ok
-          } else {
-            let v_from = diag.borderValidFromTs
-            let v_until = diag.borderValidUntilTs
-            let has_valid_interval = (
-              v_from !== null &&
-              v_until !== null &&
-              v_until > v_from
-            )
-            let covers_ts = (
-              has_valid_interval &&
-              expected.borderTargetTs >= v_from! &&
-              expected.borderTargetTs < v_until!
-            )
-            let expected_tag = (win_any.__renderDriverStatus?.borderTag ?? null)
-            let deck_tag_ok = (
-              expected_tag === null ||
-              win_any.__deckRenderedBorderTag === expected_tag
-            )
-            let deck_border_synced = (
-              is_preroll ||
-              (
-                win_any.__deckRenderedBorderYear !== null &&
-                win_any.__deckRenderedBorderYear === diag.borderYear &&
-                deck_tag_ok
-              )
-            )
+            borders_ok = border_data_ready && deck_border_synced
+          } else if (!expected.isAnnualBorders && has_valid_interval) {
             //For sub-annual borders (`!isAnnualBorders`), require exact timestamp-interval coverage so
             //same-year border changes never exit prematurely before the new slice arrives.
-            if (!expected.isAnnualBorders && has_valid_interval) {
-              border_data_ready = diag.bordersReady && covers_ts
-              borders_ok = border_data_ready && deck_border_synced
-            } else {
-              let matches_year = (
-                diag.borderYear === expected.borderYear &&
-                (is_preroll || win_any.__deckRenderedBorderYear === expected.borderYear)
-              )
-              border_data_ready = diag.bordersReady && (covers_ts || diag.borderYear === expected.borderYear)
-              borders_ok = diag.bordersReady && (covers_ts || matches_year) && deck_border_synced
-            }
+            border_data_ready = diag.bordersReady && covers_ts
+            borders_ok = border_data_ready && deck_border_synced
+          } else {
+            let matches_year = (
+              diag.borderYear === expected.borderYear &&
+              (is_preroll || win_any.__deckRenderedBorderYear === expected.borderYear)
+            )
+            border_data_ready = diag.bordersReady && (covers_ts || diag.borderYear === expected.borderYear)
+            borders_ok = diag.bordersReady && (covers_ts || matches_year) && deck_border_synced
           }
         }
 
@@ -478,7 +472,23 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         let stadester_deck_ok = !cur.stadesterConfig.enabled || is_preroll || (win_any.__deckRenderedStadesterYear === target_stad_year)
         let stadester_ok = stadester_data_ok && stadester_deck_ok
 
-        let rasters_ok = diag.multiRasterReady
+        let loaded_raster_sig = typeof rs.loadedRasterSig === 'string' ? rs.loadedRasterSig : ''
+        let rasters_data_ok = (
+          diag.multiRasterReady &&
+          (!expected.rasterSig || loaded_raster_sig === expected.rasterSig)
+        )
+        let rasters_deck_ok = (
+          is_preroll ||
+          !expected.rasterSig ||
+          win_any.__deckRenderedRasterSig === expected.rasterSig
+        )
+        let rasters_ok = rasters_data_ok && rasters_deck_ok
+
+        let need_native_names = isNativeNamesActive(cur.historicalBordersConfig)
+        let native_names_data_ok = !need_native_names || Boolean(rs.nativeNamesReady)
+        let native_names_deck_ok = is_preroll || !need_native_names || Boolean(win_any.__deckRenderedNativeNamesReady)
+        let native_names_ok = native_names_data_ok && native_names_deck_ok
+
         let overlays_ok = !require_initial || diag.overlayWindowsReady
         let basemap_ok = !require_initial || diag.basemapReady
         let fonts_ok = !require_initial || diag.fontsReady
@@ -499,10 +509,11 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         if (
           !is_preroll &&
           diag.layersLoaded &&
-          rasters_ok &&
+          rasters_data_ok &&
           stadester_data_ok &&
           border_data_ready &&
-          (!stadester_deck_ok || !borders_ok || !commit_rev_ok)
+          native_names_data_ok &&
+          (!rasters_deck_ok || !stadester_deck_ok || !borders_ok || !native_names_deck_ok || !commit_rev_ok)
         ) {
           forceDeckRedraw()
           await yieldMacrotask()
@@ -510,7 +521,7 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
           continue
         }
 
-        if (diag.layersLoaded && borders_ok && stadester_ok && rasters_ok && overlays_ok && basemap_ok && fonts_ok && commit_rev_ok) {
+        if (diag.layersLoaded && borders_ok && stadester_ok && rasters_ok && native_names_ok && overlays_ok && basemap_ok && fonts_ok && commit_rev_ok) {
           if (is_preroll) {
             await yieldMacrotask()
             return
@@ -536,7 +547,17 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
       }
 
       //Final redraw even on timeout so caller never gets an empty buffer
-      console.warn('[RenderDriver] Readiness barrier timed out; continuing with latest committed frame:', JSON.stringify(readDiagnostics()))
+      let rs_fail = win_any.__renderDriverStatus || {}
+      console.warn('[RenderDriver] Readiness barrier timed out; continuing with latest committed frame:', JSON.stringify({
+        deckRasterSig: win_any.__deckRenderedRasterSig || '',
+        diag: readDiagnostics(),
+        expectedRasterSig: expected.rasterSig,
+        expectedYear: expected.borderYear,
+        loadedRasterSig: rs_fail.loadedRasterSig || '',
+        nativeNamesReady: Boolean(rs_fail.nativeNamesReady),
+        rev: win_any.__mapCommittedRev,
+        dRev: win_any.__deckRenderedCommitRev,
+      }))
       forceDeckRedraw()
       await waitForTwoRafs()
     }
@@ -616,8 +637,11 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
 
       getDiagnostics: () => readDiagnostics(),
 
-      loadSettingsJson: async (arg0_raw_json: string, arg1_options?: { skipInitialSeek?: boolean }) => {
+      loadSettingsJson: async (arg0_raw_json: string, arg1_options?: { initialYear?: number; skipInitialSeek?: boolean }) => {
         let cur = opts_ref.current
+        let initial_year_opt = (typeof arg1_options?.initialYear === 'number' && Number.isFinite(arg1_options.initialYear))
+          ? arg1_options.initialYear
+          : null
         let skip_initial_seek = Boolean(arg1_options?.skipInitialSeek)
         last_rendered_map_key_ref.current = null
 
@@ -625,9 +649,29 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
         for (let i = 0; i < 400 && !(window as any).__layersLoaded; i++)
           await new Promise<void>((arg0_resolve) => setTimeout(arg0_resolve, 25))
 
+        //Pre-parse target start year before React commits so we override any stale `urlState.timelineYear`
+        //(e.g. 1854.6 in world.json) synchronously in the very same React state batch, preventing wasted
+        //fetches of stale rasters/borders before the schedule starts.
+        let batch_init_year = initial_year_opt
+        if (batch_init_year === null) {
+          try {
+            let parsed_raw = JSON.parse(arg0_raw_json)
+            let raw_items = parsed_raw?.localStorage?.userSettings?.timeline?.playbackScheduler?.items
+            if (Array.isArray(raw_items) && raw_items.length > 0) {
+              let raw_sched = compilePlaybackSchedule(raw_items)
+              let first_iv = raw_sched.find((arg0_s) => arg0_s.kind === 'interval')
+              if (first_iv)
+                batch_init_year = fromContinuousTimelineYear(first_iv.startCont)
+            }
+          } catch {}
+        }
+
         let outcome = cur.handleImportSettings(arg0_raw_json)
         if (!outcome.ok)
           throw new Error(`[RenderDriver] Failed importing settings JSON: ${outcome.error || 'unknown error'}`)
+
+        if (batch_init_year !== null)
+          cur.setTimelineYear(batch_init_year)
 
         //Pop out Overlay Date from Timeline and hide interactive UI chrome identically to Chromium recording
         cur.setTimelineCollapsed(true)
@@ -708,8 +752,6 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
             await stepMapToYear(ps.year, ps.playbackSpeed, ps.playbackYearsPerSec, spec.frameReadyTimeoutMs, true, i === 0, true)
           }
 
-          compositor.syncLayoutFromDom(opts_ref.current.overlayDateConfig, opts_ref.current.isLightMode)
-
           let prev_frame_visual_sig = ''
           let has_intervals = schedule.some((arg0_s) => arg0_s.kind === 'interval')
 
@@ -732,6 +774,11 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
               local_i === 0
             )
             map_wait_ms_total += performance.now() - t_map0
+
+            //Measure DOM overlay window & date layout ONLY AFTER frame 0's complete initial state
+            //(rasters, borders, Stadestér, native names, basemap, overlays, fonts) has fully loaded.
+            if (local_i === 0)
+              compositor.syncLayoutFromDom(opts_ref.current.overlayDateConfig, opts_ref.current.isLightMode)
 
             if (map_updated)
               unique_map_frames++

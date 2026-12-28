@@ -844,6 +844,92 @@ export let useHistoricalBorders = function (
       schedule_tl_prefetch_ref.current()
   }, [effective_year, is_active, is_annual_playback, is_binary_ds, is_mobile, playback_years_per_sec, request_timeline_window, use_short_tl_window])
 
+  let subannual_prefetch_ctrl_ref = useRef<AbortController | null>(null)
+  let subannual_prefetch_ts_ref = useRef<number | null>(null)
+  let current_valid_until_ts = (borders_data?.binary?.valid_until_ts ?? loaded_state_ref.current?.valid_until_ts) ?? null
+
+  //Proactive 4-ahead sub-annual binary border prefetcher: while compositing/encoding current frames during
+  //slow sub-annual playback (e.g. 1800-2026AD), pre-fetch & decode the next 4 upcoming border-change timestamps
+  //into client_borders_cache so every sub-annual transition hits RAM synchronously in < 0,1 ms.
+  useEffect(() => {
+    if (!is_active || !is_binary_ds || !is_playing || is_annual_playback || is_mobile) {
+      if (subannual_prefetch_ctrl_ref.current) {
+        subannual_prefetch_ctrl_ref.current.abort()
+        subannual_prefetch_ctrl_ref.current = null
+        subannual_prefetch_ts_ref.current = null
+      }
+      return
+    }
+    if (typeof current_valid_until_ts !== 'number' || !Number.isFinite(current_valid_until_ts))
+      return
+
+    let cancelled = false
+    let runAhead = async (arg0_start_ts: number): Promise<void> => {
+      let cur_ts = arg0_start_ts
+      let max_ts = UfDate.getTimestamp({ day: 31, hour: 0, minute: 0, month: 12, year: 2026 })
+      for (let step = 0; step < 4 && !cancelled && Number.isFinite(cur_ts) && cur_ts <= max_ts; step++) {
+        let hit = findCoveringClientBordersEntry(dataset, zoom_tag, overscan_bbox, cur_ts)
+        if (hit && Number.isFinite(hit.meta.valid_until_ts) && hit.meta.valid_until_ts > cur_ts) {
+          cur_ts = hit.meta.valid_until_ts
+          continue
+        }
+        if (subannual_prefetch_ts_ref.current === cur_ts)
+          return
+        if (subannual_prefetch_ctrl_ref.current)
+          subannual_prefetch_ctrl_ref.current.abort()
+        let ctrl = new AbortController()
+        subannual_prefetch_ctrl_ref.current = ctrl
+        subannual_prefetch_ts_ref.current = cur_ts
+
+        let d = UfDate.convertTimestampToDate(cur_ts)
+        try {
+          let fetched = await fetchHistoricalBordersAsync(
+            dataset,
+            d.year,
+            d.month,
+            d.day,
+            ctrl.signal,
+            {
+              bbox: overscan_bbox,
+              isPlaying: true,
+              minZoomAdm0: min_z0,
+              minZoomAdm1: min_z1,
+              minZoomAdm2: min_z2,
+              minZoomAdm3: min_z3,
+              projection: options.projection || 'Mercator',
+              strokeColor: options.strokeColor,
+              zoom: quant_zoom,
+            }
+          )
+          if (subannual_prefetch_ctrl_ref.current === ctrl) {
+            subannual_prefetch_ctrl_ref.current = null
+            subannual_prefetch_ts_ref.current = null
+          }
+          let next_until = fetched?.binary?.valid_until_ts
+          if (typeof next_until === 'number' && Number.isFinite(next_until) && next_until > cur_ts)
+            cur_ts = next_until
+          else
+            break
+        } catch {
+          if (subannual_prefetch_ctrl_ref.current === ctrl) {
+            subannual_prefetch_ctrl_ref.current = null
+            subannual_prefetch_ts_ref.current = null
+          }
+          break
+        }
+      }
+    }
+
+    void runAhead(current_valid_until_ts)
+    return () => {
+      cancelled = true
+    }
+  }, [
+    current_valid_until_ts, dataset, is_active, is_annual_playback, is_binary_ds,
+    is_mobile, is_playing, min_z0, min_z1, min_z2, min_z3,
+    options.projection, options.strokeColor, overscan_bbox, quant_zoom, zoom_tag,
+  ])
+
   //Idle background prewarm for desktop binary timeline window (ADM0 and Subadmin, global AND zoomed-in) after initial paint settles
   let has_borders_loaded = Boolean(borders_data)
   useEffect(() => {

@@ -49,6 +49,7 @@ import {
   type OverlayGraphHitTarget,
 } from './overlay_graph_renderer.ts'
 import { OverlayGraphAppearancePanel } from './overlay_graph_appearance_panel.tsx'
+import { registerOverlayWindowDrawHandle } from '@framework/video_render/render_frame_compositor.ts'
 import { useLocalisation } from '@localisation'
 
 export type CompositorMergeZone = 'bottom' | 'into' | 'left' | 'right' | 'top'
@@ -62,6 +63,7 @@ export interface OverlayGraphPanelProps {
   isLightMode?: boolean
   isPlaying?: boolean
   isPrimaryWindow?: boolean
+  isRenderDriver?: boolean
   isTimelineBarVisible?: boolean
   isTimelapseExporting?: boolean
   managedMode?: boolean
@@ -110,6 +112,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let is_light_mode = Boolean(arg0_props.isLightMode)
   let is_playing = Boolean(arg0_props.isPlaying)
   let is_primary = arg0_props.isPrimaryWindow !== false
+  let is_render_driver = Boolean(arg0_props.isRenderDriver)
   let is_timelapse_exporting = Boolean(arg0_props.isTimelapseExporting)
   let is_timeline_visible = arg0_props.isTimelineBarVisible !== false
   let managed_mode = Boolean(arg0_props.managedMode)
@@ -139,6 +142,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let hit_targets_ref = useRef<OverlayGraphHitTarget[]>([])
   let last_draw_ms_ref = useRef<number>(0)
   let last_draw_static_sig_ref = useRef<string>('')
+  let render_driver_hydrated_ref = useRef<boolean>(false)
   let [hover_tip, set_hover_tip] = useState<HoverTooltipState | null>(null)
   let [is_dragging, set_is_dragging] = useState<boolean>(false)
   let [is_hovered, set_is_hovered] = useState<boolean>(false)
@@ -429,7 +433,9 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
 
     let canvas = canvas_ref.current
     if (!canvas || !store) {
-      if (is_primary) {
+      if (is_render_driver)
+      render_driver_hydrated_ref.current = true
+    if (is_primary) {
         ;(window as any).__overlayGraphReady = false
       }
       return
@@ -437,10 +443,15 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
 
     let dpr = Math.min(2, window.devicePixelRatio || 1)
     let static_sig = `${region_preset}:${panel_w}x${panel_h}:${dpr}:${is_light_mode ? 1 : 0}:${eff_bg_opacity}:${eff_font_scale}:${eff_graph_width_pct}:${window_charts.join(',')}:${win_cfg?.columns || 0}`
+    //In deterministic ?render_driver=1 mode, RenderFrameCompositor calls `redrawAtYear` directly per frame;
+    //skip redundant React-triggered canvas repaints after initial hydration when layout/static config is unchanged.
+    if (is_render_driver && render_driver_hydrated_ref.current && last_draw_static_sig_ref.current === static_sig)
+      return
     let now_ms = performance.now()
     //During live interactive playback, pace 8-chart Canvas 2D redraws to ~30 Hz so map vector rendering stays smooth
     if (
       is_playing &&
+      !is_render_driver &&
       !is_headless_export &&
       !is_timelapse_exporting &&
       last_draw_static_sig_ref.current === static_sig &&
@@ -498,6 +509,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       width: panel_w,
     })
 
+    if (is_render_driver)
+      render_driver_hydrated_ref.current = true
     if (is_primary) {
       ;(window as any).__overlayGraphReady = true
       ;(window as any).__overlayGraphYear = current_year
@@ -508,6 +521,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     current_year,
     is_light_mode,
     is_primary,
+    is_render_driver,
     og_t.worldLabel,
     panel_h,
     panel_w,
@@ -526,6 +540,137 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
     win_cfg?.columns,
     window_charts,
   ])
+
+  //Register synchronous direct-canvas redraw handle strictly in deterministic ?render_driver=1 mode
+  let direct_draw_state_ref = useRef({
+    config,
+    continent_names,
+    eff_bg_opacity,
+    eff_event_bg_op,
+    eff_event_box_w,
+    eff_font_scale,
+    eff_graph_width_pct,
+    format,
+    is_light_mode,
+    locale,
+    og_t,
+    panel_h,
+    panel_w,
+    region_short_label,
+    shared_events,
+    shared_pyramids,
+    shared_sectors,
+    store,
+    titles,
+    win_columns: win_cfg?.columns,
+    window_charts,
+  })
+  direct_draw_state_ref.current = {
+    config,
+    continent_names,
+    eff_bg_opacity,
+    eff_event_bg_op,
+    eff_event_box_w,
+    eff_font_scale,
+    eff_graph_width_pct,
+    format,
+    is_light_mode,
+    locale,
+    og_t,
+    panel_h,
+    panel_w,
+    region_short_label,
+    shared_events,
+    shared_pyramids,
+    shared_sectors,
+    store,
+    titles,
+    win_columns: win_cfg?.columns,
+    window_charts,
+  }
+
+  useLayoutEffect(() => {
+    if (!is_render_driver || !config.enabled)
+      return
+    let canvas = canvas_ref.current
+    if (!canvas)
+      return
+
+    registerOverlayWindowDrawHandle(window_id, {
+      canvas,
+      getContainerRect: () => container_ref.current?.getBoundingClientRect() || null,
+      isReady: () => {
+        let st = direct_draw_state_ref.current
+        if (!st.store)
+          return false
+        if (st.window_charts.includes('pyramids') && !st.shared_pyramids)
+          return false
+        if (st.window_charts.includes('sectors') && !st.shared_sectors)
+          return false
+        if (st.window_charts.includes('events') && !st.shared_events)
+          return false
+        return true
+      },
+      redrawAtYear: (arg0_year: number) => {
+        let st = direct_draw_state_ref.current
+        let cur_canvas = canvas_ref.current
+        if (!cur_canvas || !st.store)
+          return
+        let dpr = Math.min(2, window.devicePixelRatio || 1)
+        let target_pw = Math.max(1, Math.round(st.panel_w*dpr))
+        let target_ph = Math.max(1, Math.round(st.panel_h*dpr))
+        if (cur_canvas.width !== target_pw || cur_canvas.height !== target_ph) {
+          cur_canvas.width = target_pw
+          cur_canvas.height = target_ph
+        }
+        let ctx = cur_canvas.getContext('2d')
+        if (!ctx)
+          return
+        let evaluated = evaluateOverlayGraphFrame(st.store, arg0_year, st.config, st.continent_names)
+        let eval_pyramids = st.window_charts.includes('pyramids')
+          ? evaluateOverlayPyramidsAtYear(st.shared_pyramids, arg0_year, st.config.counts.pyramids ?? 10, st.region_short_label)
+          : null
+        let eval_sectors = st.window_charts.includes('sectors')
+          ? evaluateOverlaySectorsAtYear(st.shared_sectors, arg0_year, st.config.counts.sectors ?? 10, st.region_short_label)
+          : null
+        let eval_events = st.window_charts.includes('events')
+          ? evaluateOverlayEventsAtYear(st.shared_events, arg0_year, 36)
+          : []
+        let eval_events_by_cat = st.window_charts.includes('events')
+          ? evaluateOverlayEventsByCategoryAtYear(st.shared_events, arg0_year, 18)
+          : null
+        let yr_lbl = UfDate.formatYear(UfDate.fromFractionalYear(arg0_year).year, st.locale)
+        renderOverlayGraphCanvas(ctx, {
+          backgroundOpacity: st.eff_bg_opacity,
+          chartOrder: st.window_charts,
+          columns: st.win_columns,
+          config: st.config,
+          dpr,
+          eventBoxBgOpacity: st.eff_event_bg_op,
+          eventBoxWidthPx: st.eff_event_box_w,
+          events: eval_events,
+          eventsByCategory: eval_events_by_cat,
+          fontScale: st.eff_font_scale,
+          frame: evaluated,
+          graphWidthPct: st.eff_graph_width_pct,
+          height: st.panel_h,
+          isLightMode: st.is_light_mode,
+          pyramids: eval_pyramids,
+          sectors: eval_sectors,
+          titles: {
+            ...st.titles,
+            noData: st.format(st.og_t.noDataAtYear, yr_lbl),
+          },
+          width: st.panel_w,
+        })
+      },
+      windowId: window_id,
+    })
+
+    return () => {
+      registerOverlayWindowDrawHandle(window_id, null)
+    }
+  }, [config.enabled, is_render_driver, window_id])
 
   let show_loading_banner = Boolean(!store && !load_error)
   let effective_hover_tip = (!is_playing && !is_locked && !is_dragging) ? hover_tip : null

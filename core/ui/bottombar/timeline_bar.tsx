@@ -46,6 +46,7 @@ export interface TimelineBarProps {
   isLooping?: boolean
   isMobile?: boolean
   isPlaying: boolean
+  isRenderDriver?: boolean
   isSchedulerOpen?: boolean
   isTimelapseExporting?: boolean
   maxYear?: number
@@ -68,6 +69,7 @@ export interface TimelineBarProps {
   playbackScheduler?: PlaybackSchedulerConfig
   playbackSpeed?: number
   playbackSpeedMode?: PlaybackSpeedMode
+  renderCountdownOverride?: { remainingSec: number | null; totalSec: number }
   snapToKeyframes?: boolean
   style?: React.CSSProperties
   uiVisible?: boolean
@@ -95,6 +97,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     isLooping: is_looping_prop,
     isMobile: is_mobile = false,
     isPlaying: is_playing,
+    isRenderDriver: is_render_driver = false,
     isSchedulerOpen: is_scheduler_open_prop,
     isTimelapseExporting: is_timelapse_exporting = false,
     maxYear: raw_max_year,
@@ -117,6 +120,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     playbackScheduler: playback_scheduler_prop,
     playbackSpeed: playback_speed = 1,
     playbackSpeedMode: playback_speed_mode_prop,
+    renderCountdownOverride: render_countdown_override,
     snapToKeyframes: snap_to_keyframes = false,
     style,
     uiVisible: ui_visible = true,
@@ -556,7 +560,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
 
   //Animation playback loop: wall-clock anchored and decoupled from React state closure to eliminate drift and race conditions
   useLayoutEffect(() => {
-    if (!is_playing) {
+    if (!is_playing || is_render_driver) {
       if (anim_frame_ref.current)
         cancelAnimationFrame(anim_frame_ref.current)
       return
@@ -740,7 +744,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
       if (anim_frame_ref.current)
         cancelAnimationFrame(anim_frame_ref.current)
     }
-  }, [compiled_schedule_sig, custom_speed_inc.days, custom_speed_inc.months, custom_speed_inc.years, is_playing, playback_scheduler.enabled, playback_speed, playback_speed_mode])
+  }, [compiled_schedule_sig, custom_speed_inc.days, custom_speed_inc.months, custom_speed_inc.years, is_playing, is_render_driver, playback_scheduler.enabled, playback_speed, playback_speed_mode])
 
   //Track bottom clearance above legend card when docked at bottom on mobile
   useEffect(() => {
@@ -936,8 +940,12 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   }
 
   let effective_active_sched_id = is_playing ? sched_live_state.activeItemId : null
-  let effective_countdown_rem = is_playing ? sched_live_state.countdownRemainingSec : null
-  let effective_countdown_total = is_playing ? sched_live_state.countdownTotalSec : 0
+  let effective_countdown_rem = is_render_driver
+    ? (render_countdown_override ? render_countdown_override.remainingSec : null)
+    : (is_playing ? sched_live_state.countdownRemainingSec : null)
+  let effective_countdown_total = is_render_driver
+    ? (render_countdown_override ? render_countdown_override.totalSec : 0)
+    : (is_playing ? sched_live_state.countdownTotalSec : 0)
 
   let container_style: React.CSSProperties = {
     ...(is_mobile

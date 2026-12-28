@@ -299,6 +299,13 @@ export function buildIndexedOverlayGraphStore (
  *
  * @returns {EvaluatedOverlayGraphFrame}
  */
+let last_eval_frame_cache: {
+  config: OverlayGraphConfig
+  result: EvaluatedOverlayGraphFrame
+  store: IndexedOverlayGraphStore
+  year: number
+} | null = null
+
 export function evaluateOverlayGraphFrame (
   arg0_store: IndexedOverlayGraphStore,
   arg1_current_year: number,
@@ -310,6 +317,16 @@ export function evaluateOverlayGraphFrame (
   let continent_names = arg3_continent_names
   let current_year = Number.isFinite(arg1_current_year) ? arg1_current_year : 1950
   let store = arg0_store
+
+  //Guard clauses: share identical multi-window evaluation on the same frame
+  if (
+    last_eval_frame_cache &&
+    last_eval_frame_cache.store === store &&
+    last_eval_frame_cache.year === current_year &&
+    last_eval_frame_cache.config === config
+  ) {
+    return last_eval_frame_cache.result
+  }
 
   //Declare local instance variables
   let pol_years = store.polities.years
@@ -544,8 +561,7 @@ export function evaluateOverlayGraphFrame (
     })
   }
 
-  //Return statement
-  return {
+  let result: EvaluatedOverlayGraphFrame = {
     area_series,
     area_window_start,
     cities_se,
@@ -567,6 +583,10 @@ export function evaluateOverlayGraphFrame (
     world_gdp,
     world_pop,
   }
+  last_eval_frame_cache = { config, result, store, year: current_year }
+
+  //Return statement
+  return result
 }
 
 
@@ -577,6 +597,7 @@ export function evaluateOverlayGraphFrame (
  */
 export function clearOverlayGraphClientCache (): void {
   //Function body
+  last_eval_frame_cache = null
   loaded_stores.clear()
   in_flight_fetches.clear()
   clearOverlayGraphExtraCaches()

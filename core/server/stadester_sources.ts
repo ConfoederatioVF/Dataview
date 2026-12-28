@@ -149,6 +149,33 @@ export function mergeStadesterRawSourceIds (
 }
 
 
+let PSEUDO_SOURCE_RE = /^(?:(?:CENTAUR|POLARIS|PRETA|JADE|INDUS|CASTLE|MANDALA|SARAY|HANDBOOK|MAGNETIC|QUIPU|JAGUAR|AUSTRAL|NICETHI)(?:_[A-Za-z0-9]+)*|viscount(?:_[A-Za-z0-9]+)*|stadester(?:_[A-Za-z0-9.]+)*|undefined|null|unknown|none|n\/a|synthetic|placeholder|proxy|interpolated|\d+)$/i
+
+/**
+ * Tests whether a raw source token is an unlinked internal project codename, unresolved ID,
+ * or non-citation pseudo-source that must be pruned rather than rendered as plain text.
+ *
+ * @param {string} arg0_token
+ *
+ * @returns {boolean}
+ */
+export function isPseudoStadesterSourceToken (arg0_token: string): boolean {
+  //Convert from parameters
+  let clean = String(arg0_token || '').trim()
+
+  //Guard clauses
+  if (!clean)
+    return true
+  if (PSEUDO_SOURCE_RE.test(clean))
+    return true
+  if (!/\s/.test(clean) && !/https?:\/\//i.test(clean) && !/\*[^*]+\*/.test(clean))
+    return true
+
+  //Return statement
+  return false
+}
+
+
 /**
  * Resolves Stadestér semicolon-delimited `.source` IDs (or legacy dataset source tags)
  * into deduplicated MLA-9 Markdown citation strings.
@@ -177,7 +204,7 @@ export function resolveStadesterSourceCitations (
   //Function body
   let pushUnique = (arg0_citation: string): void => {
     let clean = arg0_citation.trim()
-    if (!clean || seen.has(clean))
+    if (!clean || isPseudoStadesterSourceToken(clean) || seen.has(clean))
       return
     seen.add(clean)
     out.push(clean)
@@ -191,7 +218,11 @@ export function resolveStadesterSourceCitations (
         pushUnique(dict[id_tok])
       } else {
         let lower_tok = id_tok.toLowerCase()
-        pushUnique(LEGACY_CANONICAL_CITATIONS[lower_tok] || id_tok)
+        let canonical = LEGACY_CANONICAL_CITATIONS[lower_tok]
+        if (canonical)
+          pushUnique(canonical)
+        else if (!isPseudoStadesterSourceToken(id_tok))
+          pushUnique(id_tok)
       }
     }
   }
@@ -202,7 +233,11 @@ export function resolveStadesterSourceCitations (
       if (!tok)
         continue
       let norm = tok.toLowerCase().replace(/[\s-]+/g, '_')
-      pushUnique(dict[tok] || LEGACY_CANONICAL_CITATIONS[tok.toLowerCase()] || LEGACY_CANONICAL_CITATIONS[norm] || tok)
+      let resolved = dict[tok] || LEGACY_CANONICAL_CITATIONS[tok.toLowerCase()] || LEGACY_CANONICAL_CITATIONS[norm]
+      if (resolved)
+        pushUnique(resolved)
+      else if (!isPseudoStadesterSourceToken(tok))
+        pushUnique(tok)
     }
   }
 

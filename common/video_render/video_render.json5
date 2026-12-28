@@ -1,0 +1,99 @@
+{
+  // Default video encoding backend: "webcodecs-nvenc" (zero-copy GPU VideoEncoder -> FFmpeg -c:v copy) or "webgl-nv12-ffmpeg" (GPU NV12 PBO -> FFmpeg h264_nvenc)
+  default_backend: "webcodecs-nvenc",
+
+  // Default 1-hour output chunk length in seconds (final chunk may be shorter)
+  chunk_duration_sec: 3600,
+
+  // Default output root directory for Project Icarus regional renders
+  default_output_root: "E:/Videos/project_icarus/v3_renders",
+
+  // Default profile key (3840x2160 @ smooth 30 fps)
+  default_profile: "icarus_4k_30",
+
+  // Default directory containing dataview_map_settings_v1 regional presets
+  default_region_settings_dir: "E:/Videos/project_icarus/region_settings",
+
+  // Default parallel headless Chrome worker count (empirically optimal on RTX 4080 SUPER dual NVENC)
+  default_workers: 5,
+
+  // Max per-frame readiness barrier timeout before retrying a map transition (ms)
+  frame_ready_timeout_ms: 30000,
+
+  // Max concurrent hardware NVENC workers permitted on RTX 4080 SUPER
+  max_workers: 8,
+
+  // Number of preceding chronological years stepped (without encoding) before slice frame 0 to warm Stadestér label temporal hysteresis
+  preroll_max_steps: 12,
+  preroll_years: 12,
+
+  // Named output video profiles matching 3840x2160 Chromium playback at 150% Windows scaling (2560x1440 CSS @ DPR 1,5)
+  profiles: {
+    icarus_4k_23976: {
+      bitrate_bps: 28000000,
+      codec: "h264",
+      cq: 18,
+      dpr: 1.5,
+      format: "mkv",
+      fps_den: 1001,
+      fps_num: 24000,
+      gop_frames: 48,
+      height: 2160,
+      maxrate_bps: 42000000,
+      nvenc_preset: "p3",
+      width: 3840,
+    },
+    icarus_4k_24: {
+      bitrate_bps: 28000000,
+      codec: "h264",
+      cq: 18,
+      dpr: 1.5,
+      format: "mkv",
+      fps_den: 1,
+      fps_num: 24,
+      gop_frames: 48,
+      height: 2160,
+      maxrate_bps: 42000000,
+      nvenc_preset: "p3",
+      width: 3840,
+    },
+    icarus_4k_30: {
+      bitrate_bps: 32000000,
+      codec: "h264",
+      cq: 18,
+      dpr: 1.5,
+      format: "mkv",
+      fps_den: 1,
+      fps_num: 30,
+      gop_frames: 60,
+      height: 2160,
+      maxrate_bps: 48000000,
+      nvenc_preset: "p3",
+      width: 3840,
+    },
+    icarus_4k_60: {
+      bitrate_bps: 48000000,
+      codec: "h264",
+      cq: 18,
+      dpr: 1.5,
+      format: "mkv",
+      fps_den: 1,
+      fps_num: 60,
+      gop_frames: 120,
+      height: 2160,
+      maxrate_bps: 72000000,
+      nvenc_preset: "p2",
+      width: 3840,
+    },
+  },
+
+  // Maximum consecutive slice retries after unexpected Chromium crash or stall
+  slice_max_retries: 2,
+
+  // Watchdog timeout (ms) without frame progress before recycling a stalled worker slice
+  slice_stall_timeout_ms: 90000,
+
+  // Persistent local disk cache directory for external ArcGIS basemap tiles proxied to render workers
+  tile_cache_dir: "data/render_tile_cache",
+}
+

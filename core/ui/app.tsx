@@ -95,6 +95,8 @@ import {
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
 import { useAppLayoutState } from './use_app_layout_state'
 import { useHeadlessExport } from './export/use_headless_export'
+import { useRenderDriver } from '@framework/video_render/use_render_driver.ts'
+import type { RenderCountdownState } from '@framework/video_render/render_driver_types.ts'
 import { getDefaultSelectorsForLayer, useAppLayersSync } from './use_app_layers_sync'
 import { useAppDrawState } from './use_app_draw_state'
 import { useAppFileUpload } from './use_app_file_upload'
@@ -225,7 +227,8 @@ export let App: React.FC = function () {
           isOgCapture: false,
         }
     let full_share = resolution.isFullShareUrl
-    let saved = (url_state.isHeadlessExport || url_state.isOgCapture) ? null : loadUserSettings()
+    let is_render_drv = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('render_driver') === '1'
+    let saved = (url_state.isHeadlessExport || url_state.isOgCapture || is_render_drv) ? null : loadUserSettings()
     return {
       effective_initial_state: mergeInitialStateWithSavedSettings(url_state, saved, full_share),
       initial_url_resolution: resolution,
@@ -245,6 +248,7 @@ export let App: React.FC = function () {
     isHeadlessExport: is_headless_export,
     isMobile: is_mobile,
     isOgCapture: is_og_capture,
+    isRenderDriver: is_render_driver,
     legendPosition: legend_position,
     setActiveMobileTab: set_active_mobile_tab,
     setColourbarWidth: set_colourbar_width,
@@ -409,6 +413,7 @@ export let App: React.FC = function () {
   let [invert_palette, set_invert_palette] = useState<boolean>(Boolean(effective_initial_state.visualisation?.invertPalette))
   let [is_locked_to_now, set_is_locked_to_now] = useState<boolean>(Boolean(effective_initial_state.isNow))
   let [is_playing, set_is_playing] = useState<boolean>(false)
+  let [render_countdown, set_render_countdown] = useState<RenderCountdownState>({ remainingSec: null, totalSec: 0 })
   let initial_active_raster_state = (
     effective_initial_state.activeLayerId &&
     saved_user_settings?.rasterStates?.[effective_initial_state.activeLayerId] &&
@@ -1768,7 +1773,7 @@ export let App: React.FC = function () {
     heightmap_config,
     historical_borders_config,
     invert_palette,
-    is_headless_export,
+    is_headless_export: is_headless_export || is_render_driver,
     is_layers_hydrated,
     is_locked_to_now,
     is_og_capture,
@@ -2003,7 +2008,7 @@ export let App: React.FC = function () {
     historical_borders_config,
     invert_palette,
     is_full_share_url,
-    is_headless_export,
+    is_headless_export: is_headless_export || is_render_driver,
     is_layers_hydrated,
     is_og_capture,
     is_sidebar_collapsed,
@@ -2170,6 +2175,32 @@ export let App: React.FC = function () {
     sync_imported_user_settings,
     timeline_year,
     ui_visible,
+  })
+
+  useRenderDriver({
+    activeLayerId: active_layer_id,
+    basemap,
+    enabledRasterIds: enabled_raster_ids,
+    handleImportSettings: handle_import_settings,
+    historicalBordersConfig: historical_borders_config,
+    isLightMode: light_mode,
+    isLoadingRaster: is_loading_raster,
+    isLoadingSecondaryRaster: multi_raster_result.isLoadingSecondary,
+    isRenderDriver: is_render_driver,
+    landSurfaceMode: land_surface_mode,
+    layers,
+    overlayDateConfig: overlay_date_config,
+    overlayGraphConfig: overlay_graph_config,
+    playbackScheduler: playback_scheduler,
+    setIsPlaying: set_is_playing,
+    setRenderCountdown: set_render_countdown,
+    setTimelineCollapsed: set_timeline_collapsed,
+    setTimelineYear: set_timeline_year,
+    setUiVisible: set_ui_visible,
+    snapToKeyframes: snap_to_keyframes,
+    stadesterConfig: stadester_config,
+    syncMonthWithTimeline: sync_month_with_timeline,
+    timelineYear: timeline_year,
   })
 
   let handle_reset_defaults = useCallback(() => {
@@ -2683,6 +2714,7 @@ export let App: React.FC = function () {
           stadesterWireBuffer={stadester_result.wireBuffer}
           stadesterWireMeta={stadester_result.wireMeta}
           isPlaying={is_playing}
+          isRenderDriver={is_render_driver}
           playbackSpeed={effective_playback_speed}
           playbackYearsPerSec={effective_playback_years_per_sec}
           snapToKeyframes={snap_to_keyframes}
@@ -2743,6 +2775,7 @@ export let App: React.FC = function () {
             isHeadlessExport={is_headless_export}
             isLightMode={light_mode}
             isPlaying={is_playing}
+            isRenderDriver={is_render_driver}
             isTimelineBarVisible={(ui_visible || is_timelapse_exporting || is_headless_export) && !timeline_collapsed}
             isTimelapseExporting={is_timelapse_exporting}
             onOverlayRectsChange={set_overlay_graph_rects}
@@ -2769,6 +2802,7 @@ export let App: React.FC = function () {
           isLooping={timeline_looping}
           isMobile={is_mobile}
           isPlaying={is_playing}
+          isRenderDriver={is_render_driver}
           isSchedulerOpen={is_scheduler_open}
           isTimelapseExporting={is_timelapse_exporting}
           maxYear={Math.max(
@@ -2794,6 +2828,7 @@ export let App: React.FC = function () {
           playbackScheduler={playback_scheduler}
           playbackSpeed={playback_speed}
           playbackSpeedMode={playback_speed_mode}
+          renderCountdownOverride={is_render_driver ? render_countdown : undefined}
           snapToKeyframes={snap_to_keyframes}
           uiVisible={ui_visible}
           style={is_mobile ? {

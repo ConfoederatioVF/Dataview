@@ -957,11 +957,12 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     }
     last_rendered_frame_ref.current = cur_snap
     return {
-      binaryAttributes: cur_snap.binaryAttributes, hasResult: true, isCalculating: false,
+      binaryAttributes: cur_snap.binaryAttributes, hasResult: true, isBordersPending: false, isCalculating: false,
+      isTimelinePending: timeline_prebake.isTimelinePending, isViewportStreamPending: false,
       labels: cur_snap.labels, pickTable: undefined, points: cur_snap.points || EMPTY_WORKER_POINTS,
       reconciledInWorker: true, renderedDateKey: effective_date_key,
       renderedMaxCities: cur_snap.renderedMaxCities, renderedYear: cur_snap.renderedYear,
-      selectedCityPoint: null, visibleCount: cur_snap.visibleCount,
+      selectedCityPoint: null, snappedYear: timeline_prebake.snappedYear, visibleCount: cur_snap.visibleCount,
     }
   }
 
@@ -982,10 +983,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
     return {
       binaryAttributes: held_frame.binaryAttributes, hasResult: true,
       isCalculating: !is_playing && (is_calculating || is_stream_pending),
+      isTimelinePending: timeline_prebake.isTimelinePending,
       labels: held_frame.labels, pickTable: undefined, points: held_frame.points || EMPTY_WORKER_POINTS,
       reconciledInWorker: true, renderedDateKey: effective_date_key,
       renderedMaxCities: held_frame.renderedMaxCities, renderedYear: held_frame.renderedYear,
-      selectedCityPoint: null, visibleCount: held_frame.visibleCount,
+      selectedCityPoint: null, snappedYear: timeline_prebake.snappedYear, visibleCount: held_frame.visibleCount,
     }
   }
 
@@ -1011,9 +1013,11 @@ export function useStadesterWorker (arg0_options: UseStadesterWorkerParams): Use
 
   return {
     binaryAttributes: binary_attributes, hasResult: has_result, isBordersPending: is_borders_pending,
-    isCalculating: is_calculating || is_stream_pending, isViewportStreamPending: is_vp_stream_pending,
+    isCalculating: is_calculating || is_stream_pending, isTimelinePending: timeline_prebake.isTimelinePending,
+    isViewportStreamPending: is_vp_stream_pending,
     labels, pickTable: pick_table, points, reconciledInWorker: reconciled_in_worker,
     renderedDateKey: rendered_date_key, renderedMaxCities: rendered_max_cities,
-    renderedYear: rendered_year, selectedCityPoint: selected_city_point, visibleCount: visible_count,
+    renderedYear: rendered_year, selectedCityPoint: selected_city_point, snappedYear: timeline_prebake.snappedYear,
+    visibleCount: visible_count,
   }
 }

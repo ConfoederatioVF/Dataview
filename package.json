@@ -16,6 +16,7 @@
     "compile:stadester": "node --max-old-space-size=2048 ./scripts/compile_stadester.ts",
     "compile:timelapse-packs": "node --max-old-space-size=8192 ./scripts/compile_timelapse_raster_packs.ts",
     "lint": "oxlint --threads 2 && node ./scripts/verify_ui_invariants.ts",
+    "render:region": "node --max-old-space-size=8192 ./scripts/render_region_video.ts",
     "verify:ui": "node ./scripts/verify_ui_invariants.ts",
     "docs": "typedoc --out docs core --entryPointStrategy expand --exclude \"**/*.worker.ts\" --tsconfig tsconfig.app.json",
     "preview": "node --max-old-space-size=16384 ./node_modules/vite/bin/vite.js preview --port 15001"

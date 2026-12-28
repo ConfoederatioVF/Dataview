@@ -67,6 +67,7 @@ export interface OverlayCompositorManagerProps {
   isHeadlessExport?: boolean
   isLightMode?: boolean
   isPlaying?: boolean
+  isRenderDriver?: boolean
   isTimelineBarVisible?: boolean
   isTimelapseExporting?: boolean
   onOverlayRectsChange?: (arg0_rects: OverlayCompositorRect[]) => void
@@ -169,6 +170,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
   let is_headless_export = Boolean(arg0_props.isHeadlessExport)
   let is_light_mode = Boolean(arg0_props.isLightMode)
   let is_playing = Boolean(arg0_props.isPlaying)
+  let is_render_driver = Boolean(arg0_props.isRenderDriver)
   let is_timelapse_exporting = Boolean(arg0_props.isTimelapseExporting)
   let is_timeline_visible = arg0_props.isTimelineBarVisible !== false
   let on_overlay_rects_change = arg0_props.onOverlayRectsChange
@@ -1041,6 +1043,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
           isLightMode={is_light_mode}
           isPlaying={is_playing}
           isPrimaryWindow={arg1_idx === 0}
+          isRenderDriver={is_render_driver}
           isTimelineBarVisible={is_timeline_visible}
           isTimelapseExporting={is_timelapse_exporting}
           managedMode={true}

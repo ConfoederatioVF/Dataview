@@ -537,12 +537,21 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
 
   let is_playing_active = Boolean(options.isPlaying)
   let last_label_placement_ver_ref = useRef<number>(LABEL_PLACEMENT_VERSION)
+  let prev_hysteresis_year_ref = useRef<number | null>(null)
   let prev_top10_labels_ref = useRef<any[] | null>(null)
-  if (last_label_placement_ver_ref.current !== LABEL_PLACEMENT_VERSION) {
+  let cur_hysteresis_yr = options.timelineYear ?? 1950
+  if (
+    last_label_placement_ver_ref.current !== LABEL_PLACEMENT_VERSION ||
+    (
+      prev_hysteresis_year_ref.current !== null &&
+      (cur_hysteresis_yr < prev_hysteresis_year_ref.current || (cur_hysteresis_yr - prev_hysteresis_year_ref.current) > 500)
+    )
+  ) {
     last_label_placement_ver_ref.current = LABEL_PLACEMENT_VERSION
     prev_top10_labels_ref.current = null
     prev_screenspace_labels_ref.current = null
   }
+  prev_hysteresis_year_ref.current = cur_hysteresis_yr
 
   //Pre-pass for Top-50 settlements and Tier-1 national capitals when standalone national labels are enabled:
   //guarantees Top-50 megacities and national capitals (e.g. Berlin, Roma, Lisboa, Washington, Bern, Bruxelles)

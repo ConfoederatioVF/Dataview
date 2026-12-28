@@ -18,6 +18,7 @@ export interface AppLayoutStateResult {
   isHeadlessExport: boolean
   isMobile: boolean
   isOgCapture: boolean
+  isRenderDriver: boolean
   isSmallScreen: boolean
   isTablet: boolean
   isTouch: boolean
@@ -67,6 +68,7 @@ export function useAppLayoutState (
 
   let is_headless_export = initial_url_state ? initial_url_state.isHeadlessExport : (search_params?.get('export_mode') === '1')
   let is_og_capture = initial_url_state ? initial_url_state.isOgCapture : (search_params?.get('og_capture') === '1')
+  let is_render_driver = search_params?.get('render_driver') === '1'
   let [is_mobile, set_is_mobile] = useState<boolean>(() => {
     if (typeof window !== 'undefined')
       return window.innerWidth < UI_BREAKPOINTS.mobile
@@ -250,6 +252,7 @@ export function useAppLayoutState (
     isHeadlessExport: is_headless_export,
     isMobile: is_mobile,
     isOgCapture: is_og_capture,
+    isRenderDriver: is_render_driver,
     isSmallScreen: is_small_screen,
     isTablet: is_tablet,
     isTouch: is_touch,

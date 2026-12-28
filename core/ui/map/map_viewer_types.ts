@@ -70,6 +70,7 @@ export interface MapViewerProps {
   isMobile?: boolean
   isOgCapture?: boolean
   isPlaying?: boolean
+  isRenderDriver?: boolean
   isTimelapseExporting?: boolean
   isolatedCategoryIds?: number[]
   landMask?: LandMaskData | null

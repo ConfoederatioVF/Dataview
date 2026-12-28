@@ -47,7 +47,9 @@ export interface UseStadesterTimelinePrebakeResult {
   clearPrebuilt: () => void
   handleTimelineWorkerMessage: (arg0_msg: WorkerOutMessage) => boolean
   isTimelineActiveForYear: boolean
+  isTimelinePending: boolean
   prebuiltFrame: PrebuiltTimelineFrame | undefined
+  snappedYear: number
 }
 
 let MAX_PREBUILT_DESKTOP_BYTES = 160*1024*1024
@@ -374,6 +376,7 @@ export function useStadesterTimelinePrebake (
     if (arg1_register_active && (!arg2_is_prefetch || !active_window_range_ref.current))
       active_window_range_ref.current = { end: e_y, key: pack_key, start: s_y }
 
+    let is_render_driver = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('render_driver') === '1'
     p.workerRef.current.postMessage({
       bbox: effective_bbox_ref.current,
       borderDataset: border_dataset,
@@ -386,7 +389,7 @@ export function useStadesterTimelinePrebake (
       maxCities: fetch_max_cities,
       minPop: p.minPop,
       packKey: pack_key,
-      priorityYear: current_year_ref.current,
+      priorityYear: is_render_driver ? s_y : current_year_ref.current,
       startYear: s_y,
       step,
       styleViewKey: cur_style_view_key,
@@ -474,12 +477,14 @@ export function useStadesterTimelinePrebake (
       prebuilt_style_key_ref.current = cur_style_view_key
     }
 
-    if (just_started_playing || in_flight_packs_ref.current.size > 0)
+    let is_render_driver = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('render_driver') === '1'
+    if (!is_render_driver && (just_started_playing || in_flight_packs_ref.current.size > 0))
       p.workerRef.current.postMessage({ priorityYear: snapped_year, type: 'UPDATE_TIMELINE_PRIORITY_YEAR' } as WorkerInMessage)
 
     //If the exact playhead year is not yet baked (e.g. cold start or mid-play pan/zoom), immediately run a
-    //single-flight direct load on the parallel worker thread so Stadestér updates smoothly without waiting for a full pack
-    if (!prebuilt_frames_ref.current.has(snapped_year)) {
+    //single-flight direct load on the parallel worker thread so Stadestér updates smoothly without waiting for a full pack.
+    //Suppressed in `?render_driver=1` so parallel render workers strictly share canonical deterministic `STADTL01` packs.
+    if (!is_render_driver && !prebuilt_frames_ref.current.has(snapped_year)) {
       p.workerRef.current.postMessage({
         bbox: effective_bbox_ref.current,
         borderDataset: border_dataset,
@@ -524,9 +529,11 @@ export function useStadesterTimelinePrebake (
   }, [aligned_win.endYear, aligned_win.startYear, aligned_win.step, dispatch_timeline_window, is_mobile, p.config?.enabled, p.hasResult, p.includePointsArray, p.isOgCapture, p.isPlaying, p.workerRef])
 
   let prebuilt_frame: PrebuiltTimelineFrame | undefined = undefined
+  let has_exact_prebuilt = false
   if (can_use_timeline && prebuilt_style_key_ref.current === cur_style_view_key) {
     let exact = prebuilt_frames_ref.current.get(snapped_year)
     if (exact) {
+      has_exact_prebuilt = true
       prebuilt_frame = exact
       last_served_year_ref.current = snapped_year
     } else {
@@ -549,13 +556,16 @@ export function useStadesterTimelinePrebake (
     can_use_timeline &&
     (prebuilt_frame !== undefined || (aw !== null && p.effectiveYear >= aw.start && p.effectiveYear <= aw.end))
   )
+  let is_timeline_pending = Boolean(is_timeline_active_for_year && !has_exact_prebuilt)
 
   //Return statement
   return {
     clearPrebuilt,
     handleTimelineWorkerMessage,
     isTimelineActiveForYear: is_timeline_active_for_year,
+    isTimelinePending: is_timeline_pending,
     prebuiltFrame: prebuilt_frame,
+    snappedYear: snapped_year,
   }
 }
 

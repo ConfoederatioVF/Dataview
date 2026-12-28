@@ -68,6 +68,7 @@ let DECK_TOUCH_EVENT_RECOGNIZER_OPTIONS = {
 }
 let EMPTY_ARRAY: any[] = []
 let NOOP_FN = () => { }
+let RENDER_DRIVER_DEVICE_PROPS: any = { webgl: { preserveDrawingBuffer: true } }
 let cached_equal_earth_land_geo_json: any = null
 let cached_land_geo_json: any = null
 let land_geo_json_promise: Promise<any> | null = null
@@ -150,6 +151,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let is_mobile = props.isMobile ?? false
   let is_og_capture = Boolean(props.isOgCapture)
   let is_playing = props.isPlaying ?? false
+  let is_render_driver = Boolean(props.isRenderDriver)
   let is_timelapse_exporting = props.isTimelapseExporting ?? false
   let legend_position = ((props.legendPosition || 'top-left') as string).replace('centre', 'center') as 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
   let legend_subtitle = props.legendSubtitle
@@ -1439,6 +1441,24 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     win_any.__borderRenderedYear = is_historical_borders_active
       ? (historical_borders_result.bordersData?.year ?? historical_borders_result.bordersData?.binary?.year ?? null)
       : null
+    let all_active_rasters_present = !Array.isArray(props.activeRasterEntries) || props.activeRasterEntries.every(
+      (arg0_e) => Boolean(arg0_e?.raster && arg0_e.raster.width > 0 && arg0_e.raster.height > 0 && !arg0_e.raster.isLodPreview)
+    )
+    win_any.__renderDriverStatus = {
+      borderValidFromTs: is_historical_borders_active
+        ? (historical_borders_result.bordersData?.binary?.valid_from_ts ?? null)
+        : null,
+      borderValidUntilTs: is_historical_borders_active
+        ? (historical_borders_result.bordersData?.binary?.valid_until_ts ?? null)
+        : null,
+      multiRasterReady: Boolean(!props.isLoadingRaster && all_active_rasters_present),
+      stadesterBordersPending: Boolean(worker_result.isBordersPending),
+      stadesterExpectedYear: typeof worker_result.snappedYear === 'number'
+        ? worker_result.snappedYear
+        : expected_stadester_date.year,
+      stadesterTimelinePending: Boolean(worker_result.isTimelinePending),
+      stadesterViewportStreamPending: Boolean(worker_result.isViewportStreamPending),
+    }
     win_any.__hollingerVectorSnapYear = is_hollinger_vec_mode
       ? (hollinger_vector.snapYear ?? null)
       : null
@@ -1974,6 +1994,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
         ref={deck_ref}
         id="deckgl-overlay"
         style={DECK_GL_STYLE}
+        deviceProps={is_render_driver ? RENDER_DRIVER_DEVICE_PROPS : undefined}
+        useDevicePixels={is_render_driver ? (typeof window !== 'undefined' ? (window.devicePixelRatio || 1.5) : 1.5) : true}
         views={views}
         viewState={effective_view_state}
         onViewStateChange={safe_handle_view_state_change}

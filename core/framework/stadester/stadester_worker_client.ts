@@ -100,6 +100,7 @@ export interface UseStadesterWorkerResult {
   hasResult: boolean
   isBordersPending?: boolean
   isCalculating: boolean
+  isTimelinePending?: boolean
   isViewportStreamPending?: boolean
   labels: WorkerPlacedLabel[]
   pickTable?: WorkerPickTable
@@ -109,6 +110,7 @@ export interface UseStadesterWorkerResult {
   renderedMaxCities: number | null
   renderedYear: number | null
   selectedCityPoint?: WorkerProcessedPoint | null
+  snappedYear?: number
   visibleCount?: number
 }
 

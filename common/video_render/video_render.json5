@@ -14,8 +14,8 @@
   // Default directory containing dataview_map_settings_v1 regional presets
   default_region_settings_dir: "E:/Videos/project_icarus/region_settings",
 
-  // Default parallel headless Chrome worker count (empirically optimal on RTX 4080 SUPER dual NVENC)
-  default_workers: 5,
+  // Default parallel headless Chrome worker count (empirically optimal on RTX 4080 SUPER dual NVENC; W=5+ contends on NVENC)
+  default_workers: 4,
 
   // Max per-frame readiness barrier timeout before retrying a map transition (ms)
   frame_ready_timeout_ms: 30000,

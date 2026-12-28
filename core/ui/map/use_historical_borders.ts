@@ -889,11 +889,12 @@ export let useHistoricalBorders = function (
     let start_d = UfDate.convertTimestampToDate(start_ts)
     let s_y = Math.max(-10000, Math.min(2026, start_d.year === 0 ? 1 : start_d.year))
     let e_y = Math.min(2026, s_y + 40)
+    let is_render_driver_win = typeof window !== 'undefined' && Boolean((window as any).__dataviewRenderDriver)
     let url = buildAtlasTimelineUrl({
       dataset,
       end_y: e_y,
       is_subadmin,
-      max_frames: 96,
+      max_frames: is_render_driver_win ? 192 : 96,
       min_z0,
       min_z1,
       min_z2,
@@ -924,7 +925,7 @@ export let useHistoricalBorders = function (
     let pack_max_until_ts = rounded_ts
 
     void fetchAndDecodeTimelineInWorker({
-      maxPoolVerts: is_mobile ? 450000 : 1500000,
+      maxPoolVerts: is_mobile ? 450000 : (is_render_driver_win ? 4500000 : 1500000),
       onBatch: (arg0_slices) => {
         if (timeline_epoch_ref.current !== my_tl_epoch || !is_active_ref.current)
           return

@@ -28,8 +28,8 @@ export interface WebCodecsSinkOptions {
   wsUrl: string
 }
 
-let MAX_ENCODE_QUEUE_SIZE = 20
-let MAX_WS_BUFFERED_BYTES = 16*1024*1024
+let MAX_ENCODE_QUEUE_SIZE = 24
+let MAX_WS_BUFFERED_BYTES = 24*1024*1024
 
 
 /**
@@ -48,7 +48,7 @@ function resolveWebCodecsCandidates (arg0_codec: RenderVideoCodec): string[] {
     return ['hev1.1.6.L150.90', 'hvc1.1.6.L150.90', 'hev1.1.6.L153.90']
   if (codec === 'av1')
     return ['av01.0.12M.08', 'av01.0.13M.08']
-  return ['avc1.640033', 'avc1.640034', 'avc1.4d0033']
+  return ['avc1.4d0033', 'avc1.640033', 'avc1.640034']
 }
 
 
@@ -105,7 +105,7 @@ export class WebCodecsEncoderSink implements RenderEncoderSink {
           framerate: fps,
           hardwareAcceleration: 'prefer-hardware',
           height: this.options.height,
-          latencyMode: 'quality',
+          latencyMode: 'realtime',
           width: this.options.width,
           ...(bm === 'variable' ? { bitrate: this.options.bitrateBps } : {}),
           ...(this.options.codec === 'h264' ? { avc: { format: 'annexb' } } : {}),
@@ -263,13 +263,13 @@ export class WebCodecsEncoderSink implements RenderEncoderSink {
     if (this.encode_error)
       throw this.encode_error
 
-    //Function body: capture an immutable GPU ImageBitmap snapshot before constructing VideoFrame so
-    //subsequent draws onto `canvas` can never race with asynchronous hardware NVENC encoding.
+    //Function body: construct VideoFrame directly from the synchronous GPU-backed 2D canvas
+    //(Chromium snapshots the backing texture on construction with zero CPU readback and avoids
+    //per-frame createImageBitmap IPC/copy stalls).
     let ts_us = Math.round((frame_idx*1000000*this.options.fpsDen)/this.options.fpsNum)
-    let snapshot = await createImageBitmap(canvas)
     let video_frame: VideoFrame | null = null
     try {
-      video_frame = new VideoFrame(snapshot, {
+      video_frame = new VideoFrame(canvas, {
         duration: this.frame_duration_us,
         timestamp: ts_us,
       })
@@ -281,7 +281,6 @@ export class WebCodecsEncoderSink implements RenderEncoderSink {
     } finally {
       if (video_frame)
         video_frame.close()
-      snapshot.close()
     }
   }
 

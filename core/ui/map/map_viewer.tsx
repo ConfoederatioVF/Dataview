@@ -1957,7 +1957,32 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       win_any.__deckRenderedBorderTag = border_render_meta_ref.current.tag
       win_any.__deckRenderedBorderYear = border_render_meta_ref.current.year
       win_any.__deckRenderedNativeNamesReady = native_names_render_meta_ref.current
-      win_any.__deckRenderedRasterSig = raster_render_meta_ref.current
+      let deck_inst_r = (deck_ref.current as any)?.deck
+      let managed_r = deck_inst_r?.layerManager?.getLayers?.()
+      let all_gpu_rasters_drawn = true
+      if (Array.isArray(managed_r)) {
+        for (let i = 0; i < managed_r.length; i++) {
+          let rl = managed_r[i]
+          if (
+            rl &&
+            typeof rl.id === 'string' &&
+            rl.id.startsWith('geopng-raster-') &&
+            !rl.id.startsWith('geopng-raster-cpu-') &&
+            rl.props?.visible !== false
+          ) {
+            let has_r = Boolean(rl.props?.raster && rl.props.raster.width > 0 && rl.props.raster.height > 0)
+            let has_tex = Boolean(rl.state?.activeNumericTexture)
+            let tok_ok = rl.state?.lastRasterToken === rl.props?.raster
+            let delta_ok = !rl.props?.raster?.deltaBaseRaster || Boolean(rl.props.raster.deltaIsIdentity) || Boolean(rl.state?.activeDeltaTexture)
+            if (!has_r || !has_tex || !tok_ok || !delta_ok) {
+              all_gpu_rasters_drawn = false
+              break
+            }
+          }
+        }
+      }
+      if (all_gpu_rasters_drawn)
+        win_any.__deckRenderedRasterSig = raster_render_meta_ref.current
       win_any.__deckRenderedStadesterDateKey = stadester_render_meta_ref.current.dateKey
       win_any.__deckRenderedStadesterYear = stadester_render_meta_ref.current.year
       win_any.deck = deck_ref.current

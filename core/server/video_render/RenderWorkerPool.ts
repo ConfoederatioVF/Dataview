@@ -194,11 +194,28 @@ export async function installBasemapTileProxyOnPage (
 export class RenderWorkerPool {
   private readonly executable_path: string
   private readonly options: RenderWorkerPoolOptions
+  private warm_workers: Array<{ browser: Browser; page: Page; slicesOnBrowser: number } | null> = []
 
   constructor (arg0_options: RenderWorkerPoolOptions) {
     //Convert from parameters
     this.options = arg0_options
     this.executable_path = findChromiumExecutable()
+  }
+
+  /**
+   * Closes all persistent headless Chrome worker instances owned by this pool.
+   *
+   * @returns {Promise<void>}
+   */
+  public async dispose (): Promise<void> {
+    //Function body
+    let slots = this.warm_workers.splice(0, this.warm_workers.length)
+    await Promise.all(
+      slots.map(async (arg0_slot) => {
+        if (arg0_slot?.browser)
+          await arg0_slot.browser.close().catch(() => {})
+      })
+    )
   }
 
   /**
@@ -303,7 +320,7 @@ export class RenderWorkerPool {
     let failed_error: Error | null = null
     let pool_size = Math.max(1, Math.min(this.options.workers, work_items.length))
     let queue = work_items.slice()
-    let recycle_limit = Math.max(1, this.options.recycleAfterSlices ?? 6)
+    let recycle_limit = Math.max(1, this.options.recycleAfterSlices ?? 16)
     let target_fps = this.options.fpsNum/this.options.fpsDen
     let total_planned_frames = 0
     let wall_t0 = Date.now()
@@ -314,9 +331,11 @@ export class RenderWorkerPool {
     //Function body
     let workerLoop = async (arg0_worker_id: number): Promise<void> => {
       let worker_id = arg0_worker_id
-      let browser: Browser | null = null
-      let page: Page | null = null
-      let slices_on_browser = 0
+      let existing_slot = this.warm_workers[worker_id] || null
+      let browser: Browser | null = existing_slot?.browser || null
+      let page: Page | null = existing_slot?.page || null
+      let slices_on_browser = existing_slot?.slicesOnBrowser || 0
+      this.warm_workers[worker_id] = null
 
       let closeBrowser = async (): Promise<void> => {
         if (browser) {
@@ -341,7 +360,7 @@ export class RenderWorkerPool {
 
           for (let attempt = 0; attempt <= this.options.maxRetries && !slice_done; attempt++) {
             try {
-              if (!browser || !page || slices_on_browser >= recycle_limit) {
+              if (!browser || !page || !browser.connected || slices_on_browser >= recycle_limit) {
                 await closeBrowser()
                 let init_yr = item.slice.prerollSteps.length > 0
                   ? item.slice.prerollSteps[0].year
@@ -437,7 +456,11 @@ export class RenderWorkerPool {
           }
         }
       } finally {
-        await closeBrowser()
+        if (!failed_error && browser && page && browser.connected && slices_on_browser < recycle_limit) {
+          this.warm_workers[worker_id] = { browser, page, slicesOnBrowser: slices_on_browser }
+        } else {
+          await closeBrowser()
+        }
       }
     }
 

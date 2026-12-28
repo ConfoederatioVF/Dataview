@@ -229,6 +229,7 @@ export async function runRegionRenderJob (arg0_options: RenderRegionJobOptions):
   let preview_server: PreviewServer | null = null
   let dataview_origin = opts.serverUrl || ''
   let frame_server = new RenderFrameServer(tile_cache_dir)
+  let pool: RenderWorkerPool | null = null
   let worker_result: RenderWorkerPoolResult | null = null
   let slices_tmp_dir = path.join(output_dir, '_slices_tmp')
 
@@ -242,7 +243,7 @@ export async function runRegionRenderJob (arg0_options: RenderRegionJobOptions):
     await frame_server.start()
     fs.mkdirSync(slices_tmp_dir, { recursive: true })
 
-    let pool = new RenderWorkerPool({
+    pool = new RenderWorkerPool({
       backend,
       bitrateBps: bitrate_bps,
       codec,
@@ -357,6 +358,8 @@ export async function runRegionRenderJob (arg0_options: RenderRegionJobOptions):
       wallMs: total_wall_ms,
     }
   } finally {
+    if (pool)
+      await pool.dispose()
     await frame_server.stop()
     if (preview_server) {
       await new Promise<void>((arg0_resolve) => {

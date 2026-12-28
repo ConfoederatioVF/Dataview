@@ -14,8 +14,8 @@ import {
   type SubadminBinarySlice,
 } from '@framework/atlas/dvsb_format.ts'
 import {
-  normalizeCapitalNameStem,
-  normalizePrimaryCityKey,
+  normalizeCapitalNameStemCached,
+  normalizePrimaryCityKeyCached,
 } from '@framework/stadester/stadester_border_context.ts'
 
 interface LiveCapitalSyncEntry {
@@ -265,7 +265,7 @@ function registerLivePolityRecord (
     let low_k = raw_capkey.toLowerCase()
     if (low_k !== raw_capkey)
       pushMultiMapEntry(idx.capitalByKey, low_k, entry)
-    let prim_k = normalizePrimaryCityKey(raw_capkey)
+    let prim_k = normalizePrimaryCityKeyCached(raw_capkey)
     if (prim_k && prim_k !== low_k)
       pushMultiMapEntry(idx.capitalByKey, prim_k, entry)
   }
@@ -278,7 +278,7 @@ function registerLivePolityRecord (
       if (nfd_n && nfd_n !== low_n)
         pushMultiMapEntry(idx.capitalsByName, nfd_n, entry)
     }
-    let stem_n = normalizeCapitalNameStem(raw_capname)
+    let stem_n = normalizeCapitalNameStemCached(raw_capname)
     if (stem_n && stem_n !== low_n)
       pushMultiMapEntry(idx.capitalsByName, stem_n, entry)
   }
@@ -337,7 +337,7 @@ export function getLiveBorderCapitalSyncIndex (arg0_borders_data: any): LiveBord
       let sid = meta.state_id !== undefined
         ? meta.state_id
         : (bin.state_ids[i] >= 0 ? bin.state_ids[i] : undefined)
-      let pname = meta.name || meta.name_long || getBinaryFeatureString(bin, i) || ''
+      let pname = meta.name || meta.name_long || getBinaryFeatureString(bin, i, 1) || ''
       let bbox: [number, number, number, number] = [
         bin.bboxes[i*4],
         bin.bboxes[i*4 + 1],
@@ -543,12 +543,12 @@ export function syncLabelsWithLiveBorders (
     if (c_key) {
       live_cap = pickBestLiveCapitalCandidate(idx.capitalByKey.get(c_key), lon, lat) ||
         pickBestLiveCapitalCandidate(idx.capitalByKey.get(c_key.toLowerCase()), lon, lat) ||
-        pickBestLiveCapitalCandidate(idx.capitalByKey.get(normalizePrimaryCityKey(c_key)), lon, lat)
+        pickBestLiveCapitalCandidate(idx.capitalByKey.get(normalizePrimaryCityKeyCached(c_key)), lon, lat)
     }
     if (!live_cap && c_id && c_id !== c_key) {
       live_cap = pickBestLiveCapitalCandidate(idx.capitalByKey.get(c_id), lon, lat) ||
         pickBestLiveCapitalCandidate(idx.capitalByKey.get(c_id.toLowerCase()), lon, lat) ||
-        pickBestLiveCapitalCandidate(idx.capitalByKey.get(normalizePrimaryCityKey(c_id)), lon, lat)
+        pickBestLiveCapitalCandidate(idx.capitalByKey.get(normalizePrimaryCityKeyCached(c_id)), lon, lat)
     }
     if (!live_cap) {
       let name_probes = [lbl.name, lbl.shortName]
@@ -563,7 +563,7 @@ export function syncLabelsWithLiveBorders (
           live_cap = pickBestLiveCapitalCandidate(idx.capitalsByName.get(nfd_n), lon, lat)
         }
         if (!live_cap) {
-          let stem_n = normalizeCapitalNameStem(raw_n)
+          let stem_n = normalizeCapitalNameStemCached(raw_n)
           if (stem_n)
             live_cap = pickBestLiveCapitalCandidate(idx.capitalsByName.get(stem_n), lon, lat)
         }

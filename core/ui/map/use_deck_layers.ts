@@ -652,6 +652,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         nationalLabelBoxes: undefined,
         outOccupiedBoxes: boxes,
         previousOutput: prev_top10_labels_ref.current,
+        year: cur_hysteresis_yr,
       }
     )
     prev_top10_labels_ref.current = kept
@@ -678,6 +679,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     use_prefixed_national_labels,
     viewport_h,
     viewport_w,
+    cur_hysteresis_yr,
   ])
 
   let areOccupiedBoxesEqual = (
@@ -799,6 +801,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         nationalLabelBoxes: use_prefixed_national_labels ? undefined : standalone_national_labels_result.occupiedBoxes,
         outOccupiedBoxes: occupied_boxes,
         previousOutput: prev_screenspace_labels_ref.current,
+        year: cur_hysteresis_yr,
       }
     )
     prev_screenspace_labels_ref.current = filtered
@@ -822,6 +825,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     use_prefixed_national_labels,
     viewport_h,
     viewport_w,
+    cur_hysteresis_yr,
   ])
   let screenspace_stadester_labels = screenspace_stadester_result.labels
   let stadester_occupied_boxes = screenspace_stadester_result.occupiedBoxes

@@ -5,7 +5,7 @@
  * Precomputes compact per-frame Top-50 entity rankings once on cache load so any polity
  * that held a Top-N position inside the currently visible `[window_start, current_year]`
  * window and was subsequently evicted (either dissolved or overtaken) is retained as a
- * label-free dotted past-data curve in O(1) amortised time per frame.
+ * label-free dashed past-data curve in O(1) amortised time per frame.
  *
  * @module core/framework/overlay_graph/overlay_graph_evicted
  */
@@ -75,7 +75,7 @@ export function buildEvictedTopIndex (
 
 
 /**
- * Builds label-free dotted line series for all polities that occupied a Top-`limit` slot
+ * Builds label-free dashed line series for all polities that occupied a Top-`limit` slot
  * inside `[window_start, current_year]` but are no longer in the current Top-`limit`.
  *
  * @param {IndexedPolitySeries[]} arg0_series_by_entity
@@ -269,7 +269,7 @@ function collectHistoricalTopEntities (
 /**
  * Extracts visible historical curve points inside `[window_start, current_year]` for an evicted
  * polity, extending cleanly to `current_year` when still extant or to its seamless dissolution boundary
- * when dissolved so the solid-to-dotted eviction transition never snaps backward.
+ * when dissolved so the solid-to-dashed eviction transition never snaps backward.
  *
  * @param {IndexedPolitySeries} arg0_series
  * @param {number[]} arg1_all_years

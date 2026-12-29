@@ -7,13 +7,17 @@ import {
   computeMiddleAlignedLabelSlot,
   computeStickyLabelSlotBox,
   estimateStringLabelWidthPx,
+  getPreferredHorizontalSlotForRule,
+  isBoxAllowedByLabelRule,
   isCityMarkerInViewport,
+  isStrictSideLockedRule,
   LABEL_DUPLICATE_NAME_RADIUS_PX,
   LABEL_MIN_MARKER_DIST_PX,
   LABEL_VIEWPORT_EDGE_PAD_PX,
   normaliseLabelNameForDedup,
   resolveCapitalEnvelopeSlot,
   resolveLabelCollisionPadding,
+  resolveLabelPlacementRule,
   resolveStandardEnvelopeSlot,
   resolveTop50FallbackSlot,
   type LabelHorizontalAnchor,
@@ -51,6 +55,7 @@ export interface ScreenspaceLabelFilterOptions {
   nationalLabelBoxes?: ScreenspaceOccupiedBox[]
   outOccupiedBoxes?: ScreenspaceOccupiedBox[]
   previousOutput?: any[] | null
+  year?: number
 }
 
 let DEG_TO_RAD = Math.PI/180
@@ -667,9 +672,15 @@ export function filterStadesterLabelsInScreenspace (
     }
 
     //0. Playback-only sticky custom slot: lock in exact previous envelope / wedge offset when still clear & within 1 line height
+    let label_rule = resolveLabelPlacementRule(label_text, lbl_key, options.year)
+    let is_side_locked = isStrictSideLockedRule(label_rule)
+    let is_strict_vertical = Boolean(is_side_locked && (label_rule!.side === 'north' || label_rule!.side === 'south'))
     let prev_sticky = (prev_sticky_by_key && lbl_key) ? prev_sticky_by_key.get(lbl_key) : undefined
     if (prev_sticky && prev_sticky.has_custom_offset) {
-      if (computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box, rad)) {
+      if (
+        computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box, rad) &&
+        isBoxAllowedByLabelRule(tmp_aligned_box, sx, sy, label_rule)
+      ) {
         let sticky_ok = (is_top10 || is_major_capital)
           ? isBoxClearOfAllText(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2)
           : isBoxClearOfAll(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, false)
@@ -680,25 +691,28 @@ export function filterStadesterLabelsInScreenspace (
 
     //1. Try preferred horizontal side first (protect all Top-50 marker dots on static/new Top-50 labels; preserve incumbent playback side)
     let pref_anchor = (prev_anchor_by_key && lbl_key) ? prev_anchor_by_key.get(lbl_key) : undefined
-    let first_slot = (pref_anchor ?? lbl.labelAnchor) === 'end' ? 1 : 0
+    let first_slot = getPreferredHorizontalSlotForRule(label_rule, (pref_anchor ?? lbl.labelAnchor) === 'end' ? 1 : 0)
     let second_slot = 1 - first_slot
-    for (let m_pass = (is_top10 && !pref_anchor ? 0 : 1); m_pass < 2 && !placed_slot; m_pass++) {
-      let guard_all_dots = m_pass === 0
-      for (let s = 0; s < 2 && !placed_slot; s++) {
-        let slot_idx = s === 0 ? first_slot : second_slot
-        if (!computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box))
-          continue
-        if (!isBoxClearOfAll(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, m_pass === 1))
-          continue
-        if (guard_all_dots && !isBoxClearOfAllTop50Markers(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2))
-          continue
-        acceptTmpBox()
+    let h_slot_limit = is_side_locked ? 1 : 2
+    if (!is_strict_vertical) {
+      for (let m_pass = (is_top10 && !pref_anchor ? 0 : 1); m_pass < 2 && !placed_slot; m_pass++) {
+        let guard_all_dots = m_pass === 0
+        for (let s = 0; s < h_slot_limit && !placed_slot; s++) {
+          let slot_idx = s === 0 ? first_slot : second_slot
+          if (!computeMiddleAlignedLabelSlot(slot_idx, sx, sy, rad, tw, hh, pad_x, viewport_w, viewport_h, tmp_aligned_box))
+            continue
+          if (!isBoxClearOfAll(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2, m_pass === 1))
+            continue
+          if (guard_all_dots && !isBoxClearOfAllTop50Markers(tmp_aligned_box.box_x1, tmp_aligned_box.box_y1, tmp_aligned_box.box_x2, tmp_aligned_box.box_y2))
+            continue
+          acceptTmpBox()
+        }
       }
     }
 
     //2. Tight horizontal middle-aligned clearance immediately right/left of a colliding standalone national badge
     //strictly bounded within one line height (`hh*2`) of the city marker
-    if (!placed_slot && hit_nat_ref.box !== null) {
+    if (!placed_slot && hit_nat_ref.box !== null && !is_strict_vertical) {
       let edge_pad = Math.min(LABEL_VIEWPORT_EDGE_PAD_PX, viewport_w*0.1, viewport_h*0.1)
       let max_h_dist = Math.max(calcLabelMarkerGapPx(rad), hh*2)
       let nb = hit_nat_ref.box
@@ -734,6 +748,10 @@ export function filterStadesterLabelsInScreenspace (
       for (let c = 0; c < clearance_slots.length; c++) {
         let cs = clearance_slots[c]
         if (!cs.valid)
+          continue
+        if (is_side_locked && label_rule!.side === 'west' && (cs.anchor !== 'end' || cs.cx2 > sx - 0.5))
+          continue
+        if (is_side_locked && label_rule!.side === 'east' && (cs.anchor !== 'start' || cs.cx1 < sx + 0.5))
           continue
         if (cs.cx1 < edge_pad || cs.cx2 > viewport_w - edge_pad || cs.cy1 < edge_pad || cs.cy2 > viewport_h - edge_pad)
           continue
@@ -784,7 +802,8 @@ export function filterStadesterLabelsInScreenspace (
             first_slot,
             (arg0_box) => isBoxClearOfAllText(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2),
             (arg0_box) => isBoxClearOfAllTop50Markers(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2),
-            tmp_aligned_box
+            tmp_aligned_box,
+            label_rule
           )
           if (fb_slot !== -1)
             acceptTmpBox()
@@ -802,11 +821,12 @@ export function filterStadesterLabelsInScreenspace (
           first_slot,
           (arg0_box) => isBoxClearOfAll(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2, false),
           (arg0_box) => isBoxClearOfAllText(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2),
-          tmp_aligned_box
+          tmp_aligned_box,
+          label_rule
         )
         if (cap_slot !== -1)
           acceptTmpBox()
-      } else if (!is_capital && lbl_tier >= 2) {
+      } else if ((!is_capital && lbl_tier >= 2) || is_strict_vertical) {
         let std_slot = resolveStandardEnvelopeSlot(
           sx,
           sy,
@@ -818,7 +838,8 @@ export function filterStadesterLabelsInScreenspace (
           viewport_h,
           first_slot,
           (arg0_box) => isBoxClearOfAll(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2, false),
-          tmp_aligned_box
+          tmp_aligned_box,
+          label_rule
         )
         if (std_slot !== -1)
           acceptTmpBox()

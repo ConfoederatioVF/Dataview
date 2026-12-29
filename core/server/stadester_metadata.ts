@@ -175,6 +175,8 @@ export function bindCityMetadataOverlay (
     let min_dist = 999999
 
     //1. Check direct key FIRST before allocating alias stem sets (97%+ O(1) hit rate on 2.0)
+    let has_explicit_key = Boolean(meta.key)
+    let direct_key_missed = false
     if (meta.key && options.key_lookup) {
       let keyed_cand = options.key_lookup(meta.key)
       if (keyed_cand && Array.isArray(keyed_cand.coords) && keyed_cand.coords.length >= 2) {
@@ -183,6 +185,8 @@ export function bindCityMetadataOverlay (
           best_city = keyed_cand
           min_dist = kd
         }
+      } else if (!keyed_cand) {
+        direct_key_missed = true
       }
     }
 
@@ -270,7 +274,19 @@ export function bindCityMetadataOverlay (
         }
       }
 
-      if (best_close_named) {
+      //Runtime overlay guard: when an explicitly keyed metadata record's key is absent from shards
+      //(e.g. merged/deleted duplicate), never hijack an unrelated neighbour via best_close_any or regional fallback.
+      if (direct_key_missed && has_explicit_key) {
+        if (best_close_named) {
+          let cn_dist = computeHaversineDistanceKm(best_close_named.coords[0], best_close_named.coords[1], target_lat, target_lng)
+          let cn_prev = binding_state.get(best_close_named.key)
+          let cn_primary_match = matchesAliasStemSet(m_name, getCachedPrimaryAliases(best_close_named))
+          if (cn_dist <= dense_cluster_km && cn_primary_match && !cn_prev?.has_primary_name_match) {
+            best_city = best_close_named
+            min_dist = cn_dist
+          }
+        }
+      } else if (best_close_named) {
         best_city = best_close_named
         min_dist = computeHaversineDistanceKm(best_city.coords[0], best_city.coords[1], target_lat, target_lng)
       } else if (best_close_any && computeHaversineDistanceKm(best_close_any.coords[0], best_close_any.coords[1], target_lat, target_lng) <= 0.15) {
@@ -528,9 +544,21 @@ export function bindCityMetadataOverlay (
               normalizeCapitalNameStem(arg0_h.name || '') === name_stem
             )
             if (has_earlier) {
-              if (city.name && !isCorruptedCityName(city.name))
-                mergeCityOtherNames(city, [city.name])
-              city.name = last_hn.name
+              //Runtime overlay guard: never overwrite a clean settlement name onto a colliding neighbouring city's primary name
+              let hijacks_neighbour = doesLabelMatchAnotherNearbyCity(
+                city,
+                last_hn.name,
+                spatial_grid,
+                raw_city_name_by_key,
+                primary_alias_cache,
+                15,
+                cells_per_degree
+              )
+              if (!hijacks_neighbour) {
+                if (city.name && !isCorruptedCityName(city.name))
+                  mergeCityOtherNames(city, [city.name])
+                city.name = last_hn.name
+              }
             }
           }
         }

@@ -1,0 +1,36 @@
+{
+  // =========================================================================
+  // Special label-placement rules for Stadestér city/settlement labels.
+  //
+  // Rules may match by rendered display name (`rules_by_name`, matched
+  // case-insensitively after stripping any prefixed national badge such as
+  // `(GDR) East Berlin` -> `East Berlin`) or by canonical settlement key
+  // (`rules_by_key`, e.g. `West Berlin-Germany`).
+  //
+  // Supported fields per entry:
+  //   side:     'west' | 'east' | 'north' | 'south'
+  //   strict:   boolean (default: true) — when true, never flip to the
+  //             opposite side or cross the marker centre during collision,
+  //             single-swap, playback hysteresis, or viewport clamping.
+  //   year_min: optional inclusive start year for temporal scoping
+  //   year_max: optional inclusive end year for temporal scoping
+  // =========================================================================
+
+  rules_by_name: {
+    "East Berlin": {
+      side: "east",
+      strict: true,
+    },
+    "West Berlin": {
+      side: "west",
+      strict: true,
+    },
+  },
+
+  rules_by_key: {
+    "West Berlin-Germany": {
+      side: "west",
+      strict: true,
+    },
+  },
+}

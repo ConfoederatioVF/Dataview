@@ -7,7 +7,7 @@
  * @module core/ui/bottombar/overlay_date_panel
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_OVERLAY_DATE_CONFIG,
   type OverlayDateConfig,
@@ -17,11 +17,11 @@ import {
 } from '@framework/geopng/types.ts'
 import { computeCssColourLuminance } from '@framework/utils/colour_utils.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
-import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
+import { getUiSurfaceZ, useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
 import { useLocalisation } from '@localisation'
 import { OverlayDateAppearancePanel } from './overlay_date_appearance_panel'
-import { buildFormattedOverlayDate, publishOverlayDateRect } from './overlay_date_utils'
+import { buildFormattedOverlayDate } from './overlay_date_utils'
 
 export interface OverlayDatePanelProps {
   config: OverlayDateConfig
@@ -147,6 +147,41 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
       let down = right_down_pos_ref.current
       if (down && Math.hypot(arg0_e.clientX - down.x, arg0_e.clientY - down.y) > 6)
         return
+
+      let target_el = arg0_e.target as HTMLElement | null
+      if (target_el && typeof target_el.closest === 'function') {
+        if (
+          target_el.closest('[data-overlay-date-appearance="true"]') ||
+          target_el.closest('#dataview-overlay-graph-appearance-window') ||
+          target_el.closest('[data-overlay-context-menu="true"]') ||
+          target_el.closest('[data-floating-popup="true"]')
+        )
+          return
+
+        let date_z = getUiSurfaceZ('overlay_date', 45)
+        let ui_surface_checks: Array<{ defaultZ: number; id: string; selector: string }> = [
+          { defaultZ: 28, id: 'sidebar', selector: '#dataview-sidebar-panel' },
+          { defaultZ: 30, id: 'mapmodes', selector: '#dataview-mapmodes-tray' },
+          { defaultZ: 30, id: 'timeline', selector: '#dataview-timelinebar-container' },
+          { defaultZ: 30, id: 'legend', selector: '#dataview-legend-card-container' },
+          { defaultZ: 35, id: 'settings', selector: '#dataview-settings-drawer' },
+          { defaultZ: 40, id: 'analytics', selector: '#dataview-analytics-drawer' },
+          { defaultZ: 30, id: 'top_right_toolbar', selector: '#dataview-top-right-toolbar' },
+        ]
+        for (let i = 0; i < ui_surface_checks.length; i++) {
+          if (target_el.closest(ui_surface_checks[i].selector)) {
+            if (getUiSurfaceZ(ui_surface_checks[i].id, ui_surface_checks[i].defaultZ) > date_z)
+              return
+            break
+          }
+        }
+        let graph_el = target_el.closest('[data-overlay-graph-panel="true"]') as HTMLElement | null
+        if (graph_el) {
+          let win_id = graph_el.getAttribute('data-overlay-window-id') || 'main'
+          if (getUiSurfaceZ(`overlay_graph:${win_id}`, 32) > date_z)
+            return
+        }
+      }
 
       let rect = el.getBoundingClientRect()
       let inside =
@@ -308,31 +343,6 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
     : 'transparent'
 
   let show_edit_chrome = !config.locked && !is_playing && !is_headless_export && !is_timelapse_exporting && (is_hovered || is_dragging)
-
-  //Publish live viewport rect so top-right tray hides automatically when overlapped by Overlay Date
-  useLayoutEffect(() => {
-    let el = container_ref.current
-    if (el)
-      publishOverlayDateRect(el.getBoundingClientRect())
-  }, [
-    formatted.fullText,
-    justified_padding,
-    measured_size?.h,
-    measured_size?.w,
-    panel_bottom,
-    panel_left,
-    panel_right,
-    text_align,
-    use_right_anchor,
-    viewport.h,
-    viewport.w,
-  ])
-
-  useEffect(() => {
-    return () => {
-      publishOverlayDateRect(null)
-    }
-  }, [])
 
   //Return statement
   return (

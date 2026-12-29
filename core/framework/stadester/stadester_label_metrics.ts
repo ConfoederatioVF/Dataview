@@ -35,6 +35,17 @@ export let LABEL_PILL_PAD_X = 8
 export let LABEL_VIEWPORT_EDGE_PAD_PX = 4
 
 export {
+  getPreferredHorizontalSlotForRule,
+  isBoxAllowedByLabelRule,
+  isStrictSideLockedRule,
+  normaliseRuleLookupName,
+  parseStadesterLabelRulesConfig,
+  resolveLabelPlacementRule,
+  type CompiledLabelPlacementRules,
+  type ForcedLabelSide,
+  type LabelPlacementRule,
+} from './stadester_label_rules.ts'
+export {
   calcTop50TightPadX,
   calcTop50TightPadY,
   CAPITAL_LINE_H_FRACS,

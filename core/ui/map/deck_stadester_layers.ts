@@ -870,11 +870,16 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
                 visible_label_cities,
               ],
             },
-            getPixelOffset: (d: any) => (
-              (d.labelOffsetX !== undefined || d.labelOffsetY !== undefined)
-                ? [d.labelOffsetX !== undefined ? d.labelOffsetX : (calcLabelMarkerGapPx(d.pixelRadius) + label_pad_x), d.labelOffsetY ?? 0]
-                : [calcLabelMarkerGapPx(d.pixelRadius) + label_pad_x, 0]
-            ),
+            getPixelOffset: (d: any) => {
+              let default_ox = d.labelAnchor === 'end'
+                ? -(calcLabelMarkerGapPx(d.pixelRadius) + label_pad_x)
+                : (d.labelAnchor === 'middle' ? 0 : (calcLabelMarkerGapPx(d.pixelRadius) + label_pad_x))
+              return (
+                (d.labelOffsetX !== undefined || d.labelOffsetY !== undefined)
+                  ? [d.labelOffsetX !== undefined ? d.labelOffsetX : default_ox, d.labelOffsetY ?? 0]
+                  : [default_ox, 0]
+              )
+            },
             background: label_bg_alpha > 0,
             getBackgroundColor: label_bg_rgba,
             backgroundPadding: [label_pad_x, label_pad_y],

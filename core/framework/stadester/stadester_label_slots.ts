@@ -15,7 +15,7 @@ import {
 import type { StickyLabelPlacement } from './stadester_label_temporal.ts'
 
 export let CAPITAL_LINE_H_FRACS = [0.20, 0.40, 0.65, 0.85, 1.0]
-export let LABEL_PLACEMENT_VERSION = 14
+export let LABEL_PLACEMENT_VERSION = 15
 export let LABEL_SLOT_COUNT = 2
 export let STANDARD_LINE_H_FRAC = 0.28
 export let TOP10_LINE_H_FRACS = [0.12, 0.25, 0.45, 0.62, 0.82, 1.0]
@@ -168,12 +168,15 @@ export function computeMicroWedgeLabelSlot (
         return false
       let clamped_x1 = Math.max(edge_pad, Math.min(viewport_w - edge_pad - tw, box_x1))
       let clamped_y1 = Math.max(edge_pad, Math.min(viewport_h - edge_pad - hh*2, box_y1))
+      let x_was_clamped = Math.abs(clamped_x1 - box_x1) > 1e-4
       box_x1 = clamped_x1
       box_x2 = clamped_x1 + tw
       box_y1 = clamped_y1
       box_y2 = clamped_y1 + hh*2
-      text_anchor = 'middle'
-      offset_x = (box_x1 + tw*0.5) - sx
+      if (x_was_clamped) {
+        text_anchor = 'middle'
+        offset_x = (box_x1 + tw*0.5) - sx
+      }
       offset_y = (box_y1 + hh) - sy
     }
   }

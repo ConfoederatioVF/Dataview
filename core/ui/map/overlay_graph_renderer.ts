@@ -1199,11 +1199,11 @@ function renderLineQuadrant (
     bctx.rect(plot_x - 1, plot_y - 2, plot_w + 4, plot_h + 4)
     bctx.clip()
 
-    //1. Draw evicted historical Top-N polities first in the background as unlabelled dotted lines
+    //1. Draw evicted historical Top-N polities first in the background as unlabelled dashed lines
     if (evicted_series.length > 0) {
+      let dash_len = Math.max(5.0, base_lw*3.4)
       let evicted_lw = Math.max(0.85, base_lw*0.84)
-      let dot_len = Math.max(1.6, base_lw*1.0)
-      let gap_len = Math.max(3.0, base_lw*1.95)
+      let gap_len = Math.max(3.2, base_lw*2.1)
 
       bctx.save()
       bctx.globalAlpha = 0.62
@@ -1211,7 +1211,7 @@ function renderLineQuadrant (
       bctx.lineJoin = opts.stepWise ? 'miter' : 'round'
       bctx.miterLimit = 2
       bctx.lineCap = 'butt'
-      bctx.setLineDash([dot_len, gap_len])
+      bctx.setLineDash([dash_len, gap_len])
 
       for (let s = 0; s < evicted_series.length; s++) {
         let ser = evicted_series[s]

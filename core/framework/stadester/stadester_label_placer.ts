@@ -23,12 +23,16 @@ import {
   computeMiddleAlignedLabelSlot,
   computeStickyLabelSlotBox,
   estimateStringLabelWidthPx,
+  getPreferredHorizontalSlotForRule,
+  isBoxAllowedByLabelRule,
   isCityMarkerInViewport,
+  isStrictSideLockedRule,
   LABEL_DUPLICATE_NAME_RADIUS_PX,
   LABEL_SLOT_COUNT,
   normaliseLabelNameForDedup,
   resolveCapitalEnvelopeSlot,
   resolveLabelCollisionPadding,
+  resolveLabelPlacementRule,
   resolveStandardEnvelopeSlot,
   resolveTop50FallbackSlot,
   type MiddleAlignedLabelBox,
@@ -81,6 +85,7 @@ export interface LabelPlacementContext {
 
 interface Top10PlacedMeta {
   hh: number
+  is_side_locked: boolean
   rad: number
   s_idx: number
   slot: number
@@ -494,7 +499,8 @@ export function placeColumnarViewportLabels (
     arg10_norm_name: string,
     arg11_meta: ReturnType<typeof getCachedLabelMeta>,
     arg12_other_names: string[] | undefined,
-    arg13_tier: number
+    arg13_tier: number,
+    arg14_is_side_locked?: boolean
   ): void => {
     if (use_collision) {
       insertLabelIntoGrid(
@@ -559,6 +565,7 @@ export function placeColumnarViewportLabels (
     if (arg2_is_top10) {
       top10_meta.push({
         hh: arg8_hh,
+        is_side_locked: Boolean(arg14_is_side_locked),
         rad: arg5_rad,
         s_idx: arg0_s_idx,
         slot: arg9_slot,
@@ -712,8 +719,12 @@ export function placeColumnarViewportLabels (
     tmp_label_proj_out.px = cand.px
     tmp_label_proj_out.py = cand.py
 
+    let label_rule = resolveLabelPlacementRule(meta.short_name, meta.key, ctx.current_year)
+    let is_side_locked = isStrictSideLockedRule(label_rule)
+    let is_strict_vertical = Boolean(is_side_locked && (label_rule!.side === 'north' || label_rule!.side === 'south'))
     let has_prev_side = Boolean(tb_anchors && tb_anchors.has(s_idx))
-    let pref_slot_0 = (tb_anchors && tb_anchors.get(s_idx) === 'end') ? 1 : 0
+    let pref_slot_0 = getPreferredHorizontalSlotForRule(label_rule, (tb_anchors && tb_anchors.get(s_idx) === 'end') ? 1 : 0)
+    let slot_count_0 = is_side_locked ? 1 : LABEL_SLOT_COUNT
     let prev_sticky = tb_sticky ? tb_sticky.get(s_idx) : undefined
     let chosen_slot = -1
 
@@ -721,6 +732,7 @@ export function placeColumnarViewportLabels (
     if (prev_sticky && prev_sticky.has_custom_offset) {
       if (
         computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box, rad) &&
+        isBoxAllowedByLabelRule(tmp_slot_box, sx, sy, label_rule) &&
         (!use_collision || !collidesLabelBoxesInGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, tight_pad_y, tight_pad_x))
       ) {
         chosen_slot = 99
@@ -728,25 +740,27 @@ export function placeColumnarViewportLabels (
     }
 
     //1. Try clean non-overlapping middle-aligned horizontal slot (protect all Top-50 dots on static/new cities; preserve incumbent side on playback)
-    for (let m_pass = (has_prev_side ? 1 : 0); m_pass < 2 && chosen_slot === -1; m_pass++) {
-      let guard_all_dots = m_pass === 0
-      for (let si = 0; si < LABEL_SLOT_COUNT && chosen_slot === -1; si++) {
-        let slot = si === 0 ? pref_slot_0 : (1 - pref_slot_0)
-        if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box))
-          continue
-        if (use_collision && collidesInLabelGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, label_font_scale))
-          continue
-        if (use_collision && guard_all_dots && overlapsOtherTop50Marker(ci, tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2))
-          continue
-        chosen_slot = slot
+    if (!is_strict_vertical) {
+      for (let m_pass = (has_prev_side ? 1 : 0); m_pass < 2 && chosen_slot === -1; m_pass++) {
+        let guard_all_dots = m_pass === 0
+        for (let si = 0; si < slot_count_0 && chosen_slot === -1; si++) {
+          let slot = si === 0 ? pref_slot_0 : (1 - pref_slot_0)
+          if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box))
+            continue
+          if (use_collision && collidesInLabelGrid(tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2, label_font_scale))
+            continue
+          if (use_collision && guard_all_dots && overlapsOtherTop50Marker(ci, tmp_slot_box.box_x1, tmp_slot_box.box_y1, tmp_slot_box.box_x2, tmp_slot_box.box_y2))
+            continue
+          chosen_slot = slot
+        }
       }
     }
 
     //2. Single-swap resolution: if blocked by exactly one earlier Top-50 horizontal label, flip it to its opposite side
-    //(during playback never flip an incumbent that already held a sticky side on the previous frame)
-    if (chosen_slot === -1 && use_collision) {
+    //(during playback never flip an incumbent that already held a sticky side on the previous frame; never flip side-locked labels)
+    if (chosen_slot === -1 && use_collision && !is_strict_vertical) {
       let new_m_pad = Math.max(3.25, Math.min(6, rad)) + 1.5
-      for (let si = 0; si < LABEL_SLOT_COUNT && chosen_slot === -1; si++) {
+      for (let si = 0; si < slot_count_0 && chosen_slot === -1; si++) {
         let slot = si === 0 ? pref_slot_0 : (1 - pref_slot_0)
         if (!computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box))
           continue
@@ -756,7 +770,7 @@ export function placeColumnarViewportLabels (
 
         let b_idx = conf.last_blocker_idx
         let b_meta = top10_meta[b_idx]
-        if (b_meta.slot !== 0 && b_meta.slot !== 1)
+        if (b_meta.is_side_locked || (b_meta.slot !== 0 && b_meta.slot !== 1))
           continue
         if (tb_sticky && tb_sticky.has(b_meta.s_idx))
           continue
@@ -826,14 +840,15 @@ export function placeColumnarViewportLabels (
         pref_slot_0,
         (arg0_box) => !use_collision || !collidesLabelBoxesInGrid(arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2, tight_pad_y, tight_pad_x),
         (arg0_box) => !use_collision || !overlapsOtherTop50Marker(ci, arg0_box.box_x1, arg0_box.box_y1, arg0_box.box_x2, arg0_box.box_y2),
-        tmp_slot_box
+        tmp_slot_box,
+        label_rule
       )
     }
 
     if (chosen_slot === -1)
       continue
 
-    commitEntry(s_idx, is_c, true, sx, sy, rad, pop, tw, hh, chosen_slot, norm_name, meta, other_names, 4)
+    commitEntry(s_idx, is_c, true, sx, sy, rad, pop, tw, hh, chosen_slot, norm_name, meta, other_names, 4, is_side_locked)
   }
 
   let tryPlace = (arg0_s_idx: number, arg1_is_c: boolean, arg2_tier: number, arg3_tier_limit: number): boolean => {
@@ -875,7 +890,10 @@ export function placeColumnarViewportLabels (
     if (tw <= 0)
       return false
 
-    let pref_slot = (tb_anchors && tb_anchors.get(s_idx) === 'end') ? 1 : 0
+    let label_rule = resolveLabelPlacementRule(meta.short_name, meta.key, ctx.current_year)
+    let is_side_locked = isStrictSideLockedRule(label_rule)
+    let is_strict_vertical = Boolean(is_side_locked && (label_rule!.side === 'north' || label_rule!.side === 'south'))
+    let pref_slot = getPreferredHorizontalSlotForRule(label_rule, (tb_anchors && tb_anchors.get(s_idx) === 'end') ? 1 : 0)
     let prev_sticky = tb_sticky ? tb_sticky.get(s_idx) : undefined
     let chosen_slot = -1
 
@@ -892,6 +910,7 @@ export function placeColumnarViewportLabels (
     if (prev_sticky && prev_sticky.has_custom_offset && arg2_tier !== 1) {
       if (
         computeStickyLabelSlotBox(prev_sticky, sx, sy, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box, rad) &&
+        isBoxAllowedByLabelRule(tmp_slot_box, sx, sy, label_rule) &&
         (is_major_cap ? isTightTextClear(tmp_slot_box) : isStrictClear(tmp_slot_box))
       ) {
         chosen_slot = 99
@@ -902,15 +921,16 @@ export function placeColumnarViewportLabels (
       if (is_major_cap) {
         chosen_slot = resolveCapitalEnvelopeSlot(
           sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, pref_slot,
-          isStrictClear, isTightTextClear, tmp_slot_box
+          isStrictClear, isTightTextClear, tmp_slot_box, label_rule
         )
-      } else if (!arg1_is_c && arg2_tier >= 2) {
+      } else if ((!arg1_is_c && arg2_tier >= 2) || is_strict_vertical) {
         chosen_slot = resolveStandardEnvelopeSlot(
           sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, pref_slot,
-          isStrictClear, tmp_slot_box
+          isStrictClear, tmp_slot_box, label_rule
         )
       } else {
-        for (let si = 0; si < LABEL_SLOT_COUNT; si++) {
+        let slot_limit = is_side_locked ? 1 : LABEL_SLOT_COUNT
+        for (let si = 0; si < slot_limit; si++) {
           let slot = si === 0 ? pref_slot : (1 - pref_slot)
           if (computeMiddleAlignedLabelSlot(slot, sx, sy, rad, tw, hh, label_pad_x, window_w, window_h, tmp_slot_box) && isStrictClear(tmp_slot_box)) {
             chosen_slot = slot

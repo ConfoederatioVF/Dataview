@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useState } from 'react'
 import {
   ActiveRasterRenderEntry,
   CountryFeature,
@@ -13,11 +13,6 @@ import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout'
 import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { useLocalisation } from '@localisation'
-import {
-  getOverlayDateRect,
-  subscribeOverlayDateRect,
-  type OverlayDateScreenRect,
-} from '@ui/bottombar/overlay_date_utils'
 import { ColorBarLegend } from './color_bar_legend'
 import { CategoricalLegend } from './categorical_legend'
 import { PaginatedLegendCard, type PaginatedLegendItem } from './paginated_legend_card'
@@ -266,10 +261,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
 
   //Declare local instance variables
   let [adjust_position_open, set_adjust_position_open] = useState<boolean>(false)
-  let [is_top_right_occluded_by_date, set_is_top_right_occluded_by_date] = useState<boolean>(false)
   let legend_surface = useUiSurfaceZ('legend', 30)
-  let [overlay_date_rect, set_overlay_date_rect] = useState<OverlayDateScreenRect | null>(() => getOverlayDateRect())
-  let top_right_toolbar_ref = useRef<HTMLDivElement | null>(null)
   let top_right_toolbar_surface = useUiSurfaceZ('top_right_toolbar', 30)
   let available_top_width: number
   let container_style: React.CSSProperties = {}
@@ -407,47 +399,6 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
 
   if (!container_style.maxHeight)
     container_style.maxHeight = effective_max_height
-
-  useEffect(() => {
-    set_overlay_date_rect(getOverlayDateRect())
-    return subscribeOverlayDateRect((arg0_rect) => {
-      set_overlay_date_rect(arg0_rect)
-    })
-  }, [])
-
-  useLayoutEffect(() => {
-    let checkOcclusion = () => {
-      let tb_el = top_right_toolbar_ref.current
-      if (!tb_el || !overlay_date_rect) {
-        set_is_top_right_occluded_by_date(false)
-        return
-      }
-      let tb = tb_el.getBoundingClientRect()
-      let overlaps = (
-        tb.width > 0 &&
-        tb.height > 0 &&
-        overlay_date_rect.right > tb.left &&
-        overlay_date_rect.left < tb.right &&
-        overlay_date_rect.bottom > tb.top &&
-        overlay_date_rect.top < tb.bottom
-      )
-      set_is_top_right_occluded_by_date((arg0_prev) => (arg0_prev === overlaps ? arg0_prev : overlaps))
-    }
-
-    checkOcclusion()
-    let ro = (typeof ResizeObserver !== 'undefined' && top_right_toolbar_ref.current)
-      ? new ResizeObserver(checkOcclusion)
-      : null
-    if (ro && top_right_toolbar_ref.current)
-      ro.observe(top_right_toolbar_ref.current)
-    window.addEventListener('resize', checkOcclusion)
-
-    return () => {
-      if (ro)
-        ro.disconnect()
-      window.removeEventListener('resize', checkOcclusion)
-    }
-  }, [is_mobile, is_playing, is_timelapse_exporting, overlay_date_rect, top_right_clearance, ui_visible, window_h, window_w])
 
   //Return statement
   if (is_og_capture)
@@ -770,24 +721,18 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
         )
       })()}
 
-      {/* Map Control Tools Toolbar (Top Right) — hidden during playback when Hide UI is active, or when occluded by Date Overlay */}
+      {/* Map Control Tools Toolbar (Top Right) — hidden during playback when Hide UI is active */}
       {!is_timelapse_exporting && !(is_playing && !ui_visible) && (
         <TooltipProvider delayDuration={150}>
           <div
-            ref={top_right_toolbar_ref}
             id="dataview-top-right-toolbar"
-            aria-hidden={is_top_right_occluded_by_date || undefined}
-            data-hidden-by-date-overlay={is_top_right_occluded_by_date ? 'true' : undefined}
             onMouseDownCapture={is_mobile ? undefined : top_right_toolbar_surface.bringToFront}
             onPointerDownCapture={is_mobile ? undefined : top_right_toolbar_surface.bringToFront}
             style={{
-              opacity: is_top_right_occluded_by_date ? 0 : undefined,
-              pointerEvents: is_top_right_occluded_by_date ? 'none' : undefined,
               right: `${UI_LAYOUT.margin}px`,
               top: is_mobile
                 ? (is_top_right_occupied ? `${Math.max(54, top_right_clearance)}px` : '54px')
                 : `${top_right_clearance}px`,
-              visibility: is_top_right_occluded_by_date ? 'hidden' : undefined,
               zIndex: is_mobile ? 30 : top_right_toolbar_surface.zIndex,
             }}
             className="absolute flex flex-col gap-2"

@@ -27,6 +27,7 @@ import {
   FIREFOX_CIRCLE_FONT_FAMILY,
   FIREFOX_CIRCLE_FONT_SETTINGS,
   getFirefoxCircleFontRenderer,
+  selectFirefoxRingGlyph,
 } from './deck_firefox_circle_renderer.ts'
 import { DECK_TEXT_FONT_SETTINGS, getDeckSafeFontRenderer } from './deck_text_font_renderer.ts'
 import { UnderlinedTextLayer } from './underlined_text_layer'
@@ -416,7 +417,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
       new TextLayer({
         id: `stadester-cities-ff-${projection}`,
         data: sorted_city_points,
-        getText: () => (is_halo) ? '○' : '●',
+        getText: (d: any) => (is_halo) ? selectFirefoxRingGlyph(d.pixelRadius, 1.5) : '●',
         characterSet: FIREFOX_CIRCLE_CHARSET,
         fontFamily: FIREFOX_CIRCLE_FONT_FAMILY,
         fontSettings: FIREFOX_CIRCLE_FONT_SETTINGS,
@@ -571,7 +572,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           new TextLayer({
             id: `stadester-selected-ring-ff-${projection}`,
             data: [selected_city_item],
-            getText: () => '○',
+            getText: (d: any) => selectFirefoxRingGlyph(is_mobile ? (d.pixelRadius * 0.70 + 2.5) : (d.pixelRadius + 4), 2.5),
             characterSet: FIREFOX_CIRCLE_CHARSET,
             fontFamily: FIREFOX_CIRCLE_FONT_FAMILY,
             fontSettings: FIREFOX_CIRCLE_FONT_SETTINGS,

@@ -118,10 +118,18 @@ export let OVERLAY_GRAPH_CONFIG: OverlayGraphStaticConfig = JSON5.parse(rawOverl
 export let OVERLAY_GRAPH_REGIONAL_PRESETS: OverlayGraphRegionPresetConfig[] =
   (JSON5.parse(rawRegionalPresetsConfig) as OverlayGraphRegionalPresetsStaticConfig).presets || []
 
-//Keep in-place object reference synchronised on hot reload
+//Keep in-place object & array references synchronised on hot reload
 onConfigUpdate('overlay_graph', (arg0_next_config) => {
   if (arg0_next_config && typeof arg0_next_config === 'object')
     Object.assign(OVERLAY_GRAPH_CONFIG, arg0_next_config)
+})
+
+onConfigUpdate('regional_presets', (arg0_next_config) => {
+  if (arg0_next_config && Array.isArray(arg0_next_config.presets)) {
+    OVERLAY_GRAPH_REGIONAL_PRESETS.length = 0
+    for (let i = 0; i < arg0_next_config.presets.length; i++)
+      OVERLAY_GRAPH_REGIONAL_PRESETS.push(arg0_next_config.presets[i])
+  }
 })
 
 
@@ -151,4 +159,35 @@ export function useOverlayGraphConfig (): OverlayGraphStaticConfig {
 
   //Return statement
   return config
+}
+
+
+/**
+ * Hook to reactively consume OVERLAY_GRAPH_REGIONAL_PRESETS with live hot reloading support.
+ *
+ * @returns {OverlayGraphRegionPresetConfig[]}
+ */
+export function useOverlayGraphRegionalPresets (): OverlayGraphRegionPresetConfig[] {
+  //Declare local instance variables
+  let [presets, set_presets] = useState<OverlayGraphRegionPresetConfig[]>(() => [...OVERLAY_GRAPH_REGIONAL_PRESETS])
+
+  //Function body
+  useEffect(() => {
+    let unsubscribe = onConfigUpdate('regional_presets', (arg0_next_config) => {
+      if (arg0_next_config && Array.isArray(arg0_next_config.presets)) {
+        OVERLAY_GRAPH_REGIONAL_PRESETS.length = 0
+        for (let i = 0; i < arg0_next_config.presets.length; i++)
+          OVERLAY_GRAPH_REGIONAL_PRESETS.push(arg0_next_config.presets[i])
+        set_presets([...OVERLAY_GRAPH_REGIONAL_PRESETS])
+      }
+    })
+
+    //Return statement
+    return () => {
+      unsubscribe()
+    }
+  }, [])
+
+  //Return statement
+  return presets
 }

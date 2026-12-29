@@ -20,6 +20,7 @@ import {
 import { UfDate } from '../framework/utils/uf_date.ts'
 import {
   loadSubadminLevel,
+  getSubadminV3Root,
   wrapLoadedPage,
   type GeomLodArchive,
   type LoadedGeomPage,
@@ -68,7 +69,7 @@ export interface CompiledRegionalRasterMask {
   width: number
 }
 
-interface SharedPolygonSources {
+export interface SharedPolygonSources {
   adm1_by_id: Map<string, { coordinates: any; type: 'Polygon' | 'MultiPolygon' }>
   ne_by_iso: Map<string, any[]>
   ne_features: any[]
@@ -79,8 +80,56 @@ let EXCLUDED_LAND_CODE = -2
 let PROJECT_ROOT = path.resolve(import.meta.dirname, '../..')
 let UNASSIGNED_OCEAN_CODE = -1
 
-let cached_polygon_sources: SharedPolygonSources | null = null
-let cached_presets_by_dir = new Map<string, RegionalPresetServerDefinition[]>()
+interface CachedPolygonSourcesEntry {
+  adm1_sig: string
+  ne_sig: string
+  sources: SharedPolygonSources
+}
+
+interface CachedRegionalPresetsEntry {
+  mtime_ms: number
+  presets: RegionalPresetServerDefinition[]
+  size: number
+}
+
+let cached_polygon_sources_entry: CachedPolygonSourcesEntry | null = null
+let cached_presets_by_dir = new Map<string, CachedRegionalPresetsEntry>()
+
+
+/**
+ * Clears cached Natural Earth / Atlas ADM1 polygon sources and parsed regional preset definitions
+ * so subsequent statistical region masks and border overlays reflect live on-disk updates.
+ *
+ * @returns {void}
+ */
+export function clearRegionalMaskCaches (): void {
+  //Function body
+  cached_polygon_sources_entry = null
+  cached_presets_by_dir.clear()
+}
+
+
+/**
+ * Computes a compact `size:mtimeMs` signature for an on-disk file, or `'missing'`.
+ *
+ * @param {string} arg0_fp
+ *
+ * @returns {string}
+ */
+function statFileSig (arg0_fp: string): string {
+  //Convert from parameters
+  let fp = arg0_fp
+
+  //Function body
+  try {
+    if (!fp || !fs.existsSync(fp))
+      return 'missing'
+    let st = fs.statSync(fp)
+    return `${st.size}:${Math.round(st.mtimeMs)}`
+  } catch {
+    return 'missing'
+  }
+}
 
 
 /**
@@ -393,13 +442,22 @@ export function loadRegionalPresetDefinitions (
 
   //Declare local instance variables
   let cached = cached_presets_by_dir.get(config_dir)
-
-  //Guard clauses
-  if (cached)
-    return cached
+  let cfg_path = path.join(config_dir, 'overlay_graph', 'regional_presets.json5')
+  let file_mtime = 0
+  let file_size = 0
 
   //Function body
-  let cfg_path = path.join(config_dir, 'overlay_graph', 'regional_presets.json5')
+  if (fs.existsSync(cfg_path)) {
+    try {
+      let st = fs.statSync(cfg_path)
+      file_mtime = Math.round(st.mtimeMs)
+      file_size = st.size
+    } catch {}
+  }
+
+  if (cached && cached.mtime_ms === file_mtime && cached.size === file_size)
+    return cached.presets
+
   let out: RegionalPresetServerDefinition[] = []
   if (fs.existsSync(cfg_path)) {
     try {
@@ -410,7 +468,7 @@ export function loadRegionalPresetDefinitions (
       console.error('[OverlayGraphRegionMask] Failed parsing regional_presets.json5:', arg0_err)
     }
   }
-  cached_presets_by_dir.set(config_dir, out)
+  cached_presets_by_dir.set(config_dir, { mtime_ms: file_mtime, presets: out, size: file_size })
 
   //Return statement
   return out
@@ -601,17 +659,25 @@ function dilateCoastalShelfBounded (
  *
  * @returns {SharedPolygonSources}
  */
-function getSharedPolygonSources (): SharedPolygonSources {
-  //Guard clauses
-  if (cached_polygon_sources)
-    return cached_polygon_sources
-
+export function getSharedPolygonSources (): SharedPolygonSources {
   //Declare local instance variables
-  let adm1_by_id = new Map<string, { coordinates: any; type: 'Polygon' | 'MultiPolygon' }>()
   let defines = FilepathDefines.get()
+  let adm1_meta_path = path.join(getSubadminV3Root(), 'adm1', 'meta.dvsb')
+  let ne_path = defines.filepaths.natural_earth || path.join(PROJECT_ROOT, 'public', 'data', 'ne_50m_admin_0_countries.geojson')
+  let adm1_sig = statFileSig(adm1_meta_path)
+  let ne_sig = statFileSig(ne_path)
+
+  //Guard clauses
+  if (
+    cached_polygon_sources_entry &&
+    cached_polygon_sources_entry.adm1_sig === adm1_sig &&
+    cached_polygon_sources_entry.ne_sig === ne_sig
+  )
+    return cached_polygon_sources_entry.sources
+
+  let adm1_by_id = new Map<string, { coordinates: any; type: 'Polygon' | 'MultiPolygon' }>()
   let ne_by_iso = new Map<string, any[]>()
   let ne_features: any[] = []
-  let ne_path = defines.filepaths.natural_earth || path.join(PROJECT_ROOT, 'public', 'data', 'ne_50m_admin_0_countries.geojson')
 
   //Function body
   if (fs.existsSync(ne_path)) {
@@ -689,10 +755,15 @@ function getSharedPolygonSources (): SharedPolygonSources {
     }
   }
 
-  cached_polygon_sources = { adm1_by_id, ne_by_iso, ne_features }
+  let built_sources: SharedPolygonSources = { adm1_by_id, ne_by_iso, ne_features }
+  cached_polygon_sources_entry = {
+    adm1_sig,
+    ne_sig,
+    sources: built_sources,
+  }
 
   //Return statement
-  return cached_polygon_sources
+  return built_sources
 }
 
 

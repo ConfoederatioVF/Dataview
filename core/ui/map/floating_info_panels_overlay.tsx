@@ -19,6 +19,10 @@ import {
   type RsnaConfig,
   type RsnaDatasetMode,
 } from './use_rsna_layer'
+import {
+  MapmodeSettingsPopoutWindow,
+  type MapmodeSettingsContextProps,
+} from '@ui/rightbar/mapmodes/mapmode_settings_popout'
 import type { FloatingInfoPanelItem } from './use_floating_info_panels'
 import type { FetchFullCityHints } from './use_stadester_cities'
 
@@ -43,6 +47,7 @@ export interface FloatingInfoPanelsOverlayProps {
   historicalBordersConfig?: { dataset?: string } | null
   isCalculatingStats?: boolean
   isSubadminBordersActive?: boolean
+  mapmodeSettingsCtx?: MapmodeSettingsContextProps
   onCenterCoordinates?: (arg0_lon: number, arg1_lat: number) => void
   onChangeYear?: (arg0_year: number) => void
   onClearPolygon?: () => void
@@ -112,6 +117,7 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
   let historical_borders_config = props.historicalBordersConfig
   let is_calculating_stats = props.isCalculatingStats
   let is_subadmin_borders_active = Boolean(props.isSubadminBordersActive)
+  let mapmode_settings_ctx = props.mapmodeSettingsCtx
   let on_center_coordinates = props.onCenterCoordinates
   let on_change_year = props.onChangeYear
   let on_clear_polygon = props.onClearPolygon
@@ -223,6 +229,32 @@ export let FloatingInfoPanelsOverlay: React.FC<FloatingInfoPanelsOverlayProps> =
             />
           )
         }
+
+        if (arg0_panel.type === 'mapmode_settings') {
+          if (!mapmode_settings_ctx)
+            return null
+
+          return (
+            <MapmodeSettingsPopoutWindow
+              key={arg0_panel.id}
+              anchorPos={arg0_panel.anchorScreen || null}
+              cascadeIndex={arg0_panel.cascadeIndex}
+              context={mapmode_settings_ctx}
+              focusPulse={arg0_panel.focusPulse}
+              icon={arg0_panel.icon}
+              onClose={() => on_close_panel(arg0_panel.id)}
+              onFocus={() => on_focus_panel(arg0_panel.id)}
+              panelId={arg0_panel.id}
+              settingsKey={arg0_panel.settingsKey}
+              sidebarWidth={sidebar_width}
+              title={arg0_panel.title}
+              zIndex={arg0_panel.zIndex}
+            />
+          )
+        }
+
+        if (arg0_panel.type === 'display_settings')
+          return null
 
         let rsna_anchor = arg0_panel.anchorScreen || calculateSelectedRsnaAnchor(
           deck_ref,

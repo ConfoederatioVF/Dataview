@@ -167,6 +167,7 @@ export let LEGACY_STORAGE_KEYS: string[] = [
   'dataview_polity_desc_collapsed',
   'dataview_polity_info_collapsed',
   'dataview_polity_keyframes_collapsed',
+  'dataview_settings_drawer_height_rem',
   'dataview_sources_collapsed',
 ]
 
@@ -370,13 +371,16 @@ export function mergeInitialStateWithSavedSettings (
         ...(url_og?.regionPreset === undefined && saved.overlayGraph.regionPreset
           ? { regionPreset: saved.overlayGraph.regionPreset }
           : {}),
+        ...(url_og?.showStatisticalRegions === undefined && saved.overlayGraph.showStatisticalRegions !== undefined
+          ? { showStatisticalRegions: saved.overlayGraph.showStatisticalRegions }
+          : {}),
         ...(url_og?.chartOrder === undefined && saved.overlayGraph.chartOrder
           ? { chartOrder: [...saved.overlayGraph.chartOrder] }
           : {}),
         ...(url_og?.eventBoxWidthPx === undefined && saved.overlayGraph.eventBoxWidthPx !== undefined
           ? { eventBoxWidthPx: saved.overlayGraph.eventBoxWidthPx }
           : {}),
-        ...(url_og?.windows === undefined && saved.overlayGraph.windows && saved.overlayGraph.windows.length > 0
+        ...(url_og?.windows === undefined && Array.isArray(saved.overlayGraph.windows)
           ? {
               windows: saved.overlayGraph.windows.map((arg0_w) => ({
                 ...arg0_w,
@@ -506,6 +510,7 @@ export function mergeInitialStateWithSavedSettings (
     let saved_disp: UrlDisplayOverride = {
       basemap: saved.display.basemap,
       legendPosition: saved.display.legendPosition,
+      legendsVisible: saved.display.legendsVisible,
       lightMode: saved.display.lightMode,
       showGraticule: saved.display.showGraticule,
       showTooltips: saved.display.showTooltips,
@@ -801,6 +806,7 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
     if (typeof rs.labelHalo === 'boolean') s.labelHalo = rs.labelHalo
     let lop = clampFiniteNumber(rs.labelOpacity, 0, 1.0)
     if (lop !== undefined) s.labelOpacity = lop
+    if (typeof rs.labelPadding === 'boolean') s.labelPadding = rs.labelPadding
     let lc = clampFiniteNumber(rs.largeCityContrast, 0.2, 5.0)
     if (lc !== undefined) s.largeCityContrast = lc
     let mc = clampFiniteNumber(rs.maxCities, 0, 250000)
@@ -873,10 +879,12 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       og.borderMode = rog.borderMode as OverlayGraphBorderMode
     if (typeof rog.regionPreset === 'string' && rog.regionPreset.trim())
       og.regionPreset = normaliseOverlayGraphRegionPreset(rog.regionPreset)
+    if (typeof rog.showStatisticalRegions === 'boolean')
+      og.showStatisticalRegions = rog.showStatisticalRegions
     if (typeof rog.locked === 'boolean') og.locked = rog.locked
     let eb_w = clampFiniteNumber(rog.eventBoxWidthPx, 160, 1200)
     if (eb_w !== undefined) og.eventBoxWidthPx = Math.round(eb_w)
-    if (Array.isArray(rog.chartOrder) && rog.chartOrder.length > 0) {
+    if (Array.isArray(rog.chartOrder)) {
       let clean_ord: OverlayGraphChartId[] = []
       let seen_ord = new Set<string>()
       for (let k = 0; k < rog.chartOrder.length; k++) {
@@ -886,10 +894,9 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
           clean_ord.push(cid as OverlayGraphChartId)
         }
       }
-      if (clean_ord.length > 0)
-        og.chartOrder = clean_ord as OverlayGraphChartOrder
+      og.chartOrder = clean_ord as OverlayGraphChartOrder
     }
-    if (Array.isArray(rog.windows) && rog.windows.length > 0) {
+    if (Array.isArray(rog.windows)) {
       let clean_wins: OverlayCompositorWindow[] = []
       let used_charts = new Set<string>()
       for (let w_idx = 0; w_idx < rog.windows.length && clean_wins.length < 8; w_idx++) {
@@ -939,8 +946,7 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
           size: { height: Math.round(w_sh), width: Math.round(w_sw) },
         })
       }
-      if (clean_wins.length > 0)
-        og.windows = clean_wins
+      og.windows = clean_wins
     }
     if (rog.counts && typeof rog.counts === 'object') {
       let c_ov: Partial<OverlayGraphCountsConfig> = {}
@@ -1183,6 +1189,8 @@ export function sanitisePersistedUserSettings (arg0_raw: any): PersistedUserSett
       if (VALID_LEGEND_POSITIONS.has(norm_leg))
         d.legendPosition = norm_leg as LegendPosition
     }
+    if (typeof rd.legendsVisible === 'boolean')
+      d.legendsVisible = rd.legendsVisible
     if (typeof rd.lightMode === 'boolean')
       d.lightMode = rd.lightMode
     if (typeof rd.projection === 'string') {

@@ -291,8 +291,9 @@ export function isOverlayLineChart (arg0_chart_id: OverlayGraphChartId): boolean
 
 
 /**
- * Normalises an `OverlayGraphConfig` into a non-empty array of compositor windows,
- * automatically migrating legacy single-panel `chartOrder`/`position`/`size` state.
+ * Normalises an `OverlayGraphConfig` into an array of compositor windows (allowing explicit empty `[]`
+ * when the user has closed all windows), migrating legacy single-panel `chartOrder`/`position`/`size`
+ * state only when `config.windows` is `undefined`.
  *
  * @param {OverlayGraphConfig} arg0_config
  *
@@ -305,7 +306,7 @@ export function normaliseOverlayCompositorWindows (
   let config = arg0_config
 
   //Guard clauses
-  if (Array.isArray(config.windows) && config.windows.length > 0) {
+  if (Array.isArray(config.windows)) {
     let valid_windows = config.windows
       .filter((arg0_w) => arg0_w && Array.isArray(arg0_w.charts) && arg0_w.charts.length > 0)
       .map((arg0_w, arg1_idx) => ({
@@ -319,20 +320,28 @@ export function normaliseOverlayCompositorWindows (
       }))
       .filter((arg0_w) => arg0_w.charts.length > 0)
 
-    if (valid_windows.length > 0)
-      return valid_windows
+    //Return statement
+    return valid_windows
   }
 
+  //Legacy single-panel config migration: explicit empty chartOrder yields zero windows
+  if (Array.isArray(config.chartOrder) && config.chartOrder.length === 0)
+    return []
+
   //Declare local instance variables
-  let charts = (Array.isArray(config.chartOrder) && config.chartOrder.length > 0)
+  let charts = Array.isArray(config.chartOrder)
     ? config.chartOrder.filter((arg0_c) => ALL_OVERLAY_GRAPH_CHART_IDS.includes(arg0_c))
     : [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER]
+
+  //Guard clauses
+  if (charts.length === 0)
+    return []
 
   //Return statement
   return [
     {
       backgroundOpacity: config.appearance?.backgroundOpacity,
-      charts: charts.length > 0 ? charts : [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER],
+      charts,
       eventBoxWidthPx: config.eventBoxWidthPx,
       id: 'main',
       locked: config.locked,

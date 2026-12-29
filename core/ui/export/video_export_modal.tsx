@@ -728,7 +728,7 @@ export let VideoExportModal: React.FC<VideoExportModalProps> = function (arg0_pr
               type="button"
               onClick={on_close}
               disabled={is_exporting}
-              className="px-3 py-1.5 border border-border hover:bg-muted text-xs font-medium cursor-pointer"
+              className="px-3 py-1.5 bg-background border border-border hover:bg-muted text-xs font-medium cursor-pointer"
             >
               {t.videoExport.close}
             </button>

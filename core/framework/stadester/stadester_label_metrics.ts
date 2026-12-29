@@ -16,6 +16,10 @@ export interface MiddleAlignedLabelBox {
 
 export type ViewportAlignedLabelBox = MiddleAlignedLabelBox
 
+export let LABEL_ANTI_CROWD_PAD_X = 18
+export let LABEL_ANTI_CROWD_PAD_Y = 12
+export let LABEL_ANTI_CROWD_TIGHT_PAD_X = 14
+export let LABEL_ANTI_CROWD_TIGHT_PAD_Y = 9
 export let LABEL_COLLISION_PAD_X = 3
 export let LABEL_COLLISION_PAD_Y = 1.5
 export let LABEL_DOT_GAP_PX = 3
@@ -415,6 +419,73 @@ export function isCityMarkerInViewport (
     sy + rad >= 0 &&
     sy - rad <= viewport_h
   )
+}
+
+
+export interface ResolvedLabelCollisionPadding {
+  ink_trim_x: number
+  ink_trim_y: number
+  nat_pad_x: number
+  nat_pad_y: number
+  pad_x: number
+  pad_y: number
+  tight_delta_x: number
+  tight_delta_y: number
+}
+
+
+/**
+ * Resolves effective horizontal/vertical collision padding, Top-N tight-wedge deltas,
+ * marker ink trim, and national-badge clearance for Stadestér settlement labels.
+ * When `arg0_label_padding` is enabled, expands inter-label breathing room to prevent crowding;
+ * when disabled, preserves the legacy compact packing margins.
+ *
+ * @param {boolean} arg0_label_padding
+ * @param {number} [arg1_font_scale=1.0]
+ *
+ * @returns {ResolvedLabelCollisionPadding}
+ */
+export function resolveLabelCollisionPadding (
+  arg0_label_padding: boolean,
+  arg1_font_scale?: number
+): ResolvedLabelCollisionPadding {
+  //Convert from parameters
+  let font_scale = (arg1_font_scale !== undefined && Number.isFinite(arg1_font_scale) && arg1_font_scale > 0)
+    ? Math.max(0.5, Math.min(2.0, arg1_font_scale))
+    : 1.0
+  let label_padding = Boolean(arg0_label_padding)
+
+  //Function body
+  if (!label_padding) {
+    return {
+      ink_trim_x: 2.5*font_scale,
+      ink_trim_y: 0.75*font_scale,
+      nat_pad_x: 3,
+      nat_pad_y: 3,
+      pad_x: LABEL_COLLISION_PAD_X,
+      pad_y: LABEL_COLLISION_PAD_Y,
+      tight_delta_x: -(LABEL_COLLISION_PAD_X + 1.5*font_scale),
+      tight_delta_y: -(LABEL_COLLISION_PAD_Y + LABEL_HEIGHT_PAD_PX*0.60*font_scale),
+    }
+  }
+
+  let eff_scale = Math.max(0.75, font_scale)
+  let pad_x = Math.round(LABEL_ANTI_CROWD_PAD_X*eff_scale*2)*0.5
+  let pad_y = Math.round(LABEL_ANTI_CROWD_PAD_Y*eff_scale*2)*0.5
+  let tight_pad_x = Math.round(LABEL_ANTI_CROWD_TIGHT_PAD_X*eff_scale*2)*0.5
+  let tight_pad_y = Math.round(LABEL_ANTI_CROWD_TIGHT_PAD_Y*eff_scale*2)*0.5
+
+  //Return statement
+  return {
+    ink_trim_x: 0,
+    ink_trim_y: 0,
+    nat_pad_x: Math.max(3, Math.round(pad_x*0.75)),
+    nat_pad_y: Math.max(3, Math.round(pad_y*0.75)),
+    pad_x,
+    pad_y,
+    tight_delta_x: tight_pad_x - pad_x,
+    tight_delta_y: tight_pad_y - pad_y,
+  }
 }
 
 

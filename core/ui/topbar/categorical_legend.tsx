@@ -12,13 +12,17 @@ import { formatLocalisedString, useLocalisation } from '@localisation'
 export interface CategoricalLegendProps {
   activeValue?: number | null
   categories: CategoricalLegendEntry[]
+  collapseControl?: React.ReactNode
+  embedded?: boolean
   excludedClassIds?: number[]
   groups?: CategoricalLegendGroup[]
   isLandSurface?: boolean
+  isMinimised?: boolean
   isolatedClassIds?: number[]
   legendSubtitle?: string
   legendTitle: string
   onToggleIsolateClass?: (arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => void
+  onToggleMinimised?: () => void
   onResizeWidth?: (arg0_width: number) => void
   width?: number | string
 }
@@ -71,13 +75,17 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
   //Convert from parameters
   let active_val = arg0_props.activeValue
   let categories = arg0_props.categories || EMPTY_CATEGORIES
+  let collapse_control = arg0_props.collapseControl
+  let embedded = Boolean(arg0_props.embedded)
   let excluded_class_ids = arg0_props.excludedClassIds || EMPTY_NUMBER_ARRAY
   let groups = arg0_props.groups || EMPTY_GROUPS
   let is_land_surface = Boolean(arg0_props.isLandSurface)
+  let is_minimised_prop = Boolean(arg0_props.isMinimised)
   let isolated_class_ids = arg0_props.isolatedClassIds || EMPTY_NUMBER_ARRAY
   let legend_subtitle = arg0_props.legendSubtitle
   let legend_title = arg0_props.legendTitle
   let on_toggle_isolate_class = arg0_props.onToggleIsolateClass
+  let on_toggle_minimised = arg0_props.onToggleMinimised
   let width = arg0_props.width ?? 336
 
   //Declare local instance variables
@@ -207,8 +215,10 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
     }
   }, [])
 
+  let is_collapsed = embedded ? is_minimised_prop : collapsed
+
   useLayoutEffect(() => {
-    if (collapsed)
+    if (is_collapsed)
       return
 
     let el = content_ref.current
@@ -312,19 +322,24 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
     return () => {
       observer.disconnect()
     }
-  }, [collapsed, collapsed_groups, grouped_sections, width])
+  }, [collapsed_groups, grouped_sections, is_collapsed, width])
 
   //Return statement
   return (
     <div
       id="dataview-categorical-legend"
-      style={{ width: (typeof width === 'number') ? `${width}px` : width }}
-      className={`relative rounded-none border border-border bg-card/95 backdrop-blur-md px-[var(--padding)] ${collapsed ? 'py-1.5' : 'pt-[var(--padding)] pb-2.5'} shadow-lg text-[var(--body-font-size)] text-card-foreground select-none font-sans`}
+      style={embedded ? { width: '100%' } : { width: (typeof width === 'number') ? `${width}px` : width }}
+      className={embedded
+        ? `relative w-full px-[var(--padding)] ${is_collapsed ? 'py-[var(--padding)]' : 'pt-[var(--padding)] pb-2.5'} text-[var(--body-font-size)] text-card-foreground select-none font-sans`
+        : `relative rounded-none border border-border bg-card/95 backdrop-blur-md px-[var(--padding)] ${is_collapsed ? 'py-[var(--padding)]' : 'pt-[var(--padding)] pb-2.5'} shadow-lg text-[var(--body-font-size)] text-card-foreground select-none font-sans`
+      }
     >
-      {/* Header: Title, Class Count, Show All, and Chevron Toggle (matching Stadestér legend styling) */}
+      {/* Header: Title, Class Count, Show All, and Collapse Chevron */}
       <div
-        className={`flex items-center justify-between gap-2 ${collapsed ? 'cursor-pointer' : 'pb-1.5 mb-1.5 border-b border-border/50'}`}
-        onClick={collapsed ? () => set_collapsed(false) : undefined}
+        className={`flex items-center justify-between gap-2 ${is_collapsed ? 'cursor-pointer' : 'pb-1.5 mb-1.5 border-b border-border/50'}`}
+        onClick={is_collapsed
+          ? (embedded ? on_toggle_minimised : () => set_collapsed(false))
+          : undefined}
       >
         <div className="flex items-center gap-1.5 min-w-0">
           <Icon name="view_list" className="text-primary text-xs shrink-0" />
@@ -332,7 +347,7 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {has_filter && on_toggle_isolate_class && (
+          {!is_collapsed && has_filter && on_toggle_isolate_class && (
             <button
               type="button"
               data-ui-micro="true"
@@ -354,24 +369,26 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
               <span className="truncate">{resolved_count_label}</span>
             </span>
           )}
-          <button
-            type="button"
-            onClick={(arg0_e) => {
-              arg0_e.stopPropagation()
-              set_collapsed((arg0_prev) => !arg0_prev)
-            }}
-            className="flex items-center justify-center h-5 w-5 text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-none transition-colors cursor-pointer shrink-0"
-            title={collapsed ? (t.hollinger?.expandLegend || 'Expand legend') : (t.hollinger?.collapseLegend || 'Minimise legend')}
-            aria-expanded={!collapsed}
-            aria-label={collapsed ? (t.hollinger?.expandLegend || 'Expand legend') : (t.hollinger?.collapseLegend || 'Minimise legend')}
-          >
-            <Icon name={collapsed ? 'expand_more' : 'expand_less'} className="text-base leading-none text-current" />
-          </button>
+          {embedded ? collapse_control : (
+            <button
+              type="button"
+              onClick={(arg0_e) => {
+                arg0_e.stopPropagation()
+                set_collapsed((arg0_prev) => !arg0_prev)
+              }}
+              className="flex items-center justify-center h-[var(--ui-control-height-sm)] w-[var(--ui-control-height-sm)] text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-none transition-colors cursor-pointer shrink-0"
+              title={is_collapsed ? (t.hollinger?.expandLegend || 'Expand legend') : (t.hollinger?.collapseLegend || 'Minimise legend')}
+              aria-expanded={!is_collapsed}
+              aria-label={is_collapsed ? (t.hollinger?.expandLegend || 'Expand legend') : (t.hollinger?.collapseLegend || 'Minimise legend')}
+            >
+              <Icon name={is_collapsed ? 'expand_more' : 'expand_less'} className="text-base leading-none text-current" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Grouped Swatches */}
-      {!collapsed && (
+      {!is_collapsed && (
         <TooltipProvider delayDuration={150}>
           <div className="max-h-56 bg-card overflow-y-auto pr-0.5 custom-scrollbar">
             <div ref={content_ref} className="space-y-1.5 w-full">

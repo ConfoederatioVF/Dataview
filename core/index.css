@@ -318,6 +318,18 @@ select.h-5:where(:not([data-ui-micro="true"])) {
   border-color: transparent;
 }
 
+/* -- Match neutral grey button outlines to each button's own background fill across all surfaces -- */
+button:where(
+  [data-flat-control="true"],
+  [class~="border"][class*="border-border"],
+  [class~="border"][class*="border-input"]
+):where(
+  :not([role="combobox"]):not([data-keep-border="true"]):not([class*="hover:border-"]:hover):not([class*="focus:border-"]:focus)
+) {
+  background-clip: border-box;
+  border-color: transparent;
+}
+
 code,
 kbd,
 pre,

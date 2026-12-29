@@ -13,7 +13,15 @@ import { FilepathDefines } from './core/server/filepath_defines.ts'
 import { clearHollingerVectorStore } from './core/server/hollinger_vector_store.ts'
 import { loadAndParseLayers } from './core/server/layer_parser.ts'
 import { refreshRasterCubePaths } from './core/server/raster_cube_service.ts'
-import { clearOverlayGraphServerCache } from './core/server/overlay_graph_service.ts'
+import {
+  ensureOverlayGraphFreshness,
+  registerOverlayGraphRefreshListener,
+} from './core/server/overlay_graph_refresh.ts'
+import { clearRegionalMaskCaches } from './core/server/overlay_graph_region_mask.ts'
+import {
+  clearStatisticalRegionsServerCache,
+  getStatisticalRegionsVersionToken,
+} from './core/server/overlay_graph_statistical_regions.ts'
 import { clearRasterPyramidCaches, refreshRasterPyramidPaths } from './core/server/raster_pyramid_service.ts'
 import { clearDemographicsServiceCaches } from './core/server/raster_demographics_service.ts'
 import { clearCompressedBordersCache } from './core/server/routes/atlas_routes.ts'
@@ -140,8 +148,8 @@ function dataviewBackendPlugin (): Plugin {
                   clearStadesterQueryCaches()
                   clearCityMetadataCache()
                   clearCompressedCitiesCache()
-                  clearOverlayGraphServerCache()
-                  console.log(`[Preview] Cleared Stadestér & Overlay Graph server caches after rebuild: ${norm_man}`)
+                  ensureOverlayGraphFreshness('preview-stadester-rebuild', { force: true })
+                  console.log(`[Preview] Cleared Stadestér caches and scheduled Graph Overlay auto-refresh after rebuild: ${norm_man}`)
                 } catch {}
               })
               preview_stadester_watchers.push(dir_watcher)
@@ -196,6 +204,9 @@ function dataviewBackendPlugin (): Plugin {
       }, 25000)
 
       let unsubscribe_subadmin = registerSubadminRefreshListener((arg0_info) => {
+        let config_dir = path.resolve(import.meta.dirname, './common')
+        clearRegionalMaskCaches()
+        clearStatisticalRegionsServerCache()
         broadcastHotMessage(server, 'dataview:borders-update', {
           file: 'data/atlas/cache/subadmin_v3/manifest.json',
           filename: 'manifest.json',
@@ -204,9 +215,29 @@ function dataviewBackendPlugin (): Plugin {
           reason: arg0_info.reason,
           timestamp: Date.now(),
         })
+        broadcastHotMessage(server, 'dataview:statistical-regions-update', {
+          reason: arg0_info.reason,
+          statistical_regions: getStatisticalRegionsVersionToken(config_dir),
+          timestamp: Date.now(),
+        })
+      })
+
+      let unsubscribe_overlay_graph = registerOverlayGraphRefreshListener((arg0_info) => {
+        let config_dir = path.resolve(import.meta.dirname, './common')
+        let reloaded = (active_dev_api_middleware && typeof active_dev_api_middleware.reloadLayersRegistry === 'function')
+          ? active_dev_api_middleware.reloadLayersRegistry()
+          : null
+        broadcastHotMessage(server, 'dataview:overlay-graph-update', {
+          data_versions: reloaded?.data_versions,
+          reason: arg0_info.reason,
+          rebuilt_targets: arg0_info.rebuilt_targets,
+          statistical_regions: getStatisticalRegionsVersionToken(config_dir),
+          timestamp: arg0_info.timestamp,
+        })
       })
 
       let layers_fs_watcher: fs.FSWatcher | null = null
+      let overlay_graph_cfg_watcher: fs.FSWatcher | null = null
       let stadester_fs_watchers: fs.FSWatcher[] = []
 
       if (server.httpServer) {
@@ -217,6 +248,7 @@ function dataviewBackendPlugin (): Plugin {
             tailwind_css_hmr_timeout = null
           }
           unsubscribe_subadmin()
+          unsubscribe_overlay_graph()
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
           if (layers_fs_watcher) {
@@ -224,6 +256,12 @@ function dataviewBackendPlugin (): Plugin {
               layers_fs_watcher.close()
             } catch {}
             layers_fs_watcher = null
+          }
+          if (overlay_graph_cfg_watcher) {
+            try {
+              overlay_graph_cfg_watcher.close()
+            } catch {}
+            overlay_graph_cfg_watcher = null
           }
           for (let i = 0; i < stadester_fs_watchers.length; i++) {
             try {
@@ -254,6 +292,26 @@ function dataviewBackendPlugin (): Plugin {
           })
         } catch {}
       }
+
+      //Direct fs.watch on common/overlay_graph guarantees instant live refresh for regional_presets.json5 & overlay_graph.json5
+      let common_og_dir = path.resolve(import.meta.dirname, './common/overlay_graph')
+      if (fs.existsSync(common_og_dir)) {
+        server.watcher.add(common_og_dir)
+        try {
+          overlay_graph_cfg_watcher = fs.watch(common_og_dir, (_arg0_evt, arg1_filename) => {
+            if (!arg1_filename)
+              return
+            let fname = String(arg1_filename).replace(/\\/g, '/')
+            if (!fname.endsWith('.json5') && !fname.endsWith('.json'))
+              return
+            debouncedHandleDataviewHotUpdate(path.join(common_og_dir, fname), server)
+          })
+        } catch {}
+      }
+
+      let ne_countries_fp = path.resolve(import.meta.dirname, './public/data/ne_50m_admin_0_countries.geojson')
+      if (fs.existsSync(ne_countries_fp))
+        server.watcher.add(ne_countries_fp)
 
       try {
         let defines = FilepathDefines.get()
@@ -430,6 +488,7 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
     )
   )
   let is_atlas_states = normalized_lower.endsWith('/data/atlas/temp/states.json')
+  let is_natural_earth = normalized_lower.endsWith('/public/data/ne_50m_admin_0_countries.geojson')
   let is_subadmin_manifest = normalized_lower.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
   let is_stadester_cache = normalized_lower.includes('/data/stadester/cache/') && normalized_lower.endsWith('/build_manifest.json')
   let timeout_handle: NodeJS.Timeout
@@ -438,6 +497,7 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
   if (
     !is_atlas_file &&
     !is_atlas_states &&
+    !is_natural_earth &&
     !is_subadmin_manifest &&
     !is_stadester_cache &&
     (
@@ -453,7 +513,7 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
   )
     return []
 
-  if (!is_atlas_file && !is_atlas_states && !is_subadmin_manifest && !is_stadester_cache && !normalized_lower.includes('/common/') && !normalized_lower.includes('/localisation/'))
+  if (!is_atlas_file && !is_atlas_states && !is_natural_earth && !is_subadmin_manifest && !is_stadester_cache && !normalized_lower.includes('/common/') && !normalized_lower.includes('/localisation/'))
     return undefined
 
   //Function body
@@ -499,6 +559,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
     )
   )
   let is_atlas_states = normalized_lower.endsWith('/data/atlas/temp/states.json')
+  let is_natural_earth = normalized_lower.endsWith('/public/data/ne_50m_admin_0_countries.geojson')
   let is_subadmin_manifest = normalized_lower.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
   let is_stadester_cache = normalized_lower.includes('/data/stadester/cache/') && normalized_lower.endsWith('/build_manifest.json')
 
@@ -506,6 +567,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
   if (
     !is_atlas_file &&
     !is_atlas_states &&
+    !is_natural_earth &&
     !is_subadmin_manifest &&
     !is_stadester_cache &&
     (
@@ -523,6 +585,26 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
 
   //Function body
 
+  //00. Handle Natural Earth country geometry changes (live statistical regions + Graph Overlay refresh)
+  if (is_natural_earth) {
+    try {
+      let config_dir = path.resolve(import.meta.dirname, './common')
+      clearRegionalMaskCaches()
+      clearStatisticalRegionsServerCache()
+      ensureOverlayGraphFreshness('hmr-natural-earth-change', { config_dir, force: true })
+      broadcastHotMessage(server, 'dataview:statistical-regions-update', {
+        reason: 'natural-earth-change',
+        statistical_regions: getStatisticalRegionsVersionToken(config_dir),
+        timestamp: Date.now(),
+      })
+    } catch (arg0_err) {
+      console.error('[HMR] Error reloading Natural Earth statistical regions:', arg0_err)
+    }
+
+    //Return statement
+    return []
+  }
+
   //0a. Handle compiled Stadester binary cache build_manifest.json updates
   if (is_stadester_cache) {
     try {
@@ -538,7 +620,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
       clearStadesterQueryCaches()
       clearCityMetadataCache()
       clearCompressedCitiesCache()
-      clearOverlayGraphServerCache()
+      ensureOverlayGraphFreshness('hmr-stadester-rebuild', { force: true })
 
       let config_dir = path.resolve(import.meta.dirname, './common')
       let reloaded = (active_dev_api_middleware && typeof active_dev_api_middleware.reloadLayersRegistry === 'function')
@@ -585,11 +667,19 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
 
       AtlasBordersService.clearCache()
       clearCompressedBordersCache()
+      clearRegionalMaskCaches()
+      clearStatisticalRegionsServerCache()
       void ensureSubadminFreshness('hmr-subadmin-manifest', { force: true })
+      ensureOverlayGraphFreshness('hmr-subadmin-manifest', { force: true })
       broadcastHotMessage(server, 'dataview:borders-update', {
         file: normalized_file,
         filename: path.basename(file),
         reason: 'subadmin-manifest-update',
+        timestamp: Date.now(),
+      })
+      broadcastHotMessage(server, 'dataview:statistical-regions-update', {
+        reason: 'subadmin-manifest-update',
+        statistical_regions: getStatisticalRegionsVersionToken(path.resolve(import.meta.dirname, './common')),
         timestamp: Date.now(),
       })
     } catch (arg0_err) {
@@ -663,10 +753,12 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
             })()
 
         broadcastHotMessage(server, 'dataview:layers-update', {
+          data_versions: reloaded.data_versions,
           layers: reloaded.layers,
           sig: reloaded.sig,
           total: reloaded.total,
         })
+        ensureOverlayGraphFreshness('hmr-layers-config-change', { config_dir, force: true })
         console.log(`[HMR] Reloaded layers config and broadcasted dataview:layers-update (${reloaded.total} layers) for: ${normalized_file}`)
       } catch (arg0_err) {
         console.error('[HMR] Error reloading layers:', arg0_err)
@@ -713,6 +805,18 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
           clearHollingerVectorStore()
           clearRasterPyramidCaches()
           ensureSubadminFreshness('optimisation-config-change', { force: true })
+        }
+
+        if (normalized_lower.includes('/common/overlay_graph/')) {
+          let config_dir = path.resolve(import.meta.dirname, './common')
+          clearRegionalMaskCaches()
+          clearStatisticalRegionsServerCache()
+          ensureOverlayGraphFreshness(`hmr-${base_name}-change`, { config_dir, force: true })
+          broadcastHotMessage(server, 'dataview:statistical-regions-update', {
+            reason: `config-${base_name}`,
+            statistical_regions: getStatisticalRegionsVersionToken(config_dir),
+            timestamp: Date.now(),
+          })
         }
 
         broadcastHotMessage(server, 'dataview:config-update', {

@@ -9,14 +9,18 @@ import { applyServerDataVersions } from '../stadester/stadester_cache_version.ts
 export type BordersUpdateListener = (arg0_data: any) => void
 export type ConfigUpdateListener = (arg0_data: any) => void
 export type LayersUpdateListener = (arg0_layers: Record<string, any>, arg1_sig?: string) => void
+export type OverlayGraphUpdateListener = (arg0_data: any) => void
 export type ServerReconnectListener = () => void
 export type StadesterUpdateListener = (arg0_data: any) => void
+export type StatisticalRegionsUpdateListener = (arg0_data: any) => void
 
 let all_borders_listeners: Set<BordersUpdateListener> = new Set()
 let all_config_listeners: Map<string, Set<ConfigUpdateListener>> = new Map()
 let all_layers_listeners: Set<LayersUpdateListener> = new Set()
+let all_overlay_graph_listeners: Set<OverlayGraphUpdateListener> = new Set()
 let all_server_reconnect_listeners: Set<ServerReconnectListener> = new Set()
 let all_stadester_listeners: Set<StadesterUpdateListener> = new Set()
+let all_statistical_regions_listeners: Set<StatisticalRegionsUpdateListener> = new Set()
 let ws_was_disconnected = false
 
 /**
@@ -112,6 +116,54 @@ export function notifyServerReconnect (): void {
       arg0_cb()
     } catch (arg0_err) {
       console.error('[ConfigHotReload] Error executing server reconnect listener:', arg0_err)
+    }
+  })
+}
+
+
+/**
+ * Notifies all registered listeners that newly compiled Graph Overlay caches are ready.
+ *
+ * @param {any} arg0_data
+ */
+export function notifyOverlayGraphUpdate (arg0_data: any): void {
+  //Convert from parameters
+  let data = arg0_data
+
+  //Guard clauses
+  if (!all_overlay_graph_listeners || all_overlay_graph_listeners.size === 0)
+    return
+
+  //Function body
+  all_overlay_graph_listeners.forEach((arg0_cb) => {
+    try {
+      arg0_cb(data)
+    } catch (arg0_err) {
+      console.error('[ConfigHotReload] Error executing overlay graph listener:', arg0_err)
+    }
+  })
+}
+
+
+/**
+ * Notifies all registered listeners that statistical region definitions or geometries changed.
+ *
+ * @param {any} arg0_data
+ */
+export function notifyStatisticalRegionsUpdate (arg0_data: any): void {
+  //Convert from parameters
+  let data = arg0_data
+
+  //Guard clauses
+  if (!all_statistical_regions_listeners || all_statistical_regions_listeners.size === 0)
+    return
+
+  //Function body
+  all_statistical_regions_listeners.forEach((arg0_cb) => {
+    try {
+      arg0_cb(data)
+    } catch (arg0_err) {
+      console.error('[ConfigHotReload] Error executing statistical regions listener:', arg0_err)
     }
   })
 }
@@ -239,6 +291,50 @@ export function onServerReconnect (arg0_callback: ServerReconnectListener): () =
 
 
 /**
+ * Subscribes a callback to live Graph Overlay cache swap updates.
+ * Returns an unsubscribe function.
+ *
+ * @param {OverlayGraphUpdateListener} arg0_callback
+ *
+ * @returns {() => void}
+ */
+export function onOverlayGraphUpdate (arg0_callback: OverlayGraphUpdateListener): () => void {
+  //Convert from parameters
+  let callback = arg0_callback
+
+  //Function body
+  all_overlay_graph_listeners.add(callback)
+
+  //Return statement
+  return function () {
+    all_overlay_graph_listeners.delete(callback)
+  }
+}
+
+
+/**
+ * Subscribes a callback to live Statistical Regions definition or geometry updates.
+ * Returns an unsubscribe function.
+ *
+ * @param {StatisticalRegionsUpdateListener} arg0_callback
+ *
+ * @returns {() => void}
+ */
+export function onStatisticalRegionsUpdate (arg0_callback: StatisticalRegionsUpdateListener): () => void {
+  //Convert from parameters
+  let callback = arg0_callback
+
+  //Function body
+  all_statistical_regions_listeners.add(callback)
+
+  //Return statement
+  return function () {
+    all_statistical_regions_listeners.delete(callback)
+  }
+}
+
+
+/**
  * Subscribes a callback to hot updates for compiled Stadestér binary caches.
  * Returns an unsubscribe function.
  *
@@ -277,6 +373,22 @@ if (import.meta.hot) {
       applyServerDataVersions(payload.data_versions)
     console.log(`[ConfigHotReload] Received dataview:stadester-update for: ${payload?.dataset || payload?.file || 'stadester cache'}.`)
     notifyStadesterUpdate(payload)
+  })
+  import.meta.hot.on('dataview:overlay-graph-update', (arg0_payload: any) => {
+    let payload = arg0_payload
+    if (payload?.data_versions)
+      applyServerDataVersions(payload.data_versions)
+    else if (typeof payload?.statistical_regions === 'string')
+      applyServerDataVersions({ statistical_regions: payload.statistical_regions })
+    console.log(`[ConfigHotReload] Received dataview:overlay-graph-update (${payload?.reason || 'refresh'}).`)
+    notifyOverlayGraphUpdate(payload)
+  })
+  import.meta.hot.on('dataview:statistical-regions-update', (arg0_payload: any) => {
+    let payload = arg0_payload
+    if (typeof payload?.statistical_regions === 'string')
+      applyServerDataVersions({ statistical_regions: payload.statistical_regions })
+    console.log(`[ConfigHotReload] Received dataview:statistical-regions-update (${payload?.reason || 'refresh'}).`)
+    notifyStatisticalRegionsUpdate(payload)
   })
   import.meta.hot.on('dataview:layers-update', (arg0_payload: any) => {
     let payload = arg0_payload

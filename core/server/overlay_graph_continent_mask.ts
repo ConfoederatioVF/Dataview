@@ -208,7 +208,7 @@ function dilateContinentsNearestNeighbour (
  *
  * @returns {boolean}
  */
-function isExcludedAntarcticFeature (arg0_continent: string, arg1_name: string): boolean {
+export function isExcludedAntarcticFeature (arg0_continent: string, arg1_name: string): boolean {
   //Convert from parameters
   let continent = arg0_continent.toLowerCase()
   let name = arg1_name.toLowerCase()
@@ -231,7 +231,7 @@ function isExcludedAntarcticFeature (arg0_continent: string, arg1_name: string):
  *
  * @returns {ContinentMaskEntry[]}
  */
-function loadContinentDefinitions (arg0_config_dir: string): ContinentMaskEntry[] {
+export function loadContinentDefinitions (arg0_config_dir: string): ContinentMaskEntry[] {
   //Convert from parameters
   let config_dir = arg0_config_dir
 
@@ -308,7 +308,7 @@ function paintSpansConstant (
  *
  * @returns {string | null}
  */
-function resolveBaseContinentId (arg0_raw_continent: string, arg1_region_un: string): string | null {
+export function resolveBaseContinentId (arg0_raw_continent: string, arg1_region_un: string): string | null {
   //Convert from parameters
   let raw_cont = arg0_raw_continent.toLowerCase()
   let region_un = arg1_region_un.toLowerCase()
@@ -344,7 +344,7 @@ function resolveBaseContinentId (arg0_raw_continent: string, arg1_region_un: str
  *
  * @returns {number}
  */
-function resolveTranscontinentalPixel (
+export function resolveTranscontinentalPixel (
   arg0_name: string,
   arg1_lat: number,
   arg2_lon: number,

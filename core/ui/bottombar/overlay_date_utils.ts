@@ -29,6 +29,93 @@ export interface FormattedOverlayDateLayout {
   slots: OverlayDateSlot[]
 }
 
+export interface OverlayDateScreenRect {
+  bottom: number
+  left: number
+  right: number
+  top: number
+}
+
+let current_overlay_date_rect: OverlayDateScreenRect | null = null
+let overlay_date_rect_listeners = new Set<(arg0_rect: OverlayDateScreenRect | null) => void>()
+
+
+/**
+ * Returns the latest reported viewport bounding rect of the mounted Overlay Date panel, or `null`.
+ *
+ * @returns {OverlayDateScreenRect | null}
+ */
+export function getOverlayDateRect (): OverlayDateScreenRect | null {
+  //Return statement
+  return current_overlay_date_rect
+}
+
+
+/**
+ * Publishes the current viewport bounding rect of `OverlayDatePanel` to HUD observers without causing
+ * root App re-renders during 60 FPS dragging.
+ *
+ * @param {OverlayDateScreenRect | null} arg0_rect
+ *
+ * @returns {void}
+ */
+export function publishOverlayDateRect (arg0_rect: OverlayDateScreenRect | null): void {
+  //Convert from parameters
+  let next_rect = arg0_rect
+    ? {
+        bottom: Math.round(arg0_rect.bottom),
+        left: Math.round(arg0_rect.left),
+        right: Math.round(arg0_rect.right),
+        top: Math.round(arg0_rect.top),
+      }
+    : null
+
+  //Guard clauses
+  if (
+    (current_overlay_date_rect === null && next_rect === null) ||
+    (
+      current_overlay_date_rect !== null &&
+      next_rect !== null &&
+      current_overlay_date_rect.left === next_rect.left &&
+      current_overlay_date_rect.right === next_rect.right &&
+      current_overlay_date_rect.top === next_rect.top &&
+      current_overlay_date_rect.bottom === next_rect.bottom
+    )
+  )
+    return
+
+  //Function body
+  current_overlay_date_rect = next_rect
+  overlay_date_rect_listeners.forEach((arg0_fn) => {
+    try {
+      arg0_fn(current_overlay_date_rect)
+    } catch {}
+  })
+}
+
+
+/**
+ * Subscribes to live viewport bounding rect updates from `OverlayDatePanel`.
+ *
+ * @param {(arg0_rect: OverlayDateScreenRect | null) => void} arg0_listener
+ *
+ * @returns {() => void}
+ */
+export function subscribeOverlayDateRect (
+  arg0_listener: (arg0_rect: OverlayDateScreenRect | null) => void
+): () => void {
+  //Convert from parameters
+  let listener = arg0_listener
+
+  //Function body
+  overlay_date_rect_listeners.add(listener)
+
+  //Return statement
+  return () => {
+    overlay_date_rect_listeners.delete(listener)
+  }
+}
+
 export let OVERLAY_DATE_FORMAT_OPTIONS: OverlayDateFormatOption[] = [
   { example: '20 December 2026AD', id: 'd_mmmm_yyyy_era', label: '20 December 2026AD' },
   { example: '20 Dec 2026AD', id: 'd_mmm_yyyy_era', label: '20 Dec 2026AD' },

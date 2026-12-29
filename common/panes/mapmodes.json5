@@ -35,7 +35,7 @@
     },
     {
       id: "overlay_graph",
-      label: "Overlay Graph",
+      label: "Graph Overlay",
       description: "Transparent 2x2 cinematic statistics overlay optimised for Timelapse playbacks",
       active: false,
       controlDescription: "Draggable, resizable transparent 2x2 economy, inequality, population, and city overlay",

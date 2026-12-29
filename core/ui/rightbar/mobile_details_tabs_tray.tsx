@@ -11,6 +11,14 @@ import { Icon } from '@ui/components/icon'
 import { CityDetailsPanel } from '@ui/map/city_details_panel'
 import { HistoricalBorderDetailsPanel } from '@ui/map/historical_border_details_panel'
 import { RsnaTerritoryPanel } from '@ui/map/rsna_territory_panel'
+import {
+  MapmodeSettingsContent,
+  type MapmodeSettingsContextProps,
+} from '@ui/rightbar/mapmodes/mapmode_settings_popout'
+import {
+  MapDisplaySettingsContent,
+  type MapDisplaySettingsContentProps,
+} from '@ui/topbar/map_display_settings_drawer'
 import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
 import type { FetchFullCityHints } from '@ui/map/use_stadester_cities'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
@@ -20,12 +28,14 @@ import type { ParsedDataLayer } from '@server/layer_parser'
 export interface MobileDetailsTabsTrayProps {
   bordersData?: { features?: any[] } | null
   countryStats?: CountryStats | null
+  displaySettingsCtx?: MapDisplaySettingsContentProps
   fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   focusedPanelId: string | null
   historicalBordersConfig?: { dataset?: string } | null
   isCalculatingStats?: boolean
   isSubadminBordersActive?: boolean
   layers?: Record<string, ParsedDataLayer>
+  mapmodeSettingsCtx?: MapmodeSettingsContextProps
   onBackToMapmodes: () => void
   onClearPolygon?: () => void
   onCloseAllPanels: () => void
@@ -76,6 +86,18 @@ function resolveMobileTabMeta (
       name: String(f?.properties?.name || arg2_t.mapPanels.historicalBorders.historicalEntity || 'Entity'),
     }
   }
+  if (arg0_panel.type === 'display_settings') {
+    return {
+      icon: 'settings',
+      name: String(arg2_t.settings?.title || 'Map Display Settings'),
+    }
+  }
+  if (arg0_panel.type === 'mapmode_settings') {
+    return {
+      icon: arg0_panel.icon || 'tune',
+      name: String(arg0_panel.title || arg0_panel.settingsKey),
+    }
+  }
   let name = arg0_panel.label
   let src_badge = arg0_panel.sourceLabel
   if ((!name || !src_badge) && arg1_rsna_features.length > 0) {
@@ -113,12 +135,14 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
   let props = arg0_props
   let borders_data = props.bordersData
   let country_stats = props.countryStats
+  let display_settings_ctx = props.displaySettingsCtx
   let fetch_full_city_record = props.fetchFullCityRecord
   let focused_panel_id = props.focusedPanelId
   let historical_borders_config = props.historicalBordersConfig
   let is_calculating_stats = props.isCalculatingStats
   let is_subadmin_borders_active = Boolean(props.isSubadminBordersActive)
   let layers = props.layers
+  let mapmode_settings_ctx = props.mapmodeSettingsCtx
   let on_back_to_mapmodes = props.onBackToMapmodes
   let on_clear_polygon = props.onClearPolygon
   let on_close_all_panels = props.onCloseAllPanels
@@ -167,7 +191,6 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
     name_counts.set(nm, (name_counts.get(nm) || 0) + 1)
   }
 
-  let active_meta = tab_metas[active_index]
   let active_border_layer = resolveBorderLayerFromDataset(layers, historical_borders_config?.dataset)
   let border_hide_desc = (active_panel.type === 'country')
     ? resolveBorderFeatureHideDescription(layers, historical_borders_config?.dataset, active_panel.feature)
@@ -177,7 +200,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
   let stepTab = function (arg0_delta: number) {
     if (open_panels.length < 2)
       return
-    let next_idx = (active_index + arg0_delta + open_panels.length) % open_panels.length
+    let next_idx = (active_index + arg0_delta + open_panels.length)%open_panels.length
     on_focus_panel(open_panels[next_idx].id)
   }
 
@@ -189,37 +212,30 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
         <button
           type="button"
           onClick={on_back_to_mapmodes}
-          className="flex items-center gap-1 text-xs font-semibold text-[rgb(200,40,40)] hover:text-foreground transition-colors cursor-pointer px-1 py-0.5 touch-manipulation shrink-0"
+          className="flex items-center gap-1 h-[var(--ui-control-height-sm)] text-xs font-semibold text-[rgb(200,40,40)] hover:text-foreground transition-colors cursor-pointer px-1 touch-manipulation shrink-0"
           title={t.mapPanels.window?.backToMapmodes || 'Mapmodes'}
         >
           <Icon name="arrow_back" className="text-sm" />
           <span>{t.mapPanels.window?.backToMapmodes || 'Mapmodes'}</span>
         </button>
 
-        {open_panels.length === 1 ? (
-          <span
-            className="font-bold text-foreground text-xs uppercase tracking-wider truncate max-w-[165px]"
-            title={active_meta.name}
-          >
-            {active_meta.name}
-          </span>
-        ) : (
+        {open_panels.length >= 2 && (
           <div className="flex items-center gap-1 shrink-0">
             <button
               type="button"
               onClick={() => stepTab(-1)}
-              className="p-0.5 border border-border/60 text-muted-foreground hover:text-foreground hover:border-[rgb(200,40,40)] cursor-pointer transition-colors touch-manipulation"
+              className="h-[var(--ui-control-height-sm)] w-[var(--ui-control-height-sm)] inline-flex items-center justify-center border border-border/60 text-muted-foreground hover:text-foreground hover:border-[rgb(200,40,40)] cursor-pointer transition-colors touch-manipulation"
               title={t.mapPanels.window?.previousTab || 'Previous tab'}
             >
               <Icon name="chevron_left" className="text-sm" />
             </button>
-            <span className="text-[10px] font-mono text-muted-foreground px-1">
+            <span className="text-xs tabular-nums text-muted-foreground px-1">
               {active_index + 1}/{open_panels.length}
             </span>
             <button
               type="button"
               onClick={() => stepTab(1)}
-              className="p-0.5 border border-border/60 text-muted-foreground hover:text-foreground hover:border-[rgb(200,40,40)] cursor-pointer transition-colors touch-manipulation"
+              className="h-[var(--ui-control-height-sm)] w-[var(--ui-control-height-sm)] inline-flex items-center justify-center border border-border/60 text-muted-foreground hover:text-foreground hover:border-[rgb(200,40,40)] cursor-pointer transition-colors touch-manipulation"
               title={t.mapPanels.window?.nextTab || 'Next tab'}
             >
               <Icon name="chevron_right" className="text-sm" />
@@ -233,7 +249,7 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
               type="button"
               id="dataview-mobile-close-all-btn"
               onClick={on_close_all_panels}
-              className="flex items-center gap-0.5 px-1.5 py-0.5 text-[10px] font-semibold border border-[rgb(200,40,40)]/60 bg-[rgb(200,40,40)]/15 text-foreground hover:bg-[rgb(200,40,40)]/30 cursor-pointer transition-colors touch-manipulation"
+              className="flex items-center gap-0.5 h-[var(--ui-control-height-sm)] px-1.5 text-xs font-semibold border border-[rgb(200,40,40)]/60 bg-[rgb(200,40,40)]/15 text-foreground hover:bg-[rgb(200,40,40)]/30 cursor-pointer transition-colors touch-manipulation"
               title={t.mapPanels.window?.closeAll || 'Close All'}
             >
               <Icon name="close" className="text-xs" />
@@ -243,74 +259,78 @@ export let MobileDetailsTabsTray: React.FC<MobileDetailsTabsTrayProps> = functio
           <button
             type="button"
             onClick={on_collapse_tray}
-            className="p-1 text-muted-foreground hover:text-foreground cursor-pointer touch-manipulation"
+            className="h-[var(--ui-control-height-sm)] w-[var(--ui-control-height-sm)] inline-flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer touch-manipulation"
             title={t.mapmodes.collapse}
           >
             <Icon name="expand_more" className="text-sm" />
           </button>
-          {open_panels.length === 1 && (
-            <button
-              type="button"
-              onClick={() => on_close_panel(active_panel.id)}
-              className="p-1 text-muted-foreground hover:text-[rgb(200,40,40)] cursor-pointer touch-manipulation"
-              title={t.mapPanels.window?.closeTab || 'Close tab'}
-            >
-              <Icon name="close" className="text-sm" />
-            </button>
-          )}
         </div>
       </div>
 
-      {/* Multi-Tab Strip when 2+ entities are open */}
-      {open_panels.length >= 2 && (
-        <div
-          id="dataview-mobile-details-tabs"
-          role="tablist"
-          className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-border/60 shrink-0 custom-scrollbar"
-        >
-          {open_panels.map((arg0_panel, arg1_idx) => {
-            let is_active = arg0_panel.id === active_panel.id
-            let meta = tab_metas[arg1_idx]
-            let show_src_suffix = Boolean(meta.sourceBadge && (name_counts.get(meta.name) || 0) > 1)
-            let tab_title = show_src_suffix ? `${meta.name} · ${meta.sourceBadge}` : meta.name
+      {/* Browser-Like Tab Strip (always visible whenever 1+ tabs are open) */}
+      <div
+        id="dataview-mobile-details-tabs"
+        role="tablist"
+        className="flex items-center gap-1 overflow-x-auto pb-1 border-b border-border/60 shrink-0 custom-scrollbar"
+      >
+        {open_panels.map((arg0_panel, arg1_idx) => {
+          let is_active = arg0_panel.id === active_panel.id
+          let meta = tab_metas[arg1_idx]
+          let show_src_suffix = Boolean(meta.sourceBadge && (name_counts.get(meta.name) || 0) > 1)
+          let tab_title = show_src_suffix ? `${meta.name} · ${meta.sourceBadge}` : meta.name
 
-            return (
-              <div
-                key={arg0_panel.id}
-                ref={is_active ? active_tab_ref : undefined}
-                role="tab"
-                aria-selected={is_active}
-                data-mobile-tab-id={arg0_panel.id}
-                onClick={() => on_focus_panel(arg0_panel.id)}
-                className={`flex items-center gap-1 px-2 py-1 border text-[11px] shrink-0 max-w-[160px] cursor-pointer transition-colors touch-manipulation ${
-                  is_active
-                    ? 'bg-[rgb(200,40,40)]/20 border-[rgb(200,40,40)] text-foreground font-semibold'
-                    : 'bg-muted/25 border-border/60 text-muted-foreground hover:text-foreground'
-                }`}
-                title={tab_title}
+          return (
+            <div
+              key={arg0_panel.id}
+              ref={is_active ? active_tab_ref : undefined}
+              role="tab"
+              aria-selected={is_active}
+              data-mobile-tab-id={arg0_panel.id}
+              onClick={() => on_focus_panel(arg0_panel.id)}
+              className={`flex items-center gap-1 h-[var(--ui-control-height)] px-2 border text-xs shrink-0 ${open_panels.length === 1 ? 'max-w-full' : 'max-w-[210px]'} cursor-pointer transition-colors touch-manipulation ${
+                is_active
+                  ? 'bg-[rgb(200,40,40)]/20 border-[rgb(200,40,40)] text-foreground font-semibold'
+                  : 'bg-muted/25 border-border/60 text-muted-foreground hover:text-foreground'
+              }`}
+              title={tab_title}
+            >
+              <Icon name={meta.icon} className="text-xs shrink-0" />
+              <span className="truncate">{tab_title}</span>
+              <button
+                type="button"
+                onClick={(arg0_e) => {
+                  arg0_e.stopPropagation()
+                  on_close_panel(arg0_panel.id)
+                }}
+                data-mobile-tab-close={arg0_panel.id}
+                className="ml-0.5 p-0.5 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 touch-manipulation"
+                title={t.mapPanels.window?.closeTab || 'Close tab'}
               >
-                <Icon name={meta.icon} className="text-xs shrink-0" />
-                <span className="truncate">{tab_title}</span>
-                <button
-                  type="button"
-                  onClick={(arg0_e) => {
-                    arg0_e.stopPropagation()
-                    on_close_panel(arg0_panel.id)
-                  }}
-                  data-mobile-tab-close={arg0_panel.id}
-                  className="ml-0.5 p-0.5 text-muted-foreground hover:text-foreground cursor-pointer shrink-0 touch-manipulation"
-                  title={t.mapPanels.window?.closeTab || 'Close tab'}
-                >
-                  <Icon name="close" className="text-[11px]" />
-                </button>
-              </div>
-            )
-          })}
-        </div>
-      )}
+                <Icon name="close" className="text-xs" />
+              </button>
+            </div>
+          )
+        })}
+      </div>
 
-      {/* Active Embedded Entity Body */}
+      {/* Active Embedded Tab Body */}
       <div className="flex-1 min-h-0 overflow-y-auto pr-0.5 custom-scrollbar">
+        {active_panel.type === 'display_settings' && display_settings_ctx && (
+          <div id="dataview-settings-drawer" data-mobile-display-settings="true" className="p-1">
+            <MapDisplaySettingsContent
+              {...display_settings_ctx}
+              embedded={true}
+            />
+          </div>
+        )}
+        {active_panel.type === 'mapmode_settings' && mapmode_settings_ctx && (
+          <div data-mobile-mapmode-settings={active_panel.settingsKey} className="p-1">
+            <MapmodeSettingsContent
+              context={mapmode_settings_ctx}
+              settingsKey={active_panel.settingsKey}
+            />
+          </div>
+        )}
         {active_panel.type === 'city' && (
           <CityDetailsPanel
             key={active_panel.id}

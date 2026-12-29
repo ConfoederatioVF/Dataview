@@ -26,6 +26,8 @@ import { assembleOrderedMapLayers, type OrderedMapLayerBuckets } from './deck_la
 import { formatPrefixedCapitalNationalLabel } from '@framework/atlas/polity_short_names.ts'
 import { buildNationalLabelsLayers } from './deck_national_labels_layer.ts'
 import { buildNativeNamesLayers, type NelsonNativeNamesPayload } from './deck_native_names_layer.ts'
+import { buildStatisticalRegionsLayers } from './deck_statistical_regions_layer.ts'
+import type { StatisticalRegionsPayload } from '@framework/overlay_graph/statistical_regions_client.ts'
 import {
   createHistoricalBordersBaseLayers,
   createHistoricalBordersFillLayers,
@@ -236,6 +238,8 @@ export interface UseDeckLayersParams {
   stadesterPoints?: any[]
   stadesterReconciledInWorker?: boolean
   stadesterSelectedCityPoint?: WorkerProcessedPoint | null
+  statisticalRegionContinentNames?: Record<string, string>
+  statisticalRegionsPayload?: StatisticalRegionsPayload | null
   timelineYear?: number
   viewState?: any
   viewport?: any
@@ -578,6 +582,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
   let prev_screenspace_labels_ref = useRef<any[] | null>(null)
   let enable_label_collision = options.stadesterConfig?.labelCollision !== false
   let label_font_size = options.stadesterConfig?.labelFontSize ?? 1.0
+  let label_padding = options.stadesterConfig?.labelPadding !== false
   let viewport_h = Number(options.viewport?.height) || 800
   let viewport_w = Number(options.viewport?.width) || 1280
 
@@ -643,6 +648,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         fontReady: Boolean(options.fontReady),
         isPlaying: is_playing_active,
         labelFontSize: label_font_size,
+        labelPadding: label_padding,
         nationalLabelBoxes: undefined,
         outOccupiedBoxes: boxes,
         previousOutput: prev_top10_labels_ref.current,
@@ -662,6 +668,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     is_playing_active,
     is_show_national_labels,
     label_font_size,
+    label_padding,
     options.fontReady,
     options.fontVersion,
     options.overlayGraphRects,
@@ -788,6 +795,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
         fontReady: Boolean(options.fontReady),
         isPlaying: is_playing_active,
         labelFontSize: label_font_size,
+        labelPadding: label_padding,
         nationalLabelBoxes: use_prefixed_national_labels ? undefined : standalone_national_labels_result.occupiedBoxes,
         outOccupiedBoxes: occupied_boxes,
         previousOutput: prev_screenspace_labels_ref.current,
@@ -803,6 +811,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     enable_label_collision,
     is_playing_active,
     label_font_size,
+    label_padding,
     options.fontReady,
     options.fontVersion,
     options.overlayGraphRects,
@@ -1855,6 +1864,25 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     options.hoveredRsnaTerritoryId,
   ])
 
+  let statistical_regions_buckets = useMemo(() => {
+    if (!options.statisticalRegionsPayload)
+      return { fills: [], overlays: [] }
+    return buildStatisticalRegionsLayers({
+      continentNames: options.statisticalRegionContinentNames,
+      fontReady: Boolean(options.fontReady),
+      isLightMode: Boolean(options.lightMode),
+      payload: options.statisticalRegionsPayload,
+      projection,
+    })
+  }, [
+    options.fontReady,
+    options.fontVersion,
+    options.lightMode,
+    options.statisticalRegionContinentNames,
+    options.statisticalRegionsPayload,
+    projection,
+  ])
+
   //Return statement
   return useMemo(() => {
     let rasters_map = new Map<string, any[]>(static_layer_buckets.rasters_by_id)
@@ -1915,6 +1943,8 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
       spike_map: static_layer_buckets.spike_map,
       stadester: stadester_bubbles,
       stadester_labels: stadester_text_labels,
+      statistical_regions: statistical_regions_buckets.overlays,
+      statistical_regions_fills: statistical_regions_buckets.fills,
     }
 
     return assembleOrderedMapLayers(buckets, options.layerZOrder || [])
@@ -1926,6 +1956,7 @@ export function useDeckLayers (arg0_options: UseDeckLayersParams): any[] {
     historical_borders_overlay_layers,
     split_border_strokes,
     stadester_city_layers,
+    statistical_regions_buckets,
     computed_national_labels_layers,
     computed_native_names_layers,
     options.layerZOrder,

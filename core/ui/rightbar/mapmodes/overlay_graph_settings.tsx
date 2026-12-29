@@ -1,24 +1,27 @@
 /**
- * Inline settings subpanel rendered inside `MapmodesTray` under Analysis -> Overlay Graph.
+ * Inline settings subpanel rendered inside `MapmodesTray` under Analysis -> Graph Overlay.
  *
- * Allows toggling all 8 Overlay Graph chart types (`economy`, `population`, `gini`, `cities`,
- * `pyramids`, `area`, `sectors`, `events`), rearranging charts inside each compositor window,
- * detaching charts into separate windows, merging split windows back together, and adjusting
- * the Historical Events box width.
+ * Allows toggling the Statistical Regions map border overlay, toggling all 8 Graph Overlay chart
+ * types (`economy`, `population`, `gini`, `cities`, `pyramids`, `area`, `sectors`, `events`),
+ * rearranging charts inside each compositor window, detaching charts into separate windows,
+ * merging split windows back together, and adjusting the Historical Events box width.
  *
  * @module core/ui/rightbar/mapmodes/overlay_graph_settings
  */
 
 import React, { useState } from 'react'
+import { useOverlayGraphRegionalPresets } from '@common'
 import {
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
   DEFAULT_OVERLAY_GRAPH_CHART_ORDER,
   DEFAULT_OVERLAY_GRAPH_CONFIG,
+  normaliseOverlayGraphRegionPreset,
   type OverlayCompositorWindow,
   type OverlayGraphChartId,
   type OverlayGraphConfig,
 } from '@framework/geopng/types.ts'
 import { Icon } from '@ui/components/icon'
+import { OnOffToggle } from '@ui/components/on_off_toggle'
 import { Slider } from '@ui/components/slider'
 import {
   ALL_OVERLAY_GRAPH_CHART_IDS,
@@ -55,8 +58,8 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
   let og_t = t.overlayGraph!
 
   let windows = normaliseOverlayCompositorWindows(config)
-  let focused_win = windows.find((arg0_w) => arg0_w.id === focused_win_id) || windows[0]
-  let focused_chart_set = new Set<OverlayGraphChartId>(focused_win.charts)
+  let focused_win = windows.find((arg0_w) => arg0_w.id === focused_win_id) || windows[0] || null
+  let focused_chart_set = new Set<OverlayGraphChartId>(focused_win ? focused_win.charts : [])
   let active_chart_set = new Set<OverlayGraphChartId>()
   for (let i = 0; i < windows.length; i++) {
     for (let c = 0; c < windows[i].charts.length; c++)
@@ -64,6 +67,13 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
   }
 
   let has_events = active_chart_set.has('events')
+  let regional_presets = useOverlayGraphRegionalPresets()
+  let active_region_preset = normaliseOverlayGraphRegionPreset(config.regionPreset)
+  let active_region_meta = regional_presets.find((arg0_p) => arg0_p.id === active_region_preset)
+  let active_region_label = active_region_meta
+    ? ((og_t as Record<string, string | undefined>)[active_region_meta.labelKey] || active_region_meta.name)
+    : (og_t.regionWorld || 'World')
+  let show_statistical_regions = Boolean(config.showStatisticalRegions)
   let event_box_width = Math.max(240, Math.min(1200, Math.round(config.eventBoxWidthPx ?? 540)))
   let event_box_bg_opacity = Math.max(0, Math.min(0.95, config.appearance.eventBoxBgOpacity ?? 0.55))
   let is_default_layout =
@@ -88,12 +98,11 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
       let cur_wins = normaliseOverlayCompositorWindows(arg0_prev)
       let next_wins = arg0_updater(cur_wins).filter((arg0_w) => arg0_w.charts.length > 0)
       if (next_wins.length === 0) {
-        next_wins = [{
-          charts: [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER],
-          id: 'main',
-          position: arg0_prev.position,
-          size: arg0_prev.size,
-        }]
+        return {
+          ...arg0_prev,
+          chartOrder: [],
+          windows: [],
+        }
       }
       let first = next_wins[0]
       return {
@@ -108,6 +117,22 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
 
   let toggleChart = (arg0_chart_id: OverlayGraphChartId) => {
     let cid = arg0_chart_id
+    if (!focused_win) {
+      let created_id = `win_${cid}_${Date.now().toString(36)}`
+      let is_ev = cid === 'events'
+      commitWindows(() => [{
+        backgroundOpacity: config.appearance.backgroundOpacity ?? DEFAULT_OVERLAY_GRAPH_APPEARANCE.backgroundOpacity,
+        charts: [cid],
+        columns: 1,
+        eventBoxWidthPx: is_ev ? event_box_width : undefined,
+        id: created_id,
+        locked: false,
+        position: null,
+        size: { height: is_ev ? 320 : 250, width: is_ev ? event_box_width : 380 },
+      }])
+      set_focused_win_id(created_id)
+      return
+    }
     let target_id = focused_win.id
     commitWindows((arg0_wins) => {
       let target = arg0_wins.find((arg0_w) => arg0_w.id === target_id) || arg0_wins[0]
@@ -115,11 +140,8 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
         return arg0_wins
 
       if (target.charts.includes(cid)) {
-        if (target.charts.length <= 1) {
-          if (arg0_wins.length > 1)
-            return arg0_wins.filter((arg0_w) => arg0_w.id !== target!.id)
-          return arg0_wins
-        }
+        if (target.charts.length <= 1)
+          return arg0_wins.filter((arg0_w) => arg0_w.id !== target!.id)
         return arg0_wins.map((arg0_w) =>
           arg0_w.id === target!.id
             ? { ...arg0_w, charts: arg0_w.charts.filter((arg0_c) => arg0_c !== cid) }
@@ -275,11 +297,37 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
   //Return statement
   return (
     <div className="w-full space-y-2.5 animate-in fade-in-0 duration-100 font-sans">
+      {/* 0. View Statistical Regions Toggle (overlays active region preset statistical borders on map) */}
+      <div
+        className="flex items-center justify-between gap-2 px-1.5 py-1 border border-border/70 bg-background/40"
+        title={`${og_t.viewStatisticalRegions || 'View Statistical Regions'} (${active_region_label})`}
+      >
+        <div className="flex items-center gap-1.5 min-w-0">
+          <Icon name="border_outer" size={13} className="text-primary shrink-0" />
+          <span className="text-xs font-medium text-foreground truncate">
+            {og_t.viewStatisticalRegions || 'View Statistical Regions'}
+          </span>
+        </div>
+        <OnOffToggle
+          ariaLabel={og_t.viewStatisticalRegions || 'View Statistical Regions'}
+          checked={show_statistical_regions}
+          dataTestAttr="data-overlay-view-statistical-regions"
+          offLabel={t.mapmodes.off}
+          onLabel={t.mapmodes.on}
+          onToggle={(arg0_next) =>
+            set_config((arg0_prev) => ({
+              ...arg0_prev,
+              showStatisticalRegions: arg0_next,
+            }))
+          }
+        />
+      </div>
+
       {/* 1. Active Charts Toggle Grid (scoped strictly to the selected target window) */}
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-1 text-xs">
           <span className="text-muted-foreground font-medium truncate">
-            {windows.length > 1
+            {windows.length > 1 && focused_win
               ? `${og_t.activeCharts || 'Active Charts'} (${og_t.windowLabel ? og_t.windowLabel.replace('£1£', String(windows.indexOf(focused_win) + 1)) : `Window ${windows.indexOf(focused_win) + 1}`})`
               : (og_t.activeCharts || 'Active Charts')}
           </span>
@@ -436,7 +484,7 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
 
         <div className="space-y-1.5" data-overlay-graph-order-grid="true">
           {windows.map((arg0_win, arg1_widx) => {
-            let is_win_focused = arg0_win.id === focused_win.id
+            let is_win_focused = focused_win !== null && arg0_win.id === focused_win.id
             return (
             <div
               key={arg0_win.id}
@@ -447,29 +495,29 @@ export function OverlayGraphSettings (arg0_props: OverlayGraphSettingsProps): Re
                   : 'border-border/70 bg-background/40'
               }`}
             >
-              {windows.length > 1 && (
-                <div className="flex items-center justify-between text-[11px] text-muted-foreground gap-1">
-                  <span className={`font-bold ${is_win_focused ? 'text-primary' : 'text-foreground'}`}>
-                    {og_t.windowLabel ? og_t.windowLabel.replace('£1£', String(arg1_widx + 1)) : `Window ${arg1_widx + 1}`}
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground gap-1">
+                <span className={`font-bold ${is_win_focused && windows.length > 1 ? 'text-primary' : 'text-foreground'}`}>
+                  {og_t.windowLabel ? og_t.windowLabel.replace('£1£', String(arg1_widx + 1)) : `Window ${arg1_widx + 1}`}
+                </span>
+                <div className="flex items-center gap-1">
+                  <span className="tabular-nums opacity-75">
+                    {Math.round(arg0_win.size.width)}×{Math.round(arg0_win.size.height)}
                   </span>
-                  <div className="flex items-center gap-1">
-                    <span className="tabular-nums opacity-75">
-                      {Math.round(arg0_win.size.width)}×{Math.round(arg0_win.size.height)}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={(arg0_e) => {
-                        arg0_e.stopPropagation()
-                        commitWindows((arg0_ws) => arg0_ws.filter((arg0_x) => arg0_x.id !== arg0_win.id))
-                      }}
-                      title={og_t.closeWindow || 'Close Window'}
-                      className="w-5 h-5 inline-flex items-center justify-center text-muted-foreground hover:text-red-400 cursor-pointer"
-                    >
-                      <Icon name="close" size={12} />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    data-overlay-settings-close-window={arg0_win.id}
+                    onClick={(arg0_e) => {
+                      arg0_e.stopPropagation()
+                      commitWindows((arg0_ws) => arg0_ws.filter((arg0_x) => arg0_x.id !== arg0_win.id))
+                    }}
+                    title={og_t.closeWindow || 'Close Window'}
+                    aria-label={og_t.closeWindow || 'Close Window'}
+                    className="w-5 h-5 inline-flex items-center justify-center text-muted-foreground hover:text-red-400 cursor-pointer"
+                  >
+                    <Icon name="close" size={12} />
+                  </button>
                 </div>
-              )}
+              </div>
 
               <div className={`grid gap-1 ${arg0_win.charts.length === 1 ? 'grid-cols-1' : 'grid-cols-2'}`}>
                 {arg0_win.charts.map((arg0_chart_id, arg1_idx) => {

@@ -14,9 +14,19 @@ import {
 } from '@framework/geopng/types.ts'
 import { areCssColoursEqual } from '@framework/utils/colour_utils.ts'
 import { applyLayerLegend, isCategoricalLegendType, sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
-import { applyServerDataVersions } from '@framework/stadester/stadester_cache_version.ts'
+import {
+  applyServerDataVersions,
+  applyServerDataVersionsDetailed,
+} from '@framework/stadester/stadester_cache_version.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
-import { notifyStadesterUpdate, onConfigUpdate, onLayersUpdate, onServerReconnect } from '@framework/config/config_hot_reload'
+import {
+  notifyOverlayGraphUpdate,
+  notifyStadesterUpdate,
+  notifyStatisticalRegionsUpdate,
+  onConfigUpdate,
+  onLayersUpdate,
+  onServerReconnect,
+} from '@framework/config/config_hot_reload'
 import { STADESTER_CONFIG, resolveEffectiveBorderStrokeColour } from '@common'
 import type { ColorPalette, DataFormat, MapModeItem, ScaleType } from '@framework/geopng/types.ts'
 import type { ParsedUrlState } from '@framework/utils/url_state.ts'
@@ -609,6 +619,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             labelGuaranteedTopN: clamped_merged_top_n,
             labelHalo: apply_initial_defaults ? (opts.label_halo ?? opts.labelHalo ?? arg0_prev.labelHalo ?? false) : arg0_prev.labelHalo,
             labelOpacity: apply_initial_defaults ? (opts.label_opacity ?? opts.labelOpacity ?? arg0_prev.labelOpacity ?? 1.0) : arg0_prev.labelOpacity,
+            labelPadding: apply_initial_defaults ? (opts.label_padding ?? opts.labelPadding ?? arg0_prev.labelPadding ?? true) : arg0_prev.labelPadding,
             largeCityContrast: apply_initial_defaults ? (opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast) : arg0_prev.largeCityContrast,
             maxCities: apply_initial_defaults ? (opts.max_cities ?? opts.maxCities ?? arg0_prev.maxCities) : arg0_prev.maxCities,
             minPop: apply_initial_defaults ? (opts.min_pop ?? opts.minPop ?? arg0_prev.minPop) : arg0_prev.minPop,
@@ -647,6 +658,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             labelGuaranteedTopN: clamped_final_top_n,
             labelHalo: url_s.labelHalo ?? merged_stad.labelHalo,
             labelOpacity: url_s.labelOpacity ?? merged_stad.labelOpacity,
+            labelPadding: url_s.labelPadding ?? merged_stad.labelPadding,
             largeCityContrast: url_s.largeCityContrast ?? merged_stad.largeCityContrast,
             maxCities: url_s.maxCities ?? merged_stad.maxCities,
             minPop: url_s.minPop ?? merged_stad.minPop,
@@ -822,6 +834,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           labelGuaranteedTopN: next_top_n,
           labelHalo: arg0_prev.labelHalo ?? opts.label_halo ?? opts.labelHalo,
           labelOpacity: arg0_prev.labelOpacity ?? opts.label_opacity ?? opts.labelOpacity,
+          labelPadding: arg0_prev.labelPadding ?? opts.label_padding ?? opts.labelPadding,
           largeCityContrast: arg0_prev.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
           maxCities: arg0_prev.maxCities ?? opts.max_cities ?? opts.maxCities,
           minPop: arg0_prev.minPop ?? opts.min_pop ?? opts.minPop,
@@ -856,13 +869,19 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
       let data = await resp.json()
       if (!data || !data.layers || typeof data.layers !== 'object')
         return
-      let data_versions_changed = data.data_versions ? applyServerDataVersions(data.data_versions) : false
+      let version_report = data.data_versions
+        ? applyServerDataVersionsDetailed(data.data_versions)
+        : { changed: false, overlay_graph_changed: false, stadester_changed: false, statistical_regions_changed: false }
       let server_sig = typeof data.sig === 'string' ? data.sig : (resp.headers.get('X-Dataview-Layers-Sig') || '')
-      if (!force && !data_versions_changed && server_sig && cur_sig && server_sig === cur_sig)
+      if (!force && !version_report.changed && server_sig && cur_sig && server_sig === cur_sig)
         return
       apply_live_layers_update(data.layers, server_sig)
-      if (data_versions_changed)
+      if (version_report.stadester_changed)
         notifyStadesterUpdate({ reason: 'data-version-change', timestamp: Date.now() })
+      if (version_report.overlay_graph_changed)
+        notifyOverlayGraphUpdate({ reason: 'data-version-change', timestamp: Date.now() })
+      if (version_report.statistical_regions_changed)
+        notifyStatisticalRegionsUpdate({ reason: 'data-version-change', timestamp: Date.now() })
     } catch {
       //Ignore transient network failures during background revalidation
     } finally {

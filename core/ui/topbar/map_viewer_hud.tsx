@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ActiveRasterRenderEntry,
   CountryFeature,
@@ -11,24 +11,23 @@ import {
 } from '@framework/geopng/types.ts'
 import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout'
-import { MAP_CONFIG } from '@common'
-import { useLocalisation, type SupportedLocale } from '@localisation'
+import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
+import { useLocalisation } from '@localisation'
+import {
+  getOverlayDateRect,
+  subscribeOverlayDateRect,
+  type OverlayDateScreenRect,
+} from '@ui/bottombar/overlay_date_utils'
 import { ColorBarLegend } from './color_bar_legend'
 import { CategoricalLegend } from './categorical_legend'
+import { PaginatedLegendCard, type PaginatedLegendItem } from './paginated_legend_card'
 import { StadesterLegendCard } from './stadester_legend_card'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { AdjustPositionWindow } from './adjust_position_window'
 import { InfoFlyoutPanel } from './info_flyout_panel'
-import { MapSettingsIoRow } from './map_settings_io_row'
+import { MapDisplaySettingsDrawer } from './map_display_settings_drawer'
 import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@ui/components/select'
 import {
   Tooltip,
   TooltipContent,
@@ -76,6 +75,7 @@ export interface MapViewerHUDProps {
   midpoint?: number | null
   layerZOrder?: string[]
   legendPosition: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
+  legendsVisible?: boolean
   legendSubtitle?: string
   legendTitle: string
   lightMode?: boolean
@@ -210,6 +210,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let legend_min = props.legendMin
   let legend_opacity = props.legendOpacity !== undefined ? props.legendOpacity : 1.0
   let legend_position = props.legendPosition
+  let legends_visible = props.legendsVisible !== false
   let legend_subtitle = props.legendSubtitle
   let legend_title = props.legendTitle
   let layer_z_order = props.layerZOrder || []
@@ -261,10 +262,15 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let topbar_clearance_prop = props.topbarClearance
   let ui_visible = props.uiVisible
 
-  let { formatString, locale, setLocale, t } = useLocalisation()
+  let { t } = useLocalisation()
 
   //Declare local instance variables
   let [adjust_position_open, set_adjust_position_open] = useState<boolean>(false)
+  let [is_top_right_occluded_by_date, set_is_top_right_occluded_by_date] = useState<boolean>(false)
+  let legend_surface = useUiSurfaceZ('legend', 30)
+  let [overlay_date_rect, set_overlay_date_rect] = useState<OverlayDateScreenRect | null>(() => getOverlayDateRect())
+  let top_right_toolbar_ref = useRef<HTMLDivElement | null>(null)
+  let top_right_toolbar_surface = useUiSurfaceZ('top_right_toolbar', 30)
   let available_top_width: number
   let container_style: React.CSSProperties = {}
   let effective_bottom: number
@@ -291,7 +297,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   window_h = vp_size.height
   window_w = vp_size.width
 
-  is_topbar_active = Boolean(is_drawing) || (!hide_colourbar && legend_title !== 'None' && ((Boolean(raster) || Boolean(has_canvas)) || Boolean(stadester_config?.enabled) || Boolean(info_panel_open)))
+  is_topbar_active = Boolean(is_drawing) || Boolean(info_panel_open) || (legends_visible && !hide_colourbar && legend_title !== 'None' && ((Boolean(raster) || Boolean(has_canvas)) || Boolean(stadester_config?.enabled)))
   is_top_right_occupied = is_topbar_active && legend_position === 'top-center'
 
   effective_topbar_clearance = (topbar_clearance_prop !== undefined && topbar_clearance_prop > 40)
@@ -402,6 +408,47 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   if (!container_style.maxHeight)
     container_style.maxHeight = effective_max_height
 
+  useEffect(() => {
+    set_overlay_date_rect(getOverlayDateRect())
+    return subscribeOverlayDateRect((arg0_rect) => {
+      set_overlay_date_rect(arg0_rect)
+    })
+  }, [])
+
+  useLayoutEffect(() => {
+    let checkOcclusion = () => {
+      let tb_el = top_right_toolbar_ref.current
+      if (!tb_el || !overlay_date_rect) {
+        set_is_top_right_occluded_by_date(false)
+        return
+      }
+      let tb = tb_el.getBoundingClientRect()
+      let overlaps = (
+        tb.width > 0 &&
+        tb.height > 0 &&
+        overlay_date_rect.right > tb.left &&
+        overlay_date_rect.left < tb.right &&
+        overlay_date_rect.bottom > tb.top &&
+        overlay_date_rect.top < tb.bottom
+      )
+      set_is_top_right_occluded_by_date((arg0_prev) => (arg0_prev === overlaps ? arg0_prev : overlaps))
+    }
+
+    checkOcclusion()
+    let ro = (typeof ResizeObserver !== 'undefined' && top_right_toolbar_ref.current)
+      ? new ResizeObserver(checkOcclusion)
+      : null
+    if (ro && top_right_toolbar_ref.current)
+      ro.observe(top_right_toolbar_ref.current)
+    window.addEventListener('resize', checkOcclusion)
+
+    return () => {
+      if (ro)
+        ro.disconnect()
+      window.removeEventListener('resize', checkOcclusion)
+    }
+  }, [is_mobile, is_playing, is_timelapse_exporting, overlay_date_rect, top_right_clearance, ui_visible, window_h, window_w])
+
   //Return statement
   if (is_og_capture)
     return null
@@ -478,9 +525,9 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
         </div>
       )}
 
-      {/* Floating Legend Container */}
+      {/* Floating Paginated Legend & Info Flyout Container */}
       {(() => {
-        let multi_entries = active_raster_entries.length > 0 && !has_canvas
+        let multi_entries = legends_visible && active_raster_entries.length > 0 && !has_canvas
           ? (() => {
               let by_id = new Map<string, ActiveRasterRenderEntry>()
               for (let i = 0; i < active_raster_entries.length; i++)
@@ -511,141 +558,192 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
               })
             })()
           : []
-        let use_multi_legends = active_raster_entries.length > 0 && !has_canvas
+        let use_multi_legends = legends_visible && active_raster_entries.length > 0 && !has_canvas
         let is_categorical_legend = Boolean(
           active_layer?.legend?.type === 'categorical' ||
           active_layer?.legend?.type === 'land_surface_triphase'
         )
         let is_active_vector_land_surface = Boolean(active_layer_id === 'land_surface' && land_surface_mode === 'vector')
-        let show_categorical_card = !use_multi_legends && legend_opacity > 0.004 && is_categorical_legend && (Boolean(raster) || Boolean(has_canvas) || is_active_vector_land_surface)
-        let show_continuous_card = !use_multi_legends && legend_opacity > 0.004 && !is_categorical_legend && !hide_colourbar && legend_title !== 'None' && (Boolean(raster) || Boolean(has_canvas))
-        let has_any_legend = multi_entries.length > 0 || show_categorical_card || show_continuous_card || Boolean(stadester_config?.enabled) || Boolean(info_panel_open)
-        if (is_timelapse_exporting || !ui_visible || !has_any_legend)
-          return null
+        let show_categorical_card = legends_visible && !use_multi_legends && legend_opacity > 0.004 && is_categorical_legend && (Boolean(raster) || Boolean(has_canvas) || is_active_vector_land_surface)
+        let show_continuous_card = legends_visible && !use_multi_legends && legend_opacity > 0.004 && !is_categorical_legend && !hide_colourbar && legend_title !== 'None' && (Boolean(raster) || Boolean(has_canvas))
         let card_width = is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width
+        let can_resize_legend = !is_mobile && !is_center_pos && legend_position !== 'bottom-right'
+
+        let legend_items: PaginatedLegendItem[] = []
+        if (legends_visible) {
+          if (use_multi_legends) {
+            for (let i = 0; i < multi_entries.length; i++) {
+              let entry = multi_entries[i]
+              let is_primary = entry.layerId === active_layer_id
+              let is_cat = Boolean(
+                entry.layer?.legend?.type === 'categorical' ||
+                entry.layer?.legend?.type === 'land_surface_triphase'
+              )
+              let eff_op = Math.max(0, Math.min(1, entry.legendOpacity))
+              if (is_cat && entry.layer?.legend?.categories) {
+                legend_items.push({
+                  dataLayerId: entry.layerId,
+                  id: `legend-cat-${entry.layerId}`,
+                  opacity: eff_op,
+                  render: (arg0_ctx) => (
+                    <CategoricalLegend
+                      activeValue={is_primary ? (inspect_data?.value ?? null) : null}
+                      categories={entry.layer.legend!.categories!}
+                      collapseControl={arg0_ctx.collapseControl}
+                      embedded={true}
+                      excludedClassIds={entry.excludedCategoryIds}
+                      groups={entry.layer.legend!.groups}
+                      isLandSurface={entry.layer.legend!.type === 'land_surface_triphase'}
+                      isMinimised={arg0_ctx.isMinimised}
+                      isolatedClassIds={entry.isolatedCategoryIds}
+                      legendSubtitle={entry.legendSubtitle}
+                      legendTitle={entry.legendTitle || entry.layer.name}
+                      onToggleIsolateClass={is_primary ? on_isolate_category : undefined}
+                      onToggleMinimised={arg0_ctx.onToggleMinimised}
+                      width="100%"
+                    />
+                  ),
+                  title: entry.legendTitle || entry.layer.name,
+                })
+              } else {
+                legend_items.push({
+                  dataLayerId: entry.layerId,
+                  id: `legend-bar-${entry.layerId}`,
+                  opacity: eff_op,
+                  render: (arg0_ctx) => (
+                    <ColorBarLegend
+                      key={`colorbar-${entry.layerId}-${entry.rasterVersion}-${entry.legendTitle}-${entry.legendSubtitle}-${entry.colorPalette}`}
+                      palette={entry.colorPalette}
+                      invertPalette={entry.invertPalette}
+                      collapseControl={arg0_ctx.collapseControl}
+                      embedded={true}
+                      isMinimised={arg0_ctx.isMinimised}
+                      isMobile={is_mobile}
+                      minVal={is_primary ? legend_min : entry.minVal}
+                      maxVal={is_primary ? legend_max : entry.maxVal}
+                      midpoint={entry.midpoint}
+                      legendTitle={entry.legendTitle}
+                      legendSubtitle={entry.legendSubtitle}
+                      scaleType={entry.scaleType}
+                      logSigma={entry.logSigma}
+                      currentVal={is_primary ? (inspect_data?.value ?? null) : null}
+                      breaks={is_primary ? legend_breaks : entry.breaks}
+                      countryName={is_primary ? legend_country_name : undefined}
+                      onToggleMinimised={arg0_ctx.onToggleMinimised}
+                      onUpdateBreaks={is_primary ? on_update_breaks : undefined}
+                      width="100%"
+                    />
+                  ),
+                  title: entry.legendTitle || entry.layer?.name || entry.layerId,
+                })
+              }
+            }
+          } else {
+            if (show_categorical_card && active_layer?.legend?.categories) {
+              legend_items.push({
+                dataLayerId: active_layer_id || undefined,
+                id: 'legend-single-categorical',
+                opacity: legend_opacity,
+                render: (arg0_ctx) => (
+                  <CategoricalLegend
+                    activeValue={inspect_data?.value ?? null}
+                    categories={active_layer.legend!.categories!}
+                    collapseControl={arg0_ctx.collapseControl}
+                    embedded={true}
+                    excludedClassIds={excluded_category_ids}
+                    groups={active_layer.legend!.groups}
+                    isLandSurface={active_layer.legend!.type === 'land_surface_triphase'}
+                    isMinimised={arg0_ctx.isMinimised}
+                    isolatedClassIds={isolated_category_ids}
+                    legendSubtitle={legend_subtitle}
+                    legendTitle={legend_title || active_layer.name}
+                    onToggleIsolateClass={on_isolate_category}
+                    onToggleMinimised={arg0_ctx.onToggleMinimised}
+                    width="100%"
+                  />
+                ),
+                title: legend_title || active_layer.name,
+              })
+            }
+            if (show_continuous_card) {
+              legend_items.push({
+                dataLayerId: active_layer_id || undefined,
+                id: 'legend-single-continuous',
+                opacity: legend_opacity,
+                render: (arg0_ctx) => (
+                  <ColorBarLegend
+                    key={`colorbar-${active_layer_id ?? 'layer'}-${raster_version}-${legend_title}-${legend_subtitle}-${color_palette}`}
+                    palette={color_palette}
+                    invertPalette={invert_palette}
+                    collapseControl={arg0_ctx.collapseControl}
+                    embedded={true}
+                    isMinimised={arg0_ctx.isMinimised}
+                    isMobile={is_mobile}
+                    minVal={legend_min}
+                    maxVal={legend_max}
+                    midpoint={midpoint}
+                    legendTitle={legend_title}
+                    legendSubtitle={legend_subtitle}
+                    scaleType={scale_type}
+                    logSigma={log_sigma}
+                    currentVal={inspect_data?.value ?? null}
+                    breaks={legend_breaks}
+                    countryName={legend_country_name}
+                    onToggleMinimised={arg0_ctx.onToggleMinimised}
+                    onUpdateBreaks={on_update_breaks}
+                    width="100%"
+                  />
+                ),
+                title: legend_title,
+              })
+            }
+          }
+
+          if (stadester_config?.enabled) {
+            legend_items.push({
+              id: 'legend-stadester',
+              opacity: 1.0,
+              render: (arg0_ctx) => (
+                <StadesterLegendCard
+                  collapseControl={arg0_ctx.collapseControl}
+                  config={stadester_config}
+                  embedded={true}
+                  hoveredCity={hovered_city}
+                  isMinimised={arg0_ctx.isMinimised}
+                  isMobile={is_mobile}
+                  onToggleMinimised={arg0_ctx.onToggleMinimised}
+                  onToggleRegion={props.onToggleStadesterRegion}
+                  settlementCount={stadester_city_count !== undefined ? stadester_city_count : (stadester_cities?.length ?? 0)}
+                  width="100%"
+                />
+              ),
+              title: t.mapPanels.stadesterLegend.settlements,
+            })
+          }
+        }
+
+        let has_any_content = legend_items.length > 0 || Boolean(info_panel_open && !is_mobile)
+        if (is_timelapse_exporting || !ui_visible || !has_any_content)
+          return null
         return (
         <div
           id="dataview-legend-card-container"
-          style={container_style}
-          className={`absolute z-30 pointer-events-none flex flex-col gap-2 min-h-0 overflow-hidden ${is_bottom ? 'justify-end' : 'justify-start'
+          onMouseDownCapture={is_mobile ? undefined : legend_surface.bringToFront}
+          onPointerDownCapture={is_mobile ? undefined : legend_surface.bringToFront}
+          style={{
+            ...container_style,
+            zIndex: is_mobile ? 30 : legend_surface.zIndex,
+          }}
+          className={`absolute pointer-events-none flex flex-col gap-2 min-h-0 overflow-hidden ${is_bottom ? 'justify-end' : 'justify-start'
             }`}
         >
-          {/* Multi-Raster Stacked Legends (with independent per-raster Legend Opacity) */}
-          {use_multi_legends && multi_entries.map((arg0_entry) => {
-            let is_primary = arg0_entry.layerId === active_layer_id
-            let is_cat = Boolean(
-              arg0_entry.layer?.legend?.type === 'categorical' ||
-              arg0_entry.layer?.legend?.type === 'land_surface_triphase'
-            )
-            let eff_op = Math.max(0, Math.min(1, arg0_entry.legendOpacity))
-            if (is_cat && arg0_entry.layer?.legend?.categories) {
-              return (
-                <div
-                  key={`legend-cat-${arg0_entry.layerId}`}
-                  data-legend-layer-id={arg0_entry.layerId}
-                  data-raster-legend={arg0_entry.layerId}
-                  style={{ opacity: eff_op }}
-                  className="pointer-events-auto w-full flex justify-center shrink-0"
-                >
-                  <CategoricalLegend
-                    activeValue={is_primary ? (inspect_data?.value ?? null) : null}
-                    categories={arg0_entry.layer.legend.categories}
-                    excludedClassIds={arg0_entry.excludedCategoryIds}
-                    groups={arg0_entry.layer.legend.groups}
-                    isLandSurface={arg0_entry.layer.legend.type === 'land_surface_triphase'}
-                    isolatedClassIds={arg0_entry.isolatedCategoryIds}
-                    legendSubtitle={arg0_entry.legendSubtitle}
-                    legendTitle={arg0_entry.legendTitle || arg0_entry.layer.name}
-                    onToggleIsolateClass={is_primary ? on_isolate_category : undefined}
-                    width={card_width}
-                  />
-                </div>
-              )
-            }
-            return (
-              <div
-                key={`legend-bar-${arg0_entry.layerId}`}
-                data-legend-layer-id={arg0_entry.layerId}
-                data-raster-legend={arg0_entry.layerId}
-                style={{ opacity: eff_op }}
-                className="pointer-events-auto w-full flex justify-center shrink-0"
-              >
-                <ColorBarLegend
-                  key={`colorbar-${arg0_entry.layerId}-${arg0_entry.rasterVersion}-${arg0_entry.legendTitle}-${arg0_entry.legendSubtitle}-${arg0_entry.colorPalette}`}
-                  palette={arg0_entry.colorPalette}
-                  invertPalette={arg0_entry.invertPalette}
-                  isMobile={is_mobile}
-                  minVal={is_primary ? legend_min : arg0_entry.minVal}
-                  maxVal={is_primary ? legend_max : arg0_entry.maxVal}
-                  midpoint={arg0_entry.midpoint}
-                  legendTitle={arg0_entry.legendTitle}
-                  legendSubtitle={arg0_entry.legendSubtitle}
-                  scaleType={arg0_entry.scaleType}
-                  logSigma={arg0_entry.logSigma}
-                  currentVal={is_primary ? (inspect_data?.value ?? null) : null}
-                  breaks={is_primary ? legend_breaks : arg0_entry.breaks}
-                  countryName={is_primary ? legend_country_name : undefined}
-                  onUpdateBreaks={is_primary ? on_update_breaks : undefined}
-                  width={card_width}
-                  onResizeWidth={is_mobile || is_center_pos || legend_position === 'bottom-right' ? undefined : on_resize_colourbar_width}
-                />
-              </div>
-            )
-          })}
-
-          {/* Categorical / Tri-phase Legend (Single / Manual Fallback) */}
-          {show_categorical_card && active_layer?.legend?.categories && (
-            <div style={{ opacity: legend_opacity }} className="pointer-events-auto w-full flex justify-center shrink-0">
-              <CategoricalLegend
-                activeValue={inspect_data?.value ?? null}
-                categories={active_layer.legend.categories}
-                excludedClassIds={excluded_category_ids}
-                groups={active_layer.legend.groups}
-                isLandSurface={active_layer.legend.type === 'land_surface_triphase'}
-                isolatedClassIds={isolated_category_ids}
-                legendSubtitle={legend_subtitle}
-                legendTitle={legend_title || active_layer.name}
-                onToggleIsolateClass={on_isolate_category}
-                width={card_width}
-              />
-            </div>
-          )}
-
-          {/* Main Raster ColourBar Legend (Single / Manual / rSNA Fallback) */}
-          {show_continuous_card && (
-            <div style={{ opacity: legend_opacity }} className="pointer-events-auto w-full flex justify-center shrink-0">
-              <ColorBarLegend
-                key={`colorbar-${active_layer_id ?? 'layer'}-${raster_version}-${legend_title}-${legend_subtitle}-${color_palette}`}
-                palette={color_palette}
-                invertPalette={invert_palette}
-                isMobile={is_mobile}
-                minVal={legend_min}
-                maxVal={legend_max}
-                midpoint={midpoint}
-                legendTitle={legend_title}
-                legendSubtitle={legend_subtitle}
-                scaleType={scale_type}
-                logSigma={log_sigma}
-                currentVal={inspect_data?.value ?? null}
-                breaks={legend_breaks}
-                countryName={legend_country_name}
-                onUpdateBreaks={on_update_breaks}
-                width={card_width}
-                onResizeWidth={is_mobile || is_center_pos || legend_position === 'bottom-right' ? undefined : on_resize_colourbar_width}
-              />
-            </div>
-          )}
-
-          {/* Stadestér Settlements Legend Card */}
-          {stadester_config?.enabled && (
+          {legend_items.length > 0 && (
             <div className="pointer-events-auto w-full flex justify-center shrink-0">
-              <StadesterLegendCard
-                config={stadester_config}
-                hoveredCity={hovered_city}
+              <PaginatedLegendCard
                 isMobile={is_mobile}
-                onToggleRegion={props.onToggleStadesterRegion}
-                settlementCount={stadester_city_count !== undefined ? stadester_city_count : (stadester_cities?.length ?? 0)}
-                width={is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width}
+                items={legend_items}
+                onResizeWidth={can_resize_legend ? on_resize_colourbar_width : undefined}
+                width={card_width}
               />
             </div>
           )}
@@ -672,18 +770,27 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
         )
       })()}
 
-      {/* Map Control Tools Toolbar (Top Right) — hidden during playback when Hide UI is active */}
+      {/* Map Control Tools Toolbar (Top Right) — hidden during playback when Hide UI is active, or when occluded by Date Overlay */}
       {!is_timelapse_exporting && !(is_playing && !ui_visible) && (
         <TooltipProvider delayDuration={150}>
           <div
+            ref={top_right_toolbar_ref}
             id="dataview-top-right-toolbar"
+            aria-hidden={is_top_right_occluded_by_date || undefined}
+            data-hidden-by-date-overlay={is_top_right_occluded_by_date ? 'true' : undefined}
+            onMouseDownCapture={is_mobile ? undefined : top_right_toolbar_surface.bringToFront}
+            onPointerDownCapture={is_mobile ? undefined : top_right_toolbar_surface.bringToFront}
             style={{
+              opacity: is_top_right_occluded_by_date ? 0 : undefined,
+              pointerEvents: is_top_right_occluded_by_date ? 'none' : undefined,
               right: `${UI_LAYOUT.margin}px`,
               top: is_mobile
                 ? (is_top_right_occupied ? `${Math.max(54, top_right_clearance)}px` : '54px')
                 : `${top_right_clearance}px`,
+              visibility: is_top_right_occluded_by_date ? 'hidden' : undefined,
+              zIndex: is_mobile ? 30 : top_right_toolbar_surface.zIndex,
             }}
-            className="absolute z-30 flex flex-col gap-2"
+            className="absolute flex flex-col gap-2"
           >
             {/* Tools Container */}
             <div className="flex flex-col gap-[var(--cell-padding)] bg-card p-[var(--cell-padding)] rounded-none border border-border shadow-md">
@@ -832,226 +939,28 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
           />
 
           {/* Map Display Settings Flyout Panel */}
-          {flyout_open && ui_visible && (
-            <>
-              <div
-                id="dataview-settings-drawer"
-                style={is_mobile ? {
-                  bottom: '0px',
-                  left: '0px',
-                  maxHeight: 'calc(var(--app-height, 100dvh) - 54px)',
-                  right: '0px',
-                } : {
-                  maxHeight: `calc(100dvh - ${top_right_clearance + (legend_position === 'bottom-center' ? 140 : 76)}px)`,
-                  right: `${UI_LAYOUT.settingsDrawerRight}px`,
-                  top: `${top_right_clearance}px`,
-                  width: `${UI_LAYOUT.settingsDrawerWidth}px`,
-                }}
-                className={is_mobile
-                  ? 'fixed z-50 bg-card border-t border-border rounded-t-lg p-[var(--padding)] pb-3 shadow-2xl text-[var(--body-font-size)] text-card-foreground font-sans space-y-[var(--padding)] overflow-y-auto custom-scrollbar'
-                  : 'absolute z-35 bg-card border border-border rounded-none p-[var(--padding)] shadow-2xl text-[var(--body-font-size)] text-card-foreground font-sans space-y-[var(--padding)] overflow-y-auto custom-scrollbar'
-                }
-              >
-                <div className="flex items-center justify-between pb-1.5 border-b border-border">
-                  <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-                    <Icon name="settings" />
-                    <span>{t.settings.title}</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => set_flyout_open(false)}
-                    className="p-1 rounded hover:bg-muted text-muted-foreground hover:text-foreground cursor-pointer flex items-center justify-center"
-                    title={t.settings.close}
-                    aria-label={t.settings.close}
-                  >
-                    <Icon name="close" size="1.2rem" />
-                  </button>
-                </div>
-
-                {/* Basemap Layer */}
-                <div className="space-y-1.5">
-                  <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-                    <span>{t.settings.basemapLayer}</span>
-                  </span>
-                  <Select value={basemap} onValueChange={(arg0_val) => set_basemap(arg0_val)}>
-                    <SelectTrigger className="w-full rounded-none h-8 text-[var(--body-font-size)] bg-background/80 border border-border">
-                      <SelectValue placeholder={t.settings.basemapLayer} />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-none border border-border bg-card">
-                      {MAP_CONFIG.basemapLayers.map((arg0_item: { id: string; label: string }) => {
-                        let basemap_label = (t.settings.basemaps as Record<string, string> | undefined)?.[arg0_item.id] || arg0_item.label
-                        return (
-                          <SelectItem key={arg0_item.id} value={arg0_item.id}>
-                            {basemap_label}
-                          </SelectItem>
-                        )
-                      })}
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Language Selector (Endonymic Select) */}
-                <div className="space-y-1.5">
-                  <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-                    <span>{t.settings.language}</span>
-                  </span>
-                  <Select value={locale} onValueChange={(arg0_val) => setLocale(arg0_val as SupportedLocale)}>
-                    <SelectTrigger className="w-full rounded-none h-8 text-[var(--body-font-size)] bg-background/80 border border-border">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-none border border-border bg-card">
-                      <SelectItem value="en-GB">English (EN-GB)</SelectItem>
-                      <SelectItem value="fr">Français</SelectItem>
-                      <SelectItem value="de">Deutsch</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Legend / Colourbar Position */}
-                <div className="space-y-1.5">
-                  <span className="text-[var(--body-font-size)] font-bold text-foreground">{t.settings.colourbarPosition}</span>
-                  <div className="grid grid-cols-3 gap-1 bg-background/60 p-[var(--cell-padding)] rounded-none border border-border">
-                    {[
-                      { id: 'top-left', label: t.settings.positions.topLeft },
-                      { id: 'top-center', label: t.settings.positions.topCenter },
-                      { id: 'top-right', label: t.settings.positions.topRight },
-                      { id: 'bottom-left', label: t.settings.positions.bottomLeft },
-                      { id: 'bottom-center', label: t.settings.positions.bottomCenter },
-                      { id: 'bottom-right', label: t.settings.positions.bottomRight },
-                    ].map((pos) => (
-                      <button
-                        key={pos.id}
-                        type="button"
-                        onClick={() => on_change_legend_position && on_change_legend_position(pos.id as any)}
-                        className={`px-1.5 py-1 rounded-none text-[10px] font-medium transition-colors cursor-pointer text-center ${legend_position === pos.id
-                          ? 'bg-primary text-primary-foreground'
-                          : 'text-muted-foreground hover:bg-muted/40 hover:text-foreground'
-                          }`}
-                      >
-                        {pos.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* Projection Mode */}
-                <div className="space-y-1.5">
-                  <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-                    <span>{t.settings.projectionMode}</span>
-                  </span>
-                  <Select value={projection} onValueChange={(arg0_val) => set_projection(arg0_val as ProjectionType)}>
-                    <SelectTrigger className="w-full rounded-none h-8 text-[var(--body-font-size)] bg-background/80 border border-border">
-                      <SelectValue placeholder={t.settings.projectionMode} />
-                    </SelectTrigger>
-                    <SelectContent className="rounded-none border border-border bg-card">
-                      <SelectItem value="Mercator">{t.settings.projections.mercator}</SelectItem>
-                      <SelectItem value="Equirectangular">{t.settings.projections.equirectangular}</SelectItem>
-                      <SelectItem value="Globe">{t.settings.projections.globe}</SelectItem>
-                      <SelectItem value="EqualEarth">{t.settings.projections.equalEarth}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Theme */}
-                {(on_set_light_mode || on_toggle_light_mode) && (
-                  <div className="space-y-1.5">
-                    <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-                      <span>{t.settings.theme || 'Theme'}</span>
-                    </span>
-                    <Select
-                      value={light_mode ? 'light' : 'dark'}
-                      onValueChange={(arg0_val) => {
-                        let wants_light = arg0_val === 'light'
-                        if (on_set_light_mode)
-                          on_set_light_mode(wants_light)
-                        else if (wants_light !== light_mode && on_toggle_light_mode)
-                          on_toggle_light_mode()
-                      }}
-                    >
-                      <SelectTrigger
-                        id="dataview-theme-select"
-                        className="w-full rounded-none h-8 text-[var(--body-font-size)] bg-background/80 border border-border"
-                      >
-                        <SelectValue placeholder={t.settings.theme || 'Theme'} />
-                      </SelectTrigger>
-                      <SelectContent className="rounded-none border border-border bg-card">
-                        <SelectItem value="dark">{t.settings.themes?.dark || 'Dark Mode'}</SelectItem>
-                        <SelectItem value="light">{t.settings.themes?.light || 'Light Mode'}</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-                )}
-
-                {/* Graticule Grid Lines */}
-                <div className="space-y-1.5 pt-1 border-t border-border">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-                      <span>{t.settings.graticules || t.hud.graticule}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => set_show_graticule(!show_graticule)}
-                      className={`px-2 py-0.5 rounded-none text-[10px] font-bold cursor-pointer transition-colors ${show_graticule
-                        ? 'bg-[var(--toggled-on-colour)] text-white hover:brightness-110 shadow-xs'
-                        : 'bg-muted text-muted-foreground hover:text-foreground'
-                        }`}
-                    >
-                      {show_graticule ? t.settings.enabled : t.settings.disabled}
-                    </button>
-                  </div>
-                  <span className="text-[10px] text-muted-foreground block leading-normal">
-                    {t.settings.graticulesDesc || t.hud.graticule}
-                  </span>
-                </div>
-
-                {/* On-Map Inspection Tooltips */}
-                <div className="space-y-1.5 pt-1 border-t border-border">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-                      <span>{t.settings.tooltips || t.hud.tooltips}</span>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={on_toggle_tooltips}
-                      className={`px-2 py-0.5 rounded-none text-[10px] font-bold cursor-pointer transition-colors ${show_tooltips
-                        ? 'bg-[var(--toggled-on-colour)] text-white hover:brightness-110 shadow-xs'
-                        : 'bg-muted text-muted-foreground hover:text-foreground'
-                        }`}
-                    >
-                      {show_tooltips ? t.settings.enabled : t.settings.disabled}
-                    </button>
-                  </div>
-                  <span className="text-[10px] text-muted-foreground block leading-normal">
-                    {t.settings.tooltipsDesc || (t.hud.hideTooltips || 'Disable Tooltips')}
-                  </span>
-                </div>
-
-                {/* Import/Export Settings & Reset Default */}
-                {(on_import_settings || on_export_settings || on_reset_defaults) && (
-                  <div className="pt-2 border-t border-border space-y-1.5">
-                    {(on_import_settings || on_export_settings) && (
-                      <MapSettingsIoRow
-                        onExportSettings={on_export_settings}
-                        onImportSettings={on_import_settings}
-                      />
-                    )}
-                    {on_reset_defaults && (
-                      <Button
-                        id="dataview-reset-defaults-btn"
-                        type="button"
-                        variant="outline"
-                        onClick={on_reset_defaults}
-                        className="w-full h-8 rounded-none border-border bg-background/80 hover:bg-muted text-[var(--body-font-size)] text-foreground gap-1.5"
-                      >
-                        <Icon name="restart_alt" />
-                        <span>{t.settings.resetDefault || 'Reset Default'}</span>
-                      </Button>
-                    )}
-                  </div>
-                )}
-              </div>
-            </>
-          )}
+          <MapDisplaySettingsDrawer
+            basemap={basemap}
+            isMobile={is_mobile}
+            isOpen={Boolean(flyout_open && ui_visible)}
+            legendPosition={legend_position}
+            lightMode={light_mode}
+            onChangeLegendPosition={on_change_legend_position}
+            onClose={() => set_flyout_open(false)}
+            onExportSettings={on_export_settings}
+            onImportSettings={on_import_settings}
+            onResetDefaults={on_reset_defaults}
+            onSetLightMode={on_set_light_mode}
+            onToggleLightMode={on_toggle_light_mode}
+            onToggleTooltips={on_toggle_tooltips}
+            projection={projection}
+            setBasemap={set_basemap}
+            setProjection={set_projection}
+            setShowGraticule={set_show_graticule}
+            showGraticule={show_graticule}
+            showTooltips={show_tooltips}
+            topRightClearance={top_right_clearance}
+          />
         </TooltipProvider>
       )}
     </>

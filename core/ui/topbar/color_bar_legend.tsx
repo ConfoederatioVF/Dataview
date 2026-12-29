@@ -6,9 +6,12 @@ import { useLocalisation } from '@localisation'
 
 export interface ColorBarLegendProps {
   breaks?: number[]
+  collapseControl?: React.ReactNode
   countryName?: string | null
   currentVal?: number | null
+  embedded?: boolean
   invertPalette?: boolean
+  isMinimised?: boolean
   isMobile?: boolean
   legendSubtitle?: string
   legendTitle: string
@@ -17,6 +20,7 @@ export interface ColorBarLegendProps {
   midpoint?: number | null
   minVal: number
   onResizeWidth?: (width: number) => void
+  onToggleMinimised?: () => void
   onUpdateBreaks?: (breaks: number[]) => void
   palette: ColorPalette
   scaleType: string
@@ -141,15 +145,18 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
   //Declare local instance variables
   let break_points: any[]
   let breaks = props.breaks
+  let collapse_control = props.collapseControl
   let country_name = props.countryName
   let current_val = props.currentVal
   let current_width = props.width ?? 336
+  let embedded = Boolean(props.embedded)
   let editing_index: number | null
   let editing_value: string
   let gradient: string
   let handle_resize_mouse_down: (e: React.MouseEvent) => void
   let indicator_pct: number | null
   let invert_palette = props.invertPalette ?? false
+  let is_minimised = Boolean(props.isMinimised)
   let is_mobile = Boolean(props.isMobile)
   let legend_subtitle = props.legendSubtitle
   let legend_title = props.legendTitle
@@ -159,6 +166,7 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
   let midpoint = props.midpoint
   let min_val = props.minVal
   let on_resize_width = props.onResizeWidth
+  let on_toggle_minimised = props.onToggleMinimised
   let on_update_breaks = props.onUpdateBreaks
   let palette = props.palette
   let range: number
@@ -203,6 +211,7 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
         <input
           type="text"
           inputMode="decimal"
+          data-ui-micro={is_mobile ? 'true' : undefined}
           autoFocus
           value={editing_value}
           onChange={(e) => set_editing_value(e.target.value)}
@@ -222,7 +231,7 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
             }
             commit_break_edit(arg1_index)
           }}
-          className={`${is_mobile ? 'w-14 h-[var(--body-font-size)] text-[var(--body-font-size)] leading-none' : 'w-16 h-6 text-[var(--body-font-size)]'} px-1 font-bold bg-background border border-primary text-foreground text-center rounded-none z-30 shadow-lg focus:outline-none`}
+          className={`${is_mobile ? 'w-14 h-[1.25em] text-[11.8px] leading-none' : 'w-16 h-6 text-[var(--body-font-size)]'} px-1 font-bold bg-background border border-primary text-foreground text-center rounded-none z-30 shadow-lg focus:outline-none`}
           title={t.hud.enterAbsoluteBreak}
         />
       )
@@ -231,12 +240,13 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
     return (
       <button
         type="button"
+        data-ui-micro={is_mobile ? 'true' : undefined}
         onClick={() => {
           skip_blur_ref.current = false
           set_editing_index(arg1_index)
           set_editing_value(arg0_bp.val.toString())
         }}
-        className={`whitespace-nowrap ${is_mobile ? 'block p-0 text-[var(--body-font-size)] leading-none' : 'px-1 py-0.2 text-[var(--body-font-size)]'} cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted rounded-none transition-colors underline decoration-dotted decoration-muted-foreground/60 underline-offset-2`}
+        className={`whitespace-nowrap ${is_mobile ? 'block p-0 text-[11.8px] leading-none' : 'px-1 py-0.2 text-[var(--body-font-size)]'} cursor-pointer text-muted-foreground hover:text-foreground hover:bg-muted rounded-none transition-colors underline decoration-dotted decoration-muted-foreground/60 underline-offset-2`}
         title={t.hud.clickToSetBreak}
       >
         {arg0_bp.label}
@@ -358,11 +368,14 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
   //Return statement
   return (
     <div
-      style={{ width: (typeof current_width === 'number') ? `${current_width}px` : current_width }}
-      className={`relative w-full rounded-none border border-border bg-card/95 backdrop-blur-md ${is_mobile ? 'px-2 py-0 shadow-md' : 'p-[var(--padding)] pb-3 shadow-lg'} text-[var(--body-font-size)] text-card-foreground select-none font-sans`}
+      style={embedded ? { width: '100%' } : { width: (typeof current_width === 'number') ? `${current_width}px` : current_width }}
+      className={embedded
+        ? `relative w-full ${is_mobile ? 'px-2 py-0 text-[11.8px]' : (is_minimised ? 'p-[var(--padding)] text-[var(--body-font-size)]' : 'p-[var(--padding)] pb-3 text-[var(--body-font-size)]')} text-card-foreground select-none font-sans`
+        : `relative w-full rounded-none border border-border bg-card/95 backdrop-blur-md ${is_mobile ? 'px-2 py-0 shadow-md text-[11.8px]' : (is_minimised ? 'p-[var(--padding)] shadow-lg text-[var(--body-font-size)]' : 'p-[var(--padding)] pb-3 shadow-lg text-[var(--body-font-size)]')} text-card-foreground select-none font-sans`
+      }
     >
       {/* Draggable Right Border Resize Handle */}
-      {(!is_mobile && on_resize_width && typeof current_width === 'number') && (
+      {(!embedded && !is_mobile && on_resize_width && typeof current_width === 'number') && (
         <div
           onMouseDown={handle_resize_mouse_down}
           className="absolute top-0 right-0 bottom-0 w-2 cursor-col-resize hover:bg-primary/50 active:bg-primary transition-colors z-30 group"
@@ -374,36 +387,43 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
 
       {/* Legend Title, Subtitle & Hover Value Readout */}
       {is_mobile ? (
-        <div className="flex items-center justify-between gap-1.5 py-1.5 text-[var(--body-font-size)] leading-none">
+        <div
+          onClick={is_minimised && on_toggle_minimised ? () => on_toggle_minimised() : undefined}
+          className={`flex items-center justify-between gap-1.5 py-1.5 text-[11.8px] leading-none ${is_minimised ? 'cursor-pointer' : ''}`}
+        >
           <div className="flex items-center gap-1.5 flex-1 min-w-0 overflow-hidden">
-            <span className="font-bold text-foreground text-[var(--body-font-size)] leading-none truncate">
+            <span className="font-bold text-foreground text-[11.8px] leading-none truncate">
               {legend_title}
             </span>
-            <span className="text-[10px] leading-none text-muted-foreground capitalize bg-muted px-1.5 py-[2px] shrink-0">
+            <span className="text-[11.8px] leading-none text-muted-foreground capitalize bg-muted px-1.5 py-[2px] shrink-0">
               {scale_type}
             </span>
             {country_name && (
-              <span className="text-[10px] leading-none font-bold text-foreground bg-primary/20 border border-primary/40 px-1.5 py-[2px] flex items-center gap-1 shrink-0 truncate max-w-[100px]">
+              <span className="text-[11.8px] leading-none font-bold text-foreground bg-primary/20 border border-primary/40 px-1.5 py-[2px] flex items-center gap-1 shrink-0 truncate max-w-[100px]">
                 <span className="w-1 h-1 bg-primary shrink-0" />
                 <span className="truncate">{country_name}</span>
               </span>
             )}
           </div>
 
-          <div className="shrink-0 text-right leading-none">
+          <div className="flex items-center gap-1 shrink-0 text-right leading-none">
             {current_val !== null && current_val !== undefined && Number.isFinite(current_val) ? (
-              <span className="font-bold text-primary bg-primary/10 px-1.5 py-[2px] text-[var(--body-font-size)] leading-none">
+              <span className="font-bold text-primary bg-primary/10 px-1.5 py-[2px] text-[11.8px] leading-none">
                 {formatLegendValue(current_val)}
               </span>
             ) : (
-              <span className="text-[10px] leading-none text-muted-foreground font-light">
+              <span className="text-[11.8px] leading-none text-muted-foreground font-light">
                 {formatLegendValue(min_val)} → {formatLegendValue(max_val)}
               </span>
             )}
+            {collapse_control}
           </div>
         </div>
       ) : (
-        <div className="flex items-start justify-between mb-2 gap-[var(--padding)]">
+        <div
+          onClick={is_minimised && on_toggle_minimised ? () => on_toggle_minimised() : undefined}
+          className={`flex items-start justify-between gap-[var(--padding)] ${is_minimised ? 'cursor-pointer' : 'mb-2'}`}
+        >
           <div className="flex flex-col gap-0.5 flex-1 min-w-0">
             <div className="flex items-center gap-1.5 flex-wrap">
               <span className="font-bold text-foreground text-[var(--header-font-size)] whitespace-pre-line leading-tight">
@@ -419,14 +439,14 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
                 </span>
               )}
             </div>
-            {legend_subtitle && legend_subtitle.trim().length > 0 && (
+            {!is_minimised && legend_subtitle && legend_subtitle.trim().length > 0 && (
               <p className="text-[11px] text-muted-foreground font-light whitespace-pre-line leading-tight mt-0.5">
                 {legend_subtitle}
               </p>
             )}
           </div>
 
-          <div className="shrink-0 pt-0.5">
+          <div className="flex items-center gap-1.5 shrink-0 min-h-[var(--ui-control-height-sm)]">
             {current_val !== null && current_val !== undefined && Number.isFinite(current_val) ? (
               <div className="flex items-center gap-1.5 px-2 py-0.5 rounded-none bg-primary text-primary-foreground font-bold text-[var(--body-font-size)] shadow-sm animate-in fade-in-0 duration-100">
                 <span>{formatLegendValue(current_val)}</span>
@@ -436,12 +456,15 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
                 {formatLegendValue(min_val)} → {formatLegendValue(max_val)}
               </span>
             )}
+            {collapse_control}
           </div>
         </div>
       )}
 
       {/* Gradient Bar with Breaks & Active Value Needle */}
-      <div className={`relative w-full ${is_mobile ? 'my-0' : 'my-1.5'}`}>
+      {!is_minimised && (
+        <>
+          <div className={`relative w-full ${is_mobile ? 'my-1' : 'my-1.5'}`}>
         <div
           className={`relative ${is_mobile ? 'h-2.5' : 'h-4.5'} w-full rounded-none border border-border/80 shadow-inner overflow-hidden`}
           style={{ background: gradient }}
@@ -461,19 +484,20 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
 
         {indicator_pct !== null && (
           <div
-            className={`absolute ${is_mobile ? '-top-1 -bottom-1' : 'top-[-4px] bottom-[-4px]'} pointer-events-none transition-all duration-75 ease-out z-20 flex flex-col items-center justify-between`}
+            data-legend-slider-indicator="true"
+            className={`absolute ${is_mobile ? '-top-1 -bottom-1' : 'top-[-4px] bottom-[-4px]'} -translate-x-1/2 pointer-events-none transition-all duration-75 ease-out z-20 flex flex-col items-center justify-between`}
             style={{ left: `${indicator_pct}%` }}
           >
-            <div className={`w-0 h-0 ${is_mobile ? 'border-l-[3.5px] border-r-[3.5px] border-t-[4px]' : 'border-l-[4.5px] border-r-[4.5px] border-t-[6px]'} border-l-transparent border-r-transparent border-t-white drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]`} />
-            <div className={`${is_mobile ? 'w-[2px]' : 'w-[2.5px]'} flex-1 bg-white rounded-none shadow-[0_0_6px_rgba(0,0,0,0.9)] border border-black/30`} />
-            <div className={`w-0 h-0 ${is_mobile ? 'border-l-[3.5px] border-r-[3.5px] border-b-[4px]' : 'border-l-[4.5px] border-r-[4.5px] border-b-[6px]'} border-l-transparent border-r-transparent border-b-white drop-shadow-[0_-1px_2px_rgba(0,0,0,0.9)]`} />
+            <div className={`${is_mobile ? 'w-[7px] h-[4px]' : 'w-[9px] h-[6px]'} bg-border drop-shadow-[0_1px_2px_rgba(0,0,0,0.9)]`} />
+            <div className={`${is_mobile ? 'w-[2px]' : 'w-[2.5px]'} flex-1 bg-white rounded-none shadow-[0_0_6px_rgba(0,0,0,0.9)] border border-border`} />
+            <div className={`${is_mobile ? 'w-[7px] h-[4px]' : 'w-[9px] h-[6px]'} bg-border drop-shadow-[0_-1px_2px_rgba(0,0,0,0.9)]`} />
           </div>
         )}
       </div>
 
       {/* Ticks and aligned break values with click-to-edit */}
       {is_mobile ? (
-        <div className="relative w-full py-1.5 text-[var(--body-font-size)] leading-none">
+        <div className="relative w-full pt-2 pb-1.5 text-[11.8px] leading-none">
           {break_points.map((bp, i) => {
             let is_first = (i === 0)
             let is_last = (i === break_points.length - 1)
@@ -483,13 +507,13 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
             return (
               <div
                 key={`tick-${i}`}
-                className={`absolute top-[1px] w-[1px] h-[3px] bg-border/80 pointer-events-none ${tick_align}`}
+                className={`absolute top-0 w-[1px] h-[4px] bg-border/80 pointer-events-none ${tick_align}`}
                 style={{ left: `${bp.pct}%` }}
               />
             )
           })}
           <div className="relative w-full leading-none">
-            <span aria-hidden="true" className="invisible block text-[var(--body-font-size)] leading-none">&nbsp;</span>
+            <span aria-hidden="true" className="invisible block text-[11.8px] leading-none">&nbsp;</span>
             {break_points.map((bp, i) => {
               let is_first = (i === 0)
               let is_last = (i === break_points.length - 1)
@@ -504,7 +528,7 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
               return (
                 <div
                   key={i}
-                  className={`absolute top-0 flex items-center text-[var(--body-font-size)] leading-none text-muted-foreground font-light ${alignment}`}
+                  className={`absolute top-0 flex items-center text-[11.8px] leading-none text-muted-foreground font-light ${alignment}`}
                   style={{ left: `${bp.pct}%` }}
                 >
                   {render_break_control(bp, i)}
@@ -536,6 +560,8 @@ export let ColorBarLegend: React.FC<ColorBarLegendProps> = React.memo(function (
             )
           })}
         </div>
+      )}
+        </>
       )}
     </div>
   )

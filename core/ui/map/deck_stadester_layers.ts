@@ -22,6 +22,7 @@ import {
   STADESTER_HALO_OUTER_PX,
   type StadesterLabelSpriteRequest,
 } from './deck_stadester_label_atlas.ts'
+import { DECK_TEXT_FONT_SETTINGS, getDeckSafeFontRenderer } from './deck_text_font_renderer.ts'
 import { UnderlinedTextLayer } from './underlined_text_layer'
 import {
   getCapitalColorRgba,
@@ -879,7 +880,9 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             backgroundPadding: [label_pad_x, label_pad_y],
             backgroundBorderRadius: label_border_radius,
             fontFamily: options.font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
+            fontSettings: DECK_TEXT_FONT_SETTINGS,
             fontWeight: 600,
+            _getFontRenderer: getDeckSafeFontRenderer,
             billboard: true,
             coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
             characterSet: label_charset,

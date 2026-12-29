@@ -3,6 +3,7 @@ import { DecodedRaster, ScaleType, StadesterDatasetId } from '@framework/geopng/
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
 import { clearBreakdownClientCache } from '@framework/raster/breakdown_client.ts'
 import { getAnalyticsPanelRightOffset, UI_LAYOUT } from '@framework/utils/ui_layout'
+import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import {
   readLocalStorageItem,
   writeLocalStorageItem,
@@ -158,6 +159,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
   let t: ReturnType<typeof useLocalisation>['t']
 
   //Function body
+  let analytics_surface = useUiSurfaceZ('analytics', 40)
   localisation = useLocalisation()
   format_string = localisation.formatString
   t = localisation.t
@@ -385,6 +387,8 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
     <>
       <div
         id="dataview-analytics-drawer"
+        onMouseDownCapture={analytics_surface.bringToFront}
+        onPointerDownCapture={analytics_surface.bringToFront}
         onTransitionEnd={(arg0_e) => {
           if (
             arg0_e.target === arg0_e.currentTarget &&
@@ -397,6 +401,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
           bottom: '0px',
           left: '0px',
           right: '0px',
+          zIndex: 50,
         } : {
           height: `${drawer_height}px`,
           maxHeight: 'calc(100dvh - 40px)',
@@ -404,10 +409,11 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
           right: `${right_offset}px`,
           top: `${UI_LAYOUT.margin}px`,
           width: `${drawer_width}px`,
+          zIndex: analytics_surface.zIndex,
         }}
         className={is_mobile
-          ? 'fixed z-50 w-full max-w-none h-[380px] max-h-[calc(var(--app-height,100dvh)-54px)] pb-3 bg-card border-t border-border rounded-t-lg text-card-foreground shadow-2xl flex flex-col font-sans transition-transform duration-200 ease-out'
-          : `absolute z-40 bg-card/95 backdrop-blur-md border border-border rounded-none text-card-foreground shadow-2xl flex flex-col font-sans ${is_resizing ? '' : 'transition-[right] duration-150 ease-out'}`
+          ? 'fixed w-full max-w-none h-[380px] max-h-[calc(var(--app-height,100dvh)-54px)] pb-3 bg-card border-t border-border rounded-t-lg text-card-foreground shadow-2xl flex flex-col font-sans transition-transform duration-200 ease-out'
+          : `absolute bg-card/95 backdrop-blur-md border border-border rounded-none text-card-foreground shadow-2xl flex flex-col font-sans ${is_resizing ? '' : 'transition-[right] duration-150 ease-out'}`
         }
       >
         {/* Resize Handles (Active when not mobile) */}

@@ -91,6 +91,7 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
     : label_top_n_bounds.defaultCount
   let label_halo = Boolean(config.labelHalo)
   let label_opacity = (config.labelOpacity !== undefined && Number.isFinite(config.labelOpacity)) ? config.labelOpacity : 1.0
+  let label_padding = config.labelPadding !== false
   let large_city_contrast = (config.largeCityContrast !== undefined) ? config.largeCityContrast : 1.0
   let max_cities = config.maxCities
   let min_pop = config.minPop
@@ -113,15 +114,7 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
   //Function body
   //Return statement
   return (
-    <div className="space-y-2.5 pt-1 text-xs">
-      {/* Status header */}
-      <div className="flex items-center justify-between gap-2 pb-1 border-b border-border/40">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Icon name="location_city" className="text-primary text-xs shrink-0" />
-          <span className="text-xs font-semibold text-foreground truncate">{t.mapmodes.stadester.title}</span>
-        </div>
-      </div>
-
+    <div className="space-y-2.5 text-xs">
       {/* Dataset Version Selector */}
       <div className="space-y-1">
         <label className="text-muted-foreground block text-xs">{t.mapmodes.stadester.datasetVersion}</label>
@@ -637,6 +630,28 @@ export let StadesterSettings: React.FC<StadesterSettingsProps> = function (arg0_
                   on_change_config((arg0_prev) => ({ ...arg0_prev, labelGuaranteedTopN: clamped }))
                 }}
                 className="cursor-pointer"
+              />
+            </div>
+
+            {/* Label Anti-Crowding Padding Toggle */}
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <div className="flex flex-col gap-0.5 min-w-0 flex-1">
+                <span className="text-muted-foreground text-xs">{t.mapmodes.stadester.labelPadding || 'Label Padding'}</span>
+                {t.mapmodes.stadester.labelPaddingDesc && (
+                  <span className="text-xs leading-snug text-muted-foreground/80">{t.mapmodes.stadester.labelPaddingDesc}</span>
+                )}
+              </div>
+              <OnOffToggle
+                ariaLabel={t.mapmodes.stadester.labelPadding || 'Label Padding'}
+                checked={label_padding}
+                compact
+                dataTestAttr="data-label-padding-toggle"
+                onToggle={(arg0_next) =>
+                  on_change_config((arg0_prev) => ({
+                    ...arg0_prev,
+                    labelPadding: arg0_next,
+                  }))
+                }
               />
             </div>
           </div>

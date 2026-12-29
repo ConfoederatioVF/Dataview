@@ -66,6 +66,7 @@ export interface UrlVisualisationOverride {
 export interface UrlDisplayOverride {
   basemap?: string
   legendPosition?: LegendPosition
+  legendsVisible?: boolean
   lightMode?: boolean
   showGraticule?: boolean
   showTooltips?: boolean

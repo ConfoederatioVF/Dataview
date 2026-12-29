@@ -368,12 +368,12 @@ export let VideoExportSettingsForm: React.FC<VideoExportSettingsFormProps> = fun
         </div>
       </div>
 
-      {/* Include Overlay Graph Toggle */}
+      {/* Include Graph Overlay Toggle */}
       <div className="flex items-center justify-between border border-border p-2.5 bg-muted/20">
         <div className="flex items-center gap-1.5">
           <Icon name="stacked_line_chart" className="text-primary text-xs" />
           <span className="text-xs font-semibold text-foreground">
-            {t.videoExport.includeOverlayGraph || 'Include Overlay Graph'}
+            {t.videoExport.includeOverlayGraph || 'Include Graph Overlay'}
           </span>
         </div>
         <OnOffToggle

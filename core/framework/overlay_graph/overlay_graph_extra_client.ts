@@ -21,6 +21,7 @@ import type {
   OverlayGraphSectorsCache,
 } from '../../server/overlay_graph_cache_types.ts'
 import { shortenPolityName } from '../atlas/polity_short_names.ts'
+import { getOverlayGraphExtraCacheVersion } from '../stadester/stadester_cache_version.ts'
 
 /** 17 uniform 5-year age bands formed by merging infant cohorts `00` (0-1) and `01` (1-4) into `0–4`. */
 export let PYRAMID_FIVE_YEAR_LABELS: string[] = [
@@ -653,9 +654,13 @@ export function fetchOverlayGraphEvents (
     return existing
 
   //Function body
-  let url = region_preset !== 'world'
-    ? `/api/overlay-graph/events?region=${encodeURIComponent(region_preset)}`
-    : '/api/overlay-graph/events'
+  let ver = getOverlayGraphExtraCacheVersion('events', 'defacto', region_preset)
+  let qs: string[] = []
+  if (region_preset !== 'world')
+    qs.push(`region=${encodeURIComponent(region_preset)}`)
+  if (ver)
+    qs.push(`v=${encodeURIComponent(ver)}`)
+  let url = qs.length > 0 ? `/api/overlay-graph/events?${qs.join('&')}` : '/api/overlay-graph/events'
   let promise = fetch(url, { cache: 'no-cache' })
     .then((arg0_res) => {
       if (!arg0_res.ok)
@@ -710,7 +715,9 @@ export function fetchOverlayGraphPyramids (
 
   //Function body
   let region_suffix = region_preset !== 'world' ? `&region=${encodeURIComponent(region_preset)}` : ''
-  let promise = fetch(`/api/overlay-graph/pyramids?borders=${encodeURIComponent(border_mode)}${region_suffix}`, { cache: 'no-cache' })
+  let ver = getOverlayGraphExtraCacheVersion('pyramids', border_mode, region_preset)
+  let ver_suffix = ver ? `&v=${encodeURIComponent(ver)}` : ''
+  let promise = fetch(`/api/overlay-graph/pyramids?borders=${encodeURIComponent(border_mode)}${region_suffix}${ver_suffix}`, { cache: 'no-cache' })
     .then((arg0_res) => {
       if (!arg0_res.ok)
         throw new Error(`HTTP ${arg0_res.status}`)
@@ -764,7 +771,9 @@ export function fetchOverlayGraphSectors (
 
   //Function body
   let region_suffix = region_preset !== 'world' ? `&region=${encodeURIComponent(region_preset)}` : ''
-  let promise = fetch(`/api/overlay-graph/sectors?borders=${encodeURIComponent(border_mode)}${region_suffix}`, { cache: 'no-cache' })
+  let ver = getOverlayGraphExtraCacheVersion('sectors', border_mode, region_preset)
+  let ver_suffix = ver ? `&v=${encodeURIComponent(ver)}` : ''
+  let promise = fetch(`/api/overlay-graph/sectors?borders=${encodeURIComponent(border_mode)}${region_suffix}${ver_suffix}`, { cache: 'no-cache' })
     .then((arg0_res) => {
       if (!arg0_res.ok)
         throw new Error(`HTTP ${arg0_res.status}`)

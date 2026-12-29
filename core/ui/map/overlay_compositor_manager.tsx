@@ -13,7 +13,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
+import { onOverlayGraphUpdate, onServerReconnect } from '@framework/config/config_hot_reload.ts'
 import {
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
   normaliseOverlayGraphRegionPreset,
@@ -29,6 +29,7 @@ import {
   type IndexedOverlayGraphStore,
 } from '@framework/overlay_graph/overlay_graph_client.ts'
 import {
+  clearOverlayGraphExtraCaches,
   fetchOverlayGraphEvents,
   fetchOverlayGraphPyramids,
   fetchOverlayGraphSectors,
@@ -37,6 +38,7 @@ import {
   getCachedOverlayGraphSectors,
 } from '@framework/overlay_graph/overlay_graph_extra_client.ts'
 import { Icon } from '@ui/components/icon'
+import { getUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { useLocalisation } from '@localisation'
 import type {
   OverlayGraphEventsCache,
@@ -275,15 +277,22 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
   }, [config.enabled, on_overlay_rects_change])
 
   useEffect(() => {
-    if (!config.enabled)
+    if (!config.enabled || windows.length === 0) {
+      window_rects_ref.current.clear()
+      window_slots_ref.current.clear()
       emitOverlayRects()
+      if (config.enabled && windows.length === 0) {
+        let win_any = window as any
+        win_any.__overlayGraphReady = true
+      }
+    }
     return () => {
       if (on_overlay_rects_change) {
         last_emitted_rects_sig_ref.current = ''
         on_overlay_rects_change([])
       }
     }
-  }, [config.enabled, emitOverlayRects, on_overlay_rects_change])
+  }, [config.enabled, emitOverlayRects, on_overlay_rects_change, windows.length])
 
   //Open Appearance menu when triggered externally (e.g. from Analysis -> Overlay Graph settings)
   useEffect(() => {
@@ -324,14 +333,37 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
         (
           target_el.closest('[data-overlay-date-panel="true"]') ||
           target_el.closest('#dataview-overlay-graph-appearance-window') ||
-          target_el.closest('[data-overlay-context-menu="true"]')
+          target_el.closest('[data-overlay-context-menu="true"]') ||
+          target_el.closest('[data-floating-popup="true"]')
         )
       )
         return
 
-      //Scan in reverse DOM/render order so topmost overlapping window wins
-      let cur_wins = windows_ref.current
-      for (let i = cur_wins.length - 1; i >= 0; i--) {
+      //Determine whether the right-click landed on an elevated UI surface (e.g. Sidebar, Mapmodes, Timeline)
+      let hit_ui_surface_z = -1
+      if (target_el && typeof target_el.closest === 'function') {
+        let ui_surface_checks: Array<{ id: string; selector: string }> = [
+          { id: 'sidebar', selector: '#dataview-sidebar-panel' },
+          { id: 'mapmodes', selector: '#dataview-mapmodes-tray' },
+          { id: 'timeline', selector: '#dataview-timelinebar-container' },
+          { id: 'legend', selector: '#dataview-legend-card-container' },
+          { id: 'settings', selector: '#dataview-settings-drawer' },
+          { id: 'analytics', selector: '#dataview-analytics-drawer' },
+          { id: 'top_right_toolbar', selector: '#dataview-top-right-toolbar' },
+        ]
+        for (let u = 0; u < ui_surface_checks.length; u++) {
+          if (target_el.closest(ui_surface_checks[u].selector)) {
+            hit_ui_surface_z = Math.max(hit_ui_surface_z, getUiSurfaceZ(ui_surface_checks[u].id, 30))
+            break
+          }
+        }
+      }
+
+      //Scan in descending UI surface z-order so topmost overlapping graph overlay window wins
+      let cur_wins = [...windows_ref.current].sort(
+        (arg0_a, arg1_b) => getUiSurfaceZ(`overlay_graph:${arg1_b.id}`, 32) - getUiSurfaceZ(`overlay_graph:${arg0_a.id}`, 32)
+      )
+      for (let i = 0; i < cur_wins.length; i++) {
         let win = cur_wins[i]
         let rect = window_rects_ref.current.get(win.id)
         if (!rect)
@@ -342,6 +374,10 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
           arg0_e.clientY >= rect.top &&
           arg0_e.clientY <= rect.bottom
         ) {
+          let win_z = getUiSurfaceZ(`overlay_graph:${win.id}`, 32)
+          if (hit_ui_surface_z >= win_z)
+            return
+
           arg0_e.preventDefault()
           arg0_e.stopPropagation()
 
@@ -398,27 +434,25 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
     }
   }, [context_menu])
 
-  //Invalidate client caches on Stadestér updates or server reconnects
+  //Hot-swap Graph Overlay caches seamlessly when background server recompilation finishes or reconnects
+  //(retains current rendered stores in React state while fetching the new caches so charts never flash blank)
   useEffect(() => {
-    let invalidate = () => {
+    let invalidateAndHotSwap = () => {
       clearOverlayGraphClientCache()
-      set_fetched_store(null)
-      set_pyramids_cache(null)
-      set_sectors_cache(null)
-      set_events_cache(null)
+      clearOverlayGraphExtraCaches()
       set_store_revision((arg0_prev) => arg0_prev + 1)
     }
-    let unsub_stad = onStadesterUpdate(invalidate)
-    let unsub_reconn = onServerReconnect(invalidate)
+    let unsub_og = onOverlayGraphUpdate(invalidateAndHotSwap)
+    let unsub_reconn = onServerReconnect(invalidateAndHotSwap)
     return () => {
-      unsub_stad()
+      unsub_og()
       unsub_reconn()
     }
   }, [])
 
-  //Fetch base Overlay Graph prebaked cache
+  //Fetch base Graph Overlay prebaked cache (skip when all windows are closed)
   useEffect(() => {
-    if (!config.enabled) {
+    if (!config.enabled || windows.length === 0) {
       ;(window as any).__overlayGraphReady = true
       return
     }
@@ -449,7 +483,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
     return () => {
       cancelled = true
     }
-  }, [config.borderMode, config.enabled, region_preset, stadester_dataset, store_revision])
+  }, [config.borderMode, config.enabled, region_preset, stadester_dataset, store_revision, windows.length])
 
   //Lazily fetch Pyramids cache only when a window contains 'pyramids'
   useEffect(() => {
@@ -662,13 +696,18 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
     return created_id
   }, [default_left_offset, set_config])
 
-  //Close a secondary window without touching sibling windows
+  //Close any compositor window (including the last remaining window) without touching siblings
   let handleCloseWindow = useCallback((arg0_win_id: string) => {
     set_config((arg0_prev) => {
       let cur_wins = normaliseOverlayCompositorWindows(arg0_prev)
-      if (cur_wins.length <= 1)
-        return arg0_prev
       let next_wins = cur_wins.filter((arg0_w) => arg0_w.id !== arg0_win_id)
+      if (next_wins.length === 0) {
+        return {
+          ...arg0_prev,
+          chartOrder: [],
+          windows: [],
+        }
+      }
       let first = next_wins[0]
       let next_app = (next_wins.length === 1 && first.backgroundOpacity !== undefined)
         ? { ...arg0_prev.appearance, backgroundOpacity: first.backgroundOpacity }
@@ -682,13 +721,16 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
         windows: next_wins,
       }
     })
+    window_rects_ref.current.delete(arg0_win_id)
+    window_slots_ref.current.delete(arg0_win_id)
+    emitOverlayRects()
     set_appearance_state((arg0_prev) => {
       if (!arg0_prev || arg0_prev.windowId !== arg0_win_id)
         return arg0_prev
       let fallback = windows_ref.current.find((arg0_w) => arg0_w.id !== arg0_win_id)
-      return fallback ? { ...arg0_prev, windowId: fallback.id } : null
+      return { ...arg0_prev, windowId: fallback ? fallback.id : '' }
     })
-  }, [set_config])
+  }, [emitOverlayRects, set_config])
 
   //Merge `arg0_src_id` into `arg1_dst_id` at an explicit zone (drag-over or right-click menu)
   let mergeWindows = useCallback((
@@ -887,10 +929,8 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
                     onClick={() => {
                       if (is_on) {
                         if (ctx_win.charts.length <= 1) {
-                          if (windows.length > 1) {
-                            handleCloseWindow(ctx_win.id)
-                            set_context_menu(null)
-                          }
+                          handleCloseWindow(ctx_win.id)
+                          set_context_menu(null)
                           return
                         }
                         handleUpdateWindow(ctx_win.id, {
@@ -990,20 +1030,18 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
             )
           })}
 
-          {windows.length > 1 && (
-            <button
-              type="button"
-              data-overlay-context-close-window="true"
-              onClick={() => {
-                handleCloseWindow(ctx_win.id)
-                set_context_menu(null)
-              }}
-              className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-red-500/15 text-red-400 rounded-none cursor-pointer transition-colors"
-            >
-              <Icon name="delete_outline" size={14} className="shrink-0" />
-              <span className="truncate">{og_t.closeWindow || 'Close Window'}</span>
-            </button>
-          )}
+          <button
+            type="button"
+            data-overlay-context-close-window="true"
+            onClick={() => {
+              handleCloseWindow(ctx_win.id)
+              set_context_menu(null)
+            }}
+            className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-red-500/15 text-red-400 rounded-none cursor-pointer transition-colors"
+          >
+            <Icon name="delete_outline" size={14} className="shrink-0" />
+            <span className="truncate">{og_t.closeWindow || 'Close Window'}</span>
+          </button>
 
           {/* 4. Full Appearance & JSON Presets */}
           <div className="pt-1 border-t border-border/60">
@@ -1021,7 +1059,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
               className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors font-medium"
             >
               <Icon name="tune" size={14} className="text-primary shrink-0" />
-              <span className="truncate">{og_t.appearanceTitle || 'Overlay Graph Appearance'}…</span>
+              <span className="truncate">{og_t.appearanceTitle || 'Graph Overlay Appearance'}…</span>
             </button>
           </div>
         </div>,
@@ -1048,6 +1086,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
           isTimelapseExporting={is_timelapse_exporting}
           managedMode={true}
           mergeDropZone={merge_target && merge_target.targetWindowId === arg0_win.id ? merge_target.zone : null}
+          onCloseWindow={handleCloseWindow}
           onDetachChart={handleDetachChart}
           onRegisterRect={registerWindowRect}
           onRequestAppearance={(arg0_pt) => set_appearance_state({ anchor: arg0_pt, openPanes: false, windowId: arg0_win.id })}

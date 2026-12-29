@@ -1,5 +1,6 @@
 import { Accessor, Color } from '@deck.gl/core'
 import { TextLayer, TextLayerProps, _TextBackgroundLayer as TextBackgroundLayer } from '@deck.gl/layers'
+import { DECK_TEXT_FONT_SETTINGS, getDeckSafeFontRenderer } from './deck_text_font_renderer'
 import { LabelDepthOrderExtension } from './layers/LabelDepthOrderExtension'
 
 export type UnderlinedTextLayerProps<DataT = any> = TextLayerProps<DataT> & {
@@ -80,7 +81,9 @@ function withLabelDepthExtension (arg0_extensions?: any[]): any[] {
 
 let default_props = {
   ...TextLayer.defaultProps,
+  _getFontRenderer: getDeckSafeFontRenderer,
   enableUnderlines: true,
+  fontSettings: DECK_TEXT_FONT_SETTINGS,
   getUnderlineColor: { type: 'accessor', value: [255, 220, 0, 255] },
   isUnderlined: { type: 'function', value: () => false },
 }

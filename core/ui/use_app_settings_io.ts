@@ -162,6 +162,7 @@ export interface UseAppSettingsIoOptions {
   set_layer_z_order: React.Dispatch<React.SetStateAction<string[]>>
   set_legend_opacity: React.Dispatch<React.SetStateAction<number>>
   set_legend_position: React.Dispatch<React.SetStateAction<LegendPosition>>
+  set_legends_visible: React.Dispatch<React.SetStateAction<boolean>>
   set_legend_subtitle: React.Dispatch<React.SetStateAction<string>>
   set_legend_title: React.Dispatch<React.SetStateAction<string>>
   set_light_mode: React.Dispatch<React.SetStateAction<boolean>>
@@ -376,6 +377,7 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
     let next_basemap = us?.display?.basemap ?? pu.display?.basemap ?? default_basemap
     let next_projection: ProjectionType = us?.display?.projection ?? pu.projection ?? 'Mercator'
     let next_legend_pos: LegendPosition = us?.display?.legendPosition ?? pu.display?.legendPosition ?? 'top-left'
+    let next_legends_visible = us?.display?.legendsVisible ?? pu.display?.legendsVisible ?? true
     let next_light_mode = us?.display?.lightMode ?? pu.display?.lightMode ?? false
     let next_show_graticule = us?.display?.showGraticule ?? pu.display?.showGraticule ?? true
     let next_show_tooltips = us?.display?.showTooltips ?? pu.display?.showTooltips ?? true
@@ -385,6 +387,7 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
     cur.set_basemap(next_basemap)
     cur.set_projection(next_projection)
     cur.set_legend_position(next_legend_pos)
+    cur.set_legends_visible(next_legends_visible)
     cur.apply_document_theme(next_light_mode)
     cur.set_light_mode(next_light_mode)
     cur.set_show_graticule(next_show_graticule)
@@ -649,6 +652,7 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
       labelGuaranteedTopN: clamped_import_top_n,
       labelHalo: st?.labelHalo ?? stad_opts.label_halo ?? stad_opts.labelHalo ?? false,
       labelOpacity: st?.labelOpacity ?? stad_opts.label_opacity ?? stad_opts.labelOpacity ?? 1.0,
+      labelPadding: st?.labelPadding ?? stad_opts.label_padding ?? stad_opts.labelPadding ?? true,
       largeCityContrast: st?.largeCityContrast ?? stad_opts.large_city_contrast ?? stad_opts.largeCityContrast,
       maxCities: st?.maxCities ?? stad_opts.max_cities ?? stad_opts.maxCities ?? 4000,
       minPop: st?.minPop ?? stad_opts.min_pop ?? stad_opts.minPop ?? 1000,

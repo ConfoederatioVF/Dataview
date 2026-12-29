@@ -22,9 +22,15 @@ import { getAppViewportSize, getTouchCssPixelScale, isMobileDesktopMode } from '
 import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
 import { ClickInfoPanel, type CursorPosStore } from './click_info_panel'
 import { MapmodesTray } from '@ui/rightbar/mapmodes_tray'
+import type {
+  MapmodeSettingsContextProps,
+  MapmodeSettingsKey,
+} from '@ui/rightbar/mapmodes/mapmode_settings_popout'
 import { MapViewerHUD } from '@ui/topbar/map_viewer_hud'
+import type { MapDisplaySettingsContentProps } from '@ui/topbar/map_display_settings_drawer'
 import { useMapClearance } from './use_map_clearance'
 import {
+  applyLiveMapCameraPatch,
   getMapPositionLocked,
   registerLiveMapViewResetter,
   useMapViewState,
@@ -34,6 +40,7 @@ import { useElevationSpikes } from './use_elevation_spikes'
 import { useCircleOverlay } from './use_circle_overlay'
 import { useDeckLayers } from './use_deck_layers'
 import { useNelsonNativeNamesData } from './deck_native_names_layer.ts'
+import { useStatisticalRegionsData } from './deck_statistical_regions_layer.ts'
 import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
 import { useStadesterWorker } from '@framework/stadester/use_stadester_worker'
 import { useHistoricalBorders } from './use_historical_borders'
@@ -258,6 +265,11 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let [internal_flyout_open, set_internal_flyout_open] = useState(false)
   let flyout_open = (props.settingsDrawerOpen !== undefined) ? props.settingsDrawerOpen : internal_flyout_open
   let set_flyout_open = on_toggle_settings_drawer || set_internal_flyout_open
+  let [is_mobile_display_settings_foreground, set_is_mobile_display_settings_foreground] = useState<boolean>(false)
+  let flyout_open_ref = useRef<boolean>(flyout_open)
+  flyout_open_ref.current = flyout_open
+  let is_mobile_ref = useRef<boolean>(is_mobile)
+  is_mobile_ref.current = is_mobile
 
   let [disambiguation_state, set_disambiguation_state] = useState<MapDisambiguationState | null>(null)
   let [hovered_city, set_hovered_city] = useState<CityPoint | null>(null)
@@ -1277,6 +1289,18 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     year: timeline_year || 1950,
   })
   let native_names_payload = useNelsonNativeNamesData(isNativeNamesActive(historical_borders_config))
+  let statistical_regions_payload = useStatisticalRegionsData(
+    Boolean(overlay_graph_config?.enabled && overlay_graph_config?.showStatisticalRegions),
+    overlay_graph_config?.regionPreset
+  )
+  let statistical_region_continent_names = useMemo<Record<string, string>>(() => ({
+    africa: t.overlayGraph?.continentAfrica || 'Africa',
+    asia: t.overlayGraph?.continentAsia || 'Asia',
+    europe: t.overlayGraph?.continentEurope || 'Europe',
+    north_america: t.overlayGraph?.continentNorthAmerica || 'North America',
+    oceania: t.overlayGraph?.continentOceania || 'Oceania',
+    south_america: t.overlayGraph?.continentSouthAmerica || 'South America',
+  }), [t.overlayGraph])
   let pending_native_names_ready = !isNativeNamesActive(historical_borders_config) || Boolean(native_names_payload)
   let pending_raster_sig = ''
   if (Array.isArray(props.activeRasterEntries) && props.activeRasterEntries.length > 0) {
@@ -1653,10 +1677,14 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let handle_panels_closed = useCallback(
     (arg0_closed: FloatingInfoPanelItem[], arg1_remaining: FloatingInfoPanelItem[]) => {
       let has_closed_city = arg0_closed.some((arg0_p) => arg0_p.type === 'city')
+      let has_closed_display_settings = arg0_closed.some((arg0_p) => arg0_p.type === 'display_settings')
       let closed_countries = arg0_closed.filter(
         (arg0_p): arg0_p is Extract<FloatingInfoPanelItem, { type: 'country' }> => arg0_p.type === 'country'
       )
       let has_closed_rsna = arg0_closed.some((arg0_p) => arg0_p.type === 'rsna')
+
+      if (has_closed_display_settings && is_mobile_ref.current && flyout_open_ref.current)
+        set_flyout_open(false)
 
       if (has_closed_city && !arg1_remaining.some((arg0_p) => arg0_p.type === 'city')) {
         if (on_close_city_details)
@@ -1706,7 +1734,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
         }
       }
     },
-    [on_clear_countries, on_close_city_details, on_deselect_country, props.onChangeRsnaConfig, rsna_ui, set_selected_historical_feature]
+    [on_clear_countries, on_close_city_details, on_deselect_country, props.onChangeRsnaConfig, rsna_ui, set_flyout_open, set_selected_historical_feature]
   )
   close_panels_side_effect_ref.current = handle_panels_closed
 
@@ -1737,6 +1765,276 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       .filter((arg0_p): arg0_p is Extract<typeof arg0_p, { type: 'rsna' }> => arg0_p.type === 'rsna')
       .map((arg0_p) => arg0_p.territoryId)
   }, [floating_panels.openPanels])
+
+  let open_mapmode_settings_keys = useMemo(() => {
+    let keys = new Set<string>()
+    for (let i = 0; i < floating_panels.openPanels.length; i++) {
+      let panel = floating_panels.openPanels[i]
+      if (panel.type === 'mapmode_settings')
+        keys.add(panel.settingsKey)
+    }
+    return keys
+  }, [floating_panels.openPanels])
+
+  let prev_open_settings_sig_ref = useRef<string>('')
+  let on_open_mapmode_settings_keys_change = props.onOpenMapmodeSettingsKeysChange
+  useEffect(() => {
+    let arr = Array.from(open_mapmode_settings_keys).sort()
+    let sig = arr.join('|')
+    if (sig !== prev_open_settings_sig_ref.current) {
+      prev_open_settings_sig_ref.current = sig
+      if (on_open_mapmode_settings_keys_change)
+        on_open_mapmode_settings_keys_change(arr)
+    }
+  }, [on_open_mapmode_settings_keys_change, open_mapmode_settings_keys])
+
+  let handle_open_mapmode_settings = useCallback((
+    arg0_key: MapmodeSettingsKey,
+    arg1_title: string,
+    arg2_icon: string,
+    arg3_screen?: { x: number; y: number } | null,
+    arg4_toggle_if_open?: boolean
+  ) => {
+    let should_toggle = arg4_toggle_if_open !== undefined ? arg4_toggle_if_open : !is_mobile
+    floating_panels.openMapmodeSettingsPanel(arg0_key, arg1_title, arg2_icon, arg3_screen, should_toggle)
+  }, [floating_panels, is_mobile])
+
+  let register_mapmode_settings_opener = props.registerMapmodeSettingsOpener
+  useEffect(() => {
+    if (register_mapmode_settings_opener)
+      register_mapmode_settings_opener(handle_open_mapmode_settings)
+    return () => {
+      if (register_mapmode_settings_opener)
+        register_mapmode_settings_opener(null)
+    }
+  }, [handle_open_mapmode_settings, register_mapmode_settings_opener])
+
+  let active_mapmode_settings_keys_sig = useMemo(() => {
+    let active_keys: string[] = []
+    if (isAtlasOverlaysEnabled(historical_borders_config))
+      active_keys.push('atlas_overlays')
+    if (is_historical_borders_active)
+      active_keys.push('historical_borders')
+    if (stadester_config?.enabled)
+      active_keys.push('stadester')
+    if (is_rsna_active)
+      active_keys.push('rsna')
+    if (countries_mode)
+      active_keys.push('country_analysis')
+    if (heightmap_config?.enabled)
+      active_keys.push('spike_map')
+    if (circle_overlay_config?.enabled)
+      active_keys.push('circle_sizing')
+    if (overlay_graph_config?.enabled)
+      active_keys.push('overlay_graph')
+    let enabled_rids = props.enabledRasterIds || []
+    for (let i = 0; i < enabled_rids.length; i++)
+      active_keys.push(`raster:${enabled_rids[i]}`)
+    if (
+      props.activeLayerId &&
+      props.activeLayerId !== 'default_basemap' &&
+      props.activeLayerId !== 'basemap_only' &&
+      !is_rsna_active &&
+      !enabled_rids.includes(props.activeLayerId)
+    ) {
+      let cur_layer = props.dataLayers?.[props.activeLayerId]
+      if (!cur_layer || !String(cur_layer.type || '').startsWith('vector.'))
+        active_keys.push(`raster:${props.activeLayerId}`)
+    }
+    active_keys.sort()
+    return active_keys.join('|')
+  }, [
+    circle_overlay_config?.enabled,
+    countries_mode,
+    heightmap_config?.enabled,
+    historical_borders_config,
+    is_historical_borders_active,
+    is_rsna_active,
+    overlay_graph_config?.enabled,
+    props.activeLayerId,
+    props.dataLayers,
+    props.enabledRasterIds,
+    stadester_config?.enabled,
+  ])
+
+  useEffect(() => {
+    let active_set = new Set(active_mapmode_settings_keys_sig ? active_mapmode_settings_keys_sig.split('|') : [])
+    floating_panels.closeMapmodeSettingsPanelsNotIn(active_set)
+  }, [active_mapmode_settings_keys_sig, floating_panels])
+
+  let last_reset_nonce_panels_ref = useRef<number>(props.resetNonce ?? 0)
+  useEffect(() => {
+    let cur_nonce = props.resetNonce ?? 0
+    if (cur_nonce !== last_reset_nonce_panels_ref.current) {
+      last_reset_nonce_panels_ref.current = cur_nonce
+      handle_close_all_floating_panels()
+    }
+  }, [handle_close_all_floating_panels, props.resetNonce])
+
+  let on_mobile_display_settings_active_change = props.onMobileDisplaySettingsActiveChange
+  let handle_mobile_display_settings_active_change = useCallback((arg0_active: boolean) => {
+    set_is_mobile_display_settings_foreground(arg0_active)
+    if (on_mobile_display_settings_active_change)
+      on_mobile_display_settings_active_change(arg0_active)
+  }, [on_mobile_display_settings_active_change])
+
+  let close_panel_silent = floating_panels.closePanelSilent
+  let open_display_settings_panel = floating_panels.openDisplaySettingsPanel
+
+  useEffect(() => {
+    if (is_mobile && flyout_open)
+      open_display_settings_panel()
+    else
+      close_panel_silent('display_settings')
+  }, [close_panel_silent, flyout_open, is_mobile, open_display_settings_panel, props.settingsFocusNonce])
+
+  let handle_toggle_hud_settings = useCallback((arg0_next_open: boolean) => {
+    if (is_mobile) {
+      if (arg0_next_open) {
+        set_flyout_open(true)
+        open_display_settings_panel()
+      } else {
+        set_flyout_open(false)
+      }
+      return
+    }
+    set_flyout_open(arg0_next_open)
+  }, [is_mobile, open_display_settings_panel, set_flyout_open])
+
+  let handle_toggle_tooltips_cb = useCallback(() => {
+    set_show_tooltips((arg0_prev) => !arg0_prev)
+  }, [set_show_tooltips])
+
+  let display_settings_ctx = useMemo<MapDisplaySettingsContentProps>(() => ({
+    basemap,
+    legendPosition: legend_position,
+    lightMode: Boolean(props.lightMode),
+    onChangeLegendPosition: on_change_legend_position,
+    onExportSettings: props.onExportSettings,
+    onImportSettings: props.onImportSettings,
+    onResetDefaults: props.onResetDefaults,
+    onSetLightMode: props.onSetLightMode,
+    onToggleLightMode: props.onToggleLightMode,
+    onToggleTooltips: handle_toggle_tooltips_cb,
+    projection,
+    setBasemap: set_basemap,
+    setProjection: set_projection,
+    setShowGraticule: set_show_graticule,
+    showGraticule: show_graticule,
+    showTooltips: show_tooltips,
+  }), [
+    basemap,
+    handle_toggle_tooltips_cb,
+    legend_position,
+    on_change_legend_position,
+    projection,
+    props.lightMode,
+    props.onExportSettings,
+    props.onImportSettings,
+    props.onResetDefaults,
+    props.onSetLightMode,
+    props.onToggleLightMode,
+    set_basemap,
+    set_projection,
+    set_show_graticule,
+    show_graticule,
+    show_tooltips,
+  ])
+
+  let handle_set_camera_tilt = useCallback((arg0_tilt: number) => {
+    applyLiveMapCameraPatch({ pitch: arg0_tilt })
+  }, [])
+
+  let mapmode_settings_ctx = useMemo<MapmodeSettingsContextProps>(() => ({
+    activeLayerId: props.activeLayerId,
+    allCountries: (sovereign_borders_data?.features && sovereign_borders_data.features.length > 0)
+      ? (sovereign_borders_data.features as unknown as CountryFeature[])
+      : (effective_country_features.length > 0 ? effective_country_features : country_features),
+    basemap,
+    cameraTilt: camera_tilt,
+    circleOverlayConfig: circle_overlay_config,
+    countriesMode: Boolean(countries_mode),
+    countryStats: country_stats,
+    heightmapConfig: heightmap_config,
+    historicalBordersConfig: historical_borders_config,
+    isCalculatingStats: is_calculating_stats,
+    landOpacityByLayer: props.landOpacityByLayer,
+    landSurfaceMode: props.landSurfaceMode,
+    layers: props.dataLayers,
+    nonLandOpacityByLayer: props.nonLandOpacityByLayer,
+    onChangeLandOpacity: props.onChangeLandOpacity,
+    onChangeLandSurfaceMode: props.onChangeLandSurfaceMode,
+    onChangeNonLandOpacity: props.onChangeNonLandOpacity,
+    onChangeRsnaConfig: props.onChangeRsnaConfig,
+    onClearCountries: on_clear_countries || NOOP_FN,
+    onOpenOverlayGraphAppearance: on_open_overlay_graph_appearance,
+    onSetCameraTilt: handle_set_camera_tilt,
+    onToggleCountriesMode: on_toggle_countries_mode,
+    onToggleCountry: on_toggle_country || NOOP_FN,
+    onToggleRsnaBrowser: rsna_ui.toggleCatalogBrowser,
+    onUpdateRasterVisualState: props.onUpdateRasterVisualState,
+    overlayGraphConfig: overlay_graph_config,
+    primaryRasterVisualState: props.primaryRasterVisualState,
+    rasterStates: props.rasterStates,
+    rsnaBrowserOpen: rsna_ui.isCatalogBrowserOpen,
+    rsnaCatalog: rsna_result.catalog,
+    rsnaConfig: effective_rsna_cfg,
+    rsnaSliceCount: rsna_result.slice?.count ?? 0,
+    rsnaSliceUnit: rsna_result.slice?.unit,
+    selectedCountries: selected_countries || EMPTY_ARRAY,
+    setCircleOverlayConfig: set_circle_overlay_config || NOOP_FN,
+    setHeightmapConfig: set_heightmap_config || NOOP_FN,
+    setHistoricalBordersConfig: set_historical_borders_config,
+    setOverlayGraphConfig: props.setOverlayGraphConfig,
+    setStadesterConfig: set_stadester_config,
+    stadesterCityCount: worker_result.visibleCount !== undefined ? worker_result.visibleCount : (stadester_cities?.length || 0),
+    stadesterConfig: stadester_config,
+  }), [
+    basemap,
+    camera_tilt,
+    circle_overlay_config,
+    countries_mode,
+    country_features,
+    country_stats,
+    effective_country_features,
+    effective_rsna_cfg,
+    handle_set_camera_tilt,
+    heightmap_config,
+    historical_borders_config,
+    is_calculating_stats,
+    on_clear_countries,
+    on_open_overlay_graph_appearance,
+    on_toggle_countries_mode,
+    on_toggle_country,
+    overlay_graph_config,
+    props.activeLayerId,
+    props.dataLayers,
+    props.landOpacityByLayer,
+    props.landSurfaceMode,
+    props.nonLandOpacityByLayer,
+    props.onChangeLandOpacity,
+    props.onChangeLandSurfaceMode,
+    props.onChangeNonLandOpacity,
+    props.onChangeRsnaConfig,
+    props.onUpdateRasterVisualState,
+    props.primaryRasterVisualState,
+    props.rasterStates,
+    props.setOverlayGraphConfig,
+    rsna_result.catalog,
+    rsna_result.slice?.count,
+    rsna_result.slice?.unit,
+    rsna_ui.isCatalogBrowserOpen,
+    rsna_ui.toggleCatalogBrowser,
+    selected_countries,
+    set_circle_overlay_config,
+    set_heightmap_config,
+    set_historical_borders_config,
+    set_stadester_config,
+    sovereign_borders_data?.features,
+    stadester_cities?.length,
+    stadester_config,
+    worker_result.visibleCount,
+  ])
 
   if (props.activeLayerId && props.dataLayers) {
     active_layer = props.dataLayers[props.activeLayerId] || null
@@ -1839,6 +2137,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     stadesterPoints: worker_result.points,
     stadesterReconciledInWorker: worker_result.reconciledInWorker,
     stadesterSelectedCityPoint: worker_result.selectedCityPoint,
+    statisticalRegionContinentNames: statistical_region_continent_names,
+    statisticalRegionsPayload: statistical_regions_payload,
     timelineYear: timeline_year ?? 1950,
     viewState: effective_view_state,
     viewport: viewport_dims,
@@ -2149,6 +2449,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
           historicalBordersConfig={historical_borders_config}
           isCalculatingStats={is_calculating_stats}
           isSubadminBordersActive={is_subadmin_borders_active && !sovereign_borders_data}
+          mapmodeSettingsCtx={mapmode_settings_ctx}
           onCenterCoordinates={center_on_coordinates}
           onChangeYear={props.onChangeYear}
           onClearPolygon={handle_clear_polygon}
@@ -2243,7 +2544,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             drawPointsCount={draw_points.length}
             effectiveMapmodesBottom={effective_mapmodes_bottom}
             excludedCategoryIds={props.excludedCategoryIds}
-            flyoutOpen={flyout_open}
+            flyoutOpen={is_mobile ? is_mobile_display_settings_foreground : flyout_open}
             hasCanvas={has_canvas || (is_rsna_active && Boolean(rsna_result.slice))}
             hasDrawnPolygon={Boolean(drawn_polygon_feature)}
             heightmapConfig={heightmap_config}
@@ -2269,6 +2570,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             layerZOrder={props.layerZOrder}
             midpoint={midpoint}
             legendPosition={legend_position}
+            legendsVisible={props.legendsVisible}
             legendSubtitle={is_rsna_active
               ? (rsna_result.slice?.unit || rsna_result.catalog?.indicator_meta?.[effective_rsna_cfg.bucket]?.[effective_rsna_cfg.indicator]?.unit || legend_subtitle)
               : legend_subtitle}
@@ -2307,7 +2609,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             scaleType={scale_type}
             selectedCountries={selected_countries}
             setBasemap={set_basemap}
-            setFlyoutOpen={set_flyout_open}
+            setFlyoutOpen={handle_toggle_hud_settings}
             setProjection={set_projection}
             setShowGraticule={set_show_graticule}
             showGraticule={show_graticule}
@@ -2324,104 +2626,74 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
         )
       })()}
 
-      {/* Bottom Right Tray: Unified Mapmodes with Inline Settings */}
+      {/* Bottom Right Tray: Unified Mapmodes (appearance settings pop out into windows / mobile tabs) */}
       {ui_visible && (
         <MapmodesTray
           activeLayerId={props.activeLayerId}
           activeVariableSelectors={props.activeVariableSelectors}
-          allCountries={
-            (sovereign_borders_data?.features && sovereign_borders_data.features.length > 0)
-              ? (sovereign_borders_data.features as unknown as CountryFeature[])
-              : (effective_country_features.length > 0 ? effective_country_features : country_features)
-          }
           analyticsOpen={props.analyticsOpen}
           basemap={basemap}
           bordersData={sovereign_borders_data || historical_borders_result.bordersData}
           bottomClearance={effective_mapmodes_bottom}
-          legendPosition={legend_position}
-          circleOverlayConfig={circle_overlay_config}
-          countriesMode={Boolean(countries_mode)}
           countryStats={country_stats}
-          customVectorActive={Boolean(custom_vector_visible && custom_vector_features.length > 0)}
+          displaySettingsCtx={display_settings_ctx}
           enabledRasterIds={props.enabledRasterIds}
           expandedNodes={props.mapmodesExpandedNodes}
           fetchFullCityRecord={fetch_full_city_record}
           focusedPanelId={floating_panels.focusedPanelId}
-          heightmapConfig={heightmap_config}
           historicalBordersConfig={historical_borders_config}
-          setHistoricalBordersConfig={set_historical_borders_config}
           isCalculatingStats={is_calculating_stats}
           isCollapsed={props.mapmodesCollapsed}
           isLoadingLayers={props.isLoadingLayers}
+          isMobile={is_mobile}
           isSubadminBordersActive={is_subadmin_borders_active && !sovereign_borders_data}
-          landOpacityByLayer={props.landOpacityByLayer}
-          landSurfaceMode={props.landSurfaceMode}
-          layerZOrder={props.layerZOrder}
           layers={props.dataLayers}
+          legendPosition={legend_position}
           mapModes={map_modes}
-          nonLandOpacityByLayer={props.nonLandOpacityByLayer}
+          mapmodeSettingsCtx={mapmode_settings_ctx}
           onChangeExpandedNodes={props.onChangeMapmodesExpandedNodes}
-          onChangeLandOpacity={props.onChangeLandOpacity}
-          onChangeLandSurfaceMode={props.onChangeLandSurfaceMode}
-          onChangeNonLandOpacity={props.onChangeNonLandOpacity}
-          onChangeRasterOpacity={props.onChangeRasterOpacity}
-          onChangeRsnaConfig={props.onChangeRsnaConfig}
           onChangeVariableSelector={props.onChangeVariableSelector}
-          onReorderLayerZOrder={props.onReorderLayerZOrder}
-          onToggleCollapsed={props.onToggleMapmodesCollapsed}
-          onToggleRasterLayer={props.onToggleRasterLayer}
+          onClearPolygon={handle_clear_polygon}
           onCloseAllPanels={handle_close_all_floating_panels}
           onClosePanel={handle_close_floating_panel}
+          onEditPolygon={handle_edit_polygon}
           onFocusPanel={floating_panels.focusPanel}
+          onJumpToYear={(arg0_yr) => {
+            if (props.onChangeYear)
+              props.onChangeYear(arg0_yr)
+          }}
           onMapRsnaIndicator={handle_map_rsna_indicator_with_layer}
+          onMobileDisplaySettingsActiveChange={handle_mobile_display_settings_active_change}
           onOpenAnalytics={() => {
             if (!analytics_open && on_toggle_analytics)
               on_toggle_analytics()
           }}
           onOpenGlobalRsnaExplorer={rsna_ui.openCatalogBrowser}
-          onOpenOverlayGraphAppearance={on_open_overlay_graph_appearance}
+          onOpenMapmodeSettings={handle_open_mapmode_settings}
           onOpenRsnaPanel={(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus) => rsna_ui.handleSelectRsnaId(arg0_tid, arg1_screen, arg2_label, arg3_source_label, arg4_focus)}
-          onToggleRsnaBrowser={rsna_ui.toggleCatalogBrowser}
+          onSelectCity={handle_select_city_from_country}
+          onSelectCountry={handle_select_country_from_city}
+          onSelectLayer={props.onSelectLayer}
+          onToggleCollapsed={props.onToggleMapmodesCollapsed}
+          onToggleMapMode={on_toggle_map_mode}
+          onToggleRasterLayer={props.onToggleRasterLayer}
           onToggleSyncMonth={props.onToggleSyncMonth}
+          openMapmodeSettingsKeys={open_mapmode_settings_keys}
           openPanels={floating_panels.openPanels}
-          rsnaBrowserOpen={rsna_ui.isCatalogBrowserOpen}
-          rsnaCatalog={rsna_result.catalog}
+          raster={raster}
+          resetNonce={props.resetNonce}
           rsnaConfig={effective_rsna_cfg}
           rsnaGeometries={rsna_result.geometries}
-          rsnaSliceCount={rsna_result.slice?.count ?? 0}
           rsnaSliceUnit={rsna_result.slice?.unit}
-          raster={raster}
-          rasterStates={props.rasterStates}
-          resetNonce={props.resetNonce}
-          onClearCountries={on_clear_countries || NOOP_FN}
-          onClearPolygon={handle_clear_polygon}
-          onEditPolygon={handle_edit_polygon}
-          onJumpToYear={(yr) => {
-            if (props.onChangeYear)
-              props.onChangeYear(yr)
-          }}
-          onReorderMapModes={on_reorder_map_modes}
-          onSelectLayer={props.onSelectLayer}
-          onToggleCountriesMode={on_toggle_countries_mode}
-          onToggleCountry={on_toggle_country || NOOP_FN}
-          onToggleMapMode={on_toggle_map_mode}
-          onSelectCountry={handle_select_country_from_city}
-          selectedCountries={selected_countries || EMPTY_ARRAY}
-          onSelectCity={handle_select_city_from_country}
-          overlayGraphConfig={overlay_graph_config}
-          setCircleOverlayConfig={set_circle_overlay_config || NOOP_FN}
-          setHeightmapConfig={set_heightmap_config || NOOP_FN}
-          setOverlayGraphConfig={props.setOverlayGraphConfig}
+          setHistoricalBordersConfig={set_historical_borders_config}
           setStadesterConfig={set_stadester_config}
           settingsOpen={flyout_open}
           stadesterCities={stadester_cities}
-          stadesterCityCount={worker_result.visibleCount !== undefined ? worker_result.visibleCount : (stadester_cities?.length || 0)}
           stadesterConfig={stadester_config}
           storageSyncNonce={props.storageSyncNonce}
           syncMonthWithTimeline={props.syncMonthWithTimeline}
           timelineYear={timeline_year || 1950}
           userRole={props.userRole}
-          isMobile={is_mobile}
         />
       )}
     </div>

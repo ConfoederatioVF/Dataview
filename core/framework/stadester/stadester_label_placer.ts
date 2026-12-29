@@ -19,19 +19,16 @@ import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
   calcLabelWidthPxFromEm,
-  calcTop50TightPadX,
-  calcTop50TightPadY,
   compareLabelsByPriorityAsc,
   computeMiddleAlignedLabelSlot,
   computeStickyLabelSlotBox,
   estimateStringLabelWidthPx,
   isCityMarkerInViewport,
-  LABEL_COLLISION_PAD_X,
-  LABEL_COLLISION_PAD_Y,
   LABEL_DUPLICATE_NAME_RADIUS_PX,
   LABEL_SLOT_COUNT,
   normaliseLabelNameForDedup,
   resolveCapitalEnvelopeSlot,
+  resolveLabelCollisionPadding,
   resolveStandardEnvelopeSlot,
   resolveTop50FallbackSlot,
   type MiddleAlignedLabelBox,
@@ -167,6 +164,8 @@ export function placeColumnarViewportLabels (
     ? Math.max(0.5, Math.min(2.0, req.labelFontSize))
     : 1.0
   let label_pad_x = 4*label_font_scale
+  let label_padding = req.labelPadding !== false
+  let coll_pad = resolveLabelCollisionPadding(label_padding, label_font_scale)
   let pops = slice.pops
   let prefixed_national = Boolean(req.prefixedNationalLabels)
   let render_cache = getSliceRenderCache(slice, req.displayOptions)
@@ -438,7 +437,15 @@ export function placeColumnarViewportLabels (
   }
 
   let cap_label_limit = effective_max_labels
-  resetLabelCollisionGrid(window_w, window_h, Math.min(4000, Math.max(512, effective_max_labels*2)))
+  resetLabelCollisionGrid(
+    window_w,
+    window_h,
+    Math.min(4000, Math.max(512, effective_max_labels*2)),
+    coll_pad.pad_x,
+    coll_pad.pad_y,
+    coll_pad.ink_trim_x,
+    coll_pad.ink_trim_y
+  )
   let placed_cap_count = 0
   let placed_idx_set = new Set<number>()
   let placed_labels: WorkerPlacedLabel[] = []
@@ -686,8 +693,8 @@ export function placeColumnarViewportLabels (
     return false
   }
 
-  let tight_pad_x = calcTop50TightPadX(label_font_scale)
-  let tight_pad_y = calcTop50TightPadY(label_font_scale)
+  let tight_pad_x = coll_pad.tight_delta_x
+  let tight_pad_y = coll_pad.tight_delta_y
 
   for (let ci = 0; ci < t0_cands.length; ci++) {
     let cand = t0_cands[ci]
@@ -762,10 +769,10 @@ export function placeColumnarViewportLabels (
         if (b_conf.blocker_count !== 0)
           continue
         if (
-          tmp_alt_slot_box.box_x1 < tmp_slot_box.box_x2 + LABEL_COLLISION_PAD_X &&
-          tmp_alt_slot_box.box_x2 > tmp_slot_box.box_x1 - LABEL_COLLISION_PAD_X &&
-          tmp_alt_slot_box.box_y1 < tmp_slot_box.box_y2 + LABEL_COLLISION_PAD_Y &&
-          tmp_alt_slot_box.box_y2 > tmp_slot_box.box_y1 - LABEL_COLLISION_PAD_Y
+          tmp_alt_slot_box.box_x1 < tmp_slot_box.box_x2 + coll_pad.pad_x &&
+          tmp_alt_slot_box.box_x2 > tmp_slot_box.box_x1 - coll_pad.pad_x &&
+          tmp_alt_slot_box.box_y1 < tmp_slot_box.box_y2 + coll_pad.pad_y &&
+          tmp_alt_slot_box.box_y2 > tmp_slot_box.box_y1 - coll_pad.pad_y
         )
           continue
         if (

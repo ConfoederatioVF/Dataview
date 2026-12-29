@@ -13,7 +13,7 @@
 
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { OVERLAY_GRAPH_CONFIG, OVERLAY_GRAPH_REGIONAL_PRESETS } from '@common'
-import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
+import { onOverlayGraphUpdate, onServerReconnect } from '@framework/config/config_hot_reload.ts'
 import {
   normaliseOverlayGraphRegionPreset,
   type OverlayCompositorWindow,
@@ -39,6 +39,7 @@ import type {
   OverlayGraphSectorsCache,
 } from '../../server/overlay_graph_cache_types.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
+import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
 import {
   computeOverlayGraphLayout,
@@ -68,6 +69,7 @@ export interface OverlayGraphPanelProps {
   isTimelapseExporting?: boolean
   managedMode?: boolean
   mergeDropZone?: CompositorMergeZone | null
+  onCloseWindow?: (arg0_win_id: string) => void
   onDetachChart?: (arg0_win_id: string, arg1_chart_id: OverlayGraphChartId, arg2_pos?: { bottom: number; left: number }) => void
   onRegisterRect?: (arg0_win_id: string, arg1_rect: DOMRect | null, arg2_slots?: OverlayGraphSlotLayout[]) => void
   onRequestAppearance?: (arg0_anchor: { x: number; y: number }) => void
@@ -117,6 +119,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   let is_timeline_visible = arg0_props.isTimelineBarVisible !== false
   let managed_mode = Boolean(arg0_props.managedMode)
   let merge_drop_zone = arg0_props.mergeDropZone || null
+  let on_close_window = arg0_props.onCloseWindow
   let on_detach_chart = arg0_props.onDetachChart
   let on_register_rect = arg0_props.onRegisterRect
   let on_request_appearance = arg0_props.onRequestAppearance
@@ -157,6 +160,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
   }))
 
   let window_id = win_cfg?.id || 'main'
+  let overlay_surface = useUiSurfaceZ(`overlay_graph:${window_id}`, 32, { bringToFrontOnMount: true })
   let window_charts = (win_cfg && win_cfg.charts.length > 0) ? win_cfg.charts : config.chartOrder
   let is_locked = win_cfg?.locked !== undefined ? Boolean(win_cfg.locked) : Boolean(config.locked)
   let eff_bg_opacity = Math.max(0, Math.min(0.95, win_cfg?.backgroundOpacity ?? config.appearance.backgroundOpacity ?? 0))
@@ -216,13 +220,12 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       return
     let invalidate = () => {
       clearOverlayGraphClientCache()
-      set_local_store(null)
       set_store_revision((arg0_prev) => arg0_prev + 1)
     }
-    let unsub_stad = onStadesterUpdate(invalidate)
+    let unsub_og = onOverlayGraphUpdate(invalidate)
     let unsub_reconn = onServerReconnect(invalidate)
     return () => {
-      unsub_stad()
+      unsub_og()
       unsub_reconn()
     }
   }, [managed_mode])
@@ -665,6 +668,9 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
               area_window_start: arg0_year,
               cities_se: [],
               current_year: arg0_year,
+              evicted_area_series: [],
+              evicted_gdp_nw: [],
+              evicted_pop_ne: [],
               first_gdp_polity_year: null,
               first_pop_polity_year: null,
               gdp_is_continent: false,
@@ -973,6 +979,8 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
         ref={container_ref}
         data-overlay-graph-panel="true"
         data-overlay-window-id={window_id}
+        onMouseDownCapture={overlay_surface.bringToFront}
+        onPointerDownCapture={overlay_surface.bringToFront}
         onPointerEnter={() => set_is_hovered(true)}
         onPointerLeave={() => {
           set_is_hovered(false)
@@ -980,7 +988,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
         }}
         onPointerDown={handleBodyPointerDown}
         onPointerMove={handlePointerMove}
-        className={`fixed select-none font-sans ${is_dragging ? 'z-[35]' : 'z-[25]'} ${
+        className={`fixed select-none font-sans ${
           is_locked ? 'pointer-events-none' : (is_dragging ? 'cursor-grabbing' : 'cursor-grab')
         }`}
         style={{
@@ -989,6 +997,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
           height: `${panel_h}px`,
           left: `${panel_left}px`,
           width: `${panel_w}px`,
+          zIndex: overlay_surface.zIndex,
         }}
       >
         {/* Pure Transparent High-DPI Canvas */}
@@ -1060,6 +1069,22 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
                   <span>{og_t.rightClickHint}</span>
                 </>
               )}
+              {on_close_window && (
+                <button
+                  type="button"
+                  data-overlay-window-close-btn={window_id}
+                  onPointerDown={(arg0_e) => arg0_e.stopPropagation()}
+                  onClick={(arg0_e) => {
+                    arg0_e.stopPropagation()
+                    on_close_window(window_id)
+                  }}
+                  title={og_t.closeWindow || 'Close Window'}
+                  aria-label={og_t.closeWindow || 'Close Window'}
+                  className="ml-0.5 w-5 h-5 inline-flex items-center justify-center text-muted-foreground hover:text-red-400 hover:bg-muted/70 cursor-pointer shrink-0 transition-colors"
+                >
+                  <Icon name="close" size={13} />
+                </button>
+              )}
             </div>
 
             {/* Per-Slot Detach Chips (only when window holds 2+ charts) */}
@@ -1116,7 +1141,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       {/* Interactive Hover Tooltip (unlocked & idle) */}
       {effective_hover_tip && (
         <div
-          className="fixed z-[60] pointer-events-none bg-card/95 backdrop-blur-md border border-border px-2 py-1.5 shadow-xl text-xs font-sans text-card-foreground max-w-[260px]"
+          className="fixed z-[900] pointer-events-none bg-card/95 backdrop-blur-md border border-border px-2 py-1.5 shadow-xl text-xs font-sans text-card-foreground max-w-[260px]"
           style={{
             left: `${Math.min(viewport.w - 270, effective_hover_tip.x + 14)}px`,
             top: `${Math.max(8, effective_hover_tip.y - 44)}px`,

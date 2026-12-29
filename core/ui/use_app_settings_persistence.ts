@@ -72,6 +72,7 @@ export interface UseAppSettingsPersistenceOptions {
   land_surface_mode: 'raster' | 'vector'
   layer_z_order?: string[]
   legend_position: LegendPosition
+  legends_visible: boolean
   light_mode: boolean
   log_sigma: number
   manual_upload_tab: 'raster' | 'vector'
@@ -268,6 +269,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
     display: {
       basemap: opts.basemap,
       legendPosition: opts.legend_position,
+      legendsVisible: opts.legends_visible,
       lightMode: opts.light_mode,
       projection: opts.projection,
       showGraticule: opts.show_graticule,
@@ -316,7 +318,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
         ...(og_cfg.appearance || {}),
       },
       borderMode: og_cfg.borderMode || DEFAULT_OVERLAY_GRAPH_CONFIG.borderMode,
-      chartOrder: (Array.isArray(og_cfg.chartOrder) && og_cfg.chartOrder.length > 0)
+      chartOrder: Array.isArray(og_cfg.chartOrder)
         ? [...og_cfg.chartOrder]
         : [...DEFAULT_OVERLAY_GRAPH_CHART_ORDER],
       counts: {
@@ -328,11 +330,12 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       locked: Boolean(og_cfg.locked),
       position: og_cfg.position ? { ...og_cfg.position } : null,
       regionPreset: og_cfg.regionPreset || DEFAULT_OVERLAY_GRAPH_CONFIG.regionPreset || 'world',
+      showStatisticalRegions: Boolean(og_cfg.showStatisticalRegions),
       size: {
         ...DEFAULT_OVERLAY_GRAPH_CONFIG.size,
         ...(og_cfg.size || {}),
       },
-      ...(Array.isArray(og_cfg.windows) && og_cfg.windows.length > 0
+      ...(Array.isArray(og_cfg.windows)
         ? {
             windows: og_cfg.windows.map((arg0_w) => ({
               ...arg0_w,
@@ -368,6 +371,7 @@ function buildPersistedSettingsPayload (arg0_opts: UseAppSettingsPersistenceOpti
       labelGuaranteedTopN: opts.stadester_config.labelGuaranteedTopN,
       labelHalo: opts.stadester_config.labelHalo,
       labelOpacity: opts.stadester_config.labelOpacity,
+      labelPadding: opts.stadester_config.labelPadding,
       largeCityContrast: opts.stadester_config.largeCityContrast,
       maxCities: opts.stadester_config.maxCities,
       minPop: opts.stadester_config.minPop,

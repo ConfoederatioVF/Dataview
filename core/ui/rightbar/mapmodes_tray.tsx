@@ -1,24 +1,17 @@
 import React, { Suspense, lazy, useState, useMemo, useCallback, useEffect, useRef } from 'react'
 import {
-  CircleOverlayConfig,
   CityFullRecord,
   CityPoint,
   DecodedRaster,
-  HeightmapConfig,
   HistoricalBordersConfig,
   isAtlasOverlaysEnabled,
   isAtlasOverlaysLayerId,
-  isBorderStrokesAboveSettlementsActive,
-  isNativeNamesActive,
   MapModeId,
   MapModeItem,
-  OverlayGraphConfig,
-  RasterLayerVisualState,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
-import { reconcileLayerZOrder } from '@ui/map/deck_layer_z_order.ts'
-import { resolveLayerById } from '@framework/raster/use_multi_raster_pipeline.ts'
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
+import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
 import { TooltipProvider } from '@ui/components/tooltip'
 import { UserRole, isPublicBuild } from '@common'
@@ -27,19 +20,19 @@ import {
   writeLocalStorageItem,
 } from '@framework/utils/user_settings_storage.ts'
 import { useLocalisation } from '@localisation'
-import { CountryModeSettings } from './mapmodes/country_mode_settings'
 import {
-  SpikeMapSettings,
   SPIKE_RESOLUTION_OPTIONS,
   formatSpikeResolution,
   strengthToSliderPos,
   sliderPosToStrength,
 } from './mapmodes/spike_map_settings'
-import { CircleOverlaySettings } from './mapmodes/circle_overlay_settings'
 import { DatasetFolderNode } from './mapmodes/dataset_folder_node'
-import { LayerZOrderList, type LayerZOrderDisplayEntry } from './mapmodes/layer_z_order_list'
+import type {
+  MapmodeSettingsContextProps,
+  MapmodeSettingsKey,
+} from './mapmodes/mapmode_settings_popout'
+import type { MapDisplaySettingsContentProps } from '@ui/topbar/map_display_settings_drawer'
 import { MapmodeTooltip } from './mapmodes/mapmode_tooltip'
-import { OverlayGraphSettings } from './mapmodes/overlay_graph_settings'
 import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
 import type { FetchFullCityHints } from '@ui/map/use_stadester_cities'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
@@ -59,45 +52,28 @@ let MobileDetailsTabsTray = lazy(() =>
 export interface MapmodesTrayProps {
   activeLayerId?: string | null
   activeVariableSelectors?: Record<string, string | string[]>
-  allCountries: CountryFeature[]
   analyticsOpen?: boolean
   basemap?: string
   bordersData?: { features?: any[] } | null
   bottomClearance?: number
-  cameraTilt?: number
-  circleOverlayConfig: CircleOverlayConfig
-  countriesMode: boolean
   countryStats?: CountryStats | null
-  customVectorActive?: boolean
+  displaySettingsCtx?: MapDisplaySettingsContentProps
   enabledRasterIds?: string[]
   expandedNodes?: Record<string, boolean>
   fetchFullCityRecord?: (arg0_key: string, arg1_hints?: FetchFullCityHints) => Promise<CityFullRecord | null>
   focusedPanelId?: string | null
-  heightmapConfig: HeightmapConfig
   historicalBordersConfig?: HistoricalBordersConfig
   isCalculatingStats?: boolean
   isCollapsed?: boolean
   isLoadingLayers?: boolean
   isMobile?: boolean
   isSubadminBordersActive?: boolean
-  landOpacityByLayer?: Record<string, number>
-  landSurfaceMode?: 'raster' | 'vector'
-  layerZOrder?: string[]
   layers?: Record<string, ParsedDataLayer>
   legendPosition?: string
   mapModes: MapModeItem[]
-  nonLandOpacityByLayer?: Record<string, number>
-  onChangeLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
-  onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
-  onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
+  mapmodeSettingsCtx?: MapmodeSettingsContextProps
   onChangeExpandedNodes?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
-  onChangeRasterOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
-  onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
-  onToggleCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
-  onToggleRasterLayer?: (arg0_layer_id: string) => void
-  onToggleSyncMonth?: (arg0_sync: boolean) => void
-  onClearCountries: () => void
   onClearPolygon?: () => void
   onCloseAllPanels?: () => void
   onClosePanel?: (arg0_id: string) => void
@@ -105,40 +81,34 @@ export interface MapmodesTrayProps {
   onFocusPanel?: (arg0_id: string) => void
   onJumpToYear?: (arg0_year: number) => void
   onMapRsnaIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  onMobileDisplaySettingsActiveChange?: (arg0_active: boolean) => void
   onOpenAnalytics?: () => void
   onOpenGlobalRsnaExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void
+  onOpenMapmodeSettings?: (
+    arg0_key: MapmodeSettingsKey,
+    arg1_title: string,
+    arg2_icon: string,
+    arg3_screen?: { x: number; y: number } | null
+  ) => void
   onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string, arg4_focus?: { bucket?: string; indicator?: string }) => void
-  onReorderLayerZOrder?: (arg0_next_order: string[]) => void
-  onReorderMapModes: (newModes: MapModeItem[]) => void
-  onSelectCity?: (city: CityPoint) => void
-  onSelectCountry?: (arg0_state_id?: number | string, arg0_country_name?: string) => void
+  onSelectCity?: (arg0_city: CityPoint) => void
+  onSelectCountry?: (arg0_state_id?: number | string, arg1_country_name?: string) => void
   onSelectLayer?: (arg0_layer_id: string) => void
-  onSetCameraTilt?: (tilt: number) => void
-  onToggleCountriesMode?: (enabled: boolean) => void
-  onToggleCountry: (country: CountryFeature) => void
-  onToggleMapMode: (id: MapModeId) => void
-  onToggleRsnaBrowser?: () => void
+  onToggleCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
+  onToggleMapMode: (arg0_id: MapModeId) => void
+  onToggleRasterLayer?: (arg0_layer_id: string) => void
+  onToggleSyncMonth?: (arg0_sync: boolean) => void
+  openMapmodeSettingsKeys?: Set<string>
   openPanels?: FloatingInfoPanelItem[]
   raster?: DecodedRaster | null
-  rasterStates?: Record<string, RasterLayerVisualState>
   resetNonce?: number
-  rsnaBrowserOpen?: boolean
-  rsnaCatalog?: any | null
   rsnaConfig?: RsnaConfig
   rsnaGeometries?: { features?: any[] } | null
-  rsnaSliceCount?: number
   rsnaSliceUnit?: string
-  selectedCountries: CountryFeature[]
-  onOpenOverlayGraphAppearance?: () => void
-  overlayGraphConfig?: OverlayGraphConfig
-  setCircleOverlayConfig: React.Dispatch<React.SetStateAction<CircleOverlayConfig>>
-  setHeightmapConfig: React.Dispatch<React.SetStateAction<HeightmapConfig>>
   setHistoricalBordersConfig?: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
-  setOverlayGraphConfig?: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
   setStadesterConfig?: React.Dispatch<React.SetStateAction<StadesterConfig>>
   settingsOpen?: boolean
   stadesterCities?: CityPoint[]
-  stadesterCityCount?: number
   stadesterConfig?: StadesterConfig
   storageSyncNonce?: number
   syncMonthWithTimeline?: boolean
@@ -167,7 +137,7 @@ function areMapmodesTrayPropsEqual (arg0_prev: MapmodesTrayProps, arg1_next: Map
     return false
   for (let i = 0; i < prev_keys.length; i++) {
     let key = prev_keys[i]
-    if (key === 'onOpenAnalytics' || key === 'onOpenOverlayGraphAppearance' || key === 'onOpenRsnaPanel' || key === 'onJumpToYear')
+    if (key === 'onOpenAnalytics' || key === 'onOpenRsnaPanel' || key === 'onJumpToYear')
       continue
     if (!Object.is(prev_props[key], next_props[key]))
       return false
@@ -179,7 +149,28 @@ function areMapmodesTrayPropsEqual (arg0_prev: MapmodesTrayProps, arg1_next: Map
 
 
 /**
+ * Resolves the Material Icon name for a given analytical overlay mode ID.
+ *
+ * @param {MapModeId} arg0_id
+ *
+ * @returns {string}
+ */
+function iconForOverlayMode (arg0_id: MapModeId): string {
+  if (arg0_id === 'country_analysis')
+    return 'public'
+  if (arg0_id === 'spike_map')
+    return 'landscape'
+  if (arg0_id === 'circle_sizing')
+    return 'bubble_chart'
+  if (arg0_id === 'overlay_graph')
+    return 'show_chart'
+  return 'tune'
+}
+
+
+/**
  * MapmodesTray interactive UI tray structured as a nested tree of mapmodes and overlays with a searchbar.
+ * Individual mapmode appearance settings open in popout windows (desktop) or browser-like tabs (mobile).
  *
  * @param {MapmodesTrayProps} arg0_props
  *
@@ -191,45 +182,28 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   let {
     activeLayerId: active_layer_id = null,
     activeVariableSelectors: active_variable_selectors = {},
-    allCountries: all_countries,
     analyticsOpen: analytics_open = false,
     basemap,
     bordersData: borders_data = null,
     bottomClearance: bottom_clearance,
-    cameraTilt: camera_tilt,
-    circleOverlayConfig: circle_overlay_config,
-    countriesMode: countries_mode,
     countryStats: country_stats,
-    customVectorActive: custom_vector_active = false,
+    displaySettingsCtx: display_settings_ctx,
     enabledRasterIds: enabled_raster_ids = [],
     expandedNodes: expanded_nodes_prop,
     fetchFullCityRecord: fetch_full_city_record,
     focusedPanelId: focused_panel_id = null,
-    heightmapConfig: heightmap_config,
     historicalBordersConfig: historical_borders_config,
     isCalculatingStats: is_calculating_stats,
     isCollapsed: is_collapsed_prop,
     isLoadingLayers: is_loading_layers = false,
     isMobile: is_mobile = false,
     isSubadminBordersActive: is_subadmin_borders_active = false,
-    landOpacityByLayer: land_opacity_by_layer,
-    landSurfaceMode: land_surface_mode = 'raster',
-    layerZOrder: layer_z_order = [],
     layers = {},
     legendPosition: legend_position,
     mapModes: map_modes,
-    nonLandOpacityByLayer: non_land_opacity_by_layer,
+    mapmodeSettingsCtx: mapmode_settings_ctx,
     onChangeExpandedNodes: on_change_expanded_nodes,
-    onChangeLandOpacity: on_change_land_opacity,
-    onChangeLandSurfaceMode: on_change_land_surface_mode,
-    onChangeNonLandOpacity: on_change_non_land_opacity,
-    onChangeRasterOpacity: on_change_raster_opacity,
-    onChangeRsnaConfig: on_change_rsna_config,
     onChangeVariableSelector: on_change_variable_selector,
-    onToggleCollapsed: on_toggle_collapsed,
-    onToggleRasterLayer: on_toggle_raster_layer,
-    onToggleSyncMonth: on_toggle_sync_month,
-    onClearCountries: on_clear_countries,
     onClearPolygon: on_clear_polygon,
     onCloseAllPanels: on_close_all_panels,
     onClosePanel: on_close_panel,
@@ -237,40 +211,28 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     onFocusPanel: on_focus_panel,
     onJumpToYear: on_jump_to_year,
     onMapRsnaIndicator: on_map_rsna_indicator,
+    onMobileDisplaySettingsActiveChange: on_mobile_display_settings_active_change,
     onOpenAnalytics: on_open_analytics,
     onOpenGlobalRsnaExplorer: on_open_global_rsna_explorer,
-    onOpenOverlayGraphAppearance: on_open_overlay_graph_appearance,
+    onOpenMapmodeSettings: on_open_mapmode_settings,
     onOpenRsnaPanel: on_open_rsna_panel,
-    onReorderLayerZOrder: on_reorder_layer_z_order,
-    onReorderMapModes: on_reorder_map_modes,
     onSelectCity: on_select_city,
     onSelectCountry: on_select_country,
     onSelectLayer: on_select_layer,
-    onSetCameraTilt: on_set_camera_tilt,
-    onToggleCountriesMode: on_toggle_countries_mode,
-    onToggleCountry: on_toggle_country,
+    onToggleCollapsed: on_toggle_collapsed,
     onToggleMapMode: on_toggle_map_mode,
-    onToggleRsnaBrowser: on_toggle_rsna_browser,
+    onToggleRasterLayer: on_toggle_raster_layer,
+    onToggleSyncMonth: on_toggle_sync_month,
+    openMapmodeSettingsKeys: open_mapmode_settings_keys,
     openPanels: open_panels = [],
-    overlayGraphConfig: overlay_graph_config,
     raster: raster = null,
-    rasterStates: raster_states = {},
     resetNonce: reset_nonce = 0,
-    rsnaBrowserOpen: rsna_browser_open = false,
-    rsnaCatalog: rsna_catalog = null,
     rsnaConfig: rsna_config,
     rsnaGeometries: rsna_geometries = null,
-    rsnaSliceCount: rsna_slice_count = 0,
     rsnaSliceUnit: rsna_slice_unit,
-    selectedCountries: selected_countries,
-    setCircleOverlayConfig: set_circle_overlay_config,
-    setHeightmapConfig: set_heightmap_config,
     setHistoricalBordersConfig: set_historical_borders_config,
-    setOverlayGraphConfig: set_overlay_graph_config,
     setStadesterConfig: set_stadester_config,
-    settingsOpen: settings_open = false,
     stadesterCities: stadester_cities,
-    stadesterCityCount: stadester_city_count = 0,
     stadesterConfig: stadester_config,
     storageSyncNonce: storage_sync_nonce = 0,
     syncMonthWithTimeline: sync_month_with_timeline = true,
@@ -279,7 +241,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   } = props
 
   //Declare local instance variables
-  let active_badge_class = 'inline-flex items-center text-[10px] leading-tight px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 font-mono font-medium rounded-none shrink-0'
+  let active_badge_class = 'inline-flex items-center text-[10px] leading-tight px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 font-medium tabular-nums rounded-none shrink-0'
   let active_layers_count: number
   let all_layer_entries: ParsedDataLayer[]
   let dataset_folders: Record<string, ParsedDataLayer[]>
@@ -287,19 +249,20 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   let expanded_nodes: Record<string, boolean>
   let filtered_layers: ParsedDataLayer[]
   let filtered_overlays: MapModeItem[]
-  let format_string: (template: string, ...args: any[]) => string
-  let handle_resize_left: (e: React.MouseEvent) => void
-  let handle_resize_top: (e: React.MouseEvent) => void
-  let handle_resize_top_left: (e: React.MouseEvent) => void
+  let format_string: (arg0_template: string, ...arg1_args: any[]) => string
+  let handle_resize_left: (arg0_e: React.MouseEvent) => void
+  let handle_resize_top: (arg0_e: React.MouseEvent) => void
+  let handle_resize_top_left: (arg0_e: React.MouseEvent) => void
   let is_layer_accessible: (arg0_layer: ParsedDataLayer) => boolean
   let is_mobile_details_active: boolean
   let is_tray_collapsed: boolean
   let last_panel_trigger_ref: React.MutableRefObject<number>
   let latest_panel_trigger: number
   let localisation: ReturnType<typeof useLocalisation>
-  let max_height_style: string
+  let mapmodes_surface = useUiSurfaceZ('mapmodes', 30)
   let mobile_view_mode: 'details' | 'mapmodes'
-  let open_tabs_badge_class = 'inline-flex items-center text-[10px] leading-tight px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30 hover:border-primary/60 active:bg-primary/35 font-mono font-medium rounded-none cursor-pointer shrink-0 transition-colors touch-manipulation'
+  let open_settings_label: string
+  let open_tabs_badge_class = 'inline-flex items-center text-[10px] leading-tight px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30 hover:border-primary/60 active:bg-primary/35 font-medium tabular-nums rounded-none cursor-pointer shrink-0 transition-colors touch-manipulation'
   let open_tabs_label: string
   let search_query: string
   let set_expanded_nodes: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
@@ -313,84 +276,105 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   let tray_height: number
   let tray_width: number
 
-    localisation = useLocalisation()
-    format_string = localisation.formatString
-    t = localisation.t
-    open_tabs_label = format_string((t.mapPanels as any)?.window?.openTabsCount || '£1£ Open', open_panels.length)
-    last_panel_trigger_ref = useRef<number>(0)
-    ;[mobile_view_mode, set_mobile_view_mode] = useState<'details' | 'mapmodes'>('mapmodes')
-    let [internal_is_tray_collapsed, set_internal_is_tray_collapsed] = useState<boolean>(false)
-    is_tray_collapsed = (is_collapsed_prop !== undefined) ? is_collapsed_prop : internal_is_tray_collapsed
-    set_is_tray_collapsed = on_toggle_collapsed || set_internal_is_tray_collapsed
-    latest_panel_trigger = 0
-    for (let i = 0; i < open_panels.length; i++) {
-      let trig = open_panels[i].lastTriggeredAt || 0
-      if (trig > latest_panel_trigger)
-        latest_panel_trigger = trig
+  localisation = useLocalisation()
+  format_string = localisation.formatString
+  t = localisation.t
+  open_settings_label = (t.mapmodes as any)?.openSettings || 'Appearance Settings'
+  open_tabs_label = format_string((t.mapPanels as any)?.window?.openTabsCount || '£1£ Open', open_panels.length)
+  last_panel_trigger_ref = useRef<number>(0)
+  ;[mobile_view_mode, set_mobile_view_mode] = useState<'details' | 'mapmodes'>('mapmodes')
+  let [internal_is_tray_collapsed, set_internal_is_tray_collapsed] = useState<boolean>(false)
+  is_tray_collapsed = (is_collapsed_prop !== undefined) ? is_collapsed_prop : internal_is_tray_collapsed
+  set_is_tray_collapsed = on_toggle_collapsed || set_internal_is_tray_collapsed
+  latest_panel_trigger = 0
+  for (let i = 0; i < open_panels.length; i++) {
+    let trig = open_panels[i].lastTriggeredAt || 0
+    if (trig > latest_panel_trigger)
+      latest_panel_trigger = trig
+  }
+  useEffect(() => {
+    if (!is_mobile || open_panels.length === 0) {
+      last_panel_trigger_ref.current = 0
+      set_mobile_view_mode('mapmodes')
+      return
     }
-    useEffect(() => {
-      if (!is_mobile || open_panels.length === 0) {
-        last_panel_trigger_ref.current = 0
-        set_mobile_view_mode('mapmodes')
-        return
-      }
-      if (latest_panel_trigger > last_panel_trigger_ref.current) {
-        last_panel_trigger_ref.current = latest_panel_trigger
-        set_mobile_view_mode('details')
-        set_is_tray_collapsed(false)
-      }
-    }, [is_mobile, open_panels.length, latest_panel_trigger, set_is_tray_collapsed])
-    is_mobile_details_active = Boolean(is_mobile && open_panels.length > 0 && mobile_view_mode === 'details')
-    ;[search_query, set_search_query] = useState<string>('')
-    let [internal_expanded_nodes, set_internal_expanded_nodes] = useState<Record<string, boolean>>({
-      overlays: true,
-    })
-    expanded_nodes = (expanded_nodes_prop !== undefined) ? expanded_nodes_prop : internal_expanded_nodes
-    set_expanded_nodes = on_change_expanded_nodes || set_internal_expanded_nodes
-    ;[tray_width, set_tray_width] = useState<number>(() => {
-      let saved = readLocalStorageItem('dataview_mapmodes_width')
-      let parsed = saved ? parseInt(saved, 10) : NaN
-      return Number.isFinite(parsed) ? Math.max(280, Math.min(800, parsed)) : 340
-    })
-    ;[tray_height, set_tray_height] = useState<number>(() => {
-      let saved = readLocalStorageItem('dataview_mapmodes_height')
-      let parsed = saved ? parseInt(saved, 10) : NaN
-      return Number.isFinite(parsed) ? Math.max(260, Math.min(900, parsed)) : 520
-    })
-    let last_reset_nonce_ref = useRef<number>(reset_nonce)
-    useEffect(() => {
-      if (reset_nonce !== last_reset_nonce_ref.current) {
-        last_reset_nonce_ref.current = reset_nonce
-        set_tray_width(340)
-        set_tray_height(520)
-        set_search_query('')
-        if (is_collapsed_prop === undefined)
-          set_internal_is_tray_collapsed(false)
-        if (expanded_nodes_prop === undefined)
-          set_internal_expanded_nodes({ overlays: true })
-      }
-    }, [expanded_nodes_prop, is_collapsed_prop, reset_nonce])
-    let last_storage_sync_nonce_ref = useRef<number>(storage_sync_nonce)
-    useEffect(() => {
-      if (storage_sync_nonce !== last_storage_sync_nonce_ref.current) {
-        last_storage_sync_nonce_ref.current = storage_sync_nonce
-        let saved_w = readLocalStorageItem('dataview_mapmodes_width')
-        let parsed_w = saved_w ? parseInt(saved_w, 10) : NaN
-        set_tray_width(Number.isFinite(parsed_w) ? Math.max(280, Math.min(800, parsed_w)) : 340)
-        let saved_h = readLocalStorageItem('dataview_mapmodes_height')
-        let parsed_h = saved_h ? parseInt(saved_h, 10) : NaN
-        set_tray_height(Number.isFinite(parsed_h) ? Math.max(260, Math.min(900, parsed_h)) : 520)
-      }
-    }, [storage_sync_nonce])
+    if (latest_panel_trigger > last_panel_trigger_ref.current) {
+      last_panel_trigger_ref.current = latest_panel_trigger
+      set_mobile_view_mode('details')
+      set_is_tray_collapsed(false)
+    }
+  }, [is_mobile, open_panels.length, latest_panel_trigger, set_is_tray_collapsed])
+  is_mobile_details_active = Boolean(is_mobile && open_panels.length > 0 && mobile_view_mode === 'details')
+  let active_mobile_panel_id: string | null = null
+  if (open_panels.length > 0) {
+    let focused_match = open_panels.find((arg0_p) => arg0_p.id === focused_panel_id)
+    active_mobile_panel_id = focused_match ? focused_match.id : open_panels[open_panels.length - 1].id
+  }
+  let is_mobile_display_settings_foreground = Boolean(
+    is_mobile &&
+    !analytics_open &&
+    !is_tray_collapsed &&
+    is_mobile_details_active &&
+    active_mobile_panel_id === 'display_settings'
+  )
+  let prev_display_settings_foreground_ref = useRef<boolean>(false)
+  useEffect(() => {
+    if (prev_display_settings_foreground_ref.current !== is_mobile_display_settings_foreground) {
+      prev_display_settings_foreground_ref.current = is_mobile_display_settings_foreground
+      if (on_mobile_display_settings_active_change)
+        on_mobile_display_settings_active_change(is_mobile_display_settings_foreground)
+    }
+  }, [is_mobile_display_settings_foreground, on_mobile_display_settings_active_change])
+  ;[search_query, set_search_query] = useState<string>('')
+  let [internal_expanded_nodes, set_internal_expanded_nodes] = useState<Record<string, boolean>>({
+    overlays: true,
+  })
+  expanded_nodes = (expanded_nodes_prop !== undefined) ? expanded_nodes_prop : internal_expanded_nodes
+  set_expanded_nodes = on_change_expanded_nodes || set_internal_expanded_nodes
+  ;[tray_width, set_tray_width] = useState<number>(() => {
+    let saved = readLocalStorageItem('dataview_mapmodes_width')
+    let parsed = saved ? parseInt(saved, 10) : NaN
+    return Number.isFinite(parsed) ? Math.max(280, Math.min(800, parsed)) : 340
+  })
+  ;[tray_height, set_tray_height] = useState<number>(() => {
+    let saved = readLocalStorageItem('dataview_mapmodes_height')
+    let parsed = saved ? parseInt(saved, 10) : NaN
+    return Number.isFinite(parsed) ? Math.max(260, Math.min(900, parsed)) : 520
+  })
+  let last_reset_nonce_ref = useRef<number>(reset_nonce)
+  useEffect(() => {
+    if (reset_nonce !== last_reset_nonce_ref.current) {
+      last_reset_nonce_ref.current = reset_nonce
+      set_tray_width(340)
+      set_tray_height(520)
+      set_search_query('')
+      if (is_collapsed_prop === undefined)
+        set_internal_is_tray_collapsed(false)
+      if (expanded_nodes_prop === undefined)
+        set_internal_expanded_nodes({ overlays: true })
+    }
+  }, [expanded_nodes_prop, is_collapsed_prop, reset_nonce])
+  let last_storage_sync_nonce_ref = useRef<number>(storage_sync_nonce)
+  useEffect(() => {
+    if (storage_sync_nonce !== last_storage_sync_nonce_ref.current) {
+      last_storage_sync_nonce_ref.current = storage_sync_nonce
+      let saved_w = readLocalStorageItem('dataview_mapmodes_width')
+      let parsed_w = saved_w ? parseInt(saved_w, 10) : NaN
+      set_tray_width(Number.isFinite(parsed_w) ? Math.max(280, Math.min(800, parsed_w)) : 340)
+      let saved_h = readLocalStorageItem('dataview_mapmodes_height')
+      let parsed_h = saved_h ? parseInt(saved_h, 10) : NaN
+      set_tray_height(Number.isFinite(parsed_h) ? Math.max(260, Math.min(900, parsed_h)) : 520)
+    }
+  }, [storage_sync_nonce])
 
-  handle_resize_left = function (e: React.MouseEvent) {
-    e.preventDefault()
-    e.stopPropagation()
+  handle_resize_left = function (arg0_e: React.MouseEvent) {
+    arg0_e.preventDefault()
+    arg0_e.stopPropagation()
     let start_w = tray_width
-    let start_x = e.clientX
+    let start_x = arg0_e.clientX
 
-    let on_mouse_move = function (move_e: MouseEvent) {
-      let delta_x = start_x - move_e.clientX
+    let on_mouse_move = function (arg0_move_e: MouseEvent) {
+      let delta_x = start_x - arg0_move_e.clientX
       let max_w = Math.min(800, window.innerWidth - 40)
       let next_w = Math.max(280, Math.min(max_w, start_w + delta_x))
       set_tray_width(next_w)
@@ -406,14 +390,14 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     window.addEventListener('mouseup', on_mouse_up)
   }
 
-  handle_resize_top = function (e: React.MouseEvent) {
-    e.preventDefault()
-    e.stopPropagation()
+  handle_resize_top = function (arg0_e: React.MouseEvent) {
+    arg0_e.preventDefault()
+    arg0_e.stopPropagation()
     let start_h = tray_height
-    let start_y = e.clientY
+    let start_y = arg0_e.clientY
 
-    let on_mouse_move = function (move_e: MouseEvent) {
-      let delta_y = start_y - move_e.clientY
+    let on_mouse_move = function (arg0_move_e: MouseEvent) {
+      let delta_y = start_y - arg0_move_e.clientY
       let max_h = Math.min(900, window.innerHeight - 60)
       let next_h = Math.max(260, Math.min(max_h, start_h + delta_y))
       set_tray_height(next_h)
@@ -429,17 +413,17 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     window.addEventListener('mouseup', on_mouse_up)
   }
 
-  handle_resize_top_left = function (e: React.MouseEvent) {
-    e.preventDefault()
-    e.stopPropagation()
+  handle_resize_top_left = function (arg0_e: React.MouseEvent) {
+    arg0_e.preventDefault()
+    arg0_e.stopPropagation()
     let start_h = tray_height
     let start_w = tray_width
-    let start_x = e.clientX
-    let start_y = e.clientY
+    let start_x = arg0_e.clientX
+    let start_y = arg0_e.clientY
 
-    let on_mouse_move = function (move_e: MouseEvent) {
-      let delta_x = start_x - move_e.clientX
-      let delta_y = start_y - move_e.clientY
+    let on_mouse_move = function (arg0_move_e: MouseEvent) {
+      let delta_x = start_x - arg0_move_e.clientX
+      let delta_y = start_y - arg0_move_e.clientY
       let max_h = Math.min(900, window.innerHeight - 60)
       let max_w = Math.min(800, window.innerWidth - 40)
       let next_h = Math.max(260, Math.min(max_h, start_h + delta_y))
@@ -488,14 +472,6 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   all_layer_entries = useMemo(() => {
     return Object.values(layers)
   }, [layers])
-
-  max_height_style = useMemo(() => {
-    if (analytics_open)
-      return 'calc(100dvh - 376px - 24px)'
-    if (settings_open)
-      return 'calc(100dvh - 300px - 24px)'
-    return 'calc(100dvh - 200px - 24px)'
-  }, [analytics_open, settings_open])
 
   //Filter layers by search
   filtered_layers = useMemo(() => {
@@ -580,8 +556,18 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     let list = map_modes.filter((arg0_m) => arg0_m.id !== 'default' && arg0_m.id !== 'historical_borders')
     if (!q)
       return list
-    return list.filter((arg0_m) => arg0_m.label.toLowerCase().includes(q))
-  }, [map_modes, search_query])
+    return list.filter((arg0_m) => {
+      if (arg0_m.label.toLowerCase().includes(q))
+        return true
+      if (arg0_m.id === 'overlay_graph') {
+        let og_title = (t.overlayGraph?.title || '').toLowerCase()
+        let stat_reg = (t.overlayGraph?.viewStatisticalRegions || 'View Statistical Regions').toLowerCase()
+        if (og_title.includes(q) || stat_reg.includes(q))
+          return true
+      }
+      return false
+    })
+  }, [map_modes, search_query, t.overlayGraph])
 
   //Compute active layers and overlays count
   active_layers_count = useMemo(() => {
@@ -609,11 +595,16 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   }, [active_layer_id, historical_borders_config?.enabled, historical_borders_config?.overlaysEnabled, map_modes, stadester_config?.enabled])
 
   //Return statement
+  if (is_mobile && analytics_open)
+    return null
+
   if (is_tray_collapsed) {
     return (
       <TooltipProvider delayDuration={150}>
         <div
           id="dataview-mapmodes-tray"
+          onMouseDownCapture={is_mobile ? undefined : mapmodes_surface.bringToFront}
+          onPointerDownCapture={is_mobile ? undefined : mapmodes_surface.bringToFront}
           style={{
             bottom: (bottom_clearance !== undefined)
               ? `${bottom_clearance}px`
@@ -621,8 +612,9 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
             maxWidth: is_mobile ? 'calc(100vw - 24px)' : 'calc(100vw - 40px)',
             right: '12px',
             width: is_mobile ? 'min(340px, calc(100vw - 24px))' : `${tray_width}px`,
+            zIndex: is_mobile ? 30 : mapmodes_surface.zIndex,
           }}
-          className={is_mobile ? 'fixed z-30' : 'absolute z-30'}
+          className={is_mobile ? 'fixed' : 'absolute'}
         >
           <div className="w-full flex items-center justify-between gap-1.5 px-2.5 py-1.5 bg-card/95 border border-border hover:border-primary text-card-foreground shadow-2xl rounded-none select-none font-sans group">
             <button
@@ -673,13 +665,17 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     <TooltipProvider delayDuration={150}>
       <div
         id="dataview-mapmodes-tray"
+        onMouseDownCapture={is_mobile ? undefined : mapmodes_surface.bringToFront}
+        onPointerDownCapture={is_mobile ? undefined : mapmodes_surface.bringToFront}
         style={{
           bottom: (bottom_clearance !== undefined)
             ? `${bottom_clearance}px`
             : '12px',
           height: is_mobile ? 'auto' : `${tray_height}px`,
           maxHeight: is_mobile
-            ? (is_mobile_details_active ? 'calc(var(--app-height, 100dvh) * 0.65)' : 'calc(var(--app-height, 100dvh) * 0.5)')
+            ? (is_mobile_details_active
+              ? `min(calc(var(--app-height, 100dvh) * 0.65), calc(var(--app-height, 100dvh) - ${(bottom_clearance ?? 12) + 60}px))`
+              : `min(calc(var(--app-height, 100dvh) * 0.5), calc(var(--app-height, 100dvh) - ${(bottom_clearance ?? 12) + 60}px))`)
             : (legend_position === 'bottom-right'
               ? `calc(100dvh - ${(bottom_clearance !== undefined ? bottom_clearance : 12) + 240 + 24}px)`
               : `calc(100dvh - ${(bottom_clearance !== undefined ? bottom_clearance : 12) + (legend_position?.startsWith('top') ? 72 : 12) + 24}px)`),
@@ -688,27 +684,25 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
           width: is_mobile
             ? (is_mobile_details_active ? 'min(360px, calc(100vw - 24px))' : 'min(340px, calc(100vw - 24px))')
             : `${tray_width}px`,
+          zIndex: is_mobile ? 30 : mapmodes_surface.zIndex,
         }}
         className={`${
-          is_mobile ? 'fixed z-30' : 'absolute z-30'
+          is_mobile ? 'fixed' : 'absolute'
         } flex flex-col bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 space-y-2 text-[var(--body-font-size)] select-none font-sans overflow-hidden transition-colors duration-150 ease-out`}
       >
         {/* Resize Handles (Active when tray is not collapsed and not mobile) */}
         {!is_mobile && (
           <>
-            {/* Left Border Drag Handle */}
             <div
               onMouseDown={handle_resize_left}
               className="absolute left-0 top-0 bottom-0 w-2 cursor-ew-resize hover:bg-primary/40 active:bg-primary z-30 transition-colors"
               title="Drag left edge to resize width"
             />
-            {/* Top Border Drag Handle */}
             <div
               onMouseDown={handle_resize_top}
               className="absolute top-0 left-0 right-0 h-2 cursor-ns-resize hover:bg-primary/40 active:bg-primary z-30 transition-colors"
               title="Drag top edge to resize height"
             />
-            {/* Top-Left Corner Drag Handle */}
             <div
               onMouseDown={handle_resize_top_left}
               className="absolute top-0 left-0 w-3.5 h-3.5 cursor-nwse-resize hover:bg-primary active:bg-primary z-40 transition-colors flex items-center justify-center group"
@@ -718,18 +712,21 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
             </div>
           </>
         )}
+
         {/* Tray Header & Body */}
         {is_mobile_details_active ? (
           <Suspense fallback={null}>
             <MobileDetailsTabsTray
               bordersData={borders_data}
               countryStats={country_stats}
+              displaySettingsCtx={display_settings_ctx}
               fetchFullCityRecord={fetch_full_city_record}
               focusedPanelId={focused_panel_id}
               historicalBordersConfig={historical_borders_config}
               isCalculatingStats={is_calculating_stats}
               isSubadminBordersActive={is_subadmin_borders_active}
               layers={layers}
+              mapmodeSettingsCtx={mapmode_settings_ctx}
               onBackToMapmodes={() => set_mobile_view_mode('mapmodes')}
               onClearPolygon={on_clear_polygon}
               onCloseAllPanels={on_close_all_panels || (() => {})}
@@ -827,7 +824,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                 </div>
               )}
 
-              {/* Standalone Default Mapmode (Top of Pile, un-nested) */}
+              {/* Standalone Default Mapmode */}
               {default_layer && (
                 <div className="border border-border/80 bg-card/40 mb-1.5">
                   <MapmodeTooltip name={default_layer.name} unit={default_layer.unit}>
@@ -835,7 +832,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                       type="button"
                       disabled={!is_layer_accessible(default_layer)}
                       onClick={() => on_select_layer && on_select_layer(default_layer!.id)}
-                      className={`w-full flex items-center justify-between px-2 py-1.5 text-left cursor-pointer border transition-colors ${active_layer_id === default_layer.id
+                      className={`w-full h-[var(--ui-control-height)] flex items-center justify-between px-2 text-left cursor-pointer border transition-colors ${active_layer_id === default_layer.id
                           ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
                           : 'hover:bg-muted/40 text-foreground border-transparent'
                         } ${!is_layer_accessible(default_layer) ? 'opacity-40 cursor-not-allowed' : ''}`}
@@ -854,7 +851,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                         <Icon name="map" className="text-primary text-xs shrink-0" />
                         <span className="text-xs font-bold truncate">{default_layer.name}</span>
                       </div>
-                      <span className="text-[10px] text-muted-foreground uppercase font-mono">
+                      <span className="text-[10px] font-normal text-muted-foreground uppercase">
                         {active_layer_id === default_layer.id ? t.mapmodes.on : t.mapmodes.off}
                       </span>
                     </button>
@@ -873,232 +870,123 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                   expandedNodes={expanded_nodes}
                   folderLayers={arg0_folder_layers}
                   folderName={arg0_folder_name}
-                  isLayerAccessible={is_layer_accessible}
                   historicalBordersConfig={historical_borders_config}
-                  landOpacityByLayer={land_opacity_by_layer}
-                  landSurfaceMode={land_surface_mode}
-                  nonLandOpacityByLayer={non_land_opacity_by_layer}
-                  onChangeLandOpacity={on_change_land_opacity}
-                  onChangeLandSurfaceMode={on_change_land_surface_mode}
-                  onChangeNonLandOpacity={on_change_non_land_opacity}
-                  onChangeRsnaConfig={on_change_rsna_config}
+                  isLayerAccessible={is_layer_accessible}
                   onChangeVariableSelector={on_change_variable_selector}
+                  onOpenMapmodeSettings={on_open_mapmode_settings}
                   onSelectLayer={on_select_layer}
                   onToggleRasterLayer={on_toggle_raster_layer}
-                  onToggleRsnaBrowser={on_toggle_rsna_browser}
                   onToggleSyncMonth={on_toggle_sync_month}
-                  rsnaBrowserOpen={rsna_browser_open}
-                  rsnaCatalog={rsna_catalog}
-                  rsnaConfig={rsna_config}
-                  rsnaSliceCount={rsna_slice_count}
+                  openMapmodeSettingsKeys={open_mapmode_settings_keys}
                   rsnaSliceUnit={rsna_slice_unit}
                   searchQuery={search_query}
                   setHistoricalBordersConfig={set_historical_borders_config}
                   setStadesterConfig={set_stadester_config}
-                  stadesterCityCount={stadester_city_count}
                   stadesterConfig={stadester_config}
                   syncMonthWithTimeline={sync_month_with_timeline}
                   toggleNode={toggle_node}
                 />
               ))}
 
-              {/* Analytical Tools (Squished directly into the main list without historical borders redundancy) */}
+              {/* Analytical Tools (appearance settings pop out into windows / mobile tabs) */}
               {filtered_overlays.length > 0 && (
                 <div className="border border-border/80 bg-card/40">
                   <div
                     onClick={() => toggle_node('overlays')}
-                    className="flex items-center justify-between p-1.5 bg-muted/40 hover:bg-muted/70 cursor-pointer transition-colors"
+                    className="h-[var(--ui-control-height)] flex items-center justify-between px-2.5 bg-muted/40 hover:bg-muted/70 cursor-pointer transition-colors"
                   >
-                    <div className="flex items-center gap-1.5">
-                      <Icon name="build" className="text-primary text-xs" />
+                    <div className="flex items-center gap-2">
+                      <Icon name="build" size="0.9375rem" className="text-primary shrink-0" />
                       <span className="font-bold text-xs text-foreground uppercase tracking-wide">
                         {t.mapmodes.analyticalTools}
                       </span>
                     </div>
-                    <div className="flex items-center gap-1">
-                      <span className="text-[10px] text-muted-foreground font-mono">
+                    <div className="flex items-center gap-2">
+                      <span className="text-[10px] text-muted-foreground tabular-nums">
                         {filtered_overlays.length}
                       </span>
                       <Icon
                         name={expanded_nodes.overlays ? 'expand_less' : 'expand_more'}
-                        className="text-xs text-muted-foreground"
+                        size="0.9375rem"
+                        className="text-muted-foreground shrink-0"
                       />
                     </div>
                   </div>
 
                   {expanded_nodes.overlays && (
-                    <div className="p-1 space-y-1.5">
-                      {/* Draggable Z-Index Layer Order Dropdown */}
-                      {on_reorder_layer_z_order && (() => {
-                        let split_border_strokes = isBorderStrokesAboveSettlementsActive(historical_borders_config)
-                        let active_overlay_ids: string[] = []
-                        if (split_border_strokes)
-                          active_overlay_ids.push('historical_borders_strokes')
-                        if (stadester_config?.enabled)
-                          active_overlay_ids.push('stadester')
-                        if (historical_borders_config?.enabled)
-                          active_overlay_ids.push('historical_borders')
-                        if (isNativeNamesActive(historical_borders_config))
-                          active_overlay_ids.push('native_names')
-                        if (heightmap_config?.enabled)
-                          active_overlay_ids.push('spike_map')
-                        if (circle_overlay_config?.enabled)
-                          active_overlay_ids.push('circle_sizing')
-                        if (custom_vector_active)
-                          active_overlay_ids.push('custom_vector')
-                        if (active_layer_id && layers?.[active_layer_id]?.type === 'vector.rsna')
-                          active_overlay_ids.push('rsna')
-
-                        let reconciled = reconcileLayerZOrder(layer_z_order, enabled_raster_ids, active_overlay_ids)
-                        let lo_t = (t.mapmodes as any)?.layerOrder || {}
-                        let overlay_labels: Record<string, string> = {
-                          circle_sizing: map_modes.find((arg0_m) => arg0_m.id === 'circle_sizing')?.label || 'Equal-Area Circles',
-                          custom_vector: (t.sidebar as any)?.manualUpload?.vectorTab || 'Custom Vector',
-                          historical_borders: split_border_strokes
-                            ? (lo_t.borderFills || 'Atlas (Border Fills)')
-                            : ((t.mapPanels as any)?.historicalBorders?.title || 'Atlas (Borders)'),
-                          historical_borders_strokes: lo_t.borderStrokes || 'Atlas (Border Strokes)',
-                          native_names: lo_t.nativeNames || (t.mapPanels as any)?.historicalBorders?.nativeNames || 'Native Names',
-                          rsna: 'rSNA Explorer',
-                          spike_map: map_modes.find((arg0_m) => arg0_m.id === 'spike_map')?.label || '3D Elevation Spikes',
-                          stadester: layers?.stadester?.short_name || layers?.stadester?.name || 'Stadestér (Cities)',
-                        }
-                        let lo_entries: LayerZOrderDisplayEntry[] = reconciled.map((arg0_key) => {
-                          if (arg0_key.startsWith('raster:')) {
-                            let rid = arg0_key.slice('raster:'.length)
-                            let rlayer = resolveLayerById(layers, rid)
-                            let rstate = raster_states[rid]
-                            return {
-                              id: arg0_key,
-                              kind: 'raster',
-                              label: rlayer?.short_name || rlayer?.name || rid,
-                              maxOpacityPct: 100,
-                              opacityPct: Math.round(((rstate?.opacity !== undefined ? rstate.opacity : 0.85))*100),
-                            }
-                          }
-                          let ov_opacity_pct: number | undefined
-                          let ov_max_pct = 100
-                          if (arg0_key === 'stadester' && stadester_config) {
-                            ov_opacity_pct = Math.round((stadester_config.opacity ?? 0.7)*100)
-                          } else if (arg0_key === 'historical_borders' && historical_borders_config) {
-                            let max_fill = historical_borders_config.fillOpacityRange?.[1] ?? 0.5
-                            ov_max_pct = Math.max(10, Math.round(max_fill*100))
-                            ov_opacity_pct = Math.round((historical_borders_config.fillOpacity ?? 0.25)*100)
-                          } else if (arg0_key === 'spike_map' && heightmap_config) {
-                            ov_opacity_pct = Math.round((heightmap_config.opacity ?? 0.9)*100)
-                          }
-                          return {
-                            id: arg0_key,
-                            kind: 'overlay',
-                            label: overlay_labels[arg0_key] || arg0_key,
-                            maxOpacityPct: ov_max_pct,
-                            opacityPct: ov_opacity_pct,
-                          }
-                        })
-                        let handle_layer_order_opacity = (arg0_entry_id: string, arg1_opacity: number) => {
-                          let clamped = Math.max(0, Math.min(1, arg1_opacity))
-                          if (arg0_entry_id.startsWith('raster:')) {
-                            let rid = arg0_entry_id.slice('raster:'.length)
-                            if (on_change_raster_opacity)
-                              on_change_raster_opacity(rid, clamped)
-                          } else if (arg0_entry_id === 'stadester' && set_stadester_config) {
-                            set_stadester_config((arg0_prev) => ({ ...arg0_prev, opacity: clamped }))
-                          } else if (arg0_entry_id === 'historical_borders' && set_historical_borders_config) {
-                            set_historical_borders_config((arg0_prev) => ({ ...arg0_prev, fillOpacity: clamped }))
-                          } else if (arg0_entry_id === 'spike_map' && set_heightmap_config) {
-                            set_heightmap_config((arg0_prev) => ({ ...arg0_prev, opacity: clamped }))
-                          }
-                        }
-                        let lo_open = Boolean(expanded_nodes.layer_order)
-                        return (
-                          <LayerZOrderList
-                            entries={lo_entries}
-                            isOpen={lo_open}
-                            onChangeLayerOpacity={handle_layer_order_opacity}
-                            onReorder={on_reorder_layer_z_order}
-                            onToggleOpen={() => toggle_node('layer_order', lo_open)}
-                          />
-                        )
-                      })()}
-
+                    <div className="p-1 space-y-0.5">
                       {filtered_overlays.map((arg0_mode) => {
                         let is_active = arg0_mode.active
                         let display_label = (arg0_mode.id === 'overlay_graph' && t.overlayGraph?.title)
                           ? t.overlayGraph.title
                           : arg0_mode.label
+                        let settings_key = arg0_mode.id as MapmodeSettingsKey
+                        let has_popout = (
+                          arg0_mode.id === 'country_analysis' ||
+                          arg0_mode.id === 'spike_map' ||
+                          arg0_mode.id === 'circle_sizing' ||
+                          arg0_mode.id === 'overlay_graph'
+                        )
+                        let is_settings_open = Boolean(open_mapmode_settings_keys?.has(settings_key))
 
                         return (
-                          <div key={arg0_mode.id} className="space-y-1">
+                          <div key={arg0_mode.id}>
                             <MapmodeTooltip name={display_label}>
-                              <button
-                                type="button"
-                                onClick={() => on_toggle_map_mode(arg0_mode.id)}
-                                className={`w-full flex items-center justify-between px-2 py-1 text-left cursor-pointer border transition-colors ${is_active
+                              <div
+                                className={`w-full h-[var(--ui-control-height)] flex items-center justify-between gap-1.5 px-2 border transition-colors ${is_active
                                     ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
                                     : 'hover:bg-muted/40 text-foreground border-transparent'
                                   }`}
                               >
-                                <div className="flex items-center gap-2 min-w-0">
+                                <button
+                                  type="button"
+                                  data-overlay-mode-toggle={arg0_mode.id}
+                                  onClick={() => on_toggle_map_mode(arg0_mode.id)}
+                                  className="flex-1 h-full flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                                >
                                   <span className={`w-3.5 h-3.5 rounded-none border flex items-center justify-center shrink-0 ${is_active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/60'
                                     }`}>
                                     {is_active && <Icon name="check" className="text-[10px]" />}
                                   </span>
                                   <span className="text-xs truncate">{display_label}</span>
+                                </button>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="text-[10px] font-normal text-muted-foreground uppercase">
+                                    {is_active ? t.mapmodes.on : t.mapmodes.off}
+                                  </span>
+                                  {is_active && has_popout && on_open_mapmode_settings && (
+                                    <button
+                                      type="button"
+                                      data-flat-control={is_settings_open ? undefined : 'true'}
+                                      data-mapmode-settings-btn={settings_key}
+                                      onClick={(arg0_e) => {
+                                        arg0_e.stopPropagation()
+                                        let rect = arg0_e.currentTarget.getBoundingClientRect()
+                                        on_open_mapmode_settings(
+                                          settings_key,
+                                          display_label,
+                                          iconForOverlayMode(arg0_mode.id),
+                                          {
+                                            x: Math.round(rect.left - 364),
+                                            y: Math.round(rect.top),
+                                          }
+                                        )
+                                      }}
+                                      title={open_settings_label}
+                                      aria-label={`${display_label} — ${open_settings_label}`}
+                                      aria-pressed={is_settings_open}
+                                      className={`h-5 w-5 inline-flex items-center justify-center rounded-none border shrink-0 cursor-pointer transition-colors ${
+                                        is_settings_open
+                                          ? 'bg-primary text-primary-foreground border-primary'
+                                          : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+                                      }`}
+                                    >
+                                      <Icon name="settings" size="0.875rem" />
+                                    </button>
+                                  )}
                                 </div>
-                                <span className="text-[10px] text-muted-foreground uppercase">
-                                  {is_active ? t.mapmodes.on : t.mapmodes.off}
-                                </span>
-                              </button>
+                              </div>
                             </MapmodeTooltip>
-
-                            {/* Nested Overlay Settings */}
-                            {is_active && arg0_mode.id === 'country_analysis' && (
-                              <div className="mt-0.5 p-1 border-t border-border/60 bg-card/40 space-y-1 text-xs">
-                                <CountryModeSettings
-                                  allCountries={all_countries}
-                                  countriesMode={countries_mode}
-                                  countryStats={country_stats}
-                                  isCalculatingStats={is_calculating_stats}
-                                  onClearCountries={on_clear_countries}
-                                  onToggleCountriesMode={on_toggle_countries_mode}
-                                  onToggleCountry={on_toggle_country}
-                                  selectedCountries={selected_countries}
-                                />
-                              </div>
-                            )}
-
-                            {is_active && arg0_mode.id === 'spike_map' && (
-                              <div className="mt-0.5 p-1 border-t border-border/60 bg-card/40 space-y-1 text-xs">
-                                <SpikeMapSettings
-                                  cameraTilt={camera_tilt}
-                                  heightmapConfig={heightmap_config}
-                                  onSetCameraTilt={on_set_camera_tilt}
-                                  setHeightmapConfig={set_heightmap_config}
-                                />
-                              </div>
-                            )}
-
-                            {is_active && arg0_mode.id === 'circle_sizing' && (
-                              <div className="mt-0.5 p-1 border-t border-border/60 bg-card/40 space-y-1 text-xs">
-                                <CircleOverlaySettings
-                                  circleOverlayConfig={circle_overlay_config}
-                                  setCircleOverlayConfig={set_circle_overlay_config}
-                                />
-                              </div>
-                            )}
-
-                            {is_active && arg0_mode.id === 'overlay_graph' && overlay_graph_config && set_overlay_graph_config && (
-                              <div className="mt-0.5 p-1 border-t border-border/60 bg-card/40 space-y-1 text-xs">
-                                <OverlayGraphSettings
-                                  onOpenAppearance={() => {
-                                    if (on_open_overlay_graph_appearance)
-                                      on_open_overlay_graph_appearance()
-                                  }}
-                                  overlayGraphConfig={overlay_graph_config}
-                                  setOverlayGraphConfig={set_overlay_graph_config}
-                                />
-                              </div>
-                            )}
                           </div>
                         )
                       })}

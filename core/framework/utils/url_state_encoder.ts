@@ -383,6 +383,7 @@ export function buildShareUrl (
     let def_ltn = s_defaults.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N
     let def_lh = s_defaults.labelHalo ?? false
     let def_lo = s_defaults.labelOpacity ?? 1.0
+    let def_lp = s_defaults.labelPadding ?? true
     let def_hc = s_defaults.heuristicCulling ?? true
     let def_cap = s_defaults.showCapitals ?? true
     let def_cu = s_defaults.showCapitalUnderlines ?? false
@@ -426,6 +427,8 @@ export function buildShareUrl (
       st_diff.labelHalo = Boolean(snap.stadesterConfig.labelHalo)
     if (snap.stadesterConfig.labelOpacity !== undefined && Math.abs(snap.stadesterConfig.labelOpacity - def_lo) > 0.005)
       st_diff.labelOpacity = snap.stadesterConfig.labelOpacity
+    if ((snap.stadesterConfig.labelPadding ?? true) !== def_lp)
+      st_diff.labelPadding = snap.stadesterConfig.labelPadding ?? true
     if (Boolean(snap.stadesterConfig.heuristicCulling ?? true) !== def_hc)
       st_diff.heuristicCulling = Boolean(snap.stadesterConfig.heuristicCulling ?? true)
     if ((snap.stadesterConfig.showCapitals ?? true) !== def_cap)
@@ -781,22 +784,30 @@ function serialiseOverlayGraphOverrides (
   let norm_rp = normaliseOverlayGraphRegionPreset(og.regionPreset)
   if (norm_rp !== 'world')
     parts.push(`rp:${norm_rp}`)
+  if (og.showStatisticalRegions)
+    parts.push('sr:1')
   if (og.locked)
     parts.push('lk:1')
-  if (og.chartOrder && og.chartOrder.length > 0) {
-    let code_map: Record<string, string> = {
-      area: 'a',
-      cities: 'c',
-      economy: 'e',
-      events: 'v',
-      gini: 'g',
-      population: 'p',
-      pyramids: 'y',
-      sectors: 's',
+  if (Array.isArray(og.windows) && og.windows.length === 0) {
+    parts.push('ord:none')
+  } else if (og.chartOrder) {
+    if (og.chartOrder.length === 0) {
+      parts.push('ord:none')
+    } else {
+      let code_map: Record<string, string> = {
+        area: 'a',
+        cities: 'c',
+        economy: 'e',
+        events: 'v',
+        gini: 'g',
+        population: 'p',
+        pyramids: 'y',
+        sectors: 's',
+      }
+      let ord_str = og.chartOrder.map((arg0_id) => code_map[arg0_id] || '').join('')
+      if (ord_str.length > 0 && ord_str !== 'epgc')
+        parts.push(`ord:${ord_str}`)
     }
-    let ord_str = og.chartOrder.map((arg0_id) => code_map[arg0_id] || '').join('')
-    if (ord_str.length > 0 && ord_str !== 'epgc')
-      parts.push(`ord:${ord_str}`)
   }
   if (og.eventBoxWidthPx !== undefined && Math.round(og.eventBoxWidthPx) !== (def_cfg.eventBoxWidthPx ?? 540))
     parts.push(`ebw:${Math.round(og.eventBoxWidthPx)}`)
@@ -940,6 +951,8 @@ function serialiseStadesterOverrides (arg0_stadester: Partial<StadesterConfig>):
     parts.push(`lh:${s.labelHalo ? 1 : 0}`)
   if (s.labelOpacity !== undefined)
     parts.push(`lo:${formatCompactNumber(s.labelOpacity, 2)}`)
+  if (s.labelPadding !== undefined)
+    parts.push(`lp:${s.labelPadding ? 1 : 0}`)
   if (s.heuristicCulling !== undefined)
     parts.push(`hc:${s.heuristicCulling ? 1 : 0}`)
   if (s.showCapitals !== undefined)

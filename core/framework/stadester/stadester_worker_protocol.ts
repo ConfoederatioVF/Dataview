@@ -65,6 +65,7 @@ export interface TimelineLayoutTemplate {
   labelCollision: boolean
   labelFontSize?: number
   labelGuaranteedTopN?: number
+  labelPadding?: boolean
   largeCityContrast?: number
   opacity?: number
   populationPalette?: string
@@ -228,6 +229,7 @@ export type WorkerInMessage =
       labelCollision: boolean
       labelFontSize?: number
       labelGuaranteedTopN?: number
+      labelPadding?: boolean
       largeCityContrast?: number
       maxCities?: number
       minPop?: number
@@ -583,6 +585,7 @@ export function runPrewarmJitPasses (
     labelCollision: last_msg.labelCollision !== false,
     labelFontSize: last_msg.labelFontSize ?? 1.0,
     labelGuaranteedTopN: last_msg.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
+    labelPadding: last_msg.labelPadding !== false,
     largeCityContrast: last_msg.largeCityContrast ?? 1.0,
     maxCities: (last_msg.maxCities && last_msg.maxCities > 0) ? last_msg.maxCities : 4000,
     opacity: last_msg.opacity ?? 0.7,
@@ -648,6 +651,7 @@ export function buildColumnarLayoutRequest (
     labelCollision: msg.labelCollision !== false,
     labelFontSize: msg.labelFontSize ?? 1.0,
     labelGuaranteedTopN: msg.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
+    labelPadding: msg.labelPadding !== false,
     largeCityContrast: msg.largeCityContrast ?? 1.0,
     maxCities: max_cities_val,
     opacity: msg.opacity !== undefined ? msg.opacity : 0.7,

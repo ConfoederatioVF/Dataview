@@ -184,7 +184,7 @@ export function buildLabelTemporalViewSignature (arg0_req: ColumnarLayoutRequest
   let vz = Array.isArray(vs?.zoom) ? Number(vs.zoom[0] || 1) : Number(vs?.zoom ?? 1.2)
 
   //Return statement
-  return `${req.projection}:${vz.toFixed(2)}:${vx.toFixed(2)}:${vy.toFixed(2)}:${req.windowW}x${req.windowH}:${fs.toFixed(2)}:${top_n}:${req.heuristicCulling ? 1 : 0}:${req.showCapitals ? 1 : 0}:${req.prefixedNationalLabels ? 1 : 0}`
+  return `${req.projection}:${vz.toFixed(2)}:${vx.toFixed(2)}:${vy.toFixed(2)}:${req.windowW}x${req.windowH}:${fs.toFixed(2)}:${top_n}:${req.labelPadding !== false ? 1 : 0}:${req.heuristicCulling ? 1 : 0}:${req.showCapitals ? 1 : 0}:${req.prefixedNationalLabels ? 1 : 0}`
 }
 
 

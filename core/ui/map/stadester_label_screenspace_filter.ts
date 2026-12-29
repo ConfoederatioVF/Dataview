@@ -3,20 +3,17 @@ import {
   calcLabelFontSizePx,
   calcLabelHalfHeightPx,
   calcLabelMarkerGapPx,
-  calcTop50TightPadX,
-  calcTop50TightPadY,
   compareLabelsByPriorityAsc,
   computeMiddleAlignedLabelSlot,
   computeStickyLabelSlotBox,
   estimateStringLabelWidthPx,
   isCityMarkerInViewport,
-  LABEL_COLLISION_PAD_X,
-  LABEL_COLLISION_PAD_Y,
   LABEL_DUPLICATE_NAME_RADIUS_PX,
   LABEL_MIN_MARKER_DIST_PX,
   LABEL_VIEWPORT_EDGE_PAD_PX,
   normaliseLabelNameForDedup,
   resolveCapitalEnvelopeSlot,
+  resolveLabelCollisionPadding,
   resolveStandardEnvelopeSlot,
   resolveTop50FallbackSlot,
   type LabelHorizontalAnchor,
@@ -50,6 +47,7 @@ export interface ScreenspaceLabelFilterOptions {
   fontReady?: boolean
   isPlaying?: boolean
   labelFontSize?: number
+  labelPadding?: boolean
   nationalLabelBoxes?: ScreenspaceOccupiedBox[]
   outOccupiedBoxes?: ScreenspaceOccupiedBox[]
   previousOutput?: any[] | null
@@ -57,8 +55,6 @@ export interface ScreenspaceLabelFilterOptions {
 
 let DEG_TO_RAD = Math.PI/180
 let NAT_LABEL_CLEARANCE_GAP_PX = 4
-let NAT_LABEL_PAD_X = 3
-let NAT_LABEL_PAD_Y = 3
 
 //Reusable zero-GC scratch arrays for synchronous per-frame collision filtering and alignment
 let acc_mlat = new Float32Array(512)
@@ -215,6 +211,8 @@ export function filterStadesterLabelsInScreenspace (
   let label_font_scale = (options.labelFontSize !== undefined && Number.isFinite(options.labelFontSize))
     ? Math.max(0.5, Math.min(2.0, options.labelFontSize))
     : 1.0
+  let label_padding = options.labelPadding !== false
+  let coll_pad = resolveLabelCollisionPadding(label_padding, label_font_scale)
   let min_d2 = LABEL_MIN_MARKER_DIST_PX*LABEL_MIN_MARKER_DIST_PX
   let n = labels.length
   let pad_x = 4*label_font_scale
@@ -325,8 +323,8 @@ export function filterStadesterLabelsInScreenspace (
 
   //Playback-only hysteresis permutation, preferred horizontal side, and sticky Ring 1–4 placements (never applied on static/paused frames)
   let { eval_order, prev_anchor_by_key, prev_sticky_by_key } = buildScreenspacePlaybackOrder(ordered_labels, prev_out, is_playing)
-  let tight_pad_x = calcTop50TightPadX(label_font_scale)
-  let tight_pad_y = calcTop50TightPadY(label_font_scale)
+  let tight_pad_x = coll_pad.tight_delta_x
+  let tight_pad_y = coll_pad.tight_delta_y
 
   let projectLabelToScreen = (arg0_lbl: any): boolean => {
     let px = arg0_lbl.position[0]
@@ -545,8 +543,8 @@ export function filterStadesterLabelsInScreenspace (
       arg5_extra_pad_x?: number
     ): boolean => {
       if (enable_collision) {
-        let pad_x = LABEL_COLLISION_PAD_X + (arg5_extra_pad_x ?? 0)
-        let pad_y = LABEL_COLLISION_PAD_Y + (arg4_extra_pad_y ?? 0)
+        let pad_x = coll_pad.pad_x + (arg5_extra_pad_x ?? 0)
+        let pad_y = coll_pad.pad_y + (arg4_extra_pad_y ?? 0)
         for (let a = 0; a < acc_count; a++) {
           if (
             arg0_cx1 < acc_x2[a] + pad_x &&
@@ -570,7 +568,7 @@ export function filterStadesterLabelsInScreenspace (
       if (nat_boxes && nat_boxes.length > 0) {
         for (let e = 0; e < nat_boxes.length; e++) {
           let nb = nat_boxes[e]
-          if (arg2_cx2 > nb.x1 - NAT_LABEL_PAD_X && arg0_cx1 < nb.x2 + NAT_LABEL_PAD_X && arg3_cy2 > nb.y1 - NAT_LABEL_PAD_Y && arg1_cy1 < nb.y2 + NAT_LABEL_PAD_Y) {
+          if (arg2_cx2 > nb.x1 - coll_pad.nat_pad_x && arg0_cx1 < nb.x2 + coll_pad.nat_pad_x && arg3_cy2 > nb.y1 - coll_pad.nat_pad_y && arg1_cy1 < nb.y2 + coll_pad.nat_pad_y) {
             if (arg4_record_nat && !hit_nat_ref.box)
               hit_nat_ref.box = nb
             return false
@@ -589,8 +587,8 @@ export function filterStadesterLabelsInScreenspace (
       if (!isBoxClearOfAccBoxesOnly(arg0_cx1, arg1_cy1, arg2_cx2, arg3_cy2, 0))
         return false
       if (enable_collision) {
-        let ink_trim_x = 2.5*label_font_scale
-        let ink_trim_y = 0.75*label_font_scale
+        let ink_trim_x = coll_pad.ink_trim_x
+        let ink_trim_y = coll_pad.ink_trim_y
         let ink_x1 = arg0_cx1 + ink_trim_x
         let ink_x2 = arg2_cx2 - ink_trim_x
         let ink_y1 = arg1_cy1 + ink_trim_y

@@ -79,11 +79,46 @@ export function OverlayWindowPanesSection (arg0_props: OverlayWindowPanesSection
   let chart_meta = getOverlayChartMetaMap(og_t)
   let target_idx = windows.findIndex((arg0_w) => arg0_w.id === target_window_id)
   let active_idx = target_idx >= 0 ? target_idx : 0
-  let active_win = windows[active_idx]
+  let active_win = windows[active_idx] || null
 
-  //Guard clauses
-  if (!active_win)
-    return null
+  //Guard clauses: when all windows are closed, let the user spawn a new window directly with any chart
+  if (!active_win) {
+    return (
+      <div className="space-y-2" data-overlay-window-panes-section="empty">
+        <div className="flex items-center justify-between gap-1">
+          <span className="text-muted-foreground text-xs">{og_t.activeCharts || 'Active Charts'}</span>
+          <button
+            type="button"
+            data-overlay-new-window-btn="true"
+            onClick={() => on_create_window()}
+            className="h-[var(--ui-control-height-sm)] px-2 inline-flex items-center gap-1 text-xs border border-border bg-background hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
+            title={og_t.newWindow || 'New Window'}
+          >
+            <Icon name="add_box" size={13} className="text-primary" />
+            <span>{og_t.newWindow || 'New Window'}</span>
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-1">
+          {ALL_OVERLAY_GRAPH_CHART_IDS.map((arg0_cid) => {
+            let meta = chart_meta[arg0_cid]
+            return (
+              <button
+                key={arg0_cid}
+                type="button"
+                data-overlay-win-toggle-chart={arg0_cid}
+                data-flat-control="true"
+                onClick={() => on_create_window(arg0_cid)}
+                className={`h-[var(--ui-control-height-sm)] px-1.5 inline-flex items-center gap-1 text-xs border rounded-none cursor-pointer transition-colors min-w-0 ${INACTIVE_BTN_CLASS}`}
+              >
+                <Icon name={meta.icon} size={13} className="shrink-0" />
+                <span className="truncate">{meta.label}</span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+    )
+  }
 
   let win_charts = active_win.charts
   let win_chart_set = new Set<OverlayGraphChartId>(win_charts)
@@ -95,8 +130,7 @@ export function OverlayWindowPanesSection (arg0_props: OverlayWindowPanesSection
   let handleTogglePaneInWindow = (arg0_cid: OverlayGraphChartId) => {
     if (win_chart_set.has(arg0_cid)) {
       if (win_charts.length <= 1) {
-        if (windows.length > 1)
-          on_close_window(active_win.id)
+        on_close_window(active_win.id)
         return
       }
       on_update_window(active_win.id, {
@@ -241,16 +275,14 @@ export function OverlayWindowPanesSection (arg0_props: OverlayWindowPanesSection
                       <Icon name="open_in_new" size={13} />
                     </button>
                   )}
-                  {(win_charts.length > 1 || windows.length > 1) && (
-                    <button
-                      type="button"
-                      onClick={() => handleTogglePaneInWindow(arg0_cid)}
-                      title={og_t.removePane || 'Remove pane'}
-                      className="w-[var(--ui-control-height-sm)] h-[var(--ui-control-height-sm)] inline-flex items-center justify-center text-muted-foreground hover:text-red-400 hover:bg-muted cursor-pointer"
-                    >
-                      <Icon name="close" size={13} />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleTogglePaneInWindow(arg0_cid)}
+                    title={og_t.removePane || 'Remove pane'}
+                    className="w-[var(--ui-control-height-sm)] h-[var(--ui-control-height-sm)] inline-flex items-center justify-center text-muted-foreground hover:text-red-400 hover:bg-muted cursor-pointer"
+                  >
+                    <Icon name="close" size={13} />
+                  </button>
                 </div>
               </div>
             )
@@ -283,33 +315,32 @@ export function OverlayWindowPanesSection (arg0_props: OverlayWindowPanesSection
         </div>
       </div>
 
-      {/* Merge / Close Window Actions (when multiple windows exist) */}
-      {windows.length > 1 && (
-        <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-border/60 flex-wrap">
-          {sibling_windows.map((arg0_sib) => {
-            let lbl = og_t.windowLabel ? og_t.windowLabel.replace('£1£', String(arg0_sib.idx + 1)) : `Window ${arg0_sib.idx + 1}`
-            return (
-              <button
-                key={arg0_sib.win.id}
-                type="button"
-                onClick={() => on_merge_into(active_win.id, arg0_sib.win.id)}
-                className="h-[var(--ui-control-height-sm)] px-2 inline-flex items-center gap-1 text-xs border border-border bg-background hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
-              >
-                <Icon name="merge" size={13} className="text-primary" />
-                <span>{og_t.mergeIntoWindow ? og_t.mergeIntoWindow.replace('£1£', lbl) : `Merge into ${lbl}`}</span>
-              </button>
-            )
-          })}
-          <button
-            type="button"
-            onClick={() => on_close_window(active_win.id)}
-            className="h-[var(--ui-control-height-sm)] px-2 inline-flex items-center gap-1 text-xs border border-red-500/50 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-none cursor-pointer transition-colors"
-          >
-            <Icon name="delete_outline" size={13} />
-            <span>{og_t.closeWindow || 'Close Window'}</span>
-          </button>
-        </div>
-      )}
+      {/* Merge / Close Window Actions (always allow closing active window, including the last one) */}
+      <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-border/60 flex-wrap">
+        {sibling_windows.map((arg0_sib) => {
+          let lbl = og_t.windowLabel ? og_t.windowLabel.replace('£1£', String(arg0_sib.idx + 1)) : `Window ${arg0_sib.idx + 1}`
+          return (
+            <button
+              key={arg0_sib.win.id}
+              type="button"
+              onClick={() => on_merge_into(active_win.id, arg0_sib.win.id)}
+              className="h-[var(--ui-control-height-sm)] px-2 inline-flex items-center gap-1 text-xs border border-border bg-background hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
+            >
+              <Icon name="merge" size={13} className="text-primary" />
+              <span>{og_t.mergeIntoWindow ? og_t.mergeIntoWindow.replace('£1£', lbl) : `Merge into ${lbl}`}</span>
+            </button>
+          )
+        })}
+        <button
+          type="button"
+          data-overlay-panes-close-window={active_win.id}
+          onClick={() => on_close_window(active_win.id)}
+          className="h-[var(--ui-control-height-sm)] px-2 inline-flex items-center gap-1 text-xs border border-red-500/50 bg-red-500/10 hover:bg-red-500/20 text-red-400 rounded-none cursor-pointer transition-colors"
+        >
+          <Icon name="delete_outline" size={13} />
+          <span>{og_t.closeWindow || 'Close Window'}</span>
+        </button>
+      </div>
     </div>
   )
 }

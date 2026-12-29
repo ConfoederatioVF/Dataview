@@ -6,6 +6,7 @@ import {
 } from '@framework/geopng/types.ts'
 import { UfDate, type TimelineMilestone, type UfDateObject } from '@framework/utils/uf_date.ts'
 import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
+import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
 import { Slider } from '@ui/components/slider'
 import { HistoricalDatePicker } from './historical_date_picker'
@@ -244,6 +245,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   ;[loading_pct, set_loading_pct] = useState(0)
   ;[loading_time_remaining, set_loading_time_remaining] = useState(1.8)
   ;[loading_visible, set_loading_visible] = useState(false)
+  let timeline_surface = useUiSurfaceZ('timeline', 30)
 
   compiled_schedule = useMemo(
     () => compilePlaybackSchedule(playback_scheduler.items),
@@ -1003,8 +1005,13 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   return (
     <div
       id="dataview-timelinebar-container"
-      style={container_style}
-      className={`${is_mobile ? 'fixed' : 'absolute'} z-30 pointer-events-auto select-none font-sans`}
+      onMouseDownCapture={is_mobile ? undefined : timeline_surface.bringToFront}
+      onPointerDownCapture={is_mobile ? undefined : timeline_surface.bringToFront}
+      style={{
+        ...container_style,
+        zIndex: is_mobile ? 30 : timeline_surface.zIndex,
+      }}
+      className={`${is_mobile ? 'fixed' : 'absolute'} pointer-events-auto select-none font-sans`}
     >
       <div className="relative bg-card/95 backdrop-blur-md border border-border shadow-2xl p-2.5 transition-all">
         {/* Top Header Row: Date Badge, Controls, & Settings */}

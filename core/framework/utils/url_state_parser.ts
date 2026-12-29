@@ -409,6 +409,9 @@ export function parseUrlState (
       let lo = parseNumberToken(sm.lo, 0, 1.0)
       if (lo !== undefined)
         stad_ov.labelOpacity = lo
+      let lp = parseBoolToken(sm.lp)
+      if (lp !== undefined)
+        stad_ov.labelPadding = lp
       let hc = parseBoolToken(sm.hc)
       if (hc !== undefined)
         stad_ov.heuristicCulling = hc
@@ -645,10 +648,16 @@ export function parseUrlState (
         og_ov.borderMode = ogm.bm as OverlayGraphBorderMode
       if (ogm.rp)
         og_ov.regionPreset = normaliseOverlayGraphRegionPreset(ogm.rp)
+      let sr = parseBoolToken(ogm.sr)
+      if (sr !== undefined)
+        og_ov.showStatisticalRegions = sr
       let lk = parseBoolToken(ogm.lk)
       if (lk !== undefined)
         og_ov.locked = lk
-      if (ogm.ord && ogm.ord.length >= 1 && ogm.ord.length <= 8) {
+      if (ogm.ord === 'none') {
+        og_ov.chartOrder = []
+        og_ov.windows = []
+      } else if (ogm.ord && ogm.ord.length >= 1 && ogm.ord.length <= 8) {
         let code_map: Record<string, OverlayGraphChartId> = {
           a: 'area',
           c: 'cities',

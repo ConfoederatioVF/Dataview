@@ -12,18 +12,12 @@ import {
   resolveHistoricalBordersAppearance,
 } from '@framework/geopng/types.ts'
 import { resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
-import { hasConfigurableLandOpacity, hasConfigurableNonLandOpacity } from '@framework/raster/land_mask_client.ts'
 import { sortVariableSelectorOptionKeys } from '@framework/raster/legend_utils.ts'
 import { resolveEffectiveBorderStrokeColour } from '@common'
 import { Icon } from '@ui/components/icon'
-import { Slider } from '@ui/components/slider'
 import { formatLocalisedString, useLocalisation } from '@localisation'
-import { AtlasOverlaysSettings } from './atlas_overlays_settings'
-import { HistoricalBordersSettings } from './historical_borders_settings'
+import type { MapmodeSettingsKey } from './mapmode_settings_popout'
 import { MapmodeTooltip } from './mapmode_tooltip'
-import { RsnaSettings } from './rsna_settings'
-import type { RsnaConfig } from '@ui/map/use_rsna_layer'
-import { StadesterSettings } from './stadester_settings'
 
 export interface DataLayerNodeProps {
   activeLayerId: string | null
@@ -34,35 +28,32 @@ export interface DataLayerNodeProps {
   expandedNodes: Record<string, boolean>
   historicalBordersConfig?: HistoricalBordersConfig
   isLayerAccessible: (arg0_layer: ParsedDataLayer) => boolean
-  landOpacityByLayer?: Record<string, number>
-  landSurfaceMode?: 'raster' | 'vector'
   layer: ParsedDataLayer
-  nonLandOpacityByLayer?: Record<string, number>
-  onChangeLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
-  onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
-  onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
-  onChangeRsnaConfig?: React.Dispatch<React.SetStateAction<RsnaConfig>>
   onChangeVariableSelector?: (arg0_key: string, arg1_option: string | string[]) => void
+  onOpenMapmodeSettings?: (
+    arg0_key: MapmodeSettingsKey,
+    arg1_title: string,
+    arg2_icon: string,
+    arg3_screen?: { x: number; y: number } | null
+  ) => void
   onSelectLayer?: (arg0_layer_id: string) => void
   onToggleRasterLayer?: (arg0_layer_id: string) => void
-  onToggleRsnaBrowser?: () => void
   onToggleSyncMonth?: (arg0_sync: boolean) => void
-  rsnaBrowserOpen?: boolean
-  rsnaCatalog?: any | null
-  rsnaConfig?: RsnaConfig
-  rsnaSliceCount?: number
+  openMapmodeSettingsKeys?: Set<string>
   rsnaSliceUnit?: string
   searchQuery: string
   setHistoricalBordersConfig?: React.Dispatch<React.SetStateAction<HistoricalBordersConfig>>
   setStadesterConfig?: React.Dispatch<React.SetStateAction<StadesterConfig>>
-  stadesterCityCount?: number
   stadesterConfig?: StadesterConfig
   syncMonthWithTimeline?: boolean
   toggleNode: (arg0_id: string) => void
 }
 
+
 /**
  * Recursive tree node rendering a single dataset layer, folder, or multi-variable cohort selector.
+ * Individual mapmode appearance settings open in draggable/resizable popout windows (desktop)
+ * or browser-like tabs (mobile) via the settings button on active mapmodes.
  *
  * @param {DataLayerNodeProps} arg0_props
  *
@@ -78,40 +69,35 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
   let expanded_nodes = arg0_props.expandedNodes
   let historical_borders_config = arg0_props.historicalBordersConfig
   let is_layer_accessible = arg0_props.isLayerAccessible
-  let land_opacity_by_layer = arg0_props.landOpacityByLayer
-  let land_surface_mode = arg0_props.landSurfaceMode || 'raster'
   let layer = arg0_props.layer
-  let non_land_opacity_by_layer = arg0_props.nonLandOpacityByLayer
-  let on_change_land_opacity = arg0_props.onChangeLandOpacity
-  let on_change_land_surface_mode = arg0_props.onChangeLandSurfaceMode
-  let on_change_non_land_opacity = arg0_props.onChangeNonLandOpacity
-  let on_change_rsna_config = arg0_props.onChangeRsnaConfig
   let on_change_variable_selector = arg0_props.onChangeVariableSelector
+  let on_open_mapmode_settings = arg0_props.onOpenMapmodeSettings
   let on_select_layer = arg0_props.onSelectLayer
   let on_toggle_raster_layer = arg0_props.onToggleRasterLayer
-  let on_toggle_rsna_browser = arg0_props.onToggleRsnaBrowser
   let on_toggle_sync_month = arg0_props.onToggleSyncMonth
-  let rsna_browser_open = arg0_props.rsnaBrowserOpen
-  let rsna_catalog = arg0_props.rsnaCatalog
-  let rsna_config = arg0_props.rsnaConfig
-  let rsna_slice_count = arg0_props.rsnaSliceCount
+  let open_mapmode_settings_keys = arg0_props.openMapmodeSettingsKeys
   let rsna_slice_unit = arg0_props.rsnaSliceUnit
   let search_query = arg0_props.searchQuery
   let set_historical_borders_config = arg0_props.setHistoricalBordersConfig
   let set_stadester_config = arg0_props.setStadesterConfig
-  let stadester_city_count = arg0_props.stadesterCityCount ?? 0
   let stadester_config = arg0_props.stadesterConfig
   let sync_month_with_timeline = Boolean(arg0_props.syncMonthWithTimeline)
   let toggle_node = arg0_props.toggleNode
 
   //Declare local instance variables
-  let has_landward_opacity_config = hasConfigurableLandOpacity(layer)
-  let has_seaborne_opacity_config = hasConfigurableNonLandOpacity(layer)
   let has_sub_layers = Boolean(layer.sub_layers && layer.sub_layers.length > 0)
   let has_variable_selectors = Boolean(layer.variable_selectors && Object.keys(layer.variable_selectors).length > 0)
   let is_accessible = is_layer_accessible(layer)
   let is_atlas_overlays = isAtlasOverlaysLayerId(layer.id) || layer.type === 'vector.atlas_overlays'
-  let is_borders = !is_atlas_overlays && (layer.id === 'dejure_borders' || layer.id === 'defacto_borders' || layer.id === 'statistical_borders' || layer.id === 'detailed_borders' || layer.id === 'simplified_borders' || layer.type === 'vector.polygon' || layer.id.includes('borders'))
+  let is_borders = !is_atlas_overlays && (
+    layer.id === 'dejure_borders' ||
+    layer.id === 'defacto_borders' ||
+    layer.id === 'statistical_borders' ||
+    layer.id === 'detailed_borders' ||
+    layer.id === 'simplified_borders' ||
+    layer.type === 'vector.polygon' ||
+    layer.id.includes('borders')
+  )
   let is_stadester = layer.id.includes('stadester')
   let is_vector_overlay = layer.type === 'vector.points' || is_stadester || is_borders || is_atlas_overlays
   let is_toggleable_raster = Boolean(
@@ -139,6 +125,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
       on_select_layer(arg0_target_id)
   }
   let { t } = useLocalisation()
+  let open_settings_label = (t.mapmodes as any)?.openSettings || 'Appearance Settings'
 
   //Function body
   let default_stadester_dataset = resolveDefaultStadesterDataset(layer, stadester_config?.dataset)
@@ -156,64 +143,57 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
         ? (Boolean(stadester_config?.enabled) && is_stadester_dataset_match)
         : false
 
-  let show_landward_opacity = Boolean(is_active && has_landward_opacity_config && on_change_land_opacity)
-  let landward_opacity_value = has_landward_opacity_config
-    ? Math.max(0, Math.min(1, land_opacity_by_layer?.[layer.id] ?? 1))
-    : 1
-  let show_seaborne_opacity = Boolean(is_active && has_seaborne_opacity_config && on_change_non_land_opacity)
-  let seaborne_opacity_value = has_seaborne_opacity_config
-    ? Math.max(0, Math.min(1, non_land_opacity_by_layer?.[layer.id] ?? layer.non_land_opacity ?? 1))
-    : 1
-
-  let render_landward_opacity_control = function () {
-    let label = t.mapmodes.landwardOpacity || 'Landward Opacity'
+  let renderSettingsButton = function (
+    arg0_key: MapmodeSettingsKey,
+    arg1_title: string,
+    arg2_icon: string
+  ): React.ReactElement | null {
+    if (!on_open_mapmode_settings)
+      return null
+    let is_open = Boolean(open_mapmode_settings_keys?.has(arg0_key))
     return (
-      <div className="space-y-1.5" data-landward-opacity-control={layer.id}>
-        <div className="flex justify-between items-center gap-2 text-[11px]">
-          <span className="text-muted-foreground">{label}</span>
-          <span className="text-foreground font-semibold tabular-nums shrink-0">
-            {Math.round(landward_opacity_value*100)}%
-          </span>
-        </div>
-        <Slider
-          aria-label={label}
-          value={[landward_opacity_value]}
-          min={0}
-          max={1}
-          step={0.01}
-          onValueChange={([arg0_val]) => on_change_land_opacity!(layer.id, arg0_val)}
-          className="cursor-pointer"
-        />
-      </div>
+      <button
+        type="button"
+        data-flat-control={is_open ? undefined : 'true'}
+        data-mapmode-settings-btn={arg0_key}
+        onClick={(arg0_e) => {
+          arg0_e.stopPropagation()
+          let rect = arg0_e.currentTarget.getBoundingClientRect()
+          on_open_mapmode_settings!(arg0_key, arg1_title, arg2_icon, {
+            x: Math.round(rect.left - 364),
+            y: Math.round(rect.top),
+          })
+        }}
+        title={open_settings_label}
+        aria-label={`${arg1_title} — ${open_settings_label}`}
+        aria-pressed={is_open}
+        className={`h-5 w-5 inline-flex items-center justify-center rounded-none border shrink-0 cursor-pointer transition-colors ${
+          is_open
+            ? 'bg-primary text-primary-foreground border-primary'
+            : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+        }`}
+      >
+        <Icon name="settings" size="0.875rem" />
+      </button>
     )
   }
 
-  let render_seaborne_opacity_control = function () {
-    let label = t.mapmodes.seaborneOpacity || 'Seaborne Opacity'
-    return (
-      <div className="space-y-1.5" data-seaborne-opacity-control={layer.id}>
-        <div className="flex justify-between items-center gap-2 text-[11px]">
-          <span className="text-muted-foreground">{label}</span>
-          <span className="font-mono text-foreground font-semibold tabular-nums shrink-0">
-            {Math.round(seaborne_opacity_value*100)}%
-          </span>
-        </div>
-        <Slider
-          aria-label={label}
-          value={[seaborne_opacity_value]}
-          min={0}
-          max={1}
-          step={0.01}
-          onValueChange={([arg0_val]) => on_change_non_land_opacity!(layer.id, arg0_val)}
-          className="cursor-pointer"
-        />
-      </div>
-    )
-  }
+  let vector_settings_key: MapmodeSettingsKey | null = is_atlas_overlays
+    ? 'atlas_overlays'
+    : is_borders
+      ? 'historical_borders'
+      : is_stadester
+        ? 'stadester'
+        : null
+  let vector_settings_icon = is_atlas_overlays
+    ? 'layers'
+    : is_borders
+      ? 'flag'
+      : 'location_city'
 
   //Return statement
   return (
-    <div key={layer.id} className="space-y-1" style={{ paddingLeft: `${depth * 12}px` }}>
+    <div key={layer.id} className="space-y-1" style={{ paddingLeft: `${depth*12}px` }}>
       {is_vector_overlay ? (
         <div className="border border-border/70 bg-card/40 mb-1">
           <MapmodeTooltip name={layer.name} unit={layer.unit}>
@@ -286,7 +266,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   })
                 }
               }}
-              className={`flex items-center justify-between gap-2 px-2 py-1.5 text-left cursor-pointer border transition-colors ${is_overlay_active
+              className={`h-[var(--ui-control-height)] flex items-center justify-between gap-1.5 px-2 text-left cursor-pointer border transition-colors ${is_overlay_active
                   ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
                   : 'hover:bg-muted/40 text-foreground border-transparent'
                 }`}
@@ -306,73 +286,48 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                 </span>
                 <span className="text-xs truncate">{layer.name}</span>
               </div>
-              <div className="flex items-center gap-1.5 shrink-0">
-                <span className="text-[10px] text-muted-foreground font-mono">
-                  {is_overlay_active ? t.mapmodes.overlayOn : t.mapmodes.overlayOff}
-                </span>
-                {(is_stadester || is_borders || is_atlas_overlays) && (
-                  <Icon
-                    name={is_overlay_active ? 'expand_less' : 'expand_more'}
-                    className="text-xs text-muted-foreground"
-                  />
-                )}
-              </div>
+              {is_overlay_active && vector_settings_key && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {renderSettingsButton(
+                    vector_settings_key,
+                    layer.short_name || layer.name,
+                    vector_settings_icon
+                  )}
+                </div>
+              )}
             </div>
           </MapmodeTooltip>
-
-          {is_atlas_overlays && is_overlay_active && historical_borders_config && set_historical_borders_config && (
-            <div className="p-2 border-t border-border/60 bg-card/60 space-y-1 text-xs">
-              <AtlasOverlaysSettings
-                config={historical_borders_config}
-                onChangeConfig={set_historical_borders_config}
-              />
-            </div>
-          )}
-
-          {is_borders && is_overlay_active && historical_borders_config && set_historical_borders_config && (
-            <div className="p-2 border-t border-border/60 bg-card/60 space-y-1 text-xs">
-              <HistoricalBordersSettings
-                basemap={basemap}
-                config={historical_borders_config}
-                displayOptions={layer.display_options}
-                onChangeConfig={set_historical_borders_config}
-              />
-            </div>
-          )}
-
-          {is_stadester && is_overlay_active && stadester_config && set_stadester_config && (
-            <div className="p-2 border-t border-border/60 bg-card/60 space-y-1 text-xs">
-              <StadesterSettings
-                config={stadester_config}
-                layer={layer}
-                onChangeConfig={set_stadester_config}
-                cityCount={stadester_city_count}
-              />
-            </div>
-          )}
         </div>
       ) : has_sub_layers ? (
         <div>
           <div
             onClick={() => toggle_node(layer.id)}
-            className={`flex items-center justify-between px-2 py-1 cursor-pointer border transition-colors ${is_sub_active
+            className={`h-[var(--ui-control-height)] flex items-center justify-between gap-2 px-2 cursor-pointer border transition-colors ${is_sub_active
                 ? 'border-primary/60 bg-primary/10'
                 : 'border-border/60 bg-muted/30 hover:bg-muted/60'
               }`}
           >
-            <div className="flex items-center gap-1.5 min-w-0 flex-1">
-              <Icon name={is_node_expanded ? 'folder_open' : 'folder'} className="text-primary text-xs shrink-0" />
+            <div className="flex items-center gap-2 min-w-0 flex-1">
+              <Icon
+                name={is_node_expanded ? 'folder_open' : 'folder'}
+                size="0.9375rem"
+                className="text-primary shrink-0"
+              />
               <span className="text-xs font-bold text-foreground truncate">{layer.name}</span>
             </div>
-            <div className="flex items-center gap-1 shrink-0 p-0.5">
+            <div className="flex items-center gap-2 shrink-0">
               {layer.unit && (
-                <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[110px] shrink ml-1">
+                <span className="text-[10px] font-normal text-muted-foreground truncate max-w-[110px] shrink">
                   {layer.unit}
                 </span>
               )}
+              <span className="text-[10px] font-normal text-muted-foreground tabular-nums shrink-0">
+                {formatLocalisedString(layer.sub_layers!.length === 1 ? t.mapmodes.layerCount : t.mapmodes.layersCount, layer.sub_layers!.length)}
+              </span>
               <Icon
                 name={is_node_expanded ? 'expand_less' : 'expand_more'}
-                className="text-xs text-muted-foreground shrink-0"
+                size="0.9375rem"
+                className="text-muted-foreground shrink-0"
               />
             </div>
           </div>
@@ -390,21 +345,17 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   expandedNodes={expanded_nodes}
                   historicalBordersConfig={historical_borders_config}
                   isLayerAccessible={is_layer_accessible}
-                  landOpacityByLayer={land_opacity_by_layer}
-                  landSurfaceMode={land_surface_mode}
                   layer={arg0_sub}
-                  nonLandOpacityByLayer={non_land_opacity_by_layer}
-                  onChangeLandOpacity={on_change_land_opacity}
-                  onChangeLandSurfaceMode={on_change_land_surface_mode}
-                  onChangeNonLandOpacity={on_change_non_land_opacity}
                   onChangeVariableSelector={on_change_variable_selector}
+                  onOpenMapmodeSettings={on_open_mapmode_settings}
                   onSelectLayer={on_select_layer}
                   onToggleRasterLayer={on_toggle_raster_layer}
                   onToggleSyncMonth={on_toggle_sync_month}
+                  openMapmodeSettingsKeys={open_mapmode_settings_keys}
+                  rsnaSliceUnit={rsna_slice_unit}
                   searchQuery={search_query}
                   setHistoricalBordersConfig={set_historical_borders_config}
                   setStadesterConfig={set_stadester_config}
-                  stadesterCityCount={stadester_city_count}
                   stadesterConfig={stadester_config}
                   syncMonthWithTimeline={sync_month_with_timeline}
                   toggleNode={toggle_node}
@@ -413,18 +364,39 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
             </div>
           )}
         </div>
-      ) : has_variable_selectors ? (
+      ) : has_variable_selectors ? (() => {
+        let var_count = Object.keys(layer.variable_selectors!).length
+        return (
         <div>
           <MapmodeTooltip name={layer.name} unit={layer.unit}>
             <div
-              className={`flex items-center justify-between px-2 py-1 cursor-pointer border transition-colors ${is_active
+              className={`h-[var(--ui-control-height)] flex items-center justify-between gap-1.5 px-2 cursor-pointer border transition-colors ${is_active
                   ? 'bg-primary/20 border-primary text-primary font-bold shadow-xs'
                   : 'bg-muted/30 hover:bg-muted/60 border-border/60 text-foreground'
                 }`}
             >
-              <div className="flex items-center gap-1.5 min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0 flex-1 h-full">
                 <button
                   type="button"
+                  data-ui-micro="true"
+                  onClick={(arg0_e) => {
+                    arg0_e.stopPropagation()
+                    toggle_node(layer.id)
+                  }}
+                  className="inline-flex items-center justify-center w-4 h-4 shrink-0 cursor-pointer"
+                  aria-label={layer.name}
+                  aria-expanded={is_node_expanded}
+                >
+                  <Icon
+                    name={is_node_expanded ? 'folder_open' : 'folder'}
+                    size="0.9375rem"
+                    className="text-primary shrink-0"
+                  />
+                </button>
+                <button
+                  type="button"
+                  data-ui-micro="true"
+                  data-raster-layer-toggle={layer.id}
                   onClick={(arg0_e) => {
                     arg0_e.stopPropagation()
                     trigger_layer_toggle(layer.id)
@@ -449,12 +421,8 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                     if (!is_node_expanded)
                       toggle_node(layer.id)
                   }}
-                  className="flex items-center gap-1.5 min-w-0 flex-1"
+                  className="flex items-center min-w-0 flex-1 h-full"
                 >
-                  <Icon
-                    name={is_node_expanded ? 'folder_open' : 'folder'}
-                    className="text-primary text-xs shrink-0"
-                  />
                   <span className="text-xs font-bold truncate">{layer.name}</span>
                 </div>
               </div>
@@ -463,19 +431,25 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   arg0_e.stopPropagation()
                   toggle_node(layer.id)
                 }}
-                className="flex items-center gap-1 shrink-0 ml-1 cursor-pointer p-0.5"
+                className="flex items-center gap-1.5 shrink-0 cursor-pointer h-full"
               >
                 {layer.unit && (
-                  <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[110px] shrink ml-1">
+                  <span className="text-[10px] font-normal text-muted-foreground truncate max-w-[90px] shrink">
                     {layer.unit}
                   </span>
                 )}
-                <span className="text-[9px] px-1 py-0.2 bg-muted text-muted-foreground font-mono">
-                  {formatLocalisedString(t.mapmodes.varsCount, Object.keys(layer.variable_selectors!).length)}
+                <span className="text-[10px] font-normal text-muted-foreground tabular-nums shrink-0">
+                  {formatLocalisedString(var_count === 1 ? t.mapmodes.layerCount : t.mapmodes.layersCount, var_count)}
                 </span>
+                {is_active && is_toggleable_raster && renderSettingsButton(
+                  `raster:${layer.id}`,
+                  layer.short_name || layer.name,
+                  'grid_on'
+                )}
                 <Icon
                   name={is_node_expanded ? 'expand_less' : 'expand_more'}
-                  className="text-xs text-muted-foreground shrink-0"
+                  size="0.9375rem"
+                  className="text-muted-foreground shrink-0"
                 />
               </div>
             </div>
@@ -528,7 +502,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                                 if (on_change_variable_selector)
                                   on_change_variable_selector(arg0_var_key, all_keys)
                               }}
-                              className="text-[9px] text-primary hover:underline font-mono cursor-pointer"
+                              className="text-[10px] text-primary hover:underline cursor-pointer"
                             >
                               {t.mapmodes.all}
                             </button>
@@ -546,7 +520,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                             if (on_change_variable_selector)
                               on_change_variable_selector(arg0_var_key, opts[0]?.[0] ? [opts[0][0]] : [])
                           }}
-                          className="text-[9px] text-muted-foreground hover:underline font-mono cursor-pointer"
+                          className="text-[10px] text-muted-foreground hover:underline cursor-pointer"
                         >
                           {t.mapmodes.reset}
                         </button>
@@ -647,106 +621,63 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                   </span>
                 </button>
               )}
-
-              {(show_landward_opacity || show_seaborne_opacity) && (
-                <div className="p-2 border border-border/70 bg-card/60 space-y-2.5">
-                  {show_landward_opacity && render_landward_opacity_control()}
-                  {show_seaborne_opacity && render_seaborne_opacity_control()}
-                </div>
-              )}
             </div>
           )}
         </div>
-      ) : (() => {
-        let show_vector_toggle = Boolean(is_active && layer.render_modes?.includes('vector') && on_change_land_surface_mode)
-        let show_rsna_settings = Boolean(is_active && layer.type === 'vector.rsna' && rsna_config && on_change_rsna_config)
-        let has_active_inset = show_vector_toggle || show_rsna_settings || show_landward_opacity || show_seaborne_opacity
-        let display_unit = (is_active && layer.type === 'vector.rsna' && rsna_slice_unit) ? rsna_slice_unit : layer.unit
+        )
+      })() : (() => {
+        let is_rsna_layer = layer.type === 'vector.rsna'
+        let display_unit = (is_active && is_rsna_layer && rsna_slice_unit) ? rsna_slice_unit : layer.unit
+        let leaf_settings_key: MapmodeSettingsKey | null = is_rsna_layer
+          ? 'rsna'
+          : is_toggleable_raster
+            ? `raster:${layer.id}`
+            : null
+        let leaf_settings_icon = is_rsna_layer ? 'texture' : 'grid_on'
 
         return (
-          <div className={has_active_inset ? 'border border-border/70 bg-card/40' : ''}>
-            <MapmodeTooltip name={layer.name} unit={display_unit}>
+          <MapmodeTooltip name={layer.name} unit={display_unit}>
+            <div
+              className={`w-full h-[var(--ui-control-height)] flex items-center justify-between gap-1.5 px-2 border transition-colors ${is_active
+                  ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
+                  : 'hover:bg-muted/40 text-foreground border-transparent'
+                } ${!is_accessible ? 'opacity-40 cursor-not-allowed' : ''}`}
+            >
               <button
                 type="button"
                 disabled={!is_accessible}
                 data-raster-layer-toggle={layer.id}
                 onClick={() => trigger_layer_toggle(layer.id)}
-                className={`w-full flex items-center justify-between px-2 py-1 text-left cursor-pointer border transition-colors ${is_active
-                    ? 'bg-primary/20 text-primary border-primary font-bold shadow-xs'
-                    : 'hover:bg-muted/40 text-foreground border-transparent'
-                  } ${!is_accessible ? 'opacity-40 cursor-not-allowed' : ''}`}
+                className="flex-1 h-full flex items-center gap-2 min-w-0 text-left cursor-pointer disabled:cursor-not-allowed"
               >
-                <div className="flex items-center gap-2 min-w-0">
-                  <span
-                    className={`w-3.5 h-3.5 ${is_toggleable_raster ? 'rounded-none' : 'rounded-full'} border flex items-center justify-center shrink-0 transition-colors ${is_active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/60'
-                      }`}
-                  >
-                    {is_active && (
-                      is_toggleable_raster ? (
-                        <Icon name="check" className="text-[10px]" />
-                      ) : (
-                        <span className="w-1 h-1 rounded-full bg-primary-foreground" />
-                      )
-                    )}
-                  </span>
-                  <span className="text-xs truncate">{layer.name}</span>
-                </div>
+                <span
+                  className={`w-3.5 h-3.5 ${is_toggleable_raster ? 'rounded-none' : 'rounded-full'} border flex items-center justify-center shrink-0 transition-colors ${is_active ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/60'
+                    }`}
+                >
+                  {is_active && (
+                    is_toggleable_raster ? (
+                      <Icon name="check" className="text-[10px]" />
+                    ) : (
+                      <span className="w-1.5 h-1.5 rounded-full bg-primary-foreground" />
+                    )
+                  )}
+                </span>
+                <span className="text-xs truncate">{layer.name}</span>
+              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
                 {display_unit && (
-                  <span className="text-[10px] text-muted-foreground font-mono truncate max-w-[110px] shrink ml-1">
+                  <span className="text-[10px] font-normal text-muted-foreground truncate max-w-[95px]">
                     {display_unit}
                   </span>
                 )}
-              </button>
-            </MapmodeTooltip>
-
-            {show_vector_toggle && (
-              <div className="p-1.5 border-t border-border/60 bg-card/60">
-                <div className="grid grid-cols-2 border border-border/60 bg-background/60 p-0.5 text-[11px]">
-                  <button
-                    type="button"
-                    onClick={() => on_change_land_surface_mode!('raster')}
-                    className={`px-2 py-0.5 font-medium cursor-pointer transition-colors ${land_surface_mode === 'raster'
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                  >
-                    {t.hollinger?.raster || 'Raster'}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => on_change_land_surface_mode!('vector')}
-                    className={`px-2 py-0.5 font-medium cursor-pointer transition-colors ${land_surface_mode === 'vector'
-                      ? 'bg-primary text-primary-foreground'
-                      : 'text-muted-foreground hover:text-foreground'
-                      }`}
-                  >
-                    {t.hollinger?.vector || 'Vector'}
-                  </button>
-                </div>
+                {is_active && leaf_settings_key && renderSettingsButton(
+                  leaf_settings_key,
+                  layer.short_name || layer.name,
+                  leaf_settings_icon
+                )}
               </div>
-            )}
-
-            {(show_landward_opacity || show_seaborne_opacity) && (
-              <div className="p-2 border-t border-border/60 bg-card/60 space-y-2.5">
-                {show_landward_opacity && render_landward_opacity_control()}
-                {show_seaborne_opacity && render_seaborne_opacity_control()}
-              </div>
-            )}
-
-            {show_rsna_settings && (
-              <div className="p-2 border-t border-border/60 bg-card/60">
-                <RsnaSettings
-                  catalog={rsna_catalog}
-                  config={rsna_config!}
-                  isBrowserOpen={rsna_browser_open}
-                  onChangeConfig={on_change_rsna_config!}
-                  onToggleBrowser={on_toggle_rsna_browser}
-                  sliceCount={rsna_slice_count}
-                  sliceUnit={rsna_slice_unit}
-                />
-              </div>
-            )}
-          </div>
+            </div>
+          </MapmodeTooltip>
         )
       })()}
     </div>

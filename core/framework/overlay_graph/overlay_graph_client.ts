@@ -27,6 +27,12 @@ import {
   sampleContinentsAtYear,
   type IndexedContinentSeries,
 } from './overlay_graph_continents.ts'
+import {
+  buildEvictedLineSeries,
+  buildEvictedTopIndex,
+  type EvictedTopIndex,
+  type LivePolityMetricEntry,
+} from './overlay_graph_evicted.ts'
 import { shortenPolityName } from '../atlas/polity_short_names.ts'
 import { clearOverlayGraphExtraCaches } from './overlay_graph_extra_client.ts'
 
@@ -51,6 +57,7 @@ export interface IndexedOverlayGraphStore {
   cities: OverlayGraphCityCache
   continent_series: IndexedContinentSeries[]
   continent_years: number[]
+  evicted_index: EvictedTopIndex
   first_gdp_polity_year: number | null
   first_pop_polity_year: number | null
   max_world_gdp: number
@@ -71,6 +78,7 @@ export interface OverlayLineSeries {
   color: string
   current_value: number
   entity_idx: number
+  evicted?: boolean
   full_name: string
   points: OverlayLinePoint[]
   rank: number
@@ -102,6 +110,9 @@ export interface EvaluatedOverlayGraphFrame {
   area_window_start: number
   cities_se: OverlayCityBarItem[]
   current_year: number
+  evicted_area_series: OverlayLineSeries[]
+  evicted_gdp_nw: OverlayLineSeries[]
+  evicted_pop_ne: OverlayLineSeries[]
   first_gdp_polity_year: number | null
   first_pop_polity_year: number | null
   gdp_is_continent: boolean
@@ -267,12 +278,15 @@ export function buildIndexedOverlayGraphStore (
     }
   }
 
+  let evicted_index = buildEvictedTopIndex(frames)
+
   //Return statement
   return {
     border_mode: payload.border_mode,
     cities: payload.cities,
     continent_series: indexed_continents.series,
     continent_years: indexed_continents.years,
+    evicted_index,
     first_gdp_polity_year,
     first_pop_polity_year,
     max_world_gdp,
@@ -383,6 +397,7 @@ export function evaluateOverlayGraphFrame (
   //1. NW: Top N Economy (GDP PPP), line graph
   let nw_limit = Math.max(1, Math.min(50, Math.round(config.counts.nw)))
   let sw_limit = Math.max(1, Math.min(50, Math.round(config.counts.sw)))
+  let evicted_gdp_nw: OverlayLineSeries[] = []
   let gdp_is_continent = false
   let gdp_nw: OverlayLineSeries[] = []
   let gdp_window_start = polity_window_start
@@ -390,8 +405,15 @@ export function evaluateOverlayGraphFrame (
   let gini_sw: OverlayGiniBarItem[] = []
 
   if (by_gdp.length > 0) {
+    let active_gdp_top = new Set<number>()
+    let live_gdp_map = new Map<number, LivePolityMetricEntry>()
+    for (let i = 0; i < by_gdp.length; i++) {
+      let p = by_gdp[i]
+      live_gdp_map.set(p.entity_idx, { color: p.color, name: p.name, val: p.gdp })
+    }
     for (let i = 0; i < Math.min(nw_limit, by_gdp.length); i++) {
       let p = by_gdp[i]
+      active_gdp_top.add(p.entity_idx)
       let pts = extractPolityLinePoints(
         store.series_by_entity[p.entity_idx],
         pol_years,
@@ -410,6 +432,18 @@ export function evaluateOverlayGraphFrame (
         short_name: shortenPolityName(p.name),
       })
     }
+
+    evicted_gdp_nw = buildEvictedLineSeries(
+      store.series_by_entity,
+      pol_years,
+      store.evicted_index,
+      active_gdp_top,
+      live_gdp_map,
+      gdp_window_start,
+      current_year,
+      nw_limit,
+      'gdp'
+    )
 
     //2. SW: Gini of Top N by total GDP PPP, bar chart
     for (let i = 0; i < Math.min(sw_limit, by_gdp.length); i++) {
@@ -473,14 +507,22 @@ export function evaluateOverlayGraphFrame (
     gini_sw.sort((arg0_a, arg1_b) => arg1_b.gini - arg0_a.gini)
 
   //3. NE: Top N Population, line graph
+  let evicted_pop_ne: OverlayLineSeries[] = []
   let ne_limit = Math.max(1, Math.min(50, Math.round(config.counts.ne)))
   let pop_is_continent = false
   let pop_ne: OverlayLineSeries[] = []
   let pop_window_start = polity_window_start
 
   if (by_pop.length > 0) {
+    let active_pop_top = new Set<number>()
+    let live_pop_map = new Map<number, LivePolityMetricEntry>()
+    for (let i = 0; i < by_pop.length; i++) {
+      let p = by_pop[i]
+      live_pop_map.set(p.entity_idx, { color: p.color, name: p.name, val: p.pop })
+    }
     for (let i = 0; i < Math.min(ne_limit, by_pop.length); i++) {
       let p = by_pop[i]
+      active_pop_top.add(p.entity_idx)
       let pts = extractPolityLinePoints(
         store.series_by_entity[p.entity_idx],
         pol_years,
@@ -499,6 +541,18 @@ export function evaluateOverlayGraphFrame (
         short_name: shortenPolityName(p.name),
       })
     }
+
+    evicted_pop_ne = buildEvictedLineSeries(
+      store.series_by_entity,
+      pol_years,
+      store.evicted_index,
+      active_pop_top,
+      live_pop_map,
+      pop_window_start,
+      current_year,
+      ne_limit,
+      'pop'
+    )
   } else if (allow_pop_continents) {
     let cont_by_pop = sampled_continents
       .filter((arg0_c) => arg0_c.pop > 0)
@@ -539,9 +593,17 @@ export function evaluateOverlayGraphFrame (
     .sort((arg0_a, arg1_b) => arg1_b.area - arg0_a.area)
   let area_series: OverlayLineSeries[] = []
   let area_window_start = polity_window_start
+  let active_area_top = new Set<number>()
+  let live_area_map = new Map<number, LivePolityMetricEntry>()
+
+  for (let i = 0; i < by_area.length; i++) {
+    let p = by_area[i]
+    live_area_map.set(p.entity_idx, { color: p.color, name: p.name, val: p.area })
+  }
 
   for (let i = 0; i < Math.min(area_limit, by_area.length); i++) {
     let p = by_area[i]
+    active_area_top.add(p.entity_idx)
     let pts = extractPolityLinePoints(
       store.series_by_entity[p.entity_idx],
       pol_years,
@@ -561,11 +623,54 @@ export function evaluateOverlayGraphFrame (
     })
   }
 
+  let evicted_area_series = buildEvictedLineSeries(
+    store.series_by_entity,
+    pol_years,
+    store.evicted_index,
+    active_area_top,
+    live_area_map,
+    area_window_start,
+    current_year,
+    area_limit,
+    'area'
+  )
+
+  //Also retain evicted past-data curves when a non-continental line chart temporarily has 0 active polities
+  if (by_gdp.length === 0 && !allow_gdp_continents) {
+    evicted_gdp_nw = buildEvictedLineSeries(
+      store.series_by_entity,
+      pol_years,
+      store.evicted_index,
+      new Set<number>(),
+      new Map<number, LivePolityMetricEntry>(),
+      gdp_window_start,
+      current_year,
+      nw_limit,
+      'gdp'
+    )
+  }
+  if (by_pop.length === 0 && !allow_pop_continents) {
+    evicted_pop_ne = buildEvictedLineSeries(
+      store.series_by_entity,
+      pol_years,
+      store.evicted_index,
+      new Set<number>(),
+      new Map<number, LivePolityMetricEntry>(),
+      pop_window_start,
+      current_year,
+      ne_limit,
+      'pop'
+    )
+  }
+
   let result: EvaluatedOverlayGraphFrame = {
     area_series,
     area_window_start,
     cities_se,
     current_year,
+    evicted_area_series,
+    evicted_gdp_nw,
+    evicted_pop_ne,
     first_gdp_polity_year: store.first_gdp_polity_year,
     first_pop_polity_year: store.first_pop_polity_year,
     gdp_is_continent,

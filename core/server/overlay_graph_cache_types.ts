@@ -205,6 +205,16 @@ export interface OverlayGraphCacheStatus {
   events?: OverlayGraphCacheStatusEntry
   pyramids_defacto?: OverlayGraphCacheStatusEntry
   pyramids_dejure?: OverlayGraphCacheStatusEntry
+  refresh?: {
+    active_step: string | null
+    checked_at: string
+    compiling: boolean
+    is_fresh: boolean
+    last_completed_at: string | null
+    last_error: string | null
+    missing_count: number
+    stale_count: number
+  }
   sectors_defacto?: OverlayGraphCacheStatusEntry
   sectors_dejure?: OverlayGraphCacheStatusEntry
 }

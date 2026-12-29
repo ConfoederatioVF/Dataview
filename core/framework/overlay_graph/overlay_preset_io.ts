@@ -223,7 +223,7 @@ export function parseAndSanitiseOverlayPreset (
 
   if (!next_graph && !next_date) {
     return {
-      error: 'No valid Overlay Graph or Overlay Date settings found in JSON.',
+      error: 'No valid Graph Overlay or Overlay Date settings found in JSON.',
       hasDate: false,
       hasGraph: false,
     }
@@ -385,9 +385,9 @@ export function sanitiseOverlayGraphConfig (
     return out
   }
 
-  let next_chart_order = sanitiseCharts(raw.chartOrder)
-  if (next_chart_order.length === 0)
-    next_chart_order = [...(base.chartOrder || DEFAULT_OVERLAY_GRAPH_CHART_ORDER)]
+  let next_chart_order = Array.isArray(raw.chartOrder)
+    ? sanitiseCharts(raw.chartOrder)
+    : [...(base.chartOrder || DEFAULT_OVERLAY_GRAPH_CHART_ORDER)]
 
   let next_windows: OverlayCompositorWindow[] | undefined
   if (Array.isArray(raw.windows)) {
@@ -436,8 +436,7 @@ export function sanitiseOverlayGraphConfig (
         },
       })
     }
-    if (cleaned.length > 0)
-      next_windows = cleaned
+    next_windows = cleaned
   }
 
   let next_pos = base.position
@@ -477,6 +476,9 @@ export function sanitiseOverlayGraphConfig (
     locked: typeof raw.locked === 'boolean' ? raw.locked : base.locked,
     position: next_pos,
     regionPreset: normaliseOverlayGraphRegionPreset(raw.regionPreset ?? base.regionPreset),
+    showStatisticalRegions: typeof raw.showStatisticalRegions === 'boolean'
+      ? raw.showStatisticalRegions
+      : Boolean(base.showStatisticalRegions),
     size: next_size,
     ...(next_windows ? { windows: next_windows } : {}),
   }

@@ -33,7 +33,17 @@ import { handleExportRoute } from './routes/export_routes.ts'
 import { prewarmHollingerVectorAsync } from './hollinger_vector_store.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
 import { handleOgRoute } from './routes/og_routes.ts'
-import { clearOverlayGraphServerCache, getOverlayGraphVersionTokens } from './overlay_graph_service.ts'
+import { getOverlayGraphVersionTokens } from './overlay_graph_service.ts'
+import {
+  ensureOverlayGraphFreshness,
+  registerOverlayGraphRefreshListener,
+  startOverlayGraphRefreshMonitor,
+} from './overlay_graph_refresh.ts'
+import { clearRegionalMaskCaches } from './overlay_graph_region_mask.ts'
+import {
+  clearStatisticalRegionsServerCache,
+  getStatisticalRegionsVersionToken,
+} from './overlay_graph_statistical_regions.ts'
 import { handleOverlayGraphRoute } from './routes/overlay_graph_routes.ts'
 import { handleRsnaRoute } from './routes/rsna_routes.ts'
 import { handleUrlRoute } from './routes/url_routes.ts'
@@ -135,6 +145,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     overlay_graph: Record<string, string>
     sig: string
     stadester: Record<string, string>
+    statistical_regions: string
   } | null = null
   let cached_layers_combined_sig = ''
   let cached_layers_json = ''
@@ -227,6 +238,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     overlay_graph: Record<string, string>
     sig: string
     stadester: Record<string, string>
+    statistical_regions: string
   } {
     let now_ms = Date.now()
     if (!arg0_force && cached_data_versions && (now_ms - cached_data_versions.checked_at_ms) < 1500) {
@@ -234,6 +246,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         overlay_graph: cached_data_versions.overlay_graph,
         sig: cached_data_versions.sig,
         stadester: cached_data_versions.stadester,
+        statistical_regions: cached_data_versions.statistical_regions,
       }
     }
 
@@ -286,9 +299,9 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       clearStadesterLoaderCache()
       clearStadesterQueryCaches()
       clearCityMetadataCache()
-      clearOverlayGraphServerCache()
       for (let i = 0; i < swapped_stems.length; i++)
         clearCompressedCitiesCache(swapped_stems[i])
+      ensureOverlayGraphFreshness('stadester-version-change', { config_dir, force: true })
     }
 
     let overlay_graph_map = getOverlayGraphVersionTokens(stems)
@@ -296,24 +309,34 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     for (let i = 0; i < og_keys.length; i++)
       sig_parts.push(`og:${og_keys[i]}=${overlay_graph_map[og_keys[i]]}`)
 
+    let statistical_regions_token = getStatisticalRegionsVersionToken(config_dir)
+    sig_parts.push(`sr:${statistical_regions_token}`)
+
     let sig = sig_parts.join('|')
     cached_data_versions = {
       checked_at_ms: now_ms,
       overlay_graph: overlay_graph_map,
       sig,
       stadester: stadester_map,
+      statistical_regions: statistical_regions_token,
     }
 
     return {
       overlay_graph: overlay_graph_map,
       sig,
       stadester: stadester_map,
+      statistical_regions: statistical_regions_token,
     }
   }
 
   let getFreshLayersResponse = function (arg0_force?: boolean): {
     combined_sig: string
-    data_versions: { overlay_graph: Record<string, string>; sig: string; stadester: Record<string, string> }
+    data_versions: {
+      overlay_graph: Record<string, string>
+      sig: string
+      stadester: Record<string, string>
+      statistical_regions: string
+    }
     json: string
   } {
     ensureFreshLayersRegistry(arg0_force)
@@ -349,10 +372,16 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     has_scheduled_subadmin_prewarm = true
     registerSubadminRuntimeReloader(async () => {
       AtlasBordersService.clearCache()
+      clearRegionalMaskCaches()
+      clearStatisticalRegionsServerCache()
       await AtlasBordersService.ensureStateNamesFastAsync()
       AtlasBordersService.getStateById(1)
     })
     registerSubadminRefreshListener(() => {
+      cached_data_versions = null
+      clearRegionalMaskCaches()
+      clearStatisticalRegionsServerCache()
+      ensureOverlayGraphFreshness('atlas-subadmin-refresh', { config_dir, force: true })
       void (async () => {
         try {
           await prewarmSubadminV3Async({ defer_high_lods: true })
@@ -361,7 +390,11 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         } catch {}
       })()
     })
+    registerOverlayGraphRefreshListener(() => {
+      cached_data_versions = null
+    })
     startSubadminRefreshMonitor()
+    startOverlayGraphRefreshMonitor(config_dir)
 
     let sub_prewarm_timer = setTimeout(() => {
       void (async () => {

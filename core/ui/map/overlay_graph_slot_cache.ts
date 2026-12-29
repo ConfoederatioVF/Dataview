@@ -174,6 +174,7 @@ export function renderCachedChartSlot (
  * @param {number} arg4_win_start
  * @param {number} arg5_win_end
  * @param {boolean} arg6_is_log
+ * @param {OverlayLineSeries[]} [arg7_evicted_series]
  *
  * @returns {string}
  */
@@ -184,9 +185,11 @@ export function buildLinePlotBodySignature (
   arg3_plot_h: number,
   arg4_win_start: number,
   arg5_win_end: number,
-  arg6_is_log: boolean
+  arg6_is_log: boolean,
+  arg7_evicted_series?: OverlayLineSeries[]
 ): string {
   //Convert from parameters
+  let evicted_series = arg7_evicted_series || []
   let is_log = arg6_is_log
   let plot_h = Math.max(1, arg3_plot_h)
   let plot_w = Math.max(1, arg2_plot_w)
@@ -209,6 +212,14 @@ export function buildLinePlotBodySignature (
       if (v > 0 && v < min_pos) min_pos = v
     }
   }
+  for (let s = 0; s < evicted_series.length; s++) {
+    let pts = evicted_series[s].points
+    for (let p = 0; p < pts.length; p++) {
+      let v = pts[p].v
+      if (v > max_val) max_val = v
+      if (v > 0 && v < min_pos) min_pos = v
+    }
+  }
   if (max_val <= 0) max_val = 1
   if (!Number.isFinite(min_pos)) min_pos = 1
 
@@ -216,7 +227,7 @@ export function buildLinePlotBodySignature (
   let q_we = Math.round((win_end/span)*plot_w*4)
   let max_q = Math.round(Math.log10(max_val)*1000)
   let min_q = is_log ? Math.round(Math.log10(Math.max(1, min_pos))*1000) : 0
-  let parts: string[] = [arg1_static_sig, `${q_ws}:${q_we}:${max_q}:${min_q}:${series.length}`]
+  let parts: string[] = [arg1_static_sig, `${q_ws}:${q_we}:${max_q}:${min_q}:${series.length}:${evicted_series.length}`]
 
   let log_min = Math.floor(Math.log10(Math.max(1, min_pos)))
   let log_max = Math.max(log_min + 1, Math.ceil(Math.log10(Math.max(10, max_val))))
@@ -232,6 +243,24 @@ export function buildLinePlotBodySignature (
     let val_lbl = formatEuropeanAbbrev(ser.current_value, 1)
     let prev_kf_yr = pts.length >= 2 ? Math.round(pts[pts.length - 2].y) : 0
     parts.push(`${ser.rank}|${ser.short_name}|${ser.color}|${val_lbl}|${tip_y_q}|${pts.length}|${prev_kf_yr}`)
+  }
+
+  if (evicted_series.length > 0) {
+    let ev_hash = 2166136261
+    for (let s = 0; s < evicted_series.length; s++) {
+      let ser = evicted_series[s]
+      let pts = ser.points
+      let p_last = pts[pts.length - 1]
+      let tip_y_q = p_last
+        ? Math.round((is_log
+          ? (Math.log10(Math.max(1, p_last.v)) - log_min)/Math.max(0.001, log_max - log_min)
+          : p_last.v/Math.max(1e-9, max_val))*plot_h*4)
+        : 0
+      ev_hash = Math.imul(ev_hash ^ (ser.entity_idx + 1), 16777619) >>> 0
+      ev_hash = Math.imul(ev_hash ^ pts.length, 16777619) >>> 0
+      ev_hash = Math.imul(ev_hash ^ tip_y_q, 16777619) >>> 0
+    }
+    parts.push(`E:${evicted_series.length}:${ev_hash}`)
   }
 
   //Return statement

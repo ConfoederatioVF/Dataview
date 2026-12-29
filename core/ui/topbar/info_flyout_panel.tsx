@@ -13,7 +13,6 @@ import { MarkdownRenderer } from '@ui/components/markdown_renderer'
 import { Window } from '@ui/components/window'
 import { useInfoPanelConfig, MarkdownSectionItem } from '@common'
 import { useLocalisation } from '@localisation'
-import { FineTunePositionSection } from './fine_tune_position_section'
 
 export interface InfoCollapsibleSectionProps {
   idx: number
@@ -261,9 +260,6 @@ export let InfoFlyoutPanel: React.FC<InfoFlyoutPanelProps> = function (arg0_prop
                       ))}
                     </div>
                   </div>
-
-                  {/* Fine-tune Position Dropdown (underneath Navigation) */}
-                  <FineTunePositionSection projection={props.projection} />
                 </div>
               ) : (
                 /* TAB 2+: CUSTOM CONTENT */

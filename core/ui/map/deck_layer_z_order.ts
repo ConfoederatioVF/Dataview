@@ -23,6 +23,8 @@ export interface OrderedMapLayerBuckets {
   spike_map: any[]
   stadester: any[]
   stadester_labels?: any[]
+  statistical_regions?: any[]
+  statistical_regions_fills?: any[]
 }
 
 export let DEFAULT_OVERLAY_TOP_TO_BOTTOM_ORDER: string[] = [
@@ -282,6 +284,18 @@ export function assembleOrderedMapLayers (
     for (let x = 0; x < buckets.stadester_labels.length; x++)
       if (buckets.stadester_labels[x])
         combined.push(buckets.stadester_labels[x])
+  }
+
+  //4b. Graph Overlay Statistical Regions (translucent fills, haloed borders, and region badges)
+  if (buckets.statistical_regions_fills && buckets.statistical_regions_fills.length > 0) {
+    for (let i = 0; i < buckets.statistical_regions_fills.length; i++)
+      if (buckets.statistical_regions_fills[i])
+        combined.push(buckets.statistical_regions_fills[i])
+  }
+  if (buckets.statistical_regions && buckets.statistical_regions.length > 0) {
+    for (let i = 0; i < buckets.statistical_regions.length; i++)
+      if (buckets.statistical_regions[i])
+        combined.push(buckets.statistical_regions[i])
   }
 
   //5. Interactive highlights & active drawing tool stay on top for clear editing feedback

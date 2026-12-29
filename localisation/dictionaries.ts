@@ -225,6 +225,7 @@ export interface LocalisationConfig {
       searchActiveRasters?: string
       selectActiveRasterHint?: string
       selectActiveRasterPlaceholder?: string
+      showLegends?: string
       optional: string
       percentileBreaks: string
       pseudoLog: string
@@ -271,8 +272,14 @@ export interface LocalisationConfig {
     hideTooltips: string
     hideUi: string
     inspect: string
+    legend?: string
+    legends?: string
     mapControls?: string
     mapControlsLocked?: string
+    maximiseLegend?: string
+    minimiseLegend?: string
+    nextLegend?: string
+    previousLegend?: string
     resetView: string
     resizeColourbar: string
     settings: string
@@ -359,18 +366,24 @@ export interface LocalisationConfig {
     landwardOpacity?: string
     layerCount: string
     layerOrder?: {
+      borderFills?: string
+      borderStrokes?: string
       dragHint?: string
+      empty?: string
       moveDown?: string
       moveUp?: string
       nativeNames?: string
       pinnedBelowOverlays?: string
+      removeLayer?: string
       title?: string
+      topHint?: string
     }
     layersCount: string
     loadingRaster: string
     noResults: string
     off: string
     on: string
+    openSettings?: string
     overlayOff: string
     overlayOn: string
     reset: string
@@ -431,6 +444,8 @@ export interface LocalisationConfig {
       labelHalo?: string
       labelHaloColour?: string
       labelOpacity?: string
+      labelPadding?: string
+      labelPaddingDesc?: string
       labelStyle?: string
       largeCityContrast: string
       maxCities: string
@@ -964,6 +979,7 @@ export interface LocalisationConfig {
     sectorInformal?: string
     sectorManufacturing?: string
     sectorServices?: string
+    statisticalRegionLabel?: string
     strokeColourMode: string
     textHalo: string
     timeWindow: string
@@ -971,6 +987,7 @@ export interface LocalisationConfig {
     timeWindowYears: string
     title: string
     unlocked: string
+    viewStatisticalRegions?: string
     closeWindow?: string
     columnsAuto?: string
     lockWindow?: string

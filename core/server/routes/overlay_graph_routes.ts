@@ -6,6 +6,7 @@
  * - `GET /api/overlay-graph/pyramids?borders=defacto|dejure`
  * - `GET /api/overlay-graph/sectors?borders=defacto|dejure`
  * - `GET /api/overlay-graph/events`
+ * - `GET /api/overlay-graph/statistical-regions?region=world|europe|...`
  * - `GET /api/overlay-graph/status`
  *
  * @module core/server/routes/overlay_graph_routes
@@ -21,6 +22,7 @@ import {
   getOverlayGraphExtraWireAsync,
   type ServedOverlayGraphPayload,
 } from '../overlay_graph_service.ts'
+import { getOverlayGraphStatisticalRegionsWireAsync } from '../overlay_graph_statistical_regions.ts'
 
 export interface OverlayGraphRouteContext {
   pathname: string
@@ -131,6 +133,23 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
           res.statusCode = 500
           res.setHeader('Content-Type', 'application/json; charset=utf-8')
           res.end(JSON.stringify({ error: `Failed loading Overlay Graph ${kind} cache.` }))
+        }
+      }
+    })()
+    return
+  }
+
+  if (pathname === '/overlay-graph/statistical-regions' || pathname === '/api/overlay-graph/statistical-regions') {
+    void (async () => {
+      try {
+        let served = await getOverlayGraphStatisticalRegionsWireAsync(region_preset)
+        sendServedWirePayload(req, res, served)
+      } catch (arg0_err) {
+        console.error('[OverlayGraphRoutes] Failed serving statistical regions:', arg0_err)
+        if (!res.writableEnded) {
+          res.statusCode = 500
+          res.setHeader('Content-Type', 'application/json; charset=utf-8')
+          res.end(JSON.stringify({ error: 'Failed building Graph Overlay statistical regions.' }))
         }
       }
     })()

@@ -19,6 +19,10 @@ let INV_CELL_W = 1/CELL_W
 let ORIGIN_X = 144
 let ORIGIN_Y = 64
 
+let active_ink_trim_x = 2.5
+let active_ink_trim_y = 0.75
+let active_pad_x = LABEL_COLLISION_PAD_X
+let active_pad_y = LABEL_COLLISION_PAD_Y
 let coll_cell_gen = new Uint32Array(4096)
 let coll_cell_head = new Int32Array(4096)
 let coll_cols = 32
@@ -133,12 +137,12 @@ export function collidesInLabelGrid (
   let c_gen = coll_cell_gen
   let c_head = coll_cell_head
   let gen = coll_cur_gen
-  let gx1 = Math.max(0, Math.floor((x1 - LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
-  let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
-  let gy1 = Math.max(0, Math.floor((y1 - LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
-  let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
-  let ink_trim_x = 2.5*font_scale
-  let ink_trim_y = 0.75*font_scale
+  let gx1 = Math.max(0, Math.floor((x1 - active_pad_x + ORIGIN_X)*INV_CELL_W))
+  let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + active_pad_x + ORIGIN_X)*INV_CELL_W))
+  let gy1 = Math.max(0, Math.floor((y1 - active_pad_y + ORIGIN_Y)*INV_CELL_H))
+  let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + active_pad_y + ORIGIN_Y)*INV_CELL_H))
+  let ink_trim_x = active_ink_trim_x
+  let ink_trim_y = active_ink_trim_y
   let ink_x1 = x1 + ink_trim_x
   let ink_x2 = x2 - ink_trim_x
   let ink_y1 = y1 + ink_trim_y
@@ -149,6 +153,7 @@ export function collidesInLabelGrid (
   let px2 = placed_x2
   let py1 = placed_y1
   let py2 = placed_y2
+  void font_scale
 
   //Function body
   //1. Label-vs-label exact AABB overlap via spatial hash cells
@@ -161,10 +166,10 @@ export function collidesInLabelGrid (
       for (let i = c_head[cell]; i !== -1; i = n_next[i]) {
         let bi = n_box[i]
         if (
-          x1 < px2[bi] + LABEL_COLLISION_PAD_X &&
-          x2 > px1[bi] - LABEL_COLLISION_PAD_X &&
-          y1 < py2[bi] + LABEL_COLLISION_PAD_Y &&
-          y2 > py1[bi] - LABEL_COLLISION_PAD_Y
+          x1 < px2[bi] + active_pad_x &&
+          x2 > px1[bi] - active_pad_x &&
+          y1 < py2[bi] + active_pad_y &&
+          y2 > py1[bi] - active_pad_y
         )
           return true
       }
@@ -247,8 +252,8 @@ export function collidesLabelBoxesInGrid (
   let c_gen = coll_cell_gen
   let c_head = coll_cell_head
   let gen = coll_cur_gen
-  let pad_x = LABEL_COLLISION_PAD_X + extra_pad_x
-  let pad_y = LABEL_COLLISION_PAD_Y + extra_pad_y
+  let pad_x = active_pad_x + extra_pad_x
+  let pad_y = active_pad_y + extra_pad_y
   let search_px = Math.max(0, pad_x)
   let search_py = Math.max(0, pad_y)
   let gx1 = Math.max(0, Math.floor((x1 - search_px + ORIGIN_X)*INV_CELL_W))
@@ -332,10 +337,10 @@ export function findConflictsInLabelGrid (
       continue
     let hit = false
     if (
-      x1 < px2[i] + LABEL_COLLISION_PAD_X &&
-      x2 > px1[i] - LABEL_COLLISION_PAD_X &&
-      y1 < py2[i] + LABEL_COLLISION_PAD_Y &&
-      y2 > py1[i] - LABEL_COLLISION_PAD_Y
+      x1 < px2[i] + active_pad_x &&
+      x2 > px1[i] - active_pad_x &&
+      y1 < py2[i] + active_pad_y &&
+      y2 > py1[i] - active_pad_y
     ) {
       hit = true
       let ox = Math.max(0, Math.min(x2, px2[i]) - Math.max(x1, px1[i]))
@@ -589,10 +594,10 @@ export function insertLabelIntoGrid (
 
   //Declare local instance variables
   let box_idx = placed_count
-  let gx1 = Math.max(0, Math.floor((x1 - LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
-  let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
-  let gy1 = Math.max(0, Math.floor((y1 - LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
-  let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
+  let gx1 = Math.max(0, Math.floor((x1 - active_pad_x + ORIGIN_X)*INV_CELL_W))
+  let gx2 = Math.min(coll_cols - 1, Math.floor((x2 + active_pad_x + ORIGIN_X)*INV_CELL_W))
+  let gy1 = Math.max(0, Math.floor((y1 - active_pad_y + ORIGIN_Y)*INV_CELL_H))
+  let gy2 = Math.min(coll_rows - 1, Math.floor((y2 + active_pad_y + ORIGIN_Y)*INV_CELL_H))
   let needed_nodes = coll_node_used + (gx2 - gx1 + 1)*(gy2 - gy1 + 1)
 
   //Function body
@@ -662,10 +667,18 @@ export function insertLabelIntoGrid (
 export function resetLabelCollisionGrid (
   arg0_window_w: number,
   arg1_window_h: number,
-  arg2_expected_max: number = 512
+  arg2_expected_max: number = 512,
+  arg3_pad_x: number = LABEL_COLLISION_PAD_X,
+  arg4_pad_y: number = LABEL_COLLISION_PAD_Y,
+  arg5_ink_trim_x: number = 2.5,
+  arg6_ink_trim_y: number = 0.75
 ): void {
   //Convert from parameters
   let expected_max = arg2_expected_max
+  let ink_trim_x = Number.isFinite(arg5_ink_trim_x) ? Math.max(0, arg5_ink_trim_x) : 2.5
+  let ink_trim_y = Number.isFinite(arg6_ink_trim_y) ? Math.max(0, arg6_ink_trim_y) : 0.75
+  let pad_x = Number.isFinite(arg3_pad_x) ? Math.max(0, arg3_pad_x) : LABEL_COLLISION_PAD_X
+  let pad_y = Number.isFinite(arg4_pad_y) ? Math.max(0, arg4_pad_y) : LABEL_COLLISION_PAD_Y
   let window_h = arg1_window_h
   let window_w = arg0_window_w
 
@@ -675,6 +688,10 @@ export function resetLabelCollisionGrid (
   let total = next_cols*next_rows
 
   //Function body
+  active_ink_trim_x = ink_trim_x
+  active_ink_trim_y = ink_trim_y
+  active_pad_x = pad_x
+  active_pad_y = pad_y
   coll_cols = next_cols
   coll_rows = next_rows
   if (coll_cell_gen.length < total) {
@@ -755,10 +772,10 @@ export function updateLabelBoxInGrid (
   let used = 0
 
   for (let b = 0; b < placed_count; b++) {
-    let gx1 = Math.max(0, Math.floor((placed_x1[b] - LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
-    let gx2 = Math.min(coll_cols - 1, Math.floor((placed_x2[b] + LABEL_COLLISION_PAD_X + ORIGIN_X)*INV_CELL_W))
-    let gy1 = Math.max(0, Math.floor((placed_y1[b] - LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
-    let gy2 = Math.min(coll_rows - 1, Math.floor((placed_y2[b] + LABEL_COLLISION_PAD_Y + ORIGIN_Y)*INV_CELL_H))
+    let gx1 = Math.max(0, Math.floor((placed_x1[b] - active_pad_x + ORIGIN_X)*INV_CELL_W))
+    let gx2 = Math.min(coll_cols - 1, Math.floor((placed_x2[b] + active_pad_x + ORIGIN_X)*INV_CELL_W))
+    let gy1 = Math.max(0, Math.floor((placed_y1[b] - active_pad_y + ORIGIN_Y)*INV_CELL_H))
+    let gy2 = Math.min(coll_rows - 1, Math.floor((placed_y2[b] + active_pad_y + ORIGIN_Y)*INV_CELL_H))
     let needed = used + (gx2 - gx1 + 1)*(gy2 - gy1 + 1)
     if (needed > coll_node_box.length) {
       let next_sz = Math.max(needed, coll_node_box.length*2)

@@ -127,6 +127,8 @@ export interface StadesterDisplayOptions {
   labelHalo?: boolean
   label_opacity?: number
   labelOpacity?: number
+  label_padding?: boolean
+  labelPadding?: boolean
   large_city_contrast?: number
   largeCityContrast?: number
   max_cities?: number
@@ -171,6 +173,7 @@ export interface StadesterConfig {
   labelGuaranteedTopN?: number
   labelHalo?: boolean
   labelOpacity?: number
+  labelPadding?: boolean
   largeCityContrast?: number
   maxCities: number
   minPop: number
@@ -454,7 +457,7 @@ export let isPrefixedNationalLabelsActive = function (
 
 
 /**
- * Checks whether Atlas Native Names (Nelson) are effectively active for the current Atlas state.
+ * Checks whether Atlas Native Names are effectively active for the current Atlas state.
  *
  * @param {HistoricalBordersConfig | null} [arg0_config]
  *
@@ -839,6 +842,7 @@ export let DEFAULT_STADESTER_BUBBLE_SIZE_STEP = 0.05
 export let DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N = 50
 export let DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N_RANGE: [number, number] = [0, 500]
 export let DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N_STEP = 5
+export let DEFAULT_STADESTER_LABEL_PADDING = true
 
 
 /**
@@ -1164,6 +1168,7 @@ export interface OverlayGraphConfig {
   locked: boolean
   position: OverlayGraphPosition | null
   regionPreset?: OverlayGraphRegionPresetId
+  showStatisticalRegions?: boolean
   size: OverlayGraphSize
   windows?: OverlayCompositorWindow[]
 }
@@ -1256,6 +1261,7 @@ export let DEFAULT_OVERLAY_GRAPH_CONFIG: OverlayGraphConfig = {
   locked: false,
   position: null,
   regionPreset: 'world',
+  showStatisticalRegions: false,
   size: {
     height: 540,
     width: 540,

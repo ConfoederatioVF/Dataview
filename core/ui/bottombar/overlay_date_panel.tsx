@@ -7,7 +7,7 @@
  * @module core/ui/bottombar/overlay_date_panel
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_OVERLAY_DATE_CONFIG,
   type OverlayDateConfig,
@@ -17,10 +17,11 @@ import {
 } from '@framework/geopng/types.ts'
 import { computeCssColourLuminance } from '@framework/utils/colour_utils.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
+import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
 import { useLocalisation } from '@localisation'
 import { OverlayDateAppearancePanel } from './overlay_date_appearance_panel'
-import { buildFormattedOverlayDate } from './overlay_date_utils'
+import { buildFormattedOverlayDate, publishOverlayDateRect } from './overlay_date_utils'
 
 export interface OverlayDatePanelProps {
   config: OverlayDateConfig
@@ -76,6 +77,7 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
   let [is_dragging, set_is_dragging] = useState<boolean>(false)
   let [is_hovered, set_is_hovered] = useState<boolean>(false)
   let [measured_size, set_measured_size] = useState<{ h: number; w: number } | null>(null)
+  let overlay_date_surface = useUiSurfaceZ('overlay_date', 45)
   let right_down_pos_ref = useRef<{ x: number; y: number } | null>(null)
   let { t } = useLocalisation()
   let od_t = (t.timeline as any)?.overlayDate || {}
@@ -307,6 +309,31 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
 
   let show_edit_chrome = !config.locked && !is_playing && !is_headless_export && !is_timelapse_exporting && (is_hovered || is_dragging)
 
+  //Publish live viewport rect so top-right tray hides automatically when overlapped by Overlay Date
+  useLayoutEffect(() => {
+    let el = container_ref.current
+    if (el)
+      publishOverlayDateRect(el.getBoundingClientRect())
+  }, [
+    formatted.fullText,
+    justified_padding,
+    measured_size?.h,
+    measured_size?.w,
+    panel_bottom,
+    panel_left,
+    panel_right,
+    text_align,
+    use_right_anchor,
+    viewport.h,
+    viewport.w,
+  ])
+
+  useEffect(() => {
+    return () => {
+      publishOverlayDateRect(null)
+    }
+  }, [])
+
   //Return statement
   return (
     <>
@@ -315,15 +342,18 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
         data-overlay-date-panel="true"
         data-overlay-date-align-active={text_align}
         data-overlay-date-format-active={date_format}
+        onMouseDownCapture={overlay_date_surface.bringToFront}
+        onPointerDownCapture={overlay_date_surface.bringToFront}
         onPointerEnter={() => set_is_hovered(true)}
         onPointerLeave={() => set_is_hovered(false)}
         onPointerDown={handleBodyPointerDown}
-        className={`fixed z-[45] select-none font-sans px-2.5 py-1 ${
+        className={`fixed select-none font-sans px-2.5 py-1 ${
           config.locked ? 'pointer-events-none' : (is_dragging ? 'cursor-grabbing' : 'cursor-grab')
         }`}
         style={{
           backgroundColor: bg_css,
           bottom: `${panel_bottom}px`,
+          zIndex: overlay_date_surface.zIndex,
           ...(use_right_anchor ? { right: `${panel_right}px` } : { left: `${panel_left}px` }),
         }}
       >

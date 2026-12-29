@@ -3,6 +3,7 @@ import type { CityFullRecord, CityPoint } from '@framework/geopng/types.ts'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { getBinaryIdMap, materializeBinaryFeature, type SubadminBinarySlice } from '@framework/atlas/dvsb_format.ts'
 import { getNextTopZIndex } from '@ui/components/window'
+import type { MapmodeSettingsKey } from '@ui/rightbar/mapmodes/mapmode_settings_popout'
 
 export type FloatingInfoPanelItem =
   | {
@@ -27,6 +28,26 @@ export type FloatingInfoPanelItem =
     id: string
     lastTriggeredAt: number
     type: 'country'
+    zIndex: number
+  }
+  | {
+    cascadeIndex: number
+    focusPulse: number
+    id: string
+    lastTriggeredAt: number
+    type: 'display_settings'
+    zIndex: number
+  }
+  | {
+    anchorScreen?: { x: number; y: number } | null
+    cascadeIndex: number
+    focusPulse: number
+    icon: string
+    id: string
+    lastTriggeredAt: number
+    settingsKey: MapmodeSettingsKey
+    title: string
+    type: 'mapmode_settings'
     zIndex: number
   }
   | {
@@ -128,6 +149,21 @@ export function useFloatingInfoPanels (arg0_options?: {
     }
     if (closing.length > 0 && on_close_panels_ref.current)
       on_close_panels_ref.current(closing, next)
+  }, [])
+
+  let close_panel_silent = useCallback((arg0_id: string) => {
+    let current = open_panels_ref.current
+    if (!current.some((arg0_p) => arg0_p.id === arg0_id))
+      return
+    let next = current.filter((arg0_p) => arg0_p.id !== arg0_id)
+    open_panels_ref.current = next
+    set_open_panels(next)
+    if (next.length === 0) {
+      set_focused_panel_id(null)
+    } else {
+      let top = next.reduce((arg0_best, arg1_cur) => (arg1_cur.zIndex > arg0_best.zIndex ? arg1_cur : arg0_best), next[0])
+      set_focused_panel_id(top.id)
+    }
   }, [])
 
   let close_all_panels = useCallback(() => {
@@ -287,6 +323,121 @@ export function useFloatingInfoPanels (arg0_options?: {
     set_focused_panel_id(panel_id)
   }, [])
 
+  let open_display_settings_panel = useCallback(() => {
+    let panel_id = 'display_settings'
+    let next_z = getNextTopZIndex()
+    let now = Date.now()
+
+    set_open_panels((arg0_prev) => {
+      let existing = arg0_prev.find((arg0_p) => arg0_p.id === panel_id)
+      if (existing) {
+        let should_pulse = (now - existing.lastTriggeredAt) > 250
+        return arg0_prev.map((arg0_p) => (
+          arg0_p.id === panel_id
+            ? {
+                ...arg0_p,
+                focusPulse: should_pulse ? arg0_p.focusPulse + 1 : arg0_p.focusPulse,
+                lastTriggeredAt: now,
+                zIndex: next_z,
+              }
+            : arg0_p
+        ))
+      }
+      return [
+        ...arg0_prev,
+        {
+          cascadeIndex: arg0_prev.length,
+          focusPulse: 0,
+          id: panel_id,
+          lastTriggeredAt: now,
+          type: 'display_settings',
+          zIndex: next_z,
+        },
+      ]
+    })
+    set_focused_panel_id(panel_id)
+  }, [])
+
+  let open_mapmode_settings_panel = useCallback((
+    arg0_key: MapmodeSettingsKey,
+    arg1_title: string,
+    arg2_icon: string,
+    arg3_screen?: { x: number; y: number } | null,
+    arg4_toggle_if_open: boolean = false
+  ) => {
+    let key = arg0_key
+    if (!key)
+      return
+    let panel_id = `mapmode_settings:${key}`
+
+    if (arg4_toggle_if_open && open_panels_ref.current.some((arg0_p) => arg0_p.id === panel_id)) {
+      close_panel(panel_id)
+      return
+    }
+
+    let next_z = getNextTopZIndex()
+    let now = Date.now()
+    set_open_panels((arg0_prev) => {
+      let existing = arg0_prev.find((arg0_p) => arg0_p.id === panel_id)
+      if (existing) {
+        let should_pulse = (now - existing.lastTriggeredAt) > 250
+        return arg0_prev.map((arg0_p) => (
+          arg0_p.id === panel_id
+            ? {
+                ...arg0_p,
+                focusPulse: should_pulse ? arg0_p.focusPulse + 1 : arg0_p.focusPulse,
+                icon: arg2_icon || (arg0_p as any).icon,
+                lastTriggeredAt: now,
+                title: arg1_title || (arg0_p as any).title,
+                zIndex: next_z,
+              }
+            : arg0_p
+        ))
+      }
+      return [
+        ...arg0_prev,
+        {
+          anchorScreen: arg3_screen !== undefined ? arg3_screen : last_cursor_screen_ref.current,
+          cascadeIndex: arg0_prev.length,
+          focusPulse: 0,
+          icon: arg2_icon || 'tune',
+          id: panel_id,
+          lastTriggeredAt: now,
+          settingsKey: key,
+          title: arg1_title || key,
+          type: 'mapmode_settings',
+          zIndex: next_z,
+        },
+      ]
+    })
+    set_focused_panel_id(panel_id)
+  }, [close_panel])
+
+  let close_mapmode_settings_panels_not_in = useCallback((arg0_active_keys: Set<string>) => {
+    let current = open_panels_ref.current
+    let has_stale = current.some(
+      (arg0_p) => arg0_p.type === 'mapmode_settings' && !arg0_active_keys.has(arg0_p.settingsKey)
+    )
+    if (!has_stale)
+      return
+    let closing = current.filter(
+      (arg0_p) => arg0_p.type === 'mapmode_settings' && !arg0_active_keys.has(arg0_p.settingsKey)
+    )
+    let next = current.filter(
+      (arg0_p) => arg0_p.type !== 'mapmode_settings' || arg0_active_keys.has(arg0_p.settingsKey)
+    )
+    open_panels_ref.current = next
+    set_open_panels(next)
+    if (next.length === 0) {
+      set_focused_panel_id(null)
+    } else {
+      let top = next.reduce((arg0_best, arg1_cur) => (arg1_cur.zIndex > arg0_best.zIndex ? arg1_cur : arg0_best), next[0])
+      set_focused_panel_id(top.id)
+    }
+    if (closing.length > 0 && on_close_panels_ref.current)
+      on_close_panels_ref.current(closing, next)
+  }, [])
+
   //Sync open historical country panels cleanly when borders refresh across timeline years
   useEffect(() => {
     if (open_panels_ref.current.length === 0 || !open_panels_ref.current.some((arg0_p) => arg0_p.type === 'country'))
@@ -346,20 +497,28 @@ export function useFloatingInfoPanels (arg0_options?: {
   //Return statement
   return useMemo(() => ({
     closeAllPanels: close_all_panels,
+    closeMapmodeSettingsPanelsNotIn: close_mapmode_settings_panels_not_in,
     closePanel: close_panel,
+    closePanelSilent: close_panel_silent,
     focusedPanelId: focused_panel_id,
     focusPanel: focus_panel,
     openCityPanel: open_city_panel,
     openCountryPanel: open_country_panel,
+    openDisplaySettingsPanel: open_display_settings_panel,
+    openMapmodeSettingsPanel: open_mapmode_settings_panel,
     openPanels: open_panels,
     openRsnaPanel: open_rsna_panel,
   }), [
     close_all_panels,
+    close_mapmode_settings_panels_not_in,
     close_panel,
+    close_panel_silent,
     focus_panel,
     focused_panel_id,
     open_city_panel,
     open_country_panel,
+    open_display_settings_panel,
+    open_mapmode_settings_panel,
     open_panels,
     open_rsna_panel,
   ])

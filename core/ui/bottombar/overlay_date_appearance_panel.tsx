@@ -33,6 +33,7 @@ import {
   SelectValue,
 } from '@ui/components/select'
 import { Slider } from '@ui/components/slider'
+import { getNextTopZIndex } from '@ui/components/window'
 import { useLocalisation } from '@localisation'
 import { OVERLAY_DATE_FORMAT_OPTIONS } from './overlay_date_utils'
 
@@ -109,6 +110,7 @@ export let OverlayDateAppearancePanel: React.FC<OverlayDateAppearancePanelProps>
   let og_t = t.overlayGraph!
   let panel_ref = useRef<HTMLDivElement>(null)
   let presets = OVERLAY_GRAPH_CONFIG.colourPresets
+  let [z_index, set_z_index] = useState<number>(() => getNextTopZIndex())
   let [pos, set_pos] = useState<{ x: number; y: number }>(() => {
     let vw = typeof window !== 'undefined' ? window.innerWidth : 1280
     let vh = typeof window !== 'undefined' ? window.innerHeight : 720
@@ -193,13 +195,17 @@ export let OverlayDateAppearancePanel: React.FC<OverlayDateAppearancePanelProps>
       ref={panel_ref}
       data-overlay-date-appearance="true"
       onContextMenu={(arg0_e) => arg0_e.stopPropagation()}
-      onMouseDown={(arg0_e) => arg0_e.stopPropagation()}
-      className="fixed z-[70] bg-card/95 backdrop-blur-md border border-border shadow-2xl flex flex-col select-none font-sans text-card-foreground"
+      onMouseDown={(arg0_e) => {
+        arg0_e.stopPropagation()
+        set_z_index(getNextTopZIndex())
+      }}
+      className="fixed bg-card/95 backdrop-blur-md border border-border shadow-2xl flex flex-col select-none font-sans text-card-foreground"
       style={{
         left: `${pos.x}px`,
         maxHeight: 'calc(100vh - 24px)',
         top: `${pos.y}px`,
         width: `${PANEL_WIDTH}px`,
+        zIndex: z_index,
       }}
     >
       {/* Draggable Header */}

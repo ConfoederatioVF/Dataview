@@ -123,6 +123,7 @@ let NUMERIC_LEGACY_KEY_BOUNDS: Record<string, { max: number; min: number }> = {
   dataview_analytics_width: { max: 1200, min: 380 },
   dataview_mapmodes_height: { max: 900, min: 260 },
   dataview_mapmodes_width: { max: 800, min: 280 },
+  dataview_settings_drawer_height_rem: { max: 80, min: 12.5 },
 }
 let VALID_LOCALES = new Set<string>(['de', 'en-GB', 'fr'])
 let VALID_PROJECTION_NAMES: ProjectionType[] = ['EqualEarth', 'Equirectangular', 'Globe', 'Mercator']

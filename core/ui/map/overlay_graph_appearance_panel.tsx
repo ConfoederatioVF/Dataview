@@ -9,7 +9,7 @@
 
 import React, { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { OVERLAY_GRAPH_CONFIG, OVERLAY_GRAPH_REGIONAL_PRESETS } from '@common'
+import { OVERLAY_GRAPH_CONFIG, useOverlayGraphRegionalPresets } from '@common'
 import {
   DEFAULT_OVERLAY_GRAPH_APPEARANCE,
   DEFAULT_OVERLAY_GRAPH_CHART_ORDER,
@@ -303,10 +303,11 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
   //Declare local instance variables
   let { format, t } = useLocalisation()
   let og_t = t.overlayGraph!
+  let regional_presets = useOverlayGraphRegionalPresets()
   let windows = normaliseOverlayCompositorWindows(config)
   let active_win_idx = Math.max(0, windows.findIndex((arg0_w) => arg0_w.id === target_window_id_prop))
-  let active_win = windows[active_win_idx] || windows[0]
-  let active_win_id = active_win.id
+  let active_win = windows[active_win_idx] || windows[0] || null
+  let active_win_id = active_win?.id || ''
   let is_multi_window = windows.length > 1
 
   let [open_sections, set_open_sections] = useState<{
@@ -345,12 +346,16 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
   }
 
   let updateActiveWindow = (arg0_patch: Partial<OverlayCompositorWindow>) => {
+    if (!active_win_id)
+      return
     if (on_update_window) {
       on_update_window(active_win_id, arg0_patch)
       return
     }
     set_config((arg0_prev) => {
       let cur_wins = normaliseOverlayCompositorWindows(arg0_prev)
+      if (cur_wins.length === 0)
+        return arg0_prev
       let next_wins = cur_wins.map((arg0_w) =>
         arg0_w.id === active_win_id ? { ...arg0_w, ...arg0_patch } : arg0_w
       )
@@ -395,15 +400,15 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
   let font_colour_mode: OverlayGraphFontColourMode = app.fontColourMode === 'constant' || app.fontColour !== 'auto'
     ? 'constant'
     : 'polity'
-  let active_win_bg_op = Math.max(0, Math.min(0.95, active_win.backgroundOpacity ?? app.backgroundOpacity ?? 0))
-  let active_win_event_bg_op = Math.max(0, Math.min(0.95, active_win.eventBoxBgOpacity ?? app.eventBoxBgOpacity ?? 0.55))
-  let active_win_event_w = Math.max(240, Math.min(1200, Math.round(active_win.eventBoxWidthPx ?? config.eventBoxWidthPx ?? 540)))
-  let active_win_font_scale = Math.max(0.7, Math.min(1.6, active_win.fontScale ?? app.fontScale ?? 1.0))
-  let active_win_locked = active_win.locked !== undefined ? Boolean(active_win.locked) : Boolean(config.locked)
+  let active_win_bg_op = Math.max(0, Math.min(0.95, active_win?.backgroundOpacity ?? app.backgroundOpacity ?? 0))
+  let active_win_event_bg_op = Math.max(0, Math.min(0.95, active_win?.eventBoxBgOpacity ?? app.eventBoxBgOpacity ?? 0.55))
+  let active_win_event_w = Math.max(240, Math.min(1200, Math.round(active_win?.eventBoxWidthPx ?? config.eventBoxWidthPx ?? 540)))
+  let active_win_font_scale = Math.max(0.7, Math.min(1.6, active_win?.fontScale ?? app.fontScale ?? 1.0))
+  let active_win_locked = active_win?.locked !== undefined ? Boolean(active_win.locked) : Boolean(config.locked)
   let active_win_title = og_t.windowLabel
     ? og_t.windowLabel.replace('£1£', String(active_win_idx + 1))
     : `Window ${active_win_idx + 1}`
-  let graph_width_pct = Math.max(45, Math.min(85, Math.round(active_win.graphWidthPct ?? app.graphWidthPct ?? 66)))
+  let graph_width_pct = Math.max(45, Math.min(85, Math.round(active_win?.graphWidthPct ?? app.graphWidthPct ?? 66)))
   let show_world_indicators = app.showWorldIndicators !== false
   let world_gdp_mode: OverlayGraphWorldIndicatorMode = app.worldGdpMode || 'first_polities'
   let world_indicator_scale = Math.max(1.0, Math.min(2.4, app.worldIndicatorScale ?? 1.45))
@@ -531,7 +536,7 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent className={SELECT_CONTENT_CLASS}>
-                  {OVERLAY_GRAPH_REGIONAL_PRESETS.map((arg0_preset) => {
+                  {regional_presets.map((arg0_preset) => {
                     let label = (og_t as Record<string, string | undefined>)[arg0_preset.labelKey] || arg0_preset.name
                     return (
                       <SelectItem key={arg0_preset.id} value={arg0_preset.id} className="rounded-none text-xs">
@@ -784,24 +789,26 @@ export let OverlayGraphAppearancePanel: React.FC<OverlayGraphAppearancePanelProp
                 step={10}
                 onValueChange={(arg0_v: number[]) => {
                   let next_w = arg0_v[0]
-                  let prev_ev_w = active_win.eventBoxWidthPx ?? config.eventBoxWidthPx ?? 540
-                  let is_single_events = active_win.charts.length === 1 && active_win.charts[0] === 'events'
-                  let has_events_in_win = active_win.charts.includes('events')
-                  let next_win_size = active_win.size
-                  if (is_single_events) {
-                    next_win_size = { ...active_win.size, width: next_w }
-                  } else if (has_events_in_win) {
-                    let delta = next_w - prev_ev_w
-                    let eff_cols = active_win.columns || (active_win.charts.length <= 4 ? 2 : (active_win.charts.length <= 6 ? 3 : 4))
-                    let min_needed = eff_cols > 1 ? (next_w + (eff_cols - 1)*220 + 24) : (next_w + 16)
-                    let grown_w = Math.max(min_needed, Math.round(active_win.size.width + delta))
-                    let max_vp_w = typeof window !== 'undefined' ? Math.max(480, window.innerWidth - 24) : 1600
-                    next_win_size = { ...active_win.size, width: Math.max(360, Math.min(max_vp_w, grown_w)) }
+                  if (active_win) {
+                    let prev_ev_w = active_win.eventBoxWidthPx ?? config.eventBoxWidthPx ?? 540
+                    let is_single_events = active_win.charts.length === 1 && active_win.charts[0] === 'events'
+                    let has_events_in_win = active_win.charts.includes('events')
+                    let next_win_size = active_win.size
+                    if (is_single_events) {
+                      next_win_size = { ...active_win.size, width: next_w }
+                    } else if (has_events_in_win) {
+                      let delta = next_w - prev_ev_w
+                      let eff_cols = active_win.columns || (active_win.charts.length <= 4 ? 2 : (active_win.charts.length <= 6 ? 3 : 4))
+                      let min_needed = eff_cols > 1 ? (next_w + (eff_cols - 1)*220 + 24) : (next_w + 16)
+                      let grown_w = Math.max(min_needed, Math.round(active_win.size.width + delta))
+                      let max_vp_w = typeof window !== 'undefined' ? Math.max(480, window.innerWidth - 24) : 1600
+                      next_win_size = { ...active_win.size, width: Math.max(360, Math.min(max_vp_w, grown_w)) }
+                    }
+                    updateActiveWindow({
+                      eventBoxWidthPx: next_w,
+                      ...(has_events_in_win ? { size: next_win_size } : {}),
+                    })
                   }
-                  updateActiveWindow({
-                    eventBoxWidthPx: next_w,
-                    ...(has_events_in_win ? { size: next_win_size } : {}),
-                  })
                   if (!is_multi_window)
                     set_config((arg0_prev) => ({ ...arg0_prev, eventBoxWidthPx: next_w }))
                 }}

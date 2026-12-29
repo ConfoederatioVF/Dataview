@@ -310,6 +310,7 @@ export function renderOverlayGraphCanvas (
         config: opts.config,
         dpr,
         enableSlotCache: use_slot_cache,
+        evictedSeries: frame.evicted_gdp_nw,
         hitTargets: hit_targets,
         isLightMode: opts.isLightMode,
         noDataLabel: opts.titles.noData,
@@ -339,6 +340,7 @@ export function renderOverlayGraphCanvas (
         config: opts.config,
         dpr,
         enableSlotCache: use_slot_cache,
+        evictedSeries: frame.evicted_pop_ne,
         hitTargets: hit_targets,
         isLightMode: opts.isLightMode,
         noDataLabel: opts.titles.noData,
@@ -368,6 +370,7 @@ export function renderOverlayGraphCanvas (
         config: opts.config,
         dpr,
         enableSlotCache: use_slot_cache,
+        evictedSeries: frame.evicted_area_series,
         hitTargets: hit_targets,
         isLightMode: opts.isLightMode,
         noDataLabel: opts.titles.noData,
@@ -988,6 +991,7 @@ function renderLineQuadrant (
     config: OverlayGraphConfig
     dpr?: number
     enableSlotCache?: boolean
+    evictedSeries?: OverlayLineSeries[]
     hitTargets: OverlayGraphHitTarget[]
     isLightMode: boolean
     noDataLabel: string
@@ -1027,7 +1031,8 @@ function renderLineQuadrant (
   let tick_sz = Math.round(9*scale)
 
   //Function body
-  let is_empty_series = series.length === 0
+  let evicted_series = opts.evictedSeries || []
+  let is_empty_series = series.length === 0 && evicted_series.length === 0
   let world_block_top = box.y
   if (is_empty_series && opts.worldIndicator) {
     let block_h = opts.worldIndicator.fontSize + 5 + title_sz
@@ -1076,6 +1081,14 @@ function renderLineQuadrant (
     let min_pos = Infinity
     for (let s = 0; s < series.length; s++) {
       let pts = series[s].points
+      for (let p = 0; p < pts.length; p++) {
+        let v = pts[p].v
+        if (v > max_val) max_val = v
+        if (v > 0 && v < min_pos) min_pos = v
+      }
+    }
+    for (let s = 0; s < evicted_series.length; s++) {
+      let pts = evicted_series[s].points
       for (let p = 0; p < pts.length; p++) {
         let v = pts[p].v
         if (v > max_val) max_val = v
@@ -1186,6 +1199,55 @@ function renderLineQuadrant (
     bctx.rect(plot_x - 1, plot_y - 2, plot_w + 4, plot_h + 4)
     bctx.clip()
 
+    //1. Draw evicted historical Top-N polities first in the background as unlabelled dotted lines
+    if (evicted_series.length > 0) {
+      let evicted_lw = Math.max(0.85, base_lw*0.84)
+      let dot_len = Math.max(1.6, base_lw*1.0)
+      let gap_len = Math.max(3.0, base_lw*1.95)
+
+      bctx.save()
+      bctx.globalAlpha = 0.62
+      bctx.lineWidth = evicted_lw
+      bctx.lineJoin = opts.stepWise ? 'miter' : 'round'
+      bctx.miterLimit = 2
+      bctx.lineCap = 'butt'
+      bctx.setLineDash([dot_len, gap_len])
+
+      for (let s = 0; s < evicted_series.length; s++) {
+        let ser = evicted_series[s]
+        let pts = ser.points
+        if (pts.length < 2)
+          continue
+
+        bctx.strokeStyle = app.strokeColourMode === 'custom'
+          ? app.customStrokeColour
+          : ensureLegibleStrokeColour(ser.color, opts.isLightMode)
+
+        bctx.beginPath()
+        let prev_x = mapX(pts[0].y)
+        let prev_y = mapY(pts[0].v)
+        bctx.moveTo(prev_x, prev_y)
+        if (opts.stepWise) {
+          for (let p = 1; p < pts.length; p++) {
+            let ny = mapY(pts[p].v)
+            if (Math.abs(ny - prev_y) > 1e-4) {
+              let nx = mapX(pts[p].y)
+              bctx.lineTo(nx, prev_y)
+              bctx.lineTo(nx, ny)
+              prev_y = ny
+            }
+          }
+          bctx.lineTo(mapX(pts[pts.length - 1].y), prev_y)
+        } else {
+          for (let p = 1; p < pts.length; p++)
+            bctx.lineTo(mapX(pts[p].y), mapY(pts[p].v))
+        }
+        bctx.stroke()
+      }
+      bctx.restore()
+    }
+
+    //2. Draw active current Top-N polities back-to-front on top as solid labelled lines
     for (let s = series.length - 1; s >= 0; s--) {
       let ser = series[s]
       let pts = ser.points
@@ -1389,7 +1451,8 @@ function renderLineQuadrant (
       body_plot_h,
       opts.windowStart,
       opts.windowEnd,
-      is_log
+      is_log,
+      evicted_series
     )
     renderCachedChartSlot(ctx, {
       box: body_box,

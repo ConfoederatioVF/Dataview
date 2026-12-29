@@ -17,12 +17,14 @@ import {
 } from '@framework/geopng/types.ts'
 import { CountryFeature } from '@framework/geopng/polygon_binning'
 import { CustomVectorDataset } from '@framework/geopng/custom_vector_service.ts'
+import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
 import { useInfoPanelConfig, UserRole } from '@common'
 import { useLocalisation } from '@localisation'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { MarkdownRenderer } from '@ui/components/markdown_renderer'
 import { InfoFlyoutPanel } from '@ui/topbar/info_flyout_panel'
+import type { LayerZOrderDisplayEntry } from '@ui/rightbar/mapmodes/layer_z_order_list'
 import type { PinShareUrlResult, ShareLinksBundle } from '@ui/use_app_url_sync'
 import { SidebarBinningSection } from './sidebar_binning_section'
 import { SidebarHeader } from './sidebar_header'
@@ -62,16 +64,25 @@ export interface SidebarControlsProps {
   isLoadingLayers?: boolean
   isMobile?: boolean
   isSidebarCollapsed?: boolean
+  landOpacity?: number
+  landSurfaceMode?: 'raster' | 'vector'
+  layerZOrderEntries?: LayerZOrderDisplayEntry[]
   layers?: Record<string, ParsedDataLayer>
   legendOpacity?: number
   legendSubtitle?: string
   legendTitle: string
+  legendsVisible?: boolean
   logSigma: number
   manualUploadTab?: 'raster' | 'vector'
   mapModes?: MapModeItem[]
   maxValOverride: string
   minValOverride: string
+  nonLandOpacity?: number
+  onChangeLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
+  onChangeLandSurfaceMode?: (arg0_mode: 'raster' | 'vector') => void
+  onChangeLayerOrderOpacity?: (arg0_entry_id: string, arg1_opacity: number) => void
   onChangeManualUploadTab?: (arg0_tab: 'raster' | 'vector') => void
+  onChangeNonLandOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeOpenFolders?: React.Dispatch<React.SetStateAction<Record<string, boolean>>>
   onChangeRasterLegendOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
   onChangeRasterOpacity?: (arg0_layer_id: string, arg1_opacity: number) => void
@@ -82,9 +93,12 @@ export interface SidebarControlsProps {
   onCloseAllFloatingPanels?: () => void
   onFileUpload: (file: File, target: 'single' | 'diff_a' | 'diff_b') => void
   onFocusRaster?: (arg0_layer_id: string) => void
+  onOpenLayerSettings?: (arg0_entry: LayerZOrderDisplayEntry, arg1_anchor?: { x: number; y: number } | null) => void
   onOpenVideoExport?: () => void
   onRemoveCustomVector?: () => void
+  onRemoveLayerOrderEntry?: (arg0_entry_id: string) => void
   onRemoveRaster?: (arg0_layer_id: string) => void
+  onReorderLayerZOrder?: (arg0_next_order: string[]) => void
   onSelectLayer?: (layerId: string) => void
   onToggleCustomVectorVisible?: (arg0_visible: boolean) => void
   onToggleInfoPanel?: () => void
@@ -110,6 +124,7 @@ export interface SidebarControlsProps {
   setLegendOpacity?: (o: number) => void
   setLegendSubtitle?: (s: string) => void
   setLegendTitle: (t: string) => void
+  setLegendsVisible?: (arg0_visible: boolean) => void
   setLogSigma: (s: number) => void
   setMaxValOverride: (v: string) => void
   setMinValOverride: (v: string) => void
@@ -170,13 +185,22 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
     (layers[active_layer_id].legend?.type === 'categorical' || layers[active_layer_id].legend?.type === 'land_surface_triphase')
   )
   let is_mobile = props.isMobile
+  let land_opacity = props.landOpacity
+  let land_surface_mode = props.landSurfaceMode
+  let layer_z_order_entries = props.layerZOrderEntries
   let legend_opacity = props.legendOpacity
   let legend_subtitle = props.legendSubtitle
   let legend_title = props.legendTitle
+  let legends_visible = props.legendsVisible
   let log_sigma = props.logSigma
   let map_modes = props.mapModes
   let max_val_override = props.maxValOverride
   let min_val_override = props.minValOverride
+  let non_land_opacity = props.nonLandOpacity
+  let on_change_land_opacity = props.onChangeLandOpacity
+  let on_change_land_surface_mode = props.onChangeLandSurfaceMode
+  let on_change_layer_order_opacity = props.onChangeLayerOrderOpacity
+  let on_change_non_land_opacity = props.onChangeNonLandOpacity
   let on_change_raster_legend_opacity = props.onChangeRasterLegendOpacity
   let on_change_raster_opacity = props.onChangeRasterOpacity
   let on_change_user_role = props.onChangeUserRole
@@ -185,9 +209,11 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let on_close_all_floating_panels = props.onCloseAllFloatingPanels
   let on_file_upload = props.onFileUpload
   let on_focus_raster = props.onFocusRaster
+  let on_open_layer_settings = props.onOpenLayerSettings
   let on_open_video_export = props.onOpenVideoExport
   let on_remove_custom_vector = props.onRemoveCustomVector
-  let on_remove_raster = props.onRemoveRaster
+  let on_remove_layer_order_entry = props.onRemoveLayerOrderEntry
+  let on_reorder_layer_z_order = props.onReorderLayerZOrder
   let on_select_layer = props.onSelectLayer
   let on_toggle_custom_vector_visible = props.onToggleCustomVectorVisible
   let on_toggle_info_panel = props.onToggleInfoPanel
@@ -212,6 +238,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let set_legend_opacity = props.setLegendOpacity
   let set_legend_subtitle = props.setLegendSubtitle
   let set_legend_title = props.setLegendTitle
+  let set_legends_visible = props.setLegendsVisible
   let set_log_sigma = props.setLogSigma
   let set_max_val_override = props.setMaxValOverride
   let set_min_val_override = props.setMinValOverride
@@ -241,6 +268,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
   let manual_upload_tab = props.manualUploadTab
   let on_change_manual_upload_tab = props.onChangeManualUploadTab
   let scroll_container_ref = useRef<HTMLDivElement>(null)
+  let sidebar_surface = useUiSurfaceZ('sidebar', 28)
   let { t } = useLocalisation()
 
   //Function body
@@ -404,6 +432,8 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
     <>
       <div
         id="dataview-sidebar-panel"
+        onMouseDownCapture={sidebar_surface.bringToFront}
+        onPointerDownCapture={sidebar_surface.bringToFront}
         style={is_mobile ? {
           bottom: mobile_fill_height ? '0px' : 'auto',
           height: mobile_fill_height ? mobile_max_height : 'auto',
@@ -413,6 +443,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           right: '0px',
           top: '48px',
           width: '100vw',
+          zIndex: 50,
         } : is_full_width ? {
           bottom: 'auto',
           left: '0px',
@@ -421,6 +452,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           right: '0px',
           top: '0px',
           width: '100vw',
+          zIndex: sidebar_surface.zIndex,
         } : {
           bottom: 'auto',
           left: '12px',
@@ -428,12 +460,13 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
           maxWidth: 'calc(100vw - 24px)',
           top: `${effective_top}px`,
           width: `${current_width}px`,
+          zIndex: sidebar_surface.zIndex,
         }}
         className={is_mobile
-          ? `fixed left-0 z-50 flex flex-col bg-card ${mobile_fill_height ? '' : 'border-b border-border '}text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-transform duration-200 ease-out max-h-[calc(var(--app-height,100dvh)-48px)]`
+          ? `fixed left-0 flex flex-col bg-card ${mobile_fill_height ? '' : 'border-b border-border '}text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-transform duration-200 ease-out max-h-[calc(var(--app-height,100dvh)-48px)]`
           : is_full_width
-          ? 'fixed left-0 top-0 z-40 flex flex-col bg-card border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
-          : 'absolute left-3 z-20 flex flex-col bg-card border border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
+          ? 'fixed left-0 top-0 flex flex-col bg-card border-b border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
+          : 'absolute left-3 flex flex-col bg-card border border-border text-card-foreground overflow-hidden select-none font-sans shadow-2xl transition-colors duration-150 ease-out'
         }
       >
         {/* Draggable Right Border Resize Handle */}
@@ -533,6 +566,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
               {/* SECTION 1: VISUALISATION SETTINGS */}
               <SidebarVisualisationSection
                 absoluteBreaks={absolute_breaks}
+                activeLayer={active_layer}
                 activeRasterItems={active_raster_items}
                 boundsMode={bounds_mode}
                 clipMax={clip_max}
@@ -540,16 +574,27 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
                 invertPalette={invert_palette}
                 isCategorical={is_categorical_layer}
                 isOpen={open_folders.visual}
+                landOpacity={land_opacity}
+                landSurfaceMode={land_surface_mode}
+                layerZOrderEntries={layer_z_order_entries}
                 legendOpacity={legend_opacity}
                 legendSubtitle={legend_subtitle}
                 legendTitle={legend_title}
+                legendsVisible={legends_visible}
                 logSigma={log_sigma}
                 maxValOverride={max_val_override}
                 minValOverride={min_val_override}
+                nonLandOpacity={non_land_opacity}
+                onChangeLandOpacity={on_change_land_opacity}
+                onChangeLandSurfaceMode={on_change_land_surface_mode}
+                onChangeLayerOrderOpacity={on_change_layer_order_opacity}
+                onChangeNonLandOpacity={on_change_non_land_opacity}
                 onChangeRasterLegendOpacity={on_change_raster_legend_opacity}
                 onChangeRasterOpacity={on_change_raster_opacity}
                 onFocusRaster={on_focus_raster}
-                onRemoveRaster={on_remove_raster}
+                onOpenLayerSettings={on_open_layer_settings}
+                onRemoveLayerOrderEntry={on_remove_layer_order_entry}
+                onReorderLayerZOrder={on_reorder_layer_z_order}
                 onToggle={() => toggle_folder('visual')}
                 opacity={opacity}
                 percentileList={percentile_list}
@@ -562,6 +607,7 @@ export let SidebarControls: React.FC<SidebarControlsProps> = React.memo(function
                 setLegendOpacity={set_legend_opacity}
                 setLegendSubtitle={set_legend_subtitle}
                 setLegendTitle={set_legend_title}
+                setLegendsVisible={set_legends_visible}
                 setLogSigma={set_log_sigma}
                 setMaxValOverride={set_max_val_override}
                 setMinValOverride={set_min_val_override}

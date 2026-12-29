@@ -295,6 +295,7 @@ export function useStadesterTimelinePrebake (
       labelCollision: p.config?.labelCollision !== false,
       labelFontSize: p.config?.labelFontSize ?? 1.0,
       labelGuaranteedTopN: p.config?.labelGuaranteedTopN ?? DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N,
+      labelPadding: p.config?.labelPadding !== false,
       largeCityContrast: p.config?.largeCityContrast ?? 1.0,
       opacity: p.config?.opacity !== undefined ? p.config.opacity : 0.7,
       populationPalette: p.config?.populationPalette || 'Plasma',

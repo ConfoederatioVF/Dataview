@@ -42,6 +42,13 @@ import {
   compileOverlayGraphWorldTotals,
   getWorldTotalsCachePath,
 } from './overlay_graph_world_totals_compiler.ts'
+import {
+  ensureOverlayGraphFreshness,
+  getOverlayGraphRefreshStatus,
+  registerOverlayGraphRuntimeReloader,
+} from './overlay_graph_refresh.ts'
+import { clearRegionalMaskCaches } from './overlay_graph_region_mask.ts'
+import { clearStatisticalRegionsServerCache } from './overlay_graph_statistical_regions.ts'
 import { registerBinaryStoreSwapListener } from './stadester_compiler.ts'
 import type {
   OverlayGraphCacheBorderMode,
@@ -79,6 +86,8 @@ let world_totals_ram_cache = new Map<string, CachedJsonEntry<OverlayGraphWorldTo
  */
 export function clearOverlayGraphServerCache (): void {
   //Function body
+  clearRegionalMaskCaches()
+  clearStatisticalRegionsServerCache()
   cities_ram_cache.clear()
   combined_wire_cache.clear()
   extra_wire_cache.clear()
@@ -86,8 +95,14 @@ export function clearOverlayGraphServerCache (): void {
   world_totals_ram_cache.clear()
 }
 
-registerBinaryStoreSwapListener(() => {
+registerOverlayGraphRuntimeReloader(() => {
   clearOverlayGraphServerCache()
+})
+
+//When Stadestér swaps its binary store, keep serving existing Graph Overlay caches while
+//recompiling fresh city caches in the background, swapping only once ready.
+registerBinaryStoreSwapListener(() => {
+  ensureOverlayGraphFreshness('stadester-binary-swap', { force: true })
 })
 
 
@@ -134,6 +149,10 @@ export async function getOverlayGraphCombinedWireAsync (
       await ensureWorldTotalsCompiledSingleFlight(region_preset)
     }
   }
+
+  //Non-blocking upstream freshness check: keeps serving existing caches immediately while
+  //recompiling stale caches in the background if upstream data has refreshed.
+  ensureOverlayGraphFreshness('api-data-request')
 
   let pol_stat = fs.statSync(polities_path)
   let cit_stat = fs.statSync(cities_path)
@@ -213,9 +232,16 @@ export function getOverlayGraphVersionTokens (arg0_stadester_datasets?: string[]
   for (let r = 0; r < OVERLAY_GRAPH_REGION_PRESET_IDS.length; r++) {
     let region_preset = OVERLAY_GRAPH_REGION_PRESET_IDS[r]
     let wt_token = statToken(getWorldTotalsCachePath(region_preset))
+    let ev_sig = getEventsPlaintextSignature(region_preset)
+    let ev_tok = `${ev_sig.total_bytes}_${ev_sig.latest_mtime_ms}`
+    result[`events|${region_preset}`] = ev_tok
     for (let i = 0; i < border_modes.length; i++) {
       let bm = border_modes[i]
       let pol_token = statToken(getPolityCachePath(bm, region_preset))
+      let pyr_token = statToken(getPyramidsCachePath(bm, region_preset))
+      let sec_token = statToken(getSectorsCachePath(bm, region_preset))
+      result[`pyramids|${region_preset}|${bm}`] = pyr_token
+      result[`sectors|${region_preset}|${bm}`] = sec_token
       for (let x = 0; x < datasets.length; x++) {
         let raw_ds = String(datasets[x] || '').trim()
         let stem = raw_ds.endsWith('.json') ? raw_ds.slice(0, -5) : raw_ds
@@ -258,6 +284,8 @@ export function getOverlayGraphCacheStatus (
   //Function body
   cities_map[dataset] = inspectCacheFile(getCitiesCachePath(dataset, region_preset))
 
+  let refresh_status = getOverlayGraphRefreshStatus()
+
   //Return statement
   return {
     cities: cities_map,
@@ -266,6 +294,16 @@ export function getOverlayGraphCacheStatus (
     events: inspectEventsPlaintextStatus(region_preset),
     pyramids_defacto: inspectCacheFile(getPyramidsCachePath('defacto', region_preset)),
     pyramids_dejure: inspectCacheFile(getPyramidsCachePath('dejure', region_preset)),
+    refresh: {
+      active_step: refresh_status.active_step,
+      checked_at: refresh_status.checked_at,
+      compiling: refresh_status.compiling,
+      is_fresh: refresh_status.is_fresh,
+      last_completed_at: refresh_status.last_completed_at,
+      last_error: refresh_status.last_error,
+      missing_count: refresh_status.missing_targets.length,
+      stale_count: refresh_status.stale_targets.length,
+    },
     sectors_defacto: inspectCacheFile(getSectorsCachePath('defacto', region_preset)),
     sectors_dejure: inspectCacheFile(getSectorsCachePath('dejure', region_preset)),
   }
@@ -350,6 +388,9 @@ export async function getOverlayGraphExtraWireAsync (
       in_flight_compiles.set(compile_key, job)
       await job
     }
+  } else {
+    //Non-blocking freshness check: keep serving old extra cache while recompiling in background
+    ensureOverlayGraphFreshness(`api-${kind}-request`)
   }
 
   let st = fs.statSync(file_path)

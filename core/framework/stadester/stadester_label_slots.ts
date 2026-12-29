@@ -15,7 +15,7 @@ import {
 import type { StickyLabelPlacement } from './stadester_label_temporal.ts'
 
 export let CAPITAL_LINE_H_FRACS = [0.20, 0.40, 0.65, 0.85, 1.0]
-export let LABEL_PLACEMENT_VERSION = 13
+export let LABEL_PLACEMENT_VERSION = 14
 export let LABEL_SLOT_COUNT = 2
 export let STANDARD_LINE_H_FRAC = 0.28
 export let TOP10_LINE_H_FRACS = [0.12, 0.25, 0.45, 0.62, 0.82, 1.0]

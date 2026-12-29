@@ -28,6 +28,7 @@ import {
   ensureStadesterLabelAtlasForItems,
   type StadesterLabelSpriteRequest,
 } from './deck_stadester_label_atlas.ts'
+import { DECK_TEXT_FONT_SETTINGS, getDeckSafeFontRenderer } from './deck_text_font_renderer.ts'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import {
   extractAdm0PolityGroups,
@@ -589,7 +590,9 @@ export function buildNationalLabelsLayers (arg0_options: BuildNationalLabelsLaye
     data: accepted,
     extensions: projection === 'Globe' ? GLOBE_ANTIPODE_EXTENSIONS : EMPTY_EXTENSIONS,
     fontFamily: font_ready ? 'Karla, sans-serif' : 'Karla, Arial, sans-serif',
+    fontSettings: DECK_TEXT_FONT_SETTINGS,
     fontWeight: 600,
+    _getFontRenderer: getDeckSafeFontRenderer,
     getAlignmentBaseline: 'center',
     getBackgroundColor: label_bg_rgba,
     getColor: (arg0_d: any) => {

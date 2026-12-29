@@ -24,6 +24,7 @@ import type { ParsedDataLayer } from '@server/layer_parser.ts'
 import type { LandMaskData } from '@framework/raster/land_mask_client.ts'
 import type { UrlCameraState } from '@framework/utils/url_state.ts'
 import type { UserRole } from '@common'
+import type { MapmodeSettingsKey } from '@ui/rightbar/mapmodes/mapmode_settings_popout'
 import type { RsnaConfig } from './use_rsna_layer'
 import type { FetchFullCityHints } from './use_stadester_cities'
 
@@ -84,6 +85,7 @@ export interface MapViewerProps {
   legendPosition?: 'top-left' | 'top-center' | 'top-right' | 'bottom-left' | 'bottom-center' | 'bottom-right' | 'top-centre' | 'bottom-centre'
   legendSubtitle?: string
   legendTitle: string
+  legendsVisible?: boolean
   lightMode?: boolean
   logSigma: number
   mapModes: MapModeItem[]
@@ -124,7 +126,9 @@ export interface MapViewerProps {
   onHoverCountry?: (country: CountryFeature | null) => void
   onInsertDrawPoint?: (arg0_index: number, arg1_point: [number, number]) => void
   onInspect?: (data: InspectionData | null) => void
+  onMobileDisplaySettingsActiveChange?: (arg0_active: boolean) => void
   onMoveDrawPoint?: (arg0_index: number, arg1_point: [number, number]) => void
+  onOpenMapmodeSettingsKeysChange?: (arg0_keys: string[]) => void
   onOpenOverlayGraphAppearance?: () => void
   onReorderLayerZOrder?: (arg0_order: string[]) => void
   onReorderMapModes: (newModes: MapModeItem[]) => void
@@ -149,6 +153,7 @@ export interface MapViewerProps {
   onToggleSyncMonth?: (arg0_sync: boolean) => void
   onToggleUi?: () => void
   onUpdateBreaks?: (breaks: number[]) => void
+  onUpdateRasterVisualState?: (arg0_layer_id: string, arg1_patch: Partial<RasterLayerVisualState>) => void
   opacity: number
   overlayGraphConfig?: OverlayGraphConfig
   overlayGraphRects?: Array<{ x1: number; x2: number; y1: number; y2: number }>
@@ -156,6 +161,7 @@ export interface MapViewerProps {
   pickRadius?: number
   playbackSpeed?: number
   playbackYearsPerSec?: number
+  primaryRasterVisualState?: RasterLayerVisualState
   projection: ProjectionType
   raster: DecodedRaster | null
   rasterBounds: [number, number, number, number]
@@ -163,6 +169,15 @@ export interface MapViewerProps {
   rasterVersion?: number
   registerCameraSetter?: (
     arg0_fn: ((arg0_proj: ProjectionType, arg1_cam: Partial<UrlCameraState>, arg2_is_active?: boolean) => void) | null
+  ) => void
+  registerMapmodeSettingsOpener?: (
+    arg0_fn: ((
+      arg0_key: MapmodeSettingsKey,
+      arg1_title: string,
+      arg2_icon: string,
+      arg3_screen?: { x: number; y: number } | null,
+      arg4_toggle_if_open?: boolean
+    ) => void) | null
   ) => void
   renderedCanvas: HTMLCanvasElement | null
   resetNonce?: number
@@ -183,6 +198,7 @@ export interface MapViewerProps {
   setShowTooltips?: React.Dispatch<React.SetStateAction<boolean>>
   setStadesterConfig?: React.Dispatch<React.SetStateAction<StadesterConfig>>
   settingsDrawerOpen?: boolean
+  settingsFocusNonce?: number
   showGraticule?: boolean
   showTooltips?: boolean
   sidebarWidth?: number

@@ -22,6 +22,12 @@ import {
   STADESTER_HALO_OUTER_PX,
   type StadesterLabelSpriteRequest,
 } from './deck_stadester_label_atlas.ts'
+import {
+  FIREFOX_CIRCLE_CHARSET,
+  FIREFOX_CIRCLE_FONT_FAMILY,
+  FIREFOX_CIRCLE_FONT_SETTINGS,
+  getFirefoxCircleFontRenderer,
+} from './deck_firefox_circle_renderer.ts'
 import { DECK_TEXT_FONT_SETTINGS, getDeckSafeFontRenderer } from './deck_text_font_renderer.ts'
 import { UnderlinedTextLayer } from './underlined_text_layer'
 import {
@@ -36,9 +42,6 @@ export { getGrowthRgb, getPopRgb }
 
 let binary_scatterplot_data_cache = new WeakMap<WorkerBinaryAttributes, any>()
 let EMPTY_EXTENSIONS: any[] = []
-let FIREFOX_CITY_CHARSET: string[] = ['●', '○']
-let FIREFOX_FONT_SETTINGS = { buffer: 8, fontSize: 128, sdf: true }
-let FIREFOX_RING_CHARSET: string[] = ['○']
 let FLAT_LAYER_PARAMS: any = {
   cullMode: 'none',
   depthCompare: 'always',
@@ -414,9 +417,10 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         id: `stadester-cities-ff-${projection}`,
         data: sorted_city_points,
         getText: () => (is_halo) ? '○' : '●',
-        characterSet: FIREFOX_CITY_CHARSET,
-        fontFamily: 'Segoe UI Symbol, Arial, sans-serif',
-        fontSettings: FIREFOX_FONT_SETTINGS,
+        characterSet: FIREFOX_CIRCLE_CHARSET,
+        fontFamily: FIREFOX_CIRCLE_FONT_FAMILY,
+        fontSettings: FIREFOX_CIRCLE_FONT_SETTINGS,
+        _getFontRenderer: getFirefoxCircleFontRenderer,
         getPosition: (d: any) => d.position,
         getSize: (d: any) => d.pixelRadius * 2,
         getColor: (d: any) => {
@@ -436,8 +440,8 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
         getAlignmentBaseline: 'center',
         sizeUnits: 'pixels',
         sizeScale: 1,
-        sizeMinPixels: Math.max(1.0, (is_mobile ? 4.5 : 6.5)*b_scale),
-        sizeMaxPixels: is_mobile ? 65.0 : 130.0,
+        sizeMinPixels: Math.max(1.0, (is_mobile ? 4.0 : 6.5)*b_scale),
+        sizeMaxPixels: is_mobile ? 64.0 : 130.0,
         coordinateSystem: (is_cartesian) ? COORDINATE_SYSTEM.CARTESIAN : COORDINATE_SYSTEM.LNGLAT,
         billboard: true,
         pickable: is_pickable,
@@ -568,9 +572,10 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
             id: `stadester-selected-ring-ff-${projection}`,
             data: [selected_city_item],
             getText: () => '○',
-            characterSet: FIREFOX_RING_CHARSET,
-            fontFamily: 'Segoe UI Symbol, Arial, sans-serif',
-            fontSettings: FIREFOX_FONT_SETTINGS,
+            characterSet: FIREFOX_CIRCLE_CHARSET,
+            fontFamily: FIREFOX_CIRCLE_FONT_FAMILY,
+            fontSettings: FIREFOX_CIRCLE_FONT_SETTINGS,
+            _getFontRenderer: getFirefoxCircleFontRenderer,
             getPosition: (d: any) => d.position,
             getSize: (d: any) => (is_mobile ? (d.pixelRadius * 0.70 + 2.5) : (d.pixelRadius + 4)) * 2,
             getColor: [239, 68, 68, 255],

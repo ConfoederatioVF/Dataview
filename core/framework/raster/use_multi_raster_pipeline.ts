@@ -33,6 +33,7 @@ import {
   shouldApplyContinuousLandMask,
   type LandMaskData,
 } from '@framework/raster/land_mask_client.ts'
+import { resolveMonthlyExactKeyframeYear } from '@framework/raster/monthly_keyframe_utils.ts'
 import {
   applyLayerLegend,
   getActiveLayerMidpoint,
@@ -360,21 +361,6 @@ function resolveLayerTargetAtYear (
     return null
 
   //Function body
-  let prev_year = years[0]
-  let next_year = years[years.length - 1]
-  for (let i = 0; i < years.length; i++) {
-    if (years[i] <= timeline_year)
-      prev_year = years[i]
-    if (years[i] >= timeline_year) {
-      next_year = years[i]
-      break
-    }
-  }
-
-  let primary_year = snap
-    ? (Math.abs(timeline_year - prev_year) <= Math.abs(timeline_year - next_year) ? prev_year : next_year)
-    : prev_year
-  let is_interp = !snap && !is_live_playback && prev_year !== next_year && timeline_year > prev_year && timeline_year < next_year
   let effective_format: DataFormat = (layer.encoding as DataFormat) || (layer as any).format || fallback_fmt
   let effective_selectors: Record<string, string | string[]> = {}
   let has_selectors = Boolean(layer.variable_selectors && Object.keys(layer.variable_selectors).length > 0)
@@ -399,6 +385,31 @@ function resolveLayerTargetAtYear (
         effective_selectors.month = [ms]
     }
   }
+
+  let exact_monthly_year = resolveMonthlyExactKeyframeYear(layer, effective_selectors, timeline_year, years)
+  let prev_year = years[0]
+  let next_year = years[years.length - 1]
+  if (exact_monthly_year !== null) {
+    prev_year = exact_monthly_year
+    next_year = exact_monthly_year
+  } else {
+    for (let i = 0; i < years.length; i++) {
+      if (years[i] <= timeline_year)
+        prev_year = years[i]
+      if (years[i] >= timeline_year) {
+        next_year = years[i]
+        break
+      }
+    }
+  }
+
+  let primary_year = prev_year
+  if (exact_monthly_year !== null) {
+    primary_year = exact_monthly_year
+  } else if (snap) {
+    primary_year = Math.abs(timeline_year - prev_year) <= Math.abs(timeline_year - next_year) ? prev_year : next_year
+  }
+  let is_interp = exact_monthly_year === null && !snap && !is_live_playback && prev_year !== next_year && timeline_year > prev_year && timeline_year < next_year
 
   let po = layer.pixel_offset
   let po_key = typeof po === 'number'

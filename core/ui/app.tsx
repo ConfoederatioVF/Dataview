@@ -61,6 +61,10 @@ import { isStadesterTimelineWindowCovered } from '@framework/stadester/stadester
 import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
 import { useContinuousLandMask } from '@framework/raster/land_mask_client.ts'
 import {
+  resolveActiveMonthlyKeyframeContext,
+  type MonthlyKeyframeContext,
+} from '@framework/raster/monthly_keyframe_utils.ts'
+import {
   buildDefaultRasterVisualState,
   resolveLayerById,
   useMultiRasterPipeline,
@@ -1882,6 +1886,21 @@ export let App: React.FC = function () {
     set_is_locked_to_now(isDateLockedToNow(yr))
   }, [])
 
+  let handle_step_monthly_keyframe = useCallback((arg0_year: number, arg1_month_key: string) => {
+    handle_change_year(arg0_year)
+    handle_change_variable_selector('month', [arg1_month_key])
+  }, [handle_change_variable_selector, handle_change_year])
+
+  let monthly_keyframe_context = useMemo<MonthlyKeyframeContext | null>(() => {
+    return resolveActiveMonthlyKeyframeContext({
+      activeLayer: active_layer,
+      activeVariableSelectors: active_variable_selectors,
+      isManualRasterActive: is_manual_raster_active,
+      syncMonthWithTimeline: sync_month_with_timeline,
+      timelineYear: timeline_year,
+    })
+  }, [active_layer, active_variable_selectors, is_manual_raster_active, sync_month_with_timeline, timeline_year])
+
   let {
     applyCameraState: apply_camera_state,
     applyParsedUrlState: apply_parsed_url_state,
@@ -3171,6 +3190,7 @@ export let App: React.FC = function () {
             effective_available_keyframes.length > 0 ? effective_available_keyframes[effective_available_keyframes.length - 1] : UfDate.getCurrentGmtFractionalYear()
           )}
           minYear={effective_available_keyframes.length > 0 ? effective_available_keyframes[0] : -10000}
+          monthlyKeyframeContext={monthly_keyframe_context}
           onChangeCustomSpeedIncrement={set_custom_speed_increment}
           onChangeOverlayDateConfig={set_overlay_date_config}
           onChangeOverlayGraphConfig={is_overlay_graph_disabled ? undefined : set_overlay_graph_config}
@@ -3179,6 +3199,7 @@ export let App: React.FC = function () {
           onChangePlaybackSpeedMode={set_playback_speed_mode}
           onChangeYear={handle_change_year}
           onClose={() => set_active_mobile_tab(null)}
+          onStepMonthlyKeyframe={handle_step_monthly_keyframe}
           onToggleCollapsed={is_date_overlay_disabled ? undefined : set_timeline_collapsed}
           onToggleLoop={set_timeline_looping}
           onTogglePlay={() => set_is_playing((arg0_prev) => !arg0_prev)}

@@ -8,6 +8,7 @@ import {
   shouldApplyContinuousLandMask,
   type LandMaskData,
 } from '@framework/raster/land_mask_client.ts'
+import { resolveMonthlyExactKeyframeYear } from '@framework/raster/monthly_keyframe_utils.ts'
 import { cullRasterCache, fetchRasterKeyframe } from '@framework/raster/raster_fetch_utils.ts'
 import { UfDate } from '@framework/utils/uf_date.ts'
 import type { ParsedDataLayer } from '@server/layer_parser.ts'
@@ -270,21 +271,6 @@ export function resolveFastSelectTarget (
     return null
 
   //Function body
-  let prev_y = years[0]
-  let next_y = years[years.length - 1]
-  for (let i = 0; i < years.length; i++) {
-    if (years[i] <= ty)
-      prev_y = years[i]
-    if (years[i] >= ty) {
-      next_y = years[i]
-      break
-    }
-  }
-  let is_interp = !snap && prev_y !== next_y && ty > prev_y && ty < next_y
-  if (is_interp)
-    return null
-
-  let primary_y = snap ? (Math.abs(ty - prev_y) <= Math.abs(ty - next_y) ? prev_y : next_y) : prev_y
   let eff_fmt: DataFormat = (layer.encoding as DataFormat) || (layer as any).format || fallback_fmt
   let eff_sels: Record<string, string | string[]> = {}
   let has_sels = Boolean(layer.variable_selectors && Object.keys(layer.variable_selectors).length > 0)
@@ -308,6 +294,33 @@ export function resolveFastSelectTarget (
       if (layer.variable_selectors.month.options?.[ms])
         eff_sels.month = [ms]
     }
+  }
+
+  let exact_monthly_y = resolveMonthlyExactKeyframeYear(layer, eff_sels, ty, years)
+  let prev_y = years[0]
+  let next_y = years[years.length - 1]
+  if (exact_monthly_y !== null) {
+    prev_y = exact_monthly_y
+    next_y = exact_monthly_y
+  } else {
+    for (let i = 0; i < years.length; i++) {
+      if (years[i] <= ty)
+        prev_y = years[i]
+      if (years[i] >= ty) {
+        next_y = years[i]
+        break
+      }
+    }
+  }
+  let is_interp = exact_monthly_y === null && !snap && prev_y !== next_y && ty > prev_y && ty < next_y
+  if (is_interp)
+    return null
+
+  let primary_y = prev_y
+  if (exact_monthly_y !== null) {
+    primary_y = exact_monthly_y
+  } else if (snap) {
+    primary_y = Math.abs(ty - prev_y) <= Math.abs(ty - next_y) ? prev_y : next_y
   }
 
   let po = layer.pixel_offset

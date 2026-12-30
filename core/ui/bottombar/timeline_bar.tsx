@@ -5,6 +5,10 @@ import {
   type OverlayGraphConfig,
 } from '@framework/geopng/types.ts'
 import { UfDate, type TimelineMilestone, type UfDateObject } from '@framework/utils/uf_date.ts'
+import {
+  computeMonthlyKeyframeStep,
+  type MonthlyKeyframeContext,
+} from '@framework/raster/monthly_keyframe_utils.ts'
 import { getAppViewportSize, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
@@ -52,6 +56,7 @@ export interface TimelineBarProps {
   isTimelapseExporting?: boolean
   maxYear?: number
   minYear?: number
+  monthlyKeyframeContext?: MonthlyKeyframeContext | null
   onChangeCustomSpeedIncrement?: (arg0_inc: CustomSpeedIncrement) => void
   onChangeOverlayDateConfig?: React.Dispatch<React.SetStateAction<OverlayDateConfig>>
   onChangeOverlayGraphConfig?: React.Dispatch<React.SetStateAction<OverlayGraphConfig>>
@@ -60,6 +65,7 @@ export interface TimelineBarProps {
   onChangePlaybackSpeedMode?: (arg0_mode: PlaybackSpeedMode) => void
   onChangeYear: (arg0_year: number) => void
   onClose?: () => void
+  onStepMonthlyKeyframe?: (arg0_year: number, arg1_month_key: string) => void
   onToggleCollapsed?: React.Dispatch<React.SetStateAction<boolean>>
   onToggleLoop?: React.Dispatch<React.SetStateAction<boolean>>
   onTogglePlay: () => void
@@ -103,6 +109,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     isTimelapseExporting: is_timelapse_exporting = false,
     maxYear: raw_max_year,
     minYear: min_year = -10000,
+    monthlyKeyframeContext: monthly_keyframe_context = null,
     onChangeCustomSpeedIncrement: on_change_custom_speed_increment,
     onChangeOverlayDateConfig: on_change_overlay_date_config,
     onChangeOverlayGraphConfig: on_change_overlay_graph_config,
@@ -111,6 +118,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     onChangePlaybackSpeedMode: on_change_playback_speed_mode,
     onChangeYear: on_change_year,
     onClose: on_close,
+    onStepMonthlyKeyframe: on_step_monthly_keyframe,
     onToggleCollapsed: on_toggle_collapsed,
     onToggleLoop: on_toggle_loop,
     onTogglePlay: on_toggle_play,
@@ -152,6 +160,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   let handle_slider_change: (arg0_val: number[]) => void
   let handle_step_backward: () => void
   let handle_step_forward: () => void
+  let handle_step_monthly: (arg0_direction: 1 | -1) => boolean
   let is_collapsed: boolean
   let is_date_picker_open: boolean
   let is_loading_ref = useRef<boolean>(is_loading)
@@ -498,7 +507,41 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     [handle_jump_year]
   )
 
+  handle_step_monthly = useCallback((arg0_direction: 1 | -1): boolean => {
+    if (!monthly_keyframe_context)
+      return false
+
+    let step = computeMonthlyKeyframeStep({
+      availableKeyframes: available_keyframes,
+      currentYear: current_year,
+      direction: arg0_direction,
+      maxYear: effective_max_year,
+      minYear: min_year,
+      monthKeys: monthly_keyframe_context.monthKeys,
+      selectedMonthKey: monthly_keyframe_context.activeMonthKey,
+    })
+    if (step) {
+      if (on_step_monthly_keyframe)
+        on_step_monthly_keyframe(step.year, step.monthKey)
+      else
+        handle_jump_year(step.year)
+    }
+
+    //Return statement
+    return true
+  }, [
+    available_keyframes,
+    current_year,
+    effective_max_year,
+    handle_jump_year,
+    min_year,
+    monthly_keyframe_context,
+    on_step_monthly_keyframe,
+  ])
+
   handle_step_backward = useCallback(() => {
+    if (handle_step_monthly(-1))
+      return
     if (available_keyframes.length > 0) {
       let prev_candidates = available_keyframes
         .map((arg0_y) => (arg0_y === 0 ? 1 : arg0_y))
@@ -513,9 +556,11 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     if (Math.abs(step_yr) < 0.001)
       step_yr = -1
     handle_jump_year(step_yr)
-  }, [available_keyframes, current_year, handle_jump_year])
+  }, [available_keyframes, current_year, handle_jump_year, handle_step_monthly])
 
   handle_step_forward = useCallback(() => {
+    if (handle_step_monthly(1))
+      return
     if (available_keyframes.length > 0) {
       let next_candidates = available_keyframes
         .map((arg0_y) => (arg0_y === 0 ? 1 : arg0_y))
@@ -530,7 +575,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     if (Math.abs(step_yr) < 0.001)
       step_yr = 1
     handle_jump_year(step_yr)
-  }, [available_keyframes, current_year, handle_jump_year])
+  }, [available_keyframes, current_year, handle_jump_year, handle_step_monthly])
 
   handle_slider_change = useCallback(
     function (arg0_val: number[]) {

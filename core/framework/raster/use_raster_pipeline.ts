@@ -7,6 +7,7 @@ import { evaluateCategoricalMorphRaster, evaluateNearestCategoricalFallback, eva
 import { clearMorphPlanCache, getCachedMorphPlan } from '@/framework/geopng/morph_client'
 import { warmupDvrsV2WorkerPool } from '@/framework/geopng/dvrs_v2_stream_decoder'
 import { clearActiveFastGpuOverride, clearRasterDirectFromDeck, executeFastLayerSelection } from './gpu_fast_push'
+import { resolveMonthlyExactKeyframeYear } from './monthly_keyframe_utils'
 import { cullRasterCache, fetchInterpolatedRasterAsync, fetchRasterKeyframe, getSelectorCombinations, putRasterCacheEntry, resolveSyncPlaybackRaster, shiftRasterNorth } from './raster_fetch_utils'
 import { createRasterPlaybackState, stopRasterPlayback, syncRasterPlaybackTarget, type RasterPlaybackState } from './raster_playback_controller'
 import { buildMorphPlanIfNeeded, scheduleUpcomingPrefetch } from './raster_prefetch_utils'
@@ -302,30 +303,6 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     let layer_pixel_offset = active_layer.pixel_offset
     let layer_threshold = active_layer.threshold
 
-    let prev_year = years[0]
-    let next_year = years[years.length - 1]
-
-    for (let i = 0; i < years.length; i++) {
-      if (years[i] <= timeline_year)
-        prev_year = years[i]
-      if (years[i] >= timeline_year) {
-        next_year = years[i]
-        break
-      }
-    }
-
-    let primary_year = snap_to_keyframes
-      ? Math.abs(timeline_year - prev_year) <= Math.abs(timeline_year - next_year)
-        ? prev_year
-        : next_year
-      : prev_year
-
-    //During live non-export playback, stream exact full-4K keyframes at the latest playhead
-    //(eliminates 2x pair decode load, 36 MB CPU interpolation loops, and SDF morph stalls)
-    let is_live_playback = Boolean(is_playing && !is_headless_export && app_mode !== 'Image Difference')
-    let is_dense_playback = Boolean(is_live_playback && (next_year - prev_year) <= 2)
-    let is_interpolating = !snap_to_keyframes && !is_live_playback && prev_year !== next_year && timeline_year > prev_year && timeline_year < next_year
-
     let effective_format: DataFormat = (active_layer.encoding as DataFormat) || (active_layer as any).format || data_format
     let effective_selectors: Record<string, string | string[]> = {}
     let has_selectors = Boolean(active_layer.variable_selectors && Object.keys(active_layer.variable_selectors).length > 0)
@@ -351,6 +328,39 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
           effective_selectors.month = [month_str]
       }
     }
+
+    let exact_monthly_year = resolveMonthlyExactKeyframeYear(active_layer, effective_selectors, timeline_year, years)
+    let prev_year = years[0]
+    let next_year = years[years.length - 1]
+
+    if (exact_monthly_year !== null) {
+      prev_year = exact_monthly_year
+      next_year = exact_monthly_year
+    } else {
+      for (let i = 0; i < years.length; i++) {
+        if (years[i] <= timeline_year)
+          prev_year = years[i]
+        if (years[i] >= timeline_year) {
+          next_year = years[i]
+          break
+        }
+      }
+    }
+
+    let primary_year = prev_year
+    if (exact_monthly_year !== null) {
+      primary_year = exact_monthly_year
+    } else if (snap_to_keyframes) {
+      primary_year = Math.abs(timeline_year - prev_year) <= Math.abs(timeline_year - next_year)
+        ? prev_year
+        : next_year
+    }
+
+    //During live non-export playback, stream exact full-4K keyframes at the latest playhead
+    //(eliminates 2x pair decode load, 36 MB CPU interpolation loops, and SDF morph stalls)
+    let is_live_playback = Boolean(is_playing && !is_headless_export && app_mode !== 'Image Difference')
+    let is_dense_playback = Boolean(is_live_playback && (next_year - prev_year) <= 2)
+    let is_interpolating = exact_monthly_year === null && !snap_to_keyframes && !is_live_playback && prev_year !== next_year && timeline_year > prev_year && timeline_year < next_year
 
     let po_key = typeof layer_pixel_offset === 'number'
       ? `po${layer_pixel_offset}`

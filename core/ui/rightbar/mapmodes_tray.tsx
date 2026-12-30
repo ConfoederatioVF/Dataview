@@ -11,6 +11,7 @@ import {
   StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
+import { isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
 import { TooltipProvider } from '@ui/components/tooltip'
@@ -562,10 +563,16 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     return arg0_mode.label
   }, [t.mapmodes.tools, t.overlayGraph?.title])
 
-  //Filter overlays by search (historical_borders is already integrated into Atlas Historical Borders folder)
+  let is_overlay_graph_disabled = Boolean(is_mobile || isMobileDesktopMode())
+
+  //Filter overlays by search (historical_borders is already integrated into Atlas Historical Borders folder; overlay_graph is disabled on mobile)
   filtered_overlays = useMemo(() => {
     let q = search_query.toLowerCase().trim()
-    let list = map_modes.filter((arg0_m) => arg0_m.id !== 'default' && arg0_m.id !== 'historical_borders')
+    let list = map_modes.filter((arg0_m) => (
+      arg0_m.id !== 'default' &&
+      arg0_m.id !== 'historical_borders' &&
+      !(is_overlay_graph_disabled && arg0_m.id === 'overlay_graph')
+    ))
     if (!q)
       return list
     return list.filter((arg0_m) => {
@@ -578,7 +585,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
       }
       return false
     })
-  }, [map_modes, resolve_tool_label, search_query, t.overlayGraph?.viewStatisticalRegions])
+  }, [is_overlay_graph_disabled, map_modes, resolve_tool_label, search_query, t.overlayGraph?.viewStatisticalRegions])
 
   //Compute active layers and overlays count
   active_layers_count = useMemo(() => {
@@ -598,12 +605,17 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
 
     for (let i = 0; i < map_modes.length; i++) {
       let mode = map_modes[i]
-      if (mode.id !== 'default' && mode.id !== 'historical_borders' && mode.active)
+      if (
+        mode.id !== 'default' &&
+        mode.id !== 'historical_borders' &&
+        !(is_overlay_graph_disabled && mode.id === 'overlay_graph') &&
+        mode.active
+      )
         count++
     }
 
     return count
-  }, [active_layer_id, historical_borders_config?.enabled, historical_borders_config?.overlaysEnabled, map_modes, stadester_config?.enabled])
+  }, [active_layer_id, historical_borders_config?.enabled, historical_borders_config?.overlaysEnabled, is_overlay_graph_disabled, map_modes, stadester_config?.enabled])
 
   //Return statement
   if (is_mobile && analytics_open)

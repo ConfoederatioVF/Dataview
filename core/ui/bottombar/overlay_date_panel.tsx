@@ -7,7 +7,7 @@
  * @module core/ui/bottombar/overlay_date_panel
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   DEFAULT_OVERLAY_DATE_CONFIG,
   type OverlayDateConfig,
@@ -22,6 +22,8 @@ import { Icon } from '@ui/components/icon'
 import { useLocalisation } from '@localisation'
 import { OverlayDateAppearancePanel } from './overlay_date_appearance_panel'
 import { buildFormattedOverlayDate } from './overlay_date_utils'
+
+export let OVERLAY_DATE_RECT_EVENT = 'dataview:overlay-date-rect'
 
 export interface OverlayDatePanelProps {
   config: OverlayDateConfig
@@ -247,6 +249,22 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
   let panel_bottom = Math.max(0, Math.min(Math.max(0, viewport.h - effective_height), Math.round(raw_bottom)))
   let panel_top = viewport.h - panel_bottom - effective_height
   let place_handle_below = panel_top < 32
+
+  //Broadcast live screen rect whenever the Date Overlay mounts, drags, resizes, or unmounts so the top-right tray can auto-hide when occluded
+  useLayoutEffect(() => {
+    if (typeof window === 'undefined')
+      return
+    let el = container_ref.current
+    let rect = el ? el.getBoundingClientRect() : null
+    window.dispatchEvent(new CustomEvent(OVERLAY_DATE_RECT_EVENT, { detail: rect }))
+  }, [effective_height, effective_width, panel_bottom, panel_left, panel_right, use_right_anchor, viewport.h, viewport.w])
+
+  useEffect(() => {
+    return () => {
+      if (typeof window !== 'undefined')
+        window.dispatchEvent(new CustomEvent(OVERLAY_DATE_RECT_EVENT, { detail: null }))
+    }
+  }, [])
 
   let handleBodyPointerDown = useCallback((arg0_e: React.PointerEvent<HTMLDivElement>) => {
     if (arg0_e.button !== 0 || config.locked || is_headless_export)

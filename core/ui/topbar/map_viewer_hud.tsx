@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ActiveRasterRenderEntry,
   CountryFeature,
@@ -9,9 +9,10 @@ import {
   CityPoint,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
-import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
+import { getAppViewportSize, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import { UI_LAYOUT } from '@framework/utils/ui_layout'
-import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
+import { getUiSurfaceZ, useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
+import { OVERLAY_DATE_RECT_EVENT } from '@ui/bottombar/overlay_date_panel'
 import { useLocalisation } from '@localisation'
 import { ColorBarLegend } from './color_bar_legend'
 import { CategoricalLegend } from './categorical_legend'
@@ -269,7 +270,13 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
 
   //Declare local instance variables
   let [adjust_position_open, set_adjust_position_open] = useState<boolean>(false)
+  let [is_mobile_toolbar_revealed, set_is_mobile_toolbar_revealed] = useState<boolean>(false)
+  let [is_occluded_by_date_overlay, set_is_occluded_by_date_overlay] = useState<boolean>(false)
+  let [is_toolbar_clicked_above_date, set_is_toolbar_clicked_above_date] = useState<boolean>(false)
+  let [is_toolbar_hovered, set_is_toolbar_hovered] = useState<boolean>(false)
+  let is_toolbar_hovered_ref = useRef<boolean>(false)
   let legend_surface = useUiSurfaceZ('legend', 30)
+  let toolbar_ref = useRef<HTMLDivElement | null>(null)
   let top_right_toolbar_surface = useUiSurfaceZ('top_right_toolbar', 30)
   let available_top_width: number
   let container_style: React.CSSProperties = {}
@@ -280,6 +287,9 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let effective_topbar_clearance: number
   let is_bottom = legend_position.startsWith('bottom')
   let is_center_pos = legend_position.includes('center') || legend_position.includes('centre')
+  let is_mobile_client = Boolean(is_mobile || isMobileDesktopMode())
+  let is_toolbar_auto_hidden: boolean
+  let is_toolbar_revealed: boolean
   let is_top_right_occupied: boolean
   let is_topbar_active: boolean
   let mapmodes_clearance: number
@@ -407,6 +417,142 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
 
   if (!container_style.maxHeight)
     container_style.maxHeight = effective_max_height
+
+  is_toolbar_hovered_ref.current = is_toolbar_hovered
+  is_toolbar_auto_hidden = !ui_visible || (!is_mobile_client && is_occluded_by_date_overlay)
+  is_toolbar_revealed = !is_toolbar_auto_hidden || (is_mobile_client ? is_mobile_toolbar_revealed : is_toolbar_hovered)
+
+  //Track live bounding-box overlap between #dataview-top-right-toolbar and the undocked Overlay Date panel
+  useLayoutEffect(() => {
+    if (is_timelapse_exporting || is_og_capture || is_mobile_client || typeof window === 'undefined') {
+      set_is_occluded_by_date_overlay(false)
+      return
+    }
+
+    let checkOverlap = (arg0_date_rect?: DOMRect | null) => {
+      let toolbar_el = toolbar_ref.current
+      if (!toolbar_el) {
+        set_is_occluded_by_date_overlay(false)
+        return
+      }
+      let date_rect = arg0_date_rect !== undefined
+        ? arg0_date_rect
+        : (document.querySelector('[data-overlay-date-panel="true"]')?.getBoundingClientRect() ?? null)
+      if (!date_rect || date_rect.width <= 0 || date_rect.height <= 0) {
+        set_is_occluded_by_date_overlay(false)
+        return
+      }
+      let tr = toolbar_el.getBoundingClientRect()
+      if (tr.width <= 0 || tr.height <= 0) {
+        set_is_occluded_by_date_overlay(false)
+        return
+      }
+      let overlaps = (
+        date_rect.left < tr.right &&
+        date_rect.right > tr.left &&
+        date_rect.top < tr.bottom &&
+        date_rect.bottom > tr.top
+      )
+      set_is_occluded_by_date_overlay((arg0_prev) => (arg0_prev === overlaps ? arg0_prev : overlaps))
+    }
+
+    let handleDateRectEvent = (arg0_e: Event) => {
+      let detail = (arg0_e as CustomEvent<DOMRect | null>).detail
+      checkOverlap(detail)
+    }
+    let handleResize = () => checkOverlap()
+
+    checkOverlap()
+    window.addEventListener(OVERLAY_DATE_RECT_EVENT, handleDateRectEvent)
+    window.addEventListener('resize', handleResize)
+    return () => {
+      window.removeEventListener(OVERLAY_DATE_RECT_EVENT, handleDateRectEvent)
+      window.removeEventListener('resize', handleResize)
+    }
+  }, [is_mobile_client, is_og_capture, is_timelapse_exporting, top_right_clearance, ui_visible])
+
+  //Reset mobile tap-reveal state whenever Hide UI toggles or layout switches
+  useEffect(() => {
+    set_is_mobile_toolbar_revealed(false)
+  }, [is_mobile_client, ui_visible])
+
+  //Desktop hover detection across the top-right tray footprint (works even when Overlay Date sits at a higher z-index)
+  useEffect(() => {
+    if (!is_toolbar_auto_hidden || is_mobile_client || is_timelapse_exporting || is_og_capture || typeof window === 'undefined') {
+      set_is_toolbar_hovered(false)
+      return
+    }
+
+    let handleMouseMove = (arg0_e: MouseEvent) => {
+      let toolbar_el = toolbar_ref.current
+      if (!toolbar_el)
+        return
+      let tr = toolbar_el.getBoundingClientRect()
+      if (tr.width <= 0 || tr.height <= 0)
+        return
+      let inside = (
+        arg0_e.clientX >= tr.left - 4 &&
+        arg0_e.clientX <= tr.right + 4 &&
+        arg0_e.clientY >= tr.top - 4 &&
+        arg0_e.clientY <= tr.bottom + 4
+      )
+      if (inside) {
+        if (!is_toolbar_hovered_ref.current && arg0_e.buttons !== 0)
+          return
+        if (!is_toolbar_hovered_ref.current)
+          set_is_toolbar_hovered(true)
+      } else if (is_toolbar_hovered_ref.current) {
+        set_is_toolbar_hovered(false)
+      }
+    }
+
+    let handleLeave = () => {
+      if (is_toolbar_hovered_ref.current)
+        set_is_toolbar_hovered(false)
+    }
+
+    window.addEventListener('mousemove', handleMouseMove, { passive: true })
+    window.addEventListener('blur', handleLeave)
+    document.addEventListener('mouseleave', handleLeave)
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove)
+      window.removeEventListener('blur', handleLeave)
+      document.removeEventListener('mouseleave', handleLeave)
+    }
+  }, [is_mobile_client, is_og_capture, is_timelapse_exporting, is_toolbar_auto_hidden])
+
+  //Reset clicked-above-date elevation whenever occlusion clears or pointer leaves the toolbar
+  useEffect(() => {
+    if (!is_occluded_by_date_overlay || !is_toolbar_hovered)
+      set_is_toolbar_clicked_above_date(false)
+  }, [is_occluded_by_date_overlay, is_toolbar_hovered])
+
+  //Mobile outside-tap dismissal when the hidden top-right tray has been revealed by a tap
+  useEffect(() => {
+    if (!is_mobile_client || !is_toolbar_auto_hidden || !is_mobile_toolbar_revealed || typeof window === 'undefined')
+      return
+
+    let handleOutsidePointerDown = (arg0_e: PointerEvent) => {
+      let target = arg0_e.target as HTMLElement | null
+      if (target && typeof target.closest === 'function' && target.closest('#dataview-top-right-toolbar'))
+        return
+      set_is_mobile_toolbar_revealed(false)
+    }
+
+    window.addEventListener('pointerdown', handleOutsidePointerDown, true)
+    return () => {
+      window.removeEventListener('pointerdown', handleOutsidePointerDown, true)
+    }
+  }, [is_mobile_client, is_mobile_toolbar_revealed, is_toolbar_auto_hidden])
+
+  let overlay_date_z = getUiSurfaceZ('overlay_date', 45)
+  let effective_toolbar_z = is_mobile
+    ? 30
+    : is_occluded_by_date_overlay
+      ? (is_toolbar_clicked_above_date
+        ? Math.max(top_right_toolbar_surface.zIndex, overlay_date_z + 2)
+        : Math.max(1, Math.min(top_right_toolbar_surface.zIndex, overlay_date_z - 1)))
+      : top_right_toolbar_surface.zIndex
 
   //Return statement
   if (is_og_capture)
@@ -732,152 +878,195 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
         )
       })()}
 
-      {/* Map Control Tools Toolbar (Top Right) — hidden during playback when Hide UI is active */}
-      {!is_timelapse_exporting && !(is_playing && !ui_visible) && (
+      {/* Map Control Tools Toolbar (Top Right) — auto-hides on Hide UI or Date Overlay occlusion (hover on desktop, tap on mobile) */}
+      {!is_timelapse_exporting && (
         <TooltipProvider delayDuration={150}>
           <div
+            ref={toolbar_ref}
             id="dataview-top-right-toolbar"
-            onMouseDownCapture={is_mobile ? undefined : top_right_toolbar_surface.bringToFront}
-            onPointerDownCapture={is_mobile ? undefined : top_right_toolbar_surface.bringToFront}
+            data-toolbar-auto-hidden={is_toolbar_auto_hidden ? 'true' : 'false'}
+            data-toolbar-clicked-above-date={is_toolbar_clicked_above_date ? 'true' : 'false'}
+            data-toolbar-occluded-by-date={is_occluded_by_date_overlay ? 'true' : 'false'}
+            data-toolbar-revealed={is_toolbar_revealed ? 'true' : 'false'}
+            onMouseDownCapture={is_mobile ? undefined : (arg0_e) => {
+              top_right_toolbar_surface.bringToFront()
+              if (is_occluded_by_date_overlay && arg0_e.button === 0)
+                set_is_toolbar_clicked_above_date(true)
+            }}
+            onPointerDownCapture={is_mobile ? undefined : (arg0_e) => {
+              top_right_toolbar_surface.bringToFront()
+              if (is_occluded_by_date_overlay && arg0_e.button === 0)
+                set_is_toolbar_clicked_above_date(true)
+            }}
             style={{
               right: `${UI_LAYOUT.margin}px`,
               top: is_mobile
                 ? (is_top_right_occupied ? `${Math.max(54, top_right_clearance)}px` : '54px')
                 : `${top_right_clearance}px`,
-              zIndex: is_mobile ? 30 : top_right_toolbar_surface.zIndex,
+              zIndex: effective_toolbar_z,
             }}
-            className="absolute flex flex-col gap-2"
+            className={`absolute flex flex-col gap-2 ${
+              is_toolbar_auto_hidden && !is_toolbar_revealed && !is_mobile_client
+                ? 'pointer-events-none'
+                : 'pointer-events-auto'
+            }`}
           >
-            {/* Tools Container */}
-            <div className="flex flex-col gap-[var(--cell-padding)] bg-card p-[var(--cell-padding)] rounded-none border border-border shadow-md">
-              {/* Map Display Settings Toggle */}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant={flyout_open ? 'secondary' : 'ghost'}
-                    size="icon"
-                    onClick={() => set_flyout_open(!flyout_open)}
-                    className="h-7 w-7 rounded-none text-foreground cursor-pointer"
-                    aria-label={t.settings.title}
-                  >
-                    <Icon name="settings" className="text-current" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  <span>{t.settings.title}</span>
-                </TooltipContent>
-              </Tooltip>
+            {/* Mobile Tap-to-Reveal Hit Zone when Hide UI is active */}
+            {is_mobile_client && is_toolbar_auto_hidden && !is_toolbar_revealed && (
+              <button
+                type="button"
+                data-top-right-tap-reveal="true"
+                aria-label={t.hud.showUi || 'Show UI'}
+                onPointerDown={(arg0_e) => arg0_e.stopPropagation()}
+                onClick={(arg0_e) => {
+                  arg0_e.stopPropagation()
+                  arg0_e.preventDefault()
+                  set_is_mobile_toolbar_revealed(true)
+                }}
+                className="absolute -inset-2 z-20 bg-transparent border-0 p-0 cursor-pointer touch-manipulation pointer-events-auto"
+              />
+            )}
 
-              {/* Toggle Raster Calculator View Panel */}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant={analytics_open ? 'secondary' : 'ghost'}
-                    size="icon"
-                    onClick={on_toggle_analytics}
-                    className="h-7 w-7 rounded-none text-foreground cursor-pointer"
-                    aria-label={t.analytics.title}
-                  >
-                    <Icon name="analytics" className="text-current" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  <span>{t.analytics.title}</span>
-                </TooltipContent>
-              </Tooltip>
+            {/* Inner Toolbar Controls (fade out cleanly while auto-hidden and non-interactive until revealed) */}
+            <div
+              className={`flex flex-col gap-2 transition-opacity duration-150 ${
+                is_toolbar_revealed
+                  ? 'opacity-100 pointer-events-auto'
+                  : 'opacity-0 pointer-events-none'
+              }`}
+            >
+              {/* Tools Container */}
+              <div className="flex flex-col gap-[var(--cell-padding)] bg-card p-[var(--cell-padding)] rounded-none border border-border shadow-md">
+                {/* Map Display Settings Toggle */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant={flyout_open ? 'secondary' : 'ghost'}
+                      size="icon"
+                      onClick={() => set_flyout_open(!flyout_open)}
+                      className="h-7 w-7 rounded-none text-foreground cursor-pointer"
+                      aria-label={t.settings.title}
+                    >
+                      <Icon name="settings" className="text-current" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="left">
+                    <span>{t.settings.title}</span>
+                  </TooltipContent>
+                </Tooltip>
 
-              {/* Toggle Polygon Draw Measurement Tool / Delete Drawn Polygon */}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant={is_drawing ? 'secondary' : 'ghost'}
-                    size="icon"
-                    onClick={has_drawn_polygon && !is_drawing ? on_clear_drawn_polygon : on_toggle_draw}
-                    className={`h-7 w-7 rounded-none cursor-pointer transition-colors ${
-                      is_drawing
-                        ? 'bg-[rgb(200,40,40)] hover:bg-[rgb(220,50,50)] text-white shadow-md'
-                        : has_drawn_polygon
-                          ? 'text-red-500 hover:text-red-400 hover:bg-red-500/20'
-                          : 'text-foreground'
-                    }`}
-                    aria-label={
-                      is_drawing
+                {/* Toggle Raster Calculator View Panel */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant={analytics_open ? 'secondary' : 'ghost'}
+                      size="icon"
+                      onClick={on_toggle_analytics}
+                      className="h-7 w-7 rounded-none text-foreground cursor-pointer"
+                      aria-label={t.analytics.title}
+                    >
+                      <Icon name="analytics" className="text-current" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="left">
+                    <span>{t.analytics.title}</span>
+                  </TooltipContent>
+                </Tooltip>
+
+                {/* Toggle Polygon Draw Measurement Tool / Delete Drawn Polygon */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      variant={is_drawing ? 'secondary' : 'ghost'}
+                      size="icon"
+                      onClick={has_drawn_polygon && !is_drawing ? on_clear_drawn_polygon : on_toggle_draw}
+                      className={`h-7 w-7 rounded-none cursor-pointer transition-colors ${
+                        is_drawing
+                          ? 'bg-[rgb(200,40,40)] hover:bg-[rgb(220,50,50)] text-white shadow-md'
+                          : has_drawn_polygon
+                            ? 'text-red-500 hover:text-red-400 hover:bg-red-500/20'
+                            : 'text-foreground'
+                      }`}
+                      aria-label={
+                        is_drawing
+                          ? t.hud.cancelDraw
+                          : has_drawn_polygon
+                            ? t.hud.clearDrawnPolygon
+                            : t.hud.drawPolygon
+                      }
+                    >
+                      <Icon
+                        name={
+                          has_drawn_polygon && !is_drawing
+                            ? 'delete_sweep'
+                            : 'polyline'
+                        }
+                        className={has_drawn_polygon && !is_drawing ? 'text-red-500' : 'text-current'}
+                      />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="left">
+                    <span>
+                      {is_drawing
                         ? t.hud.cancelDraw
                         : has_drawn_polygon
                           ? t.hud.clearDrawnPolygon
-                          : t.hud.drawPolygon
-                    }
-                  >
-                    <Icon
-                      name={
-                        has_drawn_polygon && !is_drawing
-                          ? 'delete_sweep'
-                          : 'polyline'
-                      }
-                      className={has_drawn_polygon && !is_drawing ? 'text-red-500' : 'text-current'}
-                    />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  <span>
-                    {is_drawing
-                      ? t.hud.cancelDraw
-                      : has_drawn_polygon
-                        ? t.hud.clearDrawnPolygon
-                        : t.hud.drawPolygon}
-                  </span>
-                </TooltipContent>
-              </Tooltip>
-            </div>
+                          : t.hud.drawPolygon}
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
+              </div>
 
-            {/* View Options Container */}
-            <div className="flex flex-col gap-[var(--cell-padding)] bg-card p-[var(--cell-padding)] rounded-none border border-border shadow-md">
-              {/* Map Controls (pops out draggable, resizable Adjust Position window) */}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    id="dataview-map-controls-btn"
-                    variant={adjust_position_open ? 'secondary' : 'ghost'}
-                    size="icon"
-                    onClick={() => set_adjust_position_open((arg0_prev) => !arg0_prev)}
-                    className="h-7 w-7 rounded-none text-foreground cursor-pointer"
-                    aria-label={is_position_locked
-                      ? (t.hud.mapControlsLocked || 'Map Controls (Position Locked)')
-                      : (t.hud.mapControls || 'Map Controls')}
-                    aria-pressed={adjust_position_open}
-                  >
-                    <Icon
-                      name="explore"
-                      className={is_position_locked && !adjust_position_open ? 'text-primary' : 'text-current'}
-                    />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  <span>
-                    {is_position_locked
-                      ? (t.hud.mapControlsLocked || 'Map Controls (Position Locked)')
-                      : (t.hud.mapControls || 'Map Controls')}
-                  </span>
-                </TooltipContent>
-              </Tooltip>
+              {/* View Options Container */}
+              <div className="flex flex-col gap-[var(--cell-padding)] bg-card p-[var(--cell-padding)] rounded-none border border-border shadow-md">
+                {/* Map Controls (pops out draggable, resizable Adjust Position window) */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      id="dataview-map-controls-btn"
+                      variant={adjust_position_open ? 'secondary' : 'ghost'}
+                      size="icon"
+                      onClick={() => set_adjust_position_open((arg0_prev) => !arg0_prev)}
+                      className="h-7 w-7 rounded-none text-foreground cursor-pointer"
+                      aria-label={is_position_locked
+                        ? (t.hud.mapControlsLocked || 'Map Controls (Position Locked)')
+                        : (t.hud.mapControls || 'Map Controls')}
+                      aria-pressed={adjust_position_open}
+                    >
+                      <Icon
+                        name="explore"
+                        className={is_position_locked && !adjust_position_open ? 'text-primary' : 'text-current'}
+                      />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="left">
+                    <span>
+                      {is_position_locked
+                        ? (t.hud.mapControlsLocked || 'Map Controls (Position Locked)')
+                        : (t.hud.mapControls || 'Map Controls')}
+                    </span>
+                  </TooltipContent>
+                </Tooltip>
 
-              {/* Toggle Fullscreen / UI Visibility */}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button
-                    variant={ui_visible ? 'ghost' : 'secondary'}
-                    size="icon"
-                    onClick={on_toggle_ui}
-                    className="h-7 w-7 rounded-none text-foreground cursor-pointer"
-                    aria-label={ui_visible ? t.hud.hideUi : t.hud.showUi}
-                  >
-                    <Icon name={ui_visible ? 'visibility' : 'visibility_off'} className="text-current" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent side="left">
-                  <span>{ui_visible ? t.hud.hideUi : t.hud.showUi}</span>
-                </TooltipContent>
-              </Tooltip>
+                {/* Toggle Fullscreen / UI Visibility */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      id="dataview-toggle-ui-btn"
+                      variant={ui_visible ? 'ghost' : 'secondary'}
+                      size="icon"
+                      onClick={on_toggle_ui}
+                      className="h-7 w-7 rounded-none text-foreground cursor-pointer"
+                      aria-label={ui_visible ? t.hud.hideUi : t.hud.showUi}
+                    >
+                      <Icon name={ui_visible ? 'visibility' : 'visibility_off'} className="text-current" />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="left">
+                    <span>{ui_visible ? t.hud.hideUi : t.hud.showUi}</span>
+                  </TooltipContent>
+                </Tooltip>
+              </div>
             </div>
           </div>
 

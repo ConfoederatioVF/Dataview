@@ -76,7 +76,7 @@ import { useLocalisation } from '@localisation'
 import { UfDate } from '@framework/utils/uf_date'
 import '@common/url/url_ids_client'
 import '@common/url/url_routing_client'
-import { getAppViewportSize, installMobileDesktopViewportReset } from '@framework/utils/mobile_viewport.ts'
+import { getAppViewportSize, installMobileDesktopViewportReset, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import {
   resolveInitialClientUrl,
   resolveShortUrlAsync,
@@ -263,6 +263,9 @@ export let App: React.FC = function () {
     sidebarWidth: sidebar_width,
     uiVisible: ui_visible,
   } = layout_state
+  let is_mobile_client = !is_headless_export && !is_render_driver && (is_mobile || isMobileDesktopMode())
+  let is_date_overlay_disabled = is_mobile_client
+  let is_overlay_graph_disabled = is_mobile_client
 
   let [absolute_breaks, set_absolute_breaks] = useState<string>(
     effective_initial_state.visualisation?.absoluteBreaks || '0, 10, 50, 100, 500, 1000'
@@ -485,14 +488,17 @@ export let App: React.FC = function () {
     return init_light
   })
   let [log_sigma, set_log_sigma] = useState<number>(effective_initial_state.visualisation?.logSigma ?? 1.0)
-  let [map_modes, set_map_modes] = useState<MapModeItem[]>(() =>
-    buildInitialMapModes(
+  let [map_modes, set_map_modes] = useState<MapModeItem[]>(() => {
+    let initial_modes = buildInitialMapModes(
       effective_initial_state,
       saved_user_settings?.mapModes,
       default_borders_enabled,
       is_full_share_url
     )
-  )
+    if (!is_overlay_graph_disabled)
+      return initial_modes
+    return initial_modes.map((arg0_m) => arg0_m.id === 'overlay_graph' ? { ...arg0_m, active: false } : arg0_m)
+  })
   let [max_val_override, set_max_val_override] = useState<string>(effective_initial_state.visualisation?.maxValOverride || '')
   let [min_val_override, set_min_val_override] = useState<string>(effective_initial_state.visualisation?.minValOverride || '')
   let [opacity, set_opacity] = useState<number>(effective_initial_state.visualisation?.opacity ?? 0.85)
@@ -506,9 +512,12 @@ export let App: React.FC = function () {
   })
   let [overlay_graph_appearance_nonce, set_overlay_graph_appearance_nonce] = useState<number>(0)
   let [overlay_graph_rects, set_overlay_graph_rects] = useState<Array<{ x1: number; x2: number; y1: number; y2: number }>>([])
-  let [overlay_graph_config, set_overlay_graph_config] = useState<OverlayGraphConfig>(() =>
-    buildOverlayGraphConfig(effective_initial_state.overlayGraph)
-  )
+  let [overlay_graph_config, set_overlay_graph_config] = useState<OverlayGraphConfig>(() => {
+    let initial_og = buildOverlayGraphConfig(effective_initial_state.overlayGraph)
+    if (!is_overlay_graph_disabled)
+      return initial_og
+    return { ...initial_og, enabled: false, showStatisticalRegions: false }
+  })
   let [percentile_list, set_percentile_list] = useState<string>(
     effective_initial_state.visualisation?.percentileList || MAP_CONFIG.defaultPercentileBreaks || '0, 1, 5, 25, 50, 75, 95, 99, 100'
   )
@@ -577,7 +586,7 @@ export let App: React.FC = function () {
     }
   })
   let [timeline_collapsed, set_timeline_collapsed] = useState<boolean>(
-    Boolean(saved_user_settings?.timeline?.isCollapsed)
+    !is_date_overlay_disabled && Boolean(saved_user_settings?.timeline?.isCollapsed)
   )
   let [timeline_looping, set_timeline_looping] = useState<boolean>(
     Boolean(saved_user_settings?.timeline?.isLooping)
@@ -2103,6 +2112,27 @@ export let App: React.FC = function () {
     }
   }, [is_mobile])
 
+  //Keep Graph Overlay and Date Overlay strictly disabled for mobile clients (including on viewport resize, share-URL hydration, or settings import)
+  useEffect(() => {
+    if (!is_mobile_client)
+      return
+    set_overlay_graph_rects((arg0_prev) => (arg0_prev.length > 0 ? [] : arg0_prev))
+    if (overlay_graph_config.enabled || overlay_graph_config.showStatisticalRegions) {
+      set_overlay_graph_config((arg0_prev) => ({
+        ...arg0_prev,
+        enabled: false,
+        showStatisticalRegions: false,
+      }))
+    }
+    if (timeline_collapsed)
+      set_timeline_collapsed(false)
+    set_map_modes((arg0_prev) => (
+      arg0_prev.some((arg0_m) => arg0_m.id === 'overlay_graph' && arg0_m.active)
+        ? arg0_prev.map((arg0_m) => arg0_m.id === 'overlay_graph' ? { ...arg0_m, active: false } : arg0_m)
+        : arg0_prev
+    ))
+  }, [is_mobile_client, overlay_graph_config.enabled, overlay_graph_config.showStatisticalRegions, timeline_collapsed])
+
   useEffect(() => {
     let cleanup_viewport_reset = installMobileDesktopViewportReset()
     let updateAppHeight = () => {
@@ -2595,11 +2625,15 @@ export let App: React.FC = function () {
   }, [historical_borders_config.enabled])
 
   let handle_open_overlay_graph_appearance = useCallback(() => {
+    if (is_overlay_graph_disabled)
+      return
     set_overlay_graph_appearance_nonce((arg0_n) => arg0_n + 1)
-  }, [])
+  }, [is_overlay_graph_disabled])
 
   let handle_toggle_map_mode = useCallback((arg0_id: MapModeId) => {
     let id = arg0_id
+    if (id === 'overlay_graph' && is_overlay_graph_disabled)
+      return
     if (id === 'historical_borders') {
       set_historical_borders_config((arg0_prev) => ({
         ...arg0_prev,
@@ -2611,20 +2645,30 @@ export let App: React.FC = function () {
       let country_active: boolean
       let overlay_graph_active: boolean
       let spike_active: boolean
-      let updated = arg0_prev.map((arg0_m) => (arg0_m.id === id ? { ...arg0_m, active: !arg0_m.active } : arg0_m))
+      let updated = arg0_prev.map((arg0_m) => (
+        arg0_m.id === id
+          ? { ...arg0_m, active: (arg0_m.id === 'overlay_graph' && is_overlay_graph_disabled) ? false : !arg0_m.active }
+          : (arg0_m.id === 'overlay_graph' && is_overlay_graph_disabled ? { ...arg0_m, active: false } : arg0_m)
+      ))
 
       country_active = updated.find((arg0_m) => arg0_m.id === 'country_analysis')?.active ?? false
       spike_active = updated.find((arg0_m) => arg0_m.id === 'spike_map')?.active ?? false
       circle_active = updated.find((arg0_m) => arg0_m.id === 'circle_sizing')?.active ?? false
-      overlay_graph_active = updated.find((arg0_m) => arg0_m.id === 'overlay_graph')?.active ?? false
+      overlay_graph_active = is_overlay_graph_disabled
+        ? false
+        : (updated.find((arg0_m) => arg0_m.id === 'overlay_graph')?.active ?? false)
 
       handle_toggle_countries_mode(country_active)
       set_heightmap_config((arg0_h) => ({ ...arg0_h, enabled: spike_active }))
       set_circle_overlay_config((arg0_c) => ({ ...arg0_c, enabled: circle_active }))
-      set_overlay_graph_config((arg0_og) => ({ ...arg0_og, enabled: overlay_graph_active }))
+      set_overlay_graph_config((arg0_og) => ({
+        ...arg0_og,
+        enabled: overlay_graph_active,
+        showStatisticalRegions: is_overlay_graph_disabled ? false : arg0_og.showStatisticalRegions,
+      }))
       return updated
     })
-  }, [handle_toggle_countries_mode])
+  }, [handle_toggle_countries_mode, is_overlay_graph_disabled])
 
   let handle_reorder_map_modes = useCallback((arg0_new_modes: MapModeItem[]) => {
     let new_modes = arg0_new_modes
@@ -2918,11 +2962,11 @@ export let App: React.FC = function () {
           setHeightmapConfig={set_heightmap_config}
           circleOverlayConfig={circle_overlay_config}
           setCircleOverlayConfig={set_circle_overlay_config}
-          overlayGraphConfig={overlay_graph_config}
-          overlayGraphRects={(overlay_graph_config.enabled && overlay_graph_config.appearance?.clipUnderlyingLabels !== false) ? overlay_graph_rects : undefined}
-          setOverlayGraphConfig={set_overlay_graph_config}
+          overlayGraphConfig={is_overlay_graph_disabled ? undefined : overlay_graph_config}
+          overlayGraphRects={(!is_overlay_graph_disabled && overlay_graph_config.enabled && overlay_graph_config.appearance?.clipUnderlyingLabels !== false) ? overlay_graph_rects : undefined}
+          setOverlayGraphConfig={is_overlay_graph_disabled ? undefined : set_overlay_graph_config}
           onOpenMapmodeSettingsKeysChange={set_open_mapmode_settings_keys}
-          onOpenOverlayGraphAppearance={handle_open_overlay_graph_appearance}
+          onOpenOverlayGraphAppearance={is_overlay_graph_disabled ? undefined : handle_open_overlay_graph_appearance}
           onUpdateRasterVisualState={handle_update_raster_visual_state}
           primaryRasterVisualState={primary_raster_visual_state}
           registerMapmodeSettingsOpener={register_mapmode_settings_opener}
@@ -3081,8 +3125,8 @@ export let App: React.FC = function () {
         )}
       </div>
 
-      {/* Transparent Multi-Window Cinematic Overlay Compositor (Prioritised for Timelapse Playbacks & Hide UI) */}
-      {!is_og_capture && overlay_graph_config.enabled && (
+      {/* Transparent Multi-Window Cinematic Overlay Compositor (Prioritised for Timelapse Playbacks & Hide UI; disabled on mobile) */}
+      {!is_og_capture && !is_overlay_graph_disabled && overlay_graph_config.enabled && (
         <Suspense fallback={null}>
           <OverlayCompositorManager
             appearanceOpenNonce={overlay_graph_appearance_nonce}
@@ -3093,7 +3137,7 @@ export let App: React.FC = function () {
             isLightMode={light_mode}
             isPlaying={is_playing}
             isRenderDriver={is_render_driver}
-            isTimelineBarVisible={(ui_visible || is_timelapse_exporting || is_headless_export) && !timeline_collapsed}
+            isTimelineBarVisible={(ui_visible || is_timelapse_exporting || is_headless_export) && !(is_date_overlay_disabled ? false : timeline_collapsed)}
             isTimelapseExporting={is_timelapse_exporting}
             onOverlayRectsChange={set_overlay_graph_rects}
             overlayDateConfig={overlay_date_config}
@@ -3105,14 +3149,14 @@ export let App: React.FC = function () {
         </Suspense>
       )}
 
-      {/* Historical Timeline Scrubber Bar / Undocked Transparent Overlay Date */}
-      {!is_og_capture && (!is_mobile || active_mobile_tab === 'timeline' || timeline_collapsed || is_timelapse_exporting || is_headless_export) && (
+      {/* Historical Timeline Scrubber Bar / Undocked Transparent Overlay Date (Date Overlay disabled for mobile clients) */}
+      {!is_og_capture && (!is_mobile || active_mobile_tab === 'timeline' || (!is_date_overlay_disabled && timeline_collapsed) || is_timelapse_exporting || is_headless_export) && (
         <TimelineBar
           availableKeyframes={effective_available_keyframes}
           currentYear={timeline_year}
           customSpeedIncrement={custom_speed_increment}
           frameSyncPendingRef={(is_headless_export || is_timelapse_exporting) ? stadester_frame_sync_ref : undefined}
-          isCollapsed={timeline_collapsed}
+          isCollapsed={is_date_overlay_disabled ? false : timeline_collapsed}
           isHeadlessExport={is_headless_export}
           isLightMode={light_mode}
           isLoading={(is_headless_export || is_timelapse_exporting) ? (is_loading_raster || multi_raster_result.isLoadingSecondary || (stadester_config.enabled && stadester_result.isLoading)) : ((is_loading_raster || multi_raster_result.isLoadingSecondary) && !is_playing)}
@@ -3129,19 +3173,19 @@ export let App: React.FC = function () {
           minYear={effective_available_keyframes.length > 0 ? effective_available_keyframes[0] : -10000}
           onChangeCustomSpeedIncrement={set_custom_speed_increment}
           onChangeOverlayDateConfig={set_overlay_date_config}
-          onChangeOverlayGraphConfig={set_overlay_graph_config}
+          onChangeOverlayGraphConfig={is_overlay_graph_disabled ? undefined : set_overlay_graph_config}
           onChangePlaybackScheduler={set_playback_scheduler}
           onChangePlaybackSpeed={set_playback_speed}
           onChangePlaybackSpeedMode={set_playback_speed_mode}
           onChangeYear={handle_change_year}
           onClose={() => set_active_mobile_tab(null)}
-          onToggleCollapsed={set_timeline_collapsed}
+          onToggleCollapsed={is_date_overlay_disabled ? undefined : set_timeline_collapsed}
           onToggleLoop={set_timeline_looping}
           onTogglePlay={() => set_is_playing((arg0_prev) => !arg0_prev)}
           onToggleSchedulerOpen={set_is_scheduler_open}
           onToggleSnapToKeyframes={handle_toggle_snap_to_keyframes}
           overlayDateConfig={overlay_date_config}
-          overlayGraphConfig={overlay_graph_config}
+          overlayGraphConfig={is_overlay_graph_disabled ? undefined : overlay_graph_config}
           playbackScheduler={playback_scheduler}
           playbackSpeed={playback_speed}
           playbackSpeedMode={playback_speed_mode}
@@ -3288,7 +3332,7 @@ export let App: React.FC = function () {
             minYear={available_keyframes.length > 0 ? available_keyframes[0] : -10000}
             onClose={() => set_video_export_open(false)}
             onStartTimelapseExport={handle_start_timelapse_export}
-            overlayGraphEnabled={overlay_graph_config.enabled}
+            overlayGraphEnabled={!is_overlay_graph_disabled && overlay_graph_config.enabled}
             renderedCanvas={rendered_canvas}
             timelineYear={timeline_year}
           />

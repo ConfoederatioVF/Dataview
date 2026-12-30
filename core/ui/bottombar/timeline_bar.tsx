@@ -5,7 +5,7 @@ import {
   type OverlayGraphConfig,
 } from '@framework/geopng/types.ts'
 import { UfDate, type TimelineMilestone, type UfDateObject } from '@framework/utils/uf_date.ts'
-import { getAppViewportSize } from '@framework/utils/mobile_viewport.ts'
+import { getAppViewportSize, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
 import { Slider } from '@ui/components/slider'
@@ -909,23 +909,27 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
     )
   }
 
+  let is_date_overlay_disabled = !is_headless_export && !is_render_driver && (is_mobile || isMobileDesktopMode())
+
   let render_right_controls = function (arg0_show_close: boolean) {
     let od_t = (t.timeline as any)?.overlayDate || {}
     return (
       <div className="flex items-center gap-1 shrink-0">
-        <button
-          id="dataview-timeline-undock-btn"
-          type="button"
-          onClick={(arg0_e) => {
-            arg0_e.currentTarget.blur()
-            set_is_collapsed(true)
-          }}
-          className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
-          title={od_t.undockToOverlay || 'Undock to Overlay Date'}
-          aria-label={od_t.undockToOverlay || 'Undock to Overlay Date'}
-        >
-          <Icon name="open_in_new" size={16} />
-        </button>
+        {!is_date_overlay_disabled && (
+          <button
+            id="dataview-timeline-undock-btn"
+            type="button"
+            onClick={(arg0_e) => {
+              arg0_e.currentTarget.blur()
+              set_is_collapsed(true)
+            }}
+            className="h-7 w-7 flex items-center justify-center text-muted-foreground hover:text-foreground cursor-pointer"
+            title={od_t.undockToOverlay || 'Undock to Overlay Date'}
+            aria-label={od_t.undockToOverlay || 'Undock to Overlay Date'}
+          >
+            <Icon name="open_in_new" size={16} />
+          </button>
+        )}
         {arg0_show_close && on_close && (
           <button
             type="button"
@@ -979,7 +983,7 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   )
 
   //Return statement
-  if (is_collapsed) {
+  if (is_collapsed && !is_date_overlay_disabled) {
     return (
       <>
         <OverlayDatePanel

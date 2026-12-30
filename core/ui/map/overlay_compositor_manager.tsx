@@ -11,7 +11,7 @@
  * @module core/ui/map/overlay_compositor_manager
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { onOverlayGraphUpdate, onServerReconnect } from '@framework/config/config_hot_reload.ts'
 import {
@@ -98,7 +98,81 @@ interface AppearanceOpenState {
   windowId: string
 }
 
+let CONTEXT_MENU_EST_H = 480
+let CONTEXT_MENU_MARGIN = 8
+let CONTEXT_MENU_OFFSET = 4
 let CONTEXT_MENU_W = 248
+
+
+/**
+ * Computes viewport-safe fixed coordinates for the Graph Overlay right-click context menu,
+ * flipping above or left of the pointer when space is constrained and clamping all four edges
+ * inside the visible viewport.
+ *
+ * @param {number} arg0_anchor_x
+ * @param {number} arg1_anchor_y
+ * @param {number} arg2_menu_w
+ * @param {number} arg3_menu_h
+ * @param {number} arg4_vw
+ * @param {number} arg5_vh
+ *
+ * @returns {{ left: number; top: number }}
+ */
+function computeContextMenuPosition (
+  arg0_anchor_x: number,
+  arg1_anchor_y: number,
+  arg2_menu_w: number,
+  arg3_menu_h: number,
+  arg4_vw: number,
+  arg5_vh: number
+): { left: number; top: number } {
+  //Convert from parameters
+  let anchor_x = arg0_anchor_x
+  let anchor_y = arg1_anchor_y
+  let menu_h = arg3_menu_h
+  let menu_w = arg2_menu_w
+  let vh = arg5_vh
+  let vw = arg4_vw
+
+  //Declare local instance variables
+  let avail_h = Math.max(120, vh - CONTEXT_MENU_MARGIN*2)
+  let avail_w = Math.max(160, vw - CONTEXT_MENU_MARGIN*2)
+  let eff_h = Math.min(Math.max(0, menu_h), avail_h)
+  let eff_w = Math.min(Math.max(0, menu_w), avail_w)
+  let max_left = Math.max(CONTEXT_MENU_MARGIN, vw - eff_w - CONTEXT_MENU_MARGIN)
+  let max_top = Math.max(CONTEXT_MENU_MARGIN, vh - eff_h - CONTEXT_MENU_MARGIN)
+  let raw_left: number
+  let raw_top: number
+  let space_above = (anchor_y - CONTEXT_MENU_OFFSET) - CONTEXT_MENU_MARGIN
+  let space_below = (vh - CONTEXT_MENU_MARGIN) - (anchor_y + CONTEXT_MENU_OFFSET)
+  let space_left = (anchor_x - CONTEXT_MENU_OFFSET) - CONTEXT_MENU_MARGIN
+  let space_right = (vw - CONTEXT_MENU_MARGIN) - (anchor_x + CONTEXT_MENU_OFFSET)
+
+  //Function body
+  if (anchor_x + CONTEXT_MENU_OFFSET + eff_w <= vw - CONTEXT_MENU_MARGIN)
+    raw_left = anchor_x + CONTEXT_MENU_OFFSET
+  else if (anchor_x - CONTEXT_MENU_OFFSET - eff_w >= CONTEXT_MENU_MARGIN)
+    raw_left = anchor_x - CONTEXT_MENU_OFFSET - eff_w
+  else if (space_right >= space_left)
+    raw_left = max_left
+  else
+    raw_left = CONTEXT_MENU_MARGIN
+
+  if (anchor_y + CONTEXT_MENU_OFFSET + eff_h <= vh - CONTEXT_MENU_MARGIN)
+    raw_top = anchor_y + CONTEXT_MENU_OFFSET
+  else if (anchor_y - CONTEXT_MENU_OFFSET - eff_h >= CONTEXT_MENU_MARGIN)
+    raw_top = anchor_y - CONTEXT_MENU_OFFSET - eff_h
+  else if (space_below >= space_above)
+    raw_top = max_top
+  else
+    raw_top = CONTEXT_MENU_MARGIN
+
+  //Return statement
+  return {
+    left: Math.round(Math.max(CONTEXT_MENU_MARGIN, Math.min(max_left, raw_left))),
+    top: Math.round(Math.max(CONTEXT_MENU_MARGIN, Math.min(max_top, raw_top))),
+  }
+}
 
 
 /**
@@ -190,6 +264,13 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
 
   let [appearance_state, set_appearance_state] = useState<AppearanceOpenState | null>(null)
   let [context_menu, set_context_menu] = useState<ContextMenuState | null>(null)
+  let [context_menu_pos, set_context_menu_pos] = useState<{
+    anchorX: number
+    anchorY: number
+    left: number
+    top: number
+  } | null>(null)
+  let context_menu_ref = useRef<HTMLDivElement | null>(null)
   let [dragging_window_id, set_dragging_window_id] = useState<string | null>(null)
   let [events_cache, set_events_cache] = useState<OverlayGraphEventsCache | null>(() => getCachedOverlayGraphEvents(region_preset))
   let [fetched_store, set_fetched_store] = useState<IndexedOverlayGraphStore | null>(null)
@@ -411,6 +492,70 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
       window.removeEventListener('contextmenu', handleContextMenu, true)
     }
   }, [config.enabled, is_headless_export])
+
+  let ctx_layout_sig = context_menu
+    ? `${context_menu.windowId}:${context_menu.x}:${context_menu.y}:${windows.length}:${windows.find((arg0_w) => arg0_w.id === context_menu!.windowId)?.charts.length ?? 0}`
+    : ''
+
+  //Measure actual rendered context menu dimensions synchronously before paint and keep all four edges inside viewport
+  useLayoutEffect(() => {
+    if (!context_menu || is_headless_export) {
+      set_context_menu_pos(null)
+      return
+    }
+    let el = context_menu_ref.current
+    if (!el)
+      return
+
+    let reposition = () => {
+      let cur_el = context_menu_ref.current
+      if (!cur_el)
+        return
+      let rect = cur_el.getBoundingClientRect()
+      let measured_w = rect.width > 0 ? rect.width : CONTEXT_MENU_W
+      let measured_h = rect.height > 0 ? rect.height : CONTEXT_MENU_EST_H
+      let next = computeContextMenuPosition(
+        context_menu.x,
+        context_menu.y,
+        measured_w,
+        measured_h,
+        window.innerWidth,
+        window.innerHeight
+      )
+      cur_el.style.left = `${next.left}px`
+      cur_el.style.top = `${next.top}px`
+      set_context_menu_pos((arg0_prev) => {
+        if (
+          arg0_prev &&
+          arg0_prev.anchorX === context_menu.x &&
+          arg0_prev.anchorY === context_menu.y &&
+          arg0_prev.left === next.left &&
+          arg0_prev.top === next.top
+        )
+          return arg0_prev
+        return {
+          anchorX: context_menu.x,
+          anchorY: context_menu.y,
+          left: next.left,
+          top: next.top,
+        }
+      })
+    }
+
+    reposition()
+
+    let resize_observer: ResizeObserver | null = null
+    if (typeof ResizeObserver !== 'undefined') {
+      resize_observer = new ResizeObserver(() => reposition())
+      resize_observer.observe(el)
+    }
+    window.addEventListener('resize', reposition)
+    return () => {
+      if (resize_observer)
+        resize_observer.disconnect()
+      window.removeEventListener('resize', reposition)
+    }
+  }, [context_menu, ctx_layout_sig, is_headless_export])
 
   //Close context menu on outside click or Escape
   useEffect(() => {
@@ -855,8 +1000,21 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
     if (ctx_win) {
       let vw = window.innerWidth
       let vh = window.innerHeight
-      let menu_x = Math.max(8, Math.min(vw - CONTEXT_MENU_W - 8, context_menu.x + 4))
-      let menu_y = Math.max(8, Math.min(vh - 340, context_menu.y + 4))
+      let fallback_pos = computeContextMenuPosition(
+        context_menu.x,
+        context_menu.y,
+        CONTEXT_MENU_W,
+        CONTEXT_MENU_EST_H,
+        vw,
+        vh
+      )
+      let has_measured_pos = Boolean(
+        context_menu_pos &&
+        context_menu_pos.anchorX === context_menu.x &&
+        context_menu_pos.anchorY === context_menu.y
+      )
+      let menu_x = has_measured_pos ? context_menu_pos!.left : fallback_pos.left
+      let menu_y = has_measured_pos ? context_menu_pos!.top : fallback_pos.top
       let clicked_cid = context_menu.clickedChartId && ctx_win.charts.includes(context_menu.clickedChartId)
         ? context_menu.clickedChartId
         : ctx_win.charts[0]
@@ -870,13 +1028,20 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
 
       ctx_menu_el = createPortal(
         <div
+          ref={context_menu_ref}
           data-overlay-context-menu="true"
           onContextMenu={(arg0_e) => arg0_e.preventDefault()}
-          className="fixed z-[9600] bg-card border border-border shadow-2xl text-xs font-sans text-card-foreground select-none p-1.5 space-y-1"
-          style={{ left: `${menu_x}px`, top: `${menu_y}px`, width: `${CONTEXT_MENU_W}px` }}
+          className="fixed z-[9600] flex flex-col bg-card border border-border shadow-2xl text-xs font-sans text-card-foreground select-none p-1.5 overflow-hidden"
+          style={{
+            left: `${menu_x}px`,
+            maxHeight: `calc(100dvh - ${CONTEXT_MENU_MARGIN*2}px)`,
+            maxWidth: `calc(100vw - ${CONTEXT_MENU_MARGIN*2}px)`,
+            top: `${menu_y}px`,
+            width: `min(${CONTEXT_MENU_W}px, calc(100vw - ${CONTEXT_MENU_MARGIN*2}px))`,
+          }}
         >
           {/* Context Header */}
-          <div className="flex items-center justify-between gap-1.5 px-1.5 py-1 border-b border-border/70">
+          <div className="flex items-center justify-between gap-1.5 px-1.5 py-1 border-b border-border/70 shrink-0">
             <span className="font-bold text-foreground truncate">
               {win_title}{clicked_meta ? ` · ${clicked_meta.label}` : ''}
             </span>
@@ -889,178 +1054,181 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
             </button>
           </div>
 
-          {/* 1. Split Clicked Pane Into New Window */}
-          {clicked_cid && ctx_win.charts.length > 1 && (
-            <button
-              type="button"
-              data-overlay-context-split-chart={clicked_cid}
-              onClick={() => {
-                let spawn_bottom = Math.max(16, window.innerHeight - context_menu!.y - 140)
-                let spawn_left = context_menu!.x + 16
-                handleDetachChart(ctx_win.id, clicked_cid, { bottom: spawn_bottom, left: spawn_left })
-                set_context_menu(null)
-              }}
-              className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left bg-primary/15 hover:bg-primary hover:text-primary-foreground text-foreground border border-primary/60 rounded-none cursor-pointer transition-colors font-semibold"
-            >
-              <Icon name="open_in_new" size={14} className="shrink-0" />
-              <span className="truncate">
-                {og_t.splitPaneIntoNewWindow
-                  ? og_t.splitPaneIntoNewWindow.replace('£1£', clicked_meta?.label || clicked_cid)
-                  : `Split "${clicked_meta?.label || clicked_cid}" into New Window`}
-              </span>
-            </button>
-          )}
-
-          {/* 2. Quick Add / Remove Panes in THIS Window */}
-          <div className="px-1 pt-0.5 pb-1 space-y-1 border-b border-border/60">
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
-              <span>{og_t.windowPanesToggle || 'Panes in This Window'}</span>
-              <span className="tabular-nums">{ctx_win.charts.length}</span>
-            </div>
-            <div className="grid grid-cols-2 gap-1">
-              {ALL_OVERLAY_GRAPH_CHART_IDS.map((arg0_cid) => {
-                let m = chart_meta[arg0_cid]
-                let is_on = ctx_chart_set.has(arg0_cid)
-                return (
-                  <button
-                    key={arg0_cid}
-                    type="button"
-                    data-overlay-context-toggle-chart={arg0_cid}
-                    onClick={() => {
-                      if (is_on) {
-                        if (ctx_win.charts.length <= 1) {
-                          handleCloseWindow(ctx_win.id)
-                          set_context_menu(null)
-                          return
-                        }
-                        handleUpdateWindow(ctx_win.id, {
-                          charts: ctx_win.charts.filter((arg0_c) => arg0_c !== arg0_cid),
-                        })
-                      } else {
-                        handleUpdateWindow(ctx_win.id, {
-                          charts: [...ctx_win.charts, arg0_cid],
-                        })
-                      }
-                    }}
-                    className={`h-[var(--ui-control-height-sm)] px-1.5 inline-flex items-center gap-1 text-xs border rounded-none cursor-pointer transition-colors min-w-0 ${
-                      is_on
-                        ? 'bg-primary text-primary-foreground border-primary font-bold'
-                        : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
-                    }`}
-                  >
-                    <Icon name={m.icon} size={12} className="shrink-0" />
-                    <span className="truncate">{m.label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-
-          {/* 3. Window Actions: Manage Panes & Rearrange, New Window, Lock, Merge, Close */}
-          <button
-            type="button"
-            data-overlay-context-manage-panes="true"
-            onClick={() => {
-              set_appearance_state({
-                anchor: { x: context_menu!.x + 8, y: context_menu!.y + 8 },
-                openPanes: true,
-                windowId: ctx_win.id,
-              })
-              set_context_menu(null)
-            }}
-            className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
-          >
-            <Icon name="dashboard_customize" size={14} className="text-primary shrink-0" />
-            <span className="truncate">{og_t.manageWindowPanes || 'Rearrange Panes & Window Layout…'}</span>
-          </button>
-
-          <button
-            type="button"
-            data-overlay-context-new-window="true"
-            onClick={() => {
-              let nid = handleCreateNewWindow()
-              set_appearance_state({
-                anchor: { x: context_menu!.x + 8, y: context_menu!.y + 8 },
-                openPanes: true,
-                windowId: nid,
-              })
-              set_context_menu(null)
-            }}
-            className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
-          >
-            <Icon name="add_box" size={14} className="text-primary shrink-0" />
-            <span className="truncate">{og_t.newWindow || 'New Window'}</span>
-          </button>
-
-          <button
-            type="button"
-            data-overlay-context-lock="true"
-            onClick={() => {
-              handleUpdateWindow(ctx_win.id, { locked: !is_win_locked })
-              if (windows.length === 1)
-                set_config((arg0_prev) => ({ ...arg0_prev, locked: !is_win_locked }))
-              set_context_menu(null)
-            }}
-            className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
-          >
-            <Icon name={is_win_locked ? 'lock_open' : 'lock'} size={14} className="text-primary shrink-0" />
-            <span className="truncate">
-              {is_win_locked ? (og_t.unlockWindow || 'Unlock This Window') : (og_t.lockWindow || 'Lock This Window')}
-            </span>
-          </button>
-
-          {siblings.map((arg0_sib) => {
-            let sib_lbl = og_t.windowLabel ? og_t.windowLabel.replace('£1£', String(arg0_sib.idx + 1)) : `Window ${arg0_sib.idx + 1}`
-            return (
+          {/* Scrollable Actions Body (scrolls cleanly only when viewport is shorter than menu content) */}
+          <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar pt-1 space-y-1">
+            {/* 1. Split Clicked Pane Into New Window */}
+            {clicked_cid && ctx_win.charts.length > 1 && (
               <button
-                key={arg0_sib.win.id}
                 type="button"
-                data-overlay-context-merge-into={arg0_sib.win.id}
+                data-overlay-context-split-chart={clicked_cid}
                 onClick={() => {
-                  mergeWindows(ctx_win.id, arg0_sib.win.id, 'into')
+                  let spawn_bottom = Math.max(16, window.innerHeight - context_menu!.y - 140)
+                  let spawn_left = context_menu!.x + 16
+                  handleDetachChart(ctx_win.id, clicked_cid, { bottom: spawn_bottom, left: spawn_left })
                   set_context_menu(null)
                 }}
-                className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
+                className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left bg-primary/15 hover:bg-primary hover:text-primary-foreground text-foreground border border-primary/60 rounded-none cursor-pointer transition-colors font-semibold"
               >
-                <Icon name="merge" size={14} className="text-primary shrink-0" />
+                <Icon name="open_in_new" size={14} className="shrink-0" />
                 <span className="truncate">
-                  {og_t.mergeIntoWindow ? og_t.mergeIntoWindow.replace('£1£', sib_lbl) : `Merge into ${sib_lbl}`}
+                  {og_t.splitPaneIntoNewWindow
+                    ? og_t.splitPaneIntoNewWindow.replace('£1£', clicked_meta?.label || clicked_cid)
+                    : `Split "${clicked_meta?.label || clicked_cid}" into New Window`}
                 </span>
               </button>
-            )
-          })}
+            )}
 
-          <button
-            type="button"
-            data-overlay-context-close-window="true"
-            onClick={() => {
-              handleCloseWindow(ctx_win.id)
-              set_context_menu(null)
-            }}
-            className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-red-500/15 text-red-400 rounded-none cursor-pointer transition-colors"
-          >
-            <Icon name="delete_outline" size={14} className="shrink-0" />
-            <span className="truncate">{og_t.closeWindow || 'Close Window'}</span>
-          </button>
+            {/* 2. Quick Add / Remove Panes in THIS Window */}
+            <div className="px-1 pt-0.5 pb-1 space-y-1 border-b border-border/60">
+              <div className="flex items-center justify-between text-[11px] text-muted-foreground px-0.5">
+                <span>{og_t.windowPanesToggle || 'Panes in This Window'}</span>
+                <span className="tabular-nums">{ctx_win.charts.length}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-1">
+                {ALL_OVERLAY_GRAPH_CHART_IDS.map((arg0_cid) => {
+                  let m = chart_meta[arg0_cid]
+                  let is_on = ctx_chart_set.has(arg0_cid)
+                  return (
+                    <button
+                      key={arg0_cid}
+                      type="button"
+                      data-overlay-context-toggle-chart={arg0_cid}
+                      onClick={() => {
+                        if (is_on) {
+                          if (ctx_win.charts.length <= 1) {
+                            handleCloseWindow(ctx_win.id)
+                            set_context_menu(null)
+                            return
+                          }
+                          handleUpdateWindow(ctx_win.id, {
+                            charts: ctx_win.charts.filter((arg0_c) => arg0_c !== arg0_cid),
+                          })
+                        } else {
+                          handleUpdateWindow(ctx_win.id, {
+                            charts: [...ctx_win.charts, arg0_cid],
+                          })
+                        }
+                      }}
+                      className={`h-[var(--ui-control-height-sm)] px-1.5 inline-flex items-center gap-1 text-xs border rounded-none cursor-pointer transition-colors min-w-0 ${
+                        is_on
+                          ? 'bg-primary text-primary-foreground border-primary font-bold'
+                          : 'bg-background hover:bg-muted text-muted-foreground hover:text-foreground border-border'
+                      }`}
+                    >
+                      <Icon name={m.icon} size={12} className="shrink-0" />
+                      <span className="truncate">{m.label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </div>
 
-          {/* 4. Full Appearance & JSON Presets */}
-          <div className="pt-1 border-t border-border/60">
+            {/* 3. Window Actions: Manage Panes & Rearrange, New Window, Lock, Merge, Close */}
             <button
               type="button"
-              data-overlay-context-appearance="true"
+              data-overlay-context-manage-panes="true"
               onClick={() => {
                 set_appearance_state({
                   anchor: { x: context_menu!.x + 8, y: context_menu!.y + 8 },
-                  openPanes: false,
+                  openPanes: true,
                   windowId: ctx_win.id,
                 })
                 set_context_menu(null)
               }}
-              className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors font-medium"
+              className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
             >
-              <Icon name="tune" size={14} className="text-primary shrink-0" />
-              <span className="truncate">{og_t.appearanceTitle || 'Graph Overlay Appearance'}…</span>
+              <Icon name="dashboard_customize" size={14} className="text-primary shrink-0" />
+              <span className="truncate">{og_t.manageWindowPanes || 'Rearrange Panes & Window Layout…'}</span>
             </button>
+
+            <button
+              type="button"
+              data-overlay-context-new-window="true"
+              onClick={() => {
+                let nid = handleCreateNewWindow()
+                set_appearance_state({
+                  anchor: { x: context_menu!.x + 8, y: context_menu!.y + 8 },
+                  openPanes: true,
+                  windowId: nid,
+                })
+                set_context_menu(null)
+              }}
+              className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
+            >
+              <Icon name="add_box" size={14} className="text-primary shrink-0" />
+              <span className="truncate">{og_t.newWindow || 'New Window'}</span>
+            </button>
+
+            <button
+              type="button"
+              data-overlay-context-lock="true"
+              onClick={() => {
+                handleUpdateWindow(ctx_win.id, { locked: !is_win_locked })
+                if (windows.length === 1)
+                  set_config((arg0_prev) => ({ ...arg0_prev, locked: !is_win_locked }))
+                set_context_menu(null)
+              }}
+              className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
+            >
+              <Icon name={is_win_locked ? 'lock_open' : 'lock'} size={14} className="text-primary shrink-0" />
+              <span className="truncate">
+                {is_win_locked ? (og_t.unlockWindow || 'Unlock This Window') : (og_t.lockWindow || 'Lock This Window')}
+              </span>
+            </button>
+
+            {siblings.map((arg0_sib) => {
+              let sib_lbl = og_t.windowLabel ? og_t.windowLabel.replace('£1£', String(arg0_sib.idx + 1)) : `Window ${arg0_sib.idx + 1}`
+              return (
+                <button
+                  key={arg0_sib.win.id}
+                  type="button"
+                  data-overlay-context-merge-into={arg0_sib.win.id}
+                  onClick={() => {
+                    mergeWindows(ctx_win.id, arg0_sib.win.id, 'into')
+                    set_context_menu(null)
+                  }}
+                  className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors"
+                >
+                  <Icon name="merge" size={14} className="text-primary shrink-0" />
+                  <span className="truncate">
+                    {og_t.mergeIntoWindow ? og_t.mergeIntoWindow.replace('£1£', sib_lbl) : `Merge into ${sib_lbl}`}
+                  </span>
+                </button>
+              )
+            })}
+
+            <button
+              type="button"
+              data-overlay-context-close-window="true"
+              onClick={() => {
+                handleCloseWindow(ctx_win.id)
+                set_context_menu(null)
+              }}
+              className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-red-500/15 text-red-400 rounded-none cursor-pointer transition-colors"
+            >
+              <Icon name="delete_outline" size={14} className="shrink-0" />
+              <span className="truncate">{og_t.closeWindow || 'Close Window'}</span>
+            </button>
+
+            {/* 4. Full Appearance & JSON Presets */}
+            <div className="pt-1 border-t border-border/60">
+              <button
+                type="button"
+                data-overlay-context-appearance="true"
+                onClick={() => {
+                  set_appearance_state({
+                    anchor: { x: context_menu!.x + 8, y: context_menu!.y + 8 },
+                    openPanes: false,
+                    windowId: ctx_win.id,
+                  })
+                  set_context_menu(null)
+                }}
+                className="w-full h-[var(--ui-control-height)] px-2 flex items-center gap-2 text-left hover:bg-muted text-foreground rounded-none cursor-pointer transition-colors font-medium"
+              >
+                <Icon name="tune" size={14} className="text-primary shrink-0" />
+                <span className="truncate">{og_t.appearanceTitle || 'Graph Overlay Appearance'}…</span>
+              </button>
+            </div>
           </div>
         </div>,
         document.body

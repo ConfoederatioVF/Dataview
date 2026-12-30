@@ -1370,7 +1370,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   })
   let native_names_payload = useNelsonNativeNamesData(isNativeNamesActive(historical_borders_config))
   let statistical_regions_payload = useStatisticalRegionsData(
-    Boolean(overlay_graph_config?.enabled && overlay_graph_config?.showStatisticalRegions),
+    Boolean(!is_touch_layout && overlay_graph_config?.enabled && overlay_graph_config?.showStatisticalRegions),
     overlay_graph_config?.regionPreset
   )
   let statistical_region_continent_names = useMemo<Record<string, string>>(() => ({
@@ -1875,9 +1875,11 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     arg3_screen?: { x: number; y: number } | null,
     arg4_toggle_if_open?: boolean
   ) => {
+    if (arg0_key === 'overlay_graph' && is_touch_layout)
+      return
     let should_toggle = arg4_toggle_if_open !== undefined ? arg4_toggle_if_open : !is_mobile
     floating_panels.openMapmodeSettingsPanel(arg0_key, arg1_title, arg2_icon, arg3_screen, should_toggle)
-  }, [floating_panels, is_mobile])
+  }, [floating_panels, is_mobile, is_touch_layout])
 
   let register_mapmode_settings_opener = props.registerMapmodeSettingsOpener
   useEffect(() => {
@@ -1905,7 +1907,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       active_keys.push('spike_map')
     if (circle_overlay_config?.enabled)
       active_keys.push('circle_sizing')
-    if (overlay_graph_config?.enabled)
+    if (!is_touch_layout && overlay_graph_config?.enabled)
       active_keys.push('overlay_graph')
     let enabled_rids = props.enabledRasterIds || []
     for (let i = 0; i < enabled_rids.length; i++)
@@ -1930,6 +1932,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     historical_borders_config,
     is_historical_borders_active,
     is_rsna_active,
+    is_touch_layout,
     overlay_graph_config?.enabled,
     props.activeLayerId,
     props.dataLayers,

@@ -207,6 +207,10 @@ export function resolveStadesterPlaybackWindow (
     let idx = Math.floor((999 - y)/span)
     let end_y = 999 - idx*span
     let start_y = Math.max(-1000, end_y - span + 1)
+    if (start_y === 0)
+      start_y = 1
+    if (end_y === 0)
+      end_y = -1
     return { endYear: end_y, startYear: start_y, step, windowLen: frames_per_bucket }
   }
 

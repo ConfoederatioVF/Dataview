@@ -1,0 +1,8 @@
+{
+  // =========================================================================
+  // Confoederatio Dataview Common Defines (JSON5)
+  // =========================================================================
+  // Primary TCP port bound by the Vite dev/preview servers, autorun
+  // supervisor, and internal loopback URLs.
+  port: 15000,
+}

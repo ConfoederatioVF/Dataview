@@ -816,6 +816,7 @@ export function handleRasterBreakdown (arg0_context: RasterRouteContext): void {
     let raw_ghs = typeof query.geomHashes === 'string' && query.geomHashes.length > 0
       ? query.geomHashes.split(',').map((arg0_h) => arg0_h.trim()).filter(Boolean)
       : undefined
+    let parsed_yr = parseInt(query.year as string, 10)
     void process_breakdown({
       countries: (query.countries as string) || '',
       country: (query.country as string) || '',
@@ -825,7 +826,7 @@ export function handleRasterBreakdown (arg0_context: RasterRouteContext): void {
       layer: (query.layer as string) || 'age_sex',
       x: query.x !== undefined ? parseInt(query.x as string, 10) : undefined,
       y: query.y !== undefined ? parseInt(query.y as string, 10) : undefined,
-      year: parseInt(query.year as string, 10) || 1950,
+      year: Number.isFinite(parsed_yr) ? parsed_yr : 1950,
     })
   }
 

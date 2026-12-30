@@ -5,7 +5,6 @@
  */
 
 export * from './map/map'
-export * from './map/mapmodes'
 export * from './overlay_graph/overlay_graph'
 export * from './theme/theme'
 export * from '@localisation'

@@ -3,6 +3,7 @@ import fs from 'fs'
 import path from 'path'
 import puppeteer, { type Browser } from 'puppeteer-core'
 import ffmpegPath from 'ffmpeg-static'
+import { CommonDefines } from './common_defines.ts'
 import { type ParsedDataLayer, generateSelectorCombinations } from './layer_parser.ts'
 
 export interface CyclingRenderItem {
@@ -362,7 +363,7 @@ export let expandLayersToCyclingTargets = function (
  *
  * @param {TimelapseRenderOptions} arg0_options
  * @param {string} arg0_exports_dir
- * @param {string} [arg0_client_url='http://localhost:15001']
+ * @param {string} [arg0_client_url]
  * @param {Record<string, ParsedDataLayer>} [arg0_registry_layers]
  *
  * @returns {Promise<TimelapseJobStatus>}
@@ -374,7 +375,7 @@ export let startTimelapseRenderJob = async function (
   arg0_registry_layers?: Record<string, ParsedDataLayer>
 ) {
   //Convert from parameters
-  let client_url = arg0_client_url || 'http://localhost:15001'
+  let client_url = arg0_client_url || `http://localhost:${CommonDefines.getPort()}`
   let exports_dir = path.resolve(arg0_exports_dir)
   let options = arg0_options
   let registry_layers = (arg0_registry_layers) ? arg0_registry_layers : {}

@@ -12,7 +12,9 @@ import {
 } from '@framework/geopng/equal_earth.ts'
 import { hasRasterPixelData } from '@framework/geopng/raster_pixel_utils.ts'
 import {
+  type ActiveRasterRenderEntry,
   type CityPoint,
+  type InspectionData,
   isAtlasOverlaysEnabled,
   isNativeNamesActive,
   isSubadminBorderDatasetId,
@@ -27,6 +29,7 @@ import type {
   MapmodeSettingsKey,
 } from '@ui/rightbar/mapmodes/mapmode_settings_popout'
 import { MapViewerHUD } from '@ui/topbar/map_viewer_hud'
+import type { PaginatedLegendSelection } from '@ui/topbar/paginated_legend_card'
 import type { MapDisplaySettingsContentProps } from '@ui/topbar/map_display_settings_drawer'
 import { useMapClearance } from './use_map_clearance'
 import {
@@ -689,7 +692,19 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let set_show_graticule = props.setShowGraticule || set_internal_show_graticule
   let show_tooltips = (props.showTooltips !== undefined) ? props.showTooltips : internal_show_tooltips
   let set_show_tooltips = props.setShowTooltips || set_internal_show_tooltips
-  let [inspect_data, set_inspect_data] = useState<any>(null)
+  let [inspect_state, set_inspect_state] = useState<{ data: InspectionData | null; layerId: string | null }>({
+    data: null,
+    layerId: null,
+  })
+  let [selected_raster_legend_id, set_selected_raster_legend_id] = useState<string | null>(null)
+  let handle_select_legend_item = useCallback((arg0_selection: PaginatedLegendSelection | null) => {
+    if (!arg0_selection) {
+      set_selected_raster_legend_id(null)
+      return
+    }
+    if (arg0_selection.dataLayerId)
+      set_selected_raster_legend_id(arg0_selection.dataLayerId)
+  }, [])
   let cursor_pos_val_ref = useRef<{ x: number; y: number } | null>(null)
   let cursor_pos_listeners_ref = useRef<Set<(arg0_pos: { x: number; y: number } | null) => void>>(new Set())
   let cursor_pos_store_ref = useRef<CursorPosStore | null>(null)
@@ -892,9 +907,74 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     }
   }, [country_features, country_keys_nonce, effective_country_features, on_add_country, props.initialSelectedCountryKeys])
 
+  let selected_legend_raster_entry: ActiveRasterRenderEntry | null = null
+  if (
+    !rendered_canvas &&
+    !is_rsna_active &&
+    selected_raster_legend_id &&
+    Array.isArray(props.activeRasterEntries)
+  ) {
+    selected_legend_raster_entry = props.activeRasterEntries.find(
+      (arg0_e) => arg0_e.layerId === selected_raster_legend_id
+    ) || null
+  }
+  let is_tooltip_primary = Boolean(
+    !selected_legend_raster_entry ||
+    selected_legend_raster_entry.layerId === props.activeLayerId
+  )
+  let tooltip_layer_id = selected_legend_raster_entry
+    ? selected_legend_raster_entry.layerId
+    : (props.activeLayerId || null)
+  let set_inspect_data = useCallback<React.Dispatch<React.SetStateAction<InspectionData | null>>>((arg0_next) => {
+    set_inspect_state((arg0_prev) => {
+      let next_data = (typeof arg0_next === 'function') ? arg0_next(arg0_prev.data) : arg0_next
+      let next_layer_id = next_data ? tooltip_layer_id : null
+      if (arg0_prev.data === next_data && arg0_prev.layerId === next_layer_id)
+        return arg0_prev
+      return {
+        data: next_data,
+        layerId: next_layer_id,
+      }
+    })
+  }, [tooltip_layer_id])
+
+  let inspect_data = (inspect_state.data && inspect_state.layerId === tooltip_layer_id)
+    ? inspect_state.data
+    : null
+  let tooltip_layer_obj = is_tooltip_primary
+    ? active_layer_obj
+    : (selected_legend_raster_entry?.layer || active_layer_obj)
+  let tooltip_raster = is_tooltip_primary
+    ? raster
+    : (selected_legend_raster_entry?.raster || null)
+  let tooltip_visual_state = (tooltip_layer_id && props.rasterStates)
+    ? props.rasterStates[tooltip_layer_id]
+    : undefined
+  let tooltip_clip_max = is_tooltip_primary
+    ? clip_max
+    : Boolean(tooltip_visual_state?.clipMax)
+  let tooltip_opacity = is_tooltip_primary
+    ? opacity
+    : selected_legend_raster_entry?.opacity
+  let tooltip_breaks = is_tooltip_primary
+    ? breaks
+    : selected_legend_raster_entry?.breaks
+  let tooltip_min_val = is_tooltip_primary
+    ? min_val
+    : selected_legend_raster_entry?.minVal
+  let tooltip_max_val = is_tooltip_primary
+    ? max_val
+    : selected_legend_raster_entry?.maxVal
+  let tooltip_raster_version = is_tooltip_primary
+    ? raster_version
+    : selected_legend_raster_entry?.rasterVersion
+  let tooltip_variable_selectors = is_tooltip_primary
+    ? props.activeVariableSelectors
+    : tooltip_visual_state?.variableSelectors
+
   let is_categorical_or_triphase = Boolean(
-    active_layer_obj?.legend?.type === 'categorical' ||
-    active_layer_obj?.legend?.type === 'land_surface_triphase'
+    tooltip_layer_obj?.legend?.type === 'categorical' ||
+    tooltip_layer_obj?.legend?.type === 'land_surface_triphase'
   )
   let is_country_isolated = Boolean(
     countries_mode &&
@@ -906,30 +986,30 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     Number.isFinite(country_stats.max)
   )
   let is_land_surface_vector = Boolean(
-    props.activeLayerId === 'land_surface' &&
+    tooltip_layer_id === 'land_surface' &&
     props.landSurfaceMode === 'vector' &&
     hollinger_vector.meshData
   )
   let is_raster_displayed = Boolean(
     !is_rsna_active &&
     !is_land_surface_vector &&
-    hasRasterPixelData(raster) &&
-    (opacity === undefined || opacity > 0)
+    hasRasterPixelData(tooltip_raster) &&
+    (tooltip_opacity === undefined || tooltip_opacity > 0)
   )
   let sample_max_val: number | undefined
   let sample_min_val: number | undefined
   if (is_categorical_or_triphase) {
     sample_max_val = undefined
     sample_min_val = undefined
-  } else if (is_country_isolated) {
+  } else if (is_country_isolated && is_tooltip_primary) {
     sample_max_val = country_stats!.max
     sample_min_val = country_stats!.min
-  } else if (breaks && breaks.length >= 2) {
-    sample_max_val = Math.max(...breaks)
-    sample_min_val = Math.min(...breaks)
+  } else if (tooltip_breaks && tooltip_breaks.length >= 2) {
+    sample_max_val = Math.max(...tooltip_breaks)
+    sample_min_val = Math.min(...tooltip_breaks)
   } else {
-    sample_max_val = max_val
-    sample_min_val = min_val
+    sample_max_val = tooltip_max_val
+    sample_min_val = tooltip_min_val
   }
 
   let hover_clickable_tier_ref = useRef<0 | 1 | 2>(0)
@@ -997,7 +1077,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   }, [handle_hover_raster_data_change, is_raster_displayed])
 
   let sampling_system = useMapViewerSampling({
-    clip_max,
+    clip_max: tooltip_clip_max,
     countries_mode,
     country_features,
     custom_vector_features,
@@ -1033,7 +1113,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     on_set_disambiguation: set_disambiguation_state,
     pick_radius: effective_pick_radius,
     projection,
-    raster,
+    raster: tooltip_raster,
     rsna_features: rsna_result.geometries?.features,
     selected_countries,
     set_cursor_pos,
@@ -1119,7 +1199,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     handle_hover_raster_data_change(false)
     rsna_ui.clearHoveredRsna()
     raw_handle_reset_view()
-  }, [handle_hover_clickable_tier_change, handle_hover_raster_data_change, hover_raf_ref, is_interacting_ref, pending_pointer_pos_ref, pending_touch_pos_ref, raw_handle_reset_view, touch_pick_raf_ref])
+  }, [handle_hover_clickable_tier_change, handle_hover_raster_data_change, hover_raf_ref, is_interacting_ref, pending_pointer_pos_ref, pending_touch_pos_ref, raw_handle_reset_view, set_inspect_data, touch_pick_raf_ref])
 
   useEffect(() => {
     registerLiveMapViewResetter(handle_reset_view)
@@ -2174,6 +2254,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       return
     let cur_pos = cursor_pos_store.get()
     if (!cur_pos) {
+      set_inspect_data(null)
       handle_hover_clickable_tier_change(0)
       handle_hover_raster_data_change(false)
       return
@@ -2184,7 +2265,6 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     })
     return () => cancelAnimationFrame(raf_id)
   }, [
-    clip_max,
     countries_mode,
     cursor_pos_store,
     custom_vector_features,
@@ -2201,16 +2281,19 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     is_playing,
     is_raster_displayed,
     is_rsna_active,
-    opacity,
     projection,
-    raster,
-    raster_version,
     rsna_result.geometries,
     sample_max_val,
     sample_min_val,
     sample_pointer_at,
     selected_countries,
+    set_inspect_data,
     stadester_config?.enabled,
+    tooltip_clip_max,
+    tooltip_layer_id,
+    tooltip_opacity,
+    tooltip_raster,
+    tooltip_raster_version,
   ])
 
   let handle_deck_interaction_state_change = useCallback((arg0_state: any) => {
@@ -2400,8 +2483,8 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       {/* Unified Floating Tooltip Container (HUD Inspector & Stadestér City) */}
       {ui_visible && show_tooltips && !is_drawing && !disambiguation_state && (
         <ClickInfoPanel
-          activeLayer={active_layer}
-          activeVariableSelectors={props.activeVariableSelectors}
+          activeLayer={tooltip_layer_obj}
+          activeVariableSelectors={tooltip_variable_selectors}
           cursorPosStore={cursor_pos_store}
           hoveredCity={hovered_city}
           hoveredHistoricalFeature={hovered_historical_feature}
@@ -2595,6 +2678,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             onIsolateCategory={props.onIsolateCategory}
             onResetDefaults={props.onResetDefaults}
             onResizeColourbarWidth={on_resize_colourbar_width}
+            onSelectLegendItem={handle_select_legend_item}
             onSetLightMode={props.onSetLightMode}
             onToggleAnalytics={on_toggle_analytics}
             onToggleDraw={on_toggle_draw}
@@ -2606,6 +2690,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
             projection={projection}
             raster={raster}
             rasterVersion={raster_version}
+            sampledLayerId={tooltip_layer_id}
             scaleType={scale_type}
             selectedCountries={selected_countries}
             setBasemap={set_basemap}

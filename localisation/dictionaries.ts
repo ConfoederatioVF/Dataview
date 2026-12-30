@@ -461,6 +461,11 @@ export interface LocalisationConfig {
       title: string
     }
     title: string
+    tools?: {
+      circleSizing: string
+      countryAnalysis: string
+      spikeMap: string
+    }
     varsCount: string
   }
   timeline: {

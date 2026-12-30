@@ -19,6 +19,7 @@ import {
   type VideoRenderCodec,
   type VideoRenderFormat,
 } from '../../../common/video_render/video_render.ts'
+import { CommonDefines } from '../common_defines.ts'
 import {
   assembleChunkFromSlices,
   loadOrCreateRenderManifest,
@@ -114,7 +115,9 @@ export async function startIsolatedPreviewServer (
   })
 
   let addr = srv.httpServer.address()
-  let port = (addr && typeof addr === 'object' && addr.port) ? addr.port : 15001
+  let port = (addr && typeof addr === 'object' && addr.port)
+    ? addr.port
+    : CommonDefines.getPort(path.join(root_dir, 'common'))
   let origin = `http://127.0.0.1:${port}`
 
   //Prewarm `/api/layers` registry before spawning parallel Chrome workers

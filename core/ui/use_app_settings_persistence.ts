@@ -38,8 +38,17 @@ import {
   type PersistedUserSettings,
 } from '@framework/utils/user_settings_storage.ts'
 import type { ParsedUrlState } from '@framework/utils/url_state.ts'
-import { MAPMODES_CONFIG, type UserRole } from '@common'
+import type { UserRole } from '@common'
 import type { RsnaConfig } from '@ui/map/use_rsna_layer'
+
+let DEFAULT_MAP_MODES: MapModeItem[] = [
+  { active: true, id: 'default', label: 'Default Raster' },
+  { active: false, id: 'spike_map', label: '3D Elevation' },
+  { active: false, id: 'country_analysis', label: 'Country Statistics' },
+  { active: false, id: 'circle_sizing', label: 'Outlier View' },
+  { active: false, id: 'overlay_graph', label: 'Graph Overlay' },
+  { active: false, id: 'historical_borders', label: 'Historical Borders' },
+]
 
 export interface UseAppSettingsPersistenceOptions {
   absolute_breaks: string
@@ -138,8 +147,8 @@ export function buildInitialMapModes (
   let saved_modes = arg1_saved_modes
 
   //Declare local instance variables
-  let base_modes = MAPMODES_CONFIG.modes.map((arg0_m) => ({
-    active: arg0_m.active ?? false,
+  let base_modes = DEFAULT_MAP_MODES.map((arg0_m) => ({
+    active: arg0_m.active,
     id: arg0_m.id,
     label: arg0_m.label,
   }))

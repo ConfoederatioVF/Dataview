@@ -41,8 +41,7 @@
   // Directory for temporary Node diagnostic crash reports (cleaned up automatically after inspection)
   oom_report_dir: 'tests',
 
-  // Locked TCP port for Cloudflare tunnel and local access
-  port: 15001,
+  // Primary TCP port is configured in common/defines/common_defines.json5
 
   // Maximum time to wait for TCP port release after a fatal crash before respawning (ms)
   port_wait_timeout_ms: 10000,

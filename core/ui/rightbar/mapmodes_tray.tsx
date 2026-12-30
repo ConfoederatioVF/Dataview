@@ -550,6 +550,18 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     return sorted_folders
   }, [filtered_layers])
 
+  let resolve_tool_label = useCallback((arg0_mode: MapModeItem): string => {
+    if (arg0_mode.id === 'overlay_graph')
+      return t.overlayGraph?.title || arg0_mode.label
+    if (arg0_mode.id === 'spike_map')
+      return t.mapmodes.tools?.spikeMap || arg0_mode.label
+    if (arg0_mode.id === 'country_analysis')
+      return t.mapmodes.tools?.countryAnalysis || arg0_mode.label
+    if (arg0_mode.id === 'circle_sizing')
+      return t.mapmodes.tools?.circleSizing || arg0_mode.label
+    return arg0_mode.label
+  }, [t.mapmodes.tools, t.overlayGraph?.title])
+
   //Filter overlays by search (historical_borders is already integrated into Atlas Historical Borders folder)
   filtered_overlays = useMemo(() => {
     let q = search_query.toLowerCase().trim()
@@ -557,17 +569,16 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
     if (!q)
       return list
     return list.filter((arg0_m) => {
-      if (arg0_m.label.toLowerCase().includes(q))
+      if (resolve_tool_label(arg0_m).toLowerCase().includes(q) || arg0_m.label.toLowerCase().includes(q))
         return true
       if (arg0_m.id === 'overlay_graph') {
-        let og_title = (t.overlayGraph?.title || '').toLowerCase()
         let stat_reg = (t.overlayGraph?.viewStatisticalRegions || 'View Statistical Regions').toLowerCase()
-        if (og_title.includes(q) || stat_reg.includes(q))
+        if (stat_reg.includes(q))
           return true
       }
       return false
     })
-  }, [map_modes, search_query, t.overlayGraph])
+  }, [map_modes, resolve_tool_label, search_query, t.overlayGraph?.viewStatisticalRegions])
 
   //Compute active layers and overlays count
   active_layers_count = useMemo(() => {
@@ -917,9 +928,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                     <div className="p-1 space-y-0.5">
                       {filtered_overlays.map((arg0_mode) => {
                         let is_active = arg0_mode.active
-                        let display_label = (arg0_mode.id === 'overlay_graph' && t.overlayGraph?.title)
-                          ? t.overlayGraph.title
-                          : arg0_mode.label
+                        let display_label = resolve_tool_label(arg0_mode)
                         let settings_key = arg0_mode.id as MapmodeSettingsKey
                         let has_popout = (
                           arg0_mode.id === 'country_analysis' ||
@@ -961,15 +970,11 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
                                       data-mapmode-settings-btn={settings_key}
                                       onClick={(arg0_e) => {
                                         arg0_e.stopPropagation()
-                                        let rect = arg0_e.currentTarget.getBoundingClientRect()
                                         on_open_mapmode_settings(
                                           settings_key,
                                           display_label,
                                           iconForOverlayMode(arg0_mode.id),
-                                          {
-                                            x: Math.round(rect.left - 364),
-                                            y: Math.round(rect.top),
-                                          }
+                                          null
                                         )
                                       }}
                                       title={open_settings_label}

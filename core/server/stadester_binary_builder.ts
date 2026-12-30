@@ -13,6 +13,7 @@ import {
 import { loadGhslCsvNames, resolveCityDisplayName } from './ghsl_resolver.ts'
 import { bindCityMetadataOverlay, getStateById, getStateCapitals } from './stadester_metadata.ts'
 import {
+  deduplicateOtherNames,
   getBuggedCitiesSet,
   getPrimaryCityNormKey,
   isCityInsideStateBBox,
@@ -194,8 +195,11 @@ export function compileRawShardToBinary (
         detail_record.density = compact_density_obj
       if (c.elevation !== undefined)
         detail_record.elevation = c.elevation
-      if (c.other_names !== undefined)
-        detail_record.other_names = c.other_names
+      let clean_other_names = deduplicateOtherNames(c.other_names)
+      if (clean_other_names.length > 0)
+        detail_record.other_names = clean_other_names
+      else if (Array.isArray(c.other_names))
+        detail_record.other_names = []
       if (c.region !== undefined)
         detail_record.region = c.region
       if (c.source !== undefined && String(c.source).trim())
@@ -220,16 +224,7 @@ export function compileRawShardToBinary (
         write_chunks_bytes = 0
       }
 
-      let alias_list: string[] = []
-      if (Array.isArray(c.other_names)) {
-        for (let x = 0; x < c.other_names.length && alias_list.length < 12; x++) {
-          let s = String(c.other_names[x] || '').trim()
-          if (s)
-            alias_list.push(s)
-        }
-      } else if (typeof c.other_names === 'string' && c.other_names.trim()) {
-        alias_list.push(c.other_names.trim())
-      }
+      let alias_list: string[] = clean_other_names.slice(0, 12)
 
       let flag_val = 0
       if (resolved_key.startsWith('ghsl-'))
@@ -1123,7 +1118,7 @@ export function buildGlobalBinaryIndex (
     //Deduplicate id_buf when id === key (saves ~11,6 MB on 2.0; readers fall back to key)
     let raw_id_str = String(e.id || '')
     ids_arr[i] = (raw_id_str && raw_id_str !== e.key) ? raw_id_str : ''
-    others_arr[i] = Array.isArray(e.other_names) ? e.other_names.slice(0, 8).join('\x1f') : ''
+    others_arr[i] = deduplicateOtherNames(e.other_names).slice(0, 8).join('\x1f')
 
     let cell_k = getSpatialCellKey2Deg(e.coords[0], e.coords[1])
     let bucket = cell_buckets.get(cell_k)

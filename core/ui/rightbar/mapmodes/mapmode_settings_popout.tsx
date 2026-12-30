@@ -6,7 +6,7 @@
  * @module core/ui/rightbar/mapmodes/mapmode_settings_popout
  */
 
-import React from 'react'
+import React, { useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
 import {
@@ -19,6 +19,8 @@ import {
   type StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { buildDefaultRasterVisualState, resolveLayerById } from '@framework/raster/use_multi_raster_pipeline.ts'
+import { UI_LAYOUT } from '@framework/utils/ui_layout.ts'
+import { readLocalStorageItem } from '@framework/utils/user_settings_storage.ts'
 import type { ParsedDataLayer } from '@server/layer_parser'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
@@ -108,6 +110,196 @@ export interface MapmodeSettingsPopoutWindowProps {
   sidebarWidth?: number
   title: string
   zIndex: number
+}
+
+interface MapmodeSettingsPlacement {
+  initialPos: { x: number; y: number } | null
+  maxHeight: number
+}
+
+let MAPMODE_SETTINGS_DEFAULT_MAX_HEIGHT = 520
+let MAPMODE_SETTINGS_DEFAULT_WIDTH = 352
+let MAPMODE_SETTINGS_MIN_HEIGHT = 220
+let MAPMODE_SETTINGS_MIN_WIDTH = 280
+
+
+/**
+ * Resolves the target default maximum height for a mapmode settings popout window,
+ * matching the expanded `#dataview-mapmodes-tray` height (or its persisted/default
+ * height when collapsed or unmounted), bounded by viewport height.
+ *
+ * @param {DOMRect | null} [arg0_tray_rect]
+ *
+ * @returns {number}
+ */
+function resolveMapmodesTrayMaxHeight (arg0_tray_rect?: DOMRect | null): number {
+  //Convert from parameters
+  let tray_rect = arg0_tray_rect
+
+  //Declare local instance variables
+  let target_h = MAPMODE_SETTINGS_DEFAULT_MAX_HEIGHT
+  let vh = typeof window !== 'undefined' ? window.innerHeight : 800
+
+  //Function body
+  if (tray_rect && tray_rect.height >= 120) {
+    target_h = Math.round(tray_rect.height)
+  } else if (typeof document !== 'undefined') {
+    let tray_el = document.getElementById('dataview-mapmodes-tray')
+    let live_rect = tray_el ? tray_el.getBoundingClientRect() : null
+    if (live_rect && live_rect.height >= 120) {
+      target_h = Math.round(live_rect.height)
+    } else {
+      let saved = readLocalStorageItem('dataview_mapmodes_height')
+      let parsed = saved ? parseInt(saved, 10) : NaN
+      if (Number.isFinite(parsed))
+        target_h = Math.max(260, Math.min(900, parsed))
+    }
+  }
+
+  let viewport_cap = Math.max(MAPMODE_SETTINGS_MIN_HEIGHT, vh - UI_LAYOUT.margin*2)
+
+  //Return statement
+  return Math.max(MAPMODE_SETTINGS_MIN_HEIGHT, Math.min(target_h, viewport_cap))
+}
+
+
+/**
+ * Computes initial desktop placement for a mapmode settings popout window.
+ * When horizontal room exists beside the expanded Mapmodes tray, aligns the popout
+ * flush with the top edge of `#dataview-mapmodes-tray` (tiling leftwards if another
+ * settings popout already occupies the slot), matches the tray's height as the default
+ * maximum height when room permits, and constrains height above any horizontally
+ * overlapping timeline bar rather than shoving the popout awkwardly above the tray.
+ *
+ * @param {string} arg0_self_id
+ * @param {number} arg1_sidebar_width
+ * @param {number} arg2_cascade_index
+ *
+ * @returns {MapmodeSettingsPlacement}
+ */
+function computeMapmodeSettingsPlacement (
+  arg0_self_id: string,
+  arg1_sidebar_width: number,
+  arg2_cascade_index: number
+): MapmodeSettingsPlacement {
+  //Convert from parameters
+  let cascade_index = arg2_cascade_index
+  let self_id = arg0_self_id
+  let sidebar_width = arg1_sidebar_width
+
+  //Guard clauses
+  if (typeof window === 'undefined' || typeof document === 'undefined')
+    return { initialPos: null, maxHeight: MAPMODE_SETTINGS_DEFAULT_MAX_HEIGHT }
+
+  //Declare local instance variables
+  let gap = UI_LAYOUT.gap
+  let margin = UI_LAYOUT.margin
+  let tray_el = document.getElementById('dataview-mapmodes-tray')
+  let vh = window.innerHeight
+  let vw = window.innerWidth
+  let panel_w = Math.min(MAPMODE_SETTINGS_DEFAULT_WIDTH, Math.max(MAPMODE_SETTINGS_MIN_WIDTH, vw - 32))
+
+  if (!tray_el)
+    return { initialPos: null, maxHeight: resolveMapmodesTrayMaxHeight(null) }
+
+  let tr = tray_el.getBoundingClientRect()
+  let target_max_h = resolveMapmodesTrayMaxHeight(tr)
+  if (tr.width <= 0 || tr.height < 120 || tr.left >= vw)
+    return { initialPos: null, maxHeight: target_max_h }
+
+  //Function body
+  let tray_top = Math.max(margin, Math.round(tr.top))
+  let left_bound = margin
+  let sidebar_el = document.getElementById('dataview-sidebar-panel')
+  if (sidebar_el) {
+    let sr = sidebar_el.getBoundingClientRect()
+    if (sr.width > 0 && sr.height > 0 && sr.right > 0 && sr.bottom > tray_top - gap)
+      left_bound = Math.max(left_bound, Math.round(sr.right) + gap)
+  } else if (sidebar_width > 0) {
+    left_bound = Math.max(left_bound, margin + sidebar_width + gap)
+  }
+
+  let primary_x = Math.round(tr.left - panel_w - gap)
+  if (primary_x < left_bound) {
+    let above_avail_h = Math.round(tr.top) - gap - margin
+    if (above_avail_h >= MAPMODE_SETTINGS_MIN_HEIGHT) {
+      let above_max_h = Math.min(target_max_h, above_avail_h)
+      let above_x = Math.max(margin, Math.min(vw - panel_w - margin, Math.round(tr.right - panel_w)))
+      let above_y = Math.max(margin, Math.round(tr.top) - above_max_h - gap)
+      return {
+        initialPos: { x: above_x, y: above_y },
+        maxHeight: above_max_h,
+      }
+    }
+    return { initialPos: null, maxHeight: target_max_h }
+  }
+
+  let existing_rects: DOMRect[] = []
+  let existing_nodes = document.querySelectorAll('[data-mapmode-settings-window]')
+  for (let i = 0; i < existing_nodes.length; i++) {
+    let popup_el = existing_nodes[i].closest('[data-floating-popup="true"]')
+    if (popup_el && popup_el.id !== self_id) {
+      let r = popup_el.getBoundingClientRect()
+      if (r.width > 0 && r.height > 0)
+        existing_rects.push(r)
+    }
+  }
+
+  let placed_tiled = false
+  let target_x = primary_x
+  let target_y = tray_top
+  for (let i = 0; i < 8; i++) {
+    let colliding = existing_rects.find(
+      (arg0_r) =>
+        target_x < arg0_r.right + 4 &&
+        (target_x + panel_w) > arg0_r.left - 4 &&
+        Math.abs(arg0_r.top - target_y) < 40
+    )
+    if (!colliding) {
+      placed_tiled = true
+      break
+    }
+    let next_x = Math.round(colliding.left - panel_w - gap)
+    if (next_x < left_bound)
+      break
+    target_x = next_x
+  }
+
+  if (!placed_tiled) {
+    let step_idx = existing_rects.length > 0 ? ((existing_rects.length - 1) % 6) + 1 : ((cascade_index % 6) + 1)
+    let step = step_idx*28
+    target_x = Math.max(left_bound, primary_x - step)
+    target_y = tray_top + step
+  }
+
+  let bottom_limit = vh - margin
+  let tl_el = document.getElementById('dataview-timelinebar-container')
+  if (tl_el) {
+    let tlr = tl_el.getBoundingClientRect()
+    let overlaps_timeline = (
+      tlr.width > 0 &&
+      tlr.height > 0 &&
+      target_x < tlr.right + 4 &&
+      (target_x + panel_w) > tlr.left - 4
+    )
+    if (overlaps_timeline && tlr.top > margin + MAPMODE_SETTINGS_MIN_HEIGHT)
+      bottom_limit = Math.min(bottom_limit, Math.round(tlr.top) - gap)
+  }
+
+  let available_h = bottom_limit - target_y
+  let effective_max_h = target_max_h
+  if (available_h >= MAPMODE_SETTINGS_MIN_HEIGHT) {
+    effective_max_h = Math.min(target_max_h, available_h)
+  } else {
+    effective_max_h = Math.min(target_max_h, Math.max(MAPMODE_SETTINGS_MIN_HEIGHT, bottom_limit - margin))
+    target_y = Math.max(margin, bottom_limit - effective_max_h)
+  }
+
+  //Return statement
+  return {
+    initialPos: { x: target_x, y: target_y },
+    maxHeight: effective_max_h,
+  }
 }
 
 
@@ -339,6 +531,12 @@ export let MapmodeSettingsPopoutWindow: React.FC<MapmodeSettingsPopoutWindowProp
   //Declare local instance variables
   let { t } = useLocalisation()
   let close_label = t.infoPanel.closeWindow || t.settings.close || 'Close'
+  let popup_id = `dataview-mapmode-settings-${panel_id.replace(/[^A-Za-z0-9_-]/g, '_')}`
+  let [initial_placement] = useState<MapmodeSettingsPlacement>(() => {
+    if (anchor_pos && Number.isFinite(anchor_pos.x) && Number.isFinite(anchor_pos.y))
+      return { initialPos: null, maxHeight: resolveMapmodesTrayMaxHeight(null) }
+    return computeMapmodeSettingsPlacement(popup_id, sidebar_width ?? UI_LAYOUT.sidebarWidth, cascade_index)
+  })
 
   //Guard clauses
   if (typeof document === 'undefined')
@@ -372,15 +570,16 @@ export let MapmodeSettingsPopoutWindow: React.FC<MapmodeSettingsPopoutWindowProp
 
   let popup = (
     <DraggableInfoPopup
-      id={`dataview-mapmode-settings-${panel_id.replace(/[^A-Za-z0-9_-]/g, '_')}`}
+      id={popup_id}
       anchorPos={anchor_pos}
       cascadeIndex={cascade_index}
-      defaultWidth={352}
+      defaultWidth={MAPMODE_SETTINGS_DEFAULT_WIDTH}
       focusPulse={focus_pulse}
       header={header}
-      maxHeight={460}
-      minHeight={220}
-      minWidth={280}
+      initialPos={initial_placement.initialPos}
+      maxHeight={initial_placement.maxHeight}
+      minHeight={MAPMODE_SETTINGS_MIN_HEIGHT}
+      minWidth={MAPMODE_SETTINGS_MIN_WIDTH}
       onFocus={on_focus}
       resizable={true}
       sidebarWidth={sidebar_width}

@@ -1,6 +1,7 @@
 import fs from 'fs'
-import path from 'path'
 import JSON5 from 'json5'
+import path from 'path'
+import { CommonDefines, DEFAULT_COMMON_DEFINES } from './common_defines.ts'
 
 export type AutorunLocale = 'en-GB' | 'fr' | 'de'
 export type ServerMode = 'preview' | 'dev' | 'rebuild'
@@ -131,7 +132,7 @@ let DEFAULT_AUTORUN_CONFIG: AutorunConfig = {
   max_old_space_size_mb: 16384,
   max_supervisor_restarts: 5,
   oom_report_dir: 'tests',
-  port: 15001,
+  port: DEFAULT_COMMON_DEFINES.port,
   port_wait_timeout_ms: 10000,
   restart_delay_ms: 2000,
   uv_threadpool_size: 12,
@@ -553,7 +554,8 @@ export class AutorunTui {
 
 
   /**
-   * Loads autorun configuration from common/autorun/autorun.json5, falling back to defaults.
+   * Loads autorun configuration from common/autorun/autorun.json5 and resolves the TCP port
+   * from common/defines/common_defines.json5, falling back to defaults.
    *
    * @param {string} arg0_root_dir
    *
@@ -564,15 +566,28 @@ export class AutorunTui {
     let root_dir = arg0_root_dir
 
     //Declare local instance variables
+    let common_defines = CommonDefines.get(path.resolve(root_dir, 'common'))
     let config_path = path.resolve(root_dir, 'common/autorun/autorun.json5')
-    let merged_config: AutorunConfig = { ...DEFAULT_AUTORUN_CONFIG }
+    let merged_config: AutorunConfig = {
+      ...DEFAULT_AUTORUN_CONFIG,
+      port: common_defines.port,
+    }
 
     //Function body
     try {
       if (fs.existsSync(config_path)) {
         let parsed_obj = JSON5.parse(fs.readFileSync(config_path, 'utf8'))
-        if (parsed_obj && typeof parsed_obj === 'object')
-          merged_config = { ...DEFAULT_AUTORUN_CONFIG, ...parsed_obj }
+        if (parsed_obj && typeof parsed_obj === 'object') {
+          merged_config = { ...merged_config, ...parsed_obj }
+          if (
+            typeof merged_config.port !== 'number' ||
+            !Number.isInteger(merged_config.port) ||
+            merged_config.port < 1 ||
+            merged_config.port > 65535
+          ) {
+            merged_config.port = common_defines.port
+          }
+        }
       }
     } catch (arg0_err) {
       console.error('[AutorunTui] Failed to parse common/autorun/autorun.json5:', arg0_err)

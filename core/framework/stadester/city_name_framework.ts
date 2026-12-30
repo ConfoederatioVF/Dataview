@@ -47,8 +47,8 @@ let EXACT_CORRUPT_CASE_SENSITIVE_NAMES = new Set<string>([
 ])
 
 let CORRUPT_DEBUG_ID_RE = /^(?:shp_\d+|mr\s+\d+_|sitionn_|cavidade\s+[a-z0-9]+_\d+)$/i
-let MOJIBAKE_NAME_RE = /[\u221A\u2248]|ÔøΩ|‚Ä|â€[“”–—™]/
-let NON_LATIN_CANONICAL_RE = /(?:[\u0370-\u03B7\u03B9-\u03FF]|[\u0370-\u03FF]{2,}|[\u0400-\u052F\u0530-\u058F\u0590-\u05FF\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\u0900-\u0DFF\u0E00-\u10FF\u1200-\u137F\u1780-\u17FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF00-\uFFEF\u1D53\u1FFE\u2116]|\uD850\uDFEA)/
+let MOJIBAKE_NAME_RE = /[\u0080-\u009F\u00AD\u200B\u221A\u2248]|ÔøΩ|‚Ä|â€[“”–—™]/
+let NON_LATIN_CANONICAL_RE = /(?:[\u0313\u0357\u0361]|[\u0370-\u03B7\u03B9-\u03FF]|[\u0370-\u03FF]{2,}|[\u0400-\u052F\u0530-\u058F\u0590-\u05FF\u0600-\u06FF\u0700-\u077F\u08A0-\u08FF\u0900-\u0DFF\u0E00-\u10FF\u1200-\u137F\u1780-\u17FF\u2160-\u217F\u3000-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF00-\uFFEF\u1D53\u1FFE\u2116]|\uD850\uDFEA)/
 
 /**
  * Checks whether a given string contains corrupted Unicode characters, question marks, replacement glyphs,

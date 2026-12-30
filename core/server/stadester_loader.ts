@@ -21,7 +21,7 @@ import {
 import { getDefaultStadesterDatasetId, resolveStadesterVersionPaths } from './stadester_config_loader.ts'
 import { applyCityMetadata, applyStateCapitals, clearCityMetadataCache, getCityMetadataMaxMtimeMs } from './stadester_metadata.ts'
 import { getStoreAccel } from './stadester_store_accel.ts'
-import type { CityIndexEntry } from './stadester_types.ts'
+import { deduplicateOtherNames, type CityIndexEntry } from './stadester_types.ts'
 
 let datasets_cache = new Map<string, Record<string, CityIndexEntry>>()
 let INDEX_CACHE_VERSION = 6
@@ -460,7 +460,7 @@ export function ensureLiteCache (arg0_dataset_name?: string, arg1_options?: { on
         metadata_name: c.metadata_name || c.name,
         min_year: c.min_year,
         name: c.name,
-        other_names: c.other_names,
+        other_names: c.other_names !== undefined ? deduplicateOtherNames(c.other_names) : undefined,
         reconciled_name: c.metadata_name || c.name || c.reconciled_name || c.ghsl_name,
         region: c.region,
       }
@@ -675,7 +675,7 @@ export function loadDataset (arg0_dataset_name?: string, arg1_options?: { only_p
         min_year: min_yr,
         name: clean_display_name,
         original_names: c.original_names,
-        other_names: c.other_names,
+        other_names: c.other_names !== undefined ? deduplicateOtherNames(c.other_names) : undefined,
         population: pop_obj,
         reconciled_name: clean_display_name,
         region: c.region,

@@ -115,14 +115,10 @@ let cached_map_defaults: { default_data_layers: string[]; last_check_ms: number;
   last_check_ms: 0,
   mtime: -1,
 }
-let cached_mapmode_labels: { labels: Record<string, string>; last_check_ms: number; mtime: number } = {
-  labels: {
-    circle_sizing: 'Outlier View',
-    country_analysis: 'Country Statistics',
-    spike_map: '3D Elevation',
-  },
-  last_check_ms: 0,
-  mtime: -1,
+let ANALYTICAL_MAPMODE_LABELS: Record<string, string> = {
+  circle_sizing: 'Outlier View',
+  country_analysis: 'Country Statistics',
+  spike_map: '3D Elevation',
 }
 let cached_og_config: { config: OgConfig; last_check_ms: number; mtime: number } = {
   config: DEFAULT_OG_CONFIG,
@@ -316,7 +312,6 @@ export function formatDynamicOgDescription (
   //Declare local instance variables
   let default_data_layers = loadDefaultDataLayers(config_dir)
   let items_array: string[] = []
-  let mapmode_labels = loadMapmodeLabels(config_dir)
   let og_cfg = loadOgConfig(config_dir)
 
   //Function body
@@ -373,11 +368,11 @@ export function formatDynamicOgDescription (
 
   //4. Analytical overlays (3D Elevation, Outlier View, Country Statistics)
   if (parsed.heightmap?.enabled)
-    items_array.push(mapmode_labels.spike_map || '3D Elevation')
+    items_array.push(ANALYTICAL_MAPMODE_LABELS.spike_map)
   if (parsed.circleOverlay?.enabled)
-    items_array.push(mapmode_labels.circle_sizing || 'Outlier View')
+    items_array.push(ANALYTICAL_MAPMODE_LABELS.circle_sizing)
   if (parsed.countriesMode)
-    items_array.push(mapmode_labels.country_analysis || 'Country Statistics')
+    items_array.push(ANALYTICAL_MAPMODE_LABELS.country_analysis)
 
   //Return statement
   return buildModularOgDescription(
@@ -715,52 +710,7 @@ function loadDefaultDataLayers (arg0_config_dir: string): string[] {
 
 
 /**
- * Loads analytical mapmode labels from `common/panes/mapmodes.json5` with mtime caching.
- *
- * @param {string} arg0_config_dir
- *
- * @returns {Record<string, string>}
- */
-function loadMapmodeLabels (arg0_config_dir: string): Record<string, string> {
-  //Convert from parameters
-  let config_dir = arg0_config_dir
-
-  //Declare local instance variables
-  let mapmodes_path = path.join(config_dir, 'panes', 'mapmodes.json5')
-  let now_ms = Date.now()
-
-  //Guard clauses
-  if (cached_mapmode_labels.mtime >= 0 && (now_ms - cached_mapmode_labels.last_check_ms) < 2000)
-    return cached_mapmode_labels.labels
-
-  //Function body
-  cached_mapmode_labels.last_check_ms = now_ms
-  try {
-    if (fs.existsSync(mapmodes_path)) {
-      let st = fs.statSync(mapmodes_path)
-      let mtime = Math.round(st.mtimeMs)
-      if (mtime !== cached_mapmode_labels.mtime) {
-        let parsed = JSON5.parse(fs.readFileSync(mapmodes_path, 'utf-8'))
-        let next_labels: Record<string, string> = { ...cached_mapmode_labels.labels }
-        if (Array.isArray(parsed?.modes)) {
-          for (let i = 0; i < parsed.modes.length; i++) {
-            let m = parsed.modes[i]
-            if (m?.id && m?.label)
-              next_labels[m.id] = String(m.label)
-          }
-        }
-        cached_mapmode_labels = { labels: next_labels, last_check_ms: now_ms, mtime: mtime }
-      }
-    }
-  } catch {}
-
-  //Return statement
-  return cached_mapmode_labels.labels
-}
-
-
-/**
- * Loads `common/og/og.json5` with mtime caching, falling back cleanly to `DEFAULT_OG_CONFIG`.
+ * Loads `common/defines/social_defines.json5` with mtime caching, falling back cleanly to `DEFAULT_OG_CONFIG`.
  *
  * @param {string} arg0_config_dir
  *
@@ -771,7 +721,7 @@ export function loadOgConfig (arg0_config_dir: string): OgConfig {
   let config_dir = arg0_config_dir
 
   //Declare local instance variables
-  let cfg_path = path.join(config_dir, 'og', 'og.json5')
+  let cfg_path = path.join(config_dir, 'defines', 'social_defines.json5')
   let now_ms = Date.now()
 
   //Guard clauses
@@ -798,7 +748,7 @@ export function loadOgConfig (arg0_config_dir: string): OgConfig {
       }
     }
   } catch (arg0_err) {
-    console.error('[OgMetaService] Error reading common/og/og.json5:', arg0_err)
+    console.error('[OgMetaService] Error reading common/defines/social_defines.json5:', arg0_err)
   }
 
   //Return statement

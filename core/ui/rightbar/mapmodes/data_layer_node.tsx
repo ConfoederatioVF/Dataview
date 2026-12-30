@@ -158,11 +158,7 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
         data-mapmode-settings-btn={arg0_key}
         onClick={(arg0_e) => {
           arg0_e.stopPropagation()
-          let rect = arg0_e.currentTarget.getBoundingClientRect()
-          on_open_mapmode_settings!(arg0_key, arg1_title, arg2_icon, {
-            x: Math.round(rect.left - 364),
-            y: Math.round(rect.top),
-          })
+          on_open_mapmode_settings!(arg0_key, arg1_title, arg2_icon, null)
         }}
         title={open_settings_label}
         aria-label={`${arg1_title} — ${open_settings_label}`}

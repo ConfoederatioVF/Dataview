@@ -722,7 +722,6 @@ export let App: React.FC = function () {
     set_legend_subtitle,
     set_legend_title,
     set_log_sigma,
-    set_map_modes,
     set_max_val_override,
     set_min_val_override,
     set_scale_type,
@@ -2641,7 +2640,7 @@ export let App: React.FC = function () {
     let split_border_strokes = isBorderStrokesAboveSettlementsActive(historical_borders_config)
     let lo_t = (t.mapmodes as any)?.layerOrder || {}
     let overlay_labels: Record<string, string> = {
-      circle_sizing: map_modes.find((arg0_m) => arg0_m.id === 'circle_sizing')?.label || 'Equal-Area Circles',
+      circle_sizing: t.mapmodes.tools?.circleSizing || map_modes.find((arg0_m) => arg0_m.id === 'circle_sizing')?.label || 'Outlier View',
       custom_vector: (t.sidebar as any)?.manualUpload?.vectorTab || 'Custom Vector',
       historical_borders: split_border_strokes
         ? (lo_t.borderFills || 'Atlas (Border Fills)')
@@ -2649,7 +2648,7 @@ export let App: React.FC = function () {
       historical_borders_strokes: lo_t.borderStrokes || 'Atlas (Border Strokes)',
       native_names: lo_t.nativeNames || (t.mapPanels as any)?.historicalBorders?.nativeNames || 'Native Names',
       rsna: 'rSNA Explorer',
-      spike_map: map_modes.find((arg0_m) => arg0_m.id === 'spike_map')?.label || '3D Elevation Spikes',
+      spike_map: t.mapmodes.tools?.spikeMap || map_modes.find((arg0_m) => arg0_m.id === 'spike_map')?.label || '3D Elevation',
       stadester: layers?.stadester?.short_name || layers?.stadester?.name || 'Stadestér (Cities)',
     }
 

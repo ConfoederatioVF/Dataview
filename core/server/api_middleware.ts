@@ -9,6 +9,7 @@ import {
   formatHashUrlPath,
   isShareableMapPathname,
 } from '../framework/utils/url_state.ts'
+import { CommonDefines } from './common_defines.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
 import {
@@ -156,7 +157,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   let cached_permissions_public = process.env.VITE_PUBLIC_BUILD === 'true'
   let config_dir = path.resolve(options.configDir)
   let exports_dir = path.resolve(options.exportsDir)
-  let get_local_origin = options.getLocalOrigin || (() => 'http://127.0.0.1:15001')
+  let get_local_origin = options.getLocalOrigin || (() => `http://127.0.0.1:${CommonDefines.getPort(config_dir)}`)
   let is_preview = Boolean(options.isPreview)
   let root_dir = path.resolve(options.rootDir || path.dirname(config_dir))
   let transform_html = options.transformHtml

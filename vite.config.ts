@@ -9,6 +9,7 @@ import { createApiMiddleware } from './core/server/api_middleware.ts'
 import { clearAtlasConfigCache } from './core/server/atlas_config_loader.ts'
 import { AtlasBordersService } from './core/server/AtlasBordersService.ts'
 import { ensureSubadminFreshness, registerSubadminRefreshListener } from './core/server/atlas_subadmin_refresh.ts'
+import { CommonDefines } from './core/server/common_defines.ts'
 import { FilepathDefines } from './core/server/filepath_defines.ts'
 import { clearHollingerVectorStore } from './core/server/hollinger_vector_store.ts'
 import { loadAndParseLayers } from './core/server/layer_parser.ts'
@@ -36,6 +37,7 @@ import { shutdownUrlHashStore } from './core/server/url_hash_store.ts'
 let active_dev_api_middleware: any = null
 let atlas_file_mtimes = new Map<string, number>()
 let dataview_hot_timeouts = new Map<string, NodeJS.Timeout>()
+let default_server_port = CommonDefines.getPort(path.resolve(import.meta.dirname, './common'))
 let stadester_manifest_mtimes = new Map<string, number>()
 let subadmin_manifest_mtime = 0
 let tailwind_css_hmr_timeout: NodeJS.Timeout | null = null
@@ -108,7 +110,9 @@ function dataviewBackendPlugin (): Plugin {
       //Declare local instance variables
       let get_local_origin = () => {
         let addr = server.httpServer?.address()
-        let port = (addr && typeof addr === 'object' && addr.port) ? addr.port : 15001
+        let port = (addr && typeof addr === 'object' && addr.port)
+          ? addr.port
+          : CommonDefines.getPort(path.resolve(import.meta.dirname, './common'))
         return `http://127.0.0.1:${port}`
       }
 
@@ -396,7 +400,9 @@ function dataviewBackendPlugin (): Plugin {
 
       let get_dev_local_origin = () => {
         let addr = server.httpServer?.address()
-        let port = (addr && typeof addr === 'object' && addr.port) ? addr.port : 15001
+        let port = (addr && typeof addr === 'object' && addr.port)
+          ? addr.port
+          : CommonDefines.getPort(path.resolve(import.meta.dirname, './common'))
         return `http://127.0.0.1:${port}`
       }
 
@@ -792,12 +798,15 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
       return []
     }
 
-    //3. Common config files: panes/info, panes/mapmodes, panes/alerts, etc.
+    //3. Common config files: panes/info, panes/alerts, etc.
     if (normalized_file.endsWith('.json5') || normalized_file.endsWith('.json')) {
       try {
         let base_name = path.basename(file, path.extname(file))
         let raw_content = fs.readFileSync(file, 'utf-8')
         let parsed_data = JSON5.parse(raw_content)
+
+        if (normalized_file.endsWith('/common_defines.json5'))
+          CommonDefines.clearCache()
 
         if (normalized_file.endsWith('/optimisation.json5')) {
           clearOptimisationConfigCache()
@@ -1053,7 +1062,7 @@ export default defineConfig({
     ],
   },
   server: {
-    port: 15001,
+    port: default_server_port,
     strictPort: true,
     host: true,
     allowedHosts: true,
@@ -1083,7 +1092,7 @@ export default defineConfig({
     },
   },
   preview: {
-    port: 15001,
+    port: default_server_port,
     strictPort: true,
     host: true,
     allowedHosts: true,

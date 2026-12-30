@@ -390,6 +390,47 @@ export function mergeCityCapitalRecords (arg0_city: CityIndexEntry, arg1_meta: C
 
 
 /**
+ * Normalises and deduplicates an `.other_names` field into an array of unique, non-empty strings
+ * while preserving first-seen insertion order.
+ *
+ * @param {unknown} arg0_other_names
+ *
+ * @returns {string[]}
+ */
+export function deduplicateOtherNames (arg0_other_names: unknown): string[] {
+  //Convert from parameters
+  let raw = arg0_other_names
+
+  //Declare local instance variables
+  let out: string[] = []
+  let seen = new Set<string>()
+
+  //Guard clauses
+  if (typeof raw === 'string') {
+    let trimmed = raw.trim()
+    return trimmed ? [trimmed] : []
+  }
+  if (!Array.isArray(raw))
+    return []
+
+  //Function body
+  for (let i = 0; i < raw.length; i++) {
+    let item = raw[i]
+    if (typeof item !== 'string')
+      continue
+    let trimmed = item.trim()
+    if (!trimmed || seen.has(trimmed))
+      continue
+    seen.add(trimmed)
+    out.push(trimmed)
+  }
+
+  //Return statement
+  return out
+}
+
+
+/**
  * Merges incoming city aliases and metadata names into an indexed city's deduplicated `other_names` array.
  *
  * @param {CityIndexEntry} arg0_city

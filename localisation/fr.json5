@@ -411,6 +411,11 @@
       noCountriesFound: 'Aucun pays correspondant trouvé.',
       selectedCount: '£1£ sélectionnés',
     },
+    tools: {
+      circleSizing: 'Vue des valeurs aberrantes',
+      countryAnalysis: 'Statistiques par pays',
+      spikeMap: 'Élévation 3D',
+    },
   },
   timeline: {
     play: 'Lire la chronologie',

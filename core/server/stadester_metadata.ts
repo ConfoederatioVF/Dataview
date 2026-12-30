@@ -354,7 +354,13 @@ export function bindCityMetadataOverlay (
     }
     let meta_is_modern = meta_max_year >= 1700
     let is_ghsl_city = Boolean(best_city.is_ghsl || String(best_city.key || '').startsWith('ghsl-'))
-    let is_displaced_neighbour = !is_cap_meta && !is_primary_name_match && Boolean(meta.name) &&
+    let is_exact_key_script_repair = Boolean(
+      has_explicit_key &&
+      meta.key === best_city.key &&
+      min_dist <= 0.15 &&
+      (isNonLatinCanonicalName(best_city.name || '') || isCorruptedCityName(best_city.name || ''))
+    )
+    let is_displaced_neighbour = !is_cap_meta && !is_primary_name_match && !is_exact_key_script_repair && Boolean(meta.name) &&
       doesLabelMatchAnotherNearbyCity(best_city, meta.name!, spatial_grid, raw_city_name_by_key, primary_alias_cache, 15, cells_per_degree)
 
     if (is_displaced_neighbour)

@@ -411,6 +411,11 @@
       noCountriesFound: 'Keine passenden Länder gefunden.',
       selectedCount: '£1£ ausgewählt',
     },
+    tools: {
+      circleSizing: 'Ausreißeransicht',
+      countryAnalysis: 'Länderstatistiken',
+      spikeMap: '3D-Elevation',
+    },
   },
   timeline: {
     play: 'Zeitleiste abspielen',

@@ -1,5 +1,5 @@
 /**
- * Modular OpenGraph description sentence builder driven by `common/og/og.json5`.
+ * Modular OpenGraph description sentence builder driven by `common/defines/social_defines.json5`.
  *
  * Composes the active mapmodes sentence (terminated with a full stop) followed by
  * configurable modular sentences summarising enabled user settings (projection,
@@ -161,7 +161,7 @@ export let DEFAULT_OG_DESCRIPTION_FORMAT: OgDescriptionFormatConfig = {
 
 /**
  * Builds the complete modular OpenGraph description string from active mapmode labels
- * and non-default/enabled user settings according to `common/og/og.json5`.
+ * and non-default/enabled user settings according to `common/defines/social_defines.json5`.
  *
  * @param {string[]} arg0_mapmode_items
  * @param {ParsedUrlState} arg1_parsed
@@ -392,7 +392,7 @@ function joinClausesNaturally (
 
 
 /**
- * Deep-merges user overrides from `common/og/og.json5` onto `DEFAULT_OG_DESCRIPTION_FORMAT`.
+ * Deep-merges user overrides from `common/defines/social_defines.json5` onto `DEFAULT_OG_DESCRIPTION_FORMAT`.
  *
  * @param {Partial<OgDescriptionFormatConfig>} [arg0_override]
  *

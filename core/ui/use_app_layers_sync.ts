@@ -23,12 +23,11 @@ import {
   notifyOverlayGraphUpdate,
   notifyStadesterUpdate,
   notifyStatisticalRegionsUpdate,
-  onConfigUpdate,
   onLayersUpdate,
   onServerReconnect,
 } from '@framework/config/config_hot_reload'
 import { STADESTER_CONFIG, resolveEffectiveBorderStrokeColour } from '@common'
-import type { ColorPalette, DataFormat, MapModeItem, ScaleType } from '@framework/geopng/types.ts'
+import type { ColorPalette, DataFormat, ScaleType } from '@framework/geopng/types.ts'
 import type { ParsedUrlState } from '@framework/utils/url_state.ts'
 
 /**
@@ -146,7 +145,6 @@ export interface UseAppLayersSyncOptions {
   set_legend_subtitle: React.Dispatch<React.SetStateAction<string>>
   set_legend_title: React.Dispatch<React.SetStateAction<string>>
   set_log_sigma: React.Dispatch<React.SetStateAction<number>>
-  set_map_modes: React.Dispatch<React.SetStateAction<MapModeItem[]>>
   set_max_val_override: React.Dispatch<React.SetStateAction<string>>
   set_min_val_override: React.Dispatch<React.SetStateAction<string>>
   set_scale_type: React.Dispatch<React.SetStateAction<ScaleType>>
@@ -176,7 +174,6 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
   let set_legend_subtitle = arg0_options.set_legend_subtitle
   let set_legend_title = arg0_options.set_legend_title
   let set_log_sigma = arg0_options.set_log_sigma
-  let set_map_modes = arg0_options.set_map_modes
   let set_max_val_override = arg0_options.set_max_val_override
   let set_min_val_override = arg0_options.set_min_val_override
   let set_scale_type = arg0_options.set_scale_type
@@ -927,28 +924,6 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
         document.removeEventListener('visibilitychange', handle_visibility_or_focus)
     }
   }, [apply_live_layers_update, revalidate_layers_from_server])
-
-  useEffect(() => {
-    let unsubscribe = onConfigUpdate('mapmodes', (arg0_next_mapmodes) => {
-      if (arg0_next_mapmodes && Array.isArray(arg0_next_mapmodes.modes)) {
-        set_map_modes((arg0_prev) => {
-          return arg0_next_mapmodes.modes.map((arg0_m: any) => {
-            let existing = arg0_prev.find((arg0_p) => arg0_p.id === arg0_m.id)
-            return {
-              active: existing ? existing.active : (arg0_m.active ?? false),
-              description: arg0_m.description,
-              id: arg0_m.id,
-              label: arg0_m.label,
-            }
-          })
-        })
-      }
-    })
-
-    return () => {
-      unsubscribe()
-    }
-  }, [set_map_modes])
 
   let queue_visualisation_overrides = useCallback(
     (

@@ -20,6 +20,7 @@ import {
   shouldReplaceSharedCapital,
 } from '../framework/stadester/stadester_border_context.ts'
 import {
+  deduplicateOtherNames,
   getBuggedCitiesSet,
   isCityInsideStateBBox,
   type CityRenderPoint,
@@ -1045,8 +1046,9 @@ function createBinaryYearQueryExecutor (
             list.push(parts[x])
         }
       }
-      if (list.length > 0)
-        merged_other_names = list
+      let unique_list = deduplicateOtherNames(list)
+      if (unique_list.length > 0)
+        merged_other_names = unique_list
     }
 
     return {

@@ -27,9 +27,15 @@ export interface PaginatedLegendItem {
   title: string
 }
 
+export interface PaginatedLegendSelection {
+  dataLayerId?: string
+  id: string
+}
+
 export interface PaginatedLegendCardProps {
   isMobile?: boolean
   items: PaginatedLegendItem[]
+  onActiveItemChange?: (arg0_selection: PaginatedLegendSelection | null) => void
   onResizeWidth?: (arg0_width: number) => void
   width?: number | string
 }
@@ -51,6 +57,7 @@ export let PaginatedLegendCard: React.FC<PaginatedLegendCardProps> = React.memo(
   //Convert from parameters
   let is_mobile = Boolean(arg0_props.isMobile)
   let items = arg0_props.items || []
+  let on_active_item_change = arg0_props.onActiveItemChange
   let on_resize_width = arg0_props.onResizeWidth
   let width = arg0_props.width ?? 336
 
@@ -69,14 +76,32 @@ export let PaginatedLegendCard: React.FC<PaginatedLegendCardProps> = React.memo(
       set_active_id(items[0].id)
   }, [active_id, items])
 
+  let active_index = items.length > 0
+    ? items.findIndex((arg0_it) => arg0_it.id === active_id)
+    : -1
+  if (items.length > 0 && active_index < 0)
+    active_index = 0
+  let active_item = (items.length > 0 && active_index >= 0) ? items[active_index] : null
+  let resolved_item_id = active_item ? active_item.id : null
+  let resolved_layer_id = active_item ? active_item.dataLayerId : undefined
+
+  useEffect(() => {
+    if (!on_active_item_change)
+      return
+    if (!resolved_item_id) {
+      on_active_item_change(null)
+      return
+    }
+    on_active_item_change({
+      dataLayerId: resolved_layer_id,
+      id: resolved_item_id,
+    })
+  }, [on_active_item_change, resolved_item_id, resolved_layer_id])
+
   //Guard clauses
-  if (items.length === 0)
+  if (!active_item)
     return null
 
-  let active_index = items.findIndex((arg0_it) => arg0_it.id === active_id)
-  if (active_index < 0)
-    active_index = 0
-  let active_item = items[active_index]
   let effective_opacity = Math.max(0, Math.min(1, Number.isFinite(active_item.opacity) ? active_item.opacity : 1))
   let has_multiple = items.length > 1
   let maximise_label = t.hud.maximiseLegend || 'Maximise legend'
@@ -190,6 +215,12 @@ export let PaginatedLegendCard: React.FC<PaginatedLegendCardProps> = React.memo(
                     onClick={(arg0_e) => {
                       arg0_e.stopPropagation()
                       set_active_id(arg0_it.id)
+                      if (on_active_item_change) {
+                        on_active_item_change({
+                          dataLayerId: arg0_it.dataLayerId,
+                          id: arg0_it.id,
+                        })
+                      }
                       if (is_minimised)
                         set_is_minimised(false)
                     }}

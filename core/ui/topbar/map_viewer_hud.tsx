@@ -15,7 +15,11 @@ import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { useLocalisation } from '@localisation'
 import { ColorBarLegend } from './color_bar_legend'
 import { CategoricalLegend } from './categorical_legend'
-import { PaginatedLegendCard, type PaginatedLegendItem } from './paginated_legend_card'
+import {
+  PaginatedLegendCard,
+  type PaginatedLegendItem,
+  type PaginatedLegendSelection,
+} from './paginated_legend_card'
 import { StadesterLegendCard } from './stadester_legend_card'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { AdjustPositionWindow } from './adjust_position_window'
@@ -93,6 +97,7 @@ export interface MapViewerHUDProps {
   onIsolateCategory?: (arg0_id: number | null, arg1_mode?: 'cycle' | 'exclude') => void
   onResetDefaults?: () => void
   onResizeColourbarWidth?: (arg0_w: number) => void
+  onSelectLegendItem?: (arg0_selection: PaginatedLegendSelection | null) => void
   onSetLightMode?: (arg0_light: boolean) => void
   onToggleAnalytics: () => void
   onToggleDraw?: () => void
@@ -104,6 +109,7 @@ export interface MapViewerHUDProps {
   projection: ProjectionType
   raster?: any
   rasterVersion?: number
+  sampledLayerId?: string | null
   scaleType: string
   selectedCountries?: CountryFeature[]
   setBasemap: (arg0_id: string) => void
@@ -230,6 +236,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let on_isolate_category = props.onIsolateCategory
   let on_reset_defaults = props.onResetDefaults
   let on_resize_colourbar_width = props.onResizeColourbarWidth
+  let on_select_legend_item = props.onSelectLegendItem
   let on_set_light_mode = props.onSetLightMode
   let on_toggle_analytics = props.onToggleAnalytics
   let on_toggle_draw = props.onToggleDraw
@@ -240,6 +247,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let projection = props.projection
   let raster = props.raster
   let raster_version = props.rasterVersion ?? 0
+  let sampled_layer_id = props.sampledLayerId
   let scale_type = props.scaleType
   let selected_countries = props.selectedCountries
   let set_basemap = props.setBasemap
@@ -520,12 +528,14 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
         let card_width = is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width
         let can_resize_legend = !is_mobile && !is_center_pos && legend_position !== 'bottom-right'
 
+        let effective_sampled_layer_id = sampled_layer_id ?? active_layer_id
         let legend_items: PaginatedLegendItem[] = []
         if (legends_visible) {
           if (use_multi_legends) {
             for (let i = 0; i < multi_entries.length; i++) {
               let entry = multi_entries[i]
               let is_primary = entry.layerId === active_layer_id
+              let is_sampled = entry.layerId === effective_sampled_layer_id
               let is_cat = Boolean(
                 entry.layer?.legend?.type === 'categorical' ||
                 entry.layer?.legend?.type === 'land_surface_triphase'
@@ -538,7 +548,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                   opacity: eff_op,
                   render: (arg0_ctx) => (
                     <CategoricalLegend
-                      activeValue={is_primary ? (inspect_data?.value ?? null) : null}
+                      activeValue={is_sampled ? (inspect_data?.value ?? null) : null}
                       categories={entry.layer.legend!.categories!}
                       collapseControl={arg0_ctx.collapseControl}
                       embedded={true}
@@ -577,7 +587,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
                       legendSubtitle={entry.legendSubtitle}
                       scaleType={entry.scaleType}
                       logSigma={entry.logSigma}
-                      currentVal={is_primary ? (inspect_data?.value ?? null) : null}
+                      currentVal={is_sampled ? (inspect_data?.value ?? null) : null}
                       breaks={is_primary ? legend_breaks : entry.breaks}
                       countryName={is_primary ? legend_country_name : undefined}
                       onToggleMinimised={arg0_ctx.onToggleMinimised}
@@ -693,6 +703,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
               <PaginatedLegendCard
                 isMobile={is_mobile}
                 items={legend_items}
+                onActiveItemChange={on_select_legend_item}
                 onResizeWidth={can_resize_legend ? on_resize_colourbar_width : undefined}
                 width={card_width}
               />

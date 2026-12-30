@@ -408,8 +408,10 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     ) ? 'dejure_borders' : 'defacto_borders'
     let dataset = (query.dataset as string) || getDefaultStadesterDatasetId()
     let modern_max_year = getStadesterModernMaxYear()
-    let start_year = Math.max(-10000, Math.min(modern_max_year, parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10) || 1950))
-    let end_year = Math.max(-10000, Math.min(modern_max_year, parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10) || 2025))
+    let parsed_start = parseInt(String(query.startYear ?? query.start_year ?? '1950'), 10)
+    let start_year = Math.max(-10000, Math.min(modern_max_year, Number.isFinite(parsed_start) ? parsed_start : 1950))
+    let parsed_end = parseInt(String(query.endYear ?? query.end_year ?? '2025'), 10)
+    let end_year = Math.max(-10000, Math.min(modern_max_year, Number.isFinite(parsed_end) ? parsed_end : 2025))
     let step = Math.max(1, Math.min(200, parseInt(String(query.step ?? '1'), 10) || 1))
     let min_pop = Math.max(0.01, parseFloat(String(query.minPop ?? '0.01')) || 0.01)
     let raw_max = query.maxCities !== undefined ? parseInt(String(query.maxCities), 10) : 4000

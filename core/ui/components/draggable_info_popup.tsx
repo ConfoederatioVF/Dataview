@@ -15,6 +15,7 @@ export interface DraggableInfoPopupProps {
   focusPulse?: number
   header?: React.ReactNode
   id?: string
+  initialPos?: { x: number; y: number } | null
   maxHeight?: number
   minHeight?: number
   minWidth?: number
@@ -49,6 +50,7 @@ function computeInitialPopupPosition (
   let min_y = 60
   let max_x = Math.max(min_x, vw - arg1_panel_w - 60)
   let max_y = Math.max(min_y, vh - arg2_panel_h - 60)
+  let tl_rect: DOMRect | null = null
 
   if (typeof document !== 'undefined') {
     let tray_el = document.getElementById('dataview-mapmodes-tray')
@@ -61,11 +63,11 @@ function computeInitialPopupPosition (
     if (tl_el) {
       let tlr = tl_el.getBoundingClientRect()
       if (tlr.width > 0 && tlr.top > min_y + 180)
-        max_y = Math.max(min_y, Math.min(max_y, tlr.top - arg2_panel_h - 12))
+        tl_rect = tlr
     }
   }
 
-  let stagger = (arg4_cascade_idx % 8) * 28
+  let stagger = (arg4_cascade_idx % 8)*28
   let target_x = max_x
   let target_y = min_y
 
@@ -78,6 +80,8 @@ function computeInitialPopupPosition (
   }
 
   target_x = Math.max(min_x, Math.min(max_x, Math.round(target_x)))
+  if (tl_rect && target_x < tl_rect.right + 4 && (target_x + arg1_panel_w) > tl_rect.left - 4)
+    max_y = Math.max(min_y, Math.min(max_y, tl_rect.top - arg2_panel_h - 12))
   target_y = Math.max(min_y, Math.min(max_y, Math.round(target_y)))
 
   //Return statement
@@ -108,6 +112,7 @@ export let DraggableInfoPopup: React.FC<DraggableInfoPopupProps> = function (arg
   let focus_pulse = props.focusPulse ?? 0
   let header = props.header
   let id = props.id
+  let initial_pos = props.initialPos
   let max_height = props.maxHeight ?? 540
   let min_height = props.minHeight ?? 200
   let min_width = props.minWidth ?? 300
@@ -152,6 +157,15 @@ export let DraggableInfoPopup: React.FC<DraggableInfoPopupProps> = function (arg
     let vh = typeof window !== 'undefined' ? window.innerHeight : 800
     let init_w = Math.min(default_width, Math.max(280, vw - 32))
     let init_h = default_height !== undefined ? Math.min(default_height, Math.max(240, vh - 96)) : undefined
+
+    if (initial_pos && Number.isFinite(initial_pos.x) && Number.isFinite(initial_pos.y)) {
+      let max_x = Math.max(12, vw - init_w - 12)
+      let max_y = Math.max(12, vh - min_height - 12)
+      return {
+        x: Math.max(12, Math.min(max_x, Math.round(initial_pos.x))),
+        y: Math.max(12, Math.min(max_y, Math.round(initial_pos.y))),
+      }
+    }
 
     if (center_on_screen) {
       let est_h = init_h !== undefined ? init_h : Math.min(max_height, Math.max(240, vh - 96))
@@ -363,7 +377,7 @@ export let DraggableInfoPopup: React.FC<DraggableInfoPopupProps> = function (arg
 
   let effective_max_h = size.height
     ? `${size.height}px`
-    : ((typeof window !== 'undefined') ? `min(calc(100vh - ${Math.round(pos.y) + 16}px), ${max_height}px)` : `${max_height}px`)
+    : ((typeof window !== 'undefined') ? `min(calc(100vh - ${Math.round(pos.y) + 12}px), ${max_height}px)` : `${max_height}px`)
 
   let drag_cursor = drag_ref.current.type === 'move'
     ? 'move'

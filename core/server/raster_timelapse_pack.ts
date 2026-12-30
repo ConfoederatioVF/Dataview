@@ -16,6 +16,14 @@ import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import path from 'path'
 import { FilepathDefines } from './filepath_defines.ts'
+import type { LayerRegistryCache } from './layer_parser.ts'
+import { getRasterStreamingConfig } from './raster_pyramid_service.ts'
+import {
+  loadTimelapseSidecarManifest,
+  saveTimelapseSidecarManifest,
+  verifyGenuineFileChangeSync,
+  type DvtpSidecarManifest,
+} from './raster_source_fingerprint.ts'
 
 export let DVTP_FLAG_UINT8 = 0
 export let DVTP_FLAG_IDENTITY_BASE = 1
@@ -52,16 +60,83 @@ export interface DvtpPackHandle {
   frames: DvtpFrameIndexEntry[]
   height: number
   last_checked_ms: number
+  last_source_check_ms: number
   layer_id: string
+  max_source_mtime_ms: number
   mode: number
   mtime_ms: number
+  pack_version: string
   payload_start: number
+  sidecar_manifest: DvtpSidecarManifest | null
   stripe_count: number
   width: number
 }
 
+interface StalePackCheckEntry {
+  checked_at_ms: number
+  is_stale: boolean
+  pack_mtime_ms: number
+}
+
+let on_stale_timelapse_pack_cb: ((arg0_layer_id: string, arg1_registry?: LayerRegistryCache) => void) | null = null
 let open_packs = new Map<string, DvtpPackHandle | null>()
+let pack_dir_override: string | null = null
 let pack_miss_checked_at = new Map<string, number>()
+let rebuild_state_checker: ((arg0_layer_id: string) => boolean) | null = null
+let stale_pack_checks = new Map<string, StalePackCheckEntry>()
+let stale_pack_warned = new Set<string>()
+
+
+/**
+ * Refreshes the `.dvtp` pack directory path from `common/layers/filepath_defines.json5`
+ * and closes any open handles so subsequent lookups read from the updated root.
+ *
+ * @param {string} [arg0_config_dir]
+ *
+ * @returns {void}
+ */
+export function refreshTimelapsePackPaths (arg0_config_dir?: string): void {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+
+  //Declare local instance variables
+  let defines = FilepathDefines.get(config_dir)
+
+  //Function body
+  closeAllTimelapsePacks()
+  pack_dir_override =
+    defines.root_folders.l_raster_packs ||
+    path.join(defines.root_folders.l_raster_cache, 'packs')
+}
+
+
+/**
+ * Registers a callback invoked when a `.dvtp` pack is found genuinely stale against upstream GeoPNGs
+ * so the background refresh service can schedule an automatic rebuild without circular imports.
+ *
+ * @param {(arg0_layer_id: string, arg1_registry?: LayerRegistryCache) => void} arg0_cb
+ *
+ * @returns {void}
+ */
+export function registerTimelapseStaleCallback (
+  arg0_cb: (arg0_layer_id: string, arg1_registry?: LayerRegistryCache) => void
+): void {
+  //Function body
+  on_stale_timelapse_pack_cb = arg0_cb
+}
+
+
+/**
+ * Registers a predicate reporting whether a given layer's `.dvtp` pack is currently rebuilding in the background.
+ *
+ * @param {(arg0_layer_id: string) => boolean} arg0_checker
+ *
+ * @returns {void}
+ */
+export function setTimelapseRebuildStateChecker (arg0_checker: (arg0_layer_id: string) => boolean): void {
+  //Function body
+  rebuild_state_checker = arg0_checker
+}
 
 
 /**
@@ -76,8 +151,11 @@ export function getTimelapsePackPath (arg0_layer_id: string): string {
   let layer_id = String(arg0_layer_id || '').replace(/[^a-zA-Z0-9._-]/g, '_')
 
   //Declare local instance variables
-  let defines = FilepathDefines.get()
-  let pack_dir = defines.root_folders.l_raster_packs || path.join(defines.root_folders.l_raster_cache, 'packs')
+  let pack_dir = pack_dir_override
+  if (!pack_dir) {
+    let defines = FilepathDefines.get()
+    pack_dir = defines.root_folders.l_raster_packs || path.join(defines.root_folders.l_raster_cache, 'packs')
+  }
 
   //Return statement
   return path.join(pack_dir, `timelapse_${layer_id}.dvtp`)
@@ -100,19 +178,153 @@ export function closeAllTimelapsePacks (): void {
   })
   open_packs.clear()
   pack_miss_checked_at.clear()
+  stale_pack_checks.clear()
+  stale_pack_warned.clear()
 }
 
 
 /**
- * Opens or revalidates a `DVTP1` timelapse pack handle, automatically picking up newly compiled packs on disk.
+ * Probes representative source GeoPNG mtimes for a `.dvtp` pack (throttled by `source_mtime_ttl_ms`)
+ * and returns true when any underlying source PNG is newer than the pack's recorded `max_source_mtime_ms`.
+ *
+ * @param {DvtpPackHandle} arg0_handle
+ * @param {LayerRegistryCache} [arg1_registry]
+ *
+ * @returns {boolean}
+ */
+function isTimelapsePackStaleAgainstSources (
+  arg0_handle: DvtpPackHandle,
+  arg1_registry?: LayerRegistryCache
+): boolean {
+  //Convert from parameters
+  let handle = arg0_handle
+  let registry = arg1_registry
+
+  //Guard clauses
+  if (!registry || !handle || handle.frames.length === 0)
+    return false
+
+  //Declare local instance variables
+  let now_ms = Date.now()
+  let ttl_ms = Math.max(1000, getRasterStreamingConfig().source_mtime_ttl_ms)
+  let cached_check = stale_pack_checks.get(handle.layer_id)
+
+  if (
+    cached_check &&
+    cached_check.pack_mtime_ms === handle.mtime_ms &&
+    (now_ms - cached_check.checked_at_ms) < ttl_ms
+  )
+    return cached_check.is_stale
+
+  //Function body
+  //Sample evenly spaced keyframes across the full timeline plus modern anchor years (keeps HDD stat count tiny)
+  let sample_years = new Set<number>()
+  let n_frames = handle.frames.length
+  let stride = Math.max(1, Math.floor(n_frames/10))
+  for (let i = 0; i < n_frames; i += stride)
+    sample_years.add(handle.frames[i].year)
+  sample_years.add(handle.frames[0].year)
+  sample_years.add(handle.frames[n_frames - 1].year)
+
+  let anchor_years = [-6000, 0, 1500, 1950, 2000, 2025, 2026]
+  for (let i = 0; i < anchor_years.length; i++)
+    sample_years.add(anchor_years[i])
+
+  let is_stale = false
+  let newest_src_ms = 0
+  let newest_src_year = 0
+  let sidecar = handle.sidecar_manifest
+  let sidecar_dirty = false
+
+  for (let yr of sample_years) {
+    let fp = registry.file_cache.get(`${handle.layer_id}:${yr}`)
+    if (!fp)
+      continue
+    if (sidecar && sidecar.sources[String(yr)]) {
+      let rec = sidecar.sources[String(yr)]
+      let chk = verifyGenuineFileChangeSync(fp, rec)
+      if (chk.mtime_ms > newest_src_ms) {
+        newest_src_ms = chk.mtime_ms
+        newest_src_year = yr
+      }
+      if (chk.changed) {
+        is_stale = true
+        break
+      }
+      if (chk.touched_only) {
+        sidecar.sources[String(yr)] = {
+          mtime_ms: chk.mtime_ms,
+          sha1: rec.sha1,
+          size: chk.size,
+        }
+        sidecar_dirty = true
+      }
+    } else {
+      try {
+        let src_mtime = fs.statSync(fp).mtimeMs
+        if (src_mtime > newest_src_ms) {
+          newest_src_ms = src_mtime
+          newest_src_year = yr
+        }
+        if (src_mtime > handle.max_source_mtime_ms + 1.0) {
+          is_stale = true
+          break
+        }
+      } catch {}
+    }
+  }
+
+  if (sidecar_dirty && sidecar && !is_stale) {
+    sidecar.max_source_mtime_ms = Math.max(sidecar.max_source_mtime_ms, newest_src_ms)
+    saveTimelapseSidecarManifest(handle.file_path, sidecar)
+  }
+
+  handle.last_source_check_ms = now_ms
+  stale_pack_checks.set(handle.layer_id, {
+    checked_at_ms: now_ms,
+    is_stale,
+    pack_mtime_ms: handle.mtime_ms,
+  })
+
+  if (is_stale) {
+    let warn_key = `${handle.layer_id}:${Math.round(handle.mtime_ms)}`
+    if (!stale_pack_warned.has(warn_key)) {
+      stale_pack_warned.add(warn_key)
+      console.warn(
+        `[TimelapsePack] Genuine upstream change detected for ${path.basename(handle.file_path)} ` +
+        `(packSrc=${new Date(handle.max_source_mtime_ms).toISOString()} < ` +
+        `disk yr=${newest_src_year} ${new Date(newest_src_ms).toISOString()}); ` +
+        `bypassing to /api/raster/bin while scheduling background rebuild.`
+      )
+    }
+    if (on_stale_timelapse_pack_cb) {
+      try {
+        on_stale_timelapse_pack_cb(handle.layer_id, registry)
+      } catch {}
+    }
+  }
+
+  //Return statement
+  return is_stale
+}
+
+
+/**
+ * Opens or revalidates a `DVTP1` timelapse pack handle, automatically picking up newly compiled packs on disk
+ * and bypassing stale packs whose source GeoPNGs have been updated more recently.
  *
  * @param {string} arg0_layer_id
+ * @param {LayerRegistryCache} [arg1_registry]
  *
  * @returns {DvtpPackHandle | null}
  */
-export function getOrOpenTimelapsePack (arg0_layer_id: string): DvtpPackHandle | null {
+export function getOrOpenTimelapsePack (
+  arg0_layer_id: string,
+  arg1_registry?: LayerRegistryCache
+): DvtpPackHandle | null {
   //Convert from parameters
   let layer_id = arg0_layer_id
+  let registry = arg1_registry
 
   //Declare local instance variables
   let file_path = getTimelapsePackPath(layer_id)
@@ -121,14 +333,20 @@ export function getOrOpenTimelapsePack (arg0_layer_id: string): DvtpPackHandle |
 
   //Guard clauses
   if (cached) {
-    if ((now_ms - cached.last_checked_ms) < 2500)
-      return cached
-    cached.last_checked_ms = now_ms
-    try {
-      let st = fs.statSync(file_path)
-      if (st.mtimeMs === cached.mtime_ms && st.size === cached.file_size)
-        return cached
-    } catch {
+    let pack_changed = false
+    if ((now_ms - cached.last_checked_ms) >= 2500) {
+      cached.last_checked_ms = now_ms
+      try {
+        let st = fs.statSync(file_path)
+        if (st.mtimeMs !== cached.mtime_ms || st.size !== cached.file_size)
+          pack_changed = true
+      } catch {
+        pack_changed = true
+      }
+    }
+    if (!pack_changed) {
+      if (isTimelapsePackStaleAgainstSources(cached, registry))
+        return null
       return cached
     }
     try {
@@ -174,6 +392,10 @@ export function getOrOpenTimelapsePack (arg0_layer_id: string): DvtpPackHandle |
     let base_length = hdr.readUInt32LE(36)
     let base_min = hdr.readDoubleLE(40)
     let base_max = hdr.readDoubleLE(48)
+    let raw_max_src_mtime = hdr.readDoubleLE(56)
+    let max_source_mtime_ms =
+      Number.isFinite(raw_max_src_mtime) && raw_max_src_mtime > 0 ? raw_max_src_mtime : st.mtimeMs
+    let pack_version = `${Math.round(st.mtimeMs)}-${st.size}`
 
     let toc_bytes = frame_count*DVTP_FRAME_REC_BYTES
     let toc_buf = Buffer.allocUnsafe(toc_bytes)
@@ -196,13 +418,22 @@ export function getOrOpenTimelapsePack (arg0_layer_id: string): DvtpPackHandle |
       }
     }
 
+    let loaded_sidecar = loadTimelapseSidecarManifest(file_path)
+    let valid_sidecar = (
+      loaded_sidecar &&
+      loaded_sidecar.layer_id === layer_id &&
+      loaded_sidecar.frame_count === frame_count &&
+      loaded_sidecar.pack_size === st.size &&
+      Math.abs(loaded_sidecar.pack_mtime_ms - st.mtimeMs) <= 2.0
+    ) ? loaded_sidecar : null
+
     let handle: DvtpPackHandle = {
       base_length,
       base_max,
       base_min,
       base_offset,
       base_year,
-      etag: `"dvtp1-${layer_id}-${Math.round(st.mtimeMs)}-${st.size}"`,
+      etag: `"dvtp1-${layer_id}-${pack_version}"`,
       fd,
       file_path,
       file_size: st.size,
@@ -210,14 +441,20 @@ export function getOrOpenTimelapsePack (arg0_layer_id: string): DvtpPackHandle |
       frames,
       height,
       last_checked_ms: now_ms,
+      last_source_check_ms: 0,
       layer_id,
+      max_source_mtime_ms,
       mode,
       mtime_ms: st.mtimeMs,
+      pack_version,
       payload_start: DVTP_HEADER_BYTES + toc_bytes,
+      sidecar_manifest: valid_sidecar,
       stripe_count,
       width,
     }
     open_packs.set(layer_id, handle)
+    if (isTimelapsePackStaleAgainstSources(handle, registry))
+      return null
     return handle
   } catch (arg0_err) {
     if (fd >= 0) {
@@ -294,23 +531,26 @@ async function streamFdSpanToResponseAsync (
 
 /**
  * HTTP route handler for `GET /api/raster/timelapse_pack`:
- * - `?layer=<id>&meta=1`: returns compact JSON frame TOC (< 8 KB, < 1 ms).
- * - `?layer=<id>&base=1`: streams the static Float32 base frame (mode 1 only, cached once per session).
- * - `?layer=<id>&start_idx=<i>&count=<n>`: streams a contiguous multi-frame compressed batch in 1 sequential read.
+ * - `?layer=<id>&meta=1`: returns compact JSON frame TOC (< 8 KB, < 1 ms) with `pack_version`.
+ * - `?layer=<id>&base=1[&v=<pack_version>]`: streams the static Float32 base frame (mode 1 only).
+ * - `?layer=<id>&start_idx=<i>&count=<n>[&v=<pack_version>]`: streams a contiguous multi-frame compressed batch.
  *
  * @param {IncomingMessage} arg0_req
  * @param {ServerResponse} arg1_res
  * @param {Record<string, any>} arg2_query
+ * @param {LayerRegistryCache} [arg3_registry]
  *
  * @returns {void}
  */
 export function handleRasterTimelapsePack (
   arg0_req: IncomingMessage,
   arg1_res: ServerResponse,
-  arg2_query: Record<string, any>
+  arg2_query: Record<string, any>,
+  arg3_registry?: LayerRegistryCache
 ): void {
   //Convert from parameters
   let query = arg2_query
+  let registry = arg3_registry
   let req = arg0_req
   let res = arg1_res
 
@@ -326,13 +566,20 @@ export function handleRasterTimelapsePack (
     return
   }
 
-  let handle = getOrOpenTimelapsePack(layer_id)
+  let handle = getOrOpenTimelapsePack(layer_id, registry)
   if (!handle) {
+    let rebuilding = Boolean(rebuild_state_checker && rebuild_state_checker(layer_id))
     res.statusCode = 404
     res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify({ available: false, layer: layer_id }))
+    res.setHeader('Cache-Control', 'no-cache')
+    res.end(JSON.stringify({ available: false, layer: layer_id, rebuilding }))
     return
   }
+
+  let has_matching_version = typeof query.v === 'string' && query.v === handle.pack_version
+  let payload_cache_control = has_matching_version
+    ? 'public, max-age=31536000, immutable'
+    : 'public, max-age=0, must-revalidate'
 
   req.on('aborted', () => abort_ctrl.abort())
   res.on('close', () => {
@@ -346,6 +593,8 @@ export function handleRasterTimelapsePack (
   if (query.meta === '1' || query.meta === 'true') {
     if (req.headers['if-none-match'] === handle.etag) {
       res.statusCode = 304
+      res.setHeader('ETag', handle.etag)
+      res.setHeader('Cache-Control', 'no-cache')
       res.end()
       return
     }
@@ -359,7 +608,9 @@ export function handleRasterTimelapsePack (
       frames: handle.frames,
       height: handle.height,
       layer: handle.layer_id,
+      max_source_mtime_ms: handle.max_source_mtime_ms,
       mode: handle.mode,
+      pack_version: handle.pack_version,
       stripe_count: handle.stripe_count,
       total_bytes: handle.file_size,
       width: handle.width,
@@ -367,7 +618,7 @@ export function handleRasterTimelapsePack (
     res.statusCode = 200
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('ETag', handle.etag)
-    res.setHeader('Cache-Control', 'public, max-age=300')
+    res.setHeader('Cache-Control', 'no-cache')
     res.end(payload)
     return
   }
@@ -382,6 +633,8 @@ export function handleRasterTimelapsePack (
     let base_etag = `${handle.etag.slice(0, -1)}-base"`
     if (req.headers['if-none-match'] === base_etag) {
       res.statusCode = 304
+      res.setHeader('ETag', base_etag)
+      res.setHeader('Cache-Control', payload_cache_control)
       res.end()
       return
     }
@@ -389,7 +642,7 @@ export function handleRasterTimelapsePack (
     res.setHeader('Content-Type', 'application/octet-stream')
     res.setHeader('Content-Length', handle.base_length)
     res.setHeader('ETag', base_etag)
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+    res.setHeader('Cache-Control', payload_cache_control)
     void streamFdSpanToResponseAsync(
       handle.fd,
       handle.payload_start + handle.base_offset,
@@ -434,6 +687,8 @@ export function handleRasterTimelapsePack (
 
   if (req.headers['if-none-match'] === span_etag) {
     res.statusCode = 304
+    res.setHeader('ETag', span_etag)
+    res.setHeader('Cache-Control', payload_cache_control)
     res.end()
     return
   }
@@ -442,7 +697,7 @@ export function handleRasterTimelapsePack (
   res.setHeader('Content-Type', 'application/octet-stream')
   res.setHeader('Content-Length', span_len)
   res.setHeader('ETag', span_etag)
-  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  res.setHeader('Cache-Control', payload_cache_control)
   res.setHeader('X-Dvtp-Base-Offset', String(span_offset))
 
   void streamFdSpanToResponseAsync(

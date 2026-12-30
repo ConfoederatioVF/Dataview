@@ -135,6 +135,8 @@
   },
   // Full-resolution binary numeric raster streaming, contiguous packed archive, and GPU colourmapping
   raster_streaming: {
+    // Automatically detect genuine upstream GeoPNG/vector byte changes and rebuild stale DVTP/DVPK/Hollinger caches in the background
+    auto_refresh_stale_caches: true,
     // Serve existing cached full-4K frames immediately while checking source freshness asynchronously
     background_recompile: true,
     // Number of worker_threads used for native-zlib PNG decoding and DVRS v2 stripe compilation
@@ -163,6 +165,10 @@
     prewarm_on_boot: false,
     // Keyframe years used when running offline pack compilation or explicit prewarm
     prewarm_years: [1950],
+    // Periodic background scan interval (ms) for out-of-band upstream raster/vector updates
+    refresh_check_interval_ms: 60000,
+    // Quiet-window settle delay (ms) after newest upstream write so multi-timestep pipelines finish before pack rebuilds start
+    refresh_settle_ms: 8000,
     // TTL (ms) for caching source GeoPNG mtime freshness probes
     source_mtime_ttl_ms: 30000,
     // Read chunk size (bytes) for 3-deep overlapped zero-copy disk-to-socket pack streaming (4 MiB)

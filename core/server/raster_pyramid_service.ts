@@ -12,6 +12,7 @@ import {
   ensureRasterPackLoaded,
   refreshRasterPackPaths,
 } from './raster_pack_store.ts'
+import { refreshTimelapsePackPaths } from './raster_timelapse_pack.ts'
 import {
   readDvrasDiskHeaderAsync,
   readDvrasFullWireAsync,
@@ -55,6 +56,7 @@ export interface RasterWireLookupOptions {
 export interface RasterWireResponse {
   buffer: Buffer
   etag: string
+  is_stale?: boolean
   mask_mtime_ms: number
   source_mtime_ms: number
 }
@@ -182,6 +184,7 @@ export function getRasterStreamingConfig (): Required<RasterStreamingConfig> {
 
   //Return statement
   return {
+    auto_refresh_stale_caches: raw.auto_refresh_stale_caches ?? DEFAULT_RASTER_STREAMING_CONFIG.auto_refresh_stale_caches,
     background_recompile: raw.background_recompile ?? DEFAULT_RASTER_STREAMING_CONFIG.background_recompile,
     compile_concurrency: Math.max(1, raw.compile_concurrency ?? DEFAULT_RASTER_STREAMING_CONFIG.compile_concurrency),
     enable_binary_wire: raw.enable_binary_wire ?? DEFAULT_RASTER_STREAMING_CONFIG.enable_binary_wire,
@@ -196,6 +199,8 @@ export function getRasterStreamingConfig (): Required<RasterStreamingConfig> {
     max_lod0_ram_mb: Math.max(0, raw.max_lod0_ram_mb ?? DEFAULT_RASTER_STREAMING_CONFIG.max_lod0_ram_mb),
     prewarm_on_boot: raw.prewarm_on_boot ?? DEFAULT_RASTER_STREAMING_CONFIG.prewarm_on_boot,
     prewarm_years: Array.isArray(raw.prewarm_years) ? raw.prewarm_years : DEFAULT_RASTER_STREAMING_CONFIG.prewarm_years,
+    refresh_check_interval_ms: Math.max(0, raw.refresh_check_interval_ms ?? DEFAULT_RASTER_STREAMING_CONFIG.refresh_check_interval_ms),
+    refresh_settle_ms: Math.max(0, raw.refresh_settle_ms ?? DEFAULT_RASTER_STREAMING_CONFIG.refresh_settle_ms),
     source_mtime_ttl_ms: Math.max(0, raw.source_mtime_ttl_ms ?? DEFAULT_RASTER_STREAMING_CONFIG.source_mtime_ttl_ms),
     stream_chunk_bytes: Math.max(262144, raw.stream_chunk_bytes ?? DEFAULT_RASTER_STREAMING_CONFIG.stream_chunk_bytes),
     stripe_count: Math.max(1, Math.min(30, raw.stripe_count ?? DEFAULT_RASTER_STREAMING_CONFIG.stripe_count)),
@@ -338,15 +343,19 @@ export async function getRasterBinaryWireAsync (
     let src_probe = mtime_probe_cache.get(opts.file_path)
     let mask_needed = Boolean(!opts.can_be_uninhabited && !opts.is_pop_layer && opts.mask_path)
     let mask_probe = mask_needed ? mtime_probe_cache.get(opts.mask_path!) : undefined
+    let is_known_stale =
+      in_flight_compiles.has(cache_key) ||
+      Boolean(src_probe && src_probe.mtime_ms > ram_hit.source_mtime_ms + 1.0) ||
+      Boolean(mask_needed && mask_probe && mask_probe.mtime_ms > ram_hit.mask_mtime_ms + 1.0)
     let needs_bg_probe =
       (!src_probe || (now_ms - src_probe.checked_at_ms) >= cfg.source_mtime_ttl_ms) ||
       (mask_needed && (!mask_probe || (now_ms - mask_probe.checked_at_ms) >= cfg.source_mtime_ttl_ms))
-    if (needs_bg_probe) {
+    if (needs_bg_probe || is_known_stale) {
       void Promise.all([
         probeMtimeCachedAsync(opts.file_path, cfg.source_mtime_ttl_ms),
         mask_needed ? probeMtimeCachedAsync(opts.mask_path, cfg.source_mtime_ttl_ms) : Promise.resolve(0),
       ]).then(([arg0_sm, arg1_mm]) => {
-        let stale = (arg0_sm > 0 && ram_hit!.source_mtime_ms < arg0_sm) || (arg1_mm > 0 && ram_hit!.mask_mtime_ms < arg1_mm)
+        let stale = (arg0_sm > 0 && ram_hit!.source_mtime_ms < arg0_sm - 1.0) || (arg1_mm > 0 && ram_hit!.mask_mtime_ms < arg1_mm - 1.0)
         if (stale) {
           void compilePyramidSingleFlightAsync(opts, cache_key, disk_path, lod0_w, lod0_h, 'low')
             .then((arg0_comp) => {
@@ -364,6 +373,7 @@ export async function getRasterBinaryWireAsync (
     return {
       buffer: ram_hit.buffer,
       etag: ram_hit.etag,
+      is_stale: is_known_stale,
       mask_mtime_ms: ram_hit.mask_mtime_ms,
       source_mtime_ms: ram_hit.source_mtime_ms,
     }
@@ -423,6 +433,7 @@ export async function getRasterBinaryWireAsync (
           return {
             buffer: wire_buf,
             etag,
+            is_stale: !is_disk_fresh,
             mask_mtime_ms: hdr.mask_mtime_ms,
             source_mtime_ms: hdr.source_mtime_ms,
           }
@@ -754,17 +765,27 @@ export async function prewarmDefaultRasterPyramidsAsync (arg0_registry: LayerReg
     try {
       let hdr = await readDvrasDiskHeaderAsync(disk_path)
       if (hdr && hdr.lod0_w === lod0_w && hdr.lod0_h === lod0_h) {
-        let wire_buf = await readDvrasLod0WireAsync(disk_path, hdr)
-        if (wire_buf) {
-          let etag = `"dvrs-0-${Math.round(hdr.source_mtime_ms)}-${Math.round(hdr.mask_mtime_ms)}-${wire_buf.length}"`
-          insertWireIntoRamLru('0', cache_key, {
-            buffer: wire_buf,
-            bytes: wire_buf.length,
-            etag,
-            mask_mtime_ms: hdr.mask_mtime_ms,
-            source_mtime_ms: hdr.source_mtime_ms,
-          })
-          continue
+        let mask_needed = Boolean(!job.can_be_uninhabited && !job.is_pop_layer && job.mask_path)
+        let [src_mtime, mask_mtime] = await Promise.all([
+          probeMtimeCachedAsync(job.file_path, cfg.source_mtime_ttl_ms),
+          mask_needed ? probeMtimeCachedAsync(job.mask_path, cfg.source_mtime_ttl_ms) : Promise.resolve(0),
+        ])
+        let is_fresh =
+          (src_mtime <= 0 || hdr.source_mtime_ms >= src_mtime - 1.0) &&
+          (mask_mtime <= 0 || hdr.mask_mtime_ms >= mask_mtime - 1.0)
+        if (is_fresh) {
+          let wire_buf = await readDvrasLod0WireAsync(disk_path, hdr)
+          if (wire_buf) {
+            let etag = `"dvrs-0-${Math.round(hdr.source_mtime_ms)}-${Math.round(hdr.mask_mtime_ms)}-${wire_buf.length}"`
+            insertWireIntoRamLru('0', cache_key, {
+              buffer: wire_buf,
+              bytes: wire_buf.length,
+              etag,
+              mask_mtime_ms: hdr.mask_mtime_ms,
+              source_mtime_ms: hdr.source_mtime_ms,
+            })
+            continue
+          }
         }
       }
     } catch {}
@@ -814,6 +835,7 @@ export function refreshRasterPyramidPaths (arg0_config_dir?: string): void {
     fs.mkdirSync(PYRAMIDS_CACHE_DIR, { recursive: true })
 
   refreshRasterPackPaths(config_dir)
+  refreshTimelapsePackPaths(config_dir)
   clearRasterPyramidCaches()
 }
 

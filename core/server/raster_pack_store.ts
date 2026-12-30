@@ -3,6 +3,7 @@ import type { ServerResponse } from 'http'
 import path from 'path'
 import { FilepathDefines } from './filepath_defines.ts'
 import { DVRS_HEADER_BYTES } from './raster_pyramid_format.ts'
+import { verifyGenuineFileChangeAsync } from './raster_source_fingerprint.ts'
 import { decodeDvrsV2StripeToFloat32, parseDvrsV2HeaderTable } from './raster_v2_codec.ts'
 
 export interface RasterPackEntry {
@@ -11,8 +12,12 @@ export interface RasterPackEntry {
   etag: string
   length: number
   mask_mtime_ms: number
+  mask_sha1?: string
+  mask_size?: number
   offset: number
   source_mtime_ms: number
+  source_sha1?: string
+  source_size?: number
 }
 
 let PACK_ACTIVE_FILENAME = 'raster_v2.active'
@@ -73,7 +78,11 @@ export function appendRasterPackEntryAsync (
     codec: number
     etag: string
     mask_mtime_ms: number
+    mask_sha1?: string
+    mask_size?: number
     source_mtime_ms: number
+    source_sha1?: string
+    source_size?: number
   }
 ): Promise<RasterPackEntry> {
   //Convert from parameters
@@ -86,18 +95,21 @@ export function appendRasterPackEntryAsync (
 
   //Function body
   ensureRasterPackLoaded()
+  let target_data_path = pack_data_path
+  let target_dir = pack_dir
+  let target_toc_path = pack_toc_path
 
   result_promise = new Promise<RasterPackEntry>((arg0_resolve, arg1_reject) => {
     write_serial_chain = write_serial_chain.then(async () => {
       try {
-        await fs.promises.mkdir(pack_dir, { recursive: true })
+        await fs.promises.mkdir(target_dir, { recursive: true })
 
         let aligned_offset = align4096(pack_write_tail_offset)
         let pad_before = aligned_offset - pack_write_tail_offset
         let padded_len = align4096(v2_buf.length)
         let pad_after = padded_len - v2_buf.length
 
-        let out_fh = await fs.promises.open(pack_data_path, fs.existsSync(pack_data_path) ? 'r+' : 'w+')
+        let out_fh = await fs.promises.open(target_data_path, fs.existsSync(target_data_path) ? 'r+' : 'w+')
         try {
           if (pad_before > 0) {
             let pre_pad = Buffer.alloc(pad_before)
@@ -120,16 +132,21 @@ export function appendRasterPackEntryAsync (
           etag: meta.etag,
           length: v2_buf.length,
           mask_mtime_ms: meta.mask_mtime_ms,
+          mask_sha1: meta.mask_sha1,
+          mask_size: meta.mask_size,
           offset: aligned_offset,
           source_mtime_ms: meta.source_mtime_ms,
+          source_sha1: meta.source_sha1,
+          source_size: meta.source_size,
         }
 
         let toc_line = `${JSON.stringify(entry)}\n`
-        await fs.promises.appendFile(pack_toc_path, toc_line, 'utf8')
-        pack_toc_map.set(cache_key, entry)
-
-        if (pack_read_fd === null && fs.existsSync(pack_data_path))
-          pack_read_fd = fs.openSync(pack_data_path, 'r')
+        await fs.promises.appendFile(target_toc_path, toc_line, 'utf8')
+        if (target_toc_path === pack_toc_path) {
+          pack_toc_map.set(cache_key, entry)
+          if (pack_read_fd === null && fs.existsSync(target_data_path))
+            pack_read_fd = fs.openSync(target_data_path, 'r')
+        }
 
         arg0_resolve(entry)
       } catch (arg0_err) {
@@ -144,18 +161,207 @@ export function appendRasterPackEntryAsync (
 
 
 /**
- * Compacts and rewrites the pack archive into a single preallocated contiguous NTFS extent,
- * eliminating fragmentation and superseded entries on spinning HDDs.
+ * Absorbs a timestamp-only touch (identical SHA-1 content) by updating a TOC entry's stored mtime
+ * in memory and appending a metadata-only TOC record without duplicating `.dvpk` payload bytes.
  *
- * @returns {Promise<{ bytes: number; entry_count: number }>}
+ * @param {string} arg0_cache_key
+ * @param {{ mask_mtime_ms?: number; mask_sha1?: string; mask_size?: number; source_mtime_ms?: number; source_sha1?: string; source_size?: number }} arg1_updates
+ *
+ * @returns {Promise<void>}
  */
-export async function compactRasterPackContiguousAsync (): Promise<{ bytes: number; entry_count: number }> {
+export function touchRasterPackEntryMtimeAsync (
+  arg0_cache_key: string,
+  arg1_updates: {
+    mask_mtime_ms?: number
+    mask_sha1?: string
+    mask_size?: number
+    source_mtime_ms?: number
+    source_sha1?: string
+    source_size?: number
+  }
+): Promise<void> {
+  //Convert from parameters
+  let cache_key = arg0_cache_key
+  let updates = arg1_updates
+
+  //Function body
+  ensureRasterPackLoaded()
+  let existing = pack_toc_map.get(cache_key)
+  if (!existing)
+    return Promise.resolve()
+
+  let updated: RasterPackEntry = {
+    ...existing,
+    mask_mtime_ms: updates.mask_mtime_ms !== undefined ? updates.mask_mtime_ms : existing.mask_mtime_ms,
+    mask_sha1: updates.mask_sha1 !== undefined ? updates.mask_sha1 : existing.mask_sha1,
+    mask_size: updates.mask_size !== undefined ? updates.mask_size : existing.mask_size,
+    source_mtime_ms: updates.source_mtime_ms !== undefined ? updates.source_mtime_ms : existing.source_mtime_ms,
+    source_sha1: updates.source_sha1 !== undefined ? updates.source_sha1 : existing.source_sha1,
+    source_size: updates.source_size !== undefined ? updates.source_size : existing.source_size,
+  }
+  let target_toc_path = pack_toc_path
+  pack_toc_map.set(cache_key, updated)
+
+  //Return statement
+  return new Promise<void>((arg0_resolve) => {
+    write_serial_chain = write_serial_chain.then(async () => {
+      try {
+        await fs.promises.appendFile(target_toc_path, `${JSON.stringify(updated)}\n`, 'utf8')
+      } catch {}
+      arg0_resolve()
+    })
+  })
+}
+
+
+/**
+ * Returns a snapshot array of all currently indexed `RasterPackEntry` records from RAM TOC.
+ *
+ * @returns {RasterPackEntry[]}
+ */
+export function listRasterPackEntries (): RasterPackEntry[] {
   //Function body
   ensureRasterPackLoaded()
 
+  //Return statement
+  return Array.from(pack_toc_map.values())
+}
+
+
+/**
+ * Removes pack TOC entries whose underlying source GeoPNG or population mask PNG has genuinely changed
+ * (size/SHA-1 verified when mtime advanced) or is missing on disk. Timestamp-only touches with identical
+ * SHA-1 bytes are absorbed in-place without dropping the entry.
+ * Call `compactRasterPackContiguousAsync()` afterwards to physically reclaim disk space in `.dvpk`.
+ *
+ * @param {object} [arg0_options]
+ * @param {(arg0_entry: RasterPackEntry) => string | undefined} [arg0_options.resolve_mask_path]
+ *
+ * @returns {Promise<{ kept: number; removed: number; removed_entries: RasterPackEntry[]; touched_refreshed: number }>}
+ */
+export async function pruneStaleRasterPackEntriesAsync (arg0_options?: {
+  resolve_mask_path?: (arg0_entry: RasterPackEntry) => string | undefined
+}): Promise<{ kept: number; removed: number; removed_entries: RasterPackEntry[]; touched_refreshed: number }> {
+  //Convert from parameters
+  let options = arg0_options ? arg0_options : {}
+
+  //Function body
+  ensureRasterPackLoaded()
+
+  let kept = 0
+  let removed = 0
+  let removed_entries: RasterPackEntry[] = []
+  let touched_refreshed = 0
+
+  for (let [cache_key, entry] of Array.from(pack_toc_map.entries())) {
+    let parts = cache_key.split('|')
+    let file_path = parts[parts.length - 1] || ''
+    let is_stale = false
+    let touched = false
+    let next_src_mtime = entry.source_mtime_ms
+    let next_mask_mtime = entry.mask_mtime_ms
+
+    if (!file_path) {
+      is_stale = true
+    } else {
+      let src_chk = await verifyGenuineFileChangeAsync(file_path, {
+        mtime_ms: entry.source_mtime_ms,
+        sha1: entry.source_sha1,
+        size: entry.source_size || 0,
+      })
+      if (src_chk.changed) {
+        is_stale = true
+      } else if (src_chk.touched_only) {
+        next_src_mtime = src_chk.mtime_ms
+        touched = true
+      }
+    }
+
+    if (!is_stale && options.resolve_mask_path) {
+      let mask_path = options.resolve_mask_path(entry)
+      if (mask_path) {
+        if (entry.mask_mtime_ms <= 0) {
+          is_stale = true
+        } else {
+          let mask_chk = await verifyGenuineFileChangeAsync(mask_path, {
+            mtime_ms: entry.mask_mtime_ms,
+            sha1: entry.mask_sha1,
+            size: entry.mask_size || 0,
+          })
+          if (mask_chk.changed) {
+            is_stale = true
+          } else if (mask_chk.touched_only) {
+            next_mask_mtime = mask_chk.mtime_ms
+            touched = true
+          }
+        }
+      }
+    }
+
+    if (is_stale) {
+      pack_toc_map.delete(cache_key)
+      removed_entries.push(entry)
+      removed++
+    } else {
+      if (touched) {
+        pack_toc_map.set(cache_key, {
+          ...entry,
+          mask_mtime_ms: next_mask_mtime,
+          source_mtime_ms: next_src_mtime,
+        })
+        touched_refreshed++
+      }
+      kept++
+    }
+  }
+
+  //Return statement
+  return { kept, removed, removed_entries, touched_refreshed }
+}
+
+
+/**
+ * Compacts and rewrites the pack archive into a single preallocated contiguous NTFS extent,
+ * eliminating fragmentation and superseded entries on spinning HDDs.
+ *
+ * @param {object} [arg0_options]
+ * @param {boolean} [arg0_options.prune_stale=false]
+ * @param {(arg0_entry: RasterPackEntry) => string | undefined} [arg0_options.resolve_mask_path]
+ *
+ * @returns {Promise<{ bytes: number; entry_count: number; pruned_count: number }>}
+ */
+export async function compactRasterPackContiguousAsync (arg0_options?: {
+  prune_stale?: boolean
+  resolve_mask_path?: (arg0_entry: RasterPackEntry) => string | undefined
+}): Promise<{ bytes: number; entry_count: number; pruned_count: number }> {
+  //Convert from parameters
+  let options = arg0_options ? arg0_options : {}
+
+  //Function body
+  ensureRasterPackLoaded()
+
+  let pruned_count = 0
+  if (options.prune_stale) {
+    let pruned = await pruneStaleRasterPackEntriesAsync({
+      resolve_mask_path: options.resolve_mask_path,
+    })
+    pruned_count = pruned.removed
+  }
+
   let entries = Array.from(pack_toc_map.values())
-  if (entries.length === 0 || pack_read_fd === null)
-    return { bytes: 0, entry_count: 0 }
+  if (entries.length === 0) {
+    if (pruned_count > 0) {
+      await fs.promises.mkdir(pack_dir, { recursive: true })
+      await fs.promises.writeFile(pack_toc_path, '', 'utf8')
+      let prev_pack_path = pack_data_path
+      closeRasterPackStore()
+      await fs.promises.unlink(prev_pack_path).catch(() => {})
+      await fs.promises.unlink(pack_active_path).catch(() => {})
+    }
+    return { bytes: 0, entry_count: 0, pruned_count }
+  }
+  if (pack_read_fd === null)
+    return { bytes: 0, entry_count: 0, pruned_count }
 
   //Sort by year first, then layer priority/name so all mapmodes for a given year sit inside one contiguous ~57 MB HDD cylinder
   let priority_layers = [
@@ -253,7 +459,7 @@ export async function compactRasterPackContiguousAsync (): Promise<{ bytes: numb
   } catch {}
 
   //Return statement
-  return { bytes: total_bytes, entry_count: pack_toc_map.size }
+  return { bytes: total_bytes, entry_count: pack_toc_map.size, pruned_count }
 }
 
 

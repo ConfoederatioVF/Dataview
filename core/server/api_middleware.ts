@@ -50,6 +50,12 @@ import { handleRsnaRoute } from './routes/rsna_routes.ts'
 import { handleUrlRoute } from './routes/url_routes.ts'
 import { clearRsnaCache } from './RsnaService.ts'
 import { handleRasterLandMask } from './routes/raster_land_mask_route.ts'
+import {
+  ensureRasterCachesFreshness,
+  getRasterCacheRefreshStatus,
+  registerRasterCacheRefreshListener,
+  startRasterPackRefreshMonitor,
+} from './raster_pack_refresh.ts'
 import { handleRasterTimelapsePack } from './raster_timelapse_pack.ts'
 import {
   handleRasterBin,
@@ -394,8 +400,13 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     registerOverlayGraphRefreshListener(() => {
       cached_data_versions = null
     })
+    registerRasterCacheRefreshListener(() => {
+      cached_data_versions = null
+      ensureOverlayGraphFreshness('raster-pack-refresh', { config_dir, force: true })
+    })
     startSubadminRefreshMonitor()
     startOverlayGraphRefreshMonitor(config_dir)
+    startRasterPackRefreshMonitor(config_dir, () => registry)
 
     let sub_prewarm_timer = setTimeout(() => {
       void (async () => {
@@ -754,7 +765,24 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
     //Route 4b2: GET /api/raster/timelapse_pack (DVTP1 contiguous multi-frame timelapse pack stream)
     if (pathname === '/raster/timelapse_pack' || pathname === '/api/raster/timelapse_pack') {
-      handleRasterTimelapsePack(req, res, query)
+      handleRasterTimelapsePack(req, res, query, registry)
+      return
+    }
+
+    //Route 4b3: GET /api/raster/refresh_status (automatic genuine-upstream-change refresh status & optional manual check)
+    if (pathname === '/raster/refresh_status' || pathname === '/api/raster/refresh_status') {
+      let status = (query.refresh === '1' || query.refresh === 'true')
+        ? ensureRasterCachesFreshness('api-refresh', {
+            config_dir,
+            force: true,
+            registry,
+            skip_settle: query.skip_settle === '1' || query.skip_settle === 'true',
+          })
+        : getRasterCacheRefreshStatus(config_dir)
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json')
+      res.setHeader('Cache-Control', 'no-cache')
+      res.end(JSON.stringify(status))
       return
     }
 

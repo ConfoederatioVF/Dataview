@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import fs from 'fs'
 import zlib from 'zlib'
 import { parentPort } from 'worker_threads'
@@ -37,13 +38,19 @@ export interface PyramidCompileResult {
   full_wire?: Uint8Array
   lod0_wire?: Uint8Array
   mask_mtime_ms: number
+  mask_sha1?: string
+  mask_size?: number
   ok: boolean
   source_mtime_ms: number
+  source_sha1?: string
+  source_size?: number
 }
 
 //Per-worker cache for decoded population mask bitset so compiling dozens of Eoscala/Velkscala layers for the same year avoids re-decoding population_total
 let cached_mask_key = ''
 let cached_mask_mtime = 0
+let cached_mask_sha1 = ''
+let cached_mask_size = 0
 let cached_mask_data: Float32Array | null = null
 
 /**
@@ -471,12 +478,12 @@ function buildLod0NumericGrid (
  * @param {string} arg0_mask_path
  * @param {number} arg1_threshold
  *
- * @returns {{ data: Float32Array; mtime_ms: number } | null}
+ * @returns {{ data: Float32Array; mtime_ms: number; sha1: string; size: number } | null}
  */
 function loadPopulationMaskCached (
   arg0_mask_path: string,
   arg1_threshold: number
-): { data: Float32Array; mtime_ms: number } | null {
+): { data: Float32Array; mtime_ms: number; sha1: string; size: number } | null {
   //Convert from parameters
   let mask_path = arg0_mask_path
   let threshold = arg1_threshold
@@ -487,16 +494,19 @@ function loadPopulationMaskCached (
     let mtime_ms = st.mtimeMs
     let key = `${mask_path}:${threshold}`
     if (cached_mask_data && cached_mask_key === key && cached_mask_mtime === mtime_ms)
-      return { data: cached_mask_data, mtime_ms }
+      return { data: cached_mask_data, mtime_ms, sha1: cached_mask_sha1, size: cached_mask_size }
 
     let buf = fs.readFileSync(mask_path)
+    let sha1 = crypto.createHash('sha1').update(buf).digest('hex')
     let decoded = decodeGeoPngExact(buf, 'float32', threshold)
     cached_mask_key = key
     cached_mask_mtime = mtime_ms
+    cached_mask_sha1 = sha1
+    cached_mask_size = st.size
     cached_mask_data = decoded.data
 
     //Return statement
-    return { data: decoded.data, mtime_ms }
+    return { data: decoded.data, mtime_ms, sha1, size: st.size }
   } catch {
     //Return statement
     return null
@@ -513,8 +523,12 @@ if (parentPort) {
     try {
       let st = fs.statSync(task.file_path)
       let source_mtime_ms = st.mtimeMs
+      let source_size = st.size
       let mask_mtime_ms = 0
+      let mask_sha1 = ''
+      let mask_size = 0
       let src_buf = fs.readFileSync(task.file_path)
+      let source_sha1 = crypto.createHash('sha1').update(src_buf).digest('hex')
 
       let decoded = decodeGeoPngExact(src_buf, task.encoding, task.min_threshold)
       let full_data = decoded.data
@@ -580,6 +594,8 @@ if (parentPort) {
         let mask_res = loadPopulationMaskCached(task.mask_path, pop_thr)
         if (mask_res && mask_res.data.length === full_data.length) {
           mask_mtime_ms = mask_res.mtime_ms
+          mask_sha1 = mask_res.sha1 || ''
+          mask_size = mask_res.size || 0
           let pop_d = mask_res.data
           let len = full_data.length
           for (let i = 0; i < len; i++) {
@@ -612,8 +628,12 @@ if (parentPort) {
           codec: v2_wire.readUInt32LE(12),
           full_v2_wire: v2_copy,
           mask_mtime_ms,
+          mask_sha1: mask_sha1 || undefined,
+          mask_size: mask_size || undefined,
           ok: true,
           source_mtime_ms,
+          source_sha1,
+          source_size,
         }
         parentPort!.postMessage(msg, [v2_copy.buffer as ArrayBuffer])
         return
@@ -685,8 +705,12 @@ if (parentPort) {
         full_wire: full_copy,
         lod0_wire: lod0_copy,
         mask_mtime_ms,
+        mask_sha1: mask_sha1 || undefined,
+        mask_size: mask_size || undefined,
         ok: true,
         source_mtime_ms,
+        source_sha1,
+        source_size,
       }
       parentPort!.postMessage(msg, [lod0_copy.buffer as ArrayBuffer, full_copy.buffer as ArrayBuffer])
     } catch (arg0_err) {

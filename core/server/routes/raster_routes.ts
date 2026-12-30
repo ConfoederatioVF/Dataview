@@ -384,8 +384,11 @@ export function handleRasterBin (arg0_context: RasterRouteContext): void {
         return
       }
 
-      if (req.headers['if-none-match'] === arg0_wire.etag) {
+      let is_stale = Boolean(arg0_wire.is_stale)
+      if (!is_stale && req.headers['if-none-match'] === arg0_wire.etag) {
         res.statusCode = 304
+        res.setHeader('ETag', arg0_wire.etag)
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
         res.end()
         return
       }
@@ -394,7 +397,9 @@ export function handleRasterBin (arg0_context: RasterRouteContext): void {
       res.setHeader('Content-Type', 'application/octet-stream')
       res.setHeader('Content-Length', arg0_wire.buffer.length)
       res.setHeader('ETag', arg0_wire.etag)
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+      res.setHeader('Cache-Control', is_stale ? 'no-store' : 'public, max-age=0, must-revalidate')
+      if (is_stale)
+        res.setHeader('X-Raster-Stale', '1')
       res.setHeader('X-Raster-Lod', lod)
       res.end(arg0_wire.buffer)
     })
@@ -541,6 +546,8 @@ export function handleRasterFile (arg0_context: RasterRouteContext): void {
 
     if (req.headers['if-none-match'] === etag) {
       res.statusCode = 304
+      res.setHeader('ETag', etag)
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
       res.end()
       return
     }
@@ -549,7 +556,7 @@ export function handleRasterFile (arg0_context: RasterRouteContext): void {
     res.setHeader('Content-Type', 'image/png')
     res.setHeader('Content-Length', stats.size)
     res.setHeader('ETag', etag)
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
 
     let stream = fs.createReadStream(file_path)
     stream.pipe(res)

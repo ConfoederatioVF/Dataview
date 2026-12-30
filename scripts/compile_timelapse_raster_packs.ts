@@ -32,6 +32,14 @@ import {
   DVTP_VERSION,
   getTimelapsePackPath,
 } from '../core/server/raster_timelapse_pack.ts'
+import {
+  computeFileSha1Sync,
+  loadTimelapseSidecarManifest,
+  saveTimelapseSidecarManifest,
+  verifyGenuineFileChangeSync,
+  type DvtpSidecarManifest,
+  type RasterFileFingerprint,
+} from '../core/server/raster_source_fingerprint.ts'
 
 let STRIPE_COUNT = 8
 
@@ -41,6 +49,7 @@ interface CompiledFrameBlob {
   max: number
   mean: number
   min: number
+  sha1: string
   std_dev: number
   year: number
 }
@@ -57,9 +66,9 @@ const crypto = require('crypto');
 
 function decodePngToBuffer(filePath, mode) {
   const buf = fs.readFileSync(filePath);
-  const sha1 = mode === 1 ? crypto.createHash('sha1').update(buf).digest('hex') : '';
+  const sha1 = crypto.createHash('sha1').update(buf).digest('hex');
   if (mode === 1 && baseSha1 && sha1 === baseSha1) {
-    return { identical: true, w: 4320, h: 2160 };
+    return { identical: true, sha1, w: 4320, h: 2160 };
   }
   const w = buf.readUInt32BE(16);
   const h = buf.readUInt32BE(20);
@@ -102,7 +111,7 @@ function decodePngToBuffer(filePath, mode) {
       }
     }
   }
-  return { identical: false, raw, stride, w, h };
+  return { identical: false, raw, sha1, stride, w, h };
 }
 
 parentPort.on('message', (job) => {
@@ -117,6 +126,7 @@ parentPort.on('message', (job) => {
         min: baseMin,
         max: baseMax,
         mean: 0,
+        sha1: dec.sha1,
         std_dev: 1,
         blob: new Uint8Array(0),
       });
@@ -163,6 +173,7 @@ parentPort.on('message', (job) => {
         min: Number.isFinite(min) ? min : 0,
         max: Number.isFinite(max) ? max : 38,
         mean,
+        sha1: dec.sha1,
         std_dev: 1,
         blob: full,
       });
@@ -217,6 +228,7 @@ parentPort.on('message', (job) => {
         min: Number.isFinite(min) ? min : baseMin,
         max: Number.isFinite(max) ? max : baseMax,
         mean: valid > 0 ? sum / valid : 0,
+        sha1: dec.sha1,
         std_dev: 1,
         blob: new Uint8Array(0),
       });
@@ -233,6 +245,7 @@ parentPort.on('message', (job) => {
       min: Number.isFinite(min) ? min : baseMin,
       max: Number.isFinite(max) ? max : baseMax,
       mean: valid > 0 ? sum / valid : 0,
+      sha1: dec.sha1,
       std_dev: 1,
       blob: full,
     });
@@ -402,27 +415,143 @@ async function compileLayerTimelapsePackAsync (
   let registry = arg0_registry
 
   let out_path = getTimelapsePackPath(layer.id)
-  if (!force && fs.existsSync(out_path)) {
-    let st = fs.statSync(out_path)
-    console.log(`[CompileTimelapsePacks] Skipping ${layer.id} (already exists: ${(st.size/1048576).toFixed(2)} MB). Pass --force to rebuild.`)
-    return
-  }
-
   let is_cat = layer.legend?.type === 'categorical' || layer.encoding === 'uint32'
   let mode = is_cat ? DVTP_MODE_UINT8_STRIPES : DVTP_MODE_F32_BASE_I16_DELTA
   let years: number[] = [...(layer.available_years || (layer as any).years || [])].sort((arg0_a, arg1_b) => arg0_a - arg1_b)
-  let entries: Array<{ filePath: string; year: number }> = []
+  let entries: Array<{ filePath: string; mtimeMs: number; size: number; year: number }> = []
+  let max_src_mtime_ms = 0
 
   for (let i = 0; i < years.length; i++) {
     let yr = years[i]
     let fp = registry.file_cache.get(`${layer.id}:${yr}`)
-    if (fp && fs.existsSync(fp))
-      entries.push({ filePath: fp, year: yr })
+    if (fp && fs.existsSync(fp)) {
+      let fst = fs.statSync(fp)
+      if (fst.mtimeMs > max_src_mtime_ms)
+        max_src_mtime_ms = fst.mtimeMs
+      entries.push({ filePath: fp, mtimeMs: fst.mtimeMs, size: fst.size, year: yr })
+    }
   }
 
   if (entries.length === 0) {
     console.warn(`[CompileTimelapsePacks] No source PNGs found for ${layer.id}`)
     return
+  }
+
+  if (!force && fs.existsSync(out_path)) {
+    let st = fs.statSync(out_path)
+    let recorded_src_mtime = st.mtimeMs
+    let existing_frame_count = -1
+    let valid_hdr = false
+    if (st.size >= DVTP_HEADER_BYTES) {
+      let fd = fs.openSync(out_path, 'r')
+      try {
+        let existing_hdr = Buffer.allocUnsafe(DVTP_HEADER_BYTES)
+        if (fs.readSync(fd, existing_hdr, 0, DVTP_HEADER_BYTES, 0) === DVTP_HEADER_BYTES) {
+          if (existing_hdr.readUInt32LE(0) === DVTP_MAGIC && existing_hdr.readUInt32LE(4) === DVTP_VERSION) {
+            valid_hdr = true
+            existing_frame_count = existing_hdr.readUInt32LE(24)
+            let hdr_src_mtime = existing_hdr.readDoubleLE(56)
+            if (Number.isFinite(hdr_src_mtime) && hdr_src_mtime > 0)
+              recorded_src_mtime = hdr_src_mtime
+          }
+        }
+      } finally {
+        fs.closeSync(fd)
+      }
+    }
+
+    if (valid_hdr && existing_frame_count === entries.length) {
+      let sidecar = loadTimelapseSidecarManifest(out_path)
+      let sidecar_matches_pack = Boolean(
+        sidecar &&
+        sidecar.layer_id === layer.id &&
+        sidecar.frame_count === entries.length &&
+        sidecar.pack_size === st.size &&
+        Math.abs(sidecar.pack_mtime_ms - st.mtimeMs) <= 2.0
+      )
+
+      if (sidecar_matches_pack && sidecar) {
+        let genuine_changes = 0
+        let touched_only_count = 0
+        for (let i = 0; i < entries.length; i++) {
+          let e = entries[i]
+          let rec = sidecar.sources[String(e.year)]
+          if (!rec) {
+            genuine_changes++
+            break
+          }
+          let chk = verifyGenuineFileChangeSync(e.filePath, rec)
+          if (chk.changed) {
+            genuine_changes++
+            break
+          }
+          if (chk.touched_only) {
+            sidecar.sources[String(e.year)] = {
+              mtime_ms: chk.mtime_ms,
+              sha1: rec.sha1,
+              size: chk.size,
+            }
+            touched_only_count++
+          }
+        }
+        if (genuine_changes === 0) {
+          if (touched_only_count > 0) {
+            sidecar.max_source_mtime_ms = Math.max(sidecar.max_source_mtime_ms, max_src_mtime_ms)
+            saveTimelapseSidecarManifest(out_path, sidecar)
+            console.log(
+              `[CompileTimelapsePacks] Skipping ${layer.id}: absorbed ${touched_only_count} timestamp-only touch(es) with identical SHA-1.`
+            )
+          } else {
+            console.log(
+              `[CompileTimelapsePacks] Skipping ${layer.id} (fresh: ${(st.size/1048576).toFixed(2)} MB, ` +
+              `src=${new Date(recorded_src_mtime).toISOString()}). Pass --force to rebuild.`
+            )
+          }
+          return
+        }
+        console.log(
+          `[CompileTimelapsePacks] Rebuilding ${layer.id}: detected genuine upstream byte change(s) ` +
+          `(diskSrc=${new Date(max_src_mtime_ms).toISOString()})...`
+        )
+      } else if (recorded_src_mtime >= max_src_mtime_ms - 1.0) {
+        //Pack is already fresh by mtime but lacks a SHA-1 sidecar manifest: seed sidecar cleanly without rebuilding pack
+        let seeded_sources: Record<string, RasterFileFingerprint> = {}
+        for (let i = 0; i < entries.length; i++) {
+          let e = entries[i]
+          seeded_sources[String(e.year)] = {
+            mtime_ms: e.mtimeMs,
+            sha1: computeFileSha1Sync(e.filePath) || undefined,
+            size: e.size,
+          }
+        }
+        let seeded_manifest: DvtpSidecarManifest = {
+          frame_count: entries.length,
+          layer_id: layer.id,
+          max_source_mtime_ms: max_src_mtime_ms,
+          pack_mtime_ms: st.mtimeMs,
+          pack_size: st.size,
+          sources: seeded_sources,
+          version: 1,
+        }
+        saveTimelapseSidecarManifest(out_path, seeded_manifest)
+        console.log(
+          `[CompileTimelapsePacks] Skipping ${layer.id} (fresh: ${(st.size/1048576).toFixed(2)} MB; seeded SHA-1 sidecar manifest).`
+        )
+        return
+      } else {
+        console.log(
+          `[CompileTimelapsePacks] Rebuilding stale pack ${layer.id} ` +
+          `(packSrc=${new Date(recorded_src_mtime).toISOString()} < diskSrc=${new Date(max_src_mtime_ms).toISOString()}, ` +
+          `frames=${existing_frame_count}/${entries.length})...`
+        )
+      }
+    } else {
+      console.log(
+        `[CompileTimelapsePacks] Rebuilding stale pack ${layer.id} ` +
+        `(packSrc=${new Date(recorded_src_mtime).toISOString()} < diskSrc=${new Date(max_src_mtime_ms).toISOString()}, ` +
+        `frames=${existing_frame_count}/${entries.length})...`
+      )
+    }
   }
 
   let t0 = performance.now()
@@ -499,6 +628,7 @@ async function compileLayerTimelapsePackAsync (
           max: arg0_msg.max,
           mean: arg0_msg.mean,
           min: arg0_msg.min,
+          sha1: String(arg0_msg.sha1 || ''),
           std_dev: arg0_msg.std_dev,
           year: arg0_msg.year,
         })
@@ -547,6 +677,7 @@ async function compileLayerTimelapsePackAsync (
   hdr.writeUInt32LE(base_blob.length, 36)
   hdr.writeDoubleLE(base_min, 40)
   hdr.writeDoubleLE(base_max, 48)
+  hdr.writeDoubleLE(max_src_mtime_ms, 56)
 
   let toc = Buffer.alloc(toc_bytes)
   let payload_cursor = base_blob.length
@@ -595,6 +726,27 @@ async function compileLayerTimelapsePackAsync (
     await fs.promises.copyFile(tmp_path, out_path)
     await fs.promises.unlink(tmp_path).catch(() => {})
   }
+
+  let final_st = fs.statSync(out_path)
+  let source_fingerprints: Record<string, RasterFileFingerprint> = {}
+  for (let i = 0; i < entries.length; i++) {
+    let e = entries[i]
+    let r = results.get(e.year)
+    source_fingerprints[String(e.year)] = {
+      mtime_ms: e.mtimeMs,
+      sha1: (r && r.sha1) ? r.sha1 : undefined,
+      size: e.size,
+    }
+  }
+  saveTimelapseSidecarManifest(out_path, {
+    frame_count,
+    layer_id: layer.id,
+    max_source_mtime_ms: max_src_mtime_ms,
+    pack_mtime_ms: final_st.mtimeMs,
+    pack_size: final_st.size,
+    sources: source_fingerprints,
+    version: 1,
+  })
 
   let total_mb = ((DVTP_HEADER_BYTES + toc_bytes + payload_cursor)/1048576).toFixed(2)
   let avg_kb = ((delta_bytes_total/Math.max(1, frame_count - id_count))/1024).toFixed(0)

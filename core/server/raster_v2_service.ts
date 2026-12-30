@@ -7,8 +7,10 @@ import {
   readRasterPackBufferAsync,
   sampleRasterPackPixelAsync,
   streamRasterPackEntryToResponseAsync,
+  touchRasterPackEntryMtimeAsync,
   type RasterPackEntry,
 } from './raster_pack_store.ts'
+import { verifyGenuineFileChangeAsync } from './raster_source_fingerprint.ts'
 import {
   enqueueCompileJob,
   promoteQueuedCompileJob,
@@ -29,7 +31,11 @@ interface V2RamEntry {
   codec: number
   etag: string
   mask_mtime_ms: number
+  mask_sha1?: string
+  mask_size?: number
   source_mtime_ms: number
+  source_sha1?: string
+  source_size?: number
 }
 
 interface MtimeCacheItem {
@@ -117,7 +123,11 @@ export async function compileRasterV2ToPackAsync (
   codec: number
   etag: string
   mask_mtime_ms: number
+  mask_sha1?: string
+  mask_size?: number
   source_mtime_ms: number
+  source_sha1?: string
+  source_size?: number
 } | null> {
   //Convert from parameters
   let opts = arg0_opts
@@ -142,7 +152,11 @@ export async function compileRasterV2ToPackAsync (
       codec,
       etag,
       mask_mtime_ms: compiled.mask_mtime_ms,
+      mask_sha1: compiled.mask_sha1,
+      mask_size: compiled.mask_size,
       source_mtime_ms: compiled.source_mtime_ms,
+      source_sha1: compiled.source_sha1,
+      source_size: compiled.source_size,
     }).catch((arg0_err) => {
       console.warn('[RasterV2Service] Pack append warning:', arg0_err)
     })
@@ -154,7 +168,11 @@ export async function compileRasterV2ToPackAsync (
     codec,
     etag,
     mask_mtime_ms: compiled.mask_mtime_ms,
+    mask_sha1: compiled.mask_sha1,
+    mask_size: compiled.mask_size,
     source_mtime_ms: compiled.source_mtime_ms,
+    source_sha1: compiled.source_sha1,
+    source_size: compiled.source_size,
   }
 }
 
@@ -235,7 +253,11 @@ function compileV2SingleFlightAsync (
         full_wire: v2_buf,
         lod0_wire: Buffer.alloc(0),
         mask_mtime_ms: res.mask_mtime_ms,
+        mask_sha1: res.mask_sha1,
+        mask_size: res.mask_size,
         source_mtime_ms: res.source_mtime_ms,
+        source_sha1: res.source_sha1,
+        source_size: res.source_size,
       }
     }).finally(() => {
       if (in_flight_v2_compiles.get(cache_key)?.promise === promise)
@@ -387,6 +409,7 @@ export async function sampleRasterV2ExactPixelAsync (
 
   //Function body
   if (ram_hit) {
+    scheduleBackgroundFreshnessCheck(opts, cache_key, ram_hit)
     let w = ram_hit.buffer.readUInt32LE(16)
     let h = ram_hit.buffer.readUInt32LE(20)
     let px = Math.max(0, Math.min(w - 1, Math.floor(((lng + 180)/360)*w)))
@@ -397,6 +420,7 @@ export async function sampleRasterV2ExactPixelAsync (
 
   let pack_entry = cfg.enable_pack_archive ? lookupRasterPackEntry(cache_key) : null
   if (pack_entry) {
+    scheduleBackgroundFreshnessCheck(opts, cache_key, pack_entry)
     let px_default = Math.max(0, Math.min(4319, Math.floor(((lng + 180)/360)*4320)))
     let py_default = Math.max(0, Math.min(2159, Math.floor(((90 - lat)/180)*2160)))
     let sampled = await sampleRasterPackPixelAsync(pack_entry, px_default, py_default)
@@ -429,26 +453,82 @@ export async function sampleRasterV2ExactPixelAsync (
 
 
 /**
- * Schedules non-blocking background mtime freshness revalidation against source GeoPNG and mask PNG.
+ * Synchronous in-memory staleness check against cached mtime probes and active background compiles.
+ * Zero disk syscalls; used under Option B (stale-while-revalidate) to downgrade transitional stale HTTP responses to `no-store`.
  *
  * @param {RasterWireLookupOptions} arg0_opts
  * @param {string} arg1_cache_key
  * @param {number} arg2_stored_src_mtime
  * @param {number} arg3_stored_mask_mtime
  *
- * @returns {void}
+ * @returns {boolean}
  */
-function scheduleBackgroundFreshnessCheck (
+function isKnownStaleV2Entry (
   arg0_opts: RasterWireLookupOptions,
   arg1_cache_key: string,
   arg2_stored_src_mtime: number,
   arg3_stored_mask_mtime: number
-): void {
+): boolean {
   //Convert from parameters
   let cache_key = arg1_cache_key
   let opts = arg0_opts
   let stored_mask_mtime = arg3_stored_mask_mtime
   let stored_src_mtime = arg2_stored_src_mtime
+
+  //Guard clauses
+  if (in_flight_v2_compiles.has(cache_key))
+    return true
+
+  //Declare local instance variables
+  let mask_needed = Boolean(!opts.can_be_uninhabited && !opts.is_pop_layer && opts.mask_path)
+  let src_probe = v2_mtime_cache.get(opts.file_path)
+
+  //Function body
+  if (src_probe && src_probe.mtime_ms > stored_src_mtime + 1.0)
+    return true
+
+  if (mask_needed) {
+    let mask_probe = v2_mtime_cache.get(opts.mask_path!)
+    if (mask_probe && mask_probe.mtime_ms > stored_mask_mtime + 1.0)
+      return true
+  }
+
+  //Return statement
+  return false
+}
+
+
+interface StoredFreshnessMeta {
+  mask_mtime_ms: number
+  mask_sha1?: string
+  mask_size?: number
+  source_mtime_ms: number
+  source_sha1?: string
+  source_size?: number
+}
+
+/**
+ * Schedules non-blocking background freshness revalidation against source GeoPNG and mask PNG.
+ * Uses SHA-1 content verification whenever mtime advances so timestamp-only touches absorb cleanly
+ * without recompiling or bloating `.dvpk`, while genuine upstream byte changes recompile in the background.
+ *
+ * @param {RasterWireLookupOptions} arg0_opts
+ * @param {string} arg1_cache_key
+ * @param {StoredFreshnessMeta} arg2_stored
+ *
+ * @returns {void}
+ */
+function scheduleBackgroundFreshnessCheck (
+  arg0_opts: RasterWireLookupOptions,
+  arg1_cache_key: string,
+  arg2_stored: StoredFreshnessMeta
+): void {
+  //Convert from parameters
+  let cache_key = arg1_cache_key
+  let opts = arg0_opts
+  let stored = arg2_stored
+  let stored_mask_mtime = stored.mask_mtime_ms
+  let stored_src_mtime = stored.source_mtime_ms
 
   //Declare local instance variables
   let cfg = getRasterStreamingConfig()
@@ -461,11 +541,15 @@ function scheduleBackgroundFreshnessCheck (
   if (!cfg.background_recompile)
     return
 
+  let already_detected_stale =
+    Boolean(src_probe && src_probe.mtime_ms > stored_src_mtime + 1.0) ||
+    Boolean(mask_needed && mask_probe && mask_probe.mtime_ms > stored_mask_mtime + 1.0)
+
   let needs_probe =
     (!src_probe || (now_ms - src_probe.checked_at_ms) >= cfg.source_mtime_ttl_ms) ||
     (mask_needed && (!mask_probe || (now_ms - mask_probe.checked_at_ms) >= cfg.source_mtime_ttl_ms))
 
-  if (!needs_probe)
+  if (!needs_probe && !already_detected_stale)
     return
 
   //Function body
@@ -473,24 +557,71 @@ function scheduleBackgroundFreshnessCheck (
     void Promise.all([
       probeMtimeAsync(opts.file_path, cfg.source_mtime_ttl_ms),
       mask_needed ? probeMtimeAsync(opts.mask_path, cfg.source_mtime_ttl_ms) : Promise.resolve(0),
-    ]).then(([arg0_sm, arg1_mm]) => {
-      let is_stale =
-        (arg0_sm > 0 && stored_src_mtime < arg0_sm) ||
-        (arg1_mm > 0 && stored_mask_mtime < arg1_mm)
-      if (!is_stale)
+    ]).then(async ([arg0_sm, arg1_mm]) => {
+      let src_advanced = arg0_sm > 0 && stored_src_mtime < arg0_sm - 1.0
+      let mask_advanced = mask_needed && arg1_mm > 0 && stored_mask_mtime < arg1_mm - 1.0
+      if (!src_advanced && !mask_advanced)
         return
-      void compileRasterV2ToPackAsync(opts, 'low').then((arg0_fresh) => {
-        if (!arg0_fresh)
-          return
-        insertV2RamLru(cache_key, {
-          buffer: arg0_fresh.buffer,
-          bytes: arg0_fresh.buffer.length,
-          codec: arg0_fresh.codec,
-          etag: arg0_fresh.etag,
-          mask_mtime_ms: arg0_fresh.mask_mtime_ms,
-          source_mtime_ms: arg0_fresh.source_mtime_ms,
+
+      //Confirm genuine byte change via size + SHA-1 before triggering worker recompilation
+      let src_changed = false
+      let mask_changed = false
+      let next_src_mtime = stored_src_mtime
+      let next_mask_mtime = stored_mask_mtime
+
+      if (src_advanced) {
+        let chk = await verifyGenuineFileChangeAsync(opts.file_path, {
+          mtime_ms: stored_src_mtime,
+          sha1: stored.source_sha1,
+          size: stored.source_size || 0,
         })
-      }).catch(() => {})
+        src_changed = chk.changed
+        if (chk.touched_only)
+          next_src_mtime = chk.mtime_ms
+      }
+
+      if (mask_advanced && opts.mask_path) {
+        let mchk = await verifyGenuineFileChangeAsync(opts.mask_path, {
+          mtime_ms: stored_mask_mtime,
+          sha1: stored.mask_sha1,
+          size: stored.mask_size || 0,
+        })
+        mask_changed = mchk.changed
+        if (mchk.touched_only)
+          next_mask_mtime = mchk.mtime_ms
+      }
+
+      if (!src_changed && !mask_changed) {
+        //Timestamp-only touch with identical bytes: absorb updated mtime in RAM & TOC without recompiling
+        let ram_cur = v2_ram_lru.get(cache_key)
+        if (ram_cur) {
+          ram_cur.source_mtime_ms = next_src_mtime
+          ram_cur.mask_mtime_ms = next_mask_mtime
+        }
+        if (cfg.enable_pack_archive) {
+          await touchRasterPackEntryMtimeAsync(cache_key, {
+            mask_mtime_ms: next_mask_mtime,
+            source_mtime_ms: next_src_mtime,
+          })
+        }
+        return
+      }
+
+      let fresh = await compileRasterV2ToPackAsync(opts, 'low')
+      if (!fresh)
+        return
+      insertV2RamLru(cache_key, {
+        buffer: fresh.buffer,
+        bytes: fresh.buffer.length,
+        codec: fresh.codec,
+        etag: fresh.etag,
+        mask_mtime_ms: fresh.mask_mtime_ms,
+        mask_sha1: fresh.mask_sha1,
+        mask_size: fresh.mask_size,
+        source_mtime_ms: fresh.source_mtime_ms,
+        source_sha1: fresh.source_sha1,
+        source_size: fresh.source_size,
+      })
     }).catch(() => {})
   })
 }
@@ -536,10 +667,13 @@ export async function serveRasterV2ToHttpAsync (
     if (ram_hit) {
       v2_ram_lru.delete(cache_key)
       v2_ram_lru.set(cache_key, ram_hit)
-      scheduleBackgroundFreshnessCheck(opts, cache_key, ram_hit.source_mtime_ms, ram_hit.mask_mtime_ms)
+      let is_known_stale = isKnownStaleV2Entry(opts, cache_key, ram_hit.source_mtime_ms, ram_hit.mask_mtime_ms)
+      scheduleBackgroundFreshnessCheck(opts, cache_key, ram_hit)
 
-      if (req.headers['if-none-match'] === ram_hit.etag) {
+      if (!is_known_stale && req.headers['if-none-match'] === ram_hit.etag) {
         res.statusCode = 304
+        res.setHeader('ETag', ram_hit.etag)
+        res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
         res.end()
         return true
       }
@@ -548,7 +682,9 @@ export async function serveRasterV2ToHttpAsync (
       res.setHeader('Content-Type', 'application/octet-stream')
       res.setHeader('Content-Length', ram_hit.buffer.length)
       res.setHeader('ETag', ram_hit.etag)
-      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+      res.setHeader('Cache-Control', is_known_stale ? 'no-store' : 'public, max-age=0, must-revalidate')
+      if (is_known_stale)
+        res.setHeader('X-Raster-Stale', '1')
       res.setHeader('X-Raster-Lod', 'full')
       res.setHeader('X-Raster-Version', '2')
       res.setHeader('X-Raster-Source', 'ram-lru')
@@ -560,8 +696,14 @@ export async function serveRasterV2ToHttpAsync (
   //2. Contiguous single-fd pack archive fast path (ZERO open, ZERO stat, ZERO decompress, double-buffered stream!)
   let pack_entry: RasterPackEntry | null = cfg.enable_pack_archive ? lookupRasterPackEntry(cache_key) : null
   if (pack_entry) {
-    if (req.headers['if-none-match'] === pack_entry.etag) {
+    let is_known_stale = isKnownStaleV2Entry(opts, cache_key, pack_entry.source_mtime_ms, pack_entry.mask_mtime_ms)
+    if (!bypass_ram)
+      scheduleBackgroundFreshnessCheck(opts, cache_key, pack_entry)
+
+    if (!is_known_stale && req.headers['if-none-match'] === pack_entry.etag) {
       res.statusCode = 304
+      res.setHeader('ETag', pack_entry.etag)
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
       res.end()
       return true
     }
@@ -570,7 +712,9 @@ export async function serveRasterV2ToHttpAsync (
     res.setHeader('Content-Type', 'application/octet-stream')
     res.setHeader('Content-Length', pack_entry.length)
     res.setHeader('ETag', pack_entry.etag)
-    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+    res.setHeader('Cache-Control', is_known_stale ? 'no-store' : 'public, max-age=0, must-revalidate')
+    if (is_known_stale)
+      res.setHeader('X-Raster-Stale', '1')
     res.setHeader('X-Raster-Lod', 'full')
     res.setHeader('X-Raster-Version', '2')
     res.setHeader('X-Raster-Source', 'pack-disk')
@@ -582,11 +726,8 @@ export async function serveRasterV2ToHttpAsync (
       cfg.stream_chunk_bytes
     )
 
-    if (streamed) {
-      if (!bypass_ram)
-        scheduleBackgroundFreshnessCheck(opts, cache_key, pack_entry.source_mtime_ms, pack_entry.mask_mtime_ms)
+    if (streamed)
       return true
-    }
     if (opts.signal?.aborted || res.writableEnded)
       return false
   }
@@ -603,12 +744,18 @@ export async function serveRasterV2ToHttpAsync (
       codec: compiled.codec,
       etag: compiled.etag,
       mask_mtime_ms: compiled.mask_mtime_ms,
+      mask_sha1: compiled.mask_sha1,
+      mask_size: compiled.mask_size,
       source_mtime_ms: compiled.source_mtime_ms,
+      source_sha1: compiled.source_sha1,
+      source_size: compiled.source_size,
     })
   }
 
   if (req.headers['if-none-match'] === compiled.etag) {
     res.statusCode = 304
+    res.setHeader('ETag', compiled.etag)
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
     res.end()
     return true
   }
@@ -617,7 +764,7 @@ export async function serveRasterV2ToHttpAsync (
   res.setHeader('Content-Type', 'application/octet-stream')
   res.setHeader('Content-Length', compiled.buffer.length)
   res.setHeader('ETag', compiled.etag)
-  res.setHeader('Cache-Control', 'public, max-age=31536000, immutable')
+  res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
   res.setHeader('X-Raster-Lod', 'full')
   res.setHeader('X-Raster-Version', '2')
   res.setHeader('X-Raster-Source', 'compiled')

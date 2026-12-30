@@ -6,6 +6,8 @@ import {
   ensureRasterPackLoaded,
   getRasterPackPaths,
   lookupRasterPackEntry,
+  pruneStaleRasterPackEntriesAsync,
+  type RasterPackEntry,
 } from '../core/server/raster_pack_store.ts'
 import {
   buildLookupOptionsFromLayer,
@@ -13,18 +15,21 @@ import {
   shutdownRasterPyramidWorkersAsync,
   type RasterWireLookupOptions,
 } from '../core/server/raster_pyramid_service.ts'
+import { verifyGenuineFileChangeSync } from '../core/server/raster_source_fingerprint.ts'
 import { buildRasterV2CacheKey, compileRasterV2ToPackAsync } from '../core/server/raster_v2_service.ts'
 
 /**
- * Parses CLI flags (--years=..., --layers=..., --force) for offline DVRS v2 contiguous pack compilation.
+ * Parses CLI flags (--years=..., --layers=..., --force, --prune-stale, --no-prune-stale)
+ * for offline DVRS v2 contiguous pack compilation.
  *
  * @param {string[]} arg0_argv
  *
- * @returns {{ force: boolean; layers: string[] | null; years: string[] }}
+ * @returns {{ force: boolean; layers: string[] | null; prune_stale: boolean; years: string[] }}
  */
 function parseCliArgs (arg0_argv: string[]): {
   force: boolean
   layers: string[] | null
+  prune_stale: boolean
   years: string[]
 } {
   //Convert from parameters
@@ -34,6 +39,7 @@ function parseCliArgs (arg0_argv: string[]): {
   let cfg = getRasterStreamingConfig()
   let force = false
   let layers: string[] | null = null
+  let prune_stale = true
   let years: string[] = cfg.prewarm_years.map((arg0_y) => String(arg0_y))
 
   //Function body
@@ -41,6 +47,10 @@ function parseCliArgs (arg0_argv: string[]): {
     let token = argv[i]
     if (token === '--force') {
       force = true
+    } else if (token === '--prune-stale') {
+      prune_stale = true
+    } else if (token === '--no-prune-stale') {
+      prune_stale = false
     } else if (token.startsWith('--years=')) {
       let raw = token.slice('--years='.length).split(',').map((arg0_s) => arg0_s.trim()).filter(Boolean)
       if (raw.length > 0)
@@ -53,7 +63,53 @@ function parseCliArgs (arg0_argv: string[]): {
   }
 
   //Return statement
-  return { force, layers, years }
+  return { force, layers, prune_stale, years }
+}
+
+
+/**
+ * Checks whether an existing `RasterPackEntry` has no genuine byte-level change on disk
+ * (using size + SHA-1 verification when mtime advanced).
+ *
+ * @param {RasterPackEntry} arg0_entry
+ * @param {string} arg1_file_path
+ * @param {string} [arg2_mask_path]
+ *
+ * @returns {boolean}
+ */
+function isPackEntryFreshOnDisk (
+  arg0_entry: RasterPackEntry,
+  arg1_file_path: string,
+  arg2_mask_path?: string
+): boolean {
+  //Convert from parameters
+  let entry = arg0_entry
+  let file_path = arg1_file_path
+  let mask_path = arg2_mask_path
+
+  //Function body
+  let src_chk = verifyGenuineFileChangeSync(file_path, {
+    mtime_ms: entry.source_mtime_ms,
+    sha1: entry.source_sha1,
+    size: entry.source_size || 0,
+  })
+  if (src_chk.changed)
+    return false
+
+  if (mask_path) {
+    if (entry.mask_mtime_ms <= 0)
+      return false
+    let mask_chk = verifyGenuineFileChangeSync(mask_path, {
+      mtime_ms: entry.mask_mtime_ms,
+      sha1: entry.mask_sha1,
+      size: entry.mask_size || 0,
+    })
+    if (mask_chk.changed)
+      return false
+  }
+
+  //Return statement
+  return true
 }
 
 
@@ -72,6 +128,35 @@ async function main (): Promise<void> {
 
   //Function body
   ensureRasterPackLoaded()
+
+  let resolveMaskPathForEntry = (arg0_entry: RasterPackEntry): string | undefined => {
+    let parts = arg0_entry.cache_key.split('|')
+    let yr = parts[3] || ''
+    let can_be_uninhabited = parts[5] === 'u1'
+    let is_pop = parts[6] === 'p1'
+    if (can_be_uninhabited || is_pop || !yr)
+      return undefined
+    return (
+      registry.file_cache.get(`population_total:${yr}`) ||
+      (yr === '1' ? registry.file_cache.get('population_total:0') : undefined) ||
+      (yr === '0' ? registry.file_cache.get('population_total:1') : undefined)
+    )
+  }
+
+  let pruned_count = 0
+  let touched_refreshed = 0
+  if (args.prune_stale) {
+    let pruned = await pruneStaleRasterPackEntriesAsync({
+      resolve_mask_path: resolveMaskPathForEntry,
+    })
+    pruned_count = pruned.removed
+    touched_refreshed = pruned.touched_refreshed
+    if (pruned_count > 0 || touched_refreshed > 0) {
+      console.log(
+        `[CompileRasterPacks] Pruned ${pruned_count} genuinely stale entries, absorbed ${touched_refreshed} timestamp-only touch(es) (${pruned.kept} fresh entries retained).`
+      )
+    }
+  }
 
   let all_layers: ParsedDataLayer[] = []
   let primary_layers = Object.values(registry.layers)
@@ -146,7 +231,8 @@ async function main (): Promise<void> {
         let lookup = buildLookupOptionsFromLayer(registry, layer.id, yr, sels, file_path)
         lookup.lod = 'full'
         let cache_key = buildRasterV2CacheKey(lookup, cfg.stripe_count)
-        if (!args.force && lookupRasterPackEntry(cache_key))
+        let existing_entry = lookupRasterPackEntry(cache_key)
+        if (!args.force && existing_entry && isPackEntryFreshOnDisk(existing_entry, file_path, lookup.mask_path))
           continue
         jobs.push(lookup)
       }
@@ -186,10 +272,12 @@ async function main (): Promise<void> {
   await Promise.all(workers)
   await shutdownRasterPyramidWorkersAsync()
 
-  if (compiled_count > 0) {
+  if (compiled_count > 0 || pruned_count > 0 || touched_refreshed > 0) {
     let compacted = await compactRasterPackContiguousAsync()
     let c_mb = (compacted.bytes/1048576).toFixed(2).replace('.', ',')
-    console.log(`[CompileRasterPacks] Preallocated contiguous pack: ${compacted.entry_count} entries (${c_mb} MB).`)
+    console.log(
+      `[CompileRasterPacks] Preallocated contiguous pack: ${compacted.entry_count} entries (${c_mb} MB, pruned=${pruned_count}, touched_refreshed=${touched_refreshed}).`
+    )
   }
 
   let elapsed_s = ((performance.now() - t0)/1000).toFixed(1).replace('.', ',')

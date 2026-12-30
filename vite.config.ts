@@ -24,6 +24,10 @@ import {
   getStatisticalRegionsVersionToken,
 } from './core/server/overlay_graph_statistical_regions.ts'
 import { clearRasterPyramidCaches, refreshRasterPyramidPaths } from './core/server/raster_pyramid_service.ts'
+import {
+  ensureRasterCachesFreshness,
+  registerRasterCacheRefreshListener,
+} from './core/server/raster_pack_refresh.ts'
 import { clearDemographicsServiceCaches } from './core/server/raster_demographics_service.ts'
 import { clearCompressedBordersCache } from './core/server/routes/atlas_routes.ts'
 import { clearCompressedCitiesCache } from './core/server/routes/stadester_routes.ts'
@@ -240,6 +244,16 @@ function dataviewBackendPlugin (): Plugin {
         })
       })
 
+      let unsubscribe_raster_packs = registerRasterCacheRefreshListener((arg0_info) => {
+        broadcastHotMessage(server, 'dataview:raster-cache-refreshed', {
+          hollinger_vector_rebuilt: arg0_info.hollinger_vector_rebuilt,
+          reason: arg0_info.reason,
+          rebuilt_dvpk: arg0_info.rebuilt_dvpk,
+          rebuilt_timelapse_layers: arg0_info.rebuilt_timelapse_layers,
+          timestamp: arg0_info.timestamp,
+        })
+      })
+
       let layers_fs_watcher: fs.FSWatcher | null = null
       let overlay_graph_cfg_watcher: fs.FSWatcher | null = null
       let stadester_fs_watchers: fs.FSWatcher[] = []
@@ -253,6 +267,7 @@ function dataviewBackendPlugin (): Plugin {
           }
           unsubscribe_subadmin()
           unsubscribe_overlay_graph()
+          unsubscribe_raster_packs()
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
           if (layers_fs_watcher) {
@@ -765,6 +780,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
           total: reloaded.total,
         })
         ensureOverlayGraphFreshness('hmr-layers-config-change', { config_dir, force: true })
+        ensureRasterCachesFreshness('hmr-layers-config-change', { config_dir, force: true })
         console.log(`[HMR] Reloaded layers config and broadcasted dataview:layers-update (${reloaded.total} layers) for: ${normalized_file}`)
       } catch (arg0_err) {
         console.error('[HMR] Error reloading layers:', arg0_err)
@@ -814,6 +830,10 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
           clearHollingerVectorStore()
           clearRasterPyramidCaches()
           ensureSubadminFreshness('optimisation-config-change', { force: true })
+          ensureRasterCachesFreshness('optimisation-config-change', {
+            config_dir: path.resolve(import.meta.dirname, './common'),
+            force: true,
+          })
         }
 
         if (normalized_lower.includes('/common/overlay_graph/')) {

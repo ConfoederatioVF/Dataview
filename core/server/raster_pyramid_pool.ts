@@ -7,7 +7,11 @@ export interface CompiledPyramidBuffers {
   full_wire: Buffer
   lod0_wire: Buffer
   mask_mtime_ms: number
+  mask_sha1?: string
+  mask_size?: number
   source_mtime_ms: number
+  source_sha1?: string
+  source_size?: number
 }
 
 interface PoolSlot {

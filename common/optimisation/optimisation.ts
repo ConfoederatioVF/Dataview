@@ -47,6 +47,7 @@ export interface DemographicsScalingConfig {
 }
 
 export interface RasterStreamingConfig {
+  auto_refresh_stale_caches?: boolean
   background_recompile?: boolean
   compile_concurrency?: number
   enable_binary_wire?: boolean
@@ -61,6 +62,8 @@ export interface RasterStreamingConfig {
   max_lod0_ram_mb?: number
   prewarm_on_boot?: boolean
   prewarm_years?: number[]
+  refresh_check_interval_ms?: number
+  refresh_settle_ms?: number
   source_mtime_ttl_ms?: number
   stream_chunk_bytes?: number
   stripe_count?: number
@@ -183,6 +186,7 @@ export let DEFAULT_DEMOGRAPHICS_SCALING_CONFIG: Required<DemographicsScalingConf
 }
 
 export let DEFAULT_RASTER_STREAMING_CONFIG: Required<RasterStreamingConfig> = {
+  auto_refresh_stale_caches: true,
   background_recompile: true,
   compile_concurrency: 6,
   enable_binary_wire: true,
@@ -197,6 +201,8 @@ export let DEFAULT_RASTER_STREAMING_CONFIG: Required<RasterStreamingConfig> = {
   max_lod0_ram_mb: 128,
   prewarm_on_boot: false,
   prewarm_years: [1950],
+  refresh_check_interval_ms: 60000,
+  refresh_settle_ms: 8000,
   source_mtime_ttl_ms: 30000,
   stream_chunk_bytes: 4194304,
   stripe_count: 16,

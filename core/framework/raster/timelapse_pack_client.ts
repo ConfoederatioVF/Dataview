@@ -48,7 +48,9 @@ export interface DvtpClientManifest {
   frames: DvtpClientFrameMeta[]
   height: number
   layer: string
+  max_source_mtime_ms?: number
   mode: number
+  pack_version?: string
   stripe_count: number
   total_bytes: number
   width: number
@@ -64,15 +66,45 @@ interface LayerTimelapseState {
   loadedBatches: Map<number, { endIdx: number; startIdx: number }>
   manifest: DvtpClientManifest | null
   manifestPromise: Promise<DvtpClientManifest | null> | null
-  missing: boolean
+  missingUntilMs: number
   yearToIdx: Map<number, number>
 }
 
+let MISSING_BACKOFF_MS = 30000
+let REBUILDING_BACKOFF_MS = 4500
 let layer_states = new Map<string, LayerTimelapseState>()
+
+
+/**
+ * Clears cached manifest, compressed batches, and decoded frames for specific (or all) timelapse layers
+ * so subsequent requests immediately adopt a newly rebuilt `.dvtp` pack version.
+ *
+ * @param {string[]} [arg0_layer_ids]
+ *
+ * @returns {void}
+ */
+export function invalidateTimelapsePackClient (arg0_layer_ids?: string[]): void {
+  //Convert from parameters
+  let layer_ids = arg0_layer_ids
+
+  //Function body
+  if (!layer_ids || layer_ids.length === 0) {
+    layer_states.clear()
+    return
+  }
+  for (let i = 0; i < layer_ids.length; i++)
+    layer_states.delete(layer_ids[i])
+}
+
 
 if ((import.meta as any)?.hot) {
   ;(import.meta as any).hot.dispose(() => {
     layer_states.clear()
+  })
+  ;(import.meta as any).hot.on('dataview:raster-cache-refreshed', (arg0_payload: any) => {
+    let rebuilt = Array.isArray(arg0_payload?.rebuilt_timelapse_layers) ? arg0_payload.rebuilt_timelapse_layers : []
+    if (rebuilt.length > 0)
+      invalidateTimelapsePackClient(rebuilt)
   })
 }
 
@@ -97,7 +129,7 @@ function getOrCreateLayerState (arg0_layer_id: string): LayerTimelapseState {
       loadedBatches: new Map(),
       manifest: null,
       manifestPromise: null,
-      missing: false,
+      missingUntilMs: 0,
       yearToIdx: new Map(),
     }
     layer_states.set(arg0_layer_id, st)
@@ -173,7 +205,7 @@ export function pruneInactiveTimelapseLayers (arg0_active_layer_ids: string[]): 
  */
 function ensureManifestAsync (arg0_layer_id: string): Promise<DvtpClientManifest | null> {
   let st = getOrCreateLayerState(arg0_layer_id)
-  if (st.missing)
+  if (st.missingUntilMs > Date.now())
     return Promise.resolve(null)
   if (st.manifest)
     return Promise.resolve(st.manifest)
@@ -184,14 +216,20 @@ function ensureManifestAsync (arg0_layer_id: string): Promise<DvtpClientManifest
     try {
       let resp = await fetch(`/api/raster/timelapse_pack?layer=${encodeURIComponent(arg0_layer_id)}&meta=1`)
       if (!resp.ok) {
-        st.missing = true
+        let is_rebuilding = false
+        try {
+          let err_json = await resp.json()
+          is_rebuilding = Boolean(err_json?.rebuilding)
+        } catch {}
+        st.missingUntilMs = Date.now() + (is_rebuilding ? REBUILDING_BACKOFF_MS : MISSING_BACKOFF_MS)
         return null
       }
       let json = (await resp.json()) as DvtpClientManifest
       if (!json || !json.available || !Array.isArray(json.frames) || json.frames.length === 0) {
-        st.missing = true
+        st.missingUntilMs = Date.now() + MISSING_BACKOFF_MS
         return null
       }
+      st.missingUntilMs = 0
       st.manifest = json
       st.yearToIdx.clear()
       for (let i = 0; i < json.frames.length; i++)
@@ -286,7 +324,8 @@ function ensureBaseRasterAsync (
 
   let p = (async () => {
     try {
-      let resp = await fetch(`/api/raster/timelapse_pack?layer=${encodeURIComponent(manifest.layer)}&base=1`)
+      let v_param = manifest.pack_version ? `&v=${encodeURIComponent(manifest.pack_version)}` : ''
+      let resp = await fetch(`/api/raster/timelapse_pack?layer=${encodeURIComponent(manifest.layer)}&base=1${v_param}`)
       if (!resp.ok)
         return null
       let ab = await resp.arrayBuffer()
@@ -392,10 +431,11 @@ function ensureBatchLoadedAsync (
     return existing
 
   let count = end_idx - start_idx
+  let v_param = manifest.pack_version ? `&v=${encodeURIComponent(manifest.pack_version)}` : ''
   let p = (async () => {
     try {
       let resp = await fetch(
-        `/api/raster/timelapse_pack?layer=${encodeURIComponent(manifest.layer)}&start_idx=${start_idx}&count=${count}`
+        `/api/raster/timelapse_pack?layer=${encodeURIComponent(manifest.layer)}&start_idx=${start_idx}&count=${count}${v_param}`
       )
       if (!resp.ok)
         return
@@ -680,7 +720,7 @@ export function warmTimelapsePackLookahead (arg0_layer_id: string, arg1_current_
   let layer_id = arg0_layer_id
   let yr = Math.round(arg1_current_year)
   let st = getOrCreateLayerState(layer_id)
-  if (st.missing)
+  if (st.missingUntilMs > Date.now())
     return
 
   void ensureManifestAsync(layer_id).then((arg0_manifest) => {
@@ -730,7 +770,7 @@ export function warmTimelapsePackLookahead (arg0_layer_id: string, arg1_current_
  */
 export function getTimelapsePackFrameSync (arg0_layer_id: string, arg1_year: number): DecodedRaster | null {
   let st = layer_states.get(arg0_layer_id)
-  if (!st || st.missing || !st.manifest)
+  if (!st || st.missingUntilMs > Date.now() || !st.manifest)
     return null
   let hit = st.decodedByYear.get(arg1_year) || null
   if (hit) {
@@ -761,7 +801,7 @@ export async function fetchTimelapsePackFrameAsync (
   let year = arg1_year
   let st = getOrCreateLayerState(layer_id)
 
-  if (st.missing)
+  if (st.missingUntilMs > Date.now())
     return null
 
   let sync_hit = getTimelapsePackFrameSync(layer_id, year)

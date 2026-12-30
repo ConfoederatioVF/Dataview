@@ -6,6 +6,8 @@
  * 2. Renders an opaque whole-string external stroke + fill silhouette onto a scratch canvas,
  *    then composites it ONCE at the target halo opacity so adjacent letters never double-darken.
  * 3. Draws crisp antialiased italic fill text strictly on top with zero internal glyph thinning.
+ * 4. Publishes a fresh immutable `HTMLCanvasElement` snapshot whenever `atlas_version` advances
+ *    so Deck.gl's async prop diffing never skips GPU texture uploads across multi-render bursts.
  *
  * @module core/ui/map/deck_native_names_atlas
  */
@@ -40,21 +42,19 @@ export interface NativeLabelAtlasSnapshot {
 
 let ATLAS_DPR = 2
 let ATLAS_INITIAL_H = 1024
+let ATLAS_INITIAL_W = 2048
 let ATLAS_MAX_H = 4096
+let ATLAS_MAX_W = 4096
 let ATLAS_PAD_PX = 4
-let ATLAS_WIDTH = 2048
 let HALO_OUTER_PX = 2.0
-let MAX_SPRITE_ENTRIES = 1200
+let MAX_SPRITE_ENTRIES = 3000
 
-let atlas_canvas_a: HTMLCanvasElement | null = null
-let atlas_canvas_b: HTMLCanvasElement | null = null
 let atlas_ctx_master: CanvasRenderingContext2D | null = null
 let atlas_mapping: Record<string, NativeLabelSpriteEntry> = {}
 let atlas_master_canvas: HTMLCanvasElement | null = null
-let atlas_publish_slot = 0
-let atlas_reset_count = 0
 let atlas_row_h = 0
 let atlas_version = 0
+let atlas_width = ATLAS_INITIAL_W
 let atlas_x = ATLAS_PAD_PX
 let atlas_y = ATLAS_PAD_PX
 let last_published_canvas: HTMLCanvasElement | null = null
@@ -64,6 +64,175 @@ let pending_font_loads: Set<string> = new Set()
 let scratch_canvas: HTMLCanvasElement | null = null
 let scratch_ctx: CanvasRenderingContext2D | null = null
 let sprite_count = 0
+
+
+/**
+ * Ensures the master and scratch offscreen canvases exist and are sized cleanly.
+ *
+ * @returns {boolean}
+ */
+function ensureAtlasCanvases (): boolean {
+  //Guard clauses
+  if (typeof document === 'undefined')
+    return false
+
+  //Function body
+  if (!atlas_master_canvas) {
+    atlas_width = ATLAS_INITIAL_W
+    atlas_master_canvas = document.createElement('canvas')
+    atlas_master_canvas.width = atlas_width
+    atlas_master_canvas.height = ATLAS_INITIAL_H
+    atlas_ctx_master = atlas_master_canvas.getContext('2d')
+    if (atlas_ctx_master)
+      atlas_ctx_master.clearRect(0, 0, atlas_width, ATLAS_INITIAL_H)
+  }
+
+  if (!scratch_canvas) {
+    scratch_canvas = document.createElement('canvas')
+    scratch_canvas.width = 512
+    scratch_canvas.height = 96
+    scratch_ctx = scratch_canvas.getContext('2d')
+  }
+
+  //Return statement
+  return Boolean(atlas_master_canvas && atlas_ctx_master && scratch_canvas && scratch_ctx)
+}
+
+
+/**
+ * Ensures all labels for the current frame exist in the unified HiDPI sprite atlas and returns
+ * an immutable Deck.gl `IconLayer` snapshot whose `canvas` reference is freshly allocated strictly
+ * when `atlas_version` advances (zero GPU re-upload on steady pan/zoom frames, and zero stale-texture
+ * ABA collisions across rapid multi-render bursts).
+ *
+ * @param {NativeLabelSpriteRequest[]} arg0_items
+ * @param {boolean} arg1_font_ready
+ *
+ * @returns {{ entries: (NativeLabelSpriteEntry | null)[]; snapshot: NativeLabelAtlasSnapshot } | null}
+ */
+export function ensureNativeLabelAtlasForItems (
+  arg0_items: NativeLabelSpriteRequest[],
+  arg1_font_ready: boolean
+): { entries: (NativeLabelSpriteEntry | null)[]; snapshot: NativeLabelAtlasSnapshot } | null {
+  //Convert from parameters
+  let font_ready = arg1_font_ready
+  let items = arg0_items
+
+  //Guard clauses
+  if (!ensureAtlasCanvases() || !atlas_master_canvas)
+    return null
+
+  //Declare local instance variables
+  let entries: (NativeLabelSpriteEntry | null)[] = new Array(items.length).fill(null)
+  let overflowed = false
+
+  //Function body
+  for (let i = 0; i < items.length; i++) {
+    let req = items[i]
+    if (!req || !req.shortName)
+      continue
+    let packed = packLabelSprite(req, font_ready)
+    if (!packed) {
+      overflowed = true
+      break
+    }
+    entries[i] = packed
+  }
+
+  if (overflowed) {
+    let repackFrame = function (arg0_target_width: number): boolean {
+      let had_overflow = false
+      resetAtlas(arg0_target_width)
+      entries.fill(null)
+      for (let i = 0; i < items.length; i++) {
+        let req = items[i]
+        if (!req || !req.shortName)
+          continue
+        let packed = packLabelSprite(req, font_ready)
+        if (!packed)
+          had_overflow = true
+        else
+          entries[i] = packed
+      }
+
+      //Return statement
+      return had_overflow
+    }
+
+    let still_overflowed = repackFrame(ATLAS_INITIAL_W)
+    if (still_overflowed && ATLAS_MAX_W > ATLAS_INITIAL_W)
+      repackFrame(ATLAS_MAX_W)
+  }
+
+  if (last_published_version !== atlas_version || !last_published_canvas) {
+    let pub = document.createElement('canvas')
+    pub.width = atlas_master_canvas.width
+    pub.height = atlas_master_canvas.height
+    let pub_ctx = pub.getContext('2d')
+    if (pub_ctx) {
+      pub_ctx.clearRect(0, 0, pub.width, pub.height)
+      pub_ctx.drawImage(atlas_master_canvas, 0, 0)
+    }
+    last_published_canvas = pub
+    last_published_mapping = { ...atlas_mapping }
+    last_published_version = atlas_version
+  }
+
+  //Return statement
+  return {
+    entries,
+    snapshot: {
+      canvas: last_published_canvas,
+      mapping: last_published_mapping,
+      version: last_published_version,
+    },
+  }
+}
+
+
+/**
+ * Grows the master atlas canvas height vertically whilst preserving all existing packed sprites.
+ *
+ * @param {number} arg0_min_height
+ *
+ * @returns {boolean}
+ */
+function growAtlasHeight (arg0_min_height: number): boolean {
+  //Convert from parameters
+  let min_height = arg0_min_height
+
+  //Guard clauses
+  if (!atlas_master_canvas || !atlas_ctx_master)
+    return false
+
+  //Declare local instance variables
+  let cur_w = atlas_master_canvas.width
+  let next_h = atlas_master_canvas.height
+
+  //Function body
+  for (; next_h < min_height && next_h < ATLAS_MAX_H; )
+    next_h *= 2
+
+  if (next_h < min_height || next_h > ATLAS_MAX_H)
+    return false
+
+  let copy_canvas = document.createElement('canvas')
+  copy_canvas.width = cur_w
+  copy_canvas.height = atlas_master_canvas.height
+  let copy_ctx = copy_canvas.getContext('2d')
+  if (!copy_ctx)
+    return false
+
+  copy_ctx.drawImage(atlas_master_canvas, 0, 0)
+  atlas_master_canvas.height = next_h
+  atlas_ctx_master.clearRect(0, 0, cur_w, next_h)
+  atlas_ctx_master.drawImage(copy_canvas, 0, 0)
+  copy_canvas.width = 0
+  copy_canvas.height = 0
+
+  //Return statement
+  return true
+}
 
 
 /**
@@ -112,83 +281,9 @@ function isItalicLabelFontLoaded (arg0_font_css: string, arg1_text: string, arg2
 
 
 /**
- * Ensures the master and scratch offscreen canvases exist and are sized cleanly.
- *
- * @returns {boolean}
- */
-function ensureAtlasCanvases (): boolean {
-  //Guard clauses
-  if (typeof document === 'undefined')
-    return false
-
-  //Function body
-  if (!atlas_master_canvas) {
-    atlas_master_canvas = document.createElement('canvas')
-    atlas_master_canvas.width = ATLAS_WIDTH
-    atlas_master_canvas.height = ATLAS_INITIAL_H
-    atlas_ctx_master = atlas_master_canvas.getContext('2d')
-    if (atlas_ctx_master)
-      atlas_ctx_master.clearRect(0, 0, ATLAS_WIDTH, ATLAS_INITIAL_H)
-  }
-
-  if (!scratch_canvas) {
-    scratch_canvas = document.createElement('canvas')
-    scratch_canvas.width = 512
-    scratch_canvas.height = 96
-    scratch_ctx = scratch_canvas.getContext('2d')
-  }
-
-  //Return statement
-  return Boolean(atlas_master_canvas && atlas_ctx_master && scratch_canvas && scratch_ctx)
-}
-
-
-/**
- * Grows the master atlas canvas height vertically whilst preserving all existing packed sprites.
- *
- * @param {number} arg0_min_height
- *
- * @returns {boolean}
- */
-function growAtlasHeight (arg0_min_height: number): boolean {
-  //Convert from parameters
-  let min_height = arg0_min_height
-
-  //Guard clauses
-  if (!atlas_master_canvas || !atlas_ctx_master)
-    return false
-
-  //Declare local instance variables
-  let next_h = atlas_master_canvas.height
-
-  //Function body
-  for (; next_h < min_height && next_h < ATLAS_MAX_H; )
-    next_h *= 2
-
-  if (next_h < min_height || next_h > ATLAS_MAX_H)
-    return false
-
-  let copy_canvas = document.createElement('canvas')
-  copy_canvas.width = ATLAS_WIDTH
-  copy_canvas.height = atlas_master_canvas.height
-  let copy_ctx = copy_canvas.getContext('2d')
-  if (!copy_ctx)
-    return false
-
-  copy_ctx.drawImage(atlas_master_canvas, 0, 0)
-  atlas_master_canvas.height = next_h
-  atlas_ctx_master.clearRect(0, 0, ATLAS_WIDTH, next_h)
-  atlas_ctx_master.drawImage(copy_canvas, 0, 0)
-  copy_canvas.width = 0
-  copy_canvas.height = 0
-
-  //Return statement
-  return true
-}
-
-
-/**
  * Packs a single whole-string italic label with a unified 2,0 px external halo into the HiDPI sprite atlas.
+ * Returns `null` without mutating packing state if the atlas is full so the caller can perform
+ * a single clean reset and repack pass.
  *
  * @param {NativeLabelSpriteRequest} arg0_req
  * @param {boolean} arg1_font_ready
@@ -210,6 +305,7 @@ function packLabelSprite (
     return null
 
   //Declare local instance variables
+  let atlas_w = atlas_master_canvas.width
   let dpr = ATLAS_DPR
   let font_size_px = Math.max(5, Math.round(req.fontSizePx*2)/2)
   let halo_a = Math.max(0, Math.min(1, req.haloAlpha))
@@ -234,6 +330,8 @@ function packLabelSprite (
 
   if (existing)
     return existing
+  if (sprite_count >= MAX_SPRITE_ENTRIES)
+    return null
 
   //Function body
   let font_css = `italic 600 ${scaled_font_px}px ${font_family}`
@@ -254,23 +352,24 @@ function packLabelSprite (
     ? metrics.actualBoundingBoxDescent
     : scaled_font_px*0.28
 
-  let raw_sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.max(16, Math.ceil(left_ext + right_ext + pad_x*2)))
+  let raw_sprite_w = Math.min(atlas_w - ATLAS_PAD_PX*2, Math.max(16, Math.ceil(left_ext + right_ext + pad_x*2)))
   let raw_sprite_h = Math.max(16, Math.ceil(ascent + descent + pad_y*2))
-  let sprite_w = Math.min(ATLAS_WIDTH - ATLAS_PAD_PX*2, Math.ceil(raw_sprite_w/dpr)*dpr)
+  let sprite_w = Math.min(atlas_w - ATLAS_PAD_PX*2, Math.ceil(raw_sprite_w/dpr)*dpr)
   let sprite_h = Math.ceil(raw_sprite_h/dpr)*dpr
 
-  if (sprite_count >= MAX_SPRITE_ENTRIES)
-    resetAtlas()
+  let dest_x = atlas_x
+  let dest_y = atlas_y
+  let next_row_h = atlas_row_h
 
-  if (atlas_x + sprite_w + ATLAS_PAD_PX > ATLAS_WIDTH) {
-    atlas_x = ATLAS_PAD_PX
-    atlas_y += atlas_row_h + ATLAS_PAD_PX
-    atlas_row_h = 0
+  if (dest_x + sprite_w + ATLAS_PAD_PX > atlas_w) {
+    dest_x = ATLAS_PAD_PX
+    dest_y += next_row_h + ATLAS_PAD_PX
+    next_row_h = 0
   }
 
-  if (atlas_y + sprite_h + ATLAS_PAD_PX > atlas_master_canvas.height) {
-    if (!growAtlasHeight(atlas_y + sprite_h + ATLAS_PAD_PX))
-      resetAtlas()
+  if (dest_y + sprite_h + ATLAS_PAD_PX > atlas_master_canvas.height) {
+    if (!growAtlasHeight(dest_y + sprite_h + ATLAS_PAD_PX))
+      return null
   }
 
   //Ensure scratch canvas fits this sprite cleanly
@@ -281,10 +380,11 @@ function packLabelSprite (
 
   let draw_x = Math.round(pad_x + left_ext)
   let draw_y = Math.round(pad_y + ascent)
-  let dest_x = atlas_x
-  let dest_y = atlas_y
 
   atlas_ctx_master.save()
+  atlas_ctx_master.beginPath()
+  atlas_ctx_master.rect(dest_x, dest_y, sprite_w, sprite_h)
+  atlas_ctx_master.clip()
   atlas_ctx_master.clearRect(dest_x, dest_y, sprite_w, sprite_h)
 
   //Pass 1: Render ONE unified opaque silhouette onto scratch canvas (stroke + fill at alpha=1.0),
@@ -331,9 +431,9 @@ function packLabelSprite (
   }
 
   atlas_mapping[key] = entry
-  atlas_x += sprite_w + ATLAS_PAD_PX
-  if (sprite_h > atlas_row_h)
-    atlas_row_h = sprite_h
+  atlas_x = dest_x + sprite_w + ATLAS_PAD_PX
+  atlas_y = dest_y
+  atlas_row_h = Math.max(next_row_h, sprite_h)
   sprite_count++
   atlas_version++
 
@@ -343,91 +443,28 @@ function packLabelSprite (
 
 
 /**
- * Resets the sprite atlas when full (never triggered during normal multi-era playback).
+ * Resets the sprite atlas cleanly to the requested width and initial height,
+ * advancing `atlas_version` so a fresh immutable canvas snapshot is always published.
+ *
+ * @param {number} [arg0_width]
  *
  * @returns {void}
  */
-function resetAtlas (): void {
+function resetAtlas (arg0_width?: number): void {
+  //Convert from parameters
+  let target_w = arg0_width || ATLAS_INITIAL_W
+
   //Function body
   atlas_mapping = {}
-  atlas_reset_count++
   atlas_row_h = 0
+  atlas_version++
+  atlas_width = target_w
   atlas_x = ATLAS_PAD_PX
   atlas_y = ATLAS_PAD_PX
   sprite_count = 0
   if (atlas_master_canvas && atlas_ctx_master) {
+    atlas_master_canvas.width = target_w
     atlas_master_canvas.height = ATLAS_INITIAL_H
-    atlas_ctx_master.clearRect(0, 0, ATLAS_WIDTH, ATLAS_INITIAL_H)
-  }
-}
-
-
-/**
- * Ensures all labels for the current frame exist in the unified HiDPI sprite atlas and returns
- * a stable Deck.gl `IconLayer` snapshot whose `canvas` reference flips strictly only when new
- * sprites were added (zero GPU re-upload on steady pan/zoom frames).
- *
- * @param {NativeLabelSpriteRequest[]} arg0_items
- * @param {boolean} arg1_font_ready
- *
- * @returns {{ entries: (NativeLabelSpriteEntry | null)[]; snapshot: NativeLabelAtlasSnapshot } | null}
- */
-export function ensureNativeLabelAtlasForItems (
-  arg0_items: NativeLabelSpriteRequest[],
-  arg1_font_ready: boolean
-): { entries: (NativeLabelSpriteEntry | null)[]; snapshot: NativeLabelAtlasSnapshot } | null {
-  //Convert from parameters
-  let font_ready = arg1_font_ready
-  let items = arg0_items
-
-  //Guard clauses
-  if (!ensureAtlasCanvases() || !atlas_master_canvas)
-    return null
-
-  //Declare local instance variables
-  let entries: (NativeLabelSpriteEntry | null)[] = new Array(items.length)
-  let reset_before = atlas_reset_count
-
-  //Function body
-  for (let i = 0; i < items.length; i++) {
-    entries[i] = packLabelSprite(items[i], font_ready)
-    if (atlas_reset_count !== reset_before) {
-      reset_before = atlas_reset_count
-      for (let x = 0; x < items.length; x++)
-        entries[x] = packLabelSprite(items[x], font_ready)
-      break
-    }
-  }
-
-  //Flip between two publish canvas references ONLY when atlas_version advances so Deck.gl IconManager
-  //detects `iconAtlas !== oldProps.iconAtlas` and uploads the updated atlas cleanly on new eras.
-  if (last_published_version !== atlas_version || !last_published_canvas) {
-    if (!atlas_canvas_a)
-      atlas_canvas_a = document.createElement('canvas')
-    if (!atlas_canvas_b)
-      atlas_canvas_b = document.createElement('canvas')
-
-    atlas_publish_slot = 1 - atlas_publish_slot
-    let pub = atlas_publish_slot === 0 ? atlas_canvas_a : atlas_canvas_b
-    pub.width = atlas_master_canvas.width
-    pub.height = atlas_master_canvas.height
-    let pub_ctx = pub.getContext('2d')
-    if (pub_ctx) {
-      pub_ctx.clearRect(0, 0, pub.width, pub.height)
-      pub_ctx.drawImage(atlas_master_canvas, 0, 0)
-    }
-    last_published_canvas = pub
-    last_published_mapping = { ...atlas_mapping }
-    last_published_version = atlas_version
-  }
-
-  //Return statement
-  return {
-    entries,
-    snapshot: {
-      canvas: last_published_canvas,
-      mapping: last_published_mapping,
-      version: atlas_version,
-    },
+    atlas_ctx_master.clearRect(0, 0, target_w, ATLAS_INITIAL_H)
   }
 }

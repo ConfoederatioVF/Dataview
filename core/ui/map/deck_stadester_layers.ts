@@ -722,7 +722,7 @@ export function buildStadesterCityLayers (arg0_options: BuildStadesterCityLayers
           }
         }
 
-        let atlas_result = ensureStadesterLabelAtlasForItems(sprite_requests, Boolean(options.font_ready))
+        let atlas_result = ensureStadesterLabelAtlasForItems(sprite_requests, Boolean(options.font_ready), 'stadester', true)
         if (atlas_result) {
           let halo_items: any[] = []
           for (let i = 0; i < visible_label_cities.length; i++) {

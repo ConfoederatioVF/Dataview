@@ -21,7 +21,7 @@ import {
 } from '@ui/topbar/map_display_settings_drawer'
 import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
 import type { FetchFullCityHints } from '@ui/map/use_stadester_cities'
-import type { RsnaConfig } from '@ui/map/use_rsna_layer'
+import type { MapRsnaIndicatorOptions, RsnaConfig } from '@ui/map/use_rsna_layer'
 import { useLocalisation } from '@localisation'
 import type { ParsedDataLayer } from '@server/layer_parser'
 
@@ -44,7 +44,12 @@ export interface MobileDetailsTabsTrayProps {
   onEditPolygon?: (arg0_feature: CountryFeature) => void
   onFocusPanel: (arg0_id: string) => void
   onJumpToYear?: (arg0_year: number) => void
-  onMapRsnaIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  onMapRsnaIndicator?: (
+    arg0_bucket: string,
+    arg1_indicator: string,
+    arg2_source?: RsnaConfig['source'],
+    arg3_options?: MapRsnaIndicatorOptions
+  ) => void
   onOpenAnalytics?: () => void
   onOpenGlobalRsnaExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void
   onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string, arg4_focus?: { bucket?: string; indicator?: string }) => void

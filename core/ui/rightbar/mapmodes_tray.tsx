@@ -36,7 +36,7 @@ import type { MapDisplaySettingsContentProps } from '@ui/topbar/map_display_sett
 import { MapmodeTooltip } from './mapmodes/mapmode_tooltip'
 import type { FloatingInfoPanelItem } from '@ui/map/use_floating_info_panels'
 import type { FetchFullCityHints } from '@ui/map/use_stadester_cities'
-import type { RsnaConfig } from '@ui/map/use_rsna_layer'
+import type { MapRsnaIndicatorOptions, RsnaConfig } from '@ui/map/use_rsna_layer'
 import { ParsedDataLayer } from '@server/layer_parser'
 
 export {
@@ -81,7 +81,12 @@ export interface MapmodesTrayProps {
   onEditPolygon?: (arg0_feature: CountryFeature) => void
   onFocusPanel?: (arg0_id: string) => void
   onJumpToYear?: (arg0_year: number) => void
-  onMapRsnaIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  onMapRsnaIndicator?: (
+    arg0_bucket: string,
+    arg1_indicator: string,
+    arg2_source?: RsnaConfig['source'],
+    arg3_options?: MapRsnaIndicatorOptions
+  ) => void
   onMobileDisplaySettingsActiveChange?: (arg0_active: boolean) => void
   onOpenAnalytics?: () => void
   onOpenGlobalRsnaExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void

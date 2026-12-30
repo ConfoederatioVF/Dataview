@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
 import { formatLocalisedString, useLocalisation } from '@localisation'
-import { formatRsnaNumber, getRsnaActionButtonClass, type RsnaConfig, type RsnaDatasetMode } from './use_rsna_layer'
+import { formatRsnaNumber, getRsnaActionButtonClass, type MapRsnaIndicatorOptions, type RsnaConfig, type RsnaDatasetMode } from './use_rsna_layer'
 
 export interface RsnaCatalogBrowserProps {
   catalog: any | null
@@ -17,7 +17,12 @@ export interface RsnaCatalogBrowserProps {
   onChangeSource?: (arg0_source: RsnaDatasetMode) => void
   onClose: () => void
   onOpenTerritory?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string, arg4_focus?: { bucket?: string; indicator?: string }) => void
-  onSelectIndicator: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  onSelectIndicator: (
+    arg0_bucket: string,
+    arg1_indicator: string,
+    arg2_source?: RsnaConfig['source'],
+    arg3_options?: MapRsnaIndicatorOptions
+  ) => void
   sidebarWidth?: number
 }
 
@@ -740,7 +745,30 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
                       onClick={() => {
                         if (!active_table)
                           return
-                        on_select_indicator(active_table.id, arg0_ind.id)
+                        let raw_dom = (Array.isArray(arg0_ind.year_domain) && arg0_ind.year_domain.length === 2)
+                          ? arg0_ind.year_domain
+                          : (Array.isArray(active_table.year_domain) && active_table.year_domain.length === 2 ? active_table.year_domain : null)
+                        let ind_domain: [number, number] | null = (raw_dom && Number.isFinite(Number(raw_dom[0])) && Number.isFinite(Number(raw_dom[1])))
+                          ? [Number(raw_dom[0]), Number(raw_dom[1])]
+                          : null
+                        let ind_srcs: string[] = Array.isArray(arg0_ind.sources) ? arg0_ind.sources : []
+                        let next_src: RsnaConfig['source'] | undefined = undefined
+                        if (source_filter !== 'all' && ind_srcs.length > 0) {
+                          let matches_curr = source_filter === 'harmonised'
+                            ? ind_srcs.includes('br_mitchell')
+                            : ind_srcs.includes(source_filter)
+                          if (!matches_curr) {
+                            if (ind_srcs.includes('global_collaboratory'))
+                              next_src = 'global_collaboratory'
+                            else if (ind_srcs.includes('wid'))
+                              next_src = 'wid'
+                            else if (ind_srcs.includes('br_mitchell'))
+                              next_src = 'br_mitchell'
+                          }
+                        }
+                        on_select_indicator(active_table.id, arg0_ind.id, next_src, {
+                          yearDomain: ind_domain,
+                        })
                       }}
                       className={`w-full px-2 py-1 flex items-center justify-between gap-2 text-left cursor-pointer transition-colors ${is_mapped_ind
                         ? 'bg-[rgb(200,40,40)]/20 border-l-2 border-[rgb(200,40,40)]'

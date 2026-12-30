@@ -48,7 +48,7 @@ import { resolveStadesterDateQuery } from '@framework/stadester/stadester_utils'
 import { useStadesterWorker } from '@framework/stadester/use_stadester_worker'
 import { useHistoricalBorders } from './use_historical_borders'
 import { useHollingerVector } from './use_hollinger_vector'
-import { type RsnaConfig, useRsnaInteraction } from './use_rsna_layer'
+import { type MapRsnaIndicatorOptions, type RsnaConfig, useRsnaInteraction } from './use_rsna_layer'
 import type { HistoricalBorderFeature } from '@server/AtlasBordersService'
 import { materializeBinaryFeature } from '@framework/atlas/dvsb_format.ts'
 import { FloatingInfoPanelsOverlay } from './floating_info_panels_overlay'
@@ -741,11 +741,13 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   })
   let effective_rsna_cfg = rsna_ui.effectiveRsnaConfig
   let handle_map_rsna_indicator_raw = rsna_ui.handleMapRsnaIndicator
+  let on_change_year = props.onChangeYear
   let on_select_layer = props.onSelectLayer
   let rsna_result = rsna_ui.rsnaResult
   let pending_rsna_map_indicator_ref = useRef<{
     bucket: string
     indicator: string
+    options?: MapRsnaIndicatorOptions
     source?: RsnaConfig['source']
   } | null>(null)
 
@@ -756,7 +758,7 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
       let pending = pending_rsna_map_indicator_ref.current
       if (pending) {
         pending_rsna_map_indicator_ref.current = null
-        handle_map_rsna_indicator_raw(pending.bucket, pending.indicator, pending.source)
+        handle_map_rsna_indicator_raw(pending.bucket, pending.indicator, pending.source, pending.options)
       }
     }, 0)
     return () => clearTimeout(timer_id)
@@ -765,25 +767,66 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
   let handle_map_rsna_indicator_with_layer = useCallback((
     arg0_bucket: string,
     arg1_indicator: string,
-    arg2_source?: RsnaConfig['source']
+    arg2_source?: RsnaConfig['source'],
+    arg3_options?: MapRsnaIndicatorOptions
   ) => {
+    let resolved_domain: [number, number] | null = null
+    if (
+      Array.isArray(arg3_options?.yearDomain) &&
+      arg3_options.yearDomain.length === 2 &&
+      Number.isFinite(arg3_options.yearDomain[0]) &&
+      Number.isFinite(arg3_options.yearDomain[1])
+    ) {
+      resolved_domain = [
+        Math.min(arg3_options.yearDomain[0], arg3_options.yearDomain[1]),
+        Math.max(arg3_options.yearDomain[0], arg3_options.yearDomain[1]),
+      ]
+    } else if (rsna_result.catalog?.groups) {
+      let group_lists = Object.values(rsna_result.catalog.groups) as any[][]
+      for (let i = 0; i < group_lists.length && !resolved_domain; i++) {
+        let arr = group_lists[i]
+        if (!Array.isArray(arr))
+          continue
+        let tbl = arr.find((arg0_t) => arg0_t?.id === arg0_bucket)
+        if (!tbl)
+          continue
+        let ind = Array.isArray(tbl.indicators) ? tbl.indicators.find((arg0_i: any) => arg0_i?.id === arg1_indicator) : null
+        let raw_dom = (Array.isArray(ind?.year_domain) && ind.year_domain.length === 2)
+          ? ind.year_domain
+          : (Array.isArray(tbl.year_domain) && tbl.year_domain.length === 2 ? tbl.year_domain : null)
+        if (raw_dom && Number.isFinite(Number(raw_dom[0])) && Number.isFinite(Number(raw_dom[1])))
+          resolved_domain = [Math.min(Number(raw_dom[0]), Number(raw_dom[1])), Math.max(Number(raw_dom[0]), Number(raw_dom[1]))]
+      }
+    }
+
+    if (resolved_domain && on_change_year) {
+      let cur_yr = Math.round(timeline_year || 1950)
+      if (cur_yr < resolved_domain[0])
+        on_change_year(resolved_domain[0])
+      else if (cur_yr > resolved_domain[1])
+        on_change_year(resolved_domain[1])
+    }
+
     if (!is_rsna_active && on_select_layer) {
       let target_layer_id = 'rsna_explorer'
-      if (arg0_bucket.startsWith('WID_'))
-        target_layer_id = 'rsna_wid'
-      else if (arg0_bucket.startsWith('GC_'))
+      if (arg2_source === 'global_collaboratory' || arg0_bucket.startsWith('GC_'))
         target_layer_id = 'rsna_global_collaboratory'
+      else if (arg2_source === 'wid' || arg0_bucket.startsWith('WID_'))
+        target_layer_id = 'rsna_wid'
+      else if (arg2_source === 'br_mitchell')
+        target_layer_id = 'rsna_br_mitchell'
 
       pending_rsna_map_indicator_ref.current = {
         bucket: arg0_bucket,
         indicator: arg1_indicator,
+        options: arg3_options,
         source: arg2_source,
       }
       on_select_layer(target_layer_id)
       return
     }
-    handle_map_rsna_indicator_raw(arg0_bucket, arg1_indicator, arg2_source)
-  }, [handle_map_rsna_indicator_raw, is_rsna_active, on_select_layer])
+    handle_map_rsna_indicator_raw(arg0_bucket, arg1_indicator, arg2_source, arg3_options)
+  }, [handle_map_rsna_indicator_raw, is_rsna_active, on_change_year, on_select_layer, rsna_result.catalog, timeline_year])
 
   let [land_geo_json, set_land_geo_json] = useState<any>(() => cached_land_geo_json)
   let [country_features, set_country_features] = useState<CountryFeature[]>([])

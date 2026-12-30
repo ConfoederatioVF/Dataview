@@ -401,30 +401,32 @@ export let OverlayDateAppearancePanel: React.FC<OverlayDateAppearancePanelProps>
         </div>
 
         {/* JSON Preset Import/Export */}
-        <div className="pt-1.5 border-t border-border/60 space-y-1.5">
-          <button
-            type="button"
-            data-overlay-presets-section="true"
-            onClick={() => set_presets_open((arg0_prev) => !arg0_prev)}
-            className="w-full h-[var(--ui-control-height)] px-2 flex items-center justify-between text-xs font-bold text-foreground bg-muted/40 hover:bg-muted/70 border border-border rounded-none cursor-pointer transition-colors"
-          >
-            <span className="flex items-center gap-1.5">
-              <Icon name="data_object" size={14} className="text-primary" />
-              <span>{og_t.sectionPresets || 'JSON Presets'}</span>
-            </span>
-            <Icon name={presets_open ? 'expand_less' : 'expand_more'} size={15} className="text-muted-foreground" />
-          </button>
-          {presets_open && (
-            <div className="p-2 border border-border/70 bg-background/40">
-              <OverlayPresetIoSection
-                defaultScope={overlay_graph_config ? 'both' : 'date'}
-                overlayDateConfig={config}
-                overlayGraphConfig={overlay_graph_config}
-                setOverlayDateConfig={set_config}
-                setOverlayGraphConfig={set_overlay_graph_config}
-              />
-            </div>
-          )}
+        <div className="pt-1.5 border-t border-border/60">
+          <div className="border border-border bg-card/50">
+            <button
+              type="button"
+              data-overlay-presets-section="true"
+              onClick={() => set_presets_open((arg0_prev) => !arg0_prev)}
+              className="w-full h-[var(--ui-control-height)] px-2 flex items-center justify-between text-xs font-bold text-foreground bg-muted/40 hover:bg-muted/70 rounded-none cursor-pointer transition-colors"
+            >
+              <span className="flex items-center gap-1.5">
+                <Icon name="data_object" size={14} className="text-primary" />
+                <span>{og_t.sectionPresets || 'JSON Presets'}</span>
+              </span>
+              <Icon name={presets_open ? 'expand_less' : 'expand_more'} size={15} className="text-muted-foreground" />
+            </button>
+            {presets_open && (
+              <div className="p-2 border-t border-border bg-background/40">
+                <OverlayPresetIoSection
+                  defaultScope={overlay_graph_config ? 'both' : 'date'}
+                  overlayDateConfig={config}
+                  overlayGraphConfig={overlay_graph_config}
+                  setOverlayDateConfig={set_config}
+                  setOverlayGraphConfig={set_overlay_graph_config}
+                />
+              </div>
+            )}
+          </div>
         </div>
 
         {/* Footer Actions: Redock, Reset Layout, Reset Appearance */}

@@ -1,9 +1,70 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { DraggableInfoPopup } from '@ui/components/draggable_info_popup'
 import { Icon } from '@ui/components/icon'
-import { RsnaConfig, RsnaDatasetMode, evaluateRsnaSeriesAtYear, extractRsnaPointRawValue, formatRsnaNumber, getRsnaActionButtonClass } from './use_rsna_layer'
+import { MapRsnaIndicatorOptions, RsnaConfig, RsnaDatasetMode, evaluateRsnaSeriesAtYear, extractRsnaPointRawValue, formatRsnaNumber, getRsnaActionButtonClass } from './use_rsna_layer'
 import { RsnaIndicatorSparkline } from './rsna_indicator_sparkline'
 import { formatLocalisedString, useLocalisation } from '@localisation'
+
+/**
+ * Resolves the active temporal domain `[minYear, maxYear]` for an indicator series,
+ * intersecting with the territory's `effective_envelope` when they overlap so both
+ * the indicator value and areal mask are active at the scrubbed date.
+ *
+ * @param {any[] | undefined} arg0_arr
+ * @param {any} [arg1_envelope]
+ *
+ * @returns {[number, number] | null}
+ */
+function resolveSeriesActiveYearDomain (
+  arg0_arr: any[] | undefined,
+  arg1_envelope?: any
+): [number, number] | null {
+  //Convert from parameters
+  let arr = arg0_arr
+  let envelope = arg1_envelope
+
+  //Guard clauses
+  if (!Array.isArray(arr) || arr.length === 0)
+    return null
+
+  //Declare local instance variables
+  let max_yr = -Infinity
+  let min_yr = Infinity
+
+  //Function body
+  for (let i = 0; i < arr.length; i++) {
+    let y = Number(arr[i]?.[0])
+    if (Number.isFinite(y)) {
+      if (y < min_yr) min_yr = y
+      if (y > max_yr) max_yr = y
+    }
+  }
+  if (!Number.isFinite(min_yr) || !Number.isFinite(max_yr))
+    return null
+
+  if (Array.isArray(envelope) && envelope.length > 0) {
+    let segs: Array<[number, number]> = Array.isArray(envelope[0]) ? envelope : [envelope]
+    let overlap_max = -Infinity
+    let overlap_min = Infinity
+    for (let i = 0; i < segs.length; i++) {
+      let s0 = Number(segs[i]?.[0])
+      let s1 = Number(segs[i]?.[1])
+      if (!Number.isFinite(s0) || !Number.isFinite(s1))
+        continue
+      let lo = Math.max(min_yr, Math.min(s0, s1))
+      let hi = Math.min(max_yr, Math.max(s0, s1))
+      if (lo <= hi) {
+        if (lo < overlap_min) overlap_min = lo
+        if (hi > overlap_max) overlap_max = hi
+      }
+    }
+    if (Number.isFinite(overlap_min) && Number.isFinite(overlap_max) && overlap_min <= overlap_max)
+      return [overlap_min, overlap_max]
+  }
+
+  //Return statement
+  return [min_yr, max_yr]
+}
 
 export interface RsnaTerritoryPanelProps {
   activeBucket: string
@@ -18,7 +79,12 @@ export interface RsnaTerritoryPanelProps {
   initialIndicator?: string | null
   onClose: () => void
   onFocus?: () => void
-  onMapIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  onMapIndicator?: (
+    arg0_bucket: string,
+    arg1_indicator: string,
+    arg2_source?: RsnaConfig['source'],
+    arg3_options?: MapRsnaIndicatorOptions
+  ) => void
   onOpenGlobalExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void
   onSelectTerritoryId?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string) => void
   panelId?: string
@@ -476,7 +542,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
             let is_open = Boolean(search_query.trim()) || Boolean(expanded_tables[arg0_tbl.bucketId])
             let is_mapped_tbl = arg0_tbl.bucketId === props.activeBucket
             return (
-              <div key={arg0_tbl.bucketId} className="border border-border/60 bg-muted/15">
+              <div key={arg0_tbl.bucketId} className="border border-border bg-card/50">
                 <button
                   type="button"
                   onClick={() => {
@@ -487,7 +553,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                   }}
                   className={`w-full flex items-center justify-between gap-2 px-2 py-1 text-left cursor-pointer transition-colors ${is_mapped_tbl
                     ? 'bg-[rgb(200,40,40)]/20 hover:bg-[rgb(200,40,40)]/30'
-                    : 'bg-muted/25 hover:bg-muted/45'
+                    : 'bg-muted/40 hover:bg-muted/70'
                     }`}
                 >
                   <div className="min-w-0 leading-tight">
@@ -500,7 +566,7 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                 </button>
 
                 {is_open && (
-                  <div className="divide-y divide-border/40 border-t border-border/40">
+                  <div className="divide-y divide-border/40 border-t border-border">
                     {arg0_tbl.indicators.map((arg0_ind) => {
                       let preferred_arr = show_raw
                         ? (arg0_ind.srcMap.br_mitchell || arg0_ind.srcMap.wid || arg0_ind.srcMap.global_collaboratory || arg0_ind.srcMap.harmonised)
@@ -577,7 +643,28 @@ export let RsnaTerritoryPanel: React.FC<RsnaTerritoryPanelProps> = function (arg
                                   title={t.rsna?.showOnMap || 'Show on map'}
                                   onClick={(arg0_e) => {
                                     arg0_e.stopPropagation()
-                                    props.onMapIndicator!(arg0_tbl.bucketId, arg0_ind.id)
+                                    let target_src: RsnaConfig['source'] | undefined = undefined
+                                    if (active_source !== 'all') {
+                                      if (meta.corpus === 'gc')
+                                        target_src = 'global_collaboratory'
+                                      else if (meta.corpus === 'wid')
+                                        target_src = 'wid'
+                                      else if (meta.corpus === 'brm' && (active_source === 'wid' || active_source === 'global_collaboratory'))
+                                        target_src = show_raw ? 'br_mitchell' : 'harmonised'
+                                    }
+                                    let target_gran: RsnaConfig['granularity'] | undefined =
+                                      meta.granularity === 'subadmin'
+                                        ? 'subadmin'
+                                        : meta.granularity === 'city'
+                                          ? 'city'
+                                          : meta.granularity === 'country'
+                                            ? 'country'
+                                            : undefined
+                                    let series_domain = resolveSeriesActiveYearDomain(preferred_arr, meta.effective_envelope)
+                                    props.onMapIndicator!(arg0_tbl.bucketId, arg0_ind.id, target_src, {
+                                      granularity: target_gran,
+                                      yearDomain: series_domain,
+                                    })
                                   }}
                                   className={getRsnaActionButtonClass(is_mapped)}
                                 >

@@ -16,6 +16,7 @@ import {
 } from './map_viewer_anchors.ts'
 import {
   calculateSelectedRsnaAnchor,
+  type MapRsnaIndicatorOptions,
   type RsnaConfig,
   type RsnaDatasetMode,
 } from './use_rsna_layer'
@@ -54,7 +55,12 @@ export interface FloatingInfoPanelsOverlayProps {
   onClosePanel: (arg0_id: string) => void
   onEditPolygon?: (arg0_feature: CountryFeature) => void
   onFocusPanel: (arg0_id: string) => void
-  onMapRsnaIndicator?: (arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => void
+  onMapRsnaIndicator?: (
+    arg0_bucket: string,
+    arg1_indicator: string,
+    arg2_source?: RsnaConfig['source'],
+    arg3_options?: MapRsnaIndicatorOptions
+  ) => void
   onOpenAnalytics?: () => void
   onOpenGlobalRsnaExplorer?: (arg0_opts?: { bucket?: string; indicator?: string; tab?: 'catalog' | 'territories'; territoryId?: string }) => void
   onOpenRsnaPanel?: (arg0_id: string, arg1_screen?: { x: number; y: number } | null, arg2_label?: string, arg3_source_label?: string, arg4_focus?: { bucket?: string; indicator?: string }) => void

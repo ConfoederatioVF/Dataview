@@ -25,6 +25,11 @@ export interface RsnaConfig {
   windowYears: number
 }
 
+export interface MapRsnaIndicatorOptions {
+  granularity?: RsnaConfig['granularity']
+  yearDomain?: [number, number] | null
+}
+
 export interface RsnaSliceData {
   bucket: string
   bucket_name?: string
@@ -490,14 +495,31 @@ export function useRsnaInteraction (arg0_options: {
       on_change_rsna_config((arg0_prev) => ({ ...arg0_prev, source: arg0_source }))
   }, [on_change_rsna_config])
 
-  let handle_map_rsna_indicator = useCallback((arg0_bucket: string, arg1_indicator: string, arg2_source?: RsnaConfig['source']) => {
+  let handle_map_rsna_indicator = useCallback((
+    arg0_bucket: string,
+    arg1_indicator: string,
+    arg2_source?: RsnaConfig['source'],
+    arg3_options?: MapRsnaIndicatorOptions
+  ) => {
     if (on_change_rsna_config) {
-      on_change_rsna_config((arg0_prev) => ({
-        ...arg0_prev,
-        bucket: arg0_bucket,
-        indicator: arg1_indicator,
-        source: arg2_source || arg0_prev.source,
-      }))
+      on_change_rsna_config((arg0_prev) => {
+        let next_gran = arg0_prev.granularity
+        let req_gran = arg3_options?.granularity
+        if (req_gran === 'subadmin' || req_gran === 'city')
+          next_gran = req_gran
+        else if (req_gran === 'country' && (arg0_prev.granularity === 'subadmin' || arg0_prev.granularity === 'city'))
+          next_gran = 'active'
+        else if (req_gran === 'active')
+          next_gran = 'active'
+
+        return {
+          ...arg0_prev,
+          bucket: arg0_bucket,
+          granularity: next_gran,
+          indicator: arg1_indicator,
+          source: arg2_source || arg0_prev.source,
+        }
+      })
     }
   }, [on_change_rsna_config])
 

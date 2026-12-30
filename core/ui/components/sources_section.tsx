@@ -105,12 +105,12 @@ export function SourcesSection (arg0_props: SourcesSectionProps): React.ReactEle
   let resolved_label = label || t.mapPanels.cityDetails.sources || t.mapPanels.historicalBorders.sources || 'Sources'
 
   let inner_content = (
-    <>
+    <div className="border border-border bg-card/50">
       <button
         type="button"
         aria-expanded={!is_collapsed}
         onClick={handle_toggle}
-        className="w-full flex items-center justify-between text-xs font-semibold text-foreground py-2 px-2.5 bg-muted/20 hover:bg-muted/40 border border-border/40 cursor-pointer select-none transition-colors group"
+        className="w-full flex items-center justify-between text-xs font-semibold text-foreground py-2 px-2.5 bg-muted/40 hover:bg-muted/70 cursor-pointer select-none transition-colors group"
         title={is_collapsed ? expand_title : collapse_title}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -128,7 +128,7 @@ export function SourcesSection (arg0_props: SourcesSectionProps): React.ReactEle
       </button>
 
       {!is_collapsed && (
-        <div className="p-2.5 bg-card border border-border/40 animate-in fade-in-0 duration-150">
+        <div className="p-2.5 bg-card border-t border-border animate-in fade-in-0 duration-150">
           <ol
             style={{ listStyleType: 'decimal' }}
             className={`list-decimal list-outside pl-6 space-y-1.5 text-[11px] text-muted-foreground font-sans bg-card ${max_height_class} overflow-y-auto custom-scrollbar`}
@@ -142,7 +142,7 @@ export function SourcesSection (arg0_props: SourcesSectionProps): React.ReactEle
           </ol>
         </div>
       )}
-    </>
+    </div>
   )
 
   //Return statement

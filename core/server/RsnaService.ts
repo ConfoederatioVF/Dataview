@@ -222,9 +222,18 @@ function selectCorpusFeatures (
 ): any[] {
   let corpus = arg1_corpus
   let gran = arg2_gran
+  let is_subadmin_scope = gran === 'subadmin'
   let query_year = arg3_query_year
   let slice_vals = arg4_slice_vals
-  let scored: Array<{ data_id: string; feat: any; fid: string; is_sub_layer: boolean; reg: any; score: number }> = []
+  let scored: Array<{
+    data_id: string
+    feat: any
+    fid: string
+    is_sub_layer: boolean
+    priority_tier: number
+    reg: any
+    score: number
+  }> = []
 
   for (let i = 0; i < arg0_all_feats.length; i++) {
     let f = arg0_all_feats[i]
@@ -240,21 +249,25 @@ function selectCorpusFeatures (
     let is_polity = has_explicit_polity
       ? Boolean(reg?.is_polity_envelope ?? f.properties?.is_polity_envelope)
       : feat_gran === 'country'
+    let has_reg_data = Boolean(reg?.has_data)
+    let is_data_country_gc = corpus === 'gc' && feat_gran === 'country' && has_reg_data
+    let effective_is_polity = is_polity || is_data_country_gc
     let active_rec = slice_vals[data_id] || slice_vals[fid]
     let in_indicator = arg6_ind_mask_ids.has(data_id) || arg6_ind_mask_ids.has(fid)
     let is_hist = Boolean(f.properties?.is_historical || reg?.is_historical)
     let has_env = Array.isArray(reg?.effective_envelope) && reg.effective_envelope.length > 0
     let own_domain = reg?.own_year_domain || reg?.data_year_domain
+    let in_gc_span = false
 
     if (corpus === 'gc') {
-      if (feat_gran === 'country' && !is_polity)
+      if (feat_gran === 'country' && !effective_is_polity)
         continue
-      if (gran === 'country' && feat_gran !== 'country' && !is_polity)
+      if (gran === 'country' && feat_gran !== 'country' && !effective_is_polity)
         continue
-      if (gran === 'subadmin' && feat_gran !== 'subadmin')
+      if (is_subadmin_scope && feat_gran !== 'subadmin')
         continue
-      if (feat_gran === 'subadmin' && !is_polity && gran === 'active') {
-        let in_gc_span = has_env
+      if (feat_gran === 'subadmin' && !effective_is_polity && gran === 'active') {
+        in_gc_span = has_env
           ? isYearInEnvelope(reg, query_year, 0)
           : Boolean(
               Array.isArray(own_domain) &&
@@ -268,7 +281,7 @@ function selectCorpusFeatures (
       if (has_env && !isYearInEnvelope(reg, query_year, 0))
         continue
     } else {
-      if (gran === 'subadmin') {
+      if (is_subadmin_scope) {
         if (feat_gran !== 'subadmin')
           continue
       } else {
@@ -277,7 +290,7 @@ function selectCorpusFeatures (
       }
       if (has_env && !isYearInEnvelope(reg, query_year, 0))
         continue
-      if (corpus === 'brm' && is_hist && !has_env && !active_rec && gran !== 'subadmin') {
+      if (corpus === 'brm' && is_hist && !has_env && !active_rec && !is_subadmin_scope) {
         let in_own = Boolean(
           Array.isArray(own_domain) &&
           Number.isFinite(query_year) &&
@@ -289,39 +302,85 @@ function selectCorpusFeatures (
       }
     }
 
+    let is_sub_layer = is_subadmin_scope ? true : (feat_gran === 'subadmin' && !effective_is_polity)
     let score = 0
-    if (is_hist && has_env)
-      score += 3000 + Number(reg?.envelope_priority ?? 110)
-    if (active_rec) {
-      let val_bonus = active_rec.is_fallback ? 900 : 1500
-      score += val_bonus - Math.abs(Number(active_rec.year_matched ?? query_year) - query_year)*4
-    } else if (in_indicator) {
-      score += 300
+
+    if (is_subadmin_scope) {
+      if (active_rec) {
+        let dist_penalty = Math.min(1200, Math.abs(Number(active_rec.year_matched ?? query_year) - query_year)*2)
+        score += (active_rec.is_fallback ? 3000 : 4500) - dist_penalty
+      } else if (in_indicator) {
+        score += 800
+      }
+      if (reg?.has_brm_data)
+        score += 150
+      if (has_reg_data)
+        score += 200
+      if (has_env && !active_rec && !has_reg_data)
+        score += 50
+      if (!is_hist && has_reg_data)
+        score += 20
+    } else {
+      if (is_hist && has_env) {
+        let env_base = (corpus === 'gc' && !active_rec && !has_reg_data) ? 300 : 3000
+        score += env_base + Number(reg?.envelope_priority ?? 110)
+      }
+      if (active_rec) {
+        let dist_penalty = Math.min(800, Math.abs(Number(active_rec.year_matched ?? query_year) - query_year)*2)
+        let val_bonus = active_rec.is_fallback ? 900 : 1500
+        score += val_bonus - dist_penalty
+      } else if (in_indicator) {
+        score += 300
+      }
+      if (is_polity)
+        score += 50
+      if (reg?.has_brm_data)
+        score += 150
+      if (has_reg_data)
+        score += 40
+      if (!is_hist)
+        score += 20
     }
-    if (reg?.has_brm_data)
-      score += 150
-    if (reg?.has_data)
-      score += 40
-    if (!is_hist)
-      score += 20
+
+    let priority_tier = 0
+    if (is_subadmin_scope) {
+      priority_tier = 0
+    } else if (corpus === 'gc' && gran === 'active') {
+      let has_fresh_active_val = Boolean(
+        active_rec && (
+          !active_rec.is_carried_forward ||
+          in_gc_span ||
+          Math.abs(Number(active_rec.year_matched ?? query_year) - query_year) <= 75
+        )
+      )
+      if (!is_sub_layer)
+        priority_tier = (active_rec || has_reg_data) ? 0 : 2
+      else
+        priority_tier = has_fresh_active_val ? 1 : 3
+    } else {
+      priority_tier = is_sub_layer ? 1 : 0
+    }
 
     scored.push({
       data_id: data_id,
       feat: f,
       fid: fid,
-      is_sub_layer: feat_gran === 'subadmin' && !is_polity,
+      is_sub_layer: is_sub_layer,
+      priority_tier: priority_tier,
       reg: reg,
       score: score,
     })
   }
 
   scored.sort((arg0_a, arg1_b) => {
-    let sub_diff = (arg0_a.is_sub_layer ? 1 : 0) - (arg1_b.is_sub_layer ? 1 : 0)
-    if (sub_diff !== 0)
-      return sub_diff
+    if (arg0_a.priority_tier !== arg1_b.priority_tier)
+      return arg0_a.priority_tier - arg1_b.priority_tier
     if (arg1_b.score !== arg0_a.score)
       return arg1_b.score - arg0_a.score
-    let px_diff = Number(arg1_b.reg?.pixel_count ?? 0) - Number(arg0_a.reg?.pixel_count ?? 0)
+    let prefer_finer_sub = is_subadmin_scope || (arg0_a.is_sub_layer && arg1_b.is_sub_layer)
+    let px_diff = prefer_finer_sub
+      ? (Number(arg0_a.reg?.pixel_count ?? Number.MAX_SAFE_INTEGER) - Number(arg1_b.reg?.pixel_count ?? Number.MAX_SAFE_INTEGER))
+      : (Number(arg1_b.reg?.pixel_count ?? 0) - Number(arg0_a.reg?.pixel_count ?? 0))
     if (px_diff !== 0)
       return px_diff
     return arg0_a.fid.localeCompare(arg1_b.fid)
@@ -330,12 +389,15 @@ function selectCorpusFeatures (
   let accepted_polity = new Set<string>()
   let accepted_polity_data = new Set<string>()
   let accepted_sub = new Set<string>()
+  let blocked_ids = new Set<string>()
   let out: any[] = []
 
   for (let i = 0; i < scored.length; i++) {
     let cand = scored[i]
     let target_set = cand.is_sub_layer ? accepted_sub : accepted_polity
     if (!cand.is_sub_layer && accepted_polity_data.has(cand.data_id))
+      continue
+    if (blocked_ids.has(cand.fid))
       continue
     let overlaps: any[] = cand.reg?.overlaps || cand.feat.properties?.overlaps || []
     let has_conflict = false
@@ -356,6 +418,13 @@ function selectCorpusFeatures (
       continue
 
     target_set.add(cand.fid)
+    for (let k = 0; k < overlaps.length; k++) {
+      let ov = overlaps[k]
+      let cover_self = Number(ov.cover_self ?? ov.iou ?? 0)
+      let cover_other = Number(ov.cover_other ?? ov.iou ?? 0)
+      if (ov.id && (cover_self >= 0.08 || cover_other >= 0.08))
+        blocked_ids.add(ov.id)
+    }
     if (!cand.is_sub_layer)
       accepted_polity_data.add(cand.data_id)
     out.push({

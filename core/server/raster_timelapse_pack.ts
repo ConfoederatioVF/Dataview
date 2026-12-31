@@ -21,7 +21,6 @@ import { getRasterStreamingConfig } from './raster_pyramid_service.ts'
 import {
   loadTimelapseSidecarManifest,
   saveTimelapseSidecarManifest,
-  verifyGenuineFileChangeSync,
   type DvtpSidecarManifest,
 } from './raster_source_fingerprint.ts'
 
@@ -47,11 +46,13 @@ export interface DvtpFrameIndexEntry {
 }
 
 export interface DvtpPackHandle {
+  active_readers: number
   base_length: number
   base_max: number
   base_min: number
   base_offset: number
   base_year: number
+  close_pending: boolean
   etag: string
   fd: number
   file_path: string
@@ -163,6 +164,56 @@ export function getTimelapsePackPath (arg0_layer_id: string): string {
 
 
 /**
+ * Defers OS FD closure on a timelapse pack handle until all in-flight async streams finish.
+ *
+ * @param {DvtpPackHandle} arg0_handle
+ *
+ * @returns {void}
+ */
+function retireTimelapseHandle (arg0_handle: DvtpPackHandle): void {
+  //Convert from parameters
+  let handle = arg0_handle
+
+  //Guard clauses
+  if (!handle || handle.fd < 0)
+    return
+
+  //Function body
+  handle.close_pending = true
+  if (handle.active_readers <= 0) {
+    let fd_to_close = handle.fd
+    handle.fd = -1
+    try {
+      fs.closeSync(fd_to_close)
+    } catch {}
+  }
+}
+
+
+/**
+ * Releases an active reader reference on a timelapse pack handle and closes its FD if retired.
+ *
+ * @param {DvtpPackHandle} arg0_handle
+ *
+ * @returns {void}
+ */
+function releaseTimelapseReader (arg0_handle: DvtpPackHandle): void {
+  //Convert from parameters
+  let handle = arg0_handle
+
+  //Function body
+  handle.active_readers = Math.max(0, handle.active_readers - 1)
+  if (handle.close_pending && handle.active_readers === 0 && handle.fd >= 0) {
+    let fd_to_close = handle.fd
+    handle.fd = -1
+    try {
+      fs.closeSync(fd_to_close)
+    } catch {}
+  }
+}
+
+
+/**
  * Closes all open `.dvtp` file descriptors cleanly (used on shutdown or test cleanup).
  *
  * @returns {void}
@@ -170,11 +221,8 @@ export function getTimelapsePackPath (arg0_layer_id: string): string {
 export function closeAllTimelapsePacks (): void {
   //Function body
   open_packs.forEach((arg0_handle) => {
-    if (arg0_handle && arg0_handle.fd >= 0) {
-      try {
-        fs.closeSync(arg0_handle.fd)
-      } catch {}
-    }
+    if (arg0_handle)
+      retireTimelapseHandle(arg0_handle)
   })
   open_packs.clear()
   pack_miss_checked_at.clear()
@@ -242,22 +290,27 @@ function isTimelapsePackStaleAgainstSources (
       continue
     if (sidecar && sidecar.sources[String(yr)]) {
       let rec = sidecar.sources[String(yr)]
-      let chk = verifyGenuineFileChangeSync(fp, rec)
-      if (chk.mtime_ms > newest_src_ms) {
-        newest_src_ms = chk.mtime_ms
-        newest_src_year = yr
-      }
-      if (chk.changed) {
+      //Keep HTTP hot path strictly stat-only (zero sync full-file SHA-1 reads on main thread; background refresh verifies SHA-1)
+      try {
+        let st = fs.statSync(fp)
+        if (st.mtimeMs > newest_src_ms) {
+          newest_src_ms = st.mtimeMs
+          newest_src_year = yr
+        }
+        if (st.size !== rec.size) {
+          is_stale = true
+          break
+        }
+        if (st.mtimeMs > rec.mtime_ms + 1.0) {
+          if (on_stale_timelapse_pack_cb) {
+            try {
+              on_stale_timelapse_pack_cb(handle.layer_id, registry)
+            } catch {}
+          }
+        }
+      } catch {
         is_stale = true
         break
-      }
-      if (chk.touched_only) {
-        sidecar.sources[String(yr)] = {
-          mtime_ms: chk.mtime_ms,
-          sha1: rec.sha1,
-          size: chk.size,
-        }
-        sidecar_dirty = true
       }
     } else {
       try {
@@ -349,9 +402,7 @@ export function getOrOpenTimelapsePack (
         return null
       return cached
     }
-    try {
-      fs.closeSync(cached.fd)
-    } catch {}
+    retireTimelapseHandle(cached)
     open_packs.delete(layer_id)
   } else if (cached === null) {
     let last_miss = pack_miss_checked_at.get(layer_id) || 0
@@ -428,11 +479,13 @@ export function getOrOpenTimelapsePack (
     ) ? loaded_sidecar : null
 
     let handle: DvtpPackHandle = {
+      active_readers: 0,
       base_length,
       base_max,
       base_min,
       base_offset,
       base_year,
+      close_pending: false,
       etag: `"dvtp1-${layer_id}-${pack_version}"`,
       fd,
       file_path,
@@ -482,50 +535,74 @@ export function getOrOpenTimelapsePack (
  * @returns {Promise<void>}
  */
 async function streamFdSpanToResponseAsync (
-  arg0_fd: number,
+  arg0_handle: DvtpPackHandle,
   arg1_offset: number,
   arg2_length: number,
   arg3_res: ServerResponse,
   arg4_signal: AbortSignal
 ): Promise<void> {
   //Convert from parameters
-  let fd = arg0_fd
+  let handle = arg0_handle
   let length = arg2_length
   let offset = arg1_offset
   let res = arg3_res
   let signal = arg4_signal
 
+  //Guard clauses
+  if (handle.fd < 0 || signal.aborted || res.writableEnded || res.destroyed)
+    return
+
   //Declare local instance variables
   let chunk_size = 2*1024*1024
+  let fd = handle.fd
   let pos = 0
 
   //Function body
-  for (; pos < length; ) {
-    if (signal.aborted || res.writableEnded)
-      return
-    let to_read = Math.min(chunk_size, length - pos)
-    let buf = Buffer.allocUnsafe(to_read)
-    let bytes_read = await new Promise<number>((arg0_resolve, arg1_reject) => {
-      fs.read(fd, buf, 0, to_read, offset + pos, (arg0_err, arg1_n) => {
-        if (arg0_err)
-          arg1_reject(arg0_err)
-        else
-          arg0_resolve(arg1_n)
+  handle.active_readers++
+  try {
+    for (; pos < length; ) {
+      if (signal.aborted || res.writableEnded || res.destroyed)
+        return
+      let to_read = Math.min(chunk_size, length - pos)
+      let buf = Buffer.allocUnsafe(to_read)
+      let bytes_read = await new Promise<number>((arg0_resolve, arg1_reject) => {
+        fs.read(fd, buf, 0, to_read, offset + pos, (arg0_err, arg1_n) => {
+          if (arg0_err)
+            arg1_reject(arg0_err)
+          else
+            arg0_resolve(arg1_n)
+        })
       })
-    })
-    if (bytes_read <= 0)
-      break
-    pos += bytes_read
-    let slice = bytes_read === to_read ? buf : buf.subarray(0, bytes_read)
-    let ok = res.write(slice)
-    if (!ok && !signal.aborted && !res.writableEnded) {
-      await new Promise<void>((arg0_resolve) => {
-        res.once('drain', arg0_resolve)
-      })
+      if (bytes_read <= 0 || signal.aborted || res.writableEnded || res.destroyed)
+        break
+      pos += bytes_read
+      let slice = bytes_read === to_read ? buf : buf.subarray(0, bytes_read)
+      let ok = res.write(slice)
+      if (!ok && !signal.aborted && !res.writableEnded && !res.destroyed) {
+        await new Promise<void>((arg0_resolve) => {
+          if (signal.aborted || res.writableEnded || res.destroyed) {
+            arg0_resolve()
+            return
+          }
+          let on_resume = () => {
+            res.off('drain', on_resume)
+            res.off('close', on_resume)
+            res.off('error', on_resume)
+            signal.removeEventListener('abort', on_resume)
+            arg0_resolve()
+          }
+          res.once('drain', on_resume)
+          res.once('close', on_resume)
+          res.once('error', on_resume)
+          signal.addEventListener('abort', on_resume, { once: true })
+        })
+      }
     }
+    if (!signal.aborted && !res.writableEnded && !res.destroyed)
+      res.end()
+  } finally {
+    releaseTimelapseReader(handle)
   }
-  if (!res.writableEnded)
-    res.end()
 }
 
 
@@ -644,14 +721,14 @@ export function handleRasterTimelapsePack (
     res.setHeader('ETag', base_etag)
     res.setHeader('Cache-Control', payload_cache_control)
     void streamFdSpanToResponseAsync(
-      handle.fd,
+      handle,
       handle.payload_start + handle.base_offset,
       handle.base_length,
       res,
       abort_ctrl.signal
     ).catch(() => {
-      if (!res.writableEnded)
-        res.end()
+      if (!res.writableEnded && !res.destroyed)
+        res.destroy()
     })
     return
   }
@@ -701,13 +778,13 @@ export function handleRasterTimelapsePack (
   res.setHeader('X-Dvtp-Base-Offset', String(span_offset))
 
   void streamFdSpanToResponseAsync(
-    handle.fd,
+    handle,
     handle.payload_start + span_offset,
     span_len,
     res,
     abort_ctrl.signal
   ).catch(() => {
-    if (!res.writableEnded)
-      res.end()
+    if (!res.writableEnded && !res.destroyed)
+      res.destroy()
   })
 }

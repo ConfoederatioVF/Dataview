@@ -2,7 +2,16 @@ import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
 import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
+import {
+  readRequestBodyWithLimit,
+  safePipeFileToResponse,
+  safeSendJsonError,
+} from '../http_stream_utils.ts'
 import type { LayerRegistryCache, ParsedDataLayer } from '../layer_parser.ts'
+
+let MAX_BREAKDOWN_BODY_BYTES = 16*1024*1024
+let MAX_BREAKDOWN_CACHE_BYTES = 64*1024*1024
+let breakdown_cache_bytes = 0
 import {
   getDemographicsScalingConfig,
   prewarmCubeAsync,
@@ -356,31 +365,24 @@ export function handleRasterBin (arg0_context: RasterRouteContext): void {
     let bypass_ram = query.bypass_ram === '1' || query.bypass_ram === 'true'
     void serveRasterV2ToHttpAsync(lookup, req, res, bypass_ram)
       .then((arg0_served) => {
-        if (!arg0_served && !abort_controller.signal.aborted && !res.writableEnded) {
-          res.statusCode = 404
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: `Failed to build binary v2 raster for ${layer}:${year}` }))
-        }
+        if (!arg0_served && !abort_controller.signal.aborted && !res.writableEnded && !res.destroyed)
+          safeSendJsonError(res, 404, { error: `Failed to build binary v2 raster for ${layer}:${year}` })
       })
       .catch((arg0_err) => {
-        if (abort_controller.signal.aborted || res.writableEnded)
+        if (abort_controller.signal.aborted || res.writableEnded || res.destroyed)
           return
         console.error('[ApiMiddleware] Failed to serve binary v2 raster:', arg0_err)
-        res.statusCode = 500
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: 'Internal server error serving binary v2 raster' }))
+        safeSendJsonError(res, 500, { error: 'Internal server error serving binary v2 raster' })
       })
     return
   }
 
   void getRasterBinaryWireAsync(lookup)
     .then((arg0_wire) => {
-      if (abort_controller.signal.aborted || res.writableEnded)
+      if (abort_controller.signal.aborted || res.writableEnded || res.destroyed)
         return
       if (!arg0_wire) {
-        res.statusCode = 404
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: `Failed to build binary raster for ${layer}:${year}` }))
+        safeSendJsonError(res, 404, { error: `Failed to build binary raster for ${layer}:${year}` })
         return
       }
 
@@ -404,12 +406,10 @@ export function handleRasterBin (arg0_context: RasterRouteContext): void {
       res.end(arg0_wire.buffer)
     })
     .catch((arg0_err) => {
-      if (abort_controller.signal.aborted || res.writableEnded)
+      if (abort_controller.signal.aborted || res.writableEnded || res.destroyed)
         return
       console.error('[ApiMiddleware] Failed to serve binary raster:', arg0_err)
-      res.statusCode = 500
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: 'Internal server error serving binary raster' }))
+      safeSendJsonError(res, 500, { error: 'Internal server error serving binary raster' })
     })
 
   //Return statement
@@ -474,12 +474,10 @@ export function handleRasterSample (arg0_context: RasterRouteContext): void {
       res.end(JSON.stringify(arg0_res))
     })
     .catch((arg0_err) => {
-      if (res.writableEnded)
+      if (res.writableEnded || res.destroyed)
         return
       console.error('[ApiMiddleware] Raster sample error:', arg0_err)
-      res.statusCode = 500
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: 'Internal server error sampling raster' }))
+      safeSendJsonError(res, 500, { error: 'Internal server error sampling raster' })
     })
 
   //Return statement
@@ -540,34 +538,24 @@ export function handleRasterFile (arg0_context: RasterRouteContext): void {
     }
   }
 
+  let etag = ''
   try {
     let stats = fs.statSync(file_path)
-    let etag = `"${layer}-${year}-${stats.mtimeMs}"`
-
-    if (req.headers['if-none-match'] === etag) {
-      res.statusCode = 304
-      res.setHeader('ETag', etag)
-      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
-      res.end()
-      return
-    }
-
-    res.statusCode = 200
-    res.setHeader('Content-Type', 'image/png')
-    res.setHeader('Content-Length', stats.size)
-    res.setHeader('ETag', etag)
-    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate')
-
-    let stream = fs.createReadStream(file_path)
-    stream.pipe(res)
-    return
-  } catch (arg0_err) {
-    console.error('[ApiMiddleware] Failed to stream raster file:', arg0_err)
-    res.statusCode = 500
-    res.setHeader('Content-Type', 'application/json')
-    res.end(JSON.stringify({ error: 'Internal server error streaming raster file' }))
+    etag = `"${layer}-${year}-${stats.mtimeMs}"`
+  } catch {
+    safeSendJsonError(res, 404, {
+      error: `GeoPNG raster file not found for layer: ${layer}, year: ${year}`,
+      query,
+    })
     return
   }
+
+  safePipeFileToResponse(file_path, req, res, {
+    cache_control: 'public, max-age=0, must-revalidate',
+    content_type: 'image/png',
+    etag: etag,
+  })
+  return
 }
 
 /**
@@ -777,16 +765,28 @@ export function handleRasterBreakdown (arg0_context: RasterRouteContext): void {
         }
       }
 
-      while (breakdown_cache.size >= scaling.max_response_cache_entries) {
-        let oldest_bk = breakdown_cache.keys().next().value
-        if (oldest_bk !== undefined)
-          breakdown_cache.delete(oldest_bk)
-        else
-          break
-      }
       let etag = `"${cache_key}-${current_source_mtime}"`
       let payload_json = JSON.stringify(result)
-      breakdown_cache.set(cache_key, { etag, mtime: current_source_mtime, payload: result, payload_json })
+      let payload_bytes = Buffer.byteLength(payload_json, 'utf-8')
+      let existing_bk = breakdown_cache.get(cache_key)
+      if (existing_bk) {
+        breakdown_cache_bytes = Math.max(0, breakdown_cache_bytes - Buffer.byteLength(existing_bk.payload_json || '', 'utf-8'))
+        breakdown_cache.delete(cache_key)
+      }
+      for (; breakdown_cache.size >= scaling.max_response_cache_entries || (breakdown_cache_bytes + payload_bytes) > MAX_BREAKDOWN_CACHE_BYTES; ) {
+        let oldest_bk = breakdown_cache.keys().next().value
+        if (oldest_bk !== undefined) {
+          let old_entry = breakdown_cache.get(oldest_bk)
+          breakdown_cache_bytes = Math.max(0, breakdown_cache_bytes - Buffer.byteLength(old_entry?.payload_json || '', 'utf-8'))
+          breakdown_cache.delete(oldest_bk)
+        } else {
+          break
+        }
+      }
+      if (payload_bytes <= MAX_BREAKDOWN_CACHE_BYTES) {
+        breakdown_cache.set(cache_key, { etag, mtime: current_source_mtime, payload: undefined, payload_json })
+        breakdown_cache_bytes += payload_bytes
+      }
 
       res.statusCode = 200
       res.setHeader('Content-Type', 'application/json')
@@ -794,28 +794,24 @@ export function handleRasterBreakdown (arg0_context: RasterRouteContext): void {
       res.setHeader('Cache-Control', 'private, max-age=60')
       res.end(payload_json)
     } catch (arg0_err: any) {
-      if (abort_controller.signal.aborted || res.writableEnded || arg0_err?.message === 'AbortError')
+      if (abort_controller.signal.aborted || res.writableEnded || res.destroyed || arg0_err?.name === 'AbortError' || arg0_err?.message === 'AbortError')
         return
       console.error('[ApiMiddleware] Breakdown calculation failed:', arg0_err)
-      res.statusCode = 500
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: 'Internal server error calculating breakdown' }))
+      safeSendJsonError(res, 500, { error: 'Internal server error calculating breakdown' })
     }
   }
 
   if (req.method === 'POST') {
-    let body_chunks: Buffer[] = []
-    req.on('data', (arg0_chunk) => {
-      body_chunks.push(arg0_chunk)
-    })
-    req.on('end', () => {
+    readRequestBodyWithLimit(req, res, MAX_BREAKDOWN_BODY_BYTES, (arg0_body_buf) => {
       let body_data: any = {}
       try {
-        let body_str = Buffer.concat(body_chunks).toString('utf-8')
+        let body_str = arg0_body_buf.toString('utf-8').trim()
         if (body_str)
           body_data = JSON.parse(body_str)
       } catch (arg0_err) {
-        console.error('[ApiMiddleware] Failed to parse JSON body for breakdown:', arg0_err)
+        console.warn('[ApiMiddleware] Failed to parse JSON body for breakdown:', arg0_err)
+        safeSendJsonError(res, 400, { error: 'Malformed JSON body' })
+        return
       }
       void process_breakdown(body_data)
     })

@@ -2,7 +2,16 @@ import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import path from 'path'
 import type { ParsedUrlQuery } from 'querystring'
+import {
+  readRequestBodyWithLimit,
+  safePipeFileToResponse,
+  safeSendJsonError,
+} from '../http_stream_utils.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
+
+let MAX_CANCEL_BODY_BYTES = 64*1024
+let MAX_RENDER_OPTIONS_BYTES = 2*1024*1024
+let MAX_VIDEO_EXPORT_BYTES = 512*1024*1024
 import {
   cancelTimelapseJob,
   getTimelapseJobStatus,
@@ -12,6 +21,7 @@ import {
 
 export interface ExportRouteContext {
   exports_dir: string
+  get_local_origin?: () => string
   layers: Record<string, ParsedDataLayer>
   pathname: string
   query: ParsedUrlQuery
@@ -42,21 +52,14 @@ export function handleExportRoute (arg0_context: ExportRouteContext): void {
 
   //Route 6: POST /api/export/video
   if ((pathname === '/export/video' || pathname === '/api/export/video') && req.method === 'POST') {
-    let body_chunks: Buffer[] = []
-    req.on('data', (arg0_chunk) => {
-      body_chunks.push(arg0_chunk)
-    })
-
-    req.on('end', () => {
+    readRequestBodyWithLimit(req, res, MAX_VIDEO_EXPORT_BYTES, (arg0_body_buf) => {
       try {
-        let raw_body = Buffer.concat(body_chunks).toString('utf-8')
+        let raw_body = arg0_body_buf.toString('utf-8')
         let payload = JSON.parse(raw_body)
         let base64_data = (payload.data || payload.videoData) as string
 
         if (!base64_data) {
-          res.statusCode = 400
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: 'Missing video data in payload' }))
+          safeSendJsonError(res, 400, { error: 'Missing video data in payload' })
           return
         }
 
@@ -65,7 +68,10 @@ export function handleExportRoute (arg0_context: ExportRouteContext): void {
           (payload.metadata?.mimeType && payload.metadata.mimeType.includes('webm')) ||
           payload.format === 'webm'
         let default_ext = is_webm ? '.webm' : '.mp4'
-        let filename = payload.filename || `export_${Date.now()}${default_ext}`
+        let raw_filename = typeof payload.filename === 'string' && payload.filename.trim()
+          ? path.basename(payload.filename.trim())
+          : `export_${Date.now()}${default_ext}`
+        let filename = raw_filename
         if (!filename.endsWith('.mp4') && !filename.endsWith('.webm'))
           filename = `${filename}${default_ext}`
 
@@ -78,22 +84,22 @@ export function handleExportRoute (arg0_context: ExportRouteContext): void {
         fs.writeFileSync(out_path, video_buffer)
         console.log(`[ApiMiddleware] Saved video export to: ${out_path} (${video_buffer.length} bytes)`)
 
-        res.statusCode = 200
-        res.setHeader('Content-Type', 'application/json')
-        res.end(
-          JSON.stringify({
-            filename,
-            message: 'Video export successfully saved to exports directory.',
-            path: out_path,
-            sizeBytes: video_buffer.length,
-            success: true,
-          })
-        )
+        if (!res.writableEnded && !res.destroyed) {
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(
+            JSON.stringify({
+              filename,
+              message: 'Video export successfully saved to exports directory.',
+              path: out_path,
+              sizeBytes: video_buffer.length,
+              success: true,
+            })
+          )
+        }
       } catch (arg0_e) {
         console.error('[ApiMiddleware] Failed to save video export:', arg0_e)
-        res.statusCode = 500
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: 'Failed to process video export payload' }))
+        safeSendJsonError(res, 500, { error: 'Failed to process video export payload' })
       }
     })
     return
@@ -101,26 +107,24 @@ export function handleExportRoute (arg0_context: ExportRouteContext): void {
 
   //Route 7: POST /api/export/start-render
   if ((pathname === '/export/start-render' || pathname === '/api/export/start-render') && req.method === 'POST') {
-    let body_chunks: Buffer[] = []
-    req.on('data', (arg0_chunk) => {
-      body_chunks.push(arg0_chunk)
-    })
+    readRequestBodyWithLimit(req, res, MAX_RENDER_OPTIONS_BYTES, (arg0_body_buf) => {
+      void (async () => {
+        try {
+          let raw_body = arg0_body_buf.toString('utf-8')
+          let payload: TimelapseRenderOptions = JSON.parse(raw_body)
 
-    req.on('end', async () => {
-      try {
-        let raw_body = Buffer.concat(body_chunks).toString('utf-8')
-        let payload: TimelapseRenderOptions = JSON.parse(raw_body)
-
-        let job = await startTimelapseRenderJob(payload, exports_dir, undefined, layers)
-        res.statusCode = 200
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify(job))
-      } catch (arg0_err: any) {
-        console.error('[ApiMiddleware] Failed to start timelapse render job:', arg0_err)
-        res.statusCode = 500
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: arg0_err?.message || 'Failed to start timelapse render job' }))
-      }
+          let client_url = context.get_local_origin ? context.get_local_origin() : undefined
+          let job = await startTimelapseRenderJob(payload, exports_dir, client_url, layers)
+          if (!res.writableEnded && !res.destroyed) {
+            res.statusCode = 200
+            res.setHeader('Content-Type', 'application/json')
+            res.end(JSON.stringify(job))
+          }
+        } catch (arg0_err: any) {
+          console.error('[ApiMiddleware] Failed to start timelapse render job:', arg0_err)
+          safeSendJsonError(res, 500, { error: arg0_err?.message || 'Failed to start timelapse render job' })
+        }
+      })()
     })
     return
   }
@@ -151,33 +155,26 @@ export function handleExportRoute (arg0_context: ExportRouteContext): void {
 
   //Route 9: POST /api/export/cancel
   if ((pathname === '/export/cancel' || pathname === '/api/export/cancel') && req.method === 'POST') {
-    let body_chunks: Buffer[] = []
-    req.on('data', (arg0_chunk) => {
-      body_chunks.push(arg0_chunk)
-    })
-
-    req.on('end', () => {
+    readRequestBodyWithLimit(req, res, MAX_CANCEL_BODY_BYTES, (arg0_body_buf) => {
       try {
-        let raw_body = Buffer.concat(body_chunks).toString('utf-8')
+        let raw_body = arg0_body_buf.toString('utf-8')
         let payload = JSON.parse(raw_body)
         let job_id = payload.jobId || ''
 
         if (!job_id) {
-          res.statusCode = 400
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: 'Missing jobId parameter' }))
+          safeSendJsonError(res, 400, { error: 'Missing jobId parameter' })
           return
         }
 
         cancelTimelapseJob(job_id)
-        res.statusCode = 200
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ message: `Timelapse job ${job_id} cancelled.`, success: true }))
+        if (!res.writableEnded && !res.destroyed) {
+          res.statusCode = 200
+          res.setHeader('Content-Type', 'application/json')
+          res.end(JSON.stringify({ message: `Timelapse job ${job_id} cancelled.`, success: true }))
+        }
       } catch (arg0_err: any) {
         console.error('[ApiMiddleware] Failed to cancel timelapse job:', arg0_err)
-        res.statusCode = 500
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: 'Failed to cancel timelapse job' }))
+        safeSendJsonError(res, 500, { error: 'Failed to cancel timelapse job' })
       }
     })
     return
@@ -187,29 +184,18 @@ export function handleExportRoute (arg0_context: ExportRouteContext): void {
   if (pathname === '/export/download' || pathname === '/api/export/download') {
     let filename = (query.filename as string) || ''
     if (!filename) {
-      res.statusCode = 400
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: 'Missing filename parameter' }))
+      safeSendJsonError(res, 400, { error: 'Missing filename parameter' })
       return
     }
 
     let safe_filename = path.basename(filename)
     let file_path = path.join(exports_dir, safe_filename)
+    let content_type = safe_filename.toLowerCase().endsWith('.webm') ? 'video/webm' : 'video/mp4'
 
-    if (!fs.existsSync(file_path)) {
-      res.statusCode = 404
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: `File not found: ${safe_filename}` }))
-      return
-    }
-
-    let stats = fs.statSync(file_path)
-    res.statusCode = 200
-    res.setHeader('Content-Type', 'video/mp4')
-    res.setHeader('Content-Length', stats.size)
-    res.setHeader('Content-Disposition', `inline; filename="${safe_filename}"`)
-    let stream = fs.createReadStream(file_path)
-    stream.pipe(res)
+    safePipeFileToResponse(file_path, req, res, {
+      content_disposition: `inline; filename="${safe_filename}"`,
+      content_type: content_type,
+    })
     return
   }
 
@@ -253,16 +239,18 @@ export function handleExportRoute (arg0_context: ExportRouteContext): void {
             //Ignore read errors
           }
 
-          let stats = fs.statSync(folder_path)
-          folders_list.push({
-            completedFrames: completed_frames,
-            createdAt: stats.birthtimeMs || stats.mtimeMs,
-            folder: ent.name,
-            manifest,
-            mtimeMs: stats.mtimeMs,
-            name: ent.name,
-            totalFrames: manifest?.total_frames || completed_frames,
-          })
+          try {
+            let stats = fs.statSync(folder_path)
+            folders_list.push({
+              completedFrames: completed_frames,
+              createdAt: stats.birthtimeMs || stats.mtimeMs,
+              folder: ent.name,
+              manifest,
+              mtimeMs: stats.mtimeMs,
+              name: ent.name,
+              totalFrames: manifest?.total_frames || completed_frames,
+            })
+          } catch {}
         }
       }
     }
@@ -275,6 +263,7 @@ export function handleExportRoute (arg0_context: ExportRouteContext): void {
     return
   }
 
-  //Return statement
+  //Fallback: never leave unmatched /api/export/* requests or disallowed methods hanging open
+  safeSendJsonError(res, 404, { error: `Unknown export route: ${pathname}` })
   return
 }

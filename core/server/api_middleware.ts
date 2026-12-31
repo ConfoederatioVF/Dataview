@@ -9,6 +9,10 @@ import {
   formatHashUrlPath,
   isShareableMapPathname,
 } from '../framework/utils/url_state.ts'
+import {
+  isVideoRenderPort,
+  resolveRequestServerPort,
+} from '../framework/video_render/video_render_port_guard.ts'
 import { CommonDefines } from './common_defines.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
@@ -29,12 +33,12 @@ import {
 import { resolveShortUrlMapping } from './url_hash_store.ts'
 import { validateServerUrlIdRegistry } from './url_ids_server.ts'
 import { loadUrlRoutingConfig, validateServerUrlRoutingConfig } from './url_routing_server.ts'
-import { handleAtlasRoute } from './routes/atlas_routes.ts'
+import { clearCompressedBordersCache, handleAtlasRoute } from './routes/atlas_routes.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
-import { prewarmHollingerVectorAsync } from './hollinger_vector_store.ts'
+import { clearHollingerVectorStore, prewarmHollingerVectorAsync } from './hollinger_vector_store.ts'
 import { handleHollingerRoute } from './routes/hollinger_routes.ts'
 import { handleOgRoute } from './routes/og_routes.ts'
-import { getOverlayGraphVersionTokens } from './overlay_graph_service.ts'
+import { clearOverlayGraphServerCache, getOverlayGraphVersionTokens } from './overlay_graph_service.ts'
 import {
   ensureOverlayGraphFreshness,
   registerOverlayGraphRefreshListener,
@@ -56,7 +60,19 @@ import {
   registerRasterCacheRefreshListener,
   startRasterPackRefreshMonitor,
 } from './raster_pack_refresh.ts'
-import { handleRasterTimelapsePack } from './raster_timelapse_pack.ts'
+import {
+  clearRasterCubeCaches,
+  shutdownRasterCubeWorkersAsync,
+} from './raster_cube_service.ts'
+import { closeRasterPackStore } from './raster_pack_store.ts'
+import { shutdownRasterPyramidWorkersAsync } from './raster_pyramid_pool.ts'
+import {
+  clearRasterPyramidCaches,
+  getLod0RamEntryCount,
+  prewarmDefaultRasterPyramidsAsync,
+} from './raster_pyramid_service.ts'
+import { closeAllTimelapsePacks, handleRasterTimelapsePack } from './raster_timelapse_pack.ts'
+import { clearRasterV2RamCache } from './raster_v2_service.ts'
 import {
   handleRasterBin,
   handleRasterBounding,
@@ -64,9 +80,8 @@ import {
   handleRasterFile,
   handleRasterSample,
 } from './routes/raster_routes.ts'
-import { getLod0RamEntryCount, prewarmDefaultRasterPyramidsAsync } from './raster_pyramid_service.ts'
 import { clearCompressedCitiesCache, handleStadesterRoute } from './routes/stadester_routes.ts'
-import { isBinaryDatasetFresh } from './stadester_compiler.ts'
+import { clearBinaryDatasetStoreCache, isBinaryDatasetFresh } from './stadester_compiler.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
 import { clearStadesterLoaderCache } from './stadester_loader.ts'
 import { clearCityMetadataCache } from './stadester_metadata.ts'
@@ -75,9 +90,15 @@ import { StadesterService } from './stadester_service.ts'
 import { prewarmDefaultStadesterTimelinePackAsync } from './stadester_timeline_pack.ts'
 import { AtlasBordersService } from './AtlasBordersService.ts'
 import { registerSubadminRefreshListener, registerSubadminRuntimeReloader, startSubadminRefreshMonitor } from './atlas_subadmin_refresh.ts'
-import { prewarmSubadminV3Async, startHighLodBackgroundPrewarm } from './atlas_subadmin_store.ts'
+import {
+  clearSubadminBinaryStore,
+  closeAdm0EntityDetailFds,
+  prewarmSubadminV3Async,
+  startHighLodBackgroundPrewarm,
+} from './atlas_subadmin_store.ts'
 import { prewarmDefaultAtlasTimelinePackAsync, startBackgroundAtlasTimelinePacks } from './atlas_timeline_pack.ts'
-import { beginForegroundHttpRequest, waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
+import { beginForegroundHttpRequest, getForegroundIoSnapshot, waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
+import { safeSendJsonError } from './http_stream_utils.ts'
 
 let has_scheduled_raster_prewarm = false
 let has_scheduled_stadester_prewarm = false
@@ -375,54 +396,88 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     fs.mkdirSync(exports_dir, { recursive: true })
 
   //Register subadmin runtime reloader, non-blocking startup prewarm, and automatic stale-cache refresh monitor
+  let disposed = false
+  let scheduled_timers: NodeJS.Timeout[] = []
+  let cleanup_callbacks: Array<() => void> = []
+
   if (!has_scheduled_subadmin_prewarm) {
     has_scheduled_subadmin_prewarm = true
     registerSubadminRuntimeReloader(async () => {
+      if (disposed)
+        return
       AtlasBordersService.clearCache()
       clearRegionalMaskCaches()
       clearStatisticalRegionsServerCache()
       await AtlasBordersService.ensureStateNamesFastAsync()
       AtlasBordersService.getStateById(1)
     })
-    registerSubadminRefreshListener(() => {
+    cleanup_callbacks.push(registerSubadminRefreshListener(() => {
+      if (disposed)
+        return
       cached_data_versions = null
       clearRegionalMaskCaches()
       clearStatisticalRegionsServerCache()
       ensureOverlayGraphFreshness('atlas-subadmin-refresh', { config_dir, force: true })
       void (async () => {
         try {
+          if (disposed)
+            return
           await prewarmSubadminV3Async({ defer_high_lods: true })
-          await waitForBackgroundIoSlotAsync()
+          if (disposed)
+            return
+          await waitForBackgroundIoSlotAsync({ should_abort: () => disposed })
+          if (disposed)
+            return
           await prewarmDefaultAtlasTimelinePackAsync({ defer_historical: false })
         } catch {}
       })()
-    })
-    registerOverlayGraphRefreshListener(() => {
+    }))
+    cleanup_callbacks.push(registerOverlayGraphRefreshListener(() => {
       cached_data_versions = null
-    })
-    registerRasterCacheRefreshListener(() => {
+    }))
+    cleanup_callbacks.push(registerRasterCacheRefreshListener(() => {
+      if (disposed)
+        return
       cached_data_versions = null
       ensureOverlayGraphFreshness('raster-pack-refresh', { config_dir, force: true })
-    })
-    startSubadminRefreshMonitor()
-    startOverlayGraphRefreshMonitor(config_dir)
-    startRasterPackRefreshMonitor(config_dir, () => registry)
+    }))
+    cleanup_callbacks.push(startSubadminRefreshMonitor())
+    cleanup_callbacks.push(startOverlayGraphRefreshMonitor(config_dir))
+    cleanup_callbacks.push(startRasterPackRefreshMonitor(config_dir, () => registry))
 
     let sub_prewarm_timer = setTimeout(() => {
       void (async () => {
         try {
+          if (disposed)
+            return
           await AtlasBordersService.ensureStateNamesFastAsync()
+          if (disposed)
+            return
           AtlasBordersService.getStateById(1)
           await prewarmSubadminV3Async({ defer_high_lods: true })
-          await waitForBackgroundIoSlotAsync()
+          if (disposed)
+            return
+          await waitForBackgroundIoSlotAsync({ should_abort: () => disposed })
+          if (disposed)
+            return
           await AtlasBordersService.getBordersBinaryAsync(1950, { dataset: 'adm_unified_borders', zoom: 1.5 })
-          await waitForBackgroundIoSlotAsync()
+          if (disposed)
+            return
+          await waitForBackgroundIoSlotAsync({ should_abort: () => disposed })
+          if (disposed)
+            return
           await prewarmDefaultAtlasTimelinePackAsync({ defer_historical: true })
+          if (disposed)
+            return
           //Finish Phase 2 LOD1-3 background streaming completely uncontended before background Stadester/historical era packs run
           await startHighLodBackgroundPrewarm()
+          if (disposed)
+            return
           startBackgroundAtlasTimelinePacks()
           if (isBinaryDatasetFresh(getDefaultStadesterDatasetId())) {
-            await waitForBackgroundIoSlotAsync()
+            await waitForBackgroundIoSlotAsync({ should_abort: () => disposed })
+            if (disposed)
+              return
             void prewarmDefaultStadesterTimelinePackAsync()
           }
         } catch {}
@@ -430,17 +485,21 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     }, 150)
     if (typeof sub_prewarm_timer.unref === 'function')
       sub_prewarm_timer.unref()
+    scheduled_timers.push(sub_prewarm_timer)
   }
 
   //Schedule non-blocking background prewarm of default-year raster pyramids (also re-runs if Vite restarted with empty RAM LRU)
   if (!has_scheduled_raster_prewarm || getLod0RamEntryCount() === 0) {
     has_scheduled_raster_prewarm = true
     let raster_prewarm_timer = setTimeout(() => {
+      if (disposed)
+        return
       void prewarmDefaultRasterPyramidsAsync(registry).catch(() => {})
       void prewarmHollingerVectorAsync().catch(() => {})
     }, 200)
     if (typeof raster_prewarm_timer.unref === 'function')
       raster_prewarm_timer.unref()
+    scheduled_timers.push(raster_prewarm_timer)
   }
 
   //In production preview mode only, asynchronously load already-fresh binary stores after startup settles (never block dev startup or spawn compilers)
@@ -449,6 +508,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     let prewarm_timer = setTimeout(() => {
       ;(async () => {
         for (let ds of ['stadester_1.1', 'stadester_2.0']) {
+          if (disposed)
+            return
           try {
             if (isBinaryDatasetFresh(ds))
               await StadesterService.getBinaryDatasetStoreAsync(ds)
@@ -458,14 +519,48 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     }, 3000)
     if (typeof prewarm_timer.unref === 'function')
       prewarm_timer.unref()
+    scheduled_timers.push(prewarm_timer)
   }
 
   //Middleware handler
   let middleware = function (req: IncomingMessage, res: ServerResponse, next: () => void) {
     let raw_url = req.url || '/'
+
+    //Zero-I/O liveness endpoint for supervisor health watchdog and reverse-proxy checks
+    if (
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      (raw_url === '/api/health' || raw_url === '/health' || raw_url.startsWith('/api/health?'))
+    ) {
+      let io_snap = getForegroundIoSnapshot()
+      let mem = process.memoryUsage()
+      let payload = JSON.stringify({
+        active_disk_io: io_snap.active_disk_io,
+        active_http: io_snap.active_http,
+        heap_used_mb: Math.round(mem.heapUsed/(1024*1024)),
+        ok: true,
+        pid: process.pid,
+        rss_mb: Math.round(mem.rss/(1024*1024)),
+        timestamp: new Date().toISOString(),
+        uptime_s: Math.round(process.uptime()),
+      })
+      res.statusCode = 200
+      res.setHeader('Content-Type', 'application/json; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-store')
+      res.setHeader('Content-Length', String(Buffer.byteLength(payload, 'utf-8')))
+      if (req.method === 'HEAD')
+        res.end()
+      else
+        res.end(payload)
+      return
+    }
+
+    if (res.writableEnded || res.destroyed)
+      return
+
     let release_http_fg = beginForegroundHttpRequest()
     res.once('finish', release_http_fg)
     res.once('close', release_http_fg)
+    res.once('error', release_http_fg)
 
     //Immutable long-lived caching for self-hosted static font files
     if (raw_url.startsWith('/fonts/')) {
@@ -494,8 +589,16 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       return
     }
 
-    let parsed_url = new URL(raw_url, 'http://localhost')
+    let parsed_url: URL
+    try {
+      parsed_url = new URL(raw_url, 'http://localhost')
+    } catch {
+      safeSendJsonError(res, 400, { error: 'Malformed request URL' })
+      return
+    }
     let pathname = parsed_url.pathname
+
+    try {
 
     //Route 0a: Serve root generic OG banner JPEG directly from repository root (with dist/ fallback)
     if (
@@ -555,13 +658,19 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         }
       }
 
+      let required_render_port = CommonDefines.getVideoRenderPort(config_dir)
+      let is_video_render_port = isVideoRenderPort(resolveRequestServerPort(req, get_local_origin), required_render_port)
+      let is_active_render_driver = is_video_render_port && parsed_url.searchParams.get('render_driver') === '1'
       let og_result = buildOgMetaForUrl(
         og_target_url,
         registry.layers,
         config_dir,
         req,
         undefined,
-        public_path_override ? { publicPathOverride: public_path_override } : undefined
+        {
+          allowVideoRender: is_video_render_port,
+          ...(public_path_override ? { publicPathOverride: public_path_override } : {}),
+        }
       )
       let ua = String(req.headers['user-agent'] || '')
       let is_social_bot = SOCIAL_BOT_UA_REGEX.test(ua)
@@ -571,7 +680,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         og_result.meta.is_dynamic &&
         og_result.meta.preview_hash &&
         !og_result.parsed.isOgCapture &&
-        !og_result.parsed.isHeadlessExport
+        !og_result.parsed.isHeadlessExport &&
+        !is_active_render_driver
       ) {
         registerOgPreviewTarget(
           root_dir,
@@ -587,6 +697,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         og_result.meta.is_dynamic &&
         !og_result.parsed.isOgCapture &&
         !og_result.parsed.isHeadlessExport &&
+        !is_active_render_driver &&
         is_social_bot
       ) {
         prewarmOgPreview({
@@ -599,7 +710,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       }
 
       //Dedicated bot-only minimal static HTML fast-path (< 1,2 kB, <meta charset> first, zero <script> preamble, exact Content-Length)
-      if (is_social_bot && !og_result.parsed.isOgCapture && !og_result.parsed.isHeadlessExport) {
+      if (is_social_bot && !og_result.parsed.isOgCapture && !og_result.parsed.isHeadlessExport && !is_active_render_driver) {
         let bot_html = renderBotOgHtml(og_result.meta)
         let bot_buf = Buffer.from(bot_html, 'utf-8')
         let short_ua = ua.replace(/[\r\n]+/g, ' ').trim().slice(0, 64)
@@ -648,9 +759,9 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
           let final_html = injectOgMetaIntoHtml(base_html, og_result.meta)
           let live_versions = getLiveDataCacheVersions(false)
-          let effective_boot_injection: BootUrlStateInjectionOptions = (boot_injection && !og_result.parsed.isHeadlessExport && !og_result.parsed.isOgCapture)
-            ? { ...boot_injection, dataVersions: live_versions }
-            : { dataVersions: live_versions }
+          let effective_boot_injection: BootUrlStateInjectionOptions = (boot_injection && !og_result.parsed.isHeadlessExport && !og_result.parsed.isOgCapture && !is_active_render_driver)
+            ? { ...boot_injection, dataVersions: live_versions, videoRenderAllowed: is_video_render_port }
+            : { dataVersions: live_versions, videoRenderAllowed: is_video_render_port }
           final_html = injectBootUrlStateIntoHtml(final_html, effective_boot_injection)
 
           if (!res.writableEnded) {
@@ -664,8 +775,13 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
           }
         } catch (arg0_err) {
           console.error('[ApiMiddleware] Failed rendering HTML with OG tags:', arg0_err)
-          if (!res.writableEnded)
-            next()
+          if (!res.writableEnded && !res.destroyed && !res.headersSent) {
+            try {
+              next()
+            } catch {
+              safeSendJsonError(res, 500, { error: 'Internal server error rendering HTML' })
+            }
+          }
         }
       })()
       return
@@ -680,7 +796,10 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       !raw_url.startsWith('/export/') &&
       !raw_url.startsWith('/stadester/') &&
       !raw_url.startsWith('/atlas/') &&
+      !raw_url.startsWith('/borders/') &&
       !raw_url.startsWith('/gis/') &&
+      !raw_url.startsWith('/hollinger/') &&
+      !raw_url.startsWith('/rsna/') &&
       !raw_url.startsWith('/og/') &&
       !raw_url.startsWith('/overlay-graph/') &&
       !raw_url.startsWith('/url/')
@@ -702,7 +821,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
     //Route 1: GET /api/layers
     if (pathname === '/layers' || pathname === '/api/layers') {
-      let force_refresh = query.refresh === '1'
+      let force_refresh = query.refresh === '1' && !is_public_instance()
       let layers_resp = getFreshLayersResponse(force_refresh)
 
       let req_etag_raw = String(req.headers['if-none-match'] || '').trim().replace(/^W\//, '').replace(/^"|"$/g, '')
@@ -771,7 +890,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
     //Route 4b3: GET /api/raster/refresh_status (automatic genuine-upstream-change refresh status & optional manual check)
     if (pathname === '/raster/refresh_status' || pathname === '/api/raster/refresh_status') {
-      let status = (query.refresh === '1' || query.refresh === 'true')
+      let allow_manual_refresh = !is_public_instance() && (query.refresh === '1' || query.refresh === 'true')
+      let status = allow_manual_refresh
         ? ensureRasterCachesFreshness('api-refresh', {
             config_dir,
             force: true,
@@ -804,8 +924,18 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       return
     }
 
-    //Guard Clause: Block developer export endpoints on public instances
+    //Guard Clause: Block video render export endpoints unless served on dedicated video render port (15001) and non-public
     if (pathname.startsWith('/export/') || pathname.startsWith('/api/export/')) {
+      let required_render_port = CommonDefines.getVideoRenderPort(config_dir)
+      if (!isVideoRenderPort(resolveRequestServerPort(req, get_local_origin), required_render_port)) {
+        res.statusCode = 403
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({
+          error: `Video render pathways are disabled unless the port is set to ${required_render_port}.`,
+        }))
+        return
+      }
+
       if (is_public_instance()) {
         res.statusCode = 403
         res.setHeader('Content-Type', 'application/json')
@@ -813,7 +943,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         return
       }
 
-      handleExportRoute({ exports_dir, layers: registry.layers, pathname, query, req, res })
+      handleExportRoute({ exports_dir, get_local_origin, layers: registry.layers, pathname, query, req, res })
       return
     }
 
@@ -830,7 +960,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       pathname.startsWith('/gis/') ||
       pathname.startsWith('/api/gis/')
     ) {
-      handleAtlasRoute({ layers: registry.layers, pathname, query, req, res })
+      handleAtlasRoute({ is_public: is_public_instance(), layers: registry.layers, pathname, query, req, res })
       return
     }
 
@@ -851,6 +981,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       handleOgRoute({
         config_dir: config_dir,
         get_local_origin: get_local_origin,
+        is_public: is_public_instance(),
         layers: registry.layers,
         pathname: pathname,
         query: query,
@@ -881,6 +1012,56 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
 
     //Continue to next middleware
     next()
+    } catch (arg0_dispatch_err) {
+      console.error(`[ApiMiddleware] Unhandled synchronous error for ${raw_url}:`, arg0_dispatch_err)
+      safeSendJsonError(res, 500, { error: 'Internal server error' })
+    }
+  }
+
+  ;(middleware as any).dispose = function () {
+    if (disposed)
+      return
+    disposed = true
+
+    for (let i = 0; i < scheduled_timers.length; i++)
+      clearTimeout(scheduled_timers[i])
+    scheduled_timers = []
+
+    for (let i = 0; i < cleanup_callbacks.length; i++) {
+      try {
+        cleanup_callbacks[i]()
+      } catch {}
+    }
+    cleanup_callbacks = []
+
+    has_scheduled_subadmin_prewarm = false
+    has_scheduled_raster_prewarm = false
+    has_scheduled_stadester_prewarm = false
+
+    //Release multi-GB module-scoped native Buffers & open FDs so Vite in-process dev restarts never leak RAM
+    try { clearSubadminBinaryStore() } catch {}
+    try { closeAdm0EntityDetailFds() } catch {}
+    try { AtlasBordersService.clearCache() } catch {}
+    try { clearCompressedBordersCache() } catch {}
+    try { clearCompressedCitiesCache() } catch {}
+    try { clearBinaryDatasetStoreCache() } catch {}
+    try { clearStadesterLoaderCache() } catch {}
+    try { clearStadesterQueryCaches() } catch {}
+    try { clearCityMetadataCache() } catch {}
+    try { clearRasterV2RamCache() } catch {}
+    try { closeRasterPackStore() } catch {}
+    try { closeAllTimelapsePacks() } catch {}
+    try { clearRasterPyramidCaches() } catch {}
+    try { clearRasterCubeCaches() } catch {}
+    try { clearOverlayGraphServerCache() } catch {}
+    try { clearRsnaCache() } catch {}
+    try { clearHollingerVectorStore() } catch {}
+    void shutdownRasterPyramidWorkersAsync().catch(() => {})
+    void shutdownRasterCubeWorkersAsync().catch(() => {})
+
+    breakdown_cache.clear()
+    cached_layers_json = ''
+    cached_data_versions = null
   }
 
   ;(middleware as any).reloadLayersRegistry = function () {

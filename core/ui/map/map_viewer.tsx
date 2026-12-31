@@ -1618,28 +1618,32 @@ export let MapViewer: React.FC<MapViewerProps> = React.memo(function (arg0_props
     win_any.__borderRenderedYear = is_historical_borders_active
       ? (historical_borders_result.bordersData?.year ?? historical_borders_result.bordersData?.binary?.year ?? null)
       : null
-    let all_active_rasters_present = !Array.isArray(props.activeRasterEntries) || props.activeRasterEntries.every(
-      (arg0_e) => Boolean(arg0_e?.raster && arg0_e.raster.width > 0 && arg0_e.raster.height > 0 && !arg0_e.raster.isLodPreview)
-    )
-    win_any.__renderDriverStatus = {
-      borderTag: is_historical_borders_active
-        ? (historical_borders_result.bordersData?.tag ?? null)
-        : null,
-      borderValidFromTs: is_historical_borders_active
-        ? (historical_borders_result.bordersData?.binary?.valid_from_ts ?? null)
-        : null,
-      borderValidUntilTs: is_historical_borders_active
-        ? (historical_borders_result.bordersData?.binary?.valid_until_ts ?? null)
-        : null,
-      loadedRasterSig: pending_raster_sig,
-      multiRasterReady: Boolean(!props.isLoadingRaster && all_active_rasters_present),
-      nativeNamesReady: pending_native_names_ready,
-      stadesterBordersPending: Boolean(worker_result.isBordersPending),
-      stadesterExpectedYear: typeof worker_result.snappedYear === 'number'
-        ? worker_result.snappedYear
-        : expected_stadester_date.year,
-      stadesterTimelinePending: Boolean(worker_result.isTimelinePending),
-      stadesterViewportStreamPending: Boolean(worker_result.isViewportStreamPending),
+    if (is_render_driver) {
+      let all_active_rasters_present = !Array.isArray(props.activeRasterEntries) || props.activeRasterEntries.every(
+        (arg0_e) => Boolean(arg0_e?.raster && arg0_e.raster.width > 0 && arg0_e.raster.height > 0 && !arg0_e.raster.isLodPreview)
+      )
+      win_any.__renderDriverStatus = {
+        borderTag: is_historical_borders_active
+          ? (historical_borders_result.bordersData?.tag ?? null)
+          : null,
+        borderValidFromTs: is_historical_borders_active
+          ? (historical_borders_result.bordersData?.binary?.valid_from_ts ?? null)
+          : null,
+        borderValidUntilTs: is_historical_borders_active
+          ? (historical_borders_result.bordersData?.binary?.valid_until_ts ?? null)
+          : null,
+        loadedRasterSig: pending_raster_sig,
+        multiRasterReady: Boolean(!props.isLoadingRaster && all_active_rasters_present),
+        nativeNamesReady: pending_native_names_ready,
+        stadesterBordersPending: Boolean(worker_result.isBordersPending),
+        stadesterExpectedYear: typeof worker_result.snappedYear === 'number'
+          ? worker_result.snappedYear
+          : expected_stadester_date.year,
+        stadesterTimelinePending: Boolean(worker_result.isTimelinePending),
+        stadesterViewportStreamPending: Boolean(worker_result.isViewportStreamPending),
+      }
+    } else if (win_any.__renderDriverStatus) {
+      delete win_any.__renderDriverStatus
     }
     win_any.__hollingerVectorSnapYear = is_hollinger_vec_mode
       ? (hollinger_vector.snapYear ?? null)

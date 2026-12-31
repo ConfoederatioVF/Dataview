@@ -11,13 +11,12 @@
  * @module core/server/overlay_graph_refresh
  */
 
-import { spawn } from 'node:child_process'
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
 import { DEFAULT_RESOURCE_LIMITS_CONFIG, getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
 import type { OverlayGraphRegionPresetId } from '../framework/geopng/types.ts'
 import { getSubadminRefreshStatus } from './atlas_subadmin_refresh.ts'
+import { runBoundedCompilerSubprocessAsync } from './compiler_subprocess_utils.ts'
 import { loadOverlayGraphPrebakeSettings } from './overlay_graph_compiler.ts'
 import { clearRegionalMaskCaches } from './overlay_graph_region_mask.ts'
 import { clearStatisticalRegionsServerCache } from './overlay_graph_statistical_regions.ts'
@@ -662,40 +661,11 @@ function runCompilerSubprocessAsync (arg0_args: string[], arg1_below_normal: boo
   let below_normal = arg1_below_normal
 
   //Return statement
-  return new Promise<void>((arg0_resolve, arg1_reject) => {
-    let child = spawn(process.execPath, args, {
-      cwd: PROJECT_ROOT,
-      env: { ...process.env },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    if (child.pid && below_normal) {
-      try {
-        os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
-      } catch {}
-    }
-
-    let err_tail = ''
-    let onChunk = (arg0_buf: Buffer, arg1_is_err: boolean) => {
-      let text = arg0_buf.toString('utf8')
-      if (arg1_is_err)
-        err_tail = (err_tail + text).slice(-2000)
-      let lines = text.split(/\r?\n/)
-      for (let i = 0; i < lines.length; i++) {
-        let line = lines[i].trim()
-        if (line)
-          console.log(`[OverlayGraphCompile] ${line}`)
-      }
-    }
-
-    child.stdout?.on('data', (arg0_b: Buffer) => onChunk(arg0_b, false))
-    child.stderr?.on('data', (arg0_b: Buffer) => onChunk(arg0_b, true))
-    child.once('error', (arg0_err) => arg1_reject(arg0_err))
-    child.once('close', (arg0_code) => {
-      if (arg0_code === 0)
-        arg0_resolve()
-      else
-        arg1_reject(new Error(`compile_overlay_graph_cache exited with code ${arg0_code}${err_tail ? `: ${err_tail.trim()}` : ''}`))
-    })
+  return runBoundedCompilerSubprocessAsync({
+    args,
+    below_normal,
+    cwd: PROJECT_ROOT,
+    log_prefix: 'OverlayGraphCompile',
   })
 }
 

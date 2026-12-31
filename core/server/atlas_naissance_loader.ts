@@ -401,6 +401,7 @@ export let loadNaissance = function (arg0_file_path: string): Map<string, Naissa
       let leftover = ''
       let position = 0
 
+      try {
       while (position < file_size) {
         let bytes_to_read = Math.min(buffer_size, file_size - position)
         let bytes_read = fs.readSync(fd, buffer, 0, bytes_to_read, position)
@@ -493,7 +494,11 @@ export let loadNaissance = function (arg0_file_path: string): Map<string, Naissa
         }
       }
 
-      fs.closeSync(fd)
+      } finally {
+        try {
+          fs.closeSync(fd)
+        } catch {}
+      }
     } else {
       let raw = fs.readFileSync(file_path, 'utf-8')
       let parsed_data = JSON.parse(raw)

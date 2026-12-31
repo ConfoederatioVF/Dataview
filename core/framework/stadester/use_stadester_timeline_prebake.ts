@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N, type ProjectionType, type StadesterConfig } from '@framework/geopng/types.ts'
+import { isRenderDriverActiveInBrowser } from '@framework/video_render/video_render_port_guard.ts'
 import { getStadesterCacheVersion } from './stadester_cache_version.ts'
 import type { ScreenspaceFetchBudget } from './stadester_screenspace_cull.ts'
 import {
@@ -377,7 +378,7 @@ export function useStadesterTimelinePrebake (
     if (arg1_register_active && (!arg2_is_prefetch || !active_window_range_ref.current))
       active_window_range_ref.current = { end: e_y, key: pack_key, start: s_y }
 
-    let is_render_driver = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('render_driver') === '1'
+    let is_render_driver = isRenderDriverActiveInBrowser()
     p.workerRef.current.postMessage({
       bbox: effective_bbox_ref.current,
       borderDataset: border_dataset,
@@ -478,7 +479,7 @@ export function useStadesterTimelinePrebake (
       prebuilt_style_key_ref.current = cur_style_view_key
     }
 
-    let is_render_driver = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('render_driver') === '1'
+    let is_render_driver = isRenderDriverActiveInBrowser()
     if (!is_render_driver && (just_started_playing || in_flight_packs_ref.current.size > 0))
       p.workerRef.current.postMessage({ priorityYear: snapped_year, type: 'UPDATE_TIMELINE_PRIORITY_YEAR' } as WorkerInMessage)
 

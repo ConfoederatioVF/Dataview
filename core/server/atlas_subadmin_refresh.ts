@@ -1,8 +1,7 @@
-import { spawn } from 'node:child_process'
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
 import { DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG, DEFAULT_RESOURCE_LIMITS_CONFIG, getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { runBoundedCompilerSubprocessAsync } from './compiler_subprocess_utils.ts'
 import {
   clearSubadminBinaryStore,
   closeAdm0EntityDetailFds,
@@ -690,39 +689,11 @@ export function triggerSubadminRefreshAsync (arg0_options?: {
 
   active_compile_promise = (async () => {
     try {
-      await new Promise<void>((arg0_resolve, arg1_reject) => {
-        let child = spawn(process.execPath, spawn_args, {
-          cwd: project_root,
-          env: { ...process.env },
-          stdio: ['ignore', 'pipe', 'pipe'],
-        })
-        if (child.pid && limits.compiler_below_normal_priority !== false) {
-          try {
-            os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
-          } catch {}
-        }
-
-        let err_tail = ''
-        let onChunk = (arg0_buf: Buffer, arg1_is_err: boolean) => {
-          let text = arg0_buf.toString('utf8')
-          if (arg1_is_err)
-            err_tail = (err_tail + text).slice(-2000)
-          let lines = text.split(/\r?\n/)
-          for (let i = 0; i < lines.length; i++) {
-            let line = lines[i].trim()
-            if (line)
-              console.log(`[SubadminCompile] ${line}`)
-          }
-        }
-        child.stdout?.on('data', (arg0_b: Buffer) => onChunk(arg0_b, false))
-        child.stderr?.on('data', (arg0_b: Buffer) => onChunk(arg0_b, true))
-        child.once('error', (arg0_err) => arg1_reject(arg0_err))
-        child.once('close', (arg0_code) => {
-          if (arg0_code === 0)
-            arg0_resolve()
-          else
-            arg1_reject(new Error(`compile_atlas_subadmin exited with code ${arg0_code}${err_tail ? `: ${err_tail.trim()}` : ''}`))
-        })
+      await runBoundedCompilerSubprocessAsync({
+        args: spawn_args,
+        below_normal: limits.compiler_below_normal_priority !== false,
+        cwd: project_root,
+        log_prefix: 'SubadminCompile',
       })
 
       last_completed_at = new Date().toISOString()

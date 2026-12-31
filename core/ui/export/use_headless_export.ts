@@ -13,6 +13,7 @@ import { applyLayerLegend } from '@/framework/raster/legend_utils'
 import { fetchRasterKeyframe, fetchInterpolatedRasterAsync } from '@/framework/raster/raster_fetch_utils'
 import { resolveStadesterDateQuery } from '@/framework/stadester/stadester_utils'
 import { fetchStadesterWireBufferAsync } from '@/ui/map/use_stadester_cities'
+import { isVideoRenderAllowedInBrowser } from '@/framework/video_render/video_render_port_guard.ts'
 
 export interface UseHeadlessExportParams {
   activeLayer: ParsedDataLayer | null
@@ -71,7 +72,15 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
 
   //Function body
   useEffect(() => {
-    ; (window as any).__renderKeyframe = async (
+    if (typeof window === 'undefined')
+      return
+    if (!is_headless_export || !isVideoRenderAllowedInBrowser()) {
+      if ((window as any).__renderKeyframe)
+        delete (window as any).__renderKeyframe
+      return
+    }
+
+    let render_keyframe = async (
       arg0_layer_id: string,
       arg0_year: number,
       arg0_selectors?: Record<string, string | string[]>
@@ -219,6 +228,12 @@ export function useHeadlessExport (arg0_params: UseHeadlessExportParams): void {
       })
       await new Promise((arg0_res) => setTimeout(arg0_res, 40))
       return true
+    }
+
+    ;(window as any).__renderKeyframe = render_keyframe
+    return () => {
+      if ((window as any).__renderKeyframe === render_keyframe)
+        delete (window as any).__renderKeyframe
     }
   }, [active_layer, data_format, historical_borders_config, is_headless_export, layers, overlay_graph_enabled, raster_cache_ref, set_active_layer_id, set_active_variable_selectors, set_color_palette, set_invert_palette, set_legend_subtitle, set_legend_title, set_log_sigma, set_raster_a, set_raster_b, set_raster_version, set_scale_type, set_timeline_year, snap_to_keyframes, stadester_config])
 }

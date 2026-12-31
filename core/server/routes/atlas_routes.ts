@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 import { AtlasBordersService, registerAtlasCacheClearer } from '../AtlasBordersService.ts'
+import { safePipeFileToResponse, safeSendJsonError } from '../http_stream_utils.ts'
 import {
   buildAtlasTimelinePackAsync,
   buildAtlasTimelinePackKey,
@@ -47,6 +48,7 @@ interface InFlightBordersEntry {
 let atlas_response_lru = new Map<string, CachedBordersEntry>()
 let atlas_response_lru_bytes = 0
 let in_flight_atlas_requests = new Map<string, InFlightBordersEntry>()
+let in_flight_atlas_timelines = new Map<string, Promise<Buffer | null>>()
 
 /**
  * Clears the in-memory compressed/binary borders response cache.
@@ -65,6 +67,7 @@ registerAtlasCacheClearer(() => {
 })
 
 export interface AtlasRouteContext {
+  is_public?: boolean
   layers: Record<string, ParsedDataLayer>
   pathname: string
   query: ParsedUrlQuery
@@ -293,12 +296,13 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     pathname === '/atlas/subadmin/refresh' ||
     pathname === '/api/atlas/subadmin/refresh'
   ) {
-    let force_refresh = pathname.endsWith('/refresh') || query.refresh === '1' || query.refresh === 'true'
-    let wait_for_done = query.wait === '1' || query.wait === 'true'
+    let allow_mutation = !context.is_public
+    let force_refresh = allow_mutation && (pathname.endsWith('/refresh') || query.refresh === '1' || query.refresh === 'true')
+    let wait_for_done = allow_mutation && (query.wait === '1' || query.wait === 'true')
     if (wait_for_done) {
       void triggerSubadminRefreshAsync({ force: true, reason: 'api-refresh-wait' })
         .then((arg0_status) => {
-          if (!res.writableEnded) {
+          if (!res.writableEnded && !res.destroyed && !res.headersSent) {
             res.statusCode = 200
             res.setHeader('Content-Type', 'application/json')
             res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
@@ -306,11 +310,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
           }
         })
         .catch((arg0_err: any) => {
-          if (!res.writableEnded) {
-            res.statusCode = 500
-            res.setHeader('Content-Type', 'application/json')
-            res.end(JSON.stringify({ error: arg0_err?.message || 'Error refreshing subadmin caches' }))
-          }
+          safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error refreshing subadmin caches' })
         })
       return
     }
@@ -422,63 +422,73 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
       }
     }
 
-    let controller = new AbortController()
+    let client_aborted = false
     let onReqClose = () => {
-      if (!res.writableEnded)
-        controller.abort()
+      if (!res.writableFinished)
+        client_aborted = true
     }
-    req.once('close', onReqClose)
+    req.once('aborted', onReqClose)
+    res.once('close', onReqClose)
 
-    void buildAtlasTimelinePackAsync({
-      bbox,
-      dataset,
-      endYear: end_year,
-      getFullStateById: AtlasBordersService.getStateById,
-      getStateById: AtlasBordersService.getStateById,
-      maxFrames: max_frames,
-      minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
-      minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
-      minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
-      minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
-      signal: controller.signal,
-      startTs: start_ts,
-      startYear: start_year,
-      step,
-      subannual,
-      zoom,
-    })
-      .then(async (arg0_raw) => {
-        req.removeListener('close', onReqClose)
-        if (res.writableEnded || res.destroyed)
+    let shared_tl_promise = in_flight_atlas_timelines.get(tl_cache_key)
+    if (!shared_tl_promise) {
+      shared_tl_promise = buildAtlasTimelinePackAsync({
+        bbox,
+        dataset,
+        endYear: end_year,
+        getFullStateById: AtlasBordersService.getStateById,
+        getStateById: AtlasBordersService.getStateById,
+        maxFrames: max_frames,
+        minZoomAdm0: Number.isFinite(min_zoom_adm0) ? min_zoom_adm0 : undefined,
+        minZoomAdm1: Number.isFinite(min_zoom_adm1) ? min_zoom_adm1 : undefined,
+        minZoomAdm2: Number.isFinite(min_zoom_adm2) ? min_zoom_adm2 : undefined,
+        minZoomAdm3: Number.isFinite(min_zoom_adm3) ? min_zoom_adm3 : undefined,
+        startTs: start_ts,
+        startYear: start_year,
+        step,
+        subannual,
+        zoom,
+      })
+        .then(async (arg0_raw) => {
+          if (!arg0_raw)
+            return null
+          let wire_buf = arg0_raw
+          if (enc_mode === 'br')
+            wire_buf = await brotli_async(arg0_raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } })
+          else if (enc_mode === 'gzip')
+            wire_buf = await gzip_async(arg0_raw, { level: 4 })
+          if (wire_buf.byteLength <= 48*1024*1024) {
+            setAtlasResponseLru(tl_cache_key, {
+              content_type: 'application/octet-stream',
+              encoding: enc_mode === 'raw' ? undefined : enc_mode,
+              is_empty_warning: false,
+              payload: wire_buf,
+            })
+          }
+          return wire_buf
+        })
+        .finally(() => {
+          in_flight_atlas_timelines.delete(tl_cache_key)
+        })
+      in_flight_atlas_timelines.set(tl_cache_key, shared_tl_promise)
+    }
+
+    void shared_tl_promise
+      .then((arg0_wire_buf) => {
+        req.off('aborted', onReqClose)
+        res.off('close', onReqClose)
+        if (client_aborted || res.writableEnded || res.destroyed)
           return
-        if (!arg0_raw) {
-          res.statusCode = 404
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: 'Compiled timeline archive unavailable for dataset' }))
+        if (!arg0_wire_buf) {
+          safeSendJsonError(res, 404, { error: 'Compiled timeline archive unavailable for dataset' })
           return
         }
-        let wire_buf = arg0_raw
-        if (enc_mode === 'br')
-          wire_buf = await brotli_async(arg0_raw, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 4 } })
-        else if (enc_mode === 'gzip')
-          wire_buf = await gzip_async(arg0_raw, { level: 4 })
-        if (wire_buf.byteLength <= 48*1024*1024) {
-          setAtlasResponseLru(tl_cache_key, {
-            content_type: 'application/octet-stream',
-            encoding: enc_mode === 'raw' ? undefined : enc_mode,
-            is_empty_warning: false,
-            payload: wire_buf,
-          })
-        }
-        sendTimelineBuffer(wire_buf, enc_mode)
+        sendTimelineBuffer(arg0_wire_buf, enc_mode)
       })
       .catch((arg0_err: any) => {
-        req.removeListener('close', onReqClose)
-        if (!res.writableEnded && !res.destroyed) {
-          res.statusCode = 500
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: arg0_err?.message || 'Error building Atlas timeline pack' }))
-        }
+        req.off('aborted', onReqClose)
+        res.off('close', onReqClose)
+        safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error building Atlas timeline pack' })
       })
     return
   }
@@ -554,11 +564,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
           zoom,
         })
       } catch (arg0_err: any) {
-        if (!res.writableEnded) {
-          res.statusCode = 500
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: arg0_err?.message || 'Error streaming historical borders' }))
-        }
+        safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error streaming historical borders' })
       }
       return
     }
@@ -646,6 +652,7 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
         sendCachedEntry(cached)
         return
       }
+      atlas_response_lru_bytes = Math.max(0, atlas_response_lru_bytes - cached.payload.length)
       atlas_response_lru.delete(cache_key)
     }
 
@@ -786,19 +793,11 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
         if (client_aborted)
           return
         if (arg0_err?.name === 'AbortError') {
-          if (!res.writableEnded) {
-            res.statusCode = 503
-            res.setHeader('Content-Type', 'application/json')
-            res.end(JSON.stringify({ error: 'Request superseded; please retry' }))
-          }
+          safeSendJsonError(res, 503, { error: 'Request superseded; please retry' })
           return
         }
         console.error('[ApiMiddleware] Error querying historical borders:', arg0_err)
-        if (!res.writableEnded) {
-          res.statusCode = 500
-          res.setHeader('Content-Type', 'application/json')
-          res.end(JSON.stringify({ error: arg0_err?.message || 'Error fetching historical borders' }))
-        }
+        safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error fetching historical borders' })
       })
     return
   }
@@ -866,40 +865,22 @@ export function handleAtlasRoute (arg0_context: AtlasRouteContext): void {
     }
 
     let file_path = target_layer.filepath_template
-    if (!file_path || !fs.existsSync(file_path)) {
-      res.statusCode = 404
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: `File not found on disk for layer: ${layer_id}` }))
+    if (!file_path) {
+      safeSendJsonError(res, 404, { error: `File not found on disk for layer: ${layer_id}` })
       return
     }
 
-    try {
-      let stats = fs.statSync(file_path)
-      let etag = `"${layer_id}-${stats.mtimeMs}"`
-      if (req.headers['if-none-match'] === etag) {
-        res.statusCode = 304
-        res.end()
-        return
-      }
-
-      res.statusCode = 200
-      res.setHeader('Content-Type', file_path.endsWith('.geojson') || file_path.endsWith('.json') || file_path.endsWith('.naissance') ? 'application/json' : 'application/octet-stream')
-      res.setHeader('Content-Length', stats.size)
-      res.setHeader('ETag', etag)
-      res.setHeader('Cache-Control', 'public, max-age=86400')
-
-      let stream = fs.createReadStream(file_path)
-      stream.pipe(res)
-      return
-    } catch (arg0_err: any) {
-      console.error('[ApiMiddleware] Error streaming static GIS file:', arg0_err)
-      res.statusCode = 500
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: 'Failed to stream static GIS file' }))
-      return
-    }
+    let content_type = (file_path.endsWith('.geojson') || file_path.endsWith('.json') || file_path.endsWith('.naissance'))
+      ? 'application/json'
+      : 'application/octet-stream'
+    safePipeFileToResponse(file_path, req, res, {
+      cache_control: 'public, max-age=86400',
+      content_type: content_type,
+    })
+    return
   }
 
-  //Return statement
+  //Fallback: never leave unmatched /api/atlas/* or /api/gis/* requests hanging open
+  safeSendJsonError(res, 404, { error: `Unknown Atlas/GIS route: ${pathname}` })
   return
 }

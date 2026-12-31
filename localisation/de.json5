@@ -772,6 +772,7 @@
     confirmQuitLocked: 'Modus [£1£] ist gesperrt. Erneut [Q] oder [Strg+C] innerhalb von £2£s zum Beenden drücken.',
     crashDetectedOom: 'Fataler JavaScript-Speicherüberlauf erkannt (£1£). Neustart von £2£ (#£3£) in £4£s...',
     crashDetectedUnexpected: 'Unerwartetes Dienstende (£1£). Persistenter Neustart von £2£ (#£3£) in £4£s...',
+    crashDetectedUnresponsive: 'Dienst reagiert nicht mehr (£1£). Watchdog startet £2£ (#£3£) in £4£s neu...',
     distMissingRebuild: 'Produktionspaket in dist/ fehlt. Erstellung wird zuerst ausgeführt...',
     exitedWithError: 'Dienst beendet mit £1£ (automatischer Neustart deaktiviert).',
     heapPortInfo: '£1£ GB V8-Heap • Port £2£ • GMT+0',

@@ -53,7 +53,7 @@ export let DEFAULT_URL_ROUTING_CONFIG: UrlRoutingConfig = {
 
 export let HASH_TOKEN_REGEX = /^[A-Za-z0-9]{8,24}$/
 
-let INTERNAL_QUERY_KEYS = new Set<string>(['export_mode', 'og_capture'])
+let INTERNAL_QUERY_KEYS = new Set<string>(['export_mode', 'og_capture', 'render_driver'])
 
 let SHA256_INIT: number[] = [
   0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a,
@@ -351,7 +351,7 @@ function rightRotate32 (arg0_value: number, arg1_bits: number): number {
 /**
  * Validates and sanitises a relative semantic map path (`/@lat,lng,zoomz?...`) for hash storage.
  * Rejects absolute URLs, open redirects, control characters, oversized payloads, and strips
- * internal rendering flags (`export_mode`, `og_capture`).
+ * internal rendering flags (`export_mode`, `og_capture`, `render_driver`).
  *
  * @param {string} arg0_raw_path
  * @param {number} [arg1_max_length=4096]

@@ -404,6 +404,48 @@ export function saveRefreshManifest (arg0_manifest: RefreshManifestFile, arg1_ma
 }
 
 
+let cached_core_layer_paths: {
+  config_dir: string
+  config_mtime_sig: string
+  layers: Map<string, { dirs: string[]; sample_files: string[]; year_count: number }>
+} | null = null
+
+
+/**
+ * Computes a lightweight mtime signature over `common/layers/*.json5` so periodic freshness ticks
+ * avoid calling uncached synchronous `loadAndParseLayers()` on the main event loop every 30 s.
+ *
+ * @param {string} arg0_config_dir
+ *
+ * @returns {string}
+ */
+function readLayersConfigMtimeSig (arg0_config_dir: string): string {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+
+  //Declare local instance variables
+  let layers_dir = path.join(config_dir, 'layers')
+  let parts: string[] = []
+
+  //Function body
+  try {
+    let entries = fs.readdirSync(layers_dir).sort()
+    for (let i = 0; i < entries.length; i++) {
+      let name = entries[i]
+      if (!name.endsWith('.json5') && !name.endsWith('.json'))
+        continue
+      try {
+        let st = fs.statSync(path.join(layers_dir, name))
+        parts.push(`${name}:${Math.round(st.mtimeMs)}:${st.size}`)
+      } catch {}
+    }
+  } catch {}
+
+  //Return statement
+  return parts.join('|')
+}
+
+
 /**
  * Computes fast directory/file freshness signatures for GDP, population, and Gini source rasters.
  *
@@ -442,41 +484,62 @@ function collectCoreRastersSig (
   let target_ids = [raster_layers.gdp, raster_layers.population, raster_layers.gini]
 
   try {
-    let registry = loadAndParseLayers(config_dir)
+    let cfg_sig = readLayersConfigMtimeSig(config_dir)
+    if (
+      force ||
+      !cached_core_layer_paths ||
+      cached_core_layer_paths.config_dir !== config_dir ||
+      cached_core_layer_paths.config_mtime_sig !== cfg_sig
+    ) {
+      let registry = loadAndParseLayers(config_dir)
+      let mapped = new Map<string, { dirs: string[]; sample_files: string[]; year_count: number }>()
+      for (let i = 0; i < target_ids.length; i++) {
+        let lid = target_ids[i]
+        let layer = registry.layers[lid]
+        let layer_dirs = new Set<string>()
+        let sample_files: string[] = []
+        let year_count = 0
+        if (layer && Array.isArray(layer.available_years) && layer.available_years.length > 0) {
+          let yrs = layer.available_years
+          year_count = yrs.length
+          let first_f = registry.file_cache.get(`${layer.id}:${Math.trunc(yrs[0])}`)
+          let mid_f = registry.file_cache.get(`${layer.id}:${Math.trunc(yrs[yrs.length >>> 1])}`)
+          let last_f = registry.file_cache.get(`${layer.id}:${Math.trunc(yrs[yrs.length - 1])}`)
+          if (typeof first_f === 'string') {
+            layer_dirs.add(path.dirname(first_f))
+            sample_files.push(first_f)
+          }
+          if (typeof mid_f === 'string') {
+            layer_dirs.add(path.dirname(mid_f))
+            sample_files.push(mid_f)
+          }
+          if (typeof last_f === 'string') {
+            layer_dirs.add(path.dirname(last_f))
+            sample_files.push(last_f)
+          }
+        }
+        mapped.set(lid, { dirs: Array.from(layer_dirs), sample_files, year_count })
+      }
+      cached_core_layer_paths = { config_dir, config_mtime_sig: cfg_sig, layers: mapped }
+    }
+
     for (let i = 0; i < target_ids.length; i++) {
       let lid = target_ids[i]
-      let layer = registry.layers[lid]
-      let layer_dirs = new Set<string>()
-      let sample_files: string[] = []
-      if (layer && Array.isArray(layer.available_years) && layer.available_years.length > 0) {
-        let yrs = layer.available_years
-        let first_f = registry.file_cache.get(`${layer.id}:${Math.trunc(yrs[0])}`)
-        let mid_f = registry.file_cache.get(`${layer.id}:${Math.trunc(yrs[yrs.length >>> 1])}`)
-        let last_f = registry.file_cache.get(`${layer.id}:${Math.trunc(yrs[yrs.length - 1])}`)
-        if (typeof first_f === 'string') {
-          layer_dirs.add(path.dirname(first_f))
-          sample_files.push(first_f)
-        }
-        if (typeof mid_f === 'string') {
-          layer_dirs.add(path.dirname(mid_f))
-          sample_files.push(mid_f)
-        }
-        if (typeof last_f === 'string') {
-          layer_dirs.add(path.dirname(last_f))
-          sample_files.push(last_f)
-        }
-        parts.push(`${lid}:n=${yrs.length}`)
-      }
-      layer_dirs.forEach((arg0_dir) => {
-        let ds = readFileStatSig(arg0_dir)
+      let cached_layer = cached_core_layer_paths.layers.get(lid)
+      if (!cached_layer)
+        continue
+      if (cached_layer.year_count > 0)
+        parts.push(`${lid}:n=${cached_layer.year_count}`)
+      for (let d = 0; d < cached_layer.dirs.length; d++) {
+        let ds = readFileStatSig(cached_layer.dirs[d])
         if (ds) {
           if (ds.mtime_ms > max_mtime_ms)
             max_mtime_ms = ds.mtime_ms
           parts.push(`d=${ds.mtime_ms}`)
         }
-      })
-      for (let x = 0; x < sample_files.length; x++) {
-        let fsig = readFileStatSig(sample_files[x])
+      }
+      for (let x = 0; x < cached_layer.sample_files.length; x++) {
+        let fsig = readFileStatSig(cached_layer.sample_files[x])
         if (fsig) {
           if (fsig.mtime_ms > max_mtime_ms)
             max_mtime_ms = fsig.mtime_ms

@@ -1,7 +1,7 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { Worker } from 'node:worker_threads'
+import { isMainThread, Worker } from 'node:worker_threads'
 import {
   DEFAULT_RESOURCE_LIMITS_CONFIG,
   DEFAULT_STADESTER_SCALING_CONFIG,
@@ -46,6 +46,22 @@ let compiler_yield_sab = new Int32Array(new SharedArrayBuffer(4))
 let in_flight_bg_compiles = new Map<string, Promise<BinaryDatasetStore | null>>()
 let in_flight_disk_loads = new Map<string, Promise<BinaryDatasetStore | null>>()
 let on_store_swapped_listeners = new Set<(arg0_dataset_stem: string) => void>()
+
+/**
+ * Clears all in-memory Stadestér columnar binary stores and closes pooled detail-pack FDs
+ * (invoked during Vite server shutdown/restart so abandoned ESM modules do not retain GBs of Buffers).
+ *
+ * @returns {void}
+ */
+export function clearBinaryDatasetStoreCache (): void {
+  //Function body
+  binary_store_cache.clear()
+  binary_store_hot_sig.clear()
+  binary_store_last_check_ms.clear()
+  in_flight_disk_loads.clear()
+  closeDetailPackFdPool()
+}
+
 
 /**
  * Registers a callback notified whenever a background compilation atomically swaps a refreshed binary store into RAM.
@@ -270,7 +286,9 @@ function applyCompilerResourceLimits (): {
   let thin_rel_tol = scaling.timeseries_log_thin_rel_tol ?? DEFAULT_STADESTER_SCALING_CONFIG.timeseries_log_thin_rel_tol
 
   //Function body
-  if (use_below_normal) {
+  //Only lower OS priority in standalone CLI compiler processes — never downgrade the live Vite HTTP server!
+  let is_cli_compiler = isMainThread && /compile_stadester/i.test(String(process.argv[1] || ''))
+  if (use_below_normal && is_cli_compiler) {
     try {
       os.setPriority(process.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
     } catch {}
@@ -978,29 +996,30 @@ function triggerBackgroundCompileWorker (
           workerData: { dataset_name: clean_stem },
         })
         let settled = false
-        w.on('message', (arg0_msg: any) => {
+        let settleWorker = (arg0_err?: Error) => {
           if (settled)
             return
           settled = true
-          if (arg0_msg && arg0_msg.ok)
-            arg0_resolve()
+          void w.terminate().catch(() => {})
+          if (arg0_err)
+            arg1_reject(arg0_err)
           else
-            arg1_reject(new Error(arg0_msg?.error || `Background compiler failed for ${clean_stem}`))
+            arg0_resolve()
+        }
+        w.on('message', (arg0_msg: any) => {
+          if (arg0_msg && arg0_msg.ok)
+            settleWorker()
+          else
+            settleWorker(new Error(arg0_msg?.error || `Background compiler failed for ${clean_stem}`))
         })
         w.on('error', (arg0_err) => {
-          if (!settled) {
-            settled = true
-            arg1_reject(arg0_err)
-          }
+          settleWorker(arg0_err instanceof Error ? arg0_err : new Error(String(arg0_err)))
         })
         w.on('exit', (arg0_code) => {
-          if (!settled) {
-            settled = true
-            if (arg0_code === 0)
-              arg0_resolve()
-            else
-              arg1_reject(new Error(`Background compiler exited with code ${arg0_code} for ${clean_stem}`))
-          }
+          if (arg0_code === 0)
+            settleWorker()
+          else
+            settleWorker(new Error(`Background compiler exited with code ${arg0_code} for ${clean_stem}`))
         })
       })
 

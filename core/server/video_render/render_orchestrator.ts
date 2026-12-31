@@ -20,6 +20,7 @@ import {
   type VideoRenderFormat,
 } from '../../../common/video_render/video_render.ts'
 import { CommonDefines } from '../common_defines.ts'
+import { extractPortFromUrl, isVideoRenderPort } from '../../framework/video_render/video_render_port_guard.ts'
 import {
   assembleChunkFromSlices,
   loadOrCreateRenderManifest,
@@ -83,8 +84,8 @@ export interface RenderRegionJobResult {
 
 
 /**
- * Starts an isolated production `vite preview` server bound to `127.0.0.1:0` serving `dist/`
- * and the full Dataview backend API middleware.
+ * Starts an isolated production `vite preview` server bound strictly to `127.0.0.1:15001`
+ * (or the configured `video_render_port`) serving `dist/` and the full Dataview backend API middleware.
  *
  * @param {string} arg0_root_dir
  *
@@ -96,28 +97,37 @@ export async function startIsolatedPreviewServer (
   //Convert from parameters
   let root_dir = path.resolve(arg0_root_dir)
   let dist_index = path.join(root_dir, 'dist', 'index.html')
+  let render_port = CommonDefines.getVideoRenderPort(path.join(root_dir, 'common'))
 
   //Guard clauses
   if (!fs.existsSync(dist_index))
     throw new Error(`[RenderOrchestrator] Production build not found at ${dist_index}. Run "npm run build" first.`)
 
   //Function body
-  let srv = await preview({
-    configFile: path.join(root_dir, 'vite.config.ts'),
-    logLevel: 'error',
-    preview: {
-      host: '127.0.0.1',
-      open: false,
-      port: 0,
-      strictPort: false,
-    },
-    root: root_dir,
-  })
+  let srv: PreviewServer
+  try {
+    srv = await preview({
+      configFile: path.join(root_dir, 'vite.config.ts'),
+      logLevel: 'error',
+      preview: {
+        host: '127.0.0.1',
+        open: false,
+        port: render_port,
+        strictPort: true,
+      },
+      root: root_dir,
+    })
+  } catch (arg0_err: any) {
+    throw new Error(
+      `[RenderOrchestrator] Failed binding isolated render server to 127.0.0.1:${render_port} (${arg0_err?.message || arg0_err}). ` +
+      `Free port ${render_port} or pass --server-url http://127.0.0.1:${render_port}.`
+    )
+  }
 
   let addr = srv.httpServer.address()
   let port = (addr && typeof addr === 'object' && addr.port)
     ? addr.port
-    : CommonDefines.getPort(path.join(root_dir, 'common'))
+    : render_port
   let origin = `http://127.0.0.1:${port}`
 
   //Prewarm `/api/layers` registry before spawning parallel Chrome workers
@@ -231,10 +241,14 @@ export async function runRegionRenderJob (arg0_options: RenderRegionJobOptions):
 
   let preview_server: PreviewServer | null = null
   let dataview_origin = opts.serverUrl || ''
+  let required_render_port = CommonDefines.getVideoRenderPort(path.join(root_dir, 'common'))
   let frame_server = new RenderFrameServer(tile_cache_dir)
   let pool: RenderWorkerPool | null = null
   let worker_result: RenderWorkerPoolResult | null = null
   let slices_tmp_dir = path.join(output_dir, '_slices_tmp')
+
+  if (dataview_origin && !isVideoRenderPort(extractPortFromUrl(dataview_origin), required_render_port))
+    throw new Error(`[RenderOrchestrator] Video render pathways are disabled unless the port is set to ${required_render_port} (got --server-url "${dataview_origin}").`)
 
   try {
     if (!dataview_origin) {

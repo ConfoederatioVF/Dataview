@@ -52,6 +52,7 @@ import {
   getRegisteredOverlayWindowHandles,
   RenderFrameCompositor,
 } from './render_frame_compositor.ts'
+import { isVideoRenderAllowedInBrowser } from './video_render_port_guard.ts'
 
 export interface UseRenderDriverOptions {
   activeLayerId: string | null
@@ -312,7 +313,7 @@ export function useRenderDriver (arg0_options: UseRenderDriverOptions): void {
 
   //Function body
   useEffect(() => {
-    if (!opts_ref.current.isRenderDriver || typeof window === 'undefined')
+    if (!opts_ref.current.isRenderDriver || !isVideoRenderAllowedInBrowser() || typeof window === 'undefined')
       return
 
     let readDiagnostics = (): RenderDriverDiagnostics => {

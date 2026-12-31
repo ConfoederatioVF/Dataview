@@ -40,7 +40,9 @@ export interface GeomLodArchive {
   archive_version: number
   file_path: string
   fh: fsp.FileHandle | null
+  fh_close_pending: boolean
   fh_promise: Promise<fsp.FileHandle> | null
+  fh_readers: number
   geom_bbox: Float32Array
   geom_count: number
   geom_delta_bytes: Uint32Array
@@ -318,21 +320,51 @@ export function resolveSubadminCitationsCached (arg0_raw_source?: string | numbe
  *
  * @returns {void}
  */
+/**
+ * Safely retires an archive's async FileHandle, deferring closure if active readers are in flight
+ * and closing any pending open handle cleanly if it resolves after retirement.
+ *
+ * @param {GeomLodArchive} arg0_arch
+ *
+ * @returns {void}
+ */
+export function retireArchiveFileHandle (arg0_arch: GeomLodArchive): void {
+  //Convert from parameters
+  let arch = arg0_arch
+
+  //Function body
+  if (arch.fh) {
+    if (arch.fh_readers > 0) {
+      arch.fh_close_pending = true
+    } else {
+      let closing = arch.fh
+      arch.fh = null
+      arch.fh_promise = null
+      arch.fh_close_pending = false
+      closing.close().catch(() => {})
+    }
+    return
+  }
+
+  if (arch.fh_promise) {
+    let pending = arch.fh_promise
+    arch.fh_promise = null
+    arch.fh_close_pending = false
+    pending.then((arg0_fh) => {
+      arg0_fh.close().catch(() => {})
+    }).catch(() => {})
+  }
+}
+
+
 export function closeSubadminFileHandles (arg0_levels?: SubadminArchiveLevel[]): void {
   let targets = (arg0_levels && arg0_levels.length > 0) ? arg0_levels : ALL_ARCHIVE_LEVELS
   for (let i = 0; i < targets.length; i++) {
     let lvl = cached_levels[targets[i]]
     if (!lvl)
       continue
-    for (let a = 0; a < lvl.geom_archives.length; a++) {
-      let arch = lvl.geom_archives[a]
-      if (arch.fh) {
-        let closing = arch.fh
-        arch.fh = null
-        arch.fh_promise = null
-        closing.close().catch(() => {})
-      }
-    }
+    for (let a = 0; a < lvl.geom_archives.length; a++)
+      retireArchiveFileHandle(lvl.geom_archives[a])
   }
 }
 
@@ -345,7 +377,6 @@ export function clearSubadminBinaryStore (): void {
       continue
     for (let a = 0; a < lvl.geom_archives.length; a++) {
       let arch = lvl.geom_archives[a]
-      arch.fh_promise = null
       arch.in_flight_pages.clear()
       arch.loaded_pages.fill(undefined)
       arch.resident_pages = null
@@ -476,7 +507,9 @@ function buildGeomArchiveDescriptor (
     archive_version: arg2_version,
     file_path: arg0_file_path,
     fh: arg7_fh,
+    fh_close_pending: false,
     fh_promise: arg7_fh ? Promise.resolve(arg7_fh) : null,
+    fh_readers: 0,
     geom_bbox,
     geom_count: gc,
     geom_delta_bytes,
@@ -505,41 +538,44 @@ function buildGeomArchiveDescriptor (
 function openGeomArchive (arg0_file_path: string, arg1_lod_idx: 0 | 1 | 2 | 3, arg2_prewarm_lod0: boolean): GeomLodArchive {
   let buf_header = Buffer.allocUnsafe(DVG2_HEADER_BYTES)
   let fd = fs.openSync(arg0_file_path, 'r')
-  fs.readSync(fd, buf_header, 0, DVG2_HEADER_BYTES, 0)
+  try {
+    fs.readSync(fd, buf_header, 0, DVG2_HEADER_BYTES, 0)
 
-  let magic = buf_header.readUInt32LE(0)
-  let version = buf_header.readUInt32LE(4)
-  if (magic !== DVG2_MAGIC || (version !== DVG2_VERSION && version !== DVG3_VERSION)) {
-    fs.closeSync(fd)
-    throw new Error(`Invalid DVG archive ${arg0_file_path} (v=${version})`)
-  }
+    let magic = buf_header.readUInt32LE(0)
+    let version = buf_header.readUInt32LE(4)
+    if (magic !== DVG2_MAGIC || (version !== DVG2_VERSION && version !== DVG3_VERSION))
+      throw new Error(`Invalid DVG archive ${arg0_file_path} (v=${version})`)
 
-  let geom_count = buf_header.readUInt32LE(12)
-  let page_count = buf_header.readUInt32LE(16)
-  let dir_stride = version >= DVG3_VERSION ? DVG3_DIR_ENTRY_BYTES : 40
-  let dir_bytes = geom_count * dir_stride + page_count * 12
-  let dir_buf = Buffer.from(new ArrayBuffer(dir_bytes))
-  fs.readSync(fd, dir_buf, 0, dir_bytes, DVG2_HEADER_BYTES)
+    let geom_count = buf_header.readUInt32LE(12)
+    let page_count = buf_header.readUInt32LE(16)
+    let dir_stride = version >= DVG3_VERSION ? DVG3_DIR_ENTRY_BYTES : 40
+    let dir_bytes = geom_count * dir_stride + page_count * 12
+    let dir_buf = Buffer.from(new ArrayBuffer(dir_bytes))
+    fs.readSync(fd, dir_buf, 0, dir_bytes, DVG2_HEADER_BYTES)
 
-  let arch = buildGeomArchiveDescriptor(arg0_file_path, arg1_lod_idx, version, geom_count, page_count, dir_buf, null, null)
-  if (arg1_lod_idx === 0 && arg2_prewarm_lod0 && page_count > 0) {
-    let data_start = arch.page_file_off[0]
-    let last_end = arch.page_file_off[page_count - 1] + arch.page_byte_len[page_count - 1]
-    let all_len = last_end - data_start
-    let all_buf = Buffer.from(new ArrayBuffer(all_len))
-    fs.readSync(fd, all_buf, 0, all_len, data_start)
-    let resident_pages = new Array<LoadedGeomPage>(page_count)
-    for (let p = 0; p < page_count; p++) {
-      let rel = arch.page_file_off[p] - data_start
-      let p_len = arch.page_byte_len[p]
-      let wrapped = wrapLoadedPage(all_buf.subarray(rel, rel + p_len))
-      resident_pages[p] = wrapped
-      arch.loaded_pages[p] = wrapped
+    let arch = buildGeomArchiveDescriptor(arg0_file_path, arg1_lod_idx, version, geom_count, page_count, dir_buf, null, null)
+    if (arg1_lod_idx === 0 && arg2_prewarm_lod0 && page_count > 0) {
+      let data_start = arch.page_file_off[0]
+      let last_end = arch.page_file_off[page_count - 1] + arch.page_byte_len[page_count - 1]
+      let all_len = last_end - data_start
+      let all_buf = Buffer.from(new ArrayBuffer(all_len))
+      fs.readSync(fd, all_buf, 0, all_len, data_start)
+      let resident_pages = new Array<LoadedGeomPage>(page_count)
+      for (let p = 0; p < page_count; p++) {
+        let rel = arch.page_file_off[p] - data_start
+        let p_len = arch.page_byte_len[p]
+        let wrapped = wrapLoadedPage(all_buf.subarray(rel, rel + p_len))
+        resident_pages[p] = wrapped
+        arch.loaded_pages[p] = wrapped
+      }
+      arch.resident_pages = resident_pages
     }
-    arch.resident_pages = resident_pages
+    return arch
+  } finally {
+    try {
+      fs.closeSync(fd)
+    } catch {}
   }
-  fs.closeSync(fd)
-  return arch
 }
 
 /**

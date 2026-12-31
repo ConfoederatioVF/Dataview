@@ -15,6 +15,10 @@ import {
   formatHashUrlPath,
   isShareableMapPathname,
 } from './url_state.ts'
+import {
+  isHeadlessExportActiveInBrowser,
+  isRenderDriverActiveInBrowser,
+} from '../video_render/video_render_port_guard.ts'
 
 export interface InitialClientUrlResolution {
   hash: string | null
@@ -268,8 +272,9 @@ export function resolveInitialClientUrl (): InitialClientUrlResolution {
   let search_params = new URLSearchParams(raw_search)
 
   //Function body
-  //1. Strict bypass for headless video timelapse exports and OG screenshot captures
-  if (search_params.get('export_mode') === '1' || search_params.get('og_capture') === '1') {
+  //1. Strict bypass for OG screenshot captures and port-gated headless video render pathways
+  let is_video_render_bypass = isHeadlessExportActiveInBrowser(raw_search) || isRenderDriverActiveInBrowser(raw_search)
+  if (is_video_render_bypass || search_params.get('og_capture') === '1') {
     return {
       hash: null,
       hashNotFound: false,

@@ -188,8 +188,13 @@ export function isFileCacheStale (arg0_source_path: string, arg1_cache_path: str
     //3. Check cached BMP dimensions against configured resolution
     hdr = Buffer.alloc(26)
     fd = fs.openSync(cache_path, 'r')
-    fs.readSync(fd, hdr, 0, 26, 0)
-    fs.closeSync(fd)
+    try {
+      fs.readSync(fd, hdr, 0, 26, 0)
+    } finally {
+      try {
+        fs.closeSync(fd)
+      } catch {}
+    }
 
     if (hdr.readUInt16LE(0) === 0x4D42) {
       let bmp_w = hdr.readInt32LE(18)
@@ -418,6 +423,7 @@ export function runNativeRasterReader (arg0_options: {
       encoding: 'utf8',
       input: buf,
       maxBuffer: 10*1024*1024,
+      timeout: 30000,
       windowsHide: true,
     })
 
@@ -483,9 +489,14 @@ export function writeFloat32AsBmp (
 
     pixel_buf = Buffer.from(data.buffer, data.byteOffset, data.byteLength)
     fd = fs.openSync(filepath, 'w')
-    fs.writeSync(fd, hdr, 0, 64)
-    fs.writeSync(fd, pixel_buf, 0, pixel_buf.length)
-    fs.closeSync(fd)
+    try {
+      fs.writeSync(fd, hdr, 0, 64)
+      fs.writeSync(fd, pixel_buf, 0, pixel_buf.length)
+    } finally {
+      try {
+        fs.closeSync(fd)
+      } catch {}
+    }
 
     //Return statement
     return true

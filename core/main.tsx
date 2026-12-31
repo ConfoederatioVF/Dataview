@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { STADESTER_CONFIG } from '@common'
+import '@common/defines/common_defines_client'
 import '@common/url/url_ids_client'
 import { LocalisationProvider } from '@localisation'
 import './index.css'

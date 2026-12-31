@@ -1,4 +1,6 @@
 import type { IncomingMessage, ServerResponse } from 'http'
+import zlib from 'zlib'
+import { safeSendJsonError } from '../http_stream_utils.ts'
 import {
   getRsnaCatalog,
   getRsnaGeometriesGzip,
@@ -40,8 +42,9 @@ function readQueryParam (arg0_query: any, arg1_key: string): string {
  * @param {RsnaRouteContext} arg0_ctx
  */
 export function handleRsnaRoute (arg0_ctx: RsnaRouteContext): void {
-  let { pathname, query, res } = arg0_ctx
+  let { pathname, query, req, res } = arg0_ctx
 
+  try {
   if (pathname === '/api/rsna/by-state') {
     let state_id = readQueryParam(query, 'state_id')
     if (!state_id) {
@@ -90,11 +93,19 @@ export function handleRsnaRoute (arg0_ctx: RsnaRouteContext): void {
       res.end(JSON.stringify({ error: 'rSNA geometries not yet built.' }))
       return
     }
+    let accept_encoding = String(req.headers['accept-encoding'] || '')
     res.statusCode = 200
     res.setHeader('Content-Type', 'application/json')
-    res.setHeader('Content-Encoding', 'gzip')
-    res.setHeader('Content-Length', gz.length)
-    res.end(gz)
+    res.setHeader('Vary', 'Accept-Encoding')
+    if (accept_encoding.includes('gzip')) {
+      res.setHeader('Content-Encoding', 'gzip')
+      res.setHeader('Content-Length', gz.length)
+      res.end(gz)
+    } else {
+      let raw = zlib.gunzipSync(gz)
+      res.setHeader('Content-Length', raw.length)
+      res.end(raw)
+    }
     return
   }
 
@@ -143,4 +154,8 @@ export function handleRsnaRoute (arg0_ctx: RsnaRouteContext): void {
   res.statusCode = 404
   res.setHeader('Content-Type', 'application/json')
   res.end(JSON.stringify({ error: 'Unknown rSNA endpoint.' }))
+  } catch (arg0_err) {
+    console.error(`[RsnaRoutes] Failed handling ${pathname}:`, arg0_err)
+    safeSendJsonError(res, 500, { error: 'Internal server error handling rSNA route.' })
+  }
 }

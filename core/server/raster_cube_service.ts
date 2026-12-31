@@ -43,7 +43,9 @@ interface MtimeCacheEntry {
 }
 
 interface PoolSlot {
+  active_reject?: ((arg0_err: Error) => void) | null
   busy: boolean
+  dead: boolean
   worker: Worker
 }
 
@@ -65,6 +67,11 @@ let in_flight_compiles = new Map<string, Promise<DecodedRasterCube | null>>()
 let in_flight_loads = new Map<string, Promise<DecodedRasterCube | null>>()
 let pool_idle_timer: NodeJS.Timeout | null = null
 let pool_slots: PoolSlot[] = []
+let pool_slot_waiters: Array<{
+  max_workers: number
+  resolve: (arg0_slot: PoolSlot | null) => void
+  worker_url: URL
+}> = []
 let sector_cube_lru = new Map<string, DecodedRasterCube>()
 let sector_mtime_cache = new Map<number, MtimeCacheEntry>()
 
@@ -609,8 +616,22 @@ export async function shutdownRasterCubeWorkersAsync (): Promise<void> {
     clearTimeout(pool_idle_timer)
     pool_idle_timer = null
   }
+  let pending_waiters = pool_slot_waiters
+  pool_slot_waiters = []
+  for (let i = 0; i < pending_waiters.length; i++)
+    pending_waiters[i].resolve(null)
+
   let to_close = pool_slots
   pool_slots = []
+  for (let i = 0; i < to_close.length; i++) {
+    let s = to_close[i]
+    s.dead = true
+    if (s.active_reject) {
+      let rej = s.active_reject
+      s.active_reject = null
+      rej(new Error('Raster cube worker pool shut down'))
+    }
+  }
   await Promise.all(to_close.map((arg0_slot) => arg0_slot.worker.terminate().catch(() => {})))
 }
 
@@ -813,6 +834,83 @@ function raceWithAbort<T> (arg0_promise: Promise<T>, arg1_signal?: AbortSignal):
 }
 
 /**
+ * Creates a supervised decode worker slot with permanent error/exit eviction listeners.
+ *
+ * @param {URL} arg0_worker_url
+ *
+ * @returns {PoolSlot}
+ */
+function createCubeWorkerSlot (arg0_worker_url: URL): PoolSlot {
+  //Convert from parameters
+  let worker_url = arg0_worker_url
+
+  //Declare local instance variables
+  let w = new Worker(worker_url)
+  let slot: PoolSlot = {
+    active_reject: null,
+    busy: false,
+    dead: false,
+    worker: w,
+  }
+
+  //Function body
+  if (typeof w.unref === 'function')
+    w.unref()
+
+  let evictDeadSlot = (arg0_reason: string) => {
+    if (slot.dead)
+      return
+    slot.dead = true
+    let idx = pool_slots.indexOf(slot)
+    if (idx !== -1)
+      pool_slots.splice(idx, 1)
+    let reject_active = slot.active_reject
+    slot.active_reject = null
+    slot.busy = false
+    if (reject_active)
+      reject_active(new Error(arg0_reason))
+    pumpCubeSlotWaiters()
+  }
+
+  w.on('error', (arg0_err) => {
+    console.warn('[RasterCubeService] Worker thread error; evicting slot:', arg0_err)
+    evictDeadSlot(String(arg0_err))
+  })
+  w.on('exit', (arg0_code) => {
+    evictDeadSlot(`Cube worker exited with code ${arg0_code}`)
+  })
+
+  //Return statement
+  return slot
+}
+
+
+/**
+ * Dispatches queued cube-decode waiters synchronously while marking slots busy before handoff.
+ *
+ * @returns {void}
+ */
+function pumpCubeSlotWaiters (): void {
+  //Function body
+  for (; pool_slot_waiters.length > 0; ) {
+    let free = pool_slots.find((arg0_s) => !arg0_s.busy && !arg0_s.dead)
+    if (!free) {
+      let next_peek = pool_slot_waiters[0]
+      if (pool_slots.length < next_peek.max_workers) {
+        free = createCubeWorkerSlot(next_peek.worker_url)
+        pool_slots.push(free)
+      } else {
+        break
+      }
+    }
+    let waiter = pool_slot_waiters.shift()!
+    free.busy = true
+    waiter.resolve(free)
+  }
+}
+
+
+/**
  * Schedules a PNG decode task onto an idle worker thread from the auto-scaling pool.
  */
 async function runWorkerDecodeTaskAsync (arg0_task: CubeDecodeTask): Promise<CubeDecodeResult> {
@@ -820,7 +918,7 @@ async function runWorkerDecodeTaskAsync (arg0_task: CubeDecodeTask): Promise<Cub
   let task = arg0_task
 
   //Declare local instance variables
-  let max_workers = getDemographicsScalingConfig().compile_concurrency
+  let max_workers = Math.max(1, getDemographicsScalingConfig().compile_concurrency)
   let worker_url = new URL('./raster_cube_worker.ts', import.meta.url)
 
   //Function body
@@ -829,51 +927,62 @@ async function runWorkerDecodeTaskAsync (arg0_task: CubeDecodeTask): Promise<Cub
     pool_idle_timer = null
   }
 
-  let slot = pool_slots.find((arg0_s) => !arg0_s.busy)
+  let slot = pool_slots.find((arg0_s) => !arg0_s.busy && !arg0_s.dead)
   if (!slot && pool_slots.length < max_workers) {
-    let w = new Worker(worker_url)
-    if (typeof w.unref === 'function')
-      w.unref()
-    slot = { busy: false, worker: w }
+    slot = createCubeWorkerSlot(worker_url)
     pool_slots.push(slot)
   }
 
-  if (!slot) {
-    //Wait briefly until a pool slot frees up
-    slot = await new Promise<PoolSlot>((resolve) => {
-      let check = setInterval(() => {
-        let free = pool_slots.find((arg0_s) => !arg0_s.busy)
-        if (free) {
-          clearInterval(check)
-          resolve(free)
-        }
-      }, 4)
+  if (slot) {
+    slot.busy = true
+  } else {
+    let acquired = await new Promise<PoolSlot | null>((arg0_resolve) => {
+      pool_slot_waiters.push({ max_workers, resolve: arg0_resolve, worker_url })
     })
+    if (!acquired)
+      return { error: 'Raster cube worker pool shut down', global_sum: 0, idx: task.idx, mtime_ms: 0, ok: false }
+    slot = acquired
   }
 
-  slot.busy = true
   try {
     //Return statement
-    return await new Promise<CubeDecodeResult>((resolve) => {
-      let on_msg = (arg0_res: CubeDecodeResult) => {
-        slot!.worker.removeListener('error', on_err)
-        resolve(arg0_res)
-      }
-      let on_err = (arg0_err: Error) => {
+    return await new Promise<CubeDecodeResult>((arg0_resolve) => {
+      let settled = false
+      let settle = (arg0_res: CubeDecodeResult) => {
+        if (settled)
+          return
+        settled = true
+        slot!.active_reject = null
         slot!.worker.removeListener('message', on_msg)
-        resolve({ error: String(arg0_err), global_sum: 0, idx: task.idx, mtime_ms: 0, ok: false })
+        arg0_resolve(arg0_res)
+      }
+      let on_msg = (arg0_res: CubeDecodeResult) => {
+        settle(arg0_res)
+      }
+      slot!.active_reject = (arg0_err: Error) => {
+        settle({ error: arg0_err.message, global_sum: 0, idx: task.idx, mtime_ms: 0, ok: false })
+      }
+      if (slot!.dead) {
+        settle({ error: 'Cube worker closed before dispatch', global_sum: 0, idx: task.idx, mtime_ms: 0, ok: false })
+        return
       }
       slot!.worker.once('message', on_msg)
-      slot!.worker.once('error', on_err)
-      slot!.worker.postMessage(task)
+      try {
+        slot!.worker.postMessage(task)
+      } catch (arg0_post_err) {
+        settle({ error: String(arg0_post_err), global_sum: 0, idx: task.idx, mtime_ms: 0, ok: false })
+      }
     })
   } finally {
-    slot.busy = false
-    if (!pool_slots.some((arg0_s) => arg0_s.busy)) {
+    if (!slot.dead) {
+      slot.busy = false
+      pumpCubeSlotWaiters()
+    }
+    if (!pool_slots.some((arg0_s) => arg0_s.busy) && pool_slot_waiters.length === 0) {
       if (pool_idle_timer)
         clearTimeout(pool_idle_timer)
       pool_idle_timer = setTimeout(() => {
-        if (!pool_slots.some((arg0_s) => arg0_s.busy))
+        if (!pool_slots.some((arg0_s) => arg0_s.busy) && pool_slot_waiters.length === 0)
           void shutdownRasterCubeWorkersAsync()
       }, 30000)
       if (typeof pool_idle_timer.unref === 'function')

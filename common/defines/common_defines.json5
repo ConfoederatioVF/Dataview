@@ -5,4 +5,7 @@
   // Primary TCP port bound by the Vite dev/preview servers, autorun
   // supervisor, and internal loopback URLs.
   port: 15000,
+
+  // Dedicated TCP port required to enable video render pathways via URL routes.
+  video_render_port: 15001,
 }

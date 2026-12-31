@@ -4,6 +4,7 @@ import path from 'path'
 import puppeteer, { type Browser } from 'puppeteer-core'
 import ffmpegPath from 'ffmpeg-static'
 import { CommonDefines } from './common_defines.ts'
+import { extractPortFromUrl, isVideoRenderPort } from '../framework/video_render/video_render_port_guard.ts'
 import { type ParsedDataLayer, generateSelectorCombinations } from './layer_parser.ts'
 
 export interface CyclingRenderItem {
@@ -375,10 +376,15 @@ export let startTimelapseRenderJob = async function (
   arg0_registry_layers?: Record<string, ParsedDataLayer>
 ) {
   //Convert from parameters
-  let client_url = arg0_client_url || `http://localhost:${CommonDefines.getPort()}`
+  let required_render_port = CommonDefines.getVideoRenderPort()
+  let client_url = arg0_client_url || `http://127.0.0.1:${required_render_port}`
   let exports_dir = path.resolve(arg0_exports_dir)
   let options = arg0_options
   let registry_layers = (arg0_registry_layers) ? arg0_registry_layers : {}
+
+  //Guard clauses
+  if (!isVideoRenderPort(extractPortFromUrl(client_url), required_render_port))
+    throw new Error(`[VideoRenderer] Video render pathways are disabled unless the port is set to ${required_render_port} (got "${client_url}").`)
 
   //Declare local instance variables
   let active_browsers: Browser[] = []

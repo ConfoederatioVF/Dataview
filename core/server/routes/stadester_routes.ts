@@ -1,4 +1,3 @@
-import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
 import { promisify } from 'node:util'
@@ -11,6 +10,7 @@ import {
 } from 'node:zlib'
 import { DEFAULT_STADESTER_SCALING_CONFIG, getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
 import { AtlasBordersService, registerAtlasCacheClearer } from '../AtlasBordersService.ts'
+import { safePipeFileToResponse, safeSendJsonError } from '../http_stream_utils.ts'
 import { getStadesterModernMaxYear, normalizeStadesterCalendarYear } from '../stadester_binary_format.ts'
 import { packBinaryCitiesResponse } from '../stadester_binary_queries.ts'
 import { getDefaultStadesterDatasetId } from '../stadester_config_loader.ts'
@@ -34,6 +34,7 @@ let gzipAsync = promisify(gzipCallback)
 let http_response_cache = new Map<string, Buffer>()
 let http_response_cache_bytes = 0
 let in_flight_http_buffers = new Map<string, Promise<{ buf: Buffer; is_stream?: boolean }>>()
+let in_flight_timeline_packs = new Map<string, Promise<Buffer | null>>()
 
 
 /**
@@ -65,14 +66,12 @@ function putHttpResponseCache (arg0_key: string, arg1_buf: Buffer): void {
     http_response_cache.delete(key)
   }
 
-  for (let i = 0; i < max_entries + 64; i++) {
-    if (http_response_cache.size < max_entries && (http_response_cache_bytes + buf.byteLength) <= max_bytes)
-      break
+  for (; http_response_cache.size >= max_entries || (http_response_cache_bytes + buf.byteLength) > max_bytes; ) {
     let oldest_key = http_response_cache.keys().next().value
     if (oldest_key === undefined)
       break
     let old_buf = http_response_cache.get(oldest_key)!
-    http_response_cache_bytes -= old_buf.byteLength
+    http_response_cache_bytes = Math.max(0, http_response_cache_bytes - old_buf.byteLength)
     http_response_cache.delete(oldest_key)
   }
 
@@ -450,36 +449,35 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
         return
       }
 
-      return buildStadesterTimelinePackAsync({
-        bbox,
-        borderDataset: border_dataset,
-        dataset,
-        endYear: end_year,
-        includeAliases: include_aliases,
-        isCancelled: () => Boolean(req.destroyed || res.destroyed || res.writableEnded),
-        maxCities: max_cities,
-        minPop: min_pop,
-        startYear: start_year,
-        step,
-      }).then((arg0_buf) => {
+      let tl_flight = in_flight_timeline_packs.get(cache_key)
+      if (!tl_flight) {
+        tl_flight = buildStadesterTimelinePackAsync({
+          bbox,
+          borderDataset: border_dataset,
+          dataset,
+          endYear: end_year,
+          includeAliases: include_aliases,
+          maxCities: max_cities,
+          minPop: min_pop,
+          startYear: start_year,
+          step,
+        }).finally(() => {
+          in_flight_timeline_packs.delete(cache_key)
+        })
+        in_flight_timeline_packs.set(cache_key, tl_flight)
+      }
+
+      return tl_flight.then((arg0_buf) => {
         if (req.destroyed || res.destroyed || res.writableEnded)
           return
         if (!arg0_buf) {
-          if (!res.writableEnded && !res.destroyed) {
-            res.statusCode = 404
-            res.setHeader('Content-Type', 'application/json')
-            res.end(JSON.stringify({ error: 'Binary Stadestér dataset store unavailable' }))
-          }
+          safeSendJsonError(res, 404, { error: 'Binary Stadestér dataset store unavailable' })
           return
         }
         sendRawOrCompressed(res, cache_key, arg0_buf, 'application/octet-stream', encoding, true, false)
       })
     }).catch((arg0_err: any) => {
-      if (!res.writableEnded && !res.destroyed) {
-        res.statusCode = 500
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: arg0_err?.message || 'Error building Stadestér timeline pack' }))
-      }
+      safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error building Stadestér timeline pack' })
     })
     return
   }
@@ -493,33 +491,14 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
       lite_path = StadesterService.ensureLiteCache(dataset)
     } catch (arg0_err) {
       console.error('[ApiMiddleware] Error generating lite cache:', arg0_err)
-      res.statusCode = 500
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: 'Failed to generate lightweight cache' }))
+      safeSendJsonError(res, 500, { error: 'Failed to generate lightweight cache' })
       return
     }
 
-    if (!fs.existsSync(lite_path)) {
-      res.statusCode = 404
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: 'Lite cache file not found' }))
-      return
-    }
-
-    let stats = fs.statSync(lite_path)
-    let etag = `"${dataset}-lite-${stats.mtimeMs}"`
-    if (req.headers['if-none-match'] === etag) {
-      res.statusCode = 304
-      res.end()
-      return
-    }
-
-    res.statusCode = 200
-    res.setHeader('Content-Type', 'application/json')
-    res.setHeader('Content-Length', stats.size)
-    res.setHeader('ETag', etag)
-    res.setHeader('Cache-Control', 'public, max-age=86400')
-    fs.createReadStream(lite_path).pipe(res)
+    safePipeFileToResponse(lite_path, req, res, {
+      cache_control: 'public, max-age=86400',
+      content_type: 'application/json',
+    })
     return
   }
 
@@ -550,7 +529,8 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     let is_streaming = query.stream === '1' || query.stream === 'true'
     let parsed_max = query.maxCities !== undefined ? parseInt(query.maxCities as string, 10) : 4000
     let max_cities = Number.isNaN(parsed_max) ? 4000 : parsed_max
-    let min_pop = query.minPop !== undefined ? Math.max(0.01, parseFloat(query.minPop as string)) : 0.01
+    let parsed_min_pop = query.minPop !== undefined ? parseFloat(query.minPop as string) : 0.01
+    let min_pop = Number.isFinite(parsed_min_pop) ? Math.max(0.01, parsed_min_pop) : 0.01
     let month = query.month !== undefined ? parseInt(query.month as string, 10) : undefined
     let raw_year = parseFloat(query.year as string)
     let use_wire_v2 = query.wireVersion === '2'
@@ -601,8 +581,22 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
           let initial_chunk_sz = opt_scaling.stream_initial_chunk_size ?? DEFAULT_STADESTER_SCALING_CONFIG.stream_initial_chunk_size
           let chunk_sz = opt_scaling.stream_chunk_size ?? DEFAULT_STADESTER_SCALING_CONFIG.stream_chunk_size
           let aborted = false
-          req.on('close', () => {
+          let compressor: any = null
+
+          let abortStream = () => {
             aborted = true
+            if (compressor && !compressor.destroyed) {
+              try {
+                compressor.unpipe(res)
+                compressor.destroy()
+              } catch {}
+            }
+          }
+
+          req.once('aborted', abortStream)
+          res.once('close', () => {
+            if (!res.writableFinished)
+              abortStream()
           })
 
           res.statusCode = 200
@@ -610,19 +604,26 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
           res.setHeader('Transfer-Encoding', 'chunked')
           res.setHeader('X-Stadwire-Stream', '1')
 
-          let compressor: any = null
           if (best_encoding === 'br') {
             res.setHeader('Content-Encoding', 'br')
             compressor = createBrotliCompress({ params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 3 } })
-            compressor.pipe(res)
           } else if (best_encoding === 'gzip') {
             res.setHeader('Content-Encoding', 'gzip')
             compressor = createGzip({ level: 4 })
+          }
+          if (compressor) {
+            compressor.on('error', (arg0_comp_err: unknown) => {
+              console.warn('[ApiMiddleware] Stadestér compressor error:', arg0_comp_err)
+              abortStream()
+              safeSendJsonError(res, 500, { error: 'Compression stream error' })
+            })
             compressor.pipe(res)
           }
 
           let onChunk = function (arg0_wire_buf: Buffer): void {
             if (aborted || res.destroyed || res.writableEnded)
+              return
+            if (compressor && (compressor.destroyed || compressor.writableEnded))
               return
             let len_hdr = Buffer.allocUnsafe(4)
             len_hdr.writeUInt32LE(arg0_wire_buf.length, 0)
@@ -660,7 +661,11 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
               ).then(() => ({ framed_buf: null }))
 
           stream_promise.then((arg0_stream_res) => {
-            if (!aborted && arg0_stream_res?.framed_buf && best_encoding === 'raw')
+            if (aborted || res.destroyed) {
+              abortStream()
+              return
+            }
+            if (arg0_stream_res?.framed_buf && best_encoding === 'raw')
               putHttpResponseCache(stream_cache_key, arg0_stream_res.framed_buf)
             if (compressor) {
               if (!compressor.destroyed && !compressor.writableEnded)
@@ -670,10 +675,8 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
             }
           }).catch((arg0_err) => {
             console.error('[ApiMiddleware] Binary stream error:', arg0_err)
-            if (compressor && !compressor.destroyed)
-              compressor.end()
-            else if (!res.destroyed && !res.writableEnded)
-              res.end()
+            abortStream()
+            safeSendJsonError(res, 500, { error: 'Binary stream error' })
           })
           return
         }
@@ -771,11 +774,15 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
         res.setHeader('Transfer-Encoding', 'chunked')
         res.write('[\n')
         for (let i = 0; i < cities.length; i++) {
+          if (res.destroyed || res.writableEnded)
+            return
           let is_last = i === cities.length - 1
           res.write(JSON.stringify(cities[i]) + (is_last ? '\n' : ',\n'))
         }
-        res.write(']')
-        res.end()
+        if (!res.destroyed && !res.writableEnded) {
+          res.write(']')
+          res.end()
+        }
         return
       }
 
@@ -784,7 +791,12 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     }
 
     if (hot) {
-      serveWithStore(hot.sig, hot.cache_status, hot.store)
+      try {
+        serveWithStore(hot.sig, hot.cache_status, hot.store)
+      } catch (arg0_err: any) {
+        console.error('[ApiMiddleware] Error querying stadester cities:', arg0_err)
+        safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error fetching cities' })
+      }
       return
     }
 
@@ -798,11 +810,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
       )
     }).catch((arg0_err: any) => {
       console.error('[ApiMiddleware] Error querying stadester cities:', arg0_err)
-      if (!res.destroyed && !res.writableEnded) {
-        res.statusCode = 500
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: arg0_err?.message || 'Error fetching cities' }))
-      }
+      safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error fetching cities' })
     })
     return
   }
@@ -812,8 +820,10 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     let dataset = (query.dataset as string) || getDefaultStadesterDatasetId()
     let day = query.day !== undefined ? parseInt(query.day as string, 10) : undefined
     let format = (query.format as string) || 'bin'
-    let max_cities = query.maxCities !== undefined ? parseInt(query.maxCities as string, 10) : 2500
-    let min_pop = query.minPop !== undefined ? Math.max(0.01, parseFloat(query.minPop as string)) : 0.01
+    let parsed_tile_max = query.maxCities !== undefined ? parseInt(query.maxCities as string, 10) : 2500
+    let max_cities = Number.isFinite(parsed_tile_max) ? parsed_tile_max : 2500
+    let parsed_tile_min_pop = query.minPop !== undefined ? parseFloat(query.minPop as string) : 0.01
+    let min_pop = Number.isFinite(parsed_tile_min_pop) ? Math.max(0.01, parsed_tile_min_pop) : 0.01
     let month = query.month !== undefined ? parseInt(query.month as string, 10) : undefined
     let raw_year = parseFloat(query.year as string)
     let tile_x = parseInt(query.x as string, 10)
@@ -891,7 +901,12 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     }
 
     if (hot) {
-      serveTileWithStore(hot.sig, hot.cache_status, hot.store)
+      try {
+        serveTileWithStore(hot.sig, hot.cache_status, hot.store)
+      } catch (arg0_err: any) {
+        console.error('[ApiMiddleware] Error querying stadester tile:', arg0_err)
+        safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error fetching city tile' })
+      }
       return
     }
 
@@ -905,11 +920,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
       )
     }).catch((arg0_err: any) => {
       console.error('[ApiMiddleware] Error querying stadester tile:', arg0_err)
-      if (!res.destroyed && !res.writableEnded) {
-        res.statusCode = 500
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: arg0_err?.message || 'Error fetching city tile' }))
-      }
+      safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error fetching city tile' })
     })
     return
   }
@@ -980,7 +991,12 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     }
 
     if (hot) {
-      serveCityDetail(hot.sig, hot.cache_status)
+      try {
+        serveCityDetail(hot.sig, hot.cache_status)
+      } catch (arg0_err: any) {
+        console.error('[ApiMiddleware] Error retrieving city details:', arg0_err)
+        safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error fetching city details' })
+      }
       return
     }
 
@@ -990,11 +1006,7 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
       serveCityDetail(StadesterService.getBinaryStoreSignature(dataset), arg0_load_res.cache_status)
     }).catch((arg0_err: any) => {
       console.error('[ApiMiddleware] Error retrieving city details:', arg0_err)
-      if (!res.destroyed && !res.writableEnded) {
-        res.statusCode = 500
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: arg0_err?.message || 'Error fetching city details' }))
-      }
+      safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error fetching city details' })
     })
     return
   }
@@ -1034,7 +1046,12 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
     }
 
     if (hot) {
-      serveLargest(hot.sig, hot.cache_status)
+      try {
+        serveLargest(hot.sig, hot.cache_status)
+      } catch (arg0_err: any) {
+        console.error('[ApiMiddleware] Error fetching largest cities:', arg0_err)
+        safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error fetching largest cities' })
+      }
       return
     }
 
@@ -1044,12 +1061,11 @@ export function handleStadesterRoute (arg0_context: StadesterRouteContext): void
       serveLargest(StadesterService.getBinaryStoreSignature(dataset), arg0_load_res.cache_status)
     }).catch((arg0_err: any) => {
       console.error('[ApiMiddleware] Error fetching largest cities:', arg0_err)
-      if (!res.destroyed && !res.writableEnded) {
-        res.statusCode = 500
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: arg0_err?.message || 'Error fetching largest cities' }))
-      }
+      safeSendJsonError(res, 500, { error: arg0_err?.message || 'Error fetching largest cities' })
     })
     return
   }
+
+  //Fallback: never leave unmatched /api/stadester/* requests hanging open
+  safeSendJsonError(res, 404, { error: `Unknown Stadestér route: ${pathname}` })
 }

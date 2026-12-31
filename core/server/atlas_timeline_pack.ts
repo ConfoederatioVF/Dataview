@@ -89,6 +89,7 @@ interface FrameMatchRecord {
 }
 
 let EMPTY_BUF = Buffer.alloc(0)
+let MAX_CAP_DYN_CACHE_ENTRIES = 4096
 let MAX_TIMELINE_FRAMES = 128
 let MAX_TIMELINE_PACK_CACHE_BYTES = 256*1024*1024
 let MAX_TIMELINE_PACK_CACHE_ENTRIES = 48
@@ -112,6 +113,7 @@ export function clearAtlasTimelinePackCache (): void {
   //Function body
   timeline_pack_cache.clear()
   timeline_pack_cache_bytes = 0
+  cap_dyn_by_sig.clear()
   default_atlas_prewarm_promise = null
   bg_atlas_packs_started = false
 }
@@ -237,6 +239,12 @@ function getCachedCapitalDyn (arg0_cap: StateCapitalInfo): CachedCapitalDyn {
   //Guard clauses
   if (hit)
     return hit
+
+  if (cap_dyn_by_sig.size >= MAX_CAP_DYN_CACHE_ENTRIES) {
+    let oldest_sig = cap_dyn_by_sig.keys().next().value
+    if (oldest_sig !== undefined)
+      cap_dyn_by_sig.delete(oldest_sig)
+  }
 
   //Function body
   let base = `,"is_acapital":${cap.is_acapital ? 'true' : 'false'}`

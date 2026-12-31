@@ -728,8 +728,15 @@ export async function serveRasterV2ToHttpAsync (
 
     if (streamed)
       return true
-    if (opts.signal?.aborted || res.writableEnded)
+    if (opts.signal?.aborted || res.writableEnded || res.destroyed)
       return false
+    if (res.headersSent) {
+      //Headers/partial bytes already flushed; cannot fall back to step 3 without throwing ERR_HTTP_HEADERS_SENT
+      try {
+        res.destroy()
+      } catch {}
+      return true
+    }
   }
 
   //3. First-time cold GeoPNG compile off-thread -> immediate serve + atomic append to contiguous pack

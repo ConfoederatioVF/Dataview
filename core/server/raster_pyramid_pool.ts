@@ -15,7 +15,9 @@ export interface CompiledPyramidBuffers {
 }
 
 interface PoolSlot {
+  active_reject?: ((arg0_err: Error) => void) | null
   busy: boolean
+  dead: boolean
   worker: Worker
 }
 
@@ -31,6 +33,11 @@ let compile_job_queue: QueuedCompileJob[] = []
 let compile_queue_active = 0
 let pool_idle_timer: NodeJS.Timeout | null = null
 let pool_slots: PoolSlot[] = []
+let slot_waiters: Array<{
+  max_workers: number
+  resolve: (arg0_slot: PoolSlot | null) => void
+  worker_url: URL
+}> = []
 
 /**
  * Enqueues a pyramid compile job so interactive 'high' jobs always overtake 'low' background prewarm jobs.
@@ -179,6 +186,85 @@ export function raceWithAbort<T> (arg0_promise: Promise<T>, arg1_signal?: AbortS
 
 
 /**
+ * Creates a supervised pyramid worker slot with permanent error/exit eviction listeners
+ * so idle worker errors never crash the host process and dead slots are never reused.
+ *
+ * @param {URL} arg0_worker_url
+ *
+ * @returns {PoolSlot}
+ */
+function createPyramidWorkerSlot (arg0_worker_url: URL): PoolSlot {
+  //Convert from parameters
+  let worker_url = arg0_worker_url
+
+  //Declare local instance variables
+  let w = new Worker(worker_url)
+  let slot: PoolSlot = {
+    active_reject: null,
+    busy: false,
+    dead: false,
+    worker: w,
+  }
+
+  //Function body
+  if (typeof w.unref === 'function')
+    w.unref()
+
+  let evictDeadSlot = (arg0_reason: string) => {
+    if (slot.dead)
+      return
+    slot.dead = true
+    let idx = pool_slots.indexOf(slot)
+    if (idx !== -1)
+      pool_slots.splice(idx, 1)
+    let reject_active = slot.active_reject
+    slot.active_reject = null
+    slot.busy = false
+    if (reject_active)
+      reject_active(new Error(arg0_reason))
+    pumpSlotWaiters()
+  }
+
+  w.on('error', (arg0_err) => {
+    console.warn('[RasterPyramidPool] Worker thread error; evicting slot:', arg0_err)
+    evictDeadSlot(String(arg0_err))
+  })
+  w.on('exit', (arg0_code) => {
+    evictDeadSlot(`Worker thread exited with code ${arg0_code}`)
+  })
+
+  //Return statement
+  return slot
+}
+
+
+/**
+ * Dispatches queued worker waiters synchronously, setting `slot.busy = true` before handing off
+ * to eliminate concurrent double-dispatch races.
+ *
+ * @returns {void}
+ */
+function pumpSlotWaiters (): void {
+  //Function body
+  for (; slot_waiters.length > 0; ) {
+    let free = pool_slots.find((arg0_s) => !arg0_s.busy && !arg0_s.dead)
+    if (!free) {
+      let next_peek = slot_waiters[0]
+      if (pool_slots.length < next_peek.max_workers) {
+        free = createPyramidWorkerSlot(next_peek.worker_url)
+        pool_slots.push(free)
+      } else {
+        break
+      }
+    }
+    let waiter = slot_waiters.shift()!
+    free.busy = true
+    waiter.resolve(free)
+  }
+}
+
+
+/**
  * Schedules a pyramid compilation task onto an idle worker thread from the auto-scaling pool.
  *
  * @param {PyramidCompileTask} arg0_task
@@ -203,50 +289,62 @@ export async function runWorkerPyramidTaskAsync (
     pool_idle_timer = null
   }
 
-  let slot = pool_slots.find((arg0_s) => !arg0_s.busy)
+  let slot = pool_slots.find((arg0_s) => !arg0_s.busy && !arg0_s.dead)
   if (!slot && pool_slots.length < max_workers) {
-    let w = new Worker(worker_url)
-    if (typeof w.unref === 'function')
-      w.unref()
-    slot = { busy: false, worker: w }
+    slot = createPyramidWorkerSlot(worker_url)
     pool_slots.push(slot)
   }
 
-  if (!slot) {
-    slot = await new Promise<PoolSlot>((resolve) => {
-      let check = setInterval(() => {
-        let free = pool_slots.find((arg0_s) => !arg0_s.busy)
-        if (free) {
-          clearInterval(check)
-          resolve(free)
-        }
-      }, 4)
+  if (slot) {
+    slot.busy = true
+  } else {
+    let acquired = await new Promise<PoolSlot | null>((arg0_resolve) => {
+      slot_waiters.push({ max_workers, resolve: arg0_resolve, worker_url })
     })
+    if (!acquired)
+      return { error: 'Pyramid worker pool shut down', mask_mtime_ms: 0, ok: false, source_mtime_ms: 0 }
+    slot = acquired
   }
 
-  slot.busy = true
   try {
     //Return statement
-    return await new Promise<PyramidCompileResult>((resolve) => {
-      let on_msg = (arg0_res: PyramidCompileResult) => {
-        slot!.worker.removeListener('error', on_err)
-        resolve(arg0_res)
-      }
-      let on_err = (arg0_err: Error) => {
+    return await new Promise<PyramidCompileResult>((arg0_resolve) => {
+      let settled = false
+      let settle = (arg0_res: PyramidCompileResult) => {
+        if (settled)
+          return
+        settled = true
+        slot!.active_reject = null
         slot!.worker.removeListener('message', on_msg)
-        resolve({ error: String(arg0_err), mask_mtime_ms: 0, ok: false, source_mtime_ms: 0 })
+        arg0_resolve(arg0_res)
+      }
+      let on_msg = (arg0_res: PyramidCompileResult) => {
+        settle(arg0_res)
+      }
+      slot!.active_reject = (arg0_err: Error) => {
+        settle({ error: arg0_err.message, mask_mtime_ms: 0, ok: false, source_mtime_ms: 0 })
+      }
+      if (slot!.dead) {
+        settle({ error: 'Worker slot closed before dispatch', mask_mtime_ms: 0, ok: false, source_mtime_ms: 0 })
+        return
       }
       slot!.worker.once('message', on_msg)
-      slot!.worker.once('error', on_err)
-      slot!.worker.postMessage(task)
+      try {
+        slot!.worker.postMessage(task)
+      } catch (arg0_post_err) {
+        settle({ error: String(arg0_post_err), mask_mtime_ms: 0, ok: false, source_mtime_ms: 0 })
+      }
     })
   } finally {
-    slot.busy = false
-    if (!pool_slots.some((arg0_s) => arg0_s.busy)) {
+    if (!slot.dead) {
+      slot.busy = false
+      pumpSlotWaiters()
+    }
+    if (!pool_slots.some((arg0_s) => arg0_s.busy) && slot_waiters.length === 0) {
       if (pool_idle_timer)
         clearTimeout(pool_idle_timer)
       pool_idle_timer = setTimeout(() => {
-        if (!pool_slots.some((arg0_s) => arg0_s.busy))
+        if (!pool_slots.some((arg0_s) => arg0_s.busy) && slot_waiters.length === 0)
           void shutdownRasterPyramidWorkersAsync()
       }, 30000)
       if (typeof pool_idle_timer.unref === 'function')
@@ -267,7 +365,21 @@ export async function shutdownRasterPyramidWorkersAsync (): Promise<void> {
     clearTimeout(pool_idle_timer)
     pool_idle_timer = null
   }
+  let pending_waiters = slot_waiters
+  slot_waiters = []
+  for (let i = 0; i < pending_waiters.length; i++)
+    pending_waiters[i].resolve(null)
+
   let to_close = pool_slots
   pool_slots = []
+  for (let i = 0; i < to_close.length; i++) {
+    let s = to_close[i]
+    s.dead = true
+    if (s.active_reject) {
+      let rej = s.active_reject
+      s.active_reject = null
+      rej(new Error('Pyramid worker pool shut down'))
+    }
+  }
   await Promise.all(to_close.map((arg0_s) => arg0_s.worker.terminate().catch(() => {})))
 }

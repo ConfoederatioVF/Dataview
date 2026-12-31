@@ -41,6 +41,7 @@ import {
   resolveUrlTokenToKey,
   type UrlIdNamespace,
 } from './url_id_registry.ts'
+import { isVideoRenderAllowedInBrowser } from '../video_render/video_render_port_guard.ts'
 import {
   ANALYTICAL_BIT_CIRCLE,
   ANALYTICAL_BIT_COUNTRY,
@@ -115,6 +116,11 @@ function decodeEnumToken (
 }
 
 
+export interface ParseUrlStateOptions {
+  allowVideoRender?: boolean
+}
+
+
 /**
  * Parses a URL pathname and query string into a sanitised `ParsedUrlState`.
  * Supports both compact numeric-ID + UF-timestamp v1 URLs and legacy string URLs.
@@ -122,26 +128,32 @@ function decodeEnumToken (
  * @param {string} arg0_pathname
  * @param {string} [arg1_search='']
  * @param {Date} [arg2_now]
+ * @param {ParseUrlStateOptions} [arg3_options]
  *
  * @returns {ParsedUrlState}
  */
 export function parseUrlState (
   arg0_pathname: string,
   arg1_search: string = '',
-  arg2_now?: Date
+  arg2_now?: Date,
+  arg3_options?: ParseUrlStateOptions
 ): ParsedUrlState {
   //Convert from parameters
-  let now = (arg2_now) ? arg2_now : new Date()
   let pathname = String(arg0_pathname || '/')
   let search = String(arg1_search || '')
+  let now = (arg2_now) ? arg2_now : new Date()
+  let options = (arg3_options) ? arg3_options : {}
 
   //Declare local instance variables
+  let allow_video_render = options.allowVideoRender !== undefined
+    ? Boolean(options.allowVideoRender)
+    : isVideoRenderAllowedInBrowser()
   let cam_match = pathname.match(CAMERA_PATH_REGEX)
   let params = new URLSearchParams(search.startsWith('?') ? search.slice(1) : search)
   let result: ParsedUrlState = {
     hasAnyState: false,
     isDynamicUrl: isDynamicMapUrl(pathname, search),
-    isHeadlessExport: params.get('export_mode') === '1',
+    isHeadlessExport: allow_video_render && params.get('export_mode') === '1',
     isOgCapture: params.get('og_capture') === '1',
   }
 

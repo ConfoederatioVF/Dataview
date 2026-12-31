@@ -773,6 +773,7 @@
     confirmQuitLocked: 'Mode [£1£] is locked in. Press [Q] or [Ctrl+C] again within £2£s to shut down.',
     crashDetectedOom: 'Fatal JavaScript out-of-memory crash detected (£1£). Auto-restarting £2£ (#£3£) in £4£s...',
     crashDetectedUnexpected: 'Unexpected service exit (£1£). Persistent watchdog restarting £2£ (#£3£) in £4£s...',
+    crashDetectedUnresponsive: 'Service became unresponsive (£1£). Watchdog recycling £2£ (#£3£) in £4£s...',
     distMissingRebuild: 'Production bundle missing in dist/. Running build step first...',
     exitedWithError: 'Service exited with £1£ (auto-restart disabled for this exit).',
     heapPortInfo: '£1£ GB V8 Heap • Port £2£ • GMT+0',

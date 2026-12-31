@@ -9,6 +9,7 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
 import { extractHashFromPathname, formatHashUrlPath } from '../../framework/utils/url_state.ts'
+import { safeSendJsonError } from '../http_stream_utils.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 import { buildOgMetaForUrl, loadOgConfig, renderBotOgHtml } from '../og_meta_service.ts'
 import {
@@ -23,6 +24,7 @@ import { loadUrlRoutingConfig } from '../url_routing_server.ts'
 export interface OgRouteContext {
   config_dir: string
   get_local_origin: () => string
+  is_public?: boolean
   layers?: Record<string, ParsedDataLayer>
   pathname: string
   query: ParsedUrlQuery
@@ -89,7 +91,12 @@ function resolveOgInspectTarget (
   let root_dir = arg1_root_dir
 
   //Declare local instance variables
-  let parsed = new URL(raw_url, 'http://localhost')
+  let parsed: URL
+  try {
+    parsed = new URL(raw_url, 'http://localhost')
+  } catch {
+    return { targetUrl: '/' }
+  }
   let routing_cfg = loadUrlRoutingConfig(config_dir)
   let hash_token = extractHashFromPathname(parsed.pathname, routing_cfg.hash_prefix)
 
@@ -243,7 +250,7 @@ export function handleOgRoute (arg0_context: OgRouteContext): void {
       return
     }
 
-    let disable_budget = firstQueryString(query.nobudget) === '1'
+    let disable_budget = !context.is_public && firstQueryString(query.nobudget) === '1'
     let sync_budget = disable_budget ? 0 : Math.max(1000, og_cfg.capture_sync_budget_ms || 3200)
 
     void getOrCaptureOgPreviewAsync({
@@ -293,11 +300,7 @@ export function handleOgRoute (arg0_context: OgRouteContext): void {
       })
       .catch((arg0_err) => {
         console.error('[OgRoutes] Unexpected error serving OG preview:', arg0_err)
-        if (!res.writableEnded) {
-          res.statusCode = 500
-          res.setHeader('Content-Type', 'text/plain')
-          res.end('Internal preview error')
-        }
+        safeSendJsonError(res, 500, { error: 'Internal preview error' })
       })
     return
   }

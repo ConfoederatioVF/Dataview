@@ -305,7 +305,12 @@ export function getAuthoritativeCapitalsAtYear (
       if (oldest_cap_key !== undefined)
         _cache_authoritative_capitals_by_year.delete(oldest_cap_key)
     }
-    _cache_authoritative_capitals_by_year.set(cache_key, capitals_by_city)
+    if (_cache_authoritative_capitals_by_year.size >= 512) {
+    let oldest_cap_key = _cache_authoritative_capitals_by_year.keys().next().value
+    if (oldest_cap_key !== undefined)
+      _cache_authoritative_capitals_by_year.delete(oldest_cap_key)
+  }
+  _cache_authoritative_capitals_by_year.set(cache_key, capitals_by_city)
     return capitals_by_city
   }
 
@@ -509,6 +514,11 @@ export function getAuthoritativeCapitalsAtYear (
     console.error('[StadesterQueries] Error resolving border capitals by coordinate:', arg0_err)
   }
 
+  if (_cache_authoritative_capitals_by_year.size >= 512) {
+    let oldest_cap_key = _cache_authoritative_capitals_by_year.keys().next().value
+    if (oldest_cap_key !== undefined)
+      _cache_authoritative_capitals_by_year.delete(oldest_cap_key)
+  }
   _cache_authoritative_capitals_by_year.set(cache_key, capitals_by_city)
 
   //Return statement

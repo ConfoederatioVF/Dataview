@@ -42,22 +42,57 @@ export async function ensureArchiveFileHandle (arg0_arch: GeomLodArchive): Promi
   let arch = arg0_arch
 
   //Guard clauses
-  if (arch.fh)
+  if (arch.fh && !arch.fh_close_pending)
     return arch.fh
 
   //Function body
   if (!arch.fh_promise) {
-    arch.fh_promise = fsp.open(arch.file_path, 'r').then((arg0_fh) => {
+    let open_promise = fsp.open(arch.file_path, 'r').then((arg0_fh) => {
+      if (arch.fh_promise !== open_promise) {
+        arg0_fh.close().catch(() => {})
+        throw new Error('Archive handle retired during open')
+      }
       arch.fh = arg0_fh
+      arch.fh_close_pending = false
       return arg0_fh
     }).catch((arg0_err) => {
-      arch.fh_promise = null
+      if (arch.fh_promise === open_promise)
+        arch.fh_promise = null
       throw arg0_err
     })
+    arch.fh_promise = open_promise
   }
 
   //Return statement
   return arch.fh_promise
+}
+
+
+/**
+ * Releases an active reader reference on a geometry archive FileHandle and closes it if retirement was pending.
+ *
+ * @param {GeomLodArchive} arg0_arch
+ * @param {fsp.FileHandle | null} arg1_fh
+ *
+ * @returns {void}
+ */
+function releaseArchiveFileHandleRef (arg0_arch: GeomLodArchive, arg1_fh: fsp.FileHandle | null): void {
+  //Convert from parameters
+  let arch = arg0_arch
+  let fh = arg1_fh
+
+  //Guard clauses
+  if (!fh)
+    return
+
+  //Function body
+  arch.fh_readers = Math.max(0, arch.fh_readers - 1)
+  if (arch.fh_close_pending && arch.fh_readers === 0 && arch.fh === fh) {
+    arch.fh = null
+    arch.fh_promise = null
+    arch.fh_close_pending = false
+    fh.close().catch(() => {})
+  }
 }
 
 /**
@@ -122,10 +157,13 @@ export async function loadGeomPageAsync (
 
   let promise = (async () => {
     let release_fg = beginForegroundDiskIo()
+    let acquired_fh: fsp.FileHandle | null = null
     try {
       let fh = await ensureArchiveFileHandle(arch)
       if (signal?.aborted)
         throw new DOMException('Aborted', 'AbortError')
+      arch.fh_readers++
+      acquired_fh = fh
       let raw = allocAlignedBuffer(p_len)
       let total_read = 0
       while (total_read < p_len) {
@@ -151,6 +189,7 @@ export async function loadGeomPageAsync (
       arch.loaded_pages[page_id] = page
       return page
     } finally {
+      releaseArchiveFileHandleRef(arch, acquired_fh)
       release_fg()
       arch.in_flight_pages.delete(page_id)
     }
@@ -411,11 +450,16 @@ export async function resolveNeededPagesAsync (
       throw new DOMException('Aborted', 'AbortError')
     let raw_run = allocAlignedBuffer(arg0_run.run_bytes)
     let total_read = 0
-    while (total_read < arg0_run.run_bytes) {
-      let res = await fh.read(raw_run, total_read, arg0_run.run_bytes - total_read, arg0_run.run_off + total_read)
-      if (res.bytesRead <= 0)
-        break
-      total_read += res.bytesRead
+    arch.fh_readers++
+    try {
+      while (total_read < arg0_run.run_bytes) {
+        let res = await fh.read(raw_run, total_read, arg0_run.run_bytes - total_read, arg0_run.run_off + total_read)
+        if (res.bytesRead <= 0)
+          break
+        total_read += res.bytesRead
+      }
+    } finally {
+      releaseArchiveFileHandleRef(arch, fh)
     }
     for (let pid = arg0_run.first_pid; pid <= arg0_run.last_pid; pid++) {
       let is_needed = arg0_run.needed_set.has(pid)

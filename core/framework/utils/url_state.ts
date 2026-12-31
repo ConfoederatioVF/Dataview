@@ -71,4 +71,5 @@ export {
 
 export {
   parseUrlState,
+  type ParseUrlStateOptions,
 } from './url_state_parser.ts'

@@ -1,6 +1,7 @@
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
+import { appendAutorunEventLog } from './autorun_health_watchdog.ts'
 import { AutorunLockManager } from './AutorunLockManager.ts'
 import { AutorunProcessRunner, type ChildRunOutcome } from './AutorunProcessRunner.ts'
 import {
@@ -719,7 +720,7 @@ export class AutorunSupervisor {
     //Declare local instance variables
     let active_stage: ServerMode = initial_mode
     let is_interactive = Boolean(process.stdin.isTTY && process.stdout.isTTY)
-    let port_reclaim_retried = false
+    let port_conflict_retries = 0
 
     //Function body
     this.current_mode = initial_mode
@@ -776,6 +777,16 @@ export class AutorunSupervisor {
             continue
 
           if (!port_check.ready) {
+            let effective_policy_pre: WatchdogPolicy = this.session_locked ? 'persistent' : this.watchdog_policy
+            if (effective_policy_pre === 'persistent' && port_conflict_retries < 5) {
+              port_conflict_retries++
+              let wait_ms = Math.min(15000, 2000*port_conflict_retries)
+              if (this.config.crash_log_file)
+                appendAutorunEventLog(this.root_dir, this.config.crash_log_file, `port_busy_retry attempt=${port_conflict_retries}/5 port=${this.config.port} blocked_by="${port_check.blocked_by}"`)
+              process.stdout.write(`\n${AutorunTui.colourRed(`[WATCHDOG] TCP port ${this.config.port} still busy (${port_check.blocked_by}). Retrying (${port_conflict_retries}/5) in ${AutorunTui.formatEuroDecimal(wait_ms/1000, 1)}s...`)}\n`)
+              await this.sleepMs(wait_ms)
+              continue
+            }
             let port_err = AutorunTui.formatString(this.dict.portInUseError, [
               this.config.port,
               port_check.blocked_by,
@@ -785,6 +796,7 @@ export class AutorunSupervisor {
               return { action: 'menu', exit_code: 2, notice: port_err }
             return { action: 'quit', exit_code: 2, notice: port_err }
           }
+          port_conflict_retries = 0
 
           let should_open = Boolean(this.open_browser && !this.has_opened_browser)
           this.has_opened_browser = true
@@ -798,7 +810,7 @@ export class AutorunSupervisor {
           if (should_open)
             vite_args.push('--open')
 
-          outcome = await this.runner.runSingleChildProcess(vite_args)
+          outcome = await this.runner.runSingleChildProcess(vite_args, { enable_health_check: true })
         }
 
         let post_run_action = this.getOperatorAction()
@@ -808,13 +820,19 @@ export class AutorunSupervisor {
           return { action: 'menu', exit_code: 0, notice: '' }
         if (post_run_action === 'restart') {
           this.total_restarts++
-          port_reclaim_retried = false
+          port_conflict_retries = 0
           continue
         }
 
         if (outcome.is_port_in_use) {
-          if (!port_reclaim_retried && await this.lock_manager.reclaimOrphanedProcesses(this.dict)) {
-            port_reclaim_retried = true
+          let effective_policy_post: WatchdogPolicy = this.session_locked ? 'persistent' : this.watchdog_policy
+          if (await this.lock_manager.reclaimOrphanedProcesses(this.dict)) {
+            continue
+          }
+          if (effective_policy_post === 'persistent' && port_conflict_retries < 5) {
+            port_conflict_retries++
+            let wait_ms = Math.min(15000, 2000*port_conflict_retries)
+            await this.sleepMs(wait_ms)
             continue
           }
           let port_owners = await this.lock_manager.describePortOwners(this.config.port, this.dict)
@@ -824,14 +842,14 @@ export class AutorunSupervisor {
             return { action: 'menu', exit_code: 2, notice: port_err }
           return { action: 'quit', exit_code: 2, notice: port_err }
         }
-        port_reclaim_retried = false
+        port_conflict_retries = 0
 
         if (outcome.duration_ms >= this.config.healthy_uptime_reset_ms)
           this.consecutive_crashes = 0
 
         let effective_policy: WatchdogPolicy = this.session_locked ? 'persistent' : this.watchdog_policy
         let should_restart = false
-        if (outcome.is_oom && (effective_policy === 'persistent' || effective_policy === 'oom')) {
+        if ((outcome.is_oom || outcome.is_unresponsive) && (effective_policy === 'persistent' || effective_policy === 'oom')) {
           should_restart = true
         } else if (effective_policy === 'persistent') {
           should_restart = true
@@ -857,19 +875,29 @@ export class AutorunSupervisor {
         let delay_ms = this.computeRestartDelayMs(this.consecutive_crashes)
         let delay_sec = AutorunTui.formatEuroDecimal(delay_ms/1000, 1)
         let mode_title = AutorunTui.getModeLabel(active_stage, this.dict)
-        let restart_msg = outcome.is_oom
-          ? AutorunTui.formatString(this.dict.crashDetectedOom, [
-              outcome.oom_reason,
-              mode_title,
-              this.total_restarts,
-              delay_sec,
-            ])
-          : AutorunTui.formatString(this.dict.crashDetectedUnexpected, [
-              outcome.oom_reason,
-              mode_title,
-              this.total_restarts,
-              delay_sec,
-            ])
+        let restart_msg = ''
+        if (outcome.is_oom) {
+          restart_msg = AutorunTui.formatString(this.dict.crashDetectedOom, [
+            outcome.oom_reason,
+            mode_title,
+            this.total_restarts,
+            delay_sec,
+          ])
+        } else if (outcome.is_unresponsive) {
+          restart_msg = AutorunTui.formatString(this.dict.crashDetectedUnresponsive, [
+            outcome.oom_reason,
+            mode_title,
+            this.total_restarts,
+            delay_sec,
+          ])
+        } else {
+          restart_msg = AutorunTui.formatString(this.dict.crashDetectedUnexpected, [
+            outcome.oom_reason,
+            mode_title,
+            this.total_restarts,
+            delay_sec,
+          ])
+        }
 
         process.stdout.write(`\n${AutorunTui.colourRed(`[WATCHDOG] ${restart_msg}`)}\n`)
         await this.sleepMs(delay_ms)

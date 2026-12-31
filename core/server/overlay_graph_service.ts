@@ -605,6 +605,11 @@ function readCachedGzipJson<T> (
   let gz_buf = fs.readFileSync(file_path)
   let raw_str = zlib.gunzipSync(gz_buf).toString('utf-8')
   let parsed = JSON.parse(raw_str) as T
+  if (cache.size >= 24) {
+    let oldest = cache.keys().next().value
+    if (oldest !== undefined)
+      cache.delete(oldest)
+  }
   cache.set(file_path, { data: parsed, mtime_ms: st.mtimeMs })
 
   //Return statement

@@ -9,9 +9,17 @@ export type WatchdogPolicy = 'persistent' | 'oom' | 'once'
 
 export interface AutorunConfig {
   below_normal_priority?: boolean
+  crash_log_file?: string
   default_locale: AutorunLocale
   default_open_browser: boolean
   default_watchdog_policy: WatchdogPolicy
+  health_check_enabled?: boolean
+  health_check_interval_ms?: number
+  health_check_max_failures?: number
+  health_check_max_rss_mb?: number
+  health_check_path?: string
+  health_check_startup_grace_ms?: number
+  health_check_timeout_ms?: number
   healthy_uptime_reset_ms: number
   host: boolean
   local_state_file: string
@@ -24,7 +32,9 @@ export interface AutorunConfig {
   oom_report_dir: string
   port: number
   port_wait_timeout_ms: number
+  rayon_num_threads?: number
   restart_delay_ms: number
+  tokio_worker_threads?: number
   uv_threadpool_size?: number
 }
 
@@ -41,6 +51,7 @@ export interface AutorunDictionary {
   confirmQuitLocked: string
   crashDetectedOom: string
   crashDetectedUnexpected: string
+  crashDetectedUnresponsive: string
   distMissingRebuild: string
   exitedWithError: string
   heapPortInfo: string
@@ -119,9 +130,17 @@ export interface RunningBannerState {
 
 let DEFAULT_AUTORUN_CONFIG: AutorunConfig = {
   below_normal_priority: false,
+  crash_log_file: 'tests/diagnostics/autorun_events.log',
   default_locale: 'en-GB',
   default_open_browser: true,
   default_watchdog_policy: 'persistent',
+  health_check_enabled: true,
+  health_check_interval_ms: 15000,
+  health_check_max_failures: 3,
+  health_check_max_rss_mb: 24576,
+  health_check_path: '/api/health',
+  health_check_startup_grace_ms: 45000,
+  health_check_timeout_ms: 5000,
   healthy_uptime_reset_ms: 30000,
   host: true,
   local_state_file: 'autorun.local',
@@ -134,7 +153,9 @@ let DEFAULT_AUTORUN_CONFIG: AutorunConfig = {
   oom_report_dir: 'tests',
   port: DEFAULT_COMMON_DEFINES.port,
   port_wait_timeout_ms: 10000,
+  rayon_num_threads: 4,
   restart_delay_ms: 2000,
+  tokio_worker_threads: 4,
   uv_threadpool_size: 12,
 }
 
@@ -151,6 +172,7 @@ let DEFAULT_AUTORUN_DICTIONARY: AutorunDictionary = {
   confirmQuitLocked: 'Mode [£1£] is locked in. Press [Q] or [Ctrl+C] again within £2£s to shut down.',
   crashDetectedOom: 'Fatal JavaScript out-of-memory crash detected (£1£). Auto-restarting £2£ (#£3£) in £4£s...',
   crashDetectedUnexpected: 'Unexpected service exit (£1£). Persistent watchdog restarting £2£ (#£3£) in £4£s...',
+  crashDetectedUnresponsive: 'Service became unresponsive (£1£). Watchdog recycling £2£ (#£3£) in £4£s...',
   distMissingRebuild: 'Production bundle missing in dist/. Running build step first...',
   exitedWithError: 'Service exited with £1£ (auto-restart disabled for this exit).',
   heapPortInfo: '£1£ GB V8 Heap • Port £2£ • GMT+0',

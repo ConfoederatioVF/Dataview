@@ -103,6 +103,10 @@ import { useAppLayoutState } from './use_app_layout_state'
 import { useHeadlessExport } from './export/use_headless_export'
 import { useRenderDriver } from '@framework/video_render/use_render_driver.ts'
 import type { RenderCountdownState } from '@framework/video_render/render_driver_types.ts'
+import {
+  isRenderDriverActiveInBrowser,
+  isVideoRenderAllowedInBrowser,
+} from '@framework/video_render/video_render_port_guard.ts'
 import { getDefaultSelectorsForLayer, useAppLayersSync } from './use_app_layers_sync'
 import { useAppDrawState } from './use_app_draw_state'
 import { useAppFileUpload } from './use_app_file_upload'
@@ -234,7 +238,7 @@ export let App: React.FC = function () {
           isOgCapture: false,
         }
     let full_share = resolution.isFullShareUrl
-    let is_render_drv = typeof window !== 'undefined' && new URLSearchParams(window.location.search).get('render_driver') === '1'
+    let is_render_drv = isRenderDriverActiveInBrowser()
     let saved = (url_state.isHeadlessExport || url_state.isOgCapture || is_render_drv) ? null : loadUserSettings()
     return {
       effective_initial_state: mergeInitialStateWithSavedSettings(url_state, saved, full_share),
@@ -2092,8 +2096,9 @@ export let App: React.FC = function () {
     close_all_floating_panels_ref.current()
   }, [])
 
+  let is_video_render_allowed = isVideoRenderAllowedInBrowser()
   let handle_open_video_export = useCallback(() => {
-    if (!isPublicBuild() && user_role === 'developer')
+    if (!isPublicBuild() && user_role === 'developer' && isVideoRenderAllowedInBrowser())
       set_video_export_open(true)
   }, [user_role])
 
@@ -3287,7 +3292,7 @@ export let App: React.FC = function () {
           onFileUpload={handle_file_upload}
           onFocusRaster={handle_focus_raster}
           onOpenLayerSettings={handle_open_mapmode_settings_from_sidebar}
-          onOpenVideoExport={handle_open_video_export}
+          onOpenVideoExport={is_video_render_allowed ? handle_open_video_export : undefined}
           onRemoveCustomVector={handle_remove_custom_vector}
           onRemoveLayerOrderEntry={handle_remove_layer_order_entry}
           onRemoveRaster={handle_toggle_raster_layer}
@@ -3333,7 +3338,7 @@ export let App: React.FC = function () {
       )}
 
       {/* Developer Video Export Modal */}
-      {!isPublicBuild() && user_role === 'developer' && video_export_open && (
+      {!isPublicBuild() && user_role === 'developer' && is_video_render_allowed && video_export_open && (
         <Suspense fallback={null}>
           <VideoExportModal
             activeLayerId={active_layer_id}

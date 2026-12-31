@@ -19,6 +19,7 @@ export interface LocalisationConfig {
     confirmQuitLocked: string
     crashDetectedOom: string
     crashDetectedUnexpected: string
+    crashDetectedUnresponsive?: string
     distMissingRebuild: string
     exitedWithError: string
     heapPortInfo: string

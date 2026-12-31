@@ -9,6 +9,7 @@ import { createApiMiddleware } from './core/server/api_middleware.ts'
 import { clearAtlasConfigCache } from './core/server/atlas_config_loader.ts'
 import { AtlasBordersService } from './core/server/AtlasBordersService.ts'
 import { ensureSubadminFreshness, registerSubadminRefreshListener } from './core/server/atlas_subadmin_refresh.ts'
+import { shutdownActiveCompilerSubprocesses } from './core/server/compiler_subprocess_utils.ts'
 import { CommonDefines } from './core/server/common_defines.ts'
 import { FilepathDefines } from './core/server/filepath_defines.ts'
 import { clearHollingerVectorStore } from './core/server/hollinger_vector_store.ts'
@@ -45,6 +46,44 @@ let default_server_port = CommonDefines.getPort(path.resolve(import.meta.dirname
 let stadester_manifest_mtimes = new Map<string, number>()
 let subadmin_manifest_mtime = 0
 let tailwind_css_hmr_timeout: NodeJS.Timeout | null = null
+
+
+/**
+ * Configures production-safe HTTP socket timeouts and error handling on a Vite HTTP server
+ * to prevent slowloris/zombie keep-alive socket exhaustion under reverse proxies (e.g. cloudflared).
+ *
+ * @param {any} arg0_http_server
+ *
+ * @returns {void}
+ */
+function configureHttpServerHardening (arg0_http_server: any): void {
+  //Convert from parameters
+  let http_server = arg0_http_server
+
+  //Guard clauses
+  if (!http_server)
+    return
+
+  //Function body
+  if (typeof http_server.keepAliveTimeout === 'number')
+    http_server.keepAliveTimeout = 65000
+  if (typeof http_server.headersTimeout === 'number')
+    http_server.headersTimeout = 66000
+  if (typeof http_server.requestTimeout === 'number')
+    http_server.requestTimeout = 120000
+  if (typeof http_server.connectionsCheckingInterval === 'number')
+    http_server.connectionsCheckingInterval = 15000
+
+  if (typeof http_server.on === 'function') {
+    http_server.on('clientError', (arg0_err: NodeJS.ErrnoException, arg1_socket: any) => {
+      if (arg0_err?.code === 'ECONNRESET' || !arg1_socket?.writable)
+        return
+      try {
+        arg1_socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
+      } catch {}
+    })
+  }
+}
 
 
 /**
@@ -160,13 +199,25 @@ function dataviewBackendPlugin (): Plugin {
                   console.log(`[Preview] Cleared Stadestér caches and scheduled Graph Overlay auto-refresh after rebuild: ${norm_man}`)
                 } catch {}
               })
+              dir_watcher.on('error', (arg0_err) => {
+                console.warn(`[Preview] Stadestér fs.watch error (${cache_dir_path}):`, arg0_err)
+              })
               preview_stadester_watchers.push(dir_watcher)
             } catch {}
           }
         }
       } catch {}
 
+      let preview_api_middleware = createApiMiddleware({
+        configDir: path.resolve(import.meta.dirname, './common'),
+        exportsDir: path.resolve(import.meta.dirname, './exports'),
+        getLocalOrigin: get_local_origin,
+        isPreview: true,
+        rootDir: import.meta.dirname,
+      })
+
       if (server.httpServer) {
+        configureHttpServerHardening(server.httpServer)
         server.httpServer.once('close', () => {
           for (let i = 0; i < preview_stadester_watchers.length; i++) {
             try {
@@ -174,20 +225,15 @@ function dataviewBackendPlugin (): Plugin {
             } catch {}
           }
           preview_stadester_watchers = []
+          if (typeof (preview_api_middleware as any).dispose === 'function')
+            (preview_api_middleware as any).dispose()
+          shutdownActiveCompilerSubprocesses()
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
         })
       }
 
-      server.middlewares.use(
-        createApiMiddleware({
-          configDir: path.resolve(import.meta.dirname, './common'),
-          exportsDir: path.resolve(import.meta.dirname, './exports'),
-          getLocalOrigin: get_local_origin,
-          isPreview: true,
-          rootDir: import.meta.dirname,
-        })
-      )
+      server.middlewares.use(preview_api_middleware)
     },
     configureServer (arg0_server) {
       //Convert from parameters
@@ -210,6 +256,8 @@ function dataviewBackendPlugin (): Plugin {
       heartbeat_interval = setInterval(() => {
         broadcastHotMessage(server, 'dataview:heartbeat', { t: Date.now() })
       }, 25000)
+      if (typeof heartbeat_interval.unref === 'function')
+        heartbeat_interval.unref()
 
       let unsubscribe_subadmin = registerSubadminRefreshListener((arg0_info) => {
         let config_dir = path.resolve(import.meta.dirname, './common')
@@ -259,8 +307,11 @@ function dataviewBackendPlugin (): Plugin {
       let stadester_fs_watchers: fs.FSWatcher[] = []
 
       if (server.httpServer) {
+        configureHttpServerHardening(server.httpServer)
         server.httpServer.once('close', () => {
           clearInterval(heartbeat_interval)
+          dataview_hot_timeouts.forEach((arg0_t) => clearTimeout(arg0_t))
+          dataview_hot_timeouts.clear()
           if (tailwind_css_hmr_timeout) {
             clearTimeout(tailwind_css_hmr_timeout)
             tailwind_css_hmr_timeout = null
@@ -268,6 +319,7 @@ function dataviewBackendPlugin (): Plugin {
           unsubscribe_subadmin()
           unsubscribe_overlay_graph()
           unsubscribe_raster_packs()
+          shutdownActiveCompilerSubprocesses()
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
           if (layers_fs_watcher) {
@@ -288,6 +340,8 @@ function dataviewBackendPlugin (): Plugin {
             } catch {}
           }
           stadester_fs_watchers = []
+          if (active_dev_api_middleware && typeof active_dev_api_middleware.dispose === 'function')
+            active_dev_api_middleware.dispose()
           active_dev_api_middleware = null
         })
       }
@@ -309,6 +363,9 @@ function dataviewBackendPlugin (): Plugin {
               return
             debouncedHandleDataviewHotUpdate(path.join(common_layers_dir, fname), server)
           })
+          layers_fs_watcher.on('error', (arg0_err) => {
+            console.warn('[HMR] common/layers fs.watch error:', arg0_err)
+          })
         } catch {}
       }
 
@@ -324,6 +381,9 @@ function dataviewBackendPlugin (): Plugin {
             if (!fname.endsWith('.json5') && !fname.endsWith('.json'))
               return
             debouncedHandleDataviewHotUpdate(path.join(common_og_dir, fname), server)
+          })
+          overlay_graph_cfg_watcher.on('error', (arg0_err) => {
+            console.warn('[HMR] common/overlay_graph fs.watch error:', arg0_err)
           })
         } catch {}
       }
@@ -348,7 +408,6 @@ function dataviewBackendPlugin (): Plugin {
               } catch {}
             }
           }
-          server.watcher.add(atlas_root)
           let states_file = defines.filepaths.atlas_states
           if (states_file && fs.existsSync(states_file)) {
             try {
@@ -388,6 +447,9 @@ function dataviewBackendPlugin (): Plugin {
                   return
                 if (fs.existsSync(manifest_file))
                   debouncedHandleDataviewHotUpdate(manifest_file, server)
+              })
+              dir_watcher.on('error', (arg0_err) => {
+                console.warn(`[HMR] Stadestér fs.watch error (${cache_dir_path}):`, arg0_err)
               })
               stadester_fs_watchers.push(dir_watcher)
             } catch {}
@@ -463,10 +525,10 @@ function dataviewBackendPlugin (): Plugin {
         return null
 
       //Function body
-      //1. Reconnect WebSocket silently on disconnect instead of forcing location.reload()
+      //1. Reconnect WebSocket silently on disconnect (calling disconnect first to clear previous pingIntervalId)
       patched_code = code.replace(
         /await\s+waitForSuccessfulPing\(url\.href\);\s*location\.reload\(\);/g,
-        'await waitForSuccessfulPing(url.href); try { await transport.connect(createHMRHandler(handleMessage)); } catch {}'
+        'await waitForSuccessfulPing(url.href); try { await transport.disconnect?.(); } catch {} try { await transport.connect(createHMRHandler(handleMessage)); } catch {}'
       )
 
       //2. Neutralise all remaining forced page reloads in the Vite client runtime

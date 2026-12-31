@@ -12,7 +12,9 @@
 import fs from 'fs'
 import puppeteer, { type Browser, type Page } from 'puppeteer-core'
 import type { RenderSliceSpec, RenderSliceStats } from '../../framework/video_render/render_driver_types.ts'
+import { extractPortFromUrl, isVideoRenderPort } from '../../framework/video_render/video_render_port_guard.ts'
 import type { VideoRenderBackendId, VideoRenderCodec } from '../../../common/video_render/video_render.ts'
+import { CommonDefines } from '../common_defines.ts'
 import type { RenderFrameServer } from './render_frame_server.ts'
 import type { PlannedRenderSlice } from './render_schedule_planner.ts'
 
@@ -238,7 +240,12 @@ export class RenderWorkerPool {
     let css_h = Math.round(this.options.height/this.options.dpr)
     let css_w = Math.round(this.options.width/this.options.dpr)
     let launch_args = buildHeadlessChromeArgs(css_w, css_h, this.options.dpr)
+    let required_render_port = CommonDefines.getVideoRenderPort()
     let target_url = `${this.options.dataviewOrigin.replace(/\/+$/, '')}/?render_driver=1`
+
+    //Guard clauses
+    if (!isVideoRenderPort(extractPortFromUrl(this.options.dataviewOrigin), required_render_port))
+      throw new Error(`[RenderWorkerPool] Video render pathways require port ${required_render_port}, but dataviewOrigin targets "${this.options.dataviewOrigin}".`)
 
     //Function body
     let browser = await puppeteer.launch({

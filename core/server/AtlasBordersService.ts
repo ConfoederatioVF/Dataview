@@ -51,6 +51,7 @@ let all_cache_clearers: Array<() => void> = []
 let border_cache_version = 16
 let cached_active_state_colors: Map<string, Map<number, string>> = new Map()
 let cached_active_state_ids: Map<string, Set<number>> = new Map()
+let max_active_state_cache_entries = 512
 let cached_fallback_capitals: Record<string, any> | null = null
 let cached_fallback_states: any[] | null = null
 let cached_fallback_states_always: any[] = []
@@ -320,6 +321,11 @@ export class AtlasBordersService {
         active_ids.add(Number(sid))
     }
 
+    if (cached_active_state_ids.size >= max_active_state_cache_entries) {
+      let oldest_active_key = cached_active_state_ids.keys().next().value
+      if (oldest_active_key !== undefined)
+        cached_active_state_ids.delete(oldest_active_key)
+    }
     cached_active_state_ids.set(cache_key, active_ids)
 
     //Return statement
@@ -992,6 +998,11 @@ export class AtlasBordersService {
               !cached_json.features.some((arg0_f: any) => arg0_f.properties?.cap_coords) &&
               cached_json.features.some((arg0_f: any) => arg0_f.properties?.capname)
             if (is_valid_cache && !is_missing_cap_coords && cached_json.v === border_cache_version) {
+              if (in_memory_slice_lru.size >= max_lru_entries) {
+                let oldest_slice_key = in_memory_slice_lru.keys().next().value
+                if (oldest_slice_key !== undefined)
+                  in_memory_slice_lru.delete(oldest_slice_key)
+              }
               in_memory_slice_lru.set(lru_key, cached_json.features)
               return {
                 count: cached_json.features.length,

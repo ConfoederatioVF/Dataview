@@ -1,5 +1,6 @@
 import fs from 'fs'
 import zlib from 'zlib'
+import { safeSendJsonError } from '../http_stream_utils.ts'
 import { promisify } from 'util'
 import { decode as decodeFastPng } from 'fast-png'
 import type { IncomingMessage, ServerResponse } from 'http'
@@ -295,29 +296,25 @@ export function handleRasterLandMask (arg0_context: RasterLandMaskRouteContext):
       }
 
       let accept_encoding = String(req.headers['accept-encoding'] || '')
+      let out_buf = accept_encoding.includes('gzip') ? arg0_entry.gz : zlib.gunzipSync(arg0_entry.gz)
       res.statusCode = 200
       res.setHeader('Cache-Control', 'public, max-age=3600')
       res.setHeader('Content-Type', 'application/octet-stream')
+      res.setHeader('Vary', 'Accept-Encoding')
       res.setHeader('X-Mask-Bit-Packed', '1')
       res.setHeader('X-Mask-Height', String(arg0_entry.height))
       res.setHeader('X-Mask-Snap-Year', String(arg0_entry.snap_year))
       res.setHeader('X-Mask-Width', String(arg0_entry.width))
 
-      if (accept_encoding.includes('gzip')) {
+      if (accept_encoding.includes('gzip'))
         res.setHeader('Content-Encoding', 'gzip')
-        res.setHeader('Vary', 'Accept-Encoding')
-        res.end(arg0_entry.gz)
-      } else {
-        res.end(zlib.gunzipSync(arg0_entry.gz))
-      }
+      res.end(out_buf)
     })
     .catch((arg0_err) => {
       if (res.writableEnded || res.destroyed)
         return
       console.error(`[RasterLandMask] Failed serving ${cache_key}:`, arg0_err)
-      res.statusCode = 500
-      res.setHeader('Content-Type', 'application/json')
-      res.end(JSON.stringify({ error: 'Internal error generating land mask.' }))
+      safeSendJsonError(res, 500, { error: 'Internal error generating land mask.' })
     })
 }
 

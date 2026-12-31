@@ -4,6 +4,7 @@ import path from 'path'
 
 export interface CommonDefinesConfig {
   port: number
+  video_render_port: number
 }
 
 export interface ResolvedCommonDefines extends CommonDefinesConfig {
@@ -12,6 +13,7 @@ export interface ResolvedCommonDefines extends CommonDefinesConfig {
 
 export let DEFAULT_COMMON_DEFINES: CommonDefinesConfig = {
   port: 15000,
+  video_render_port: 15001,
 }
 
 let cached_defines_by_dir = new Map<string, ResolvedCommonDefines>()
@@ -51,12 +53,14 @@ export let CommonDefines = {
     let raw_text: string
     let resolved_entry: ResolvedCommonDefines
     let resolved_port = DEFAULT_COMMON_DEFINES.port
+    let resolved_video_render_port = DEFAULT_COMMON_DEFINES.video_render_port
 
     //Guard clauses
     if (!fs.existsSync(defines_path)) {
       return {
         mtimeMs: 0,
         port: resolved_port,
+        video_render_port: resolved_video_render_port,
       }
     }
 
@@ -79,6 +83,17 @@ export let CommonDefines = {
           )
         }
       }
+      if (parsed_json && typeof parsed_json === 'object' && parsed_json.video_render_port !== undefined) {
+        let parsed_render_port = Number(parsed_json.video_render_port)
+        if (Number.isInteger(parsed_render_port) && parsed_render_port >= 1 && parsed_render_port <= 65535) {
+          resolved_video_render_port = parsed_render_port
+        } else {
+          console.error(
+            '[CommonDefines] Invalid video_render_port in common/defines/common_defines.json5; falling back to default:',
+            parsed_json.video_render_port
+          )
+        }
+      }
     } catch (arg0_err) {
       console.error('[CommonDefines] Failed to parse common/defines/common_defines.json5:', arg0_err)
     }
@@ -86,6 +101,7 @@ export let CommonDefines = {
     resolved_entry = {
       mtimeMs: current_mtime,
       port: resolved_port,
+      video_render_port: resolved_video_render_port,
     }
     cached_defines_by_dir.set(config_dir, resolved_entry)
 
@@ -118,5 +134,21 @@ export let CommonDefines = {
   getProjectRoot: function (): string {
     //Return statement
     return project_root_dir
+  },
+
+
+  /**
+   * Returns the dedicated TCP port required for URL-based video render pathways from `common/defines/common_defines.json5`.
+   *
+   * @param {string} [arg0_config_dir]
+   *
+   * @returns {number}
+   */
+  getVideoRenderPort: function (arg0_config_dir?: string): number {
+    //Convert from parameters
+    let config_dir = arg0_config_dir
+
+    //Return statement
+    return CommonDefines.get(config_dir).video_render_port
   },
 }

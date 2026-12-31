@@ -9,6 +9,7 @@
  * @module core/server/og_preview_service
  */
 
+import { spawn, spawnSync } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import puppeteer, { type Browser, type CDPSession, type Page } from 'puppeteer-core'
@@ -62,37 +63,159 @@ let BLOCKED_CAPTURE_URL_PATTERNS = [
   '*googletagmanager.com*',
 ]
 
+let MAX_CAPTURE_WAIT_QUEUE = 12
 let active_capture_count = 0
 let browser_boot_scheduled = false
 let browser_idle_timer: NodeJS.Timeout | null = null
 let browser_launch_promise: Promise<Browser | null> | null = null
 let capture_wait_queue: Array<() => void> = []
+let exit_hook_installed = false
 let in_flight_captures = new Map<string, Promise<Buffer | null>>()
 let warm_browser: Browser | null = null
 
 
 /**
- * Acquires a concurrency slot for headless preview capture.
+ * Races an async operation against a hard millisecond timeout so a wedged Chromium/CDP call
+ * can never leak a capture slot or stall forever.
  *
- * @param {number} arg0_max_concurrency
+ * @param {Promise<T>} arg0_promise
+ * @param {number} arg1_timeout_ms
+ * @param {string} arg2_label
+ *
+ * @returns {Promise<T>}
+ */
+function withTimeoutAsync<T> (arg0_promise: Promise<T>, arg1_timeout_ms: number, arg2_label: string): Promise<T> {
+  //Convert from parameters
+  let label = arg2_label
+  let promise = arg0_promise
+  let timeout_ms = Math.max(500, arg1_timeout_ms)
+
+  //Return statement
+  return new Promise<T>((arg0_resolve, arg1_reject) => {
+    let settled = false
+    let timer = setTimeout(() => {
+      if (settled)
+        return
+      settled = true
+      arg1_reject(new Error(`[OgPreviewService] ${label} timed out after ${timeout_ms}ms`))
+    }, timeout_ms)
+    if (typeof timer.unref === 'function')
+      timer.unref()
+
+    promise.then(
+      (arg0_val) => {
+        if (settled)
+          return
+        settled = true
+        clearTimeout(timer)
+        arg0_resolve(arg0_val)
+      },
+      (arg0_err) => {
+        if (settled)
+          return
+        settled = true
+        clearTimeout(timer)
+        arg1_reject(arg0_err)
+      }
+    )
+  })
+}
+
+
+/**
+ * Forcefully closes a Chromium browser instance with a 3 s timeout and OS process-tree kill fallback
+ * so hung headless Chrome instances never become zombies or hold open stdio pipes.
+ *
+ * @param {Browser | null} arg0_browser
  *
  * @returns {Promise<void>}
  */
-function acquireCaptureSlot (arg0_max_concurrency: number): Promise<void> {
+async function forceCloseBrowserAsync (arg0_browser: Browser | null): Promise<void> {
+  //Convert from parameters
+  let browser = arg0_browser
+
+  //Guard clauses
+  if (!browser)
+    return
+
+  //Declare local instance variables
+  let child_proc = typeof browser.process === 'function' ? browser.process() : null
+  let child_pid = child_proc?.pid || 0
+
+  //Function body
+  try {
+    await withTimeoutAsync(browser.close(), 3000, 'browser.close')
+  } catch {
+    if (process.platform === 'win32' && child_pid > 0) {
+      try {
+        spawn('taskkill', ['/PID', String(child_pid), '/T', '/F'], { stdio: 'ignore' })
+      } catch {}
+    }
+    if (child_proc) {
+      try {
+        child_proc.kill('SIGKILL')
+      } catch {}
+    }
+  }
+}
+
+
+/**
+ * Ensures any warm headless Chromium process tree is terminated if the host Node process exits.
+ *
+ * @returns {void}
+ */
+function ensureBrowserExitHook (): void {
+  //Guard clauses
+  if (exit_hook_installed)
+    return
+
+  //Function body
+  exit_hook_installed = true
+  process.once('exit', () => {
+    if (!warm_browser)
+      return
+    let child_proc = typeof warm_browser.process === 'function' ? warm_browser.process() : null
+    let child_pid = child_proc?.pid || 0
+    warm_browser = null
+    if (process.platform === 'win32' && child_pid > 0) {
+      try {
+        spawnSync('taskkill', ['/PID', String(child_pid), '/T', '/F'], { stdio: 'ignore', timeout: 1500 })
+      } catch {}
+    }
+    if (child_proc) {
+      try {
+        child_proc.kill('SIGKILL')
+      } catch {}
+    }
+  })
+}
+
+
+/**
+ * Acquires a concurrency slot for headless preview capture, rejecting overflow bursts cleanly.
+ *
+ * @param {number} arg0_max_concurrency
+ *
+ * @returns {Promise<boolean>}
+ */
+function acquireCaptureSlot (arg0_max_concurrency: number): Promise<boolean> {
   //Convert from parameters
   let max_concurrency = Math.max(1, arg0_max_concurrency)
 
   //Guard clauses
   if (active_capture_count < max_concurrency) {
     active_capture_count++
-    return Promise.resolve()
+    return Promise.resolve(true)
   }
+  if (capture_wait_queue.length >= MAX_CAPTURE_WAIT_QUEUE)
+    return Promise.resolve(false)
 
   //Return statement
-  return new Promise<void>((arg0_resolve) => {
+  return new Promise<boolean>((arg0_resolve) => {
     capture_wait_queue.push(() => {
       active_capture_count++
-      arg0_resolve()
+      arg0_resolve(true)
     })
   })
 }
@@ -132,26 +255,29 @@ async function capturePreviewBufferAsync (
   let vp_w = og_cfg.capture_viewport_width || 1920
 
   //Function body
-  await acquireCaptureSlot(og_cfg.capture_concurrency || 2)
+  let acquired = await acquireCaptureSlot(og_cfg.capture_concurrency || 2)
+  if (!acquired)
+    return null
   clearBrowserIdleTimer()
 
+  let browser_wedged = false
   try {
-    browser = await getOrLaunchBrowserAsync(og_cfg)
+    browser = await withTimeoutAsync(getOrLaunchBrowserAsync(og_cfg), 15000, 'getOrLaunchBrowser')
     if (!browser)
       return null
 
-    page = await browser.newPage()
-    await page.setViewport({
+    page = await withTimeoutAsync(browser.newPage(), 8000, 'browser.newPage')
+    await withTimeoutAsync(page.setViewport({
       deviceScaleFactor: 1,
       height: vp_h,
       width: vp_w,
-    })
+    }), 5000, 'page.setViewport')
 
     //Block third-party analytics natively via CDP Network.setBlockedURLs (never use page.setRequestInterception, which deadlocks module Web Workers on 2nd+ pages in warm Chromium)
     try {
-      cdp = await page.createCDPSession()
-      await cdp.send('Network.enable')
-      await cdp.send('Network.setBlockedURLs', { urls: BLOCKED_CAPTURE_URL_PATTERNS })
+      cdp = await withTimeoutAsync(page.createCDPSession(), 5000, 'page.createCDPSession')
+      await withTimeoutAsync(cdp.send('Network.enable'), 4000, 'cdp.Network.enable')
+      await withTimeoutAsync(cdp.send('Network.setBlockedURLs', { urls: BLOCKED_CAPTURE_URL_PATTERNS }), 4000, 'cdp.setBlockedURLs')
     } catch (arg0_cdp_err) {
       console.warn('[OgPreviewService] Could not configure CDP blocked URLs:', arg0_cdp_err)
     }
@@ -207,7 +333,7 @@ async function capturePreviewBufferAsync (
       labels: number
       points: number
       status: any
-    } | null = await page.evaluate(`(function () {
+    } | null = await withTimeoutAsync(page.evaluate(`(function () {
       var font_wait = (document.fonts && document.fonts.ready)
         ? Promise.race([document.fonts.ready, new Promise(function (r) { setTimeout(r, 400); })])
         : Promise.resolve();
@@ -219,24 +345,29 @@ async function capturePreviewBufferAsync (
             deck_inst.redraw('og-preview-final');
         } catch (e) {}
         return new Promise(function (resolve) {
-          requestAnimationFrame(function () {
-            requestAnimationFrame(function () {
-              var st = window.__ogCaptureStatus || null;
-              resolve({
-                basemapLoadedCount: (st && typeof st.basemapLoadedCount === 'number') ? st.basemapLoadedCount : 0,
-                basemapReady: Boolean(st && st.basemapReady === true),
-                basemapTileCount: (st && typeof st.basemapTileCount === 'number') ? st.basemapTileCount : 0,
-                dataReady: Boolean(st && st.dataReady === true),
-                frameCommitted: Boolean(st && st.frameCommitted === true),
-                labels: window.__stadesterLabelCount || 0,
-                points: window.__stadesterPointCount || 0,
-                status: st,
-              });
+          var done = false;
+          var finish = function () {
+            if (done) return;
+            done = true;
+            var st = window.__ogCaptureStatus || null;
+            resolve({
+              basemapLoadedCount: (st && typeof st.basemapLoadedCount === 'number') ? st.basemapLoadedCount : 0,
+              basemapReady: Boolean(st && st.basemapReady === true),
+              basemapTileCount: (st && typeof st.basemapTileCount === 'number') ? st.basemapTileCount : 0,
+              dataReady: Boolean(st && st.dataReady === true),
+              frameCommitted: Boolean(st && st.frameCommitted === true),
+              labels: window.__stadesterLabelCount || 0,
+              points: window.__stadesterPointCount || 0,
+              status: st,
             });
+          };
+          setTimeout(finish, 1200);
+          requestAnimationFrame(function () {
+            requestAnimationFrame(finish);
           });
         });
       });
-    })()`).catch(() => null) as any
+    })()`), 6000, 'page.evaluate.final_check').catch(() => null) as any
 
     //Never poison the persistent 24h cache with an incomplete, borderless, labelless, or partially-tiled basemap frame
     let has_partial_basemap_tiles = Boolean(
@@ -259,7 +390,7 @@ async function capturePreviewBufferAsync (
     })
 
     let downscale_ratio = (vp_w > 0 && vp_h > 0) ? Math.min(capture_w/vp_w, capture_h/vp_h) : 1
-    let shot = await page.screenshot({
+    let shot = await withTimeoutAsync(page.screenshot({
       clip: {
         height: vp_h,
         scale: downscale_ratio,
@@ -270,20 +401,33 @@ async function capturePreviewBufferAsync (
       encoding: 'binary',
       quality: capture_q,
       type: 'jpeg',
-    })
+    }), 10000, 'page.screenshot')
 
     let jpeg_buf = Buffer.isBuffer(shot) ? shot : Buffer.from(shot)
 
     //Return statement
     return jpeg_buf.length > 512 ? jpeg_buf : null
-  } catch (arg0_err) {
+  } catch (arg0_err: any) {
+    let err_msg = String(arg0_err?.message || arg0_err || '')
+    if (err_msg.includes('timed out') || err_msg.includes('Protocol error') || err_msg.includes('Target closed'))
+      browser_wedged = true
     console.error(`[OgPreviewService] Failed capturing preview for ${canonical_path}:`, arg0_err)
     return null
   } finally {
     if (cdp)
-      await cdp.detach().catch(() => {})
-    if (page)
-      await page.close().catch(() => {})
+      await withTimeoutAsync(cdp.detach(), 2000, 'cdp.detach').catch(() => {})
+    if (page) {
+      try {
+        await withTimeoutAsync(page.close(), 3000, 'page.close')
+      } catch {
+        browser_wedged = true
+      }
+    }
+    if (browser_wedged && browser && warm_browser === browser && active_capture_count <= 1) {
+      warm_browser = null
+      console.warn('[OgPreviewService] Recycling unresponsive headless Chromium instance...')
+      await forceCloseBrowserAsync(browser)
+    }
     releaseCaptureSlot()
     scheduleBrowserIdleShutdown(og_cfg.capture_browser_idle_ms || 1800000)
   }
@@ -513,6 +657,8 @@ async function getOrLaunchBrowserAsync (arg0_og_cfg: OgConfig): Promise<Browser 
 
       let vp_w = og_cfg.capture_viewport_width || 1920
       let vp_h = og_cfg.capture_viewport_height || 1008
+      let protocol_timeout_ms = Math.max(30000, (og_cfg.capture_timeout_ms || 22000) + 10000)
+      ensureBrowserExitHook()
       let launched = await puppeteer.launch({
         args: [
           '--no-sandbox',
@@ -535,6 +681,7 @@ async function getOrLaunchBrowserAsync (arg0_og_cfg: OgConfig): Promise<Browser 
         },
         executablePath: executable_path,
         headless: true,
+        protocolTimeout: protocol_timeout_ms,
       })
 
       launched.once('disconnected', () => {
@@ -619,7 +766,7 @@ function scheduleBrowserIdleShutdown (arg0_idle_ms: number): void {
     if (active_capture_count === 0 && capture_wait_queue.length === 0 && warm_browser) {
       let closing = warm_browser
       warm_browser = null
-      void closing.close().catch(() => {})
+      void forceCloseBrowserAsync(closing)
     }
   }, idle_ms)
   if (typeof browser_idle_timer.unref === 'function')
@@ -679,6 +826,6 @@ export async function shutdownOgPreviewService (): Promise<void> {
   if (warm_browser) {
     let closing = warm_browser
     warm_browser = null
-    await closing.close().catch(() => {})
+    await forceCloseBrowserAsync(closing)
   }
 }

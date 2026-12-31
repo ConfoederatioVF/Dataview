@@ -516,6 +516,11 @@ export function getRsnaGeometriesGzip (
     let ind_cities = filtered_cities.filter((arg0_f) => ind_mask_ids.has(String(arg0_f.id)))
     let out_cities = ind_cities.length > 0 ? ind_cities : filtered_cities
     let gz_cities = zlib.gzipSync(Buffer.from(JSON.stringify({ type: 'FeatureCollection', features: out_cities })))
+    if (cached_choropleth_gz.size >= MAX_CHOROPLETH_CACHE) {
+      let oldest_city_key = cached_choropleth_gz.keys().next().value
+      if (oldest_city_key !== undefined)
+        cached_choropleth_gz.delete(oldest_city_key)
+    }
     cached_choropleth_gz.set(cache_key, gz_cities)
     return gz_cities
   }

@@ -15,6 +15,7 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
 import { normaliseOverlayGraphRegionPreset } from '../../framework/geopng/types.ts'
+import { safeSendJsonError } from '../http_stream_utils.ts'
 import type { OverlayGraphCacheBorderMode } from '../overlay_graph_cache_types.ts'
 import {
   getOverlayGraphCacheStatus,
@@ -72,6 +73,8 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
     void (async () => {
       try {
         let served = await getOverlayGraphCombinedWireAsync(border_mode, stadester_ds, region_preset)
+        if (res.writableEnded || res.destroyed)
+          return
         let if_none_match = req.headers['if-none-match']
         res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')
         res.setHeader('CDN-Cache-Control', 'no-store')
@@ -99,11 +102,7 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
         }
       } catch (arg0_err) {
         console.error('[OverlayGraphRoutes] Failed serving overlay graph data:', arg0_err)
-        if (!res.writableEnded) {
-          res.statusCode = 500
-          res.setHeader('Content-Type', 'application/json; charset=utf-8')
-          res.end(JSON.stringify({ error: 'Failed loading Overlay Graph prebaked cache.' }))
-        }
+        safeSendJsonError(res, 500, { error: 'Failed loading Overlay Graph prebaked cache.' })
       }
     })()
     return
@@ -126,14 +125,12 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
     void (async () => {
       try {
         let served = await getOverlayGraphExtraWireAsync(kind, border_mode, region_preset)
+        if (res.writableEnded || res.destroyed)
+          return
         sendServedWirePayload(req, res, served)
       } catch (arg0_err) {
         console.error(`[OverlayGraphRoutes] Failed serving overlay graph ${kind}:`, arg0_err)
-        if (!res.writableEnded) {
-          res.statusCode = 500
-          res.setHeader('Content-Type', 'application/json; charset=utf-8')
-          res.end(JSON.stringify({ error: `Failed loading Overlay Graph ${kind} cache.` }))
-        }
+        safeSendJsonError(res, 500, { error: `Failed loading Overlay Graph ${kind} cache.` })
       }
     })()
     return
@@ -143,14 +140,12 @@ export function handleOverlayGraphRoute (arg0_ctx: OverlayGraphRouteContext): vo
     void (async () => {
       try {
         let served = await getOverlayGraphStatisticalRegionsWireAsync(region_preset)
+        if (res.writableEnded || res.destroyed)
+          return
         sendServedWirePayload(req, res, served)
       } catch (arg0_err) {
         console.error('[OverlayGraphRoutes] Failed serving statistical regions:', arg0_err)
-        if (!res.writableEnded) {
-          res.statusCode = 500
-          res.setHeader('Content-Type', 'application/json; charset=utf-8')
-          res.end(JSON.stringify({ error: 'Failed building Graph Overlay statistical regions.' }))
-        }
+        safeSendJsonError(res, 500, { error: 'Failed building Graph Overlay statistical regions.' })
       }
     })()
     return
@@ -184,6 +179,10 @@ function sendServedWirePayload (
   //Declare local instance variables
   let accept_enc = String(req.headers['accept-encoding'] || '')
   let if_none_match = req.headers['if-none-match']
+
+  //Guard clauses
+  if (res.writableEnded || res.destroyed || res.headersSent)
+    return
 
   //Function body
   res.setHeader('Cache-Control', 'private, no-cache, must-revalidate')

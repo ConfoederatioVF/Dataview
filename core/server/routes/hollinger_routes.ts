@@ -7,6 +7,7 @@ import {
   getHollingerFrameBinaryPacket,
   getHollingerTimelineBinaryPacket,
 } from '../hollinger_vector_store.ts'
+import { safeSendJsonError } from '../http_stream_utils.ts'
 import type { ParsedDataLayer } from '../layer_parser.ts'
 
 let MAX_VECTOR_CACHE = 12
@@ -169,6 +170,7 @@ export function handleHollingerRoute (arg0_ctx: HollingerRouteContext): void {
   let { layers, pathname, query, req, res } = arg0_ctx
 
   //Function body
+  try {
   //Route 1: Zero-JSON pre-triangulated single-frame binary mesh (`DVHV1`)
   if (pathname === '/api/hollinger/land_surface_vector.bin') {
     let requested_year = parseInt(readQueryParam(query, 'year') || '1950', 10)
@@ -333,4 +335,8 @@ export function handleHollingerRoute (arg0_ctx: HollingerRouteContext): void {
   res.statusCode = 404
   res.setHeader('Content-Type', 'application/json')
   res.end(JSON.stringify({ error: 'Unknown Hollinger route.' }))
+  } catch (arg0_err) {
+    console.error(`[HollingerRoutes] Failed handling ${pathname}:`, arg0_err)
+    safeSendJsonError(res, 500, { error: 'Internal server error handling Hollinger route.' })
+  }
 }

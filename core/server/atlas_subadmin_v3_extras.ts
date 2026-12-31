@@ -25,6 +25,7 @@ import {
   registerSubadminStoreClearer,
   releaseArchiveLruEntries,
   resolveSubadminCitationsCached,
+  retireArchiveFileHandle,
   type SubadminArchiveLevel,
   wrapLoadedPage,
 } from './atlas_subadmin_store.ts'
@@ -273,13 +274,7 @@ async function prewarmSingleArchiveSequentialAsync (
   active_io_ms += performance.now() - wrap_t0
   arch.resident_pages = resident_pages
   releaseArchiveLruEntries(level, arch.lod_idx)
-
-  if (arch.fh) {
-    let closing = arch.fh
-    arch.fh = null
-    arch.fh_promise = null
-    await closing.close().catch(() => {})
-  }
+  retireArchiveFileHandle(arch)
 
   //Return statement
   return { active_io_ms, bytes: total_bytes, paused_ms }

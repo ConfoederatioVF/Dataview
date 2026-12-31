@@ -373,8 +373,14 @@ export function ensureLiteCache (arg0_dataset_name?: string, arg1_options?: { on
     try {
       let head_buf = Buffer.alloc(1024)
       let fd = fs.openSync(lite_file_path, 'r')
-      let bytes_read = fs.readSync(fd, head_buf, 0, 1024, 0)
-      fs.closeSync(fd)
+      let bytes_read = 0
+      try {
+        bytes_read = fs.readSync(fd, head_buf, 0, 1024, 0)
+      } finally {
+        try {
+          fs.closeSync(fd)
+        } catch {}
+      }
       is_v2 = head_buf.toString('utf-8', 0, bytes_read).includes('"_v2":true')
     } catch {
       is_v2 = false
@@ -390,10 +396,10 @@ export function ensureLiteCache (arg0_dataset_name?: string, arg1_options?: { on
   let binary_store = datasets_cache.has(clean_stem) ? null : getBinaryDatasetStore(clean_stem)
   let buffer: string[] = ['[']
   let buffer_len = 1
-  let fd = fs.openSync(lite_file_path, 'w')
   let flush_threshold = 8*1024*1024
 
   if (binary_store) {
+    let fd = fs.openSync(lite_file_path, 'w')
     try {
       for (let i = 0; i < binary_store.count; i++) {
         let key_str = readPackedString(binary_store.key_buf, binary_store.key_offsets, i)
@@ -442,6 +448,7 @@ export function ensureLiteCache (arg0_dataset_name?: string, arg1_options?: { on
 
   let indexed = loadDataset(clean_stem)
   let all_keys = Object.keys(indexed)
+  let fd = fs.openSync(lite_file_path, 'w')
 
   try {
     for (let i = 0; i < all_keys.length; i++) {

@@ -14,12 +14,11 @@
  * @module core/server/raster_pack_refresh
  */
 
-import { spawn } from 'node:child_process'
 import crypto from 'crypto'
 import fs from 'fs'
-import os from 'os'
 import path from 'path'
 import { DEFAULT_RESOURCE_LIMITS_CONFIG, getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { runBoundedCompilerSubprocessAsync } from './compiler_subprocess_utils.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { clearHollingerVectorStore, prewarmHollingerVectorAsync } from './hollinger_vector_store.ts'
 import { loadAndParseLayers, type LayerRegistryCache } from './layer_parser.ts'
@@ -707,40 +706,11 @@ function runRasterCompilerSubprocessAsync (
   let label = arg1_label
 
   //Return statement
-  return new Promise<void>((arg0_resolve, arg1_reject) => {
-    let child = spawn(process.execPath, args, {
-      cwd: PROJECT_ROOT,
-      env: { ...process.env },
-      stdio: ['ignore', 'pipe', 'pipe'],
-    })
-    if (child.pid && below_normal) {
-      try {
-        os.setPriority(child.pid, os.constants.priority.PRIORITY_BELOW_NORMAL)
-      } catch {}
-    }
-
-    let err_tail = ''
-    let onChunk = (arg0_buf: Buffer, arg1_is_err: boolean) => {
-      let text = arg0_buf.toString('utf8')
-      if (arg1_is_err)
-        err_tail = (err_tail + text).slice(-2000)
-      let lines = text.split(/\r?\n/)
-      for (let i = 0; i < lines.length; i++) {
-        let line = lines[i].trim()
-        if (line)
-          console.log(`[RasterAutoRefresh:${label}] ${line}`)
-      }
-    }
-
-    child.stdout?.on('data', (arg0_b: Buffer) => onChunk(arg0_b, false))
-    child.stderr?.on('data', (arg0_b: Buffer) => onChunk(arg0_b, true))
-    child.once('error', (arg0_err) => arg1_reject(arg0_err))
-    child.once('close', (arg0_code) => {
-      if (arg0_code === 0)
-        arg0_resolve()
-      else
-        arg1_reject(new Error(`${label} exited with code ${arg0_code}${err_tail ? `: ${err_tail.trim()}` : ''}`))
-    })
+  return runBoundedCompilerSubprocessAsync({
+    args,
+    below_normal,
+    cwd: PROJECT_ROOT,
+    log_prefix: `RasterAutoRefresh:${label}`,
   })
 }
 
@@ -1023,7 +993,14 @@ export function startRasterPackRefreshMonitor (
   let periodic_timer: NodeJS.Timeout | null = null
   if (cfg.refresh_check_interval_ms > 0) {
     periodic_timer = setInterval(() => {
-      ensureRasterCachesFreshness('periodic-monitor', { config_dir })
+      void (async () => {
+        try {
+          await waitForBackgroundIoSlotAsync()
+          ensureRasterCachesFreshness('periodic-monitor', { config_dir })
+        } catch (arg0_err) {
+          console.warn('[RasterAutoRefresh] Periodic freshness check error:', arg0_err)
+        }
+      })()
     }, interval_ms)
     if (typeof periodic_timer.unref === 'function')
       periodic_timer.unref()

@@ -128,6 +128,7 @@ let cached_og_config: { config: OgConfig; last_check_ms: number; mtime: number }
 
 
 export interface BuildOgMetaOptions {
+  allowVideoRender?: boolean
   publicPathOverride?: string
 }
 
@@ -140,6 +141,7 @@ export interface BootUrlStateInjectionOptions {
   hashNotFound?: boolean
   resolvedHash?: string
   resolvedSemanticPath?: string
+  videoRenderAllowed?: boolean
 }
 
 
@@ -175,7 +177,9 @@ export function buildOgMetaForUrl (
   ensureServerUrlIdRegistryLoaded(config_dir)
   let og_cfg = loadOgConfig(config_dir)
   let parsed_url = new URL(raw_url, 'http://localhost')
-  let parsed_state = parseUrlState(parsed_url.pathname, parsed_url.search, now)
+  let parsed_state = parseUrlState(parsed_url.pathname, parsed_url.search, now, {
+    allowVideoRender: Boolean(options.allowVideoRender),
+  })
   let public_origin = resolvePublicOrigin(req, og_cfg.base_url)
 
   //Guard clauses
@@ -574,6 +578,8 @@ export function injectBootUrlStateIntoHtml (
     statements.push('window.__DATAVIEW_HASH_NOT_FOUND__=true;')
   if (options.dataVersions)
     statements.push(`window.__DATAVIEW_DATA_VERSIONS__=${serialiseSafeInlineJs(options.dataVersions)};`)
+  if (typeof options.videoRenderAllowed === 'boolean')
+    statements.push(`window.__DATAVIEW_VIDEO_RENDER_ALLOWED__=${options.videoRenderAllowed ? 'true' : 'false'};`)
 
   if (statements.length === 0)
     return html

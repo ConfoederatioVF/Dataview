@@ -9,6 +9,10 @@ import { useState, useEffect, useLayoutEffect } from 'react'
 import { getAppViewportSize } from '../framework/utils/mobile_viewport'
 import { UI_BREAKPOINTS } from '../framework/utils/ui_layout'
 import type { ParsedUrlState } from '../framework/utils/url_state'
+import {
+  isRenderDriverActiveInBrowser,
+  isVideoRenderAllowedInBrowser,
+} from '../framework/video_render/video_render_port_guard.ts'
 
 export type MobileTab = 'sidebar' | 'timeline' | 'analytics' | 'settings' | null
 
@@ -66,9 +70,12 @@ export function useAppLayoutState (
   })
   let search_params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
 
-  let is_headless_export = initial_url_state ? initial_url_state.isHeadlessExport : (search_params?.get('export_mode') === '1')
+  let is_video_render_allowed = isVideoRenderAllowedInBrowser()
+  let is_headless_export = is_video_render_allowed && (
+    initial_url_state ? initial_url_state.isHeadlessExport : (search_params?.get('export_mode') === '1')
+  )
   let is_og_capture = initial_url_state ? initial_url_state.isOgCapture : (search_params?.get('og_capture') === '1')
-  let is_render_driver = search_params?.get('render_driver') === '1'
+  let is_render_driver = isRenderDriverActiveInBrowser()
   let [is_mobile, set_is_mobile] = useState<boolean>(() => {
     if (typeof window !== 'undefined')
       return window.innerWidth < UI_BREAKPOINTS.mobile

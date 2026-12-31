@@ -12,6 +12,7 @@ import {
   parseUrlState,
   sanitiseSemanticPath,
 } from '../../framework/utils/url_state.ts'
+import { safeSendJsonError } from '../http_stream_utils.ts'
 import { ensureServerUrlIdRegistryLoaded } from '../url_ids_server.ts'
 import { registerShortUrlMapping, resolveShortUrlMapping } from '../url_hash_store.ts'
 import { loadUrlRoutingConfig } from '../url_routing_server.ts'
@@ -24,11 +25,14 @@ export interface UrlRouteContext {
   root_dir: string
 }
 
+let MAX_RATE_BUCKETS = 4096
 let MAX_REGISTER_BODY_BYTES = 8192
+let RATE_LIMIT_PRUNE_INTERVAL_MS = 10000
 let RATE_LIMIT_WINDOW_MS = 60000
 let RESOLVE_ROUTE_REGEX = /^\/(?:api\/)?url\/resolve\/([A-Za-z0-9]{8,24})\/?$/
 
 let ip_rate_buckets = new Map<string, number[]>()
+let last_rate_prune_ms = 0
 
 
 /**
@@ -64,16 +68,27 @@ function checkRegisterRateLimit (arg0_req: IncomingMessage, arg1_max_per_minute:
   }
 
   active.push(now_ms)
+  ip_rate_buckets.delete(ip_raw)
   ip_rate_buckets.set(ip_raw, active)
 
-  if (ip_rate_buckets.size > 4096) {
-    ip_rate_buckets.forEach((arg0_vals, arg1_key) => {
-      let pruned = arg0_vals.filter((arg0_ts) => arg0_ts > cutoff_ms)
-      if (pruned.length === 0)
-        ip_rate_buckets.delete(arg1_key)
+  if (ip_rate_buckets.size > MAX_RATE_BUCKETS) {
+    if ((now_ms - last_rate_prune_ms) >= RATE_LIMIT_PRUNE_INTERVAL_MS) {
+      last_rate_prune_ms = now_ms
+      ip_rate_buckets.forEach((arg0_vals, arg1_key) => {
+        let pruned = arg0_vals.filter((arg0_ts) => arg0_ts > cutoff_ms)
+        if (pruned.length === 0)
+          ip_rate_buckets.delete(arg1_key)
+        else
+          ip_rate_buckets.set(arg1_key, pruned)
+      })
+    }
+    for (; ip_rate_buckets.size > MAX_RATE_BUCKETS; ) {
+      let oldest_ip = ip_rate_buckets.keys().next().value
+      if (oldest_ip !== undefined)
+        ip_rate_buckets.delete(oldest_ip)
       else
-        ip_rate_buckets.set(arg1_key, pruned)
-    })
+        break
+    }
   }
 
   //Return statement
@@ -143,7 +158,14 @@ export function handleUrlRoute (arg0_context: UrlRouteContext): void {
       return
     }
 
-    let rec = resolveShortUrlMapping(root_dir, config_dir, hash, { promote_on_hit: true })
+    let rec: ReturnType<typeof resolveShortUrlMapping> = null
+    try {
+      rec = resolveShortUrlMapping(root_dir, config_dir, hash, { promote_on_hit: true })
+    } catch (arg0_err) {
+      console.error('[UrlRoutes] Failed resolving short URL hash:', arg0_err)
+      safeSendJsonError(res, 500, { error: 'Failed resolving URL hash' })
+      return
+    }
     if (!rec) {
       res.statusCode = 404
       res.setHeader('Content-Type', 'application/json; charset=utf-8')
@@ -194,6 +216,13 @@ export function handleUrlRoute (arg0_context: UrlRouteContext): void {
         return
       }
       body_chunks.push(arg0_chunk)
+    })
+
+    req.once('error', (arg0_err) => {
+      aborted_too_large = true
+      body_chunks = []
+      console.warn('[UrlRoutes] Request stream error on /api/url/register:', arg0_err)
+      safeSendJsonError(res, 400, { error: 'Request stream interrupted' })
     })
 
     req.on('end', () => {

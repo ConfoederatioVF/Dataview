@@ -3,6 +3,11 @@ import fs from 'fs'
 import net from 'net'
 import os from 'os'
 import path from 'path'
+import {
+  appendAutorunEventLog,
+  extractDiagnosticReportSummary,
+  startChildHealthWatchdog,
+} from './autorun_health_watchdog.ts'
 import { AutorunTui, type AutorunConfig, type AutorunDictionary } from './AutorunTui.ts'
 
 export interface ChildRunOutcome {
@@ -10,6 +15,7 @@ export interface ChildRunOutcome {
   exit_code: number | null
   is_oom: boolean
   is_port_in_use: boolean
+  is_unresponsive: boolean
   oom_reason: string
   signal: NodeJS.Signals | null
 }
@@ -100,7 +106,7 @@ export class AutorunProcessRunner {
     arg1_signal: NodeJS.Signals | null,
     arg2_recent_output: string,
     arg3_report_path: string
-  ): { is_oom: boolean; is_port_in_use: boolean; oom_reason: string } {
+  ): { is_oom: boolean; is_port_in_use: boolean; oom_reason: string; report_summary: string } {
     //Convert from parameters
     let exit_code = arg0_exit_code
     let signal = arg1_signal
@@ -113,6 +119,7 @@ export class AutorunProcessRunner {
     let is_port_in_use = false
     let lower_output = recent_output.toLowerCase()
     let oom_reason = ''
+    let report_summary = ''
 
     //Function body
     for (let i = 0; i < OOM_TEXT_PATTERNS.length; i++) {
@@ -134,6 +141,7 @@ export class AutorunProcessRunner {
 
     if (fs.existsSync(report_path)) {
       had_report = true
+      report_summary = extractDiagnosticReportSummary(report_path)
       try {
         let raw_report = fs.readFileSync(report_path, 'utf8')
         let lower_report = raw_report.toLowerCase()
@@ -167,6 +175,7 @@ export class AutorunProcessRunner {
       is_oom: is_oom,
       is_port_in_use: is_port_in_use,
       oom_reason: oom_reason ? oom_reason : `code ${exit_code ?? signal ?? 'unknown'}`,
+      report_summary: report_summary,
     }
   }
 
@@ -214,7 +223,7 @@ export class AutorunProcessRunner {
    *
    * @returns {Promise<string>}
    */
-  execQuietCommand (arg0_command: string, arg1_args: string[], arg2_timeout_ms: number = 5000): Promise<string> {
+  execQuietCommand (arg0_command: string, arg1_args: string[], arg2_timeout_ms: number = 15000): Promise<string> {
     //Convert from parameters
     let command = arg0_command
     let args = arg1_args
@@ -718,6 +727,7 @@ export class AutorunProcessRunner {
       exit_code: vite_build_outcome.exit_code,
       is_oom: vite_build_outcome.is_oom,
       is_port_in_use: vite_build_outcome.is_port_in_use,
+      is_unresponsive: false,
       oom_reason: vite_build_outcome.oom_reason,
       signal: vite_build_outcome.signal,
     }
@@ -725,15 +735,21 @@ export class AutorunProcessRunner {
 
 
   /**
-   * Spawns a single Node.js child command with V8 heap limits, crash reporting and streaming output.
+   * Spawns a single Node.js child command with V8 heap limits, crash reporting, streaming output,
+   * inherited-pipe exit recovery, and optional active HTTP health watchdog monitoring.
    *
    * @param {string[]} arg0_node_args
+   * @param {{ enable_health_check?: boolean }} [arg1_options]
    *
    * @returns {Promise<ChildRunOutcome>}
    */
-  runSingleChildProcess (arg0_node_args: string[]): Promise<ChildRunOutcome> {
+  runSingleChildProcess (
+    arg0_node_args: string[],
+    arg1_options?: { enable_health_check?: boolean }
+  ): Promise<ChildRunOutcome> {
     //Convert from parameters
     let node_args = arg0_node_args
+    let options = arg1_options ? arg1_options : {}
 
     //Declare local instance variables
     let oom_dir_abs = path.resolve(this.root_dir, this.config.oom_report_dir)
@@ -750,9 +766,12 @@ export class AutorunProcessRunner {
       let child_env: NodeJS.ProcessEnv = {
         ...process.env,
         FORCE_COLOR: process.env.NO_COLOR !== undefined ? '0' : '1',
-        NODE_OPTIONS: `--max-old-space-size=${this.config.max_old_space_size_mb}`,
+        RAYON_NUM_THREADS: String(this.config.rayon_num_threads || 4),
+        TOKIO_WORKER_THREADS: String(this.config.tokio_worker_threads || 4),
         UV_THREADPOOL_SIZE: String(this.config.uv_threadpool_size || 4),
       }
+      //Avoid propagating Vite's 16 GB heap limit into child compilers via NODE_OPTIONS (Vite receives it via CLI arg)
+      delete child_env.NODE_OPTIONS
       let full_node_args: string[] = [
         `--max-old-space-size=${this.config.max_old_space_size_mb}`,
         '--report-on-fatalerror',
@@ -763,9 +782,12 @@ export class AutorunProcessRunner {
         `--report-filename=${oom_report_name}`,
         ...node_args,
       ]
+      let exit_grace_timer: NodeJS.Timeout | null = null
+      let health_watchdog: { stop: () => void } | null = null
       let recent_output = ''
       let settled = false
       let start_ms = Date.now()
+      let unresponsive_reason = ''
 
       let appendRecent = (arg0_buf: Buffer) => {
         let text = arg0_buf.toString('utf8')
@@ -779,6 +801,7 @@ export class AutorunProcessRunner {
         env: child_env,
         stdio: ['ignore', 'pipe', 'pipe'],
       })
+      let spawned_pid = child.pid || 0
 
       if (this.config.below_normal_priority && child.pid) {
         try {
@@ -804,21 +827,69 @@ export class AutorunProcessRunner {
         })
       }
 
+      if (options.enable_health_check && this.config.health_check_enabled !== false && spawned_pid > 0) {
+        health_watchdog = startChildHealthWatchdog({
+          child_pid: spawned_pid,
+          health_path: this.config.health_check_path || '/api/health',
+          interval_ms: this.config.health_check_interval_ms || 15000,
+          max_failures: this.config.health_check_max_failures || 3,
+          max_rss_mb: this.config.health_check_max_rss_mb,
+          on_unresponsive: (arg0_reason) => {
+            if (settled)
+              return
+            unresponsive_reason = arg0_reason
+            process.stdout.write(`\n${AutorunTui.colourRed(`[WATCHDOG] Server unresponsive: ${arg0_reason}. Recycling process tree...`)}\n`)
+            void this.terminateChildProcess()
+          },
+          port: this.config.port,
+          startup_grace_ms: this.config.health_check_startup_grace_ms || 45000,
+          timeout_ms: this.config.health_check_timeout_ms || 5000,
+        })
+      }
+
       let finishChild = (arg0_code: number | null, arg1_signal: NodeJS.Signals | null) => {
         if (settled)
           return
         settled = true
+        if (health_watchdog) {
+          health_watchdog.stop()
+          health_watchdog = null
+        }
+        if (exit_grace_timer) {
+          clearTimeout(exit_grace_timer)
+          exit_grace_timer = null
+        }
         this.active_child = null
         if (this.on_child_pid_change)
           this.on_child_pid_change(null)
         let duration_ms = Date.now() - start_ms
         let classification = this.classifyChildExit(arg0_code, arg1_signal, recent_output, oom_report_path)
+        let is_unresponsive = Boolean(unresponsive_reason)
+        let final_reason = is_unresponsive ? unresponsive_reason : classification.oom_reason
+
+        if (this.config.crash_log_file && (arg0_code !== 0 || is_unresponsive || classification.is_oom)) {
+          let tail_snippet = recent_output.replace(/[\r\n]+/g, ' | ').trim().slice(-400)
+          let summary_parts = [
+            `child_exit pid=${spawned_pid}`,
+            `uptime_s=${Math.round(duration_ms/1000)}`,
+            `code=${arg0_code ?? 'null'}`,
+            `signal=${arg1_signal ?? 'null'}`,
+            `reason="${final_reason}"`,
+          ]
+          if (classification.report_summary)
+            summary_parts.push(`report=[${classification.report_summary}]`)
+          if (tail_snippet)
+            summary_parts.push(`tail="${tail_snippet}"`)
+          appendAutorunEventLog(this.root_dir, this.config.crash_log_file, summary_parts.join(' '))
+        }
+
         arg0_resolve({
           duration_ms: duration_ms,
           exit_code: arg0_code,
           is_oom: classification.is_oom,
           is_port_in_use: classification.is_port_in_use,
-          oom_reason: classification.oom_reason,
+          is_unresponsive: is_unresponsive,
+          oom_reason: final_reason,
           signal: arg1_signal,
         })
       }
@@ -826,6 +897,27 @@ export class AutorunProcessRunner {
       child.once('error', (arg0_err) => {
         console.error('[AutorunProcessRunner] Child spawn error:', arg0_err)
         finishChild(1, null)
+      })
+      child.once('exit', (arg0_code, arg1_signal) => {
+        if (settled)
+          return
+        //Guard against Windows pipe-inheritance deadlock when a grandchild (e.g. Chrome/compiler) keeps stdio open
+        exit_grace_timer = setTimeout(() => {
+          if (settled)
+            return
+          try {
+            child.stdout?.destroy()
+            child.stderr?.destroy()
+          } catch {}
+          if (process.platform === 'win32' && spawned_pid > 0) {
+            try {
+              spawn('taskkill', ['/PID', String(spawned_pid), '/T', '/F'], { stdio: 'ignore' })
+            } catch {}
+          }
+          finishChild(arg0_code, arg1_signal)
+        }, 1500)
+        if (typeof exit_grace_timer.unref === 'function')
+          exit_grace_timer.unref()
       })
       child.once('close', (arg0_code, arg1_signal) => {
         finishChild(arg0_code, arg1_signal)

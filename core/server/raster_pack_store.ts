@@ -33,14 +33,114 @@ let pack_active_path = path.join(pack_dir, PACK_ACTIVE_FILENAME)
 let pack_data_path = path.join(pack_dir, PACK_DATA_FILENAME)
 let pack_toc_path = path.join(pack_dir, PACK_TOC_FILENAME)
 
+interface PackFdHandle {
+  close_requested: boolean
+  closed: boolean
+  fd: number
+  refs: number
+}
+
 let is_toc_loaded = false
 let last_pack_freshness_check_ms = 0
 let loaded_active_name = ''
 let loaded_toc_mtime_ms = 0
-let pack_read_fd: number | null = null
+let pack_fd_handle: PackFdHandle | null = null
 let pack_toc_map = new Map<string, RasterPackEntry>()
 let pack_write_tail_offset = 0
 let write_serial_chain: Promise<void> = Promise.resolve()
+
+
+/**
+ * Acquires a reference-counted handle to the current pack read FD so concurrent reloads or compactions
+ * never close an FD while async `fs.read` operations are in flight.
+ *
+ * @returns {PackFdHandle | null}
+ */
+function acquirePackFdHandle (): PackFdHandle | null {
+  //Function body
+  if (!pack_fd_handle || pack_fd_handle.closed)
+    return null
+  pack_fd_handle.refs++
+
+  //Return statement
+  return pack_fd_handle
+}
+
+
+/**
+ * Releases a previously acquired pack FD reference and closes the OS descriptor if closure was deferred.
+ *
+ * @param {PackFdHandle | null} arg0_handle
+ *
+ * @returns {void}
+ */
+function releasePackFdHandle (arg0_handle: PackFdHandle | null): void {
+  //Convert from parameters
+  let handle = arg0_handle
+
+  //Guard clauses
+  if (!handle)
+    return
+
+  //Function body
+  handle.refs = Math.max(0, handle.refs - 1)
+  if (handle.close_requested && handle.refs === 0 && !handle.closed) {
+    handle.closed = true
+    try {
+      fs.closeSync(handle.fd)
+    } catch {}
+  }
+}
+
+
+/**
+ * Requests deferred closure of a pack FD handle once all in-flight readers release their references.
+ *
+ * @param {PackFdHandle | null} arg0_handle
+ *
+ * @returns {void}
+ */
+function retirePackFdHandle (arg0_handle: PackFdHandle | null): void {
+  //Convert from parameters
+  let handle = arg0_handle
+
+  //Guard clauses
+  if (!handle || handle.closed)
+    return
+
+  //Function body
+  handle.close_requested = true
+  if (handle.refs === 0) {
+    handle.closed = true
+    try {
+      fs.closeSync(handle.fd)
+    } catch {}
+  }
+}
+
+
+/**
+ * Refreshes `loaded_toc_mtime_ms` after in-process TOC appends so our own writes
+ * never falsely trigger a full store reload and FD closure two seconds later.
+ *
+ * @param {string} arg0_toc_path
+ *
+ * @returns {void}
+ */
+function syncLoadedTocMtime (arg0_toc_path: string): void {
+  //Convert from parameters
+  let toc_path = arg0_toc_path
+
+  //Guard clauses
+  if (toc_path !== pack_toc_path)
+    return
+
+  //Function body
+  try {
+    loaded_toc_mtime_ms = fs.statSync(toc_path).mtimeMs
+    last_pack_freshness_check_ms = Date.now()
+  } catch {}
+}
 
 /**
  * Aligns a byte offset upward to the 4 KiB disk sector boundary.
@@ -144,8 +244,15 @@ export function appendRasterPackEntryAsync (
         await fs.promises.appendFile(target_toc_path, toc_line, 'utf8')
         if (target_toc_path === pack_toc_path) {
           pack_toc_map.set(cache_key, entry)
-          if (pack_read_fd === null && fs.existsSync(target_data_path))
-            pack_read_fd = fs.openSync(target_data_path, 'r')
+          if (!pack_fd_handle && fs.existsSync(target_data_path)) {
+            pack_fd_handle = {
+              close_requested: false,
+              closed: false,
+              fd: fs.openSync(target_data_path, 'r'),
+              refs: 0,
+            }
+          }
+          syncLoadedTocMtime(target_toc_path)
         }
 
         arg0_resolve(entry)
@@ -207,6 +314,7 @@ export function touchRasterPackEntryMtimeAsync (
     write_serial_chain = write_serial_chain.then(async () => {
       try {
         await fs.promises.appendFile(target_toc_path, `${JSON.stringify(updated)}\n`, 'utf8')
+        syncLoadedTocMtime(target_toc_path)
       } catch {}
       arg0_resolve()
     })
@@ -337,6 +445,34 @@ export async function compactRasterPackContiguousAsync (arg0_options?: {
   //Convert from parameters
   let options = arg0_options ? arg0_options : {}
 
+  //Return statement
+  return new Promise<{ bytes: number; entry_count: number; pruned_count: number }>((arg0_resolve, arg1_reject) => {
+    write_serial_chain = write_serial_chain.then(async () => {
+      try {
+        let res = await compactRasterPackContiguousInternalAsync(options)
+        arg0_resolve(res)
+      } catch (arg0_err) {
+        arg1_reject(arg0_err)
+      }
+    })
+  })
+}
+
+
+/**
+ * Internal serialised compaction worker executed exclusively inside `write_serial_chain`.
+ *
+ * @param {{ prune_stale?: boolean; resolve_mask_path?: (arg0_entry: RasterPackEntry) => string | undefined }} arg0_options
+ *
+ * @returns {Promise<{ bytes: number; entry_count: number; pruned_count: number }>}
+ */
+async function compactRasterPackContiguousInternalAsync (arg0_options: {
+  prune_stale?: boolean
+  resolve_mask_path?: (arg0_entry: RasterPackEntry) => string | undefined
+}): Promise<{ bytes: number; entry_count: number; pruned_count: number }> {
+  //Convert from parameters
+  let options = arg0_options
+
   //Function body
   ensureRasterPackLoaded()
 
@@ -360,7 +496,8 @@ export async function compactRasterPackContiguousAsync (arg0_options?: {
     }
     return { bytes: 0, entry_count: 0, pruned_count }
   }
-  if (pack_read_fd === null)
+  let src_handle = acquirePackFdHandle()
+  if (!src_handle)
     return { bytes: 0, entry_count: 0, pruned_count }
 
   //Sort by year first, then layer priority/name so all mapmodes for a given year sit inside one contiguous ~57 MB HDD cylinder
@@ -412,7 +549,7 @@ export async function compactRasterPackContiguousAsync (arg0_options?: {
     await out_fh.truncate(total_bytes)
     for (let i = 0; i < plan.length; i++) {
       let item = plan[i]
-      let src_buf = await readFdSpanAsync(pack_read_fd, item.entry.offset, item.entry.length)
+      let src_buf = await readFdSpanAsync(src_handle.fd, item.entry.offset, item.entry.length)
       if (!src_buf)
         throw new Error(`Failed to read pack entry during compaction: ${item.entry.cache_key}`)
       await out_fh.write(src_buf, 0, src_buf.length, item.new_offset)
@@ -428,6 +565,7 @@ export async function compactRasterPackContiguousAsync (arg0_options?: {
     await out_fh.sync()
   } finally {
     await out_fh.close()
+    releasePackFdHandle(src_handle)
   }
 
   let toc_text = `${new_toc_lines.join('\n')}\n`
@@ -470,11 +608,10 @@ export async function compactRasterPackContiguousAsync (arg0_options?: {
  */
 export function closeRasterPackStore (): void {
   //Function body
-  if (pack_read_fd !== null) {
-    try {
-      fs.closeSync(pack_read_fd)
-    } catch {}
-    pack_read_fd = null
+  if (pack_fd_handle) {
+    let closing = pack_fd_handle
+    pack_fd_handle = null
+    retirePackFdHandle(closing)
   }
   is_toc_loaded = false
   pack_toc_map.clear()
@@ -534,7 +671,12 @@ export function ensureRasterPackLoaded (): void {
       let st = fs.statSync(pack_data_path)
       file_size = st.size
       pack_write_tail_offset = file_size
-      pack_read_fd = fs.openSync(pack_data_path, 'r')
+      pack_fd_handle = {
+        close_requested: false,
+        closed: false,
+        fd: fs.openSync(pack_data_path, 'r'),
+        refs: 0,
+      }
     }
 
     if (fs.existsSync(pack_toc_path) && file_size > 0) {
@@ -626,34 +768,16 @@ export async function readRasterPackBufferAsync (arg0_entry: RasterPackEntry): P
 
   //Function body
   ensureRasterPackLoaded()
-  if (pack_read_fd === null)
+  let handle = acquirePackFdHandle()
+  if (!handle)
     return null
 
-  let fd = pack_read_fd
-  let out = Buffer.allocUnsafe(entry.length)
-  let total_read = 0
-
-  //Return statement
-  return new Promise<Buffer | null>((arg0_resolve) => {
-    function readNext () {
-      if (total_read >= entry.length) {
-        arg0_resolve(out)
-        return
-      }
-      fs.read(fd, out, total_read, entry.length - total_read, entry.offset + total_read, (arg0_err, arg1_bytes) => {
-        if (arg0_err || arg1_bytes <= 0) {
-          arg0_resolve(null)
-          return
-        }
-        total_read += arg1_bytes
-        if (total_read >= entry.length)
-          arg0_resolve(out)
-        else
-          readNext()
-      })
-    }
-    readNext()
-  })
+  try {
+    //Return statement
+    return await readFdSpanAsync(handle.fd, entry.offset, entry.length)
+  } finally {
+    releasePackFdHandle(handle)
+  }
 }
 
 
@@ -705,36 +829,41 @@ export async function sampleRasterPackPixelAsync (
 
   //Function body
   ensureRasterPackLoaded()
-  if (pack_read_fd === null)
+  let handle = acquirePackFdHandle()
+  if (!handle)
     return null
 
-  let fd = pack_read_fd
-  let hdr_buf = await readFdSpanAsync(fd, entry.offset, DVRS_HEADER_BYTES)
-  if (!hdr_buf)
-    return null
+  try {
+    let fd = handle.fd
+    let hdr_buf = await readFdSpanAsync(fd, entry.offset, DVRS_HEADER_BYTES)
+    if (!hdr_buf)
+      return null
 
-  let table = parseDvrsV2HeaderTable(hdr_buf)
-  if (!table || px < 0 || px >= table.width || py < 0 || py >= table.height)
-    return null
+    let table = parseDvrsV2HeaderTable(hdr_buf)
+    if (!table || px < 0 || px >= table.width || py < 0 || py >= table.height)
+      return null
 
-  for (let s = 0; s < table.stripes.length; s++) {
-    let st = table.stripes[s]
-    if (py >= st.y0 && py < st.y0 + st.rows) {
-      let comp = await readFdSpanAsync(fd, entry.offset + st.offset, st.comp_len)
-      if (!comp)
-        return null
-      let stripe_f32 = decodeDvrsV2StripeToFloat32(comp, table.width, st.rows, table.codec)
-      let val = stripe_f32[(py - st.y0)*table.width + px]
-      return {
-        height: table.height,
-        value: Number.isFinite(val) ? val : null,
-        width: table.width,
+    for (let s = 0; s < table.stripes.length; s++) {
+      let st = table.stripes[s]
+      if (py >= st.y0 && py < st.y0 + st.rows) {
+        let comp = await readFdSpanAsync(fd, entry.offset + st.offset, st.comp_len)
+        if (!comp)
+          return null
+        let stripe_f32 = decodeDvrsV2StripeToFloat32(comp, table.width, st.rows, table.codec)
+        let val = stripe_f32[(py - st.y0)*table.width + px]
+        return {
+          height: table.height,
+          value: Number.isFinite(val) ? val : null,
+          width: table.width,
+        }
       }
     }
-  }
 
-  //Return statement
-  return null
+    //Return statement
+    return null
+  } finally {
+    releasePackFdHandle(handle)
+  }
 }
 
 
@@ -802,73 +931,85 @@ export async function streamRasterPackEntryToResponseAsync (
 
   //Function body
   ensureRasterPackLoaded()
-  if (pack_read_fd === null || signal?.aborted || res.writableEnded)
+  if (signal?.aborted || res.writableEnded || res.destroyed)
     return false
 
-  let fd = pack_read_fd
+  let handle = acquirePackFdHandle()
+  if (!handle)
+    return false
 
-  //Single-read fast path for compact frames (e.g. anthromes, land_surface <= chunk_bytes)
-  if (entry.length <= chunk_bytes) {
-    let buf = await readFdSpanAsync(fd, entry.offset, entry.length)
-    if (!buf || signal?.aborted || res.writableEnded)
-      return false
-    res.end(buf)
-    return true
-  }
+  try {
+    let fd = handle.fd
 
-  //3-deep UASP-friendly overlapped streaming:
-  //Send a 1 MiB head chunk immediately for fast TTFB while queuing two 4 MiB body reads concurrently
-  let file_cursor = entry.offset
-  let head_bytes = Math.min(1048576, chunk_bytes, entry.length)
-  let remaining = entry.length
-  let queue: Array<Promise<Buffer | null>> = []
-
-  let enqueueNextRead = (arg0_max_len: number): void => {
-    if (remaining <= 0)
-      return
-    let want = Math.min(arg0_max_len, remaining)
-    let off = file_cursor
-    file_cursor += want
-    remaining -= want
-    queue.push(readFdSpanAsync(fd, off, want))
-  }
-
-  //Keep 3 contiguous reads in flight at all times so spinning HDD UASP NCQ never misses a platter rotation
-  enqueueNextRead(head_bytes)
-  enqueueNextRead(chunk_bytes)
-  enqueueNextRead(chunk_bytes)
-
-  for (; queue.length > 0; ) {
-    let chunk = await queue.shift()!
-    if (!chunk || signal?.aborted || res.writableEnded)
-      return false
-
-    if (remaining > 0)
-      enqueueNextRead(chunk_bytes)
-
-    if (queue.length === 0) {
-      res.end(chunk)
+    //Single-read fast path for compact frames (e.g. anthromes, land_surface <= chunk_bytes)
+    if (entry.length <= chunk_bytes) {
+      let buf = await readFdSpanAsync(fd, entry.offset, entry.length)
+      if (!buf || signal?.aborted || res.writableEnded || res.destroyed)
+        return false
+      res.end(buf)
       return true
     }
 
-    let ok = res.write(chunk)
-    if (!ok) {
-      await new Promise<void>((arg0_resolve) => {
-        if (res.writableEnded || signal?.aborted) {
-          arg0_resolve()
-          return
-        }
-        let on_finish = () => {
-          res.off('drain', on_finish)
-          res.off('close', on_finish)
-          arg0_resolve()
-        }
-        res.once('drain', on_finish)
-        res.once('close', on_finish)
-      })
-    }
-  }
+    //3-deep UASP-friendly overlapped streaming:
+    //Send a 1 MiB head chunk immediately for fast TTFB while queuing two 4 MiB body reads concurrently
+    let file_cursor = entry.offset
+    let head_bytes = Math.min(1048576, chunk_bytes, entry.length)
+    let remaining = entry.length
+    let queue: Array<Promise<Buffer | null>> = []
 
-  //Return statement
-  return true
+    let enqueueNextRead = (arg0_max_len: number): void => {
+      if (remaining <= 0)
+        return
+      let want = Math.min(arg0_max_len, remaining)
+      let off = file_cursor
+      file_cursor += want
+      remaining -= want
+      queue.push(readFdSpanAsync(fd, off, want))
+    }
+
+    //Keep 3 contiguous reads in flight at all times so spinning HDD UASP NCQ never misses a platter rotation
+    enqueueNextRead(head_bytes)
+    enqueueNextRead(chunk_bytes)
+    enqueueNextRead(chunk_bytes)
+
+    for (; queue.length > 0; ) {
+      let chunk = await queue.shift()!
+      if (!chunk || signal?.aborted || res.writableEnded || res.destroyed)
+        return false
+
+      if (remaining > 0)
+        enqueueNextRead(chunk_bytes)
+
+      if (queue.length === 0) {
+        res.end(chunk)
+        return true
+      }
+
+      let ok = res.write(chunk)
+      if (!ok) {
+        await new Promise<void>((arg0_resolve) => {
+          if (res.writableEnded || res.destroyed || signal?.aborted) {
+            arg0_resolve()
+            return
+          }
+          let on_finish = () => {
+            res.off('drain', on_finish)
+            res.off('close', on_finish)
+            res.off('error', on_finish)
+            signal?.removeEventListener('abort', on_finish)
+            arg0_resolve()
+          }
+          res.once('drain', on_finish)
+          res.once('close', on_finish)
+          res.once('error', on_finish)
+          signal?.addEventListener('abort', on_finish, { once: true })
+        })
+      }
+    }
+
+    //Return statement
+    return true
+  } finally {
+    releasePackFdHandle(handle)
+  }
 }

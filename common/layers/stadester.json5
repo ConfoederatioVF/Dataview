@@ -76,7 +76,10 @@
             label_guaranteed_top_n_step: 5,
             label_halo: false,
             label_opacity: 1.0,
-            label_padding: false, //Temporarily set to false for rendering purposes
+            label_padding: {
+                default: true,
+                video_render: false
+            },
             large_city_contrast: 1.0,
             max_cities: 4000,
             min_pop: 1000,

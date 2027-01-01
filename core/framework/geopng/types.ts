@@ -1,3 +1,8 @@
+import {
+  isVideoRenderAllowedInBrowser,
+  isVideoRenderPort,
+} from '../video_render/video_render_port_guard.ts'
+
 export type DataFormat = 'float32' | 'float32_preserve_zero' | 'int32' | 'uint32'
 export type AppMode = 'Single Image' | 'Image Difference'
 export type ProjectionType = 'Equirectangular' | 'Mercator' | 'Globe' | 'EqualEarth'
@@ -127,8 +132,8 @@ export interface StadesterDisplayOptions {
   labelHalo?: boolean
   label_opacity?: number
   labelOpacity?: number
-  label_padding?: boolean
-  labelPadding?: boolean
+  label_padding?: StadesterLabelPaddingOption
+  labelPadding?: StadesterLabelPaddingOption
   large_city_contrast?: number
   largeCityContrast?: number
   max_cities?: number
@@ -153,6 +158,18 @@ export interface StadesterDisplayOptions {
   strip_parentheses?: boolean
   [key: string]: any
 }
+
+export interface StadesterLabelPaddingConfig {
+  default?: boolean
+  end_user?: boolean
+  endUser?: boolean
+  render?: boolean
+  video_render?: boolean
+  videoRender?: boolean
+  [port: string]: boolean | undefined
+}
+
+export type StadesterLabelPaddingOption = boolean | StadesterLabelPaddingConfig
 
 export interface StadesterConfig {
   bubbleSize: number
@@ -843,6 +860,7 @@ export let DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N = 50
 export let DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N_RANGE: [number, number] = [0, 500]
 export let DEFAULT_STADESTER_LABEL_GUARANTEED_TOP_N_STEP = 5
 export let DEFAULT_STADESTER_LABEL_PADDING = true
+export let DEFAULT_STADESTER_LABEL_PADDING_VIDEO_RENDER = false
 
 
 /**
@@ -985,6 +1003,83 @@ export function resolveStadesterLabelGuaranteedTopNBounds (
     range: top_n_range,
     step: top_n_step,
   }
+}
+
+
+/**
+ * Resolves the effective default Stadestér `label_padding` boolean from a layer or
+ * `display_options` config (`common/layers/stadester.json5`), supporting both plain
+ * booleans and JSON objects (`{ default: true, video_render: false }`, plus optional
+ * explicit TCP port keys such as `"15000"` or `"15001"`).
+ *
+ * @param {any} [arg0_source]
+ * @param {{ isVideoRender?: boolean; port?: number | string | null }} [arg1_options]
+ *
+ * @returns {boolean}
+ */
+export function resolveStadesterLabelPadding (
+  arg0_source?: any,
+  arg1_options?: { isVideoRender?: boolean; port?: number | string | null }
+): boolean {
+  //Convert from parameters
+  let source = (arg0_source && typeof arg0_source === 'object') ? arg0_source : {}
+  let options = (arg1_options) ? arg1_options : {}
+
+  //Declare local instance variables
+  let active_port = ''
+  let fallback_default: boolean
+  let is_video_render: boolean
+  let raw_opts: Record<string, any>
+  let raw_value: any
+  let win_obj = (globalThis as any).window
+
+  //Function body
+  if (options.isVideoRender !== undefined) {
+    is_video_render = Boolean(options.isVideoRender)
+  } else if (options.port !== undefined && options.port !== null && options.port !== '') {
+    is_video_render = isVideoRenderPort(options.port)
+  } else {
+    is_video_render = isVideoRenderAllowedInBrowser()
+  }
+
+  if (options.port !== undefined && options.port !== null && options.port !== '') {
+    active_port = String(options.port).trim()
+  } else if (win_obj?.location?.port) {
+    active_port = String(win_obj.location.port).trim()
+  }
+
+  fallback_default = is_video_render
+    ? DEFAULT_STADESTER_LABEL_PADDING_VIDEO_RENDER
+    : DEFAULT_STADESTER_LABEL_PADDING
+
+  raw_opts = {
+    ...(source.display_options && typeof source.display_options === 'object' ? source.display_options : {}),
+    ...source,
+  }
+  raw_value = raw_opts.label_padding !== undefined ? raw_opts.label_padding : raw_opts.labelPadding
+
+  if (typeof raw_value === 'boolean')
+    return raw_value
+
+  if (raw_value && typeof raw_value === 'object' && !Array.isArray(raw_value)) {
+    if (active_port && typeof raw_value[active_port] === 'boolean')
+      return raw_value[active_port]
+
+    if (is_video_render) {
+      let render_val = raw_value.video_render ?? raw_value.videoRender ?? raw_value.render
+      if (typeof render_val === 'boolean')
+        return render_val
+      return DEFAULT_STADESTER_LABEL_PADDING_VIDEO_RENDER
+    }
+
+    let default_val = raw_value.default ?? raw_value.end_user ?? raw_value.endUser
+    if (typeof default_val === 'boolean')
+      return default_val
+    return DEFAULT_STADESTER_LABEL_PADDING
+  }
+
+  //Return statement
+  return fallback_default
 }
 
 

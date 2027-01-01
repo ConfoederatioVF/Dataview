@@ -10,6 +10,7 @@ import {
   resolveHistoricalBordersAppearance,
   resolveStadesterBubbleSizeBounds,
   resolveStadesterLabelGuaranteedTopNBounds,
+  resolveStadesterLabelPadding,
   StadesterConfig,
 } from '@framework/geopng/types.ts'
 import { areCssColoursEqual } from '@framework/utils/colour_utils.ts'
@@ -616,7 +617,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
             labelGuaranteedTopN: clamped_merged_top_n,
             labelHalo: apply_initial_defaults ? (opts.label_halo ?? opts.labelHalo ?? arg0_prev.labelHalo ?? false) : arg0_prev.labelHalo,
             labelOpacity: apply_initial_defaults ? (opts.label_opacity ?? opts.labelOpacity ?? arg0_prev.labelOpacity ?? 1.0) : arg0_prev.labelOpacity,
-            labelPadding: apply_initial_defaults ? (opts.label_padding ?? opts.labelPadding ?? arg0_prev.labelPadding ?? true) : arg0_prev.labelPadding,
+            labelPadding: apply_initial_defaults ? resolveStadesterLabelPadding(stadester_layer) : arg0_prev.labelPadding,
             largeCityContrast: apply_initial_defaults ? (opts.large_city_contrast ?? opts.largeCityContrast ?? arg0_prev.largeCityContrast) : arg0_prev.largeCityContrast,
             maxCities: apply_initial_defaults ? (opts.max_cities ?? opts.maxCities ?? arg0_prev.maxCities) : arg0_prev.maxCities,
             minPop: apply_initial_defaults ? (opts.min_pop ?? opts.minPop ?? arg0_prev.minPop) : arg0_prev.minPop,
@@ -809,6 +810,11 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
         let next_top_n = (typeof raw_top_n === 'number' && Number.isFinite(raw_top_n))
           ? Math.min(top_n_bounds.max, Math.max(top_n_bounds.min, Math.round(raw_top_n)))
           : top_n_bounds.defaultCount
+        let prev_default_lp = resolveStadesterLabelPadding(arg0_prev.display_options)
+        let next_default_lp = resolveStadesterLabelPadding(stadester_layer)
+        let next_label_padding = (arg0_prev.labelPadding === undefined || arg0_prev.labelPadding === prev_default_lp)
+          ? next_default_lp
+          : arg0_prev.labelPadding
         let next_stad_cfg: StadesterConfig = {
           ...arg0_prev,
           bubbleSize: next_bs,
@@ -831,7 +837,7 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
           labelGuaranteedTopN: next_top_n,
           labelHalo: arg0_prev.labelHalo ?? opts.label_halo ?? opts.labelHalo,
           labelOpacity: arg0_prev.labelOpacity ?? opts.label_opacity ?? opts.labelOpacity,
-          labelPadding: arg0_prev.labelPadding ?? opts.label_padding ?? opts.labelPadding,
+          labelPadding: next_label_padding,
           largeCityContrast: arg0_prev.largeCityContrast ?? opts.large_city_contrast ?? opts.largeCityContrast,
           maxCities: arg0_prev.maxCities ?? opts.max_cities ?? opts.maxCities,
           minPop: arg0_prev.minPop ?? opts.min_pop ?? opts.minPop,

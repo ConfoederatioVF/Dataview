@@ -432,7 +432,6 @@ export let App: React.FC = function () {
     }
   })
   let [info_panel_open, set_info_panel_open] = useState<boolean>(false)
-  let [share_panel_open, set_share_panel_open] = useState<boolean>(false)
   let [inspect_data, set_inspect_data] = useState<any>(null)
   let [invert_palette, set_invert_palette] = useState<boolean>(Boolean(effective_initial_state.visualisation?.invertPalette))
   let [is_locked_to_now, set_is_locked_to_now] = useState<boolean>(Boolean(effective_initial_state.isNow))
@@ -1960,10 +1959,8 @@ export let App: React.FC = function () {
     commitImportedUrlPath: commit_imported_url_path,
     getCurrentShareLinks: get_current_share_links,
     handleCameraCommit: handle_camera_commit,
-    pinCurrentShareUrlAsync: pin_current_share_url_async,
     registerCameraSetter: register_camera_setter,
     resetUrlToDefault: reset_url_to_default,
-    subscribeShareLinksChange: subscribe_share_links_change,
   } = useAppUrlSync({
     absolute_breaks,
     active_layer,
@@ -2093,10 +2090,6 @@ export let App: React.FC = function () {
 
   let handle_close_info_panel = useCallback(() => {
     set_info_panel_open(false)
-  }, [])
-
-  let handle_toggle_share_panel = useCallback(() => {
-    set_share_panel_open((arg0_prev) => !arg0_prev)
   }, [])
 
   //Handle unknown or uninjected `/v/<hash>` routes gracefully on initial client boot
@@ -3307,7 +3300,6 @@ export let App: React.FC = function () {
           diffNameB={diff_name_b}
           enabledRasterIds={enabled_raster_ids}
           floatingPanelsCount={floating_panels_count}
-          getCurrentShareLinks={get_current_share_links}
           heightmapConfig={heightmap_config}
           historicalBordersConfig={historical_borders_config}
           infoPanelOpen={info_panel_open}
@@ -3355,13 +3347,11 @@ export let App: React.FC = function () {
           onToggleCustomVectorVisible={set_custom_vector_visible}
           onToggleInfoPanel={handle_toggle_info_panel}
           onToggleMapMode={handle_toggle_map_mode}
-          onToggleSharePanel={handle_toggle_share_panel}
           onUploadCustomVector={handle_upload_custom_vector}
           onWidthChange={set_sidebar_width}
           opacity={opacity}
           openFolders={open_folders}
           percentileList={percentile_list}
-          pinCurrentShareUrlAsync={pin_current_share_url_async}
           absoluteBreaks={absolute_breaks}
           scaleType={scale_type}
           selectedCountries={deferred_selected_countries}
@@ -3383,9 +3373,7 @@ export let App: React.FC = function () {
           setOpacity={set_opacity}
           setPercentileList={set_percentile_list}
           setScaleType={set_scale_type}
-          sharePanelOpen={share_panel_open}
           stadesterConfig={stadester_config}
-          subscribeShareLinksChange={subscribe_share_links_change}
           userRole={effective_user_role}
           width={sidebar_width}
         />

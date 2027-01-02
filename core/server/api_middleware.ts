@@ -89,7 +89,7 @@ import {
   prewarmDefaultRasterPyramidsAsync,
 } from './raster_pyramid_service.ts'
 import { closeAllTimelapsePacks, handleRasterTimelapsePack } from './raster_timelapse_pack.ts'
-import { clearRasterV2RamCache } from './raster_v2_service.ts'
+import { clearRasterV2RamCache } from './raster_service.ts'
 import {
   handleRasterBin,
   handleRasterBounding,

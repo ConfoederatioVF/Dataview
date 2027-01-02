@@ -40,7 +40,7 @@ import {
   normalizeStadesterCalendarYear,
   type BinaryDatasetStore,
 } from './stadester_binary_format.ts'
-import { queryStadwir3Buffer, streamStadwir3AtYear } from './stadester_wire_v3.ts'
+import { queryStadwir3Buffer, streamStadwir3AtYear } from './stadester_wire.ts'
 import { clearYearSpatialSnapshots } from './stadester_year_snapshot.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
 

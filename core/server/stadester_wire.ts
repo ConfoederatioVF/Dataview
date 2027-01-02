@@ -31,7 +31,7 @@ export {
   packSelectionSliceToStadwir3,
   queryStadwir3Buffer,
   streamStadwir3AtYear,
-} from './stadester_wire_v3_pack.ts'
+} from './stadester_wire_pack.ts'
 
 export let WIRE_V3_MAGIC = 'STADWIR3'
 

@@ -16,7 +16,7 @@ import {
   type RasterWireLookupOptions,
 } from '../core/server/raster_pyramid_service.ts'
 import { verifyGenuineFileChangeSync } from '../core/server/raster_source_fingerprint.ts'
-import { buildRasterV2CacheKey, compileRasterV2ToPackAsync } from '../core/server/raster_v2_service.ts'
+import { buildRasterV2CacheKey, compileRasterV2ToPackAsync } from '../core/server/raster_service.ts'
 
 /**
  * Parses CLI flags (--years=..., --layers=..., --force, --prune-stale, --no-prune-stale)

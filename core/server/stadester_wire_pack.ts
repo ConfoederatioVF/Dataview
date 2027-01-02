@@ -22,7 +22,7 @@ import {
   WIRE_V3_MAGIC,
   type AuthCapitalEntry,
   type BinaryCitySelection,
-} from './stadester_wire_v3.ts'
+} from './stadester_wire.ts'
 import { peekYearSpatialSnapshot } from './stadester_year_snapshot.ts'
 
 //Module-scoped reusable country/region remap & hist-name scratch buffers to avoid per-query allocations

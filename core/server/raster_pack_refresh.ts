@@ -47,7 +47,7 @@ import {
   registerTimelapseStaleCallback,
   setTimelapseRebuildStateChecker,
 } from './raster_timelapse_pack.ts'
-import { clearRasterV2RamCache } from './raster_v2_service.ts'
+import { clearRasterV2RamCache } from './raster_service.ts'
 import { waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
 
 export interface RasterCacheFreshnessReport {

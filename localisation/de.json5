@@ -2,7 +2,7 @@
   app: {
     title: 'DATAVIEW',
     subtitle: 'Interne Werkzeuge für historische Statistiken',
-    badge: 'NWM2',
+    badge: 'NWM-Beta',
   },
   settings: {
     title: 'Kartenanzeige-Einstellungen',

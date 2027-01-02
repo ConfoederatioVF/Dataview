@@ -1,34 +1,27 @@
-import React, { useRef } from 'react'
+import React from 'react'
 import type { AuthUser } from '@framework/auth/auth_types'
 import { useLocalisation } from '@localisation'
 import { resolveRoleDisplayLabel } from '@ui/account/account_messages'
 import { Icon } from '@ui/components/icon'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@ui/components/select'
 import { MarkdownRenderer } from '@ui/components/markdown_renderer'
-import type { PinShareUrlResult, ShareLinksBundle } from '@ui/use_app_url_sync'
 import { isPublicBuild, isRoleAllowed, UserRole } from '@common'
-import { ShareUrlPopover } from './share_url_popover'
 
 export interface SidebarHeaderProps {
   accountModalOpen?: boolean
   authUser?: AuthUser | null
   floatingPanelsCount?: number
-  getCurrentShareLinks?: () => ShareLinksBundle
   infoConfig: { title?: string }
   infoPanelOpen?: boolean
   isMobile?: boolean
   isSidebarCollapsed: boolean
+  onChangeUserRole?: (role: UserRole) => void
   onClose?: () => void
   onCloseAllFloatingPanels?: () => void
   onOpenAccountModal?: () => void
   onOpenVideoExport?: () => void
   onToggleInfoPanel?: () => void
-  onToggleSharePanel?: () => void
-  onChangeUserRole?: (role: UserRole) => void
-  pinCurrentShareUrlAsync?: () => Promise<PinShareUrlResult>
   setIsSidebarCollapsed: React.Dispatch<React.SetStateAction<boolean>>
-  sharePanelOpen?: boolean
-  subscribeShareLinksChange?: (arg0_listener: () => void) => () => void
   t: any
   userRole?: UserRole
 }
@@ -49,7 +42,6 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
   let auth_user = props.authUser || null
   let floating_panels_count = props.floatingPanelsCount ?? 0
   let { formatString } = useLocalisation()
-  let get_current_share_links = props.getCurrentShareLinks
   let info_config = props.infoConfig
   let info_panel_open = props.infoPanelOpen
   let is_mobile = props.isMobile
@@ -60,12 +52,7 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
   let on_open_account_modal = props.onOpenAccountModal
   let on_open_video_export = props.onOpenVideoExport
   let on_toggle_info_panel = props.onToggleInfoPanel
-  let on_toggle_share_panel = props.onToggleSharePanel
-  let pin_current_share_url_async = props.pinCurrentShareUrlAsync
   let set_is_sidebar_collapsed = props.setIsSidebarCollapsed
-  let share_button_ref = useRef<HTMLButtonElement | null>(null)
-  let share_panel_open = Boolean(props.sharePanelOpen)
-  let subscribe_share_links_change = props.subscribeShareLinksChange
   let t = props.t
   let user_role = props.userRole
 
@@ -79,8 +66,6 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
       )
     : (t.sidebar?.toolbar?.registerTooltip || 'Register or sign in to a Dataview account')
   let close_all_label = t.mapPanels?.window?.closeAll || 'Close All'
-  let share_label = t.sidebar?.toolbar?.share || 'Share'
-  let share_tooltip = t.sidebar?.toolbar?.shareTooltip || 'Share link to current map view'
 
   //Function body
   if (is_mobile && info_panel_open) {
@@ -155,9 +140,9 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
         className="text-[var(--body-font-size)] text-muted-foreground font-light mt-1 [&_p]:my-0 [&_p]:text-inherit [&_p]:font-light [&_p]:leading-snug"
       />
 
-      {/* Toolbar: Information toggle, Close All, Role switcher, Video export */}
+      {/* Toolbar: Information toggle, Account/Role button, Close All, local dev role switcher, Video export */}
       <div className="mt-2.5 flex items-center justify-between gap-1.5 flex-wrap">
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
           <button
             type="button"
             onClick={on_toggle_info_panel}
@@ -171,40 +156,6 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
             <span>{t.sidebar.toolbar.info}</span>
           </button>
 
-          {on_toggle_share_panel && (
-            <button
-              id="dataview-share-url-btn"
-              ref={share_button_ref}
-              type="button"
-              onClick={on_toggle_share_panel}
-              aria-expanded={share_panel_open}
-              aria-haspopup="dialog"
-              className={`px-2 py-1 text-xs font-medium rounded-none border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${share_panel_open
-                ? 'bg-primary text-primary-foreground border-primary'
-                : 'bg-background hover:bg-muted text-foreground border-border'
-                }`}
-              title={share_tooltip}
-            >
-              <Icon name="ios_share" className={share_panel_open ? 'text-primary-foreground' : 'text-foreground'} />
-              <span>{share_label}</span>
-            </button>
-          )}
-
-          {floating_panels_count >= 1 && on_close_all_floating_panels && (
-            <button
-              id="dataview-close-all-popups-btn"
-              type="button"
-              onClick={on_close_all_floating_panels}
-              className="px-2 py-1 text-xs font-medium rounded-none border border-[rgb(200,40,40)]/70 bg-background hover:bg-[rgb(200,40,40)] text-foreground hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1"
-              title={close_all_label}
-            >
-              <Icon name="close" className="text-xs shrink-0" />
-              <span>{close_all_label}</span>
-            </button>
-          )}
-        </div>
-
-        <div className="flex items-center gap-1">
           {/* Account Registration / Member Role Button */}
           <button
             id="dataview-account-btn"
@@ -226,8 +177,23 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
             <span>{account_button_label}</span>
           </button>
 
-          {/* Local Dev Role Override Switcher (non-public builds only) */}
-          {!isPublicBuild() && (
+          {floating_panels_count >= 1 && on_close_all_floating_panels && (
+            <button
+              id="dataview-close-all-popups-btn"
+              type="button"
+              onClick={on_close_all_floating_panels}
+              className="px-2 py-1 text-xs font-medium rounded-none border border-[rgb(200,40,40)]/70 bg-background hover:bg-[rgb(200,40,40)] text-foreground hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1"
+              title={close_all_label}
+            >
+              <Icon name="close" className="text-xs shrink-0" />
+              <span>{close_all_label}</span>
+            </button>
+          )}
+        </div>
+
+        {!isPublicBuild() && (
+          <div className="flex items-center gap-1">
+            {/* Local Dev Role Override Switcher (non-public builds only) */}
             <Select
               value={user_role}
               onValueChange={(arg0_v) => on_change_user_role && on_change_user_role(arg0_v as UserRole)}
@@ -247,34 +213,22 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
                 )}
               </SelectContent>
             </Select>
-          )}
 
-          {/* Video Export Button */}
-          {!isPublicBuild() && (user_role === 'owner' || Boolean(auth_user?.effective_permissions?.includes('video_export'))) && on_open_video_export && (
-            <button
-              type="button"
-              onClick={on_open_video_export}
-              className="h-6 px-1.5 bg-primary/20 text-primary hover:bg-primary hover:text-primary-foreground border border-primary/40 text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1"
-              title={t.sidebar.toolbar.videoTooltip}
-            >
-              <Icon name="videocam" className="text-xs" />
-              <span>{t.sidebar.toolbar.video}</span>
-            </button>
-          )}
-        </div>
+            {/* Video Export Button */}
+            {(user_role === 'owner' || Boolean(auth_user?.effective_permissions?.includes('video_export'))) && on_open_video_export && (
+              <button
+                type="button"
+                onClick={on_open_video_export}
+                className="h-6 px-1.5 bg-primary/20 text-primary hover:bg-primary hover:text-primary-foreground border border-primary/40 text-[11px] font-medium transition-colors cursor-pointer inline-flex items-center gap-1"
+                title={t.sidebar.toolbar.videoTooltip}
+              >
+                <Icon name="videocam" className="text-xs" />
+                <span>{t.sidebar.toolbar.video}</span>
+              </button>
+            )}
+          </div>
+        )}
       </div>
-
-      {on_toggle_share_panel && (
-        <ShareUrlPopover
-          anchorRef={share_button_ref}
-          getCurrentShareLinks={get_current_share_links}
-          isMobile={is_mobile}
-          isOpen={share_panel_open}
-          onClose={on_toggle_share_panel}
-          pinCurrentShareUrlAsync={pin_current_share_url_async}
-          subscribeShareLinksChange={subscribe_share_links_change}
-        />
-      )}
     </div>
   )
 }

@@ -4,7 +4,7 @@ import path from 'path'
 import { FilepathDefines } from './filepath_defines.ts'
 import { DVRS_HEADER_BYTES } from './raster_pyramid_format.ts'
 import { verifyGenuineFileChangeAsync } from './raster_source_fingerprint.ts'
-import { decodeDvrsV2StripeToFloat32, parseDvrsV2HeaderTable } from './raster_v2_codec.ts'
+import { decodeDvrsV2StripeToFloat32, parseDvrsV2HeaderTable } from './raster_codec.ts'
 
 export interface RasterPackEntry {
   cache_key: string

@@ -198,7 +198,7 @@ function createStripeWorker (arg0_worker_idx: number): Worker {
   let worker_idx = arg0_worker_idx
 
   //Declare local instance variables
-  let w = new Worker(new URL('./dvrs_v2_stripe.worker.ts', import.meta.url), { type: 'module' })
+  let w = new Worker(new URL('./dvrs_stripe.worker.ts', import.meta.url), { type: 'module' })
 
   let handle_worker_failure = (arg0_label: string, arg1_err: any) => {
     console.error(`[DvrsV2Pool] Worker #${worker_idx} ${arg0_label}:`, arg1_err)

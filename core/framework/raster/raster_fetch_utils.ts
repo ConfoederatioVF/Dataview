@@ -14,7 +14,7 @@ import {
   decodeRawGeoPngBufferAsync,
   buildDecodedRasterResult,
 } from '@/framework/geopng/decoder'
-import { decodeDvrsResponseStreamAsync } from '@/framework/geopng/dvrs_v2_stream_decoder'
+import { decodeDvrsResponseStreamAsync } from '@/framework/geopng/dvrs_stream_decoder'
 import { interpolateRasters } from '@/framework/geopng/interpolate'
 import {
   createStallWatchdogSignal,

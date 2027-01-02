@@ -23,7 +23,7 @@ import {
   type RasterWireLookupOptions,
 } from './raster_pyramid_service.ts'
 import type { PyramidCompileTask } from './raster_pyramid_worker.ts'
-import { sampleDvrsV2WirePixel } from './raster_v2_codec.ts'
+import { sampleDvrsV2WirePixel } from './raster_codec.ts'
 
 interface V2RamEntry {
   buffer: Buffer

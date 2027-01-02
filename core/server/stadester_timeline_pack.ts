@@ -28,11 +28,11 @@ import {
   fastComputeGrowthRate,
   selectBinaryCitiesForWire,
   type BinaryCitySelection,
-} from './stadester_wire_v3.ts'
+} from './stadester_wire.ts'
 import {
   resolveCapitalAttributesForWire,
   resolveHistNameIdxIfDifferent,
-} from './stadester_wire_v3_pack.ts'
+} from './stadester_wire_pack.ts'
 import { isForegroundIoBusy, waitForBackgroundIoSlotAsync } from './server_io_priority.ts'
 
 export interface StadesterTimelinePackInput {

@@ -9,7 +9,7 @@ import {
   encodeDvrsWireFrame,
   type RasterEncodingName,
 } from './raster_pyramid_format.ts'
-import { encodeDvrsV2WireFrame } from './raster_v2_codec.ts'
+import { encodeDvrsV2WireFrame } from './raster_codec.ts'
 
 export interface PyramidCompileTask {
   can_be_uninhabited: boolean

@@ -2,7 +2,7 @@
   app: {
     title: 'DATAVIEW',
     subtitle: 'Outils internes pour les statistiques historiques',
-    badge: 'BÊTA',
+    badge: 'NWM-BÊTA',
   },
   settings: {
     title: "Paramètres d'affichage",

@@ -25,7 +25,7 @@ import {
 import {
   sampleRasterV2ExactPixelAsync,
   serveRasterV2ToHttpAsync,
-} from '../raster_v2_service.ts'
+} from '../raster_service.ts'
 import type { RasterEncodingName } from '../raster_pyramid_format.ts'
 import {
   calculateDemographicPyramidAsync,

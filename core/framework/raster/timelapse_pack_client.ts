@@ -12,7 +12,7 @@
  * @module core/framework/raster/timelapse_pack_client
  */
 
-import { dispatchStripeToWorker } from '@framework/geopng/dvrs_v2_stream_decoder.ts'
+import { dispatchStripeToWorker } from '@framework/geopng/dvrs_stream_decoder.ts'
 import type { DecodedRaster } from '@framework/geopng/types.ts'
 
 let BATCH_FRAME_COUNT = 32

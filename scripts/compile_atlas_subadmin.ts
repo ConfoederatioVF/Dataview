@@ -9,7 +9,7 @@ import { getOptimisationConfig } from '../common/optimisation/optimisation.ts'
 import { packHexColorUint32 } from '../core/server/atlas_subadmin_store.ts'
 import { computeGeometryBBox } from '../core/server/atlas_geometry_utils.ts'
 import { FilepathDefines } from '../core/server/filepath_defines.ts'
-import { compileAdm0LevelV3 } from './compile_atlas_adm0_v3.ts'
+import { compileAdm0LevelV3 } from './compile_atlas_adm0.ts'
 import type { WorkerFlatLod } from './subadmin_geom_worker.ts'
 import { commitTempArchiveFile, createSubadminManifestTracker, writeGeomLodArchive, writeMetaArchive } from './subadmin_archive_writer.ts'
 

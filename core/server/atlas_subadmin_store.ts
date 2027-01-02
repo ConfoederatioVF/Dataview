@@ -895,4 +895,4 @@ export {
   queryAdm0SingleFeatureFromV3Sync,
   startHighLodBackgroundPrewarm,
   waitForSubadminFullPrewarmAsync,
-} from './atlas_subadmin_v3_extras.ts'
+} from './atlas_subadmin_extras.ts'

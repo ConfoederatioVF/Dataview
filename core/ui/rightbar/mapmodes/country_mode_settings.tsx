@@ -1,6 +1,5 @@
 import React, { useState, useMemo } from 'react';
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts';
-import { Icon } from '@ui/components/icon';
 import { OnOffToggle } from '@ui/components/on_off_toggle';
 import { formatLocalisedString, useLocalisation } from '@localisation';
 
@@ -103,29 +102,6 @@ export function CountryModeSettings (arg0_props: CountryModeSettingsProps) {
   //Return statement
   return (
     <div className="w-full space-y-1.5 animate-in fade-in-0 duration-100">
-      <div className="flex items-center justify-between pb-1 border-b border-border/60">
-        <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-          <Icon name="flag" />
-          <span>{t.mapmodes.country.title}</span>
-        </span>
-        {selected_countries.length > 0 && (
-          <div className="flex items-center gap-2">
-            {is_calculating_stats && (
-              <span className="text-[10px] text-amber-400 font-medium animate-pulse">
-                {t.mapmodes.country.calculating}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={on_clear_countries}
-              className="text-[var(--body-font-size)] text-destructive hover:underline cursor-pointer"
-            >
-              {formatLocalisedString(t.mapmodes.country.clearAll, selected_countries.length)}
-            </button>
-          </div>
-        )}
-      </div>
-
       {/* Bitmap Isolation Mode Toggle */}
       <div className="flex items-center justify-between gap-2 p-[var(--cell-padding)] bg-muted/20 border border-border">
         <div className="flex flex-col min-w-0">
@@ -213,26 +189,42 @@ export function CountryModeSettings (arg0_props: CountryModeSettingsProps) {
 
       {/* Selected Country Pills */}
       {selected_countries.length > 0 && (
-        <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto pt-1">
-          {selected_countries.map((arg0_c, arg1_i) => {
-            let c = arg0_c;
-            let pill_key = (c.id !== undefined && c.id !== null) ? String(c.id) : (get_country_code(c) || c.properties?.name || String(arg1_i));
-            return (
-              <span
-                key={pill_key}
-                className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[var(--body-font-size)] bg-primary/20 text-primary border border-primary/40 rounded-none font-medium"
-              >
-                <span className="truncate max-w-[90px]">{c.properties?.name || pill_key}</span>
-                <button
-                  type="button"
-                  onClick={() => on_toggle_country(c)}
-                  className="hover:text-foreground opacity-70 hover:opacity-100 cursor-pointer"
-                >
-                  ✕
-                </button>
+        <div className="space-y-1 pt-1">
+          <div className="flex items-center justify-end gap-2">
+            {is_calculating_stats && (
+              <span className="text-[10px] text-amber-400 font-medium animate-pulse">
+                {t.mapmodes.country.calculating}
               </span>
-            );
-          })}
+            )}
+            <button
+              type="button"
+              onClick={on_clear_countries}
+              className="text-[var(--body-font-size)] text-destructive hover:underline cursor-pointer"
+            >
+              {formatLocalisedString(t.mapmodes.country.clearAll, selected_countries.length)}
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1 max-h-16 overflow-y-auto">
+            {selected_countries.map((arg0_c, arg1_i) => {
+              let c = arg0_c;
+              let pill_key = (c.id !== undefined && c.id !== null) ? String(c.id) : (get_country_code(c) || c.properties?.name || String(arg1_i));
+              return (
+                <span
+                  key={pill_key}
+                  className="inline-flex items-center gap-1 px-1.5 py-0.5 text-[var(--body-font-size)] bg-primary/20 text-primary border border-primary/40 rounded-none font-medium"
+                >
+                  <span className="truncate max-w-[90px]">{c.properties?.name || pill_key}</span>
+                  <button
+                    type="button"
+                    onClick={() => on_toggle_country(c)}
+                    className="hover:text-foreground opacity-70 hover:opacity-100 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </span>
+              );
+            })}
+          </div>
         </div>
       )}
 

@@ -1,7 +1,7 @@
 /**
  * Server-side loader for Dataview account & authentication configuration.
  *
- * Merges non-secret defaults from `common/defines/auth.json5` with gitignored local
+ * Merges non-secret defaults from `common/defines/auth_defines.json5` with gitignored local
  * overrides (`auth.local`) and `DATAVIEW_*` environment variables, caching by file
  * mtime so config edits apply live without restarts.
  *
@@ -245,7 +245,7 @@ function readOptionalJson5File (arg0_filepath: string): { mtime: number; parsed:
 
 
 /**
- * Loads and caches the merged server authentication configuration from `common/defines/auth.json5`,
+ * Loads and caches the merged server authentication configuration from `common/defines/auth_defines.json5`,
  * gitignored `auth.local`, and `DATAVIEW_*` environment variables.
  *
  * @param {string} arg0_config_dir
@@ -259,7 +259,7 @@ export function loadServerAuthConfig (arg0_config_dir: string, arg1_root_dir: st
   let root_dir = path.resolve(arg1_root_dir)
 
   //Declare local instance variables
-  let auth_file = path.join(config_dir, 'defines', 'auth.json5')
+  let auth_file = path.join(config_dir, 'defines', 'auth_defines.json5')
   let cache_key = `${root_dir}::${config_dir}`
   let cached = config_cache.get(cache_key)
   let env = process.env

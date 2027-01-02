@@ -1,18 +1,15 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react'
+import React, { useState, useRef, useEffect, useLayoutEffect, useCallback } from 'react'
 import { createPortal } from 'react-dom'
+import { allocateNextTopZIndex } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from './icon'
 
-//Global z-index counter for window focus management (ensures active window is always on top)
-let global_top_z_index = 1000
-
 /**
- * Returns the next top z-index value for window stacking.
+ * Returns the next top z-index value in the unified UI surface and floating window hierarchy.
  *
  * @returns {number}
  */
 export function getNextTopZIndex (): number {
-  global_top_z_index += 1
-  return global_top_z_index
+  return allocateNextTopZIndex()
 }
 
 /**
@@ -170,6 +167,7 @@ export let Window: React.FC<WindowProps> = function (arg0_props) {
     [on_toggle_pin]
   )
 
+  let was_open_ref = useRef<boolean>(is_open)
   ;[z_index, set_z_index] = useState<number>(() => getNextTopZIndex())
 
   bring_to_front = useCallback(() => {
@@ -178,6 +176,12 @@ export let Window: React.FC<WindowProps> = function (arg0_props) {
     if (panel_ref.current)
       panel_ref.current.style.zIndex = `${next_z}`
   }, [])
+
+  useLayoutEffect(() => {
+    if (is_open && !was_open_ref.current)
+      bring_to_front()
+    was_open_ref.current = is_open
+  }, [bring_to_front, is_open])
 
   ;[pos, set_pos] = useState<{ x: number; y: number }>({ x: 360, y: 12 })
   ;[size, set_size] = useState<{ height?: number; width: number }>({

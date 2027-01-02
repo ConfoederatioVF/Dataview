@@ -1,6 +1,5 @@
 import React from 'react';
 import { CircleOverlayConfig } from '@framework/geopng/types.ts';
-import { Icon } from '@ui/components/icon';
 import { NumberInput } from '@ui/components/number_input';
 import { Slider } from '@ui/components/slider';
 import { useLocalisation } from '@localisation';
@@ -31,13 +30,6 @@ export function CircleOverlaySettings (arg0_props: CircleOverlaySettingsProps) {
   //Return statement
   return (
     <div className="w-full space-y-1.5 animate-in fade-in-0 duration-100">
-      <div className="flex items-center justify-between pb-1 border-b border-border/60">
-        <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">
-          <Icon name="scatter_plot" />
-          <span>{t.mapmodes.circles.title}</span>
-        </span>
-      </div>
-
       {/* Custom Percentile Cutoff */}
       <div className="space-y-1.5">
         <div className="flex justify-between items-center text-[var(--body-font-size)]">

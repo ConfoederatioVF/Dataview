@@ -167,7 +167,10 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
   let t: ReturnType<typeof useLocalisation>['t']
 
   //Function body
-  let analytics_surface = useUiSurfaceZ('analytics', 40)
+  let analytics_surface = useUiSurfaceZ('analytics', 40, {
+    bringToFrontOnMount: is_open && !is_mobile,
+    isOpen: is_open && !is_mobile,
+  })
   localisation = useLocalisation()
   format_string = localisation.formatString
   t = localisation.t

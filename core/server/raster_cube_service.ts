@@ -267,7 +267,7 @@ export async function getDemographicSourceMaxMtimeAsync (
 }
 
 /**
- * Returns resolved demographics scaling parameters from common/defines/optimisation.json5.
+ * Returns resolved demographics scaling parameters from common/defines/optimisation_defines.json5.
  *
  * @returns {Required<DemographicsScalingConfig>}
  */

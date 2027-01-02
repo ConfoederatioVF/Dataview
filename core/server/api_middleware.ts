@@ -209,9 +209,9 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   let cached_preview_html = ''
   let cached_preview_html_mtime = -1
   let is_public_instance: () => boolean
-  let permissions_path = fs.existsSync(path.join(config_dir, 'defines', 'permissions.json5'))
-    ? path.join(config_dir, 'defines', 'permissions.json5')
-    : path.join(config_dir, 'permissions.json5')
+  let permissions_path = fs.existsSync(path.join(config_dir, 'defines', 'permissions_defines.json5'))
+    ? path.join(config_dir, 'defines', 'permissions_defines.json5')
+    : path.join(config_dir, 'permissions_defines.json5')
   let refresh_permissions_cache: () => void
   let registry: LayerRegistryCache
 
@@ -244,9 +244,9 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   //Check fallback for config_dir once at startup
   if (!fs.existsSync(path.join(config_dir, 'layers')) && fs.existsSync(path.resolve(process.cwd(), 'common/layers'))) {
     config_dir = path.resolve(process.cwd(), 'common')
-    permissions_path = fs.existsSync(path.join(config_dir, 'defines', 'permissions.json5'))
-      ? path.join(config_dir, 'defines', 'permissions.json5')
-      : path.join(config_dir, 'permissions.json5')
+    permissions_path = fs.existsSync(path.join(config_dir, 'defines', 'permissions_defines.json5'))
+      ? path.join(config_dir, 'defines', 'permissions_defines.json5')
+      : path.join(config_dir, 'permissions_defines.json5')
   }
 
   //Initialise registry

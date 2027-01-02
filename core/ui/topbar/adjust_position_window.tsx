@@ -55,7 +55,7 @@ function AdjustPositionWindowBody (
   let top_right_clearance = arg0_props.topRightClearance ?? UI_LAYOUT.margin
 
   //Declare local instance variables
-  let adjust_surface = useUiSurfaceZ('adjust_position', 38)
+  let adjust_surface = useUiSurfaceZ('adjust_position', 38, { bringToFrontOnMount: !is_mobile })
   let [is_detached, set_is_detached] = useState<boolean>(false)
   let is_docked_in_rail = Boolean(!is_mobile && !is_detached)
   let rail = useTopRightFlyoutRail()

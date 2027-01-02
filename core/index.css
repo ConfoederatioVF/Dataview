@@ -246,11 +246,12 @@ html.light {
   }
 }
 
-/* -- Dark-mode red hyperlink antialiasing parity (rasterise white with light-on-dark gamma, then tint to exact rgb(200, 40, 40)) -- */
+/* -- Dark-mode red hyperlink antialiasing parity (rasterise weight 400 white with light-on-dark gamma, tint to exact rgb(200, 40, 40), and lift edge alpha to compensate red luminance) -- */
 :root:not([data-theme="light"]) a:where(.text-primary, [class*="text-[rgb(200,40,40)]"]):not(:has(img)):not([class*="bg-"]):not([class*="hover:text-"]),
 :root:not([data-theme="light"]) button:where(.text-primary, .text-destructive, [class*="text-[rgb(200,40,40)]"])[class*="hover:underline"]:not(:has(img)):not([class*="bg-"]):not([class*="border"]):not([class*="hover:text-"]) {
   color: #ffffff;
   filter: url(#dataview-dark-red-aa);
+  font-weight: 400;
 }
 
 :root:not([data-theme="light"]) a:where(.text-primary, [class*="text-[rgb(200,40,40)]"]):not(:has(img)):not([class*="bg-"]):not([class*="hover:text-"]) :where(.text-primary, [class*="text-[rgb(200,40,40)]"]),

@@ -254,7 +254,9 @@ export let TimelineBar: React.FC<TimelineBarProps> = React.memo(function (arg0_p
   ;[loading_pct, set_loading_pct] = useState(0)
   ;[loading_time_remaining, set_loading_time_remaining] = useState(1.8)
   ;[loading_visible, set_loading_visible] = useState(false)
-  let timeline_surface = useUiSurfaceZ('timeline', 30)
+  let timeline_surface = useUiSurfaceZ('timeline', 30, {
+    isOpen: Boolean((is_date_picker_open || is_settings_open) && !is_mobile),
+  })
 
   compiled_schedule = useMemo(
     () => compilePlaybackSchedule(playback_scheduler.items),

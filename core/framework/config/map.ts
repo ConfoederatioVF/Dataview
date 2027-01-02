@@ -1,6 +1,6 @@
 import JSON5 from 'json5'
 import rawAtlasConfig from '../../../common/layers/atlas.json5?raw'
-import rawMapConfig from '../../../common/defines/map.json5?raw'
+import rawMapConfig from '../../../common/defines/map_defines.json5?raw'
 import rawStadesterConfig from '../../../common/layers/stadester.json5?raw'
 import { onConfigUpdate, onLayersUpdate } from './config_hot_reload'
 
@@ -99,7 +99,7 @@ onLayersUpdate((arg0_next_layers) => {
 })
 
 /**
- * Returns the configured default border stroke colour for a given basemap id from `map.json5`.
+ * Returns the configured default border stroke colour for a given basemap id from `map_defines.json5`.
  * Falls back to `arg1_fallback` (or `'#ffffff'`) when no basemap-specific default is configured.
  *
  * @param {string} [arg0_basemap_id]

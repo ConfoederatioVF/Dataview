@@ -95,7 +95,7 @@ export function clearVideoRenderConfigCache (): void {
 
 
 /**
- * Loads `common/defines/video_render.json5` with fallback to built-in defaults.
+ * Loads `common/defines/video_render_defines.json5` with fallback to built-in defaults.
  *
  * @param {string} [arg0_root_dir]
  *
@@ -106,7 +106,7 @@ export function getVideoRenderConfig (arg0_root_dir?: string): VideoRenderConfig
   let root_dir = arg0_root_dir || process.cwd()
 
   //Declare local instance variables
-  let cfg_path = path.resolve(root_dir, 'common/defines/video_render.json5')
+  let cfg_path = path.resolve(root_dir, 'common/defines/video_render_defines.json5')
 
   //Function body
   try {
@@ -127,7 +127,7 @@ export function getVideoRenderConfig (arg0_root_dir?: string): VideoRenderConfig
       return cached_config
     }
   } catch (arg0_err) {
-    console.error('[VideoRenderConfig] Failed reading video_render.json5:', arg0_err)
+    console.error('[VideoRenderConfig] Failed reading video_render_defines.json5:', arg0_err)
   }
 
   //Return statement

@@ -1,5 +1,5 @@
 import JSON5 from 'json5'
-import rawOptimisationConfig from '../../../common/defines/optimisation.json5?raw'
+import rawOptimisationConfig from '../../../common/defines/optimisation_defines.json5?raw'
 import { onConfigUpdate } from './config_hot_reload'
 
 export interface ClientStadesterScalingConfig {

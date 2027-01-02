@@ -429,6 +429,7 @@ export let OverlayCompositorManager: React.FC<OverlayCompositorManagerProps> = f
           { id: 'timeline', selector: '#dataview-timelinebar-container' },
           { id: 'legend', selector: '#dataview-legend-card-container' },
           { id: 'settings', selector: '#dataview-settings-drawer' },
+          { id: 'adjust_position', selector: '#dataview-adjust-position-window' },
           { id: 'analytics', selector: '#dataview-analytics-drawer' },
           { id: 'top_right_toolbar', selector: '#dataview-top-right-toolbar' },
         ]

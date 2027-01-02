@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import JSON5 from 'json5'
-import rawLandmarksConfig from '../../../common/defines/landmarks.json5?raw'
+import rawLandmarksConfig from '../../../common/defines/landmarks_defines.json5?raw'
 import type { UfDateObject } from '@framework/utils/uf_date'
 import { onConfigUpdate } from './config_hot_reload'
 

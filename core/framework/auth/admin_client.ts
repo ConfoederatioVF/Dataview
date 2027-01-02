@@ -453,7 +453,7 @@ export function fetchAdminUsersAsync (arg0_params?: {
 
 
 /**
- * Resets a customised built-in role back to its `permissions.json5` defaults.
+ * Resets a customised built-in role back to its `permissions_defines.json5` defaults.
  *
  * @param {string} arg0_role_id
  *
@@ -623,7 +623,7 @@ export function prioritiseAdminQueueTicketAsync (
 
 
 /**
- * Resets runtime load-queue configuration back to `common/defines/queue.json5` factory defaults.
+ * Resets runtime load-queue configuration back to `common/defines/queue_defines.json5` factory defaults.
  *
  * @returns {Promise<{ error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }>}
  */

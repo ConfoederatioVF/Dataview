@@ -641,7 +641,7 @@ export function updateAdminUserRecord (
 
 
 /**
- * Removes any SQLite override row for a built-in role so it reverts to `permissions.json5` defaults.
+ * Removes any SQLite override row for a built-in role so it reverts to `permissions_defines.json5` defaults.
  *
  * @param {DatabaseSync} arg0_db
  * @param {string} arg1_role_id
@@ -777,7 +777,7 @@ export function upsertIpRule (
 
 
 /**
- * Deletes any stored SQLite queue settings override so factory `queue.json5` defaults apply.
+ * Deletes any stored SQLite queue settings override so factory `queue_defines.json5` defaults apply.
  *
  * @param {DatabaseSync} arg0_db
  *

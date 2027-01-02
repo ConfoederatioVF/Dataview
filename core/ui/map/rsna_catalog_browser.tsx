@@ -356,6 +356,7 @@ export let RsnaCatalogBrowser: React.FC<RsnaCatalogBrowserProps> = function (arg
       className="animate-in fade-in-0 zoom-in-95 duration-150"
       defaultHeight={560}
       defaultWidth={880}
+      focusPulse={arg0_props.navigationNonce}
       header={header_el}
       maxHeight={820}
       minHeight={360}

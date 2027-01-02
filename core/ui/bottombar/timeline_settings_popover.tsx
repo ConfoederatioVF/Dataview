@@ -350,7 +350,7 @@ export let TimelineSettingsPopover: React.FC<TimelineSettingsPopoverProps> = fun
                       {formatPlaybackSpeedLabel(arg0_spd)}
                     </button>
                   </TooltipTrigger>
-                  <TooltipContent side="top" className="z-[120]">
+                  <TooltipContent side="top">
                     <div className="flex flex-col gap-0.5">
                       <span>{tip_text}</span>
                       {is_preset_selected && (

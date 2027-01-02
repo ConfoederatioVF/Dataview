@@ -1,5 +1,5 @@
 import JSON5 from 'json5'
-import rawThemeConfig from '../../../common/defines/theme.json5?raw'
+import rawThemeConfig from '../../../common/defines/theme_defines.json5?raw'
 import { onConfigUpdate } from './config_hot_reload'
 
 export interface ThemeConfig {

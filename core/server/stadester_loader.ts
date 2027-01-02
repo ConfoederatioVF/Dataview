@@ -49,7 +49,7 @@ export function clearStadesterLoaderCache (): void {
 
 
 /**
- * Returns the compiled binary columnar store for a dataset when enabled in optimisation.json5.
+ * Returns the compiled binary columnar store for a dataset when enabled in optimisation_defines.json5.
  *
  * @param {string} [arg0_dataset_name]
  *

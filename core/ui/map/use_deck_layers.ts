@@ -121,7 +121,7 @@ function markBasemapViewportLoaded (arg0_key: string): void {
   }
 }
 
-//Basemaps driven by MAP_CONFIG (config/map.json5); pair services/server.arcgisonline.com mirrors to double HTTP/1.1 tile concurrency
+//Basemaps driven by MAP_CONFIG (common/defines/map_defines.json5); pair services/server.arcgisonline.com mirrors to double HTTP/1.1 tile concurrency
 let esri_basemap_urls_obj: Record<string, string | string[]> = {}
 for (let i = 0; i < MAP_CONFIG.basemapLayers.length; i++) {
   let local_layer = MAP_CONFIG.basemapLayers[i]

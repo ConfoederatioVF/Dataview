@@ -295,7 +295,7 @@ export function clearOptimisationConfigCache (): void {
 export function getOptimisationConfig (): OptimisationInfo {
   //Declare local instance variables
   let config: OptimisationConfig = DEFAULT_OPTIMISATION_CONFIG
-  let config_path = path.resolve(process.cwd(), 'common/defines/optimisation.json5')
+  let config_path = path.resolve(process.cwd(), 'common/defines/optimisation_defines.json5')
   let current_mtime = 0
   let dst_h = 1080
   let dst_w = 1920
@@ -321,7 +321,7 @@ export function getOptimisationConfig (): OptimisationInfo {
       cached_mtime = current_mtime
     }
   } catch (arg0_err) {
-    console.error('[OptimisationConfig] Error reading optimisation.json5:', arg0_err)
+    console.error('[OptimisationConfig] Error reading optimisation_defines.json5:', arg0_err)
   }
 
   if (Array.isArray(config.downsampling_resolution) && config.downsampling_resolution.length >= 2) {

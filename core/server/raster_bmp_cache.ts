@@ -36,7 +36,7 @@ export let RASTER_HEIGHT = 1080
 export let RASTER_WIDTH = 1920
 
 /**
- * Returns the currently active raster dimensions configured in optimisation.json5.
+ * Returns the currently active raster dimensions configured in optimisation_defines.json5.
  *
  * @returns {{ height: number; width: number }}
  */
@@ -181,7 +181,7 @@ export function isFileCacheStale (arg0_source_path: string, arg1_cache_path: str
     if (source_stat.mtimeMs > cache_stat.mtimeMs)
       return true
 
-    //2. Check optimisation.json5 modification timestamp
+    //2. Check optimisation_defines.json5 modification timestamp
     if (opt_info.mtimeMs > cache_stat.mtimeMs)
       return true
 

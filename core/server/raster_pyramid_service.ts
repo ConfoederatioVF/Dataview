@@ -170,7 +170,7 @@ function buildPyramidCacheIdentity (
 
 
 /**
- * Returns resolved raster streaming configuration from common/defines/optimisation.json5.
+ * Returns resolved raster streaming configuration from common/defines/optimisation_defines.json5.
  *
  * @returns {Required<RasterStreamingConfig>}
  */

@@ -83,7 +83,7 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
 
   //Return statement
   return (
-    <div className="space-y-2 pt-1 text-xs select-none font-sans">
+    <div className="space-y-2 text-xs select-none font-sans">
       {/* Subadmin Level Dropdown Selector */}
       {is_subadmin_mode && (
         <div className="space-y-1 pb-1.5 border-b border-border/40">
@@ -121,36 +121,30 @@ export let HistoricalBordersSettings: React.FC<HistoricalBordersSettingsProps> =
         </div>
       )}
 
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2 pb-1 border-b border-border/40">
-        <div className="flex items-center gap-1.5 min-w-0">
-          <Icon name="flag" className="text-foreground text-xs shrink-0" />
-          <span className="font-semibold text-foreground truncate">{t.mapmodes.borders.appearance}</span>
-        </div>
-        <span className="text-[10px] px-1.5 py-0.2 bg-muted/40 text-foreground border border-border font-mono shrink-0">
-          {formatHexColour(stroke_color)}
-        </span>
-      </div>
-
       {/* Stroke Colour Palette */}
       <div className="space-y-1">
         <div className="flex items-center justify-between gap-2">
           <label className="text-muted-foreground block text-[11px] shrink-0">{t.mapmodes.borders.strokeColour}</label>
-          <ColorPicker
-            label={t.mapmodes.borders.strokeColour}
-            title={t.mapmodes.borders.colourPicker}
-            triggerVariant="swatch"
-            triggerClassName="w-4 h-4"
-            value={stroke_color}
-            presets={PRESET_COLOURS.map((arg0_c) => ({ hex: arg0_c.colour, label: t.mapmodes.borders.colours[arg0_c.key] || arg0_c.label }))}
-            onChange={(arg0_next_color) => {
-              on_change_config((arg0_prev) => ({
-                ...arg0_prev,
-                hasCustomStrokeColor: true,
-                strokeColor: arg0_next_color,
-              }))
-            }}
-          />
+          <div className="flex items-center gap-1.5 shrink-0">
+            <span className="text-[10px] px-1.5 py-0.2 bg-muted/40 text-foreground border border-border font-mono shrink-0">
+              {formatHexColour(stroke_color)}
+            </span>
+            <ColorPicker
+              label={t.mapmodes.borders.strokeColour}
+              title={t.mapmodes.borders.colourPicker}
+              triggerVariant="swatch"
+              triggerClassName="w-4 h-4"
+              value={stroke_color}
+              presets={PRESET_COLOURS.map((arg0_c) => ({ hex: arg0_c.colour, label: t.mapmodes.borders.colours[arg0_c.key] || arg0_c.label }))}
+              onChange={(arg0_next_color) => {
+                on_change_config((arg0_prev) => ({
+                  ...arg0_prev,
+                  hasCustomStrokeColor: true,
+                  strokeColor: arg0_next_color,
+                }))
+              }}
+            />
+          </div>
         </div>
 
         {/* Preset Colour Chips */}

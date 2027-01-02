@@ -920,22 +920,30 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
     if (normalized_file.endsWith('.json5') || normalized_file.endsWith('.json')) {
       try {
         let base_name = path.basename(file, path.extname(file))
+        let hmr_category = (
+          normalized_lower.includes('/common/defines/') &&
+          base_name.endsWith('_defines') &&
+          base_name !== 'common_defines' &&
+          base_name !== 'social_defines'
+        )
+          ? base_name.slice(0, -'_defines'.length)
+          : base_name
         let raw_content = fs.readFileSync(file, 'utf-8')
         let parsed_data = JSON5.parse(raw_content)
 
         if (normalized_file.endsWith('/common_defines.json5'))
           CommonDefines.clearCache()
 
-        if (normalized_lower.endsWith('/common/defines/auth.json5')) {
+        if (normalized_lower.endsWith('/common/defines/auth_defines.json5')) {
           clearAuthConfigCache()
           closeAllAuthStores()
         }
-        if (normalized_lower.endsWith('/common/defines/permissions.json5'))
+        if (normalized_lower.endsWith('/common/defines/permissions_defines.json5'))
           clearServerPermissionsCache()
-        if (normalized_lower.endsWith('/common/defines/queue.json5'))
+        if (normalized_lower.endsWith('/common/defines/queue_defines.json5'))
           reloadAllQueueManagersConfig()
 
-        if (normalized_file.endsWith('/optimisation.json5')) {
+        if (normalized_file.endsWith('/optimisation_defines.json5')) {
           clearOptimisationConfigCache()
           clearDemographicsServiceCaches()
           clearHollingerVectorStore()
@@ -960,7 +968,7 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
         }
 
         broadcastHotMessage(server, 'dataview:config-update', {
-          category: base_name,
+          category: hmr_category,
           data: parsed_data,
           file: normalized_file,
         })

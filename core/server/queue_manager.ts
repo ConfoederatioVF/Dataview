@@ -772,7 +772,7 @@ export class QueueManager {
 
 
   /**
-   * Resets runtime queue settings back to `common/defines/queue.json5` factory defaults and persists in SQLite.
+   * Resets runtime queue settings back to `common/defines/queue_defines.json5` factory defaults and persists in SQLite.
    *
    * @returns {QueueConfig}
    */
@@ -802,7 +802,7 @@ export class QueueManager {
 
 
   /**
-   * Forces a reload of default `queue.json5` and persisted SQLite overrides (used by HMR).
+   * Forces a reload of default `queue_defines.json5` and persisted SQLite overrides (used by HMR).
    *
    * @returns {void}
    */
@@ -1482,7 +1482,7 @@ export class QueueManager {
 
 
   /**
-   * Periodically refreshes factory defaults from `common/defines/queue.json5` if modified on disk.
+   * Periodically refreshes factory defaults from `common/defines/queue_defines.json5` if modified on disk.
    *
    * @param {number} arg0_now_ms
    *
@@ -1624,7 +1624,7 @@ export function invalidateQueueAuthCache (): void {
 
 
 /**
- * Reloads queue configuration files across all active queue managers (called on `common/defines/queue.json5` HMR).
+ * Reloads queue configuration files across all active queue managers (called on `common/defines/queue_defines.json5` HMR).
  *
  * @returns {void}
  */

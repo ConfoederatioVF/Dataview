@@ -486,7 +486,7 @@ export let CategoricalLegend: React.FC<CategoricalLegendProps> = React.memo(func
                                       collisionPadding={8}
                                       side="top"
                                       sideOffset={6}
-                                      className="z-[60] max-w-[calc(100vw-24px)] whitespace-normal sm:whitespace-nowrap"
+                                      className="max-w-[calc(100vw-24px)] whitespace-normal sm:whitespace-nowrap"
                                     >
                                       <div className="flex flex-col gap-0.5">
                                         <div className="flex items-center gap-1.5">

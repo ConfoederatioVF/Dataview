@@ -490,7 +490,7 @@ export let HistoricalDatePicker: React.FC<HistoricalDatePickerProps> = function 
                           {arg0_preset.label}
                         </button>
                       </TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-[260px] z-[60]">
+                      <TooltipContent side="top" className="max-w-[260px]">
                         <div className="flex items-center justify-between gap-2 border-b border-border/40 pb-1 mb-1">
                           <span className="font-semibold text-foreground text-xs font-mono">{arg0_preset.label}</span>
                         </div>

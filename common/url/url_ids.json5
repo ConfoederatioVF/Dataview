@@ -29,7 +29,7 @@
       { min: 950, max: 999, owner: "stadester.json5", status: "active", allocated_date: "2026-12-19", notes: "Stadestér city vector layers when referenced as primary IDs" },
     ],
     projections: [
-      { min: 0, max: 99, owner: "map.json5", status: "active", allocated_date: "2026-12-19", notes: "Map projection identifiers (0 = Mercator protocol v1 baseline)" },
+      { min: 0, max: 99, owner: "map_defines.json5", status: "active", allocated_date: "2026-12-19", notes: "Map projection identifiers (0 = Mercator protocol v1 baseline)" },
     ],
     stadester_datasets: [
       { min: 0, max: 99, owner: "stadester.json5", status: "active", allocated_date: "2026-12-19", notes: "Stadestér version identifiers (0 = disabled sentinel)" },
@@ -45,7 +45,7 @@
       { min: 80, max: 99, owner: "types.ts", status: "active", allocated_date: "2026-12-19", notes: "Cyclical palettes" },
     ],
     basemaps: [
-      { min: 0, max: 99, owner: "map.json5", status: "active", allocated_date: "2026-12-19", notes: "Basemap tile style identifiers" },
+      { min: 0, max: 99, owner: "map_defines.json5", status: "active", allocated_date: "2026-12-19", notes: "Basemap tile style identifiers" },
     ],
     variable_selector_keys: [
       { min: 0, max: 99, owner: "layers/*.json5", status: "active", allocated_date: "2026-12-19", notes: "Variable selector dimension keys" },

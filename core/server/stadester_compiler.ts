@@ -798,7 +798,7 @@ export function compileStadesterDataset (
 
 /**
  * Asynchronously compiles dirty Stage A shards in parallel via a bounded `worker_threads` pool
- * (`compile_concurrency` from `optimisation.json5`), then runs Stage B relinking.
+ * (`compile_concurrency` from `optimisation_defines.json5`), then runs Stage B relinking.
  *
  * @param {string} [arg0_dataset_name]
  * @param {{ force?: boolean; only_project?: string; relink?: boolean }} [arg1_options]

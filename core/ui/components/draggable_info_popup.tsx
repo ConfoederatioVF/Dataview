@@ -227,16 +227,18 @@ export let DraggableInfoPopup: React.FC<DraggableInfoPopupProps> = function (arg
     }
   }, [on_focus])
 
-  //Pulse highlight briefly when an already-open popup is refocused by clicking on the map
+  //Pulse highlight briefly and raise to front when an already-open popup is refocused by a trigger button or map click
   useEffect(() => {
     if (focus_pulse <= 0)
       return
+    if (props.zIndex === undefined)
+      bringToFront()
     set_is_pulsing(true)
     let timer = setTimeout(() => {
       set_is_pulsing(false)
     }, 450)
     return () => clearTimeout(timer)
-  }, [focus_pulse])
+  }, [bringToFront, focus_pulse, props.zIndex])
 
   //Keep dragged/docked popup inside viewport bounds if the browser window resizes
   useEffect(() => {

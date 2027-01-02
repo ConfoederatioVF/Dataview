@@ -1141,7 +1141,7 @@ export let OverlayGraphPanel: React.FC<OverlayGraphPanelProps> = function (arg0_
       {/* Interactive Hover Tooltip (unlocked & idle) */}
       {effective_hover_tip && (
         <div
-          className="fixed z-[900] pointer-events-none bg-card/95 backdrop-blur-md border border-border px-2 py-1.5 shadow-xl text-xs font-sans text-card-foreground max-w-[260px]"
+          className="fixed z-[9650] pointer-events-none bg-card/95 backdrop-blur-md border border-border px-2 py-1.5 shadow-xl text-xs font-sans text-card-foreground max-w-[260px]"
           style={{
             left: `${Math.min(viewport.w - 270, effective_hover_tip.x + 14)}px`,
             top: `${Math.max(8, effective_hover_tip.y - 44)}px`,

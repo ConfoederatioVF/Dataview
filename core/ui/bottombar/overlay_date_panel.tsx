@@ -167,6 +167,7 @@ export let OverlayDatePanel: React.FC<OverlayDatePanelProps> = function (arg0_pr
           { defaultZ: 30, id: 'timeline', selector: '#dataview-timelinebar-container' },
           { defaultZ: 30, id: 'legend', selector: '#dataview-legend-card-container' },
           { defaultZ: 35, id: 'settings', selector: '#dataview-settings-drawer' },
+          { defaultZ: 38, id: 'adjust_position', selector: '#dataview-adjust-position-window' },
           { defaultZ: 40, id: 'analytics', selector: '#dataview-analytics-drawer' },
           { defaultZ: 30, id: 'top_right_toolbar', selector: '#dataview-top-right-toolbar' },
         ]

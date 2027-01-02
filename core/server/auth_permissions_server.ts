@@ -1,7 +1,7 @@
 /**
  * Server-side permissions catalogue loader and effective capability evaluator.
  *
- * Reads `common/defines/permissions.json5` directly via Node `fs` (cached by mtime)
+ * Reads `common/defines/permissions_defines.json5` directly via Node `fs` (cached by mtime)
  * so Node/Vite server modules remain decoupled from browser Vite `?raw` imports.
  *
  * @module core/server/auth_permissions_server
@@ -383,7 +383,7 @@ export function isValidRoleIdFormat (arg0_role_id: string): boolean {
 
 /**
  * Loads the live permissions schema by merging SQLite `role_definitions` overrides and
- * custom roles over the baseline `common/defines/permissions.json5` defaults.
+ * custom roles over the baseline `common/defines/permissions_defines.json5` defaults.
  *
  * @param {string} arg0_config_dir
  * @param {DatabaseSync} [arg1_db]
@@ -515,7 +515,7 @@ export function loadEffectivePermissionsSchema (
 
 
 /**
- * Loads `common/defines/permissions.json5` with mtime caching for server-side evaluation.
+ * Loads `common/defines/permissions_defines.json5` with mtime caching for server-side evaluation.
  *
  * @param {string} arg0_config_dir
  *
@@ -526,9 +526,9 @@ export function loadServerPermissionsSchema (arg0_config_dir: string): ServerPer
   let config_dir = path.resolve(arg0_config_dir)
 
   //Declare local instance variables
-  let perm_path = fs.existsSync(path.join(config_dir, 'defines', 'permissions.json5'))
-    ? path.join(config_dir, 'defines', 'permissions.json5')
-    : path.join(config_dir, 'permissions.json5')
+  let perm_path = fs.existsSync(path.join(config_dir, 'defines', 'permissions_defines.json5'))
+    ? path.join(config_dir, 'defines', 'permissions_defines.json5')
+    : path.join(config_dir, 'permissions_defines.json5')
   let cached = cached_schema.get(perm_path)
 
   //Function body

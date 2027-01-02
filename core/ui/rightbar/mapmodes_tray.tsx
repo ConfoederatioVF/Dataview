@@ -267,7 +267,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   let last_panel_trigger_ref: React.MutableRefObject<number>
   let latest_panel_trigger: number
   let localisation: ReturnType<typeof useLocalisation>
-  let mapmodes_surface = useUiSurfaceZ('mapmodes', 30)
+  let mapmodes_surface: ReturnType<typeof useUiSurfaceZ>
   let mobile_view_mode: 'details' | 'mapmodes'
   let open_settings_label: string
   let open_tabs_badge_class = 'inline-flex items-center text-[10px] leading-tight px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30 hover:border-primary/60 active:bg-primary/35 font-medium tabular-nums rounded-none cursor-pointer shrink-0 transition-colors touch-manipulation'
@@ -294,6 +294,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   let [internal_is_tray_collapsed, set_internal_is_tray_collapsed] = useState<boolean>(false)
   is_tray_collapsed = (is_collapsed_prop !== undefined) ? is_collapsed_prop : internal_is_tray_collapsed
   set_is_tray_collapsed = on_toggle_collapsed || set_internal_is_tray_collapsed
+  mapmodes_surface = useUiSurfaceZ('mapmodes', 30, { isOpen: !is_tray_collapsed && !is_mobile })
   latest_panel_trigger = 0
   for (let i = 0; i < open_panels.length; i++) {
     let trig = open_panels[i].lastTriggeredAt || 0

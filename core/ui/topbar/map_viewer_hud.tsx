@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   ActiveRasterRenderEntry,
   CountryFeature,
@@ -24,6 +24,7 @@ import {
 import { StadesterLegendCard } from './stadester_legend_card'
 import { ParsedDataLayer } from '@server/layer_parser'
 import { AdjustPositionWindow } from './adjust_position_window'
+import { DrawingHudBanner, type DrawingHudMobileAlign } from './drawing_hud_banner'
 import { InfoFlyoutPanel } from './info_flyout_panel'
 import { MapDisplaySettingsDrawer } from './map_display_settings_drawer'
 import { Button } from '@ui/components/button'
@@ -270,23 +271,27 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
 
   //Declare local instance variables
   let [adjust_position_open, set_adjust_position_open] = useState<boolean>(false)
+  let [drawing_banner_height, set_drawing_banner_height] = useState<number>(0)
   let [is_mobile_toolbar_revealed, set_is_mobile_toolbar_revealed] = useState<boolean>(false)
   let [is_occluded_by_date_overlay, set_is_occluded_by_date_overlay] = useState<boolean>(false)
   let [is_toolbar_clicked_above_date, set_is_toolbar_clicked_above_date] = useState<boolean>(false)
   let [is_toolbar_hovered, set_is_toolbar_hovered] = useState<boolean>(false)
   let is_toolbar_hovered_ref = useRef<boolean>(false)
-  let legend_surface = useUiSurfaceZ('legend', 30)
+  let legend_surface = useUiSurfaceZ('legend', 30, { isOpen: Boolean(info_panel_open && !is_mobile) })
+  let [mobile_nav_top, set_mobile_nav_top] = useState<number>(54)
   let toolbar_ref = useRef<HTMLDivElement | null>(null)
   let top_right_toolbar_surface = useUiSurfaceZ('top_right_toolbar', 30)
   let available_top_width: number
   let container_style: React.CSSProperties = {}
   let effective_bottom: number
+  let effective_mobile_drawing_height: number
   let effective_right: number
   let effective_sidebar_left: number
   let effective_top_right: number
   let effective_topbar_clearance: number
   let is_bottom = legend_position.startsWith('bottom')
   let is_center_pos = legend_position.includes('center') || legend_position.includes('centre')
+  let is_drawing_banner_visible = Boolean(ui_visible && is_drawing && !is_timelapse_exporting)
   let is_mobile_client = Boolean(is_mobile || isMobileDesktopMode())
   let is_toolbar_auto_hidden: boolean
   let is_toolbar_revealed: boolean
@@ -294,6 +299,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let is_topbar_active: boolean
   let mapmodes_clearance: number
   let max_allowed_width: number
+  let mobile_legend_top: number
   let rightbar_target_width: number
   let top_right_clearance: number
   let top_right_offset: number
@@ -303,12 +309,16 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
   let window_w: number
 
   //Function body
+  let handle_drawing_banner_height_change = useCallback((arg0_height: number) => {
+    set_drawing_banner_height((arg0_prev) => (arg0_prev === arg0_height ? arg0_prev : arg0_height))
+  }, [])
+
   vp_size = getAppViewportSize()
   window_h = vp_size.height
   window_w = vp_size.width
 
   is_topbar_active = Boolean(is_drawing) || Boolean(info_panel_open) || (legends_visible && !hide_colourbar && legend_title !== 'None' && ((Boolean(raster) || Boolean(has_canvas)) || Boolean(stadester_config?.enabled)))
-  is_top_right_occupied = is_topbar_active && legend_position === 'top-center'
+  is_top_right_occupied = !is_mobile && is_topbar_active && legend_position === 'top-center'
 
   effective_topbar_clearance = (topbar_clearance_prop !== undefined && topbar_clearance_prop > 40)
     ? topbar_clearance_prop
@@ -323,6 +333,12 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
     ? colourbar_left
     : UI_LAYOUT.margin
   effective_top_right = (is_mobile ? Math.max(top_right_taken, 44) : top_right_taken) + UI_LAYOUT.gap
+  effective_mobile_drawing_height = is_drawing_banner_visible
+    ? (drawing_banner_height > 0 ? drawing_banner_height : 42)
+    : 0
+  mobile_legend_top = is_drawing_banner_visible
+    ? (mobile_nav_top + effective_mobile_drawing_height + 6)
+    : mobile_nav_top
 
   available_top_width = Math.max(0, window_w - effective_sidebar_left - effective_top_right)
   mapmodes_clearance = (mapmodes_clearance_prop !== undefined)
@@ -340,7 +356,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
       container_style.transform = 'none'
       container_style.width = 'auto'
     } else {
-      container_style.top = '54px'
+      container_style.top = `${mobile_legend_top}px`
       container_style.transform = 'none'
 
       if (legend_position === 'top-right') {
@@ -411,12 +427,49 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
     container_style.width = `${Math.min(current_colourbar_width, max_allowed_width)}px`
   }
 
-  let effective_max_height = is_bottom
-    ? `calc(100dvh - ${Math.max(timeline_clearance, 120) + (topbar_clearance || UI_LAYOUT.margin) + UI_LAYOUT.gap}px)`
-    : `calc(100dvh - ${UI_LAYOUT.margin + Math.max(timeline_clearance, 120) + UI_LAYOUT.gap}px)`
+  let effective_max_height = is_mobile
+    ? (is_bottom
+      ? `calc(var(--app-height, 100dvh) - ${Math.max(timeline_clearance, 12) + mobile_nav_top + UI_LAYOUT.gap}px)`
+      : `calc(var(--app-height, 100dvh) - ${mobile_legend_top + Math.max(timeline_clearance, 64) + UI_LAYOUT.gap}px)`)
+    : (is_bottom
+      ? `calc(100dvh - ${Math.max(timeline_clearance, 120) + (topbar_clearance || UI_LAYOUT.margin) + UI_LAYOUT.gap}px)`
+      : `calc(100dvh - ${UI_LAYOUT.margin + Math.max(timeline_clearance, 120) + UI_LAYOUT.gap}px)`)
 
   if (!container_style.maxHeight)
     container_style.maxHeight = effective_max_height
+
+  //Track live MobileNavBar bottom edge so mobile top overlays always sit cleanly beneath it
+  useLayoutEffect(() => {
+    if (!is_mobile || !ui_visible || is_timelapse_exporting || is_og_capture || typeof window === 'undefined') {
+      set_mobile_nav_top(54)
+      return
+    }
+
+    let measureMobileNavTop = () => {
+      let nav_el = document.getElementById('dataview-mobile-navbar')
+      let next_top = 54
+      if (nav_el) {
+        let nav_rect = nav_el.getBoundingClientRect()
+        if (nav_rect.height > 0 && nav_rect.bottom > 0)
+          next_top = Math.max(54, Math.ceil(nav_rect.bottom) + 6)
+      }
+      set_mobile_nav_top((arg0_prev) => (arg0_prev === next_top ? arg0_prev : next_top))
+    }
+
+    measureMobileNavTop()
+    let ro: ResizeObserver | null = null
+    let nav_el = document.getElementById('dataview-mobile-navbar')
+    if (nav_el && typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(measureMobileNavTop)
+      ro.observe(nav_el)
+    }
+    window.addEventListener('resize', measureMobileNavTop)
+    return () => {
+      if (ro)
+        ro.disconnect()
+      window.removeEventListener('resize', measureMobileNavTop)
+    }
+  }, [is_mobile, is_og_capture, is_timelapse_exporting, ui_visible])
 
   is_toolbar_hovered_ref.current = is_toolbar_hovered
   is_toolbar_auto_hidden = !ui_visible || (!is_mobile_client && is_occluded_by_date_overlay)
@@ -554,285 +607,237 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
         : Math.max(1, Math.min(top_right_toolbar_surface.zIndex, overlay_date_z - 1)))
       : top_right_toolbar_surface.zIndex
 
+  //Build active legend items ahead of return so mobile drawing banner aligns cleanly with top-docked legends
+  let multi_entries = legends_visible && active_raster_entries.length > 0 && !has_canvas
+    ? (() => {
+        let by_id = new Map<string, ActiveRasterRenderEntry>()
+        for (let i = 0; i < active_raster_entries.length; i++)
+          by_id.set(active_raster_entries[i].layerId, active_raster_entries[i])
+        let ordered: ActiveRasterRenderEntry[] = []
+        for (let i = 0; i < layer_z_order.length; i++) {
+          let k = layer_z_order[i]
+          if (k.startsWith('raster:')) {
+            let ent = by_id.get(k.slice('raster:'.length))
+            if (ent) {
+              ordered.push(ent)
+              by_id.delete(ent.layerId)
+            }
+          }
+        }
+        by_id.forEach((arg0_e) => ordered.push(arg0_e))
+        return ordered.filter((arg0_e) => {
+          let is_vector_land_surface = arg0_e.layerId === 'land_surface' && land_surface_mode === 'vector'
+          if (arg0_e.legendOpacity <= 0.004 || (!arg0_e.raster && !is_vector_land_surface))
+            return false
+          let is_cat = Boolean(
+            arg0_e.layer?.legend?.type === 'categorical' ||
+            arg0_e.layer?.legend?.type === 'land_surface_triphase'
+          )
+          if (is_cat)
+            return Boolean(arg0_e.layer?.legend?.categories)
+          return !arg0_e.layer?.hide_colourbar && arg0_e.legendTitle !== 'None'
+        })
+      })()
+    : []
+  let use_multi_legends = legends_visible && active_raster_entries.length > 0 && !has_canvas
+  let is_categorical_legend = Boolean(
+    active_layer?.legend?.type === 'categorical' ||
+    active_layer?.legend?.type === 'land_surface_triphase'
+  )
+  let is_active_vector_land_surface = Boolean(active_layer_id === 'land_surface' && land_surface_mode === 'vector')
+  let show_categorical_card = legends_visible && !use_multi_legends && legend_opacity > 0.004 && is_categorical_legend && (Boolean(raster) || Boolean(has_canvas) || is_active_vector_land_surface)
+  let show_continuous_card = legends_visible && !use_multi_legends && legend_opacity > 0.004 && !is_categorical_legend && !hide_colourbar && legend_title !== 'None' && (Boolean(raster) || Boolean(has_canvas))
+  let card_width = is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width
+  let can_resize_legend = !is_mobile && !is_center_pos && legend_position !== 'bottom-right'
+  let effective_sampled_layer_id = sampled_layer_id ?? active_layer_id
+  let legend_items: PaginatedLegendItem[] = []
+
+  if (legends_visible) {
+    if (use_multi_legends) {
+      for (let i = 0; i < multi_entries.length; i++) {
+        let entry = multi_entries[i]
+        let is_primary = entry.layerId === active_layer_id
+        let is_sampled = entry.layerId === effective_sampled_layer_id
+        let is_cat = Boolean(
+          entry.layer?.legend?.type === 'categorical' ||
+          entry.layer?.legend?.type === 'land_surface_triphase'
+        )
+        let eff_op = Math.max(0, Math.min(1, entry.legendOpacity))
+        if (is_cat && entry.layer?.legend?.categories) {
+          legend_items.push({
+            dataLayerId: entry.layerId,
+            id: `legend-cat-${entry.layerId}`,
+            opacity: eff_op,
+            render: (arg0_ctx) => (
+              <CategoricalLegend
+                activeValue={is_sampled ? (inspect_data?.value ?? null) : null}
+                categories={entry.layer.legend!.categories!}
+                collapseControl={arg0_ctx.collapseControl}
+                embedded={true}
+                excludedClassIds={entry.excludedCategoryIds}
+                groups={entry.layer.legend!.groups}
+                isLandSurface={entry.layer.legend!.type === 'land_surface_triphase'}
+                isMinimised={arg0_ctx.isMinimised}
+                isolatedClassIds={entry.isolatedCategoryIds}
+                legendSubtitle={entry.legendSubtitle}
+                legendTitle={entry.legendTitle || entry.layer.name}
+                onToggleIsolateClass={is_primary ? on_isolate_category : undefined}
+                onToggleMinimised={arg0_ctx.onToggleMinimised}
+                width="100%"
+              />
+            ),
+            title: entry.legendTitle || entry.layer.name,
+          })
+        } else {
+          legend_items.push({
+            dataLayerId: entry.layerId,
+            id: `legend-bar-${entry.layerId}`,
+            opacity: eff_op,
+            render: (arg0_ctx) => (
+              <ColorBarLegend
+                key={`colorbar-${entry.layerId}-${entry.rasterVersion}-${entry.legendTitle}-${entry.legendSubtitle}-${entry.colorPalette}`}
+                palette={entry.colorPalette}
+                invertPalette={entry.invertPalette}
+                collapseControl={arg0_ctx.collapseControl}
+                embedded={true}
+                isMinimised={arg0_ctx.isMinimised}
+                isMobile={is_mobile}
+                minVal={is_primary ? legend_min : entry.minVal}
+                maxVal={is_primary ? legend_max : entry.maxVal}
+                midpoint={entry.midpoint}
+                legendTitle={entry.legendTitle}
+                legendSubtitle={entry.legendSubtitle}
+                scaleType={entry.scaleType}
+                logSigma={entry.logSigma}
+                currentVal={is_sampled ? (inspect_data?.value ?? null) : null}
+                breaks={is_primary ? legend_breaks : entry.breaks}
+                countryName={is_primary ? legend_country_name : undefined}
+                onToggleMinimised={arg0_ctx.onToggleMinimised}
+                onUpdateBreaks={is_primary ? on_update_breaks : undefined}
+                width="100%"
+              />
+            ),
+            title: entry.legendTitle || entry.layer?.name || entry.layerId,
+          })
+        }
+      }
+    } else {
+      if (show_categorical_card && active_layer?.legend?.categories) {
+        legend_items.push({
+          dataLayerId: active_layer_id || undefined,
+          id: 'legend-single-categorical',
+          opacity: legend_opacity,
+          render: (arg0_ctx) => (
+            <CategoricalLegend
+              activeValue={inspect_data?.value ?? null}
+              categories={active_layer.legend!.categories!}
+              collapseControl={arg0_ctx.collapseControl}
+              embedded={true}
+              excludedClassIds={excluded_category_ids}
+              groups={active_layer.legend!.groups}
+              isLandSurface={active_layer.legend!.type === 'land_surface_triphase'}
+              isMinimised={arg0_ctx.isMinimised}
+              isolatedClassIds={isolated_category_ids}
+              legendSubtitle={legend_subtitle}
+              legendTitle={legend_title || active_layer.name}
+              onToggleIsolateClass={on_isolate_category}
+              onToggleMinimised={arg0_ctx.onToggleMinimised}
+              width="100%"
+            />
+          ),
+          title: legend_title || active_layer.name,
+        })
+      }
+      if (show_continuous_card) {
+        legend_items.push({
+          dataLayerId: active_layer_id || undefined,
+          id: 'legend-single-continuous',
+          opacity: legend_opacity,
+          render: (arg0_ctx) => (
+            <ColorBarLegend
+              key={`colorbar-${active_layer_id ?? 'layer'}-${raster_version}-${legend_title}-${legend_subtitle}-${color_palette}`}
+              palette={color_palette}
+              invertPalette={invert_palette}
+              collapseControl={arg0_ctx.collapseControl}
+              embedded={true}
+              isMinimised={arg0_ctx.isMinimised}
+              isMobile={is_mobile}
+              minVal={legend_min}
+              maxVal={legend_max}
+              midpoint={midpoint}
+              legendTitle={legend_title}
+              legendSubtitle={legend_subtitle}
+              scaleType={scale_type}
+              logSigma={log_sigma}
+              currentVal={inspect_data?.value ?? null}
+              breaks={legend_breaks}
+              countryName={legend_country_name}
+              onToggleMinimised={arg0_ctx.onToggleMinimised}
+              onUpdateBreaks={on_update_breaks}
+              width="100%"
+            />
+          ),
+          title: legend_title,
+        })
+      }
+    }
+
+    if (stadester_config?.enabled) {
+      legend_items.push({
+        id: 'legend-stadester',
+        opacity: 1.0,
+        render: (arg0_ctx) => (
+          <StadesterLegendCard
+            collapseControl={arg0_ctx.collapseControl}
+            config={stadester_config}
+            embedded={true}
+            hoveredCity={hovered_city}
+            isMinimised={arg0_ctx.isMinimised}
+            isMobile={is_mobile}
+            onToggleMinimised={arg0_ctx.onToggleMinimised}
+            onToggleRegion={props.onToggleStadesterRegion}
+            settlementCount={stadester_city_count !== undefined ? stadester_city_count : (stadester_cities?.length ?? 0)}
+            width="100%"
+          />
+        ),
+        title: t.mapPanels.stadesterLegend.settlements,
+      })
+    }
+  }
+
+  let has_any_legend_content = legend_items.length > 0 || Boolean(info_panel_open && !is_mobile)
+  let mobile_drawing_align: DrawingHudMobileAlign = 'center'
+  if (!is_bottom && legend_items.length > 0) {
+    if (legend_position === 'top-left')
+      mobile_drawing_align = 'left'
+    else if (legend_position === 'top-right')
+      mobile_drawing_align = 'right'
+  }
+
   //Return statement
   if (is_og_capture)
     return null
 
   return (
     <>
-      {/* Standalone Drawing Mode Floating Action Banner (Top Center of Map) */}
-      {ui_visible && is_drawing && !is_timelapse_exporting && (
-        <div
-          id="dataview-drawing-hud-banner"
-          className="absolute top-3 left-1/2 -translate-x-1/2 z-40 pointer-events-auto bg-card border border-[rgb(200,40,40)] shadow-2xl py-1.5 px-3.5 flex items-center gap-3 text-[var(--body-font-size)] font-sans select-none min-w-max max-w-[calc(100vw-32px)]"
-        >
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-5 h-5 flex items-center justify-center shrink-0">
-              <Icon name="edit" className="text-sm text-[rgb(200,40,40)]" />
-            </div>
-            {is_editing_shape ? (
-              <span className="font-semibold text-foreground whitespace-nowrap truncate text-xs">
-                {t.hud.editShapePrompt || 'Drag red squares to adjust shape. Double-tap to delete point.'}
-              </span>
-            ) : draw_points_count < 3 ? (
-              <span className="font-semibold text-foreground whitespace-nowrap truncate text-xs">
-                {draw_points_count === 0
-                  ? t.hud.drawStartPrompt
-                  : `${draw_points_count} ${t.mapPanels.historicalBorders.vertices || 'vertices'}`}
-              </span>
-            ) : (
-              <span className="font-semibold text-foreground whitespace-nowrap truncate text-xs">
-                {draw_points_count} {t.mapPanels.historicalBorders.vertices || 'vertices'}
-              </span>
-            )}
-          </div>
-
-          <div className="flex items-center gap-1.5 border-l border-border pl-2.5 shrink-0">
-            {draw_points_count >= 3 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={(arg0_e) => {
-                  arg0_e.stopPropagation()
-                  if (on_finish_draw)
-                    on_finish_draw()
-                }}
-                className="h-7 px-3 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded-none cursor-pointer font-bold flex items-center gap-1.5 shadow-xs"
-              >
-                <Icon name="check" className="text-sm" />
-                <span>{t.hud.finishDraw}</span>
-              </Button>
-            )}
-            {draw_points_count > 0 && !is_editing_shape && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={on_delete_last_draw_point}
-                className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/40 rounded-none cursor-pointer flex items-center gap-1"
-                title={t.hud.deleteLastPoint}
-                aria-label={t.hud.deleteLastPoint}
-              >
-                <Icon name="undo" className="text-xs" />
-                <span>{t.hud.undo}</span>
-              </Button>
-            )}
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={on_cancel_draw}
-              className="h-7 w-7 p-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-none cursor-pointer flex items-center justify-center shrink-0"
-              title={t.hud.cancel}
-              aria-label={t.hud.cancel}
-            >
-              <Icon name="close" className="text-sm" />
-            </Button>
-          </div>
-        </div>
+      {/* Standalone Drawing Mode Floating Action Banner */}
+      {is_drawing_banner_visible && (
+        <DrawingHudBanner
+          drawPointsCount={draw_points_count}
+          isEditingShape={is_editing_shape}
+          isMobile={is_mobile}
+          mobileAlign={mobile_drawing_align}
+          mobileRightOffset={effective_top_right}
+          mobileTop={mobile_nav_top}
+          onCancelDraw={on_cancel_draw}
+          onDeleteLastDrawPoint={on_delete_last_draw_point}
+          onFinishDraw={on_finish_draw}
+          onHeightChange={handle_drawing_banner_height_change}
+        />
       )}
 
       {/* Floating Paginated Legend & Info Flyout Container */}
-      {(() => {
-        let multi_entries = legends_visible && active_raster_entries.length > 0 && !has_canvas
-          ? (() => {
-              let by_id = new Map<string, ActiveRasterRenderEntry>()
-              for (let i = 0; i < active_raster_entries.length; i++)
-                by_id.set(active_raster_entries[i].layerId, active_raster_entries[i])
-              let ordered: ActiveRasterRenderEntry[] = []
-              for (let i = 0; i < layer_z_order.length; i++) {
-                let k = layer_z_order[i]
-                if (k.startsWith('raster:')) {
-                  let ent = by_id.get(k.slice('raster:'.length))
-                  if (ent) {
-                    ordered.push(ent)
-                    by_id.delete(ent.layerId)
-                  }
-                }
-              }
-              by_id.forEach((arg0_e) => ordered.push(arg0_e))
-              return ordered.filter((arg0_e) => {
-                let is_vector_land_surface = arg0_e.layerId === 'land_surface' && land_surface_mode === 'vector'
-                if (arg0_e.legendOpacity <= 0.004 || (!arg0_e.raster && !is_vector_land_surface))
-                  return false
-                let is_cat = Boolean(
-                  arg0_e.layer?.legend?.type === 'categorical' ||
-                  arg0_e.layer?.legend?.type === 'land_surface_triphase'
-                )
-                if (is_cat)
-                  return Boolean(arg0_e.layer?.legend?.categories)
-                return !arg0_e.layer?.hide_colourbar && arg0_e.legendTitle !== 'None'
-              })
-            })()
-          : []
-        let use_multi_legends = legends_visible && active_raster_entries.length > 0 && !has_canvas
-        let is_categorical_legend = Boolean(
-          active_layer?.legend?.type === 'categorical' ||
-          active_layer?.legend?.type === 'land_surface_triphase'
-        )
-        let is_active_vector_land_surface = Boolean(active_layer_id === 'land_surface' && land_surface_mode === 'vector')
-        let show_categorical_card = legends_visible && !use_multi_legends && legend_opacity > 0.004 && is_categorical_legend && (Boolean(raster) || Boolean(has_canvas) || is_active_vector_land_surface)
-        let show_continuous_card = legends_visible && !use_multi_legends && legend_opacity > 0.004 && !is_categorical_legend && !hide_colourbar && legend_title !== 'None' && (Boolean(raster) || Boolean(has_canvas))
-        let card_width = is_mobile || is_center_pos || legend_position === 'bottom-right' ? '100%' : current_colourbar_width
-        let can_resize_legend = !is_mobile && !is_center_pos && legend_position !== 'bottom-right'
-
-        let effective_sampled_layer_id = sampled_layer_id ?? active_layer_id
-        let legend_items: PaginatedLegendItem[] = []
-        if (legends_visible) {
-          if (use_multi_legends) {
-            for (let i = 0; i < multi_entries.length; i++) {
-              let entry = multi_entries[i]
-              let is_primary = entry.layerId === active_layer_id
-              let is_sampled = entry.layerId === effective_sampled_layer_id
-              let is_cat = Boolean(
-                entry.layer?.legend?.type === 'categorical' ||
-                entry.layer?.legend?.type === 'land_surface_triphase'
-              )
-              let eff_op = Math.max(0, Math.min(1, entry.legendOpacity))
-              if (is_cat && entry.layer?.legend?.categories) {
-                legend_items.push({
-                  dataLayerId: entry.layerId,
-                  id: `legend-cat-${entry.layerId}`,
-                  opacity: eff_op,
-                  render: (arg0_ctx) => (
-                    <CategoricalLegend
-                      activeValue={is_sampled ? (inspect_data?.value ?? null) : null}
-                      categories={entry.layer.legend!.categories!}
-                      collapseControl={arg0_ctx.collapseControl}
-                      embedded={true}
-                      excludedClassIds={entry.excludedCategoryIds}
-                      groups={entry.layer.legend!.groups}
-                      isLandSurface={entry.layer.legend!.type === 'land_surface_triphase'}
-                      isMinimised={arg0_ctx.isMinimised}
-                      isolatedClassIds={entry.isolatedCategoryIds}
-                      legendSubtitle={entry.legendSubtitle}
-                      legendTitle={entry.legendTitle || entry.layer.name}
-                      onToggleIsolateClass={is_primary ? on_isolate_category : undefined}
-                      onToggleMinimised={arg0_ctx.onToggleMinimised}
-                      width="100%"
-                    />
-                  ),
-                  title: entry.legendTitle || entry.layer.name,
-                })
-              } else {
-                legend_items.push({
-                  dataLayerId: entry.layerId,
-                  id: `legend-bar-${entry.layerId}`,
-                  opacity: eff_op,
-                  render: (arg0_ctx) => (
-                    <ColorBarLegend
-                      key={`colorbar-${entry.layerId}-${entry.rasterVersion}-${entry.legendTitle}-${entry.legendSubtitle}-${entry.colorPalette}`}
-                      palette={entry.colorPalette}
-                      invertPalette={entry.invertPalette}
-                      collapseControl={arg0_ctx.collapseControl}
-                      embedded={true}
-                      isMinimised={arg0_ctx.isMinimised}
-                      isMobile={is_mobile}
-                      minVal={is_primary ? legend_min : entry.minVal}
-                      maxVal={is_primary ? legend_max : entry.maxVal}
-                      midpoint={entry.midpoint}
-                      legendTitle={entry.legendTitle}
-                      legendSubtitle={entry.legendSubtitle}
-                      scaleType={entry.scaleType}
-                      logSigma={entry.logSigma}
-                      currentVal={is_sampled ? (inspect_data?.value ?? null) : null}
-                      breaks={is_primary ? legend_breaks : entry.breaks}
-                      countryName={is_primary ? legend_country_name : undefined}
-                      onToggleMinimised={arg0_ctx.onToggleMinimised}
-                      onUpdateBreaks={is_primary ? on_update_breaks : undefined}
-                      width="100%"
-                    />
-                  ),
-                  title: entry.legendTitle || entry.layer?.name || entry.layerId,
-                })
-              }
-            }
-          } else {
-            if (show_categorical_card && active_layer?.legend?.categories) {
-              legend_items.push({
-                dataLayerId: active_layer_id || undefined,
-                id: 'legend-single-categorical',
-                opacity: legend_opacity,
-                render: (arg0_ctx) => (
-                  <CategoricalLegend
-                    activeValue={inspect_data?.value ?? null}
-                    categories={active_layer.legend!.categories!}
-                    collapseControl={arg0_ctx.collapseControl}
-                    embedded={true}
-                    excludedClassIds={excluded_category_ids}
-                    groups={active_layer.legend!.groups}
-                    isLandSurface={active_layer.legend!.type === 'land_surface_triphase'}
-                    isMinimised={arg0_ctx.isMinimised}
-                    isolatedClassIds={isolated_category_ids}
-                    legendSubtitle={legend_subtitle}
-                    legendTitle={legend_title || active_layer.name}
-                    onToggleIsolateClass={on_isolate_category}
-                    onToggleMinimised={arg0_ctx.onToggleMinimised}
-                    width="100%"
-                  />
-                ),
-                title: legend_title || active_layer.name,
-              })
-            }
-            if (show_continuous_card) {
-              legend_items.push({
-                dataLayerId: active_layer_id || undefined,
-                id: 'legend-single-continuous',
-                opacity: legend_opacity,
-                render: (arg0_ctx) => (
-                  <ColorBarLegend
-                    key={`colorbar-${active_layer_id ?? 'layer'}-${raster_version}-${legend_title}-${legend_subtitle}-${color_palette}`}
-                    palette={color_palette}
-                    invertPalette={invert_palette}
-                    collapseControl={arg0_ctx.collapseControl}
-                    embedded={true}
-                    isMinimised={arg0_ctx.isMinimised}
-                    isMobile={is_mobile}
-                    minVal={legend_min}
-                    maxVal={legend_max}
-                    midpoint={midpoint}
-                    legendTitle={legend_title}
-                    legendSubtitle={legend_subtitle}
-                    scaleType={scale_type}
-                    logSigma={log_sigma}
-                    currentVal={inspect_data?.value ?? null}
-                    breaks={legend_breaks}
-                    countryName={legend_country_name}
-                    onToggleMinimised={arg0_ctx.onToggleMinimised}
-                    onUpdateBreaks={on_update_breaks}
-                    width="100%"
-                  />
-                ),
-                title: legend_title,
-              })
-            }
-          }
-
-          if (stadester_config?.enabled) {
-            legend_items.push({
-              id: 'legend-stadester',
-              opacity: 1.0,
-              render: (arg0_ctx) => (
-                <StadesterLegendCard
-                  collapseControl={arg0_ctx.collapseControl}
-                  config={stadester_config}
-                  embedded={true}
-                  hoveredCity={hovered_city}
-                  isMinimised={arg0_ctx.isMinimised}
-                  isMobile={is_mobile}
-                  onToggleMinimised={arg0_ctx.onToggleMinimised}
-                  onToggleRegion={props.onToggleStadesterRegion}
-                  settlementCount={stadester_city_count !== undefined ? stadester_city_count : (stadester_cities?.length ?? 0)}
-                  width="100%"
-                />
-              ),
-              title: t.mapPanels.stadesterLegend.settlements,
-            })
-          }
-        }
-
-        let has_any_content = legend_items.length > 0 || Boolean(info_panel_open && !is_mobile)
-        if (is_timelapse_exporting || !ui_visible || !has_any_content)
-          return null
-        return (
+      {!is_timelapse_exporting && ui_visible && has_any_legend_content && (
         <div
           id="dataview-legend-card-container"
           onMouseDownCapture={is_mobile ? undefined : legend_surface.bringToFront}
@@ -875,8 +880,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
             </div>
           )}
         </div>
-        )
-      })()}
+      )}
 
       {/* Map Control Tools Toolbar (Top Right) - auto-hides on Hide UI or Date Overlay occlusion (hover on desktop, tap on mobile) */}
       {!is_timelapse_exporting && (
@@ -901,7 +905,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
             style={{
               right: `${UI_LAYOUT.margin}px`,
               top: is_mobile
-                ? (is_top_right_occupied ? `${Math.max(54, top_right_clearance)}px` : '54px')
+                ? `${mobile_nav_top}px`
                 : `${top_right_clearance}px`,
               zIndex: effective_toolbar_z,
             }}
@@ -1074,7 +1078,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
           <AdjustPositionWindow
             anchorPos={{
               x: Math.max(16, window_w - UI_LAYOUT.adjustPositionWidth - Math.max(top_right_taken, 44) - UI_LAYOUT.gap),
-              y: is_mobile ? Math.max(54, top_right_clearance) : top_right_clearance,
+              y: is_mobile ? mobile_nav_top : top_right_clearance,
             }}
             isMobile={is_mobile}
             isOpen={adjust_position_open && ui_visible && !is_timelapse_exporting && !is_og_capture}

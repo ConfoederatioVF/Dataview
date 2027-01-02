@@ -1,5 +1,5 @@
 import JSON5 from 'json5'
-import rawPermissionsConfig from '../../../common/defines/permissions.json5?raw'
+import rawPermissionsConfig from '../../../common/defines/permissions_defines.json5?raw'
 import { onConfigUpdate } from './config_hot_reload'
 
 export interface PermissionCatalogueEntry {

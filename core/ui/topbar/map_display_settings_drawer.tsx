@@ -356,7 +356,7 @@ export let MapDisplaySettingsDrawer: React.FC<MapDisplaySettingsDrawerProps> = f
   let drawer_ref = useRef<HTMLDivElement | null>(null)
   let is_docked_in_rail = Boolean(is_open && !is_mobile)
   let rail = useTopRightFlyoutRail()
-  let settings_surface = useUiSurfaceZ('settings', 35)
+  let settings_surface = useUiSurfaceZ('settings', 35, { isOpen: is_docked_in_rail })
   let { t } = useLocalisation()
   let [viewport_w, set_viewport_w] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1280))
 

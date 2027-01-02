@@ -745,7 +745,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
     return
   }
 
-  //11. POST /api/admin/roles/:id/reset (Reset built-in role to permissions.json5 defaults)
+  //11. POST /api/admin/roles/:id/reset (Reset built-in role to permissions_defines.json5 defaults)
   let role_reset_match = norm_path.match(ROLE_RESET_ROUTE_REGEX)
   if (role_reset_match && req.method === 'POST') {
     if (!can_manage_permissions) {
@@ -992,7 +992,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
     return
   }
 
-  //16. POST /api/admin/queue/config/reset (Reset queue settings to queue.json5 factory defaults)
+  //16. POST /api/admin/queue/config/reset (Reset queue settings to queue_defines.json5 factory defaults)
   if (norm_path === '/admin/queue/config/reset' && req.method === 'POST') {
     if (!can_manage_security && !can_manage_moderation && !is_owner_actor) {
       sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Security or moderation privilege required.' })

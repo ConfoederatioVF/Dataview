@@ -477,7 +477,7 @@ export function revokeAdminUserSessionsAsync (arg0_user_id: string): Promise<{ e
 }
 
 
-let BUILTIN_ROLE_ORDER = ['owner', 'developer', 'privileged', 'member', 'default']
+let BUILTIN_ROLE_ORDER = ['owner', 'member', 'default']
 
 
 /**

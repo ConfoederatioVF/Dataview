@@ -4,7 +4,7 @@
  * @module core/framework/auth/auth_types
  */
 
-export type AuthAccountRole = 'developer' | 'member' | 'owner' | 'privileged' | (string & {})
+export type AuthAccountRole = 'member' | 'owner' | (string & {})
 export type AuthEmailDeliveryMode = 'dev' | 'mailgun' | 'postmark' | 'resend' | 'webhook'
 
 export interface AuthUser {

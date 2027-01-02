@@ -182,7 +182,7 @@ let VALID_MAP_MODE_IDS = new Set<string>([
   'overlay_graph',
   'spike_map',
 ])
-let VALID_USER_ROLES = new Set<string>(['default', 'developer', 'member', 'owner', 'privileged'])
+let VALID_USER_ROLES = new Set<string>(['default', 'member', 'owner'])
 
 
 /**

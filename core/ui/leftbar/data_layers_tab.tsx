@@ -140,8 +140,6 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
   let all_roles: { description: string; id: UserRole; name: string }[] = [
     { description: 'Open access to default data layers', id: 'default', name: 'Guest' },
     { description: 'Registered member access to default and member layers', id: 'member', name: 'Member' },
-    { description: 'Access to privileged research layers', id: 'privileged', name: 'Privileged' },
-    { description: 'Full access + Video Export tools', id: 'developer', name: 'Developer' },
     { description: 'Owner administration, security, and full data access', id: 'owner', name: 'Owner' },
   ]
   let filtered_layers: ParsedDataLayer[]
@@ -177,12 +175,8 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
       let perms = auth_user?.effective_permissions || []
       if (user_role === 'owner' || perms.includes('all_layers'))
         return true
-      if (user_role === 'developer' && !isPublicBuild())
-        return true
       if (perms.includes('privileged_layers'))
-        return !layer.permissions.includes('developer')
-      if (user_role === 'privileged' && !isPublicBuild())
-        return !layer.permissions.includes('developer')
+        return true
       if (user_role === 'member' || (auth_user && user_role !== 'default'))
         return layer.permissions.includes('default') || layer.permissions.includes('member') || layer.permissions.includes(user_role) || layer.permissions.length === 0
       //Default role only accesses default layers
@@ -257,7 +251,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
             <Icon name="verified_user" className="text-primary text-xs" />
             <span>Active Permissions Role</span>
           </span>
-          {!isPublicBuild() && user_role === 'developer' && on_open_video_export && (
+          {!isPublicBuild() && (user_role === 'owner' || Boolean(auth_user?.effective_permissions?.includes('video_export'))) && on_open_video_export && (
             <button
               type="button"
               onClick={on_open_video_export}

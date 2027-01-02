@@ -21,9 +21,11 @@ import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
 import { Input } from '@ui/components/input'
 import { Label } from '@ui/components/label'
+import { SensitiveBlackout } from './admin_sensitive_blackout'
 
 export interface AdminUserEditorProps {
   actorCapabilities: AdminActorCapabilities
+  blackoutSensitive?: boolean
   minPasswordLength: number
   mode: 'create' | 'edit'
   onCancel: () => void
@@ -46,6 +48,7 @@ type PermissionOverrideMode = 'default' | 'grant' | 'revoke'
 export let AdminUserEditor: React.FC<AdminUserEditorProps> = function (arg0_props) {
   //Convert from parameters
   let actor_caps = arg0_props.actorCapabilities
+  let blackout_sensitive = Boolean(arg0_props.blackoutSensitive)
   let min_pw_len = arg0_props.minPasswordLength
   let mode = arg0_props.mode
   let on_cancel = arg0_props.onCancel
@@ -80,8 +83,8 @@ export let AdminUserEditor: React.FC<AdminUserEditorProps> = function (arg0_prop
   let selectable_roles: AuthAccountRole[] = live_assignable.length > 0
     ? live_assignable
     : (actor_caps.is_owner
-      ? ['member', 'privileged', 'developer', 'owner']
-      : ['member', 'privileged', 'developer'])
+      ? ['member', 'owner']
+      : ['member'])
 
   //Function body
   let get_perm_state = (arg0_perm_id: string): PermissionOverrideMode => {
@@ -183,8 +186,15 @@ export let AdminUserEditor: React.FC<AdminUserEditorProps> = function (arg0_prop
       <div className="flex items-center justify-between gap-2 pb-2 border-b border-border">
         <div className="flex items-center gap-2 min-w-0">
           <Icon name={is_create ? 'person' : 'edit'} className="text-primary shrink-0" />
-          <span className="font-bold text-foreground truncate">
-            {is_create ? adm.createUserTitle : `${adm.editUserTitle} - ${target_user?.email}`}
+          <span className="font-bold text-foreground truncate flex items-center gap-1.5">
+            {is_create ? adm.createUserTitle : (
+              <>
+                <span>{adm.editUserTitle} -</span>
+                <SensitiveBlackout active={blackout_sensitive} kind="email" label={adm.blackoutRedacted}>
+                  <span>{target_user?.email}</span>
+                </SensitiveBlackout>
+              </>
+            )}
           </span>
           {is_protected_owner && (
             <span className="px-1.5 py-0.5 text-xs bg-primary/20 text-foreground border border-primary/50 font-semibold leading-none shrink-0">

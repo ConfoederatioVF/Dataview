@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ProjectionType } from '@framework/geopng/types.ts'
+import { subscribeQueueAdmitted } from '@framework/queue/queue_client.ts'
 import type { HollingerGpuRenderData } from './layers/HollingerLandSurfaceLayer.ts'
 
 export interface UseHollingerVectorOptions {
@@ -37,6 +38,7 @@ interface CachedTimelinePoolEntry {
 }
 
 let GLOBE_SUB_DEG = 7.5
+let HOLLINGER_WORKER_TIMEOUT_MS = 45000
 let LOD_TILE_DEGS: [number, number, number, number] = [15, 10, 10, 10]
 let LOD_ZOOM_THRESHOLDS: [number, number, number] = [2.8, 4.7, 6.6]
 let MAX_FRAME_CACHE = 40
@@ -48,10 +50,42 @@ let frame_cache = new Map<string, CachedFrameEntry>()
 let frame_in_flight = new Map<string, Promise<CachedFrameEntry | null>>()
 let next_mesh_token = 1
 let next_worker_req_id = 1
-let pending_worker_reqs = new Map<number, { reject: (arg0_e: any) => void; resolve: (arg0_msg: any) => void }>()
+let pending_worker_reqs = new Map<number, { reject: (arg0_e: any) => void; resolve: (arg0_msg: any) => void; timeoutId: ReturnType<typeof setTimeout> }>()
 let shared_worker: Worker | null = null
 let timeline_pool_cache = new Map<string, CachedTimelinePoolEntry>()
 let timeline_in_flight = new Map<string, Promise<CachedTimelinePoolEntry | null>>()
+
+
+/**
+ * Resets a crashed or stalled Hollinger vector Web Worker and rejects all in-flight promises
+ * cleanly so callers never hang permanently and the next fetch spawns a healthy worker.
+ *
+ * @param {string} arg0_label
+ * @param {any} arg1_err
+ *
+ * @returns {void}
+ */
+function resetHollingerWorker (arg0_label: string, arg1_err: any): void {
+  //Convert from parameters
+  let err = arg1_err
+  let label = arg0_label
+
+  //Function body
+  console.warn(`[HollingerVector] Worker ${label}:`, err)
+  let dead_worker = shared_worker
+  shared_worker = null
+  if (dead_worker) {
+    try {
+      dead_worker.terminate()
+    } catch {}
+  }
+  let failure_err = new Error(`Hollinger worker ${label}`)
+  for (let [req_id, entry] of Array.from(pending_worker_reqs.entries())) {
+    clearTimeout(entry.timeoutId)
+    pending_worker_reqs.delete(req_id)
+    entry.reject(failure_err)
+  }
+}
 
 
 /**
@@ -73,6 +107,7 @@ function getHollingerWorker (): Worker {
       let pending = pending_worker_reqs.get(msg.request_id)
       if (!pending)
         return
+      clearTimeout(pending.timeoutId)
       pending_worker_reqs.delete(msg.request_id)
       if (msg.ok)
         pending.resolve(msg)
@@ -80,7 +115,10 @@ function getHollingerWorker (): Worker {
         pending.reject(new Error(msg.error || 'Hollinger worker decode error'))
     }
     shared_worker.onerror = (arg0_err) => {
-      console.warn('[HollingerVector] Worker error:', arg0_err)
+      resetHollingerWorker('error', arg0_err)
+    }
+    shared_worker.onmessageerror = (arg0_err) => {
+      resetHollingerWorker('messageerror', arg0_err)
     }
   }
 
@@ -464,6 +502,14 @@ function fetchHollingerFrameInWorker (
   let req_id = next_worker_req_id++
 
   let promise = new Promise<CachedFrameEntry | null>((arg0_resolve) => {
+    let timeout_id = setTimeout(() => {
+      let stale = pending_worker_reqs.get(req_id)
+      if (!stale)
+        return
+      pending_worker_reqs.delete(req_id)
+      stale.reject(new Error(`Hollinger frame request timed out after ${HOLLINGER_WORKER_TIMEOUT_MS} ms`))
+    }, HOLLINGER_WORKER_TIMEOUT_MS)
+
     pending_worker_reqs.set(req_id, {
       reject: (arg0_err) => {
         console.warn('[HollingerVector] Binary frame decode failed:', arg0_err)
@@ -495,14 +541,22 @@ function fetchHollingerFrameInWorker (
           putFrameCache(`f:${arg0_msg.snap_year}:l${arg0_msg.lod_idx}:${projection}:${bbox_str}`, entry)
         arg0_resolve(entry)
       },
+      timeoutId: timeout_id,
     })
-    worker.postMessage({
-      globe_sub_deg: GLOBE_SUB_DEG,
-      projection,
-      request_id: req_id,
-      type: 'fetch_frame',
-      url,
-    })
+    try {
+      worker.postMessage({
+        globe_sub_deg: GLOBE_SUB_DEG,
+        projection,
+        request_id: req_id,
+        type: 'fetch_frame',
+        url,
+      })
+    } catch (arg0_post_err) {
+      clearTimeout(timeout_id)
+      pending_worker_reqs.delete(req_id)
+      console.warn('[HollingerVector] Failed to dispatch frame request:', arg0_post_err)
+      arg0_resolve(null)
+    }
   }).finally(() => {
     frame_in_flight.delete(key)
   })
@@ -558,6 +612,14 @@ function fetchHollingerTimelineInWorker (
   let req_id = next_worker_req_id++
 
   let promise = new Promise<CachedTimelinePoolEntry | null>((arg0_resolve) => {
+    let timeout_id = setTimeout(() => {
+      let stale = pending_worker_reqs.get(req_id)
+      if (!stale)
+        return
+      pending_worker_reqs.delete(req_id)
+      stale.reject(new Error(`Hollinger timeline request timed out after ${HOLLINGER_WORKER_TIMEOUT_MS} ms`))
+    }, HOLLINGER_WORKER_TIMEOUT_MS)
+
     pending_worker_reqs.set(req_id, {
       reject: (arg0_err) => {
         console.warn('[HollingerVector] Timeline pool decode failed:', arg0_err)
@@ -607,14 +669,22 @@ function fetchHollingerTimelineInWorker (
         putTimelinePoolCache(cache_key, entry)
         arg0_resolve(entry)
       },
+      timeoutId: timeout_id,
     })
-    worker.postMessage({
-      globe_sub_deg: GLOBE_SUB_DEG,
-      projection,
-      request_id: req_id,
-      type: 'fetch_timeline',
-      url,
-    })
+    try {
+      worker.postMessage({
+        globe_sub_deg: GLOBE_SUB_DEG,
+        projection,
+        request_id: req_id,
+        type: 'fetch_timeline',
+        url,
+      })
+    } catch (arg0_post_err) {
+      clearTimeout(timeout_id)
+      pending_worker_reqs.delete(req_id)
+      console.warn('[HollingerVector] Failed to dispatch timeline request:', arg0_post_err)
+      arg0_resolve(null)
+    }
   }).finally(() => {
     timeline_in_flight.delete(inflight_key)
   })
@@ -658,10 +728,36 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
     snap_year: number
   } | null>(null)
   let [, set_revision] = useState<number>(0)
+  let retry_count_ref = useRef<{ count: number; key: string }>({ count: 0, key: '' })
+  let [retry_tick, set_retry_tick] = useState<number>(0)
+  let retry_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let target_lod = resolveTargetLod(zoom, is_playing)
   let snapped_bbox = computeSnappedOverscanBBox(vp_bbox, target_lod)
   let bbox_sig = snapped_bbox ? snapped_bbox.join(',') : 'world'
   let snap_tag = snap_mode === 'floor' ? ':fl' : ''
+
+  useEffect(() => {
+    if (!enabled || typeof window === 'undefined')
+      return
+    let trigger_recovery = () => {
+      retry_count_ref.current = { count: 0, key: '' }
+      if (retry_timer_ref.current !== null) {
+        clearTimeout(retry_timer_ref.current)
+        retry_timer_ref.current = null
+      }
+      set_retry_tick((arg0_v) => arg0_v + 1)
+    }
+    let unsub_queue = subscribeQueueAdmitted(trigger_recovery)
+    window.addEventListener('online', trigger_recovery)
+    return () => {
+      unsub_queue()
+      window.removeEventListener('online', trigger_recovery)
+      if (retry_timer_ref.current !== null) {
+        clearTimeout(retry_timer_ref.current)
+        retry_timer_ref.current = null
+      }
+    }
+  }, [enabled])
 
   //Synchronous cache lookup so timeline playback and pans switch frames with 0 React effect latency
   let sync_frame_idx = 0
@@ -718,6 +814,24 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
       return
 
     let active = true
+    let target_key = `${is_playing ? 'tl' : 'f'}:${request_year}:${target_lod}:${projection}:${bbox_sig}`
+
+    let schedule_retry = () => {
+      if (!active)
+        return
+      if (retry_timer_ref.current !== null)
+        clearTimeout(retry_timer_ref.current)
+      if (retry_count_ref.current.key !== target_key)
+        retry_count_ref.current = { count: 0, key: target_key }
+      if (retry_count_ref.current.count >= 3)
+        return
+      let delays_ms = [1000, 2500, 5000]
+      let attempt_idx = retry_count_ref.current.count++
+      retry_timer_ref.current = setTimeout(() => {
+        retry_timer_ref.current = null
+        set_retry_tick((arg0_v) => arg0_v + 1)
+      }, delays_ms[Math.min(attempt_idx, delays_ms.length - 1)])
+    }
 
     if (is_playing) {
       let pool_hit = findCoveringTimelinePool(raw_year, target_lod, projection, vp_bbox, snap_mode)
@@ -741,6 +855,7 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
         if (!active)
           return
         if (arg0_pool && arg0_pool.mesh.frame_years) {
+          retry_count_ref.current = { count: 0, key: '' }
           let fi = findPoolFrameIndex(arg0_pool.mesh.frame_years, raw_year, snap_mode)
           last_render_ref.current = {
             bbox: arg0_pool.bbox,
@@ -751,6 +866,8 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
             snap_year: arg0_pool.mesh.frame_years[fi],
           }
           set_revision((arg0_r) => arg0_r + 1)
+        } else {
+          schedule_retry()
         }
         set_is_loading(false)
       })
@@ -773,6 +890,7 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
       if (!active)
         return
       if (arg0_entry) {
+        retry_count_ref.current = { count: 0, key: '' }
         last_render_ref.current = {
           bbox: arg0_entry.bbox,
           frame_idx: 0,
@@ -782,6 +900,8 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
           snap_year: arg0_entry.snap_year,
         }
         set_revision((arg0_r) => arg0_r + 1)
+      } else {
+        schedule_retry()
       }
       set_is_loading(false)
     })
@@ -789,7 +909,7 @@ export function useHollingerVector (arg0_options: UseHollingerVectorOptions): Us
     return () => {
       active = false
     }
-  }, [bbox_sig, enabled, is_playing, projection, raw_year, request_year, snap_mode, sync_exact_hit, target_lod])
+  }, [bbox_sig, enabled, is_playing, projection, raw_year, request_year, retry_tick, snap_mode, sync_exact_hit, target_lod])
 
   //Keep previous same-projection mesh mounted while higher-LOD tiles stream in (zero blank flash)
   let fallback = (last_render_ref.current && last_render_ref.current.projection === projection)

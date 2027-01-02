@@ -95,39 +95,6 @@
       ],
       allowed_layers: ["*"],
     },
-    developer: {
-      id: "developer",
-      name: "Developers",
-      description: "Full technical and backend access, including video exports and collaborative editing.",
-      features: [
-        "video_export",
-        "privileged_layers",
-        "collaborative_editing",
-        "raw_export",
-        "all_layers",
-        "account_management",
-        "view_default_layers",
-        "timeline_scrubbing",
-      ],
-      allowed_layers: ["*"],
-    },
-    privileged: {
-      id: "privileged",
-      name: "Privileged",
-      description: "Access to privileged and sensitive internal research data layers.",
-      features: [
-        "privileged_layers",
-        "collaborative_editing",
-        "account_management",
-        "view_default_layers",
-        "timeline_scrubbing",
-      ],
-      discord: {
-        channel_id: "123456789012345678",
-        role_ids: ["987654321098765432"],
-      },
-      allowed_layers: ["*"],
-    },
     member: {
       id: "member",
       name: "Member",
@@ -155,8 +122,6 @@
   allowed_roles_in_public: [
     "default",
     "member",
-    "privileged",
-    "developer",
     "owner",
   ],
 }

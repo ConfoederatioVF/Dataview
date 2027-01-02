@@ -19,9 +19,11 @@ import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
 import { Input } from '@ui/components/input'
 import { Label } from '@ui/components/label'
+import { SensitiveBlackout, SensitiveText } from './admin_sensitive_blackout'
 
 export interface AdminIpRulesPanelProps {
   actorCapabilities: AdminActorCapabilities
+  blackoutSensitive?: boolean
   currentActorIp: string
   draftPrefill?: { ip: string; reason: string; ruleType: AdminIpRuleType } | null
   onChangedAsync: (arg0_message: string) => Promise<void>
@@ -40,6 +42,7 @@ export interface AdminIpRulesPanelProps {
 export let AdminIpRulesPanel: React.FC<AdminIpRulesPanelProps> = function (arg0_props) {
   //Convert from parameters
   let actor_caps = arg0_props.actorCapabilities
+  let blackout_sensitive = Boolean(arg0_props.blackoutSensitive)
   let current_actor_ip = arg0_props.currentActorIp
   let draft_prefill = arg0_props.draftPrefill || null
   let on_changed_async = arg0_props.onChangedAsync
@@ -135,7 +138,11 @@ export let AdminIpRulesPanel: React.FC<AdminIpRulesPanelProps> = function (arg0_
             <span className="font-bold text-foreground">{adm.ipAddButton}</span>
             {current_actor_ip && (
               <span className="text-xs text-muted-foreground">
-                {formatString(adm.yourCurrentIp, current_actor_ip)}
+                <SensitiveText
+                  active={blackout_sensitive}
+                  label={adm.blackoutRedacted}
+                  text={formatString(adm.yourCurrentIp, current_actor_ip)}
+                />
               </span>
             )}
           </div>
@@ -271,9 +278,11 @@ export let AdminIpRulesPanel: React.FC<AdminIpRulesPanelProps> = function (arg0_
             >
               <div className="min-w-0 flex-1 space-y-1">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <code className="px-1.5 py-0.5 bg-card border border-border font-bold text-foreground select-all">
-                    {arg0_rule.ip_pattern}
-                  </code>
+                  <SensitiveBlackout active={blackout_sensitive} kind="ip" label={adm.blackoutRedacted}>
+                    <code className="px-1.5 py-0.5 bg-card border border-border font-bold text-foreground select-all">
+                      {arg0_rule.ip_pattern}
+                    </code>
+                  </SensitiveBlackout>
                   <span
                     className={`px-1.5 py-0.5 text-xs border font-semibold leading-none ${
                       arg0_rule.rule_type === 'ban'
@@ -291,8 +300,19 @@ export let AdminIpRulesPanel: React.FC<AdminIpRulesPanelProps> = function (arg0_
                   </span>
                 </div>
                 <div className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
-                  {arg0_rule.reason && <span className="text-foreground/85">{arg0_rule.reason}</span>}
-                  {arg0_rule.created_by_email && <span>· {arg0_rule.created_by_email}</span>}
+                  {arg0_rule.reason && (
+                    <span className="text-foreground/85">
+                      <SensitiveText active={blackout_sensitive} label={adm.blackoutRedacted} text={arg0_rule.reason} />
+                    </span>
+                  )}
+                  {arg0_rule.created_by_email && (
+                    <span className="inline-flex items-center gap-1">
+                      <span>·</span>
+                      <SensitiveBlackout active={blackout_sensitive} kind="email" label={adm.blackoutRedacted}>
+                        <span>{arg0_rule.created_by_email}</span>
+                      </SensitiveBlackout>
+                    </span>
+                  )}
                   <span>· {formatAccountDateGmt(arg0_rule.created_at, locale)}</span>
                 </div>
               </div>

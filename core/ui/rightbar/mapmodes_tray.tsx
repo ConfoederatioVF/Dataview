@@ -15,7 +15,7 @@ import { isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import { Icon } from '@ui/components/icon'
 import { TooltipProvider } from '@ui/components/tooltip'
-import { UserRole, isPublicBuild } from '@common'
+import { UserRole } from '@common'
 import {
   readLocalStorageItem,
   writeLocalStorageItem,
@@ -468,12 +468,8 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
       let layer = arg0_layer
       if (user_role === 'owner')
         return true
-      if (user_role === 'developer' && !isPublicBuild())
-        return true
-      if (user_role === 'privileged' && !isPublicBuild())
-        return !layer.permissions?.includes('developer')
-      if (user_role === 'member')
-        return layer.permissions?.includes('default') || layer.permissions?.includes('member') || !layer.permissions || layer.permissions.length === 0
+      if (user_role !== 'default')
+        return layer.permissions?.includes('default') || layer.permissions?.includes('member') || layer.permissions?.includes(user_role) || !layer.permissions || layer.permissions.length === 0
       return layer.permissions?.includes('default') || !layer.permissions || layer.permissions.length === 0
     },
     [user_role]

@@ -275,6 +275,8 @@ export function useAppLayersSync (arg0_options: UseAppLayersSyncOptions) {
 
     if (layer_id === 'lfpr')
       layer_id = 'lfpr.lfpr_female'
+    else if (layer_id === 'labourforce')
+      layer_id = 'labourforce.labourforce_total'
     if (isAtlasOverlaysLayerId(layer_id)) {
       set_historical_borders_config((arg0_prev) => ({
         ...arg0_prev,

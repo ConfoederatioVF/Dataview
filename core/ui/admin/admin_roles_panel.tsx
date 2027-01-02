@@ -133,7 +133,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
   let actor_caps = arg0_props.actorCapabilities
   let layer_tiers = arg0_props.layerTiers.length > 0
     ? arg0_props.layerTiers
-    : ['*', 'default', 'member', 'privileged', 'developer']
+    : ['*', 'default', 'member']
   let on_changed_async = arg0_props.onChangedAsync
   let permission_catalogue = arg0_props.permissionCatalogue
   let roles_map = arg0_props.roles
@@ -147,7 +147,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
   let [error_msg, set_error_msg] = useState<string>('')
   let [is_creating, set_is_creating] = useState<boolean>(false)
   let [is_submitting, set_is_submitting] = useState<boolean>(false)
-  let [selected_role_id, set_selected_role_id] = useState<string>('developer')
+  let [selected_role_id, set_selected_role_id] = useState<string>('member')
 
   let catalogue_ids = useMemo(
     () => new Set<string>(permission_catalogue.map((arg0_p) => arg0_p.id)),
@@ -156,7 +156,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
   let ordered_roles = useMemo(() => sortAdminRolesList(roles_map), [roles_map])
   let effective_selected_id = roles_map[selected_role_id]
     ? selected_role_id
-    : (ordered_roles[0]?.id || 'developer')
+    : (ordered_roles[0]?.id || 'member')
   let selected_role = (!is_creating && roles_map[effective_selected_id]) ? roles_map[effective_selected_id] : null
 
   let grouped_catalogue = useMemo(() => {
@@ -241,10 +241,6 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
       return adm.roleAllLayers
     if (arg0_tier === 'member')
       return adm.roleLayerMember
-    if (arg0_tier === 'privileged')
-      return adm.roleLayerPrivileged
-    if (arg0_tier === 'developer')
-      return adm.roleLayerDeveloper
     return adm.roleLayerDefault
   }
 
@@ -449,9 +445,9 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
 
   //Return statement
   return (
-    <div id="dataview-admin-roles-panel" className="flex flex-col md:flex-row gap-3 items-start">
+    <div id="dataview-admin-roles-panel" className="flex flex-col lg:flex-row gap-3 items-start">
       {/* Left Pane: Role Directory */}
-      <div className="w-full md:w-[248px] shrink-0 md:sticky md:top-0 flex flex-col gap-2">
+      <div className="w-full lg:w-[248px] shrink-0 lg:sticky lg:top-0 flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-bold text-foreground uppercase tracking-wider">
             {adm.roleListTitle} ({ordered_roles.length})

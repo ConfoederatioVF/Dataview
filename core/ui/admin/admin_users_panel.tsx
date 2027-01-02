@@ -26,6 +26,7 @@ import { formatAccountDateGmt, resolveRoleDisplayLabel } from '@ui/account/accou
 import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
 import { Input } from '@ui/components/input'
+import { SensitiveBlackout, SensitiveText } from './admin_sensitive_blackout'
 import { AdminUserEditor } from './admin_user_editor'
 
 let ADMIN_SECURITY_MENU_Z_INDEX = 9400
@@ -40,6 +41,7 @@ export interface AdminUsersFilterState {
 
 export interface AdminUsersPanelProps {
   actorCapabilities: AdminActorCapabilities
+  blackoutSensitive?: boolean
   currentUserId: string
   minPasswordLength: number
   onChangedAsync: (arg0_message: string) => Promise<void>
@@ -69,6 +71,7 @@ interface SecurityMenuState {
 export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_props) {
   //Convert from parameters
   let actor_caps = arg0_props.actorCapabilities
+  let blackout_sensitive = Boolean(arg0_props.blackoutSensitive)
   let current_user_id = arg0_props.currentUserId
   let min_pw_len = arg0_props.minPasswordLength
   let on_changed_async = arg0_props.onChangedAsync
@@ -96,7 +99,7 @@ export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_prop
     let sorted = sortAdminRolesList(roles_map).filter((arg0_r) => arg0_r.id !== 'default')
     if (sorted.length > 0)
       return sorted.map((arg0_r) => arg0_r.id)
-    return ['owner', 'developer', 'privileged', 'member']
+    return ['owner', 'member']
   }, [roles_map])
 
   let displayed_users = useMemo(() => {
@@ -363,6 +366,7 @@ export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_prop
       {editor_mode !== 'closed' && (
         <AdminUserEditor
           actorCapabilities={actor_caps}
+          blackoutSensitive={blackout_sensitive}
           minPasswordLength={min_pw_len}
           mode={editor_mode}
           onCancel={() => {
@@ -392,7 +396,11 @@ export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_prop
             <span>{adm.confirmDeleteTitle}</span>
           </div>
           <p className="m-0 text-xs text-foreground/90 leading-snug">
-            {formatString(adm.confirmDeleteDesc, deleting_user.email)}
+            <SensitiveText
+              active={blackout_sensitive}
+              label={adm.blackoutRedacted}
+              text={formatString(adm.confirmDeleteDesc, deleting_user.email)}
+            />
           </p>
           <div className="flex items-center gap-2 flex-wrap pt-1">
             <Button
@@ -415,7 +423,13 @@ export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_prop
                   disabled={busy_id === deleting_user.id}
                   onClick={() => void handle_confirm_delete('ban')}
                 >
-                  <span>{formatString(adm.confirmDeleteWithBan, deleting_user.last_ip)}</span>
+                  <span>
+                    <SensitiveText
+                      active={blackout_sensitive}
+                      label={adm.blackoutRedacted}
+                      text={formatString(adm.confirmDeleteWithBan, deleting_user.last_ip)}
+                    />
+                  </span>
                 </Button>
                 <Button
                   type="button"
@@ -425,7 +439,13 @@ export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_prop
                   disabled={busy_id === deleting_user.id}
                   onClick={() => void handle_confirm_delete('delist')}
                 >
-                  <span>{formatString(adm.confirmDeleteWithDelist, deleting_user.last_ip)}</span>
+                  <span>
+                    <SensitiveText
+                      active={blackout_sensitive}
+                      label={adm.blackoutRedacted}
+                      text={formatString(adm.confirmDeleteWithDelist, deleting_user.last_ip)}
+                    />
+                  </span>
                 </Button>
               </>
             )}
@@ -506,18 +526,24 @@ export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_prop
                   </div>
 
                   <div className="flex items-center gap-3 flex-wrap text-xs text-muted-foreground">
-                    <span className="select-text text-foreground/85">{arg0_u.email}</span>
+                    <SensitiveBlackout active={blackout_sensitive} kind="email" label={adm.blackoutRedacted}>
+                      <span className="select-text text-foreground/85">{arg0_u.email}</span>
+                    </SensitiveBlackout>
                     <span>
                       {adm.lastIpLabel}:{' '}
                       {arg0_u.last_ip ? (
-                        <code className="px-1 py-0.5 bg-card border border-border text-foreground select-all">
-                          {arg0_u.last_ip}
-                        </code>
+                        <SensitiveBlackout active={blackout_sensitive} kind="ip" label={adm.blackoutRedacted}>
+                          <code className="px-1 py-0.5 bg-card border border-border text-foreground select-all">
+                            {arg0_u.last_ip}
+                          </code>
+                        </SensitiveBlackout>
                       ) : (
                         adm.noIpRecorded
                       )}
                     </span>
-                    <span>{formatString(adm.sessionsCount, arg0_u.active_sessions_count)}</span>
+                    <SensitiveBlackout active={blackout_sensitive} kind="session" label={adm.blackoutRedacted}>
+                      <span>{formatString(adm.sessionsCount, arg0_u.active_sessions_count)}</span>
+                    </SensitiveBlackout>
                     <span>{formatAccountDateGmt(arg0_u.created_at, locale)}</span>
                   </div>
                 </div>

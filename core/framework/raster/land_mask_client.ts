@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { subscribeQueueAdmitted } from '@framework/queue/queue_client.ts'
 import type { ParsedDataLayer } from '@server/layer_parser.ts'
 
 export interface LandMaskData {
@@ -23,6 +24,7 @@ export interface UseContinuousLandMaskResult {
   needed: boolean
 }
 
+let LAND_MASK_FETCH_TIMEOUT_MS = 30000
 let MAX_CLIENT_LAND_MASK_CACHE = 32
 let land_mask_by_request_cache = new Map<string, LandMaskData>()
 let land_mask_by_snap_cache = new Map<string, LandMaskData>()
@@ -61,49 +63,63 @@ export function fetchLandMaskAsync (
     return existing
 
   //Function body
-  let promise = fetch(
-    `/api/raster/land_mask?layer=${encodeURIComponent(mask_layer_id)}&year=${encodeURIComponent(String(rounded_year))}`
-  )
-    .then(async (arg0_resp) => {
-      if (!arg0_resp.ok)
-        throw new Error(`HTTP ${arg0_resp.status}`)
-
-      let width = parseInt(arg0_resp.headers.get('X-Mask-Width') || '0', 10)
-      let height = parseInt(arg0_resp.headers.get('X-Mask-Height') || '0', 10)
-      let snap_year_raw = parseInt(arg0_resp.headers.get('X-Mask-Snap-Year') || String(rounded_year), 10)
-      let snap_year = Number.isFinite(snap_year_raw) ? snap_year_raw : rounded_year
-      let buf = await arg0_resp.arrayBuffer()
-      let bits = new Uint8Array(buf)
-
-      if (width <= 0 || height <= 0 || bits.length < ((width*height + 7) >>> 3))
-        return null
-
-      let snap_key = `${mask_layer_id}:snap:${snap_year}`
-      let shared = land_mask_by_snap_cache.get(snap_key)
-      if (!shared) {
-        shared = {
-          bits,
-          height,
-          key: `${mask_layer_id}:${snap_year}:${width}x${height}`,
-          layerId: mask_layer_id,
-          snapYear: snap_year,
-          width,
+  let mask_url = `/api/raster/land_mask?layer=${encodeURIComponent(mask_layer_id)}&year=${encodeURIComponent(String(rounded_year))}`
+  let promise = (async (): Promise<LandMaskData | null> => {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      let ctrl = new AbortController()
+      let timer = setTimeout(() => {
+        try {
+          ctrl.abort(new DOMException('Land mask fetch timeout', 'TimeoutError'))
+        } catch {}
+      }, LAND_MASK_FETCH_TIMEOUT_MS)
+      try {
+        let resp = await fetch(mask_url, { signal: ctrl.signal })
+        if (!resp.ok) {
+          if (resp.status === 404 || resp.status === 400)
+            return null
+          throw new Error(`HTTP ${resp.status}`)
         }
-        setBoundedMapEntry(land_mask_by_snap_cache, snap_key, shared, MAX_CLIENT_LAND_MASK_CACHE)
-      }
-      setBoundedMapEntry(land_mask_by_request_cache, req_key, shared, MAX_CLIENT_LAND_MASK_CACHE*4)
 
-      return shared
-    })
-    .catch((arg0_err) => {
-      if (arg0_err?.name !== 'AbortError')
-        console.warn(`[LandMask] Failed to fetch land mask ${req_key}:`, arg0_err)
-      return null
-    })
-    .finally(() => {
-      if (land_mask_in_flight.get(req_key) === promise)
-        land_mask_in_flight.delete(req_key)
-    })
+        let width = parseInt(resp.headers.get('X-Mask-Width') || '0', 10)
+        let height = parseInt(resp.headers.get('X-Mask-Height') || '0', 10)
+        let snap_year_raw = parseInt(resp.headers.get('X-Mask-Snap-Year') || String(rounded_year), 10)
+        let snap_year = Number.isFinite(snap_year_raw) ? snap_year_raw : rounded_year
+        let buf = await resp.arrayBuffer()
+        let bits = new Uint8Array(buf)
+
+        if (width <= 0 || height <= 0 || bits.length < ((width*height + 7) >>> 3))
+          return null
+
+        let snap_key = `${mask_layer_id}:snap:${snap_year}`
+        let shared = land_mask_by_snap_cache.get(snap_key)
+        if (!shared) {
+          shared = {
+            bits,
+            height,
+            key: `${mask_layer_id}:${snap_year}:${width}x${height}`,
+            layerId: mask_layer_id,
+            snapYear: snap_year,
+            width,
+          }
+          setBoundedMapEntry(land_mask_by_snap_cache, snap_key, shared, MAX_CLIENT_LAND_MASK_CACHE)
+        }
+        setBoundedMapEntry(land_mask_by_request_cache, req_key, shared, MAX_CLIENT_LAND_MASK_CACHE*4)
+
+        return shared
+      } catch (arg0_err: any) {
+        if (attempt === 1 && arg0_err?.name !== 'AbortError')
+          console.warn(`[LandMask] Failed to fetch land mask ${req_key}:`, arg0_err)
+      } finally {
+        clearTimeout(timer)
+      }
+      if (attempt === 0)
+        await new Promise<void>((arg0_r) => setTimeout(arg0_r, 800))
+    }
+    return null
+  })().finally(() => {
+    if (land_mask_in_flight.get(req_key) === promise)
+      land_mask_in_flight.delete(req_key)
+  })
 
   land_mask_in_flight.set(req_key, promise)
 
@@ -369,8 +385,20 @@ export function useContinuousLandMask (arg0_options: UseContinuousLandMaskOption
   let last_mask_ref = useRef<LandMaskData | null>(null)
   let mask_layer_id = resolveLandMaskLayerId(active_layer)
   let needed = Boolean(shouldApplyContinuousLandMask(active_layer, non_land_opacity) && mask_layer_id)
+  let [recovery_tick, set_recovery_tick] = useState<number>(0)
 
   //Function body
+  useEffect(() => {
+    if (!needed || typeof window === 'undefined')
+      return
+    let trigger = () => set_recovery_tick((arg0_v) => arg0_v + 1)
+    let unsub_queue = subscribeQueueAdmitted(trigger)
+    window.addEventListener('online', trigger)
+    return () => {
+      unsub_queue()
+      window.removeEventListener('online', trigger)
+    }
+  }, [needed])
   useEffect(() => {
     if (!needed || !mask_layer_id) {
       set_is_loading(false)
@@ -409,7 +437,7 @@ export function useContinuousLandMask (arg0_options: UseContinuousLandMaskOption
     return () => {
       active = false
     }
-  }, [is_playing, mask_layer_id, needed, rounded_year])
+  }, [is_playing, mask_layer_id, needed, recovery_tick, rounded_year])
 
   let sync_cached = (needed && mask_layer_id) ? getCachedLandMaskSync(mask_layer_id, rounded_year) : null
   if (sync_cached)

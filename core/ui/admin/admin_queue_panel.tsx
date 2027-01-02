@@ -30,9 +30,11 @@ import { Icon } from '@ui/components/icon'
 import { Input } from '@ui/components/input'
 import { OnOffToggle } from '@ui/components/on_off_toggle'
 import { AdminQueueConfigForm } from './admin_queue_config_form'
+import { SensitiveBlackout } from './admin_sensitive_blackout'
 
 export interface AdminQueuePanelProps {
   actorCapabilities: AdminActorCapabilities
+  blackoutSensitive?: boolean
   onChangedAsync: (arg0_message: string) => Promise<void>
   onQuickIpAction: (arg0_ip: string, arg1_type: AdminIpRuleType, arg2_reason: string) => void
   onSnapshotUpdated: (arg0_snapshot: QueueAdminSnapshot) => void
@@ -77,6 +79,7 @@ function formatShortDuration (arg0_seconds: number): string {
 export let AdminQueuePanel: React.FC<AdminQueuePanelProps> = function (arg0_props) {
   //Convert from parameters
   let actor_caps = arg0_props.actorCapabilities
+  let blackout_sensitive = Boolean(arg0_props.blackoutSensitive)
   let on_changed_async = arg0_props.onChangedAsync
   let on_quick_ip_action = arg0_props.onQuickIpAction
   let on_snapshot_updated = arg0_props.onSnapshotUpdated
@@ -633,7 +636,13 @@ export let AdminQueuePanel: React.FC<AdminQueuePanelProps> = function (arg0_prop
                         #{arg0_w.position}
                       </span>
                       <span className="font-bold text-foreground truncate">
-                        {arg0_w.user_name || arg0_w.user_email || adm.queueGuestLabel}
+                        {arg0_w.user_name ? arg0_w.user_name : (
+                          arg0_w.user_email ? (
+                            <SensitiveBlackout active={blackout_sensitive} kind="email" label={adm.blackoutRedacted}>
+                              {arg0_w.user_email}
+                            </SensitiveBlackout>
+                          ) : adm.queueGuestLabel
+                        )}
                       </span>
                       {arg0_w.user_role && (
                         <span className="px-1.5 py-0.5 text-xs border border-border bg-card text-muted-foreground font-semibold leading-none">
@@ -652,17 +661,25 @@ export let AdminQueuePanel: React.FC<AdminQueuePanelProps> = function (arg0_prop
                           {adm.queuePriorityBadge}
                         </span>
                       )}
-                      <code className="px-1.5 py-0.5 bg-card border border-border text-foreground">
-                        {arg0_w.ip_address}
-                      </code>
+                      <SensitiveBlackout active={blackout_sensitive} kind="ip" label={adm.blackoutRedacted}>
+                        <code className="px-1.5 py-0.5 bg-card border border-border text-foreground">
+                          {arg0_w.ip_address}
+                        </code>
+                      </SensitiveBlackout>
                     </div>
                     <div className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
-                      {arg0_w.user_email && <span>{arg0_w.user_email}</span>}
+                      {arg0_w.user_email && (
+                        <SensitiveBlackout active={blackout_sensitive} kind="email" label={adm.blackoutRedacted}>
+                          <span>{arg0_w.user_email}</span>
+                        </SensitiveBlackout>
+                      )}
                       <span>{formatString(adm.queueWaitingForLabel, formatShortDuration(arg0_w.wait_seconds))}</span>
                       <span>·</span>
                       <span className="truncate max-w-[240px]">{arg0_w.target_path}</span>
                       <span>·</span>
-                      <code>{arg0_w.ticket_id.slice(0, 10)}</code>
+                      <SensitiveBlackout active={blackout_sensitive} kind="session" label={adm.blackoutRedacted}>
+                        <code>{arg0_w.ticket_id.slice(0, 10)}</code>
+                      </SensitiveBlackout>
                     </div>
                   </div>
 
@@ -736,7 +753,13 @@ export let AdminQueuePanel: React.FC<AdminQueuePanelProps> = function (arg0_prop
                   <div className="min-w-0 flex-1 space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
                       <span className="font-bold text-foreground truncate">
-                        {arg0_a.user_name || arg0_a.user_email || adm.queueGuestLabel}
+                        {arg0_a.user_name ? arg0_a.user_name : (
+                          arg0_a.user_email ? (
+                            <SensitiveBlackout active={blackout_sensitive} kind="email" label={adm.blackoutRedacted}>
+                              {arg0_a.user_email}
+                            </SensitiveBlackout>
+                          ) : adm.queueGuestLabel
+                        )}
                       </span>
                       {arg0_a.user_role && (
                         <span className="px-1.5 py-0.5 text-xs border border-border bg-card text-muted-foreground font-semibold leading-none">
@@ -755,17 +778,23 @@ export let AdminQueuePanel: React.FC<AdminQueuePanelProps> = function (arg0_prop
                           {adm.queueManualAdmitBadge}
                         </span>
                       )}
-                      <code className="px-1.5 py-0.5 bg-card border border-border text-foreground">
-                        {arg0_a.ip_address}
-                      </code>
+                      <SensitiveBlackout active={blackout_sensitive} kind="ip" label={adm.blackoutRedacted}>
+                        <code className="px-1.5 py-0.5 bg-card border border-border text-foreground">
+                          {arg0_a.ip_address}
+                        </code>
+                      </SensitiveBlackout>
                     </div>
                     <div className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
-                      {arg0_a.user_email && <span>{arg0_a.user_email}</span>}
-                      <span>{formatString(adm.queueActiveDurationLabel, formatShortDuration(arg0_a.active_seconds))}</span>
-                      <span>·</span>
-                      <span>{formatString(adm.queueIdleLabel, formatShortDuration(arg0_a.idle_seconds))}</span>
-                      <span>·</span>
-                      <span>{formatString(adm.queueRequestsLabel, arg0_a.request_count)}</span>
+                      {arg0_a.user_email && (
+                        <SensitiveBlackout active={blackout_sensitive} kind="email" label={adm.blackoutRedacted}>
+                          <span>{arg0_a.user_email}</span>
+                        </SensitiveBlackout>
+                      )}
+                      <SensitiveBlackout active={blackout_sensitive} kind="session" label={adm.blackoutRedacted}>
+                        <span>
+                          {formatString(adm.queueActiveDurationLabel, formatShortDuration(arg0_a.active_seconds))} · {formatString(adm.queueIdleLabel, formatShortDuration(arg0_a.idle_seconds))} · {formatString(adm.queueRequestsLabel, arg0_a.request_count)}
+                        </span>
+                      </SensitiveBlackout>
                     </div>
                   </div>
 
@@ -836,16 +865,22 @@ export let AdminQueuePanel: React.FC<AdminQueuePanelProps> = function (arg0_prop
                         >
                           {reason_label}
                         </span>
-                        <code className="px-1.5 py-0.5 bg-card border border-border text-foreground">
-                          {arg0_b.ip_address}
-                        </code>
+                        <SensitiveBlackout active={blackout_sensitive} kind="ip" label={adm.blackoutRedacted}>
+                          <code className="px-1.5 py-0.5 bg-card border border-border text-foreground">
+                            {arg0_b.ip_address}
+                          </code>
+                        </SensitiveBlackout>
                       </div>
                       <div className="text-xs text-muted-foreground flex items-center gap-2 flex-wrap">
-                        <span>{arg0_b.user_email}</span>
+                        <SensitiveBlackout active={blackout_sensitive} kind="email" label={adm.blackoutRedacted}>
+                          <span>{arg0_b.user_email}</span>
+                        </SensitiveBlackout>
                         <span>·</span>
-                        <span>{formatString(adm.queueIdleLabel, formatShortDuration(arg0_b.idle_seconds))}</span>
-                        <span>·</span>
-                        <span>{formatString(adm.queueRequestsLabel, arg0_b.request_count)}</span>
+                        <SensitiveBlackout active={blackout_sensitive} kind="session" label={adm.blackoutRedacted}>
+                          <span>
+                            {formatString(adm.queueIdleLabel, formatShortDuration(arg0_b.idle_seconds))} · {formatString(adm.queueRequestsLabel, arg0_b.request_count)}
+                          </span>
+                        </SensitiveBlackout>
                       </div>
                     </div>
                   </div>

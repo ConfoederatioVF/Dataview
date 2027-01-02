@@ -2,7 +2,11 @@ import React, { useMemo, useState, useEffect, useRef } from 'react'
 import { DecodedRaster, ScaleType, StadesterDatasetId } from '@framework/geopng/types.ts'
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
 import { clearBreakdownClientCache } from '@framework/raster/breakdown_client.ts'
-import { getAnalyticsPanelRightOffset, UI_LAYOUT } from '@framework/utils/ui_layout'
+import {
+  getAnalyticsPanelRightOffset,
+  UI_LAYOUT,
+  useTopRightFlyoutRail,
+} from '@framework/utils/ui_layout'
 import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import {
   readLocalStorageItem,
@@ -143,7 +147,11 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
   let has_rsna_explorer = Boolean(active_layer?.type === 'vector.rsna')
   let is_resizing: boolean
   let localisation: ReturnType<typeof useLocalisation>
-  let right_offset = getAnalyticsPanelRightOffset(is_settings_drawer_open)
+  let rail = useTopRightFlyoutRail()
+  let [viewport_w, set_viewport_w] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1280))
+  let raw_right_offset = Math.max(rail.analyticsRight, getAnalyticsPanelRightOffset(is_settings_drawer_open))
+  let max_safe_right = Math.max(UI_LAYOUT.settingsDrawerRight, viewport_w - 280 - UI_LAYOUT.margin)
+  let right_offset = Math.min(raw_right_offset, max_safe_right)
   let refresh_nonce: number
   let set_active_tab: React.Dispatch<React.SetStateAction<'cities' | 'pyramid' | 'breakdown' | 'categories' | 'rsna' | 'histogram' | 'stats'>>
   let set_drawer_height: React.Dispatch<React.SetStateAction<number>>
@@ -261,6 +269,16 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
       set_active_tab('histogram')
     }
   }, [active_layer?.id, active_layer?.type, cities_mode, has_cities_chart, has_population_pyramid, has_rsna_explorer, has_categorical_share, has_category_breakdown])
+
+  //Track viewport width on desktop so Analytics clamps cleanly when displaced by sibling top-right flyouts
+  useEffect(() => {
+    if (!is_open || is_mobile || typeof window === 'undefined')
+      return
+    let handle_resize = () => set_viewport_w(window.innerWidth)
+    handle_resize()
+    window.addEventListener('resize', handle_resize)
+    return () => window.removeEventListener('resize', handle_resize)
+  }, [is_mobile, is_open])
 
   //Staggered resize events when opening panel or when raster changes to notify ECharts
   useEffect(() => {
@@ -405,7 +423,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
         } : {
           height: `${drawer_height}px`,
           maxHeight: 'calc(100dvh - 40px)',
-          maxWidth: `min(${drawer_width}px, calc(100vw - 420px))`,
+          maxWidth: `min(${drawer_width}px, max(280px, calc(100vw - ${right_offset + UI_LAYOUT.margin}px)))`,
           right: `${right_offset}px`,
           top: `${UI_LAYOUT.margin}px`,
           width: `${drawer_width}px`,
@@ -413,7 +431,7 @@ export let AnalyticsDrawer: React.FC<AnalyticsDrawerProps> = React.memo(function
         }}
         className={is_mobile
           ? 'fixed w-full max-w-none h-[380px] max-h-[calc(var(--app-height,100dvh)-54px)] pb-3 bg-card border-t border-border rounded-t-lg text-card-foreground shadow-2xl flex flex-col font-sans transition-transform duration-200 ease-out'
-          : `absolute bg-card/95 backdrop-blur-md border border-border rounded-none text-card-foreground shadow-2xl flex flex-col font-sans ${is_resizing ? '' : 'transition-[right] duration-150 ease-out'}`
+          : `absolute bg-card/95 backdrop-blur-md border border-border rounded-none text-card-foreground shadow-2xl flex flex-col font-sans ${(is_resizing || rail.isResizing) ? '' : 'transition-[right] duration-150 ease-out'}`
         }
       >
         {/* Resize Handles (Active when not mobile) */}

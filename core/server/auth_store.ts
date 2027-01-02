@@ -16,7 +16,7 @@ import type { ServerAuthConfig } from './auth_config_loader.ts'
 import { generateRandomToken, hashSecretToken } from './auth_crypto.ts'
 import { computeEffectivePermissions, evaluateQueueBypassEligibility, isValidRoleIdFormat } from './auth_permissions_server.ts'
 
-export type StoredAccountRole = 'developer' | 'member' | 'owner' | 'privileged' | (string & {})
+export type StoredAccountRole = 'member' | 'owner' | (string & {})
 export type VerificationPurpose = 'change_email' | 'reset_password' | 'verify_email'
 
 export interface StoredUserRecord {

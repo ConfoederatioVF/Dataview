@@ -347,7 +347,8 @@ function pumpLiveHead (arg0_state: RasterPlaybackState, arg1_callbacks: Playback
     target.layerThreshold,
     'full',
     use_direct_gpu,
-    'high'
+    'high',
+    true
   )
     .then((arg0_fetched) => {
       if (state.live_controller === controller) {
@@ -484,7 +485,8 @@ function pumpLookahead (arg0_state: RasterPlaybackState, arg1_callbacks: Playbac
     target.layerThreshold,
     'full',
     false,
-    'low'
+    'low',
+    true
   )
     .then((arg0_fetched) => {
       if (state.lookahead_controller === controller) {

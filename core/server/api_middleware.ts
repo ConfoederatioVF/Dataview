@@ -1,3 +1,4 @@
+import crypto from 'crypto'
 import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import JSON5 from 'json5'
@@ -386,7 +387,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   } {
     ensureFreshLayersRegistry(arg0_force)
     let data_versions = getLiveDataCacheVersions(arg0_force)
-    let combined_sig = `${cached_layers_sig}|dv:${data_versions.sig}`
+    let raw_combined_sig = `${cached_layers_sig}|dv:${data_versions.sig}`
+    let combined_sig = crypto.createHash('sha1').update(raw_combined_sig).digest('hex')
     if (arg0_force || combined_sig !== cached_layers_combined_sig || !cached_layers_json) {
       cached_layers_combined_sig = combined_sig
       cached_layers_json = JSON.stringify({

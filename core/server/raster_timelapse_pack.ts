@@ -645,8 +645,9 @@ export function handleRasterTimelapsePack (
 
   let handle = getOrOpenTimelapsePack(layer_id, registry)
   if (!handle) {
+    let is_meta_query = query.meta === '1' || query.meta === 'true'
     let rebuilding = Boolean(rebuild_state_checker && rebuild_state_checker(layer_id))
-    res.statusCode = 404
+    res.statusCode = is_meta_query ? 200 : 404
     res.setHeader('Content-Type', 'application/json')
     res.setHeader('Cache-Control', 'no-cache')
     res.end(JSON.stringify({ available: false, layer: layer_id, rebuilding }))

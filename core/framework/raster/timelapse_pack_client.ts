@@ -70,9 +70,100 @@ interface LayerTimelapseState {
   yearToIdx: Map<number, number>
 }
 
-let MISSING_BACKOFF_MS = 30000
+let DVTP_HEADER_TIMEOUT_MS = 45000
+let DVTP_MAX_TOTAL_TIMEOUT_MS = 180000
+let DVTP_META_TIMEOUT_MS = 15000
+let DVTP_STALL_TIMEOUT_MS = 25000
+let MISSING_BACKOFF_MS = 60000
 let REBUILDING_BACKOFF_MS = 4500
 let layer_states = new Map<string, LayerTimelapseState>()
+
+
+/**
+ * Fetches a binary `DVTP1` payload using an activity/stall-aware watchdog so slow remote links
+ * never time out while actively receiving bytes, while wedged connections fail cleanly.
+ *
+ * @param {string} arg0_url
+ *
+ * @returns {Promise<{ buffer: ArrayBuffer; headers: Headers } | null>}
+ */
+async function fetchBinaryWithStallWatchdogAsync (
+  arg0_url: string
+): Promise<{ buffer: ArrayBuffer; headers: Headers } | null> {
+  //Convert from parameters
+  let url = arg0_url
+
+  //Declare local instance variables
+  let ctrl = new AbortController()
+  let max_timer: ReturnType<typeof setTimeout> | null = null
+  let stall_timer: ReturnType<typeof setTimeout> | null = null
+
+  let clear_timers = () => {
+    if (stall_timer !== null) {
+      clearTimeout(stall_timer)
+      stall_timer = null
+    }
+    if (max_timer !== null) {
+      clearTimeout(max_timer)
+      max_timer = null
+    }
+  }
+  let reset_stall = (arg0_ms: number) => {
+    if (stall_timer !== null)
+      clearTimeout(stall_timer)
+    stall_timer = setTimeout(() => {
+      try {
+        ctrl.abort(new DOMException('Timelapse pack fetch stall timeout', 'TimeoutError'))
+      } catch {}
+    }, arg0_ms)
+  }
+
+  //Function body
+  reset_stall(DVTP_HEADER_TIMEOUT_MS)
+  max_timer = setTimeout(() => {
+    try {
+      ctrl.abort(new DOMException('Timelapse pack fetch max timeout', 'TimeoutError'))
+    } catch {}
+  }, DVTP_MAX_TOTAL_TIMEOUT_MS)
+
+  try {
+    let resp = await fetch(url, { signal: ctrl.signal })
+    if (!resp.ok)
+      return null
+
+    reset_stall(DVTP_STALL_TIMEOUT_MS)
+    if (!resp.body) {
+      let ab = await resp.arrayBuffer()
+      return { buffer: ab, headers: resp.headers }
+    }
+
+    let chunks: Uint8Array[] = []
+    let reader = resp.body.getReader()
+    let total_bytes = 0
+    for (; ; ) {
+      let step = await reader.read()
+      if (step.value && step.value.byteLength > 0) {
+        reset_stall(DVTP_STALL_TIMEOUT_MS)
+        chunks.push(step.value)
+        total_bytes += step.value.byteLength
+      }
+      if (step.done)
+        break
+    }
+
+    let out = new Uint8Array(total_bytes)
+    let off = 0
+    for (let i = 0; i < chunks.length; i++) {
+      out.set(chunks[i], off)
+      off += chunks[i].byteLength
+    }
+    return { buffer: out.buffer, headers: resp.headers }
+  } catch {
+    return null
+  } finally {
+    clear_timers()
+  }
+}
 
 
 /**
@@ -213,8 +304,16 @@ function ensureManifestAsync (arg0_layer_id: string): Promise<DvtpClientManifest
     return st.manifestPromise
 
   let p = (async () => {
+    let ctrl = new AbortController()
+    let timer = setTimeout(() => {
+      try {
+        ctrl.abort(new DOMException('Timelapse manifest timeout', 'TimeoutError'))
+      } catch {}
+    }, DVTP_META_TIMEOUT_MS)
     try {
-      let resp = await fetch(`/api/raster/timelapse_pack?layer=${encodeURIComponent(arg0_layer_id)}&meta=1`)
+      let resp = await fetch(`/api/raster/timelapse_pack?layer=${encodeURIComponent(arg0_layer_id)}&meta=1`, {
+        signal: ctrl.signal,
+      })
       if (!resp.ok) {
         let is_rebuilding = false
         try {
@@ -224,9 +323,10 @@ function ensureManifestAsync (arg0_layer_id: string): Promise<DvtpClientManifest
         st.missingUntilMs = Date.now() + (is_rebuilding ? REBUILDING_BACKOFF_MS : MISSING_BACKOFF_MS)
         return null
       }
-      let json = (await resp.json()) as DvtpClientManifest
+      let json = (await resp.json()) as DvtpClientManifest & { rebuilding?: boolean }
       if (!json || !json.available || !Array.isArray(json.frames) || json.frames.length === 0) {
-        st.missingUntilMs = Date.now() + MISSING_BACKOFF_MS
+        let is_rebuilding = Boolean(json?.rebuilding)
+        st.missingUntilMs = Date.now() + (is_rebuilding ? REBUILDING_BACKOFF_MS : MISSING_BACKOFF_MS)
         return null
       }
       st.missingUntilMs = 0
@@ -238,6 +338,7 @@ function ensureManifestAsync (arg0_layer_id: string): Promise<DvtpClientManifest
     } catch {
       return null
     } finally {
+      clearTimeout(timer)
       st.manifestPromise = null
     }
   })()
@@ -325,10 +426,12 @@ function ensureBaseRasterAsync (
   let p = (async () => {
     try {
       let v_param = manifest.pack_version ? `&v=${encodeURIComponent(manifest.pack_version)}` : ''
-      let resp = await fetch(`/api/raster/timelapse_pack?layer=${encodeURIComponent(manifest.layer)}&base=1${v_param}`)
-      if (!resp.ok)
+      let fetched = await fetchBinaryWithStallWatchdogAsync(
+        `/api/raster/timelapse_pack?layer=${encodeURIComponent(manifest.layer)}&base=1${v_param}`
+      )
+      if (!fetched)
         return null
-      let ab = await resp.arrayBuffer()
+      let ab = fetched.buffer
       let stripes = await decodeStripedBlobInWorkersAsync(
         new Uint8Array(ab),
         manifest.width,
@@ -434,13 +537,13 @@ function ensureBatchLoadedAsync (
   let v_param = manifest.pack_version ? `&v=${encodeURIComponent(manifest.pack_version)}` : ''
   let p = (async () => {
     try {
-      let resp = await fetch(
+      let fetched = await fetchBinaryWithStallWatchdogAsync(
         `/api/raster/timelapse_pack?layer=${encodeURIComponent(manifest.layer)}&start_idx=${start_idx}&count=${count}${v_param}`
       )
-      if (!resp.ok)
+      if (!fetched)
         return
-      let base_off = parseInt(resp.headers.get('x-dvtp-base-offset') || '0', 10) || 0
-      let ab = await resp.arrayBuffer()
+      let base_off = parseInt(fetched.headers.get('x-dvtp-base-offset') || '0', 10) || 0
+      let ab = fetched.buffer
       let u8 = new Uint8Array(ab)
       for (let i = start_idx; i < end_idx; i++) {
         let fm = manifest.frames[i]
@@ -761,64 +864,131 @@ export function warmTimelapsePackLookahead (arg0_layer_id: string, arg1_current_
 
 /**
  * Synchronous O(1) lookup of a pre-decoded `DVTP1` timelapse frame (< 0,02 ms).
- * Automatically pumps lookahead pre-decoding on hit.
+ * Automatically pumps lookahead pre-decoding on hit when requested.
  *
  * @param {string} arg0_layer_id
  * @param {number} arg1_year
+ * @param {{ warmLookahead?: boolean }} [arg2_options]
  *
  * @returns {DecodedRaster | null}
  */
-export function getTimelapsePackFrameSync (arg0_layer_id: string, arg1_year: number): DecodedRaster | null {
-  let st = layer_states.get(arg0_layer_id)
+export function getTimelapsePackFrameSync (
+  arg0_layer_id: string,
+  arg1_year: number,
+  arg2_options?: { warmLookahead?: boolean }
+): DecodedRaster | null {
+  //Convert from parameters
+  let layer_id = arg0_layer_id
+  let options = arg2_options || {}
+  let year = arg1_year
+
+  //Declare local instance variables
+  let st = layer_states.get(layer_id)
+
+  //Guard clauses
   if (!st || st.missingUntilMs > Date.now() || !st.manifest)
     return null
-  let hit = st.decodedByYear.get(arg1_year) || null
+
+  //Function body
+  let hit = st.decodedByYear.get(year) || null
   if (hit) {
-    //Touch LRU + keep next 6 frames pre-decoded ahead
-    st.decodedByYear.delete(arg1_year)
-    st.decodedByYear.set(arg1_year, hit)
-    warmTimelapsePackLookahead(arg0_layer_id, arg1_year)
+    //Touch LRU + keep next frames pre-decoded ahead during playback
+    st.decodedByYear.delete(year)
+    st.decodedByYear.set(year, hit)
+    if (options.warmLookahead !== false)
+      warmTimelapsePackLookahead(layer_id, year)
     return hit
   }
+
+  //Return statement
   return null
 }
 
 
 /**
  * Fetches and decodes a keyframe via the layer's `DVTP1` timelapse pack if available,
- * returning `null` cleanly when no `.dvtp` pack exists so callers fall back to `/api/raster/bin`.
+ * returning `null` cleanly when no `.dvtp` pack exists (or when paused without cached pack data)
+ * so single-frame clicks use fast progressive `/api/raster/bin` streaming instead of downloading
+ * multi-frame 32-keyframe batches.
  *
  * @param {string} arg0_layer_id
  * @param {number} arg1_year
+ * @param {{ allowNetworkLoad?: boolean; signal?: AbortSignal }} [arg2_options]
  *
  * @returns {Promise<DecodedRaster | null>}
  */
 export async function fetchTimelapsePackFrameAsync (
   arg0_layer_id: string,
-  arg1_year: number
+  arg1_year: number,
+  arg2_options?: { allowNetworkLoad?: boolean; signal?: AbortSignal }
 ): Promise<DecodedRaster | null> {
+  //Convert from parameters
   let layer_id = arg0_layer_id
+  let options = arg2_options || {}
   let year = arg1_year
+
+  //Declare local instance variables
+  let allow_network_load = Boolean(options.allowNetworkLoad)
+  let signal = options.signal
   let st = getOrCreateLayerState(layer_id)
 
-  if (st.missingUntilMs > Date.now())
+  //Guard clauses
+  if (signal?.aborted || st.missingUntilMs > Date.now())
     return null
 
-  let sync_hit = getTimelapsePackFrameSync(layer_id, year)
+  let sync_hit = getTimelapsePackFrameSync(layer_id, year, { warmLookahead: allow_network_load })
   if (sync_hit)
     return sync_hit
 
-  let manifest = await ensureManifestAsync(layer_id)
-  if (!manifest)
+  //When paused (single click), only decode from already-loaded pack buffers; otherwise let /api/raster/bin stream a single frame
+  if (!allow_network_load) {
+    if (!st.manifest)
+      return null
+    let cached_idx = st.yearToIdx.get(year)
+    if (cached_idx === undefined)
+      return null
+    let fm = st.manifest.frames[cached_idx]
+    if (!fm)
+      return null
+    let can_decode_locally = (st.manifest.mode === DVTP_MODE_F32_BASE_I16_DELTA)
+      ? Boolean(st.baseRaster && (fm.flags === DVTP_FLAG_IDENTITY_BASE || st.compressedByIdx.has(cached_idx)))
+      : st.compressedByIdx.has(cached_idx)
+    if (!can_decode_locally)
+      return null
+    return decodeFrameByIdxAsync(st, st.manifest, cached_idx)
+  }
+
+  //Function body
+  let race_with_signal = async <T>(arg0_promise: Promise<T>): Promise<T | null> => {
+    if (!signal)
+      return arg0_promise
+    if (signal.aborted)
+      return null
+    let on_abort: (() => void) | null = null
+    let abort_p = new Promise<null>((arg0_resolve) => {
+      on_abort = () => arg0_resolve(null)
+      signal.addEventListener('abort', on_abort, { once: true })
+    })
+    try {
+      return await Promise.race([arg0_promise, abort_p])
+    } finally {
+      if (on_abort)
+        signal.removeEventListener('abort', on_abort)
+    }
+  }
+
+  let manifest = await race_with_signal(ensureManifestAsync(layer_id))
+  if (!manifest || signal?.aborted)
     return null
 
   let idx = st.yearToIdx.get(year)
   if (idx === undefined)
     return null
 
-  let raster = await decodeFrameByIdxAsync(st, manifest, idx)
-  if (raster)
+  let raster = await race_with_signal(decodeFrameByIdxAsync(st, manifest, idx))
+  if (raster && !signal?.aborted)
     warmTimelapsePackLookahead(layer_id, year)
 
+  //Return statement
   return raster
 }

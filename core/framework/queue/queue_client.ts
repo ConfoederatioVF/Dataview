@@ -8,6 +8,7 @@ import type { QueuePublicStatus } from '@common/queue/queue_types.ts'
 
 export type { QueuePublicStatus }
 
+let queue_admitted_listeners = new Set<() => void>()
 let queue_listeners = new Set<(arg0_status: QueuePublicStatus) => void>()
 
 
@@ -81,6 +82,22 @@ export async function leaveQueueAsync (
 
 
 /**
+ * Dispatches an admission notification when a previously held queue overlay clears
+ * so active mapmodes can automatically retry fetches interrupted by HTTP 503.
+ *
+ * @returns {void}
+ */
+export function notifyQueueAdmitted (): void {
+  //Function body
+  queue_admitted_listeners.forEach((arg0_fn) => {
+    try {
+      arg0_fn()
+    } catch {}
+  })
+}
+
+
+/**
  * Dispatches a `QueuePublicStatus` payload to subscribed in-app queue overlays (e.g. on HTTP 503 `QUEUE_REQUIRED`).
  *
  * @param {QueuePublicStatus} arg0_status
@@ -134,6 +151,30 @@ export async function sendQueueHeartbeatAsync (
     }
   } catch {
     return { ok: false }
+  }
+}
+
+
+/**
+ * Subscribes to queue admission recovery notifications (fired when a held session is admitted)
+ * and returns an unsubscribe handle.
+ *
+ * @param {() => void} arg0_listener
+ *
+ * @returns {() => void}
+ */
+export function subscribeQueueAdmitted (
+  arg0_listener: () => void
+): () => void {
+  //Convert from parameters
+  let listener = arg0_listener
+
+  //Function body
+  queue_admitted_listeners.add(listener)
+
+  //Return statement
+  return () => {
+    queue_admitted_listeners.delete(listener)
   }
 }
 

@@ -1073,14 +1073,15 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
           {/* Popped-out Draggable, Resizable Adjust Position Window */}
           <AdjustPositionWindow
             anchorPos={{
-              x: Math.max(16, window_w - 316 - Math.max(top_right_taken, 44) - UI_LAYOUT.gap),
-              y: Math.max(52, is_mobile ? Math.max(54, top_right_clearance) : top_right_clearance),
+              x: Math.max(16, window_w - UI_LAYOUT.adjustPositionWidth - Math.max(top_right_taken, 44) - UI_LAYOUT.gap),
+              y: is_mobile ? Math.max(54, top_right_clearance) : top_right_clearance,
             }}
             isMobile={is_mobile}
             isOpen={adjust_position_open && ui_visible && !is_timelapse_exporting && !is_og_capture}
             onClose={() => set_adjust_position_open(false)}
             onResetView={on_double_click}
             projection={projection}
+            topRightClearance={top_right_clearance}
           />
 
           {/* Map Display Settings Flyout Panel */}

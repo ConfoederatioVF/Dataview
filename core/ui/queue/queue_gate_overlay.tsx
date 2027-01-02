@@ -15,6 +15,7 @@ import { useAuth } from '@framework/auth/use_auth'
 import {
   fetchQueueStatusAsync,
   leaveQueueAsync,
+  notifyQueueAdmitted,
   sendQueueHeartbeatAsync,
   subscribeQueueRequired,
   type QueuePublicStatus,
@@ -45,6 +46,7 @@ export let QueueGateOverlay: React.FC = function () {
   let [initial_pos, set_initial_pos] = useState<number>(0)
   let [queue_status, set_queue_status] = useState<QueuePublicStatus | null>(null)
   let mode_ref = useRef<QueuePublicStatus['mode']>('auto')
+  let was_held_ref = useRef<boolean>(false)
 
   let can_user_bypass = Boolean(user && (user.can_bypass_queue || user.is_owner || user.has_admin_access))
   let is_held = Boolean(
@@ -52,6 +54,13 @@ export let QueueGateOverlay: React.FC = function () {
     queue_status &&
     (queue_status.status === 'waiting' || queue_status.status === 'full')
   )
+
+  //Notify active data pipelines when transitioning from held -> admitted so 503-interrupted layers recover automatically
+  useEffect(() => {
+    if (was_held_ref.current && !is_held)
+      notifyQueueAdmitted()
+    was_held_ref.current = is_held
+  }, [is_held])
 
   //Function body
   let apply_status = useCallback((arg0_next: QueuePublicStatus) => {

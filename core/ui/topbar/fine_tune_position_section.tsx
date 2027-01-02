@@ -351,7 +351,7 @@ export let FineTunePositionSection: React.FC<FineTunePositionSectionProps> = fun
         className="w-full h-8 px-2.5 flex items-center justify-between text-[var(--body-font-size)] font-bold text-foreground bg-muted/40 hover:bg-muted/70 transition-colors cursor-pointer select-none"
       >
         <div className="flex items-center gap-1.5 min-w-0">
-          <Icon name="my_location" size={14} className="text-primary shrink-0" />
+          <Icon name="my_location" size={14} className="text-foreground shrink-0" />
           <span className="truncate">{t.infoPanel.fineTunePosition || 'Adjust Position'}</span>
         </div>
         <div className="flex items-center gap-1 shrink-0">

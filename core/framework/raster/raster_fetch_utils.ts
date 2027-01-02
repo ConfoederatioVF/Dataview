@@ -1,3 +1,11 @@
+/**
+ * Resilient HTTP raster keyframe loader with subscriber-counted in-flight coalescing,
+ * activity-aware stall watchdogs, bounded multi-select composite concurrency, and automatic
+ * transient retry / fallback handling.
+ *
+ * @module core/framework/raster/raster_fetch_utils
+ */
+
 import {
   DataFormat,
   DecodedRaster,
@@ -8,376 +16,50 @@ import {
 } from '@/framework/geopng/decoder'
 import { decodeDvrsResponseStreamAsync } from '@/framework/geopng/dvrs_v2_stream_decoder'
 import { interpolateRasters } from '@/framework/geopng/interpolate'
-import { estimateRasterMemoryBytes } from '@/framework/geopng/raster_pixel_utils'
+import {
+  createStallWatchdogSignal,
+  cullRasterCache,
+  delayWithAbortAsync,
+  getSelectorCombinations,
+  hasRasterCacheHeadroom,
+  putRasterCacheEntry,
+  readResponseArrayBufferWithProgressAsync,
+  resolveSyncPlaybackRaster,
+  setGlobalMultiRasterPreserveKeys,
+  shiftRasterNorth,
+} from './raster_cache_utils'
 import { fetchTimelapsePackFrameAsync, getTimelapsePackFrameSync } from './timelapse_pack_client'
 
-/**
- * Computes Cartesian product of selector choices.
- *
- * @param {Record<string, string | string[]>} arg0_selectors
- *
- * @returns {Array<Record<string, string>>}
- */
-export function getSelectorCombinations (
-  arg0_selectors: Record<string, string | string[]>
-): Array<Record<string, string>> {
-  //Convert from parameters
-  let selectors = arg0_selectors
-
-  //Declare local instance variables
-  let combinations: Array<Record<string, string>> = [{}]
-  let keys = Object.keys(selectors)
-
-  //Function body
-  for (let i = 0; i < keys.length; i++) {
-    let k = keys[i]
-    let raw_val = selectors[k]
-    let val_array = Array.isArray(raw_val) ? raw_val : [raw_val]
-    if (val_array.length === 0)
-      continue
-
-    let next_combinations: Array<Record<string, string>> = []
-    for (let x = 0; x < combinations.length; x++) {
-      let current = combinations[x]
-      for (let y = 0; y < val_array.length; y++) {
-        let v = val_array[y]
-        next_combinations.push({
-          ...current,
-          [k]: v,
-        })
-      }
-    }
-    combinations = next_combinations
-  }
-
-  //Return statement
-  return combinations
-}
-
-/**
- * Shifts a decoded raster vertically north by the specified number of pixels.
- *
- * @param {DecodedRaster} arg0_raster
- * @param {number} arg1_pixels
- *
- * @returns {DecodedRaster}
- */
-export function shiftRasterNorth (
-  arg0_raster: DecodedRaster,
-  arg1_pixels: number
-): DecodedRaster {
-  //Convert from parameters
-  let pixels = Math.max(0, Math.round(arg1_pixels))
-  let raster = arg0_raster
-
-  //Guard clauses
-  if (pixels === 0)
-    return raster
-
-  //Declare local instance variables
-  let dst_data: Float32Array
-  let h = raster.height
-  let src_data = raster.data
-  let w = raster.width
-
-  //Function body
-  dst_data = new Float32Array(w*h)
-  dst_data.fill(NaN)
-
-  for (let r = 0; r < h; r++) {
-    let src_r = r + pixels
-    if (src_r < h) {
-      let dst_offset = r*w
-      let src_offset = src_r*w
-      for (let c = 0; c < w; c++)
-        dst_data[dst_offset + c] = src_data[src_offset + c]
-    }
-  }
-
-  //Return statement
-  return buildDecodedRasterResult(
-    dst_data,
-    w,
-    h,
-    raster.min,
-    raster.max,
-    raster.mean,
-    raster.stdDev,
-    raster.validCount,
-    raster.totalCells
-  )
-}
-
-let global_active_raster_count = 1
-let global_multi_raster_preserve_keys = new Set<string>()
-
-/**
- * Registers the set of live/lookahead cache keys belonging to all simultaneously enabled rasters
- * so cache culling triggered by one raster never evicts another stacked raster's active frame.
- *
- * @param {string[]} arg0_keys
- * @param {number} [arg1_active_raster_count=1]
- *
- * @returns {void}
- */
-export function setGlobalMultiRasterPreserveKeys (
-  arg0_keys: string[],
-  arg1_active_raster_count?: number
-): void {
-  //Convert from parameters
-  let active_count = Math.max(1, Math.min(4, Math.round(arg1_active_raster_count ?? 1)))
-  let keys = arg0_keys || []
-
-  //Function body
-  global_active_raster_count = active_count
-  global_multi_raster_preserve_keys.clear()
-  for (let i = 0; i < keys.length; i++)
-    if (keys[i])
-      global_multi_raster_preserve_keys.add(keys[i])
-}
-
-/**
- * Computes the dynamic in-memory raster cache entry and byte ceilings for the current heap
- * pressure and stacked raster count.
- *
- * @param {boolean} arg0_is_playing
- * @param {number} [arg1_active_layer_count]
- *
- * @returns {{ active_count: number; is_memory_pressured: boolean; max_full_bytes: number; max_full_entries: number; max_lod0_entries: number }}
- */
-function getRasterCacheLimits (
-  arg0_is_playing: boolean,
-  arg1_active_layer_count?: number
-): {
-  active_count: number
-  is_memory_pressured: boolean
-  max_full_bytes: number
-  max_full_entries: number
-  max_lod0_entries: number
-} {
-  //Convert from parameters
-  let active_count = Math.max(1, Math.min(4, Math.round(arg1_active_layer_count ?? global_active_raster_count)))
-  let is_playing = Boolean(arg0_is_playing)
-
-  //Declare local instance variables
-  let base_full_entries: number
-  let is_memory_pressured = false
-  let max_full_bytes: number
-  let max_full_entries: number
-  let max_lod0_entries: number
-  let memory_info = (performance as any)?.memory
-
-  //Function body
-  if (memory_info && memory_info.jsHeapSizeLimit > 0) {
-    let heap_ratio = memory_info.usedJSHeapSize/memory_info.jsHeapSizeLimit
-    if (heap_ratio > 0.6)
-      is_memory_pressured = true
-  }
-
-  base_full_entries = is_playing ? (is_memory_pressured ? 3 : 5) : (is_memory_pressured ? 4 : 10)
-  max_full_entries = base_full_entries*active_count
-  max_full_bytes = (is_memory_pressured ? 96 : (is_playing ? 224 : 320))*1024*1024
-  max_lod0_entries = is_memory_pressured ? 30 : 90
-
-  //Return statement
-  return {
-    active_count,
-    is_memory_pressured,
-    max_full_bytes,
-    max_full_entries,
-    max_lod0_entries,
-  }
-}
-
-
-/**
- * Returns whether `arg0_cache` has entry and byte headroom below its dynamic culling limits
- * to retain an additional speculative lookahead frame without evicting earlier lookahead entries.
- *
- * @param {Map<string, DecodedRaster>} arg0_cache
- * @param {boolean} [arg1_is_playing=false]
- * @param {number} [arg2_active_layer_count]
- *
- * @returns {boolean}
- */
-export function hasRasterCacheHeadroom (
-  arg0_cache: Map<string, DecodedRaster>,
-  arg1_is_playing?: boolean,
-  arg2_active_layer_count?: number
-): boolean {
-  //Convert from parameters
-  let active_layer_count = arg2_active_layer_count
-  let cache = arg0_cache
-  let is_playing = Boolean(arg1_is_playing)
-
-  //Declare local instance variables
-  let full_count = 0
-  let limits = getRasterCacheLimits(is_playing, active_layer_count)
-  let speculative_margin_bytes = 16*1024*1024
-  let total_full_bytes = 0
-
-  //Function body
-  for (let [k, raster] of cache.entries()) {
-    if (k.startsWith('raw:') || k.endsWith(':lod0'))
-      continue
-    full_count++
-    total_full_bytes += estimateRasterMemoryBytes(raster)
-  }
-
-  //Return statement
-  return (full_count + 1) <= limits.max_full_entries && (total_full_bytes + speculative_margin_bytes) <= limits.max_full_bytes
-}
-
-
-/**
- * Culls the in-memory raster cache dynamically based on memory pressure and active stacked raster count.
- *
- * @param {Map<string, DecodedRaster>} arg0_cache
- * @param {string | string[]} [arg1_preserve_keys]
- * @param {boolean} [arg2_is_playing=false]
- * @param {number} [arg3_active_layer_count]
- *
- * @returns {void}
- */
-export function cullRasterCache (
-  arg0_cache: Map<string, DecodedRaster>,
-  arg1_preserve_keys?: string | string[],
-  arg2_is_playing?: boolean,
-  arg3_active_layer_count?: number
-): void {
-  //Convert from parameters
-  let active_layer_count = arg3_active_layer_count
-  let cache = arg0_cache
-  let is_playing = Boolean(arg2_is_playing)
-  let preserve_keys_raw = arg1_preserve_keys
-
-  //Declare local instance variables
-  let limits = getRasterCacheLimits(is_playing, active_layer_count)
-  let max_allowed_entries: number
-  let max_full_bytes = limits.max_full_bytes
-  let max_full_entries = limits.max_full_entries
-  let max_lod0_entries = limits.max_lod0_entries
-  let min_required: number
-  let preserve_set = new Set<string>()
-
-  //Function body
-  if (typeof preserve_keys_raw === 'string') {
-    preserve_set.add(preserve_keys_raw)
-  } else if (Array.isArray(preserve_keys_raw)) {
-    for (let i = 0; i < preserve_keys_raw.length; i++)
-      preserve_set.add(preserve_keys_raw[i])
-  }
-  global_multi_raster_preserve_keys.forEach((arg0_k) => preserve_set.add(arg0_k))
-
-  min_required = Math.max(1, preserve_set.size)
-  max_allowed_entries = Math.max(max_full_entries, min_required)
-
-  let full_keys: string[] = []
-  let lod0_keys: string[] = []
-  let raw_keys: string[] = []
-  let total_full_bytes = 0
-  for (let k of cache.keys()) {
-    if (k.startsWith('raw:'))
-      raw_keys.push(k)
-    else if (k.endsWith(':lod0'))
-      lod0_keys.push(k)
-    else {
-      full_keys.push(k)
-      total_full_bytes += estimateRasterMemoryBytes(cache.get(k))
-    }
-  }
-
-  //Evict raw covariates first if full cache is over budget
-  if ((full_keys.length + raw_keys.length) > max_allowed_entries || total_full_bytes > max_full_bytes) {
-    let excess_raw = (full_keys.length + raw_keys.length) - max_allowed_entries
-    for (let i = 0; i < raw_keys.length && (excess_raw > 0 || total_full_bytes > max_full_bytes); i++) {
-      let k = raw_keys[i]
-      if (!preserve_set.has(k)) {
-        cache.delete(k)
-        excess_raw--
-      }
-    }
-  }
-
-  //Keep heavy 4K full-resolution entries strictly bounded by both entry count AND actual ArrayBuffer bytes
-  if (full_keys.length > max_allowed_entries || total_full_bytes > max_full_bytes) {
-    let rem_full = full_keys.length
-    for (let i = 0; i < full_keys.length && (rem_full > max_allowed_entries || total_full_bytes > max_full_bytes); i++) {
-      let k = full_keys[i]
-      if (!preserve_set.has(k)) {
-        let entry_bytes = estimateRasterMemoryBytes(cache.get(k))
-        cache.delete(k)
-        rem_full--
-        total_full_bytes = Math.max(0, total_full_bytes - entry_bytes)
-      }
-    }
-  }
-
-  //Keep tiny 540x270 LOD0 playback frames resident up to max_lod0_entries (~45 MB for 80 frames)
-  if (lod0_keys.length > max_lod0_entries) {
-    let excess_lod0 = lod0_keys.length - max_lod0_entries
-    for (let i = 0; i < lod0_keys.length && excess_lod0 > 0; i++) {
-      let k = lod0_keys[i]
-      if (!preserve_set.has(k)) {
-        cache.delete(k)
-        excess_lod0--
-      }
-    }
-  }
-}
-
-
-/**
- * Inserts or refreshes an entry in `arg0_cache` and immediately enforces bounded entry and byte limits
- * so synchronous `DVTP1` timelapse pack hits can never grow `raster_cache_ref` unboundedly.
- *
- * @param {Map<string, DecodedRaster>} arg0_cache
- * @param {string} arg1_key
- * @param {DecodedRaster} arg2_raster
- * @param {string | string[]} [arg3_preserve_keys]
- * @param {boolean} [arg4_is_playing=false]
- * @param {number} [arg5_active_layer_count]
- *
- * @returns {void}
- */
-export function putRasterCacheEntry (
-  arg0_cache: Map<string, DecodedRaster>,
-  arg1_key: string,
-  arg2_raster: DecodedRaster,
-  arg3_preserve_keys?: string | string[],
-  arg4_is_playing?: boolean,
-  arg5_active_layer_count?: number
-): void {
-  //Convert from parameters
-  let active_count = arg5_active_layer_count
-  let cache = arg0_cache
-  let is_playing = Boolean(arg4_is_playing)
-  let key = arg1_key
-  let preserve_keys = arg3_preserve_keys
-  let raster = arg2_raster
-
-  //Function body
-  if (cache.has(key))
-    cache.delete(key)
-  cache.set(key, raster)
-  cullRasterCache(cache, preserve_keys ?? key, is_playing, active_count)
+export {
+  createStallWatchdogSignal,
+  cullRasterCache,
+  getSelectorCombinations,
+  hasRasterCacheHeadroom,
+  putRasterCacheEntry,
+  resolveSyncPlaybackRaster,
+  setGlobalMultiRasterPreserveKeys,
+  shiftRasterNorth,
 }
 
 interface InFlightRasterFetch {
+  controller: AbortController
+  lastActivityAt: number
   promise: Promise<DecodedRaster | null>
-  signal?: AbortSignal
-  startedAt: number
+  subscribers: number
 }
 
-let IN_FLIGHT_STALE_MS = 22000
-let RASTER_FETCH_TIMEOUT_MS = 20000
+let IN_FLIGHT_STALE_MS = 60000
+let MAX_COMPOSITE_CONCURRENCY = 4
+let RASTER_HEADER_TIMEOUT_MS = 45000
+let RASTER_MAX_TOTAL_TIMEOUT_MS = 180000
+let RASTER_STALL_TIMEOUT_MS = 25000
 let in_flight_fetches = new Map<string, InFlightRasterFetch>()
 
 if (typeof window !== 'undefined') {
   let sweepStaleInFlight = (): void => {
     let now = Date.now()
     in_flight_fetches.forEach((arg0_entry, arg1_key) => {
-      if (arg0_entry.signal?.aborted || (now - arg0_entry.startedAt) > IN_FLIGHT_STALE_MS)
+      if (arg0_entry.controller.signal.aborted || (now - arg0_entry.lastActivityAt) > IN_FLIGHT_STALE_MS)
         in_flight_fetches.delete(arg1_key)
     })
   }
@@ -389,51 +71,120 @@ if (typeof window !== 'undefined') {
 }
 if ((import.meta as any)?.hot) {
   ;(import.meta as any).hot.dispose(() => {
+    in_flight_fetches.forEach((arg0_entry) => {
+      try {
+        arg0_entry.controller.abort()
+      } catch {}
+    })
     in_flight_fetches.clear()
   })
 }
 
 
 /**
- * Combines an optional caller AbortSignal with an automatic stall watchdog timeout so dropped
- * sockets, Vite HMR reloads, or proxy stalls can never wedge a raster fetch permanently.
+ * Attaches a caller (with its own optional AbortSignal) to a subscriber-counted shared in-flight
+ * fetch entry. Aborting one caller resolves `null` only for that caller; the underlying network
+ * request is aborted strictly when the last active subscriber detaches.
  *
- * @param {AbortSignal | undefined} arg0_caller_signal
- * @param {number} arg1_timeout_ms
+ * @param {string} arg0_cache_key
+ * @param {InFlightRasterFetch} arg1_entry
+ * @param {AbortSignal | undefined} arg2_caller_signal
  *
- * @returns {{ cleanup: () => void; signal: AbortSignal }}
+ * @returns {Promise<DecodedRaster | null>}
  */
-function createWatchdogSignal (
-  arg0_caller_signal: AbortSignal | undefined,
-  arg1_timeout_ms: number
-): { cleanup: () => void; signal: AbortSignal } {
-  let ctrl = new AbortController()
-  let timer = setTimeout(() => {
-    try {
-      ctrl.abort(new DOMException('Raster fetch watchdog timeout', 'TimeoutError'))
-    } catch {}
-  }, arg1_timeout_ms)
-  let on_caller_abort = () => {
-    clearTimeout(timer)
-    try {
-      ctrl.abort(arg0_caller_signal?.reason)
-    } catch {}
+function attachInFlightSubscriber (
+  arg0_cache_key: string,
+  arg1_entry: InFlightRasterFetch,
+  arg2_caller_signal: AbortSignal | undefined
+): Promise<DecodedRaster | null> {
+  //Convert from parameters
+  let cache_key = arg0_cache_key
+  let caller_signal = arg2_caller_signal
+  let entry = arg1_entry
+
+  //Guard clauses
+  if (caller_signal?.aborted)
+    return Promise.resolve(null)
+
+  //Function body
+  entry.subscribers++
+  if (!caller_signal) {
+    return entry.promise.finally(() => {
+      entry.subscribers = Math.max(0, entry.subscribers - 1)
+    })
   }
-  if (arg0_caller_signal) {
-    if (arg0_caller_signal.aborted)
-      on_caller_abort()
-    else
-      arg0_caller_signal.addEventListener('abort', on_caller_abort, { once: true })
-  }
-  return {
-    cleanup: () => {
-      clearTimeout(timer)
-      if (arg0_caller_signal)
-        arg0_caller_signal.removeEventListener('abort', on_caller_abort)
-    },
-    signal: ctrl.signal,
+
+  //Return statement
+  return new Promise<DecodedRaster | null>((arg0_resolve) => {
+    let settled = false
+
+    let detach = (arg0_should_abort_shared: boolean): void => {
+      if (settled)
+        return
+      settled = true
+      caller_signal.removeEventListener('abort', on_abort)
+      entry.subscribers = Math.max(0, entry.subscribers - 1)
+      if (arg0_should_abort_shared && entry.subscribers === 0) {
+        if (in_flight_fetches.get(cache_key) === entry)
+          in_flight_fetches.delete(cache_key)
+        try {
+          entry.controller.abort()
+        } catch {}
+      }
+    }
+
+    let on_abort = (): void => {
+      detach(true)
+      arg0_resolve(null)
+    }
+
+    caller_signal.addEventListener('abort', on_abort, { once: true })
+    entry.promise.then(
+      (arg0_val) => {
+        if (settled)
+          return
+        detach(false)
+        arg0_resolve(arg0_val)
+      },
+      () => {
+        if (settled)
+          return
+        detach(false)
+        arg0_resolve(null)
+      }
+    )
+  })
+}
+
+
+/**
+ * Checks whether an HTTP 503 response represents a Dataview queue gate hold (`QUEUE_REQUIRED`/`QUEUE_FULL`)
+ * so callers stop retrying immediately until the Queue Gate Overlay emits an admission event.
+ *
+ * @param {Response} arg0_resp
+ *
+ * @returns {Promise<boolean>}
+ */
+async function isQueueGateResponseAsync (arg0_resp: Response): Promise<boolean> {
+  //Convert from parameters
+  let resp = arg0_resp
+
+  //Guard clauses
+  if (resp.status !== 503)
+    return false
+  let ct = resp.headers.get('content-type') || ''
+  if (!ct.includes('application/json'))
+    return false
+
+  //Function body
+  try {
+    let parsed = await resp.clone().json()
+    return Boolean(parsed && (parsed.code === 'QUEUE_REQUIRED' || parsed.code === 'QUEUE_FULL'))
+  } catch {
+    return false
   }
 }
+
 
 /**
  * Fetches and decodes a single GeoPNG raster from backend API.
@@ -448,6 +199,10 @@ function createWatchdogSignal (
  * @param {AbortSignal} [arg7_signal]
  * @param {boolean} [arg8_can_be_uninhabited]
  * @param {number} [arg9_threshold]
+ * @param {'0' | 'full'} [arg10_lod]
+ * @param {boolean} [arg11_enable_direct_gpu]
+ * @param {'high' | 'low'} [arg12_priority]
+ * @param {boolean} [arg13_allow_timelapse_network]
  *
  * @returns {Promise<DecodedRaster | null>}
  */
@@ -464,9 +219,11 @@ export async function fetchSingleDecodedRasterAsync (
   arg9_threshold?: number,
   arg10_lod?: '0' | 'full',
   arg11_enable_direct_gpu?: boolean,
-  arg12_priority?: 'high' | 'low'
+  arg12_priority?: 'high' | 'low',
+  arg13_allow_timelapse_network?: boolean
 ): Promise<DecodedRaster | null> {
   //Convert from parameters
+  let allow_timelapse_network = Boolean(arg13_allow_timelapse_network)
   let cache = arg4_cache
   let can_be_uninhabited = Boolean(arg8_can_be_uninhabited)
   let enable_direct_gpu = arg11_enable_direct_gpu !== false
@@ -480,11 +237,11 @@ export async function fetchSingleDecodedRasterAsync (
   let signal = arg7_signal
   let threshold = (arg9_threshold !== undefined) ? Number(arg9_threshold) : undefined
   let year = arg1_year
+  void arg10_lod
 
   //Declare local instance variables
   let base_cache_key: string
   let cache_key: string
-  let pending_promise: Promise<DecodedRaster | null> | null = null
   let po_key = typeof pixel_offset === 'number'
     ? `po${pixel_offset}`
     : (pixel_offset && typeof pixel_offset === 'object' && pixel_offset.covariate
@@ -504,9 +261,9 @@ export async function fetchSingleDecodedRasterAsync (
     return cache.get(base_cache_key)!
 
   if (!has_selectors && !pixel_offset) {
-    let tp_sync = getTimelapsePackFrameSync(layer_id, year)
+    let tp_sync = getTimelapsePackFrameSync(layer_id, year, { warmLookahead: allow_timelapse_network })
     if (tp_sync) {
-      putRasterCacheEntry(cache, cache_key, tp_sync, cache_key, true)
+      putRasterCacheEntry(cache, cache_key, tp_sync, cache_key, allow_timelapse_network)
       return tp_sync
     }
   }
@@ -516,25 +273,38 @@ export async function fetchSingleDecodedRasterAsync (
 
   let existing_in_flight = in_flight_fetches.get(cache_key)
   if (existing_in_flight) {
-    let is_stale = (Date.now() - existing_in_flight.startedAt) > IN_FLIGHT_STALE_MS
-    if (!existing_in_flight.signal?.aborted && !is_stale)
-      return existing_in_flight.promise
+    let is_stale = (Date.now() - existing_in_flight.lastActivityAt) > IN_FLIGHT_STALE_MS
+    if (!existing_in_flight.controller.signal.aborted && !is_stale)
+      return attachInFlightSubscriber(cache_key, existing_in_flight, signal)
     in_flight_fetches.delete(cache_key)
   }
 
-  let watchdog = createWatchdogSignal(signal, RASTER_FETCH_TIMEOUT_MS)
-  let eff_signal = watchdog.signal
+  //Function body
+  let shared_ctrl = new AbortController()
+  let entry: InFlightRasterFetch = {
+    controller: shared_ctrl,
+    lastActivityAt: Date.now(),
+    promise: null as any,
+    subscribers: 0,
+  }
+  let touch_activity = (): void => {
+    entry.lastActivityAt = Date.now()
+  }
 
-  pending_promise = (async () => {
+  let pending_promise = (async (): Promise<DecodedRaster | null> => {
     try {
-      //Ultra-fast DVTP1 Timelapse Pack path (32-frame batched sequential read + GPU base+delta for Elevation & Uint8 for Holdridge)
+      //Ultra-fast DVTP1 Timelapse Pack path (used locally from RAM when paused; streamed in batches during playback)
       if (!has_selectors && !pixel_offset && !(typeof window !== 'undefined' && (window as any).__rasterBypassRamCache)) {
-        let tp_raster = await fetchTimelapsePackFrameAsync(layer_id, year)
+        let tp_raster = await fetchTimelapsePackFrameAsync(layer_id, year, {
+          allowNetworkLoad: allow_timelapse_network,
+          signal: shared_ctrl.signal,
+        })
         if (tp_raster) {
-          cache.set(cache_key, tp_raster)
-          cullRasterCache(cache, cache_key)
+          putRasterCacheEntry(cache, cache_key, tp_raster, cache_key, allow_timelapse_network)
           return tp_raster
         }
+        if (shared_ctrl.signal.aborted)
+          return null
       }
 
       let query_params = new URLSearchParams({
@@ -562,43 +332,95 @@ export async function fetchSingleDecodedRasterAsync (
       if (typeof window !== 'undefined' && (window as any).__rasterBypassRamCache)
         bin_params.set('bypass_ram', '1')
 
-      let bin_resp: Response | null = null
-      try {
-        bin_resp = await fetch(`/api/raster/bin?${bin_params.toString()}`, { signal: eff_signal })
-      } catch (arg0_net_err: any) {
-        //Single automatic retry on transient network/HMR hiccup when caller did NOT explicitly abort
-        if (!signal?.aborted && arg0_net_err?.name !== 'AbortError') {
-          let retry_wd = createWatchdogSignal(signal, RASTER_FETCH_TIMEOUT_MS)
-          try {
-            bin_resp = await fetch(`/api/raster/bin?${bin_params.toString()}`, { signal: retry_wd.signal })
-          } catch {
-            bin_resp = null
-          } finally {
-            retry_wd.cleanup()
-          }
-        } else {
-          throw arg0_net_err
-        }
-      }
-      if (bin_resp && bin_resp.ok) {
-        let parsed = await decodeDvrsResponseStreamAsync(bin_resp, {
-          enableDirectGpuUpload: enable_direct_gpu,
-          gpuSlotId: layer_id,
-          signal: eff_signal,
+      let bin_url = `/api/raster/bin?${bin_params.toString()}`
+      let should_fallback_to_file = false
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (shared_ctrl.signal.aborted)
+          return null
+
+        let attempt_wd = createStallWatchdogSignal(shared_ctrl.signal, {
+          headerTimeoutMs: RASTER_HEADER_TIMEOUT_MS,
+          maxTotalMs: RASTER_MAX_TOTAL_TIMEOUT_MS,
+          onActivity: touch_activity,
+          stallTimeoutMs: RASTER_STALL_TIMEOUT_MS,
         })
-        if (parsed && parsed.isServerProcessed) {
-          cache.set(cache_key, parsed.raster)
-          cullRasterCache(cache, cache_key)
-          return parsed.raster
+        let retry_delay_ms = 650
+
+        try {
+          let bin_resp = await fetch(bin_url, { signal: attempt_wd.signal })
+          attempt_wd.touch()
+
+          if (bin_resp.ok) {
+            let parsed = await decodeDvrsResponseStreamAsync(bin_resp, {
+              enableDirectGpuUpload: enable_direct_gpu,
+              gpuSlotId: layer_id,
+              onProgress: () => attempt_wd.touch(),
+              signal: attempt_wd.signal,
+            })
+            if (parsed && parsed.isServerProcessed) {
+              putRasterCacheEntry(cache, cache_key, parsed.raster, cache_key, allow_timelapse_network)
+              return parsed.raster
+            }
+            if (shared_ctrl.signal.aborted)
+              return null
+            //If watchdog stalled mid-stream, retry once; if server returned non-processed payload, fall back to /api/raster/file
+            if (!attempt_wd.signal.aborted) {
+              should_fallback_to_file = true
+              break
+            }
+          } else if (bin_resp.status === 404 || bin_resp.status === 400) {
+            should_fallback_to_file = true
+            break
+          } else if (await isQueueGateResponseAsync(bin_resp)) {
+            return null
+          } else if (bin_resp.status === 429 || bin_resp.status >= 500) {
+            let retry_after = parseInt(bin_resp.headers.get('retry-after') || '', 10)
+            if (Number.isFinite(retry_after) && retry_after > 0)
+              retry_delay_ms = Math.min(3000, retry_after*1000)
+          } else {
+            return null
+          }
+        } catch (arg0_net_err: any) {
+          if (shared_ctrl.signal.aborted)
+            return null
+          if (attempt === 1 && arg0_net_err?.name !== 'AbortError' && arg0_net_err?.name !== 'TimeoutError')
+            console.warn(`[RasterFetch] Transient binary fetch error for ${layer_id}:${year}:`, arg0_net_err)
+        } finally {
+          attempt_wd.cleanup()
+        }
+
+        if (attempt === 0 && !shared_ctrl.signal.aborted) {
+          let waited = await delayWithAbortAsync(retry_delay_ms, shared_ctrl.signal)
+          if (!waited)
+            return null
         }
       }
 
-      //Legacy fallback: raw GeoPNG streaming + worker fast-png decode
-      let resp = await fetch(`/api/raster/file?${query_params.toString()}`, { signal: eff_signal })
-      if (!resp.ok)
+      if (!should_fallback_to_file || shared_ctrl.signal.aborted)
         return null
 
-      let buf = await resp.arrayBuffer()
+      //Legacy fallback: raw GeoPNG streaming + worker fast-png decode (with its own fresh stall-aware watchdog)
+      let file_wd = createStallWatchdogSignal(shared_ctrl.signal, {
+        headerTimeoutMs: RASTER_HEADER_TIMEOUT_MS,
+        maxTotalMs: RASTER_MAX_TOTAL_TIMEOUT_MS,
+        onActivity: touch_activity,
+        stallTimeoutMs: RASTER_STALL_TIMEOUT_MS,
+      })
+      let buf: ArrayBuffer | null = null
+      try {
+        let resp = await fetch(`/api/raster/file?${query_params.toString()}`, { signal: file_wd.signal })
+        file_wd.touch()
+        if (!resp.ok)
+          return null
+        buf = await readResponseArrayBufferWithProgressAsync(resp, () => file_wd.touch(), file_wd.signal)
+      } finally {
+        file_wd.cleanup()
+      }
+
+      if (!buf || shared_ctrl.signal.aborted)
+        return null
+
       let uint8 = new Uint8Array(buf)
       let is_pop_layer = (
         layer_id === 'population_total' ||
@@ -613,6 +435,8 @@ export async function fetchSingleDecodedRasterAsync (
       )
       let min_threshold = threshold !== undefined ? threshold : (is_pop_layer ? 0.01 : undefined)
       let decoded = await decodeRawGeoPngBufferAsync(uint8, format, min_threshold)
+      if (shared_ctrl.signal.aborted)
+        return null
 
       //Apply pixel offset if configured
       if (typeof pixel_offset === 'number' && pixel_offset !== 0) {
@@ -626,21 +450,33 @@ export async function fetchSingleDecodedRasterAsync (
         if (cache.has(raw_key)) {
           raw_covariate = cache.get(raw_key)!
         } else {
+          let cov_wd = createStallWatchdogSignal(shared_ctrl.signal, {
+            headerTimeoutMs: RASTER_HEADER_TIMEOUT_MS,
+            maxTotalMs: RASTER_MAX_TOTAL_TIMEOUT_MS,
+            onActivity: touch_activity,
+            stallTimeoutMs: RASTER_STALL_TIMEOUT_MS,
+          })
           try {
-            let cov_resp = await fetch(`/api/raster/file?layer=${covariate_id}&year=${year.toString()}`, { signal })
+            let cov_resp = await fetch(`/api/raster/file?layer=${covariate_id}&year=${year.toString()}`, { signal: cov_wd.signal })
+            cov_wd.touch()
             if (cov_resp.ok) {
-              let cov_buf = await cov_resp.arrayBuffer()
-              let is_cov_stadester = covariate_id === 'population_total' ||
-                covariate_id === 'population_rural' ||
-                covariate_id === 'population_urban' ||
-                covariate_id === 'population_density' ||
-                covariate_id.includes('stadester')
-              let cov_threshold = is_cov_stadester ? 0.01 : undefined
-              raw_covariate = await decodeRawGeoPngBufferAsync(new Uint8Array(cov_buf), format, cov_threshold)
-              putRasterCacheEntry(cache, raw_key, raw_covariate, [cache_key, raw_key])
+              let cov_buf = await readResponseArrayBufferWithProgressAsync(cov_resp, () => cov_wd.touch(), cov_wd.signal)
+              if (cov_buf) {
+                let is_cov_stadester = covariate_id === 'population_total' ||
+                  covariate_id === 'population_rural' ||
+                  covariate_id === 'population_urban' ||
+                  covariate_id === 'population_density' ||
+                  covariate_id.includes('stadester')
+                let cov_threshold = is_cov_stadester ? 0.01 : undefined
+                raw_covariate = await decodeRawGeoPngBufferAsync(new Uint8Array(cov_buf), format, cov_threshold)
+                putRasterCacheEntry(cache, raw_key, raw_covariate, [cache_key, raw_key])
+              }
             }
           } catch (arg0_cov_err) {
-            console.error(`Failed to fetch raw covariate ${covariate_id}:`, arg0_cov_err)
+            if (!shared_ctrl.signal.aborted)
+              console.error(`Failed to fetch raw covariate ${covariate_id}:`, arg0_cov_err)
+          } finally {
+            cov_wd.cleanup()
           }
         }
 
@@ -726,7 +562,7 @@ export async function fetchSingleDecodedRasterAsync (
           cache,
           false,
           undefined,
-          signal,
+          shared_ctrl.signal,
           true,
           threshold !== undefined ? threshold : 0.01
         )
@@ -744,32 +580,30 @@ export async function fetchSingleDecodedRasterAsync (
         }
       }
 
-      cache.set(cache_key, decoded)
-      cullRasterCache(cache, cache_key)
+      putRasterCacheEntry(cache, cache_key, decoded, cache_key, allow_timelapse_network)
       return decoded
     } catch (arg0_e: any) {
-      if (arg0_e?.name !== 'AbortError' && arg0_e?.name !== 'TimeoutError')
+      if (arg0_e?.name !== 'AbortError' && arg0_e?.name !== 'TimeoutError' && !shared_ctrl.signal.aborted)
         console.error(`Failed to fetch raster for ${layer_id} at year ${year}:`, arg0_e)
       return null
     } finally {
-      watchdog.cleanup()
-      if (in_flight_fetches.get(cache_key)?.promise === pending_promise)
+      if (in_flight_fetches.get(cache_key) === entry)
         in_flight_fetches.delete(cache_key)
     }
   })()
 
-  in_flight_fetches.set(cache_key, { promise: pending_promise, signal: eff_signal, startedAt: Date.now() })
-  if (signal) {
-    signal.addEventListener('abort', () => {
-      if (in_flight_fetches.get(cache_key)?.promise === pending_promise)
-        in_flight_fetches.delete(cache_key)
-    }, { once: true })
-  }
-  return pending_promise
+  entry.promise = pending_promise
+  in_flight_fetches.set(cache_key, entry)
+
+  //Return statement
+  return attachInFlightSubscriber(cache_key, entry, signal)
 }
+
 
 /**
  * Fetches and decodes a GeoPNG raster (or composited multi-selector sum) from backend API.
+ * Multi-select composites run with bounded concurrency and streaming accumulation so clicking
+ * "All" on high-cardinality selectors (e.g. age_sex 36 combos) never exhausts browser sockets or RAM.
  *
  * @param {string} arg0_layer_id
  * @param {number} arg1_year
@@ -781,6 +615,10 @@ export async function fetchSingleDecodedRasterAsync (
  * @param {AbortSignal} [arg7_signal]
  * @param {boolean} [arg8_can_be_uninhabited]
  * @param {number} [arg9_threshold]
+ * @param {'0' | 'full'} [arg10_lod]
+ * @param {boolean} [arg11_enable_direct_gpu]
+ * @param {'high' | 'low'} [arg12_priority]
+ * @param {boolean} [arg13_allow_timelapse_network]
  *
  * @returns {Promise<DecodedRaster | null>}
  */
@@ -797,9 +635,11 @@ export async function fetchRasterKeyframe (
   arg9_threshold?: number,
   arg10_lod?: '0' | 'full',
   arg11_enable_direct_gpu?: boolean,
-  arg12_priority?: 'high' | 'low'
+  arg12_priority?: 'high' | 'low',
+  arg13_allow_timelapse_network?: boolean
 ): Promise<DecodedRaster | null> {
   //Convert from parameters
+  let allow_timelapse_network = Boolean(arg13_allow_timelapse_network)
   let cache = arg4_cache
   let can_be_uninhabited = Boolean(arg8_can_be_uninhabited)
   let enable_direct_gpu = arg11_enable_direct_gpu !== false
@@ -813,12 +653,12 @@ export async function fetchRasterKeyframe (
   let signal = arg7_signal
   let threshold = (arg9_threshold !== undefined) ? Number(arg9_threshold) : undefined
   let year = arg1_year
+  void arg10_lod
 
   //Declare local instance variables
   let base_composite_key: string
   let combinations = has_selectors ? getSelectorCombinations(selectors) : [{}]
   let composite_cache_key: string
-  let composite_promise: Promise<DecodedRaster | null> | null = null
   let po_key = typeof pixel_offset === 'number'
     ? `po${pixel_offset}`
     : (pixel_offset && typeof pixel_offset === 'object' && pixel_offset.covariate
@@ -837,16 +677,12 @@ export async function fetchRasterKeyframe (
     : `${layer_id}:${year}:${format}:${po_key}`
   composite_cache_key = base_composite_key
 
-  //Fast path: already in cache
+  //Guard clauses
   if (cache.has(base_composite_key))
     return cache.get(base_composite_key)!
 
   if (signal?.aborted)
     return null
-
-  let existing_composite = in_flight_fetches.get(composite_cache_key)
-  if (existing_composite && !existing_composite.signal?.aborted)
-    return existing_composite.promise
 
   if (combinations.length <= 1) {
     let single_sel = combinations[0] || {}
@@ -863,88 +699,163 @@ export async function fetchRasterKeyframe (
       threshold,
       lod,
       enable_direct_gpu,
-      priority
+      priority,
+      allow_timelapse_network
     )
   }
 
-  //Multi-select Cartesian composite
-  composite_promise = (async () => {
+  let existing_composite = in_flight_fetches.get(composite_cache_key)
+  if (existing_composite) {
+    let is_stale = (Date.now() - existing_composite.lastActivityAt) > IN_FLIGHT_STALE_MS
+    if (!existing_composite.controller.signal.aborted && !is_stale)
+      return attachInFlightSubscriber(composite_cache_key, existing_composite, signal)
+    in_flight_fetches.delete(composite_cache_key)
+  }
+
+  //Function body: multi-select Cartesian composite with bounded concurrency & streaming RAM accumulation
+  let shared_ctrl = new AbortController()
+  let entry: InFlightRasterFetch = {
+    controller: shared_ctrl,
+    lastActivityAt: Date.now(),
+    promise: null as any,
+    subscribers: 0,
+  }
+
+  let composite_promise = (async (): Promise<DecodedRaster | null> => {
     try {
-      let raster_promises = combinations.map((arg0_comb) =>
-        fetchSingleDecodedRasterAsync(
-          layer_id,
-          year,
-          arg0_comb,
-          format,
-          cache,
-          has_selectors,
-          pixel_offset,
-          signal,
-          can_be_uninhabited,
-          threshold,
-          lod,
-          false,
-          priority
-        )
-      )
-      let results = await Promise.all(raster_promises)
-      let valid_rasters = results.filter((arg0_r): arg0_r is DecodedRaster => arg0_r !== null)
+      let base_full_height = 0
+      let base_full_width = 0
+      let base_height = 0
+      let base_is_lod = false
+      let base_width = 0
+      let first_raster: DecodedRaster | null = null
+      let next_idx = 0
+      let sum_data: Float32Array | null = null
+      let use_scratch_cache = combinations.length > MAX_COMPOSITE_CONCURRENCY
+      let valid_count = 0
 
-      if (valid_rasters.length === 0)
-        return null
-
-      let composite: DecodedRaster
-      if (valid_rasters.length === 1) {
-        composite = valid_rasters[0]
-      } else {
-        let base = valid_rasters[0]
-        let len = base.width*base.height
-        let sum_data = new Float32Array(len)
-
-        for (let i = 0; i < valid_rasters.length; i++) {
-          let r_data = valid_rasters[i].data
-          if (r_data.length !== len)
-            continue
-          for (let idx = 0; idx < len; idx++) {
-            let v = r_data[idx]
-            if (Number.isNaN(v)) {
-              sum_data[idx] = NaN
-            } else if (!Number.isNaN(sum_data[idx])) {
-              sum_data[idx] += v
-            }
-          }
+      let accumulate_slice = (arg0_r: DecodedRaster): void => {
+        entry.lastActivityAt = Date.now()
+        valid_count++
+        if (valid_count === 1) {
+          first_raster = arg0_r
+          base_width = arg0_r.width
+          base_height = arg0_r.height
+          base_full_width = arg0_r.fullWidth || 0
+          base_full_height = arg0_r.fullHeight || 0
+          base_is_lod = Boolean(arg0_r.isLodPreview)
+          return
         }
 
-        composite = buildDecodedRasterResult(sum_data, base.width, base.height)
-        if (base.fullWidth && base.fullHeight) {
-          composite.fullWidth = base.fullWidth
-          composite.fullHeight = base.fullHeight
-          composite.isLodPreview = Boolean(base.isLodPreview)
+        let len = base_width*base_height
+        if (!sum_data && first_raster) {
+          sum_data = new Float32Array(len)
+          let first_data = first_raster.data
+          for (let idx = 0; idx < len; idx++) {
+            let fv = first_data[idx]
+            sum_data[idx] = Number.isNaN(fv) ? NaN : fv
+          }
+          first_raster = null
+        }
+
+        if (!sum_data)
+          return
+        let r_data = arg0_r.data
+        if (r_data.length !== len)
+          return
+        for (let idx = 0; idx < len; idx++) {
+          let v = r_data[idx]
+          if (Number.isNaN(v))
+            sum_data[idx] = NaN
+          else if (!Number.isNaN(sum_data[idx]))
+            sum_data[idx] += v
         }
       }
 
-      cache.set(composite_cache_key, composite)
-      cullRasterCache(cache, composite_cache_key)
+      let worker_count = Math.min(MAX_COMPOSITE_CONCURRENCY, combinations.length)
+      let workers: Promise<void>[] = []
+      for (let w = 0; w < worker_count; w++) {
+        workers.push((async () => {
+          for (; ; ) {
+            if (shared_ctrl.signal.aborted)
+              return
+            let idx = next_idx++
+            if (idx >= combinations.length)
+              return
+            let comb = combinations[idx]
+            //Reuse existing entry from global cache if present; otherwise isolate transient slices in a scratch map
+            let comb_keys = Object.keys(comb).sort()
+            let comb_sel_part = comb_keys.map((arg0_k) => `${arg0_k}=${comb[arg0_k]}`).join(':')
+            let comb_key = comb_sel_part.length > 0
+              ? `${layer_id}:${comb_sel_part}:${year}:${format}:${po_key}`
+              : `${layer_id}:${year}:${format}:${po_key}`
+            let existing_cached = cache.get(comb_key)
+            if (existing_cached) {
+              accumulate_slice(existing_cached)
+              continue
+            }
+            let slice_cache = use_scratch_cache ? new Map<string, DecodedRaster>() : cache
+            let slice_raster = await fetchSingleDecodedRasterAsync(
+              layer_id,
+              year,
+              comb,
+              format,
+              slice_cache,
+              has_selectors,
+              pixel_offset,
+              shared_ctrl.signal,
+              can_be_uninhabited,
+              threshold,
+              lod,
+              false,
+              priority,
+              false
+            )
+            if (slice_raster && !shared_ctrl.signal.aborted)
+              accumulate_slice(slice_raster)
+            if (use_scratch_cache)
+              slice_cache.clear()
+          }
+        })())
+      }
+
+      await Promise.all(workers)
+      if (shared_ctrl.signal.aborted || valid_count === 0)
+        return null
+
+      let composite: DecodedRaster
+      if (valid_count === 1 && first_raster) {
+        composite = first_raster
+      } else if (sum_data) {
+        composite = buildDecodedRasterResult(sum_data, base_width, base_height)
+        if (base_full_width && base_full_height) {
+          composite.fullWidth = base_full_width
+          composite.fullHeight = base_full_height
+          composite.isLodPreview = base_is_lod
+        }
+      } else {
+        return null
+      }
+
+      putRasterCacheEntry(cache, composite_cache_key, composite, composite_cache_key, allow_timelapse_network)
       return composite
     } catch (arg0_err: any) {
-      if (arg0_err?.name !== 'AbortError')
+      if (arg0_err?.name !== 'AbortError' && !shared_ctrl.signal.aborted)
         console.error(`Failed to composite multi-selector raster for ${layer_id}:`, arg0_err)
       return null
     } finally {
-      if (in_flight_fetches.get(composite_cache_key)?.promise === composite_promise)
+      if (in_flight_fetches.get(composite_cache_key) === entry)
         in_flight_fetches.delete(composite_cache_key)
     }
   })()
 
-  in_flight_fetches.set(composite_cache_key, { promise: composite_promise, signal, startedAt: Date.now() })
-  if (signal) {
-    signal.addEventListener('abort', () => {
-      if (in_flight_fetches.get(composite_cache_key)?.promise === composite_promise)
-        in_flight_fetches.delete(composite_cache_key)
-    }, { once: true })
-  }
-  return composite_promise
+  entry.promise = composite_promise
+  in_flight_fetches.set(composite_cache_key, entry)
+
+  //Return statement
+  return attachInFlightSubscriber(composite_cache_key, entry, signal)
 }
+
 
 /**
  * Fetches and interpolates rasters between bounding keyframe years for arbitrary timeline years.
@@ -1031,95 +942,3 @@ export async function fetchInterpolatedRasterAsync (
   //Return statement
   return r_a || r_b || null
 }
-
-
-/**
- * Performs a synchronous render-pass cache lookup during live playback so cached keyframes swap
- * in < 0,05 ms without extra React effect churn or backward jumps on gap years.
- *
- * @param {object} arg0_opts
- *
- * @returns {{ raster: DecodedRaster; year: number } | null}
- */
-export function resolveSyncPlaybackRaster (arg0_opts: {
-  activeLayer: any
-  activeLayerId: string
-  cache: Map<string, DecodedRaster>
-  dataFormat: DataFormat
-  lastSync: { layer_sel: string; raster: DecodedRaster; year: number } | null
-  selPart: string
-  snapToKeyframes: boolean
-  timelineYear: number
-}): { layerSel: string; raster: DecodedRaster; year: number } | null {
-  //Convert from parameters
-  let active_layer = arg0_opts.activeLayer
-  let active_layer_id = arg0_opts.activeLayerId
-  let cache = arg0_opts.cache
-  let data_format = arg0_opts.dataFormat
-  let last_sync = arg0_opts.lastSync
-  let s_sel_part = arg0_opts.selPart
-  let snap_to_keyframes = arg0_opts.snapToKeyframes
-  let timeline_year = arg0_opts.timelineYear
-
-  //Declare local instance variables
-  let s_years = active_layer.available_years || active_layer.years || []
-
-  //Guard clauses
-  if (s_years.length === 0)
-    return null
-
-  //Function body
-  let sp_yr = s_years[0]
-  let sn_yr = s_years[s_years.length - 1]
-  for (let i = 0; i < s_years.length; i++) {
-    if (s_years[i] <= timeline_year)
-      sp_yr = s_years[i]
-    if (s_years[i] >= timeline_year) {
-      sn_yr = s_years[i]
-      break
-    }
-  }
-
-  let target_sync_yr = snap_to_keyframes
-    ? (Math.abs(timeline_year - sp_yr) <= Math.abs(timeline_year - sn_yr) ? sp_yr : sn_yr)
-    : sp_yr
-  let s_fmt: DataFormat = (active_layer.encoding as DataFormat) || active_layer.format || data_format
-  let s_po = active_layer.pixel_offset
-  let s_po_key = typeof s_po === 'number'
-    ? `po${s_po}`
-    : (s_po && typeof s_po === 'object' && s_po.covariate ? `po${s_po.y || 0}_${s_po.covariate}` : 'po0')
-  let s_key = s_sel_part.length > 0
-    ? `${active_layer_id}:${s_sel_part}:${target_sync_yr}:${s_fmt}:${s_po_key}`
-    : `${active_layer_id}:${target_sync_yr}:${s_fmt}:${s_po_key}`
-  let cur_layer_sel = `${active_layer_id}:${s_sel_part}`
-  let exact_hit = cache.get(s_key) || cache.get(`${s_key}:lod0`)
-  if (exact_hit)
-    return { layerSel: cur_layer_sel, raster: exact_hit, year: target_sync_yr }
-
-  let held_sync = last_sync?.layer_sel === cur_layer_sel ? last_sync : null
-  let cur_disp = held_sync && held_sync.year <= target_sync_yr ? held_sync.year : -Infinity
-  let prefix = s_sel_part.length > 0 ? `${active_layer_id}:${s_sel_part}:` : `${active_layer_id}:`
-  let suffix = `:${s_fmt}:${s_po_key}`
-  let lod_suffix = `${suffix}:lod0`
-  let best_y = cur_disp
-  let best_r: DecodedRaster | null = held_sync && held_sync.year <= target_sync_yr ? held_sync.raster : null
-  let best_is_lod = Boolean(best_r?.isLodPreview)
-
-  for (let [ck, cr] of cache.entries()) {
-    if (!ck.startsWith(prefix))
-      continue
-    let is_lod = ck.endsWith(lod_suffix)
-    if (!is_lod && !ck.endsWith(suffix))
-      continue
-    let yr_val = Number(ck.slice(prefix.length, ck.length - (is_lod ? lod_suffix.length : suffix.length)))
-    if (Number.isFinite(yr_val) && yr_val <= target_sync_yr && (yr_val > best_y || (yr_val === best_y && (!best_r || (best_is_lod && !is_lod))))) {
-      best_y = yr_val
-      best_r = cr
-      best_is_lod = is_lod
-    }
-  }
-
-  //Return statement
-  return best_r ? { layerSel: cur_layer_sel, raster: best_r, year: best_y } : null
-}
-

@@ -17,9 +17,11 @@ import {
 } from '@framework/auth/admin_client'
 import { useLocalisation } from '@localisation'
 import { resolveRoleDisplayLabel } from '@ui/account/account_messages'
+import { SensitiveBlackout, SensitiveText } from './admin_sensitive_blackout'
 
 export interface AdminSecurityAuditPanelProps {
   auditEntries: AdminAuditLogItem[]
+  blackoutSensitive?: boolean
   roles?: Record<string, AdminRoleDefinition>
   runtime: AdminRuntimeMetrics | null
   stats: AdminOverviewStats | null
@@ -86,6 +88,7 @@ function formatAuditTimestampGmt (arg0_epoch_ms: number): string {
 export let AdminSecurityAuditPanel: React.FC<AdminSecurityAuditPanelProps> = function (arg0_props) {
   //Convert from parameters
   let audit_entries = arg0_props.auditEntries
+  let blackout_sensitive = Boolean(arg0_props.blackoutSensitive)
   let roles_map = arg0_props.roles || {}
   let runtime = arg0_props.runtime
   let stats = arg0_props.stats
@@ -99,7 +102,7 @@ export let AdminSecurityAuditPanel: React.FC<AdminSecurityAuditPanelProps> = fun
       .map((arg0_r) => arg0_r.id)
     if (ordered.length > 0)
       return ordered
-    return ['owner', 'developer', 'privileged', 'member']
+    return ['owner', 'member']
   })()
 
   //Return statement
@@ -160,10 +163,14 @@ export let AdminSecurityAuditPanel: React.FC<AdminSecurityAuditPanelProps> = fun
                   <code className="px-1.5 py-0.5 bg-card border border-border text-foreground font-semibold shrink-0">
                     {arg0_entry.action}
                   </code>
-                  <span className="text-foreground truncate">{arg0_entry.summary}</span>
+                  <span className="text-foreground truncate">
+                    <SensitiveText active={blackout_sensitive} label={adm.blackoutRedacted} text={arg0_entry.summary} />
+                  </span>
                 </div>
                 <div className="text-muted-foreground shrink-0 flex items-center gap-2">
-                  <span>{arg0_entry.actor_email}</span>
+                  <SensitiveBlackout active={blackout_sensitive} kind="email" label={adm.blackoutRedacted}>
+                    <span>{arg0_entry.actor_email}</span>
+                  </SensitiveBlackout>
                   <span>·</span>
                   <span>{formatAuditTimestampGmt(arg0_entry.created_at)}</span>
                 </div>

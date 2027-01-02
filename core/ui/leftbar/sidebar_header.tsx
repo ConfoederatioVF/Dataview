@@ -242,12 +242,6 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
                 {isRoleAllowed('member') && (
                   <SelectItem value="member" className="rounded-none text-xs">{t.sidebar.toolbar.roles.member || 'Role: Member'}</SelectItem>
                 )}
-                {isRoleAllowed('privileged') && (
-                  <SelectItem value="privileged" className="rounded-none text-xs">{t.sidebar.toolbar.roles.privileged}</SelectItem>
-                )}
-                {isRoleAllowed('developer') && (
-                  <SelectItem value="developer" className="rounded-none text-xs">{t.sidebar.toolbar.roles.developer}</SelectItem>
-                )}
                 {isRoleAllowed('owner') && (
                   <SelectItem value="owner" className="rounded-none text-xs">{t.sidebar.toolbar.roles.owner || 'Role: Owner'}</SelectItem>
                 )}
@@ -255,8 +249,8 @@ export let SidebarHeader: React.FC<SidebarHeaderProps> = function (arg0_props) {
             </Select>
           )}
 
-          {/* Developer Video Export Button */}
-          {!isPublicBuild() && user_role === 'developer' && on_open_video_export && (
+          {/* Video Export Button */}
+          {!isPublicBuild() && (user_role === 'owner' || Boolean(auth_user?.effective_permissions?.includes('video_export'))) && on_open_video_export && (
             <button
               type="button"
               onClick={on_open_video_export}

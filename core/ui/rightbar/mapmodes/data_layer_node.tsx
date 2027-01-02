@@ -492,8 +492,8 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                               type="button"
                               onClick={(arg0_e) => {
                                 arg0_e.stopPropagation()
-                                if (!is_active && on_select_layer)
-                                  on_select_layer(layer.id)
+                                if (!is_active)
+                                  trigger_layer_toggle(layer.id)
                                 let all_keys = opts.map(([k]) => k)
                                 if (on_change_variable_selector)
                                   on_change_variable_selector(arg0_var_key, all_keys)
@@ -509,8 +509,8 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                           type="button"
                           onClick={(arg0_e) => {
                             arg0_e.stopPropagation()
-                            if (!is_active && on_select_layer)
-                              on_select_layer(layer.id)
+                            if (!is_active)
+                              trigger_layer_toggle(layer.id)
                             if (arg0_var_key === 'month' && layer.sync_month_with_timeline && sync_month_with_timeline && on_toggle_sync_month)
                               on_toggle_sync_month(false)
                             if (on_change_variable_selector)
@@ -536,8 +536,8 @@ export let DataLayerNode: React.FC<DataLayerNodeProps> = function (arg0_props) {
                               key={arg0_opt_key}
                               onClick={(arg0_e) => {
                                 arg0_e.stopPropagation()
-                                if (!is_active && on_select_layer)
-                                  on_select_layer(layer.id)
+                                if (!is_active)
+                                  trigger_layer_toggle(layer.id)
                                 if (arg0_var_key === 'month' && layer.sync_month_with_timeline && sync_month_with_timeline && on_toggle_sync_month)
                                   on_toggle_sync_month(false)
                                 if (on_change_variable_selector) {

@@ -18,6 +18,7 @@ let DVRS_V2_STRIPE_COUNT_OFFSET = 772
 let DVRS_V2_STRIPE_TABLE_OFFSET = 780
 let DVRS_VERSION_V1 = 1
 let DVRS_VERSION_V2 = 2
+let STRIPE_DECODE_TIMEOUT_MS = 30000
 
 interface DvrsV2HeaderMeta {
   bin_edges: number[]
@@ -46,6 +47,8 @@ interface DvrsV2HeaderMeta {
 interface PendingStripeJob {
   reject: (arg0_err: Error) => void
   resolve: (arg0_res: { isRg8?: boolean; isU8: boolean; outBuf: ArrayBuffer; rows: number; stripeIdx: number; width: number; y0: number }) => void
+  timeoutId: ReturnType<typeof setTimeout>
+  workerIdx: number
 }
 
 let next_worker_job_id = 1
@@ -184,6 +187,69 @@ function buildLazyStitchedRaster (
 
 
 /**
+ * Spawns one DVRS v2 stripe decoder Web Worker with automatic crash recovery and pending-job rejection.
+ *
+ * @param {number} arg0_worker_idx
+ *
+ * @returns {Worker}
+ */
+function createStripeWorker (arg0_worker_idx: number): Worker {
+  //Convert from parameters
+  let worker_idx = arg0_worker_idx
+
+  //Declare local instance variables
+  let w = new Worker(new URL('./dvrs_v2_stripe.worker.ts', import.meta.url), { type: 'module' })
+
+  let handle_worker_failure = (arg0_label: string, arg1_err: any) => {
+    console.error(`[DvrsV2Pool] Worker #${worker_idx} ${arg0_label}:`, arg1_err)
+    let failure_err = new Error(`Stripe worker #${worker_idx} ${arg0_label}`)
+    for (let [job_id, job] of Array.from(pending_jobs.entries())) {
+      if (job.workerIdx === worker_idx) {
+        clearTimeout(job.timeoutId)
+        pending_jobs.delete(job_id)
+        job.reject(failure_err)
+      }
+    }
+    try {
+      w.terminate()
+    } catch {}
+    if (worker_pool && worker_pool[worker_idx] === w) {
+      try {
+        worker_pool[worker_idx] = createStripeWorker(worker_idx)
+      } catch (arg0_respawn_err) {
+        console.error(`[DvrsV2Pool] Failed to respawn worker #${worker_idx}:`, arg0_respawn_err)
+      }
+    }
+  }
+
+  //Function body
+  w.onmessage = (arg0_ev: MessageEvent<any>) => {
+    let data = arg0_ev.data
+    if (!data || data.pong)
+      return
+    let pending = pending_jobs.get(data.jobId)
+    if (!pending)
+      return
+    clearTimeout(pending.timeoutId)
+    pending_jobs.delete(data.jobId)
+    if (data.ok)
+      pending.resolve(data)
+    else
+      pending.reject(new Error(data.error || 'Stripe worker decode failed'))
+  }
+  w.onerror = (arg0_err) => {
+    handle_worker_failure('error', arg0_err)
+  }
+  w.onmessageerror = (arg0_err) => {
+    handle_worker_failure('messageerror', arg0_err)
+  }
+
+  //Return statement
+  return w
+}
+
+
+/**
  * Returns or initialises the persistent pool of parallel DVRS v2 stripe decoder Web Workers.
  *
  * @returns {Worker[]}
@@ -199,26 +265,8 @@ function getOrInitWorkerPool (): Worker[] {
   let workers: Worker[] = []
 
   //Function body
-  for (let i = 0; i < pool_size; i++) {
-    let w = new Worker(new URL('./dvrs_v2_stripe.worker.ts', import.meta.url), { type: 'module' })
-    w.onmessage = (arg0_ev: MessageEvent<any>) => {
-      let data = arg0_ev.data
-      if (!data || data.pong)
-        return
-      let pending = pending_jobs.get(data.jobId)
-      if (!pending)
-        return
-      pending_jobs.delete(data.jobId)
-      if (data.ok)
-        pending.resolve(data)
-      else
-        pending.reject(new Error(data.error || 'Stripe worker decode failed'))
-    }
-    w.onerror = (arg0_err) => {
-      console.error('[DvrsV2Pool] Worker error:', arg0_err)
-    }
-    workers.push(w)
-  }
+  for (let i = 0; i < pool_size; i++)
+    workers.push(createStripeWorker(i))
 
   worker_pool = workers
 
@@ -258,23 +306,44 @@ export function dispatchStripeToWorker (
   //Declare local instance variables
   let job_id = next_worker_job_id++
   let pool = getOrInitWorkerPool()
-  let worker = pool[stripe_idx % pool.length]
+  let worker_idx = stripe_idx % pool.length
+  let worker = pool[worker_idx]
 
   //Return statement
   return new Promise((arg0_resolve, arg1_reject) => {
-    pending_jobs.set(job_id, { reject: arg1_reject, resolve: arg0_resolve })
-    worker.postMessage(
-      {
-        codec,
-        compBuf: comp_buf,
-        jobId: job_id,
-        rows,
-        stripeIdx: stripe_idx,
-        width,
-        y0,
-      },
-      [comp_buf]
-    )
+    let timeout_id = setTimeout(() => {
+      let stale = pending_jobs.get(job_id)
+      if (!stale)
+        return
+      pending_jobs.delete(job_id)
+      stale.reject(new Error(`Stripe worker #${worker_idx} timed out after ${STRIPE_DECODE_TIMEOUT_MS} ms`))
+    }, STRIPE_DECODE_TIMEOUT_MS)
+
+    pending_jobs.set(job_id, {
+      reject: arg1_reject,
+      resolve: arg0_resolve,
+      timeoutId: timeout_id,
+      workerIdx: worker_idx,
+    })
+
+    try {
+      worker.postMessage(
+        {
+          codec,
+          compBuf: comp_buf,
+          jobId: job_id,
+          rows,
+          stripeIdx: stripe_idx,
+          width,
+          y0,
+        },
+        [comp_buf]
+      )
+    } catch (arg0_post_err: any) {
+      clearTimeout(timeout_id)
+      pending_jobs.delete(job_id)
+      arg1_reject(arg0_post_err instanceof Error ? arg0_post_err : new Error(String(arg0_post_err)))
+    }
   })
 }
 
@@ -379,6 +448,55 @@ function parseDvrsV2Header (arg0_dv: DataView): DvrsV2HeaderMeta | null {
 
 
 /**
+ * Awaits a promise while racing against an optional AbortSignal so cancelled streams exit immediately.
+ *
+ * @template T
+ * @param {Promise<T>} arg0_promise
+ * @param {AbortSignal} [arg1_signal]
+ *
+ * @returns {Promise<{ aborted: boolean; value?: T }>}
+ */
+async function awaitWithAbortSignal<T> (
+  arg0_promise: Promise<T>,
+  arg1_signal?: AbortSignal
+): Promise<{ aborted: boolean; value?: T }> {
+  //Convert from parameters
+  let promise = arg0_promise
+  let signal = arg1_signal
+
+  //Guard clauses
+  if (!signal) {
+    let val = await promise
+    return { aborted: false, value: val }
+  }
+  if (signal.aborted) {
+    promise.catch(() => {})
+    return { aborted: true }
+  }
+
+  //Function body
+  let on_abort: (() => void) | null = null
+  let abort_promise = new Promise<{ aborted: boolean }>((arg0_resolve) => {
+    on_abort = () => arg0_resolve({ aborted: true })
+    signal.addEventListener('abort', on_abort, { once: true })
+  })
+
+  try {
+    let res = await Promise.race([
+      promise.then((arg0_val) => ({ aborted: false, value: arg0_val })),
+      abort_promise,
+    ])
+    if (res.aborted)
+      promise.catch(() => {})
+    return res
+  } finally {
+    if (on_abort)
+      signal.removeEventListener('abort', on_abort)
+  }
+}
+
+
+/**
  * Streams a DVRS binary HTTP Response directly into the parallel Web Worker pool and incrementally uploads
  * each decoded stripe straight to the WebGL2 back-buffer texture via texSubImage2D.
  * Seamlessly falls back to DVRS v1 if the server returns a v1 frame.
@@ -386,6 +504,8 @@ function parseDvrsV2Header (arg0_dv: DataView): DvrsV2HeaderMeta | null {
  * @param {Response} arg0_response
  * @param {object} [arg1_options]
  * @param {boolean} [arg1_options.enableDirectGpuUpload=true]
+ * @param {string} [arg1_options.gpuSlotId]
+ * @param {(arg0_bytes: number) => void} [arg1_options.onProgress]
  * @param {AbortSignal} [arg1_options.signal]
  *
  * @returns {Promise<ParsedDvrsResult | null>}
@@ -395,6 +515,7 @@ export async function decodeDvrsResponseStreamAsync (
   arg1_options?: {
     enableDirectGpuUpload?: boolean
     gpuSlotId?: string
+    onProgress?: (arg0_bytes: number) => void
     signal?: AbortSignal
   }
 ): Promise<ParsedDvrsResult | null> {
@@ -405,11 +526,14 @@ export async function decodeDvrsResponseStreamAsync (
   //Declare local instance variables
   let enable_gpu_upload = options.enableDirectGpuUpload !== false
   let gpu_slot_id = options.gpuSlotId
+  let on_progress = options.onProgress
   let signal = options.signal
 
   //Guard clauses
   if (!response.body || typeof Worker === 'undefined' || typeof DecompressionStream === 'undefined') {
     let ab = await response.arrayBuffer()
+    if (on_progress && ab.byteLength > 0)
+      on_progress(ab.byteLength)
     return decodeDvrsArrayBufferAsync(ab, enable_gpu_upload, gpu_slot_id)
   }
 
@@ -462,6 +586,8 @@ export async function decodeDvrsResponseStreamAsync (
       }
       let step = await reader.read()
       if (step.value && step.value.byteLength > 0) {
+        if (on_progress)
+          on_progress(step.value.byteLength)
         chunks.push(step.value)
         avail += step.value.byteLength
 
@@ -535,6 +661,8 @@ export async function decodeDvrsResponseStreamAsync (
         break
     }
   } catch (arg0_err: any) {
+    for (let i = 0; i < stripe_promises.length; i++)
+      stripe_promises[i].catch(() => {})
     if (arg0_err?.name === 'AbortError' || signal?.aborted)
       return null
     throw arg0_err
@@ -550,11 +678,14 @@ export async function decodeDvrsResponseStreamAsync (
     return parseDvrsBuffer(full_u8.buffer)
   }
 
-  if (!header_meta || stripe_promises.length < header_meta.stripe_count)
+  if (!header_meta || stripe_promises.length < header_meta.stripe_count) {
+    for (let i = 0; i < stripe_promises.length; i++)
+      stripe_promises[i].catch(() => {})
     return null
+  }
 
-  await Promise.all(stripe_promises)
-  if (signal?.aborted)
+  let stripes_done = await awaitWithAbortSignal(Promise.all(stripe_promises), signal)
+  if (stripes_done.aborted || signal?.aborted)
     return null
 
   let raster = buildLazyStitchedRaster(header_meta, stripe_views, gpu_target)

@@ -856,6 +856,7 @@ export let App: React.FC = function () {
     nonLandOpacityByLayer: non_land_opacity_by_layer,
     percentileList: percentile_list,
     projection: projection,
+    shouldDisableFastGpuPush: () => enabled_raster_ids_ref.current.length > 1,
     snapToKeyframes: snap_to_keyframes,
     suppressFetch: is_hollinger_vector_only,
     syncMonthWithTimeline: sync_month_with_timeline,
@@ -1138,14 +1139,13 @@ export let App: React.FC = function () {
     ; (window as any).clearRasterCache = clear_raster_cache
       ; (window as any).setStadesterConfig = set_stadester_config
       ; (window as any).stadesterConfig = stadester_config
-      ; (window as any).setActiveLayerId = handle_select_layer
       ; (window as any).setSelectedCityKey = set_selected_city_key
       ; (window as any).selectedCityRecord = effective_selected_city
       ; (window as any).selectedCityKey = selected_city_key
       ; (window as any).setOverlayGraphConfig = set_overlay_graph_config
       ; (window as any).setOverlayDateConfig = set_overlay_date_config
       ; (window as any).setHistoricalBordersConfig = set_historical_borders_config
-  }, [clear_raster_cache, set_stadester_config, stadester_config, handle_select_layer, set_selected_city_key, effective_selected_city, selected_city_key])
+  }, [clear_raster_cache, set_stadester_config, stadester_config, set_selected_city_key, effective_selected_city, selected_city_key])
 
   let handle_close_city_details = useCallback(() => {
     set_selected_city_key(null)
@@ -1563,13 +1563,49 @@ export let App: React.FC = function () {
   ])
 
   let handle_select_layer_wrapped = useCallback((arg0_layer_id: string) => {
-    if (arg0_layer_id === 'default_basemap' || arg0_layer_id === 'basemap_only') {
+    let target_id = arg0_layer_id
+    if (target_id === 'lfpr')
+      target_id = 'lfpr.lfpr_female'
+    else if (target_id === 'labourforce')
+      target_id = 'labourforce.labourforce_total'
+
+    if (target_id === 'default_basemap' || target_id === 'basemap_only') {
       enabled_raster_ids_ref.current = []
       set_enabled_raster_ids([])
+      active_layer_id_ref.current = target_id
+      handle_select_layer(target_id)
+      return
     }
-    active_layer_id_ref.current = arg0_layer_id
-    handle_select_layer(arg0_layer_id)
-  }, [handle_select_layer])
+
+    let layer_obj = resolveLayerById(layers, target_id)
+    let is_selectable_raster = Boolean(
+      layer_obj &&
+      !String(layer_obj.type || '').startsWith('vector.') &&
+      !(layer_obj.sub_layers && layer_obj.sub_layers.length > 0)
+    )
+    if (is_selectable_raster && layer_obj) {
+      let cur_ids = enabled_raster_ids_ref.current
+      if (!cur_ids.includes(target_id)) {
+        let next_ids = [...cur_ids, target_id]
+        let existing_vis = raster_states_ref.current[target_id]
+        let init_vis = existing_vis || buildDefaultRasterVisualState(layer_obj, t.hollinger?.categoryUnit || 'classes', 0.85)
+        enabled_raster_ids_ref.current = next_ids
+        if (!existing_vis) {
+          raster_states_ref.current = { ...raster_states_ref.current, [target_id]: init_vis }
+          set_raster_states((arg0_prev) => (arg0_prev[target_id] ? arg0_prev : { ...arg0_prev, [target_id]: init_vis }))
+        }
+        set_enabled_raster_ids(next_ids)
+        set_layer_z_order((arg0_prev) => reconcileLayerZOrder(arg0_prev, next_ids, active_overlay_ids_for_z))
+      }
+    }
+
+    active_layer_id_ref.current = target_id
+    handle_select_layer(target_id)
+  }, [active_overlay_ids_for_z, handle_select_layer, layers, t.hollinger?.categoryUnit])
+
+  useEffect(() => {
+    ;(window as any).setActiveLayerId = handle_select_layer_wrapped
+  }, [handle_select_layer_wrapped])
 
   let handle_change_raster_opacity = useCallback((arg0_layer_id: string, arg1_opacity: number) => {
     let clamped = Math.max(0, Math.min(1, Number.isFinite(arg1_opacity) ? arg1_opacity : 0.85))
@@ -2111,9 +2147,10 @@ export let App: React.FC = function () {
 
   let is_video_render_allowed = isVideoRenderAllowedInBrowser()
   let handle_open_video_export = useCallback(() => {
-    if (!isPublicBuild() && user_role === 'developer' && isVideoRenderAllowedInBrowser())
+    let can_export_video = user_role === 'owner' || Boolean(auth_user?.effective_permissions?.includes('video_export'))
+    if (!isPublicBuild() && can_export_video && isVideoRenderAllowedInBrowser())
       set_video_export_open(true)
-  }, [user_role])
+  }, [auth_user, user_role])
 
   let handle_select_city_key = useCallback((arg0_key: string) => {
     set_selected_city_key(arg0_key)
@@ -3363,8 +3400,8 @@ export let App: React.FC = function () {
         </>
       )}
 
-      {/* Developer Video Export Modal */}
-      {!isPublicBuild() && user_role === 'developer' && is_video_render_allowed && video_export_open && (
+      {/* Video Export Modal */}
+      {!isPublicBuild() && (user_role === 'owner' || Boolean(auth_user?.effective_permissions?.includes('video_export'))) && is_video_render_allowed && video_export_open && (
         <Suspense fallback={null}>
           <VideoExportModal
             activeLayerId={active_layer_id}

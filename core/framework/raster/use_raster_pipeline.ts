@@ -2,17 +2,16 @@ import React, { startTransition, useState, useLayoutEffect, useRef, useCallback 
 import { AppMode, BoundsMode, DataFormat, DecodedRaster, ProjectionType } from '@/framework/geopng/types'
 import { computeRasterDifference } from '@/framework/geopng/decoder'
 import { ParsedDataLayer } from '@server/layer_parser'
-import { interpolateRasters } from '@/framework/geopng/interpolate'
-import { evaluateCategoricalMorphRaster, evaluateNearestCategoricalFallback, evaluatePhaseMorphRaster } from '@/framework/geopng/spatial_transition_morph'
-import { clearMorphPlanCache, getCachedMorphPlan } from '@/framework/geopng/morph_client'
+import { clearMorphPlanCache } from '@/framework/geopng/morph_client'
 import { warmupDvrsV2WorkerPool } from '@/framework/geopng/dvrs_v2_stream_decoder'
 import { clearActiveFastGpuOverride, clearRasterDirectFromDeck, executeFastLayerSelection } from './gpu_fast_push'
 import { resolveMonthlyExactKeyframeYear } from './monthly_keyframe_utils'
+import { subscribeQueueAdmitted } from '@framework/queue/queue_client'
+import { resolveEffectiveRasterSelectors } from './raster_cache_utils'
 import { cullRasterCache, fetchInterpolatedRasterAsync, fetchRasterKeyframe, getSelectorCombinations, putRasterCacheEntry, resolveSyncPlaybackRaster, shiftRasterNorth } from './raster_fetch_utils'
 import { createRasterPlaybackState, stopRasterPlayback, syncRasterPlaybackTarget, type RasterPlaybackState } from './raster_playback_controller'
-import { buildMorphPlanIfNeeded, scheduleUpcomingPrefetch } from './raster_prefetch_utils'
+import { buildMorphPlanIfNeeded, evaluateInterpolatedDisplayRaster, scheduleUpcomingPrefetch } from './raster_prefetch_utils'
 import { getTimelapsePackFrameSync, warmTimelapsePackLookahead } from './timelapse_pack_client'
-import { UfDate } from '@framework/utils/uf_date'
 
 //Re-export utilities for external consumers
 export { cullRasterCache, fetchInterpolatedRasterAsync, fetchRasterKeyframe, getSelectorCombinations, shiftRasterNorth }
@@ -33,6 +32,7 @@ export interface UseRasterPipelineParams {
   nonLandOpacityByLayer?: Record<string, number>
   percentileList?: string
   projection?: ProjectionType
+  shouldDisableFastGpuPush?: () => boolean
   snapToKeyframes: boolean
   suppressFetch?: boolean
   syncMonthWithTimeline?: boolean
@@ -94,6 +94,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   let non_land_opacity_by_layer = arg0_params.nonLandOpacityByLayer
   let percentile_list = arg0_params.percentileList || '5, 25, 50, 75, 95'
   let projection: ProjectionType = arg0_params.projection || 'Mercator'
+  let should_disable_fast_gpu_push = arg0_params.shouldDisableFastGpuPush
   let snap_to_keyframes = arg0_params.snapToKeyframes
   let suppress_fetch = Boolean(arg0_params.suppressFetch)
   let sync_month_with_timeline = Boolean(arg0_params.syncMonthWithTimeline)
@@ -140,7 +141,11 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   let [raster_version, set_raster_version] = useState<number>(0)
   let [raw_bytes_a, set_raw_bytes_a] = useState<Uint8Array | null>(null)
   let [raw_bytes_b, set_raw_bytes_b] = useState<Uint8Array | null>(null)
+  let retry_count_ref = useRef<{ count: number; key: string }>({ count: 0, key: '' })
+  let [retry_tick, set_retry_tick] = useState<number>(0)
+  let retry_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
   let select_token_ref = useRef<number>(0)
+  let should_disable_fast_gpu_push_ref = useRef<(() => boolean) | undefined>(should_disable_fast_gpu_push)
   let yrs_per_sec_ref = useRef<number>(22)
 
   //Function body
@@ -148,6 +153,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
   active_layer_id_ref.current = active_layer_id
   latest_is_playing_ref.current = is_playing
   latest_timeline_year_ref.current = timeline_year
+  should_disable_fast_gpu_push_ref.current = should_disable_fast_gpu_push
 
   //Track live playback velocity (years/sec) so predictive raster loading stays lockstep ahead of the playhead
   if (is_playing) {
@@ -192,8 +198,33 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     }
   }, [])
 
+  let clear_retry_timer = useCallback(() => {
+    if (retry_timer_ref.current !== null) {
+      clearTimeout(retry_timer_ref.current)
+      retry_timer_ref.current = null
+    }
+  }, [])
+
+  let schedule_fetch_retry = useCallback((arg0_pair_key: string) => {
+    let pair_key = arg0_pair_key
+    clear_retry_timer()
+    if (retry_count_ref.current.key !== pair_key)
+      retry_count_ref.current = { count: 0, key: pair_key }
+    if (retry_count_ref.current.count >= 3)
+      return
+    let retry_delays_ms = [1000, 2500, 5000]
+    let next_attempt = retry_count_ref.current.count++
+    let delay_ms = retry_delays_ms[Math.min(next_attempt, retry_delays_ms.length - 1)]
+    retry_timer_ref.current = setTimeout(() => {
+      retry_timer_ref.current = null
+      set_retry_tick((arg0_v) => arg0_v + 1)
+    }, delay_ms)
+  }, [clear_retry_timer])
+
   clear_cache = useCallback(() => {
     stopRasterPlayback(playback_state_ref.current)
+    clear_retry_timer()
+    retry_count_ref.current = { count: 0, key: '' }
     if (idle_prefetch_controller_ref.current) {
       idle_prefetch_controller_ref.current.abort()
       idle_prefetch_controller_ref.current = null
@@ -208,7 +239,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     last_interp_raster_ref.current = null
     last_sync_raster_ref.current = null
     loaded_layer_id_ref.current = null
-  }, [])
+  }, [clear_retry_timer])
 
   //Pre-warm parallel DVRS v2 stripe decoder Web Workers on mount (skipped during single-frame OG captures to avoid spawning unused workers on vector/basemap views)
   useLayoutEffect(() => {
@@ -231,6 +262,8 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     last_sync_raster_ref.current = null
     return () => {
       stopRasterPlayback(playback_state_ref.current)
+      clear_retry_timer()
+      retry_count_ref.current = { count: 0, key: '' }
       if (loading_delay_timer_ref.current !== null) {
         clearTimeout(loading_delay_timer_ref.current)
         loading_delay_timer_ref.current = null
@@ -248,9 +281,31 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
       in_flight_fetches_count_ref.current = 0
       set_loading_raster_safe(false)
     }
-  }, [active_layer_id, set_loading_raster_safe])
+  }, [active_layer_id, clear_retry_timer, set_loading_raster_safe])
 
-  //Watchdog: guarantee the raster loading indicator can never wedge indefinitely after HMR or transient network stalls
+  //Auto-recover interrupted raster loads when network reconnects or Queue Gate admits the session
+  React.useEffect(() => {
+    if (typeof window === 'undefined')
+      return
+    let trigger_recovery = () => {
+      if (suppress_fetch || !active_layer_id_ref.current)
+        return
+      if (in_flight_fetches_count_ref.current > 0)
+        return
+      retry_count_ref.current = { count: 0, key: '' }
+      clear_retry_timer()
+      in_flight_pair_key_ref.current = ''
+      set_retry_tick((arg0_v) => arg0_v + 1)
+    }
+    let unsub_queue = subscribeQueueAdmitted(trigger_recovery)
+    window.addEventListener('online', trigger_recovery)
+    return () => {
+      unsub_queue()
+      window.removeEventListener('online', trigger_recovery)
+    }
+  }, [clear_retry_timer, suppress_fetch])
+
+  //Watchdog: guarantee the raster loading indicator clears once in-flight fetches finish or exceed max duration
   React.useEffect(() => {
     if (!is_loading_raster)
       return
@@ -264,7 +319,7 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
       in_flight_fetches_count_ref.current = 0
       in_flight_pair_key_ref.current = ''
       set_loading_raster_safe(false)
-    }, 24000)
+    }, 190000)
     return () => {
       clearInterval(watchdog)
       clearTimeout(hard_cap)
@@ -304,30 +359,16 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     let layer_threshold = active_layer.threshold
 
     let effective_format: DataFormat = (active_layer.encoding as DataFormat) || (active_layer as any).format || data_format
-    let effective_selectors: Record<string, string | string[]> = {}
-    let has_selectors = Boolean(active_layer.variable_selectors && Object.keys(active_layer.variable_selectors).length > 0)
-
-    if (has_selectors && active_layer.variable_selectors) {
-      let valid_keys = Object.keys(active_layer.variable_selectors)
-      for (let i = 0; i < valid_keys.length; i++) {
-        let sk = valid_keys[i]
-        let sel_def = active_layer.variable_selectors[sk]
-        let opt_keys = Object.keys(sel_def.options || {})
-        let raw_val = active_variable_selectors[sk]
-        let chosen_vals = Array.isArray(raw_val) ? raw_val : [raw_val || opt_keys[0] || '']
-        let valid_chosen_vals = chosen_vals.filter((arg0_val) => sel_def.options[arg0_val])
-        if (valid_chosen_vals.length === 0 && opt_keys.length > 0)
-          valid_chosen_vals = [opt_keys[0]]
-        effective_selectors[sk] = valid_chosen_vals
-      }
-      //Resolve synced timeline month synchronously when paused/scrubbing; keep month stable during fast playback to prevent abort-starving monthly rasters
-      if (!is_playing && sync_month_with_timeline && active_layer.sync_month_with_timeline && active_layer.variable_selectors.month) {
-        let parsed_date = UfDate.fromFractionalYear(timeline_year)
-        let month_str = String(Math.max(1, Math.min(12, parsed_date.month))).padStart(2, '0')
-        if (active_layer.variable_selectors.month.options?.[month_str])
-          effective_selectors.month = [month_str]
-      }
-    }
+    let {
+      effectiveSelectors: effective_selectors,
+      hasSelectors: has_selectors,
+      selPart: sel_part,
+    } = resolveEffectiveRasterSelectors(
+      active_layer,
+      active_variable_selectors,
+      timeline_year,
+      Boolean(!is_playing && sync_month_with_timeline)
+    )
 
     let exact_monthly_year = resolveMonthlyExactKeyframeYear(active_layer, effective_selectors, timeline_year, years)
     let prev_year = years[0]
@@ -367,12 +408,6 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
       : (layer_pixel_offset && typeof layer_pixel_offset === 'object' && layer_pixel_offset.covariate
         ? `po${layer_pixel_offset.y || 0}_${layer_pixel_offset.covariate}`
         : 'po0')
-    let sel_keys = has_selectors ? Object.keys(effective_selectors).sort() : []
-    let sel_part = sel_keys.map((arg0_k) => {
-      let val = effective_selectors[arg0_k]
-      let str_val = Array.isArray(val) ? val.slice().sort().join(',') : val
-      return `${arg0_k}=${str_val}`
-    }).join(':')
     latest_sel_part_ref.current = sel_part
 
     let cache_key_a = has_selectors && sel_part.length > 0
@@ -636,17 +671,23 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
               }
               current_interp_years_ref.current = { next_year, prev_year }
               displayed_year_ref.current = Math.min(latest_timeline_year_ref.current, next_year)
-              last_applied_pair_key_ref.current = active_pair_key
               loaded_layer_id_ref.current = requested_layer_id
               set_raster_a(arg0_primary)
               if (arg0_secondary) {
+                clear_retry_timer()
+                retry_count_ref.current = { count: 0, key: '' }
+                last_applied_pair_key_ref.current = active_pair_key
                 set_raster_b(arg0_secondary)
                 triggerMorphPlanBuild(arg0_primary, arg0_secondary)
+              } else if (!fetch_signal?.aborted && !latest_is_playing_ref.current) {
+                schedule_fetch_retry(active_pair_key)
               }
               set_active_file_name('')
               set_raster_version((arg0_v) => arg0_v + 1)
               cullRasterCache(raster_cache_ref.current, preserve_keys_list, is_playing)
               schedule_upcoming_prefetch()
+            } else if (!fetch_signal?.aborted && !latest_is_playing_ref.current) {
+              schedule_fetch_retry(active_pair_key)
             }
           })
           .catch((arg0_err) => {
@@ -655,8 +696,17 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
               in_flight_pair_key_ref.current = ''
             if (in_flight_fetches_count_ref.current === 0)
               set_loading_raster_safe(false)
-            if (arg0_err?.name !== 'AbortError')
+            if (arg0_err?.name !== 'AbortError') {
               console.error('Failed to load raster keyframe pair:', arg0_err)
+              if (
+                !fetch_signal?.aborted &&
+                !latest_is_playing_ref.current &&
+                active_layer_id_ref.current === requested_layer_id &&
+                latest_sel_part_ref.current === sel_part &&
+                load_req_id_ref.current === current_req_id
+              )
+                schedule_fetch_retry(active_pair_key)
+            }
           })
       }
     } else {
@@ -711,6 +761,8 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
                 if (primary_year <= disp_yr && latest_timeline_year_ref.current >= disp_yr)
                   return
               }
+              clear_retry_timer()
+              retry_count_ref.current = { count: 0, key: '' }
               displayed_year_ref.current = primary_year
               last_applied_pair_key_ref.current = active_pair_key
               loaded_layer_id_ref.current = requested_layer_id
@@ -720,6 +772,8 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
               set_raster_version((arg0_v) => arg0_v + 1)
               cullRasterCache(raster_cache_ref.current, preserve_keys_list, is_playing)
               schedule_upcoming_prefetch()
+            } else if (!fetch_signal?.aborted && !latest_is_playing_ref.current) {
+              schedule_fetch_retry(active_pair_key)
             }
           })
           .catch((arg0_err) => {
@@ -728,8 +782,17 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
               in_flight_pair_key_ref.current = ''
             if (in_flight_fetches_count_ref.current === 0)
               set_loading_raster_safe(false)
-            if (arg0_err?.name !== 'AbortError')
+            if (arg0_err?.name !== 'AbortError') {
               console.error('Failed to load raster keyframe:', arg0_err)
+              if (
+                !fetch_signal?.aborted &&
+                !latest_is_playing_ref.current &&
+                active_layer_id_ref.current === requested_layer_id &&
+                latest_sel_part_ref.current === sel_part &&
+                load_req_id_ref.current === current_req_id
+              )
+                schedule_fetch_retry(active_pair_key)
+            }
           })
       }
     }
@@ -738,10 +801,13 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     active_layer_id,
     active_variable_selectors,
     app_mode,
+    clear_retry_timer,
     data_format,
     is_headless_export,
     is_og_capture,
     is_playing,
+    retry_tick,
+    schedule_fetch_retry,
     snap_to_keyframes,
     suppress_fetch,
     sync_month_with_timeline,
@@ -796,89 +862,26 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
     } else {
       display_raster = raster_a
     }
+  } else if (!snap_to_keyframes && raster_a && raster_b) {
+    let eval_res = evaluateInterpolatedDisplayRaster({
+      activeLayer: active_layer,
+      activeLayerId: active_layer_id,
+      currentInterpYearsRef: current_interp_years_ref,
+      displayedYearRef: displayed_year_ref,
+      interpBufferRef: interp_buffer_ref,
+      isPlaying: is_playing,
+      lastInterpPairRef: last_interp_pair_ref,
+      lastInterpRasterRef: last_interp_raster_ref,
+      lastInterpTsRef: last_interp_ts_ref,
+      morphPlanVersion: morph_plan_version,
+      rasterA: raster_a,
+      rasterB: raster_b,
+      timelineYear: timeline_year,
+    })
+    display_raster = eval_res.displayRaster
+    is_raster_morph_pending = eval_res.isMorphPending
   } else {
-    if (!snap_to_keyframes && raster_a && raster_b) {
-      let years = active_layer?.available_years || (active_layer as any)?.years || []
-      let p_yr = years[0]
-      let n_yr = years[years.length - 1]
-      for (let i = 0; i < years.length; i++) {
-        if (years[i] <= timeline_year)
-          p_yr = years[i]
-        if (years[i] >= timeline_year) {
-          n_yr = years[i]
-          break
-        }
-      }
-      if (
-        p_yr !== n_yr &&
-        timeline_year > p_yr &&
-        timeline_year < n_yr &&
-        current_interp_years_ref.current &&
-        current_interp_years_ref.current.prev_year === p_yr &&
-        current_interp_years_ref.current.next_year === n_yr
-      ) {
-        let t = (timeline_year - p_yr)/(n_yr - p_yr)
-        let interp_mode = active_layer?.interpolation || 'linear'
-        let morph_plan_key = `${active_layer_id}:${interp_mode}:${p_yr}:${n_yr}:${raster_a.width}x${raster_a.height}`
-        let cached_morph = (interp_mode === 'phase_sdf' || interp_mode === 'categorical_sdf')
-          ? getCachedMorphPlan(morph_plan_key)
-          : null
-        if ((interp_mode === 'phase_sdf' || interp_mode === 'categorical_sdf') && !cached_morph)
-          is_raster_morph_pending = true
-        let last_interp = last_interp_pair_ref.current
-        let same_dims = raster_a.width === raster_b.width && raster_a.height === raster_b.height
-
-        let t_diff_threshold = is_playing ? 0.05 : 0.0001
-        let now_interp_ms = performance.now()
-        let within_play_throttle = Boolean(is_playing && (now_interp_ms - last_interp_ts_ref.current) < 40)
-        if (!same_dims) {
-          display_raster = raster_a
-        } else if (
-          last_interp &&
-          last_interp.a === raster_a &&
-          last_interp.b === raster_b &&
-          (last_interp as any).morphVersion === morph_plan_version &&
-          (Math.abs(last_interp.t - t) < t_diff_threshold || within_play_throttle) &&
-          last_interp_raster_ref.current
-        ) {
-          display_raster = last_interp_raster_ref.current
-          displayed_year_ref.current = p_yr + last_interp.t*(n_yr - p_yr)
-        } else {
-          last_interp_ts_ref.current = now_interp_ms
-          let req_len = raster_a.width*raster_a.height
-          if (!interp_buffer_ref.current || interp_buffer_ref.current.length !== req_len)
-            interp_buffer_ref.current = new Float32Array(req_len)
-
-          if (interp_mode === 'phase_sdf' && cached_morph && cached_morph.kind === 'phase_sdf') {
-            display_raster = evaluatePhaseMorphRaster(raster_a, raster_b, cached_morph, t, interp_buffer_ref.current)
-            ;(display_raster as any).isInterpolated = true
-          } else if (interp_mode === 'categorical_sdf') {
-            if (cached_morph && cached_morph.kind === 'categorical_sdf') {
-              display_raster = evaluateCategoricalMorphRaster(raster_a, raster_b, cached_morph, t, interp_buffer_ref.current)
-              ;(display_raster as any).isInterpolated = true
-            } else {
-              display_raster = evaluateNearestCategoricalFallback(raster_a, raster_b, t)
-            }
-          } else {
-            let filter_uninhabited = !active_layer?.can_be_uninhabited
-            display_raster = interpolateRasters(raster_a, raster_b, t, filter_uninhabited, interp_buffer_ref.current)
-            ;(display_raster as any).isInterpolated = true
-          }
-          if (raster_a.fullWidth && raster_a.fullHeight) {
-            display_raster.fullWidth = raster_a.fullWidth
-            display_raster.fullHeight = raster_a.fullHeight
-            display_raster.isLodPreview = Boolean(raster_a.isLodPreview)
-          }
-          displayed_year_ref.current = timeline_year
-          last_interp_pair_ref.current = { a: raster_a, b: raster_b, morphVersion: morph_plan_version, t } as any
-          last_interp_raster_ref.current = display_raster
-        }
-      } else {
-        display_raster = raster_a
-      }
-    } else {
-      display_raster = raster_a
-    }
+    display_raster = raster_a
   }
 
   if (typeof window !== 'undefined' && !fast_push_pending_ref.current) {
@@ -906,7 +909,13 @@ export function useRasterPipeline (arg0_params: UseRasterPipelineParams): UseRas
       clearRasterDirectFromDeck()
       return false
     }
-    if (disable_fast_gpu_push || app_mode === 'Image Difference' || is_headless_export || latest_is_playing_ref.current)
+    if (
+      disable_fast_gpu_push ||
+      (should_disable_fast_gpu_push_ref.current && should_disable_fast_gpu_push_ref.current()) ||
+      app_mode === 'Image Difference' ||
+      is_headless_export ||
+      latest_is_playing_ref.current
+    )
       return false
 
     return executeFastLayerSelection({

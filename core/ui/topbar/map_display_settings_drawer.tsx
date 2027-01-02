@@ -5,10 +5,14 @@
  * @module core/ui/topbar/map_display_settings_drawer
  */
 
-import React, { useRef, useState } from 'react'
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { MAP_CONFIG } from '@common'
 import type { ProjectionType } from '@framework/geopng/types.ts'
-import { UI_LAYOUT } from '@framework/utils/ui_layout'
+import {
+  setTopRightFlyoutDocked,
+  UI_LAYOUT,
+  useTopRightFlyoutRail,
+} from '@framework/utils/ui_layout'
 import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
 import {
   readLocalStorageItem,
@@ -350,14 +354,46 @@ export let MapDisplaySettingsDrawer: React.FC<MapDisplaySettingsDrawerProps> = f
   //Declare local instance variables
   let [drawer_height_rem, set_drawer_height_rem] = useState<number>(() => readSavedSettingsDrawerHeightRem())
   let drawer_ref = useRef<HTMLDivElement | null>(null)
-  let { t } = useLocalisation()
+  let is_docked_in_rail = Boolean(is_open && !is_mobile)
+  let rail = useTopRightFlyoutRail()
   let settings_surface = useUiSurfaceZ('settings', 35)
+  let { t } = useLocalisation()
+  let [viewport_w, set_viewport_w] = useState<number>(() => (typeof window !== 'undefined' ? window.innerWidth : 1280))
+
+  //Synchronise docked presence in the horizontal top-right flyout rail before paint
+  useLayoutEffect(() => {
+    setTopRightFlyoutDocked('settings', is_docked_in_rail, UI_LAYOUT.settingsDrawerWidth)
+  }, [is_docked_in_rail])
+
+  //Ensure rail slot is always released if the component unmounts
+  useLayoutEffect(() => {
+    return () => {
+      setTopRightFlyoutDocked('settings', false)
+    }
+  }, [])
+
+  //Keep displaced drawer safely clamped within narrow desktop viewports on resize
+  useEffect(() => {
+    if (!is_docked_in_rail || typeof window === 'undefined')
+      return
+    let handle_resize = () => set_viewport_w(window.innerWidth)
+    handle_resize()
+    window.addEventListener('resize', handle_resize)
+    return () => window.removeEventListener('resize', handle_resize)
+  }, [is_docked_in_rail])
 
   //Guard clauses
   if (!is_open || is_mobile)
     return null
 
   //Function body
+  let effective_right = Math.max(
+    UI_LAYOUT.settingsDrawerRight,
+    Math.min(
+      rail.settingsRight,
+      Math.max(UI_LAYOUT.settingsDrawerRight, viewport_w - UI_LAYOUT.settingsDrawerWidth - UI_LAYOUT.margin)
+    )
+  )
   let handle_resize_bottom = function (arg0_e: React.MouseEvent) {
     arg0_e.preventDefault()
     arg0_e.stopPropagation()
@@ -410,12 +446,12 @@ export let MapDisplaySettingsDrawer: React.FC<MapDisplaySettingsDrawerProps> = f
       onPointerDownCapture={settings_surface.bringToFront}
       style={{
         maxHeight: `min(${drawer_height_rem}rem, calc(100dvh - ${top_right_clearance + 24}px))`,
-        right: `${UI_LAYOUT.settingsDrawerRight}px`,
+        right: `${effective_right}px`,
         top: `${top_right_clearance}px`,
         width: `${UI_LAYOUT.settingsDrawerWidth}px`,
         zIndex: settings_surface.zIndex,
       }}
-      className="absolute flex flex-col bg-card border border-border rounded-none shadow-2xl text-[var(--body-font-size)] text-card-foreground font-sans overflow-hidden"
+      className={`absolute flex flex-col bg-card border border-border rounded-none shadow-2xl text-[var(--body-font-size)] text-card-foreground font-sans overflow-hidden ${rail.isResizing ? '' : 'transition-[right] duration-150 ease-out'}`}
     >
       <div className="flex items-center justify-between px-[var(--padding)] pt-[var(--padding)] pb-1.5 border-b border-border shrink-0">
         <span className="text-[var(--body-font-size)] font-bold text-foreground flex items-center gap-1.5">

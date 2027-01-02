@@ -6,12 +6,13 @@ let shared_float_buffer = new ArrayBuffer(4)
 let shared_view = new DataView(shared_float_buffer)
 
 let DECODER_POOL_SIZE = 3
+let DECODER_REQUEST_TIMEOUT_MS = 30000
 let decoder_worker_pool: Worker[] = []
 let decoder_worker_rr = 0
 let next_decoder_req_id = 1
 let pending_decoder_requests = new Map<
   number,
-  { reject: (err: any) => void; resolve: (r: DecodedRaster) => void }
+  { reject: (err: any) => void; resolve: (r: DecodedRaster) => void; timeoutId: ReturnType<typeof setTimeout>; worker: Worker }
 >()
 
 /**
@@ -485,11 +486,30 @@ export async function decodeRawGeoPngBufferAsync (
 
     let req_id = next_decoder_req_id++
     return new Promise<DecodedRaster>((arg0_resolve, arg1_reject) => {
-      pending_decoder_requests.set(req_id, { reject: arg1_reject, resolve: arg0_resolve })
+      let timeout_id = setTimeout(() => {
+        let stale = pending_decoder_requests.get(req_id)
+        if (!stale)
+          return
+        pending_decoder_requests.delete(req_id)
+        stale.reject(new Error(`PNG decoder worker timed out after ${DECODER_REQUEST_TIMEOUT_MS} ms`))
+      }, DECODER_REQUEST_TIMEOUT_MS)
+
+      pending_decoder_requests.set(req_id, {
+        reject: arg1_reject,
+        resolve: arg0_resolve,
+        timeoutId: timeout_id,
+        worker: worker!,
+      })
       try {
-        worker.postMessage({ buffer: array_buf, format, minThreshold: min_threshold, reqId: req_id }, [array_buf])
+        worker!.postMessage({ buffer: array_buf, format, minThreshold: min_threshold, reqId: req_id }, [array_buf])
       } catch {
-        worker.postMessage({ buffer: array_buf, format, minThreshold: min_threshold, reqId: req_id })
+        try {
+          worker!.postMessage({ buffer: array_buf, format, minThreshold: min_threshold, reqId: req_id })
+        } catch (arg0_post_err) {
+          clearTimeout(timeout_id)
+          pending_decoder_requests.delete(req_id)
+          arg1_reject(arg0_post_err)
+        }
       }
     }).catch((arg0_err) => {
       console.warn('Worker decoding failed, falling back to sync:', arg0_err)
@@ -566,6 +586,7 @@ export function getDecoderWorker (): Worker | null {
           let handlers = pending_decoder_requests.get(msg.reqId)
           if (!handlers)
             return
+          clearTimeout(handlers.timeoutId)
           pending_decoder_requests.delete(msg.reqId)
           if (msg.type === 'PNG_DECODE_SUCCESS') {
             handlers.resolve(msg.raster)
@@ -573,8 +594,28 @@ export function getDecoderWorker (): Worker | null {
             handlers.reject(new Error(msg.error || 'Worker decoding failed'))
           }
         }
+        let handle_worker_failure = (arg0_label: string, arg1_err: any) => {
+          console.warn(`PNG decoder worker ${arg0_label}, falling back to sync:`, arg1_err)
+          let idx = decoder_worker_pool.indexOf(w)
+          if (idx >= 0)
+            decoder_worker_pool.splice(idx, 1)
+          try {
+            w.terminate()
+          } catch {}
+          let failure_err = new Error(`PNG decoder worker ${arg0_label}`)
+          for (let [req_id, entry] of Array.from(pending_decoder_requests.entries())) {
+            if (entry.worker === w) {
+              clearTimeout(entry.timeoutId)
+              pending_decoder_requests.delete(req_id)
+              entry.reject(failure_err)
+            }
+          }
+        }
         w.onerror = (arg0_err) => {
-          console.warn('PNG decoder worker error, will fall back to sync:', arg0_err)
+          handle_worker_failure('error', arg0_err)
+        }
+        w.onmessageerror = (arg0_err) => {
+          handle_worker_failure('messageerror', arg0_err)
         }
         decoder_worker_pool.push(w)
       }

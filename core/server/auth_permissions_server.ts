@@ -42,7 +42,7 @@ export interface ServerPermissionsSchema {
   roles: Record<string, ServerRoleEntry>
 }
 
-export let ALLOWED_LAYER_TIERS = ['*', 'default', 'member', 'privileged', 'developer']
+export let ALLOWED_LAYER_TIERS = ['*', 'default', 'member']
 export let ROLE_ID_REGEX = /^[a-z][a-z0-9_-]{1,31}$/
 
 let ALLOWED_LAYER_TIER_SET = new Set<string>(ALLOWED_LAYER_TIERS)
@@ -364,7 +364,7 @@ export function loadEffectivePermissionsSchema (
             updated_at: Number(row.updated_at || 0) || null,
             updated_by_email: row.updated_by_email ? String(row.updated_by_email) : null,
           }
-        } else {
+        } else if (!Number(row.is_builtin || 0)) {
           roles[id] = {
             allowed_layers: parsed_layers,
             default_allowed_layers: ['default'],

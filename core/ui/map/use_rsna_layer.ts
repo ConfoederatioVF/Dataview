@@ -5,6 +5,8 @@ import { projectEqualEarth, transformGeometryToEqualEarth } from '@framework/geo
 import { sanitizePolygonGeometry } from '@framework/geopng/polygon_sanitizer.ts'
 import { getPaletteLUT } from '@framework/geopng/palettes.ts'
 import { ColorPalette, ProjectionType } from '@framework/geopng/types.ts'
+import { subscribeQueueAdmitted } from '@framework/queue/queue_client.ts'
+import { fetchRsnaJsonResilientAsync } from '@framework/rsna/rsna_fetch_utils.ts'
 import { isGlobePointVisible } from '@framework/stadester/stadester_heuristics'
 import { GlobeAntipodeCullExtension } from './layers/GlobeAntipodeCullExtension'
 import { SafeSolidPolygonLayer } from './layers/SafeSolidPolygonLayer'
@@ -658,22 +660,36 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
   let [geometries, set_geometries] = useState<any | null>(null)
   let [slice, set_slice] = useState<RsnaSliceData | null>(null)
   let [is_loading, set_is_loading] = useState<boolean>(false)
+  let [recovery_tick, set_recovery_tick] = useState<number>(0)
   let last_geom_ref = useRef<any | null>(null)
   let last_slice_ref = useRef<RsnaSliceData | null>(null)
 
   useEffect(() => {
+    if (!enabled || typeof window === 'undefined')
+      return
+    let trigger = () => set_recovery_tick((arg0_v) => arg0_v + 1)
+    let unsub_queue = subscribeQueueAdmitted(trigger)
+    window.addEventListener('online', trigger)
+    return () => {
+      unsub_queue()
+      window.removeEventListener('online', trigger)
+    }
+  }, [enabled])
+
+  useEffect(() => {
     if ((!enabled && !catalog_requested) || catalog?.ready)
       return
+    let controller = new AbortController()
     let active = true
-    fetch('/api/rsna/catalog')
-      .then((arg0_r) => arg0_r.json())
-      .then((arg0_data) => {
-        if (active)
-          set_catalog(arg0_data)
-      })
-      .catch((arg0_err) => console.warn('[rSNA] Failed to fetch catalog:', arg0_err))
-    return () => { active = false }
-  }, [enabled, catalog_requested, catalog?.ready])
+    void fetchRsnaJsonResilientAsync('/api/rsna/catalog', controller.signal, 2).then((arg0_data) => {
+      if (active && arg0_data)
+        set_catalog(arg0_data)
+    })
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [enabled, catalog_requested, catalog?.ready, recovery_tick])
 
   let rounded_year = Math.round(timeline_year || 1950)
   let geom_url = `/api/rsna/geometries?lod=1&granularity=${encodeURIComponent(config.granularity || 'active')}&year=${rounded_year}&section=${encodeURIComponent(config.bucket)}&indicator=${encodeURIComponent(config.indicator)}&source=${encodeURIComponent(config.source)}`
@@ -691,26 +707,20 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
     }
     let controller = new AbortController()
     let active = true
-    fetch(geom_url, { signal: controller.signal })
-      .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
-      .then((arg0_data) => {
-        if (arg0_data)
-          setBoundedRsnaCache(rsna_geom_cache, geom_url, arg0_data, MAX_RSNA_GEOM_CACHE)
-        if (active && arg0_data) {
-          last_geom_ref.current = arg0_data
-          set_geometries(arg0_data)
-        }
-      })
-      .catch((arg0_err) => {
-        if (arg0_err?.name !== 'AbortError')
-          console.warn('[rSNA] Failed to load geometries:', arg0_err)
-      })
+    void fetchRsnaJsonResilientAsync(geom_url, controller.signal, is_playing ? 1 : 3).then((arg0_data) => {
+      if (arg0_data)
+        setBoundedRsnaCache(rsna_geom_cache, geom_url, arg0_data, MAX_RSNA_GEOM_CACHE)
+      if (active && arg0_data) {
+        last_geom_ref.current = arg0_data
+        set_geometries(arg0_data)
+      }
+    })
     return () => {
       active = false
       if (!is_playing)
         controller.abort()
     }
-  }, [enabled, geom_url, is_playing])
+  }, [enabled, geom_url, is_playing, recovery_tick])
 
   useEffect(() => {
     if (!enabled)
@@ -726,25 +736,17 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
     } else {
       let controller = new AbortController()
       set_is_loading(true)
-      fetch(slice_url, { signal: controller.signal })
-        .then((arg0_r) => arg0_r.ok ? arg0_r.json() : null)
-        .then((arg0_data) => {
-          if (arg0_data)
-            setBoundedRsnaCache(rsna_slice_cache, slice_url, arg0_data, MAX_RSNA_SLICE_CACHE)
-          if (active) {
-            if (arg0_data) {
-              last_slice_ref.current = arg0_data
-              set_slice(arg0_data)
-            }
-            set_is_loading(false)
+      void fetchRsnaJsonResilientAsync(slice_url, controller.signal, is_playing ? 1 : 3).then((arg0_data) => {
+        if (arg0_data)
+          setBoundedRsnaCache(rsna_slice_cache, slice_url, arg0_data, MAX_RSNA_SLICE_CACHE)
+        if (active) {
+          if (arg0_data) {
+            last_slice_ref.current = arg0_data
+            set_slice(arg0_data)
           }
-        })
-        .catch((arg0_err) => {
-          if (!active || arg0_err?.name === 'AbortError')
-            return
-          console.warn('[rSNA] Failed to load indicator slice:', arg0_err)
           set_is_loading(false)
-        })
+        }
+      })
       if (!is_playing) {
         return () => {
           active = false
@@ -767,7 +769,7 @@ export function useRsnaLayer (arg0_options: UseRsnaLayerOptions): UseRsnaLayerRe
       }
     }
     return () => { active = false }
-  }, [enabled, config.bucket, config.indicator, config.source, is_playing, rounded_year, slice_url])
+  }, [enabled, config.bucket, config.indicator, config.source, is_playing, recovery_tick, rounded_year, slice_url])
 
   let sync_geom = enabled ? rsna_geom_cache.get(geom_url) : undefined
   let sync_slice = enabled ? rsna_slice_cache.get(slice_url) : undefined

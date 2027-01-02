@@ -185,15 +185,11 @@ export function resolveRoleDisplayLabel (
   let custom_def = roles_map?.[role]
 
   //Function body
-  if (custom_def && custom_def.name && (custom_def.is_customised || !['default', 'developer', 'member', 'owner', 'privileged'].includes(role)))
+  if (custom_def && custom_def.name && (custom_def.is_customised || !['default', 'member', 'owner'].includes(role)))
     return `${role_prefix} ${custom_def.name}`
 
   if (role === 'owner')
     return roles?.owner || 'Role: Owner'
-  if (role === 'developer')
-    return roles?.developer || 'Role: Developer'
-  if (role === 'privileged')
-    return roles?.privileged || 'Role: Privileged'
   if (role === 'member')
     return roles?.member || 'Role: Member'
   if (role === 'default')

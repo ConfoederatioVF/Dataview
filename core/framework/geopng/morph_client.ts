@@ -96,12 +96,25 @@ function getMorphWorker (): Worker {
         pending.reject(new Error(msg.error))
       }
     }
-    morph_worker.onerror = function (arg0_err) {
+    let reset_worker = function (arg0_err: any) {
+      let dead_worker = morph_worker
+      morph_worker = null
+      if (dead_worker) {
+        try {
+          dead_worker.terminate()
+        } catch {}
+      }
       for (let [, req] of pending_morph_requests.entries()) {
         in_flight_plan_promises.delete(req.planKey)
         req.reject(arg0_err)
       }
       pending_morph_requests.clear()
+    }
+    morph_worker.onerror = function (arg0_err) {
+      reset_worker(arg0_err)
+    }
+    morph_worker.onmessageerror = function (arg0_err) {
+      reset_worker(arg0_err)
     }
   }
 

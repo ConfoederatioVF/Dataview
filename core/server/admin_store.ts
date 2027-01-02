@@ -225,10 +225,8 @@ export function getAdminOverviewStats (arg0_db: DatabaseSync): AdminOverviewStat
   //Declare local instance variables
   let now_ms = Date.now()
   let role_counts: Record<string, number> = {
-    developer: 0,
     member: 0,
     owner: 0,
-    privileged: 0,
   }
 
   //Function body
@@ -335,9 +333,8 @@ export function listAdminUsers (
   let order_sql = `
       CASE u.role
         WHEN 'owner' THEN 0
-        WHEN 'developer' THEN 1
-        WHEN 'privileged' THEN 2
-        ELSE 3
+        WHEN 'member' THEN 2
+        ELSE 1
       END ASC,
       u.created_at DESC
   `

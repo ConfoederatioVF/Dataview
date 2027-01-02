@@ -38,6 +38,8 @@ import {
   applyLayerLegend,
   getActiveLayerMidpoint,
 } from '@framework/raster/legend_utils.ts'
+import { subscribeQueueAdmitted } from '@framework/queue/queue_client.ts'
+import { resolveEffectiveRasterSelectors } from '@framework/raster/raster_cache_utils.ts'
 import {
   cullRasterCache,
   fetchRasterKeyframe,
@@ -49,7 +51,6 @@ import {
   pruneInactiveTimelapseLayers,
   warmTimelapsePackLookahead,
 } from '@framework/raster/timelapse_pack_client.ts'
-import { UfDate } from '@framework/utils/uf_date.ts'
 import type { ParsedDataLayer } from '@server/layer_parser.ts'
 
 export interface UseMultiRasterPipelineParams {
@@ -362,29 +363,11 @@ function resolveLayerTargetAtYear (
 
   //Function body
   let effective_format: DataFormat = (layer.encoding as DataFormat) || (layer as any).format || fallback_fmt
-  let effective_selectors: Record<string, string | string[]> = {}
-  let has_selectors = Boolean(layer.variable_selectors && Object.keys(layer.variable_selectors).length > 0)
-
-  if (has_selectors && layer.variable_selectors) {
-    let vk = Object.keys(layer.variable_selectors)
-    for (let i = 0; i < vk.length; i++) {
-      let sk = vk[i]
-      let sd = layer.variable_selectors[sk]
-      let ok = Object.keys(sd.options || {})
-      let rv = selectors[sk]
-      let cv = Array.isArray(rv) ? rv : [rv || ok[0] || '']
-      let vv = cv.filter((arg0_v) => sd.options[arg0_v])
-      if (vv.length === 0 && ok.length > 0)
-        vv = [ok[0]]
-      effective_selectors[sk] = vv
-    }
-    if (!is_live_playback && sync_month && layer.sync_month_with_timeline && layer.variable_selectors.month) {
-      let pd = UfDate.fromFractionalYear(timeline_year)
-      let ms = String(Math.max(1, Math.min(12, pd.month))).padStart(2, '0')
-      if (layer.variable_selectors.month.options?.[ms])
-        effective_selectors.month = [ms]
-    }
-  }
+  let {
+    effectiveSelectors: effective_selectors,
+    hasSelectors: has_selectors,
+    selPart: sel_part,
+  } = resolveEffectiveRasterSelectors(layer, selectors, timeline_year, Boolean(!is_live_playback && sync_month))
 
   let exact_monthly_year = resolveMonthlyExactKeyframeYear(layer, effective_selectors, timeline_year, years)
   let prev_year = years[0]
@@ -415,12 +398,6 @@ function resolveLayerTargetAtYear (
   let po_key = typeof po === 'number'
     ? `po${po}`
     : (po && typeof po === 'object' && po.covariate ? `po${po.y || 0}_${po.covariate}` : 'po0')
-  let sel_part = has_selectors
-    ? Object.keys(effective_selectors).sort().map((arg0_k) => {
-      let v = effective_selectors[arg0_k]
-      return `${arg0_k}=${Array.isArray(v) ? v.slice().sort().join(',') : v}`
-    }).join(':')
-    : ''
 
   let makeKey = (arg0_yr: number) => (has_selectors && sel_part.length > 0)
     ? `${layer.id}:${sel_part}:${arg0_yr}:${effective_format}:${po_key}`
@@ -485,6 +462,7 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
   //Declare local instance variables
   let [commit_version, set_commit_version] = useState<number>(0)
   let committed_rasters_ref = useRef<Map<string, DecodedRaster>>(new Map())
+  let controllers_by_layer_ref = useRef<Map<string, AbortController>>(new Map())
   let in_flight_by_layer_ref = useRef<Map<string, string>>(new Map())
   let interp_buf_by_layer_ref = useRef<Map<string, Float32Array>>(new Map())
   let [is_loading_secondary, set_is_loading_secondary] = useState<boolean>(false)
@@ -493,11 +471,36 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
   let last_committed_year_ref = useRef<Map<string, number>>(new Map())
   let latest_target_key_by_layer_ref = useRef<Map<string, string>>(new Map())
   let lookahead_in_flight_ref = useRef<Set<string>>(new Set())
+  let retry_counts_ref = useRef<Map<string, { count: number; key: string }>>(new Map())
+  let [retry_tick, set_retry_tick] = useState<number>(0)
+  let retry_timers_ref = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
 
   useEffect(() => {
     is_mounted_ref.current = true
+    let controllers_map = controllers_by_layer_ref.current
+    let timers_map = retry_timers_ref.current
+    let trigger_recovery = () => {
+      retry_counts_ref.current.clear()
+      timers_map.forEach((arg0_t) => clearTimeout(arg0_t))
+      timers_map.clear()
+      set_retry_tick((arg0_v) => arg0_v + 1)
+    }
+    let unsub_queue = subscribeQueueAdmitted(trigger_recovery)
+    if (typeof window !== 'undefined')
+      window.addEventListener('online', trigger_recovery)
     return () => {
       is_mounted_ref.current = false
+      unsub_queue()
+      if (typeof window !== 'undefined')
+        window.removeEventListener('online', trigger_recovery)
+      controllers_map.forEach((arg0_ctrl) => {
+        try {
+          arg0_ctrl.abort()
+        } catch {}
+      })
+      controllers_map.clear()
+      timers_map.forEach((arg0_t) => clearTimeout(arg0_t))
+      timers_map.clear()
     }
   }, [])
 
@@ -589,6 +592,23 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
 
   //Fetch missing keyframes and lookahead frames for all secondary stacked rasters
   useLayoutEffect(() => {
+    let active_sec_ids = new Set<string>(secondary_targets.map((arg0_t) => arg0_t.layerId))
+    for (let [lid, ctrl] of Array.from(controllers_by_layer_ref.current.entries())) {
+      if (!active_sec_ids.has(lid)) {
+        try {
+          ctrl.abort()
+        } catch {}
+        controllers_by_layer_ref.current.delete(lid)
+        in_flight_by_layer_ref.current.delete(lid)
+        retry_counts_ref.current.delete(lid)
+        let pending_t = retry_timers_ref.current.get(lid)
+        if (pending_t) {
+          clearTimeout(pending_t)
+          retry_timers_ref.current.delete(lid)
+        }
+      }
+    }
+
     if (secondary_targets.length === 0) {
       set_is_loading_secondary(false)
       return
@@ -597,6 +617,25 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
     let cancelled = false
     let cache = raster_cache_ref.current
     let missing_jobs: Promise<void>[] = []
+
+    let schedule_secondary_retry = (arg0_layer_id: string, arg1_key: string): void => {
+      let existing_t = retry_timers_ref.current.get(arg0_layer_id)
+      if (existing_t)
+        clearTimeout(existing_t)
+      let prev = retry_counts_ref.current.get(arg0_layer_id)
+      let count = (prev && prev.key === arg1_key) ? prev.count : 0
+      if (count >= 3)
+        return
+      retry_counts_ref.current.set(arg0_layer_id, { count: count + 1, key: arg1_key })
+      let delays_ms = [1000, 2500, 5000]
+      let delay_ms = delays_ms[Math.min(count, delays_ms.length - 1)]
+      let t_handle = setTimeout(() => {
+        retry_timers_ref.current.delete(arg0_layer_id)
+        if (is_mounted_ref.current)
+          set_retry_tick((arg0_v) => arg0_v + 1)
+      }, delay_ms)
+      retry_timers_ref.current.set(arg0_layer_id, t_handle)
+    }
 
     for (let i = 0; i < secondary_targets.length; i++)
       latest_target_key_by_layer_ref.current.set(secondary_targets[i].layerId, secondary_targets[i].cacheKeyA)
@@ -650,7 +689,8 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
             st.threshold,
             'full',
             false,
-            'low'
+            'low',
+            is_live_playback
           ).finally(() => {
             lookahead_in_flight_ref.current.delete(la_k)
           })
@@ -661,18 +701,32 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
       if (in_flight_by_layer_ref.current.get(st.layerId) === st.cacheKeyA)
         continue
 
+      let prev_ctrl = controllers_by_layer_ref.current.get(st.layerId)
+      if (prev_ctrl) {
+        try {
+          prev_ctrl.abort()
+        } catch {}
+      }
+      let layer_ctrl = new AbortController()
+      controllers_by_layer_ref.current.set(st.layerId, layer_ctrl)
       in_flight_by_layer_ref.current.set(st.layerId, st.cacheKeyA)
       let job = (async () => {
         try {
           if (st.isInterpolating) {
             let [ra, rb] = await Promise.all([
-              fetchRasterKeyframe(st.layerId, st.prevYear, st.effectiveSelectors, st.effectiveFormat, cache, st.hasSelectors, st.pixelOffset, undefined, st.canBeUninhabited, st.threshold, 'full', false, 'high'),
-              fetchRasterKeyframe(st.layerId, st.nextYear, st.effectiveSelectors, st.effectiveFormat, cache, st.hasSelectors, st.pixelOffset, undefined, st.canBeUninhabited, st.threshold, 'full', false, 'high'),
+              fetchRasterKeyframe(st.layerId, st.prevYear, st.effectiveSelectors, st.effectiveFormat, cache, st.hasSelectors, st.pixelOffset, layer_ctrl.signal, st.canBeUninhabited, st.threshold, 'full', false, 'high', is_live_playback),
+              fetchRasterKeyframe(st.layerId, st.nextYear, st.effectiveSelectors, st.effectiveFormat, cache, st.hasSelectors, st.pixelOffset, layer_ctrl.signal, st.canBeUninhabited, st.threshold, 'full', false, 'high', is_live_playback),
             ])
-            if (is_mounted_ref.current && latest_target_key_by_layer_ref.current.get(st.layerId) === st.cacheKeyA && ra) {
-              committed_rasters_ref.current.set(st.layerId, ra)
-              last_committed_year_ref.current.set(st.layerId, st.prevYear)
-              void rb
+            if (is_mounted_ref.current && latest_target_key_by_layer_ref.current.get(st.layerId) === st.cacheKeyA) {
+              if (ra) {
+                committed_rasters_ref.current.set(st.layerId, ra)
+                last_committed_year_ref.current.set(st.layerId, st.prevYear)
+              }
+              if (ra && rb) {
+                retry_counts_ref.current.delete(st.layerId)
+              } else if (!layer_ctrl.signal.aborted && !is_live_playback) {
+                schedule_secondary_retry(st.layerId, st.cacheKeyA)
+              }
             }
           } else {
             let r_primary = await fetchRasterKeyframe(
@@ -683,19 +737,27 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
               cache,
               st.hasSelectors,
               st.pixelOffset,
-              undefined,
+              layer_ctrl.signal,
               st.canBeUninhabited,
               st.threshold,
               'full',
               true,
-              'high'
+              'high',
+              is_live_playback
             )
-            if (is_mounted_ref.current && latest_target_key_by_layer_ref.current.get(st.layerId) === st.cacheKeyA && r_primary) {
-              committed_rasters_ref.current.set(st.layerId, r_primary)
-              last_committed_year_ref.current.set(st.layerId, st.primaryYear)
+            if (is_mounted_ref.current && latest_target_key_by_layer_ref.current.get(st.layerId) === st.cacheKeyA) {
+              if (r_primary) {
+                committed_rasters_ref.current.set(st.layerId, r_primary)
+                last_committed_year_ref.current.set(st.layerId, st.primaryYear)
+                retry_counts_ref.current.delete(st.layerId)
+              } else if (!layer_ctrl.signal.aborted && !is_live_playback) {
+                schedule_secondary_retry(st.layerId, st.cacheKeyA)
+              }
             }
           }
         } finally {
+          if (controllers_by_layer_ref.current.get(st.layerId) === layer_ctrl)
+            controllers_by_layer_ref.current.delete(st.layerId)
           if (in_flight_by_layer_ref.current.get(st.layerId) === st.cacheKeyA)
             in_flight_by_layer_ref.current.delete(st.layerId)
         }
@@ -709,19 +771,20 @@ export function useMultiRasterPipeline (arg0_params: UseMultiRasterPipelineParam
       void Promise.all(missing_jobs).then(() => {
         if (!is_mounted_ref.current)
           return
-        set_is_loading_secondary(false)
+        if (in_flight_by_layer_ref.current.size === 0)
+          set_is_loading_secondary(false)
         cullRasterCache(cache, [], is_playing, Math.max(1, enabled_raster_ids.length))
         //Commit all secondary rasters on the exact same React/WebGL2 frame so Holdridge & Elevation stay locked in sync
         set_commit_version((arg0_v) => arg0_v + 1)
       })
-    } else {
+    } else if (in_flight_by_layer_ref.current.size === 0) {
       set_is_loading_secondary(false)
     }
 
     return () => {
       cancelled = true
     }
-  }, [enabled_raster_ids.length, is_headless_export, is_live_playback, is_og_capture, is_playing, non_land_opacity_by_layer, raster_cache_ref, raster_states, secondary_targets])
+  }, [enabled_raster_ids.length, is_headless_export, is_live_playback, is_og_capture, is_playing, non_land_opacity_by_layer, raster_cache_ref, raster_states, retry_tick, secondary_targets])
 
   //Compute union of available keyframes across all enabled rasters
   let union_keyframes = useMemo<number[]>(() => {

@@ -1,7 +1,7 @@
 /**
  * Searchable alphabetical Account Settings accordion (`E-mail`, `Password`,
- * `Sign-in Methods`, and neutral `Dangerous Settings`) rendered inside the `Account`
- * tab of `AccountManageViews`.
+ * `Sign-in Methods`, and warning-styled `Dangerous Settings`) rendered inside the
+ * `Account` tab of `AccountManageViews`.
  *
  * Operates as a single-open accordion during normal browsing; when a search query is
  * active, all matching panels auto-expand and highlight matched settings and text in
@@ -11,6 +11,7 @@
  */
 
 import React, { useEffect, useState } from 'react'
+import { ALERT_CONFIGS } from '@common'
 import {
   buildGoogleStartUrl,
   cancelPendingEmailChangeAsync,
@@ -496,6 +497,7 @@ export let AccountSettingsSections: React.FC<AccountSettingsSectionsProps> = fun
     backgroundColor: 'rgba(234, 179, 8, 0.14)',
     borderColor: 'rgba(234, 179, 8, 0.72)',
   }
+  let warning_alert = ALERT_CONFIGS.WARNING
   let visible_sections = show_dangerous_section
     ? [...filtered_primary_sections, dangerous_section]
     : filtered_primary_sections
@@ -538,6 +540,7 @@ export let AccountSettingsSections: React.FC<AccountSettingsSectionsProps> = fun
           className="space-y-2"
         >
           {visible_sections.map((arg0_sec) => {
+            let is_dangerous = arg0_sec.id === 'dangerous'
             let is_section_open = is_section_expanded(arg0_sec.id)
             let has_pending_badge = arg0_sec.id === 'email' && Boolean(user.pending_email)
 
@@ -545,23 +548,38 @@ export let AccountSettingsSections: React.FC<AccountSettingsSectionsProps> = fun
               <div
                 key={arg0_sec.id}
                 data-account-section={arg0_sec.id}
-                className="min-w-0 border border-border bg-background/60 rounded-none transition-colors"
+                className={`min-w-0 border rounded-none transition-colors ${
+                  is_dangerous
+                    ? 'border-amber-500/30'
+                    : 'border-border bg-background/60'
+                }`}
               >
                 <button
                   id={`dataview-account-section-toggle-${arg0_sec.id}`}
                   type="button"
                   aria-expanded={is_section_open}
+                  data-alert-type={is_dangerous ? 'WARNING' : undefined}
                   onClick={() => toggle_section(arg0_sec.id)}
-                  className="w-full cursor-pointer font-bold text-foreground text-[var(--body-font-size)] p-2 flex items-center justify-between gap-2 hover:bg-muted/40 transition-colors select-none text-left"
+                  className={`w-full cursor-pointer font-bold text-[var(--body-font-size)] p-2 flex items-center justify-between gap-2 transition-colors select-none text-left ${
+                    is_dangerous
+                      ? `${warning_alert.bgColour} ${warning_alert.titleColour} hover:bg-amber-500/15`
+                      : 'text-foreground hover:bg-muted/40'
+                  }`}
                 >
-                  <span className="flex items-center gap-2 min-w-0">
+                  <span
+                    data-alert-header={is_dangerous ? '' : undefined}
+                    className="flex items-center gap-2 min-w-0"
+                  >
                     <Icon
                       name="chevron_right"
-                      className={`transition-transform duration-200 text-primary shrink-0 ${
-                        is_section_open ? 'rotate-90' : ''
-                      }`}
+                      className={`transition-transform duration-200 shrink-0 ${
+                        is_dangerous ? warning_alert.iconColour : 'text-primary'
+                      } ${is_section_open ? 'rotate-90' : ''}`}
                     />
-                    <Icon name={arg0_sec.icon} className="text-foreground shrink-0" />
+                    <Icon
+                      name={arg0_sec.icon}
+                      className={`${is_dangerous ? warning_alert.iconColour : 'text-foreground'} shrink-0`}
+                    />
                     <span className="truncate">{arg0_sec.title}</span>
                     {has_pending_badge && (
                       <span className="px-1 py-0.5 text-xs bg-primary text-primary-foreground leading-none shrink-0">
@@ -572,7 +590,11 @@ export let AccountSettingsSections: React.FC<AccountSettingsSectionsProps> = fun
                 </button>
 
                 {is_section_open && (
-                  <div className="p-2.5 border-t border-border/40 text-[var(--body-font-size)] flex flex-col gap-2.5">
+                  <div
+                    className={`p-2.5 border-t text-[var(--body-font-size)] flex flex-col gap-2.5 ${
+                      is_dangerous ? 'bg-background/60 border-amber-500/30' : 'border-border/40'
+                    }`}
+                  >
                     {arg0_sec.id === 'email' && (
                       <>
                         {user.pending_email && (
@@ -854,7 +876,7 @@ export let AccountSettingsSections: React.FC<AccountSettingsSectionsProps> = fun
                       </div>
                     )}
 
-                    {/* Neutral Accordion Section: Dangerous Settings (only dangerous actions inside are red) */}
+                    {/* Warning-Styled Accordion Section: Dangerous Settings (destructive actions inside remain red) */}
                     {arg0_sec.id === 'dangerous' && (
                       <div
                         data-setting-highlighted={delete_sub_highlighted ? 'true' : 'false'}

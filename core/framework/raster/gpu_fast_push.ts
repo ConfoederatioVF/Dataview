@@ -661,8 +661,16 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
     has_sels, po, undefined, can_un, thr, 'full', true
   ).then((arg0_full) => {
     clearTimeout(fallback_timer)
-    if (!ctx.isCurrentToken() || !arg0_full)
+    if (!ctx.isCurrentToken())
       return
+    if (!arg0_full) {
+      if (!fell_back) {
+        fell_back = true
+        ctx.onStopPending()
+        ctx.commitReact()
+      }
+      return
+    }
     if (!fell_back) {
       fell_back = true
       applyFastAndReconcile(arg0_full)
@@ -671,6 +679,7 @@ export function executeFastLayerSelection (arg0_ctx: FastLayerSelectionContext):
     clearTimeout(fallback_timer)
     if (ctx.isCurrentToken() && !fell_back) {
       fell_back = true
+      ctx.onStopPending()
       ctx.commitReact()
     }
   })

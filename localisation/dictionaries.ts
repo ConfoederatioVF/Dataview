@@ -166,11 +166,9 @@ export interface LocalisationConfig {
       registerTooltip?: string
       roles: {
         default: string
-        developer: string
         lockedTooltip: string
         member?: string
         owner?: string
-        privileged: string
       }
       share?: string
       shareTooltip?: string
@@ -1259,6 +1257,11 @@ export interface LocalisationConfig {
     auditTitle: string
     banBadge: string
     banDesc: string
+    blackoutDesc: string
+    blackoutDisabled: string
+    blackoutEnabled: string
+    blackoutLabel: string
+    blackoutRedacted: string
     close: string
     confirmDeleteDesc: string
     confirmDeleteNoIp: string
@@ -1397,9 +1400,7 @@ export interface LocalisationConfig {
     roleLayerAccessDesc: string
     roleLayerAccessTitle: string
     roleLayerDefault: string
-    roleLayerDeveloper: string
     roleLayerMember: string
-    roleLayerPrivileged: string
     roleListTitle: string
     roleNameLabel: string
     roleNamePlaceholder: string

@@ -22,6 +22,7 @@ export interface DrawingHudBannerProps {
   isMobile: boolean
   mobileAlign?: DrawingHudMobileAlign
   mobileRightOffset?: number
+  mobileSlotWidth?: number
   mobileTop?: number
   onCancelDraw?: () => void
   onDeleteLastDrawPoint?: () => void
@@ -47,6 +48,7 @@ export let DrawingHudBanner: React.FC<DrawingHudBannerProps> = function (
   let is_mobile = Boolean(arg0_props.isMobile)
   let mobile_align = arg0_props.mobileAlign ?? 'center'
   let mobile_right_offset = arg0_props.mobileRightOffset ?? 62
+  let mobile_slot_width = arg0_props.mobileSlotWidth ?? 320
   let mobile_top = arg0_props.mobileTop ?? 54
   let on_cancel_draw = arg0_props.onCancelDraw
   let on_delete_last_draw_point = arg0_props.onDeleteLastDrawPoint
@@ -56,6 +58,7 @@ export let DrawingHudBanner: React.FC<DrawingHudBannerProps> = function (
   //Declare local instance variables
   let banner_ref = useRef<HTMLDivElement | null>(null)
   let has_wide_actions = is_editing_shape || draw_points_count >= 3
+  let is_stacked_mobile = is_mobile && (is_editing_shape || (has_wide_actions && mobile_slot_width < 480))
   let mobile_justify_class: string
   let prompt_text: string
   let { t } = useLocalisation()
@@ -111,9 +114,82 @@ export let DrawingHudBanner: React.FC<DrawingHudBannerProps> = function (
       window.removeEventListener('resize', reportHeight)
       on_height_change(0)
     }
-  }, [draw_points_count, is_editing_shape, is_mobile, mobile_right_offset, on_height_change, prompt_text])
+  }, [draw_points_count, is_editing_shape, is_mobile, is_stacked_mobile, mobile_right_offset, on_height_change, prompt_text])
 
-  let banner_body = (
+  let finish_button = draw_points_count >= 3 ? (
+    <Button
+      size="sm"
+      variant="secondary"
+      onClick={(arg0_e) => {
+        arg0_e.stopPropagation()
+        if (on_finish_draw)
+          on_finish_draw()
+      }}
+      className={`h-7 ${is_stacked_mobile ? 'px-2 gap-1' : 'px-3 gap-1.5'} text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded-none cursor-pointer font-bold flex items-center shadow-xs max-w-full`}
+    >
+      <Icon name="check" className="text-sm shrink-0" />
+      <span className="truncate">{t.hud.finishDraw}</span>
+    </Button>
+  ) : null
+
+  let undo_button = (draw_points_count > 0 && !is_editing_shape) ? (
+    <Button
+      size="sm"
+      variant="ghost"
+      onClick={on_delete_last_draw_point}
+      className={`h-7 ${is_stacked_mobile ? 'px-1.5' : 'px-2'} text-xs text-muted-foreground hover:text-foreground hover:bg-muted/40 rounded-none cursor-pointer flex items-center gap-1 max-w-full`}
+      title={t.hud.deleteLastPoint}
+      aria-label={t.hud.deleteLastPoint}
+    >
+      <Icon name="undo" className="text-xs shrink-0" />
+      <span className="truncate">{t.hud.undo}</span>
+    </Button>
+  ) : null
+
+  let cancel_button = (
+    <Button
+      size="icon"
+      variant="ghost"
+      onClick={on_cancel_draw}
+      className="h-7 w-7 p-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-none cursor-pointer flex items-center justify-center shrink-0"
+      title={t.hud.cancel}
+      aria-label={t.hud.cancel}
+    >
+      <Icon name="close" className="text-sm" />
+    </Button>
+  )
+
+  let banner_body = is_stacked_mobile ? (
+    <div
+      ref={banner_ref}
+      id="dataview-drawing-hud-banner"
+      onClick={(arg0_e) => arg0_e.stopPropagation()}
+      onPointerDown={(arg0_e) => arg0_e.stopPropagation()}
+      onTouchStart={(arg0_e) => arg0_e.stopPropagation()}
+      className="pointer-events-auto bg-card/95 backdrop-blur-md border border-[rgb(200,40,40)] shadow-2xl py-1.5 px-2.5 flex flex-col gap-1.5 text-[var(--body-font-size)] font-sans select-none w-full max-w-full"
+    >
+      <div className="flex items-center justify-between gap-2 min-w-0 w-full">
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <div className="w-5 h-5 flex items-center justify-center shrink-0">
+            <Icon name="edit" className="text-sm text-[rgb(200,40,40)]" />
+          </div>
+          <span className="font-semibold text-foreground text-xs leading-snug break-words">
+            {prompt_text}
+          </span>
+        </div>
+        <div className="flex items-center border-l border-border pl-2 shrink-0">
+          {cancel_button}
+        </div>
+      </div>
+
+      {(finish_button || undo_button) && (
+        <div className="flex flex-wrap items-center justify-between gap-1.5 pt-1.5 border-t border-border/70 min-w-0 max-w-full">
+          {finish_button}
+          {undo_button}
+        </div>
+      )}
+    </div>
+  ) : (
     <div
       ref={banner_ref}
       id="dataview-drawing-hud-banner"
@@ -121,17 +197,13 @@ export let DrawingHudBanner: React.FC<DrawingHudBannerProps> = function (
       onPointerDown={(arg0_e) => arg0_e.stopPropagation()}
       onTouchStart={(arg0_e) => arg0_e.stopPropagation()}
       className={is_mobile
-        ? `pointer-events-auto bg-card/95 backdrop-blur-md border border-[rgb(200,40,40)] shadow-2xl py-1.5 px-2.5 flex ${
-          has_wide_actions
-            ? 'flex-wrap items-center justify-between gap-x-2.5 gap-y-1.5'
-            : 'items-center gap-2'
-        } text-[var(--body-font-size)] font-sans select-none w-fit max-w-full`
+        ? 'pointer-events-auto bg-card/95 backdrop-blur-md border border-[rgb(200,40,40)] shadow-2xl py-1.5 px-2.5 flex items-center gap-2 text-[var(--body-font-size)] font-sans select-none w-fit max-w-full'
         : 'absolute top-3 left-1/2 -translate-x-1/2 z-40 pointer-events-auto bg-card border border-[rgb(200,40,40)] shadow-2xl py-1.5 px-3.5 flex items-center gap-3 text-[var(--body-font-size)] font-sans select-none w-fit max-w-[calc(100vw-32px)]'
       }
     >
       <div
         className={is_mobile
-          ? `flex items-center gap-1.5 min-w-0 ${has_wide_actions ? 'flex-[1_1_auto]' : 'flex-1'}`
+          ? 'flex items-center gap-1.5 min-w-0 flex-1'
           : 'flex items-center gap-2 min-w-0'
         }
       >
@@ -150,50 +222,13 @@ export let DrawingHudBanner: React.FC<DrawingHudBannerProps> = function (
 
       <div
         className={is_mobile
-          ? (has_wide_actions
-            ? 'flex flex-wrap items-center gap-1.5 shrink-0 ml-auto'
-            : 'flex items-center gap-1 border-l border-border pl-2 shrink-0')
+          ? 'flex items-center gap-1 border-l border-border pl-2 shrink-0 max-w-full'
           : 'flex items-center gap-1.5 border-l border-border pl-2.5 shrink-0'
         }
       >
-        {draw_points_count >= 3 && (
-          <Button
-            size="sm"
-            variant="secondary"
-            onClick={(arg0_e) => {
-              arg0_e.stopPropagation()
-              if (on_finish_draw)
-                on_finish_draw()
-            }}
-            className="h-7 px-3 text-xs bg-emerald-600 hover:bg-emerald-500 text-white rounded-none cursor-pointer font-bold flex items-center gap-1.5 shadow-xs"
-          >
-            <Icon name="check" className="text-sm" />
-            <span>{t.hud.finishDraw}</span>
-          </Button>
-        )}
-        {draw_points_count > 0 && !is_editing_shape && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={on_delete_last_draw_point}
-            className="h-7 px-2 text-xs text-muted-foreground hover:text-foreground hover:bg-muted/40 rounded-none cursor-pointer flex items-center gap-1"
-            title={t.hud.deleteLastPoint}
-            aria-label={t.hud.deleteLastPoint}
-          >
-            <Icon name="undo" className="text-xs" />
-            <span>{t.hud.undo}</span>
-          </Button>
-        )}
-        <Button
-          size="icon"
-          variant="ghost"
-          onClick={on_cancel_draw}
-          className="h-7 w-7 p-0 text-red-400 hover:text-red-300 hover:bg-red-500/10 rounded-none cursor-pointer flex items-center justify-center shrink-0"
-          title={t.hud.cancel}
-          aria-label={t.hud.cancel}
-        >
-          <Icon name="close" className="text-sm" />
-        </Button>
+        {finish_button}
+        {undo_button}
+        {cancel_button}
       </div>
     </div>
   )

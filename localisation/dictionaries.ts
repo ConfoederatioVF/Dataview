@@ -352,6 +352,7 @@ export interface LocalisationConfig {
       title: string
     }
     collapse: string
+    concurrentRasterLimitReached?: string
     continuous: string
     country: {
       allCountries: string
@@ -1380,6 +1381,10 @@ export interface LocalisationConfig {
     roleCategoryData: string
     roleCategorySecurity: string
     roleClearAll: string
+    roleConcurrentRastersBadge: string
+    roleConcurrentRastersDesc: string
+    roleConcurrentRastersTitle: string
+    roleConcurrentRastersUnlimited: string
     roleConfirmDeleteDesc: string
     roleConfirmDeleteDescWithUsers: string
     roleConfirmDeleteTitle: string

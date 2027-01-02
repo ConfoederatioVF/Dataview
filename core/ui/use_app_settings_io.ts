@@ -107,6 +107,8 @@ export interface UseAppSettingsIoOptions {
   legend_subtitle: string
   legend_title: string
   locale: SupportedLocale
+  max_concurrent_rasters_ref?: React.MutableRefObject<number | null>
+  on_concurrent_raster_limit_exceeded?: (arg0_limit: number) => void
   pending_initial_layer_opts_ref: React.MutableRefObject<{
     excludedCategoryIds?: number[]
     isolatedCategoryIds?: number[]
@@ -482,6 +484,27 @@ export function useAppSettingsIo (arg0_options: UseAppSettingsIoOptions): UseApp
       !String(cur.layers[next_active_layer_id]?.type || '').startsWith('vector.')
     ) {
       next_enabled_rasters = [next_active_layer_id]
+    }
+    let max_raster_cap = cur.max_concurrent_rasters_ref ? cur.max_concurrent_rasters_ref.current : null
+    if (max_raster_cap !== null && next_enabled_rasters.length > max_raster_cap) {
+      if (max_raster_cap <= 0) {
+        next_enabled_rasters = []
+        if (
+          next_active_layer_id &&
+          next_active_layer_id !== 'default_basemap' &&
+          next_active_layer_id !== 'basemap_only' &&
+          !String(cur.layers[next_active_layer_id]?.type || '').startsWith('vector.')
+        ) {
+          next_active_layer_id = 'default_basemap'
+        }
+      } else {
+        let kept_rasters = next_enabled_rasters.slice(0, max_raster_cap)
+        if (next_active_layer_id && next_enabled_rasters.includes(next_active_layer_id) && !kept_rasters.includes(next_active_layer_id))
+          kept_rasters[kept_rasters.length - 1] = next_active_layer_id
+        next_enabled_rasters = kept_rasters
+      }
+      if (cur.on_concurrent_raster_limit_exceeded)
+        cur.on_concurrent_raster_limit_exceeded(max_raster_cap)
     }
     let next_layer_z_order = Array.isArray(us?.layerZOrder) ? [...us.layerZOrder] : []
     let next_land_opacity = us?.landOpacityByLayer ? { ...us.landOpacityByLayer } : {}

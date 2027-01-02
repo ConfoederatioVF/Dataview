@@ -94,6 +94,7 @@
         "timeline_scrubbing",
       ],
       allowed_layers: ["*"],
+      max_concurrent_rasters: null,
     },
     member: {
       id: "member",
@@ -105,6 +106,7 @@
         "account_management",
       ],
       allowed_layers: ["*"],
+      max_concurrent_rasters: null,
     },
     default: {
       id: "default",
@@ -115,6 +117,7 @@
         "timeline_scrubbing",
       ],
       allowed_layers: ["*"],
+      max_concurrent_rasters: 2,
     },
   },
   default_role: "default",

@@ -4,6 +4,7 @@
  * @module core/framework/auth/auth_client
  */
 
+import { getDefaultMaxConcurrentRasters } from '../config/permissions.ts'
 import type {
   AuthApiResult,
   AuthCapabilities,
@@ -147,6 +148,9 @@ export function deleteAccountAsync (arg0_payload: {
  * @returns {Promise<AuthSessionResponse>}
  */
 export async function fetchAuthSessionAsync (): Promise<AuthSessionResponse> {
+  //Declare local instance variables
+  let default_guest_max_rasters = getDefaultMaxConcurrentRasters('default')
+
   //Function body
   try {
     let response = await fetch('/api/auth/session', {
@@ -160,10 +164,19 @@ export async function fetchAuthSessionAsync (): Promise<AuthSessionResponse> {
         authenticated: false,
         config: { ...DEFAULT_CAPABILITIES },
         guest_allowed_layers: ['*'],
+        guest_max_concurrent_rasters: default_guest_max_rasters,
+        guest_role_name: 'Guest',
         user: null,
       }
     }
     let data = (await response.json()) as Partial<AuthSessionResponse>
+    let resolved_guest_max = (data.guest_max_concurrent_rasters === undefined)
+      ? default_guest_max_rasters
+      : ((data.guest_max_concurrent_rasters === null)
+        ? null
+        : (Number.isFinite(Number(data.guest_max_concurrent_rasters))
+          ? Math.max(0, Math.trunc(Number(data.guest_max_concurrent_rasters)))
+          : default_guest_max_rasters))
     return {
       authenticated: Boolean(data.authenticated && data.user),
       config: {
@@ -171,6 +184,8 @@ export async function fetchAuthSessionAsync (): Promise<AuthSessionResponse> {
         ...(data.config || {}),
       },
       guest_allowed_layers: Array.isArray(data.guest_allowed_layers) ? data.guest_allowed_layers : ['*'],
+      guest_max_concurrent_rasters: resolved_guest_max,
+      guest_role_name: (typeof data.guest_role_name === 'string' && data.guest_role_name.trim()) ? data.guest_role_name.trim() : 'Guest',
       user: data.user || null,
     }
   } catch {
@@ -178,6 +193,8 @@ export async function fetchAuthSessionAsync (): Promise<AuthSessionResponse> {
       authenticated: false,
       config: { ...DEFAULT_CAPABILITIES },
       guest_allowed_layers: ['*'],
+      guest_max_concurrent_rasters: default_guest_max_rasters,
+      guest_role_name: 'Guest',
       user: null,
     }
   }

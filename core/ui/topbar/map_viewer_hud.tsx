@@ -828,6 +828,7 @@ export let MapViewerHUD: React.FC<MapViewerHUDProps> = React.memo(function (
           isMobile={is_mobile}
           mobileAlign={mobile_drawing_align}
           mobileRightOffset={effective_top_right}
+          mobileSlotWidth={Math.max(0, window_w - effective_top_right - 8)}
           mobileTop={mobile_nav_top}
           onCancelDraw={on_cancel_draw}
           onDeleteLastDrawPoint={on_delete_last_draw_point}

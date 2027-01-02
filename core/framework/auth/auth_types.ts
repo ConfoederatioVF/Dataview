@@ -23,8 +23,10 @@ export interface AuthUser {
   id: string
   is_owner: boolean
   last_login_at: number | null
+  max_concurrent_rasters?: number | null
   pending_email: string | null
   role: AuthAccountRole
+  role_name?: string
 }
 
 export interface AuthCapabilities {
@@ -48,6 +50,8 @@ export interface AuthSessionResponse {
   authenticated: boolean
   config: AuthCapabilities
   guest_allowed_layers?: string[]
+  guest_max_concurrent_rasters?: number | null
+  guest_role_name?: string
   user: AuthUser | null
 }
 

@@ -204,3 +204,46 @@ export function resolveRoleDisplayLabel (
   //Return statement
   return formatted_slug ? `${role_prefix} ${formatted_slug}` : (roles?.default || 'Role: Guest')
 }
+
+
+/**
+ * Resolves the bare role name without a `Role:` prefix (e.g. `'Guest'`, `'Member'`, or a
+ * custom/renamed role's display name) for inline prose messages.
+ *
+ * @param {string} arg0_role
+ * @param {LocalisationConfig} arg1_t
+ * @param {string} [arg2_live_role_name]
+ *
+ * @returns {string}
+ */
+export function resolveRoleBareName (
+  arg0_role: string,
+  arg1_t: LocalisationConfig,
+  arg2_live_role_name?: string
+): string {
+  //Convert from parameters
+  let live_name = String(arg2_live_role_name || '').trim()
+  let role = String(arg0_role || 'default').trim().toLowerCase()
+  let t = arg1_t
+
+  //Declare local instance variables
+  let builtin_default_names: Record<string, string> = {
+    default: 'Guest',
+    member: 'Member',
+    owner: 'Owner',
+  }
+  let is_builtin_unrenamed = Boolean(
+    builtin_default_names[role] &&
+    (!live_name || live_name.toLowerCase() === builtin_default_names[role].toLowerCase())
+  )
+
+  //Function body
+  if (live_name && !is_builtin_unrenamed)
+    return live_name
+
+  let prefixed = resolveRoleDisplayLabel(role, t)
+  let colon_idx = prefixed.indexOf(':')
+
+  //Return statement
+  return (colon_idx >= 0) ? prefixed.slice(colon_idx + 1).trim() : prefixed.trim()
+}

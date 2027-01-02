@@ -56,6 +56,7 @@ export interface AdminRoleDefinition {
   allowed_layers: string[]
   default_allowed_layers?: string[]
   default_features?: string[]
+  default_max_concurrent_rasters?: number | null
   description: string
   features: string[]
   id: string
@@ -63,6 +64,7 @@ export interface AdminRoleDefinition {
   is_builtin?: boolean
   is_customised?: boolean
   is_protected?: boolean
+  max_concurrent_rasters?: number | null
   name: string
   updated_at?: number | null
   updated_by_email?: string | null
@@ -243,9 +245,9 @@ export function createAdminIpRuleAsync (arg0_payload: {
 
 
 /**
- * Creates a new custom role with configured privileges and data layer access tiers.
+ * Creates a new custom role with configured privileges, data layer access, and concurrent raster limit.
  *
- * @param {{ allowed_layers: string[]; description?: string; features: string[]; id: string; name: string }} arg0_payload
+ * @param {{ allowed_layers: string[]; description?: string; features: string[]; id: string; max_concurrent_rasters?: number | null; name: string }} arg0_payload
  *
  * @returns {Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }>}
  */
@@ -254,6 +256,7 @@ export function createAdminRoleAsync (arg0_payload: {
   description?: string
   features: string[]
   id: string
+  max_concurrent_rasters?: number | null
   name: string
 }): Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }> {
   //Return statement
@@ -524,10 +527,10 @@ export function sortAdminRolesList (
 
 
 /**
- * Updates a role's display name, description, privileges, and allowed layer tiers.
+ * Updates a role's display name, description, privileges, allowed layers, and concurrent raster limit.
  *
  * @param {string} arg0_role_id
- * @param {{ allowed_layers?: string[]; description?: string; features?: string[]; name?: string }} arg1_updates
+ * @param {{ allowed_layers?: string[]; description?: string; features?: string[]; max_concurrent_rasters?: number | null; name?: string }} arg1_updates
  *
  * @returns {Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }>}
  */
@@ -537,6 +540,7 @@ export function updateAdminRoleAsync (
     allowed_layers?: string[]
     description?: string
     features?: string[]
+    max_concurrent_rasters?: number | null
     name?: string
   }
 ): Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }> {

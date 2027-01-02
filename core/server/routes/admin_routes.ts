@@ -38,6 +38,7 @@ import {
   isValidRoleIdFormat,
   loadEffectivePermissionsSchema,
   sanitiseAllowedLayersList,
+  sanitiseMaxConcurrentRasters,
   sanitisePermissionList,
   sanitiseRoleFeatureList,
 } from '../auth_permissions_server.ts'
@@ -714,6 +715,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
       features = features.filter((arg0_p) => !OWNER_GATED_PERMISSIONS.includes(arg0_p))
     }
     let allowed_layers = sanitiseAllowedLayersList(body.payload.allowed_layers, valid_mapmode_ids)
+    let max_concurrent_rasters = sanitiseMaxConcurrentRasters(body.payload.max_concurrent_rasters)
 
     upsertRoleDefinition(db, {
       allowed_layers: allowed_layers,
@@ -721,6 +723,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
       features: features,
       id: role_id,
       is_builtin: false,
+      max_concurrent_rasters: max_concurrent_rasters,
       name: role_name,
       updated_by_email: actor.email,
     })
@@ -730,7 +733,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
       action: 'role.create',
       actor_email: actor.email,
       actor_user_id: actor.id,
-      metadata: { allowed_layers: allowed_layers, features: features, name: role_name },
+      metadata: { allowed_layers: allowed_layers, features: features, max_concurrent_rasters: max_concurrent_rasters, name: role_name },
       summary: `Created role "${role_name}" (${role_id}) with ${features.length} features`,
       target_id: role_id,
       target_type: 'role',
@@ -891,6 +894,9 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
     let next_layers = Array.isArray(payload.allowed_layers)
       ? sanitiseAllowedLayersList(payload.allowed_layers, valid_mapmode_ids)
       : existing_role.allowed_layers
+    let next_max_concurrent_rasters = (payload.max_concurrent_rasters !== undefined)
+      ? sanitiseMaxConcurrentRasters(payload.max_concurrent_rasters)
+      : (existing_role.max_concurrent_rasters ?? null)
 
     let prev_cat = new Set<string>(sanitisePermissionList(config_dir, existing_role.features))
     let next_cat = new Set<string>(sanitisePermissionList(config_dir, next_features))
@@ -903,6 +909,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
       features: next_features,
       id: role_id,
       is_builtin: Boolean(existing_role.is_builtin),
+      max_concurrent_rasters: next_max_concurrent_rasters,
       name: next_name,
       updated_by_email: actor.email,
     })
@@ -917,12 +924,20 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
       delta_parts.push(`-${removed.join(', -')}`)
     if (JSON.stringify(next_layers) !== JSON.stringify(existing_role.allowed_layers))
       delta_parts.push(`layers=[${next_layers.join(',')}]`)
+    if (next_max_concurrent_rasters !== (existing_role.max_concurrent_rasters ?? null))
+      delta_parts.push(`concurrent_rasters=${next_max_concurrent_rasters === null ? 'unlimited' : next_max_concurrent_rasters}`)
 
     appendModerationAuditLog(db, {
       action: 'role.update',
       actor_email: actor.email,
       actor_user_id: actor.id,
-      metadata: { added: added, allowed_layers: next_layers, name: next_name, removed: removed },
+      metadata: {
+        added: added,
+        allowed_layers: next_layers,
+        max_concurrent_rasters: next_max_concurrent_rasters,
+        name: next_name,
+        removed: removed,
+      },
       summary: `Updated role "${next_name}" (${role_id}): ${delta_parts.join('; ') || 'metadata updated'}`,
       target_id: role_id,
       target_type: 'role',

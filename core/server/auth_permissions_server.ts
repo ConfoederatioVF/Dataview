@@ -24,6 +24,7 @@ export interface ServerRoleEntry {
   allowed_layers: string[]
   default_allowed_layers?: string[]
   default_features?: string[]
+  default_max_concurrent_rasters?: number | null
   description: string
   features: string[]
   id: string
@@ -31,6 +32,7 @@ export interface ServerRoleEntry {
   is_builtin?: boolean
   is_customised?: boolean
   is_protected?: boolean
+  max_concurrent_rasters: number | null
   name: string
   updated_at?: number | null
   updated_by_email?: string | null
@@ -206,6 +208,75 @@ export function computeEffectiveAllowedLayers (
   return (role_def && Array.isArray(role_def.allowed_layers))
     ? [...role_def.allowed_layers]
     : ['*']
+}
+
+
+/**
+ * Computes the effective concurrent raster limit (`number | null`, where `null` means unlimited)
+ * for a user or Guest (`default`) role using live SQLite role overrides.
+ *
+ * @param {string} arg0_config_dir
+ * @param {string} arg1_role
+ * @param {DatabaseSync} [arg2_db]
+ *
+ * @returns {number | null}
+ */
+export function computeEffectiveMaxConcurrentRasters (
+  arg0_config_dir: string,
+  arg1_role: string,
+  arg2_db?: DatabaseSync
+): number | null {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+  let db = arg2_db
+  let role = String(arg1_role || 'default').trim().toLowerCase()
+
+  //Guard clauses
+  if (role === 'owner')
+    return null
+
+  //Declare local instance variables
+  let schema = db ? loadEffectivePermissionsSchema(config_dir, db) : loadServerPermissionsSchema(config_dir)
+  let role_def = schema.roles[role]
+
+  //Return statement
+  return role_def ? (role_def.max_concurrent_rasters ?? null) : null
+}
+
+
+/**
+ * Resolves the live display name of a role (merging SQLite overrides and custom roles).
+ *
+ * @param {string} arg0_config_dir
+ * @param {string} arg1_role
+ * @param {DatabaseSync} [arg2_db]
+ *
+ * @returns {string}
+ */
+export function resolveEffectiveRoleName (
+  arg0_config_dir: string,
+  arg1_role: string,
+  arg2_db?: DatabaseSync
+): string {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+  let db = arg2_db
+  let role = String(arg1_role || 'default').trim().toLowerCase()
+
+  //Declare local instance variables
+  let schema = db ? loadEffectivePermissionsSchema(config_dir, db) : loadServerPermissionsSchema(config_dir)
+  let role_def = schema.roles[role]
+
+  //Return statement
+  if (role_def && role_def.name)
+    return role_def.name
+  if (role === 'owner')
+    return 'Owner'
+  if (role === 'member')
+    return 'Member'
+  if (role === 'default')
+    return 'Guest'
+  return role
 }
 
 
@@ -420,10 +491,15 @@ export function loadEffectivePermissionsSchema (
       ? ['*']
       : [...raw_base_layers]
 
+    let base_max_rasters = (k === 'owner')
+      ? null
+      : sanitiseMaxConcurrentRasters(r.max_concurrent_rasters)
+
     roles[k] = {
       allowed_layers: [...base_layers],
       default_allowed_layers: [...base_layers],
       default_features: [...base_features],
+      default_max_concurrent_rasters: base_max_rasters,
       description: r.description,
       features: [...base_features],
       id: r.id || k,
@@ -431,6 +507,7 @@ export function loadEffectivePermissionsSchema (
       is_builtin: true,
       is_customised: false,
       is_protected: k === 'owner',
+      max_concurrent_rasters: base_max_rasters,
       name: r.name || k,
       updated_at: null,
       updated_by_email: null,
@@ -464,6 +541,15 @@ export function loadEffectivePermissionsSchema (
         } catch {}
 
         let existing_builtin = roles[id]
+        //In SQLite `role_definitions.max_concurrent_rasters`:
+        //  NULL -> pre-migration row without explicit cap -> inherit built-in default
+        //  -1   -> explicitly Unlimited (`null` in JS/API)
+        //  >= 0 -> finite concurrent raster cap
+        let has_stored_raster_cap = row.max_concurrent_rasters !== null && row.max_concurrent_rasters !== undefined
+        let parsed_max_rasters: number | null = has_stored_raster_cap
+          ? (Number(row.max_concurrent_rasters) < 0 ? null : sanitiseMaxConcurrentRasters(row.max_concurrent_rasters))
+          : (existing_builtin ? (existing_builtin.default_max_concurrent_rasters ?? null) : null)
+
         if (existing_builtin) {
           roles[id] = {
             ...existing_builtin,
@@ -471,6 +557,7 @@ export function loadEffectivePermissionsSchema (
             description: String(row.description ?? existing_builtin.description),
             features: parsed_features,
             is_customised: true,
+            max_concurrent_rasters: parsed_max_rasters,
             name: String(row.name || existing_builtin.name),
             updated_at: Number(row.updated_at || 0) || null,
             updated_by_email: row.updated_by_email ? String(row.updated_by_email) : null,
@@ -480,6 +567,7 @@ export function loadEffectivePermissionsSchema (
             allowed_layers: parsed_layers,
             default_allowed_layers: ['*'],
             default_features: [],
+            default_max_concurrent_rasters: null,
             description: String(row.description || ''),
             features: parsed_features,
             id: id,
@@ -487,6 +575,7 @@ export function loadEffectivePermissionsSchema (
             is_builtin: false,
             is_customised: true,
             is_protected: false,
+            max_concurrent_rasters: parsed_max_rasters,
             name: String(row.name || id),
             updated_at: Number(row.updated_at || 0) || null,
             updated_by_email: row.updated_by_email ? String(row.updated_by_email) : null,
@@ -561,6 +650,7 @@ export function loadServerPermissionsSchema (arg0_config_dir: string): ServerPer
           description: String(r.description || ''),
           features: Array.isArray(r.features) ? r.features.map(String) : [],
           id: String(r.id || k),
+          max_concurrent_rasters: k === 'owner' ? null : sanitiseMaxConcurrentRasters(r.max_concurrent_rasters),
           name: String(r.name || k),
         }
       }
@@ -627,6 +717,34 @@ export function sanitiseAllowedLayersList (
 
   //Return statement
   return Array.from(cleaned).sort((arg0_a, arg1_b) => arg0_a.localeCompare(arg1_b, undefined, { sensitivity: 'base' }))
+}
+
+
+/**
+ * Sanitises a role's concurrent raster limit into either `null` (unlimited) or a non-negative
+ * integer clamped to `[0, 999]`.
+ *
+ * @param {any} arg0_raw_limit
+ *
+ * @returns {number | null}
+ */
+export function sanitiseMaxConcurrentRasters (arg0_raw_limit: any): number | null {
+  //Convert from parameters
+  let raw_limit = arg0_raw_limit
+
+  //Guard clauses
+  if (raw_limit === null || raw_limit === undefined || raw_limit === '')
+    return null
+
+  //Declare local instance variables
+  let parsed = Number(raw_limit)
+
+  //Guard clauses
+  if (!Number.isFinite(parsed) || parsed < 0)
+    return null
+
+  //Return statement
+  return Math.max(0, Math.min(999, Math.trunc(parsed)))
 }
 
 

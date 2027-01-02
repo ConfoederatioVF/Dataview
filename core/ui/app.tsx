@@ -37,8 +37,9 @@ import { areCssColoursEqual } from '@framework/utils/colour_utils.ts'
 import { useCountryStatsAsync } from '@framework/geopng/use_country_stats_async.ts'
 import { normaliseStadesterVersions, resolveDefaultStadesterDataset } from '@framework/stadester/stadester_versions.ts'
 import { onConfigUpdate } from '@framework/config/config_hot_reload'
-import { ATLAS_CONFIG, MAP_CONFIG, OVERLAY_GRAPH_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, getDefaultBorderColourForBasemap, isPublicBuild, isRoleAllowed } from '@common'
+import { ATLAS_CONFIG, MAP_CONFIG, OVERLAY_GRAPH_CONFIG, PERMISSIONS_CONFIG, STADESTER_CONFIG, UserRole, getDefaultBorderColourForBasemap, getDefaultMaxConcurrentRasters, isPublicBuild, isRoleAllowed } from '@common'
 import { useAuth } from '@framework/auth/use_auth'
+import { resolveRoleBareName } from '@ui/account/account_messages'
 import { AccountModal } from '@ui/account/account_modal'
 import { AdminDashboardModal } from '@ui/admin/admin_dashboard_modal'
 import { QueueGateOverlay } from '@ui/queue/queue_gate_overlay'
@@ -255,10 +256,14 @@ export let App: React.FC = function () {
 
   let {
     accountModalOpen: account_modal_open,
+    effectiveMaxConcurrentRasters: auth_max_concurrent_rasters,
+    guestMaxConcurrentRasters: guest_max_concurrent_rasters,
+    guestRoleName: guest_role_name,
+    isLoadingSession: is_loading_session,
     toggleAccountModal: toggle_account_modal,
     user: auth_user,
   } = useAuth()
-  let { locale, resetLocale: reset_locale, setLocale: set_locale, t } = useLocalisation()
+  let { formatString: format_string, locale, resetLocale: reset_locale, setLocale: set_locale, t } = useLocalisation()
   let layout_state = useAppLayoutState(effective_initial_state, {
     colourbarWidth: saved_user_settings?.layout?.colourbarWidth,
     sidebarWidth: saved_user_settings?.layout?.sidebarWidth,
@@ -686,6 +691,66 @@ export let App: React.FC = function () {
   let effective_user_role: UserRole = isPublicBuild()
     ? (auth_user ? auth_user.role : 'default')
     : user_role
+  let effective_max_concurrent_rasters: number | null = useMemo(() => {
+    if (is_headless_export || is_og_capture || is_render_driver)
+      return null
+    if (effective_user_role === 'owner')
+      return null
+    if (isPublicBuild())
+      return auth_max_concurrent_rasters
+    if (effective_user_role === 'default')
+      return guest_max_concurrent_rasters
+    if (auth_user && auth_user.role === effective_user_role)
+      return auth_user.max_concurrent_rasters ?? null
+    return getDefaultMaxConcurrentRasters(effective_user_role)
+  }, [
+    auth_max_concurrent_rasters,
+    auth_user,
+    effective_user_role,
+    guest_max_concurrent_rasters,
+    is_headless_export,
+    is_og_capture,
+    is_render_driver,
+  ])
+  let effective_max_concurrent_rasters_ref = useRef<number | null>(effective_max_concurrent_rasters)
+  effective_max_concurrent_rasters_ref.current = effective_max_concurrent_rasters
+  let effective_role_bare_name = useMemo(() => {
+    let live_name: string | undefined = undefined
+    if (effective_user_role === 'default')
+      live_name = guest_role_name
+    else if (auth_user && auth_user.role === effective_user_role)
+      live_name = auth_user.role_name
+    else
+      live_name = PERMISSIONS_CONFIG.roles?.[effective_user_role]?.name
+    return resolveRoleBareName(effective_user_role, t, live_name)
+  }, [auth_user, effective_user_role, guest_role_name, t])
+  let [concurrent_raster_limit_notice, set_concurrent_raster_limit_notice] = useState<string | null>(null)
+  let concurrent_raster_notice_timer_ref = useRef<ReturnType<typeof setTimeout> | null>(null)
+  let dismiss_concurrent_raster_limit_notice = useCallback(() => {
+    if (concurrent_raster_notice_timer_ref.current !== null) {
+      clearTimeout(concurrent_raster_notice_timer_ref.current)
+      concurrent_raster_notice_timer_ref.current = null
+    }
+    set_concurrent_raster_limit_notice(null)
+  }, [])
+  let show_concurrent_raster_limit_notice = useCallback((arg0_limit: number) => {
+    let template = t.mapmodes?.concurrentRasterLimitReached || 'As a £1£, you can only display up to £2£ concurrent rasters'
+    set_concurrent_raster_limit_notice(format_string(template, effective_role_bare_name, arg0_limit))
+    if (concurrent_raster_notice_timer_ref.current !== null)
+      clearTimeout(concurrent_raster_notice_timer_ref.current)
+    concurrent_raster_notice_timer_ref.current = setTimeout(() => {
+      concurrent_raster_notice_timer_ref.current = null
+      set_concurrent_raster_limit_notice(null)
+    }, 5000)
+  }, [effective_role_bare_name, format_string, t.mapmodes?.concurrentRasterLimitReached])
+  useEffect(() => {
+    return () => {
+      if (concurrent_raster_notice_timer_ref.current !== null) {
+        clearTimeout(concurrent_raster_notice_timer_ref.current)
+        concurrent_raster_notice_timer_ref.current = null
+      }
+    }
+  }, [])
   let [video_export_open, set_video_export_open] = useState<boolean>(false)
 
   let basemap_ref = useRef<string>(basemap)
@@ -857,7 +922,7 @@ export let App: React.FC = function () {
     projection: projection,
     shouldDisableFastGpuPush: () => enabled_raster_ids_ref.current.length > 1,
     snapToKeyframes: snap_to_keyframes,
-    suppressFetch: is_hollinger_vector_only,
+    suppressFetch: is_hollinger_vector_only || effective_max_concurrent_rasters === 0,
     syncMonthWithTimeline: sync_month_with_timeline,
     timelineYear: timeline_year,
   })
@@ -1233,7 +1298,7 @@ export let App: React.FC = function () {
     if (multi_raster_init_synced_ref.current || !is_layers_hydrated)
       return
     multi_raster_init_synced_ref.current = true
-    if (enabled_raster_ids.length > 0)
+    if (enabled_raster_ids.length > 0 || effective_max_concurrent_rasters === 0)
       return
     if (
       active_layer &&
@@ -1244,7 +1309,7 @@ export let App: React.FC = function () {
     ) {
       set_enabled_raster_ids([active_layer_id])
     }
-  }, [active_layer, active_layer_id, enabled_raster_ids.length, is_layers_hydrated])
+  }, [active_layer, active_layer_id, effective_max_concurrent_rasters, enabled_raster_ids.length, is_layers_hydrated])
 
   //Keep focused raster's persisted visual state up to date whenever sidebar/filter controls change
   useEffect(() => {
@@ -1426,12 +1491,20 @@ export let App: React.FC = function () {
     scale_type,
   ])
 
+  let pipeline_enabled_raster_ids = useMemo<string[]>(() => {
+    if (is_manual_raster_active)
+      return []
+    if (effective_max_concurrent_rasters !== null && enabled_raster_ids.length > effective_max_concurrent_rasters)
+      return enabled_raster_ids.slice(0, effective_max_concurrent_rasters)
+    return enabled_raster_ids
+  }, [effective_max_concurrent_rasters, enabled_raster_ids, is_manual_raster_active])
+
   let multi_raster_result = useMultiRasterPipeline({
     activeLayerId: active_layer_id,
     activeRasterEntry: primary_active_raster_entry,
     dataFormat: server_layer_format,
     defaultCategoricalSubtitle: t.hollinger?.categoryUnit || 'classes',
-    enabledRasterIds: is_manual_raster_active ? [] : enabled_raster_ids,
+    enabledRasterIds: pipeline_enabled_raster_ids,
     isHeadlessExport: is_headless_export,
     isOgCapture: is_og_capture,
     isPlaying: is_playing,
@@ -1518,6 +1591,7 @@ export let App: React.FC = function () {
     let cur_ids = enabled_raster_ids_ref.current
     let is_currently_enabled = cur_ids.includes(target_id)
     if (is_currently_enabled) {
+      dismiss_concurrent_raster_limit_notice()
       let next_ids = cur_ids.filter((arg0_id) => arg0_id !== target_id)
       enabled_raster_ids_ref.current = next_ids
       set_enabled_raster_ids(next_ids)
@@ -1539,6 +1613,12 @@ export let App: React.FC = function () {
       return
     }
 
+    if (effective_max_concurrent_rasters !== null && cur_ids.length >= effective_max_concurrent_rasters) {
+      show_concurrent_raster_limit_notice(effective_max_concurrent_rasters)
+      return
+    }
+    dismiss_concurrent_raster_limit_notice()
+
     let next_ids = [...cur_ids, target_id]
     let existing_vis = raster_states_ref.current[target_id]
     let init_vis = existing_vis || buildDefaultRasterVisualState(layer_obj, t.hollinger?.categoryUnit || 'classes', 0.85)
@@ -1556,8 +1636,11 @@ export let App: React.FC = function () {
   }, [
     active_overlay_ids_for_z,
     apply_saved_raster_visual_state,
+    dismiss_concurrent_raster_limit_notice,
+    effective_max_concurrent_rasters,
     handle_select_layer,
     layers,
+    show_concurrent_raster_limit_notice,
     t.hollinger?.categoryUnit,
   ])
 
@@ -1585,6 +1668,10 @@ export let App: React.FC = function () {
     if (is_selectable_raster && layer_obj) {
       let cur_ids = enabled_raster_ids_ref.current
       if (!cur_ids.includes(target_id)) {
+        if (effective_max_concurrent_rasters !== null && cur_ids.length >= effective_max_concurrent_rasters) {
+          show_concurrent_raster_limit_notice(effective_max_concurrent_rasters)
+          return
+        }
         let next_ids = [...cur_ids, target_id]
         let existing_vis = raster_states_ref.current[target_id]
         let init_vis = existing_vis || buildDefaultRasterVisualState(layer_obj, t.hollinger?.categoryUnit || 'classes', 0.85)
@@ -1600,7 +1687,63 @@ export let App: React.FC = function () {
 
     active_layer_id_ref.current = target_id
     handle_select_layer(target_id)
-  }, [active_overlay_ids_for_z, handle_select_layer, layers, t.hollinger?.categoryUnit])
+  }, [
+    active_overlay_ids_for_z,
+    effective_max_concurrent_rasters,
+    handle_select_layer,
+    layers,
+    show_concurrent_raster_limit_notice,
+    t.hollinger?.categoryUnit,
+  ])
+
+  //Clamp active raster layers if the resolved role's concurrent raster cap is lower than persisted state
+  useEffect(() => {
+    if (is_loading_session || effective_max_concurrent_rasters === null)
+      return
+    let cur_ids = enabled_raster_ids_ref.current
+    if (cur_ids.length <= effective_max_concurrent_rasters) {
+      if (
+        effective_max_concurrent_rasters === 0 &&
+        active_layer_id &&
+        active_layer_id !== 'default_basemap' &&
+        active_layer_id !== 'basemap_only' &&
+        active_layer &&
+        !String(active_layer.type || '').startsWith('vector.')
+      ) {
+        active_layer_id_ref.current = 'default_basemap'
+        handle_select_layer('default_basemap')
+      }
+      return
+    }
+
+    let next_ids: string[] = []
+    if (effective_max_concurrent_rasters > 0) {
+      next_ids = cur_ids.slice(0, effective_max_concurrent_rasters)
+      if (active_layer_id && cur_ids.includes(active_layer_id) && !next_ids.includes(active_layer_id))
+        next_ids[next_ids.length - 1] = active_layer_id
+    }
+    let next_set = new Set<string>(next_ids)
+    enabled_raster_ids_ref.current = next_ids
+    set_enabled_raster_ids(next_ids)
+    set_layer_z_order((arg0_prev) => arg0_prev.filter((arg0_k) => !arg0_k.startsWith('raster:') || next_set.has(arg0_k.slice('raster:'.length))))
+    if (active_layer_id && !next_set.has(active_layer_id)) {
+      let next_focus = next_ids.length > 0 ? next_ids[next_ids.length - 1] : 'default_basemap'
+      let saved_next = next_focus !== 'default_basemap' ? raster_states_ref.current[next_focus] : undefined
+      skip_focused_raster_sync_ref.current = true
+      active_layer_id_ref.current = next_focus
+      handle_select_layer(next_focus)
+      if (saved_next)
+        apply_saved_raster_visual_state(next_focus, saved_next)
+    }
+  }, [
+    active_layer,
+    active_layer_id,
+    apply_saved_raster_visual_state,
+    effective_max_concurrent_rasters,
+    enabled_raster_ids.length,
+    handle_select_layer,
+    is_loading_session,
+  ])
 
   useEffect(() => {
     ;(window as any).setActiveLayerId = handle_select_layer_wrapped
@@ -2333,6 +2476,8 @@ export let App: React.FC = function () {
     legend_subtitle,
     legend_title,
     locale,
+    max_concurrent_rasters_ref: effective_max_concurrent_rasters_ref,
+    on_concurrent_raster_limit_exceeded: show_concurrent_raster_limit_notice,
     pending_initial_layer_opts_ref,
     prev_layer_opts_id_ref,
     queue_visualisation_overrides,
@@ -3377,6 +3522,31 @@ export let App: React.FC = function () {
           userRole={effective_user_role}
           width={sidebar_width}
         />
+      )}
+
+      {/* Concurrent Raster Limit Notification Toast */}
+      {concurrent_raster_limit_notice && !is_headless_export && !is_og_capture && !is_timelapse_exporting && (
+        <div
+          id="dataview-concurrent-raster-limit-notice"
+          role="alert"
+          aria-live="assertive"
+          style={{ zIndex: 9100 }}
+          className="fixed top-3 left-1/2 -translate-x-1/2 pointer-events-auto bg-card/95 backdrop-blur-md border border-[rgb(200,40,40)] shadow-2xl py-1.5 px-3 flex items-center gap-2.5 text-[var(--body-font-size)] font-sans select-none w-fit max-w-[calc(100vw-24px)]"
+        >
+          <Icon name="warning" className="text-primary shrink-0" />
+          <span className="font-semibold text-foreground text-xs leading-snug">
+            {concurrent_raster_limit_notice}
+          </span>
+          <button
+            type="button"
+            onClick={dismiss_concurrent_raster_limit_notice}
+            className="h-[var(--ui-control-height-sm)] w-[var(--ui-control-height-sm)] inline-flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted/60 rounded-none cursor-pointer transition-colors shrink-0"
+            aria-label={t.hud.cancel}
+            title={t.hud.cancel}
+          >
+            <Icon name="close" className="text-current" />
+          </button>
+        </div>
       )}
 
       {/* Account Registration & Management Modal + Owner Admin Dashboard + Load Queue Gate */}

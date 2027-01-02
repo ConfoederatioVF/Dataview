@@ -16,9 +16,11 @@ import type { ServerAuthConfig } from './auth_config_loader.ts'
 import { generateRandomToken, hashSecretToken } from './auth_crypto.ts'
 import {
   computeEffectiveAllowedLayers,
+  computeEffectiveMaxConcurrentRasters,
   computeEffectivePermissions,
   evaluateQueueBypassEligibility,
   isValidRoleIdFormat,
+  resolveEffectiveRoleName,
 } from './auth_permissions_server.ts'
 
 export type StoredAccountRole = 'member' | 'owner' | (string & {})
@@ -79,8 +81,10 @@ export interface PublicUserAccount {
   id: string
   is_owner: boolean
   last_login_at: number | null
+  max_concurrent_rasters: number | null
   pending_email: string | null
   role: StoredAccountRole
+  role_name: string
 }
 
 export interface ConsumeVerificationResult {
@@ -942,6 +946,7 @@ export function getOrInitAuthDatabase (
       description TEXT NOT NULL DEFAULT '',
       features_json TEXT NOT NULL DEFAULT '[]',
       allowed_layers_json TEXT NOT NULL DEFAULT '["*"]',
+      max_concurrent_rasters INTEGER DEFAULT NULL,
       is_builtin INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL,
       updated_by_email TEXT
@@ -1025,6 +1030,12 @@ export function getOrInitAuthDatabase (
       db.exec(migrations[i][1])
   }
 
+  let existing_role_cols = new Set<string>(
+    (db.prepare('PRAGMA table_info(role_definitions)').all() as any[]).map((arg0_c) => String(arg0_c.name || ''))
+  )
+  if (!existing_role_cols.has('max_concurrent_rasters'))
+    db.exec('ALTER TABLE role_definitions ADD COLUMN max_concurrent_rasters INTEGER DEFAULT NULL')
+
   pruneExpiredAuthRecords(db, now_ms)
   db_instances.set(db_path, { db: db, last_prune_ms: now_ms })
 
@@ -1076,6 +1087,8 @@ export function getPublicUserAccount (
   let is_owner = user.role === 'owner'
   let has_admin_access = is_owner || effective_permissions.includes('admin_dashboard')
   let can_bypass_queue = evaluateQueueBypassEligibility(config_dir, user, db).allowed
+  let max_concurrent_rasters = computeEffectiveMaxConcurrentRasters(config_dir, user.role, db)
+  let role_name = resolveEffectiveRoleName(config_dir, user.role, db)
 
   //Return statement
   return {
@@ -1094,8 +1107,10 @@ export function getPublicUserAccount (
     id: user.id,
     is_owner: is_owner,
     last_login_at: user.last_login_at,
+    max_concurrent_rasters: max_concurrent_rasters,
     pending_email: user.pending_email,
     role: user.role,
+    role_name: role_name,
   }
 }
 

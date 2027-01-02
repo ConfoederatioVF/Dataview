@@ -15,6 +15,7 @@ export interface RoleDefinition {
   description: string
   features: string[]
   allowed_layers: string[]
+  max_concurrent_rasters?: number | null
   discord?: {
     channel_id?: string
     role_ids?: string[]
@@ -38,6 +39,36 @@ onConfigUpdate('permissions', (arg0_next_config) => {
   if (arg0_next_config && typeof arg0_next_config === 'object')
     Object.assign(PERMISSIONS_CONFIG, arg0_next_config)
 })
+
+/**
+ * Returns the configured baseline concurrent raster limit for a role from `permissions_defines.json5`,
+ * or `null` when unrestricted (Owner is always unrestricted).
+ *
+ * @param {string} [arg0_role]
+ *
+ * @returns {number | null}
+ */
+export let getDefaultMaxConcurrentRasters = function (arg0_role?: string): number | null {
+  //Convert from parameters
+  let role = String(arg0_role || 'default').trim().toLowerCase()
+
+  //Guard clauses
+  if (role === 'owner')
+    return null
+
+  //Declare local instance variables
+  let raw_limit = PERMISSIONS_CONFIG.roles?.[role]?.max_concurrent_rasters
+
+  //Function body
+  if (raw_limit === null || raw_limit === undefined)
+    return null
+  let parsed = Number(raw_limit)
+  if (!Number.isFinite(parsed) || parsed < 0)
+    return null
+
+  //Return statement
+  return Math.max(0, Math.min(999, Math.trunc(parsed)))
+}
 
 /**
  * Evaluates whether a mapmode layer is accessible given a role's resolved `allowed_layers`

@@ -26,6 +26,7 @@ import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
 import { Input } from '@ui/components/input'
 import { Label } from '@ui/components/label'
+import { NumberInput } from '@ui/components/number_input'
 import { AdminRoleMapmodesSection } from './admin_role_mapmodes_section'
 
 export interface AdminRolesPanelProps {
@@ -42,6 +43,7 @@ interface RoleDraftState {
   features: string[]
   id: string
   id_manually_edited: boolean
+  max_concurrent_rasters: number | null
   name: string
 }
 
@@ -187,6 +189,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
         features: [],
         id: '',
         id_manually_edited: false,
+        max_concurrent_rasters: null,
         name: '',
       }
     }
@@ -197,6 +200,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
         features: filterCatalogueFeatures(selected_role.features, catalogue_ids),
         id: selected_role.id,
         id_manually_edited: true,
+        max_concurrent_rasters: selected_role.max_concurrent_rasters ?? null,
         name: selected_role.name,
       }
     }
@@ -206,6 +210,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
       features: [],
       id: '',
       id_manually_edited: false,
+      max_concurrent_rasters: null,
       name: '',
     }
   }, [catalogue_ids, draft, is_creating, selected_role])
@@ -215,7 +220,12 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
 
   let is_dirty = useMemo(() => {
     if (is_creating)
-      return Boolean(current_draft.name.trim() || current_draft.id.trim() || current_draft.features.length > 0)
+      return Boolean(
+        current_draft.name.trim() ||
+        current_draft.id.trim() ||
+        current_draft.features.length > 0 ||
+        current_draft.max_concurrent_rasters !== null
+      )
     if (!selected_role || !draft)
       return false
     let base_cat_features = filterCatalogueFeatures(selected_role.features, catalogue_ids)
@@ -223,7 +233,8 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
       draft.name.trim() !== selected_role.name.trim() ||
       draft.description.trim() !== selected_role.description.trim() ||
       !haveSameSetElements(draft.features, base_cat_features) ||
-      !haveSameSetElements(draft.allowed_layers, selected_role.allowed_layers)
+      !haveSameSetElements(draft.allowed_layers, selected_role.allowed_layers) ||
+      draft.max_concurrent_rasters !== (selected_role.max_concurrent_rasters ?? null)
     )
   }, [catalogue_ids, current_draft, draft, is_creating, selected_role])
 
@@ -264,6 +275,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
       features: [],
       id: '',
       id_manually_edited: false,
+      max_concurrent_rasters: null,
       name: '',
     })
   }
@@ -322,6 +334,47 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
     }))
   }
 
+  let handle_change_concurrent_rasters_input = (arg0_raw: string) => {
+    if (is_read_only)
+      return
+    let trimmed = String(arg0_raw || '').trim()
+    if (trimmed === '') {
+      update_draft((arg0_prev) => ({
+        ...arg0_prev,
+        max_concurrent_rasters: null,
+      }))
+      return
+    }
+    let parsed = Number(trimmed)
+    if (!Number.isFinite(parsed))
+      return
+    let clamped = Math.max(0, Math.min(999, Math.trunc(parsed)))
+    update_draft((arg0_prev) => ({
+      ...arg0_prev,
+      max_concurrent_rasters: clamped,
+    }))
+  }
+
+  let handle_toggle_concurrent_rasters_unlimited = () => {
+    if (is_read_only)
+      return
+    update_draft((arg0_prev) => {
+      if (arg0_prev.max_concurrent_rasters === null) {
+        let fallback_cap = (selected_role?.default_max_concurrent_rasters !== null && selected_role?.default_max_concurrent_rasters !== undefined)
+          ? selected_role.default_max_concurrent_rasters
+          : 2
+        return {
+          ...arg0_prev,
+          max_concurrent_rasters: fallback_cap,
+        }
+      }
+      return {
+        ...arg0_prev,
+        max_concurrent_rasters: null,
+      }
+    })
+  }
+
   let handle_save_async = async (arg0_e: React.FormEvent) => {
     arg0_e.preventDefault()
     if (is_submitting || is_read_only)
@@ -343,6 +396,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
           description: current_draft.description.trim(),
           features: current_draft.features,
           id: clean_id,
+          max_concurrent_rasters: current_draft.max_concurrent_rasters,
           name: clean_name,
         })
         if (!res.ok) {
@@ -358,6 +412,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
           allowed_layers: current_draft.allowed_layers,
           description: current_draft.description.trim(),
           features: current_draft.features,
+          max_concurrent_rasters: current_draft.max_concurrent_rasters,
           name: clean_name,
         })
         if (!res.ok) {
@@ -478,6 +533,12 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
                     <span>{formatString(adm.roleAccountsCount, arg0_role.user_count || 0)}</span>
                   )}
                 </div>
+
+                {arg0_role.max_concurrent_rasters !== null && arg0_role.max_concurrent_rasters !== undefined && (
+                  <div className="text-xs text-muted-foreground tabular-nums">
+                    {formatString(adm.roleConcurrentRastersBadge, arg0_role.max_concurrent_rasters)}
+                  </div>
+                )}
               </button>
             )
           })}
@@ -717,6 +778,61 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
           mapmodeCatalogue={mapmode_catalogue}
           onChangeAllowedLayers={handle_change_allowed_layers}
         />
+
+        {/* Concurrent Rasters Limit */}
+        <div id="dataview-admin-role-concurrent-rasters-section" className="space-y-1.5 pt-2 border-t border-border">
+          <div className="text-xs font-bold text-foreground uppercase tracking-wider">
+            {adm.roleConcurrentRastersTitle}
+          </div>
+          <div className="w-full px-2.5 py-2 border border-border bg-card flex items-center justify-between gap-3 flex-wrap">
+            <div className="min-w-0 flex-1">
+              <Label htmlFor="dataview-admin-role-concurrent-rasters" className="text-xs font-semibold text-foreground block">
+                {adm.roleConcurrentRastersTitle}
+              </Label>
+              <div className="text-xs text-muted-foreground leading-snug">
+                {adm.roleConcurrentRastersDesc}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <NumberInput
+                id="dataview-admin-role-concurrent-rasters"
+                min={0}
+                max={999}
+                step={1}
+                precision={0}
+                disabled={is_read_only}
+                placeholder={adm.roleConcurrentRastersUnlimited}
+                containerClassName="w-[104px] shrink-0"
+                value={current_draft.max_concurrent_rasters === null ? '' : String(current_draft.max_concurrent_rasters)}
+                onChange={handle_change_concurrent_rasters_input}
+              />
+
+              <button
+                id="dataview-admin-role-concurrent-rasters-unlimited"
+                type="button"
+                role="switch"
+                aria-checked={current_draft.max_concurrent_rasters === null}
+                disabled={is_read_only}
+                data-keep-border="true"
+                onClick={handle_toggle_concurrent_rasters_unlimited}
+                style={current_draft.max_concurrent_rasters === null
+                  ? {
+                      backgroundColor: 'rgba(60, 150, 60, 0.16)',
+                      borderColor: 'rgba(60, 150, 60, 0.5)',
+                      color: 'var(--toggled-on-colour)',
+                    }
+                  : undefined}
+                className={`h-[var(--ui-control-height)] px-2.5 border text-xs font-semibold inline-flex items-center gap-1.5 rounded-none transition-colors shrink-0 ${
+                  is_read_only ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer hover:bg-muted/40'
+                } ${current_draft.max_concurrent_rasters === null ? '' : 'border-border bg-muted/40 text-muted-foreground'}`}
+              >
+                <Icon name={current_draft.max_concurrent_rasters === null ? 'check' : 'all_inclusive'} className="text-current shrink-0" />
+                <span>{adm.roleConcurrentRastersUnlimited}</span>
+              </button>
+            </div>
+          </div>
+        </div>
 
         {/* Granular Privilege Configuration by Category */}
         <div className="space-y-2.5 pt-2 border-t border-border">

@@ -6,6 +6,7 @@
  */
 
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { getDefaultMaxConcurrentRasters } from '../config/permissions.ts'
 import {
   fetchAuthSessionAsync,
   logoutAccountAsync,
@@ -27,7 +28,10 @@ export interface AuthContextValue {
   closeAccountModal: () => void
   closeAdminDashboard: () => void
   effectiveAllowedLayers: string[]
+  effectiveMaxConcurrentRasters: number | null
   guestAllowedLayers: string[]
+  guestMaxConcurrentRasters: number | null
+  guestRoleName: string
   isAuthenticated: boolean
   isLoadingSession: boolean
   logoutAsync: () => Promise<void>
@@ -70,7 +74,10 @@ let default_auth_context: AuthContextValue = {
   closeAccountModal: () => {},
   closeAdminDashboard: () => {},
   effectiveAllowedLayers: ['*'],
+  effectiveMaxConcurrentRasters: getDefaultMaxConcurrentRasters('default'),
   guestAllowedLayers: ['*'],
+  guestMaxConcurrentRasters: getDefaultMaxConcurrentRasters('default'),
+  guestRoleName: 'Guest',
   isAuthenticated: false,
   isLoadingSession: true,
   logoutAsync: async () => {},
@@ -166,6 +173,8 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
   })
   let [capabilities, set_capabilities] = useState<AuthCapabilities>(DEFAULT_CAPABILITIES)
   let [guest_allowed_layers, set_guest_allowed_layers] = useState<string[]>(['*'])
+  let [guest_max_concurrent_rasters, set_guest_max_concurrent_rasters] = useState<number | null>(() => getDefaultMaxConcurrentRasters('default'))
+  let [guest_role_name, set_guest_role_name] = useState<string>('Guest')
   let [is_loading_session, set_is_loading_session] = useState<boolean>(true)
   let last_session_sync_ms_ref = useRef<number>(0)
   let [pending_reset_token, set_pending_reset_token] = useState<string | null>(() => boot_params.authReset || null)
@@ -177,6 +186,14 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
     last_session_sync_ms_ref.current = Date.now()
     set_capabilities(data.config)
     set_guest_allowed_layers(Array.isArray(data.guest_allowed_layers) ? data.guest_allowed_layers : ['*'])
+    set_guest_max_concurrent_rasters(
+      data.guest_max_concurrent_rasters === undefined
+        ? getDefaultMaxConcurrentRasters('default')
+        : data.guest_max_concurrent_rasters
+    )
+    set_guest_role_name(
+      (typeof data.guest_role_name === 'string' && data.guest_role_name.trim()) ? data.guest_role_name.trim() : 'Guest'
+    )
     set_user(data.authenticated ? data.user : null)
   }, [])
 
@@ -223,6 +240,16 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
         set_capabilities(session_data.config)
         set_guest_allowed_layers(
           Array.isArray(session_data.guest_allowed_layers) ? session_data.guest_allowed_layers : ['*']
+        )
+        set_guest_max_concurrent_rasters(
+          session_data.guest_max_concurrent_rasters === undefined
+            ? getDefaultMaxConcurrentRasters('default')
+            : session_data.guest_max_concurrent_rasters
+        )
+        set_guest_role_name(
+          (typeof session_data.guest_role_name === 'string' && session_data.guest_role_name.trim())
+            ? session_data.guest_role_name.trim()
+            : 'Guest'
         )
         set_user(session_data.authenticated ? session_data.user : null)
       } finally {
@@ -310,6 +337,17 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
     return guest_allowed_layers
   }, [guest_allowed_layers, user])
 
+  let effective_max_concurrent_rasters = useMemo<number | null>(() => {
+    if (user) {
+      if (user.role === 'owner')
+        return null
+      return (user.max_concurrent_rasters === null || user.max_concurrent_rasters === undefined)
+        ? null
+        : user.max_concurrent_rasters
+    }
+    return guest_max_concurrent_rasters
+  }, [guest_max_concurrent_rasters, user])
+
   let context_value = useMemo<AuthContextValue>(() => ({
     accountModalOpen: account_modal_open,
     adminDashboardOpen: admin_dashboard_open,
@@ -320,7 +358,10 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
     closeAccountModal: close_account_modal,
     closeAdminDashboard: close_admin_dashboard,
     effectiveAllowedLayers: effective_allowed_layers,
+    effectiveMaxConcurrentRasters: effective_max_concurrent_rasters,
     guestAllowedLayers: guest_allowed_layers,
+    guestMaxConcurrentRasters: guest_max_concurrent_rasters,
+    guestRoleName: guest_role_name,
     isAuthenticated: Boolean(user),
     isLoadingSession: is_loading_session,
     logoutAsync: logout_async,
@@ -342,7 +383,10 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
     close_account_modal,
     close_admin_dashboard,
     effective_allowed_layers,
+    effective_max_concurrent_rasters,
     guest_allowed_layers,
+    guest_max_concurrent_rasters,
+    guest_role_name,
     is_loading_session,
     logout_async,
     open_account_modal,

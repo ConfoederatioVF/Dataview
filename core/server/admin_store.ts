@@ -665,7 +665,7 @@ export function resetRoleDefinition (arg0_db: DatabaseSync, arg1_role_id: string
  * Inserts or updates a built-in role override or custom role definition in SQLite.
  *
  * @param {DatabaseSync} arg0_db
- * @param {{ allowed_layers: string[]; description: string; features: string[]; id: string; is_builtin: boolean; name: string; updated_by_email?: string | null }} arg1_role
+ * @param {{ allowed_layers: string[]; description: string; features: string[]; id: string; is_builtin: boolean; max_concurrent_rasters?: number | null; name: string; updated_by_email?: string | null }} arg1_role
  *
  * @returns {void}
  */
@@ -677,6 +677,7 @@ export function upsertRoleDefinition (
     features: string[]
     id: string
     is_builtin: boolean
+    max_concurrent_rasters?: number | null
     name: string
     updated_by_email?: string | null
   }
@@ -687,19 +688,23 @@ export function upsertRoleDefinition (
 
   //Declare local instance variables
   let now_ms = Date.now()
+  let stored_max_rasters = (role.max_concurrent_rasters === null || role.max_concurrent_rasters === undefined)
+    ? -1
+    : role.max_concurrent_rasters
 
   //Function body
   db.prepare(`
     INSERT INTO role_definitions (
       id, name, description, features_json, allowed_layers_json,
-      is_builtin, updated_at, updated_by_email
+      max_concurrent_rasters, is_builtin, updated_at, updated_by_email
     )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(id) DO UPDATE SET
       name = excluded.name,
       description = excluded.description,
       features_json = excluded.features_json,
       allowed_layers_json = excluded.allowed_layers_json,
+      max_concurrent_rasters = excluded.max_concurrent_rasters,
       is_builtin = excluded.is_builtin,
       updated_at = excluded.updated_at,
       updated_by_email = excluded.updated_by_email
@@ -709,6 +714,7 @@ export function upsertRoleDefinition (
     role.description,
     JSON.stringify(role.features),
     JSON.stringify(role.allowed_layers),
+    stored_max_rasters,
     role.is_builtin ? 1 : 0,
     now_ms,
     role.updated_by_email || null

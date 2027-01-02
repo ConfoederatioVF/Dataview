@@ -505,7 +505,7 @@ export async function getOrCaptureOgPreviewAsync (
   ensureServerUrlIdRegistryLoaded(config_dir)
   let now = new Date()
   let og_cfg = loadOgConfig(config_dir)
-  let cache_dir = path.resolve(root_dir, og_cfg.cache_dir || 'data/og_cache')
+  let cache_dir = path.resolve(root_dir, og_cfg.cache_dir || 'data/0.socials/og_cache')
   let canonical_path = ''
   let is_now = false
   let preview_hash = ''

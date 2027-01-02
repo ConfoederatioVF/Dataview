@@ -1,6 +1,6 @@
 /**
  * Persistent SQLite account, session, OAuth identity, and verification token store
- * backed by Node's built-in `node:sqlite` (`DatabaseSync`) under `data/accounts/`.
+ * backed by Node's built-in `node:sqlite` (`DatabaseSync`) under `data/0.socials/accounts/`.
  *
  * All session tokens, verification codes, link tokens, and OAuth states are stored
  * exclusively as keyed HMAC-SHA256 digests so database snapshots never expose live
@@ -14,9 +14,9 @@ import path from 'path'
 import { DatabaseSync } from 'node:sqlite'
 import type { ServerAuthConfig } from './auth_config_loader.ts'
 import { generateRandomToken, hashSecretToken } from './auth_crypto.ts'
-import { computeEffectivePermissions } from './auth_permissions_server.ts'
+import { computeEffectivePermissions, evaluateQueueBypassEligibility, isValidRoleIdFormat } from './auth_permissions_server.ts'
 
-export type StoredAccountRole = 'developer' | 'member' | 'owner' | 'privileged'
+export type StoredAccountRole = 'developer' | 'member' | 'owner' | 'privileged' | (string & {})
 export type VerificationPurpose = 'change_email' | 'reset_password' | 'verify_email'
 
 export interface StoredUserRecord {
@@ -60,6 +60,7 @@ export interface StoredSessionRecord {
 
 export interface PublicUserAccount {
   avatar_url: string | null
+  can_bypass_queue: boolean
   created_at: number
   display_name: string
   effective_permissions: string[]
@@ -92,7 +93,6 @@ export interface ConsumedOAuthState {
   user_id: string | null
 }
 
-let ALLOWED_ACCOUNT_ROLES = new Set<string>(['developer', 'member', 'owner', 'privileged'])
 let PRUNE_INTERVAL_MS = 300000
 let db_instances = new Map<string, { db: DatabaseSync; last_prune_ms: number }>()
 
@@ -434,8 +434,8 @@ export function createUser (
   let id = generateRandomToken(16)
   let now_ms = Date.now()
   let revokes_json = JSON.stringify(Array.isArray(options.permission_revokes) ? options.permission_revokes : [])
-  let role: StoredAccountRole = (options.role && ALLOWED_ACCOUNT_ROLES.has(options.role))
-    ? options.role
+  let role: StoredAccountRole = (options.role && isValidRoleIdFormat(options.role) && options.role !== 'default')
+    ? options.role.trim().toLowerCase()
     : 'member'
 
   //Function body
@@ -930,6 +930,24 @@ export function getOrInitAuthDatabase (
       created_at INTEGER NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS role_definitions (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      features_json TEXT NOT NULL DEFAULT '[]',
+      allowed_layers_json TEXT NOT NULL DEFAULT '["default"]',
+      is_builtin INTEGER NOT NULL DEFAULT 0,
+      updated_at INTEGER NOT NULL,
+      updated_by_email TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS queue_settings (
+      id TEXT PRIMARY KEY,
+      config_json TEXT NOT NULL,
+      updated_at INTEGER NOT NULL,
+      updated_by_email TEXT
+    );
+
     CREATE TABLE IF NOT EXISTS oauth_identities (
       id TEXT PRIMARY KEY,
       user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -1033,7 +1051,8 @@ export function getPublicUserAccount (
     config_dir,
     user.role,
     user.permission_grants,
-    user.permission_revokes
+    user.permission_revokes,
+    db
   )
   let google_row = db.prepare(`
     SELECT provider_email
@@ -1043,10 +1062,12 @@ export function getPublicUserAccount (
   `).get(user.id) as any
   let is_owner = user.role === 'owner'
   let has_admin_access = is_owner || effective_permissions.includes('admin_dashboard')
+  let can_bypass_queue = evaluateQueueBypassEligibility(config_dir, user, db).allowed
 
   //Return statement
   return {
     avatar_url: user.avatar_url,
+    can_bypass_queue: can_bypass_queue,
     created_at: user.created_at,
     display_name: user.display_name,
     effective_permissions: effective_permissions,
@@ -1130,8 +1151,8 @@ function mapUserRow (arg0_row: Record<string, any>): StoredUserRecord {
       return []
     }
   }
-  let raw_role = String(row.role || 'member')
-  let role: StoredAccountRole = ALLOWED_ACCOUNT_ROLES.has(raw_role)
+  let raw_role = String(row.role || 'member').trim().toLowerCase()
+  let role: StoredAccountRole = (isValidRoleIdFormat(raw_role) && raw_role !== 'default')
     ? (raw_role as StoredAccountRole)
     : 'member'
 

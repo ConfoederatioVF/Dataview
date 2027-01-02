@@ -29,7 +29,7 @@ export interface PermissionsConfig {
   roles: Record<string, RoleDefinition>
 }
 
-export type UserRole = 'default' | 'member' | 'privileged' | 'developer' | 'owner'
+export type UserRole = 'default' | 'member' | 'privileged' | 'developer' | 'owner' | (string & {})
 
 export let PERMISSIONS_CONFIG: PermissionsConfig = JSON5.parse(rawPermissionsConfig)
 

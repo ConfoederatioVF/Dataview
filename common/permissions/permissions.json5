@@ -41,6 +41,12 @@
       label: "Bypass Rate Limits",
     },
     {
+      category: "security",
+      description: "Bypass the high-traffic admission queue without consuming a visitor slot.",
+      id: "bypass_queue",
+      label: "Bypass Load Queue",
+    },
+    {
       category: "data",
       description: "Access privileged and sensitive internal research data layers.",
       id: "privileged_layers",
@@ -77,6 +83,7 @@
         "manage_moderation",
         "manage_security",
         "bypass_rate_limits",
+        "bypass_queue",
         "video_export",
         "privileged_layers",
         "collaborative_editing",

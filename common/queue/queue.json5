@@ -1,0 +1,49 @@
+{
+  // =========================================================================
+  // Confoederatio Dataview Load-Management Queue Configuration (JSON5)
+  // =========================================================================
+  // Factory defaults for the high-traffic admission queue & waiting room.
+  // Runtime adjustments saved inside the Administration Panel are persisted
+  // in SQLite (`accounts.sqlite` -> `queue_settings`) and override these values
+  // until reset to defaults.
+  // =========================================================================
+
+  // Seconds of inactivity before an admitted visitor's active slot is reclaimed.
+  active_session_ttl_seconds: 300,
+
+  // Maximum visitors promoted from the waiting room per minute (smooths traffic bursts).
+  admit_rate_per_minute: 60,
+
+  // When true (and queue mode is active), holds new non-admin admissions at the gate.
+  admissions_paused: false,
+
+  // In "auto" mode, engage queue pressure gating when in-flight foreground HTTP
+  // requests reach or exceed this threshold (0 disables HTTP-based triggering).
+  auto_trigger_active_http: 60,
+
+  // In "auto" mode, engage queue pressure gating when server process RSS (MB)
+  // reaches or exceeds this threshold (0 disables memory-based triggering).
+  auto_trigger_rss_mb: 12288,
+
+  // HttpOnly signed cookie storing a visitor's active or waiting queue ticket.
+  cookie_name: "dataview_queue_ticket",
+
+  // Optional status notice displayed to visitors in the waiting room.
+  custom_message: "",
+
+  // Maximum simultaneous non-admin visitors holding active Dataview slots.
+  // Role: Owner and administrative users always bypass and do not consume slots.
+  max_active_sessions: 100,
+
+  // Maximum waiting visitors held in the FIFO waiting room before returning HTTP 503 full.
+  max_queue_size: 2000,
+
+  // Operating mode: "off" (disabled) | "auto" (capacity & load triggered) | "always" (enforced).
+  mode: "auto",
+
+  // Waiting room status polling interval in seconds.
+  poll_interval_seconds: 3,
+
+  // Seconds without a status poll before an abandoned waiting-room tab is pruned.
+  waiting_heartbeat_timeout_seconds: 35,
+}

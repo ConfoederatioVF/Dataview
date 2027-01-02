@@ -12,7 +12,7 @@
  *           exact event year, with strict parenthetical-lifespan filtering.
  *
  * All fetched Wikidata claims and Wikipedia leads are cached on disk under
- * `data/overlay_graph/wiki_raw/date_enrichment_cache.json` so subsequent compiles run offline.
+ * `data/0.cache/wiki_raw/date_enrichment_cache.json` so subsequent compiles run offline.
  *
  * @module core/server/overlay_graph_events_date_enricher
  */

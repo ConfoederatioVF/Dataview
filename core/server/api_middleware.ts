@@ -40,12 +40,15 @@ import { resolveShortUrlMapping } from './url_hash_store.ts'
 import { validateServerUrlIdRegistry } from './url_ids_server.ts'
 import { loadUrlRoutingConfig, validateServerUrlRoutingConfig } from './url_routing_server.ts'
 import { clearCompressedBordersCache, handleAtlasRoute } from './routes/atlas_routes.ts'
-import { clearAuthConfigCache } from './auth_config_loader.ts'
+import { clearAuthConfigCache, getPublicAuthCapabilities, loadServerAuthConfig } from './auth_config_loader.ts'
 import { clearServerPermissionsCache } from './auth_permissions_server.ts'
 import { closeAllAuthStores } from './auth_store.ts'
+import { getQueueManager, shutdownAllQueueManagers } from './queue_manager.ts'
+import { renderWaitingRoomHtml } from './queue_waiting_room_html.ts'
 import { handleAdminRoute } from './routes/admin_routes.ts'
 import { handleAuthRoute } from './routes/auth_routes.ts'
-import { getClientIp, resolveAuthRequestOrigin } from './routes/auth_route_utils.ts'
+import { handleQueueRoute } from './routes/queue_routes.ts'
+import { getClientIp, isDirectLoopbackRequest, resolveAuthRequestOrigin, sendAuthJson } from './routes/auth_route_utils.ts'
 import { checkIpRuleMatch, flushAndResetIpGuardCache, recordIpRuleHit } from './security_ip_guard.ts'
 import { handleExportRoute } from './routes/export_routes.ts'
 import { clearHollingerVectorStore, prewarmHollingerVectorAsync } from './hollinger_vector_store.ts'
@@ -831,6 +834,42 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         return
       }
 
+      //Load-management queue gate for browser HTML navigations (Owner & administrative users always bypass)
+      let is_internal_render_or_capture = Boolean(
+        og_result.parsed.isOgCapture ||
+        og_result.parsed.isHeadlessExport ||
+        is_active_render_driver
+      )
+      if (!is_internal_render_or_capture) {
+        let queue_mgr = getQueueManager(root_dir, config_dir)
+        let queue_eval = queue_mgr.evaluateRequest(req, res, {
+          auto_enqueue: true,
+          count_request: true,
+          target_path: raw_url,
+        })
+        if (queue_eval.action === 'queue' || queue_eval.action === 'reject_full') {
+          let auth_caps = getPublicAuthCapabilities(loadServerAuthConfig(config_dir, root_dir))
+          let waiting_html = renderWaitingRoomHtml({
+            accept_language: typeof req.headers['accept-language'] === 'string' ? req.headers['accept-language'] : '',
+            google_enabled: auth_caps.google_enabled,
+            root_dir: root_dir,
+            status: queue_eval.public_status,
+            target_path: raw_url,
+          })
+          let waiting_buf = Buffer.from(waiting_html, 'utf-8')
+          let retry_after_s = Math.max(2, Math.round(queue_eval.public_status.poll_interval_ms/1000))
+          res.statusCode = 503
+          res.setHeader('Content-Type', 'text/html; charset=utf-8')
+          res.setHeader('Content-Length', String(waiting_buf.length))
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private')
+          res.setHeader('CDN-Cache-Control', 'no-store')
+          res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store')
+          res.setHeader('Retry-After', String(retry_after_s))
+          res.end(waiting_buf)
+          return
+        }
+      }
+
       void (async () => {
         try {
           let base_html = ''
@@ -884,6 +923,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       !raw_url.startsWith('/api/') &&
       !raw_url.startsWith('/admin/') &&
       !raw_url.startsWith('/auth/') &&
+      !raw_url.startsWith('/queue/') &&
       !raw_url.startsWith('/layers') &&
       !raw_url.startsWith('/permissions') &&
       !raw_url.startsWith('/optimisation') &&
@@ -914,6 +954,129 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
         query[arg1_key] = [existing, arg0_val]
     })
 
+    //Exempt Routes: Auth, Admin, Queue status/heartbeat, OG images, Export (dedicated render port), Permissions, and Optimisation
+    if (pathname.startsWith('/queue/') || pathname.startsWith('/api/queue/')) {
+      handleQueueRoute({
+        config_dir: config_dir,
+        pathname: pathname,
+        query: query,
+        req: req,
+        res: res,
+        root_dir: root_dir,
+      })
+      return
+    }
+
+    if (pathname.startsWith('/auth/') || pathname.startsWith('/api/auth/')) {
+      handleAuthRoute({
+        config_dir: config_dir,
+        is_public: is_public_instance(),
+        pathname: pathname,
+        query: query,
+        req: req,
+        res: res,
+        root_dir: root_dir,
+      })
+      return
+    }
+
+    if (pathname.startsWith('/admin/') || pathname.startsWith('/api/admin/')) {
+      handleAdminRoute({
+        config_dir: config_dir,
+        pathname: pathname,
+        query: query,
+        req: req,
+        res: res,
+        root_dir: root_dir,
+      })
+      return
+    }
+
+    //Route 2: GET /api/permissions (lightweight config — always exempt)
+    if (pathname === '/permissions' || pathname === '/api/permissions') {
+      refresh_permissions_cache()
+      res.setHeader('Content-Type', 'application/json')
+      res.statusCode = 200
+      res.end(cached_permissions_json)
+      return
+    }
+
+    //Route 2b: GET /api/optimisation (lightweight config — always exempt)
+    if (pathname === '/optimisation' || pathname === '/api/optimisation') {
+      let opt_info = getOptimisationConfig()
+      res.setHeader('Content-Type', 'application/json')
+      res.statusCode = 200
+      res.end(JSON.stringify(opt_info))
+      return
+    }
+
+    //Route 21: OpenGraph dynamic preview image, diagnostics, and cache pre-warming routes (exempt for social bots)
+    if (pathname.startsWith('/og/') || pathname.startsWith('/api/og/')) {
+      handleOgRoute({
+        config_dir: config_dir,
+        get_local_origin: get_local_origin,
+        is_public: is_public_instance(),
+        layers: registry.layers,
+        pathname: pathname,
+        query: query,
+        req: req,
+        res: res,
+        root_dir: root_dir,
+      })
+      return
+    }
+
+    //Guard Clause: Block video render export endpoints unless served on dedicated video render port (15001) and non-public
+    if (pathname.startsWith('/export/') || pathname.startsWith('/api/export/')) {
+      let required_render_port = CommonDefines.getVideoRenderPort(config_dir)
+      if (!isVideoRenderPort(resolveRequestServerPort(req, get_local_origin), required_render_port)) {
+        res.statusCode = 403
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({
+          error: `Video render pathways are disabled unless the port is set to ${required_render_port}.`,
+        }))
+        return
+      }
+
+      if (is_public_instance()) {
+        res.statusCode = 403
+        res.setHeader('Content-Type', 'application/json')
+        res.end(JSON.stringify({ error: 'Developer export tools are disabled on public instances.' }))
+        return
+      }
+
+      handleExportRoute({ exports_dir, get_local_origin, layers: registry.layers, pathname, query, req, res })
+      return
+    }
+
+    //Load-management queue gate for heavy data API endpoints (Owner & administrative users always bypass)
+    {
+      let required_render_port = CommonDefines.getVideoRenderPort(config_dir)
+      let is_render_port_req = isVideoRenderPort(resolveRequestServerPort(req, get_local_origin), required_render_port)
+      let referer_str = String(req.headers.referer || '')
+      let is_internal_og_subrequest = isDirectLoopbackRequest(req) && /[?&](og_capture|headless_export)=1\b/.test(referer_str)
+      if (!is_render_port_req && !is_internal_og_subrequest) {
+        let queue_mgr = getQueueManager(root_dir, config_dir)
+        let queue_eval = queue_mgr.evaluateRequest(req, res, {
+          auto_enqueue: true,
+          count_request: true,
+          target_path: '/',
+        })
+        if (queue_eval.action === 'queue' || queue_eval.action === 'reject_full') {
+          let retry_after_s = Math.max(2, Math.round(queue_eval.public_status.poll_interval_ms/1000))
+          res.setHeader('Retry-After', String(retry_after_s))
+          sendAuthJson(res, 503, {
+            code: queue_eval.action === 'reject_full' ? 'QUEUE_FULL' : 'QUEUE_REQUIRED',
+            error: queue_eval.action === 'reject_full'
+              ? 'Server waiting room is currently at capacity. Please retry shortly.'
+              : 'Server is currently managing high traffic. Please wait in the admission queue.',
+            queue: queue_eval.public_status,
+          })
+          return
+        }
+      }
+    }
+
     //Route 1: GET /api/layers
     if (pathname === '/layers' || pathname === '/api/layers') {
       let force_refresh = query.refresh === '1' && !is_public_instance()
@@ -938,24 +1101,6 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       res.setHeader('Content-Type', 'application/json')
       res.statusCode = 200
       res.end(layers_resp.json)
-      return
-    }
-
-    //Route 2: GET /api/permissions
-    if (pathname === '/permissions' || pathname === '/api/permissions') {
-      refresh_permissions_cache()
-      res.setHeader('Content-Type', 'application/json')
-      res.statusCode = 200
-      res.end(cached_permissions_json)
-      return
-    }
-
-    //Route 2b: GET /api/optimisation
-    if (pathname === '/optimisation' || pathname === '/api/optimisation') {
-      let opt_info = getOptimisationConfig()
-      res.setHeader('Content-Type', 'application/json')
-      res.statusCode = 200
-      res.end(JSON.stringify(opt_info))
       return
     }
 
@@ -1019,29 +1164,6 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       return
     }
 
-    //Guard Clause: Block video render export endpoints unless served on dedicated video render port (15001) and non-public
-    if (pathname.startsWith('/export/') || pathname.startsWith('/api/export/')) {
-      let required_render_port = CommonDefines.getVideoRenderPort(config_dir)
-      if (!isVideoRenderPort(resolveRequestServerPort(req, get_local_origin), required_render_port)) {
-        res.statusCode = 403
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({
-          error: `Video render pathways are disabled unless the port is set to ${required_render_port}.`,
-        }))
-        return
-      }
-
-      if (is_public_instance()) {
-        res.statusCode = 403
-        res.setHeader('Content-Type', 'application/json')
-        res.end(JSON.stringify({ error: 'Developer export tools are disabled on public instances.' }))
-        return
-      }
-
-      handleExportRoute({ exports_dir, get_local_origin, layers: registry.layers, pathname, query, req, res })
-      return
-    }
-
     //Route 12 - 15: Stadester historical city routes
     if (pathname.startsWith('/stadester/') || pathname.startsWith('/api/stadester/')) {
       handleStadesterRoute({ pathname, query, req, res })
@@ -1071,22 +1193,6 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       return
     }
 
-    //Route 21: OpenGraph dynamic preview image, diagnostics, and cache pre-warming routes
-    if (pathname.startsWith('/og/') || pathname.startsWith('/api/og/')) {
-      handleOgRoute({
-        config_dir: config_dir,
-        get_local_origin: get_local_origin,
-        is_public: is_public_instance(),
-        layers: registry.layers,
-        pathname: pathname,
-        query: query,
-        req: req,
-        res: res,
-        root_dir: root_dir,
-      })
-      return
-    }
-
     //Route 22: Prebaked Overlay Graph cinematic statistics cache routes
     if (pathname.startsWith('/overlay-graph/') || pathname.startsWith('/api/overlay-graph/')) {
       handleOverlayGraphRoute({ pathname, query, req, res })
@@ -1098,33 +1204,6 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
       handleUrlRoute({
         config_dir: config_dir,
         pathname: pathname,
-        req: req,
-        res: res,
-        root_dir: root_dir,
-      })
-      return
-    }
-
-    //Route 24: Accounts, authentication, e-mail verification, and Google OAuth routes
-    if (pathname.startsWith('/auth/') || pathname.startsWith('/api/auth/')) {
-      handleAuthRoute({
-        config_dir: config_dir,
-        is_public: is_public_instance(),
-        pathname: pathname,
-        query: query,
-        req: req,
-        res: res,
-        root_dir: root_dir,
-      })
-      return
-    }
-
-    //Route 25: Owner & Administration CRUD, permissions, IP moderation, and security audit routes
-    if (pathname.startsWith('/admin/') || pathname.startsWith('/api/admin/')) {
-      handleAdminRoute({
-        config_dir: config_dir,
-        pathname: pathname,
-        query: query,
         req: req,
         res: res,
         root_dir: root_dir,
@@ -1181,6 +1260,7 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     try { clearAuthConfigCache() } catch {}
     try { clearServerPermissionsCache() } catch {}
     try { flushAndResetIpGuardCache() } catch {}
+    try { shutdownAllQueueManagers() } catch {}
     try { closeAllAuthStores() } catch {}
     void shutdownRasterPyramidWorkersAsync().catch(() => {})
     void shutdownRasterCubeWorkersAsync().catch(() => {})

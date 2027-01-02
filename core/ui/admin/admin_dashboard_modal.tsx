@@ -14,6 +14,7 @@ import {
   fetchAdminAuditLogAsync,
   fetchAdminIpRulesAsync,
   fetchAdminOverviewAsync,
+  fetchAdminQueueAsync,
   fetchAdminUsersAsync,
   type AdminActorCapabilities,
   type AdminAuditLogItem,
@@ -24,6 +25,8 @@ import {
   type AdminRoleDefinition,
   type AdminRuntimeMetrics,
   type AdminUserItem,
+  type QueueAdminSnapshot,
+  type QueueOverviewSummary,
 } from '@framework/auth/admin_client'
 import { useAuth } from '@framework/auth/use_auth'
 import { UI_LAYOUT } from '@framework/utils/ui_layout'
@@ -32,6 +35,8 @@ import { resolveRoleDisplayLabel } from '@ui/account/account_messages'
 import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
 import { AdminIpRulesPanel } from './admin_ip_rules_panel'
+import { AdminQueuePanel } from './admin_queue_panel'
+import { AdminRolesPanel } from './admin_roles_panel'
 import { AdminSecurityAuditPanel } from './admin_security_audit_panel'
 import { AdminUsersPanel, type AdminUsersFilterState } from './admin_users_panel'
 
@@ -57,10 +62,11 @@ export let AdminDashboardModal: React.FC = function () {
     adminDashboardOpen: is_open,
     capabilities,
     closeAdminDashboard: close_dashboard,
+    refreshSessionAsync: refresh_session_async,
     user,
   } = useAuth()
   let { t } = useLocalisation()
-  let [active_tab, set_active_tab] = useState<'audit' | 'ip' | 'users'>('users')
+  let [active_tab, set_active_tab] = useState<'audit' | 'ip' | 'queue' | 'roles' | 'users'>('users')
   let [actor_caps, set_actor_caps] = useState<AdminActorCapabilities>(DEFAULT_ACTOR_CAPS)
   let [audit_entries, set_audit_entries] = useState<AdminAuditLogItem[]>([])
   let [current_actor_ip, set_current_actor_ip] = useState<string>('')
@@ -68,7 +74,10 @@ export let AdminDashboardModal: React.FC = function () {
   let [ip_draft_prefill, set_ip_draft_prefill] = useState<{ ip: string; reason: string; ruleType: AdminIpRuleType } | null>(null)
   let [ip_rules, set_ip_rules] = useState<AdminIpRuleItem[]>([])
   let [is_loading, set_is_loading] = useState<boolean>(false)
+  let [layer_tiers, set_layer_tiers] = useState<string[]>(['*', 'default', 'member', 'privileged', 'developer'])
   let [permission_catalogue, set_permission_catalogue] = useState<AdminPermissionEntry[]>([])
+  let [queue_snapshot, set_queue_snapshot] = useState<QueueAdminSnapshot | null>(null)
+  let [queue_summary, set_queue_summary] = useState<QueueOverviewSummary | null>(null)
   let [roles_map, set_roles_map] = useState<Record<string, AdminRoleDefinition>>({})
   let [runtime, set_runtime] = useState<AdminRuntimeMetrics | null>(null)
   let [search_filter, set_search_filter] = useState<AdminUsersFilterState>({
@@ -88,7 +97,7 @@ export let AdminDashboardModal: React.FC = function () {
     set_is_loading(true)
     set_error_msg('')
     try {
-      let [ov_res, users_res, ip_res, audit_res] = await Promise.all([
+      let [ov_res, users_res, ip_res, audit_res, queue_res] = await Promise.all([
         fetchAdminOverviewAsync(),
         fetchAdminUsersAsync({
           limit: 150,
@@ -100,6 +109,7 @@ export let AdminDashboardModal: React.FC = function () {
         }),
         fetchAdminIpRulesAsync({ include_expired: false }),
         fetchAdminAuditLogAsync(100),
+        fetchAdminQueueAsync(),
       ])
 
       if (!ov_res.ok) {
@@ -108,8 +118,12 @@ export let AdminDashboardModal: React.FC = function () {
       }
       if (ov_res.actor_capabilities)
         set_actor_caps(ov_res.actor_capabilities)
+      if (ov_res.layer_tiers && ov_res.layer_tiers.length > 0)
+        set_layer_tiers(ov_res.layer_tiers)
       if (ov_res.permission_catalogue)
         set_permission_catalogue(ov_res.permission_catalogue)
+      if (ov_res.queue_summary)
+        set_queue_summary(ov_res.queue_summary)
       if (ov_res.roles)
         set_roles_map(ov_res.roles)
       if (ov_res.runtime)
@@ -125,6 +139,8 @@ export let AdminDashboardModal: React.FC = function () {
       }
       if (audit_res.ok && audit_res.entries)
         set_audit_entries(audit_res.entries)
+      if (queue_res.ok && queue_res.snapshot)
+        set_queue_snapshot(queue_res.snapshot)
     } finally {
       set_is_loading(false)
     }
@@ -148,7 +164,19 @@ export let AdminDashboardModal: React.FC = function () {
     return null
 
   let adm = t.admin!
-  let role_label = resolveRoleDisplayLabel(user.role, t)
+  let role_label = resolveRoleDisplayLabel(user.role, t, roles_map)
+  let live_waiting_count = queue_snapshot
+    ? queue_snapshot.waiting_entries.length
+    : (queue_summary?.waiting_count || 0)
+  let live_active_count = queue_snapshot
+    ? queue_snapshot.active_entries.length
+    : (queue_summary?.active_count || 0)
+  let live_max_active = queue_snapshot
+    ? queue_snapshot.config.max_active_sessions
+    : (queue_summary?.max_active_sessions ?? 0)
+  let live_queue_mode = queue_snapshot
+    ? queue_snapshot.config.mode
+    : (queue_summary?.mode || 'auto')
 
   let modal_node = (
     <div
@@ -222,22 +250,30 @@ export let AdminDashboardModal: React.FC = function () {
         </div>
 
         {/* Summary KPI Strip */}
-        <div className="px-3.5 py-2 border-b border-border bg-background/50 grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+        <div className="px-3.5 py-2 border-b border-border bg-background/50 grid grid-cols-2 sm:grid-cols-5 gap-2 shrink-0">
           <div className="px-2.5 py-1.5 bg-card border border-border flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">{adm.statTotalUsers}</span>
-            <strong className="text-foreground">{stats ? stats.total_users : '-'}</strong>
+            <strong className="text-foreground tabular-nums">{stats ? stats.total_users : '-'}</strong>
+          </div>
+          <div className="px-2.5 py-1.5 bg-card border border-border flex items-center justify-between gap-2">
+            <span className="text-xs text-muted-foreground">{adm.statLoadQueue}</span>
+            <strong className={`tabular-nums ${live_waiting_count > 0 ? 'text-primary' : 'text-foreground'}`}>
+              {live_queue_mode === 'off'
+                ? adm.queueModeOff
+                : `${live_active_count}/${live_max_active}${live_waiting_count > 0 ? ` (+${live_waiting_count})` : ''}`}
+            </strong>
           </div>
           <div className="px-2.5 py-1.5 bg-card border border-border flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">{adm.statActiveBans}</span>
-            <strong className="text-primary">{stats ? stats.active_bans : '-'}</strong>
+            <strong className="text-primary tabular-nums">{stats ? stats.active_bans : '-'}</strong>
           </div>
           <div className="px-2.5 py-1.5 bg-card border border-border flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">{adm.statActiveDelistings}</span>
-            <strong className="text-foreground">{stats ? stats.active_delistings : '-'}</strong>
+            <strong className="text-foreground tabular-nums">{stats ? stats.active_delistings : '-'}</strong>
           </div>
           <div className="px-2.5 py-1.5 bg-card border border-border flex items-center justify-between gap-2">
             <span className="text-xs text-muted-foreground">{adm.statBlockedHits}</span>
-            <strong className="text-foreground">{stats ? stats.total_blocked_hits : '-'}</strong>
+            <strong className="text-foreground tabular-nums">{stats ? stats.total_blocked_hits : '-'}</strong>
           </div>
         </div>
 
@@ -246,7 +282,7 @@ export let AdminDashboardModal: React.FC = function () {
           <div
             role="tablist"
             aria-label={adm.title}
-            className="grid grid-cols-3 gap-0.5 bg-background/80 border border-border p-0.5 rounded-none"
+            className="grid grid-cols-2 sm:grid-cols-5 gap-0.5 bg-background/80 border border-border p-0.5 rounded-none"
           >
             <button
               id="dataview-admin-tab-users"
@@ -265,6 +301,49 @@ export let AdminDashboardModal: React.FC = function () {
             >
               <Icon name="people" className="text-current shrink-0" />
               <span className="truncate">{adm.tabUsers}</span>
+            </button>
+            <button
+              id="dataview-admin-tab-roles"
+              type="button"
+              role="tab"
+              aria-selected={active_tab === 'roles'}
+              onClick={() => {
+                set_active_tab('roles')
+                set_success_msg('')
+              }}
+              className={`h-[var(--ui-control-height-sm)] px-2 text-xs font-semibold rounded-none inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors truncate ${
+                active_tab === 'roles'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
+              }`}
+            >
+              <Icon name="verified_user" className="text-current shrink-0" />
+              <span className="truncate">{adm.tabRoles}</span>
+            </button>
+            <button
+              id="dataview-admin-tab-queue"
+              type="button"
+              role="tab"
+              aria-selected={active_tab === 'queue'}
+              onClick={() => {
+                set_active_tab('queue')
+                set_success_msg('')
+              }}
+              className={`h-[var(--ui-control-height-sm)] px-2 text-xs font-semibold rounded-none inline-flex items-center justify-center gap-1.5 cursor-pointer transition-colors truncate ${
+                active_tab === 'queue'
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/40'
+              }`}
+            >
+              <Icon name="schedule" className="text-current shrink-0" />
+              <span className="truncate">{adm.tabLoadQueue}</span>
+              {live_waiting_count > 0 && (
+                <span className={`px-1 py-0.5 text-xs font-bold leading-none tabular-nums shrink-0 ${
+                  active_tab === 'queue' ? 'bg-background/25 text-primary-foreground' : 'bg-primary text-primary-foreground'
+                }`}>
+                  {live_waiting_count}
+                </span>
+              )}
             </button>
             <button
               id="dataview-admin-tab-ip"
@@ -358,6 +437,51 @@ export let AdminDashboardModal: React.FC = function () {
             />
           )}
 
+          {active_tab === 'roles' && (
+            <AdminRolesPanel
+              actorCapabilities={actor_caps}
+              layerTiers={layer_tiers}
+              onChangedAsync={async (arg0_msg) => {
+                set_success_msg(arg0_msg)
+                await Promise.all([
+                  refresh_all_async(search_filter),
+                  refresh_session_async(),
+                ])
+              }}
+              permissionCatalogue={permission_catalogue}
+              roles={roles_map}
+            />
+          )}
+
+          {active_tab === 'queue' && (
+            <AdminQueuePanel
+              actorCapabilities={actor_caps}
+              onChangedAsync={async (arg0_msg) => {
+                set_success_msg(arg0_msg)
+                await refresh_all_async(search_filter)
+              }}
+              onQuickIpAction={(arg0_ip, arg1_type, arg2_reason) => {
+                set_ip_draft_prefill({ ip: arg0_ip, reason: arg2_reason, ruleType: arg1_type })
+                set_active_tab('ip')
+              }}
+              onSnapshotUpdated={(arg0_next) => {
+                set_queue_snapshot(arg0_next)
+                set_queue_summary({
+                  active_count: arg0_next.active_entries.length,
+                  admissions_paused: arg0_next.config.admissions_paused,
+                  bypass_count: arg0_next.bypass_entries.length,
+                  is_enforcing: arg0_next.is_enforcing,
+                  is_load_triggered: arg0_next.runtime.is_load_triggered,
+                  max_active_sessions: arg0_next.config.max_active_sessions,
+                  mode: arg0_next.config.mode,
+                  waiting_count: arg0_next.waiting_entries.length,
+                })
+              }}
+              roles={roles_map}
+              snapshot={queue_snapshot}
+            />
+          )}
+
           {active_tab === 'ip' && (
             <AdminIpRulesPanel
               actorCapabilities={actor_caps}
@@ -375,6 +499,7 @@ export let AdminDashboardModal: React.FC = function () {
           {active_tab === 'audit' && (
             <AdminSecurityAuditPanel
               auditEntries={audit_entries}
+              roles={roles_map}
               runtime={runtime}
               stats={stats}
             />

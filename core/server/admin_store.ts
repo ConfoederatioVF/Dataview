@@ -8,7 +8,7 @@
 import type { DatabaseSync } from 'node:sqlite'
 import type { ServerAuthConfig } from './auth_config_loader.ts'
 import { generateRandomToken } from './auth_crypto.ts'
-import { computeEffectivePermissions } from './auth_permissions_server.ts'
+import { computeEffectivePermissions, isValidRoleIdFormat } from './auth_permissions_server.ts'
 import type { StoredAccountRole } from './auth_store.ts'
 
 export type IpRuleType = 'ban' | 'delist'
@@ -59,7 +59,13 @@ export interface ModerationAuditEntry {
   metadata: Record<string, any>
   summary: string
   target_id: string
-  target_type: 'ip_rule' | 'system' | 'user'
+  target_type: 'ip_rule' | 'queue' | 'role' | 'system' | 'user'
+}
+
+export interface StoredQueueSettingsOverride {
+  config: Record<string, any>
+  updated_at: number
+  updated_by_email: string | null
 }
 
 export interface AdminOverviewStats {
@@ -73,14 +79,12 @@ export interface AdminOverviewStats {
   verified_users: number
 }
 
-let VALID_ROLES = new Set<string>(['developer', 'member', 'owner', 'privileged'])
-
 
 /**
  * Appends a structured moderation/administration event to `moderation_audit_log`.
  *
  * @param {DatabaseSync} arg0_db
- * @param {{ action: string; actor_email: string; actor_user_id?: string | null; metadata?: Record<string, any>; summary: string; target_id: string; target_type: 'ip_rule' | 'system' | 'user' }} arg1_entry
+ * @param {{ action: string; actor_email: string; actor_user_id?: string | null; metadata?: Record<string, any>; summary: string; target_id: string; target_type: 'ip_rule' | 'queue' | 'role' | 'system' | 'user' }} arg1_entry
  *
  * @returns {void}
  */
@@ -93,7 +97,7 @@ export function appendModerationAuditLog (
     metadata?: Record<string, any>
     summary: string
     target_id: string
-    target_type: 'ip_rule' | 'system' | 'user'
+    target_type: 'ip_rule' | 'queue' | 'role' | 'system' | 'user'
   }
 ): void {
   //Convert from parameters
@@ -127,6 +131,41 @@ export function appendModerationAuditLog (
     metadata_json,
     now_ms
   )
+}
+
+
+/**
+ * Deletes a custom role definition from SQLite and reassigns any accounts holding it to `'member'`.
+ *
+ * @param {DatabaseSync} arg0_db
+ * @param {string} arg1_role_id
+ *
+ * @returns {{ deleted: boolean; reassigned_users: number }}
+ */
+export function deleteCustomRoleDefinition (
+  arg0_db: DatabaseSync,
+  arg1_role_id: string
+): { deleted: boolean; reassigned_users: number } {
+  //Convert from parameters
+  let db = arg0_db
+  let role_id = String(arg1_role_id || '').trim().toLowerCase()
+
+  //Declare local instance variables
+  let now_ms = Date.now()
+
+  //Function body
+  let reassign_res = db.prepare(`
+    UPDATE users
+    SET role = 'member', updated_at = ?
+    WHERE role = ?
+  `).run(now_ms, role_id)
+  let del_res = db.prepare('DELETE FROM role_definitions WHERE id = ? AND is_builtin = 0').run(role_id)
+
+  //Return statement
+  return {
+    deleted: Number(del_res.changes || 0) > 0,
+    reassigned_users: Number(reassign_res.changes || 0),
+  }
 }
 
 
@@ -278,7 +317,7 @@ export function listAdminUsers (
   }
 
   let role_filter = String(options.role || '').trim().toLowerCase()
-  if (role_filter && VALID_ROLES.has(role_filter)) {
+  if (role_filter && isValidRoleIdFormat(role_filter)) {
     where_clauses.push('u.role = ?')
     params.push(role_filter)
   }
@@ -329,8 +368,10 @@ export function listAdminUsers (
 
   for (let i = 0; i < rows.length; i++) {
     let row = rows[i]
-    let raw_role = String(row.role || 'member')
-    let role: StoredAccountRole = VALID_ROLES.has(raw_role) ? (raw_role as StoredAccountRole) : 'member'
+    let raw_role = String(row.role || 'member').trim().toLowerCase()
+    let role: StoredAccountRole = (isValidRoleIdFormat(raw_role) && raw_role !== 'default')
+      ? (raw_role as StoredAccountRole)
+      : 'member'
     let grants = parseJsonStringArray(row.permission_grants)
     let revokes = parseJsonStringArray(row.permission_revokes)
     let email = String(row.email || '')
@@ -340,7 +381,7 @@ export function listAdminUsers (
       avatar_url: row.avatar_url ? String(row.avatar_url) : null,
       created_at: Number(row.created_at),
       display_name: String(row.display_name || ''),
-      effective_permissions: computeEffectivePermissions(config_dir, role, grants, revokes),
+      effective_permissions: computeEffectivePermissions(config_dir, role, grants, revokes, db),
       email: email,
       email_verified: row.email_verified_at !== null && row.email_verified_at !== undefined,
       google_email: row.google_email ? String(row.google_email) : null,
@@ -447,7 +488,12 @@ export function listModerationAuditLog (
         meta = parsed
     } catch {}
     let raw_target_type = String(arg0_row.target_type || 'system')
-    let target_type: 'ip_rule' | 'system' | 'user' = (raw_target_type === 'user' || raw_target_type === 'ip_rule')
+    let target_type: 'ip_rule' | 'queue' | 'role' | 'system' | 'user' = (
+      raw_target_type === 'user' ||
+      raw_target_type === 'ip_rule' ||
+      raw_target_type === 'queue' ||
+      raw_target_type === 'role'
+    )
       ? raw_target_type
       : 'system'
     return {
@@ -557,9 +603,9 @@ export function updateAdminUserRecord (
     set_clauses.push('display_name = ?')
     params.push(updates.display_name)
   }
-  if (updates.role !== undefined && VALID_ROLES.has(updates.role)) {
+  if (updates.role !== undefined && isValidRoleIdFormat(updates.role) && updates.role !== 'default') {
     set_clauses.push('role = ?')
-    params.push(updates.role)
+    params.push(updates.role.trim().toLowerCase())
   }
   if (updates.email_verified_at !== undefined) {
     set_clauses.push('email_verified_at = ?')
@@ -594,6 +640,82 @@ export function updateAdminUserRecord (
   params.push(user_id)
 
   db.prepare(`UPDATE users SET ${set_clauses.join(', ')} WHERE id = ?`).run(...params)
+}
+
+
+/**
+ * Removes any SQLite override row for a built-in role so it reverts to `permissions.json5` defaults.
+ *
+ * @param {DatabaseSync} arg0_db
+ * @param {string} arg1_role_id
+ *
+ * @returns {boolean}
+ */
+export function resetRoleDefinition (arg0_db: DatabaseSync, arg1_role_id: string): boolean {
+  //Convert from parameters
+  let db = arg0_db
+  let role_id = String(arg1_role_id || '').trim().toLowerCase()
+
+  //Function body
+  let res = db.prepare('DELETE FROM role_definitions WHERE id = ? AND is_builtin = 1').run(role_id)
+
+  //Return statement
+  return Number(res.changes || 0) > 0
+}
+
+
+/**
+ * Inserts or updates a built-in role override or custom role definition in SQLite.
+ *
+ * @param {DatabaseSync} arg0_db
+ * @param {{ allowed_layers: string[]; description: string; features: string[]; id: string; is_builtin: boolean; name: string; updated_by_email?: string | null }} arg1_role
+ *
+ * @returns {void}
+ */
+export function upsertRoleDefinition (
+  arg0_db: DatabaseSync,
+  arg1_role: {
+    allowed_layers: string[]
+    description: string
+    features: string[]
+    id: string
+    is_builtin: boolean
+    name: string
+    updated_by_email?: string | null
+  }
+): void {
+  //Convert from parameters
+  let db = arg0_db
+  let role = arg1_role
+
+  //Declare local instance variables
+  let now_ms = Date.now()
+
+  //Function body
+  db.prepare(`
+    INSERT INTO role_definitions (
+      id, name, description, features_json, allowed_layers_json,
+      is_builtin, updated_at, updated_by_email
+    )
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      name = excluded.name,
+      description = excluded.description,
+      features_json = excluded.features_json,
+      allowed_layers_json = excluded.allowed_layers_json,
+      is_builtin = excluded.is_builtin,
+      updated_at = excluded.updated_at,
+      updated_by_email = excluded.updated_by_email
+  `).run(
+    role.id,
+    role.name,
+    role.description,
+    JSON.stringify(role.features),
+    JSON.stringify(role.allowed_layers),
+    role.is_builtin ? 1 : 0,
+    now_ms,
+    role.updated_by_email || null
+  )
 }
 
 
@@ -654,4 +776,98 @@ export function upsertIpRule (
 
   //Return statement
   return mapIpRuleRow(saved)
+}
+
+
+/**
+ * Deletes any stored SQLite queue settings override so factory `queue.json5` defaults apply.
+ *
+ * @param {DatabaseSync} arg0_db
+ *
+ * @returns {boolean}
+ */
+export function deleteStoredQueueSettingsOverride (arg0_db: DatabaseSync): boolean {
+  //Convert from parameters
+  let db = arg0_db
+
+  //Function body
+  let res = db.prepare("DELETE FROM queue_settings WHERE id = 'default'").run()
+
+  //Return statement
+  return Number(res.changes || 0) > 0
+}
+
+
+/**
+ * Reads the persisted SQLite queue settings override row, or `null` if defaults are in effect.
+ *
+ * @param {DatabaseSync} arg0_db
+ *
+ * @returns {StoredQueueSettingsOverride | null}
+ */
+export function getStoredQueueSettingsOverride (arg0_db: DatabaseSync): StoredQueueSettingsOverride | null {
+  //Convert from parameters
+  let db = arg0_db
+
+  //Declare local instance variables
+  let row = db.prepare("SELECT config_json, updated_at, updated_by_email FROM queue_settings WHERE id = 'default' LIMIT 1").get() as any
+
+  //Guard clauses
+  if (!row)
+    return null
+
+  //Function body
+  try {
+    let parsed = JSON.parse(String(row.config_json || '{}'))
+    if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+      return {
+        config: parsed,
+        updated_at: Number(row.updated_at || 0),
+        updated_by_email: row.updated_by_email ? String(row.updated_by_email) : null,
+      }
+    }
+  } catch {}
+
+  //Return statement
+  return null
+}
+
+
+/**
+ * Persists runtime queue settings overrides into SQLite `queue_settings`.
+ *
+ * @param {DatabaseSync} arg0_db
+ * @param {Record<string, any>} arg1_config
+ * @param {string | null} [arg2_updated_by_email]
+ *
+ * @returns {{ updated_at: number; updated_by_email: string | null }}
+ */
+export function upsertStoredQueueSettingsOverride (
+  arg0_db: DatabaseSync,
+  arg1_config: Record<string, any>,
+  arg2_updated_by_email?: string | null
+): { updated_at: number; updated_by_email: string | null } {
+  //Convert from parameters
+  let config = arg1_config
+  let db = arg0_db
+  let updated_by_email = arg2_updated_by_email || null
+
+  //Declare local instance variables
+  let now_ms = Date.now()
+
+  //Function body
+  db.prepare(`
+    INSERT INTO queue_settings (id, config_json, updated_at, updated_by_email)
+    VALUES ('default', ?, ?, ?)
+    ON CONFLICT(id) DO UPDATE SET
+      config_json = excluded.config_json,
+      updated_at = excluded.updated_at,
+      updated_by_email = excluded.updated_by_email
+  `).run(JSON.stringify(config), now_ms, updated_by_email)
+
+  //Return statement
+  return {
+    updated_at: now_ms,
+    updated_by_email: updated_by_email,
+  }
 }

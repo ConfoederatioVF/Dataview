@@ -11,14 +11,17 @@
 import type { IncomingMessage, ServerResponse } from 'http'
 import {
   appendModerationAuditLog,
+  deleteCustomRoleDefinition,
   deleteIpRule,
   findIpRuleById,
   getAdminOverviewStats,
   listAdminUsers,
   listIpRules,
   listModerationAuditLog,
+  resetRoleDefinition,
   updateAdminUserRecord,
   upsertIpRule,
+  upsertRoleDefinition,
   type IpRuleType,
 } from '../admin_store.ts'
 import { deleteLocalAvatarFile } from '../auth_avatar_service.ts'
@@ -30,9 +33,13 @@ import {
   normaliseEmailAddress,
 } from '../auth_crypto.ts'
 import {
+  ALLOWED_LAYER_TIERS,
   hasServerPermission,
-  loadServerPermissionsSchema,
+  isValidRoleIdFormat,
+  loadEffectivePermissionsSchema,
+  sanitiseAllowedLayersList,
   sanitisePermissionList,
+  sanitiseRoleFeatureList,
 } from '../auth_permissions_server.ts'
 import {
   createUser,
@@ -50,6 +57,7 @@ import {
   isLoopbackIpPattern,
   parseIpOrCidrPattern,
 } from '../security_ip_guard.ts'
+import { getQueueManager, invalidateQueueAuthCache } from '../queue_manager.ts'
 import { getForegroundIoSnapshot } from '../server_io_priority.ts'
 import {
   authenticateSessionFromReq,
@@ -68,10 +76,12 @@ export interface AdminRouteContext {
   root_dir: string
 }
 
-let VALID_EDITABLE_ROLES = new Set<string>(['developer', 'member', 'owner', 'privileged'])
+let IP_RULE_ID_ROUTE_REGEX = /^\/admin\/ip-rules\/([A-Za-z0-9_-]{6,64})\/?$/
+let OWNER_GATED_PERMISSIONS = ['admin_dashboard', 'manage_permissions']
+let ROLE_ID_ROUTE_REGEX = /^\/admin\/roles\/([a-z][a-z0-9_-]{1,31})\/?$/
+let ROLE_RESET_ROUTE_REGEX = /^\/admin\/roles\/([a-z][a-z0-9_-]{1,31})\/reset\/?$/
 let USER_ID_ROUTE_REGEX = /^\/admin\/users\/([A-Za-z0-9_-]{6,64})\/?$/
 let USER_REVOKE_ROUTE_REGEX = /^\/admin\/users\/([A-Za-z0-9_-]{6,64})\/revoke-sessions\/?$/
-let IP_RULE_ID_ROUTE_REGEX = /^\/admin\/ip-rules\/([A-Za-z0-9_-]{6,64})\/?$/
 
 
 /**
@@ -128,25 +138,29 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
   }
 
   let actor = ensureConfiguredOwnerRole(db, cfg, auth.user)
-  if (!hasServerPermission(config_dir, actor, 'admin_dashboard')) {
+  if (!hasServerPermission(config_dir, actor, 'admin_dashboard', db)) {
     sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Administration privileges required.' })
     return
   }
 
   let is_owner_actor = actor.role === 'owner'
-  let can_manage_users = hasServerPermission(config_dir, actor, 'manage_users')
-  let can_manage_permissions = hasServerPermission(config_dir, actor, 'manage_permissions')
-  let can_manage_moderation = hasServerPermission(config_dir, actor, 'manage_moderation')
-  let can_manage_security = hasServerPermission(config_dir, actor, 'manage_security')
+  let can_manage_users = hasServerPermission(config_dir, actor, 'manage_users', db)
+  let can_manage_permissions = hasServerPermission(config_dir, actor, 'manage_permissions', db)
+  let can_manage_moderation = hasServerPermission(config_dir, actor, 'manage_moderation', db)
+  let can_manage_security = hasServerPermission(config_dir, actor, 'manage_security', db)
   let owner_email_set = new Set<string>(cfg.owner_emails)
+  let live_schema = loadEffectivePermissionsSchema(config_dir, db)
+  let assignable_role_ids = new Set<string>(
+    Object.keys(live_schema.roles).filter((arg0_k) => arg0_k !== 'default')
+  )
 
   //Function body
   //1. GET /api/admin/overview
   if (norm_path === '/admin/overview' && req.method === 'GET') {
     let stats = getAdminOverviewStats(db)
-    let schema = loadServerPermissionsSchema(config_dir)
     let io_snap = getForegroundIoSnapshot()
     let mem = process.memoryUsage()
+    let queue_summary = getQueueManager(root_dir, config_dir).getOverviewSummary()
 
     sendAuthJson(res, 200, {
       actor_capabilities: {
@@ -156,10 +170,12 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
         can_manage_users: can_manage_users,
         is_owner: is_owner_actor,
       },
+      layer_tiers: ALLOWED_LAYER_TIERS,
       ok: true,
       owner_emails: cfg.owner_emails,
-      permission_catalogue: schema.catalogue,
-      roles: schema.roles,
+      permission_catalogue: live_schema.catalogue,
+      queue_summary: queue_summary,
+      roles: live_schema.roles,
       runtime: {
         active_disk_io: io_snap.active_disk_io,
         active_http: io_snap.active_http,
@@ -229,7 +245,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
       })
       return
     }
-    if (!VALID_EDITABLE_ROLES.has(raw_role)) {
+    if (!assignable_role_ids.has(raw_role)) {
       sendAuthJson(res, 400, { code: 'INVALID_ROLE', error: 'Unsupported role specified.' })
       return
     }
@@ -295,6 +311,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
       return
     }
     deleteUserSessions(db, target.id, target.id === actor.id ? auth.session.id : undefined)
+    invalidateQueueAuthCache()
     appendModerationAuditLog(db, {
       action: 'sessions.revoke_user',
       actor_email: actor.email,
@@ -363,6 +380,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
 
       deleteLocalAvatarFile(root_dir, cfg, target.avatar_url)
       deleteUser(db, target.id)
+      invalidateQueueAuthCache()
       appendModerationAuditLog(db, {
         action: 'user.delete',
         actor_email: actor.email,
@@ -415,7 +433,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
         return
       }
       let next_role = payload.role.trim().toLowerCase()
-      if (!VALID_EDITABLE_ROLES.has(next_role)) {
+      if (!assignable_role_ids.has(next_role)) {
         sendAuthJson(res, 400, { code: 'INVALID_ROLE', error: 'Unsupported role specified.' })
         return
       }
@@ -491,6 +509,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
     }
 
     updateAdminUserRecord(db, target.id, updates)
+    invalidateQueueAuthCache()
     appendModerationAuditLog(db, {
       action: 'user.update',
       actor_email: actor.email,
@@ -634,11 +653,482 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
     return
   }
 
-  //9. GET /api/admin/audit-log
+  //9. GET /api/admin/roles
+  if (norm_path === '/admin/roles' && req.method === 'GET') {
+    sendAuthJson(res, 200, {
+      layer_tiers: ALLOWED_LAYER_TIERS,
+      ok: true,
+      permission_catalogue: live_schema.catalogue,
+      roles: live_schema.roles,
+    })
+    return
+  }
+
+  //10. POST /api/admin/roles (Create custom role)
+  if (norm_path === '/admin/roles' && req.method === 'POST') {
+    if (!can_manage_permissions) {
+      sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Permission management privilege required.' })
+      return
+    }
+
+    let body = await readJsonBodyAsync(req)
+    if (!body.ok || !body.payload) {
+      sendAuthJson(res, body.status || 400, { code: 'INVALID_BODY', error: body.error || 'Invalid request body.' })
+      return
+    }
+
+    let role_id = String(body.payload.id || '').trim().toLowerCase()
+    let role_name = String(body.payload.name || '').trim().slice(0, 48)
+    let role_desc = String(body.payload.description || '').trim().slice(0, 240)
+
+    if (!isValidRoleIdFormat(role_id)) {
+      sendAuthJson(res, 400, {
+        code: 'INVALID_ROLE_ID',
+        error: 'Role ID must start with a letter and use 2-32 lowercase letters, digits, hyphens, or underscores.',
+      })
+      return
+    }
+    if (live_schema.roles[role_id]) {
+      sendAuthJson(res, 409, { code: 'ROLE_EXISTS', error: 'A role with this ID already exists.' })
+      return
+    }
+    if (!role_name) {
+      sendAuthJson(res, 400, { code: 'INVALID_ROLE_NAME', error: 'Please enter a role display name.' })
+      return
+    }
+
+    let features = sanitiseRoleFeatureList(
+      config_dir,
+      body.payload.features,
+      ['account_management', 'timeline_scrubbing', 'view_default_layers']
+    )
+    if (!is_owner_actor) {
+      features = features.filter((arg0_p) => !OWNER_GATED_PERMISSIONS.includes(arg0_p))
+    }
+    let allowed_layers = sanitiseAllowedLayersList(body.payload.allowed_layers)
+
+    upsertRoleDefinition(db, {
+      allowed_layers: allowed_layers,
+      description: role_desc,
+      features: features,
+      id: role_id,
+      is_builtin: false,
+      name: role_name,
+      updated_by_email: actor.email,
+    })
+    invalidateQueueAuthCache()
+
+    appendModerationAuditLog(db, {
+      action: 'role.create',
+      actor_email: actor.email,
+      actor_user_id: actor.id,
+      metadata: { allowed_layers: allowed_layers, features: features, name: role_name },
+      summary: `Created role "${role_name}" (${role_id}) with ${features.length} features`,
+      target_id: role_id,
+      target_type: 'role',
+    })
+
+    let next_schema = loadEffectivePermissionsSchema(config_dir, db)
+    sendAuthJson(res, 201, {
+      ok: true,
+      role: next_schema.roles[role_id] || null,
+      roles: next_schema.roles,
+    })
+    return
+  }
+
+  //11. POST /api/admin/roles/:id/reset (Reset built-in role to permissions.json5 defaults)
+  let role_reset_match = norm_path.match(ROLE_RESET_ROUTE_REGEX)
+  if (role_reset_match && req.method === 'POST') {
+    if (!can_manage_permissions) {
+      sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Permission management privilege required.' })
+      return
+    }
+
+    let role_id = role_reset_match[1]
+    let existing_role = live_schema.roles[role_id]
+    if (!existing_role) {
+      sendAuthJson(res, 404, { code: 'ROLE_NOT_FOUND', error: 'Role not found.' })
+      return
+    }
+    if (existing_role.is_protected || role_id === 'owner') {
+      sendAuthJson(res, 403, { code: 'OWNER_PROTECTED', error: 'The Owner role is protected and cannot be modified.' })
+      return
+    }
+    if (!existing_role.is_builtin) {
+      sendAuthJson(res, 400, { code: 'NOT_BUILTIN_ROLE', error: 'Only built-in roles can be reset to factory defaults.' })
+      return
+    }
+    if (!is_owner_actor) {
+      let cur_set = new Set<string>(existing_role.features)
+      let def_set = new Set<string>(existing_role.default_features || [])
+      let touches_owner_gated = OWNER_GATED_PERMISSIONS.some((arg0_p) => cur_set.has(arg0_p) !== def_set.has(arg0_p))
+      if (touches_owner_gated) {
+        sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Only an Owner can change admin dashboard or permission management privileges.' })
+        return
+      }
+    }
+
+    resetRoleDefinition(db, role_id)
+    invalidateQueueAuthCache()
+    appendModerationAuditLog(db, {
+      action: 'role.reset',
+      actor_email: actor.email,
+      actor_user_id: actor.id,
+      metadata: { role_id: role_id },
+      summary: `Reset built-in role "${role_id}" to default privileges`,
+      target_id: role_id,
+      target_type: 'role',
+    })
+
+    let next_schema = loadEffectivePermissionsSchema(config_dir, db)
+    sendAuthJson(res, 200, {
+      ok: true,
+      role: next_schema.roles[role_id] || null,
+      roles: next_schema.roles,
+    })
+    return
+  }
+
+  //12. PATCH or DELETE /api/admin/roles/:id
+  let role_match = norm_path.match(ROLE_ID_ROUTE_REGEX)
+  if (role_match && (req.method === 'PATCH' || req.method === 'DELETE')) {
+    if (!can_manage_permissions) {
+      sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Permission management privilege required.' })
+      return
+    }
+
+    let role_id = role_match[1]
+    let existing_role = live_schema.roles[role_id]
+    if (!existing_role) {
+      sendAuthJson(res, 404, { code: 'ROLE_NOT_FOUND', error: 'Role not found.' })
+      return
+    }
+    if (existing_role.is_protected || role_id === 'owner') {
+      sendAuthJson(res, 403, { code: 'OWNER_PROTECTED', error: 'The Owner role is protected and cannot be modified or deleted.' })
+      return
+    }
+
+    if (req.method === 'DELETE') {
+      if (existing_role.is_builtin) {
+        sendAuthJson(res, 400, { code: 'BUILTIN_ROLE_PROTECTED', error: 'Built-in roles cannot be deleted.' })
+        return
+      }
+      if (!is_owner_actor && OWNER_GATED_PERMISSIONS.some((arg0_p) => existing_role.features.includes(arg0_p))) {
+        sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Only an Owner can delete a role with administration privileges.' })
+        return
+      }
+
+      let del_result = deleteCustomRoleDefinition(db, role_id)
+      invalidateQueueAuthCache()
+      appendModerationAuditLog(db, {
+        action: 'role.delete',
+        actor_email: actor.email,
+        actor_user_id: actor.id,
+        metadata: { name: existing_role.name, reassigned_users: del_result.reassigned_users },
+        summary: `Deleted custom role "${existing_role.name}" (${role_id})${del_result.reassigned_users > 0 ? ` — reassigned ${del_result.reassigned_users} account(s) to member` : ''}`,
+        target_id: role_id,
+        target_type: 'role',
+      })
+
+      let next_schema = loadEffectivePermissionsSchema(config_dir, db)
+      sendAuthJson(res, 200, {
+        ok: true,
+        reassigned_users: del_result.reassigned_users,
+        roles: next_schema.roles,
+      })
+      return
+    }
+
+    //PATCH /api/admin/roles/:id
+    let body = await readJsonBodyAsync(req)
+    if (!body.ok || !body.payload) {
+      sendAuthJson(res, body.status || 400, { code: 'INVALID_BODY', error: body.error || 'Invalid request body.' })
+      return
+    }
+
+    let payload = body.payload
+    let next_name = (typeof payload.name === 'string')
+      ? payload.name.trim().slice(0, 48)
+      : existing_role.name
+    if (!next_name) {
+      sendAuthJson(res, 400, { code: 'INVALID_ROLE_NAME', error: 'Please enter a role display name.' })
+      return
+    }
+    let next_desc = (typeof payload.description === 'string')
+      ? payload.description.trim().slice(0, 240)
+      : existing_role.description
+
+    let next_features = existing_role.features
+    if (Array.isArray(payload.features)) {
+      next_features = sanitiseRoleFeatureList(
+        config_dir,
+        payload.features,
+        existing_role.default_features || ['account_management', 'timeline_scrubbing', 'view_default_layers']
+      )
+      if (!is_owner_actor) {
+        let existing_set = new Set<string>(existing_role.features)
+        let next_set = new Set<string>(next_features)
+        for (let i = 0; i < OWNER_GATED_PERMISSIONS.length; i++) {
+          let gp = OWNER_GATED_PERMISSIONS[i]
+          if (existing_set.has(gp))
+            next_set.add(gp)
+          else
+            next_set.delete(gp)
+        }
+        next_features = Array.from(next_set).sort()
+      }
+    }
+
+    let next_layers = Array.isArray(payload.allowed_layers)
+      ? sanitiseAllowedLayersList(payload.allowed_layers)
+      : existing_role.allowed_layers
+
+    let prev_cat = new Set<string>(sanitisePermissionList(config_dir, existing_role.features))
+    let next_cat = new Set<string>(sanitisePermissionList(config_dir, next_features))
+    let added = Array.from(next_cat).filter((arg0_p) => !prev_cat.has(arg0_p))
+    let removed = Array.from(prev_cat).filter((arg0_p) => !next_cat.has(arg0_p))
+
+    upsertRoleDefinition(db, {
+      allowed_layers: next_layers,
+      description: next_desc,
+      features: next_features,
+      id: role_id,
+      is_builtin: Boolean(existing_role.is_builtin),
+      name: next_name,
+      updated_by_email: actor.email,
+    })
+    invalidateQueueAuthCache()
+
+    let delta_parts: string[] = []
+    if (next_name !== existing_role.name)
+      delta_parts.push(`name="${next_name}"`)
+    if (added.length > 0)
+      delta_parts.push(`+${added.join(', +')}`)
+    if (removed.length > 0)
+      delta_parts.push(`-${removed.join(', -')}`)
+    if (JSON.stringify(next_layers) !== JSON.stringify(existing_role.allowed_layers))
+      delta_parts.push(`layers=[${next_layers.join(',')}]`)
+
+    appendModerationAuditLog(db, {
+      action: 'role.update',
+      actor_email: actor.email,
+      actor_user_id: actor.id,
+      metadata: { added: added, allowed_layers: next_layers, name: next_name, removed: removed },
+      summary: `Updated role "${next_name}" (${role_id}): ${delta_parts.join('; ') || 'metadata updated'}`,
+      target_id: role_id,
+      target_type: 'role',
+    })
+
+    let next_schema = loadEffectivePermissionsSchema(config_dir, db)
+    sendAuthJson(res, 200, {
+      ok: true,
+      role: next_schema.roles[role_id] || null,
+      roles: next_schema.roles,
+    })
+    return
+  }
+
+  //13. GET /api/admin/audit-log
   if (norm_path === '/admin/audit-log' && req.method === 'GET') {
     let raw_limit = Array.isArray(query.limit) ? query.limit[0] : query.limit
     let entries = listModerationAuditLog(db, raw_limit ? parseInt(raw_limit, 10) : 100)
     sendAuthJson(res, 200, { entries: entries, ok: true })
+    return
+  }
+
+  //14. GET /api/admin/queue (Live load-queue telemetry, config, waiting/active/bypassed entries)
+  if (norm_path === '/admin/queue' && req.method === 'GET') {
+    let queue_mgr = getQueueManager(root_dir, config_dir)
+    sendAuthJson(res, 200, {
+      ok: true,
+      snapshot: queue_mgr.buildAdminSnapshot(),
+    })
+    return
+  }
+
+  //15. PATCH /api/admin/queue/config (Update and persist load-queue settings)
+  if (norm_path === '/admin/queue/config' && req.method === 'PATCH') {
+    if (!can_manage_security && !can_manage_moderation && !is_owner_actor) {
+      sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Security or moderation privilege required to manage queue settings.' })
+      return
+    }
+    let body = await readJsonBodyAsync(req)
+    if (!body.ok || !body.payload) {
+      sendAuthJson(res, body.status || 400, { code: 'INVALID_BODY', error: body.error || 'Invalid request body.' })
+      return
+    }
+    let queue_mgr = getQueueManager(root_dir, config_dir)
+    let next_cfg = queue_mgr.updateConfig(body.payload, actor.email)
+    appendModerationAuditLog(db, {
+      action: 'queue.config_update',
+      actor_email: actor.email,
+      actor_user_id: actor.id,
+      metadata: {
+        admissions_paused: next_cfg.admissions_paused,
+        admit_rate_per_minute: next_cfg.admit_rate_per_minute,
+        auto_trigger_active_http: next_cfg.auto_trigger_active_http,
+        auto_trigger_rss_mb: next_cfg.auto_trigger_rss_mb,
+        max_active_sessions: next_cfg.max_active_sessions,
+        max_queue_size: next_cfg.max_queue_size,
+        mode: next_cfg.mode,
+      },
+      summary: `Updated load queue (mode=${next_cfg.mode}, cap=${next_cfg.max_active_sessions}, paused=${next_cfg.admissions_paused ? 'yes' : 'no'})`,
+      target_id: 'default',
+      target_type: 'queue',
+    })
+    sendAuthJson(res, 200, {
+      ok: true,
+      snapshot: queue_mgr.buildAdminSnapshot(),
+    })
+    return
+  }
+
+  //16. POST /api/admin/queue/config/reset (Reset queue settings to queue.json5 factory defaults)
+  if (norm_path === '/admin/queue/config/reset' && req.method === 'POST') {
+    if (!can_manage_security && !can_manage_moderation && !is_owner_actor) {
+      sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Security or moderation privilege required.' })
+      return
+    }
+    let queue_mgr = getQueueManager(root_dir, config_dir)
+    let reset_cfg = queue_mgr.resetConfigToDefaults()
+    appendModerationAuditLog(db, {
+      action: 'queue.config_reset',
+      actor_email: actor.email,
+      actor_user_id: actor.id,
+      metadata: { max_active_sessions: reset_cfg.max_active_sessions, mode: reset_cfg.mode },
+      summary: `Reset load queue settings to defaults (mode=${reset_cfg.mode}, cap=${reset_cfg.max_active_sessions})`,
+      target_id: 'default',
+      target_type: 'queue',
+    })
+    sendAuthJson(res, 200, {
+      ok: true,
+      snapshot: queue_mgr.buildAdminSnapshot(),
+    })
+    return
+  }
+
+  //17. POST /api/admin/queue/admit (Manually admit specific ticket, next N, or all waiting visitors)
+  if (norm_path === '/admin/queue/admit' && req.method === 'POST') {
+    if (!can_manage_security && !can_manage_moderation && !is_owner_actor) {
+      sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Security or moderation privilege required.' })
+      return
+    }
+    let body = await readJsonBodyAsync(req)
+    if (!body.ok || !body.payload) {
+      sendAuthJson(res, body.status || 400, { code: 'INVALID_BODY', error: body.error || 'Invalid request body.' })
+      return
+    }
+    let queue_mgr = getQueueManager(root_dir, config_dir)
+    let payload = body.payload
+    let admit_res = queue_mgr.admitWaiting({
+      all: Boolean(payload.all === true),
+      count: typeof payload.count === 'number' ? payload.count : undefined,
+      ticket_id: typeof payload.ticket_id === 'string' ? payload.ticket_id : undefined,
+    })
+    if (admit_res.admitted_count > 0) {
+      appendModerationAuditLog(db, {
+        action: 'queue.admit',
+        actor_email: actor.email,
+        actor_user_id: actor.id,
+        metadata: { admitted_count: admit_res.admitted_count, all: Boolean(payload.all), ticket_id: payload.ticket_id || null },
+        summary: payload.ticket_id
+          ? `Manually admitted queued ticket ${String(payload.ticket_id).slice(0, 10)}`
+          : `Manually admitted ${admit_res.admitted_count} waiting visitor(s)`,
+        target_id: String(payload.ticket_id || 'waiting_queue'),
+        target_type: 'queue',
+      })
+    }
+    sendAuthJson(res, 200, {
+      admitted_count: admit_res.admitted_count,
+      ok: true,
+      snapshot: queue_mgr.buildAdminSnapshot(),
+    })
+    return
+  }
+
+  //18. POST /api/admin/queue/prioritise (Bump a queued visitor to the front of the waiting line)
+  if (norm_path === '/admin/queue/prioritise' && req.method === 'POST') {
+    if (!can_manage_security && !can_manage_moderation && !is_owner_actor) {
+      sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Security or moderation privilege required.' })
+      return
+    }
+    let body = await readJsonBodyAsync(req)
+    if (!body.ok || !body.payload || typeof body.payload.ticket_id !== 'string') {
+      sendAuthJson(res, body.status || 400, { code: 'INVALID_BODY', error: 'Ticket ID required.' })
+      return
+    }
+    let queue_mgr = getQueueManager(root_dir, config_dir)
+    let prio_res = queue_mgr.prioritiseWaitingTicket(body.payload.ticket_id)
+    if (!prio_res.ok) {
+      sendAuthJson(res, 404, { code: 'TICKET_NOT_FOUND', error: 'Waiting queue ticket not found.' })
+      return
+    }
+    appendModerationAuditLog(db, {
+      action: 'queue.prioritise',
+      actor_email: actor.email,
+      actor_user_id: actor.id,
+      metadata: { priority: prio_res.priority, ticket_id: body.payload.ticket_id },
+      summary: `Prioritised queued ticket ${body.payload.ticket_id.slice(0, 10)} (priority ${prio_res.priority})`,
+      target_id: body.payload.ticket_id,
+      target_type: 'queue',
+    })
+    sendAuthJson(res, 200, {
+      ok: true,
+      snapshot: queue_mgr.buildAdminSnapshot(),
+    })
+    return
+  }
+
+  //19. POST /api/admin/queue/evict (Evict specific active/waiting ticket or clear waiting/active pools)
+  if (norm_path === '/admin/queue/evict' && req.method === 'POST') {
+    if (!can_manage_security && !can_manage_moderation && !is_owner_actor) {
+      sendAuthJson(res, 403, { code: 'FORBIDDEN', error: 'Security or moderation privilege required.' })
+      return
+    }
+    let body = await readJsonBodyAsync(req)
+    if (!body.ok || !body.payload) {
+      sendAuthJson(res, body.status || 400, { code: 'INVALID_BODY', error: body.error || 'Invalid request body.' })
+      return
+    }
+    let payload = body.payload
+    let scope: 'active' | 'waiting' | undefined = (payload.scope === 'active' || payload.scope === 'waiting')
+      ? payload.scope
+      : undefined
+    let queue_mgr = getQueueManager(root_dir, config_dir)
+    let evict_res = queue_mgr.evictEntries({
+      all_active: Boolean(payload.all_active === true),
+      all_waiting: Boolean(payload.all_waiting === true),
+      scope: scope,
+      ticket_id: typeof payload.ticket_id === 'string' ? payload.ticket_id : undefined,
+    })
+    if (evict_res.evicted_count > 0) {
+      let summary_text = payload.all_waiting
+        ? `Cleared ${evict_res.evicted_count} waiting visitor(s) from queue`
+        : (payload.all_active
+          ? `Evicted all ${evict_res.evicted_count} active non-admin visitor slot(s)`
+          : `Evicted ${scope || 'queue'} ticket ${String(payload.ticket_id || '').slice(0, 10)}`)
+      appendModerationAuditLog(db, {
+        action: 'queue.evict',
+        actor_email: actor.email,
+        actor_user_id: actor.id,
+        metadata: {
+          all_active: Boolean(payload.all_active),
+          all_waiting: Boolean(payload.all_waiting),
+          evicted_count: evict_res.evicted_count,
+          scope: scope || null,
+          ticket_id: payload.ticket_id || null,
+        },
+        summary: summary_text,
+        target_id: String(payload.ticket_id || (payload.all_active ? 'active_sessions' : 'waiting_queue')),
+        target_type: 'queue',
+      })
+    }
+    sendAuthJson(res, 200, {
+      evicted_count: evict_res.evicted_count,
+      ok: true,
+      snapshot: queue_mgr.buildAdminSnapshot(),
+    })
     return
   }
 

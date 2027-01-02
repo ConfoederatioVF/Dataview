@@ -587,7 +587,7 @@
     ],
   },
   // Explicit manual curation rules (zero heuristics) audited line-by-line against
-  // data/overlay_graph/overlay_graph_events_science.txt:
+  // data/0.socials/overlay_graph/overlay_graph_events_science.txt:
   //   action: 'move'   -> recategorise into Politics (0) or Society (1)
   //   action: 'remove' -> drop extraneous, trivial, duplicate, or biographical entries
   //   action: 'reword' -> correct inaccurate claims or mid-sentence truncations
@@ -1727,7 +1727,7 @@
     },
   ],
   // Verified gap-fill Society & Culture milestones (Wikipedia-verified dates) addressing flagged
-  // temporal gaps in data/overlay_graph/overlay_graph_events_society.txt.
+  // temporal gaps in data/0.socials/overlay_graph/overlay_graph_events_society.txt.
   manualAddedEvents: [
     // Ancient & Classical gaps (206BC–79AD, 79AD–285AD)
     { approx: true, category: 1, text: 'The Dead Sea Scrolls are composed and preserved by Jewish communities near Qumran.', year: -100 },
@@ -1783,7 +1783,7 @@
     { category: 1, day: 24, month: 4, text: 'The Rana Plaza garment factory collapse in Dhaka, Bangladesh kills over 1,100 workers, exposing global fast-fashion labour abuses.', year: 2013 },
   ],
   // Explicit manual curation rules (zero heuristics) audited line-by-line against
-  // data/overlay_graph/overlay_graph_events_science.txt:
+  // data/0.socials/overlay_graph/overlay_graph_events_science.txt:
   //   action: 'move'   -> recategorise into Politics (0) or Society (1)
   //   action: 'remove' -> drop extraneous, trivial, duplicate, or biographical entries
   //   action: 'reword' -> correct inaccurate claims or mid-sentence truncations
@@ -2151,7 +2151,7 @@
     },
   ],
   // Verified gap-fill Society & Culture milestones (Wikipedia-verified dates) addressing flagged
-  // temporal gaps in data/overlay_graph/overlay_graph_events_society.txt.
+  // temporal gaps in data/0.socials/overlay_graph/overlay_graph_events_society.txt.
   manualAddedEvents: [
     // Ancient & Classical gaps (206BC–79AD, 79AD–285AD)
     { approx: true, category: 1, text: 'The Dead Sea Scrolls are composed and preserved by Jewish communities near Qumran.', year: -100 },

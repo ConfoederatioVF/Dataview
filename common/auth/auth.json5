@@ -63,7 +63,7 @@
   session_cookie_name: "dataview_session",
   session_refresh_threshold_days: 7,
   session_ttl_days: 30,
-  store_dir: "data/accounts",
+  store_dir: "data/0.socials/accounts",
   verification_code_length: 6,
   verification_code_ttl_minutes: 15,
   verification_max_attempts: 6,

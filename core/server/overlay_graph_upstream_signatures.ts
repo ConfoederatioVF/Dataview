@@ -244,7 +244,7 @@ export function fnv1aHex (arg0_str: string): string {
 
 
 /**
- * Returns the path to `data/overlay_graph/refresh_manifest.json`.
+ * Returns the path to `data/0.socials/overlay_graph/refresh_manifest.json`.
  *
  * @returns {string}
  */
@@ -255,7 +255,7 @@ export function getRefreshManifestPath (): string {
 
 
 /**
- * Loads `data/overlay_graph/refresh_manifest.json` safely, returning an empty manifest if absent or malformed.
+ * Loads `data/0.socials/overlay_graph/refresh_manifest.json` safely, returning an empty manifest if absent or malformed.
  *
  * @param {string} [arg0_manifest_path]
  *
@@ -378,7 +378,7 @@ export function resolveCacheFilePath (
 
 
 /**
- * Atomically persists `data/overlay_graph/refresh_manifest.json`.
+ * Atomically persists `data/0.socials/overlay_graph/refresh_manifest.json`.
  *
  * @param {RefreshManifestFile} arg0_manifest
  * @param {string} [arg1_manifest_path]

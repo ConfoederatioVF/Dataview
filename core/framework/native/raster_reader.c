@@ -173,7 +173,7 @@ int main(int argc, char* argv[]) {
 
     char mode[32] = "demographics";
     char country[256] = "Global";
-    char cache_dir[MAX_PATH] = "data/raster_cache";
+    char cache_dir[MAX_PATH] = "data/0.cache/raster_cache";
     int year = 1950;
     int is_global = 0;
 

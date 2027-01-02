@@ -7,6 +7,7 @@
 import React, { useState } from 'react'
 import {
   createAdminUserAsync,
+  sortAdminRolesList,
   updateAdminUserAsync,
   type AdminActorCapabilities,
   type AdminPermissionEntry,
@@ -73,9 +74,14 @@ export let AdminUserEditor: React.FC<AdminUserEditorProps> = function (arg0_prop
   let [suspended_reason, set_suspended_reason] = useState<string>(target_user?.suspended_reason || '')
 
   let role_default_features = new Set<string>(roles_map[role]?.features || [])
-  let selectable_roles: AuthAccountRole[] = actor_caps.is_owner
-    ? ['member', 'privileged', 'developer', 'owner']
-    : ['member', 'privileged', 'developer']
+  let live_assignable = sortAdminRolesList(roles_map)
+    .filter((arg0_r) => arg0_r.id !== 'default' && (actor_caps.is_owner || arg0_r.id !== 'owner'))
+    .map((arg0_r) => arg0_r.id as AuthAccountRole)
+  let selectable_roles: AuthAccountRole[] = live_assignable.length > 0
+    ? live_assignable
+    : (actor_caps.is_owner
+      ? ['member', 'privileged', 'developer', 'owner']
+      : ['member', 'privileged', 'developer'])
 
   //Function body
   let get_perm_state = (arg0_perm_id: string): PermissionOverrideMode => {
@@ -241,7 +247,7 @@ export let AdminUserEditor: React.FC<AdminUserEditorProps> = function (arg0_prop
           >
             {selectable_roles.map((arg0_r) => (
               <option key={arg0_r} value={arg0_r}>
-                {resolveRoleDisplayLabel(arg0_r, t)}
+                {resolveRoleDisplayLabel(arg0_r, t, roles_map)}
               </option>
             ))}
           </select>

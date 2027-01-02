@@ -75,7 +75,7 @@ export let DEFAULT_VIDEO_RENDER_CONFIG: VideoRenderConfig = {
   },
   slice_max_retries: 2,
   slice_stall_timeout_ms: 90000,
-  tile_cache_dir: 'data/render_tile_cache',
+  tile_cache_dir: 'data/0.cache/render_tile_cache',
 }
 
 let cached_config: VideoRenderConfig | null = null

@@ -94,6 +94,6 @@
   slice_stall_timeout_ms: 90000,
 
   // Persistent local disk cache directory for external ArcGIS basemap tiles proxied to render workers
-  tile_cache_dir: "data/render_tile_cache",
+  tile_cache_dir: "data/0.cache/render_tile_cache",
 }
 

@@ -4,11 +4,12 @@
  * @module core/framework/auth/auth_types
  */
 
-export type AuthAccountRole = 'developer' | 'member' | 'owner' | 'privileged'
+export type AuthAccountRole = 'developer' | 'member' | 'owner' | 'privileged' | (string & {})
 export type AuthEmailDeliveryMode = 'dev' | 'mailgun' | 'postmark' | 'resend' | 'webhook'
 
 export interface AuthUser {
   avatar_url: string | null
+  can_bypass_queue?: boolean
   created_at: number
   display_name: string
   effective_permissions: string[]

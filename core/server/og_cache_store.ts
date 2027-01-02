@@ -37,7 +37,7 @@ let ram_jpeg_cache = new Map<string, RamCacheEntry>()
 
 
 /**
- * Loads `data/og_cache/index.json` once into memory so `/og/<hash>.jpg` resolves across restarts.
+ * Loads `data/0.socials/og_cache/index.json` once into memory so `/og/<hash>.jpg` resolves across restarts.
  *
  * @param {string} arg0_cache_dir
  *
@@ -79,7 +79,7 @@ export function ensureOgHashIndexLoaded (arg0_cache_dir: string): void {
 
 
 /**
- * Flushes any pending hash-index updates atomically to `data/og_cache/index.json`.
+ * Flushes any pending hash-index updates atomically to `data/0.socials/og_cache/index.json`.
  *
  * @param {string} [arg0_cache_dir]
  *
@@ -137,7 +137,7 @@ export function getCachedOgPreviewHead (
 
   //Declare local instance variables
   let og_cfg = loadOgConfig(config_dir)
-  let cache_dir = path.resolve(root_dir, og_cfg.cache_dir || 'data/og_cache')
+  let cache_dir = path.resolve(root_dir, og_cfg.cache_dir || 'data/0.socials/og_cache')
 
   //Function body
   ensureOgHashIndexLoaded(cache_dir)
@@ -301,7 +301,7 @@ export function registerOgPreviewTarget (
 
   //Declare local instance variables
   let og_cfg = loadOgConfig(config_dir)
-  let cache_dir = path.resolve(root_dir, og_cfg.cache_dir || 'data/og_cache')
+  let cache_dir = path.resolve(root_dir, og_cfg.cache_dir || 'data/0.socials/og_cache')
 
   //Function body
   ensureOgHashIndexLoaded(cache_dir)
@@ -358,7 +358,7 @@ export function resolveOgPreviewTargetByHash (
 
   //Declare local instance variables
   let og_cfg = loadOgConfig(config_dir)
-  let cache_dir = path.resolve(root_dir, og_cfg.cache_dir || 'data/og_cache')
+  let cache_dir = path.resolve(root_dir, og_cfg.cache_dir || 'data/0.socials/og_cache')
   let rec = getOgHashIndexRecord(cache_dir, preview_hash)
 
   //Return statement

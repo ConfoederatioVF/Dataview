@@ -13,6 +13,7 @@ import { createPortal } from 'react-dom'
 import {
   deleteAdminUserAsync,
   revokeAdminUserSessionsAsync,
+  sortAdminRolesList,
   type AdminActorCapabilities,
   type AdminPermissionEntry,
   type AdminRoleDefinition,
@@ -90,6 +91,13 @@ export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_prop
   let [error_msg, set_error_msg] = useState<string>('')
   let [security_menu, set_security_menu] = useState<SecurityMenuState | null>(null)
   let security_menu_ref = useRef<HTMLDivElement | null>(null)
+
+  let assignable_roles = useMemo(() => {
+    let sorted = sortAdminRolesList(roles_map).filter((arg0_r) => arg0_r.id !== 'default')
+    if (sorted.length > 0)
+      return sorted.map((arg0_r) => arg0_r.id)
+    return ['owner', 'developer', 'privileged', 'member']
+  }, [roles_map])
 
   let displayed_users = useMemo(() => {
     if (search_filter.sort_by !== 'name' && search_filter.sort_by !== 'email')
@@ -265,10 +273,11 @@ export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_prop
           className="h-[var(--ui-control-height)] rounded-none border border-input bg-background px-2 text-xs text-foreground"
         >
           <option value="">{adm.allRoles}</option>
-          <option value="owner">{resolveRoleDisplayLabel('owner', t)}</option>
-          <option value="developer">{resolveRoleDisplayLabel('developer', t)}</option>
-          <option value="privileged">{resolveRoleDisplayLabel('privileged', t)}</option>
-          <option value="member">{resolveRoleDisplayLabel('member', t)}</option>
+          {assignable_roles.map((arg0_r) => (
+            <option key={arg0_r} value={arg0_r}>
+              {resolveRoleDisplayLabel(arg0_r, t, roles_map)}
+            </option>
+          ))}
         </select>
 
         <select
@@ -462,7 +471,7 @@ export let AdminUsersPanel: React.FC<AdminUsersPanelProps> = function (arg0_prop
                           : 'bg-primary/15 text-foreground border-primary/40'
                       }`}
                     >
-                      {resolveRoleDisplayLabel(arg0_u.role, t)}
+                      {resolveRoleDisplayLabel(arg0_u.role, t, roles_map)}
                     </span>
                     {arg0_u.is_suspended ? (
                       <span className="px-1.5 py-0.5 text-xs bg-primary/20 text-primary border border-primary/60 font-semibold leading-none">

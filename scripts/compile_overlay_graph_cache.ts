@@ -1,7 +1,7 @@
 /**
  * CLI script to prebake Overlay Graph caches (`defacto`, `dejure`, Stadestér cities,
  * world totals, population pyramids, sectoral breakdowns, and historical events)
- * into `data/overlay_graph/` for smooth 60 FPS Timelapse playback.
+ * into `data/0.socials/overlay_graph/` for smooth 60 FPS Timelapse playback.
  *
  * Usage:
  *   npm run compile:overlay-graph

@@ -508,7 +508,7 @@ function scanHollingerVectorFreshness (arg0_config_dir: string): {
 
 
 /**
- * Evicts any stale legacy `.dvras` files in `data/raster_cache/pyramids/` whose source PNGs are newer on disk.
+ * Evicts any stale legacy `.dvras` files in `data/0.cache/raster_cache/pyramids/` whose source PNGs are newer on disk.
  *
  * @param {LayerRegistryCache} arg0_registry
  *

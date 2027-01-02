@@ -23,6 +23,7 @@ import {
   verifyPassword,
 } from '../auth_crypto.ts'
 import { sendAuthEmailAsync } from '../auth_email_service.ts'
+import { invalidateQueueAuthCache } from '../queue_manager.ts'
 import {
   createVerificationToken,
   deleteUser,
@@ -299,6 +300,7 @@ export async function handleAuthAccountRouteAsync (
     let next_hash = hashPassword(new_password)
     let updated = updateUserPasswordHash(db, auth.user.id, next_hash)
     deleteUserSessions(db, auth.user.id, auth.session.id)
+    invalidateQueueAuthCache()
 
     sendAuthJson(res, 200, {
       ok: true,
@@ -355,6 +357,7 @@ export async function handleAuthAccountRouteAsync (
     deleteLocalAvatarFile(root_dir, cfg, auth.user.avatar_url)
     deleteUser(db, auth.user.id)
     clearSessionCookie(req, res, cfg)
+    invalidateQueueAuthCache()
     sendAuthJson(res, 200, { ok: true })
     return
   }

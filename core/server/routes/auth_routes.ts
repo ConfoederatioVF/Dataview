@@ -58,6 +58,7 @@ import {
   updateUserPasswordHash,
 } from '../auth_store.ts'
 import { checkIpRuleMatch, recordIpRuleHit } from '../security_ip_guard.ts'
+import { invalidateQueueAuthCache } from '../queue_manager.ts'
 import { handleAuthAccountRouteAsync } from './auth_account_routes.ts'
 import {
   authenticateSessionFromReq,
@@ -375,6 +376,7 @@ async function handleAuthRouteAsync (arg0_context: AuthRouteContext): Promise<vo
       user_id: target_user.id,
     })
     setSessionCookie(req, res, cfg, created_session.session_token)
+    invalidateQueueAuthCache()
     sendAuthRedirect(res, buildSpaNoticeRedirect('auth_notice', notice_code))
     return
   }
@@ -391,6 +393,7 @@ async function handleAuthRouteAsync (arg0_context: AuthRouteContext): Promise<vo
     if (auth)
       deleteSessionByRawToken(db, cfg, auth.raw_token)
     clearSessionCookie(req, res, cfg)
+    invalidateQueueAuthCache()
     sendAuthJson(res, 200, { ok: true })
     return
   }
@@ -602,6 +605,7 @@ async function handleAuthRouteAsync (arg0_context: AuthRouteContext): Promise<vo
       user_id: verified_user.id,
     })
     setSessionCookie(req, res, cfg, created_session.session_token)
+    invalidateQueueAuthCache()
     sendAuthJson(res, 200, {
       ok: true,
       purpose: 'verify_email',
@@ -757,6 +761,7 @@ async function handleAuthRouteAsync (arg0_context: AuthRouteContext): Promise<vo
       user_id: user.id,
     })
     setSessionCookie(req, res, cfg, created_session.session_token)
+    invalidateQueueAuthCache()
     sendAuthJson(res, 200, {
       ok: true,
       user: getPublicUserAccount(db, user, config_dir),
@@ -898,6 +903,7 @@ async function handleAuthRouteAsync (arg0_context: AuthRouteContext): Promise<vo
       user_id: updated.id,
     })
     setSessionCookie(req, res, cfg, created_session.session_token)
+    invalidateQueueAuthCache()
     sendAuthJson(res, 200, {
       ok: true,
       user: getPublicUserAccount(db, updated, config_dir),

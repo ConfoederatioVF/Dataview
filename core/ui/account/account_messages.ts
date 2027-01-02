@@ -158,25 +158,36 @@ export function resolveAuthMessage (
 
 
 /**
- * Resolves the localised `Role: ...` display string for a Dataview role identifier.
+ * Resolves the localised `Role: ...` display string for a Dataview role identifier,
+ * supporting both built-in roles and custom/renamed roles from the live role map.
  *
  * @param {string} arg0_role
  * @param {LocalisationConfig} arg1_t
+ * @param {Record<string, { is_customised?: boolean; name?: string }>} [arg2_roles_map]
  *
  * @returns {string}
  */
 export function resolveRoleDisplayLabel (
   arg0_role: string,
-  arg1_t: LocalisationConfig
+  arg1_t: LocalisationConfig,
+  arg2_roles_map?: Record<string, { is_customised?: boolean; name?: string }>
 ): string {
   //Convert from parameters
-  let role = arg0_role
+  let role = String(arg0_role || 'default').trim().toLowerCase()
+  let roles_map = arg2_roles_map
   let t = arg1_t
 
   //Declare local instance variables
   let roles = t.sidebar?.toolbar?.roles
+  let role_prefix = (roles?.member && roles.member.includes(':'))
+    ? `${roles.member.split(':')[0]}:`
+    : 'Role:'
+  let custom_def = roles_map?.[role]
 
   //Function body
+  if (custom_def && custom_def.name && (custom_def.is_customised || !['default', 'developer', 'member', 'owner', 'privileged'].includes(role)))
+    return `${role_prefix} ${custom_def.name}`
+
   if (role === 'owner')
     return roles?.owner || 'Role: Owner'
   if (role === 'developer')
@@ -185,7 +196,15 @@ export function resolveRoleDisplayLabel (
     return roles?.privileged || 'Role: Privileged'
   if (role === 'member')
     return roles?.member || 'Role: Member'
+  if (role === 'default')
+    return roles?.default || 'Role: Guest'
+
+  let formatted_slug = role
+    .split(/[-_]+/)
+    .filter(Boolean)
+    .map((arg0_w) => `${arg0_w.slice(0, 1).toUpperCase()}${arg0_w.slice(1)}`)
+    .join(' ')
 
   //Return statement
-  return roles?.default || 'Role: Guest'
+  return formatted_slug ? `${role_prefix} ${formatted_slug}` : (roles?.default || 'Role: Guest')
 }

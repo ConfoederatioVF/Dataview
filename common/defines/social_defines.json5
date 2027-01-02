@@ -9,7 +9,7 @@
   base_site_name: "Confoederatio",
   base_title: "Confoederatio Dataview",
   base_url: "https://dataview.confoederatio.org",
-  cache_dir: "data/og_cache",
+  cache_dir: "data/0.socials/og_cache",
   cache_max_entries: 400,
   cache_ttl_historical_ms: 86400000,
   cache_ttl_now_ms: 1800000,

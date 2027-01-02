@@ -1300,8 +1300,121 @@ export interface LocalisationConfig {
     permissionGranted: string
     permissionRevoked: string
     permissionsTitle: string
+    queueActionAdmitAll: string
+    queueActionAdmitNext5: string
+    queueActionAdmitNow: string
+    queueActionClearWaiting: string
+    queueActionEvict: string
+    queueActionEvictAll: string
+    queueActionPause: string
+    queueActionPrioritise: string
+    queueActionRemove: string
+    queueActionResume: string
+    queueActiveDurationLabel: string
+    queueActiveTtlLabel: string
+    queueAdmissionsPausedMsg: string
+    queueAdmissionsResumedMsg: string
+    queueAdmitRateLabel: string
+    queueAdmittedSuccess: string
+    queueAutoHttpLabel: string
+    queueAutoRssLabel: string
+    queueBypassPolicyNote: string
+    queueBypassReasonAdmin: string
+    queueBypassReasonOwner: string
+    queueBypassReasonPerm: string
+    queueConfigResetSuccess: string
+    queueConfigSavedSuccess: string
+    queueConfigTitle: string
+    queueCustomMessageLabel: string
+    queueCustomMessagePlaceholder: string
+    queueEmptyActive: string
+    queueEmptyBypass: string
+    queueEmptyWaiting: string
+    queueEvictedSuccess: string
+    queueGuestLabel: string
+    queueIdleLabel: string
+    queueLiveAutoRefresh: string
+    queueManualAdmitBadge: string
+    queueMaxActiveLabel: string
+    queueMaxWaitingLabel: string
+    queueModeAlways: string
+    queueModeAuto: string
+    queueModeOff: string
+    queueModeUpdated: string
+    queuePanelTitle: string
+    queuePeakLabel: string
+    queuePollIntervalLabel: string
+    queuePoolActive: string
+    queuePoolBypass: string
+    queuePoolWaiting: string
+    queuePrioritisedSuccess: string
+    queuePriorityBadge: string
+    queueReadOnlyNotice: string
+    queueRequestsLabel: string
+    queueSearchPlaceholder: string
+    queueStatActiveSlots: string
+    queueStatBypassedAdmins: string
+    queueStatServerLoad: string
+    queueStatThroughput: string
+    queueStatWaiting: string
+    queueStateCapacityActive: string
+    queueStateEnforced: string
+    queueStateLoadTriggered: string
+    queueStateOff: string
+    queueStatePaused: string
+    queueStateStandby: string
+    queueThresholdsHint: string
+    queueTotalShort: string
+    queueWaitingForLabel: string
+    queueWaitingTtlLabel: string
     reasonLabel: string
+    roleAccountsCount: string
+    roleAllLayers: string
+    roleBadgeBuiltin: string
+    roleBadgeCustom: string
+    roleBadgeModified: string
+    roleCategoryAdministration: string
+    roleCategoryData: string
+    roleCategorySecurity: string
+    roleClearAll: string
+    roleConfirmDeleteDesc: string
+    roleConfirmDeleteDescWithUsers: string
+    roleConfirmDeleteTitle: string
+    roleCreateButton: string
+    roleCreateSubmit: string
+    roleCreateTitle: string
+    roleCreatedSuccess: string
+    roleDeleteButton: string
+    roleDeletedSuccess: string
+    roleDescriptionLabel: string
+    roleDescriptionPlaceholder: string
+    roleDiscardChanges: string
+    roleEnableAll: string
+    roleIdHint: string
+    roleIdLabel: string
+    roleIdPlaceholder: string
     roleLabel: string
+    roleLayerAccessDesc: string
+    roleLayerAccessTitle: string
+    roleLayerDefault: string
+    roleLayerDeveloper: string
+    roleLayerMember: string
+    roleLayerPrivileged: string
+    roleListTitle: string
+    roleNameLabel: string
+    roleNamePlaceholder: string
+    roleOwnerLockedNotice: string
+    roleOwnerOnlyHint: string
+    rolePrivilegeDisabled: string
+    rolePrivilegeEnabled: string
+    rolePrivilegesCount: string
+    rolePrivilegesTitle: string
+    roleReadOnlyNotice: string
+    roleResetDefaults: string
+    roleResetSuccess: string
+    roleSaveButton: string
+    roleUnsavedChanges: string
+    roleUpdatedSuccess: string
     runtimeActiveDiskIo: string
     runtimeActiveHttp: string
     runtimeMemory: string
@@ -1309,6 +1422,9 @@ export interface LocalisationConfig {
     runtimeUptime: string
     searchUsersPlaceholder: string
     sessionsCount: string
+    sidebarOverviewTitle: string
+    sidebarSessionTitle: string
+    sidebarToggleOverview: string
     sortAscending: string
     sortByLabel: string
     sortDefault: string
@@ -1318,12 +1434,15 @@ export interface LocalisationConfig {
     statActiveBans: string
     statActiveDelistings: string
     statBlockedHits: string
+    statLoadQueue: string
     statTotalUsers: string
     statusSuspended: string
     statusUnverified: string
     statusVerified: string
     suspendedReasonPlaceholder: string
     tabIpRules: string
+    tabLoadQueue: string
+    tabRoles: string
     tabSecurityAudit: string
     tabUsers: string
     title: string
@@ -1331,6 +1450,27 @@ export interface LocalisationConfig {
     userDeletedSuccess: string
     userUpdatedSuccess: string
     yourCurrentIp: string
+  }
+  queue?: {
+    actionAdminSignIn: string
+    actionCheckNow: string
+    actionLeave: string
+    adminBypassHint: string
+    etaMinutes: string
+    etaPaused: string
+    etaUnderMin: string
+    fullPollHint: string
+    labelActiveVisitors: string
+    labelEstimatedWait: string
+    labelPosition: string
+    leftNotice: string
+    pollHint: string
+    positionOf: string
+    statusFull: string
+    statusPaused: string
+    statusWaiting: string
+    subtitle: string
+    title: string
   }
   sharePanel?: {
     close: string

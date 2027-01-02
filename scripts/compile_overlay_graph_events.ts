@@ -1,6 +1,6 @@
 /**
  * CLI script to scrape Wikipedia historical events into plaintext timeline files
- * (`data/overlay_graph/overlay_graph_events_{politics,society,science}.txt`).
+ * (`data/0.socials/overlay_graph/overlay_graph_events_{politics,society,science}.txt`).
  *
  * Usage:
  *   npm run compile:overlay-events

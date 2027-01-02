@@ -344,8 +344,8 @@ export function clipSpansToRegionMask (
 
 /**
  * Resolves the on-disk cache directory for an Overlay Graph regional preset.
- * World resolves to `data/overlay_graph/` (untouched legacy root); regional presets resolve
- * to `data/overlay_graph/presets/<region_preset>/`.
+ * World resolves to `data/0.socials/overlay_graph/`; regional presets resolve
+ * to `data/0.socials/overlay_graph/presets/<region_preset>/`.
  *
  * @param {string | null | undefined} [arg0_region_preset='world']
  *
@@ -357,7 +357,7 @@ export function getOverlayGraphCacheDir (arg0_region_preset?: string | null): st
 
   //Declare local instance variables
   let defines = FilepathDefines.get()
-  let base_dir = defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', 'overlay_graph')
+  let base_dir = defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', '0.socials', 'overlay_graph')
 
   //Return statement
   return preset === 'world' ? base_dir : path.join(base_dir, 'presets', preset)

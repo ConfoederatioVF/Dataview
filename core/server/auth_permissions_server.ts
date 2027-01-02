@@ -9,7 +9,9 @@
 
 import fs from 'fs'
 import JSON5 from 'json5'
+import type { DatabaseSync } from 'node:sqlite'
 import path from 'path'
+import type { QueueBypassReason } from '../../common/queue/queue_types.ts'
 
 export interface ServerPermissionEntry {
   category: 'administration' | 'data' | 'security'
@@ -20,16 +22,44 @@ export interface ServerPermissionEntry {
 
 export interface ServerRoleEntry {
   allowed_layers: string[]
+  default_allowed_layers?: string[]
+  default_features?: string[]
   description: string
   features: string[]
   id: string
+  is_assignable?: boolean
+  is_builtin?: boolean
+  is_customised?: boolean
+  is_protected?: boolean
   name: string
+  updated_at?: number | null
+  updated_by_email?: string | null
+  user_count?: number
 }
 
 export interface ServerPermissionsSchema {
   catalogue: ServerPermissionEntry[]
   roles: Record<string, ServerRoleEntry>
 }
+
+export let ALLOWED_LAYER_TIERS = ['*', 'default', 'member', 'privileged', 'developer']
+export let ROLE_ID_REGEX = /^[a-z][a-z0-9_-]{1,31}$/
+
+let ALLOWED_LAYER_TIER_SET = new Set<string>(ALLOWED_LAYER_TIERS)
+let BASE_RUNTIME_FEATURES = new Set<string>([
+  'account_management',
+  'all_layers',
+  'timeline_scrubbing',
+  'view_default_layers',
+])
+
+let ADMIN_QUEUE_BYPASS_PERMISSIONS = [
+  'admin_dashboard',
+  'manage_users',
+  'manage_permissions',
+  'manage_moderation',
+  'manage_security',
+]
 
 let FALLBACK_CATALOGUE: ServerPermissionEntry[] = [
   { category: 'administration', description: 'Open the Dataview Administration & Security Dashboard.', id: 'admin_dashboard', label: 'Admin Dashboard' },
@@ -38,6 +68,7 @@ let FALLBACK_CATALOGUE: ServerPermissionEntry[] = [
   { category: 'security', description: 'Issue and lift IP bans, IP delistings, and session revocations.', id: 'manage_moderation', label: 'Moderation & IP Rules' },
   { category: 'security', description: 'Inspect live traffic metrics, audit logs, and DDoS safeguards.', id: 'manage_security', label: 'Security & Traffic Controls' },
   { category: 'security', description: 'Exempt account from standard API/auth rate-limit buckets.', id: 'bypass_rate_limits', label: 'Bypass Rate Limits' },
+  { category: 'security', description: 'Bypass the high-traffic admission queue without consuming a visitor slot.', id: 'bypass_queue', label: 'Bypass Load Queue' },
   { category: 'data', description: 'Access privileged and sensitive internal research data layers.', id: 'privileged_layers', label: 'Privileged Layers' },
   { category: 'data', description: 'Participate in collaborative border/city/dataset editing projects.', id: 'collaborative_editing', label: 'Collaborative Editing' },
   { category: 'data', description: 'Export raw underlying data and diagnostic tables.', id: 'raw_export', label: 'Raw Data Export' },
@@ -51,6 +82,7 @@ let OWNER_GUARANTEED_PERMISSIONS = [
   'manage_moderation',
   'manage_security',
   'bypass_rate_limits',
+  'bypass_queue',
   'privileged_layers',
   'collaborative_editing',
   'raw_export',
@@ -72,13 +104,15 @@ export function clearServerPermissionsCache (): void {
 
 
 /**
- * Computes the sorted effective permissions list for a user given their role defaults
- * plus explicit per-user grants and revocations.
+ * Computes the sorted effective permissions list for a user given their live role
+ * defaults (merging SQLite overrides when `arg4_db` is provided) plus explicit
+ * per-user grants and revocations.
  *
  * @param {string} arg0_config_dir
  * @param {string} arg1_role
  * @param {string[]} arg2_grants
  * @param {string[]} arg3_revokes
+ * @param {DatabaseSync} [arg4_db]
  *
  * @returns {string[]}
  */
@@ -86,16 +120,18 @@ export function computeEffectivePermissions (
   arg0_config_dir: string,
   arg1_role: string,
   arg2_grants: string[],
-  arg3_revokes: string[]
+  arg3_revokes: string[],
+  arg4_db?: DatabaseSync
 ): string[] {
   //Convert from parameters
   let config_dir = arg0_config_dir
+  let db = arg4_db
   let grants = Array.isArray(arg2_grants) ? arg2_grants : []
   let revokes = Array.isArray(arg3_revokes) ? arg3_revokes : []
   let role = String(arg1_role || 'member')
 
   //Declare local instance variables
-  let schema = loadServerPermissionsSchema(config_dir)
+  let schema = db ? loadEffectivePermissionsSchema(config_dir, db) : loadServerPermissionsSchema(config_dir)
   let role_def = schema.roles[role]
   let effective = new Set<string>()
 
@@ -128,21 +164,80 @@ export function computeEffectivePermissions (
 
 
 /**
+ * Evaluates whether a user account may bypass the high-traffic admission queue.
+ *
+ * `Role: Owner`, any administrative user (holding `admin_dashboard`, `manage_users`,
+ * `manage_permissions`, `manage_moderation`, or `manage_security`), and any user
+ * explicitly granted `bypass_queue` are exempt from queuing.
+ *
+ * @param {string} arg0_config_dir
+ * @param {{ is_suspended?: boolean; permission_grants?: string[]; permission_revokes?: string[]; role: string }} arg1_user
+ * @param {DatabaseSync} [arg2_db]
+ *
+ * @returns {{ allowed: boolean; reason: QueueBypassReason | null }}
+ */
+export function evaluateQueueBypassEligibility (
+  arg0_config_dir: string,
+  arg1_user: {
+    is_suspended?: boolean
+    permission_grants?: string[]
+    permission_revokes?: string[]
+    role: string
+  },
+  arg2_db?: DatabaseSync
+): { allowed: boolean; reason: QueueBypassReason | null } {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+  let db = arg2_db
+  let user = arg1_user
+
+  //Guard clauses
+  if (!user || user.is_suspended)
+    return { allowed: false, reason: null }
+  if (user.role === 'owner')
+    return { allowed: true, reason: 'owner' }
+
+  //Declare local instance variables
+  let perms = computeEffectivePermissions(
+    config_dir,
+    user.role,
+    user.permission_grants || [],
+    user.permission_revokes || [],
+    db
+  )
+
+  //Function body
+  for (let i = 0; i < ADMIN_QUEUE_BYPASS_PERMISSIONS.length; i++) {
+    if (perms.includes(ADMIN_QUEUE_BYPASS_PERMISSIONS[i]))
+      return { allowed: true, reason: 'admin' }
+  }
+  if (perms.includes('bypass_queue'))
+    return { allowed: true, reason: 'permission' }
+
+  //Return statement
+  return { allowed: false, reason: null }
+}
+
+
+/**
  * Checks whether a user holds a specific effective capability (Owner always passes).
  *
  * @param {string} arg0_config_dir
  * @param {{ permission_grants?: string[]; permission_revokes?: string[]; role: string }} arg1_user
  * @param {string} arg2_permission
+ * @param {DatabaseSync} [arg3_db]
  *
  * @returns {boolean}
  */
 export function hasServerPermission (
   arg0_config_dir: string,
   arg1_user: { permission_grants?: string[]; permission_revokes?: string[]; role: string },
-  arg2_permission: string
+  arg2_permission: string,
+  arg3_db?: DatabaseSync
 ): boolean {
   //Convert from parameters
   let config_dir = arg0_config_dir
+  let db = arg3_db
   let permission = arg2_permission
   let user = arg1_user
 
@@ -155,11 +250,156 @@ export function hasServerPermission (
     config_dir,
     user.role,
     user.permission_grants || [],
-    user.permission_revokes || []
+    user.permission_revokes || [],
+    db
   )
 
   //Return statement
   return perms.includes(permission)
+}
+
+
+/**
+ * Validates whether a string matches the canonical Dataview role ID slug format.
+ *
+ * @param {string} arg0_role_id
+ *
+ * @returns {boolean}
+ */
+export function isValidRoleIdFormat (arg0_role_id: string): boolean {
+  //Convert from parameters
+  let role_id = String(arg0_role_id || '').trim().toLowerCase()
+
+  //Return statement
+  return ROLE_ID_REGEX.test(role_id)
+}
+
+
+/**
+ * Loads the live permissions schema by merging SQLite `role_definitions` overrides and
+ * custom roles over the baseline `common/permissions/permissions.json5` defaults.
+ *
+ * @param {string} arg0_config_dir
+ * @param {DatabaseSync} [arg1_db]
+ *
+ * @returns {ServerPermissionsSchema}
+ */
+export function loadEffectivePermissionsSchema (
+  arg0_config_dir: string,
+  arg1_db?: DatabaseSync
+): ServerPermissionsSchema {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+  let db = arg1_db
+
+  //Declare local instance variables
+  let base = loadServerPermissionsSchema(config_dir)
+  let roles: Record<string, ServerRoleEntry> = {}
+  let base_keys = Object.keys(base.roles)
+
+  //Function body
+  for (let i = 0; i < base_keys.length; i++) {
+    let k = base_keys[i]
+    let r = base.roles[k]
+    let base_features = Array.isArray(r.features) ? [...r.features] : []
+    if (k === 'owner') {
+      let owner_feat_set = new Set<string>(base_features)
+      for (let x = 0; x < OWNER_GUARANTEED_PERMISSIONS.length; x++)
+        owner_feat_set.add(OWNER_GUARANTEED_PERMISSIONS[x])
+      base_features = Array.from(owner_feat_set)
+    }
+    let base_layers = (k === 'owner')
+      ? ['*']
+      : (Array.isArray(r.allowed_layers) && r.allowed_layers.length > 0 ? [...r.allowed_layers] : ['default'])
+
+    roles[k] = {
+      allowed_layers: [...base_layers],
+      default_allowed_layers: [...base_layers],
+      default_features: [...base_features],
+      description: r.description,
+      features: [...base_features],
+      id: r.id || k,
+      is_assignable: k !== 'default',
+      is_builtin: true,
+      is_customised: false,
+      is_protected: k === 'owner',
+      name: r.name || k,
+      updated_at: null,
+      updated_by_email: null,
+      user_count: 0,
+    }
+  }
+
+  if (db) {
+    try {
+      let stored_rows = db.prepare('SELECT * FROM role_definitions ORDER BY id ASC').all() as any[]
+      for (let i = 0; i < stored_rows.length; i++) {
+        let row = stored_rows[i]
+        let id = String(row.id || '').trim().toLowerCase()
+        if (!isValidRoleIdFormat(id) || id === 'owner')
+          continue
+
+        let parsed_features: string[] = []
+        let parsed_layers: string[] = ['default']
+        try {
+          let raw_f = JSON.parse(String(row.features_json || '[]'))
+          if (Array.isArray(raw_f))
+            parsed_features = raw_f.map((arg0_v) => String(arg0_v || '').trim()).filter(Boolean)
+        } catch {}
+        try {
+          let raw_l = JSON.parse(String(row.allowed_layers_json || '["default"]'))
+          if (Array.isArray(raw_l) && raw_l.length > 0)
+            parsed_layers = raw_l.map((arg0_v) => String(arg0_v || '').trim()).filter(Boolean)
+        } catch {}
+
+        let existing_builtin = roles[id]
+        if (existing_builtin) {
+          roles[id] = {
+            ...existing_builtin,
+            allowed_layers: parsed_layers,
+            description: String(row.description ?? existing_builtin.description),
+            features: parsed_features,
+            is_customised: true,
+            name: String(row.name || existing_builtin.name),
+            updated_at: Number(row.updated_at || 0) || null,
+            updated_by_email: row.updated_by_email ? String(row.updated_by_email) : null,
+          }
+        } else {
+          roles[id] = {
+            allowed_layers: parsed_layers,
+            default_allowed_layers: ['default'],
+            default_features: [],
+            description: String(row.description || ''),
+            features: parsed_features,
+            id: id,
+            is_assignable: true,
+            is_builtin: false,
+            is_customised: true,
+            is_protected: false,
+            name: String(row.name || id),
+            updated_at: Number(row.updated_at || 0) || null,
+            updated_by_email: row.updated_by_email ? String(row.updated_by_email) : null,
+            user_count: 0,
+          }
+        }
+      }
+    } catch {}
+
+    try {
+      let count_rows = db.prepare('SELECT role, COUNT(*) AS cnt FROM users GROUP BY role').all() as any[]
+      for (let i = 0; i < count_rows.length; i++) {
+        let rk = String(count_rows[i].role || '')
+        if (roles[rk])
+          roles[rk].user_count = Number(count_rows[i].cnt || 0)
+      }
+    } catch {}
+  }
+
+  //Return statement
+  return {
+    catalogue: base.catalogue,
+    roles: roles,
+  }
 }
 
 
@@ -231,6 +471,41 @@ export function loadServerPermissionsSchema (arg0_config_dir: string): ServerPer
 
 
 /**
+ * Filters a raw allowed layer tier array down to recognised layer access tokens.
+ *
+ * @param {any} arg0_raw_list
+ *
+ * @returns {string[]}
+ */
+export function sanitiseAllowedLayersList (arg0_raw_list: any): string[] {
+  //Convert from parameters
+  let raw_list = arg0_raw_list
+
+  //Guard clauses
+  if (!Array.isArray(raw_list))
+    return ['default']
+
+  //Declare local instance variables
+  let cleaned = new Set<string>()
+
+  //Function body
+  for (let i = 0; i < raw_list.length; i++) {
+    let token = String(raw_list[i] || '').trim().toLowerCase()
+    if (token === '*')
+      return ['*']
+    if (ALLOWED_LAYER_TIER_SET.has(token))
+      cleaned.add(token)
+  }
+
+  if (cleaned.size === 0)
+    return ['default']
+
+  //Return statement
+  return ALLOWED_LAYER_TIERS.filter((arg0_t) => arg0_t !== '*' && cleaned.has(arg0_t))
+}
+
+
+/**
  * Filters a raw permission ID array down to known catalogue IDs (deduplicated and sorted).
  *
  * @param {string} arg0_config_dir
@@ -257,6 +532,45 @@ export function sanitisePermissionList (arg0_config_dir: string, arg1_raw_list: 
     let candidate = String(raw_list[i] || '').trim()
     if (candidate && valid_ids.has(candidate))
       cleaned.add(candidate)
+  }
+
+  //Return statement
+  return Array.from(cleaned).sort()
+}
+
+
+/**
+ * Sanitises a role's full feature list (catalogue privileges + preserved base runtime features).
+ *
+ * @param {string} arg0_config_dir
+ * @param {any} arg1_raw_list
+ * @param {string[]} [arg2_preserve_base_features]
+ *
+ * @returns {string[]}
+ */
+export function sanitiseRoleFeatureList (
+  arg0_config_dir: string,
+  arg1_raw_list: any,
+  arg2_preserve_base_features?: string[]
+): string[] {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+  let preserve_base = Array.isArray(arg2_preserve_base_features) ? arg2_preserve_base_features : []
+  let raw_list = Array.isArray(arg1_raw_list) ? arg1_raw_list : []
+
+  //Declare local instance variables
+  let cleaned = new Set<string>(sanitisePermissionList(config_dir, raw_list))
+
+  //Function body
+  for (let i = 0; i < raw_list.length; i++) {
+    let candidate = String(raw_list[i] || '').trim()
+    if (BASE_RUNTIME_FEATURES.has(candidate))
+      cleaned.add(candidate)
+  }
+  for (let i = 0; i < preserve_base.length; i++) {
+    let base_feat = String(preserve_base[i] || '').trim()
+    if (BASE_RUNTIME_FEATURES.has(base_feat))
+      cleaned.add(base_feat)
   }
 
   //Return statement

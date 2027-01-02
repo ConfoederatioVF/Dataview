@@ -14,17 +14,21 @@ import { CommonDefines } from './core/server/common_defines.ts'
 import { FilepathDefines } from './core/server/filepath_defines.ts'
 import { clearHollingerVectorStore } from './core/server/hollinger_vector_store.ts'
 import { loadAndParseLayers } from './core/server/layer_parser.ts'
+import { refreshRasterBmpPaths } from './core/server/raster_bmp_cache.ts'
 import { refreshRasterCubePaths } from './core/server/raster_cube_service.ts'
 import {
   ensureOverlayGraphFreshness,
   registerOverlayGraphRefreshListener,
 } from './core/server/overlay_graph_refresh.ts'
 import { clearRegionalMaskCaches } from './core/server/overlay_graph_region_mask.ts'
+import { clearOverlayGraphServerCache } from './core/server/overlay_graph_service.ts'
 import {
   clearStatisticalRegionsServerCache,
   getStatisticalRegionsVersionToken,
 } from './core/server/overlay_graph_statistical_regions.ts'
 import { clearRasterPyramidCaches, refreshRasterPyramidPaths } from './core/server/raster_pyramid_service.ts'
+import { closeRasterPackStore } from './core/server/raster_pack_store.ts'
+import { closeAllTimelapsePacks } from './core/server/raster_timelapse_pack.ts'
 import {
   ensureRasterCachesFreshness,
   registerRasterCacheRefreshListener,
@@ -40,6 +44,7 @@ import { shutdownOgPreviewService } from './core/server/og_preview_service.ts'
 import { clearAuthConfigCache } from './core/server/auth_config_loader.ts'
 import { clearServerPermissionsCache } from './core/server/auth_permissions_server.ts'
 import { closeAllAuthStores } from './core/server/auth_store.ts'
+import { reloadAllQueueManagersConfig, shutdownAllQueueManagers } from './core/server/queue_manager.ts'
 import { flushAndResetIpGuardCache } from './core/server/security_ip_guard.ts'
 import { shutdownUrlHashStore } from './core/server/url_hash_store.ts'
 
@@ -233,7 +238,10 @@ function dataviewBackendPlugin (): Plugin {
             (preview_api_middleware as any).dispose()
           shutdownActiveCompilerSubprocesses()
           flushAndResetIpGuardCache()
+          shutdownAllQueueManagers()
           closeAllAuthStores()
+          closeRasterPackStore()
+          closeAllTimelapsePacks()
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
         })
@@ -327,7 +335,10 @@ function dataviewBackendPlugin (): Plugin {
           unsubscribe_raster_packs()
           shutdownActiveCompilerSubprocesses()
           flushAndResetIpGuardCache()
+          shutdownAllQueueManagers()
           closeAllAuthStores()
+          closeRasterPackStore()
+          closeAllTimelapsePacks()
           shutdownUrlHashStore(path.resolve(import.meta.dirname, './common'))
           void shutdownOgPreviewService()
           if (layers_fs_watcher) {
@@ -828,8 +839,10 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
           clearCityMetadataCache()
           clearCompressedCitiesCache()
         }
+        refreshRasterBmpPaths(config_dir)
         refreshRasterCubePaths(config_dir)
         refreshRasterPyramidPaths(config_dir)
+        clearOverlayGraphServerCache()
         clearDemographicsServiceCaches()
 
         let reloaded = (active_dev_api_middleware && typeof active_dev_api_middleware.reloadLayersRegistry === 'function')
@@ -894,10 +907,14 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
         if (normalized_file.endsWith('/common_defines.json5'))
           CommonDefines.clearCache()
 
-        if (normalized_lower.endsWith('/common/auth/auth.json5'))
+        if (normalized_lower.endsWith('/common/auth/auth.json5')) {
           clearAuthConfigCache()
+          closeAllAuthStores()
+        }
         if (normalized_lower.endsWith('/common/permissions/permissions.json5'))
           clearServerPermissionsCache()
+        if (normalized_lower.endsWith('/common/queue/queue.json5'))
+          reloadAllQueueManagersConfig()
 
         if (normalized_file.endsWith('/optimisation.json5')) {
           clearOptimisationConfigCache()

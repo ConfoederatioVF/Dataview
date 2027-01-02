@@ -8,15 +8,19 @@
  */
 
 import React from 'react'
-import type {
-  AdminAuditLogItem,
-  AdminOverviewStats,
-  AdminRuntimeMetrics,
+import {
+  sortAdminRolesList,
+  type AdminAuditLogItem,
+  type AdminOverviewStats,
+  type AdminRoleDefinition,
+  type AdminRuntimeMetrics,
 } from '@framework/auth/admin_client'
 import { useLocalisation } from '@localisation'
+import { resolveRoleDisplayLabel } from '@ui/account/account_messages'
 
 export interface AdminSecurityAuditPanelProps {
   auditEntries: AdminAuditLogItem[]
+  roles?: Record<string, AdminRoleDefinition>
   runtime: AdminRuntimeMetrics | null
   stats: AdminOverviewStats | null
 }
@@ -82,12 +86,21 @@ function formatAuditTimestampGmt (arg0_epoch_ms: number): string {
 export let AdminSecurityAuditPanel: React.FC<AdminSecurityAuditPanelProps> = function (arg0_props) {
   //Convert from parameters
   let audit_entries = arg0_props.auditEntries
+  let roles_map = arg0_props.roles || {}
   let runtime = arg0_props.runtime
   let stats = arg0_props.stats
 
   //Declare local instance variables
   let { t } = useLocalisation()
   let adm = t.admin!
+  let role_count_keys = (() => {
+    let ordered = sortAdminRolesList(roles_map)
+      .filter((arg0_r) => arg0_r.id !== 'default')
+      .map((arg0_r) => arg0_r.id)
+    if (ordered.length > 0)
+      return ordered
+    return ['owner', 'developer', 'privileged', 'member']
+  })()
 
   //Return statement
   return (
@@ -117,18 +130,12 @@ export let AdminSecurityAuditPanel: React.FC<AdminSecurityAuditPanelProps> = fun
         </div>
         {stats && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-            <div className="p-2 bg-background/50 border border-border text-xs text-muted-foreground">
-              Owner: <strong className="text-foreground">{stats.role_counts.owner || 0}</strong>
-            </div>
-            <div className="p-2 bg-background/50 border border-border text-xs text-muted-foreground">
-              Developer: <strong className="text-foreground">{stats.role_counts.developer || 0}</strong>
-            </div>
-            <div className="p-2 bg-background/50 border border-border text-xs text-muted-foreground">
-              Privileged: <strong className="text-foreground">{stats.role_counts.privileged || 0}</strong>
-            </div>
-            <div className="p-2 bg-background/50 border border-border text-xs text-muted-foreground">
-              Member: <strong className="text-foreground">{stats.role_counts.member || 0}</strong>
-            </div>
+            {role_count_keys.map((arg0_rk) => (
+              <div key={arg0_rk} className="p-2 bg-background/50 border border-border text-xs text-muted-foreground flex items-center justify-between gap-2">
+                <span className="truncate">{resolveRoleDisplayLabel(arg0_rk, t, roles_map)}</span>
+                <strong className="text-foreground shrink-0">{stats.role_counts[arg0_rk] || 0}</strong>
+              </div>
+            ))}
           </div>
         )}
       </div>

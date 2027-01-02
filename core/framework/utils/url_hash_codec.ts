@@ -43,7 +43,7 @@ export let DEFAULT_URL_ROUTING_CONFIG: UrlRoutingConfig = {
   public_origin: 'https://dataview.confoederatio.org',
   rate_limit_max_per_minute: 120,
   register_debounce_ms: 1200,
-  store_dir: 'data/url_hashes',
+  store_dir: 'data/0.socials/url_hashes',
   store_disk_evict_target_ratio: 0.9,
   store_max_disk_bytes: 1073741824,
   store_ram_ephemeral_max_entries: 50000,

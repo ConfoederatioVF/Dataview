@@ -16,6 +16,7 @@ import { AtlasOverlaysSettings } from '@ui/rightbar/mapmodes/atlas_overlays_sett
 import { HistoricalBordersSettings } from '@ui/rightbar/mapmodes/historical_borders_settings'
 import { StadesterSettings } from '@ui/rightbar/mapmodes/stadester_settings'
 import { resolveRoleDisplayLabel } from '@ui/account/account_messages'
+import { useAuth } from '@framework/auth/use_auth'
 import { useLocalisation } from '@localisation'
 
 import { UserRole, isPublicBuild, isRoleAllowed, resolveEffectiveBorderStrokeColour } from '@common'
@@ -134,6 +135,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
   } = props
 
   //Declare local instance variables
+  let { user: auth_user } = useAuth()
   let active_layer: ParsedDataLayer | null
   let all_roles: { description: string; id: UserRole; name: string }[] = [
     { description: 'Open access to default data layers', id: 'default', name: 'Guest' },
@@ -172,18 +174,21 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
   is_layer_accessible = useCallback(
     function (arg0_layer: ParsedDataLayer) {
       let layer = arg0_layer
-      if (user_role === 'owner')
+      let perms = auth_user?.effective_permissions || []
+      if (user_role === 'owner' || perms.includes('all_layers'))
         return true
       if (user_role === 'developer' && !isPublicBuild())
         return true
+      if (perms.includes('privileged_layers'))
+        return !layer.permissions.includes('developer')
       if (user_role === 'privileged' && !isPublicBuild())
         return !layer.permissions.includes('developer')
-      if (user_role === 'member')
-        return layer.permissions.includes('default') || layer.permissions.includes('member') || layer.permissions.length === 0
+      if (user_role === 'member' || (auth_user && user_role !== 'default'))
+        return layer.permissions.includes('default') || layer.permissions.includes('member') || layer.permissions.includes(user_role) || layer.permissions.length === 0
       //Default role only accesses default layers
       return layer.permissions.includes('default') || layer.permissions.length === 0
     },
-    [user_role]
+    [auth_user, user_role]
   )
 
   active_layer = useMemo(() => {

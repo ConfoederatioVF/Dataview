@@ -10,7 +10,7 @@
   //   - Passive map pans (`pin: false`) stay purely in a bounded RAM-only LRU
   //     (zero disk writes).
   //   - Shared (`pin: true`) or externally visited (`GET /v/<hash>`) hashes
-  //     persist into 256 gzip-compressed shards under `data/url_hashes/shards/`
+  //     persist into 256 gzip-compressed shards under `data/0.socials/url_hashes/shards/`
   //     with an enforced 1 GiB (1 073 741 824 bytes) hard on-disk ceiling.
   // =========================================================================
   hash_length: 12,
@@ -23,7 +23,7 @@
   public_origin: "https://dataview.confoederatio.org",
   rate_limit_max_per_minute: 120,
   register_debounce_ms: 1200,
-  store_dir: "data/url_hashes",
+  store_dir: "data/0.socials/url_hashes",
   store_disk_evict_target_ratio: 0.9,
   store_max_disk_bytes: 1073741824,
   store_ram_ephemeral_max_entries: 50000,

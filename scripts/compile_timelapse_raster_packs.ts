@@ -1,6 +1,6 @@
 /**
  * Offline multi-threaded compiler for contiguous `DVTP1` Timelapse Raster Packs
- * (`data/raster_cache/packs/timelapse_<layer_id>.dvtp`).
+ * (`data/0.cache/raster_cache/packs/timelapse_<layer_id>.dvtp`).
  *
  * Builds:
  * - `holdridge_lifezones`: Mode 0 (full-4K 8-stripe Uint8 raw-deflate, ~0,23 MB/frame, ~50 MB for all 219 years).

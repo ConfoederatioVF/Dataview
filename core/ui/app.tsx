@@ -41,6 +41,7 @@ import { ATLAS_CONFIG, MAP_CONFIG, OVERLAY_GRAPH_CONFIG, PERMISSIONS_CONFIG, STA
 import { useAuth } from '@framework/auth/use_auth'
 import { AccountModal } from '@ui/account/account_modal'
 import { AdminDashboardModal } from '@ui/admin/admin_dashboard_modal'
+import { QueueGateOverlay } from '@ui/queue/queue_gate_overlay'
 import { SidebarControls } from '@ui/leftbar/sidebar_controls'
 import { MapViewer } from '@ui/map/map_viewer'
 import { TimelineBar, type CustomSpeedIncrement, type PlaybackSchedulerConfig, type PlaybackSpeedMode } from '@ui/bottombar/timeline_bar'
@@ -3353,9 +3354,10 @@ export let App: React.FC = function () {
         />
       )}
 
-      {/* Account Registration & Management Modal + Owner Admin Dashboard */}
+      {/* Account Registration & Management Modal + Owner Admin Dashboard + Load Queue Gate */}
       {!is_headless_export && !is_og_capture && !is_timelapse_exporting && (
         <>
+          {!is_render_driver && <QueueGateOverlay />}
           <AccountModal />
           <AdminDashboardModal />
         </>

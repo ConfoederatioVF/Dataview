@@ -5,7 +5,32 @@
  * @module core/framework/auth/admin_client
  */
 
+import type {
+  QueueActiveItem,
+  QueueAdminSnapshot,
+  QueueBypassItem,
+  QueueBypassReason,
+  QueueConfig,
+  QueueCounters,
+  QueueMode,
+  QueueOverviewSummary,
+  QueueRuntimePressure,
+  QueueWaitingItem,
+} from '@common/queue/queue_types.ts'
 import type { AuthAccountRole } from './auth_types.ts'
+
+export type {
+  QueueActiveItem,
+  QueueAdminSnapshot,
+  QueueBypassItem,
+  QueueBypassReason,
+  QueueConfig,
+  QueueCounters,
+  QueueMode,
+  QueueOverviewSummary,
+  QueueRuntimePressure,
+  QueueWaitingItem,
+}
 
 export type AdminIpRuleType = 'ban' | 'delist'
 export type AdminUserSortDirection = 'asc' | 'desc'
@@ -20,10 +45,19 @@ export interface AdminPermissionEntry {
 
 export interface AdminRoleDefinition {
   allowed_layers: string[]
+  default_allowed_layers?: string[]
+  default_features?: string[]
   description: string
   features: string[]
   id: string
+  is_assignable?: boolean
+  is_builtin?: boolean
+  is_customised?: boolean
+  is_protected?: boolean
   name: string
+  updated_at?: number | null
+  updated_by_email?: string | null
+  user_count?: number
 }
 
 export interface AdminActorCapabilities {
@@ -56,9 +90,11 @@ export interface AdminRuntimeMetrics {
 export interface AdminOverviewResponse {
   actor_capabilities?: AdminActorCapabilities
   error?: string
+  layer_tiers?: string[]
   ok: boolean
   owner_emails?: string[]
   permission_catalogue?: AdminPermissionEntry[]
+  queue_summary?: QueueOverviewSummary
   roles?: Record<string, AdminRoleDefinition>
   runtime?: AdminRuntimeMetrics
   stats?: AdminOverviewStats
@@ -110,7 +146,7 @@ export interface AdminAuditLogItem {
   metadata: Record<string, any>
   summary: string
   target_id: string
-  target_type: 'ip_rule' | 'system' | 'user'
+  target_type: 'ip_rule' | 'queue' | 'role' | 'system' | 'user'
 }
 
 
@@ -198,6 +234,28 @@ export function createAdminIpRuleAsync (arg0_payload: {
 
 
 /**
+ * Creates a new custom role with configured privileges and data layer access tiers.
+ *
+ * @param {{ allowed_layers: string[]; description?: string; features: string[]; id: string; name: string }} arg0_payload
+ *
+ * @returns {Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }>}
+ */
+export function createAdminRoleAsync (arg0_payload: {
+  allowed_layers: string[]
+  description?: string
+  features: string[]
+  id: string
+  name: string
+}): Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }> {
+  //Return statement
+  return adminFetchJsonAsync('/api/admin/roles', {
+    body: arg0_payload,
+    method: 'POST',
+  })
+}
+
+
+/**
  * Creates a new user account directly from the Admin CRUD dashboard.
  *
  * @param {{ display_name?: string; email: string; email_verified?: boolean; password?: string; permission_grants?: string[]; permission_revokes?: string[]; role: AuthAccountRole }} arg0_payload
@@ -231,6 +289,23 @@ export function createAdminUserAsync (arg0_payload: {
 export function deleteAdminIpRuleAsync (arg0_rule_id: string): Promise<{ error?: string; ok: boolean }> {
   //Return statement
   return adminFetchJsonAsync(`/api/admin/ip-rules/${encodeURIComponent(arg0_rule_id)}`, {
+    method: 'DELETE',
+  })
+}
+
+
+/**
+ * Deletes a custom role definition and reassigns any accounts holding it to `member`.
+ *
+ * @param {string} arg0_role_id
+ *
+ * @returns {Promise<{ error?: string; ok: boolean; reassigned_users?: number; roles?: Record<string, AdminRoleDefinition> }>}
+ */
+export function deleteAdminRoleAsync (
+  arg0_role_id: string
+): Promise<{ error?: string; ok: boolean; reassigned_users?: number; roles?: Record<string, AdminRoleDefinition> }> {
+  //Return statement
+  return adminFetchJsonAsync(`/api/admin/roles/${encodeURIComponent(arg0_role_id)}`, {
     method: 'DELETE',
   })
 }
@@ -313,6 +388,23 @@ export function fetchAdminOverviewAsync (): Promise<AdminOverviewResponse> {
 
 
 /**
+ * Fetches live role definitions, layer access tiers, and permission catalogue.
+ *
+ * @returns {Promise<{ error?: string; layer_tiers?: string[]; ok: boolean; permission_catalogue?: AdminPermissionEntry[]; roles?: Record<string, AdminRoleDefinition> }>}
+ */
+export function fetchAdminRolesAsync (): Promise<{
+  error?: string
+  layer_tiers?: string[]
+  ok: boolean
+  permission_catalogue?: AdminPermissionEntry[]
+  roles?: Record<string, AdminRoleDefinition>
+}> {
+  //Return statement
+  return adminFetchJsonAsync('/api/admin/roles')
+}
+
+
+/**
  * Fetches filtered and sorted user accounts for the Admin CRUD table.
  *
  * @param {{ limit?: number; offset?: number; q?: string; role?: string; sort_by?: AdminUserSortField; sort_dir?: AdminUserSortDirection; status?: string }} [arg0_params]
@@ -352,6 +444,24 @@ export function fetchAdminUsersAsync (arg0_params?: {
 
 
 /**
+ * Resets a customised built-in role back to its `permissions.json5` defaults.
+ *
+ * @param {string} arg0_role_id
+ *
+ * @returns {Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }>}
+ */
+export function resetAdminRoleAsync (
+  arg0_role_id: string
+): Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }> {
+  //Return statement
+  return adminFetchJsonAsync(`/api/admin/roles/${encodeURIComponent(arg0_role_id)}/reset`, {
+    body: {},
+    method: 'POST',
+  })
+}
+
+
+/**
  * Force-revokes all active sessions for a specific user account.
  *
  * @param {string} arg0_user_id
@@ -363,6 +473,178 @@ export function revokeAdminUserSessionsAsync (arg0_user_id: string): Promise<{ e
   return adminFetchJsonAsync(`/api/admin/users/${encodeURIComponent(arg0_user_id)}/revoke-sessions`, {
     body: {},
     method: 'POST',
+  })
+}
+
+
+let BUILTIN_ROLE_ORDER = ['owner', 'developer', 'privileged', 'member', 'default']
+
+
+/**
+ * Sorts roles in canonical Dataview hierarchy order (built-ins first, custom roles A-Z).
+ *
+ * @param {Record<string, AdminRoleDefinition>} arg0_roles
+ *
+ * @returns {AdminRoleDefinition[]}
+ */
+export function sortAdminRolesList (
+  arg0_roles: Record<string, AdminRoleDefinition>
+): AdminRoleDefinition[] {
+  //Convert from parameters
+  let roles_map = arg0_roles || {}
+
+  //Declare local instance variables
+  let list = Object.values(roles_map)
+
+  //Function body
+  list.sort((arg0_a, arg1_b) => {
+    let idx_a = BUILTIN_ROLE_ORDER.indexOf(arg0_a.id)
+    let idx_b = BUILTIN_ROLE_ORDER.indexOf(arg1_b.id)
+    if (idx_a >= 0 && idx_b >= 0)
+      return idx_a - idx_b
+    if (idx_a >= 0)
+      return -1
+    if (idx_b >= 0)
+      return 1
+    return arg0_a.name.localeCompare(arg1_b.name, undefined, { sensitivity: 'base' })
+  })
+
+  //Return statement
+  return list
+}
+
+
+/**
+ * Updates a role's display name, description, privileges, and allowed layer tiers.
+ *
+ * @param {string} arg0_role_id
+ * @param {{ allowed_layers?: string[]; description?: string; features?: string[]; name?: string }} arg1_updates
+ *
+ * @returns {Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }>}
+ */
+export function updateAdminRoleAsync (
+  arg0_role_id: string,
+  arg1_updates: {
+    allowed_layers?: string[]
+    description?: string
+    features?: string[]
+    name?: string
+  }
+): Promise<{ error?: string; ok: boolean; role?: AdminRoleDefinition; roles?: Record<string, AdminRoleDefinition> }> {
+  //Return statement
+  return adminFetchJsonAsync(`/api/admin/roles/${encodeURIComponent(arg0_role_id)}`, {
+    body: arg1_updates,
+    method: 'PATCH',
+  })
+}
+
+
+/**
+ * Manually admits a specific waiting ticket, the next `count` visitors, or all waiting visitors.
+ *
+ * @param {{ all?: boolean; count?: number; ticket_id?: string }} arg0_payload
+ *
+ * @returns {Promise<{ admitted_count?: number; error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }>}
+ */
+export function admitAdminQueueAsync (arg0_payload: {
+  all?: boolean
+  count?: number
+  ticket_id?: string
+}): Promise<{ admitted_count?: number; error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }> {
+  //Return statement
+  return adminFetchJsonAsync('/api/admin/queue/admit', {
+    body: arg0_payload,
+    method: 'POST',
+  })
+}
+
+
+/**
+ * Evicts a specific waiting/active ticket, clears the waiting queue, or clears all active visitor slots.
+ *
+ * @param {{ all_active?: boolean; all_waiting?: boolean; scope?: 'active' | 'waiting'; ticket_id?: string }} arg0_payload
+ *
+ * @returns {Promise<{ error?: string; evicted_count?: number; ok: boolean; snapshot?: QueueAdminSnapshot }>}
+ */
+export function evictAdminQueueAsync (arg0_payload: {
+  all_active?: boolean
+  all_waiting?: boolean
+  scope?: 'active' | 'waiting'
+  ticket_id?: string
+}): Promise<{ error?: string; evicted_count?: number; ok: boolean; snapshot?: QueueAdminSnapshot }> {
+  //Return statement
+  return adminFetchJsonAsync('/api/admin/queue/evict', {
+    body: arg0_payload,
+    method: 'POST',
+  })
+}
+
+
+/**
+ * Fetches the full live load-queue snapshot (config, telemetry, waiting/active/bypassed visitors).
+ *
+ * @returns {Promise<{ error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }>}
+ */
+export function fetchAdminQueueAsync (): Promise<{
+  error?: string
+  ok: boolean
+  snapshot?: QueueAdminSnapshot
+}> {
+  //Return statement
+  return adminFetchJsonAsync('/api/admin/queue')
+}
+
+
+/**
+ * Bumps a queued visitor to the front of the waiting queue.
+ *
+ * @param {string} arg0_ticket_id
+ *
+ * @returns {Promise<{ error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }>}
+ */
+export function prioritiseAdminQueueTicketAsync (
+  arg0_ticket_id: string
+): Promise<{ error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }> {
+  //Return statement
+  return adminFetchJsonAsync('/api/admin/queue/prioritise', {
+    body: { ticket_id: arg0_ticket_id },
+    method: 'POST',
+  })
+}
+
+
+/**
+ * Resets runtime load-queue configuration back to `common/queue/queue.json5` factory defaults.
+ *
+ * @returns {Promise<{ error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }>}
+ */
+export function resetAdminQueueConfigAsync (): Promise<{
+  error?: string
+  ok: boolean
+  snapshot?: QueueAdminSnapshot
+}> {
+  //Return statement
+  return adminFetchJsonAsync('/api/admin/queue/config/reset', {
+    body: {},
+    method: 'POST',
+  })
+}
+
+
+/**
+ * Updates and persists load-queue configuration settings from the Administration Panel.
+ *
+ * @param {Partial<QueueConfig>} arg0_patch
+ *
+ * @returns {Promise<{ error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }>}
+ */
+export function updateAdminQueueConfigAsync (
+  arg0_patch: Partial<QueueConfig>
+): Promise<{ error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }> {
+  //Return statement
+  return adminFetchJsonAsync('/api/admin/queue/config', {
+    body: arg0_patch,
+    method: 'PATCH',
   })
 }
 

@@ -177,7 +177,7 @@ let WIKI_USER_AGENT = 'ConfoederatioDataview/1.0 (https://confoederatio.org; his
 /**
  * Scrapes Wikipedia timeline wikitext and writes the plaintext Historical Events files
  * (`overlay_graph_events_politics.txt`, `overlay_graph_events_society.txt`,
- * `overlay_graph_events_science.txt`) into `data/overlay_graph/`.
+ * `overlay_graph_events_science.txt`) into `data/0.socials/overlay_graph/`.
  *
  * @param {{ config_dir?: string; force_refetch?: boolean }} [arg0_options]
  *
@@ -195,7 +195,7 @@ export async function compileOverlayGraphEventsAsync (arg0_options?: {
   //Declare local instance variables
   let cfg = loadEventClassificationConfig(config_dir)
   let out_dir = getEventsOutputDir()
-  let raw_cache_dir = path.join(out_dir, 'wiki_raw')
+  let raw_cache_dir = getWikiRawCacheDir()
   let t0 = Date.now()
 
   //Function body
@@ -366,7 +366,21 @@ export function getEventsOutputDir (): string {
   let defines = FilepathDefines.get()
 
   //Return statement
-  return defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', 'overlay_graph')
+  return defines.root_folders.l_overlay_graph || path.join(PROJECT_ROOT, 'data', '0.socials', 'overlay_graph')
+}
+
+
+/**
+ * Resolves the on-disk cache directory for raw Wikipedia timeline JSON payloads and date enrichment caches.
+ *
+ * @returns {string}
+ */
+export function getWikiRawCacheDir (): string {
+  //Declare local instance variables
+  let defines = FilepathDefines.get()
+
+  //Return statement
+  return defines.root_folders.l_wiki_raw || path.join(PROJECT_ROOT, 'data', '0.cache', 'wiki_raw')
 }
 
 
@@ -825,7 +839,7 @@ function extractGeneralModernTimelinePages (
 
 
 /**
- * Fetches a Wikipedia page's raw wikitext via MediaWiki API with disk caching under `wiki_raw/`.
+ * Fetches a Wikipedia page's raw wikitext via MediaWiki API with disk caching under `data/0.cache/wiki_raw/`.
  *
  * @param {string} arg0_page_title
  * @param {string} arg1_cache_dir

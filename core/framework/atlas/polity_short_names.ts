@@ -13,8 +13,8 @@
  */
 
 import JSON5 from 'json5'
-import rawAbbreviationsConfig from '../../../common/layers/polity_abbreviations.json5?raw'
-import rawShortNamesConfig from '../../../common/layers/polity_short_names.json5?raw'
+import rawAbbreviationsConfig from '../../../data/atlas/polity_abbreviations.json5?raw'
+import rawShortNamesConfig from '../../../data/atlas/polity_short_names.json5?raw'
 import {
   collectSettlementNameVariants,
   isExactOrCanonicalSettlementMatch,
@@ -753,7 +753,7 @@ export function formatPrefixedCapitalNationalLabel (
 
 
 /**
- * Resolves a year-appropriate indigenous/culture native name from `common/layers/polity_short_names.json5`
+ * Resolves a year-appropriate indigenous/culture native name from `data/atlas/polity_short_names.json5`
  * (`nativeNameOverrides`). Returns `null` if an override explicitly suppresses the label for `arg1_year`,
  * or the canonical replacement / original string otherwise.
  *

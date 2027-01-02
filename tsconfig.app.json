@@ -19,12 +19,12 @@
     /* Path alias */
     "paths": {
       "@/*": ["./core/*"],
-      "@common": ["./common/index.ts"],
+      "@common": ["./core/framework/config/index.ts"],
       "@common/*": ["./common/*"],
-      "@config": ["./common/index.ts"],
-      "@config/*": ["./common/*"],
-      "config/*": ["./common/*"],
-      "config": ["./common/index.ts"],
+      "@config": ["./core/framework/config/index.ts"],
+      "@config/*": ["./core/framework/config/*"],
+      "config/*": ["./core/framework/config/*"],
+      "config": ["./core/framework/config/index.ts"],
       "@core/*": ["./core/*"],
       "@framework/*": ["./core/framework/*"],
       "@server/*": ["./core/server/*"],
@@ -33,5 +33,5 @@
       "@localisation/*": ["./localisation/*"]
     }
   },
-  "include": ["core", "common", "localisation"]
+  "include": ["core", "localisation"]
 }

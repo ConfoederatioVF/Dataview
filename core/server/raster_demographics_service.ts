@@ -1,5 +1,5 @@
 import fs from 'fs'
-import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { getOptimisationConfig } from '../framework/config/optimisation.ts'
 import { AtlasBordersService } from './AtlasBordersService.ts'
 import { queryRasterCubeSpans } from './raster_cube_format.ts'
 import {

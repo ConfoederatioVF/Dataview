@@ -86,7 +86,6 @@ export interface ParsedDataLayer {
   non_land_mask_layer?: string | null
   non_land_opacity?: number
   parent_id?: string
-  permissions: string[]
   pixel_offset?: number | { covariate?: string; x?: number; y?: number }
   property_fields?: BorderPropertyFields
   render_modes?: Array<'raster' | 'vector'>
@@ -572,7 +571,6 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
       'non_land_opacity',
       'open',
       'palette',
-      'permissions',
       'pixel_offset',
       'property_fields',
       'render_modes',
@@ -854,7 +852,6 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
             non_land_mask_layer: resolveNonLandMaskLayerConfig([sub_item.non_land_mask_layer, item.non_land_mask_layer, parsed_json.non_land_mask_layer]),
             non_land_opacity: resolveNonLandOpacityConfig([sub_item.non_land_opacity, item.non_land_opacity, parsed_json.non_land_opacity]),
             parent_id: k,
-            permissions: sub_item.permissions ? (Array.isArray(sub_item.permissions) ? sub_item.permissions : [sub_item.permissions]) : ['default'],
             pixel_offset: sub_item.pixel_offset ?? item.pixel_offset,
             property_fields: sub_item.property_fields || item.property_fields || parsed_json.property_fields,
             short_name: sub_short_name,
@@ -935,7 +932,6 @@ export let loadAndParseLayers = function (arg0_config_dir: string): LayerRegistr
           name: item.name || k,
           non_land_mask_layer: resolveNonLandMaskLayerConfig([item.non_land_mask_layer, parsed_json.non_land_mask_layer]),
           non_land_opacity: resolveNonLandOpacityConfig([item.non_land_opacity, parsed_json.non_land_opacity]),
-          permissions: item.permissions ? (Array.isArray(item.permissions) ? item.permissions : [item.permissions]) : ['default'],
           pixel_offset: item.pixel_offset,
           property_fields: item.property_fields || parsed_json.property_fields,
           render_modes: Array.isArray(item.render_modes) ? item.render_modes : undefined,

@@ -1,6 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import { DEFAULT_STADESTER_SCALING_CONFIG, getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { DEFAULT_STADESTER_SCALING_CONFIG, getOptimisationConfig } from '../framework/config/optimisation.ts'
 import { isBuggedCityName } from '../framework/stadester/city_name_framework.ts'
 import {
   computeHaversineDistanceKm,

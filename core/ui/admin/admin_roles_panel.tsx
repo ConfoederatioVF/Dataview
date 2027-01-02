@@ -17,6 +17,7 @@ import {
   sortAdminRolesList,
   updateAdminRoleAsync,
   type AdminActorCapabilities,
+  type AdminMapmodeEntry,
   type AdminPermissionEntry,
   type AdminRoleDefinition,
 } from '@framework/auth/admin_client'
@@ -25,10 +26,11 @@ import { Button } from '@ui/components/button'
 import { Icon } from '@ui/components/icon'
 import { Input } from '@ui/components/input'
 import { Label } from '@ui/components/label'
+import { AdminRoleMapmodesSection } from './admin_role_mapmodes_section'
 
 export interface AdminRolesPanelProps {
   actorCapabilities: AdminActorCapabilities
-  layerTiers: string[]
+  mapmodeCatalogue: AdminMapmodeEntry[]
   onChangedAsync: (arg0_message: string) => Promise<void>
   permissionCatalogue: AdminPermissionEntry[]
   roles: Record<string, AdminRoleDefinition>
@@ -131,9 +133,7 @@ function filterCatalogueFeatures (
 export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_props) {
   //Convert from parameters
   let actor_caps = arg0_props.actorCapabilities
-  let layer_tiers = arg0_props.layerTiers.length > 0
-    ? arg0_props.layerTiers
-    : ['*', 'default', 'member']
+  let mapmode_catalogue = arg0_props.mapmodeCatalogue
   let on_changed_async = arg0_props.onChangedAsync
   let permission_catalogue = arg0_props.permissionCatalogue
   let roles_map = arg0_props.roles
@@ -182,7 +182,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
       return draft
     if (is_creating) {
       return {
-        allowed_layers: ['default', 'member'],
+        allowed_layers: ['*'],
         description: '',
         features: [],
         id: '',
@@ -201,7 +201,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
       }
     }
     return {
-      allowed_layers: ['default'],
+      allowed_layers: ['*'],
       description: '',
       features: [],
       id: '',
@@ -236,14 +236,6 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
     return adm.roleCategoryData
   }
 
-  let get_layer_tier_label = (arg0_tier: string): string => {
-    if (arg0_tier === '*')
-      return adm.roleAllLayers
-    if (arg0_tier === 'member')
-      return adm.roleLayerMember
-    return adm.roleLayerDefault
-  }
-
   let is_perm_locked = (arg0_perm_id: string): boolean => {
     if (is_read_only)
       return true
@@ -267,7 +259,7 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
     set_confirming_delete(false)
     set_error_msg('')
     set_draft({
-      allowed_layers: ['default', 'member'],
+      allowed_layers: ['*'],
       description: '',
       features: [],
       id: '',
@@ -321,35 +313,13 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
     })
   }
 
-  let handle_toggle_layer_tier = (arg0_tier: string) => {
+  let handle_change_allowed_layers = (arg0_next_layers: string[]) => {
     if (is_read_only)
       return
-    update_draft((arg0_prev) => {
-      let individual_tiers = layer_tiers.filter((arg0_t) => arg0_t !== '*')
-      let has_all = arg0_prev.allowed_layers.includes('*')
-
-      if (arg0_tier === '*') {
-        return {
-          ...arg0_prev,
-          allowed_layers: has_all ? ['default'] : ['*'],
-        }
-      }
-
-      let next_set = new Set<string>(has_all ? individual_tiers : arg0_prev.allowed_layers)
-      if (next_set.has(arg0_tier))
-        next_set.delete(arg0_tier)
-      else
-        next_set.add(arg0_tier)
-
-      if (next_set.size === 0)
-        next_set.add('default')
-
-      let next_list = individual_tiers.filter((arg0_t) => next_set.has(arg0_t))
-      return {
-        ...arg0_prev,
-        allowed_layers: next_list.length > 0 ? next_list : ['default'],
-      }
-    })
+    update_draft((arg0_prev) => ({
+      ...arg0_prev,
+      allowed_layers: arg0_next_layers,
+    }))
   }
 
   let handle_save_async = async (arg0_e: React.FormEvent) => {
@@ -440,8 +410,6 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
       set_is_submitting(false)
     }
   }
-
-  let has_all_layers = current_draft.allowed_layers.includes('*')
 
   //Return statement
   return (
@@ -742,59 +710,13 @@ export let AdminRolesPanel: React.FC<AdminRolesPanelProps> = function (arg0_prop
           )}
         </div>
 
-        {/* Data Layer Access Tiers */}
-        <div className="space-y-1.5 pt-2 border-t border-border">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
-            <span className="text-xs font-bold text-foreground uppercase tracking-wider">
-              {adm.roleLayerAccessTitle}
-            </span>
-          </div>
-          <p className="m-0 text-xs text-muted-foreground leading-snug">{adm.roleLayerAccessDesc}</p>
-          <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-            {layer_tiers.map((arg0_tier) => {
-              let is_directly_active = current_draft.allowed_layers.includes(arg0_tier)
-              let is_effectively_active = is_directly_active || (has_all_layers && arg0_tier !== '*')
-              let tier_style: React.CSSProperties | undefined = undefined
-              if (is_directly_active) {
-                tier_style = {
-                  backgroundColor: 'rgba(60, 150, 60, 0.18)',
-                  borderColor: 'rgba(60, 150, 60, 0.55)',
-                  color: 'var(--toggled-on-colour)',
-                }
-              } else if (is_effectively_active) {
-                tier_style = {
-                  backgroundColor: 'rgba(60, 150, 60, 0.08)',
-                  borderColor: 'rgba(60, 150, 60, 0.35)',
-                  color: 'var(--toggled-on-colour)',
-                }
-              }
-
-              return (
-                <button
-                  key={arg0_tier}
-                  id={`dataview-admin-role-layer-${arg0_tier === '*' ? 'all' : arg0_tier}`}
-                  type="button"
-                  role="switch"
-                  aria-checked={is_effectively_active}
-                  disabled={is_read_only}
-                  data-admin-layer-tier={arg0_tier}
-                  data-keep-border="true"
-                  onClick={() => handle_toggle_layer_tier(arg0_tier)}
-                  style={tier_style}
-                  className={`h-[var(--ui-control-height-sm)] px-2.5 border text-xs font-semibold inline-flex items-center gap-1.5 rounded-none transition-colors ${
-                    is_read_only ? 'opacity-65 cursor-not-allowed' : 'cursor-pointer hover:bg-muted/50'
-                  } ${is_effectively_active ? '' : 'border-border bg-card text-muted-foreground'}`}
-                >
-                  <Icon
-                    name={is_effectively_active ? 'check' : 'layers'}
-                    className="text-current shrink-0"
-                  />
-                  <span>{get_layer_tier_label(arg0_tier)}</span>
-                </button>
-              )
-            })}
-          </div>
-        </div>
+        {/* WYSIWYG Individual Mapmode Access */}
+        <AdminRoleMapmodesSection
+          allowedLayers={current_draft.allowed_layers}
+          isReadOnly={is_read_only}
+          mapmodeCatalogue={mapmode_catalogue}
+          onChangeAllowedLayers={handle_change_allowed_layers}
+        />
 
         {/* Granular Privilege Configuration by Category */}
         <div className="space-y-2.5 pt-2 border-t border-border">

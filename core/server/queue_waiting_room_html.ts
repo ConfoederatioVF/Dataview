@@ -12,7 +12,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import type { QueuePublicStatus } from '../../common/queue/queue_types.ts'
+import type { QueuePublicStatus } from '../framework/config/queue_types.ts'
 
 export interface RenderWaitingRoomOptions {
   accept_language?: string

@@ -14,7 +14,12 @@ import path from 'path'
 import { DatabaseSync } from 'node:sqlite'
 import type { ServerAuthConfig } from './auth_config_loader.ts'
 import { generateRandomToken, hashSecretToken } from './auth_crypto.ts'
-import { computeEffectivePermissions, evaluateQueueBypassEligibility, isValidRoleIdFormat } from './auth_permissions_server.ts'
+import {
+  computeEffectiveAllowedLayers,
+  computeEffectivePermissions,
+  evaluateQueueBypassEligibility,
+  isValidRoleIdFormat,
+} from './auth_permissions_server.ts'
 
 export type StoredAccountRole = 'member' | 'owner' | (string & {})
 export type VerificationPurpose = 'change_email' | 'reset_password' | 'verify_email'
@@ -59,6 +64,7 @@ export interface StoredSessionRecord {
 }
 
 export interface PublicUserAccount {
+  allowed_layers: string[]
   avatar_url: string | null
   can_bypass_queue: boolean
   created_at: number
@@ -935,7 +941,7 @@ export function getOrInitAuthDatabase (
       name TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       features_json TEXT NOT NULL DEFAULT '[]',
-      allowed_layers_json TEXT NOT NULL DEFAULT '["default"]',
+      allowed_layers_json TEXT NOT NULL DEFAULT '["*"]',
       is_builtin INTEGER NOT NULL DEFAULT 0,
       updated_at INTEGER NOT NULL,
       updated_by_email TEXT
@@ -1047,6 +1053,13 @@ export function getPublicUserAccount (
   let user = arg1_user
 
   //Declare local instance variables
+  let allowed_layers = computeEffectiveAllowedLayers(
+    config_dir,
+    user.role,
+    user.permission_grants,
+    user.permission_revokes,
+    db
+  )
   let effective_permissions = computeEffectivePermissions(
     config_dir,
     user.role,
@@ -1066,6 +1079,7 @@ export function getPublicUserAccount (
 
   //Return statement
   return {
+    allowed_layers: allowed_layers,
     avatar_url: user.avatar_url,
     can_bypass_queue: can_bypass_queue,
     created_at: user.created_at,

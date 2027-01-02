@@ -19,7 +19,7 @@ import { resolveRoleDisplayLabel } from '@ui/account/account_messages'
 import { useAuth } from '@framework/auth/use_auth'
 import { useLocalisation } from '@localisation'
 
-import { UserRole, isPublicBuild, isRoleAllowed, resolveEffectiveBorderStrokeColour } from '@common'
+import { UserRole, isLayerAllowedByList, isPublicBuild, isRoleAllowed, resolveEffectiveBorderStrokeColour } from '@common'
 export type { UserRole }
 
 export interface DataLayersTabProps {
@@ -135,7 +135,7 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
   } = props
 
   //Declare local instance variables
-  let { user: auth_user } = useAuth()
+  let { effectiveAllowedLayers: effective_allowed_layers, guestAllowedLayers: guest_allowed_layers, user: auth_user } = useAuth()
   let active_layer: ParsedDataLayer | null
   let all_roles: { description: string; id: UserRole; name: string }[] = [
     { description: 'Open access to default data layers', id: 'default', name: 'Guest' },
@@ -175,14 +175,14 @@ export let DataLayersTab: React.FC<DataLayersTabProps> = function (arg0_props) {
       let perms = auth_user?.effective_permissions || []
       if (user_role === 'owner' || perms.includes('all_layers'))
         return true
-      if (perms.includes('privileged_layers'))
-        return true
-      if (user_role === 'member' || (auth_user && user_role !== 'default'))
-        return layer.permissions.includes('default') || layer.permissions.includes('member') || layer.permissions.includes(user_role) || layer.permissions.length === 0
-      //Default role only accesses default layers
-      return layer.permissions.includes('default') || layer.permissions.length === 0
+      let resolved_allowed = isPublicBuild()
+        ? effective_allowed_layers
+        : (user_role === 'default'
+          ? guest_allowed_layers
+          : (auth_user && auth_user.role === user_role ? effective_allowed_layers : ['*']))
+      return isLayerAllowedByList(layer, resolved_allowed)
     },
-    [auth_user, user_role]
+    [auth_user, effective_allowed_layers, guest_allowed_layers, user_role]
   )
 
   active_layer = useMemo(() => {

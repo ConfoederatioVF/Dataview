@@ -17,7 +17,7 @@ import {
   type VideoRenderBackendId,
   type VideoRenderCodec,
   type VideoRenderFormat,
-} from '../common/video_render/video_render.ts'
+} from '../core/framework/config/video_render.ts'
 import { runRegionRenderJob } from '../core/server/video_render/render_orchestrator.ts'
 
 interface ParsedCliArgs {

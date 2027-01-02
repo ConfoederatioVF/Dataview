@@ -1,6 +1,6 @@
 /**
  * Loads curated archaeological pottery cultures from
- * `common/layers/pottery_culture_native_names.json5` and clips every track
+ * `data/atlas/pottery_culture_native_names.json5` and clips every track
  * chronologically against Atlas `defacto_borders` (ADM0) unified-polity polygons
  * so pottery cultures appear strictly where they flourished without forming a
  * unified polity.

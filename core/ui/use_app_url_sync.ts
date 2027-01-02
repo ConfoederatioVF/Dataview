@@ -14,7 +14,7 @@
 
 import { useCallback, useEffect, useRef } from 'react'
 import { MAP_CONFIG, STADESTER_CONFIG, getDefaultBorderColourForBasemap } from '@common'
-import { URL_ROUTING_CONFIG } from '@common/url/url_routing_client'
+import { URL_ROUTING_CONFIG } from '@framework/config/url_routing_client'
 import {
   DEFAULT_HISTORICAL_BORDERS_CONFIG,
   normaliseBorderDatasetId,

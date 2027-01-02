@@ -1,7 +1,7 @@
 import fs from 'fs'
 import type { IncomingMessage, ServerResponse } from 'http'
 import type { ParsedUrlQuery } from 'querystring'
-import { getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
+import { getOptimisationConfig } from '../../framework/config/optimisation.ts'
 import {
   readRequestBodyWithLimit,
   safePipeFileToResponse,

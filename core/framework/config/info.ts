@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import JSON5 from 'json5'
-import rawInfoConfig from './info.json5?raw'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import rawInfoConfig from '../../../common/panes/info.json5?raw'
+import { onConfigUpdate } from './config_hot_reload'
 
 export interface InfoPanelShortcut {
   key: string

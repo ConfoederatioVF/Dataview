@@ -8,6 +8,7 @@ export type AuthAccountRole = 'member' | 'owner' | (string & {})
 export type AuthEmailDeliveryMode = 'dev' | 'mailgun' | 'postmark' | 'resend' | 'webhook'
 
 export interface AuthUser {
+  allowed_layers?: string[]
   avatar_url: string | null
   can_bypass_queue?: boolean
   created_at: number
@@ -46,6 +47,7 @@ export interface AuthDevPreview {
 export interface AuthSessionResponse {
   authenticated: boolean
   config: AuthCapabilities
+  guest_allowed_layers?: string[]
   user: AuthUser | null
 }
 

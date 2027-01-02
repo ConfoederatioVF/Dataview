@@ -1,7 +1,7 @@
 /**
  * Server-side permissions catalogue loader and effective capability evaluator.
  *
- * Reads `common/permissions/permissions.json5` directly via Node `fs` (cached by mtime)
+ * Reads `common/defines/permissions.json5` directly via Node `fs` (cached by mtime)
  * so Node/Vite server modules remain decoupled from browser Vite `?raw` imports.
  *
  * @module core/server/auth_permissions_server
@@ -11,7 +11,7 @@ import fs from 'fs'
 import JSON5 from 'json5'
 import type { DatabaseSync } from 'node:sqlite'
 import path from 'path'
-import type { QueueBypassReason } from '../../common/queue/queue_types.ts'
+import type { QueueBypassReason } from '../framework/config/queue_types.ts'
 
 export interface ServerPermissionEntry {
   category: 'administration' | 'data' | 'security'
@@ -37,21 +37,30 @@ export interface ServerRoleEntry {
   user_count?: number
 }
 
+export interface ServerMapmodeCatalogueEntry {
+  category: string
+  icon?: string
+  id: string
+  name: string
+  short_name?: string
+  type: string
+}
+
 export interface ServerPermissionsSchema {
   catalogue: ServerPermissionEntry[]
   roles: Record<string, ServerRoleEntry>
 }
 
-export let ALLOWED_LAYER_TIERS = ['*', 'default', 'member']
 export let ROLE_ID_REGEX = /^[a-z][a-z0-9_-]{1,31}$/
 
-let ALLOWED_LAYER_TIER_SET = new Set<string>(ALLOWED_LAYER_TIERS)
 let BASE_RUNTIME_FEATURES = new Set<string>([
   'account_management',
   'all_layers',
   'timeline_scrubbing',
   'view_default_layers',
 ])
+let LEGACY_LAYER_TIER_SET = new Set<string>(['default', 'developer', 'member', 'privileged'])
+let MAPMODE_ID_REGEX = /^[A-Za-z0-9][A-Za-z0-9._-]{0,95}$/
 
 let ADMIN_QUEUE_BYPASS_PERMISSIONS = [
   'admin_dashboard',
@@ -93,6 +102,58 @@ let cached_schema = new Map<string, { mtime: number; schema: ServerPermissionsSc
 
 
 /**
+ * Builds a sorted, category-labelled mapmode catalogue for the Administration Panel from
+ * the server's parsed layer registry (excluding the always-accessible blank base map).
+ *
+ * @param {Record<string, { category?: string; icon?: string; id: string; name?: string; short_name?: string; type?: string }>} arg0_layers
+ *
+ * @returns {ServerMapmodeCatalogueEntry[]}
+ */
+export function buildMapmodeCatalogueFromLayers (
+  arg0_layers: Record<string, {
+    category?: string
+    icon?: string
+    id: string
+    name?: string
+    short_name?: string
+    type?: string
+  }>
+): ServerMapmodeCatalogueEntry[] {
+  //Convert from parameters
+  let layers = arg0_layers || {}
+
+  //Declare local instance variables
+  let entries: ServerMapmodeCatalogueEntry[] = []
+  let keys = Object.keys(layers)
+
+  //Function body
+  for (let i = 0; i < keys.length; i++) {
+    let layer = layers[keys[i]]
+    if (!layer || !layer.id || layer.id === 'default_basemap' || layer.id === 'basemap_only')
+      continue
+    entries.push({
+      category: String(layer.category || 'General'),
+      icon: layer.icon ? String(layer.icon) : undefined,
+      id: String(layer.id),
+      name: String(layer.name || layer.id),
+      short_name: layer.short_name ? String(layer.short_name) : undefined,
+      type: String(layer.type || 'raster'),
+    })
+  }
+
+  entries.sort((arg0_a, arg1_b) => {
+    let cat_cmp = arg0_a.category.localeCompare(arg1_b.category, undefined, { sensitivity: 'base' })
+    if (cat_cmp !== 0)
+      return cat_cmp
+    return arg0_a.name.localeCompare(arg1_b.name, undefined, { sensitivity: 'base' })
+  })
+
+  //Return statement
+  return entries
+}
+
+
+/**
  * Clears the cached server permissions schema.
  *
  * @returns {void}
@@ -100,6 +161,51 @@ let cached_schema = new Map<string, { mtime: number; schema: ServerPermissionsSc
 export function clearServerPermissionsCache (): void {
   //Function body
   cached_schema.clear()
+}
+
+
+/**
+ * Computes the effective `allowed_layers` list (`['*']` or individual mapmode IDs) for a
+ * user or Guest (`default`) role using live SQLite role overrides.
+ *
+ * @param {string} arg0_config_dir
+ * @param {string} arg1_role
+ * @param {string[]} arg2_grants
+ * @param {string[]} arg3_revokes
+ * @param {DatabaseSync} [arg4_db]
+ *
+ * @returns {string[]}
+ */
+export function computeEffectiveAllowedLayers (
+  arg0_config_dir: string,
+  arg1_role: string,
+  arg2_grants: string[],
+  arg3_revokes: string[],
+  arg4_db?: DatabaseSync
+): string[] {
+  //Convert from parameters
+  let config_dir = arg0_config_dir
+  let db = arg4_db
+  let grants = Array.isArray(arg2_grants) ? arg2_grants : []
+  let revokes = Array.isArray(arg3_revokes) ? arg3_revokes : []
+  let role = String(arg1_role || 'default')
+
+  //Guard clauses
+  if (role === 'owner')
+    return ['*']
+
+  //Declare local instance variables
+  let perms = computeEffectivePermissions(config_dir, role, grants, revokes, db)
+  if (perms.includes('all_layers'))
+    return ['*']
+
+  let schema = db ? loadEffectivePermissionsSchema(config_dir, db) : loadServerPermissionsSchema(config_dir)
+  let role_def = schema.roles[role]
+
+  //Return statement
+  return (role_def && Array.isArray(role_def.allowed_layers))
+    ? [...role_def.allowed_layers]
+    : ['*']
 }
 
 
@@ -277,7 +383,7 @@ export function isValidRoleIdFormat (arg0_role_id: string): boolean {
 
 /**
  * Loads the live permissions schema by merging SQLite `role_definitions` overrides and
- * custom roles over the baseline `common/permissions/permissions.json5` defaults.
+ * custom roles over the baseline `common/defines/permissions.json5` defaults.
  *
  * @param {string} arg0_config_dir
  * @param {DatabaseSync} [arg1_db]
@@ -308,9 +414,11 @@ export function loadEffectivePermissionsSchema (
         owner_feat_set.add(OWNER_GUARANTEED_PERMISSIONS[x])
       base_features = Array.from(owner_feat_set)
     }
-    let base_layers = (k === 'owner')
+    let raw_base_layers = Array.isArray(r.allowed_layers) ? r.allowed_layers : ['*']
+    let is_legacy_only_base = raw_base_layers.length > 0 && raw_base_layers.every((arg0_t) => LEGACY_LAYER_TIER_SET.has(String(arg0_t).toLowerCase()))
+    let base_layers = (k === 'owner' || is_legacy_only_base)
       ? ['*']
-      : (Array.isArray(r.allowed_layers) && r.allowed_layers.length > 0 ? [...r.allowed_layers] : ['default'])
+      : [...raw_base_layers]
 
     roles[k] = {
       allowed_layers: [...base_layers],
@@ -340,16 +448,19 @@ export function loadEffectivePermissionsSchema (
           continue
 
         let parsed_features: string[] = []
-        let parsed_layers: string[] = ['default']
+        let parsed_layers: string[] = ['*']
         try {
           let raw_f = JSON.parse(String(row.features_json || '[]'))
           if (Array.isArray(raw_f))
             parsed_features = raw_f.map((arg0_v) => String(arg0_v || '').trim()).filter(Boolean)
         } catch {}
         try {
-          let raw_l = JSON.parse(String(row.allowed_layers_json || '["default"]'))
-          if (Array.isArray(raw_l) && raw_l.length > 0)
-            parsed_layers = raw_l.map((arg0_v) => String(arg0_v || '').trim()).filter(Boolean)
+          let raw_l = JSON.parse(String(row.allowed_layers_json || '["*"]'))
+          if (Array.isArray(raw_l)) {
+            let cleaned_l = raw_l.map((arg0_v) => String(arg0_v || '').trim()).filter(Boolean)
+            let is_legacy_only = cleaned_l.length > 0 && cleaned_l.every((arg0_t) => LEGACY_LAYER_TIER_SET.has(arg0_t.toLowerCase()))
+            parsed_layers = is_legacy_only ? ['*'] : cleaned_l
+          }
         } catch {}
 
         let existing_builtin = roles[id]
@@ -367,7 +478,7 @@ export function loadEffectivePermissionsSchema (
         } else if (!Number(row.is_builtin || 0)) {
           roles[id] = {
             allowed_layers: parsed_layers,
-            default_allowed_layers: ['default'],
+            default_allowed_layers: ['*'],
             default_features: [],
             description: String(row.description || ''),
             features: parsed_features,
@@ -404,7 +515,7 @@ export function loadEffectivePermissionsSchema (
 
 
 /**
- * Loads `common/permissions/permissions.json5` with mtime caching for server-side evaluation.
+ * Loads `common/defines/permissions.json5` with mtime caching for server-side evaluation.
  *
  * @param {string} arg0_config_dir
  *
@@ -415,8 +526,8 @@ export function loadServerPermissionsSchema (arg0_config_dir: string): ServerPer
   let config_dir = path.resolve(arg0_config_dir)
 
   //Declare local instance variables
-  let perm_path = fs.existsSync(path.join(config_dir, 'permissions', 'permissions.json5'))
-    ? path.join(config_dir, 'permissions', 'permissions.json5')
+  let perm_path = fs.existsSync(path.join(config_dir, 'defines', 'permissions.json5'))
+    ? path.join(config_dir, 'defines', 'permissions.json5')
     : path.join(config_dir, 'permissions.json5')
   let cached = cached_schema.get(perm_path)
 
@@ -446,7 +557,7 @@ export function loadServerPermissionsSchema (arg0_config_dir: string): ServerPer
         if (!r || typeof r !== 'object')
           continue
         roles[k] = {
-          allowed_layers: Array.isArray(r.allowed_layers) ? r.allowed_layers.map(String) : ['default'],
+          allowed_layers: Array.isArray(r.allowed_layers) ? r.allowed_layers.map(String) : ['*'],
           description: String(r.description || ''),
           features: Array.isArray(r.features) ? r.features.map(String) : [],
           id: String(r.id || k),
@@ -471,37 +582,51 @@ export function loadServerPermissionsSchema (arg0_config_dir: string): ServerPer
 
 
 /**
- * Filters a raw allowed layer tier array down to recognised layer access tokens.
+ * Filters a raw allowed mapmode ID array down to valid mapmode IDs (preserving case) or
+ * `['*']` for unrestricted access. An empty array is permitted and represents no extra
+ * mapmodes enabled beyond the blank base map.
  *
  * @param {any} arg0_raw_list
+ * @param {Set<string> | string[]} [arg1_valid_mapmode_ids]
  *
  * @returns {string[]}
  */
-export function sanitiseAllowedLayersList (arg0_raw_list: any): string[] {
+export function sanitiseAllowedLayersList (
+  arg0_raw_list: any,
+  arg1_valid_mapmode_ids?: Set<string> | string[]
+): string[] {
   //Convert from parameters
   let raw_list = arg0_raw_list
+  let valid_set: Set<string> | null = (arg1_valid_mapmode_ids instanceof Set)
+    ? arg1_valid_mapmode_ids
+    : (Array.isArray(arg1_valid_mapmode_ids) && arg1_valid_mapmode_ids.length > 0
+      ? new Set<string>(arg1_valid_mapmode_ids)
+      : null)
 
   //Guard clauses
   if (!Array.isArray(raw_list))
-    return ['default']
+    return ['*']
 
   //Declare local instance variables
   let cleaned = new Set<string>()
 
   //Function body
   for (let i = 0; i < raw_list.length; i++) {
-    let token = String(raw_list[i] || '').trim().toLowerCase()
+    let token = String(raw_list[i] || '').trim()
+    if (!token)
+      continue
     if (token === '*')
       return ['*']
-    if (ALLOWED_LAYER_TIER_SET.has(token))
+    if (valid_set) {
+      if (valid_set.has(token))
+        cleaned.add(token)
+    } else if (MAPMODE_ID_REGEX.test(token)) {
       cleaned.add(token)
+    }
   }
 
-  if (cleaned.size === 0)
-    return ['default']
-
   //Return statement
-  return ALLOWED_LAYER_TIERS.filter((arg0_t) => arg0_t !== '*' && cleaned.has(arg0_t))
+  return Array.from(cleaned).sort((arg0_a, arg1_b) => arg0_a.localeCompare(arg1_b, undefined, { sensitivity: 'base' }))
 }
 
 

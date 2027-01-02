@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react'
 import { UfDate, type UfDateObject } from '@framework/utils/uf_date.ts'
 import { Icon } from '@ui/components/icon'
-import { useLandmarkPresets, LandmarkPreset } from '@common/timeline/landmarks'
+import { useLandmarkPresets, LandmarkPreset } from '@framework/config/landmarks'
 import { useLocalisation } from '@localisation'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@ui/components/tooltip'
 

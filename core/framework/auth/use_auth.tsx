@@ -26,6 +26,8 @@ export interface AuthContextValue {
   clearPendingResetToken: () => void
   closeAccountModal: () => void
   closeAdminDashboard: () => void
+  effectiveAllowedLayers: string[]
+  guestAllowedLayers: string[]
   isAuthenticated: boolean
   isLoadingSession: boolean
   logoutAsync: () => Promise<void>
@@ -67,6 +69,8 @@ let default_auth_context: AuthContextValue = {
   clearPendingResetToken: () => {},
   closeAccountModal: () => {},
   closeAdminDashboard: () => {},
+  effectiveAllowedLayers: ['*'],
+  guestAllowedLayers: ['*'],
   isAuthenticated: false,
   isLoadingSession: true,
   logoutAsync: async () => {},
@@ -161,6 +165,7 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
     return null
   })
   let [capabilities, set_capabilities] = useState<AuthCapabilities>(DEFAULT_CAPABILITIES)
+  let [guest_allowed_layers, set_guest_allowed_layers] = useState<string[]>(['*'])
   let [is_loading_session, set_is_loading_session] = useState<boolean>(true)
   let last_session_sync_ms_ref = useRef<number>(0)
   let [pending_reset_token, set_pending_reset_token] = useState<string | null>(() => boot_params.authReset || null)
@@ -171,6 +176,7 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
     let data = await fetchAuthSessionAsync()
     last_session_sync_ms_ref.current = Date.now()
     set_capabilities(data.config)
+    set_guest_allowed_layers(Array.isArray(data.guest_allowed_layers) ? data.guest_allowed_layers : ['*'])
     set_user(data.authenticated ? data.user : null)
   }, [])
 
@@ -215,6 +221,9 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
           return
         last_session_sync_ms_ref.current = Date.now()
         set_capabilities(session_data.config)
+        set_guest_allowed_layers(
+          Array.isArray(session_data.guest_allowed_layers) ? session_data.guest_allowed_layers : ['*']
+        )
         set_user(session_data.authenticated ? session_data.user : null)
       } finally {
         if (!cancelled)
@@ -292,6 +301,15 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
     set_user(arg0_next_user)
   }, [])
 
+  let effective_allowed_layers = useMemo<string[]>(() => {
+    if (user) {
+      if (user.role === 'owner' || user.effective_permissions?.includes('all_layers'))
+        return ['*']
+      return Array.isArray(user.allowed_layers) ? user.allowed_layers : ['*']
+    }
+    return guest_allowed_layers
+  }, [guest_allowed_layers, user])
+
   let context_value = useMemo<AuthContextValue>(() => ({
     accountModalOpen: account_modal_open,
     adminDashboardOpen: admin_dashboard_open,
@@ -301,6 +319,8 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
     clearPendingResetToken: clear_pending_reset_token,
     closeAccountModal: close_account_modal,
     closeAdminDashboard: close_admin_dashboard,
+    effectiveAllowedLayers: effective_allowed_layers,
+    guestAllowedLayers: guest_allowed_layers,
     isAuthenticated: Boolean(user),
     isLoadingSession: is_loading_session,
     logoutAsync: logout_async,
@@ -321,6 +341,8 @@ export function AuthProvider (arg0_props: { children: React.ReactNode }): React.
     clear_pending_reset_token,
     close_account_modal,
     close_admin_dashboard,
+    effective_allowed_layers,
+    guest_allowed_layers,
     is_loading_session,
     logout_async,
     open_account_modal,

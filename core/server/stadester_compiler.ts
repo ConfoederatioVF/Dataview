@@ -6,7 +6,7 @@ import {
   DEFAULT_RESOURCE_LIMITS_CONFIG,
   DEFAULT_STADESTER_SCALING_CONFIG,
   getOptimisationConfig,
-} from '../../common/optimisation/optimisation.ts'
+} from '../framework/config/optimisation.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { getDefaultStadesterDatasetId } from './stadester_config_loader.ts'
 import { resolveDatasetSourceFiles } from './stadester_loader.ts'

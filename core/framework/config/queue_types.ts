@@ -2,7 +2,7 @@
  * Shared pure TypeScript interfaces for the Dataview load-management queue system
  * (safe for both Node server modules and browser Vite bundles).
  *
- * @module common/queue/queue_types
+ * @module core/framework/config/queue_types
  */
 
 export type QueueBypassReason = 'admin' | 'owner' | 'permission'

@@ -673,9 +673,6 @@
     description: [
       "### Text Overlays",
       "Settings for on-map label overlays."
-    ],
-    permissions: [
-      "default"
     ]
   },
 }

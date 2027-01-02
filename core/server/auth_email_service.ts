@@ -11,7 +11,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import type { AuthEmailProvider } from '../../common/auth/auth_types.ts'
+import type { AuthEmailProvider } from '../framework/config/auth_types.ts'
 import type { ServerAuthConfig } from './auth_config_loader.ts'
 
 export type AuthEmailPurpose = 'change_email' | 'reset_password' | 'verify_email'

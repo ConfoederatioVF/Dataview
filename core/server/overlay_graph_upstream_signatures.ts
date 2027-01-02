@@ -116,9 +116,11 @@ export function collectUpstreamSnapshot (arg0_config_dir: string, arg1_force: bo
     path.join(stad_cache_dir, 'build_manifest.json'),
   ])
 
+  let polity_short_names_path = defines.filepaths.atlas_polity_short_names
+    || path.join(defines.root_folders.l_atlas || path.join(PROJECT_ROOT, 'data', 'atlas'), 'polity_short_names.json5')
   let config_global = combineFileSigs([
     path.join(config_dir, 'overlay_graph', 'overlay_graph.json5'),
-    path.join(config_dir, 'layers', 'polity_short_names.json5'),
+    polity_short_names_path,
   ])
 
   let rp_path = path.join(config_dir, 'overlay_graph', 'regional_presets.json5')

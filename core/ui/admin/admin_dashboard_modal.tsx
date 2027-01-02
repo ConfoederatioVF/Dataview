@@ -20,6 +20,7 @@ import {
   type AdminAuditLogItem,
   type AdminIpRuleItem,
   type AdminIpRuleType,
+  type AdminMapmodeEntry,
   type AdminOverviewStats,
   type AdminPermissionEntry,
   type AdminRoleDefinition,
@@ -79,7 +80,7 @@ export let AdminDashboardModal: React.FC = function () {
   let [ip_draft_prefill, set_ip_draft_prefill] = useState<{ ip: string; reason: string; ruleType: AdminIpRuleType } | null>(null)
   let [ip_rules, set_ip_rules] = useState<AdminIpRuleItem[]>([])
   let [is_loading, set_is_loading] = useState<boolean>(false)
-  let [layer_tiers, set_layer_tiers] = useState<string[]>(['*', 'default', 'member'])
+  let [mapmode_catalogue, set_mapmode_catalogue] = useState<AdminMapmodeEntry[]>([])
   let [mobile_sidebar_open, set_mobile_sidebar_open] = useState<boolean>(false)
   let [permission_catalogue, set_permission_catalogue] = useState<AdminPermissionEntry[]>([])
   let [queue_snapshot, set_queue_snapshot] = useState<QueueAdminSnapshot | null>(null)
@@ -132,8 +133,8 @@ export let AdminDashboardModal: React.FC = function () {
       }
       if (ov_res.actor_capabilities)
         set_actor_caps(ov_res.actor_capabilities)
-      if (ov_res.layer_tiers && ov_res.layer_tiers.length > 0)
-        set_layer_tiers(ov_res.layer_tiers)
+      if (ov_res.mapmode_catalogue)
+        set_mapmode_catalogue(ov_res.mapmode_catalogue)
       if (ov_res.permission_catalogue)
         set_permission_catalogue(ov_res.permission_catalogue)
       if (ov_res.queue_summary)
@@ -503,7 +504,7 @@ export let AdminDashboardModal: React.FC = function () {
               {active_tab === 'roles' && (
                 <AdminRolesPanel
                   actorCapabilities={actor_caps}
-                  layerTiers={layer_tiers}
+                  mapmodeCatalogue={mapmode_catalogue}
                   onChangedAsync={async (arg0_msg) => {
                     set_success_msg(arg0_msg)
                     await Promise.all([

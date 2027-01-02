@@ -5,7 +5,7 @@ import {
   DEFAULT_DEMOGRAPHICS_SCALING_CONFIG,
   getOptimisationConfig,
   type DemographicsScalingConfig,
-} from '../../common/optimisation/optimisation.ts'
+} from '../framework/config/optimisation.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import {
   decodeRasterCubeBuffer,
@@ -267,7 +267,7 @@ export async function getDemographicSourceMaxMtimeAsync (
 }
 
 /**
- * Returns resolved demographics scaling parameters from common/optimisation/optimisation.json5.
+ * Returns resolved demographics scaling parameters from common/defines/optimisation.json5.
  *
  * @returns {Required<DemographicsScalingConfig>}
  */

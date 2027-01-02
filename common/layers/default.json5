@@ -9,9 +9,6 @@
             "### Default View",
             "Displays the basemap without underlying raster data."
         ],
-        permissions: [
-            "default"
-        ],
         hide_colourbar: true
     }
 }

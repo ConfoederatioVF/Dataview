@@ -33,6 +33,7 @@ import {
 } from '../auth_crypto.ts'
 import { sendAuthEmailAsync } from '../auth_email_service.ts'
 import { buildGoogleAuthorizationUrl, exchangeGoogleOAuthCodeAsync } from '../auth_google_oauth.ts'
+import { computeEffectiveAllowedLayers } from '../auth_permissions_server.ts'
 import {
   consumeOAuthState,
   consumeVerificationByCode,
@@ -154,6 +155,7 @@ async function handleAuthRouteAsync (arg0_context: AuthRouteContext): Promise<vo
     sendAuthJson(res, 200, {
       authenticated: Boolean(auth),
       config: capabilities,
+      guest_allowed_layers: computeEffectiveAllowedLayers(config_dir, 'default', [], [], db),
       user: auth ? getPublicUserAccount(db, auth.user, config_dir) : null,
     })
     return

@@ -4,7 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import fs from 'fs'
 import path from 'path'
 import JSON5 from 'json5'
-import { clearOptimisationConfigCache } from './common/optimisation/optimisation.ts'
+import { clearOptimisationConfigCache } from './core/framework/config/optimisation.ts'
 import { createApiMiddleware } from './core/server/api_middleware.ts'
 import { clearAtlasConfigCache } from './core/server/atlas_config_loader.ts'
 import { AtlasBordersService } from './core/server/AtlasBordersService.ts'
@@ -368,6 +368,7 @@ function dataviewBackendPlugin (): Plugin {
       //Explicitly watch common/ and localisation/ directories to ensure non-module JSON5 edits trigger HMR
       let common_layers_dir = path.resolve(import.meta.dirname, './common/layers')
       server.watcher.add(path.resolve(import.meta.dirname, './common'))
+      server.watcher.add(path.resolve(import.meta.dirname, './common/defines'))
       server.watcher.add(common_layers_dir)
       server.watcher.add(path.resolve(import.meta.dirname, './localisation'))
 
@@ -424,6 +425,10 @@ function dataviewBackendPlugin (): Plugin {
               try {
                 atlas_file_mtimes.set(norm_entry, fs.statSync(full_entry_path).mtimeMs)
                 server.watcher.add(full_entry_path)
+              } catch {}
+            } else if (entry_name === 'polity_abbreviations.json5' || entry_name === 'polity_short_names.json5') {
+              try {
+                server.watcher.add(path.join(atlas_root, entry_name))
               } catch {}
             }
           }
@@ -589,6 +594,10 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
       (normalized_lower.includes('/data/atlas/') && normalized_lower.endsWith('_subadmin_sources.json'))
     )
   )
+  let is_atlas_polity_names = (
+    normalized_lower.endsWith('/data/atlas/polity_abbreviations.json5') ||
+    normalized_lower.endsWith('/data/atlas/polity_short_names.json5')
+  )
   let is_atlas_states = normalized_lower.endsWith('/data/atlas/temp/states.json')
   let is_natural_earth = normalized_lower.endsWith('/public/data/ne_50m_admin_0_countries.geojson')
   let is_subadmin_manifest = normalized_lower.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
@@ -596,6 +605,9 @@ function debouncedHandleDataviewHotUpdate (arg0_file: string, arg1_server: any):
   let timeout_handle: NodeJS.Timeout
 
   //Guard clauses
+  if (is_atlas_polity_names)
+    return undefined
+
   if (
     !is_atlas_file &&
     !is_atlas_states &&
@@ -660,12 +672,19 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
       (normalized_lower.includes('/data/atlas/') && normalized_lower.endsWith('_subadmin_sources.json'))
     )
   )
+  let is_atlas_polity_names = (
+    normalized_lower.endsWith('/data/atlas/polity_abbreviations.json5') ||
+    normalized_lower.endsWith('/data/atlas/polity_short_names.json5')
+  )
   let is_atlas_states = normalized_lower.endsWith('/data/atlas/temp/states.json')
   let is_natural_earth = normalized_lower.endsWith('/public/data/ne_50m_admin_0_countries.geojson')
   let is_subadmin_manifest = normalized_lower.endsWith('/data/atlas/cache/subadmin_v3/manifest.json')
   let is_stadester_cache = normalized_lower.includes('/data/stadester/cache/') && normalized_lower.endsWith('/build_manifest.json')
 
   //Guard clauses
+  if (is_atlas_polity_names)
+    return undefined
+
   if (
     !is_atlas_file &&
     !is_atlas_states &&
@@ -907,13 +926,13 @@ function handleDataviewHotUpdate (arg0_file: string, arg1_server: any): any[] | 
         if (normalized_file.endsWith('/common_defines.json5'))
           CommonDefines.clearCache()
 
-        if (normalized_lower.endsWith('/common/auth/auth.json5')) {
+        if (normalized_lower.endsWith('/common/defines/auth.json5')) {
           clearAuthConfigCache()
           closeAllAuthStores()
         }
-        if (normalized_lower.endsWith('/common/permissions/permissions.json5'))
+        if (normalized_lower.endsWith('/common/defines/permissions.json5'))
           clearServerPermissionsCache()
-        if (normalized_lower.endsWith('/common/queue/queue.json5'))
+        if (normalized_lower.endsWith('/common/defines/queue.json5'))
           reloadAllQueueManagersConfig()
 
         if (normalized_file.endsWith('/optimisation.json5')) {
@@ -1217,17 +1236,20 @@ export default defineConfig({
       'react/jsx-runtime',
       'react/jsx-dev-runtime',
     ],
-    alias: {
-      '@': path.resolve(import.meta.dirname, './core'),
-      '@core': path.resolve(import.meta.dirname, './core'),
-      '@common': path.resolve(import.meta.dirname, './common'),
-      '@config': path.resolve(import.meta.dirname, './common'),
-      'config': path.resolve(import.meta.dirname, './common'),
-      '@framework': path.resolve(import.meta.dirname, './core/framework'),
-      '@server': path.resolve(import.meta.dirname, './core/server'),
-      '@ui': path.resolve(import.meta.dirname, './core/ui'),
-      '@localisation': path.resolve(import.meta.dirname, './localisation'),
-    },
+    alias: [
+      { find: /^@common$/, replacement: path.resolve(import.meta.dirname, './core/framework/config/index.ts') },
+      { find: /^@config$/, replacement: path.resolve(import.meta.dirname, './core/framework/config/index.ts') },
+      { find: /^config$/, replacement: path.resolve(import.meta.dirname, './core/framework/config/index.ts') },
+      { find: '@common', replacement: path.resolve(import.meta.dirname, './common') },
+      { find: '@config', replacement: path.resolve(import.meta.dirname, './core/framework/config') },
+      { find: 'config', replacement: path.resolve(import.meta.dirname, './core/framework/config') },
+      { find: '@core', replacement: path.resolve(import.meta.dirname, './core') },
+      { find: '@framework', replacement: path.resolve(import.meta.dirname, './core/framework') },
+      { find: '@server', replacement: path.resolve(import.meta.dirname, './core/server') },
+      { find: '@ui', replacement: path.resolve(import.meta.dirname, './core/ui') },
+      { find: '@localisation', replacement: path.resolve(import.meta.dirname, './localisation') },
+      { find: '@', replacement: path.resolve(import.meta.dirname, './core') },
+    ],
   },
 })
 

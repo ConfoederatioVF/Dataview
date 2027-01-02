@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import JSON5 from 'json5'
-import rawLandmarksConfig from './landmarks.json5?raw'
+import rawLandmarksConfig from '../../../common/defines/landmarks.json5?raw'
 import type { UfDateObject } from '@framework/utils/uf_date'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import { onConfigUpdate } from './config_hot_reload'
 
 export interface LandmarkPreset {
   date: UfDateObject

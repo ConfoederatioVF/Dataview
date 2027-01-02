@@ -13,7 +13,7 @@
 
 import fs from 'fs'
 import path from 'path'
-import { DEFAULT_RESOURCE_LIMITS_CONFIG, getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { DEFAULT_RESOURCE_LIMITS_CONFIG, getOptimisationConfig } from '../framework/config/optimisation.ts'
 import type { OverlayGraphRegionPresetId } from '../framework/geopng/types.ts'
 import { getSubadminRefreshStatus } from './atlas_subadmin_refresh.ts'
 import { runBoundedCompilerSubprocessAsync } from './compiler_subprocess_utils.ts'

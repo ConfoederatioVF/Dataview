@@ -4,7 +4,7 @@ import zlib from 'zlib'
 import {
   DEFAULT_HOLLINGER_VECTOR_SCALING_CONFIG,
   getOptimisationConfig,
-} from '../../common/optimisation/optimisation.ts'
+} from '../framework/config/optimisation.ts'
 import {
   DVHT_HEADER_BYTES,
   DVHT_MAGIC,

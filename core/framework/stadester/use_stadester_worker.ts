@@ -1,5 +1,5 @@
 import { startTransition, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { CLIENT_STADESTER_SCALING } from '../../../common/optimisation/stadester_scaling_client.ts'
+import { CLIENT_STADESTER_SCALING } from '@framework/config/stadester_scaling_client.ts'
 import { STADESTER_CONFIG } from '@common'
 import { onServerReconnect, onStadesterUpdate } from '@framework/config/config_hot_reload.ts'
 import { CityPoint, ProjectionType } from '@framework/geopng/types.ts'

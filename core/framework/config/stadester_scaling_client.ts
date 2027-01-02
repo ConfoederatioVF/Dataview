@@ -1,6 +1,6 @@
 import JSON5 from 'json5'
-import rawOptimisationConfig from './optimisation.json5?raw'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import rawOptimisationConfig from '../../../common/defines/optimisation.json5?raw'
+import { onConfigUpdate } from './config_hot_reload'
 
 export interface ClientStadesterScalingConfig {
   enable_progressive_streaming: boolean

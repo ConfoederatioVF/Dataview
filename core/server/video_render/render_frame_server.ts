@@ -16,7 +16,7 @@ import http, { type IncomingMessage, type Server, type ServerResponse } from 'ht
 import type { Socket } from 'net'
 import path from 'path'
 import ffmpegPath from 'ffmpeg-static'
-import type { VideoRenderBackendId, VideoRenderCodec } from '../../../common/video_render/video_render.ts'
+import type { VideoRenderBackendId, VideoRenderCodec } from '../../framework/config/video_render.ts'
 
 export interface SliceStreamSpec {
   backend: VideoRenderBackendId

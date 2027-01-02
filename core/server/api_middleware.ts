@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'http'
 import JSON5 from 'json5'
 import path from 'path'
 import type { ParsedUrlQuery } from 'querystring'
-import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { getOptimisationConfig } from '../framework/config/optimisation.ts'
 import {
   extractHashFromPathname,
   formatHashUrlPath,
@@ -209,8 +209,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   let cached_preview_html = ''
   let cached_preview_html_mtime = -1
   let is_public_instance: () => boolean
-  let permissions_path = fs.existsSync(path.join(config_dir, 'permissions', 'permissions.json5'))
-    ? path.join(config_dir, 'permissions', 'permissions.json5')
+  let permissions_path = fs.existsSync(path.join(config_dir, 'defines', 'permissions.json5'))
+    ? path.join(config_dir, 'defines', 'permissions.json5')
     : path.join(config_dir, 'permissions.json5')
   let refresh_permissions_cache: () => void
   let registry: LayerRegistryCache
@@ -244,8 +244,8 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
   //Check fallback for config_dir once at startup
   if (!fs.existsSync(path.join(config_dir, 'layers')) && fs.existsSync(path.resolve(process.cwd(), 'common/layers'))) {
     config_dir = path.resolve(process.cwd(), 'common')
-    permissions_path = fs.existsSync(path.join(config_dir, 'permissions', 'permissions.json5'))
-      ? path.join(config_dir, 'permissions', 'permissions.json5')
+    permissions_path = fs.existsSync(path.join(config_dir, 'defines', 'permissions.json5'))
+      ? path.join(config_dir, 'defines', 'permissions.json5')
       : path.join(config_dir, 'permissions.json5')
   }
 
@@ -985,6 +985,10 @@ export let createApiMiddleware = function (arg0_options: ApiMiddlewareOptions) {
     if (pathname.startsWith('/admin/') || pathname.startsWith('/api/admin/')) {
       handleAdminRoute({
         config_dir: config_dir,
+        get_layers: () => {
+          ensureFreshLayersRegistry(false)
+          return registry.layers
+        },
         pathname: pathname,
         query: query,
         req: req,

@@ -5,16 +5,16 @@
  * bundling warnings) and hydrates the shared `url_id_registry` synchronously
  * at module evaluation time, keeping it synchronised on config hot-reload.
  *
- * @module common/url/url_ids_client
+ * @module core/framework/config/url_ids_client
  */
 
 import JSON5 from 'json5'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import { onConfigUpdate } from './config_hot_reload'
 import {
   initUrlIdRegistry,
   type UrlIdRegistryData,
 } from '@framework/utils/url_id_registry'
-import rawUrlIdsConfig from './url_ids.json5?raw'
+import rawUrlIdsConfig from '../../../common/url/url_ids.json5?raw'
 
 export let URL_ID_REGISTRY_DATA: UrlIdRegistryData = JSON5.parse(rawUrlIdsConfig)
 

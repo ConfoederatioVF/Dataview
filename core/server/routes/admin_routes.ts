@@ -33,7 +33,7 @@ import {
   normaliseEmailAddress,
 } from '../auth_crypto.ts'
 import {
-  ALLOWED_LAYER_TIERS,
+  buildMapmodeCatalogueFromLayers,
   hasServerPermission,
   isValidRoleIdFormat,
   loadEffectivePermissionsSchema,
@@ -41,6 +41,7 @@ import {
   sanitisePermissionList,
   sanitiseRoleFeatureList,
 } from '../auth_permissions_server.ts'
+import type { ParsedDataLayer } from '../layer_parser.ts'
 import {
   createUser,
   deleteUser,
@@ -69,6 +70,7 @@ import {
 
 export interface AdminRouteContext {
   config_dir: string
+  get_layers?: () => Record<string, ParsedDataLayer>
   pathname: string
   query: Record<string, string | string[] | undefined>
   req: IncomingMessage
@@ -150,6 +152,12 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
   let can_manage_security = hasServerPermission(config_dir, actor, 'manage_security', db)
   let owner_email_set = new Set<string>(cfg.owner_emails)
   let live_schema = loadEffectivePermissionsSchema(config_dir, db)
+  let mapmode_catalogue = buildMapmodeCatalogueFromLayers(
+    context.get_layers ? context.get_layers() : {}
+  )
+  let valid_mapmode_ids = mapmode_catalogue.length > 0
+    ? new Set<string>(mapmode_catalogue.map((arg0_m) => arg0_m.id))
+    : undefined
   let assignable_role_ids = new Set<string>(
     Object.keys(live_schema.roles).filter((arg0_k) => arg0_k !== 'default')
   )
@@ -170,7 +178,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
         can_manage_users: can_manage_users,
         is_owner: is_owner_actor,
       },
-      layer_tiers: ALLOWED_LAYER_TIERS,
+      mapmode_catalogue: mapmode_catalogue,
       ok: true,
       owner_emails: cfg.owner_emails,
       permission_catalogue: live_schema.catalogue,
@@ -656,7 +664,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
   //9. GET /api/admin/roles
   if (norm_path === '/admin/roles' && req.method === 'GET') {
     sendAuthJson(res, 200, {
-      layer_tiers: ALLOWED_LAYER_TIERS,
+      mapmode_catalogue: mapmode_catalogue,
       ok: true,
       permission_catalogue: live_schema.catalogue,
       roles: live_schema.roles,
@@ -705,7 +713,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
     if (!is_owner_actor) {
       features = features.filter((arg0_p) => !OWNER_GATED_PERMISSIONS.includes(arg0_p))
     }
-    let allowed_layers = sanitiseAllowedLayersList(body.payload.allowed_layers)
+    let allowed_layers = sanitiseAllowedLayersList(body.payload.allowed_layers, valid_mapmode_ids)
 
     upsertRoleDefinition(db, {
       allowed_layers: allowed_layers,
@@ -881,7 +889,7 @@ async function handleAdminRouteAsync (arg0_context: AdminRouteContext): Promise<
     }
 
     let next_layers = Array.isArray(payload.allowed_layers)
-      ? sanitiseAllowedLayersList(payload.allowed_layers)
+      ? sanitiseAllowedLayersList(payload.allowed_layers, valid_mapmode_ids)
       : existing_role.allowed_layers
 
     let prev_cat = new Set<string>(sanitisePermissionList(config_dir, existing_role.features))

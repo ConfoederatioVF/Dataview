@@ -1,7 +1,7 @@
 /**
  * Server-side loader and sanitiser for Dataview load-queue configuration.
  *
- * Reads factory defaults from `common/queue/queue.json5` (cached by mtime) and merges
+ * Reads factory defaults from `common/defines/queue.json5` (cached by mtime) and merges
  * optional runtime SQLite overrides saved from the Administration Panel.
  *
  * @module core/server/queue_config_loader
@@ -11,7 +11,7 @@ import fs from 'fs'
 import JSON5 from 'json5'
 import type { DatabaseSync } from 'node:sqlite'
 import path from 'path'
-import type { QueueConfig, QueueMode } from '../../common/queue/queue_types.ts'
+import type { QueueConfig, QueueMode } from '../framework/config/queue_types.ts'
 import { getStoredQueueSettingsOverride } from './admin_store.ts'
 
 export interface EffectiveQueueConfigResult {
@@ -91,7 +91,7 @@ export function clearQueueConfigCache (): void {
 
 
 /**
- * Loads factory queue defaults from `common/queue/queue.json5` with mtime caching.
+ * Loads factory queue defaults from `common/defines/queue.json5` with mtime caching.
  *
  * @param {string} arg0_config_dir
  *
@@ -102,7 +102,7 @@ export function loadDefaultQueueConfig (arg0_config_dir: string): QueueConfig {
   let config_dir = path.resolve(arg0_config_dir)
 
   //Declare local instance variables
-  let queue_file = path.join(config_dir, 'queue', 'queue.json5')
+  let queue_file = path.join(config_dir, 'defines', 'queue.json5')
   let cached = default_config_cache.get(queue_file)
 
   //Function body
@@ -128,7 +128,7 @@ export function loadDefaultQueueConfig (arg0_config_dir: string): QueueConfig {
 
 /**
  * Loads the live effective queue configuration by merging any persisted SQLite override
- * row over the factory defaults in `common/queue/queue.json5`.
+ * row over the factory defaults in `common/defines/queue.json5`.
  *
  * @param {string} arg0_config_dir
  * @param {DatabaseSync} [arg1_db]

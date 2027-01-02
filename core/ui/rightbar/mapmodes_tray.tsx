@@ -13,9 +13,10 @@ import {
 import { CountryFeature, CountryStats } from '@framework/geopng/polygon_binning.ts'
 import { isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import { useUiSurfaceZ } from '@framework/utils/ui_surface_z.ts'
+import { useAuth } from '@framework/auth/use_auth'
 import { Icon } from '@ui/components/icon'
 import { TooltipProvider } from '@ui/components/tooltip'
-import { UserRole } from '@common'
+import { isLayerAllowedByList, isPublicBuild, UserRole } from '@common'
 import {
   readLocalStorageItem,
   writeLocalStorageItem,
@@ -247,6 +248,7 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
   } = props
 
   //Declare local instance variables
+  let { effectiveAllowedLayers: effective_allowed_layers, guestAllowedLayers: guest_allowed_layers, user: auth_user } = useAuth()
   let active_badge_class = 'inline-flex items-center text-[10px] leading-tight px-1.5 py-0.5 bg-primary/20 text-primary border border-primary/40 font-medium tabular-nums rounded-none shrink-0'
   let active_layers_count: number
   let all_layer_entries: ParsedDataLayer[]
@@ -468,11 +470,14 @@ export let MapmodesTray: React.FC<MapmodesTrayProps> = React.memo(function (arg0
       let layer = arg0_layer
       if (user_role === 'owner')
         return true
-      if (user_role !== 'default')
-        return layer.permissions?.includes('default') || layer.permissions?.includes('member') || layer.permissions?.includes(user_role) || !layer.permissions || layer.permissions.length === 0
-      return layer.permissions?.includes('default') || !layer.permissions || layer.permissions.length === 0
+      let resolved_allowed = isPublicBuild()
+        ? effective_allowed_layers
+        : (user_role === 'default'
+          ? guest_allowed_layers
+          : (auth_user && auth_user.role === user_role ? effective_allowed_layers : ['*']))
+      return isLayerAllowedByList(layer, resolved_allowed)
     },
-    [user_role]
+    [auth_user, effective_allowed_layers, guest_allowed_layers, user_role]
   )
 
   all_layer_entries = useMemo(() => {

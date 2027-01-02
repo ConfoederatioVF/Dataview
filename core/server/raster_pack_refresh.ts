@@ -17,7 +17,7 @@
 import crypto from 'crypto'
 import fs from 'fs'
 import path from 'path'
-import { DEFAULT_RESOURCE_LIMITS_CONFIG, getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { DEFAULT_RESOURCE_LIMITS_CONFIG, getOptimisationConfig } from '../framework/config/optimisation.ts'
 import { runBoundedCompilerSubprocessAsync } from './compiler_subprocess_utils.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { clearHollingerVectorStore, prewarmHollingerVectorAsync } from './hollinger_vector_store.ts'

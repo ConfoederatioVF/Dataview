@@ -9,7 +9,7 @@
  * @module core/framework/utils/url_hash_client
  */
 
-import { URL_ROUTING_CONFIG } from '@common/url/url_routing_client'
+import { URL_ROUTING_CONFIG } from '@framework/config/url_routing_client'
 import {
   extractHashFromPathname,
   formatHashUrlPath,

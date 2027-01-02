@@ -16,7 +16,7 @@ import type {
   QueueOverviewSummary,
   QueueRuntimePressure,
   QueueWaitingItem,
-} from '@common/queue/queue_types.ts'
+} from '@framework/config/queue_types.ts'
 import type { AuthAccountRole } from './auth_types.ts'
 
 export type {
@@ -35,6 +35,15 @@ export type {
 export type AdminIpRuleType = 'ban' | 'delist'
 export type AdminUserSortDirection = 'asc' | 'desc'
 export type AdminUserSortField = '' | 'email' | 'name'
+
+export interface AdminMapmodeEntry {
+  category: string
+  icon?: string
+  id: string
+  name: string
+  short_name?: string
+  type: string
+}
 
 export interface AdminPermissionEntry {
   category: 'administration' | 'data' | 'security'
@@ -90,7 +99,7 @@ export interface AdminRuntimeMetrics {
 export interface AdminOverviewResponse {
   actor_capabilities?: AdminActorCapabilities
   error?: string
-  layer_tiers?: string[]
+  mapmode_catalogue?: AdminMapmodeEntry[]
   ok: boolean
   owner_emails?: string[]
   permission_catalogue?: AdminPermissionEntry[]
@@ -388,13 +397,13 @@ export function fetchAdminOverviewAsync (): Promise<AdminOverviewResponse> {
 
 
 /**
- * Fetches live role definitions, layer access tiers, and permission catalogue.
+ * Fetches live role definitions, mapmode catalogue, and permission catalogue.
  *
- * @returns {Promise<{ error?: string; layer_tiers?: string[]; ok: boolean; permission_catalogue?: AdminPermissionEntry[]; roles?: Record<string, AdminRoleDefinition> }>}
+ * @returns {Promise<{ error?: string; mapmode_catalogue?: AdminMapmodeEntry[]; ok: boolean; permission_catalogue?: AdminPermissionEntry[]; roles?: Record<string, AdminRoleDefinition> }>}
  */
 export function fetchAdminRolesAsync (): Promise<{
   error?: string
-  layer_tiers?: string[]
+  mapmode_catalogue?: AdminMapmodeEntry[]
   ok: boolean
   permission_catalogue?: AdminPermissionEntry[]
   roles?: Record<string, AdminRoleDefinition>
@@ -614,7 +623,7 @@ export function prioritiseAdminQueueTicketAsync (
 
 
 /**
- * Resets runtime load-queue configuration back to `common/queue/queue.json5` factory defaults.
+ * Resets runtime load-queue configuration back to `common/defines/queue.json5` factory defaults.
  *
  * @returns {Promise<{ error?: string; ok: boolean; snapshot?: QueueAdminSnapshot }>}
  */

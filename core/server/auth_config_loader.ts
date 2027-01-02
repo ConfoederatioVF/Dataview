@@ -1,7 +1,7 @@
 /**
  * Server-side loader for Dataview account & authentication configuration.
  *
- * Merges non-secret defaults from `common/auth/auth.json5` with gitignored local
+ * Merges non-secret defaults from `common/defines/auth.json5` with gitignored local
  * overrides (`auth.local`) and `DATAVIEW_*` environment variables, caching by file
  * mtime so config edits apply live without restarts.
  *
@@ -12,7 +12,7 @@ import crypto from 'crypto'
 import fs from 'fs'
 import JSON5 from 'json5'
 import path from 'path'
-import type { AuthConfig, AuthEmailProvider } from '../../common/auth/auth_types.ts'
+import type { AuthConfig, AuthEmailProvider } from '../framework/config/auth_types.ts'
 
 export interface ServerAuthSecrets {
   auth_secret: string
@@ -100,37 +100,69 @@ export function clearAuthConfigCache (): void {
 
 
 /**
- * Ensures a persistent server HMAC pepper exists in `<store_dir>/.server_secret`
- * when no explicit `auth_secret` was supplied via `auth.local` or `DATAVIEW_AUTH_SECRET`.
+ * Ensures a persistent server HMAC pepper (`auth_secret`) exists in the gitignored
+ * local secrets file (`auth.local`) when none was supplied via `auth.local` or
+ * `DATAVIEW_AUTH_SECRET`. Preserves existing entries and comments when updating.
  *
- * @param {string} arg0_root_dir
- * @param {string} arg1_store_dir
+ * @param {string} arg0_secrets_file
  *
- * @returns {string}
+ * @returns {{ mtime: number; secret: string }}
  */
-function ensureLocalServerSecret (arg0_root_dir: string, arg1_store_dir: string): string {
+function ensureAuthSecretInLocalFile (arg0_secrets_file: string): { mtime: number; secret: string } {
   //Convert from parameters
-  let root_dir = arg0_root_dir
-  let store_dir = arg1_store_dir
+  let secrets_file = arg0_secrets_file
 
   //Declare local instance variables
-  let abs_store_dir = path.resolve(root_dir, store_dir)
-  let secret_file = path.join(abs_store_dir, '.server_secret')
+  let generated = crypto.randomBytes(32).toString('hex')
+  let next_content = ''
 
   //Function body
   try {
-    if (fs.existsSync(secret_file)) {
-      let existing = fs.readFileSync(secret_file, 'utf-8').trim()
-      if (existing.length >= 32)
-        return existing
+    if (fs.existsSync(secrets_file)) {
+      let existing_raw = fs.readFileSync(secrets_file, 'utf-8')
+      let existing_parsed: Record<string, any> = {}
+      try {
+        let parsed = JSON5.parse(existing_raw)
+        if (parsed && typeof parsed === 'object')
+          existing_parsed = parsed
+      } catch {}
+
+      let existing_secret = String(
+        existing_parsed.auth_secret ||
+        existing_parsed.secrets?.auth_secret ||
+        ''
+      ).trim()
+      if (existing_secret.length >= 16) {
+        let st_existing = fs.statSync(secrets_file)
+        return { mtime: Math.round(st_existing.mtimeMs), secret: existing_secret }
+      }
+
+      let open_brace_idx = existing_raw.indexOf('{')
+      if (open_brace_idx >= 0) {
+        let eol = existing_raw.includes('\r\n') ? '\r\n' : '\n'
+        let spliced = `${existing_raw.slice(0, open_brace_idx + 1)}${eol}  auth_secret: "${generated}",${existing_raw.slice(open_brace_idx + 1)}`
+        try {
+          let verify_parsed = JSON5.parse(spliced)
+          if (verify_parsed && typeof verify_parsed === 'object' && verify_parsed.auth_secret === generated)
+            next_content = spliced
+        } catch {}
+      }
+
+      if (!next_content) {
+        let merged_local = { auth_secret: generated, ...existing_parsed }
+        next_content = `${JSON.stringify(merged_local, null, 2)}\n`
+      }
+    } else {
+      fs.mkdirSync(path.dirname(secrets_file), { recursive: true })
+      next_content = `{\n  auth_secret: "${generated}",\n}\n`
     }
-    fs.mkdirSync(abs_store_dir, { recursive: true })
-    let generated = crypto.randomBytes(32).toString('hex')
-    fs.writeFileSync(secret_file, `${generated}\n`, { encoding: 'utf-8', mode: 0o600 })
-    return generated
+
+    fs.writeFileSync(secrets_file, next_content, { encoding: 'utf-8', mode: 0o600 })
+    let st = fs.statSync(secrets_file)
+    return { mtime: Math.round(st.mtimeMs), secret: generated }
   } catch (arg0_err) {
-    console.error('[AuthConfig] Failed persisting fallback .server_secret:', arg0_err)
-    return crypto.randomBytes(32).toString('hex')
+    console.error(`[AuthConfig] Failed persisting auth_secret into ${secrets_file}:`, arg0_err)
+    return { mtime: 0, secret: generated }
   }
 }
 
@@ -213,7 +245,7 @@ function readOptionalJson5File (arg0_filepath: string): { mtime: number; parsed:
 
 
 /**
- * Loads and caches the merged server authentication configuration from `common/auth/auth.json5`,
+ * Loads and caches the merged server authentication configuration from `common/defines/auth.json5`,
  * gitignored `auth.local`, and `DATAVIEW_*` environment variables.
  *
  * @param {string} arg0_config_dir
@@ -227,7 +259,7 @@ export function loadServerAuthConfig (arg0_config_dir: string, arg1_root_dir: st
   let root_dir = path.resolve(arg1_root_dir)
 
   //Declare local instance variables
-  let auth_file = path.join(config_dir, 'auth', 'auth.json5')
+  let auth_file = path.join(config_dir, 'defines', 'auth.json5')
   let cache_key = `${root_dir}::${config_dir}`
   let cached = config_cache.get(cache_key)
   let env = process.env
@@ -293,9 +325,14 @@ export function loadServerAuthConfig (arg0_config_dir: string, arg1_root_dir: st
     local_obj.secrets?.auth_secret ||
     ''
   ).trim()
-  let auth_secret = raw_auth_secret.length >= 16
-    ? raw_auth_secret
-    : ensureLocalServerSecret(root_dir, store_dir)
+  let auth_secret = raw_auth_secret
+  let secrets_mtime = secrets_read.mtime
+  if (auth_secret.length < 16) {
+    let persisted = ensureAuthSecretInLocalFile(secrets_file)
+    auth_secret = persisted.secret
+    if (persisted.mtime > 0)
+      secrets_mtime = persisted.mtime
+  }
 
   let email_api_key = String(
     env.DATAVIEW_EMAIL_API_KEY ||
@@ -412,7 +449,7 @@ export function loadServerAuthConfig (arg0_config_dir: string, arg1_root_dir: st
   config_cache.set(cache_key, {
     auth_mtime: base_read.mtime,
     config: merged,
-    secrets_mtime: secrets_read.mtime,
+    secrets_mtime: secrets_mtime,
   })
 
   //Return statement

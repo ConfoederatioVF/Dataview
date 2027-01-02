@@ -1399,11 +1399,12 @@ export interface LocalisationConfig {
     roleLabel: string
     roleLayerAccessDesc: string
     roleLayerAccessTitle: string
-    roleLayerDefault: string
-    roleLayerMember: string
     roleListTitle: string
+    roleMapmodesEnabledCount: string
+    roleMapmodesSearchPlaceholder: string
     roleNameLabel: string
     roleNamePlaceholder: string
+    roleNoMatchingMapmodes: string
     roleOwnerLockedNotice: string
     roleOwnerOnlyHint: string
     rolePrivilegeDisabled: string

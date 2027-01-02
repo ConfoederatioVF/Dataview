@@ -4,7 +4,7 @@
  * @module core/framework/queue/queue_client
  */
 
-import type { QueuePublicStatus } from '@common/queue/queue_types.ts'
+import type { QueuePublicStatus } from '@framework/config/queue_types.ts'
 
 export type { QueuePublicStatus }
 

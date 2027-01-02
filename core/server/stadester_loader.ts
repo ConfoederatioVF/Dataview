@@ -1,6 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { getOptimisationConfig } from '../framework/config/optimisation.ts'
 import { isCorruptedCityName } from '../framework/stadester/city_name_framework.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import { indexHistoricalCities, loadGhslCsvNames, resolveCityDisplayName } from './ghsl_resolver.ts'

@@ -5,17 +5,17 @@
  * (avoiding Node `fs` bundling warnings) and keeps it synchronised on
  * configuration hot-reload.
  *
- * @module common/url/url_routing_client
+ * @module core/framework/config/url_routing_client
  */
 
 import JSON5 from 'json5'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import { onConfigUpdate } from './config_hot_reload'
 import {
   DEFAULT_URL_ROUTING_CONFIG,
   normaliseUrlRoutingConfig,
   type UrlRoutingConfig,
 } from '@framework/utils/url_hash_codec.ts'
-import rawUrlRoutingConfig from './url_routing.json5?raw'
+import rawUrlRoutingConfig from '../../../common/url/url_routing.json5?raw'
 
 let parsed_initial_config: Partial<UrlRoutingConfig> = {}
 

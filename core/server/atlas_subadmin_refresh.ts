@@ -1,6 +1,6 @@
 import fs from 'fs'
 import path from 'path'
-import { DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG, DEFAULT_RESOURCE_LIMITS_CONFIG, getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { DEFAULT_ATLAS_SUBADMIN_SCALING_CONFIG, DEFAULT_RESOURCE_LIMITS_CONFIG, getOptimisationConfig } from '../framework/config/optimisation.ts'
 import { runBoundedCompilerSubprocessAsync } from './compiler_subprocess_utils.ts'
 import {
   clearSubadminBinaryStore,

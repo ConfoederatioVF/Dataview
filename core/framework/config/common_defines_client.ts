@@ -5,16 +5,16 @@
  * permitted video render TCP port into `video_render_port_guard`, keeping it
  * up to date on configuration hot-reload.
  *
- * @module common/defines/common_defines_client
+ * @module core/framework/config/common_defines_client
  */
 
 import JSON5 from 'json5'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import { onConfigUpdate } from './config_hot_reload'
 import {
   DEFAULT_VIDEO_RENDER_PORT,
   setConfiguredVideoRenderPort,
 } from '@framework/video_render/video_render_port_guard.ts'
-import rawCommonDefines from './common_defines.json5?raw'
+import rawCommonDefines from '../../../common/defines/common_defines.json5?raw'
 
 declare global {
   interface Window {

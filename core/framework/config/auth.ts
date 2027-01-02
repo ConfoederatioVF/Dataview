@@ -1,6 +1,6 @@
 import JSON5 from 'json5'
-import rawAuthConfig from './auth.json5?raw'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import rawAuthConfig from '../../../common/defines/auth.json5?raw'
+import { onConfigUpdate } from './config_hot_reload'
 import type { AuthConfig, AuthEmailConfig, AuthEmailProvider, AuthGoogleOAuthConfig } from './auth_types'
 
 export type { AuthConfig, AuthEmailConfig, AuthEmailProvider, AuthGoogleOAuthConfig }

@@ -1,4 +1,4 @@
-import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { getOptimisationConfig } from '../framework/config/optimisation.ts'
 import {
   DVSB_HEADER_BYTES_V3,
   DVSB_MAGIC,

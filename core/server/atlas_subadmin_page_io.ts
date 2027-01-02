@@ -1,6 +1,6 @@
 import fsp from 'fs/promises'
 import os from 'os'
-import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { getOptimisationConfig } from '../framework/config/optimisation.ts'
 import {
   allocAlignedBuffer,
   beginForegroundDiskIo,

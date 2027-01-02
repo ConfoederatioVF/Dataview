@@ -83,8 +83,8 @@ import type { MapmodeSettingsKey } from '@ui/rightbar/mapmodes/mapmode_settings_
 import { useTimelapseExportOrchestrator } from '@ui/export/use_timelapse_export_orchestrator.ts'
 import { useLocalisation } from '@localisation'
 import { UfDate } from '@framework/utils/uf_date'
-import '@common/url/url_ids_client'
-import '@common/url/url_routing_client'
+import '@framework/config/url_ids_client'
+import '@framework/config/url_routing_client'
 import { getAppViewportSize, installMobileDesktopViewportReset, isMobileDesktopMode } from '@framework/utils/mobile_viewport.ts'
 import {
   resolveInitialClientUrl,

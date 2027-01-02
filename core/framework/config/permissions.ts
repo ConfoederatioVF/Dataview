@@ -1,6 +1,6 @@
 import JSON5 from 'json5'
-import rawPermissionsConfig from './permissions.json5?raw'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import rawPermissionsConfig from '../../../common/defines/permissions.json5?raw'
+import { onConfigUpdate } from './config_hot_reload'
 
 export interface PermissionCatalogueEntry {
   category: 'administration' | 'data' | 'security'
@@ -38,6 +38,41 @@ onConfigUpdate('permissions', (arg0_next_config) => {
   if (arg0_next_config && typeof arg0_next_config === 'object')
     Object.assign(PERMISSIONS_CONFIG, arg0_next_config)
 })
+
+/**
+ * Evaluates whether a mapmode layer is accessible given a role's resolved `allowed_layers`
+ * list (`['*']` grants unrestricted access; otherwise matches individual mapmode IDs or
+ * their parent mapmode ID). The base map view (`default_basemap`) is always accessible.
+ *
+ * @param {{ id: string; parent_id?: string }} arg0_layer
+ * @param {string[] | null | undefined} arg1_allowed_layers
+ *
+ * @returns {boolean}
+ */
+export let isLayerAllowedByList = function (
+  arg0_layer: { id: string; parent_id?: string },
+  arg1_allowed_layers?: string[] | null
+): boolean {
+  //Convert from parameters
+  let allowed_layers = arg1_allowed_layers
+  let layer = arg0_layer
+
+  //Guard clauses
+  if (!layer || layer.id === 'default_basemap' || layer.id === 'basemap_only')
+    return true
+  if (!Array.isArray(allowed_layers))
+    return true
+  if (allowed_layers.includes('*'))
+    return true
+
+  //Return statement
+  if (allowed_layers.includes(layer.id))
+    return true
+  if (layer.parent_id && allowed_layers.includes(layer.parent_id))
+    return true
+  return false
+}
+
 
 /**
  * Returns whether the application is running in a public build instance.

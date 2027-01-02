@@ -1,6 +1,6 @@
 import JSON5 from 'json5'
-import rawThemeConfig from './theme.json5?raw'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import rawThemeConfig from '../../../common/defines/theme.json5?raw'
+import { onConfigUpdate } from './config_hot_reload'
 
 export interface ThemeConfig {
   accentPrimary: string

@@ -159,6 +159,7 @@ export async function fetchAuthSessionAsync (): Promise<AuthSessionResponse> {
       return {
         authenticated: false,
         config: { ...DEFAULT_CAPABILITIES },
+        guest_allowed_layers: ['*'],
         user: null,
       }
     }
@@ -169,12 +170,14 @@ export async function fetchAuthSessionAsync (): Promise<AuthSessionResponse> {
         ...DEFAULT_CAPABILITIES,
         ...(data.config || {}),
       },
+      guest_allowed_layers: Array.isArray(data.guest_allowed_layers) ? data.guest_allowed_layers : ['*'],
       user: data.user || null,
     }
   } catch {
     return {
       authenticated: false,
       config: { ...DEFAULT_CAPABILITIES },
+      guest_allowed_layers: ['*'],
       user: null,
     }
   }

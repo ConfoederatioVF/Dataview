@@ -7,7 +7,7 @@ import { Worker } from 'worker_threads'
 import {
   DEFAULT_HOLLINGER_VECTOR_SCALING_CONFIG,
   getOptimisationConfig,
-} from '../common/optimisation/optimisation.ts'
+} from '../core/framework/config/optimisation.ts'
 import { FilepathDefines } from '../core/server/filepath_defines.ts'
 import {
   HOLLINGER_VECTOR_ALGO_SIG,

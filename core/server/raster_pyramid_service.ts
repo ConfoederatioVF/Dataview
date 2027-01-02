@@ -5,7 +5,7 @@ import {
   DEFAULT_RASTER_STREAMING_CONFIG,
   getOptimisationConfig,
   type RasterStreamingConfig,
-} from '../../common/optimisation/optimisation.ts'
+} from '../framework/config/optimisation.ts'
 import { FilepathDefines } from './filepath_defines.ts'
 import type { LayerRegistryCache, ParsedDataLayer } from './layer_parser.ts'
 import {
@@ -170,7 +170,7 @@ function buildPyramidCacheIdentity (
 
 
 /**
- * Returns resolved raster streaming configuration from common/optimisation/optimisation.json5.
+ * Returns resolved raster streaming configuration from common/defines/optimisation.json5.
  *
  * @returns {Required<RasterStreamingConfig>}
  */

@@ -1,14 +1,14 @@
 /**
  * Overlay Graph configuration loader with live Vite HMR hot-reload support.
  *
- * @module common/overlay_graph
+ * @module core/framework/config/overlay_graph
  */
 
 import { useEffect, useState } from 'react'
 import JSON5 from 'json5'
-import rawOverlayGraphConfig from './overlay_graph.json5?raw'
-import rawRegionalPresetsConfig from './regional_presets.json5?raw'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import rawOverlayGraphConfig from '../../../common/overlay_graph/overlay_graph.json5?raw'
+import rawRegionalPresetsConfig from '../../../common/overlay_graph/regional_presets.json5?raw'
+import { onConfigUpdate } from './config_hot_reload'
 import type {
   OverlayGraphAppearanceConfig,
   OverlayGraphBorderMode,

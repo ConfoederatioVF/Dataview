@@ -11,6 +11,12 @@ node_modules
 bin
 data/*
 data/stadester/stadester_2.0
+!data/atlas/
+data/atlas/*
+!data/atlas/nelson_native_names_overrides.json5
+!data/atlas/polity_abbreviations.json5
+!data/atlas/polity_short_names.json5
+!data/atlas/pottery_culture_native_names.json5
 !data/baked_global_*.json
 !data/stadester/
 data/stadester/*.csv

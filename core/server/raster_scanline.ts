@@ -1,4 +1,4 @@
-import { getOptimisationConfig } from '../../common/optimisation/optimisation.ts'
+import { getOptimisationConfig } from '../framework/config/optimisation.ts'
 import { getDemographicsScalingConfig } from './raster_cube_service.ts'
 
 export interface ScanlineSpan {

@@ -22,7 +22,7 @@ import type {
   QueuePublicStatus,
   QueueRuntimePressure,
   QueueWaitingItem,
-} from '../../common/queue/queue_types.ts'
+} from '../framework/config/queue_types.ts'
 import {
   deleteStoredQueueSettingsOverride,
   upsertStoredQueueSettingsOverride,
@@ -772,7 +772,7 @@ export class QueueManager {
 
 
   /**
-   * Resets runtime queue settings back to `common/queue/queue.json5` factory defaults and persists in SQLite.
+   * Resets runtime queue settings back to `common/defines/queue.json5` factory defaults and persists in SQLite.
    *
    * @returns {QueueConfig}
    */
@@ -1482,7 +1482,7 @@ export class QueueManager {
 
 
   /**
-   * Periodically refreshes factory defaults from `common/queue/queue.json5` if modified on disk.
+   * Periodically refreshes factory defaults from `common/defines/queue.json5` if modified on disk.
    *
    * @param {number} arg0_now_ms
    *
@@ -1624,7 +1624,7 @@ export function invalidateQueueAuthCache (): void {
 
 
 /**
- * Reloads queue configuration files across all active queue managers (called on `common/queue/` HMR).
+ * Reloads queue configuration files across all active queue managers (called on `common/defines/queue.json5` HMR).
  *
  * @returns {void}
  */

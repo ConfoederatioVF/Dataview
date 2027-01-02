@@ -18,7 +18,7 @@ import {
   type VideoRenderBackendId,
   type VideoRenderCodec,
   type VideoRenderFormat,
-} from '../../../common/video_render/video_render.ts'
+} from '../../framework/config/video_render.ts'
 import { CommonDefines } from '../common_defines.ts'
 import { extractPortFromUrl, isVideoRenderPort } from '../../framework/video_render/video_render_port_guard.ts'
 import {

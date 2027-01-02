@@ -1,6 +1,6 @@
 import JSON5 from 'json5'
-import rawAlertsConfig from './alerts.json5?raw'
-import { onConfigUpdate } from '@framework/config/config_hot_reload'
+import rawAlertsConfig from '../../../common/panes/alerts.json5?raw'
+import { onConfigUpdate } from './config_hot_reload'
 
 export interface AlertStyle {
   title: string

@@ -2,7 +2,7 @@
  * Shared pure TypeScript configuration interfaces for Dataview authentication
  * (safe for both Node server modules and browser Vite bundles).
  *
- * @module common/auth/auth_types
+ * @module core/framework/config/auth_types
  */
 
 export type AuthEmailProvider = 'dev' | 'mailgun' | 'postmark' | 'resend' | 'webhook'

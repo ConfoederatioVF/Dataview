@@ -1,7 +1,7 @@
 import fs from 'fs'
 import os from 'os'
 import path from 'path'
-import { getOptimisationConfig } from '../common/optimisation/optimisation.ts'
+import { getOptimisationConfig } from '../core/framework/config/optimisation.ts'
 import {
   AGE_COHORTS,
   BAKED_DEMOGRAPHICS_PATH,

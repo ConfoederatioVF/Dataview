@@ -596,13 +596,14 @@ function parseNelsonSvgYear (arg0_filename: string): number | null {
 async function main (): Promise<void> {
   //Declare local instance variables
   let defines = FilepathDefines.get()
+  let atlas_dir = defines.root_folders.l_atlas || path.join(FilepathDefines.getProjectRoot(), 'data', 'atlas')
   let diag_out = path.join(FilepathDefines.getProjectRoot(), 'tests', 'diagnostics', 'nelson_projection_residuals.json')
-  let nelson_dir = defines.root_folders.nelson_raw || path.resolve('F:/Active Projects/Project 1509 - SVEA/histmap/1.data_raw/polities_Nelson')
   let ne_path = defines.filepaths.natural_earth
-  let out_path = defines.filepaths.atlas_nelson_native_names || path.join(FilepathDefines.getProjectRoot(), 'data', 'atlas', 'nelson_native_names.json.gz')
-  let overrides_path = path.join(FilepathDefines.getProjectRoot(), 'common', 'layers', 'nelson_native_names_overrides.json5')
-  let pottery_path = path.join(FilepathDefines.getProjectRoot(), 'common', 'layers', 'pottery_culture_native_names.json5')
-  let short_names_path = path.join(FilepathDefines.getProjectRoot(), 'common', 'layers', 'polity_short_names.json5')
+  let nelson_dir = defines.root_folders.nelson_raw || path.resolve('F:/Active Projects/Project 1509 - SVEA/histmap/1.data_raw/polities_Nelson')
+  let out_path = defines.filepaths.atlas_nelson_native_names || path.join(atlas_dir, 'nelson_native_names.json.gz')
+  let overrides_path = defines.filepaths.atlas_nelson_native_names_overrides || path.join(atlas_dir, 'nelson_native_names_overrides.json5')
+  let pottery_path = defines.filepaths.atlas_pottery_culture_native_names || path.join(atlas_dir, 'pottery_culture_native_names.json5')
+  let short_names_path = defines.filepaths.atlas_polity_short_names || path.join(atlas_dir, 'polity_short_names.json5')
   let start_ms = Date.now()
 
   //Guard clauses
@@ -796,7 +797,7 @@ async function main (): Promise<void> {
   for (let tr of active_tracks.values())
     finished_tracks.push(tr)
 
-  //Load year-varying native name overrides & pre-3000BC extras from common/layers/polity_short_names.json5
+  //Load year-varying native name overrides & pre-3000BC extras from data/atlas/polity_short_names.json5
   type YearSlice = [number, number, string | null, number?, number?]
   let native_name_overrides = new Map<string, string | YearSlice[]>()
   let prehistoric_extras: Array<{ fontScale: number; lat: number; lon: number; slices: YearSlice[] }> = []

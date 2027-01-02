@@ -1,8 +1,8 @@
 import JSON5 from 'json5'
-import rawAtlasConfig from '../layers/atlas.json5?raw'
-import rawMapConfig from './map.json5?raw'
-import rawStadesterConfig from '../layers/stadester.json5?raw'
-import { onConfigUpdate, onLayersUpdate } from '@framework/config/config_hot_reload'
+import rawAtlasConfig from '../../../common/layers/atlas.json5?raw'
+import rawMapConfig from '../../../common/defines/map.json5?raw'
+import rawStadesterConfig from '../../../common/layers/stadester.json5?raw'
+import { onConfigUpdate, onLayersUpdate } from './config_hot_reload'
 
 export interface BasemapDefinition {
   attribution?: string

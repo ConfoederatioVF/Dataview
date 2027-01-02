@@ -576,7 +576,7 @@ export class AutorunTui {
 
 
   /**
-   * Loads autorun configuration from common/autorun/autorun.json5 and resolves the TCP port
+   * Loads autorun configuration from common/defines/autorun.json5 and resolves the TCP port
    * from common/defines/common_defines.json5, falling back to defaults.
    *
    * @param {string} arg0_root_dir
@@ -589,7 +589,7 @@ export class AutorunTui {
 
     //Declare local instance variables
     let common_defines = CommonDefines.get(path.resolve(root_dir, 'common'))
-    let config_path = path.resolve(root_dir, 'common/autorun/autorun.json5')
+    let config_path = path.resolve(root_dir, 'common/defines/autorun.json5')
     let merged_config: AutorunConfig = {
       ...DEFAULT_AUTORUN_CONFIG,
       port: common_defines.port,
@@ -612,7 +612,7 @@ export class AutorunTui {
         }
       }
     } catch (arg0_err) {
-      console.error('[AutorunTui] Failed to parse common/autorun/autorun.json5:', arg0_err)
+      console.error('[AutorunTui] Failed to parse common/defines/autorun.json5:', arg0_err)
     }
 
     //Return statement

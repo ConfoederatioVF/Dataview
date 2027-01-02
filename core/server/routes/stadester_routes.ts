@@ -8,7 +8,7 @@ import {
   createGzip,
   gzip as gzipCallback,
 } from 'node:zlib'
-import { DEFAULT_STADESTER_SCALING_CONFIG, getOptimisationConfig } from '../../../common/optimisation/optimisation.ts'
+import { DEFAULT_STADESTER_SCALING_CONFIG, getOptimisationConfig } from '../../framework/config/optimisation.ts'
 import { AtlasBordersService, registerAtlasCacheClearer } from '../AtlasBordersService.ts'
 import { safePipeFileToResponse, safeSendJsonError } from '../http_stream_utils.ts'
 import { getStadesterModernMaxYear, normalizeStadesterCalendarYear } from '../stadester_binary_format.ts'

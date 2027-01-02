@@ -2,7 +2,7 @@
  * Isomorphic permanent numeric URL ID registry and taken-ranges validator.
  *
  * Pure TypeScript module with zero DOM or Node.js `fs` dependencies so both client
- * bundles (via `common/url/url_ids_client.ts`) and Node.js server middleware
+ * bundles (via `core/framework/config/url_ids_client.ts`) and Node.js server middleware
  * (via `core/server/url_ids_server.ts`) share identical bidirectional resolution,
  * `legacy_keys` aliasing, `redirect_to` chain following, and integrity checks.
  *

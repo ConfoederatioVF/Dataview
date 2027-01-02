@@ -191,6 +191,7 @@ html.light {
 
   a {
     font-weight: 500;
+    text-underline-offset: 2px;
   }
 
   b,
@@ -243,6 +244,25 @@ html.light {
   pre {
     font-family: var(--monospace-font-family), monospace !important;
   }
+}
+
+/* -- Dark-mode red hyperlink antialiasing parity (rasterise white with light-on-dark gamma, then tint to exact rgb(200, 40, 40)) -- */
+:root:not([data-theme="light"]) a:where(.text-primary, [class*="text-[rgb(200,40,40)]"]):not(:has(img)):not([class*="bg-"]):not([class*="hover:text-"]),
+:root:not([data-theme="light"]) button:where(.text-primary, .text-destructive, [class*="text-[rgb(200,40,40)]"])[class*="hover:underline"]:not(:has(img)):not([class*="bg-"]):not([class*="border"]):not([class*="hover:text-"]) {
+  color: #ffffff;
+  filter: url(#dataview-dark-red-aa);
+}
+
+:root:not([data-theme="light"]) a:where(.text-primary, [class*="text-[rgb(200,40,40)]"]):not(:has(img)):not([class*="bg-"]):not([class*="hover:text-"]) :where(.text-primary, [class*="text-[rgb(200,40,40)]"]),
+:root:not([data-theme="light"]) button:where(.text-primary, .text-destructive, [class*="text-[rgb(200,40,40)]"])[class*="hover:underline"]:not(:has(img)):not([class*="bg-"]):not([class*="border"]):not([class*="hover:text-"]) :where(.text-primary, .text-destructive, [class*="text-[rgb(200,40,40)]"]) {
+  color: inherit;
+}
+
+:root:not([data-theme="light"]) a:where(.text-primary, [class*="text-[rgb(200,40,40)]"]):not(:has(img)):not([class*="bg-"]):not([class*="hover:text-"])::selection,
+:root:not([data-theme="light"]) a:where(.text-primary, [class*="text-[rgb(200,40,40)]"]):not(:has(img)):not([class*="bg-"]):not([class*="hover:text-"]) *::selection,
+:root:not([data-theme="light"]) button:where(.text-primary, .text-destructive, [class*="text-[rgb(200,40,40)]"])[class*="hover:underline"]:not(:has(img)):not([class*="bg-"]):not([class*="border"]):not([class*="hover:text-"])::selection {
+  background-color: #ffffff;
+  color: #000000;
 }
 
 /* -- Enforce ui.md rule 1: monospace strictly reserved for <code>, <kbd>, and <pre> -- */

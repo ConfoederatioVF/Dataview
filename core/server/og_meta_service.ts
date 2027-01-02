@@ -673,7 +673,7 @@ export function injectOgMetaIntoHtml (arg0_html: string, arg1_meta: OgMetaBundle
 
 
 /**
- * Loads `defaultDataLayers` from `common/map/map.json5` with mtime caching.
+ * Loads `defaultDataLayers` from `common/defines/map.json5` with mtime caching.
  *
  * @param {string} arg0_config_dir
  *
@@ -684,7 +684,7 @@ function loadDefaultDataLayers (arg0_config_dir: string): string[] {
   let config_dir = arg0_config_dir
 
   //Declare local instance variables
-  let map_path = path.join(config_dir, 'map', 'map.json5')
+  let map_path = path.join(config_dir, 'defines', 'map.json5')
   let now_ms = Date.now()
 
   //Guard clauses
